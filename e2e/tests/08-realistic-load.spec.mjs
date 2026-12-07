@@ -1,60 +1,139 @@
-// Rollenbasierte Nachtlast auf einem frischen, isolierten EINFO-Testserver.
-// Nicht gegen ein produktives oder externes System ausführen.
-import {isIsolatedSqlEnvironment} from "../support/isolated-load-environment.mjs";
-import { test, expect, request } from "@playwright/test";
-import fs from "node:fs";
+// Manually authorized workload on an installed EINFO exercise workspace.
+import { test, expect, request, chromium } from "@playwright/test";
+import {verifyBrowserBudgets} from "../support/load-browser-budgets.mjs";
 import os from "node:os";
-import path from "node:path";
-import {createHash} from "node:crypto";
-import { execFileSync } from "node:child_process";
-import pg from "pg";
 import { performance } from "node:perf_hooks";
-import { BASE_URL, asRole, createProtocolApi, listProtocols, percentile, sleep, uniq,operationalOptions,protocolOptions,taskOptions,cardOptions } from "../support/helpers.mjs";
-import { user } from "../support/credentials.mjs";
+import {TargetError, approvedScope, discoverTarget, hostSample, label, pinnedScope, readDatabase, saveTargetReport, scopeHeader, serviceSqlErrors} from "../support/installed-load-target.mjs";
 import { validateJournalCsv, PROTOCOL_COLUMNS, protocolRows, compareRows, checkUnchangedPrefix, withoutTimestamp, taskRow, verifyBusinessCsv, etbRows } from "../support/journal-integrity.mjs";
 
-const ENABLED = Boolean(process.env.E2E_REALISTIC_MODE);
-const backupMode=process.env.E2E_BACKUP_LOAD_MODE||null;
-const backupContext=process.env.E2E_BACKUP_LOAD_CONTEXT||"active";
-const MODE = process.env.E2E_REALISTIC_MODE || "normal";
+const MODE = process.env.EINFO_TARGET_PROFILE || "check";
+const backupMode = process.env.EINFO_TARGET_BACKUP || "baseline";
+const backupContext = process.env.EINFO_TARGET_CONTEXT || "";
 const PROFILES = {
-  normal: { seconds: 300, records: 150, rate: 23, clients: 10, browsers: 4 },
-  large: { seconds: 600, records: 500, rate: 45, clients: 20, browsers: 8 },
-  endurance: { seconds: 18000, records: 250, rate: 23, clients: 10, browsers: 4 },
+  check: {seconds: 0, records: 0, rate: 0, clients: 0, browsers: 0},
+  normal: {seconds: 300, records: 150, rate: 23, clients: 10, browsers: 4},
+  large: {seconds: 600, records: 500, rate: 45, clients: 20, browsers: 8},
+  peak: {seconds: 900, records: 500, rate: 68, clients: 30, browsers: 8},
+  endurance: {seconds: 18000, records: 250, rate: 23, clients: 10, browsers: 4},
 };
-if (!PROFILES[MODE]) throw new Error("Unbekanntes E2E_REALISTIC_MODE: " + MODE);
 const profile = PROFILES[MODE];
-const seconds = Number(process.env.E2E_REALISTIC_DURATION_SEC || profile.seconds);
-const clients = Number(process.env.E2E_PERF_CLIENTS || profile.clients);
-const rate = Number(process.env.E2E_REALISTIC_RATE_PER_MIN || profile.rate);
-const records = Number(process.env.E2E_PERF_N || profile.records);
-if (ENABLED && (!isIsolatedSqlEnvironment()||process.env.E2E_CORE_SQL!=="1"||process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_PERF_FIXTURE !== "1" || process.env.E2E_NO_SERVER === "1" ||
-    process.env.E2E_BASE_URL || process.env.E2E_DATA_DIR || process.env.E2E_REUSE === "1")) {
-  throw new Error("Realistische Lasttests nur mit E2E_PERF_FIXTURE=1 und lokalem, neuem Testserver!");
-}
-if (!(seconds >= 15 && seconds <= 18000) || !(rate > 0 && rate <= 120) ||
-    !(clients >= 10 && clients <= 50)) throw new Error("Ungültiges Lastprofil (mindestens 10 Rollen-Sitzungen)");
+const {seconds, clients, rate, records} = profile;
 
 const roleOrder = ["MS", "MS", "MS", "S1", "S2", "S3", "S4", "S5", "S6", "LTSTB"];
 const taskRoles = ["S1", "S2", "S3", "S4", "S5"];
+function percentile(values, p) {
+  const sorted = [...values].sort((a, b) => a - b);
+  return sorted[Math.ceil(sorted.length * p / 100) - 1] ?? null;
+}
 const p95 = (values) => values.length ? Math.round(percentile(values, 95)) : null;
-const reportFile = "realistic-report.json";
-const save = (data) => fs.writeFileSync(reportFile, JSON.stringify(data, null, 2));
 const route = (role) => "/api/aufgaben?role=" + encodeURIComponent(role);
-const isOk = async (response, label) => {
+class HttpError extends Error {
+  constructor(status, operation) {
+    super(operation);
+    this.status = status;
+  }
+}
+const isOk = async (response, operation) => {
   if (response.ok()) return response;
-  throw new Error(label + ": HTTP " + response.status() + " " + (await response.text()).slice(0, 160));
+  const status = response.status();
+  await response.dispose();
+  throw new HttpError(status, operation);
 };
 const now = () => performance.now();
 
-test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => {
-  test.skip(!ENABLED, "Nachtlasttest nur mit E2E_REALISTIC_MODE=normal|large|endurance");
+test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
+  test.skip(!label, "Start über sudo bash script/loadtest.sh");
+  if (MODE !== "check" && process.env.EINFO_TARGET_AUTHORIZED !== "1") throw Error("Schreibfreigabe fehlt");
+  let stage = "Zielsystem ermitteln";
+  let browser, user, target, scope;
+  let createProtocolApi, listProtocols, sleep, uniq, operationalOptions, protocolOptions, taskOptions, cardOptions;
+  const accounts = new Map(), contexts = [];
+  let activeStaff = false;
+  const ownedMessages = new Set(), ownedIncidents = new Set(), ownedTasks = new Set();
+  const endpointStats = new Map();
+  let measuring = false;
+  const browserRequests = new Map(), requestIntervals = [];
+  const safeError = (error, operation) => ({
+    operation,
+    status: error instanceof HttpError ? error.status : null,
+    kind: error instanceof HttpError ? (error.status === 401 ? "session" : "http") :
+      (/timeout/i.test(error.name + " " + error.message) ? "timeout" : "validation"),
+  });
+  const save = () => {
+    result.http = Object.fromEntries([...endpointStats].map(([key, {times, outcomes}]) =>
+      [key, {count: times.length, p50: percentile(times, 50), p95: p95(times), p99: percentile(times, 99), outcomes}]));
+    // Journal helpers may include the compared row. Keep only the check name.
+    const {integrityErrors, ...summary} = result;
+    saveTargetReport("realistic-report", {...summary, integrityErrors: integrityErrors.map(error =>
+      String(error).split(":")[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, "[ID]").slice(0, 100))});
+  };
+  const recordRequest = (method, url, outcome, elapsed) => {
+    const key = method.toUpperCase() + " " + url.split("?")[0]
+      .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/gi, ":id")
+      .replace(/\/\d+(?=\/|$)/g, "/:nr")
+      .replace(/(\/print\/file\/).+$/, "$1:file");
+    if (!endpointStats.has(key)) endpointStats.set(key, {times: [], outcomes: {}});
+    const stat = endpointStats.get(key);
+    stat.times.push(elapsed);
+    requestIntervals.push({key, at: Date.now() - elapsed, elapsed});
+    stat.outcomes[outcome] = (stat.outcomes[outcome] || 0) + 1;
+  };
+  const makeApi = (raw) => {
+    const wrap = method => async (url, options = {}) => {
+      if (!url.startsWith("/api/") || url.startsWith("//")) throw Error("Ungültige Lasttest-Route");
+      if (method !== "get" && ![
+        /^\/api\/user\/(?:login|logout)$/,
+        /^\/api\/protocol(?:\/\d+(?:\/(?:finalize|print))?)?$/,
+        /^\/api\/cards(?:\/[a-f0-9-]+\/move)?$/,
+        /^\/api\/aufgaben(?:\/[a-f0-9-]+\/status)?\?role=S[1-5]$/,
+        /^\/api\/admin\/backup\/database\/jobs(?:\/[a-f0-9-]+\/external)?$/
+      ].some(pattern => pattern.test(url))) throw Error("Schreibroute außerhalb des Lasttestumfangs");
+      if (method !== "get" && /^\/api\/(?:protocol(?:\/|$)|cards(?:\/|$)|aufgaben(?:[/?]|$))/.test(url)) {
+        const headers = {...options.headers};
+        if (headers[scopeHeader]) pinnedScope(headers[scopeHeader], scope);
+        if (headers["X-EINFO-Operational-Scope"]) pinnedScope(headers["X-EINFO-Operational-Scope"], scope);
+        options = {...options, headers: {[scopeHeader]: JSON.stringify(scope)}};
+        const message = url.match(/^\/api\/protocol\/(\d+)(?:\/|$)/);
+        const incident = url.match(/^\/api\/cards\/([^/?]+)/);
+        const task = url.match(/^\/api\/aufgaben\/([^/?]+)/);
+        if (message && !ownedMessages.has(Number(message[1])) ||
+            incident && !ownedIncidents.has(incident[1]) || task && !ownedTasks.has(task[1]))
+          throw Error("Fremde Entität für Schreibzugriff");
+      }
+      const at = now();
+      let outcome = "transport";
+      try {
+        const response = await raw[method](url, {timeout: 30000, ...options, maxRedirects: 0});
+        outcome = String(response.status());
+        return response;
+      } catch (error) {
+        if (/timeout/i.test(error.name + " " + error.message)) outcome = "timeout";
+        throw error;
+      } finally {
+        if (measuring) recordRequest(method, url, outcome, now() - at);
+      }
+    };
+    return {get: wrap("get"), post: wrap("post"), put: wrap("put"), dispose: () => raw.dispose()};
+  };
+  const json = async (response, operation) => {
+    await isOk(response, operation);
+    try { return await response.json(); } finally { await response.dispose(); }
+  };
+  const login = async (api, role) => {
+    const account = user(role);
+    const identity = await json(await api.post("/api/user/login",
+      {data: {username: account.username, password: account.password}}), "Anmeldung " + role);
+    const roles = [identity.role, ...identity.roles].map(value => String(value?.id ?? value).toUpperCase());
+    if (!roles.includes(role) || identity.username !== account.username || identity.displayName !== account.displayName ||
+        (role !== "ADMIN" && roles.includes("ADMIN"))) throw Error("Rolle oder Testkonto stimmt nicht");
+    accounts.set(role, identity);
+  };
   test.setTimeout((seconds + 1800) * 1000);
   let started = 0;
   let end = 0;
   const planned = Math.floor(seconds * rate / 60);
   const result = {
-    mode: MODE, backupMode, backupContext, durationSeconds: seconds, requestedClients: clients,
+    runId: label, mode: MODE, backupMode, backupContext, durationSeconds: seconds, requestedClients: clients,
     browserClients: Math.min(profile.browsers, clients), records, actionsPlanned: planned,
     actionsCompleted: 0, actionsFailed: 0, integrityErrors: [],
     errors: [], sampledHost: [], sampledSql: [], websocket: {}, operationCounts: {}, testedAt: new Date().toISOString(),
@@ -68,10 +147,10 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   const auditRows=async()=>(await configDb.query(`SELECT id,recorded_at,actor_id,action,target_role,result,correlation_id,metadata
     FROM public.system_audit ORDER BY recorded_at,id`)).rows;
   const originalByNr = new Map();
+  const pendingEdit = [];
   const expectedProtocolActions = [], expectedTasks = new Map(taskRoles.map(role => [role, []]));
   const expectedContacts = [];
   const originalIncidents=new Map(), movedIncidents=new Map(), pendingIncidentMoves=[];
-  const activeStaff=Boolean(backupMode&&backupContext==="active");
   let scenarioId;
   const etbSql=async()=>(await coreDb.query(`SELECT e.id,e.nr,e.registered_at,e.event_time,e.direction,e.address,
     e.sender,e.information,e.notes,e.gz,e.gz_id,e.correction_of,e.stab,e.event,e.incident_id,e.incident_label,
@@ -87,7 +166,8 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   let ticker,sqlSampling=Promise.resolve();
   const queryMetrics=async()=>{
     const database=(await coreDb.query(`SELECT datname, xact_commit, xact_rollback, deadlocks,
-      blks_hit, blks_read, temp_bytes, blk_read_time, blk_write_time
+      blks_hit, blks_read, temp_files, temp_bytes, blk_read_time, blk_write_time, numbackends,
+      tup_inserted, tup_updated, tup_deleted, pg_database_size(datname)::text AS bytes, stats_reset
       FROM pg_stat_database WHERE datname IN ('einfo_core','einfo_config','einfo_geo')
       ORDER BY datname`)).rows;
     const activity=(await coreDb.query(`SELECT datname,
@@ -97,55 +177,62 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         FILTER (WHERE wait_event_type='Lock'),0)::float AS longest_lock_wait_ms
       FROM pg_stat_activity WHERE datname IN ('einfo_core','einfo_config','einfo_geo')
       AND pid<>pg_backend_pid() GROUP BY datname ORDER BY datname`)).rows;
-    const queries=(await coreDb.query(`SELECT d.datname,r.rolname,count(*)::int AS fingerprints,
-      sum(s.calls)::float AS calls,sum(s.total_exec_time)::float AS total_exec_ms,
-      max(s.max_exec_time)::float AS max_exec_ms
-      FROM pg_stat_statements s JOIN pg_database d ON d.oid=s.dbid
-      JOIN pg_roles r ON r.oid=s.userid
-      WHERE d.datname IN ('einfo_core','einfo_config','einfo_geo') AND r.rolname<>'einfo_ci'
-      GROUP BY d.datname,r.rolname ORDER BY d.datname,r.rolname`)).rows;
-    // Fingerprints (normalized query ID, never parameter values) let us spot
-    // repeated queries and compare call growth across the two profile sizes.
-    const fingerprints=(await coreDb.query(`SELECT d.datname,r.rolname,s.queryid::text AS queryid,
-      s.calls::float AS calls,s.rows::float AS rows,s.total_exec_time::float AS total_exec_ms,
-      left(s.query,160) AS shape
-      FROM pg_stat_statements s JOIN pg_database d ON d.oid=s.dbid
-      JOIN pg_roles r ON r.oid=s.userid
-      WHERE d.datname IN ('einfo_core','einfo_config','einfo_geo') AND r.rolname<>'einfo_ci'
-      ORDER BY s.calls DESC LIMIT 50`)).rows;
-    if(!result.sampledSql.length)result.initialSqlFingerprints=fingerprints;
-    result.finalSqlFingerprints=fingerprints;
-    result.sampledSql.push({at:new Date().toISOString(),database,activity,queries});
+    let fingerprints = [];
+    const [{schema}] = (await coreDb.query(`SELECT max(n.nspname) AS schema
+      FROM pg_extension e JOIN pg_namespace n ON n.oid=e.extnamespace WHERE e.extname='pg_stat_statements'`)).rows;
+    if (schema && /^\w+$/.test(schema)) {
+      fingerprints = (await coreDb.query(`SELECT d.datname,s.queryid::text AS queryid,
+        sum(s.calls)::float AS calls,sum(s.rows)::float AS rows,sum(s.total_exec_time)::float AS total_exec_ms
+        FROM "${schema}".pg_stat_statements s JOIN pg_database d ON d.oid=s.dbid
+        WHERE d.datname IN ('einfo_core','einfo_config','einfo_geo') AND s.queryid IS NOT NULL
+          AND s.userid <> (SELECT oid FROM pg_roles WHERE rolname=current_user)
+        GROUP BY d.datname,s.queryid`)).rows;
+    }
+    result.pgStatStatementsAvailable = Boolean(schema);
+    initialFingerprints ??= fingerprints;
+    finalFingerprints = fingerprints;
+    result.sampledSql.push({at:new Date().toISOString(),database,activity});
   };
+  let initialFingerprints, finalFingerprints;
   const scheduleSqlSample=()=>{
     sqlSampling=sqlSampling.then(queryMetrics).catch(error=>{
-      result.errors.push("SQL-Messung: "+error.message);
+      result.errors.push(safeError(error, "SQL-Messung"));
     });
     return sqlSampling;
   };
 
   function tick() {
     const freeMiB = Math.round(os.freemem() / (1024 * 1024));
-    const serverProcesses=execFileSync("ps",["-eo","rss=,args="],{encoding:"utf8"})
-      .split("\n").filter(line=>/node(?:\s|[^ ]*\/node\s).*esas-e2e-[^/]+\/server\/server\.js/.test(line));
-    const serverRssMiB=serverProcesses.reduce((sum,line)=>sum+Number(line.trim().split(/\s+/)[0])/1024,0);
-    result.sampledHost.push({ at: new Date().toISOString(), freeMiB, load1m: os.loadavg()[0],serverRssMiB, testRssMiB:process.memoryUsage().rss/1048576 });
+    const sample = hostSample(target);
+    const previous = result.sampledHost.at(-1);
+    if (previous) {
+      const deltas = sample.cpuTicks.slice(0, 8).map((ticks, index) => ticks - previous.cpuTicks[index]);
+      const total = deltas.reduce((sum, ticks) => sum + ticks, 0);
+      if (total > 0) {
+        sample.ioWaitPercent = 100 * deltas[4] / total;
+        sample.cpuBusyPercent = 100 * (total - deltas[3] - deltas[4]) / total;
+      }
+    }
+    sample.ramUsedKiB = sample.memory.MemTotal - sample.memory.MemAvailable;
+    sample.swapUsedKiB = sample.memory.SwapTotal - sample.memory.SwapFree;
+    result.sampledHost.push({at: new Date().toISOString(), freeMiB, load1m: os.loadavg()[0], ...sample});
     result.hostMinFreeMiB = Math.min(result.hostMinFreeMiB ?? freeMiB, freeMiB);
     result.getP95Ms = p95(getLat);
     result.postP95Ms = p95(postLat);
     result.pollP95Ms = p95(pollLat);
     result.latencyByOperation=Object.fromEntries([...byOperation].map(([name,values])=>[name,{count:values.length,p50:Math.round(percentile(values,50)),p95:p95(values),p99:Math.round(percentile(values,99))}]));
-    save(result);
+    save();
   }
   async function createTask(role) {
     const api = sessions.find((session) => session.role === role).api;
-    const title = uniq("Last-Aufgabe");
-    const response = await isOk(await api.post(route(role), await operationalOptions(api,{ title, desc: "Isolierter Nachtlasttest", type: "Auftrag", status: "Neu" })), "Aufgabe anlegen " + role);
+    const title = uniq(label + "-Aufgabe");
+    const response = await isOk(await api.post(route(role), await operationalOptions(api,{ title, desc: label, type: "Auftrag", status: "Neu" })), "Aufgabe anlegen " + role);
     const item = (await response.json()).item;
     await response.dispose();
     if (!item?.id) throw new Error("Aufgabe ohne ID angelegt");
-    if (item.title !== title || item.desc !== "Isolierter Nachtlasttest" || item.status !== "Neu" || item.type !== "Auftrag")
+    if (item.title !== title || item.desc !== label || item.status !== "Neu" || item.type !== "Auftrag")
       throw new Error("Aufgabe mit falschem Inhalt angelegt: " + item.id);
+    ownedTasks.add(item.id);
     taskItems.set(item.id, item);
     expectedTasks.get(role).push(taskRow(role, user(role).displayName, "Angelegt", item, "", "Neu"));
     taskQueues.get(role).push(item.id);
@@ -163,24 +250,30 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     if (slot < 14) {
       name = "protocol_create_MS";
       const t0 = now();
-      const information = uniq("EINFO-Nachtlast") + ' – "Änderung"; Journal';
+      const information = uniq(label + "-Meldung") + ' – "Änderung"; Journal';
       const entry = await createProtocolApi(ms, { information });
       postLat.push(now() - t0);
-      if (!entry.ok || !entry.id || !Number.isInteger(Number(entry.nr))) {
-        throw new Error("Protokollanlage fehlgeschlagen: " + entry.status + " " + entry.error);
-      }
+      if (!entry.ok || !entry.id || !Number.isSafeInteger(Number(entry.nr))) throw new HttpError(entry.status, name);
+      ownedMessages.add(Number(entry.nr));
       createdIds.add(entry.id);
       expectedProtocolActions.push({ id: entry.id, nr: Number(entry.nr), action: "create", information });
       pendingFinalize.push(Number(entry.nr));
+      pendingEdit.push(Number(entry.nr));
+    } else if (slot < 18) {
+      name = "protocol_edit_MS";
+      const nr = pendingEdit.shift();
+      if (!nr) return await operateRead(general, "protocol_read_fallback");
+      const information = uniq(label + "-Bearbeitung");
+      await json(await ms.put("/api/protocol/" + nr, await protocolOptions(ms, nr, {information})), "Meldung bearbeiten");
+      expectedProtocolActions.push({nr, action: "update", information});
     } else if (slot < 34) {
       name = "protocol_finalize_MS";
       if (!pendingFinalize.length) return await operateRead(general, "protocol_read_fallback");
       const nr = pendingFinalize.shift();
+      const editIndex = pendingEdit.indexOf(nr);
+      if (editIndex >= 0) pendingEdit.splice(editIndex, 1);
       await (await isOk(await ms.post("/api/protocol/" + nr + "/finalize", await protocolOptions(ms,nr,{manualLtStbConfirm:true})), "Protokoll finalisieren " + nr)).dispose();
       finalizedNrs.add(nr);
-      const original = originalByNr.get(nr);
-      if (original?.uebermittlungsart?.aus && original.ergehtAnText && !original.otherRecipientConfirmation?.confirmed)
-        expectedProtocolActions.push({ nr, action: "ms_manual_ltstb_confirm" });
       expectedProtocolActions.push({ nr, action: "ms_done" });
       pendingPrint.push(nr);
     } else if (slot < 49) {
@@ -191,10 +284,15 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         ...await protocolOptions(ms,nr,{recipients:["S2"],data:{nr}}),timeout:60000
       }), "PDF-Druck " + nr);
       const printed=await response.json();await response.dispose();
-      if (!printed.file) throw new Error("PDF-Dateiname fehlt");
+      if (!printed.file || !printed.fileUrl?.startsWith("/api/protocol/" + nr + "/print/file/"))
+        throw new Error("PDF-Beleg fehlt");
+      const pdf = await isOk(await ms.get(printed.fileUrl), "PDF-Download");
+      try { expect((await pdf.body()).subarray(0, 5).toString("ascii")).toBe("%PDF-"); }
+      finally { await pdf.dispose(); }
       expectedProtocolActions.push({ nr, action: "print" });
     } else if (slot < 62) {
-      return await operateRead(general, "protocol_read");
+      return await operateRead(sessions.find(s => s.role !== "MS" && s.api === general)?.api ??
+        sessions.find(s => s.role === "LTSTB").api, "protocol_read");
     } else if (slot < 67) {
       name = "task_create";
       await createTask(role);
@@ -243,63 +341,177 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
   }
   const download=async(id,name,optional=false)=>{
     const response=await journalAdmin.get("/api/protokolle/"+encodeURIComponent(id)+"/download");
-    if(optional&&response.status()===404)return [];
-    return validateJournalCsv(await(await isOk(response,"Journal "+name)).text(),name);
+    if (optional && response.status() === 404) { await response.dispose(); return []; }
+    await isOk(response, "Journal " + name);
+    try { return validateJournalCsv(await response.text(), name); } finally { await response.dispose(); }
   };
   try {
-    journalAdmin=await request.newContext({baseURL:BASE_URL});
-    const journalUser=user("ADMIN");
-    await isOk(await journalAdmin.post("/api/user/login",{data:{username:journalUser.username,password:journalUser.password}}),"Journal-Login");
-    coreDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_core",user:"einfo_ci",password:"einfo_ci_only"});
-    await coreDb.connect();
-    configDb=new pg.Client({host:"127.0.0.1",port:5432,database:"einfo_config",user:"einfo_ci",password:"einfo_ci_only"});
-    await configDb.connect();
-    const browsedRoles=["MS","S1","S2","S3","S4","S5","S6","LTSTB"].slice(0,result.browserClients);
-    const remainingBrowserRoles=new Set(browsedRoles);
-    // A browser's APIRequestContext uses the same cookies/session as its page.
-    // Count it once, rather than adding browser clients to the configured
-    // number of API clients. Administrative observation/backup is reported separately.
-    for(let i=0;i<clients;i++){
-      const role=roleOrder[i%roleOrder.length];
-      if(remainingBrowserRoles.delete(role)){
-        const viewer=await asRole(browser,role);
-        viewers.push(viewer);
-        sessions.push({role,api:viewer.api,kind:"browser"});
-      }else{
-        const account=user(role),api=await request.newContext({baseURL:BASE_URL});
-        sessions.push({role,api,kind:"api"});
-        const login=await isOk(await api.post("/api/user/login",{
-          data:{username:account.username,password:account.password}
-        }),"Login "+role);
-        await login.dispose();
+    target = await discoverTarget();
+    process.env.E2E_NO_SERVER = "1";
+    stage = "Testkonten und Rollen prüfen";
+    ({user} = await import("../support/credentials.mjs"));
+    ({createProtocolApi, listProtocols, sleep, uniq, operationalOptions, protocolOptions, taskOptions, cardOptions} =
+      await import("../support/helpers.mjs"));
+    const keys = [...new Set(["ADMIN", ...roleOrder])];
+    expect(new Set(keys.map(key => user(key).username)).size).toBe(keys.length);
+    for (const role of keys) {
+      expect(user(role).username).toMatch(/^lasttest[-_.]/i);
+      expect(user(role).displayName).toMatch(/^Lasttest[-_ .]/i);
+    }
+    const standalone = async () => {
+      const api = makeApi(await request.newContext({baseURL: target.url}));
+      contexts.push(api);
+      return api;
+    };
+    journalAdmin = await standalone();
+    await login(journalAdmin, "ADMIN");
+    for (const role of keys.filter(role => role !== "ADMIN")) {
+      const api = await standalone();
+      await login(api, role);
+      await json(await api.get("/api/user/me"), "Sitzungsprüfung " + role);
+      await (await api.post("/api/user/logout")).dispose();
+    }
+    stage = "Datenbankidentitäten, Schemaversionen und Übungszustand prüfen";
+    const dbStatus = await json(await journalAdmin.get("/api/admin/backup/database/status"), "Datenbankstatus");
+    result.databases = [];
+    for (const role of ["core", "config", "geo"]) {
+      const db = readDatabase(target, role);
+      const [identity] = (await db.query("SELECT logical_role, installation_id, schema_version FROM einfo_meta.database_identity WHERE singleton")).rows;
+      expect(identity.installation_id === target.installationId && identity.logical_role === role &&
+        dbStatus.databases.some(d => d.role === role && d.ready && d.schemaVersion === identity.schema_version)).toBe(true);
+      result.databases.push({role, schemaVersion: identity.schema_version});
+    }
+    coreDb = readDatabase(target, "core");
+    configDb = readDatabase(target, "config");
+    await readDatabase(target, "geo").query("SELECT postgis_version()");
+    const status = await json(await journalAdmin.get("/api/operational/status"), "Stabsstatus");
+    scope = await approvedScope(coreDb, status, backupContext);
+    scenarioId = scope.id;
+    activeStaff = status.active;
+    result.activeExercise = activeStaff;
+    const windowState = await json(await journalAdmin.get("/api/user/master/state"), "Installationsstatus");
+    expect(windowState.hasMaster).toBe(true);
+    const checkScope = async () => {
+      const response = await journalAdmin.get("/api/operational/status");
+      const header = response.headers()[scopeHeader];
+      const current = await json(response, "Stabsstatus");
+      pinnedScope(header, scope);
+      if (current.active !== activeStaff) throw Error("Übungszustand geändert");
+    };
+    stage = "Backup-Konfiguration prüfen";
+    const backupStatus = await json(await journalAdmin.get("/api/admin/backup"), "Backup-Konfiguration");
+    result.externalBackupConfigured = backupStatus.config?.external?.enabled === true &&
+      Boolean(backupStatus.config.external.host);
+    if (["external", "both"].includes(backupMode) && !result.externalBackupConfigured)
+      throw Error("Externe Backup-Konfiguration fehlt");
+    stage = "Automatischen Papierdruck prüfen";
+    const printConfig = await json(await journalAdmin.get("/api/protocol/auto-print-config"), "Druckkonfiguration");
+    if (printConfig.enabled || printConfig.lineEnabled) throw new TargetError("Automatischer Papierdruck ist aktiv");
+    stage = "Chromium prüfen";
+    browser = await chromium.launch({channel: "chrome"});
+    if (MODE === "check") { result.preflightPassed = true; return; }
+    expect(process.env.EINFO_TARGET_AUTHORIZED).toBe("1");
+    stage = "Arbeitsplätze anmelden";
+    const browsedRoles = ["MS", "S1", "S2", "S3", "S4", "S5", "S6", "LTSTB"].slice(0, result.browserClients);
+    const remainingBrowserRoles = new Set(browsedRoles);
+    for (let i = 0; i < clients; i++) {
+      const role = roleOrder[i % roleOrder.length];
+      if (remainingBrowserRoles.delete(role)) {
+        const context = await browser.newContext({baseURL: target.url, locale: "de-AT", timezoneId: "Europe/Vienna", serviceWorkers: "block"});
+        await context.route("**/*", route => {
+          const req = route.request();
+          return new URL(req.url()).origin === target.url && ["GET", "HEAD"].includes(req.method()) ? route.continue() : route.abort();
+        });
+        const api = makeApi(context.request);
+        const page = await context.newPage();
+        viewers.push({key: role, context, page, api});
+        sessions.push({role, api, kind: "browser"});
+        await login(api, role);
+      } else {
+        const api = await standalone();
+        sessions.push({role, api, kind: "api"});
+        await login(api, role);
       }
     }
     expect(sessions.length,"Konfigurierte Anzahl Stabsarbeitsplätze").toBe(clients);
     expect(viewers.length,"Browser-Arbeitsplätze innerhalb der Clientanzahl").toBe(result.browserClients);
     result.actualClients=sessions.length;
     result.apiOnlyClients=sessions.filter(s=>s.kind==="api").length;
-    result.controlClients=backupMode?2:1;
+    result.controlClients=backupMode !== "baseline" ? 2 : 1;
     result.clientsByRole=Object.fromEntries([...new Set(roleOrder)].map(role=>[role,sessions.filter(s=>s.role===role).length]));
-    const before = await listProtocols(sessions[0].api);
-    expect(before.length, "Isolierter Startbestand").toBeGreaterThanOrEqual(records);
+    stage = "Ausgangsbestand prüfen und synthetische Daten anlegen";
+    const ms = sessions.find(s => s.role === "MS").api;
+    const s2 = sessions.find(s => s.role === "S2").api;
+    const getBoard = async () => {
+      const response = await s2.get("/api/board");
+      const header = response.headers()[scopeHeader];
+      const board = await json(response, "Einsatzbestand");
+      pinnedScope(header, scope);
+      return board.columns;
+    };
+    const before = await listProtocols(ms);
+    const taskBefore = new Map(await Promise.all(taskRoles.map(async role => {
+      const session = sessions.find(s => s.role === role);
+      const data = await json(await session.api.get(route(role)), "Aufgaben-Ausgangsbestand");
+      return [role, new Map(data.items.map(item => [item.id, JSON.stringify(item)]))];
+    })));
     for (const entry of before) {
       originalIds.add(entry.id);
       originalByNr.set(Number(entry.nr), entry);
-      if (entry.DuMeBest !== true) pendingFinalize.push(Number(entry.nr));
     }
-    const boardStart=await isOk(await sessions.find(s=>s.role==="S2").api.get("/api/board"),"Einsatz-Ausgangsbestand");
-    scenarioId=JSON.parse(boardStart.headers()["x-einfo-operational-scope"]).id;
-    const board=(await boardStart.json()).columns;
-    await boardStart.dispose();
-    for(const [columnId,column] of Object.entries(board))for(const card of column.items||[]){
-      if(!card.content?.startsWith("SQL-Lasttest-Einsatz "))continue;
-      originalIncidents.set(card.id,columnId);
-      if(columnId==="neu")pendingIncidentMoves.push(card.id);
+    const priorCards = Object.values(await getBoard()).flatMap(column => column.items || []);
+    // Moving a card updates neighbouring sort positions in the same board.
+    // Require a fresh board so even indirect writes are confined to this run.
+    if (priorCards.length) throw Error("Vorhandene Einsatzstellen verhindern sichere Board-Schreibzugriffe");
+    for (let i = 0; i < records; i++) {
+      await checkScope();
+      const entry = await createProtocolApi(ms, {information: `${label}-Ausgangsmeldung-${i + 1}`,
+        headers: {[scopeHeader]: JSON.stringify(scope)}});
+      if (!entry.ok || !entry.id || !Number.isSafeInteger(Number(entry.nr))) throw new HttpError(entry.status, "Ausgangsmeldung");
+      ownedMessages.add(Number(entry.nr));
+      createdIds.add(entry.id);
+      pendingFinalize.push(Number(entry.nr));
+      const {card} = await json(await s2.post("/api/cards", {data: {
+        title: `${label}-Ausgangseinsatz-${i + 1}`, columnId: "neu"
+      }}), "Ausgangseinsatz");
+      ownedIncidents.add(card.id);
+      originalIncidents.set(card.id, "neu");
+      pendingIncidentMoves.push(card.id);
     }
-    expect(originalIncidents.size,"Reale SQL-Einsätze im Ausgangsbestand").toBe(records);
-    result.initialIncidents=originalIncidents.size;
+    result.initialIncidents = originalIncidents.size;
+    stage = "Browser-Budgets";
+    result.browserBudgets = {};
+    await verifyBrowserBudgets(viewers.find(viewer => viewer.key === "S2"),
+      label + "-Ausgangsmeldung-" + records, result.browserBudgets);
+    const writers = sessions.filter(session => session.role === "MS").slice(0, 3);
+    const concurrent = await Promise.all(writers.map(async ({api}, index) => {
+      await sleep(index * 500);
+      await checkScope();
+      const at = now();
+      const entry = await createProtocolApi(api, {information: uniq(label + "-Parallelmeldung"),
+        headers: {[scopeHeader]: JSON.stringify(scope)}});
+      if (!entry.ok || !entry.id || !Number.isSafeInteger(Number(entry.nr))) throw new HttpError(entry.status, "Parallele Meldungsanlage");
+      ownedMessages.add(Number(entry.nr));
+      createdIds.add(entry.id);
+      pendingFinalize.push(Number(entry.nr));
+      return now() - at;
+    }));
+    result.concurrentPostP95Ms = p95(concurrent);
+    expect.soft(result.concurrentPostP95Ms).toBeLessThan(1500);
     for(const viewer of viewers){
       const stats=result.websocket[viewer.key]={opened:0,closed:0,changes:0,lastChange:null};
+      viewer.page.on("requestfinished", req => {
+        if (!measuring || new URL(req.url()).origin !== target.url) return;
+        const endpoint = new URL(req.url()).pathname;
+        if (!endpoint.startsWith("/api/")) return;
+        browserRequests.set(viewer.key, (browserRequests.get(viewer.key) || 0) + 1);
+        const timing = req.timing();
+        if (timing.responseEnd < 0) return;
+        void req.response().then(response => {
+          if (response) recordRequest(req.method(), endpoint, String(response.status()), timing.responseEnd);
+          if (response?.status() === 401) result.errors.push({operation: "Browser " + viewer.key, kind: "session", status: 401});
+        }).catch(() => {});
+      });
       viewer.page.on("websocket",socket=>{
         if(!socket.url().includes("/socket.io/"))return;
         stats.opened++;
@@ -324,96 +536,70 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     await scheduleSqlSample();
     tick();
     // Reine Messdauer beginnt erst NACH Login, Fixture-Prüfung und Browserstart.
+    stage = "Lastphase";
     started = Date.now();
+    measuring = true;
     end = started + seconds * 1000;
-    if(backupMode){
-      backupAdmin=await request.newContext({baseURL:BASE_URL});
-      const u=user("ADMIN");await isOk(await backupAdmin.post("/api/user/login",{data:{username:u.username,password:u.password}}),"Backup-Admin");
-      const base="/api/admin/backup/database";
-      const listJobs=async()=>{
-        const response=await isOk(await backupAdmin.get(base+"/jobs"),"Backup-Aufträge");
-        const jobs=(await response.json()).jobs;await response.dispose();return jobs;
-      };
-      const jobs=await listJobs();
-      // Exactly one genuine baseline dump; no deferred Core jobs are permitted.
-      expect(jobs).toHaveLength(1);
-      expect(jobs[0].status).toBe("completed");
-      expect(jobs[0].journals?.status).toBe("completed");
-      result.baselineJobs=jobs.length;
-      result.backupProbes=[];
-      const destinations=["internal","external"].filter(dest=>backupMode===dest||backupMode==="both");
-      if(backupContext==="active"){
-        // Test the automatic 1-minute schedule without manual probes competing
-        // for its exclusive reservation. Config keeps its existing staff policy.
-        const schedule={};
-        for(const target of ["core","config","system"])for(const dest of ["internal","external"])schedule[target+":"+dest]={
-          enabled:target!=="system"&&destinations.includes(dest),normalMinutes:1,activeMinutes:1,keep:5,at:"00:00"};
-        const saved=await isOk(await backupAdmin.put(base+"/schedules",{data:schedule}),"Backup-Zeitplan");
-        await saved.dispose();
-      }
-      backupProbe=(async()=>{
-        if(backupContext==="idle"){
-          // No active staff lifecycle; ordinary HTTP traffic continues while
-          // genuine pg_dump / encrypted localhost SSH runs at production priority.
-          // The scheduler is disabled here; manual Core jobs must complete.
-          let latest=jobs[0];
-          while(polling&&Date.now()<end){
-            try{
-              if(["internal","both"].includes(backupMode)){
-                const at=Date.now(),r=await backupAdmin.post(base+"/jobs",{data:{target:"core"}});
-                const job=(await (await isOk(r,"SQL-Sicherung")).json()).job;await r.dispose();
-                let done;
-                await expect.poll(async()=>{
-                  done=(await listJobs()).find(j=>j.id===job.id);
-                  return !!done&&done.status!=="running";
-                },{timeout:120000}).toBe(true);
-                expect(done.status,"Operative interne Sicherung").toBe("completed");
-                expect(done.journals?.status,"Operative Journale").toBe("completed");
-                result.backupProbes.push({type:"internal",status:done.status,id:job.id,at,completedAt:Date.now(),bytes:done.manifest?.bytes});
-                latest=done;
-              }
-              if(["external","both"].includes(backupMode)&&polling&&Date.now()<end){
-                const at=Date.now(),r=await backupAdmin.post(base+"/jobs/"+latest.id+"/external");
-                expect(r.status(),"Operative externe Sicherung").toBe(202);await r.dispose();
-                let done;
-                await expect.poll(async()=>{
-                  done=(await listJobs()).find(j=>j.id===latest.id)?.external?.status;
-                  return !!done&&done!=="running";
-                },{timeout:120000}).toBe(true);
-                expect(done,"Operative externe Sicherung").toBe("completed");
-                result.backupProbes.push({type:"external",status:done,id:latest.id,at,completedAt:Date.now()});
-              }
-            }catch(e){result.errors.push("Echte Backup-Prüfung: "+e.message);result.actionsFailed++;}
-            for(let i=0;i<30&&polling&&Date.now()<end;i++)await sleep(1000);
-          }
-          return;
-        }
-        // Automatic jobs must finish during the same measurement window.
-        // Observe schedule state throughout the load phase, without starting
-        // a competing manual dump or transfer.
-        const seen=new Set();
-        while(polling&&Date.now()<end){
-          try{
-            const response=await isOk(await backupAdmin.get(base+"/schedules"),"Backup-Zeitplan");
-            const schedule=await response.json();await response.dispose();
-            result.scheduleState=schedule.state;
-            for(const dest of destinations){
-              const state=schedule.state["core:"+dest];
-              if(!state)continue;
-              expect(["running","completed"],"Operative Sicherung "+dest+" darf nicht verschoben werden").toContain(state.status);
-              const success=state.lastSuccess;
-              if(success&&!seen.has(dest+":"+success.jobId)){
-                seen.add(dest+":"+success.jobId);
-                result.backupProbes.push({type:dest,status:"completed",id:success.jobId,
-                  at:Date.parse(success.dataAt),completedAt:Date.parse(success.at)});
-              }
+    if (backupMode !== "baseline") {
+      backupAdmin = await standalone();
+      await login(backupAdmin, "ADMIN");
+      const base = "/api/admin/backup/database";
+      const jobs = async () => (await json(await backupAdmin.get(base + "/jobs"), "Backup-Aufträge")).jobs;
+      result.backupProbes = [];
+      backupProbe = (async () => {
+        try {
+          await checkScope();
+          let job;
+          if (["internal", "both"].includes(backupMode)) {
+            ({job} = await json(await backupAdmin.post(base + "/jobs", {data: {target: "core"}}), "Interne Core-Sicherung"));
+            const probe = {type: "internal", id: job.id, status: job.status, at: Date.parse(job.startedAt)};
+            result.backupProbes.push(probe);
+            await expect.poll(async () => {
+              job = (await jobs()).find(entry => entry.id === job.id) || job;
+              return job.status !== "running";
+            }, {timeout: Math.max(1000, end - Date.now())}).toBe(true);
+            Object.assign(probe, {status: job.status,
+              completedAt: Date.parse(job.journals?.exportedAt || job.manifest?.completedAt || job.completedAt),
+              bytes: job.manifest?.bytes, journalFiles: job.journals?.files?.length});
+            expect(job.status).toBe("completed");
+            expect(job.manifest?.bytes).toBeGreaterThan(0);
+            expect(job.journals?.status).toBe("completed");
+            for (const file of job.journals.files) {
+              expect(file.bytes).toBeGreaterThan(0);
+              expect(file.sha256).toMatch(/^[a-f0-9]{64}$/);
             }
-          }catch(e){result.errors.push("Backup-Zeitplan: "+e.message);result.actionsFailed++;}
-          await sleep(3000);
+          }
+          if (["external", "both"].includes(backupMode)) {
+            if (!job) job = (await jobs()).find(j => j.target === "core" && j.status === "completed" &&
+              j.journals?.status === "completed" && j.external?.status !== "completed");
+            if (!job) throw Error("Keine abgeschlossene interne Core-Sicherung für externe Übertragung");
+            await checkScope();
+            await json(await backupAdmin.post(base + "/jobs/" + job.id + "/external"), "Externe Core-Sicherung");
+            const probe = {type: "external", id: job.id, status: "running"};
+            result.backupProbes.push(probe);
+            let external;
+            await expect.poll(async () => {
+              external = (await jobs()).find(j => j.id === job.id)?.external;
+              return Boolean(external && external.status !== "running");
+            }, {timeout: Math.max(1000, end - Date.now())}).toBe(true);
+            Object.assign(probe, {status: external.status,
+              at: Date.parse(external.startedAt), completedAt: Date.parse(external.at), bytes: external.bytes,
+              journalBytes: external.journalBytes, checksumsVerified: external.checksumsVerified, reused: external.reused});
+            expect(external.status).toBe("completed");
+            expect(external.reused).toBe(false);
+            expect(external.checksumsVerified).toBe(true);
+            expect(external.bytes).toBeGreaterThan(0);
+            expect(external.journalBytes).toBeGreaterThan(0);
+          }
+        } catch (error) {
+          result.errors.push(safeError(error, "Backup-Prüfung"));
         }
       })();
     }
-    ticker = setInterval(()=>{tick();void scheduleSqlSample();}, 60000);
+    ticker = setInterval(() => {
+      try { tick(); void scheduleSqlSample(); }
+      catch (error) { result.errors.push(safeError(error, "Systemmessung")); }
+    }, 15000);
     // Alle Arbeitsplätze lesen regelmäßig; Browser nutzen dieselbe Sitzung für
     // API-Operationen und sichtbare WebSocket-Updates.
     pollingJobs = sessions.map(async (session, i) => {
@@ -425,7 +611,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
           await response.dispose();
           pollLat.push(now() - t0);measure("poll_protocol:"+session.role,t0);
         } catch (error) {
-          if (result.errors.length < 50) result.errors.push("Polling " + session.role + ": " + error.message);
+          if (result.errors.length < 50) result.errors.push(safeError(error, "Polling " + session.role));
           result.actionsFailed++;
         }
         // 45 Sekunden pro Sitzung; auch während fünf Stunden ein stabiler Lesestrom.
@@ -448,12 +634,13 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     for (let i = 0; i < planned && Date.now() < end; i++) {
       await sleep(Math.max(0, nextAt - Date.now()));
       if (Date.now() >= end) break;
+      await checkScope();
       try {
         await operate(i);
         result.actionsCompleted++;
       } catch (error) {
         result.actionsFailed++;
-        if (result.errors.length < 50) result.errors.push("Aktion " + i + ": " + error.message);
+        if (result.errors.length < 50) result.errors.push(safeError(error, "Aktion " + i));
       }
       // Kein Catch-up-Burst bei langsamer Anwendung.
       nextAt = Math.max(nextAt + 60000 / rate, Date.now());
@@ -462,6 +649,10 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     // und Backup-Probes müssen bis zum tatsächlichen Ende aktiv bleiben.
     while(Date.now()<end)await sleep(Math.min(1000,end-Date.now()));
     result.actualDurationSeconds=Math.floor((Date.now()-started)/1000);
+    measuring = false;
+    result.browserRequestsPerSecond = Object.fromEntries(viewers.map(viewer =>
+      [viewer.key, (browserRequests.get(viewer.key) || 0) / result.actualDurationSeconds]));
+    expect.soft(Math.max(0, ...Object.values(result.browserRequestsPerSecond))).toBeLessThan(6);
     expect(result.actualDurationSeconds,"Vollständige Lastdauer ohne Nachprüfungen").toBeGreaterThanOrEqual(seconds);
     polling = false;
     if(ticker){clearInterval(ticker);ticker=null;}
@@ -469,71 +660,29 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     // SQL-/RSS-Endwerte vor den umfangreichen Journal- und Integritätsabfragen.
     await scheduleSqlSample();
     tick();
-    function verifyExternalBackup(kind,id){
-      const remote=path.join(process.env.EINFO_TRANSFER_TEST_DIR,"remote");
-      const name="einfo-"+kind+"-core-"+id;
-      const manifest=JSON.parse(fs.readFileSync(path.join(remote,name+".json"),"utf8"));
-      for(const [suffix,metadata] of [[".dump.gpg",manifest],[".journals.tar.gpg",manifest.journals]]){
-        const encrypted=fs.readFileSync(path.join(remote,name+suffix));
-        expect(encrypted.length,"Externe Sicherung "+suffix).toBe(metadata.bytes);
-        expect(createHash("sha256").update(encrypted).digest("hex")).toBe(metadata.sha256);
-      }
-      expect(manifest.journals.files.map(file=>file.name).sort()).toEqual(
-        ["Einsatztagebuch.csv","Einsatztagebuch.xlsx","Geschaeftsbuch.csv","Geschaeftsbuch.xlsx"].sort());
-    }
-    if(backupAdmin){
-      const base="/api/admin/backup/database";
-      const jobs=(await (await isOk(await backupAdmin.get(base+"/jobs"),"Endbestand")).json()).jobs;
-      if(backupContext==="idle"){
-        for(const type of ["internal","external"])if(backupMode===type||backupMode==="both"){
-          const completed=result.backupProbes.filter(x=>x.type===type&&x.status==="completed"&&x.at>=started&&x.completedAt<=end);
-          expect(completed.length,"Echte "+type+" Sicherung innerhalb der Lastphase").toBeGreaterThan(0);
-          if(type==="internal")expect(completed.every(x=>x.bytes>0)).toBe(true);
-          else{
-            const latest=completed.at(-1);
-            verifyExternalBackup("manual",latest.id);
-          }
-        }
-        if(backupMode==="baseline")expect(jobs).toHaveLength(result.baselineJobs);
-      }else{
-        // Aktive Stabsarbeit: Core wird während der Lastphase real gesichert,
-        // Config bleibt bis zum ruhigen Stab zurückgestellt.
-        const schedule=await (await isOk(await backupAdmin.get(base+"/schedules"),"End-Zeitplan")).json();
-        result.scheduleState=schedule.state;
-        for(const dest of ["internal","external"])if(backupMode===dest||backupMode==="both"){
-          expect(schedule.state["config:"+dest]?.status,"Config "+dest+" im Stabsbetrieb").toBe("deferred");
-          const state=schedule.state["core:"+dest];
-          expect(["running","completed"],"Core "+dest+" darf nicht verschoben werden").toContain(state?.status);
-          // A following scheduled job can finish during the teardown. Only
-          // receipts from the actual load window qualify, not that later job.
-          const success=state?.lastSuccess;
-          const receipts=[...result.backupProbes.filter(probe=>probe.type===dest),
-            ...(success?[{type:dest,id:success.jobId,at:Date.parse(success.dataAt),completedAt:Date.parse(success.at)}]:[])];
-          const completed=receipts.filter(probe=>probe.at>=started&&probe.completedAt<=end)
-            .sort((a,b)=>b.completedAt-a.completedAt);
-          expect(completed.length,"Core "+dest+" innerhalb der Lastphase mit aktuellem Datenstand gesichert").toBeGreaterThan(0);
-          if(dest==="external")verifyExternalBackup("scheduled-external",completed[0].id);
-        }
-        const coreJobs=jobs.filter(j=>j.target==="core"&&Date.parse(j.startedAt)>=started);
-        if(backupMode==="baseline")expect(jobs).toHaveLength(result.baselineJobs);
-        else expect(coreJobs.filter(j=>j.status==="completed").length,"Core-Sicherungen während aktiver Stabsarbeit").toBeGreaterThan(0);
-        expect(coreJobs.filter(j=>!["completed","running"].includes(j.status)).map(j=>j.status+": "+(j.reason||"")),"keine verschobenen/fehlgeschlagenen Core-Sicherungen").toEqual([]);
-        for(const j of coreJobs.filter(j=>j.status==="completed")){
-          expect(j.manifest?.bytes,"Core-Dump "+j.id).toBeGreaterThan(0);
-          expect(j.journals?.status,"Journale zu "+j.id).toBe("completed");
-        }
-        if(["internal","both"].includes(backupMode)){
-          const last=coreJobs.find(j=>j.status==="completed");
-          for(const name of ["Einsatztagebuch.csv","Einsatztagebuch.xlsx","Geschaeftsbuch.csv","Geschaeftsbuch.xlsx"]){
-            const file=await isOk(await backupAdmin.get(base+"/jobs/"+last.id+"/journals/"+name),"Journal "+name);
-            const bytes=await file.body();await file.dispose();
-            if(name.endsWith(".xlsx"))expect(bytes.subarray(0,2).toString("latin1"),name).toBe("PK");
-            else expect(bytes.toString("utf8").split(/\r?\n/)[0].length,name).toBeGreaterThan(0);
-          }
-        }
+    measuring = false;
+    stage = "Integritätsprüfung";
+    await checkScope();
+    for (const probe of result.backupProbes || []) {
+      probe.durationMs = probe.completedAt - probe.at;
+      if (!(probe.at >= started && probe.completedAt <= end && probe.durationMs >= 0))
+        result.errors.push({operation: "Backup außerhalb des Messfensters", kind: "validation"});
+      else {
+        const compare = (key, inWindow) => {
+          const values = requestIntervals.filter(item => item.key === key &&
+            (item.at >= probe.at && item.at < probe.completedAt) === inWindow).map(item => item.elapsed);
+          return {count: values.length, p95Ms: p95(values)};
+        };
+        probe.httpWindows = Object.fromEntries([...endpointStats.keys()].map(key =>
+          [key, {during: compare(key, true), outside: compare(key, false)}]));
+        const during = result.sampledSql.filter(sample => Date.parse(sample.at) >= probe.at &&
+          Date.parse(sample.at) <= probe.completedAt);
+        probe.sqlLockSamples = during.map(sample => ({at: sample.at, activity: sample.activity}));
+        probe.systemSamples = result.sampledHost.filter(sample => Date.parse(sample.at) >= probe.at &&
+          Date.parse(sample.at) <= probe.completedAt).map(({at, cpuBusyPercent, ioWaitPercent, ramUsedKiB, freeBytes}) =>
+          ({at, cpuBusyPercent, ioWaitPercent, ramUsedKiB, freeBytes}));
       }
     }
-
     const after = await listProtocols(sessions[0].api);
     const boardEnd=await isOk(await sessions.find(s=>s.role==="S2").api.get("/api/board"),"Einsatz-Endbestand");
     const finalIncidents=new Map(Object.entries((await boardEnd.json()).columns).flatMap(([columnId,column])=>
@@ -545,7 +694,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     for(const [id,column] of originalIncidents)if(finalIncidents.get(id)!==(movedIncidents.get(id)||column))
       result.integrityErrors.push("Einsatzstatus verloren: "+id);
     const incidentRows=(await coreDb.query(`SELECT i.id,i.column_id FROM public.incidents i
-      JOIN public.scenario_state s ON s.scenario_id=i.scenario_id WHERE i.id=ANY($1::uuid[])`,[[...originalIncidents.keys()]])).rows;
+      WHERE i.id=ANY($1::uuid[]) AND i.scenario_id=$2`,[[...originalIncidents.keys()], scenarioId])).rows;
     result.integrityErrors.push(...compareRows("SQL ↔ HTTP-Einsatzbestand",
       incidentRows.map(i=>[i.id,i.column_id]),[...finalIncidents.entries()]));
     const incidentJournalAfter=await download("lage","Lage_log.csv");
@@ -559,6 +708,12 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     if (ids.size !== after.length) result.integrityErrors.push("Doppelte Datensatz-IDs");
     if (new Set(numbers).size !== after.length) result.integrityErrors.push("Doppelte Protokollnummern");
     if (after.some((entry) => !Number.isSafeInteger(Number(entry.nr)))) result.integrityErrors.push("Ungültige Protokollnummern");
+    for (const item of after) {
+      if (originalIds.has(item.id) && JSON.stringify(item) !== JSON.stringify(originalByNr.get(Number(item.nr))))
+        result.integrityErrors.push("Vorhandene Meldung verändert");
+      if (!originalIds.has(item.id) && !createdIds.has(item.id))
+        result.integrityErrors.push("Nicht zugeordnete Meldung");
+    }
     for (const id of originalIds) if (!ids.has(id)) { result.integrityErrors.push("Ursprünglicher Eintrag verschwunden: " + id); break; }
     for (const id of createdIds) if (!ids.has(id)) result.integrityErrors.push("Neuanlage verschwunden: " + id);
     for (const nr of finalizedNrs) if (!after.some((item) => Number(item.nr) === nr && item.DuMeBest === true)) {
@@ -569,19 +724,18 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     try {
       const protocolAfter=await download("meldungsverlauf","protocol.csv");
       const persisted=(await coreDb.query(`SELECT p.id,p.gz,p.revision,p.content,p.completed_at
-        FROM public.protocol_entries p JOIN public.scenario_state s ON s.scenario_id=p.scenario_id
-        ORDER BY p.gz`)).rows;
+        FROM public.protocol_entries p WHERE p.scenario_id=$1 ORDER BY p.gz`, [scenarioId])).rows;
       result.integrityErrors.push(...compareRows("SQL ↔ HTTP-Meldungen",
         persisted.map(p=>[p.id,Number(p.gz),Number(p.revision),p.content,!!p.completed_at]),
         after.map(p=>[p.id,Number(p.nr),p.revision,p.information,p.DuMeBest===true])));
       const storedHistory=(await coreDb.query(`SELECT h.entry_id,h.action,h.actor_label,h.snapshot->>'content' AS content
         FROM public.protocol_history h JOIN public.protocol_entries p ON p.id=h.entry_id
-        JOIN public.scenario_state s ON s.scenario_id=p.scenario_id
+        WHERE p.scenario_id=$1
         UNION ALL
         SELECT h.entry_id,CASE h.print_mode WHEN 'single' THEN 'print_single_non_ms' WHEN 'auto' THEN 'auto_print' WHEN 'line' THEN 'line_print' ELSE 'print' END,COALESCE(h.actor_label,h.actor_id),v.snapshot->>'content'
         FROM public.protocol_print_history h JOIN public.protocol_history v ON v.entry_id=h.entry_id AND v.revision=h.printed_revision
-        JOIN public.protocol_entries p ON p.id=h.entry_id JOIN public.scenario_state s ON s.scenario_id=p.scenario_id
-        WHERE h.success`)).rows;
+        JOIN public.protocol_entries p ON p.id=h.entry_id
+        WHERE h.success AND p.scenario_id=$1`, [scenarioId])).rows;
       const action=a=>["create","ms_done","finalize","ms_manual_ltstb_confirm","print","print_single_non_ms","auto_print","line_print"].includes(a)?a:"update";
       result.integrityErrors.push(...compareRows("SQL ↔ CSV Historie",
         storedHistory.map(r=>[r.entry_id,action(r.action),r.actor_label,r.content]),
@@ -599,6 +753,13 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       result.integrityErrors.push(...verifyBusinessCsv(await gz.text(),after));
       result.journals = { geschaeftsbuch: { expected: persisted.length }, protocol: { before: protocolBefore.length, after: protocolAfter.length, expectedActions: expectedProtocolActions.length }, tasks: {} };
       for (const role of taskRoles) {
+        const session = sessions.find(s => s.role === role);
+        const {items} = await json(await session.api.get(route(role)), "Aufgaben-Endbestand");
+        const byId = new Map(items.map(item => [item.id, item]));
+        for (const [id, prior] of taskBefore.get(role))
+          if (JSON.stringify(byId.get(id)) !== prior) result.integrityErrors.push("Vorhandene Aufgabe verändert");
+        if (items.some(item => !taskBefore.get(role).has(item.id) && !ownedTasks.has(item.id)))
+          result.integrityErrors.push("Nicht zugeordnete Aufgabe");
         const name = "Aufg_log_" + role + ".csv";
         const prior=tasksBefore.get(role),rows=await download(name,name,true);
         result.integrityErrors.push(...checkUnchangedPrefix(name, prior, rows));
@@ -607,7 +768,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       }
       const contactsAfter=await download("kontakte","contacts_audit.csv",true);
       result.integrityErrors.push(...checkUnchangedPrefix("contacts_audit.csv", contactsBefore, contactsAfter));
-      result.integrityErrors.push(...compareRows("contacts_audit.csv", expectedContacts, withoutTimestamp(contactsAfter.slice(contactsBefore.length))));
+      result.integrityErrors.push(...compareRows("contacts_audit.csv", expectedContacts, withoutTimestamp(contactsAfter.slice(contactsBefore.length).filter(row => [...accounts.values()].some(account => account.displayName === row[1])))));
       result.journals.contacts = { expected: expectedContacts.length, actual: contactsAfter.length - contactsBefore.length };
       // Independently read the Config SQL audit, not another HTTP projection.
       const auditAfter=await auditRows();
@@ -615,11 +776,11 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
       result.integrityErrors.push(...compareRows("Unverändertes technisches Audit-Journal",
         auditBefore.map(row=>[row]),auditAfter.filter(row=>oldIds.has(row.id)).map(row=>[row])));
       const newAudit=auditAfter.filter(row=>!oldIds.has(row.id));
-      const contactAudit=newAudit.filter(row=>row.action.startsWith("contact-journal."));
+      const contactAudit=newAudit.filter(row=>row.action.startsWith("contact-journal.") && [...accounts.values()].some(account => account.displayName === row.metadata.user));
       result.integrityErrors.push(...compareRows("SQL-Audit ↔ erwartete Kontaktvorgänge",expectedContacts,
         contactAudit.map(row=>[row.metadata.user,row.metadata.roles,row.action.slice("contact-journal.".length),
           row.metadata.contact_id,row.metadata.result,row.metadata.detail])));
-      if(backupMode&&backupContext==="idle"){
+      if(backupMode !== "baseline"){
         for(const probe of result.backupProbes.filter(p=>p.type==="internal"&&p.id&&p.status==="completed")){
           const rows=newAudit.filter(row=>row.correlation_id===probe.id&&row.action==="backup");
           result.integrityErrors.push(...compareRows("SQL-Audit Sicherung "+probe.id,
@@ -627,7 +788,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
         }
         // External sends use independent correlation IDs (even when the same
         // dump is resent). Every completed delivery needs one start and end.
-        const transfers=newAudit.filter(row=>row.action==="transfer"&&row.target_role==="core");
+        const transfers=newAudit.filter(row=>row.action==="transfer"&&row.target_role==="core"&&row.actor_id===String(accounts.get("ADMIN").id));
         const completed=transfers.filter(row=>row.result==="completed");
         const expected=result.backupProbes.filter(p=>p.type==="external"&&p.status==="completed").length;
         if(completed.length!==expected)result.integrityErrors.push("SQL-Audit: externe Sicherungen Soll "+expected+", Ist "+completed.length);
@@ -668,7 +829,7 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
           expectedStatusEvents:movedIncidents.size,actualStatusEvents:relevant(current).length};
       }
     } catch (error) {
-      result.integrityErrors.push("Journalprüfung: " + error.message);
+      result.integrityErrors.push("Journalprüfung fehlgeschlagen");
     }
     result.finalRecords = after.length;
     result.createdRecords = createdIds.size;
@@ -678,43 +839,62 @@ test("Rollenbasierter " + MODE + "-Lasttest @realistic", async ({ browser }) => 
     }
     const initial=result.sampledSql[0],final=result.sampledSql.at(-1);
     if(initial&&final){
-      result.sqlDelta=final.queries.map(q=>{
-        const previous=initial.queries.find(x=>x.datname===q.datname&&x.rolname===q.rolname);
-        const calls=q.calls-(previous?.calls??0),elapsed=q.total_exec_ms-(previous?.total_exec_ms??0);
-        return {...q,calls,total_exec_ms:elapsed,mean_exec_ms:calls>0?elapsed/calls:null};
+      const baseline = new Map(initialFingerprints.map(row => [row.datname + ":" + row.queryid, row]));
+      result.sqlFingerprints = finalFingerprints.flatMap(row => {
+        const prior = baseline.get(row.datname + ":" + row.queryid);
+        const calls = row.calls - (prior?.calls || 0);
+        const elapsed = row.total_exec_ms - (prior?.total_exec_ms || 0);
+        return calls > 0 && elapsed >= 0 ? [{database: row.datname, queryId: row.queryid, calls,
+          rows: row.rows - (prior?.rows || 0), totalExecMs: elapsed, meanExecMs: elapsed / calls}] : [];
+      });
+      result.databaseDelta = final.database.flatMap(db => {
+        const previous = initial.database.find(row => row.datname === db.datname);
+        if (!previous || previous.stats_reset !== db.stats_reset) return [];
+        const counters = ["xact_commit", "xact_rollback", "deadlocks", "blks_hit", "blks_read", "temp_files", "temp_bytes",
+          "blk_read_time", "blk_write_time", "tup_inserted", "tup_updated", "tup_deleted", "bytes"];
+        const delta = Object.fromEntries(counters.map(key => [key, Number(db[key]) - Number(previous[key])]));
+        return [{datname: db.datname, ...delta, cacheHitRate: delta.blks_hit + delta.blks_read > 0
+          ? delta.blks_hit / (delta.blks_hit + delta.blks_read) : null}];
       });
       for(const db of final.database){
         const previous=initial.database.find(x=>x.datname===db.datname);
         if(previous&&Number(db.deadlocks)>Number(previous.deadlocks))result.errors.push("PostgreSQL deadlock: "+db.datname);
       }
     }
-    save(result);
-    // Diagnostic summary in the job log: artifacts are not always accessible
-    // (e.g. from review sessions). Slowest operations, host load, slowest SQL.
-    tick();
-    const ops=Object.entries(result.latencyByOperation||{}).sort((a,b)=>b[1].p95-a[1].p95).slice(0,15);
-    console.log("[last] "+MODE+" GET/POST/Poll P95 ms: "+result.getP95Ms+" / "+result.postP95Ms+" / "+result.pollP95Ms+
-      ", max load1m "+Math.max(0,...result.sampledHost.map(x=>x.load1m)).toFixed(2)+" bei "+os.availableParallelism()+" CPUs");
-    for(const [name,v] of ops)console.log("[last] op "+name.padEnd(36)+" n="+String(v.count).padStart(5)+" p50="+v.p50+" p95="+v.p95+" p99="+v.p99);
-    for(const q of (result.sqlDelta||[]).filter(q=>q.calls>0).sort((a,b)=>(b.mean_exec_ms??0)-(a.mean_exec_ms??0)).slice(0,8))
-      console.log("[last] sql "+String(q.datname)+"/"+String(q.rolname)+" calls="+q.calls+" mean="+(q.mean_exec_ms??0).toFixed(2)+"ms total="+Math.round(q.total_exec_ms)+"ms");
+    save();
+    result.serviceSqlErrors = serviceSqlErrors(target, started, end);
+    if (result.serviceSqlErrors.serializationLogMatches)
+      result.errors.push({operation: "PostgreSQL Serialization Error", kind: "sql", count: result.serviceSqlErrors.serializationLogMatches});
+    result.budgets = {concurrentPostP95Ms: 1500, postP95Ms: 500, getP95Ms: 400, pollP95Ms: 800, minimumActions: Math.floor(planned * 0.8)};
+    stage = "Performance- und Integritätsgrenzwerte";
     expect(result.integrityErrors, "Datenverlust, Journalfehler, doppelte IDs oder Protokollnummern").toEqual([]);
     expect(result.errors, "HTTP-Fehler unter realistischer Last").toEqual([]);
     expect(result.actionsCompleted, "Mindestens 80 % des geplanten Profils erreicht").toBeGreaterThanOrEqual(Math.floor(planned * 0.8));
     // Soft assertions: a POST violation must not hide the GET/Polling result.
-    expect.soft(p95(postLat), "POST Anlage P95 < 500 ms").toBeLessThan(500);
-    expect.soft(p95(getLat), "GET P95 < 400 ms").toBeLessThan(400);
+    expect.soft(postLat.length, "POST-Anlagen gemessen").toBeGreaterThan(0);
+    expect.soft(getLat.length, "GET-Meldungsabrufe gemessen").toBeGreaterThan(0);
+    if (postLat.length) expect.soft(p95(postLat), "POST Anlage P95 < 500 ms").toBeLessThan(500);
+    if (getLat.length) expect.soft(p95(getLat), "GET P95 < 400 ms").toBeLessThan(400);
     if (pollLat.length) expect.soft(p95(pollLat), "Polling P95 < 800 ms").toBeLessThan(800);
+  } catch (error) {
+    result.errors.push(safeError(error, stage));
+    // Controlled preflight errors have a fixed message; network and test
+    // assertions may contain bodies, identities or URLs and stay internal.
+    if (error instanceof TargetError || /^(Externe Backup-Konfiguration fehlt|Vorhandene Einsatzstellen)/.test(error.message))
+      result.reason = error.message;
+    throw Error(stage + " fehlgeschlagen");
   } finally {
     polling = false;
+    measuring = false;
     if (ticker) clearInterval(ticker);
-    await sqlSampling;await backupProbe?.catch(()=>{});await backupAdmin?.dispose();await journalAdmin?.dispose();await coreDb?.end().catch(()=>{});await configDb?.end().catch(()=>{});
-    save(result);
-    // Bei Fehlern darf die Testbereinigung den eigentlichen Fehler nicht verdecken.
-    await Promise.allSettled([...viewers.map(viewer=>viewer.close()),...sessions.filter(s=>s.kind==="api").map(async({api})=>{
-      try{const response=await api.post("/api/user/logout");await response.dispose();}
-      finally{await api.dispose();}
-    })]);
+    if (started && !result.actualDurationSeconds) result.actualDurationSeconds = Math.floor((Date.now() - started) / 1000);
+    save();
+    await Promise.allSettled([...contexts, ...viewers.map(viewer => viewer.api)].map(async api => {
+      await (await api.post("/api/user/logout", {timeout: 3000})).dispose();
+    }));
+    await Promise.allSettled(contexts.map(api => api.dispose()));
+    await browser?.close();
+    await sqlSampling;
+    save();
   }
 });
-

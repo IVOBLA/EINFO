@@ -7,6 +7,7 @@ import { fileURLToPath } from "node:url";
 
 
 import { logMailEvent } from "./mailLogger.mjs";
+import {loadMailRules} from "../services/configMailRulesStore.mjs";
 import {mailInboxStore} from "../services/configMailInboxStore.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -77,15 +78,17 @@ const DEFAULT_POP3_CONFIG={host:"",port:995,secure:true,user:"",pass:"",rejectUn
 export const getMailInboxConfig=()=>mailInboxStore.get();
 let evaluationChain=Promise.resolve();
 export function serializeInboxOperation(operation){const run=evaluationChain.catch(()=>{}).then(operation);evaluationChain=run.catch(()=>{});return run;}
-export function evaluateConfiguredInbox(_config,{limit,dataDir=DATA_DIR,consume,scope=null,allowDisabled=false}={}){
+export function evaluateConfiguredInbox(_config,{limit,dataDir=DATA_DIR,consume,scope=null,allowDisabled=false,loadRules=loadMailRules,inboxStore=mailInboxStore}={}){
   return serializeInboxOperation(async()=>{
-    const config=await mailInboxStore.get();
+    const config=await inboxStore.get();
     if(consume&&!allowDisabled&&!config.enabled)return;
+    const {rules,minScore}=await loadRules();
     const result=await readAndEvaluateInbox({
+    rules,minScore,
     mailDir:path.join(dataDir,"mail","inbox"),limit:limit??config.limit,allowedFrom:config.allowedFrom,
     deleteAfterRead:config.deleteAfterRead,useImap:config.mode==="imap",usePop3:config.mode==="pop3",
     imapConfig:config.imap,pop3Config:config.pop3,quietLogMinutes:config.quietLogMinutes,
-    trackerFactory:()=>mailInboxStore.tracker(config,undefined,scope),requireTrackerSave:true,deferMark:!!consume
+    trackerFactory:()=>inboxStore.tracker(config,undefined,scope),requireTrackerSave:true,deferMark:!!consume
     });
     return consume?consume(result):result;
   });
@@ -360,6 +363,13 @@ function createPop3Reader(socket) {
         continue;
       }
 
+      if(buffer.startsWith(".\r\n")){
+        waiters.splice(i,1);
+        buffer=buffer.slice(3);
+        waiter.resolve("");
+        i-=1;
+        continue;
+      }
       const marker = "\r\n.\r\n";
       const idx = buffer.indexOf(marker);
       if (idx === -1) continue;
@@ -372,7 +382,7 @@ function createPop3Reader(socket) {
   }
 
   function onData(chunk) {
-    buffer += chunk.toString("utf8");
+    buffer += chunk;
     tryResolve();
   }
 
@@ -440,7 +450,9 @@ async function fetchImapMessages({
   try {
     lock = await client.getMailboxLock(imapConfig.mailbox || "INBOX");
     const uids = await client.search({}, { uid: true });
-    const sorted = [...uids].sort((a, b) => b - a).slice(0, Math.max(1, Number(limit) || 1));
+    const maxLimit=Math.max(1,Number(limit)||1);
+    const sorted=[...uids].sort((a,b)=>stageMessage?a-b:b-a);
+    if(!stageMessage)sorted.length=Math.min(sorted.length,maxLimit);
     const mails = [];
 
     for (const uid of sorted) {
@@ -453,10 +465,11 @@ async function fetchImapMessages({
       const bytes=Buffer.isBuffer(msg.source)?msg.source:Buffer.from(String(msg.source));
       const raw=bytes.toString("utf8");
       const id=stageMessage?createHash("sha256").update(bytes).digest("hex"):msg?.envelope?.messageId||String(uid);
-      if(stageMessage)await stageMessage(id,bytes);
-      mails.push({uid,raw:stageMessage?null:raw,id,receivedAt:msg?.internalDate?msg.internalDate.getTime():null});
+      const staged=!stageMessage||await stageMessage(id,bytes)!==false;
+      if(staged)mails.push({uid,raw:stageMessage?null:raw,id,receivedAt:msg?.internalDate?msg.internalDate.getTime():null});
       if (deleteAfterRead) await client.messageDelete(uid, { uid: true });
-      else await client.messageFlagsAdd(uid, ["\\Seen"], { uid: true });
+      else if(staged)await client.messageFlagsAdd(uid, ["\\Seen"], { uid: true });
+      if(mails.length>=maxLimit)break;
     }
 
     return { mails, total: uids.length };
@@ -487,7 +500,7 @@ async function fetchPop3Messages({
       })
     : net.createConnection({ host: pop3Config.host, port: pop3Config.port });
 
-  socket.setEncoding("utf8");
+  socket.setEncoding("latin1");
   socket.setTimeout(15000, () => socket.destroy(new Error("POP3-Timeout")));
 
   const reader = createPop3Reader(socket);
@@ -502,7 +515,8 @@ async function fetchPop3Messages({
 
   const send = (cmd, { multi = false } = {}) => {
     socket.write(`${cmd}\r\n`);
-    return multi ? reader.readMultiline() : reader.readLine();
+    if(!multi)return reader.readLine();
+    return expectOk(reader.readLine(),cmd).then(()=>reader.readMultiline()).then(raw=>raw.replace(/^\.\./gm,"."));
   };
 
   try {
@@ -514,7 +528,7 @@ async function fetchPop3Messages({
     const [, totalStr] = stat.split(" ");
     const total = Math.max(0, Number(totalStr) || 0);
 
-    const listRaw = await expectOk(send("LIST", { multi: true }), "LIST");
+    const listRaw = await send("LIST", { multi: true });
     const entries = listRaw
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -523,15 +537,16 @@ async function fetchPop3Messages({
       .filter((id) => Number.isInteger(id) && id > 0)
       .sort((a, b) => a - b);
 
-    const selectedIds = entries.slice(-maxLimit);
+    const selectedIds = stageMessage?entries:entries.slice(-maxLimit);
     const mails = [];
 
     for (const id of selectedIds) {
-      const raw = await expectOk(send(`RETR ${id}`, { multi: true }), `RETR ${id}`);
-      const messageId=stageMessage?createHash("sha256").update(raw).digest("hex"):String(id);
-      if(stageMessage)await stageMessage(messageId,raw);
-      mails.push({ id:messageId,raw:stageMessage?null:raw,uid:id,receivedAt:null });
+      const bytes=Buffer.from(await send(`RETR ${id}`,{multi:true}),"latin1");
+      const messageId=stageMessage?createHash("sha256").update(bytes).digest("hex"):String(id);
+      const staged=!stageMessage||await stageMessage(messageId,bytes)!==false;
+      if(staged)mails.push({id:messageId,raw:stageMessage?null:bytes.toString("utf8"),uid:id,receivedAt:null});
       if (deleteAfterRead) await expectOk(send(`DELE ${id}`), `DELE ${id}`);
+      if(mails.length>=maxLimit)break;
     }
 
     await send("QUIT").catch(() => {});
@@ -548,8 +563,8 @@ function normalizePatterns(patterns) {
     .map((p) => {
       if (!p) return null;
       if (p instanceof RegExp) return p;
-      const str = String(p).trim();
-      if (!str) return null;
+      const str = String(p);
+      if (!str.trim()) return null;
       return new RegExp(str, "i");
     })
     .filter(Boolean);
@@ -575,7 +590,11 @@ function normalizeRule(rule) {
 
 
 export function evaluateMail(mail, rules = []) {
-  const normalizedRules = (Array.isArray(rules) ? rules : []).map(normalizeRule).filter(Boolean);
+  return scoreMail(mail,compileRules(rules));
+}
+
+const compileRules=rules=>(Array.isArray(rules)?rules:[]).map(normalizeRule).filter(Boolean);
+function scoreMail(mail,normalizedRules){
   const matches = [];
   let score = 0;
 
@@ -597,6 +616,21 @@ export function evaluateMail(mail, rules = []) {
 }
 
 
+function senderAllowed(mail,allowedFrom){
+  return !allowedFrom.length||extractNormalizedAddresses(mail.from).some(sender=>allowedFrom.includes(sender));
+}
+
+function classifyMail(mail,rules,minScore,allowed){
+  if(!allowed)return {score:0,matches:[],relevant:false};
+  if(!rules.length)return {score:1,matches:[{rule:"default-allowed-from",field:"from",pattern:"*"}],relevant:true};
+  const evaluation=scoreMail(mail,rules);
+  return {...evaluation,relevant:evaluation.score>=minScore};
+}
+
+export function testMailRules(mail,{rules,minScore},allowedFrom=[]){
+  return classifyMail(mail,compileRules(rules),minScore,senderAllowed(mail,normalizeAllowedFrom(allowedFrom)));
+}
+
 // Ruhige Läufe (keine neue, verworfene oder fehlerhafte Mail) nur noch als eine Zeile höchstens alle
 // MAIL_LOG_QUIET_MINUTES (Standard 60) protokollieren. Vorher: alle 10 s Start/Anmeldung/gelesen/je Mail
 // "übersprungen"/abgeschlossen – rund 30 MB Mail-Log am Tag ohne Informationsgehalt. 0 = alles wie bisher.
@@ -609,6 +643,7 @@ export async function readAndEvaluateInbox({
   mailDir = DEFAULT_INBOX_DIR,
   limit = 50,
   rules = null,
+  minScore = 1,
   deleteAfterRead = DEFAULT_DELETE_AFTER_READ,
   allowedFrom = DEFAULT_ALLOWED_FROM,
   useImap = null,
@@ -712,8 +747,9 @@ export async function readAndEvaluateInbox({
       const sortedFiles = files
         .map((file) => ({ file, name: path.basename(file) }))
         .sort((a, b) => a.name.localeCompare(b.name))
-        .reverse()
-        .slice(0, Math.max(1, Number(limit) || 1));
+        .reverse();
+      const maxLimit=Math.max(1,Number(limit)||1);
+      if(!processedTracker.stage)sortedFiles.length=Math.min(sortedFiles.length,maxLimit);
 
       await log("Inbox gelesen", {
         mailDir,
@@ -724,17 +760,19 @@ export async function readAndEvaluateInbox({
 
       entries = sortedFiles.map((entry) => ({id:entry.name,file:entry.file,raw:null}));
       if(processedTracker.stage){
+        let stagedCount=0;
         for(const entry of entries){
           const raw=await fsp.readFile(entry.file);
           const id=createHash("sha256").update(raw).digest("hex");
-          await processedTracker.stage(id,raw);
+          if(await processedTracker.stage(id,raw)!==false)stagedCount++;
           if(deleteAfterRead)await fsp.unlink(entry.file);
+          if(stagedCount>=maxLimit)break;
         }
       }
     }
 
     if(processedTracker.queued)entries=await processedTracker.queued(limit);
-    const activeRules = Array.isArray(rules) ? rules.map(normalizeRule).filter(Boolean) : [];
+    const activeRules=compileRules(rules);
     const mails = [];
     const skippedMails = [];
     const failedMails = [];
@@ -742,7 +780,7 @@ export async function readAndEvaluateInbox({
     for (const entry of entries) {
       const identifier = entry.id || entry.file || null;
 
-      if (identifier && processedTracker.has(identifier)) {
+      if (identifier && await processedTracker.has(identifier)) {
         skippedMails.push({ id: identifier, file: entry.file, reason: "already_processed" });
         if (!quietMode) await log("Mail übersprungen", {
           file: entry.file,
@@ -754,13 +792,9 @@ export async function readAndEvaluateInbox({
 
       let mailEntry;
       try {
-        const mail = entry.raw ? parseRawMail(entry.raw, { id: entry.id }) : await readMailFile(entry.file);
-        const senders = extractNormalizedAddresses(mail.from);
-        const senderAllowed =
-          allowedFromNormalized.length === 0 ||
-          senders.some((sender) => allowedFromNormalized.includes(sender));
-
-        if (!senderAllowed) {
+        const mail = entry.mail ?? (entry.raw ? parseRawMail(entry.raw, { id: entry.id }) : await readMailFile(entry.file));
+        const allowed=senderAllowed(mail,allowedFromNormalized);
+        if (!allowed) {
           const filteredEntry = { ...mail, evaluation: { score: 0, matches: [] }, filtered: true };
           const trackerId = identifier || filteredEntry.id || filteredEntry.file || null;
           if (deleteAfterRead && entry.file) {
@@ -795,21 +829,10 @@ export async function readAndEvaluateInbox({
           continue;
         }
 
-        let evaluation;
-
-        if (!activeRules.length) {
-          evaluation = {
-            score: 1,
-            matches: [
-              {
-                rule: "default-allowed-from",
-                field: "from",
-                pattern: "*",
-              },
-            ],
-          };
-        } else {
-          evaluation = evaluateMail(mail, activeRules);
+        const evaluation=classifyMail(mail,activeRules,minScore,true);
+        if(!evaluation.relevant){
+          skippedMails.push({id:mail.id,file:mail.file,reason:"keine_regel"});
+          await log("Mail verworfen",{file:mail.file,id:mail.id,reason:"keine_regel",score:evaluation.score,minScore});
         }
         mailEntry = { ...mail, evaluation };
       } catch (err) {
@@ -847,7 +870,7 @@ export async function readAndEvaluateInbox({
       if (!mailEntry.error) {
         const trackerId = identifier || mailEntry.id || mailEntry.file || null;
         if(trackerId){
-          if(deferMark&&mailEntry.evaluation?.score>0){
+          if(deferMark&&mailEntry.evaluation?.relevant===true){
             mailEntry._inboxId=trackerId;mailEntry._inboxKey=processedTracker.identity(trackerId);
             mailEntry._inboxScope=entry.scope??null;mailEntry._inboxQueuedAt=entry.queuedAt??null;
           }else processedTracker.mark(trackerId);
@@ -872,7 +895,7 @@ export async function readAndEvaluateInbox({
         });
       }
       buffered.length = 0;
-      return {mails,rules:activeRules,...(deferMark?{acknowledge:(id,disposition)=>processedTracker.acknowledge(id,disposition)}:{})};
+      return {mails,rules:rules??[],skippedMails,...(deferMark?{acknowledge:(id,disposition)=>processedTracker.acknowledge(id,disposition)}:{})};
     }
     await flush();
     await logMailEvent("Inbox-Auswertung abgeschlossen", {
@@ -890,7 +913,7 @@ export async function readAndEvaluateInbox({
       pop3Host: pop3Enabled ? pop3Config.host : undefined,
     });
 
-    return {mails,rules:activeRules,...(deferMark?{acknowledge:(id,disposition)=>processedTracker.acknowledge(id,disposition)}:{})};
+    return {mails,rules:rules??[],skippedMails,...(deferMark?{acknowledge:(id,disposition)=>processedTracker.acknowledge(id,disposition)}:{})};
   } catch (err) {
     await flush(); // bei Fehlern den ganzen Lauf protokollieren
     await logMailEvent("Inbox-Auswertung fehlgeschlagen", {

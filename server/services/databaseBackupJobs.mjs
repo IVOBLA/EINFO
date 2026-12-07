@@ -9,14 +9,14 @@ const exec=promisify(execFile);
 import {backupDatabaseTarget,backupWorkerEnvironment} from "../db/backupTargets.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {technicalLog,technicalErrorFields} from "../utils/technicalLogger.mjs";
-import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment,isOperationalBackupTarget} from "./backupPressure.mjs";
+import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment,isOperationalBackupTarget,publishCoreBackup} from "./backupPressure.mjs";
 import {createHash} from "node:crypto";
 
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
 const worker=fileURLToPath(new URL("../scripts/databaseDumpWorker.mjs",import.meta.url));
-export function launchDatabaseDump({cfg,dataDir,dir}){
-  const args=[worker,cfg.target,cfg.kind,dataDir,dir];
+export function launchDatabaseDump({cfg,dataDir,dir,excludeMailPayloads=false}){
+  const args=[worker,cfg.target,cfg.kind,dataDir,dir,...(excludeMailPayloads?["without-mail-payloads"]:[])];
   // Child and its PostgreSQL tools inherit the background priority. No
   // credentials in argv; no standard output/error data forwarded or logged.
   const linux=process.platform==="linux";
@@ -99,11 +99,15 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
       // Asynchronous job; administrative HTTP request immediately returns ID.
       void (async()=>{
         try{
-          const manifest=await runWorker({cfg,dataDir:DATA,dir});
-          if(manifest.target!==target||manifest.kind!==kind||manifest.database!==cfg.database||manifest.installationId!==cfg.installationId)
-            throw fail("Backup-Manifest passt nicht zum Auftrag");
-          const st=await fs.stat(path.join(dir,"database.dump"));
-          if(st.size!==manifest.bytes)throw fail("Backup-Größe stimmt nicht");
+          const dump=async excludeMailPayloads=>{
+            const manifest=await runWorker({cfg,dataDir:DATA,dir,excludeMailPayloads});
+            if(manifest.target!==target||manifest.kind!==kind||manifest.database!==cfg.database||manifest.installationId!==cfg.installationId)
+              throw fail("Backup-Manifest passt nicht zum Auftrag");
+            const st=await fs.stat(path.join(dir,"database.dump"));
+            if(st.size!==manifest.bytes)throw fail("Backup-Größe stimmt nicht");
+            return manifest;
+          };
+          let manifest=await dump(false);
           let journals;
           if(isOperationalBackupTarget(target)&&exportJournals){
             try{journals=await writeJournalExports(dir,exportJournals);}
@@ -111,7 +115,17 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
               console.error("[backup] Journal-Export zur Core-Sicherung fehlgeschlagen");
               try{log("backup","failed",{phase:"journals",role:target,reason:"journal-export",...technicalErrorFields(error)});}catch{}}
           }
-          await save(dir,{...state,status:"completed",manifest,...(journals?{journals}:{})});
+          const complete=()=>save(dir,{...state,status:"completed",manifest,...(journals?{journals}:{})});
+          const published=await publishCoreBackup(DATA,manifest.mailBackupEpoch,complete).catch(error=>{
+            if(manifest.mailBackupEpoch===undefined)throw error;
+            return false;
+          });
+          if(!published){
+            await fs.rm(path.join(dir,"database.dump"),{force:true});
+            await fs.rm(path.join(dir,"manifest.json"),{force:true});
+            manifest=await dump(true);
+            await complete();
+          }
           trace("completed",target,{durationMs:Date.now()-began,bytes:manifest.bytes,...(journals?{count:journals.files?.length??0}:{})});
           await audit?.event({id,target,actor,action:"backup",result:"completed"}).catch(async()=>{
             console.error("[backup] Abschluss-Audit konnte nicht gespeichert werden");

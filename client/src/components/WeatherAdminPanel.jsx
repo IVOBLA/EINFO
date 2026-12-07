@@ -85,7 +85,7 @@ export default function WeatherAdminPanel({ locked = false }) {
   }, [munis, filter]);
 
   if (!draft) {
-    return <AdminSection title="Wetter-Gebiet (GeoSphere Austria)"><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection title="Wetter-Gebiet (GeoSphere Austria)" description="Legt das Gebiet und die Stationen für den Wetterabruf fest, damit EINFO die dazugehörigen regionalen Daten anzeigt."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
 
   const set = (patch) => setDraft((d) => ({ ...d, ...patch }));
@@ -100,7 +100,7 @@ export default function WeatherAdminPanel({ locked = false }) {
   const noPostgis = !Array.isArray(munis);
 
   return (
-    <AdminSection title="Wetter-Gebiet (GeoSphere Austria)">
+    <AdminSection title="Wetter-Gebiet (GeoSphere Austria)" description="Legt das Gebiet und die Stationen für den Wetterabruf fest, damit EINFO die dazugehörigen regionalen Daten anzeigt.">
       <div className="grid gap-3 text-sm">
         <div className="text-xs text-gray-500">
           Gebiet für Wetter-Raster, Wetterwarnungen und Gebietsniederschlag der Gewässer (Lagekarte und KI).

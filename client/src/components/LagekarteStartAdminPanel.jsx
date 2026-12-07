@@ -55,7 +55,7 @@ export default function LagekarteStartAdminPanel({ locked = false }) {
   });
 
   if (!info || !draft) {
-    return <AdminSection title="Lagekarte – Startansicht"><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection title="Lagekarte – Startansicht" description="Legt Gebiet und Ansicht fest, die die Lagekarte beim Öffnen ohne bereits gewählte Kartenansicht zeigt."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const p = info.preview || {};

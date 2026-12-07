@@ -6,7 +6,7 @@ import {createHash} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import path from "node:path";
-import {checkBackupPressure,isOperationalBackupTarget} from "../services/backupPressure.mjs";
+import {checkBackupPressure,isOperationalBackupTarget,mailBackupEpoch} from "../services/backupPressure.mjs";
 import {JOURNAL_FILES} from "../services/databaseBackupJobs.mjs";
 import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
 const exec=promisify(execFile);
@@ -16,8 +16,11 @@ async function hash(file){const h=createHash("sha256");for await(const chunk of 
 async function transfer({directory,dataDir,job,config,sourceFile,recipient,knownHosts,kind,keep}){
   // Operative Core-Sicherung: Übertragung läuft auch im Stabsbetrieb (bandbreitenbegrenzt, niedrige Priorität).
   const operational=isOperationalBackupTarget(job?.target);
+  const fullMail=job?.target==="core"&&job.manifest.mailAttachments==="included";
+  const epoch=fullMail?mailBackupEpoch(await readStabStatus(dataDir)):null;
   const guard=async()=>{
-    if(!process.connected||!operational&&(await readStabStatus(dataDir)).active!==false)controller.abort();
+    if(!process.connected||!operational&&(await readStabStatus(dataDir)).active!==false||
+      fullMail&&(epoch===null||mailBackupEpoch(await readStabStatus(dataDir))!==epoch))controller.abort();
     if(controller.signal.aborted)throw Error("deferred");
     if(!operational)try{await checkBackupPressure(dataDir);}catch{controller.abort();throw Error("deferred");}
     const st=await fs.statfs(directory);
@@ -87,15 +90,28 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
     const expected=[external.sha256,...(withJournals?[external.journals.sha256]:[]),manifestHash];
     const existing=await remote("cd "+dir+" && sha256sum -- "+published.join(" ")).catch(()=>null);
     const existingHashes=existing?.stdout.trim().split("\n").map(line=>line.split(/\s+/)[0]);
-    if(existingHashes&&expected.every((h,i)=>existingHashes[i]===h))return {ok:true,at:new Date().toISOString(),reused:true};
-    await copy(encrypted,extension+".part");await guard();
-    if(withJournals){await copy(journalsEncrypted,JOURNALS+".part");await guard();}
-    await copy(meta,".json.part");
-    const result=await remote("cd "+dir+" && sha256sum -- "+published.map(f=>f+".part").join(" "));
-    const lines=result.stdout.trim().split("\n").map(line=>line.split(/\s+/)[0]);
-    if(!expected.every((h,i)=>lines[i]===h))throw Error("remote checksum");
-    await guard();
-    await remote("cd "+dir+" && "+published.map(f=>"mv -- "+f+".part "+f).join(" && "));
+    const receipt={bytes:external.bytes,journalBytes:external.journals?.bytes??0,checksumsVerified:true};
+    if(existingHashes&&expected.every((h,i)=>existingHashes[i]===h))return {ok:true,at:new Date().toISOString(),reused:true,...receipt};
+    try{
+      await copy(encrypted,extension+".part");await guard();
+      if(withJournals){await copy(journalsEncrypted,JOURNALS+".part");await guard();}
+      await copy(meta,".json.part");
+      const result=await remote("cd "+dir+" && sha256sum -- "+published.map(f=>f+".part").join(" "));
+      const lines=result.stdout.trim().split("\n").map(line=>line.split(/\s+/)[0]);
+      if(!expected.every((h,i)=>lines[i]===h))throw Error("remote checksum");
+      await guard();
+      await remote("cd "+dir+" && "+published.map(f=>"mv -- "+f+".part "+f).join(" && "));
+      await guard();
+    }catch(error){
+      if(fullMail){
+        // A cancelled SCP/SSH may have reached the remote host. Remove the
+        // completion marker first and then remove all files from this attempt.
+        const failed=[...published.slice(-1),...published.slice(0,-1),...published.map(name=>name+".part")];
+        await exec("ssh",[...flags,"-p",String(e.port),"--",host,"cd "+dir+" && rm -f -- "+failed.join(" ")],
+          {env:cleanEnv,timeout:15000,maxBuffer:16384,windowsHide:true}).catch(()=>{});
+      }
+      throw error;
+    }
     if(kind==="scheduled-external"){
       try{
         const listed=await remote("cd "+dir+" && ls -1t -- "+prefix+"*.json");
@@ -109,7 +125,7 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
         }
       }catch{/* Retain last verified artifact and retry rotation on next success. */}
     }
-    return {ok:true,at:new Date().toISOString()};
+    return {ok:true,at:new Date().toISOString(),...receipt};
   }finally{clearInterval(monitor);await fs.rm(part,{force:true}).catch(()=>{});
     await fs.rm(journalsPart,{force:true}).catch(()=>{});await fs.rm(journalsTar,{force:true}).catch(()=>{});}
 }

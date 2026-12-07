@@ -289,7 +289,7 @@ export function AdminSection({ id, title, description, children, actions, forceO
       <div className={"flex flex-wrap items-center gap-2" + (collapsed ? "" : " mb-3 border-b pb-2")}>
         <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
           aria-expanded={!collapsed} aria-controls={bodyId} onClick={() => setCollapsed(!collapsed)}
-          title={collapsed ? "Aufklappen" : "Einklappen"}>
+          title={collapsed ? (description || "Aufklappen") : "Einklappen"}>
           <span aria-hidden="true" className={"inline-block text-gray-500 transition-transform" + (collapsed ? "" : " rotate-90")}>▶</span>
           <h2 className="text-base font-semibold text-gray-800">{title}</h2>
         </button>

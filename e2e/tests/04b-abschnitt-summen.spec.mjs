@@ -70,7 +70,7 @@ test("Abschnitt summiert Einsätze und freie Bereiche ohne Doppelzählung im Spa
     await tile.getByRole("button",{name:"Speichern"}).click();
     expect((await reset).ok()).toBeTruthy();
     await expect(personnel).toHaveText("👥 8");
-    expect(await columnCounts()).toEqual(before);
+    await expect.poll(columnCounts).toEqual(before);
   } finally {
     await session.close();
   }

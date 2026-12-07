@@ -14,7 +14,7 @@ import {randomUUID,createHash} from "node:crypto";
 import {pipeline} from "node:stream/promises";
 import archiver from "archiver";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
-import {readBackupStabStatus} from "./backupPressure.mjs";
+import {readBackupStabStatus,publishCoreBackup} from "./backupPressure.mjs";
 
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
@@ -97,11 +97,15 @@ export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readS
         for(const [n,b] of Object.entries(journals.files))zip.append(b,{name:n});
         zip.append(JSON.stringify(info,null,2)+"\n",{name:"archiv-info.json"});
         await Promise.all([zip.finalize(),out]);
-        await fs.rename(part,zipFile);
-        const st=await fs.stat(zipFile);
-        const meta={id,name,createdAt:info.createdAt,bytes:st.size,sha256:await sha256File(zipFile),einsatztitel:info.einsatztitel,
+        const st=await fs.stat(part);
+        const meta={id,name,createdAt:info.createdAt,bytes:st.size,sha256:await sha256File(part),einsatztitel:info.einsatztitel,
           coreJobId:core.id,configJobId:config.id};
-        await writeFileAtomic(path.join(dir,"package.json"),JSON.stringify(meta,null,2),"utf8",{mode:0o600});
+        await requireCalmStab();
+        const published=await publishCoreBackup(DATA,core.manifest?.mailBackupEpoch,async()=>{
+          await fs.rename(part,zipFile);
+          await writeFileAtomic(path.join(dir,"package.json"),JSON.stringify(meta,null,2),"utf8",{mode:0o600});
+        });
+        if(!published)throw fail("Stabsstatus hat sich beim Erstellen des Archiv-Pakets geändert");
         await rotate().catch(()=>{});
         return meta;
       }finally{release();}

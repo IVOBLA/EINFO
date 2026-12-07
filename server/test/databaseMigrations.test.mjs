@@ -90,3 +90,10 @@ test("archive reset functions revoke public execution and delete only the fixed 
   const {OPERATIVE_TABLES}=await import("../services/operationalInitialSetup.mjs");
   assert.deepEqual([...sql.matchAll(/DELETE FROM public\.(\w+);/g)].map(m=>m[1]),[...OPERATIVE_TABLES]);
 });
+
+test("every supported migration is ordered and has a contiguous version",()=>{
+  for(const role of ["core","config","geo"]){
+    const chain=migrationsForRole(role);
+    assert.deepEqual(chain.map(m=>m.version),Array.from({length:chain.length},(_,i)=>i+1),role);
+  }
+});

@@ -146,3 +146,34 @@ test("BACKUP.log-Diagnose für Datenbankaufträge: Start, Abschluss mit Größe/
   assert.equal(events[1].count,4);assert.equal(events[1].bytes,5);
   assert.doesNotMatch(JSON.stringify(events),/srv|kaputt/);
 });
+
+test("a staff start after the dump finishes invalidates the unpublished mail payloads",async(t)=>{
+  const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-mail-backup-transition-"));
+  t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
+  await setStabStatus(dataDir,false);
+  const {mailBackupEpoch,readBackupStabStatus}=await import("../services/backupPressure.mjs");
+  const idleEpoch=mailBackupEpoch(await readBackupStabStatus(dataDir));
+  const attempts=[];
+  const jobs=createDatabaseBackupJobs({
+    dataDir,reserve:()=>()=>{},
+    resolveTarget:(target,kind)=>({target,kind,database:"einfo_core",installationId:"test"}),
+    runWorker:async({cfg,dir,excludeMailPayloads})=>{
+      attempts.push(excludeMailPayloads);
+      const bytes=Buffer.from(excludeMailPayloads?"PGDMP-reduced":"PGDMP-with-mail");
+      await fs.writeFile(path.join(dir,"database.dump"),bytes,{flag:"wx"});
+      await fs.writeFile(path.join(dir,"manifest.json"),"{}",{flag:"wx"});
+      return {...cfg,bytes:bytes.length,mailAttachments:excludeMailPayloads?"excluded":"included",
+        ...(excludeMailPayloads?{}:{mailBackupEpoch:idleEpoch})};
+    },
+    exportJournals:async()=>{
+      await setStabStatus(dataDir,true,{scenarioId:"new-staff"});
+      return Object.fromEntries(JOURNAL_FILES.map(name=>[name,Buffer.from(name)]));
+    },
+  });
+  const result=await jobs.wait((await jobs.start("core","scheduled-internal")).id);
+  assert.equal(result.status,"completed");
+  assert.equal(result.manifest.mailAttachments,"excluded");
+  assert.deepEqual(attempts,[false,true]);
+  const dump=await fs.readFile(path.join(dataDir,"backups","database",result.id,"database.dump"),"utf8");
+  assert.equal(dump,"PGDMP-reduced");
+});

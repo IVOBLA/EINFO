@@ -7,13 +7,13 @@
     "test": "playwright test",
     "test:functional": "playwright test --grep-invert \"@perf|@realistic\"",
     "test:prio1": "playwright test --grep @prio1",
-    "test:perf": "playwright test --grep @perf",
+    "test:perf": "bash ../script/loadtest.sh --normal",
     "test:remote": "playwright test -c playwright.remote.config.mjs --grep-invert @perf",
-    "test:remote:perf": "playwright test -c playwright.remote.config.mjs --grep @perf",
+    "test:remote:perf": "bash ../script/loadtest.sh --normal",
     "test:testlauf": "playwright test -c playwright.testlauf.config.mjs",
     "test:testlauf:remote": "playwright test -c playwright.testlauf.remote.config.mjs",
     "report": "playwright show-report",
-    "test:realistic": "playwright test tests/08-realistic-load.spec.mjs",
+    "test:realistic": "bash ../script/loadtest.sh",
     "test:journals": "playwright test tests/09-journal-downloads.spec.mjs tests/10b-sql-journal-integrity.spec.mjs tests/12-core-cutover.spec.mjs"
   },
   "devDependencies": {

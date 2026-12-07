@@ -42,7 +42,8 @@ export function createFilesRoutes({ service }) {
       const inline = req.query.inline === "1" && /\.(pdf|png|jpe?g|gif|webp)$/i.test(f.name);
       if (inline) { res.type(path.extname(f.name)); res.set("Content-Disposition", `inline; filename*=UTF-8''${encodeURIComponent(f.name)}`); }
       else { res.attachment(f.name); res.set("Content-Type", "application/octet-stream"); } // Typ NACH attachment() setzen
-      res.sendFile(f.abs);
+      if(f.content)res.send(f.content);
+      else res.sendFile(f.abs);
     } catch (e) { sendError(res, e); }
   });
 

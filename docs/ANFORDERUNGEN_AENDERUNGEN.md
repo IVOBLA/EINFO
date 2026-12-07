@@ -17,6 +17,19 @@ Datenmodell).
 | Board zurücksetzen | **endgültig gelöscht** | bleiben | bleiben |
 | Initialsetup | **gelöscht** (vorher ZIP-Archiv) | **gelöscht** (vorher ZIP-Archiv) | bleiben |
 
+## 07.12.2026
+
+### Relevanz der automatischen Mail-Auswertung
+
+Eine Mail gelangt ins Geschäftsbuch und in die Wetterwarnungsprüfung, wenn
+ihr Absender erlaubt ist und die Gewichte der zutreffenden Auswerteregeln
+zusammen mindestens die konfigurierte Mindestpunktzahl ergeben. Die
+Mindestpunktzahl ist standardmäßig 1. Bei leerer Regelliste genügt ein
+erlaubter Absender. Regeln und Mindestpunktzahl werden in Config gespeichert.
+
+Jeder Adminabschnitt erklärt seine Wirkung. Im eingeklappten Zustand zeigt
+die Kopfzeile dieselbe Beschreibung als Tooltip.
+
 ## 06.12.2026
 
 ### Einsatzboard und Lagekarte unabhängig vom Stab

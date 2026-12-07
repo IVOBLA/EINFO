@@ -43,7 +43,7 @@ export default function PrintCopiesAdminPanel({ locked = false }) {
   });
 
   return (
-    <AdminSection title="Druckanzahl (Protokolldruck Meldestelle)">
+    <AdminSection title="Druckanzahl (Protokolldruck Meldestelle)" description="Legt fest, wie viele Druckexemplare beim Protokolldruck der Meldestelle je Vorgang vorgesehen sind.">
       {!cfg ? (
         <div className="text-sm text-gray-500">{err || "Lade …"}</div>
       ) : (

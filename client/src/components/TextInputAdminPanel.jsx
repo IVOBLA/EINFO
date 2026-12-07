@@ -40,14 +40,14 @@ export default function TextInputAdminPanel({ locked = false }) {
 
   if (!cfg) {
     return (
-      <AdminSection title="Texteingabe (Wortvorschläge / Rechtschreibung)">
+      <AdminSection title="Texteingabe (Wortvorschläge / Rechtschreibung)" description="Schaltet Wortvorschläge und Rechtschreibprüfung in unterstützten Textfeldern ein oder aus und setzt deren Sprache.">
         <div className="text-sm text-gray-500">{err || "Lade …"}</div>
       </AdminSection>
     );
   }
 
   return (
-    <AdminSection title="Texteingabe (Wortvorschläge / Rechtschreibung)">
+    <AdminSection title="Texteingabe (Wortvorschläge / Rechtschreibung)" description="Schaltet Wortvorschläge und Rechtschreibprüfung in unterstützten Textfeldern ein oder aus und setzt deren Sprache.">
       <div className="grid gap-4 text-sm">
         <section className="grid gap-1">
           <label className="flex items-center gap-2 font-medium">

@@ -5,60 +5,72 @@ import os from "node:os";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
+import {approvedScope, nginxDomain, pinnedScope} from "../../e2e/support/installed-load-target.mjs";
 
 const script = fileURLToPath(new URL("../loadtest.sh", import.meta.url));
+const reporter = fileURLToPath(new URL("../loadtest-report.py", import.meta.url));
+const run = args => spawnSync("bash", [script, ...args], {encoding: "utf8", input: ""});
 
-test("local loadtest validates arguments without invoking Docker", () => {
-  const help = spawnSync("bash", [script, "--help"], {encoding: "utf8"});
+test("load runner requires explicit approval for every noninteractive write mode", () => {
+  const help = run(["--help"]);
   assert.equal(help.status, 0);
   assert.match(help.stdout, /--backup-both/);
   for (const args of [[], ["--unknown"], ["--normal", "--output"], ["--normal", "--base-url", "https://example.invalid"]]) {
-    assert.equal(spawnSync("bash", [script, ...args], {encoding: "utf8"}).status, 2);
+    assert.equal(run(args).status, 2);
+  }
+  for (const mode of ["normal", "large", "endurance", "peak", "backup-normal", "backup-large",
+    "backup-matrix", "all", "backup-internal", "backup-external", "backup-both"]) {
+    const result = run(["--" + mode]);
+    assert.equal(result.status, 2);
+    assert.match(result.stderr, /Schreibfreigabe fehlt/);
   }
 });
 
-test("local loadtest exports success/failure reports and never attaches host data or network", () => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-loadtest-unit-"));
+test("nginx host discovery requires a unique HTTPS upstream for the installed port", () => {
+  const block = (name, port, listener) =>
+    `server { listen ${listener}; server_name ${name}; location / { proxy_pass http://127.0.0.1:${port}; } }`;
+  const http = block("http.invalid", 4040, "80");
+  const other = block("backup.invalid", 4041, "443 ssl");
+  const target = block("einfo.invalid", 4040, "[::]:443 ssl");
+  assert.equal(nginxDomain(http + other + target, 4040), "einfo.invalid");
+  assert.throws(() => nginxDomain(http + other, 4040), /HTTPS-vHost/);
+  assert.throws(() => nginxDomain(target + block("second.invalid", 4040, "443 ssl"), 4040), /HTTPS-vHost/);
+});
+
+test("operational mode, exercise identity and pinned generation restrict writes", async () => {
+  const exercise = {scenario_id: "exercise", generation: "generation", exercise: true, active: true, workspace_status: "active", permitted: true};
+  const db = row => ({query: async () => ({rows: [row]})});
+  const status = {scenarioId: exercise.scenario_id, generation: exercise.generation, active: true};
+  const scope = await approvedScope(db(exercise), status, "active");
+  pinnedScope(JSON.stringify(scope), scope);
+  assert.throws(() => pinnedScope(JSON.stringify({...scope, generation: "replacement"}), scope), /gewechselt/);
+  await assert.rejects(approvedScope(db({...exercise, exercise: false}), status, "active"), /freigegebener/);
+  await assert.rejects(approvedScope(db({...exercise, permitted: false}), status, "active"), /freigegebener/);
+  await assert.rejects(approvedScope(db(exercise), status, "idle"), /Stabszustand/);
+  const idle = {...exercise, active: false, generation: null, exercise: false, workspace_status: "planned"};
+  const idleStatus = {...status, active: false, generation: null};
+  await approvedScope(db(idle), idleStatus, "idle");
+  await assert.rejects(approvedScope(db({...idle, workspace_status: "ended"}), idleStatus, "idle"), /freigegebener/);
+  await assert.rejects(approvedScope(db(exercise), {...status, generation: "elsewhere"}, "active"), /widersprechen/);
+});
+
+test("an interrupted runner produces a ZIP with only diagnostic artifacts", () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-report-"));
   try {
-    const bin = path.join(root, "bin");
-    fs.mkdirSync(bin);
-    const calls = path.join(root, "docker-calls");
-    // Fake Docker and git: no image build, DB, browser or actual load starts.
-    fs.writeFileSync(path.join(bin, "git"), '#!/bin/bash\nif [[ $3 == rev-parse ]]; then echo mockcommit; else echo archive; fi\n', {mode: 0o755});
-    fs.writeFileSync(path.join(bin, "docker"), `#!/bin/bash
-printf '%s\\n' "$*" >> "$MOCK_CALLS"
-[[ "$1" == --host && "$2" == unix:///var/run/docker.sock ]] || exit 99
-shift 2
-case "$1" in
-  build) cat >/dev/null; [[ "$MOCK_FAIL" != build ]] ;;
-  create) echo mock-container ;;
-  start) echo mock-test; [[ "$MOCK_FAIL" != test ]] ;;
-  inspect) echo 0 ;;
-  stats|rm) exit 0 ;;
-  cp) if [[ "$2" == *realistic-report.json ]]; then echo '{}' > "$3/realistic-report.json"; else exit 1; fi ;;
-  *) exit 99 ;;
-esac
-`, {mode: 0o755});
-    for (const [mode, failure, expected] of [["--backup-both", "", 0], ["--normal", "test", 1], ["--normal", "build", 1]]) {
-      const out = fs.mkdtempSync(path.join(root, "output-"));
-      fs.writeFileSync(calls, "");
-      const result = spawnSync("bash", [script, mode, "--output", out], {
-        encoding: "utf8", timeout: 20000,
-        env: {...process.env, PATH: bin + path.delimiter + process.env.PATH, MOCK_CALLS: calls, MOCK_FAIL: failure, DOCKER_HOST: "tcp://other-host.invalid:2375"},
-      });
-      assert.equal(result.status, expected, result.stderr);
-      const zip = fs.readdirSync(out).find(name => name.endsWith(".zip"));
-      assert.ok(zip, result.stdout);
-      const run = fs.readdirSync(out).find(name => !name.endsWith(".zip"));
-      assert.match(fs.readFileSync(path.join(out, run, "run.txt"), "utf8"), new RegExp("exit_code=" + expected));
-      const invoked = fs.readFileSync(calls, "utf8");
-      assert.match(invoked, /build -f script\/test\/loadtest.Dockerfile/);
-      if (failure !== "build") {
-        assert.match(invoked, /create --network none --shm-size 1g --init/);
-        assert.match(invoked, /rm -f -v mock-container/);
-      }
-      assert.doesNotMatch(invoked, /--mount|--volume|--publish|--privileged|other-host/);
-      if (!failure) assert.match(invoked, /large 1800 500 20 45 both/);
-    }
-  } finally { fs.rmSync(root, {recursive: true, force: true}); }
+    const directory = path.join(root, "EINFO-Lasttest-mock-normal");
+    fs.mkdirSync(directory);
+    fs.writeFileSync(path.join(directory, "profile"), "normal baseline idle\n");
+    fs.writeFileSync(path.join(directory, "playwright-raw.log"), "secret-cookie");
+    const result = spawnSync("python3", [reporter, directory, "143"], {encoding: "utf8"});
+    assert.equal(result.status, 143, result.stderr);
+    const zip = directory + ".zip";
+    const names = spawnSync("python3", ["-m", "zipfile", "-l", zip], {encoding: "utf8"});
+    assert.equal(names.status, 0, names.stderr);
+    assert.match(names.stdout, /summary\.json/);
+    assert.match(names.stdout, /journal-integrity\.json/);
+    assert.doesNotMatch(names.stdout, /playwright-raw\.log/);
+    assert.equal(JSON.parse(fs.readFileSync(path.join(directory, "summary.json"), "utf8")).interrupted, true);
+  } finally {
+    fs.rmSync(root, {recursive: true, force: true});
+  }
 });

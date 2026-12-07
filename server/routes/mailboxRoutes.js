@@ -108,12 +108,7 @@ export function createMailboxRoutes({ service, files = null }) {
     try {
       if (!files) return res.status(501).json({ ok: false, error: "Dateiablage nicht verfügbar" });
       const a = await service.attachment(req.params.role, req.params.id, req.params.n);
-      const temporary=await fsp.mkdtemp(path.join(os.tmpdir(),"einfo-mail-save-"));
-      try{
-        const file=path.join(temporary,randomUUID());
-        await fsp.writeFile(file,a.content,{mode:0o600,flag:"wx"});
-        res.json({ok:true,...await files.addFile(req.body?.path||"",a.filename,file,req.user,{move:false})});
-      }finally{await fsp.rm(temporary,{recursive:true,force:true});}
+      res.json({ok:true,...await files.addMailAttachment(req.body?.path||"",a,req.user)});
     } catch (e) { sendError(res, e, "Speichern fehlgeschlagen"); }
   });
 
@@ -123,8 +118,13 @@ export function createMailboxRoutes({ service, files = null }) {
     res.json({ ok: true, template: service.template(req.params.role) });
   });
 
+  router.post("/:role/messages/delete", async (req, res) => {
+    try { res.json(await service.removeMany(req.params.role,req.body,String(req.user.id))); }
+    catch (e) { sendError(res,e,"Sammellöschung fehlgeschlagen"); }
+  });
+
   router.delete("/:role/messages/:id", async (req, res) => {
-    try { res.json(await service.remove(req.params.role, req.params.id)); }
+    try { res.json(await service.remove(req.params.role, req.params.id,String(req.user.id))); }
     catch (e) { sendError(res, e, "Löschen fehlgeschlagen"); }
   });
 

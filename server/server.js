@@ -193,7 +193,12 @@ User_onSessionsDestroyed(protocolSessionLocks.revoke);
 const readOperationalBoard=()=>operationalDomain.snapshot((_state,read)=>read?.board()??{columns:{}});
 {
   configureChatbotOperationalCore(true);
-  configureCoreBackupStatus({read:async()=>maintenanceCoreStatus??projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
+  const backupStatus=state=>({...projectStabStatus(state),changedAt:new Date(state.changed_at).toISOString()});
+  configureCoreBackupStatus({
+    read:async()=>maintenanceCoreStatus??backupStatus(await operationalDomain.lifecycle.read()),
+    publication:publish=>operationalDomain.snapshot(state=>publish(backupStatus(state))),
+    port:PORT,
+  });
 }
 
 publishDeployRuntimeIdentity(__dirname, DATA_DIR);
@@ -202,7 +207,6 @@ const PUBLIC_DIR = path.join(ROOT, "public");
 
 
 const ERROR_LOG_FILE_NAME = "Log.txt";
-const MAIL_ARCHIVE_DIR = path.join(DATA_DIR, "mail");
 const errorLogDirCandidates = dedupeDirs([
   ...getLogDirCandidates(),
   path.join(DATA_DIR, "logs"),
@@ -294,61 +298,6 @@ function dedupeDirs(dirs) {
   return out;
 }
 
-function buildEmlFilename(mail) {
-  const date = mail.date ? new Date(mail.date) : new Date(mail._inboxKey ? 0 : Date.now());
-  const stamp = date.toISOString().replace(/[:.]/g, "-");
-  const safeSubject = (mail.subject || "mail")
-    .toLowerCase()
-    .replace(/[^a-z0-9\-_.]+/g, "-")
-    .replace(/-+/g, "-")
-    .slice(0, 80);
-  const base = safeSubject || "mail";
-  return `${stamp}_${base}.eml`;
-}
-
-async function archiveRelevantMail(mail) {
-  try {
-    await ensureDir(MAIL_ARCHIVE_DIR);
-
-    const filename = mail._inboxKey ? buildEmlFilename(mail).replace(/\.eml$/,"_"+mail._inboxKey.replace(":","").slice(-32)+".eml") : buildEmlFilename(mail);
-    const fullPath = path.join(MAIL_ARCHIVE_DIR, filename);
-
-    const from = mail.from || "";
-    const to = Array.isArray(mail.to) ? mail.to.join(", ") : (mail.to || "");
-    const date = mail.date
-      ? new Date(mail.date).toUTCString()
-      : new Date().toUTCString();
-    const subject = mail.subject || "";
-    const body = (mail.body || mail.text || "").replace(/\r\n/g, "\n");
-
-    const content = [
-      `From: ${from}`,
-      `To: ${to}`,
-      `Subject: ${subject}`,
-      `Date: ${date}`,
-      "Content-Type: text/plain; charset=utf-8",
-      "",
-      body,
-      "",
-    ].join("\r\n");
-
-    await fs.writeFile(fullPath, content, "utf8");
-
-    console.log("[mail-archive] .eml gespeichert", {
-      id: mail.id,
-      file: fullPath,
-    });
-    return true;
-  } catch (err) {
-    console.error("[mail-archive] Fehler beim Speichern der Mail", {
-      id: mail.id,
-      error: err?.message || String(err),
-    });
-    return false;
-  }
-}
-
-
 // === Mail-Inbox Polling =====================================================
 let mailInboxPollTimer=null,mailInboxPollRunning=false,lastInboxPollAt=0;
 
@@ -363,24 +312,20 @@ async function pollMailInboxOnce() {
     console.error("[mail-poll] Fehler beim Lesen des Postfachs",err?.message||err?.code||"Abruf fehlgeschlagen");
   }
 }
-async function consumeMailInbox({mails,acknowledge,rules}){
+async function consumeMailInbox({mails,acknowledge,rules,skippedMails}){
     const committed=[];
-    // ALLE Mails von MAIL_ALLOWED_FROM sind bereits mit score=1 bewertet
-    const relevant = mails.filter((m) => (m.evaluation?.score ?? 0) > 0);
+    const relevant = mails.filter(m=>m.evaluation?.relevant===true);
 
     if (!relevant.length) {
       console.log("[mail-poll] Keine relevanten Mails gefunden");
-      return {mails,rules};
+      return {mails,rules,skippedMails};
     }
 
     const ids = relevant.map((m) => m.id).join(", ");
     console.log(`[mail-poll] Relevante Mails gefunden: ${ids}`);
 
-    // 1) Alle relevanten Mails als .eml unter DATA_DIR/mail archivieren
-    // Raw bytes remain queued until archive and operative append are durable.
     for (const mail of relevant) {
       try {
-        if(!await archiveRelevantMail(mail))continue;
         const applied=await appendProtocolEntryFromMail(mail, acknowledge);
         if(applied)committed.push(mail);
       } catch (err) {
@@ -402,7 +347,7 @@ async function consumeMailInbox({mails,acknowledge,rules}){
         err?.message || err
       );
     }
-    return {mails,rules};
+    return {mails,rules,skippedMails};
 }
 
 

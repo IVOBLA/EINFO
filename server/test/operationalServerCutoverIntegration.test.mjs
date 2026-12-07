@@ -160,8 +160,11 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       FROM public.module_defaults WHERE module='mailInbox'`);}
     finally{await config.end();}
     await fs.mkdir(path.join(data,"mail","inbox"),{recursive:true});
-    await fs.writeFile(path.join(data,"mail","inbox","test.eml"),"From: ci@example.invalid\r\nTo: inbox@example.invalid\r\nSubject: CI Meldung\r\n\r\nCI Meldungstext\r\n");
-    await request("/api/mail/inbox");
+    await fs.writeFile(path.join(data,"mail","inbox","test.eml"),"From: ci@example.invalid\r\nTo: inbox@example.invalid\r\nSubject: CI Einsatzmeldung\r\n\r\nCI Meldungstext\r\n");
+    await fs.writeFile(path.join(data,"mail","inbox","dienstplan.eml"),
+      "From: ci@example.invalid\r\nSubject: CI Dienstplan\r\n\r\nNur eine Terminänderung\r\n");
+    const evaluated=await request("/api/mail/inbox");
+    assert.ok(evaluated.result.skippedMails.some(m=>m.reason==="keine_regel"));
     const messages=(await request("/api/protocol")).result.items;
     assert.equal(messages.length,1);
     assert.equal(messages[0].information,"CI Meldungstext");

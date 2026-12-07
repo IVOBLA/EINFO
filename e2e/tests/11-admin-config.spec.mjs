@@ -255,3 +255,50 @@ test("KI-Kontextparameter sind ohne laufenden Chatbot im Adminpanel konfigurierb
     await Promise.all([admin.close(),s2.close()]);
   }
 });
+
+test("Mail-Auswerteregeln lassen sich vor der zentralen Speicherung prüfen",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),url="/api/admin/mail/rules";
+  let original;
+  try{
+    const initial=await admin.api.get(url);
+    expect(initial.ok()).toBeTruthy();
+    original=await initial.json();
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"E-Mail",exact:true}).click();
+    const sectionButton=admin.page.getByRole("button",{name:"Auswerteregeln (Relevanz eingehender Mails)",exact:true});
+    await expect(sectionButton).toHaveAttribute("title",/Mindestpunktzahl/);
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+    const next=original.rules.length+1;
+    await admin.page.getByRole("button",{name:"Eintrag hinzufügen – Auswerteregeln"}).click();
+    await admin.page.getByRole("textbox",{name:`Regelname ${next}`,exact:true}).fill("CI Eindeutige Mailprobe");
+    const pattern=admin.page.getByRole("textbox",{name:`Muster ${next}`,exact:true});
+    await pattern.fill("[");
+    await expect(pattern).toHaveAttribute("aria-invalid","true");
+    await pattern.fill("^CI-MAILREGEL-TEST$");
+    await admin.page.getByRole("spinbutton",{name:`Gewicht ${next}`,exact:true}).fill("10");
+    await admin.page.getByRole("spinbutton",{name:"Mindestpunktzahl"}).fill("10");
+    await admin.page.getByRole("textbox",{name:"Probe Absender"}).fill("ci@example.invalid");
+    await admin.page.getByRole("textbox",{name:"Probe Betreff"}).fill("ci-mailregel-test");
+    await admin.page.getByRole("button",{name:"Prüfen",exact:true}).click();
+    const result=admin.page.locator("output").filter({hasText:"Punktzahl"});
+    await expect(result).toHaveText(/Relevant.*Punktzahl 10.*CI Eindeutige Mailprobe/);
+    expect((await (await admin.api.get(url)).json()).revision).toBe(original.revision);
+    await admin.page.getByRole("textbox",{name:"Probe Betreff"}).fill("Stichwort fehlt");
+    await admin.page.getByRole("button",{name:"Prüfen",exact:true}).click();
+    await expect(result).toHaveText(/Nicht relevant.*Punktzahl 0/);
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    await expect.poll(async()=> (await (await admin.api.get(url)).json()).revision).toBe(original.revision+1);
+    const saved=await (await admin.api.get(url)).json();
+    expect(saved.minScore).toBe(10);
+    expect(saved.rules.at(-1)).toEqual({name:"CI Eindeutige Mailprobe",patterns:["^CI-MAILREGEL-TEST$"],fields:["subject"],weight:10});
+  }finally{
+    try{
+      if(original){
+        const current=await (await admin.api.get(url)).json();
+        if(current.revision!==original.revision)
+          expect((await admin.api.put(url,{data:{...original,revision:current.revision}})).ok()).toBeTruthy();
+      }
+    }finally{await admin.close();}
+  }
+});

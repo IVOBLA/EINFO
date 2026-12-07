@@ -16,6 +16,7 @@ import crypto from "crypto";
 import fs from "fs";
 import fsp from "fs/promises";
 import path from "path";
+import {withCoreDbClient} from "../db/runtime.mjs";
 import {createConfigFilesStore} from "./configFilesStore.mjs";
 
 export const MANAGER_ROLES = ["Admin", "LtStb", "LtStbStv"];
@@ -86,7 +87,7 @@ export function userRoleIds(user) {
   return [...out];
 }
 
-export function createFilesService({ dataDir, emit = () => {}, hasRole, store=createConfigFilesStore() }) {
+export function createFilesService({ dataDir, emit = () => {}, hasRole, store=createConfigFilesStore(),coreRead=withCoreDbClient }) {
   const ROOT = path.join(dataDir, "files");
   const OBJECTS=path.join(ROOT,".objects"),STAGING=path.join(ROOT,".staging");
   const etbFolder="ETB";
@@ -367,6 +368,22 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, store=cr
     const {fd,file}=await openVerified(match[1]);await fd.close();return {abs:file,name:path.basename(match[0])};
   });
 
+  const addMailAttachment=(rel,{filename,content},user)=>serial(async()=>{
+    const r=folder(resolveDir(rel).rel);assertWrite(user,r);
+    const name=uniqueName(r,cleanName(filename)||"anhang");
+    const p=logical(r,name),payloadId=crypto.randomUUID();
+    await coreRead(c=>c.query("INSERT INTO public.mail_filed_payloads(id,content) VALUES($1,$2)",[payloadId,content]));
+    meta[p]={...stamp(user),folder:false,payloadId,coreMail:true,bytes:content.length,sha256:crypto.createHash("sha256").update(content).digest("hex")};
+    changed({path:r});return {name,path:p};
+  },user,"upload");
+  async function readFiledMail(m){
+    const row=await coreRead(async c=>(await c.query("SELECT content FROM public.mail_filed_payloads WHERE id=$1",[m.payloadId])).rows[0]);
+    if(!row)throw fail("Mail-Anhang nicht verfügbar",410);
+    if(row.content.length!==m.bytes||crypto.createHash("sha256").update(row.content).digest("hex")!==m.sha256)
+      throw fail("Dateiprüfsumme stimmt nicht",503);
+    return row.content;
+  }
+
   async function addFile(rel,originalName,tmpPath,user,{move=true}={}){
     const result=await serial(async()=>{
       const r=folder(resolveDir(rel).rel);assertWrite(user,r);
@@ -414,6 +431,11 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, store=cr
     for(const rel of paths){
       const e=resolveEntry(rel),m=item(e.rel);assertSee(user,e.rel);
       if(m.bytes>remaining)throw fail("Anhänge insgesamt zu groß",413);
+      if(m.coreMail){
+        const content=await readFiledMail(m);
+        remaining-=content.length;result.push({filename:e.name,content,contentType:"application/octet-stream"});
+        continue;
+      }
       const {fd}=await openVerified(m);
       try{
         const content=await fd.readFile();
@@ -425,6 +447,7 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, store=cr
   });
   const fileFor=(rel,user)=>serial(async()=>{
     const e=resolveEntry(rel),m=item(e.rel);assertSee(user,e.rel);
+    if(m.coreMail)return {content:await readFiledMail(m),name:e.name,size:m.bytes};
     const {fd,file}=await openVerified(m);await fd.close();return {abs:file,name:e.name,size:m.bytes};
   });
   const setAccess=(rel,access,user)=>serial(()=>{
@@ -444,5 +467,5 @@ export function createFilesService({ dataDir, emit = () => {}, hasRole, store=cr
     const active=meta;
     try{meta=committedMeta;const r=resolveDir(rel).rel;return (!r||owns(r))&&canSee(user,r);}catch{return false;}finally{meta=active;}
   };
-  return {listEtbAttachments,addEtbAttachments,etbAttachmentFor,list,addFile,mkdir,remove,rename,moveFile,readMailAttachments,fileFor,setAccess,invalidate,canNotify,root:ROOT};
+  return {listEtbAttachments,addEtbAttachments,etbAttachmentFor,list,addFile,addMailAttachment,mkdir,remove,rename,moveFile,readMailAttachments,fileFor,setAccess,invalidate,canNotify,root:ROOT};
 }

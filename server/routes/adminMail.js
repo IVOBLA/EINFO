@@ -10,21 +10,42 @@ import {
   saveMailConfig,
   sanitizeMailConfigForFrontend,
 } from "../services/mailConfigStore.js";
-import {serializeInboxOperation} from "../utils/mailEvaluator.mjs";
+import {loadMailRules,saveMailRules,validateMailRules} from "../services/configMailRulesStore.mjs";
+import {serializeInboxOperation,testMailRules} from "../utils/mailEvaluator.mjs";
 import {mailInboxStore,publicMailInbox} from "../services/configMailInboxStore.mjs";
 import { sendMail } from "../utils/mailClient.mjs";
 
-export default function createAdminMailConfigRoutes() {
+export default function createAdminMailConfigRoutes({loadRules=loadMailRules,saveRules=saveMailRules,inboxStore=mailInboxStore}={}) {
   const router = Router();
   router.use(User_requireAdmin);
 
   router.get("/inbox",async(_req,res)=>{
-    try{res.set("Cache-Control","no-store");res.json({ok:true,config:publicMailInbox(await mailInboxStore.get())});}
+    try{res.set("Cache-Control","no-store");res.json({ok:true,config:publicMailInbox(await inboxStore.get())});}
     catch(e){res.status(e.status||503).json({ok:false,error:e.message});}
   });
   router.put("/inbox",async(req,res)=>{
-    try{res.json({ok:true,config:publicMailInbox(await serializeInboxOperation(()=>mailInboxStore.save(req.body,req.user?.id)))});}
+    try{res.json({ok:true,config:publicMailInbox(await serializeInboxOperation(()=>inboxStore.save(req.body,req.user?.id)))});}
     catch(e){res.status(e.status||503).json({ok:false,error:e.message});}
+  });
+
+  router.get("/rules",async(_req,res)=>{
+    try{res.set("Cache-Control","no-store").json({ok:true,...await loadRules()});}
+    catch(error){res.status(error.status||503).json({ok:false,error:error.message});}
+  });
+  router.put("/rules",async(req,res)=>{
+    try{res.json({ok:true,...await saveRules(req.body,req.user?.id,req.body?.revision)});}
+    catch(error){res.status(error.status||503).json({ok:false,error:error.message});}
+  });
+  router.post("/rules/test",async(req,res)=>{
+    try{
+      const {from="",subject="",body="",rules,minScore}=req.body??{};
+      if([from,subject,body].some(value=>typeof value!=="string"||value.length>500000))
+        return res.status(400).json({ok:false,error:"Ungültiger Mail-Beispieltext"});
+      const saved=rules===undefined||minScore===undefined?await loadRules():null;
+      const config=validateMailRules({rules:rules??saved?.rules,minScore:minScore??saved?.minScore});
+      const {allowedFrom}=await inboxStore.get();
+      res.json({ok:true,...testMailRules({from,subject,body},config,allowedFrom)});
+    }catch(error){res.status(error.status||503).json({ok:false,error:error.message});}
   });
 
   // GET /api/admin/mail/config
