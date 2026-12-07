@@ -161,6 +161,24 @@ test("startup-resolved data root, not edited dotenv contents, determines deploym
   fs.unlinkSync(marker);
   await runChild({},"process.stdout.write('ready');setTimeout(()=>{},10000)",async check=>assert.notEqual(check().status,0));
   assert.notEqual(spawnSync(process.execPath,[helper,root,"0"]).status,0);
+  const offline=(workdir=server,uid=String(process.getuid()))=>
+    spawnSync(process.execPath,[helper,root,"0",workdir,uid],{encoding:"utf8",env});
+  assert.notEqual(offline().status,0,"a missing record cannot prove the previously used path");
+  await runChild({},code,async(_check,child)=>{
+    assert.notEqual(offline().status,0,"a live recorded process contradicts stopped systemd state");
+    const exited=new Promise(resolve=>child.once("exit",resolve));
+    child.kill();
+    await exited;
+    assert.equal(offline().status,0);
+    assert.notEqual(offline(root).status,0);
+    assert.notEqual(offline(server,String(process.getuid()+1)).status,0);
+  });
+  await runChild({DATA_DIR:"external-data"},code,async(_check,child)=>{
+    const exited=new Promise(resolve=>child.once("exit",resolve));
+    child.kill();
+    await exited;
+    assert.notEqual(offline().status,0,"a stopped service last using external data stays protected");
+  });
 });
 
 test("whole-deployment lock also blocks a concurrent skip-git invocation",{skip:!canRun},async t=>{

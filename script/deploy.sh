@@ -463,19 +463,31 @@ deploy_inactive_stab() {
 deploy_stop_runtime_writers() {
     einfo_deploy_assert_no_runtime_hold "$PROJECT_DIR" || return 1
     [[ "$SKIP_GIT" != true ]] || return 0
-    local name state load pid
+    local name state load pid initial_state workdir service_user uid
     if [[ "$(systemctl show -p LoadState --value "$SERVICE_NAME" 2>/dev/null)" != loaded ]]; then
         log_error "Kein eindeutig verwalteter Serverdienst; Laufzeitdaten nicht sicher stilllegbar."
         return 1
     fi
+    initial_state="$(systemctl show -p ActiveState --value "$SERVICE_NAME" 2>/dev/null)" || return 1
     pid="$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" || return 1
-    node "$SCRIPT_DIR/checkDeployDataRoot.mjs" "$PROJECT_DIR" "$pid" || return 1
-    [[ "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1
-    # Only after the live process's startup-resolved data root has been
-    # verified can the default path be used for backup and guard.
+    case "$initial_state" in
+        active)
+            node "$SCRIPT_DIR/checkDeployDataRoot.mjs" "$PROJECT_DIR" "$pid" || return 1
+            ;;
+        inactive|failed)
+            [[ "$pid" == 0 ]] || return 1
+            workdir="$(systemctl show -p WorkingDirectory --value "$SERVICE_NAME" 2>/dev/null)" || return 1
+            service_user="$(systemctl show -p User --value "$SERVICE_NAME" 2>/dev/null)" || return 1
+            uid="$(id -u "${service_user:-root}")" || return 1
+            node "$SCRIPT_DIR/checkDeployDataRoot.mjs" "$PROJECT_DIR" "$pid" "$workdir" "$uid" || return 1
+            log_info "Serverdienst gestoppt; zuletzt registrierter Laufzeitdatenpfad geprüft."
+            ;;
+        *) log_error "Serverdienst im Übergangszustand ($initial_state); Deployment abgebrochen."; return 1 ;;
+    esac
     deploy_inactive_stab || { log_error "Stabsstatus aktiv oder unbekannt; kein Code-Deployment." ; return 1; }
     einfo_deploy_begin_runtime_guard "$PROJECT_DIR" || return 1
-    [[ "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1
+    [[ "$(systemctl show -p ActiveState --value "$SERVICE_NAME" 2>/dev/null)" == "$initial_state" &&
+       "$(systemctl show -p MainPID --value "$SERVICE_NAME" 2>/dev/null)" == "$pid" ]] || return 1
     for name in "$SERVICE_NAME" "$WMS_SERVICE_NAME" "$CHATBOT_SERVICE_NAME"; do
         load="$(systemctl show -p LoadState --value "$name" 2>/dev/null)" || [[ "$load" == not-found ]] || return 1
         [[ "$load" == not-found ]] && continue
@@ -521,7 +533,7 @@ restart_service() {
     if systemctl is-active --quiet "$SERVICE_NAME"; then
         if svc restart "$SERVICE_NAME"; then log_success "$SERVICE_NAME Service neu gestartet"
         else log_error "Neustart fehlgeschlagen – der alte Server läuft weiter! Manuell: sudo systemctl restart $SERVICE_NAME"; return 1; fi
-    elif systemctl is-enabled --quiet "$SERVICE_NAME" 2>/dev/null || [[ " ${DEPLOY_STOPPED_SERVICES[*]} " == *" $SERVICE_NAME "* ]]; then
+    elif [[ "$(systemctl show -p LoadState --value "$SERVICE_NAME" 2>/dev/null)" == loaded ]]; then
         if svc start "$SERVICE_NAME"; then log_success "$SERVICE_NAME Service gestartet"
         else log_error "Start fehlgeschlagen – manuell: sudo systemctl start $SERVICE_NAME"; return 1; fi
     else
