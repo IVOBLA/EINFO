@@ -4,7 +4,7 @@ Bewahren Sie diese Anleitung, ein aktuelles Vollpaket einschließlich Geo und de
 
 ## Nach Serververlust
 
-1. Stellen Sie einen leeren Ubuntu-24.04-Server bereit. Beschaffen Sie den EINFO-Checkout und den Zugriff auf das Installationsrepository. Wenn die Software ein Paket wegen abweichender Datenbankschemata ablehnt, verwenden Sie den zur Sicherung passenden Softwarestand. Bei neueren Paketen finden Sie Version und Git-Commit unter `software` in `package-manifest.json`.
+1. Stellen Sie einen leeren Ubuntu-24.04-Server bereit. Beschaffen Sie den EINFO-Checkout und den Zugriff auf das Installationsrepository. Bei neueren Paketen steht der benötigte Commit unter `software.gitCommit` in `package-manifest.json`. Der Installer verwendet diesen Stand, wenn er in der Historie des mit `--branch` gewählten Branches liegt. Ältere Pakete ohne Commit verwenden den gewählten Branch und benötigen übereinstimmende Datenbankschemata.
 2. Entschlüsseln Sie bei Bedarf das äußere GPG-Archiv auf dem Recovery-Rechner. Prüfen Sie die aufbewahrte SHA-256 gegen das entschlüsselte TAR. Verwenden Sie nur ein vertrauenswürdiges Paket.
 3. Extrahieren Sie nach der SHA-256-Prüfung die verschlüsselte Hülle mit `tar -xOf vollpaket.tar ./bootstrap.gpg > bootstrap.gpg` oder verwenden Sie die separat gesicherte Hülle. Entschlüsseln Sie die Hülle auf dem Recovery-Rechner. Stellen Sie den entschlüsselten Bootstrap auf dem Ersatzserver kurzzeitig in einem für Root geschützten Verzeichnis unter `/run` mit Eigentümer Root und Modus 600 bereit.
 4. Starten Sie den Installer. Wählen Sie KI, Domain, HTTPS und DDNS entsprechend dem Ersatzserver. Geo- und Hydro-Daten kommen aus dem Vollpaket.

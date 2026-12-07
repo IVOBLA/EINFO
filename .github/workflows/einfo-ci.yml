@@ -178,6 +178,7 @@ jobs:
         with:
           name: einfo-synthetic-recovery-fixture
           path: ${{ runner.temp }}/einfo-recovery-fixture
+      - run: sudo apt-get update -q && sudo apt-get install -y openssh-server
       - name: Recover onto a separate fresh Ubuntu host
         env:
           EINFO_RECOVERY_TEST_TRANSPORT: ${{ needs.fullsetup-ubuntu.outputs.recovery-transport }}

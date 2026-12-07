@@ -39,7 +39,7 @@ sudo test ! -e /etc/einfo/database/bootstrap.json
 ! sudo systemctl is-active --quiet kanban-server
 sudo bash script/deploy.sh "${options[@]}" --recovery-sha256 "$sha" --recovery-bootstrap "$bootstrap/bootstrap.json"
 sudo jq -e '.EINFO_DB_INSTALLATION_ID and .EINFO_DB_CONFIG_SECRET_KEY' /etc/einfo/database/bootstrap.json >/dev/null
-sudo cmp <(sudo jq -cS . "$bootstrap/bootstrap.json") <(sudo jq -cS . /etc/einfo/database/bootstrap.json)
+cmp <(sudo jq -cS . "$bootstrap/bootstrap.json") <(sudo jq -cS . /etc/einfo/database/bootstrap.json)
 recovery_snapshot "$scratch/snapshot"
 cmp "$fixture/snapshot" "$scratch/snapshot"
 base=http://127.0.0.1:4040
@@ -50,7 +50,8 @@ curl -fsS -b "$scratch/cookies" "$base/api/files/download?path=recovery-file.txt
 [[ "$(sha256sum < "$scratch/recovery-file.txt" | awk '{print $1}')" == "$(cat "$fixture/file-sha256")" ]]
 curl -fsS -b "$scratch/cookies" "$base/api/admin/backup/database/packages/prerequisites" | jq -e '.bootstrapReady and .inactiveStaff'
 curl -fsS -b "$scratch/cookies" "$base/api/admin/backup" | jq -e '.externalSetup.recoveryPending'
-sudo systemctl restart postgresql kanban-server kanban-wms
+sudo systemctl restart postgresql
+sudo systemctl restart kanban-server kanban-wms
 for i in $(seq 1 60); do
   if curl -fsS "$base/api/user/master/state" 2>/dev/null | jq -e '.hasMaster==true' >/dev/null; then break; fi
   sleep 2
@@ -60,3 +61,16 @@ curl -fsS 'http://127.0.0.1:8090/wms?SERVICE=WMS&REQUEST=GetMap&LAYERS=lage:all&
 [[ "$(od -An -tx1 -N8 "$scratch/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]
 recovery_snapshot "$scratch/snapshot"
 cmp "$fixture/snapshot" "$scratch/snapshot"
+
+curl -fsS -c "$scratch/cookies" -H 'Content-Type: application/json' -d '{"username":"ci-admin","password":"CI-fullsetup-admin-123"}' "$base/api/user/login" | jq -e '.ok==true'
+job="$(curl -fsS -b "$scratch/cookies" -H 'Content-Type: application/json' -d '{"type":"full","confirmMaintenance":true}' \
+  "$base/api/admin/backup/database/packages" | jq -er '.job.id')"
+for attempt in $(seq 1 180); do
+  status="$(sudo jq -er '.status' "/home/bfkdo/ESAS/server/data/backups/packages/$job/job.json")"
+  [[ "$status" == running ]] || break
+  sleep 1
+done
+[[ "$status" == completed ]]
+export EINFO_RECOVERY_TEST_COOKIE="$scratch/cookies"
+export EINFO_RECOVERY_TEST_PACKAGE="$job"
+bash script/test/isolatedTransferFixture.sh bash script/test/disasterRecoveryTransfer.sh

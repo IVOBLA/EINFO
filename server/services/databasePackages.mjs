@@ -16,6 +16,12 @@ import {writeFileAtomic} from "../utils/atomicFile.mjs";
 const run=promisify(execFile);
 const repoRoot=fileURLToPath(new URL("../../",import.meta.url));
 async function softwareVersion(){
+  // Standalone builds (without Git metadata) can still make a restorable package.
+  const hasGit=await fs.lstat(path.join(repoRoot,".git")).then(()=>true,error=>{
+    if(error.code==="ENOENT")return false;
+    throw error;
+  });
+  if(!hasGit)return undefined;
   const git=async args=>(await run("git",args,{cwd:repoRoot,timeout:5000,maxBuffer:8192})).stdout.trim();
   const gitCommit=await git(["rev-parse","HEAD"]);
   const version=await git(["describe","--tags","--always","--match","ESASV*","--match","ELIS_*",gitCommit]);

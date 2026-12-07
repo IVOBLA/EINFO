@@ -50,6 +50,7 @@ FAIL2BAN_IGNORE=""    # zusätzliche Netze, die fail2ban nie sperrt (z. B. öffe
 RECOVERY_PACKAGE=""
 RECOVERY_BOOTSTRAP=""
 RECOVERY_SHA256=""
+RECOVERY_GIT_COMMIT=""
 RECOVERY_STATE=/var/lib/einfo-recovery
 RECOVERY_PHASE=""
 RECOVERY_CANDIDATE=""
@@ -613,6 +614,19 @@ setup_user() {
   fi
 }
 
+read_recovery_software() {
+  local manifest
+  # The independent outer hash was checked in prepare_recovery. Send only the
+  # fixed, small manifest member to stdout. Full structural checks follow.
+  if ! manifest="$(tar -xOf "$RECOVERY_PACKAGE" -- ./package-manifest.json 2>/dev/null | head -c 262145)"; then
+    manifest="$(tar -xOf "$RECOVERY_PACKAGE" -- package-manifest.json 2>/dev/null | head -c 262145)" ||
+      die "Sicherungsmanifest fehlt oder ist nicht lesbar."
+  fi
+  (( ${#manifest} <= 262144 )) || die "Sicherungsmanifest ist zu groß."
+  RECOVERY_GIT_COMMIT="$(jq -er 'if has("software") then .software.gitCommit | select(type=="string" and test("^[a-f0-9]{40}$")) else "" end' <<<"$manifest")" ||
+    die "Sicherungsmanifest enthält keinen gültigen Softwarestand."
+}
+
 setup_app() {
   setup_user
   if [[ ! -d "$APP_DIR/.git" ]]; then
@@ -628,6 +642,12 @@ setup_app() {
   else
     if [[ -n "$GH_TOKEN" ]]; then ensure_repo_access; fi
     ok "Repository vorhanden: $APP_DIR (Update später mit script/deploy.sh)"
+  fi
+  if [[ -n "$RECOVERY_GIT_COMMIT" ]]; then
+    as_app "git -C '$APP_DIR' merge-base --is-ancestor '$RECOVERY_GIT_COMMIT' 'refs/remotes/origin/$BRANCH'" ||
+      die "Gesicherter Softwarestand $RECOVERY_GIT_COMMIT ist in der Historie des gewählten Branches nicht verfügbar. Passenden --repo und --branch angeben."
+    as_app "git -C '$APP_DIR' checkout --detach '$RECOVERY_GIT_COMMIT'" ||
+      die "Gesicherter Softwarestand konnte nicht ausgecheckt werden."
   fi
   info "Abhängigkeiten installieren und Client bauen ..."
   if [[ -n "$GH_TOKEN" && "$REPO_URL" == "https://github.com/IVOBLA/EINFO.git" ]]; then
@@ -1235,6 +1255,10 @@ if $ONLY_WHISPER; then
 fi
 install_base
 install_node
+if [[ -n "$RECOVERY_PACKAGE" ]]; then
+  [[ "$BRANCH" =~ ^[a-zA-Z0-9_./-]+$ && "$BRANCH" != -* ]] || die "Ungültiger Recovery-Branch."
+  read_recovery_software
+fi
 setup_app
 if [[ -n "$RECOVERY_PACKAGE" ]]; then
   cleanup_recovery() {
@@ -1262,7 +1286,7 @@ if [[ -n "$RECOVERY_PACKAGE" ]]; then
       RECOVERY_ENVELOPE="$(mktemp /run/einfo-envelope.XXXXXXXX)"
       umask "$umask_before"
       node "$APP_DIR/server/scripts/disasterRecovery.mjs" preflight \
-        "$RECOVERY_PACKAGE" "$RECOVERY_SHA256" "$RECOVERY_BOOTSTRAP" "$RECOVERY_STATE" "$RECOVERY_ENVELOPE" > "$RECOVERY_CANDIDATE" ||
+        "$RECOVERY_PACKAGE" "$RECOVERY_SHA256" "$RECOVERY_BOOTSTRAP" "$RECOVERY_STATE" "$RECOVERY_ENVELOPE" "$RECOVERY_CANDIDATE" ||
         die "Vollpaket konnte nicht für die Wiederherstellung vorbereitet werden."
       sha256sum < "$RECOVERY_BOOTSTRAP" > "$RECOVERY_STATE/.bootstrap.sha256"
       sync "$RECOVERY_STATE/.bootstrap.sha256"

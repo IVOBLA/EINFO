@@ -38,6 +38,7 @@ WITH entry AS (
 )
 INSERT INTO public.tasks(scenario_id,role_id,role_label,title,status,protocol_id)
 SELECT scenario_id,'S2','Lage','Recovery CI Lageauftrag','open',id FROM entry;
+UPDATE public.scenario_sequences SET next_gz=101 WHERE scenario_id=(SELECT scenario_id FROM public.scenario_state WHERE singleton);
 SQL
   sudo node --input-type=module - "$GITHUB_WORKSPACE" <<'JS' | sudo -u postgres psql -X -qd einfo_config -v ON_ERROR_STOP=1
 import fs from "node:fs/promises";
