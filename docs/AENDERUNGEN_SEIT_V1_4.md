@@ -6,32 +6,34 @@ sowie der offene Dokumentations-PR #960. Vergleichsbasis ist der Stand des Übun
 danach Folgestand. Datenbankschema aktuell Core v22 · Config v34 · Geo v1.
 
 Die Versionsübersicht für Anwender steht in
-`docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md` (Kapitelnummern unten = Kapitel dort).
+`docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md`. Sie enthält nur fachliche Änderungen;
+rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
+sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
 ## Zuordnung der Änderungen
 
 | Bereich (Kapitel) | Pull Requests | Betroffene Anleitung |
 |---|---|---|
-| Einsatzboard (2) | #855, #858–#860, #926–#930, #932, #952 | Hilfe.md |
-| Fahrzeuge, Feuerwehren, Mannschaften (3) | #828 (Alarmierung), #856, #857, #926, #932 | Hilfe.md, Hilfe_Admin.md (Stammdaten) |
-| Aufgabenboard (4) | #802, #809, #893, #918, #933, #952 | Hilfe_Aufgabenboard.md |
-| Meldestelle und Protokoll (5) | #794, #796–#802, #845, #911, #913, #931 | Hilfe_Meldestelle.md |
-| Geschäftsbuch und Einsatztagebuch (6) | #913–#924, #933, #950, #956 | Hilfe_Protokolle.md (neu), Hilfe_Meldestelle.md |
-| Lagekarte (7) | #789, #790, #851–#854, #856, #858, #886, #934 | Hilfe.md |
-| Wetter und Pegel (8) | #872–#875, #880–#885, #956 | Hilfe.md, Hilfe_Aufgabenboard.md, Hilfe_Admin.md, WETTER.md, PEGEL.md, ETB-WETTER-PEGEL.md |
-| E-Mail und Mail-Auswertung (9) | #830–#833, #843, #844, #882, #894, #895 | Hilfe_Postfach.md, Hilfe_Admin.md |
-| Dateiablage (10) | #830, #835–#842, #868, #894, #923–#925 | Hilfe_Dateiablage.md |
-| Kontakte (11) | #845–#847, #892, #893, #906 | Hilfe_Kontakte.md |
-| Spracheingabe und Text (12) | #813, #815, #824–#829, #871 | Hilfe_Meldestelle.md, Hilfe_Admin.md |
-| Adminpanel (13) | #834, #911, #952, #955, #960 | Hilfe_Admin.md |
-| Datenbankarchitektur (14) | #900–#910, #940–#947 | INSTALLATION.md, ap4-operational-core.md, postgresql-full-restore.md |
-| Sicherung und Archivierung (15) | #799, #867, #898, #950–#952, #955 | Hilfe_Admin.md, INSTALLATION.md |
-| Externe Sicherung (16) | #957, #958 | Hilfe_Admin.md, INSTALLATION.md |
-| Rücksicherung, Notfall (17) | #901, #909, #910, #937–#939, #958, #959 | Hilfe_Admin.md, INSTALLATION.md, notfallwiederherstellung.md, postgresql-full-restore.md |
-| Initialsetup (18) | #791, #855, #898, #952 | Hilfe_Admin.md, Hilfe_Meldestelle.md |
-| Installation und Deployment (19) | #795, #817–#823, #827, #838, #887, #922, #935, #936, #941, #947–#951, #957 | INSTALLATION.md |
-| Stabilität, Sicherheit, Performance (20) | #788, #828 (Anmeldung), #861–#866, #870, #892–#899, #903–#908, #912, #936 | INSTALLATION.md (Fehlerdiagnose) |
-| KI und Chatbot (21) | #788, #792, #793, #816 | Hilfe_Admin.md |
+| Einsatzboard | #855, #858–#860, #926–#930, #932, #952 | Hilfe.md |
+| Fahrzeuge, Feuerwehren, Mannschaften | #828 (Alarmierung), #856, #857, #926, #932 | Hilfe.md, Hilfe_Admin.md (Stammdaten) |
+| Aufgabenboard | #802, #809, #893, #918, #933, #952 | Hilfe_Aufgabenboard.md |
+| Meldestelle und Protokoll | #794, #796–#802, #845, #911, #913, #931 | Hilfe_Meldestelle.md |
+| Geschäftsbuch und Einsatztagebuch | #913–#924, #933, #950, #956 | Hilfe_Protokolle.md (neu), Hilfe_Meldestelle.md |
+| Lagekarte | #789, #790, #851–#854, #856, #858, #886, #934 | Hilfe.md |
+| Wetter und Pegel | #872–#875, #880–#885, #956 | Hilfe.md, Hilfe_Aufgabenboard.md, Hilfe_Admin.md, WETTER.md, PEGEL.md, ETB-WETTER-PEGEL.md |
+| E-Mail und Mail-Auswertung | #830–#833, #843, #844, #882, #894, #895 | Hilfe_Postfach.md, Hilfe_Admin.md |
+| Dateiablage | #830, #835–#842, #868, #894, #923–#925 | Hilfe_Dateiablage.md |
+| Kontakte | #845–#847, #892, #893, #906 | Hilfe_Kontakte.md |
+| Spracheingabe und Text | #813, #815, #824–#829, #871 | Hilfe_Meldestelle.md, Hilfe_Admin.md |
+| Adminpanel | #834, #911, #952, #955, #960 | Hilfe_Admin.md |
+| Datenbankarchitektur | #900–#910, #940–#947 | INSTALLATION.md, ap4-operational-core.md, postgresql-full-restore.md |
+| Sicherung und Archivierung | #799, #867, #898, #950–#952, #955 | Hilfe_Admin.md, INSTALLATION.md |
+| Externe Sicherung | #957, #958 | Hilfe_Admin.md, INSTALLATION.md |
+| Rücksicherung, Notfall | #901, #909, #910, #937–#939, #958, #959 | Hilfe_Admin.md, INSTALLATION.md, notfallwiederherstellung.md, postgresql-full-restore.md |
+| Initialsetup | #791, #855, #898, #952 | Hilfe_Admin.md, Hilfe_Meldestelle.md |
+| Installation und Deployment | #795, #817–#823, #827, #838, #887, #922, #935, #936, #941, #947–#951, #957 | INSTALLATION.md |
+| Stabilität, Sicherheit, Performance | #788, #828 (Anmeldung), #861–#866, #870, #892–#899, #903–#908, #912, #936 | INSTALLATION.md (Fehlerdiagnose) |
+| KI und Chatbot | #788, #792, #793, #816 | Hilfe_Admin.md |
 | Tests (rein technisch, keine Bedienänderung) | #803–#808, #810–#812, #814, #908, #912, #917, #948, #953, #954 | e2e/README.md |
 | Werkzeuge außerhalb ESAS | #848–#850 (domain-gateway) | tools/domain-gateway.md |
 

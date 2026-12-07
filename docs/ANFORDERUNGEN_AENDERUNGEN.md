@@ -19,6 +19,14 @@ Datenmodell).
 
 ## 07.12.2026
 
+### Versionsübersicht nur mit fachlichen Änderungen
+
+- **Vorgabe:** „ESAS – Was ist neu seit Version 1.4“ enthält nur fachliche Änderungen (neue Funktionen, geänderte
+  Bedienabläufe, behobene Fehler mit spürbarer Auswirkung). Technische Änderungen stehen in
+  `docs/AENDERUNGEN_SEIT_V1_4.md`.
+- **Umsetzung (PR #961):** Kapitel Datenbankarchitektur, Installation/Deployment und Stabilität/Sicherheit/Performance
+  sowie alle als „Technisch“ markierten Punkte entfernt; Fehlerbehebungen fachlich formuliert.
+
 ### Bedienungsanleitungen, Hoverhelp und Versionsübersicht (PR #960)
 
 - **Vorgabe:** Sämtliche Bedienungsanleitungen entsprechen dem aktuellen Softwarestand. Jedes Bedienelement des
