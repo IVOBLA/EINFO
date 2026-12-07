@@ -32,5 +32,5 @@ export async function stageDisasterRecovery({file,sha256,stagingRoot,bootstrapFi
     await staged.cleanup();
     throw new Error("Für die Notfallwiederherstellung ist ein Vollpaket einschließlich Geo erforderlich.");
   }
-  return {...staged,bootstrap};
+  return {...staged,bootstrapEnvelope:staged.bootstrap,bootstrap};
 }

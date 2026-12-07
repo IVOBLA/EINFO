@@ -88,6 +88,10 @@ export default function BackupPanel({ locked = false }) {
   const [archives,setArchives]=useState([]);
   const [remote,setRemote]=useState(null);
   const [prerequisites,setPrerequisites]=useState(null);
+  const [recoveryChecks,setRecoveryChecks]=useState(null);
+  useEffect(()=>{
+    call("GET","/disaster-recovery/checks").then(setRecoveryChecks).catch(()=>{});
+  },[]);
   const [connectionTest,setConnectionTest]=useState("");
   const [filters,setFilters]=useState({type:"",location:"",descending:true});
   const [packType,setPackType]=useState("operational");
@@ -227,14 +231,16 @@ export default function BackupPanel({ locked = false }) {
   const targetReady=!!state?.externalConfigured;
   const savedExternal=state?.config?.external;
   const setup=state?.externalSetup;
+  const lastFull=packs.find(item=>item.type==="full"&&item.status==="completed");
+  const completedAge=lastFull?.completedAt?Math.max(0,Math.floor((Date.now()-Date.parse(lastFull.completedAt))/86400000)):null;
   const targetSaved=["host","port","user","remoteDir"].every(field=>cfg.external[field]===savedExternal?.[field]);
   const keySaved=cfg.external.keyFile===undefined||cfg.external.keyFile===savedExternal?.keyFile;
   const sameHost=cfg.external.host===savedExternal?.host&&cfg.external.port===savedExternal?.port;
   const gpgEnabled=cfg.external.gpgEnabled!==false;
-  const gpgReady=(!gpgEnabled||!!state?.externalGpgRecipient)&&gpgEnabled===(savedExternal?.gpgEnabled!==false);
+  const gpgReady=(!gpgEnabled||!!state?.externalGpgRecipient&&setup?.gpgReady!==false)&&gpgEnabled===(savedExternal?.gpgEnabled!==false);
   const tested=targetSaved&&keySaved&&!!setup?.testedAt;
   const configuredPlan=savedExternal?.enabled||Object.entries(dbSchedule?.config??{}).some(([key,plan])=>key.endsWith(":external")&&plan.enabled);
-  const automationActive=!!(state?.config?.autoExternal&&!state?.autoDisabledByEnv&&configuredPlan);
+  const automationActive=!!(state?.config?.autoExternal&&!state?.autoDisabledByEnv&&!setup?.recoveryPending&&configuredPlan);
   const steps=[targetSaved&&setup?.targetReady,keySaved&&setup?.keyReady,sameHost&&setup?.hostTrusted,gpgReady,tested,automationActive];
   const nextStep=steps.findIndex(done=>!done);
   const step=(index,title,status,children)=><SetupStep number={index+1} title={title} status={status}
@@ -412,7 +418,38 @@ export default function BackupPanel({ locked = false }) {
           </BackupDetail>
         </BackupDetail>
 
+        <BackupDetail title="Notfallwiederherstellung" id="backup-disaster-recovery">
+          <dl className="grid gap-1">
+            <div><dt className="inline font-medium">Recovery-Bootstrap</dt>{" · "}
+              <dd className="inline">{prerequisites?.bootstrapReady===true?"Eingerichtet":prerequisites?"Fehlt":"Status ausständig"}</dd></div>
+            <div><dt className="inline font-medium">Letztes Vollpaket einschließlich Geo</dt>{" · "}
+              <dd className="inline">{lastFull?`${fmtDate(lastFull.completedAt)} · ${completedAge===0?"Heute":`vor ${completedAge} Tagen`} · ${lastFull.manifest?.bootstrapIncluded===false?"Recovery eingeschränkt":"Recovery vorbereitet"}`:"Ausständig"}</dd></div>
+            <div><dt className="inline font-medium">Externe Kopie des letzten Vollpakets</dt>{" · "}
+              <dd className="inline">{lastFull?.external?.status==="completed"?`Letzte bestätigte Übertragung am ${fmtDate(lastFull.external.at)}`:"Keine bestätigte Übertragung"}</dd></div>
+          </dl>
+          {prerequisites?.bootstrapReady===false&&<ol className="list-decimal space-y-1 pl-5">
+            <li>Auf einem separaten Recovery-Rechner einen GPG-Schlüssel erzeugen und den privaten Schlüssel sichern.</li>
+            <li>Den öffentlichen Schlüssel zum Stabserver übertragen und über den lokalen Root-Wartungszugang den Bootstrap gemäß Installationsanleitung verschlüsseln.</li>
+            <li>Ein Vollpaket erstellen und dessen Kopie samt SHA-256 außerhalb des Stabservers ablegen.</li>
+          </ol>}
+          {recoveryChecks&&<div className="grid gap-2">
+            <label><input type="checkbox" checked={recoveryChecks.privateKeysConfirmed} disabled={disabled}
+              onChange={event=>setRecoveryChecks(current=>({...current,privateKeysConfirmed:event.target.checked}))}/>
+              {" "}Private Recovery-Schlüssel separat gesichert</label>
+            <label>Letzte erfolgreiche Testwiederherstellung{" "}
+              <input type="date" className="rounded border px-1" value={recoveryChecks.lastSuccessfulTest??""} disabled={disabled}
+                onChange={event=>setRecoveryChecks(current=>({...current,lastSuccessfulTest:event.target.value||null}))}/></label>
+            <button type="button" className="w-fit rounded border px-2 py-1" disabled={disabled}
+              onClick={()=>act(()=>call("PUT","/disaster-recovery/checks",recoveryChecks),"Notfallvorsorge gespeichert.")}>Bestätigung speichern</button>
+          </div>}
+          <a className="underline" href={API+"/disaster-recovery/guide"}>Notfallanleitung herunterladen</a>
+        </BackupDetail>
+
         <BackupDetail title="Externe Sicherung einrichten" id="backup-external-setup" open>
+          {setup?.recoveryPending&&<p role="status" className="text-amber-800">
+            Nach der Wiederherstellung wartet die externe Automatik auf einen erfolgreichen Verbindungstest.
+            {gpgEnabled&&setup.gpgReady===false&&" Der öffentliche GPG-Empfängerschlüssel fehlt."}
+          </p>}
           {tested&&gpgReady&&<p role="status" className="font-medium text-green-800">
             Einrichtung abgeschlossen. Die Verbindung wurde am {fmtDate(setup.testedAt)} geprüft.
           </p>}

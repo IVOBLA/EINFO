@@ -3,6 +3,10 @@ import { technicalLog, technicalErrorFields } from "../utils/technicalLogger.mjs
 // Admin-API für Sicherung/Rücksicherung. Alle Routen nur für Rolle "Admin".
 import express from "express";
 import {createReadStream} from "node:fs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {pipeline} from "node:stream/promises";
 import { User_requireAdmin } from "../User_auth.mjs";
 import {createDatabaseAudit} from "../services/databaseAudit.mjs";
@@ -30,6 +34,38 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   const databaseJobs = dataDir ? createDatabaseBackupJobs({dataDir,audit,exportJournals,reserve:()=>service.reserveDatabaseOperation()}) : null;
   const sendDatabaseExternal=databaseJobs?createDatabaseExternal({dataDir,audit,jobs:databaseJobs,reserve:()=>service.reserveDatabaseOperation(),loadConfig:()=>service.loadConfig()}):null;
   const packages=dataDir?createDatabasePackages({dataDir,audit,reserve:()=>service.reserveDatabaseOperation(),quiesce:databaseQuiesce}):null;
+  const recoveryGuide=fileURLToPath(new URL("../../docs/notfallwiederherstellung.md",import.meta.url));
+  router.get("/disaster-recovery/guide",(_req,res)=>res.download(recoveryGuide,"EINFO3-Notfallanleitung.md"));
+  if(dataDir){
+    const recoveryChecks=path.join(dataDir,"conf","disaster-recovery-checks.json");
+    router.get("/disaster-recovery/checks",async(_req,res)=>{
+      try{
+        const checks=await fs.readFile(recoveryChecks,"utf8").then(JSON.parse).catch(error=>{
+          if(error.code==="ENOENT")return {};
+          throw error;
+        });
+        res.json({privateKeysConfirmed:checks.privateKeysConfirmed===true,lastSuccessfulTest:checks.lastSuccessfulTest??null});
+      }catch(error){fail(res,error);}
+    });
+    router.put("/disaster-recovery/checks",async(req,res)=>{
+      let release;
+      try{
+        const {privateKeysConfirmed,lastSuccessfulTest}=req.body??{};
+        const date=typeof lastSuccessfulTest==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(lastSuccessfulTest)
+          ?new Date(lastSuccessfulTest+"T00:00:00Z"):null;
+        if(typeof privateKeysConfirmed!=="boolean"||
+           (lastSuccessfulTest!==null&&(!date||!Number.isFinite(date.getTime())||date.getTime()>Date.now()||
+             date.toISOString().slice(0,10)!==lastSuccessfulTest))){
+          throw Object.assign(new Error("Bestätigung und gültiges Datum der erfolgreichen Testwiederherstellung erforderlich"),{status:400});
+        }
+        release=service.reserveDatabaseOperation();
+        await fs.mkdir(path.dirname(recoveryChecks),{recursive:true});
+        await writeFileAtomic(recoveryChecks,JSON.stringify({privateKeysConfirmed,lastSuccessfulTest}),"utf8",{mode:0o600});
+        res.json({privateKeysConfirmed,lastSuccessfulTest});
+      }catch(error){fail(res,error);}
+      finally{release?.();}
+    });
+  }
   router.get("/database/packages",async(_req,res)=>{try{res.json({ok:true,packages:packages?await packages.list():[]});}catch(e){fail(res,e);}});
   router.get("/database/packages/prerequisites",async(_req,res)=>{
     try{res.json({ok:true,...await packages.prerequisites()});}catch(e){fail(res,e);}

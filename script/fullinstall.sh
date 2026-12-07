@@ -53,6 +53,7 @@ RECOVERY_SHA256=""
 RECOVERY_STATE=/var/lib/einfo-recovery
 RECOVERY_PHASE=""
 RECOVERY_CANDIDATE=""
+RECOVERY_ENVELOPE=""
 BACKUP_RECOVERY_KEY="" # öffentlicher GPG-Recovery-Schlüssel (Datei) für den verschlüsselten Bootstrap der Systempakete
 LAN_CIDRS=""          # ohne Domain: Netze, die Port APP_PORT erreichen dürfen (Standard: private Netze der Schnittstellen)
 NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
@@ -244,7 +245,11 @@ prepare_recovery() {
   [[ "$(stat -c '%u:%a' "$RECOVERY_STATE")" == 0:700 ]] || die "Ungeschützter Recovery-Statuspfad."
   current_hash="$(sha256sum < "$RECOVERY_PACKAGE")"
   [[ "${current_hash%% *}" == "$RECOVERY_SHA256" ]] || die "Prüfsumme des Vollpakets stimmt nicht."
-  recovery_identity="$(printf '%s\n' "$RECOVERY_SHA256" "$APP_DIR" "$REPO_URL" "$BRANCH"; sha256sum < "$RECOVERY_BOOTSTRAP")"
+  recovery_identity="$(printf '%s\n' "$RECOVERY_SHA256" "$APP_DIR" "$REPO_URL" "$BRANCH")"
+  if [[ -f "$RECOVERY_STATE/bootstrap.sha256" ]]; then
+    [[ "$(sha256sum < "$RECOVERY_BOOTSTRAP")" == "$(cat "$RECOVERY_STATE/bootstrap.sha256")" ]] ||
+      die "Recovery-Bootstrap weicht vom bereits geprüften Bootstrap ab."
+  fi
   if [[ -f "$RECOVERY_STATE/target" ]]; then
     [[ "$(cat -- "$RECOVERY_STATE/target")" == "$recovery_identity" ]] || die "Recovery-Status gehört zu einem anderen Auftrag."
     RECOVERY_PHASE="$(cat "$RECOVERY_STATE/phase" 2>/dev/null || true)"
@@ -1043,7 +1048,11 @@ setup_fail2ban() {
 # Verschlüsselter Bootstrap für SQL-Systempakete. Nur mit ausdrücklich übergebenem
 # öffentlichem Recovery-Schlüssel – der private Schlüssel gehört nicht auf den Server.
 setup_backup_bootstrap() {
-  [[ -n "$BACKUP_RECOVERY_KEY" ]] || { warn "Kein --backup-recovery-key: System-/Vollpakete erst nach 'sudo bash $APP_DIR/script/backupBootstrap.sh <FINGERPRINT> $APP_USER' möglich."; return 0; }
+  if [[ -z "$BACKUP_RECOVERY_KEY" ]]; then
+    [[ -s /var/lib/einfo-backup/bootstrap.gpg ]] ||
+      warn "Recovery-Bootstrap fehlt. Schlüssel mit --backup-recovery-key oder backupBootstrap.sh einrichten."
+    return 0
+  fi
   [[ -f "$BACKUP_RECOVERY_KEY" && -r "$BACKUP_RECOVERY_KEY" ]] || die "Recovery-Schlüssel nicht lesbar: $BACKUP_RECOVERY_KEY"
   local fprs secret
   fprs="$(gpg --batch --with-colons --import-options show-only --import "$BACKUP_RECOVERY_KEY" 2>/dev/null | awk -F: '$1=="pub"{p=1;next} p&&$1=="fpr"{print $10;p=0}')"
@@ -1231,6 +1240,7 @@ if [[ -n "$RECOVERY_PACKAGE" ]]; then
   cleanup_recovery() {
     local rc=$?
     [[ -z "$RECOVERY_CANDIDATE" ]] || rm -f -- "$RECOVERY_CANDIDATE"
+    [[ -z "$RECOVERY_ENVELOPE" ]] || rm -f -- "$RECOVERY_ENVELOPE"
     if [[ "$RECOVERY_PHASE" != fertig ]]; then
       systemctl disable --now kanban-server kanban-wms >/dev/null 2>&1 || true
     fi
@@ -1249,10 +1259,14 @@ if [[ -n "$RECOVERY_PACKAGE" ]]; then
       umask_before="$(umask)"
       umask 077
       RECOVERY_CANDIDATE="$(mktemp /run/einfo-bootstrap.XXXXXXXX)"
+      RECOVERY_ENVELOPE="$(mktemp /run/einfo-envelope.XXXXXXXX)"
       umask "$umask_before"
       node "$APP_DIR/server/scripts/disasterRecovery.mjs" preflight \
-        "$RECOVERY_PACKAGE" "$RECOVERY_SHA256" "$RECOVERY_BOOTSTRAP" "$RECOVERY_STATE" > "$RECOVERY_CANDIDATE" ||
+        "$RECOVERY_PACKAGE" "$RECOVERY_SHA256" "$RECOVERY_BOOTSTRAP" "$RECOVERY_STATE" "$RECOVERY_ENVELOPE" > "$RECOVERY_CANDIDATE" ||
         die "Vollpaket konnte nicht für die Wiederherstellung vorbereitet werden."
+      sha256sum < "$RECOVERY_BOOTSTRAP" > "$RECOVERY_STATE/.bootstrap.sha256"
+      sync "$RECOVERY_STATE/.bootstrap.sha256"
+      mv -fT "$RECOVERY_STATE/.bootstrap.sha256" "$RECOVERY_STATE/bootstrap.sha256"
       recovery_phase paket-geprueft
       setup_postgres
       rm -f -- "$RECOVERY_CANDIDATE"
@@ -1265,6 +1279,10 @@ if [[ -n "$RECOVERY_PACKAGE" ]]; then
         /usr/bin/node "$APP_DIR/server/scripts/disasterRecovery.mjs" restore \
         "$RECOVERY_SHA256" "$(stat -c %s -- "$RECOVERY_PACKAGE")" "$APP_DIR/server/data" < "$RECOVERY_PACKAGE" ||
         die "Datenwiederherstellung fehlgeschlagen. Wiederaufnahmeprotokoll prüfen."
+      if [[ -s "$RECOVERY_ENVELOPE" ]]; then
+        install -d -o root -g "$APP_USER" -m 750 /var/lib/einfo-backup
+        install -o root -g "$APP_USER" -m 640 "$RECOVERY_ENVELOPE" /var/lib/einfo-backup/bootstrap.gpg
+      fi
       recovery_phase daten-wiederhergestellt
       ;;
   esac

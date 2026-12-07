@@ -174,5 +174,13 @@ export function createBackupCredentials({dataDir,home,run=command}){
     finally{await fs.rm(temp,{recursive:true,force:true});}
   }
 
-  return {sshIdentity,inspectHost,confirmHost,pinnedHost,importGpg};
+  async function hasGpgRecipient(recipient, managed){
+    if(!gpgFingerprint.test(recipient??""))return false;
+    try{
+      const homeArgs=managed?["--homedir",await managedBackupGpgHome(dataDir,home)]:[];
+      await run("gpg",["--no-options",...homeArgs,"--batch","--with-colons","--list-keys",recipient]);
+      return true;
+    }catch{return false;}
+  }
+  return {sshIdentity,inspectHost,confirmHost,pinnedHost,importGpg,hasGpgRecipient};
 }

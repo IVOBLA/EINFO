@@ -10,10 +10,11 @@ import { readDatabaseBootstrap } from "../db/registry.mjs";
 import { databaseClient } from "../services/postgresRestoreTools.mjs";
 import { decryptConfigSecret } from "../db/configSecrets.mjs";
 
-async function preflight([file,sha256,bootstrapFile,stagingRoot]) {
+async function preflight([file,sha256,bootstrapFile,stagingRoot,envelopeFile]) {
   const staged=await stageDisasterRecovery({file,sha256,bootstrapFile,stagingRoot});
   try {
     console.error(`Vollpaket geprüft (Softwarestand: ${staged.manifest.software?.gitCommit??"älteres Manifest"}).`);
+    if(staged.bootstrapEnvelope)await fs.copyFile(staged.bootstrapEnvelope,envelopeFile);
     process.stdout.write(JSON.stringify(staged.bootstrap,null,2)+"\n");
   } finally { await staged.cleanup(); }
 }

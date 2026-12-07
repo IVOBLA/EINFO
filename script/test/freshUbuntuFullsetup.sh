@@ -231,6 +231,10 @@ if [[ "$optional" == 0 ]]; then
     restore_login
     check_restore_worker
   done
+  if [[ -n "${EINFO_RECOVERY_FIXTURE_DIR:-}" ]]; then
+    source script/test/disasterRecoveryFixture.sh
+    seed_recovery_fixture
+  fi
   # The encrypted envelope was created by the installer (--backup-recovery-key);
   # NO manual bootstrap, restore role or restore credentials.
   id="$(restore_request POST /api/admin/backup/database/packages -H 'Content-Type: application/json' -d '{"type":"full","confirmMaintenance":true}' | jq -er '.job.id')"
@@ -243,6 +247,9 @@ if [[ "$optional" == 0 ]]; then
   restore_request_to "$tmp/full.tar" GET "/api/admin/backup/database/packages/$id/download" -D "$tmp/package-headers"
   sha="$(sed -n 's/^[Xx]-[Ee][Ii][Nn][Ff][Oo]-[Bb][Aa][Cc][Kk][Uu][Pp]-[Ss][Hh][Aa]256: *//p' "$tmp/package-headers" | tr -d '\r')"
   [[ "$sha" =~ ^[a-f0-9]{64}$ && "$(sha256sum "$tmp/full.tar" | awk '{print $1}')" == "$sha" ]]
+  if [[ -n "${EINFO_RECOVERY_FIXTURE_DIR:-}" ]]; then
+    export_recovery_fixture
+  fi
   # Both iterations must use the installed, socket-activated worker rather
   # than the in-process test operator. Reuse the very same downloaded package.
   for iteration in 1 2; do
