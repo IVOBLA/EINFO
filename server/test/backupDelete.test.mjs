@@ -36,7 +36,7 @@ test("lokales Löschen einer DB-Sicherung: auch bei aktivem Stab, nicht während
 test("externe Dateinamen: nur eigene, streng geprüfte Namen für manuelle und geplante Übertragungen",()=>{
   const id=randomUUID();
   const names=remoteBackupNames("core",id);
-  assert.deepEqual(names,["manual","scheduled-external"].flatMap(k=>[".dump.gpg",".journals.tar.gpg",".json"].map(x=>"einfo-"+k+"-core-"+id+x)));
+  assert.deepEqual(names,["manual","scheduled-external"].flatMap(k=>[".dump.gpg",".journals.tar.gpg",".json",".dump",".journals.tar",".plain.json"].map(x=>"einfo-"+k+"-core-"+id+x)));
   assert.ok(remoteBackupNames("files",id)[0].endsWith(".tar.gz.gpg"));
   assert.ok(remoteBackupNames("package-system",id)[0].endsWith(".tar.gpg"));
   for(const n of [...names,...remoteBackupNames("files",id)])assert.match(n,REMOTE_BACKUP_NAME);
@@ -56,12 +56,12 @@ test("externes Löschen über den Transfer-Worker: vorhandene Dateien weg, Manif
   // Fake-ssh: führt das übergebene Kommando lokal aus und protokolliert es.
   await fs.writeFile(path.join(bin,"ssh"),'#!/bin/sh\nfor last; do :; done\nprintf "%s\\n" "$last" >> "'+log+'"\nexec sh -c "$last"\n',{mode:0o755});
   const id=randomUUID(),names=remoteBackupNames("core",id);
-  for(const n of names.slice(3))await fs.writeFile(path.join(remote,n),"x");
+  for(const n of names.slice(0,6))await fs.writeFile(path.join(remote,n),"x");
   await fs.writeFile(path.join(remote,"einfo-scheduled-external-core-"+randomUUID()+".json"),"andere");
   const config={enabled:true,host:"nas",port:22,user:"backup",keyFile:"/nonexistent/id",remoteDir:remote};
   const env={...process.env,PATH:bin+":"+process.env.PATH};
   const result=await runProtectedRemoteDelete({dataDir:data,config,names,env});
-  assert.deepEqual(result.removed,names.slice(3,5).concat(names[5]));
+  assert.deepEqual(result.removed,[names[0],names[1],names[3],names[4],names[2],names[5]]);
   assert.equal(result.removed.at(-1).endsWith(".json"),true);
   assert.equal((await fs.readdir(remote)).length,1);
   const commands=await fs.readFile(log,"utf8");

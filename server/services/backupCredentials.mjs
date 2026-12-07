@@ -57,6 +57,12 @@ export function sshTarget(input){
   return {host,port,hostEntry:port===22?host:`[${host}]:${port}`};
 }
 
+function matchesHost(token,hostEntry){
+  if(token.toLowerCase()===hostEntry)return true;
+  const hash=/^\|1\|([^|]+)\|([^|]+)$/.exec(token);
+  return !!hash&&createHmac("sha1",Buffer.from(hash[1],"base64")).update(hostEntry).digest("base64")===hash[2];
+}
+
 export function backupSshOptions(keyFile,knownHosts){
   return ["-F",os.devNull,"-i",keyFile,"-o","BatchMode=yes","-o","IdentitiesOnly=yes","-o","IdentityAgent=none",
     "-o","ConnectTimeout=15","-o","StrictHostKeyChecking=yes","-o","UpdateHostKeys=no",
@@ -90,6 +96,19 @@ export function createBackupCredentials({dataDir,home,run=command}){
     return {keyFile:file,publicKey:key,fingerprint};
   }
 
+  async function pinnedHost(input){
+    const {hostEntry}=sshTarget(input);
+    const st=await fs.lstat(knownHosts).catch(()=>null);
+    if(!st?.isFile()||st.isSymbolicLink()||(st.mode&0o022))return null;
+    const entries=await fs.readFile(knownHosts,"utf8");
+    const keys=entries.split(/\r?\n/).flatMap(entry=>{
+      const match=/^([^\s#@]+)\s+(.+)$/.exec(entry);
+      if(!match||!match[1].split(",").some(token=>matchesHost(token,hostEntry)))return [];
+      try{return [publicKey(match[2]).fingerprint];}catch{return [];}
+    });
+    return keys.length?keys.sort().join(","):null;
+  }
+
   async function inspectHost(input){
     const {host,port,hostEntry}=sshTarget(input);
     const {stdout}=await run("ssh-keyscan",["-T","8","-p",String(port),"-t","ed25519,ecdsa,rsa",host])
@@ -116,15 +135,10 @@ export function createBackupCredentials({dataDir,home,run=command}){
       const old=st?await fs.readFile(knownHosts,"utf8"):"";
       const entries=old.split(/\r?\n/).filter(Boolean);
       const line=found.hostEntry+" "+found.publicKey;
-      const matchHost=token=>{
-        if(token.toLowerCase()===found.hostEntry)return true;
-        const hash=/^\|1\|([^|]+)\|([^|]+)$/.exec(token);
-        return !!hash&&createHmac("sha1",Buffer.from(hash[1],"base64")).update(found.hostEntry).digest("base64")===hash[2];
-      };
       const others=entries.flatMap(entry=>{
         const parts=/^([^\s#@]+)(\s+.*)$/.exec(entry);
         if(!parts)return [entry];
-        const names=parts[1].split(",").filter(token=>!matchHost(token));
+        const names=parts[1].split(",").filter(token=>!matchesHost(token,found.hostEntry));
         return names.length?[names.join(",")+parts[2]]:[];
       });
       await writeFileAtomic(knownHosts,[...others,line,""].join("\n"),"utf8",{mode:0o600});
@@ -160,5 +174,5 @@ export function createBackupCredentials({dataDir,home,run=command}){
     finally{await fs.rm(temp,{recursive:true,force:true});}
   }
 
-  return {sshIdentity,inspectHost,confirmHost,importGpg};
+  return {sshIdentity,inspectHost,confirmHost,pinnedHost,importGpg};
 }

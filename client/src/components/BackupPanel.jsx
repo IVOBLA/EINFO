@@ -33,6 +33,17 @@ const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Mat
 const KIND = { "scheduled-internal":"automatisch intern","scheduled-external":"automatisch extern",auto: "automatisch", manual: "manuell", external: "für externen Upload", "pre-restore": "vor Rücksicherung" };
 
 const labels={running:"läuft",completed:"fertig",deferred:"verschoben",failed:"fehlgeschlagen",interrupted:"unterbrochen",deleted:"gelöscht"};
+function SetupStep({number,title,status,done,current,children}){
+  return <li className={`space-y-2 rounded border p-3 ${done?"border-green-300 bg-green-50":current?"border-blue-400":""}`}
+    aria-current={current?"step":undefined}>
+    <div className="flex flex-wrap items-baseline justify-between gap-2">
+      <h3 className="font-medium">{number}. {title}</h3>
+      <span className={done?"font-medium text-green-800":"text-slate-700"}>{status}</span>
+    </div>
+    {children}
+  </li>;
+}
+
 function BackupDetail({title,id,open,children}){
   return <details id={id} open={open} className="rounded border">
     <summary className="cursor-pointer rounded bg-slate-50 p-3 font-medium">{title}</summary>
@@ -159,6 +170,7 @@ export default function BackupPanel({ locked = false }) {
     if(!window.confirm(`Den unabhängig geprüften Fingerabdruck für ${hostKey.host}:${hostKey.port} hinterlegen?\n${hostKey.fingerprint}`))return;
     await call("POST","/external/ssh/host/confirm",{...hostTarget(),fingerprint:hostKey.fingerprint,confirmed:true});
     setHostKey(null);
+    setConnectionTest("");
     return {confirmed:true};
   },result=>result?.confirmed?"SSH-Hostschlüssel hinterlegt.":"",true);
   const importGpgKey=()=>act(async()=>{
@@ -201,12 +213,37 @@ export default function BackupPanel({ locked = false }) {
     if(details){details.open=true;details.scrollIntoView({block:"start"});}
   };
   const targetReady=!!state?.externalConfigured;
+  const savedExternal=state?.config?.external;
+  const setup=state?.externalSetup;
+  const targetSaved=["host","port","user","remoteDir"].every(field=>cfg.external[field]===savedExternal?.[field]);
+  const keySaved=cfg.external.keyFile===undefined||cfg.external.keyFile===savedExternal?.keyFile;
+  const sameHost=cfg.external.host===savedExternal?.host&&cfg.external.port===savedExternal?.port;
+  const gpgEnabled=cfg.external.gpgEnabled!==false;
+  const gpgReady=(!gpgEnabled||!!state?.externalGpgRecipient)&&gpgEnabled===(savedExternal?.gpgEnabled!==false);
+  const tested=targetSaved&&keySaved&&!!setup?.testedAt;
+  const configuredPlan=savedExternal?.enabled||Object.entries(dbSchedule?.config??{}).some(([key,plan])=>key.endsWith(":external")&&plan.enabled);
+  const automationActive=!!(state?.config?.autoExternal&&!state?.autoDisabledByEnv&&configuredPlan);
+  const steps=[targetSaved&&setup?.targetReady,keySaved&&setup?.keyReady,sameHost&&setup?.hostTrusted,gpgReady,tested,automationActive];
+  const nextStep=steps.findIndex(done=>!done);
+  const step=(index,title,status,children)=><SetupStep number={index+1} title={title} status={status}
+    done={!!steps[index]} current={nextStep===index}>{children}</SetupStep>;
+  const copySshKey=()=>act(async()=>{
+    const identity=sshIdentity??(await call("GET","/external/ssh/key")).identity;
+    if(!identity)throw Error("Kein SSH-Zugangsschlüssel vorhanden.");
+    await navigator.clipboard.writeText(identity.publicKey);
+  },"Öffentlicher Zugangsschlüssel kopiert.",true);
+
   const rows=filterBackupInventory(backupInventory({jobs:dbJobs,files:state?.backups,packages:packs,archives,remote,
     manualJob:state?.manualJob,externalJob:state?.externalJob}),filters);
   const inspectRemote=async()=>setRemote((await call("GET","/external/inventory")).archives);
-  const remoteActions=row=><div className="flex flex-wrap gap-2"><a className="underline" href={API+"/external/inventory/"+encodeURIComponent(row.id)+"/download"}>Download (GPG)</a><button type="button" className="underline text-red-700" disabled={externalDisabled||disabled}
-    onClick={()=>{if(window.confirm(`Externe Sicherung ${backupTypes[row.type]} vom ${fmtDate(row.date)} unwiderruflich löschen?`))
-      void act(async()=>{await call("DELETE","/external/inventory/"+encodeURIComponent(row.id));await inspectRemote();},"Externe Sicherung gelöscht.",true);}}>Extern löschen</button></div>;
+  const remoteActions=entry=><div key={entry.name} className="flex flex-wrap gap-2">
+    <a className="underline" href={API+"/external/inventory/"+encodeURIComponent(entry.name)+"/download"}>
+      Extern herunterladen ({entry.encrypted?"GPG":"ohne GPG"})
+    </a>
+    <button type="button" className="underline text-red-700" disabled={externalDisabled||disabled}
+      onClick={()=>{if(window.confirm(`Externe Sicherung ${entry.name} unwiderruflich löschen?`))
+        void act(async()=>{await call("DELETE","/external/inventory/"+encodeURIComponent(entry.name));await inspectRemote();},"Externe Sicherung gelöscht.",true);}}>Extern löschen</button>
+  </div>;
   const dbActions=job=>{
               const done=job.status==="completed",ext=job.external?.status;
               const del=(scope,text)=>{if(window.confirm(text))void act(async()=>{const r=await call("DELETE","/database/jobs/"+job.id+"?scope="+scope);await refreshDbJobs();return r;},
@@ -302,11 +339,11 @@ export default function BackupPanel({ locked = false }) {
           </div>
           <div className="rounded border p-2"><strong>Externe Sicherung</strong>
             <div>{!targetReady?"Noch nicht eingerichtet":state?.config?.autoExternal&&!state?.autoDisabledByEnv?"Automatik aktiv":"Automatik pausiert"}</div>
-            <div>{connectionTest||"Verbindung in dieser Sitzung nicht geprüft"} · Letzter Datei-Upload: {fmtDate(state?.lastExternalSuccess?.at)}</div>
+            <div>{connectionTest||(tested?"Verbindung geprüft":"Verbindung offen")} · Letzter Datei-Upload: {fmtDate(state?.lastExternalSuccess?.at)}</div>
           </div>
         </div>
 
-        <BackupDetail title="Automatische Sicherungspläne" open>
+        <BackupDetail title="Automatische Sicherungspläne" id="backup-schedules" open>
           <div className="flex flex-wrap gap-4">
             <label><input type="checkbox" checked={cfg.autoInternal??true} disabled={disabled}
               onChange={e=>setCfg(c=>({...c,autoInternal:e.target.checked}))}/> Interne Automatik</label>
@@ -352,70 +389,94 @@ export default function BackupPanel({ locked = false }) {
           </BackupDetail>
         </BackupDetail>
 
-        <BackupDetail title="Externes Sicherungsziel & Schlüsselverwaltung">
-          <div className="grid grid-cols-2 gap-2">
-            <label>Host<input className="border rounded px-2 py-1 w-full" value={cfg.external.host} onChange={(e) => setExt("host", e.target.value)} placeholder="nas.example.at" /></label>
-            <label>Port<input type="number" className="border rounded px-2 py-1 w-full" value={cfg.external.port} onChange={(e) => setExt("port", e.target.value)} /></label>
-            <label>Benutzer<input className="border rounded px-2 py-1 w-full" value={cfg.external.user} onChange={(e) => setExt("user", e.target.value)} /></label>
-
-
-            <label className="col-span-2">Private Schlüsseldatei (Pfad auf dem StabServer)
-              <input className="border rounded px-2 py-1 w-full" value={cfg.external.keyFile??state?.config?.external?.keyFile??""} onChange={(e) => setExt("keyFile", e.target.value)} placeholder="/home/bfkdo/.ssh/esas_backup" /></label>
-            <label className="col-span-2">Zielverzeichnis auf dem externen System
-              <input className="border rounded px-2 py-1 w-full" value={cfg.external.remoteDir} onChange={(e) => setExt("remoteDir", e.target.value)} placeholder="/srv/backup/esas" /></label>
-          </div>
-          <div className="space-y-2 rounded border p-3">
-            <h3 className="font-medium">SSH-Schlüssel</h3>
-            <p className="text-gray-600">Bei ALL-INKL den öffentlichen Schlüssel im KAS für den SSH-Benutzer hinterlegen.</p>
-            <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled||cfg.external.keyFile!==undefined}
-              onClick={createSshKey}>Vorhandenen Schlüssel verwenden oder Ed25519-Schlüssel erzeugen</button>
-            {cfg.external.keyFile!==undefined&&<p className="text-gray-600">Geänderten Schlüsselpfad zuerst speichern.</p>}
-            {sshIdentity&&<>
-              <label>Öffentlicher SSH-Schlüssel
-                <textarea className="block w-full rounded border p-1 font-mono" readOnly value={sshIdentity.publicKey} rows={2}/>
-              </label>
-              <p className="break-all font-mono">{sshIdentity.fingerprint}</p>
-              <div className="flex flex-wrap gap-2">
-                <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled}
-                  onClick={()=>act(()=>navigator.clipboard.writeText(sshIdentity.publicKey),"Öffentlicher Schlüssel kopiert.",true)}>Kopieren</button>
-                <a className="rounded border px-2 py-1" href={API+"/external/ssh/key/download"}>Öffentlichen Schlüssel herunterladen</a>
+        <BackupDetail title="Externe Sicherung einrichten" id="backup-external-setup" open>
+          {tested&&gpgReady&&<p role="status" className="font-medium text-green-800">
+            Einrichtung abgeschlossen. Die Verbindung wurde am {fmtDate(setup.testedAt)} geprüft.
+          </p>}
+          <ol className="grid gap-3">
+            {step(0,"Sicherungsziel konfigurieren",steps[0]?"Erledigt":"Offen",<>
+              <p>Trage die Zugangsdaten des Sicherungsziels ein und übernimm sie mit „Speichern“.</p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <label>Host<input className="w-full rounded border px-2 py-1" value={cfg.external.host} onChange={e=>setExt("host",e.target.value)}/></label>
+                <label>Port<input type="number" min={1} max={65535} className="w-full rounded border px-2 py-1" value={cfg.external.port} onChange={e=>setExt("port",Number(e.target.value))}/></label>
+                <label>Benutzer<input className="w-full rounded border px-2 py-1" value={cfg.external.user} onChange={e=>setExt("user",e.target.value)}/></label>
+                <label>Zielverzeichnis auf dem externen System<input className="w-full rounded border px-2 py-1" value={cfg.external.remoteDir}
+                  onChange={e=>setExt("remoteDir",e.target.value)} placeholder="/srv/backup/einfo"/></label>
               </div>
-            </>}
-            <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled||!cfg.external.host}
-              onClick={()=>act(async()=>setHostKey((await call("POST","/external/ssh/host",hostTarget())).hostKey),null,true)}>SSH-Hostschlüssel abrufen</button>
-            {hostKey&&hostKey.host===cfg.external.host.trim().toLowerCase()&&hostKey.port===Number(cfg.external.port)&&<>
-              <p className="break-all font-mono">{hostKey.host}:{hostKey.port} · {hostKey.type} · {hostKey.fingerprint}</p>
-              <p className="break-all font-mono text-xs">{hostKey.publicKey}</p>
-              <p>Vergleiche den Fingerabdruck mit einer vertrauenswürdigen Angabe des Anbieters.</p>
-              <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled}
-                onClick={confirmHostKey}>Geprüften Hostschlüssel bestätigen</button>
-            </>}
-          </div>
-          <div className="space-y-2 rounded border p-3">
-            <h3 className="font-medium">GPG-Verschlüsselung externer Sicherungen</h3>
-            <p>Öffentlichen Schlüssel importieren. Den privaten Entschlüsselungsschlüssel außerhalb des Stabservers aufbewahren.</p>
-            {state?.externalGpgRecipient
-              ?<p className="break-all font-mono">{state.externalGpgRecipient}</p>
-              :<p className="text-amber-800">Externe Datenbank- und Dateisicherungen benötigen einen GPG-Empfänger.</p>}
-            <label className="block">Öffentlicher GPG-Schlüssel (.asc)
-              <input ref={gpgInput} type="file" accept=".asc,.pgp,application/pgp-keys,text/plain" disabled={externalDisabled}
-                className="block" onChange={event=>setGpgKeyFile(event.target.files?.[0]??null)}/>
-            </label>
-            <button className="rounded border px-2 py-1" type="button" disabled={externalDisabled||!gpgKeyFile}
-              onClick={importGpgKey}>GPG-Empfänger importieren und speichern</button>
-          </div>
-          <div className="text-gray-600">
-            <div>{state?.externalBusy ? "Externer Upload läuft" : state?.externalPaused ? <span className="text-amber-700">Externe Sicherung vorübergehend ausgesetzt – neuer Versuch automatisch</span> : state?.config?.external?.enabled ? "Externe Sicherung aktiv" : "Externe Sicherung deaktiviert"}</div>
-            <div>Letzter erfolgreicher Upload: {fmtDate(state?.lastExternalSuccess?.at)}</div>
-            {state?.lastExternal?.ok === false && <div className="text-amber-700">Letzter Fehler: {state.lastExternal.error}</div>}
-            <div>Nächste externe Sicherung / Versuch: {fmtDate(state?.nextExternalAt)}</div>
-          </div>
-          <button type="button" className="w-fit rounded border px-3 py-1" disabled={externalDisabled}
-            onClick={()=>act(async()=>{
-              setConnectionTest("Verbindung wird geprüft …");
-              try{const r=await call("POST","/external/test",{external:cfg.external});setConnectionTest("Verbindung geprüft");return r;}
-              catch(error){setConnectionTest("Verbindung fehlgeschlagen");throw error;}
-            },"SSH-Anmeldung und Schreibzugriff erfolgreich.",true)}>Verbindung testen</button>
+            </>)}
+            {step(1,"Zugangsschlüssel erstellen",steps[1]?"Vorhanden":"Offen",<>
+              <p>EINFO verwaltet den privaten Schlüssel. Kopiere den öffentlichen Zugangsschlüssel und hinterlege ihn beim Anbieter für den eingetragenen Benutzer.</p>
+              <div className="flex flex-wrap gap-2">
+                {steps[1]?<>
+                  <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled} onClick={copySshKey}>Öffentlichen Zugangsschlüssel kopieren</button>
+                  <a className="rounded border px-2 py-1" href={API+"/external/ssh/key/download"}>Öffentlichen Zugangsschlüssel herunterladen</a>
+                </>:<button type="button" className="rounded border px-2 py-1" disabled={externalDisabled||!steps[0]||!keySaved}
+                  onClick={createSshKey}>Zugangsschlüssel erstellen oder wiederverwenden</button>}
+              </div>
+              <details onToggle={event=>{
+                if(event.currentTarget.open&&steps[1]&&!sshIdentity)
+                  void act(async()=>setSshIdentity((await call("GET","/external/ssh/key")).identity),null,true);
+              }}>
+                <summary className="cursor-pointer">Details anzeigen</summary>
+                <label>Pfad zum privaten SSH-Schlüssel
+                  <input className="w-full rounded border px-2 py-1" value={cfg.external.keyFile??savedExternal?.keyFile??""}
+                    onChange={e=>setExt("keyFile",e.target.value)}/>
+                </label>
+                {sshIdentity&&<>
+                  <label>Öffentlicher SSH-Schlüssel<textarea className="block w-full rounded border p-1 font-mono" readOnly value={sshIdentity.publicKey} rows={2}/></label>
+                  <p className="break-all font-mono">{sshIdentity.fingerprint}</p>
+                </>}
+              </details>
+            </>)}
+            {step(2,"Identität des Zielservers prüfen",steps[2]?"Bestätigt":"Offen",<>
+              <p>Rufe den Server-Fingerabdruck ab. Öffne die Details, vergleiche ihn mit einer vertrauenswürdigen Angabe des Anbieters und bestätige ihn.</p>
+              <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled||!steps[0]||!steps[1]}
+                onClick={()=>act(async()=>setHostKey((await call("POST","/external/ssh/host",hostTarget())).hostKey),null,true)}>Server-Fingerabdruck abrufen</button>
+              {hostKey&&hostKey.host===cfg.external.host.trim().toLowerCase()&&hostKey.port===Number(cfg.external.port)&&
+                <details>
+                  <summary className="cursor-pointer">Details anzeigen</summary>
+                  <p className="break-all font-mono">{hostKey.host}:{hostKey.port} · {hostKey.type} · {hostKey.fingerprint}</p>
+                  <p className="break-all font-mono text-xs">{hostKey.publicKey}</p>
+                  <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled} onClick={confirmHostKey}>Geprüften Fingerabdruck bestätigen</button>
+                </details>}
+            </>)}
+            {step(3,"Zusätzliche Dateiverschlüsselung",steps[3]?(gpgEnabled?"Eingerichtet":"Übersprungen"):"Optional",<>
+              <label className="block"><input type="checkbox" checked={gpgEnabled} disabled={externalDisabled}
+                onChange={event=>setExt("gpgEnabled",event.target.checked)}/> Externe Sicherungsdateien mit GPG verschlüsseln</label>
+              {gpgEnabled?<>
+                <p>Importiere den öffentlichen GPG-Schlüssel. Bewahre den privaten Entschlüsselungsschlüssel auf dem Recovery-Rechner auf.</p>
+                {state?.externalGpgRecipient&&<details><summary className="cursor-pointer">Details anzeigen</summary>
+                  <p className="break-all font-mono">{state.externalGpgRecipient}</p></details>}
+                <label className="block">Öffentlicher GPG-Schlüssel (.asc)
+                  <input ref={gpgInput} type="file" accept=".asc,.pgp,application/pgp-keys,text/plain" disabled={externalDisabled}
+                    className="block" onChange={event=>setGpgKeyFile(event.target.files?.[0]??null)}/>
+                </label>
+                <button className="rounded border px-2 py-1" type="button" disabled={externalDisabled||!gpgKeyFile}
+                  onClick={importGpgKey}>GPG-Empfänger importieren und speichern</button>
+              </>:<p role="status" className="text-amber-800">Sicherheitshinweis: SSH/SFTP verschlüsselt die Übertragung. Die Sicherungsdateien liegen am externen Ziel unverschlüsselt.</p>}
+              {gpgEnabled!==(savedExternal?.gpgEnabled!==false)&&<p>Übernimm den gewählten Modus mit „Speichern“.</p>}
+            </>)}
+            {step(4,"Verbindung testen",steps[4]?"Erfolgreich":"Offen",<>
+              <p>Prüfe SSH-Anmeldung, Schreibberechtigung und die sichere Übertragung einer Testdatei mit SHA-256.</p>
+              <button type="button" className="w-fit rounded border px-3 py-1" disabled={externalDisabled||!steps.slice(0,4).every(Boolean)}
+                onClick={()=>act(async()=>{
+                  setConnectionTest("Verbindung wird geprüft …");
+                  try{const result=await call("POST","/external/test",{});setConnectionTest("");return result;}
+                  catch(error){setConnectionTest("Verbindung fehlgeschlagen");throw error;}
+                },"SSH-Anmeldung, Schreibzugriff und SHA-256 der Testdatei geprüft.",true)}>Verbindung testen</button>
+            </>)}
+            {step(5,"Automatische externe Sicherung aktivieren",steps[5]?"Aktiv":"Offen",<>
+              <p>Aktiviere die externe Automatik und wähle unter „Automatische Sicherungspläne“ mindestens einen externen Zeitplan. Übernimm die Änderungen mit „Speichern“.</p>
+              <label><input type="checkbox" checked={cfg.autoExternal??true} disabled={externalDisabled||!tested}
+                onChange={event=>setCfg(current=>({...current,autoExternal:event.target.checked}))}/> Externe Automatik im Assistenten</label>
+              <p><a className="underline" href="#backup-schedules">Zu den automatischen Sicherungsplänen</a></p>
+              <div className="text-gray-600">
+                <div>Letzter erfolgreicher Upload: {fmtDate(state?.lastExternalSuccess?.at)}</div>
+                {state?.lastExternal?.ok===false&&<div className="text-amber-700">Letzter Fehler: {state.lastExternal.error}</div>}
+                <div>Nächste externe Sicherung: {fmtDate(state?.nextExternalAt)}</div>
+              </div>
+            </>)}
+          </ol>
         </BackupDetail>
         <BackupDetail title="Vorhandene Sicherungen" open>
           <div className="flex flex-wrap gap-3">
@@ -429,7 +490,7 @@ export default function BackupPanel({ locked = false }) {
           </div>
           <button type="button" className="w-fit rounded border px-2 py-1" disabled={!targetReady||externalDisabled}
             onClick={()=>act(inspectRemote,"Externer Bestand geprüft.",true)}>Externen Bestand abrufen</button>
-          {remote&&<p className="text-gray-600">Externer Bestand aus dem letzten Abruf. Externe Archive zur Wiederherstellung auf dem Recovery-Rechner entschlüsseln.</p>}
+          {remote&&<p className="text-gray-600">Externer Bestand aus dem letzten Abruf. GPG-verschlüsselte Archive vor der Wiederherstellung auf dem Recovery-Rechner entschlüsseln.</p>}
           {!rows.length?<p className="text-gray-600">Keine passenden Sicherungen.</p>:
             <div className="overflow-auto"><table className="w-full border-collapse text-left text-xs" aria-label="Vorhandene Sicherungen">
               <thead><tr className="bg-gray-50">{["Sicherungsart","Erstellt","Datenstand","Größe","Auslöser","Intern","Extern","Aktionen"].map(label=><th key={label} className="p-1">{label}</th>)}</tr></thead>
@@ -439,7 +500,8 @@ export default function BackupPanel({ locked = false }) {
                 <td className="p-1">{labels[row.status]??row.status}{row.details?.reason&&<div>{row.details.reason}</div>}{row.details?.auditIncomplete&&<div>Abschluss-Audit fehlt</div>}</td>
                 <td className="p-1">{row.external?(labels[row.external.status]??row.external.status):"–"}{row.external?.reason&&<div>{row.external.reason}</div>}</td>
                 <td className="p-1">{row.source==="database"?dbActions(row.details):row.source==="file"?fileActions(row.details):
-                  row.source==="package"?packageActions(row.details):row.source==="remote"?remoteActions(row):row.source==="archive"?<a className="underline" href={API+"/archive-package/"+row.id+"/download"}>Download</a>:null}</td>
+                  row.source==="package"?packageActions(row.details):row.source==="remote"?remoteActions(row.details):row.source==="archive"?<a className="underline" href={API+"/archive-package/"+row.id+"/download"}>Download</a>:null}
+                  {row.remoteCopies?.map(remoteActions)}</td>
               </tr>)}</tbody>
             </table></div>}
         </BackupDetail>

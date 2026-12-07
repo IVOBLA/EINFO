@@ -27,6 +27,7 @@ export function backupInventory({jobs=[],files=[],packages=[],archives=[],remote
       const local=keys.get(key);
       actual.add(key);
       if(local){
+        (local.remoteCopies??=[]).push(entry);
         if(local.external?.status!=="running")local.external={status:"completed"};
       }else rows.push({id:entry.name,type,source:"remote",date:entry.date,dataAt:entry.dataAt,bytes:entry.bytes,
         kind:entry.kind,status:"–",external:{status:"completed"},details:entry});

@@ -17,6 +17,18 @@ test("real encrypted SSH transfer, pinned host key, remote hash, reuse and activ
   const data=Buffer.from("isolated CI payload "+randomUUID()),file=path.join(dir,"database.dump");
   await fs.writeFile(file,data,{mode:0o600});
   const id=randomUUID(),options={dataDir:root,directory:dir,sourceFile:file,job:{id,target:"core",manifest:{sha256:hash(data),bytes:data.length,completedAt:new Date().toISOString()}},config:{enabled:false,host:"127.0.0.1",port:22222,user:process.env.USER,keyFile:path.join(base,"id"),remoteDir:remote}};
+  const {createBackupService,sanitizeConfig}=await import("../services/backupService.js");
+  let savedConfig=sanitizeConfig({external:options.config});
+  const configStore={get:async()=>savedConfig};
+  const service=createBackupService({dataDir:root,configStore});
+  assert.equal((await service.getState()).externalSetup.hostTrusted,true);
+  assert.equal((await service.getState()).externalSetup.testedAt,null);
+  const tested=await service.testExternal();
+  assert.ok(tested.testedAt);
+  assert.deepEqual(await fs.readdir(remote),[]);
+  assert.equal((await createBackupService({dataDir:root,configStore}).getState()).externalSetup.testedAt,tested.testedAt);
+  savedConfig=sanitizeConfig({external:{remoteDir:remote+"/different"}},savedConfig);
+  assert.equal((await service.getState()).externalSetup.testedAt,null);
   for(let i=0;;i++){try{await checkBackupPressure(root);break;}catch(e){if(i>=90)throw e;await new Promise(r=>setTimeout(r,2000));}}
   assert.equal((await runProtectedTransfer(options)).ok,true);
   const name="einfo-manual-core-"+id;
@@ -34,6 +46,19 @@ test("real encrypted SSH transfer, pinned host key, remote hash, reuse and activ
   assert.equal(hash(Buffer.concat(chunks)),manifest.sha256);
 
   assert.equal((await runProtectedTransfer(options)).reused,true);
+  const plainConfig={...options.config,gpgEnabled:false};
+  const noGpgEnv={...process.env,EINFO_BACKUP_GPG_RECIPIENT:""};
+  assert.equal((await runProtectedTransfer({...options,config:plainConfig,env:noGpgEnv})).checksumsVerified,true);
+  assert.deepEqual(await fs.readFile(path.join(remote,name+".dump")),data);
+  const mixed=await inspectRemoteInventory({dataDir:root,config:plainConfig});
+  assert.equal(mixed.length,2);
+  assert.equal(mixed.find(entry=>entry.encrypted).sha256,manifest.sha256);
+  const plain=mixed.find(entry=>!entry.encrypted);
+  assert.equal(plain.sha256,hash(data));
+  const plainDownload=await openRemoteArchive({dataDir:root,config:plainConfig,name:plain.name});
+  const plainChunks=[];
+  for await(const chunk of plainDownload.child.stdout)plainChunks.push(chunk);
+  assert.deepEqual(Buffer.concat(plainChunks),data);
   await fs.writeFile(path.join(root,"conf","stab_status.json"),'{"active":true}');
   // Config wartet auf ruhigen Stab; die operative Core-Sicherung wird nicht verschoben.
   await assert.rejects(runProtectedTransfer({...options,job:{...options.job,target:"config"}}),{status:409});
@@ -84,9 +109,9 @@ test("operative Core-Sicherung überträgt ETB/Geschäftsbuch verschlüsselt mit
   await assert.rejects(fs.access(path.join(remote,name(broken.id)+".json")));
   // Rotation (keep 1) entfernt Dump, Journale und Manifest der älteren Sicherung.
   const second=await make();
-  assert.equal((await runProtectedTransfer(second.options)).ok,true);
+  assert.equal((await runProtectedTransfer({...second.options,config:{...config,gpgEnabled:false}})).ok,true);
   const left=(await fs.readdir(remote)).filter(f=>!f.endsWith(".part")).sort();
-  assert.deepEqual(left,[name(second.id)+".dump.gpg",name(second.id)+".journals.tar.gpg",name(second.id)+".json"].sort());
+  assert.deepEqual(left,[name(second.id)+".dump",name(second.id)+".journals.tar",name(second.id)+".plain.json"].sort());
   // Externes Löschen (Anforderung 06.12.2026) über echtes SSH: alle drei Dateien weg, nichts Fremdes berührt.
   await fs.writeFile(path.join(remote,"fremd.txt"),"bleibt");
   const removed=await runProtectedRemoteDelete({dataDir:root,config,names:remoteBackupNames("core",second.id)});

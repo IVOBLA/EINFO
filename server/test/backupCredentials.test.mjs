@@ -106,3 +106,14 @@ test("remote inventory exposes only complete matching encrypted backups",async()
   assert.deepEqual(remoteInventoryDeleteNames(name),[name.replace(".json",".dump.gpg"),name.replace(".json",".journals.tar.gpg"),name]);
   assert.throws(()=>remoteInventoryDeleteNames("../"+name),{status:400});
 });
+
+test("GPG bleibt nach einem Update aktiv und ein ausgeschalteter Modus bleibt gespeichert",async()=>{
+  const {sanitizeConfig}=await import("../services/backupService.js");
+  const gpgRecipient="A".repeat(40);
+  const oldConfig=sanitizeConfig({external:{gpgRecipient}});
+  assert.equal(oldConfig.external.gpgEnabled,true);
+  const disabled=sanitizeConfig({external:{gpgEnabled:false}},oldConfig);
+  const updated=sanitizeConfig({external:{keepRemote:7}},disabled);
+  assert.equal(updated.external.gpgEnabled,false);
+  assert.equal(updated.external.gpgRecipient,gpgRecipient);
+});

@@ -6,12 +6,15 @@ import {fileURLToPath} from "node:url";
 import {readBackupStabStatus as readStabStatus,coreBackupStatusEnvironment,isOperationalBackupTarget} from "./backupPressure.mjs";
 import {backupSshOptions,assertProtectedSshKey,gpgFingerprint,managedBackupGpgHome} from "./backupCredentials.mjs";
 import {technicalLog,technicalErrorFields} from "../utils/technicalLogger.mjs";
+import {REMOTE_BACKUP_NAME,remoteBackupSuffixes} from "./remoteBackupNames.mjs";
+export {REMOTE_BACKUP_NAME};
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
 const worker=fileURLToPath(new URL("../scripts/databaseTransferWorker.mjs",import.meta.url));
 export async function runProtectedTransfer({dataDir,directory,job,config:e,sourceFile,kind="manual",keep=30,env=process.env}){
   if(!isOperationalBackupTarget(job?.target)&&(await readStabStatus(dataDir)).active!==false)throw fail("Übertragung verschoben: Stabsarbeit hat Vorrang");
-  const recipient=e.gpgRecipient||env.EINFO_BACKUP_GPG_RECIPIENT;
-  if(!gpgFingerprint.test(recipient||""))throw fail("Externe Sicherung benötigt einen fest konfigurierten GPG-Empfänger",503);
+  const encrypted=e?.gpgEnabled!==false;
+  const recipient=encrypted?(e?.gpgRecipient||env.EINFO_BACKUP_GPG_RECIPIENT):null;
+  if(encrypted&&!gpgFingerprint.test(recipient||""))throw fail("Externe Sicherung benötigt einen fest konfigurierten GPG-Empfänger",503);
   if(!e||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(e.host)||!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(e.user)||
        !path.isAbsolute(e.keyFile)||!/^\/[A-Za-z0-9._/-]+$/.test(e.remoteDir)||e.remoteDir.split("/").includes(".."))
       throw fail("Geprüftes externes Ziel nicht eingerichtet",503);
@@ -24,7 +27,7 @@ export async function runProtectedTransfer({dataDir,directory,job,config:e,sourc
   const input=await fs.lstat(sourceFile);
   if(!input.isFile()||input.isSymbolicLink())throw fail("Sicherungsartefakt ungültig",503);
   await assertProtectedSshKey(e.keyFile);
-  const managedGpg=e.gpgRecipient?await managedBackupGpgHome(dataDir):null;
+  const managedGpg=encrypted&&e.gpgRecipient?await managedBackupGpgHome(dataDir):null;
   const linux=process.platform==="linux";
   const child=spawn(linux?"ionice":process.execPath,linux?["-c","3","nice","-n","15",process.execPath,worker]:[worker],
     {env:{...coreBackupStatusEnvironment(),...Object.fromEntries(["PATH","HOME","GNUPGHOME","SystemRoot","WINDIR","EINFO_BACKUP_MIN_RAM_MIB","EINFO_BACKUP_MAX_LOAD_PER_CPU","EINFO_BACKUP_MAX_IO_PSI","EINFO_BACKUP_MAX_LOOP_P99_MS","EINFO_BACKUP_MAX_HTTP_P95_MS","EINFO_BACKUP_MAX_ERROR_RATE"].filter(k=>env[k]).map(k=>[k,env[k]]))},
@@ -39,12 +42,13 @@ export async function runProtectedTransfer({dataDir,directory,job,config:e,sourc
 }
 // Externe Sicherung löschen (Anforderung 06.12.2026). Gleiche Zielprüfung wie die
 // Übertragung, eigener Kindprozess, Namen ausschließlich vom Server gebildet.
-export const REMOTE_BACKUP_NAME=/^einfo-(manual|scheduled-external)-[a-z][a-z0-9-]*-[a-f0-9-]{36}(\.dump\.gpg|\.journals\.tar\.gpg|\.json|\.tar\.gpg|\.tar\.gz\.gpg)$/;
 export function remoteBackupNames(target,id){
   if(!/^[a-z][a-z0-9-]*$/.test(target||"")||!/^[a-f0-9-]{36}$/.test(id||""))throw fail("Ungültige Sicherung",400);
-  const extension=target.startsWith("package-")?".tar.gpg":target==="files"?".tar.gz.gpg":".dump.gpg";
-  return ["manual","scheduled-external"].flatMap(kind=>{const base="einfo-"+kind+"-"+target+"-"+id;
-    return [base+extension,base+".journals.tar.gpg",base+".json"];});
+  return ["manual","scheduled-external"].flatMap(kind=>[true,false].flatMap(encrypted=>{
+    const base="einfo-"+kind+"-"+target+"-"+id;
+    const {manifest,artifact,journals}=remoteBackupSuffixes(target,encrypted);
+    return [base+artifact,base+journals,base+manifest];
+  }));
 }
 export async function runProtectedRemoteDelete({dataDir,config:e,names,env=process.env,spawnWorker=spawn}){
   if(!e||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(e.host)||!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(e.user)||
@@ -110,14 +114,16 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
 }
 
 // Remote history is read on demand and parsed as data. Only published manifests
-// with an existing encrypted object of the advertised size are considered.
-const REMOTE_INVENTORY=/^einfo-(manual|scheduled-external)-(core|config|geo|webplaces|files|package-operational|package-system|package-full)-([a-f0-9-]{36})\.json$/;
+// with an existing object of the advertised size are considered.
+const REMOTE_INVENTORY=/^einfo-(manual|scheduled-external)-(core|config|geo|webplaces|files|package-operational|package-system|package-full)-([a-f0-9-]{36})(\.plain)?\.json$/;
 function remoteArtifact(name){
   const match=REMOTE_INVENTORY.exec(name);
   if(!match||!REMOTE_BACKUP_NAME.test(name))throw fail("Unzulässiges externes Sicherungsmanifest",400);
-  const [,kind,target,id]=match;
-  const extension=target.startsWith("package-")?".tar.gpg":target==="files"?".tar.gz.gpg":".dump.gpg";
-  return {kind,target,id,file:name.slice(0,-5)+extension};
+  const [,kind,target,id,plain]=match;
+  const encrypted=!plain;
+  const {artifact,journals,manifest}=remoteBackupSuffixes(target,encrypted);
+  const base=name.slice(0,-manifest.length);
+  return {kind,target,id,encrypted,file:base+artifact,journalsFile:base+journals};
 }
 
 export function parseRemoteInventory(stdout){
@@ -129,7 +135,7 @@ export function parseRemoteInventory(stdout){
       const meta=JSON.parse(Buffer.from(data,"base64").toString("utf8"));
       const artifact=remoteArtifact(name);
       const dataAt=meta.snapshotWindowEndedAt??meta.completedAt;
-      if(meta.encrypted!==true||meta.bytes!==bytes||!Number.isSafeInteger(bytes)||bytes<=0||
+      if(meta.encrypted!==artifact.encrypted||meta.bytes!==bytes||!Number.isSafeInteger(bytes)||bytes<=0||
          !/^[a-f0-9]{64}$/.test(meta.sha256??"")||!Number.isFinite(Date.parse(dataAt)))return [];
       return [{...artifact,name,bytes,dataAt,date:Number.isFinite(Date.parse(meta.startedAt))?meta.startedAt:dataAt,sha256:meta.sha256}];
     }catch{return [];}
@@ -146,7 +152,8 @@ export async function inspectRemoteInventory({dataDir,config:e,exec=execFile}){
   await fs.access(knownHosts).catch(()=>{throw fail("SSH-Hostschlüssel zuerst prüfen und bestätigen",409);});
   const script="cd -- "+e.remoteDir+" || exit 1; "+
     'for name in einfo-*.json; do [ -f "$name" ] || continue; base=${name%.json}; '+
-    'case "$base" in *-package-*) ext=.tar.gpg;; *-files-*) ext=.tar.gz.gpg;; *) ext=.dump.gpg;; esac; '+
+    'case "$base" in *-package-*) ext=.tar;; *-files-*) ext=.tar.gz;; *) ext=.dump;; esac; '+
+    'case "$base" in *.plain) base=${base%.plain};; *) ext=$ext.gpg;; esac; '+
     'size=$(stat -c %s -- "$base$ext" 2>/dev/null) || continue; '+
     '[ "$(stat -c %s -- "$name")" -le 16384 ] || continue; '+
     'printf "%s\\t%s\\t" "$name" "$size"; base64 -w0 -- "$name"; printf "\\n"; done';
@@ -158,8 +165,8 @@ export async function inspectRemoteInventory({dataDir,config:e,exec=execFile}){
 }
 
 export function remoteInventoryDeleteNames(name){
-  const {file}=remoteArtifact(name);
-  return [file,name.slice(0,-5)+".journals.tar.gpg",name];
+  const {file,journalsFile}=remoteArtifact(name);
+  return [file,journalsFile,name];
 }
 
 export async function openRemoteArchive({dataDir,config,name}){
