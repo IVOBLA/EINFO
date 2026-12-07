@@ -1,4 +1,5 @@
 import React,{useEffect,useState} from "react";
+import RegionalEtbRulesAdmin from "./RegionalEtbRulesAdmin.jsx";
 
 export default function EtbRulesAdminPanel({locked}){
   const [data,setData]=useState(null),[draft,setDraft]=useState(null),[busy,setBusy]=useState(false),[message,setMessage]=useState("");
@@ -30,5 +31,6 @@ export default function EtbRulesAdminPanel({locked}){
       <button type="button" className="rounded bg-blue-700 text-white px-3 py-2 disabled:opacity-40" disabled={locked||busy||!dirty} onClick={save}>ETB-Regeln speichern</button>
       <button type="button" className="rounded border px-3 py-2" disabled={busy} onClick={()=>load().catch(e=>setMessage(e.message))}>Neu laden</button>
     </div>
+    <RegionalEtbRulesAdmin locked={locked}/>
   </div>;
 }

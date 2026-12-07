@@ -21,7 +21,7 @@ export function requireJournalPermission(dataDir) {
   };
 }
 
-export default function journalDownloadsRouter({ dataDir, getFiles, domain, etb }) {
+export default function journalDownloadsRouter({ dataDir, getFiles, domain, etb, regionalEtb }) {
   if(!domain||!etb)throw TypeError("SQL journal domain and ETB required");
   const router = Router();
   const writeScope=expectedScope;
@@ -56,6 +56,21 @@ export default function journalDownloadsRouter({ dataDir, getFiles, domain, etb 
       res.json(await etb.decide(req.body,req.user,writeScope(req)));
     }catch(error){if(!error.status)console.error("[etb decision]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Entscheidung konnte nicht gespeichert werden"});}
   });
+  if(regionalEtb) {
+    router.get("/etb/regional",async(req,res)=>{
+      try{
+        if(!(await hasJournalEditPermission(req.user)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
+        res.json({items:await regionalEtb.list(writeScope(req))});
+      }catch(error){res.status(error.status||503).json({error:error.status?error.message:"Wetter- und Pegeldaten nicht verfügbar"});}
+    });
+    router.post("/etb/regional",async(req,res)=>{
+      try{
+        if(!(await hasJournalEditPermission(req.user)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
+        const result=await etb.addRegional(req.body,req.user,writeScope(req),regionalEtb.selection);
+        res.status(result.replay?200:201).json(result);
+      }catch(error){res.status(error.status||503).json({error:error.status?error.message:"Übernahme konnte nicht gespeichert werden"});}
+    });
+  }
   router.get("/etb/entries", async (req,res) => {
     try { const result=await etb.list(); if(result.scope)res.set(scopeHeader,JSON.stringify(result.scope)); res.json({ ...result, defaultSender:etbActorSender(req.user), canEdit: result.writable&&await hasJournalEditPermission(req.user) }); }
     catch (error) { console.error("[etb]", error); res.status(503).json({error:"Einsatztagebuch-Datenbank nicht verfügbar"}); }
@@ -139,10 +154,20 @@ export default function journalDownloadsRouter({ dataDir, getFiles, domain, etb 
 }
 
 // Separate admin endpoint: configuration rights do not imply ETB entry rights.
-export function etbRulesRouter(etb) {
+export function etbRulesRouter(etb,regionalRules) {
   const router=Router();
   router.use(User_requireAuth,User_requireAdmin);
   router.use((_req,res,next)=>{res.set("Cache-Control","private, no-store");next();});
+  if(regionalRules){
+    router.get("/regional",async(_req,res)=>{
+      try{res.json(await regionalRules.get());}
+      catch{res.status(503).json({error:"Wetter- und Pegelregeln nicht verfügbar"});}
+    });
+    router.put("/regional",async(req,res)=>{
+      try{res.json(await regionalRules.save(req.body,req.user.id));}
+      catch(error){res.status(error.status||503).json({error:error.status?error.message:"Regeln konnten nicht gespeichert werden"});}
+    });
+  }
   router.get("/",async (_req,res)=>{
     try{res.json(await etb.rules());}catch(error){console.error("[etb rules]",error);res.status(503).json({error:"ETB-Regeln nicht verfügbar"});}
   });

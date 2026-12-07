@@ -1,3 +1,4 @@
+import {projectWeatherEtb,regionalForecastWindows} from "./weatherEtbObservations.js";
 import { checkRegionalRefresh, isRegionalRefreshCancelled } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Wetterdienst: lädt Warnungen, gemessene Werte, Nowcast, Modellprognose und Messstationen regelmäßig
@@ -231,6 +232,8 @@ async function refreshDataset(cfg, key) {
     }
     Object.assign(src, {
       updatedAt: nowIso(), error: null, outage: false, values, until: res.until || null, splits: ts.splits || 0,
+      observedAt: key==="measured" ? res.until || ts.timestamps.at(-1) : ts.referenceTime || null,
+      etbWindows: key==="measured" ? undefined : regionalForecastWindows(ts,dsEval,key,now),
       referenceTime: ts.referenceTime || null, resource: res.label || label, modelOnly: res.modelOnly === true,
       firstStep: ts.timestamps[0] || null, lastStep: ts.timestamps.at(-1) || null,
       blocks: blocks || src.blocks,
@@ -551,3 +554,5 @@ export function resetWeatherDbCache() {
   state.warnings = { updatedAt: null, attemptAt: null, lastModified: null, error: null, byGemeinde: {} };
   state.summary = null;
 }
+
+export async function readWeatherEtbObservations(){return projectWeatherEtb(state,await getWeatherConfig());}

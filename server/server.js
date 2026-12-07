@@ -1,3 +1,7 @@
+import {createRegionalEtbService} from "./services/regionalEtbService.mjs";
+import {regionalEtbRules} from "./services/regionalEtbRules.mjs";
+import {readWeatherEtbObservations} from "./services/weather/weatherService.js";
+import {readPegelEtbObservations} from "./services/pegel/pegelService.js";
 import {aiAnalysisConfigStore} from "./services/aiAnalysisConfigStore.mjs";
 import { securityHeaders } from "./middleware/securityHeaders.mjs";
 import {workerConfigStore} from "./services/workerConfigStore.mjs";
@@ -1126,8 +1130,18 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
   });
 }
 const etbAutomation=createEtbService({withConfigClient:withConfigDbClient,withTransaction:coreTransaction});
-app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, etb:etbAutomation, getFiles:()=>filesService, domain:operationalDomain }));
-app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation));
+const regionalEtb=createRegionalEtbService({
+  dataDir:DATA_DIR,readState:operationalDomain.lifecycle.read,
+  readBoard:scope=>operationalDomain.snapshot((state,read)=>{
+    if(!state.active||state.scenario_id!==scope.id||state.generation!==scope.generation)
+      throw Object.assign(Error("Arbeitsbereich gewechselt"),{status:409});
+    return read.board();
+  },{readOnly:true}),
+  readWeather:readWeatherEtbObservations,readPegel:readPegelEtbObservations,readRules:regionalEtbRules.get,
+  publish:operationalDomain.etb.publishRegional,
+});
+app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, etb:etbAutomation, regionalEtb, getFiles:()=>filesService, domain:operationalDomain }));
+app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation,regionalEtbRules));
 // Source journals act as a durable event stream. Coalesce notifications and
 // retry after restart / DB outage without ever bypassing the restore gate.
 let etbSyncRunning=false,etbSyncTimer=null;
@@ -1143,6 +1157,11 @@ function triggerEtbSync(){
 }
 setInterval(triggerEtbSync,15000).unref();
 triggerEtbSync();
+setInterval(()=>{
+  Promise.resolve(restoreGate.run(()=>regionalEtb.sync(),"regional ETB")).catch(error=>{
+    if(error.status!==409)console.warn("[regional ETB]",error.message);
+  });
+},30000).unref();
 
 app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
 

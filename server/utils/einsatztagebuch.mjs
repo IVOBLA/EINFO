@@ -1,3 +1,4 @@
+import {regionalDescription} from "../services/regionalEtbEvaluation.mjs";
 import {AsyncLocalStorage} from "node:async_hooks";
 import {createOperationalScenarios} from "../services/operationalScenarios.mjs";
 import {createOperationalIncidents} from "../services/operationalIncidents.mjs";
@@ -48,7 +49,8 @@ function lifecycleStartBoundary(row) {
 }
 function publicEntry(row) {
   const {request_payload,...entry}=withSender(row);
-  return {...entry,notes:etbDisplayNotes(row)};
+  return {...entry,notes:etbDisplayNotes(row),
+    ...(request_payload?.regional?{regional:request_payload.regional,regionalDescription:regionalDescription(request_payload.regional)}:{})};
 }
 export function etbCsv(rows) {
   // Fail closed if a caller supplies business-book records rather than ETB entries.
@@ -58,7 +60,7 @@ export function etbCsv(rows) {
   return "\uFEFF"+[ETB_COLUMNS,...rows.map(r=>{
     const time = new Date(r.registered_at);
     const notes=[r.gz!=null?"siehe Ablage GZ "+r.gz:"",r.event_time?"Ereigniszeit: "+dateFormat.format(new Date(r.event_time))+" "+timeFormat.format(new Date(r.event_time)):"",
-      r.source_mode==="auto"?"Automatischer ETB-Eintrag":"",r.incident_id?"Einsatzstelle "+(r.incident_label||r.incident_id):"",r.correction_of?"Korrektur zu ETB "+r.correction_of:"",etbDisplayNotes(r)].filter(Boolean).join("; ");
+      r.source_mode==="auto"?"Automatischer ETB-Eintrag":"",r.incident_id?"Einsatzstelle "+(r.incident_label||r.incident_id):"",r.correction_of?"Korrektur zu ETB "+r.correction_of:"",(r.regionalDescription|| (r.request_payload?.regional?regionalDescription(r.request_payload.regional):"")),etbDisplayNotes(r)].filter(Boolean).join("; ");
     return [r.nr,dateFormat.format(time),timeFormat.format(time),r.direction==="ein"?"x":"",r.direction==="aus"?"x":"",
       r.direction==="aus"?etbSender(r)+" → "+(r.address||"Empfänger nicht erfasst"):etbSender(r),r.information,notes,r.stab,r.event];
   })].map(row=>row.map(csvCell).join(";")).join("\r\n")+"\r\n";
@@ -350,12 +352,40 @@ export function createEtbService({withConfigClient,withTransaction}) {
           if(!information)throw fail("Information erforderlich");
           entry=await insertSourceEntry(db,context,event,"proposal",user,information,note);
         }
-        await db.query(`UPDATE public.einfo_etb_candidates SET status=$3,decided_at=clock_timestamp(),decided_by=$4,decision_note=$5,etb_nr=$6
+        await db.query(`UPDATE public.einfo_etb_candidates SET status=$3,decided_at=clock_timestamp(),decided_by=$4,decision_note=$5,etb_nr=$6,
+          payload=CASE WHEN payload ? 'regional' THEN payload-'regional'-'information' ELSE payload END
           WHERE scenario_id=$1 AND source_key=$2`,[expected,key,entry?"accepted":"rejected",String(user.id),note,entry?.nr??null]);
-        return {entry};
+        return {entry:entry?.request_payload?.regional?publicEntry(entry):entry};
       });
     },{scope,write:true});
   }
+  async function addRegional(body,user,scope,selection){
+    const id=str(body?.requestId,100,"Vorgangs-ID");
+    if(!/^[a-f0-9-]{36}$/i.test(id)||!user?.id)throw fail("Ungültiger Übernahmeauftrag");
+    const notes=str(body.notes,9000,"Beurteilung und Maßnahmen");
+    const key="regional-manual:"+id;
+    const replay=async(db,context)=>{
+      const row=(await db.query(`SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 AND source_key=$2`,
+        [context.scenarioId,key])).rows[0];
+      if(!row)return null;
+      if(row.actor_id!==String(user.id)||row.request_payload?.selection!==body.selection||row.notes!==notes)
+        throw fail("Übernahmeauftrag bereits vergeben",409);
+      return {entry:publicEntry(row),replay:true};
+    };
+    const locked=fn=>scoped(async()=>{
+      const context=await currentContext();
+      return transaction(async db=>{await requireActive(db,context);return fn(db,context);});
+    },{scope,write:true});
+    const existing=await locked(replay);
+    if(existing)return existing;
+    const event=await selection(scope,body.selection);
+    return locked(async(db,context)=>{
+      const retried=await replay(db,context);
+      if(retried)return retried;
+      const entry=await insertSourceEntry(db,context,{...event,key,selection:body.selection},"proposal",user,event.information,notes);
+      return {entry:publicEntry(entry)};
+    });
+  }
   const writable=()=>scoped(async()=>writableLocked(await currentContext()));
-  return {writable,list,add,edit,withAttachmentEntry,rules,saveRules,sync,syncLocked,proposals,decide};
+  return {writable,list,add,edit,withAttachmentEntry,rules,saveRules,sync,syncLocked,proposals,decide,addRegional};
 }
