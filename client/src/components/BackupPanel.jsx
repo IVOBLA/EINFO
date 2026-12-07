@@ -38,7 +38,7 @@ function SetupStep({number,title,status,done,current,helpId,children}){
   return <li className={`space-y-2 rounded border p-3 ${done?"border-green-300 bg-green-50":current?"border-blue-400":""}`}
     aria-current={current?"step":undefined}>
     <div className="flex flex-wrap items-baseline justify-between gap-2">
-      <h3 className="flex items-center gap-2 font-medium">{number}. {title}{helpId&&<AdminPanelHelp helpId={helpId} title={title}/>}</h3>
+      <span className="flex items-center gap-2"><h3 className="font-medium">{number}. {title}</h3>{helpId&&<AdminPanelHelp helpId={helpId} title={title}/>}</span>
       <span className={done?"font-medium text-green-800":"text-slate-700"}>{status}</span>
     </div>
     {children}

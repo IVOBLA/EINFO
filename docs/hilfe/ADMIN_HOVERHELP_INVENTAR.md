@@ -22,10 +22,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `users` | Benutzer | 10 |
 | `import` | Import-Einstellungen | 3 |
 | `operational-policy` | Einsatzparameter | 6 |
-| `catalog-unitTemplates` | Fahrzeugstammdaten | 10 |
-| `catalog-incidentTypes` | Einsatzarten | 10 |
-| `catalog-groupLocations` | Feuerwehr- und Gruppenstandorte | 10 |
-| `catalog-weatherCategories` | Wetter-Einsatzkategorien | 10 |
+| `catalog-unitTemplates` | Fahrzeugstammdaten | 7 |
+| `catalog-incidentTypes` | Einsatzarten | 4 |
+| `catalog-groupLocations` | Feuerwehr- und Gruppenstandorte | 6 |
+| `catalog-weatherCategories` | Wetter-Einsatzkategorien | 4 |
 | `contacts` | Kontakte verwalten | 17 |
 | `fetcher` | Fetcher-Zugangsdaten (global) | 2 |
 | `apisched` | Zeitgesteuerte API-Calls | 12 |

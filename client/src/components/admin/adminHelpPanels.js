@@ -134,7 +134,7 @@ const P = {
     empfehlungen: "Bezeichnung identisch zur GPS-Kennung, Mannschaft als Standardbesatzung.",
     fehler: "Fahrzeug fehlt im Board: Board-Reset bzw. Initialsetup erzeugt die Einheiten neu.",
     sicherheit: "Doppelte oder nachträglich geänderte Fahrzeug-IDs vermeiden – Zuordnungen, GPS und Historie verweisen auf die ID.",
-    controls: ["catalog."],
+    controls: ["catalog.unit", "catalog.remove", "catalog.add", "catalog.reload"],
   },
   "catalog-incidentTypes": {
     title: "Einsatzarten",
@@ -147,7 +147,7 @@ const P = {
     empfehlungen: "Kurze, eindeutige Bezeichnungen (z. B. „Überflutung“, „Sturmschaden“).",
     fehler: SAVE_ERR,
     sicherheit: "Keine personenbezogenen Angaben in Einsatzarten.",
-    controls: ["catalog."],
+    controls: ["catalog.name", "catalog.remove", "catalog.add", "catalog.reload"],
   },
   "catalog-groupLocations": {
     title: "Feuerwehr- und Gruppenstandorte",
@@ -160,7 +160,7 @@ const P = {
     empfehlungen: "Koordinaten z. B. aus der Lagekarte ablesen.",
     fehler: "Fahrzeug an falscher Stelle: Koordinaten (Breite/Länge vertauscht?) prüfen.",
     sicherheit: "Falsche Koordinaten verfälschen Entfernungen und Zuordnungsvorschläge – nach Änderungen die Position in der Karte kontrollieren.",
-    controls: ["catalog."],
+    controls: ["catalog.name", "catalog.lat", "catalog.lon", "catalog.remove", "catalog.add", "catalog.reload"],
   },
   "catalog-weatherCategories": {
     title: "Wetter-Einsatzkategorien",
@@ -173,7 +173,7 @@ const P = {
     empfehlungen: "Allgemeine Wortstämme verwenden (z. B. „Sturm“, „Wasser“).",
     fehler: "Einsatz fehlt in der Wetterliste: Stichwort und aktive Warnung prüfen.",
     sicherheit: "Zu allgemeine Stichwörter (z. B. „Einsatz“) markieren alle Einsätze als wetterbedingt – Stichwörter gezielt wählen.",
-    controls: ["catalog."],
+    controls: ["catalog.name", "catalog.remove", "catalog.add", "catalog.reload"],
   },
   contacts: {
     title: "Kontakte verwalten",

@@ -19,6 +19,24 @@ Datenmodell).
 
 ## 07.12.2026
 
+### Bedienungsanleitungen, Hoverhelp und Versionsübersicht (PR #960)
+
+- **Vorgabe:** Sämtliche Bedienungsanleitungen entsprechen dem aktuellen Softwarestand. Jedes Bedienelement des
+  Adminpanels hat eine Hoverhelp, jedes Panel eine ausführliche Hilfe (Zweck, Funktionsweise, Voraussetzungen,
+  Einrichtung, Auswirkungen, Betriebsabhängigkeiten, Empfehlungen, Fehlerbehebung, Sicherheit). Eine vollständige
+  Versionsübersicht seit ESAS 1.4 liegt als Markdown, DOCX und PDF vor. Dokumentation wird künftig im selben PR
+  wie die Funktion gepflegt.
+- **Umsetzung:**
+  - zentrale Hoverhelp `client/src/components/admin/AdminHelp.jsx`, Texte nur in `adminHelpControls.js` und
+    `adminHelpPanels.js`; das Admin-Handbuch übernimmt die Panel-Hilfen daraus (`docs/build_admin_help.mjs`);
+  - CI-Prüfungen `client/scripts/checkAdminHelp.mjs` (100 % Abdeckung) und `docs/checkDocsBuild.mjs`
+    (generierte Dokumente aktuell, Hilfelinks gültig);
+  - neue Anleitung `Hilfe_Protokolle.md` (Geschäftsbuch, Einsatztagebuch, Journale) samt i-Button;
+  - Versionsübersicht `docs/versionsuebersicht/`; Änderungsanalyse `docs/AENDERUNGEN_SEIT_V1_4.md`;
+  - Pflichten für künftige Änderungen in `AGENTS.md`.
+- **Korrektur:** Vor einer Rücksicherung wird keine automatische Sicherheitssicherung erstellt (die
+  Versionsübersicht vom 30.11.2026 sagte das Gegenteil).
+
 ### Relevanz der automatischen Mail-Auswertung
 
 Eine Mail gelangt ins Geschäftsbuch und in die Wetterwarnungsprüfung, wenn
@@ -81,11 +99,12 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
     vom Server gebildete Dateinamen;
   - jedes Löschen wird im Audit (`delete`) protokolliert.
 
-### Adminbereich einklappbar
+### Adminbereich einklappbar (teilweise abgelöst am 07.12.2026)
 - **Vorgabe:** Fahrzeugstammdaten und alle anderen Teilbereiche des Adminpanels
   müssen ein- und ausgeklappt werden können.
 - **Umsetzung (PR #952):**
-  - der Zustand bleibt je Browser gespeichert;
+  - ~~der Zustand bleibt je Browser gespeichert;~~ **abgelöst (PR #955):** beim Öffnen eines Bereichs sind
+    alle Abschnitte eingeklappt, der Zustand wird nicht gespeichert;
   - „Alle aufklappen“ und „Alle einklappen“;
   - die Sprungnavigation öffnet das Ziel.
 

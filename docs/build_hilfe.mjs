@@ -13,6 +13,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { applyAdminPanelHelp } from "./build_admin_help.mjs";
+import { writeManifestEntry } from "./docsManifest.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
@@ -30,6 +32,11 @@ if (!sources.length) {
 
 for (const file of sources) {
   const name = file.replace(/\.md$/, "");               // z. B. Hilfe_Postfach
+  if (file === "Hilfe_Admin.md") {
+    // Panel-Kapitel aus derselben Quelle wie die Hoverhelp im Adminpanel erzeugen (AP5)
+    const src = path.join(SRC_DIR, file);
+    fs.writeFileSync(src, applyAdminPanelHelp(fs.readFileSync(src, "utf8")));
+  }
   console.log(`\n== ${name}`);
   execFileSync(process.execPath, [
     path.join(__dirname, "build_handbuch.mjs"),
@@ -41,4 +48,5 @@ for (const file of sources) {
     "--pdf-out", path.join("client", "public"),
     "--pdf-name", name,
   ], { cwd: REPO, stdio: "inherit" });
+  writeManifestEntry(path.join("docs", "hilfe", file), [path.join("docs", `ESAS_${name}.docx`), path.join("client", "public", `${name}.pdf`)]);
 }

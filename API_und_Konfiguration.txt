@@ -1,3 +1,6 @@
+> **Historisches Dokument.** Maßgeblich sind `docs/INSTALLATION.md` (Konfiguration, `.env`) und
+> `API_DOKUMENTATION.md` (Schnittstellen). Datei-basierte Angaben (z. B. JSON-Dateien) gelten im SQL-Betrieb nicht mehr.
+
 # Konfiguration und API-Übersicht
 
 Dieses Dokument fasst alle verfügbaren Umgebungsvariablen des Servers sowie die REST-APIs mit kurzen Beispielen zusammen. Alle Pfade beziehen sich auf das Backend (`server`).

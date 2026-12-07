@@ -66,14 +66,15 @@ export function ControlHelpBody({ help }) {
   );
 }
 
-function Tooltip({ anchor, helpKey, id, onPointerEnter, onPointerLeave }) {
+// Die Kurzhilfe ist bewusst nicht anklickbar (pointer-events: none): Sie darf das darunterliegende Bedienelement
+// nie verdecken oder blockieren. Ausführliche, scrollbare Inhalte stehen in der Panel-Hilfe („?“).
+function Tooltip({ anchor, helpKey, id }) {
   const help = controlHelpFor(helpKey);
   const [ref, pos] = useFloatingPosition(anchor, !!anchor, [helpKey]);
   if (!anchor || !help) return null;
   return createPortal(
     <div ref={ref} id={id} role="tooltip" data-admin-help-tooltip=""
-      onPointerEnter={onPointerEnter} onPointerLeave={onPointerLeave}
-      className="fixed z-[1000] max-w-sm overflow-y-auto rounded-md bg-slate-800 px-3 py-2 text-xs leading-snug text-white shadow-lg"
+      className="pointer-events-none fixed z-[1000] max-w-sm overflow-y-auto rounded-md bg-slate-800 px-3 py-2 text-xs leading-snug text-white shadow-lg"
       style={{ left: pos?.left ?? -9999, top: pos?.top ?? -9999, maxHeight: pos?.maxHeight }}>
       {help.title && <div className="mb-1 font-semibold">{help.title}</div>}
       <ControlHelpBody help={help} />
@@ -141,7 +142,7 @@ export function AdminHelpLayer({ children, className = "" }) {
       const el = target(e);
       if (!inRoot(el)) return;
       const to = e.relatedTarget;
-      if (to instanceof Element && (el.contains(to) || to.closest("[data-admin-help-tooltip]"))) return;
+      if (to instanceof Element && el.contains(to)) return;
       hideSoon();
     };
     const onFocusIn = (e) => {
@@ -203,8 +204,7 @@ export function AdminHelpLayer({ children, className = "" }) {
   return (
     <div ref={rootRef} className={className} data-admin-help-layer="">
       {children}
-      <Tooltip anchor={state?.el} helpKey={state?.key} id={tipId}
-        onPointerEnter={() => clear("hide")} onPointerLeave={hideSoon} />
+      <Tooltip anchor={state?.el} helpKey={state?.key} id={tipId} />
     </div>
   );
 }

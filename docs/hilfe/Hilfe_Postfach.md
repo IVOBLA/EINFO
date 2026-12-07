@@ -1,6 +1,6 @@
 # ESAS/EINFO – Postfach (E-Mail)
 
-Benutzerhandbuch für das Stabspersonal. Version 1.0, Stand 12/2026.
+Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
 ## Übersicht
 
@@ -82,8 +82,16 @@ geladen. Links öffnen sich in einem neuen Fenster.
 5. Bei Bedarf **Ins Protokoll (Ausgang)** anhaken und den Infotyp (Info, Auftrag, Lage) wählen.
 6. **Senden** anklicken.
 
-Der Absender ist immer das Postfach der gewählten Rolle (oben im Fenster angezeigt). Beim Senden können
-derzeit keine Anhänge hinzugefügt werden – Dateien bitte über die Dateiablage bereitstellen.
+Der Absender ist immer das Postfach der gewählten Rolle (oben im Fenster angezeigt).
+
+### Anhänge mitsenden
+
+Unter **📎 Anhänge** fügen Sie Dateien vom PC hinzu oder wählen mit **Aus Dateiablage** Dateien aus der zentralen
+Dateiablage (nur Dateien, die Sie lesen dürfen). Höchstens **10 Dateien, insgesamt 15 MB**. In der Dateiablage
+öffnet das Briefsymbol **✉** („Als E-Mail-Anhang versenden“) direkt einen neuen Entwurf mit der gewählten Datei.
+
+Bei Postfächern mit Versand nach Bestätigung (Meldestelle) bleiben die Anhänge bis zur Bestätigung als Kopie
+gespeichert und werden mit der Mail versendet.
 
 ### Empfänger aus „Kontakte“
 
@@ -191,6 +199,8 @@ Rechts unten befinden sich auf jeder Seite dieselben runden Buttons:
 | K | Kontakte |
 | @ | Postfach (E-Mail) |
 | D | Dateiablage |
+| P | Protokolle – Geschäftsbuch, Einsatztagebuch, Journale (nur mit Recht „protokolle“) |
+| ⚙ | Adminpanel (nur Admin) |
 | i | Hilfe zur aktuellen Seite (diese Anleitung) |
 | roter Button | Abmelden (Maus darauf zeigt den angemeldeten Benutzer) |
 
