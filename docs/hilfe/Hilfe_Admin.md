@@ -640,9 +640,9 @@ Bedienelemente:
 
 **Voraussetzungen:** Wetter/Pegel eingerichtet für die regionalen Regeln. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern.
+**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern. Einsatzstellen-Ereignisse (angelegt, Status, Einheiten) sind getrennt nach Kachelart einstellbar: Einsatz, Abschnitt und Freier Bereich.
 
-**Auswirkungen:** Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge.
+**Auswirkungen:** Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge. Beispiel: Einsätze als Vorschlag, Abschnitte und freie Bereiche „Nicht übernehmen“ – dann erscheinen nur echte Einsätze im Vorschlagseingang.
 
 **Betriebsabhängigkeiten:** Wirkt nur, solange ein Stab aktiv ist. Nach Stabsende kommen keine Einträge mehr ins ETB; im Normalbetrieb vor Stabsbeginn entstehen keine Stabs-Einträge. Der Stabsbeginn wird unveränderlich automatisch eingetragen.
 

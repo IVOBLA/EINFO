@@ -12,6 +12,12 @@ test("ETB-Regelwerk ist vollständig, strikt und standardmäßig bestätigungspf
   assert.throws(()=>validateRules({...DEFAULT_ETB_RULES,"message.in":"anything"}),{status:400});
   const {["message.in"]:removed,...partial}=DEFAULT_ETB_RULES;
   assert.throws(()=>validateRules(partial),{status:400});
+  // Regelwerk vor der Trennung nach Kachelart: Abschnitt/Freier Bereich übernehmen die Einsatzregel.
+  const legacy=Object.fromEntries(Object.entries({...DEFAULT_ETB_RULES,"incident.created":"auto","incident.unit":"off"}).filter(([k])=>!/^(section|area)\./.test(k)));
+  const upgraded=validateRules(legacy);
+  assert.equal(upgraded["section.created"],"auto");assert.equal(upgraded["area.created"],"auto");
+  assert.equal(upgraded["section.unit"],"off");assert.equal(upgraded["area.status"],"proposal");
+  assert.deepEqual(Object.keys(upgraded),Object.keys(DEFAULT_ETB_RULES));
 });
 test("SQL-ETB übernimmt exakt ab Stabsbeginn, auch in der ersten aktiven Sekunde",()=>{
   const start=Date.parse("2026-12-03T10:00:00.350Z");

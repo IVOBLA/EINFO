@@ -139,6 +139,8 @@ praktischer Auswirkung.
   Ordner `ETB` der Dateiablage), Spracheingabe und Textbausteine, deutscher Kalender.
 * *Neu:* **Vorschlagseingang:** Ereignisse aus Meldungen, Einsatzstellen, Aufgaben, Wetter und Pegel erscheinen je
   nach Regelwerk als Vorschlag. S3 übernimmt, ergänzt oder verwirft mit **Nicht relevant**.
+* *Neu:* Im ETB-Regelwerk sind Einsatzstellen nach **Kachelart** getrennt einstellbar (Einsatz, Abschnitt, Freier
+  Bereich), jeweils für Anlegen, Statuswechsel und Einheitenzuordnung. Der ETB-Text nennt die Kachelart.
 * *Neu:* Stabsbeginn und -ende werden automatisch und unveränderlich eingetragen; jeder Eintrag führt einen
   verbindlichen Absender.
 

@@ -19,6 +19,17 @@ Datenmodell).
 
 ## 07.12.2026
 
+### ETB-Regelwerk: Einsatzstellen nach Kachelart unterscheiden
+
+- **Vorgabe:** „Bei den Einsatzstellen muss nach Art der Einsatzstelle unterschieden werden können.“
+- **Vorher:** Eine gemeinsame Regel je Ereignis (angelegt, Status, Einheiten) für alle Kacheln.
+- **Umsetzung (PR #961):**
+  - neue Regeln `section.*` (Abschnitt) und `area.*` (Freier Bereich) neben `incident.*` (Einsatz), jeweils
+    `created`, `status`, `unit`;
+  - bestehende Regelwerke werden beim Lesen ergänzt: Abschnitt und Freier Bereich übernehmen die bisherige
+    Einsatz-Einstellung, es ändert sich also nichts, bis die Regeln angepasst werden;
+  - ETB-Texte und Vorschläge nennen die Kachelart („Abschnitt erstellt – …“).
+
 ### Aufgaben sind immer bearbeitbar, auch nach Stabsende
 
 - **Vorgabe:** „Aufgabe anlegen, bearbeiten usw. muss immer möglich sein.“

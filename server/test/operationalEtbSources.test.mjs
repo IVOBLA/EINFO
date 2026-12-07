@@ -33,6 +33,19 @@ test("SQL histories produce only meaningful ETB events with stable keys and orig
   assert.deepEqual(projectCoreEtbEvents(rows,scope),events);
   assert.deepEqual(projectCoreEtbEvents(rows,{...scope,id:"foreign"}),[]);
 });
+test("Einsatzstellen-Ereignisse werden nach Kachelart getrennt (Einsatz, Abschnitt, Freier Bereich)",()=>{
+  const ids={incident:randomUUID(),section:randomUUID(),area:randomUUID()};
+  const rows=Object.entries(ids).flatMap(([kind,id])=>{
+    const card={card_kind:kind,human_id:1,origin:"manual",title:"Kachel "+kind,column_id:"neu",assigned_unit_ids:[]};
+    return [row("incident",id,0,"create",card),row("incident",id,1,"edit",{...card,column_id:"in-bearbeitung",assigned_unit_ids:["KDO"]},card)];
+  });
+  const events=projectCoreEtbEvents(rows,scope);
+  for(const kind of ["incident","section","area"])
+    assert.deepEqual(events.filter(e=>e.incidentId===ids[kind]).map(e=>e.rule).sort(),[kind+".created",kind+".status",kind+".unit"].sort());
+  assert.match(events.find(e=>e.rule==="section.created").information,/^Abschnitt erstellt – /);
+  assert.match(events.find(e=>e.rule==="area.status").information,/Freier Bereich/);
+  assert.match(events.find(e=>e.rule==="incident.created").information,/^Einsatz erstellt – /);
+});
 test("history source loader scopes and batches all journal families in one query",async()=>{
   const calls=[];
   const client={async query(query){calls.push(query);return {rows:[]};}};
