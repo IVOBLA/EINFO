@@ -21,6 +21,12 @@ async function call(method, path, body) {
   return data;
 }
 
+function editableBackupConfig(config){
+  if(!config)return config;
+  const {keyFile,gpgRecipient,...external}=config.external;
+  return {...config,external};
+}
+
 const fmtDate = (iso) => (iso ? new Date(iso).toLocaleString("de-AT") : "–");
 const fmtSize = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const KIND = { auto: "automatisch", manual: "manuell", external: "für externen Upload", "pre-restore": "vor Rücksicherung" };
@@ -30,6 +36,10 @@ export default function BackupPanel({ locked = false }) {
   const [cfg, setCfg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [externalActionBusy, setExternalActionBusy] = useState(false);
+  const [sshIdentity,setSshIdentity]=useState(null);
+  const [hostKey,setHostKey]=useState(null);
+  const [gpgKeyFile,setGpgKeyFile]=useState(null);
+  const gpgInput=useRef(null);
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [uploadFile, setUploadFile] = useState(null);
@@ -79,7 +89,7 @@ export default function BackupPanel({ locked = false }) {
     try {
       const s = await call("GET", "");
       setState(s);
-      setCfg((cur) => cur ?? s.config);
+      setCfg((cur) => cur ?? editableBackupConfig(s.config));
     } catch (e) { setErr(e.message); }
   }, []);
 
@@ -93,14 +103,43 @@ export default function BackupPanel({ locked = false }) {
     finally { setActionBusy(false); }
   };
 
-  const setExt = (k, v) => setCfg((c) => ({ ...c, external: { ...c.external, [k]: v } }));
+  const setExt = (k,v) => {
+    if(k==="host"||k==="port")setHostKey(null);
+    if(k==="keyFile")setSshIdentity(null);
+    setCfg(c=>({...c,external:{...c.external,[k]:v}}));
+  };
+  const hostTarget=()=>({host:cfg.external.host,port:cfg.external.port});
+  const createSshKey=()=>act(async()=>{
+    const result=await call("POST","/external/ssh/key",{});
+    setSshIdentity(result.identity);
+    setCfg(c=>{
+      const {keyFile,...external}=c.external;
+      return {...c,external};
+    });
+  },"SSH-Schlüssel ist für Sicherungen eingerichtet.",true);
+  const confirmHostKey=()=>act(async()=>{
+    if(!window.confirm(`Den unabhängig geprüften Fingerabdruck für ${hostKey.host}:${hostKey.port} hinterlegen?\n${hostKey.fingerprint}`))return;
+    await call("POST","/external/ssh/host/confirm",{...hostTarget(),fingerprint:hostKey.fingerprint,confirmed:true});
+    setHostKey(null);
+    return {confirmed:true};
+  },result=>result?.confirmed?"SSH-Hostschlüssel hinterlegt.":"",true);
+  const importGpgKey=()=>act(async()=>{
+    if(gpgKeyFile.size>65536)throw Error("Öffentliche GPG-Schlüsseldatei ist zu groß.");
+    const publicKey=await gpgKeyFile.text();
+    if(!publicKey.trim().startsWith("-----BEGIN PGP PUBLIC KEY BLOCK-----"))
+      throw Error("Bitte eine öffentliche ASCII-GPG-Schlüsseldatei auswählen.");
+    const result=await call("POST","/external/gpg",{publicKey});
+    setGpgKeyFile(null);
+    if(gpgInput.current)gpgInput.current.value="";
+    return result;
+  },result=>`GPG-Empfänger eingerichtet: ${result.gpgRecipient}`,true);
   const disabled = locked || busy;
   const externalDisabled = locked || externalActionBusy || state?.externalBusy;
 
   // Einstellungen über die Leiste des Admin-Bereichs speichern/verwerfen
   useAdminSave("backup", {
     label: "Sicherung", value: cfg ?? undefined, setValue: setCfg, baseKey: cfg ? "loaded" : "loading", enabled: !!cfg,
-    save: async () => { setErr(""); setMsg(""); const r = await call("PUT", "/config", cfg); setCfg(r.config); await load(); },
+    save: async () => { setErr(""); setMsg(""); const r = await call("PUT", "/config", cfg); setCfg(editableBackupConfig(r.config)); await load(); },
   });
 
   if (!cfg) return (
@@ -292,9 +331,47 @@ export default function BackupPanel({ locked = false }) {
             <label>Externe Zwischenarchive lokal behalten<input type="number" min="1" max="100" className="border rounded px-2 py-1 w-full" value={cfg.external.keepLocal ?? 10} onChange={(e) => setExt("keepLocal", e.target.value)} /></label>
             <label>Anzahl extern behalten<input type="number" min="1" max="100" className="border rounded px-2 py-1 w-full" value={cfg.external.keepRemote} onChange={(e) => setExt("keepRemote", e.target.value)} /></label>
             <label className="col-span-2">Private Schlüsseldatei (Pfad auf dem StabServer)
-              <input className="border rounded px-2 py-1 w-full" value={cfg.external.keyFile} onChange={(e) => setExt("keyFile", e.target.value)} placeholder="/home/bfkdo/.ssh/esas_backup" /></label>
+              <input className="border rounded px-2 py-1 w-full" value={cfg.external.keyFile??state?.config?.external?.keyFile??""} onChange={(e) => setExt("keyFile", e.target.value)} placeholder="/home/bfkdo/.ssh/esas_backup" /></label>
             <label className="col-span-2">Zielverzeichnis auf dem externen System
               <input className="border rounded px-2 py-1 w-full" value={cfg.external.remoteDir} onChange={(e) => setExt("remoteDir", e.target.value)} placeholder="/srv/backup/esas" /></label>
+          </div>
+          <div className="space-y-2 rounded border p-3">
+            <h3 className="font-medium">SSH-Schlüssel</h3>
+            <p className="text-gray-600">Bei ALL-INKL den öffentlichen Schlüssel im KAS für den SSH-Benutzer hinterlegen.</p>
+            <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled||cfg.external.keyFile!==undefined}
+              onClick={createSshKey}>Vorhandenen Schlüssel verwenden oder Ed25519-Schlüssel erzeugen</button>
+            {cfg.external.keyFile!==undefined&&<p className="text-gray-600">Geänderten Schlüsselpfad zuerst speichern.</p>}
+            {sshIdentity&&<>
+              <label>Öffentlicher SSH-Schlüssel
+                <textarea className="block w-full rounded border p-1 font-mono" readOnly value={sshIdentity.publicKey} rows={2}/>
+              </label>
+              <p className="break-all font-mono">{sshIdentity.fingerprint}</p>
+              <div className="flex flex-wrap gap-2">
+                <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled}
+                  onClick={()=>act(()=>navigator.clipboard.writeText(sshIdentity.publicKey),"Öffentlicher Schlüssel kopiert.",true)}>Kopieren</button>
+                <a className="rounded border px-2 py-1" href={API+"/external/ssh/key/download"}>Öffentlichen Schlüssel herunterladen</a>
+              </div>
+            </>}
+            <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled||!cfg.external.host}
+              onClick={()=>act(async()=>setHostKey((await call("POST","/external/ssh/host",hostTarget())).hostKey),null,true)}>SSH-Hostschlüssel abrufen</button>
+            {hostKey&&hostKey.host===cfg.external.host.trim().toLowerCase()&&hostKey.port===Number(cfg.external.port)&&<>
+              <p className="break-all font-mono">{hostKey.host}:{hostKey.port} · {hostKey.type} · {hostKey.fingerprint}</p>
+              <p className="break-all font-mono text-xs">{hostKey.publicKey}</p>
+              <p>Vergleiche den Fingerabdruck mit einer vertrauenswürdigen Angabe des Anbieters.</p>
+              <button type="button" className="rounded border px-2 py-1" disabled={externalDisabled}
+                onClick={confirmHostKey}>Geprüften Hostschlüssel bestätigen</button>
+            </>}
+          </div>
+          <div className="space-y-2 rounded border p-3">
+            <h3 className="font-medium">GPG-Verschlüsselung externer Sicherungen</h3>
+            <p>Öffentlichen Schlüssel importieren. Den privaten Entschlüsselungsschlüssel außerhalb des Stabservers aufbewahren.</p>
+            {state?.config?.external?.gpgRecipient&&<p className="break-all font-mono">{state.config.external.gpgRecipient}</p>}
+            <label className="block">Öffentlicher GPG-Schlüssel (.asc)
+              <input ref={gpgInput} type="file" accept=".asc,.pgp,application/pgp-keys,text/plain" disabled={externalDisabled}
+                className="block" onChange={event=>setGpgKeyFile(event.target.files?.[0]??null)}/>
+            </label>
+            <button className="rounded border px-2 py-1" type="button" disabled={externalDisabled||!gpgKeyFile}
+              onClick={importGpgKey}>GPG-Empfänger importieren und speichern</button>
           </div>
           <div className="text-gray-600">
             <div>{state?.externalBusy ? "Externer Upload läuft" : state?.externalPaused ? <span className="text-amber-700">Externe Sicherung vorübergehend ausgesetzt – neuer Versuch automatisch</span> : state?.config?.external?.enabled ? "Externe Sicherung aktiv" : "Externe Sicherung deaktiviert"}</div>

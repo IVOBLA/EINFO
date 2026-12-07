@@ -25,6 +25,7 @@ import path from "path";
 import { spawn } from "child_process";
 import { createHash,randomUUID } from "node:crypto";
 import { writeFileAtomic, withProtocolLock, withJsonFileLock } from "../utils/atomicFile.mjs";
+import {assertProtectedSshKey,backupSshOptions,createBackupCredentials,gpgFingerprint} from "./backupCredentials.mjs";
 import {runProtectedTransfer,runProtectedRemoteDelete,remoteBackupNames} from "./databaseExternal.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
 import {alignBackupSchedule} from "./backupCalendar.mjs";
@@ -62,6 +63,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     port: 22,
     user: "",
     keyFile: "",
+    gpgRecipient: "",
     remoteDir: "",
     keepRemote: 10,
     keepLocal: 10,
@@ -151,6 +153,7 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
       port: int(ext.port ?? bext.port, 1, 65535, bext.port),
       user: str(ext.user, bext.user),
       keyFile: str(ext.keyFile, bext.keyFile),
+      gpgRecipient:str(ext.gpgRecipient,bext.gpgRecipient??""),
       remoteDir: str(ext.remoteDir, bext.remoteDir),
       keepRemote: int(ext.keepRemote ?? bext.keepRemote, 1, 100, bext.keepRemote ?? 10),
       keepLocal: int(ext.keepLocal ?? bext.keepLocal, 1, 100, bext.keepLocal ?? 10),
@@ -162,6 +165,7 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
 /** Liefert Fehlertext oder null. */
 export function validateConfig(cfg) {
   const e = cfg.external;
+  if(e.gpgRecipient&&!gpgFingerprint.test(e.gpgRecipient))return "GPG-Fingerabdruck ungültig";
   if (e.enabled) {
     if (!HOST_RE.test(e.host)) return "Externer Host ungültig";
     if (!USER_RE.test(e.user)) return "Externer Benutzer ungültig";
@@ -268,6 +272,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   const MANUAL_JOB_FILE=path.join(BACKUP_DIR,"file-job.json");
   let activeManual=null;
   const KNOWN_HOSTS = path.join(DATA, "conf", "backup_known_hosts");
+  const credentials=createBackupCredentials({dataDir:DATA});
   const PROTOCOL_FILE = path.join(DATA, "protocol.json");
 
   let busy = null;          // laufende Sicherung/Rücksicherung (nur eine zur Zeit)
@@ -461,20 +466,24 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return {fileCount};
   }
 
-  async function sshBase(cfg) {
-    const e = cfg.external;
-    await fs.access(e.keyFile).catch(() => { throw new Error(`Schlüsseldatei nicht lesbar: ${e.keyFile}`); });
-    await fs.mkdir(path.dirname(KNOWN_HOSTS), { recursive: true });
-    return [
-      "-i", e.keyFile,
-      "-o", "BatchMode=yes",
-      "-o", "IdentitiesOnly=yes",
-      "-o", "ConnectTimeout=15",
-      "-o", "ServerAliveInterval=15",
-      "-o", "ServerAliveCountMax=2",
-      "-o", "StrictHostKeyChecking=yes",
-      "-o", `UserKnownHostsFile=${KNOWN_HOSTS}`,
-    ];
+  async function externalIdentity(actor,create=false){
+    const cfg=await loadConfig();
+    const identity=await credentials.sshIdentity(cfg.external.keyFile,{create});
+    if(create&&identity.keyFile!==cfg.external.keyFile){
+      await configStore.update(raw=>{
+        const current=sanitizeConfig(raw);
+        if(current.external.keyFile&&current.external.keyFile!==identity.keyFile)
+          throw Object.assign(Error("SSH-Schlüsselpfad wurde gleichzeitig geändert"),{status:409});
+        return {...current,external:{...current.external,keyFile:identity.keyFile}};
+      },actor);
+    }
+    return identity;
+  }
+
+  async function configureExternalGpg(publicKey,actor){
+    const gpgRecipient=await credentials.importGpg(publicKey);
+    await saveConfig({external:{gpgRecipient}},actor);
+    return {gpgRecipient};
   }
 
   async function testExternal(cfgIn) {
@@ -482,8 +491,18 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     const err = validateConfig({ ...cfg, external: { ...cfg.external, enabled: true } });
     if (err) throw Object.assign(new Error(err), { status: 400 });
     const e = cfg.external;
-    const base = await sshBase(cfg);
-    await run("ssh", [...base, "-p", String(e.port), "--", `${e.user}@${e.host}`, `mkdir -p ${e.remoteDir} && test -w ${e.remoteDir} && echo ok`], { timeoutMs: 30_000 });
+    await assertProtectedSshKey(e.keyFile);
+    await fs.access(KNOWN_HOSTS).catch(()=>{throw Object.assign(Error("SSH-Hostschlüssel zuerst prüfen und bestätigen"),{status:409});});
+    try{
+      await run("ssh", [...backupSshOptions(e.keyFile,KNOWN_HOSTS), "-p", String(e.port), "--", `${e.user}@${e.host}`,
+        `mkdir -p -- ${e.remoteDir} && test -w ${e.remoteDir}`], { timeoutMs: 30_000 });
+    }catch(error){
+      const detail=error.message||"";
+      const message=/host key|REMOTE HOST IDENTIFICATION/i.test(detail)?"SSH-Hostschlüssel fehlt oder stimmt nicht überein":
+        /permission denied|publickey/i.test(detail)?"SSH-Anmeldung abgelehnt. Benutzer und öffentlichen Schlüssel beim Anbieter prüfen.":
+        "SSH-Verbindung oder Schreibzugriff fehlgeschlagen. Host, Port und Zielverzeichnis prüfen.";
+      throw Object.assign(Error(message),{status:502});
+    }
     return { ok: true };
   }
 
@@ -1078,6 +1097,6 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
 
   return {
     loadConfig, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup, deleteExternal,
-    openDownload, testExternal, sendExternal, runExternalNow, queueManualExternal, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
+    openDownload, testExternal, externalIdentity, configureExternalGpg, inspectExternalHost:credentials.inspectHost, confirmExternalHost:credentials.confirmHost, sendExternal, runExternalNow, queueManualExternal, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
   };
 }

@@ -680,18 +680,18 @@ Wartung typisiert zurückgespielt werden; die gemeinsame Wiederherstellung von C
     (`phase` = `database-delete`).
 - Notabschaltung der Automatik: `BACKUP_AUTO=off` im Dienst.
 
-**Externe Sicherung per SFTP/SSH** (benötigt `openssh-client`, Anmeldung nur mit Schlüssel, kein Passwort):
+**Externe Sicherung über SSH**
 
-```bash
-# auf dem StabServer als Benutzer des Dienstes (bfkdo)
-ssh-keygen -t ed25519 -f ~/.ssh/esas_backup -N ""
-ssh-copy-id -i ~/.ssh/esas_backup.pub -p 22 BENUTZER@ZIELHOST
-```
+Im Adminpanel unter **Sicherung & Wartung → Sicherung** Host, Port, SSH-Benutzer und Zielverzeichnis eintragen.
 
-Im Adminpanel Host, Port, Benutzer, Schlüsseldatei (`/home/bfkdo/.ssh/esas_backup`) und Zielverzeichnis eintragen,
-**Verbindung testen**, speichern. Der Host-Schlüssel wird beim ersten Kontakt in `server/data/conf/backup_known_hosts`
-gemerkt (`accept-new`). Hochgeladen wird als `.part` und erst nach Erfolg umbenannt; auf der Gegenseite bleiben die
-letzten N Sicherungen. Die externe Automatik hat einen eigenen Zeitplan (Standard 60 Minuten, 5 Min. bis 7 Tage), unabhängig von Stabsbetrieb und lokaler Automatik. Bei einem Fehler wird nur der externe Upload bis zum nächsten externen Termin ausgesetzt; keine Nachholwarteschlange, kein paralleler Upload. Bei Bedarf wird ein frisches Archiv vom Typ `external` erstellt; andernfalls wird das neueste geeignete Archiv verwendet. Lokal laufende Uploads sind vor Löschung geschützt. Manuelle Aktionen „Jetzt intern sichern“ und „Jetzt extern sichern“ sind getrennt. Nach einem Dienstneustart erfolgt der erste externe Versuch nach etwa einer Minute; Uploadstatus wird seit dem letzten Dienststart angezeigt.
+1. **Vorhandenen Schlüssel verwenden oder Ed25519-Schlüssel erzeugen** wählen. EINFO übernimmt den Pfad automatisch. Neu erzeugte Schlüssel liegen im geschützten Verzeichnis `~/.einfo-backup-credentials` des Dienstbenutzers außerhalb der Laufzeitdaten. Für einen bereits eingerichteten Schlüssel zuerst dessen Pfad speichern.
+2. Den öffentlichen SSH-Schlüssel kopieren oder herunterladen. Bei ALL-INKL diesen Schlüssel im KAS beim SSH-Benutzer hinterlegen.
+3. **SSH-Hostschlüssel abrufen** wählen. Den angezeigten Fingerabdruck mit einer vertrauenswürdigen Angabe des Anbieters vergleichen und erst danach bestätigen. EINFO speichert den bestätigten Schlüssel in `server/data/conf/backup_known_hosts` und verwendet strikte Hostprüfung.
+4. Eine öffentliche GPG-Schlüsseldatei im ASCII-Format (`.asc`) auswählen und als Empfänger speichern. Das GPG-Schlüsselpaar auf einem getrennten Rechner erzeugen und den privaten Entschlüsselungsschlüssel dort aufbewahren. Der bisher über `EINFO_BACKUP_GPG_RECIPIENT` konfigurierte Empfänger gilt, solange im Adminpanel kein Empfänger gespeichert wurde.
+5. **Verbindung testen** wählen. Der Test prüft die SSH-Anmeldung und die Schreibberechtigung im Zielverzeichnis. Anschließend die Einstellungen für Ziel und Automatik über **Speichern** übernehmen.
+
+Der Upload verwendet temporäre Dateien mit der Endung `.part`. Externe Sicherungsaufträge und Aufbewahrung werden unabhängig von den internen Sicherungen geplant. Das Verzeichnis mit dem privaten SSH-Schlüssel und dem öffentlichen GPG-Schlüsselbund liegt außerhalb der EINFO-Dateisicherungen. Auf einem Ersatzserver müssen SSH-Zugang, Hostprüfung und GPG-Empfänger neu eingerichtet werden.
+
 Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in der Config-Datenbank; sie sind nicht Bestandteil eines Datei-Backups. Config-Dumps entsprechend geschützt aufbewahren.
 
 ---

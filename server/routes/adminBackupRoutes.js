@@ -227,6 +227,31 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
     try { await service.deleteBackup(req.params.name); res.json({ ok: true }); } catch (e) { fail(res, e); }
   });
 
+  router.get("/external/ssh/key",async(_req,res)=>{
+    try{res.set("Cache-Control","no-store").json({ok:true,identity:await service.externalIdentity()});}
+    catch(e){fail(res,e);}
+  });
+  router.post("/external/ssh/key",async(req,res)=>{
+    try{res.set("Cache-Control","no-store").json({ok:true,identity:await service.externalIdentity(req.user.id,true)});}
+    catch(e){fail(res,e);}
+  });
+  router.get("/external/ssh/key/download",async(_req,res)=>{
+    try{
+      const identity=await service.externalIdentity();
+      if(!identity)return res.status(404).json({ok:false,error:"Kein SSH-Schlüssel vorhanden"});
+      res.set("Cache-Control","no-store").attachment("einfo-backup.pub").type("text/plain").send(identity.publicKey+"\n");
+    }catch(e){fail(res,e);}
+  });
+  router.post("/external/ssh/host",async(req,res)=>{
+    try{res.json({ok:true,hostKey:await service.inspectExternalHost(req.body)});}catch(e){fail(res,e);}
+  });
+  router.post("/external/ssh/host/confirm",async(req,res)=>{
+    try{res.json({ok:true,hostKey:await service.confirmExternalHost(req.body)});}catch(e){fail(res,e);}
+  });
+  router.post("/external/gpg",async(req,res)=>{
+    try{res.json({ok:true,...await service.configureExternalGpg(req.body?.publicKey,req.user.id)});}catch(e){fail(res,e);}
+  });
+
   router.post("/external/test", async (req, res) => {
     try {
       // optional mit noch nicht gespeicherten Formularwerten testen
