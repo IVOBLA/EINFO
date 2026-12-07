@@ -90,3 +90,17 @@ test("full package includes and validates Geo alongside Core and Config", {skip:
   await fs.rm(path.join(f.payload,"geo","database.dump"));
   await assert.rejects(stageVerifiedSystemPackage(await f.rebuild()),{status:400});
 });
+
+test("full package explicitly marked without bootstrap can be staged for an existing installation", {skip:!supported},async t=>{
+  const f=await fixture(t,"full");
+  await fs.rm(path.join(f.payload,"bootstrap.gpg"));
+  f.manifest.items=f.manifest.items.filter(item=>item.type!=="encrypted-bootstrap");
+  await assert.rejects(stageVerifiedSystemPackage(await f.rebuild()),{status:400});
+  f.manifest.bootstrapIncluded=false;
+  const staged=await stageVerifiedSystemPackage(await f.rebuild());
+  assert.equal(staged.bootstrap,null);
+  assert.deepEqual(Object.keys(staged.databases),["core","config","geo"]);
+  await staged.cleanup();
+  f.manifest.bootstrapIncluded=true;
+  await assert.rejects(stageVerifiedSystemPackage(await f.rebuild()),{status:400});
+});

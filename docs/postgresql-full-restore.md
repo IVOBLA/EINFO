@@ -39,7 +39,7 @@ Isolierter CI-PostGIS-Job prüft leeres und befülltes Ziel, wiederholtes Ersetz
 ## SQL-Systempakete: Vorprüfung (AP6)
 
 Ein Systempaket enthält Core, Config und die referenzierten Dateipayloads;
-ein Vollpaket zusätzlich Geo. Die SHA-256 des äußeren TAR muss aus einer
+ein Vollpaket zusätzlich Geo. Das Manifest kennzeichnet die Bootstrap-Hülle mit `bootstrapIncluded`. Ein Vollpaket mit `bootstrapIncluded: false` kann auf derselben intakten Installation zurückgespielt werden. Die SHA-256 des äußeren TAR muss aus einer
 vertrauenswürdigen, unabhängigen Quelle stammen (beispielsweise dem
 Download-Header `X-EINFO-Backup-SHA256`), nicht aus dem Paket selbst.
 

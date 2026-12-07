@@ -699,7 +699,7 @@ Bei deaktivierter GPG-Option liegen neu übertragene Dateien im Klartext am Ziel
 
 Die Hauptschalter im Adminpanel pausieren die internen und externen Zeitpläne getrennt. Die einzelnen Einstellungen bleiben gespeichert. Manuelle Sicherungen und Übertragungen verwenden weiterhin das konfigurierte Ziel.
 
-Das Adminpanel zeigt die Bootstrap-Freigabe für System- und Vollpakete an. Der lokale Root-Wartungszugang ist für die Erzeugung erforderlich, weil der Webdienst keinen Zugriff auf den unverschlüsselten Bootstrap erhält. Im Wartungsfenster den öffentlichen Recovery-Schlüssel in den Root-GPG-Schlüsselbund importieren, den vollständigen Fingerabdruck unabhängig vergleichen und anschließend aus dem EINFO-Checkout ausführen:
+Das Adminpanel zeigt die Bootstrap-Freigabe für System- und Vollpakete an. Ein Vollpaket kann nach zusätzlicher Bestätigung ohne Bootstrap als **Recovery eingeschränkt** erstellt werden. Für die Wiederherstellung auf einem Ersatzserver ist dann ein separat gesicherter Bootstrap derselben Installation erforderlich. Der lokale Root-Wartungszugang ist für die Erzeugung erforderlich, weil der Webdienst keinen Zugriff auf den unverschlüsselten Bootstrap erhält. Im Wartungsfenster den öffentlichen Recovery-Schlüssel in den Root-GPG-Schlüsselbund importieren, den vollständigen Fingerabdruck unabhängig vergleichen und anschließend aus dem EINFO-Checkout ausführen:
 
 ```bash
 sudo bash script/backupBootstrap.sh "$RECOVERY_FINGERPRINT" "$EINFO_SERVICE_GROUP"

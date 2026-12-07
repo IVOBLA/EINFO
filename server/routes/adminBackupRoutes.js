@@ -34,7 +34,7 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   router.get("/database/packages/prerequisites",async(_req,res)=>{
     try{res.json({ok:true,...await packages.prerequisites()});}catch(e){fail(res,e);}
   });
-  router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance,req.user?.id)});}
+  router.post("/database/packages",async(req,res)=>{try{res.status(202).json({ok:true,job:await packages.start(req.body?.type,req.body?.confirmMaintenance,req.user?.id,req.body?.confirmWithoutBootstrap)});}
     catch(e){technicalLog("backup","failed",{phase:"database-package",role:"system",...technicalErrorFields(e)});fail(res,e);}});
   router.get("/database/packages/:id/download",async(req,res)=>{
     let release;

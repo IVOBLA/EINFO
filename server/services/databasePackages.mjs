@@ -1,6 +1,6 @@
 // A cross-database package is never a simultaneous snapshot merely because
 // each pg_dump is MVCC-consistent. Manual packages require a separately
-// confirmed, idle maintenance window and a protected bootstrap envelope.
+// confirmed, idle maintenance window.
 import pg from "pg";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -61,11 +61,14 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
     return value;
   }
   async function list(){await ensureRoot();return (await Promise.all((await fs.readdir(root)).filter(n=>ID.test(n)).map(n=>read(n).catch(()=>null)))).filter(Boolean).sort((a,b)=>b.startedAt.localeCompare(a.startedAt));}
-  async function prerequisites(){
+  async function protectedEnvelope(){
     const envelope=env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE;
     const st=typeof envelope==="string"&&path.isAbsolute(envelope)?await fs.lstat(envelope).catch(()=>null):null;
     const safe=st?.isFile()&&!st.isSymbolicLink()&&!(st.mode&0o027)&&(process.platform!=="linux"||st.uid===0);
-    const bootstrapReady=safe&&await fs.access(envelope).then(()=>true,()=>false);
+    return safe&&await fs.access(envelope).then(()=>true,()=>false)?envelope:null;
+  }
+  async function prerequisites(){
+    const bootstrapReady=Boolean(await protectedEnvelope());
     return {maintenanceAvailable:!!quiesce&&!quiesce.active,bootstrapReady:!!bootstrapReady,
       inactiveStaff:await requireIdle(DATA).then(()=>true,()=>false)};
   }
@@ -77,17 +80,13 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
       await fs.rm(dir(id),{recursive:true});
     }finally{release();}
   }
-  async function start(type,confirmed,actor="scheduler"){
+  async function start(type,confirmed,actor="scheduler",confirmWithoutBootstrap=false){
     if(!Object.hasOwn(TYPES,type)||confirmed!==true)throw fail("Pakettyp und Wartungsbestätigung erforderlich",400);
     if(!quiesce||quiesce.active)throw fail("Wartungskoordination nicht verfügbar");
     await requireIdle(DATA);
-    let envelope;
-    if(type!=="operational"){
-      envelope=env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE;
-      if(!envelope||!path.isAbsolute(envelope))throw Object.assign(fail("Systempaket verschoben: geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
-      const st=await fs.lstat(envelope).catch(()=>null);
-      if(!st?.isFile()||st.isSymbolicLink()||(st.mode&0o027)||(process.platform==="linux"&&st.uid!==0))throw Object.assign(fail("Geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
-    }
+    const envelope=type==="operational"?null:await protectedEnvelope();
+    if(!envelope&&type!=="operational"&&!(type==="full"&&confirmWithoutBootstrap===true))
+      throw Object.assign(fail("Geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
     const configs=TYPES[type].map(target=>backupDatabaseTarget(target,"manual",env));
     await ensureRoot(true);
     const release=reserve(),id=randomUUID();
@@ -128,7 +127,7 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
           await assertNoWriters(configs[0]);
           const manifest={format:1,type,installationId:configs[0].installationId,
             scope:"application-quiesced-maintenance",snapshotWindowStartedAt:at,snapshotWindowEndedAt:new Date().toISOString(),
-            geoIncluded:type==="full",items,warning:"Keine DB-übergreifende Transaktion; Anwendungsstand im bestätigten Wartungsfenster."};
+            geoIncluded:type==="full",bootstrapIncluded:Boolean(envelope),items,warning:"Keine DB-übergreifende Transaktion; Anwendungsstand im bestätigten Wartungsfenster."};
           await fs.writeFile(path.join(staging,"package-manifest.json"),JSON.stringify(manifest,null,2),{mode:0o600});
           await background("tar",["-cf",part,"-C",staging,"."]);await fs.chmod(part,0o600);
           await background("tar",["-tf",part]);

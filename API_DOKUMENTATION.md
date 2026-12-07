@@ -2726,6 +2726,7 @@ Alle Endpunkte unter `/api/admin/backup` erfordern die Admin-Rolle.
 | `POST /external/ssh/host/confirm` | Nach unabhängiger Prüfung mit `{host, port, fingerprint, confirmed: true}` bestätigen. Der Server vergleicht den Wert erneut. |
 | `POST /external/gpg` | Mit `{publicKey}` einen öffentlichen ASCII-GPG-Schlüssel importieren und den Empfänger speichern. |
 | `POST /external/test` | SSH-Anmeldung und Schreibzugriff auf das Ziel prüfen. |
+| `POST /database/packages` | Startet ein Sicherungspaket mit `type` und `confirmMaintenance: true`. Ein Vollpaket (`type: "full"`) ohne Bootstrap erfordert zusätzlich `confirmWithoutBootstrap: true`. Das Paketmanifest enthält `bootstrapIncluded`. |
 | `GET /database/packages/prerequisites` | Wartungs- und Bootstrap-Freigabe für Sicherungspakete prüfen. |
 | `GET /archive-package` | Verfügbare Archiv-Pakete auflisten. |
 | `POST /database/jobs/:id/restore` und `POST /database/packages/:id/restore` | Lokalen Dump oder lokales System-/Vollpaket zurückspielen. Query wie bei `POST /database/restore`, einschließlich Ziel, Vertrauens- und Verlustbestätigung und gegebenenfalls unabhängiger SHA-256. |

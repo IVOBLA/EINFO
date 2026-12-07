@@ -88,13 +88,16 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
     const payload=path.join(work,"payload");await unpack(input,payload,false,outer);
     const manifest=await json(path.join(payload,"package-manifest.json"));
     const roles=rolesByType[manifest.type];
+    const defaultBootstrap=manifest.type!=="operational";
+    const bootstrapIncluded=Object.hasOwn(manifest,"bootstrapIncluded")?manifest.bootstrapIncluded:defaultBootstrap;
     if(!Object.hasOwn(rolesByType,manifest.type)||manifest.format!==1||manifest.installationId!==installationId||
        manifest.scope!=="application-quiesced-maintenance"||manifest.geoIncluded!==(manifest.type==="full")||
-       !Array.isArray(manifest.items)||manifest.items.length!==roles.length+(manifest.type==="operational"?1:2)||
+       typeof bootstrapIncluded!=="boolean"||(manifest.type!=="full"&&bootstrapIncluded!==defaultBootstrap)||
+       !Array.isArray(manifest.items)||manifest.items.length!==roles.length+(bootstrapIncluded?2:1)||
        !Number.isFinite(Date.parse(manifest.snapshotWindowStartedAt))||!Number.isFinite(Date.parse(manifest.snapshotWindowEndedAt))||
        Date.parse(manifest.snapshotWindowStartedAt)>Date.parse(manifest.snapshotWindowEndedAt))throw fail();
     const names=["package-manifest.json","files.tar.gz",...roles.flatMap(role=>[role+"/database.dump",role+"/manifest.json"])];
-    if(manifest.type!=="operational")names.push("bootstrap.gpg");
+    if(bootstrapIncluded)names.push("bootstrap.gpg");
     exactFiles(outer.entries,names);
     const databases={};
     for(const role of roles){
@@ -115,7 +118,7 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
     const files=manifest.items.filter(i=>i.type==="files");
     if(files.length!==1)throw fail();
     const fileArchive=path.join(payload,"files.tar.gz");await validDigest(fileArchive,files[0]);
-    if(manifest.type!=="operational"){
+    if(bootstrapIncluded){
       const bootstrap=manifest.items.filter(i=>i.type==="encrypted-bootstrap");
       if(bootstrap.length!==1||bootstrap[0].bytes<1)throw fail();
       await validDigest(path.join(payload,"bootstrap.gpg"),bootstrap[0]);
@@ -137,7 +140,7 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
       await validDigest(path.join(filesRoot,name),{bytes:entry.size,sha256:entry.sha256});
     }
     if(total!==fm.totalBytes)throw fail();
-    return {manifest,databases,filesRoot,bootstrap:manifest.type==="operational"?null:path.join(payload,"bootstrap.gpg"),
+    return {manifest,databases,filesRoot,bootstrap:bootstrapIncluded?path.join(payload,"bootstrap.gpg"):null,
       cleanup:()=>fs.rm(work,{recursive:true,force:true})};
   }catch(error){
     await fs.rm(work,{recursive:true,force:true});

@@ -299,6 +299,16 @@ export default function BackupPanel({ locked = false }) {
                     (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
                 }}>Wiederherstellen</button>
 </div>;
+  function startPackage(){
+    if(!window.confirm("Paket im Wartungsfenster erstellen? EINFO ist während der Sicherung vorübergehend nicht verfügbar. Nur außerhalb aktiver Stabsarbeit."))return;
+    const withoutBootstrap=packType==="full"&&prerequisites?.bootstrapReady===false;
+    if(withoutBootstrap&&!window.confirm("Vollpaket ohne Recovery-Bootstrap erstellen? Bei Serververlust ist zur Wiederherstellung ein separat gesicherter, passender Bootstrap erforderlich."))return;
+    void act(async()=>{
+      const result=await call("POST","/database/packages",{type:packType,confirmMaintenance:true,confirmWithoutBootstrap:withoutBootstrap});
+      await refreshPacks();
+      return result;
+    },"Paketauftrag gestartet.");
+  }
   const packageActions=p=>{
     const change=async(method,suffix)=>{
       const result=await call(method,"/database/packages/"+p.id+suffix);
@@ -307,6 +317,7 @@ export default function BackupPanel({ locked = false }) {
     };
     return <div className="flex flex-wrap gap-2">
       {p.status==="completed"&&<>
+        {p.type==="full"&&<span>{p.manifest?.bootstrapIncluded===false?"Recovery eingeschränkt":"Recovery vorbereitet"}</span>}
         <a className="underline" href={API+"/database/packages/"+p.id+"/download"}>Download</a>
         {p.type!=="operational"&&<button type="button" className="underline" onClick={()=>chooseRestore("system",{id:p.id,group:"packages",date:p.startedAt})}>Rücksichern</button>}
         <button type="button" className="underline" disabled={!targetReady||externalDisabled||p.external?.status==="running"}
@@ -540,13 +551,13 @@ export default function BackupPanel({ locked = false }) {
 <select className="border rounded p-1" value={packType} onChange={e=>setPackType(e.target.value)} disabled={disabled}>
             <option value="operational">Operativ (Core und Dateien)</option>
             <option value="system">System ohne Geo (Core, Config, Dateien, Bootstrap)</option>
-            <option value="full">Vollständig inklusive Geo – ausschließlich manuell</option>
+            <option value="full">Vollpaket – einschließlich Geo</option>
           </select>
           <button className="border rounded px-3 py-1" disabled={disabled||state?.busy||state?.externalBusy||packs.some(p=>p.status==="running")||
-              prerequisites&&(!prerequisites.maintenanceAvailable||!prerequisites.inactiveStaff||packType!=="operational"&&!prerequisites.bootstrapReady)}
-            onClick={()=>{if(window.confirm("Paket im Wartungsfenster erstellen? EINFO ist während der Sicherung vorübergehend nicht verfügbar. Nur außerhalb aktiver Stabsarbeit."))void act(async()=>{const r=await call("POST","/database/packages",{type:packType,confirmMaintenance:true});await refreshPacks();return r;},"Paketauftrag gestartet.");}}>Paket starten</button>
+              prerequisites&&(!prerequisites.maintenanceAvailable||!prerequisites.inactiveStaff||packType==="system"&&!prerequisites.bootstrapReady)}
+            onClick={startPackage}>Paket starten</button>
 
-          {prerequisites&&!prerequisites.bootstrapReady&&<p className="text-amber-800">Für System- und Vollpakete fehlt der geschützte Recovery-Bootstrap. Die Installationsanleitung beschreibt die Freigabe über den lokalen Wartungszugang.</p>}
+          {prerequisites&&!prerequisites.bootstrapReady&&<p className="text-amber-800">Der geschützte Recovery-Bootstrap fehlt. Vollpakete können mit zusätzlicher Bestätigung erstellt werden.</p>}
           {prerequisites&&!prerequisites.inactiveStaff&&<p className="text-amber-800">Sicherungspakete benötigen einen verifiziert inaktiven Stab.</p>}
           <button type="button" className="border rounded px-3 py-1" disabled={disabled}
             onClick={() => act(() => call("POST", "/run"), "Dateisicherungsauftrag gestartet. Status wird angezeigt.")}>
