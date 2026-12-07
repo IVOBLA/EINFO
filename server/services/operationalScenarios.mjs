@@ -3,7 +3,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 // do not combine these writes with legacy file writes.
 import {isDeepStrictEqual} from "node:util";
 import {registerOperationalTemplatesInTransaction} from "./operationalUnitTemplates.mjs";
-import {syncOperationalEtbInTransaction} from "./operationalEtbRepository.mjs";
+import {discardUnconfirmedRegionalEtb,syncOperationalEtbInTransaction} from "./operationalEtbRepository.mjs";
 import {randomUUID} from "node:crypto";
 import {etbActorLabel} from "../utils/etbAutomation.mjs";
 const uuidPattern=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -139,6 +139,7 @@ export function createOperationalScenarios({transaction}){
       await client.query("UPDATE public.scenarios SET status='ended',ended_at=clock_timestamp() WHERE id=$1",[id]);
       await client.query("UPDATE public.scenario_state SET active=false,changed_at=clock_timestamp() WHERE singleton");
       await lifecycleEtb(client,{id,generation,kind:"end",stab:current.stab,title:current.title,actor:identity,roles});
+      await discardUnconfirmedRegionalEtb(client,id);
       await audit(client,id,identity,"end",generation,{status:"ended",title:current.title,stab:current.stab,actorRoles:roles});
       return state(client);
     });

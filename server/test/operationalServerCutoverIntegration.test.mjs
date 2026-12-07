@@ -1,3 +1,6 @@
+import {createOperationalEtbPublisher} from "../services/operationalEtbRepository.mjs";
+import {createOperationalScenarios} from "../services/operationalScenarios.mjs";
+import {createEtbService} from "../utils/einsatztagebuch.mjs";
 // Disposable CI PostgreSQL only. Exercise server.js, not a test Express router.
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -297,6 +300,31 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     assert.equal(repeated.proposals.filter(p=>p.source_key===match[0].source_key).length,1);
     assert.deepEqual((await request("/api/protokolle/etb/entries")).result.entries.map(e=>e.lifecycle_key),["start"]);
 
+    const regionalKey="regional:"+randomUUID();
+    const coreTransaction=async fn=>{
+      const db=await connect("einfo_core");
+      try{
+        await db.query("BEGIN");
+        const result=await fn(db);
+        await db.query("COMMIT");
+        return result;
+      }catch(error){await db.query("ROLLBACK");throw error;}
+      finally{await db.end();}
+    };
+    const publisher=createOperationalEtbPublisher({scenarios:createOperationalScenarios({transaction:coreTransaction})});
+    const etb=createEtbService({withTransaction:coreTransaction});
+    await publisher.publishRegional(activeScope,[{
+      key:regionalKey,scenarioId:activeScope.id,generation:activeScope.generation,eventTime:new Date().toISOString(),
+      rule:"regional.pegel",sender:"eHYD",direction:"intern",information:"CI Pegellage",
+      regional:{kind:"worse",after:{source:"pegel",provider:"eHYD",name:"CI Testpegel",value:123,unit:"cm"}}
+    }]);
+    const decision=await etb.decide({scenarioId:activeScope.id,sourceKey:regionalKey,decision:"accept",notes:"CI Beurteilung"},
+      {id:123,role:"S3",displayName:"CI"},activeScope);
+    assert.equal(decision.entry.regional.after.value,123);
+    const csv=await fetch(base+"/api/protokolle/etb/download",{headers:{Cookie:cookie}});
+    assert.equal(csv.status,200);
+    assert.match(await csv.text(),/123 cm/);
+
     cookie=stabCookie;
     await request("/api/protocol/einsatz/beenden",{method:"POST",scope:activeScope});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
@@ -318,6 +346,9 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const archivePath=path.join(data,"archive","operational-core",manualArchive.file);
     const bytes=await fs.readFile(archivePath);
     assert.equal(bytes.length,manualArchive.size);
+    const archiveRows=file=>execFileSync("unzip",["-p",file,"tables/einfo_etb.jsonl"],{encoding:"utf8"})
+      .trim().split("\n").map(line=>JSON.parse(line));
+    assert.equal(archiveRows(archivePath).find(row=>row.source_key===regionalKey).request_payload.regional.after.value,123);
     const replay=(await request("/api/user/admin/archive",archiveOptions)).result;
     assert.deepEqual(replay,{...manualArchive,replayed:true});
     const damaged=Buffer.from(bytes);damaged[0]^=1;
@@ -419,6 +450,8 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
             const receipt=(await restored.query("SELECT archive_name,archive_sha256,archive_bytes FROM public.manual_archive_history WHERE archive_name=$1",[manualArchive.file])).rows[0];
             assert.ok(receipt);
             assert.equal(receipt.archive_sha256,manualArchive.sha256);
+            const restoredArchive=path.join(verified.filesRoot,"archive","operational-core",receipt.archive_name);
+            assert.equal(archiveRows(restoredArchive).find(row=>row.source_key===regionalKey).request_payload.regional.after.value,123);
             assert.equal(Number(receipt.archive_bytes),manualArchive.size);
             assert.equal((await restored.query("SELECT count(*)::int AS n FROM public.manual_archive_history")).rows[0].n,1);
             if(restoredLeaseMessage)assert.equal((await restored.query("SELECT count(*)::int AS n FROM public.protocol_edit_locks WHERE entry_id=$1",[restoredLeaseMessage.id])).rows[0].n,1);

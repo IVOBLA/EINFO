@@ -1666,11 +1666,35 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(scenarios.end({...lastScope,actor,etbPolicy}),/injected before commit/);
       assert.equal((await scenarios.read()).active,true);
       assert.equal(await transaction(c=>count(c,"public.einfo_etb")),1);
+      const regionalEvent={key:"regional:"+randomUUID(),rule:"regional.pegel",scenarioId:lastScope.id,
+        generation:lastScope.generation,eventTime:new Date().toISOString(),direction:"intern",sender:"eHYD",
+        information:"Pegel gestiegen",regional:{kind:"worse",after:{source:"pegel",provider:"eHYD",name:"Testpegel",value:123,unit:"cm"}}};
+      const pending={...regionalEvent,key:"regional:"+randomUUID()};
+      assert.equal(await domain.etb.publishRegional(lastScope,[regionalEvent,pending]),2);
+      assert.equal(await domain.etb.publishRegional(lastScope,[regionalEvent,pending]),0);
+      assert.equal(await transaction(c=>count(c,"public.einfo_etb")),1);
+      const accept={scenarioId:lastScope.id,sourceKey:regionalEvent.key,decision:"accept",notes:"Kontrollieren"};
+      rollbackNext=true;
+      await assert.rejects(sqlEtb.decide(accept,etbUser,lastScope),/injected before commit/);
+      const decisions=await Promise.allSettled([sqlEtb.decide(accept,etbUser,lastScope),sqlEtb.decide(accept,etbUser,lastScope)]);
+      assert.equal(decisions.filter(result=>result.status==="fulfilled").length,1);
+      assert.equal(decisions.find(result=>result.status==="rejected").reason.status,409);
+      const accepted=decisions.find(result=>result.status==="fulfilled").value.entry;
+      assert.equal(accepted.regional.after.value,123);
+      await sqlEtb.edit(accepted.id,{scenarioId:lastScope.id,revision:0,information:"Fachlich ergänzt",sender:"eHYD",
+        direction:"intern",eventTime:regionalEvent.eventTime},etbUser,lastScope);
+      const stored=(await sqlEtb.list()).entries.find(row=>row.id===accepted.id);
+      assert.equal(stored.regional.after.value,123);
+      await assert.rejects(transaction(c=>c.query("UPDATE public.einfo_etb SET request_payload='{}' WHERE id=$1",[accepted.id])),
+        {code:"23514"});
       await scenarios.end({...lastScope,actor,etbPolicy});
       await transaction(async c=>{
         const rows=(await c.query("SELECT nr,lifecycle_key,source_mode FROM public.einfo_etb ORDER BY nr")).rows;
         assert.equal(rows.at(-1).lifecycle_key,"end");
         assert.equal(rows.filter(r=>r.source_mode==="auto").length,2);
+        const remaining=(await c.query("SELECT status,payload FROM public.einfo_etb_candidates WHERE source_key=$1",[pending.key])).rows[0];
+        assert.equal(remaining.status,"ignored");
+        assert.equal(remaining.payload.regional,undefined);
       });
       await domain.snapshot(async(state,read)=>{
         assert.equal(state.active,false);
