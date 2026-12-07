@@ -272,6 +272,13 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   assert.ok(gj.features[0].properties.history.length >= 6);
   const regional=await svc.readPegelEtbObservations();
   assert.ok(regional.some(row=>row.source==="pegel"&&row.metric==="flow"&&row.thresholds.includes(6.2)));
+  const ruleOptions=await svc.readPegelEtbRuleOptions();
+  assert.equal(ruleOptions.length,2);
+  for(const row of regional){
+    const station=ruleOptions.find(s=>s.key===row.key);
+    assert.equal(station.station,row.station);
+    assert.deepEqual(station.thresholds[row.metric],row.thresholds);
+  }
 
 
   // Internet weg: letzter Stand bleibt, Fehler mit Quellenname
@@ -280,6 +287,7 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   assert.match(st2.error, /^ktn-abfluss: info\.ktn\.gv\.at nicht erreichbar \(ECONNREFUSED\)/);
   assert.equal((await svc.getPegelGeoJSON()).features.length, 2);
   assert.deepEqual(await svc.readPegelEtbObservations(),[]);
+  assert.deepEqual(await svc.readPegelEtbRuleOptions(),[]);
 
   // Admin: umschalten auf eHYD-WFS, dann beide; unbekannte Quelle abgelehnt
   await assert.rejects(svc.setPegelSource({ source: "gibtsnicht" },42), /unbekannte Quelle: gibtsnicht/);

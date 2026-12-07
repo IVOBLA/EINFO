@@ -167,7 +167,8 @@ praktischer Auswirkung.
 * *Neu:* Datenquellen für Wetter und Pegel sind umschaltbar (anderes Bundesland, anderer Dienst); Standard ist
   Kärnten. Ein Ausfall des Nowcasts wird erkannt und für 3 h aus der Prognose ersetzt.
 * *Neu:* Wetter- und Pegellage erzeugen während des aktiven Stabs ETB-Vorschläge nach einstellbaren Regeln
-  (Adminpanel → ETB-Regelwerk).
+  (Adminpanel → ETB-Regelwerk). Verwendete Schwellwerte und Einheiten werden angezeigt, Pegel sind aus
+  einer Liste wählbar; Standardregeln mit Hysterese können wiederhergestellt werden.
 * Hinweis: Pegel- und Wetterwerte sind Messwerte bzw. Prognosen der Dienste – keine Abflussprognose.
 
 ## 9. E-Mail-Postfächer und automatische Mail-Verarbeitung

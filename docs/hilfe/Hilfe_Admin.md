@@ -636,17 +636,17 @@ Bedienelemente:
 
 **Zweck:** Legt fest, welche Ereignisse (Protokoll, Aufgaben, Board, Wetter, Pegel) nicht, als Vorschlag oder automatisch ins Einsatztagebuch (ETB) übernommen werden.
 
-**Funktionsweise:** Vorschläge landen im gemeinsamen Vorschlagseingang des ETB und werden von S3 übernommen oder verworfen. Regionale Wetter- und Pegelregeln bewerten Messwerte und Warnungen anhand von Schwellwerten, Datenalter und Einsatzarten.
+**Funktionsweise:** Vorschläge landen im gemeinsamen Vorschlagseingang des ETB und werden von S3 übernommen oder verworfen. Regionale Wetter- und Pegelregeln bewerten Messwerte und Warnungen anhand von Schwellwerten, Datenalter und Einsatzarten. Angezeigt werden die vorhandenen und zusätzlichen Schwellwerte je Parameter beziehungsweise Pegel, einschließlich Maßeinheit.
 
 **Voraussetzungen:** Wetter/Pegel eingerichtet für die regionalen Regeln. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern. Einsatzstellen-Ereignisse (angelegt, Status, Einheiten) sind getrennt nach Kachelart einstellbar: Einsatz, Abschnitt und Freier Bereich.
+**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern. Absolute/relative Änderung 0 deaktiviert das Kriterium. Bei Wechsel der Messgröße werden Grenzwert, absolute Änderung und Hysterese für die neue Messgröße zurückgesetzt. Pegel aus der Liste wählen; Standardeinstellungen wiederherstellen lädt die Standardregeln erst lokal, Speichern übernimmt sie. Einsatzstellen-Ereignisse (angelegt, Status, Einheiten) sind getrennt nach Kachelart einstellbar: Einsatz, Abschnitt und Freier Bereich.
 
 **Auswirkungen:** Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge. Beispiel: Einsätze als Vorschlag, Abschnitte und freie Bereiche „Nicht übernehmen“ – dann erscheinen nur echte Einsätze im Vorschlagseingang.
 
 **Betriebsabhängigkeiten:** Wirkt nur, solange ein Stab aktiv ist. Nach Stabsende kommen keine Einträge mehr ins ETB; im Normalbetrieb vor Stabsbeginn entstehen keine Stabs-Einträge. Der Stabsbeginn wird unveränderlich automatisch eingetragen.
 
-**Empfehlungen:** Wetter/Pegel als „Vorschlag“, damit S3 die Relevanz prüft.
+**Empfehlungen:** Wetter/Pegel als „Vorschlag“, damit S3 die Relevanz prüft. Bestehende Schwellwerte nutzen; Hysterese vermindert wiederholte Vorschläge. Die Standardwerte sind für ETB-Vorschläge gedacht und keine zusätzlichen amtlichen Warnschwellen.
 
 **Fehlerbehebung:** Keine Vorschläge: Datenalter, Schwellwerte und Stabsstatus prüfen.
 
@@ -664,19 +664,20 @@ Bedienelemente:
 | Quelle | Datenquelle der Bewertungsregel (Wetter oder Pegel). | – |
 | Parameter | Messgröße der Quelle, z. B. Niederschlag, Böen, Abfluss. | – |
 | Gefährdungsrichtung | Ob höhere oder niedrigere Werte gefährlich sind. | – |
-| Schwellwert | Grenzwert der Regel in der Einheit des Parameters. Wird er überschritten (bzw. unterschritten), entsteht ein Vorschlag. | Abhängig von: Ohne Wirkung, wenn „Bestehende Schwellwerte nutzen“ aktiv ist |
-| Absolute Änderung | Vorschlag, wenn sich der Wert seit der letzten Bewertung um mindestens diesen Betrag (Einheit des Parameters) ändert. | Bereich: ≥ 0 |
-| Relative Änderung | Vorschlag, wenn sich der Wert um mindestens diesen Prozentsatz ändert. | Bereich: ≥ 0 % |
+| Schwellwert | Zusätzlicher individueller Grenzwert in der angezeigten Einheit. Leer = kein zusätzlicher Grenzwert; bestehende Schwellwerte wirken bei aktivem Häkchen weiterhin. | – |
+| Absolute Änderung | Vorschlag, wenn sich der Wert gegenüber dem letzten bewertungsrelevanten Stand um mindestens diesen Betrag (Einheit des Parameters) ändert. 0 = deaktiviert. | Bereich: ≥ 0 |
+| Relative Änderung | Vorschlag, wenn sich der Wert um mindestens diesen Prozentsatz ändert. 0 = deaktiviert. | Bereich: ≥ 0 % |
 | Hysterese | Abstand unter (bzw. über) dem Schwellwert, der erst unterschritten werden muss, bevor erneut ein Vorschlag entsteht. Verhindert ständige Vorschläge bei schwankenden Werten. | Bereich: ≥ 0 |
-| Bestehende Schwellwerte nutzen | Verwendet die Pegel-Schwellwerte aus der Pegel-Konfiguration statt eines eigenen Werts. | – |
-| Pegel-ID | Optional: Regel nur für einen bestimmten Pegel. Leer = alle Pegel im Gebiet. | – |
+| Bestehende Schwellwerte nutzen | Übernimmt die aktuell konfigurierten Wetter- beziehungsweise pegelbezogenen Schwellwerte zusätzlich zu einem optionalen individuellen Grenzwert. Fehlende Werte werden angezeigt. | – |
+| Pegel | Optional aus den verfügbaren Messstationen wählen. Alle Pegel = alle passenden Messstationen. Ein derzeit nicht verfügbarer gespeicherter Pegel bleibt ausgewählt. | – |
 | Pegeltrend auswerten | Berücksichtigt steigenden/fallenden Trend des Pegels zusätzlich zum Wert. | – |
 | Regel entfernen | Entfernt die Bewertungsregel. | – |
 | Bewertungsregel hinzufügen | Fügt eine neue Wetter-/Pegelregel hinzu. | – |
-| Einsatztyp | Einsatzart, für die regionale Wetter-/Pegeldaten bei Vorschlägen herangezogen werden. | – |
-| Datenart für den Einsatztyp | Welche Daten (offizielle Warnungen, Wetter, Pegel) für diesen Einsatztyp ausgewertet werden. | – |
+| Einsatztyp | Einsatzart, deren Verknüpfung mit regionalen ETB-Vorschlägen eingeschränkt wird. Ohne Zuordnung bleiben alle räumlich passenden Einsatzstellen berücksichtigt. | – |
+| Datenart für den Einsatztyp | Welche Daten (offizielle Warnungen, Wetter, Pegel) bei diesem Einsatztyp als räumlich passende Verknüpfung im ETB-Vorschlag erscheinen dürfen. Erzeugt oder unterdrückt keine regionalen Vorschläge. | – |
 | Zuordnung entfernen | Entfernt die Einsatztyp-Zuordnung. | – |
 | Einsatztyp hinzufügen | Fügt eine Zuordnung Einsatztyp → Datenarten hinzu. | – |
+| Standardeinstellungen wiederherstellen | Lädt nach Bestätigung die Standardregeln einschließlich Hysterese und setzt Einsatztyp-Zuordnungen lokal zurück. Erst Speichern übernimmt sie. | Abhängig von: Deaktiviert, wenn keine Standardwerte verfügbar sind |
 | Wetter- und Pegelregeln speichern | Speichert die regionalen Wetter- und Pegelregeln. Wirkt sofort beim Klick, ohne „Speichern“. | – |
 
 ## E-Mail

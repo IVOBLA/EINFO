@@ -215,6 +215,15 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.deepEqual(audit.map(a=>[a.actor_id,a.metadata.revision]),[["42",1]]);
       });
       const {createConfigModuleStore}=await import("../services/configModuleStore.mjs");
+      const regionalStore=createConfigModuleStore("regionalEtb");
+      const regionalDefaults=await regionalStore.getDefaults();
+      assert.deepEqual(regionalDefaults.rules.map(r=>r.hysteresis),[5,3,5,5,5,5,0]);
+      const customRegional={...regionalDefaults,maxAgeMinutes:90,rules:regionalDefaults.rules.map(r=>({...r,hysteresis:0}))};
+      await regionalStore.update(()=>customRegional,42);
+      assert.deepEqual(await regionalStore.get(),customRegional);
+      assert.deepEqual(await regionalStore.getDefaults(),regionalDefaults);
+      await regionalStore.update(()=>regionalDefaults,42);
+
       const {chatbotBehavior}=await import("../services/configChatbotBehavior.mjs");
       const initialBehavior=await chatbotBehavior.get();
       assert.equal(initialBehavior.ragTopK,5);

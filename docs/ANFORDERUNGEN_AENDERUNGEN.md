@@ -19,6 +19,16 @@ Datenmodell).
 
 ## 07.12.2026
 
+### ETB-Regelwerk: verständliche Wetter- und Pegelregeln
+
+- **Vorgabe:** Verwendete Schwellwerte und Maßeinheiten anzeigen, sinnvolle Hysterese vorbelegen,
+  Änderungskriterien bei 0 als deaktiviert kennzeichnen, Pegel aus einer Liste auswählen, Standards wiederherstellen.
+- **Umsetzung:** Vorschau aus derselben effektiven Wetter-/Pegelkonfiguration wie die Auswertung; zusätzliche
+  Schwellwerte wirken auch bei aktivierten bestehenden Werten. Nicht verfügbare Pegel und fehlende Grenzwerte
+  werden ausdrücklich angezeigt. Gespeicherte Pegel bleiben ausgewählt. Reset lädt Standardwerte lokal und
+  erfordert eine Bestätigung und anschließendes Speichern. Config v35 ändert nur Installer-Standardwerte
+  (Hysterese 5/3/5/5/5/5/0); explizit gespeicherte Regeln bleiben unverändert.
+
 ### Geschäftsbuch: Auszeichnung ohne doppelte Eingabe
 
 - **Vorgabe:** „Ergeht an“ deckt die Weiterleitung ab; kein separates Eingabefeld für die Auszeichnung.

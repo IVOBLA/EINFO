@@ -506,16 +506,27 @@ export function resetPegelDbCache() {
   state.catchAt = 0; state.catchKey = ""; state.catchments = {};
 }
 
+function etbGauges(cfg){
+  if(!cfg.enabled||state.disabled)return [];
+  return state.gauges.filter(g=>cfg.source.includes(g.source)&&!state.sources[g.source]?.error);
+}
+function etbGaugeThresholds(g,metric){
+  return g.thresholds?.basis===metric?Object.values(g.thresholds.values).filter(Number.isFinite):[];
+}
+export async function readPegelEtbRuleOptions(){
+  const cfg=await getPegelConfig();
+  return etbGauges(cfg).map(g=>({key:String(g.id),station:String(g.stationId??g.id),
+    name:g.name,water:g.water,provider:g.source,
+    thresholds:Object.fromEntries(["level","flow"].map(metric=>[metric,etbGaugeThresholds(g,metric)]))}));
+}
 export async function readPegelEtbObservations(){
   const cfg=await getPegelConfig();
-  if(!cfg.enabled||state.disabled)return [];
-  return state.gauges.filter(g=>cfg.source.includes(g.source)&&!state.sources[g.source]?.error)
+  return etbGauges(cfg)
     .flatMap(g=>["level","flow"].filter(metric=>Number.isFinite(g[metric])).map(metric=>{
       const trend=metric==="level"?trendOf(state.history[g.id],cfg.trend):flowTrendOf(state.history[g.id],cfg.trend);
-      const th=g.thresholds;
       return {source:"pegel",metric,station:String(g.stationId??g.id),key:String(g.id),name:g.name,water:g.water,
         provider:g.source,value:g[metric],observedAt:g.time,unit:metric==="level"?"cm":"m³/s",
-        thresholds:th?.basis===metric?Object.values(th.values).filter(Number.isFinite):[],
+        thresholds:etbGaugeThresholds(g,metric),
         trend,point:[g.lon,g.lat],area:[]};
     }));
 }

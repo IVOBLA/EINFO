@@ -38,6 +38,15 @@ export function createConfigModuleStore(module,{read=withConfigDbClient,transact
   if(!supported.has(module))throw new Error("Unbekanntes Config-Modul");
   async function load(client){return (await loadModules(client,[module]))[module];}
   async function get(){return (await getConfigModules([module],{read}))[module];}
+  async function getDefaults(){
+    try {
+      const settings=await read(async client=>(await client.query({
+        name:"config-module-default-v1",text:"SELECT settings FROM public.module_defaults WHERE module=$1",values:[module]
+      })).rows[0]?.settings);
+      if(!validSettings(module,settings))throw unavailable(module);
+      return settings;
+    } catch(err){if(err?.code==="EINFO_DATABASE_UNAVAILABLE")throw err;throw unavailable(module,err);}
+  }
   async function update(transform,actor){
     actor=actorId(actor);
     try{const result=await transaction(async client=>{
@@ -63,5 +72,5 @@ export function createConfigModuleStore(module,{read=withConfigDbClient,transact
       throw unavailable(module,err);
     }
   }
-  return Object.freeze({get,update});
+  return Object.freeze({get,getDefaults,update});
 }

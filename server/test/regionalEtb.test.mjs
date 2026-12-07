@@ -7,7 +7,7 @@ import {randomUUID} from "node:crypto";
 import {evaluateRegionalChange,currentRegionalItems,regionalDescription} from "../services/regionalEtbEvaluation.mjs";
 import {regionalIncidentLinks,createRegionalEtbService} from "../services/regionalEtbService.mjs";
 import {validateRegionalEtbRules} from "../services/regionalEtbRules.mjs";
-import {regionalForecastWindows} from "../services/weather/weatherEtbObservations.js";
+import {regionalForecastWindows,weatherEtbRuleOptions,weatherEtbThreshold} from "../services/weather/weatherEtbObservations.js";
 import {sqlEtbFixture} from "./fixtures/etbSql.mjs";
 
 const now=Date.parse("2026-12-07T10:00:00Z");
@@ -47,6 +47,35 @@ test("source failure and stale data cannot cancel official warnings or clear gau
     assert.deepEqual(result.last.warnings,first.last.warnings);
   }
   assert.deepEqual(currentRegionalItems(warningInput([],now-3600001),policy,now),[]);
+});
+
+test("weather rule metadata uses exactly the effective configured parameter thresholds",()=>{
+  const cfg={enabled:true,datasets:{measured:{enabled:true},nowcast:{enabled:true},forecast:{enabled:false}},
+    providers:{measured:"geosphere",nowcast:"geosphere",forecast:"none"},
+    thresholds:{precip24hMm:47,precip3hMm:0,precip48hMm:65,gustKmh:88}};
+  assert.deepEqual(weatherEtbRuleOptions(cfg),{
+    "measured.precip24h":{threshold:47,enabled:true},
+    "nowcast.precip3h":{threshold:0,enabled:true},
+    "forecast.precip48h":{threshold:65,enabled:false},
+    "nowcast.gustMax":{threshold:88,enabled:true},
+    "forecast.gustMax":{threshold:88,enabled:false},
+  });
+  assert.equal(weatherEtbThreshold(cfg,"measured","precip1h"),null);
+  assert.equal(weatherEtbThreshold(cfg,"measured","wind"),null);
+  assert.equal(weatherEtbThreshold({...cfg,thresholds:{}},"forecast","gustMax"),null);
+});
+
+test("configured and optional thresholds apply together; zero deltas are disabled",()=>{
+  const gauge={key:"source:a",station:"a",source:"pegel",metric:"level",provider:"test",name:"Pegel",unit:"cm",
+    thresholds:[100],observedAt:iso(now),value:99};
+  const p={...policy,rules:[{...rule,station:"source:a",threshold:120,absolute:0,relative:0}]};
+  const first=evalAt({metrics:[gauge]},null,now,p);
+  const second=evalAt({metrics:[{...gauge,value:101,observedAt:iso(now+1)}]},first.last,now+1,p);
+  assert.equal(second.changes[0].kind,"worse");
+  const third=evalAt({metrics:[{...gauge,value:110,observedAt:iso(now+2)}]},second.last,now+2,p);
+  assert.deepEqual(third.changes,[]);
+  assert.equal(evalAt({metrics:[{...gauge,value:121,observedAt:iso(now+3)}]},third.last,now+3,p).changes[0].kind,"worse");
+  assert.deepEqual(evalAt({metrics:[{...gauge,value:110}]},null,now,{...p,rules:[{...p.rules[0],useConfigured:false}]}).changes,[]);
 });
 
 test("gauge thresholds use hysteresis, while identical samples and other stations are ignored",()=>{
