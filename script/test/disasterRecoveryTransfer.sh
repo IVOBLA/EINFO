@@ -6,7 +6,16 @@ set -euo pipefail
 local_api=http://127.0.0.1:4040/api/admin/backup
 remote="$EINFO_TRANSFER_TEST_DIR/einfo-restored"
 mkdir -m 700 "$remote"
-api() { curl -fsS -b "$EINFO_RECOVERY_TEST_COOKIE" "$@"; }
+api() {
+  local response status endpoint="${@: -1}"
+  response="$(curl --fail-with-body -sS -b "$EINFO_RECOVERY_TEST_COOKIE" "$@")" || {
+    status=$?
+    printf 'Recovery-Sicherung: Anfrage an %s fehlgeschlagen.\n' "${endpoint#"$local_api"}" >&2
+    jq -c '{error,code}' <<< "$response" >&2 || true
+    return "$status"
+  }
+  printf '%s\n' "$response"
+}
 settings="$(jq -nc --arg target "$remote" --arg user "$USER" '{external:{host:"127.0.0.1",port:22222,user:$user,remoteDir:$target,gpgEnabled:false}}')"
 api -X PUT -H 'Content-Type: application/json' -d "$settings" "$local_api/config" >/dev/null
 api -X POST "$local_api/external/ssh/key" | jq -er '.identity.publicKey' >> "$EINFO_TRANSFER_TEST_DIR/authorized_keys"
