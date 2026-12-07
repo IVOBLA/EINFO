@@ -104,6 +104,19 @@ export function createConfigMailboxStore({transaction=configTransaction,coreRead
       return updated.index_revision;
     }).then(revision=>{idx.revision=revision;idx.pending.clear();idx.receipts.clear();});
   }
+  async function deleteMessages(role,idx,folder,ids,actor){
+    validRole(role);
+    return coreWrite(async c=>{
+      const updated=await c.query(`UPDATE public.mailbox_state SET index_revision=index_revision+1
+        WHERE role_key=$1 AND index_revision=$2`,[role,idx.revision]);
+      if(!updated.rowCount)throw fail("Postfach wurde gleichzeitig geändert",409);
+      const deleted=await c.query(`DELETE FROM public.mailbox_messages
+        WHERE role_key=$1 AND metadata->>'folder'=$2 AND id=ANY($3::uuid[])`,[role,folder,ids]);
+      if(deleted.rowCount!==ids.length)throw fail("Nachrichtenauswahl ist nicht mehr aktuell",409);
+      await c.query(`INSERT INTO public.mailbox_deletion_audit(role_key,actor_id,folder,message_ids)
+        VALUES($1,$2,$3,$4)`,[role,actor,folder,ids]);
+    });
+  }
   async function readBodies(role,ids){
     validRole(role);
     if(!Array.isArray(ids)||ids.some(id=>!uuidPattern.test(id)))throw fail("Nachricht nicht gefunden",404);
@@ -146,5 +159,5 @@ export function createConfigMailboxStore({transaction=configTransaction,coreRead
       JOIN public.mailbox_messages b ON b.id=a.message_id WHERE b.role_key=$1 AND b.id=$2`,[role,id])).rows.map(r=>r.ordinal)));
   }
   const allRoles=()=>coreRead(async c=>(await c.query("SELECT role_key FROM public.mailbox_state")).rows.map(r=>r.role_key));
-  return Object.freeze({getConfig,saveConfig,readIndex,writeIndex,readBody,readBodies,readAttachment,readAttachments,availableAttachments,hasReceipt,allRoles});
+  return Object.freeze({getConfig,saveConfig,readIndex,writeIndex,deleteMessages,readBody,readBodies,readAttachment,readAttachments,availableAttachments,hasReceipt,allRoles});
 }

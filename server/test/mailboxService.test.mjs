@@ -8,7 +8,8 @@ import { simpleParser } from "mailparser";
 import {
   createMailboxService, sanitizeMailboxConfig, publicMailboxConfig, parseRecipients, buildProtocolPayload, INTERNAL_HEADER,
 } from "../services/mailboxService.js";
-import { canAccessMailbox } from "../routes/mailboxRoutes.js";
+import express from "express";
+import { canAccessMailbox,createMailboxRoutes } from "../routes/mailboxRoutes.js";
 
 const raw = ({ id, from = "Leitstelle <lst@feuerwehr.at>", to = "s2@stab.at", subject = "Lage", text = "Text", inReplyTo, date = "Mon, 30 Nov 2026 10:00:00 +0100", attach }) => {
   const h = [`From: ${from}`, `To: ${to}`, `Subject: ${subject}`, `Date: ${date}`, `Message-ID: <${id}>`];
@@ -22,7 +23,7 @@ const raw = ({ id, from = "Leitstelle <lst@feuerwehr.at>", to = "s2@stab.at", su
 
 /** Fake-IMAP-Server: Nachrichten je UID, uidValidity fest */
 function fakeImap() {
-  const server = { uidValidity: 7, messages: [], appended: [], moved: [], deleted: [], connects: 0, fullFetches: 0 };
+  const server = { uidValidity: 7, messages: [], appended: [], moved: [], moveCalls:0, deleted: [], connects: 0, fullFetches: 0 };
   const factory = () => ({
     mailbox: null,
     async connect() { server.connects++; },
@@ -37,7 +38,7 @@ function fakeImap() {
       }
     },
     async fetchOne(uid) { server.fullFetches++; const m = server.messages.find((x) => String(x.uid) === String(uid)); return m && { uid: m.uid, source: m.source }; },
-    async messageMove(uid, folder) { server.moved.push({ uid: Number(uid), folder }); },
+    async messageMove(uid, folder) { server.moveCalls++;for(const value of [uid].flat())server.moved.push({ uid: Number(value), folder }); },
     async messageDelete(uid) { server.deleted.push(Number(uid)); },
     async list() { return [{ path: "INBOX.Sent", name: "Sent", specialUse: "\\Sent" }, { path: "INBOX.Trash", name: "Trash", specialUse: "\\Trash" }]; },
     async append(folder, data) { server.appended.push({ folder, size: data.length }); },
@@ -68,6 +69,9 @@ function memoryStore(){
       idx.revision++;
       indexes.set(role,structuredClone({...rest,revision:idx.revision}));
       pending.clear();
+    },
+    async deleteMessages(role,idx,folder,ids){
+      await this.writeIndex(role,{...idx,messages:idx.messages.filter(m=>m.folder!==folder||!ids.includes(m.id))});
     },
     async readBody(role,id){const item=bodies.get(key(role,id));if(!item)throw Error("Nachricht nicht gefunden");return structuredClone(item.body);},
     async readAttachment(role,id,n){const value=bodies.get(key(role,id))?.attachments.get(n);if(!value)throw Error("Anhang nicht gefunden");return Buffer.from(value);},
@@ -459,4 +463,59 @@ test("IMAP resumes at the first uncommitted UID after an interruption and servic
     assert.equal((await reopened.attachment("S2",second.id,0)).content.toString(),"%PDF-1.4 test");
     assert.equal((await store.readIndex("S2")).lastUid,3);
   }finally{reopened.stop();}
+});
+
+test("batch deletion is folder scoped, includes hidden messages, and makes one IMAP move",async()=>{
+  const store=memoryStore(),{svc,imap,protocol}=setup({store});
+  let batches=0;
+  const original=store.deleteMessages;
+  store.deleteMessages=async function(...args){batches++;return original.apply(this,args);};
+  try{
+    await svc.saveConfig({mailboxes:{S2,MS:S2}});
+    imap.add(raw({id:"one@test.invalid",subject:"First"}));
+    imap.add(raw({id:"two@test.invalid",subject:"Second"}));
+    imap.add(raw({id:"three@test.invalid",subject:"Third"}));
+    await svc.poll("S2");
+    const {items,folderIds}=await svc.list("S2",{limit:1});
+    assert.equal(items.length,1);
+    assert.equal(folderIds.length,3);
+    const {message:sent}=await svc.send("S2",{to:"x@y.at",subject:"Sent",text:"body"});
+    await svc.logToProtocol("S2",items[0].id,{infoTyp:"Information"},{cookie:"test",scope:TEST_SCOPE});
+    await assert.rejects(svc.removeMany("MS",{folder:"inbox",ids:folderIds},"42"),{status:409});
+    await assert.rejects(svc.removeMany("S2",{folder:"inbox",ids:[sent.id]},"42"),{status:409});
+    await assert.rejects(svc.removeMany("S2",{folder:"inbox",all:true,ids:[items[0].id]},"42"),{status:409});
+    assert.equal(batches,0);
+
+    const deleted=await svc.removeMany("S2",{folder:"inbox",all:true,ids:folderIds},"42");
+    assert.deepEqual(deleted,{ok:true,ids:folderIds,unread:0,server:"Papierkorb"});
+    assert.equal(batches,1);
+    assert.equal(imap.server.moveCalls,1);
+    assert.deepEqual(imap.server.moved.map(m=>m.uid),[1,2,3]);
+    assert.equal((await svc.list("S2")).folderIds.length,0);
+    assert.equal(protocol.length,1);
+    const sentDeletion=await svc.removeMany("S2",{folder:"sent",ids:[sent.id]},"42");
+    assert.equal(sentDeletion.server,null);
+    assert.equal(imap.server.moveCalls,1);
+    assert.equal((await svc.list("S2",{folder:"sent"})).folderIds.length,0);
+  }finally{svc.stop();}
+});
+
+test("batch endpoint enforces mailbox authorization before passing the folder and user to the service",async(t)=>{
+  const app=express(),calls=[];
+  app.use((req,_res,next)=>{
+    req.user={id:42,role:"S2",roles:["S2"]};
+    next();
+  });
+  const service={reload:async()=>{},mailboxIds:()=>["S2","S3"],
+    removeMany:async(...args)=>{calls.push(args);return {ok:true};}};
+  app.use("/api/mailbox",createMailboxRoutes({service}));
+  const server=await new Promise(resolve=>{const listening=app.listen(0,"127.0.0.1",()=>resolve(listening));});
+  t.after(()=>server.close());
+  const body={folder:"sent",ids:[randomUUID()],all:true};
+  const request=role=>fetch(`http://127.0.0.1:${server.address().port}/api/mailbox/${role}/messages/delete`,{
+    method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
+  });
+  assert.equal((await request("S3")).status,403);
+  assert.equal((await request("S2")).status,200);
+  assert.deepEqual(calls,[["S2",body,"42"]]);
 });

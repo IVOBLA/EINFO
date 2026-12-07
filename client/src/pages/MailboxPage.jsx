@@ -13,6 +13,7 @@ import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RichTextEditor from "../components/RichTextEditor.jsx";
 import { contactsList } from "../api";
+import {mailDeletionPrompt,toggleMailSelection} from "../utils/mailboxSelection.mjs";
 
 const INFOTYPES = [["Information", "Info"], ["Auftrag", "Auftrag"], ["Lagemeldung", "Lage"]];
 
@@ -365,7 +366,11 @@ export default function MailboxPage() {
   const [boxes, setBoxes] = useState(null);
   const [role, setRole] = useState(() => { try { return localStorage.getItem("einfo.mailbox.role") || ""; } catch { return ""; } });
   const [folder, setFolder] = useState("inbox");
-  const [list, setList] = useState({ items: [], unread: 0 });
+  const [list, setList] = useState({ items: [], folderIds: [], unread: 0 });
+  const [selection,setSelection]=useState(()=>new Set());
+  const selectionAnchor=useRef(null);
+  const [deleting,setDeleting]=useState(false);
+  const openSeq=useRef(0);
   const [sel, setSel] = useState(null);       // ausgewählte Nachricht (voll)
   const [compose, setCompose] = useState(null);
   const pendingAttachment=useRef(new URLSearchParams(window.location.hash.split("?")[1] || "").get("attach"));
@@ -377,6 +382,12 @@ export default function MailboxPage() {
   queryRef.current = query;
   const roleRef = useRef(role);
   roleRef.current = role;
+  const folderKey=role+":"+folder;
+  const folderKeyRef=useRef(folderKey);
+  folderKeyRef.current=folderKey;
+  const isCurrentFolder=list.folderKey===folderKey;
+  const folderIds=isCurrentFolder?list.folderIds:[];
+  const allSelected=folderIds.length>0&&selection.size===folderIds.length;
 
   const box = useMemo(() => boxes?.find((b) => b.role === role) || null, [boxes, role]);
   const shownItems = useMemo(() => {
@@ -397,17 +408,20 @@ export default function MailboxPage() {
 
   const listSeqRef = useRef(0);               // laufende Nummer der Listen-Anfragen
   const loadList = useCallback(async () => {
-    if (!roleRef.current) return;
+    if (!role) return;
     const seq = ++listSeqRef.current;
     try {
       const q = queryRef.current.trim();
-      const d = await api(`/api/mailbox/${roleRef.current}/messages?folder=${folder}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
+      const d = await api(`/api/mailbox/${role}/messages?folder=${folder}${q ? `&q=${encodeURIComponent(q)}` : ""}`);
       // Nur die Antwort der zuletzt gestarteten Anfrage übernehmen: eine ältere, langsamere
       // Antwort (andere Suche, anderes Postfach/Ordner) darf das aktuelle Ergebnis nicht überschreiben.
-      if (seq !== listSeqRef.current) return;
-      setList({ items: d.items, unread: d.unread,operationalScope:d.operationalScope });
-    } catch (e) { if (seq === listSeqRef.current) setErr(e.message); }
-  }, [folder]);
+      if (seq !== listSeqRef.current||folderKey!==folderKeyRef.current) return;
+      const folderIds=d.folderIds??d.items.map(m=>m.id);
+      setList({items:d.items,folderIds,unread:d.unread,operationalScope:d.operationalScope,folderKey});
+      const available=new Set(folderIds);
+      setSelection(selected=>new Set([...selected].filter(id=>available.has(id))));
+    } catch (e) { if (seq === listSeqRef.current&&folderKey===folderKeyRef.current) setErr(e.message); }
+  }, [role,folder,folderKey]);
 
   useEffect(() => { loadBoxes(); }, [loadBoxes]);
   // Suche: kurz nach der letzten Eingabe am Server über alle aufbewahrten Nachrichten suchen
@@ -417,6 +431,9 @@ export default function MailboxPage() {
   }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     try { if (role) localStorage.setItem("einfo.mailbox.role", role); } catch { /* privat */ }
+    openSeq.current++;
+    selectionAnchor.current=null;
+    setSelection(new Set());
     setSel(null); setCompose(null); loadList();
   }, [role, folder, loadList]);
 
@@ -446,12 +463,14 @@ export default function MailboxPage() {
   }, [loadList,user,authEpoch]);
 
   const open = async (m) => {
+    const seq=++openSeq.current;
     setCompose(null); setErr("");
     try {
       const d = await api(`/api/mailbox/${role}/messages/${m.id}`);
+      if(seq!==openSeq.current||folderKey!==folderKeyRef.current)return;
       setSel(d.message);
       if (!m.seen) loadList();
-    } catch (e) { setErr(e.message); }
+    } catch (e) { if(seq===openSeq.current&&folderKey===folderKeyRef.current)setErr(e.message); }
   };
 
   const refresh = async () => {
@@ -464,24 +483,50 @@ export default function MailboxPage() {
     finally { setLoading(false); }
   };
 
-  const remove = async (m) => {
-    const pending = m.status === "pending";
-    const q = pending
-      ? "Diese Mail wurde noch nicht versendet (wartet auf Bestätigung). Zurückziehen und löschen?\nDer Protokolleintrag bleibt bestehen."
-      : `Nachricht „${m.subject || "(kein Betreff)"}“ löschen?${m.folder === "inbox" ? "\nSie wird auch am Mailserver in den Papierkorb verschoben." : ""}`;
-    if (!window.confirm(q)) return;
-    setErr(""); setMsg("");
-    try {
-      const r = await api(`/api/mailbox/${role}/messages/${m.id}`, { method: "DELETE" });
-      setSel(null);
-      // r.server: "Papierkorb" | "gelöscht" | "nicht möglich: …" | null (gesendete/wartende Mail nur lokal)
-      if (typeof r.server === "string" && r.server.startsWith("nicht möglich")) {
-        setErr(`In EINFO gelöscht, am Mailserver aber ${r.server} – die Mail liegt dort noch.`);
-      } else {
-        setMsg(r.server === "Papierkorb" ? "Gelöscht (am Mailserver in den Papierkorb verschoben)." : "Gelöscht.");
+  const deleteConfirmed=async(m,ids,all=false)=>{
+    if(deleting)return;
+    setDeleting(true);setErr("");setMsg("");
+    try{
+      const url=`/api/mailbox/${role}/messages`;
+      const r=m?await api(`${url}/${m.id}`,{method:"DELETE"}):
+        await api(`${url}/delete`,{method:"POST",body:JSON.stringify({folder,ids,all})});
+      if(folderKey!==folderKeyRef.current)return;
+      const deleted=new Set(r.ids??ids);
+      ++listSeqRef.current;
+      ++openSeq.current;
+      setSel(opened=>deleted.has(opened?.id)?null:opened);
+      setList(previous=>({...previous,items:previous.items.filter(item=>!deleted.has(item.id)),
+        folderIds:previous.folderIds.filter(id=>!deleted.has(id)),unread:r.unread??previous.unread}));
+      setSelection(selected=>new Set([...selected].filter(id=>!deleted.has(id))));
+      selectionAnchor.current=null;
+      const count=deleted.size===1?"1 E-Mail":deleted.size+" E-Mails";
+      if(r.server?.startsWith("nicht möglich")){
+        setErr(`${count} in EINFO gelöscht. Löschen am Mailserver ${r.server}.`);
+      }else{
+        setMsg(`${count} gelöscht${r.server==="Papierkorb"?" (am Mailserver in den Papierkorb verschoben)":""}.`);
       }
-      loadList();
-    } catch (e) { setErr(e.message); }
+      await loadList();
+    }catch(error){
+      if(folderKey===folderKeyRef.current){
+        setErr(error.message);
+        if(error.status===409)await loadList();
+      }
+    }finally{setDeleting(false);}
+  };
+  const remove=m=>{
+    const question=m.status==="pending"
+      ?"Diese Mail wurde noch nicht versendet (wartet auf Bestätigung). Zurückziehen und löschen?\nDer Protokolleintrag bleibt bestehen."
+      :`Nachricht „${m.subject||"(kein Betreff)"}“ löschen?${m.folder==="inbox"?"\nSie wird auch am Mailserver in den Papierkorb verschoben.":""}`;
+    if(window.confirm(question))void deleteConfirmed(m,[m.id]);
+  };
+  const bulkRemove=all=>{
+    const ids=all?folderIds:[...selection];
+    if(ids.length&&window.confirm(mailDeletionPrompt({all,folder,role,count:ids.length})))void deleteConfirmed(null,ids,all);
+  };
+  const choose=(event,id)=>{
+    const anchor=selectionAnchor.current,checked=event.currentTarget.checked,shift=event.nativeEvent.shiftKey;
+    selectionAnchor.current=id;
+    setSelection(selected=>toggleMailSelection(selected,shownItems.map(m=>m.id),{id,anchor,checked,shift}));
   };
 
   const reply = (m) => {
@@ -545,12 +590,32 @@ export default function MailboxPage() {
       )}
 
       <div className="grid min-h-0 flex-1 gap-2 md:grid-cols-[minmax(260px,38%)_1fr]">
-        <ul className="min-h-0 overflow-auto rounded border bg-white">
+        <div className="flex min-h-0 flex-col overflow-hidden rounded border bg-white">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b bg-slate-50 px-2 py-1 text-xs">
+            <label className="flex items-center gap-1">
+              <input type="checkbox" checked={allSelected} disabled={deleting||!folderIds.length}
+                ref={el=>{if(el)el.indeterminate=!allSelected&&selection.size>0;}}
+                onChange={event=>{selectionAnchor.current=null;setSelection(new Set(event.currentTarget.checked?folderIds:[]));}} />
+              Alle auswählen
+            </label>
+            <span className="text-slate-600" aria-live="polite">{selection.size} ausgewählt · {folderIds.length} gesamt</span>
+            <button type="button" className="underline disabled:opacity-40" disabled={deleting||!selection.size}
+              onClick={()=>{selectionAnchor.current=null;setSelection(new Set());}}>Auswahl aufheben</button>
+            <button type="button" className="text-red-700 underline disabled:opacity-40" disabled={deleting||!selection.size}
+              onClick={()=>bulkRemove(false)}>Ausgewählte löschen</button>
+            <button type="button" className="text-red-700 underline disabled:opacity-40" disabled={deleting||!folderIds.length}
+              onClick={()=>bulkRemove(true)}>Alle löschen</button>
+          </div>
+          <ul className="min-h-0 overflow-auto">
           {!shownItems.length && <li className="p-3 text-sm text-gray-500">{list.items.length ? "Keine Treffer für die Suche." : "Keine Nachrichten."}</li>}
-          {shownItems.map((m) => (
-            <li key={m.id}>
-              <button type="button" onClick={() => open(m)}
-                className={`block w-full border-b px-3 py-2 text-left text-sm hover:bg-blue-50 ${sel?.id === m.id ? "bg-blue-100" : ""} ${!m.seen ? "font-semibold" : ""}`}>
+          {isCurrentFolder&&shownItems.map((m) => (
+            <li key={m.id} className={`flex items-stretch border-b ${selection.has(m.id)?"bg-amber-50":""}`}>
+              <label className="flex shrink-0 items-center pl-2 pr-1">
+                <input type="checkbox" aria-label={`E-Mail auswählen: ${m.subject||"(kein Betreff)"}`}
+                  checked={selection.has(m.id)} disabled={deleting} onChange={event=>choose(event,m.id)} />
+              </label>
+              <button type="button" onClick={() => open(m)} disabled={deleting} aria-current={sel?.id===m.id?"true":undefined}
+                className={`block min-w-0 flex-1 px-2 py-2 text-left text-sm hover:bg-blue-50 ${sel?.id === m.id ? "bg-blue-100" : ""} ${!m.seen ? "font-semibold" : ""}`}>
                 <div className="flex items-center gap-2">
                   <span className="truncate">{folder === "sent" ? `An: ${(m.to || []).map((a) => a.name || a.address).join(", ")}` : (m.from?.name || m.from?.address)}</span>
                   <span className="ml-auto shrink-0 text-xs text-gray-500">{fmtDate(m.date)}</span>
@@ -564,7 +629,8 @@ export default function MailboxPage() {
               </button>
             </li>
           ))}
-        </ul>
+          </ul>
+        </div>
 
         <div className="min-h-0 overflow-auto">
           {compose && box && (
@@ -589,7 +655,7 @@ export default function MailboxPage() {
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {box?.canSend && sel.status !== "pending" && <button type="button" className="rounded border px-3 py-1" onClick={() => reply(sel)}>Antworten</button>}
-                <button type="button" className="rounded border border-red-300 px-3 py-1 text-red-700 hover:bg-red-50" onClick={() => remove(sel)}>
+                <button type="button" className="rounded border border-red-300 px-3 py-1 text-red-700 hover:bg-red-50" onClick={() => remove(sel)} disabled={deleting}>
                   {sel.status === "pending" ? "Zurückziehen" : "Löschen"}
                 </button>
                 <LogToProtocol role={role} m={sel} onDone={async (nr,protocolScope) => { setMsg(`Als Protokoll Nr. ${nr} eingetragen.`); await loadList(); setSel((s) => ({ ...s, protocolNr: nr,protocolScope })); }} />

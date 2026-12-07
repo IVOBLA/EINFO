@@ -311,6 +311,10 @@ export function migrationsForRole(role) {
     version:32, description:"Keep mail configuration only",
     async up(client){await client.query(await readFile(new URL("./migrations/config-032.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:21, description:"Audit mailbox message deletion",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-021.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

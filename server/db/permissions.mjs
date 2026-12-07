@@ -11,6 +11,7 @@ function identifier(value) {
 
 const grants = {
   core: [
+    ["SELECT, INSERT", "public.mailbox_deletion_audit"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.mailbox_state, public.mailbox_messages, public.mailbox_receipts, public.mailbox_attachments, public.mail_inbox_messages, public.mail_inbox_payloads, public.mail_filed_payloads"],
     ["SELECT, INSERT, UPDATE", "public.einfo_etb, public.einfo_etb_candidates"],
     // Scope pointer, counters and operative current state. History remains

@@ -118,8 +118,13 @@ export function createMailboxRoutes({ service, files = null }) {
     res.json({ ok: true, template: service.template(req.params.role) });
   });
 
+  router.post("/:role/messages/delete", async (req, res) => {
+    try { res.json(await service.removeMany(req.params.role,req.body,String(req.user.id))); }
+    catch (e) { sendError(res,e,"Sammellöschung fehlgeschlagen"); }
+  });
+
   router.delete("/:role/messages/:id", async (req, res) => {
-    try { res.json(await service.remove(req.params.role, req.params.id)); }
+    try { res.json(await service.remove(req.params.role, req.params.id,String(req.user.id))); }
     catch (e) { sendError(res, e, "Löschen fehlgeschlagen"); }
   });
 

@@ -131,6 +131,7 @@ export function publicMailboxConfig(cfg) {
   return { ...cfg, mailboxes };
 }
 
+const imapSourceKey=imap=>crypto.createHash("sha256").update(JSON.stringify([imap.host,imap.port,imap.user,imap.mailbox])).digest("hex");
 const imapReady = (mb) => !!(mb?.enabled && mb.imap?.host && mb.imap?.user && mb.imap?.pass);
 // Rückfälle: SMTP-Server leer = IMAP-Server; Absender leer = IMAP-Benutzer, wenn er eine Adresse ist
 const fromAddress = (mb) => mb?.address || (/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(mb?.imap?.user || "") ? mb.imap.user : "");
@@ -423,7 +424,7 @@ export function createMailboxService({
           const idx = await readIndex(roleId);
           const box = client.mailbox || {};
           const uidNext = Number(box.uidNext) || 1;
-          const sourceKey=crypto.createHash("sha256").update(JSON.stringify([mb.imap.host,mb.imap.port,mb.imap.user,mb.imap.mailbox])).digest("hex");
+          const sourceKey=imapSourceKey(mb.imap);
           if (idx.sourceKey !== sourceKey || String(idx.uidValidity) !== String(box.uidValidity)) {
             idx.sourceKey=sourceKey;
             idx.uidValidity=String(box.uidValidity);
@@ -539,14 +540,14 @@ export function createMailboxService({
     const idx = await readIndex(roleId);
     // Suche über ALLE aufbewahrten Nachrichten (nicht nur die angezeigten neuesten 200) – Codex #843
     const terms = String(q || "").toLowerCase().split(/\s+/).filter(Boolean).slice(0, 10);
-    const items = idx.messages
-      .filter((m) => m.folder === folder)
+    const folderMessages=idx.messages.filter(m=>m.folder===folder);
+    const items = folderMessages
       .filter((m) => !terms.length || terms.every((t) => searchText(m).includes(t)))
       .sort((a, b) => (b.date || "").localeCompare(a.date || ""))
       .slice(0, Math.max(1, Math.min(1000, limit)));
     const unread = idx.messages.filter((m) => m.folder === "inbox" && !m.seen).length;
     const scope=await operationalScope();
-    return {items:items.map(m=>visibleMessage(m,scope)),unread,operationalScope:scope};
+    return {items:items.map(m=>visibleMessage(m,scope)),folderIds:folderMessages.map(m=>m.id),unread,operationalScope:scope};
   }
   async function get(roleId, id, { markSeen = true } = {}) {
     return withLock(roleId, async () => {
@@ -772,39 +773,62 @@ export function createMailboxService({
   }
 
   // ---- Löschen ------------------------------------------------------------------------------
-  /** Nachricht löschen: lokal; Eingang zusätzlich am Mailserver (in den Papierkorb, sonst endgültig) */
-  async function remove(roleId, id) {
-    const mb = getConfig().mailboxes[roleId];
-    const m = await withLock(roleId, async () => {
-      const idx = await readIndex(roleId);
-      const found = idx.messages.find((x) => x.id === id);
-      if (!found) throw Object.assign(new Error("Nachricht nicht gefunden"), { status: 404 });
-      idx.messages = idx.messages.filter((x) => x.id !== id);
-      await writeIndex(roleId, idx);
-      return { ...found, idxValidity: idx.uidValidity };
+  async function deleteFromImap(roleId,mb,idx,messages){
+    const inbox=messages.filter(m=>m.folder==="inbox"&&m.uid);
+    if(!inbox.length||!imapReady(mb))return null;
+    const source=imapSourceKey(mb.imap);
+    const uids=inbox.filter(m=>m.sourceKey===source&&String(m.uidValidity)===String(idx.uidValidity)).map(m=>m.uid);
+    const skipped=uids.length!==inbox.length;
+    const skippedReason="nicht möglich: Mailquelle oder UID-Gültigkeit hat sich geändert";
+    if(!uids.length)return skippedReason;
+
+    const client=imapClient(mb);
+    try{
+      await client.connect();
+      const lock=await client.getMailboxLock(mb.imap.mailbox||"INBOX");
+      try{
+        if(String(client.mailbox?.uidValidity)!==String(idx.uidValidity))return skippedReason;
+        const boxes=await client.list().catch(()=>[]);
+        const trash=boxes.find(b=>b.specialUse==="\\Trash")?.path
+          ||boxes.find(b=>/^(trash|papierkorb|deleted)/i.test(b.name||""))?.path;
+        const singleOrBatch=uids.length===1?String(uids[0]):uids;
+        const move=trash&&trash!==(mb.imap.mailbox||"INBOX");
+        const result=move?await client.messageMove(singleOrBatch,trash,{uid:true}):await client.messageDelete(singleOrBatch,{uid:true});
+        if(result===false)throw Error("Mailserver hat den Löschvorgang abgelehnt");
+        return skipped?skippedReason:move?"Papierkorb":"gelöscht";
+      }finally{lock.release();}
+    }catch(error){
+      logger.warn?.(`[mailbox] ${roleId}: Löschen am Mailserver: ${error.message}`);
+      return `nicht möglich: ${error.message}`;
+    }finally{try{await client.logout();}catch{/* Verbindung bereits geschlossen */}}
+  }
+
+  async function removeMessages(roleId,{ids,folder=null,all=false,actor}){
+    return withLock(roleId,async()=>{
+      const mb=getConfig().mailboxes[roleId];
+      if(!mb?.enabled)throw Object.assign(Error("Postfach nicht vorhanden"),{status:404});
+      const idx=await readIndex(roleId);
+      const selection=new Set(ids);
+      const inFolder=idx.messages.filter(m=>folder===null||m.folder===folder);
+      const messages=inFolder.filter(m=>selection.has(m.id));
+      if(messages.length!==selection.size||all&&messages.length!==inFolder.length)
+        throw Object.assign(Error(folder===null?"Nachricht nicht gefunden":"Nachrichtenauswahl hat sich geändert. Bitte erneut auswählen."),
+          {status:folder===null?404:409});
+      await store.deleteMessages(roleId,idx,folder??messages[0].folder,ids,actor);
+      const unread=idx.messages.filter(m=>m.folder==="inbox"&&!m.seen&&!selection.has(m.id)).length;
+      const server=await deleteFromImap(roleId,mb,idx,messages);
+      emit("mailbox:changed",{role:roleId});
+      return {ok:true,ids,unread,server};
     });
-    let server = null;
-    if (m.folder === "inbox" && m.uid && imapReady(mb) && String(m.uidValidity || m.idxValidity) === String(m.idxValidity)) {
-      const client = imapClient(mb);
-      try {
-        await client.connect();
-        const lock = await client.getMailboxLock(mb.imap.mailbox || "INBOX");
-        try {
-          const boxes = await client.list().catch(() => []);
-          const trash = boxes.find((b) => b.specialUse === "\\Trash")?.path
-            || boxes.find((b) => /^(trash|papierkorb|deleted)/i.test(b.name || ""))?.path;
-          if (trash && trash !== (mb.imap.mailbox || "INBOX")) { await client.messageMove(String(m.uid), trash, { uid: true }); server = "Papierkorb"; }
-          else { await client.messageDelete(String(m.uid), { uid: true }); server = "gelöscht"; }
-        } finally { lock.release(); }
-      } catch (e) {
-        server = `nicht möglich: ${e.message}`;
-        logger.warn?.(`[mailbox] ${roleId}: Löschen am Mailserver: ${e.message}`);
-      } finally {
-        try { await client.logout(); } catch { /* weg */ }
-      }
-    }
-    emit("mailbox:changed", { role: roleId });
-    return { ok: true, server };
+  }
+
+  const remove=(role,id,actor)=>removeMessages(role,{ids:[id],actor});
+  function removeMany(role,input,actor){
+    const {folder,ids,all=false}=input??{};
+    if(!["inbox","sent"].includes(folder)||typeof all!=="boolean"||!Array.isArray(ids)||ids.length===0||ids.length>2030||
+      new Set(ids).size!==ids.length||ids.some(id=>typeof id!=="string"||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(id)))
+      throw Object.assign(Error("Ungültige Nachrichtenauswahl"),{status:400});
+    return removeMessages(role,{folder,ids,all,actor});
   }
 
   // ---- Ins Protokoll (Knopf) ----------------------------------------------------------
@@ -879,7 +903,7 @@ export function createMailboxService({
   return {
     loadConfig, saveConfig, getConfig, start, stop, poll, pollAll,
     list, get, attachment, send, logToProtocol, getStatus, testImap, internalUser, isAttested, clearProtocolLinks,
-    remove, deliverConfirmed,operationalScope,
+    remove, removeMany, deliverConfirmed,operationalScope,
     template: (id) => (config.mailboxes[id]?.template || null),
     mailboxIds, smtpReady: (id) => configAvailable&&smtpReady(config.mailboxes[id]), reload,invalidateConfig,
   };
