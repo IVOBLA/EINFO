@@ -19,7 +19,7 @@ praktischer Auswirkung.
   Stab/BAWZ, Kachelposition auf der Karte verschieben, Summen je Abschnitt
 * **Einsatzboard unabhängig vom Stab:** Board, Lagekarte und Import laufen auch nach „Einsatz beenden“ weiter
 * **Protokoll:** sortierbare Übersicht, keine doppelten Meldungen, Korrektur durch die Meldestelle bis zum ersten
-  Druck, Betreff und Anmerkungen für das Geschäftsbuch, interne Meldungen
+  Druck, Betreff und automatische Anmerkungen für das Geschäftsbuch, interne Meldungen
 * **Neu: Protokolle (Button P):** Geschäftsbuch nach E-31, Einsatztagebuch (S3) mit Vorschlagseingang,
   Meldungshistorie – jeweils als CSV und Excel
 * **Spracheingabe und Textunterstützung:** Diktat, Audiodateien, Textbausteine, österreichische Wortvorschläge
@@ -113,8 +113,9 @@ praktischer Auswirkung.
 * *Geändert:* Die Meldestelle kann Datum, Zeit, Typ, An/Von, Kanal, Richtung und Information bearbeiten, solange die
   Meldung nicht gedruckt, nicht erledigt und nicht vom LtStb bestätigt ist. Wartet eine Meldung auf die Bestätigung,
   ist nur der Druck gesperrt. Die Priorität bleibt LtStb bzw. S3 vorbehalten.
-* *Neu:* Richtung **intern** für stabsinterne Meldungen; **Betreff** und **Anmerkungen/Auszeichnung** werden für das
-  Geschäftsbuch erfasst.
+* *Neu:* Richtung **intern** für stabsinterne Meldungen; **Betreff** wird für das Geschäftsbuch erfasst.
+  **Anmerkungen** werden automatisch aus Empfängern und Bearbeitungsverantwortlichen übernommen; die doppelte
+  Eingabe entfällt, vorhandene Anmerkungen bleiben erhalten.
 * *Neu:* Beim **Stab hochfahren** wird die **Dienststelle (Geschäftsbuch)** erfasst.
 * *Neu:* Schaltfläche **Ins ETB übernehmen** im Meldungsformular und in der Einsatz-Info übernimmt eine Meldung (über ihre GZ) bzw. eine Einsatzstelle gezielt ins Einsatztagebuch.
 

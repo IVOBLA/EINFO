@@ -41,7 +41,9 @@ Jeder Aufruf und jeder Download wird am Server geprüft.
 
 Geschäftsbuch-Spalten in E-31-Reihenfolge: GZ, Datum/Uhrzeit der Registrierung, Ein/Aus, Absender/Adressat,
 Betreff, Anmerkungen (inkl. Weiterleitung/Auszeichnung); Dienststelle und Ereignis stehen als Kopfangaben am Ende
-jeder Zeile. Betreff, Anmerkungen und die Dienststelle werden in der Meldestelle erfasst (siehe Hilfe Meldestelle).
+jeder Zeile. Betreff und Dienststelle werden in der Meldestelle erfasst. Die Anmerkungen werden automatisch aus
+„ergeht an“ (Weiterleitung) und den Verantwortlichen der Maßnahmen (Bearbeitung) gebildet. Bisherige manuelle
+Anmerkungen bleiben zusätzlich erhalten. Eine Federführung wird nicht automatisch unterstellt (siehe Hilfe Meldestelle).
 
 ## Einsatztagebuch (ETB)
 

@@ -37,7 +37,10 @@ export function businessCsv(items) {
     const sender = incoming ? item.anvon : "";
     const recipient = outgoing ? item.ergehtAnText || (/^an\s*:/i.test(item.anvon || "") ? item.anvon : "") : "";
     const forwarded = Array.isArray(item.ergehtAn) ? item.ergehtAn.filter(Boolean).join(", ") : "";
-    const notes = [forwarded && "Weiterleitung: " + forwarded, item.anmerkungen].filter(Boolean).join("; ");
+    const responsible = [...new Set((Array.isArray(item.massnahmen) ? item.massnahmen : [])
+      .map(m => String(m?.verantwortlich ?? "").trim()).filter(Boolean))].join(", ");
+    const notes = [forwarded && "Weiterleitung: " + forwarded,
+      responsible && "Bearbeitung: " + responsible, item.anmerkungen].filter(Boolean).join("; ");
     return [item.nr, registered ? date.format(registered) : "",
       registered ? time.format(registered) : "", incoming ? "x" : "", outgoing ? "x" : "",
       [sender, recipient].filter(Boolean).join(" / "), item.betreff || subjectFromInformation(item.information), notes, context.stab, context.einsatztitel];

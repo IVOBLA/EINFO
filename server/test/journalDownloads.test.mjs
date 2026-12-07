@@ -28,14 +28,26 @@ test("Geschäftsbuch: jede Geschäftszahl genau einmal mit aktuellem vollständi
   const [header, ...rows] = parseCsvRecords(csv);
   assert.deepEqual(header, ["GZ", "DATUM", "UHRZEIT", "EIN", "AUS", "EINGEGANGEN VON / WEITERGELEITET AN", "BETREFF", "ANMERKUNGEN", "DIENSTSTELLE", "EREIGNIS"]);
   assert.equal(rows.length, 2);
-  assert.deepEqual(rows[0], ["1", "01.01.1970", "01:00:01", "x", "", "Von: S2", 'Brücke; "Nord"', "Weiterleitung: S2, S3; =1+1", "Stab", "Hochwasser"]);
+  assert.deepEqual(rows[0], ["1", "01.01.1970", "01:00:01", "x", "", "Von: S2", 'Brücke; "Nord"', "Weiterleitung: S2, S3; Bearbeitung: S3; =1+1", "Stab", "Hochwasser"]);
   assert.deepEqual(rows[1], ["2", "", "", "", "", "", "Altbestand", "", "", ""]);
   assert.equal(rows[1].length, header.length);
-  assert.equal(businessCsv([{ ...first, anmerkungen: "=2+2", ergehtAn: [] }]).includes("'=2+2"), true);
+  assert.equal(businessCsv([{ ...first, anmerkungen: "=2+2", ergehtAn: [], massnahmen: [] }]).includes("'=2+2"), true);
   assert.deepEqual(parseCsvRecords(businessCsv([])), [BUSINESS_COLUMNS]);
   assert.throws(() => businessCsv([first, { ...first, id: "other" }]), /doppelte/);
   assert.throws(() => businessCsv([first, { ...first, nr: 2 }]), /doppelte/);
   assert.throws(() => businessCsv([{ nr: 0 }]), /ungültige/);
+});
+
+test("Geschäftsbuch: Weiterleitung und Bearbeitung werden automatisch und getrennt ausgewiesen", () => {
+  const item = { nr: 1, id: "auto", ergehtAn: ["S1", "S4"], massnahmen: [
+    { verantwortlich: " S3 " }, { verantwortlich: "S3", done: true },
+    { verantwortlich: "" }, { verantwortlich: "S4" }, { massnahme: "ohne Zuständigkeit" },
+  ] };
+  const notes = value => parseCsvRecords(businessCsv([value]))[1][7];
+  assert.equal(notes(item), "Weiterleitung: S1, S4; Bearbeitung: S3, S4");
+  assert.equal(notes({ ...item, massnahmen: [] }), "Weiterleitung: S1, S4");
+  assert.equal(notes({ ...item, ergehtAn: [] }), "Bearbeitung: S3, S4");
+  assert.equal(notes({ ...item, anmerkungen: "Altvermerk" }), "Weiterleitung: S1, S4; Bearbeitung: S3, S4; Altvermerk");
 });
 
 test("Protokollrechte: Standard Admin, explizites none, view/edit, mehrere Rollen und alte capabilities", () => {
