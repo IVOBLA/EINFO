@@ -87,7 +87,8 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
     const expected=[external.sha256,...(withJournals?[external.journals.sha256]:[]),manifestHash];
     const existing=await remote("cd "+dir+" && sha256sum -- "+published.join(" ")).catch(()=>null);
     const existingHashes=existing?.stdout.trim().split("\n").map(line=>line.split(/\s+/)[0]);
-    if(existingHashes&&expected.every((h,i)=>existingHashes[i]===h))return {ok:true,at:new Date().toISOString(),reused:true};
+    const receipt={bytes:external.bytes,journalBytes:external.journals?.bytes??0,checksumsVerified:true};
+    if(existingHashes&&expected.every((h,i)=>existingHashes[i]===h))return {ok:true,at:new Date().toISOString(),reused:true,...receipt};
     await copy(encrypted,extension+".part");await guard();
     if(withJournals){await copy(journalsEncrypted,JOURNALS+".part");await guard();}
     await copy(meta,".json.part");
@@ -109,7 +110,7 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
         }
       }catch{/* Retain last verified artifact and retry rotation on next success. */}
     }
-    return {ok:true,at:new Date().toISOString()};
+    return {ok:true,at:new Date().toISOString(),...receipt};
   }finally{clearInterval(monitor);await fs.rm(part,{force:true}).catch(()=>{});
     await fs.rm(journalsPart,{force:true}).catch(()=>{});await fs.rm(journalsTar,{force:true}).catch(()=>{});}
 }

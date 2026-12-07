@@ -7,7 +7,7 @@ const startServer = process.env.E2E_NO_SERVER !== "1";
 export default defineConfig({
   testDir: "./tests",
   // Das Nachspielen (03b/03c) braucht einen Worker je Stelle → eigene Konfiguration (npm run test:testlauf)
-  testIgnore: /03[bc]-testlauf/,
+  testIgnore: [/03[bc]-testlauf/, /08-realistic-load/],
   globalSetup: "./support/global-setup.mjs",
   // Tests teilen sich EINEN Server/Datenbestand → Dateien nacheinander; Parallelität entsteht
   // bewusst INNERHALB der Tests (mehrere Browser-Kontexte = mehrere Stabsstellen).

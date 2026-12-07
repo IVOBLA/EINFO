@@ -60,9 +60,12 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
     try{if(!sendDatabaseExternal)throw Object.assign(new Error("Externe Sicherung nicht eingerichtet"),{status:503});
       const id=req.params.id,job=await databaseJobs.read(id);
       if(job.external?.status==="running")throw Object.assign(new Error("Übertragung läuft bereits"),{status:409});
-      await databaseJobs.externalState(id,{status:"running",at:new Date().toISOString()});
-      void sendDatabaseExternal(id,"manual",30,req.user?.id).then(()=>databaseJobs.externalState(id,{status:"completed",at:new Date().toISOString()}),
-        e=>databaseJobs.externalState(id,{status:e.status===409?"deferred":"failed",at:new Date().toISOString()})).catch(()=>{});
+      const startedAt=new Date().toISOString();
+      await databaseJobs.externalState(id,{status:"running",at:startedAt,startedAt});
+      void sendDatabaseExternal(id,"manual",30,req.user?.id).then(receipt=>databaseJobs.externalState(id,{
+        status:"completed",at:receipt.at,startedAt,bytes:receipt.bytes,journalBytes:receipt.journalBytes,
+        checksumsVerified:receipt.checksumsVerified,reused:receipt.reused===true
+      }),e=>databaseJobs.externalState(id,{status:e.status===409?"deferred":"failed",at:new Date().toISOString(),startedAt})).catch(()=>{});
       res.status(202).json({ok:true,id});
     }catch(e){fail(res,e);}
   });

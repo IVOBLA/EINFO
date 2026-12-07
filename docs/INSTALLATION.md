@@ -1037,3 +1037,11 @@ in der privaten `deploy.conf` des Dienstbenutzers gespeichert. Spätere Updates
 verwenden diese Werte automatisch; explizite Umgebungswerte haben Vorrang.
 Bei älteren Installationen ohne gespeicherte Werte greift die sichere
 automatische Erkennung. Ohne Domain (LAN-Betrieb) werden keine Werte erfunden.
+
+## Lasttests auf einer installierten Instanz
+
+Das manuelle Zielhost-Werkzeug wird mit `sudo bash script/loadtest.sh` aufgerufen.
+Für die Vorprüfung `--check` verwenden. Der ausführende Host muss die
+installierte EINFO-Instanz über ihr lokales nginx-HTTPS erreichen.
+Das [Lasttest-Handbuch](../e2e/README.md#manuelle-lasttests-auf-dem-ubuntu-zielhost)
+beschreibt Testkonten, Arbeitsbereiche, Freigabe und Backup-Matrix.

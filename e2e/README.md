@@ -9,7 +9,6 @@ Basis: Fehlerbilder und Anforderungen aus dem ersten Testlauf mit ESAS v1.4.
 | `tests/03-simulation-verkuerzt` | 1 | Hochwasser-Verlauf verkürzt: MS → LtStb (bestätigt, Aufträge) → S2 (Einsatzstellen) → S1/S3–S6 (Aufgaben Neu → In Bearbeitung → Erledigt) |
 | `tests/04-uebersichten` | 1 | Meldungsübersicht (Anzahl/Spalten/Sortierung/Suche/Offen-Alle/Priorität/Live-Update/Fehlertoleranz), Einsatzboard, Aufgaben-Board jeder Stelle |
 | `tests/13-fachliche-abnahme` | 1 | Bearbeitungssperre zwischen Stellen (423 mit Namen, Freigabe bei Abmeldung), Bestätigung nur durch LtStb (Identität aus Sitzung, kein Zurücknehmen durch andere Rollen), Rechteentzug/Löschen durch Admin beendet Sitzung und Sperren, Mail-Relay nur Admin, keine vom Client behauptete Rolle, keine internen Fehlerdetails; operative Sicherung im Stabsbetrieb mit ETB/Geschäftsbuch (CSV/Excel); Anzeige-Bildschirm-Rolle bleibt ohne Eingabe angemeldet, Stabsplatz wird nach Inaktivität abgemeldet (Browser-Uhr) |
-| `tests/05-performance` | 2 | API-Latenz, Nutzlast, Schreiblast, UI-Hänger, 10 Clients parallel, langsames Netz; Messwerte in `perf-report.json` |
 
 ## Zugangsdaten zentral
 Alle Benutzer/Rollen/Passwörter stehen **nur** in `config/credentials.json`.
@@ -20,7 +19,6 @@ Ohne Dateiänderung überschreiben: `E2E_CREDENTIALS_FILE=/pfad/eigene.json`, `E
 cd e2e && npm install        # einmalig
 npx playwright test          # alles (startet isolierten Testserver, eigener Datenordner, Port 4141)
 npx playwright test --grep @prio1
-npx playwright test --grep @perf
 ```
 - Der Testserver nutzt **nie** `server/data` (temporäres Server-Root, `support/start-server.mjs`); `server/dist` bleibt unangetastet (Client-Build nach `e2e/.build/dist`, neu bauen mit `E2E_REBUILD=1`).
 - Browser: systemweiter Chrome (`channel: chrome`), alternativ `E2E_CHROME_PATH=/usr/bin/chromium`.
@@ -40,7 +38,7 @@ Der Testclient braucht **nur den Ordner `e2e/`**, Node.js 20+ und Google Chrome 
 2. Ziel-URL steht in `config/credentials.json` (`remoteBaseUrl`, aktuell `http://einsatz.bfkdo-fe.at:4000/`) oder per `$env:E2E_BASE_URL="http://host:4000"`.
 3. Schreibschutz bewusst aufheben (die Tests legen Protokolle, Karten und Aufgaben an!): `$env:E2E_ALLOW_REMOTE_WRITE="1"`
 4. Zugangsdaten der Test-Benutzer anpassen, falls sie im Zielsystem anders heißen: `$env:E2E_USER_S1="..."; $env:E2E_PASS_S1="..."` oder eigene Datei `$env:E2E_CREDENTIALS_FILE="C:\\pfad\\creds.json"`.
-5. Starten: `npm run test:remote` (Prio 1 + Übersichten + Simulation, **ohne** Performance). Performance separat: `npm run test:remote:perf`.
+5. Starten: `npm run test:remote` (Prio 1 + Übersichten + Simulation, **ohne** Performance). Performance auf dem Ubuntu-Zielhost ausführen (siehe unten).
 6. Bericht: `npx playwright show-report playwright-report-remote`.
 
 Verhalten gegen Fremdsysteme:
@@ -60,74 +58,9 @@ Verhalten gegen Fremdsysteme:
 - **Auswertung (`03c`):** jede Meldung genau einmal, alle Felder/Bezüge/Bestätigungen wie im Original, Aufgaben-Endstatus, Übersichten vollständig.
 - **Rollen im Zielsystem:** Hat eine Stelle dort kein Protokoll-Schreibrecht (Formular gesperrt), legt sie ihre Meldungen wie im Übungslauf (S2/S4/S5) über das Aufgabenboard an (`x-protocol-task-override`). Fehlt auch dieses Recht, bricht der Test mit klarer Meldung ab. Fehlende Rollen S1–S6 ergänzt `E2E_PROVISION=1` (ohne bestehende zu ändern).
 
-## CI-Lastprofile und E-Mail-Berichte (Dezember 2026)
-
-Operative Core-Sicherungen dürfen auch unter Last nicht verschoben werden.
-Der Referenzdump, manuelle Core-Aufträge im Normalbetrieb und die automatischen
-Zeitpläne im aktiven Stabsbetrieb müssen tatsächlich erfolgreich abschließen.
-Im aktiven Profil werden keine konkurrierenden manuellen Dump-Aufträge eingestreut;
-jeder aktivierte Zielzeitplan muss innerhalb der Messdauer eine aktuelle Sicherung
-liefern. Nur Config-Sicherungen werden bei aktivem Stab zurückgestellt. Bei externen
-Core-Sicherungen werden sowohl der verschlüsselte Dump als auch die vier
-Journal-Beilagen anhand der Manifest-Prüfsummen kontrolliert.
-
-Die bisherigen künstlichen 45 fast gleichzeitigen Protokollanlagen aller Stabsstellen
-sind **kein** realistisches Arbeitsprofil. Als Grundlage dienen die Aktionen des
-manuellen Übungslaufs vom November 2026: 475 Protokollaktionen, 155
-Aufgabenaktionen und 137 Kontaktaktionen, Spitze 14 protokollierte Aktionen/Minute.
-Die 23 bzw. 45 Gesamtaktionen/Minute orientieren sich am Protokollanteil von 62 % und den Zielwerten 14 bzw. 28 Protokollaktionen/min
-und keine direkt gemessene reale Dauerlast. Leserate und HTTP-Polling sind
-im ursprünglichen Aktionslog nicht enthalten, daher gesondert synthetisch modelliert.
-
-| Profil | Trigger | Bestand | Simulierte Sitzungen | Browser | Intensität | Dauer |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| Normal | Pull Request | 150 | 10 | 4 | 23 Aktionen/min | 5 Minuten |
-| Großeinsatz | täglich 00:00 Europe/Vienna auf main | 500 | 20 | 8 | 45 Aktionen/min | 10 Minuten |
-| Langzeit | täglich 00:00 Europe/Vienna auf main | 250 | 10 | 4 | 23 Aktionen/min | 5 Stunden |
-
-* Zwei Nachtjobs laufen unabhängig und parallel auf eigenen GitHub-Runnern.
-* Schreibaktionen am Protokoll erfolgen über die **Meldestelle**.
-  Andere Rollen lesen überwiegend Protokolle oder Kontakte; sie bearbeiten
-  Aufgaben in ihren eigenen Rollen. Der Test erfasst auch MS-Abschluss,
-  serverseitigen PDF-Druck und Aufgaben-Statusänderungen.
-* Der Test prüft fehlgeschlagene Requests, verlorene Datensätze, doppelte
-  IDs/Protokollnummern, fehlende Abschlüsse, GET-P95 400 ms,
-  POST-Anlage-P95 500 ms und Polling-P95 800 ms.
-  Die älteren UI- und Parallelitätsbudgets bleiben in `05-performance.spec.mjs`
-  unverändert: 600 ms Sortieren, 700 ms Suchen, 1.500 ms für moderierte
-  parallele Anlage, 500 ms Long Task, 3.500 ms Übersichts-Laden.
-* **Journale als harte Abnahmekriterien:** Nach Ende von Normal-, Groß- und Langzeitlast
-  werden die dauerhaft gespeicherten SQL-Zeilen und der CSV-Download verglichen.
-  `protocol.csv` muss vollständig mit jeder SQL-Historienaktion und deren Feldern
-  übereinstimmen (einschließlich Anlage, Abschluss, Bestätigung und Druck);
-  zusätzlich werden die erfolgreich ausgeführten Aktionen unabhängig erfasst.
-  `Aufg_log_<ROLLE>.csv` und `contacts_audit.csv` werden mit den erwarteten
-  Anlagen, Statuswechseln und Lesezugriffen abgeglichen. Bereits vorhandene
-  Zeilen müssen unverändert bleiben. Falsche Inhalte, fehlende/doppelte
-  Zeilen oder fehlerhafte CSV-Struktur lassen den Test fehlschlagen.
-  Soll-/Ist-Zahlen und Integritätsfehler stehen in `realistic-report.json`.
-  Die Prüfungen erfolgen nach der Messdauer; Rollenverteilung und Latenzbudgets bleiben unverändert.
-* **Kein Produktivzugriff:** `E2E_PERF_FIXTURE=1` erzwingt einen frischen,
-  ausschließlich lokalen temporären Server mit synthetischen Testdaten.
-  Die Tests verweigern externe Basis-URLs und fremde Datenordner.
-* Der 5-Stunden-Test ist nur auf einem geeigneten GitHub-gehosteten Runner
-  mit einer Job-Grenze von sechs Stunden möglich; Vor-/Nachbereitung bleibt
-  innerhalb von 345 Minuten Job-Zeitbudget. Bei Ressourcenproblemen
-  sind Runs als fehlgeschlagen auszuweisen, nicht Messgrenzen lockern.
-* Ergebnisdateien: `e2e/realistic-report.json`, Browser-Report und Artifacts.
-  Host-Free-RAM/Loadaverage sind **keine isolierten Server-Prozessmetriken**.
-* SMTP-Versand: `.github/workflows/einfo-nightload.yml` sendet nach
-  beiden Jobs einen gemeinsamen Statusbericht, auch bei Testfehlern.
-  `.github/workflows/einfo-smtp-test.yml` testet den Versand gesondert.
-  Die Secrets `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`,
-  `SMTP_PASSWORD`, `MAIL_FROM`, `MAIL_TO` bleiben ausschließlich
-  in GitHub Actions. SMTP-Akzeptanz beweist noch keine Zustellung.
-
-Manuelle Zielhost-Tests: siehe Abschnitt „Manuelle Lasttests auf dem Ubuntu-Zielhost“.
-
 ## Eigenständige funktionale CI-Tests
 
-`npm run test:functional --prefix e2e` führt die reguläre lokale funktionale Suite ohne @perf und @realistic aus. Der separate Übungs-Replay (03b/03c) behält seine eigene Konfiguration und ist nicht Bestandteil dieses Jobs. Der Workflow `einfo-playwright.yml` läuft bei PRs, manuell und täglich um 01:00 UTC (02:00 MEZ / 03:00 MESZ), mit frischem Testserver und eigener PostGIS-Service-Datenbank. HTML-, JSON- und Fehlerberichte, Screenshots und Traces werden auch bei Testfehlern als Artefakte bereitgestellt. Nachtlasttests und SMTP bleiben unverändert.
+`npm run test:functional --prefix e2e` führt die reguläre lokale funktionale Suite ohne @perf und @realistic aus. Der separate Übungs-Replay (03b/03c) behält seine eigene Konfiguration und ist nicht Bestandteil dieses Jobs. Der Workflow `einfo-playwright.yml` läuft bei PRs, manuell und täglich um 01:00 UTC (02:00 MEZ / 03:00 MESZ), mit frischem Testserver und eigener PostGIS-Service-Datenbank. HTML-, JSON- und Fehlerberichte, Screenshots und Traces werden auch bei Testfehlern als Artefakte bereitgestellt. Zielsystem-Lasttests werden manuell gestartet.
 
 
 ### Journal-Verträge – verpflichtend bei neuen Journalen
@@ -167,54 +100,78 @@ Es gibt keinen historischen Runtime-Start mehr. Lasttests sind nicht Teil dieses
 
 ## Manuelle Lasttests auf dem Ubuntu-Zielhost
 
-Aus dem Git-Checkout des **installierten Versionsstands** (Git-Commit oder Tag):
+Im Checkout mit den Lasttestwerkzeugen ausführen. EINFO muss bereits mit
+lokalem PostgreSQL/PostGIS, nginx, gültigem HTTPS-Zertifikat und systemd
+installiert sein. Der Servername muss auf eine lokale nginx-Adresse auflösen
+(zum Beispiel über die lokale Namensauflösung des Zielhosts). Der Runner
+überprüft den vorhandenen Dienst und dessen nginx-Upstream. Installiert werden
+bei Bedarf nur Testwerkzeuge, insbesondere Node.js, Python 3, PostgreSQL-Client,
+Google Chrome und die im E2E-Lockfile festgelegten Abhängigkeiten.
+
 ```bash
-bash script/loadtest.sh --normal
-bash script/loadtest.sh --large
-bash script/loadtest.sh --peak
-bash script/loadtest.sh --endurance
-bash script/loadtest.sh --backup-internal
-bash script/loadtest.sh --backup-external
-bash script/loadtest.sh --backup-both
+npm ci --prefix e2e
+sudo bash script/loadtest.sh --check
+sudo bash script/loadtest.sh
 ```
 
-Voraussetzungen: lokales Docker (Zugriff auf `/var/run/docker.sock`), Git und Python 3.
-Der erste Image-Build benötigt Internet für Basisimages und Abhängigkeiten.
-Das Script verwendet ausschließlich die eingecheckten Dateien von HEAD
-(`git archive`). Kein produktiver Datenordner, kein Host-Netz, kein Port-Mapping,
-keine produktiven Datenbankverbindungen, keine produktiven Schlüssel oder
-Backup-Ziele werden in den Container übernommen. Die Testdaten sind synthetisch,
-PostgreSQL/PostGIS und EINFO werden frisch im isolierten Container gestartet.
-Alle Testdaten verschwinden mit dem Container. Das Build-Image bleibt als Cache.
+1. Außerhalb des realen Einsatzbetriebs exklusiven Zugriff auf den ausgewählten
+   Arbeitsbereich sicherstellen. Einen dedizierten Bereich mit Titelpräfix
+   `EINFO-Lasttest:` und leerem Einsatzboard über die Anwendung vorbereiten.
+   Für `active` ist ein laufender Übungsstab erforderlich. Für `idle` ist ein
+   entsprechend benannter Arbeitsbereich im Normalbetrieb erforderlich. Ein
+   beendeter Stab kann keine Meldungen und Aufgaben mehr annehmen.
+2. Dedizierte vorhandene Testkonten für ADMIN, MS, LTSTB und S1 bis S6
+   verwenden. Benutzernamen beginnen mit `lasttest-`, Anzeigenamen mit
+   `Lasttest `. In der Datei `/etc/einfo/loadtest-credentials.json` stehen sie
+   unter `users`, pro Rollenschlüssel mit `username`, `password` und
+   `displayName`. Die Datei gehört root und hat Modus 0600. Einen anderen
+   geschützten Pfad mit `--credentials DATEI` wählen. Konten und Berechtigungen
+   werden geprüft, während der Runner keine Konten provisioniert.
+3. Automatischen Papierdruck und Zeilendruck für den Testzeitraum in der
+   Anwendung deaktivieren. Bei externer Sicherung die reguläre
+   Backup-Konfiguration prüfen. `--check --backup external` prüft die
+   konfigurierte externe Sicherung ohne Transfer. Die Vorprüfung meldet sich
+   mit den Testkonten an und prüft Datenbank-Identitäten, Schemaversionen und
+   Browserstart.
+4. Schreibzugriff bei der Menüabfrage mit `LASTTEST` freigeben. Für
+   nichtinteraktive Aufrufe die Freigabe mit `--confirm-write` bestätigen.
+   Nach Abbruch können gekennzeichnete Datensätze, PDF-Dateien und gestartete
+   Sicherungen bestehen bleiben. Der Runner beendet seine Kindprozesse und
+   erzeugt ein ZIP. Die Verwaltung des Testarbeitsbereichs erfolgt anschließend
+   über die regulären Anwendungsfunktionen.
 
-| Modus | Bestand (Meldungen/Einsätze je) | Sitzungen | Aktionen/min | Messdauer |
-| --- | ---: | ---: | ---: | ---: |
-| normal | 150 | 10 | 23 | 10 min |
-| large | 500 | 20 | 45 | 10 min |
-| peak | 500 | 30 | 68 | 15 min |
-| endurance | 250 | 10 | 23 | 5 h |
-| backup-internal/external/both | 500 | 20 | 45 | 30 min |
+| Profil | Dauer | Arbeitsplätze | Browser | API zusätzlich | Ausgangsmeldungen und -einsätze je | Aktionen/min |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `--normal` | 5 min | 10 | 4 | 6 | 150 | 23 |
+| `--large` | 10 min | 20 | 8 | 12 | 500 | 45 |
+| `--endurance` | 5 h | 10 | 4 | 6 | 250 | 23 |
+| `--peak` | 15 min | 30 | 8 | 22 | 500 | 68 |
 
-Die Backup-Profile fahren den synthetischen Stab hoch und prüfen die regulären
-automatischen Core-Sicherungen in der Messdauer. Die internen Dumps und die
-externen verschlüsselten SSH-Übertragungen samt Journalen sind echt; das externe
-Ziel ist ein lokaler, abgeschotteter SSH-Testempfänger im Container, nicht der
-produktive Backup-Server. Die bestehende Prüfung auf verschobene/fehlende
-operative Sicherungen sowie die bestehenden Latenz- und Journalbudgets bleiben
-unverändert. Nur die Testinstanz erhält Testzeitpläne. Die produktive Sicherung
-läuft unverändert weiter.
+Die Meldestelle übernimmt überwiegend Meldungsanlage, Bearbeitung, Abschluss
+und PDF-Erzeugung. S2 bearbeitet Einsatzstatus. Andere Arbeitsplätze lesen
+Protokolle, Aufgaben und Kontakte und arbeiten auf ihren Aufgabenboards.
+Browser bleiben geöffnet. Ihre API-Aufrufe teilen die Browsersitzung.
+Die dokumentierten November-2026-Zahlen (475 Protokollaktionen, 155
+Aufgabenaktionen, 137 Kontaktaktionen, Spitze 14 protokollierte Aktionen pro
+Minute) sind die Grundlage der bisherigen Lastverteilung. Polling und
+Browser-Zugriffe werden zusätzlich erfasst.
 
-Das ZIP unter `~/einfo-loadtest-results/` enthält den Teststatus, Git-Commit,
-Ausführungsparameter, Build-/Test-Logs, SQL-/Latenz- und Integritätsberichte
-(wenn vorhanden), Playwright-Reports sowie aggregierte Host-/Container-
-Ressourcenmessungen. Ein abweichendes Zielverzeichnis ist über
-`--output /pfad` wählbar. Fehlschläge ergeben einen Nicht-Null-Exitcode und
-ein ZIP mit den bis dahin verfügbaren Ergebnissen.
+`--backup-normal` und `--backup-large` prüfen standardmäßig beide Sicherungen.
+`--backup internal|external|both|baseline` wählt den Fall, `--context active|idle`
+den vorbereiteten Stabszustand. Die bisherigen Optionen `--backup-internal`,
+`--backup-external` und `--backup-both` wählen das Großeinsatzprofil.
+Ein externer Einzelfall überträgt eine bestehende erfolgreiche Core-Sicherung
+mit Journalbeilagen. Der kombinierte Fall erzeugt zuerst einen neuen Core-Dump
+und überträgt diesen. Bestehende automatische Aufträge können zeitgleich
+laufen. Die Matrix `--backup-matrix` bietet alle 16 Kombinationen und fragt
+vor jedem Lauf den dafür vorbereiteten Arbeitsbereich ab. Siehe die jeweils
+gemeldete Kombination und den Stabszustand.
 
-**Messgrenze:** Die Last läuft auf der Zielhardware, aber nicht gegen die
-installierte Live-Instanz, deren Nginx/TLS, reale Befüllung, Geodaten oder
-reale externe Netzwerkstrecke. Sie misst auch ihre eigenen Browserprozesse
-auf dem Host. Der Lasttest verändert keine Daten des Einsatzsystems, kann
-jedoch CPU, RAM und I/O des Hosts beanspruchen. Deshalb nur in einem freigegebenen
-Wartungsfenster bzw. auf dem Testserver, nicht während eines echten Einsatzes,
-ausführen. Kein automatischer Start durch Installer, Deployment oder Timer.
+Das ZIP unter `/var/lib/einfo-loadtest/results` enthält Soll/Ist, HTTP-Latenzen,
+SQL- und Hostmessungen, WebSocket-, Backup- und Journalergebnisse. Ein
+alternatives Verzeichnis lässt sich mit `--output` auswählen. Die SQL-Abfragen
+laufen lesend über die lokale PostgreSQL-Peer-Authentifizierung.
+`pg_stat_statements` wird ohne Statistik-Reset verwendet, wenn die Erweiterung
+in Core verfügbar ist. Die Berichte enthalten Zähler und Query-IDs sowie
+Fehlerkategorien. Zugangsdaten, HTTP-Payloads, Browser-Traces und Journalinhalte
+werden nicht archiviert.
