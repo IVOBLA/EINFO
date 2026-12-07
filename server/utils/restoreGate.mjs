@@ -10,6 +10,20 @@ export function isRestoreDiagnostic(method,path){
 export function isRestoreReadOnlyStream(method,path) {
   return method==="GET" && (path==="/api/events" || path==="/api/situation/analysis/status/stream");
 }
+// A closed socket does not finish a handler. Express may still call end()
+// after completing its database work, even though no response can be sent.
+export function trackRestoreResponse(res,release){
+  let ended=false;
+  const end=res.end;
+  res.end=function(...args){
+    ended=true;
+    try{return end.apply(this,args);}
+    finally{if(res.destroyed)release();}
+  };
+  res.once("finish",release);
+  res.once("close",()=>{if(ended||res.writableFinished)release();});
+}
+
 const labels=new Set(["http","background","mail-poll","mailbox","mail-schedule","api-schedule","etb automation","regional ETB","auto-stop","auto-print","line-print","auto-import","weather","pegel"]);
 export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
   let active = false;
