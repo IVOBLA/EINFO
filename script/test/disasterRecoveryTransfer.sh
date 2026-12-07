@@ -16,6 +16,7 @@ api() {
   }
   printf '%s\n' "$response"
 }
+api "$local_api" | jq -e '(.externalSetup.recoveryPending and (.externalSetup.keyReady|not))'
 settings="$(jq -nc --arg target "$remote" --arg user "$USER" '{external:{host:"127.0.0.1",port:22222,user:$user,remoteDir:$target,gpgEnabled:false}}')"
 api -X PUT -H 'Content-Type: application/json' -d "$settings" "$local_api/config" >/dev/null
 api -X POST "$local_api/external/ssh/key" | jq -er '.identity.publicKey' >> "$EINFO_TRANSFER_TEST_DIR/authorized_keys"

@@ -497,15 +497,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   async function externalIdentity(actor,create=false){
     const cfg=await loadConfig();
     const previousKey=cfg.external.keyFile;
-    let selectedKey=previousKey;
-    if(recovered&&create&&previousKey){
-      const missing=await fs.lstat(previousKey).then(()=>false,error=>{
-        if(error.code==="ENOENT")return true;
-        throw error;
-      });
-      if(missing)selectedKey="";
-    }
-    const identity=await credentials.sshIdentity(selectedKey,{create});
+    const identity=await credentials.sshIdentity(previousKey,{create});
     if(create&&identity.keyFile!==previousKey){
       await configStore.update(raw=>{
         const current=sanitizeConfig(raw);

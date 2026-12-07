@@ -35,6 +35,22 @@ test("SSH creates a protected Ed25519 key once and exposes only public data",{sk
   await assert.rejects(store.sshIdentity(path.join(options.home,"alias")),{status:409});
 });
 
+test("explicit key creation replaces a missing configured path with the managed key",async t=>{
+  const root=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-ssh-replacement-"));
+  t.after(()=>fs.rm(root,{recursive:true,force:true}));
+  const home=path.join(root,"home"),dataDir=path.join(root,"data");
+  await fs.mkdir(home);
+  await fs.mkdir(dataDir);
+  const credentials=createBackupCredentials({dataDir,home});
+  const old=path.join(home,"missing-ed25519");
+  assert.equal(await credentials.sshIdentity(old),null);
+  const replacement=await credentials.sshIdentity(old,{create:true});
+  assert.equal(replacement.keyFile,path.join(home,".einfo-backup-credentials","id_ed25519"));
+  assert.equal((await fs.stat(replacement.keyFile)).mode&0o777,0o600);
+  assert.deepEqual(await credentials.sshIdentity(old,{create:true}),replacement);
+  await assert.rejects(fs.access(old),{code:"ENOENT"});
+});
+
 test("host keys require explicit confirmation and a fresh matching scan",async t=>{
   const options=await setup(t);
   let publicKey="ssh-ed25519 "+Buffer.from("one").toString("base64"),calls=0;

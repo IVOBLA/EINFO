@@ -78,17 +78,23 @@ export function createBackupCredentials({dataDir,home,run=command}){
   const knownHosts=path.join(dataDir,"conf","backup_known_hosts");
   let pins=Promise.resolve();
   async function sshIdentity(configured,{create=false}={}){
-    const file=configured||path.join(directory(),"id_ed25519");
-    const exists=await fs.lstat(file).catch(error=>{if(error.code!=="ENOENT")throw error;return null;});
-    if(!exists&&!configured&&create){
+    const find=target=>fs.lstat(target).catch(error=>{if(error.code!=="ENOENT")throw error;return null;});
+    let file=configured||path.join(directory(),"id_ed25519");
+    let exists=await find(file);
+    if(!exists&&create&&configured){
+      file=path.join(directory(),"id_ed25519");
+      exists=await find(file);
+    }
+    if(!exists&&create){
       const temp=await fs.mkdtemp(path.join(await protectedDirectory(directory()),".key-"));
       try{
         const candidate=path.join(temp,"identity");
         await run("ssh-keygen",["-q","-t","ed25519","-N","","-C","EINFO3 backup","-f",candidate])
           .catch(()=>{throw fail("Ed25519-Schlüssel konnte nicht erzeugt werden",503);});
+        await fs.chmod(candidate,0o600);
         await fs.link(candidate,file).catch(error=>{if(error.code!=="EEXIST")throw error;});
       }finally{await fs.rm(temp,{recursive:true,force:true});}
-    }else if(!exists&&!create)return null;
+    }else if(!exists)return null;
     await assertProtectedSshKey(file);
     const result=await run("ssh-keygen",["-y","-P","","-f",file])
       .catch(()=>{throw fail("Vorhandener SSH-Schlüssel kann nicht ohne Passphrase gelesen werden",409);});
