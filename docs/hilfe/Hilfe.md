@@ -294,7 +294,7 @@ entsprechender Hinweis.
 |---|---|
 | Normalbetrieb | Board, Lagekarte und Import voll nutzbar. |
 | Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
-| Beendeter Stab („Einsatz beenden“) | Board, Lagekarte und Import laufen **weiter**. Einsatztagebuch, Geschäftsbuch, Aufgaben und Dateiablage sind gesperrt, bis ein Initialsetup oder ein neues „Stab hochfahren“ erfolgt. |
+| Beendeter Stab („Einsatz beenden“) | Board, Lagekarte und Import laufen **weiter**. Aufgaben bleiben bearbeitbar. Einsatztagebuch, Geschäftsbuch und Dateiablage sind gesperrt, bis ein Initialsetup oder ein neues „Stab hochfahren“ erfolgt. |
 
 **Board zurücksetzen** (nur Adminpanel) löscht alle Einsatzdaten des Boards endgültig. **🗑 Leeren** in der Spalte
 „Erledigt“ räumt dagegen nur die erledigten Karten vom Board.

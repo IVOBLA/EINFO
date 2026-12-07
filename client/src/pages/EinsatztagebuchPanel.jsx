@@ -8,7 +8,9 @@ import "react-datepicker/dist/react-datepicker.css";
 registerLocale("de-AT",deAT);
 const proposalLabels={
   "message.in":"Meldung eingegangen","message.out":"Meldung ausgegangen","message.changed":"Meldung geändert",
-  "incident.created":"Einsatzstelle angelegt","incident.status":"Status geändert","incident.unit":"Einheiten geändert",
+  "incident.created":"Einsatz angelegt","incident.status":"Einsatz: Status geändert","incident.unit":"Einsatz: Einheiten geändert",
+  "section.created":"Abschnitt angelegt","section.status":"Abschnitt: Status geändert","section.unit":"Abschnitt: Einheiten geändert",
+  "area.created":"Freier Bereich angelegt","area.status":"Freier Bereich: Status geändert","area.unit":"Freier Bereich: Einheiten geändert",
   "task.created":"Aufgabe angelegt","task.completed":"Aufgabe erledigt",
   "regional.warnings":"Offizielle Wetterwarnung","regional.measured":"Wetter-Messung",
   "regional.nowcast":"Nowcast","regional.forecast":"Wetterprognose","regional.pegel":"Pegel"

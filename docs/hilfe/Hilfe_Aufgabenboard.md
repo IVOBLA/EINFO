@@ -137,8 +137,14 @@ Umsortieren, Wiedereröffnen oder ein Wechsel zwischen offenen Spalten erzeugt k
 
 ### Nach „Einsatz beenden“
 
-Nach dem Stabsende (Meldestelle → **Einsatz beenden**) sind Aufgaben gesperrt: Anlegen, Ändern und Verschieben
-werden abgelehnt, bis ein Initialsetup oder ein neues **Stab hochfahren** erfolgt. Die Aufgaben bleiben lesbar.
+Auch nach dem Stabsende (Meldestelle → **Einsatz beenden**) bleiben Aufgaben voll bearbeitbar: Anlegen, Ändern,
+Statuswechsel, Verschieben, Löschen und Anhänge funktionieren wie im laufenden Stab. Abgeschlossen sind nur das
+Einsatztagebuch und das Geschäftsbuch. Deshalb gilt nach dem Stabsende:
+
+- Aufgabenänderungen werden nicht mehr ins Einsatztagebuch übernommen.
+- Maßnahmen aus Meldungen können nicht mehr als neue Aufgaben übernommen werden, weil keine Meldungen mehr entstehen.
+
+Lehnt der Server eine Änderung ab, zeigt das Board den Grund im Klartext an.
 
 ### Aufgabe löschen
 

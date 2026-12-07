@@ -19,6 +19,39 @@ Datenmodell).
 
 ## 07.12.2026
 
+### ETB-Regelwerk: Einsatzstellen nach Kachelart unterscheiden
+
+- **Vorgabe:** „Bei den Einsatzstellen muss nach Art der Einsatzstelle unterschieden werden können.“
+- **Vorher:** Eine gemeinsame Regel je Ereignis (angelegt, Status, Einheiten) für alle Kacheln.
+- **Umsetzung (PR #961):**
+  - neue Regeln `section.*` (Abschnitt) und `area.*` (Freier Bereich) neben `incident.*` (Einsatz), jeweils
+    `created`, `status`, `unit`;
+  - bestehende Regelwerke werden beim Lesen ergänzt: Abschnitt und Freier Bereich übernehmen die bisherige
+    Einsatz-Einstellung, es ändert sich also nichts, bis die Regeln angepasst werden;
+  - ETB-Texte und Vorschläge nennen die Kachelart („Abschnitt erstellt – …“).
+
+### Aufgaben sind immer bearbeitbar, auch nach Stabsende
+
+- **Vorgabe:** „Aufgabe anlegen, bearbeiten usw. muss immer möglich sein.“
+- **Anlass:** Nach „Einsatz beenden“ lehnte das Aufgabenboard neue Aufgaben mit „HTTP 409“ ab.
+- **Vorher:** Aufgaben waren nach dem Stabsende wie ETB und Geschäftsbuch gesperrt (`EINFO_WORKSPACE_ENDED`).
+- **Umsetzung (PR #961):**
+  - Anlegen, Bearbeiten, Statuswechsel, Verschieben, Löschen und Aufgaben-Anhänge laufen im Lebenszyklus-Modus
+    `board` (wie Einsatzboard) und damit bei laufendem Stab, im Normalbetrieb und nach Stabsende;
+  - weiterhin gesperrt nach Stabsende: Einsatztagebuch, Geschäftsbuch, die Übernahme von Maßnahmen aus Meldungen in
+    Aufgaben und die übrige Dateiablage;
+  - Aufgabenänderungen nach Stabsende erscheinen nicht mehr im Einsatztagebuch, weil dieses abgeschlossen ist;
+  - das Aufgabenboard zeigt abgelehnte Änderungen mit dem Fehlertext des Servers statt nur „HTTP 409“.
+- **Ändert:** Eintrag vom 06.12.2026 „Einsatzboard und Lagekarte unabhängig vom Stab“ – dort für Aufgaben abgelöst.
+
+### Versionsübersicht nur mit fachlichen Änderungen
+
+- **Vorgabe:** „ESAS – Was ist neu seit Version 1.4“ enthält nur fachliche Änderungen (neue Funktionen, geänderte
+  Bedienabläufe, behobene Fehler mit spürbarer Auswirkung). Technische Änderungen stehen in
+  `docs/AENDERUNGEN_SEIT_V1_4.md`.
+- **Umsetzung (PR #961):** Kapitel Datenbankarchitektur, Installation/Deployment und Stabilität/Sicherheit/Performance
+  sowie alle als „Technisch“ markierten Punkte entfernt; Fehlerbehebungen fachlich formuliert.
+
 ### Bedienungsanleitungen, Hoverhelp und Versionsübersicht (PR #960)
 
 - **Vorgabe:** Sämtliche Bedienungsanleitungen entsprechen dem aktuellen Softwarestand. Jedes Bedienelement des
@@ -62,7 +95,8 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - **Umsetzung (PR #952):**
   - neuer Lebenszyklus-Modus `board` für Einsatzstellen, Einheiten, Ressourcen und GPS;
   - ETB, Geschäftsbuch, Aufgaben und Dateiablage bleiben nach dem Stabsende
-    gesperrt und melden `EINFO_WORKSPACE_ENDED`.
+    gesperrt und melden `EINFO_WORKSPACE_ENDED` (für Aufgaben **abgelöst** am 07.12.2026: Aufgaben bleiben
+    bearbeitbar).
 
 ### Board zurücksetzen wie bei einer Neuinstallation
 - **Vorgabe:** „Board zurücksetzen“ entfernt sämtliche Einsatzdaten und alles,

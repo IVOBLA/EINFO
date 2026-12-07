@@ -229,7 +229,9 @@ export function createOperationalDomain({transaction,dataDir}){
                 await bound.protocol.printHistory({scenarioId:expected.id,id:row.id}),scenario)[0];
             }),
           }),
-          payloads:methods(bound.payloads,["publish","list","remove","auditInvite"],args=>{if(isEnded)throw ended();return {...args,scenarioId:expected.id};},invoke),
+          // Anhänge von Aufgaben bleiben auch nach Stabsende pflegbar (Vorgabe 07.12.2026);
+          // die übrige Dateiablage ist nach Stabsende abgeschlossen.
+          payloads:methods(bound.payloads,["publish","list","remove","auditInvite"],args=>{if(isEnded&&args?.parent?.kind!=="task")throw ended();return {...args,scenarioId:expected.id};},invoke),
         });
         try{
           const value=await fn(command,scenario);

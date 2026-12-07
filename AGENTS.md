@@ -32,8 +32,9 @@ Gilt für alle Mitwirkenden und Agenten (Claude, Codex usw.). Sprache der Oberfl
    - Danach `node client/scripts/checkAdminHelp.mjs --inventory` und `node docs/build_hilfe.mjs Admin` ausführen
      (das Admin-Handbuch übernimmt die Panel-Hilfen automatisch).
 5. **Versionsübersicht:** Geänderte oder neue Funktionen in
-   `docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md` nachführen (keine Doppeleinträge, offene Punkte
-   gesondert kennzeichnen) und `node docs/build_versionsuebersicht.mjs` ausführen.
+   `docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md` nachführen – **nur fachliche Änderungen**
+   (keine technischen Details wie Datenbank, Installation, Tests; diese gehören in `docs/AENDERUNGEN_SEIT_V1_4.md`),
+   keine Doppeleinträge, offene Punkte gesondert kennzeichnen und `node docs/build_versionsuebersicht.mjs` ausführen.
 6. **Technische Dokumentation:** `docs/INSTALLATION.md` (danach `node docs/build_handbuch.mjs`),
    `API_DOKUMENTATION.md`, `docs/postgresql-full-restore.md`, `docs/notfallwiederherstellung.md` usw. aktuell halten.
    Keine Aussage dokumentieren, die nicht dem Code entspricht (Beispiel: vor einer Rücksicherung wird keine

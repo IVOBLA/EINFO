@@ -1516,6 +1516,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       // Vorgabe 06.12.2026: Board nach Stabsende weiter schreibbar, Journale/Aufgaben/Ablage nicht.
       assert.equal(await runtimeDomain.atomic({scope:runtimeScope,board:true},async tx=>(await tx.incidents.list()).length>0),true);
       await assert.rejects(runtimeDomain.atomic({scope:runtimeScope},tx=>tx.protocolLocks.releaseForActor({actor:{id:"x",label:"x"}})),{status:409,code:"EINFO_WORKSPACE_ENDED"});
+      // Vorgabe 07.12.2026: Aufgaben bleiben auch nach Stabsende anleg- und bearbeitbar.
+      const endedTasks=createOperationalTaskCommands({domain:runtimeDomain,getDefaultDueMinutes:async()=>60});
+      const endedActor={id:"ended-task-actor",label:"S2"};
+      const endedTask=await endedTasks.create({scope:runtimeScope,roleId:"S2",payload:{title:"Nach Stabsende"},actor:endedActor});
+      assert.equal(endedTask.item.title,"Nach Stabsende");
+      await endedTasks.edit({scope:runtimeScope,roleId:"S2",taskId:endedTask.item.id,payload:{title:"Nach Stabsende geändert"},actor:endedActor});
+      await endedTasks.changeStatus({scope:runtimeScope,roleId:"S2",taskId:endedTask.item.id,toStatus:"Erledigt",actor:endedActor});
       // Board-Reset wie Neuinstallation: Einsatzdaten weg, Geschäftsbuch bleibt.
       const gzBefore=await transaction(owner=>count(owner,"public.protocol_entries"));
       const purged=await runtimeDomain.atomic({scope:runtimeScope,board:true},tx=>tx.incidents.purge({}));

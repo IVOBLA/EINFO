@@ -87,11 +87,15 @@ async function edgePosition(client,scope,role,status,front){
 }
 export function createOperationalTasks({scenarios,transaction}){
   if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  // Vorgabe 07.12.2026: Aufgaben anlegen, bearbeiten, verschieben, löschen und
+  // Anhänge pflegen ist immer möglich – auch nach Stabsende (Modus "board", wie
+  // Einsatzboard). Nur die Übernahme aus Meldungen (ensureFromProtocol*,
+  // linkFromProtocol) bleibt an das offene Geschäftsbuch gebunden ("operational").
   async function create({scope,taskId,roleId,input,actor}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
     if(d.details.meta&&Object.hasOwn(d.details.meta,"fixedProtocolNrs"))delete d.details.meta.fixedProtocolNrs;
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
       const old=(await client.query("SELECT scenario_id,role_id FROM public.tasks WHERE id=$1",[taskId])).rows[0];
@@ -191,14 +195,14 @@ export function createOperationalTasks({scenarios,transaction}){
   }
   async function exists({scope,taskId,roleId}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       return (await client.query("SELECT 1 FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL",[scope.id,roleId,taskId])).rowCount>0;
     });
   }
   async function get({scope,taskId,roleId}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       const row=await snapshot(client,scope.id,roleId,taskId);
       if(row.deleted_at)throw fail("Aufgabe nicht gefunden",404);
@@ -230,7 +234,7 @@ export function createOperationalTasks({scenarios,transaction}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision ungültig");
     const d=remove?null:normalize(input),by=actorInfo(actor);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       const old=(await client.query("SELECT revision,status,sort_order,protocol_id,details FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
@@ -268,7 +272,7 @@ export function createOperationalTasks({scenarios,transaction}){
     if(!statuses.has(toStatus)||beforeId===taskId||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)
       throw fail("Aufgabenreihenfolge ungültig");
     const by=actorInfo(actor);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       const old=(await client.query("SELECT revision FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
@@ -319,7 +323,7 @@ export function createOperationalTasks({scenarios,transaction}){
   async function findByClientId({scope,roleId,clientId,actor}){
     text(roleId,"Rollen-ID",{max:200});text(clientId,"Client-ID",{max:80});
     const by=actorInfo(actor);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       const row=(await client.query(`SELECT t.id,t.deleted_at,h.actor_id FROM public.tasks t
         JOIN public.task_history h ON h.task_id=t.id AND h.revision=0

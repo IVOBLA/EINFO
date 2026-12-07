@@ -91,6 +91,10 @@ Aufgaben sowie aus Wetter- und Pegellage als Vorschlag:
 * **Wetter- oder Pegellage ins ETB übernehmen** – lädt die aktuellen Wetter- und Pegeldaten und übernimmt sie als
   Lageaufnahme mit Quellbeleg.
 
+Einsatzstellen unterscheidet das Regelwerk nach **Kachelart**. Für **Einsatz**, **Abschnitt** und **Freier Bereich**
+ist jeweils getrennt einstellbar, ob Anlegen, Statuswechsel und Einheitenzuordnung nicht, als Vorschlag oder
+automatisch ins ETB kommen. Vorschlag und ETB-Text nennen die Kachelart, z. B. „Abschnitt erstellt – Nord“.
+
 Technische Quellangaben erscheinen nicht in den fachlichen Anmerkungen und Exporten.
 
 ### Gezielt übernehmen

@@ -66,7 +66,7 @@ Viele Einstellungen wirken je nach Zustand des Stabs unterschiedlich:
 |---|---|---|
 | Normalbetrieb | Kein Stab hochgefahren (z. B. nach dem Initialsetup). | Alle Funktionen verfügbar; manuelle Sicherungspakete im Wartungsfenster möglich. |
 | Aktiver Stab | „Stab hochfahren“ in der Meldestelle ist erfolgt. | Core- und Dateisicherungen laufen im Intervall „Stab“ weiter und werden nie verschoben; Config-, Geo- und Systempakete sowie manuelle Pakete sind zurückgestellt bzw. gesperrt; Archivieren ist gesperrt. |
-| Beendeter Stab | „Einsatz beenden“ in der Meldestelle ist erfolgt. | Einsatzboard, Lagekarte und Fetcher/Import laufen weiter; Einsatztagebuch, Geschäftsbuch, Aufgaben und Dateiablage sind bis zum Initialsetup oder einem neuen „Stab hochfahren“ gesperrt. Archivieren ist möglich. |
+| Beendeter Stab | „Einsatz beenden“ in der Meldestelle ist erfolgt. | Einsatzboard, Lagekarte, Fetcher/Import und Aufgaben laufen weiter; Einsatztagebuch, Geschäftsbuch und Dateiablage sind bis zum Initialsetup oder einem neuen „Stab hochfahren“ gesperrt. Archivieren ist möglich. |
 
 ### Was löscht welche Aktion?
 
@@ -94,8 +94,6 @@ Diese Elemente gibt es in allen Bereichen des Adminpanels.
 | Alle aufklappen | Klappt alle Abschnitte des geöffneten Bereichs auf. Beim nächsten Öffnen eines Bereichs sind die Abschnitte wieder eingeklappt. | – |
 | Alle einklappen | Klappt alle Abschnitte des Bereichs ein. Ungespeicherte Entwürfe bleiben erhalten. | – |
 | Abschnitt auf-/zuklappen | Öffnet oder schließt den Abschnitt. Beim Überfahren der eingeklappten Kopfzeile wird die Kurzbeschreibung angezeigt. | Im Betrieb: Eingeklappte Abschnitte bleiben aktiv; ungespeicherte Änderungen gehen nicht verloren |
-| Ausführliche Hilfe | Öffnet die ausführliche Hilfe zu diesem Abschnitt: Zweck, Funktionsweise, Voraussetzungen, Einrichtung, Auswirkungen, Verhalten bei aktivem/inaktivem Stab, Empfehlungen, Fehlerbehebung, Sicherheit und alle Bedienelemente. Mit Esc oder × schließen. | – |
-| Hilfe schließen | Schließt die ausführliche Hilfe. Alternativ Esc drücken oder außerhalb klicken. | – |
 | Speichern | Speichert alle geänderten Abschnitte des geöffneten Bereichs nacheinander. Schlägt ein Abschnitt fehl, werden die anderen trotzdem gespeichert und der Fehler angezeigt. | Deaktiviert, wenn keine Änderungen vorliegen, gespeichert wird oder der Master-Lock aktiv ist |
 | Abbrechen | Verwirft alle ungespeicherten Änderungen dieses Bereichs und stellt den zuletzt gespeicherten Stand wieder her. | Deaktiviert, wenn keine Änderungen vorliegen oder gespeichert wird |
 
@@ -642,9 +640,9 @@ Bedienelemente:
 
 **Voraussetzungen:** Wetter/Pegel eingerichtet für die regionalen Regeln. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern.
+**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern. Einsatzstellen-Ereignisse (angelegt, Status, Einheiten) sind getrennt nach Kachelart einstellbar: Einsatz, Abschnitt und Freier Bereich.
 
-**Auswirkungen:** Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge.
+**Auswirkungen:** Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge. Beispiel: Einsätze als Vorschlag, Abschnitte und freie Bereiche „Nicht übernehmen“ – dann erscheinen nur echte Einsätze im Vorschlagseingang.
 
 **Betriebsabhängigkeiten:** Wirkt nur, solange ein Stab aktiv ist. Nach Stabsende kommen keine Einträge mehr ins ETB; im Normalbetrieb vor Stabsbeginn entstehen keine Stabs-Einträge. Der Stabsbeginn wird unveränderlich automatisch eingetragen.
 

@@ -6,13 +6,12 @@ Diese Übersicht fasst alle Neuerungen und Verbesserungen zusammen, die nach dem
 (17.–20.11.2026) umgesetzt wurden. Viele Punkte gehen direkt auf Rückmeldungen und Fehlerbilder aus diesem
 Übungslauf und aus den Tests am Testsystem zurück.
 
-**Dokumentationsstichtag:** 07.12.2026. **Softwarestand:** `main` nach PR #959 (Commit 6e942aa), Versionskennung
-ESASV1.8 und Folgestand, Datenbankschema Core v22 · Config v34 · Geo v1. **Vergleichsbasis:** Stand des Übungslaufs
-(ESAS v1.4, vor PR #788). Die vollständige Zuordnung aller Änderungen zu Pull Requests und Handbüchern steht in
-`docs/AENDERUNGEN_SEIT_V1_4.md`.
+**Dokumentationsstichtag:** 07.12.2026 · **Softwarestand:** ESAS nach Version 1.8 (Stand 07.12.2026).
+Diese Übersicht enthält nur fachliche Änderungen, also neue Funktionen, geänderte Bedienabläufe und behobene
+Fehler mit spürbarer Auswirkung. Technische Änderungen im Hintergrund sind nicht aufgeführt.
 
 **Lesehilfe:** *Neu* = neue Funktion · *Geändert* = geänderter Bedienablauf · *Behoben* = Fehlerkorrektur mit
-praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedienung.
+praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
@@ -28,10 +27,8 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
 * **Wetter und Pegel:** Warnungen im Stab, Wetter an der Einsatzstelle, Messstationen, Pegel mit Abfluss und Trend,
   ETB-Vorschläge aus Wetter- und Pegellage
 * **Adminpanel:** neu gegliedert, Hilfe zu jedem Bedienelement und ausführliche Abschnittshilfen
-* **Datenbank:** PostgreSQL/PostGIS mit den drei Datenbanken Core, Config und Geo
 * **Sicherung:** getrennte interne und externe Zeitpläne, externer Sicherungsassistent mit optionaler
   GPG-Verschlüsselung, Notfallwiederherstellung auf neuem Server
-* **Installation:** `deploy.sh --fullsetup` mit Bundeslandauswahl, optionaler DDNS-Einrichtung und fail2ban
 
 ## 2. Einsatzboard und Einsatzstellenverwaltung
 
@@ -88,7 +85,9 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
   Einsatztagebuch). Reines Umsortieren erzeugt keinen Abschluss.
 * *Neu:* Aufgabenereignisse können je nach Regelwerk als Vorschlag oder automatisch ins Einsatztagebuch übernommen
   werden.
-* *Geändert:* Nach **Einsatz beenden** sind Aufgaben bis zum nächsten Stabsbeginn gesperrt.
+* *Geändert:* Aufgaben sind immer bearbeitbar, auch nach **Einsatz beenden**; nur Einsatztagebuch und Geschäftsbuch
+  sind dann abgeschlossen.
+* *Behoben:* Abgelehnte Änderungen zeigen den Grund im Klartext statt „HTTP 409“.
 * Wetterwarnungen werden auch im Aufgabenboard angezeigt (siehe Kapitel 8).
 
 ## 5. Meldestelle und Protokoll
@@ -140,10 +139,10 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
   Ordner `ETB` der Dateiablage), Spracheingabe und Textbausteine, deutscher Kalender.
 * *Neu:* **Vorschlagseingang:** Ereignisse aus Meldungen, Einsatzstellen, Aufgaben, Wetter und Pegel erscheinen je
   nach Regelwerk als Vorschlag. S3 übernimmt, ergänzt oder verwirft mit **Nicht relevant**.
+* *Neu:* Im ETB-Regelwerk sind Einsatzstellen nach **Kachelart** getrennt einstellbar (Einsatz, Abschnitt, Freier
+  Bereich), jeweils für Anlegen, Statuswechsel und Einheitenzuordnung. Der ETB-Text nennt die Kachelart.
 * *Neu:* Stabsbeginn und -ende werden automatisch und unveränderlich eingetragen; jeder Eintrag führt einen
   verbindlichen Absender.
-* *Technisch:* Mit jeder Core-Sicherung werden Einsatztagebuch und Geschäftsbuch als CSV und Excel mitgesichert und
-  auch extern übertragen.
 
 ## 7. Lagekarte
 
@@ -154,7 +153,7 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
 * *Neu:* Die Lagekarte springt beim Öffnen automatisch auf das Einsatzgebiet (Startansicht im Adminpanel).
 * *Neu:* Automatische Sicherung alle 5 Minuten im Format „Lagekarte“ ohne sichtbaren Export-Dialog, Download der
   letzten Sicherung, Ebene **Einzugsgebiete** mit Gewässerzuordnung.
-* *Behoben:* Markierungen lagen in der WMS-Projektion rund 21 km zu weit südlich.
+* *Behoben:* Einsatz- und Fahrzeugmarkierungen lagen in der Lagekarte rund 21 km zu weit südlich.
 
 ## 8. Wetterwarnungen und Pegeldaten
 
@@ -180,15 +179,13 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
   die Dateiablage übernehmen.
 * *Neu:* Mails beim Senden oder Empfangen per Schalter ins Protokoll übernehmen; Antworten auf protokollierte Mails
   werden automatisch als eingehende Meldung mit Verweis angelegt.
-* *Behoben:* Der automatische Protokolleintrag für Antworten auf protokollierte Mails scheiterte mit
-  „UNAUTHORIZED“, weil ein Teil-Router die interne Anmeldung des Postfach-Dienstes zurücksetzte. Nach
-  „Einsatz beenden“ wird eine solche Antwort weiterhin bewusst nicht ins Geschäftsbuch übernommen.
+* *Behoben:* Antworten auf protokollierte Mails werden wieder automatisch ins Protokoll übernommen (vorher
+  Fehlermeldung „UNAUTHORIZED“). Nach „Einsatz beenden“ wird eine solche Antwort bewusst nicht übernommen.
 * *Neu:* Für die Meldestelle ist einstellbar, dass Mails erst nach Bestätigung durch den LtStb versendet werden.
 * *Neu:* **Automatische Mail-Auswertung** eines separaten Eingangspostfachs (lokaler Ordner, IMAP, POP3): Eine Mail
   ist relevant, wenn der Absender erlaubt ist und die Gewichte der zutreffenden **Auswerteregeln** zusammen die
   **Mindestpunktzahl** (Standard 1) erreichen; bei leerer Regelliste genügt ein erlaubter Absender. Relevante Mails
   werden als eingehende Meldung übernommen und auf Wetterwarnungen geprüft.
-* *Technisch:* Abrufe ohne neue Mail werden nur noch kompakt protokolliert.
 
 ## 10. Dateiablage
 
@@ -240,21 +237,15 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
   Rollen mit reinen Leserechten).
 * *Geändert:* Die Fachrechte der Rolle Admin sind wie bei anderen Rollen einstellbar; neue Recht-Spalte
   **protokolle** für den Protokolle-Schirm.
-* *Behoben:* Zeitgesteuerte API-Calls an interne Adressen gehen immer an den eigenen Server und werden bei Fehlern
-  nicht mehr minütlich wiederholt.
+* *Behoben:* Zeitgesteuerte Aufrufe funktionieren wieder zuverlässig und werden bei Fehlern nicht mehr minütlich
+  wiederholt; die Fehlerursache wird angezeigt.
 
-## 14. PostgreSQL-/PostGIS-Datenbankarchitektur
+### Anmeldung
 
-* *Technisch:* Alle operativen Daten liegen in PostgreSQL: **Core** (Einsätze, Meldungen, Aufgaben, Journale),
-  **Config** (Einstellungen, Benutzer, Stammdaten) und **Geo** (PostGIS: Adressen, Gemeinden, Gewässer,
-  Einzugsgebiete, bestätigte Orte). Die frühere Speicherung in JSON/CSV-Dateien für den laufenden Betrieb entfällt.
-* *Technisch:* Getrennte Datenbankrollen und Zugangsdaten, Migrationen mit Versionsprüfung, eindeutige Nummernkreise
-  und transaktionale Speicherung; Bearbeitungssperren zwischen Stellen bleiben erhalten.
-* *Technisch:* Adressen kommen ausschließlich aus der lokalen Geo-Datenbank.
-* Für Anwender ändert sich die Bedienung nicht; Übersichten und Nummern bleiben auch bei gleichzeitiger Arbeit
-  vieler Stellen konsistent.
+* *Behoben:* Eine verspätete Serverantwort überschreibt bei langsamem Netz keine bereits erfolgte Anmeldung mehr.
+* *Neu:* Logfiles für die Fehlersuche lädt der Administrator unter **Sicherung & Wartung → Wartung** als ZIP herunter.
 
-## 15. Datensicherung und Archivierung
+## 14. Datensicherung und Archivierung
 
 * *Neu:* Getrennte automatische Sicherungspläne für **Core**, **Dateien**, **Config** und **System** – jeweils intern
   und extern, mit eigenen Intervallen für Normalbetrieb und aktiven Stab, Startzeit, Aufbewahrung und optionaler
@@ -265,12 +256,12 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
   Rücksichern sowie **Intern löschen** und **Extern löschen**.
 * *Neu:* **Manuelle Sicherung:** Operatives Paket (Core + Dateien), Config oder Vollpaket (inkl. Geo); Pakete laufen
   im Wartungsfenster bei inaktivem Stab.
-* *Neu:* **Archive** erzeugt „<Einsatztitel>_<Datum>.zip“ mit rücksicherbaren Dumps von Core und Config sowie
+* *Neu:* **Archive** erzeugt „<Einsatztitel>_<Datum>.zip“ mit rücksicherbaren Datenbanksicherungen (Core, Config) sowie
   Einsatztagebuch, Geschäftsbuch-Übersicht und Meldungshistorie als CSV und Excel (nur nach Stabsende).
 * *Geändert:* Initialsetup entfernt nach einem geprüften Archiv alle operativen Daten einschließlich ETB und
   Geschäftsbuch sowie Simulationsreste; Konfiguration, Benutzer, Dateiablage und Postfächer bleiben.
 
-## 16. Externe Sicherung und Schlüsselverwaltung
+## 15. Externe Sicherung und Schlüsselverwaltung
 
 * *Neu:* Sechsstufiger Assistent **Externe Sicherung einrichten**: Ziel, SSH-Zugangsschlüssel (von ESAS erzeugt,
   öffentlicher Teil zum Kopieren/Herunterladen), Prüfung des Server-Fingerabdrucks, optionale GPG-Verschlüsselung,
@@ -279,68 +270,38 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
   unverschlüsselt – der Assistent weist darauf hin.
 * *Neu:* Externen Bestand abrufen, extern herunterladen und extern löschen – nur über die geprüfte SSH-Verbindung.
 
-## 17. Rücksicherung und Notfallwiederherstellung
+## 16. Rücksicherung und Notfallwiederherstellung
 
 * *Neu:* Rücksicherung je Datenbank (Core, Config, Geo) oder als System-/Vollpaket direkt im Adminpanel – aus einer
   vorhandenen Sicherung oder per Upload; Systempakete verlangen zusätzlich die SHA-256 aus der unabhängigen
   Sicherungsinformation.
 * **Korrektur gegenüber der bisherigen Übersicht:** Vor einer Rücksicherung wird **keine** automatische
   Sicherheitssicherung des aktuellen Stands erstellt. Bei Bedarf vorher manuell sichern.
-* *Neu:* Klare Statusanzeige der Restore-Freigabe (HTTP-Fehler, Zeitüberschreitung, fehlende Freigabe) mit
-  erneuter Prüfung; laufende abgebrochene Anfragen werden abgewartet.
+* *Neu:* Klare Anzeige, warum eine Rücksicherung gerade nicht möglich ist, mit erneuter Prüfung.
 * *Neu:* **Notfallwiederherstellung:** Recovery-Bootstrap, letztes Vollpaket und dessen externe Kopie im Überblick,
   Bestätigung der Schlüsselverwahrung und der letzten Testwiederherstellung, herunterladbare Notfallanleitung.
-* *Neu:* Wiederherstellung auf einem neuen Ubuntu-Server über `fullsetup` im Recovery-Modus; nach der
-  Wiederherstellung wartet die externe Automatik auf einen erfolgreichen Verbindungstest.
+* *Neu:* Nach einem Totalausfall kann ESAS auf einem neuen Server wiederhergestellt werden (Notfallanleitung);
+  danach startet die externe Sicherung erst nach einem erfolgreichen Verbindungstest.
 
-## 18. Initialsetup
+## 17. Initialsetup
 
 * *Geändert:* Initialsetup (Adminpanel) und **Stab hochfahren** (Meldestelle) archivieren zuerst und setzen dann den
   operativen Arbeitsbereich zurück; Nummernkreise beginnen wieder bei 1.
 * *Behoben:* Reste einer früheren Simulation (Szenario, ausstehende Aufträge, KI-Gedächtnis) werden vollständig
   entfernt.
-* *Geändert:* Nach **Einsatz beenden** entsperrt das Initialsetup ETB, Geschäftsbuch, Aufgaben und Dateiablage
+* *Geändert:* Nach **Einsatz beenden** entsperrt das Initialsetup ETB, Geschäftsbuch und Dateiablage
   wieder (Normalbetrieb).
 
-## 19. Installation und Deployment
-
-* *Neu:* `deploy.sh --fullsetup` als Einstieg für Neuinstallationen auf leerem Ubuntu (24.04/26.04): ESAS-Verzeichnis,
-  Datenbanken, Geo-/Hydro-Import, Whisper (alle Modelle), CUPS, ffmpeg, HTTPS; KI-Komponenten optional.
-* *Neu:* Bundeslandauswahl (Standard Kärnten) mit passender Erstkonfiguration von Wettergebiet, Lagekarte und
-  Pegelquelle; optionale DDNS-Einrichtung; GitHub-Token für private Repositories per Datei.
-* *Neu:* fail2ban mit Jails für SSH, nginx-Scans und Anmeldeversuche; Option für nie zu sperrende Adressen.
-* *Geändert:* Versionsanzeige aus den ESASV-Tags; Updates starten die Dienste ohne Passwortabfrage neu und funktionieren
-  auch bei gestopptem Dienst; Laufzeitdaten bleiben beim Git-Deployment erhalten.
-* *Behoben:* Diverse Installationsfehler (psql-Pager, CRLF in deploy.conf, OSM-Download, Kärnten-Zuschnitt).
-
-## 20. Stabilität, Sicherheit und Performance
-
-* *Behoben:* Eine verspätete Serverantwort überschreibt bei langsamem Netz keine bereits erfolgte Anmeldung mehr.
-* *Technisch:* Gemeinsamer Live-Datenbestand (ein Socket, ein Polling) und sitzungsgebundener Cache reduzieren
-  Anfragen bei langsamem Netz.
-* *Technisch:* Rollenbasierte Echtzeit-Ereignisse, Origin-Prüfung, interne Dienstauthentifizierung, Sicherheits-Header,
-  Mail-Relay nur für Admin, keine internen Fehlerdetails in Antworten.
-* *Technisch:* Strukturierte technische Logs (EINFO, WMS, Backup, Restore) mit Download als ZIP im Adminpanel.
-* *Technisch:* Sicherheitsupdates der Abhängigkeiten und Major-Updates (u. a. puppeteer, maplibre-gl, vitest).
-* *Technisch:* Automatische Playwright-Funktionstests bilden den Übungslauf nach (Protokolle aller Stellen,
-  Übersichten, Rechte).
-
-## 21. KI und Chatbot
+## 18. KI und Chatbot
 
 * *Neu:* Besseres Sprachmodell für den Chat, optionale Websuche mit vorrangigen Quellen (nur Chat, nicht
   Simulation); hilfreiche Webinhalte können in die Wissensbasis übernommen werden.
 * *Geändert:* Adressen kommen ausschließlich aus der lokalen Geodatenbank (nicht aus der Wissensbasis).
 * *Neu:* KI-Kontextparameter und Wetter-/Pegeldaten für Chat und Lageanalyse im Adminpanel einstellbar.
-* *Technisch:* Chatbot-Endpunkte werden nur aufgerufen, wenn der Chatbot läuft; ESAS ist ohne KI voll funktionsfähig.
 
 ## Offene bzw. noch nicht freigegebene Punkte
 
-Diese Punkte sind **nicht** als fertig freigegebene Funktionen zu verstehen:
+Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
-* Last- und Langzeitabnahme (Lastmatrix, 5-Stunden-Lauf) sowie die fachliche Gesamtabnahme des EINFO3-Stands sind
-  noch offen.
-* Öffentliche HTTPS-Abnahme der Testdomain, reale DDNS-Kommunikation und reale Geo-Importe der übrigen sieben
-  Bundesländer sind noch nicht abgenommen.
-* Notfallwiederherstellung: Neustart des gesamten Ersatzservers und Ausfall während des Datenbanktauschs sind noch
-  offene Abnahmefälle.
-* KI, Simulation und experimentelle Szenariopakete sind zurückgestellt und nicht für den Einsatzbetrieb freigegeben.
+* Die fachliche Gesamtabnahme des aktuellen Stands ist noch offen.
+* KI, Simulation und experimentelle Szenariopakete sind nicht für den Einsatzbetrieb freigegeben.

@@ -994,7 +994,8 @@ PostgreSQL-Clientwerkzeuge: `pg_dump`, `pg_restore` und für Restore `psql` müs
 [Änderungsprotokoll](ANFORDERUNGEN_AENDERUNGEN.md)):**
 
 - **Nach „Stab beenden“:** Einsatzboard, Lagekarte und Feuerwehr-Import laufen weiter.
-  Einsatztagebuch, Geschäftsbuch, Aufgaben und Dateiablage sind abgeschlossen;
+  Aufgaben bleiben bearbeitbar (Vorgabe 07.12.2026). Einsatztagebuch, Geschäftsbuch
+  und Dateiablage (außer Aufgaben-Anhängen) sind abgeschlossen;
   Schreibversuche melden „Stab beendet …“ (HTTP 409).
 - **„Board zurücksetzen“** (Adminpanel, mit Rückfrage):
   - löscht alle Einsatzdaten des Boards endgültig, wie bei einer Neuinstallation;

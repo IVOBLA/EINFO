@@ -83,7 +83,7 @@ export function checkAdminHelp() {
     if (!h.title || !h.text || h.text.length < MIN_CONTROL) errors.push(`Hilfetext "${key}": Titel oder ausreichende Beschreibung fehlt`);
     if (key.endsWith(".*")) { if (!dynamicPrefixes.has(key.slice(0, -1))) errors.push(`Hilfetext "${key}": Rückfall wird nicht verwendet`); continue; }
     const covered = usedKeys.has(key) || [...dynamicPrefixes].some((p) => key.startsWith(p));
-    if (!covered && !key.startsWith("admin.panelHelp")) errors.push(`Hilfetext "${key}": kein Control verwendet diesen Schlüssel (verwaist)`);
+    if (!covered) errors.push(`Hilfetext "${key}": kein Control verwendet diesen Schlüssel (verwaist)`);
   }
 
   // 4: Abschnitte haben Panel-Hilfen

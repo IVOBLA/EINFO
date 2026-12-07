@@ -24,6 +24,17 @@ import { userIdentifiers, isCreatedByUser, newForeignIds } from "../utils/soundR
 import { fetchBoard } from "../api.js";
 import { attachOperationalScope, operationalHeaders, withOperationalRevision, sameOperationalScope } from "../utils/operationalScope.js";
 import { forbiddenError, notifyForbidden } from "../../forbidden.js";
+
+// Fehlertext des Servers übernehmen (z. B. „Stab beendet: … Aufgaben sind abgeschlossen …“)
+// statt nur „HTTP 409“ anzuzeigen. Fällt auf den Statuscode zurück, wenn kein JSON kommt.
+async function responseError(res) {
+  const data = await res.json().catch(() => null);
+  const message = typeof data?.error === "string" && data.error.trim() ? data.error
+    : typeof data?.message === "string" && data.message.trim() ? data.message : `HTTP ${res.status}`;
+  const error = new Error(message);
+  error.status = res.status;
+  return error;
+}
 import { ensureValidDueOffset, getFallbackDueOffsetMinutes } from "../utils/defaultDueOffset.js";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { getNavButtons } from "../utils/navTargets.js";
@@ -349,7 +360,7 @@ export default function AufgApp() {
           setProtocolOptions([]);
           return;
         }
-        throw new Error(`HTTP ${res.status}`);
+        throw await responseError(res);
       }
       const data = await res.json();
       if (signal?.aborted) return;
@@ -454,7 +465,7 @@ export default function AufgApp() {
         });
         if (!res.ok) {
           if (res.status === 403) throw forbiddenError();
-          throw new Error(`HTTP ${res.status}`);
+          throw await responseError(res);
         }
         const data = await res.json();
         if (!active) return;
@@ -530,7 +541,7 @@ export default function AufgApp() {
       const res = await fetch(`/api/aufgaben${roleQuery(roleId)}`, { cache: "no-store", headers: roleHeaders(roleId) });
       if (!res.ok) {
         if (res.status === 403) throw forbiddenError();
-        throw new Error(`HTTP ${res.status}`);
+        throw await responseError(res);
       }
       const data = attachOperationalScope(await res.json(), res.headers);
       if(seq!==loadSequence.current||roleId!==currentRole.current)return;
@@ -603,7 +614,7 @@ export default function AufgApp() {
     });
     if (!res.ok) {
       if (res.status === 403) throw forbiddenError();
-      throw new Error(`HTTP ${res.status}`);
+      throw await responseError(res);
     }
     const j = attachOperationalScope(await res.json(),res.headers);
     if (j?.item) return mapTaskItem({...j.item,boardRole:roleId});
@@ -694,7 +705,7 @@ export default function AufgApp() {
 
     if (!res.ok) {
       if (res.status === 403) throw forbiddenError();
-      throw new Error(`HTTP ${res.status}`);
+      throw await responseError(res);
     }
     const json = attachOperationalScope(await res.json(),res.headers);
     const rawItem = json?.item || body;
@@ -859,7 +870,7 @@ export default function AufgApp() {
       }
       if (!res.ok) {
         if (res.status === 403) { notifyForbidden(); return; }
-        throw new Error(`HTTP ${res.status}`);
+        throw await responseError(res);
       }
       if(roleId!==currentRole.current||!sameOperationalScope(item,boardContext.current))return;
       setItems((prev) => prev.filter((x) => x.id !== item.id));

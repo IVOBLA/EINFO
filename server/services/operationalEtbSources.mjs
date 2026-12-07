@@ -1,13 +1,15 @@
 // An ETB source is derived only from committed Core history. Never derive
 // history from the mutable current board, and never use a CSV/JSON fallback.
 import {createHash} from "node:crypto";
-import {etbActorLabel} from "../utils/etbAutomation.mjs";
+import {etbActorLabel,etbIncidentRulePrefix} from "../utils/etbAutomation.mjs";
 import {prepared} from "./operationalRepository.mjs";
 
 const text=value=>String(value??"").trim();
 const bounded=(value,max=10000)=>text(value).slice(0,max);
 const label=row=>[row.actor_label,row.actor_id].map(text).find(Boolean)||"Absender nicht erfasst";
 const names={"neu":"Neu","in-bearbeitung":"In Bearbeitung","erledigt":"Erledigt"};
+// Bezeichnung der Kachelart im ETB-Text (Vorgabe 07.12.2026: nach Art der Einsatzstelle unterscheiden).
+const kindNames={incident:"Einsatz",section:"Abschnitt",area:"Freier Bereich"};
 const unique=arr=>[...new Set(arr.map(text).filter(Boolean))];
 const equal=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 function incidentLabel(s){
@@ -44,14 +46,15 @@ export function projectCoreEtbEvents(rows,{id,generation}){
         information:bounded((isCreate?(direction==="ein"?"Eingang erfasst: ":"Ausgang erfasst: "):"Meldungsinhalt geändert: ")+bounded(s.content,9500)),
         gz,gzId:row.entity_id});
     }else if(row.family==="incident"){
-      const incident={incidentId:row.entity_id,incidentLabel:incidentLabel(s)};
+      const incident={incidentId:row.entity_id,incidentLabel:incidentLabel(s),cardKind:s.card_kind??"incident"};
+      const prefix=etbIncidentRulePrefix(s.card_kind),kind=kindNames[prefix];
       if(row.action==="create"){
-        result.push({...base,...incident,key:keyFor(row,"created"),rule:"incident.created",
-          information:bounded((s.origin==="import"?"Einsatz erstellt (Auto-Import)":"Einsatz erstellt")+" – "+s.title)});
+        result.push({...base,...incident,key:keyFor(row,"created"),rule:prefix+".created",
+          information:bounded(kind+" erstellt"+(s.origin==="import"?" (Auto-Import)":"")+" – "+s.title)});
       }
       if(p&&p.column_id!==s.column_id){
-        result.push({...base,...incident,key:keyFor(row,"status"),rule:"incident.status",
-          information:bounded("Status gewechselt – "+s.title+" – "+(names[p.column_id]??p.column_id)+" → "+(names[s.column_id]??s.column_id))});
+        result.push({...base,...incident,key:keyFor(row,"status"),rule:prefix+".status",
+          information:bounded("Status gewechselt – "+kind+" – "+s.title+" – "+(names[p.column_id]??p.column_id)+" → "+(names[s.column_id]??s.column_id))});
       }
       if(p){
         const before=new Set(p.assigned_unit_ids||[]),after=new Set(s.assigned_unit_ids||[]);
@@ -59,8 +62,8 @@ export function projectCoreEtbEvents(rows,{id,generation}){
           for(const unit of list)if(!other.has(unit)){
             const saved=s.ever_unit_labels?.[unit]??p.ever_unit_labels?.[unit];
             const unitLabel=[saved?.label,saved?.ort].filter(Boolean).join(" / ")||unit;
-            result.push({...base,...incident,key:keyFor(row,action+":"+unit),rule:"incident.unit",
-              information:bounded(action+" – "+s.title+" – "+unitLabel)});
+            result.push({...base,...incident,key:keyFor(row,action+":"+unit),rule:prefix+".unit",
+              information:bounded(action+" – "+kind+" – "+s.title+" – "+unitLabel)});
           }
         }
       }
