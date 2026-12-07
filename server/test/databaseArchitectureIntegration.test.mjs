@@ -1681,7 +1681,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(decisions.find(result=>result.status==="rejected").reason.status,409);
       const accepted=decisions.find(result=>result.status==="fulfilled").value.entry;
       assert.equal(accepted.regional.after.value,123);
-      await sqlEtb.edit(accepted.id,{scenarioId:lastScope.id,revision:0,information:"Fachlich ergänzt",
+      await sqlEtb.edit(accepted.id,{scenarioId:lastScope.id,revision:0,information:"Fachlich ergänzt",sender:"eHYD",
         direction:"intern",eventTime:regionalEvent.eventTime},etbUser,lastScope);
       const stored=(await sqlEtb.list()).entries.find(row=>row.id===accepted.id);
       assert.equal(stored.regional.after.value,123);

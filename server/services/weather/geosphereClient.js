@@ -100,8 +100,9 @@ export async function warningsForCoords(cfg, lat, lon) {
   u.searchParams.set("lang", cfg.warnings.language || "de");
   const data = await getJson(u.toString(), cfg);
   const props = data?.properties;
-  if (!props || (props.warnings != null && !Array.isArray(props.warnings))) throw Error("Ungültige Warnantwort");
-  const loc = props.location?.properties || {};
+  if (!props || !Array.isArray(props.warnings)) throw Error("Ungültige Warnantwort");
+  const loc = props.location?.properties;
+  if (loc?.gemeindenr == null) throw Error("Gemeinde der Warnantwort fehlt");
   return {
     gemeindeId: loc.gemeindenr != null ? String(loc.gemeindenr) : null,
     gemeinde: loc.name || null,

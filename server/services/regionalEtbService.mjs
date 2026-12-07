@@ -40,7 +40,11 @@ export function createRegionalEtbService({dataDir,readState,readBoard,readWeathe
   const file=path.join(dataDir,"weather","etb-comparison.json");
   let running;
   async function collect() {
-    const [weather,pegel,policy]=await Promise.all([readWeather(),readPegel(),readRules()]);
+    const [weather,pegel,policy]=await Promise.all([
+      readWeather().catch(()=>({warnings:null,metrics:[],places:[],bbox:null,region:null})),
+      readPegel().catch(()=>[]),
+      readRules()
+    ]);
     return {input:{...weather,metrics:[...weather.metrics,...pegel]},policy};
   }
   async function boardFor(scope) {

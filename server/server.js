@@ -1075,6 +1075,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
   const url=req?.originalUrl?.split("?")[0]??"";
   const lockOnly=/^\/api\/protocol\/\d+\/lock$/.test(url);
   if(!lockOnly)triggerEtbSync();
+  if(req?.originalUrl?.split("?")[0]==="/api/protocol/stab/hochfahren")triggerRegionalEtb();
   const ts=Date.now();
   const events=[["protocol:changed",{nr:result?.nr??null,ts}]];
   if(!lockOnly)events.push(["operational:changed",{ts}]);
@@ -1157,11 +1158,15 @@ function triggerEtbSync(){
 }
 setInterval(triggerEtbSync,15000).unref();
 triggerEtbSync();
-setInterval(()=>{
-  Promise.resolve(restoreGate.run(()=>regionalEtb.sync(),"regional ETB")).catch(error=>{
-    if(error.status!==409)console.warn("[regional ETB]",error.message);
-  });
-},30000).unref();
+let regionalEtbRunning=false;
+function triggerRegionalEtb(){
+  if(regionalEtbRunning)return;
+  regionalEtbRunning=true;
+  void restoreGate.run(()=>regionalEtb.sync(),"regional ETB")
+    .catch(error=>{if(error.status!==409)console.warn("[regional ETB]",error.message);})
+    .finally(()=>{regionalEtbRunning=false;});
+}
+setInterval(triggerRegionalEtb,30000).unref();
 
 app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
 

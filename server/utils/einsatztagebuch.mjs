@@ -361,7 +361,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
   }
   async function addRegional(body,user,scope,selection){
     const id=str(body?.requestId,100,"Vorgangs-ID");
-    if(!/^[a-f0-9-]{36}$/i.test(id)||!user?.id)throw fail("Ungültiger Übernahmeauftrag");
+    if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)||!user?.id)throw fail("Ungültiger Übernahmeauftrag");
     const notes=str(body.notes,9000,"Beurteilung und Maßnahmen");
     const key="regional-manual:"+id;
     const replay=async(db,context)=>{
@@ -382,7 +382,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
     return locked(async(db,context)=>{
       const retried=await replay(db,context);
       if(retried)return retried;
-      const entry=await insertSourceEntry(db,context,{...event,key,selection:body.selection},"proposal",user,event.information,notes);
+      const entry=await insertSourceEntry(db,context,{...event,key,selection:body.selection},"manual",user,event.information,notes);
       return {entry:publicEntry(entry)};
     });
   }

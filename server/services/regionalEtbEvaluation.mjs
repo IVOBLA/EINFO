@@ -92,11 +92,12 @@ export function evaluateRegionalChange(input, policy, last, now = Date.now()) {
       const key = digest([rule,row.key,row.source,row.provider,row.metric,row.start,row.end]);
       const previous = metrics[key];
       // An identical sample may change freshness, never hazard classification.
-      if (previous?.item.observedAt === row.observedAt && previous.item.value === row.value) continue;
+      if (previous && (stamp(row.observedAt)<stamp(previous.latestAt) ||
+          (previous.latestAt===row.observedAt && previous.latestValue===row.value))) continue;
       const {kind,rating,trend} = classify(row,rule,previous);
       if (kind) changes.push({key,kind,before:previous?.item,after:row,rule:rule.id,observation:row.observedAt});
       const retain = !kind && previous && rating === previous.rating && trend === previous.trend;
-      metrics[key] = {item:retain ? previous.item : row,rating,trend,seenAt:now};
+      metrics[key] = {item:retain ? previous.item : row,rating,trend,seenAt:now,latestAt:row.observedAt,latestValue:row.value};
     }
   }
   const recent = Object.fromEntries(Object.entries(metrics).filter(([,v]) =>
