@@ -37,6 +37,7 @@ export function validateRegionalEtbRules(raw) {
 const store = createConfigModuleStore("regionalEtb");
 export const regionalEtbRules = {
   async get(){return validateRegionalEtbRules(await store.get());},
+  async defaults(){return validateRegionalEtbRules(await store.getDefaults());},
   async save(raw,actorId){
     const value=validateRegionalEtbRules(raw);
     return store.update(()=>value,actorId);

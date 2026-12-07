@@ -327,6 +327,10 @@ export function migrationsForRole(role) {
     version:34, description:"Restore the default mail relevance threshold",
     async up(client){await client.query(await readFile(new URL("./migrations/config-034.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:35, description:"Regional ETB default hysteresis",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-035.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

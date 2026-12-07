@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 468 |
-| davon mit Hoverhelp | 468 (100 %) |
-| Hilfetexte (Controls) | 476 |
+| Bedienelemente im Adminpanel | 469 |
+| davon mit Hoverhelp | 469 (100 %) |
+| Hilfetexte (Controls) | 477 |
 | Panels mit ausführlicher Hilfe | 60 |
 
 ## Panels
@@ -31,7 +31,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `apisched` | Zeitgesteuerte API-Calls | 12 |
 | `printcopies` | Druckanzahl | 3 |
 | `autoprint` | Auto-Druck (Protokoll) | 11 |
-| `etb-rules` | ETB-Regelwerk | 22 |
+| `etb-rules` | ETB-Regelwerk | 23 |
 | `mailboxes` | E-Mail-Postfächer (je Stabsstelle) | 28 |
 | `mail-inbox` | Automatische Mail-Auswertung | 12 |
 | `mail-rules` | Auswerteregeln | 9 |
@@ -469,13 +469,14 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/RegionalEtbRulesAdmin.jsx | select | `etb-rules.risk` |
 | components/RegionalEtbRulesAdmin.jsx | input:number | dynamisch: ``etb-rules.${key}`` |
 | components/RegionalEtbRulesAdmin.jsx | input:checkbox | `etb-rules.useConfigured` |
-| components/RegionalEtbRulesAdmin.jsx | input | `etb-rules.station` |
+| components/RegionalEtbRulesAdmin.jsx | select | `etb-rules.station` |
 | components/RegionalEtbRulesAdmin.jsx | input:checkbox | `etb-rules.trend` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.ruleRemove` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.ruleAdd` |
 | components/RegionalEtbRulesAdmin.jsx | input | `etb-rules.incidentType` |
 | components/RegionalEtbRulesAdmin.jsx | input:checkbox | `etb-rules.incidentParam` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.typeRemove` |
+| components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.regionalReset` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.typeAdd` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.regionalSave` |
 | components/ScenarioTemplateAdminPanel.jsx | select | `scenario-templates.select` |

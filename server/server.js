@@ -1,7 +1,9 @@
+import {getWeatherConfig} from "./services/weather/weatherConfig.js";
 import {createRegionalEtbService} from "./services/regionalEtbService.mjs";
 import {regionalEtbRules} from "./services/regionalEtbRules.mjs";
 import {readWeatherEtbObservations} from "./services/weather/weatherService.js";
-import {readPegelEtbObservations} from "./services/pegel/pegelService.js";
+import {readPegelEtbObservations,readPegelEtbRuleOptions} from "./services/pegel/pegelService.js";
+import {weatherEtbRuleOptions} from "./services/weather/weatherEtbObservations.js";
 import {aiAnalysisConfigStore} from "./services/aiAnalysisConfigStore.mjs";
 import { securityHeaders } from "./middleware/securityHeaders.mjs";
 import {workerConfigStore} from "./services/workerConfigStore.mjs";
@@ -1082,7 +1084,14 @@ const regionalEtb=createRegionalEtbService({
   publish:operationalDomain.etb.publishRegional,
 });
 app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, etb:etbAutomation, regionalEtb, getFiles:()=>filesService, domain:operationalDomain }));
-app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation,regionalEtbRules));
+app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation,regionalEtbRules,async()=>{
+  const [defaults,weather,stations]=await Promise.allSettled([
+    regionalEtbRules.defaults(),getWeatherConfig().then(weatherEtbRuleOptions),readPegelEtbRuleOptions()
+  ]);
+  return {defaults:defaults.status==="fulfilled"?defaults.value:null,
+    weather:weather.status==="fulfilled"?weather.value:null,
+    stations:stations.status==="fulfilled"?stations.value:null};
+}));
 // Source journals act as a durable event stream. Coalesce notifications and
 // retry after restart / DB outage without ever bypassing the restore gate.
 let etbSyncRunning=false,etbSyncTimer=null;

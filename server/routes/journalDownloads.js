@@ -154,11 +154,15 @@ export default function journalDownloadsRouter({ dataDir, getFiles, domain, etb,
 }
 
 // Separate admin endpoint: configuration rights do not imply ETB entry rights.
-export function etbRulesRouter(etb,regionalRules) {
+export function etbRulesRouter(etb,regionalRules,regionalOptions) {
   const router=Router();
   router.use(User_requireAuth,User_requireAdmin);
   router.use((_req,res,next)=>{res.set("Cache-Control","private, no-store");next();});
   if(regionalRules){
+    if(regionalOptions)router.get("/regional/options",async(_req,res)=>{
+      try{res.json(await regionalOptions());}
+      catch{res.status(503).json({error:"Regeloptionen nicht verfügbar"});}
+    });
     router.get("/regional",async(_req,res)=>{
       try{res.json(await regionalRules.get());}
       catch{res.status(503).json({error:"Wetter- und Pegelregeln nicht verfügbar"});}

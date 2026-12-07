@@ -1,6 +1,21 @@
 import {areaBlocks,statsOver} from "./weatherGrid.js";
 
 const hour = 3600000;
+const thresholdKeys = Object.freeze({
+  "measured.precip24h":"precip24hMm","nowcast.precip3h":"precip3hMm",
+  "forecast.precip48h":"precip48hMm","nowcast.gustMax":"gustKmh","forecast.gustMax":"gustKmh",
+});
+export function weatherEtbThreshold(cfg,source,metric){
+  const value=cfg.thresholds?.[thresholdKeys[source+"."+metric]];
+  return Number.isFinite(value)?value:null;
+}
+export function weatherEtbRuleOptions(cfg){
+  return Object.fromEntries(Object.keys(thresholdKeys).map(key=>{
+    const [source,metric]=key.split(".");
+    return [key,{threshold:weatherEtbThreshold(cfg,source,metric),
+      enabled:!!cfg.enabled&&!!cfg.datasets?.[source]?.enabled&&cfg.providers?.[source]!=="none"}];
+  }));
+}
 const units = {temp:"°C",wind:"km/h",precip1h:"mm",precip24h:"mm",precipMax:"mm",precip3h:"mm",precip48h:"mm",gustMax:"km/h"};
 const labels = {temp:"Temperatur",wind:"Wind",precip1h:"Niederschlag 1 h",precip24h:"Niederschlag 24 h",
   precipMax:"Maximaler Niederschlag im Zeitfenster",precip3h:"Niederschlag 3 h",precip48h:"Niederschlag 48 h",gustMax:"Maximale Böe im Zeitfenster"};
@@ -55,16 +70,16 @@ export function projectWeatherEtb(state,cfg) {
       const indices=data.values.map((_,i)=>i);
       for (const metric of ["precip1h","precip24h","temp","wind"]) {
         const {max,mean,n}=statsOver(data.values,metric,indices) || {};
-        add(source,metric,metric==="temp"?mean:max,metric==="precip24h"?cfg.thresholds.precip24hMm:undefined,
+        add(source,metric,metric==="temp"?mean:max,weatherEtbThreshold(cfg,source,metric),
           {partial:n!==indices.length});
       }
     } else for (const block of data.etbWindows || []) {
       const period={start:block.from,end:block.to};
-      if(block.extended===3)add(source,"precip3h",block.precipMax,cfg.thresholds.precip3hMm,period);
-      else if(block.extended===48)add(source,"precip48h",block.precipMax,cfg.thresholds.precip48hMm,period);
+      if(block.extended===3)add(source,"precip3h",block.precipMax,weatherEtbThreshold(cfg,source,"precip3h"),period);
+      else if(block.extended===48)add(source,"precip48h",block.precipMax,weatherEtbThreshold(cfg,source,"precip48h"),period);
       else {
         add(source,"precipMax",block.precipMax,undefined,period);
-        add(source,"gustMax",block.gustMax,cfg.thresholds.gustKmh,period);
+        add(source,"gustMax",block.gustMax,weatherEtbThreshold(cfg,source,"gustMax"),period);
       }
     }
   }

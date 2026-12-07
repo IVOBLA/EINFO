@@ -2734,3 +2734,13 @@ Alle Endpunkte unter `/api/admin/backup` erfordern die Admin-Rolle.
 | `POST /database/jobs/:id/restore` und `POST /database/packages/:id/restore` | Lokalen Dump oder lokales System-/Vollpaket zurückspielen. Query wie bei `POST /database/restore`, einschließlich Ziel, Vertrauens- und Verlustbestätigung und gegebenenfalls unabhängiger SHA-256. |
 | `GET /external/inventory` | Vorhandene verschlüsselte Sicherungen am bestätigten Ziel auflisten. |
 | `GET /external/inventory/:name/download` und `DELETE /external/inventory/:name` | Verschlüsseltes Archiv herunterladen oder die externe Kopie löschen. |
+
+## Regionale ETB-Regeloptionen (Admin)
+
+`GET /api/admin/etb-rules/regional/options` (nur authentifizierte Administratoren, keine Zwischenspeicherung)
+liefert `defaults` (Installer-Standardregeln, unabhängig von der aktuellen gespeicherten Konfiguration),
+`weather` (Schlüssel Quelle.Parameter mit `threshold` und `enabled`) und `stations` (verfügbare Pegel
+mit `key`, `station`, `name`, `water`, `provider`, `thresholds.level` in cm und `thresholds.flow` in m³/s).
+Nicht verfügbare Teilbereiche sind null, fehlende Grenzwerte null bzw. leere Arrays. Keine externen Abrufe;
+Pegel stammen aus dem verfügbaren Dienststand. Die separate bestehende Schnittstelle
+`GET/PUT /api/admin/etb-rules/regional` bleibt unverändert; ein Reset wird erst durch PUT gespeichert.
