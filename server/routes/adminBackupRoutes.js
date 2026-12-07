@@ -177,8 +177,15 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
     }catch(e){fail(res,e);}
   });
   router.get("/database/restore-target", async (_req,res)=>{
-    const targets=await availableRestoreTargets();
-    res.json({targets,system:{role:"system",target:"einfo_system",enabled:targets.filter(t=>["core","config"].includes(t.role)).every(t=>t.enabled)},maintenance:!!databaseQuiesce?.active,disconnectedRequests:databaseQuiesce?.disconnected??0});
+    res.set("Cache-Control","no-store");
+    try{
+      const targets=await availableRestoreTargets();
+      const enabled=["core","config"].every(role=>targets.some(target=>target.role===role&&target.enabled));
+      res.json({targets,system:{role:"system",target:"einfo_system",enabled},maintenance:!!databaseQuiesce?.active,disconnectedRequests:databaseQuiesce?.disconnected??0});
+    }catch(error){
+      technicalLog("restore","failed",{phase:"worker-status",...technicalErrorFields(error)});
+      res.status(503).json({ok:false,error:"Restore-Freigabe konnte serverseitig nicht geprüft werden."});
+    }
   });
   router.get("/database/download",(_req,res)=>res.status(409).json({ok:false,error:"Bitte ein logisches Datenbankziel auswählen."}));
   async function restoreSql(req,res,source=null){

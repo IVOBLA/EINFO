@@ -78,6 +78,7 @@ export default function BackupPanel({ locked = false }) {
   const [uploadFile, setUploadFile] = useState(null);
   const uploadInput = useRef(null);
   const [dbTargetState, setDbTarget] = useState(null);
+  const [dbTargetError,setDbTargetError]=useState(null);
   const [dbRestoreRole,setDbRestoreRole]=useState("core");
   const dbTarget={...(dbRestoreRole==="system"?dbTargetState?.system:dbTargetState?.targets?.find(t=>t.role===dbRestoreRole)),maintenance:dbTargetState?.maintenance};
   const [dbBackupTarget,setDbBackupTarget]=useState("core");
@@ -121,10 +122,21 @@ export default function BackupPanel({ locked = false }) {
   const refreshDbTarget = useCallback(async () => {
     const request = ++targetRequest.current;
     try {
-      const target = await call("GET", "/database/restore-target");
-      if (request === targetRequest.current) setDbTarget(target);
-    } catch {
-      if (request === targetRequest.current) setDbTarget(null);
+      const response=await fetch(API+"/database/restore-target",{
+        credentials:"include",cache:"no-store",signal:AbortSignal.timeout(15000),
+      });
+      if(!response.ok)throw Object.assign(Error(),{status:response.status});
+      const target=await response.json();
+      if(!Array.isArray(target?.targets)||!target.system)throw Error();
+      if(request===targetRequest.current){
+        setDbTarget(target);
+        setDbTargetError(null);
+      }
+    }catch(error){
+      if(request===targetRequest.current){
+        setDbTarget(null);
+        setDbTargetError(error.name==="TimeoutError"?"timeout":error.status??"unavailable");
+      }
     }
   }, []);
   useEffect(() => {
@@ -585,7 +597,19 @@ export default function BackupPanel({ locked = false }) {
                   return data;
                 }, r => `Rücksicherung in ${r.target} erfolgreich. EINFO ist wieder verfügbar.`).finally(async () => { await refreshDbTarget(); setDbRestoring(false); });
               }}>{dbRestoreRole==="system"?"Systempaket rücksichern":"Gesamte DB rücksichern"}</button>
-          </> : <div role="status" className="text-amber-800 border border-amber-300 rounded p-2"><strong>SQL-Rücksicherung gesperrt</strong><p>{dbTargetState ? "Der serverseitige Restore-Dienst für dieses Ziel ist nicht verfügbar oder deaktiviert." : "Der Status der Restore-Freigabe konnte nicht geladen werden."}</p><p>Das Fullsetup richtet den getrennten Restore-Dienst automatisch ein. Kein erneutes Einrichten von SQL-Zugangsdaten erforderlich. Bei einer Störung den Dienststatus und die technischen Logs prüfen.</p><p>Siehe Installationshandbuch, Abschnitt PostgreSQL-Rücksicherung. Sicherungen und Downloads bleiben verfügbar.</p></div>}
+          </> : <div role="status" className="space-y-1 rounded border border-amber-300 p-2 text-amber-900">
+            <strong>SQL-Rücksicherung gesperrt</strong>
+            <p>{dbTargetState?.maintenance?"Der Wartungsmodus für die Rücksicherung ist aktiv." :
+              dbTargetState?"Der Restore-Dienst hat dieses Ziel derzeit nicht freigegeben." :
+              dbTargetError===401||dbTargetError===403?"Die Abfrage erfordert eine gültige Admin-Anmeldung. Melde dich erneut als Admin an." :
+              dbTargetError===404?"Die Restore-Statusroute fehlt (HTTP 404). Prüfe den laufenden EINFO-Serverstand und die Weiterleitung." :
+              dbTargetError===503?"Die Statusabfrage ist vorübergehend nicht verfügbar (HTTP 503). Prüfe den Wartungs- und Dienststatus." :
+              dbTargetError==="timeout"?"Der Server hat die Restore-Statusabfrage nicht rechtzeitig beantwortet." :
+              typeof dbTargetError==="number"?`Die Statusabfrage ist fehlgeschlagen (HTTP ${dbTargetError}).` :
+              dbTargetError?"Der Status der Restore-Freigabe konnte nicht gelesen werden.":"Restore-Freigabe wird geprüft …"}</p>
+            <button type="button" className="underline" onClick={refreshDbTarget}>Restore-Status erneut prüfen</button>
+            <p>Bei einer Störung den Dienststatus und die technischen Logs prüfen. Siehe Installationshandbuch unter PostgreSQL-Rücksicherung.</p>
+          </div>}
         <section className="grid gap-2">
           <div className="font-medium">Rücksicherung von diesem PC</div>
           <div className="text-gray-600">Eine heruntergeladene ESAS-Sicherung (.tar.gz) auswählen. Es wird keine automatische Sicherung des aktuellen Stands erstellt. Nach Rücksicherung des Benutzerbestands ist eine erneute Anmeldung erforderlich.</div>
