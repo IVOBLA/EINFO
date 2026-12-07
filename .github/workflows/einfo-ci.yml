@@ -203,4 +203,7 @@ jobs:
         with:
           node-version: "22"
       - run: sudo apt-get update -q && sudo apt-get install -y openssh-server gnupg
+      - run: npm ci --no-audit --no-fund --workspace server
+        env:
+          PUPPETEER_SKIP_DOWNLOAD: "true"
       - run: bash script/test/isolatedTransferFixture.sh

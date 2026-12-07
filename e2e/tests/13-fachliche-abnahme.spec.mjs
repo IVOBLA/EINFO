@@ -234,6 +234,19 @@ test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäfts
     await admin.page.goto("/user-admin");
     await admin.page.getByRole("button", { name: "Sicherung & Wartung" }).click();
     await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
+    const setup = admin.page.locator("#backup-external-setup");
+    const steps = setup.getByRole("listitem");
+    await expect(steps.getByRole("heading")).toHaveText([
+      "1. Sicherungsziel konfigurieren","2. Zugangsschlüssel erstellen","3. Identität des Zielservers prüfen",
+      "4. Zusätzliche Dateiverschlüsselung","5. Verbindung testen","6. Automatische externe Sicherung aktivieren",
+    ]);
+    await expect(setup.getByLabel("Pfad zum privaten SSH-Schlüssel")).toBeHidden();
+    const gpg=setup.getByRole("checkbox",{name:"Externe Sicherungsdateien mit GPG verschlüsseln"});
+    await expect(gpg).toBeChecked();
+    await gpg.uncheck();
+    await expect(setup.getByLabel("Öffentlicher GPG-Schlüssel (.asc)")).toHaveCount(0);
+    await expect(setup.getByText("Die Sicherungsdateien liegen am externen Ziel unverschlüsselt.",{exact:false})).toBeVisible();
+    await gpg.check();
     const row = admin.page.locator('tr[data-job-id="' + job.id + '"]');
     await expect(row, "eine Tabellenzeile je Sicherung").toHaveCount(1, { timeout: 30_000 });
     await expect(row.getByRole("link", { name: "Download" })).toBeVisible();
@@ -245,6 +258,18 @@ test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäfts
     await expect(admin.page.getByText("Lokale Sicherung ausgewählt",{exact:false})).toBeVisible();
     const restoreButton=admin.page.getByRole("button",{name:"Gesamte DB rücksichern"});
     if(await restoreButton.count())await expect(restoreButton).toBeDisabled();
+    const targetUrl="**/api/admin/backup/database/restore-target";
+    await admin.page.route(targetUrl,route=>route.fulfill({status:503,json:{ok:false}}));
+    await admin.page.reload();
+    await admin.page.getByRole("button",{name:"Sicherung & Wartung"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+    await expect(admin.page.getByText("Die Statusabfrage ist vorübergehend nicht verfügbar (HTTP 503).",{exact:false})).toBeVisible();
+    await admin.page.unroute(targetUrl);
+    const statusResponse=admin.page.waitForResponse(response=>response.url().endsWith("/database/restore-target")&&response.ok());
+    await admin.page.getByRole("button",{name:"Restore-Status erneut prüfen"}).click();
+    await statusResponse;
+    await expect(admin.page.getByText("Die Statusabfrage ist vorübergehend nicht verfügbar (HTTP 503).",{exact:false})).toHaveCount(0);
+
 
     await expect(row.getByRole("button", { name: "Intern löschen" })).toBeEnabled();
     expect((await ms.api.delete(base + "/jobs/" + job.id)).status(), "Löschen nur Admin").toBe(403);

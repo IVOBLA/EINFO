@@ -682,15 +682,18 @@ Wartung typisiert zurückgespielt werden; die gemeinsame Wiederherstellung von C
 
 **Externe Sicherung über SSH**
 
-Im Adminpanel unter **Sicherung & Wartung → Sicherung** Host, Port, SSH-Benutzer und Zielverzeichnis eintragen.
+Unter **Sicherung & Wartung → Sicherung → Externe Sicherung einrichten** führt EINFO durch sechs Schritte. Abgeschlossene Schritte sind grün markiert.
 
-1. **Vorhandenen Schlüssel verwenden oder Ed25519-Schlüssel erzeugen** wählen. EINFO übernimmt den Pfad automatisch. Neu erzeugte Schlüssel liegen im geschützten Verzeichnis `~/.einfo-backup-credentials` des Dienstbenutzers außerhalb der Laufzeitdaten. Für einen bereits eingerichteten Schlüssel zuerst dessen Pfad speichern.
-2. Den öffentlichen SSH-Schlüssel kopieren oder herunterladen. Bei ALL-INKL diesen Schlüssel im KAS beim SSH-Benutzer hinterlegen.
-3. **SSH-Hostschlüssel abrufen** wählen. Den angezeigten Fingerabdruck mit einer vertrauenswürdigen Angabe des Anbieters vergleichen und erst danach bestätigen. EINFO speichert den bestätigten Schlüssel in `server/data/conf/backup_known_hosts` und verwendet strikte Hostprüfung.
-4. Eine öffentliche GPG-Schlüsseldatei im ASCII-Format (`.asc`) auswählen und als Empfänger speichern. Das GPG-Schlüsselpaar auf einem getrennten Rechner erzeugen und den privaten Entschlüsselungsschlüssel dort aufbewahren. Der bisher über `EINFO_BACKUP_GPG_RECIPIENT` konfigurierte Empfänger gilt, solange im Adminpanel kein Empfänger gespeichert wurde.
-5. **Verbindung testen** wählen. Der Test prüft die SSH-Anmeldung und die Schreibberechtigung im Zielverzeichnis. Anschließend die Einstellungen für Ziel und Automatik über **Speichern** übernehmen.
+1. Host, Port, SSH-Benutzer und Zielverzeichnis eintragen und speichern.
+2. Zugangsschlüssel erstellen oder wiederverwenden. Den öffentlichen Schlüssel kopieren oder herunterladen und beim Anbieter für den SSH-Benutzer hinterlegen. Bei ALL-INKL erfolgt das im KAS. EINFO verwaltet den privaten Schlüssel in `~/.einfo-backup-credentials` des Dienstbenutzers außerhalb der Laufzeitdaten. Der Pfad eines vorhandenen Schlüssels kann unter **Details anzeigen** eingetragen werden.
+3. Server-Fingerabdruck abrufen, unter **Details anzeigen** öffnen und mit einer vertrauenswürdigen Angabe des Anbieters vergleichen. Erst danach bestätigen. EINFO speichert den bestätigten Hostschlüssel in `server/data/conf/backup_known_hosts` und verwendet strikte Hostprüfung.
+4. Die zusätzliche GPG-Dateiverschlüsselung ist standardmäßig aktiv (auch nach Updates bestehender Installationen). Dafür einen öffentlichen GPG-Schlüssel im ASCII-Format (`.asc`) importieren und den privaten Schlüssel auf dem Recovery-Rechner aufbewahren. Der bisher über `EINFO_BACKUP_GPG_RECIPIENT` konfigurierte Empfänger gilt, solange im Adminpanel kein Empfänger gespeichert wurde. Beim Abschalten den gewählten Modus speichern.
+5. Die Verbindung testen. EINFO prüft die Anmeldung, lädt eine Testdatei hoch und vergleicht ihre SHA-256-Prüfsumme. Der erfolgreiche Test bleibt für die geprüfte Verbindung sichtbar.
+6. Bei Bedarf die externe Automatik und mindestens einen externen Zeitplan aktivieren und speichern.
 
-Der Upload verwendet temporäre Dateien mit der Endung `.part`. Externe Sicherungsaufträge und Aufbewahrung werden unabhängig von den internen Sicherungen geplant. Das Verzeichnis mit dem privaten SSH-Schlüssel und dem öffentlichen GPG-Schlüsselbund liegt außerhalb der EINFO-Dateisicherungen. Auf einem Ersatzserver müssen SSH-Zugang, Hostprüfung und GPG-Empfänger neu eingerichtet werden.
+Der Upload verwendet temporäre Dateien mit der Endung `.part`. Externe Sicherungsaufträge und Aufbewahrung werden unabhängig von den internen Sicherungen geplant. Das Verzeichnis mit dem privaten SSH-Schlüssel und dem öffentlichen GPG-Schlüsselbund liegt außerhalb der EINFO-Dateisicherungen. Auf einem Ersatzserver müssen SSH-Zugang und Hostprüfung neu eingerichtet werden. Bei aktiver GPG-Verschlüsselung zusätzlich den Empfänger einrichten.
+
+Bei deaktivierter GPG-Option liegen neu übertragene Dateien im Klartext am Ziel. SSH/SFTP schützt weiterhin die Übertragung, und EINFO verifiziert alle übertragenen Dateien mit SHA-256. Der Empfänger bleibt gespeichert und wird erst bei aktivierter GPG-Option wieder benötigt. Beide Varianten erscheinen gemeinsam im externen Bestand und werden nach demselben Aufbewahrungsplan rotiert. Bereits vorhandene GPG-Sicherungen vor der Rücksicherung auf dem Recovery-Rechner entschlüsseln. Unverschlüsselte externe Sicherungen nach dem Download direkt über die passende Rücksicherung einspielen. Der separat verschlüsselte Recovery-Bootstrap in System- und Vollpaketen bleibt geschützt.
 
 **Automatik und Recovery-Bootstrap**
 

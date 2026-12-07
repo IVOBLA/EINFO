@@ -65,6 +65,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     port: 22,
     user: "",
     keyFile: "",
+    gpgEnabled: true,
     gpgRecipient: "",
     remoteDir: "",
     keepRemote: 10,
@@ -157,6 +158,7 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
       port: int(ext.port ?? bext.port, 1, 65535, bext.port),
       user: str(ext.user, bext.user),
       keyFile: str(ext.keyFile, bext.keyFile),
+      gpgEnabled:flag(ext.gpgEnabled,bext.gpgEnabled??true),
       gpgRecipient:str(ext.gpgRecipient,bext.gpgRecipient??""),
       remoteDir: str(ext.remoteDir, bext.remoteDir),
       keepRemote: int(ext.keepRemote ?? bext.keepRemote, 1, 100, bext.keepRemote ?? 10),
@@ -502,24 +504,63 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return {gpgRecipient};
   }
 
+  async function externalSetup(e){
+    const targetReady=HOST_RE.test(e.host)&&USER_RE.test(e.user)&&
+      Number.isInteger(e.port)&&e.port>=1&&e.port<=65535&&
+      /^\/[A-Za-z0-9._/-]+$/.test(e.remoteDir)&&!e.remoteDir.split("/").includes("..");
+    const key=await assertProtectedSshKey(e.keyFile).then(()=>fs.lstat(e.keyFile)).catch(()=>null);
+    const pinned=await credentials.pinnedHost(e).catch(()=>null);
+    const signature=targetReady&&key&&pinned?createHash("sha256").update(JSON.stringify([
+      e.host,e.port,e.user,e.remoteDir,e.keyFile,key.ino,key.ctimeMs,pinned,
+    ])).digest("hex"):null;
+    return {targetReady,keyReady:!!key,hostTrusted:!!pinned,signature};
+  }
+
   async function testExternal(cfgIn) {
     const cfg = cfgIn || (await loadConfig());
     const err = validateConfig({ ...cfg, external: { ...cfg.external, enabled: true } });
     if (err) throw Object.assign(new Error(err), { status: 400 });
     const e = cfg.external;
-    await assertProtectedSshKey(e.keyFile);
-    await fs.access(KNOWN_HOSTS).catch(()=>{throw Object.assign(Error("SSH-Hostschlüssel zuerst prüfen und bestätigen"),{status:409});});
+    const setup=await externalSetup(e);
+    if(!setup.targetReady)throw uploadError("Host, Port, Benutzer und absolutes Zielverzeichnis prüfen");
+    if(!setup.keyReady)await assertProtectedSshKey(e.keyFile);
+    if(!setup.hostTrusted)throw uploadError("SSH-Hostschlüssel zuerst prüfen und bestätigen",409);
+
+    const flags=backupSshOptions(e.keyFile,KNOWN_HOSTS);
+    const host=`${e.user}@${e.host}`;
+    const remote=command=>run("ssh",[...flags,"-p",String(e.port),"--",host,command],{timeoutMs:30_000});
+    const probeName=".einfo-connection-test-"+randomUUID();
+    const destination=e.remoteDir.replace(/\/$/,"")+"/"+probeName;
+    await ensureState();
+    const directory=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-backup-probe-"));
+    const probe=path.join(directory,"probe");
+    let attemptedUpload=false;
     try{
-      await run("ssh", [...backupSshOptions(e.keyFile,KNOWN_HOSTS), "-p", String(e.port), "--", `${e.user}@${e.host}`,
-        `mkdir -p -- ${e.remoteDir} && test -w ${e.remoteDir}`], { timeoutMs: 30_000 });
+      const payload="EINFO SSH-Probe "+randomUUID();
+      await fs.writeFile(probe,payload,{mode:0o600});
+      await remote(`mkdir -p -- ${e.remoteDir} && test -w ${e.remoteDir}`);
+      attemptedUpload=true;
+      await run("scp",[...flags,"-B","-q","-P",String(e.port),"--",probe,host+":"+destination],{timeoutMs:30_000});
+      const {out}=await remote("sha256sum -- "+destination);
+      if(out.split(/\s+/)[0]!==createHash("sha256").update(payload).digest("hex"))throw Error("Prüfsumme der Testdatei ungültig");
     }catch(error){
+      if(status.externalConnection?.signature===setup.signature){
+        status.externalConnection=null;
+        await persistState();
+      }
       const detail=error.message||"";
       const message=/host key|REMOTE HOST IDENTIFICATION/i.test(detail)?"SSH-Hostschlüssel fehlt oder stimmt nicht überein":
-        /permission denied|publickey/i.test(detail)?"SSH-Anmeldung abgelehnt. Benutzer und öffentlichen Schlüssel beim Anbieter prüfen.":
-        "SSH-Verbindung oder Schreibzugriff fehlgeschlagen. Host, Port und Zielverzeichnis prüfen.";
-      throw Object.assign(Error(message),{status:502});
+        /permission denied|publickey/i.test(detail)?"Zugriff abgelehnt. SSH-Benutzer, öffentlichen Schlüssel und Schreibrechte beim Anbieter prüfen.":
+        "Anmeldung, sicherer Upload oder SHA-256-Prüfung fehlgeschlagen. Zielverzeichnis und SSH-Zugang prüfen.";
+      throw uploadError(message,502);
+    }finally{
+      if(attemptedUpload)await remote("rm -f -- "+destination).catch(()=>{});
+      await fs.rm(directory,{recursive:true,force:true});
     }
-    return { ok: true };
+    const testedAt=new Date().toISOString();
+    status.externalConnection={signature:setup.signature,testedAt};
+    await persistState();
+    return {ok:true,testedAt};
   }
 
   function fileBackupRemoteId(name){
@@ -1103,7 +1144,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     const extNext = configError ? null : nextExternalAt(cfg,stabStatus);
     const manualJob=await fs.readFile(MANUAL_JOB_FILE,"utf8").then(JSON.parse).catch(()=>null);
     if(manualJob?.status==="running"&&!activeManual)manualJob.status="interrupted";
+    const {signature,...setup}=await externalSetup(cfg.external);
     return {
+      externalSetup:{...setup,testedAt:signature&&status.externalConnection?.signature===signature?status.externalConnection.testedAt:null},
       manualJob,config: cfg, configError,
       externalGpgRecipient:cfg.external.gpgRecipient||(gpgFingerprint.test(process.env.EINFO_BACKUP_GPG_RECIPIENT??"")?process.env.EINFO_BACKUP_GPG_RECIPIENT:null),
       externalConfigured:!configError&&!validateConfig({...cfg,external:{...cfg.external,enabled:true}}),

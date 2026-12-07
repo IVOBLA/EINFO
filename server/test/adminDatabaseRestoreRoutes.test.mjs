@@ -29,8 +29,10 @@ test("PostgreSQL restore routes enforce Admin, trust, loss confirmation, exact t
       assert.equal((await send("/database/download",role)).status,status);
     }
     const response=await send("/database/restore-target","Admin");
+    assert.equal(response.headers.get("cache-control"),"no-store");
     const status=await response.json();
     assert.equal(status.maintenance,false);
+    assert.equal(status.system.enabled,false);
     assert.deepEqual(status.targets.map(t=>t.target),["einfo_core","einfo_geo","einfo_config"]);
     assert.ok(status.targets.every(t=>!t.enabled));
     for(const query of ["?trusted=true&role=core&target=einfo_core","?confirm=true&role=core&target=einfo_core","?confirm=true&trusted=true&target=other"])
