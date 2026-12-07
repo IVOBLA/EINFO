@@ -85,7 +85,9 @@ praktischer Auswirkung.
   Einsatztagebuch). Reines Umsortieren erzeugt keinen Abschluss.
 * *Neu:* Aufgabenereignisse können je nach Regelwerk als Vorschlag oder automatisch ins Einsatztagebuch übernommen
   werden.
-* *Geändert:* Nach **Einsatz beenden** sind Aufgaben bis zum nächsten Stabsbeginn gesperrt.
+* *Geändert:* Aufgaben sind immer bearbeitbar, auch nach **Einsatz beenden**; nur Einsatztagebuch und Geschäftsbuch
+  sind dann abgeschlossen.
+* *Behoben:* Abgelehnte Änderungen zeigen den Grund im Klartext statt „HTTP 409“.
 * Wetterwarnungen werden auch im Aufgabenboard angezeigt (siehe Kapitel 8).
 
 ## 5. Meldestelle und Protokoll
@@ -285,7 +287,7 @@ praktischer Auswirkung.
   operativen Arbeitsbereich zurück; Nummernkreise beginnen wieder bei 1.
 * *Behoben:* Reste einer früheren Simulation (Szenario, ausstehende Aufträge, KI-Gedächtnis) werden vollständig
   entfernt.
-* *Geändert:* Nach **Einsatz beenden** entsperrt das Initialsetup ETB, Geschäftsbuch, Aufgaben und Dateiablage
+* *Geändert:* Nach **Einsatz beenden** entsperrt das Initialsetup ETB, Geschäftsbuch und Dateiablage
   wieder (Normalbetrieb).
 
 ## 18. KI und Chatbot

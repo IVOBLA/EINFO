@@ -194,12 +194,13 @@ prüfen den Arbeitsbereich in einem von drei Modi (`operationalScenarios.withSco
 | Modus | erlaubt bei | verwendet für |
 |---|---|---|
 | `active` | laufendem Stab | Einsatztagebuch |
-| `operational` | laufendem Stab oder Normalbetrieb (`planned`) | Geschäftsbuch, Aufgaben, Sperren, Dateiablage |
-| `board` | zusätzlich beendetem Stab (`ended`, gleiche Generation) | Einsatzstellen, Einheiten, Ressourcen/GPS, Fetcher/Import |
+| `operational` | laufendem Stab oder Normalbetrieb (`planned`) | Geschäftsbuch, Übernahme von Maßnahmen in Aufgaben, Sperren, Dateiablage |
+| `board` | zusätzlich beendetem Stab (`ended`, gleiche Generation) | Einsatzstellen, Einheiten, Ressourcen/GPS, Fetcher/Import, Aufgaben samt Anhängen (Vorgabe 07.12.2026) |
 
 `domain.atomic` sperrt außen im Modus `board`. Innere Zugriffe auf Journale,
-Aufgaben, Protokollsperren und Payloads lehnen einen beendeten Stab mit
-`EINFO_WORKSPACE_ENDED` ab. So gelangen nach dem Stabsende keine Einträge in ETB
+Protokollsperren und Payloads (außer Aufgaben-Anhängen) lehnen einen beendeten
+Stab mit `EINFO_WORKSPACE_ENDED` ab. Aufgaben selbst laufen im Modus `board`
+und bleiben nach dem Stabsende bearbeitbar; das ETB übernimmt sie dann nicht mehr. So gelangen nach dem Stabsende keine Einträge in ETB
 oder Geschäftsbuch, während das Einsatzboard weiterläuft.
 
 Core v19 ergänzt die SECURITY-DEFINER-Funktion

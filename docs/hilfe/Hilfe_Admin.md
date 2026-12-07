@@ -66,7 +66,7 @@ Viele Einstellungen wirken je nach Zustand des Stabs unterschiedlich:
 |---|---|---|
 | Normalbetrieb | Kein Stab hochgefahren (z. B. nach dem Initialsetup). | Alle Funktionen verfügbar; manuelle Sicherungspakete im Wartungsfenster möglich. |
 | Aktiver Stab | „Stab hochfahren“ in der Meldestelle ist erfolgt. | Core- und Dateisicherungen laufen im Intervall „Stab“ weiter und werden nie verschoben; Config-, Geo- und Systempakete sowie manuelle Pakete sind zurückgestellt bzw. gesperrt; Archivieren ist gesperrt. |
-| Beendeter Stab | „Einsatz beenden“ in der Meldestelle ist erfolgt. | Einsatzboard, Lagekarte und Fetcher/Import laufen weiter; Einsatztagebuch, Geschäftsbuch, Aufgaben und Dateiablage sind bis zum Initialsetup oder einem neuen „Stab hochfahren“ gesperrt. Archivieren ist möglich. |
+| Beendeter Stab | „Einsatz beenden“ in der Meldestelle ist erfolgt. | Einsatzboard, Lagekarte, Fetcher/Import und Aufgaben laufen weiter; Einsatztagebuch, Geschäftsbuch und Dateiablage sind bis zum Initialsetup oder einem neuen „Stab hochfahren“ gesperrt. Archivieren ist möglich. |
 
 ### Was löscht welche Aktion?
 
