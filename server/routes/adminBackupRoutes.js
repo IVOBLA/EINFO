@@ -12,8 +12,9 @@ import {databaseStatus} from "../db/status.mjs";
 import {availableRestoreTargets} from "../db/restoreTargets.mjs";
 import {restoreDatabaseUpload,restoreSystemPackageUpload} from "../services/manualDatabaseBackup.js";
 import { createDatabaseBackupJobs } from "../services/databaseBackupJobs.mjs";
+import { createArchivePackages } from "../services/archivePackages.mjs";
 
-export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal, dataDir, exportJournals = null }) {
+export default function createAdminBackupRoutes({ service, databaseQuiesce, databaseJournal, dataDir, exportJournals = null, exportArchiveJournals = null }) {
   const router = express.Router();
   router.use(User_requireAdmin);
 
@@ -81,6 +82,30 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       }
       if(scope!=="external")await databaseJobs.remove(id,req.user?.id);
       res.json(result);
+    }catch(e){fail(res,e);}
+  });
+  // Archiv-Paket (Anforderung 07.12.2026): Core- + Config-Dump (rücksicherbar) sowie ETB,
+  // Geschäftsbuch – Übersicht und – Meldungshistorie als CSV/Excel in EINEM ZIP,
+  // Dateiname "<Einsatztitel>_<JJJJ-MM-TT_HH-MM>.zip". Nur bei ruhendem Stab.
+  const archivePackages=databaseJobs&&exportArchiveJournals?createArchivePackages({dataDir,jobs:databaseJobs,
+    exportJournals:exportArchiveJournals,reserve:()=>service.reserveDatabaseOperation()}):null;
+  router.post("/archive-package",async(req,res)=>{
+    try{
+      if(!archivePackages)throw Object.assign(new Error("Archiv-Paket nicht eingerichtet"),{status:503});
+      const meta=await archivePackages.create(req.user?.id);
+      technicalLog("backup","completed",{phase:"archive",bytes:meta.bytes});
+      res.json({ok:true,id:meta.id,name:meta.name,bytes:meta.bytes,sha256:meta.sha256});
+    }catch(e){
+      technicalLog("backup","failed",{phase:"archive",...technicalErrorFields(e)});
+      fail(res,e);
+    }
+  });
+  router.get("/archive-package/:id/download",async(req,res)=>{
+    try{
+      if(!archivePackages)throw Object.assign(new Error("Archiv-Paket nicht eingerichtet"),{status:503});
+      const item=await archivePackages.openDownload(req.params.id);
+      res.set("Cache-Control","no-store");res.set("X-EINFO-Archive-SHA256",item.meta.sha256);
+      res.download(item.file,item.name,err=>{if(err&&!res.headersSent&&!res.destroyed)fail(res,err);});
     }catch(e){fail(res,e);}
   });
   router.get("/database/status",async(_req,res)=>{try{res.json({ok:true,databases:await databaseStatus()});}catch(e){fail(res,e);}});
