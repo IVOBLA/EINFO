@@ -67,6 +67,8 @@ def package(run, status):
         "secondsPlanned": report.get("durationSeconds"), "secondsMeasured": report.get("actualDurationSeconds"),
         "operationsPlanned": report.get("actionsPlanned"), "operationsCompleted": report.get("actionsCompleted"),
         "operationsFailed": report.get("actionsFailed"), "budgetsExceeded": exceeded,
+        "actionsPerMinute": round(60 * report.get("actionsCompleted", 0) / report["actualDurationSeconds"], 2)
+        if report.get("actualDurationSeconds") else None,
         "reason": report.get("reason"),
         "httpRequests": sum(row[2] for row in http_rows),
         "httpFailures": sum(row[2] for row in http_rows if not row[1].startswith(("2", "3"))),

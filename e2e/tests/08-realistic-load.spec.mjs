@@ -57,7 +57,7 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
     operation,
     status: error instanceof HttpError ? error.status : null,
     kind: error instanceof HttpError ? (error.status === 401 ? "session" : "http") :
-      (/timeout/i.test(error.name) ? "timeout" : "validation"),
+      (/timeout/i.test(error.name + " " + error.message) ? "timeout" : "validation"),
   });
   const save = () => {
     result.http = Object.fromEntries([...endpointStats].map(([key, {times, outcomes}]) =>
@@ -203,7 +203,19 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
 
   function tick() {
     const freeMiB = Math.round(os.freemem() / (1024 * 1024));
-    result.sampledHost.push({at: new Date().toISOString(), freeMiB, load1m: os.loadavg()[0], ...hostSample(target)});
+    const sample = hostSample(target);
+    const previous = result.sampledHost.at(-1);
+    if (previous) {
+      const deltas = sample.cpuTicks.slice(0, 8).map((ticks, index) => ticks - previous.cpuTicks[index]);
+      const total = deltas.reduce((sum, ticks) => sum + ticks, 0);
+      if (total > 0) {
+        sample.ioWaitPercent = 100 * deltas[4] / total;
+        sample.cpuBusyPercent = 100 * (total - deltas[3] - deltas[4]) / total;
+      }
+    }
+    sample.ramUsedKiB = sample.memory.MemTotal - sample.memory.MemAvailable;
+    sample.swapUsedKiB = sample.memory.SwapTotal - sample.memory.SwapFree;
+    result.sampledHost.push({at: new Date().toISOString(), freeMiB, load1m: os.loadavg()[0], ...sample});
     result.hostMinFreeMiB = Math.min(result.hostMinFreeMiB ?? freeMiB, freeMiB);
     result.getP95Ms = p95(getLat);
     result.postP95Ms = p95(postLat);
@@ -666,6 +678,9 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
         const during = result.sampledSql.filter(sample => Date.parse(sample.at) >= probe.at &&
           Date.parse(sample.at) <= probe.completedAt);
         probe.sqlLockSamples = during.map(sample => ({at: sample.at, activity: sample.activity}));
+        probe.systemSamples = result.sampledHost.filter(sample => Date.parse(sample.at) >= probe.at &&
+          Date.parse(sample.at) <= probe.completedAt).map(({at, cpuBusyPercent, ioWaitPercent, ramUsedKiB, freeBytes}) =>
+          ({at, cpuBusyPercent, ioWaitPercent, ramUsedKiB, freeBytes}));
       }
     }
     const after = await listProtocols(sessions[0].api);
@@ -773,7 +788,7 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
         }
         // External sends use independent correlation IDs (even when the same
         // dump is resent). Every completed delivery needs one start and end.
-        const transfers=newAudit.filter(row=>row.action==="transfer"&&row.target_role==="core"&&row.actor_id===accounts.get("ADMIN").id);
+        const transfers=newAudit.filter(row=>row.action==="transfer"&&row.target_role==="core"&&row.actor_id===String(accounts.get("ADMIN").id));
         const completed=transfers.filter(row=>row.result==="completed");
         const expected=result.backupProbes.filter(p=>p.type==="external"&&p.status==="completed").length;
         if(completed.length!==expected)result.integrityErrors.push("SQL-Audit: externe Sicherungen Soll "+expected+", Ist "+completed.length);

@@ -45,7 +45,7 @@ export function nginxDomain(config, port) {
 
 export async function discoverTarget() {
   requireTarget(process.getuid() === 0 && /^EINFO-Lasttest-[\w-]+$/.test(label), "Start über sudo bash script/loadtest.sh erforderlich");
-  const services = command("systemctl", ["list-units", "--type=service", "--state=running", "--no-legend", "--plain"])
+  const services = command("systemctl", ["list-units", "--type=service", "--state=running", "--no-legend", "--plain", "--full"])
     .split("\n").filter(line => /\bESAS\/EINFO Server\s*$/.test(line)).map(line => line.split(/\s+/)[0]);
   requireTarget(services.length === 1, "Eindeutiger laufender EINFO-Systemdienst fehlt");
   const unit = services[0];
@@ -77,6 +77,7 @@ export async function discoverTarget() {
     "Zugangsdaten-Datei muss root gehören und unter 0600 geschützt sein");
   for (const tool of ["psql", "ps"]) command(tool, ["--version"]);
   const info = {commit, version, unit, root, port, pgPort, availableBytes: availableBytes(root)};
+  requireTarget(command("systemctl", ["is-active", "nginx.service"]) === "active", "nginx-Systemdienst läuft nicht");
   saveTargetReport("system-info", info);
   return {...info, url: "https://" + domain, pid, installationId: runtime.EINFO_DB_INSTALLATION_ID};
 }
