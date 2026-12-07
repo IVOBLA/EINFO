@@ -11,6 +11,7 @@
 // "Abbrechen" setzt sie auf den zuletzt gespeicherten Stand zurück.
 // Es sind immer nur die Abschnitte des offenen Bereichs angemeldet (die anderen sind nicht eingehängt).
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { AdminPanelHelp } from "./AdminHelp.jsx";
 
 const Ctx = createContext(null);
 
@@ -204,11 +205,11 @@ export function AdminSaveBar({ locked = false }) {
           : result ? <span className={result.ok ? "text-emerald-700" : "text-rose-700"}>{result.text}</span>
           : <span className="text-gray-500">Keine Änderungen</span>}
       </div>
-      <button type="button" className="rounded-md border bg-white px-4 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50"
+      <button data-help="admin.resetAll" type="button" className="rounded-md border bg-white px-4 py-1.5 text-sm hover:bg-gray-50 disabled:opacity-50"
         disabled={!has || busy} onClick={resetAll}>
         Abbrechen
       </button>
-      <button type="button" className="rounded-md px-5 py-1.5 text-sm font-medium text-white disabled:opacity-50"
+      <button data-help="admin.saveAll" type="button" className="rounded-md px-5 py-1.5 text-sm font-medium text-white disabled:opacity-50"
         style={{ background: "var(--col-accent, #1e40af)" }}
         disabled={!has || busy || locked} onClick={saveAll} title={locked ? "Gesperrt (Master-Lock aktiv)" : undefined}>
         {busy ? "Speichere …" : "Speichern"}
@@ -231,11 +232,11 @@ export function AdminSaveToolbar({ locked = false }) {
   return (
     <div className="flex flex-wrap items-center justify-end gap-2" role="toolbar" aria-label="Speichern">
       {status && <span className="max-w-[28rem] truncate text-xs" aria-live="polite">{status}</span>}
-      <button type="button" className="inline-flex items-center gap-1 rounded-md border bg-white px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-40"
+      <button data-help="admin.resetAll" type="button" className="inline-flex items-center gap-1 rounded-md border bg-white px-3 py-1 text-sm hover:bg-gray-50 disabled:opacity-40"
         disabled={!has || busy} onClick={resetAll} title="Änderungen verwerfen">
         <span aria-hidden="true">✕</span> Abbrechen
       </button>
-      <button type="button" className="inline-flex items-center gap-1 rounded-md px-4 py-1 text-sm font-medium text-white disabled:opacity-40"
+      <button data-help="admin.saveAll" type="button" className="inline-flex items-center gap-1 rounded-md px-4 py-1 text-sm font-medium text-white disabled:opacity-40"
         style={{ background: "var(--col-accent, #1e40af)" }}
         disabled={!has || busy || locked} onClick={saveAll} title={locked ? "Gesperrt (Master-Lock aktiv)" : "Alle Änderungen dieses Bereichs speichern"}>
         <span aria-hidden="true">✓</span> {busy ? "Speichere …" : "Speichern"}
@@ -263,8 +264,11 @@ try {
   }
 } catch { /* privat / ohne Fenster */ }
 
-/** Abschnitt (Karte) innerhalb eines Bereichs – per Kopfzeile ein-/ausklappbar, Standard eingeklappt */
-export function AdminSection({ id, title, description, children, actions, forceOpen = false }) {
+/**
+ * Abschnitt (Karte) innerhalb eines Bereichs – per Kopfzeile ein-/ausklappbar, Standard eingeklappt.
+ * helpId: Schlüssel der ausführlichen Panel-Hilfe (adminHelpPanels.js); Pflicht für jeden Abschnitt (CI-Prüfung).
+ */
+export function AdminSection({ id, helpId, title, description, children, actions, forceOpen = false }) {
   const key = id || String(title || "");
   const ref = useRef(null);
   const [collapsed, setCollapsed] = useState(() => !forceOpen);
@@ -287,12 +291,13 @@ export function AdminSection({ id, title, description, children, actions, forceO
   return (
     <section ref={ref} id={id} className="scroll-mt-20 rounded-lg border bg-white p-4 shadow-sm">
       <div className={"flex flex-wrap items-center gap-2" + (collapsed ? "" : " mb-3 border-b pb-2")}>
-        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        <button data-help="admin.sectionToggle" type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
           aria-expanded={!collapsed} aria-controls={bodyId} onClick={() => setCollapsed(!collapsed)}
           title={collapsed ? (description || "Aufklappen") : "Einklappen"}>
           <span aria-hidden="true" className={"inline-block text-gray-500 transition-transform" + (collapsed ? "" : " rotate-90")}>▶</span>
           <h2 className="text-base font-semibold text-gray-800">{title}</h2>
         </button>
+        {helpId && <AdminPanelHelp helpId={helpId} title={typeof title === "string" ? title : undefined} />}
         {actions && !collapsed && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </div>
       <div id={bodyId} hidden={collapsed}>

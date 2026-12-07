@@ -20,26 +20,26 @@ function Catalog({kind,title,description,locations=false,vehicles=false}){
   const edit=(i,field,next)=>setValue(old=>({...old,items:old.items.map((item,index)=>index!==i?item:(locations||vehicles)?{...item,[field]:next}:next)}));
   const add=()=>setValue(old=>({...old,items:[...old.items,vehicles?{id:"",label:"",ort:"",mannschaft:""}:locations?{name:"",lat:"",lon:""}:""]}));
   const remove=i=>setValue(old=>({...old,items:old.items.filter((_,index)=>index!==i)}));
-  return <AdminSection title={title} description={description}>
+  return <AdminSection helpId={"catalog-"+kind} title={title} description={description}>
     {value&&<div className="space-y-2">
       {value.items.map((item,i)=><div key={i} className="flex flex-wrap gap-2 items-center">
         {vehicles?<>
-          {["id","label","ort","mannschaft"].map((field)=><input key={field} className="border rounded px-2 py-1 flex-1 min-w-24"
+          {["id","label","ort","mannschaft"].map((field)=><input data-help={({id:"catalog.unitId",label:"catalog.unitLabel",ort:"catalog.unitOrt",mannschaft:"catalog.unitCrew"})[field]} key={field} className="border rounded px-2 py-1 flex-1 min-w-24"
             aria-label={({id:"Fahrzeug-ID",label:"Fahrzeugbezeichnung",ort:"Feuerwehr",mannschaft:"Mannschaftsstärke"})[field]+" "+(i+1)}
             placeholder={({id:"ID",label:"Bezeichnung",ort:"Feuerwehr",mannschaft:"Mannschaft"})[field]}
             type={field==="mannschaft"?"number":"text"} min={field==="mannschaft"?0:undefined} step={field==="mannschaft"?1:undefined}
             value={item[field]} onChange={e=>edit(i,field,field==="mannschaft"&&e.target.value!==""?Number(e.target.value):e.target.value)}/>)}
-        </>:<input className="border rounded px-2 py-1 flex-1 min-w-40" aria-label={title+" "+(i+1)} value={locations?item.name:item}
+        </>:<input data-help="catalog.name" className="border rounded px-2 py-1 flex-1 min-w-40" aria-label={title+" "+(i+1)} value={locations?item.name:item}
           onChange={e=>edit(i,"name",e.target.value)}/>}
-        {locations&&["lat","lon"].map((field)=><input key={field} className="border rounded px-2 py-1 w-28" type="number" step="any"
+        {locations&&["lat","lon"].map((field)=><input data-help={field==="lat"?"catalog.lat":"catalog.lon"} key={field} className="border rounded px-2 py-1 w-28" type="number" step="any"
           aria-label={(field==="lat"?"Breitengrad":"Längengrad")+" "+(i+1)}
           min={field==="lat"?-90:-180} max={field==="lat"?90:180} value={item[field]}
           onChange={e=>edit(i,field,e.target.value===""?"":Number(e.target.value))}/>)}
-        <button type="button" className="rounded border px-2 py-1 text-red-700" onClick={()=>remove(i)}>Entfernen</button>
+        <button data-help="catalog.remove" type="button" className="rounded border px-2 py-1 text-red-700" onClick={()=>remove(i)}>Entfernen</button>
       </div>)}
-      <button type="button" className="rounded border px-2 py-1" aria-label={"Eintrag hinzufügen – "+title} onClick={add}>Eintrag hinzufügen</button>
+      <button data-help="catalog.add" type="button" className="rounded border px-2 py-1" aria-label={"Eintrag hinzufügen – "+title} onClick={add}>Eintrag hinzufügen</button>
     </div>}
-    {error&&<div role="alert" className="text-red-700 text-sm">{error} <button type="button" className="underline"
+    {error&&<div role="alert" className="text-red-700 text-sm">{error} <button data-help="catalog.reload" type="button" className="underline"
       onClick={()=>{if(!value||window.confirm("Ungespeicherte Änderungen verwerfen?"))reload();}}>Neu laden</button></div>}
     {!value&&!error&&<p className="text-sm text-gray-500">Lade …</p>}
   </AdminSection>;

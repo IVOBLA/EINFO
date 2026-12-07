@@ -20,16 +20,16 @@ export default function SessionPolicyAdminPanel(){
     label:"Sitzungseinstellungen",value:config??undefined,setValue:setConfig,baseKey:saved,enabled:!!config,
     save:async()=>{setError("");apply(await request("PUT",config));}
   });
-  return <AdminSection title="Sitzungseinstellungen" description="Legt die maximale Sitzungsdauer und die Inaktivitätsgrenze fest, nach denen EINFO Benutzer abmeldet.">
+  return <AdminSection helpId="session-policy" title="Sitzungseinstellungen" description="Legt die maximale Sitzungsdauer und die Inaktivitätsgrenze fest, nach denen EINFO Benutzer abmeldet.">
     {config&&<div className="grid gap-3 text-sm">
       <label className="flex items-center gap-2">
         Automatische Abmeldung nach Inaktivität (Minuten)
-        <input type="number" min={1} max={10080} className="w-24 rounded border px-2 py-1"
+        <input data-help="session-policy.idleMinutes" type="number" min={1} max={10080} className="w-24 rounded border px-2 py-1"
           value={config.idleMinutes} onChange={e=>setConfig(c=>({...c,idleMinutes:e.target.value===""?"":Number(e.target.value)}))}/>
       </label>
       <label className="flex items-center gap-2">
         Intervall der Sitzungsbereinigung (Sekunden)
-        <input type="number" min={5} max={300} className="w-24 rounded border px-2 py-1"
+        <input data-help="session-policy.sweepSeconds" type="number" min={5} max={300} className="w-24 rounded border px-2 py-1"
           value={config.sweepSeconds} onChange={e=>setConfig(c=>({...c,sweepSeconds:e.target.value===""?"":Number(e.target.value)}))}/>
       </label>
       <p className="text-xs text-gray-600">Eine kürzere Inaktivitätsdauer kann bereits angemeldete Benutzer abmelden. Eine längere Dauer gilt bei der nächsten gültigen Aktivität. Die Online-Rollenprüfung nutzt dieselbe Inaktivitätsdauer.</p>

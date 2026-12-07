@@ -52,12 +52,12 @@ export default function PegelSourceAdminPanel({ locked = false }) {
   };
 
   if (!info || !draft) {
-    return <AdminSection title="Pegel – Datenquelle" description="Wählt die Quellen, aus denen EINFO die angezeigten Fluss- und Seepegel abruft."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection helpId="pegelsource" title="Pegel – Datenquelle" description="Wählt die Quellen, aus denen EINFO die angezeigten Fluss- und Seepegel abruft."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
   const toggle = (name, on) => setDraft((d) => (on ? [...new Set([...d, name])] : d.filter((x) => x !== name)).sort());
 
   return (
-    <AdminSection
+    <AdminSection helpId="pegelsource"
       title="Pegel – Datenquelle"
       description="Woher die Pegelstände kommen. Mehrere Quellen können gleichzeitig aktiv sein (z. B. Flüsse und Seen). Weitere Quellen lassen sich im Abschnitt „Pegel – Einstellungen“ ergänzen und erscheinen dann hier."
     >
@@ -66,7 +66,7 @@ export default function PegelSourceAdminPanel({ locked = false }) {
           const st = info.status?.[s.name];
           return (
             <label key={s.name} className="flex items-start gap-2">
-              <input type="checkbox" className="mt-1" disabled={locked || !!s.error}
+              <input data-help="pegelsource.toggle" type="checkbox" className="mt-1" disabled={locked || !!s.error}
                 checked={draft.includes(s.name)} onChange={(e) => toggle(s.name, e.target.checked)} />
               <span>
                 <span className="font-medium">{s.label}</span>
@@ -85,7 +85,7 @@ export default function PegelSourceAdminPanel({ locked = false }) {
         })}
         <div className="flex items-center gap-3 text-xs text-gray-500">
           <span>Gespeichert in {info.configFile}.</span>
-          <button type="button" className="underline" disabled={locked} onClick={reset}>auf Standard zurücksetzen</button>
+          <button data-help="pegelsource.reset" type="button" className="underline" disabled={locked} onClick={reset}>auf Standard zurücksetzen</button>
         </div>
         {info.configError && <div className="text-red-700">{info.configError}</div>}
         {msg && <div className="text-emerald-700">{msg}</div>}

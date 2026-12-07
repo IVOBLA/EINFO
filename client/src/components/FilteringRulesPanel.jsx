@@ -42,7 +42,7 @@ function ScoringFactorsEditor({
             </span>
             <div className="flex items-center gap-1">
               <label>Gewicht:</label>
-              <input
+              <input data-help="filter.factorWeight"
                 type="number"
                 min="-1"
                 max="2"
@@ -53,7 +53,7 @@ function ScoringFactorsEditor({
               />
             </div>
             {factor.custom && (
-              <button
+              <button data-help="filter.factorRemove"
                 type="button"
                 onClick={() => onRemove(idx)}
                 className="text-red-600 hover:text-red-800 px-1"
@@ -73,14 +73,14 @@ function ScoringFactorsEditor({
         <div className="mt-3 p-3 bg-blue-50 border border-blue-200 rounded">
           <div className="text-xs font-medium mb-2">Neuen Faktor hinzufügen:</div>
           <div className="space-y-2">
-            <input
+            <input data-help="filter.factorName"
               type="text"
               placeholder="Name (z.B. 'Evakuierung')"
               value={newFactor.name}
               onChange={(e) => onNewFactorChange({ name: e.target.value })}
               className="w-full px-2 py-1 border rounded text-xs"
             />
-            <input
+            <input data-help="filter.factorKeywords"
               type="text"
               placeholder="Keywords (kommagetrennt, z.B. 'evakuieren, räumung, verlassen')"
               value={newFactor.keywords}
@@ -89,7 +89,7 @@ function ScoringFactorsEditor({
             />
             <div className="flex items-center gap-2">
               <label className="text-xs">Gewicht:</label>
-              <input
+              <input data-help="filter.factorWeight"
                 type="number"
                 min="-1"
                 max="2"
@@ -100,14 +100,14 @@ function ScoringFactorsEditor({
               />
             </div>
             <div className="flex gap-2">
-              <button
+              <button data-help="filter.factorAdd"
                 type="button"
                 onClick={onAddFactor}
                 className="px-3 py-1 bg-green-600 hover:bg-green-700 text-white rounded text-xs"
               >
                 Hinzufügen
               </button>
-              <button
+              <button data-help="filter.factorCancel"
                 type="button"
                 onClick={onCancelAdd}
                 className="px-3 py-1 bg-gray-500 hover:bg-gray-600 text-white rounded text-xs"
@@ -118,7 +118,7 @@ function ScoringFactorsEditor({
           </div>
         </div>
       ) : (
-        <button
+        <button data-help="filter.factorShow"
           type="button"
           onClick={onShowAdd}
           className="mt-2 px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white rounded text-xs"
@@ -506,7 +506,7 @@ export default function FilteringRulesPanel({ locked = false }) {
       )}
 
       {/* NEU: Context-Modus Auswahl (Regelbasiert vs. LLM-Zusammenfassung) */}
-      {aiConfigError && <div role="alert" className="p-3 border rounded text-red-700">KI-Konfiguration nicht verfügbar: {aiConfigError} <button type="button" onClick={loadAiConfig} className="underline">Erneut laden</button></div>}
+      {aiConfigError && <div role="alert" className="p-3 border rounded text-red-700">KI-Konfiguration nicht verfügbar: {aiConfigError} <button data-help="filter.reloadAi" type="button" onClick={loadAiConfig} className="underline">Erneut laden</button></div>}
       {aiConfig && (
         <div className="border rounded p-4 bg-gradient-to-r from-purple-50 to-blue-50">
           <div className="flex items-center justify-between mb-3">
@@ -529,7 +529,7 @@ export default function FilteringRulesPanel({ locked = false }) {
               </div>
 
               <div className="flex items-center gap-3">
-                <button
+                <button data-help="filter.modeRules"
                   type="button"
                   className={`px-3 py-2 rounded text-sm font-medium transition-colors ${
                     aiConfig.contextMode !== "llm"
@@ -541,7 +541,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                 >
                   Regelbasiert (R1-R5)
                 </button>
-                <button
+                <button data-help="filter.modeLlm"
                   type="button"
                   className={`px-3 py-2 rounded text-sm font-medium transition-colors ${
                     aiConfig.contextMode === "llm"
@@ -589,7 +589,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                 <div className="grid grid-cols-2 gap-4 text-xs">
                   <div>
                     <label className="text-gray-600">Modell:</label>
-                    <select
+                    <select data-help="filter.llmModel"
                       value={aiConfig.llmSummarization?.model || "llama3.1:8b"}
                       onChange={(e) => saveAiConfig({ llmSummarization: { model: e.target.value } })}
                       className="mt-1 w-full px-2 py-1 border rounded"
@@ -602,7 +602,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   </div>
                   <div>
                     <label className="text-gray-600">Temperatur:</label>
-                    <input
+                    <input data-help="filter.llmTemperature"
                       type="number"
                       min="0"
                       max="1"
@@ -615,7 +615,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   </div>
                   <div>
                     <label className="text-gray-600">Max Tokens:</label>
-                    <input
+                    <input data-help="filter.llmMaxTokens"
                       type="number"
                       min="500"
                       max="4000"
@@ -628,7 +628,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   </div>
                   <div>
                     <label className="text-gray-600">Timeout (ms):</label>
-                    <input
+                    <input data-help="filter.llmTimeout"
                       type="number"
                       min="10000"
                       max="120000"
@@ -652,7 +652,7 @@ export default function FilteringRulesPanel({ locked = false }) {
           <div className="flex items-center justify-between mb-3">
             <div className="font-medium text-base">Filterregeln konfigurieren</div>
             {!editMode ? (
-              <button
+              <button data-help="filter.edit"
                 type="button"
                 className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm disabled:opacity-60"
                 disabled={locked || loading}
@@ -671,7 +671,7 @@ export default function FilteringRulesPanel({ locked = false }) {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   {editMode ? (
-                    <input
+                    <input data-help="filter.ruleEnabled"
                       type="checkbox"
                       checked={currentRules.rules.R1_ABSCHNITTE_PRIORITAET?.enabled || false}
                       onChange={() => toggleRuleEnabled("R1_ABSCHNITTE_PRIORITAET")}
@@ -689,7 +689,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                 {editMode && currentRules.rules.R1_ABSCHNITTE_PRIORITAET?.enabled && (
                   <div className="flex items-center gap-2 text-xs">
                     <label>Max Abschnitte:</label>
-                    <input
+                    <input data-help="filter.r1Max"
                       type="number"
                       min="1"
                       max="20"
@@ -710,7 +710,7 @@ export default function FilteringRulesPanel({ locked = false }) {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   {editMode ? (
-                    <input
+                    <input data-help="filter.ruleEnabled"
                       type="checkbox"
                       checked={currentRules.rules.R2_PROTOKOLL_RELEVANZ?.enabled || false}
                       onChange={() => toggleRuleEnabled("R2_PROTOKOLL_RELEVANZ")}
@@ -729,7 +729,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   <div className="flex items-center gap-4 text-xs">
                     <div className="flex items-center gap-2">
                       <label>Max Einträge:</label>
-                      <input
+                      <input data-help="filter.r2Max"
                         type="number"
                         min="1"
                         max="50"
@@ -740,7 +740,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                     </div>
                     <div className="flex items-center gap-2">
                       <label>Min Score:</label>
-                      <input
+                      <input data-help="filter.r2Min"
                         type="number"
                         min="0"
                         max="1"
@@ -781,7 +781,7 @@ export default function FilteringRulesPanel({ locked = false }) {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   {editMode ? (
-                    <input
+                    <input data-help="filter.ruleEnabled"
                       type="checkbox"
                       checked={currentRules.rules.R3_TRENDS_ERKENNUNG?.enabled || false}
                       onChange={() => toggleRuleEnabled("R3_TRENDS_ERKENNUNG")}
@@ -799,7 +799,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                 {editMode && currentRules.rules.R3_TRENDS_ERKENNUNG?.enabled && (
                   <div className="flex items-center gap-2 text-xs">
                     <label>Prognose-Horizont (Min):</label>
-                    <input
+                    <input data-help="filter.r3Horizon"
                       type="number"
                       min="30"
                       max="480"
@@ -821,7 +821,7 @@ export default function FilteringRulesPanel({ locked = false }) {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   {editMode ? (
-                    <input
+                    <input data-help="filter.ruleEnabled"
                       type="checkbox"
                       checked={currentRules.rules.R4_RESSOURCEN_STATUS?.enabled || false}
                       onChange={() => toggleRuleEnabled("R4_RESSOURCEN_STATUS")}
@@ -847,7 +847,7 @@ export default function FilteringRulesPanel({ locked = false }) {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   {editMode ? (
-                    <input
+                    <input data-help="filter.ruleEnabled"
                       type="checkbox"
                       checked={currentRules.rules.R5_STABS_FOKUS?.enabled || false}
                       onChange={() => toggleRuleEnabled("R5_STABS_FOKUS")}
@@ -866,7 +866,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   <div className="flex flex-wrap items-center gap-4 text-xs">
                     <div className="flex items-center gap-2">
                       <label>Max Einzeleinsätze (kritisch):</label>
-                      <input
+                      <input data-help="filter.r5MaxCritical"
                         type="number"
                         min="0"
                         max="50"
@@ -877,7 +877,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                     </div>
                     <div className="flex items-center gap-2">
                       <label>Fallback Top-N Einsätze:</label>
-                      <input
+                      <input data-help="filter.r5Fallback"
                         type="number"
                         min="0"
                         max="50"
@@ -888,7 +888,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                     </div>
                     <div className="flex items-center gap-2">
                       <label>Min Score:</label>
-                      <input
+                      <input data-help="filter.r5Min"
                         type="number"
                         min="0"
                         max="1"
@@ -930,7 +930,7 @@ export default function FilteringRulesPanel({ locked = false }) {
         <div className="flex items-center justify-between mb-3">
           <div className="font-medium text-base">Szenario-Konfiguration</div>
           {!editingScenario ? (
-            <button
+            <button data-help="filter.scenarioEdit"
               onClick={() => setEditingScenario(true)}
               disabled={locked}
               className="text-xs px-2 py-1 bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
@@ -946,7 +946,7 @@ export default function FilteringRulesPanel({ locked = false }) {
           <div className="grid gap-3 text-sm">
             <div>
               <label className="block text-gray-600 mb-1">Art des Ereignisses:</label>
-              <select
+              <select data-help="filter.scenarioType"
                 value={editedScenario.artDesEreignisses || ""}
                 onChange={(e) => setEditedScenario({...editedScenario, artDesEreignisses: e.target.value})}
                 className="w-full p-2 border rounded text-sm"
@@ -964,7 +964,7 @@ export default function FilteringRulesPanel({ locked = false }) {
             </div>
             <div>
               <label className="block text-gray-600 mb-1">Geografischer Bereich:</label>
-              <input
+              <input data-help="filter.scenarioArea"
                 type="text"
                 value={editedScenario.geografischerBereich || ""}
                 onChange={(e) => setEditedScenario({...editedScenario, geografischerBereich: e.target.value})}
@@ -974,7 +974,7 @@ export default function FilteringRulesPanel({ locked = false }) {
             </div>
             <div>
               <label className="block text-gray-600 mb-1">Wetter (optional):</label>
-              <input
+              <input data-help="filter.scenarioWeather"
                 type="text"
                 value={editedScenario.wetter || ""}
                 onChange={(e) => setEditedScenario({...editedScenario, wetter: e.target.value})}
@@ -1198,7 +1198,7 @@ export default function FilteringRulesPanel({ locked = false }) {
           )}
 
           <div className="mt-4 flex items-center gap-2">
-            <button
+            <button data-help="filter.resetLearned"
               type="button"
               className="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white text-sm disabled:opacity-60"
               disabled={locked || loading}
@@ -1215,7 +1215,7 @@ export default function FilteringRulesPanel({ locked = false }) {
 
       {/* Aktionen */}
       <div className="flex items-center gap-2">
-        <button
+        <button data-help="filter.refresh"
           type="button"
           className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
           disabled={locked || loading}
@@ -1227,7 +1227,7 @@ export default function FilteringRulesPanel({ locked = false }) {
         >
           Aktualisieren
         </button>
-        <button
+        <button data-help="filter.help"
           type="button"
           className="px-4 py-2 rounded bg-gray-600 hover:bg-gray-700 text-white"
           onClick={() => setShowHelp(true)}
@@ -1248,7 +1248,7 @@ export default function FilteringRulesPanel({ locked = false }) {
           <div className="bg-white rounded-lg shadow-xl max-w-4xl max-h-[90vh] overflow-y-auto">
             <div className="sticky top-0 bg-white border-b px-6 py-4 flex items-center justify-between">
               <h2 className="text-xl font-bold">Hilfe: Filterregeln konfigurieren</h2>
-              <button
+              <button data-help="filter.helpClose"
                 type="button"
                 onClick={() => setShowHelp(false)}
                 className="text-gray-500 hover:text-gray-700 text-2xl font-bold"
@@ -1418,7 +1418,7 @@ export default function FilteringRulesPanel({ locked = false }) {
             </div>
 
             <div className="sticky bottom-0 bg-white border-t px-6 py-4">
-              <button
+              <button data-help="filter.helpClose"
                 type="button"
                 onClick={() => setShowHelp(false)}
                 className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded"

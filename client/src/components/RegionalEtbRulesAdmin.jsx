@@ -38,48 +38,48 @@ export default function RegionalEtbRulesAdmin({locked}){
     {message&&<p role="status">{message}</p>}
     {settings&&<fieldset disabled={locked||busy} className="space-y-3">
       <legend>Automatische ETB-Vorschläge</legend>
-      <label className="block"><input type="checkbox" checked={settings.warnings} onChange={event=>patch({warnings:event.target.checked})}/> Änderungen offizieller Warnungen vorschlagen</label>
-      <label>Maximales Datenalter (Minuten) <input className="w-24 rounded border p-1" type="number" min="1" value={settings.maxAgeMinutes}
+      <label className="block"><input data-help="etb-rules.warnings" type="checkbox" checked={settings.warnings} onChange={event=>patch({warnings:event.target.checked})}/> Änderungen offizieller Warnungen vorschlagen</label>
+      <label>Maximales Datenalter (Minuten) <input data-help="etb-rules.maxAge" className="w-24 rounded border p-1" type="number" min="1" value={settings.maxAgeMinutes}
         onChange={event=>patch({maxAgeMinutes:Number(event.target.value)})}/></label>
       {settings.rules.map((rule,index)=><fieldset key={rule.id} className="grid gap-2 rounded border p-2 md:grid-cols-3">
         <legend>{rule.id}</legend>
-        <label>Quelle <select value={rule.source} onChange={event=>rulePatch(index,{source:event.target.value,metric:sources[event.target.value][0],station:"",trend:false})}>
+        <label>Quelle <select data-help="etb-rules.source" value={rule.source} onChange={event=>rulePatch(index,{source:event.target.value,metric:sources[event.target.value][0],station:"",trend:false})}>
           {Object.keys(sources).map(source=><option key={source} value={source}>{sourceLabels[source]}</option>)}
         </select></label>
-        <label>Parameter <select value={rule.metric} onChange={event=>rulePatch(index,{metric:event.target.value})}>
+        <label>Parameter <select data-help="etb-rules.metric" value={rule.metric} onChange={event=>rulePatch(index,{metric:event.target.value})}>
           {sources[rule.source].map(metric=><option key={metric} value={metric}>{metricLabels[metric]}</option>)}
         </select></label>
-        <label>Gefährdung bei <select value={rule.risk} onChange={event=>rulePatch(index,{risk:event.target.value})}>
+        <label>Gefährdung bei <select data-help="etb-rules.risk" value={rule.risk} onChange={event=>rulePatch(index,{risk:event.target.value})}>
           <option value="higher">höheren Werten</option><option value="lower">niedrigeren Werten</option>
         </select></label>
         {[["threshold","Schwellwert (optional)"],["absolute","Absolute Änderung"],["relative","Relative Änderung (%)"],["hysteresis","Hysterese"]].map(([key,label])=>
-          <label key={key}>{label} <input className="w-24 rounded border p-1" type="number" step="any"
+          <label key={key}>{label} <input data-help={`etb-rules.${key}`} className="w-24 rounded border p-1" type="number" step="any"
             min={key==="threshold"?undefined:0} value={rule[key]??""}
             onChange={event=>rulePatch(index,{[key]:key==="threshold"&&event.target.value===""?null:Number(event.target.value)})}/></label>
         )}
-        <label><input type="checkbox" checked={rule.useConfigured} onChange={event=>rulePatch(index,{useConfigured:event.target.checked})}/> Bestehende Schwellwerte nutzen</label>
+        <label><input data-help="etb-rules.useConfigured" type="checkbox" checked={rule.useConfigured} onChange={event=>rulePatch(index,{useConfigured:event.target.checked})}/> Bestehende Schwellwerte nutzen</label>
         {rule.source==="pegel"&&<>
-          <label>Pegel-ID (optional) <input className="rounded border p-1" value={rule.station} onChange={event=>rulePatch(index,{station:event.target.value})}/></label>
-          <label><input type="checkbox" checked={rule.trend} onChange={event=>rulePatch(index,{trend:event.target.checked})}/> Pegeltrend auswerten</label>
+          <label>Pegel-ID (optional) <input data-help="etb-rules.station" className="rounded border p-1" value={rule.station} onChange={event=>rulePatch(index,{station:event.target.value})}/></label>
+          <label><input data-help="etb-rules.trend" type="checkbox" checked={rule.trend} onChange={event=>rulePatch(index,{trend:event.target.checked})}/> Pegeltrend auswerten</label>
         </>}
-        <button type="button" className="justify-self-start rounded border px-2" onClick={()=>patch({rules:settings.rules.filter((_,i)=>i!==index)})}>Regel entfernen</button>
+        <button data-help="etb-rules.ruleRemove" type="button" className="justify-self-start rounded border px-2" onClick={()=>patch({rules:settings.rules.filter((_,i)=>i!==index)})}>Regel entfernen</button>
       </fieldset>)}
-      <button type="button" className="rounded border px-3 py-1" onClick={()=>patch({rules:[...settings.rules,newRule()]})}>Bewertungsregel hinzufügen</button>
+      <button data-help="etb-rules.ruleAdd" type="button" className="rounded border px-3 py-1" onClick={()=>patch({rules:[...settings.rules,newRule()]})}>Bewertungsregel hinzufügen</button>
       <h4 className="font-semibold">Wetterparameter je Einsatztyp</h4>
       {settings.incidentTypes.map((row,index)=><fieldset key={index} className="rounded border p-2">
         <legend>Einsatztyp {index+1}</legend>
-        <input aria-label="Einsatztyp" className="rounded border p-1" value={row.type} onChange={event=>typePatch(index,{type:event.target.value})}/>
+        <input data-help="etb-rules.incidentType" aria-label="Einsatztyp" className="rounded border p-1" value={row.type} onChange={event=>typePatch(index,{type:event.target.value})}/>
         <div className="flex flex-wrap gap-2">
           {[["warnings","Offizielle Warnungen"],...Object.entries(sources).flatMap(([source,metrics])=>metrics.map(metric=>
             [source+"."+metric,sourceLabels[source]+" · "+metricLabels[metric]]))].map(([key,label])=>
-            <label key={key}><input type="checkbox" checked={row.parameters.includes(key)} onChange={event=>
+            <label key={key}><input data-help="etb-rules.incidentParam" type="checkbox" checked={row.parameters.includes(key)} onChange={event=>
               typePatch(index,{parameters:event.target.checked?[...row.parameters,key]:row.parameters.filter(value=>value!==key)})}/> {label}</label>)}
         </div>
-        <button type="button" className="rounded border px-2" onClick={()=>patch({incidentTypes:settings.incidentTypes.filter((_,i)=>i!==index)})}>Zuordnung entfernen</button>
+        <button data-help="etb-rules.typeRemove" type="button" className="rounded border px-2" onClick={()=>patch({incidentTypes:settings.incidentTypes.filter((_,i)=>i!==index)})}>Zuordnung entfernen</button>
       </fieldset>)}
       <div className="flex flex-wrap gap-2">
-        <button type="button" className="rounded border px-3 py-1" onClick={()=>patch({incidentTypes:[...settings.incidentTypes,{type:"",parameters:[]}]})}>Einsatztyp hinzufügen</button>
-        <button type="button" className="rounded bg-blue-700 px-3 py-1 text-white" onClick={save}>Wetter- und Pegelregeln speichern</button>
+        <button data-help="etb-rules.typeAdd" type="button" className="rounded border px-3 py-1" onClick={()=>patch({incidentTypes:[...settings.incidentTypes,{type:"",parameters:[]}]})}>Einsatztyp hinzufügen</button>
+        <button data-help="etb-rules.regionalSave" type="button" className="rounded bg-blue-700 px-3 py-1 text-white" onClick={save}>Wetter- und Pegelregeln speichern</button>
       </div>
     </fieldset>}
   </section>;

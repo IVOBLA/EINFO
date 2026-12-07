@@ -31,6 +31,7 @@ import PegelSourceAdminPanel from "../components/PegelSourceAdminPanel.jsx"; // 
 import LagekarteStartAdminPanel from "../components/LagekarteStartAdminPanel.jsx"; // Lagekarte: Startansicht
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, setAdminSections, useAdminSaveState } from "../components/admin/AdminSave.jsx";
+import { AdminHelpLayer, AdminPanelHelp } from "../components/admin/AdminHelp.jsx";
 
 // Bereiche des Adminpanels (linke Navigationsleiste) mit ihren Abschnitten (Unterpunkte).
 // Reihenfolge der Abschnitte = Reihenfolge im Bereich.
@@ -81,7 +82,7 @@ function AdminNav({ area, onArea, activeSection, onSection, collapsed, onToggleC
   return (
     <nav aria-label="Navigation" className="flex h-full flex-col">
       <div className="flex h-11 shrink-0 items-center border-b px-2">
-        <button type="button" onClick={onToggleCollapsed} className="rounded p-1.5 text-lg leading-none hover:bg-gray-200"
+        <button data-help="admin.navToggle" type="button" onClick={onToggleCollapsed} className="rounded p-1.5 text-lg leading-none hover:bg-gray-200"
           title={collapsed ? "Navigation ausklappen" : "Navigation einklappen"} aria-label="Navigation ein-/ausklappen">☰</button>
         {!collapsed && <span className="flex-1 text-center text-sm text-gray-700">Navigation</span>}
       </div>
@@ -91,7 +92,7 @@ function AdminNav({ area, onArea, activeSection, onSection, collapsed, onToggleC
           const isOpen = open.has(a.id) && !collapsed;
           return (
             <div key={a.id} className="border-b">
-              <button type="button" onClick={() => (collapsed ? switchArea(a.id) : toggleGroup(a.id))}
+              <button data-help="admin.navArea" type="button" onClick={() => (collapsed ? switchArea(a.id) : toggleGroup(a.id))}
                 aria-expanded={isOpen} aria-current={isArea ? "page" : undefined} title={a.label}
                 className={`flex w-full items-center gap-2.5 px-3 py-2.5 text-left text-sm ${isArea ? "bg-gray-100 font-semibold text-gray-900" : "text-gray-700 hover:bg-gray-50"}`}>
                 <span className="w-5 shrink-0 text-center" aria-hidden="true">{a.icon}</span>
@@ -107,7 +108,7 @@ function AdminNav({ area, onArea, activeSection, onSection, collapsed, onToggleC
                     const act = isArea && activeSection === sid;
                     return (
                       <li key={sid}>
-                        <button type="button"
+                        <button data-help="admin.navSection" type="button"
                           onClick={() => { if (switchArea(a.id)) onSection(sid); }}
                           className={`flex w-full items-center gap-2 border-l-4 py-1.5 pl-10 pr-3 text-left text-sm ${act ? "font-semibold text-gray-900" : "border-transparent text-gray-600 hover:bg-gray-50"}`}
                           style={act ? { borderLeftColor: "var(--col-accent, #1e40af)" } : undefined}>
@@ -267,7 +268,7 @@ function AddUrlOverride({ onAdd, disabled }) {
   const [mode, setMode] = React.useState("offline-only");
   return (
     <div className="flex items-center gap-2 mt-1">
-      <input
+      <input data-help="assetproxy.overrideHost"
         type="text"
         placeholder="hostname z.B. www.lagekarte.info"
         value={host}
@@ -275,7 +276,7 @@ function AddUrlOverride({ onAdd, disabled }) {
         onChange={(e) => setHost(e.target.value)}
         className="border rounded px-2 py-0.5 text-xs flex-1 font-mono"
       />
-      <select
+      <select data-help="assetproxy.overrideModeNew"
         value={mode}
         disabled={disabled}
         onChange={(e) => setMode(e.target.value)}
@@ -284,7 +285,7 @@ function AddUrlOverride({ onAdd, disabled }) {
         <option value="offline-only">Nur Cache</option>
         <option value="online-first">Online-First</option>
       </select>
-      <button
+      <button data-help="assetproxy.overrideAdd"
         type="button"
         disabled={disabled || !host.trim()}
         className="border rounded px-2 py-0.5 text-xs disabled:opacity-50"
@@ -1686,7 +1687,8 @@ export default function User_AdminPanel() {
 
   return (
     <AdminSaveProvider errorProbe={errorProbe}>
-      <div className="flex h-screen flex-col bg-gray-100">
+      {/* Hoverhelp für alle Controls mit data-help (Maus, Tastatur/F1, langes Drücken auf Touch) */}
+      <AdminHelpLayer className="flex h-screen flex-col bg-gray-100">
         <CornerHelpLogout
           helpHref="/Hilfe_Admin.pdf"
           helpTitle="Hilfe – Adminpanel"
@@ -1696,7 +1698,7 @@ export default function User_AdminPanel() {
         <header className="flex h-11 shrink-0 items-center gap-3 border-b bg-white px-3 pr-28 shadow-sm">
           <img src="/ESAS_logo.png" alt="" className="h-7 w-auto" onError={(e) => { e.currentTarget.style.display = "none"; }} />
           <span className="font-semibold text-gray-800">Adminpanel</span>
-          <button type="button" className="rounded border px-3 py-1 text-sm disabled:opacity-50"
+          <button data-help="admin.printBlank" type="button" className="rounded border px-3 py-1 text-sm disabled:opacity-50"
             disabled={printingBlank} onClick={printBlankForm}>
             {printingBlank ? "Drucken…" : "Leeres Meldeformular drucken"}
           </button>
@@ -1718,8 +1720,8 @@ export default function User_AdminPanel() {
                 <h1 className="font-semibold text-gray-900">{areaInfo.label}</h1>
                 <span className="hidden text-sm text-gray-500 sm:inline">{areaInfo.sections.map((x) => x[1]).join(" · ")}</span>
                 <div className="flex items-center gap-1 text-xs">
-                  <button type="button" className="rounded border bg-white px-2 py-0.5" onClick={() => setAdminSections({ expanded: true })}>Alle aufklappen</button>
-                  <button type="button" className="rounded border bg-white px-2 py-0.5" onClick={() => setAdminSections({ expanded: false })}>Alle einklappen</button>
+                  <button data-help="admin.expandAll" type="button" className="rounded border bg-white px-2 py-0.5" onClick={() => setAdminSections({ expanded: true })}>Alle aufklappen</button>
+                  <button data-help="admin.collapseAll" type="button" className="rounded border bg-white px-2 py-0.5" onClick={() => setAdminSections({ expanded: false })}>Alle einklappen</button>
                 </div>
                 <div className="ml-auto"><AdminSaveToolbar locked={locked} /></div>
               </div>
@@ -1735,23 +1737,23 @@ export default function User_AdminPanel() {
 
           {area === "zugang" && (
             <>
-              <AdminSection id={sectionDomId("master-unlock")} description="Entsperrt den Master-Zugang nach einem Neustart, damit geschützte Administratorfunktionen wieder verfügbar sind." title="Master entsperren (nach Server-Neustart)" forceOpen={locked}>
+              <AdminSection helpId="master-unlock" id={sectionDomId("master-unlock")} description="Entsperrt den Master-Zugang nach einem Neustart, damit geschützte Administratorfunktionen wieder verfügbar sind." title="Master entsperren (nach Server-Neustart)" forceOpen={locked}>
                 <form onSubmit={onMasterUnlock} className="mt-3 grid gap-2 max-w-sm">
-                  <input name="master" placeholder="Master-Key" className="border px-2 py-1 rounded" />
-                  <button className="border rounded px-3 py-1 w-32">Entsperren</button>
+                  <input data-help="master-unlock.key" name="master" placeholder="Master-Key" className="border px-2 py-1 rounded" />
+                  <button data-help="master-unlock.submit" className="border rounded px-3 py-1 w-32">Entsperren</button>
                 </form>
               </AdminSection>
-              <AdminSection id={sectionDomId("master-setup")} description="Richtet den Master-Key für die Benutzerverwaltung ein und legt das Kennwort für die spätere Entsperrung fest." title="Master-Key initial setzen">
+              <AdminSection helpId="master-setup" id={sectionDomId("master-setup")} description="Richtet den Master-Key für die Benutzerverwaltung ein und legt das Kennwort für die spätere Entsperrung fest." title="Master-Key initial setzen">
                 <form onSubmit={onMasterSetup} className="mt-3 grid gap-2 max-w-xl">
-                  <input name="master" placeholder="Neuer Master-Key" className="border px-2 py-1 rounded" />
+                  <input data-help="master-setup.key" name="master" placeholder="Neuer Master-Key" className="border px-2 py-1 rounded" />
                   <div className="grid grid-cols-2 gap-2">
-                    <input name="adminUser" placeholder="Admin Benutzer (z. B. admin)" className="border px-2 py-1 rounded" />
-                    <input name="adminPass" placeholder="Admin Passwort" className="border px-2 py-1 rounded" />
+                    <input data-help="master-setup.adminUser" name="adminUser" placeholder="Admin Benutzer (z. B. admin)" className="border px-2 py-1 rounded" />
+                    <input data-help="master-setup.adminPass" name="adminPass" placeholder="Admin Passwort" className="border px-2 py-1 rounded" />
                   </div>
-                  <button className="border rounded px-3 py-1 w-48">Setzen</button>
+                  <button data-help="master-setup.submit" className="border rounded px-3 py-1 w-48">Setzen</button>
                 </form>
               </AdminSection>
-              <AdminSection id={sectionDomId("roles")} description="Definiert Stabsstellen und Bezeichnungen für Benutzerzuordnung, Rollenwahl und Anzeige im Einsatzbetrieb." title="Rollen (Admin + weitere)">
+              <AdminSection helpId="roles" id={sectionDomId("roles")} description="Definiert Stabsstellen und Bezeichnungen für Benutzerzuordnung, Rollenwahl und Anzeige im Einsatzbetrieb." title="Rollen (Admin + weitere)">
                 <SaveSlot id="roles" label="Rollen & Rechte" value={roles} setValue={setRoles} baseKey={rolesLoadedAt} save={onSaveRoles} />
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -1764,7 +1766,7 @@ export default function User_AdminPanel() {
                       }`}>
                       {c.label}
                       {c.label !== "Admin" && (
-                        <button
+                        <button data-help="roles.remove"
                           type="button"
                           onClick={() => onRemoveRole(c.label)}
                           className="ml-1 text-gray-500 hover:text-red-600"
@@ -1776,7 +1778,7 @@ export default function User_AdminPanel() {
                 </div>
 
                 <div className="mt-3 flex items-center gap-2">
-                  <input
+                  <input data-help="roles.newName"
                     id="addRole"
                     placeholder="Rolle hinzufügen"
                     className="border px-2 py-1 rounded"
@@ -1788,7 +1790,7 @@ export default function User_AdminPanel() {
                       }
                     }}
                   />
-                  <button
+                  <button data-help="roles.add"
                     type="button"
                     className="border rounded px-3 py-1"
                     onClick={() => {
@@ -1809,7 +1811,7 @@ export default function User_AdminPanel() {
                   Hinweis: <b>Admin</b> kann nicht gelöscht werden.
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("rights")} description="Legt pro Rolle fest, welche Anwendungen und Bereiche zugeteilte Benutzer sehen oder bearbeiten dürfen." title="Rechte pro Rolle">
+              <AdminSection helpId="rights" id={sectionDomId("rights")} description="Legt pro Rolle fest, welche Anwendungen und Bereiche zugeteilte Benutzer sehen oder bearbeiten dürfen." title="Rechte pro Rolle">
                 <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten. „Anzeige“ kennzeichnet eine reine Anzeige-Rolle für Lagebildschirme: keine Abmeldung nach Inaktivität, nur Leserechte, keine Stabsrolle.</p>
                 <div className="mt-3 overflow-x-auto">
                   <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
@@ -1831,7 +1833,7 @@ export default function User_AdminPanel() {
                               const cur = obj.apps?.[app] ?? (app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
                               return (
                                 <td key={app} className="px-2 py-1">
-                                  <select
+                                  <select data-help="rights.level"
                                     value={cur}
                                     onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
                                     title={app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
@@ -1844,7 +1846,7 @@ export default function User_AdminPanel() {
                               );
                             })}
                             <td className="px-2 py-1">
-                              <input type="checkbox" aria-label={"Anzeige-Bildschirm " + rid}
+                              <input data-help="rights.passive" type="checkbox" aria-label={"Anzeige-Bildschirm " + rid}
                                 checked={obj.passiveDisplay === true}
                                 onChange={(e) => updateRolePassive(rid, e.target.checked)}
                                 disabled={locked || loading} />
@@ -1857,16 +1859,16 @@ export default function User_AdminPanel() {
                 </div>
               </AdminSection>
               <div id={sectionDomId("session-policy")} className="scroll-mt-20"><SessionPolicyAdminPanel /></div>
-              <AdminSection id={sectionDomId("users")} description="Verwaltet Benutzerkonten, Kennwörter und Rollen und legt damit fest, wer sich mit welchen Rechten anmelden kann." title="Benutzer">
+              <AdminSection helpId="users" id={sectionDomId("users")} description="Verwaltet Benutzerkonten, Kennwörter und Rollen und legt damit fest, wer sich mit welchen Rechten anmelden kann." title="Benutzer">
                 <SaveSlot id="user-edit" label="Benutzer bearbeiten" value={editForm} dirty={editId !== null} enabled={true}
                   save={async () => { const ok = await saveEdit(editId); if (ok === false) throw new Error("nicht gespeichert"); }} reset={cancelEdit} />
 
                 {/* Benutzer anlegen (robustes Rollen-Select) */}
                 <form onSubmit={onCreateUser} className="mt-3 grid grid-cols-5 gap-2 items-start max-w-5xl">
-                  <input name="u" placeholder="username" className="border px-2 py-1 rounded" disabled={locked} />
-                  <input name="p" placeholder="passwort" className="border px-2 py-1 rounded" disabled={locked} />
-                  <input name="d" placeholder="Anzeigename" className="border px-2 py-1 rounded" disabled={locked} />
-                  <select
+                  <input data-help="users.newUsername" name="u" placeholder="username" className="border px-2 py-1 rounded" disabled={locked} />
+                  <input data-help="users.newPassword" name="p" placeholder="passwort" className="border px-2 py-1 rounded" disabled={locked} />
+                  <input data-help="users.newDisplayName" name="d" placeholder="Anzeigename" className="border px-2 py-1 rounded" disabled={locked} />
+                  <select data-help="users.newRoles"
                     key={roleIds.join("|")}
                     name="roles"
                     multiple
@@ -1877,7 +1879,7 @@ export default function User_AdminPanel() {
                   >
                     {roleIds.map((id) => (<option key={id} value={id}>{id}</option>))}
                   </select>
-                  <button className="border rounded px-3 py-1" disabled={locked}>Anlegen</button>
+                  <button data-help="users.create" className="border rounded px-3 py-1" disabled={locked}>Anlegen</button>
                 </form>
                 <div className="text-xs text-gray-500 mt-1">
                   Mehrfachauswahl über Strg (Windows) bzw. ⌘ (macOS) möglich.
@@ -1909,7 +1911,7 @@ export default function User_AdminPanel() {
                               <td className="px-2 py-1">{u.username}</td>
                               <td className="px-2 py-1">
                                 {isEditing ? (
-                                  <select
+                                  <select data-help="users.editRoles"
                                     multiple
                                     size={Math.min(4, Math.max(roleIds.length || 0, 2))}
                                     value={editForm.roles}
@@ -1923,7 +1925,7 @@ export default function User_AdminPanel() {
                               </td>
                               <td className="px-2 py-1">
                                 {isEditing ? (
-                                  <input
+                                  <input data-help="users.editDisplayName"
                                     value={editForm.displayName}
                                     onChange={(e)=>changeEdit("displayName", e.target.value)}
                                     className="border rounded px-2 py-1 w-full"
@@ -1935,7 +1937,7 @@ export default function User_AdminPanel() {
                                 {isEditing ? (
                                   <>
                                     {/* optional neues Passwort inline */}
-                                    <input
+                                    <input data-help="users.editPassword"
                                       type="password"
                                       placeholder="neues Passwort (optional)"
                                       value={editForm.password}
@@ -1947,13 +1949,13 @@ export default function User_AdminPanel() {
                                   </>
                                 ) : (
                                   <>
-                                    <button
+                                    <button data-help="users.edit"
                                       className="px-2 py-1 rounded border"
                                       onClick={()=>startEdit(u)}
                                       disabled={locked || loading || (editId !== null && editId !== u.id)}
                                       title="Benutzer bearbeiten"
                                     >Bearbeiten</button>
-                                    <button
+                                    <button data-help="users.delete"
                                       className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
                                       onClick={() => onDeleteUser(u.id, u.username)}
                                       disabled={locked || isAdminUser}
@@ -1976,14 +1978,14 @@ export default function User_AdminPanel() {
           {area === "einsatz" && (
             <>
               <div id={sectionDomId("operational-policy")} className="scroll-mt-20"><OperationalPolicyAdminPanel /></div>
-              <div id={sectionDomId("catalogs")} className="scroll-mt-20"><ConfigCatalogAdminPanel /><AdminSection title="Kontakte verwalten" description="Pflegt Kontakte und Kommunikationskanäle, die in der Kontaktliste und bei der Empfängerauswahl verwendet werden."><User_Contacts /></AdminSection></div>
-              <AdminSection id={sectionDomId("import")} description="Legt fest, wie eingelesene Einsatzmeldungen automatisch verarbeitet und dem Einsatzboard zugeordnet werden." title="Import-Einstellungen">
+              <div id={sectionDomId("catalogs")} className="scroll-mt-20"><ConfigCatalogAdminPanel /><AdminSection helpId="contacts" title="Kontakte verwalten" description="Pflegt Kontakte und Kommunikationskanäle, die in der Kontaktliste und bei der Empfängerauswahl verwendet werden."><User_Contacts /></AdminSection></div>
+              <AdminSection helpId="import" id={sectionDomId("import")} description="Legt fest, wie eingelesene Einsatzmeldungen automatisch verarbeitet und dem Einsatzboard zugeordnet werden." title="Import-Einstellungen">
                 <SaveSlot id="import" label="Import-Einstellungen" value={autoConfigDraft} setValue={setAutoConfigDraft} baseKey={autoConfig}
                   save={() => saveAutoConfig(autoConfigDraft)} />
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="flex flex-wrap items-center gap-3">
                     <label className="inline-flex items-center gap-2">
-                      <input
+                      <input data-help="import.autoEnabled"
                         type="checkbox"
                         checked={!!autoConfigDraft.enabled}
                         onChange={(e) => setAutoConfigDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
@@ -1993,7 +1995,7 @@ export default function User_AdminPanel() {
                     </label>
                     <label className="flex items-center gap-2">
                       <span>Intervall (Sekunden)</span>
-                      <input
+                      <input data-help="import.interval"
                         type="number"
                         min={5}
                         max={3600}
@@ -2008,7 +2010,7 @@ export default function User_AdminPanel() {
                     </label>
                   </div>
                   <label className="inline-flex items-center gap-2">
-                    <input
+                    <input data-help="import.demoMode"
                       type="checkbox"
                       checked={!!autoConfigDraft.demoMode}
                       onChange={(e) => setAutoConfigDraft((prev) => ({ ...prev, demoMode: e.target.checked }))}
@@ -2021,7 +2023,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("fetcher")} description="Hinterlegt die Anmeldung der externen Importquelle, damit der Fetcher Einsatzdaten mit den gespeicherten Zugangsdaten abrufen kann." title="Fetcher-Zugangsdaten (global)">
+              <AdminSection helpId="fetcher" id={sectionDomId("fetcher")} description="Hinterlegt die Anmeldung der externen Importquelle, damit der Fetcher Einsatzdaten mit den gespeicherten Zugangsdaten abrufen kann." title="Fetcher-Zugangsdaten (global)">
                 <SaveSlot id="fetcher" label="Fetcher-Zugangsdaten" value={fetcherDraft} setValue={setFetcherDraft} baseKey="fetcher" save={saveFetcher} />
                 <div className="mt-3 text-sm">
                   Status:{" "}
@@ -2035,16 +2037,16 @@ export default function User_AdminPanel() {
                   )}
                 </div>
                 <form onSubmit={(e) => e.preventDefault()} className="mt-3 grid grid-cols-2 gap-2 items-center max-w-3xl" autoComplete="off">
-                  <input placeholder="Fetcher Benutzername" className="border px-2 py-1 rounded" disabled={locked}
+                  <input data-help="fetcher.username" placeholder="Fetcher Benutzername" className="border px-2 py-1 rounded" disabled={locked}
                     value={fetcherDraft.username} onChange={(e) => setFetcherDraft((d) => ({ ...d, username: e.target.value }))} />
-                  <input type="password" placeholder="Fetcher Passwort" className="border px-2 py-1 rounded" disabled={locked} autoComplete="new-password"
+                  <input data-help="fetcher.password" type="password" placeholder="Fetcher Passwort" className="border px-2 py-1 rounded" disabled={locked} autoComplete="new-password"
                     value={fetcherDraft.password} onChange={(e) => setFetcherDraft((d) => ({ ...d, password: e.target.value }))} />
                 </form>
                 <div className="text-xs text-gray-500 mt-2">
                   Diese Zugangsdaten gelten für <b>alle Benutzer</b>. Start/Stopp nutzt immer den globalen Satz.
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("apisched")} description="Plant HTTP-Aufrufe zu festgelegten Zeiten, damit EINFO konfigurierte Dienste nach Zeitplan aufruft." title="Zeitgesteuerte API-Calls">
+              <AdminSection helpId="apisched" id={sectionDomId("apisched")} description="Plant HTTP-Aufrufe zu festgelegten Zeiten, damit EINFO konfigurierte Dienste nach Zeitplan aufruft." title="Zeitgesteuerte API-Calls">
                 <SaveSlot id="apischedule" label={editingApiSchedule ? "API-Zeitplan (Änderung)" : "API-Zeitplan (neu)"} value={apiScheduleDraft} setValue={setApiScheduleDraft}
                   baseKey={apiScheduleDraft.id || "neu"} save={() => onSaveApiSchedule({ preventDefault() {} })} />
                 <div className="mt-3 space-y-3 text-sm">
@@ -2083,7 +2085,7 @@ export default function User_AdminPanel() {
                               <td className="px-2 py-2 text-xs text-gray-600">{apiScheduleLastRunLabel(entry.lastRunAt)}{entry.lastError && <div className="text-red-700 break-all" title={entry.lastError}>Fehler: {entry.lastError}</div>}</td>
                               <td className="px-2 py-2 text-center">{entry.enabled !== false ? "Ja" : "Nein"}</td>
                               <td className="px-2 py-2 space-x-2 whitespace-nowrap">
-                                <button
+                                <button data-help="apisched.edit"
                                   type="button"
                                   className="px-2 py-1 rounded border"
                                   onClick={() => startEditApiSchedule(entry)}
@@ -2091,7 +2093,7 @@ export default function User_AdminPanel() {
                                 >
                                   Bearbeiten
                                 </button>
-                                <button
+                                <button data-help="apisched.resetLastRun"
                                   type="button"
                                   className="px-2 py-1 rounded border"
                                   onClick={() => onResetApiScheduleLastRun(entry.id)}
@@ -2099,7 +2101,7 @@ export default function User_AdminPanel() {
                                 >
                                   Zurücksetzen
                                 </button>
-                                <button
+                                <button data-help="apisched.delete"
                                   type="button"
                                   className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
                                   onClick={() => onDeleteApiSchedule(entry.id)}
@@ -2122,7 +2124,7 @@ export default function User_AdminPanel() {
                     <div className="space-y-2">
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">Titel (optional)</label>
-                        <input
+                        <input data-help="apisched.label"
                           className="border px-2 py-1 rounded"
                           value={apiScheduleDraft.label}
                           onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, label: e.target.value }))}
@@ -2131,7 +2133,7 @@ export default function User_AdminPanel() {
                       </div>
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">URL</label>
-                        <input
+                        <input data-help="apisched.url"
                           className="border px-2 py-1 rounded"
                           type="text"
                           required
@@ -2143,7 +2145,7 @@ export default function User_AdminPanel() {
                       </div>
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">HTTP-Methode</label>
-                        <select
+                        <select data-help="apisched.method"
                           className="border px-2 py-1 rounded w-40"
                           value={apiScheduleDraft.method}
                           onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, method: e.target.value }))}
@@ -2159,7 +2161,7 @@ export default function User_AdminPanel() {
                       {apiScheduleDraft.method && apiScheduleDraft.method !== "GET" && (
                         <div className="flex flex-col gap-1">
                           <label className="text-sm text-gray-700">Request-Body (optional, wird unverändert gesendet)</label>
-                          <textarea
+                          <textarea data-help="apisched.body"
                             className="border px-2 py-1 rounded min-h-[80px]"
                             placeholder="z. B. JSON"
                             value={apiScheduleDraft.body}
@@ -2172,7 +2174,7 @@ export default function User_AdminPanel() {
                     <div className="space-y-2">
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">Aufrufart</label>
-                        <select
+                        <select data-help="apisched.mode"
                           className="border px-2 py-1 rounded"
                           value={apiScheduleDraft.mode}
                           onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, mode: e.target.value === "time" ? "time" : "interval" }))}
@@ -2185,7 +2187,7 @@ export default function User_AdminPanel() {
                       {apiScheduleDraft.mode === "time" ? (
                         <div className="flex flex-col gap-1">
                           <label className="text-sm text-gray-700">Uhrzeit (HH:MM)</label>
-                          <input
+                          <input data-help="apisched.time"
                             className="border px-2 py-1 rounded w-40"
                             type="time"
                             value={apiScheduleDraft.timeOfDay}
@@ -2196,7 +2198,7 @@ export default function User_AdminPanel() {
                       ) : (
                         <div className="flex flex-col gap-1">
                           <label className="text-sm text-gray-700">Intervall (Minuten)</label>
-                          <input
+                          <input data-help="apisched.interval"
                             className="border px-2 py-1 rounded w-32"
                             type="number"
                             min={1}
@@ -2210,7 +2212,7 @@ export default function User_AdminPanel() {
                         </div>
                       )}
                       <label className="inline-flex items-center gap-2 text-sm text-gray-700">
-                        <input
+                        <input data-help="apisched.enabled"
                           type="checkbox"
                           checked={!!apiScheduleDraft.enabled}
                           onChange={(e) => setApiScheduleDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
@@ -2219,7 +2221,7 @@ export default function User_AdminPanel() {
                         Aktiv
                       </label>
                       <div className="flex items-center gap-2">
-                        <button
+                        <button data-help="apisched.new"
                           type="button"
                           className="border rounded px-3 py-1"
                           onClick={resetApiScheduleDraft}
@@ -2237,14 +2239,14 @@ export default function User_AdminPanel() {
 
           {area === "protokoll" && (
             <>
-              <AdminSection id={sectionDomId("etb-rules")} description="Steuert, welche regionalen Wetter- und Pegeldaten unter den eingestellten Bedingungen ETB-Vorschläge auslösen." title="ETB-Regelwerk"><EtbRulesAdminPanel locked={locked}/></AdminSection>
+              <AdminSection helpId="etb-rules" id={sectionDomId("etb-rules")} description="Steuert, welche regionalen Wetter- und Pegeldaten unter den eingestellten Bedingungen ETB-Vorschläge auslösen." title="ETB-Regelwerk"><EtbRulesAdminPanel locked={locked}/></AdminSection>
               <div id={sectionDomId("printcopies")} className="scroll-mt-20"><PrintCopiesAdminPanel locked={locked} /></div>
-              <AdminSection id={sectionDomId("autoprint")} description="Steuert, welche eingehenden oder ausgehenden Protokolleinträge automatisch für den Meldestellendruck bereitgestellt werden." title="Auto-Druck (Protokoll)">
+              <AdminSection helpId="autoprint" id={sectionDomId("autoprint")} description="Steuert, welche eingehenden oder ausgehenden Protokolleinträge automatisch für den Meldestellendruck bereitgestellt werden." title="Auto-Druck (Protokoll)">
                 <SaveSlot id="autoprint" label="Auto-Druck" value={autoPrintDraft} setValue={setAutoPrintDraft} baseKey={autoPrintConfig} save={onSaveAutoPrintConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="font-medium text-gray-800">Variante 1: PDF-Sammeldruck (Laserdrucker)</div>
                   <label className="inline-flex items-center gap-2">
-                    <input
+                    <input data-help="autoprint.enabled"
                       type="checkbox"
                       checked={!!autoPrintDraft.enabled}
                       onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
@@ -2256,7 +2258,7 @@ export default function User_AdminPanel() {
                     <label htmlFor="autoPrintPrinter" className="text-sm text-gray-700">
                       Drucker
                     </label>
-                    <select
+                    <select data-help="autoprint.printer"
                       id="autoPrintPrinter"
                       className="border px-2 py-1 rounded w-64"
                       value={autoPrintDraft.printer}
@@ -2272,7 +2274,7 @@ export default function User_AdminPanel() {
                         </option>
                       ))}
                     </select>
-                    <button
+                    <button data-help="autoprint.testPdf"
                       type="button"
                       className="border rounded px-3 py-1"
                       onClick={() => onTestAutoPrint("pdf")}
@@ -2285,7 +2287,7 @@ export default function User_AdminPanel() {
                     <label htmlFor="autoPrintInterval" className="text-sm text-gray-700">
                       Intervall (Minuten)
                     </label>
-                    <input
+                    <input data-help="autoprint.interval"
                       id="autoPrintInterval"
                       type="number"
                       min={1}
@@ -2302,7 +2304,7 @@ export default function User_AdminPanel() {
                     <label htmlFor="autoPrintScope" className="text-sm text-gray-700">
                       Umfang
                     </label>
-                    <select
+                    <select data-help="autoprint.scope"
                       id="autoPrintScope"
                       className="border px-2 py-1 rounded w-64"
                       value={autoPrintDraft.entryScope}
@@ -2330,7 +2332,7 @@ export default function User_AdminPanel() {
 
                   <div className="font-medium text-gray-800">Variante 2: Zeilendruck (Nadeldrucker, jede Meldung einzeln)</div>
                   <label className="inline-flex items-center gap-2">
-                    <input
+                    <input data-help="autoprint.lineEnabled"
                       type="checkbox"
                       checked={!!autoPrintDraft.lineEnabled}
                       onChange={(e) => setAutoPrintDraft((prev) => ({ ...prev, lineEnabled: e.target.checked }))}
@@ -2342,7 +2344,7 @@ export default function User_AdminPanel() {
                     <label htmlFor="linePrintPrinter" className="text-sm text-gray-700">
                       Drucker
                     </label>
-                    <select
+                    <select data-help="autoprint.linePrinter"
                       id="linePrintPrinter"
                       className="border px-2 py-1 rounded w-64"
                       value={autoPrintDraft.linePrinter}
@@ -2356,7 +2358,7 @@ export default function User_AdminPanel() {
                         </option>
                       ))}
                     </select>
-                    <button
+                    <button data-help="autoprint.testLine"
                       type="button"
                       className="border rounded px-3 py-1"
                       onClick={() => onTestAutoPrint("line")}
@@ -2369,7 +2371,7 @@ export default function User_AdminPanel() {
                     <label htmlFor="linePrintCols" className="text-sm text-gray-700">
                       Zeichen pro Zeile
                     </label>
-                    <input
+                    <input data-help="autoprint.lineCols"
                       id="linePrintCols"
                       type="number"
                       min={40}
@@ -2385,7 +2387,7 @@ export default function User_AdminPanel() {
                     <label htmlFor="linePrintPoll" className="text-sm text-gray-700">
                       Prüfintervall (Sekunden)
                     </label>
-                    <input
+                    <input data-help="autoprint.linePoll"
                       id="linePrintPoll"
                       type="number"
                       min={5}
@@ -2412,7 +2414,7 @@ export default function User_AdminPanel() {
                     <div className="text-xs text-red-600">Druckerliste: {serverPrinters.error}</div>
                   )}
                   <div className="flex items-center gap-3">
-                    <button
+                    <button data-help="autoprint.refreshPrinters"
                       type="button"
                       className="border rounded px-3 py-1"
                       onClick={loadServerPrinters}
@@ -2430,7 +2432,7 @@ export default function User_AdminPanel() {
             <>
               <div id={sectionDomId("mailboxes")} className="scroll-mt-20"><MailboxAdminPanel locked={locked} /></div>
               <MailInboxAdminPanel locked={locked} inboxId={sectionDomId("mail-inbox")} rulesId={sectionDomId("mail-rules")}/>
-              <AdminSection id={sectionDomId("smtp")} description="Legt Server, Anmeldung und Absender für Systemmails fest und bestimmt damit, wie EINFO diese E-Mails versendet." title={<>E-Mail / SMTP
+              <AdminSection helpId="smtp" id={sectionDomId("smtp")} description="Legt Server, Anmeldung und Absender für Systemmails fest und bestimmt damit, wie EINFO diese E-Mails versendet." title={<>E-Mail / SMTP
                   {mailConfig && (
                     <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${
                       mailConfig.host ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
@@ -2448,7 +2450,7 @@ export default function User_AdminPanel() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                       <label className="block col-span-2">
                         <span className="text-xs text-gray-500">Host</span>
-                        <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                        <input data-help="smtp.host" type="text" className="w-full border rounded px-2 py-1 text-sm"
                           value={mailDraft.host}
                           placeholder="smtp.example.com"
                           onChange={e => setMailDraft(d => ({ ...d, host: e.target.value }))}
@@ -2456,20 +2458,20 @@ export default function User_AdminPanel() {
                       </label>
                       <label className="block">
                         <span className="text-xs text-gray-500">Port</span>
-                        <input type="number" className="w-full border rounded px-2 py-1 text-sm"
+                        <input data-help="smtp.port" type="number" className="w-full border rounded px-2 py-1 text-sm"
                           value={mailDraft.port}
                           onChange={e => setMailDraft(d => ({ ...d, port: e.target.value }))}
                           disabled={locked || savingMail} />
                       </label>
                       <div className="flex flex-col gap-1 pt-1">
                         <label className="flex items-center gap-2 text-xs">
-                          <input type="checkbox" checked={mailDraft.starttls}
+                          <input data-help="smtp.starttls" type="checkbox" checked={mailDraft.starttls}
                             onChange={e => setMailDraft(d => ({ ...d, starttls: e.target.checked }))}
                             disabled={locked || savingMail} />
                           STARTTLS (Port 587)
                         </label>
                         <label className="flex items-center gap-2 text-xs">
-                          <input type="checkbox" checked={mailDraft.secure}
+                          <input data-help="smtp.secure" type="checkbox" checked={mailDraft.secure}
                             onChange={e => setMailDraft(d => ({ ...d, secure: e.target.checked }))}
                             disabled={locked || savingMail} />
                           SMTPS / TLS (Port 465)
@@ -2483,7 +2485,7 @@ export default function User_AdminPanel() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <label className="block">
                         <span className="text-xs text-gray-500">Benutzername / E-Mail</span>
-                        <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                        <input data-help="smtp.user" type="text" className="w-full border rounded px-2 py-1 text-sm"
                           value={mailDraft.user}
                           placeholder="postfach@domain.at"
                           onChange={e => setMailDraft(d => ({ ...d, user: e.target.value }))}
@@ -2493,7 +2495,7 @@ export default function User_AdminPanel() {
                         <span className="text-xs text-gray-500">
                           Passwort {mailPasswordSet && !mailDraft.pass ? "(gesetzt)" : ""}
                         </span>
-                        <input type="password" className="w-full border rounded px-2 py-1 text-sm"
+                        <input data-help="smtp.pass" type="password" className="w-full border rounded px-2 py-1 text-sm"
                           value={mailDraft.pass}
                           placeholder={mailPasswordSet ? "••••••••" : "Passwort eingeben"}
                           onChange={e => setMailDraft(d => ({ ...d, pass: e.target.value }))}
@@ -2507,7 +2509,7 @@ export default function User_AdminPanel() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                       <label className="block">
                         <span className="text-xs text-gray-500">Absenderadresse (From)</span>
-                        <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                        <input data-help="smtp.from" type="text" className="w-full border rounded px-2 py-1 text-sm"
                           value={mailDraft.from}
                           placeholder="Feuerwehr Leitstelle <postfach@domain.at>"
                           onChange={e => setMailDraft(d => ({ ...d, from: e.target.value }))}
@@ -2515,7 +2517,7 @@ export default function User_AdminPanel() {
                       </label>
                       <label className="block">
                         <span className="text-xs text-gray-500">Reply-To (optional)</span>
-                        <input type="text" className="w-full border rounded px-2 py-1 text-sm"
+                        <input data-help="smtp.replyTo" type="text" className="w-full border rounded px-2 py-1 text-sm"
                           value={mailDraft.replyTo}
                           placeholder="antwort@domain.at"
                           onChange={e => setMailDraft(d => ({ ...d, replyTo: e.target.value }))}
@@ -2530,13 +2532,13 @@ export default function User_AdminPanel() {
                     <div className="flex gap-2 items-end">
                       <label className="block flex-1">
                         <span className="text-xs text-gray-500">Test-Mail senden an</span>
-                        <input type="email" className="w-full border rounded px-2 py-1 text-sm"
+                        <input data-help="smtp.testAddr" type="email" className="w-full border rounded px-2 py-1 text-sm"
                           value={mailTestAddr}
                           placeholder="test@domain.at"
                           onChange={e => setMailTestAddr(e.target.value)}
                           disabled={locked || testingMail} />
                       </label>
-                      <button
+                      <button data-help="smtp.testSend"
                         className="px-3 py-1.5 rounded border border-blue-400 text-blue-700 text-sm hover:bg-blue-50 disabled:opacity-50 whitespace-nowrap"
                         onClick={testMailConfig}
                         disabled={locked || testingMail || !mailTestAddr}>
@@ -2555,7 +2557,7 @@ export default function User_AdminPanel() {
                   </p>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("mailsched")} description="Plant wiederkehrende E-Mails an konfigurierte Empfänger und ändert Versandzeit und Inhalt der jeweiligen Aufgabe." title="Zeitgesteuerter Mailversand">
+              <AdminSection helpId="mailsched" id={sectionDomId("mailsched")} description="Plant wiederkehrende E-Mails an konfigurierte Empfänger und ändert Versandzeit und Inhalt der jeweiligen Aufgabe." title="Zeitgesteuerter Mailversand">
                 <SaveSlot id="mailschedule" label={editingMailSchedule ? "Mail-Zeitplan (Änderung)" : "Mail-Zeitplan (neu)"} value={mailScheduleDraft} setValue={setMailScheduleDraft}
                   baseKey={mailScheduleDraft.id || "neu"} save={() => onSaveMailSchedule({ preventDefault() {} })} />
                 <div className="mt-3 space-y-3 text-sm">
@@ -2594,7 +2596,7 @@ export default function User_AdminPanel() {
                               <td className="px-2 py-2 text-xs text-gray-600">{mailScheduleLastRunLabel(entry.lastSentAt)}</td>
                               <td className="px-2 py-2 text-center">{entry.enabled !== false ? "Ja" : "Nein"}</td>
                               <td className="px-2 py-2 space-x-2 whitespace-nowrap">
-                                <button
+                                <button data-help="mailsched.edit"
                                   type="button"
                                   className="px-2 py-1 rounded border"
                                   onClick={() => startEditMailSchedule(entry)}
@@ -2602,7 +2604,7 @@ export default function User_AdminPanel() {
                                 >
                                   Bearbeiten
                                 </button>
-                                <button
+                                <button data-help="mailsched.resetLastSent"
                                   type="button"
                                   className="px-2 py-1 rounded border"
                                   onClick={() => onResetMailScheduleLastSent(entry.id)}
@@ -2610,7 +2612,7 @@ export default function User_AdminPanel() {
                                 >
                                   Zurücksetzen
                                 </button>
-                                <button
+                                <button data-help="mailsched.delete"
                                   type="button"
                                   className="px-2 py-1 rounded border border-rose-300 text-rose-700 hover:bg-rose-50"
                                   onClick={() => onDeleteMailSchedule(entry.id)}
@@ -2633,7 +2635,7 @@ export default function User_AdminPanel() {
                     <div className="space-y-2">
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">Titel (optional)</label>
-                        <input
+                        <input data-help="mailsched.label"
                           className="border px-2 py-1 rounded"
                           value={mailScheduleDraft.label}
                           onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, label: e.target.value }))}
@@ -2642,7 +2644,7 @@ export default function User_AdminPanel() {
                       </div>
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">Empfänger</label>
-                        <input
+                        <input data-help="mailsched.to"
                           className="border px-2 py-1 rounded"
                           type="email"
                           required
@@ -2653,7 +2655,7 @@ export default function User_AdminPanel() {
                       </div>
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">Betreff</label>
-                        <input
+                        <input data-help="mailsched.subject"
                           className="border px-2 py-1 rounded"
                           required
                           value={mailScheduleDraft.subject}
@@ -2663,7 +2665,7 @@ export default function User_AdminPanel() {
                       </div>
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">Mailtext</label>
-                        <textarea
+                        <textarea data-help="mailsched.text"
                           className="border px-2 py-1 rounded min-h-[120px]"
                           required
                           value={mailScheduleDraft.text}
@@ -2675,7 +2677,7 @@ export default function User_AdminPanel() {
                     <div className="space-y-2">
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">Versandart</label>
-                        <select
+                        <select data-help="mailsched.mode"
                           className="border px-2 py-1 rounded"
                           value={mailScheduleDraft.mode}
                           onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, mode: e.target.value === "time" ? "time" : "interval" }))}
@@ -2688,7 +2690,7 @@ export default function User_AdminPanel() {
                       {mailScheduleDraft.mode === "time" ? (
                         <div className="flex flex-col gap-1">
                           <label className="text-sm text-gray-700">Uhrzeit (HH:MM)</label>
-                          <input
+                          <input data-help="mailsched.time"
                             className="border px-2 py-1 rounded w-40"
                             type="time"
                             value={mailScheduleDraft.timeOfDay}
@@ -2699,7 +2701,7 @@ export default function User_AdminPanel() {
                       ) : (
                         <div className="flex flex-col gap-1">
                           <label className="text-sm text-gray-700">Intervall (Minuten)</label>
-                          <input
+                          <input data-help="mailsched.interval"
                             className="border px-2 py-1 rounded w-32"
                             type="number"
                             min={1}
@@ -2714,7 +2716,7 @@ export default function User_AdminPanel() {
                       )}
                       <div className="flex flex-col gap-1">
                         <label className="text-sm text-gray-700">Anhang (Serverpfad)</label>
-                        <input
+                        <input data-help="mailsched.attachment"
                           className="border px-2 py-1 rounded"
                           placeholder="prints/uebersicht/feldkirchen_show-all_24h.svg"
                           value={mailScheduleDraft.attachmentPath}
@@ -2723,7 +2725,7 @@ export default function User_AdminPanel() {
                         />
                       </div>
                       <label className="inline-flex items-center gap-2 text-sm text-gray-700">
-                        <input
+                        <input data-help="mailsched.enabled"
                           type="checkbox"
                           checked={!!mailScheduleDraft.enabled}
                           onChange={(e) => setMailScheduleDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
@@ -2732,7 +2734,7 @@ export default function User_AdminPanel() {
                         Aktiv
                       </label>
                       <div className="flex items-center gap-2">
-                        <button
+                        <button data-help="mailsched.new"
                           type="button"
                           className="border rounded px-3 py-1"
                           onClick={resetMailScheduleDraft}
@@ -2757,7 +2759,7 @@ export default function User_AdminPanel() {
 
           {area === "ki" && (
             <>
-              <AdminSection id={sectionDomId("chatbot")} description="Konfiguriert die Verbindung zwischen EINFO und dem Chatbot-Worker, damit Arbeitsaufträge an den vorgesehenen Dienst gehen." title="Chatbot & Worker">
+              <AdminSection helpId="chatbot" id={sectionDomId("chatbot")} description="Konfiguriert die Verbindung zwischen EINFO und dem Chatbot-Worker, damit Arbeitsaufträge an den vorgesehenen Dienst gehen." title="Chatbot & Worker">
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2">
@@ -2776,7 +2778,7 @@ export default function User_AdminPanel() {
                       <span>Worker: <b>{chatbotStatus.worker?.running ? "Läuft" : "Gestoppt"}</b></span>
                       {chatbotStatus.worker?.pid && <span className="text-xs text-gray-500">(PID: {chatbotStatus.worker.pid})</span>}
                     </div>
-                    <button
+                    <button data-help="chatbot.refresh"
                       type="button"
                       className="ml-auto px-2 py-1 border rounded text-xs"
                       disabled={chatbotLoading}
@@ -2793,7 +2795,7 @@ export default function User_AdminPanel() {
                   <div className="grid gap-2 text-xs text-gray-600">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="min-w-[70px] font-medium text-gray-700">Chatbot</span>
-                      <button
+                      <button data-help="chatbot.chatbotStart"
                         type="button"
                         className="px-3 py-1 rounded bg-green-600 hover:bg-green-700 text-white disabled:opacity-60"
                         disabled={locked || chatbotLoading || chatbotStatus.chatbot?.running}
@@ -2816,7 +2818,7 @@ export default function User_AdminPanel() {
                       >
                         Starten
                       </button>
-                      <button
+                      <button data-help="chatbot.chatbotStop"
                         type="button"
                         className="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-60"
                         disabled={locked || chatbotLoading || !chatbotStatus.chatbot?.running}
@@ -2842,7 +2844,7 @@ export default function User_AdminPanel() {
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="min-w-[70px] font-medium text-gray-700">Worker</span>
-                      <button
+                      <button data-help="chatbot.workerStart"
                         type="button"
                         className="px-3 py-1 rounded bg-green-600 hover:bg-green-700 text-white disabled:opacity-60"
                         disabled={locked || chatbotLoading || chatbotStatus.worker?.running}
@@ -2865,7 +2867,7 @@ export default function User_AdminPanel() {
                       >
                         Starten
                       </button>
-                      <button
+                      <button data-help="chatbot.workerStop"
                         type="button"
                         className="px-3 py-1 rounded bg-red-600 hover:bg-red-700 text-white disabled:opacity-60"
                         disabled={locked || chatbotLoading || !chatbotStatus.worker?.running}
@@ -2896,7 +2898,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("worker")} description="Legt das Abfrageintervall fest, mit dem der Worker nach neuen Aufträgen sucht." title="Worker-Intervall Einstellung">
+              <AdminSection helpId="worker" id={sectionDomId("worker")} description="Legt das Abfrageintervall fest, mit dem der Worker nach neuen Aufträgen sucht." title="Worker-Intervall Einstellung">
                 <SaveSlot id="worker" label="Worker-Intervall" value={workerConfigDraft} setValue={setWorkerConfigDraft} baseKey={workerConfig} save={saveWorkerConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <p className="text-gray-600">
@@ -2910,7 +2912,7 @@ export default function User_AdminPanel() {
 
                   <div className="flex items-center gap-3">
                     <label className="font-medium">Intervall (Sekunden):</label>
-                    <input
+                    <input data-help="worker.interval"
                       type="number"
                       min="5"
                       step="1"
@@ -2926,11 +2928,11 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("analysis")} description="Konfiguriert die KI-Auswertung von Meldungen und den Betrieb der Analyse-Warteschlange." title="KI-Analyse">
+              <AdminSection helpId="analysis" id={sectionDomId("analysis")} description="Konfiguriert die KI-Auswertung von Meldungen und den Betrieb der Analyse-Warteschlange." title="KI-Analyse">
                 <SaveSlot id="analysis" label="KI-Analyse" value={analysisConfigDraft} setValue={setAnalysisConfigDraft} baseKey={analysisConfig} save={onSaveAnalysisConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <label className="inline-flex items-center gap-2">
-                    <input
+                    <input data-help="analysis.enabled"
                       type="checkbox"
                       checked={!!analysisConfigDraft.enabled}
                       onChange={(e) => setAnalysisConfigDraft((prev) => ({ ...prev, enabled: e.target.checked }))}
@@ -2939,7 +2941,7 @@ export default function User_AdminPanel() {
                     KI-Analyse aktivieren
                   </label>
                   <label className="inline-flex items-center gap-2">
-                    <input
+                    <input data-help="analysis.useRag"
                       type="checkbox"
                       checked={!!analysisConfigDraft.useRagContext}
                       onChange={(e) => setAnalysisConfigDraft((prev) => ({ ...prev, useRagContext: e.target.checked }))}
@@ -2951,7 +2953,7 @@ export default function User_AdminPanel() {
                     <label htmlFor="analysisInterval" className="text-sm text-gray-700">
                       Intervall (Minuten)
                     </label>
-                    <input
+                    <input data-help="analysis.interval"
                       id="analysisInterval"
                       type="number"
                       min={0}
@@ -2969,23 +2971,23 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("llm")} description="Ordnet KI-Aufgaben Modelle und Vorlagen zu und bestimmt damit, welche Konfiguration der Chatbot für die jeweilige Aufgabe verwendet." title="KI-Modell-Verwaltung">
+              <AdminSection helpId="llm" id={sectionDomId("llm")} description="Ordnet KI-Aufgaben Modelle und Vorlagen zu und bestimmt damit, welche Konfiguration der Chatbot für die jeweilige Aufgabe verwendet." title="KI-Modell-Verwaltung">
                 <div className="mt-3">
                   <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
                   <ChatbotBehaviorAdminPanel locked={locked} />
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("scenario-templates")} description="Verwaltet Szenariovorlagen, die bei der Anlage eines neuen Arbeitsbereichs als Ausgangsdaten angeboten werden." title="Szenariovorlagen">
+              <AdminSection helpId="scenario-templates" id={sectionDomId("scenario-templates")} description="Verwaltet Szenariovorlagen, die bei der Anlage eines neuen Arbeitsbereichs als Ausgangsdaten angeboten werden." title="Szenariovorlagen">
                 <ScenarioTemplateAdminPanel locked={locked} />
                 <ExperimentalScenarioAdminPanel locked={locked} />
               </AdminSection>
-              <AdminSection id={sectionDomId("knowledge")} description="Verwaltet Wissensquellen für die Chatbot-Suche und bestimmt durch Bereitstellung oder Entfernung, welche Inhalte abrufbar sind." title="Knowledge-Basis (RAG)">
+              <AdminSection helpId="knowledge" id={sectionDomId("knowledge")} description="Verwaltet Wissensquellen für die Chatbot-Suche und bestimmt durch Bereitstellung oder Entfernung, welche Inhalte abrufbar sind." title="Knowledge-Basis (RAG)">
                 <div className="mt-3 space-y-4 text-sm">
                   {/* Datei-Upload */}
                   <div className="space-y-2">
                     <label className="font-medium">Neue Dateien hochladen</label>
                     <div className="flex items-center gap-2">
-                      <input
+                      <input data-help="knowledge.upload"
                         type="file"
                         multiple
                         accept=".txt,.pdf,.json,.jsonl,.md"
@@ -3026,7 +3028,7 @@ export default function User_AdminPanel() {
                     </div>
                     <div className="flex items-center gap-2">
                       <label className="text-xs text-gray-600 whitespace-nowrap">Unterordner (optional):</label>
-                      <input
+                      <input data-help="knowledge.subfolder"
                         type="text"
                         data-knowledge-subdir="true"
                         placeholder="z.B. s2/hochwasser"
@@ -3041,7 +3043,7 @@ export default function User_AdminPanel() {
 
                   {/* Ingest starten */}
                   <div className="flex items-center gap-2">
-                    <button
+                    <button data-help="knowledge.ingest"
                       type="button"
                       className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
                       disabled={ingestRunning || locked}
@@ -3061,7 +3063,7 @@ export default function User_AdminPanel() {
                     >
                       {ingestRunning ? "Indexierung läuft…" : "Ingest starten"}
                     </button>
-                    <button
+                    <button data-help="knowledge.refresh"
                       type="button"
                       className="px-3 py-2 border rounded"
                       disabled={knowledgeLoading}
@@ -3110,7 +3112,7 @@ export default function User_AdminPanel() {
                                   {new Date(f.modified).toLocaleString("de-AT", { hour12: false })}
                                 </td>
                                 <td className="px-2 py-1 text-right">
-                                  <button
+                                  <button data-help="knowledge.delete"
                                     type="button"
                                     className="text-red-600 hover:text-red-800"
                                     onClick={async () => {
@@ -3147,12 +3149,12 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("filter")} description="Konfiguriert die Regeln und Lernparameter, mit denen eingehende Meldungen für die KI-Auswertung ausgewählt werden." title="Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)">
+              <AdminSection helpId="filter" id={sectionDomId("filter")} description="Konfiguriert die Regeln und Lernparameter, mit denen eingehende Meldungen für die KI-Auswertung ausgewählt werden." title="Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)">
                 <div className="mt-3">
                   <FilteringRulesPanel locked={locked} />
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("websearch")} description="Wählt den Websuchdienst und seine Einstellungen für Funktionen, die externe Suchergebnisse abrufen." title="Websuche">
+              <AdminSection helpId="websearch" id={sectionDomId("websearch")} description="Wählt den Websuchdienst und seine Einstellungen für Funktionen, die externe Suchergebnisse abrufen." title="Websuche">
                 <WebSearchAdminPanel locked={locked} />
               </AdminSection>
             </>
@@ -3160,7 +3162,7 @@ export default function User_AdminPanel() {
 
           {area === "karte" && (
             <>
-              <AdminSection id={sectionDomId("assetproxy")} description="Legt fest, über welche freigegebenen Dienste EINFO externe Kartenressourcen für die Lagekarte abruft." title="Asset-Proxy & Lagekarte">
+              <AdminSection helpId="assetproxy" id={sectionDomId("assetproxy")} description="Legt fest, über welche freigegebenen Dienste EINFO externe Kartenressourcen für die Lagekarte abruft." title="Asset-Proxy & Lagekarte">
                 <SaveSlot id="assetproxy" label="Asset-Proxy & Lagekarte" value={assetProxyDraft} setValue={setAssetProxyDraft} baseKey={assetProxyConfig} save={saveAssetProxy} />
                 <div className="mt-3 space-y-4 text-sm max-w-xl">
 
@@ -3175,7 +3177,7 @@ export default function User_AdminPanel() {
                         { value: "online-first", label: "Online-First", desc: "versucht zuerst das Internet, fällt bei Ausfall auf Cache zurück" },
                       ].map(({ value, label, desc }) => (
                         <label key={value} className="flex items-start gap-2 cursor-pointer">
-                          <input
+                          <input data-help="assetproxy.mode"
                             type="radio"
                             name="assetProxyMode"
                             value={value}
@@ -3204,7 +3206,7 @@ export default function User_AdminPanel() {
                           <span className="font-mono text-xs bg-gray-100 px-2 py-1 rounded flex-1 truncate">
                             {host}
                           </span>
-                          <select
+                          <select data-help="assetproxy.overrideMode"
                             value={mode}
                             disabled={locked}
                             onChange={(e) => setAssetProxyDraft((d) => ({
@@ -3216,7 +3218,7 @@ export default function User_AdminPanel() {
                             <option value="offline-only">Nur Cache</option>
                             <option value="online-first">Online-First</option>
                           </select>
-                          <button
+                          <button data-help="assetproxy.overrideRemove"
                             type="button"
                             disabled={locked}
                             className="text-red-500 text-xs hover:underline disabled:opacity-50"
@@ -3245,7 +3247,7 @@ export default function User_AdminPanel() {
                     <p className="text-gray-600 text-xs mb-1 font-medium">
                       URL für Button „Lagekarte":
                     </p>
-                    <input
+                    <input data-help="assetproxy.lagekarteUrl"
                       type="text"
                       className="border rounded px-2 py-1 w-full text-xs font-mono"
                       disabled={locked}
@@ -3267,7 +3269,7 @@ export default function User_AdminPanel() {
 
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("postgis")} description="Konfiguriert die Geodaten-Pipeline und bestimmt, welche Quellen und Einstellungen für den Karten- und Ortsdatenabruf verwendet werden." title={<>PostGIS (Geo-Pipeline)
+              <AdminSection helpId="postgis" id={sectionDomId("postgis")} description="Konfiguriert die Geodaten-Pipeline und bestimmt, welche Quellen und Einstellungen für den Karten- und Ortsdatenabruf verwendet werden." title={<>PostGIS (Geo-Pipeline)
                   <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${
                     pgStatus.status === "CONNECTED" ? "bg-green-100 text-green-800" :
                     pgStatus.status === "FAILED" ? "bg-red-100 text-red-800" :
@@ -3290,18 +3292,18 @@ export default function User_AdminPanel() {
                     <p>Geo-Ziel: <strong>{pgConfig.database || "einfo_geo"}</strong> · {pgConfig.host || "nicht eingerichtet"}:{pgConfig.port || "–"}</p>
                     <p className="text-xs text-gray-500">Verbindungsdaten werden ausschließlich durch den Installer verwaltet. Zugangsdaten werden hier weder angezeigt noch gespeichert.</p>
                     <label className="block">Geo-Schema der SQL-Konsole
-                      <select className="border rounded ml-2 px-2 py-1" value={pgDraft.schema || "public"}
+                      <select data-help="postgis.schema" className="border rounded ml-2 px-2 py-1" value={pgDraft.schema || "public"}
                         onChange={e => setPgDraft(p => ({...p,schema:e.target.value}))} disabled={locked || savingPg}>
                         <option value="public">public</option><option value="einfo">einfo</option><option value="einfo_local">einfo_local</option>
                       </select>
                     </label>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
                       <label className="block"><span className="text-xs text-gray-500">Statement Timeout (ms)</span>
-                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.statementTimeoutMs || ""}
+                        <input data-help="postgis.statementTimeout" type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.statementTimeoutMs || ""}
                           onChange={e => setPgDraft(p => ({ ...p, statementTimeoutMs: e.target.value }))} disabled={locked || savingPg} min="100" max="60000" />
                       </label>
                       <label className="block"><span className="text-xs text-gray-500">Max Rows</span>
-                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.maxRows || ""}
+                        <input data-help="postgis.maxRows" type="number" className="w-full border rounded px-2 py-1 text-sm" value={pgDraft.maxRows || ""}
                           onChange={e => setPgDraft(p => ({ ...p, maxRows: e.target.value }))} disabled={locked || savingPg} min="1" max="10000" />
                       </label>
                     </div>
@@ -3312,27 +3314,27 @@ export default function User_AdminPanel() {
                     <legend className="text-xs font-semibold text-gray-500 px-1">Logging</legend>
                     <div className="flex flex-wrap gap-4">
                       <label className="inline-flex items-center gap-1.5">
-                        <input type="checkbox" checked={!!pgDraft.logSql}
+                        <input data-help="postgis.logSql" type="checkbox" checked={!!pgDraft.logSql}
                           onChange={e => setPgDraft(p => ({ ...p, logSql: e.target.checked }))} disabled={locked || savingPg} />
                         <span>SQL loggen</span>
                       </label>
                       <label className="inline-flex items-center gap-1.5">
-                        <input type="checkbox" checked={!!pgDraft.logResponse}
+                        <input data-help="postgis.logResponse" type="checkbox" checked={!!pgDraft.logResponse}
                           onChange={e => setPgDraft(p => ({ ...p, logResponse: e.target.checked }))} disabled={locked || savingPg} />
                         <span>Response loggen</span>
                       </label>
                       <label className="inline-flex items-center gap-1.5">
-                        <input type="checkbox" checked={pgDraft.logErrors !== false}
+                        <input data-help="postgis.logErrors" type="checkbox" checked={pgDraft.logErrors !== false}
                           onChange={e => setPgDraft(p => ({ ...p, logErrors: e.target.checked }))} disabled={locked || savingPg} />
                         <span>Auch Fehler loggen</span>
                       </label>
                       <label className="inline-flex items-center gap-1.5">
-                        <input type="checkbox" checked={pgDraft.persistLogs !== false}
+                        <input data-help="postgis.persistLogs" type="checkbox" checked={pgDraft.persistLogs !== false}
                           onChange={e => setPgDraft(p => ({ ...p, persistLogs: e.target.checked }))} disabled={locked || savingPg} />
                         <span>Persistente Logs speichern</span>
                       </label>
                       <label className="inline-flex items-center gap-1.5">
-                        <input type="checkbox" checked={pgDraft.maskSensitive !== false}
+                        <input data-help="postgis.maskSensitive" type="checkbox" checked={pgDraft.maskSensitive !== false}
                           onChange={e => setPgDraft(p => ({ ...p, maskSensitive: e.target.checked }))} disabled={locked || savingPg} />
                         <span>Maskierung sensibler Daten</span>
                       </label>
@@ -3347,19 +3349,19 @@ export default function User_AdminPanel() {
                     </p>
                     <div className="grid grid-cols-3 gap-2">
                       <label className="block"><span className="text-xs text-gray-500">OK TTL (ms)</span>
-                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="1000" max="3600000"
+                        <input data-help="postgis.okTtl" type="number" className="w-full border rounded px-2 py-1 text-sm" min="1000" max="3600000"
                           value={pgDraft.availability?.okTtlMs ?? 300000}
                           onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, okTtlMs: Number(e.target.value) || 300000 } }))}
                           disabled={locked || savingPg} />
                       </label>
                       <label className="block"><span className="text-xs text-gray-500">Fail TTL (ms)</span>
-                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="1000" max="300000"
+                        <input data-help="postgis.failTtl" type="number" className="w-full border rounded px-2 py-1 text-sm" min="1000" max="300000"
                           value={pgDraft.availability?.failTtlMs ?? 15000}
                           onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, failTtlMs: Number(e.target.value) || 15000 } }))}
                           disabled={locked || savingPg} />
                       </label>
                       <label className="block"><span className="text-xs text-gray-500">Query Timeout (ms)</span>
-                        <input type="number" className="w-full border rounded px-2 py-1 text-sm" min="500" max="30000"
+                        <input data-help="postgis.queryTimeout" type="number" className="w-full border rounded px-2 py-1 text-sm" min="500" max="30000"
                           value={pgDraft.availability?.queryTimeoutMs ?? 2000}
                           onChange={e => setPgDraft(p => ({ ...p, availability: { ...p.availability, queryTimeoutMs: Number(e.target.value) || 2000 } }))}
                           disabled={locked || savingPg} />
@@ -3369,7 +3371,7 @@ export default function User_AdminPanel() {
 
                   {/* Action Buttons */}
                   <div className="flex flex-wrap gap-2">
-                    <button type="button" disabled={locked || testingPg}
+                    <button data-help="postgis.test" type="button" disabled={locked || testingPg}
                       className="px-3 py-1.5 rounded-md bg-green-600 hover:bg-green-700 text-white text-sm disabled:opacity-60"
                       onClick={async () => {
                         setTestingPg(true); setPgErr(""); setPgMsg("");
@@ -3397,7 +3399,7 @@ export default function User_AdminPanel() {
                           setPgErr(ex.message);
                         } finally { setTestingPg(false); }
                       }}>{testingPg ? "Teste…" : "Verbindung testen"}</button>
-                    <button type="button" disabled={locked}
+                    <button data-help="postgis.health" type="button" disabled={locked}
                       className="px-3 py-1.5 rounded-md bg-yellow-600 hover:bg-yellow-700 text-white text-sm disabled:opacity-60"
                       onClick={async () => {
                         setPgErr(""); setPgMsg("");
@@ -3417,7 +3419,7 @@ export default function User_AdminPanel() {
                           setTimeout(() => setPgMsg(""), 6000);
                         } catch (ex) { setPgErr(ex.message); }
                       }}>Healthcheck jetzt</button>
-                    <button type="button" disabled={locked}
+                    <button data-help="postgis.cacheReset" type="button" disabled={locked}
                       className="px-3 py-1.5 rounded-md bg-gray-500 hover:bg-gray-600 text-white text-sm disabled:opacity-60"
                       onClick={async () => {
                         setPgErr(""); setPgMsg("");
@@ -3453,10 +3455,10 @@ export default function User_AdminPanel() {
                   {/* Test-SQL */}
                   <fieldset className="border rounded p-3 space-y-2">
                     <legend className="text-xs font-semibold text-gray-500 px-1">Test-SQL ausfuehren (nur SELECT)</legend>
-                    <textarea className="w-full border rounded px-2 py-1 text-sm font-mono" rows={3} value={pgSql}
+                    <textarea data-help="postgis.sql" className="w-full border rounded px-2 py-1 text-sm font-mono" rows={3} value={pgSql}
                       onChange={e => setPgSql(e.target.value)} disabled={locked || runningPgQuery}
                       placeholder="SELECT * FROM spatial_ref_sys LIMIT 5" />
-                    <button type="button" disabled={locked || runningPgQuery || !pgSql.trim()}
+                    <button data-help="postgis.sqlRun" type="button" disabled={locked || runningPgQuery || !pgSql.trim()}
                       className="px-3 py-1.5 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-sm disabled:opacity-60"
                       onClick={async () => {
                         setRunningPgQuery(true); setPgQueryResult(null); setPgErr("");
@@ -3506,7 +3508,7 @@ export default function User_AdminPanel() {
                   <fieldset className="border rounded p-3 space-y-2">
                     <legend className="text-xs font-semibold text-gray-500 px-1">Letzte Logs</legend>
                     <div className="flex items-center gap-3">
-                      <button type="button"
+                      <button data-help="postgis.logsLoad" type="button"
                         className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200"
                         onClick={async () => {
                           setPgLogsOpen(true);
@@ -3517,12 +3519,12 @@ export default function User_AdminPanel() {
                           } catch {}
                         }}>Logs laden</button>
                       <label className="inline-flex items-center gap-1 text-xs">
-                        <input type="checkbox" checked={pgLogsLive}
+                        <input data-help="postgis.logsLive" type="checkbox" checked={pgLogsLive}
                           onChange={e => setPgLogsLive(e.target.checked)} />
                         Live-Refresh (3s)
                       </label>
                       {pgLogs.length > 0 && (
-                        <button type="button" className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200"
+                        <button data-help="postgis.logsCopyAll" type="button" className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200"
                           onClick={() => {
                             const text = pgLogs.map(l => JSON.stringify(l)).join("\n");
                             navigator.clipboard.writeText(text).catch(() => {});
@@ -3541,20 +3543,20 @@ export default function User_AdminPanel() {
                               {entry.durationMs != null && <span>{entry.durationMs}ms</span>}
                               {entry.rowCount != null && <span>{entry.rowCount} rows</span>}
                               <span className="text-gray-400">{entry.user || entry.source || ""}</span>
-                              <button type="button" className="ml-auto text-gray-400 hover:text-gray-700 text-xs"
+                              <button data-help="postgis.logCopy" type="button" className="ml-auto text-gray-400 hover:text-gray-700 text-xs"
                                 onClick={() => navigator.clipboard.writeText(JSON.stringify(entry, null, 2)).catch(() => {})}>Copy</button>
                             </div>
                             {entry.sql && <div className="text-gray-600 truncate">SQL: {entry.sql}</div>}
                             {entry.params && Array.isArray(entry.params) && entry.params.length > 0 && (
                               <details className="text-gray-500">
-                                <summary className="cursor-pointer text-xs hover:text-gray-700">Params ({entry.params.length})</summary>
+                                <summary data-help="postgis.logParams" className="cursor-pointer text-xs hover:text-gray-700">Params ({entry.params.length})</summary>
                                 <pre className="mt-0.5 p-1 bg-gray-100 rounded text-xs overflow-auto max-h-32 whitespace-pre-wrap break-all">{JSON.stringify(entry.params, null, 2)}</pre>
                               </details>
                             )}
                             {entry.error && <div className="text-red-600 truncate">Fehler: {entry.error}</div>}
                             {(entry.responsePreview || entry.sampleRows) && (
                               <details className="text-gray-500">
-                                <summary className="cursor-pointer text-xs hover:text-gray-700">Response{entry.truncated ? " (gekuerzt)" : ""}</summary>
+                                <summary data-help="postgis.logResponseDetail" className="cursor-pointer text-xs hover:text-gray-700">Response{entry.truncated ? " (gekuerzt)" : ""}</summary>
                                 <pre className="mt-0.5 p-1 bg-gray-100 rounded text-xs overflow-auto max-h-40 whitespace-pre-wrap break-all">{JSON.stringify(entry.responsePreview || entry.sampleRows, null, 2)}</pre>
                               </details>
                             )}
@@ -3570,7 +3572,7 @@ export default function User_AdminPanel() {
 
                     {/* Table selector */}
                     <div className="flex flex-wrap gap-2 items-center">
-                      <select
+                      <select data-help="postgis.table"
                         className="border rounded px-2 py-1 text-sm"
                         value={pgSelectedTable}
                         onChange={async (e) => {
@@ -3585,7 +3587,7 @@ export default function User_AdminPanel() {
                           <option key={t} value={t}>{t}</option>
                         ))}
                       </select>
-                      <button
+                      <button data-help="postgis.tablesLoad"
                         type="button"
                         className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200 border"
                         onClick={pgLoadTablesForCrud}
@@ -3593,7 +3595,7 @@ export default function User_AdminPanel() {
                         Tabellen laden
                       </button>
                       {pgSelectedTable && (
-                        <button
+                        <button data-help="postgis.tableReload"
                           type="button"
                           className="px-2 py-1 rounded text-xs bg-gray-100 hover:bg-gray-200 border"
                           onClick={() => pgLoadTableData(pgSelectedTable)}
@@ -3633,7 +3635,7 @@ export default function User_AdminPanel() {
                                 <tr key={rowIdx} className={rowIdx % 2 === 0 ? "bg-white" : "bg-gray-50"}>
                                   {pgTableColumns.map((col) => (
                                     <td key={col.name} className="px-1 py-0.5 border">
-                                      <input
+                                      <input data-help="postgis.cell"
                                         type="text"
                                         className="border rounded px-1 py-0.5 text-xs w-full min-w-[60px] max-w-[180px]"
                                         value={draft[col.name] != null ? String(draft[col.name]) : ""}
@@ -3649,7 +3651,7 @@ export default function User_AdminPanel() {
                                     </td>
                                   ))}
                                   <td className="px-1 py-0.5 border whitespace-nowrap">
-                                    <button
+                                    <button data-help="postgis.rowDelete"
                                       type="button"
                                       disabled={isSaving || isDeleting}
                                       className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-700 text-white text-xs disabled:opacity-50"
@@ -3667,7 +3669,7 @@ export default function User_AdminPanel() {
                               <tr className="bg-yellow-50">
                                 {pgTableColumns.map((col) => (
                                   <td key={col.name} className="px-1 py-0.5 border">
-                                    <input
+                                    <input data-help="postgis.newCell"
                                       type="text"
                                       className="border rounded px-1 py-0.5 text-xs w-full min-w-[60px] max-w-[180px] bg-yellow-50"
                                       value={pgTableNewRow[col.name] ?? ""}
@@ -3681,7 +3683,7 @@ export default function User_AdminPanel() {
                                   </td>
                                 ))}
                                 <td className="px-1 py-0.5 border whitespace-nowrap">
-                                  <button
+                                  <button data-help="postgis.newCancel"
                                     type="button"
                                     className="px-2 py-0.5 rounded bg-gray-400 hover:bg-gray-500 text-white text-xs"
                                     onClick={() => setPgTableNewRow(null)}
@@ -3695,7 +3697,7 @@ export default function User_AdminPanel() {
                         </table>
 
                         {!pgTableNewRow && (
-                          <button
+                          <button data-help="postgis.newRow"
                             type="button"
                             className="mt-2 px-3 py-1 rounded bg-green-50 hover:bg-green-100 text-green-800 text-xs border border-green-300"
                             onClick={() => {
@@ -3719,14 +3721,14 @@ export default function User_AdminPanel() {
               <div id={sectionDomId("weathersettings")} className="scroll-mt-20"><WeatherSettingsAdminPanel locked={locked} /></div>
               <div id={sectionDomId("pegelsource")} className="scroll-mt-20"><PegelSourceAdminPanel locked={locked} /></div>
               <div id={sectionDomId("pegelsettings")} className="scroll-mt-20"><PegelSettingsAdminPanel locked={locked} /></div>{/* Pegel */}
-              <AdminSection id={sectionDomId("dji")} description="Hinterlegt die externe DJI-Live-Verbindung für die Anzeige des zugehörigen Streams in EINFO." title="DJI Live (extern)">
+              <AdminSection helpId="dji" id={sectionDomId("dji")} description="Hinterlegt die externe DJI-Live-Verbindung für die Anzeige des zugehörigen Streams in EINFO." title="DJI Live (extern)">
                 <div className="mt-3 space-y-3">
                   <p className="text-sm text-gray-500">
                     Admin UI und Viewer werden aus externem Stack unter <code>/dji-live/</code> geladen.
                     EINFO hostet keine DJI-Logik und verwaltet keine DJI-Secrets.
                   </p>
                   <div className="flex flex-wrap gap-2">
-                    <button
+                    <button data-help="dji.toggle"
                       type="button"
                       className="px-3 py-1 rounded bg-blue-600 hover:bg-blue-700 text-white text-sm"
                       onClick={() => {
@@ -3738,14 +3740,14 @@ export default function User_AdminPanel() {
                     >
                       {showDjiIframe ? "DJI Viewer ausblenden" : "DJI Viewer anzeigen (eingebettet)"}
                     </button>
-                    <button
+                    <button data-help="dji.openTab"
                       type="button"
                       className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
                       onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
                     >
                       DJI Viewer im neuen Tab öffnen
                     </button>
-                    <button
+                    <button data-help="dji.open"
                       type="button"
                       className="px-3 py-1 rounded bg-gray-100 hover:bg-gray-200 text-gray-800 text-sm border border-gray-300"
                       onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
@@ -3771,7 +3773,7 @@ export default function User_AdminPanel() {
                       />
                       <p className="text-xs text-gray-400 p-1">
                         Falls leer: DJI Live Stack nicht erreichbar oder Reverse Proxy fehlt.{" "}
-                        <button
+                        <button data-help="dji.openTab"
                           type="button"
                           className="underline text-blue-600"
                           onClick={() => window.open(DJI_VIEWER_PATH, "_blank", "noopener,noreferrer")}
@@ -3788,7 +3790,7 @@ export default function User_AdminPanel() {
 
           {area === "darstellung" && (
             <>
-              <AdminSection id={sectionDomId("theme")} description="Legt Farben und Wasserzeichen fest, die EINFO auf den zugehörigen Ansichten verwendet." title="UI Theme (Farben & Wasserzeichen)">
+              <AdminSection helpId="theme" id={sectionDomId("theme")} description="Legt Farben und Wasserzeichen fest, die EINFO auf den zugehörigen Ansichten verwendet." title="UI Theme (Farben & Wasserzeichen)">
                 <SaveSlot id="theme" label="UI Theme" value={themeDraft ?? undefined} enabled={!!themeDraft} baseKey={themeDraft ? "geladen" : "laden"}
                   setValue={(v) => { setThemeDraft(v); applyUiTheme(v); }} save={saveTheme} />
                 <div className="mt-3 space-y-4">
@@ -3803,14 +3805,14 @@ export default function User_AdminPanel() {
                             <label key={key} className="flex flex-col gap-1 text-xs">
                               <span className="font-medium text-slate-600">{key.replace(/_/g, " ")}</span>
                               <div className="flex items-center gap-2">
-                                <input
+                                <input data-help="theme.colorPick"
                                   type="color"
                                   value={val.startsWith("#") ? val : "#000000"}
                                   disabled={locked}
                                   onChange={(e) => setThemeDraft((prev) => ({ ...prev, colors: { ...prev.colors, [key]: e.target.value } }))}
                                   className="w-8 h-8 rounded cursor-pointer border"
                                 />
-                                <input
+                                <input data-help="theme.colorText"
                                   type="text"
                                   value={val}
                                   disabled={locked}
@@ -3829,7 +3831,7 @@ export default function User_AdminPanel() {
                         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
                           <label className="flex flex-col gap-1 text-xs">
                             <span className="font-medium text-slate-600">Bild-Pfad</span>
-                            <input
+                            <input data-help="theme.wmImage"
                               type="text"
                               value={themeDraft.watermark?.image || ""}
                               disabled={locked}
@@ -3839,7 +3841,7 @@ export default function User_AdminPanel() {
                           </label>
                           <label className="flex flex-col gap-1 text-xs">
                             <span className="font-medium text-slate-600">Deckkraft (0–1): {themeDraft.watermark?.opacity ?? 0.18}</span>
-                            <input
+                            <input data-help="theme.wmOpacity"
                               type="range"
                               min="0" max="1" step="0.01"
                               value={themeDraft.watermark?.opacity ?? 0.18}
@@ -3850,7 +3852,7 @@ export default function User_AdminPanel() {
                           </label>
                           <label className="flex flex-col gap-1 text-xs">
                             <span className="font-medium text-slate-600">Groesse (vw)</span>
-                            <input
+                            <input data-help="theme.wmSize"
                               type="number" min="10" max="200"
                               value={themeDraft.watermark?.sizeVw ?? 90}
                               disabled={locked}
@@ -3860,7 +3862,7 @@ export default function User_AdminPanel() {
                           </label>
                           <label className="flex flex-col gap-1 text-xs">
                             <span className="font-medium text-slate-600">Max. Groesse (px)</span>
-                            <input
+                            <input data-help="theme.wmMax"
                               type="number" min="100" max="2000"
                               value={themeDraft.watermark?.maxPx ?? 900}
                               disabled={locked}
@@ -3870,7 +3872,7 @@ export default function User_AdminPanel() {
                           </label>
                           <label className="flex flex-col gap-1 text-xs">
                             <span className="font-medium text-slate-600">Position X (0–100%)</span>
-                            <input
+                            <input data-help="theme.wmPosX"
                               type="number" min="0" max="100"
                               value={themeDraft.watermark?.posX ?? 50}
                               disabled={locked}
@@ -3880,7 +3882,7 @@ export default function User_AdminPanel() {
                           </label>
                           <label className="flex flex-col gap-1 text-xs">
                             <span className="font-medium text-slate-600">Position Y (0–100%)</span>
-                            <input
+                            <input data-help="theme.wmPosY"
                               type="number" min="0" max="100"
                               value={themeDraft.watermark?.posY ?? 50}
                               disabled={locked}
@@ -3889,7 +3891,7 @@ export default function User_AdminPanel() {
                             />
                           </label>
                           <label className="flex items-center gap-2 text-xs">
-                            <input
+                            <input data-help="theme.wmGray"
                               type="checkbox"
                               checked={themeDraft.watermark?.grayscale ?? true}
                               disabled={locked}
@@ -3902,7 +3904,7 @@ export default function User_AdminPanel() {
 
                       {/* Buttons */}
                       <div className="flex gap-2">
-                        <button
+                        <button data-help="theme.defaults"
                           type="button"
                           disabled={locked || savingTheme}
                           className="px-3 py-1.5 rounded-md bg-gray-200 hover:bg-gray-300 text-sm disabled:opacity-60"
@@ -3910,7 +3912,7 @@ export default function User_AdminPanel() {
                         >
                           Auf Standard setzen
                         </button>
-                        <button
+                        <button data-help="theme.preview"
                           type="button"
                           disabled={locked}
                           className="px-3 py-1.5 rounded-md bg-gray-100 hover:bg-gray-200 text-sm disabled:opacity-60"
@@ -3930,10 +3932,10 @@ export default function User_AdminPanel() {
           {area === "wartung" && (
             <>
               <div id={sectionDomId("backup")} className="scroll-mt-20"><BackupPanel locked={locked} /></div>
-              <AdminSection id={sectionDomId("maintenance")} description="Bündelt Wartungsaktionen und Initialsetup für den Wechsel des operativen Arbeitsbereichs und die Vorbereitung eines weiteren Einsatzes." title="Wartung (Admin)">
+              <AdminSection helpId="maintenance" id={sectionDomId("maintenance")} description="Bündelt Wartungsaktionen und Initialsetup für den Wechsel des operativen Arbeitsbereichs und die Vorbereitung eines weiteren Einsatzes." title="Wartung (Admin)">
                 <div className="mt-3 grid gap-2 max-w-xl">
                   <div className="flex items-center gap-2">
-                    <button
+                    <button data-help="maintenance.initialsetup"
                       type="button"
                       className="border rounded px-3 py-1"
                       disabled={locked || loading}
@@ -3958,8 +3960,9 @@ export default function User_AdminPanel() {
                     >
                       Initialsetup
                     </button>
+                    <AdminPanelHelp helpId="initialsetup" title="Initialsetup" />
 
-                    <button
+                    <button data-help="maintenance.archive"
                       type="button"
                       className="border rounded px-3 py-1"
                       disabled={locked || loading}
@@ -4003,8 +4006,9 @@ export default function User_AdminPanel() {
                     >
                       Archive
                     </button>
+                    <AdminPanelHelp helpId="archive" title="Archivierung" />
 
-                    <button
+                    <button data-help="maintenance.logs"
                       type="button"
                       className="border rounded px-3 py-1"
                       disabled={locked || loading}
@@ -4050,9 +4054,9 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("reset")} description="Setzt den aktuellen Stand des Einsatzboards nach Bestätigung zurück, damit das Board wieder mit seinem Ausgangsbestand arbeitet." title="Einsatzboard zurücksetzen">
+              <AdminSection helpId="reset" id={sectionDomId("reset")} description="Setzt den aktuellen Stand des Einsatzboards nach Bestätigung zurück, damit das Board wieder mit seinem Ausgangsbestand arbeitet." title="Einsatzboard zurücksetzen">
                 <div className="flex flex-wrap items-center gap-3 text-sm">
-                  <button
+                  <button data-help="reset.board"
                     type="button"
                     onClick={onResetBoard}
                     className="px-3 py-1.5 rounded-md bg-gray-700 hover:bg-gray-800 text-white disabled:opacity-60"
@@ -4070,7 +4074,7 @@ export default function User_AdminPanel() {
             </div>
           </main>
         </div>
-      </div>
+      </AdminHelpLayer>
     </AdminSaveProvider>
   );
 }

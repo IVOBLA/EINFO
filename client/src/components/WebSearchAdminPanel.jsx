@@ -25,7 +25,7 @@ export default function WebSearchAdminPanel({locked=false}){
       Der Schalter WEB_SEARCH_ENABLED=0 bleibt als Not-Aus wirksam.</p>
     {error&&<div role="alert" className="text-red-700">{error}</div>}
     {draft!==null&&<label className="block">Konfiguration (JSON)
-      <textarea className="block w-full min-h-80 border rounded p-2 font-mono text-xs" rows={18} spellCheck={false}
+      <textarea data-help="websearch.config" className="block w-full min-h-80 border rounded p-2 font-mono text-xs" rows={18} spellCheck={false}
         disabled={locked} value={draft} onChange={e=>setDraft(e.target.value)}/>
     </label>}
   </div>;

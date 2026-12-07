@@ -78,7 +78,7 @@ export default function SpeechAdminPanel({ locked = false }) {
 
   if (!cfg) {
     return (
-      <AdminSection title="Spracheingabe" description="Legt fest, ob unterstützte Eingabefelder Sprache per Browser oder Whisper in Text umwandeln.">
+      <AdminSection helpId="speech" title="Spracheingabe" description="Legt fest, ob unterstützte Eingabefelder Sprache per Browser oder Whisper in Text umwandeln.">
         <div className="text-sm text-gray-500">{err || "Lade …"}</div>
       </AdminSection>
     );
@@ -109,13 +109,13 @@ export default function SpeechAdminPanel({ locked = false }) {
   const setF = (k, v) => setCfg((c) => ({ ...c, files: { ...c.files, [k]: v } }));
 
   return (
-    <AdminSection title="Spracheingabe (Browser lokal / Whisper)" description="Wählt die Erkennung für Diktate und Audiodateien in EINFO und legt Sprache, Whisper-Modell und Aufnahmelimits fest.">
+    <AdminSection helpId="speech" title="Spracheingabe (Browser lokal / Whisper)" description="Wählt die Erkennung für Diktate und Audiodateien in EINFO und legt Sprache, Whisper-Modell und Aufnahmelimits fest.">
       <div className="grid gap-4 text-sm">
         {/* Whisper-Dienst */}
         <section className="grid gap-2">
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2 font-medium">
-              <input type="checkbox" checked={!!cfg.whisper.enabled} disabled={locked || busy}
+              <input data-help="speech.whisperEnabled" type="checkbox" checked={!!cfg.whisper.enabled} disabled={locked || busy}
                 onChange={(e) => setW("enabled", e.target.checked)} />
               Whisper-Dienst aktiv
             </label>
@@ -123,7 +123,7 @@ export default function SpeechAdminPanel({ locked = false }) {
               {st?.pid ? <span className="text-gray-500"> (PID {st.pid})</span> : null}
               {st?.queue ? <span className="text-gray-500"> · Warteschlange {st.queue.running}/{st.queue.waiting}</span> : null}
             </span>
-            <button className="border rounded px-2 py-0.5" onClick={restart} disabled={locked || busy || !cfg.whisper.enabled}>Neu starten</button>
+            <button data-help="speech.restart" className="border rounded px-2 py-0.5" onClick={restart} disabled={locked || busy || !cfg.whisper.enabled}>Neu starten</button>
           </div>
           {st?.lastError && st.status !== "running" && <div className="text-red-700">{st.lastError}</div>}
           {missing && (
@@ -136,7 +136,7 @@ export default function SpeechAdminPanel({ locked = false }) {
           )}
           <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
             <label className="grid gap-1">Modell (installiert am Server)
-              <select className="border rounded px-2 py-1" value={cfg.whisper.model} disabled={locked || !models.length}
+              <select data-help="speech.model" className="border rounded px-2 py-1" value={cfg.whisper.model} disabled={locked || !models.length}
                 onChange={(e) => setW("model", e.target.value)}>
                 {!modelInstalled && <option value={cfg.whisper.model}>{cfg.whisper.model} – nicht installiert</option>}
                 {models.map((m) => (
@@ -147,20 +147,20 @@ export default function SpeechAdminPanel({ locked = false }) {
               </select>
             </label>
             <label className="grid gap-1">Threads (CPU)
-              <input type="number" min={1} max={32} className="border rounded px-2 py-1" value={cfg.whisper.threads} disabled={locked}
+              <input data-help="speech.threads" type="number" min={1} max={32} className="border rounded px-2 py-1" value={cfg.whisper.threads} disabled={locked}
                 onChange={(e) => setW("threads", Number(e.target.value))} />
             </label>
             <label className="grid gap-1">Sprache
-              <input className="border rounded px-2 py-1" value={cfg.whisper.language} disabled={locked}
+              <input data-help="speech.language" className="border rounded px-2 py-1" value={cfg.whisper.language} disabled={locked}
                 onChange={(e) => setW("language", e.target.value)} placeholder="de" />
             </label>
             <label className="grid gap-1">Max. Aufnahme (s)
-              <input type="number" min={5} max={300} className="border rounded px-2 py-1" value={cfg.whisper.maxSeconds} disabled={locked}
+              <input data-help="speech.maxSeconds" type="number" min={5} max={300} className="border rounded px-2 py-1" value={cfg.whisper.maxSeconds} disabled={locked}
                 onChange={(e) => setW("maxSeconds", Number(e.target.value))} />
             </label>
           </div>
           <label className="grid gap-1">Fachbegriffe (Anfangs-Prompt, optional – Ortsnamen, Fahrzeugkürzel)
-            <textarea rows={2} className="border rounded px-2 py-1" value={cfg.whisper.prompt} disabled={locked} maxLength={500}
+            <textarea data-help="speech.prompt" rows={2} className="border rounded px-2 py-1" value={cfg.whisper.prompt} disabled={locked} maxLength={500}
               onChange={(e) => setW("prompt", e.target.value)}
               placeholder="z. B. Feldkirchen, Tiebel, Tiebelbrücke, TLF, KDOF, Einsatzabschnitt" />
           </label>
@@ -181,11 +181,11 @@ export default function SpeechAdminPanel({ locked = false }) {
           )}
           <div className="flex flex-wrap gap-4">
             <label className="flex items-center gap-2">Max. Dateigröße (MB)
-              <input type="number" min={1} max={200} className="border rounded px-2 py-1 w-24" value={cfg.files.maxMB} disabled={locked}
+              <input data-help="speech.filesMaxMB" type="number" min={1} max={200} className="border rounded px-2 py-1 w-24" value={cfg.files.maxMB} disabled={locked}
                 onChange={(e) => setF("maxMB", Number(e.target.value))} />
             </label>
             <label className="flex items-center gap-2">Max. Dauer (Minuten)
-              <input type="number" min={1} max={120} className="border rounded px-2 py-1 w-24" value={cfg.files.maxMinutes} disabled={locked}
+              <input data-help="speech.filesMaxMinutes" type="number" min={1} max={120} className="border rounded px-2 py-1 w-24" value={cfg.files.maxMinutes} disabled={locked}
                 onChange={(e) => setF("maxMinutes", Number(e.target.value))} />
             </label>
           </div>
@@ -200,16 +200,16 @@ export default function SpeechAdminPanel({ locked = false }) {
         <section className="grid gap-2">
           <div className="font-medium">Browser-Erkennung</div>
           <label className="flex items-center gap-2">
-            <input type="checkbox" checked={cfg.browser.requireLocal} disabled={locked}
+            <input data-help="speech.requireLocal" type="checkbox" checked={cfg.browser.requireLocal} disabled={locked}
               onChange={(e) => setB("requireLocal", e.target.checked)} />
             Nur lokale Erkennung im Browser erlauben (empfohlen – kein Audio an Dritte; Chrome/Edge ab 139)
           </label>
           <label className="flex items-center gap-2">Sprache
-            <input className="border rounded px-2 py-1 w-28" value={cfg.browser.lang} disabled={locked}
+            <input data-help="speech.browserLang" className="border rounded px-2 py-1 w-28" value={cfg.browser.lang} disabled={locked}
               onChange={(e) => setB("lang", e.target.value)} placeholder="de-DE" />
           </label>
           <label className="flex items-center gap-2">Bevorzugter Weg (bei Rollen mit beiden)
-            <select className="border rounded px-2 py-1" value={cfg.preferred} disabled={locked}
+            <select data-help="speech.preferred" className="border rounded px-2 py-1" value={cfg.preferred} disabled={locked}
               onChange={(e) => setCfg((c) => ({ ...c, preferred: e.target.value }))}>
               <option value="browser">Browser (lokal), sonst Whisper</option>
               <option value="whisper">Whisper, sonst Browser</option>
@@ -226,9 +226,9 @@ export default function SpeechAdminPanel({ locked = false }) {
               {roles.map((r) => (
                 <tr key={r.id} className="border-b last:border-0">
                   <td className="py-1 pr-3">{r.label}{r.label !== r.id ? <span className="text-gray-500"> ({r.id})</span> : null}</td>
-                  <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.browser} onChange={(e) => setRole(r.id, "browser", e.target.checked)} /></td>
-                  <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.whisper} onChange={(e) => setRole(r.id, "whisper", e.target.checked)} /></td>
-                  <td><input type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.files} onChange={(e) => setRole(r.id, "files", e.target.checked)} /></td>
+                  <td><input data-help="speech.roleBrowser" type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.browser} onChange={(e) => setRole(r.id, "browser", e.target.checked)} /></td>
+                  <td><input data-help="speech.roleWhisper" type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.whisper} onChange={(e) => setRole(r.id, "whisper", e.target.checked)} /></td>
+                  <td><input data-help="speech.roleFiles" type="checkbox" disabled={locked} checked={!!cfg.roles?.[r.id]?.files} onChange={(e) => setRole(r.id, "files", e.target.checked)} /></td>
                 </tr>
               ))}
               {!roles.length && <tr><td colSpan={4} className="py-1 text-gray-500">Keine Rollen gefunden.</td></tr>}

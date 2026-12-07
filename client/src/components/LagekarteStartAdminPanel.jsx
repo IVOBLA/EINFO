@@ -55,20 +55,20 @@ export default function LagekarteStartAdminPanel({ locked = false }) {
   });
 
   if (!info || !draft) {
-    return <AdminSection title="Lagekarte – Startansicht" description="Legt Gebiet und Ansicht fest, die die Lagekarte beim Öffnen ohne bereits gewählte Kartenansicht zeigt."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection helpId="lagekartestart" title="Lagekarte – Startansicht" description="Legt Gebiet und Ansicht fest, die die Lagekarte beim Öffnen ohne bereits gewählte Kartenansicht zeigt."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
   const set = (k, v) => setDraft((d) => ({ ...d, [k]: v }));
   const p = info.preview || {};
 
   return (
-    <AdminSection
+    <AdminSection helpId="lagekartestart"
       title="Lagekarte – Startansicht"
       description="Wohin die Lagekarte beim Öffnen springt. Hat jemand die Karte schon verschoben oder ein Projekt mit eigener Ansicht geladen, bleibt diese. Im ESAS-Bedienfeld der Lagekarte führt „Zum Einsatzgebiet“ jederzeit zurück."
     >
       <div className="grid gap-2 text-sm">
         {info.modes.map((m) => (
           <label key={m} className="flex items-center gap-2">
-            <input type="radio" name="lk-start-mode" disabled={locked} checked={draft.mode === m} onChange={() => set("mode", m)} />
+            <input data-help="lagekartestart.mode" type="radio" name="lk-start-mode" disabled={locked} checked={draft.mode === m} onChange={() => set("mode", m)} />
             {MODE_LABEL[m] || m}
           </label>
         ))}
@@ -77,7 +77,7 @@ export default function LagekarteStartAdminPanel({ locked = false }) {
             {["West", "Süd", "Ost", "Nord"].map((l, i) => (
               <label key={l} className="flex items-center gap-1">
                 {l}
-                <input className="w-24 rounded border px-2 py-0.5" value={draft.bbox[i]} disabled={locked}
+                <input data-help="lagekartestart.bbox" className="w-24 rounded border px-2 py-0.5" value={draft.bbox[i]} disabled={locked}
                   onChange={(e) => set("bbox", draft.bbox.map((x, j) => (j === i ? e.target.value : x)))} />
               </label>
             ))}
@@ -87,7 +87,7 @@ export default function LagekarteStartAdminPanel({ locked = false }) {
         {draft.mode !== "off" && (
           <label className="flex items-center gap-2">
             <span className="w-64 text-gray-700">Höchstens heranzoomen bis Stufe</span>
-            <input type="number" min="5" max="19" className="w-20 rounded border px-2 py-0.5" value={draft.maxZoom} disabled={locked}
+            <input data-help="lagekartestart.maxZoom" type="number" min="5" max="19" className="w-20 rounded border px-2 py-0.5" value={draft.maxZoom} disabled={locked}
               onChange={(e) => set("maxZoom", e.target.value)} />
           </label>
         )}

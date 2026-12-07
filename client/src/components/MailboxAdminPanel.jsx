@@ -45,17 +45,17 @@ function TemplateEditor({ value, onChange, locked }) {
       <div className="flex flex-wrap items-center gap-2 text-xs text-gray-600">
         <span>Wird bei jeder neuen Mail und jeder Antwort automatisch eingesetzt (Text vor dem Zitat; bei Antworten bleiben
           Empfänger und „AW:“-Betreff). Platzhalter: {"{{datum}} {{zeit}} {{stabsstelle}} {{absender}}"}.</span>
-        <button type="button" className="rounded border px-2 py-0.5 text-gray-800" onClick={() => setOpen((o) => !o)}>{open ? "Zuklappen" : "Bearbeiten"}</button>
-        {value && <button type="button" className="text-red-700 underline" disabled={locked}
+        <button data-help="mailboxes.templateToggle" type="button" className="rounded border px-2 py-0.5 text-gray-800" onClick={() => setOpen((o) => !o)}>{open ? "Zuklappen" : "Bearbeiten"}</button>
+        {value && <button data-help="mailboxes.templateRemove" type="button" className="text-red-700 underline" disabled={locked}
           onClick={() => { if (window.confirm("Vorlage entfernen?")) onChange(null); }}>Entfernen</button>}
       </div>
       {open && (
         <div className="grid gap-2 sm:grid-cols-2">
-          <Field label="An (optional, nur neue Mails)"><input className="rounded border px-2 py-1" value={t.to} disabled={locked} onChange={(e) => upd("to", e.target.value)} /></Field>
-          <Field label="Cc (optional)"><input className="rounded border px-2 py-1" value={t.cc} disabled={locked} onChange={(e) => upd("cc", e.target.value)} /></Field>
-          <Field label="Betreff (optional, nur neue Mails)"><input className="rounded border px-2 py-1" value={t.subject} disabled={locked} onChange={(e) => upd("subject", e.target.value)} /></Field>
+          <Field label="An (optional, nur neue Mails)"><input data-help="mailboxes.templateTo" className="rounded border px-2 py-1" value={t.to} disabled={locked} onChange={(e) => upd("to", e.target.value)} /></Field>
+          <Field label="Cc (optional)"><input data-help="mailboxes.templateCc" className="rounded border px-2 py-1" value={t.cc} disabled={locked} onChange={(e) => upd("cc", e.target.value)} /></Field>
+          <Field label="Betreff (optional, nur neue Mails)"><input data-help="mailboxes.templateSubject" className="rounded border px-2 py-1" value={t.subject} disabled={locked} onChange={(e) => upd("subject", e.target.value)} /></Field>
           <Field label="Info-Typ fürs Protokoll (optional)">
-            <select className="rounded border px-2 py-1" value={t.infoTyp || ""} disabled={locked} onChange={(e) => upd("infoTyp", e.target.value)}>
+            <select data-help="mailboxes.templateInfoTyp" className="rounded border px-2 py-1" value={t.infoTyp || ""} disabled={locked} onChange={(e) => upd("infoTyp", e.target.value)}>
               <option value="">– nicht vorgeben –</option><option>Information</option><option>Auftrag</option><option>Lagemeldung</option>
             </select>
           </Field>
@@ -93,7 +93,7 @@ export default function MailboxAdminPanel({ locked = false }) {
   });
 
   if (!cfg) {
-    return <AdminSection title="E-Mail-Postfächer (je Stabsstelle)" description="Ordnet Stabsstellen ihre Ein- und Ausgangspostfächer zu und steuert Abrufintervall, Versandbestätigung und Mailvorlagen."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection helpId="mailboxes" title="E-Mail-Postfächer (je Stabsstelle)" description="Ordnet Stabsstellen ihre Ein- und Ausgangspostfächer zu und steuert Abrufintervall, Versandbestätigung und Mailvorlagen."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
 
   const setBox = (id, fn) => setCfg((c) => ({ ...c, mailboxes: { ...c.mailboxes, [id]: fn(c.mailboxes[id]) } }));
@@ -113,7 +113,7 @@ export default function MailboxAdminPanel({ locked = false }) {
   const free = roles.filter((r) => !cfg.mailboxes[r.id]);
 
   return (
-    <AdminSection title="E-Mail-Postfächer (je Stabsstelle)" description="Ordnet Stabsstellen ihre Ein- und Ausgangspostfächer zu und steuert Abrufintervall, Versandbestätigung und Mailvorlagen.">
+    <AdminSection helpId="mailboxes" title="E-Mail-Postfächer (je Stabsstelle)" description="Ordnet Stabsstellen ihre Ein- und Ausgangspostfächer zu und steuert Abrufintervall, Versandbestätigung und Mailvorlagen.">
       <div className="grid gap-4 text-sm">
         <div className="text-xs text-gray-600">
           Jede Stabsstelle kann ein eigenes Postfach haben (Menü „@“). Sichtbar für die eigene Rolle; LtStb und LtStbStv sehen alle.
@@ -122,7 +122,7 @@ export default function MailboxAdminPanel({ locked = false }) {
           Wichtig: die Rolle braucht Bearbeitungsrecht für das Protokoll.
         </div>
         <label className="flex items-center gap-2 font-medium">Abruf neuer Mails alle
-          <input type="number" min={20} max={3600} className="w-24 rounded border px-2 py-1" value={cfg.pollSeconds} disabled={locked}
+          <input data-help="mailboxes.pollSeconds" type="number" min={20} max={3600} className="w-24 rounded border px-2 py-1" value={cfg.pollSeconds} disabled={locked}
             onChange={(e) => setCfg((c) => ({ ...c, pollSeconds: Number(e.target.value) }))} /> Sekunden
         </label>
 
@@ -133,26 +133,26 @@ export default function MailboxAdminPanel({ locked = false }) {
             <section key={id} className="grid gap-2 rounded border bg-gray-50 p-3">
               <div className="flex flex-wrap items-center gap-3">
                 <b className="text-base">{roles.find((r) => r.id === id)?.label || id}</b>
-                <label className="flex items-center gap-1"><input type="checkbox" checked={b.enabled} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, enabled: e.target.checked }))} /> aktiv</label>
+                <label className="flex items-center gap-1"><input data-help="mailboxes.enabled" type="checkbox" checked={b.enabled} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, enabled: e.target.checked }))} /> aktiv</label>
                 <span className="text-xs text-gray-600">
                   {st.lastPollAt ? `Letzter Abruf ${new Date(st.lastPollAt).toLocaleTimeString("de-AT")}` : "noch nicht abgerufen"}
                   {st.lastError ? <span className="text-red-700"> – Fehler: {st.lastError}</span> : null}
                 </span>
                 <span className="ml-auto flex gap-2">
-                  <button type="button" className="rounded border bg-white px-2 py-0.5" disabled={locked || busy} onClick={() => test(id)}>Empfang testen</button>
-                  <button type="button" className="rounded border bg-white px-2 py-0.5 text-red-700" disabled={locked}
+                  <button data-help="mailboxes.test" type="button" className="rounded border bg-white px-2 py-0.5" disabled={locked || busy} onClick={() => test(id)}>Empfang testen</button>
+                  <button data-help="mailboxes.remove" type="button" className="rounded border bg-white px-2 py-0.5 text-red-700" disabled={locked}
                     onClick={() => { if (window.confirm(`Postfach ${id} entfernen? (Mails am Mailserver bleiben erhalten)`)) setCfg((c) => { const m = { ...c.mailboxes }; delete m[id]; return { ...c, mailboxes: m }; }); }}>
                     Entfernen
                   </button>
                 </span>
               </div>
               <div className="grid gap-2 sm:grid-cols-2">
-                <Field label="E-Mail-Adresse (Absender)"><input className="rounded border px-2 py-1" value={b.address} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, address: e.target.value }))} placeholder="s2@stab.bfkdo-fe.at" /></Field>
-                <Field label="Anzeigename"><input className="rounded border px-2 py-1" value={b.displayName} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, displayName: e.target.value }))} placeholder="Bezirksstab S2" /></Field>
+                <Field label="E-Mail-Adresse (Absender)"><input data-help="mailboxes.address" className="rounded border px-2 py-1" value={b.address} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, address: e.target.value }))} placeholder="s2@stab.bfkdo-fe.at" /></Field>
+                <Field label="Anzeigename"><input data-help="mailboxes.displayName" className="rounded border px-2 py-1" value={b.displayName} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, displayName: e.target.value }))} placeholder="Bezirksstab S2" /></Field>
               </div>
               {isMeldestelle(id) && (
                 <label className="flex items-start gap-2 rounded border border-amber-300 bg-amber-50 p-2">
-                  <input type="checkbox" className="mt-0.5" checked={!!b.confirmBeforeSend} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, confirmBeforeSend: e.target.checked }))} />
+                  <input data-help="mailboxes.confirmBeforeSend" type="checkbox" className="mt-0.5" checked={!!b.confirmBeforeSend} disabled={locked} onChange={(e) => setBox(id, (x) => ({ ...x, confirmBeforeSend: e.target.checked }))} />
                   <span><b>Bestätigung durch den LtStb notwendig (Versand erst nach Bestätigung)</b><br />
                     <span className="text-xs text-gray-700">Ein: Jede ausgehende Mail wird zuerst als Protokolleintrag angelegt („Ins Protokoll“ ist Pflicht) und erst versendet,
                     wenn der LtStb den Eintrag im Protokoll bestätigt hat. Bis dahin steht sie unter „Gesendet“ als „wartet auf Bestätigung“.<br />
@@ -162,33 +162,33 @@ export default function MailboxAdminPanel({ locked = false }) {
               <div className="grid gap-2 lg:grid-cols-2">
                 <fieldset className="grid gap-2 rounded border bg-white p-2 sm:grid-cols-2">
                   <legend className="px-1 text-xs font-semibold">Empfang (IMAP)</legend>
-                  <Field label="Server"><input className="rounded border px-2 py-1" value={b.imap.host} disabled={locked} onChange={(e) => setSrv(id, "imap", "host", e.target.value)} /></Field>
+                  <Field label="Server"><input data-help="mailboxes.imapHost" className="rounded border px-2 py-1" value={b.imap.host} disabled={locked} onChange={(e) => setSrv(id, "imap", "host", e.target.value)} /></Field>
                   <Field label="Port / SSL">
                     <span className="flex items-center gap-2">
-                      <input type="number" className="w-24 rounded border px-2 py-1" value={b.imap.port} disabled={locked} onChange={(e) => setSrv(id, "imap", "port", Number(e.target.value))} />
-                      <label className="flex items-center gap-1"><input type="checkbox" checked={b.imap.secure} disabled={locked} onChange={(e) => setSrv(id, "imap", "secure", e.target.checked)} /> SSL/TLS</label>
+                      <input data-help="mailboxes.imapPort" type="number" className="w-24 rounded border px-2 py-1" value={b.imap.port} disabled={locked} onChange={(e) => setSrv(id, "imap", "port", Number(e.target.value))} />
+                      <label className="flex items-center gap-1"><input data-help="mailboxes.imapSecure" type="checkbox" checked={b.imap.secure} disabled={locked} onChange={(e) => setSrv(id, "imap", "secure", e.target.checked)} /> SSL/TLS</label>
                     </span>
                   </Field>
-                  <Field label="Benutzer"><input className="rounded border px-2 py-1" value={b.imap.user} disabled={locked} onChange={(e) => setSrv(id, "imap", "user", e.target.value)} autoComplete="off" /></Field>
+                  <Field label="Benutzer"><input data-help="mailboxes.imapUser" className="rounded border px-2 py-1" value={b.imap.user} disabled={locked} onChange={(e) => setSrv(id, "imap", "user", e.target.value)} autoComplete="off" /></Field>
                   <Field label={b.imap.hasPass ? "Passwort (gespeichert – leer lassen = behalten)" : "Passwort"}>
-                    <input type="password" className="rounded border px-2 py-1" value={b.imap.pass || ""} disabled={locked} onChange={(e) => setSrv(id, "imap", "pass", e.target.value)} autoComplete="new-password" />
+                    <input data-help="mailboxes.imapPass" type="password" className="rounded border px-2 py-1" value={b.imap.pass || ""} disabled={locked} onChange={(e) => setSrv(id, "imap", "pass", e.target.value)} autoComplete="new-password" />
                   </Field>
-                  <Field label="Ordner Posteingang"><input className="rounded border px-2 py-1" value={b.imap.mailbox} disabled={locked} onChange={(e) => setSrv(id, "imap", "mailbox", e.target.value)} /></Field>
-                  <Field label="Ordner Gesendet (leer = automatisch)"><input className="rounded border px-2 py-1" value={b.imap.sentMailbox} disabled={locked} onChange={(e) => setSrv(id, "imap", "sentMailbox", e.target.value)} /></Field>
+                  <Field label="Ordner Posteingang"><input data-help="mailboxes.imapMailbox" className="rounded border px-2 py-1" value={b.imap.mailbox} disabled={locked} onChange={(e) => setSrv(id, "imap", "mailbox", e.target.value)} /></Field>
+                  <Field label="Ordner Gesendet (leer = automatisch)"><input data-help="mailboxes.imapSent" className="rounded border px-2 py-1" value={b.imap.sentMailbox} disabled={locked} onChange={(e) => setSrv(id, "imap", "sentMailbox", e.target.value)} /></Field>
                 </fieldset>
                 <fieldset className="grid gap-2 rounded border bg-white p-2 sm:grid-cols-2">
                   <legend className="px-1 text-xs font-semibold">Versand (SMTP)</legend>
-                  <Field label="Server"><input className="rounded border px-2 py-1" value={b.smtp.host} disabled={locked} onChange={(e) => setSrv(id, "smtp", "host", e.target.value)} /></Field>
+                  <Field label="Server"><input data-help="mailboxes.smtpHost" className="rounded border px-2 py-1" value={b.smtp.host} disabled={locked} onChange={(e) => setSrv(id, "smtp", "host", e.target.value)} /></Field>
                   <Field label="Port / Verschlüsselung">
                     <span className="flex flex-wrap items-center gap-2">
-                      <input type="number" className="w-24 rounded border px-2 py-1" value={b.smtp.port} disabled={locked} onChange={(e) => setSrv(id, "smtp", "port", Number(e.target.value))} />
-                      <label className="flex items-center gap-1"><input type="checkbox" checked={b.smtp.secure} disabled={locked} onChange={(e) => setSrv(id, "smtp", "secure", e.target.checked)} /> SSL (465)</label>
-                      <label className="flex items-center gap-1"><input type="checkbox" checked={b.smtp.starttls} disabled={locked} onChange={(e) => setSrv(id, "smtp", "starttls", e.target.checked)} /> STARTTLS</label>
+                      <input data-help="mailboxes.smtpPort" type="number" className="w-24 rounded border px-2 py-1" value={b.smtp.port} disabled={locked} onChange={(e) => setSrv(id, "smtp", "port", Number(e.target.value))} />
+                      <label className="flex items-center gap-1"><input data-help="mailboxes.smtpSecure" type="checkbox" checked={b.smtp.secure} disabled={locked} onChange={(e) => setSrv(id, "smtp", "secure", e.target.checked)} /> SSL (465)</label>
+                      <label className="flex items-center gap-1"><input data-help="mailboxes.smtpStarttls" type="checkbox" checked={b.smtp.starttls} disabled={locked} onChange={(e) => setSrv(id, "smtp", "starttls", e.target.checked)} /> STARTTLS</label>
                     </span>
                   </Field>
-                  <Field label="Benutzer (leer = wie IMAP)"><input className="rounded border px-2 py-1" value={b.smtp.user} disabled={locked} onChange={(e) => setSrv(id, "smtp", "user", e.target.value)} autoComplete="off" /></Field>
+                  <Field label="Benutzer (leer = wie IMAP)"><input data-help="mailboxes.smtpUser" className="rounded border px-2 py-1" value={b.smtp.user} disabled={locked} onChange={(e) => setSrv(id, "smtp", "user", e.target.value)} autoComplete="off" /></Field>
                   <Field label={b.smtp.hasPass ? "Passwort (gespeichert – leer lassen = behalten)" : "Passwort (leer = wie IMAP)"}>
-                    <input type="password" className="rounded border px-2 py-1" value={b.smtp.pass || ""} disabled={locked} onChange={(e) => setSrv(id, "smtp", "pass", e.target.value)} autoComplete="new-password" />
+                    <input data-help="mailboxes.smtpPass" type="password" className="rounded border px-2 py-1" value={b.smtp.pass || ""} disabled={locked} onChange={(e) => setSrv(id, "smtp", "pass", e.target.value)} autoComplete="new-password" />
                   </Field>
                 </fieldset>
               </div>
@@ -198,11 +198,11 @@ export default function MailboxAdminPanel({ locked = false }) {
         })}
 
         <div className="flex flex-wrap items-center gap-2">
-          <select className="rounded border px-2 py-1" value={newRole} disabled={locked || !free.length} onChange={(e) => setNewRole(e.target.value)}>
+          <select data-help="mailboxes.newRole" className="rounded border px-2 py-1" value={newRole} disabled={locked || !free.length} onChange={(e) => setNewRole(e.target.value)}>
             <option value="">Rolle wählen …</option>
             {free.map((r) => <option key={r.id} value={r.id}>{r.label}{r.label !== r.id ? ` (${r.id})` : ""}</option>)}
           </select>
-          <button type="button" className="rounded border bg-white px-3 py-1" disabled={locked || !newRole}
+          <button data-help="mailboxes.add" type="button" className="rounded border bg-white px-3 py-1" disabled={locked || !newRole}
             onClick={() => { setCfg((c) => ({ ...c, mailboxes: { ...c.mailboxes, [newRole]: { ...emptyBox(), confirmBeforeSend: isMeldestelle(newRole) } } })); setNewRole(""); }}>
             Postfach hinzufügen
           </button>
