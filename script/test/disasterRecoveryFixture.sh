@@ -55,19 +55,18 @@ JS
 }
 export_recovery_fixture() {
   local out="$EINFO_RECOVERY_FIXTURE_DIR"
-  local transport
-  [[ "$out" == "$RUNNER_TEMP/"* && -n "$GITHUB_OUTPUT" ]]
+  local transport_key="$RUNNER_TEMP/einfo-synthetic-bootstrap.key"
+  [[ "$out" == "$RUNNER_TEMP/"* ]]
   install -d -m 700 "$out"
   install -m 600 "$tmp/full.tar" "$out/full.tar"
   printf '%s\n' "$sha" > "$out/sha256"
   # Only synthetic CI data. The produced GPG private key stays in this test
   # operator workspace and is removed with it. Send a separately protected
   # bootstrap as the out-of-band input for the other runner.
-  transport="$(openssl rand -hex 32)"
+  (umask 077; openssl rand -hex 32 > "$transport_key")
   tar -xOf "$tmp/full.tar" ./bootstrap.gpg |
     GNUPGHOME="$tmp/recovery-gpg" gpg --batch --quiet --decrypt |
-    gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --output "$out/bootstrap-transport.gpg" 3<<<"$transport"
-  printf 'transport=%s\n' "$transport" >> "$GITHUB_OUTPUT"
+    gpg --batch --pinentry-mode loopback --passphrase-fd 3 --symmetric --output "$out/bootstrap-transport.gpg" 3<"$transport_key"
   sha256sum < "$tmp/recovery-file.txt" | awk '{print $1}' > "$out/file-sha256"
   recovery_snapshot "$out/snapshot"
 }

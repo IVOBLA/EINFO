@@ -232,7 +232,9 @@ export default function BackupPanel({ locked = false }) {
   const savedExternal=state?.config?.external;
   const setup=state?.externalSetup;
   const lastFull=packs.find(item=>item.type==="full"&&item.status==="completed");
-  const completedAge=lastFull?.completedAt?Math.max(0,Math.floor((Date.now()-Date.parse(lastFull.completedAt))/86400000)):null;
+  const fullTimestamp=Date.parse(lastFull?.completedAt);
+  const completedAge=Number.isFinite(fullTimestamp)?Math.max(0,Math.floor((Date.now()-fullTimestamp)/86400000)):null;
+  const lastFullRemote=lastFull&&remote?.find(entry=>entry.target==="package-full"&&entry.id===lastFull.id);
   const targetSaved=["host","port","user","remoteDir"].every(field=>cfg.external[field]===savedExternal?.[field]);
   const keySaved=cfg.external.keyFile===undefined||cfg.external.keyFile===savedExternal?.keyFile;
   const sameHost=cfg.external.host===savedExternal?.host&&cfg.external.port===savedExternal?.port;
@@ -423,9 +425,10 @@ export default function BackupPanel({ locked = false }) {
             <div><dt className="inline font-medium">Recovery-Bootstrap</dt>{" · "}
               <dd className="inline">{prerequisites?.bootstrapReady===true?"Eingerichtet":prerequisites?"Fehlt":"Status ausständig"}</dd></div>
             <div><dt className="inline font-medium">Letztes Vollpaket einschließlich Geo</dt>{" · "}
-              <dd className="inline">{lastFull?`${fmtDate(lastFull.completedAt)} · ${completedAge===0?"Heute":`vor ${completedAge} Tagen`} · ${lastFull.manifest?.bootstrapIncluded===false?"Recovery eingeschränkt":"Recovery vorbereitet"}`:"Ausständig"}</dd></div>
+              <dd className="inline">{lastFull?`${fmtDate(lastFull.completedAt)}${completedAge===null?"":completedAge===0?" · Heute":` · vor ${completedAge} Tagen`} · ${lastFull.manifest?.bootstrapIncluded===false?"Recovery eingeschränkt":"Recovery vorbereitet"}`:"Ausständig"}</dd></div>
             <div><dt className="inline font-medium">Externe Kopie des letzten Vollpakets</dt>{" · "}
-              <dd className="inline">{lastFull?.external?.status==="completed"?`Letzte bestätigte Übertragung am ${fmtDate(lastFull.external.at)}`:"Keine bestätigte Übertragung"}</dd></div>
+              <dd className="inline">{lastFullRemote?"Im externen Bestand bestätigt":remote&&lastFull?"Beim letzten Abruf keine Kopie gefunden":
+                lastFull?.external?.status==="completed"?`Letzte bestätigte Übertragung am ${fmtDate(lastFull.external.at)}`:"Keine bestätigte Übertragung"}</dd></div>
           </dl>
           {prerequisites?.bootstrapReady===false&&<ol className="list-decimal space-y-1 pl-5">
             <li>Auf einem separaten Recovery-Rechner einen GPG-Schlüssel erzeugen und den privaten Schlüssel sichern.</li>
