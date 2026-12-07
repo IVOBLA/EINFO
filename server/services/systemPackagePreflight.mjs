@@ -100,6 +100,8 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
        !Array.isArray(manifest.items)||manifest.items.length!==roles.length+(bootstrapIncluded?2:1)||
        !Number.isFinite(Date.parse(manifest.snapshotWindowStartedAt))||!Number.isFinite(Date.parse(manifest.snapshotWindowEndedAt))||
        Date.parse(manifest.snapshotWindowStartedAt)>Date.parse(manifest.snapshotWindowEndedAt))throw fail();
+    if(Object.hasOwn(manifest,"bootstrapBinding")&&(manifest.type!=="full"||
+      typeof manifest.bootstrapBinding!=="string"||!hashPattern.test(manifest.bootstrapBinding)))throw fail();
     if(Object.hasOwn(manifest,"software"))validateSoftware(manifest.software);
     const names=["package-manifest.json","files.tar.gz",...roles.flatMap(role=>[role+"/database.dump",role+"/manifest.json"])];
     if(bootstrapIncluded)names.push("bootstrap.gpg");
@@ -111,7 +113,8 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
       const {type,...record}=item[0];
       if(record.format!==1||record.target!==role||record.role!==role||record.database!=="einfo_"+role||
         record.installationId!==installationId||
-        record.architectureVersion!==1||record.kind!=="manual"||record.scope!=="database-only")throw fail();
+        record.architectureVersion!==1||record.kind!=="manual"||record.scope!=="database-only"||
+        (Object.hasOwn(record,"databaseBytes")&&(!validSize(record.databaseBytes)||record.databaseBytes<1)))throw fail();
       if(record.schemaVersion!==DATABASE_SCHEMA_VERSIONS[role])
         throw Object.assign(Error(`SQL-Systempaket: inkompatibles Schema für ${role}, erwartet Version ${DATABASE_SCHEMA_VERSIONS[role]}`),{status:400});
       const metadata=await json(path.join(payload,role,"manifest.json"));

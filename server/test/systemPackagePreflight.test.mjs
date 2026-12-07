@@ -6,6 +6,7 @@ import os from "node:os";
 import {createHash,randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {DATABASE_SCHEMA_VERSIONS} from "../db/registry.mjs";
+import {recoveryBootstrapBinding} from "../db/recoveryBootstrapBinding.mjs";
 import {stageDisasterRecovery} from "../services/disasterRecoveryPreflight.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
@@ -109,7 +110,7 @@ test("full package explicitly marked without bootstrap can be staged for an exis
 test("disaster recovery preflight requires a matching, protected and complete bootstrap", {skip:!supported},async t=>{
   const f=await fixture(t,"full");
   f.manifest.software={version:"ESASV1.0",gitCommit:"a".repeat(40)};
-  const options=await f.rebuild(),bootstrapFile=path.join(f.root,"bootstrap.json");
+  const bootstrapFile=path.join(f.root,"bootstrap.json");
   const bootstrapOwner=process.getuid();
   const bootstrap={
     EINFO_DB_INSTALLATION_ID:f.installationId,EINFO_DB_HOST:"127.0.0.1",
@@ -124,7 +125,8 @@ test("disaster recovery preflight requires a matching, protected and complete bo
     bootstrap[`EINFO_DB_${name}_USER`]=`einfo_${role}`;
     bootstrap[`EINFO_DB_${name}_PASSWORD`]=String(index).repeat(64);
   });
-  const recovery={...options,bootstrapFile,bootstrapOwner};
+  f.manifest.bootstrapBinding=recoveryBootstrapBinding(bootstrap);
+  const recovery={...await f.rebuild(),bootstrapFile,bootstrapOwner};
   await assert.rejects(stageDisasterRecovery(recovery),/Bootstrap ungültig/);
   await fs.writeFile(bootstrapFile,JSON.stringify(bootstrap),{mode:0o600});
   const staged=await stageDisasterRecovery(recovery);
@@ -136,6 +138,8 @@ test("disaster recovery preflight requires a matching, protected and complete bo
   await fs.chmod(bootstrapFile,0o600);
   await write(bootstrapFile,{...bootstrap,EINFO_DB_CONFIG_SECRET_KEY:undefined});
   await assert.rejects(stageDisasterRecovery(recovery),/Bootstrap ungültig/);
+  await write(bootstrapFile,{...bootstrap,EINFO_DB_CONFIG_SECRET_KEY:"e".repeat(64)});
+  await assert.rejects(stageDisasterRecovery(recovery),/stimmt nicht mit dem Vollpaket überein/);
   await write(bootstrapFile,{...bootstrap,EINFO_DB_INSTALLATION_ID:randomUUID()});
   await assert.rejects(stageDisasterRecovery(recovery),{status:400});
 });

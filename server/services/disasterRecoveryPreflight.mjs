@@ -1,5 +1,6 @@
 import { constants } from "node:fs";
 import fs from "node:fs/promises";
+import { recoveryBootstrapBinding } from "../db/recoveryBootstrapBinding.mjs";
 import { installationEnvironment } from "../db/installBootstrap.mjs";
 import { stageVerifiedSystemPackage } from "./systemPackagePreflight.mjs";
 
@@ -31,6 +32,10 @@ export async function stageDisasterRecovery({file,sha256,stagingRoot,bootstrapFi
   if (staged.manifest.type!=="full") {
     await staged.cleanup();
     throw new Error("Für die Notfallwiederherstellung ist ein Vollpaket einschließlich Geo erforderlich.");
+  }
+  if(Object.hasOwn(staged.manifest,"bootstrapBinding")&&staged.manifest.bootstrapBinding!==recoveryBootstrapBinding(bootstrap)){
+    await staged.cleanup();
+    throw Object.assign(new Error("Recovery-Bootstrap oder Config-Schlüssel stimmt nicht mit dem Vollpaket überein."),{status:400});
   }
   return {...staged,bootstrapEnvelope:staged.bootstrap,bootstrap};
 }

@@ -8,6 +8,7 @@ import {randomUUID} from "node:crypto";
 import {execFile} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
+import {recoveryBootstrapBinding} from "../db/recoveryBootstrapBinding.mjs";
 import {backupDatabaseTarget} from "../db/backupTargets.mjs";
 import {launchDatabaseDump} from "./databaseBackupJobs.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
@@ -103,6 +104,7 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
       throw Object.assign(fail("Geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
     const configs=TYPES[type].map(target=>backupDatabaseTarget(target,"manual",env));
     const software=await softwareVersion();
+    const bootstrapBinding=type==="full"?recoveryBootstrapBinding(env):undefined;
     await ensureRoot(true);
     const release=reserve(),id=randomUUID();
     const job={id,type,status:"running",startedAt:new Date().toISOString()};
@@ -142,7 +144,7 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
           await assertNoWriters(configs[0]);
           const manifest={format:1,type,installationId:configs[0].installationId,
             scope:"application-quiesced-maintenance",snapshotWindowStartedAt:at,snapshotWindowEndedAt:new Date().toISOString(),
-            geoIncluded:type==="full",bootstrapIncluded:Boolean(envelope),software,items,warning:"Keine DB-übergreifende Transaktion; Anwendungsstand im bestätigten Wartungsfenster."};
+            geoIncluded:type==="full",bootstrapIncluded:Boolean(envelope),bootstrapBinding,software,items,warning:"Keine DB-übergreifende Transaktion; Anwendungsstand im bestätigten Wartungsfenster."};
           await fs.writeFile(path.join(staging,"package-manifest.json"),JSON.stringify(manifest,null,2),{mode:0o600});
           await background("tar",["-cf",part,"-C",staging,"."]);await fs.chmod(part,0o600);
           await background("tar",["-tf",part]);

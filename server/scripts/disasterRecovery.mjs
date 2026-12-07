@@ -14,6 +14,11 @@ import { decryptConfigSecret } from "../db/configSecrets.mjs";
 async function preflight([file,sha256,bootstrapFile,stagingRoot,envelopeFile,verifiedBootstrap]) {
   const staged=await stageDisasterRecovery({file,sha256,bootstrapFile,stagingRoot});
   try {
+    const required=staged.manifest.items.filter(item=>item.type==="database")
+      .reduce((total,item)=>total+Math.max(item.databaseBytes??0,item.bytes),512*1024**2);
+    const postgresDisk=await fs.statfs("/var/lib/postgresql");
+    if(!Number.isSafeInteger(required)||Number(postgresDisk.bavail)*Number(postgresDisk.bsize)<required)
+      throw Object.assign(new Error("Zu wenig Speicherplatz für die PostgreSQL-Wiederherstellung."),{status:400});
     for(const dump of Object.values(staged.databases)){
       const toc=await readRestoreArchiveToc(dump,{PATH:process.env.PATH,LC_ALL:"C"});
       assertSupportedArchive(toc);
