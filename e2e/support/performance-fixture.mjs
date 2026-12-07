@@ -1,12 +1,13 @@
-// Only the isolated GitHub Actions fixture may seed a load profile.
+// Only an isolated CI or local load container may seed a load profile.
 // Use the public SQL-backed API and actual lifecycle commands; no JSON import.
+import {isIsolatedSqlEnvironment} from "./isolated-load-environment.mjs";
 import {request} from "@playwright/test";
 import {randomUUID} from "node:crypto";
 import {user} from "./credentials.mjs";
 import {seedProtocols,listProtocols,operationalOptions,sleep,nowParts} from "./helpers.mjs";
 
 export async function seedPerformanceFixture(baseURL,count){
-  if(process.env.GITHUB_ACTIONS!=="true"||process.env.E2E_CORE_SQL!=="1"||process.env.E2E_CI_CONTACTS_DB!=="1"||
+  if(!isIsolatedSqlEnvironment()||process.env.E2E_CORE_SQL!=="1"||process.env.E2E_CI_CONTACTS_DB!=="1"||
     process.env.E2E_PERF_FIXTURE!=="1"||process.env.E2E_BASE_URL||process.env.E2E_DATA_DIR||
     process.env.E2E_REUSE==="1"||process.env.E2E_NO_SERVER==="1")throw Error("Isolated SQL load fixture required");
   if(!Number.isSafeInteger(count)||count<1||count>100000)throw Error("Invalid fixture size");

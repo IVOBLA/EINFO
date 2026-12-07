@@ -11,6 +11,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { isIsolatedSqlEnvironment } from "./isolated-load-environment.mjs";
 
 // Reject unsafe CI configuration before any filesystem changes.
 const coreSql=process.env.E2E_CORE_SQL==="1";
@@ -18,10 +19,10 @@ const perf=process.env.E2E_PERF_FIXTURE==="1";
 if(!coreSql||process.env.E2E_CI_CONTACTS_DB!=="1")
   throw new Error("Core browser and load tests require a fresh isolated SQL CI database");
 if (process.env.E2E_CI_CONTACTS_DB === "1" &&
-    (process.env.GITHUB_ACTIONS !== "true" || process.env.E2E_DATA_DIR ||
+    (!isIsolatedSqlEnvironment() || process.env.E2E_DATA_DIR ||
      process.env.E2E_BASE_URL || process.env.E2E_REUSE === "1" ||
      process.env.E2E_NO_SERVER === "1")) {
-  throw new Error("CI contacts database requires a fresh isolated GitHub Actions test server");
+  throw new Error("CI contacts database requires a fresh isolated GitHub Actions test server or dedicated local load container");
 }
 
 const here = path.dirname(fileURLToPath(import.meta.url));
