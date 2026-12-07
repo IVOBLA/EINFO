@@ -81,7 +81,6 @@ export default function BackupPanel({ locked = false }) {
   const [dbTargetError,setDbTargetError]=useState(null);
   const [dbRestoreRole,setDbRestoreRole]=useState("core");
   const dbTarget={...(dbRestoreRole==="system"?dbTargetState?.system:dbTargetState?.targets?.find(t=>t.role===dbRestoreRole)),maintenance:dbTargetState?.maintenance};
-  const [dbBackupTarget,setDbBackupTarget]=useState("core");
   const [dbJobs,setDbJobs]=useState([]);
   const [dbStatus,setDbStatus]=useState([]);
   const [packs,setPacks]=useState([]);
@@ -307,7 +306,15 @@ export default function BackupPanel({ locked = false }) {
                     (r) => `Rücksicherung abgeschlossen (${r.restored} Dateien). ${r.reauthRequired ? "Bitte Seite neu laden und mit den Zugangsdaten der Sicherung anmelden." : "Bitte Seiten neu laden."}`);
                 }}>Wiederherstellen</button>
 </div>;
-  function startPackage(){
+  function startManualBackup(){
+    if(packType==="config"){
+      void act(async()=>{
+        const result=await call("POST","/database/jobs",{target:"config"});
+        await refreshDbJobs();
+        return result;
+      },"Config-Sicherung gestartet.");
+      return;
+    }
     if(!window.confirm("Paket im Wartungsfenster erstellen? EINFO ist während der Sicherung vorübergehend nicht verfügbar. Nur außerhalb aktiver Stabsarbeit."))return;
     const withoutBootstrap=packType==="full"&&prerequisites?.bootstrapReady===false;
     if(withoutBootstrap&&!window.confirm("Vollpaket ohne Recovery-Bootstrap erstellen? Bei Serververlust ist zur Wiederherstellung ein separat gesicherter, passender Bootstrap erforderlich."))return;
@@ -575,38 +582,24 @@ export default function BackupPanel({ locked = false }) {
             {db.host&&<div>{db.host}:{db.port}</div>}
             {db.ready&&<div>PostgreSQL {db.version} · Schema {db.schemaVersion} · {fmtSize(Number(db.bytes))}</div>}
           </div>)}</div>
-          <div className="text-gray-600">Jede Datenbank wird getrennt gesichert. Geo und bestätigte Web-Orte ausschließlich manuell. Die operative Core-Sicherung läuft auch bei aktivem Stab (niedrige Priorität, Intervall „aktiv“) und enthält zusätzlich Einsatztagebuch und Geschäftsbuch als CSV und Excel. Config-Sicherungen werden bei aktivem Stab verschoben. Ein Web-Orte-Export ist kein vollständiger Geo-Dump. Der getrennte Reimport bestätigter Web-Orte ist eine lokale, bestätigte Wartungsaktion (script/reimportWebPlaces.sh); kein vollständiger DB-Restore.</div>
-          <div className="flex flex-wrap gap-2 items-center">
-            <label>Datenbestand
-              <select className="border rounded ml-2 px-2 py-1" value={dbBackupTarget} onChange={e=>setDbBackupTarget(e.target.value)} disabled={disabled}>
-                <option value="core">Core – operative SQL-Daten</option>
-                <option value="config">Config – Konfiguration und Stammdaten</option>
-                <option value="geo">Geo – Geodaten und Web-Orte (vollständig)</option>
-                <option value="webplaces">Bestätigte Web-Orte (Teil-Export)</option>
+          <p className="text-gray-600">Automatische Core- und Dateisicherungen laufen im Stabsbetrieb weiter. Manuelle Pakete benötigen ein bestätigtes Wartungsfenster.</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <label>Art der manuellen Sicherung{" "}
+              <select aria-label="Art der manuellen Sicherung" className="rounded border p-1" value={packType}
+                onChange={event=>setPackType(event.target.value)} disabled={disabled}>
+                <option value="operational">Operatives Paket – Core und Dateien</option>
+                <option value="config">Config – Einstellungen</option>
+                <option value="full">Vollpaket – einschließlich Geo</option>
               </select>
             </label>
-            <button type="button" className="border rounded px-3 py-1" disabled={disabled || state?.busy || state?.externalBusy || dbJobs.some(j=>j.status==="running")}
-              onClick={()=>void act(async()=>{const r=await call("POST","/database/jobs",{target:dbBackupTarget});await refreshDbJobs();return r;},"Sicherungsauftrag gestartet. Status wird aktualisiert.")}>Sicherung starten</button>
+            <button type="button" className="rounded border px-3 py-1" onClick={startManualBackup}
+              disabled={disabled||state?.busy||state?.externalBusy||dbJobs.some(job=>job.status==="running")||
+                packs.some(pack=>pack.status==="running")||prerequisites&&!prerequisites.inactiveStaff||
+                packType!=="config"&&prerequisites&&!prerequisites.maintenanceAvailable}>Sicherung starten</button>
           </div>
-<select className="border rounded p-1" value={packType} onChange={e=>setPackType(e.target.value)} disabled={disabled}>
-            <option value="operational">Operativ (Core und Dateien)</option>
-            <option value="system">System ohne Geo (Core, Config, Dateien, Bootstrap)</option>
-            <option value="full">Vollpaket – einschließlich Geo</option>
-          </select>
-          <button className="border rounded px-3 py-1" disabled={disabled||state?.busy||state?.externalBusy||packs.some(p=>p.status==="running")||
-              prerequisites&&(!prerequisites.maintenanceAvailable||!prerequisites.inactiveStaff||packType==="system"&&!prerequisites.bootstrapReady)}
-            onClick={startPackage}>Paket starten</button>
-
-          {prerequisites&&!prerequisites.bootstrapReady&&<p className="text-amber-800">Der geschützte Recovery-Bootstrap fehlt. Vollpakete können mit zusätzlicher Bestätigung erstellt werden.</p>}
-          {prerequisites&&!prerequisites.inactiveStaff&&<p className="text-amber-800">Sicherungspakete benötigen einen verifiziert inaktiven Stab.</p>}
-          <button type="button" className="border rounded px-3 py-1" disabled={disabled}
-            onClick={() => act(() => call("POST", "/run"), "Dateisicherungsauftrag gestartet. Status wird angezeigt.")}>
-            Jetzt intern sichern
-          </button>
-          <button type="button" className="border rounded px-3 py-1" disabled={externalDisabled || !targetReady}
-            onClick={() => act(() => call("POST", "/external/run"), "Externe Sicherung beauftragt; Status siehe letzte Übertragung.", true)}>
-            Jetzt extern sichern
-          </button>
+          {prerequisites?.bootstrapReady===false&&packType==="full"&&
+            <p className="text-amber-800">Der geschützte Recovery-Bootstrap fehlt. Vollpakete können mit zusätzlicher Bestätigung erstellt werden.</p>}
+          {prerequisites?.inactiveStaff===false&&<p className="text-amber-800">Manuelle Sicherungen benötigen einen verifiziert inaktiven Stab.</p>}
 
         </BackupDetail>
         <BackupDetail id="backup-restore" title="Rücksicherung">
