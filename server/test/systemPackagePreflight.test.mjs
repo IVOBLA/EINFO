@@ -6,6 +6,7 @@ import os from "node:os";
 import {createHash,randomUUID} from "node:crypto";
 import {execFileSync} from "node:child_process";
 import {DATABASE_SCHEMA_VERSIONS} from "../db/registry.mjs";
+import {stageDisasterRecovery} from "../services/disasterRecoveryPreflight.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const write=(file,data)=>fs.writeFile(file,JSON.stringify(data));
@@ -40,7 +41,7 @@ async function fixture(t,type="system"){
     execFileSync("tar",["-cf",file,"-C",payload,"."]);
     return {file,sha256:(await describe(file)).sha256,stagingRoot,installationId};
   }
-  return {root,files,payload,manifest,fm,objectPath,rebuild,stagingRoot};
+  return {root,files,payload,manifest,fm,objectPath,rebuild,stagingRoot,installationId};
 }
 test("system package preflight validates both databases and file payload, repeats without touching source", {skip:!supported},async t=>{
   const f=await fixture(t),options=await f.rebuild();
@@ -103,4 +104,38 @@ test("full package explicitly marked without bootstrap can be staged for an exis
   await staged.cleanup();
   f.manifest.bootstrapIncluded=true;
   await assert.rejects(stageVerifiedSystemPackage(await f.rebuild()),{status:400});
+});
+
+test("disaster recovery preflight requires a matching, protected and complete bootstrap", {skip:!supported},async t=>{
+  const f=await fixture(t,"full");
+  f.manifest.software={version:"ESASV1.0",gitCommit:"a".repeat(40)};
+  const options=await f.rebuild(),bootstrapFile=path.join(f.root,"bootstrap.json");
+  const bootstrapOwner=process.getuid();
+  const bootstrap={
+    EINFO_DB_INSTALLATION_ID:f.installationId,EINFO_DB_HOST:"127.0.0.1",
+    EINFO_DB_PORT:"5432",EINFO_DB_SSL_MODE:"disabled",EINFO_DB_CONFIG_SECRET_KEY:"f".repeat(64),
+  };
+  const roles={
+    CORE:"core_runtime",CONFIG:"config_runtime",GEO:"geo_runtime",
+    CHATBOT_CONFIG:"config_chatbot",CHATBOT_GEO:"geo_chatbot",IMPORT:"geo_importer",
+    BACKUP_CORE:"core_backup",BACKUP_CONFIG:"config_backup",BACKUP_GEO:"geo_backup",
+  };
+  Object.entries(roles).forEach(([name,role],index)=>{
+    bootstrap[`EINFO_DB_${name}_USER`]=`einfo_${role}`;
+    bootstrap[`EINFO_DB_${name}_PASSWORD`]=String(index).repeat(64);
+  });
+  const recovery={...options,bootstrapFile,bootstrapOwner};
+  await assert.rejects(stageDisasterRecovery(recovery),/Bootstrap ungültig/);
+  await fs.writeFile(bootstrapFile,JSON.stringify(bootstrap),{mode:0o600});
+  const staged=await stageDisasterRecovery(recovery);
+  assert.equal(staged.bootstrap.EINFO_DB_CONFIG_SECRET_KEY,bootstrap.EINFO_DB_CONFIG_SECRET_KEY);
+  assert.deepEqual(staged.manifest.software,f.manifest.software);
+  await staged.cleanup();
+  await fs.chmod(bootstrapFile,0o644);
+  await assert.rejects(stageDisasterRecovery(recovery),/Bootstrap ungültig/);
+  await fs.chmod(bootstrapFile,0o600);
+  await write(bootstrapFile,{...bootstrap,EINFO_DB_CONFIG_SECRET_KEY:undefined});
+  await assert.rejects(stageDisasterRecovery(recovery),/Bootstrap ungültig/);
+  await write(bootstrapFile,{...bootstrap,EINFO_DB_INSTALLATION_ID:randomUUID()});
+  await assert.rejects(stageDisasterRecovery(recovery),{status:400});
 });

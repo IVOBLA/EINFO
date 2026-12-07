@@ -66,6 +66,10 @@ async function validDigest(file,item){
   const value=await digest(file);
   if(value.bytes!==item.bytes||value.sha256!==item.sha256)throw fail();
 }
+function validateSoftware(software){
+  if(typeof software?.version!=="string"||!software.version.trim()||software.version.length>256||
+     typeof software.gitCommit!=="string"||!/^[a-f0-9]{40}$/.test(software.gitCommit))throw fail();
+}
 export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,installationId,maxBytes=40*1024**3}){
   if(!hashPattern.test(sha256??"")||typeof installationId!=="string"||!installationId||!validSize(maxBytes)||!maxBytes)throw fail();
   const root=await fs.lstat(stagingRoot);
@@ -96,6 +100,7 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
        !Array.isArray(manifest.items)||manifest.items.length!==roles.length+(bootstrapIncluded?2:1)||
        !Number.isFinite(Date.parse(manifest.snapshotWindowStartedAt))||!Number.isFinite(Date.parse(manifest.snapshotWindowEndedAt))||
        Date.parse(manifest.snapshotWindowStartedAt)>Date.parse(manifest.snapshotWindowEndedAt))throw fail();
+    if(Object.hasOwn(manifest,"software"))validateSoftware(manifest.software);
     const names=["package-manifest.json","files.tar.gz",...roles.flatMap(role=>[role+"/database.dump",role+"/manifest.json"])];
     if(bootstrapIncluded)names.push("bootstrap.gpg");
     exactFiles(outer.entries,names);
@@ -105,8 +110,10 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
       if(item.length!==1)throw fail();
       const {type,...record}=item[0];
       if(record.format!==1||record.target!==role||record.role!==role||record.database!=="einfo_"+role||
-        record.installationId!==installationId||record.schemaVersion!==DATABASE_SCHEMA_VERSIONS[role]||
+        record.installationId!==installationId||
         record.architectureVersion!==1||record.kind!=="manual"||record.scope!=="database-only")throw fail();
+      if(record.schemaVersion!==DATABASE_SCHEMA_VERSIONS[role])
+        throw Object.assign(Error(`SQL-Systempaket: inkompatibles Schema für ${role}, erwartet Version ${DATABASE_SCHEMA_VERSIONS[role]}`),{status:400});
       const metadata=await json(path.join(payload,role,"manifest.json"));
       if(Object.keys(record).length!==Object.keys(metadata).length||Object.entries(record).some(([k,v])=>metadata[k]!==v))throw fail();
       const dump=path.join(payload,role,"database.dump");
