@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import {createHash} from "node:crypto";
+import {createHash,createHmac} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
@@ -116,9 +116,17 @@ export function createBackupCredentials({dataDir,home,run=command}){
       const old=st?await fs.readFile(knownHosts,"utf8"):"";
       const entries=old.split(/\r?\n/).filter(Boolean);
       const line=found.hostEntry+" "+found.publicKey;
-      // Preserve separately administered aliases and hashed entries.
-      if(entries.includes(line))return found;
-      const others=entries.filter(entry=>entry.split(/\s+/)[0]!==found.hostEntry);
+      const matchHost=token=>{
+        if(token.toLowerCase()===found.hostEntry)return true;
+        const hash=/^\|1\|([^|]+)\|([^|]+)$/.exec(token);
+        return !!hash&&createHmac("sha1",Buffer.from(hash[1],"base64")).update(found.hostEntry).digest("base64")===hash[2];
+      };
+      const others=entries.flatMap(entry=>{
+        const parts=/^([^\s#@]+)(\s+.*)$/.exec(entry);
+        if(!parts)return [entry];
+        const names=parts[1].split(",").filter(token=>!matchHost(token));
+        return names.length?[names.join(",")+parts[2]]:[];
+      });
       await writeFileAtomic(knownHosts,[...others,line,""].join("\n"),"utf8",{mode:0o600});
       return found;
     });

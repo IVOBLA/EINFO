@@ -2710,3 +2710,22 @@ EINFO ist ein **deutschsprachiges Einsatzleitsystem mit KI-gestützter Katastrop
 **Version**: 1.0
 **Erstellt**: 2026-01-05
 **Projekt**: EINFO - Einsatzleitsystem mit Katastrophensimulation
+
+
+## Admin-Sicherungsverwaltung
+
+Alle Endpunkte unter `/api/admin/backup` erfordern die Admin-Rolle.
+
+| Methode und Pfad relativ zur Basis | Zweck |
+|---|---|
+| `GET /` und `PUT /config` | Dateipläne, Status und unabhängige Hauptschalter `autoInternal` und `autoExternal`. Änderungen eines bestehenden SSH-Schlüsselpfades erfordern `confirmKeyChange: true`. |
+| `GET /database/schedules` und `PUT /database/schedules` | SQL- und Paketzeitpläne. `config` enthält die gespeicherten Werte, `effective` berücksichtigt die Hauptschalter und `next` zeigt den nächsten Lauf. |
+| `GET /external/ssh/key`, `POST /external/ssh/key` | Öffentliche Identität lesen oder den Schlüssel erzeugen und den Pfad speichern. |
+| `GET /external/ssh/key/download` | Öffentlichen SSH-Schlüssel herunterladen. |
+| `POST /external/ssh/host` | Fingerabdruck für `{host, port}` abrufen. |
+| `POST /external/ssh/host/confirm` | Nach unabhängiger Prüfung mit `{host, port, fingerprint, confirmed: true}` bestätigen. Der Server vergleicht den Wert erneut. |
+| `POST /external/gpg` | Mit `{publicKey}` einen öffentlichen ASCII-GPG-Schlüssel importieren und den Empfänger speichern. |
+| `POST /external/test` | SSH-Anmeldung und Schreibzugriff auf das Ziel prüfen. |
+| `GET /database/packages/prerequisites` | Wartungs- und Bootstrap-Freigabe für Sicherungspakete prüfen. |
+| `GET /archive-package` | Verfügbare Archiv-Pakete auflisten. |
+| `POST /database/jobs/:id/restore` und `POST /database/packages/:id/restore` | Lokalen Dump oder lokales System-/Vollpaket zurückspielen. Query wie bei `POST /database/restore`, einschließlich Ziel, Vertrauens- und Verlustbestätigung und gegebenenfalls unabhängiger SHA-256. |

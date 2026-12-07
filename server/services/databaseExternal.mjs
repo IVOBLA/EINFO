@@ -11,7 +11,7 @@ export async function runProtectedTransfer({dataDir,directory,job,config:e,sourc
   if(!isOperationalBackupTarget(job?.target)&&(await readStabStatus(dataDir)).active!==false)throw fail("Übertragung verschoben: Stabsarbeit hat Vorrang");
   const recipient=e.gpgRecipient||env.EINFO_BACKUP_GPG_RECIPIENT;
   if(!gpgFingerprint.test(recipient||""))throw fail("Externe Sicherung benötigt einen fest konfigurierten GPG-Empfänger",503);
-  if(!e.enabled||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(e.host)||!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(e.user)||
+  if(!e||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(e.host)||!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(e.user)||
        !path.isAbsolute(e.keyFile)||!/^\/[A-Za-z0-9._/-]+$/.test(e.remoteDir)||e.remoteDir.split("/").includes(".."))
       throw fail("Geprüftes externes Ziel nicht eingerichtet",503);
   if(!Number.isSafeInteger(keep)||keep<1||keep>365)throw fail("Ungültige Aufbewahrung");
@@ -46,7 +46,7 @@ export function remoteBackupNames(target,id){
     return [base+extension,base+".journals.tar.gpg",base+".json"];});
 }
 export async function runProtectedRemoteDelete({dataDir,config:e,names,env=process.env,spawnWorker=spawn}){
-  if(!e?.enabled||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(e.host)||!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(e.user)||
+  if(!e||!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(e.host)||!/^[A-Za-z0-9_][A-Za-z0-9._-]*$/.test(e.user)||
      !path.isAbsolute(e.keyFile)||!/^\/[A-Za-z0-9._/-]+$/.test(e.remoteDir)||e.remoteDir.split("/").includes(".."))
     throw fail("Geprüftes externes Ziel nicht eingerichtet",503);
   if(!Array.isArray(names)||!names.length||names.some(n=>!REMOTE_BACKUP_NAME.test(n)))throw fail("Ungültige Sicherung",400);

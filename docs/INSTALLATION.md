@@ -692,6 +692,18 @@ Im Adminpanel unter **Sicherung & Wartung → Sicherung** Host, Port, SSH-Benutz
 
 Der Upload verwendet temporäre Dateien mit der Endung `.part`. Externe Sicherungsaufträge und Aufbewahrung werden unabhängig von den internen Sicherungen geplant. Das Verzeichnis mit dem privaten SSH-Schlüssel und dem öffentlichen GPG-Schlüsselbund liegt außerhalb der EINFO-Dateisicherungen. Auf einem Ersatzserver müssen SSH-Zugang, Hostprüfung und GPG-Empfänger neu eingerichtet werden.
 
+**Automatik und Recovery-Bootstrap**
+
+Die Hauptschalter im Adminpanel pausieren die internen und externen Zeitpläne getrennt. Die einzelnen Einstellungen bleiben gespeichert. Manuelle Sicherungen und Übertragungen verwenden weiterhin das konfigurierte Ziel.
+
+Das Adminpanel zeigt die Bootstrap-Freigabe für System- und Vollpakete an. Der lokale Root-Wartungszugang ist für die Erzeugung erforderlich, weil der Webdienst keinen Zugriff auf den unverschlüsselten Bootstrap erhält. Im Wartungsfenster den öffentlichen Recovery-Schlüssel in den Root-GPG-Schlüsselbund importieren, den vollständigen Fingerabdruck unabhängig vergleichen und anschließend aus dem EINFO-Checkout ausführen:
+
+```bash
+sudo bash script/backupBootstrap.sh "$RECOVERY_FINGERPRINT" "$EINFO_SERVICE_GROUP"
+```
+
+Der Bootstrap wird verschlüsselt unter `/var/lib/einfo-backup/bootstrap.gpg` abgelegt. Fingerabdruck und lokale Dienstgruppe müssen vorher feststehen. Den privaten Recovery-Schlüssel separat verwahren. Auf dem Stabserver wird ein öffentlicher Schlüssel zur Verschlüsselung verwendet.
+
 Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in der Config-Datenbank; sie sind nicht Bestandteil eines Datei-Backups. Config-Dumps entsprechend geschützt aufbewahren.
 
 ---

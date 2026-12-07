@@ -61,6 +61,22 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
     return value;
   }
   async function list(){await ensureRoot();return (await Promise.all((await fs.readdir(root)).filter(n=>ID.test(n)).map(n=>read(n).catch(()=>null)))).filter(Boolean).sort((a,b)=>b.startedAt.localeCompare(a.startedAt));}
+  async function prerequisites(){
+    const envelope=env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE;
+    const st=typeof envelope==="string"&&path.isAbsolute(envelope)?await fs.lstat(envelope).catch(()=>null):null;
+    const safe=st?.isFile()&&!st.isSymbolicLink()&&!(st.mode&0o027)&&(process.platform!=="linux"||st.uid===0);
+    const bootstrapReady=safe&&await fs.access(envelope).then(()=>true,()=>false);
+    return {maintenanceAvailable:!!quiesce&&!quiesce.active,bootstrapReady:!!bootstrapReady,
+      inactiveStaff:await requireIdle(DATA).then(()=>true,()=>false)};
+  }
+  async function remove(id){
+    const release=reserve();
+    try{
+      const job=await read(id);
+      if(job.status==="running"||job.external?.status==="running")throw fail("Paketauftrag läuft");
+      await fs.rm(dir(id),{recursive:true});
+    }finally{release();}
+  }
   async function start(type,confirmed,actor="scheduler"){
     if(!Object.hasOwn(TYPES,type)||confirmed!==true)throw fail("Pakettyp und Wartungsbestätigung erforderlich",400);
     if(!quiesce||quiesce.active)throw fail("Wartungskoordination nicht verfügbar");
@@ -147,5 +163,5 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
     return {file,name:"einfo-"+job.type+"-"+id+".tar",sha256:job.sha256};
   }
   async function externalState(id,external){const item=await read(id);if(item.status!=="completed")throw fail("Paket nicht vollständig");if(external.status==="running")transfers.add(id);else transfers.delete(id);await save(id,{...item,external});}
-  return {start,list,read,openDownload,externalState};
+  return {start,list,read,openDownload,externalState,prerequisites,remove};
 }

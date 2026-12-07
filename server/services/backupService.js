@@ -51,6 +51,8 @@ function uploadError(message, status = 400) {
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
+  autoInternal: true,
+  autoExternal: true,
   intervalMinutes: 1440,
   activeStabIntervalMinutes: 15,
   keep: 5,
@@ -141,6 +143,8 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
   const intervalMinutes = int(src.intervalMinutes ?? base.intervalMinutes, 5, 10080, DEFAULT_CONFIG.intervalMinutes);
   return {
     enabled: typeof src.enabled === "boolean" ? src.enabled : !!base.enabled,
+    autoInternal:flag(src.autoInternal,base.autoInternal??true),
+    autoExternal:flag(src.autoExternal,base.autoExternal??true),
     intervalMinutes,
     activeStabIntervalMinutes: Math.min(intervalMinutes - 1, int(src.activeStabIntervalMinutes ?? base.activeStabIntervalMinutes, 1, 10080, DEFAULT_CONFIG.activeStabIntervalMinutes)),
     keep: int(src.keep ?? base.keep, 1, 30, base.keep),
@@ -298,6 +302,16 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     await writeFileAtomic(STATE_FILE,JSON.stringify({status,lastAutoAt,failures}),"utf8",{mode:0o600});
   }
 
+  function rememberExternal(name,receipt){
+    const records=Object.entries(status.fileExternal??{}).filter(([key])=>key!==name);
+    status.fileExternal=Object.fromEntries([...records.slice(-499),[name,receipt]]);
+  }
+
+  async function loadAutomationPolicy(){
+    const config=await configStore.get();
+    return {autoInternal:config?.autoInternal!==false,autoExternal:config?.autoExternal!==false};
+  }
+
   async function loadConfig() {
     const raw=await configStore.get();
     if(!raw||typeof raw!=="object"||Array.isArray(raw)||typeof raw.enabled!=="boolean"||
@@ -312,6 +326,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return configStore.update(raw=>{
       const current=sanitizeConfig(raw);
       const merged=sanitizeConfig({ ...current, ...patch, external: { ...current.external, ...(patch?.external || {}) } }, current);
+      if(current.external.keyFile&&merged.external.keyFile!==current.external.keyFile&&patch?.confirmKeyChange!==true)
+        throw Object.assign(Error("SSH-Schlüsselwechsel ausdrücklich bestätigen"),{status:409});
       const err=validateConfig(merged);
       if(err)throw Object.assign(Error(err),{status:400});
       return merged;
@@ -543,7 +559,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       await ensureState();
       await requireBackupWindow();
       const cfg = cfgIn || await loadConfig();
-      if (!cfg.external.enabled) throw new Error("Externe Sicherung deaktiviert");
+      const error=validateConfig({...cfg,external:{...cfg.external,enabled:true}});
+      if(error)throw Object.assign(Error("Externes Ziel unvollständig: "+error),{status:400});
       // Auswahl und Pinning gemeinsam unter der lokalen Sperre; Netzwerk niemals darin.
       name = await exclusive(async () => {
         const selected = await select(cfg);
@@ -555,6 +572,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       await uploadExternal(name, cfg, transferKind);
       status.lastExternal = { at: new Date().toISOString(), name, ok: true, error: null };
       status.lastExternalSuccess = status.lastExternal;
+      rememberExternal(name,{status:"completed",at:status.lastExternal.at});
       status.externalDeferredAt = status.externalDeferredRetryAt = status.externalFailedAt = null;
       await persistState();
       return { ok: true, name };
@@ -566,6 +584,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         status.externalDeferredAt = status.externalDeferredRetryAt = null;
         logger.error?.("[backup] Externe Sicherung fehlgeschlagen:", e.message);
       }
+      if(name)rememberExternal(name,{status:e?.status===409?"deferred":"failed",at:new Date().toISOString(),reason:e?.status===409?"Übertragung verschoben":e.message});
       if(e?.status===409){
         const at=new Date().toISOString(),scheduled=transferKind==="scheduled-external";
         status.lastExternal={at,name,ok:false,error:"Übertragung verschoben",deferred:true,scheduled};
@@ -692,7 +711,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     const result = await exclusive(() => createBackupInner({ kind, actor }));
     if (external && kind !== "pre-restore") {
       const cfg = await loadConfig();
-      if (cfg.external.enabled) {
+      if (!validateConfig({...cfg,external:{...cfg.external,enabled:true}})) {
         try { await sendExternal(result.name, cfg); result.external = { ok: true }; }
         catch (e) { result.external = { ok: false, error: e.message }; }
       }
@@ -960,6 +979,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     const event={id:randomUUID(),target:"files",action:"delete",actor};
     try{
       const result=await removeRemote({dataDir:DATA,config:cfg.external,names:remoteBackupNames("files",id)});
+      rememberExternal(name,{status:"deleted",at:new Date().toISOString()});
+      await persistState().catch(()=>{});
       await audit?.event({...event,result:"completed"}).catch(()=>{});
       return result;
     }catch(e){await audit?.event({...event,result:"failed"}).catch(()=>{});throw e;}
@@ -989,7 +1010,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   async function nextRunAt(cfgIn, stabIn) {
     await ensureState();
     const cfg = cfgIn || await loadConfig();
-    if (!cfg.enabled || process.env.BACKUP_AUTO === "off") return null;
+    if (!cfg.autoInternal || !cfg.enabled || process.env.BACKUP_AUTO === "off") return null;
     const stab = stabIn || await readStabStatus(DATA);
     const last = (await listBackups()).find((b) => b.kind === "auto");
     const intervalMs = effectiveInterval(cfg, stab) * 60_000;
@@ -1006,7 +1027,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   function nextExternalAt(cfg,stab) {
-    if (!cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
+    if (!cfg.autoExternal || !cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
     const intervalMs = (stab?.active===false?cfg.external.intervalMinutes:cfg.external.activeStabIntervalMinutes) * 60_000;
     const attempt=status.lastExternal;
     const last=Date.parse(status.lastExternalSuccess?.at ?? (attempt?.ok!==false?attempt?.at:""))||0;
@@ -1083,12 +1104,15 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if(manualJob?.status==="running"&&!activeManual)manualJob.status="interrupted";
     return {
       manualJob,config: cfg, configError,
-      backups: await listBackups(),
+      externalConfigured:!configError&&!validateConfig({...cfg,external:{...cfg.external,enabled:true}}),
+      backups:(await listBackups()).map(backup=>({...backup,external:uploading.has(backup.name)?{status:"running"}:
+        status.fileExternal?.[backup.name]??(status.lastExternalSuccess?.name===backup.name?{status:"completed",at:status.lastExternalSuccess.at}:null)})),
       nextRunAt: next === null ? null : new Date(next).toISOString(),
       nextExternalAt: extNext === null ? null : new Date(extNext).toISOString(),
       autoDisabledByEnv: process.env.BACKUP_AUTO === "off",
       stabStatus, effectiveIntervalMinutes: effectiveInterval(cfg, stabStatus),
       busy: !!busy, externalBusy,
+      lastLocalSuccessAt:lastAutoAt?new Date(lastAutoAt).toISOString():null,
       lastRun: status.lastRun, lastExternal: status.lastExternal, externalJob:status.externalJob,
       lastExternalSuccess: status.lastExternalSuccess,
       externalPaused: cfg.external.enabled && status.lastExternal?.ok === false,
@@ -1096,7 +1120,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   return {
-    loadConfig, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup, deleteExternal,
+    loadConfig, loadAutomationPolicy, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup, deleteExternal,
     openDownload, testExternal, externalIdentity, configureExternalGpg, inspectExternalHost:credentials.inspectHost, confirmExternalHost:credentials.confirmHost, sendExternal, runExternalNow, queueManualExternal, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
   };
 }
