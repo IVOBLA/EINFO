@@ -51,7 +51,7 @@ test("Touch: langes Drücken zeigt die Hilfe, ohne die Funktion auszulösen; Hil
     const page=admin.page;
     await openArea(page);
     const collapse=page.getByRole("button",{name:"Alle einklappen"});
-    const section=page.getByRole("button",{name:/^▶?\s*Einsatzparameter/}).first();
+    const section=page.locator("main section > div > button[aria-controls]",{hasText:"Einsatzparameter"}).first();
     await expect(section).toHaveAttribute("aria-expanded","true");
     await collapse.dispatchEvent("pointerdown",{pointerType:"touch",isPrimary:true,bubbles:true});
     await page.waitForTimeout(800);
