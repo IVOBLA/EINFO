@@ -11,7 +11,11 @@ export function socketOriginAllowed(headers, allowedOrigins = new Set()) {
   } catch { return false; }
 }
 
-export async function emitAuthorized(sockets,event,data,{getSession,allowed}) {
+export function emitAuthorized(sockets,event,data,authorization) {
+  return emitAuthorizedEvents(sockets,[[event,data]],authorization);
+}
+
+export async function emitAuthorizedEvents(sockets,events,{getSession,allowed}) {
   const sessions=new Map();
   await Promise.all([...sockets].map(async socket=>{
     const token=socket.request?.sessionId;
@@ -19,8 +23,9 @@ export async function emitAuthorized(sockets,event,data,{getSession,allowed}) {
     try{
       if(!sessions.has(token))sessions.set(token,Promise.resolve().then(()=>getSession(token)));
       const hit=await sessions.get(token);
-      if(hit?.user&&await allowed(hit.user)&&socket.connected&&socket.request.sessionId===token)
-        socket.emit(event,data);
+      if(hit?.user&&await allowed(hit.user)&&socket.connected&&socket.request.sessionId===token){
+        for(const [event,data] of events)socket.emit(event,data);
+      }
     }catch{/* fail closed if session or permissions are unavailable */}
   }));
 }

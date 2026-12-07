@@ -11,11 +11,13 @@ function fixture(){
   const calls=[],notifications=[];
   const replays=new Map();
   let current=scope;
+  let visibility=["42","10:10:"];
   const state=()=>({scenario_id:current.id,generation:current.generation,active:current.generation!==null});
   const read={board:async()=>({columns:{neu:{items:[]}}}),resourceView:async()=>({vehicles:[],availability:{},alerted:{}}),
     resources:{list:async()=>[{unit_id:"a",unit_label:"TLF",organization_label:"FF",position_channel:"gps",latitude:46.6,longitude:14.2},
       {unit_id:"b",position_channel:"override",latitude:46.6,longitude:14.2}]},
-    protocolEntries:async()=>[],
+    protocolVisibility:async()=>visibility,
+    protocolEntries:async()=>{calls.push("protocolEntries");return [];},
     tasks:{listByRoles:async({roleIds,taskId})=>roleIds.includes("S2")&&taskId===cardId?[{id:cardId}]:[]},
     payloads:{list:async()=>[{id:cardId,original_name:"plan.pdf",byte_count:5,version:1,created_at:new Date(0)}]},
     taskBoards:async({roleIds})=>Object.fromEntries(roleIds.map(id=>[id,{items:[]}]))};
@@ -26,8 +28,9 @@ function fixture(){
       calls.push(options);
       if(options.scope.id!==current.id||options.scope.generation!==current.generation)throw Object.assign(Error("stale"),{status:409});
       return fn({
-        incidents:{archive:async c=>{calls.push(c);return {count:2};},create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
+        incidents:{archive:async c=>{calls.push(c);return {count:2};},purge:async c=>{calls.push({...c,purge:true});return {counts:{incidents:2}};},create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
           title:"Einsatz",column_id:"neu",sort_order:0,details:{},card_kind:"incident"})},
+        units:{registerTemplates:async c=>{calls.push({...c,registered:true});}},
         tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId}),get:async()=>({responsible_id:"S2",revision:2}),linkFromProtocol:async()=>{}},
         payloads:{remove:async command=>{calls.push(command);return {removed:true};}},
         protocol:{findIntakeReplay:async c=>replays.get(c.requestKey)??null,createIntake:async c=>{
@@ -55,7 +58,7 @@ function fixture(){
     canEditTaskBoard:async()=>true,canManageStab:async req=>req.user.role==="LTSTB"},getDefaultDueMinutes:async()=>30,
     loadTemplates:async()=>[],loadEtbPolicy:async()=>({}),defaultStab:"BFKDO",onCommitted}).router);
   app.use((error,req,res,next)=>res.status(error.status??500).json({error:error.message}));
-  return {app,calls,notifications,changeScope:next=>{current=next;}};
+  return {app,calls,notifications,changeScope:next=>{current=next;},changeVisibility:next=>{visibility=next;}};
 }
 async function withServer(fn){
   const f=fixture(),server=f.app.listen(0,"127.0.0.1");await once(server,"listening");
@@ -146,6 +149,36 @@ test("board reset requires administrator and captured operational scope",()=>wit
   assert.equal((await request("/reset",{method:"POST",scope:active,body:{}})).status,409);
   const result=await request("/reset",{method:"POST",scope,body:{}});
   assert.equal(result.status,200);
-  assert.deepEqual(await result.json(),{ok:true,count:2});
-  assert.equal(calls.at(-1).completedOnly,false);
+  // Board-Reset wie Neuinstallation: endgültiges Löschen, danach Einheiten aus Vorlagen.
+  assert.deepEqual(await result.json(),{ok:true,count:2,deleted:{incidents:2}});
+  assert.equal(calls.at(-2).purge,true);
+  assert.equal(calls.at(-1).registered,true);assert.equal(calls.at(-1).prune,true);
+}));
+
+
+test("conditional protocol reads skip projection only for the same authorized snapshot",()=>withServer(async({request,calls,changeScope,changeVisibility})=>{
+  const first=await request("/protocol");
+  const tag=first.headers.get("etag");
+  assert.ok(tag);
+  assert.deepEqual(await first.json(),{ok:true,items:[]});
+  const conditional={extraHeaders:{"If-None-Match":tag}};
+  const unchanged=await request("/protocol",conditional);
+  assert.equal(unchanged.status,304);
+  assert.deepEqual(JSON.parse(unchanged.headers.get(scopeHeader)),scope);
+  assert.equal((await request("/protocol",{...conditional,role:null})).status,401);
+  assert.deepEqual(calls,["protocolEntries"]);
+
+  changeVisibility(["42","11:11:"]);
+  const changed=await request("/protocol",conditional);
+  assert.equal(changed.status,200);
+  assert.notEqual(changed.headers.get("etag"),tag);
+  changeVisibility(["43","10:10:"]);
+  assert.equal((await request("/protocol",conditional)).status,200);
+
+  changeVisibility(["42","10:10:"]);
+  changeScope(active);
+  const started=await request("/protocol",conditional);
+  assert.equal(started.status,200);
+  assert.deepEqual(JSON.parse(started.headers.get(scopeHeader)),active);
+  assert.equal(calls.length,4);
 }));

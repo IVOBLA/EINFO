@@ -6,7 +6,7 @@ import {randomUUID,createHash} from "node:crypto";
 import {execFile} from "node:child_process";
 import {promisify} from "node:util";
 import {checkBackupPressure} from "../services/backupPressure.mjs";
-import {runProtectedTransfer} from "../services/databaseExternal.mjs";
+import {runProtectedTransfer,runProtectedRemoteDelete,remoteBackupNames} from "../services/databaseExternal.mjs";
 const exec=promisify(execFile),hash=b=>createHash("sha256").update(b).digest("hex");
 test("real encrypted SSH transfer, pinned host key, remote hash, reuse and active deferral",{skip:process.env.EINFO_RUN_TRANSFER_TEST!=="1",timeout:300000},async()=>{
   assert.equal(process.env.GITHUB_ACTIONS,"true");
@@ -79,4 +79,10 @@ test("operative Core-Sicherung überträgt ETB/Geschäftsbuch verschlüsselt mit
   assert.equal((await runProtectedTransfer(second.options)).ok,true);
   const left=(await fs.readdir(remote)).filter(f=>!f.endsWith(".part")).sort();
   assert.deepEqual(left,[name(second.id)+".dump.gpg",name(second.id)+".journals.tar.gpg",name(second.id)+".json"].sort());
+  // Externes Löschen (Anforderung 06.12.2026) über echtes SSH: alle drei Dateien weg, nichts Fremdes berührt.
+  await fs.writeFile(path.join(remote,"fremd.txt"),"bleibt");
+  const removed=await runProtectedRemoteDelete({dataDir:root,config,names:remoteBackupNames("core",second.id)});
+  assert.deepEqual([...removed.removed].sort(),left);
+  assert.deepEqual((await fs.readdir(remote)).filter(f=>!f.endsWith(".part")),["fremd.txt"]);
+  assert.deepEqual((await runProtectedRemoteDelete({dataDir:root,config,names:remoteBackupNames("core",second.id)})).removed,[]);
 });

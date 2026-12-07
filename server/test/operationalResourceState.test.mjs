@@ -19,7 +19,7 @@ function fixture(){
     throw Error("Unexpected query: "+sql);
   }};
   const service=createOperationalResourceState({
-    scenarios:{withOperational:async(actual,fn)=>{assert.deepEqual(actual,scope);return fn({client});}},
+    scenarios:{withBoard:async(actual,fn)=>{assert.deepEqual(actual,scope);return fn({client});}},
     transaction:fn=>fn(client)
   });
   return {service,calls};
@@ -57,7 +57,7 @@ test("feed alert batches validate memberships and use constant SQL count, withou
       if(sql.startsWith("INSERT INTO public.operational_audit"))return {rows:[]};
       throw Error("unexpected query "+sql);
     }};
-    const service=createOperationalResourceState({scenarios:{withOperational:async(_scope,fn)=>fn({client})},transaction:fn=>fn(client)});
+    const service=createOperationalResourceState({scenarios:{withBoard:async(_scope,fn)=>fn({client})},transaction:fn=>fn(client)});
     const result=await service.setGroupAlerts({scope,actor,changes});
     assert.equal(result.length,n);
     assert.equal(calls.length,4);

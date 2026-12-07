@@ -213,3 +213,28 @@ test("Config outage never triggers a scheduled HTTP request",async()=>{
   await assert.rejects(runner.runApiScheduleSweep(),{status:503});
   assert.equal(calls,0);
 });
+
+test("Absolute Loopback-URL auf /api/internal/ geht an den eigenen Server (Port vom NUC übernommen)", async () => {
+  const base = "http://127.0.0.1:4040";
+  const map = "/api/internal/feldkirchen-map?show=all&hours=24";
+  for (const host of ["localhost:4000", "127.0.0.1:4000", "[::1]:4000", "localhost"])
+    assert.equal(resolveScheduleUrl("http://" + host + map, base), base + map, host);
+  // Andere lokale Dienste und fremde Hosts bleiben unverändert.
+  for (const url of ["http://localhost:3100/api/chat", "http://localhost:4000/api/protocol", "https://example.org/api/internal/x",
+    "http://user:pw@localhost:4000/api/internal/x", "http://192.168.1.5:4000/api/internal/x"])
+    assert.equal(resolveScheduleUrl(url, base), url, url);
+  // Lauf: der eigene Server wird mit dem Map-Token aufgerufen (mapScheduleFetch prüft den Ursprung).
+  const { mapScheduleFetch } = await import("../utils/realtimeSecurity.mjs");
+  let storage = [{ ...buildBaseEntry({ id: "n", url: "http://localhost:4000" + map, mode: "interval", intervalMinutes: 5, lastRunAt: null }), lastError: "fetch failed (ECONNREFUSED 127.0.0.1:4000)" }];
+  const calls = [];
+  const runner = createApiScheduleRunner({
+    scheduleFile: "/x.json", ...API_OPTIONS, sweepIntervalMs: 1000, appendError: async () => {},
+    readJson: async () => storage, writeJson: async (_f, next) => { storage = next; return next; },
+    fetchImpl: mapScheduleFetch(async (url, opts) => { calls.push([url, new Headers(opts.headers).get("x-einfo-map-token")]); return { ok: true, status: 200 }; }, base, "tok"),
+    nowProvider: () => Date.UTC(2024, 0, 1), baseUrl: base,
+  });
+  await runner.runApiScheduleSweep();
+  assert.deepEqual(calls, [[base + map, "tok"]]);
+  assert.equal(storage[0].lastError, null);
+  assert.equal(storage[0].url, "http://localhost:4000" + map, "gespeicherte Konfiguration bleibt unverändert");
+});

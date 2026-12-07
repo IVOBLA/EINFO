@@ -99,12 +99,12 @@ export async function recordIncidentHistoriesInTransaction(client,rows,actor,act
 }
 export const recordIncidentHistoryInTransaction=(client,row,actor,action)=>recordIncidentHistoriesInTransaction(client,[row],actor,action);
 export function createOperationalIncidents({scenarios,transaction}){
-  if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  if(typeof scenarios?.withBoard!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function create({scope,id,input,actor}){
     checkId(id);const d=normalize(input),by=identity(actor);
     const origin=input.origin??"manual";
     if(!["manual","import"].includes(origin))throw fail("Einsatzstellenherkunft ungültig");
-    return scenarios.withOperational(scope,async({client,next})=>{
+    return scenarios.withBoard(scope,async({client,next})=>{
       await lockOperationalBoard(client,scope.id);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71360))",[id]);
       const old=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE id=$1`,[id])).rows[0];
@@ -134,7 +134,7 @@ export function createOperationalIncidents({scenarios,transaction}){
   async function revise({scope,id,expectedRevision,input,actor}){
     checkId(id); const d=normalize(input),by=identity(actor);
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Einsatzstellenrevision ungültig");
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       return reviseLocked(client,{scope,id,expectedRevision,d,by});
     });
@@ -178,7 +178,7 @@ export function createOperationalIncidents({scenarios,transaction}){
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER||
       !Number.isSafeInteger(toIndex)||toIndex<0||toIndex>2147483647)throw fail("Einsatzstellenposition ungültig");
     text(fromColumnId,"Quellspalte",{max:200});text(toColumnId,"Zielspalte",{max:200});
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       await column(client,toColumnId);
       const old=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL FOR UPDATE`,[scope.id,id])).rows[0];
@@ -203,7 +203,7 @@ export function createOperationalIncidents({scenarios,transaction}){
   async function archive({scope,actor,completedOnly=true}){
     if(typeof completedOnly!=="boolean")throw fail("Archivierungsumfang ungültig");
     const by=identity(actor);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       const existing=(await client.query(`SELECT id,revision FROM public.incidents WHERE scenario_id=$1 AND archived_at IS NULL
         AND (NOT $2::boolean OR column_id='erledigt') ORDER BY id FOR UPDATE`,[scope.id,completedOnly])).rows;
@@ -222,9 +222,18 @@ export function createOperationalIncidents({scenarios,transaction}){
       return {count:ids.length,incidentIds:ids};
     });
   }
+  // Board-Reset wie Neuinstallation (Vorgabe 06.12.2026): endgültiges Löschen über
+  // die feste DB-Funktion (Laufzeitrolle hat kein DELETE auf Board-Tabellen).
+  async function purge({scope}){
+    return scenarios.withBoard(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      const counts=(await client.query("SELECT public.purge_operational_board($1,$2) AS counts",[scope.id,scope.generation])).rows[0].counts;
+      return {counts};
+    });
+  }
   async function get({scope,id}){
     checkId(id);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL`,[scope.id,id])).rows[0];
       if(!row)throw fail("Einsatzstelle nicht gefunden",404);
@@ -237,26 +246,36 @@ export function createOperationalIncidents({scenarios,transaction}){
     text(scenarioId,"Ereignis-ID",{max:200});
     // Current and closed projections are distinct. Completed sections sum each
     // card's frozen manpower and deduplicate historical vehicle IDs.
-    return transaction(async client=>(await prepared(client,"core-board-read-v12",`WITH direct AS (
+    return transaction(async client=>(await prepared(client,"core-board-read-v20",`WITH selected AS (
+      SELECT ${columns(incidentColumns,"i")} FROM public.incidents i
+      WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
+        AND ($3::uuid IS NULL OR i.id=$3 OR i.area_card_id=$3)
+    ), active_assignments AS (
+      SELECT a.incident_id,array_agg(u.unit_id ORDER BY u.unit_id) AS unit_ids,
+        count(*) AS units,sum(u.crew) AS persons
+      FROM selected i JOIN public.unit_assignments a ON a.scenario_id=i.scenario_id AND a.incident_id=i.id
+      JOIN public.unit_status u ON u.scenario_id=a.scenario_id AND u.unit_id=a.unit_id
+      WHERE a.released_at IS NULL GROUP BY a.incident_id
+    ), latest_assignments AS (
+      SELECT DISTINCT ON (a.incident_id,a.unit_id)
+        a.incident_id,a.unit_id,a.unit_label_snapshot,a.organization_snapshot
+      FROM selected i JOIN public.unit_assignments a ON a.scenario_id=i.scenario_id AND a.incident_id=i.id
+      ORDER BY a.incident_id,a.unit_id,a.assigned_at DESC,a.id DESC
+    ), assignment_history AS (
+      SELECT incident_id,array_agg(unit_id ORDER BY unit_id) AS unit_ids,
+        jsonb_object_agg(unit_id,jsonb_build_object('label',unit_label_snapshot,'ort',organization_snapshot)) AS labels
+      FROM latest_assignments GROUP BY incident_id
+    ), direct AS (
       SELECT ${columns(incidentColumns,"i")},initial.actor_label AS creator_label,CASE WHEN i.card_kind='area' THEN COALESCE(i.independent_area_color,'#2563eb') ELSE COALESCE(i.section_color,p.section_color) END AS area_color, COALESCE(a.unit_ids,ARRAY[]::text[]) AS assigned_unit_ids,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(a.units,0) END AS active_direct_units,
         CASE WHEN i.column_id<>'erledigt' THEN COALESCE(i.manual_personnel,a.persons,0) END AS active_direct_personnel,
         COALESCE(h.unit_ids,ARRAY[]::text[]) AS ever_unit_ids, COALESCE(h.labels,'{}'::jsonb) AS ever_unit_labels,
         CASE WHEN i.column_id='erledigt' THEN COALESCE(h.unit_ids,ARRAY[]::text[]) END AS closed_direct_unit_ids,
         CASE WHEN i.column_id='erledigt' THEN COALESCE(cardinality(h.unit_ids),0) END AS closed_direct_units
-      FROM public.incidents i LEFT JOIN public.incidents p ON p.scenario_id=i.scenario_id AND p.id=i.area_card_id
-      LEFT JOIN public.incident_history initial ON initial.incident_id=i.id AND initial.revision=0 LEFT JOIN LATERAL (
-        SELECT array_agg(u.unit_id ORDER BY u.unit_id) AS unit_ids,count(*) AS units,sum(u.crew) AS persons
-        FROM public.unit_assignments a JOIN public.unit_status u USING(scenario_id,unit_id)
-        WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id AND a.released_at IS NULL
-       ) a ON true LEFT JOIN LATERAL (
-        SELECT array_agg(unit_id ORDER BY unit_id) AS unit_ids,
-          jsonb_object_agg(unit_id,jsonb_build_object('label',unit_label_snapshot,'ort',organization_snapshot)) AS labels
-        FROM (SELECT DISTINCT ON (a.unit_id) a.unit_id,a.unit_label_snapshot,a.organization_snapshot
-          FROM public.unit_assignments a WHERE a.scenario_id=i.scenario_id AND a.incident_id=i.id
-          ORDER BY a.unit_id,a.assigned_at DESC,a.id DESC) latest
-      ) h ON true WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
-        AND ($3::uuid IS NULL OR i.id=$3 OR i.area_card_id=$3)
+      FROM selected i LEFT JOIN public.incidents p ON p.scenario_id=i.scenario_id AND p.id=i.area_card_id
+      LEFT JOIN public.incident_history initial ON initial.incident_id=i.id AND initial.revision=0
+      LEFT JOIN active_assignments a ON a.incident_id=i.id
+      LEFT JOIN assignment_history h ON h.incident_id=i.id
     ), children AS (
       SELECT area_card_id,sum(active_direct_units) AS units,sum(active_direct_personnel) AS persons
       FROM direct WHERE area_card_id IS NOT NULL AND column_id<>'erledigt' GROUP BY area_card_id
@@ -292,5 +311,5 @@ export function createOperationalIncidents({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,get,revise,move,list,history,archive});
+  return Object.freeze({create,get,revise,move,list,history,archive,purge});
 }

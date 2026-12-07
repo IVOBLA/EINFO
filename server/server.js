@@ -92,7 +92,7 @@ import { openRequestDataCache, invalidateRequestData } from "./utils/requestData
 import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
-import { socketOriginAllowed, emitAuthorized, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
+import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
 import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
@@ -161,11 +161,12 @@ io.use((socket, next) => {
   })).catch(next);
 });
 // Rechte unmittelbar vor Versand aus dem aktuellen Benutzerbestand lesen; kein Verlängern der Sitzung.
-const emitPrivateSocket = (event, data, allowed) => {
-  void emitAuthorized(io.sockets.sockets.values(), event, data, {
+const emitPrivateSocketEvents = (events, allowed) => {
+  void emitAuthorizedEvents(io.sockets.sockets.values(), events, {
     getSession: User_readSession, allowed,
   }).catch(err => console.warn("[socket] Versand fehlgeschlagen:", err?.message));
 };
+const emitPrivateSocket = (event, data, allowed) => emitPrivateSocketEvents([[event,data]],allowed);
 User_onSessionDestroyed((session) => {
   for (const socket of io.sockets.sockets.values()) {
     if(session.digest?socket.request.session?.digest===session.digest:socket.request.session?.userId===session.userId)socket.disconnect(true);
@@ -918,7 +919,7 @@ async function reconcileCoreTemplates(){
   coreTemplateSync=(async()=>{
     while(coreTemplateSynced!==coreTemplateEpoch){
       const epoch=coreTemplateEpoch,state=await operationalDomain.lifecycle.read();
-      if(!state.scenario_id||state.status==="ended")return;
+      if(!state.scenario_id)return;
       await operationalDomain.atomic({scope:scopeOf(state),board:true},async tx=>{
         await tx.units.registerTemplates({templates:await configCatalogs.unitTemplates(),prune:true,actor:{id:"system:templates",label:"System"}});
       });
@@ -934,17 +935,7 @@ async function updateCoreUnitTemplates(input,actor,req){
   const update=check=>adminCatalogService.update("unitTemplates",input,actor,{beforeUpdate:check});
   let configCommitted=false;
   try{
-    if(state.status==="ended"){
-      // An ended workspace is immutable; only Config changes. A shared
-      // lifecycle lock prevents a new workspace from replacing it mid-save.
-      const result=await coreTransaction(async client=>{
-        const current=(await client.query("SELECT scenario_id,generation FROM public.scenario_state WHERE singleton=true FOR SHARE")).rows[0];
-        if(current.scenario_id!==scope.id||current.generation!==scope.generation)
-          throw Object.assign(Error("Arbeitsbereich oder Startgeneration veraltet"),{status:409});
-        const saved=await update(async()=>{});configCommitted=true;return saved;
-      });
-      return {...result,operationalScope:scope};
-    }
+    // Auch nach Stabsende: Einheiten gehören zum Einsatzboard, das weiterläuft (Vorgabe 06.12.2026).
     const result=await operationalDomain.atomic({scope,board:true},async tx=>{
       const saved=await update(async(_key,_current,next)=>{
         await tx.units.registerTemplates({templates:next,prune:true,actor:{id:String(actor),label:req.user?.displayName||req.user?.username||String(actor)}});
@@ -1080,8 +1071,10 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
   const url=req?.originalUrl?.split("?")[0]??"";
   const lockOnly=/^\/api\/protocol\/\d+\/lock$/.test(url);
   if(!lockOnly)triggerEtbSync();
-  emitPrivateSocket("protocol:changed",{nr:result?.nr??null,ts:Date.now()},()=>true);
-  if(!lockOnly)emitPrivateSocket("operational:changed",{ts:Date.now()},()=>true);
+  const ts=Date.now();
+  const events=[["protocol:changed",{nr:result?.nr??null,ts}]];
+  if(!lockOnly)events.push(["operational:changed",{ts}]);
+  emitPrivateSocketEvents(events,()=>true);
   if(url==="/api/cards"&&req.method==="POST"&&result?.card?.cardKind==="incident"){
     await ensureTypeKnown(result.card.typ,actor?.id);
     try{

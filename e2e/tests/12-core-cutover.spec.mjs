@@ -201,11 +201,33 @@ test("SQL ETB: manuelle und automatische Einträge, Revisionen und aktive Schrei
     const journalList=await ok(await admin.api.get("/api/protokolle"));
     expect(journalList.journals.find(j=>j.id==="etb").period).toEqual({status:"complete",from:rows[0][1]+" "+rows[0][2],to:rows.at(-1)[1]+" "+rows.at(-1)[2],entryCount:7});
     await ok(await lt.api.post("/api/protocol/einsatz/beenden",{headers:scoped(scope)}));
+    const gbBefore=(await db.query("SELECT count(*)::int AS n FROM public.protocol_entries WHERE scenario_id=$1",[scenarioId])).rows[0].n;
     const ended=await context(lt.api);
     expect((await post(entries,{...input,requestId:randomUUID()},ended)).status()).toBe(409);
     expect((await s3.api.put(entries+"/"+first.id,{headers:scoped(ended),data:{...patch,revision:1}})).status()).toBe(409);
     expect((await lt.api.post(uploadUrl,{headers:scoped(ended),multipart})).status()).toBe(409);
     expect((await post(inbox+"/decision",decision,ended)).status()).toBe(409);
+    // Vorgabe 06.12.2026: Einsatzboard läuft nach Stabsende weiter, ETB/Geschäftsbuch bleiben zu.
+    const lateCard=await lt.api.post("/api/cards",{headers:scoped(ended),data:{title:"Nach Stabsende "+randomUUID().slice(0,8),columnId:"neu"}});
+    expect(lateCard.status(),await lateCard.text()).toBe(200);
+    expect((await db.query("SELECT count(*)::int AS n FROM public.protocol_entries WHERE scenario_id=$1",[scenarioId])).rows[0].n,"kein Geschäftsbuch-Eintrag durch Board").toBe(gbBefore);
+    // Vorgabe 06.12.2026: "Board zurücksetzen" löscht alle Einsatzdaten endgültig (wie Neuinstallation).
+    const n=async(sql)=>(await db.query(sql,sql.includes("$1")?[scenarioId]:[])).rows[0].n;
+    expect(await n("SELECT count(*)::int AS n FROM public.incidents WHERE scenario_id=$1")).toBeGreaterThan(0);
+    const etbBefore=await n("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1");
+    expect((await lt.api.post("/api/reset",{headers:scoped(ended)})).status(),"nur Admin").toBe(403);
+    const reset=await ok(await admin.api.post("/api/reset",{headers:scoped(ended)}));
+    expect(reset.count).toBeGreaterThan(0);
+    for(const table of ["incidents","incident_sections","incident_assignments","unit_assignments","vehicle_positions","group_status"])
+      expect(await n(`SELECT count(*)::int AS n FROM public.${table} WHERE scenario_id=$1`),table).toBe(0);
+    expect(await n("SELECT count(*)::int AS n FROM public.incident_history h WHERE NOT EXISTS(SELECT 1 FROM public.incidents i WHERE i.id=h.incident_id)")).toBe(0);
+    expect(await n("SELECT count(*)::int AS n FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN ('incident','group','fetcher','position','gps')")).toBe(0);
+    expect(await n("SELECT count(*)::int AS n FROM public.unit_status WHERE scenario_id=$1"),"Einheiten aus Vorlagen neu angelegt").toBeGreaterThan(0);
+    expect(await n("SELECT next_incident::int AS n FROM public.scenario_sequences WHERE scenario_id=$1")).toBe(1);
+    expect(await n("SELECT count(*)::int AS n FROM public.protocol_entries WHERE scenario_id=$1"),"Geschäftsbuch bleibt").toBe(gbBefore);
+    expect(await n("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1"),"ETB bleibt").toBe(etbBefore);
+    const board=await ok(await lt.api.get("/api/board"));
+    expect(Object.values(board.columns||{}).reduce((sum,c)=>sum+(c.items?.length||0),0),"leeres Board").toBe(0);
     const final=(await db.query("SELECT nr,lifecycle_key FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr",[scenarioId])).rows;
     expect(final.map(e=>e.nr)).toEqual([1,2,3,4,5,6,7,8]);
     expect(final.at(-1).lifecycle_key).toBe("end");

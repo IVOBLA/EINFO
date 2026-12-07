@@ -28,10 +28,10 @@ async function requireUnit(client,scope,id){
   return unit;
 }
 export function createOperationalResourceState({scenarios,transaction}){
-  if(typeof scenarios?.withOperational!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  if(typeof scenarios?.withBoard!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
   async function setUnitAvailability({scope,unitId,available,until=null,actor}){
     text(unitId,"Einheiten-ID");const next=availability(available,until),by=identity(actor);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       const old=await requireUnit(client,scope.id,unitId);
       if(old.available===next.available&&isDeepStrictEqual(old.unavailable_until,next.unavailable_until))return old;
@@ -45,7 +45,7 @@ export function createOperationalResourceState({scenarios,transaction}){
     text(organization,"Organisation",1000);const by=identity(actor);
     if(available===undefined&&until!==undefined||alerted!==undefined&&typeof alerted!=="boolean"||available===undefined&&alerted===undefined)throw fail("Gruppenstatus ungültig");
     const next=available===undefined?null:availability(available,until??null);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       if(!(await client.query("SELECT 1 FROM public.unit_status WHERE scenario_id=$1 AND organization_label=$2 AND retired_at IS NULL LIMIT 1",[scope.id,organization])).rowCount)throw fail("Organisation nicht gefunden",404);
       const old=(await client.query("SELECT scenario_id,organization_label,available,unavailable_until,alerted,changed_at FROM public.group_status WHERE scenario_id=$1 AND organization_label=$2",[scope.id,organization])).rows[0]??{available:true,unavailable_until:null,alerted:false};
@@ -84,7 +84,7 @@ export function createOperationalResourceState({scenarios,transaction}){
       return {organization_label:organization,alerted:c.alerted};
     });
     if(!desired.length)return [];
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       const names=(await client.query(`SELECT DISTINCT organization_label FROM public.unit_status
         WHERE scenario_id=$1 AND organization_label=ANY($2::text[]) AND retired_at IS NULL`,
@@ -109,7 +109,7 @@ export function createOperationalResourceState({scenarios,transaction}){
     if((lat===null)!==(lon===null)||lat!==null&&(!Number.isFinite(lat)||!Number.isFinite(lon)||lat< -90||lat>90||lon< -180||lon>180))throw fail("Koordinaten ungültig");
     if(incidentId!==null&&(typeof incidentId!=="string"||!uuid.test(incidentId)))throw fail("Einsatzstellen-ID ungültig");
     const at=timestamp(recordedAt),by=identity(actor);
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       await requireUnit(client,scope.id,unitId);
       if(incidentId!==null&&!(await client.query("SELECT 1 FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL",[scope.id,incidentId])).rowCount)throw fail("Einsatzstelle nicht gefunden",404);
@@ -126,7 +126,7 @@ export function createOperationalResourceState({scenarios,transaction}){
     });
   }
   async function acceptFeedSnapshot({scope,kind,recordedAt,actor}){
-    return scenarios.withOperational(scope,async({client})=>acceptFeed(client,{scope,kind,recordedAt,actor}));
+    return scenarios.withBoard(scope,async({client})=>acceptFeed(client,{scope,kind,recordedAt,actor}));
   }
   async function acceptFeed(client,{scope,kind,recordedAt,actor}){
     if(!["gps","incidents"].includes(kind))throw fail("Feed-Typ ungültig");
@@ -149,7 +149,7 @@ export function createOperationalResourceState({scenarios,transaction}){
       if(ids.has(p.unitId)||!Number.isFinite(p.lat)||Math.abs(p.lat)>90||!Number.isFinite(p.lon)||Math.abs(p.lon)>180)throw fail("GPS-Position ungültig");
       ids.add(p.unitId);
     }
-    return scenarios.withOperational(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       if(!await acceptFeed(client,{scope,kind:"gps",recordedAt:at,actor}))return {updated:0,stale:true};
       const current=(await client.query(`SELECT u.unit_id,p.latitude,p.longitude,p.recorded_at

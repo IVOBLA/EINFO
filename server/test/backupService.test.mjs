@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -906,7 +907,7 @@ test("Core-Dateisicherung lässt Altpfade unangetastet, sichert und schützt unv
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });
 
-test("SQL-Betrieb: Dateisicherung operativer Daten läuft bei aktivem Stab; Rücksicherung/Löschen bleiben gesperrt",async()=>{
+test("SQL-Betrieb: Dateisicherung operativer Daten läuft bei aktivem Stab; Rücksicherung bleibt gesperrt, Löschen erlaubt",async()=>{
   const dir=await fs.mkdtemp(path.join(os.tmpdir(),"esas-bk-active-"));
   try{
     const id="aaaaaaaa-aaaa-4aaa-aaaa-aaaaaaaaaaaa",key="bbbbbbbb-bbbb-4bbb-bbbb-bbbbbbbbbbbb";
@@ -919,7 +920,11 @@ test("SQL-Betrieb: Dateisicherung operativer Daten läuft bei aktivem Stab; Rüc
     await svc.stageFileArchive({stage,part,kind:"auto",withBoardSnapshotLock:()=>{throw Error("legacy lock");}});
     assert.ok(execFileSync("tar",["-tzf",part],{encoding:"utf8"}).includes(attachment));
     await assert.rejects(svc.restoreBackup(name),/Stabsbetrieb/);
-    await assert.rejects(svc.deleteBackup(name),{status:409});
+    // Löschen einer Sicherung ist auch im Stabsbetrieb zulässig (Anforderung 06.12.2026), Legacy-Modus bleibt gesperrt.
+    const legacyDelete=createBackupService({dataDir:dir,coreMode:false,configStore:testConfigStore(dir),logger:quiet});
+    await assert.rejects(legacyDelete.deleteBackup(name),{status:409});
+    await svc.deleteBackup(name);
+    await assert.rejects(fs.access(part));
     // Legacy-Modus (ohne SQL-Core) verschiebt weiterhin.
     const legacy=createBackupService({dataDir:dir,coreMode:false,configStore:testConfigStore(dir),logger:quiet});
     await assert.rejects(legacy.stageFileArchive({stage,part:part+".2",kind:"auto",withBoardSnapshotLock:fn=>fn()}),/Stabsbetrieb/);
@@ -939,5 +944,23 @@ test("stageFileBackup: operational überspringt Stab-/Lastprüfung, sonst versch
     assert.deepEqual(await stageFileBackup({dataDir:dir,stage:dir,part:dir+"/x",kind:"auto",checkPressure:pressure,operational:true},fake),{fileCount:1});
     await assert.rejects(stageFileBackup({dataDir:dir,stage:dir,part:dir+"/y",kind:"auto",checkPressure:async()=>{}},fake),/Stabsbetrieb/);
     assert.equal(spawned,1);
+  }finally{await fs.rm(dir,{recursive:true,force:true});}
+});
+
+test("Dateisicherung extern löschen: Auftrags-ID wie beim Upload, nur Dateinamen der Sicherung, Audit",async()=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"esas-bk-extdel-"));
+  try{
+    const calls=[],audits=[];
+    const svc=createBackupService({dataDir:dir,coreMode:true,configStore:testConfigStore(dir),logger:quiet,
+      audit:{event:async e=>{audits.push(e);}},removeRemote:async o=>{calls.push(o);return {ok:true,removed:[o.names[3]]};}});
+    const name="esas-backup-20261206-103300-auto.tar.gz";
+    const r=await svc.deleteExternal(name,"admin");
+    assert.equal(r.ok,true);
+    const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
+    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+    assert.ok(calls[0].names.every(n=>n.includes("-files-"+id)));
+    assert.ok(calls[0].names.includes("einfo-scheduled-external-files-"+id+".tar.gz.gpg"));
+    assert.deepEqual(audits.map(a=>[a.action,a.target,a.result]),[["delete","files","completed"]]);
+    await assert.rejects(svc.deleteExternal("../x"),{status:400});
   }finally{await fs.rm(dir,{recursive:true,force:true});}
 });

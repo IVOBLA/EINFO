@@ -83,6 +83,14 @@ function scopedRead(services,state,ensureOpen,client){
         FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN('unit','group','attachment')
       ) SELECT family,entity_id,revision,recorded_at,action,actor_label,snapshot,previous FROM histories ORDER BY recorded_at,family,entity_id,revision`,[scenarioId])).rows;
     },
+    protocolVisibility:async()=>{
+      ensureOpen();
+      // The repeatable-read snapshot covers entries, their history, prints and scenario metadata.
+      // Include the DB OID because a managed restore can replace Core with a different database.
+      const {rows:[row]}=await client.query(`SELECT oid::text AS database_oid,pg_current_snapshot()::text AS visibility
+        FROM pg_catalog.pg_database WHERE datname=current_database()`);
+      return [row.database_oid,row.visibility];
+    },
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
     protocolEntry:async({nr})=>{
       const [row]=await protocol.listByGz({numbers:[nr]});
@@ -99,8 +107,9 @@ export function createOperationalDomain({transaction,dataDir}){
   const etb=createOperationalEtbPublisher({scenarios:lifecycle});
   const initialSetup=createOperationalInitialSetup({dataDir,transaction});
   // One coherent snapshot for all read models; do not open a new transaction
-  // for each service. The lifecycle state is locked until the snapshot ends.
-  async function snapshot(fn){
+  // for each service. Keep the lifecycle lock for readers that open files or
+  // have external effects. SQL-only HTTP projections can use MVCC alone.
+  async function snapshot(fn,{readOnly=false}={}){
     // REPEATABLE READ + FOR SHARE may see a lifecycle row changed since
     // acquiring the MVCC snapshot (40001). A fresh transaction is safe
     // only before the consumer callback starts, never after file/IO effects.
@@ -108,20 +117,20 @@ export function createOperationalDomain({transaction,dataDir}){
       let invoked=false;
       try{
         return await transaction(async client=>{
-          await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+          await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ"+(readOnly?" READ ONLY":""));
           let closed=false;
           const bound=factories(work=>{
             if(closed)throw fail("Operativer Lesezugriff beendet");
             return work(client);
           },dataDir);
           try{
-            const state=await bound.scenarios.read();
+            const state=await bound.scenarios.read({lock:!readOnly});
             invoked=true;
             return await fn(state,state.scenario_id===null?null:scopedRead(bound,state,()=>{if(closed)throw fail("Operativer Lesezugriff beendet");},client));
           }finally{closed=true;}
         });
       }catch(error){
-        if(invoked||error?.code!=="40001"||attempt>=2)throw error;
+        if(readOnly||invoked||error?.code!=="40001"||attempt>=2)throw error;
       }
     }
   }
@@ -135,7 +144,11 @@ export function createOperationalDomain({transaction,dataDir}){
     const expected=Object.freeze({id:scope?.id,generation:scope?.generation});
     return transaction(async client=>{
       const lifecycle=createOperationalScenarios({transaction:work=>work(client)});
-      return lifecycle.withOperational(expected,async({scenario,next})=>{
+      // Äußere Sperre im Board-Modus (auch beendeter Stab); Journale/Aufgaben/Ablage
+      // prüfen innen strenger (verified), damit nach Stabsende nichts in ETB/GB gelangt.
+      const ended=()=>Object.assign(fail("Stab beendet: Einsatztagebuch, Geschäftsbuch und Aufgaben sind abgeschlossen. Einsatzboard und Lagekarte laufen weiter.",409),{code:"EINFO_WORKSPACE_ENDED"});
+      return lifecycle.withBoard(expected,async({scenario,next})=>{
+        const isEnded=scenario.status==="ended"&&!scenario.active;
         if(board)await lockOperationalBoard(client,expected.id);
         await lockOperationalTaskBoards(client,expected.id,roles);
         let tail=Promise.resolve(),failed,closed=false;
@@ -155,14 +168,16 @@ export function createOperationalDomain({transaction,dataDir}){
         // The outer lock has already verified the immutable lifecycle scope.
         // Reuse that state for every nested command rather than querying it
         // again for each task, incident or assignment.
-        const verified=(scope,work,activeOnly=false)=>nested(client=>{
-          if(scope?.id!==expected.id||scope?.generation!==expected.generation||(activeOnly&&!scenario.active))
+        const verified=(scope,work,mode)=>nested(client=>{
+          if(scope?.id!==expected.id||scope?.generation!==expected.generation||(mode==="active"&&!scenario.active))
             throw fail("Arbeitsbereich oder Startgeneration veraltet");
+          if(isEnded&&mode!=="board")throw ended();
           return work({client,next,scenario});
         });
         const bound=factories(nested,dataDir,{
-          withOperational:(scope,work)=>verified(scope,work),
-          withActive:(scope,work)=>verified(scope,work,true),
+          withOperational:(scope,work)=>verified(scope,work,"operational"),
+          withActive:(scope,work)=>verified(scope,work,"active"),
+          withBoard:(scope,work)=>verified(scope,work,"board"),
         });
         const adapt=args=>({...args,scope:expected});
         const invoke=work=>{
@@ -176,7 +191,7 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
           incidents:Object.freeze({
-            ...methods(bound.incidents,["create","get","revise","move","archive"],requireBoard,invoke),
+            ...methods(bound.incidents,["create","get","revise","move","archive","purge"],requireBoard,invoke),
             list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),
             item:async({id})=>invoke(async()=>{
               requireBoard({});
@@ -214,7 +229,7 @@ export function createOperationalDomain({transaction,dataDir}){
                 await bound.protocol.printHistory({scenarioId:expected.id,id:row.id}),scenario)[0];
             }),
           }),
-          payloads:methods(bound.payloads,["publish","list","remove","auditInvite"],args=>({...args,scenarioId:expected.id}),invoke),
+          payloads:methods(bound.payloads,["publish","list","remove","auditInvite"],args=>{if(isEnded)throw ended();return {...args,scenarioId:expected.id};},invoke),
         });
         try{
           const value=await fn(command,scenario);

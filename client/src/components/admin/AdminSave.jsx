@@ -244,16 +244,55 @@ export function AdminSaveToolbar({ locked = false }) {
   );
 }
 
-/** Abschnitt (Karte) innerhalb eines Bereichs – ersetzt die früheren aufklappbaren Blöcke */
+// Ein-/Ausklappen der Abschnitte (Anforderung 06.12.2026). Zustand je Abschnitt im Browser;
+// Standard aufgeklappt. Eingeklappte Inhalte bleiben eingehängt (nur verborgen), damit
+// ungespeicherte Entwürfe und angemeldete Speichern-Slots nicht verloren gehen.
+const COLLAPSE_KEY = "einfo.admin.collapsed.";
+export const ADMIN_SECTIONS_EVENT = "einfo-admin-sections";
+/** Alle Abschnitte auf- (true) oder zuklappen (false), oder einen Bereich öffnen ({open: domId}). */
+export function setAdminSections(detail) {
+  try { window.dispatchEvent(new CustomEvent(ADMIN_SECTIONS_EVENT, { detail })); } catch { /* ohne Fenster */ }
+}
+function readCollapsed(key) { try { return localStorage.getItem(COLLAPSE_KEY + key) === "1"; } catch { return false; } }
+function writeCollapsed(key, value) {
+  try { if (value) localStorage.setItem(COLLAPSE_KEY + key, "1"); else localStorage.removeItem(COLLAPSE_KEY + key); } catch { /* privat */ }
+}
+
+/** Abschnitt (Karte) innerhalb eines Bereichs – per Kopfzeile ein-/ausklappbar */
 export function AdminSection({ id, title, description, children, actions }) {
+  const key = id || String(title || "");
+  const ref = useRef(null);
+  const [collapsed, setCollapsedState] = useState(() => readCollapsed(key));
+  const setCollapsed = useCallback((value) => { setCollapsedState(value); writeCollapsed(key, value); }, [key]);
+  useEffect(() => {
+    const onEvent = (e) => {
+      const d = e.detail || {};
+      if (typeof d.expanded === "boolean") setCollapsed(!d.expanded);
+      else if (d.open) {
+        const target = document.getElementById(d.open), el = ref.current;
+        // Sprung über die Navigation: Ziel-Abschnitt und umschließende Abschnitte öffnen.
+        if (target && el && (target === el || target.contains(el) || el.contains(target))) setCollapsed(false);
+      }
+    };
+    window.addEventListener(ADMIN_SECTIONS_EVENT, onEvent);
+    return () => window.removeEventListener(ADMIN_SECTIONS_EVENT, onEvent);
+  }, [setCollapsed]);
+  const bodyId = (id || "admin-section-" + key.replace(/[^A-Za-z0-9_-]+/g, "-")) + "-body";
   return (
-    <section id={id} className="scroll-mt-20 rounded-lg border bg-white p-4 shadow-sm">
-      <div className="mb-3 flex flex-wrap items-center gap-2 border-b pb-2">
-        <h2 className="text-base font-semibold text-gray-800">{title}</h2>
-        {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+    <section ref={ref} id={id} className="scroll-mt-20 rounded-lg border bg-white p-4 shadow-sm">
+      <div className={"flex flex-wrap items-center gap-2" + (collapsed ? "" : " mb-3 border-b pb-2")}>
+        <button type="button" className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          aria-expanded={!collapsed} aria-controls={bodyId} onClick={() => setCollapsed(!collapsed)}
+          title={collapsed ? "Aufklappen" : "Einklappen"}>
+          <span aria-hidden="true" className={"inline-block text-gray-500 transition-transform" + (collapsed ? "" : " rotate-90")}>▶</span>
+          <h2 className="text-base font-semibold text-gray-800">{title}</h2>
+        </button>
+        {actions && !collapsed && <div className="ml-auto flex items-center gap-2">{actions}</div>}
       </div>
-      {description && <p className="mb-3 text-xs text-gray-500">{description}</p>}
-      {children}
+      <div id={bodyId} hidden={collapsed}>
+        {description && <p className="mb-3 text-xs text-gray-500">{description}</p>}
+        {children}
+      </div>
     </section>
   );
 }

@@ -42,3 +42,16 @@ test("snapshot never repeats a reader callback or retries an unrelated failure",
   await assert.rejects(bounded.snapshot(()=>{throw Error("unreachable");}),{code:"40001"});
   assert.equal(attempts,4);
 });
+
+
+test("SQL-only snapshots retain repeatable reads without locking the lifecycle row",async()=>{
+  const statements=[];
+  const domain=createOperationalDomain({transaction:fn=>fn({query:async sql=>{
+    statements.push(sql);
+    return {rows:[state]};
+  }}),dataDir:"/unused"});
+  const result=await domain.snapshot(current=>current,{readOnly:true});
+  assert.equal(result.scenario_id,null);
+  assert.match(statements[0],/REPEATABLE READ READ ONLY$/);
+  assert.match(statements[1],/WHERE singleton=true$/);
+});

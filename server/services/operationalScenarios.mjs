@@ -83,7 +83,7 @@ export async function insertOperationalStart(client,command,{prepared=false}={})
 }
 export function createOperationalScenarios({transaction}){
   if(typeof transaction!=="function")throw new TypeError("Core transaction required");
-  async function read(){return transaction(client=>state(client));}
+  async function read({lock=true}={}){return transaction(client=>state(client,lock?" FOR SHARE":""));}
   // An explicit normal-operation workspace is not a Stabsstart. Initialsetup
   // will call this only after the requested archive/reset has completed.
   // It has no ETB boundary or generation; never synthesize a scenario from
@@ -177,15 +177,23 @@ export function createOperationalScenarios({transaction}){
   // Hold the state lock until the caller's domain insert/history commits. No
   // sequence reservations in independent transactions; failures roll back GZ.
   // All writers take the scenario_state lock *before* entity/sequence locks.
-  async function withScope({id,generation},fn,activeOnly){
+  // mode: "active" = nur laufender Stab (ETB), "operational" = Stab oder Normalbetrieb
+  // (Geschäftsbuch, Aufgaben), "board" = zusätzlich beendeter Stab (Einsatzboard,
+  // Einheiten, Ressourcen/GPS, Fetcher). Vorgabe 06.12.2026: Einsatzboard und
+  // Lagekarte laufen unabhängig vom Stab weiter; ETB und Geschäftsbuch bleiben zu.
+  async function withScope({id,generation},fn,mode){
+    if(!["active","operational","board"].includes(mode))throw new TypeError("Lifecycle mode required");
     required(id,"Ereignis-ID");
-    if(activeOnly||generation!==null)generationId(generation);
+    if(mode==="active"||generation!==null)generationId(generation);
     if(typeof fn!=="function")throw new TypeError("Domain transaction callback required");
     return transaction(async client=>{
       const current=await state(client," FOR SHARE");
       const active=current.active&&current.generation===generation;
-      const normal=!activeOnly&&!current.active&&current.status==="planned"&&generation===null&&current.generation===null;
-      if(current.scenario_id!==id||(!active&&!normal))throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
+      const normal=mode!=="active"&&!current.active&&current.status==="planned"&&generation===null&&current.generation===null;
+      const ended=current.scenario_id===id&&current.status==="ended"&&!current.active&&current.generation===generation;
+      if(ended&&mode!=="board")
+        throw Object.assign(fail("Stab beendet: Einsatztagebuch, Geschäftsbuch und Aufgaben sind abgeschlossen. Einsatzboard und Lagekarte laufen weiter.",409),{code:"EINFO_WORKSPACE_ENDED"});
+      if(current.scenario_id!==id||(!active&&!normal&&!ended))throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
       const next=async kind=>{
         const column=kind==="gz"?"next_gz":kind==="incident"?"next_incident":null;
         if(!column)throw fail("Nummernkreis ungültig");
@@ -197,7 +205,8 @@ export function createOperationalScenarios({transaction}){
       return fn({client,next,scenario:current});
     });
   }
-  const withActive=(scope,fn)=>withScope(scope,fn,true);
-  const withOperational=(scope,fn)=>withScope(scope,fn,false);
-  return Object.freeze({read,prepareNormal,start,end,updateSettings,withActive,withOperational});
+  const withActive=(scope,fn)=>withScope(scope,fn,"active");
+  const withOperational=(scope,fn)=>withScope(scope,fn,"operational");
+  const withBoard=(scope,fn)=>withScope(scope,fn,"board");
+  return Object.freeze({read,prepareNormal,start,end,updateSettings,withActive,withOperational,withBoard});
 }

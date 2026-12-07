@@ -1,0 +1,107 @@
+# Änderungen der Anforderungen (Anwendervorgaben)
+
+Dieses Dokument hält verbindliche Vorgaben des Anwenders fest, die bestehende
+Anforderungen ändern oder ergänzen. Jede Vorgabe nennt Datum, Inhalt, Grund und
+Umsetzung. Neue Vorgaben werden oben angefügt; überholte Einträge bleiben stehen
+und werden als „abgelöst“ markiert.
+
+Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
+Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
+Datenmodell).
+
+## Übersicht: Was löscht welche Aktion?
+
+| Aktion (Adminpanel) | Einsatzboard, Einheiten, GPS | Einsatztagebuch (ETB) und Geschäftsbuch | Konfiguration, Benutzer, Dateiablage, Postfächer |
+|---|---|---|---|
+| Archiv | bleibt (nur ZIP-Erstellung) | bleiben | bleiben |
+| Board zurücksetzen | **endgültig gelöscht** | bleiben | bleiben |
+| Initialsetup | **gelöscht** (vorher ZIP-Archiv) | **gelöscht** (vorher ZIP-Archiv) | bleiben |
+
+## 06.12.2026
+
+### Einsatzboard und Lagekarte unabhängig vom Stab
+- **Vorgabe:** Einsatzboard und Lagekarte müssen unabhängig davon funktionieren,
+  ob ein Stab hochgefahren ist oder nicht. Der Fetcher (Feuerwehr-Import) läuft
+  immer. Es wird weiter in die Datenbank geschrieben, nur in Einsatztagebuch und
+  Geschäftsbuch darf nach Stabsende nichts mehr kommen.
+- **Anlass:** Am Testsystem schlug der Import nach „Stab beenden“ mit HTTP 409
+  „Arbeitsbereich oder Startgeneration veraltet“ fehl.
+- **Vorher:** Nach dem Stabsende war der gesamte Arbeitsbereich bis zum
+  Initialsetup schreibgeschützt.
+- **Umsetzung (PR #952):**
+  - neuer Lebenszyklus-Modus `board` für Einsatzstellen, Einheiten, Ressourcen und GPS;
+  - ETB, Geschäftsbuch, Aufgaben und Dateiablage bleiben nach dem Stabsende
+    gesperrt und melden `EINFO_WORKSPACE_ENDED`.
+
+### Board zurücksetzen wie bei einer Neuinstallation
+- **Vorgabe:** „Board zurücksetzen“ entfernt sämtliche Einsatzdaten und alles,
+  was zum Einsatzboard gehört, endgültig aus der Datenbank (produktive Daten),
+  also einen Zustand wie bei einer Neuinstallation.
+- **Vorher:** Einsatzstellen wurden nur als archiviert markiert und blieben in
+  der Datenbank.
+- **Umsetzung (PR #952, Core-Schema v19, Funktion `purge_operational_board`):**
+  - endgültig gelöscht werden Einsatzstellen samt Historie, Abschnitte,
+    Zuordnungen, GPS-Positionen, Einheiten- und Gruppenstatus sowie das
+    Board-Audit;
+  - der Einsatznummernkreis beginnt wieder bei 1;
+  - die Einheiten werden aus den Vorlagen neu angelegt;
+  - ETB und Geschäftsbuch bleiben, ihre Verweise auf gelöschte Einsatzstellen
+    werden gelöst.
+
+### Initialsetup entfernt alle operativen Daten, nicht mehr
+- **Vorgabe:** Das Initialsetup entfernt alle operativen Daten einschließlich
+  Geschäftsbuch und ETB, aber nicht mehr. Konfiguration, Benutzer, Dateiablage
+  und Postfächer bleiben.
+- **Umsetzung:** entspricht dem bestehenden Verhalten. Die Funktion
+  `reset_archived_operational_workspace` leert alle operativen Core-Tabellen nach
+  einem geprüften ZIP-Archiv; Geschäftszahl und Einsatznummer beginnen wieder bei 1.
+  Der Nachweis ist der Integrationstest `databaseArchitectureIntegration`.
+
+### Sicherungen: eine Zeile je Sicherung, intern und extern löschen
+- **Vorgabe:** In der Sicherungsliste steht eine Zeile je Sicherung. Sicherungen
+  müssen intern (am Server) und extern (am Sicherungsziel) gelöscht werden können.
+- **Umsetzung (PR #952):**
+  - Tabelle im Adminpanel mit den Aktionen „Intern löschen“ und „Extern löschen“,
+    jeweils mit Bestätigungsdialog;
+  - gelöscht wird nicht, solange die Sicherung erstellt oder übertragen wird;
+  - extern wird nur über die geprüfte SSH-Verbindung gelöscht, ausschließlich
+    vom Server gebildete Dateinamen;
+  - jedes Löschen wird im Audit (`delete`) protokolliert.
+
+### Adminbereich einklappbar
+- **Vorgabe:** Fahrzeugstammdaten und alle anderen Teilbereiche des Adminpanels
+  müssen ein- und ausgeklappt werden können.
+- **Umsetzung (PR #952):**
+  - der Zustand bleibt je Browser gespeichert;
+  - „Alle aufklappen“ und „Alle einklappen“;
+  - die Sprungnavigation öffnet das Ziel.
+
+### Operative Sicherung wird nie verschoben, Journale werden mitgesichert
+- **Vorgabe:** Die Sicherung der operativen Daten darf nicht verschoben werden.
+  Zusätzlich werden das aktuelle Einsatztagebuch und das aktuelle Geschäftsbuch
+  als Excel und CSV gesichert; die Journale werden auch extern übertragen.
+- **Umsetzung:**
+  - PR #950: Core-Sicherung samt Journalen, externe Übertragung als `journals.tar.gpg`;
+  - PR #951: die Dateisicherung läuft im Stabsbetrieb ebenfalls.
+- **Weiterhin verschoben bei aktivem Stab:** Config-, Geo- und
+  Systempaket-Sicherungen.
+
+### Anzeige-Bildschirme ohne Inaktivitäts-Abmeldung
+- **Vorgabe:** Passive Anzeige-Bildschirme werden nicht nach Inaktivität
+  abgemeldet.
+- **Umsetzung (PR #950, Config v31):**
+  - Rollen-Eigenschaft „Anzeige“, nur für Rollen ohne Schreibrecht;
+  - Stabsrollen und Admin sind ausgeschlossen.
+
+### fail2ban und Recovery-Schlüssel im Setup
+- **Vorgabe:** Das Setup muss fail2ban einrichten.
+- **Umsetzung (PR #951):**
+  - Jails `sshd`, `nginx-botsearch`, `einfo-login`, `einfo-scan`, Sperre über `ufw`;
+  - Option `--fail2ban-ignore` für Adressen, die nie gesperrt werden;
+  - Option `--backup-recovery-key` für den verschlüsselten Bootstrap.
+
+### API-Zeitpläne an den eigenen Server
+- **Anlass:** Zeitgesteuerte API-Calls am Testsystem scheiterten mit
+  ECONNREFUSED bzw. HTTP 401.
+- **Umsetzung (PR #952):** Interne Loopback-Adressen (`/api/internal/…`) gehen
+  immer an den eigenen Server, unabhängig vom eingetragenen Port.

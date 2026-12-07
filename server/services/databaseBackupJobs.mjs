@@ -54,7 +54,7 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
   // Betriebsdiagnose in BACKUP.log: Ziel, Dauer, Größe und feste Ursache – keine Pfade/Meldungstexte.
   const trace=(event,target,fields={})=>{try{log("backup",event,{phase:"database-job",role:target,...fields});}catch{}};
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","database");
-  const active=new Set(),activeTransfers=new Set();
+  const active=new Map(),activeTransfers=new Set();
   async function ensureRoot(){
     await fs.mkdir(root,{recursive:true,mode:0o700});
     const st=await fs.lstat(root);
@@ -64,11 +64,15 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
   async function save(dir,state){await writeFileAtomic(path.join(dir,"job.json"),JSON.stringify(state,null,2),"utf8",{mode:0o600});}
   async function read(id){
     const dir=jobDir(id);
+    const running=active.get(id);
     const st=await fs.lstat(dir);
     if(!st.isDirectory()||st.isSymbolicLink())throw fail("Ungültiges Sicherungsverzeichnis");
     const state=JSON.parse(await fs.readFile(path.join(dir,"job.json"),"utf8"));
     if(state.id!==id)throw fail("Ungültige Sicherungsidentität");
-    if(state.status==="running"&&!active.has(id))return {...state,status:"interrupted"};
+    // A terminal status promises that the administrative reservation is free.
+    if(active.has(id))return active.get(id);
+    // An in-flight read can still have opened the old file before atomic rename.
+    if(state.status==="running")return running??{...state,status:"interrupted"};
     if(state.external?.status==="running"&&!activeTransfers.has(id))return {...state,external:{...state.external,status:"interrupted"}};
     return state;
   }
@@ -87,7 +91,7 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
       id=randomUUID();dir=jobDir(id);
       await fs.mkdir(dir,{mode:0o700});
       const state={id,target,kind,status:"running",startedAt:new Date().toISOString()};
-      active.add(id);
+      active.set(id,state);
       await save(dir,state);
       await audit?.event({id,target,actor,action:"backup",result:"start"});
       trace("start",target);
@@ -176,11 +180,22 @@ export function createDatabaseBackupJobs({dataDir,reserve,runWorker=launchDataba
       for(const job of done.slice(keep)){if(!operational&&(await readStabStatus(DATA)).active!==false)break;await fs.rm(jobDir(job.id),{recursive:true,force:true});}
     }finally{release();}
   }
+  // Löschen der lokalen Sicherung (Anforderung 06.12.2026). Nicht während Erstellung
+  // oder externer Übertragung; nur das eigene Auftragsverzeichnis (ID-geprüft).
+  async function remove(id,actor="admin"){
+    const job=await read(id);
+    if(job.status==="running"||active.has(id))throw fail("Sicherung läuft noch");
+    if(job.external?.status==="running"||activeTransfers.has(id))throw fail("Externe Übertragung läuft");
+    await fs.rm(jobDir(id),{recursive:true,force:true});
+    await audit?.event({id,target:job.target,actor,action:"delete",result:"completed"}).catch(()=>{});
+    trace("completed",job.target,{status:200,count:0,reason:undefined,phase:"database-delete"});
+    return {ok:true,id};
+  }
   async function externalState(id,external){
     const job=await read(id);
     if(job.status!=="completed")throw fail("Sicherung nicht vollständig");
     if(external.status==="running")activeTransfers.add(id);else activeTransfers.delete(id);
     await save(jobDir(id),{...job,external});
   }
-  return {start,list,read,openDownload,openJournal,wait,rotate,externalState};
+  return {start,list,read,openDownload,openJournal,wait,rotate,externalState,remove};
 }
