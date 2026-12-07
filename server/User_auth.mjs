@@ -143,8 +143,13 @@ export function User_authMiddleware(options = {}){
   const secureCookies=options.secureCookies??(String(process.env.KANBAN_COOKIE_SECURE||"")==="1");
   const identity=options.identity??identityStore;
   return async(req,res,next)=>{
+    // Idempotent: Teil-Router (z. B. printRoutes unter /api/protocol) binden die Middleware erneut ein. Ein zweiter
+    // Lauf darf den bereits ermittelten Benutzer nicht zurücksetzen – sonst verliert der interne Postfach-Benutzer
+    // (automatischer Protokolleintrag für Mail-Antworten) seine Anmeldung und POST /api/protocol endet mit 401.
+    if(req.einfoAuthResolved===true)return next();
     const sid=readCookie(req,"User_sid");
     req.session=null;req.sessionId=null;req.sessionInfo=null;req.user=null;
+    req.einfoAuthResolved=true;
     if(!sid||!(/^[a-f0-9]{48}$/.test(sid)))return next();
     const maintenance=!!options.maintenance?.();
     if(maintenance && !options.diagnosticPath?.(req)) {

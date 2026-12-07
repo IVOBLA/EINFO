@@ -97,3 +97,21 @@ test("maintenance diagnostics retain only pre-freeze Admin authorization without
   diagnostics.clear();
   assert.equal((await invoke(token,"GET","/api/user/admin/logs/download")).res.statusCode,401);
 });
+
+test("Auth-Middleware ist idempotent: Teil-Router setzen den internen Postfach-Benutzer nicht zurück (401 bei Mail-Antwort)",async()=>{
+  let touches=0;
+  const middleware=User_authMiddleware({identity:{touchSession:async()=>{touches++;return null;}}});
+  const req={headers:{}},res={setHeader(){},status(){return this;},json(){}};
+  await middleware(req,res,()=>{});                      // globale Middleware: keine Sitzung
+  assert.equal(req.user,null);
+  req.user={id:"system-mail-S2",role:"S2",roles:["S2"]};  // interner Postfach-Benutzer (server.js)
+  let next=false;
+  await middleware(req,res,()=>{next=true;});             // erneut eingebunden, z. B. printRoutes unter /api/protocol
+  assert.equal(next,true);
+  assert.equal(req.user.id,"system-mail-S2");
+  assert.equal(touches,0);
+  // Mit Sitzungs-Cookie wird die Sitzung nur einmal berührt
+  const sid="a".repeat(48),withCookie={headers:{cookie:"User_sid="+sid}};
+  await middleware(withCookie,res,()=>{});await middleware(withCookie,res,()=>{});
+  assert.equal(touches,1);
+});

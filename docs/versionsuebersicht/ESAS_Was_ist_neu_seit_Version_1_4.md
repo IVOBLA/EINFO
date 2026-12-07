@@ -180,6 +180,9 @@ praktischer Auswirkung · *Technisch* = Änderung im Hintergrund ohne neue Bedie
   die Dateiablage übernehmen.
 * *Neu:* Mails beim Senden oder Empfangen per Schalter ins Protokoll übernehmen; Antworten auf protokollierte Mails
   werden automatisch als eingehende Meldung mit Verweis angelegt.
+* *Behoben:* Der automatische Protokolleintrag für Antworten auf protokollierte Mails scheiterte mit
+  „UNAUTHORIZED“, weil ein Teil-Router die interne Anmeldung des Postfach-Dienstes zurücksetzte. Nach
+  „Einsatz beenden“ wird eine solche Antwort weiterhin bewusst nicht ins Geschäftsbuch übernommen.
 * *Neu:* Für die Meldestelle ist einstellbar, dass Mails erst nach Bestätigung durch den LtStb versendet werden.
 * *Neu:* **Automatische Mail-Auswertung** eines separaten Eingangspostfachs (lokaler Ordner, IMAP, POP3): Eine Mail
   ist relevant, wenn der Absender erlaubt ist und die Gewichte der zutreffenden **Auswerteregeln** zusammen die
