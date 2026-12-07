@@ -128,7 +128,9 @@ export function AdminHelpLayer({ children, className = "" }) {
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return undefined;
-    const target = (e) => (e.target instanceof Element ? e.target.closest("[data-help]") : null);
+    // Die Hilfeknöpfe „?“ selbst bekommen nie eine Hoverhelp – auch nicht die des umgebenden Elements.
+    const helpOf = (node) => (node instanceof Element && !node.closest("[data-help-none]") ? node.closest("[data-help]") : null);
+    const target = (e) => helpOf(e.target);
     const inRoot = (el) => !!el && root.contains(el);
     let pending = null;
     const onOver = (e) => {
@@ -167,7 +169,7 @@ export function AdminHelpLayer({ children, className = "" }) {
     const onKey = (e) => {
       if (e.key === "Escape") { if (stateRef.current) setState(null); return; }
       if (e.key === "F1") {
-        const el = document.activeElement?.closest?.("[data-help]");
+        const el = helpOf(document.activeElement);
         if (!inRoot(el)) return;
         e.preventDefault();
         setState((s) => (s && s.el === el ? null : { el, key: el.getAttribute("data-help") }));
@@ -242,7 +244,7 @@ export function AdminPanelHelp({ helpId, title }) {
   const controls = controlsOfPanel(helpId);
   return (
     <>
-      <button ref={btnRef} type="button"
+      <button ref={btnRef} type="button" data-help-none=""
         className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-blue-300 bg-blue-50 text-xs font-bold text-blue-800 hover:bg-blue-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-blue-500"
         aria-label={`Ausführliche Hilfe: ${help.title || title || ""}`} aria-expanded={open} aria-controls={open ? dialogId : undefined}
         onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((o) => !o); }}>?</button>
