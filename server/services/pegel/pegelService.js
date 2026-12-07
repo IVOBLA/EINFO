@@ -516,7 +516,7 @@ function etbGaugeThresholds(g,metric){
 export async function readPegelEtbRuleOptions(){
   const cfg=await getPegelConfig();
   return etbGauges(cfg).map(g=>({key:String(g.id),station:String(g.stationId??g.id),
-    name:g.name,water:g.water,provider:g.source,
+    name:g.name,water:g.water,provider:g.source,point:[g.lon,g.lat],
     thresholds:Object.fromEntries(["level","flow"].map(metric=>[metric,etbGaugeThresholds(g,metric)]))}));
 }
 export async function readPegelEtbObservations(){

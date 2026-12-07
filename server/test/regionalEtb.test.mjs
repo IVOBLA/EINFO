@@ -8,6 +8,8 @@ import {evaluateRegionalChange,currentRegionalItems,regionalDescription} from ".
 import {regionalIncidentLinks,createRegionalEtbService} from "../services/regionalEtbService.mjs";
 import {validateRegionalEtbRules} from "../services/regionalEtbRules.mjs";
 import {regionalForecastWindows,weatherEtbRuleOptions,weatherEtbThreshold} from "../services/weather/weatherEtbObservations.js";
+import {classifyPegelScope,pegelScopeArea} from "../services/regionalPegelScope.mjs";
+import {readUpstreamPegelKeys} from "../services/pegel/pegelAreas.js";
 import {sqlEtbFixture} from "./fixtures/etbSql.mjs";
 
 const now=Date.parse("2026-12-07T10:00:00Z");
@@ -76,6 +78,84 @@ test("configured and optional thresholds apply together; zero deltas are disable
   assert.deepEqual(third.changes,[]);
   assert.equal(evalAt({metrics:[{...gauge,value:121,observedAt:iso(now+3)}]},third.last,now+3,p).changes[0].kind,"worse");
   assert.deepEqual(evalAt({metrics:[{...gauge,value:110}]},null,now,{...p,rules:[{...p.rules[0],useConfigured:false}]}).changes,[]);
+});
+
+test("scope selects scenario rectangle, falls back to weather and includes only verified upstream keys",async()=>{
+  const bbox=[14,46,15,47],weather=[13,45,16,48];
+  const stations=[{key:"local",point:[14.5,46.5]},{key:"up",point:[13.9,46.5]},
+    {key:"unrelated",point:[15.1,46.5]},{key:"unknown"},{key:"local",point:[14.5,46.5]}];
+  const area=pegelScopeArea({active:true,details:{bbox}},weather);
+  assert.deepEqual(area,{bbox,source:"scenario"});
+  assert.deepEqual(pegelScopeArea({active:false,details:{bbox}},weather),{bbox:weather,source:"weather"});
+  let calls=0;
+  const got=await classifyPegelScope(stations,area,async(b,rows)=>{
+    calls++;assert.deepEqual(b,bbox);assert.deepEqual(rows.map(s=>s.key),["up","unrelated"]);
+    return {available:true,keys:["up"]};
+  });
+  assert.equal(calls,1);
+  assert.deepEqual(got.stations,{local:"area",up:"upstream",unrelated:"outside",unknown:"outside"});
+  const unavailable=await classifyPegelScope(stations,area,async()=>{throw Error("Geo not available");});
+  assert.equal(unavailable.upstreamAvailable,false);
+  assert.deepEqual(unavailable.stations,{local:"area",up:"outside",unrelated:"outside",unknown:"outside"});
+  const noArea=await classifyPegelScope(stations,pegelScopeArea({},null),async()=>assert.fail("no area"));
+  assert.ok(Object.values(noArea.stations).every(s=>s==="outside"));
+});
+
+test("Geo scope uses a single batch, excludes same-target basins and fails closed",async()=>{
+  const bbox=[14,46,15,47],stations=[{key:"up",point:[13.9,46.5]}];let calls=0;
+  const got=await readUpstreamPegelKeys(bbox,stations,{pool:{query:async(sql,args)=>{
+    calls++;assert.match(sql,/hydro_upstream_ids/);assert.match(sql,/NOT EXISTS/);
+    assert.deepEqual(args.slice(0,4),bbox);
+    assert.deepEqual(JSON.parse(args[4]),[{id:"up",lon:13.9,lat:46.5}]);
+    return {rows:[{available:true,keys:["up"]}]};
+  }}});
+  assert.equal(calls,1);assert.deepEqual(got,{available:true,keys:["up"]});
+  assert.deepEqual(await readUpstreamPegelKeys(bbox,stations,{pool:{query:async()=>{throw Error("unavailable");}}}),
+    {available:false,keys:[]});
+});
+
+test("all automatic pegels criteria share scope; explicit single station remains selectable",()=>{
+  const make=(mode,station="")=>validateRegionalEtbRules({...policy,rules:[{...rule,station,trend:true,pegelScope:mode}]});
+  const bbox=[14,46,15,47],pegelScope={bbox,stations:{local:"area",up:"upstream",other:"outside"}};
+  const rows=["local","up","other"].map(key=>({source:"pegel",metric:"level",key,station:key,provider:"test",name:key,unit:"cm",
+    value:101,thresholds:[100],observedAt:iso(now),trend:{direction:"steigend"}}));
+  for(const [mode,expected,station] of [["area",["local"]],["upstream",["local","up"]],["configured",["local","up","other"]],["station",["other"],"other"]]){
+    const p=make(mode,station);
+    const input={metrics:rows,pegelScope};
+    assert.deepEqual(evalAt(input,null,now,p).changes.map(c=>c.after.key),expected);
+    const low=rows.map(row=>({...row,value:10,thresholds:[]}));
+    assert.deepEqual(evalAt({...input,metrics:low},null,now,p).changes.map(c=>c.after.key),expected);
+    const deltaPolicy={...p,rules:p.rules.map(r=>({...r,absolute:5,trend:false}))};
+    const stable=low.map(row=>({...row,trend:null}));
+    const initial=evalAt({...input,metrics:stable},null,now,deltaPolicy);
+    assert.deepEqual(initial.changes,[]);
+    assert.deepEqual(evalAt({...input,metrics:stable.map(row=>({...row,value:20,observedAt:iso(now+1)}))},initial.last,now+1,deltaPolicy).changes.map(c=>c.after.key),expected);
+    assert.deepEqual(evalAt({...input,metrics:low.map(row=>({...row,observedAt:iso(now-3600001)}))},null,now,p).changes,[]);
+  }
+  assert.deepEqual(evalAt({metrics:rows},null,now,make("upstream")).changes,[]);
+  assert.equal(validateRegionalEtbRules({...policy,rules:[{...rule,station:""}]}).rules[0].pegelScope,"upstream");
+  assert.equal(policy.rules[0].pegelScope,"station");
+  assert.throws(()=>make("station"),/Ungültige/);
+  assert.throws(()=>make("area","other"),/Ungültige/);
+});
+
+test("worker uses active scenario for automatic scope, manual capture remains independent of rules",async t=>{
+  const dir=await fs.mkdtemp(path.join(os.tmpdir(),"pegel-scope-"));t.after(()=>fs.rm(dir,{recursive:true,force:true}));
+  const bbox=[14,46,15,47],state={active:true,scenario_id:"s",generation:randomUUID(),details:{bbox}};
+  const gauges=[{key:"local",point:[14.5,46.5]},{key:"up",point:[13.9,46.5]},{key:"outside",point:[15.1,46.5]}]
+    .map(row=>({...row,source:"pegel",metric:"level",value:110,unit:"cm",thresholds:[100],provider:"test",name:row.key,observedAt:iso(Date.now())}));
+  const events=[];
+  const worker=createRegionalEtbService({dataDir:dir,readState:async()=>state,readBoard:async()=>({columns:{}}),
+    readWeather:async()=>({warnings:null,metrics:[],places:[],bbox:[13,45,16,48]}),readPegel:async()=>gauges,
+    readRules:async()=>validateRegionalEtbRules({...policy,rules:[{...rule,station:"",trend:true}]}),
+    readUpstream:async(b,rows)=>{assert.deepEqual(b,bbox);assert.deepEqual(rows.map(r=>r.key),["up","outside"]);return {available:true,keys:["up"]};},
+    publish:async(_scope,batch)=>{events.push(...batch);return batch.length;}});
+  assert.equal(await worker.sync(),2);
+  assert.deepEqual(events.map(e=>e.regional.after.key),["local","up"]);
+  assert.match(events[1].information,/oberliegendes Teileinzugsgebiet/);
+  assert.deepEqual(events[1].regional.pegelArea,{bbox,source:"scenario"});
+  assert.equal(await worker.sync(),0);
+  assert.equal((await worker.list({id:"s",generation:state.generation})).length,3);
 });
 
 test("gauge thresholds use hysteresis, while identical samples and other stations are ignored",()=>{

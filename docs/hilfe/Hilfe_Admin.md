@@ -640,7 +640,7 @@ Bedienelemente:
 
 **Voraussetzungen:** Wetter/Pegel eingerichtet für die regionalen Regeln. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern. Absolute/relative Änderung 0 deaktiviert das Kriterium. Bei Wechsel der Messgröße werden Grenzwert, absolute Änderung und Hysterese für die neue Messgröße zurückgesetzt. Pegel aus der Liste wählen; Standardeinstellungen wiederherstellen lädt die Standardregeln erst lokal, Speichern übernimmt sie. Einsatzstellen-Ereignisse (angelegt, Status, Einheiten) sind getrennt nach Kachelart einstellbar: Einsatz, Abschnitt und Freier Bereich.
+**Einrichtung:** Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern. Absolute/relative Änderung 0 deaktiviert das Kriterium. Bei Wechsel der Messgröße werden Grenzwert, absolute Änderung und Hysterese für die neue Messgröße zurückgesetzt. Pegel-Geltungsbereich je Regel festlegen: Einsatzgebiet, Einsatzgebiet und relevante Zuflüsse (Standard), konfiguriertes Pegelgebiet oder Einzelner Pegel. Bei fehlender aktiver Einsatz-BBox gilt das Wettergebiet; Oberlieger werden aus verfügbaren gerichteten Hydro-Teileinzugsgebieten bestimmt. Ohne Nachweis werden nur lokale Pegel berücksichtigt. Standardeinstellungen wiederherstellen lädt die Standardregeln erst lokal, Speichern übernimmt sie. Einsatzstellen-Ereignisse (angelegt, Status, Einheiten) sind getrennt nach Kachelart einstellbar: Einsatz, Abschnitt und Freier Bereich.
 
 **Auswirkungen:** Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge. Beispiel: Einsätze als Vorschlag, Abschnitte und freie Bereiche „Nicht übernehmen“ – dann erscheinen nur echte Einsätze im Vorschlagseingang.
 
@@ -669,8 +669,9 @@ Bedienelemente:
 | Relative Änderung | Vorschlag, wenn sich der Wert um mindestens diesen Prozentsatz ändert. 0 = deaktiviert. | Bereich: ≥ 0 % |
 | Hysterese | Abstand unter (bzw. über) dem Schwellwert, der erst unterschritten werden muss, bevor erneut ein Vorschlag entsteht. Verhindert ständige Vorschläge bei schwankenden Werten. | Bereich: ≥ 0 |
 | Bestehende Schwellwerte nutzen | Übernimmt die aktuell konfigurierten Wetter- beziehungsweise pegelbezogenen Schwellwerte zusätzlich zu einem optionalen individuellen Grenzwert. Fehlende Werte werden angezeigt. | – |
-| Pegel | Optional aus den verfügbaren Messstationen wählen. Alle Pegel = alle passenden Messstationen. Ein derzeit nicht verfügbarer gespeicherter Pegel bleibt ausgewählt. | – |
-| Pegeltrend auswerten | Berücksichtigt steigenden/fallenden Trend des Pegels zusätzlich zum Wert. | – |
+| Räumlicher Geltungsbereich | Beschränkt automatische Pegelvorschläge (Schwellwert, Änderung und Trend) auf das aktive Einsatzrechteck, dieses plus nachgewiesene Oberlieger, das konfigurierte Pegelgebiet oder einen ausgewählten Pegel. Ohne Einsatzrechteck gilt das Wettergebiet; ohne Geodaten keine zusätzlichen Oberlieger. | Standard: Einsatzgebiet und relevante Zuflüsse |
+| Pegel | Bei „Einzelner Pegel“ verpflichtend aus den verfügbaren Messstationen wählen. Ein derzeit nicht verfügbarer gespeicherter Pegel bleibt ausgewählt. | Abhängig von: Nur bei Geltungsbereich Einzelner Pegel |
+| Pegeltrend auswerten | Berücksichtigt steigenden/fallenden Trend des Pegels zusätzlich zum Wert, ausschließlich für den ausgewählten räumlichen Geltungsbereich. | – |
 | Regel entfernen | Entfernt die Bewertungsregel. | – |
 | Bewertungsregel hinzufügen | Fügt eine neue Wetter-/Pegelregel hinzu. | – |
 | Einsatztyp | Einsatzart, deren Verknüpfung mit regionalen ETB-Vorschlägen eingeschränkt wird. Ohne Zuordnung bleiben alle räumlich passenden Einsatzstellen berücksichtigt. | – |

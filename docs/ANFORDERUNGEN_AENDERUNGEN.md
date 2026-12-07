@@ -19,6 +19,17 @@ Datenmodell).
 
 ## 07.12.2026
 
+### Räumliche Begrenzung automatischer Pegelvorschläge
+
+- **Vorgabe:** Pegeltrends und Grenzwertüberschreitungen nach räumlichem Geltungsbereich bewerten.
+- **Umsetzung:** Je Regel Einsatzgebiet, Einsatzgebiet und relevante Zuflüsse (Standard), konfiguriertes
+  Pegelgebiet oder Einzelpegel. Einsatzrechteck aus dem aktiven Stab, ersatzweise Wetterrechteck;
+  Oberlieger nur mit gerichtetem PostGIS-Nachweis aus den verfügbaren geladenen Pegeln.
+  Fehlen Geodaten, nur lokale Pegel; ohne Rechteck keine gebietsbezogenen automatischen Vorschläge.
+  Bisherige Einzelpegel bleiben erhalten. Bestehende Regeln ohne Angabe des Geltungsbereichs
+  verwenden bei „Alle Pegel“ den neuen Standard; keine Schema-Migration. Manuelle Übernahmen,
+  Wetterauswertung, Karte und Pegelabruf bleiben unverändert.
+
 ### ETB-Regelwerk: verständliche Wetter- und Pegelregeln
 
 - **Vorgabe:** Verwendete Schwellwerte und Maßeinheiten anzeigen, sinnvolle Hysterese vorbelegen,

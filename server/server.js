@@ -1,3 +1,5 @@
+import {classifyPegelScope,pegelScopeArea} from "./services/regionalPegelScope.mjs";
+import {readUpstreamPegelKeys} from "./services/pegel/pegelAreas.js";
 import {getWeatherConfig} from "./services/weather/weatherConfig.js";
 import {createRegionalEtbService} from "./services/regionalEtbService.mjs";
 import {regionalEtbRules} from "./services/regionalEtbRules.mjs";
@@ -1082,15 +1084,19 @@ const regionalEtb=createRegionalEtbService({
   },{readOnly:true}),
   readWeather:readWeatherEtbObservations,readPegel:readPegelEtbObservations,readRules:regionalEtbRules.get,
   publish:operationalDomain.etb.publishRegional,
+  readConfiguredArea:async()=>(await getWeatherConfig()).area.bbox,readUpstream:readUpstreamPegelKeys,
 });
 app.use("/api/protokolle", journalDownloadsRouter({ dataDir: DATA_DIR, etb:etbAutomation, regionalEtb, getFiles:()=>filesService, domain:operationalDomain }));
 app.use("/api/admin/etb-rules",etbRulesRouter(etbAutomation,regionalEtbRules,async()=>{
-  const [defaults,weather,stations]=await Promise.allSettled([
-    regionalEtbRules.defaults(),getWeatherConfig().then(weatherEtbRuleOptions),readPegelEtbRuleOptions()
+  const [defaults,weather,stations,state]=await Promise.allSettled([
+    regionalEtbRules.defaults(),getWeatherConfig(),readPegelEtbRuleOptions(),operationalDomain.lifecycle.read()
   ]);
+  const cfg=weather.status==="fulfilled"?weather.value:null;
+  const gauges=stations.status==="fulfilled"?stations.value:null;
+  const area=state.status==="fulfilled"?pegelScopeArea(state.value,cfg?.area.bbox):{bbox:null,source:null};
+  const pegScope=gauges?await classifyPegelScope(gauges,area,readUpstreamPegelKeys):null;
   return {defaults:defaults.status==="fulfilled"?defaults.value:null,
-    weather:weather.status==="fulfilled"?weather.value:null,
-    stations:stations.status==="fulfilled"?stations.value:null};
+    weather:cfg?weatherEtbRuleOptions(cfg):null,stations:gauges,pegelScope:pegScope};
 }));
 // Source journals act as a durable event stream. Coalesce notifications and
 // retry after restart / DB outage without ever bypassing the restore gate.

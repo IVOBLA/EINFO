@@ -11,6 +11,8 @@ const metricLabels={precip1h:"Niederschlag 1 h",precip24h:"Niederschlag 24 h",te
 const units={precip1h:"mm",precip24h:"mm",precipMax:"mm",precip3h:"mm",precip48h:"mm",
   temp:"°C",wind:"km/h",gustMax:"km/h",level:"cm",flow:"m³/s"};
 const defaultHysteresis=metric=>metric==="precip3h"||metric==="precip1h"?3:["precip24h","precip48h","precipMax","wind","gustMax","level"].includes(metric)?5:0;
+const scopeLabels={area:"Einsatzgebiet",upstream:"Einsatzgebiet und relevante Zuflüsse",configured:"Konfiguriertes Pegelgebiet",station:"Einzelner Pegel"};
+const scopeFor=rule=>rule.pegelScope??(rule.station?"station":"upstream");
 const stationLabel=s=>[s.name,s.water,s.provider].filter(Boolean).join(" · ")||s.key;
 const fmt=(n,unit)=>Number(n).toLocaleString("de-AT",{maximumFractionDigits:20})+" "+unit;
 const newRule=()=>({id:"regel-"+crypto.randomUUID().slice(0,8),source:"measured",metric:"precip1h",risk:"higher",
@@ -20,13 +22,26 @@ function ThresholdPreview({rule,options}){
   const unit=units[rule.metric],extra=rule.threshold!==null?fmt(rule.threshold,unit):null;
   const configured=options?.weather?.[rule.source+"."+rule.metric];
   const stations=options?.stations;
-  const matches=stations?.filter(s=>!rule.station||rule.station===s.key||rule.station===s.station);
+  const mode=scopeFor(rule),geography=options?.pegelScope;
+  const matches=stations?.filter(s=>{
+    if(mode==="station")return !!rule.station&&(rule.station===s.key||rule.station===s.station);
+    if(mode==="configured")return true;
+    const relation=geography?.stations?.[s.key];
+    return relation==="area"||(mode==="upstream"&&relation==="upstream");
+  });
   return <div className="col-span-full rounded bg-slate-50 p-2 text-sm">
     <div className="font-medium">Verwendete Schwellwerte {unit&&"("+unit+")"}</div>
+    {rule.source==="pegel"&&<div className="text-xs text-gray-700 mb-1">
+      {scopeLabels[mode]} · {matches?.length??"–"} verfügbare Pegel
+      {["area","upstream"].includes(mode)&&<div>
+        {geography?.source==="scenario"?"Gebiet aus der Meldestelle":geography?.source==="weather"?"Wettergebiet als Ersatz (kein aktives Einsatzgebiet festgelegt)":"Kein Einsatz- oder Wettergebiet verfügbar."}
+        {mode==="upstream"&&geography?.upstreamAvailable===false&&" · Oberlieger nicht ermittelbar; nur Pegel im Gebiet."}
+      </div>}
+    </div>}
     {!rule.useConfigured?<div>Bestehende Schwellwerte: deaktiviert</div>:rule.source==="pegel"?
       stations==null?<div>Pegelschwellwerte nicht verfügbar.</div>:!matches.length?<div>Keine passende Messstation verfügbar.</div>:
       <div className="max-h-40 overflow-y-auto space-y-1">
-        {matches.map(s=><div key={s.key}>{stationLabel(s)}: {s.thresholds[rule.metric]?.length?
+        {matches.map(s=><div key={s.key}>{stationLabel(s)}{["area","upstream"].includes(mode)&&geography?.stations?.[s.key]==="upstream"?" (flussaufwärts)":""}: {s.thresholds[rule.metric]?.length?
           s.thresholds[rule.metric].map(n=>fmt(n,unit)).join(", "):"kein Grenzwert für diesen Parameter"}</div>)}
       </div>:
       options?.weather==null?<div>Wetterschwellwerte nicht verfügbar.</div>:
@@ -62,6 +77,9 @@ export default function RegionalEtbRulesAdmin({locked}){
   }
   const changeMetric=(index,metric,changes={})=>rulePatch(index,{...changes,metric,threshold:null,absolute:0,hysteresis:defaultHysteresis(metric)});
   async function save(){
+    if(settings.rules.some(rule=>rule.source==="pegel"&&scopeFor(rule)==="station"&&!rule.station)){
+      setMessage("Für jede Regel mit „Einzelner Pegel“ bitte eine Messstation auswählen.");return;
+    }
     setBusy(true);setMessage("");
     try{
       const response=await fetch(endpoint,{method:"PUT",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify(settings)});
@@ -80,7 +98,8 @@ export default function RegionalEtbRulesAdmin({locked}){
         onChange={event=>patch({maxAgeMinutes:Number(event.target.value)})}/></label>
       {settings.rules.map((rule,index)=><fieldset key={rule.id} className="grid gap-2 rounded border p-2 md:grid-cols-3">
         <legend>{rule.id}</legend>
-        <label>Quelle <select data-help="etb-rules.source" value={rule.source} onChange={event=>changeMetric(index,sources[event.target.value][0],{source:event.target.value,station:"",trend:false})}>
+        <label>Quelle <select data-help="etb-rules.source" value={rule.source} onChange={event=>changeMetric(index,sources[event.target.value][0],{source:event.target.value,station:"",
+          trend:event.target.value==="pegel",pegelScope:event.target.value==="pegel"?"upstream":undefined})}>
           {Object.keys(sources).map(source=><option key={source} value={source}>{sourceLabels[source]}</option>)}
         </select></label>
         <label>Parameter <select data-help="etb-rules.metric" value={rule.metric} onChange={event=>changeMetric(index,event.target.value)}>
@@ -96,12 +115,16 @@ export default function RegionalEtbRulesAdmin({locked}){
         )}
         <label><input data-help="etb-rules.useConfigured" type="checkbox" checked={rule.useConfigured} onChange={event=>rulePatch(index,{useConfigured:event.target.checked})}/> Bestehende Schwellwerte nutzen</label>
         {rule.source==="pegel"&&<>
-          <label>Pegel (optional) <select data-help="etb-rules.station" className="rounded border p-1 max-w-full" value={rule.station} onChange={event=>rulePatch(index,{station:event.target.value})}>
-            <option value="">Alle Pegel</option>
+          <label>Räumlicher Geltungsbereich <select data-help="etb-rules.pegelScope" className="rounded border p-1 max-w-full" value={scopeFor(rule)}
+            onChange={event=>rulePatch(index,{pegelScope:event.target.value,station:event.target.value==="station"?rule.station:""})}>
+            {Object.entries(scopeLabels).map(([key,label])=><option value={key} key={key}>{label}</option>)}
+          </select></label>
+          {scopeFor(rule)==="station"&&<label>Pegel <select data-help="etb-rules.station" className="rounded border p-1 max-w-full" value={rule.station} onChange={event=>rulePatch(index,{station:event.target.value})}>
+            <option value="">Pegel auswählen …</option>
             {rule.station&&!options?.stations?.some(s=>s.key===rule.station)&&
               <option value={rule.station}>{options?.stations?.filter(s=>s.station===rule.station).map(stationLabel).join(" / ")||"Gespeicherter Pegel (derzeit nicht verfügbar): "+rule.station}</option>}
             {(options?.stations||[]).map(s=><option value={s.key} key={s.key}>{stationLabel(s)} ({s.key})</option>)}
-          </select></label>
+          </select></label>}
           <label><input data-help="etb-rules.trend" type="checkbox" checked={rule.trend} onChange={event=>rulePatch(index,{trend:event.target.checked})}/> Pegeltrend auswerten</label>
         </>}
         <ThresholdPreview rule={rule} options={options}/>

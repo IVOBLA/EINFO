@@ -137,3 +137,15 @@ funktionierende Variante steht im Status je Quelle unter `variant`.
 
 Schnittstellen (angemeldet): `/api/pegel/status`, `/gauges` (GeoJSON), `/summary`; Admin: `/raw[?source=]`,
 `POST /refresh`, `GET/PUT /admin/source` (Body `{ "source": "name" | ["name", …] }` oder `{ "reset": true }`).
+
+
+## Räumliche Begrenzung der automatischen ETB-Pegelvorschläge
+
+Im ETB-Regelwerk kann je Regel (Wasserstand/Abfluss) das Einsatzgebiet, das Einsatzgebiet
+mit nachgewiesenen Oberliegern (Standard), das gesamte konfigurierte Pegelgebiet oder
+ein einzelner Pegel gewählt werden. Die Auswahl verändert weder den Pegelabruf noch Lagekarte
+oder KI-Daten. Geografische Grundlage ist das aktive Einsatzrechteck aus der Meldestelle,
+ersatzweise das Wetterrechteck. PostGIS ordnet außerhalb liegende geladene Pegel gerichteten
+Teileinzugsgebieten oberhalb von Zielgebieten zu; innerhalb desselben Teileinzugsgebiets
+ist die Fließreihenfolge nicht nachweisbar. Fehlende Geodaten führen zu einer lokalen Auswertung,
+nicht zur Erweiterung auf alle Pegel. Siehe [ETB-WETTER-PEGEL.md](ETB-WETTER-PEGEL.md).

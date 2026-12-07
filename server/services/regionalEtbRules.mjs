@@ -1,3 +1,4 @@
+import {PEGEL_SCOPES,pegelRuleScope} from "./regionalPegelScope.mjs";
 import {createConfigModuleStore} from "./configModuleStore.mjs";
 
 export const regionalParameters = Object.freeze({
@@ -24,7 +25,10 @@ export function validateRegionalEtbRules(raw) {
         rule.station.length > 200 || (rule.station && rule.source !== "pegel")) throw invalid();
     ids.add(rule.id);
     const {id,source,metric,risk,absolute,relative,hysteresis,threshold,useConfigured,trend,station} = rule;
-    return {id,source,metric,risk,absolute,relative,hysteresis,threshold,useConfigured,trend,station};
+    const pegelScope=source==="pegel"?pegelRuleScope(rule):null;
+    if(source==="pegel"&&(!PEGEL_SCOPES.includes(pegelScope)||(pegelScope==="station")!==!!station.trim()) ||
+      source!=="pegel"&&rule.pegelScope!=null)throw invalid();
+    return {id,source,metric,risk,absolute,relative,hysteresis,threshold,useConfigured,trend,station,...(pegelScope?{pegelScope}:{})};
   });
   const incidentTypes = raw.incidentTypes.map(item => {
     if (!item || typeof item.type !== "string" || !item.type.trim() || item.type.length > 160 ||
