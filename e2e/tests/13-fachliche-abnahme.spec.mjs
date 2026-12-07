@@ -233,6 +233,7 @@ test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäfts
     // Eine Zeile pro Sicherung in der Admin-Oberfläche; lokales Löschen auch im Stabsbetrieb.
     await admin.page.goto("/user-admin");
     await admin.page.getByRole("button", { name: "Sicherung & Wartung" }).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
     const row = admin.page.locator('tr[data-job-id="' + job.id + '"]');
     await expect(row, "eine Tabellenzeile je Sicherung").toHaveCount(1, { timeout: 30_000 });
     await expect(row.getByRole("link", { name: "Download" })).toBeVisible();
