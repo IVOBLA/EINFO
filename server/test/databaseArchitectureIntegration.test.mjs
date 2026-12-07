@@ -1685,6 +1685,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         direction:"intern",eventTime:regionalEvent.eventTime},etbUser,lastScope);
       const stored=(await sqlEtb.list()).entries.find(row=>row.id===accepted.id);
       assert.equal(stored.regional.after.value,123);
+      await assert.rejects(transaction(c=>c.query("UPDATE public.einfo_etb SET request_payload='{}' WHERE id=$1",[accepted.id])),
+        {code:"23514"});
       await scenarios.end({...lastScope,actor,etbPolicy});
       await transaction(async c=>{
         const rows=(await c.query("SELECT nr,lifecycle_key,source_mode FROM public.einfo_etb ORDER BY nr")).rows;

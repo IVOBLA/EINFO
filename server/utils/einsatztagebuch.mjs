@@ -4,7 +4,7 @@ import {createOperationalScenarios} from "../services/operationalScenarios.mjs";
 import {createOperationalIncidents} from "../services/operationalIncidents.mjs";
 import {createOperationalProtocol} from "../services/operationalProtocol.mjs";
 import {projectOperationalCard} from "../services/operationalBoardProjection.mjs";
-import {etbFields,syncOperationalEtbInTransaction} from "../services/operationalEtbRepository.mjs";
+import {etbFields,findRegionalEtbEntry,syncOperationalEtbInTransaction} from "../services/operationalEtbRepository.mjs";
 import { ETB_RULES, validateRules, eventInActiveWindow, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
 import { randomUUID } from "node:crypto";
 
@@ -365,8 +365,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
     const notes=str(body.notes,9000,"Beurteilung und Maßnahmen");
     const key="regional-manual:"+id;
     const replay=async(db,context)=>{
-      const row=(await db.query(`SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 AND source_key=$2`,
-        [context.scenarioId,key])).rows[0];
+      const row=await findRegionalEtbEntry(db,context.scenarioId,key);
       if(!row)return null;
       if(row.actor_id!==String(user.id)||row.request_payload?.selection!==body.selection||row.notes!==notes)
         throw fail("Übernahmeauftrag bereits vergeben",409);

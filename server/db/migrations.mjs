@@ -110,6 +110,10 @@ export function migrationsForRole(role) {
     version:19, description:"Board reset like a fresh installation",
     async up(client){await client.query(await readFile(new URL("./migrations/core-019.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:20, description:"Immutable linkage for confirmed regional ETB observations",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-020.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

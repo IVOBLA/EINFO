@@ -101,8 +101,12 @@ export function createOperationalEtbPublisher({scenarios}){
     const sources=structuredClone(events);
     return scenarios.withActive(scope,async({client,scenario})=>{
       const start=Date.parse(scenario.started_at);
-      if(sources.some(event=>event.scenarioId!==scope.id||event.generation!==scope.generation||
-          !event.key.startsWith("regional:")||!event.regional||Date.parse(event.eventTime)<start))
+      const now=Date.now();
+      if(!Number.isFinite(start)||sources.some(event=>{
+        const at=Date.parse(event.eventTime);
+        return event.scenarioId!==scope.id||event.generation!==scope.generation||
+          !event.key.startsWith("regional:")||!event.regional||!Number.isFinite(at)||at<start||at>now;
+      }))
         throw Object.assign(Error("Ungültige Wetter- oder Pegelquelle"),{status:409});
       await client.query("SELECT pg_advisory_xact_lock(71356,31)");
       const policy=Object.fromEntries(sources.map(event=>[event.rule,"proposal"]));
@@ -121,4 +125,10 @@ export async function discardUnconfirmedRegionalEtb(client,scenarioId){
   await client.query(`UPDATE public.einfo_etb_candidates
     SET status='ignored',payload=payload-'regional'-'information'
     WHERE scenario_id=$1 AND status='pending' AND payload ? 'regional'`,[scenarioId]);
+}
+
+
+export async function findRegionalEtbEntry(client,scenarioId,sourceKey){
+  return (await client.query(`SELECT ${etbFields} FROM public.einfo_etb
+    WHERE scenario_id=$1 AND source_key=$2`,[scenarioId,sourceKey])).rows[0];
 }
