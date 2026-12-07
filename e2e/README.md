@@ -120,6 +120,15 @@ sudo bash script/loadtest.sh
    Für `active` ist ein laufender Übungsstab erforderlich. Für `idle` ist ein
    entsprechend benannter Arbeitsbereich im Normalbetrieb erforderlich. Ein
    beendeter Stab kann keine Meldungen und Aufgaben mehr annehmen.
+   Der vorhandene Stabsstart-Endpunkt `POST /api/protocol/stab/hochfahren`
+   akzeptiert `exercise: true` im JSON-Auftrag. Er verlangt eine autorisierte
+   Stabsleitung, `X-EINFO-Operational-Scope` aus `GET /api/operational/status`
+   und eine neue UUID als `X-EINFO-Lifecycle-Request`. Da der reguläre
+   Stabsstart den bisherigen Arbeitsbereich archiviert, diesen Schritt nur
+   kontrolliert in der vom Betreiber vorgesehenen Vorbereitung ausführen.
+   Den Titel eines vorbereiteten Normalbetriebs setzt die Stabsleitung über
+   `PUT /api/admin/filtering-rules/scenario` mit Scope und `einsatztitel`.
+   Der Runner selbst startet oder beendet keinen Stab.
 2. Dedizierte vorhandene Testkonten für ADMIN, MS, LTSTB und S1 bis S6
    verwenden. Benutzernamen beginnen mit `lasttest-`, Anzeigenamen mit
    `Lasttest `. In der Datei `/etc/einfo/loadtest-credentials.json` stehen sie
@@ -161,7 +170,7 @@ Browser-Zugriffe werden zusätzlich erfasst.
 den vorbereiteten Stabszustand. Die bisherigen Optionen `--backup-internal`,
 `--backup-external` und `--backup-both` wählen das Großeinsatzprofil.
 Ein externer Einzelfall überträgt eine bestehende erfolgreiche Core-Sicherung
-mit Journalbeilagen. Der kombinierte Fall erzeugt zuerst einen neuen Core-Dump
+mit Journalbeilagen, für die keine abgeschlossene manuelle Übertragung vorliegt. Der kombinierte Fall erzeugt zuerst einen neuen Core-Dump
 und überträgt diesen. Bestehende automatische Aufträge können zeitgleich
 laufen. Die Matrix `--backup-matrix` bietet alle 16 Kombinationen und fragt
 vor jedem Lauf den dafür vorbereiteten Arbeitsbereich ab. Siehe die jeweils

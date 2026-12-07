@@ -52,6 +52,7 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
   const ownedMessages = new Set(), ownedIncidents = new Set(), ownedTasks = new Set();
   const endpointStats = new Map();
   let measuring = false;
+  const browserRequests = new Map(), requestIntervals = [];
   const safeError = (error, operation) => ({
     operation,
     status: error instanceof HttpError ? error.status : null,
@@ -65,6 +66,17 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
     const {integrityErrors, ...summary} = result;
     saveTargetReport("realistic-report", {...summary, integrityErrors: integrityErrors.map(error =>
       String(error).split(":")[0].replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, "[ID]").slice(0, 100))});
+  };
+  const recordRequest = (method, url, outcome, elapsed) => {
+    const key = method.toUpperCase() + " " + url.split("?")[0]
+      .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/gi, ":id")
+      .replace(/\/\d+(?=\/|$)/g, "/:nr")
+      .replace(/(\/print\/file\/).+$/, "$1:file");
+    if (!endpointStats.has(key)) endpointStats.set(key, {times: [], outcomes: {}});
+    const stat = endpointStats.get(key);
+    stat.times.push(elapsed);
+    requestIntervals.push({key, at: Date.now() - elapsed, elapsed});
+    stat.outcomes[outcome] = (stat.outcomes[outcome] || 0) + 1;
   };
   const makeApi = (raw) => {
     const wrap = method => async (url, options = {}) => {
@@ -88,8 +100,6 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
             incident && !ownedIncidents.has(incident[1]) || task && !ownedTasks.has(task[1]))
           throw Error("Fremde Entität für Schreibzugriff");
       }
-      const key = method.toUpperCase() + " " + url.split("?")[0]
-        .replace(/\b[0-9a-f]{8}-[0-9a-f-]{27}\b/gi, ":id").replace(/\/\d+(?=\/|$)/g, "/:nr");
       const at = now();
       let outcome = "transport";
       try {
@@ -100,12 +110,7 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
         if (/timeout/i.test(error.name + " " + error.message)) outcome = "timeout";
         throw error;
       } finally {
-        if (measuring) {
-          if (!endpointStats.has(key)) endpointStats.set(key, {times: [], outcomes: {}});
-          const stat = endpointStats.get(key);
-          stat.times.push(now() - at);
-          stat.outcomes[outcome] = (stat.outcomes[outcome] || 0) + 1;
-        }
+        if (measuring) recordRequest(method, url, outcome, now() - at);
       }
     };
     return {get: wrap("get"), post: wrap("post"), put: wrap("put"), dispose: () => raw.dispose()};
@@ -267,10 +272,15 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
         ...await protocolOptions(ms,nr,{recipients:["S2"],data:{nr}}),timeout:60000
       }), "PDF-Druck " + nr);
       const printed=await response.json();await response.dispose();
-      if (!printed.file) throw new Error("PDF-Dateiname fehlt");
+      if (!printed.file || !printed.fileUrl?.startsWith("/api/protocol/" + nr + "/print/file/"))
+        throw new Error("PDF-Beleg fehlt");
+      const pdf = await isOk(await ms.get(printed.fileUrl), "PDF-Download");
+      try { expect((await pdf.body()).subarray(0, 5).toString("ascii")).toBe("%PDF-"); }
+      finally { await pdf.dispose(); }
       expectedProtocolActions.push({ nr, action: "print" });
     } else if (slot < 62) {
-      return await operateRead(general, "protocol_read");
+      return await operateRead(sessions.find(s => s.role !== "MS" && s.api === general)?.api ??
+        sessions.find(s => s.role === "LTSTB").api, "protocol_read");
     } else if (slot < 67) {
       name = "task_create";
       await createTask(role);
@@ -478,6 +488,18 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
     expect.soft(result.concurrentPostP95Ms).toBeLessThan(1500);
     for(const viewer of viewers){
       const stats=result.websocket[viewer.key]={opened:0,closed:0,changes:0,lastChange:null};
+      viewer.page.on("requestfinished", req => {
+        if (!measuring || new URL(req.url()).origin !== target.url) return;
+        const endpoint = new URL(req.url()).pathname;
+        if (!endpoint.startsWith("/api/")) return;
+        browserRequests.set(viewer.key, (browserRequests.get(viewer.key) || 0) + 1);
+        const timing = req.timing();
+        if (timing.responseEnd < 0) return;
+        void req.response().then(response => {
+          if (response) recordRequest(req.method(), endpoint, String(response.status()), timing.responseEnd);
+          if (response?.status() === 401) result.errors.push({operation: "Browser " + viewer.key, kind: "session", status: 401});
+        }).catch(() => {});
+      });
       viewer.page.on("websocket",socket=>{
         if(!socket.url().includes("/socket.io/"))return;
         stats.opened++;
@@ -615,6 +637,10 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
     // und Backup-Probes müssen bis zum tatsächlichen Ende aktiv bleiben.
     while(Date.now()<end)await sleep(Math.min(1000,end-Date.now()));
     result.actualDurationSeconds=Math.floor((Date.now()-started)/1000);
+    measuring = false;
+    result.browserRequestsPerSecond = Object.fromEntries(viewers.map(viewer =>
+      [viewer.key, (browserRequests.get(viewer.key) || 0) / result.actualDurationSeconds]));
+    expect.soft(Math.max(0, ...Object.values(result.browserRequestsPerSecond))).toBeLessThan(6);
     expect(result.actualDurationSeconds,"Vollständige Lastdauer ohne Nachprüfungen").toBeGreaterThanOrEqual(seconds);
     polling = false;
     if(ticker){clearInterval(ticker);ticker=null;}
@@ -629,6 +655,18 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
       probe.durationMs = probe.completedAt - probe.at;
       if (!(probe.at >= started && probe.completedAt <= end && probe.durationMs >= 0))
         result.errors.push({operation: "Backup außerhalb des Messfensters", kind: "validation"});
+      else {
+        const compare = (key, inWindow) => {
+          const values = requestIntervals.filter(item => item.key === key &&
+            (item.at >= probe.at && item.at < probe.completedAt) === inWindow).map(item => item.elapsed);
+          return {count: values.length, p95Ms: p95(values)};
+        };
+        probe.httpWindows = Object.fromEntries([...endpointStats.keys()].map(key =>
+          [key, {during: compare(key, true), outside: compare(key, false)}]));
+        const during = result.sampledSql.filter(sample => Date.parse(sample.at) >= probe.at &&
+          Date.parse(sample.at) <= probe.completedAt);
+        probe.sqlLockSamples = during.map(sample => ({at: sample.at, activity: sample.activity}));
+      }
     }
     const after = await listProtocols(sessions[0].api);
     const boardEnd=await isOk(await sessions.find(s=>s.role==="S2").api.get("/api/board"),"Einsatz-Endbestand");
@@ -809,14 +847,16 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
       }
     }
     save();
-    result.budgets = {postP95Ms: 500, getP95Ms: 400, pollP95Ms: 800, minimumActions: Math.floor(planned * 0.8)};
+    result.budgets = {concurrentPostP95Ms: 1500, postP95Ms: 500, getP95Ms: 400, pollP95Ms: 800, minimumActions: Math.floor(planned * 0.8)};
     stage = "Performance- und Integritätsgrenzwerte";
     expect(result.integrityErrors, "Datenverlust, Journalfehler, doppelte IDs oder Protokollnummern").toEqual([]);
     expect(result.errors, "HTTP-Fehler unter realistischer Last").toEqual([]);
     expect(result.actionsCompleted, "Mindestens 80 % des geplanten Profils erreicht").toBeGreaterThanOrEqual(Math.floor(planned * 0.8));
     // Soft assertions: a POST violation must not hide the GET/Polling result.
-    expect.soft(p95(postLat), "POST Anlage P95 < 500 ms").toBeLessThan(500);
-    expect.soft(p95(getLat), "GET P95 < 400 ms").toBeLessThan(400);
+    expect.soft(postLat.length, "POST-Anlagen gemessen").toBeGreaterThan(0);
+    expect.soft(getLat.length, "GET-Meldungsabrufe gemessen").toBeGreaterThan(0);
+    if (postLat.length) expect.soft(p95(postLat), "POST Anlage P95 < 500 ms").toBeLessThan(500);
+    if (getLat.length) expect.soft(p95(getLat), "GET P95 < 400 ms").toBeLessThan(400);
     if (pollLat.length) expect.soft(p95(pollLat), "Polling P95 < 800 ms").toBeLessThan(800);
   } catch (error) {
     result.errors.push(safeError(error, stage));

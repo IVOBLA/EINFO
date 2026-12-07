@@ -107,7 +107,7 @@ finish_report() {
 run_profile() {
   local profile="$1" destination="$2" state="$3" status=0
   if [[ -t 0 && -n "$state" && "$profile" != check ]]; then
-    echo "Erforderlicher Übungszustand: ${state:-beliebig}. Den gekennzeichneten Arbeitsbereich in EINFO vorbereiten."
+    echo "Profil $profile, Sicherung $destination, Stabszustand $state. Einen frischen Arbeitsbereich vorbereiten."
     read -r -p 'Bereit? LASTTEST eingeben: ' answer
     [[ "$answer" == LASTTEST ]] || return 2
   fi
@@ -128,14 +128,18 @@ run_profile() {
   return "$status"
 }
 matrix() {
-  local state profile destination
+  local state profile destination code=0 failed=0
   for state in active idle; do
     for profile in normal large; do
       for destination in baseline internal external both; do
-        run_profile "$profile" "$destination" "$state" || return "$?"
+        code=0
+        run_profile "$profile" "$destination" "$state" || code=$?
+        if [[ "$code" == 2 ]]; then return 2; fi
+        if [[ "$code" != 0 ]]; then failed=1; fi
       done
     done
   done
+  return "$failed"
 }
 case "$mode" in
   check) run_profile check "${backup:-baseline}" "$context" ;;
@@ -144,6 +148,13 @@ case "$mode" in
   backup-internal|backup-external|backup-both) run_profile large "${mode#backup-}" "$context" ;;
   backup-matrix|all)
     [[ -t 0 ]] || { echo 'Für die nichtinteraktive Matrix je Zustand --normal bzw. --large mit --backup und --context aufrufen.' >&2; exit 2; }
-    matrix
-    if [[ "$mode" == all ]]; then run_profile endurance baseline ""; fi ;;
+    status=0
+    matrix || status=$?
+    [[ "$status" != 2 ]] || exit 2
+    if [[ "$mode" == all ]]; then
+      run_profile peak baseline "${context:-idle}" || status=$?
+      [[ "$status" != 2 ]] || exit 2
+      run_profile endurance baseline "${context:-idle}" || status=$?
+    fi
+    exit "$status" ;;
 esac
