@@ -25,6 +25,7 @@ import path from "path";
 import { spawn } from "child_process";
 import { createHash,randomUUID } from "node:crypto";
 import { writeFileAtomic, withProtocolLock, withJsonFileLock } from "../utils/atomicFile.mjs";
+import {assertProtectedSshKey,backupSshOptions,createBackupCredentials,gpgFingerprint} from "./backupCredentials.mjs";
 import {runProtectedTransfer,runProtectedRemoteDelete,remoteBackupNames} from "./databaseExternal.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
 import {alignBackupSchedule} from "./backupCalendar.mjs";
@@ -50,6 +51,8 @@ function uploadError(message, status = 400) {
 
 export const DEFAULT_CONFIG = Object.freeze({
   enabled: true,
+  autoInternal: true,
+  autoExternal: true,
   intervalMinutes: 1440,
   activeStabIntervalMinutes: 15,
   keep: 5,
@@ -62,6 +65,7 @@ export const DEFAULT_CONFIG = Object.freeze({
     port: 22,
     user: "",
     keyFile: "",
+    gpgRecipient: "",
     remoteDir: "",
     keepRemote: 10,
     keepLocal: 10,
@@ -139,6 +143,8 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
   const intervalMinutes = int(src.intervalMinutes ?? base.intervalMinutes, 5, 10080, DEFAULT_CONFIG.intervalMinutes);
   return {
     enabled: typeof src.enabled === "boolean" ? src.enabled : !!base.enabled,
+    autoInternal:flag(src.autoInternal,base.autoInternal??true),
+    autoExternal:flag(src.autoExternal,base.autoExternal??true),
     intervalMinutes,
     activeStabIntervalMinutes: Math.min(intervalMinutes - 1, int(src.activeStabIntervalMinutes ?? base.activeStabIntervalMinutes, 1, 10080, DEFAULT_CONFIG.activeStabIntervalMinutes)),
     keep: int(src.keep ?? base.keep, 1, 30, base.keep),
@@ -151,6 +157,7 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
       port: int(ext.port ?? bext.port, 1, 65535, bext.port),
       user: str(ext.user, bext.user),
       keyFile: str(ext.keyFile, bext.keyFile),
+      gpgRecipient:str(ext.gpgRecipient,bext.gpgRecipient??""),
       remoteDir: str(ext.remoteDir, bext.remoteDir),
       keepRemote: int(ext.keepRemote ?? bext.keepRemote, 1, 100, bext.keepRemote ?? 10),
       keepLocal: int(ext.keepLocal ?? bext.keepLocal, 1, 100, bext.keepLocal ?? 10),
@@ -162,6 +169,7 @@ export function sanitizeConfig(input, base = DEFAULT_CONFIG) {
 /** Liefert Fehlertext oder null. */
 export function validateConfig(cfg) {
   const e = cfg.external;
+  if(e.gpgRecipient&&!gpgFingerprint.test(e.gpgRecipient))return "GPG-Fingerabdruck ungültig";
   if (e.enabled) {
     if (!HOST_RE.test(e.host)) return "Externer Host ungültig";
     if (!USER_RE.test(e.user)) return "Externer Benutzer ungültig";
@@ -268,6 +276,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   const MANUAL_JOB_FILE=path.join(BACKUP_DIR,"file-job.json");
   let activeManual=null;
   const KNOWN_HOSTS = path.join(DATA, "conf", "backup_known_hosts");
+  const credentials=createBackupCredentials({dataDir:DATA});
   const PROTOCOL_FILE = path.join(DATA, "protocol.json");
 
   let busy = null;          // laufende Sicherung/Rücksicherung (nur eine zur Zeit)
@@ -293,6 +302,16 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     await writeFileAtomic(STATE_FILE,JSON.stringify({status,lastAutoAt,failures}),"utf8",{mode:0o600});
   }
 
+  function rememberExternal(name,receipt){
+    const records=Object.entries(status.fileExternal??{}).filter(([key])=>key!==name);
+    status.fileExternal=Object.fromEntries([...records.slice(-499),[name,receipt]]);
+  }
+
+  async function loadAutomationPolicy(){
+    const config=await configStore.get();
+    return {autoInternal:config?.autoInternal!==false,autoExternal:config?.autoExternal!==false};
+  }
+
   async function loadConfig() {
     const raw=await configStore.get();
     if(!raw||typeof raw!=="object"||Array.isArray(raw)||typeof raw.enabled!=="boolean"||
@@ -307,6 +326,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return configStore.update(raw=>{
       const current=sanitizeConfig(raw);
       const merged=sanitizeConfig({ ...current, ...patch, external: { ...current.external, ...(patch?.external || {}) } }, current);
+      if(current.external.keyFile&&merged.external.keyFile!==current.external.keyFile&&patch?.confirmKeyChange!==true)
+        throw Object.assign(Error("SSH-Schlüsselwechsel ausdrücklich bestätigen"),{status:409});
       const err=validateConfig(merged);
       if(err)throw Object.assign(Error(err),{status:400});
       return merged;
@@ -461,20 +482,24 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     return {fileCount};
   }
 
-  async function sshBase(cfg) {
-    const e = cfg.external;
-    await fs.access(e.keyFile).catch(() => { throw new Error(`Schlüsseldatei nicht lesbar: ${e.keyFile}`); });
-    await fs.mkdir(path.dirname(KNOWN_HOSTS), { recursive: true });
-    return [
-      "-i", e.keyFile,
-      "-o", "BatchMode=yes",
-      "-o", "IdentitiesOnly=yes",
-      "-o", "ConnectTimeout=15",
-      "-o", "ServerAliveInterval=15",
-      "-o", "ServerAliveCountMax=2",
-      "-o", "StrictHostKeyChecking=yes",
-      "-o", `UserKnownHostsFile=${KNOWN_HOSTS}`,
-    ];
+  async function externalIdentity(actor,create=false){
+    const cfg=await loadConfig();
+    const identity=await credentials.sshIdentity(cfg.external.keyFile,{create});
+    if(create&&identity.keyFile!==cfg.external.keyFile){
+      await configStore.update(raw=>{
+        const current=sanitizeConfig(raw);
+        if(current.external.keyFile&&current.external.keyFile!==identity.keyFile)
+          throw Object.assign(Error("SSH-Schlüsselpfad wurde gleichzeitig geändert"),{status:409});
+        return {...current,external:{...current.external,keyFile:identity.keyFile}};
+      },actor);
+    }
+    return identity;
+  }
+
+  async function configureExternalGpg(publicKey,actor){
+    const gpgRecipient=await credentials.importGpg(publicKey);
+    await saveConfig({external:{gpgRecipient}},actor);
+    return {gpgRecipient};
   }
 
   async function testExternal(cfgIn) {
@@ -482,15 +507,28 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     const err = validateConfig({ ...cfg, external: { ...cfg.external, enabled: true } });
     if (err) throw Object.assign(new Error(err), { status: 400 });
     const e = cfg.external;
-    const base = await sshBase(cfg);
-    await run("ssh", [...base, "-p", String(e.port), "--", `${e.user}@${e.host}`, `mkdir -p ${e.remoteDir} && test -w ${e.remoteDir} && echo ok`], { timeoutMs: 30_000 });
+    await assertProtectedSshKey(e.keyFile);
+    await fs.access(KNOWN_HOSTS).catch(()=>{throw Object.assign(Error("SSH-Hostschlüssel zuerst prüfen und bestätigen"),{status:409});});
+    try{
+      await run("ssh", [...backupSshOptions(e.keyFile,KNOWN_HOSTS), "-p", String(e.port), "--", `${e.user}@${e.host}`,
+        `mkdir -p -- ${e.remoteDir} && test -w ${e.remoteDir}`], { timeoutMs: 30_000 });
+    }catch(error){
+      const detail=error.message||"";
+      const message=/host key|REMOTE HOST IDENTIFICATION/i.test(detail)?"SSH-Hostschlüssel fehlt oder stimmt nicht überein":
+        /permission denied|publickey/i.test(detail)?"SSH-Anmeldung abgelehnt. Benutzer und öffentlichen Schlüssel beim Anbieter prüfen.":
+        "SSH-Verbindung oder Schreibzugriff fehlgeschlagen. Host, Port und Zielverzeichnis prüfen.";
+      throw Object.assign(Error(message),{status:502});
+    }
     return { ok: true };
   }
 
-  function externalCacheDirectory(name){
+  function fileBackupRemoteId(name){
     const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
-    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
-    return path.join(BACKUP_DIR,".external-cache",id);
+    return [digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+  }
+
+  function externalCacheDirectory(name){
+    return path.join(BACKUP_DIR,".external-cache",fileBackupRemoteId(name));
   }
 
   async function uploadExternal(name, cfgIn, transferKind) {
@@ -502,8 +540,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     const file = path.join(BACKUP_DIR, name);
     await fs.access(file);
-    const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
-    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+    const id=fileBackupRemoteId(name);
     const directory=externalCacheDirectory(name);
     const st=await fs.stat(file);
     return transferArtifact({dataDir:DATA,directory,sourceFile:file,
@@ -524,7 +561,8 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       await ensureState();
       await requireBackupWindow();
       const cfg = cfgIn || await loadConfig();
-      if (!cfg.external.enabled) throw new Error("Externe Sicherung deaktiviert");
+      const error=validateConfig({...cfg,external:{...cfg.external,enabled:true}});
+      if(error)throw Object.assign(Error("Externes Ziel unvollständig: "+error),{status:400});
       // Auswahl und Pinning gemeinsam unter der lokalen Sperre; Netzwerk niemals darin.
       name = await exclusive(async () => {
         const selected = await select(cfg);
@@ -536,6 +574,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
       await uploadExternal(name, cfg, transferKind);
       status.lastExternal = { at: new Date().toISOString(), name, ok: true, error: null };
       status.lastExternalSuccess = status.lastExternal;
+      rememberExternal(name,{status:"completed",at:status.lastExternal.at});
       status.externalDeferredAt = status.externalDeferredRetryAt = status.externalFailedAt = null;
       await persistState();
       return { ok: true, name };
@@ -547,6 +586,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
         status.externalDeferredAt = status.externalDeferredRetryAt = null;
         logger.error?.("[backup] Externe Sicherung fehlgeschlagen:", e.message);
       }
+      if(name)rememberExternal(name,{status:e?.status===409?"deferred":"failed",at:new Date().toISOString(),reason:e?.status===409?"Übertragung verschoben":e.message});
       if(e?.status===409){
         const at=new Date().toISOString(),scheduled=transferKind==="scheduled-external";
         status.lastExternal={at,name,ok:false,error:"Übertragung verschoben",deferred:true,scheduled};
@@ -673,7 +713,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     const result = await exclusive(() => createBackupInner({ kind, actor }));
     if (external && kind !== "pre-restore") {
       const cfg = await loadConfig();
-      if (cfg.external.enabled) {
+      if (!validateConfig({...cfg,external:{...cfg.external,enabled:true}})) {
         try { await sendExternal(result.name, cfg); result.external = { ok: true }; }
         catch (e) { result.external = { ok: false, error: e.message }; }
       }
@@ -936,11 +976,12 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if (!isBackupName(name)) throw Object.assign(new Error("Ungültiger Sicherungsname"), { status: 400 });
     if (uploading.has(name) || externalBusy) throw Object.assign(new Error("Externe Übertragung läuft"), { status: 409 });
     const cfg = await loadConfig();
-    const digest=createHash("sha256").update(name).digest("hex").slice(0,32);
-    const id=[digest.slice(0,8),digest.slice(8,12),digest.slice(12,16),digest.slice(16,20),digest.slice(20)].join("-");
+    const id=fileBackupRemoteId(name);
     const event={id:randomUUID(),target:"files",action:"delete",actor};
     try{
       const result=await removeRemote({dataDir:DATA,config:cfg.external,names:remoteBackupNames("files",id)});
+      rememberExternal(name,{status:"deleted",at:new Date().toISOString()});
+      await persistState().catch(()=>{});
       await audit?.event({...event,result:"completed"}).catch(()=>{});
       return result;
     }catch(e){await audit?.event({...event,result:"failed"}).catch(()=>{});throw e;}
@@ -970,7 +1011,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   async function nextRunAt(cfgIn, stabIn) {
     await ensureState();
     const cfg = cfgIn || await loadConfig();
-    if (!cfg.enabled || process.env.BACKUP_AUTO === "off") return null;
+    if (!cfg.autoInternal || !cfg.enabled || process.env.BACKUP_AUTO === "off") return null;
     const stab = stabIn || await readStabStatus(DATA);
     const last = (await listBackups()).find((b) => b.kind === "auto");
     const intervalMs = effectiveInterval(cfg, stab) * 60_000;
@@ -987,7 +1028,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   function nextExternalAt(cfg,stab) {
-    if (!cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
+    if (!cfg.autoExternal || !cfg.external.enabled || process.env.BACKUP_AUTO === "off") return null;
     const intervalMs = (stab?.active===false?cfg.external.intervalMinutes:cfg.external.activeStabIntervalMinutes) * 60_000;
     const attempt=status.lastExternal;
     const last=Date.parse(status.lastExternalSuccess?.at ?? (attempt?.ok!==false?attempt?.at:""))||0;
@@ -1064,12 +1105,16 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if(manualJob?.status==="running"&&!activeManual)manualJob.status="interrupted";
     return {
       manualJob,config: cfg, configError,
-      backups: await listBackups(),
+      externalGpgRecipient:cfg.external.gpgRecipient||(gpgFingerprint.test(process.env.EINFO_BACKUP_GPG_RECIPIENT??"")?process.env.EINFO_BACKUP_GPG_RECIPIENT:null),
+      externalConfigured:!configError&&!validateConfig({...cfg,external:{...cfg.external,enabled:true}}),
+      backups:(await listBackups()).map(backup=>({...backup,remoteId:fileBackupRemoteId(backup.name),external:uploading.has(backup.name)?{status:"running"}:
+        status.fileExternal?.[backup.name]??(status.lastExternalSuccess?.name===backup.name?{status:"completed",at:status.lastExternalSuccess.at}:null)})),
       nextRunAt: next === null ? null : new Date(next).toISOString(),
       nextExternalAt: extNext === null ? null : new Date(extNext).toISOString(),
       autoDisabledByEnv: process.env.BACKUP_AUTO === "off",
       stabStatus, effectiveIntervalMinutes: effectiveInterval(cfg, stabStatus),
       busy: !!busy, externalBusy,
+      lastLocalSuccessAt:lastAutoAt?new Date(lastAutoAt).toISOString():null,
       lastRun: status.lastRun, lastExternal: status.lastExternal, externalJob:status.externalJob,
       lastExternalSuccess: status.lastExternalSuccess,
       externalPaused: cfg.external.enabled && status.lastExternal?.ok === false,
@@ -1077,7 +1122,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   return {
-    loadConfig, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup, deleteExternal,
-    openDownload, testExternal, sendExternal, runExternalNow, queueManualExternal, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
+    loadConfig, loadAutomationPolicy, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup, deleteExternal,
+    openDownload, testExternal, externalIdentity, configureExternalGpg, inspectExternalHost:credentials.inspectHost, confirmExternalHost:credentials.confirmHost, sendExternal, runExternalNow, queueManualExternal, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
   };
 }

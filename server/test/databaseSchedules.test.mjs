@@ -130,3 +130,29 @@ test("DB outage or old schedule file cannot start automatic backups",async t=>{
   await assert.rejects(service.getState(),{status:503});
   await assert.rejects(fs.stat(path.join(dataDir,"conf","database-backup-runtime-state.json")),{code:"ENOENT"});
 });
+
+test("master switches suspend independent schedules without changing their saved settings",async t=>{
+  const dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-schedule-masters-"));
+  t.after(()=>fs.rm(dataDir,{recursive:true,force:true}));
+  await setStabStatus(dataDir,false);
+  const runs=[],sent=[];
+  const jobs={list:async()=>runs,start:async(target,kind)=>{
+    const job={id:String(runs.length+1),target,kind,status:"completed",manifest:{completedAt:new Date().toISOString()}};
+    runs.push(job);return job;
+  },wait:async id=>runs.find(job=>job.id===id)};
+  const policy={autoInternal:false,autoExternal:false};
+  const svc=createDatabaseSchedules({dataDir,jobs,configStore:testConfigStore(),automaticPolicy:async()=>policy,
+    sendExternal:async id=>sent.push(id),reserve:()=>()=>{}});
+  const config=sanitizeDatabaseSchedules({"core:external":{enabled:true,normalMinutes:55},
+    "config:internal":{enabled:false},"system:internal":{enabled:false}});
+  const suspended=await svc.saveConfig(config);
+  for(const name of ["core:internal","core:external"])assert.equal(suspended.next[name],null);
+  await svc.tick();
+  assert.equal(runs.length,0);
+  policy.autoExternal=true;
+  await svc.tick();
+  assert.equal(runs[0].kind,"scheduled-external");
+  assert.deepEqual(sent,["1"]);
+  assert.deepEqual((await svc.getState()).config,config);
+  assert.equal((await svc.getState()).next["core:internal"],null);
+});

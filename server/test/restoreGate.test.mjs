@@ -130,3 +130,21 @@ test("GeoSphere and gauge provider HTTP calls receive the maintenance signal",as
   assert.ok((await failures).every(r=>r.status==="rejected"));
   g.leave();
 });
+
+test("a disconnected API handler blocks restore only until it actually ends",async()=>{
+  const {trackRestoreResponse}=await import("../utils/restoreGate.mjs");
+  const {EventEmitter}=await import("node:events");
+  const gate=createRestoreGate();
+  const response=Object.assign(new EventEmitter(),{destroyed:false,writableFinished:false,end(){return this;}});
+  trackRestoreResponse(response,gate.begin("http"));
+  response.destroyed=true;
+  response.emit("close");
+  assert.equal(gate.disconnected,1);
+  await assert.rejects(gate.enter(10),/Schreibvorgänge noch aktiv/);
+  assert.equal(gate.inflight,1);
+  assert.equal(response.end(),response);
+  assert.equal(gate.disconnected,0);
+  assert.equal(gate.inflight,0);
+  await gate.enter();
+  gate.leave();
+});

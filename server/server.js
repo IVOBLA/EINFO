@@ -93,7 +93,7 @@ import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { openRequestDataCache, invalidateRequestData } from "./utils/requestDataCache.mjs";
-import { createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
+import { trackRestoreResponse,createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
@@ -837,12 +837,7 @@ app.use((req, res, next) => {
   if (!finish) {
     return res.status(503).json({ ok: false, error: "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
   }
-  res.on("finish", finish);
-  res.on("close", () => {
-    // A disconnected client does not prove that its async handler has stopped writing.
-    if(!res.writableFinished)restoreGate.markInterrupted();
-    finish();
-  });
+  trackRestoreResponse(res,finish);
   next();
 });
 
@@ -2866,6 +2861,7 @@ async function restartConfigTimers({strict=false}={}){
 
 const databaseQuiesce = {
   get active() { return restoreGate.active; },
+  get disconnected() { return restoreGate.disconnected; },
   async enter() {
     await restoreGate.enter(15000);
     try {

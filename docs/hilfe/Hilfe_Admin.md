@@ -329,21 +329,11 @@ Vorschau. **Auf Standard setzen** stellt das Auslieferungsdesign wieder her.
 
 ### Sicherung
 
-* **Automatische interne Sicherung** – Intervall im Normalbetrieb und bei aktivem Stab (Minuten), Anzahl aufbewahrter
-  Sicherungen.
-* **Externe Sicherung (SFTP/SSH, Schlüssel-Login)** – aktiv, Intervall, Host, Port, Benutzer, private Schlüsseldatei am
-  StabServer, Zielverzeichnis, Anzahl extern behalten; **Verbindung testen**. Schlägt sie fehl, wird sie
-  vorübergehend ausgesetzt und automatisch erneut versucht.
-* **Jetzt intern sichern** / **Jetzt extern sichern**.
-* **Vorhandene Sicherungen** – je Sicherung **Download**, **Extern senden**, **Wiederherstellen** (mit Rückfrage).
-
-**PostgreSQL (nur manuell):** „Gesamte DB herunterladen“ erstellt einen Custom-Dump der aktiven Datenbank.
-Für die Wiederherstellung ausschließlich einen vertrauenswürdigen eigenen EINFO-Dump wählen, die Herkunft bestätigen
-und den angezeigten Datenbanknamen eingeben. Die gesamte konfigurierte Datenbank einschließlich bisheriger Zusatzobjekte
-wird ersetzt, während EINFO in Wartung ist. Es wird kein automatischer DB-Dump erstellt. Auf die Erfolgsmeldung warten.
-Bei einem Fehler den Altbestand oder den Wartungsstatus prüfen; bei dauerhaftem Wartungsmodus nicht ungeprüft wiederholen,
-sondern den Datenbankadministrator kontaktieren. Technische Voraussetzungen und Recovery:
-[PostgreSQL-Rücksicherung](../postgresql-full-restore.md).
+- Die Übersicht zeigt Status, letzte erfolgreiche Läufe und nächste Termine. Unter **Automatische Sicherungspläne** schalten Sie interne und externe Automatik getrennt ein oder aus. Die Einzelpläne bleiben beim Pausieren erhalten. Aktivierung, Intervalle, Startzeiten, Aufbewahrung und Stabsereignisse lassen sich je Ziel einstellen. Speichern Sie Änderungen über **Speichern** im Bereich.
+- Unter **Externes Sicherungsziel & Schlüsselverwaltung** richten Sie Host, Port, Benutzer und Zielverzeichnis ein. EINFO kann einen vorhandenen SSH-Schlüssel verwenden oder einen Ed25519-Schlüssel erzeugen. Hinterlegen Sie nur den öffentlichen Schlüssel beim Anbieter. Vergleichen Sie den Host-Fingerabdruck mit einer vertrauenswürdigen Angabe und bestätigen Sie ihn. Importieren Sie den öffentlichen GPG-Empfänger und testen Sie anschließend Anmeldung und Schreibrecht.
+- **Vorhandene Sicherungen** zeigt Dateien, SQL-Dumps und Pakete gemeinsam mit lokalen und zuletzt bekannten externen Statuswerten. Filtern Sie nach Typ und Speicherort oder ändern Sie die Datumsreihenfolge.
+- **Manuelle Sicherung** steht unabhängig vom Automatikschalter zur Verfügung. System- und Vollpakete benötigen einen bestätigten Wartungszeitraum bei inaktivem Stab und einen geschützten Recovery-Bootstrap.
+- Für die **Rücksicherung** wählen Sie eine vorhandene lokale Sicherung oder laden eine Datei hoch. Prüfen Sie Ziel, Herkunft und den Hinweis zum Datenverlust. System- und Vollpakete erfordern zusätzlich eine unabhängig bestätigte SHA-256-Prüfsumme. Während laufender Schreibvorgänge kann EINFO den Restore ablehnen. Nach Ende der Vorgänge ist ein erneuter Versuch möglich.
 
 ### Wartung / Initialsetup
 

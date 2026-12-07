@@ -1,3 +1,4 @@
+import {backupSshOptions} from "../services/backupCredentials.mjs";
 // No HTTP/event-loop hashing or encryption. The parent supplies a verified,
 // local job identity and an allowlisted SSH destination over IPC.
 import fs from "node:fs/promises";
@@ -13,7 +14,7 @@ const exec=promisify(execFile);
 const controller=new AbortController();
 const cleanEnv=Object.fromEntries(["PATH","HOME","GNUPGHOME","LANG","LC_ALL","SystemRoot","WINDIR"].filter(k=>process.env[k]!==undefined).map(k=>[k,process.env[k]]));
 async function hash(file){const h=createHash("sha256");for await(const chunk of createReadStream(file)){if(controller.signal.aborted)throw Error("deferred");h.update(chunk);}return h.digest("hex");}
-async function transfer({directory,dataDir,job,config,sourceFile,recipient,knownHosts,kind,keep}){
+async function transfer({directory,dataDir,job,config,sourceFile,recipient,managedGpg,knownHosts,kind,keep}){
   // Operative Core-Sicherung: Übertragung läuft auch im Stabsbetrieb (bandbreitenbegrenzt, niedrige Priorität).
   const operational=isOperationalBackupTarget(job?.target);
   const fullMail=job?.target==="core"&&job.manifest.mailAttachments==="included";
@@ -28,6 +29,7 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
   };
   const monitor=setInterval(()=>void guard().catch(()=>controller.abort()),1000);
   const run=(tool,args)=>exec(tool,args,{env:cleanEnv,timeout:3600000,maxBuffer:16384,signal:controller.signal,windowsHide:true});
+  const gpgOptions=managedGpg?["--no-options","--homedir",managedGpg]:[];
   const source=sourceFile,encrypted=path.join(directory,"artifact.gpg");
   const part=encrypted+".part",meta=path.join(directory,"external-manifest.json");
   // Journal-Beilagen (ETB/Geschäftsbuch CSV+Excel) einer operativen Sicherung
@@ -50,14 +52,15 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
     let external;
     try{
       external=JSON.parse(await fs.readFile(meta,"utf8"));
-      if(external.recipient!==recipient||external.sourceSha256!==sourceDigest||external.sha256!==await hash(encrypted))throw Error("encrypted checksum");
+      if(external.recipient!==recipient)throw Object.assign(Error("changed recipient"),{rebuild:true});
+      if(external.sourceSha256!==sourceDigest||external.sha256!==await hash(encrypted))throw Error("encrypted checksum");
       // Ältere Manifeste ohne Journale werden für Aufträge mit Journalen neu erzeugt.
       if(journalItems&&(!external.journals||external.journals.sha256!==await hash(journalsEncrypted).catch(()=>null)))throw Object.assign(Error("journals"),{rebuild:true});
     }catch(error){
       if(error.code!=="ENOENT"&&!error.rebuild)throw error;
       await fs.rm(meta,{force:true});
       await fs.rm(part,{force:true});
-      await run("gpg",["--batch","--yes","--trust-model","always","--recipient",recipient,"--output",part,"--encrypt",source]);
+      await run("gpg",[...gpgOptions,"--batch","--yes","--trust-model","always","--recipient",recipient,"--output",part,"--encrypt",source]);
       await fs.chmod(part,0o600);
       await fs.rename(part,encrypted);
       external={...job.manifest,recipient,encrypted:true,sha256:await hash(encrypted),sourceSha256:sourceDigest,
@@ -65,7 +68,7 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
       if(journalItems){
         await fs.rm(journalsTar,{force:true});await fs.rm(journalsPart,{force:true});
         await run("tar",["--create","--file",journalsTar,"--directory",journalsDir,"--",...JOURNAL_FILES]);
-        await run("gpg",["--batch","--yes","--trust-model","always","--recipient",recipient,"--output",journalsPart,"--encrypt",journalsTar]);
+        await run("gpg",[...gpgOptions,"--batch","--yes","--trust-model","always","--recipient",recipient,"--output",journalsPart,"--encrypt",journalsTar]);
         await fs.rm(journalsTar,{force:true});
         await fs.chmod(journalsPart,0o600);
         await fs.rename(journalsPart,journalsEncrypted);
@@ -75,8 +78,7 @@ async function transfer({directory,dataDir,job,config,sourceFile,recipient,known
     }
     await guard();
     const e=config,host=e.user+"@"+e.host,dir=e.remoteDir.replace(/\/$/,"");
-    const flags=["-i",e.keyFile,"-o","BatchMode=yes","-o","IdentitiesOnly=yes","-o","ConnectTimeout=15",
-      "-o","ServerAliveInterval=15","-o","ServerAliveCountMax=2","-o","StrictHostKeyChecking=yes","-o","UserKnownHostsFile="+knownHosts];
+    const flags=[...backupSshOptions(e.keyFile,knownHosts),"-o","ServerAliveInterval=15","-o","ServerAliveCountMax=2"];
     const prefix="einfo-"+kind+"-"+job.target+"-";
     const extension=job.target.startsWith("package-")?".tar.gpg":job.target==="files"?".tar.gz.gpg":".dump.gpg";
     const name=prefix+job.id;
@@ -135,8 +137,7 @@ export const REMOTE_BACKUP_NAME=/^einfo-(manual|scheduled-external)-[a-z][a-z0-9
 async function remoteDelete({config,knownHosts,names}){
   if(!Array.isArray(names)||!names.length||names.length>32||names.some(n=>typeof n!=="string"||!REMOTE_BACKUP_NAME.test(n)))throw Error("names");
   const e=config,host=e.user+"@"+e.host,dir=e.remoteDir.replace(/\/$/,"");
-  const flags=["-i",e.keyFile,"-o","BatchMode=yes","-o","IdentitiesOnly=yes","-o","ConnectTimeout=15",
-    "-o","StrictHostKeyChecking=yes","-o","UserKnownHostsFile="+knownHosts];
+  const flags=backupSshOptions(e.keyFile,knownHosts);
   const remote=command=>exec("ssh",[...flags,"-p",String(e.port),"--",host,command],{env:cleanEnv,timeout:120000,maxBuffer:65536,windowsHide:true});
   const present=async()=>(await remote("cd "+dir+" && for f in "+names.join(" ")+"; do [ -e \"$f\" ] && echo \"$f\"; done; true")).stdout.trim().split("\n").filter(n=>names.includes(n));
   const found=await present();

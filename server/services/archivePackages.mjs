@@ -57,11 +57,19 @@ export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readS
     if(done.status!=="completed")throw fail(`Sicherung von einfo_${target} nicht abgeschlossen (${done.reason||done.status})`,503);
     return done;
   }
-  async function rotate(){
+  async function list(){
+    await ensureRoot();
     const names=(await fs.readdir(root)).filter(n=>ID.test(n));
-    const metas=(await Promise.all(names.map(async id=>{try{return JSON.parse(await fs.readFile(path.join(root,id,"package.json"),"utf8"));}catch{return null;}}))).filter(Boolean);
-    metas.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
-    for(const m of metas.slice(KEEP))await fs.rm(dirOf(m.id),{recursive:true,force:true}).catch(()=>{});
+    const metas=(await Promise.all(names.map(async id=>{
+      try{
+        const meta=JSON.parse(await fs.readFile(path.join(root,id,"package.json"),"utf8"));
+        return meta.id===id?meta:null;
+      }catch{return null;}
+    }))).filter(Boolean);
+    return metas.sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+  }
+  async function rotate(){
+    for(const m of (await list()).slice(KEEP))await fs.rm(dirOf(m.id),{recursive:true,force:true}).catch(()=>{});
   }
   async function create(actor="admin"){
     if(running)throw fail("Archiv-Paket wird bereits erstellt");
@@ -122,5 +130,5 @@ export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readS
     if(!st||!st.isFile()||st.isSymbolicLink()||st.size!==meta.bytes)throw fail("Archiv-Paket beschädigt",503);
     return {file,name:meta.name,meta};
   }
-  return Object.freeze({create,openDownload});
+  return Object.freeze({create,openDownload,list});
 }

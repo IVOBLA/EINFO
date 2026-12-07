@@ -38,20 +38,23 @@ function dueAt(config,state,stab,now){
   const retry=Date.parse(state?.retryAt||"");
   return Number.isFinite(retry)?Math.max(due,retry):due;
 }
-export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,sendPackageExternal,clock=Date.now,reserve,maintenance=()=>false,configStore=createConfigModuleStore("databaseBackupSchedule")}){
+export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,sendPackageExternal,clock=Date.now,reserve,maintenance=()=>false,automaticPolicy=async()=>({}),configStore=createConfigModuleStore("databaseBackupSchedule")}){
   const file=path.join(dataDir,"conf","database-backup-runtime-state.json");
   let timer,running=false;
   async function read(){
     // Configuration is authoritative in Config. Receipts are local control
     // state, intentionally excluded from DB/file restores.
-    const config=sanitizeDatabaseSchedules(await configStore.get());
+    const [saved,policy]=await Promise.all([configStore.get(),automaticPolicy()]);
+    const config=sanitizeDatabaseSchedules(saved);
+    const allowed=k=>k.endsWith(":internal")?policy.autoInternal!==false:policy.autoExternal!==false;
+    const effective=Object.fromEntries(keys.map(k=>[k,{...config[k],enabled:config[k].enabled&&allowed(k)}]));
     let state={};
     try{
       const value=JSON.parse(await fs.readFile(file,"utf8"));
       if(!value?.state||typeof value.state!=="object"||Array.isArray(value.state))throw Error("Sicherungsbelege ungültig");
       state=value.state;
     }catch(error){if(error.code!=="ENOENT")throw error;}
-    return {config,state};
+    return {config,state,effective};
   }
   async function write(value){
     await fs.mkdir(path.dirname(file),{recursive:true});
@@ -59,7 +62,7 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
   }
   async function getState(){
     const value=await read(),now=clock(),stab=await readStabStatus(dataDir);
-    return {...value,next:Object.fromEntries(keys.map(k=>{const due=dueAt(value.config[k],value.state[k],stab,now);
+    return {...value,next:Object.fromEntries(keys.map(k=>{const due=dueAt(value.effective[k],value.state[k],stab,now);
       return [k,due==null?null:new Date(due).toISOString()];}))};
   }
   async function saveConfig(input,actor){
@@ -68,13 +71,23 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
     try{release=reserve();const config=sanitizeDatabaseSchedules(input);await configStore.update(()=>config,actor);return getState();}
     finally{release?.();running=false;}
   }
+  async function transfer(store,send,id,keep){
+    await store.externalState?.(id,{status:"running",at:new Date(clock()).toISOString()});
+    try{
+      const result=await send(id,"scheduled-external",keep);
+      await store.externalState?.(id,{status:"completed",at:new Date(clock()).toISOString(),...result});
+    }catch(error){
+      await store.externalState?.(id,{status:error.status===409?"deferred":"failed",at:new Date(clock()).toISOString()});
+      throw error;
+    }
+  }
   async function tick(){
     if(running||maintenance())return;
     running=true;
     try{
       const current=await read(),now=clock(),stab=await readStabStatus(dataDir);
-      const due=keys.filter(k=>current.config[k].enabled&&dueAt(current.config[k],current.state[k],stab,now)<=now)
-        .sort((a,b)=>dueAt(current.config[a],current.state[a],stab,now)-dueAt(current.config[b],current.state[b],stab,now)
+      const due=keys.filter(k=>current.effective[k].enabled&&dueAt(current.effective[k],current.state[k],stab,now)<=now)
+        .sort((a,b)=>dueAt(current.effective[a],current.state[a],stab,now)-dueAt(current.effective[b],current.state[b],stab,now)
           ||(Date.parse(current.state[a]?.at||"")||0)-(Date.parse(current.state[b]?.at||"")||0));
       if(!due.length)return;
       const k=due[0],[target,dest]=k.split(":");
@@ -87,7 +100,7 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
           Date.parse(p.completedAt)>minimum&&now-Date.parse(p.completedAt)<=current.config[k].normalMinutes*60000);
         if(stab.active===false&&recent){
           try{
-            if(dest==="external")await sendPackageExternal(recent.id,"scheduled-external",current.config[k].keep);
+            if(dest==="external")await transfer(packages,sendPackageExternal,recent.id,current.config[k].keep);
             else {const release=reserve();try{await packages.openDownload(recent.id);}finally{release();}}
             current.state[k]={status:"completed",at:timestamp,lastSuccess:{at:timestamp,jobId:recent.id,dataAt:recent.completedAt}};
             await write(current);return;
@@ -130,7 +143,7 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
           // schedule. Restart/retry must not silently create a new dump.
           current.state[k]={...state,status:"running",jobId:job.id,at:timestamp};
           await write(current);
-          await sendExternal(job.id,"scheduled-external",current.config[k].keep);
+          await transfer(jobs,sendExternal,job.id,current.config[k].keep);
         }
         current.state[k]={status:"completed",at:new Date(clock()).toISOString(),lastSuccess:{
           at:new Date(clock()).toISOString(),jobId:job.id,dataAt:job.manifest.completedAt}};

@@ -237,6 +237,15 @@ test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäfts
     const row = admin.page.locator('tr[data-job-id="' + job.id + '"]');
     await expect(row, "eine Tabellenzeile je Sicherung").toHaveCount(1, { timeout: 30_000 });
     await expect(row.getByRole("link", { name: "Download" })).toBeVisible();
+    await admin.page.getByLabel("Sicherungsart",{exact:true}).selectOption("config");
+    await expect(row).toHaveCount(0);
+    await admin.page.getByLabel("Sicherungsart",{exact:true}).selectOption("core");
+    await expect(row).toHaveCount(1);
+    await row.getByRole("button",{name:"Rücksichern"}).click();
+    await expect(admin.page.getByText("Lokale Sicherung ausgewählt",{exact:false})).toBeVisible();
+    const restoreButton=admin.page.getByRole("button",{name:"Gesamte DB rücksichern"});
+    if(await restoreButton.count())await expect(restoreButton).toBeDisabled();
+
     await expect(row.getByRole("button", { name: "Intern löschen" })).toBeEnabled();
     expect((await ms.api.delete(base + "/jobs/" + job.id)).status(), "Löschen nur Admin").toBe(403);
     expect((await admin.api.delete(base + "/jobs/" + job.id + "?scope=alles")).status(), "unbekannter Bereich").toBe(400);
