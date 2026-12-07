@@ -2,6 +2,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {pointInGeometry} from "./weather/weatherIncidents.js";
+import {classifyPegelScope,pegelRuleScope,pegelScopeArea} from "./regionalPegelScope.mjs";
 import {digest,evaluateRegionalChange,currentRegionalItems,regionalDescription} from "./regionalEtbEvaluation.mjs";
 
 const fail=(message,status)=>Object.assign(Error(message),{status});
@@ -36,16 +37,23 @@ function eventFor(change,scope,at,board,input,policy,key) {
     information:regionalDescription(regional),regional};
 }
 
-export function createRegionalEtbService({dataDir,readState,readBoard,readWeather,readPegel,readRules,publish}) {
+export function createRegionalEtbService({dataDir,readState,readBoard,readWeather,readPegel,readRules,publish,readConfiguredArea=async()=>null,readUpstream=async()=>({available:false,keys:[]})}) {
   const file=path.join(dataDir,"weather","etb-comparison.json");
   let running;
-  async function collect() {
+  async function collect(state,{automatic=false}={}) {
     const [weather,pegel,policy]=await Promise.all([
       readWeather().catch(()=>({warnings:null,metrics:[],places:[],bbox:null,region:null})),
       readPegel().catch(()=>[]),
       readRules()
     ]);
-    return {input:{...weather,metrics:[...weather.metrics,...pegel]},policy};
+    const input={...weather,metrics:[...weather.metrics,...pegel]};
+    const modes=policy.rules.filter(rule=>rule.source==="pegel").map(pegelRuleScope);
+    if(automatic&&modes.some(mode=>mode==="area"||mode==="upstream")){
+      const area=pegelScopeArea(state,weather.bbox);
+      const resolved=area.bbox?area:pegelScopeArea(state,await readConfiguredArea().catch(()=>null));
+      input.pegelScope=await classifyPegelScope(pegel,resolved,readUpstream,{includeUpstream:modes.includes("upstream")});
+    }
+    return {input,policy};
   }
   async function boardFor(scope) {
     return await readBoard(scope);
@@ -54,7 +62,7 @@ export function createRegionalEtbService({dataDir,readState,readBoard,readWeathe
     const state=await readState();
     if (!state.active) return 0;
     const scope={id:state.scenario_id,generation:state.generation};
-    const {input,policy}=await collect();
+    const {input,policy}=await collect(state,{automatic:true});
     let previous;
     try{previous=JSON.parse(await fs.readFile(file,"utf8"));}
     catch(error){if(error.code!=="ENOENT"&&!(error instanceof SyntaxError))throw error;}
@@ -90,7 +98,7 @@ export function createRegionalEtbService({dataDir,readState,readBoard,readWeathe
     const state=await readState();
     if (!state.active||scope.id!==state.scenario_id||scope.generation!==state.generation)
       throw fail("Stab nicht aktiv oder Arbeitsbereich gewechselt",409);
-    const {input,policy}=await collect();
+    const {input,policy}=await collect(state);
     return {input,policy,items:currentRegionalItems(input,policy)};
   }
   async function list(scope) {

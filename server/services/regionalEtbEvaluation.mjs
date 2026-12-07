@@ -1,3 +1,4 @@
+import {matchesPegelScope,pegelRuleScope} from "./regionalPegelScope.mjs";
 import {createHash} from "node:crypto";
 
 export const digest = value => createHash("sha256").update(JSON.stringify(value)).digest("hex");
@@ -27,6 +28,8 @@ export function regionalDescription(change) {
     item.observedAt ? "Datenstand: "+item.observedAt : "",
     item.partial ? "Teilweise verfügbare Messwerte" : "",
     item.description || "",
+    change.pegelRelation==="upstream"?"Räumlicher Bezug: laut Gewässernetz oberliegendes Teileinzugsgebiet":
+      change.pegelRelation==="area"?(change.pegelArea?.source==="weather"?"Räumlicher Bezug: im Wettergebiet":"Räumlicher Bezug: im Einsatzgebiet"):"",
     change.rule ? "Regel: "+change.rule : "",
     links ? "Betroffene Einsatzstellen und Abschnitte: "+links : ""
   ].filter(Boolean).join("\n").slice(0,8500);
@@ -93,14 +96,20 @@ export function evaluateRegionalChange(input, policy, last, now = Date.now()) {
         (row.end && stamp(row.end)<=now)) continue;
     for (const rule of policy.rules) {
       if (rule.source !== row.source || rule.metric !== row.metric ||
-          (rule.station && rule.station !== row.station && rule.station !== row.key)) continue;
-      const key = digest([rule,row.key,row.source,row.provider,row.metric,row.start,row.end]);
+          !matchesPegelScope(rule,row,input.pegelScope)) continue;
+      const scoped=row.source==="pegel"&&["area","upstream"].includes(pegelRuleScope(rule));
+      // Keep the old comparison identity for explicitly selected stations and
+      // the configured area; a changed spatial scope starts a new baseline.
+      const {pegelScope:_scope,...legacyRule}=rule;
+      const key = digest([scoped?rule:legacyRule,row.key,row.source,row.provider,row.metric,row.start,row.end,...(scoped?[input.pegelScope?.bbox]:[])]);
       const previous = metrics[key];
       // An identical sample may change freshness, never hazard classification.
       if (previous && (stamp(row.observedAt)<stamp(previous.latestAt) ||
           (previous.latestAt===row.observedAt && previous.latestValue===row.value))) continue;
       const {kind,rating,trend} = classify(row,rule,previous);
-      if (kind) changes.push({key,kind,before:previous?.item,after:row,rule:rule.id,observation:row.observedAt});
+      if (kind) changes.push({key,kind,before:previous?.item,after:row,rule:rule.id,observation:row.observedAt,
+        ...(scoped?{pegelScope:pegelRuleScope(rule),pegelRelation:input.pegelScope.stations[String(row.key)],
+          pegelArea:{bbox:input.pegelScope.bbox,source:input.pegelScope.source}}:{})});
       const retain = !kind && previous && rating === previous.rating && trend === previous.trend;
       metrics[key] = {item:retain ? previous.item : row,rating,trend,seenAt:now,latestAt:row.observedAt,latestValue:row.value};
     }

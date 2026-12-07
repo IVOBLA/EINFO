@@ -721,6 +721,29 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(importer.query("UPDATE einfo_meta.database_identity SET schema_version=2"),{code:"42501"});
       await registry.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
       await chatbot.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
+      // Real PostGIS geometry/array query: fixture committed nowhere; only the
+      // importer transaction sees these temporary test definitions.
+      await importer.query("BEGIN");
+      try{
+        await importer.query(`CREATE TABLE einfo.hydro_basins(basin_id text PRIMARY KEY,geom geometry(Polygon,4326));
+          INSERT INTO einfo.hydro_basins VALUES
+            ('target',ST_MakeEnvelope(14,46,15.2,47,4326)),
+            ('up',ST_MakeEnvelope(13,46,14,47,4326)),
+            ('unrelated',ST_MakeEnvelope(15.2,46,16,47,4326));
+          CREATE FUNCTION einfo.hydro_basin_at(double precision,double precision) RETURNS text
+            LANGUAGE sql STABLE AS $$ SELECT basin_id FROM einfo.hydro_basins
+              WHERE ST_Covers(geom,ST_SetSRID(ST_MakePoint($1,$2),4326)) ORDER BY basin_id LIMIT 1 $$;
+          CREATE FUNCTION einfo.hydro_upstream_ids(text) RETURNS TABLE(upstream_basin_id text)
+            LANGUAGE sql STABLE AS $$ SELECT $1 UNION SELECT 'up' WHERE $1='target' $$;`);
+        const {readUpstreamPegelKeys}=await import("../services/pegel/pegelAreas.js");
+        const scoped=await readUpstreamPegelKeys([14.1,46.1,15,46.9],[
+          {key:"upstream",point:[13.5,46.5]},
+          {key:"same-basin",point:[15.1,46.5]},
+          {key:"unrelated",point:[15.5,46.5]}
+        ],{pool:importer});
+        assert.deepEqual(scoped,{available:true,keys:["upstream"]});
+      }finally{await importer.query("ROLLBACK");}
+
     }finally{await importer.end();}
     // AP4 payload boundary uses the pre-provisioned Core relational schema.
     // No production runtime grants until the corresponding module cutover.

@@ -2744,3 +2744,9 @@ mit `key`, `station`, `name`, `water`, `provider`, `thresholds.level` in cm und 
 Nicht verfügbare Teilbereiche sind null, fehlende Grenzwerte null bzw. leere Arrays. Keine externen Abrufe;
 Pegel stammen aus dem verfügbaren Dienststand. Die separate bestehende Schnittstelle
 `GET/PUT /api/admin/etb-rules/regional` bleibt unverändert; ein Reset wird erst durch PUT gespeichert.
+
+Die Pegeloptionen enthalten zusätzlich `point` ([Lon, Lat]) und `pegelScope` (BBox, Herkunft, Verfügbarkeit
+des Oberliegernachweises und Stationszuordnung area/upstream/outside). Für Pegelregeln akzeptiert GET/PUT
+das Feld `pegelScope` mit area, upstream, configured oder station; bei station ist eine Stations-ID erforderlich.
+Bei älteren Regeln ohne Feld wird eine vorhandene Stations-ID als Einzelpegel interpretiert, sonst upstream.
+Die automatische Auswertung nutzt dieselbe räumliche Zuordnung; manuelle ETB-Übernahmen bleiben unabhängig.

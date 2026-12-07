@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 469 |
-| davon mit Hoverhelp | 469 (100 %) |
-| Hilfetexte (Controls) | 477 |
+| Bedienelemente im Adminpanel | 470 |
+| davon mit Hoverhelp | 470 (100 %) |
+| Hilfetexte (Controls) | 478 |
 | Panels mit ausführlicher Hilfe | 60 |
 
 ## Panels
@@ -31,7 +31,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `apisched` | Zeitgesteuerte API-Calls | 12 |
 | `printcopies` | Druckanzahl | 3 |
 | `autoprint` | Auto-Druck (Protokoll) | 11 |
-| `etb-rules` | ETB-Regelwerk | 23 |
+| `etb-rules` | ETB-Regelwerk | 24 |
 | `mailboxes` | E-Mail-Postfächer (je Stabsstelle) | 28 |
 | `mail-inbox` | Automatische Mail-Auswertung | 12 |
 | `mail-rules` | Auswerteregeln | 9 |
@@ -469,6 +469,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/RegionalEtbRulesAdmin.jsx | select | `etb-rules.risk` |
 | components/RegionalEtbRulesAdmin.jsx | input:number | dynamisch: ``etb-rules.${key}`` |
 | components/RegionalEtbRulesAdmin.jsx | input:checkbox | `etb-rules.useConfigured` |
+| components/RegionalEtbRulesAdmin.jsx | select | `etb-rules.pegelScope` |
 | components/RegionalEtbRulesAdmin.jsx | select | `etb-rules.station` |
 | components/RegionalEtbRulesAdmin.jsx | input:checkbox | `etb-rules.trend` |
 | components/RegionalEtbRulesAdmin.jsx | button:button | `etb-rules.ruleRemove` |
