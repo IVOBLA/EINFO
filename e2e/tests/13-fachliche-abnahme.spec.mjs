@@ -234,6 +234,9 @@ test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäfts
     await admin.page.goto("/user-admin");
     await admin.page.getByRole("button", { name: "Sicherung & Wartung" }).click();
     await admin.page.getByRole("button",{name:"Alle aufklappen"}).click(); // Abschnitte sind standardmäßig eingeklappt
+    await expect(admin.page.getByLabel("Art der manuellen Sicherung").locator("option")).toHaveText([
+      "Operatives Paket – Core und Dateien","Config – Einstellungen","Vollpaket – einschließlich Geo",
+    ]);
     const setup = admin.page.locator("#backup-external-setup");
     const steps = setup.getByRole("listitem");
     await expect(steps.getByRole("heading")).toHaveText([
@@ -263,6 +266,8 @@ test("Operative Sicherung läuft im Stabsbetrieb und enthält ETB und Geschäfts
     await admin.page.reload();
     await admin.page.getByRole("button",{name:"Sicherung & Wartung"}).click();
     await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+    const restoreDetails=admin.page.locator("#backup-restore");
+    if((await restoreDetails.getAttribute("open"))===null)await restoreDetails.locator("summary").click();
     await expect(admin.page.getByText("Die Statusabfrage ist vorübergehend nicht verfügbar (HTTP 503).",{exact:false})).toBeVisible();
     await admin.page.unroute(targetUrl);
     const statusResponse=admin.page.waitForResponse(response=>response.url().endsWith("/database/restore-target")&&response.ok());

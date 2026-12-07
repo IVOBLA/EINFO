@@ -78,7 +78,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 // mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
 const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox", "mailbox-files"]);
-const EXCLUDE_REL = new Set(["conf/backup-pressure.json","conf/backup-audit","conf/backup.json","conf/backup-runtime-state.json","conf/database-backup-schedule.json","conf/database-backup-runtime-state.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
+const EXCLUDE_REL = new Set(["conf/backup-pressure.json","conf/backup-audit","conf/backup.json","conf/backup-runtime-state.json","conf/database-backup-schedule.json","conf/database-backup-runtime-state.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "conf/disaster-recovery-checks.json", "board-transaction.json", STAB_STATUS_REL]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
 const EXCLUDE_APP_TMP_RE = /(\.lock|\.steal|\.part|\.bak)$|\.tmp(-[A-Za-z0-9]+)?$/;
@@ -309,9 +309,19 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     status.fileExternal=Object.fromEntries([...records.slice(-499),[name,receipt]]);
   }
 
+  const recovered=process.env.EINFO_RECOVERED_INSTALLATION==="1";
+  async function recoveredExternalStatus(external, setup){
+    if(!recovered)return {pending:false,gpgReady:null};
+    await ensureState();
+    const current=setup??await externalSetup(external);
+    const recipient=external.gpgRecipient||process.env.EINFO_BACKUP_GPG_RECIPIENT;
+    const gpgReady=external.gpgEnabled===false||await credentials.hasGpgRecipient(recipient,Boolean(external.gpgRecipient));
+    return {pending:!gpgReady||!current.signature||current.signature!==status.externalConnection?.signature,gpgReady};
+  }
   async function loadAutomationPolicy(){
     const config=await configStore.get();
-    return {autoInternal:config?.autoInternal!==false,autoExternal:config?.autoExternal!==false};
+    const {pending}=config?.autoExternal===false?{}:await recoveredExternalStatus(sanitizeConfig(config).external);
+    return {autoInternal:config?.autoInternal!==false,autoExternal:config?.autoExternal!==false&&!pending};
   }
 
   async function loadConfig() {
@@ -486,11 +496,12 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
 
   async function externalIdentity(actor,create=false){
     const cfg=await loadConfig();
-    const identity=await credentials.sshIdentity(cfg.external.keyFile,{create});
-    if(create&&identity.keyFile!==cfg.external.keyFile){
+    const previousKey=cfg.external.keyFile;
+    const identity=await credentials.sshIdentity(previousKey,{create});
+    if(create&&identity.keyFile!==previousKey){
       await configStore.update(raw=>{
         const current=sanitizeConfig(raw);
-        if(current.external.keyFile&&current.external.keyFile!==identity.keyFile)
+        if(current.external.keyFile!==previousKey&&current.external.keyFile!==identity.keyFile)
           throw Object.assign(Error("SSH-Schlüsselpfad wurde gleichzeitig geändert"),{status:409});
         return {...current,external:{...current.external,keyFile:identity.keyFile}};
       },actor);
@@ -525,6 +536,9 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     if(!setup.targetReady)throw uploadError("Host, Port, Benutzer und absolutes Zielverzeichnis prüfen");
     if(!setup.keyReady)await assertProtectedSshKey(e.keyFile);
     if(!setup.hostTrusted)throw uploadError("SSH-Hostschlüssel zuerst prüfen und bestätigen",409);
+
+    if((await recoveredExternalStatus(e,setup)).gpgReady===false)
+      throw uploadError("Öffentlicher GPG-Empfängerschlüssel fehlt. Schlüssel importieren oder GPG-Verschlüsselung deaktivieren.",409);
 
     const flags=backupSshOptions(e.keyFile,KNOWN_HOSTS);
     const host=`${e.user}@${e.host}`;
@@ -1107,6 +1121,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     try {
       await ensureState();
       const cfg = await loadConfig();
+      if((await recoveredExternalStatus(cfg.external)).pending)return;
       const due = nextExternalAt(cfg,await readStabStatus(DATA));
       if (started && due !== null && due <= Date.now() && !busy && !externalBusy && !activeManual) {
         await runExternalNow(cfg,undefined,"scheduled-external");
@@ -1141,12 +1156,14 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
     try { cfg = await loadConfig(); } catch (e) { cfg = sanitizeConfig({enabled:false,external:{enabled:false}}); configError = e.message; }
     const stabStatus = await readStabStatus(DATA);
     const next = configError ? null : await nextRunAt(cfg, stabStatus).catch(() => null);
-    const extNext = configError ? null : nextExternalAt(cfg,stabStatus);
+    const external=await externalSetup(cfg.external);
+    const recovery=await recoveredExternalStatus(cfg.external,external);
+    const extNext = configError||recovery.pending ? null : nextExternalAt(cfg,stabStatus);
     const manualJob=await fs.readFile(MANUAL_JOB_FILE,"utf8").then(JSON.parse).catch(()=>null);
     if(manualJob?.status==="running"&&!activeManual)manualJob.status="interrupted";
-    const {signature,...setup}=await externalSetup(cfg.external);
+    const {signature,...setup}=external;
     return {
-      externalSetup:{...setup,testedAt:signature&&status.externalConnection?.signature===signature?status.externalConnection.testedAt:null},
+      externalSetup:{...setup,recoveryPending:recovery.pending,gpgReady:recovery.gpgReady,testedAt:signature&&status.externalConnection?.signature===signature?status.externalConnection.testedAt:null},
       manualJob,config: cfg, configError,
       externalGpgRecipient:cfg.external.gpgRecipient||(gpgFingerprint.test(process.env.EINFO_BACKUP_GPG_RECIPIENT??"")?process.env.EINFO_BACKUP_GPG_RECIPIENT:null),
       externalConfigured:!configError&&!validateConfig({...cfg,external:{...cfg.external,enabled:true}}),

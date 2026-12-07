@@ -124,7 +124,7 @@ test("full and follow-up installation stage the isolated worker before restartin
   // Fullsetup configures protected credentials before starting the service,
   // and reloads/restarts an already running service. Follow-up activation
   // is reachable only after a successful config check (or explicit off).
-  assert.match(script,/setup_postgres\nsetup_env[\s\S]*?setup_service\nif \[\[ -n "\$RESTORE_OPERATOR_FILE" \]\]; then activate_restore_operator/);
+  assert.match(script,/setup_postgres\n  setup_env[\s\S]*?setup_service\nif \[\[ -n "\$RESTORE_OPERATOR_FILE" \]\]; then activate_restore_operator/);
   const followUp=[...script.matchAll(/^if \$ONLY_RESTORE_OPERATOR; then\n[\s\S]*?^fi$/gm)].at(-1)?.[0];
   assert.ok(followUp);
   assert.match(followUp,/configureRestoreOperator\.sh" "\$RESTORE_OPERATOR_FILE" \|\| die/);

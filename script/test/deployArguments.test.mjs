@@ -45,6 +45,18 @@ test('fullsetup forwards existing installer options, aliases and literal argumen
   assert.equal(run('--fullsetup', '--help').stdout, '--help\n');
 });
 
+test('fullsetup accepts all recovery arguments with literal paths', {skip: !canRun}, t => {
+  const run = fixture(t);
+  const options = ['--ohne-ki','--recovery-package','/tmp/full package.tar','--recovery-bootstrap',
+    '/tmp/private info.json','--recovery-sha256','a'.repeat(64),'--domain','example.invalid'];
+  const result = run('--fullsetup', ...options);
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trimEnd().split('\n'),options);
+  for (const flag of ['--recovery-package','--recovery-bootstrap','--recovery-sha256']){
+    assert.notEqual(run('--fullsetup', flag).status, 0);
+  }
+});
+
 test('historic help lists all preserved update arguments and the new entry point', {skip: !canRun}, t => {
   const run = fixture(t);
   for (const alias of ['-h', '--help']) {

@@ -39,7 +39,7 @@ Isolierter CI-PostGIS-Job prüft leeres und befülltes Ziel, wiederholtes Ersetz
 ## SQL-Systempakete: Vorprüfung (AP6)
 
 Ein Systempaket enthält Core, Config und die referenzierten Dateipayloads;
-ein Vollpaket zusätzlich Geo. Die SHA-256 des äußeren TAR muss aus einer
+ein Vollpaket zusätzlich Geo. Das Manifest kennzeichnet die Bootstrap-Hülle mit `bootstrapIncluded`. Ein Vollpaket mit `bootstrapIncluded: false` kann auf derselben intakten Installation zurückgespielt werden. Die SHA-256 des äußeren TAR muss aus einer
 vertrauenswürdigen, unabhängigen Quelle stammen (beispielsweise dem
 Download-Header `X-EINFO-Backup-SHA256`), nicht aus dem Paket selbst.
 
@@ -51,12 +51,14 @@ node server/scripts/checkSystemPackage.mjs paket.tar SHA256 INSTALLATIONS_ID /pf
 ```
 
 Der Prüfer kontrolliert die Paketidentität, vollständige Inhaltsliste,
-Schema-Versionen, Datenbank-Dump-Prüfsummen, Bootstrap-Hülle und alle
+Schema-Versionen, Datenbank-Dump-Prüfsummen, eine gegebenenfalls enthaltene Bootstrap-Hülle und alle
 Dateiprüfsummen des inneren Manifests. Links, Pfadtraversierung, Duplikate
 und überholte operative Dateien werden abgewiesen. Die temporäre Kopie
 wird auch bei Fehlern gelöscht. Die Prüfung führt **keine Rücksicherung**
 aus und bestätigt noch nicht, dass PostgreSQL den Dump semantisch
 wiederherstellen kann.
+
+Der Ersatzserver prüft zusätzlich die PostgreSQL-Archivverzeichnisse und vergleicht den freien Platz mit den im Paket erfassten Datenbankgrößen. Für ältere Pakete ohne Größenangaben erfolgt die Schätzung anhand der Dump-Größe. Neuere Vollpakete enthalten eine Prüfinformation, mit der der Installer auch den ursprünglichen Config-Schlüssel und die Anwendungsrollen des Bootstrap abgleicht.
 
 ### Gemeinsame Systemrücksicherung
 Im Adminpanel unter Datensicherung das Ziel **System-/Vollpaket (Core, Config, Dateien, optional Geo)** wählen, die TAR-Datei und die unabhängig gespeicherte SHA-256

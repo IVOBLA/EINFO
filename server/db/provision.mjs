@@ -77,10 +77,10 @@ async function grantImporter(client, account) {
 
 /** admin: dedicated installer connection to maintenance DB
  * connectOwner: opens a separate privileged client to the fixed named DB.
- * suppliedBootstrap is required for upgrade and forbidden for a new cluster.
+ * A fresh cluster accepts a supplied bootstrap only in explicit recovery mode.
  */
 export async function provisionDatabaseArchitecture({admin, connectOwner, suppliedBootstrap=null,
-    host="127.0.0.1", port=5432, allowFresh=true}) {
+    host="127.0.0.1", port=5432, allowFresh=true, recovery=false, resumeRecovery=false}) {
   await admin.query("SELECT pg_advisory_lock(71356, 399)");
   try {
     const version = Number((await admin.query("SHOW server_version_num")).rows[0]?.server_version_num);
@@ -90,12 +90,14 @@ export async function provisionDatabaseArchitecture({admin, connectOwner, suppli
     const roles = (await admin.query("SELECT rolname FROM pg_roles WHERE rolname=ANY($1::text[])", [accounts.map(a=>a.name)])).rows.map(row=>row.rolname);
     if (found.includes("einfo_osm")) throw new Error("Altdatenbank gefunden; keine automatische Umstellung");
     const fresh = !found.length && !roles.length;
+    if (!fresh && recovery && !resumeRecovery) throw new Error("Recovery benötigt einen leeren EINFO-Datenbankcluster.");
     if (!fresh && (!suppliedBootstrap || found.length!==names.length || roles.length!==accounts.length))
       throw new Error("Fremdes oder unvollständiges Installationsziel; keine Änderungen");
     if (fresh && !allowFresh) throw new Error("Upgrade benötigt eine vorhandene Drei-Datenbank-Installation");
-    if (fresh && suppliedBootstrap) throw new Error("Bootstrap ohne zugehörige Datenbanken; keine automatische Neuanlage");
-    const env = fresh ? makeBootstrap({host,port}) : {...suppliedBootstrap};
-    const targets = validateProvisionedBootstrap(env,{allowMissingSecretKey:!fresh});
+    if (fresh && suppliedBootstrap && !recovery) throw new Error("Bootstrap ohne zugehörige Datenbanken; keine automatische Neuanlage");
+    if (recovery && !suppliedBootstrap) throw new Error("Recovery-Bootstrap erforderlich");
+    const env = suppliedBootstrap ? {...suppliedBootstrap} : makeBootstrap({host,port});
+    const targets = validateProvisionedBootstrap(env,{allowMissingSecretKey:!fresh&&!recovery});
     if (!fresh) {
       // Check all identities before changing any database or grant.
       for (const role of DATABASE_ROLES) {

@@ -15,7 +15,7 @@ import {stageVerifiedSystemPackage} from "./systemPackagePreflight.mjs";
 import {prepareSystemPackageFiles} from "./systemPackageFiles.mjs";
 
 import {requestRestoreWorker} from "./restoreWorkerProtocol.mjs";
-import {executable,databaseClient,databaseEnv,verifyTools,run,restoreSql,execFileAsync,INACTIVE_CORE_PACKAGE_SQL} from "./postgresRestoreTools.mjs";
+import {executable,databaseClient,databaseEnv,verifyTools,run,restoreSql,execFileAsync,readRestoreArchiveToc,INACTIVE_CORE_PACKAGE_SQL} from "./postgresRestoreTools.mjs";
 export {postgresToolMajor,assertMatchingMajor} from "./postgresRestoreTools.mjs";
 
 const validateFiles=(role,dataDir)=>({role,verifyManifest:options=>verifyPayloadManifest({...options,dataDir})});
@@ -166,14 +166,14 @@ export function systemRestoreRoles(type){
 // A coordinated system restore is a single maintenance operation. Unlike
 // the independent typed restore, it retains all included original DBs (closed) and
 // previous mutable file bytes until the joint verification has succeeded.
-export async function restoreSystemPackageUpload(stream,{contentLength,sha256,trusted=false,quiesce,journal,dataDir,env=process.env}={}){
+export async function restoreSystemPackageUpload(stream,{contentLength,sha256,trusted=false,quiesce,journal,dataDir,env=process.env,readStatus=readStabStatus}={}){
   const fail=(message,status=409)=>Object.assign(Error(message),{status});
   if(busy||quiesce?.active)throw fail("Eine Datenbankoperation läuft bereits");
   if(trusted!==true||typeof sha256!=="string"||!/^[a-f0-9]{64}$/.test(sha256))throw fail("Vertrauensbestätigung und unabhängige SHA-256 erforderlich",400);
   if(!dataDir||!quiesce||typeof journal!=="function")throw fail("Koordinierte Restore-Wartung nicht eingerichtet",503);
   const limit=Number(env.EINFO_DB_RESTORE_MAX_BYTES||20*1024**3);
   if(!Number.isSafeInteger(limit)||limit<1||contentLength!=null&&(!Number.isSafeInteger(contentLength)||contentLength<1||contentLength>limit))throw fail("Ungültige oder zu große Paketdatei",413);
-  const idle=async()=>{if((await readStabStatus(dataDir)).active!==false)throw fail("Rücksicherung nur außerhalb aktiver Stabsarbeit");};
+  const idle=async()=>{if((await readStatus(dataDir)).active!==false)throw fail("Rücksicherung nur außerhalb aktiver Stabsarbeit");};
   const base=path.resolve(dataDir),root=path.join(base,"backups","restore-staging");
   busy=true;
   let dir,staged,entered=false,marker=false,unsafe=false;
@@ -212,7 +212,7 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
       const {cfg}=authorized[role],client=databaseClient(cfg,cfg.database);
       try{await client.connect();await verifyDatabaseIdentity(client,cfg);await verifyTools(client,databaseEnv(cfg),true);}
       finally{await client.end().catch(()=>{});}
-      const toc=(await execFileAsync(executable("pg_restore"),["--list",staged.databases[role]],{env:databaseEnv(cfg),timeout:60000,maxBuffer:64*1024**2})).stdout;
+      const toc=await readRestoreArchiveToc(staged.databases[role],databaseEnv(cfg));
       assertSupportedArchive(toc);
       if(!/^\s*\d+;\s+\d+\s+\d+\s+TABLE DATA einfo_meta database_identity /m.test(toc))throw fail("Kein vollständiger EINFO-Datenbankdump",400);
     }

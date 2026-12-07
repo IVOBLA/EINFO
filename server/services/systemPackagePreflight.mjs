@@ -66,6 +66,10 @@ async function validDigest(file,item){
   const value=await digest(file);
   if(value.bytes!==item.bytes||value.sha256!==item.sha256)throw fail();
 }
+function validateSoftware(software){
+  if(typeof software?.version!=="string"||!software.version.trim()||software.version.length>256||
+     typeof software.gitCommit!=="string"||!/^[a-f0-9]{40}$/.test(software.gitCommit))throw fail();
+}
 export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,installationId,maxBytes=40*1024**3}){
   if(!hashPattern.test(sha256??"")||typeof installationId!=="string"||!installationId||!validSize(maxBytes)||!maxBytes)throw fail();
   const root=await fs.lstat(stagingRoot);
@@ -88,13 +92,19 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
     const payload=path.join(work,"payload");await unpack(input,payload,false,outer);
     const manifest=await json(path.join(payload,"package-manifest.json"));
     const roles=rolesByType[manifest.type];
+    const defaultBootstrap=manifest.type!=="operational";
+    const bootstrapIncluded=Object.hasOwn(manifest,"bootstrapIncluded")?manifest.bootstrapIncluded:defaultBootstrap;
     if(!Object.hasOwn(rolesByType,manifest.type)||manifest.format!==1||manifest.installationId!==installationId||
        manifest.scope!=="application-quiesced-maintenance"||manifest.geoIncluded!==(manifest.type==="full")||
-       !Array.isArray(manifest.items)||manifest.items.length!==roles.length+(manifest.type==="operational"?1:2)||
+       typeof bootstrapIncluded!=="boolean"||(manifest.type!=="full"&&bootstrapIncluded!==defaultBootstrap)||
+       !Array.isArray(manifest.items)||manifest.items.length!==roles.length+(bootstrapIncluded?2:1)||
        !Number.isFinite(Date.parse(manifest.snapshotWindowStartedAt))||!Number.isFinite(Date.parse(manifest.snapshotWindowEndedAt))||
        Date.parse(manifest.snapshotWindowStartedAt)>Date.parse(manifest.snapshotWindowEndedAt))throw fail();
+    if(Object.hasOwn(manifest,"bootstrapBinding")&&(manifest.type!=="full"||
+      typeof manifest.bootstrapBinding!=="string"||!hashPattern.test(manifest.bootstrapBinding)))throw fail();
+    if(Object.hasOwn(manifest,"software"))validateSoftware(manifest.software);
     const names=["package-manifest.json","files.tar.gz",...roles.flatMap(role=>[role+"/database.dump",role+"/manifest.json"])];
-    if(manifest.type!=="operational")names.push("bootstrap.gpg");
+    if(bootstrapIncluded)names.push("bootstrap.gpg");
     exactFiles(outer.entries,names);
     const databases={};
     for(const role of roles){
@@ -102,8 +112,11 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
       if(item.length!==1)throw fail();
       const {type,...record}=item[0];
       if(record.format!==1||record.target!==role||record.role!==role||record.database!=="einfo_"+role||
-        record.installationId!==installationId||record.schemaVersion!==DATABASE_SCHEMA_VERSIONS[role]||
-        record.architectureVersion!==1||record.kind!=="manual"||record.scope!=="database-only")throw fail();
+        record.installationId!==installationId||
+        record.architectureVersion!==1||record.kind!=="manual"||record.scope!=="database-only"||
+        (Object.hasOwn(record,"databaseBytes")&&(!validSize(record.databaseBytes)||record.databaseBytes<1)))throw fail();
+      if(record.schemaVersion!==DATABASE_SCHEMA_VERSIONS[role])
+        throw Object.assign(Error(`SQL-Systempaket: inkompatibles Schema für ${role}, erwartet Version ${DATABASE_SCHEMA_VERSIONS[role]}`),{status:400});
       const metadata=await json(path.join(payload,role,"manifest.json"));
       if(Object.keys(record).length!==Object.keys(metadata).length||Object.entries(record).some(([k,v])=>metadata[k]!==v))throw fail();
       const dump=path.join(payload,role,"database.dump");
@@ -115,7 +128,7 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
     const files=manifest.items.filter(i=>i.type==="files");
     if(files.length!==1)throw fail();
     const fileArchive=path.join(payload,"files.tar.gz");await validDigest(fileArchive,files[0]);
-    if(manifest.type!=="operational"){
+    if(bootstrapIncluded){
       const bootstrap=manifest.items.filter(i=>i.type==="encrypted-bootstrap");
       if(bootstrap.length!==1||bootstrap[0].bytes<1)throw fail();
       await validDigest(path.join(payload,"bootstrap.gpg"),bootstrap[0]);
@@ -137,7 +150,7 @@ export async function stageVerifiedSystemPackage({file,sha256,stagingRoot,instal
       await validDigest(path.join(filesRoot,name),{bytes:entry.size,sha256:entry.sha256});
     }
     if(total!==fm.totalBytes)throw fail();
-    return {manifest,databases,filesRoot,bootstrap:manifest.type==="operational"?null:path.join(payload,"bootstrap.gpg"),
+    return {manifest,databases,filesRoot,bootstrap:bootstrapIncluded?path.join(payload,"bootstrap.gpg"):null,
       cleanup:()=>fs.rm(work,{recursive:true,force:true})};
   }catch(error){
     await fs.rm(work,{recursive:true,force:true});

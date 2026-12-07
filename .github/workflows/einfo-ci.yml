@@ -146,7 +146,21 @@ jobs:
         with:
           fetch-depth: 0
       - name: Fresh Ubuntu fullsetup and restart smoke
+        env:
+          EINFO_RECOVERY_FIXTURE_DIR: ${{ runner.temp }}/einfo-recovery-fixture
         run: bash script/test/freshUbuntuFullsetup.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: einfo-synthetic-recovery-fixture
+          path: ${{ runner.temp }}/einfo-recovery-fixture/
+          retention-days: 1
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: einfo-synthetic-bootstrap-key
+          path: ${{ runner.temp }}/einfo-synthetic-bootstrap.key
+          retention-days: 1
+          if-no-files-found: error
       - name: Diagnostics on failure
         if: failure()
         run: |
@@ -154,6 +168,34 @@ jobs:
           sudo journalctl -u kanban-server -u kanban-wms -u nginx -n 100 --no-pager || true
           sudo journalctl -u 'einfo-restore@*.service' -n 100 --no-pager || true
           sudo find /home/bfkdo/ESAS/server/logs /home/bfkdo/ESAS/server/data/logs -path '*/technical/POSTGRES_RESTORE.log' -type f -exec tail -n 80 {} \; 2>/dev/null || true
+
+  disaster-recovery-ubuntu:
+    needs: fullsetup-ubuntu
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@v4
+        with:
+          name: einfo-synthetic-recovery-fixture
+          path: ${{ runner.temp }}/einfo-recovery-fixture
+      - uses: actions/download-artifact@v4
+        with:
+          name: einfo-synthetic-bootstrap-key
+          path: ${{ runner.temp }}/einfo-recovery-transport
+      - run: sudo apt-get update -q && sudo apt-get install -y openssh-server
+      - name: Recover onto a separate fresh Ubuntu host
+        run: |
+          bash script/test/freshUbuntuDisasterRecovery.sh "$RUNNER_TEMP/einfo-recovery-fixture" \
+            "$RUNNER_TEMP/einfo-recovery-transport/einfo-synthetic-bootstrap.key"
+      - name: Diagnostics on failure
+        if: failure()
+        run: |
+          sudo cat /var/lib/einfo-recovery/progress.log || true
+          sudo systemctl status kanban-server kanban-wms postgresql --no-pager || true
+          sudo journalctl -u kanban-server -u kanban-wms -u 'einfo-restore@*.service' -n 100 --no-pager || true
 
   fullsetup-ubuntu-optional:
     # Explicit acceptance run; this installs the actual optional dependencies

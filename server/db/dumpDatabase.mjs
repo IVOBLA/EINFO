@@ -40,7 +40,7 @@ export async function dumpDatabase({target,kind,dataDir,directory,excludeMailPay
   const output=path.join(dir,"database.dump");
   const manifestFile=path.join(dir,"manifest.json");
   let epoch=null;
-  let startedAt, schemaVersion, stagedCreated=false, published=false, manifestCreated=false;
+  let startedAt, schemaVersion, databaseBytes, stagedCreated=false, published=false, manifestCreated=false;
   let deadline=Date.now()+timeout;
   const pgEnv={...Object.fromEntries(["PATH","SystemRoot","WINDIR"].filter(k=>env[k]!==undefined).map(k=>[k,env[k]])),
     PGPASSWORD:cfg.password,PGPASSFILE:os.devNull,PGCONNECT_TIMEOUT:"5",PGSSLMODE:cfg.sslMode==="disabled"?"disable":"verify-full"};
@@ -65,6 +65,11 @@ export async function dumpDatabase({target,kind,dataDir,directory,excludeMailPay
     try{
       await client.connect();
       schemaVersion=await verifyDatabaseIdentity(client,cfg);
+      if(kind==="manual"&&!cfg.partial){
+        const {rows}=await client.query("SELECT pg_database_size(current_database()) AS bytes");
+        const bytes=Number(rows[0]?.bytes);
+        if(Number.isSafeInteger(bytes)&&bytes>0)databaseBytes=bytes;
+      }
       const load=(await client.query("SELECT sum(numbackends)::int AS n FROM pg_stat_database")).rows[0]?.n;
       if(load>Number(env.EINFO_BACKUP_MAX_DB_CONNECTIONS||80))throw Object.assign(Error("DB-Verbindungen ausgelastet"),{code:"EINFO_BACKUP_DEFERRED",status:409});
       const serverMajor=Math.floor(Number((await client.query("SHOW server_version_num")).rows[0]?.server_version_num)/10000);
@@ -114,7 +119,7 @@ export async function dumpDatabase({target,kind,dataDir,directory,excludeMailPay
       let checkedAt=0;
       for await(const chunk of createReadStream(staged)){if(Date.now()-checkedAt>=1000){await guard();checkedAt=Date.now();}hash.update(chunk);}
       const manifest={format:1,target,role:cfg.role,database:cfg.database,installationId:cfg.installationId,
-        schemaVersion,architectureVersion:1,kind,scope:cfg.partial?"confirmed-webplaces-only":"database-only",
+        schemaVersion,architectureVersion:1,kind,...(databaseBytes?{databaseBytes}:{}),scope:cfg.partial?"confirmed-webplaces-only":"database-only",
         ...(target==="core"?{mailAttachments:epoch===null?"excluded":"included",...(epoch!==null?{mailBackupEpoch:epoch}:{})}:{}),
         startedAt,completedAt:new Date().toISOString(),bytes:size,sha256:hash.digest("hex")};
       await guard();

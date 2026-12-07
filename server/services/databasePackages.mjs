@@ -1,18 +1,33 @@
 // A cross-database package is never a simultaneous snapshot merely because
 // each pg_dump is MVCC-consistent. Manual packages require a separately
-// confirmed, idle maintenance window and a protected bootstrap envelope.
+// confirmed, idle maintenance window.
 import pg from "pg";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {randomUUID} from "node:crypto";
 import {execFile} from "node:child_process";
+import {fileURLToPath} from "node:url";
 import {promisify} from "node:util";
+import {recoveryBootstrapBinding} from "../db/recoveryBootstrapBinding.mjs";
 import {backupDatabaseTarget} from "../db/backupTargets.mjs";
 import {launchDatabaseDump} from "./databaseBackupJobs.mjs";
 import {stageFileBackup,requireIdle} from "./fileBackupProcess.mjs";
 import {payloadValidationQueries,verifyPayloadRows} from "./restorePayloadValidation.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 const run=promisify(execFile);
+const repoRoot=fileURLToPath(new URL("../../",import.meta.url));
+async function softwareVersion(){
+  // Standalone builds (without Git metadata) can still make a restorable package.
+  const hasGit=await fs.lstat(path.join(repoRoot,".git")).then(()=>true,error=>{
+    if(error.code==="ENOENT")return false;
+    throw error;
+  });
+  if(!hasGit)return undefined;
+  const git=async args=>(await run("git",args,{cwd:repoRoot,timeout:5000,maxBuffer:8192})).stdout.trim();
+  const gitCommit=await git(["rev-parse","HEAD"]);
+  const version=await git(["describe","--tags","--always","--match","ESASV*","--match","ELIS_*",gitCommit]);
+  return {version,gitCommit};
+}
 const TYPES=Object.freeze({operational:["core"],system:["core","config"],full:["core","config","geo"]});
 const ID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const fail=(message,status=409)=>Object.assign(new Error(message),{status});
@@ -61,11 +76,14 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
     return value;
   }
   async function list(){await ensureRoot();return (await Promise.all((await fs.readdir(root)).filter(n=>ID.test(n)).map(n=>read(n).catch(()=>null)))).filter(Boolean).sort((a,b)=>b.startedAt.localeCompare(a.startedAt));}
-  async function prerequisites(){
+  async function protectedEnvelope(){
     const envelope=env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE;
     const st=typeof envelope==="string"&&path.isAbsolute(envelope)?await fs.lstat(envelope).catch(()=>null):null;
     const safe=st?.isFile()&&!st.isSymbolicLink()&&!(st.mode&0o027)&&(process.platform!=="linux"||st.uid===0);
-    const bootstrapReady=safe&&await fs.access(envelope).then(()=>true,()=>false);
+    return safe&&await fs.access(envelope).then(()=>true,()=>false)?envelope:null;
+  }
+  async function prerequisites(){
+    const bootstrapReady=Boolean(await protectedEnvelope());
     return {maintenanceAvailable:!!quiesce&&!quiesce.active,bootstrapReady:!!bootstrapReady,
       inactiveStaff:await requireIdle(DATA).then(()=>true,()=>false)};
   }
@@ -77,18 +95,16 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
       await fs.rm(dir(id),{recursive:true});
     }finally{release();}
   }
-  async function start(type,confirmed,actor="scheduler"){
+  async function start(type,confirmed,actor="scheduler",confirmWithoutBootstrap=false){
     if(!Object.hasOwn(TYPES,type)||confirmed!==true)throw fail("Pakettyp und Wartungsbestätigung erforderlich",400);
     if(!quiesce||quiesce.active)throw fail("Wartungskoordination nicht verfügbar");
     await requireIdle(DATA);
-    let envelope;
-    if(type!=="operational"){
-      envelope=env.EINFO_BACKUP_BOOTSTRAP_ENVELOPE;
-      if(!envelope||!path.isAbsolute(envelope))throw Object.assign(fail("Systempaket verschoben: geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
-      const st=await fs.lstat(envelope).catch(()=>null);
-      if(!st?.isFile()||st.isSymbolicLink()||(st.mode&0o027)||(process.platform==="linux"&&st.uid!==0))throw Object.assign(fail("Geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
-    }
+    const envelope=type==="operational"?null:await protectedEnvelope();
+    if(!envelope&&type!=="operational"&&!(type==="full"&&confirmWithoutBootstrap===true))
+      throw Object.assign(fail("Geschützter verschlüsselter Bootstrap fehlt",503),{reason:"bootstrap-missing"});
     const configs=TYPES[type].map(target=>backupDatabaseTarget(target,"manual",env));
+    const software=await softwareVersion();
+    const bootstrapBinding=type==="full"?recoveryBootstrapBinding(env):undefined;
     await ensureRoot(true);
     const release=reserve(),id=randomUUID();
     const job={id,type,status:"running",startedAt:new Date().toISOString()};
@@ -128,7 +144,7 @@ export function createDatabasePackages({dataDir,reserve,quiesce,env=process.env,
           await assertNoWriters(configs[0]);
           const manifest={format:1,type,installationId:configs[0].installationId,
             scope:"application-quiesced-maintenance",snapshotWindowStartedAt:at,snapshotWindowEndedAt:new Date().toISOString(),
-            geoIncluded:type==="full",items,warning:"Keine DB-übergreifende Transaktion; Anwendungsstand im bestätigten Wartungsfenster."};
+            geoIncluded:type==="full",bootstrapIncluded:Boolean(envelope),bootstrapBinding,software,items,warning:"Keine DB-übergreifende Transaktion; Anwendungsstand im bestätigten Wartungsfenster."};
           await fs.writeFile(path.join(staging,"package-manifest.json"),JSON.stringify(manifest,null,2),{mode:0o600});
           await background("tar",["-cf",part,"-C",staging,"."]);await fs.chmod(part,0o600);
           await background("tar",["-tf",part]);

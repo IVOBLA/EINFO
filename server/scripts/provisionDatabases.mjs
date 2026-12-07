@@ -19,8 +19,9 @@ try {
   if(["runtime","import","wms"].includes(mode)){
     process.stdout.write(renderInstallationEnvironment(bootstrap,mode));
   }else{
-    if(!["install","upgrade"].includes(mode))throw new Error("Unbekannter Installationsmodus");
-    if(bootstrap)installationEnvironment(bootstrap,"runtime",{allowMissingSecretKey:true});
+    const recovery=mode==="recovery"||mode==="recovery-resume";
+    if(!["install","upgrade"].includes(mode)&&!recovery)throw new Error("Unbekannter Installationsmodus");
+    if(bootstrap)installationEnvironment(bootstrap,"runtime",{allowMissingSecretKey:!recovery});
     const adminOptions={host:"/var/run/postgresql",port:5432,user:"postgres",database:"postgres",connectionTimeoutMillis:5000};
     admin=new pg.Client(adminOptions);
     await admin.connect();
@@ -29,7 +30,7 @@ try {
       await client.connect();
       return client;
     };
-    const env=await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:bootstrap,allowFresh:mode==="install"});
+    const env=await provisionDatabaseArchitecture({admin,connectOwner,suppliedBootstrap:bootstrap,allowFresh:mode!=="upgrade",recovery,resumeRecovery:mode==="recovery-resume"});
     const runtime=readDatabaseBootstrap(env);
     const chatbot=readDatabaseBootstrap(chatbotDatabaseEnvironment(env),["geo","config"]);
     const importer={...runtime.geo,user:env.EINFO_DB_IMPORT_USER,password:env.EINFO_DB_IMPORT_PASSWORD};
