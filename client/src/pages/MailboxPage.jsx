@@ -602,6 +602,7 @@ export default function MailboxPage() {
                 <div className="flex flex-wrap gap-2">
                   {sel.attachments.map((a) => (
                     <span key={a.n} className="inline-flex items-center gap-1 rounded border bg-gray-50 px-2 py-0.5">
+                      {a.available===false ? <span>{a.filename} (nicht verfügbar)</span> : <>
                       <a className="hover:underline" href={`/api/mailbox/${role}/messages/${sel.id}/attachments/${a.n}`}>
                         📎 {a.filename} <span className="text-xs text-gray-500">({Math.max(1, Math.round(a.size / 1024))} KB)</span>
                       </a>
@@ -612,10 +613,12 @@ export default function MailboxPage() {
                             setErr(""); setMsg(`„${r.name}“ in der Dateiablage gespeichert.`);
                           } catch (e) { setErr(e.message); }
                         }}>in Ablage</button>
+                      </>}
                     </span>
                   ))}
                 </div>
               )}
+              {sel.inlineAttachmentsAvailable===false && <p className="text-sm text-gray-600">Eingebettete Anhänge nicht verfügbar</p>}
               {sel.html
                 ? <HtmlView html={sel.html} />
                 : <pre className="whitespace-pre-wrap break-words rounded border bg-gray-50 p-2 font-sans text-[14px] leading-relaxed">{sel.text || "(kein Text)"}</pre>}

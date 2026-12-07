@@ -189,7 +189,12 @@ User_onSessionsDestroyed(protocolSessionLocks.revoke);
 const readOperationalBoard=()=>operationalDomain.snapshot((_state,read)=>read?.board()??{columns:{}});
 {
   configureChatbotOperationalCore(true);
-  configureCoreBackupStatus({read:async()=>maintenanceCoreStatus??projectStabStatus(await operationalDomain.lifecycle.read()),port:PORT});
+  const backupStatus=state=>({...projectStabStatus(state),changedAt:new Date(state.changed_at).toISOString()});
+  configureCoreBackupStatus({
+    read:async()=>maintenanceCoreStatus??backupStatus(await operationalDomain.lifecycle.read()),
+    publication:publish=>operationalDomain.snapshot(state=>publish(backupStatus(state))),
+    port:PORT,
+  });
 }
 
 publishDeployRuntimeIdentity(__dirname, DATA_DIR);

@@ -24,7 +24,6 @@ export const ROLE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
 export const MAX_SEND_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 export const MAX_SEND_ATTACHMENTS = 10;
 const MAX_MESSAGES = 2000;            // je Postfach (Eingang + Gesendet), ältere werden lokal entfernt
-const INITIAL_IMPORT = 30;            // beim ersten Abruf: die letzten N Nachrichten übernehmen
 const MAX_INFO_CHARS = 8000;          // Text im Protokolleintrag
 const MAX_FETCH_BYTES = 25 * 1024 * 1024; // größere Mails nicht vollständig laden (Speicher) – nur Kopfdaten
 const INFOTYPES = new Set(["Information", "Auftrag", "Lagemeldung"]);
@@ -287,7 +286,7 @@ export function createMailboxService({
 
   // Persist metadata, body, attachment bytes and cursor in one transaction.
   async function storeMessage(roleId,idx,meta,body,attachments=[]){
-    const id=crypto.randomUUID();
+    const id=meta.id??crypto.randomUUID();
     const files=[],payload=new Map();
     let total=0;
     for(let i=0;i<attachments.length;i++){
@@ -299,7 +298,12 @@ export function createMailboxService({
       payload.set(i,a.content);
     }
     const entry={id,...meta,attachments:files,seen:meta.folder==="sent"};
-    idx.pending.set(id,{body:{text:body.text||"",html:body.html?String(body.html).slice(0,500000):"",...(body.out?{out:body.out}:{})},attachments:payload});
+    const html=cleanHtml(body.html);
+    const safeHtml=html.replace(/<img\b[^>]*\bsrc="data:[^"]*"[^>]*>/gi,"");
+    const hasInlineImages=safeHtml!==html;
+    if(hasInlineImages)payload.set(2147483647,Buffer.from(html));
+    idx.pending.set(id,{body:{text:body.text||"",html:safeHtml,hasInlineImages,
+      ...(body.out?{out:{...body.out,html:safeHtml}}:{})},attachments:payload});
     idx.messages.push(entry);
     return entry;
   }
@@ -419,13 +423,14 @@ export function createMailboxService({
           const idx = await readIndex(roleId);
           const box = client.mailbox || {};
           const uidNext = Number(box.uidNext) || 1;
-          if (String(idx.uidValidity) !== String(box.uidValidity)) {
-            // erstes Mal (oder Postfach neu angelegt): nur die letzten Nachrichten übernehmen
-            idx.uidValidity = String(box.uidValidity);
-            idx.lastUid = Math.max(0, uidNext - 1 - INITIAL_IMPORT);
+          const sourceKey=crypto.createHash("sha256").update(JSON.stringify([mb.imap.host,mb.imap.port,mb.imap.user,mb.imap.mailbox])).digest("hex");
+          if (idx.sourceKey !== sourceKey || String(idx.uidValidity) !== String(box.uidValidity)) {
+            idx.sourceKey=sourceKey;
+            idx.uidValidity=String(box.uidValidity);
+            idx.lastUid=0;
           }
           if (uidNext > idx.lastUid + 1) {
-            const known = new Set(idx.messages.filter((m) => m.folder === "inbox").map((m) => m.messageId).filter(Boolean));
+            const known = new Set(idx.messages.filter(m=>m.folder==="inbox"&&m.sourceKey===sourceKey).map(m=>m.messageId));
             // 1) nur UID, Größe und Kopf (klein) – große Mails werden NICHT vollständig geladen (Codex-Review #830)
             const pending = [];
             for await (const h of client.fetch(`${idx.lastUid + 1}:*`, { uid: true, size: true, envelope: true }, { uid: true })) {
@@ -446,24 +451,29 @@ export function createMailboxService({
                 };
               } else {
                 const raw = await client.fetchOne(String(h.uid), { uid: true, source: true }, { uid: true });
-                try { p = await parseMail(raw?.source); } catch (e) { logger.warn?.(`[mailbox] ${roleId}: Nachricht ${h.uid} unlesbar: ${e.message}`); await writeIndex(roleId, idx); continue; }
+                if(!raw?.source)throw Error(`Nachricht ${h.uid} konnte nicht vollständig abgerufen werden`);
+                p = await parseMail(raw.source);
               }
               const messageId = normId(p.messageId) || `uid-${idx.uidValidity}-${h.uid}@local`;
-              if (known.has(messageId)) { await writeIndex(roleId, idx); continue; }
+              if (known.has(messageId) || await store.hasReceipt?.(roleId,sourceKey,messageId)) { await writeIndex(roleId, idx); continue; }
               known.add(messageId);
+              const id=crypto.createHash("sha256").update(JSON.stringify([roleId,sourceKey,messageId])).digest("hex")
+                .slice(0,32).replace(/^(........)(....)(....)(....)(............)$/,"$1-$2-$3-$4-$5");
               const meta = {
+                id, sourceKey, headers: p.headerLines?.map(h=>h.line)??[],
                 folder: "inbox", uid: h.uid, uidValidity: idx.uidValidity, messageId,
                 inReplyTo: normId(p.inReplyTo) || null, references: splitRefs(p.references),
                 from: addrList(p.from)[0] || { name: "", address: "" }, to: addrList(p.to), cc: addrList(p.cc),
-                subject: str(p.subject, 500), date: (p.date instanceof Date && !Number.isNaN(p.date.getTime()) ? p.date : new Date()).toISOString(),
+                subject: str(p.subject, 500), date: (p.date instanceof Date && !Number.isNaN(p.date.getTime()) ? p.date : new Date(0)).toISOString(),
                 snippet: str(String(p.text || "").replace(/\s+/g, " "), 160),
               };
               const entry = await storeMessage(roleId, idx, meta, { text: p.text || "", html: p.html || "" }, p.attachments || []);
               await autoProtocolReply(roleId, idx, entry, p.text || "");
-              added += 1;
+              idx.receipts?.add(messageId);
               // Retention before committing each cursor prevents a burst exceeding the SQL index bound.
               await prune(roleId,idx);
               await writeIndex(roleId, idx);
+              added += 1;
             }
           }
           await prune(roleId, idx);
@@ -546,7 +556,9 @@ export function createMailboxService({
       if (markSeen && !m.seen) { m.seen = true; await writeIndex(roleId, idx); }
       const body = await store.readBody(roleId,id);
       // HTML nur bereinigt ausliefern (Anzeige im abgeschotteten Rahmen ohne Skripte)
-      return { ...visibleMessage(m,await operationalScope()), text: body.text, html: body.html ? cleanHtml(body.html) : "" };
+      const available=await store.availableAttachments?.(roleId,id);
+      const attachments=m.attachments?.map(a=>({...a,available:available?.has(a.n)??true}))??[];
+      return { ...visibleMessage(m,await operationalScope()), attachments, inlineAttachmentsAvailable:body.hasInlineImages?body.inlineAvailable:null, text: body.text, html: body.html ? cleanHtml(body.html) : "" };
     });
   }
   async function attachment(roleId, id, n) {
@@ -597,6 +609,7 @@ export function createMailboxService({
     const contents=await store.readAttachments(roleId,entry.id,metadata.map(a=>a.n));
     for (const a of metadata) {
       const content=contents.get(a.n);
+      if(!content)throw Object.assign(Error("Anhang nicht verfügbar"),{status:410});
       if(content.length!==a.size||total+content.length>MAX_SEND_ATTACHMENT_BYTES)throw Error("Anhang fehlt oder hat sich verändert");
       total += content.length;
       attachments.push({filename:a.filename,content,contentType:a.contentType});
@@ -735,6 +748,7 @@ export function createMailboxService({
           const bodies=await store.readBodies(roleId,ready.map(({m})=>m.id));
           for(const {m,pe} of ready){
             const body=bodies.get(m.id);
+            if(body.hasInlineImages&&!body.inlineAvailable){m.status="error";m.sendError="Eingebetteter Anhang nicht verfügbar";changed=true;continue;}
             if (!body.out) { m.status = "error"; m.sendError = "Versanddaten fehlen"; changed = true; continue; }
             m.status="sending";
             await writeIndex(roleId,idx);
@@ -742,7 +756,7 @@ export function createMailboxService({
               await deliver(roleId, m, body.out);
               m.confirmedBy = pe?.otherRecipientConfirmation?.by || pe?.msManualLtStbConfirmation?.by || "";
             } catch (e) {
-              m.status="pending";
+              m.status=e.status===410?"error":"pending";
               m.sendError = e.message;   // next retry only after the state is durably committed
             }
             await writeIndex(roleId,idx);
@@ -750,7 +764,7 @@ export function createMailboxService({
           }
           if (changed) { await writeIndex(roleId, idx); emit("mailbox:changed", { role: roleId }); }
         };
-        // Keep the lifecycle read lock until SMTP and its durable Config
+        // Keep the lifecycle read lock until SMTP and its durable Core
         // outcome are recorded; an archive/start cannot race the send.
         await domain.snapshot(deliverReady);
       }).catch((e) => logger.warn?.(`[mailbox] ${roleId}: Versand nach Bestätigung: ${e.message}`));

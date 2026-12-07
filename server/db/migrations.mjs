@@ -303,6 +303,14 @@ export function migrationsForRole(role) {
     version:31, description:"Passive display roles without client idle logout",
     async up(client){await client.query(await readFile(new URL("./migrations/config-031.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:20, description:"Operational mail messages and payloads",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-020.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:32, description:"Keep mail configuration only",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-032.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

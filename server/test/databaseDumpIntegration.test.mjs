@@ -35,6 +35,54 @@ test("real custom dumps from separately provisioned read-only accounts",{
     const fixture=new pg.Client({host:process.env.EINFO_DB_HOST,port:Number(process.env.EINFO_DB_PORT),database:"einfo_geo",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
     const fixtureFileId=randomUUID(),fixturePayloadId=randomUUID(),fixtureBytes=Buffer.from("CI immutable referenced bytes");
     const fixturePayload=path.join(dir,"files",".objects",fixturePayloadId),fixtureSha=createHash("sha256").update(fixtureBytes).digest("hex");
+    const testRestore=process.env.EINFO_RUN_DB_RESTORE_TEST==="1";
+    const {createConfigMailInboxStore}=await import("../services/configMailInboxStore.mjs");
+    const {createConfigMailboxStore}=await import("../services/configMailboxStore.mjs");
+    const runtime=(role,write=false)=>async fn=>{
+      const key="EINFO_DB_"+role.toUpperCase()+"_";
+      const client=new pg.Client({host:process.env.EINFO_DB_HOST,port:Number(process.env.EINFO_DB_PORT),
+        database:"einfo_"+role,user:process.env[key+"USER"],password:process.env[key+"PASSWORD"]});
+      await client.connect();
+      try{
+        if(write)await client.query("BEGIN");
+        const result=await fn(client);
+        if(write)await client.query("COMMIT");
+        return result;
+      }finally{await client.end();}
+    };
+    const mailStores={read:runtime("config"),transaction:runtime("config",true),coreRead:runtime("core"),coreWrite:runtime("core",true)};
+    const inbox=createConfigMailInboxStore(mailStores),mailbox=createConfigMailboxStore(mailStores);
+    const mailId=randomUUID(),attachment=Buffer.from("Unique binary mail attachment "+randomUUID());
+    let mailConfig;
+    if(testRestore){
+      const defaultConfig=await inbox.get();
+      mailConfig=await inbox.save({...defaultConfig,mode:"imap",enabled:true,pollSeconds:91,
+        imap:{...defaultConfig.imap,host:"ci.invalid",user:"ci",pass:"ci-restored-mail-setting"}},42);
+      const tracker=await inbox.tracker(mailConfig);
+      const mime=Buffer.from([
+        "Subject: CI MIME","MIME-Version: 1.0",'Content-Type: multipart/mixed; boundary="ci-boundary"',"",
+        "--ci-boundary","Content-Type: text/plain","","body remains after restore",
+        "--ci-boundary","Content-Type: application/octet-stream",'Content-Disposition: attachment; filename="payload.bin"',
+        "Content-Transfer-Encoding: base64","",attachment.toString("base64"),"--ci-boundary--","",
+      ].join("\r\n"));
+      await tracker.stage("pending",mime);
+      await tracker.stage("processed",mime);
+      await tracker.acknowledge("processed","committed");
+
+      const idx=await mailbox.readIndex("S2");
+      Object.assign(idx,{sourceKey:"ci",uidValidity:"37",lastUid:14});
+      idx.messages.push({id:mailId,folder:"inbox",attachments:[{n:0,filename:"payload.bin",size:attachment.length}]});
+      idx.receipts.add("test-mail");
+      idx.pending.set(mailId,{body:{text:"test mail"},attachments:new Map([[0,attachment]])});
+      await mailbox.writeIndex("S2",idx);
+
+      await setStabStatus(dir,true,{scenarioId:"ci-active"});
+      const reduced=await jobs.wait((await jobs.start("core","scheduled-internal")).id);
+      assert.equal(reduced.status,"completed");
+      assert.equal(reduced.manifest.mailAttachments,"excluded");
+      dumps.reduced={file:path.join(dir,"backups","database",reduced.id,"database.dump"),bytes:reduced.manifest.bytes};
+      await setStabStatus(dir,false);
+    }
     if(process.env.EINFO_RUN_DB_RESTORE_TEST==="1"){
       const configFixture=new pg.Client({host:process.env.EINFO_DB_HOST,port:Number(process.env.EINFO_DB_PORT),database:"einfo_config",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
       await configFixture.connect();
@@ -60,6 +108,7 @@ test("real custom dumps from separately provisioned read-only accounts",{
       const done=await jobs.read(initial.id);
       assert.equal(done.status,"completed",`Backup ${target}: ${done.status} ${done.reason||""}`);
       assert.equal(done.manifest.target,target);
+      if(target==="core")assert.equal(done.manifest.mailAttachments,"included");
       assert.equal(done.manifest.scope,target==="webplaces"?"confirmed-webplaces-only":"database-only");
       const {file}=await jobs.openDownload(done.id);
       dumps[target]={file,bytes:done.manifest.bytes,sha256:done.manifest.sha256};
@@ -109,6 +158,27 @@ test("real custom dumps from separately provisioned read-only accounts",{
           for(const other of ["core","config","geo"].filter(r=>r!==role))assert.equal(after["einfo_"+other],before["einfo_"+other]);
           await assert.rejects(fs.access(journalFile),{code:"ENOENT"});
         }
+        async function verifyMailAttachments(available){
+          assert.equal((await mailbox.readIndex("S2")).lastUid,14);
+          assert.equal(await mailbox.hasReceipt("S2","ci","test-mail"),true);
+          assert.equal((await mailbox.readBody("S2",mailId)).text,"test mail");
+          if(available)assert.deepEqual(await mailbox.readAttachment("S2",mailId,0),attachment);
+          else await assert.rejects(mailbox.readAttachment("S2",mailId,0),{status:410});
+          const tracker=await inbox.tracker(mailConfig);
+          assert.equal(await tracker.has("processed"),true);
+          const [queued]=await tracker.queued(10);
+          assert.match(queued.mail.text,/body remains after restore/);
+          assert.equal(queued.mail.attachments[0].available,available);
+          const raw=await mailStores.coreRead(c=>c.query("SELECT raw FROM public.mail_inbox_payloads"));
+          assert.equal(raw.rowCount,available?2:0);
+          if(available)assert.ok(raw.rows[0].raw.includes(attachment.toString("base64")));
+        }
+        const restoredMailConfig=await inbox.get();
+        assert.equal(restoredMailConfig.pollSeconds,91);
+        assert.equal(restoredMailConfig.imap.pass,"ci-restored-mail-setting");
+        await verifyMailAttachments(true);
+        assert.equal((await restore("reduced","core")).ok,true);
+        await verifyMailAttachments(false);
         const beforePartial=await oids();
         const geo=new pg.Client({host:env.EINFO_DB_HOST,port:Number(env.EINFO_DB_PORT),database:"einfo_geo",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
         await geo.connect();try{await geo.query("DELETE FROM einfo_local.web_places WHERE name='CI-Ort'");}finally{await geo.end();}

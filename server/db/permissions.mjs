@@ -11,6 +11,7 @@ function identifier(value) {
 
 const grants = {
   core: [
+    ["SELECT, INSERT, UPDATE, DELETE", "public.mailbox_state, public.mailbox_messages, public.mailbox_receipts, public.mailbox_attachments, public.mail_inbox_messages, public.mail_inbox_payloads, public.mail_filed_payloads"],
     ["SELECT, INSERT, UPDATE", "public.einfo_etb, public.einfo_etb_candidates"],
     // Scope pointer, counters and operative current state. History remains
     // append-only; removal is logical except replaceable linkage/lease rows.
@@ -28,7 +29,7 @@ const grants = {
     ["SELECT, INSERT", "public.system_audit, public.user_master"],
     ["SELECT, INSERT, UPDATE", "public.users"],
     ["SELECT, INSERT, DELETE", "public.user_roles"],
-    ["SELECT, INSERT, UPDATE, DELETE", "public.user_sessions, public.mailbox_messages, public.mailbox_attachments, public.file_metadata, public.mail_inbox_processed, public.mail_inbox_pending"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.user_sessions, public.file_metadata"],
     ["SELECT, INSERT, UPDATE", "public.mailboxes"],
     ["SELECT, UPDATE", "public.mailbox_policy, public.session_policy"],
     ["SELECT", "public.module_defaults"],

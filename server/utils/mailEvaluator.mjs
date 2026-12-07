@@ -360,6 +360,13 @@ function createPop3Reader(socket) {
         continue;
       }
 
+      if(buffer.startsWith(".\r\n")){
+        waiters.splice(i,1);
+        buffer=buffer.slice(3);
+        waiter.resolve("");
+        i-=1;
+        continue;
+      }
       const marker = "\r\n.\r\n";
       const idx = buffer.indexOf(marker);
       if (idx === -1) continue;
@@ -372,7 +379,7 @@ function createPop3Reader(socket) {
   }
 
   function onData(chunk) {
-    buffer += chunk.toString("utf8");
+    buffer += chunk;
     tryResolve();
   }
 
@@ -440,7 +447,9 @@ async function fetchImapMessages({
   try {
     lock = await client.getMailboxLock(imapConfig.mailbox || "INBOX");
     const uids = await client.search({}, { uid: true });
-    const sorted = [...uids].sort((a, b) => b - a).slice(0, Math.max(1, Number(limit) || 1));
+    const maxLimit=Math.max(1,Number(limit)||1);
+    const sorted=[...uids].sort((a,b)=>stageMessage?a-b:b-a);
+    if(!stageMessage)sorted.length=Math.min(sorted.length,maxLimit);
     const mails = [];
 
     for (const uid of sorted) {
@@ -453,10 +462,11 @@ async function fetchImapMessages({
       const bytes=Buffer.isBuffer(msg.source)?msg.source:Buffer.from(String(msg.source));
       const raw=bytes.toString("utf8");
       const id=stageMessage?createHash("sha256").update(bytes).digest("hex"):msg?.envelope?.messageId||String(uid);
-      if(stageMessage)await stageMessage(id,bytes);
-      mails.push({uid,raw:stageMessage?null:raw,id,receivedAt:msg?.internalDate?msg.internalDate.getTime():null});
+      const staged=!stageMessage||await stageMessage(id,bytes)!==false;
+      if(staged)mails.push({uid,raw:stageMessage?null:raw,id,receivedAt:msg?.internalDate?msg.internalDate.getTime():null});
       if (deleteAfterRead) await client.messageDelete(uid, { uid: true });
-      else await client.messageFlagsAdd(uid, ["\\Seen"], { uid: true });
+      else if(staged)await client.messageFlagsAdd(uid, ["\\Seen"], { uid: true });
+      if(mails.length>=maxLimit)break;
     }
 
     return { mails, total: uids.length };
@@ -487,7 +497,7 @@ async function fetchPop3Messages({
       })
     : net.createConnection({ host: pop3Config.host, port: pop3Config.port });
 
-  socket.setEncoding("utf8");
+  socket.setEncoding("latin1");
   socket.setTimeout(15000, () => socket.destroy(new Error("POP3-Timeout")));
 
   const reader = createPop3Reader(socket);
@@ -502,7 +512,8 @@ async function fetchPop3Messages({
 
   const send = (cmd, { multi = false } = {}) => {
     socket.write(`${cmd}\r\n`);
-    return multi ? reader.readMultiline() : reader.readLine();
+    if(!multi)return reader.readLine();
+    return expectOk(reader.readLine(),cmd).then(()=>reader.readMultiline()).then(raw=>raw.replace(/^\.\./gm,"."));
   };
 
   try {
@@ -514,7 +525,7 @@ async function fetchPop3Messages({
     const [, totalStr] = stat.split(" ");
     const total = Math.max(0, Number(totalStr) || 0);
 
-    const listRaw = await expectOk(send("LIST", { multi: true }), "LIST");
+    const listRaw = await send("LIST", { multi: true });
     const entries = listRaw
       .split(/\r?\n/)
       .map((line) => line.trim())
@@ -523,15 +534,16 @@ async function fetchPop3Messages({
       .filter((id) => Number.isInteger(id) && id > 0)
       .sort((a, b) => a - b);
 
-    const selectedIds = entries.slice(-maxLimit);
+    const selectedIds = stageMessage?entries:entries.slice(-maxLimit);
     const mails = [];
 
     for (const id of selectedIds) {
-      const raw = await expectOk(send(`RETR ${id}`, { multi: true }), `RETR ${id}`);
-      const messageId=stageMessage?createHash("sha256").update(raw).digest("hex"):String(id);
-      if(stageMessage)await stageMessage(messageId,raw);
-      mails.push({ id:messageId,raw:stageMessage?null:raw,uid:id,receivedAt:null });
+      const bytes=Buffer.from(await send(`RETR ${id}`,{multi:true}),"latin1");
+      const messageId=stageMessage?createHash("sha256").update(bytes).digest("hex"):String(id);
+      const staged=!stageMessage||await stageMessage(messageId,bytes)!==false;
+      if(staged)mails.push({id:messageId,raw:stageMessage?null:bytes.toString("utf8"),uid:id,receivedAt:null});
       if (deleteAfterRead) await expectOk(send(`DELE ${id}`), `DELE ${id}`);
+      if(mails.length>=maxLimit)break;
     }
 
     await send("QUIT").catch(() => {});
@@ -712,8 +724,9 @@ export async function readAndEvaluateInbox({
       const sortedFiles = files
         .map((file) => ({ file, name: path.basename(file) }))
         .sort((a, b) => a.name.localeCompare(b.name))
-        .reverse()
-        .slice(0, Math.max(1, Number(limit) || 1));
+        .reverse();
+      const maxLimit=Math.max(1,Number(limit)||1);
+      if(!processedTracker.stage)sortedFiles.length=Math.min(sortedFiles.length,maxLimit);
 
       await log("Inbox gelesen", {
         mailDir,
@@ -724,11 +737,13 @@ export async function readAndEvaluateInbox({
 
       entries = sortedFiles.map((entry) => ({id:entry.name,file:entry.file,raw:null}));
       if(processedTracker.stage){
+        let stagedCount=0;
         for(const entry of entries){
           const raw=await fsp.readFile(entry.file);
           const id=createHash("sha256").update(raw).digest("hex");
-          await processedTracker.stage(id,raw);
+          if(await processedTracker.stage(id,raw)!==false)stagedCount++;
           if(deleteAfterRead)await fsp.unlink(entry.file);
+          if(stagedCount>=maxLimit)break;
         }
       }
     }
@@ -742,7 +757,7 @@ export async function readAndEvaluateInbox({
     for (const entry of entries) {
       const identifier = entry.id || entry.file || null;
 
-      if (identifier && processedTracker.has(identifier)) {
+      if (identifier && await processedTracker.has(identifier)) {
         skippedMails.push({ id: identifier, file: entry.file, reason: "already_processed" });
         if (!quietMode) await log("Mail übersprungen", {
           file: entry.file,
@@ -754,7 +769,7 @@ export async function readAndEvaluateInbox({
 
       let mailEntry;
       try {
-        const mail = entry.raw ? parseRawMail(entry.raw, { id: entry.id }) : await readMailFile(entry.file);
+        const mail = entry.mail ?? (entry.raw ? parseRawMail(entry.raw, { id: entry.id }) : await readMailFile(entry.file));
         const senders = extractNormalizedAddresses(mail.from);
         const senderAllowed =
           allowedFromNormalized.length === 0 ||

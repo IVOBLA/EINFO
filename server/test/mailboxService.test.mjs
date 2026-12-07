@@ -47,21 +47,24 @@ function fakeImap() {
   return { server, factory, add: (source, extra = {}) => server.messages.push({ uid: (server.messages.at(-1)?.uid || 0) + 1, source, ...extra }) };
 }
 
-// Test-only SQL store double. Production always uses the verified Config registry.
+// Test-only SQL store double. Production uses the verified Config and Core registries.
 function memoryStore(){
   let config={version:1,pollSeconds:60,mailboxes:{}};
-  const indexes=new Map(),bodies=new Map();
+  const indexes=new Map(),bodies=new Map(),receipts=new Set();
   const key=(role,id)=>role+":"+id;
   return {
     async getConfig(){return structuredClone(config);},
     async saveConfig(transform){config=transform(structuredClone(config));return structuredClone(config);},
-    async readIndex(role){return {...structuredClone(indexes.get(role)||{uidValidity:null,lastUid:0,revision:0,messages:[]}),pending:new Map()};},
+    async readIndex(role){return {...structuredClone(indexes.get(role)||{uidValidity:null,lastUid:0,revision:0,messages:[]}),pending:new Map(),receipts:new Set()};},
+    async hasReceipt(role,source,id){return receipts.has(JSON.stringify([role,source,id]));},
     async writeIndex(role,idx){
       const previous=indexes.get(role);
       assert.equal(idx.revision,previous?.revision||0);
       for(const m of previous?.messages||[])if(!idx.messages.some(n=>n.id===m.id))bodies.delete(key(role,m.id));
       for(const [id,value] of idx.pending)bodies.set(key(role,id),structuredClone(value));
-      const {pending,...rest}=idx;
+      const {pending,receipts:newReceipts,...rest}=idx;
+      for(const id of newReceipts)receipts.add(JSON.stringify([role,idx.sourceKey,id]));
+      newReceipts.clear();
       idx.revision++;
       indexes.set(role,structuredClone({...rest,revision:idx.revision}));
       pending.clear();
@@ -427,4 +430,33 @@ test("Core mailbox confirmation requires the exact scenario, generation and immu
     await svc.deliverConfirmed();assert.equal(sent.length,1);
     await svc.deliverConfirmed();assert.equal(sent.length,1);
   }finally{svc.stop();fs.rmSync(dataDir,{recursive:true,force:true});}
+});
+
+test("IMAP resumes at the first uncommitted UID after an interruption and service restart",async()=>{
+  const store=memoryStore();
+  const imap=fakeImap();
+  imap.add(raw({id:"one@test.invalid",subject:"First"}));
+  imap.add(raw({id:"two@test.invalid",subject:"Second",attach:"report.pdf"}));
+  imap.add(raw({id:"one@test.invalid",subject:"Repeated Message-ID"}));
+  const first=setup({store,imapFactory:imap.factory,parseMail:async bytes=>{
+    const mail=await simpleParser(bytes);
+    if(mail.subject==="Second")throw Error("Interrupted parsing");
+    return mail;
+  }}).svc;
+  await first.saveConfig({mailboxes:{S2}});
+  assert.match((await first.poll("S2")).error,/Interrupted parsing/);
+  assert.equal((await store.readIndex("S2")).lastUid,1);
+  first.stop();
+
+  const reopened=setup({store,imapFactory:imap.factory}).svc;
+  await reopened.reload();
+  try{
+    assert.deepEqual(await reopened.poll("S2"),{new:1,error:null});
+    assert.deepEqual(await reopened.poll("S2"),{new:0,error:null});
+    const result=await reopened.list("S2");
+    assert.equal(result.items.length,2);
+    const second=result.items.find(m=>m.subject==="Second");
+    assert.equal((await reopened.attachment("S2",second.id,0)).content.toString(),"%PDF-1.4 test");
+    assert.equal((await store.readIndex("S2")).lastUid,3);
+  }finally{reopened.stop();}
 });

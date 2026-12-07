@@ -9,7 +9,7 @@ import readline from "node:readline";
 const uuid=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const error=()=>Object.assign(new Error("Rücksicherung abgebrochen: Referenzierte Dateien fehlen oder ihre Prüfsumme stimmt nicht. Zuerst die passende Dateisicherung bereitstellen."),{status:409});
 export function payloadValidationQueries(role){
-  if(role==="config")return ["SELECT json_build_object('id',payload_id,'bytes',byte_count::text,'sha256',sha256)::text AS ref FROM public.file_metadata WHERE NOT is_folder ORDER BY payload_id"];
+  if(role==="config")return ["SELECT json_build_object('id',payload_id,'bytes',byte_count::text,'sha256',sha256)::text AS ref FROM public.file_metadata WHERE NOT is_folder AND attributes->'coreMail' IS DISTINCT FROM 'true'::jsonb ORDER BY payload_id"];
   if(role==="core")return [
     "SELECT json_build_object('id',id,'key',storage_key,'version',version::text,'bytes',byte_count::text,'sha256',sha256)::text AS ref FROM public.attachment_references WHERE state IN ('published','delete_pending') OR EXISTS (SELECT 1 FROM public.attachment_backup_pins p WHERE p.attachment_id=attachment_references.id) ORDER BY id",
     "SELECT json_build_object('kind','archive','id',substring(archive_name from 6 for 36),'name',archive_name,'bytes',archive_bytes::text,'sha256',archive_sha256)::text AS ref FROM public.initialsetup_history ORDER BY archive_name",

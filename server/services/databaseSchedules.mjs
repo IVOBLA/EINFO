@@ -6,7 +6,7 @@ import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {readBackupStabStatus as readStabStatus} from "./backupPressure.mjs";
 import {createConfigModuleStore} from "./configModuleStore.mjs";
 import {alignBackupSchedule} from "./backupCalendar.mjs";
-import {isOperationalBackupTarget} from "./backupPressure.mjs";
+import {isOperationalBackupTarget,mailBackupEpoch} from "./backupPressure.mjs";
 const TARGETS=["core","config","system"],DESTINATIONS=["internal","external"];
 const key=(role,dest)=>role+":"+dest;
 const keys=TARGETS.flatMap(role=>DESTINATIONS.map(dest=>key(role,dest)));
@@ -112,7 +112,8 @@ export function createDatabaseSchedules({dataDir,jobs,sendExternal,packages,send
         const lastData=Date.parse(state.lastSuccess?.dataAt||"")||0;
         const age=current.config[k].normalMinutes*60000;
         const eligible=j=>j.target===target&&j.status==="completed"&&Date.parse(j.manifest.completedAt)>lastData&&
-          now-Date.parse(j.manifest.completedAt)<=age;
+          now-Date.parse(j.manifest.completedAt)<=age&&
+          (dest!=="external"||target!=="core"||j.manifest.mailAttachments!=="included"||j.manifest.mailBackupEpoch===mailBackupEpoch(stab));
         let job=state.jobId&&all.find(j=>j.id===state.jobId&&eligible(j))||null;
         if(dest==="external"&&!job){
           job=all.find(eligible);

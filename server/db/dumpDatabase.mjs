@@ -9,7 +9,7 @@ import os from "node:os";
 import pg from "pg";
 import {verifyDatabaseIdentity} from "./registry.mjs";
 import {workerDatabaseTarget} from "./backupTargets.mjs";
-import {checkBackupPressure,isOperationalBackupTarget} from "../services/backupPressure.mjs";
+import {checkBackupPressure,isOperationalBackupTarget,mailBackupEpoch} from "../services/backupPressure.mjs";
 import {readBackupStabStatus as readStabStatus} from "../services/backupPressure.mjs";
 const exec=promisify(execFile);
 const TMPFS=0x01021994,RAMFS=0x858458f6;
@@ -30,7 +30,7 @@ export async function assertBackupIdle(dataDir){
   if((await readStabStatus(dataDir)).active!==false)
     throw Object.assign(new Error("Sicherung verschoben: Stabsbetrieb hat Vorrang"),{code:"EINFO_BACKUP_DEFERRED",status:409});
 }
-export async function dumpDatabase({target,kind,dataDir,directory,env=process.env}){
+export async function dumpDatabase({target,kind,dataDir,directory,excludeMailPayloads=false,env=process.env}){
   const cfg=workerDatabaseTarget(target,kind,env);
   const dir=path.resolve(directory);
   const reserve=limit(env,"EINFO_BACKUP_RESERVE_BYTES",512*1024**2,64*1024**2,Number.MAX_SAFE_INTEGER);
@@ -39,6 +39,7 @@ export async function dumpDatabase({target,kind,dataDir,directory,env=process.en
   const staged=path.join(dir,"database.part");
   const output=path.join(dir,"database.dump");
   const manifestFile=path.join(dir,"manifest.json");
+  let epoch=null;
   let startedAt, schemaVersion, stagedCreated=false, published=false, manifestCreated=false;
   const deadline=Date.now()+timeout;
   const pgEnv={...Object.fromEntries(["PATH","SystemRoot","WINDIR"].filter(k=>env[k]!==undefined).map(k=>[k,env[k]])),
@@ -51,6 +52,8 @@ export async function dumpDatabase({target,kind,dataDir,directory,env=process.en
       await checkBackupPressure(dataDir);
       await assertBackupIdle(dataDir);
     }
+    if(epoch!==null&&mailBackupEpoch(await readStabStatus(dataDir))!==epoch)
+      throw Object.assign(Error("Stabsstatus während der Sicherung geändert"),{code:"EINFO_MAIL_BACKUP_RETRY"});
     await ensureSpace(dir,reserve);
     const st=await fs.stat(staged).catch(e=>e.code==="ENOENT"?null:Promise.reject(e));
     if(st&&st.size>maxBytes)throw new Error("Backup-Größenlimit überschritten");
@@ -96,18 +99,36 @@ export async function dumpDatabase({target,kind,dataDir,directory,env=process.en
         });
       }finally{clearTimeout(timer);clearInterval(monitor);}
     };
-    await run("pg_dump",args);
-    await guard();
-    await run("pg_restore",["--list",staged]);
-    const {size}=await fs.stat(staged);
-    if(size<5||size>maxBytes)throw new Error("Ungültige Sicherungsgröße");
-    const hash=createHash("sha256");
-    let checkedAt=0;
-    for await(const chunk of createReadStream(staged)){if(Date.now()-checkedAt>=1000){await guard();checkedAt=Date.now();}hash.update(chunk);}
-    const manifest={format:1,target,role:cfg.role,database:cfg.database,installationId:cfg.installationId,
-      schemaVersion,architectureVersion:1,kind,scope:cfg.partial?"confirmed-webplaces-only":"database-only",
-      startedAt,completedAt:new Date().toISOString(),bytes:size,sha256:hash.digest("hex")};
-    await guard();
+    const createDump=async()=>{
+      await run("pg_dump",target==="core"&&epoch===null?[
+        ...args,
+        "--exclude-table-data=public.mailbox_attachments",
+        "--exclude-table-data=public.mail_inbox_payloads",
+        "--exclude-table-data=public.mail_filed_payloads",
+      ]:args);
+      await guard();
+      await run("pg_restore",["--list",staged]);
+      const {size}=await fs.stat(staged);
+      if(size<5||size>maxBytes)throw new Error("Ungültige Sicherungsgröße");
+      const hash=createHash("sha256");
+      let checkedAt=0;
+      for await(const chunk of createReadStream(staged)){if(Date.now()-checkedAt>=1000){await guard();checkedAt=Date.now();}hash.update(chunk);}
+      const manifest={format:1,target,role:cfg.role,database:cfg.database,installationId:cfg.installationId,
+        schemaVersion,architectureVersion:1,kind,scope:cfg.partial?"confirmed-webplaces-only":"database-only",
+        ...(target==="core"?{mailAttachments:epoch===null?"excluded":"included",...(epoch!==null?{mailBackupEpoch:epoch}:{})}:{}),
+        startedAt,completedAt:new Date().toISOString(),bytes:size,sha256:hash.digest("hex")};
+      await guard();
+      return manifest;
+    };
+    if(target==="core"&&!excludeMailPayloads)epoch=mailBackupEpoch(await readStabStatus(dataDir));
+    let manifest;
+    try{manifest=await createDump();}
+    catch(error){
+      if(error.code!=="EINFO_MAIL_BACKUP_RETRY")throw error;
+      epoch=null;
+      await fs.truncate(staged,0);
+      manifest=await createDump();
+    }
     await fs.link(staged,output);
     published=true;
     await fs.unlink(staged);

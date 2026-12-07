@@ -21,10 +21,27 @@ export const isOperationalBackupTarget=target=>target==="core"||target==="files"
 // Parent selects the authoritative status once at Core cutover. Backup and
 // transfer subprocesses get only a read-only status token, never the
 // general worker token or Core runtime credentials.
+// The lifetime of an idle period is part of the backup decision. A start
+// followed by an end still invalidates a dump begun in the previous period.
+export const mailBackupEpoch=status=>status.active===false?
+  JSON.stringify([status.scenarioId??null,status.generation??null,status.startedAt??null,status.endedAt??null,status.changedAt??null]):null;
+let corePublication=null;
+export async function publishCoreBackup(dataDir,epoch,publish){
+  if(epoch===undefined)return publish().then(()=>true);
+  if(corePublication)return corePublication(async status=>{
+    if(mailBackupEpoch(status)!==epoch)return false;
+    await publish();
+    return true;
+  });
+  if(mailBackupEpoch(await readBackupStabStatus(dataDir))!==epoch)return false;
+  await publish();
+  return true;
+}
 let coreStatusProvider=null,coreStatusPort=null,coreStatusToken=null;
-export function configureCoreBackupStatus({read,port}){
+export function configureCoreBackupStatus({read,port,publication=null}){
   if(typeof read!=="function"||!Number.isInteger(Number(port))||Number(port)<1||Number(port)>65535)
     throw TypeError("Core-Statusquelle fehlt");
+  corePublication=publication;
   coreStatusProvider=read;coreStatusPort=Number(port);coreStatusToken=randomBytes(32).toString("hex");
 }
 const privateLegacyFixture=()=>Boolean(process.env.NODE_TEST_CONTEXT)&&process.env.NODE_ENV!=="production";

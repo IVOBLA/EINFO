@@ -267,7 +267,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.equal(await fs.readFile(old.abs,"utf8"),"payload");
       }finally{await fs.rm(centralFilesDir,{recursive:true,force:true});}
       const {createConfigMailInboxStore,publicMailInbox}=await import("../services/configMailInboxStore.mjs");
-      const autoInbox=createConfigMailInboxStore({read:contactRegistry.withConfigDbClient,transaction:contactRegistry.configTransaction,env});
+      const autoInbox=createConfigMailInboxStore({read:contactRegistry.withConfigDbClient,transaction:contactRegistry.configTransaction,coreRead:contactRegistry.withCoreDbClient,coreWrite:contactRegistry.coreTransaction,env});
       const inboxDefault=await autoInbox.get();
       assert.equal(inboxDefault.enabled,false);
       const inboxConfig=await autoInbox.save({...inboxDefault,mode:"imap",imap:{...inboxDefault.imap,host:"ci.invalid",user:"ci",pass:"ci-inbox-secret"}},42);
@@ -277,7 +277,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const mailScope={id:"mail-workspace-ci",generation:randomUUID()};
       const inboxTracker=await autoInbox.tracker(inboxConfig,2000,mailScope);
       await inboxTracker.stage("CI message",Buffer.from("Subject: CI\n\nbody"));
-      assert.equal((await inboxTracker.queued(10))[0].raw,"Subject: CI\n\nbody");
+      assert.equal((await inboxTracker.queued(10))[0].mail.text.trim(),"body");
       await assert.rejects(autoInbox.save(inboxDefault,42),{status:409});
       const inboxRestart=await autoInbox.tracker(await autoInbox.get(),2000,{id:"different-workspace",generation:null});
       assert.equal((await inboxRestart.queued(10))[0].id,"CI message");
@@ -287,12 +287,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual((await inboxRestart.queued(10))[0].scope,mailScope);
       await inboxRestart.acknowledge("CI message","stale");
       assert.equal((await inboxRestart.queued(10)).length,0);
-      assert.equal((await autoInbox.tracker(inboxConfig)).has("CI message"),true);
-      await contactRegistry.withConfigDbClient(async c=>{
-        const row=(await c.query("SELECT raw,scope_id,scope_generation,disposition FROM public.mail_inbox_processed")).rows[0];
+      assert.equal(await (await autoInbox.tracker(inboxConfig)).has("CI message"),true);
+      await contactRegistry.withCoreDbClient(async c=>{
+        const row=(await c.query("SELECT raw,scope_id,scope_generation,disposition FROM public.mail_inbox_messages JOIN public.mail_inbox_payloads USING(source_key,message_key)")).rows[0];
         assert.deepEqual({id:row.scope_id,generation:row.scope_generation},mailScope);
         assert.equal(row.disposition,"stale");
         assert.equal(row.raw.toString(),"Subject: CI\n\nbody");
+      });
+      await contactRegistry.withConfigDbClient(async c=>{
         const cfg=(await c.query("SELECT settings FROM public.module_settings WHERE module='mailInbox'")).rows[0].settings;
         assert.equal(JSON.stringify(cfg).includes("ci-inbox-secret"),false);
         const audit=(await c.query("SELECT actor_id FROM public.system_audit WHERE action='mailInbox.update'")).rows;
@@ -1691,11 +1693,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await assert.rejects(c.query("SELECT public.lock_operational_archive($1,$2)",["foreign-workspace",null]),{code:"P0001"});
       });
     }finally{await fs.rm(payloadDir,{recursive:true,force:true});}
-    // Mailbox credentials, cursor, bodies and binary attachments share the
-    // restricted Config runtime transaction; the other roles cannot see them.
+    // Config owns mailbox settings and credentials; Core owns the operational mail index.
     const {createConfigMailboxStore}=await import("../services/configMailboxStore.mjs");
     const {sanitizeMailboxConfig,publicMailboxConfig}=await import("../services/mailboxService.js");
-    const mailbox=createConfigMailboxStore({read:registry.withConfigDbClient,transaction:registry.configTransaction,env});
+    const mailbox=createConfigMailboxStore({transaction:registry.configTransaction,coreRead:registry.withCoreDbClient,coreWrite:registry.coreTransaction,env});
     const mailboxConfig=await mailbox.getConfig();
     assert.equal(mailboxConfig.pollSeconds,60);
     const config=await mailbox.saveConfig(old=>sanitizeMailboxConfig({pollSeconds:90,mailboxes:{

@@ -98,7 +98,7 @@ const configObjectPath=new RegExp("^files/\\.objects/"+uuidPart+"$");
 export const isImmutablePath=rel=>rel.startsWith("files/.objects/")||rel.startsWith("operational-payloads/")||rel.startsWith("archive/operational-core/");
 const validImmutablePath=rel=>attachmentPath.test(rel)||archivePath.test(rel)||configObjectPath.test(rel);
 function isExcludedFile(rel, name) {
-  return isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+  return /^mail\/inbox(?:\/|$)/i.test(rel) || isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
 
 // A SQL package may contain only the same file payloads that the Core-mode

@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from "node:crypto";
-import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
+import {simpleParser} from "mailparser";
+import {withConfigDbClient,configTransaction,withCoreDbClient,coreTransaction} from "../db/runtime.mjs";
 import {encryptConfigSecret,decryptConfigSecret} from "../db/configSecrets.mjs";
 const moduleName="mailInbox";
 const invalid=message=>Object.assign(Error(message),{status:400});
@@ -30,7 +31,7 @@ export function publicMailInbox(value){
   for(const kind of ["imap","pop3"]){result[kind].passwordSet=!!result[kind].pass;delete result[kind].pass;}
   return result;
 }
-export function createConfigMailInboxStore({read=withConfigDbClient,transaction=configTransaction,env=process.env}={}){
+export function createConfigMailInboxStore({read=withConfigDbClient,transaction=configTransaction,coreRead=withCoreDbClient,coreWrite=coreTransaction,env=process.env}={}){
   async function load(client){
     const row=(await client.query(`SELECT COALESCE(s.settings,d.settings) AS settings,
       i.key_version AS imap_version,i.ciphertext AS imap_ciphertext,p.key_version AS pop3_version,p.ciphertext AS pop3_ciphertext
@@ -51,7 +52,7 @@ export function createConfigMailInboxStore({read=withConfigDbClient,transaction=
     try{return await transaction(async c=>{
       await c.query("SELECT pg_advisory_xact_lock(71363,hashtext($1))",[moduleName]);
       const old=await load(c);
-      if(sourceKey(old)!==sourceKey(next)&&(await c.query("SELECT 1 FROM public.mail_inbox_pending WHERE source_key=$1 LIMIT 1",[sourceKey(old)])).rowCount)
+      if(sourceKey(old)!==sourceKey(next)&&await coreRead(async core=>(await core.query("SELECT 1 FROM public.mail_inbox_messages WHERE source_key=$1 AND processed_at IS NULL LIMIT 1",[sourceKey(old)])).rowCount))
         throw Object.assign(Error("Mail-Warteschlange zuerst vollständig verarbeiten, bevor die Quelle geändert wird"),{status:409});
       for(const kind of ["imap","pop3"]){
         const pass=input[kind].pass;
@@ -74,53 +75,69 @@ export function createConfigMailInboxStore({read=withConfigDbClient,transaction=
       return next;
     });}catch(e){if([400,401,409].includes(e.status))throw e;throw unavailable(e);}
   }
-  async function tracker(config,maxEntries=2000,scope=null){
+  async function tracker(config,_maxEntries=2000,scope=null){
     if(scope!==null&&(!scope||typeof scope.id!=="string"||!scope.id.trim()||scope.id.length>200||
       !(scope.generation===null||/^[a-f0-9-]{36}$/.test(scope.generation??""))))throw invalid("Mail-Arbeitsbereich ungültig");
     const source=sourceKey(config);
-    let rows;
-    try{rows=await read(async c=>(await c.query("SELECT message_key FROM public.mail_inbox_processed WHERE source_key=$1 ORDER BY processed_at DESC LIMIT $2",[source,maxEntries])).rows);}catch(e){throw unavailable(e);}
-    const seen=new Set(rows.map(r=>r.message_key)),pending=new Set();
+    const pending=new Set();
     let stagedBytes=0;
     const persist=async(keys,disposition="processed")=>{
       if(!["processed","committed","stale","unbound"].includes(disposition))throw invalid("Mail-Verarbeitungsstatus ungültig");
       if(!keys.length)return;
-      try{await transaction(async c=>{
-        await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71368))",[source]);
-        await c.query(`INSERT INTO public.mail_inbox_processed(source_key,message_key,original_id,raw,scope_id,scope_generation,disposition)
-          SELECT $1,k.key,p.original_id,p.raw,p.scope_id,p.scope_generation,$3 FROM unnest($2::text[]) AS k(key)
-          LEFT JOIN public.mail_inbox_pending p ON p.source_key=$1 AND p.message_key=k.key
-          ON CONFLICT(source_key,message_key) DO UPDATE SET processed_at=clock_timestamp(),
-          original_id=COALESCE(EXCLUDED.original_id,mail_inbox_processed.original_id),raw=COALESCE(EXCLUDED.raw,mail_inbox_processed.raw)`,[source,keys,disposition]);
-        await c.query("DELETE FROM public.mail_inbox_pending WHERE source_key=$1 AND message_key=ANY($2::text[])",[source,keys]);
-        await c.query("DELETE FROM public.mail_inbox_processed WHERE source_key=$1 AND message_key IN (SELECT message_key FROM public.mail_inbox_processed WHERE source_key=$1 ORDER BY processed_at DESC OFFSET $2)",[source,maxEntries]);
-      });}catch(e){throw unavailable(e);}
+      await coreWrite(c=>c.query(`UPDATE public.mail_inbox_messages SET processed_at=clock_timestamp(),disposition=$3
+        WHERE source_key=$1 AND message_key=ANY($2::text[]) AND processed_at IS NULL`,[source,keys,disposition]));
     };
-    return {file:"postgresql:mail_inbox_processed",has:id=>seen.has(digest(String(id))),
+    const isProcessed=key=>coreRead(async c=>(await c.query("SELECT 1 FROM public.mail_inbox_messages WHERE source_key=$1 AND message_key=$2 AND processed_at IS NOT NULL",[source,key])).rowCount>0);
+    return {
+      file:"postgresql:mail_inbox_messages",
+      has(id){
+        const key=digest(String(id));
+        return pending.has(key)||isProcessed(key);
+      },
       identity:id=>source+":"+digest(String(id)),
-      mark(id){if(id){const key=digest(String(id));seen.add(key);pending.add(key);}},
+      mark(id){if(id)pending.add(digest(String(id)));},
       async save(){await persist([...pending]);pending.clear();},
-      async acknowledge(id,disposition){const key=digest(String(id));await persist([key],disposition);seen.add(key);},
+      async acknowledge(id,disposition){await persist([digest(String(id))],disposition);},
       async stage(id,raw){
-        const messageKey=digest(String(id)),bytes=Buffer.from(raw,"utf8");
+        const messageKey=digest(String(id)),bytes=Buffer.from(raw);
+        if(await isProcessed(messageKey))return false;
         if(bytes.length>50*1024*1024)throw invalid("Mail zu groß; Nachricht bleibt im Postfach");
         if(stagedBytes+bytes.length>64*1024*1024)throw invalid("Abrufvolumen begrenzt; restliche Nachrichten bleiben in der Quelle");
         stagedBytes+=bytes.length;
-        try{await transaction(async c=>{
-          await c.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71368))",[source]);
-          if((await c.query("SELECT 1 FROM public.mail_inbox_processed WHERE source_key=$1 AND message_key=$2",[source,messageKey])).rowCount)return;
-          const inserted=await c.query("INSERT INTO public.mail_inbox_pending(source_key,message_key,original_id,raw,scope_id,scope_generation) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING",[source,messageKey,String(id),bytes,scope?.id??null,scope?.generation??null]);
-          if(!inserted.rowCount){
-            const old=(await c.query("SELECT raw FROM public.mail_inbox_pending WHERE source_key=$1 AND message_key=$2",[source,messageKey])).rows[0];
-            if(!old?.raw.equals(bytes))throw invalid("Abweichender Mailinhalt für dieselbe ID");
+        const rawDigest=digest(bytes);
+        const parsed=await simpleParser(bytes,{skipImageLinks:true,skipTextToHtml:true});
+        const text=(parsed.text??"").replaceAll("\0","");
+        const message={
+          headers:Object.fromEntries(parsed.headerLines.map(h=>[h.key,h.line.slice(h.line.indexOf(":")+1).trim().replaceAll("\0","")])),
+          subject:parsed.subject??"",from:parsed.from?.text??"",to:parsed.to?.text??"",
+          date:parsed.date?.toISOString()??null,body:text,text,snippet:text.replace(/\s+/g," ").slice(0,240),
+          attachments:parsed.attachments.map(({filename,contentType,size})=>({filename,contentType,size})),
+        };
+        return coreWrite(async c=>{
+          const inserted=await c.query(`INSERT INTO public.mail_inbox_messages(source_key,message_key,original_id,message,raw_digest,scope_id,scope_generation)
+            VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING`,[source,messageKey,String(id),JSON.stringify(message),rawDigest,scope?.id??null,scope?.generation??null]);
+          if(inserted.rowCount){
+            await c.query("INSERT INTO public.mail_inbox_payloads(source_key,message_key,raw) VALUES($1,$2,$3)",[source,messageKey,bytes]);
+          }else{
+            const old=(await c.query("SELECT raw_digest FROM public.mail_inbox_messages WHERE source_key=$1 AND message_key=$2",[source,messageKey])).rows[0];
+            if(old?.raw_digest!==rawDigest)throw invalid("Abweichender Mailinhalt für dieselbe ID");
           }
-        });}catch(e){if(e.status===400)throw e;throw unavailable(e);}
+          return inserted.rowCount>0;
+        });
       },
       async queued(limit){
-        try{return await read(async c=>(await c.query("SELECT original_id,raw,queued_at,scope_id,scope_generation FROM (SELECT original_id,raw,queued_at,scope_id,scope_generation,message_key,sum(octet_length(raw)) OVER (ORDER BY queued_at,message_key) AS total FROM public.mail_inbox_pending WHERE source_key=$1) q WHERE total<=67108864 ORDER BY queued_at,message_key LIMIT $2",[source,limit])).rows.map(row=>({id:row.original_id,raw:row.raw.toString("utf8"),file:null,queuedAt:new Date(row.queued_at).toISOString(),scope:row.scope_id===null?null:{id:row.scope_id,generation:row.scope_generation}})));}catch(e){throw unavailable(e);}
-      }
+        return coreRead(async c=>(await c.query(`SELECT original_id,message,queued_at,scope_id,scope_generation,
+          EXISTS(SELECT 1 FROM public.mail_inbox_payloads p WHERE p.source_key=q.source_key AND p.message_key=q.message_key) AS available
+          FROM (SELECT *,sum(pg_column_size(message)) OVER (ORDER BY queued_at,message_key) AS total
+            FROM public.mail_inbox_messages WHERE source_key=$1 AND processed_at IS NULL) q
+          WHERE total<=67108864 ORDER BY queued_at,message_key LIMIT $2`,[source,limit])).rows.map(row=>({
+            id:row.original_id,mail:{...row.message,id:row.original_id,file:null,
+              attachments:row.message.attachments.map(a=>({...a,available:row.available}))},
+            file:null,queuedAt:new Date(row.queued_at).toISOString(),
+            scope:row.scope_id===null?null:{id:row.scope_id,generation:row.scope_generation},
+          })));
+      },
     };
-
   }
   return {get,save,tracker};
 }
