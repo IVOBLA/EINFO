@@ -15,6 +15,8 @@ test("Hoverhelp erklärt Controls per Maus und F1, Panel-Hilfe zeigt alle Pflich
     const page=admin.page;
     await openArea(page);
     const field=page.getByRole("spinbutton",{name:"Standard-Aufgabenfrist (Minuten)"});
+    await field.scrollIntoViewIfNeeded();
+    await page.mouse.move(2,2);
     await field.hover();
     const tip=page.getByRole("tooltip");
     await expect(tip).toContainText("Standard-Aufgabenfrist");

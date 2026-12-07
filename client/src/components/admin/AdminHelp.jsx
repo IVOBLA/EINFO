@@ -130,12 +130,22 @@ export function AdminHelpLayer({ children, className = "" }) {
     if (!root) return undefined;
     const target = (e) => (e.target instanceof Element ? e.target.closest("[data-help]") : null);
     const inRoot = (el) => !!el && root.contains(el);
+    let pending = null;
     const onOver = (e) => {
       if (e.pointerType === "touch") return;
       const el = target(e);
       if (!inRoot(el)) return;
       clear("hide"); clear("show");
-      timers.current.show = setTimeout(() => show(el), SHOW_DELAY);
+      pending = el;
+      timers.current.show = setTimeout(() => { pending = null; show(el); }, SHOW_DELAY);
+    };
+    // Fallback: liegt der Zeiger nach einer Layoutänderung (z. B. „Alle aufklappen“) schon über einem Element,
+    // gibt es kein pointerover – die erste Bewegung startet die Hilfe trotzdem.
+    const onHoverMove = (e) => {
+      if (e.pointerType === "touch") return;
+      const el = target(e);
+      if (!inRoot(el) || el === pending || el === stateRef.current?.el) return;
+      onOver(e);
     };
     const onOut = (e) => {
       if (e.pointerType === "touch") return;
@@ -172,7 +182,7 @@ export function AdminHelpLayer({ children, className = "" }) {
       timers.current.press = setTimeout(() => { suppressClick.current = true; show(el); }, LONG_PRESS);
     };
     const cancelPress = () => clear("press");
-    const onMove = (e) => { if (e.pointerType === "touch") cancelPress(); };
+    const onMove = (e) => { if (e.pointerType === "touch") cancelPress(); else onHoverMove(e); };
     const onClick = (e) => {
       if (suppressClick.current) {
         // Klick direkt nach einem langen Druck: nur Hilfe zeigen, Funktion NICHT auslösen
