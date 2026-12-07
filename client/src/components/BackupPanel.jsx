@@ -540,7 +540,7 @@ export default function BackupPanel({ locked = false }) {
         </BackupDetail>
         <BackupDetail title="Vorhandene Sicherungen" open>
           <div className="flex flex-wrap gap-3">
-            <label>Sicherungsart <select value={filters.type} onChange={e=>setFilters(f=>({...f,type:e.target.value}))}
+            <label>Sicherungsart <select aria-label="Sicherungsart" value={filters.type} onChange={e=>setFilters(f=>({...f,type:e.target.value}))}
               className="rounded border p-1"><option value="">Alle</option>
               {Object.entries(backupTypes).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
             <label>Speicherort <select value={filters.location} onChange={e=>setFilters(f=>({...f,location:e.target.value}))}

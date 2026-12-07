@@ -15,7 +15,7 @@ import {stageVerifiedSystemPackage} from "./systemPackagePreflight.mjs";
 import {prepareSystemPackageFiles} from "./systemPackageFiles.mjs";
 
 import {requestRestoreWorker} from "./restoreWorkerProtocol.mjs";
-import {executable,databaseClient,databaseEnv,verifyTools,run,restoreSql,execFileAsync,INACTIVE_CORE_PACKAGE_SQL} from "./postgresRestoreTools.mjs";
+import {executable,databaseClient,databaseEnv,verifyTools,run,restoreSql,execFileAsync,readRestoreArchiveToc,INACTIVE_CORE_PACKAGE_SQL} from "./postgresRestoreTools.mjs";
 export {postgresToolMajor,assertMatchingMajor} from "./postgresRestoreTools.mjs";
 
 const validateFiles=(role,dataDir)=>({role,verifyManifest:options=>verifyPayloadManifest({...options,dataDir})});
@@ -212,7 +212,7 @@ export async function restoreSystemPackageUpload(stream,{contentLength,sha256,tr
       const {cfg}=authorized[role],client=databaseClient(cfg,cfg.database);
       try{await client.connect();await verifyDatabaseIdentity(client,cfg);await verifyTools(client,databaseEnv(cfg),true);}
       finally{await client.end().catch(()=>{});}
-      const toc=(await execFileAsync(executable("pg_restore"),["--list",staged.databases[role]],{env:databaseEnv(cfg),timeout:60000,maxBuffer:64*1024**2})).stdout;
+      const toc=await readRestoreArchiveToc(staged.databases[role],databaseEnv(cfg));
       assertSupportedArchive(toc);
       if(!/^\s*\d+;\s+\d+\s+\d+\s+TABLE DATA einfo_meta database_identity /m.test(toc))throw fail("Kein vollständiger EINFO-Datenbankdump",400);
     }

@@ -15,6 +15,9 @@ export function executable(command) {
   const dir = process.env.EINFO_PG_BIN_DIR;
   return dir ? path.join(path.resolve(dir), command + (process.platform === "win32" ? ".exe" : "")) : command;
 }
+export async function readRestoreArchiveToc(file, env) {
+  return (await execFileAsync(executable("pg_restore"),["--list",file],{env,timeout:60000,maxBuffer:64*1024**2})).stdout;
+}
 export function postgresToolMajor(version) {
   const m = /\(PostgreSQL\)\s+(\d+)/.exec(String(version));
   if (!m || Number(m[1]) < 10) throw new Error("PostgreSQL-Clientversion nicht ermittelbar");

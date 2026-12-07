@@ -7,12 +7,19 @@ import { databaseRegistry } from "../db/runtime.mjs";
 import { createConfigIdentityStore } from "../services/configIdentityStore.mjs";
 import { createOperationalProtocolLocks } from "../services/operationalProtocolLocks.mjs";
 import { readDatabaseBootstrap } from "../db/registry.mjs";
-import { databaseClient } from "../services/postgresRestoreTools.mjs";
+import { assertSupportedArchive } from "../services/postgresRestoreSwap.js";
+import { databaseClient, readRestoreArchiveToc } from "../services/postgresRestoreTools.mjs";
 import { decryptConfigSecret } from "../db/configSecrets.mjs";
 
 async function preflight([file,sha256,bootstrapFile,stagingRoot,envelopeFile,verifiedBootstrap]) {
   const staged=await stageDisasterRecovery({file,sha256,bootstrapFile,stagingRoot});
   try {
+    for(const dump of Object.values(staged.databases)){
+      const toc=await readRestoreArchiveToc(dump,{PATH:process.env.PATH,LC_ALL:"C"});
+      assertSupportedArchive(toc);
+      if(!/^\s*\d+;\s+\d+\s+\d+\s+TABLE DATA einfo_meta database_identity /m.test(toc))
+        throw Object.assign(new Error("Vollpaket enthält einen unvollständigen EINFO-Datenbankdump."),{status:400});
+    }
     console.error(`Vollpaket geprüft (Softwarestand: ${staged.manifest.software?.gitCommit??"älteres Manifest"}).`);
     if(staged.bootstrapEnvelope)await fs.copyFile(staged.bootstrapEnvelope,envelopeFile);
     const target=await fs.lstat(verifiedBootstrap);

@@ -26,7 +26,10 @@ sudo jq '.EINFO_DB_INSTALLATION_ID="00000000-0000-4000-8000-000000000001"' "$boo
 sudo chmod 600 "$bootstrap/wrong.json"
 sha="$(cat "$fixture/sha256")"
 options=(--fullsetup --repo "$scratch/repo.bundle" --branch ci-recovery -y --ohne-ki --ohne-whisper --recovery-package "$fixture/full.tar")
-if sudo bash script/deploy.sh "${options[@]}" --recovery-sha256 "$(printf '%064d' 0)" --recovery-bootstrap "$bootstrap/bootstrap.json"; then
+cp -- "$fixture/full.tar" "$scratch/damaged.tar"
+truncate -s -1 "$scratch/damaged.tar"
+if sudo bash script/deploy.sh "${options[@]}" --recovery-package "$scratch/damaged.tar" \
+  --recovery-sha256 "$sha" --recovery-bootstrap "$bootstrap/bootstrap.json"; then
   echo "Ein Paket mit falscher Prüfsumme wurde akzeptiert." >&2
   exit 1
 fi
