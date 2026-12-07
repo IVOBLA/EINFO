@@ -496,11 +496,20 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
 
   async function externalIdentity(actor,create=false){
     const cfg=await loadConfig();
-    const identity=await credentials.sshIdentity(cfg.external.keyFile,{create});
-    if(create&&identity.keyFile!==cfg.external.keyFile){
+    const previousKey=cfg.external.keyFile;
+    let selectedKey=previousKey;
+    if(recovered&&create&&previousKey){
+      const missing=await fs.lstat(previousKey).then(()=>false,error=>{
+        if(error.code==="ENOENT")return true;
+        throw error;
+      });
+      if(missing)selectedKey="";
+    }
+    const identity=await credentials.sshIdentity(selectedKey,{create});
+    if(create&&identity.keyFile!==previousKey){
       await configStore.update(raw=>{
         const current=sanitizeConfig(raw);
-        if(current.external.keyFile&&current.external.keyFile!==identity.keyFile)
+        if(current.external.keyFile!==previousKey&&current.external.keyFile!==identity.keyFile)
           throw Object.assign(Error("SSH-Schlüsselpfad wurde gleichzeitig geändert"),{status:409});
         return {...current,external:{...current.external,keyFile:identity.keyFile}};
       },actor);

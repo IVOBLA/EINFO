@@ -4,7 +4,7 @@ recovery_snapshot() {
   local output="$1"
   {
     sudo -u postgres psql -X -Atd einfo_core -v ON_ERROR_STOP=1 <<'SQL'
-SELECT row_to_json(i) FROM (SELECT id,title,status FROM public.incidents ORDER BY id) i;
+SELECT row_to_json(i) FROM (SELECT id,human_id,title,column_id FROM public.incidents ORDER BY id) i;
 SELECT row_to_json(i) FROM (SELECT * FROM public.business_journal ORDER BY scenario_id,gz) i;
 SELECT row_to_json(i) FROM (SELECT * FROM public.protocol_history ORDER BY entry_id,revision) i;
 SELECT row_to_json(i) FROM (SELECT * FROM public.tasks ORDER BY id) i;
@@ -48,6 +48,8 @@ const {encryptConfigSecret}=await import(pathToFileURL(process.argv[2]+"/server/
 const {ciphertext}=encryptConfigSecret("EINFO synthetischer Testwert","recoveryCI","secret",bootstrap);
 console.log("INSERT INTO public.encrypted_module_secrets(module,name,key_version,ciphertext) VALUES('recoveryCI','secret',1,decode('"+ciphertext.toString("hex")+"','hex'));");
 JS
+  curl -fsS -b "$tmp/cookies" -X PUT -H 'Content-Type: application/json' \
+    -d '{"external":{"keyFile":"/home/bfkdo/test-alter-ssh-schluessel"}}' "$base/api/admin/backup/config" | jq -e '.ok'
   printf '%s\n' 'EINFO synthetischer Dateiinhalt für den Wiederherstellungstest' > "$tmp/recovery-file.txt"
   curl -fsS -b "$tmp/cookies" -F "files=@$tmp/recovery-file.txt" "$base/api/files/upload" | jq -e '.ok==true'
 }
