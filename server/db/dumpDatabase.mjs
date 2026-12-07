@@ -41,7 +41,7 @@ export async function dumpDatabase({target,kind,dataDir,directory,excludeMailPay
   const manifestFile=path.join(dir,"manifest.json");
   let epoch=null;
   let startedAt, schemaVersion, stagedCreated=false, published=false, manifestCreated=false;
-  const deadline=Date.now()+timeout;
+  let deadline=Date.now()+timeout;
   const pgEnv={...Object.fromEntries(["PATH","SystemRoot","WINDIR"].filter(k=>env[k]!==undefined).map(k=>[k,env[k]])),
     PGPASSWORD:cfg.password,PGPASSFILE:os.devNull,PGCONNECT_TIMEOUT:"5",PGSSLMODE:cfg.sslMode==="disabled"?"disable":"verify-full"};
   const guard=async()=>{
@@ -126,6 +126,8 @@ export async function dumpDatabase({target,kind,dataDir,directory,excludeMailPay
     catch(error){
       if(error.code!=="EINFO_MAIL_BACKUP_RETRY")throw error;
       epoch=null;
+      deadline=Date.now()+timeout;
+      startedAt=new Date().toISOString();
       await fs.truncate(staged,0);
       manifest=await createDump();
     }

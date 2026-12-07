@@ -224,7 +224,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
   };
 
   if (!info || !draft) {
-    return <AdminSection title="Wetter-Einstellungen"><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection title="Wetter-Einstellungen" description="Wählt Wetterdatenquellen und Grenzwerte für Kartenansicht und Wetterauswertung und bestimmt, ab wann Wetterlagen hervorgehoben werden."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
 
   const set = (p, v) => setDraft((d) => ({ ...d, [p]: v }));
@@ -285,7 +285,7 @@ export default function WeatherSettingsAdminPanel({ locked = false }) {
 
   const src = status?.sources || {};
   return (
-    <AdminSection title="Wetter-Einstellungen">
+    <AdminSection title="Wetter-Einstellungen" description="Wählt Wetterdatenquellen und Grenzwerte für Kartenansicht und Wetterauswertung und bestimmt, ab wann Wetterlagen hervorgehoben werden.">
       <div className="grid gap-3 text-sm">
         <div className="rounded border bg-gray-50 p-2 text-xs">
           <div className="mb-1 flex items-center justify-between">

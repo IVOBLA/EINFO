@@ -14,7 +14,8 @@ Fehlersuche stehen in der **Installationsanleitung** (`docs/INSTALLATION.md`), d
 ### Aufbau
 
 * **Navigation links** – die Bereiche (siehe Tabelle). Ein Klick zeigt die Abschnitte dieses Bereichs; die Unterpunkte
-  springen direkt zum Abschnitt. Die Leiste lässt sich einklappen.
+  springen direkt zum Abschnitt. Die Leiste lässt sich einklappen. Fahren Sie mit der Maus über eine eingeklappte
+  Kopfzeile, um die Beschreibung des Abschnitts zu lesen.
 * **Speichern / Abbrechen** – je Bereich gibt es **eine** Schaltfläche **Speichern** und **Abbrechen** für alle
   Abschnitte dieses Bereichs. Geänderte Abschnitte sind markiert. Wechseln Sie mit ungespeicherten Änderungen den
   Bereich, fragt ESAS nach.
@@ -26,7 +27,7 @@ Fehlersuche stehen in der **Installationsanleitung** (`docs/INSTALLATION.md`), d
 | 🔑 Zugang & Benutzer | Master entsperren, Master-Key setzen, Rollen, Rechte pro Rolle, Benutzer |
 | 🚒 Einsatzdaten & Import | Import-Einstellungen, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck |
-| ✉️ E-Mail | Postfächer je Stabsstelle, SMTP (Systemmails), Zeitgesteuerter Versand |
+| ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP, Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe |
 | 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, Modellverwaltung, Wissensbasis (RAG), Hybrid-Filter |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, DJI Live |
@@ -153,6 +154,28 @@ Hier richten Sie die E-Mail-Postfächer für das Menü **@** ein (Bedienung: Hil
   `{{stabsstelle}}`, `{{absender}}`). Sie wird bei jeder neuen Mail und Antwort automatisch eingesetzt.
 * **Bestätigung durch den LtStb notwendig** (nur Meldestelle) – Mails der MS werden als Protokolleintrag angelegt und
   erst nach der LtStb-Bestätigung versendet. Aus = „Durch MS direkt kommuniziert“.
+
+### Auswerteregeln der automatischen Mail-Auswertung
+
+Die automatische Mail-Auswertung verwendet ein separates Eingangspostfach.
+Nur relevante Mails erzeugen eine eingehende Meldung im Geschäftsbuch und
+werden nach Datumsangaben zu Wetterwarnungen durchsucht. Der Absender muss
+erlaubt sein und die Summe der Gewichte aller passenden Regeln muss die
+Mindestpunktzahl erreichen. Muster sind reguläre Ausdrücke ohne
+Unterscheidung der Groß- und Kleinschreibung. Pro Regel zählt das Gewicht
+einmal, auch wenn mehrere Muster oder Felder passen.
+
+**Beispiel:** Bei einer Mindestpunktzahl von 2 erhält eine Mail mit dem
+Betreff „Einsatz nach Starkregen“ über die Regel `alarm|einsatz|notruf`
+im Feld **Betreff** zwei Punkte. Eine zusätzliche Regel mit dem Muster
+`übung` im Feld **Inhalt** und Gewicht −1 senkt die Punktzahl auf 1,
+wenn es sich um eine Übung handelt. Mit **Prüfen** können Sie beide
+Beispiele gegen die bearbeiteten Regeln ausprobieren. Übernehmen Sie die
+Regeln mit dem zentralen **Speichern**.
+
+Bei leerer Regelliste ist jede Mail eines erlaubten Absenders relevant. Bei
+zusätzlich leerer Absenderliste gilt das für jede eingehende Mail. Die
+Regeln sind Teil der Config-Sicherung.
 
 ### SMTP (Systemmails)
 

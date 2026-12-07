@@ -78,7 +78,7 @@ export default function SpeechAdminPanel({ locked = false }) {
 
   if (!cfg) {
     return (
-      <AdminSection title="Spracheingabe">
+      <AdminSection title="Spracheingabe" description="Legt fest, ob unterstützte Eingabefelder Sprache per Browser oder Whisper in Text umwandeln.">
         <div className="text-sm text-gray-500">{err || "Lade …"}</div>
       </AdminSection>
     );
@@ -109,7 +109,7 @@ export default function SpeechAdminPanel({ locked = false }) {
   const setF = (k, v) => setCfg((c) => ({ ...c, files: { ...c.files, [k]: v } }));
 
   return (
-    <AdminSection title="Spracheingabe (Browser lokal / Whisper)">
+    <AdminSection title="Spracheingabe (Browser lokal / Whisper)" description="Wählt die Erkennung für Diktate und Audiodateien in EINFO und legt Sprache, Whisper-Modell und Aufnahmelimits fest.">
       <div className="grid gap-4 text-sm">
         {/* Whisper-Dienst */}
         <section className="grid gap-2">

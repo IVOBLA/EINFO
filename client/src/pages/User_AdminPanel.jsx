@@ -41,7 +41,7 @@ const ADMIN_AREAS = [
     ["import", "Import-Einstellungen"], ["operational-policy","Einsatzparameter"], ["catalogs","Stammdaten"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
   { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
   { id: "email", icon: "✉️", label: "E-Mail", sections: [
-    ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
+    ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["mail-rules","Auswerteregeln"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
     ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
@@ -1735,13 +1735,13 @@ export default function User_AdminPanel() {
 
           {area === "zugang" && (
             <>
-              <AdminSection id={sectionDomId("master-unlock")} title="Master entsperren (nach Server-Neustart)" forceOpen={locked}>
+              <AdminSection id={sectionDomId("master-unlock")} description="Entsperrt den Master-Zugang nach einem Neustart, damit geschützte Administratorfunktionen wieder verfügbar sind." title="Master entsperren (nach Server-Neustart)" forceOpen={locked}>
                 <form onSubmit={onMasterUnlock} className="mt-3 grid gap-2 max-w-sm">
                   <input name="master" placeholder="Master-Key" className="border px-2 py-1 rounded" />
                   <button className="border rounded px-3 py-1 w-32">Entsperren</button>
                 </form>
               </AdminSection>
-              <AdminSection id={sectionDomId("master-setup")} title="Master-Key initial setzen">
+              <AdminSection id={sectionDomId("master-setup")} description="Richtet den Master-Key für die Benutzerverwaltung ein und legt das Kennwort für die spätere Entsperrung fest." title="Master-Key initial setzen">
                 <form onSubmit={onMasterSetup} className="mt-3 grid gap-2 max-w-xl">
                   <input name="master" placeholder="Neuer Master-Key" className="border px-2 py-1 rounded" />
                   <div className="grid grid-cols-2 gap-2">
@@ -1751,7 +1751,7 @@ export default function User_AdminPanel() {
                   <button className="border rounded px-3 py-1 w-48">Setzen</button>
                 </form>
               </AdminSection>
-              <AdminSection id={sectionDomId("roles")} title="Rollen (Admin + weitere)">
+              <AdminSection id={sectionDomId("roles")} description="Definiert Stabsstellen und Bezeichnungen für Benutzerzuordnung, Rollenwahl und Anzeige im Einsatzbetrieb." title="Rollen (Admin + weitere)">
                 <SaveSlot id="roles" label="Rollen & Rechte" value={roles} setValue={setRoles} baseKey={rolesLoadedAt} save={onSaveRoles} />
 
                 <div className="mt-3 flex flex-wrap gap-2">
@@ -1809,7 +1809,7 @@ export default function User_AdminPanel() {
                   Hinweis: <b>Admin</b> kann nicht gelöscht werden.
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("rights")} title="Rechte pro Rolle">
+              <AdminSection id={sectionDomId("rights")} description="Legt pro Rolle fest, welche Anwendungen und Bereiche zugeteilte Benutzer sehen oder bearbeiten dürfen." title="Rechte pro Rolle">
                 <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten. „Anzeige“ kennzeichnet eine reine Anzeige-Rolle für Lagebildschirme: keine Abmeldung nach Inaktivität, nur Leserechte, keine Stabsrolle.</p>
                 <div className="mt-3 overflow-x-auto">
                   <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
@@ -1857,7 +1857,7 @@ export default function User_AdminPanel() {
                 </div>
               </AdminSection>
               <div id={sectionDomId("session-policy")} className="scroll-mt-20"><SessionPolicyAdminPanel /></div>
-              <AdminSection id={sectionDomId("users")} title="Benutzer">
+              <AdminSection id={sectionDomId("users")} description="Verwaltet Benutzerkonten, Kennwörter und Rollen und legt damit fest, wer sich mit welchen Rechten anmelden kann." title="Benutzer">
                 <SaveSlot id="user-edit" label="Benutzer bearbeiten" value={editForm} dirty={editId !== null} enabled={true}
                   save={async () => { const ok = await saveEdit(editId); if (ok === false) throw new Error("nicht gespeichert"); }} reset={cancelEdit} />
 
@@ -1976,8 +1976,8 @@ export default function User_AdminPanel() {
           {area === "einsatz" && (
             <>
               <div id={sectionDomId("operational-policy")} className="scroll-mt-20"><OperationalPolicyAdminPanel /></div>
-              <div id={sectionDomId("catalogs")} className="scroll-mt-20"><ConfigCatalogAdminPanel /><AdminSection title="Kontakte verwalten"><User_Contacts /></AdminSection></div>
-              <AdminSection id={sectionDomId("import")} title="Import-Einstellungen">
+              <div id={sectionDomId("catalogs")} className="scroll-mt-20"><ConfigCatalogAdminPanel /><AdminSection title="Kontakte verwalten" description="Pflegt Kontakte und Kommunikationskanäle, die in der Kontaktliste und bei der Empfängerauswahl verwendet werden."><User_Contacts /></AdminSection></div>
+              <AdminSection id={sectionDomId("import")} description="Legt fest, wie eingelesene Einsatzmeldungen automatisch verarbeitet und dem Einsatzboard zugeordnet werden." title="Import-Einstellungen">
                 <SaveSlot id="import" label="Import-Einstellungen" value={autoConfigDraft} setValue={setAutoConfigDraft} baseKey={autoConfig}
                   save={() => saveAutoConfig(autoConfigDraft)} />
                 <div className="mt-3 space-y-3 text-sm">
@@ -2021,7 +2021,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("fetcher")} title="Fetcher-Zugangsdaten (global)">
+              <AdminSection id={sectionDomId("fetcher")} description="Hinterlegt die Anmeldung der externen Importquelle, damit der Fetcher Einsatzdaten mit den gespeicherten Zugangsdaten abrufen kann." title="Fetcher-Zugangsdaten (global)">
                 <SaveSlot id="fetcher" label="Fetcher-Zugangsdaten" value={fetcherDraft} setValue={setFetcherDraft} baseKey="fetcher" save={saveFetcher} />
                 <div className="mt-3 text-sm">
                   Status:{" "}
@@ -2044,7 +2044,7 @@ export default function User_AdminPanel() {
                   Diese Zugangsdaten gelten für <b>alle Benutzer</b>. Start/Stopp nutzt immer den globalen Satz.
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("apisched")} title="Zeitgesteuerte API-Calls">
+              <AdminSection id={sectionDomId("apisched")} description="Plant HTTP-Aufrufe zu festgelegten Zeiten, damit EINFO konfigurierte Dienste nach Zeitplan aufruft." title="Zeitgesteuerte API-Calls">
                 <SaveSlot id="apischedule" label={editingApiSchedule ? "API-Zeitplan (Änderung)" : "API-Zeitplan (neu)"} value={apiScheduleDraft} setValue={setApiScheduleDraft}
                   baseKey={apiScheduleDraft.id || "neu"} save={() => onSaveApiSchedule({ preventDefault() {} })} />
                 <div className="mt-3 space-y-3 text-sm">
@@ -2237,9 +2237,9 @@ export default function User_AdminPanel() {
 
           {area === "protokoll" && (
             <>
-              <AdminSection id={sectionDomId("etb-rules")} title="ETB-Regelwerk"><EtbRulesAdminPanel locked={locked}/></AdminSection>
+              <AdminSection id={sectionDomId("etb-rules")} description="Steuert, welche regionalen Wetter- und Pegeldaten unter den eingestellten Bedingungen ETB-Vorschläge auslösen." title="ETB-Regelwerk"><EtbRulesAdminPanel locked={locked}/></AdminSection>
               <div id={sectionDomId("printcopies")} className="scroll-mt-20"><PrintCopiesAdminPanel locked={locked} /></div>
-              <AdminSection id={sectionDomId("autoprint")} title="Auto-Druck (Protokoll)">
+              <AdminSection id={sectionDomId("autoprint")} description="Steuert, welche eingehenden oder ausgehenden Protokolleinträge automatisch für den Meldestellendruck bereitgestellt werden." title="Auto-Druck (Protokoll)">
                 <SaveSlot id="autoprint" label="Auto-Druck" value={autoPrintDraft} setValue={setAutoPrintDraft} baseKey={autoPrintConfig} save={onSaveAutoPrintConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="font-medium text-gray-800">Variante 1: PDF-Sammeldruck (Laserdrucker)</div>
@@ -2429,8 +2429,8 @@ export default function User_AdminPanel() {
           {area === "email" && (
             <>
               <div id={sectionDomId("mailboxes")} className="scroll-mt-20"><MailboxAdminPanel locked={locked} /></div>
-              <div id={sectionDomId("mail-inbox")} className="scroll-mt-20"><MailInboxAdminPanel locked={locked}/></div>
-              <AdminSection id={sectionDomId("smtp")} title={<>E-Mail / SMTP
+              <MailInboxAdminPanel locked={locked} inboxId={sectionDomId("mail-inbox")} rulesId={sectionDomId("mail-rules")}/>
+              <AdminSection id={sectionDomId("smtp")} description="Legt Server, Anmeldung und Absender für Systemmails fest und bestimmt damit, wie EINFO diese E-Mails versendet." title={<>E-Mail / SMTP
                   {mailConfig && (
                     <span className={`ml-2 text-xs px-1.5 py-0.5 rounded ${
                       mailConfig.host ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"
@@ -2555,7 +2555,7 @@ export default function User_AdminPanel() {
                   </p>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("mailsched")} title="Zeitgesteuerter Mailversand">
+              <AdminSection id={sectionDomId("mailsched")} description="Plant wiederkehrende E-Mails an konfigurierte Empfänger und ändert Versandzeit und Inhalt der jeweiligen Aufgabe." title="Zeitgesteuerter Mailversand">
                 <SaveSlot id="mailschedule" label={editingMailSchedule ? "Mail-Zeitplan (Änderung)" : "Mail-Zeitplan (neu)"} value={mailScheduleDraft} setValue={setMailScheduleDraft}
                   baseKey={mailScheduleDraft.id || "neu"} save={() => onSaveMailSchedule({ preventDefault() {} })} />
                 <div className="mt-3 space-y-3 text-sm">
@@ -2757,7 +2757,7 @@ export default function User_AdminPanel() {
 
           {area === "ki" && (
             <>
-              <AdminSection id={sectionDomId("chatbot")} title="Chatbot & Worker">
+              <AdminSection id={sectionDomId("chatbot")} description="Konfiguriert die Verbindung zwischen EINFO und dem Chatbot-Worker, damit Arbeitsaufträge an den vorgesehenen Dienst gehen." title="Chatbot & Worker">
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="flex items-center gap-4">
                     <div className="flex items-center gap-2">
@@ -2896,7 +2896,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("worker")} title="Worker-Intervall Einstellung">
+              <AdminSection id={sectionDomId("worker")} description="Legt das Abfrageintervall fest, mit dem der Worker nach neuen Aufträgen sucht." title="Worker-Intervall Einstellung">
                 <SaveSlot id="worker" label="Worker-Intervall" value={workerConfigDraft} setValue={setWorkerConfigDraft} baseKey={workerConfig} save={saveWorkerConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <p className="text-gray-600">
@@ -2926,7 +2926,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("analysis")} title="KI-Analyse">
+              <AdminSection id={sectionDomId("analysis")} description="Konfiguriert die KI-Auswertung von Meldungen und den Betrieb der Analyse-Warteschlange." title="KI-Analyse">
                 <SaveSlot id="analysis" label="KI-Analyse" value={analysisConfigDraft} setValue={setAnalysisConfigDraft} baseKey={analysisConfig} save={onSaveAnalysisConfig} />
                 <div className="mt-3 space-y-3 text-sm">
                   <label className="inline-flex items-center gap-2">
@@ -2969,17 +2969,17 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("llm")} title="KI-Modell-Verwaltung">
+              <AdminSection id={sectionDomId("llm")} description="Ordnet KI-Aufgaben Modelle und Vorlagen zu und bestimmt damit, welche Konfiguration der Chatbot für die jeweilige Aufgabe verwendet." title="KI-Modell-Verwaltung">
                 <div className="mt-3">
                   <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
                   <ChatbotBehaviorAdminPanel locked={locked} />
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("scenario-templates")} title="Szenariovorlagen">
+              <AdminSection id={sectionDomId("scenario-templates")} description="Verwaltet Szenariovorlagen, die bei der Anlage eines neuen Arbeitsbereichs als Ausgangsdaten angeboten werden." title="Szenariovorlagen">
                 <ScenarioTemplateAdminPanel locked={locked} />
                 <ExperimentalScenarioAdminPanel locked={locked} />
               </AdminSection>
-              <AdminSection id={sectionDomId("knowledge")} title="Knowledge-Basis (RAG)">
+              <AdminSection id={sectionDomId("knowledge")} description="Verwaltet Wissensquellen für die Chatbot-Suche und bestimmt durch Bereitstellung oder Entfernung, welche Inhalte abrufbar sind." title="Knowledge-Basis (RAG)">
                 <div className="mt-3 space-y-4 text-sm">
                   {/* Datei-Upload */}
                   <div className="space-y-2">
@@ -3147,12 +3147,12 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("filter")} title="Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)">
+              <AdminSection id={sectionDomId("filter")} description="Konfiguriert die Regeln und Lernparameter, mit denen eingehende Meldungen für die KI-Auswertung ausgewählt werden." title="Hybrid-Filtersystem (Regeln + Context-Fingerprint + Lernen)">
                 <div className="mt-3">
                   <FilteringRulesPanel locked={locked} />
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("websearch")} title="Websuche">
+              <AdminSection id={sectionDomId("websearch")} description="Wählt den Websuchdienst und seine Einstellungen für Funktionen, die externe Suchergebnisse abrufen." title="Websuche">
                 <WebSearchAdminPanel locked={locked} />
               </AdminSection>
             </>
@@ -3160,7 +3160,7 @@ export default function User_AdminPanel() {
 
           {area === "karte" && (
             <>
-              <AdminSection id={sectionDomId("assetproxy")} title="Asset-Proxy & Lagekarte">
+              <AdminSection id={sectionDomId("assetproxy")} description="Legt fest, über welche freigegebenen Dienste EINFO externe Kartenressourcen für die Lagekarte abruft." title="Asset-Proxy & Lagekarte">
                 <SaveSlot id="assetproxy" label="Asset-Proxy & Lagekarte" value={assetProxyDraft} setValue={setAssetProxyDraft} baseKey={assetProxyConfig} save={saveAssetProxy} />
                 <div className="mt-3 space-y-4 text-sm max-w-xl">
 
@@ -3267,7 +3267,7 @@ export default function User_AdminPanel() {
 
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("postgis")} title={<>PostGIS (Geo-Pipeline)
+              <AdminSection id={sectionDomId("postgis")} description="Konfiguriert die Geodaten-Pipeline und bestimmt, welche Quellen und Einstellungen für den Karten- und Ortsdatenabruf verwendet werden." title={<>PostGIS (Geo-Pipeline)
                   <span className={`inline-block px-2 py-0.5 rounded text-xs font-semibold ${
                     pgStatus.status === "CONNECTED" ? "bg-green-100 text-green-800" :
                     pgStatus.status === "FAILED" ? "bg-red-100 text-red-800" :
@@ -3719,7 +3719,7 @@ export default function User_AdminPanel() {
               <div id={sectionDomId("weathersettings")} className="scroll-mt-20"><WeatherSettingsAdminPanel locked={locked} /></div>
               <div id={sectionDomId("pegelsource")} className="scroll-mt-20"><PegelSourceAdminPanel locked={locked} /></div>
               <div id={sectionDomId("pegelsettings")} className="scroll-mt-20"><PegelSettingsAdminPanel locked={locked} /></div>{/* Pegel */}
-              <AdminSection id={sectionDomId("dji")} title="DJI Live (extern)">
+              <AdminSection id={sectionDomId("dji")} description="Hinterlegt die externe DJI-Live-Verbindung für die Anzeige des zugehörigen Streams in EINFO." title="DJI Live (extern)">
                 <div className="mt-3 space-y-3">
                   <p className="text-sm text-gray-500">
                     Admin UI und Viewer werden aus externem Stack unter <code>/dji-live/</code> geladen.
@@ -3788,7 +3788,7 @@ export default function User_AdminPanel() {
 
           {area === "darstellung" && (
             <>
-              <AdminSection id={sectionDomId("theme")} title="UI Theme (Farben & Wasserzeichen)">
+              <AdminSection id={sectionDomId("theme")} description="Legt Farben und Wasserzeichen fest, die EINFO auf den zugehörigen Ansichten verwendet." title="UI Theme (Farben & Wasserzeichen)">
                 <SaveSlot id="theme" label="UI Theme" value={themeDraft ?? undefined} enabled={!!themeDraft} baseKey={themeDraft ? "geladen" : "laden"}
                   setValue={(v) => { setThemeDraft(v); applyUiTheme(v); }} save={saveTheme} />
                 <div className="mt-3 space-y-4">
@@ -3930,7 +3930,7 @@ export default function User_AdminPanel() {
           {area === "wartung" && (
             <>
               <div id={sectionDomId("backup")} className="scroll-mt-20"><BackupPanel locked={locked} /></div>
-              <AdminSection id={sectionDomId("maintenance")} title="Wartung (Admin)">
+              <AdminSection id={sectionDomId("maintenance")} description="Bündelt Wartungsaktionen und Initialsetup für den Wechsel des operativen Arbeitsbereichs und die Vorbereitung eines weiteren Einsatzes." title="Wartung (Admin)">
                 <div className="mt-3 grid gap-2 max-w-xl">
                   <div className="flex items-center gap-2">
                     <button
@@ -4050,7 +4050,7 @@ export default function User_AdminPanel() {
                   </div>
                 </div>
               </AdminSection>
-              <AdminSection id={sectionDomId("reset")} title="Einsatzboard zurücksetzen">
+              <AdminSection id={sectionDomId("reset")} description="Setzt den aktuellen Stand des Einsatzboards nach Bestätigung zurück, damit das Board wieder mit seinem Ausgangsbestand arbeitet." title="Einsatzboard zurücksetzen">
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                   <button
                     type="button"

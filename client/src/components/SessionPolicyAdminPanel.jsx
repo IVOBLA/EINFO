@@ -20,7 +20,7 @@ export default function SessionPolicyAdminPanel(){
     label:"Sitzungseinstellungen",value:config??undefined,setValue:setConfig,baseKey:saved,enabled:!!config,
     save:async()=>{setError("");apply(await request("PUT",config));}
   });
-  return <AdminSection title="Sitzungseinstellungen">
+  return <AdminSection title="Sitzungseinstellungen" description="Legt die maximale Sitzungsdauer und die Inaktivitätsgrenze fest, nach denen EINFO Benutzer abmeldet.">
     {config&&<div className="grid gap-3 text-sm">
       <label className="flex items-center gap-2">
         Automatische Abmeldung nach Inaktivität (Minuten)

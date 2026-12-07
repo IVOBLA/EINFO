@@ -16,7 +16,7 @@ export default function ThesaurusAdminPanel({locked=false}){
   useAdminSave("thesaurus",{label:"Textbausteine",value:entries??undefined,setValue:setEntries,baseKey,enabled:entries!==null,
     save:async()=>{setError("");setEntries(await call("PUT",entries));invalidateThesaurus();}});
   const edit=(index,key,value)=>setEntries(rows=>rows.map((row,i)=>i===index?{...row,[key]:value}:row));
-  return <AdminSection title="Textbausteine (Thesaurus)">
+  return <AdminSection title="Textbausteine (Thesaurus)" description="Verwaltet die Kürzel und Langtexte, die in unterstützten Eingabefeldern durch Textbausteine ersetzt werden.">
     <p className="text-sm text-gray-600">Kürzel und Langtexte für Meldungen und Einsatztagebuch. Änderungen werden mit den übrigen Einstellungen dieses Bereichs gespeichert.</p>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
     {entries===null?!error&&<p>Lade …</p>:<div className="grid gap-2">

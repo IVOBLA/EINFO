@@ -52,7 +52,7 @@ export default function PegelSourceAdminPanel({ locked = false }) {
   };
 
   if (!info || !draft) {
-    return <AdminSection title="Pegel – Datenquelle"><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection title="Pegel – Datenquelle" description="Wählt die Quellen, aus denen EINFO die angezeigten Fluss- und Seepegel abruft."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
   const toggle = (name, on) => setDraft((d) => (on ? [...new Set([...d, name])] : d.filter((x) => x !== name)).sort());
 

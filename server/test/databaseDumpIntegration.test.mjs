@@ -37,6 +37,7 @@ test("real custom dumps from separately provisioned read-only accounts",{
     const fixturePayload=path.join(dir,"files",".objects",fixturePayloadId),fixtureSha=createHash("sha256").update(fixtureBytes).digest("hex");
     const testRestore=process.env.EINFO_RUN_DB_RESTORE_TEST==="1";
     const {createConfigMailInboxStore}=await import("../services/configMailInboxStore.mjs");
+    const {createConfigMailRulesStore}=await import("../services/configMailRulesStore.mjs");
     const {createConfigMailboxStore}=await import("../services/configMailboxStore.mjs");
     const runtime=(role,write=false)=>async fn=>{
       const key="EINFO_DB_"+role.toUpperCase()+"_";
@@ -51,10 +52,13 @@ test("real custom dumps from separately provisioned read-only accounts",{
       }finally{await client.end();}
     };
     const mailStores={read:runtime("config"),transaction:runtime("config",true),coreRead:runtime("core"),coreWrite:runtime("core",true)};
-    const inbox=createConfigMailInboxStore(mailStores),mailbox=createConfigMailboxStore(mailStores);
+    const inbox=createConfigMailInboxStore(mailStores),mailbox=createConfigMailboxStore(mailStores),mailRules=createConfigMailRulesStore(mailStores);
     const mailId=randomUUID(),attachment=Buffer.from("Unique binary mail attachment "+randomUUID());
     let mailConfig;
     if(testRestore){
+      const currentRules=await mailRules.get();
+      const savedRules=await mailRules.save({minScore:4,rules:currentRules.rules},"42",currentRules.revision);
+      assert.equal(savedRules.isDefault,false);
       const defaultConfig=await inbox.get();
       mailConfig=await inbox.save({...defaultConfig,mode:"imap",enabled:true,pollSeconds:91,
         imap:{...defaultConfig.imap,host:"ci.invalid",user:"ci",pass:"ci-restored-mail-setting"}},42);
@@ -81,6 +85,10 @@ test("real custom dumps from separately provisioned read-only accounts",{
       assert.equal(reduced.status,"completed");
       assert.equal(reduced.manifest.mailAttachments,"excluded");
       dumps.reduced={file:path.join(dir,"backups","database",reduced.id,"database.dump"),bytes:reduced.manifest.bytes};
+      await fs.writeFile(path.join(dir,"conf","stab_status.json"),"invalid status");
+      const unknown=await jobs.wait((await jobs.start("core","scheduled-internal")).id);
+      assert.equal(unknown.status,"completed");
+      assert.equal(unknown.manifest.mailAttachments,"excluded");
       await setStabStatus(dir,false);
     }
     if(process.env.EINFO_RUN_DB_RESTORE_TEST==="1"){
@@ -176,6 +184,9 @@ test("real custom dumps from separately provisioned read-only accounts",{
         const restoredMailConfig=await inbox.get();
         assert.equal(restoredMailConfig.pollSeconds,91);
         assert.equal(restoredMailConfig.imap.pass,"ci-restored-mail-setting");
+        const restoredRules=await mailRules.get();
+        assert.equal(restoredRules.minScore,4);
+        assert.equal(restoredRules.revision,1);
         await verifyMailAttachments(true);
         assert.equal((await restore("reduced","core")).ok,true);
         await verifyMailAttachments(false);

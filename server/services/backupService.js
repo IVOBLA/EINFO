@@ -72,7 +72,7 @@ export const DEFAULT_CONFIG = Object.freeze({
 // Nicht gesichert: Sicherungen selbst, Altlasten/Caches, erzeugte Ausdrucke, Sperr-/Temp-Dateien
 // und die Sicherungskonfiguration (würde bei einer Rücksicherung die Einstellungen zurücksetzen).
 // mailbox-files: Mail-Anhänge (liegen ohnehin am Mailserver; würden jede Sicherung stark vergrößern)
-const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox-files"]);
+const EXCLUDE_DIRS = new Set(["backups", "archive", "assetcache", "prints", "mailbox", "mailbox-files"]);
 const EXCLUDE_REL = new Set(["conf/backup-pressure.json","conf/backup-audit","conf/backup.json","conf/backup-runtime-state.json","conf/database-backup-schedule.json","conf/database-backup-runtime-state.json","conf/postgres-restore-recovery.json","conf/postgis.json", "conf/backup_known_hosts", "board-transaction.json", STAB_STATUS_REL]);
 // Temporäre Anwendungsdateien (nur in Datenverzeichnis-Wurzel, conf/, user/ – NICHT in Upload-Verzeichnissen,
 // dort sind Dateinamen wie "scan.bak" oder "plan.tmp" Nutzerdaten). .bak = lokaler "letzter guter Stand".
@@ -98,7 +98,7 @@ const configObjectPath=new RegExp("^files/\\.objects/"+uuidPart+"$");
 export const isImmutablePath=rel=>rel.startsWith("files/.objects/")||rel.startsWith("operational-payloads/")||rel.startsWith("archive/operational-core/");
 const validImmutablePath=rel=>attachmentPath.test(rel)||archivePath.test(rel)||configObjectPath.test(rel);
 function isExcludedFile(rel, name) {
-  return /^mail\/inbox(?:\/|$)/i.test(rel) || isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
+  return /^mail(?:\/|$)/i.test(rel) || isRetiredConfigPath(rel) || rel.startsWith("files/.staging/") || rel.startsWith("conf/backup-audit/") || EXCLUDE_REL.has(rel) || (isAppStatePath(rel) && EXCLUDE_APP_TMP_RE.test(name));
 }
 
 // A SQL package may contain only the same file payloads that the Core-mode

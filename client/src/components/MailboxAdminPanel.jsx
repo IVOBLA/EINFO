@@ -93,7 +93,7 @@ export default function MailboxAdminPanel({ locked = false }) {
   });
 
   if (!cfg) {
-    return <AdminSection title="E-Mail-Postfächer (je Stabsstelle)"><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
+    return <AdminSection title="E-Mail-Postfächer (je Stabsstelle)" description="Ordnet Stabsstellen ihre Ein- und Ausgangspostfächer zu und steuert Abrufintervall, Versandbestätigung und Mailvorlagen."><div className="text-sm text-gray-500">{err || "Lade …"}</div></AdminSection>;
   }
 
   const setBox = (id, fn) => setCfg((c) => ({ ...c, mailboxes: { ...c.mailboxes, [id]: fn(c.mailboxes[id]) } }));
@@ -113,7 +113,7 @@ export default function MailboxAdminPanel({ locked = false }) {
   const free = roles.filter((r) => !cfg.mailboxes[r.id]);
 
   return (
-    <AdminSection title="E-Mail-Postfächer (je Stabsstelle)">
+    <AdminSection title="E-Mail-Postfächer (je Stabsstelle)" description="Ordnet Stabsstellen ihre Ein- und Ausgangspostfächer zu und steuert Abrufintervall, Versandbestätigung und Mailvorlagen.">
       <div className="grid gap-4 text-sm">
         <div className="text-xs text-gray-600">
           Jede Stabsstelle kann ein eigenes Postfach haben (Menü „@“). Sichtbar für die eigene Rolle; LtStb und LtStbStv sehen alle.

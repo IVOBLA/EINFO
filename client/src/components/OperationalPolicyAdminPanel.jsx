@@ -22,7 +22,7 @@ export default function OperationalPolicyAdminPanel(){
   useEffect(()=>{request("GET").then(apply).catch(e=>setError(e.message));},[]);
   useAdminSave("operational-policy",{label:"Einsatzparameter",value:config??undefined,setValue:setConfig,baseKey:saved,enabled:!!config,
     save:async()=>{setError("");apply(await request("PUT",config));}});
-  return <AdminSection title="Einsatzparameter">
+  return <AdminSection title="Einsatzparameter" description="Legt Betriebswerte für Aufgabenfristen, räumliche Vorschläge und Fetcher-Aktivität fest und ändert damit die Vorgaben im Einsatzbetrieb.">
     {config&&<div className="grid gap-3 text-sm">
       {fields.map(([key,label,min,max,step])=><label key={key} className="flex items-center gap-2">
         {label}<input type="number" min={min} max={max} step={step} className="w-24 rounded border px-2 py-1" value={config[key]}

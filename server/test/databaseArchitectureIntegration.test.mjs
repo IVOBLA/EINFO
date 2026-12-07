@@ -1758,12 +1758,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     const {createConfigFilesStore}=await import("../services/configFilesStore.mjs");
     const files=createFilesService({dataDir:"",hasRole:(user,role)=>user.role===role,
       store:createConfigFilesStore({transaction:registry.configTransaction}),coreRead:registry.withCoreDbClient});
-    const owner={id:"ci-mail",role:"S2"};
-    const filed=await files.addMailAttachment("",{filename:"mail-test.txt",content:attachments.get(0)},owner);
+    const filingUser={id:"ci-mail",role:"S2"};
+    const filed=await files.addMailAttachment("",{filename:"mail-test.txt",content:attachments.get(0)},filingUser);
     await mailbox.deleteMessages("S2",index,"inbox",[id],"1");
     await assert.rejects(mailbox.readAttachment("S2",id,0),{status:404});
-    assert.deepEqual((await files.fileFor(filed.path,owner)).content,Buffer.from("payload"));
-    await files.remove(filed.path,owner);
+    assert.deepEqual((await files.fileFor(filed.path,filingUser)).content,Buffer.from("payload"));
+    await files.remove(filed.path,filingUser);
     await registry.withCoreDbClient(async c=>{
       const row=(await c.query("SELECT role_key,folder,actor_id,message_ids FROM public.mailbox_deletion_audit")).rows[0];
       assert.deepEqual(row,{role_key:"S2",folder:"inbox",actor_id:"1",message_ids:[id]});

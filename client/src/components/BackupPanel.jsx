@@ -104,13 +104,13 @@ export default function BackupPanel({ locked = false }) {
   });
 
   if (!cfg) return (
-    <AdminSection title="Sicherung">
+    <AdminSection title="Sicherung" description="Zeigt die Verfügbarkeit der Sicherungsverwaltung für Datenbanken, Dateien und Archiv-Pakete an.">
       <div className="text-sm text-gray-600">{err || "Lade …"}</div>
     </AdminSection>
   );
 
   return (
-    <AdminSection title="Sicherung (automatisch, Rücksicherung, extern)">
+    <AdminSection title="Sicherung (automatisch, Rücksicherung, extern)" description="Verwaltet Sicherungspläne, externe Übertragung und Rücksicherung für die ausgewählten Datenbestände und Dateien.">
       <div className="grid gap-4 text-sm">
         {state?.configError && <div className="text-red-700">{state.configError}</div>}
         {(msg || err) && (

@@ -9,7 +9,7 @@ async function request(kind,method="GET",body){
   if(!r.ok||!data.ok)throw Error(data.error||"Stammdaten sind nicht verfügbar");
   return {items:data.items,revision:data.revision,...(data.operationalScope?{operationalScope:data.operationalScope}:{})};
 }
-function Catalog({kind,title,locations=false,vehicles=false}){
+function Catalog({kind,title,description,locations=false,vehicles=false}){
   const [value,setValue]=useState(null),[saved,setSaved]=useState(null),[error,setError]=useState("");
   const apply=next=>{setValue(next);setSaved(next);setError("");};
   const reload=()=>request(kind).then(apply).catch(e=>setError(e.message));
@@ -20,7 +20,7 @@ function Catalog({kind,title,locations=false,vehicles=false}){
   const edit=(i,field,next)=>setValue(old=>({...old,items:old.items.map((item,index)=>index!==i?item:(locations||vehicles)?{...item,[field]:next}:next)}));
   const add=()=>setValue(old=>({...old,items:[...old.items,vehicles?{id:"",label:"",ort:"",mannschaft:""}:locations?{name:"",lat:"",lon:""}:""]}));
   const remove=i=>setValue(old=>({...old,items:old.items.filter((_,index)=>index!==i)}));
-  return <AdminSection title={title}>
+  return <AdminSection title={title} description={description}>
     {value&&<div className="space-y-2">
       {value.items.map((item,i)=><div key={i} className="flex flex-wrap gap-2 items-center">
         {vehicles?<>
@@ -46,9 +46,9 @@ function Catalog({kind,title,locations=false,vehicles=false}){
 }
 export default function ConfigCatalogAdminPanel(){
   return <>
-    <Catalog kind="unitTemplates" title="Fahrzeugstammdaten" vehicles/>
-    <Catalog kind="incidentTypes" title="Einsatzarten"/>
-    <Catalog kind="groupLocations" title="Feuerwehr- und Gruppenstandorte" locations/>
-    <Catalog kind="weatherCategories" title="Wetter-Einsatzkategorien"/>
+    <Catalog kind="unitTemplates" title="Fahrzeugstammdaten" description="Pflegt Fahrzeugvorlagen für das Einsatzboard und legt Kennung, Bezeichnung, Feuerwehr und Mannschaftsstärke neuer Fahrzeuge fest." vehicles/>
+    <Catalog kind="incidentTypes" title="Einsatzarten" description="Legt die Einsatzarten fest, die beim Erfassen und Bearbeiten von Einsatzkarten zur Auswahl stehen."/>
+    <Catalog kind="groupLocations" title="Feuerwehr- und Gruppenstandorte" description="Hinterlegt Koordinaten, aus denen EINFO die Positionen von Feuerwehren und Gruppen auf der Karte bestimmt." locations/>
+    <Catalog kind="weatherCategories" title="Wetter-Einsatzkategorien" description="Stichwörter, an denen Einsätze als wetterbedingt erkannt werden. Enthält Typ, Titel oder Beschreibung einer Einsatzkarte eines dieser Wörter, und ist für heute eine Wetterwarnung aktiv (Datum aus einer relevanten Mail), wird der Einsatz in die Wetter-Einsatzliste übernommen. In der Übersichtskarte des Bezirks Feldkirchen wird er nach Kategorie eingefärbt. Ohne Treffer bleibt der Einsatz unberücksichtigt."/>
   </>;
 }
