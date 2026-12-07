@@ -1,0 +1,75 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { stageDisasterRecovery } from "../services/disasterRecoveryPreflight.mjs";
+import { restoreSystemPackageUpload } from "../services/manualDatabaseBackup.js";
+import { writeRestoreJournal } from "../services/postgresRestoreJournal.js";
+import { databaseRegistry } from "../db/runtime.mjs";
+import { createConfigIdentityStore } from "../services/configIdentityStore.mjs";
+import { createOperationalProtocolLocks } from "../services/operationalProtocolLocks.mjs";
+import { readDatabaseBootstrap } from "../db/registry.mjs";
+import { databaseClient } from "../services/postgresRestoreTools.mjs";
+import { decryptConfigSecret } from "../db/configSecrets.mjs";
+
+async function preflight([file,sha256,bootstrapFile,stagingRoot]) {
+  const staged=await stageDisasterRecovery({file,sha256,bootstrapFile,stagingRoot});
+  try {
+    console.error(`Vollpaket geprüft (Softwarestand: ${staged.manifest.software?.gitCommit??"älteres Manifest"}).`);
+    process.stdout.write(JSON.stringify(staged.bootstrap,null,2)+"\n");
+  } finally { await staged.cleanup(); }
+}
+
+async function restore([sha256,bytes,dataDir]) {
+  const journalFile=path.join(dataDir,"conf","postgres-restore-recovery.json");
+  try {
+    await fs.lstat(journalFile);
+    throw new Error("Eine unterbrochene Rücksicherung erfordert die Kontrolle des Wiederaufnahmeprotokolls.");
+  } catch(error) {
+    if(error.code!=="ENOENT")throw error;
+  }
+  const registry=databaseRegistry;
+  const {core}=readDatabaseBootstrap();
+  async function readStatus(){
+    const client=databaseClient(core,core.database);
+    try {
+      await client.connect();
+      const result=await client.query("SELECT active FROM public.scenario_state WHERE singleton");
+      return {active:result.rows[0]?.active};
+    } finally { await client.end(); }
+  }
+  const configIdentity=createConfigIdentityStore({read:registry.withConfigDbClient,transaction:registry.configTransaction});
+  const protocolLocks=createOperationalProtocolLocks({transaction:registry.coreTransaction});
+  const quiesce={
+    active:false,
+    async enter(){await registry.pauseAndDrain();this.active=true;},
+    async verify(){
+      await registry.resume();
+      await registry.withConfigDbClient(async client=>{
+        const {rows}=await client.query("SELECT module,name,key_version,ciphertext FROM public.encrypted_module_secrets");
+        for (const row of rows) decryptConfigSecret(row,row.module,row.name);
+      });
+      await configIdentity.revokeAll();
+      await protocolLocks.clearForRestore();
+    },
+    async leave(beforeRelease){await beforeRelease?.();this.active=false;},
+  };
+  try {
+    const result=await restoreSystemPackageUpload(process.stdin,{
+      contentLength:Number(bytes),sha256,trusted:true,dataDir,quiesce,readStatus,
+      journal:async record=>{
+        await writeRestoreJournal(journalFile,record);
+        if(record)console.log(`Recovery: ${record.phase}`);
+      },
+    });
+    console.log(`Recovery: ${result.restoredRoles.join(", ")} und ${result.restoredFiles} Dateien wiederhergestellt.`);
+  } finally { await registry.pauseAndDrain(); }
+}
+
+const [mode,...args]=process.argv.slice(2);
+try {
+  if(mode==="preflight")await preflight(args);
+  else if(mode==="restore")await restore(args);
+  else throw new Error("Unbekannter Recovery-Schritt.");
+} catch(error) {
+  console.error(error.status===400?error.message:"Recovery-Schritt fehlgeschlagen. Paket, Bootstrap, Speicherplatz und Wiederaufnahmeprotokoll prüfen.");
+  process.exitCode=1;
+}

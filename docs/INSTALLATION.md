@@ -695,6 +695,10 @@ Der Upload verwendet temporäre Dateien mit der Endung `.part`. Externe Sicherun
 
 Bei deaktivierter GPG-Option liegen neu übertragene Dateien im Klartext am Ziel. SSH/SFTP schützt weiterhin die Übertragung, und EINFO verifiziert alle übertragenen Dateien mit SHA-256. Der Empfänger bleibt gespeichert und wird erst bei aktivierter GPG-Option wieder benötigt. Beide Varianten erscheinen gemeinsam im externen Bestand und werden nach demselben Aufbewahrungsplan rotiert. Bereits vorhandene GPG-Sicherungen vor der Rücksicherung auf dem Recovery-Rechner entschlüsseln. Unverschlüsselte externe Sicherungen nach dem Download direkt über die passende Rücksicherung einspielen. Der separat verschlüsselte Recovery-Bootstrap in System- und Vollpaketen bleibt geschützt.
 
+**Notfallwiederherstellung auf einem Ersatzserver**
+
+Der Modus `--fullsetup --recovery-package DATEI --recovery-bootstrap DATEI --recovery-sha256 SHA256` übernimmt Installations-ID, Datenbanken, Dateien und den ursprünglichen Config-Schlüssel. Der Bootstrap muss entschlüsselt, root-geschützt und zu diesem Vollpaket passend sein. KI, Domain, HTTPS und DDNS werden mit den regulären Installeroptionen gewählt. Der Ablauf und die vorzuhaltenden Unterlagen stehen in der [Notfallanleitung](notfallwiederherstellung.md).
+
 **Automatik und Recovery-Bootstrap**
 
 Die Hauptschalter im Adminpanel pausieren die internen und externen Zeitpläne getrennt. Die einzelnen Einstellungen bleiben gespeichert. Manuelle Sicherungen und Übertragungen verwenden weiterhin das konfigurierte Ziel.

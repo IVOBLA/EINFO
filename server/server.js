@@ -2802,7 +2802,7 @@ if(!restoreGate.active){
     actor:{id:"system:startup",label:"System"},templates:await configCatalogs.unitTemplates()});
   await reconcileCoreTemplates();
 }
-httpServer.listen(PORT, async ()=>{
+httpServer.listen(PORT, process.env.EINFO_RECOVERY_LOOPBACK==="1"?"127.0.0.1":undefined, async ()=>{
   console.log(`[kanban] Server auf http://localhost:${PORT}`);
   // Beim Start IMMER Auto-Import deaktivieren (Sicherheits-Default)
   clearAutoTimer(); autoNextAt = null;

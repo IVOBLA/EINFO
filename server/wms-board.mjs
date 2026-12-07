@@ -250,7 +250,7 @@ app.get("/wms", async (req, res) => {
   }
 });
 
-app.listen(PORT, () => {
+app.listen(PORT, process.env.EINFO_RECOVERY_LOOPBACK==="1"?"127.0.0.1":undefined, () => {
   console.log(`[WMS] http://localhost:${PORT}/wms?service=WMS&request=GetCapabilities`);
   console.log(`[WMS] DATA_DIR = ${DATA_DIR}`);
 });

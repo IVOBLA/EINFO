@@ -28,7 +28,7 @@ for file in "$BOOTSTRAP" "$RUNTIME" "$IMPORT" "$WMS"; do
 done
 mode="${1:-}"
 case "$mode" in
-  install|upgrade)
+  install|upgrade|recovery)
     [[ "$mode" != upgrade || -s "$BOOTSTRAP" ]] || die "Keine Drei-Datenbank-Installation; Neuinstallation erforderlich."
     if [[ ! -e "$BOOTSTRAP" && ( -e "$RUNTIME" || -e "$IMPORT" || -e "$WMS" ) ]]; then die "Unvollständiger Bootstrap."; fi
     tmp="$(mktemp "$PRIVATE/.bootstrap.XXXXXXXX")"
@@ -42,8 +42,17 @@ case "$mode" in
     chmod -R u=rwX,g=rX,o= "$stage"
     input=/dev/null
     [[ ! -e "$BOOTSTRAP" ]] || input="$BOOTSTRAP"
+    provision_mode="$mode"
+    if [[ "$mode" == recovery ]]; then
+      [[ -n "${2:-}" ]] && secure_file "$2" || die "Geschützter Recovery-Bootstrap erforderlich."
+      if [[ -e "$BOOTSTRAP" ]]; then
+        cmp -s -- "$BOOTSTRAP" "$2" || die "Recovery-Bootstrap weicht vom bereits installierten Bootstrap ab."
+        provision_mode=recovery-resume
+      fi
+      input="$2"
+    fi
     # postgres peer authentication; no inherited PG environment or passwords in argv.
-    runuser -u postgres -- env -i PATH=/usr/bin:/bin "$NODE" "$stage/server/scripts/provisionDatabases.mjs" "$mode" <"$input" >"$tmp" ||
+    runuser -u postgres -- env -i PATH=/usr/bin:/bin "$NODE" "$stage/server/scripts/provisionDatabases.mjs" "$provision_mode" <"$input" >"$tmp" ||
       die "Datenbankprüfung/Provisionierung fehlgeschlagen; vorhandene Dateien bleiben erhalten."
     node "$DIR/server/scripts/provisionDatabases.mjs" runtime <"$tmp" >"$runtime_tmp"
     node "$DIR/server/scripts/provisionDatabases.mjs" import <"$tmp" >"$import_tmp"
@@ -131,5 +140,5 @@ case "$mode" in
       *) die "Unbekannter Geo-Vorgang." ;;
     esac
     ;;
-  *) die "Aufruf: databaseSetup.sh install|upgrade|geo ..." ;;
+  *) die "Aufruf: databaseSetup.sh install|upgrade|recovery|geo ..." ;;
 esac

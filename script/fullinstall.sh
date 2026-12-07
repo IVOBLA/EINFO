@@ -47,6 +47,12 @@ TOKEN_FILE=""
 BRANCH="main"
 DOMAIN=""
 FAIL2BAN_IGNORE=""    # zusätzliche Netze, die fail2ban nie sperrt (z. B. öffentliche IP des Feuerwehrhauses)
+RECOVERY_PACKAGE=""
+RECOVERY_BOOTSTRAP=""
+RECOVERY_SHA256=""
+RECOVERY_STATE=/var/lib/einfo-recovery
+RECOVERY_PHASE=""
+RECOVERY_CANDIDATE=""
 BACKUP_RECOVERY_KEY="" # öffentlicher GPG-Recovery-Schlüssel (Datei) für den verschlüsselten Bootstrap der Systempakete
 LAN_CIDRS=""          # ohne Domain: Netze, die Port APP_PORT erreichen dürfen (Standard: private Netze der Schnittstellen)
 NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
@@ -107,6 +113,9 @@ Optionen:
   --fail2ban-ignore CIDR[,CIDR]  Netze, die fail2ban nie sperrt (zusätzlich zu localhost und LAN)
   --backup-recovery-key DATEI  öffentlicher GPG-Recovery-Schlüssel (.asc); erzeugt den verschlüsselten
                            Bootstrap für System-/Vollpakete (privater Schlüssel bleibt außerhalb des Servers)
+  --recovery-package DATEI  Vollpaket für die Notfallwiederherstellung
+  --recovery-bootstrap DATEI  entschlüsselter Bootstrap (root, Modus 600)
+  --recovery-sha256 SHA256  unabhängig verwahrte SHA-256 des Vollpakets
   --repo URL / --branch B  Quelle des Repositorys
   --token-file DATEI       GitHub-Token aus Datei lesen (empfohlen, z. B. /tmp/gh_token, Rechte 600)
   --token TOKEN            GitHub-Token direkt (nicht empfohlen: steht in der Prozessliste)
@@ -143,6 +152,9 @@ while [[ $# -gt 0 ]]; do
     --lan)         LAN_CIDRS="$2"; shift 2 ;;
     --fail2ban-ignore) FAIL2BAN_IGNORE="${2:?Netzliste fehlt}"; shift 2 ;;
     --backup-recovery-key) BACKUP_RECOVERY_KEY="${2:?Schlüsseldatei fehlt}"; shift 2 ;;
+    --recovery-package) RECOVERY_PACKAGE="${2:?Vollpaket fehlt}"; shift 2 ;;
+    --recovery-bootstrap) RECOVERY_BOOTSTRAP="${2:?Recovery-Bootstrap fehlt}"; shift 2 ;;
+    --recovery-sha256) RECOVERY_SHA256="${2:?Prüfsumme fehlt}"; shift 2 ;;
     --repo)        REPO_URL="$2"; shift 2 ;;
     --token)       GH_TOKEN="$2"; shift 2 ;;
     --token-file)  TOKEN_FILE="$2"; shift 2 ;;
@@ -194,6 +206,74 @@ resolve_install_dir() {
   fi
 }
 resolve_install_dir
+
+recovery_phase() {
+  local phase="$1" temp
+  temp="$(mktemp "$RECOVERY_STATE/.phase.XXXXXXXX")"
+  printf '%s\n' "$phase" > "$temp"
+  sync "$temp"
+  mv -fT -- "$temp" "$RECOVERY_STATE/phase"
+  sync "$RECOVERY_STATE"
+  RECOVERY_PHASE="$phase"
+  printf '%s %s\n' "$(date -u +%FT%TZ)" "$phase" >> "$RECOVERY_STATE/progress.log"
+  sync "$RECOVERY_STATE/progress.log"
+  info "Recovery: $phase"
+}
+
+prepare_recovery() {
+  local recovery_identity current_hash
+  [[ "$RECOVERY_SHA256" =~ ^[a-fA-F0-9]{64}$ && -f "$RECOVERY_PACKAGE" && ! -L "$RECOVERY_PACKAGE" ]] ||
+    die "Recovery benötigt ein Vollpaket und dessen unabhängig verwahrte SHA-256."
+  [[ -f "$RECOVERY_BOOTSTRAP" && ! -L "$RECOVERY_BOOTSTRAP" &&
+     "$(stat -c '%u:%a' -- "$RECOVERY_BOOTSTRAP")" == 0:600 ]] ||
+    die "Recovery benötigt einen entschlüsselten Bootstrap (root, Modus 600)."
+  local bootstrap_size
+  bootstrap_size="$(stat -c %s -- "$RECOVERY_BOOTSTRAP")"
+  (( bootstrap_size > 0 && bootstrap_size <= 32768 )) || die "Recovery-Bootstrap hat eine ungültige Größe."
+  RECOVERY_SHA256="${RECOVERY_SHA256,,}"
+  if $ONLY_HYDRO || $ONLY_MODELS || $ONLY_WHISPER || $ONLY_RESTORE_OPERATOR; then
+    die "Recovery benötigt eine vollständige Neuinstallation."
+  fi
+  # The host-level lock precedes both first-run and retry checks. It is not
+  # inherited by the restore service or used as the durable phase marker.
+  [[ ! -L /run/lock/einfo-recovery.lock ]] || die "Unsicherer Recovery-Sperrpfad."
+  exec {RECOVERY_LOCK}>/run/lock/einfo-recovery.lock
+  flock -n "$RECOVERY_LOCK" || die "Wiederherstellung läuft bereits."
+  [[ ! -L "$RECOVERY_STATE" ]] || die "Unsicherer Recovery-Statuspfad."
+  install -d -o root -g root -m 700 "$RECOVERY_STATE"
+  [[ "$(stat -c '%u:%a' "$RECOVERY_STATE")" == 0:700 ]] || die "Ungeschützter Recovery-Statuspfad."
+  current_hash="$(sha256sum < "$RECOVERY_PACKAGE")"
+  [[ "${current_hash%% *}" == "$RECOVERY_SHA256" ]] || die "Prüfsumme des Vollpakets stimmt nicht."
+  recovery_identity="$(printf '%s\n' "$RECOVERY_SHA256" "$APP_DIR" "$REPO_URL" "$BRANCH"; sha256sum < "$RECOVERY_BOOTSTRAP")"
+  if [[ -f "$RECOVERY_STATE/target" ]]; then
+    [[ "$(cat -- "$RECOVERY_STATE/target")" == "$recovery_identity" ]] || die "Recovery-Status gehört zu einem anderen Auftrag."
+    RECOVERY_PHASE="$(cat "$RECOVERY_STATE/phase" 2>/dev/null || true)"
+    case "$RECOVERY_PHASE" in
+      ""|vorbereitet|paket-geprueft|datenbank-bereit|daten-wiederhergestellt|funktion-geprueft) ;;
+      fertig) die "Diese Wiederherstellung ist bereits abgeschlossen." ;;
+      *) die "Unbekannte Recovery-Phase." ;;
+    esac
+  else
+    [[ ! -e "$APP_DIR" && ! -e "$APP_HOME/ESAS" && ! -e "$APP_HOME/kanban" &&
+       ! -e /etc/einfo/database && ! -e /etc/systemd/system/kanban-server.service &&
+       ! -e /etc/systemd/system/kanban-wms.service ]] ||
+       die "Bestehende EINFO-Installation gefunden. Separaten leeren Server verwenden."
+    printf '%s\n' "$recovery_identity" > "$RECOVERY_STATE/.target"
+    sync "$RECOVERY_STATE/.target"
+    mv -fT "$RECOVERY_STATE/.target" "$RECOVERY_STATE/target"
+    sync "$RECOVERY_STATE"
+  fi
+  [[ -n "$RECOVERY_PHASE" ]] || recovery_phase vorbereitet
+  # Retain Geo and Hydro from the dump, even when KI is requested.
+  WITH_GEO=0
+  WITH_HYDRO=0
+}
+
+if [[ -n "$RECOVERY_PACKAGE$RECOVERY_BOOTSTRAP$RECOVERY_SHA256" ]]; then
+  prepare_recovery
+elif [[ -e "$RECOVERY_STATE/target" && "$(cat "$RECOVERY_STATE/phase" 2>/dev/null || true)" != fertig ]]; then
+  die "Notfallwiederherstellung läuft. Dieselben Recovery-Parameter erneut angeben."
+fi
 
 # --nur-hydro: keine Rückfragen zu KI/Geo/Whisper (werden nicht angefasst)
 if $ONLY_HYDRO; then WITH_AI="${WITH_AI:-0}"; WITH_GEO="${WITH_GEO:-0}"; WITH_WHISPER="${WITH_WHISPER:-0}"; fi
@@ -582,7 +662,11 @@ setup_postgres() {
   [[ ! -e "$APP_HOME/.einfo_db_pass" && ! -e "$APP_DIR/server/data/conf/postgis.json" || -s /etc/einfo/database/bootstrap.json ]] ||
     die "Alte Datenbankkonfiguration gefunden. Keine automatische Umstellung."
   systemctl enable --now postgresql
-  bash "$APP_DIR/script/databaseSetup.sh" install || die "Drei-Datenbank-Setup fehlgeschlagen."
+  if [[ -n "$RECOVERY_CANDIDATE" ]]; then
+    bash "$APP_DIR/script/databaseSetup.sh" recovery "$RECOVERY_CANDIDATE" || die "Recovery-Datenbanksetup fehlgeschlagen."
+  else
+    bash "$APP_DIR/script/databaseSetup.sh" install || die "Drei-Datenbank-Setup fehlgeschlagen."
+  fi
   if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then
     bash "$APP_DIR/script/configureRestoreOperator.sh" "$RESTORE_OPERATOR_FILE" || die "Restore-Operatorprüfung fehlgeschlagen."
     rm -f /etc/einfo/database/restore.disabled
@@ -755,11 +839,13 @@ EOF
 
   # Apply profile using the restricted application identity and systemd's
   # root-owned runtime environment; never place database secrets in arguments.
-  systemd-run --quiet --wait --collect --pipe \
-    --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
-    --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
-    /usr/bin/node "$APP_DIR/server/scripts/applyLlmProfile.mjs" "$KI_PROFIL" "$CHAT_MODEL" "${SUMMARY_MODEL:-$CHAT_MODEL}"
-  ok "Config-Datenbank: KI-Profil $KI_PROFIL, Chat-Modell $CHAT_MODEL"
+  if [[ -z "$RECOVERY_PACKAGE" ]]; then
+    systemd-run --quiet --wait --collect --pipe \
+      --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
+      --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
+      /usr/bin/node "$APP_DIR/server/scripts/applyLlmProfile.mjs" "$KI_PROFIL" "$CHAT_MODEL" "${SUMMARY_MODEL:-$CHAT_MODEL}"
+    ok "Config-Datenbank: KI-Profil $KI_PROFIL, Chat-Modell $CHAT_MODEL"
+  fi
 
   info "RAG-Index aufbauen ..."
   as_app "cd '$APP_DIR/chatbot' && npm run build-index" || warn "RAG-Index konnte nicht gebaut werden"
@@ -817,8 +903,12 @@ NoNewPrivileges=yes
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
-  systemctl enable --now kanban-server
-  systemctl enable --now kanban-wms
+  if [[ -n "$RECOVERY_PACKAGE" ]]; then
+    systemctl start kanban-server kanban-wms
+  else
+    systemctl enable --now kanban-server
+    systemctl enable --now kanban-wms
+  fi
   verify_core_services
   ok "Dienste kanban-server (Port $APP_PORT) und kanban-wms (Port 8090) bereit"
   # deploy.sh darf die Dienste ohne Passwort neu starten (sonst hängt es an der polkit-Abfrage)
@@ -1137,13 +1227,65 @@ fi
 install_base
 install_node
 setup_app
-setup_postgres
-setup_env
-geo_region_config set "$BUNDESLAND" "$REGION_NAME" "$PBF_BBOX" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
+if [[ -n "$RECOVERY_PACKAGE" ]]; then
+  cleanup_recovery() {
+    local rc=$?
+    [[ -z "$RECOVERY_CANDIDATE" ]] || rm -f -- "$RECOVERY_CANDIDATE"
+    if [[ "$RECOVERY_PHASE" != fertig ]]; then
+      systemctl disable --now kanban-server kanban-wms >/dev/null 2>&1 || true
+    fi
+    return "$rc"
+  }
+  trap cleanup_recovery EXIT
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  setup_env
+  set_env EINFO_RECOVERED_INSTALLATION 1
+  case "$RECOVERY_PHASE" in
+    vorbereitet|paket-geprueft|datenbank-bereit)
+      # No application services are enabled while data is being reconstructed.
+      [[ ! -e "$APP_DIR/server/data/conf/postgres-restore-recovery.json" ]] ||
+        die "Rücksicherung unterbrochen. Wiederaufnahmeprotokoll prüfen, Dienste bleiben gesperrt."
+      umask_before="$(umask)"
+      umask 077
+      RECOVERY_CANDIDATE="$(mktemp /run/einfo-bootstrap.XXXXXXXX)"
+      umask "$umask_before"
+      node "$APP_DIR/server/scripts/disasterRecovery.mjs" preflight \
+        "$RECOVERY_PACKAGE" "$RECOVERY_SHA256" "$RECOVERY_BOOTSTRAP" "$RECOVERY_STATE" > "$RECOVERY_CANDIDATE" ||
+        die "Vollpaket konnte nicht für die Wiederherstellung vorbereitet werden."
+      recovery_phase paket-geprueft
+      setup_postgres
+      rm -f -- "$RECOVERY_CANDIDATE"
+      RECOVERY_CANDIDATE=""
+      recovery_phase datenbank-bereit
+      systemd-run --quiet --wait --collect --pipe \
+        --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
+        --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
+        --setenv=EINFO_DB_RESTORE_SOCKET=/run/einfo-restore.sock \
+        /usr/bin/node "$APP_DIR/server/scripts/disasterRecovery.mjs" restore \
+        "$RECOVERY_SHA256" "$(stat -c %s -- "$RECOVERY_PACKAGE")" "$APP_DIR/server/data" < "$RECOVERY_PACKAGE" ||
+        die "Datenwiederherstellung fehlgeschlagen. Wiederaufnahmeprotokoll prüfen."
+      recovery_phase daten-wiederhergestellt
+      ;;
+  esac
+  GEO_STATUS="aus Vollpaket wiederhergestellt"
+  HYDRO_STATUS="aus Vollpaket wiederhergestellt"
+else
+  setup_postgres
+  setup_env
+  geo_region_config set "$BUNDESLAND" "$REGION_NAME" "$PBF_BBOX" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
+fi
 [[ "$WITH_GEO" == 1 ]] && setup_geo
 [[ "$WITH_GEO" != 1 && "$WITH_HYDRO" == 1 ]] && setup_hydro
 [[ "$WITH_AI" == 1 ]] && setup_ai
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
+if [[ -n "$RECOVERY_PACKAGE" ]]; then
+  for recovery_service in kanban-server kanban-wms; do
+    dropin="/etc/systemd/system/$recovery_service.service.d"
+    install -d -o root -g root -m 755 "$dropin"
+    printf '[Service]\nEnvironment=EINFO_RECOVERY_LOOPBACK=1\n' > "$dropin/90-einfo-recovery-loopback.conf"
+  done
+fi
 setup_service
 if [[ -n "$RESTORE_OPERATOR_FILE" ]]; then activate_restore_operator || die "Restore-Operator-Aktivierung fehlgeschlagen."; fi
 [[ "$WITH_WHISPER" == 1 ]] && setup_whisper
@@ -1183,6 +1325,7 @@ if [[ "$WITH_DDCLIENT" == 1 ]]; then
   systemctl restart ddclient
   systemctl is-active --quiet ddclient || die "ddclient-Dienst nicht aktiv."
 fi
+if [[ -n "$RECOVERY_PACKAGE" ]]; then recovery_phase funktion-geprueft; fi
 setup_web
 setup_fail2ban
 setup_backup_bootstrap
@@ -1199,6 +1342,16 @@ verify_requested_components() {
   fi
 }
 verify_requested_components
+if [[ -n "$RECOVERY_PACKAGE" ]]; then
+  for recovery_service in kanban-server kanban-wms; do
+    rm -f -- "/etc/systemd/system/$recovery_service.service.d/90-einfo-recovery-loopback.conf"
+  done
+  systemctl daemon-reload
+  systemctl restart kanban-server kanban-wms
+  verify_core_services
+  systemctl enable kanban-server kanban-wms
+  recovery_phase fertig
+fi
 
 echo ""
 ok "Installation abgeschlossen."

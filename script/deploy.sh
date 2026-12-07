@@ -14,7 +14,7 @@ if [[ "${1:-}" == --fullsetup ]]; then
     installer_args=()
     while (( $# )); do
         case "$1" in
-            -r|--repo|-b|--branch|--token|--token-file|--domain|--lan|--pbf|--install-dir|--bundesland|--ddclient-config|--ki-profil|--chat-model|--sim-model|--whisper-model|--whisper-models|--restore-operator-file|--fail2ban-ignore|--backup-recovery-key)
+            -r|--repo|-b|--branch|--token|--token-file|--domain|--lan|--pbf|--install-dir|--bundesland|--ddclient-config|--ki-profil|--chat-model|--sim-model|--whisper-model|--whisper-models|--restore-operator-file|--fail2ban-ignore|--backup-recovery-key|--recovery-package|--recovery-bootstrap|--recovery-sha256)
                 if (( $# < 2 )); then
                     echo "Fehlender Wert für $1" >&2
                     exit 1
