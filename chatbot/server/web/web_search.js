@@ -185,7 +185,8 @@ async function llmDecideQueries(question, knowledgeHint, cfg) {
       }
     ]
   };
-  const data = await fetchJson(`${CONFIG.llmBaseUrl}/api/chat`, {
+  // Ollama-Server der Aufgabe „situation-question“ (Adminpanel), sonst lokal
+  const data = await fetchJson(`${taskCfg.baseUrl || CONFIG.llmBaseUrl}/api/chat`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body)

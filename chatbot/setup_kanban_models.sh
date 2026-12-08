@@ -15,6 +15,14 @@ MODELFILE_DIR="$PROJECT_DIR/modelfiles"
 SIM_BASE_MODEL="${SIM_BASE_MODEL:-qwen2.5:14b}"
 SUMMARY_MODEL="${SUMMARY_MODEL-llama3.1:8b}"   # leer = keins laden
 
+# Ziel-Ollama: Standard lokal. Für einen zweiten KI-Rechner (Adminpanel → KI-Modell-Verwaltung →
+# Ollama-Server) die Modelle dort anlegen, z. B.:
+#   OLLAMA_URL=http://192.168.1.20:11434 ./setup_kanban_models.sh
+# Die ollama-CLI arbeitet über OLLAMA_HOST gegen denselben Server.
+OLLAMA_URL="${OLLAMA_URL:-http://localhost:11434}"
+OLLAMA_URL="${OLLAMA_URL%/}"
+export OLLAMA_HOST="$OLLAMA_URL"
+
 # Farben
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -27,6 +35,7 @@ echo "=================================================="
 echo ""
 echo "Projekt: $PROJECT_DIR"
 echo "Modelfiles: $MODELFILE_DIR"
+echo "Ollama: $OLLAMA_URL"
 echo ""
 echo "⚠️  Config.js wird NICHT geändert!"
 echo ""
@@ -37,9 +46,9 @@ echo ""
 echo -e "${YELLOW}[1/5] Prüfe Voraussetzungen...${NC}"
 
 # Ollama läuft?
-if ! curl -s http://localhost:11434/api/tags >/dev/null 2>&1; then
-    echo -e "${RED}❌ Ollama läuft nicht${NC}"
-    echo "   Starte: ollama serve"
+if ! curl -s "$OLLAMA_URL/api/tags" >/dev/null 2>&1; then
+    echo -e "${RED}❌ Ollama unter $OLLAMA_URL nicht erreichbar${NC}"
+    echo "   Lokal starten: ollama serve – entfernter Rechner: OLLAMA_HOST und Firewall dort prüfen"
     exit 1
 fi
 echo -e "${GREEN}✅ Ollama läuft${NC}"
@@ -136,8 +145,8 @@ echo ""
 echo -e "${YELLOW}[5/5] Erstelle Custom-Modelle in Ollama...${NC}"
 
 # VRAM freigeben
-curl -s http://localhost:11434/api/generate -d '{"model": "einfo-balanced", "keep_alive": 0}' >/dev/null 2>&1 || true
-curl -s http://localhost:11434/api/generate -d '{"model": "einfo-analysis", "keep_alive": 0}' >/dev/null 2>&1 || true
+curl -s "$OLLAMA_URL/api/generate" -d '{"model": "einfo-balanced", "keep_alive": 0}' >/dev/null 2>&1 || true
+curl -s "$OLLAMA_URL/api/generate" -d '{"model": "einfo-analysis", "keep_alive": 0}' >/dev/null 2>&1 || true
 
 # einfo-balanced erstellen
 echo ""

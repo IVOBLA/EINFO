@@ -1076,23 +1076,23 @@ Bedienelemente:
 
 ### KI-Modell-Verwaltung
 
-**Zweck:** Ordnet jeder KI-Aufgabe (Chat, Analyse, Simulation …) Modell, Generierungs- und RAG-Parameter zu und erlaubt Tests.
+**Zweck:** Ordnet jeder KI-Aufgabe (Chat, Analyse, Simulation …) den Ollama-Server, das Modell sowie Generierungs- und RAG-Parameter zu und erlaubt Tests.
 
-**Funktionsweise:** Zeigt GPU-/Systemstatus, installierte Modelle, je Aufgabe Modell, Temperature, Tokens, Kontextgröße, GPU-Schichten und RAG-Grenzen sowie Prompt-Templates. Ein Testdialog sendet Probeanfragen.
+**Funktionsweise:** Zeigt GPU-/Systemstatus, die Ollama-Server (lokal und weitere Rechner), installierte Modelle je Server, je Aufgabe Server, Modell, Temperature, Tokens, Kontextgröße, GPU-Schichten und RAG-Grenzen sowie Prompt-Templates. Die Embeddings (RAG) haben eine eigene Serverauswahl. Ein Testdialog sendet Probeanfragen an den Server der gewählten Aufgabe.
 
 **Voraussetzungen:** Ollama mit Modellen installiert, Chatbot läuft. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Aufgabe aufklappen, Werte ändern, testen, speichern.
+**Einrichtung:** Weitere Ollama-Rechner unter „Ollama-Server“ anlegen, speichern und mit „Verbindung testen“ prüfen. Dann Aufgabe aufklappen, Server und Modell wählen, Werte ändern, testen, speichern.
 
 **Auswirkungen:** Wirkt auf alle künftigen KI-Anfragen der Aufgabe.
 
 **Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
 
-**Empfehlungen:** Auf dem Stabsserver (RTX 4070, 8 GB VRAM) Kontextgröße und GPU-Schichten vorsichtig erhöhen; Simulation mit niedriger Temperature.
+**Empfehlungen:** Auf dem Stabsserver (RTX 4070, 8 GB VRAM) Kontextgröße und GPU-Schichten vorsichtig erhöhen; Simulation mit niedriger Temperature. Konkurrieren Aufgaben um die Grafikkarte (z. B. Chat und Lageanalyse im Einsatz), eine davon auf einen zweiten KI-Rechner im selben Netz legen.
 
-**Fehlerbehebung:** Zeitüberschreitung: Timeout erhöhen oder kleineres Modell; VRAM-Mangel: numGpu reduzieren.
+**Fehlerbehebung:** Zeitüberschreitung: Timeout erhöhen oder kleineres Modell; VRAM-Mangel: numGpu reduzieren; „Modell ungültig“ beim Test oder fehlende Antworten: prüfen, ob das Modell auf dem Server der Aufgabe installiert ist; Server nicht erreichbar: „Verbindung testen“, Firewall und OLLAMA_HOST am KI-Rechner prüfen.
 
-**Sicherheit:** Prompt-Templates steuern das Verhalten der KI – Änderungen dokumentieren.
+**Sicherheit:** Prompt-Templates steuern das Verhalten der KI – Änderungen dokumentieren. Ollama hat keine Anmeldung und Anfragen enthalten Einsatzdaten: externe Ollama-Server nur im eigenen Netz betreiben und den Port per Firewall nur für den Stabsserver freigeben.
 
 Bedienelemente:
 
@@ -1104,7 +1104,15 @@ Bedienelemente:
 | Verlauf löschen | Leert die Auslastungsgrafik (nur Anzeige). | – |
 | Globales Modell | Optional: ein Modell für alle Aufgaben erzwingen. Leer = je Aufgabe eingestelltes Modell. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Aufgabe aufklappen | Zeigt die Modelleinstellungen der KI-Aufgabe (Chat, Analyse, Simulation …). | – |
-| Modell | Ollama-Modell dieser Aufgabe, z. B. einfo-balanced. | – |
+| Modell | Ollama-Modell dieser Aufgabe, z. B. einfo-balanced. Das Modell muss auf dem gewählten Ollama-Server installiert sein. | – |
+| Ollama-Server der Aufgabe | Rechner, auf dem Ollama diese Aufgabe ausführt. „Lokal“ = Ollama dieses Servers; weitere Server werden unter „Ollama-Server“ angelegt. So lassen sich z. B. Chat und Lageanalyse auf getrennte Grafikkarten verteilen. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Lokal; Abhängig von: Das Modell der Aufgabe muss auf dem gewählten Server installiert sein (Liste „Verfügbare Ollama-Modelle“, Server umschalten); Im Betrieb: Wirkt ab der nächsten KI-Anfrage der Aufgabe, auch während laufender Stabsarbeit oder Simulation. Ist der Server nicht erreichbar, schlägt die Aufgabe mit einer Fehlermeldung fehl – es wird nicht automatisch auf „Lokal“ umgeschaltet |
+| Bezeichnung des Servers | Name, unter dem der Server in den Auswahllisten erscheint, z. B. „KI-Rechner 2“. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–80 Zeichen |
+| Adresse des Servers | Adresse der Ollama-Schnittstelle, z. B. http://192.168.1.20:11434. Nur http(s), ohne Benutzername/Passwort. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: http(s)://host:port; **Achtung:** Ollama hat keine Anmeldung: Den Port am KI-Rechner per Firewall nur für diesen Server freigeben. Der Rechner sollte im selben Netz wie dieser Server stehen, damit die KI auch ohne Internet funktioniert |
+| Verbindung testen | Fragt die installierten Modelle des Servers ab und zeigt Erreichbarkeit, Anzahl der Modelle und Antwortzeit. Wirkt sofort beim Klick, ohne „Speichern“. | Im Betrieb: Ändert keine Daten; Deaktiviert, wenn der Chatbot gestoppt ist, der Server noch nicht gespeichert bzw. seine Adresse geändert wurde oder gerade getestet wird |
+| Server entfernen | Entfernt den Server aus der Liste. Aufgaben und Embeddings, die ihn verwenden, werden im Entwurf auf „Lokal“ zurückgestellt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Nach dem Speichern laufen die betroffenen Aufgaben auf dem lokalen Ollama |
+| Server hinzufügen | Legt einen weiteren Ollama-Server an (Bezeichnung und Adresse eintragen). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: höchstens 20 Server; Deaktiviert, wenn bereits 20 Server angelegt sind |
+| Embeddings (RAG) auf | Server, der die Embeddings für Knowledge-Basis, Gedächtnis und Websuche berechnet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Lokal; Abhängig von: Das Embedding-Modell (Standard mxbai-embed-large) muss auf dem gewählten Server installiert sein. Das Modell selbst darf nicht wechseln, sonst passt der vorhandene Index nicht mehr; Im Betrieb: Wirkt nach spätestens 10 Sekunden auf alle neuen Embeddings |
+| Server der Modellliste | Zeigt die installierten Modelle des gewählten Servers. Nur gespeicherte Server sind wählbar. | Im Betrieb: Ändert keine Daten; Deaktiviert, wenn der Chatbot gestoppt ist |
 | Temperature | Zufälligkeit der Antworten. Niedrig = reproduzierbar (für JSON/Simulation ca. 0,05). | Bereich: 0–2 |
 | Max Tokens | Längste Antwort in Tokens. | Bereich: 100–8000 |
 | Timeout | Maximale Antwortzeit. | Bereich: 10 000–600 000 ms |

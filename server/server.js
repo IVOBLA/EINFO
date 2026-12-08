@@ -910,7 +910,7 @@ import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs"
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
 app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
-import {applyGlobalModelOverride, applyTaskUpdates, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
+import {applyGlobalModelOverride, applyTaskUpdates, applyLlmServers, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
 import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";
 app.get("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{res.json({ok:true,config:await chatbotBehavior.get()});}
@@ -947,6 +947,14 @@ app.post("/api/llm/task-config",User_requireAuth,User_requireAdmin,async(req,res
     const {taskType,updates}=req.body||{};
     const config=await llmTaskStore.update(current=>applyTaskUpdates(current,taskType,updates),req.user?.id);
     res.json({ok:true,taskConfig:selectTaskConfig(config,taskType)});
+  } catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+// Ollama-Server: Liste + Zuordnung je Aufgabe/Embeddings in einem atomaren Schritt (Adminpanel → KI-Modell-Verwaltung)
+app.post("/api/llm/servers",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try {
+    const config=await llmTaskStore.update(current=>applyLlmServers(current,req.body),req.user?.id);
+    res.json({ok:true,servers:config.servers,embedding:config.embedding,
+      taskServers:Object.fromEntries(Object.entries(config.tasks).map(([key,task])=>[key,task.server]))});
   } catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
 });
 import {createPromptTemplateRoutes} from "./routes/promptTemplateRoutes.mjs";

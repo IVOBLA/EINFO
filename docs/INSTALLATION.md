@@ -383,6 +383,49 @@ entfernst du mit `ollama rm <name>`.
 Einzelne Modelle lassen sich auch im Admin-Panel unter **LLM-Modelle** pro Aufgabe einstellen. Das Modell muss dafür
 mit `ollama pull <name>` geladen sein.
 
+### Ollama auf einem zweiten KI-Rechner (je Aufgabe wählbar)
+
+Im Admin-Panel unter **KI-Modell-Verwaltung → Ollama-Server** lassen sich weitere Rechner mit Ollama eintragen und je
+Aufgabe (Chat, Lageanalyse, Simulation, Zusammenfassung …) sowie für die Embeddings auswählen. Ohne Eintrag läuft alles
+wie bisher auf dem lokalen Ollama (`LLM_BASE_URL`, Standard `http://127.0.0.1:11434`). Sinnvoll ist das, wenn sich
+Aufgaben auf dem Stabsserver die Grafikkarte teilen müssten (8 GB VRAM), z. B. Chat und Lageanalyse im Einsatz.
+
+Am KI-Rechner (Ubuntu mit NVIDIA-GPU, Ollama nach <https://ollama.com/download> installiert):
+
+```bash
+# Ollama im LAN erreichbar machen (statt nur 127.0.0.1)
+sudo systemctl edit ollama
+#   [Service]
+#   Environment=OLLAMA_HOST=0.0.0.0:11434
+sudo systemctl restart ollama
+
+# Ollama hat KEINE Anmeldung: Port nur für den Stabsserver öffnen (IP anpassen)
+sudo ufw allow from 192.168.1.10 to any port 11434 proto tcp
+sudo ufw deny 11434/tcp
+```
+
+Modelle für den KI-Rechner vom Stabsserver aus anlegen (inkl. `einfo-balanced`/`einfo-analysis`):
+
+```bash
+cd /home/bfkdo/ESAS
+OLLAMA_URL=http://192.168.1.20:11434 bash chatbot/setup_kanban_models.sh
+OLLAMA_HOST=http://192.168.1.20:11434 ollama pull mxbai-embed-large   # nur wenn die Embeddings dorthin sollen
+```
+
+Danach im Admin-Panel den Server anlegen, **Speichern**, **Verbindung testen** und die Aufgaben zuordnen.
+
+Hinweise:
+
+* Der KI-Rechner muss im selben Netz wie der Stabsserver stehen (hinter demselben Router), sonst fällt die KI bei
+  Ausfall des Internetzugangs bzw. eines vorgelagerten Routers aus. ESAS selbst arbeitet dann weiter, nur die
+  betroffenen KI-Aufgaben melden einen Fehler; es wird **nicht** automatisch auf den lokalen Ollama umgeschaltet.
+* Anfragen an den KI-Rechner enthalten Einsatzdaten und laufen unverschlüsselt über `http`. Den Rechner daher nur im
+  eigenen, geschützten Netz betreiben. Eine Adresse mit `https://` (z. B. über einen Reverse Proxy vor Ollama) wird
+  ebenfalls angenommen; Benutzername/Passwort in der Adresse sind nicht erlaubt.
+* Für die Embeddings muss auf dem gewählten Server dasselbe Embedding-Modell (`LLM_EMBED_MODEL`, Standard
+  `mxbai-embed-large`) installiert sein, sonst passt der vorhandene RAG-Index nicht.
+* Der System-Status (GPU/CPU/RAM) im Admin-Panel zeigt weiterhin nur den Stabsserver.
+
 ## 8. Optionale Funktionen
 
 **Adminpanel – Aufbau:** Links die Navigation mit den Bereichen als aufklappbare Gruppen (Zugang & Benutzer · Einsatzdaten &
@@ -727,6 +770,7 @@ Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in
 | KI zu langsam oder Zeitüberschreitungen (ohne GPU) | kleineres Profil: `sudo bash script/fullinstall.sh --nur-modelle --ki-profil cpu-klein` |
 | Ollama bricht ab / „out of memory“ | Profil zu groß für den RAM: kleineres Profil wählen (Abschnitt 7) |
 | Chat antwortet nicht / Zeitüberschreitung | Admin-Panel: Chatbot starten; `ollama list` prüfen; das erste Laden von `gemma4:26b` dauert bis zu 1 min |
+| KI-Aufgabe auf zweitem KI-Rechner meldet Fehler / „invalid_model“ | Admin-Panel → KI-Modell-Verwaltung → Ollama-Server → **Verbindung testen**; am KI-Rechner `OLLAMA_HOST`, Firewall (`ufw status`) und `OLLAMA_HOST=<adresse> ollama list` prüfen (Abschnitt 7) |
 | Kontakte: Fehler beim Laden | Geschützte Config-SQL-Anbindung und `systemctl status postgresql kanban-server` prüfen |
 | Lagekarte ohne Einsätze/Fahrzeuge | `systemctl status kanban-wms` |
 | Layer „Einzugsgebiete“: „nicht geladen“ | Abschnitt 8.2 ausführen |

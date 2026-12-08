@@ -5,7 +5,8 @@
 export OLLAMA_NUM_GPU=99
 export CUDA_VISIBLE_DEVICES=0
 
-export LLM_BASE_URL=http://127.0.0.1:11434
+# Lokaler Ollama ("Lokal" im Adminpanel). Weitere Ollama-Server je Aufgabe im Adminpanel einstellen.
+export LLM_BASE_URL="${LLM_BASE_URL:-http://127.0.0.1:11434}"
 export LLM_CHAT_MODEL=llama3.1:8b
 export LLM_EMBED_MODEL=mxbai-embed-large
 

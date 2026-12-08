@@ -5,8 +5,8 @@ import {chatbotDatabaseRegistry} from "./database_registry.js";
 import {currentChatbotBehavior} from "./chatbot_behavior_db.js";
 const profileName = process.env.CHATBOT_PROFILE || "default";
 
-import {normalizeTaskConfig,selectTaskConfig,getDefaultRagForTask} from "../../server/utils/llmTaskConfig.mjs";
-export {normalizeTaskConfig,applyGlobalModelOverride,applyTaskUpdates,selectTaskConfig,GEO_RAG_EXCLUDE_DOC_TYPES,
+import {normalizeTaskConfig,selectTaskConfig,getDefaultRagForTask,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID} from "../../server/utils/llmTaskConfig.mjs";
+export {normalizeTaskConfig,applyGlobalModelOverride,applyTaskUpdates,applyLlmServers,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID,selectTaskConfig,GEO_RAG_EXCLUDE_DOC_TYPES,
   normalizeGeoConfig,mergeTaskGeoConfig,normalizeRagConfig,mergeTaskRagConfig,getDefaultRagForTask,DEFAULT_RAG_CONFIG,DEFAULT_RAG_BY_TASK} from "../../server/utils/llmTaskConfig.mjs";
 
 async function readTaskConfig(){
@@ -256,6 +256,51 @@ export async function getAllTaskConfigs(){
   const tasks=Object.fromEntries(Object.keys(config.tasks).map(key=>[key,{rag:getDefaultRagForTask(key)}]));
   return {...config,defaults:{tasks}};
 }
+// ============================================================
+// Ollama-Server je Aufgabe (Adminpanel → KI-Modell-Verwaltung → Ollama-Server)
+// ============================================================
+
+/** Adresse für eine Server-Kennung; ohne Kennung oder "local" = LLM_BASE_URL. */
+export async function getLlmServerBaseUrl(serverId){
+  if(!serverId||serverId===LOCAL_LLM_SERVER_ID)return CONFIG.llmBaseUrl;
+  const config=await readTaskConfig();
+  const url=resolveLlmServerUrl(config,serverId);
+  if(!url)throw Object.assign(Error("Unbekannter Ollama-Server: "+serverId),{status:404});
+  return url;
+}
+
+/** Ollama-Adresse einer Aufgabe (aus deren Task-Config). */
+export function llmBaseUrlFor(taskConfig){
+  return taskConfig?.baseUrl||CONFIG.llmBaseUrl;
+}
+
+/** Alle Server inkl. "local" (für Modellliste/Verbindungstest/Modellprüfung). */
+export async function listLlmServers(){
+  const config=await readTaskConfig();
+  return [{id:LOCAL_LLM_SERVER_ID,label:"Lokal",baseUrl:CONFIG.llmBaseUrl},...config.servers];
+}
+
+// Embeddings werden sehr oft aufgerufen (Index-Aufbau, RAG je Anfrage) – Adresse kurz zwischenspeichern,
+// damit nicht jede Einbettung eine DB-Abfrage auslöst. Änderungen im Adminpanel wirken nach spätestens 10 s.
+const EMBED_URL_TTL_MS=10000;
+let embedUrlCache={url:null,at:0};
+export async function getEmbeddingBaseUrl(){
+  // Index-Builder (eigener Prozess ohne Config-DB): Server wird vom Hauptserver aufgelöst übergeben
+  if(process.env.EINFO_INGEST_EMBED_BASE_URL)return process.env.EINFO_INGEST_EMBED_BASE_URL;
+  if(embedUrlCache.url&&Date.now()-embedUrlCache.at<EMBED_URL_TTL_MS)return embedUrlCache.url;
+  let url=CONFIG.llmBaseUrl;
+  try{
+    const config=await readTaskConfig();
+    url=resolveLlmServerUrl(config,config.embedding?.server)||CONFIG.llmBaseUrl;
+  }catch(err){
+    // KI-Konfiguration (DB) nicht lesbar: Embeddings wie bisher lokal statt ganz auszufallen
+    console.warn("[config] Embedding-Server nicht ermittelbar, verwende lokalen Ollama:",err?.message||err);
+  }
+  embedUrlCache={url,at:Date.now()};
+  return url;
+}
+export function resetEmbeddingBaseUrlCache(){embedUrlCache={url:null,at:0};}
+
 export async function updateTaskConfig(){throw Object.assign(Error("LLM-Konfiguration im EINFO-Adminpanel ändern"),{status:403});}
 export const setGlobalModelOverride=updateTaskConfig;
 

@@ -1,0 +1,83 @@
+// Ollama-Server je Aufgabe: Anfragen gehen an den im Adminpanel gewählten Server.
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { applyLlmServers } from "../../server/utils/llmTaskConfig.mjs";
+
+const seed = {
+  tasks: {
+    chat: { model: "chat-modell" },
+    analysis: { model: "analyse-modell" },
+    default: { model: "einfo-balanced" }
+  }
+};
+let stored = seed;
+
+// Konfiguration kommt im Betrieb aus der Config-DB (View chatbot_llm_tasks)
+vi.mock("../server/database_registry.js", () => ({
+  chatbotDatabaseRegistry: {
+    configPool: { query: vi.fn(async () => ({ rows: [{ settings: stored }] })) },
+    geoPool: null
+  }
+}));
+
+const REMOTE = "http://192.168.10.20:11434";
+
+describe("Ollama-Server je Aufgabe", () => {
+  let fetchMock;
+  beforeEach(() => {
+    stored = applyLlmServers(seed, {
+      servers: [{ id: "ki-2", label: "KI-Rechner 2", baseUrl: REMOTE }],
+      embeddingServer: "ki-2",
+      taskServers: { analysis: "ki-2" }
+    });
+    fetchMock = vi.fn(async (url) => {
+      if (String(url).endsWith("/api/embeddings")) {
+        return new Response(JSON.stringify({ embedding: [0.1, 0.2] }), { status: 200 });
+      }
+      return new Response(JSON.stringify({ message: { content: "{\"ok\":true}" } }), { status: 200 });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("liefert die Adresse je Aufgabe; lokal = LLM_BASE_URL", async () => {
+    const { getTaskConfig, llmBaseUrlFor, CONFIG, getLlmServerBaseUrl, listLlmServers } = await import("../server/config.js");
+    expect(llmBaseUrlFor(await getTaskConfig("analysis"))).toBe(REMOTE);
+    expect(llmBaseUrlFor(await getTaskConfig("chat"))).toBe(CONFIG.llmBaseUrl);
+    expect(await getLlmServerBaseUrl("ki-2")).toBe(REMOTE);
+    expect(await getLlmServerBaseUrl("")).toBe(CONFIG.llmBaseUrl);
+    await expect(getLlmServerBaseUrl("unbekannt")).rejects.toMatchObject({ status: 404 });
+    expect((await listLlmServers()).map((s) => s.id)).toEqual(["local", "ki-2"]);
+  });
+
+  it("schickt die Analyse an den zugeordneten Server und den Chat an den lokalen", async () => {
+    const { callLLMForChat } = await import("../server/llm_client.js");
+    const { CONFIG } = await import("../server/config.js");
+    await callLLMForChat("System", "Frage", { taskType: "analysis", stream: false });
+    expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${REMOTE}/api/chat`);
+    await callLLMForChat("System", "Frage", { taskType: "chat", stream: false });
+    expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${CONFIG.llmBaseUrl}/api/chat`);
+  });
+
+  it("erzeugt Embeddings auf dem Embedding-Server", async () => {
+    const { resetEmbeddingBaseUrlCache } = await import("../server/config.js");
+    resetEmbeddingBaseUrlCache();
+    const { embedText } = await import("../server/rag/embedding.js");
+    await embedText("Hochwasser an der Tiebel " + Date.now());
+    expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${REMOTE}/api/embeddings`);
+  });
+
+  it("Index-Builder (ohne Config-DB) verwendet den vom Hauptserver übergebenen Embedding-Server", async () => {
+    const { getEmbeddingBaseUrl, resetEmbeddingBaseUrlCache } = await import("../server/config.js");
+    resetEmbeddingBaseUrlCache();
+    stored = seed; // DB-Stand wäre „lokal“ – die Übergabe hat Vorrang
+    process.env.EINFO_INGEST_EMBED_BASE_URL = "http://10.0.0.9:11434";
+    try {
+      expect(await getEmbeddingBaseUrl()).toBe("http://10.0.0.9:11434");
+    } finally {
+      delete process.env.EINFO_INGEST_EMBED_BASE_URL;
+      resetEmbeddingBaseUrlCache();
+    }
+  });
+});
