@@ -182,7 +182,7 @@ Im großen Textfeld steht der vollständige Meldetext. Beim Schreiben helfen:
 | Textbausteine | Kürzel tippen, Vorschläge erscheinen unter dem Feld; **Tab** übernimmt den obersten, mit ↑/↓ wählen und **Enter**, **Esc** schließt. |
 | Wortvorschläge | Ab 3 Buchstaben Vorschläge aus der österreichischen Wortliste (Markierung „Wort“), Übernahme wie oben. |
 | Rechtschreibprüfung | Tippfehler werden rot unterstrichen; Korrektur per Rechtsklick. |
-| Sprechen | Mikrofon-Button: gesprochener Text erscheint an der Cursorposition (live mitgeschrieben). **Stopp** beendet. Das Zahnrad daneben wählt das Mikrofon (gilt für diesen Browser), die Pegelanzeige zeigt, ob Ton ankommt („Kein Signal – Mikrofon prüfen“). |
+| Sprechen | Mikrofon-Button: gesprochener Text erscheint an der Cursorposition (live mitgeschrieben). Bei Whisper erscheint der Text satzweise nach jeder kurzen Sprechpause (Live-Diktat, im Adminpanel schaltbar); nach **Stopp** wird nur noch der letzte Satz erkannt („Erkenne …“). **Stopp** beendet. Das Zahnrad daneben wählt das Mikrofon (gilt für diesen Browser), die Pegelanzeige zeigt, ob Ton ankommt („Kein Signal – Mikrofon prüfen“). |
 | Audiodatei | Funk-Mitschnitt oder Sprachmemo (wav, mp3, m4a, ogg …) auswählen oder **direkt auf das Feld ziehen**. Die Datei wird im Hintergrund in Text umgewandelt; das Ergebnis erscheint darunter zum Prüfen – **Übernehmen** fügt es an der Cursorposition ein, **Verwerfen** verwirft es. |
 
 Welche Hilfen zur Verfügung stehen, legt der Administrator fest (Adminpanel → **Eingabe & Sprache**; Spracheingabe und

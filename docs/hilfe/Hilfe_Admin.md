@@ -890,17 +890,17 @@ Abschnitte: Spracheingabe, Texteingabe.
 
 **Zweck:** Ermöglicht das Diktat per Mikrofon direkt in das Feld „Information/Auftrag“ (Protokoll, ETB, Mail) und die Umwandlung von Funk-Mitschnitten oder Sprachmemos (Audiodateien) in Text.
 
-**Funktionsweise:** Es gibt zwei Erkennungswege: die Spracherkennung des Browsers (Text erscheint live während des Sprechens, nur lokal) und Whisper (whisper.cpp auf der CPU des ESAS-Servers). Je Rolle wird festgelegt, welcher Weg und ob Audiodateien erlaubt sind; bei Rollen mit beiden Wegen entscheidet „Bevorzugter Weg“. Audiodateien (Button „Audiodatei“ oder Drag & Drop) werden in Text umgewandelt und nur zum Übernehmen angeboten – es entsteht kein automatischer Protokolleintrag. Laufende Aufträge bleiben auch nach Neuladen erhalten.
+**Funktionsweise:** Es gibt zwei Erkennungswege: die Spracherkennung des Browsers (Text erscheint live während des Sprechens, nur lokal) und Whisper (whisper.cpp auf der CPU des ESAS-Servers). Mit „Live-Diktat“ teilt Whisper die Aufnahme an Sprechpausen in kurze Blöcke und schreibt den Text satzweise schon während des Sprechens; der bisher erkannte Text wird als Kontext mitgegeben. Je Rolle wird festgelegt, welcher Weg und ob Audiodateien erlaubt sind; bei Rollen mit beiden Wegen entscheidet „Bevorzugter Weg“. Audiodateien (Button „Audiodatei“ oder Drag & Drop) werden in Text umgewandelt und nur zum Übernehmen angeboten – es entsteht kein automatischer Protokolleintrag. Laufende Aufträge bleiben auch nach Neuladen erhalten.
 
 **Voraussetzungen:** ESAS muss über https:// aufgerufen werden (sonst sperrt der Browser das Mikrofon). Für Whisper und Audiodateien muss Whisper bei der Installation mitinstalliert sein (fullsetup lädt alle Modelle, ffmpeg wird mitinstalliert). Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** 1. „Whisper-Dienst aktiv“ setzen und ein installiertes Modell wählen. 2. Threads, Sprache, Aufnahmelimits und Fachbegriffe festlegen. 3. Browser-Einstellungen (nur lokal, Sprache) prüfen. 4. In der Rollentabelle Browser/Whisper/Dateien je Rolle freigeben. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+**Einrichtung:** 1. „Whisper-Dienst aktiv“ setzen und ein installiertes Modell wählen. 2. Threads, Sprache, Aufnahmelimits, Live-Diktat (Pause bis Block, max. Blocklänge) und Fachbegriffe festlegen. 3. Browser-Einstellungen (nur lokal, Sprache) prüfen. 4. In der Rollentabelle Browser/Whisper/Dateien je Rolle freigeben. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
 **Auswirkungen:** Freigegebene Rollen sehen den Mikrofon-Button samt Pegelanzeige und Mikrofonauswahl (Zahnrad) sowie den Button „Audiodatei“. Ein abgeschalteter Whisper-Dienst gibt CPU-Leistung frei.
 
 **Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Bei aktivem Stab nutzen viele Stellen gleichzeitig Whisper – die CPU-Last steigt; im Echtbetrieb läuft keine Simulation, wohl aber ggf. KI-Analyse.
 
-**Empfehlungen:** „Nur lokale Erkennung im Browser“ eingeschaltet lassen. Fachbegriffe-Prompt mit Ortsnamen des Bezirks füllen. Für ca. 10 gleichzeitig diktierende Stellen ein kleines bis mittleres Modell wählen.
+**Empfehlungen:** „Nur lokale Erkennung im Browser“ eingeschaltet lassen. Fachbegriffe-Prompt mit Ortsnamen des Bezirks füllen. Für ca. 10 gleichzeitig diktierende Stellen ein kleines bis mittleres Modell wählen. Live-Diktat eingeschaltet lassen: kurze Blöcke verteilen die CPU-Last gleichmäßiger als lange Aufnahmen; „Pause bis Block“ 600–900 ms.
 
 **Fehlerbehebung:** „Kein Signal – Mikrofon prüfen“: Mikrofonauswahl und Browserfreigabe prüfen. Whisper-Status „gestoppt“: „Neu starten“ und Logs prüfen. Android/Chrome ohne lokales Deutsch-Modell: auf Whisper ausweichen. Phantomtexte (z. B. Untertitel-Floskeln) werden automatisch verworfen.
 
@@ -916,6 +916,9 @@ Bedienelemente:
 | Threads | Anzahl CPU-Threads für Whisper. | Bereich: 1–32 |
 | Sprache (Whisper) | Sprachcode für Whisper, z. B. de. | – |
 | Maximale Aufnahmedauer | Längste Diktatdauer je Aufnahme. | Bereich: 5–300 Sekunden |
+| Live-Diktat | Teilt das Whisper-Diktat an Sprechpausen in kurze Blöcke. Jeder Block wird sofort erkannt, der Text erscheint satzweise schon während des Sprechens statt erst nach „Stopp“. Der bisher erkannte Text wird als Kontext mitgegeben, damit Schreibweisen einheitlich bleiben. | Standard: eingeschaltet; Abhängig von: Whisper-Dienst aktiv; betrifft nur Rollen mit Whisper; Im Betrieb: Ausgeschaltet wird wie bisher die ganze Aufnahme nach „Stopp“ auf einmal erkannt |
+| Pause bis Block | So lange Sprechpause schließt einen Block ab und schickt ihn zur Erkennung. Kürzer = Text erscheint schneller, aber Sätze werden öfter mitten im Gedanken geteilt. | Bereich: 300–3000 ms; Standard: 700 ms; Abhängig von: Live-Diktat eingeschaltet; Deaktiviert, wenn Live-Diktat ausgeschaltet ist oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Maximale Blocklänge | Spätestens nach dieser Zeit wird ein Block auch ohne Pause abgeschickt (z. B. bei durchgehendem Sprechen). | Bereich: 5–30 Sekunden; Standard: 15 s; Abhängig von: Live-Diktat eingeschaltet; Deaktiviert, wenn Live-Diktat ausgeschaltet ist oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Fachbegriffe | Optionaler Anfangs-Prompt mit Ortsnamen und Fachbegriffen (z. B. Feldkirchen, Tiebel), damit diese richtig geschrieben werden. | – |
 | Maximale Audiodateigröße | Größte hochladbare Audiodatei (Funk-Mitschnitt, Sprachmemo). | Bereich: 1–200 MB |
 | Maximale Audiodauer | Längste umwandelbare Audiodatei. | Bereich: 1–120 Minuten |

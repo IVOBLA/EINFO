@@ -56,3 +56,17 @@ export function splitPcm(pcm, seconds = 24, sampleRate = WHISPER_SAMPLE_RATE) {
   for (let i = 0; i < pcm.length; i += size) out.push(pcm.subarray(i, Math.min(pcm.length, i + size)));
   return out;
 }
+
+/** Float32-PCM mit beliebiger Abtastrate -> 16 kHz (für Live-Blöcke aus dem AudioContext) */
+export async function resampleTo16k(samples, sampleRate) {
+  if (sampleRate === WHISPER_SAMPLE_RATE) return samples;
+  const length = Math.max(1, Math.ceil((samples.length * WHISPER_SAMPLE_RATE) / sampleRate));
+  const off = new OfflineAudioContext(1, length, WHISPER_SAMPLE_RATE);
+  const buf = off.createBuffer(1, samples.length, sampleRate);
+  buf.copyToChannel(samples, 0);
+  const src = off.createBufferSource();
+  src.buffer = buf;
+  src.connect(off.destination);
+  src.start();
+  return (await off.startRendering()).getChannelData(0);
+}

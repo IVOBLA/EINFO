@@ -24,7 +24,7 @@ sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 | E-Mail und Mail-Auswertung | #830–#833, #843, #844, #882, #894, #895 | Hilfe_Postfach.md, Hilfe_Admin.md |
 | Dateiablage | #830, #835–#842, #868, #894, #923–#925 | Hilfe_Dateiablage.md |
 | Kontakte | #845–#847, #892, #893, #906 | Hilfe_Kontakte.md |
-| Spracheingabe und Text | #813, #815, #824–#829, #871 | Hilfe_Meldestelle.md, Hilfe_Admin.md |
+| Spracheingabe und Text | #813, #815, #824–#829, #871, #965 | Hilfe_Meldestelle.md, Hilfe_Admin.md |
 | Adminpanel | #834, #911, #952, #955, #960 | Hilfe_Admin.md |
 | Datenbankarchitektur | #900–#910, #940–#947 | INSTALLATION.md, ap4-operational-core.md, postgresql-full-restore.md |
 | Sicherung und Archivierung | #799, #867, #898, #950–#952, #955 | Hilfe_Admin.md, INSTALLATION.md |
