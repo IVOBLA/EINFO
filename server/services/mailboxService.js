@@ -17,6 +17,7 @@
 
 import crypto from "crypto";
 import sanitizeHtml from "sanitize-html";
+import {splitMailboxHtml,outboundMailboxHtml} from "../utils/mailboxHtmlPayload.mjs";
 import { convert as htmlToText } from "html-to-text";
 import {createConfigMailboxStore} from "./configMailboxStore.mjs";
 
@@ -300,10 +301,8 @@ export function createMailboxService({
     }
     const entry={id,...meta,attachments:files,seen:meta.folder==="sent"};
     const html=cleanHtml(body.html,{limit:Infinity});
-    const stripped=html.replace(/<img\b[^>]*\bsrc="data:[^"]*"[^>]*>/gi,"");
-    const hasInlineImages=stripped!==html;
-    const safeHtml=stripped.slice(0,500_000);
-    if(hasInlineImages)payload.set(2147483647,Buffer.from(html));
+    const {safeHtml,hasInlineImages,inlineHtml}=splitMailboxHtml(html);
+    if(hasInlineImages)payload.set(2147483647,Buffer.from(inlineHtml));
     idx.pending.set(id,{body:{text:body.text||"",html:safeHtml,hasInlineImages,
       ...(body.out?{out:{...body.out,html:safeHtml}}:{})},attachments:payload});
     idx.messages.push(entry);
@@ -650,7 +649,7 @@ export function createMailboxService({
     // Do not cut an inline data URL in half before storeMessage can separate it.
     const sanitizedHtml = html ? cleanHtml(html,{limit:Infinity}) : "";
     if(Buffer.byteLength(sanitizedHtml)>MAX_FETCH_BYTES)throw Object.assign(Error("Mail-Inhalt zu groß"),{status:413});
-    const bodyHtml = /<img\b[^>]*\bsrc="data:/i.test(sanitizedHtml) ? sanitizedHtml : sanitizedHtml.slice(0,500_000);
+    const bodyHtml = outboundMailboxHtml(sanitizedHtml);
     const body = bodyHtml ? htmlAsText(bodyHtml) : String(text || "").slice(0, 200_000);
     if (!subj && !body.trim()) throw Object.assign(new Error("Betreff oder Text fehlt"), { status: 400 });
     const needsConfirm = mb.confirmBeforeSend === true;

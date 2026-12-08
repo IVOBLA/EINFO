@@ -63,7 +63,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Postfach.md": {
-    "sourceSha256": "5c009432e4c1da22b540e57736dd0a2dc3a0b8875377cd0b829e6f9334291802",
+    "sourceSha256": "44d6fed4506a97903b053a3a50933fa6941d8ffacf875f37c56b44263414d78b",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [

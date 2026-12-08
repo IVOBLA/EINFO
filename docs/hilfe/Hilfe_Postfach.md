@@ -58,7 +58,9 @@ E-Mails – „gesendet von“ (angemeldeter Benutzer). Darunter folgen die Scha
 Text.
 
 Aus Sicherheitsgründen zeigt ESAS E-Mails bereinigt an: Skripte, Formulare und externe Bilder werden nicht
-geladen. Links öffnen sich in einem neuen Fenster.
+geladen. Links öffnen sich in einem neuen Fenster. In die E-Mail eingebettete Bilder werden separat vom
+Nachrichtentext gespeichert. Nach einer Rücksicherung ohne Mail-Anhänge kann der Text weiterhin vorliegen,
+während die eingebetteten Bilder nicht verfügbar sind.
 
 ## E-Mails empfangen
 
