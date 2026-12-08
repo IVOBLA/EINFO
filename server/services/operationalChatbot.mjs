@@ -81,7 +81,7 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
         const target=responseTarget(entries,op);
         if(!target||target.rueckmeldung1||context.protocol[target.id]!==target.revision)continue;
         const row=await tx.protocol.getLocked({nr:target.nr});
-        if(row.revision!==target.revision||row.completed_at)continue;
+        if(row.revision!==target.revision)continue;
         const input=protocolInputFromRow(row);
         await tx.protocol.revise({id:row.id,actor,expectedRevision:row.revision,input:{...input,details:{...input.details,rueckmeldung1:"answered"}}});
         target.rueckmeldung1="answered";
