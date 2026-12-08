@@ -937,7 +937,7 @@ Bedienelemente:
 
 **Voraussetzungen:** Die Wortliste wird beim Setup geladen und am Server zwischengespeichert. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Wortvorschläge und/oder Rechtschreibprüfung einschalten, Sprache (de-AT) wählen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+**Einrichtung:** Wortvorschläge und/oder Rechtschreibprüfung einschalten, Sprache wählen (empfohlen „de“, siehe Hilfe zum Feld). Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
 **Auswirkungen:** Gilt für die Felder „Information/Auftrag“, Mailtexte und weitere Freitextfelder aller Rollen nach dem nächsten Laden der Seite.
 
@@ -953,9 +953,9 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
-| Wortvorschläge | Schlägt ab 3 Buchstaben bis zu 6 Wörter aus einer österreichischen Wortliste vor. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Wortvorschläge | Schlägt ab 3 Buchstaben bis zu 6 Wörter aus einer österreichischen Wortliste vor. Die Wortliste korrigiert außerdem die Groß-/Kleinschreibung der Browser-Spracherkennung (Hauptwörter groß); ausgeschaltet werden dort nur noch Satzanfänge großgeschrieben. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Rechtschreibprüfung | Aktiviert die Rechtschreibprüfung des Browsers in Freitextfeldern. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
-| Sprache der Rechtschreibprüfung | Sprachcode, z. B. de-AT. | Abhängig von: Rechtschreibprüfung eingeschaltet |
+| Sprache der Rechtschreibprüfung | Sprachcode für das Wörterbuch des Browsers. Empfohlen „de“: Firefox wählt das Wörterbuch nach diesem Code und findet mit „de“ jedes installierte deutsche Wörterbuch; mit „de-AT“ markiert Firefox nur, wenn das österreichische Wörterbuch installiert ist. Chrome/Edge verwenden die in den Browsereinstellungen aktivierten Sprachen. | Standard: de; Abhängig von: Rechtschreibprüfung eingeschaltet |
 
 ### Textbausteine (Thesaurus)
 

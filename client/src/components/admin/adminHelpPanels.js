@@ -343,7 +343,7 @@ const P = {
     zweck: "Beschleunigt Freitexteingaben durch Wortvorschläge aus einer österreichischen Wortliste und die Rechtschreibprüfung des Browsers.",
     funktion: "Ab 3 Buchstaben schlägt ESAS bis zu 6 passende Wörter vor (z. B. „Jänner“ statt „Januar“); bei großem Anfangsbuchstaben kommen Hauptwörter zuerst. Die Rechtschreibprüfung nutzt das Wörterbuch des Browsers in der eingestellten Sprache.",
     voraussetzungen: "Die Wortliste wird beim Setup geladen und am Server zwischengespeichert. " + ADMIN_ONLY,
-    einrichtung: "Wortvorschläge und/oder Rechtschreibprüfung einschalten, Sprache (de-AT) wählen. " + SAVE_FLOW,
+    einrichtung: "Wortvorschläge und/oder Rechtschreibprüfung einschalten, Sprache wählen (empfohlen „de“, siehe Hilfe zum Feld). " + SAVE_FLOW,
     auswirkungen: "Gilt für die Felder „Information/Auftrag“, Mailtexte und weitere Freitextfelder aller Rollen nach dem nächsten Laden der Seite.",
     betrieb: STAB_INDEPENDENT,
     empfehlungen: "Beides eingeschaltet lassen; Textbausteine ergänzend nutzen.",

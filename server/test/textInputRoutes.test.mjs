@@ -23,11 +23,11 @@ async function serve(confDir) {
   return { service, server, url: `http://127.0.0.1:${server.address().port}/api/textinput` };
 }
 
-test("Konfiguration: Standard an, ungültige Sprache -> de-AT", () => {
+test("Konfiguration: Standard an, ungültige Sprache -> de", () => {
   const c = sanitizeTextInputConfig({ spellcheck: { lang: "x; rm -rf" } });
   assert.equal(c.wordlist.enabled, true);
   assert.equal(c.spellcheck.enabled, true);
-  assert.equal(c.spellcheck.lang, "de-AT");
+  assert.equal(c.spellcheck.lang, "de");
   assert.equal(sanitizeTextInputConfig({ wordlist: { enabled: false } }).wordlist.enabled, false);
 });
 
@@ -38,7 +38,7 @@ test("Ohne Wortliste: Vorschläge inaktiv, Rechtschreibung aktiv", async () => {
     const j = await (await fetch(`${url}/config`)).json();
     assert.equal(j.wordlist, false);
     assert.equal(j.spellcheck, true);
-    assert.equal(j.lang, "de-AT");
+    assert.equal(j.lang, "de");
     assert.equal((await fetch(`${url}/wordlist`)).status, 404);
   } finally { server.close(); }
 });

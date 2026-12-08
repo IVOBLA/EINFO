@@ -335,6 +335,10 @@ export function migrationsForRole(role) {
     version:36, description:"Meldezettel scan defaults",
     async up(client){await client.query(await readFile(new URL("./migrations/config-036.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:37, description:"Spellcheck default language de",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-037.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }
