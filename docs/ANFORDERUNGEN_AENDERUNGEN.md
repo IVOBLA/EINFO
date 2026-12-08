@@ -242,3 +242,6 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
     Whisper-Prompt;
   - Adminpanel: „Live-Diktat“ (Standard an), „Pause bis Block“ (300–3000 ms,
     Standard 700), „Max. Blocklänge“ (5–30 s, Standard 15).
+
+
+- 08.12.2026: Chatbot-Prozessstatus unabhängig von Ollama prüfen; abgebrochene Live-Diktat-Initialisierung darf keine Aufnahme starten. Scan-Vorprüfung und Wiederholung bei Modellfehlern dokumentieren.
