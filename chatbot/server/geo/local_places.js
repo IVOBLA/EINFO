@@ -64,7 +64,7 @@ export function extractAddressCandidates(text, { maxResults = 15 } = {}) {
 // ------------------------------------------------------------
 // Namen zu Adressen per LLM bestimmen (optional, robust gegen Fehler)
 // ------------------------------------------------------------
-async function nameAddressesWithLLM(candidates, model) {
+async function nameAddressesWithLLM(candidates, model, baseUrl = null) {
   if (!candidates.length || !model) return candidates;
   const list = candidates.map((c, i) => `${i}: ${c.street} ${c.housenumber}, ${c.postcode} ${c.city}\n   Text: ${c.snippet.replace(/\s+/g, " ")}`).join("\n");
   const body = {
@@ -95,7 +95,7 @@ async function nameAddressesWithLLM(candidates, model) {
     ]
   };
   try {
-    const res = await fetch(`${CONFIG.llmBaseUrl}/api/chat`, {
+    const res = await fetch(`${baseUrl || CONFIG.llmBaseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -174,7 +174,7 @@ async function geocodeFromNominatim(c, geoCfg) {
  * @param {object} meta - { confirmedBy, model }
  * @returns {Promise<{saved:number, skipped:number}>}
  */
-export async function saveAddressesFromWebResults(results, { confirmedBy = null, model = null } = {}) {
+export async function saveAddressesFromWebResults(results, { confirmedBy = null, model = null, baseUrl = null } = {}) {
   if (typeof confirmedBy !== "string" || !confirmedBy.trim() || confirmedBy === "unknown") return { saved: 0, skipped: 0, reason: "confirmation_required" };
   const p = getGeoPool();
   if (!p) return { saved: 0, skipped: 0, reason: "postgis_not_configured" };
@@ -187,7 +187,7 @@ export async function saveAddressesFromWebResults(results, { confirmedBy = null,
   for (const r of results) {
     let candidates = extractAddressCandidates(r.content);
     if (!candidates.length) continue;
-    candidates = await nameAddressesWithLLM(candidates, model);
+    candidates = await nameAddressesWithLLM(candidates, model, baseUrl);
 
     for (const c of candidates) {
       const geo = (await geocodeFromOsm(p, c)) || (await geocodeFromNominatim(c, geoCfg));

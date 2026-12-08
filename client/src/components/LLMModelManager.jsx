@@ -43,6 +43,25 @@ function ensureGeoDefaultsForTasks(tasksMap) {
   );
 }
 
+// Server-Zuordnung wird getrennt von den übrigen Task-Werten gespeichert (POST /api/llm/servers, atomar),
+// damit „Server anlegen + Aufgabe zuordnen“ bzw. „Aufgabe umhängen + Server entfernen“ in einem Schritt gelingt.
+const LOCAL_SERVER_ID = "local";
+function stripServer(tasksMap) {
+  return Object.fromEntries(Object.entries(tasksMap || {}).map(([key, { server: _server, ...rest }]) => [key, rest]));
+}
+function serverDraftFromConfig(configData) {
+  return {
+    servers: (configData.servers || []).map((srv) => ({ id: srv.id, label: srv.label, baseUrl: srv.baseUrl })),
+    embeddingServer: configData.embedding?.server || LOCAL_SERVER_ID,
+    taskServers: Object.fromEntries(Object.entries(configData.tasks || {}).map(([key, task]) => [key, task.server || LOCAL_SERVER_ID]))
+  };
+}
+function newServerId(existing) {
+  let id;
+  do { id = `srv-${Math.random().toString(36).slice(2, 8)}`; } while (existing.some((srv) => srv.id === id));
+  return id;
+}
+
 /**
  * SVG-basierter Linien-Graph für GPU-Metriken
  */
@@ -227,6 +246,13 @@ export default function LLMModelManager({ chatbotReady = true }) {
   const [tasks, setTasks] = useState({});
   const [ragDefaults, setRagDefaults] = useState({}); // defaults.tasks from API
   const [ollamaModels, setOllamaModels] = useState([]);
+  const [modelsError, setModelsError] = useState("");
+
+  // Ollama-Server (gespeicherter Stand + Entwurf) und Ergebnis von „Verbindung testen“
+  const [savedServers, setSavedServers] = useState({ servers: [], embeddingServer: LOCAL_SERVER_ID, taskServers: {} });
+  const [serverDraft, setServerDraft] = useState({ servers: [], embeddingServer: LOCAL_SERVER_ID, taskServers: {} });
+  const [serverStatus, setServerStatus] = useState({}); // id -> { state: "testing"|"ok"|"error", text }
+  const [modelsServer, setModelsServer] = useState(LOCAL_SERVER_ID);
 
   // GPU-Status
   const [gpuStatus, setGpuStatus] = useState(null);
@@ -295,6 +321,11 @@ export default function LLMModelManager({ chatbotReady = true }) {
       await loadAll();
     },
   });
+  useAdminSave("llm-servers", {
+    label: "Ollama-Server", value: serverDraft, setValue: setServerDraft,
+    baseKey: configLoadedAt, enabled: configLoadedAt > 0,
+    save: async () => { await postChatbot("/api/llm/servers", serverDraft); await loadAll(); },
+  });
   useAdminSave("llm-template", {
     label: `Prompt-Template${selectedTemplate ? ` ${selectedTemplate}` : ""}`, value: templateContent, setValue: setTemplateContent,
     baseKey: `${selectedTemplate}|${templateLoadedAt}`, enabled: !!selectedTemplate,
@@ -333,7 +364,11 @@ export default function LLMModelManager({ chatbotReady = true }) {
       if (!configRes.ok) throw new Error(configData.error || "Fehler beim Laden der Config");
 
       setGlobalModelOverride(configData.globalModelOverride);
-      const tasksWithGeo = ensureGeoDefaultsForTasks(configData.tasks || {});
+      const loadedServers = serverDraftFromConfig(configData);
+      setSavedServers(loadedServers);
+      setServerDraft(loadedServers);
+      setServerStatus({});
+      const tasksWithGeo = ensureGeoDefaultsForTasks(stripServer(configData.tasks || {}));
       setTasks(tasksWithGeo);
       setTaskDrafts(tasksWithGeo); // Initialisiere Drafts
       setConfigLoadedAt(Date.now());
@@ -342,10 +377,10 @@ export default function LLMModelManager({ chatbotReady = true }) {
       }
 
       if (chatbotReady) {
+        const listServer = loadedServers.servers.some((srv) => srv.id === modelsServer) ? modelsServer : LOCAL_SERVER_ID;
+        if (listServer !== modelsServer) setModelsServer(listServer);
+        await loadOllamaModels(listServer);
         try {
-          const modelsRes = await fetch(buildChatbotApiUrl("/api/llm/models"), { credentials: "include" });
-          const modelsData = await modelsRes.json();
-          if (modelsRes.ok) setOllamaModels(modelsData.models || []);
           await loadGpuStatus();
         } catch { /* Monitoring unavailable, configuration remains editable. */ }
       } else {
@@ -375,6 +410,79 @@ export default function LLMModelManager({ chatbotReady = true }) {
       setLoading(false);
     }
   }
+
+  /** Installierte Modelle eines (gespeicherten) Ollama-Servers */
+  async function fetchServerModels(serverId) {
+    const query = serverId && serverId !== LOCAL_SERVER_ID ? `?server=${encodeURIComponent(serverId)}` : "";
+    const res = await fetch(buildChatbotApiUrl(`/api/llm/models${query}`), { credentials: "include" });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || data.ok === false) throw new Error(data.error || `Fehler ${res.status}`);
+    return data;
+  }
+
+  async function loadOllamaModels(serverId) {
+    setModelsError("");
+    try {
+      const data = await fetchServerModels(serverId);
+      setOllamaModels(data.models || []);
+    } catch (ex) {
+      setOllamaModels([]);
+      setModelsError(ex.message || "Ollama nicht erreichbar");
+    }
+  }
+
+  async function testServer(serverId) {
+    setServerStatus((prev) => ({ ...prev, [serverId]: { state: "testing", text: "Prüfe Verbindung…" } }));
+    try {
+      const data = await fetchServerModels(serverId);
+      const count = (data.models || []).length;
+      setServerStatus((prev) => ({ ...prev, [serverId]: { state: "ok", text: `Erreichbar – ${count} Modell${count === 1 ? "" : "e"} installiert${Number.isFinite(data.durationMs) ? ` (${data.durationMs} ms)` : ""}` } }));
+    } catch (ex) {
+      setServerStatus((prev) => ({ ...prev, [serverId]: { state: "error", text: `Nicht erreichbar: ${ex.message || ex}` } }));
+    }
+  }
+
+  function updateServerEntry(index, field, value) {
+    setServerDraft((prev) => ({
+      ...prev,
+      servers: prev.servers.map((srv, i) => (i === index ? { ...srv, [field]: value } : srv))
+    }));
+  }
+
+  function addServer() {
+    setServerDraft((prev) => ({
+      ...prev,
+      servers: [...prev.servers, { id: newServerId(prev.servers), label: "", baseUrl: "http://" }]
+    }));
+  }
+
+  function removeServer(index) {
+    setServerDraft((prev) => {
+      const removed = prev.servers[index]?.id;
+      // Aufgaben/Embeddings auf dem entfernten Server wieder lokal ausführen
+      const taskServers = Object.fromEntries(Object.entries(prev.taskServers)
+        .map(([key, srv]) => [key, srv === removed ? LOCAL_SERVER_ID : srv]));
+      return {
+        servers: prev.servers.filter((_, i) => i !== index),
+        embeddingServer: prev.embeddingServer === removed ? LOCAL_SERVER_ID : prev.embeddingServer,
+        taskServers
+      };
+    });
+  }
+
+  function updateTaskServer(taskType, serverId) {
+    setServerDraft((prev) => ({ ...prev, taskServers: { ...prev.taskServers, [taskType]: serverId } }));
+  }
+
+  // Ein Server ist nur dann testbar, wenn er unverändert gespeichert ist (der Chatbot kennt nur gespeicherte Adressen)
+  function isServerSaved(srv) {
+    return savedServers.servers.some((s) => s.id === srv.id && s.baseUrl === srv.baseUrl);
+  }
+
+  const serverOptions = [
+    { id: LOCAL_SERVER_ID, label: "Lokal (dieser Server)" },
+    ...serverDraft.servers.map((srv) => ({ id: srv.id, label: srv.label || srv.baseUrl || srv.id }))
+  ];
 
   async function loadGpuStatus() {
     setGpuLoading(true);
@@ -995,6 +1103,105 @@ export default function LLMModelManager({ chatbotReady = true }) {
         )}
       </div>
 
+      {/* Ollama-Server */}
+      <div className="border rounded p-4">
+        <h3 className="font-medium mb-1">Ollama-Server</h3>
+        <div className="text-xs text-gray-600 mb-3">
+          Legt fest, auf welchen Rechnern Ollama läuft. „Lokal“ ist der Ollama dieses Servers. Weitere Server (z. B. ein
+          zweiter KI-Rechner im Stabsnetz) hier anlegen und unten je Aufgabe bzw. für Embeddings auswählen. Auf dem
+          gewählten Server müssen die Modelle der Aufgabe installiert sein.
+        </div>
+        <div className="space-y-2">
+          <div className="grid grid-cols-12 gap-2 items-center text-sm">
+            <div className="col-span-4 font-medium">Lokal</div>
+            <div className="col-span-5 text-xs text-gray-600">Ollama dieses Servers (LLM_BASE_URL, Standard 127.0.0.1:11434)</div>
+            <div className="col-span-3 flex gap-2 justify-end">
+              <button data-help="llm.serverTest"
+                type="button"
+                className="px-3 py-1 border rounded text-xs hover:bg-gray-50 disabled:opacity-50"
+                onClick={() => testServer(LOCAL_SERVER_ID)}
+                disabled={!chatbotReady || serverStatus[LOCAL_SERVER_ID]?.state === "testing"}
+              >
+                Verbindung testen
+              </button>
+            </div>
+            {serverStatus[LOCAL_SERVER_ID] && (
+              <div className={`col-span-12 text-xs ${serverStatus[LOCAL_SERVER_ID].state === "error" ? "text-rose-700" : serverStatus[LOCAL_SERVER_ID].state === "ok" ? "text-emerald-700" : "text-gray-600"}`}>
+                {serverStatus[LOCAL_SERVER_ID].text}
+              </div>
+            )}
+          </div>
+          {serverDraft.servers.map((srv, index) => {
+            const saved = isServerSaved(srv);
+            const status = serverStatus[srv.id];
+            return (
+              <div key={srv.id} className="grid grid-cols-12 gap-2 items-center text-sm border-t pt-2">
+                <input data-help="llm.serverLabel"
+                  type="text"
+                  className="col-span-4 border rounded px-2 py-1"
+                  value={srv.label}
+                  maxLength={80}
+                  onChange={(e) => updateServerEntry(index, "label", e.target.value)}
+                  placeholder="Bezeichnung, z. B. KI-Rechner 2"
+                />
+                <input data-help="llm.serverUrl"
+                  type="text"
+                  className="col-span-5 border rounded px-2 py-1 font-mono text-xs"
+                  value={srv.baseUrl}
+                  maxLength={300}
+                  onChange={(e) => updateServerEntry(index, "baseUrl", e.target.value)}
+                  placeholder="http://192.168.x.x:11434"
+                />
+                <div className="col-span-3 flex gap-2 justify-end">
+                  <button data-help="llm.serverTest"
+                    type="button"
+                    className="px-3 py-1 border rounded text-xs hover:bg-gray-50 disabled:opacity-50"
+                    onClick={() => testServer(srv.id)}
+                    disabled={!chatbotReady || !saved || status?.state === "testing"}
+                    title={saved ? undefined : "Zuerst speichern"}
+                  >
+                    Verbindung testen
+                  </button>
+                  <button data-help="llm.serverRemove"
+                    type="button"
+                    className="px-3 py-1 border rounded text-xs text-rose-700 hover:bg-rose-50"
+                    onClick={() => removeServer(index)}
+                  >
+                    Entfernen
+                  </button>
+                </div>
+                {!saved && <div className="col-span-12 text-xs text-amber-700">Ungespeichert – unten „Speichern“, danach ist „Verbindung testen“ möglich.</div>}
+                {saved && status && (
+                  <div className={`col-span-12 text-xs ${status.state === "error" ? "text-rose-700" : status.state === "ok" ? "text-emerald-700" : "text-gray-600"}`}>
+                    {status.text}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+          <div className="flex flex-wrap items-center gap-3 border-t pt-3">
+            <button data-help="llm.serverAdd"
+              type="button"
+              className="px-3 py-1 border rounded text-sm hover:bg-gray-50 disabled:opacity-50"
+              onClick={addServer}
+              disabled={serverDraft.servers.length >= 20}
+            >
+              + Server hinzufügen
+            </button>
+            <label className="text-sm flex items-center gap-2 ml-auto">
+              Embeddings (RAG) auf
+              <select data-help="llm.embeddingServer"
+                className="border rounded px-2 py-1"
+                value={serverDraft.embeddingServer}
+                onChange={(e) => setServerDraft((prev) => ({ ...prev, embeddingServer: e.target.value }))}
+              >
+                {serverOptions.map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
+              </select>
+            </label>
+          </div>
+        </div>
+      </div>
+
       {/* Task-Konfigurationen */}
       <div className="border rounded p-4">
         <h3 className="font-medium mb-3">Task-Konfigurationen</h3>
@@ -1014,10 +1221,30 @@ export default function LLMModelManager({ chatbotReady = true }) {
                   <span>
                     {task.label} <span className="text-xs text-gray-500">({task.description})</span>
                   </span>
-                  {changed && <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded">Ungespeichert</span>}
+                  <span className="flex items-center gap-2">
+                    {(serverDraft.taskServers[task.key] || LOCAL_SERVER_ID) !== LOCAL_SERVER_ID && (
+                      <span className="text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded">
+                        {serverOptions.find((opt) => opt.id === serverDraft.taskServers[task.key])?.label || serverDraft.taskServers[task.key]}
+                      </span>
+                    )}
+                    {(changed || (serverDraft.taskServers[task.key] || LOCAL_SERVER_ID) !== (savedServers.taskServers[task.key] || LOCAL_SERVER_ID)) &&
+                      <span className="text-xs bg-amber-100 text-amber-700 px-2 py-1 rounded">Ungespeichert</span>}
+                  </span>
                 </summary>
 
                 <div className="p-4 border-t space-y-3">
+                  {/* Ollama-Server der Aufgabe */}
+                  <div>
+                    <label className="block text-sm font-medium mb-1">Ollama-Server</label>
+                    <select data-help="llm.server"
+                      className="w-full border rounded px-3 py-2 text-sm"
+                      value={serverDraft.taskServers[task.key] || LOCAL_SERVER_ID}
+                      onChange={(e) => updateTaskServer(task.key, e.target.value)}
+                    >
+                      {serverOptions.map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
+                    </select>
+                  </div>
+
                   {/* Modell */}
                   <div>
                     <label className="block text-sm font-medium mb-1">Modell</label>
@@ -1349,7 +1576,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     <button data-help="llm.testDraft"
                       type="button"
                       className="ml-auto px-4 py-2 border rounded hover:bg-gray-50 text-blue-600"
-                      onClick={() => setTestingModel(draft.model)}
+                      onClick={() => { setTestTaskType(task.key); setEditedPrompts(null); setTestingModel(draft.model); }}
                       disabled={!chatbotReady}
                     >
                       Modell testen
@@ -1364,9 +1591,23 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
       {/* Verfügbare Ollama-Modelle */}
       <div className="border rounded p-4">
-        <h3 className="font-medium mb-3">Verfügbare Ollama-Modelle</h3>
+        <div className="flex items-center justify-between gap-3 mb-3">
+          <h3 className="font-medium">Verfügbare Ollama-Modelle</h3>
+          <label className="text-sm flex items-center gap-2">
+            Server
+            <select data-help="llm.modelsServer"
+              className="border rounded px-2 py-1"
+              value={modelsServer}
+              onChange={(e) => { setModelsServer(e.target.value); loadOllamaModels(e.target.value); }}
+              disabled={!chatbotReady}
+            >
+              {serverOptions.filter((opt) => opt.id === LOCAL_SERVER_ID || savedServers.servers.some((srv) => srv.id === opt.id))
+                .map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
+            </select>
+          </label>
+        </div>
         {ollamaModels.length === 0 ? (
-          <div className="text-sm text-gray-500">Keine Modelle gefunden oder Ollama nicht erreichbar</div>
+          <div className="text-sm text-gray-500">{modelsError ? `Ollama nicht erreichbar: ${modelsError}` : "Keine Modelle gefunden oder Ollama nicht erreichbar"}</div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
@@ -1392,7 +1633,15 @@ export default function LLMModelManager({ chatbotReady = true }) {
                       <button data-help="llm.testInstalled"
                         type="button"
                         className="text-blue-600 hover:text-blue-800 text-xs"
-                        onClick={() => setTestingModel(model.name)}
+                        onClick={() => {
+                          // Test läuft als Aufgabe – eine Aufgabe wählen, die den angezeigten Server verwendet
+                          const onServer = Object.entries(savedServers.taskServers).find(([, srv]) => srv === modelsServer)?.[0];
+                          if (onServer && (savedServers.taskServers[testTaskType] || LOCAL_SERVER_ID) !== modelsServer) {
+                            setTestTaskType(onServer);
+                            setEditedPrompts(null);
+                          }
+                          setTestingModel(model.name);
+                        }}
                       >
                         Testen
                       </button>

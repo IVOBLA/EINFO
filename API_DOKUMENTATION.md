@@ -1515,8 +1515,31 @@ data: {"chunk": " die Situation."}
 data: {"done": true}
 ```
 
+#### POST `/api/llm/servers` (Admin)
+Ersetzt die Liste der zusätzlichen Ollama-Server und ordnet Embeddings und Aufgaben in **einem** Schritt Servern zu
+(gespeichert im Config-Modul `llmTasks`). `local` ist fest eingebaut (= `LLM_BASE_URL` des Chatbots) und steht nicht in
+der Liste. Ein Server, der nach der Änderung noch von einer Aufgabe oder den Embeddings verwendet wird, kann nicht
+entfernt werden (400).
+
+**Request:**
+```json
+{
+  "servers": [{ "id": "srv-ki2", "label": "KI-Rechner 2", "baseUrl": "http://192.168.1.20:11434" }],
+  "embeddingServer": "local",
+  "taskServers": { "analysis": "srv-ki2", "chat": "local" }
+}
+```
+`id`: `[a-z0-9][a-z0-9-]{0,39}`, nicht `local`; `label`: 1–80 Zeichen; `baseUrl`: `http(s)://host[:port][/pfad]`
+ohne Zugangsdaten, Query oder Anker; höchstens 20 Server. `embeddingServer` und `taskServers` sind optional.
+
+**Response:** `{ "ok": true, "servers": [...], "embedding": { "server": "local" }, "taskServers": { "chat": "local", ... } }`
+
+`GET /api/admin/llm-tasks` liefert zusätzlich `servers`, `embedding.server` und je Aufgabe `server`.
+
 #### GET `/api/llm/models`
-Listet verfügbare LLM-Modelle auf.
+Listet verfügbare LLM-Modelle auf. Optional `?server=<id>`: Modelle eines im Adminpanel gespeicherten Ollama-Servers
+(ohne Angabe: lokaler Ollama). Unbekannte Kennung → 404; nicht erreichbarer Server → 500. Die Antwort enthält zusätzlich
+`server` und `durationMs` (Antwortzeit des Servers).
 
 **Response:**
 ```json

@@ -295,20 +295,106 @@ const DEFAULT_TASK_CONFIG = {
   }
 };
 
+// ============================================================
+// Ollama-Server je Aufgabe
+// ============================================================
+// "local" ist fest eingebaut und steht für LLM_BASE_URL des Chatbot-Prozesses (Standard 127.0.0.1:11434).
+// Weitere Server (z. B. ein zweiter KI-Rechner im Stabsnetz) werden im Adminpanel angelegt und je Aufgabe
+// bzw. für Embeddings ausgewählt. Ohne zusätzliche Server verhält sich alles wie bisher.
+export const LOCAL_LLM_SERVER_ID="local";
+export const MAX_LLM_SERVERS=20;
+const LLM_SERVER_ID=/^[a-z0-9][a-z0-9-]{0,39}$/;
+const bad=message=>Object.assign(Error(message),{status:400});
+
+/** Prüft eine Ollama-Adresse: nur http(s)://host[:port][/pfad], keine Zugangsdaten, Query oder Anker. */
+export function normalizeLlmServerUrl(value){
+  const raw=typeof value==="string"?value.trim():"";
+  if(!raw||raw.length>300||/[\s\0]/.test(raw))throw bad("Ungültige Server-Adresse");
+  let url;
+  try{url=new URL(raw);}catch{throw bad("Ungültige Server-Adresse: "+raw);}
+  if(!["http:","https:"].includes(url.protocol)||!url.hostname||url.username||url.password||url.search||url.hash)
+    throw bad("Server-Adresse muss die Form http(s)://host:port haben (ohne Zugangsdaten): "+raw);
+  return url.href.replace(/\/+$/,"");
+}
+
+function validateLlmServer(entry,ids){
+  if(!entry||typeof entry!=="object"||Array.isArray(entry))throw bad("Ungültiger Server-Eintrag");
+  const id=typeof entry.id==="string"?entry.id.trim().toLowerCase():"";
+  if(!LLM_SERVER_ID.test(id)||id===LOCAL_LLM_SERVER_ID)throw bad("Ungültige Server-Kennung: "+(id||"(leer)"));
+  if(ids.has(id))throw bad("Server-Kennung doppelt: "+id);
+  const label=typeof entry.label==="string"?entry.label.trim():"";
+  if(!label||label.length>80||/[\r\n\0]/.test(label))throw bad("Bezeichnung fehlt oder ist ungültig: "+id);
+  ids.add(id);
+  return {id,label,baseUrl:normalizeLlmServerUrl(entry.baseUrl)};
+}
+
+// Lesen ist tolerant: ungültige Einträge (z. B. händisch in der DB geändert) werden verworfen statt die
+// gesamte KI-Konfiguration unbrauchbar zu machen. Schreiben (applyLlmServers) ist streng.
+function sanitizeLlmServers(list){
+  if(!Array.isArray(list))return [];
+  const ids=new Set(),out=[];
+  for(const entry of list.slice(0,MAX_LLM_SERVERS)){
+    try{out.push(validateLlmServer(entry,ids));}catch{/* ungültig -> ignorieren */}
+  }
+  return out;
+}
+
 export function normalizeTaskConfig(parsed){
   if(!parsed||typeof parsed!=="object"||!parsed.tasks||typeof parsed.tasks!=="object")
     throw Object.assign(Error("LLM-Konfiguration nicht verfügbar"),{status:503});
+  const servers=sanitizeLlmServers(parsed.servers);
+  const known=new Set([LOCAL_LLM_SERVER_ID,...servers.map(s=>s.id)]);
+  const pickServer=id=>typeof id==="string"&&known.has(id)?id:LOCAL_LLM_SERVER_ID;
   const tasks={};
   for(const [key,baseTask] of Object.entries(DEFAULT_TASK_CONFIG.tasks)){
     const task=parsed.tasks[key]||{};
     tasks[key]={...baseTask,...task,
+      server:pickServer(task.server),
       geo:mergeTaskGeoConfig(baseTask.geo,task.geo),
       rag:mergeTaskRagConfig(getDefaultRagForTask(key),task.rag)};
   }
-  return {globalModelOverride:parsed.globalModelOverride??null,tasks};
+  return {globalModelOverride:parsed.globalModelOverride??null,servers,
+    embedding:{server:pickServer(parsed.embedding?.server)},tasks};
 }
+
+/**
+ * Ersetzt die Serverliste und setzt Server für Embeddings und Aufgaben in EINEM Schritt.
+ * input = {servers:[{id,label,baseUrl}], embeddingServer?, taskServers?:{<task>:<serverId>}}
+ * Ein Server, der nach der Änderung noch von einer Aufgabe oder den Embeddings verwendet wird,
+ * kann nicht entfernt werden.
+ */
+export function applyLlmServers(raw,input){
+  const config=normalizeTaskConfig(raw);
+  if(!input||typeof input!=="object"||Array.isArray(input)||!Array.isArray(input.servers))throw bad("Ungültige Serverliste");
+  if(input.servers.length>MAX_LLM_SERVERS)throw bad(`Höchstens ${MAX_LLM_SERVERS} Server`);
+  const ids=new Set();
+  const servers=input.servers.map(entry=>validateLlmServer(entry,ids));
+  const known=new Set([LOCAL_LLM_SERVER_ID,...ids]);
+  const label=id=>id===LOCAL_LLM_SERVER_ID?"Lokal":id;
+  const tasks={...config.tasks};
+  if(input.taskServers!==undefined){
+    if(!input.taskServers||typeof input.taskServers!=="object"||Array.isArray(input.taskServers))throw bad("Ungültige Server-Zuordnung");
+    for(const [taskType,serverId] of Object.entries(input.taskServers)){
+      if(!Object.hasOwn(tasks,taskType))throw bad("Unbekannte Aufgabe: "+taskType);
+      if(typeof serverId!=="string"||!known.has(serverId))throw bad("Unbekannter Server für "+taskType+": "+serverId);
+      tasks[taskType]={...tasks[taskType],server:serverId};
+    }
+  }
+  const embeddingServer=input.embeddingServer===undefined?config.embedding.server:input.embeddingServer;
+  if(typeof embeddingServer!=="string"||!known.has(embeddingServer))throw bad("Unbekannter Server für Embeddings: "+embeddingServer);
+  const stillUsed=Object.entries(tasks).filter(([,t])=>!known.has(t.server)).map(([k,t])=>`${k} (${label(t.server)})`);
+  if(stillUsed.length)throw bad("Server wird noch verwendet von: "+stillUsed.join(", "));
+  return {...config,servers,embedding:{server:embeddingServer},tasks};
+}
+
+/** Adresse eines Servers; null = lokaler Server (LLM_BASE_URL des Chatbots). */
+export function resolveLlmServerUrl(config,serverId){
+  if(!serverId||serverId===LOCAL_LLM_SERVER_ID)return null;
+  const hit=(config?.servers||[]).find(s=>s.id===serverId);
+  return hit?hit.baseUrl:null;
+}
+
 // Pure transforms shared with the authenticated main-server admin store.
-const bad=message=>Object.assign(Error(message),{status:400});
 export function applyGlobalModelOverride(raw,model){
   if(model!==null&&(typeof model!=="string"||!model.trim()||model.length>200||/[\r\n\0]/.test(model)))throw bad("Ungültiges Modell");
   return {...normalizeTaskConfig(raw),globalModelOverride:model};
@@ -322,6 +408,10 @@ export function applyTaskUpdates(raw,taskType,updates){
     if(key==="geo"){next.geo=mergeTaskGeoConfig(current.geo,value);continue;}
     if(key==="rag"){next.rag=mergeTaskRagConfig(current.rag,value);continue;}
     if(key==="model"){next.model=applyGlobalModelOverride(raw,value).globalModelOverride;if(!next.model)throw bad("Modell fehlt");continue;}
+    if(key==="server"){
+      if(value!==LOCAL_LLM_SERVER_ID&&!config.servers.some(s=>s.id===value))throw bad("Unbekannter Server: "+value);
+      next.server=value;continue;
+    }
     if(!Object.hasOwn(numbers,key))throw bad("Unbekannter Task-Parameter: "+key);
     if(value===null&&key==="numGpu"){next[key]=null;continue;}
     const [min,max]=numbers[key];
@@ -334,7 +424,9 @@ export function applyTaskUpdates(raw,taskType,updates){
 }
 export function selectTaskConfig(config,taskType){
   const task=Object.hasOwn(config.tasks,taskType)?config.tasks[taskType]:config.tasks.default;
-  return {...task,...(config.globalModelOverride?{model:config.globalModelOverride}:{})};
+  // baseUrl: null = lokaler Ollama (LLM_BASE_URL), sonst Adresse des gewählten Servers
+  return {...task,...(config.globalModelOverride?{model:config.globalModelOverride}:{}),
+    baseUrl:resolveLlmServerUrl(config,task.server)};
 }
 
 export {normalizeGeoConfig,mergeTaskGeoConfig,normalizeRagConfig,mergeTaskRagConfig,getDefaultRagForTask,DEFAULT_RAG_CONFIG,DEFAULT_RAG_BY_TASK};

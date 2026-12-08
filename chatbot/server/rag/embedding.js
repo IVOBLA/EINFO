@@ -1,6 +1,6 @@
 // chatbot/server/rag/embedding.js
 
-import { CONFIG } from "../config.js";
+import { CONFIG, getEmbeddingBaseUrl } from "../config.js";
 import { logDebug, logError } from "../logger.js";
 
 const embeddingCache = new Map();
@@ -42,10 +42,13 @@ export async function embedText(text) {
     prompt: normalized
   };
 
+  // Embedding-Server laut Adminpanel (Standard: lokaler Ollama). Index und Anfragen müssen dasselbe
+  // Embedding-Modell verwenden – der Server darf wechseln, das Modell (LLM_EMBED_MODEL) nicht.
+  const baseUrl = await getEmbeddingBaseUrl();
   let resp;
   try {
     resp = await fetchWithTimeout(
-      `${CONFIG.llmBaseUrl}/api/embeddings`,
+      `${baseUrl}/api/embeddings`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -54,7 +57,7 @@ export async function embedText(text) {
       CONFIG.llmEmbedTimeoutMs || CONFIG.llmRequestTimeoutMs
     );
   } catch (error) {
-    logError("Embedding-HTTP-Fehler", { error: String(error) });
+    logError("Embedding-HTTP-Fehler", { error: String(error), baseUrl });
     throw error;
   }
 

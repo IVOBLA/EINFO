@@ -17,6 +17,21 @@ Datenmodell).
 | Board zurücksetzen | **endgültig gelöscht** | bleiben | bleiben |
 | Initialsetup | **gelöscht** (vorher ZIP-Archiv) | **gelöscht** (vorher ZIP-Archiv) | bleiben |
 
+## 08.12.2026
+
+### Ollama-Server je KI-Aufgabe
+
+- **Vorgabe:** Im Adminpanel muss pro Thema (KI-Aufgabe) definiert werden können, auf welchem Rechner Ollama läuft.
+- **Grund:** Chat und Lageanalyse laufen auch im Echtbetrieb; auf dem Stabsserver (8 GB VRAM) konkurrieren sie um die
+  Grafikkarte. Künftige KI-Funktionen (z. B. Handschrifterkennung eingescannter Meldezettel) sollen auf einen zweiten
+  KI-Rechner ausweichen können.
+- **Umsetzung:** KI-Modell-Verwaltung → „Ollama-Server“: weitere Server (Bezeichnung, Adresse) anlegen, mit
+  „Verbindung testen“ prüfen; je Aufgabe (Start, Operations, Chat, Situation-Question, Analysis, Summarization,
+  Default) und für die Embeddings einen Server wählen. „Lokal“ (`LLM_BASE_URL`) bleibt Standard, bestehende
+  Installationen ändern sich nicht. Ist ein Server nicht erreichbar, meldet die Aufgabe einen Fehler; es gibt
+  keine automatische Umschaltung auf „Lokal“. Keine Anmeldung/Token gegenüber Ollama – Absicherung über Netz und
+  Firewall (INSTALLATION.md, Abschnitt 7). Keine Schema-Migration (Erweiterung des Config-Moduls `llmTasks`).
+
 ## 07.12.2026
 
 ### Räumliche Begrenzung automatischer Pegelvorschläge

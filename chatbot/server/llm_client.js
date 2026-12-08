@@ -1,7 +1,7 @@
 // chatbot/server/llm_client.js
 // LLM-Client mit Multi-Modell Unterstützung
 
-import { CONFIG, getModelForTask, getActiveModelConfig } from "./config.js";
+import { CONFIG, getModelForTask, getActiveModelConfig, llmBaseUrlFor, listLlmServers } from "./config.js";
 import {
   buildSystemPrompt,
   buildUserPrompt,
@@ -85,8 +85,12 @@ function logTaskSelection(taskType, taskConfig) {
 }
 
 
-export async function listAvailableLlmModels() {
-  const url = `${CONFIG.llmBaseUrl}/api/tags`;
+/**
+ * Installierte Modelle eines Ollama-Servers.
+ * @param {string} [baseUrl] - Adresse des Servers; ohne Angabe der lokale Ollama (LLM_BASE_URL)
+ */
+export async function listAvailableLlmModels(baseUrl = CONFIG.llmBaseUrl) {
+  const url = `${baseUrl || CONFIG.llmBaseUrl}/api/tags`;
   let resp;
 
   try {
@@ -97,7 +101,8 @@ export async function listAvailableLlmModels() {
     );
   } catch (err) {
     logError("LLM-Modelle konnten nicht geladen werden", {
-      error: String(err)
+      error: String(err),
+      baseUrl
     });
     throw new Error("Ollama-Modelle nicht erreichbar");
   }
@@ -308,7 +313,8 @@ export async function callLLMForOps({
 
   const { parsed, rawText, exchangeId } = await doLLMCallWithRetry(body, "ops", null, {
     returnFullResponse: true,
-    timeoutMs: taskConfig.timeout
+    timeoutMs: taskConfig.timeout,
+    baseUrl: llmBaseUrlFor(taskConfig)
   });
 
   // Validierung
@@ -382,7 +388,8 @@ export async function callLLMForChat(arg1, arg2, arg3) {
                        taskType === "situation-question" ? "situation-question" : "chat";
     const result = await doLLMCallWithRetry(body, phaseLabel, tokenCollector, {
       timeoutMs: taskConfig.timeout,
-      onExchangeId: overrides.onExchangeId
+      onExchangeId: overrides.onExchangeId,
+      baseUrl: llmBaseUrlFor(taskConfig)
     });
 
     // Bei Streaming ist result leer, daher gesammelten Response zurückgeben
@@ -457,7 +464,8 @@ export async function callLLMForChat(arg1, arg2, arg3) {
 
   const answer = await doLLMCallWithRetry(body, "chat", onToken, {
     timeoutMs: taskConfig.timeout,
-    onExchangeId
+    onExchangeId,
+    baseUrl: llmBaseUrlFor(taskConfig)
   });
   return answer;
 }
@@ -512,7 +520,8 @@ async function requestJsonRepairFromLLM({
   invalidJson,
   model,
   phaseLabel,
-  messageCount
+  messageCount,
+  baseUrl
 }) {
   const repairBody = {
     model,
@@ -541,8 +550,9 @@ async function requestJsonRepairFromLLM({
   let parsed = null;
 
   try {
+    // Reparatur auf demselben Server wie die ursprüngliche Anfrage (dort ist das Modell geladen)
     resp = await fetchWithTimeout(
-      `${CONFIG.llmBaseUrl}/api/chat`,
+      `${baseUrl || CONFIG.llmBaseUrl}/api/chat`,
       {
         method: "POST",
         headers: {
@@ -729,8 +739,9 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
 
   let resp;
   try {
+    // Ollama-Server der Aufgabe (Adminpanel); ohne Angabe der lokale Ollama
     resp = await fetchWithTimeout(
-      `${CONFIG.llmBaseUrl}/api/chat`,
+      `${options.baseUrl || CONFIG.llmBaseUrl}/api/chat`,
       {
         method: "POST",
         headers: {
@@ -748,7 +759,7 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
       tracker.rawResponse = errorStr;
       tracker.parsedResponse = null;
     }
-    logError("LLM-HTTP-Fehler", { error: errorStr, phase: phaseLabel });
+    logError("LLM-HTTP-Fehler", { error: errorStr, phase: phaseLabel, baseUrl: options.baseUrl || CONFIG.llmBaseUrl });
 
     logLLMExchange({
       phase: "response_error",
@@ -901,7 +912,8 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
       invalidJson: rawText,
       model: body.model,
       phaseLabel,
-      messageCount
+      messageCount,
+      baseUrl: options.baseUrl
     });
 
     if (repaired) {
@@ -939,45 +951,66 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
 export { getModelForTask };
 
 /**
- * Prüft welche konfigurierten Modelle in Ollama verfügbar sind
- * @returns {Promise<Object>} - { available, missing, installed }
+ * Prüft welche konfigurierten Modelle in Ollama verfügbar sind – je Aufgabe auf dem Server,
+ * der der Aufgabe im Adminpanel zugeordnet ist.
+ * @returns {Promise<Object>} - { available, missing, installed, installedByServer, serverErrors }
+ *   installed = Modelle des lokalen Ollama (abwärtskompatibel)
  */
 export async function checkConfiguredModels() {
   try {
-    const installedModels = await listAvailableLlmModels();
-    const installedSet = new Set(installedModels.map(m => m.name.split(":")[0]));
+    const config = await getActiveModelConfig();
+    const servers = await listLlmServers();
+    const serverById = new Map(servers.map((srv) => [srv.id, srv]));
 
-    const config=await getActiveModelConfig();
-    // Modelle aus allen Tasks sammeln (dedupliziert)
-    const modelSet = new Set();
-    for (const [taskKey, taskConfig] of Object.entries(config.tasks)) {
-      if (taskConfig && taskConfig.model) {
-        modelSet.add(taskConfig.model);
-      }
+    // Gewünschte Kombinationen Server + Modell sammeln (dedupliziert)
+    const wanted = new Map();
+    for (const taskConfig of Object.values(config.tasks || {})) {
+      const model = config.globalModelOverride || taskConfig?.model;
+      if (!model) continue;
+      const server = serverById.has(taskConfig.server) ? taskConfig.server : "local";
+      wanted.set(`${server}|${model}`, { server, model });
     }
 
-    const configuredModels = Array.from(modelSet).map(modelName => ({
-      key: modelName,  // Verwende Modellname als Key für Kompatibilität
-      name: modelName,
-      baseName: modelName.split(":")[0]
-    }));
+    const usedServers = new Set(["local", ...[...wanted.values()].map((w) => w.server)]);
+    const installedByServer = {};
+    const serverErrors = {};
+    for (const id of usedServers) {
+      try {
+        installedByServer[id] = await listAvailableLlmModels(serverById.get(id)?.baseUrl);
+      } catch (err) {
+        serverErrors[id] = String(err);
+      }
+    }
+    if (!Object.keys(installedByServer).length) {
+      throw new Error(serverErrors.local || "Ollama-Modelle nicht erreichbar");
+    }
 
     const available = [];
     const missing = [];
-
-    for (const model of configuredModels) {
-      if (installedSet.has(model.baseName) || installedSet.has(model.name)) {
-        available.push(model);
+    for (const { server, model } of wanted.values()) {
+      const installedList = installedByServer[server] || [];
+      const installedSet = new Set(installedList.map((m) => m.name.split(":")[0]));
+      const entry = {
+        key: model,  // Modellname als Key für Kompatibilität
+        name: model,
+        baseName: model.split(":")[0],
+        server,
+        serverLabel: serverById.get(server)?.label || server
+      };
+      if (installedSet.has(entry.baseName) || installedList.some((m) => m.name === model)) {
+        available.push(entry);
       } else {
-        missing.push(model);
+        missing.push(serverErrors[server] ? { ...entry, error: serverErrors[server] } : entry);
       }
     }
 
     return {
       available,
       missing,
-      installed: installedModels,
-      activeConfig:config
+      installed: installedByServer.local || [],
+      installedByServer,
+      serverErrors,
+      activeConfig: config
     };
   } catch (err) {
     logError("Fehler beim Prüfen der Modelle", { error: String(err) });

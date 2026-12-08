@@ -34,7 +34,9 @@ import {
   getTaskConfig,
   updateTaskConfig,
   setGlobalModelOverride,
-  getAllTaskConfigs
+  getAllTaskConfigs,
+  getLlmServerBaseUrl,
+  llmBaseUrlFor
   // Legacy-Kompatibilität
   ,
   getActiveModelConfig,
@@ -720,15 +722,32 @@ app.post("/api/chat", rateLimit(RateLimitProfiles.GENEROUS), async (req, res) =>
 // Bestehende LLM-Routen
 // ============================================================
 
-app.get("/api/llm/models", async (_req, res) => {
+// ?server=<Kennung> liefert die Modelle eines im Adminpanel angelegten Ollama-Servers (auch „Verbindung testen“).
+// Nur gespeicherte Server sind abfragbar – beliebige Adressen werden nicht angenommen.
+app.get("/api/llm/models", async (req, res) => {
+  const serverId = typeof req.query?.server === "string" ? req.query.server : "";
+  let baseUrl;
   try {
-    const models = await listAvailableLlmModels();
-    res.json({ ok: true, models });
+    baseUrl = await getLlmServerBaseUrl(serverId);
+  } catch (err) {
+    return res.status(err.status || 503).json({ ok: false, error: err.message || String(err) });
+  }
+  try {
+    const startedAt = Date.now();
+    const models = await listAvailableLlmModels(baseUrl);
+    res.json({ ok: true, server: serverId || "local", durationMs: Date.now() - startedAt, models });
   } catch (err) {
     logError("Fehler beim Laden der LLM-Modelle", { error: String(err) });
     res.status(500).json({ ok: false, error: String(err) });
   }
 });
+
+/** Ist das Modell auf dem Ollama-Server installiert, den die Aufgabe verwendet? */
+async function isModelInstalledForTask(taskType, model) {
+  const taskConfig = await getTaskConfig(taskType);
+  const models = await listAvailableLlmModels(llmBaseUrlFor(taskConfig));
+  return models.some((m) => m.name === model);
+}
 
 app.get("/api/llm/gpu", async (_req, res) => {
   try {
@@ -766,9 +785,8 @@ app.post("/api/llm/test", rateLimit(RateLimitProfiles.STRICT), async (req, res) 
   let exchangeId = null;
 
   try {
-    const models = await listAvailableLlmModels();
-    const modelNames = models.map(m => m.name);
-    if (!modelNames.includes(model)) {
+    // Test läuft als Chat-Aufgabe -> Modell auf deren Ollama-Server prüfen
+    if (!(await isModelInstalledForTask("chat", model))) {
       return res
         .status(400)
         .json({ ok: false, error: "invalid_model", gpuStatus });
@@ -1011,11 +1029,9 @@ app.post("/api/llm/test-with-metrics", rateLimit(RateLimitProfiles.STRICT), asyn
     return res.status(400).json({ ok: false, error: "missing_model" });
   }
 
-  // Validiere Modell
+  // Validiere Modell (auf dem Ollama-Server der Chat-Aufgabe, mit der getestet wird)
   try {
-    const models = await listAvailableLlmModels();
-    const modelNames = models.map(m => m.name);
-    if (!modelNames.includes(model)) {
+    if (!(await isModelInstalledForTask("chat", model))) {
       return res.status(400).json({ ok: false, error: "invalid_model" });
     }
   } catch (err) {
@@ -1198,11 +1214,9 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
     return res.status(400).json({ ok: false, error: "missing_model" });
   }
 
-  // Validiere Modell
+  // Validiere Modell (auf dem Ollama-Server der gewählten Aufgabe)
   try {
-    const models = await listAvailableLlmModels();
-    const modelNames = models.map(m => m.name);
-    if (!modelNames.includes(model)) {
+    if (!(await isModelInstalledForTask(taskType, model))) {
       return res.status(400).json({ ok: false, error: "invalid_model" });
     }
   } catch (err) {

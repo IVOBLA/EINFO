@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 473 |
-| davon mit Hoverhelp | 473 (100 %) |
-| Hilfetexte (Controls) | 481 |
+| Bedienelemente im Adminpanel | 482 |
+| davon mit Hoverhelp | 482 (100 %) |
+| Hilfetexte (Controls) | 489 |
 | Panels mit ausführlicher Hilfe | 60 |
 
 ## Panels
@@ -44,7 +44,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `chatbot-behavior` | KI-Kontextparameter | 11 |
 | `worker` | Worker-Intervall | 1 |
 | `analysis` | KI-Analyse | 3 |
-| `llm` | KI-Modell-Verwaltung | 55 |
+| `llm` | KI-Modell-Verwaltung | 63 |
 | `scenario-templates` | Szenariovorlagen | 6 |
 | `knowledge` | Wissensbasis (RAG) | 5 |
 | `filter` | Hybrid-Filter | 31 |
@@ -363,7 +363,15 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | select | `llm.gpuRange` |
 | components/LLMModelManager.jsx | button:button | `llm.gpuClear` |
 | components/LLMModelManager.jsx | input:text | `llm.globalModel` |
+| components/LLMModelManager.jsx | button:button | `llm.serverTest` |
+| components/LLMModelManager.jsx | input:text | `llm.serverLabel` |
+| components/LLMModelManager.jsx | input:text | `llm.serverUrl` |
+| components/LLMModelManager.jsx | button:button | `llm.serverTest` |
+| components/LLMModelManager.jsx | button:button | `llm.serverRemove` |
+| components/LLMModelManager.jsx | button:button | `llm.serverAdd` |
+| components/LLMModelManager.jsx | select | `llm.embeddingServer` |
 | components/LLMModelManager.jsx | summary | `llm.task` |
+| components/LLMModelManager.jsx | select | `llm.server` |
 | components/LLMModelManager.jsx | input:text | `llm.model` |
 | components/LLMModelManager.jsx | input:number | `llm.temperature` |
 | components/LLMModelManager.jsx | input:number | `llm.maxTokens` |
@@ -386,6 +394,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | input:number | `llm.ragDisasterMax` |
 | components/LLMModelManager.jsx | input:number | `llm.ragTotalMax` |
 | components/LLMModelManager.jsx | button:button | `llm.testDraft` |
+| components/LLMModelManager.jsx | select | `llm.modelsServer` |
 | components/LLMModelManager.jsx | button:button | `llm.testInstalled` |
 | components/LLMModelManager.jsx | button:button | `llm.testClose` |
 | components/LLMModelManager.jsx | select | `llm.testTaskType` |
