@@ -6,7 +6,8 @@ import path from "path";
 import fs from "fs";
 import fsp from "fs/promises";
 import { fileURLToPath } from "url";
-import { chatbotDatabaseEnvironment, chatbotIngestEnvironment } from "./db/workerEnvironment.mjs";
+import { chatbotDatabaseEnvironment } from "./db/workerEnvironment.mjs";
+import { chatbotIngestEnvironment } from "./utils/chatbotIngestEnvironment.mjs";
 import { createConfigModuleStore } from "./services/configModuleStore.mjs";
 
 const __filename = fileURLToPath(import.meta.url);

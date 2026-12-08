@@ -37,3 +37,37 @@ test("fullinstall refuses foreign endpoints, collided/invalid credentials and ho
   }
   assert.throws(()=>installationEnvironment(bootstrap,"arbitrary"));
 });
+
+
+test("protected staging executes provisioning entrypoint and loads restore worker without application or LLM dependencies",async t=>{
+  const {mkdtemp,rm,access}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const {fileURLToPath,pathToFileURL}=await import("node:url");
+  const {spawnSync}=await import("node:child_process");
+  const stageScript=fileURLToPath(new URL("../scripts/stageDatabaseInstaller.mjs",import.meta.url));
+  for(const restore of [false,true]){
+    const stage=await mkdtemp(join(tmpdir(),"einfo-installer-entrypoint-"));
+    t.after(()=>rm(stage,{recursive:true,force:true}));
+    const staged=spawnSync(process.execPath,[stageScript,stage,...(restore?["--restore-worker"]:[])],{encoding:"utf8",timeout:30000});
+    assert.equal(staged.status,0,staged.stderr);
+    // The privileged copy must not need or contain the AI configuration.
+    await assert.rejects(access(join(stage,"server/utils/llmTaskConfig.mjs")),{code:"ENOENT"});
+    const entry=join(stage,"server/scripts/provisionDatabases.mjs");
+    for(const mode of ["runtime","import","wms"]){
+      const result=spawnSync(process.execPath,[entry,mode],{
+        cwd:stage,input:JSON.stringify(bootstrap),encoding:"utf8",timeout:10000,
+        env:{PATH:process.env.PATH??"",...(process.env.SystemRoot?{SystemRoot:process.env.SystemRoot}:{})}
+      });
+      assert.equal(result.status,0,result.stderr);
+      assert.equal(result.stdout,renderInstallationEnvironment(bootstrap,mode));
+    }
+    if(restore){
+      const worker=pathToFileURL(join(stage,"server/scripts/restoreWorker.mjs")).href;
+      const result=spawnSync(process.execPath,["--input-type=module","-e",
+        `const worker=await import(${JSON.stringify(worker)});if(typeof worker.serveRestoreWorker!=="function")process.exitCode=1;`],
+        {cwd:stage,encoding:"utf8",timeout:10000});
+      assert.equal(result.status,0,result.stderr);
+    }
+  }
+});

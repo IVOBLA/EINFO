@@ -19,6 +19,11 @@ Datenmodell).
 
 ## 08.12.2026
 
+### Datenbank-Update unabhängig von KI-Abhängigkeiten
+
+- **Vorgabe:** Ein bestehendes ESAS-Deployment muss auch ohne KI im geschützten Datenbank-Installer ausführbar sein.
+- **Umsetzung:** Embedding-Konfiguration und Datenbank-Umgebungsfilter sind getrennt. Der isolierte Installer wird in beiden Staging-Modi mit dem tatsächlichen Provisionierungs-Einstiegspunkt geprüft; bei Fehlern keine erzwungenen Dienstneustarts oder Altmigration.
+
 ### Handschriftliche Meldezettel einscannen
 
 - **Vorgabe:** Handschriftlich ausgefüllte Meldezettel aus EINFO einscannen. Fall A: ausgefülltes Leerformular wird
@@ -247,3 +252,4 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - 08.12.2026: Chatbot-Prozessstatus unabhängig von Ollama prüfen; abgebrochene Live-Diktat-Initialisierung darf keine Aufnahme starten. Scan-Vorprüfung und Wiederholung bei Modellfehlern dokumentieren.
 
 - 08.12.2026: Einsatzarchiv enthält die für Core-/Config-Rücksicherung benötigte Dateisicherung (`files.tar.gz`). Admin-Hilfe und Archiv-Metadaten erklären Dateirücksicherung vor DB-Restore; ein Einsatzarchiv ersetzt kein Notfall-Vollpaket.
+
