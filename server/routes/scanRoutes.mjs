@@ -69,6 +69,10 @@ export function createScanRoutes({ service }) {
     try { res.json(await service.discard(req.params.id)); } catch (err) { sendError(res, err); }
   });
 
+  router.post("/inbox/:id/ai", async (req, res) => {
+    try { res.json(await service.retryAi(req.params.id)); } catch (err) { sendError(res, err); }
+  });
+
   router.post("/inbox/:id/complete", express.json({ limit: "4kb" }), async (req, res) => {
     try { res.json(await service.complete(req.params.id, { nr: Number(req.body?.nr), user: req.user })); } catch (err) { sendError(res, err); }
   });

@@ -248,6 +248,11 @@ Blätter ohne Passmarken können nicht eingelesen werden.
    * angekreuzte Felder sind schon gesetzt – beim Leerformular **Typ**, **Richtung**, **ergeht an** und **erledigt**,
      bei gedruckten Meldungen nur neu angekreuzte **ergeht an** und **erledigt**;
    * beschriebene Felder stehen als **Handschrift-Ausschnitt** über dem Formular und werden abgetippt;
+   * ist **Handschrift mit KI** eingeschaltet, liest die KI die Ausschnitte im Hintergrund („KI liest die
+     Handschrift …“) und füllt **leere** Felder vor (beim Leerformular auch Datum und Uhrzeit). Unter jedem Ausschnitt
+     steht der **KI-Vorschlag** mit **Übernehmen**. KI-Vorschläge können falsch sein – jedes Feld mit dem Ausschnitt
+     vergleichen. Scheitert die KI (z. B. KI-Rechner nicht erreichbar), mit **KI erneut starten** wiederholen oder
+     abtippen;
    * **Hinweise** (z. B. „Kein Typ angekreuzt“, „Meldung wurde nach dem Druck geändert“) bitte beachten.
 4. Alles mit dem Zettel vergleichen und **Speichern**. Erst damit wird übernommen – mit allen üblichen Regeln
    (Pflichtfelder, Sperre nach Druck oder Bestätigung). Danach liegt der Scan in der **Dateiablage** im Ordner
