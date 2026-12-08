@@ -6,9 +6,8 @@ import path from "path";
 import fs from "fs";
 import fsp from "fs/promises";
 import { fileURLToPath } from "url";
-import { chatbotDatabaseEnvironment } from "./db/workerEnvironment.mjs";
+import { chatbotDatabaseEnvironment, chatbotIngestEnvironment } from "./db/workerEnvironment.mjs";
 import { createConfigModuleStore } from "./services/configModuleStore.mjs";
-import { normalizeTaskConfig, resolveLlmServerUrl } from "./utils/llmTaskConfig.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -426,21 +425,14 @@ export async function stopAll() {
 // Der Index-Builder läuft ohne Config-Datenbankzugang (geoAccess:false entfernt die Zugangsdaten). Den im
 // Adminpanel gewählten Embedding-Server daher hier auflösen und übergeben – sonst würde der Index still mit dem
 // lokalen Ollama gebaut (fehlt dort das Embedding-Modell, entstünden Null-Vektoren im Index).
-async function resolveIngestEmbeddingBaseUrl() {
-  const config = normalizeTaskConfig(await createConfigModuleStore("llmTasks").get());
-  return resolveLlmServerUrl(config, config.embedding?.server); // null = lokal (LLM_BASE_URL)
-}
-
 export async function runIngest() {
-  let embedBaseUrl;
+  let ingestEnv;
   try {
-    embedBaseUrl = await resolveIngestEmbeddingBaseUrl();
+    ingestEnv = chatbotIngestEnvironment(await createConfigModuleStore("llmTasks").get());
   } catch (err) {
     throw new Error(`Indexierung abgebrochen: Embedding-Server nicht ermittelbar (${err.message || err})`);
   }
-  const ingestEnv = chatbotDatabaseEnvironment(process.env, { geoAccess: false });
-  delete ingestEnv.EINFO_INGEST_EMBED_BASE_URL;
-  if (embedBaseUrl) ingestEnv.EINFO_INGEST_EMBED_BASE_URL = embedBaseUrl;
+  const embedBaseUrl=ingestEnv.EINFO_INGEST_EMBED_BASE_URL;
 
   return new Promise((resolve, reject) => {
     console.log("[INGEST] Starte Knowledge-Indexierung (RAG index_builder)…",
