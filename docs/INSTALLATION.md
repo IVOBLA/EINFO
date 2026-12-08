@@ -627,7 +627,8 @@ Meldezettel-Scan, Bedienung in der Hilfe Meldestelle). Keine Zusatzinstallation:
 eSCL-Anbindung sind reines Node.js (npm-Pakete `jsqr`, `qrcode`, `jpeg-js`, `pngjs`); am Server läuft weder Samba
 noch FTP noch ein Mailserver, KI wird nicht benötigt.
 
-* Der Scanner muss **eSCL/AirScan** (Apple AirPrint-Scan bzw. Mopria) können und im **selben Netz** wie der ESAS-Server
+* Für den manuellen JPEG-/PNG-Datei-Upload genügt die Aktivierung des Scan-Eingangs; eine Scanner-Adresse ist nicht erforderlich.
+* Ein optionaler Netzwerkscanner muss **eSCL/AirScan** (Apple AirPrint-Scan bzw. Mopria) können und im **selben Netz** wie der ESAS-Server
   stehen (hinter demselben Router), damit das Scannen auch ohne Internet funktioniert. ESAS ruft den Scanner unter der
   gespeicherten Adresse auf (`http(s)://<scanner>/eSCL/...`); die Firewall des Servers braucht dafür keine Freigabe.
 * Scanner mit selbst signiertem HTTPS-Zertifikat: im Adminpanel „Zertifikat nicht prüfen“ einschalten oder die

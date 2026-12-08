@@ -16,7 +16,7 @@ async function call(method, path = "", body) {
 }
 
 const TITLE = "Meldezettel-Scan";
-const DESCRIPTION = "Liest ausgefüllte Meldezettel über einen Netzwerkscanner ein: Leerformulare werden zu neuen Einträgen, gedruckte Meldungen zu Ergänzungen.";
+const DESCRIPTION = "Liest ausgefüllte Meldezettel per Datei-Upload oder optionalem Netzwerkscanner ein: Leerformulare werden zu neuen Einträgen, gedruckte Meldungen zu Ergänzungen.";
 
 export default function ScannerAdminPanel({ locked = false }) {
   const [cfg, setCfg] = useState(null);
@@ -59,7 +59,7 @@ export default function ScannerAdminPanel({ locked = false }) {
         <label className="flex items-center gap-2">
           <input data-help="scanner.enabled" type="checkbox" checked={cfg.enabled} disabled={locked}
             onChange={(e) => setCfg((c) => ({ ...c, enabled: e.target.checked }))} />
-          Scan-Eingang für die Meldestelle aktivieren
+          Scan-Eingang für die Meldestelle aktivieren (auch ohne Netzwerkscanner)
         </label>
 
         <fieldset className="border rounded p-3 space-y-2">
@@ -81,7 +81,8 @@ export default function ScannerAdminPanel({ locked = false }) {
         </fieldset>
 
         <fieldset className="border rounded p-3 space-y-2">
-          <legend className="px-1 font-medium">Netzwerkscanner (eSCL / AirScan)</legend>
+          <legend className="px-1 font-medium">Netzwerkscanner (eSCL / AirScan, optional)</legend>
+          <div className="text-xs text-gray-600">Für den manuellen Upload von JPEG-/PNG-Dateien bleibt die Scanner-Adresse leer. Die Handschrifterkennung funktioniert für beide Eingangswege.</div>
           <label className="flex flex-col gap-1">
             Adresse des Scanners
             <input data-help="scanner.url" className="border rounded px-2 py-1 font-mono text-xs" value={cfg.escl.url} disabled={locked}

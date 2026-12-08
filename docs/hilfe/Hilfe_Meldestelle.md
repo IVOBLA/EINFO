@@ -243,7 +243,7 @@ Blätter ohne Passmarken können nicht eingelesen werden.
 
 1. In der Meldungsübersicht **Scan-Eingang** öffnen.
 2. Zettel in den Einzug legen (oder auf das Glas), Quelle wählen und **Meldezettel scannen** drücken. Die Seiten
-   erscheinen nacheinander in der Liste. Ersatzweise mit **Bild hochladen** ein Foto oder einen Scan (JPEG/PNG) einlesen.
+   erscheinen nacheinander in der Liste. Alternativ direkt mit **Dateien hochladen** ein oder mehrere Fotos oder Scans (JPEG/PNG) einlesen. Dafür ist keine Scanner-Adresse erforderlich.
 3. **Öffnen** zeigt das normale Formular, darüber den eingescannten Zettel:
    * angekreuzte Felder sind schon gesetzt – beim Leerformular **Typ**, **Richtung**, **ergeht an** und **erledigt**,
      bei gedruckten Meldungen nur neu angekreuzte **ergeht an** und **erledigt**;
