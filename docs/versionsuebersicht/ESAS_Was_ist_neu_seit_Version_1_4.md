@@ -131,7 +131,7 @@ praktischer Auswirkung.
 
 ### Meldezettel einscannen
 
-* *Neu:* Handschriftlich ausgefüllte Meldezettel lassen sich über den Netzwerkscanner einlesen (**Scan-Eingang** der
+* *Neu:* Handschriftlich ausgefüllte Meldezettel lassen sich per manuellem Datei-Upload (JPEG/PNG) oder optionalem Netzwerkscanner einlesen (**Scan-Eingang** der
   Meldestelle). Ein ausgefülltes Leerformular wird zu einem Entwurf für einen neuen Eintrag; handschriftliche
   Ergänzungen auf einer gedruckten Meldung (Rückmeldung, Maßnahmen, Erledigt, ergeht an) werden dieser Meldung
   zugeordnet. Angekreuzte Felder werden übernommen, Handschrift wird als Ausschnitt zum Abtippen angezeigt;
