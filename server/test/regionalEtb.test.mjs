@@ -253,3 +253,16 @@ test("manual and approved proposals archive the selected immutable observations 
   assert.equal(regionalForecastWindows(ts,ds,"forecast",start)[0].precipMax,1);
   assert.deepEqual(regionalForecastWindows({...ts,timestamps:timestamps.slice(0,6)},ds,"forecast",start),[]);
 });
+
+test("Niedrigwasserregeln behandeln fallende Trends als Gefährdung",()=>{
+  const p={...policy,rules:[{...rule,risk:"lower",trend:true,useConfigured:false}]};
+  const item={key:"a",station:"a",source:"pegel",metric:"level",provider:"test",name:"Pegel",unit:"cm",thresholds:[],value:90};
+  const input=(direction,at)=>({metrics:[{...item,observedAt:iso(at),trend:{direction}}]});
+  const first=evalAt(input("fallend",now),undefined,now,p);
+  assert.equal(first.changes[0].kind,"new");
+  const rising=evalAt(input("steigend",now+1000),first.last,now+1000,p);
+  assert.equal(rising.changes[0].kind,"better");
+  const falling=evalAt(input("fallend",now+2000),rising.last,now+2000,p);
+  assert.equal(falling.changes[0].kind,"worse");
+  assert.deepEqual(evalAt(input("steigend",now),undefined,now,p).changes,[]);
+});
