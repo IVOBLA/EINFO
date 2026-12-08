@@ -23,7 +23,8 @@ async function fixture({stab=false}={}){
   const exportJournals=async()=>({title:"Hochwasser Gegendtal / Süd",files:Object.fromEntries(
     ["Einsatztagebuch","Geschaeftsbuch_Uebersicht","Geschaeftsbuch_Meldungshistorie"].flatMap(b=>[[b+".csv",Buffer.from(b+";csv")],[b+".xlsx",Buffer.from("PK"+b)]]))});
   const packages=createArchivePackages({dataDir,jobs,exportJournals,reserve:()=>{reserved++;return ()=>{reserved--;};},
-    readStab:async()=>({active:stab}),now:()=>new Date("2026-12-07T07:30:00Z")});
+    stageFiles:async({part})=>fs.writeFile(part,"test-file-archive"),verifyFiles:async()=>{},
+    readStab:async()=>({active:stab,scenarioId:"scenario",generation:null}),now:()=>new Date("2026-12-07T07:30:00Z")});
   return {dataDir,packages,started,reserved:()=>reserved};
 }
 
@@ -43,7 +44,7 @@ test("Archiv-Paket enthält Core- und Config-Dump sowie ETB und Geschäftsbuch j
   assert.equal(name,meta.name);
   const listing=execFileSync("unzip",["-Z1",file],{encoding:"utf8"}).trim().split("\n").sort();
   assert.deepEqual(listing,["Einsatztagebuch.csv","Einsatztagebuch.xlsx","Geschaeftsbuch_Meldungshistorie.csv","Geschaeftsbuch_Meldungshistorie.xlsx",
-    "Geschaeftsbuch_Uebersicht.csv","Geschaeftsbuch_Uebersicht.xlsx","archiv-info.json","einfo_config.dump","einfo_core.dump"].sort());
+    "Geschaeftsbuch_Uebersicht.csv","Geschaeftsbuch_Uebersicht.xlsx","archiv-info.json","einfo_config.dump","einfo_core.dump","files.tar.gz"].sort());
   // Dumps unverändert (byteidentisch mit dem rücksicherbaren Sicherungs-Download)
   assert.equal(execFileSync("unzip",["-p",file,"einfo_core.dump"],{encoding:"utf8"}),"PGDMP-core");
   assert.equal(execFileSync("unzip",["-p",file,"einfo_config.dump"],{encoding:"utf8"}),"PGDMP-config");
