@@ -270,6 +270,8 @@ async function streamAnswer({ res, question }) {
 const app = express();
 app.use(cors());
 app.use(createJsonBodyParser());
+// Process liveness is independent of any Ollama server or model.
+app.get("/api/health", (_req, res) => res.json({ ok: true }));
 app.use(chatbotBehaviorMiddleware);
 
 const __filename = fileURLToPath(import.meta.url);
