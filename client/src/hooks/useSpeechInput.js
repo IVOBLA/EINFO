@@ -324,7 +324,7 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
       chain = chain.then(async () => {
         if (cancelled) return;
         const pcm = await resampleTo16k(block, rate);
-        if (peakLevel(pcm) < MIN_PEAK) return; // nur Rauschen -> nicht senden
+        if (cancelled || stoppedByUser.current === "cancel" || peakLevel(pcm) < MIN_PEAK) return; // nur Rauschen -> nicht senden
         anySignal = true;
         try {
           const text = await transcribePcm(pcm, context);
@@ -344,6 +344,14 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
       throw e;
+    }
+    // Stopp/Unmount während AudioContext.resume(): keine Aufnahme mehr installieren.
+    if (stoppedByUser.current) {
+      cancelled = true;
+      try { chunker.stop({ flush: false }); }
+      finally { stream.getTracks().forEach((t) => t.stop()); }
+      setState("idle");
+      return;
     }
     const m = { recorder: null, stream, chunks: [], timer: null, finish: null };
     mediaRef.current = m;
