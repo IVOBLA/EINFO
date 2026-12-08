@@ -31,6 +31,7 @@ test("Aufgabe „scan“: Standard-Vision-Modell, Ollama-Server wählbar wie bei
 test("KI liest jedes Handschrift-Feld einzeln mit Bild und Feldhinweis am Server der Aufgabe", async () => {
   const calls = [];
   const fetchFn = async (url, opts) => {
+    if (url.endsWith("/api/tags")) return { ok: true, json: async () => ({ models: [{ name: "vision:test" }] }) };
     const body = JSON.parse(opts.body);
     calls.push({ url, body });
     const answer = { "Ein Datum. Antworte im Format TT.MM.JJJJ.": "8.12.2026" }[body.messages[1].content.replace(/^Feld: | Was steht im Bild\?$/g, "")] ?? "Keller überflutet";
@@ -63,6 +64,7 @@ test("Nicht erreichbarer KI-Server: Abbruch nach dem ersten Feld, Fehler im Erge
   assert.equal(n, 1);
   assert.equal(r.failed, 1);
   assert.match(r.error, /fetch failed/);
+  assert.match(r.error, /127\.0\.0\.1:11434.*Modell m/);
 });
 
 test("Scan-Dienst startet die KI nach dem Einlesen und speichert die Vorschläge am Scan", async () => {
@@ -104,4 +106,17 @@ test("Scan-Dienst startet die KI nach dem Einlesen und speichert die Vorschläge
     aiOn = false;
     await assert.rejects(service.retryAi(item.id), { status: 409 });
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
+
+test("Fehlendes Modell wird vor Bildübertragung erkannt", async () => {
+  const calls = [];
+  const ai = createScanAi({
+    loadTaskConfig: async () => ({ model: "vision:test", baseUrl: "http://ki:11434", server: "ki" }),
+    localBaseUrl: "http://127.0.0.1:11434",
+    fetchFn: async (url) => { calls.push(url); return { ok: true, json: async () => ({ models: [] }) }; },
+  });
+  const result = await ai.transcribe({ keys: ["datum"], readCrop: async () => assert.fail("Kein Bild lesen") });
+  assert.deepEqual(calls, ["http://ki:11434/api/tags"]);
+  assert.equal(result.failed, 1);
+  assert.match(result.error, /vision:test.*Modell nicht installiert/);
 });

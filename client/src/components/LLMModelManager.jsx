@@ -253,6 +253,13 @@ export default function LLMModelManager({ chatbotReady = true }) {
   const [serverDraft, setServerDraft] = useState({ servers: [], embeddingServer: LOCAL_SERVER_ID, taskServers: {} });
   const [serverStatus, setServerStatus] = useState({}); // id -> { state: "testing"|"ok"|"error", text }
   const [modelsServer, setModelsServer] = useState(LOCAL_SERVER_ID);
+  const modelsServerRef = useRef(null);
+  const modelsRequestRef = useRef(0);
+  function selectModelsServer(id) {
+    modelsServerRef.current = id;
+    setModelsServer(id);
+    try { localStorage.setItem("einfo.llm.modelsServer", id); } catch {}
+  }
 
   // GPU-Status
   const [gpuStatus, setGpuStatus] = useState(null);
@@ -376,15 +383,16 @@ export default function LLMModelManager({ chatbotReady = true }) {
         setRagDefaults(configData.defaults.tasks);
       }
 
+      let preferred = modelsServerRef.current;
+      if (!preferred) {
+        try { preferred = localStorage.getItem("einfo.llm.modelsServer"); } catch {}
+      }
+      const valid = (id) => id === LOCAL_SERVER_ID || loadedServers.servers.some(srv => srv.id === id);
+      const listServer = valid(preferred) ? preferred : loadedServers.servers[0]?.id || LOCAL_SERVER_ID;
+      selectModelsServer(listServer);
+      await loadOllamaModels(listServer);
       if (chatbotReady) {
-        const listServer = loadedServers.servers.some((srv) => srv.id === modelsServer) ? modelsServer : LOCAL_SERVER_ID;
-        if (listServer !== modelsServer) setModelsServer(listServer);
-        await loadOllamaModels(listServer);
-        try {
-          await loadGpuStatus();
-        } catch { /* Monitoring unavailable, configuration remains editable. */ }
-      } else {
-        setOllamaModels([]);
+        try { await loadGpuStatus(); } catch { /* Monitoring unavailable */ }
       }
 
       // Erfolgreich geladen - stoppe Retry
@@ -414,18 +422,22 @@ export default function LLMModelManager({ chatbotReady = true }) {
   /** Installierte Modelle eines (gespeicherten) Ollama-Servers */
   async function fetchServerModels(serverId) {
     const query = serverId && serverId !== LOCAL_SERVER_ID ? `?server=${encodeURIComponent(serverId)}` : "";
-    const res = await fetch(buildChatbotApiUrl(`/api/llm/models${query}`), { credentials: "include" });
+    const res = await fetch(buildApiUrl(`/api/admin/llm-models${query}`), { credentials: "include" });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || data.ok === false) throw new Error(data.error || `Fehler ${res.status}`);
     return data;
   }
 
   async function loadOllamaModels(serverId) {
+    const request = ++modelsRequestRef.current;
     setModelsError("");
+    setOllamaModels([]);
     try {
       const data = await fetchServerModels(serverId);
+      if (request !== modelsRequestRef.current) return;
       setOllamaModels(data.models || []);
     } catch (ex) {
+      if (request !== modelsRequestRef.current) return;
       setOllamaModels([]);
       setModelsError(ex.message || "Ollama nicht erreichbar");
     }
@@ -1121,7 +1133,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                 type="button"
                 className="px-3 py-1 border rounded text-xs hover:bg-gray-50 disabled:opacity-50"
                 onClick={() => testServer(LOCAL_SERVER_ID)}
-                disabled={!chatbotReady || serverStatus[LOCAL_SERVER_ID]?.state === "testing"}
+                disabled={serverStatus[LOCAL_SERVER_ID]?.state === "testing"}
               >
                 Verbindung testen
               </button>
@@ -1158,7 +1170,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     type="button"
                     className="px-3 py-1 border rounded text-xs hover:bg-gray-50 disabled:opacity-50"
                     onClick={() => testServer(srv.id)}
-                    disabled={!chatbotReady || !saved || status?.state === "testing"}
+                    disabled={!saved || status?.state === "testing"}
                     title={saved ? undefined : "Zuerst speichern"}
                   >
                     Verbindung testen
@@ -1599,10 +1611,9 @@ export default function LLMModelManager({ chatbotReady = true }) {
             <select data-help="llm.modelsServer"
               className="border rounded px-2 py-1"
               value={modelsServer}
-              onChange={(e) => { setModelsServer(e.target.value); loadOllamaModels(e.target.value); }}
-              disabled={!chatbotReady}
+              onChange={(e) => { selectModelsServer(e.target.value); loadOllamaModels(e.target.value); }}
             >
-              {serverOptions.filter((opt) => opt.id === LOCAL_SERVER_ID || savedServers.servers.some((srv) => srv.id === opt.id))
+              {[{ id: LOCAL_SERVER_ID, label: "Lokal (dieser Server)" }, ...savedServers.servers.map(srv => ({ id: srv.id, label: srv.label || srv.baseUrl || srv.id }))]
                 .map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
             </select>
           </label>

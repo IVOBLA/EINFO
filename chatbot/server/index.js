@@ -737,7 +737,7 @@ app.get("/api/llm/models", async (req, res) => {
     const models = await listAvailableLlmModels(baseUrl);
     res.json({ ok: true, server: serverId || "local", durationMs: Date.now() - startedAt, models });
   } catch (err) {
-    logError("Fehler beim Laden der LLM-Modelle", { error: String(err) });
+    // Modellabfrage protokolliert den eigentlichen Fehler einmal je Abfrage/Cooldown.
     res.status(500).json({ ok: false, error: String(err) });
   }
 });

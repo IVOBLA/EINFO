@@ -959,6 +959,35 @@ app.post("/api/llm/servers",User_requireAuth,User_requireAdmin,async(req,res)=>{
 });
 import {createPromptTemplateRoutes} from "./routes/promptTemplateRoutes.mjs";
 app.use("/api/llm/prompt-templates",User_requireAuth,createPromptTemplateRoutes({requireAdmin:User_requireAdmin}));
+// Modellliste unabhängig vom Chatbot-Prozess (auch bei reiner Handschrifterkennung).
+const adminModelRequests = new Map();
+app.get("/api/admin/llm-models", User_requireAuth, User_requireAdmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    const cfg = normalizeTaskConfig(await llmTaskStore.get());
+    const id = typeof req.query.server === "string" ? req.query.server : "local";
+    const remote = cfg.servers.find(srv => srv.id === id);
+    if (id !== "local" && !remote) return res.status(404).json({ok:false,error:"Unbekannter Ollama-Server"});
+    const baseUrl = (remote?.baseUrl || process.env.LLM_BASE_URL || "http://127.0.0.1:11434").replace(/\/+$/, "");
+    let pending = adminModelRequests.get(baseUrl);
+    if (!pending) {
+      pending = (async () => {
+        const startedAt = Date.now();
+        const response = await fetch(`${baseUrl}/api/tags`, {signal:AbortSignal.timeout(10000),redirect:"error"});
+        if (!response.ok) throw Error(`Ollama HTTP ${response.status}`);
+        const data = await response.json();
+        if (!Array.isArray(data.models)) throw Error("Ungültige Modellliste");
+        return {models:data.models,durationMs:Date.now()-startedAt};
+      })();
+      adminModelRequests.set(baseUrl,pending);
+      const clear = () => { if (adminModelRequests.get(baseUrl) === pending) adminModelRequests.delete(baseUrl); };
+      pending.then(clear, () => { setTimeout(clear, 5000).unref?.(); });
+    }
+    res.json({ok:true,server:id,...await pending});
+  } catch (err) {
+    res.status(503).json({ok:false,error:err?.message || "Ollama nicht erreichbar"});
+  }
+});
 app.use("/api/llm", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
 app.use("/api/sim", User_requireAuth, requireChatbotWriteAdmin, proxyChatbotRequest);
 app.get("/api/situation/status", User_requireAuth, proxyChatbotRequest);

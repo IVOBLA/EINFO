@@ -96,7 +96,25 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
    */
   async function transcribe({ keys, readCrop, onProgress = async () => {} }) {
     const task = await loadTaskConfig();
-    const baseUrl = task.baseUrl || localBaseUrl;
+    const baseUrl = (task.baseUrl || localBaseUrl).replace(/\/+$/, "");
+    const context = `Ollama ${task.server || "local"} (${baseUrl}), Modell ${task.model}`;
+    const startedAt = Date.now();
+    logger.info?.("[scan-ki]", "Start", context, "Felder:", keys.length);
+    if (keys.length) {
+      try {
+        const res = await fetchFn(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(10000) });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const normalize = (name) => String(name || "").includes(":") ? String(name) : `${name}:latest`;
+        if (!Array.isArray(data.models) || !data.models.some(m => normalize(m.name || m.model) === normalize(task.model))) {
+          throw new Error("Modell nicht installiert");
+        }
+      } catch (err) {
+        const error = `${context}: ${err?.message || String(err)}`;
+        logger.warn?.("[scan-ki]", "Vorprüfung fehlgeschlagen", context);
+        return { model: task.model, server: task.server || "local", suggestions: {}, failed: 1, error };
+      }
+    }
     const suggestions = {};
     let failed = 0, lastError = null;
     for (const key of keys) {
@@ -104,13 +122,15 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
         const text = await transcribeField({ baseUrl, task, key, png: await readCrop(key) });
         suggestions[key] = { text };
       } catch (err) {
-        failed++; lastError = err?.message || String(err);
+        failed++; lastError = `${context}: ${err?.message || String(err)}`;
+        logger.warn?.("[scan-ki]", "Feld fehlgeschlagen", context, key);
         suggestions[key] = { text: "", error: lastError };
         // Server nicht erreichbar/Modell fehlt: restliche Felder nicht mehr versuchen
         if (/ECONNREFUSED|fetch failed|not found|nicht gefunden|Zeitüberschreitung/i.test(lastError)) break;
       }
       await onProgress({ suggestions, done: Object.keys(suggestions).length, total: keys.length });
     }
+    logger.info?.("[scan-ki]", "Ende", context, "Dauer ms:", Date.now() - startedAt, "Fehler:", failed);
     return { model: task.model, server: task.server || "local", suggestions, failed, error: failed ? lastError : null };
   }
 
