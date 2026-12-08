@@ -252,6 +252,8 @@ Blätter ohne Passmarken können nicht eingelesen werden.
 4. Alles mit dem Zettel vergleichen und **Speichern**. Erst damit wird übernommen – mit allen üblichen Regeln
    (Pflichtfelder, Sperre nach Druck oder Bestätigung). Danach liegt der Scan in der **Dateiablage** im Ordner
    **„Meldezettel-Scans“** („Meldung \<Nr\> Scan \<Datum Uhrzeit\>“) und verschwindet aus dem Scan-Eingang.
+   Kann der Scan nicht abgelegt werden (z. B. fehlende Schreibrechte im Ordner), bleibt er mit „Gespeichert als
+   Meldung NR …“ im Scan-Eingang – dort **Erneut ablegen** (es entsteht kein zweiter Eintrag).
 5. Nicht benötigte Seiten mit **Verwerfen** entfernen.
 
 **Gut zu wissen:**
@@ -265,6 +267,8 @@ Blätter ohne Passmarken können nicht eingelesen werden.
 * Es kann immer nur ein Scan gleichzeitig laufen. Nicht übernommene Seiten werden nach 7 Tagen sowie beim
   Initialsetup bzw. Start eines neuen Stabs entfernt.
 * Meldungen, deren Blatt länger als eine Seite ist, können nicht eingelesen werden.
+* Ein Ausdruck aus einem früheren Arbeitsbereich wird nicht einer Meldung mit zufällig gleicher Nummer zugeordnet
+  („gehört zu einer Meldung aus einem früheren Arbeitsbereich“).
 
 ## Bestätigung
 

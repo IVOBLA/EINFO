@@ -2,7 +2,7 @@
 // Scan-Eingang der Meldestelle: Meldezettel am Netzwerkscanner einlesen (oder Bild hochladen),
 // eingelesene Seiten öffnen (Formular wird vorbefüllt) oder verwerfen.
 import React, { useRef, useState } from "react";
-import { discardScan, scanImageUrl, startScan, uploadScan, useScanConfig, useScanInbox } from "../../utils/scanApi.js";
+import { completeScan, discardScan, scanImageUrl, startScan, uploadScan, useScanConfig, useScanInbox } from "../../utils/scanApi.js";
 
 const fmtTime = (ms) => (ms ? new Date(ms).toLocaleString("de-AT", { hour12: false }) : "");
 
@@ -42,6 +42,13 @@ export default function ScanInboxPage() {
     setBusy(false);
     inbox.reload();
     if (fileRef.current) fileRef.current.value = "";
+  }
+
+  // Gespeichert, aber Ablage in der Dateiablage fehlgeschlagen: erneut ablegen (kein zweiter Protokolleintrag)
+  async function onArchiveAgain(item) {
+    setMsg(null);
+    try { await completeScan(item.id, item.savedNr); setMsg({ ok: true, text: `Scan zu Meldung NR ${item.savedNr} abgelegt.` }); inbox.reload(); }
+    catch (e) { setMsg({ ok: false, text: e.message }); }
   }
 
   async function onDiscard(item) {
@@ -104,6 +111,9 @@ export default function ScanInboxPage() {
               )}
               <div className="text-xs text-gray-500">{fmtTime(item.createdAt)} · {item.createdBy?.label}{item.origin === "upload" ? " · hochgeladen" : ""}</div>
               {item.status === "error" && <div className="text-xs text-rose-700">{item.error}</div>}
+              {item.savedNr && (
+                <div className="text-xs text-amber-800">Gespeichert als Meldung NR {item.savedNr} – Ablage in der Dateiablage fehlgeschlagen{item.archiveError ? `: ${item.archiveError}` : ""}</div>
+              )}
               {item.status === "ready" && (
                 <div className="text-xs text-gray-600">
                   {item.handwritten?.length ? `${item.handwritten.length} Feld(er) mit Handschrift` : "keine Handschrift erkannt"}
@@ -111,9 +121,13 @@ export default function ScanInboxPage() {
                 </div>
               )}
               <div className="flex gap-2 pt-1">
-                {item.status === "ready" && (
+                {item.status === "ready" && !item.savedNr && (
                   <button type="button" className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white text-xs"
                     onClick={() => { window.location.hash = scanOpenHash(item); }}>Öffnen</button>
+                )}
+                {item.savedNr && (
+                  <button type="button" className="px-3 py-1 rounded bg-amber-600 hover:bg-amber-700 text-white text-xs"
+                    onClick={() => onArchiveAgain(item)}>Erneut ablegen</button>
                 )}
                 <button type="button" className="px-3 py-1 rounded border text-xs text-rose-700 hover:bg-rose-50" onClick={() => onDiscard(item)}>Verwerfen</button>
               </div>

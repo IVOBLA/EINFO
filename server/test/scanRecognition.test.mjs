@@ -117,11 +117,12 @@ test("Fall A: ausgefülltes Leerformular – Ankreuzfelder und Handschrift, auch
 test("Fall B: gedruckte Meldung – nur handschriftliche Ergänzungen in leeren Feldern", skip, async (t) => {
   if (skip.skip) return t.skip(skip.skip);
   const item = {
-    revision: 3, datum: "08.12.2026", zeit: "09:40", infoTyp: "Auftrag", anvon: "Von: S3", information: "Sandsäcke zur Tiebelbrücke",
+    id: "e-17", revision: 3, datum: "08.12.2026", zeit: "09:40", infoTyp: "Auftrag", anvon: "Von: S3", information: "Sandsäcke zur Tiebelbrücke",
     uebermittlungsart: { kanalNr: "Funk", ein: false, aus: true }, ergehtAn: ["S2", "S4"], massnahmen: [{ massnahme: "Transport", verantwortlich: "S4", done: false }],
   };
   const { page, layout } = await renderSheet(item, 17, "S4", "entry");
   assert.equal(layout.nr, 17);
+  assert.equal(layout.entryId, "e-17", "Identität der Meldung wird mit dem Blatt gespeichert");
   assert.equal(layout.fields.information.empty, false);
   assert.equal(layout.fields.rueckmeldung1.empty, true);
   assert.equal(layout.fields["ergehtAn.S2"].checked, true);
