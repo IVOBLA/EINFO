@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {chatbotIngestEnvironment} from "../db/workerEnvironment.mjs";
+import {chatbotIngestEnvironment} from "../utils/chatbotIngestEnvironment.mjs";
 import {getEmbeddingBaseUrl} from "../../chatbot/server/config.js";
 
 const source={LLM_BASE_URL:"http://localhost:11435",EINFO_INGEST_EMBED_BASE_URL:"http://stale:11434",

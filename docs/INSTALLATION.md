@@ -653,7 +653,7 @@ noch FTP noch ein Mailserver, KI wird nicht benötigt.
 
 ## 9. Updates
 
-Nur im bestätigten Normalbetrieb bzw. vor oder nach der Stabsarbeit aktualisieren. Das reguläre Deployment prüft den SQL-Stabsstatus, hält die operativen Dienste kontrolliert an, aktualisiert Code und Schema und startet erst nach erfolgreicher Prüfung neu. Unbekannter Stabsstatus, nicht reproduzierbare Datenbankidentität oder ein Recovery-Marker sind Abbruchgründe; keinen Start erzwingen und keine alten JSON-Dateien zurückkopieren. Bei einem abgebrochenen Update die Fehlermeldung und Systemjournale prüfen und das Update nach Behebung kontrolliert erneut ausführen.
+Nur im bestätigten Normalbetrieb bzw. vor oder nach der Stabsarbeit aktualisieren. Das reguläre Deployment prüft den SQL-Stabsstatus, hält die operativen Dienste kontrolliert an, aktualisiert Code und Schema und startet erst nach erfolgreicher Prüfung neu. Unbekannter Stabsstatus, nicht reproduzierbare Datenbankidentität oder ein Recovery-Marker sind Abbruchgründe; keinen Start erzwingen und keine alten JSON-Dateien zurückkopieren. Bei einem abgebrochenen Update die Fehlermeldung und Systemjournale prüfen und das Update nach Behebung kontrolliert erneut ausführen. Bei einem Modulfehler im temporären Verzeichnis `/var/tmp/einfo-db-installer.*` keine Neuinstallation starten und keine Bootstrap-Dateien löschen: Nach Bereitstellung des korrigierten Codes das reguläre `script/deploy.sh` im bestehenden Checkout erneut ausführen. Die geschützte Datenbankprüfung ist von der KI-Modellkonfiguration unabhängig.
 
 Als `bfkdo` (**ohne** `sudo`, sonst stimmen die Git-Rechte nicht mehr):
 
