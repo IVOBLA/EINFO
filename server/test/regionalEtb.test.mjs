@@ -245,3 +245,11 @@ test("manual and approved proposals archive the selected immutable observations 
   const inactive=sqlEtbFixture({mode:"inactive"});
   await assert.rejects(inactive.service.addRegional({requestId:randomUUID()},user,inactive.scope,async()=>event),{status:409});
 });
+
+ test("ETB-Niederschlag nutzt Intervallenden und kein noch fehlendes Schlussintervall",()=>{
+  const start=Date.UTC(2026,11,8,12),timestamps=Array.from({length:7},(_,i)=>iso(start+i*3600000));
+  const ts={timestamps,series:[{rr:[100,0,0,0,0,0,1],fx:Array(7).fill(0)}]};
+  const ds={hours:6,params:{precip:"rr",gust:"fx"}};
+  assert.equal(regionalForecastWindows(ts,ds,"forecast",start)[0].precipMax,1);
+  assert.deepEqual(regionalForecastWindows({...ts,timestamps:timestamps.slice(0,6)},ds,"forecast",start),[]);
+});
