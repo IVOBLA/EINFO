@@ -62,3 +62,6 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
 * Öffentliche HTTPS-Abnahme, reale DDNS-Kommunikation, reale Geo-Importe der übrigen sieben Bundesländer.
 * Disaster Recovery: Neustart des gesamten Ersatzservers und Ausfall während des Datenbanktauschs.
 * KI, Simulation und experimentelle Szenariopakete (zurückgestellt).
+
+
+- 08.12.2026: Chatbot-Health-Check von Modellabfragen getrennt; Live-Diktat-Abbruch während Initialisierung abgesichert; Scan-Fehlerhilfe ergänzt.
