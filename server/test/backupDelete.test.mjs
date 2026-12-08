@@ -73,7 +73,7 @@ test("externes Löschen über den Transfer-Worker: vorhandene Dateien weg, Manif
 test("sendExternal.remove: Paketnamen, Audit und Sperre während laufender Übertragung",async()=>{
   const id=randomUUID(),calls=[],audits=[];
   let state={status:"completed",type:"system",external:{status:"running"}};
-  const remove=createDatabaseExternal({dataDir:os.tmpdir(),jobs:{read:async()=>state},reserve:()=>()=>{},packageMode:true,
+  const remove=createDatabaseExternal({dataDir:os.tmpdir(),jobs:{read:async()=>state,externalState:async(_id,external)=>{state={...state,external};}},reserve:()=>()=>{},packageMode:true,
     loadConfig:async()=>({external:{enabled:true}}),audit:{newId:()=>"a",event:async e=>{audits.push(e);}}}).remove;
   await assert.rejects(remove(id),{status:409});
   state={...state,external:{status:"completed"}};
@@ -81,4 +81,27 @@ test("sendExternal.remove: Paketnamen, Audit und Sperre während laufender Über
   assert.equal(r.ok,true);
   assert.ok(calls[0].every(n=>n.includes("-package-system-"+id)));
   assert.deepEqual(audits.map(a=>[a.action,a.target,a.result]),[["delete","system","completed"]]);
+  assert.equal(state.external.status,"deleted");
+});
+
+test("Externe Löschung hält Reservierung bis einschließlich Statusaktualisierung",async()=>{
+  const id=randomUUID();let held=false,releaseRemove,markStatus;
+  const entered=new Promise(r=>{releaseRemove=r;});
+  let unblockRemote;const remoteGate=new Promise(r=>{unblockRemote=r;});
+  const marking=new Promise(r=>{markStatus=r;});
+  let unblockStatus;const statusGate=new Promise(r=>{unblockStatus=r;});
+  const reserve=()=>{if(held)throw Object.assign(Error("Reserviert"),{status:409});held=true;return()=>{held=false;};};
+  const jobs={read:async()=>({status:"completed",target:"core",external:{status:"completed"}}),
+    externalState:async(_id,receipt)=>{assert.equal(held,true);assert.equal(receipt.status,"deleted");markStatus();await statusGate;}};
+  const send=createDatabaseExternal({dataDir:os.tmpdir(),jobs,reserve,loadConfig:async()=>({external:{enabled:true}})});
+  const deleting=send.remove(id,"admin",{remove:async()=>{releaseRemove();await remoteGate;return {ok:true,removed:[]};}});
+  try{
+    await entered;
+    await assert.rejects(send(id),{status:409});
+    unblockRemote();await marking;
+    await assert.rejects(send(id),{status:409});
+  }finally{unblockRemote();unblockStatus();await deleting;}
+  assert.equal(held,false);
+  await assert.rejects(send.remove(id,"admin",{remove:async()=>{throw Error("SSH fehlgeschlagen");}}),/SSH fehlgeschlagen/);
+  assert.equal(held,false);
 });

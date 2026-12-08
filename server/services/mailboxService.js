@@ -560,7 +560,7 @@ export function createMailboxService({
       // HTML nur bereinigt ausliefern (Anzeige im abgeschotteten Rahmen ohne Skripte)
       const available=await store.availableAttachments?.(roleId,id);
       const attachments=m.attachments?.map(a=>({...a,available:available?.has(a.n)??true}))??[];
-      return { ...visibleMessage(m,await operationalScope()), attachments, inlineAttachmentsAvailable:body.hasInlineImages?body.inlineAvailable:null, text: body.text, html: body.html ? cleanHtml(body.html) : "" };
+      return { ...visibleMessage(m,await operationalScope()), attachments, inlineAttachmentsAvailable:body.hasInlineImages?body.inlineAvailable:null, text: body.text, html: body.html ? cleanHtml(body.html,{limit:body.hasInlineImages&&body.inlineAvailable?Infinity:500_000}) : "" };
     });
   }
   async function attachment(roleId, id, n) {
@@ -647,7 +647,10 @@ export function createMailboxService({
     const ccList = parseRecipients(cc);
     if (!toList.length) throw Object.assign(new Error("Bitte mindestens einen gültigen Empfänger angeben"), { status: 400 });
     const subj = str(subject, 500);
-    const bodyHtml = html ? cleanHtml(html) : "";
+    // Do not cut an inline data URL in half before storeMessage can separate it.
+    const sanitizedHtml = html ? cleanHtml(html,{limit:Infinity}) : "";
+    if(Buffer.byteLength(sanitizedHtml)>MAX_FETCH_BYTES)throw Object.assign(Error("Mail-Inhalt zu groß"),{status:413});
+    const bodyHtml = /<img\b[^>]*\bsrc="data:/i.test(sanitizedHtml) ? sanitizedHtml : sanitizedHtml.slice(0,500_000);
     const body = bodyHtml ? htmlAsText(bodyHtml) : String(text || "").slice(0, 200_000);
     if (!subj && !body.trim()) throw Object.assign(new Error("Betreff oder Text fehlt"), { status: 400 });
     const needsConfirm = mb.confirmBeforeSend === true;
