@@ -387,10 +387,13 @@ fs.writeFileSync(docxPath, await Packer.toBuffer(doc));
 console.log(`DOCX: ${docxPath}`);
 
 if (!noPdf) {
+  let conversionDir;
   try {
     fs.mkdirSync(PDF_DIR, { recursive: true });
-    execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", PDF_DIR, docxPath], { stdio: "ignore" });
-    const produced = path.join(PDF_DIR, `${BASENAME}.pdf`);
+    conversionDir = fs.mkdtempSync(path.join(PDF_DIR, ".convert-"));
+    execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", conversionDir, docxPath], { stdio: "ignore" });
+    const produced = path.join(conversionDir, `${BASENAME}.pdf`);
+    if (!fs.statSync(produced).size) throw Error("Leeres PDF");
     const target = path.join(PDF_DIR, `${PDF_NAME}.pdf`);
     if (produced !== target) fs.renameSync(produced, target);
     console.log(`PDF:  ${target}`);
@@ -398,6 +401,9 @@ if (!noPdf) {
     const { writeManifestEntry } = await import("./docsManifest.mjs");
     writeManifestEntry(SRC_REL, [path.relative(REPO, docxPath), path.relative(REPO, target)]);
   } catch {
-    console.warn("PDF nicht erzeugt: LibreOffice (soffice) fehlt. Installieren: sudo apt-get install -y libreoffice-writer");
+    console.error("PDF nicht erzeugt: LibreOffice-Konvertierung fehlgeschlagen.");
+    process.exitCode = 1;
+  } finally {
+    if (conversionDir) fs.rmSync(conversionDir,{recursive:true,force:true});
   }
 }
