@@ -17,7 +17,7 @@ sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 | Einsatzboard | #855, #858–#860, #926–#930, #932, #952 | Hilfe.md |
 | Fahrzeuge, Feuerwehren, Mannschaften | #828 (Alarmierung), #856, #857, #926, #932 | Hilfe.md, Hilfe_Admin.md (Stammdaten) |
 | Aufgabenboard | #802, #809, #893, #918, #933, #952 | Hilfe_Aufgabenboard.md |
-| Meldestelle und Protokoll | #794, #796–#802, #845, #911, #913, #931 | Hilfe_Meldestelle.md |
+| Meldestelle und Protokoll | #794, #796–#802, #845, #911, #913, #931, #967 (Meldezettel-Scan) | Hilfe_Meldestelle.md, Hilfe_Admin.md, INSTALLATION.md |
 | Geschäftsbuch und Einsatztagebuch | #913–#924, #933, #950, #956 | Hilfe_Protokolle.md (neu), Hilfe_Meldestelle.md |
 | Lagekarte | #789, #790, #851–#854, #856, #858, #886, #934 | Hilfe.md |
 | Wetter und Pegel | #872–#875, #880–#885, #956 | Hilfe.md, Hilfe_Aufgabenboard.md, Hilfe_Admin.md, WETTER.md, PEGEL.md, ETB-WETTER-PEGEL.md |
