@@ -25,5 +25,8 @@ describe("Gesprächskontext", () => {
     expect(normalizeChatHistory(Array.from({ length: 10 }, (_, i) => ({ question: String(i), answer: "a" }))).map(v => v.question)).toEqual(["2","3","4","5","6","7","8","9"]);
     expect(buildChatMessages("System", "Neu", []).map(m => m.role)).toEqual(["system","user"]);
     expect(normalizeChatHistory(history, 2)).toEqual([]);
+    const [longTurn] = normalizeChatHistory([{ question: "q".repeat(3000), answer: "a".repeat(3000) }], 4096);
+    expect(longTurn.question.length + longTurn.answer.length).toBe(4096);
+    expect(longTurn.answer.length).toBeGreaterThan(0);
   });
 });

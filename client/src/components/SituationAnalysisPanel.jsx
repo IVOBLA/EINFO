@@ -350,7 +350,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     setQuestionFeedbackGiven(false);
 
     const trimmedQuestion = question.trim();
-    const mode = questionMode;
+    // Automatische Erkennung serverseitig wiederholen, auch bei sofortigem Senden.
+    const mode = modeSource === "user" ? questionMode : null;
     const history = conversation.slice(-8).map(({ question, answer }) => ({ question, answer: answer.answer }));
     setSubmittedQuestion(trimmedQuestion);
 

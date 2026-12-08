@@ -12,7 +12,18 @@ export function normalizeChatHistory(history, maxChars = MAX_CHARS) {
     const question = turn.question.trim().slice(0, MAX_MESSAGE_CHARS);
     const answer = turn.answer.trim().slice(0, MAX_MESSAGE_CHARS);
     if (!question || !answer) continue;
-    if (question.length + answer.length > remaining) break;
+    if (question.length + answer.length > remaining) {
+      // Keep at least a bounded excerpt of the newest turn, rather than silently
+      // forgetting it entirely when a smaller model context is configured.
+      if (!result.length && remaining >= 128) {
+        const questionLimit = Math.min(question.length, Math.floor(remaining / 2));
+        result.unshift({
+          question: question.slice(0, questionLimit),
+          answer: answer.slice(0, remaining - questionLimit)
+        });
+      }
+      break;
+    }
     result.unshift({ question, answer });
     remaining -= question.length + answer.length;
   }
