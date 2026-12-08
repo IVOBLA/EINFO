@@ -437,6 +437,11 @@ export default function ProtokollPage({
     getScanItem(scanId).then((item) => {
       if (!alive) return;
       if (item.status !== "ready") { scanIdRef.current = null; showToast("error", "Dieser Scan ist nicht auswertbar.", 4000); return; }
+      if (item.savedNr) {
+        scanIdRef.current = null;
+        showToast("error", `Dieser Scan wurde bereits als Meldung NR ${item.savedNr} gespeichert – im Scan-Eingang „Erneut ablegen“.`, 6000);
+        return;
+      }
       if (item.kind === "entry" && Number(item.nr) !== Number(editNr)) {
         scanIdRef.current = null; showToast("error", `Der Scan gehört zu Meldung NR ${item.nr}.`, 5000); return;
       }
@@ -1531,9 +1536,8 @@ const startPdfPrint = (fileUrl) => {
     if (savedNr && pendingScan) {
       scanIdRef.current = null;
       try {
-        const r = await completeScan(pendingScan, Number(savedNr));
-        if (r?.warning) showToast("error", r.warning, 6000);
-        else showToast("success", "Meldezettel-Scan in der Dateiablage abgelegt.", 3000);
+        await completeScan(pendingScan, Number(savedNr));
+        showToast("success", "Meldezettel-Scan in der Dateiablage abgelegt.", 3000);
       } catch (e) {
         showToast("error", `Gespeichert – Scan konnte nicht abgelegt werden: ${e.message}`, 6000);
       }

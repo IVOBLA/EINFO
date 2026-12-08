@@ -54,6 +54,9 @@ export async function measureScanSheets(page, sheets, { item, recipients, store 
     const layout = {
       sheetId: m.sheetId, kind: sheet.kind, nr: sheet.nr, recipient: String(recipients?.[i] ?? ""),
       revision: Number.isSafeInteger(item?.revision) ? item.revision : null,
+      // Identität der gedruckten Meldung: Protokollnummern beginnen je Arbeitsbereich neu – ohne diese Prüfung
+      // könnte ein alter Ausdruck einer fremden Meldung mit gleicher Nummer zugeordnet werden.
+      entryId: sheet.kind === "entry" && item?.id != null ? String(item.id) : null,
       width: m.width, height: m.height, marks: m.marks, qr: m.qr, fields: m.fields, scannable,
     };
     await store.save(layout);

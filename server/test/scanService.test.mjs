@@ -195,6 +195,24 @@ test("Scan-Dienst: unlesbare Seite landet mit Begründung im Eingang; Übernahme
     assert.equal(added[0].bytes, 7);
     await assert.rejects(service.get(ready.id), { status: 404 });
 
+    // Ablage schlägt fehl: Scan bleibt erhalten (mit gespeicherter NR) und kann erneut abgelegt werden
+    const kept = await service.inbox.create({ scope, status: "ready", kind: "blank" }, { "page.png": Buffer.from("KEEP") });
+    let denied = true;
+    files.addFile = async (rel, name, tmp, user) => {
+      if (denied) throw Object.assign(new Error("Keine Schreibberechtigung"), { status: 403 });
+      added.push({ rel, name, user: user.id, bytes: (await fs.readFile(tmp)).length });
+      return { path: `${rel}/${name}` };
+    };
+    await assert.rejects(service.complete(kept.id, { nr: 13, user: { id: "u1" } }), { status: 503, code: "ARCHIVE_FAILED" });
+    const stillThere = await service.get(kept.id);
+    assert.equal(stillThere.savedNr, 13);
+    assert.match(stillThere.archiveError, /Keine Schreibberechtigung/);
+    assert.equal((await service.inbox.readImage(kept.id, "page.png")).toString(), "KEEP", "Seite geht nicht verloren");
+    await assert.rejects(service.complete(kept.id, { nr: 14, user: { id: "u1" } }), { status: 409 }, "nicht unter anderer NR");
+    denied = false;
+    assert.equal((await service.complete(kept.id, { nr: 13, user: { id: "u1" } })).ok, true);
+    await assert.rejects(service.get(kept.id), { status: 404 });
+
     // Scan einer anderen Meldung (Fall B) darf nicht unter falscher Nummer übernommen werden
     const entryScan = await service.inbox.create({ scope, status: "ready", kind: "entry", nr: 17 }, { "page.png": Buffer.from("x") });
     await assert.rejects(service.complete(entryScan.id, { nr: 18, user: { id: "u1" } }), { status: 409 });

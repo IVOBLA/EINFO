@@ -94,7 +94,10 @@ export function createScanService({
       let entry = null;
       if (rec.payload.kind === "entry") {
         entry = await readEntry(rec.payload.nr);
-        if (!entry) throw Object.assign(new Error(`Meldung NR ${rec.payload.nr} gibt es im aktuellen Arbeitsbereich nicht`), { status: 422 });
+        if (!entry) throw Object.assign(new Error(`Meldung NR ${rec.payload.nr} gibt es im aktuellen Arbeitsbereich nicht`), { status: 422, code: "NO_ENTRY" });
+        if (!rec.layout.entryId || String(entry.id) !== rec.layout.entryId) {
+          throw Object.assign(new Error(`Das Blatt gehört zu einer Meldung NR ${rec.payload.nr} aus einem früheren Arbeitsbereich – nicht zuordenbar`), { status: 422, code: "OTHER_ENTRY" });
+        }
       }
       const { prefill, handwritten, warnings } = buildScanPrefill(rec, entry);
       const images = { "page.png": rec.page };
@@ -206,32 +209,38 @@ export function createScanService({
   }
 
   /**
-   * Nach dem Speichern im Protokoll: Scan in der Dateiablage ablegen und aus dem Scan-Eingang entfernen.
-   * @returns {ok, archived:{path}|null, warning?}
+   * Nach dem Speichern im Protokoll: Scan in der Dateiablage ablegen und erst DANN aus dem Scan-Eingang entfernen.
+   * Schlägt die Ablage fehl, bleibt der Scan mit „gespeichert als NR …“ im Eingang und kann erneut abgelegt werden
+   * (der handschriftliche Zettel geht nie verloren; ein erneutes Öffnen als neuer Eintrag ist dann gesperrt).
+   * @returns {ok, archived:{path}|null}
    */
   async function complete(id, { nr, user }) {
     const item = await get(id);
     if (item.status !== "ready") throw fail("Scan kann nicht übernommen werden");
     if (!Number.isSafeInteger(nr) || nr < 1) throw fail("Protokollnummer fehlt");
     if (item.kind === "entry" && item.nr !== nr) throw fail(`Scan gehört zu Meldung NR ${item.nr}`, 409);
-    let archived = null, warning = null;
+    if (item.savedNr && item.savedNr !== nr) throw fail(`Scan wurde bereits als Meldung NR ${item.savedNr} gespeichert`, 409);
+    let archived = null;
     if (files) {
       const tmp = path.join(os.tmpdir(), `einfo-scan-${id}.png`);
       try {
         await fs.writeFile(tmp, await inbox.readImage(id, "page.png"));
         try { await files.mkdir("", SCAN_ARCHIVE_FOLDER, user); } catch (err) { if (err?.status !== 409) throw err; }
         const stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "-");
-        archived = await files.addFile(SCAN_ARCHIVE_FOLDER, `Meldung ${nr} Scan ${stamp}.png`, tmp, user);
+        archived = await files.addFile(SCAN_ARCHIVE_FOLDER, `Meldung ${nr} Scan ${stamp}.png`, tmp, user, { move: false });
       } catch (err) {
-        warning = `Scan konnte nicht in der Dateiablage abgelegt werden: ${err?.message || err}`;
-        logger.warn?.("[scan]", warning);
+        const message = `Scan konnte nicht in der Dateiablage abgelegt werden: ${err?.message || err}`;
+        logger.warn?.("[scan]", message);
+        await inbox.update(id, (it) => ({ ...it, savedNr: nr, archiveError: message }));
+        changed();
+        throw Object.assign(new Error(message + " – im Scan-Eingang „Erneut ablegen“ verwenden."), { status: 503, code: "ARCHIVE_FAILED" });
       } finally {
         await fs.rm(tmp, { force: true }).catch(() => {});
       }
     }
     await inbox.remove(id);
     changed();
-    return { ok: true, archived, ...(warning ? { warning } : {}) };
+    return { ok: true, archived };
   }
 
   /** Verbindung testen (Adminpanel): Fähigkeiten + Status */
