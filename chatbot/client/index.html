@@ -526,7 +526,7 @@
       <div class="chat-input-row">
         <input id="chat-input" type="text" placeholder="Frage an den EINFO-Chatbot..." />
         <button id="chat-send" class="btn btn-primary">Senden</button>
-                  <button type="button" id="chat-reset" class="btn">Neuer Chat</button>
+        <button type="button" id="chat-reset" class="btn">Neuer Chat</button>
       </div>
     </section>
 
@@ -638,6 +638,8 @@
     const chatEntries = [];
     const chatConversation = [];
     let chatSending = false;
+    let chatEpoch = 0;
+    let chatRequestController = null;
     const BOT_NAME = "Florian";
 
     // ============================================================
@@ -725,11 +727,14 @@
 
       eventSource.addEventListener("exercise_started", (e) => {
         const data = JSON.parse(e.data);
+        if (exerciseId !== data.exerciseId) resetChatConversation();
         exerciseId = data.exerciseId;
         addEventToLog("exercise", "Uebung gestartet: " + (data.exerciseName || exerciseId));
       });
 
       eventSource.addEventListener("exercise_ended", (e) => {
+        resetChatConversation();
+        exerciseId = null;
         addEventToLog("exercise", "Uebung beendet");
       });
 
@@ -850,6 +855,7 @@
         const data = await res.json();
 
         if (data.ok) {
+          if (!resumeRequested) resetChatConversation();
           simulationRunning = true;
           simulationPaused = false;
           // Verwende startTime vom Server, falls vorhanden
@@ -953,6 +959,7 @@
       try {
         await fetch("/api/sim/pause", { method: "POST" });
         await fetch("/api/audit/end", { method: "POST" });
+        resetChatConversation();
         simulationRunning = false;
         simulationPaused = false;
         stopDurationTimer();
@@ -1472,11 +1479,12 @@
     // ============================================================
     function renderChatLog() {
       chatLog.textContent = chatEntries.map(e => `[${e.ts}] ${e.role}: ${e.text}`).join("\n");
+      if (chatLog.parentElement) chatLog.parentElement.scrollTop = chatLog.parentElement.scrollHeight;
     }
 
     function appendChat(role, text) {
       const entry = { ts: new Date().toLocaleTimeString(), role, text };
-      chatEntries.unshift(entry);
+      chatEntries.push(entry);
       renderChatLog();
       return entry;
     }
@@ -1486,17 +1494,38 @@
       renderChatLog();
     }
 
-    chatReset.addEventListener("click", () => {
-      if (chatSending) return;
+    function recentChatHistory() {
+      const history = [];
+      let remaining = 6000;
+      for (const turn of chatConversation.slice(-8).reverse()) {
+        const question = turn.question.slice(0, 3000);
+        const answer = turn.answer.slice(0, 3000);
+        if (question.length + answer.length > remaining) break;
+        history.unshift({ question, answer });
+        remaining -= question.length + answer.length;
+      }
+      return history;
+    }
+
+    function resetChatConversation() {
+      chatEpoch += 1;
+      chatRequestController?.abort();
       chatConversation.length = 0;
       chatEntries.length = 0;
+      chatInput.value = "";
       renderChatLog();
+    }
+
+    chatReset.addEventListener("click", () => {
+      if (!chatSending) resetChatConversation();
     });
 
     chatSend.addEventListener("click", async () => {
       const q = (chatInput.value || "").trim();
       if (!q || chatSending) return;
       chatSending = true;
+      const epoch = chatEpoch;
+      chatRequestController = new AbortController();
       chatSend.disabled = true;
       chatReset.disabled = true;
       chatInput.value = "";
@@ -1506,12 +1535,15 @@
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: q, history: chatConversation.slice(-8) })
+          signal: chatRequestController.signal,
+          body: JSON.stringify({ question: q, history: recentChatHistory() })
         });
+        if (epoch !== chatEpoch) return;
         const contentType = res.headers.get("content-type") || "";
 
         if (!res.ok || contentType.includes("application/json")) {
           const data = await res.json().catch(() => null);
+          if (epoch !== chatEpoch) return;
           if (data?.error === "simulation_running") {
             appendChat(BOT_NAME, "Chat ist nur verfuegbar, wenn die Simulation pausiert ist.");
             return;
@@ -1531,6 +1563,7 @@
         let accumulated = "";
         while (true) {
           const { done, value } = await reader.read();
+          if (epoch !== chatEpoch) return;
           if (done) break;
           accumulated += decoder.decode(value, { stream: true });
           updateChatEntry(botEntry, accumulated);
@@ -1540,8 +1573,9 @@
         if (accumulated.trim()) chatConversation.push({ question: q, answer: accumulated.trim() });
         addEventToLog("user", "Chat-Nachricht gesendet");
       } catch (err) {
-        appendChat(BOT_NAME, "Fehler: " + err);
+        if (epoch === chatEpoch) appendChat(BOT_NAME, "Fehler: " + err);
       } finally {
+        chatRequestController = null;
         chatSending = false;
         chatSend.disabled = false;
         chatReset.disabled = false;

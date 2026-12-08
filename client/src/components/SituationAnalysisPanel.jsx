@@ -187,6 +187,20 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   const [questionMode, setQuestionMode] = useState("lage"); // "lage"|"geo"|"allgemein"
   const [modeSource, setModeSource] = useState("auto"); // "auto"|"user"
 
+  // Begrenze den Request schon im Browser, bevor der JSON-Body geparst wird.
+  const conversationHistory = useMemo(() => {
+    const history = [];
+    let remaining = 6000;
+    for (const turn of conversation.slice(-8).reverse()) {
+      const question = turn.question.slice(0, 3000);
+      const answer = turn.answer.answer.slice(0, 3000);
+      if (question.length + answer.length > remaining) break;
+      history.unshift({ question, answer });
+      remaining -= question.length + answer.length;
+    }
+    return history;
+  }, [conversation]);
+
   // Deaktiviere Button wenn Analyse läuft
   const isDisabled = loading || analysisInProgress;
 
@@ -205,7 +219,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: question.trim(), history: conversation.slice(-8).map(({ question, answer }) => ({ question, answer: answer.answer })) })
+          body: JSON.stringify({ question: question.trim(), history: conversationHistory })
         });
         if (res.ok) {
           const data = await res.json();
@@ -219,7 +233,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     }, 250);
 
     return () => { active = false; clearTimeout(timer); };
-  }, [question, modeSource, conversation]);
+  }, [question, modeSource, conversationHistory]);
 
   /**
    * Fallback: non-streaming JSON endpoint
@@ -352,7 +366,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     const trimmedQuestion = question.trim();
     // Automatische Erkennung serverseitig wiederholen, auch bei sofortigem Senden.
     const mode = modeSource === "user" ? questionMode : null;
-    const history = conversation.slice(-8).map(({ question, answer }) => ({ question, answer: answer.answer }));
+    const history = conversationHistory;
     setSubmittedQuestion(trimmedQuestion);
 
     try {
@@ -641,7 +655,7 @@ function saveDismissedSuggestions(ids) {
   }
 }
 
-export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled = true, incidentOptions = [] }) {
+export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled = true, incidentOptions = [], conversationScope = "" }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isMinimized, setIsMinimized] = useState(true);
   const [activeIconFailed, setActiveIconFailed] = useState(false);
@@ -1197,7 +1211,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                 )}
 
                 {/* Fragen-Sektion */}
-                <QuestionSection key={`${currentRole}:${selectedRole}`} role={selectedRole} analysisInProgress={analysisInProgress} />
+                <QuestionSection key={JSON.stringify([conversationScope, currentRole, selectedRole])} role={selectedRole} analysisInProgress={analysisInProgress} />
               </div>
             </div>
         </div>
