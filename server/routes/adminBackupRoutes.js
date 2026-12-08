@@ -154,7 +154,10 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   router.post("/archive-package",async(req,res)=>{
     try{
       if(!archivePackages)throw Object.assign(new Error("Archiv-Paket nicht eingerichtet"),{status:503});
-      const meta=await archivePackages.create(req.user?.id);
+      let scope;
+      try { scope=JSON.parse(req.get("X-EINFO-Operational-Scope")||"null"); } catch {}
+      if(!scope||typeof scope.id!=="string"||!Object.hasOwn(scope,"generation"))throw Object.assign(Error("Arbeitsbereich erforderlich"),{status:400});
+      const meta=await archivePackages.create(req.user?.id,scope);
       technicalLog("backup","completed",{phase:"archive",bytes:meta.bytes});
       res.json({ok:true,id:meta.id,name:meta.name,bytes:meta.bytes,sha256:meta.sha256});
     }catch(e){
