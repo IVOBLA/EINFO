@@ -53,9 +53,9 @@ const HTML_OPTIONS = {
   allowedSchemesByTag: { img: ["data"] },          // nur eingebettete Bilder, keine externen (Tracking)
   transformTags: { a: (tagName, attribs) => ({ tagName, attribs: { ...attribs, target: "_blank", rel: "noopener noreferrer" } }) },
 };
-export function cleanHtml(html) {
+export function cleanHtml(html, {limit = 500_000} = {}) {
   const out = sanitizeHtml(String(html || ""), { ...HTML_OPTIONS, allowedAttributes: { ...HTML_OPTIONS.allowedAttributes, a: ["href", "title", "target", "rel"] } });
-  return out.slice(0, 500_000);
+  return out.slice(0, limit);
 }
 export function htmlAsText(html) {
   return htmlToText(String(html || ""), { wordwrap: false, selectors: [{ selector: "a", options: { hideLinkHrefIfSameAsText: true } }, { selector: "img", format: "skip" }] }).trim();
@@ -299,9 +299,10 @@ export function createMailboxService({
       payload.set(i,a.content);
     }
     const entry={id,...meta,attachments:files,seen:meta.folder==="sent"};
-    const html=cleanHtml(body.html);
-    const safeHtml=html.replace(/<img\b[^>]*\bsrc="data:[^"]*"[^>]*>/gi,"");
-    const hasInlineImages=safeHtml!==html;
+    const html=cleanHtml(body.html,{limit:Infinity});
+    const stripped=html.replace(/<img\b[^>]*\bsrc="data:[^"]*"[^>]*>/gi,"");
+    const hasInlineImages=stripped!==html;
+    const safeHtml=stripped.slice(0,500_000);
     if(hasInlineImages)payload.set(2147483647,Buffer.from(html));
     idx.pending.set(id,{body:{text:body.text||"",html:safeHtml,hasInlineImages,
       ...(body.out?{out:{...body.out,html:safeHtml}}:{})},attachments:payload});
