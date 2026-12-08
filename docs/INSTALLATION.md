@@ -620,6 +620,23 @@ Wetterwarnungen, gemessener Niederschlag, Nowcast und Prognose als einblendbare 
 Wissen für die KI. Läuft ohne Zusatzinstallation; braucht ausgehenden Internetzugang. Alle Adressen und Datensätze
 sind in `Config-Datenbank (Modul weather)` konfigurierbar. Details: [WETTER.md](WETTER.md).
 
+### 8.9 Meldezettel-Scan (Netzwerkscanner eSCL/AirScan)
+
+Handschriftlich ausgefüllte Meldezettel werden über einen Netzwerkscanner eingelesen (Adminpanel → Eingabe & Sprache →
+Meldezettel-Scan, Bedienung in der Hilfe Meldestelle). Keine Zusatzinstallation: Bildverarbeitung, QR-Code und
+eSCL-Anbindung sind reines Node.js (npm-Pakete `jsqr`, `qrcode`, `jpeg-js`, `pngjs`); am Server läuft weder Samba
+noch FTP noch ein Mailserver, KI wird nicht benötigt.
+
+* Der Scanner muss **eSCL/AirScan** (Apple AirPrint-Scan bzw. Mopria) können und im **selben Netz** wie der ESAS-Server
+  stehen (hinter demselben Router), damit das Scannen auch ohne Internet funktioniert. ESAS ruft den Scanner unter der
+  gespeicherten Adresse auf (`http(s)://<scanner>/eSCL/...`); die Firewall des Servers braucht dafür keine Freigabe.
+* Scanner mit selbst signiertem HTTPS-Zertifikat: im Adminpanel „Zertifikat nicht prüfen“ einschalten oder die
+  http-Adresse verwenden.
+* Der Druck mit Passmarken ist optional und standardmäßig aus. Nach dem Einschalten den Vorrat an Leerformularen neu
+  drucken.
+* Gemessene Feldpositionen je Ausdruck liegen unter `scan/layouts/` (60 Tage), noch nicht übernommene Scans unter
+  `scan/inbox/` (7 Tage). Übernommene Scans liegen in der Dateiablage (Ordner „Meldezettel-Scans“).
+
 ---
 
 ## 9. Updates
@@ -879,6 +896,7 @@ In der Google Cloud Console auf die eigene Domain (HTTP-Referrer) und die Places
 | `files/.objects/` | unveränderliche referenzierte Config-Dateien |
 | `archive/operational-core/` | ZIP-Archive mit SQL-Nachweis und SHA-256 |
 | `prints/` | erzeugte Drucke |
+| `scan/` | Meldezettel-Scan: Feldpositionen gedruckter Blätter (`layouts/`), noch nicht übernommene Scans (`inbox/`) |
 | `backups/` | lokale Sicherungsartefakte und Paketmanifeste |
 | `list_filtered.json` | optionaler, ausdrücklich ausgewählter Demo-Import-Payload, keine Datenautorität |
 

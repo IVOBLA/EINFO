@@ -1515,6 +1515,25 @@ data: {"chunk": " die Situation."}
 data: {"done": true}
 ```
 
+#### Meldezettel-Scan `/api/scan` (Meldestelle)
+Nur Benutzer mit der Rolle Meldestelle (außer `GET /config`). Es wird nie ein Protokolleintrag angelegt oder geändert.
+
+| Methode und Pfad | Zweck |
+|---|---|
+| `GET /api/scan/config` | `{enabled, scanner, source, aiEnabled, canScan}` |
+| `GET /api/scan/inbox` | Scan-Eingang (`items` ohne Felddetails, `job` laufender Scan, `lastJob`) |
+| `POST /api/scan/scan` | Scan am eSCL-Scanner starten, Body `{source: "Feeder"\|"Platen"}`; läuft im Hintergrund, 409 wenn belegt |
+| `POST /api/scan/upload` | eine Seite als JPEG/PNG (Rohdaten, max. 30 MB) einlesen |
+| `GET /api/scan/inbox/:id` | Eintrag mit `prefill`, `handwritten`, `warnings`, `fields` |
+| `GET /api/scan/inbox/:id/image?name=page.png` | entzerrte Seite bzw. Ausschnitt `crops/<feld>.png` |
+| `DELETE /api/scan/inbox/:id` | verwerfen |
+| `POST /api/scan/inbox/:id/complete` | nach dem Speichern: Body `{nr}`, legt den Scan in der Dateiablage („Meldezettel-Scans“) ab |
+
+Socket-Ereignis `scan:inbox` (nur Meldestelle) bei Änderungen.
+
+`/api/admin/scanner` (Admin): `GET` Einstellungen, `PUT` speichern (Config-Modul `scanner`), `POST /test` prüft den
+gespeicherten Scanner (Modell, Einzug/Glas, Auflösungen, Status).
+
 #### POST `/api/llm/servers` (Admin)
 Ersetzt die Liste der zusätzlichen Ollama-Server und ordnet Embeddings und Aufgaben in **einem** Schritt Servern zu
 (gespeichert im Config-Modul `llmTasks`). `local` ist fest eingebaut (= `LLM_BASE_URL` des Chatbots) und steht nicht in

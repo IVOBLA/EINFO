@@ -19,7 +19,8 @@ praktischer Auswirkung.
   Stab/BAWZ, Kachelposition auf der Karte verschieben, Summen je Abschnitt
 * **Einsatzboard unabhängig vom Stab:** Board, Lagekarte und Import laufen auch nach „Einsatz beenden“ weiter
 * **Protokoll:** sortierbare Übersicht, keine doppelten Meldungen, Korrektur durch die Meldestelle bis zum ersten
-  Druck, Betreff und automatische Anmerkungen für das Geschäftsbuch, interne Meldungen
+  Druck, Betreff und automatische Anmerkungen für das Geschäftsbuch, interne Meldungen, handschriftliche
+  Meldezettel einscannen
 * **Neu: Protokolle (Button P):** Geschäftsbuch nach E-31, Einsatztagebuch (S3) mit Vorschlagseingang,
   Meldungshistorie – jeweils als CSV und Excel
 * **Spracheingabe und Textunterstützung:** Diktat, Audiodateien, Textbausteine, österreichische Wortvorschläge
@@ -127,6 +128,16 @@ praktischer Auswirkung.
   Protokolleintrag.
 * Direkt von einer Stabsstelle per E-Mail kommunizierte Meldungen tragen „Durch <Stelle> direkt kommuniziert“
   (mit Datum/Uhrzeit) statt einer LtStb-Bestätigung.
+
+### Meldezettel einscannen
+
+* *Neu:* Handschriftlich ausgefüllte Meldezettel lassen sich über den Netzwerkscanner einlesen (**Scan-Eingang** der
+  Meldestelle). Ein ausgefülltes Leerformular wird zu einem Entwurf für einen neuen Eintrag; handschriftliche
+  Ergänzungen auf einer gedruckten Meldung (Rückmeldung, Maßnahmen, Erledigt, ergeht an) werden dieser Meldung
+  zugeordnet. Angekreuzte Felder werden übernommen, Handschrift wird als Ausschnitt zum Abtippen angezeigt;
+  übernommen wird erst mit „Speichern“. Der Scan wird danach in der Dateiablage abgelegt.
+* *Neu:* Der Druck mit Passmarken und QR-Code (Voraussetzung für das Einscannen) ist im Adminpanel getrennt für das
+  Leerformular und für Meldungsausdrucke einschaltbar; ausgeschaltet bleibt der Ausdruck wie bisher.
 
 ## 6. Geschäftsbuch und Einsatztagebuch
 

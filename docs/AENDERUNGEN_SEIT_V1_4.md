@@ -3,7 +3,7 @@
 Stichtag 07.12.2026. Ausgewertet wurden alle in `main` gemergten Pull Requests #788–#959 (Stand Commit 6e942aa)
 sowie der offene Dokumentations-PR #960. Vergleichsbasis ist der Stand des Übungslaufs mit ESAS v1.4
 (17.–20.11.2026, vor #788). Versionskennungen: ESASV1.5/1.6 (01.12.), ESASV1.7 (#929), ESASV1.8 (#939),
-danach Folgestand. Datenbankschema aktuell Core v22 · Config v35 · Geo v1.
+danach Folgestand. Datenbankschema aktuell Core v22 · Config v36 · Geo v1.
 
 Die Versionsübersicht für Anwender steht in
 `docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md`. Sie enthält nur fachliche Änderungen;
@@ -17,7 +17,7 @@ sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 | Einsatzboard | #855, #858–#860, #926–#930, #932, #952 | Hilfe.md |
 | Fahrzeuge, Feuerwehren, Mannschaften | #828 (Alarmierung), #856, #857, #926, #932 | Hilfe.md, Hilfe_Admin.md (Stammdaten) |
 | Aufgabenboard | #802, #809, #893, #918, #933, #952 | Hilfe_Aufgabenboard.md |
-| Meldestelle und Protokoll | #794, #796–#802, #845, #911, #913, #931 | Hilfe_Meldestelle.md |
+| Meldestelle und Protokoll | #794, #796–#802, #845, #911, #913, #931, #967 (Meldezettel-Scan) | Hilfe_Meldestelle.md, Hilfe_Admin.md, INSTALLATION.md |
 | Geschäftsbuch und Einsatztagebuch | #913–#924, #933, #950, #956 | Hilfe_Protokolle.md (neu), Hilfe_Meldestelle.md |
 | Lagekarte | #789, #790, #851–#854, #856, #858, #886, #934 | Hilfe.md |
 | Wetter und Pegel | #872–#875, #880–#885, #956 | Hilfe.md, Hilfe_Aufgabenboard.md, Hilfe_Admin.md, WETTER.md, PEGEL.md, ETB-WETTER-PEGEL.md |

@@ -1,0 +1,151 @@
+// Meldezettel-Scan: Blätter wie beim Druck rendern, „von Hand“ ausfüllen, als 300-dpi-Bild aufnehmen
+// (auch gedreht und leicht schief) und wieder einlesen.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import puppeteer from "puppeteer";
+import { sheetHtml } from "../utils/protocolSheetHtml.mjs";
+import { createScanSheet, measureScanSheets, PRINT_CONTENT_WIDTH_PX } from "../services/scan/scanSheets.mjs";
+import { recognizeScan } from "../services/scan/recognize.mjs";
+import { decodeImage, encodePng, rotate, homography, warpRect } from "../services/scan/imageOps.mjs";
+import { parseScanPayload, encodeScanPayload } from "../utils/scanForm.mjs";
+
+let browser = null;
+const skip = { skip: false };
+before(async () => {
+  try {
+    browser = await puppeteer.launch({ headless: true, args: ["--no-sandbox"], executablePath: process.env.SCAN_TEST_CHROME || process.env.PUPPETEER_EXECUTABLE_PATH || undefined });
+  } catch (err) {
+    skip.skip = `Kein Browser für Puppeteer: ${err.message}`;
+  }
+});
+after(async () => { await browser?.close(); });
+
+const memoryStore = () => {
+  const map = new Map();
+  return { map, save: async (l) => { map.set(l.sheetId, l); }, prune: async () => 0 };
+};
+
+// Handschrift simulieren: Text in Handschrift-ähnlicher Schrift, Kreuze als zwei Striche
+async function writeByHand(page, texts, crosses) {
+  await page.evaluate((texts, crosses) => {
+    for (const [key, value] of Object.entries(texts)) {
+      const el = document.querySelector(`[data-scan="${key}"]`);
+      const span = document.createElement("span");
+      span.textContent = value;
+      span.style.cssText = "font:italic 15px 'Comic Sans MS',cursive;color:#1a237e;";
+      el.appendChild(span);
+    }
+    for (const key of crosses) {
+      const el = document.querySelector(`[data-scan="${key}"]`);
+      el.style.overflow = "visible";
+      el.insertAdjacentHTML("beforeend",
+        `<svg viewBox="0 0 10 10" style="position:absolute;left:-1px;top:-1px;width:calc(100% + 2px);height:calc(100% + 2px)">
+         <path d="M1 1 L9 9 M9 1 L1 9" stroke="#111" stroke-width="1.6"/></svg>`);
+    }
+  }, texts, crosses);
+}
+
+// A4-Seite mit 6 mm Rand wie im PDF, als 300-dpi-Bild
+async function renderSheet(item, nr, recipient, scanKind) {
+  const page = await browser.newPage();
+  const sheet = await createScanSheet({ kind: scanKind, nr: scanKind === "entry" ? nr : null });
+  await page.setViewport({ width: PRINT_CONTENT_WIDTH_PX, height: 1077, deviceScaleFactor: 1 });
+  await page.setContent(sheetHtml(item, recipient, scanKind === "blank" ? "blank" : nr, sheet), { waitUntil: "load" });
+  const store = memoryStore();
+  const [layout] = await measureScanSheets(page, [sheet], { item, recipients: [recipient], store });
+  return { page, layout, sheet };
+}
+
+async function photograph(page) {
+  const a4 = { w: Math.round((210 / 25.4) * 96), h: Math.round((297 / 25.4) * 96) };
+  const margin = Math.round((6 / 25.4) * 96);
+  await page.evaluate((m) => { document.body.style.margin = `${m}px`; }, margin);
+  await page.setViewport({ width: a4.w, height: a4.h, deviceScaleFactor: 300 / 96 });
+  return Buffer.from(await page.screenshot({ type: "png", clip: { x: 0, y: 0, width: a4.w, height: a4.h } }));
+}
+
+// leicht schief eingezogenes Blatt (Drehung um wenige Grad um die Bildmitte)
+function skew(img, degrees) {
+  const a = (degrees * Math.PI) / 180, cx = img.w / 2, cy = img.h / 2;
+  const pts = [[0, 0], [img.w, 0], [img.w, img.h], [0, img.h]];
+  const rot = pts.map(([x, y]) => [cx + (x - cx) * Math.cos(a) - (y - cy) * Math.sin(a), cy + (x - cx) * Math.sin(a) + (y - cy) * Math.cos(a)]);
+  const H = homography(pts, rot);
+  return warpRect(img, H, [0, 0, img.w, img.h], 1);
+}
+
+test("QR-Inhalt: Leerformular und gedruckte Meldung", () => {
+  assert.deepEqual(parseScanPayload(encodeScanPayload({ kind: "blank", sheetId: "abcdefghijkl" })), { kind: "blank", nr: null, sheetId: "abcdefghijkl" });
+  assert.deepEqual(parseScanPayload(encodeScanPayload({ kind: "entry", nr: 42, sheetId: "abcdefghijkl" })), { kind: "entry", nr: 42, sheetId: "abcdefghijkl" });
+  for (const bad of ["", "EINFO-MZ1|E|0|abcdefghijkl", "EINFO-MZ1|B|5|abcdefghijkl", "EINFO-MZ1|E|5|kurz", "fremd|E|5|abcdefghijkl", null])
+    assert.equal(parseScanPayload(bad), null, String(bad));
+});
+
+test("Fall A: ausgefülltes Leerformular – Ankreuzfelder und Handschrift, auch kopfüber und schief", skip, async (t) => {
+  if (skip.skip) return t.skip(skip.skip);
+  const { page, layout } = await renderSheet({ infoTyp: "__blank__" }, null, "", "blank");
+  assert.equal(layout.scannable, true, "Leerformular passt auf eine Seite");
+  await writeByHand(page, { datum: "08.12.2026", zeit: "10:15", information: "Keller in der Bahnhofstraße 7 überflutet", anvon: "FF Feldkirchen" },
+    ["typ.Auftrag", "richtung.ein", "ergehtAn.S3", "m1.done"]);
+  const png = await photograph(page);
+  await page.close();
+  const loadLayout = async (p) => (p.sheetId === layout.sheetId ? layout : null);
+
+  const variants = {
+    normal: png,
+    kopfueber: encodePng(rotate(decodeImage(png), 2)),
+    schief: encodePng(skew(decodeImage(png), 1.5)),
+  };
+  for (const [name, buf] of Object.entries(variants)) {
+    const r = await recognizeScan(buf, { loadLayout });
+    assert.equal(r.payload.kind, "blank", name);
+    assert.equal(r.fields["typ.Auftrag"].checked, true, `${name}: Auftrag`);
+    assert.equal(r.fields["typ.Information"].checked, false, `${name}: Information`);
+    assert.equal(r.fields["typ.Lagemeldung"].checked, false, `${name}: Lagemeldung`);
+    assert.equal(r.fields["richtung.ein"].checked, true, `${name}: Eingang`);
+    assert.equal(r.fields["richtung.aus"].checked, false, `${name}: Ausgang`);
+    assert.equal(r.fields["ergehtAn.S3"].checked, true, `${name}: S3`);
+    assert.equal(r.fields["ergehtAn.S2"].checked, false, `${name}: S2`);
+    assert.equal(r.fields["m1.done"].checked, true, `${name}: erledigt 2`);
+    assert.equal(r.fields["m0.done"].checked, false, `${name}: erledigt 1`);
+    for (const key of ["datum", "zeit", "information", "anvon"]) assert.equal(r.fields[key].ink, true, `${name}: ${key} beschrieben`);
+    for (const key of ["kanal", "rueckmeldung1", "ergehtAnText", "m0.massnahme"]) assert.equal(r.fields[key].ink, false, `${name}: ${key} leer`);
+    assert.ok(r.fields.information.crop.length > 1000, "Ausschnitt als PNG");
+    if (name === "kopfueber") assert.equal(r.rotation, 180);
+  }
+});
+
+test("Fall B: gedruckte Meldung – nur handschriftliche Ergänzungen in leeren Feldern", skip, async (t) => {
+  if (skip.skip) return t.skip(skip.skip);
+  const item = {
+    id: "e-17", revision: 3, datum: "08.12.2026", zeit: "09:40", infoTyp: "Auftrag", anvon: "Von: S3", information: "Sandsäcke zur Tiebelbrücke",
+    uebermittlungsart: { kanalNr: "Funk", ein: false, aus: true }, ergehtAn: ["S2", "S4"], massnahmen: [{ massnahme: "Transport", verantwortlich: "S4", done: false }],
+  };
+  const { page, layout } = await renderSheet(item, 17, "S4", "entry");
+  assert.equal(layout.nr, 17);
+  assert.equal(layout.entryId, "e-17", "Identität der Meldung wird mit dem Blatt gespeichert");
+  assert.equal(layout.fields.information.empty, false);
+  assert.equal(layout.fields.rueckmeldung1.empty, true);
+  assert.equal(layout.fields["ergehtAn.S2"].checked, true);
+  await writeByHand(page, { rueckmeldung1: "200 Stück geliefert 10:05", "m1.massnahme": "Nachschub anfordern" }, ["m0.done", "ergehtAn.S1"]);
+  const png = await photograph(page);
+  await page.close();
+  const r = await recognizeScan(png, { loadLayout: async (p) => (p.sheetId === layout.sheetId ? layout : null) });
+  assert.deepEqual([r.payload.kind, r.payload.nr], ["entry", 17]);
+  assert.equal(r.fields.rueckmeldung1.ink, true);
+  assert.equal(r.fields.rueckmeldung1.empty, true);
+  assert.equal(r.fields["m1.massnahme"].ink, true);
+  assert.equal(r.fields["m0.done"].checked, true);
+  assert.equal(r.fields["ergehtAn.S1"].checked, true);
+  assert.equal(r.fields["ergehtAn.S2"].printedChecked, true, "gedruckt angekreuzt");
+  assert.equal(r.fields.information.empty, false, "gedruckter Text ist keine Ergänzung");
+});
+
+test("Unbekanntes Blatt und Seite ohne Passmarken werden verständlich abgelehnt", skip, async (t) => {
+  if (skip.skip) return t.skip(skip.skip);
+  const { page } = await renderSheet({ infoTyp: "__blank__" }, null, "", "blank");
+  const png = await photograph(page);
+  await page.close();
+  await assert.rejects(recognizeScan(png, { loadLayout: async () => null }), { code: "NO_LAYOUT" });
+  const blankPage = encodePng({ w: 800, h: 1100, data: new Uint8Array(800 * 1100).fill(255) });
+  await assert.rejects(recognizeScan(blankPage, { loadLayout: async () => null }), { code: "NO_MARKS" });
+});

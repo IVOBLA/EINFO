@@ -331,6 +331,10 @@ export function migrationsForRole(role) {
     version:35, description:"Regional ETB default hysteresis",
     async up(client){await client.query(await readFile(new URL("./migrations/config-035.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:36, description:"Meldezettel scan defaults",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-036.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

@@ -14,6 +14,7 @@ import WebSearchAdminPanel from "../components/WebSearchAdminPanel.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
 import SpeechAdminPanel from "../components/SpeechAdminPanel.jsx";
+import ScannerAdminPanel from "../components/ScannerAdminPanel.jsx";
 import TextInputAdminPanel from "../components/TextInputAdminPanel.jsx";
 import ThesaurusAdminPanel from "../components/ThesaurusAdminPanel.jsx";
 import EtbRulesAdminPanel from "../components/EtbRulesAdminPanel.jsx";
@@ -43,7 +44,7 @@ const ADMIN_AREAS = [
   { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
   { id: "email", icon: "✉️", label: "E-Mail", sections: [
     ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["mail-rules","Auswerteregeln"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
-  { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"]] },
+  { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"], ["scanner", "Meldezettel-Scan"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
     ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"]] },
@@ -2754,6 +2755,7 @@ export default function User_AdminPanel() {
             <>
               <div id={sectionDomId("speech")} className="scroll-mt-20"><SpeechAdminPanel locked={locked} /></div>
               <div id={sectionDomId("textinput")} className="scroll-mt-20"><TextInputAdminPanel locked={locked} /><ThesaurusAdminPanel locked={locked} /></div>
+              <div id={sectionDomId("scanner")} className="scroll-mt-20"><ScannerAdminPanel locked={locked} /></div>
             </>
           )}
 

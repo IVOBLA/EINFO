@@ -8,6 +8,8 @@ import useOnlineRoles from "../hooks/useOnlineRoles.js";
 import useSimulationStatus from "../hooks/useSimulationStatus.js";
 import SimulationActiveIcon from "../components/SimulationActiveIcon.jsx";
 import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
+import ScanReferencePanel from "../components/scan/ScanReferencePanel.jsx";
+import { getScanItem, completeScan } from "../utils/scanApi.js";
 import {
   getLastChangeInfo,
   resolveSeenStorageKey,
@@ -240,6 +242,7 @@ export default function ProtokollPage({
   onRequestClose = null,
   onSaveNew = null,
   onSaved = null,
+  scanId = null,
 }) {
 
   const { user } = useUserAuth() || {};
@@ -393,6 +396,40 @@ export default function ProtokollPage({
     toastTimer.current = setTimeout(() => setToast(null), ms);
   };
 
+  // ---- Meldezettel-Scan (Scan-Eingang) ----------------------------------------
+  // Vorschlag aus dem Scan: Fall A (Leerformular) befüllt das neue Formular, Fall B ergänzt die geladene Meldung.
+  // Gespeichert wird ausschließlich über das normale Speichern; danach wird der Scan abgelegt.
+  const [scanItem, setScanItem] = useState(null);
+  const [scanApplied, setScanApplied] = useState([]);
+  const scanIdRef = useRef(scanId);
+  const scanAppliedRef = useRef(false);
+  useEffect(() => {
+    scanIdRef.current = scanId;
+    scanAppliedRef.current = false;
+    setScanItem(null);
+    setScanApplied([]);
+    if (!scanId) return undefined;
+    let alive = true;
+    getScanItem(scanId).then((item) => {
+      if (!alive) return;
+      if (item.status !== "ready") { scanIdRef.current = null; showToast("error", "Dieser Scan ist nicht auswertbar.", 4000); return; }
+      if (item.savedNr) {
+        scanIdRef.current = null;
+        showToast("error", `Dieser Scan wurde bereits als Meldung NR ${item.savedNr} gespeichert – im Scan-Eingang „Erneut ablegen“.`, 6000);
+        return;
+      }
+      if (item.kind === "entry" && Number(item.nr) !== Number(editNr)) {
+        scanIdRef.current = null; showToast("error", `Der Scan gehört zu Meldung NR ${item.nr}.`, 5000); return;
+      }
+      setScanItem(item);
+    }).catch((e) => {
+      if (!alive) return;
+      scanIdRef.current = null;
+      showToast("error", `Scan nicht verfügbar: ${e.message}`, 5000);
+    });
+    return () => { alive = false; };
+  }, [scanId, editNr]);
+
   useEffect(() => {
     if (mode !== "create" || taskOverrideActive) {
       if (mode !== "create" && !taskOverrideActive) {
@@ -544,6 +581,38 @@ export default function ProtokollPage({
 
   // ---- Formular-State + Helper ----------------------------------------------
   const [form, setForm] = useState(initialForm());
+
+  // ---- Meldezettel-Scan: Vorschlag ins Formular übernehmen (einmalig) ---------
+  useEffect(() => {
+    const prefill = scanItem?.prefill;
+    if (!prefill || scanAppliedRef.current) return;
+    if (prefill.kind === "blank" && isEditMode) return;
+    if (prefill.kind === "entry" && (!isEditMode || !serverItem)) return; // erst nach dem Laden der Meldung ergänzen
+    scanAppliedRef.current = true;
+    const applied = [];
+    setForm((prev) => {
+      const next = structuredClone(prev);
+      const massnahmen = Array.isArray(next.massnahmen) ? next.massnahmen : [];
+      if (prefill.kind === "blank") {
+        if (prefill.infoTyp) { next.infoTyp = prefill.infoTyp; applied.push(`Typ ${prefill.infoTyp}`); }
+        if (prefill.richtung) {
+          next.uebermittlungsart = { ...(next.uebermittlungsart || {}), richtung: prefill.richtung };
+          applied.push(prefill.richtung === "ein" ? "Eingang" : "Ausgang");
+        }
+        if (prefill.ergehtAn?.length) { next.ergehtAn = [...prefill.ergehtAn]; applied.push(`ergeht an ${prefill.ergehtAn.join(", ")}`); }
+      } else {
+        const roles = new Set(Array.isArray(next.ergehtAn) ? next.ergehtAn : []);
+        const added = (prefill.ergehtAnAdd || []).filter((r) => !roles.has(r));
+        if (added.length) { next.ergehtAn = [...roles, ...added]; applied.push(`ergeht an + ${added.join(", ")}`); }
+      }
+      const done = (prefill.doneRows || []).filter((i) => massnahmen[i] && !massnahmen[i].done);
+      for (const i of done) massnahmen[i] = { ...massnahmen[i], done: true };
+      if (done.length) applied.push(`erledigt: Zeile ${done.map((i) => i + 1).join(", ")}`);
+      next.massnahmen = massnahmen;
+      return next;
+    });
+    setScanApplied(applied);
+  }, [scanItem, serverItem, isEditMode]);
 
   // ---- S2 auto-fill for incoming Lage (create mode only) --------------------
   useEffect(() => {
@@ -1384,7 +1453,22 @@ const startPdfPrint = (fileUrl) => {
   };
 
   // ---- Speichern (FormData + State-Merge) ----
+  // Nach erfolgreichem Speichern: eingescannten Meldezettel in der Dateiablage ablegen (Scan-Eingang leeren)
   const saveCore = async () => {
+    const savedNr = await saveCoreInner();
+    const pendingScan = scanIdRef.current;
+    if (savedNr && pendingScan) {
+      scanIdRef.current = null;
+      try {
+        await completeScan(pendingScan, Number(savedNr));
+        showToast("success", "Meldezettel-Scan in der Dateiablage abgelegt.", 3000);
+      } catch (e) {
+        showToast("error", `Gespeichert – Scan konnte nicht abgelegt werden: ${e.message}`, 6000);
+      }
+    }
+    return savedNr;
+  };
+  const saveCoreInner = async () => {
     if (!canModify) return nr;
     const fd = formRef.current ? new FormData(formRef.current) : null;
     const snapshot = structuredClone(form);
@@ -1890,6 +1974,8 @@ const startPdfPrint = (fileUrl) => {
           @page { size: A4; margin: 12mm; }
         }
       `}</style>
+
+      {scanItem && <ScanReferencePanel item={scanItem} applied={scanApplied} />}
 
       {/* Formular */}
       <form ref={formRef} onKeyDown={onFormKeyDown} onSubmit={onSubmit} className="bg-white border-2 rounded-b-xl overflow-hidden shadow">

@@ -884,7 +884,7 @@ Bedienelemente:
 
 ## Eingabe & Sprache
 
-Abschnitte: Spracheingabe, Texteingabe.
+Abschnitte: Spracheingabe, Texteingabe, Meldezettel-Scan.
 
 ### Spracheingabe (Browser lokal / Whisper)
 
@@ -985,6 +985,41 @@ Bedienelemente:
 | Langtext | Text, der für das Kürzel eingesetzt wird. | – |
 | Textbaustein entfernen | Entfernt den Textbaustein. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Textbaustein hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+
+### Meldezettel-Scan
+
+**Zweck:** Handschriftlich ausgefüllte Meldezettel einlesen: ein ausgefülltes Leerformular wird zu einem Entwurf für einen neuen Protokolleintrag (Fall A), handschriftliche Ergänzungen auf einer gedruckten Meldung werden dieser Meldung zugeordnet (Fall B).
+
+**Funktionsweise:** Mit eingeschaltetem Druck erhalten Leerformular bzw. Meldungsausdrucke vier Passmarken und einen QR-Code; ESAS merkt sich je Blatt die Lage aller Felder. Die Meldestelle startet im Scan-Eingang den Scan am Netzwerkscanner (eSCL/AirScan – ESAS holt die Seiten selbst ab) oder lädt ein Bild hoch. ESAS richtet jede Seite über die Passmarken aus (auch kopfüber oder schief eingezogen), liest den QR-Code, wertet die Ankreuzfelder aus und schneidet die beschriebenen Textfelder als Bild aus. Beim Öffnen ist das Protokollformular vorbefüllt, die Handschrift steht als Ausschnitt darüber. Nach dem Speichern wird der Scan in der Dateiablage unter „Meldezettel-Scans“ abgelegt.
+
+**Voraussetzungen:** Netzwerkscanner mit eSCL/AirScan im selben Netz wie der ESAS-Server; Ausdrucke mit Passmarken (Druckeinstellung hier). Ohne Scanner ist nur das Hochladen von Bildern (JPEG/PNG) möglich. Keine KI nötig. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** 1. Scanner-Adresse eintragen, Quelle/Auflösung wählen, speichern und „Verbindung testen“. 2. Druck mit Passmarken für Leerformular und/oder gedruckte Meldungen einschalten und das Leerformular neu drucken (Vorrat tauschen). 3. Scan-Eingang aktivieren. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+
+**Auswirkungen:** Ausdrucke mit Passmarken haben oben und unten je zwei schwarze Quadrate und oben rechts einen QR-Code; das Informationsfeld ist etwas niedriger. Die Meldestelle sieht in der Meldungsübersicht die Schaltfläche „Scan-Eingang“. Es wird nie automatisch ein Protokolleintrag angelegt oder geändert – übernommen wird erst mit „Speichern“ im Formular, mit allen üblichen Regeln (Pflichtfelder, Sperre nach Druck/Bestätigung).
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Eingelesene, noch nicht übernommene Seiten gehören zum aktuellen Arbeitsbereich und werden nach Initialsetup bzw. Stabsstart sowie nach 7 Tagen entfernt. Es kann immer nur ein Scan gleichzeitig laufen.
+
+**Empfehlungen:** 300 dpi und Graustufen. Leerformular-Vorrat nach dem Einschalten neu drucken. Zettel nicht knicken und Passmarken/QR-Code nicht beschriften. Für Fall B möglichst kurze Meldungstexte – Blätter, die länger als eine Seite sind, können nicht eingelesen werden.
+
+**Fehlerbehebung:** „Passmarken nicht gefunden“: Blatt ohne Passmarken gedruckt oder Ecken abgeschnitten/verdeckt. „QR-Code nicht lesbar“: Blatt gerade einlegen, höhere Auflösung. „Blatt unbekannt“: Ausdruck älter als 60 Tage oder von einem anderen Server – Meldung neu drucken. „Zertifikat wird nicht anerkannt“: „Zertifikat nicht prüfen“ einschalten oder http verwenden. „Scanner ist beschäftigt“: am Gerät laufende Aufträge beenden.
+
+**Sicherheit:** Scans enthalten Einsatzdaten: sie liegen bis zur Übernahme im Scan-Eingang (nur Meldestelle) und danach in der Dateiablage mit deren Zugriffsrechten. Der Scanner wird nur unter der gespeicherten Adresse angesprochen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Scan-Eingang aktivieren | Zeigt der Meldestelle in der Meldungsübersicht die Schaltfläche „Scan-Eingang“. Dort werden Meldezettel am Netzwerkscanner eingelesen oder als Bild hochgeladen. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: aus; Im Betrieb: Nur die Meldestelle kann scannen und übernehmen. Es wird nie automatisch ein Protokolleintrag angelegt |
+| Passmarken auf dem Leerformular | Druckt auf dem leeren Meldungsformular vier Passmarken und einen QR-Code. Nur solche Blätter können eingelesen werden; beim Einlesen entsteht ein Entwurf für einen neuen Eintrag. Das Informationsfeld wird dafür etwas niedriger. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: aus; Im Betrieb: Wirkt ab dem nächsten Druck des Leerformulars. Bereits gedruckte Leerformulare ohne Passmarken können nicht eingelesen werden |
+| Passmarken auf gedruckten Meldungen | Druckt auf jedem Meldungsausdruck Passmarken und einen QR-Code mit Protokollnummer und Blatt. Handschriftliche Ergänzungen (Rückmeldung, Maßnahmen, Erledigt, ergeht an) werden beim Einlesen der Meldung zugeordnet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: aus; Im Betrieb: Wirkt ab dem nächsten Druck. Meldungen, deren Blatt länger als eine Seite ist, können nicht eingelesen werden |
+| Adresse des Scanners | Adresse des Netzwerkscanners mit eSCL/AirScan, z. B. http://192.168.1.30 oder https://192.168.1.30. Nur http(s), ohne Benutzername/Passwort. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: http(s)://host[:port]; **Achtung:** Der Scanner muss im selben Netz wie der ESAS-Server stehen, damit das Scannen auch ohne Internet funktioniert |
+| Zertifikat nicht prüfen | Viele Scanner bieten HTTPS nur mit selbst signiertem Zertifikat an. Mit Häkchen wird das Zertifikat nicht geprüft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: aus; **Achtung:** Nur im eigenen, geschützten Netz verwenden |
+| Quelle | Vorgabe für den Scan: Einzug (mehrere Blätter in einem Durchgang) oder Glas (ein Blatt). Die Meldestelle kann die Quelle je Scan ändern. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Einzug |
+| Auflösung | Scanauflösung. 300 dpi liest kleine Ankreuzfelder und Handschrift sicherer, 200 dpi ist schneller. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 200 oder 300 dpi; Standard: 300 dpi |
+| Farbe | Graustufen genügen für die Auswertung und sind schneller; Farbe nur, wenn der Scanner keine Graustufen kann. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Graustufen |
+| Zeitlimit | Längste Dauer eines Scanauftrags (alle Blätter des Einzugs). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 30–600 s; Standard: 120 s |
+| Verbindung testen | Fragt beim gespeicherten Scanner Modell, Einzug/Glas, Auflösungen und Status ab. Wirkt sofort beim Klick, ohne „Speichern“. | Im Betrieb: Ändert keine Daten, startet keinen Scan; Deaktiviert, wenn keine Adresse gespeichert ist, die Adresse geändert und noch nicht gespeichert wurde oder gerade getestet wird |
 
 ## KI & Chatbot
 

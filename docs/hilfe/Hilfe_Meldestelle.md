@@ -49,6 +49,7 @@ die zuletzt geladenen Einträge bleiben sichtbar.
 |---|---|
 | Suche | Sucht in Nr., Datum, Zeit, Von, Meldetext, Meldungstyp, Kanal, Richtung, Empfängern, Rolle und Maßnahmen. |
 | + Eintrag anlegen | Neuen Eintrag anlegen (ausgegraut ohne Berechtigung bzw. für S3, solange LtStb angemeldet ist). |
+| Scan-Eingang | Nur Meldestelle, nur wenn der Meldezettel-Scan eingeschaltet ist: eingelesene Meldezettel (Zahl = noch nicht übernommene Seiten, ⟳ = Scan läuft). Siehe „Meldezettel einscannen“. |
 
 Die Protokolleinträge als Datei (Geschäftsbuch, Meldungshistorie, jeweils CSV und Excel) gibt es auf dem Schirm
 **Protokolle** (Button **P**, siehe Hilfe Protokolle).
@@ -226,6 +227,49 @@ Mit **Ins Protokoll** im Postfach (Button **@**) wird eine E-Mail als Eingang od
 dabei ins Protokoll, gilt sie als **„Durch \<Rolle\> direkt kommuniziert“** – eine Bestätigung durch den LtStb ist
 dann nicht nötig. Der Vermerk steht im Formular und beim Darüberfahren über die Protokollnummer.
 
+## Meldezettel einscannen
+
+Handschriftlich ausgefüllte Meldezettel können über den Netzwerkscanner eingelesen werden. Voraussetzung: der
+Administrator hat den **Meldezettel-Scan** eingeschaltet (Adminpanel → Eingabe & Sprache → Meldezettel-Scan) und die
+Blätter wurden **mit Passmarken** gedruckt – vier schwarze Quadrate in den Ecken und ein QR-Code oben rechts.
+Blätter ohne Passmarken können nicht eingelesen werden.
+
+| Blatt | Ergebnis beim Einlesen |
+|---|---|
+| **Leerformular** (handschriftlich ausgefüllt) | Entwurf für einen **neuen Eintrag** |
+| **Gedruckte Meldung** mit handschriftlichen Ergänzungen | **Ergänzung** genau dieser Meldung (Protokollnummer und Blatt aus dem QR-Code) |
+
+**Ablauf (nur Meldestelle):**
+
+1. In der Meldungsübersicht **Scan-Eingang** öffnen.
+2. Zettel in den Einzug legen (oder auf das Glas), Quelle wählen und **Meldezettel scannen** drücken. Die Seiten
+   erscheinen nacheinander in der Liste. Ersatzweise mit **Bild hochladen** ein Foto oder einen Scan (JPEG/PNG) einlesen.
+3. **Öffnen** zeigt das normale Formular, darüber den eingescannten Zettel:
+   * angekreuzte Felder sind schon gesetzt – beim Leerformular **Typ**, **Richtung**, **ergeht an** und **erledigt**,
+     bei gedruckten Meldungen nur neu angekreuzte **ergeht an** und **erledigt**;
+   * beschriebene Felder stehen als **Handschrift-Ausschnitt** über dem Formular und werden abgetippt;
+   * **Hinweise** (z. B. „Kein Typ angekreuzt“, „Meldung wurde nach dem Druck geändert“) bitte beachten.
+4. Alles mit dem Zettel vergleichen und **Speichern**. Erst damit wird übernommen – mit allen üblichen Regeln
+   (Pflichtfelder, Sperre nach Druck oder Bestätigung). Danach liegt der Scan in der **Dateiablage** im Ordner
+   **„Meldezettel-Scans“** („Meldung \<Nr\> Scan \<Datum Uhrzeit\>“) und verschwindet aus dem Scan-Eingang.
+   Kann der Scan nicht abgelegt werden (z. B. fehlende Schreibrechte im Ordner), bleibt er mit „Gespeichert als
+   Meldung NR …“ im Scan-Eingang – dort **Erneut ablegen** (es entsteht kein zweiter Eintrag).
+5. Nicht benötigte Seiten mit **Verwerfen** entfernen.
+
+**Gut zu wissen:**
+
+* Bei gedruckten Meldungen zählen nur Felder, die beim Druck **leer** waren (Rückmeldung 1, Externer Empfänger,
+  Maßnahmen, Verantwortlich). Änderungen an Datum, Uhrzeit, Von, Kanal, Information, Typ oder Richtung werden nicht
+  übernommen, sondern als Hinweis angezeigt.
+* Schief oder kopfüber eingezogene Blätter werden automatisch ausgerichtet.
+* Nicht auswertbare Seiten bleiben mit Begründung in der Liste (z. B. „Passmarken nicht gefunden“, „QR-Code nicht
+  lesbar“) – Blatt gerade einlegen und erneut scannen.
+* Es kann immer nur ein Scan gleichzeitig laufen. Nicht übernommene Seiten werden nach 7 Tagen sowie beim
+  Initialsetup bzw. Start eines neuen Stabs entfernt.
+* Meldungen, deren Blatt länger als eine Seite ist, können nicht eingelesen werden.
+* Ein Ausdruck aus einem früheren Arbeitsbereich wird nicht einer Meldung mit zufällig gleicher Nummer zugeordnet
+  („gehört zu einer Meldung aus einem früheren Arbeitsbereich“).
+
 ## Bestätigung
 
 Einträge können von berechtigten Rollen bestätigt werden (Feld **bestätigt:** unten im Formular). Die Bestätigung wird
@@ -300,7 +344,7 @@ Meldungsformular dem Archiv beiliegt!“
 |---|---|
 | MS | **Drucken** – Mehrkopien-Druck, erst nach „Erledigt“ möglich (danach erneut druckbar). |
 | alle anderen | **Drucken (1 Kopie)** – eine einzelne Kopie, auch vor dem Abschluss (mit Sicherheitsabfrage). |
-| Admin | zusätzlich **Leer drucken** – leeres Meldungsformular zum handschriftlichen Ausfüllen. |
+| Admin | zusätzlich **Leer drucken** – leeres Meldungsformular zum handschriftlichen Ausfüllen (mit Passmarken, wenn im Adminpanel eingestellt). |
 
 **Anzahl der Kopien beim Mehrkopien-Druck** (vom Administrator eingestellt, Adminpanel → Protokoll & Druck →
 Druckanzahl):
@@ -311,6 +355,9 @@ Druckanzahl):
 
 **Wichtig:** Bestätigungspflichtige ausgehende Meldungen kann die Meldestelle erst nach der Bestätigung (digital oder
 manuell beim Erledigen) drucken.
+
+Ist im Adminpanel der Druck mit Passmarken eingeschaltet, tragen die Blätter vier schwarze Quadrate und einen QR-Code
+(für das Einscannen, siehe „Meldezettel einscannen“); das Feld „Information/Auftrag“ ist dann etwas niedriger.
 
 Ist ein automatischer Druck eingerichtet (Sammeldruck als PDF oder Zeilendruck auf einem Nadeldrucker), druckt der
 Server neue Meldungen zusätzlich selbstständig aus.

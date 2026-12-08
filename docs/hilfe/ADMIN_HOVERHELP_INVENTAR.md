@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 482 |
-| davon mit Hoverhelp | 482 (100 %) |
-| Hilfetexte (Controls) | 489 |
-| Panels mit ausführlicher Hilfe | 60 |
+| Bedienelemente im Adminpanel | 492 |
+| davon mit Hoverhelp | 492 (100 %) |
+| Hilfetexte (Controls) | 499 |
+| Panels mit ausführlicher Hilfe | 61 |
 
 ## Panels
 
@@ -38,6 +38,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `smtp` | E-Mail / SMTP (Systemmails) | 10 |
 | `mailsched` | Zeitgesteuerter Mailversand | 13 |
 | `speech` | Spracheingabe (Browser lokal / Whisper) | 18 |
+| `scanner` | Meldezettel-Scan | 10 |
 | `textinput` | Texteingabe (Wortvorschläge / Rechtschreibung) | 3 |
 | `thesaurus` | Textbausteine (Thesaurus) | 4 |
 | `chatbot` | Chatbot & Worker | 5 |
@@ -513,6 +514,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/SpeechAdminPanel.jsx | input:checkbox | `speech.roleBrowser` |
 | components/SpeechAdminPanel.jsx | input:checkbox | `speech.roleWhisper` |
 | components/SpeechAdminPanel.jsx | input:checkbox | `speech.roleFiles` |
+| components/ScannerAdminPanel.jsx | input:checkbox | `scanner.enabled` |
+| components/ScannerAdminPanel.jsx | input:checkbox | `scanner.printBlank` |
+| components/ScannerAdminPanel.jsx | input:checkbox | `scanner.printEntries` |
+| components/ScannerAdminPanel.jsx | input | `scanner.url` |
+| components/ScannerAdminPanel.jsx | input:checkbox | `scanner.insecureTls` |
+| components/ScannerAdminPanel.jsx | select | `scanner.source` |
+| components/ScannerAdminPanel.jsx | select | `scanner.resolution` |
+| components/ScannerAdminPanel.jsx | select | `scanner.colorMode` |
+| components/ScannerAdminPanel.jsx | input:number | `scanner.timeout` |
+| components/ScannerAdminPanel.jsx | button:button | `scanner.test` |
 | components/TextInputAdminPanel.jsx | input:checkbox | `textinput.wordlist` |
 | components/TextInputAdminPanel.jsx | input:checkbox | `textinput.spellcheck` |
 | components/TextInputAdminPanel.jsx | input | `textinput.lang` |
