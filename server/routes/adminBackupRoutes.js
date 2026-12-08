@@ -101,7 +101,6 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       if(job.status==="running"||job.external?.status==="running")throw Object.assign(Error("Paketauftrag läuft"),{status:409});
       if(scope!=="local"){
         await sendPackageExternal.remove(id,req.user?.id);
-        await packages.externalState(id,{status:"deleted",at:new Date().toISOString()});
       }
       if(scope!=="external"){
         await packages.remove(id);
@@ -139,7 +138,6 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       if(scope!=="local"){
         if(!sendDatabaseExternal)throw Object.assign(new Error("Externe Sicherung nicht eingerichtet"),{status:503});
         result.external=await sendDatabaseExternal.remove(id,req.user?.id);
-        if(scope==="external")await databaseJobs.externalState(id,{status:"deleted",at:new Date().toISOString()});
       }
       if(scope!=="external")await databaseJobs.remove(id,req.user?.id);
       res.json(result);
