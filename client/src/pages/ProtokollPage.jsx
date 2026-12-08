@@ -643,6 +643,8 @@ export default function ProtokollPage({
   // Während die KI liest, den Scan nachladen; fertige Vorschläge füllen LEERE Felder vor (beim Leerformular auch
   // Datum/Uhrzeit, solange sie noch die Vorgabe beim Öffnen haben). Alles bleibt bis „Speichern“ ein Vorschlag.
   const scanDefaultsRef = useRef({ datum: "", zeit: "" });
+  const formStateRef = useRef(form);
+  formStateRef.current = form;
   const scanAiFilledRef = useRef(new Set());
   const [scanAiFilled, setScanAiFilled] = useState([]);
   const scanAiStatus = scanItem?.ai?.status || null;
@@ -659,19 +661,22 @@ export default function ProtokollPage({
     const fresh = Object.entries(suggestions).filter(([key, s]) => s?.text && SCAN_FORM_FIELDS.has(key) && !scanAiFilledRef.current.has(key));
     const zuSuggestion = suggestions.zu?.text && !scanAiFilledRef.current.has("zu") ? suggestions.zu.text : null;
     if (!fresh.length && !zuSuggestion) return;
-    const filled = [];
-    setForm((prev) => {
-      let next = prev;
-      for (const [key, s] of fresh) {
-        scanAiFilledRef.current.add(key);
-        const current = String(scanFieldValue(next, key) ?? "").trim();
-        const untouchedDefault = scanItem.prefill?.kind === "blank" && (key === "datum" || key === "zeit") && current === scanDefaultsRef.current[key];
-        if (current && !untouchedDefault) continue;
-        next = withScanField(next, key, s.text);
-        filled.push(scanItem.fields?.[key]?.label || key);
-      }
-      return next;
-    });
+    // Entscheidung anhand des aktuellen Formularstands (nicht im setForm-Updater: React kann ihn aufschieben, dann
+    // bliebe die Liste „Von der KI vorbefüllt“ leer – Codex #970). Im Updater wird nur nochmals gegen inzwischen
+    // getippte Werte abgesichert.
+    const canFill = (f, key) => {
+      const current = String(scanFieldValue(f, key) ?? "").trim();
+      const untouchedDefault = scanItem.prefill?.kind === "blank" && (key === "datum" || key === "zeit") && current === scanDefaultsRef.current[key];
+      return !current || untouchedDefault;
+    };
+    const apply = [], filled = [];
+    for (const [key, s] of fresh) {
+      scanAiFilledRef.current.add(key);
+      if (!canFill(formStateRef.current, key)) continue;
+      apply.push([key, s.text]);
+      filled.push(scanItem.fields?.[key]?.label || key);
+    }
+    if (apply.length) setForm((prev) => apply.reduce((f, [key, text]) => (canFill(f, key) ? withScanField(f, key, text) : f), prev));
     if (zuSuggestion && scanItem.prefill?.kind === "blank") {
       scanAiFilledRef.current.add("zu");
       setZu((z) => (String(z || "").trim() ? z : zuSuggestion));
