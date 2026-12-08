@@ -10,7 +10,7 @@ import multer from "multer";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import { User_requireAdmin, User_hasRole } from "../User_auth.mjs";
 import { isAllowedAudioName } from "../audioFileService.js";
-import { speechAccessForUser } from "../utils/speechConfig.js";
+import { parseSpeechContext, speechAccessForUser } from "../utils/speechConfig.js";
 import { parseWav16kMono } from "../utils/wav.js";
 
 const MAX_BODY = "12mb"; // 300 s * 32 KB/s ≈ 9,6 MB
@@ -34,6 +34,9 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
       whisperReady: st.status === "running",
       preferred: cfg.preferred,
       maxSeconds: cfg.whisper.maxSeconds,
+      live: cfg.whisper.live,
+      liveSilenceMs: cfg.whisper.liveSilenceMs,
+      liveMaxSeconds: cfg.whisper.liveMaxSeconds,
       files: filesOk,
       // Rollenfreigabe allein (auch wenn Whisper gerade nicht läuft): fertige Ergebnisse bleiben sichtbar
       filesAccess: !!files && access.files,
@@ -62,7 +65,8 @@ export function createSpeechRoutes({ service, files, hasRole = User_hasRole }) {
       const ac = new AbortController();
       res.on("close", () => { if (!res.writableEnded) ac.abort(); });
       try {
-        const text = await service.transcribe(req.body, { signal: ac.signal, authorize: cfg => speechAccessForUser(cfg, req.user, hasRole).whisper });
+        const context = parseSpeechContext(req.get("x-speech-context"));
+        const text = await service.transcribe(req.body, { signal: ac.signal, context, authorize: cfg => speechAccessForUser(cfg, req.user, hasRole).whisper });
         res.json({ ok: true, text, seconds: Math.round(wav.seconds * 10) / 10 });
       } catch (e) {
         if (e?.code === "QUEUE_FULL") return res.status(429).json({ ok: false, error: "Whisper ausgelastet – bitte gleich nochmal versuchen" });

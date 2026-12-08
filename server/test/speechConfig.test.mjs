@@ -118,3 +118,18 @@ test("Whisper service checks current Config permissions and fails closed on an o
   assert.deepEqual((await service.getConfig()).roles,{});
   assert.equal(spawns,0);
 });
+
+test("Live-Diktat: Standard an, Grenzen, nur ausdrücklich false schaltet ab", async () => {
+  const { buildWhisperPrompt, parseSpeechContext } = await import("../utils/speechConfig.js");
+  const d = sanitizeSpeechConfig({ whisper: {} });
+  assert.deepEqual([d.whisper.live, d.whisper.liveSilenceMs, d.whisper.liveMaxSeconds], [true, 700, 15]);
+  const c = sanitizeSpeechConfig({ whisper: { live: false, liveSilenceMs: 50, liveMaxSeconds: 99 } });
+  assert.deepEqual([c.whisper.live, c.whisper.liveSilenceMs, c.whisper.liveMaxSeconds], [false, 300, 30]);
+  // Kontext: URL-kodiert, Steuerzeichen raus, nur die letzten 200 Zeichen
+  assert.equal(parseSpeechContext(encodeURIComponent("Brücke\n gesperrt")), "Brücke gesperrt");
+  assert.equal(parseSpeechContext("%E0%A4%A"), "");
+  assert.equal(parseSpeechContext(encodeURIComponent("a".repeat(500))).length, 200);
+  assert.equal(parseSpeechContext(undefined), "");
+  assert.equal(buildWhisperPrompt("Tiebel, TLF", "Die Brücke ist"), "Tiebel, TLF Die Brücke ist");
+  assert.equal(buildWhisperPrompt("", ""), "");
+});

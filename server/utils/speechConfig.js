@@ -19,6 +19,9 @@ export const DEFAULT_SPEECH_CONFIG = Object.freeze({
     port: 8178,
     maxSeconds: 120,       // längste erlaubte Aufnahme
     maxQueue: 8,           // wartende Aufträge, darüber HTTP 429
+    live: true,            // Live-Diktat: Aufnahme an Sprechpausen in Blöcke teilen, Text erscheint laufend
+    liveSilenceMs: 700,    // so lange Pause beendet einen Block
+    liveMaxSeconds: 15,    // spätestens nach so vielen Sekunden wird ein Block abgeschickt
   },
   roles: {},               // { "<Rollen-ID>": { browser: bool, whisper: bool, files: bool } }
 });
@@ -70,6 +73,10 @@ export function sanitizeSpeechConfig(input) {
       port: clampInt(w.port, 1024, 65535, d.whisper.port),
       maxSeconds: clampInt(w.maxSeconds, 5, 300, d.whisper.maxSeconds),
       maxQueue: clampInt(w.maxQueue, 1, 50, d.whisper.maxQueue),
+      live: w.live !== false, // Standard an; nur ausdrücklich false schaltet ab (auch für Bestandskonfigurationen)
+      liveSilenceMs: clampInt(w.liveSilenceMs, 300, 3000, d.whisper.liveSilenceMs),
+      // max. 30 s: ein Block bleibt so unter dem nginx-Standardlimit von 1 MB (30 s * 32 KB/s)
+      liveMaxSeconds: clampInt(w.liveMaxSeconds, 5, 30, d.whisper.liveMaxSeconds),
     },
     roles,
   };
@@ -91,6 +98,20 @@ export function speechAccessForUser(config, user, hasRole) {
 /** Zeitlimit für eine Transkription: 2x Echtzeit + 60 s Reserve (CPU, große Modelle, parallele KI), mind. 2 min */
 export function inferenceTimeoutMs(maxSeconds) {
   return Math.max(120_000, Math.round(maxSeconds) * 2000 + 60_000);
+}
+
+/** Kontext eines Live-Blocks (Header X-Speech-Context, URL-kodiert) -> bereinigter Text, max. 200 Zeichen */
+export function parseSpeechContext(raw) {
+  if (typeof raw !== "string" || !raw) return "";
+  let text;
+  try { text = decodeURIComponent(raw.slice(0, 2000)); } catch { return ""; }
+  // Steuerzeichen entfernen, Leerraum zusammenfassen; nur das Ende ist für Whisper relevant
+  return text.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/\s+/g, " ").trim().slice(-200);
+}
+
+/** Anfangs-Prompt für whisper.cpp: Fachbegriffe aus dem Adminpanel + bisher erkannter Text */
+export function buildWhisperPrompt(basePrompt, context) {
+  return [basePrompt, context].map((x) => (x || "").trim()).filter(Boolean).join(" ");
 }
 
 /** Änderungen, die einen Neustart des laufenden Whisper-Prozesses erfordern */

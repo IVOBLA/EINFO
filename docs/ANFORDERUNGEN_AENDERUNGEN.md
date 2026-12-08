@@ -200,3 +200,14 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
   ECONNREFUSED bzw. HTTP 401.
 - **Umsetzung (PR #952):** Interne Loopback-Adressen (`/api/internal/…`) gehen
   immer an den eigenen Server, unabhängig vom eingetragenen Port.
+
+### Live-Diktat mit Whisper
+- **Vorgabe:** Beim Diktat mit Whisper soll der Text schon während des Sprechens
+  sichtbar sein, nicht erst nach „Stopp“.
+- **Umsetzung:**
+  - Aufnahme wird im Browser an Sprechpausen in Blöcke geteilt (16 kHz WAV, reine
+    Stille wird nicht gesendet), Blöcke gehen der Reihe nach an Whisper;
+  - bisher erkannter Text geht als Kontext (Header `X-Speech-Context`) in den
+    Whisper-Prompt;
+  - Adminpanel: „Live-Diktat“ (Standard an), „Pause bis Block“ (300–3000 ms,
+    Standard 700), „Max. Blocklänge“ (5–30 s, Standard 15).

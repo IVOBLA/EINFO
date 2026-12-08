@@ -5,10 +5,13 @@
 //              an Dritte. Ohne lokale Erkennung (Firefox, alte Chrome/Edge) wird der Weg nicht angeboten,
 //              außer der Admin erlaubt ausdrücklich die Cloud-Erkennung (requireLocal = false).
 //   "whisper": Aufnahme per MediaRecorder -> WAV 16 kHz -> POST /api/speech/transcribe (whisper.cpp am Server)
+//              Live-Modus (Adminpanel): Aufnahme wird an Sprechpausen in Blöcke geteilt, jeder Block wird
+//              sofort erkannt – der Text erscheint satzweise schon während des Sprechens.
 // Bei Fehlern des bevorzugten Weges wird, falls freigegeben, automatisch der andere versucht.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { blobToPcm16k, encodeWav, splitPcm } from "../utils/wavEncoder.js";
+import { blobToPcm16k, encodeWav, resampleTo16k, splitPcm } from "../utils/wavEncoder.js";
+import { startLiveChunker } from "../utils/liveChunker.js";
 import { getMicId, openMic, peakLevel } from "../utils/micSelect.js";
 
 // Unter diesem Spitzenpegel enthält die Aufnahme praktisch nur Stille (falsches/stummes Mikrofon).
@@ -85,9 +88,15 @@ function errorText(code, lang) {
   return t ? t.replace("{lang}", lang || "de-DE") : "";
 }
 
-async function postWav(pcm) {
+// Kontext für Live-Blöcke: Ende des bisher erkannten Textes (hilft Whisper bei Schreibweise und Satzfluss)
+const CONTEXT_CHARS = 200;
+
+async function postWav(pcm, context = "") {
+  const headers = { "Content-Type": "audio/wav" };
+  // Header sind nur ASCII-sicher -> URL-kodiert übertragen
+  if (context) headers["X-Speech-Context"] = encodeURIComponent(context.slice(-CONTEXT_CHARS));
   const res = await fetch("/api/speech/transcribe", {
-    method: "POST", credentials: "include", headers: { "Content-Type": "audio/wav" }, body: new Blob([encodeWav(pcm)], { type: "audio/wav" }),
+    method: "POST", credentials: "include", headers, body: new Blob([encodeWav(pcm)], { type: "audio/wav" }),
   });
   const data = await res.json().catch(() => ({}));
   return { res, data };
@@ -95,13 +104,13 @@ async function postWav(pcm) {
 
 // Eine Aufnahme transkribieren. Weist ein Proxy den Upload als zu groß ab (nginx-Standard 1 MB ≈ 30 s),
 // wird die Aufnahme in Teile von ca. 24 s geschickt und der Text zusammengesetzt.
-async function transcribePcm(pcm) {
-  const first = await postWav(pcm);
+async function transcribePcm(pcm, context = "") {
+  const first = await postWav(pcm, context);
   if (first.res.ok && first.data.ok) return first.data.text || "";
   if (first.res.status !== 413 || pcm.length <= 24 * 16000) throw new Error(first.data.error || `Fehler ${first.res.status}`);
   const parts = [];
   for (const piece of splitPcm(pcm, 24)) {
-    const { res, data } = await postWav(piece);
+    const { res, data } = await postWav(piece, context);
     if (!res.ok || !data.ok) throw new Error(data.error || `Fehler ${res.status}`);
     if (data.text) parts.push(data.text);
   }
@@ -109,7 +118,7 @@ async function transcribePcm(pcm) {
 }
 
 // Callbacks:
-//   onText(text)    – endgültig erkannter Text (Browser: je Äußerung, Whisper: gesamte Aufnahme)
+//   onText(text)    – endgültig erkannter Text (Browser: je Äußerung, Whisper: gesamte Aufnahme bzw. je Live-Block)
 //   onInterim(text) – vorläufiger Text der laufenden Äußerung (nur Browser), wird laufend ersetzt
 //   onEnd()         – Diktat beendet (Live-Text bleibt stehen, nichts mehr ersetzen)
 export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
@@ -128,7 +137,7 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
   cbRef.current = { onText, onInterim, onEnd };
   const recRef = useRef(null);
   const browserStreamRef = useRef(null); // Stream des gewählten Mikrofons für die Browser-Erkennung
-  const mediaRef = useRef({ recorder: null, stream: null, chunks: [], timer: null });
+  const mediaRef = useRef({ recorder: null, stream: null, chunks: [], timer: null, finish: null });
   const stoppedByUser = useRef(false);
 
   useEffect(() => {
@@ -208,7 +217,7 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
     const m = mediaRef.current;
     clearTimeout(m.timer);
     m.stream?.getTracks().forEach((t) => t.stop());
-    mediaRef.current = { recorder: null, stream: null, chunks: [], timer: null };
+    mediaRef.current = { recorder: null, stream: null, chunks: [], timer: null, finish: null };
   };
 
   const startBrowser = useCallback(async (cfg) => {
@@ -305,11 +314,67 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
     });
   }, [Ctor]);
 
+  // Live-Modus: Blöcke an Sprechpausen, der Reihe nach an Whisper (je Benutzer nur eine Transkription
+  // gleichzeitig am Server – deshalb strikt nacheinander). Text jedes Blocks geht sofort an onText.
+  const startWhisperLive = async (cfg, stream) => {
+    let chain = Promise.resolve();
+    let context = "";
+    let anySignal = false, anyText = false, cancelled = false, failed = "";
+    const send = (block, rate) => {
+      chain = chain.then(async () => {
+        if (cancelled) return;
+        const pcm = await resampleTo16k(block, rate);
+        if (peakLevel(pcm) < MIN_PEAK) return; // nur Rauschen -> nicht senden
+        anySignal = true;
+        try {
+          const text = await transcribePcm(pcm, context);
+          if (cancelled || !text) return;
+          anyText = true;
+          context = (context + " " + text).slice(-CONTEXT_CHARS);
+          cbRef.current.onText?.(text);
+        } catch (e) {
+          failed = e.message; // weiterdiktieren – der nächste Block kann wieder klappen
+          setError(`Whisper: ${e.message}`);
+        }
+      });
+    };
+    let chunker;
+    try {
+      chunker = await startLiveChunker(stream, { silenceMs: cfg.liveSilenceMs || 700, maxSeconds: cfg.liveMaxSeconds || 15, onChunk: send });
+    } catch (e) {
+      stream.getTracks().forEach((t) => t.stop());
+      throw e;
+    }
+    const m = { recorder: null, stream, chunks: [], timer: null, finish: null };
+    mediaRef.current = m;
+    let finished = false;
+    m.finish = async () => {
+      if (finished) return;
+      finished = true;
+      cancelled = stoppedByUser.current === "cancel";
+      chunker.stop({ flush: !cancelled }); // letzten Block noch ausliefern
+      stopMeter();
+      cleanupMedia();
+      setState(cancelled ? "idle" : "processing");
+      try { await chain; } finally {
+        if (!cancelled && !failed) {
+          if (!anySignal) setError(NO_SIGNAL);
+          else if (!anyText) setError("Keine Sprache erkannt – näher ans Mikrofon oder anderes Mikrofon wählen.");
+        }
+        cbRef.current.onEnd?.();
+        setState("idle");
+      }
+    };
+    startMeter(stream);
+    m.timer = setTimeout(() => stop(), (cfg.maxSeconds || 120) * 1000);
+  };
+
   const startWhisper = useCallback(async (cfg) => {
     if (!window.isSecureContext) throw Object.assign(new Error("insecure"), { speech: "insecure" });
     const stream = await openMic(); // gewähltes Mikrofon (sonst Standard)
     // "Stopp" während der Berechtigungsabfrage/Geräteöffnung: Aufnahme nicht mehr beginnen
     if (stoppedByUser.current) { stream.getTracks().forEach((t) => t.stop()); setState("idle"); return; }
+    if (cfg.live) return startWhisperLive(cfg, stream);
     const mime = ["audio/webm;codecs=opus", "audio/webm", "audio/mp4"].find((t) => MediaRecorder.isTypeSupported?.(t));
     const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : undefined);
     const m = { recorder, stream, chunks: [], timer: null };
@@ -344,6 +409,7 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
     try { recRef.current?.stop(); } catch { /* schon beendet */ }
     const rec = mediaRef.current.recorder;
     if (rec && rec.state !== "inactive") { try { rec.stop(); } catch { /* weg */ } }
+    mediaRef.current.finish?.(); // Live-Modus beenden
   }, []);
 
   const start = useCallback(async () => {

@@ -85,3 +85,19 @@ test("Config-Ausfall wird als 503 statt ungültiger Request gemeldet",async()=>{
     assert.equal((await post(s.base,wav(1))).status,503);
   }finally{s.close();}
 });
+
+test("transcribe: Live-Kontext aus X-Speech-Context wird an den Dienst übergeben, config liefert Live-Werte", async () => {
+  const cfg = sanitizeSpeechConfig({ whisper: { enabled: true, liveSilenceMs: 900 }, roles: { S2: { whisper: true } } });
+  let seen = null;
+  const s = await boot({ config: cfg, transcribe: async (_wav, opts) => { seen = opts.context; return "weiter"; } });
+  const j = await (await fetch(`${s.base}/config`)).json();
+  assert.deepEqual([j.live, j.liveSilenceMs, j.liveMaxSeconds], [true, 900, 15]);
+  const r = await fetch(`${s.base}/transcribe`, {
+    method: "POST", headers: { "Content-Type": "audio/wav", "X-Speech-Context": encodeURIComponent("Tiebelbrücke überflutet") }, body: wav(1),
+  });
+  assert.equal(r.status, 200);
+  assert.equal(seen, "Tiebelbrücke überflutet");
+  await post(s.base, wav(1));
+  assert.equal(seen, "");
+  s.close();
+});

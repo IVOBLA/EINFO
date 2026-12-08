@@ -10,7 +10,7 @@ import { spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { DEFAULT_SPEECH_CONFIG, inferenceTimeoutMs, sanitizeSpeechConfig, whisperNeedsRestart } from "./utils/speechConfig.js";
+import { DEFAULT_SPEECH_CONFIG, buildWhisperPrompt, inferenceTimeoutMs, sanitizeSpeechConfig, whisperNeedsRestart } from "./utils/speechConfig.js";
 import {createConfigModuleStore} from "./services/configModuleStore.mjs";
 import { JobQueue } from "./utils/jobQueue.js";
 import { cleanWhisperText } from "./utils/whisperText.js";
@@ -190,7 +190,7 @@ export function createWhisperService({ env = process.env, logger = console, spaw
     });
   }
 
-  async function transcribe(wav, { signal, low = false, authorize } = {}) {
+  async function transcribe(wav, { signal, low = false, authorize, context = "" } = {}) {
     async function checkPermission(){
       const verified=await loadConfig();
       if(authorize&&!authorize(verified))throw fail(403,"Spracheingabe ist für Ihre Rolle nicht mehr freigegeben");
@@ -206,7 +206,9 @@ export function createWhisperService({ env = process.env, logger = console, spaw
       form.append("response_format", "json");
       form.append("temperature", "0.0");
       form.append("language", w.language);
-      if (w.prompt) form.append("prompt", w.prompt);
+      // Live-Blöcke: bisher erkannter Text als Kontext -> einheitliche Schreibweise über Blockgrenzen
+      const prompt = buildWhisperPrompt(w.prompt, context);
+      if (prompt) form.append("prompt", prompt);
       const timeout = AbortSignal.timeout(inferenceTimeoutMs(w.maxSeconds));
       const res = await fetchFn(`${baseUrl()}/inference`, {
         method: "POST", body: form,

@@ -216,6 +216,8 @@ praktischer Auswirkung.
 * *Neu:* Mikrofon-Button im Feld **Information/Auftrag** (Meldestelle, ETB, Mail); bei Browser-Erkennung erscheint
   der Text live. Pegelanzeige und Mikrofonauswahl (Zahnrad).
 * *Neu:* Zwei Erkennungswege – Browser (nur lokal) oder Whisper am ESAS-Server; Freigabe je Rolle im Adminpanel.
+* *Neu:* Live-Diktat mit Whisper: Der Text erscheint satzweise nach jeder kurzen Sprechpause statt erst nach
+  **Stopp**. Pausenlänge und maximale Blocklänge sind im Adminpanel einstellbar.
 * *Neu:* **Audiodatei** (Funk-Mitschnitt, Sprachmemo) per Button oder Drag & Drop in Text umwandeln – auch für die
   Meldestelle. Das Ergebnis wird nur als Text zum Übernehmen angeboten.
 * *Neu:* Textbausteine (Kürzel → Langtext), Wortvorschläge aus einer österreichischen Wortliste (ab 3 Buchstaben,

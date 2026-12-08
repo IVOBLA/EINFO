@@ -159,6 +159,23 @@ export default function SpeechAdminPanel({ locked = false }) {
                 onChange={(e) => setW("maxSeconds", Number(e.target.value))} />
             </label>
           </div>
+          <div className="flex flex-wrap items-end gap-3">
+            <label className="flex items-center gap-2">
+              <input data-help="speech.live" type="checkbox" checked={cfg.whisper.live !== false} disabled={locked}
+                onChange={(e) => setW("live", e.target.checked)} />
+              Live-Diktat (Text erscheint satzweise schon beim Sprechen)
+            </label>
+            <label className="grid gap-1">Pause bis Block (ms)
+              <input data-help="speech.liveSilenceMs" type="number" min={300} max={3000} step={100} className="border rounded px-2 py-1 w-28"
+                value={cfg.whisper.liveSilenceMs ?? 700} disabled={locked || cfg.whisper.live === false}
+                onChange={(e) => setW("liveSilenceMs", Number(e.target.value))} />
+            </label>
+            <label className="grid gap-1">Max. Blocklänge (s)
+              <input data-help="speech.liveMaxSeconds" type="number" min={5} max={30} className="border rounded px-2 py-1 w-24"
+                value={cfg.whisper.liveMaxSeconds ?? 15} disabled={locked || cfg.whisper.live === false}
+                onChange={(e) => setW("liveMaxSeconds", Number(e.target.value))} />
+            </label>
+          </div>
           <label className="grid gap-1">Fachbegriffe (Anfangs-Prompt, optional – Ortsnamen, Fahrzeugkürzel)
             <textarea data-help="speech.prompt" rows={2} className="border rounded px-2 py-1" value={cfg.whisper.prompt} disabled={locked} maxLength={500}
               onChange={(e) => setW("prompt", e.target.value)}

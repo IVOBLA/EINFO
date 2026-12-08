@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 470 |
-| davon mit Hoverhelp | 470 (100 %) |
-| Hilfetexte (Controls) | 478 |
+| Bedienelemente im Adminpanel | 473 |
+| davon mit Hoverhelp | 473 (100 %) |
+| Hilfetexte (Controls) | 481 |
 | Panels mit ausführlicher Hilfe | 60 |
 
 ## Panels
@@ -37,7 +37,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `mail-rules` | Auswerteregeln | 9 |
 | `smtp` | E-Mail / SMTP (Systemmails) | 10 |
 | `mailsched` | Zeitgesteuerter Mailversand | 13 |
-| `speech` | Spracheingabe (Browser lokal / Whisper) | 15 |
+| `speech` | Spracheingabe (Browser lokal / Whisper) | 18 |
 | `textinput` | Texteingabe (Wortvorschläge / Rechtschreibung) | 3 |
 | `thesaurus` | Textbausteine (Thesaurus) | 4 |
 | `chatbot` | Chatbot & Worker | 5 |
@@ -492,6 +492,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/SpeechAdminPanel.jsx | input:number | `speech.threads` |
 | components/SpeechAdminPanel.jsx | input | `speech.language` |
 | components/SpeechAdminPanel.jsx | input:number | `speech.maxSeconds` |
+| components/SpeechAdminPanel.jsx | input:checkbox | `speech.live` |
+| components/SpeechAdminPanel.jsx | input:number | `speech.liveSilenceMs` |
+| components/SpeechAdminPanel.jsx | input:number | `speech.liveMaxSeconds` |
 | components/SpeechAdminPanel.jsx | textarea | `speech.prompt` |
 | components/SpeechAdminPanel.jsx | input:number | `speech.filesMaxMB` |
 | components/SpeechAdminPanel.jsx | input:number | `speech.filesMaxMinutes` |
