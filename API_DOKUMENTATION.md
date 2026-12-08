@@ -1491,29 +1491,25 @@ Führt einen einzelnen Simulationsschritt aus.
 ### Chat & LLM-Interaktion
 
 #### POST `/api/chat`
-Sendet eine Chat-Nachricht mit Streaming-Antwort.
+Sendet eine Chat-Nachricht bei pausierter Simulation; Antwort als UTF-8-Textstream.
 
 **Rate Limit**: GENEROUS
 
 **Request Body:**
 ```json
 {
-  "message": "string",
-  "context": {
-    "role": "S1",
-    "simulationId": "string"
-  }
+  "question": "Und wie viele davon?",
+  "history": [
+    { "question": "Welche Fahrzeuge sind verfügbar?", "answer": "..." }
+  ]
 }
 ```
 
-**Response (Streaming):**
-```
-Content-Type: text/event-stream
-
-data: {"chunk": "Ich verstehe..."}
-data: {"chunk": " die Situation."}
-data: {"done": true}
-```
+`history` ist optional. Auch `POST /api/situation/question`, `POST /api/situation/question/stream`
+und `POST /api/situation/question/detect-mode` akzeptieren dieses Feld (die übrigen Parameter und
+Antwortformate bleiben gleich). Nur gültige vollständige Frage-/Antwortpaare werden übernommen,
+höchstens acht bzw. 6000 Zeichen; für den Modellaufruf zusätzlich begrenzt durch `numCtx`.
+Der Server führt keinen globalen Gesprächsspeicher. Frühere KI-Antworten sind keine aktuellen Quellen.
 
 #### Meldezettel-Scan `/api/scan` (Meldestelle)
 Nur Benutzer mit der Rolle Meldestelle (außer `GET /config`). Es wird nie ein Protokolleintrag angelegt oder geändert.

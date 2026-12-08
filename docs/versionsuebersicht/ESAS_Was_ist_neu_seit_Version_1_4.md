@@ -317,6 +317,8 @@ praktischer Auswirkung.
 
 ## 18. KI und Chatbot
 
+- Zusammenhängende Gespräche: Folgefragen können auf vorherige Fragen und Antworten im selben Chat Bezug nehmen. Mit „Neuer Chat“ wird der Gesprächskontext zurückgesetzt.
+
 * *Neu:* Besseres Sprachmodell für den Chat, optionale Websuche mit vorrangigen Quellen (nur Chat, nicht
   Simulation); hilfreiche Webinhalte können in die Wissensbasis übernommen werden.
 * *Geändert:* Adressen kommen ausschließlich aus der lokalen Geodatenbank (nicht aus der Wissensbasis).

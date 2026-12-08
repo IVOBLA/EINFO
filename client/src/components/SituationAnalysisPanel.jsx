@@ -179,6 +179,9 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
   const [answer, setAnswer] = useState(null);
+  const [conversation, setConversation] = useState([]);
+  const [submittedQuestion, setSubmittedQuestion] = useState("");
+  const conversationRef = useRef(false); // guard against simultaneous sends
   const [streamingText, setStreamingText] = useState("");
   const [questionFeedbackGiven, setQuestionFeedbackGiven] = useState(false);
   const [questionMode, setQuestionMode] = useState("lage"); // "lage"|"geo"|"allgemein"
@@ -195,17 +198,18 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       return;
     }
 
+    let active = true;
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(buildChatbotApiUrl("/api/situation/question/detect-mode"), {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: question.trim() })
+          body: JSON.stringify({ question: question.trim(), history: conversation.slice(-8).map(({ question, answer }) => ({ question, answer: answer.answer })) })
         });
         if (res.ok) {
           const data = await res.json();
-          if (data.ok && data.suggestedMode) {
+          if (active && data.ok && data.suggestedMode) {
             setQuestionMode(data.suggestedMode); // nur "lage" oder "geo"
           }
         }
@@ -214,18 +218,18 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       }
     }, 250);
 
-    return () => clearTimeout(timer);
-  }, [question, modeSource]);
+    return () => { active = false; clearTimeout(timer); };
+  }, [question, modeSource, conversation]);
 
   /**
    * Fallback: non-streaming JSON endpoint
    */
-  const askViaJson = async (trimmedQuestion, mode) => {
+  const askViaJson = async (trimmedQuestion, mode, history) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question"), {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: trimmedQuestion, role, mode })
+      body: JSON.stringify({ question: trimmedQuestion, role, mode, history })
     });
 
     const contentType = res.headers.get("content-type") || "";
@@ -246,12 +250,12 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   /**
    * Primary: SSE streaming endpoint
    */
-  const askViaStream = async (trimmedQuestion, mode) => {
+  const askViaStream = async (trimmedQuestion, mode, history) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question/stream"), {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question: trimmedQuestion, role, mode })
+      body: JSON.stringify({ question: trimmedQuestion, role, mode, history })
     });
 
     const contentType = res.headers.get("content-type") || "";
@@ -328,9 +332,9 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     if (finalResult) {
       return { ok: true, ...finalResult };
     }
-    // If we got tokens but no done event, construct answer from streamed text
+    // A partial response is not a completed conversation turn.
     if (fullAnswer) {
-      return { ok: true, answer: fullAnswer };
+      return { error: "Antwort wurde unterbrochen. Bitte erneut versuchen." };
     }
     // Stream transport failure (no events received) → throw so handleAsk
     // falls back to the JSON endpoint instead of showing a dead-end error
@@ -338,7 +342,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   };
 
   const handleAsk = async () => {
-    if (!question.trim() || loading || analysisInProgress) return;
+    if (!question.trim() || conversationRef.current || loading || analysisInProgress) return;
+    conversationRef.current = true;
     setLoading(true);
     setAnswer(null);
     setStreamingText("");
@@ -346,17 +351,19 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
 
     const trimmedQuestion = question.trim();
     const mode = questionMode;
+    const history = conversation.slice(-8).map(({ question, answer }) => ({ question, answer: answer.answer }));
+    setSubmittedQuestion(trimmedQuestion);
 
     try {
       // Try streaming first, fall back to JSON
       let data;
       try {
-        data = await askViaStream(trimmedQuestion, mode);
+        data = await askViaStream(trimmedQuestion, mode, history);
       } catch (streamErr) {
         // Stream failed (e.g. no events, network error) → fall back to JSON endpoint
         console.warn("[SituationQuestion] Stream fehlgeschlagen, versuche JSON-Fallback:", streamErr?.message || streamErr);
         try {
-          data = await askViaJson(trimmedQuestion, mode);
+          data = await askViaJson(trimmedQuestion, mode, history);
         } catch (jsonErr) {
           // Both endpoints failed → show the JSON error (more meaningful than stream error)
           console.warn("[SituationQuestion] JSON-Fallback ebenfalls fehlgeschlagen:", jsonErr?.message || jsonErr);
@@ -367,14 +374,19 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
 
       if (data.error) {
         setAnswer({ error: data.error });
-      } else {
+      } else if (typeof data.answer === "string" && data.answer.trim()) {
         setAnswer(data);
+        setConversation((previous) => [...previous, { question: trimmedQuestion, answer: data }]);
+        setQuestion("");
         setStreamingText(""); // Clear streaming text, final answer is in data
         onQuestionAsked?.(data);
+      } else {
+        setAnswer({ error: "KI-Modell hat keine gültige Antwort geliefert" });
       }
     } catch (err) {
       setAnswer({ error: String(err.message || err) });
     } finally {
+      conversationRef.current = false;
       setLoading(false);
     }
   };
@@ -404,7 +416,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           questionId: answer.questionId,
-          question: answer.question || question,
+          question: answer.question || submittedQuestion,
           answer: answer.answer, // Für RAG-Speicherung bei "Hilfreich"
           helpful,
           correction
@@ -423,7 +435,39 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
 
   return (
     <div className="mt-4 pt-4 border-t border-gray-300">
-      <h4 className="text-sm font-semibold mb-2">Frage stellen</h4>
+      <div className="flex items-center justify-between mb-2">
+        <h4 className="text-sm font-semibold">Frage stellen</h4>
+        <button type="button" disabled={loading} className="text-xs text-blue-700 disabled:opacity-50"
+          title="Gesprächsverlauf für diese Stabsrolle zurücksetzen"
+          onClick={() => {
+            setConversation([]);
+            setAnswer(null);
+            setQuestion("");
+            setSubmittedQuestion("");
+            setStreamingText("");
+            setQuestionFeedbackGiven(false);
+            setModeSource("auto");
+            setQuestionMode("lage");
+          }}>Neuer Chat</button>
+      </div>
+      <div className="max-h-64 overflow-y-auto space-y-2">
+        {conversation.filter((turn) => turn.answer !== answer).map((turn, index) => (
+          <div key={index} className="text-sm rounded border p-2 bg-gray-50">
+            <p className="font-semibold whitespace-pre-wrap">Sie: {turn.question}</p>
+            <p className="mt-1 whitespace-pre-wrap">{turn.answer.answer}</p>
+            {turn.answer.sources?.length > 0 && (
+              <details className="mt-1 text-xs text-gray-500">
+                <summary>Quellen ({turn.answer.sources.length})</summary>
+                <ul className="list-disc ml-4">
+                  {turn.answer.sources.map((source, i) => <li key={i}>{source.type === "web" && source.url
+                    ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.fileName}</a>
+                    : source.fileName}</li>)}
+                </ul>
+              </details>
+            )}
+          </div>
+        ))}
+      </div>
       <div className="flex gap-2">
         <textarea
           value={question}
@@ -490,6 +534,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
             <span className="animate-pulse">●</span>
             Antwort wird generiert...
           </div>
+          <p className="text-sm font-semibold whitespace-pre-wrap">Sie: {submittedQuestion}</p>
           <p className="text-sm whitespace-pre-wrap">
             {streamingText}
             <span className="animate-pulse text-blue-500">▌</span>
@@ -499,6 +544,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
 
       {answer && (
         <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
+          <p className="text-sm font-semibold whitespace-pre-wrap mb-1">Sie: {submittedQuestion}</p>
           {answer.error ? (
             <div>
               <p className="text-sm text-red-600">{answer.error}</p>
@@ -1019,8 +1065,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
           </div>
 
           {/* Content - nur sichtbar wenn nicht minimiert */}
-          {!isMinimized && (
-            <div className="flex-1 overflow-hidden flex flex-col">
+          <div className={isMinimized ? "hidden" : "flex-1 overflow-hidden flex flex-col"}>
               {/* Aktuelle Rolle anzeigen */}
               <div className="flex border-b border-gray-200 bg-gray-50 px-4 py-2">
                 <span className="text-sm font-medium text-gray-700">
@@ -1151,10 +1196,9 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                 )}
 
                 {/* Fragen-Sektion */}
-                <QuestionSection role={selectedRole} analysisInProgress={analysisInProgress} />
+                <QuestionSection key={`${currentRole}:${selectedRole}`} role={selectedRole} analysisInProgress={analysisInProgress} />
               </div>
             </div>
-          )}
         </div>
       </div>
 

@@ -1,3 +1,4 @@
+import { buildChatMessages, contextualChatQuery } from "./chat_history.js";
 // chatbot/server/llm_client.js
 // LLM-Client mit Multi-Modell Unterstützung
 
@@ -382,10 +383,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
       model: taskConfig.model,
       stream: useStreaming,
       options: buildModelOptions(taskConfig, overrides),  // overrides nur für Spezialfälle
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt }
-      ]
+      messages: buildChatMessages(systemPrompt, userPrompt, overrides.history, taskConfig.numCtx)
     };
 
     // JSON-Format für analysis erzwingen
@@ -423,12 +421,14 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     model,
     onExchangeId,
     taskType = "chat",
-    bbox
+    bbox,
+    history
   } = arg1 || {};
+  const retrievalQuery = contextualChatQuery(question, history);
   // Enhanced Context via Query-Router (inkl. Geo, Session, Memory, BBox-Enforcement)
   const chatTaskConfig = (await getModelForTask(taskType));
   const chatRag = chatTaskConfig?.rag;
-  const { context: enhancedContext, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(question, {
+  const { context: enhancedContext, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(retrievalQuery, {
     maxChars: chatRag?.totalMaxChars ?? 3000,
     rag: chatRag,
     taskType,
@@ -451,7 +451,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
   const { summary: disasterContext } = await getFilteredDisasterContextSummary({ maxLength: 1000 });
 
   // Learned Responses abrufen (basierend auf Frage)
-  const learnedResponses = await getLearnedResponsesContext(question, { maxLength: 800 });
+  const learnedResponses = await getLearnedResponsesContext(retrievalQuery, { maxLength: 800 });
 
   const systemPrompt = await buildSystemPromptChat();
   const userPrompt = await buildUserPromptChat(question, knowledgeContext, disasterContext, learnedResponses);
@@ -476,10 +476,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     model: taskConfig.model,
     stream,
     options: buildModelOptions(taskConfig),  // Alle Werte aus Task-Config
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt }
-    ]
+    messages: buildChatMessages(systemPrompt, userPrompt, history, taskConfig.numCtx)
   };
 
   const answer = await doLLMCallWithRetry(body, "chat", onToken, {

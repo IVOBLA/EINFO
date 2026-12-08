@@ -219,7 +219,7 @@ import {
 // ============================================================
 // Streaming-Antwort für Chat
 // ============================================================
-async function streamAnswer({ res, question }) {
+async function streamAnswer({ res, question, history }) {
   res.setHeader("Content-Type", "text/plain; charset=utf-8");
   res.setHeader("Cache-Control", "no-cache");
   res.setHeader("Connection", "keep-alive");
@@ -232,6 +232,7 @@ async function streamAnswer({ res, question }) {
     taskConfig = await getModelForTask("chat");
     await callLLMForChat({
       question,
+      history,
       stream: true,
       onToken: (token) => res.write(token),
       onExchangeId: (id) => {
@@ -697,7 +698,7 @@ app.get("/api/metrics/stats", (_req, res) => {
 // ============================================================
 
 app.post("/api/chat", rateLimit(RateLimitProfiles.GENEROUS), async (req, res) => {
-  const { question } = req.body || {};
+  const { question, history } = req.body || {};
   if (!question || typeof question !== "string") {
     return res.status(400).json({ ok: false, error: "missing_question" });
   }
@@ -709,13 +710,14 @@ app.post("/api/chat", rateLimit(RateLimitProfiles.GENEROUS), async (req, res) =>
   }
 
   try {
-    await streamAnswer({ res, question });
+    await streamAnswer({ res, question, history });
   } catch (err) {
     logError("Fehler im Chat-Endpoint", { error: String(err) });
     if (!res.headersSent) {
       res.status(500).json({ ok: false, error: String(err) });
     } else {
-      res.end();
+      // A broken stream must not look like a completed conversational answer.
+      res.destroy();
     }
   }
 });

@@ -60,6 +60,15 @@ describe("Ollama-Server je Aufgabe", () => {
     expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${CONFIG.llmBaseUrl}/api/chat`);
   });
 
+  it("übergibt die vorherigen Fragen und Antworten tatsächlich an Ollama", async () => {
+    const { callLLMForChat } = await import("../server/llm_client.js");
+    const history = [{ question: "Wo?", answer: "Feldkirchen" }];
+    await callLLMForChat("Aktuelle Lage", "Und dort?", { taskType: "situation-question", stream: false, history });
+    const body = JSON.parse(fetchMock.mock.calls.at(-1)[1].body);
+    expect(body.messages.map(m => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(body.messages.slice(1).map(m => m.content)).toEqual(["Wo?", "Feldkirchen", "Und dort?"]);
+  });
+
   it("erzeugt Embeddings auf dem Embedding-Server", async () => {
     const { resetEmbeddingBaseUrlCache } = await import("../server/config.js");
     resetEmbeddingBaseUrlCache();

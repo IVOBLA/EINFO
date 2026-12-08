@@ -1,3 +1,5 @@
+import { normalizeChatHistory, contextualChatQuery } from "../chat_history.js";
+
 export function createSituationQuestionHandler({ answerQuestion, logError, isAnalysisInProgress }) {
   return async (req, res) => {
     try {
@@ -46,7 +48,7 @@ export function createSituationQuestionHandler({ answerQuestion, logError, isAna
         : null;
 
       const mode = body.mode || null; // "lage"|"geo"|"allgemein"|null
-      const answer = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, { mode });
+      const answer = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, { mode, history: normalizeChatHistory(body.history) });
 
       if (answer.error) {
         return res.status(answer.isActive === false ? 503 : 500).json({
@@ -140,6 +142,7 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
     try {
       const result = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, {
         mode,
+        history: normalizeChatHistory(body.history),
         onToken: (token) => {
           if (!clientDisconnected) {
             sendSSE("token", { t: token });
@@ -185,7 +188,7 @@ export function createSituationQuestionDetectModeHandler({ hasGeoContextFn }) {
         return res.json({ ok: true, hasGeoContext: false, suggestedMode: "lage" });
       }
 
-      const geo = hasGeoContextFn(question.trim());
+      const geo = hasGeoContextFn(contextualChatQuery(question.trim(), body.history));
       return res.json({
         ok: true,
         hasGeoContext: geo,

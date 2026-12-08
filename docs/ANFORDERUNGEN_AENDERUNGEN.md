@@ -19,6 +19,11 @@ Datenmodell).
 
 ## 08.12.2026
 
+### Zusammenhängende KI-Gespräche
+
+- **Vorgabe:** Folgefragen müssen sich auf frühere Fragen und Antworten im selben Chat beziehen können.
+- **Umsetzung:** Die Lagefragen und das Chatbot-GUI übergeben abgeschlossene Gesprächsrunden an das Modell. Der Verlauf bleibt in der geöffneten Oberfläche, ist nicht rollen- oder benutzerübergreifend und lässt sich mit „Neuer Chat“ zurücksetzen. Aktuelle Quellen haben Vorrang; Fehlversuche werden nicht in den Modellverlauf übernommen.
+
 ### Datenbank-Update unabhängig von KI-Abhängigkeiten
 
 - **Vorgabe:** Ein bestehendes ESAS-Deployment muss auch ohne KI im geschützten Datenbank-Installer ausführbar sein.

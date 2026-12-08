@@ -526,6 +526,7 @@
       <div class="chat-input-row">
         <input id="chat-input" type="text" placeholder="Frage an den EINFO-Chatbot..." />
         <button id="chat-send" class="btn btn-primary">Senden</button>
+                  <button type="button" id="chat-reset" class="btn">Neuer Chat</button>
       </div>
     </section>
 
@@ -635,6 +636,8 @@
     let llmRequestEvents = [];
     let llmRequestView = [];
     const chatEntries = [];
+    const chatConversation = [];
+    let chatSending = false;
     const BOT_NAME = "Florian";
 
     // ============================================================
@@ -675,6 +678,7 @@
     const chatInput = document.getElementById("chat-input");
     const chatSend = document.getElementById("chat-send");
     const chatLog = document.getElementById("chat-log");
+    const chatReset = document.getElementById("chat-reset");
 
     // LLM Test
     const llmModelSelect = document.getElementById("llm-model-select");
@@ -1482,9 +1486,19 @@
       renderChatLog();
     }
 
+    chatReset.addEventListener("click", () => {
+      if (chatSending) return;
+      chatConversation.length = 0;
+      chatEntries.length = 0;
+      renderChatLog();
+    });
+
     chatSend.addEventListener("click", async () => {
       const q = (chatInput.value || "").trim();
-      if (!q) return;
+      if (!q || chatSending) return;
+      chatSending = true;
+      chatSend.disabled = true;
+      chatReset.disabled = true;
       chatInput.value = "";
       appendChat("Du", q);
 
@@ -1492,7 +1506,7 @@
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ question: q })
+          body: JSON.stringify({ question: q, history: chatConversation.slice(-8) })
         });
         const contentType = res.headers.get("content-type") || "";
 
@@ -1523,9 +1537,14 @@
         }
         accumulated += decoder.decode();
         updateChatEntry(botEntry, accumulated.trim());
+        if (accumulated.trim()) chatConversation.push({ question: q, answer: accumulated.trim() });
         addEventToLog("user", "Chat-Nachricht gesendet");
       } catch (err) {
         appendChat(BOT_NAME, "Fehler: " + err);
+      } finally {
+        chatSending = false;
+        chatSend.disabled = false;
+        chatReset.disabled = false;
       }
     });
 
