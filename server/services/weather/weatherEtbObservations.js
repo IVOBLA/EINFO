@@ -29,20 +29,21 @@ export function regionalForecastWindows(ts,ds,source,now) {
   const times = ts.timestamps.map(Date.parse);
   const step = times[1]-times[0];
   if (!(step>0 && step<=duration) || !times.every((t,i)=>Number.isFinite(t) && (!i || t-times[i-1]===step))) return [];
-  const availableUntil=times.at(-1)+step;
-  const windows=areaBlocks(ts,ds,{now:new Date(start),hours:source==="nowcast"?3:ds.hours||48,blockHours})
+  const availableUntil=times.at(-1);
+  const windows=areaBlocks(ts,ds,{now:new Date(start),hours:source==="nowcast"?3:ds.hours||48,blockHours,precipIntervalEnd:true})
     .filter(block=>Date.parse(block.from)>=times[0] && Date.parse(block.to)<=availableUntil);
   const extended=source==="nowcast"?3:48;
   const extendedStart=Math.max(times[0],Math.ceil(Number(now)/step)*step);
   if(extendedStart+extended*hour<=availableUntil){
-    windows.push(...areaBlocks(ts,ds,{now:new Date(extendedStart),hours:extended,blockHours:extended})
+    windows.push(...areaBlocks(ts,ds,{now:new Date(extendedStart),hours:extended,blockHours:extended,precipIntervalEnd:true})
       .map(block=>({...block,extended})));
   }
   return windows.map(block=>{
     const indices=times.flatMap((time,index)=>time>=Date.parse(block.from)&&time<Date.parse(block.to)?[index]:[]);
-    const complete=param=>ts.series.every(series=>indices.every(index=>Number.isFinite(series?.[param]?.[index])));
-    return {...block,precipMax:complete(ds.params.precip)?block.precipMax:null,
-      gustMax:complete(ds.params.gust)?block.gustMax:null};
+    const precipIndices=times.flatMap((time,index)=>time>Date.parse(block.from)&&time<=Date.parse(block.to)?[index]:[]);
+    const complete=(param,selected)=>selected.length>0&&ts.series.every(series=>selected.every(index=>Number.isFinite(series?.[param]?.[index])));
+    return {...block,precipMax:complete(ds.params.precip,precipIndices)?block.precipMax:null,
+      gustMax:complete(ds.params.gust,indices)?block.gustMax:null};
   });
 }
 
