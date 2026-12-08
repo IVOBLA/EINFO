@@ -1527,6 +1527,7 @@ Nur Benutzer mit der Rolle Meldestelle (außer `GET /config`). Es wird nie ein P
 | `GET /api/scan/inbox/:id` | Eintrag mit `prefill`, `handwritten`, `warnings`, `fields` |
 | `GET /api/scan/inbox/:id/image?name=page.png` | entzerrte Seite bzw. Ausschnitt `crops/<feld>.png` |
 | `DELETE /api/scan/inbox/:id` | verwerfen |
+| `POST /api/scan/inbox/:id/ai` | KI-Auswertung der Handschrift (erneut) starten; Ergebnis in `item.ai` (`status`, `suggestions{feld:{text}}`) |
 | `POST /api/scan/inbox/:id/complete` | nach dem Speichern: Body `{nr}`, legt den Scan in der Dateiablage („Meldezettel-Scans“) ab |
 
 Socket-Ereignis `scan:inbox` (nur Meldestelle) bei Änderungen.

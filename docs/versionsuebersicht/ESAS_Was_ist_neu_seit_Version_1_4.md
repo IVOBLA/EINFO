@@ -138,6 +138,8 @@ praktischer Auswirkung.
   übernommen wird erst mit „Speichern“. Der Scan wird danach in der Dateiablage abgelegt.
 * *Neu:* Der Druck mit Passmarken und QR-Code (Voraussetzung für das Einscannen) ist im Adminpanel getrennt für das
   Leerformular und für Meldungsausdrucke einschaltbar; ausgeschaltet bleibt der Ausdruck wie bisher.
+* *Neu (optional):* **Handschrift mit KI** – die KI liest die Handschrift eingescannter Meldezettel und füllt leere
+  Felder als Vorschlag vor; jeder Vorschlag wird vor dem Speichern geprüft.
 
 ## 6. Geschäftsbuch und Einsatztagebuch
 

@@ -19,13 +19,62 @@ const sameScope = (a, b) => !!a && !!b && a.id === b.id && a.generation === b.ge
 
 export function createScanService({
   configStore, inbox, layoutStore, getScope, readEntry, measureBlank, files = null,
-  emit = () => {}, onItemCreated = () => {}, clientFactory = createEsclClient, logger = console,
+  emit = () => {}, ai = null, clientFactory = createEsclClient, logger = console,
 }) {
   let job = null;          // laufender Scan (nur einer gleichzeitig – ein Scanner)
   let lastJob = null;      // Ergebnis des letzten Scans (Anzeige im Scan-Eingang)
   let blankLayout = null;  // neu vermessenes Leerformular (Zwischenspeicher)
 
   const changed = () => { try { emit(); } catch { /* Anzeige aktualisiert sich spätestens beim nächsten Abruf */ } };
+
+  // ---- Handschrift mit KI (optional, Aufgabe „scan“) ----------------------------------------------------------
+  const aiActive = new Set(); // Scans, deren KI-Auswertung in diesem Prozess wartet oder läuft
+
+  async function runAi(id) {
+    if (!ai || aiActive.has(id)) return false;
+    const item = await inbox.get(id);
+    const keys = (item?.handwritten || []).filter((k) => item.fields?.[k]?.crop);
+    if (!item || item.status !== "ready" || !keys.length) return false;
+    aiActive.add(id);
+    await inbox.update(id, (it) => ({ ...it, ai: { status: "queued", queuedAt: Date.now(), total: keys.length, done: 0, suggestions: {} } }));
+    changed();
+    ai.enqueue(async () => {
+      try {
+        if (!(await inbox.get(id))) return; // inzwischen verworfen oder übernommen
+        await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "running", startedAt: Date.now() } }));
+        changed();
+        const result = await ai.transcribe({
+          keys,
+          readCrop: (key) => inbox.readImage(id, item.fields[key].crop),
+          onProgress: async ({ suggestions, done }) => {
+            await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "running", suggestions, done } }));
+            changed();
+          },
+        });
+        const allFailed = result.failed > 0 && Object.values(result.suggestions).every((s) => !s.text);
+        await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: allFailed ? "error" : "done", finishedAt: Date.now(),
+          model: result.model, server: result.server, suggestions: result.suggestions, done: Object.keys(result.suggestions).length, error: result.error } }));
+      } catch (err) {
+        await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "error", finishedAt: Date.now(), error: err?.message || String(err) } })).catch(() => {});
+      } finally {
+        aiActive.delete(id);
+        changed();
+      }
+    }).catch(async (err) => {
+      aiActive.delete(id);
+      await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "error", error: err?.message || String(err) } })).catch(() => {});
+      changed();
+    });
+    return true;
+  }
+
+  // Nach einem Neustart verlorene Aufträge als „unterbrochen“ anzeigen (nicht gespeichert, nur Anzeige)
+  const withAiState = (item) => (item?.ai && ["queued", "running"].includes(item.ai.status) && !aiActive.has(item.id)
+    ? { ...item, ai: { ...item.ai, status: "interrupted" } } : item);
+
+  async function aiEnabled() {
+    try { return !!ai && (await configStore.load()).ai.enabled; } catch { return false; }
+  }
 
   async function loadLayout(payload) {
     const stored = await layoutStore.load(payload.sheetId);
@@ -60,7 +109,7 @@ export function createScanService({
         ...base, status: "ready", kind: rec.payload.kind, nr: rec.payload.nr, sheetId: rec.payload.sheetId,
         recipient: rec.layout.recipient || "", rotation: rec.rotation, prefill, handwritten, warnings, fields,
       }, images);
-      onItemCreated(item);
+      if (handwritten.length && await aiEnabled()) await runAi(item.id);
       return item;
     } catch (err) {
       if (!err?.status || err.status >= 500) logger.warn?.("[scan] Auswertung fehlgeschlagen:", err?.message || err);
@@ -122,7 +171,8 @@ export function createScanService({
     await inbox.prune((item) => sameScope(item.scope, scope));
     const items = await inbox.list();
     return {
-      items: items.map(({ fields: _f, ...summary }) => summary),
+      items: items.map(withAiState).map(({ fields: _f, ...summary }) => (summary.ai
+        ? { ...summary, ai: { status: summary.ai.status, done: summary.ai.done, total: summary.ai.total, error: summary.ai.error } } : summary)),
       job: job ? { ...job, running: true } : null,
       lastJob,
     };
@@ -131,7 +181,16 @@ export function createScanService({
   async function get(id) {
     const item = await inbox.get(id);
     if (!item || !sameScope(item.scope, await getScope())) throw fail("Scan nicht (mehr) vorhanden", 404);
-    return item;
+    return withAiState(item);
+  }
+
+  /** KI-Auswertung (erneut) starten – z. B. nach Neustart oder wenn der KI-Rechner nicht erreichbar war */
+  async function retryAi(id) {
+    const item = await get(id);
+    if (!(await aiEnabled())) throw fail("Handschrift mit KI ist nicht aktiviert", 409);
+    if (item.status !== "ready") throw fail("Scan kann nicht ausgewertet werden");
+    if (!(await runAi(id))) throw fail(aiActive.has(id) ? "KI-Auswertung läuft bereits" : "Keine Handschrift zum Auswerten", 409);
+    return { ok: true };
   }
 
   async function image(id, name) {
@@ -184,5 +243,5 @@ export function createScanService({
     return { ok: true, durationMs: Date.now() - startedAt, capabilities, status };
   }
 
-  return Object.freeze({ config, startScan, upload, processPage, list, get, image, discard, complete, testScanner, inbox });
+  return Object.freeze({ config, startScan, upload, processPage, list, get, image, discard, complete, testScanner, retryAi, inbox });
 }

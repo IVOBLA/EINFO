@@ -1,0 +1,123 @@
+// server/services/scan/scanAi.mjs
+//
+// Meldezettel-Scan mit KI: die Handschrift-Ausschnitte eines eingelesenen Zettels mit einem Vision-Modell lesen.
+// Aufgabe „scan“ der KI-Modell-Verwaltung (Modell, Parameter und Ollama-Server – lokal oder zweiter KI-Rechner).
+// Das Ergebnis ist nur ein Vorschlag im Formular; die Meldestelle prüft und speichert selbst.
+// Läuft im Hauptserver (nicht im Chatbot-Prozess) und unabhängig davon, ob der Chatbot gestartet ist.
+// Immer nur ein Zettel gleichzeitig, damit das Vision-Modell nicht mit sich selbst um die GPU konkurriert.
+import { JobQueue } from "../../utils/jobQueue.js";
+
+const MAX_TEXT = 2000;
+
+// Hinweise je Feld: Format bzw. erwartete Inhalte (verbessert die Treffsicherheit bei kurzen Feldern deutlich)
+const FIELD_HINTS = {
+  datum: "Ein Datum. Antworte im Format TT.MM.JJJJ.",
+  zeit: "Eine Uhrzeit. Antworte im Format HH:MM.",
+  nr: "Eine Protokollnummer (nur Ziffern).",
+  zu: "Eine Protokollnummer, auf die sich die Meldung bezieht (nur Ziffern).",
+  anvon: "Absender oder Empfänger, z. B. eine Feuerwehr, Behörde, Person oder Stabsstelle.",
+  kanal: "Übermittlungskanal, z. B. Funk, Telefon, E-Mail, Bote, mit Kanal- oder Rufnummer.",
+  information: "Ein Meldungstext einer Feuerwehr-Einsatzleitung (mehrere Zeilen möglich).",
+  rueckmeldung1: "Eine kurze Rückmeldung zu einer Meldung.",
+  ergehtAnText: "Ein externer Empfänger (Organisation oder Person).",
+};
+const ROLE_HINT = "Eine verantwortliche Stelle, meist eine Abkürzung wie S1, S2, S3, S4, S5, S6, LtStb, EL oder MS, oder ein Name.";
+const hintFor = (key) => FIELD_HINTS[key]
+  || (/^m\d\.massnahme$/.test(key) ? "Eine Maßnahme (kurzer Auftrag)." : /^m\d\.verantwortlich$/.test(key) ? ROLE_HINT : "Handschriftlicher Text.");
+
+const SYSTEM_PROMPT = [
+  "Du liest handschriftliche Einträge auf Meldezetteln eines Feuerwehr-Stabes in Österreich.",
+  "Gib ausschließlich den geschriebenen Text wieder – genau so, wie er dasteht, in deutscher Rechtschreibung.",
+  "Nichts erfinden, nichts ergänzen, nichts erklären, keine Anführungszeichen.",
+  "Unleserliche Stellen markierst du mit [?]. Ist das Feld leer oder nur durchgestrichen, antworte mit LEER.",
+].join(" ");
+
+/** Antwort des Modells bereinigen und bei Datum/Uhrzeit vereinheitlichen */
+export function cleanTranscription(key, raw) {
+  let text = String(raw ?? "").replace(/\r/g, "").trim();
+  text = text.replace(/^```[a-z]*\n?|```$/g, "").trim();
+  text = text.replace(/^(text|antwort|transkription)\s*:\s*/i, "").replace(/^["„“'«»]+|["„“'«»]+$/g, "").trim();
+  if (!text || /^leer\.?$/i.test(text)) return "";
+  if (key === "datum") {
+    const m = /(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{2,4})/.exec(text);
+    if (m) {
+      const year = m[3].length === 2 ? `20${m[3]}` : m[3];
+      return `${m[1].padStart(2, "0")}.${m[2].padStart(2, "0")}.${year}`;
+    }
+  }
+  if (key === "zeit") {
+    const m = /(\d{1,2})\s*[:.h]\s*(\d{2})/.exec(text) || /^(\d{2})(\d{2})$/.exec(text);
+    if (m) return `${m[1].padStart(2, "0")}:${m[2]}`;
+  }
+  if (key === "nr" || key === "zu") {
+    const m = /\d{1,9}/.exec(text);
+    return m ? m[0] : "";
+  }
+  return text.slice(0, MAX_TEXT);
+}
+
+export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, logger = console, queue = new JobQueue({ concurrency: 1, maxQueue: 50 }) }) {
+  async function transcribeField({ baseUrl, task, key, png }) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), task.timeout || 180000);
+    try {
+      const res = await fetchFn(`${baseUrl}/api/chat`, {
+        method: "POST", signal: controller.signal,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          model: task.model, stream: false,
+          options: {
+            temperature: task.temperature ?? 0, num_ctx: task.numCtx, num_predict: task.maxTokens,
+            top_p: task.topP, top_k: task.topK, repeat_penalty: task.repeatPenalty,
+            ...(Number.isFinite(task.numGpu) ? { num_gpu: task.numGpu } : {}),
+          },
+          messages: [
+            { role: "system", content: SYSTEM_PROMPT },
+            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [png.toString("base64")] },
+          ],
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data?.error || `Ollama HTTP ${res.status}`);
+      return cleanTranscription(key, data?.message?.content);
+    } catch (err) {
+      if (err?.name === "AbortError") throw new Error("Zeitüberschreitung des Vision-Modells");
+      throw err;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  /**
+   * Alle Handschrift-Felder eines Scans lesen.
+   * @param keys     Feldschlüssel mit Handschrift
+   * @param readCrop async key → PNG-Buffer
+   * @param onProgress async ({suggestions, done, total}) – Zwischenstände (Formular zeigt Vorschläge sofort)
+   */
+  async function transcribe({ keys, readCrop, onProgress = async () => {} }) {
+    const task = await loadTaskConfig();
+    const baseUrl = task.baseUrl || localBaseUrl;
+    const suggestions = {};
+    let failed = 0, lastError = null;
+    for (const key of keys) {
+      try {
+        const text = await transcribeField({ baseUrl, task, key, png: await readCrop(key) });
+        suggestions[key] = { text };
+      } catch (err) {
+        failed++; lastError = err?.message || String(err);
+        suggestions[key] = { text: "", error: lastError };
+        // Server nicht erreichbar/Modell fehlt: restliche Felder nicht mehr versuchen
+        if (/ECONNREFUSED|fetch failed|not found|nicht gefunden|Zeitüberschreitung/i.test(lastError)) break;
+      }
+      await onProgress({ suggestions, done: Object.keys(suggestions).length, total: keys.length });
+    }
+    return { model: task.model, server: task.server || "local", suggestions, failed, error: failed ? lastError : null };
+  }
+
+  /** In die Warteschlange stellen (ein Zettel nach dem anderen) */
+  function enqueue(work) {
+    return queue.push(work).catch((err) => { logger.warn?.("[scan-ki]", err?.message || err); throw err; });
+  }
+
+  return Object.freeze({ transcribe, enqueue, stats: () => queue.stats });
+}

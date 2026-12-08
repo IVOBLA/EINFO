@@ -280,6 +280,19 @@ const DEFAULT_TASK_CONFIG = {
       repeatPenalty: 1.1,
       geo: { ...DEFAULT_GEO_CONFIG }
     },
+    scan: {
+      // Meldezettel-Scan: Handschrift je Feldausschnitt lesen (Vision-Modell). Niedrige Temperatur, kurze Antworten.
+      model: "qwen2.5vl:7b",
+      temperature: 0,
+      maxTokens: 300,
+      timeout: 180000,
+      numGpu: null,
+      numCtx: 4096,
+      topP: 0.9,
+      topK: 20,
+      repeatPenalty: 1.05,
+      geo: { ...DEFAULT_GEO_CONFIG }
+    },
     default: {
       model: "einfo-balanced",
       temperature: 0.1,

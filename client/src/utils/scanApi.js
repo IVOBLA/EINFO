@@ -20,6 +20,7 @@ export const startScan = (source) => call("/scan", { method: "POST", body: { sou
 export const uploadScan = (file) => call("/upload", { method: "POST", body: file, headers: { "Content-Type": file.type || "application/octet-stream" } });
 export const getScanItem = (id) => call(`/inbox/${encodeURIComponent(id)}`).then((d) => d.item);
 export const discardScan = (id) => call(`/inbox/${encodeURIComponent(id)}`, { method: "DELETE" });
+export const retryScanAi = (id) => call(`/inbox/${encodeURIComponent(id)}/ai`, { method: "POST" });
 export const completeScan = (id, nr) => call(`/inbox/${encodeURIComponent(id)}/complete`, { method: "POST", body: { nr } });
 export const scanImageUrl = (id, name = "page.png") => `/api/scan/inbox/${encodeURIComponent(id)}/image?name=${encodeURIComponent(name)}`;
 

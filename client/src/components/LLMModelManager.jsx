@@ -757,6 +757,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
     { key: "situation-question", label: "Situation-Question", description: "Fragen zur Lage" },
     { key: "analysis", label: "Analysis", description: "KI-Situationsanalyse" },
     { key: "summarization", label: "Summarization", description: "Kontext-Zusammenfassung" },
+    { key: "scan", label: "Scan", description: "Handschrift auf Meldezetteln – Vision-Modell" },
     { key: "default", label: "Default", description: "Fallback" }
   ];
 

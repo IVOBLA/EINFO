@@ -636,6 +636,17 @@ noch FTP noch ein Mailserver, KI wird nicht benötigt.
   drucken.
 * Gemessene Feldpositionen je Ausdruck liegen unter `scan/layouts/` (60 Tage), noch nicht übernommene Scans unter
   `scan/inbox/` (7 Tage). Übernommene Scans liegen in der Dateiablage (Ordner „Meldezettel-Scans“).
+* **Handschrift mit KI** (optional): braucht ein Vision-Modell auf dem Ollama-Server der KI-Aufgabe „Scan“
+  (Adminpanel → KI-Modell-Verwaltung), Standard `qwen2.5vl:7b` (ca. 6 GB):
+
+  ```bash
+  ollama pull qwen2.5vl:7b                                      # lokal
+  OLLAMA_HOST=http://<ki-rechner>:11434 ollama pull qwen2.5vl:7b # zweiter KI-Rechner (Abschnitt 7)
+  ```
+
+  Auf dem Stabsserver (8 GB VRAM) passt das Vision-Modell nicht neben das Chat-Modell; Ollama tauscht die Modelle,
+  Chat und Lageanalyse warten dann kurz. Abhilfe: Aufgabe „Scan“ auf einen zweiten KI-Rechner legen oder ein kleines
+  Modell (`qwen2.5vl:3b`) mit „Num GPU“ = 0 auf der CPU betreiben (langsamer, ca. 1–3 min je Zettel).
 
 ---
 

@@ -3012,6 +3012,7 @@ import { createScanService } from "./services/scan/scanService.mjs";
 import { createScanInbox } from "./services/scan/scanInbox.mjs";
 import { scanLayoutStore, measureBlankLayout, SCAN_DIR } from "./services/scan/scanSheets.mjs";
 import { createScanConfigStore } from "./utils/scanConfig.mjs";
+import { createScanAi } from "./services/scan/scanAi.mjs";
 import { withProtocolPdfPage } from "./printRoutes.js";
 import { scopeOf as operationalScopeOf } from "./routes/operationalHttp.mjs";
 const scanConfigStore = createScanConfigStore();
@@ -3027,6 +3028,11 @@ const scanService = createScanService({
   measureBlank: () => measureBlankLayout(withProtocolPdfPage),
   files: filesService,
   emit: () => emitPrivateSocket("scan:inbox", { changed: true }, (user) => isMeldestelle(user)),
+  // Handschrift mit KI: Aufgabe „scan“ (Modell + Ollama-Server aus der KI-Modell-Verwaltung)
+  ai: createScanAi({
+    loadTaskConfig: async () => selectTaskConfig(normalizeTaskConfig(await llmTaskStore.get()), "scan"),
+    localBaseUrl: (process.env.LLM_BASE_URL || "http://127.0.0.1:11434").replace(/\/+$/, ""),
+  }),
 });
 app.use("/api/scan", User_requireAuth, createScanRoutes({ service: scanService }));
 app.use("/api/admin/scanner", User_requireAuth, createAdminScanRoutes({ service: scanService, configStore: scanConfigStore, requireAdmin: User_requireAdmin }));

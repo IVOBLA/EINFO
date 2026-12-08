@@ -1,0 +1,107 @@
+// Meldezettel-Scan mit KI: Vision-Aufrufe je Feld, Server der Aufgabe „scan“, Ergebnis nur als Vorschlag
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { cleanTranscription, createScanAi } from "../services/scan/scanAi.mjs";
+import { createScanService } from "../services/scan/scanService.mjs";
+import { createScanInbox, cropName } from "../services/scan/scanInbox.mjs";
+import { normalizeScanConfig } from "../utils/scanConfig.mjs";
+import { applyLlmServers, normalizeTaskConfig, selectTaskConfig } from "../utils/llmTaskConfig.mjs";
+
+test("Antworten des Modells werden bereinigt und Datum/Uhrzeit vereinheitlicht", () => {
+  assert.equal(cleanTranscription("datum", "8.12.26"), "08.12.2026");
+  assert.equal(cleanTranscription("zeit", "Text: 9.05 Uhr"), "09:05");
+  assert.equal(cleanTranscription("zeit", "1015"), "10:15");
+  assert.equal(cleanTranscription("nr", "Nr. 123"), "123");
+  assert.equal(cleanTranscription("information", "„Keller überflutet“"), "Keller überflutet");
+  assert.equal(cleanTranscription("information", "LEER"), "");
+  assert.equal(cleanTranscription("m0.verantwortlich", "```\nS4\n```"), "S4");
+});
+
+test("Aufgabe „scan“: Standard-Vision-Modell, Ollama-Server wählbar wie bei allen Aufgaben", () => {
+  const base = normalizeTaskConfig({ tasks: {} });
+  assert.equal(base.tasks.scan.model, "qwen2.5vl:7b");
+  assert.equal(selectTaskConfig(base, "scan").baseUrl, null, "Standard: lokaler Ollama");
+  const remote = applyLlmServers({ tasks: {} }, { servers: [{ id: "ki-2", label: "KI 2", baseUrl: "http://10.0.0.20:11434" }], taskServers: { scan: "ki-2" } });
+  assert.equal(selectTaskConfig(remote, "scan").baseUrl, "http://10.0.0.20:11434");
+});
+
+test("KI liest jedes Handschrift-Feld einzeln mit Bild und Feldhinweis am Server der Aufgabe", async () => {
+  const calls = [];
+  const fetchFn = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    calls.push({ url, body });
+    const answer = { "Ein Datum. Antworte im Format TT.MM.JJJJ.": "8.12.2026" }[body.messages[1].content.replace(/^Feld: | Was steht im Bild\?$/g, "")] ?? "Keller überflutet";
+    return { ok: true, json: async () => ({ message: { content: answer } }) };
+  };
+  const ai = createScanAi({
+    loadTaskConfig: async () => ({ model: "vision:test", baseUrl: "http://ki2:11434", server: "ki-2", temperature: 0, timeout: 5000, numCtx: 4096, maxTokens: 100 }),
+    localBaseUrl: "http://127.0.0.1:11434", fetchFn,
+  });
+  const progress = [];
+  const r = await ai.transcribe({ keys: ["datum", "information"], readCrop: async (k) => Buffer.from(`png-${k}`), onProgress: async (p) => progress.push(p.done) });
+  assert.deepEqual(r.suggestions, { datum: { text: "08.12.2026" }, information: { text: "Keller überflutet" } });
+  assert.equal(r.server, "ki-2");
+  assert.deepEqual(progress, [1, 2]);
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].url, "http://ki2:11434/api/chat");
+  assert.equal(calls[0].body.model, "vision:test");
+  assert.equal(calls[0].body.stream, false);
+  assert.deepEqual(calls[0].body.messages[1].images, [Buffer.from("png-datum").toString("base64")]);
+});
+
+test("Nicht erreichbarer KI-Server: Abbruch nach dem ersten Feld, Fehler im Ergebnis", async () => {
+  let n = 0;
+  const ai = createScanAi({
+    loadTaskConfig: async () => ({ model: "m", baseUrl: null, timeout: 5000 }),
+    localBaseUrl: "http://127.0.0.1:11434",
+    fetchFn: async () => { n++; throw new Error("fetch failed"); },
+  });
+  const r = await ai.transcribe({ keys: ["datum", "zeit", "information"], readCrop: async () => Buffer.from("x") });
+  assert.equal(n, 1);
+  assert.equal(r.failed, 1);
+  assert.match(r.error, /fetch failed/);
+});
+
+test("Scan-Dienst startet die KI nach dem Einlesen und speichert die Vorschläge am Scan", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-scan-ki-"));
+  try {
+    const scope = { id: "s", generation: 1 };
+    const inbox = createScanInbox({ dir });
+    let resolveDone;
+    const done = new Promise((r) => { resolveDone = r; });
+    const ai = {
+      enqueue: (fn) => fn().finally(resolveDone),
+      transcribe: async ({ keys, readCrop, onProgress }) => {
+        const suggestions = {};
+        for (const k of keys) { suggestions[k] = { text: `${k}:${(await readCrop(k)).toString()}` }; await onProgress({ suggestions, done: 1 }); }
+        return { model: "m", server: "local", suggestions, failed: 0, error: null };
+      },
+    };
+    let aiOn = true;
+    const service = createScanService({
+      configStore: { load: async () => normalizeScanConfig({ enabled: true, ai: { enabled: aiOn } }) },
+      inbox, layoutStore: { load: async () => null }, getScope: async () => scope, readEntry: async () => null, ai, logger: { warn() {} },
+    });
+    const item = await inbox.create({
+      scope, status: "ready", kind: "blank", handwritten: ["datum"], fields: { datum: { type: "text", crop: cropName("datum") } },
+    }, { [cropName("datum")]: Buffer.from("BILD") });
+    await service.retryAi(item.id);
+    await done;
+    const stored = await service.get(item.id);
+    assert.equal(stored.ai.status, "done");
+    assert.deepEqual(stored.ai.suggestions, { datum: { text: "datum:BILD" } });
+    const listed = (await service.list()).items[0];
+    assert.equal(listed.ai.status, "done");
+    assert.equal(listed.ai.suggestions, undefined, "Liste ohne Vorschlagstexte");
+
+    // Nach einem Neustart hängengebliebene Aufträge werden als unterbrochen angezeigt
+    await inbox.update(item.id, (it) => ({ ...it, ai: { ...it.ai, status: "running" } }));
+    assert.equal((await service.get(item.id)).ai.status, "interrupted");
+
+    aiOn = false;
+    await assert.rejects(service.retryAi(item.id), { status: 409 });
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});
