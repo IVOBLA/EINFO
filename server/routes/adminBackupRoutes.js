@@ -343,7 +343,8 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   router.get("/external/inventory",async(_req,res)=>{
     try{
       const {external:config}=await service.loadConfig();
-      res.set("Cache-Control","no-store").json({ok:true,archives:await inspectRemoteInventory({dataDir,config})});
+      const checkedAt=new Date().toISOString(); // Startzeit: parallele neuere Belege haben Vorrang.
+      res.set("Cache-Control","no-store").json({ok:true,checkedAt,archives:await inspectRemoteInventory({dataDir,config})});
     }catch(e){fail(res,e);}
   });
   router.get("/external/inventory/:name/download",async(req,res)=>{

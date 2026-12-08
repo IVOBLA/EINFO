@@ -139,6 +139,7 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
   const browserStreamRef = useRef(null); // Stream des gewählten Mikrofons für die Browser-Erkennung
   const mediaRef = useRef({ recorder: null, stream: null, chunks: [], timer: null, finish: null });
   const stoppedByUser = useRef(false);
+  const pendingLiveRef = useRef(null);
 
   useEffect(() => {
     let alive = true;
@@ -339,16 +340,18 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
       });
     };
     let chunker;
+    const pending = {controller: new AbortController(), stream};
+    pendingLiveRef.current = pending;
     try {
-      chunker = await startLiveChunker(stream, { silenceMs: cfg.liveSilenceMs || 700, maxSeconds: cfg.liveMaxSeconds || 15, onChunk: send });
+      chunker = await startLiveChunker(stream, { silenceMs: cfg.liveSilenceMs || 700, maxSeconds: cfg.liveMaxSeconds || 15, onChunk: send, signal: pending.controller.signal });
     } catch (e) {
       stream.getTracks().forEach((t) => t.stop());
       throw e;
-    }
+    } finally { if (pendingLiveRef.current === pending) pendingLiveRef.current = null; }
     // Stopp/Unmount während AudioContext.resume(): keine Aufnahme mehr installieren.
-    if (stoppedByUser.current) {
+    if (!chunker || pending.controller.signal.aborted || stoppedByUser.current) {
       cancelled = true;
-      try { chunker.stop({ flush: false }); }
+      try { chunker?.stop({ flush: false }); }
       finally { stream.getTracks().forEach((t) => t.stop()); }
       setState("idle");
       return;
@@ -414,6 +417,11 @@ export default function useSpeechInput({ onText, onInterim, onEnd } = {}) {
 
   const stop = useCallback((cancel = false) => {
     stoppedByUser.current = cancel ? "cancel" : true;
+    const pending = pendingLiveRef.current;
+    if (pending) {
+      pending.controller.abort();
+      pending.stream.getTracks().forEach(t => t.stop());
+    }
     try { recRef.current?.stop(); } catch { /* schon beendet */ }
     const rec = mediaRef.current.recorder;
     if (rec && rec.state !== "inactive") { try { rec.stop(); } catch { /* weg */ } }
