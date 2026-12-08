@@ -245,3 +245,5 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 
 
 - 08.12.2026: Chatbot-Prozessstatus unabhängig von Ollama prüfen; abgebrochene Live-Diktat-Initialisierung darf keine Aufnahme starten. Scan-Vorprüfung und Wiederholung bei Modellfehlern dokumentieren.
+
+- 08.12.2026: Einsatzarchiv enthält die für Core-/Config-Rücksicherung benötigte Dateisicherung (`files.tar.gz`). Admin-Hilfe und Archiv-Metadaten erklären Dateirücksicherung vor DB-Restore; ein Einsatzarchiv ersetzt kein Notfall-Vollpaket.

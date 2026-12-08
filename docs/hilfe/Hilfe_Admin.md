@@ -2089,26 +2089,26 @@ Bedienelemente:
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
 | Initialsetup | Archiviert den Arbeitsbereich und erstellt einen leeren Normalbetrieb: operative Daten (Board, Protokoll, Aufgaben, Simulationsreste, manuelle Fahrzeugpositionen) werden zurückgesetzt, Konfigurationen bleiben. | **Achtung:** Nach Rückfrage endgültig. Vorher archivieren/sichern |
-| Archive | Erstellt ein ZIP „Einsatztitel_Datum“ mit rücksicherbaren Dumps von einfo_core und einfo_config sowie ETB und Geschäftsbuch (Übersicht, Meldungshistorie) als CSV und Excel und lädt es herunter. | Abhängig von: Nur nach Stabsende |
+| Archive | Erstellt ein ZIP „Einsatztitel_Datum“ mit einfo_core.dump, einfo_config.dump, files.tar.gz und ETB/Geschäftsbuch als CSV und Excel und lädt es herunter. Bei Rücksicherung zuerst files.tar.gz über „Rücksicherung von diesem PC“ einspielen, danach die DB-Dumps. | Abhängig von: Nur nach Stabsende |
 | Logfiles herunterladen | Lädt alle technischen Logs als ZIP – für die Fehlerdiagnose. | – |
 
 ### Archivierung
 
 **Zweck:** Erstellt das Einsatzarchiv als ZIP „<Einsatztitel>_<Datum>.zip“ und lädt es herunter.
 
-**Funktionsweise:** Enthält einfo_core.dump und einfo_config.dump (direkt über „Gesamte DB rücksichern“ rücksicherbar), Einsatztagebuch, Geschäftsbuch-Übersicht und Meldungshistorie je als CSV und Excel sowie archiv-info.json mit Prüfsummen. Zusätzlich bleibt ein prüfsummengesichertes Core-Archiv am Server.
+**Funktionsweise:** Enthält einfo_core.dump, einfo_config.dump und files.tar.gz mit Dateiinhalten einschließlich referenzierter Anhänge, Dateiobjekte und Core-Archive. Einsatztagebuch, Geschäftsbuch-Übersicht und Meldungshistorie liegen je als CSV und Excel bei, archiv-info.json enthält die Prüfsummen.
 
 **Voraussetzungen:** Stab beendet (Config-Sicherungen sind bei aktivem Stab gesperrt). Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** „Archive“ klicken und warten, bis der Download startet.
+**Einrichtung:** „Archive“ klicken und warten, bis der Download startet. Rücksicherung auf einem eingerichteten, kompatiblen System bei inaktivem Stab: ZIP entpacken und Prüfsummen aus archiv-info.json kontrollieren. Unter „Sicherung & Wartung“ → „Rücksicherung von diesem PC“ zuerst files.tar.gz auswählen und „Datei hochladen und wiederherstellen“ ausführen. Nach erfolgreicher Dateirücksicherung unter „Gesamte DB rücksichern“ einfo_core.dump für Core und einfo_config.dump für Config einzeln zurücksichern (jeweils passendes Ziel wählen, Herkunft bestätigen, Datenbanknamen eintippen). Bei Bedarf neu anmelden.
 
 **Auswirkungen:** Es werden keine Einsatzdaten geändert oder gelöscht; es entsteht nur das ZIP-Archiv.
 
 **Betriebsabhängigkeiten:** Nur nach Stabsende möglich, weil Config-Sicherungen während der Stabsarbeit gesperrt sind.
 
-**Empfehlungen:** Archiv-ZIP an zwei Orten ablegen.
+**Empfehlungen:** Archiv-ZIP an zwei Orten ablegen. Vor Rücksicherung eine aktuelle Sicherung erstellen. Für die vollständige Notfallwiederherstellung eines leeren Ersatzservers samt Geo und Recovery-Bootstrap ein separates Vollpaket aufbewahren.
 
-**Fehlerbehebung:** „Nur nach Stabsende möglich“: Stab beenden.
+**Fehlerbehebung:** „Nur nach Stabsende möglich“: Stab beenden. Werden fehlende oder beschädigte Dateireferenzen gemeldet, zuerst die passende files.tar.gz erfolgreich rücksichern und dann den Dump erneut versuchen.
 
 **Sicherheit:** Das Archiv enthält vertrauliche Einsatzdaten.
 

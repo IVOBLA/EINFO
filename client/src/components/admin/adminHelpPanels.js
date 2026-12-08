@@ -769,13 +769,13 @@ const P = {
   archive: {
     title: "Archivierung",
     zweck: "Erstellt das Einsatzarchiv als ZIP „<Einsatztitel>_<Datum>.zip“ und lädt es herunter.",
-    funktion: "Enthält einfo_core.dump und einfo_config.dump (direkt über „Gesamte DB rücksichern“ rücksicherbar), Einsatztagebuch, Geschäftsbuch-Übersicht und Meldungshistorie je als CSV und Excel sowie archiv-info.json mit Prüfsummen. Zusätzlich bleibt ein prüfsummengesichertes Core-Archiv am Server.",
+    funktion: "Enthält einfo_core.dump, einfo_config.dump und files.tar.gz mit Dateiinhalten einschließlich referenzierter Anhänge, Dateiobjekte und Core-Archive. Einsatztagebuch, Geschäftsbuch-Übersicht und Meldungshistorie liegen je als CSV und Excel bei, archiv-info.json enthält die Prüfsummen.",
     voraussetzungen: "Stab beendet (Config-Sicherungen sind bei aktivem Stab gesperrt). " + ADMIN_ONLY,
-    einrichtung: "„Archive“ klicken und warten, bis der Download startet.",
+    einrichtung: "„Archive“ klicken und warten, bis der Download startet. Rücksicherung auf einem eingerichteten, kompatiblen System bei inaktivem Stab: ZIP entpacken und Prüfsummen aus archiv-info.json kontrollieren. Unter „Sicherung & Wartung“ → „Rücksicherung von diesem PC“ zuerst files.tar.gz auswählen und „Datei hochladen und wiederherstellen“ ausführen. Nach erfolgreicher Dateirücksicherung unter „Gesamte DB rücksichern“ einfo_core.dump für Core und einfo_config.dump für Config einzeln zurücksichern (jeweils passendes Ziel wählen, Herkunft bestätigen, Datenbanknamen eintippen). Bei Bedarf neu anmelden.",
     auswirkungen: "Es werden keine Einsatzdaten geändert oder gelöscht; es entsteht nur das ZIP-Archiv.",
     betrieb: "Nur nach Stabsende möglich, weil Config-Sicherungen während der Stabsarbeit gesperrt sind.",
-    empfehlungen: "Archiv-ZIP an zwei Orten ablegen.",
-    fehler: "„Nur nach Stabsende möglich“: Stab beenden.",
+    empfehlungen: "Archiv-ZIP an zwei Orten ablegen. Vor Rücksicherung eine aktuelle Sicherung erstellen. Für die vollständige Notfallwiederherstellung eines leeren Ersatzservers samt Geo und Recovery-Bootstrap ein separates Vollpaket aufbewahren.",
+    fehler: "„Nur nach Stabsende möglich“: Stab beenden. Werden fehlende oder beschädigte Dateireferenzen gemeldet, zuerst die passende files.tar.gz erfolgreich rücksichern und dann den Dump erneut versuchen.",
     sicherheit: "Das Archiv enthält vertrauliche Einsatzdaten.",
   },
   reset: {

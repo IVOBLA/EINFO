@@ -2,7 +2,8 @@
 // "<Einsatztitel>_<JJJJ-MM-TT_HH-MM>.zip" und folgendem Inhalt:
 //   einfo_core.dump / einfo_config.dump  – rücksicherbare EINFO-Custom-Dumps (identisch
 //                                           mit dem Download einer Datenbanksicherung,
-//                                           direkt unter „Gesamte DB rücksichern“ verwendbar)
+//                                           nach Dateirücksicherung unter „Gesamte DB rücksichern“ verwendbar)
+//   files.tar.gz                         – zugehörige Dateiobjekte und Core-Archive
 //   Einsatztagebuch, Geschaeftsbuch_Uebersicht, Geschaeftsbuch_Meldungshistorie – je .csv + .xlsx
 //   archiv-info.json                      – Prüfsummen und Herkunft der Dumps
 // Nur bei ruhendem Stab: Config-Sicherungen sind während der Stabsarbeit gesperrt, ein
@@ -105,7 +106,7 @@ export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readS
             bytes:opened.manifest.bytes,sha256:opened.manifest.sha256,completedAt:opened.manifest.completedAt});
         }
         const info={format:"einfo-archive-package-v1",createdAt:created.toISOString(),einsatztitel:journals.title??null,
-          restore:"Dateisicherung files.tar.gz zuerst bereitstellen. Dumps unter Admin › Sicherung & Wartung › „Gesamte DB rücksichern“ mit passendem Rücksicherungsziel (Core/Config) hochladen.",
+          restore:"ZIP entpacken und Prüfsummen prüfen. Bei inaktivem Stab zuerst files.tar.gz unter Admin › Sicherung & Wartung › „Rücksicherung von diesem PC“ mit „Datei hochladen und wiederherstellen“ einspielen. Anschließend die Dumps unter „Gesamte DB rücksichern“ mit passendem Rücksicherungsziel (Core/Config) hochladen.",
           files:{name:"files.tar.gz",bytes:(await fs.stat(fileArchive)).size,sha256:await sha256File(fileArchive)},
           dumps:dumps.map(({file,...d})=>d),
           journals:Object.entries(journals.files).map(([n,b])=>({name:n,bytes:b.length,sha256:createHash("sha256").update(b).digest("hex")}))};
