@@ -67,4 +67,17 @@ describe("Ollama-Server je Aufgabe", () => {
     await embedText("Hochwasser an der Tiebel " + Date.now());
     expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${REMOTE}/api/embeddings`);
   });
+
+  it("Index-Builder (ohne Config-DB) verwendet den vom Hauptserver übergebenen Embedding-Server", async () => {
+    const { getEmbeddingBaseUrl, resetEmbeddingBaseUrlCache } = await import("../server/config.js");
+    resetEmbeddingBaseUrlCache();
+    stored = seed; // DB-Stand wäre „lokal“ – die Übergabe hat Vorrang
+    process.env.EINFO_INGEST_EMBED_BASE_URL = "http://10.0.0.9:11434";
+    try {
+      expect(await getEmbeddingBaseUrl()).toBe("http://10.0.0.9:11434");
+    } finally {
+      delete process.env.EINFO_INGEST_EMBED_BASE_URL;
+      resetEmbeddingBaseUrlCache();
+    }
+  });
 });

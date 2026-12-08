@@ -285,6 +285,8 @@ export async function listLlmServers(){
 const EMBED_URL_TTL_MS=10000;
 let embedUrlCache={url:null,at:0};
 export async function getEmbeddingBaseUrl(){
+  // Index-Builder (eigener Prozess ohne Config-DB): Server wird vom Hauptserver aufgelöst übergeben
+  if(process.env.EINFO_INGEST_EMBED_BASE_URL)return process.env.EINFO_INGEST_EMBED_BASE_URL;
   if(embedUrlCache.url&&Date.now()-embedUrlCache.at<EMBED_URL_TTL_MS)return embedUrlCache.url;
   let url=CONFIG.llmBaseUrl;
   try{
