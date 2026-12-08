@@ -1,6 +1,6 @@
 {
   "docs/INSTALLATION.md": {
-    "sourceSha256": "d8b1a539d9b025a9594ab6852f4fdbfc2ba7192157319bfd505eecdfd22ab614",
+    "sourceSha256": "9aa62d0b206757b79f65a6d55e5a15ab34c07eb475f7024f01eae70250e66756",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [

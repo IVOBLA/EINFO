@@ -186,10 +186,28 @@ done
 resolve_install_dir() {
   if [[ -z "$APP_DIR" ]]; then
     {
-      local dir
+      local dir service_dir candidate duplicate
       local -a candidates=()
-      for dir in "$APP_HOME/ESAS" "$APP_HOME/kanban"; do
-        [[ ! -d "$dir/.git" ]] || candidates+=("$dir")
+      # An existing service may point at a custom checkout. Never silently
+      # create a second installation when its actual path cannot be verified.
+      if ! service_dir="$(systemctl show -p WorkingDirectory --value kanban-server.service 2>/dev/null)"; then
+        [[ ! -e /etc/systemd/system/kanban-server.service ]] || die "Bestehender Dienst nicht prüfbar; --install-dir PFAD angeben."
+        service_dir=""
+      fi
+      if [[ -n "$service_dir" ]]; then
+        [[ "$service_dir" == */server ]] || die "Dienstpfad nicht erkannt; --install-dir PFAD angeben."
+        service_dir="$(realpath -m -- "${service_dir%/server}")"
+        [[ "$service_dir" == "$APP_HOME/"* && -d "$service_dir/.git" ]] || die "Dienst-Checkout nicht erkannt; --install-dir PFAD angeben."
+      fi
+      for dir in "$APP_HOME/ESAS" "$APP_HOME/kanban" "$service_dir"; do
+        [[ -n "$dir" && -d "$dir/.git" ]] || continue
+        dir="$(realpath -m -- "$dir")"
+        [[ "$dir" == "$APP_HOME/"* ]] || die "Checkout außerhalb von $APP_HOME; --install-dir PFAD angeben."
+        duplicate=false
+        for candidate in "${candidates[@]}"; do
+          [[ "$candidate" != "$dir" ]] || duplicate=true
+        done
+        $duplicate || candidates+=("$dir")
       done
       case ${#candidates[@]} in
         0) APP_DIR="$APP_HOME/ESAS" ;;
@@ -1432,4 +1450,3 @@ echo "  Nächste Schritte: docs/INSTALLATION.md, Abschnitt 5 und 6"
   && warn "Ohne HTTPS (--domain) blockiert der Browser das Mikrofon – Spracheingabe nur über eine Domain mit Zertifikat."
 $NEED_REBOOT && warn "NVIDIA-Treiber installiert – bitte jetzt neu starten: sudo reboot"
 exit 0
-

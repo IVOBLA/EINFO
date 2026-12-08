@@ -28,3 +28,28 @@ test("chatbot rejects stale board revisions and honors current S2 presence",asyn
     assert.equal(result.board.appliedCount,0);
   }
 });
+
+test("completed follow-up is marked answered without reopening it; stale or answered rows are not revised",async()=>{
+  const completed="2026-12-04T11:25:00Z";
+  const original={id:"follow-up",gz:17,revision:8,scenario_id:scope.id,event_at:"2026-12-04T11:10:00Z",
+    sender:"S3",message_type:"Rückfrage",direction:"aus",channel:"Funk",content:"Lage?",
+    details:{rueckmeldung1:""},recipients:[{id:"S2",label:"S2"}],actions:[],completed_at:completed,status:"completed"};
+  for(const [revision,answered,lockedRevision,shouldRevise] of [[8,false,8,true],[7,false,8,false],[8,true,8,false],[8,false,9,false]]){
+    const row={...original,details:{rueckmeldung1:answered?"answered":""}};
+    const revisions=[];
+    const domain={atomic:async(options,fn)=>fn({incidents:{list:async()=>[]},protocol:{
+      list:async()=>[row],create:async()=>({replayed:false}),getLocked:async()=>({...row,revision:lockedRevision}),
+      revise:async args=>revisions.push(args)}},{scenario_id:scope.id})};
+    const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
+    const result=await service.apply({scope,context:{...context,protocol:{[row.id]:revision}},
+      operations:{protokoll:{create:[{anvon:"S2",bezugNr:17,infoTyp:"Rückmeldung",information:"Antwort",ergehtAn:["S3"]}]}}});
+    assert.equal(result.protokoll.appliedCount,1);
+    assert.equal(revisions.length,shouldRevise?1:0);
+    if(shouldRevise){
+      assert.equal(revisions[0].expectedRevision,8);
+      assert.equal(revisions[0].input.completedAt,completed);
+      assert.equal(revisions[0].input.status,"completed");
+      assert.equal(revisions[0].input.details.rueckmeldung1,"answered");
+    }
+  }
+});
