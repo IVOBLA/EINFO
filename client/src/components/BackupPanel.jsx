@@ -164,7 +164,7 @@ export default function BackupPanel({ locked = false }) {
   const act = async (fn, okMsg, isExternal = false) => {
     const setActionBusy = isExternal ? setExternalActionBusy : setBusy;
     setErr(""); setMsg(""); setActionBusy(true);
-    try { const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); if (!r?.reauthRequired) await load(); }
+    try { if (isExternal) setRemote(null); const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); if (!r?.reauthRequired) await load(); }
     catch (e) { setErr(e.message || "Fehler"); await load(); }
     finally { setActionBusy(false); }
   };
