@@ -43,7 +43,7 @@ async function assertNoWriters(cfg){
     if(r.rows[0]?.n!==0)throw fail("Paket verschoben: externe Datenbankverbindungen vorhanden");
   }finally{await db.end();}
 }
-async function verifyPackageReferences(cfg,fileStage){
+export async function verifyPackageReferences(cfg,fileStage){
   const queries=payloadValidationQueries(cfg.target);
   if(!queries.length)return;
   const db=new pg.Client({host:cfg.host,port:cfg.port,database:cfg.database,user:cfg.user,password:cfg.password,ssl:cfg.sslMode==="disabled"?false:{rejectUnauthorized:true},connectionTimeoutMillis:5000,query_timeout:30000});

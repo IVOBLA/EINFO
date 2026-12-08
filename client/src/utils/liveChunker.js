@@ -61,10 +61,22 @@ export function createSegmenter({ rate, silenceMs = 700, maxSeconds = 15, preRol
  * Rückgabe: { stop() } – liefert den letzten Block noch aus und gibt die Audio-Ressourcen frei
  * (der Stream selbst wird vom Aufrufer geschlossen).
  */
-export async function startLiveChunker(stream, { silenceMs, maxSeconds, onChunk }) {
+export async function startLiveChunker(stream, { silenceMs, maxSeconds, onChunk, signal }) {
   const Ctx = window.AudioContext || window.webkitAudioContext;
   const ctx = new Ctx(); // native Abtastrate – 16 kHz direkt geht nicht in allen Browsern mit Mikrofon
-  if (ctx.state === "suspended") await ctx.resume().catch(() => {});
+  if (ctx.state === "suspended" && !signal?.aborted) {
+    let abort;
+    const cancelled = new Promise(resolve => {
+      abort = resolve;
+      signal?.addEventListener("abort", abort, { once: true });
+    });
+    try { await Promise.race([ctx.resume().catch(() => {}), cancelled]); }
+    finally { signal?.removeEventListener("abort", abort); }
+  }
+  if (signal?.aborted) {
+    ctx.close().catch(() => {});
+    return null;
+  }
   const rate = ctx.sampleRate;
   const seg = createSegmenter({ rate, silenceMs, maxSeconds });
   const src = ctx.createMediaStreamSource(stream);

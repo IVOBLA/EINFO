@@ -155,7 +155,7 @@ export function nextHoursFromShort(short, now = new Date(), hours = 3) {
  * Gebietsmittel/-maximum je Zeitblock (z. B. 6 h) – für die KI ("wann kommt der Regen?").
  * Rückgabe: [{ from, to, precipMean, precipMax, gustMax }]
  */
-export function areaBlocks(ts, ds, { now = new Date(), hours = 48, blockHours = 6, precipKey = "precip", gustKey = "gust" } = {}) {
+export function areaBlocks(ts, ds, { now = new Date(), hours = 48, blockHours = 6, precipKey = "precip", gustKey = "gust", precipIntervalEnd = false } = {}) {
   const out = [];
   const pPrecip = ds.params[precipKey], pGust = ds.params[gustKey];
   const t0 = new Date(now).getTime();
@@ -163,10 +163,11 @@ export function areaBlocks(ts, ds, { now = new Date(), hours = 48, blockHours = 
     const from = new Date(t0 + h * 3600e3), to = new Date(t0 + (h + blockHours) * 3600e3);
     const idx = stepsBetween(ts.timestamps, from, to);
     if (!idx.length) continue;
+    const precipIdx = precipIntervalEnd ? ts.timestamps.flatMap((t,i)=>Date.parse(t)>+from&&Date.parse(t)<=+to?[i]:[]) : idx;
     const sums = [], gusts = [];
     for (const s of ts.series) {
       if (!s) continue;
-      const v = sum(sel(pick(s, pPrecip), idx));
+      const v = sum(sel(pick(s, pPrecip), precipIdx));
       if (v !== null) sums.push(v);
       const g = max(sel(pick(s, pGust), idx));
       if (g !== null) gusts.push(g);

@@ -3983,7 +3983,7 @@ export default function User_AdminPanel() {
                           // 2) Archiv-Paket: einfo_core + einfo_config (rücksicherbar), ETB, Geschäftsbuch Übersicht
                           //    und Meldungshistorie je CSV + Excel; Name "<Einsatztitel>_<Datum>.zip".
                           setMsg("Archiv wird erstellt (Datenbanksicherungen Core und Config laufen) …");
-                          const res=await fetch("/api/admin/backup/archive-package",{method:"POST",credentials:"include"});
+                          const res=await fetch("/api/admin/backup/archive-package",{method:"POST",credentials:"include",headers:operationalHeaders(context)});
                           const pkg=await res.json().catch(()=>({}));
                           if(!res.ok||!pkg?.id)throw Object.assign(Error(pkg?.error||"Archiv-Paket fehlgeschlagen"),{status:res.status});
                           setMsg(`Archiv erstellt: ${pkg.name}`);

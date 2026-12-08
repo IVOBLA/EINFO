@@ -508,7 +508,7 @@ const C = {
   "backup-restore.pcFile": { title: "ESAS-Sicherung vom PC", text: "Heruntergeladene Dateisicherung (.tar.gz)." },
   "backup-restore.pcUpload": { title: "Hochladen und wiederherstellen", text: "Lädt die Datei hoch und stellt die Dateien wieder her. Keine automatische Sicherung davor.", warn: "Enthaltene Dateien werden überschrieben." },
   "maintenance.initialsetup": { title: "Initialsetup", text: "Archiviert den Arbeitsbereich und erstellt einen leeren Normalbetrieb: operative Daten (Board, Protokoll, Aufgaben, Simulationsreste, manuelle Fahrzeugpositionen) werden zurückgesetzt, Konfigurationen bleiben.", warn: "Nach Rückfrage endgültig. Vorher archivieren/sichern." },
-  "maintenance.archive": { title: "Archive", text: "Erstellt ein ZIP „Einsatztitel_Datum“ mit rücksicherbaren Dumps von einfo_core und einfo_config sowie ETB und Geschäftsbuch (Übersicht, Meldungshistorie) als CSV und Excel und lädt es herunter.", depends: "Nur nach Stabsende." },
+  "maintenance.archive": { title: "Archive", text: "Erstellt ein ZIP „Einsatztitel_Datum“ mit einfo_core.dump, einfo_config.dump, files.tar.gz und ETB/Geschäftsbuch als CSV und Excel und lädt es herunter. Bei Rücksicherung zuerst files.tar.gz über „Rücksicherung von diesem PC“ einspielen, danach die DB-Dumps.", depends: "Nur nach Stabsende." },
   "maintenance.logs": { title: "Logfiles herunterladen", text: "Lädt alle technischen Logs als ZIP – für die Fehlerdiagnose." },
   "reset.board": { title: "Board zurücksetzen", text: "Löscht alle Einsatzdaten des Einsatzboards endgültig aus der Datenbank (Zustand wie nach einer Neuinstallation).", warn: "Nicht rückgängig zu machen. ETB und Geschäftsbuch bleiben unverändert." },
 

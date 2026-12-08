@@ -3,7 +3,7 @@
 // Download und externe Sicherung per SFTP/SSH.
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { databaseRestoreUrl, databaseRestoreResult } from "./databaseRestore.mjs";
-import {backupInventory,backupTypes,filterBackupInventory} from "./backupInventory.mjs";
+import {backupInventory,backupTypes,filterBackupInventory,isNewerExternalReceipt} from "./backupInventory.mjs";
 import { AdminSection, useAdminSave } from "./admin/AdminSave.jsx";
 import { AdminPanelHelp } from "./admin/AdminHelp.jsx";
 
@@ -88,7 +88,9 @@ export default function BackupPanel({ locked = false }) {
   const [dbStatus,setDbStatus]=useState([]);
   const [packs,setPacks]=useState([]);
   const [archives,setArchives]=useState([]);
-  const [remote,setRemote]=useState(null);
+  const [remoteSnapshot,setRemote]=useState(null);
+  const remote=remoteSnapshot?.archives??null;
+  const remoteCheckedAt=remoteSnapshot?.checkedAt??null;
   const [prerequisites,setPrerequisites]=useState(null);
   const [recoveryChecks,setRecoveryChecks]=useState(null);
   useEffect(()=>{
@@ -164,7 +166,7 @@ export default function BackupPanel({ locked = false }) {
   const act = async (fn, okMsg, isExternal = false) => {
     const setActionBusy = isExternal ? setExternalActionBusy : setBusy;
     setErr(""); setMsg(""); setActionBusy(true);
-    try { const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); if (!r?.reauthRequired) await load(); }
+    try { if (isExternal) setRemote(null); const r = await fn(); if (okMsg) setMsg(typeof okMsg === "function" ? okMsg(r) : okMsg); if (!r?.reauthRequired) await load(); }
     catch (e) { setErr(e.message || "Fehler"); await load(); }
     finally { setActionBusy(false); }
   };
@@ -236,7 +238,8 @@ export default function BackupPanel({ locked = false }) {
   const lastFull=packs.find(item=>item.type==="full"&&item.status==="completed");
   const fullTimestamp=Date.parse(lastFull?.completedAt);
   const completedAge=Number.isFinite(fullTimestamp)?Math.max(0,Math.floor((Date.now()-fullTimestamp)/86400000)):null;
-  const lastFullRemote=lastFull&&remote?.find(entry=>entry.target==="package-full"&&entry.id===lastFull.id);
+  const currentFullInventory=remote&&!isNewerExternalReceipt(lastFull?.external,remoteCheckedAt);
+  const lastFullRemote=lastFull&&currentFullInventory&&remote?.find(entry=>entry.target==="package-full"&&entry.id===lastFull.id);
   const targetSaved=["host","port","user","remoteDir"].every(field=>cfg.external[field]===savedExternal?.[field]);
   const keySaved=cfg.external.keyFile===undefined||cfg.external.keyFile===savedExternal?.keyFile;
   const sameHost=cfg.external.host===savedExternal?.host&&cfg.external.port===savedExternal?.port;
@@ -256,9 +259,9 @@ export default function BackupPanel({ locked = false }) {
     await navigator.clipboard.writeText(identity.publicKey);
   },"Öffentlicher Zugangsschlüssel kopiert.",true);
 
-  const rows=filterBackupInventory(backupInventory({jobs:dbJobs,files:state?.backups,packages:packs,archives,remote,
+  const rows=filterBackupInventory(backupInventory({jobs:dbJobs,files:state?.backups,packages:packs,archives,remote,remoteCheckedAt,
     manualJob:state?.manualJob,externalJob:state?.externalJob}),filters);
-  const inspectRemote=async()=>setRemote((await call("GET","/external/inventory")).archives);
+  const inspectRemote=async()=>setRemote(await call("GET","/external/inventory"));
   const remoteActions=entry=><div key={entry.name} className="flex flex-wrap gap-2">
     <a data-help="backup-inventory.remoteDownload" className="underline" href={API+"/external/inventory/"+encodeURIComponent(entry.name)+"/download"}>
       Extern herunterladen ({entry.encrypted?"GPG":"ohne GPG"})
@@ -438,7 +441,7 @@ export default function BackupPanel({ locked = false }) {
             <div><dt className="inline font-medium">Letztes Vollpaket einschließlich Geo</dt>{" · "}
               <dd className="inline">{lastFull?`${fmtDate(lastFull.completedAt)}${completedAge===null?"":completedAge===0?" · Heute":` · vor ${completedAge} Tagen`} · ${lastFull.manifest?.bootstrapIncluded===false?"Recovery eingeschränkt":"Recovery vorbereitet"}`:"Ausständig"}</dd></div>
             <div><dt className="inline font-medium">Externe Kopie des letzten Vollpakets</dt>{" · "}
-              <dd className="inline">{lastFullRemote?"Im externen Bestand bestätigt":remote&&lastFull?"Beim letzten Abruf keine Kopie gefunden":
+              <dd className="inline">{lastFullRemote?"Im externen Bestand bestätigt":currentFullInventory&&lastFull?"Beim letzten Abruf keine Kopie gefunden":
                 lastFull?.external?.status==="completed"?`Letzte bestätigte Übertragung am ${fmtDate(lastFull.external.at)}`:"Keine bestätigte Übertragung"}</dd></div>
           </dl>
           {prerequisites?.bootstrapReady===false&&<ol className="list-decimal space-y-1 pl-5">

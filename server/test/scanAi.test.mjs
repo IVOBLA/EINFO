@@ -142,3 +142,23 @@ test("Textmodell wird vor dem Lesen von Scan-Bildern abgelehnt", async () => {
   assert.equal(result.failed, 1);
   assert.match(result.error, /keine Bilder/);
 });
+
+test("Registry-Port ist kein Modelltag: implizites latest wird gefunden", async () => {
+  const name = "registry.local:5000/team/vision";
+  const calls = [];
+  const ai = createScanAi({
+    loadTaskConfig: async () => ({ model: name, baseUrl: "http://ki:11434", server: "ki" }),
+    localBaseUrl: "http://127.0.0.1:11434",
+    fetchFn: async (url) => {
+      calls.push(url);
+      return { ok: true, json: async () => url.endsWith("/api/tags")
+        ? { models: [{ name: name + ":latest" }] }
+        : url.endsWith("/api/show") ? { capabilities: ["vision"] }
+        : { message: { content: "08.12.2026" } } };
+    },
+  });
+  const result = await ai.transcribe({ keys: ["datum"], readCrop: async () => Buffer.from("BILD") });
+  assert.equal(result.failed, 0);
+  assert.equal(result.suggestions.datum.text, "08.12.2026");
+  assert.deepEqual(calls, ["http://ki:11434/api/tags", "http://ki:11434/api/show", "http://ki:11434/api/chat"]);
+});

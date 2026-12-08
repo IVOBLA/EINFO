@@ -92,11 +92,13 @@ export async function exchangeRestoreWorker(socket,{request,file,journal,verifyR
   try{
     const channel=createRestoreChannel(socket);
     sent=true;await channel.send(request);
-    if(request.operation==="replace")await channel.sendFile(file,request.bytes);
+    // Read early error frames while the upload is still subject to socket backpressure.
+    const upload=request.operation==="replace"?channel.sendFile(file,request.bytes):Promise.resolve();
+    const uploadFailure=upload.then(()=>new Promise(()=>{}));
     let seq=0;
     for(;;){
-      const frame=await channel.read();
-      if(frame?.event==="result")return frame.value;
+      const frame=await Promise.race([channel.read(),uploadFailure]);
+      if(frame?.event==="result"){await upload;return frame.value;}
       if(frame?.event==="error"){
         const status=[400,409,413,503,507].includes(frame.status)?frame.status:503;
         throw Object.assign(Error("Privilegierte PostgreSQL-Rücksicherung fehlgeschlagen; technische Diagnose prüfen."),{status,maintenanceRequired:frame.maintenanceRequired===true,workerResponse:true});

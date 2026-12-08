@@ -1,0 +1,29 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {chatbotIngestEnvironment} from "../db/workerEnvironment.mjs";
+import {getEmbeddingBaseUrl} from "../../chatbot/server/config.js";
+
+const source={LLM_BASE_URL:"http://localhost:11435",EINFO_INGEST_EMBED_BASE_URL:"http://stale:11434",
+  EINFO_DB_CHATBOT_CONFIG_PASSWORD:"secret",EINFO_DB_CONFIG_USER:"admin",PGPASSWORD:"secret",PATH:"/usr/bin"};
+const settings={tasks:{},servers:[{id:"remote",label:"KI extern",baseUrl:"http://192.168.10.20:11434/"}],
+  embedding:{server:"remote"}};
+test("Ingest verwendet externen Embedding-Server ohne DB-Zugangsdaten",async()=>{
+  const env=chatbotIngestEnvironment(settings,source);
+  assert.deepEqual(env,{LLM_BASE_URL:source.LLM_BASE_URL,PATH:source.PATH,EINFO_INGEST_EMBED_BASE_URL:"http://192.168.10.20:11434"});
+  const previous=process.env.EINFO_INGEST_EMBED_BASE_URL;
+  try{
+    process.env.EINFO_INGEST_EMBED_BASE_URL=env.EINFO_INGEST_EMBED_BASE_URL;
+    assert.equal(await getEmbeddingBaseUrl(),env.EINFO_INGEST_EMBED_BASE_URL);
+  }finally{
+    if(previous===undefined)delete process.env.EINFO_INGEST_EMBED_BASE_URL;
+    else process.env.EINFO_INGEST_EMBED_BASE_URL=previous;
+  }
+});
+test("Lokale Auswahl überschreibt veraltete Ingest-URL und braucht keinen Config-DB-Zugriff",()=>{
+  const local={...settings,embedding:{server:"local"}};
+  assert.equal(chatbotIngestEnvironment(local,source).EINFO_INGEST_EMBED_BASE_URL,source.LLM_BASE_URL);
+  assert.equal(chatbotIngestEnvironment(local,{}).EINFO_INGEST_EMBED_BASE_URL,"http://127.0.0.1:11434");
+});
+test("Defekte LLM-Konfiguration verhindert Ingest statt still auf lokalen Server zu fallen",()=>{
+  assert.throws(()=>chatbotIngestEnvironment(null,source),{status:503});
+});

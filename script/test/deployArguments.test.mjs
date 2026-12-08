@@ -128,26 +128,29 @@ test('fullsetup cannot report success when any requested component failed', {ski
   assert.equal(run({WITH_GEO:'0',WITH_HYDRO:'0',WITH_WHISPER:'0',GEO_STATUS:'nicht installiert',HYDRO_STATUS:'nicht geladen',WHISPER_STATUS:'nicht installiert'}).status,0);
 });
 
-test('fullsetup uses ESAS but existing-installation modes resolve the unique checkout without renaming it', {skip: !canRun}, t => {
+test('all installer modes reuse a unique checkout and reject ambiguous paths', {skip: !canRun}, t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'einfo-install-dir-'));
   t.after(() => fs.rmSync(root, {recursive:true,force:true}));
   const source = fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
   const fn = source.match(/^resolve_install_dir\(\) \{\n[\s\S]*?^\}/m)?.[0];
   assert.ok(fn);
-  const run=(mode='',dir='')=>spawnSync('bash',['-c',fn+'\ndie(){ echo "$*" >&2; exit 1; }\nresolve_install_dir\nprintf "%s\\n" "$APP_DIR"'],{
-    encoding:'utf8',env:{...process.env,APP_HOME:root,APP_DIR:dir,ONLY_HYDRO:String(mode==='hydro'),
+  const run=(mode='',dir='',serviceDir='')=>spawnSync('bash',['-c',fn+'\ndie(){ echo "$*" >&2; exit 1; }\nsystemctl(){ printf "%s\\n" "$SERVICE_WORKDIR"; }\nresolve_install_dir\nprintf "%s\\n" "$APP_DIR"'],{
+    encoding:'utf8',env:{...process.env,APP_HOME:root,APP_DIR:dir,SERVICE_WORKDIR:serviceDir,ONLY_HYDRO:String(mode==='hydro'),
       ONLY_MODELS:String(mode==='models'),ONLY_WHISPER:String(mode==='whisper'),ONLY_RESTORE_OPERATOR:String(mode==='restore')}
   });
   const esas=path.join(root,'ESAS'),legacy=path.join(root,'kanban');
   assert.equal(run().stdout.trim(),esas);
   assert.notEqual(run('whisper').status,0);
   fs.mkdirSync(path.join(legacy,'.git'),{recursive:true});
-  assert.equal(run().stdout.trim(),esas);
+  assert.equal(run().stdout.trim(),legacy);
+  assert.equal(run('', '', path.join(legacy,'server')).stdout.trim(),legacy);
   for(const mode of ['hydro','models','whisper','restore']){
     const result=run(mode);assert.equal(result.status,0,result.stderr);assert.equal(result.stdout.trim(),legacy);
   }
   fs.mkdirSync(path.join(esas,'.git'),{recursive:true});
-  assert.equal(run().stdout.trim(),esas);
+  assert.notEqual(run().status,0);
+  assert.equal(run('',esas).stdout.trim(),esas);
+  assert.equal(run('',legacy).stdout.trim(),legacy);
   for(const mode of ['hydro','models','whisper','restore']){
     assert.notEqual(run(mode).status,0);
     assert.equal(run(mode,esas).stdout.trim(),esas);
@@ -156,6 +159,12 @@ test('fullsetup uses ESAS but existing-installation modes resolve the unique che
     assert.notEqual(run(mode,'/tmp').status,0);
   }
   assert.ok(fs.existsSync(esas) && fs.existsSync(legacy));
+  fs.rmSync(esas,{recursive:true});fs.rmSync(legacy,{recursive:true});
+  const custom=path.join(root,'custom');fs.mkdirSync(path.join(custom,'.git'),{recursive:true});
+  assert.equal(run('', '', path.join(custom,'server')).stdout.trim(),custom);
+  assert.equal(run('hydro', '', path.join(custom,'server')).stdout.trim(),custom);
+  assert.notEqual(run('', '', path.join(root,'unknown','server')).status,0);
+  assert.notEqual(run('', '', '/tmp/server').status,0);
 });
 
 test('Whisper installer switches to application home before dropping privileges', {skip: !canRun}, t => {
@@ -238,4 +247,29 @@ printf '%s' "$DOMAIN"
   const valid=run(1);assert.equal(valid.status,0,valid.stderr);assert.equal(valid.stdout,'einsatztest.example.invalid');
   const invalid=run(0);assert.notEqual(invalid.status,0);assert.match(invalid.stderr,/kein HTTP-Fallback/);
   assert.doesNotMatch(invalid.stderr,/Unexpected LAN access/);
+});
+
+test('hydro-only installer persists the exact imported region only after success', {skip:!canRun},t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'einfo-hydro-region-'));
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}));
+  fs.mkdirSync(path.join(root,'.git'));
+  const config=path.join(root,'import.env');fs.writeFileSync(config,'test');
+  const source=fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
+  const start=source.lastIndexOf('if $ONLY_HYDRO; then');
+  const end=source.indexOf('\nfi',start);
+  assert.ok(start>=0&&end>start);
+  const branch=source.slice(start,end+3).replace('/etc/einfo/database/import.env',config);
+  const run=status=>spawnSync('bash',['-c',`set -euo pipefail
+apt-get(){ :; }
+setup_hydro(){ HYDRO_STATUS="$TEST_HYDRO_STATUS"; }
+systemctl(){ :; }
+geo_region_config(){ printf '%s|%s|%s|%s\\n' "$@"; }
+ok(){ :; }
+die(){ echo "$*" >&2; exit 1; }
+${branch}`],{encoding:'utf8',env:{...process.env,ONLY_HYDRO:'true',APP_DIR:root,TEST_HYDRO_STATUS:status,
+    BUNDESLAND:'AT-6',REGION_NAME:'Steiermark',PBF_BBOX:'bbox-fixture'}});
+  const successful=run('geladen (12 Gewässer)');
+  assert.equal(successful.status,0,successful.stderr);
+  assert.equal(successful.stdout.trim(),'set|AT-6|Steiermark|bbox-fixture');
+  const failed=run('FEHLER');assert.notEqual(failed.status,0);assert.equal(failed.stdout,'');
 });

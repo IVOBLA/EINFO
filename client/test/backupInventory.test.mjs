@@ -29,3 +29,17 @@ test("remote scan associates known copies with local backups and retains externa
   assert.deepEqual(filterBackupInventory(rows,{location:"external"}).map(row=>row.id),["files.tar.gz","package.json"]);
   assert.equal(filterBackupInventory(rows,{location:"external",type:"full"})[0].status,"–");
 });
+ 
+test("Neuere Transfer- und Löschbelege haben Vorrang vor altem externem Bestand",()=>{
+  const checkedAt="2026-12-07T10:00:00Z",newer="2026-12-07T10:01:00Z",older="2026-12-07T09:59:00Z";
+  const jobs=[
+    {id:"new-upload",target:"core",status:"completed",external:{status:"completed",at:newer}},
+    {id:"deleted",target:"core",status:"completed",external:{status:"deleted",at:newer}},
+    {id:"missing",target:"core",status:"completed",external:{status:"completed",at:older}},
+  ];
+  const remote=[{id:"deleted",target:"core",name:"deleted.json",date:checkedAt}];
+  const rows=backupInventory({jobs,remote,remoteCheckedAt:checkedAt});
+  assert.deepEqual(filterBackupInventory(rows,{location:"external"}).map(row=>row.id),["new-upload"]);
+  assert.equal(rows.find(row=>row.id==="deleted").remoteCopies,undefined);
+  assert.equal(rows.find(row=>row.id==="missing").external,null);
+});

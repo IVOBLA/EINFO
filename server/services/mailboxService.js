@@ -17,6 +17,7 @@
 
 import crypto from "crypto";
 import sanitizeHtml from "sanitize-html";
+import {splitMailboxHtml,outboundMailboxHtml} from "../utils/mailboxHtmlPayload.mjs";
 import { convert as htmlToText } from "html-to-text";
 import {createConfigMailboxStore} from "./configMailboxStore.mjs";
 
@@ -53,9 +54,9 @@ const HTML_OPTIONS = {
   allowedSchemesByTag: { img: ["data"] },          // nur eingebettete Bilder, keine externen (Tracking)
   transformTags: { a: (tagName, attribs) => ({ tagName, attribs: { ...attribs, target: "_blank", rel: "noopener noreferrer" } }) },
 };
-export function cleanHtml(html) {
+export function cleanHtml(html, {limit = 500_000} = {}) {
   const out = sanitizeHtml(String(html || ""), { ...HTML_OPTIONS, allowedAttributes: { ...HTML_OPTIONS.allowedAttributes, a: ["href", "title", "target", "rel"] } });
-  return out.slice(0, 500_000);
+  return out.slice(0, limit);
 }
 export function htmlAsText(html) {
   return htmlToText(String(html || ""), { wordwrap: false, selectors: [{ selector: "a", options: { hideLinkHrefIfSameAsText: true } }, { selector: "img", format: "skip" }] }).trim();
@@ -299,10 +300,9 @@ export function createMailboxService({
       payload.set(i,a.content);
     }
     const entry={id,...meta,attachments:files,seen:meta.folder==="sent"};
-    const html=cleanHtml(body.html);
-    const safeHtml=html.replace(/<img\b[^>]*\bsrc="data:[^"]*"[^>]*>/gi,"");
-    const hasInlineImages=safeHtml!==html;
-    if(hasInlineImages)payload.set(2147483647,Buffer.from(html));
+    const html=cleanHtml(body.html,{limit:Infinity});
+    const {safeHtml,hasInlineImages,inlineHtml}=splitMailboxHtml(html);
+    if(hasInlineImages)payload.set(2147483647,Buffer.from(inlineHtml));
     idx.pending.set(id,{body:{text:body.text||"",html:safeHtml,hasInlineImages,
       ...(body.out?{out:{...body.out,html:safeHtml}}:{})},attachments:payload});
     idx.messages.push(entry);
@@ -559,7 +559,7 @@ export function createMailboxService({
       // HTML nur bereinigt ausliefern (Anzeige im abgeschotteten Rahmen ohne Skripte)
       const available=await store.availableAttachments?.(roleId,id);
       const attachments=m.attachments?.map(a=>({...a,available:available?.has(a.n)??true}))??[];
-      return { ...visibleMessage(m,await operationalScope()), attachments, inlineAttachmentsAvailable:body.hasInlineImages?body.inlineAvailable:null, text: body.text, html: body.html ? cleanHtml(body.html) : "" };
+      return { ...visibleMessage(m,await operationalScope()), attachments, inlineAttachmentsAvailable:body.hasInlineImages?body.inlineAvailable:null, text: body.text, html: body.html ? cleanHtml(body.html,{limit:body.hasInlineImages&&body.inlineAvailable?Infinity:500_000}) : "" };
     });
   }
   async function attachment(roleId, id, n) {
@@ -646,7 +646,10 @@ export function createMailboxService({
     const ccList = parseRecipients(cc);
     if (!toList.length) throw Object.assign(new Error("Bitte mindestens einen gültigen Empfänger angeben"), { status: 400 });
     const subj = str(subject, 500);
-    const bodyHtml = html ? cleanHtml(html) : "";
+    // Do not cut an inline data URL in half before storeMessage can separate it.
+    const sanitizedHtml = html ? cleanHtml(html,{limit:Infinity}) : "";
+    if(Buffer.byteLength(sanitizedHtml)>MAX_FETCH_BYTES)throw Object.assign(Error("Mail-Inhalt zu groß"),{status:413});
+    const bodyHtml = outboundMailboxHtml(sanitizedHtml);
     const body = bodyHtml ? htmlAsText(bodyHtml) : String(text || "").slice(0, 200_000);
     if (!subj && !body.trim()) throw Object.assign(new Error("Betreff oder Text fehlt"), { status: 400 });
     const needsConfirm = mb.confirmBeforeSend === true;

@@ -416,7 +416,7 @@ const P = {
   },
   llm: {
     title: "KI-Modell-Verwaltung",
-    zweck: "Ordnet jeder KI-Aufgabe (Chat, Analyse, Simulation, Scan …) den Ollama-Server, das Modell sowie Generierungs- und RAG-Parameter zu und erlaubt Tests. Die Aufgabe „Scan“ liest Handschrift auf eingescannten Meldezetteln und braucht ein Vision-Modell (z. B. qwen2.5vl:7b).",
+    zweck: "Ordnet jeder KI-Aufgabe (Chat, Analyse, Simulation, Scan …) den Ollama-Server, das Modell sowie Generierungs- und RAG-Parameter zu und erlaubt Tests. Die Aufgabe „Scan“ liest Handschrift auf eingescannten Meldezetteln und braucht ein Vision-Modell (z. B. qwen2.5vl:7b). Vor der Bildübertragung prüft ESAS Modellverfügbarkeit und gemeldete Vision-Fähigkeit. Bei fehlendem oder ungeeignetem Modell auf dem gewählten Server ein installiertes Vision-Modell auswählen, speichern und die KI im Scan-Eingang erneut starten.",
     funktion: "Zeigt GPU-/Systemstatus, die Ollama-Server (lokal und weitere Rechner), installierte Modelle je Server, je Aufgabe Server, Modell, Temperature, Tokens, Kontextgröße, GPU-Schichten und RAG-Grenzen sowie Prompt-Templates. Die Embeddings (RAG) haben eine eigene Serverauswahl. Ein Testdialog sendet Probeanfragen an den Server der gewählten Aufgabe.",
     voraussetzungen: "Ollama mit Modellen installiert, Chatbot läuft. " + ADMIN_ONLY,
     einrichtung: "Weitere Ollama-Rechner unter „Ollama-Server“ anlegen, speichern und mit „Verbindung testen“ prüfen. Dann Aufgabe aufklappen, Server und Modell wählen, Werte ändern, testen, speichern.",
@@ -769,13 +769,13 @@ const P = {
   archive: {
     title: "Archivierung",
     zweck: "Erstellt das Einsatzarchiv als ZIP „<Einsatztitel>_<Datum>.zip“ und lädt es herunter.",
-    funktion: "Enthält einfo_core.dump und einfo_config.dump (direkt über „Gesamte DB rücksichern“ rücksicherbar), Einsatztagebuch, Geschäftsbuch-Übersicht und Meldungshistorie je als CSV und Excel sowie archiv-info.json mit Prüfsummen. Zusätzlich bleibt ein prüfsummengesichertes Core-Archiv am Server.",
+    funktion: "Enthält einfo_core.dump, einfo_config.dump und files.tar.gz mit Dateiinhalten einschließlich referenzierter Anhänge, Dateiobjekte und Core-Archive. Einsatztagebuch, Geschäftsbuch-Übersicht und Meldungshistorie liegen je als CSV und Excel bei, archiv-info.json enthält die Prüfsummen.",
     voraussetzungen: "Stab beendet (Config-Sicherungen sind bei aktivem Stab gesperrt). " + ADMIN_ONLY,
-    einrichtung: "„Archive“ klicken und warten, bis der Download startet.",
+    einrichtung: "„Archive“ klicken und warten, bis der Download startet. Rücksicherung auf einem eingerichteten, kompatiblen System bei inaktivem Stab: ZIP entpacken und Prüfsummen aus archiv-info.json kontrollieren. Unter „Sicherung & Wartung“ → „Rücksicherung von diesem PC“ zuerst files.tar.gz auswählen und „Datei hochladen und wiederherstellen“ ausführen. Nach erfolgreicher Dateirücksicherung unter „Gesamte DB rücksichern“ einfo_core.dump für Core und einfo_config.dump für Config einzeln zurücksichern (jeweils passendes Ziel wählen, Herkunft bestätigen, Datenbanknamen eintippen). Bei Bedarf neu anmelden.",
     auswirkungen: "Es werden keine Einsatzdaten geändert oder gelöscht; es entsteht nur das ZIP-Archiv.",
     betrieb: "Nur nach Stabsende möglich, weil Config-Sicherungen während der Stabsarbeit gesperrt sind.",
-    empfehlungen: "Archiv-ZIP an zwei Orten ablegen.",
-    fehler: "„Nur nach Stabsende möglich“: Stab beenden.",
+    empfehlungen: "Archiv-ZIP an zwei Orten ablegen. Vor Rücksicherung eine aktuelle Sicherung erstellen. Für die vollständige Notfallwiederherstellung eines leeren Ersatzservers samt Geo und Recovery-Bootstrap ein separates Vollpaket aufbewahren.",
+    fehler: "„Nur nach Stabsende möglich“: Stab beenden. Werden fehlende oder beschädigte Dateireferenzen gemeldet, zuerst die passende files.tar.gz erfolgreich rücksichern und dann den Dump erneut versuchen.",
     sicherheit: "Das Archiv enthält vertrauliche Einsatzdaten.",
   },
   reset: {

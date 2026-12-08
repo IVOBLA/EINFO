@@ -245,3 +245,24 @@ test("manual and approved proposals archive the selected immutable observations 
   const inactive=sqlEtbFixture({mode:"inactive"});
   await assert.rejects(inactive.service.addRegional({requestId:randomUUID()},user,inactive.scope,async()=>event),{status:409});
 });
+
+ test("ETB-Niederschlag nutzt Intervallenden und kein noch fehlendes Schlussintervall",()=>{
+  const start=Date.UTC(2026,11,8,12),timestamps=Array.from({length:7},(_,i)=>iso(start+i*3600000));
+  const ts={timestamps,series:[{rr:[100,0,0,0,0,0,1],fx:Array(7).fill(0)}]};
+  const ds={hours:6,params:{precip:"rr",gust:"fx"}};
+  assert.equal(regionalForecastWindows(ts,ds,"forecast",start)[0].precipMax,1);
+  assert.deepEqual(regionalForecastWindows({...ts,timestamps:timestamps.slice(0,6)},ds,"forecast",start),[]);
+});
+
+test("Niedrigwasserregeln behandeln fallende Trends als Gefährdung",()=>{
+  const p={...policy,rules:[{...rule,risk:"lower",trend:true,useConfigured:false}]};
+  const item={key:"a",station:"a",source:"pegel",metric:"level",provider:"test",name:"Pegel",unit:"cm",thresholds:[],value:90};
+  const input=(direction,at)=>({metrics:[{...item,observedAt:iso(at),trend:{direction}}]});
+  const first=evalAt(input("fallend",now),undefined,now,p);
+  assert.equal(first.changes[0].kind,"new");
+  const rising=evalAt(input("steigend",now+1000),first.last,now+1000,p);
+  assert.equal(rising.changes[0].kind,"better");
+  const falling=evalAt(input("fallend",now+2000),rising.last,now+2000,p);
+  assert.equal(falling.changes[0].kind,"worse");
+  assert.deepEqual(evalAt(input("steigend",now),undefined,now,p).changes,[]);
+});

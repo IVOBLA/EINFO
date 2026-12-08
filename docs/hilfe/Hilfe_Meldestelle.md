@@ -251,8 +251,7 @@ Blätter ohne Passmarken können nicht eingelesen werden.
    * ist **Handschrift mit KI** eingeschaltet, liest die KI die Ausschnitte im Hintergrund („KI liest die
      Handschrift …“) und füllt **leere** Felder vor (beim Leerformular auch Datum und Uhrzeit). Unter jedem Ausschnitt
      steht der **KI-Vorschlag** mit **Übernehmen**. KI-Vorschläge können falsch sein – jedes Feld mit dem Ausschnitt
-     vergleichen. Scheitert die KI (z. B. KI-Rechner nicht erreichbar), mit **KI erneut starten** wiederholen oder
-     abtippen;
+     vergleichen. Vor der Bildübertragung prüft ESAS den eingestellten Ollama-Server, das installierte Modell und (sofern vom Server gemeldet) dessen Vision-Fähigkeit. Bei einem Verbindungsfehler nach Behebung mit **KI erneut starten** wiederholen. Bei „Modell nicht installiert“ oder „Modell unterstützt keine Bilder (Vision)“ muss der Admin unter KI-Modell-Verwaltung → Aufgabe „Scan“ ein installiertes Vision-Modell auf dem gewählten Server einstellen. Danach erneut starten oder die Ausschnitte manuell abtippen;
    * **Hinweise** (z. B. „Kein Typ angekreuzt“, „Meldung wurde nach dem Druck geändert“) bitte beachten.
 4. Alles mit dem Zettel vergleichen und **Speichern**. Erst damit wird übernommen – mit allen üblichen Regeln
    (Pflichtfelder, Sperre nach Druck oder Bestätigung). Danach liegt der Scan in der **Dateiablage** im Ordner

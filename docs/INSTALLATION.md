@@ -159,7 +159,7 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--nur-hydro` | Einzugsgebiete auf einer bestehenden Installation nachrüsten oder neu laden (z. B. nach einem Update der Pipeline). Nur für bereits provisionierte Drei-Datenbank-Installationen, kein Altimport. |
 | `--pbf PFAD` | eigene OSM-Datei statt Download. Standard: Österreich von Geofabrik (~800 MB), daraus wird das gewählte Bundesland (Standard Kärnten) per `osmium` anhand der eindeutigen OSM-Landesgrenze ausgeschnitten. Fehlt diese, schlägt der automatische Geo-Import fehl, statt Nachbarregionen per Rechteck zu importieren (Geofabrik hat keine Bundesländer-Extrakte). Ein eigener `--pbf` muss bereits den gewünschten Ausschnitt enthalten |
 | `--domain NAME` | nginx + Let's-Encrypt-Zertifikat für diese Domain |
-| `--install-dir PFAD` | Neuinstallation: `/home/bfkdo/ESAS`. Bei `--nur-*` wird der einzige vorhandene Git-Checkout (`ESAS` oder früher `kanban`) verwendet; bei mehreren oder einem abweichenden Pfad explizit angeben. |
+| `--install-dir PFAD` | Nur Neuinstallation: `/home/bfkdo/ESAS`. Auch bei vollständigen Wiederholungsläufen und `--nur-*` wird der einzige vorhandene Git-Checkout (`ESAS`, früher `kanban` oder der erkannte Dienstpfad) verwendet. Bei mehreren oder nicht eindeutig erkennbaren Installationen den bestehenden Pfad explizit angeben. |
 | `--bundesland NAME` | OSM-/Hydro-Region, z. B. `kaernten`, `steiermark` oder `AT-6` |
 | `--mit-ddns` / `--ohne-ddns` | ddclient einrichten oder überspringen |
 | `--ddclient-config DATEI` | Root-geschützte Konfigurationsdatei (0600), erforderlich bei nichtinteraktivem DDNS |

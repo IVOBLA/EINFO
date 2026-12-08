@@ -519,3 +519,29 @@ test("batch endpoint enforces mailbox authorization before passing the folder an
   assert.equal((await request("S2")).status,200);
   assert.deepEqual(calls,[["S2",body,"42"]]);
 });
+ 
+test("Große eingebettete Mailbilder bleiben vollständig außerhalb des Core-Mailtexts", async () => {
+  const store=memoryStore();
+  const {svc,imap,sent}=setup({store});
+  await svc.saveConfig({mailboxes:{S2}});
+  const image="data:image/png;base64,"+Buffer.alloc(400_000,65).toString("base64");
+  const html='<p>Vorher</p><img src="'+image+'"><p>Nachher</p>';
+  imap.add(Buffer.from(["From: lst@ff.at","To: s2@stab.at","Message-ID: <large-image@ff.at>","Subject: Bild",
+    "Content-Type: text/html; charset=utf-8","Content-Transfer-Encoding: base64","",Buffer.from(html).toString("base64")].join("\r\n")));
+  assert.equal((await svc.poll("S2")).new,1);
+  const incoming=(await svc.list("S2")).items[0];
+  const check=async id=>{
+    const body=await store.readBody("S2",id);
+    assert.equal(body.hasInlineImages,true);
+    assert.doesNotMatch(body.html,/data:image|QUFBQUFB/);
+    assert.match(body.html,/Nachher/);
+    assert.match((await store.readAttachment("S2",id,2147483647)).toString(),/Nachher/);
+    assert.ok((await store.readAttachment("S2",id,2147483647)).toString().includes(image));
+    if(body.out)assert.doesNotMatch(body.out.html,/data:image/);
+  };
+  await check(incoming.id);
+  await svc.send("S2",{to:"a@b.at",subject:"Bild",html});
+  const outgoing=(await svc.list("S2",{folder:"sent"})).items[0];
+  await check(outgoing.id);
+  assert.ok(sent[0].html.includes(image));
+});

@@ -1,3 +1,5 @@
+import {normalizeTaskConfig,resolveLlmServerUrl} from "../utils/llmTaskConfig.mjs";
+
 // Do not pass server, owner/restore, or legacy DB credentials to AI subprocesses.
 export function chatbotDatabaseEnvironment(source = process.env, { geoAccess = true } = {}) {
   const result = Object.fromEntries(Object.entries(source).filter(([key]) =>
@@ -15,4 +17,12 @@ export function chatbotDatabaseEnvironment(source = process.env, { geoAccess = t
     }
   }
   return result;
+}
+
+/** Index builder receives the resolved endpoint, never Config/Geo credentials. */
+export function chatbotIngestEnvironment(settings,source=process.env){
+  const config=normalizeTaskConfig(settings);
+  const target=resolveLlmServerUrl(config,config.embedding.server);
+  return {...chatbotDatabaseEnvironment(source,{geoAccess:false}),
+    EINFO_INGEST_EMBED_BASE_URL:target||source.LLM_BASE_URL||"http://127.0.0.1:11434"};
 }

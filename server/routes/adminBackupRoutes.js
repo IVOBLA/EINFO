@@ -101,7 +101,6 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       if(job.status==="running"||job.external?.status==="running")throw Object.assign(Error("Paketauftrag läuft"),{status:409});
       if(scope!=="local"){
         await sendPackageExternal.remove(id,req.user?.id);
-        await packages.externalState(id,{status:"deleted",at:new Date().toISOString()});
       }
       if(scope!=="external"){
         await packages.remove(id);
@@ -139,7 +138,6 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
       if(scope!=="local"){
         if(!sendDatabaseExternal)throw Object.assign(new Error("Externe Sicherung nicht eingerichtet"),{status:503});
         result.external=await sendDatabaseExternal.remove(id,req.user?.id);
-        if(scope==="external")await databaseJobs.externalState(id,{status:"deleted",at:new Date().toISOString()});
       }
       if(scope!=="external")await databaseJobs.remove(id,req.user?.id);
       res.json(result);
@@ -156,7 +154,10 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   router.post("/archive-package",async(req,res)=>{
     try{
       if(!archivePackages)throw Object.assign(new Error("Archiv-Paket nicht eingerichtet"),{status:503});
-      const meta=await archivePackages.create(req.user?.id);
+      let scope;
+      try { scope=JSON.parse(req.get("X-EINFO-Operational-Scope")||"null"); } catch {}
+      if(!scope||typeof scope.id!=="string"||!Object.hasOwn(scope,"generation"))throw Object.assign(Error("Arbeitsbereich erforderlich"),{status:400});
+      const meta=await archivePackages.create(req.user?.id,scope);
       technicalLog("backup","completed",{phase:"archive",bytes:meta.bytes});
       res.json({ok:true,id:meta.id,name:meta.name,bytes:meta.bytes,sha256:meta.sha256});
     }catch(e){
@@ -342,7 +343,8 @@ export default function createAdminBackupRoutes({ service, databaseQuiesce, data
   router.get("/external/inventory",async(_req,res)=>{
     try{
       const {external:config}=await service.loadConfig();
-      res.set("Cache-Control","no-store").json({ok:true,archives:await inspectRemoteInventory({dataDir,config})});
+      const checkedAt=new Date().toISOString(); // Startzeit: parallele neuere Belege haben Vorrang.
+      res.set("Cache-Control","no-store").json({ok:true,checkedAt,archives:await inspectRemoteInventory({dataDir,config})});
     }catch(e){fail(res,e);}
   });
   router.get("/external/inventory/:name/download",async(req,res)=>{

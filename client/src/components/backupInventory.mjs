@@ -2,7 +2,13 @@ export const backupTypes={
   core:"Core – Einsatzdaten",files:"Dateien & Anhänge",config:"Config – Einstellungen",geo:"Geo",
   webplaces:"Bestätigte Web-Orte",operational:"Operativpaket",system:"Systempaket",full:"Vollpaket",archive:"Archiv-Paket",
 };
-export function backupInventory({jobs=[],files=[],packages=[],archives=[],remote=null,manualJob,externalJob}){
+// A remote inventory is a historical snapshot. A newer transfer/deletion
+// receipt takes precedence, including changes made by the automatic scheduler.
+export function isNewerExternalReceipt(receipt,checkedAt){
+  const at=Date.parse(receipt?.at),checked=Date.parse(checkedAt);
+  return ["completed","deleted"].includes(receipt?.status)&&Number.isFinite(at)&&Number.isFinite(checked)&&at>=checked;
+}
+export function backupInventory({jobs=[],files=[],packages=[],archives=[],remote=null,remoteCheckedAt=null,manualJob,externalJob}){
   const rows=[
     ...jobs.map(job=>({id:job.id,type:job.target,source:"database",date:job.startedAt,dataAt:job.manifest?.completedAt,bytes:job.manifest?.bytes,
       kind:job.kind,status:job.status,external:job.external,details:job})),
@@ -27,12 +33,13 @@ export function backupInventory({jobs=[],files=[],packages=[],archives=[],remote
       const local=keys.get(key);
       actual.add(key);
       if(local){
+        if(isNewerExternalReceipt(local.external,remoteCheckedAt))continue;
         (local.remoteCopies??=[]).push(entry);
         if(local.external?.status!=="running")local.external={status:"completed"};
       }else rows.push({id:entry.name,type,source:"remote",date:entry.date,dataAt:entry.dataAt,bytes:entry.bytes,
         kind:entry.kind,status:"–",external:{status:"completed"},details:entry});
     }
-    for(const [key,row] of keys)if(!actual.has(key)&&row.external?.status==="completed")row.external=null;
+    for(const [key,row] of keys)if(!actual.has(key)&&row.external?.status==="completed"&&!isNewerExternalReceipt(row.external,remoteCheckedAt))row.external=null;
   }
   return rows;
 }

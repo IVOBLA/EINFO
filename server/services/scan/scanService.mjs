@@ -19,7 +19,7 @@ const sameScope = (a, b) => !!a && !!b && a.id === b.id && a.generation === b.ge
 
 export function createScanService({
   configStore, inbox, layoutStore, getScope, readEntry, measureBlank, files = null,
-  emit = () => {}, ai = null, clientFactory = createEsclClient, logger = console,
+  emit = () => {}, ai = null, clientFactory = createEsclClient, recognize = recognizeScan, logger = console,
 }) {
   let job = null;          // laufender Scan (nur einer gleichzeitig – ein Scanner)
   let lastJob = null;      // Ergebnis des letzten Scans (Anzeige im Scan-Eingang)
@@ -51,8 +51,8 @@ export function createScanService({
             changed();
           },
         });
-        const allFailed = result.failed > 0 && Object.values(result.suggestions).every((s) => !s.text);
-        await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: allFailed ? "error" : "done", finishedAt: Date.now(),
+        const hasFailures = result.failed > 0;
+        await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: hasFailures ? "error" : "done", finishedAt: Date.now(),
           model: result.model, server: result.server, suggestions: result.suggestions, done: Object.keys(result.suggestions).length, error: result.error } }));
       } catch (err) {
         await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "error", finishedAt: Date.now(), error: err?.message || String(err) } })).catch(() => {});
@@ -90,7 +90,7 @@ export function createScanService({
     if (!scope) throw fail("Arbeitsbereich noch nicht eingerichtet", 503);
     const base = { createdBy: { id: actor.id, label: actor.label }, scope, origin };
     try {
-      const rec = await recognizeScan(buffer, { loadLayout });
+      const rec = await recognize(buffer, { loadLayout });
       let entry = null;
       if (rec.payload.kind === "entry") {
         entry = await readEntry(rec.payload.nr);
