@@ -185,20 +185,18 @@ done
 # between two checkouts or require a directory rename.
 resolve_install_dir() {
   if [[ -z "$APP_DIR" ]]; then
-    if $ONLY_HYDRO || $ONLY_MODELS || $ONLY_WHISPER || $ONLY_RESTORE_OPERATOR; then
+    {
       local dir
       local -a candidates=()
       for dir in "$APP_HOME/ESAS" "$APP_HOME/kanban"; do
         [[ ! -d "$dir/.git" ]] || candidates+=("$dir")
       done
       case ${#candidates[@]} in
-        0) die "Keine bestehende Installation gefunden; --install-dir PFAD angeben." ;;
+        0) APP_DIR="$APP_HOME/ESAS" ;;
         1) APP_DIR="${candidates[0]}" ;;
         *) die "Mehrere Installationen gefunden; --install-dir PFAD eindeutig angeben." ;;
       esac
-    else
-      APP_DIR="$APP_HOME/ESAS"
-    fi
+    }
   fi
   [[ "$APP_DIR" =~ ^/[A-Za-z0-9_./-]+$ && "$APP_DIR" != / && "$APP_DIR" != "$APP_HOME" ]] || die "Ungültiger Installationspfad"
   APP_DIR="$(realpath -m -- "$APP_DIR")"
@@ -1242,6 +1240,7 @@ if $ONLY_HYDRO; then
   setup_hydro
   systemctl restart kanban-server || true
   [[ "$HYDRO_STATUS" == geladen* ]] || die "Einzugsgebiete: $HYDRO_STATUS"
+  geo_region_config set "$BUNDESLAND" "$REGION_NAME" "$PBF_BBOX" || die "Importregion konnte nicht in der Config-Datenbank gespeichert werden."
   ok "Einzugsgebiete: $HYDRO_STATUS"
   exit 0
 fi
