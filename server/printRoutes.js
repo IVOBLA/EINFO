@@ -110,7 +110,8 @@ router.post("/blank/print", User_requireAdmin, async (req, res) => {
 
 router.get("/blank/print/file/:file", User_requireAdmin, async (req, res) => {
   try {
-    if (!/^protokoll_blank_[0-9]+\.pdf$/.test(req.params.file)) return res.status(404).end();
+    // Dateiname aus renderBundlePdf: protokoll_blank_<zeit>_<uuid>.pdf (ältere Form ohne UUID weiterhin erlaubt)
+    if (!/^protokoll_blank_[0-9]+(?:_[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})?\.pdf$/.test(req.params.file)) return res.status(404).end();
     sendPdf(res, req.params.file);
   } catch (e) {
     console.error("[print-file-blank] unexpected error", e);
