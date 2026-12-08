@@ -241,3 +241,34 @@ test("Scan-Dienst: nur ein Scan gleichzeitig, deaktiviert = kein Scan", async ()
   const off = createScanService({ configStore: { load: async () => normalizeScanConfig({}) }, inbox: {}, layoutStore: {}, getScope: async () => null, readEntry: async () => null });
   await assert.rejects(off.startScan({ actor }), { status: 409 });
 });
+
+test("Scan-Dienst: teilweise fehlgeschlagene KI kann nach Modellfehler erneut starten", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-scan-ai-retry-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const scope = { id: "s1", generation: 1 };
+  const inbox = createScanInbox({ dir });
+  let job, attempts = 0;
+  const service = createScanService({
+    configStore: { load: async () => ({ ai: { enabled: true } }) },
+    inbox, layoutStore: { load: async () => null }, getScope: async () => scope, readEntry: async () => null,
+    ai: {
+      enqueue: (fn) => { job = fn; return Promise.resolve(); },
+      transcribe: async () => ++attempts === 1
+        ? { model: "vision", suggestions: { datum: "08.12." }, failed: 1, error: "Modell nicht erreichbar" }
+        : { model: "vision", suggestions: { datum: "08.12.", information: "Test" }, failed: 0, error: null },
+    },
+  });
+  const item = await inbox.create({ scope, status: "ready", kind: "blank", handwritten: ["datum", "information"],
+    fields: { datum: { crop: "crops/datum.png" }, information: { crop: "crops/information.png" } } });
+  assert.equal((await service.retryAi(item.id)).ok, true);
+  await job();
+  const partial = await service.get(item.id);
+  assert.equal(partial.ai.status, "error");
+  assert.equal(partial.ai.done, 1);
+  assert.equal(partial.ai.suggestions.datum, "08.12.");
+  assert.match(partial.ai.error, /nicht erreichbar/);
+  assert.equal((await service.retryAi(item.id)).ok, true);
+  await job();
+  assert.equal((await service.get(item.id)).ai.status, "done");
+  assert.equal((await service.get(item.id)).ai.done, 2);
+});
