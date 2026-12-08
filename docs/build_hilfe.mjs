@@ -14,7 +14,6 @@ import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { applyAdminPanelHelp } from "./build_admin_help.mjs";
-import { writeManifestEntry } from "./docsManifest.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO = path.resolve(__dirname, "..");
@@ -48,5 +47,4 @@ for (const file of sources) {
     "--pdf-out", path.join("client", "public"),
     "--pdf-name", name,
   ], { cwd: REPO, stdio: "inherit" });
-  writeManifestEntry(path.join("docs", "hilfe", file), [path.join("docs", `ESAS_${name}.docx`), path.join("client", "public", `${name}.pdf`)]);
 }
