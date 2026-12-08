@@ -95,6 +95,8 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
   }
   // Extern gespeicherte Dateien dieser Sicherung (manuell und geplant) entfernen.
   sendExternal.remove=async function removeExternal(id,actor="admin",{remove=runProtectedRemoteDelete}={}){
+    const release=reserve();
+    try {
     const job=await jobs.read(id);
     if(job.external?.status==="running")throw fail("Externe Übertragung läuft");
     const target=packageMode?"package-"+job.type:job.target;
@@ -102,6 +104,7 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
     const role=packageMode?"system":target;
     try{
       const result=await remove({dataDir:root,config,names:remoteBackupNames(target,id),env});
+      await jobs.externalState(id,{status:"deleted",at:new Date().toISOString()});
       await audit?.event({id:audit?.newId(),action:"delete",target:role,actor,result:"completed"}).catch(()=>{});
       try{technicalLog("backup","completed",{phase:"database-delete",role,count:result.removed?.length||0});}catch{}
       return result;
@@ -109,6 +112,7 @@ export function createDatabaseExternal({dataDir,jobs,reserve,loadConfig,env=proc
       try{technicalLog("backup","failed",{phase:"database-delete",role,...technicalErrorFields(e)});}catch{}
       throw e;
     }
+    } finally { release(); }
   };
   return sendExternal;
 }
