@@ -51,8 +51,8 @@ export function createScanService({
             changed();
           },
         });
-        const allFailed = result.failed > 0 && Object.values(result.suggestions).every((s) => !s.text);
-        await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: allFailed ? "error" : "done", finishedAt: Date.now(),
+        const hasFailures = result.failed > 0;
+        await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: hasFailures ? "error" : "done", finishedAt: Date.now(),
           model: result.model, server: result.server, suggestions: result.suggestions, done: Object.keys(result.suggestions).length, error: result.error } }));
       } catch (err) {
         await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "error", finishedAt: Date.now(), error: err?.message || String(err) } })).catch(() => {});
