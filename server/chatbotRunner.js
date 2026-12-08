@@ -45,7 +45,7 @@ async function checkChatbotHealth() {
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 2000);
-    const res = await fetch(`${CHATBOT_BASE_URL}/api/llm/models`, {
+    const res = await fetch(`${CHATBOT_BASE_URL}/api/health`, {
       method: "GET",
       signal: controller.signal,
     });
