@@ -1,3 +1,4 @@
+import {syncOperationalEtbInTransaction} from "./operationalEtbRepository.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 SQL persistence boundary for normalized, authorized incident commands.
 // The existing board, simulation and all readers must be cut over together.
@@ -224,9 +225,13 @@ export function createOperationalIncidents({scenarios,transaction}){
   }
   // Board-Reset wie Neuinstallation (Vorgabe 06.12.2026): endgültiges Löschen über
   // die feste DB-Funktion (Laufzeitrolle hat kein DELETE auf Board-Tabellen).
-  async function purge({scope}){
-    return scenarios.withBoard(scope,async({client})=>{
+  async function purge({scope,etbPolicy}){
+    return scenarios.withBoard(scope,async({client,scenario})=>{
       await lockOperationalBoard(client,scope.id);
+      if(scenario?.active){
+        if(!etbPolicy)throw fail("ETB-Regeln für Board-Reset fehlen",503);
+        await syncOperationalEtbInTransaction(client,scenario,etbPolicy.rules,etbPolicy.version);
+      }
       const counts=(await client.query("SELECT public.purge_operational_board($1,$2) AS counts",[scope.id,scope.generation])).rows[0].counts;
       return {counts};
     });
