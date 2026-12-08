@@ -416,7 +416,7 @@ const P = {
   },
   llm: {
     title: "KI-Modell-Verwaltung",
-    zweck: "Ordnet jeder KI-Aufgabe (Chat, Analyse, Simulation, Scan …) den Ollama-Server, das Modell sowie Generierungs- und RAG-Parameter zu und erlaubt Tests. Die Aufgabe „Scan“ liest Handschrift auf eingescannten Meldezetteln und braucht ein Vision-Modell (z. B. qwen2.5vl:7b).",
+    zweck: "Ordnet jeder KI-Aufgabe (Chat, Analyse, Simulation, Scan …) den Ollama-Server, das Modell sowie Generierungs- und RAG-Parameter zu und erlaubt Tests. Die Aufgabe „Scan“ liest Handschrift auf eingescannten Meldezetteln und braucht ein Vision-Modell (z. B. qwen2.5vl:7b). Vor der Bildübertragung prüft ESAS Modellverfügbarkeit und gemeldete Vision-Fähigkeit. Bei fehlendem oder ungeeignetem Modell auf dem gewählten Server ein installiertes Vision-Modell auswählen, speichern und die KI im Scan-Eingang erneut starten.",
     funktion: "Zeigt GPU-/Systemstatus, die Ollama-Server (lokal und weitere Rechner), installierte Modelle je Server, je Aufgabe Server, Modell, Temperature, Tokens, Kontextgröße, GPU-Schichten und RAG-Grenzen sowie Prompt-Templates. Die Embeddings (RAG) haben eine eigene Serverauswahl. Ein Testdialog sendet Probeanfragen an den Server der gewählten Aufgabe.",
     voraussetzungen: "Ollama mit Modellen installiert, Chatbot läuft. " + ADMIN_ONLY,
     einrichtung: "Weitere Ollama-Rechner unter „Ollama-Server“ anlegen, speichern und mit „Verbindung testen“ prüfen. Dann Aufgabe aufklappen, Server und Modell wählen, Werte ändern, testen, speichern.",
