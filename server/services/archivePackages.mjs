@@ -13,6 +13,9 @@ import path from "node:path";
 import {randomUUID,createHash} from "node:crypto";
 import {pipeline} from "node:stream/promises";
 import archiver from "archiver";
+import {stageFileBackup} from "./fileBackupProcess.mjs";
+import {verifyPackageReferences} from "./databasePackages.mjs";
+import {backupDatabaseTarget} from "../db/backupTargets.mjs";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
 import {readBackupStabStatus,publishCoreBackup} from "./backupPressure.mjs";
 
@@ -35,7 +38,7 @@ async function sha256File(file){
   return h.digest("hex");
 }
 
-export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readStab=readBackupStabStatus,now=()=>new Date()}){
+export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readStab=readBackupStabStatus,now=()=>new Date(),stageFiles=stageFileBackup,verifyFiles=async stage=>{for(const target of ["core","config"])await verifyPackageReferences(backupDatabaseTarget(target,"manual",process.env),stage);}}){
   if(!dataDir||!jobs||typeof exportJournals!=="function"||typeof reserve!=="function")throw TypeError("Archiv-Paket nicht konfiguriert");
   const DATA=path.resolve(dataDir),root=path.join(DATA,"backups","archive-packages");
   let running=false;
@@ -45,11 +48,12 @@ export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readS
     if(!st.isDirectory()||st.isSymbolicLink()||(process.platform!=="win32"&&(st.mode&0o077)))throw fail("Archiv-Verzeichnis nicht geschützt",503);
   }
   const dirOf=id=>{if(!ID.test(id||""))throw fail("Unzulässige Archiv-ID",400);return path.join(root,id);};
-  async function requireCalmStab(){
+  async function requireCalmStab(scope){
     const s=await readStab(DATA);
     if(s.active!==false)throw fail(s.active===true
       ?"Archiv-Paket bei aktivem Stab nicht möglich: einfo_config wird während der Stabsarbeit nicht gesichert. Bitte nach Stabsende archivieren."
       :"Archiv-Paket nicht möglich: Stabsstatus nicht verifizierbar.");
+    if(scope&&(s.scenarioId!==scope.id||s.generation!==scope.generation))throw fail("Arbeitsbereich oder Startgeneration veraltet");
   }
   async function dump(target,actor){
     const started=await jobs.start(target,"manual",actor);
@@ -71,22 +75,29 @@ export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readS
   async function rotate(){
     for(const m of (await list()).slice(KEEP))await fs.rm(dirOf(m.id),{recursive:true,force:true}).catch(()=>{});
   }
-  async function create(actor="admin"){
+  async function create(actor="admin",scope=null){
     if(running)throw fail("Archiv-Paket wird bereits erstellt");
     running=true;
     let dir;
     try{
-      await requireCalmStab();
+      await requireCalmStab(scope);
       await ensureRoot();
       // Nacheinander: jeder Auftrag hält die exklusive Datenbank-Reservierung selbst.
       const core=await dump("core",actor);
+      await requireCalmStab(scope);
       const config=await dump("config",actor);
-      await requireCalmStab();
+      await requireCalmStab(scope);
       const release=reserve();
       try{
         const journals=await exportJournals();
         const created=now(),id=randomUUID(),name=archiveFileName(journals.title,created);
         dir=dirOf(id);await fs.mkdir(dir,{mode:0o700});
+        const stage=path.join(dir,"file-stage"),fileArchive=path.join(dir,"files.tar.gz");
+        await fs.mkdir(stage,{mode:0o700});
+        await stageFiles({dataDir:DATA,stage,part:fileArchive,kind:"manual"});
+        await verifyFiles(stage);
+        await fs.rm(stage,{recursive:true,force:true});
+        await requireCalmStab(scope);
         const dumps=[];
         for(const [job,entry] of [[core,"einfo_core.dump"],[config,"einfo_config.dump"]]){
           const opened=await jobs.openDownload(job.id); // prüft Größe und SHA-256 des Dumps
@@ -94,21 +105,24 @@ export function createArchivePackages({dataDir,jobs,exportJournals,reserve,readS
             bytes:opened.manifest.bytes,sha256:opened.manifest.sha256,completedAt:opened.manifest.completedAt});
         }
         const info={format:"einfo-archive-package-v1",createdAt:created.toISOString(),einsatztitel:journals.title??null,
-          restore:"Dumps unter Admin › Sicherung & Wartung › „Gesamte DB rücksichern“ mit passendem Rücksicherungsziel (Core/Config) hochladen.",
+          restore:"Dateisicherung files.tar.gz zuerst bereitstellen. Dumps unter Admin › Sicherung & Wartung › „Gesamte DB rücksichern“ mit passendem Rücksicherungsziel (Core/Config) hochladen.",
+          files:{name:"files.tar.gz",bytes:(await fs.stat(fileArchive)).size,sha256:await sha256File(fileArchive)},
           dumps:dumps.map(({file,...d})=>d),
           journals:Object.entries(journals.files).map(([n,b])=>({name:n,bytes:b.length,sha256:createHash("sha256").update(b).digest("hex")}))};
         const part=path.join(dir,"package.zip.part"),zipFile=path.join(dir,"package.zip");
         const zip=archiver("zip",{zlib:{level:6}});
         zip.on("warning",e=>zip.destroy(e));
         const out=pipeline(zip,createWriteStream(part,{flags:"wx",mode:0o600}));
+        zip.file(fileArchive,{name:"files.tar.gz",store:true});
         for(const d of dumps)zip.file(d.file,{name:d.entry,store:true}); // Custom-Dumps sind bereits komprimiert
         for(const [n,b] of Object.entries(journals.files))zip.append(b,{name:n});
         zip.append(JSON.stringify(info,null,2)+"\n",{name:"archiv-info.json"});
         await Promise.all([zip.finalize(),out]);
+        await fs.rm(fileArchive);
         const st=await fs.stat(part);
         const meta={id,name,createdAt:info.createdAt,bytes:st.size,sha256:await sha256File(part),einsatztitel:info.einsatztitel,
           coreJobId:core.id,configJobId:config.id};
-        await requireCalmStab();
+        await requireCalmStab(scope);
         const published=await publishCoreBackup(DATA,core.manifest?.mailBackupEpoch,async()=>{
           await fs.rename(part,zipFile);
           await writeFileAtomic(path.join(dir,"package.json"),JSON.stringify(meta,null,2),"utf8",{mode:0o600});
