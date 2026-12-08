@@ -36,7 +36,7 @@ export default function ScanInboxPage() {
     setBusy(true); setMsg(null);
     let failed = 0;
     for (const file of files) {
-      try { await uploadScan(file); } catch (e) { failed++; setMsg({ ok: false, text: `${file.name}: ${e.message}` }); }
+      try { const result = await uploadScan(file); if (result.item?.status === "error") throw new Error(result.item.error || "Nicht auswertbar"); } catch (e) { failed++; setMsg({ ok: false, text: `${file.name}: ${e.message}` }); }
     }
     if (!failed) setMsg({ ok: true, text: `${files.length} Bild${files.length === 1 ? "" : "er"} eingelesen.` });
     setBusy(false);
@@ -66,6 +66,15 @@ export default function ScanInboxPage() {
   return (
     <div className="space-y-4">
       <div className="bg-white rounded border p-3 flex flex-wrap items-center gap-3">
+        <div className="basis-full font-medium">Dateien manuell einlesen</div>
+        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy || !canScan}
+          className="px-4 py-2 rounded-md text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50">Dateien hochladen</button>
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple className="hidden"
+          onChange={(e) => onUpload([...e.target.files])} />
+        <span className="text-sm text-gray-600">JPEG/PNG, mehrere Dateien möglich – kein Netzwerkscanner erforderlich.</span>
+        {!config?.scanner && <div className="basis-full text-xs text-gray-500">Kein Netzwerkscanner eingerichtet. Der manuelle Upload ist unabhängig davon verfügbar.</div>}
+        {config?.scanner && <div className="basis-full border-t pt-3 flex flex-wrap items-center gap-3">
+        <span className="font-medium">Netzwerkscanner</span>
         <button type="button" onClick={onScan} disabled={busy || running || !config?.scanner}
           className="px-4 py-2 rounded-md text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50"
           title={!config?.scanner ? "Kein Scanner eingestellt (Adminpanel)" : undefined}>
@@ -78,11 +87,7 @@ export default function ScanInboxPage() {
             <option value="Platen">Glas (ein Blatt)</option>
           </select>
         </label>
-        <span className="text-gray-300">|</span>
-        <button type="button" onClick={() => fileRef.current?.click()} disabled={busy}
-          className="px-3 py-2 rounded-md border bg-white hover:bg-gray-50 disabled:opacity-50">Bild hochladen</button>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png" multiple className="hidden"
-          onChange={(e) => onUpload([...e.target.files])} />
+        </div>}
         <div className="text-xs text-gray-500 basis-full">
           Nur Meldezettel mit Passmarken und QR-Code (Druckeinstellung im Adminpanel). Leerformulare werden zu neuen
           Einträgen, gedruckte Meldungen zu Ergänzungen der jeweiligen Meldung. Nichts wird ohne „Speichern“ übernommen.
@@ -149,7 +154,7 @@ export function ScanInboxButton() {
   const open = inbox.items.length;
   return (
     <button type="button" onClick={() => { window.location.hash = "/protokoll/scan"; }}
-      className="px-3 py-1.5 rounded-md border bg-white hover:bg-gray-50 text-sm" title="Eingescannte Meldezettel">
+      className="px-3 py-1.5 rounded-md border bg-white hover:bg-gray-50 text-sm" title="Meldezettel hochladen oder am Netzwerkscanner einlesen">
       Scan-Eingang{open ? ` (${open})` : ""}{inbox.job?.running ? " ⟳" : ""}
     </button>
   );
