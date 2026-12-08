@@ -19,6 +19,9 @@ test("blank printing calls only the blank print endpoint with no protocol data",
     return { ok: true, json: async () => ({ ok: true, fileUrl: url }) };
   });
   assert.equal(result, url);
+  // Dateiname, wie ihn der Server tatsächlich erzeugt (Zeitstempel + UUID) – war abgelehnt: „PDF-Erzeugung fehlgeschlagen“
+  const real = "/api/protocol/blank/print/file/protokoll_blank_1796725065963_0f8a1c2e-3b4d-4e5f-8a9b-0c1d2e3f4a5b.pdf";
+  assert.equal(await requestBlankFormPdf(async () => ({ ok: true, json: async () => ({ ok: true, fileUrl: real }) })), real);
 });
 
 test("blank printing rejects failures and unexpected URLs", async () => {
