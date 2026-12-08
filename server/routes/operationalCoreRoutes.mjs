@@ -44,7 +44,7 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
   // Einheiten danach aus den Config-Vorlagen neu anlegen. ETB/Geschäftsbuch bleiben.
   router.post("/reset",permissions.requireAuth,permissions.requireAdmin,operationalWrite(({scope,actor})=>
     domain.atomic({scope,board:true},async tx=>{
-      const {counts}=await tx.incidents.purge({actor});
+      const {counts}=await tx.incidents.purge({actor,etbPolicy:await loadEtbPolicy()});
       await tx.units.registerTemplates({templates:await loadTemplates(),prune:true,actor});
       return {ok:true,count:Number(counts?.incidents??0),deleted:counts};
     }),{onCommitted}));
