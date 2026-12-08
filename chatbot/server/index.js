@@ -2838,7 +2838,7 @@ async function bootstrap() {
         });
       }
       logInfo("Installierte Modelle", { 
-        count: status.installed.length,
+        count: Object.values(status.installedByServer || {}).reduce((sum, models) => sum + models.length, 0),
         available: status.available.map(m => m.key)
       });
     }).catch(() => {

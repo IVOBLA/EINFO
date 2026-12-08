@@ -32,6 +32,10 @@ test("KI liest jedes Handschrift-Feld einzeln mit Bild und Feldhinweis am Server
   const calls = [];
   const fetchFn = async (url, opts) => {
     if (url.endsWith("/api/tags")) return { ok: true, json: async () => ({ models: [{ name: "vision:test" }] }) };
+    if (url.endsWith("/api/show")) {
+      assert.equal(JSON.parse(opts.body).model, "vision:test");
+      return { ok: true, json: async () => ({ capabilities: ["completion", "vision"] }) };
+    }
     const body = JSON.parse(opts.body);
     calls.push({ url, body });
     const answer = { "Ein Datum. Antworte im Format TT.MM.JJJJ.": "8.12.2026" }[body.messages[1].content.replace(/^Feld: | Was steht im Bild\?$/g, "")] ?? "Keller überflutet";
@@ -119,4 +123,22 @@ test("Fehlendes Modell wird vor Bildübertragung erkannt", async () => {
   assert.deepEqual(calls, ["http://ki:11434/api/tags"]);
   assert.equal(result.failed, 1);
   assert.match(result.error, /vision:test.*Modell nicht installiert/);
+});
+
+test("Textmodell wird vor dem Lesen von Scan-Bildern abgelehnt", async () => {
+  const calls = [];
+  const ai = createScanAi({
+    loadTaskConfig: async () => ({ model: "qwen2.5:14b", baseUrl: "http://ki:11434", server: "ki" }),
+    localBaseUrl: "http://127.0.0.1:11434",
+    fetchFn: async (url) => {
+      calls.push(url);
+      return { ok: true, json: async () => url.endsWith("/api/tags")
+        ? { models: [{ name: "qwen2.5:14b" }] }
+        : { capabilities: ["completion"] } };
+    },
+  });
+  const result = await ai.transcribe({ keys: ["datum"], readCrop: async () => assert.fail("Kein Bild lesen") });
+  assert.deepEqual(calls, ["http://ki:11434/api/tags", "http://ki:11434/api/show"]);
+  assert.equal(result.failed, 1);
+  assert.match(result.error, /keine Bilder/);
 });

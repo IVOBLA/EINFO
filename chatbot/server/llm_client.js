@@ -991,7 +991,9 @@ export async function checkConfiguredModels() {
       wanted.set(`${server}|${model}`, { server, model });
     }
 
-    const usedServers = new Set(["local", ...[...wanted.values()].map((w) => w.server)]);
+    const usedServers = new Set([...wanted.values()].map((w) => w.server));
+    // Embedding-Aufgaben verwenden einen eigenen konfigurierten Server.
+    usedServers.add(serverById.has(config.embedding?.server) ? config.embedding.server : "local");
     const installedByServer = {};
     const serverErrors = {};
     for (const id of usedServers) {
@@ -1001,15 +1003,13 @@ export async function checkConfiguredModels() {
         serverErrors[id] = String(err);
       }
     }
-    if (!Object.keys(installedByServer).length) {
-      throw new Error(serverErrors.local || "Ollama-Modelle nicht erreichbar");
-    }
 
+    const normalizeModel = (name) => name.lastIndexOf(":") > name.lastIndexOf("/") ? name : `${name}:latest`;
     const available = [];
     const missing = [];
     for (const { server, model } of wanted.values()) {
       const installedList = installedByServer[server] || [];
-      const installedSet = new Set(installedList.map((m) => m.name.split(":")[0]));
+      const installedSet = new Set(installedList.map((m) => normalizeModel(m.name)));
       const entry = {
         key: model,  // Modellname als Key für Kompatibilität
         name: model,
@@ -1017,7 +1017,7 @@ export async function checkConfiguredModels() {
         server,
         serverLabel: serverById.get(server)?.label || server
       };
-      if (installedSet.has(entry.baseName) || installedList.some((m) => m.name === model)) {
+      if (installedSet.has(normalizeModel(model))) {
         available.push(entry);
       } else {
         missing.push(serverErrors[server] ? { ...entry, error: serverErrors[server] } : entry);
