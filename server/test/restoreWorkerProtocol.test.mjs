@@ -98,3 +98,18 @@ test("worker invoked through published symlink actually enters the fd handler",a
   assert.notEqual(code,0);
   assert.match(err,/ERR_INVALID_FD_TYPE|ERR_INVALID_ARG|ENOTSOCK|Unsupported fd type/);
 });
+
+test("early 507 restore rejection aborts a backpressured upload", {timeout:3000}, async t=>{
+  const bytes=32*1024*1024;
+  const {dir,client}=await streamFixture(t,async socket=>{
+    const ch=createRestoreChannel(socket);
+    assert.equal((await ch.read()).bytes,bytes);
+    await ch.send({event:"error",status:507,maintenanceRequired:false});
+    socket.end();
+    // Do not drain the dump, as a worker rejecting insufficient disk space would not.
+  });
+  const file=path.join(dir,"dump");
+  const handle=await fs.open(file,"w");
+  try { await handle.truncate(bytes); } finally { await handle.close(); }
+  await assert.rejects(exchangeRestoreWorker(client,{request:{...base,bytes},file}),{status:507,maintenanceRequired:false,workerResponse:true});
+});
