@@ -26,7 +26,9 @@ export const WORDLIST_FILE = "wordlist_de-AT.txt";
 export const DEFAULT_TEXTINPUT_CONFIG = Object.freeze({
   version: 1,
   wordlist: { enabled: true },                 // wirkt nur, wenn die Wortliste vorhanden ist
-  spellcheck: { enabled: true, lang: "de-AT" }, // Rechtschreibprüfung des Browsers
+  // Rechtschreibprüfung des Browsers. "de" statt "de-AT": Firefox wählt das Wörterbuch nach dem lang-Attribut und
+  // hat meist nur "de-DE" installiert – mit "de-AT" wurde dort nichts markiert.
+  spellcheck: { enabled: true, lang: "de" },
 });
 
 export function sanitizeTextInputConfig(input) {

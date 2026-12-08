@@ -10,7 +10,7 @@
 //
 // Zusaetzlich (im Adminpanel schaltbar, "Texteingabe"):
 //   - Wortvorschlaege aus der oesterreichischen Wortliste (nach den Thesaurus-Treffern, ab 3 Buchstaben)
-//   - Rechtschreibpruefung des Browsers (spellcheck + lang, Standard de-AT)
+//   - Rechtschreibpruefung des Browsers (spellcheck + lang, Standard de)
 //
 // Optional (prop `speech`): Mikrofon-Button fuer Spracheingabe (Browser lokal und/oder Whisper,
 // pro Rolle im Adminpanel freigegeben). Der erkannte Text wird an der Cursorposition eingefuegt.
@@ -19,6 +19,7 @@ import { forwardRef, useCallback, useEffect, useRef, useState } from "react";
 import { acquireLiveSocket } from "../utils/liveSocket.js";
 import { applySuggestion, invalidateThesaurus, loadThesaurus, suggest, tokenBeforeCaret } from "../utils/thesaurus.js";
 import { loadTextInputConfig, loadWordlist, suggestWords } from "../utils/wordlist.js";
+import { fixSpeechCasing } from "../utils/speechCasing.js";
 import useSpeechInput, { useSpeechConfig } from "../hooks/useSpeechInput.js";
 import { getMicId, listMics, setMicId } from "../utils/micSelect.js";
 import useAudioFileJob from "../hooks/useAudioFileJob.js";
@@ -68,10 +69,20 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
     return () => { alive = false; };
   }, [readOnly]);
   // Rechtschreibpruefung des Browsers: nur setzen, wenn der Server einen Schalter liefert
-  // (sonst Browser-Standard). lang bestimmt das Woerterbuch des Browsers (de-AT, falls installiert).
+  // (sonst Browser-Standard). lang bestimmt das Woerterbuch des Browsers (Firefox: "de" passt zu jedem deutschen).
   const spellProps = ti && typeof ti.spellcheck === "boolean"
     ? { spellCheck: ti.spellcheck && !readOnly, ...(ti.spellcheck ? { lang: ti.lang } : {}) }
     : {};
+
+  // Browser pruefen die Rechtschreibung nur bei Tastatureingabe bzw. beim Fokussieren. Per Diktat oder Audiodatei
+  // eingefuegter Text bliebe ungeprueft: kurzes Aus- und Wiedereinschalten von spellcheck stoesst die Pruefung
+  // des ganzen Feldes neu an (Fokus, Cursor und Text bleiben unveraendert).
+  const recheckSpelling = () => {
+    const el = innerRef.current;
+    if (!el || !el.spellcheck) return;
+    el.spellcheck = false;
+    requestAnimationFrame(() => { if (innerRef.current) innerRef.current.spellcheck = true; });
+  };
 
   const setRefs = useCallback((node) => {
     innerRef.current = node;
@@ -98,11 +109,11 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
     requestAnimationFrame(() => { innerRef.current?.setSelectionRange(caret, caret); });
   };
 
-  const writeLive = (text, isFinal) => {
+  const writeLive = (rawText, isFinal, { browserSpeech = false } = {}) => {
     const cur = valueRef.current;
     let seg = liveRef.current;
     if (!seg) {
-      if (!text) return;
+      if (!rawText) return;
       // neues Segment an der Cursorposition (markierter Text wird ersetzt – wie bisher)
       const el = innerRef.current;
       const pos = Math.min(el?.selectionStart ?? cur.length, cur.length);
@@ -116,6 +127,12 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
       return;
     }
     const prev = cur[seg.start - 1];
+    // Browser-Spracherkennung schreibt Deutsch weitgehend klein: Satzanfang, Hauptwörter (Wortliste) und
+    // Stabsfunktionen korrigieren. Whisper/Audiodatei liefern bereits korrekte Schreibung.
+    const before = cur.slice(0, seg.start).trimEnd();
+    const text = rawText && browserSpeech
+      ? fixSpeechCasing(rawText, wordIndex, { sentenceStart: !before || /[.!?:]$/.test(before) })
+      : rawText;
     const sep = text && seg.start > 0 && !/\s/.test(prev) ? " " : "";
     const ins = text ? sep + text : "";
     const next = cur.slice(0, seg.start) + ins + cur.slice(seg.start + seg.len);
@@ -124,11 +141,13 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
       ? { start: caret, len: 0, detached: false }          // fixiert, naechstes Segment dahinter
       : { start: seg.start, len: ins.length, detached: false };
     if (next !== cur) emit(next, caret);
+    // Endgueltig erkannter Text (Diktat, Audiodatei): nach dem Neuzeichnen Rechtschreibung pruefen lassen
+    if (isFinal) setTimeout(recheckSpelling, 50);
   };
 
   const mic = useSpeechInput({
-    onInterim: (t) => writeLive(t, false),
-    onText: (t) => writeLive(t, true),
+    onInterim: (t) => writeLive(t, false, { browserSpeech: mic.activeMode === "browser" }),
+    onText: (t) => writeLive(t, true, { browserSpeech: mic.activeMode === "browser" }),
     onEnd: () => { liveRef.current = null; }, // Live-Text bleibt stehen
   });
   // Fertigen Text (z. B. Ergebnis einer Audiodatei) an der Cursorposition einfuegen
