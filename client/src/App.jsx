@@ -27,6 +27,7 @@ import { userIdentifiers, isCreatedByUser } from "./utils/soundRules.js";
 import { readBoardViewMode, saveBoardViewMode, selectDisplayedCards } from "./utils/boardViewMode.js";
 import ProtokollOverview from "./pages/ProtokollOverview.jsx";
 import ProtokollPage from "./pages/ProtokollPage.jsx";
+import ScanInboxPage, { ScanInboxButton } from "./components/scan/ScanInboxPage.jsx";
 import User_Contacts from "./pages/User_Contacts.jsx";
 import MailboxPage from "./pages/MailboxPage.jsx";
 import FilesPage from "./pages/FilesPage.jsx";
@@ -2112,7 +2113,7 @@ if (route.startsWith("/protokoll/edit/")) {
         </button>
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto p-3">
-        <ProtokollPage key={route} mode="edit" editNr={editNr} operationalInitialScope={parseOperationalScope(editParams.get("coreScope"))} onRequestClose={() => { window.location.hash = overviewHash; }} />
+        <ProtokollPage key={route} mode="edit" editNr={editNr} scanId={editParams.get("scan")} operationalInitialScope={parseOperationalScope(editParams.get("coreScope"))} onRequestClose={() => { window.location.hash = overviewHash; }} />
       </div>
 
     </div>
@@ -2146,9 +2147,36 @@ if (route.startsWith("/protokoll/neu")) {
       </header>
       <div className="flex-1 min-h-0 overflow-y-auto p-3">
         <ProtokollPage
+          key={route}
           mode="create"
+          scanId={neuParams.get("scan")}
           onRequestClose={() => { window.location.hash = neuOverviewHash; }}
         />
+      </div>
+    </div>
+  );
+}
+
+// Scan-Eingang der Meldestelle: #/protokoll/scan
+if (route.startsWith("/protokoll/scan")) {
+  return (
+    <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
+      <CornerHelpLogout
+        helpHref="/Hilfe_Meldestelle.pdf"
+        helpTitle="Hilfe – Meldestelle/Protokoll"
+        navButtons={getNavButtons("meldestelle", hasRole("Admin", user))}
+      />
+      <header className="flex items-center justify-between p-3 border-b bg-white shadow">
+        <h1 className="text-xl font-bold">Scan-Eingang – Meldezettel</h1>
+        <button
+          onClick={() => { window.location.hash = "/protokoll"; }}
+          className="px-3 py-1.5 rounded-md bg-gray-600 hover:bg-gray-700 text-white"
+        >
+          Zur Übersicht
+        </button>
+      </header>
+      <div className="flex-1 min-h-0 overflow-y-auto p-3">
+        <ScanInboxPage />
       </div>
     </div>
   );
@@ -2243,6 +2271,7 @@ if (route.startsWith("/protokoll")) {
     aria-label="Suche Meldungen"
   />
   <div className="flex items-center gap-2">
+    <ScanInboxButton />
     <button
       onClick={() => {
         if (!protocolCanEdit || protocolS3Blocked) return;

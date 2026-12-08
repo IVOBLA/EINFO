@@ -19,6 +19,19 @@ Datenmodell).
 
 ## 08.12.2026
 
+### Handschriftliche Meldezettel einscannen
+
+- **Vorgabe:** Handschriftlich ausgefüllte Meldezettel aus EINFO einscannen. Fall A: ausgefülltes Leerformular wird
+  zu einem neuen Eintrag. Fall B: handschriftliche Ergänzungen auf einer gedruckten Meldung werden dieser Meldung
+  zugeordnet. Scanner ist ein Netzwerkscanner, angebunden über eSCL/AirScan. Der Druck der Passmarken muss optional
+  sein. Handschrift zusätzlich per KI (eigener PR).
+- **Umsetzung (ohne KI):** Druck mit Passmarken und QR-Code getrennt für Leerformular und Meldungsausdrucke
+  einschaltbar (Standard aus); die Feldpositionen werden beim Druck je Blatt gemessen. Scan-Eingang nur für die
+  Meldestelle: Scan am Netzwerkscanner oder Bild hochladen, Ausrichtung über die Passmarken, Ankreuzfelder werden
+  ausgewertet, beschriebene Felder als Ausschnitt angezeigt. Übernahme ausschließlich über das normale
+  Protokollformular; danach Ablage in der Dateiablage („Meldezettel-Scans“). Bei gedruckten Meldungen nur
+  Ergänzungen in beim Druck leeren Feldern. Config v36 (Modul `scanner`).
+
 ### Ollama-Server je KI-Aufgabe
 
 - **Vorgabe:** Im Adminpanel muss pro Thema (KI-Aufgabe) definiert werden können, auf welchem Rechner Ollama läuft.

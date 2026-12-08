@@ -3006,6 +3006,31 @@ const filesService = createFilesService({
 });
 app.use("/api/files", User_requireAuth, createFilesRoutes({ service: filesService }));
 
+// Meldezettel-Scan (eSCL-Netzwerkscanner, Passmarken + QR-Code, Scan-Eingang der Meldestelle)
+import { createScanRoutes, createAdminScanRoutes, isMeldestelle } from "./routes/scanRoutes.mjs";
+import { createScanService } from "./services/scan/scanService.mjs";
+import { createScanInbox } from "./services/scan/scanInbox.mjs";
+import { scanLayoutStore, measureBlankLayout, SCAN_DIR } from "./services/scan/scanSheets.mjs";
+import { createScanConfigStore } from "./utils/scanConfig.mjs";
+import { withProtocolPdfPage } from "./printRoutes.js";
+import { scopeOf as operationalScopeOf } from "./routes/operationalHttp.mjs";
+const scanConfigStore = createScanConfigStore();
+const scanService = createScanService({
+  configStore: scanConfigStore,
+  inbox: createScanInbox({ dir: path.join(SCAN_DIR, "inbox") }),
+  layoutStore: scanLayoutStore(),
+  getScope: () => operationalDomain.snapshot(async (state) => (state ? operationalScopeOf(state) : null), { readOnly: true }),
+  readEntry: (nr) => operationalDomain.snapshot(async (state, read) => {
+    if (!state || !read) return null;
+    try { return await read.protocolEntry({ nr }); } catch (err) { if (err?.status === 404 || err?.message === "NOT_FOUND") return null; throw err; }
+  }, { readOnly: true }),
+  measureBlank: () => measureBlankLayout(withProtocolPdfPage),
+  files: filesService,
+  emit: () => emitPrivateSocket("scan:inbox", { changed: true }, (user) => isMeldestelle(user)),
+});
+app.use("/api/scan", User_requireAuth, createScanRoutes({ service: scanService }));
+app.use("/api/admin/scanner", User_requireAuth, createAdminScanRoutes({ service: scanService, configStore: scanConfigStore, requireAdmin: User_requireAdmin }));
+
 // E-Mail-Postfächer (Dienst oben bei der Anmeldung angelegt)
 app.use("/api/mailbox", User_requireAuth, createMailboxRoutes({ service: mailboxService, files: filesService }));
 app.use("/api/admin/mailbox", User_requireAuth, createAdminMailboxRoutes({ service: mailboxService }));

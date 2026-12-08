@@ -37,6 +37,7 @@ export const ADMIN_FILES = [
   "src/components/ScenarioTemplateAdminPanel.jsx",
   "src/components/SessionPolicyAdminPanel.jsx",
   "src/components/SpeechAdminPanel.jsx",
+  "src/components/ScannerAdminPanel.jsx",
   "src/components/TextInputAdminPanel.jsx",
   "src/components/ThesaurusAdminPanel.jsx",
   "src/components/WeatherAdminPanel.jsx",

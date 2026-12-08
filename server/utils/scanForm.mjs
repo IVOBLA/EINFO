@@ -1,0 +1,101 @@
+// server/utils/scanForm.mjs
+//
+// Gemeinsame Festlegungen für einscannbare Meldezettel (Druck + Erkennung):
+//   - Passmarken (schwarze Quadrate) in den vier Ecken des Blatts und ein QR-Code oben rechts
+//   - QR-Inhalt: "EINFO-MZ1|B||<blattId>" (Leerformular) bzw. "EINFO-MZ1|E|<nr>|<blattId>" (gedruckte Meldung)
+//   - Feldpositionen werden beim Druck aus dem HTML gemessen (CSS-Pixel relativ zum Blatt) und je Blatt-ID gespeichert
+// Der Druck der Passmarken ist optional (Adminpanel → Meldezettel-Scan → Druck).
+import crypto from "node:crypto";
+
+export const SCAN_FORM_PREFIX = "EINFO-MZ1";
+export const SCAN_LAYOUT_VERSION = 1;
+// Größen in mm (Druck). Die Erkennung arbeitet mit den gemessenen CSS-Pixeln, nicht mit diesen Werten.
+export const SCAN_MARK_MM = 6;
+export const SCAN_QR_MM = 14;
+// Höhe einer A4-Seite abzüglich der Druckränder (6 mm oben/unten) in CSS-Pixeln (96 dpi)
+export const PRINTABLE_PAGE_HEIGHT_PX = ((297 - 12) / 25.4) * 96;
+
+const SHEET_ID = /^[a-z0-9]{12}$/;
+
+export function newSheetId() {
+  return crypto.randomBytes(9).toString("base64url").toLowerCase().replace(/[^a-z0-9]/g, "0").slice(0, 12);
+}
+
+export function isSheetId(value) {
+  return typeof value === "string" && SHEET_ID.test(value);
+}
+
+/** QR-Inhalt eines Blatts */
+export function encodeScanPayload({ kind, nr = null, sheetId }) {
+  if (!isSheetId(sheetId)) throw new Error("Ungültige Blatt-ID");
+  if (kind === "blank") return `${SCAN_FORM_PREFIX}|B||${sheetId}`;
+  if (kind === "entry" && Number.isSafeInteger(nr) && nr > 0) return `${SCAN_FORM_PREFIX}|E|${nr}|${sheetId}`;
+  throw new Error("Ungültiger Blatttyp");
+}
+
+/** QR-Inhalt lesen; null = kein EINFO-Meldezettel */
+export function parseScanPayload(text) {
+  if (typeof text !== "string") return null;
+  const parts = text.trim().split("|");
+  if (parts.length !== 4 || parts[0] !== SCAN_FORM_PREFIX || !isSheetId(parts[3])) return null;
+  if (parts[1] === "B" && parts[2] === "") return { kind: "blank", nr: null, sheetId: parts[3] };
+  const nr = Number(parts[2]);
+  if (parts[1] === "E" && /^\d{1,9}$/.test(parts[2]) && Number.isSafeInteger(nr) && nr > 0) return { kind: "entry", nr, sheetId: parts[3] };
+  return null;
+}
+
+// Felder, die beim Einlesen ausgewertet werden. "box" = Ankreuzfeld, "text" = Handschrift (Ausschnitt).
+export const SCAN_FIELDS = Object.freeze({
+  datum: { type: "text", label: "Datum" },
+  zeit: { type: "text", label: "Uhrzeit" },
+  nr: { type: "text", label: "Protokoll-Nr" },
+  zu: { type: "text", label: "ZU" },
+  "typ.Information": { type: "box", label: "Typ: Information" },
+  "typ.Auftrag": { type: "box", label: "Typ: Auftrag" },
+  "typ.Lagemeldung": { type: "box", label: "Typ: Lagemeldung" },
+  anvon: { type: "text", label: "Von" },
+  kanal: { type: "text", label: "Kanal" },
+  "richtung.ein": { type: "box", label: "Eingang" },
+  "richtung.aus": { type: "box", label: "Ausgang" },
+  information: { type: "text", label: "Information/Auftrag" },
+  rueckmeldung1: { type: "text", label: "Rückmeldung 1" },
+  ergehtAnText: { type: "text", label: "Externer Empfänger" },
+  ...Object.fromEntries(["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"].map((k) => [`ergehtAn.${k}`, { type: "box", label: `ergeht an: ${k}` }])),
+  ...Object.fromEntries([0, 1, 2, 3, 4].flatMap((i) => [
+    [`m${i}.massnahme`, { type: "text", label: `Maßnahme ${i + 1}` }],
+    [`m${i}.verantwortlich`, { type: "text", label: `Verantwortlich ${i + 1}` }],
+    [`m${i}.done`, { type: "box", label: `Erledigt ${i + 1}` }],
+  ])),
+});
+
+/**
+ * Läuft im Browser (Puppeteer, page.evaluate): misst je Blatt Passmarken, QR-Code und Felder relativ zum Blatt.
+ * Wird als Funktion übergeben – keine Abhängigkeiten auf Variablen außerhalb.
+ */
+export function measureScanSheetsInBrowser() {
+  const rect = (el, origin) => {
+    const r = el.getBoundingClientRect();
+    return [r.left - origin.left, r.top - origin.top, r.width, r.height].map((v) => Math.round(v * 100) / 100);
+  };
+  return [...document.querySelectorAll(".scan-page")].map((page) => {
+    const origin = page.getBoundingClientRect();
+    const marks = {};
+    for (const el of page.querySelectorAll("[data-scan-mark]")) {
+      const [x, y, w, h] = rect(el, origin);
+      marks[el.dataset.scanMark] = [Math.round((x + w / 2) * 100) / 100, Math.round((y + h / 2) * 100) / 100];
+    }
+    const fields = {};
+    for (const el of page.querySelectorAll("[data-scan]")) {
+      fields[el.dataset.scan] = { rect: rect(el, origin), empty: el.dataset.scanEmpty === "1", checked: el.dataset.scanChecked === "1" };
+    }
+    const qrEl = page.querySelector("[data-scan-qr]");
+    return {
+      sheetId: page.dataset.sheetId || "",
+      width: Math.round(origin.width * 100) / 100,
+      height: Math.round(origin.height * 100) / 100,
+      marks,
+      qr: qrEl ? rect(qrEl, origin) : null,
+      fields,
+    };
+  });
+}

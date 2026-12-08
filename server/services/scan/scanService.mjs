@@ -1,0 +1,188 @@
+// server/services/scan/scanService.mjs
+//
+// Meldezettel-Scan: Scanner ansteuern (eSCL), Seiten auswerten, Scan-Eingang der Meldestelle führen,
+// nach der Übernahme den Scan in der Dateiablage („Meldezettel-Scans“) ablegen.
+// Es wird nie automatisch ein Protokolleintrag angelegt oder geändert – die Meldestelle prüft jeden Vorschlag
+// im normalen Protokollformular und speichert dort (alle bestehenden Regeln gelten).
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { createEsclClient } from "./escl.mjs";
+import { recognizeScan } from "./recognize.mjs";
+import { cropName } from "./scanInbox.mjs";
+import { decodeImage, downscale, encodePng } from "./imageOps.mjs";
+import { buildScanPrefill, TEXT_FIELD_ORDER } from "../../utils/scanPrefill.mjs";
+
+export const SCAN_ARCHIVE_FOLDER = "Meldezettel-Scans";
+const fail = (message, status = 400) => Object.assign(new Error(message), { status });
+const sameScope = (a, b) => !!a && !!b && a.id === b.id && a.generation === b.generation;
+
+export function createScanService({
+  configStore, inbox, layoutStore, getScope, readEntry, measureBlank, files = null,
+  emit = () => {}, onItemCreated = () => {}, clientFactory = createEsclClient, logger = console,
+}) {
+  let job = null;          // laufender Scan (nur einer gleichzeitig – ein Scanner)
+  let lastJob = null;      // Ergebnis des letzten Scans (Anzeige im Scan-Eingang)
+  let blankLayout = null;  // neu vermessenes Leerformular (Zwischenspeicher)
+
+  const changed = () => { try { emit(); } catch { /* Anzeige aktualisiert sich spätestens beim nächsten Abruf */ } };
+
+  async function loadLayout(payload) {
+    const stored = await layoutStore.load(payload.sheetId);
+    if (stored) return stored;
+    if (payload.kind !== "blank" || !measureBlank) return null;
+    blankLayout ??= await measureBlank();
+    return blankLayout;
+  }
+
+  /** Eine Seite auswerten und im Scan-Eingang ablegen (auch bei Fehlern, mit Vorschau und Begründung) */
+  async function processPage(buffer, { actor, origin }) {
+    const scope = await getScope();
+    if (!scope) throw fail("Arbeitsbereich noch nicht eingerichtet", 503);
+    const base = { createdBy: { id: actor.id, label: actor.label }, scope, origin };
+    try {
+      const rec = await recognizeScan(buffer, { loadLayout });
+      let entry = null;
+      if (rec.payload.kind === "entry") {
+        entry = await readEntry(rec.payload.nr);
+        if (!entry) throw Object.assign(new Error(`Meldung NR ${rec.payload.nr} gibt es im aktuellen Arbeitsbereich nicht`), { status: 422 });
+      }
+      const { prefill, handwritten, warnings } = buildScanPrefill(rec, entry);
+      const images = { "page.png": rec.page };
+      const fields = {};
+      for (const [key, f] of Object.entries(rec.fields)) {
+        const showCrop = f.type === "text" && (handwritten.includes(key) || (rec.payload.kind === "blank" && TEXT_FIELD_ORDER.includes(key)));
+        if (showCrop) images[cropName(key)] = f.crop;
+        fields[key] = { type: f.type, label: f.label, ink: f.ink ?? null, checked: f.checked ?? null,
+          printedChecked: f.printedChecked ?? null, empty: f.empty ?? null, crop: showCrop ? cropName(key) : null };
+      }
+      const item = await inbox.create({
+        ...base, status: "ready", kind: rec.payload.kind, nr: rec.payload.nr, sheetId: rec.payload.sheetId,
+        recipient: rec.layout.recipient || "", rotation: rec.rotation, prefill, handwritten, warnings, fields,
+      }, images);
+      onItemCreated(item);
+      return item;
+    } catch (err) {
+      if (!err?.status || err.status >= 500) logger.warn?.("[scan] Auswertung fehlgeschlagen:", err?.message || err);
+      // Vorschau der Seite für die Meldestelle (welches Blatt war es?)
+      let preview = null;
+      try {
+        const img = decodeImage(buffer);
+        preview = encodePng(downscale(img, Math.max(1, Math.round(img.w / 900))));
+      } catch { /* kein lesbares Bild */ }
+      return inbox.create({ ...base, status: "error", error: err?.message || String(err), code: err?.code || null },
+        preview ? { "page.png": preview } : {});
+    }
+  }
+
+  async function config() {
+    return configStore.load();
+  }
+
+  /** Scan am Netzwerkscanner starten – läuft im Hintergrund, Seiten erscheinen nacheinander im Scan-Eingang */
+  async function startScan({ actor, source }) {
+    const cfg = await configStore.load();
+    if (!cfg.enabled) throw fail("Meldezettel-Scan ist nicht aktiviert", 409);
+    if (job) throw fail(`Scanner wird gerade von ${job.by} verwendet`, 409);
+    const client = clientFactory({ url: cfg.escl.url, insecureTls: cfg.escl.insecureTls });
+    const src = source === "Platen" || source === "Feeder" ? source : cfg.escl.source;
+    const current = { by: actor.label, startedAt: Date.now(), source: src, pages: 0, error: null };
+    job = current;
+    changed();
+    (async () => {
+      try {
+        await client.scan({
+          source: src, resolution: cfg.escl.resolution, colorMode: cfg.escl.colorMode, timeoutSeconds: cfg.escl.timeoutSeconds,
+          onPage: async (buf) => { current.pages++; await processPage(buf, { actor, origin: "scanner" }); changed(); },
+        });
+      } catch (err) {
+        current.error = err?.message || String(err);
+        logger.warn?.("[scan] Scan fehlgeschlagen:", current.error);
+      } finally {
+        current.finishedAt = Date.now();
+        lastJob = current;
+        job = null;
+        changed();
+      }
+    })();
+    return { ok: true, started: true, source: src };
+  }
+
+  /** Bild (JPEG/PNG) hochladen statt scannen – z. B. Ersatz bei Scannerstörung */
+  async function upload(buffer, { actor }) {
+    const cfg = await configStore.load();
+    if (!cfg.enabled) throw fail("Meldezettel-Scan ist nicht aktiviert", 409);
+    const item = await processPage(buffer, { actor, origin: "upload" });
+    changed();
+    return item;
+  }
+
+  async function list() {
+    const scope = await getScope();
+    await inbox.prune((item) => sameScope(item.scope, scope));
+    const items = await inbox.list();
+    return {
+      items: items.map(({ fields: _f, ...summary }) => summary),
+      job: job ? { ...job, running: true } : null,
+      lastJob,
+    };
+  }
+
+  async function get(id) {
+    const item = await inbox.get(id);
+    if (!item || !sameScope(item.scope, await getScope())) throw fail("Scan nicht (mehr) vorhanden", 404);
+    return item;
+  }
+
+  async function image(id, name) {
+    await get(id);
+    return inbox.readImage(id, name);
+  }
+
+  async function discard(id) {
+    await get(id);
+    await inbox.remove(id);
+    changed();
+    return { ok: true };
+  }
+
+  /**
+   * Nach dem Speichern im Protokoll: Scan in der Dateiablage ablegen und aus dem Scan-Eingang entfernen.
+   * @returns {ok, archived:{path}|null, warning?}
+   */
+  async function complete(id, { nr, user }) {
+    const item = await get(id);
+    if (item.status !== "ready") throw fail("Scan kann nicht übernommen werden");
+    if (!Number.isSafeInteger(nr) || nr < 1) throw fail("Protokollnummer fehlt");
+    if (item.kind === "entry" && item.nr !== nr) throw fail(`Scan gehört zu Meldung NR ${item.nr}`, 409);
+    let archived = null, warning = null;
+    if (files) {
+      const tmp = path.join(os.tmpdir(), `einfo-scan-${id}.png`);
+      try {
+        await fs.writeFile(tmp, await inbox.readImage(id, "page.png"));
+        try { await files.mkdir("", SCAN_ARCHIVE_FOLDER, user); } catch (err) { if (err?.status !== 409) throw err; }
+        const stamp = new Date().toISOString().slice(0, 16).replace("T", " ").replace(":", "-");
+        archived = await files.addFile(SCAN_ARCHIVE_FOLDER, `Meldung ${nr} Scan ${stamp}.png`, tmp, user);
+      } catch (err) {
+        warning = `Scan konnte nicht in der Dateiablage abgelegt werden: ${err?.message || err}`;
+        logger.warn?.("[scan]", warning);
+      } finally {
+        await fs.rm(tmp, { force: true }).catch(() => {});
+      }
+    }
+    await inbox.remove(id);
+    changed();
+    return { ok: true, archived, ...(warning ? { warning } : {}) };
+  }
+
+  /** Verbindung testen (Adminpanel): Fähigkeiten + Status */
+  async function testScanner(escl) {
+    const client = clientFactory({ url: escl.url, insecureTls: escl.insecureTls });
+    const startedAt = Date.now();
+    const capabilities = await client.capabilities();
+    const status = await client.status().catch((err) => ({ error: err?.message || String(err) }));
+    return { ok: true, durationMs: Date.now() - startedAt, capabilities, status };
+  }
+
+  return Object.freeze({ config, startScan, upload, processPage, list, get, image, discard, complete, testScanner, inbox });
+}
