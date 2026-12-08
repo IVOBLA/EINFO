@@ -12,8 +12,10 @@
 //
 // Benötigt: npm-Paket "docx" (npm install --no-save docx) und Chrome/Chromium für das PDF
 // (puppeteer aus server/node_modules; Pfad bei Bedarf über PUPPETEER_EXECUTABLE_PATH bzw. CHROME_PATH).
+// Ohne Chromium: --libreoffice konvertiert das frisch erzeugte DOCX mit soffice.
 import fs from "node:fs";
 import path from "node:path";
+import { execFileSync } from "node:child_process";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { writeManifestEntry } from "./docsManifest.mjs";
@@ -169,7 +171,20 @@ async function buildDocx() {
 }
 
 await buildDocx();
-if (!process.argv.includes("--no-pdf")) await buildPdf();
+if (process.argv.includes("--no-pdf")) {
+  console.log(`Versionsübersicht erzeugt: ${NAME}.docx (Manifest unverändert)`);
+  process.exit(0);
+}
+if (process.argv.includes("--libreoffice")) {
+  const tmp = fs.mkdtempSync(path.join(OUT_DIR, ".convert-"));
+  try {
+    execFileSync("soffice", ["--headless", "--convert-to", "pdf", "--outdir", tmp, path.join(OUT_DIR, `${NAME}.docx`)], {stdio:"inherit"});
+    const pdf = path.join(tmp, `${NAME}.pdf`);
+    if (!fs.statSync(pdf).size) throw Error("Leeres PDF");
+    fs.renameSync(pdf, path.join(OUT_DIR, `${NAME}.pdf`));
+    fs.copyFileSync(path.join(OUT_DIR, `${NAME}.pdf`), PUBLIC_PDF);
+  } finally { fs.rmSync(tmp, {recursive:true,force:true}); }
+} else await buildPdf();
 writeManifestEntry(SRC, [
   path.join("docs", "versionsuebersicht", `${NAME}.docx`),
   path.join("docs", "versionsuebersicht", `${NAME}.pdf`),
