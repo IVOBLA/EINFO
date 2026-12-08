@@ -8,12 +8,15 @@
 // Geräusch-/Musik-Markierungen: [MUSIK], (Musik), *Applaus*, [BLANK_AUDIO], ♪ … ♪
 // NUR bekannte Markierungen – echter Inhalt in Klammern ("Patient (45, bewusstlos)") bleibt erhalten.
 const MARKER_WORDS = "musik|music|applaus|applause|lachen|gelächter|laughter|stille|silence|blank_audio|"
-  + "geräusche?|hintergrundgeräusche?|rauschen|noise|sound|unverständlich|inaudible|husten|räuspern|atmen|seufzen|piepen|klopfen|klicken|"
-  // typische Geräusche im Stab bzw. am Funk
-  + "hupen|hupe|sirenen?|martinshorn|folgetonhorn|motor(?:engeräusch)?|wind|regen|donner|schritte|"
-  + "telefon(?:klingeln)?|klingeln|klingelt|funkrauschen|gemurmel|stimmen|bellen|pfeifen|knistern|piep(?:ton)?";
+  + "geräusche?|hintergrundgeräusche?|rauschen|noise|sound|unverständlich|inaudible|husten|räuspern|atmen|seufzen|piepen|klopfen|klicken";
 const NOISE_MARKS = new RegExp(
   `[\\[(*]\\s*(?:[a-zäöüß]+\\s+){0,2}(?:${MARKER_WORDS})(?:\\s+[a-zäöüß]+){0,2}\\s*[\\])*]|[♪♫]+`, "gi");
+
+// Typische Geräusche im Stab bzw. am Funk – nur, wenn sie ALLEIN in der Klammer stehen („[Sirene]“, „(Hupen)“).
+// Mit weiteren Wörtern ist es Inhalt („Pumpe (Motor defekt)“, „(kein Wind)“) und bleibt (Codex-Review).
+const SOUND_ONLY = new RegExp("[\\[(*]\\s*(?:hupen|hupe|hupton|sirenen?|sirenengeheul|martinshorn|folgetonhorn|motorengeräusche?|"
+  + "donner|donnergrollen|schritte|telefonklingeln|telefon klingelt|klingeln|klingelt|funkrauschen|gemurmel|bellen|"
+  + "pfeifen|knistern|piepton|piepen)\\s*[\\])*]", "gi");
 
 // Geräuschbeschreibung aus Untertiteln zwischen Sternchen: ein großgeschriebenes Hauptwort, ggf. mit einem
 // weiteren Wort („*Hupen*“, „*Telefon klingelt*“, „*Sirene heult*“). So werden auch Geräusche erkannt, die nicht in
@@ -37,7 +40,7 @@ const ALONE = new Set([
 ]);
 
 export function cleanWhisperText(raw) {
-  let t = String(raw ?? "").replace(STAR_SOUND, " ").replace(NOISE_MARKS, " ");
+  let t = String(raw ?? "").replace(STAR_SOUND, " ").replace(SOUND_ONLY, " ").replace(NOISE_MARKS, " ");
   for (const re of HALLUCINATION_SENTENCES) t = t.replace(re, " ");
   t = t.replace(/\s+/g, " ").trim();
   const bare = t.toLowerCase().replace(/[.,!?…\s]+/g, " ").trim();

@@ -145,9 +145,11 @@ const ThesaurusTextarea = forwardRef(function ThesaurusTextarea(
     if (isFinal) setTimeout(recheckSpelling, 50);
   };
 
+  // Deutsche Schreibregeln nur bei deutscher Erkennungssprache (Adminpanel „Sprache (Browser)“, Codex-Review)
+  const germanBrowserSpeech = () => mic.activeMode === "browser" && /^de\b/i.test(String(speechCfg?.lang || "de"));
   const mic = useSpeechInput({
-    onInterim: (t) => writeLive(t, false, { browserSpeech: mic.activeMode === "browser" }),
-    onText: (t) => writeLive(t, true, { browserSpeech: mic.activeMode === "browser" }),
+    onInterim: (t) => writeLive(t, false, { browserSpeech: germanBrowserSpeech() }),
+    onText: (t) => writeLive(t, true, { browserSpeech: germanBrowserSpeech() }),
     onEnd: () => { liveRef.current = null; }, // Live-Text bleibt stehen
   });
   // Fertigen Text (z. B. Ergebnis einer Audiodatei) an der Cursorposition einfuegen

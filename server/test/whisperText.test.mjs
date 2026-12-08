@@ -27,4 +27,8 @@ test("Geräuschbeschreibungen zwischen Sternchen und Einsatzgeräusche werden en
     assert.equal(cleanWhisperText(t), "", t);
   assert.equal(cleanWhisperText("Pumpe läuft *dringend* nachfüllen"), "Pumpe läuft *dringend* nachfüllen");
   assert.equal(cleanWhisperText("Sirene in Tiebel ausgelöst."), "Sirene in Tiebel ausgelöst.", "ohne Klammern ist es Inhalt");
+  // Klammern mit weiteren Wörtern sind Inhalt (Codex-Review)
+  assert.equal(cleanWhisperText("Pumpe (Motor defekt) austauschen."), "Pumpe (Motor defekt) austauschen.");
+  assert.equal(cleanWhisperText("Lage ruhig (kein Wind)."), "Lage ruhig (kein Wind).");
+  assert.equal(cleanWhisperText("Sirene (Sirene Nord ausgefallen) prüfen"), "Sirene (Sirene Nord ausgefallen) prüfen");
 });
