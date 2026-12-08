@@ -89,7 +89,27 @@ function logTaskSelection(taskType, taskConfig) {
  * Installierte Modelle eines Ollama-Servers.
  * @param {string} [baseUrl] - Adresse des Servers; ohne Angabe der lokale Ollama (LLM_BASE_URL)
  */
+const modelRequests = new Map();
+const MODEL_FAILURE_COOLDOWN_MS = 5000;
 export async function listAvailableLlmModels(baseUrl = CONFIG.llmBaseUrl) {
+  const key = (baseUrl || CONFIG.llmBaseUrl).replace(/\/+$/, "");
+  const existing = modelRequests.get(key);
+  if (existing) return existing;
+  const pending = fetchAvailableLlmModels(key);
+  modelRequests.set(key, pending);
+  pending.then(
+    () => { if (modelRequests.get(key) === pending) modelRequests.delete(key); },
+    () => {
+      const timer = setTimeout(() => {
+        if (modelRequests.get(key) === pending) modelRequests.delete(key);
+      }, MODEL_FAILURE_COOLDOWN_MS);
+      timer.unref?.();
+    }
+  );
+  return pending;
+}
+
+async function fetchAvailableLlmModels(baseUrl) {
   const url = `${baseUrl || CONFIG.llmBaseUrl}/api/tags`;
   let resp;
 
