@@ -272,3 +272,31 @@ test("Scan-Dienst: teilweise fehlgeschlagene KI kann nach Modellfehler erneut st
   assert.equal((await service.get(item.id)).ai.status, "done");
   assert.equal((await service.get(item.id)).ai.done, 2);
 });
+
+test("Gedruckter Meldezettel ist an Meldungs-ID gebunden, nicht nur an NR", async (t) => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-scan-entry-id-"));
+  t.after(() => fs.rm(dir, { recursive: true, force: true }));
+  const scope = { id: "new", generation: "new-generation" };
+  const inbox = createScanInbox({ dir });
+  let layoutEntryId = "old-entry";
+  const service = createScanService({
+    configStore: { load: async () => ({ ai: { enabled: false } }) },
+    inbox, layoutStore: {}, getScope: async () => scope,
+    readEntry: async (nr) => { assert.equal(nr, 17); return { id: "new-entry", revision: 1, ergehtAn: [], massnahmen: [] }; },
+    recognize: async () => ({ payload: { kind: "entry", nr: 17, sheetId: "sheet" },
+      layout: { entryId: layoutEntryId, revision: 1 }, fields: {}, page: Buffer.from("PAGE"), rotation: 0 }),
+    logger: { warn() {} },
+  });
+  const scan = () => service.processPage(Buffer.from("PAGE"), { actor: { id: "u", label: "MS" }, origin: "upload" });
+  for (const id of ["old-entry", undefined]) {
+    layoutEntryId = id;
+    const rejected = await scan();
+    assert.equal(rejected.status, "error");
+    assert.equal(rejected.code, "OTHER_ENTRY");
+    assert.equal(rejected.prefill, undefined);
+  }
+  layoutEntryId = "new-entry";
+  const accepted = await scan();
+  assert.equal(accepted.status, "ready");
+  assert.equal(accepted.prefill.nr, 17);
+});
