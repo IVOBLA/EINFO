@@ -95,7 +95,7 @@ export function createOperationalTasks({scenarios,transaction}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     const d=normalize(input),by=actorInfo(actor);
     if(d.details.meta&&Object.hasOwn(d.details.meta,"fixedProtocolNrs"))delete d.details.meta.fixedProtocolNrs;
-    return scenarios.withBoard(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client,scenario})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,71361))",[taskId]);
       const old=(await client.query("SELECT scenario_id,role_id FROM public.tasks WHERE id=$1",[taskId])).rows[0];
@@ -109,15 +109,15 @@ export function createOperationalTasks({scenarios,transaction}){
         if(task.deleted_at)throw fail("Aufgabe wurde gelöscht",409);
         return {task,replayed:true};
       }
-      return insertTask(client,{scope,taskId,roleId,d,by,actor});
+      return insertTask(client,{scope,taskId,roleId,d,by,actor,allowProtocol:scenario?.status!=="ended"});
     });
   }
-  async function insertTask(client,{scope,taskId,roleId,d,by,actor}){
+  async function insertTask(client,{scope,taskId,roleId,d,by,actor,allowProtocol=true}){
     const position=await edgePosition(client,scope.id,roleId,d.status,true);
     await client.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,description,status,responsible_id,responsible_label,priority,due_at,protocol_id,incident_id,details,sort_order)
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14::jsonb,$15)`,[taskId,scope.id,roleId,...fields(d),position]);
     await replaceLinks(client,scope.id,taskId,d.protocol_ids);
-    if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
+    if(allowProtocol&&d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
       protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
     const task=await snapshot(client,scope.id,roleId,taskId);await record(client,task,by,"create");return {task,replayed:false};
   }
@@ -195,14 +195,14 @@ export function createOperationalTasks({scenarios,transaction}){
   }
   async function exists({scope,taskId,roleId}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
-    return scenarios.withBoard(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client,scenario})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       return (await client.query("SELECT 1 FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL",[scope.id,roleId,taskId])).rowCount>0;
     });
   }
   async function get({scope,taskId,roleId}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
-    return scenarios.withBoard(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client,scenario})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       const row=await snapshot(client,scope.id,roleId,taskId);
       if(row.deleted_at)throw fail("Aufgabe nicht gefunden",404);
@@ -234,7 +234,7 @@ export function createOperationalTasks({scenarios,transaction}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Aufgabenrevision ungültig");
     const d=remove?null:normalize(input),by=actorInfo(actor);
-    return scenarios.withBoard(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client,scenario})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       const old=(await client.query("SELECT revision,status,sort_order,protocol_id,details FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
@@ -259,7 +259,7 @@ export function createOperationalTasks({scenarios,transaction}){
         await client.query(`UPDATE public.tasks SET role_label=$4,title=$5,description=$6,status=$7,responsible_id=$8,responsible_label=$9,priority=$10,due_at=$11,protocol_id=$12,incident_id=$13,details=$14::jsonb,sort_order=$15,changed_at=clock_timestamp(),revision=revision+1
           WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scope.id,roleId,taskId,...fields(d),position]);
         await replaceLinks(client,scope.id,taskId,d.protocol_ids);
-        if(d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
+        if(scenario?.status!=="ended"&&d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
           protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
       }
       const task=await snapshot(client,scope.id,roleId,taskId);
@@ -272,7 +272,7 @@ export function createOperationalTasks({scenarios,transaction}){
     if(!statuses.has(toStatus)||beforeId===taskId||!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)
       throw fail("Aufgabenreihenfolge ungültig");
     const by=actorInfo(actor);
-    return scenarios.withBoard(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client,scenario})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       const old=(await client.query("SELECT revision FROM public.tasks WHERE scenario_id=$1 AND role_id=$2 AND id=$3 AND deleted_at IS NULL FOR UPDATE",[scope.id,roleId,taskId])).rows[0];
       if(!old)throw fail("Aufgabe nicht gefunden",404);
@@ -293,7 +293,7 @@ export function createOperationalTasks({scenarios,transaction}){
         WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=ordered.id
           AND (t.id=$4 OR t.sort_order IS DISTINCT FROM ordered.position-1)`,[scope.id,roleId,ids,taskId,toStatus]);
       const task=await snapshot(client,scope.id,roleId,taskId);
-      if(toStatus==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,protocolIds:[task.protocol_id,...task.protocol_ids].filter(Boolean),responsibility:task.responsible_id,actor});
+      if(scenario?.status!=="ended"&&toStatus==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,protocolIds:[task.protocol_id,...task.protocol_ids].filter(Boolean),responsibility:task.responsible_id,actor});
       await record(client,{...task,before_id:beforeId},by,"reorder");
       return task;
     });
@@ -323,7 +323,7 @@ export function createOperationalTasks({scenarios,transaction}){
   async function findByClientId({scope,roleId,clientId,actor}){
     text(roleId,"Rollen-ID",{max:200});text(clientId,"Client-ID",{max:80});
     const by=actorInfo(actor);
-    return scenarios.withBoard(scope,async({client})=>{
+    return scenarios.withBoard(scope,async({client,scenario})=>{
       await lockOperationalTaskBoard(client,scope.id,roleId);
       const row=(await client.query(`SELECT t.id,t.deleted_at,h.actor_id FROM public.tasks t
         JOIN public.task_history h ON h.task_id=t.id AND h.revision=0
