@@ -105,13 +105,27 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
         const res = await fetchFn(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(10000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        const normalize = (name) => String(name || "").includes(":") ? String(name) : `${name}:latest`;
+        const normalize = (value) => {
+          const name = String(value || "");
+          return name.lastIndexOf(":") > name.lastIndexOf("/") ? name : `${name}:latest`;
+        };
         if (!Array.isArray(data.models) || !data.models.some(m => normalize(m.name || m.model) === normalize(task.model))) {
           throw new Error("Modell nicht installiert");
         }
+        const show = await fetchFn(`${baseUrl}/api/show`, {
+          method: "POST", signal: AbortSignal.timeout(10000),
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ model: task.model }),
+        });
+        if (!show.ok) throw new Error(`Modellprüfung HTTP ${show.status}`);
+        const details = await show.json();
+        // Ältere Ollama-Versionen liefern keine capabilities; dann den bisherigen Ablauf verwenden.
+        if (Array.isArray(details.capabilities) && !details.capabilities.includes("vision")) {
+          throw new Error("Modell unterstützt keine Bilder (Vision). Bitte ein Vision-Modell für Scan auswählen.");
+        }
       } catch (err) {
         const error = `${context}: ${err?.message || String(err)}`;
-        logger.warn?.("[scan-ki]", "Vorprüfung fehlgeschlagen", context);
+        logger.warn?.("[scan-ki]", "Vorprüfung fehlgeschlagen", error);
         return { model: task.model, server: task.server || "local", suggestions: {}, failed: 1, error };
       }
     }
