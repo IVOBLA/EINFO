@@ -64,11 +64,12 @@ function classify(row,rule,previous) {
     (rule.relative > 0 && ratio !== null && ratio >= rule.relative));
   const trend = rule.trend && row.trend && (row.trend.direction === "steigend" || row.trend.direction === "fallend") ? row.trend.direction : null;
   let kind = null;
-  if (!previous) { if (rating || trend === "steigend") kind = "new"; }
+  const worseningTrend = rule.risk === "lower" ? "fallend" : "steigend";
+  if (!previous) { if (rating || trend === worseningTrend) kind = "new"; }
   else if (rating !== previous.rating) kind = rating > previous.rating ? "worse" : "better";
   else if (large) kind = delta > 0 ? "worse" : "better";
   else if (trend && trend !== previous.trend && previous.item.observedAt !== row.observedAt)
-    kind = trend === "steigend" ? "worse" : "better";
+    kind = trend === worseningTrend ? "worse" : "better";
   return {kind,rating,trend};
 }
 
