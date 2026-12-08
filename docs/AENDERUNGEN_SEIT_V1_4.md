@@ -3,7 +3,7 @@
 Stichtag 07.12.2026. Ausgewertet wurden alle in `main` gemergten Pull Requests #788–#959 (Stand Commit 6e942aa)
 sowie der offene Dokumentations-PR #960. Vergleichsbasis ist der Stand des Übungslaufs mit ESAS v1.4
 (17.–20.11.2026, vor #788). Versionskennungen: ESASV1.5/1.6 (01.12.), ESASV1.7 (#929), ESASV1.8 (#939),
-danach Folgestand. Datenbankschema aktuell Core v22 · Config v36 · Geo v1.
+danach Folgestand. Datenbankschema aktuell Core v22 · Config v37 · Geo v1.
 
 Die Versionsübersicht für Anwender steht in
 `docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md`. Sie enthält nur fachliche Änderungen;

@@ -80,7 +80,7 @@ export default function TextInputAdminPanel({ locked = false }) {
           </label>
           <label className="flex items-center gap-2">Sprache
             <input data-help="textinput.lang" className="border rounded px-2 py-1 w-28" value={cfg.spellcheck.lang} disabled={locked || busy || !cfg.spellcheck.enabled}
-              onChange={(e) => setCfg((c) => ({ ...c, spellcheck: { ...c.spellcheck, lang: e.target.value } }))} placeholder="de-AT" />
+              onChange={(e) => setCfg((c) => ({ ...c, spellcheck: { ...c.spellcheck, lang: e.target.value } }))} placeholder="de" />
           </label>
           <div className="text-xs text-gray-500">
             Tippfehler werden rot unterstrichen, Korrekturen per Rechtsklick. Die Prüfung macht der Browser selbst

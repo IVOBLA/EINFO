@@ -237,6 +237,11 @@ praktischer Auswirkung.
   bis zu 6 Vorschläge) und Rechtschreibprüfung – alles im Adminpanel schaltbar.
 * *Behoben:* Android/Chrome ohne lokales Deutsch-Modell wird sauber erkannt; typische Whisper-Phantomtexte werden
   verworfen.
+* *Behoben:* Whisper schreibt keine Geräuschbeschreibungen wie „\*Hupen\*“ oder „\*Telefon klingelt\*“ mehr ins Feld.
+* *Behoben:* Bei der Spracherkennung des Browsers (Chrome/Edge) werden Satzanfänge, Hauptwörter und
+  Stabsfunktionen (S1–S6, LtStb) großgeschrieben.
+* *Behoben:* Die Rechtschreibprüfung markiert Fehler auch in Firefox (Standardsprache jetzt „de“) und auch in
+  diktiertem oder aus Audiodateien übernommenem Text.
 * Hinweis: Das Mikrofon funktioniert nur, wenn ESAS über https:// aufgerufen wird.
 
 ## 13. Adminpanel

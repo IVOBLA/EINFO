@@ -12,7 +12,7 @@ const MIN_EXTRA = 2;      // Vorschlag muss mindestens 2 Zeichen ergänzen
 let cfgCache = { at: 0, value: null, inflight: null };
 let list = { version: null, index: null, inflight: null };
 
-const OFF = { wordlist: false, wordlistVersion: null, spellcheck: false, lang: "de-AT" };
+const OFF = { wordlist: false, wordlistVersion: null, spellcheck: false, lang: "de" };
 
 export async function loadTextInputConfig(force = false) {
   const now = Date.now();

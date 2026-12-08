@@ -93,7 +93,7 @@ export default function RichTextEditor({ value = "", onChange, placeholder = "",
         style: `min-height:${minHeight}px`,
         "aria-label": placeholder || "Text",
         spellcheck: "true",
-        lang: "de-AT",
+        lang: "de", // "de": Firefox findet damit jedes installierte deutsche Wörterbuch (de-AT oft nicht vorhanden)
       },
     },
     onUpdate: ({ editor: ed }) => onChange?.(ed.isEmpty ? "" : ed.getHTML()),
