@@ -135,6 +135,7 @@ export function createScanService({
   async function startScan({ actor, source }) {
     const cfg = await configStore.load();
     if (!cfg.enabled) throw fail("Meldezettel-Scan ist nicht aktiviert", 409);
+    if (!cfg.escl.url) throw fail("Kein Netzwerkscanner eingerichtet – bitte Dateien hochladen", 409);
     if (job) throw fail(`Scanner wird gerade von ${job.by} verwendet`, 409);
     const client = clientFactory({ url: cfg.escl.url, insecureTls: cfg.escl.insecureTls });
     const src = source === "Platen" || source === "Feeder" ? source : cfg.escl.source;
