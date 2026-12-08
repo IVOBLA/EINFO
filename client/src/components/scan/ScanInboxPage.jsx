@@ -118,6 +118,7 @@ export default function ScanInboxPage() {
                 <div className="text-xs text-gray-600">
                   {item.handwritten?.length ? `${item.handwritten.length} Feld(er) mit Handschrift` : "keine Handschrift erkannt"}
                   {item.warnings?.length ? ` · ${item.warnings.length} Hinweis(e)` : ""}
+                  {item.ai ? ` · KI: ${{ queued: "wartet", running: `liest (${item.ai.done || 0}/${item.ai.total || "?"})`, done: "fertig", error: "Fehler", interrupted: "unterbrochen" }[item.ai.status] || item.ai.status}` : ""}
                 </div>
               )}
               <div className="flex gap-2 pt-1">

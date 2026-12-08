@@ -31,6 +31,9 @@ Datenmodell).
   ausgewertet, beschriebene Felder als Ausschnitt angezeigt. Übernahme ausschließlich über das normale
   Protokollformular; danach Ablage in der Dateiablage („Meldezettel-Scans“). Bei gedruckten Meldungen nur
   Ergänzungen in beim Druck leeren Feldern. Config v36 (Modul `scanner`).
+- **Umsetzung (mit KI):** neue KI-Aufgabe „Scan“ (Vision-Modell, Ollama-Server je Aufgabe wählbar). Ist „Handschrift
+  mit KI“ eingeschaltet, werden die Ausschnitte im Hintergrund einzeln gelesen (ein Zettel nach dem anderen) und
+  leere Felder als Vorschlag vorbefüllt; Übernahme weiterhin nur über „Speichern“.
 
 ### Ollama-Server je KI-Aufgabe
 

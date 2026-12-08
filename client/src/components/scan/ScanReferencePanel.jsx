@@ -4,7 +4,15 @@
 import React, { useState } from "react";
 import { scanImageUrl } from "../../utils/scanApi.js";
 
-export default function ScanReferencePanel({ item, applied = [], suggestions = {}, onUseSuggestion = null }) {
+const AI_STATUS = {
+  queued: "KI wartet auf freie Kapazität …",
+  running: "KI liest die Handschrift …",
+  done: "KI-Vorschläge liegen vor – bitte mit dem Ausschnitt vergleichen.",
+  error: "KI-Auswertung fehlgeschlagen",
+  interrupted: "KI-Auswertung wurde unterbrochen (Neustart).",
+};
+
+export default function ScanReferencePanel({ item, applied = [], aiFilled = [], suggestions = {}, onUseSuggestion = null, onRetryAi = null }) {
   const [open, setOpen] = useState(true);
   if (!item) return null;
   const crops = (item.handwritten || []).filter((key) => item.fields?.[key]?.crop);
@@ -24,6 +32,19 @@ export default function ScanReferencePanel({ item, applied = [], suggestions = {
             </ul>
           )}
           {!!applied.length && <div className="text-xs text-gray-700">Aus den Ankreuzfeldern übernommen: {applied.join(" · ")}</div>}
+          {item.ai && (
+            <div className={`text-xs flex flex-wrap items-center gap-2 ${["error", "interrupted"].includes(item.ai.status) ? "text-rose-700" : "text-blue-900"}`}>
+              <span>
+                {AI_STATUS[item.ai.status] || ""}
+                {item.ai.status === "running" && item.ai.total ? ` (${item.ai.done || 0}/${item.ai.total})` : ""}
+                {item.ai.status === "error" && item.ai.error ? `: ${item.ai.error}` : ""}
+              </span>
+              {onRetryAi && ["error", "interrupted"].includes(item.ai.status) && (
+                <button type="button" className="px-2 py-0.5 border rounded bg-white hover:bg-gray-50" onClick={onRetryAi}>KI erneut starten</button>
+              )}
+            </div>
+          )}
+          {!!aiFilled.length && <div className="text-xs text-blue-900">Von der KI vorbefüllt (bitte prüfen): {aiFilled.join(" · ")}</div>}
           {crops.length ? (
             <div className="grid gap-2 md:grid-cols-2">
               {crops.map((key) => {

@@ -141,6 +141,18 @@ export default function ScannerAdminPanel({ locked = false }) {
           )}
         </fieldset>
 
+        <fieldset className="border rounded p-3 space-y-2">
+          <legend className="px-1 font-medium">Handschrift mit KI</legend>
+          <label className="flex items-center gap-2">
+            <input data-help="scanner.aiEnabled" type="checkbox" checked={cfg.ai.enabled} disabled={locked}
+              onChange={(e) => setCfg((c) => ({ ...c, ai: { ...c.ai, enabled: e.target.checked } }))} />
+            Handschrift per KI lesen und als Vorschlag anzeigen
+          </label>
+          <div className="text-xs text-gray-600">
+            Modell und Ollama-Server: KI-Modell-Verwaltung → Aufgabe „Scan“. Ohne KI werden die Handschrift-Ausschnitte nur
+            zum Abtippen angezeigt.
+          </div>
+        </fieldset>
         {err && <div className="text-xs text-rose-700">{err}</div>}
       </div>
     </AdminSection>

@@ -9,7 +9,31 @@ import useSimulationStatus from "../hooks/useSimulationStatus.js";
 import SimulationActiveIcon from "../components/SimulationActiveIcon.jsx";
 import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
 import ScanReferencePanel from "../components/scan/ScanReferencePanel.jsx";
-import { getScanItem, completeScan } from "../utils/scanApi.js";
+import { getScanItem, completeScan, retryScanAi } from "../utils/scanApi.js";
+
+// Meldezettel-Scan: Feldschlüssel des Scans ↔ Formularfeld (für KI-Vorschläge)
+function scanFieldValue(form, key) {
+  const m = /^m(\d)\.(massnahme|verantwortlich)$/.exec(key);
+  if (m) return form.massnahmen?.[Number(m[1])]?.[m[2]] ?? "";
+  if (key === "anvon") return form.anvon?.name ?? "";
+  if (key === "kanal") return form.uebermittlungsart?.kanalNr ?? "";
+  return form[key] ?? "";
+}
+function withScanField(form, key, text) {
+  const next = structuredClone(form);
+  const m = /^m(\d)\.(massnahme|verantwortlich)$/.exec(key);
+  if (m) {
+    const i = Number(m[1]);
+    next.massnahmen = Array.isArray(next.massnahmen) ? next.massnahmen : [];
+    next.massnahmen[i] = { ...(next.massnahmen[i] || { massnahme: "", verantwortlich: "", done: false }), [m[2]]: text };
+  } else if (key === "anvon") next.anvon = { ...(next.anvon || {}), name: text };
+  else if (key === "kanal") next.uebermittlungsart = { ...(next.uebermittlungsart || {}), kanalNr: text };
+  else if (key === "datum") next.datum = normDate(text);
+  else next[key] = text;
+  return next;
+}
+const SCAN_FORM_FIELDS = new Set(["datum", "zeit", "anvon", "kanal", "information", "rueckmeldung1", "ergehtAnText",
+  ...[0, 1, 2, 3, 4].flatMap((i) => [`m${i}.massnahme`, `m${i}.verantwortlich`])]);
 import {
   getLastChangeInfo,
   resolveSeenStorageKey,
@@ -612,7 +636,59 @@ export default function ProtokollPage({
       return next;
     });
     setScanApplied(applied);
+    scanDefaultsRef.current = { datum: form.datum, zeit: form.zeit };
   }, [scanItem, serverItem, isEditMode]);
+
+  // ---- Meldezettel-Scan: KI-Vorschläge der Handschrift ---------------------------
+  // Während die KI liest, den Scan nachladen; fertige Vorschläge füllen LEERE Felder vor (beim Leerformular auch
+  // Datum/Uhrzeit, solange sie noch die Vorgabe beim Öffnen haben). Alles bleibt bis „Speichern“ ein Vorschlag.
+  const scanDefaultsRef = useRef({ datum: "", zeit: "" });
+  const scanAiFilledRef = useRef(new Set());
+  const [scanAiFilled, setScanAiFilled] = useState([]);
+  const scanAiStatus = scanItem?.ai?.status || null;
+  useEffect(() => {
+    if (!scanItem?.id || !["queued", "running"].includes(scanAiStatus)) return undefined;
+    const timer = setInterval(() => {
+      getScanItem(scanItem.id).then((item) => setScanItem(item)).catch(() => {});
+    }, 2500);
+    return () => clearInterval(timer);
+  }, [scanItem?.id, scanAiStatus]);
+  useEffect(() => {
+    const suggestions = scanItem?.ai?.suggestions;
+    if (!suggestions || !scanAppliedRef.current) return;
+    const fresh = Object.entries(suggestions).filter(([key, s]) => s?.text && SCAN_FORM_FIELDS.has(key) && !scanAiFilledRef.current.has(key));
+    const zuSuggestion = suggestions.zu?.text && !scanAiFilledRef.current.has("zu") ? suggestions.zu.text : null;
+    if (!fresh.length && !zuSuggestion) return;
+    const filled = [];
+    setForm((prev) => {
+      let next = prev;
+      for (const [key, s] of fresh) {
+        scanAiFilledRef.current.add(key);
+        const current = String(scanFieldValue(next, key) ?? "").trim();
+        const untouchedDefault = scanItem.prefill?.kind === "blank" && (key === "datum" || key === "zeit") && current === scanDefaultsRef.current[key];
+        if (current && !untouchedDefault) continue;
+        next = withScanField(next, key, s.text);
+        filled.push(scanItem.fields?.[key]?.label || key);
+      }
+      return next;
+    });
+    if (zuSuggestion && scanItem.prefill?.kind === "blank") {
+      scanAiFilledRef.current.add("zu");
+      setZu((z) => (String(z || "").trim() ? z : zuSuggestion));
+    }
+    if (filled.length) setScanAiFilled((list) => [...new Set([...list, ...filled])]);
+  }, [scanItem?.ai?.suggestions, scanApplied]);
+
+  const applyScanSuggestion = (key, text) => {
+    if (key === "zu") { setZu(text); return; }
+    if (!SCAN_FORM_FIELDS.has(key)) return;
+    setForm((prev) => withScanField(prev, key, text));
+  };
+  const retryScanAiNow = async () => {
+    if (!scanItem?.id) return;
+    try { await retryScanAi(scanItem.id); setScanItem(await getScanItem(scanItem.id)); }
+    catch (e) { showToast("error", e.message, 4000); }
+  };
 
   // ---- S2 auto-fill for incoming Lage (create mode only) --------------------
   useEffect(() => {
@@ -1975,7 +2051,8 @@ const startPdfPrint = (fileUrl) => {
         }
       `}</style>
 
-      {scanItem && <ScanReferencePanel item={scanItem} applied={scanApplied} />}
+      {scanItem && <ScanReferencePanel item={scanItem} applied={scanApplied} aiFilled={scanAiFilled}
+        suggestions={scanItem.ai?.suggestions || {}} onUseSuggestion={canModify ? applyScanSuggestion : null} onRetryAi={retryScanAiNow} />}
 
       {/* Formular */}
       <form ref={formRef} onKeyDown={onFormKeyDown} onSubmit={onSubmit} className="bg-white border-2 rounded-b-xl overflow-hidden shadow">

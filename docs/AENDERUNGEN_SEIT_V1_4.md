@@ -33,7 +33,7 @@ sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 | Initialsetup | #791, #855, #898, #952 | Hilfe_Admin.md, Hilfe_Meldestelle.md |
 | Installation und Deployment | #795, #817–#823, #827, #838, #887, #922, #935, #936, #941, #947–#951, #957 | INSTALLATION.md |
 | Stabilität, Sicherheit, Performance | #788, #828 (Anmeldung), #861–#866, #870, #892–#899, #903–#908, #912, #936 | INSTALLATION.md (Fehlerdiagnose) |
-| KI und Chatbot | #788, #792, #793, #816, #966 (Ollama-Server je Aufgabe) | Hilfe_Admin.md, INSTALLATION.md |
+| KI und Chatbot | #788, #792, #793, #816, #966 (Ollama-Server je Aufgabe), #968 (Handschrift mit KI) | Hilfe_Admin.md, Hilfe_Meldestelle.md, INSTALLATION.md |
 | Tests (rein technisch, keine Bedienänderung) | #803–#808, #810–#812, #814, #908, #912, #917, #948, #953, #954 | e2e/README.md |
 | Werkzeuge außerhalb ESAS | #848–#850 (domain-gateway) | tools/domain-gateway.md |
 
