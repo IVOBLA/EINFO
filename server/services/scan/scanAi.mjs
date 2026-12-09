@@ -134,7 +134,6 @@ export const limitImageForAi = prepareImageForAi;
 const FIELD_HINTS = {
   datum: "Ein Datum. Antworte im Format TT.MM.JJJJ.",
   zeit: "Eine Uhrzeit. Antworte im Format HH:MM.",
-  nr: "Eine Protokollnummer (nur Ziffern).",
   zu: "Eine Protokollnummer, auf die sich die Meldung bezieht (nur Ziffern).",
   anvon: "Absender oder Empfänger, z. B. eine Feuerwehr, Behörde, Person oder Stabsstelle.",
   kanal: "Übermittlungskanal, z. B. Funk, Telefon, E-Mail, Bote, mit Kanal- oder Rufnummer.",
@@ -176,7 +175,8 @@ export function cleanTranscription(key, raw) {
     if (m && +m[1] < 24 && +m[2] < 60) return `${m[1].padStart(2, "0")}:${m[2]}`;
     return "";
   }
-  if (key === "nr" || key === "zu") {
+  if (key === "nr") return ""; // Die neue Protokollnummer wird ausschließlich serverseitig vergeben.
+  if (key === "zu") {
     const m = /\d{1,9}/.exec(text);
     return m ? m[0] : "";
   }
