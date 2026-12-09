@@ -1731,9 +1731,13 @@ const toastPrintStarted = (how, text) => {
         aus: snapshot.uebermittlungsart.richtung === "aus",
         ...(snapshot.uebermittlungsart.richtung === "intern" ? { intern: true } : {}),
       },
-      anvon: !snapshot.anvon.name.trim() ? "" : snapshot.anvon.richtung
-        ? `${snapshot.anvon.richtung === "an" ? "An" : "Von"}: ${snapshot.anvon.name}`.trim()
-        : snapshot.anvon.name.trim(),
+      // Direkt kommunizierte Postfachausgänge sind bereits inhaltlich gesperrt.
+      // Das Postfach speichert „An: …“; die Von-Normalisierung des Formulars
+      // darf beim Abschluss keine nachträgliche Kernfeldänderung erzeugen.
+      anvon: directCommText && anvonLocked ? serverItem.anvon
+        : !snapshot.anvon.name.trim() ? "" : snapshot.anvon.richtung
+          ? `${snapshot.anvon.richtung === "an" ? "An" : "Von"}: ${snapshot.anvon.name}`.trim()
+          : snapshot.anvon.name.trim(),
     };
 
     // Vorschläge pflegen

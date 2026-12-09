@@ -99,7 +99,17 @@ async function direct(){
  await step(s,'Senden überträgt die Nachricht an den lokalen Test-Mailserver und legt gleichzeitig den Protokollausgang an. Keine reale E-Mail wird versendet.',async()=>{
  const post=p.waitForResponse(r=>r.url().endsWith('/send')&&r.request().method()==='POST');await click(byText(p,'Senden'));const res=await post;expect(res.ok(),await res.text()).toBe(true);await expect(p.getByText(/Gesendet und als Protokoll Nr/)).toBeVisible({timeout:15000});const x=(await list(s)).find(x=>x.directCommunication?.role==='S6');expect(x).toBeTruthy();nr=x.nr;expect(received).toBe(1)});
  }finally{await close(s)}
- const m=await role('MS');try{await finalize(m,nr,true,false,true)}finally{await close(m)}
+ const m=await role('MS');try{
+ const original=await entry(m,nr);expect(original.anvon).toBe('An: bauhof@example.invalid');
+ await finalize(m,nr,true,false,true);
+ const completed=await entry(m,nr);
+ expect(completed.DuMeBest).toBe(true);
+ expect(completed.anvon).toBe(original.anvon);
+ expect(completed.information).toBe(original.information);
+ expect(completed.directCommunication).toEqual(original.directCommunication);
+ expect(completed.msManualLtStbConfirmation?.confirmed).not.toBe(true);
+ expect(completed.otherRecipientConfirmation?.confirmed).not.toBe(true);
+ }finally{await close(m)}
  await fs.writeFile(path.join(folder,'cues.json'),JSON.stringify(cues));console.log('FILM DONE',label)
  }finally{server.close()}
 }
