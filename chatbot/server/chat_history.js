@@ -51,13 +51,17 @@ export function buildChatMessages(systemPrompt, userPrompt, history, numCtx) {
 // user questions (never model-generated answers) for retrieval.
 const FOLLOW_UP = /^(?:und\b|auch\b|dort\b|dazu\b|davon\b|damit\b|dann\b|was (?:ist|wäre) (?:damit|dort|dazu)\b)|\b(?:dort|dorthin|davon|diese[nmrs]?|jen[emnr]?|letztere[nmrs]?)\b/i;
 
-export function contextualChatQuery(question, history) {
+export function contextualChatQuestions(question, history) {
   const turns = normalizeChatHistory(history);
-  if (!turns.length || typeof question !== "string" || !FOLLOW_UP.test(question.trim())) return question;
+  if (!turns.length || typeof question !== "string" || !FOLLOW_UP.test(question.trim())) return [question];
   const previous = [];
   for (const turn of turns.slice(-3).reverse()) {
     previous.unshift(turn.question);
     if (!FOLLOW_UP.test(turn.question)) break;
   }
-  return [question, ...previous.reverse()].join("\n");
+  return [question, ...previous.reverse()];
+}
+
+export function contextualChatQuery(question, history) {
+  return typeof question === "string" ? contextualChatQuestions(question, history).join("\n") : question;
 }

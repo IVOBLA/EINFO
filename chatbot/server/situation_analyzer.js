@@ -1,4 +1,4 @@
-import { normalizeChatHistory, contextualChatQuery } from "./chat_history.js";
+import { normalizeChatHistory, contextualChatQuestions } from "./chat_history.js";
 import { readCoreInputs } from "./einfo_io.js";
 import {runWithChatbotBehavior} from "./chatbot_behavior_db.js";
 import {readAiAnalysisConfig as readAnalysisConfig} from "./analysis_config_db.js";
@@ -21,7 +21,7 @@ import { loadPromptTemplate, fillTemplate } from "./prompts.js";
 import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
 import { filterSuggestionsForRole, dismissSuggestion, acceptSuggestion, initSuggestionFilter, getExcludeContextForPrompt } from "./suggestion_filter.js";
-import { detectExplicitScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
+import { detectContextualScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
 import { hasGeoContext, getEnhancedContext } from "./rag/query_router.js";
 
 // PostGIS-Integration für Live-Geo-Kontext
@@ -816,7 +816,8 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   const rag = taskCfg.rag || {};
   const onToken = options?.onToken || null;
   const history = normalizeChatHistory(options?.history);
-  const retrievalQuery = contextualChatQuery(question, history);
+  const scopeQuestions = contextualChatQuestions(question, history);
+  const retrievalQuery = scopeQuestions.join("\n");
   const forcedMode = options?.mode || null; // "lage"|"geo"|"allgemein"|null
   const geoContext = forcedMode === "geo"
     ? true
@@ -860,7 +861,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   const taskGeo = normalizeGeoConfig(taskCfg.geo);
   let ragFilters = {};
   if (taskGeo.bboxFilterEnabled) {
-    const explicitScope = detectExplicitScope(question);
+    const explicitScope = detectContextualScope(scopeQuestions);
     const geoFenceActive = shouldApplyGeoFence({
       question: retrievalQuery,
       intent: null, // Intent nicht verfügbar in situation_analyzer
@@ -948,6 +949,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     try {
       const bbox = ragFilters?.bbox || requestBbox || await readScenarioBbox();
       const geoResult = await getEnhancedContext(retrievalQuery, {
+        scopeQuestions,
         bbox,
         scenarioConfig: { bbox },
         taskType: taskType,

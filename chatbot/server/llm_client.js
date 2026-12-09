@@ -1,4 +1,4 @@
-import { buildChatMessages, contextualChatQuery } from "./chat_history.js";
+import { buildChatMessages, contextualChatQuestions } from "./chat_history.js";
 // chatbot/server/llm_client.js
 // LLM-Client mit Multi-Modell Unterstützung
 
@@ -424,11 +424,13 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     bbox,
     history
   } = arg1 || {};
-  const retrievalQuery = contextualChatQuery(question, history);
+  const scopeQuestions = contextualChatQuestions(question, history);
+  const retrievalQuery = scopeQuestions.join("\n");
   // Enhanced Context via Query-Router (inkl. Geo, Session, Memory, BBox-Enforcement)
   const chatTaskConfig = (await getModelForTask(taskType));
   const chatRag = chatTaskConfig?.rag;
   const { context: enhancedContext, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(retrievalQuery, {
+    scopeQuestions,
     maxChars: chatRag?.totalMaxChars ?? 3000,
     rag: chatRag,
     taskType,
