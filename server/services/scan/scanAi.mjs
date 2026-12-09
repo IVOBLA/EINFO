@@ -6,23 +6,74 @@
 // Läuft im Hauptserver (nicht im Chatbot-Prozess) und unabhängig davon, ob der Chatbot gestartet ist.
 // Immer nur ein Zettel gleichzeitig, damit das Vision-Modell nicht mit sich selbst um die GPU konkurriert.
 import { JobQueue } from "../../utils/jobQueue.js";
-import { decodeImage, encodePng, downscale } from "./imageOps.mjs";
+import { decodeImage, encodePng, inkMask, paperLevel, resizeGray } from "./imageOps.mjs";
 
 const MAX_TEXT = 2000;
 // Ausschnitte für das Vision-Modell höchstens so groß (Pixel, längere Seite): Bildtokens wachsen mit der Fläche –
 // ein Informationsfeld mit 200 dpi (ca. 1500 × 800 px) füllt sonst fast den ganzen Kontext und kostet viel Zeit.
 export const AI_MAX_IMAGE_PX = 1024;
+// Schrifthöhe, auf die kleine Ausschnitte vergrößert werden (kurze Felder wie Datum: Ziffern gut erkennbar)
+const AI_MIN_HEIGHT_PX = 96;
+const AI_MARGIN_PX = 16;
 
-/** PNG für die KI verkleinern (ganzzahlig, Mittelwert), falls größer als maxPx */
-export function limitImageForAi(png, maxPx = AI_MAX_IMAGE_PX) {
-  try {
-    const img = decodeImage(png);
-    const factor = Math.ceil(Math.max(img.w, img.h) / maxPx);
-    return factor > 1 ? encodePng(downscale(img, factor)) : png;
-  } catch {
-    return png;
+/**
+ * Ausschnitt für die KI aufbereiten (die Anzeige für die Meldestelle bleibt unverändert):
+ *  1. auf den beschriebenen Bereich zuschneiden – im großen Informationsfeld steht die Schrift oft nur oben,
+ *     der leere Rest macht sie beim Verkleinern unnötig klein
+ *  2. Kontrast spreizen: Papier weiß, Tinte dunkel (heller Kugelschreiber, graues Fotopapier)
+ *  3. Größe: längere Seite ≤ AI_MAX_IMAGE_PX, kurze Felder auf mindestens AI_MIN_HEIGHT_PX Höhe
+ */
+export function prepareImageForAi(png, maxPx = AI_MAX_IMAGE_PX) {
+  let img;
+  try { img = decodeImage(png); } catch { return png; }
+  if (!img.w || !img.h) return png;
+  const bg = paperLevel(img), ink = inkMask(img, bg);
+  // Gedruckten Feldrahmen und Tabellenlinien nicht mitzählen: schmaler Rand und lange gerade Linien
+  // (Zeile bzw. Spalte zu mehr als der Hälfte dunkel) werden ausgeblendet
+  const edge = Math.max(4, Math.round(Math.min(img.w, img.h) * 0.015));
+  const lineRow = new Uint8Array(img.h), lineCol = new Uint8Array(img.w);
+  for (let y = 0; y < img.h; y++) { let c = 0; for (let x = 0; x < img.w; x++) c += ink[y * img.w + x]; lineRow[y] = c > img.w * 0.5 ? 1 : 0; }
+  for (let x = 0; x < img.w; x++) { let c = 0; for (let y = 0; y < img.h; y++) c += ink[y * img.w + x]; lineCol[x] = c > img.h * 0.5 ? 1 : 0; }
+  const rows = new Uint32Array(img.h), cols = new Uint32Array(img.w), ratioHist = new Uint32Array(256);
+  let inkCount = 0;
+  for (let y = edge; y < img.h - edge; y++) {
+    if (lineRow[y] || lineRow[y - 1] || lineRow[y + 1]) continue;
+    for (let x = edge; x < img.w - edge; x++) {
+      if (lineCol[x] || lineCol[x - 1] || lineCol[x + 1]) continue;
+      const i = y * img.w + x;
+      if (!ink[i]) continue;
+      rows[y]++; cols[x]++; inkCount++;
+      ratioHist[Math.min(255, Math.round((img.data[i] / Math.max(1, bg[i])) * 255))]++;
+    }
   }
+  // beschriebener Bereich: Zeilen/Spalten mit mindestens 2 Tintenpixeln (einzelne Staubpunkte zählen nicht)
+  const first = (arr) => arr.findIndex((v) => v >= 2), last = (arr) => arr.length - 1 - [...arr].reverse().findIndex((v) => v >= 2);
+  let x0 = 0, y0 = 0, x1 = img.w - 1, y1 = img.h - 1;
+  if (first(rows) >= 0 && first(cols) >= 0) {
+    x0 = Math.max(0, first(cols) - AI_MARGIN_PX); x1 = Math.min(img.w - 1, last(cols) + AI_MARGIN_PX);
+    y0 = Math.max(0, first(rows) - AI_MARGIN_PX); y1 = Math.min(img.h - 1, last(rows) + AI_MARGIN_PX);
+  }
+  // Kontrast relativ zum örtlichen Papier: Papier → weiß, kräftigste Tinte (5. Perzentil) → schwarz
+  let inkRatio = 0.5;
+  if (inkCount) { const k = Math.floor(inkCount * 0.05); let acc = 0; for (let v = 0; v < 256; v++) { acc += ratioHist[v]; if (acc > k) { inkRatio = v / 255; break; } } }
+  inkRatio = Math.min(inkRatio, 0.85);
+  const w = x1 - x0 + 1, h = y1 - y0 + 1;
+  const crop = { w, h, data: new Uint8Array(w * h) };
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y + y0) * img.w + x + x0;
+      const r = img.data[i] / Math.max(1, bg[i]);
+      crop.data[y * w + x] = Math.max(0, Math.min(255, Math.round(((r - inkRatio) / (1 - inkRatio)) * 255)));
+    }
+  }
+  let scale = Math.min(1, maxPx / Math.max(w, h));
+  if (h * scale < AI_MIN_HEIGHT_PX) scale = Math.min(AI_MIN_HEIGHT_PX / h, maxPx / Math.max(w, h));
+  const out = Math.abs(scale - 1) < 0.01 ? crop : resizeGray(crop, w * scale, h * scale);
+  return encodePng(out);
 }
+
+/** @deprecated Name bis 12/2026 – heute prepareImageForAi */
+export const limitImageForAi = prepareImageForAi;
 
 // Hinweise je Feld: Format bzw. erwartete Inhalte (verbessert die Treffsicherheit bei kurzen Feldern deutlich)
 const FIELD_HINTS = {
@@ -134,7 +185,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
           },
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [limitImageForAi(png).toString("base64")] },
+            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [prepareImageForAi(png).toString("base64")] },
           ],
         }),
       });

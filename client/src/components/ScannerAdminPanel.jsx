@@ -83,7 +83,7 @@ export default function ScannerAdminPanel({ locked = false }) {
 
         <fieldset className="border rounded p-3 space-y-2">
           <legend className="px-1 font-medium">Netzwerkscanner (eSCL / AirScan, optional)</legend>
-          <div className="text-xs text-gray-600">Für den manuellen Upload von JPEG-/PNG-Dateien bleibt die Scanner-Adresse leer. Die Handschrifterkennung funktioniert für beide Eingangswege.</div>
+          <div className="text-xs text-gray-600">Für den manuellen Upload von JPEG-, PNG- oder PDF-Dateien bleibt die Scanner-Adresse leer. Die Handschrifterkennung funktioniert für beide Eingangswege.</div>
           <label className="flex flex-col gap-1">
             Adresse des Scanners
             <input data-help="scanner.url" className="border rounded px-2 py-1 font-mono text-xs" value={cfg.escl.url} disabled={locked}

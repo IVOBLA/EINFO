@@ -169,8 +169,19 @@ test("Denkendes Vision-Modell: think=false; große Ausschnitte werden für die K
   const big = encodePng({ w: 1600, h: 800, data: new Uint8Array(1600 * 800).fill(200) });
   const small = decodeImage(limitImageForAi(big));
   assert.ok(Math.max(small.w, small.h) <= AI_MAX_IMAGE_PX, `${small.w}×${small.h}`);
-  const tiny = encodePng({ w: 300, h: 60, data: new Uint8Array(300 * 60).fill(200) });
-  assert.equal(limitImageForAi(tiny), tiny, "kleine Ausschnitte unverändert");
+  const tiny = decodeImage(limitImageForAi(encodePng({ w: 300, h: 60, data: new Uint8Array(300 * 60).fill(200) })));
+  assert.ok(tiny.h >= 96, "kurze Felder werden für die KI vergrößert");
+
+  // Zuschnitt auf die Schrift und Kontrast: großes, fast leeres Feld mit Rahmen und hellem Text oben links
+  const { prepareImageForAi } = await import("../services/scan/scanAi.mjs");
+  const W = 1500, H = 800, field = new Uint8Array(W * H).fill(170); // graues Papier
+  for (let x = 0; x < W; x++) { field[x] = 60; field[(H - 1) * W + x] = 60; field[W + x] = 60; }              // Rahmen oben/unten
+  for (let y = 0; y < H; y++) { field[y * W] = 60; field[y * W + W - 1] = 60; field[y * W + 1] = 60; }        // Rahmen links/rechts
+  for (let y = 40; y < 90; y++) for (let x = 60; x < 700; x += 7) field[y * W + x] = 120;                     // heller Kugelschreiber
+  const prepared = decodeImage(prepareImageForAi(encodePng({ w: W, h: H, data: field })));
+  assert.ok(prepared.h < prepared.w / 3, `auf die Schriftzeile zugeschnitten (${prepared.w}×${prepared.h})`);
+  const min = prepared.data.reduce((m, v) => Math.min(m, v), 255), max = prepared.data.reduce((m, v) => Math.max(m, v), 0);
+  assert.ok(min < 40 && max > 240, `Kontrast gespreizt (${min}–${max})`);
 
   const bodies = [];
   const fetchFn = async (url, opts) => {

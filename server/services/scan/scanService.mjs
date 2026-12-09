@@ -11,6 +11,7 @@ import { createEsclClient } from "./escl.mjs";
 import { recognizeScan } from "./recognize.mjs";
 import { cropName } from "./scanInbox.mjs";
 import { decodeImage, downscale, encodePng } from "./imageOps.mjs";
+import { isPdf, pdfToPngPages } from "./pdfPages.mjs";
 import { buildScanPrefill, TEXT_FIELD_ORDER } from "../../utils/scanPrefill.mjs";
 import { BLANK_SHEET_ID } from "../../utils/scanForm.mjs";
 
@@ -21,6 +22,7 @@ const sameScope = (a, b) => !!a && !!b && a.id === b.id && a.generation === b.ge
 export function createScanService({
   configStore, inbox, layoutStore, getScope, readEntry, measureBlank, files = null,
   emit = () => {}, ai = null, clientFactory = createEsclClient, recognize = recognizeScan, logger = console,
+  pdfPages = pdfToPngPages,
 }) {
   let job = null;          // laufender Scan (nur einer gleichzeitig – ein Scanner)
   let lastJob = null;      // Ergebnis des letzten Scans (Anzeige im Scan-Eingang)
@@ -149,7 +151,11 @@ export function createScanService({
       try {
         await client.scan({
           source: src, resolution: cfg.escl.resolution, colorMode: cfg.escl.colorMode, timeoutSeconds: cfg.escl.timeoutSeconds,
-          onPage: async (buf) => { current.pages++; await processPage(buf, { actor, origin: "scanner" }); changed(); },
+          onPage: async (buf) => {
+            for (const page of isPdf(buf) ? await pdfPages(buf) : [buf]) {
+              current.pages++; await processPage(page, { actor, origin: "scanner" }); changed();
+            }
+          },
         });
       } catch (err) {
         current.error = err?.message || String(err);
@@ -164,13 +170,20 @@ export function createScanService({
     return { ok: true, started: true, source: src };
   }
 
-  /** Bild (JPEG/PNG) hochladen statt scannen – z. B. Ersatz bei Scannerstörung */
+  /**
+   * Bild (JPEG/PNG) oder PDF hochladen statt scannen – z. B. Scan-to-Mail/Ordner oder Scannerstörung.
+   * Ein PDF wird Seite für Seite eingelesen (je Seite ein Eintrag im Scan-Eingang).
+   * @returns {{item, items}} item = erste Seite (bisherige Antwort), items = alle Seiten
+   */
   async function upload(buffer, { actor }) {
     const cfg = await configStore.load();
     if (!cfg.enabled) throw fail("Meldezettel-Scan ist nicht aktiviert", 409);
-    const item = await processPage(buffer, { actor, origin: "upload" });
+    const pages = isPdf(buffer) ? await pdfPages(buffer) : [buffer];
+    if (!pages.length) throw fail("PDF enthält keine Seite", 422);
+    const items = [];
+    for (const page of pages) items.push(await processPage(page, { actor, origin: "upload" }));
     changed();
-    return item;
+    return { item: items[0], items };
   }
 
   async function list() {

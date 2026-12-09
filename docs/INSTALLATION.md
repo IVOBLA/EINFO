@@ -231,7 +231,7 @@ Der Installer setzt die ausdrücklich gewählten Betriebsoptionen in `server/.en
 
 | Komponente | ohne KI | mit KI | Hinweis |
 |---|---|---|---|
-| Node.js 22 LTS, nginx, certbot, ufw, LibreOffice, Puppeteer-Bibliotheken | ✓ | ✓ | |
+| Node.js 22 LTS (mindestens 22.13 – PDF-Einlesen im Meldezettel-Scan), nginx, certbot, ufw, LibreOffice, Puppeteer-Bibliotheken | ✓ | ✓ | |
 | CUPS (`lp`/`lpstat`), openssh-client | ✓ | ✓ | Drucken (Serverdruck, Auto-Druck, Zeilendrucker); externe Sicherung per SFTP |
 | Benutzer `bfkdo` (Mitglied der Gruppe `sudo`) | ✓ | ✓ | `deploy.sh` braucht sudo für nginx und Dateirechte |
 | Server + Client, Dienst `kanban-server` | ✓ | ✓ | Port 4040 |
