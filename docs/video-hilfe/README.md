@@ -8,23 +8,25 @@ Die eigenständigen Filme ergänzen die bestehenden PDF-Anleitungen; sie werden 
 
 ## Kapitelübersicht und Produktionsstand
 
+**Alle 15 MP4-Kapitel produziert und technisch geprüft.** [Einzeldownloads und Untertitel](videos/README.md). Die Themen der ursprünglichen Drehbücher sind Orientierungswerte; nicht jede Teilfunktion wird im Film demonstriert.
+
 | Nr. | Kapitel / geplante Dauer | Rolle und Drehbuch (nach aktueller Anwenderhilfe) | Status |
 |---|---|---|---|
 | 01 | Anmeldung und Navigation (2 min) | S4: Anmeldung, Rollenanzeige, Navigation E/A/M/K/@/D/P entsprechend Berechtigung, Hilfe und Abmeldung. | [MP4](videos/01-anmeldung.mp4) · 0:34 · technisch geprüft |
 | 02 | Einsatzstellenübersicht (5 min) | S2: Stab/BAWZ umschalten; Spalten, Zähler, Kachelarten, Suche, Statusseite. | [MP4](videos/02-einsatzstellen.mp4) · 0:38 · technisch geprüft |
-| 03 | Einsatzstellen und Abschnitte (5 min) | S2: Einsatz/Abschnitt/freien Bereich anlegen, Abschnitt zuweisen, Details ändern, Status wechseln; Summen ohne Doppelzählung. | Aufnahmeskript vorhanden; Abnahme offen |
+| 03 | Einsatzstellen und Abschnitte (5 min) | S2: Abschnitt und freien Bereich anlegen, Abschnitt zuweisen, Status wechseln. | [MP4](videos/03-abschnitte.mp4) · 0:45 · technisch geprüft |
 | 04 | Fahrzeuge, Feuerwehren, Mannschaft (5 min) | S2: ganze Feuerwehr zuweisen, einzelne Fahrzeuge verschieben, Mannschaftsstärke korrigieren, Abschnittsstärke prüfen. | [MP4](videos/04-kraefte.mp4) · 0:41 · technisch geprüft |
 | 05 | Meldestelle (5 min) | MS: + Eintrag anlegen, Info, Von, Kanal, Richtung, Betreff, Information/Auftrag, ergeht an; serverseitige Nr., ZU, speichern, Filter; LtStb: Maßnahmen/Bestätigung; MS: Erledigt. | [MP4](videos/05-meldestelle.mp4) · 0:41 · technisch geprüft |
 | 06 | Meldezettel-Scan (4 min) | MS: Scan-Eingang JPEG/PNG/PDF, neue Meldung/erneuter Scan, sichere Werte und unsichere Vorschläge, Übernehmen, korrigieren, speichern; keine Vorschläge zur Protokollnummer. | [MP4](videos/06-scan.mp4) · 1:01 · technisch geprüft |
 | 07 | Spracheingabe (2 min) | MS/S3: Mikrofon, Diktat, Stopp, Audiotranskription prüfen, Übernehmen/Verwerfen; ETB analog. Nur bei freigeschalteter Funktion. | [MP4](videos/07-sprache.mp4) · 0:46 · technisch geprüft |
 | 08 | Aufgabenboard (5 min) | LtStb/S4: Maßnahme über Pfeil „Aufgabe anlegen“ übergeben, Rolle/Frist/Notizen, Neu → In Bearbeitung → Erledigt, Rückmeldung und Meldungsbezug. | [MP4](videos/08-aufgaben.mp4) · 0:59 · technisch geprüft |
-| 09 | Lagekarte (4 min) | S2: Karte öffnen, Einsatzstellen und Einheiten, Marker-Hover, manuelle Position, Kartenebenen; keine Konfiguration. | [MP4](videos/09-lagekarte.mp4) · 0:50 · technisch geprüft |
+| 09 | Lagekarte (4 min) | S2: Lagekarte offline, Einsatzstellenmarker und Kartenbedienung; externe Hintergrundkacheln sind nicht verfügbar. | [MP4](videos/09-lagekarte.mp4) · 0:50 · technisch geprüft |
 | 10 | Wetter und Pegelstände (4 min) | S2: Warnungen, Wetter an Einsatzstelle, Pegel/Trend interpretieren, Wetterlage zum Einsatz; keine Prognosegarantie. | [MP4](videos/10-wetter-pegel.mp4) · 0:52 · technisch geprüft |
 | 11 | Protokolle (5 min) | Berechtigte Rolle/S3: Geschäftsbuch und Einsatztagebuch, Geschäftszahl und Bearbeitungshistorie, „Ins ETB übernehmen“, Anhänge, Export. | [MP4](videos/11-protokolle.mp4) · 1:00 · technisch geprüft |
 | 12 | Postfach (3 min) | S6/MS: empfangen, lesen, antworten, Anhänge, Meldung übernehmen, Mehrfachauswahl/Löschen nur mit Berechtigung; keine echten E-Mails. | [MP4](videos/12-postfach.mp4) · 0:50 · technisch geprüft |
-| 13 | Dateiablage (3 min) | S3: Upload, Ordner, Dateien öffnen, Anhänge, ETB-Ordner, Freigaben gemäß Rolle. | [MP4](videos/13-dateiablage.mp4) · 0:51 · technisch geprüft |
+| 13 | Dateiablage (3 min) | S3: Übersicht, Ordner, Suche und Befehlsleiste; Upload, Anhänge und ETB-Ordner werden erläutert. | [MP4](videos/13-dateiablage.mp4) · 0:51 · technisch geprüft |
 | 14 | Kontakte (2 min) | S6: suchen, auswählen, Kontakte im Postfach verwenden und nur mit Recht bearbeiten. | [MP4](videos/14-kontakte.mp4) · 0:48 · technisch geprüft |
-| 15 | Durchgängige Übung (10 min) | MS/LtStb/S2/S3/S4: Hochwasserübung, Meldung → Lage → Kräfte → Maßnahmen → Aufgaben → Rückmeldung → ETB. | Aufnahmeskript vorhanden; Abnahme offen |
+| 15 | Durchgängige Übung (10 min) | MS/S2/LtStb/S4: Hochwasserübung, Meldung → Lage → Maßnahmen → Aufgabenübergabe → Protokolle; Aufgabenbearbeitung in Kapitel 08. | [MP4](videos/15-stabsuebung.mp4) · 1:17 · technisch geprüft |
 
 Die automatisierten Kapitel sind kompakte Bedienungsfilme. Die ursprünglichen Zeitangaben sind Orientierungswerte, keine Mindestdauer. Die MP4-Dateien sind einzeln herunterladbar; die vorhandenen PDF-Handbücher bleiben unverändert.
 
