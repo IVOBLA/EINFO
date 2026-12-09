@@ -37,7 +37,7 @@ export async function scanPrintEnabled(kind, { load = () => scanConfigStore.load
 export async function createScanSheet({ kind, nr = null }) {
   if (kind === "blank") return { sheetId: BLANK_SHEET_ID, qrSvg: null, kind, nr: null };
   const sheetId = newSheetId();
-  const qrSvg = await QRCode.toString(encodeScanPayload({ kind, nr, sheetId }), { type: "svg", margin: 1, errorCorrectionLevel: "M" });
+  const qrSvg = await QRCode.toString(encodeScanPayload({ kind, nr, sheetId }), { type: "svg", margin: 1, errorCorrectionLevel: "L" });
   return { sheetId, qrSvg, kind, nr };
 }
 

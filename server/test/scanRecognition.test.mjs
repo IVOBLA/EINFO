@@ -76,7 +76,9 @@ function skew(img, degrees) {
 test("QR-Inhalt: Leerformular und gedruckte Meldung", () => {
   assert.deepEqual(parseScanPayload(encodeScanPayload({ kind: "blank", sheetId: "abcdefghijkl" })), { kind: "blank", nr: null, sheetId: "abcdefghijkl" });
   assert.deepEqual(parseScanPayload(encodeScanPayload({ kind: "entry", nr: 42, sheetId: "abcdefghijkl" })), { kind: "entry", nr: 42, sheetId: "abcdefghijkl" });
-  for (const bad of ["", "EINFO-MZ1|E|0|abcdefghijkl", "EINFO-MZ1|B|5|abcdefghijkl", "EINFO-MZ1|E|5|kurz", "fremd|E|5|abcdefghijkl", null])
+  assert.equal(encodeScanPayload({ kind: "entry", nr: 4711, sheetId: "abcdefghijkl" }), "MZ2/E/4711/ABCDEFGHIJKL", "kompakt, nur Alphanumerik-Zeichen");
+  assert.deepEqual(parseScanPayload("EINFO-MZ1|E|42|abcdefghijkl"), { kind: "entry", nr: 42, sheetId: "abcdefghijkl" }, "ältere Ausdrucke");
+  for (const bad of ["", "MZ2/E/0/ABCDEFGHIJKL", "MZ2/E/5/KURZ", "MZ2|E|5|ABCDEFGHIJKL", "EINFO-MZ1|E|0|abcdefghijkl", "EINFO-MZ1|B|5|abcdefghijkl", "EINFO-MZ1|E|5|kurz", "fremd|E|5|abcdefghijkl", null])
     assert.equal(parseScanPayload(bad), null, String(bad));
 });
 

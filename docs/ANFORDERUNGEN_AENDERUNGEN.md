@@ -19,6 +19,16 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Meldezettel-Scan: QR-Code rechts unten
+
+- **Vorgabe:** Der QR-Code gedruckter Meldungen muss rechts unten stehen (Beispiel des Anwenders: in der
+  Bestätigungszeile neben dem Winkel rechts unten).
+- **Umsetzung:** QR-Code (10 mm) rechts in der Bestätigungszeile, mit Ruhezone zum Eckwinkel; das Blatt wird dadurch
+  nicht höher. Der QR-Inhalt ist kompakt („MZ2/E/<Nr>/<Blatt>“, nur Großbuchstaben/Ziffern), damit der kleine Code
+  mit 21×21 Modulen auskommt; ältere Inhalte werden weiterhin gelesen. Lage beim Einlesen: Ecke mit QR-Code =
+  „rechts unten“. Scan-Layout-Version 3 – zuvor mit Passmarken gedruckte Meldungen neu drucken. Empfohlen sind
+  300 dpi.
+
 ### Ausdruck: Bestätigungszeile ohne Vordruck, solange nicht bestätigt
 
 - **Vorgabe:** Ist eine Meldung noch nicht bestätigt, darf in der Bestätigungszeile nur „Bestätigt durch:“ stehen –
