@@ -265,9 +265,12 @@ Blätter ohne Passmarken können nicht eingelesen werden.
 **Gut zu wissen:**
 
 * Die Scan-Auswertung erfolgt im Hintergrund, damit andere Stabsfunktionen bedienbar bleiben. Sind bereits acht Scan- oder Upload-Aufträge in Bearbeitung oder in der Warteschlange, wird ein weiterer Auftrag vor dem Einlesen mit „Scan-Auswertung ausgelastet – bitte erneut versuchen“ abgewiesen. Warten Sie, bis ein Auftrag abgeschlossen ist, und starten Sie den Scan bzw. Datei-Upload erneut. Bereits eingelesene Seiten bleiben im Scan-Eingang.
-* Bei gedruckten Meldungen zählen nur Felder, die beim Druck **leer** waren (Rückmeldung 1, Externer Empfänger,
-  Maßnahmen, Verantwortlich). Änderungen an Datum, Uhrzeit, Von, Kanal, Information, Typ oder Richtung werden nicht
-  übernommen, sondern als Hinweis angezeigt.
+* Bei gedruckten Meldungen werden beim Druck **leere** Felder (Rückmeldung 1, Externer Empfänger, Maßnahmen,
+  Verantwortlich) ausgewertet. Neu geschriebener Text unter dem gedruckten Inhalt im Feld **Information/Auftrag**
+  wird als eigener Handschrift-Ausschnitt angezeigt. Mit **Als Rückmeldung 1 übernehmen** wird ein geprüfter
+  KI-Vorschlag an die Rückmeldung angehängt, nicht an den gesperrten Meldungstext. Bei älteren Ausdrucken ist
+  ein klarer Abstand zum Drucktext nötig; im Zweifel die ganze Seite prüfen. Änderungen an Datum, Uhrzeit, Von,
+  Kanal, Typ oder Richtung und am gedruckten Meldungstext werden nicht übernommen.
 * Schief oder kopfüber eingezogene Blätter werden automatisch ausgerichtet.
 * Nicht auswertbare Seiten bleiben mit Begründung in der Liste (z. B. „Passmarken nicht gefunden“, „QR-Code nicht
   lesbar“) – Blatt gerade einlegen und erneut scannen.

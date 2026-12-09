@@ -40,7 +40,7 @@ export function createTechnicalLogger({ directory = getLogDirCandidates()[0], ma
     if (["log","info","warn","error"].includes(fields.level)) row.level=fields.level;
     if (tags.has(fields.tag)) row.tag=fields.tag;
     if (event === "scan-ai" && source === "server") {
-      if (typeof fields.field === "string" && /^(datum|zeit|nr|zu|anvon|kanal|information|rueckmeldung1|ergehtAnText|m[0-4]\.(massnahme|verantwortlich))$/.test(fields.field)) row.field=fields.field;
+      if (typeof fields.field === "string" && /^(datum|zeit|nr|zu|anvon|kanal|information|informationAddition|rueckmeldung1|ergehtAnText|m[0-4]\.(massnahme|verantwortlich))$/.test(fields.field)) row.field=fields.field;
       if (["normal","sensitive","line"].includes(fields.strategy)) row.strategy=fields.strategy;
       if (["read","unreadable","truncated","error"].includes(fields.outcome)) row.outcome=fields.outcome;
     }

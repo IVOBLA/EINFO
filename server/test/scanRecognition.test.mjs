@@ -134,6 +134,7 @@ test("Fall B: gedruckte Meldung – nur handschriftliche Ergänzungen in leeren 
   assert.equal(layout.nr, 17);
   assert.equal(layout.entryId, "e-17", "Identität der Meldung wird mit dem Blatt gespeichert");
   assert.equal(layout.fields.information.empty, false);
+  assert.ok(layout.fields.information.printedTextBottom > layout.fields.information.rect[1]);
   assert.equal(layout.fields.rueckmeldung1.empty, true);
   assert.equal(layout.fields["ergehtAn.S2"].checked, true);
   await writeByHand(page, { rueckmeldung1: "200 Stück geliefert 10:05", "m1.massnahme": "Nachschub anfordern" }, ["m0.done", "ergehtAn.S1"]);
@@ -148,6 +149,7 @@ test("Fall B: gedruckte Meldung – nur handschriftliche Ergänzungen in leeren 
   assert.equal(r.fields["ergehtAn.S1"].checked, true);
   assert.equal(r.fields["ergehtAn.S2"].printedChecked, true, "gedruckt angekreuzt");
   assert.equal(r.fields.information.empty, false, "gedruckter Text ist keine Ergänzung");
+  assert.equal(r.fields.informationAddition, undefined, "unveränderter Drucktext erzeugt keine Ergänzung");
   const upside = await recognizeScan(encodePng(rotate(decodeImage(png), 2)), { loadLayout: async (p) => (p.sheetId === layout.sheetId ? layout : null) });
   assert.deepEqual([upside.payload.nr, upside.rotation, upside.fields["m0.done"].checked], [17, 180, true], "kopfüber über den QR-Code");
   for (const q of [1, 3]) {

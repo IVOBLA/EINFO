@@ -141,6 +141,7 @@ praktischer Auswirkung.
   Ergänzungen auf einer gedruckten Meldung (Rückmeldung, Maßnahmen, Erledigt, ergeht an) werden dieser Meldung
   zugeordnet. Angekreuzte Felder werden übernommen, Handschrift wird als Ausschnitt zum Abtippen angezeigt;
   übernommen wird erst mit „Speichern“. Der Scan wird danach in der Dateiablage abgelegt.
+* *Behoben:* Handschriftliche Ergänzungen unter dem gedruckten Text in **Information/Auftrag** werden separat angezeigt und können geprüft als **Rückmeldung 1** ergänzt werden. Der ursprüngliche Meldungstext bleibt geschützt.
 * *Geändert:* Die Meldezettel-Auswertung läuft im Hintergrund, damit das Einsatzboard und andere Stabsfunktionen bedienbar bleiben. Bei ausgelasteter Warteschlange wird ein neuer Scan-/Upload-Auftrag vor dem Einlesen abgewiesen und kann später erneut gestartet werden.
 * *Neu:* Der Druck mit Passmarken (Voraussetzung für das Einscannen) ist im Adminpanel getrennt für das
   Leerformular und für Meldungsausdrucke einschaltbar; ausgeschaltet bleibt der Ausdruck wie bisher. Die Marken

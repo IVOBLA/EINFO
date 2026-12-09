@@ -1536,6 +1536,8 @@ Nur Benutzer mit der Rolle Meldestelle (außer `GET /config`). Es wird nie ein P
 | `POST /api/scan/inbox/:id/ai` | KI-Auswertung der Handschrift (erneut) starten; Ergebnis in `item.ai` (`status`, `suggestions{feld:{text}}`) |
 | `POST /api/scan/inbox/:id/complete` | nach dem Speichern: Body `{nr}`, legt den Scan in der Dateiablage („Meldezettel-Scans“) ab |
 
+Bei gedruckten Meldungen kann `handwritten` den separaten Feldschlüssel `informationAddition` enthalten: Handschrift unter dem Drucktext. Der Schlüssel ist ein Vorschlag, kein beschreibbares Kernfeld der Meldung.
+
 Socket-Ereignis `scan:inbox` (nur Meldestelle) bei Änderungen.
 
 `/api/admin/scanner` (Admin): `GET` Einstellungen, `PUT` speichern (Config-Modul `scanner`), `POST /test` prüft den

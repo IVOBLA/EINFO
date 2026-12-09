@@ -289,6 +289,11 @@ test("Information/Auftrag: vier schwache Schriftzeilen bleiben getrennt, Teilant
   assert.equal(result.failed, 0);
   assert.equal(result.suggestions.information.text, answers.join("\n"));
   assert.equal(n, 6);
+  n = 0;
+  result = await ai.transcribe({ keys: ["informationAddition"], readCrop: async () => png });
+  assert.equal(result.failed, 0);
+  assert.equal(result.suggestions.informationAddition.text, answers.join("\n"));
+  assert.equal(n, 6);
   n = 0; incomplete = true;
   result = await ai.transcribe({ keys: ["information"], readCrop: async () => png });
   assert.equal(result.failed, 1);

@@ -108,7 +108,13 @@ export function measureScanSheetsInBrowser() {
     }
     const fields = {};
     for (const el of page.querySelectorAll("[data-scan]")) {
-      fields[el.dataset.scan] = { rect: rect(el, origin), empty: el.dataset.scanEmpty === "1", checked: el.dataset.scanChecked === "1" };
+      const field = fields[el.dataset.scan] = { rect: rect(el, origin), empty: el.dataset.scanEmpty === "1", checked: el.dataset.scanChecked === "1" };
+      if (el.dataset.scan === "information" && !field.empty) {
+        const range = document.createRange();
+        range.selectNodeContents(el);
+        const lines = [...range.getClientRects()];
+        if (lines.length) field.printedTextBottom = Math.round((Math.max(...lines.map(r => r.bottom)) - origin.top) * 100) / 100;
+      }
     }
     const qrEl = page.querySelector("[data-scan-qr]");
     const titleEl = page.querySelector("[data-scan-title]");

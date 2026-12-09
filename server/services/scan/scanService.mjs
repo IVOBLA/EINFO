@@ -95,7 +95,18 @@ export function createScanService({
 
   async function loadLayout(payload) {
     const stored = await layoutStore.load(payload.sheetId);
-    if (stored) return stored;
+    if (stored) {
+      if (payload.kind === "entry" && stored.fields?.information && !stored.fields.information.empty &&
+          !Number.isFinite(stored.fields.information.printedTextBottom)) {
+        // Der Kerninhalt ist nach dem Druck gesperrt. Bei älteren Layouts mit
+        // Leerzeilen ist ein optischer Absatz keine sichere Handschriftgrenze.
+        const entry = await readEntry(payload.nr);
+        const information = String(entry?.information ?? "").trim();
+        return { ...stored, legacyInformationSingleBlock: !!entry && String(entry.id) === stored.entryId &&
+          !!information && !/\n[\t ]*\n/.test(information.replace(/\r/g, "")) };
+      }
+      return stored;
+    }
     // Nur das aktuelle Leerformular (ohne QR-Code, feste Blatt-ID) kann neu vermessen werden – ältere
     // Leerformular-Ausdrucke mit QR-Code haben ein anderes Layout.
     if (payload.kind !== "blank" || payload.sheetId !== BLANK_SHEET_ID || !measureBlank) return null;
