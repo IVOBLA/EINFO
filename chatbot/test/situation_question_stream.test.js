@@ -37,6 +37,8 @@ describe("Situation Question Stream Endpoint", () => {
       createSituationQuestionStreamHandler({
         answerQuestion: async (_q, _r, _c, _b, options) => {
           receivedHistory = options.history;
+          // Real LLM tokens arrive asynchronously, after the POST body closes.
+          await new Promise((resolve) => setTimeout(resolve, 20));
           // Simulate streaming tokens
           if (options?.onToken) {
             for (const chunk of tokenChunks) {

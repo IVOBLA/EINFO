@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { readQuestionStream } from "../utils/chatQuestionStream.mjs";
 import { buildChatbotApiUrl } from "../utils/http.js";
 import { useAnalysisStatus } from "../context/AnalysisStatusContext.jsx";
 import useChatbotAvailable from "../hooks/useChatbotAvailable.js";
@@ -182,6 +183,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   const [conversation, setConversation] = useState([]);
   const [submittedQuestion, setSubmittedQuestion] = useState("");
   const conversationRef = useRef(false); // guard against simultaneous sends
+  const activeRequestRef = useRef(null);
+  useEffect(() => () => activeRequestRef.current?.abort(), []);
   const [streamingText, setStreamingText] = useState("");
   const [questionFeedbackGiven, setQuestionFeedbackGiven] = useState(false);
   const [questionMode, setQuestionMode] = useState("lage"); // "lage"|"geo"|"allgemein"
@@ -213,12 +216,14 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     }
 
     let active = true;
+    const controller = new AbortController();
     const timer = setTimeout(async () => {
       try {
         const res = await fetch(buildChatbotApiUrl("/api/situation/question/detect-mode"), {
           method: "POST",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({ question: question.trim(), history: conversationHistory })
         });
         if (res.ok) {
@@ -232,17 +237,18 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       }
     }, 250);
 
-    return () => { active = false; clearTimeout(timer); };
+    return () => { active = false; clearTimeout(timer); controller.abort(); };
   }, [question, modeSource, conversationHistory]);
 
   /**
    * Fallback: non-streaming JSON endpoint
    */
-  const askViaJson = async (trimmedQuestion, mode, history) => {
+  const askViaJson = async (trimmedQuestion, mode, history, signal) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question"), {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
+      signal,
       body: JSON.stringify({ question: trimmedQuestion, role, mode, history })
     });
 
@@ -264,11 +270,12 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   /**
    * Primary: SSE streaming endpoint
    */
-  const askViaStream = async (trimmedQuestion, mode, history) => {
+  const askViaStream = async (trimmedQuestion, mode, history, signal) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question/stream"), {
       method: "POST",
       credentials: "include",
       headers: { "Content-Type": "application/json" },
+      signal,
       body: JSON.stringify({ question: trimmedQuestion, role, mode, history })
     });
 
@@ -289,75 +296,22 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       return { error: "Unerwarteter Content-Type vom Stream-Endpoint" };
     }
 
-    // Parse SSE stream
-    const reader = res.body.getReader();
-    const decoder = new TextDecoder();
-    let buffer = "";
-    let fullAnswer = "";
-    let finalResult = null;
-    // Persist across chunks so split event:/data: pairs are not lost
-    let currentEvent = null;
-    // Track whether tokens were found in a chunk so we can yield to React
-    let tokensInChunk = false;
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      buffer += decoder.decode(value, { stream: true });
-
-      const lines = buffer.split("\n");
-      buffer = lines.pop() || "";
-      tokensInChunk = false;
-
-      for (const line of lines) {
-        if (line.startsWith("event: ")) {
-          currentEvent = line.slice(7).trim();
-          continue;
-        }
-        if (line.startsWith("data: ")) {
-          const dataStr = line.slice(6);
-          try {
-            const data = JSON.parse(dataStr);
-
-            if (currentEvent === "token" && data.t !== undefined) {
-              fullAnswer += data.t;
-              tokensInChunk = true;
-            } else if (currentEvent === "done") {
-              finalResult = data;
-            } else if (currentEvent === "error") {
-              return { error: data.message || "Stream-Fehler" };
-            }
-          } catch {
-            // Ignore parse errors
-          }
-          currentEvent = null;
-        }
+    return readQuestionStream(res.body, {
+      signal,
+      onText: async (text) => {
+        setStreamingText(text);
+        // Give React a chance to render progressive text.
+        await new Promise((resolve) => setTimeout(resolve, 0));
       }
-
-      // Update UI once per chunk (after all lines in the chunk are parsed).
-      // Yielding via setTimeout lets React render before processing the next chunk,
-      // so the user sees progressive text even when multiple tokens arrive together.
-      if (tokensInChunk) {
-        setStreamingText(fullAnswer);
-        await new Promise((r) => setTimeout(r, 0));
-      }
-    }
-
-    if (finalResult) {
-      return { ok: true, ...finalResult };
-    }
-    // A partial response is not a completed conversation turn.
-    if (fullAnswer) {
-      return { error: "Antwort wurde unterbrochen. Bitte erneut versuchen." };
-    }
-    // Stream transport failure (no events received) → throw so handleAsk
-    // falls back to the JSON endpoint instead of showing a dead-end error
-    throw new Error("SSE-Stream lieferte keine Events");
+    });
   };
 
   const handleAsk = async () => {
     if (!question.trim() || conversationRef.current || loading || analysisInProgress) return;
     conversationRef.current = true;
+    const controller = new AbortController();
+    activeRequestRef.current = controller;
+    const { signal } = controller;
     setLoading(true);
     setAnswer(null);
     setStreamingText("");
@@ -373,13 +327,15 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
       // Try streaming first, fall back to JSON
       let data;
       try {
-        data = await askViaStream(trimmedQuestion, mode, history);
+        data = await askViaStream(trimmedQuestion, mode, history, signal);
       } catch (streamErr) {
+        if (signal.aborted) return;
         // Stream failed (e.g. no events, network error) → fall back to JSON endpoint
         console.warn("[SituationQuestion] Stream fehlgeschlagen, versuche JSON-Fallback:", streamErr?.message || streamErr);
         try {
-          data = await askViaJson(trimmedQuestion, mode, history);
+          data = await askViaJson(trimmedQuestion, mode, history, signal);
         } catch (jsonErr) {
+          if (signal.aborted) return;
           // Both endpoints failed → show the JSON error (more meaningful than stream error)
           console.warn("[SituationQuestion] JSON-Fallback ebenfalls fehlgeschlagen:", jsonErr?.message || jsonErr);
           setAnswer({ error: "Frage konnte nicht beantwortet werden. Bitte erneut versuchen." });
@@ -387,6 +343,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
         }
       }
 
+      if (signal.aborted) return;
       if (data.error) {
         setAnswer({ error: data.error });
       } else if (typeof data.answer === "string" && data.answer.trim()) {
@@ -399,10 +356,11 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
         setAnswer({ error: "KI-Modell hat keine gültige Antwort geliefert" });
       }
     } catch (err) {
-      setAnswer({ error: String(err.message || err) });
+      if (!signal.aborted) setAnswer({ error: String(err.message || err) });
     } finally {
+      if (activeRequestRef.current === controller) activeRequestRef.current = null;
       conversationRef.current = false;
-      setLoading(false);
+      if (!signal.aborted) setLoading(false);
     }
   };
 

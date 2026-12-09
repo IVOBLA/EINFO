@@ -115,7 +115,13 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
     const taskType = "situation-question";
     const questionId = `q_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
 
+    let clientDisconnected = false;
+    // IncomingMessage closes when the POST body has been consumed, not when
+    // the browser disconnects. Observe the streaming response instead.
+    res.on("close", () => { clientDisconnected = true; });
+
     function sendSSE(event, data) {
+      if (clientDisconnected || res.destroyed || res.writableEnded) return;
       try {
         const payload = `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
         res.write(payload);
@@ -136,18 +142,11 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
     // Send meta event
     sendSSE("meta", { questionId, role, taskType });
 
-    let clientDisconnected = false;
-    req.on("close", () => { clientDisconnected = true; });
-
     try {
       const result = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, {
         mode,
         history: normalizeChatHistory(body.history),
-        onToken: (token) => {
-          if (!clientDisconnected) {
-            sendSSE("token", { t: token });
-          }
-        }
+        onToken: (token) => sendSSE("token", { t: token })
       });
 
       if (result.error) {
@@ -169,7 +168,7 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
       sendSSE("error", { message: String(err) });
     }
 
-    res.end();
+    if (!clientDisconnected && !res.destroyed && !res.writableEnded) res.end();
   };
 }
 
