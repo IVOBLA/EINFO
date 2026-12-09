@@ -401,7 +401,7 @@ hat, kann die vorbereitete Meldung direkt drucken (1 Kopie).
 | Drucken | – | Drucken je nach Rolle (siehe Kapitel Drucken). |
 | Erledigt | – | Nur MS: endgültig abschließen und automatisch drucken. |
 | Leer drucken | – | Nur Admin: leeres Formular drucken (auch im Adminpanel ohne Protokolleintrag möglich). In der Zeile „Bestätigt durch:“ steht eine leere Linie zum händischen Abzeichnen. |
-| Ins ETB übernehmen | – | Übernimmt die gespeicherte Meldung (Verweis über die GZ) gezielt ins Einsatztagebuch; ein eigener Informationstext ist erforderlich (siehe Hilfe Protokolle). |
+| Ins ETB übernehmen | – | Öffnet einen neuen ETB-Eintrag mit Verweis auf die gespeicherte Meldung (GZ), vorbefüllt mit Richtung, Absender/Empfänger, Betreff und Information sowie Datum/Uhrzeit; vor dem Speichern änderbar (siehe Hilfe Protokolle). |
 
 ## Navigation
 

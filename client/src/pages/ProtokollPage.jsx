@@ -1,5 +1,6 @@
 import { attachOperationalScope, operationalHeaders, withOperationalRevision, sameOperationalScope } from "../utils/operationalScope.js";
 import EtbTransferButton from "../components/EtbTransferButton.jsx";
+import { protocolEtbPrefill } from "../utils/etbPrefill.js";
 // client/src/pages/ProtokollPage.jsx
 import { useEffect, useMemo, useRef, useState } from "react";
 import { initRolePolicy, canEditApp, hasRole } from "../auth/roleUtils";
@@ -1955,7 +1956,7 @@ const toastPrintStarted = (how, text) => {
                 ? "Drucken…"
                 : isMeldestelle ? "Drucken" : "Drucken (1 Kopie)"}
             </button>
-            {serverItem?.id && serverItem?.nr > 0 && <EtbTransferButton className="header-btn" reference={{gz:serverItem.nr,gzId:serverItem.id,label:"GZ "+serverItem.nr}} />}
+            {serverItem?.id && serverItem?.nr > 0 && <EtbTransferButton className="header-btn" reference={{gz:serverItem.nr,gzId:serverItem.id,label:"GZ "+serverItem.nr,prefill:protocolEtbPrefill(form)}} />}
             {isAdmin && (
               <button
                 type="button"

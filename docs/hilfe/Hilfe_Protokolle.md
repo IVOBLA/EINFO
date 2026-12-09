@@ -101,9 +101,17 @@ Technische Quellangaben erscheinen nicht in den fachlichen Anmerkungen und Expor
 
 ### Gezielt übernehmen
 
-Im Meldungsformular und in der Einsatz-Info gibt es die Schaltfläche **Ins ETB übernehmen**. Sie übernimmt eine
-Meldung (Verweis über die GZ) bzw. eine Einsatzstelle; ein eigener Informationstext ist erforderlich, der Betreff
-des Geschäftsbuchs wird nicht automatisch kopiert.
+Im Meldungsformular und in der Einsatz-Info gibt es die Schaltfläche **Ins ETB übernehmen**. Sie öffnet das
+Einsatztagebuch mit einem neuen Eintrag, der auf die Meldung (GZ) bzw. die Einsatzstelle verweist und schon
+vorbefüllt ist:
+
+| Quelle | Übernommen wird |
+|---|---|
+| Meldung | Richtung (Eingang/Ausgang/Intern), Absender bzw. Empfänger, Betreff und Information als ETB-Information, Datum und Uhrzeit der Meldung als Ereigniszeit |
+| Einsatzstelle | Typ, Titel und Adresse als ETB-Information, Notiz als Anmerkung |
+
+Alle Angaben lassen sich vor dem Speichern ändern. Übernommen wird der Stand, der im Formular angezeigt wird. Nach dem
+Speichern bleibt nur der Verweis stehen – ein zweiter Eintrag muss neu ausgefüllt werden.
 
 ### Stabsbeginn und Stabsende
 
