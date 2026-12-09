@@ -167,11 +167,15 @@ test("Passmarken kosten keinen Platz: Blatt mit Marken ist nicht höher als ohne
   const plain = await height(null);
   const withMarks = await height(await createScanSheet({ kind: "blank" }));
   const entry = await createScanSheet({ kind: "entry", nr: 5 });
+  // Compare identical content: a filled-out entry and a blank form have
+  // different header text/heights even without scan marks.
+  await page.setContent(sheetHtml({ infoTyp: "Auftrag" }, "S2", 5, null), { waitUntil: "load" });
+  const plainEntry = await page.evaluate(() => document.querySelector(".sheet").getBoundingClientRect().height);
   await page.setContent(sheetHtml({ infoTyp: "Auftrag" }, "S2", 5, entry), { waitUntil: "load" });
   const withQr = await page.evaluate(() => document.querySelector(".sheet").getBoundingClientRect().height);
   await page.close();
   assert.ok(withMarks <= plain + 0.5, `Leerformular ${withMarks} ≤ ${plain}`);
-  assert.ok(withQr <= plain + 0.5, `Meldung mit QR ${withQr} ≤ ${plain}`);
+  assert.ok(withQr <= plainEntry + 0.5, `Meldung mit QR ${withQr} ≤ ${plainEntry}`);
 });
 
 test("Leerformular mit Tinte im QR-Bereich wird nicht als Leerformular gedeutet", skip, async (t) => {

@@ -8,7 +8,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createEsclClient } from "./escl.mjs";
-import { recognizeInWorker, pdfPagesInWorker, previewInWorker } from "./scanWork.mjs";
+import { recognizeInWorker, pdfPagesInWorker, previewInWorker, MAX_SCAN_JOBS, scanBusyError } from "./scanWork.mjs";
 import { cropName } from "./scanInbox.mjs";
 import { isPdf } from "./pdfPages.mjs";
 import { buildScanPrefill, TEXT_FIELD_ORDER } from "../../utils/scanPrefill.mjs";
@@ -26,6 +26,15 @@ export function createScanService({
   let job = null;          // laufender Scan (nur einer gleichzeitig – ein Scanner)
   let lastJob = null;      // Ergebnis des letzten Scans (Anzeige im Scan-Eingang)
   let blankLayout = null;  // neu vermessenes Leerformular (Zwischenspeicher)
+
+  // Reserve a slot for the entire upload/scan, not each PDF page. This avoids
+  // rejecting a multi-page job after some pages have already been stored.
+  let activeJobs = 0;
+  function reserveJob() {
+    if (activeJobs >= MAX_SCAN_JOBS) throw scanBusyError();
+    activeJobs++;
+    return () => { activeJobs--; };
+  }
 
   const changed = () => { try { emit(); } catch { /* Anzeige aktualisiert sich spätestens beim nächsten Abruf */ } };
 
@@ -144,6 +153,7 @@ export function createScanService({
     const client = clientFactory({ url: cfg.escl.url, insecureTls: cfg.escl.insecureTls });
     const src = source === "Platen" || source === "Feeder" ? source : cfg.escl.source;
     const current = { by: actor.label, startedAt: Date.now(), source: src, pages: 0, error: null };
+    const release = reserveJob();
     job = current;
     changed();
     (async () => {
@@ -163,6 +173,7 @@ export function createScanService({
         current.finishedAt = Date.now();
         lastJob = current;
         job = null;
+        release();
         changed();
       }
     })();
@@ -177,12 +188,15 @@ export function createScanService({
   async function upload(buffer, { actor }) {
     const cfg = await configStore.load();
     if (!cfg.enabled) throw fail("Meldezettel-Scan ist nicht aktiviert", 409);
-    const pages = isPdf(buffer) ? await pdfPages(buffer) : [buffer];
-    if (!pages.length) throw fail("PDF enthält keine Seite", 422);
-    const items = [];
-    for (const page of pages) items.push(await processPage(page, { actor, origin: "upload" }));
-    changed();
-    return { item: items[0], items };
+    const release = reserveJob();
+    try {
+      const pages = isPdf(buffer) ? await pdfPages(buffer) : [buffer];
+      if (!pages.length) throw fail("PDF enthält keine Seite", 422);
+      const items = [];
+      for (const page of pages) items.push(await processPage(page, { actor, origin: "upload" }));
+      changed();
+      return { item: items[0], items };
+    } finally { release(); }
   }
 
   async function list() {

@@ -4,7 +4,8 @@ import { Worker } from "node:worker_threads";
 // remains responsive, including while a worker waits for an existing layout.
 let tail = Promise.resolve();
 let pending = 0;
-const MAX_PENDING = 8;
+export const MAX_SCAN_JOBS = 8;
+export const scanBusyError = () => Object.assign(new Error("Scan-Auswertung ausgelastet – bitte erneut versuchen"), { status: 503, code: "SCAN_BUSY" });
 const errorData = err => ({ message: err?.message || String(err), status: err?.status, code: err?.code });
 
 function execute(operation, buffer, loadLayout) {
@@ -48,8 +49,7 @@ function execute(operation, buffer, loadLayout) {
 }
 
 function queued(operation, buffer, loadLayout) {
-  if (pending >= MAX_PENDING) return Promise.reject(Object.assign(
-    new Error("Scan-Auswertung ausgelastet – bitte erneut versuchen"), { status: 503, code: "SCAN_BUSY" }));
+  if (pending >= MAX_SCAN_JOBS) return Promise.reject(scanBusyError());
   pending++;
   const result = tail.then(() => execute(operation, buffer, loadLayout));
   tail = result.catch(() => {});

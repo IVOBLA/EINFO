@@ -30,6 +30,19 @@ describe("Intent und POI-Kategorie bei Folgefragen", () => {
     expect(intent.params.docTypeFilter).toBe("building");
     expect(intent.params.categoryNorm).toBeNull();
   });
+  it("behält bei elliptischen Anzahlfragen den zuletzt genannten Dokumenttyp", () => {
+    for (const [noun, type] of [["Gebäude", "building"], ["Adressen", "address"]]) {
+      const intent = resolve("Und wie viele davon?", [...history, {question:`Und wie viele ${noun} gibt es dort?`, answer:"Fünf"}]);
+      expect(intent.type).toBe(IntentTypes.GEO_COUNT);
+      expect(intent.params.docTypeFilter).toBe(type);
+      expect(intent.params.categoryNorm).toBeNull();
+    }
+  });
+  it("ersetzt den bisherigen Dokumenttyp durch eine neue POI-Kategorie", () => {
+    const intent = resolve("Und wie viele Apotheken gibt es dort?", [{question:"Wie viele Gebäude gibt es in Wien?", answer:"Fünf"}]);
+    expect(intent.params.docTypeFilter).toBe("poi");
+    expect(intent.params.categoryNorm).toBe("amenity:pharmacy");
+  });
   it("erhält den neuen Radius und die neue Kategorie", () => {
     const intent = resolve("Und Apotheken im Umkreis von 5 km?");
     expect(intent.type).toBe(IntentTypes.GEO_RADIUS);

@@ -316,3 +316,25 @@ test("Layout-Ablage: gleichzeitiges Speichern des Leerformular-Layouts kollidier
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+
+
+test("Scan-Dienst: volle Warteschlange weist kompletten Upload vor dem Einlesen ab", async () => {
+  let release;
+  const blocking = new Promise(resolve => { release = resolve; });
+  let started = 0;
+  const service = createScanService({
+    configStore: { load: async () => ({ enabled: true }) },
+    inbox: { create: async item => item }, layoutStore: {}, getScope: async () => ({ id: "s", generation: 1 }),
+    readEntry: async () => null, logger: { warn() {} },
+    recognize: async () => { started++; await blocking; throw Object.assign(new Error("Bildfehler"), {status:422}); },
+    previewImage: async () => null,
+  });
+  const actor = { id: "u1", label: "MS" };
+  const upload = () => service.upload(Buffer.from("page"), {actor});
+  const jobs = Array.from({length:8}, upload);
+  try {
+    await assert.rejects(upload(), {status:503, code:"SCAN_BUSY"});
+    assert.equal(started, 8);
+  } finally { release(); await Promise.all(jobs); }
+  assert.equal((await upload()).item.status, "error", "Platz wird nach Abschluss wieder freigegeben");
+});

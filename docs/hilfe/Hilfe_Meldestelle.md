@@ -264,6 +264,7 @@ Blätter ohne Passmarken können nicht eingelesen werden.
 
 **Gut zu wissen:**
 
+* Die Scan-Auswertung erfolgt im Hintergrund, damit andere Stabsfunktionen bedienbar bleiben. Sind bereits acht Scan- oder Upload-Aufträge in Bearbeitung oder in der Warteschlange, wird ein weiterer Auftrag vor dem Einlesen mit „Scan-Auswertung ausgelastet – bitte erneut versuchen“ abgewiesen. Warten Sie, bis ein Auftrag abgeschlossen ist, und starten Sie den Scan bzw. Datei-Upload erneut. Bereits eingelesene Seiten bleiben im Scan-Eingang.
 * Bei gedruckten Meldungen zählen nur Felder, die beim Druck **leer** waren (Rückmeldung 1, Externer Empfänger,
   Maßnahmen, Verantwortlich). Änderungen an Datum, Uhrzeit, Von, Kanal, Information, Typ oder Richtung werden nicht
   übernommen, sondern als Hinweis angezeigt.

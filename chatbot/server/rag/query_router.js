@@ -537,10 +537,16 @@ export function detectContextualIntent(query, questions = [query]) {
   if ("query" in params || intent.type === IntentTypes.GEO_LIST) params.query = query.toLowerCase();
   if ([IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT, IntentTypes.GEO_NEAREST_POI,
     IntentTypes.GEO_NEAREST, IntentTypes.GEO_RADIUS].includes(intent.type)) {
-    const explicitDocumentType = intent.type === IntentTypes.GEO_COUNT &&
-      ["building", "address"].includes(current.params.docTypeFilter) && current.type === IntentTypes.GEO_COUNT;
-    if (explicitDocumentType) {
+    const countReference = intent.type === IntentTypes.GEO_COUNT
+      ? [current, ...previous].map((turn, index) => {
+        const documentType = turn.type === IntentTypes.GEO_COUNT && ["building", "address"].includes(turn.params.docTypeFilter)
+          ? turn.params.docTypeFilter : null;
+        return documentType ? { documentType } : extractCategoryFromQuery(turns[index]) ? { documentType: "poi" } : null;
+      }).find(Boolean)
+      : null;
+    if (countReference && countReference.documentType !== "poi") {
       params.categoryNorm = null;
+      params.docTypeFilter = countReference.documentType;
     } else if (recentCategory && (!params.isCriticalInfra || currentCategory)) {
       params.categoryNorm = recentCategory;
       if (currentCategory && params.isCriticalInfra) {
