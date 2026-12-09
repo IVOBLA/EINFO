@@ -4,6 +4,7 @@
 // Ablage: <DATA_DIR>/scan/layouts/<blattId>.json – klein, wird nach 60 Tagen entfernt.
 // Leerformulare haben ein festes Layout; fehlt dessen Datei (z. B. anderer Server, Rücksicherung),
 // misst der Scan-Dienst das Leerformular neu (siehe scanService.blankLayout).
+import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { isSheetId, SCAN_LAYOUT_VERSION } from "../../utils/scanForm.mjs";
@@ -18,7 +19,9 @@ export function createScanLayoutStore({ dir, now = Date.now }) {
 
   async function save(layout) {
     await fs.mkdir(dir, { recursive: true });
-    const tmp = `${file(layout.sheetId)}.${process.pid}.tmp`;
+    // Eindeutiger Zwischenname: das gemeinsame Leerformular-Layout kann von zwei Druckaufträgen gleichzeitig
+    // gespeichert werden – ein fester Name würde sich gegenseitig überschreiben bzw. beim rename fehlen (ENOENT).
+    const tmp = `${file(layout.sheetId)}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
     await fs.writeFile(tmp, JSON.stringify({ ...layout, v: SCAN_LAYOUT_VERSION, savedAt: now() }));
     await fs.rename(tmp, file(layout.sheetId));
   }

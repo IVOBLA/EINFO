@@ -96,6 +96,8 @@ test("Fall A: ausgefülltes Leerformular – Ankreuzfelder und Handschrift, auch
   const variants = {
     normal: png,
     kopfueber: encodePng(rotate(decodeImage(png), 2)),
+    quer90: encodePng(rotate(decodeImage(png), 1)),
+    quer270: encodePng(rotate(decodeImage(png), 3)),
     schief: encodePng(skew(decodeImage(png), 1.5)),
   };
   for (const [name, buf] of Object.entries(variants)) {
@@ -143,6 +145,10 @@ test("Fall B: gedruckte Meldung – nur handschriftliche Ergänzungen in leeren 
   assert.equal(r.fields.information.empty, false, "gedruckter Text ist keine Ergänzung");
   const upside = await recognizeScan(encodePng(rotate(decodeImage(png), 2)), { loadLayout: async (p) => (p.sheetId === layout.sheetId ? layout : null) });
   assert.deepEqual([upside.payload.nr, upside.rotation, upside.fields["m0.done"].checked], [17, 180, true], "kopfüber über den QR-Code");
+  for (const q of [1, 3]) {
+    const quer = await recognizeScan(encodePng(rotate(decodeImage(png), q)), { loadLayout: async (p) => (p.sheetId === layout.sheetId ? layout : null) });
+    assert.deepEqual([quer.payload.nr, quer.fields["m0.done"].checked, quer.fields.rueckmeldung1.ink], [17, true, true], `quer gedreht (${q * 90}°)`);
+  }
 });
 
 test("Passmarken kosten keinen Platz: Blatt mit Marken ist nicht höher als ohne", skip, async (t) => {

@@ -6,6 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createEsclClient, parseCapabilities, scanSettingsXml } from "../services/scan/escl.mjs";
 import { createScanInbox, cropName } from "../services/scan/scanInbox.mjs";
+import { createScanLayoutStore } from "../services/scan/scanLayoutStore.mjs";
 import { createScanService } from "../services/scan/scanService.mjs";
 import { buildScanPrefill } from "../utils/scanPrefill.mjs";
 import { validateScanConfig, normalizeScanConfig, normalizeScannerUrl } from "../utils/scanConfig.mjs";
@@ -299,4 +300,19 @@ test("Gedruckter Meldezettel ist an Meldungs-ID gebunden, nicht nur an NR", asyn
   const accepted = await scan();
   assert.equal(accepted.status, "ready");
   assert.equal(accepted.prefill.nr, 17);
+});
+
+test("Layout-Ablage: gleichzeitiges Speichern des Leerformular-Layouts kollidiert nicht", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-layouts-"));
+  try {
+    const store = createScanLayoutStore({ dir });
+    const layouts = Array.from({ length: 12 }, (_, i) => ({ sheetId: "leerformular", kind: "blank", run: i }));
+    await Promise.all(layouts.map((l) => store.save(l)));
+    const saved = await store.load("leerformular");
+    assert.equal(saved.sheetId, "leerformular");
+    assert.ok(saved.run >= 0 && saved.run < 12, "eine vollständige Fassung gewinnt");
+    assert.deepEqual((await fs.readdir(dir)).filter((n) => n.endsWith(".tmp")), [], "keine Zwischendateien übrig");
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
 });

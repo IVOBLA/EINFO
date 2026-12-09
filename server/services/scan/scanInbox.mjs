@@ -23,7 +23,7 @@ export function createScanInbox({ dir, now = Date.now }) {
   };
 
   async function writeJson(id, item) {
-    const file = path.join(itemDir(id), "item.json"), tmp = `${file}.${process.pid}.tmp`;
+    const file = path.join(itemDir(id), "item.json"), tmp = `${file}.${process.pid}.${crypto.randomBytes(6).toString("hex")}.tmp`;
     await fs.writeFile(tmp, JSON.stringify(item));
     await fs.rename(tmp, file);
   }

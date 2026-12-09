@@ -140,7 +140,10 @@ export function findCornerMarks(img, { markRatio = 6 / 210 } = {}) {
   const small = downscale(img, factor);
   const thr = otsuThreshold(small);
   const expected = markRatio * Math.min(small.w, small.h);
-  const winW = Math.floor(small.w * 0.42), winH = Math.floor(small.h * 0.24);
+  // Fenster: 42 % der kurzen und 24 % der langen Bildseite – unabhängig davon, ob das Blatt hoch oder quer
+  // (90°/270° gedreht) eingescannt wurde. So liegen die nach innen versetzten Marken immer im Fenster.
+  const landscape = small.w > small.h;
+  const winW = Math.floor(small.w * (landscape ? 0.24 : 0.42)), winH = Math.floor(small.h * (landscape ? 0.42 : 0.24));
   const windows = {
     tl: [0, 0, winW, winH, 0, 0],
     tr: [small.w - winW, 0, small.w, winH, small.w, 0],
