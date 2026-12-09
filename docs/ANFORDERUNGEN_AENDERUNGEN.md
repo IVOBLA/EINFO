@@ -21,8 +21,8 @@ Datenmodell).
 
 ### Videohilfe für den operativen Anwenderbetrieb
 
-- **Vorgabe:** Themenbezogene Hilfevideos in der aktuellen ESAS/EINFO-Oberfläche, deutsche Sprecherstimme und Untertitel, lokal abspielbar und über die jeweiligen Hilfefunktionen erreichbar. Ausschließlich Anwenderbetrieb; kein Adminpanel, keine Installation, Konfiguration, Datensicherung oder Wiederherstellung.
-- **Umsetzungsstand:** [Produktions- und Abnahmeplan](video-hilfe/README.md); Pilotaufnahmen in separater isolierter Testumgebung. Veröffentlichung erst nach vollständiger fachlicher und medialer Abnahme.
+- **Vorgabe:** Themenbezogene Hilfevideos in der aktuellen ESAS/EINFO-Oberfläche, deutsche Sprecherstimme und Untertitel, als eigenständige lokal abspielbare MP4-Dateien mit WebVTT-Untertiteln, außerhalb der Anwendung. Keine Integration in EINFO/ESAS (keine Änderung der Oberfläche oder PDF-Hilfen). Ausschließlich Anwenderbetrieb; kein Adminpanel, keine Installation, Konfiguration, Datensicherung oder Wiederherstellung.
+- **Umsetzungsstand:** [Produktions- und Abnahmeplan](video-hilfe/README.md); Aufnahmen in separater isolierter Testumgebung; Ablage ausschließlich in docs/video-hilfe/videos. Veröffentlichung erst nach vollständiger fachlicher und medialer Abnahme.
 
 ### Meldezettel-Scan: Handschriftliche Ergänzung auf gedruckter Meldung
 

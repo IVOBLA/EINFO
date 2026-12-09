@@ -4,7 +4,7 @@ Arbeitsstand: 09.12.2026 · Basis: aktualisierte Anwenderhilfen (PR #994).
 
 ## Ziel und Abgrenzung
 
-Die Videohilfe ergänzt (ersetzt nicht) die bestehenden PDF-Anleitungen. Sie zeigt ausschließlich die reguläre Bedienung durch Stabspersonal, in österreichischem Deutsch, an der unveränderten Originaloberfläche des jeweiligen Releases. Keine Administration, Installation, Systemkonfiguration, Datensicherung oder Wiederherstellung. Es werden ausschließlich fiktive Übungsdaten auf einer isolierten Testinstanz verwendet. Auf dem Stabsserver wird nicht aufgezeichnet oder gearbeitet.
+Die eigenständigen Filme ergänzen die bestehenden PDF-Anleitungen; sie werden ausdrücklich nicht in die EINFO/ESAS-Anwendung integriert. Sie zeigt ausschließlich die reguläre Bedienung durch Stabspersonal, in österreichischem Deutsch, an der unveränderten Originaloberfläche des jeweiligen Releases. Keine Administration, Installation, Systemkonfiguration, Datensicherung oder Wiederherstellung. Es werden ausschließlich fiktive Übungsdaten auf einer isolierten Testinstanz verwendet. Auf dem Stabsserver wird nicht aufgezeichnet oder gearbeitet.
 
 ## Produktionsplan
 
@@ -42,8 +42,8 @@ Geplante Gesamtdauer: 64 Minuten. Die automatisierten Kapitel sind kompakte Bedi
 1. Isolierter SQL-Testserver und Browserkontexte aus dem bestehenden Playwright-Testaufbau. Separater Aufnahmejob, keine Lasttests.
 2. Rohaufnahmen und Untertitel als CI-Artefakt, ohne automatische Veröffentlichung. Sprechertext anhand der tatsächlichen Bedienfolge finalisieren und vertonen; MP4 konvertieren und prüfen.
 3. Pro Kapitel Dauer, Bild, Ton, Untertitel, Bedienung und Rolle prüfen. Erst abgenommene Dateien in den lokal ausgelieferten Videobestand übernehmen; keine Platzhalter als fertige Videos ausliefern.
-4. Eine zentrale, statische Videohilfe mit thematischer Zuordnung zu den vorhandenen i-Buttons (PDF-Anleitung bleibt erhalten). Nur operative Seiten verlinken; Adminpanel/Ersteinrichtung unverändert. Unveröffentlichte Kapitel nicht als abspielbar darstellen. Lokale Wiedergabe ohne Internetzugriff.
-5. Betroffene Markdown-Anwenderhilfen und fachliche Versionsübersicht im selben PR ergänzen, PDF/DOCX ausschließlich mit den vorhandenen Build-Skripten erzeugen, `node docs/checkDocsBuild.mjs` sowie Client-/Browserprüfungen durchführen.
+4. Eigenständige MP4/VTT-Dateien im Ordner `docs/video-hilfe/videos/` bereitstellen. Keine Einbindung in EINFO/ESAS, keine Änderung der Oberfläche, der Hilfe-Schaltflächen, PDF-/DOCX-Handbücher oder des Deploymentablaufs. Lokale Wiedergabe ohne Internetzugriff.
+5. Kapitelübersicht, Dateinamen, Dauer und Herkunft der Aufnahmen dokumentieren.
 6. Freigabe erst nach vollständiger Abnahme; PR bis dahin als Entwurf führen.
 
 ## Produktionsworkflow
@@ -54,4 +54,4 @@ Wetter werden ausdrücklich als Simulation bezeichnet; es werden keine externen 
 Sprachausgabe (eSpeak NG) und zeitlich zugeordnete WebVTT-Texte werden mit dem Video gemischt. Der Renderer prüft
 Full-HD, Tonspur und Untertitel. Das MP4 enthält die Untertitelspur und zusätzlich wird eine VTT-Datei ausgeliefert.
 Das Artefakt `videohilfe-gesamt` enthält alle erfolgreich erstellten Kapitel; bei Fehlern ist die CI rot.
-Die endgültige Auslieferung in EINFO erfolgt erst nach Abnahme.
+Die endgültige Bereitstellung der eigenständigen Videos erfolgt erst nach Abnahme.
