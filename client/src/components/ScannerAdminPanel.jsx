@@ -65,7 +65,7 @@ export default function ScannerAdminPanel({ locked = false }) {
         <fieldset className="border rounded p-3 space-y-2">
           <legend className="px-1 font-medium">Druck mit Passmarken</legend>
           <div className="text-xs text-gray-600">
-            Nur Blätter mit Passmarken (schwarze Quadrate in freien Flächen von Kopf- und Bestätigungszeile) können
+            Nur Blätter mit Passmarken (dicke schwarze Winkel auf den vier Ecken des Formularrahmens) können
             eingelesen werden; gedruckte Meldungen tragen zusätzlich einen QR-Code, das Leerformular nicht. Das Formular
             bleibt gleich groß. Ohne Häkchen bleibt der Ausdruck wie bisher.
           </div>

@@ -19,11 +19,21 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Meldezettel-Scan: Passmarken als Winkel auf den Rahmenecken
+
+- **Vorgabe:** Die Passmarken sollen als Ecken im Formularrand dargestellt werden.
+- **Umsetzung:** Statt der vier Quadrate trägt der Formularrahmen an seinen vier Ecken dicke Winkel (Schenkel 10 mm,
+  Stärke 2 mm); Bezugspunkt ist die äußere Spitze. Der Rahmen hat beim Druck mit Passmarken eckige statt runde Ecken.
+  Der QR-Code gedruckter Meldungen liegt im Kopfbereich links unter dem Titel, er bestimmt die Lage des Blatts
+  („links oben“). Die Erkennung blendet dünne Linien aus und wertet nur die dicken Winkel aus; Blätter dürfen auch quer
+  oder kopfüber eingelegt werden. Ausdrucke mit den bisherigen Quadraten (nur seit 08./09.12.2026) müssen neu gedruckt
+  werden (Layout-Version 2). Löst die Platzierung der Marken im folgenden Eintrag ab.
+
 ### Meldezettel-Scan: Leerformular ohne QR-Code, Passmarken ohne Platzverlust
 
 - **Vorgabe:** Der Druck des leeren Meldezettels darf keinen QR-Code enthalten. Die Passmarken sind so zu platzieren,
   dass kein Platz verloren geht.
-- **Umsetzung:** Passmarken liegen in ohnehin freien Flächen (Kopfbereich links unten und rechts oben,
+- **Umsetzung (Platzierung abgelöst, siehe oben):** Passmarken liegen in ohnehin freien Flächen (Kopfbereich links unten und rechts oben,
   Bestätigungszeile links und rechts); das Informationsfeld behält seine 100 mm. Gedruckte Meldungen tragen den
   QR-Code im Kopfbereich unter der rechten oberen Marke. Beim Einlesen gilt ein Blatt mit Passmarken ohne QR-Code als
   Leerformular; dessen Lage wird über den fett gedruckten Titel bestimmt. Steht im QR-Bereich Tinte (Meldung mit

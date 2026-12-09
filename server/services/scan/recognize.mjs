@@ -1,8 +1,8 @@
 // server/services/scan/recognize.mjs
 //
 // Auswertung einer eingescannten Seite:
-//   1. Passmarken in den Bildecken finden
-//   2. QR-Code neben einer der Marken suchen: gefunden = gedruckte Meldung (die Marke daneben ist „rechts oben“ →
+//   1. Passmarken (Winkel auf den Rahmenecken) in den Bildecken finden
+//   2. QR-Code nahe einer der Ecken suchen: gefunden = gedruckte Meldung (die Ecke daneben ist „links oben“ →
 //      Lage 0/90/180/270°). Kein QR-Code = Leerformular: Lage über den gedruckten Titel bestimmen
 //   3. Gespeichertes Layout des Blatts laden (Feldpositionen) und Homographie Layout → Bild berechnen
 //   4. Ankreuzfelder auswerten, Textfelder auf Handschrift prüfen und als entzerrte Ausschnitte liefern
@@ -25,9 +25,9 @@ const BOX_INSET = 0.24;
 export const INK_MIN_PIXELS = 100;
 const TEXT_INSET_CSS = 5;
 
-// QR-Code liegt höchstens ca. 25 mm von der rechten oberen Marke entfernt (aktuell darunter, bei älteren
-// Ausdrucken links daneben) – gesucht wird in einem Quadrat dieser Größe um jede Marke.
-const QR_SEARCH_MM = 30;
+// QR-Code liegt im Kopfbereich links unter dem Titel, höchstens ca. 40 mm von der linken oberen Rahmenecke
+// entfernt – gesucht wird in einem Quadrat dieser halben Kantenlänge um jede Ecke.
+const QR_SEARCH_MM = 45;
 // Leerformular: Lage über den Tintenanteil im Titel „MELDUNG/INFORMATION“ (fett gedruckt)
 const TITLE_MIN_RATIO = 0.12;
 // Leerformular: Tinte im QR-Bereich = Meldung mit unlesbarem QR-Code (nicht als Leerformular behandeln)
@@ -52,7 +52,7 @@ function readQrAround(img, [cx, cy], mmPx) {
   return code?.data ?? null;
 }
 
-/** Lage über den QR-Code: Bildecke mit QR-Code = logisch „rechts oben“ */
+/** Lage über den QR-Code: Bildecke mit QR-Code = logisch „links oben“ */
 function findQr(img, marks) {
   const mmPx = (marks.size || 0) / SCAN_MARK_MM || Math.min(img.w, img.h) / 210;
   for (const [i, corner] of IMAGE_CORNERS.entries()) {
@@ -60,7 +60,7 @@ function findQr(img, marks) {
     if (!text) continue;
     const payload = parseScanPayload(text);
     if (!payload) throw fail("QR-Code gehört nicht zu einem ESAS-Meldezettel", "FOREIGN_QR");
-    const rotation = (i - 1 + 4) % 4; // logisch tr (Index 1) liegt an Bildecke i
+    const rotation = i; // logisch tl (Index 0) liegt an Bildecke i
     return { payload, rotation };
   }
   return null;

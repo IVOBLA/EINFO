@@ -188,3 +188,13 @@ test("Unbekanntes Blatt und Seite ohne Passmarken werden verständlich abgelehnt
   const blankPage = encodePng({ w: 800, h: 1100, data: new Uint8Array(800 * 1100).fill(255) });
   await assert.rejects(recognizeScan(blankPage, { loadLayout: async () => null }), { code: "NO_MARKS" });
 });
+
+test("Blatt ohne Passmarken: der dünne Formularrahmen gilt nicht als Winkel", skip, async (t) => {
+  if (skip.skip) return t.skip(skip.skip);
+  const page = await browser.newPage();
+  await page.setViewport({ width: PRINT_CONTENT_WIDTH_PX, height: 1077, deviceScaleFactor: 1 });
+  await page.setContent(sheetHtml({ infoTyp: "Auftrag", information: "Text" }, "S2", 5, null), { waitUntil: "load" });
+  const png = await photograph(page);
+  await page.close();
+  await assert.rejects(recognizeScan(png, { loadLayout: async () => null }), { code: "NO_MARKS" });
+});

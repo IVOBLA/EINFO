@@ -64,6 +64,8 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
 * KI, Simulation und experimentelle Szenariopakete (zurückgestellt).
 
 
+- 09.12.2026: Meldezettel-Scan: Passmarken als Winkel auf den Rahmenecken (Erkennung über Dicken-Filter, Bezugspunkt äußere Winkelspitze), QR-Code links im Kopfbereich, Scan-Layout-Version 2.
+
 - 08.12.2026: Chatbot-Health-Check von Modellabfragen getrennt; Live-Diktat-Abbruch während Initialisierung abgesichert; Scan-Fehlerhilfe ergänzt.
 
 - 08.12.2026: Deployment-Regression `ERR_MODULE_NOT_FOUND` im geschützten Datenbank-Installer behoben: KI-Embedding-Auflösung aus dem DB-Umgebungsmodul ausgelagert; tatsächlichen Staging-Einstiegspunkt und Restore-Worker ohne KI-Modul getestet.
