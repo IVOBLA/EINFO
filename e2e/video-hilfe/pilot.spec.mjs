@@ -2,10 +2,28 @@ import { test, expect } from "@playwright/test";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { performance } from "node:perf_hooks";
+import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { operationalOptions, cardOptions, listAufgaben, aufgabenKarte } from "../support/helpers.mjs";
+import { asRole, operationalOptions, cardOptions, listAufgaben, aufgabenKarte } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
 import { BASE_URL, expectInOverview, listProtocols } from "../support/helpers.mjs";
+
+// Start the fictitious workspace before recording (no administrator or lifecycle setup
+// in the footage). This uses the same regular lifecycle entry point as functional acceptance.
+test.beforeEach(async ({ browser }) => {
+  const lt = await asRole(browser, "LTSTB");
+  try {
+    const status = await lt.api.get("/api/operational/status");
+    expect(status.ok(), await status.text()).toBe(true);
+    if ((await status.json()).active === true) return;
+    const started = await lt.api.post("/api/protocol/stab/hochfahren", {
+      headers: { "X-EINFO-Operational-Scope": status.headers()["x-einfo-operational-scope"],
+        "X-EINFO-Lifecycle-Request": randomUUID() },
+      data: { einsatztitel: "Videohilfe – fiktive Stabsübung", dienststelle: "Übungsstab", exercise: true },
+    });
+    expect(started.ok(), await started.text()).toBe(true);
+  } finally { await lt.close(); }
+});
 
 const SIZE = { width: 1920, height: 1080 };
 const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
@@ -335,7 +353,7 @@ test("08 – Aufgabenboard",async({browser},ti)=>{
     await loginAs(api,"S4");
     const title="Übung: Sandsäcke bereitstellen";
     await step("Im Aufgabenboard arbeitet jedes Sachgebiet mit seinen eigenen Aufträgen. Neu, In Bearbeitung und Erledigt zeigen den Fortschritt.",async()=>{
-      await page.goto("/aufgaben"); await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
+      await page.goto("/aufgaben"); await page.reload(); await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
     });
     await step("Plus Neu öffnet den Auftrag. Tragen Sie einen kurzen Titel, den Typ und eine aussagekräftige Notiz mit Rückmeldezeit ein.",async()=>{
       await click(page.getByRole("button",{name:"+ Neu",exact:true}));
@@ -368,7 +386,7 @@ test("08 – Aufgabenboard",async({browser},ti)=>{
 test("09 – Karte und Einsatzposition",async({browser},ti)=>{
   await record(browser,ti,"09-lagekarte",async(page,api,step)=>{
     await loginAs(api,"S2");
-    await createCard(api,"Übung Kartenpunkt","area",{ort:"Feldkirchen in Kärnten",lat:46.72,lon:14.09});
+    await createCard(api,"Übung Kartenpunkt","area",{ort:"Feldkirchen in Kärnten",lat:46.72,lng:14.09});
     await step("Die Lagekarte im Kopfbereich öffnet die zentrale Karte in einem neuen Tab. Sie zeigt Einsatzstellen, Abschnitte und Fahrzeuge. In der isolierten Übung zeigen wir die lokale Kartenansicht einer Kachel.",async()=>{
       await board(page); await page.getByRole("button",{name:"Lagekarte",exact:true}).hover();
     });
@@ -402,16 +420,16 @@ test("10 – Wetterinformationen und Pegel",async({browser},ti)=>{
       await page.getByRole("button",{name:"Lagekarte",exact:true}).hover();
     });
     await step("Im Einsatztagebuch können berechtigte Rollen Wetter- und Pegellage übernehmen. Beurteilen Sie die Daten und halten Sie Entscheidungen und Maßnahmen fest.",async()=>{
-      // S2 kann Protokolle sehen, ggf. ist ETB nur lesend verfügbar.
-      await page.goto("/#/protokolle");
-      await expect(page.getByRole("heading",{name:"Protokolle",exact:true})).toBeVisible();
+      await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
+      await page.goto("/#/protokolle"); await page.reload();
+      await expect(page.getByRole("button",{name:"ETB öffnen"})).toBeVisible();
     });
   });
 });
 
 test("11 – Geschäftsbuch und Einsatztagebuch",async({browser},ti)=>{
   await record(browser,ti,"11-protokolle",async(page,api,step)=>{
-    await loginAs(api,"MS");
+    await loginAs(api,"LTSTB");
     await step("Protokolle stellt Geschäftsbuch, Einsatztagebuch und Journale für berechtigte Stabsstellen bereit. Die Liste zeigt Status und Zeitraum der Dateien.",async()=>{
       await page.goto("/#/protokolle"); await expect(page.getByRole("heading",{name:"Protokolle",exact:true})).toBeVisible();
       await expect(page.getByRole("heading",{name:"Einsatztagebuch (ETB)"})).toBeVisible();
@@ -518,6 +536,7 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
     });
     await step("S2 führt die Lageübersicht. Ein Abschnitt und ein Bereitstellungsraum bündeln Einsatzstellen und Kräfte. Die Stab-Ansicht reduziert die sichtbaren Kacheln auf diese Führungsebenen.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"S2");
+      await page.reload();
       await createCard(api,"Übung Hochwasser Abschnitt","section");
       await createCard(api,"Übung neuer Bereitstellungsraum","area");
       await board(page);
@@ -528,7 +547,7 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
       const entry=(await listProtocols(api)).find(x=>x.information==="ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
       expect(entry).toBeTruthy();
-      await page.goto("/#/protokoll/edit/"+entry.nr);
+      await page.goto("/#/protokoll/edit/"+entry.nr); await page.reload();
       await expect(page.getByRole("button",{name:"Speichern",exact:true})).toBeEnabled();
       await fill(page.locator('input[name="m_massnahme_0"]'),title);
       await fill(page.locator('input[name="m_verantwortlich_0"]'),"S4");
@@ -537,15 +556,17 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
     });
     await step("S4 arbeitet die Materialanforderung im eigenen Aufgabenboard ab. Die Karte dokumentiert den Arbeitsfortschritt; nach Abschluss meldet S4 das Ergebnis zurück.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"S4");
-      await page.goto("/aufgaben"); await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
+      await page.goto("/aufgaben"); await page.reload(); await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
       const k=aufgabenKarte(page,title);
       await expect(k).toBeVisible(); await k.hover(); await click(k.getByTitle("Status weiter"));
       await expect(page.locator('section[id="In Bearbeitung"]').getByText(title,{exact:true})).toBeVisible();
     });
-    await step("Die Meldestelle verfolgt offene Rückmeldungen. Das Geschäftsbuch und das Einsatztagebuch dokumentieren Informationen, Entscheidungen und Maßnahmen. Damit schließt sich der Führungskreislauf.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"MS");
-      await page.goto("/#/protokolle");
-      await expect(page.getByRole("heading",{name:"Protokolle",exact:true})).toBeVisible();
+    await step("Der Leiter des Stabes öffnet die Protokolle. Das Geschäftsbuch und das Einsatztagebuch dokumentieren Informationen, Entscheidungen und Maßnahmen. Damit schließt sich der Führungskreislauf.",async()=>{
+      await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
+      await page.goto("/#/protokolle"); await page.reload();
+      await expect(page.getByRole("button",{name:"ETB öffnen"})).toBeVisible();
+      await click(page.getByRole("button",{name:"ETB öffnen"}));
+      await expect(page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"})).toBeVisible();
     });
   });
 });
