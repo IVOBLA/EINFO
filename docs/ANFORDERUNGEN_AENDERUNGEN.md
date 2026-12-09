@@ -19,6 +19,16 @@ Datenmodell).
 
 ## 09.12.2026
 
+### „Ins ETB übernehmen“ übernimmt die Daten
+
+- **Vorher:** Der Button öffnete einen leeren ETB-Eintrag mit Verweis auf die GZ; Information und Grund waren
+  eigenständig zu erfassen, der Betreff wurde bewusst nicht kopiert.
+- **Vorgabe:** Beim Button „Ins ETB übernehmen“ müssen die Daten übernommen werden.
+- **Umsetzung:** Der neue ETB-Eintrag ist vorbefüllt – aus einer Meldung mit Richtung, Absender/Empfänger, Betreff
+  und Information sowie Datum/Uhrzeit als Ereigniszeit, aus einer Einsatzstelle mit Typ, Titel, Adresse und Notiz.
+  Der Verweis (GZ bzw. Einsatzstelle) bleibt; alle Angaben sind vor dem Speichern änderbar, nach dem Speichern wird
+  nicht erneut vorbefüllt.
+
 ### Meldezettel-Scan: QR-Code rechts unten
 
 - **Vorgabe:** Der QR-Code gedruckter Meldungen muss rechts unten stehen (Beispiel des Anwenders: in der

@@ -1,4 +1,5 @@
 import EtbTransferButton from "./EtbTransferButton.jsx";
+import { incidentEtbPrefill } from "../utils/etbPrefill.js";
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useIncidentMail } from "../hooks/useIncidentMail";
 import { normalizeLatLng, openIncidentPrintWindow } from "../utils/incidentPrint";
@@ -466,7 +467,7 @@ type="button"
         <div className="flex items-center justify-between mb-3 gap-2">
           <h2 className="text-lg md:text-xl font-bold">Einsatz-Info</h2>
           <div className="flex flex-wrap items-center gap-2">
-            {info?.id&&<EtbTransferButton reference={{incidentId:String(info.id),label:"Einsatzstelle "+(info.humanId||info.id)}} />}
+            {info?.id&&<EtbTransferButton reference={{incidentId:String(info.id),label:"Einsatzstelle "+(info.humanId||info.id),prefill:incidentEtbPrefill(info)}} />}
             <button
               type="button"
               className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"

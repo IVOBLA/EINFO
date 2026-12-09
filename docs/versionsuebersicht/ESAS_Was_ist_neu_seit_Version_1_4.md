@@ -161,6 +161,9 @@ praktischer Auswirkung.
 * *Neu:* **Einsatztagebuch (ETB, S3)** als eigenständige Chronologie mit eigenem Nummernkreis je Ereignis: Einträge
   erfassen und bearbeiten (Verlauf bleibt nachvollziehbar), Anhänge (bis 20 Dateien/200 MB je Upload, abgelegt im
   Ordner `ETB` der Dateiablage), Spracheingabe und Textbausteine, deutscher Kalender.
+* *Geändert:* **Ins ETB übernehmen** (Meldung, Einsatz-Info) befüllt den neuen ETB-Eintrag mit den Angaben der
+  Meldung (Richtung, Absender/Empfänger, Betreff und Information, Datum/Uhrzeit) bzw. der Einsatzstelle (Typ, Titel,
+  Adresse, Notiz); vor dem Speichern änderbar.
 * *Neu:* **Vorschlagseingang:** Ereignisse aus Meldungen, Einsatzstellen, Aufgaben, Wetter und Pegel erscheinen je
   nach Regelwerk als Vorschlag. S3 übernimmt, ergänzt oder verwirft mit **Nicht relevant**.
 * *Neu:* Im ETB-Regelwerk sind Einsatzstellen nach **Kachelart** getrennt einstellbar (Einsatz, Abschnitt, Freier
