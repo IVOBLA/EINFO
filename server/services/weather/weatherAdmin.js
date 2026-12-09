@@ -14,7 +14,7 @@
 import {
   readWeatherSettings, updateWeatherSettings, normalizeWeatherConfig, weatherDefaults, weatherConfigFile,
 } from "./weatherConfig.js";
-import { listMunicipalityNames, municipalitiesExtent } from "./weatherAreas.js";
+import { gridIndicesInMunicipalities, listMunicipalityNames, municipalitiesExtent } from "./weatherAreas.js";
 import { makeGrid } from "./weatherGrid.js";
 import { providerOptions } from "./providers/index.js"; // Wetter: Anbieter je Aufgabe
 
@@ -39,12 +39,18 @@ function areaView(area) {
 }
 
 /** Aktueller Stand für das Panel (inkl. Gemeindeliste, falls PostGIS verfügbar). */
-export async function getAreaAdmin({ listNames = listMunicipalityNames } = {}) {
+export async function getAreaAdmin({ listNames = listMunicipalityNames, clip = gridIndicesInMunicipalities } = {}) {
   const {custom:user,defaults}=await readWeatherSettings();
   const cfg=normalizeWeatherConfig(user,defaults);
   const d=weatherDefaults(defaults);
+  const area = areaView(cfg.area);
+  // Gebiet über Gemeinden: tatsächliche Anzahl (nur Zellen über den Gemeinden + Rand), sonst Rechteck
+  if (area.gemeindenFilter.length) {
+    const keep = await clip(makeGrid(cfg.area.bbox, cfg.area.gridSpacingKm), cfg.area.gemeindenFilter, cfg.area.marginKm);
+    if (keep?.length) area.gridPoints = keep.length;
+  }
   return {
-    area: areaView(cfg.area),
+    area,
     defaults: { name: d.area.name, bbox: d.area.bbox, gridSpacingKm: d.area.gridSpacingKm, marginKm: d.area.marginKm },
     custom: isObj(user.area) && AREA_KEYS.some((k) => user.area[k] !== undefined),
     municipalities: await listNames(), // null = PostGIS/Gemeindegrenzen nicht verfügbar

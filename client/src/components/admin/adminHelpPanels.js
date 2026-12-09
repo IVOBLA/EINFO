@@ -518,7 +518,7 @@ const P = {
   weatherarea: {
     title: "Wetter-Gebiet",
     zweck: "Legt das Gebiet fest, für das Wetterdaten (Warnungen, Messwerte, Nowcast, Prognose, Gebietsniederschlag) abgerufen werden.",
-    funktion: "Das Gebiet wird aus Gemeinden (mit Rand) oder als Rechteck gebildet und in ein Raster von Abfragepunkten zerlegt. Die Vorschau zeigt die Anzahl der Punkte.",
+    funktion: "Das Gebiet wird aus Gemeinden (mit Rand) oder als Rechteck gebildet und in ein Raster von Abfragepunkten zerlegt. Über Gemeinden werden nur Rasterzellen abgerufen und angezeigt, die über den gewählten Gemeinden (plus Rand) liegen – nicht das ganze umgebende Rechteck. Gemeindenamen werden unabhängig von der Schreibweise („Sankt Urban“/„St. Urban“) zugeordnet. Die Vorschau zeigt die Anzahl der Punkte.",
     voraussetzungen: "Für die Gemeindeauswahl muss die Geo-Datenbank verfügbar sein. " + ADMIN_ONLY,
     einrichtung: "Bezeichnung, Modus, Gemeinden/Rechteck, Rand und Rasterweite festlegen. " + SAVE_FLOW,
     auswirkungen: "Mehr Rasterpunkte = genauere Daten, aber mehr Anfragen an den Wetterdienst.",

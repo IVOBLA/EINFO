@@ -1,6 +1,6 @@
 // client/src/components/WeatherAdminPanel.jsx
 // Adminpanel (Karte & Geodaten): Gebiet für das Wetter (GeoSphere Austria) festlegen.
-//   - über Gemeinden (PostGIS einfo.municipalities): Rechteck = Gemeinden + Rand, Warnungen nur für diese Gemeinden
+//   - über Gemeinden (PostGIS einfo.municipalities): Raster nur über den Gemeinden + Rand, Warnungen nur für diese Gemeinden
 //   - oder als Rechteck [West, Süd, Ost, Nord] (ohne PostGIS möglich)
 // Gespeichert in Config-Datenbank (Modul weather) (Abschnitt "area"); der Wetterdienst lädt danach sofort neu.
 import React, { useEffect, useMemo, useState } from "react";
@@ -154,7 +154,7 @@ export default function WeatherAdminPanel({ locked = false }) {
               <span className="w-40">Rand um die Gemeinden</span>
               <input data-help="weatherarea.margin" type="number" className="w-20 rounded border px-2 py-1" min={info.limits.marginKm[0]} max={info.limits.marginKm[1]} step="0.5"
                 value={draft.marginKm} disabled={locked} onChange={(e) => set({ marginKm: e.target.value })} />
-              <span className="text-xs text-gray-500">km – Raster und Einzugsgebiete reichen über die Grenze; Warnungen nur für die gewählten Gemeinden</span>
+              <span className="text-xs text-gray-500">km – Raster und Einzugsgebiete reichen so weit über die Gemeindegrenzen; Warnungen nur für die gewählten Gemeinden</span>
             </label>
           </div>
         )}
@@ -182,7 +182,9 @@ export default function WeatherAdminPanel({ locked = false }) {
           <input data-help="weatherarea.grid" type="number" className="w-20 rounded border px-2 py-1" min={info.limits.gridSpacingKm[0]} max={info.limits.gridSpacingKm[1]} step="0.5"
             value={draft.gridSpacingKm} disabled={locked} onChange={(e) => set({ gridSpacingKm: e.target.value })} />
           <span className="text-xs text-gray-500">
-            km{preview !== null && <> · ergibt {preview} Rasterpunkte</>}
+            km{preview !== null && (draft.mode === "gemeinden"
+              ? <> · höchstens {preview} Rasterpunkte (nur Zellen über den Gemeinden + Rand)</>
+              : <> · ergibt {preview} Rasterpunkte</>)}
             {tooMany && <span className="text-red-700"> – zu viele (höchstens {info.limits.maxGridPoints})</span>}
             {" "}· feineres Raster = mehr Abrufe bei GeoSphere
           </span>

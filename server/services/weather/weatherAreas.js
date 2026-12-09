@@ -10,6 +10,56 @@ import { geoPool } from "../../db/runtime.mjs";
 
 export function initWeatherAreas() {}
 
+/**
+ * Vergleichsschlüssel für Gemeindenamen. Die Gemeindeliste (OSM) und die Warnantwort von GeoSphere schreiben Namen
+ * unterschiedlich: „Sankt Urban“ ↔ „St. Urban“, „St.Veit“, Bindestriche, mehrfache Leerzeichen.
+ */
+export function gemeindeNameKey(name) {
+  return String(name ?? "")
+    .toLowerCase()
+    .normalize("NFC")
+    .replace(/\bsankt\b/g, "st")
+    .replace(/\bst(?:\.\s*|\s+)/g, "st ")
+    .replace(/[.\-–/]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** true, wenn einer der Namen in der Gemeindeauswahl steht (leere Auswahl = alle). */
+export function matchesGemeindenFilter(filter, ...names) {
+  if (!Array.isArray(filter) || !filter.length) return true;
+  const keys = new Set(filter.map(gemeindeNameKey));
+  return names.some((n) => n && keys.has(gemeindeNameKey(n)));
+}
+
+/**
+ * Raster auf die gewählten Gemeinden zuschneiden: behalten werden Zellen, deren Fläche die Gemeinden (erweitert um
+ * marginKm) berührt. Ohne PostGIS/Gemeindetabelle bleibt das volle Rechteck (null).
+ * Rückgabe: Indizes der behaltenen Rasterpunkte oder null.
+ */
+export async function gridIndicesInMunicipalities(grid, names, marginKm = 0, { pool = geoPool } = {}) {
+  try {
+    const p = pool;
+    if (!names?.length || !grid?.points?.length || !(await tableExists(p, "einfo.municipalities"))) return null;
+    const r = await p.query(
+      `WITH sel AS (
+         SELECT ST_Union(geom) AS g FROM einfo.municipalities WHERE lower(name) = ANY($2::text[])),
+       cell AS (
+         SELECT x.i, ST_MakeEnvelope(x.lon - $3, x.lat - $4, x.lon + $3, x.lat + $4, 4326) AS g
+           FROM json_to_recordset($1::json) AS x(i int, lon float8, lat float8))
+       SELECT cell.i FROM cell, sel
+        WHERE sel.g IS NOT NULL AND ST_DWithin(cell.g::geography, sel.g::geography, $5)
+        ORDER BY cell.i`,
+      [JSON.stringify(grid.points.map((x, i) => ({ i, lon: x.lon, lat: x.lat }))),
+        names.map((n) => String(n).toLowerCase()), grid.dLon / 2, grid.dLat / 2, Math.max(0, Number(marginKm) || 0) * 1000]
+    );
+    return r.rows.map((x) => Number(x.i));
+  } catch (err) {
+    console.warn("[weather] Raster nicht auf Gemeinden zuschneidbar:", err.message);
+    return null;
+  }
+}
+
 
 async function tableExists(p, name) {
   const r = await p.query("SELECT to_regclass($1) IS NOT NULL AS ok", [name]);

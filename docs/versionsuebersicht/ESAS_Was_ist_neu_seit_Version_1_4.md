@@ -181,6 +181,9 @@ praktischer Auswirkung.
   lösen einmal einen Ton aus.
 * *Neu:* **Wetter an der Einsatzstelle** in der Einsatz-Info (aktuell, nächste 3 h, nächste 48 h).
 * *Neu:* Wetterebenen in der Lagekarte: Warnungen, Wetter-Raster, Messstationen (TAWES).
+* *Behoben:* Ist das Wetter-Gebiet über Gemeinden festgelegt, deckt das Wetter-Raster nur noch die gewählten
+  Gemeinden (plus Rand) ab statt des ganzen umgebenden Rechtecks. Gemeinden wie „Sankt Urban“ (Gemeindeliste) und
+  „St. Urban“ (GeoSphere) werden richtig zugeordnet – sie erscheinen in der Karte und erhalten ihre Warnungen.
 * *Neu:* **Pegel** an Flüssen und Seen mit Abfluss in m³/s, Trend und Wasserführung (HQ1–HQ100) in Lagekarte und
   KI.
 * *Neu:* Datenquellen für Wetter und Pegel sind umschaltbar (anderes Bundesland, anderer Dienst); Standard ist
