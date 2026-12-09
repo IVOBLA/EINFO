@@ -327,6 +327,10 @@ praktischer Auswirkung.
 ## 18. KI und Chatbot
 
 - Zusammenhängende Gespräche: Folgefragen können auf vorherige Fragen und Antworten im selben Chat Bezug nehmen. Mit „Neuer Chat“ wird der Gesprächskontext zurückgesetzt.
+* *Geändert:* Der Fragen-Chat der KI-Situationsanalyse ist als Dialog aufgebaut (Frage, Antwort, Frage, Antwort,
+  darunter die Eingabe für die nächste Frage); die Schaltflächen „Hilfreich“/„Nicht hilfreich“ gibt es im Chat nicht
+  mehr (bei den Handlungsvorschlägen bleiben sie). Die runden Schaltflächen am rechten Rand verdecken das Panel nicht
+  mehr.
 
 * *Neu:* Besseres Sprachmodell für den Chat, optionale Websuche mit vorrangigen Quellen (nur Chat, nicht
   Simulation); hilfreiche Webinhalte können in die Wissensbasis übernommen werden.

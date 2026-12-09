@@ -64,6 +64,8 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
 * KI, Simulation und experimentelle Szenariopakete (zurückgestellt).
 
 
+- 09.12.2026: Wetter-Gebiet über Gemeinden: Raster per PostGIS auf die gewählten Gemeinden + Rand zugeschnitten (Rasterzellen, die das gepufferte Gebiet berühren); Gemeindenamen-Abgleich OSM ↔ GeoSphere über normalisierten Schlüssel (Sankt/St.); Rand ist Teil des Geo-Schlüssels (Neuaufbau bei Änderung); Messwerte bei geändertem Raster verworfen.
+
 - 09.12.2026: Meldezettel-Scan: Passmarken als Winkel auf den Rahmenecken (Erkennung über Dicken-Filter, Bezugspunkt äußere Winkelspitze), QR-Code links im Kopfbereich, Scan-Layout-Version 2.
 
 - 08.12.2026: Chatbot-Health-Check von Modellabfragen getrennt; Live-Diktat-Abbruch während Initialisierung abgesichert; Scan-Fehlerhilfe ergänzt.
