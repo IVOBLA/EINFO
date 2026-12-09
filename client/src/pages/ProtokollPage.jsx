@@ -10,6 +10,7 @@ import SimulationActiveIcon from "../components/SimulationActiveIcon.jsx";
 import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
 import ScanReferencePanel from "../components/scan/ScanReferencePanel.jsx";
 import { getScanItem, completeScan, retryScanAi } from "../utils/scanApi.js";
+import { printPdf } from "../utils/pdfPrint.js";
 
 // Meldezettel-Scan: Feldschlüssel des Scans ↔ Formularfeld (für KI-Vorschläge)
 function scanFieldValue(form, key) {
@@ -1174,7 +1175,6 @@ export default function ProtokollPage({
   // ➕ Serverdruck
   const [printing, setPrinting] = useState(false);
   const [printingKind, setPrintingKind] = useState(null);
-  const printFrameRef = useRef(null);
 
   // Standard (multi-copy) print: only for MS after Erledigt (DuMeBest=true), or for non-MS via single-copy flow
   const isLtStb = userRoleIds.has("LTSTB") || userRoleIds.has("LTSTBSTV");
@@ -1202,32 +1202,18 @@ export default function ProtokollPage({
     return base;
   }
 
-// NEU in ProtokollPage_neu.jsx (alte Logik aus ProtokollPage.jsx)
+// Druck der vom Server erzeugten PDF (Firefox: neuer Tab, sonst unsichtbarer Rahmen – siehe utils/pdfPrint.js)
 const startPdfPrint = (fileUrl) => {
-  const src = `${fileUrl}#toolbar=0&navpanes=0&scrollbar=0`;
-  let iframe = printFrameRef.current;
-  if (!iframe) {
-    iframe = document.createElement("iframe");
-    iframe.style.position = "fixed";
-    iframe.style.width = "0";
-    iframe.style.height = "0";
-    iframe.style.border = "0";
-    iframe.style.visibility = "hidden";
-    document.body.appendChild(iframe);
-    printFrameRef.current = iframe;
-  }
-  iframe.onload = () => {
-    try {
-      setTimeout(() => {
-        iframe.contentWindow?.focus();
-        iframe.contentWindow?.print();
-      }, 100);
-    } catch {
-      const w = window.open(src, "_blank", "noopener,noreferrer");
-      w?.focus();
-    }
-  };
-  iframe.src = src;
+  const how = printPdf(fileUrl);
+  if (how === "tab") showToast?.("info", "PDF in neuem Tab geöffnet – dort drucken (Druck-Symbol oder Strg+P).", 6000);
+  if (how === "blocked") showToast?.("error", "Neuer Tab wurde blockiert – bitte Pop-ups für ESAS erlauben und erneut drucken.", 8000);
+  return how;
+};
+
+// Erfolgsmeldung nur, wenn der Druckdialog tatsächlich direkt geöffnet wurde.
+// Bei "tab" (Firefox) bzw. "blocked" bleibt der Hinweis von startPdfPrint sichtbar.
+const toastPrintStarted = (how, text) => {
+  if (how === "iframe") showToast?.("success", text);
 };
 
   const handlePrint = async () => {
@@ -1281,10 +1267,10 @@ const startPdfPrint = (fileUrl) => {
       if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
 
       // 4) PDF laden und einmal drucken
-      await startPdfPrint(r.fileUrl);
+      const how = startPdfPrint(r.fileUrl);
 
       const pages = Number(r?.pages) || recipients.length;
-      showToast?.("success", `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
+      toastPrintStarted(how, `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
 
       // Refetch serverItem so printCount is current and "Erledigt" can be enabled
       try {
@@ -1328,9 +1314,9 @@ const startPdfPrint = (fileUrl) => {
         body: JSON.stringify({ recipients: [""], data: blankItem }),
       }).then((res) => res.json());
       if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
-      await startPdfPrint(r.fileUrl);
+      const how = startPdfPrint(r.fileUrl);
       const pages = Number(r?.pages) || 1;
-      showToast?.("success", `Leeres Formular – Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
+      toastPrintStarted(how, `Leeres Formular – Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
     } catch (e) {
       showToast?.("error", `Leeres Formular konnte nicht gedruckt werden: ${e.message || e}`);
     } finally {
@@ -1359,9 +1345,9 @@ const startPdfPrint = (fileUrl) => {
     }).then((res) => res.json());
 
     if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
-    await startPdfPrint(r.fileUrl);
+    const how = startPdfPrint(r.fileUrl);
     const pages = Number(r?.pages) || recipients.length;
-    showToast?.("success", `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
+    toastPrintStarted(how, `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
     return true;
   };
 
@@ -1403,8 +1389,8 @@ const startPdfPrint = (fileUrl) => {
       }).then((res) => res.json());
 
       if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
-      await startPdfPrint(r.fileUrl);
-      showToast?.("success", "Druck gestartet (1 Kopie)");
+      const how = startPdfPrint(r.fileUrl);
+      toastPrintStarted(how, "Druck gestartet (1 Kopie)");
 
       try {
         const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then(readScopedProtocol);
