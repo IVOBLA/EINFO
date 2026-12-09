@@ -150,12 +150,17 @@ test("Meldungsergänzung: nur der separate Ausschnitt wird zur KI weitergereicht
   const entry = { information: "Gedruckter Text", rueckmeldung1: "Vorhandene Rückmeldung" };
   const result = buildScanPrefill(recognition, entry);
   assert.deepEqual(result.handwritten, ["informationAddition"]);
-  assert.ok(result.warnings.some(w => w.includes("Rückmeldung 1")));
+  assert.ok(result.warnings.some(w => w.includes("im Feld Information/Auftrag ergänzen")));
   assert.equal(result.prefill.information, undefined);
   assert.equal(entry.information, "Gedruckter Text");
   assert.equal(entry.rueckmeldung1, "Vorhandene Rückmeldung");
 });
 
+test("Ein beim Druck und in der aktuellen Meldung leerer Kanal erhält einen eigenen Vorschlag",()=>{
+  const rec={payload:{kind:"entry",nr:1},fields:{kanal:{type:"text",label:"Kanal",empty:true,ink:true}}};
+  assert.deepEqual(buildScanPrefill(rec,{uebermittlungsart:{kanalNr:""}}).handwritten,["kanal"]);
+  assert.deepEqual(buildScanPrefill(rec,{uebermittlungsart:{kanalNr:"Funk"}}).handwritten,[]);
+});
 test("Drucktext und Handschrift: gemessene Grenze und ältere Ausdrucke", async () => {
   const { informationAddition, CROP_SCALE } = await import("../services/scan/recognize.mjs");
   const { decodeImage } = await import("../services/scan/imageOps.mjs");
@@ -339,6 +344,9 @@ test("Gedruckter Meldezettel ist an Meldungs-ID gebunden, nicht nur an NR", asyn
   const accepted = await scan();
   assert.equal(accepted.status, "ready");
   assert.equal(accepted.prefill.nr, 17);
+  assert.equal((await service.entryForEdit(accepted.id)).entryId, "new-entry");
+  await inbox.update(accepted.id, item=>({...item,savedNr:17}));
+  await assert.rejects(service.entryForEdit(accepted.id),{status:409});
 });
 
 test("Layout-Ablage: gleichzeitiges Speichern des Leerformular-Layouts kollidiert nicht", async () => {

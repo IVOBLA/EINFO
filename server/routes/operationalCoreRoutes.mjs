@@ -14,7 +14,7 @@ import {createOperationalLifecycleRoutes} from "./operationalLifecycleRoutes.mjs
 // all Core HTTP routes. Keep this router unmounted until the remaining Core
 // consumers (Meldestelle, lifecycle, ETB, workers) are switched together;
 // mounting a subset over the old JSON writers would split authority.
-export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,onChatbotCommitted=onCommitted}){
+export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,getEditScan,onChatbotCommitted=onCommitted}){
   const router=protectAsyncHandlers(express.Router());
   const fetcher=createOperationalFetcher({domain});
   const worker=(req,res,next)=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)?
@@ -57,6 +57,6 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     canManageStab:permissions.canManageStab,loadTemplates,loadEtbPolicy,defaultStab,onCommitted}));
   router.use("/protocol",createOperationalProtocolRoutes({domain,requireAuth:permissions.requireAuth,
     requireJournalPermission:permissions.requireJournalPermission,canEditProtocol:permissions.canEditProtocol,
-    canEditTaskBoard:permissions.canEditTaskBoard,isPrimaryOnline:permissions.isPrimaryOnline,getDefaultDueMinutes,onCommitted}));
+    canEditTaskBoard:permissions.canEditTaskBoard,isPrimaryOnline:permissions.isPrimaryOnline,getDefaultDueMinutes,getEditScan,onCommitted}));
   return Object.freeze({domain,router});
 }

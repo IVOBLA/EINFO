@@ -140,7 +140,7 @@ export function createScanService({
       }
       const item = await inbox.create({
         ...base, status: "ready", kind: rec.payload.kind, nr: rec.payload.nr, sheetId: rec.payload.sheetId,
-        recipient: rec.layout.recipient || "", rotation: rec.rotation, prefill, handwritten, warnings, fields,
+        entryId: entry ? String(entry.id) : null, recipient: rec.layout.recipient || "", rotation: rec.rotation, prefill, handwritten, warnings, fields,
       }, images);
       if (handwritten.length && await aiEnabled()) await runAi(item.id);
       return item;
@@ -234,6 +234,16 @@ export function createScanService({
     return withAiState(item);
   }
 
+  // Ein Scan darf nur die Meldung ergänzen, deren Blatt-ID bereits beim
+  // Einlesen geprüft wurde. Auch noch offene Scans aus älteren Versionen prüfen.
+  async function entryForEdit(id) {
+    const item = await get(id);
+    if (item.status !== "ready" || item.kind !== "entry" || item.savedNr) throw fail("Scan ist nicht für Ergänzungen verfügbar", 409);
+    const entryId = item.entryId || (await layoutStore.load(item.sheetId))?.entryId;
+    if (!entryId) throw fail("Scan kann nicht eindeutig einer Meldung zugeordnet werden", 409);
+    return { ...item, entryId };
+  }
+
   /** KI-Auswertung (erneut) starten – z. B. nach Neustart oder wenn der KI-Rechner nicht erreichbar war */
   async function retryAi(id) {
     const item = await get(id);
@@ -299,5 +309,5 @@ export function createScanService({
     return { ok: true, durationMs: Date.now() - startedAt, capabilities, status };
   }
 
-  return Object.freeze({ config, startScan, upload, processPage, list, get, image, discard, complete, testScanner, retryAi, inbox });
+  return Object.freeze({ config, startScan, upload, processPage, list, get, entryForEdit, image, discard, complete, testScanner, retryAi, inbox });
 }

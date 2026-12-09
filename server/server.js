@@ -1099,7 +1099,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
       canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
       canManageStab:async req=>(await stabRoleCheck(req)).ok,
     },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),
-    loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,onCommitted:onCoreCommitted
+    loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
   });
   app.use("/api",router);
   // Do not let an unmatched command reach a legacy board/task/protocol
