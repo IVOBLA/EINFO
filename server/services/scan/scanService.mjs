@@ -8,10 +8,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createEsclClient } from "./escl.mjs";
-import { recognizeScan } from "./recognize.mjs";
+import { recognizeInWorker, pdfPagesInWorker, previewInWorker, MAX_SCAN_JOBS, scanBusyError } from "./scanWork.mjs";
 import { cropName } from "./scanInbox.mjs";
-import { decodeImage, downscale, encodePng } from "./imageOps.mjs";
-import { isPdf, pdfToPngPages } from "./pdfPages.mjs";
+import { isPdf } from "./pdfPages.mjs";
 import { buildScanPrefill, TEXT_FIELD_ORDER } from "../../utils/scanPrefill.mjs";
 import { BLANK_SHEET_ID } from "../../utils/scanForm.mjs";
 
@@ -21,12 +20,21 @@ const sameScope = (a, b) => !!a && !!b && a.id === b.id && a.generation === b.ge
 
 export function createScanService({
   configStore, inbox, layoutStore, getScope, readEntry, measureBlank, files = null,
-  emit = () => {}, ai = null, clientFactory = createEsclClient, recognize = recognizeScan, logger = console,
-  pdfPages = pdfToPngPages,
+  emit = () => {}, ai = null, clientFactory = createEsclClient, recognize = recognizeInWorker, logger = console,
+  pdfPages = pdfPagesInWorker, previewImage = previewInWorker,
 }) {
   let job = null;          // laufender Scan (nur einer gleichzeitig – ein Scanner)
   let lastJob = null;      // Ergebnis des letzten Scans (Anzeige im Scan-Eingang)
   let blankLayout = null;  // neu vermessenes Leerformular (Zwischenspeicher)
+
+  // Reserve a slot for the entire upload/scan, not each PDF page. This avoids
+  // rejecting a multi-page job after some pages have already been stored.
+  let activeJobs = 0;
+  function reserveJob() {
+    if (activeJobs >= MAX_SCAN_JOBS) throw scanBusyError();
+    activeJobs++;
+    return () => { activeJobs--; };
+  }
 
   const changed = () => { try { emit(); } catch { /* Anzeige aktualisiert sich spätestens beim nächsten Abruf */ } };
 
@@ -36,10 +44,16 @@ export function createScanService({
   async function runAi(id) {
     if (!ai || aiActive.has(id)) return false;
     const item = await inbox.get(id);
-    const keys = (item?.handwritten || []).filter((k) => item.fields?.[k]?.crop);
+    const allKeys = (item?.handwritten || []).filter((k) => item.fields?.[k]?.crop);
+    // Ein manueller Wiederanlauf nach Fehlern liest nur fehlende/fehlerhafte Felder;
+    // bereits erfolgreiche Vorschläge bleiben bis zur Speicherung erhalten.
+    const retained = ["error", "interrupted", "running", "queued"].includes(item?.ai?.status) ? Object.fromEntries(allKeys.filter(k => item.ai?.suggestions?.[k]?.text && !item.ai.suggestions[k].error)
+      .map(k => [k, item.ai.suggestions[k]])) : {};
+    const keys = allKeys.filter(k => !Object.hasOwn(retained, k));
+    const retainedCount = Object.keys(retained).length;
     if (!item || item.status !== "ready" || !keys.length) return false;
     aiActive.add(id);
-    await inbox.update(id, (it) => ({ ...it, ai: { status: "queued", queuedAt: Date.now(), total: keys.length, done: 0, suggestions: {} } }));
+    await inbox.update(id, (it) => ({ ...it, ai: { status: "queued", queuedAt: Date.now(), total: allKeys.length, done: retainedCount, suggestions: retained } }));
     changed();
     ai.enqueue(async () => {
       try {
@@ -50,13 +64,13 @@ export function createScanService({
           keys,
           readCrop: (key) => inbox.readImage(id, item.fields[key].crop),
           onProgress: async ({ suggestions, done }) => {
-            await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "running", suggestions, done } }));
+            await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "running", suggestions: { ...retained, ...suggestions }, done: retainedCount + done } }));
             changed();
           },
         });
         const hasFailures = result.failed > 0;
         await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: hasFailures ? "error" : "done", finishedAt: Date.now(),
-          model: result.model, server: result.server, suggestions: result.suggestions, done: Object.keys(result.suggestions).length, error: result.error } }));
+          model: result.model, server: result.server, suggestions: { ...retained, ...result.suggestions }, done: retainedCount + Object.keys(result.suggestions).length, error: result.error } }));
       } catch (err) {
         await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "error", finishedAt: Date.now(), error: err?.message || String(err) } })).catch(() => {});
       } finally {
@@ -120,12 +134,12 @@ export function createScanService({
       if (handwritten.length && await aiEnabled()) await runAi(item.id);
       return item;
     } catch (err) {
+      if (err?.code === "SCAN_BUSY") throw err;
       if (!err?.status || err.status >= 500) logger.warn?.("[scan] Auswertung fehlgeschlagen:", err?.message || err);
       // Vorschau der Seite für die Meldestelle (welches Blatt war es?)
       let preview = null;
       try {
-        const img = decodeImage(buffer);
-        preview = encodePng(downscale(img, Math.max(1, Math.round(img.w / 900))));
+        preview = await previewImage(buffer);
       } catch { /* kein lesbares Bild */ }
       return inbox.create({ ...base, status: "error", error: err?.message || String(err), code: err?.code || null },
         preview ? { "page.png": preview } : {});
@@ -145,6 +159,7 @@ export function createScanService({
     const client = clientFactory({ url: cfg.escl.url, insecureTls: cfg.escl.insecureTls });
     const src = source === "Platen" || source === "Feeder" ? source : cfg.escl.source;
     const current = { by: actor.label, startedAt: Date.now(), source: src, pages: 0, error: null };
+    const release = reserveJob();
     job = current;
     changed();
     (async () => {
@@ -164,6 +179,7 @@ export function createScanService({
         current.finishedAt = Date.now();
         lastJob = current;
         job = null;
+        release();
         changed();
       }
     })();
@@ -178,12 +194,15 @@ export function createScanService({
   async function upload(buffer, { actor }) {
     const cfg = await configStore.load();
     if (!cfg.enabled) throw fail("Meldezettel-Scan ist nicht aktiviert", 409);
-    const pages = isPdf(buffer) ? await pdfPages(buffer) : [buffer];
-    if (!pages.length) throw fail("PDF enthält keine Seite", 422);
-    const items = [];
-    for (const page of pages) items.push(await processPage(page, { actor, origin: "upload" }));
-    changed();
-    return { item: items[0], items };
+    const release = reserveJob();
+    try {
+      const pages = isPdf(buffer) ? await pdfPages(buffer) : [buffer];
+      if (!pages.length) throw fail("PDF enthält keine Seite", 422);
+      const items = [];
+      for (const page of pages) items.push(await processPage(page, { actor, origin: "upload" }));
+      changed();
+      return { item: items[0], items };
+    } finally { release(); }
   }
 
   async function list() {

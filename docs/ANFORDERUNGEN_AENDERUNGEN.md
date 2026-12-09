@@ -19,6 +19,12 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Meldezettel-Scan: Handschrifterkennung (09.12.2026, PR #989)
+
+- Alle beschriebenen Felder lesen; leere, unleserliche, ungültige oder abgeschnittene Modellantworten nicht als Erfolg behandeln. Erneut mit empfindlicherer Kontrastaufbereitung versuchen; mehrzeilige Meldungstexte bei eindeutig erkennbaren Zeilengrenzen zusätzlich einzeln lesen.
+- Teilvorschläge kennzeichnen, nicht automatisch vorbefüllen. Wiederanlauf nach Fehlern erhält erfolgreiche Vorschläge. Technische Diagnose je Versuch (Feld, Verfahren, Ergebnis, Dauer, Ausgabetokens) ohne Bilder/Meldungstexte. Manuelle Prüfung und Speichern durch Meldestelle bleiben verpflichtend.
+- Abnahme mit identischem Scan und tatsächlichem Vision-Modell am KI-Server: Vollständigkeit und Richtigkeit aller Felder prüfen (lokale Mock-Tests ersetzen diese Abnahme nicht).
+
 ### Meldezettel-Scan: PDF-Dateien
 
 - **Vorgabe:** Das Einlesen muss auch mit PDF funktionieren.
@@ -344,3 +350,6 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 
 - 08.12.2026: Einsatzarchiv enthält die für Core-/Config-Rücksicherung benötigte Dateisicherung (`files.tar.gz`). Admin-Hilfe und Archiv-Metadaten erklären Dateirücksicherung vor DB-Restore; ein Einsatzarchiv ersetzt kein Notfall-Vollpaket.
 
+
+- 09.12.2026: CPU-intensive Meldezettel-/PDF-Auswertung darf laufende Anfragen anderer Stabsfunktionen nicht blockieren. Scan-Reihenfolge und Formularerkennung bleiben erhalten; parallele CPU-Arbeit wird begrenzt. Bei KI-Folgefragen haben die aktuelle Suchabsicht und die aktuell genannte Objektkategorie Vorrang; ältere Fragen ergänzen fehlenden Kontext.
+  GEO-Folgefragen: Bei einer Anzahlfrage den zuletzt gewählten Radius und Bezugspunkt berücksichtigen; eine neu ausdrücklich genannte Suchgrenze ersetzt die ältere. Die Anzahl ist unabhängig von der Anzahl mitgelieferter Vorschauobjekte.

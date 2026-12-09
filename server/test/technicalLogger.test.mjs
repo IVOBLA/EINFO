@@ -113,3 +113,17 @@ test("Sicherungsdiagnose: Phase, Ziel und feste Ursache werden protokolliert, Fr
   assert.equal(rows[1].count,4);assert.equal(rows[1].bytes,4096);
   assert.doesNotMatch(JSON.stringify(rows),/etc|srv|bootstrap\.gpg/);
 });
+
+test("Scan-KI-Diagnose erfasst ausschließlich feste Feldschlüssel, Verfahren und Ergebnis", t => {
+  const { log, file } = fixture(t);
+  log.record("server", "scan-ai", { field: "information", strategy: "line", outcome: "unreadable", durationMs: 120, count: 7, text: "vertraulich", image: "vertraulich" });
+  log.record("server", "scan-ai", { field: "vertraulich", strategy: "vertraulich", outcome: "vertraulich" });
+  const raw = fs.readFileSync(file("server.log"), "utf8");
+  assert.doesNotMatch(raw, /vertraulich/);
+  const rows = raw.trim().split("\n").map(JSON.parse);
+  assert.equal(rows[0].field, "information");
+  assert.equal(rows[0].strategy, "line");
+  assert.equal(rows[0].outcome, "unreadable");
+  assert.equal(rows[0].count, 7);
+  assert.equal(rows[1].field, undefined);
+});

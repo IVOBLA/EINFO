@@ -1,0 +1,137 @@
+import {describe, it, expect, vi} from "vitest";
+import {contextualChatQuestions} from "../server/chat_history.js";
+import {detectContextualIntent, handleGeoCount, resolveRadiusCenter, IntentTypes} from "../server/rag/query_router.js";
+import {listPoi} from "../server/geo/postgis_geo.js";
+import {getGeoIndex, geocodeAddress} from "../server/rag/geo_search.js";
+
+vi.mock("../server/geo/postgis_geo.js", async importOriginal => ({
+  ...(await importOriginal()), listPoi: vi.fn(),
+}));
+vi.mock("../server/rag/geo_search.js", async importOriginal => ({
+  ...(await importOriginal()), geocodeAddress: vi.fn(async () => []), getGeoIndex: vi.fn(),
+}));
+
+const history = [{question:"Liste alle Kliniken in Wien.", answer:"Liste"}];
+function resolve(question, past = history) {
+  const questions = contextualChatQuestions(question, past);
+  return detectContextualIntent(questions.join("\n"), questions);
+}
+describe("Intent und POI-Kategorie bei Folgefragen", () => {
+  it("listet Apotheken statt Kliniken und behält Ortskontext", () => {
+    const intent = resolve("Und welche Apotheken gibt es dort?");
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.categoryNorm).toBe("amenity:pharmacy");
+    expect(intent.params.query).toContain("wien");
+  });
+  it("wechselt von einer Liste zu einer Anzahl", () => {
+    const intent = resolve("Und wie viele davon?");
+    expect(intent.type).toBe(IntentTypes.GEO_COUNT);
+    expect(intent.params.categoryNorm).toBe("amenity:hospital");
+  });
+  it("wechselt von einer Anzahl zu einer Liste", () => {
+    const intent = resolve("Und liste alle davon.", [{question:"Wie viele Kliniken gibt es in Wien?", answer:"Fünf"}]);
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.categoryNorm).toBe("amenity:hospital");
+  });
+  it("übernimmt bei einer expliziten Folgefrage keine alte Kategorie", () => {
+    const intent = resolve("Und wie viele Gebäude gibt es dort?");
+    expect(intent.type).toBe(IntentTypes.GEO_COUNT);
+    expect(intent.params.docTypeFilter).toBe("building");
+    expect(intent.params.categoryNorm).toBeNull();
+  });
+  it("behält bei elliptischen Anzahlfragen den zuletzt genannten Dokumenttyp", () => {
+    for (const [noun, type] of [["Gebäude", "building"], ["Adressen", "address"]]) {
+      const intent = resolve("Und wie viele davon?", [...history, {question:`Und wie viele ${noun} gibt es dort?`, answer:"Fünf"}]);
+      expect(intent.type).toBe(IntentTypes.GEO_COUNT);
+      expect(intent.params.docTypeFilter).toBe(type);
+      expect(intent.params.categoryNorm).toBeNull();
+    }
+  });
+  it("ersetzt den bisherigen Dokumenttyp durch eine neue POI-Kategorie", () => {
+    const intent = resolve("Und wie viele Apotheken gibt es dort?", [{question:"Wie viele Gebäude gibt es in Wien?", answer:"Fünf"}]);
+    expect(intent.params.docTypeFilter).toBe("poi");
+    expect(intent.params.categoryNorm).toBe("amenity:pharmacy");
+  });
+  it("wechselt bei einer elliptischen Objektfrage von Adressen zu Gebäuden", () => {
+    const intent = resolve("Und Gebäude dort?", [{question:"Wie viele Adressen gibt es in Wien?", answer:"Fünf"}]);
+    expect(intent.type).toBe(IntentTypes.GEO_COUNT);
+    expect(intent.params.docTypeFilter).toBe("building");
+    expect(intent.params.categoryNorm).toBeNull();
+  });
+  it("übernimmt Radius und explizite Koordinaten in die SQL-Anzahl und zählt mehr als die Vorschau", async () => {
+    const question = "Und wie viele davon?";
+    const turns = contextualChatQuestions(question, [{question:"Liste alle Kliniken im Umkreis von 5 km um 46.62, 14.31.", answer:"Liste"}]);
+    const query = turns.join("\n");
+    const intent = detectContextualIntent(query, turns);
+    expect(intent.type).toBe(IntentTypes.GEO_COUNT);
+    expect(intent.params.radiusM).toBe(5000);
+    listPoi.mockResolvedValueOnce({rows: [], total: 17});
+    const result = await handleGeoCount(query, intent.params, {}, {applyBbox:false}, {lat:46.7,lon:14}, {postgisReady:true});
+    expect(listPoi).toHaveBeenLastCalledWith(expect.objectContaining({categoryNorms:["amenity:hospital"],radiusM:5000,center:{lat:46.62,lon:14.31},includeTotal:true,limit:5}));
+    expect(result.count).toBe(17);
+  });
+  it("behält Radius im JSONL-Fallback und lässt eine neu genannte globale Suche ihn ablösen", async () => {
+    const past = [{question:"Liste alle Kliniken im Umkreis von 5 km.", answer:"Liste"}];
+    const turns = contextualChatQuestions("Und wie viele davon?", past);
+    const query = turns.join("\n");
+    const intent = detectContextualIntent(query, turns);
+    getGeoIndex.mockResolvedValueOnce({findByCategoryNorm: async () => [{lat:46.62,lon:14.31},{lat:46.72,lon:14.31}]});
+    const result = await handleGeoCount(query, intent.params, {}, {applyBbox:false}, {lat:46.62,lon:14.31});
+    expect(result.count).toBe(1);
+    expect(resolve("Und wie viele davon österreichweit?", past).params.radiusM).toBeNull();
+    expect(resolve("Wie viele Kliniken im Umkreis von 2 km?", []).type).toBe(IntentTypes.GEO_COUNT);
+  });
+  it("vererbt den vollständigen Infrastrukturfilter bei einer Anzahl im Datenbankmodus", async () => {
+    const turns = contextualChatQuestions("Und wie viele davon?", [{question:"Liste kritische Infrastruktur im Einsatzbereich",answer:"Liste"}]);
+    const query = turns.join("\n");
+    const intent = detectContextualIntent(query, turns);
+    expect(intent.type).toBe(IntentTypes.GEO_COUNT);
+    expect(intent.params.isCriticalInfra).toBe(true);
+    expect(intent.params.categoryNorms).toEqual(expect.arrayContaining(["amenity:hospital","amenity:pharmacy"]));
+    listPoi.mockResolvedValueOnce({rows:[],total:99});
+    const result = await handleGeoCount(query,intent.params,{}, {applyBbox:true,bbox:[14,46,15,47]}, {lat:46.5,lon:14.5},{postgisReady:true});
+    expect(listPoi).toHaveBeenLastCalledWith(expect.objectContaining({categoryNorms:intent.params.categoryNorms,bbox:[14,46,15,47],includeTotal:true}));
+    expect(result.count).toBe(99);
+    expect(result.isCriticalInfra).toBe(true);
+    const newCategory = resolve("Und wie viele Apotheken dort?", [{question:"Liste kritische Infrastruktur im Einsatzbereich",answer:"Liste"}]);
+    expect(newCategory.params.categoryNorm).toBe("amenity:pharmacy");
+    expect(newCategory.params.categoryNorms).toBeUndefined();
+  });
+  it("zählt auch im JSONL-Fallback alle Infrastrukturkategorien ohne Listenbegrenzung", async () => {
+    const intent = resolve("Und wie viele davon?", [{question:"Liste kritische Infrastruktur im Einsatzbereich",answer:"Liste"}]);
+    const findByCategoryNorm = vi.fn(async () => Array.from({length:60},()=>({lat:46.5,lon:14.5})));
+    getGeoIndex.mockResolvedValueOnce({findByCategoryNorm});
+    const result = await handleGeoCount("Und wie viele davon?",intent.params,{}, {applyBbox:false}, {lat:46.5,lon:14.5});
+    expect(findByCategoryNorm).toHaveBeenCalledTimes(intent.params.categoryNorms.length);
+    expect(findByCategoryNorm).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({limit:Number.MAX_SAFE_INTEGER}));
+    expect(result.count).toBe(intent.params.categoryNorms.length*60);
+    expect(resolve("Wie viele Objekte der kritischen Infrastruktur?",[]).type).toBe(IntentTypes.GEO_COUNT);
+  });
+  it("wechselt von Infrastruktur-Anzahl zu einer Liste mit der selben Kategoriegruppe", () => {
+    const past = [{question:"Wie viele Objekte der kritischen Infrastruktur gibt es im Einsatzbereich?",answer:"20"}];
+    const intent = resolve("Und liste alle davon.",past);
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.isCriticalInfra).toBe(true);
+    expect(intent.params.categoryNorms).toEqual(expect.arrayContaining(["amenity:hospital","amenity:pharmacy"]));
+  });
+  it("löst neue Ortsangabe vor älteren Koordinaten auf", async () => {
+    const previous = "Liste Kliniken im Umkreis von 5 km um 46.62, 14.31.";
+    const current = "Und Apotheken 2 km um Wien, bitte.";
+    geocodeAddress.mockResolvedValueOnce([{lat:48.2,lon:16.37}]);
+    expect(await resolveRadiusCenter([current,previous],{}, {lat:46.5,lon:14.5})).toEqual({lat:48.2,lon:16.37});
+    expect(geocodeAddress).toHaveBeenLastCalledWith("Wien",{applyBbox:false});
+    expect(await resolveRadiusCenter(["Und 2 km im Umkreis?",previous],{}, {lat:46.5,lon:14.5})).toEqual({lat:46.62,lon:14.31});
+  });
+  it("erhält den neuen Radius und die neue Kategorie", () => {
+    const intent = resolve("Und Apotheken im Umkreis von 5 km?");
+    expect(intent.type).toBe(IntentTypes.GEO_RADIUS);
+    expect(intent.params.radius).toBe(5);
+    expect(intent.params.categoryNorm).toBe("amenity:pharmacy");
+  });
+  it("erhält die aktuelle unabhängige Frage", () => {
+    expect(resolve("Welche Aufgaben sind offen?").params.categoryNorm).toBeUndefined();
+  });
+  it("vererbt bei der elliptischen Kategoriefrage die passende Operation", () => {
+    expect(resolve("Und Apotheken dort?").params.categoryNorm).toBe("amenity:pharmacy");
+  });
+});

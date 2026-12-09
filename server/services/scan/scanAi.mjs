@@ -15,6 +15,7 @@ export const AI_MAX_IMAGE_PX = 1024;
 // Schrifthöhe, auf die kleine Ausschnitte vergrößert werden (kurze Felder wie Datum: Ziffern gut erkennbar)
 const AI_MIN_HEIGHT_PX = 96;
 const AI_MARGIN_PX = 16;
+const MAX_LINE_ATTEMPTS = 8;
 
 /**
  * Ausschnitt für die KI aufbereiten (die Anzeige für die Meldestelle bleibt unverändert):
@@ -23,11 +24,15 @@ const AI_MARGIN_PX = 16;
  *  2. Kontrast spreizen: Papier weiß, Tinte dunkel (heller Kugelschreiber, graues Fotopapier)
  *  3. Größe: längere Seite ≤ AI_MAX_IMAGE_PX, kurze Felder auf mindestens AI_MIN_HEIGHT_PX Höhe
  */
-export function prepareImageForAi(png, maxPx = AI_MAX_IMAGE_PX) {
+export function prepareImageForAi(png, maxPx = AI_MAX_IMAGE_PX, sensitive = false) {
   let img;
   try { img = decodeImage(png); } catch { return png; }
   if (!img.w || !img.h) return png;
   const bg = paperLevel(img), ink = inkMask(img, bg);
+  // Zweiter Durchgang: schwache Striche einbeziehen, die im normalen Tintenmasken-Schwellwert fehlen.
+  if (sensitive) for (let i = 0; i < ink.length; i++) {
+    if (bg[i] - img.data[i] >= Math.max(9, bg[i] * 0.045)) ink[i] = 1;
+  }
   // Gedruckten Feldrahmen und Tabellenlinien nicht mitzählen: schmaler Rand und lange gerade Linien
   // (Zeile bzw. Spalte zu mehr als der Hälfte dunkel) werden ausgeblendet
   const edge = Math.max(4, Math.round(Math.min(img.w, img.h) * 0.015));
@@ -56,14 +61,19 @@ export function prepareImageForAi(png, maxPx = AI_MAX_IMAGE_PX) {
   // Kontrast relativ zum örtlichen Papier: Papier → weiß, kräftigste Tinte (5. Perzentil) → schwarz
   let inkRatio = 0.5;
   if (inkCount) { const k = Math.floor(inkCount * 0.05); let acc = 0; for (let v = 0; v < 256; v++) { acc += ratioHist[v]; if (acc > k) { inkRatio = v / 255; break; } } }
-  inkRatio = Math.min(inkRatio, 0.85);
+  inkRatio = Math.min(inkRatio, sensitive ? 0.92 : 0.85);
   const w = x1 - x0 + 1, h = y1 - y0 + 1;
   const crop = { w, h, data: new Uint8Array(w * h) };
   for (let y = 0; y < h; y++) {
     for (let x = 0; x < w; x++) {
       const i = (y + y0) * img.w + x + x0;
       const r = img.data[i] / Math.max(1, bg[i]);
-      crop.data[y * w + x] = Math.max(0, Math.min(255, Math.round(((r - inkRatio) / (1 - inkRatio)) * 255)));
+      // Rahmen am Feldrand ausblenden; keine Linien im Inneren der Handschrift entfernen.
+      const sy = y + y0, sx = x + x0;
+      const border = (sy < edge * 2 || sy >= img.h - edge * 2) && lineRow[sy]
+        || (sx < edge * 2 || sx >= img.w - edge * 2) && lineCol[sx];
+      const contrast = Math.max(0, Math.min(1, (r - inkRatio) / (1 - inkRatio)));
+      crop.data[y * w + x] = border ? 255 : Math.round((sensitive ? contrast ** 1.6 : contrast) * 255);
     }
   }
   let scale = Math.min(1, maxPx / Math.max(w, h));
@@ -71,6 +81,51 @@ export function prepareImageForAi(png, maxPx = AI_MAX_IMAGE_PX) {
   const out = Math.abs(scale - 1) < 0.01 ? crop : resizeGray(crop, w * scale, h * scale);
   return encodePng(out);
 }
+
+/**
+ * Nur klar getrennte Schriftzeilen des aufbereiteten Meldungstexts ausschneiden.
+ * Kleine Lücken (Punkte/Oberlängen) verbinden; bei uneindeutiger Segmentierung
+ * bleibt die Gesamterkennung maßgeblich. Alle Ausschnitte in Leserichtung.
+ */
+function informationLineBands(png) {
+  let img;
+  try { img = decodeImage(png); } catch { return { lines: [] }; }
+  const { w, h, data } = img;
+  const edge = Math.max(3, Math.round(Math.min(w, h) * 0.02));
+  const rows = new Uint32Array(h);
+  for (let y = edge; y < h - edge; y++) {
+    let count = 0;
+    for (let x = edge; x < w - edge; x++) if (data[y * w + x] < 205) count++;
+    if (count < w * 0.55) rows[y] = count;
+  }
+  const groups = [];
+  const gap = Math.max(5, Math.round(w * 0.012));
+  for (let y = edge; y < h - edge; y++) {
+    if (rows[y] < 3) continue;
+    const prev = groups.at(-1);
+    if (prev && y - prev.end <= gap) { prev.end = y; prev.ink += rows[y]; }
+    else groups.push({ start: y, end: y, ink: rows[y] });
+  }
+  const lines = groups.filter(g => g.end - g.start >= 5 && g.ink >= 30);
+  // Kleine isolierte Striche nicht stillschweigend verwerfen, wenn sie nicht
+  // zu einer Schriftzeile gehören könnten: dann ist die Trennung unsicher.
+  if (lines.length < 2 || lines.length > MAX_LINE_ATTEMPTS ||
+      groups.some(g => !lines.includes(g) && g.ink >= 15)) return { lines: [] };
+  return { img, lines };
+}
+
+function encodeInformationLines({ img, lines }) {
+  if (!lines.length) return [];
+  const { w, h, data } = img;
+  return lines.map((g, i) => {
+    const top = Math.max(i ? Math.floor((lines[i - 1].end + g.start) / 2) + 1 : 0, g.start - AI_MARGIN_PX);
+    const bottom = Math.min(i + 1 < lines.length ? Math.floor((g.end + lines[i + 1].start) / 2) : h - 1, g.end + AI_MARGIN_PX);
+    const crop = { w, h: bottom - top + 1, data: data.slice(top * w, (bottom + 1) * w) };
+    return prepareImageForAi(encodePng(crop), AI_MAX_IMAGE_PX, true);
+  });
+}
+
+export const informationLineImages = png => encodeInformationLines(informationLineBands(png));
 
 /** @deprecated Name bis 12/2026 – heute prepareImageForAi */
 export const limitImageForAi = prepareImageForAi;
@@ -83,7 +138,7 @@ const FIELD_HINTS = {
   zu: "Eine Protokollnummer, auf die sich die Meldung bezieht (nur Ziffern).",
   anvon: "Absender oder Empfänger, z. B. eine Feuerwehr, Behörde, Person oder Stabsstelle.",
   kanal: "Übermittlungskanal, z. B. Funk, Telefon, E-Mail, Bote, mit Kanal- oder Rufnummer.",
-  information: "Ein Meldungstext einer Feuerwehr-Einsatzleitung (mehrere Zeilen möglich).",
+  information: "Ein handschriftlicher Meldungstext. Lies alle Zeilen in Reihenfolge, erhalte Nummerierung und Zeilenumbrüche, auch bei Schreibschrift.",
   rueckmeldung1: "Eine kurze Rückmeldung zu einer Meldung.",
   ergehtAnText: "Ein externer Empfänger (Organisation oder Person).",
 };
@@ -93,9 +148,9 @@ const hintFor = (key) => FIELD_HINTS[key]
 
 const SYSTEM_PROMPT = [
   "Du liest handschriftliche Einträge auf Meldezetteln eines Feuerwehr-Stabes in Österreich.",
-  "Gib ausschließlich den geschriebenen Text wieder – genau so, wie er dasteht, in deutscher Rechtschreibung.",
+  "Gib ausschließlich den geschriebenen Text wieder – genau so, wie er dasteht, ohne Zusammenfassung oder Korrektur.",
   "Nichts erfinden, nichts ergänzen, nichts erklären, keine Anführungszeichen.",
-  "Unleserliche Stellen markierst du mit [?]. Ist das Feld leer oder nur durchgestrichen, antworte mit LEER.",
+  "Auch sehr helle oder teilweise leserliche Handschrift ablesen. Unleserliche Stellen markierst du mit [?]. Nur bei tatsächlich leerem Feld antworte mit LEER.",
 ].join(" ");
 
 /** Antwort des Modells bereinigen und bei Datum/Uhrzeit vereinheitlichen */
@@ -103,17 +158,22 @@ export function cleanTranscription(key, raw) {
   let text = String(raw ?? "").replace(/\r/g, "").trim();
   text = text.replace(/^```[a-z]*\n?|```$/g, "").trim();
   text = text.replace(/^(text|antwort|transkription)\s*:\s*/i, "").replace(/^["„“'«»]+|["„“'«»]+$/g, "").trim();
-  if (!text || /^leer\.?$/i.test(text)) return "";
+  if (!text || /^(?:leer|unleserlich|nicht (?:lesbar|erkennbar)|keine handschrift)[.!]?$/i.test(text)) return "";
   if (key === "datum") {
-    const m = /(\d{1,2})\s*[./-]\s*(\d{1,2})\s*[./-]\s*(\d{2,4})/.exec(text);
+    const m = /(\d{1,2})(?:\s*[./-]\s*|\s+)(\d{1,2})(?:\s*[./-]\s*|\s+)(\d{2,4})/.exec(text);
     if (m) {
       const year = m[3].length === 2 ? `20${m[3]}` : m[3];
-      return `${m[1].padStart(2, "0")}.${m[2].padStart(2, "0")}.${year}`;
+      const day = +m[1], month = +m[2];
+      const date = new Date(Date.UTC(+year, month - 1, day));
+      if (year.length === 4 && date.getUTCFullYear() === +year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day)
+        return `${m[1].padStart(2, "0")}.${m[2].padStart(2, "0")}.${year}`;
     }
+    return "";
   }
   if (key === "zeit") {
     const m = /(\d{1,2})\s*[:.h]\s*(\d{2})/.exec(text) || /^(\d{2})(\d{2})$/.exec(text);
-    if (m) return `${m[1].padStart(2, "0")}:${m[2]}`;
+    if (m && +m[1] < 24 && +m[2] < 60) return `${m[1].padStart(2, "0")}:${m[2]}`;
+    return "";
   }
   if (key === "nr" || key === "zu") {
     const m = /\d{1,9}/.exec(text);
@@ -128,7 +188,7 @@ const modelKey = (value) => {
   return name.lastIndexOf(":") > name.lastIndexOf("/") ? name : `${name}:latest`;
 };
 
-export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, logger = console, queue = new JobQueue({ concurrency: 1, maxQueue: 50 }) }) {
+export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, logger = console, report = () => {}, queue = new JobQueue({ concurrency: 1, maxQueue: 50 }) }) {
   let lastUse = null; // { baseUrl, model } – zum Entladen nach dem letzten Zettel
 
   async function unload(baseUrl, model) {
@@ -166,9 +226,14 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     }
   }
 
-  async function transcribeField({ baseUrl, task, key, png, noThinking }) {
+  async function transcribeField({ baseUrl, task, key, png, noThinking, strategy, deadline }) {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), task.timeout || 180000);
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) throw new Error("Zeitüberschreitung des Vision-Modells");
+    const started = Date.now();
+    let outcome = "error";
+    let tokens;
+    const timer = setTimeout(() => controller.abort(), remaining);
     try {
       const res = await fetchFn(`${baseUrl}/api/chat`, {
         method: "POST", signal: controller.signal,
@@ -185,19 +250,66 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
           },
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [prepareImageForAi(png).toString("base64")] },
+            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [png.toString("base64")] },
           ],
         }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Ollama HTTP ${res.status}`);
-      return cleanTranscription(key, data?.message?.content);
+      const text = cleanTranscription(key, data?.message?.content);
+      tokens = data?.eval_count;
+      outcome = data?.done_reason === "length" ? "truncated"
+        : !text || !/[\p{L}\p{N}]/u.test(text) ? "unreadable" : "read";
+      return { text, outcome };
     } catch (err) {
       if (err?.name === "AbortError") throw new Error("Zeitüberschreitung des Vision-Modells");
       throw err;
     } finally {
       clearTimeout(timer);
+      // Keine Meldungsinhalte, Bilder, IDs oder Modellantworten protokollieren.
+      try { report({ field: key, strategy, outcome, durationMs: Date.now() - started, count: tokens }); } catch { /* Diagnose darf den Scan nicht blockieren */ }
     }
+  }
+
+  async function recognizeField(args) {
+    const deadline = Date.now() + (args.task.timeout || 180000);
+    const primary = prepareImageForAi(args.png);
+    const second = () => prepareImageForAi(args.png, AI_MAX_IMAGE_PX, true);
+    const ask = (png, strategy) => transcribeField({ ...args, png, strategy, deadline });
+    const longText = args.key === "information" || args.key === "rueckmeldung1";
+    const primaryBands = longText ? informationLineBands(primary) : { lines: [] };
+    const complete = (result, lines) => result.outcome === "read" &&
+      !result.text.includes("[?]") &&
+      (lines.length < 2 || result.text.split(/\n+/).filter(t => t.trim()).length >= lines.length);
+    const first = await ask(primary, "normal");
+    if (complete(first, primaryBands.lines)) return first.text;
+    const alternative = second();
+    const alternativeBands = longText ? informationLineBands(alternative) : { lines: [] };
+    const bands = alternativeBands.lines.length >= primaryBands.lines.length ? alternativeBands : primaryBands;
+    const retry = await ask(alternative, "sensitive");
+    if (complete(retry, bands.lines)) return retry.text;
+    const best = [first, retry].filter(r => r.outcome === "read")
+      .sort((a, b) => b.text.length - a.text.length)[0]?.text;
+    if (longText) {
+      const lineImages = encodeInformationLines(bands);
+      if (lineImages.length) {
+        const results = [];
+        for (const png of lineImages) {
+          const line = await ask(png, "line");
+          results.push(line.outcome === "read" ? line.text : "[?]");
+        }
+        // Unleserliche Zeilen keinesfalls stillschweigend weglassen.
+        if (results.every(t => !t.includes("[?]")) && results.join("\n").length <= MAX_TEXT) return results.join("\n");
+        if (results.some(t => t !== "[?]")) {
+          const err = new Error("Nicht alle Schriftzeilen erkannt – bitte mit dem Scan vergleichen");
+          err.partial = results.join("\n").slice(0, MAX_TEXT);
+          throw err;
+        }
+      }
+    }
+    const err = new Error("Keine vollständige Handschrift erkannt – bitte mit dem Scan vergleichen");
+    if (best) err.partial = best;
+    throw err;
   }
 
   /**
@@ -246,14 +358,17 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
       // vor jedem Feld: zwischenzeitlich (z. B. von der Lageanalyse) nachgeladene Modelle wieder entladen
       await freeVram(baseUrl, task.model);
       try {
-        const text = await transcribeField({ baseUrl, task, key, png: await readCrop(key), noThinking });
+        const text = await recognizeField({ baseUrl, task, key, png: await readCrop(key), noThinking });
         suggestions[key] = { text };
       } catch (err) {
         failed++; lastError = `${context}: ${err?.message || String(err)}`;
         logger.warn?.("[scan-ki]", "Feld fehlgeschlagen", context, key);
-        suggestions[key] = { text: "", error: lastError };
+        suggestions[key] = { text: err.partial || "", error: lastError };
         // Server nicht erreichbar/Modell fehlt: restliche Felder nicht mehr versuchen
-        if (/ECONNREFUSED|fetch failed|not found|nicht gefunden|Zeitüberschreitung/i.test(lastError)) break;
+        if (/ECONNREFUSED|fetch failed|not found|nicht gefunden|Zeitüberschreitung/i.test(lastError)) {
+          await onProgress({ suggestions, done: Object.keys(suggestions).length, total: keys.length });
+          break;
+        }
       }
       await onProgress({ suggestions, done: Object.keys(suggestions).length, total: keys.length });
     }

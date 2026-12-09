@@ -6,6 +6,7 @@ import puppeteer from "puppeteer";
 import { sheetHtml } from "../utils/protocolSheetHtml.mjs";
 import { createScanSheet, measureScanSheets, PRINT_CONTENT_WIDTH_PX } from "../services/scan/scanSheets.mjs";
 import { recognizeScan } from "../services/scan/recognize.mjs";
+import { recognizeInWorker } from "../services/scan/scanWork.mjs";
 import { decodeImage, encodePng, rotate, homography, warpRect } from "../services/scan/imageOps.mjs";
 import { parseScanPayload, encodeScanPayload } from "../utils/scanForm.mjs";
 import PDFDocument from "pdfkit";
@@ -105,7 +106,7 @@ test("Fall A: ausgefülltes Leerformular – Ankreuzfelder und Handschrift, auch
     schief: encodePng(skew(decodeImage(png), 1.5)),
   };
   for (const [name, buf] of Object.entries(variants)) {
-    const r = await recognizeScan(buf, { loadLayout });
+    const r = await (name === "normal" ? recognizeInWorker : recognizeScan)(buf, { loadLayout });
     assert.equal(r.payload.kind, "blank", name);
     assert.equal(r.fields["typ.Auftrag"].checked, true, `${name}: Auftrag`);
     assert.equal(r.fields["typ.Information"].checked, false, `${name}: Information`);
@@ -166,11 +167,15 @@ test("Passmarken kosten keinen Platz: Blatt mit Marken ist nicht höher als ohne
   const plain = await height(null);
   const withMarks = await height(await createScanSheet({ kind: "blank" }));
   const entry = await createScanSheet({ kind: "entry", nr: 5 });
+  // Compare identical content: a filled-out entry and a blank form have
+  // different header text/heights even without scan marks.
+  await page.setContent(sheetHtml({ infoTyp: "Auftrag" }, "S2", 5, null), { waitUntil: "load" });
+  const plainEntry = await page.evaluate(() => document.querySelector(".sheet").getBoundingClientRect().height);
   await page.setContent(sheetHtml({ infoTyp: "Auftrag" }, "S2", 5, entry), { waitUntil: "load" });
   const withQr = await page.evaluate(() => document.querySelector(".sheet").getBoundingClientRect().height);
   await page.close();
   assert.ok(withMarks <= plain + 0.5, `Leerformular ${withMarks} ≤ ${plain}`);
-  assert.ok(withQr <= plain + 0.5, `Meldung mit QR ${withQr} ≤ ${plain}`);
+  assert.ok(withQr <= plainEntry + 0.5, `Meldung mit QR ${withQr} ≤ ${plainEntry}`);
 });
 
 test("Leerformular mit Tinte im QR-Bereich wird nicht als Leerformular gedeutet", skip, async (t) => {

@@ -253,8 +253,8 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     expect(rows.map(row => row[header.indexOf("BETREFF")])).toEqual(["Erstbetreff", "Korrigierter Betreff"]);
     expect(rows.map(row => row[header.indexOf("ANMERKUNGEN")])).toEqual(["S3", "S3 / S1 (S5)"]);
     expect((await ms.api.get("/api/protokolle/password.csv/download")).status()).toBe(404);
-    // Direct transfer from saved message: modal contains a stable GZ reference,
-    // rather than copying the message text or saving the underlying message again.
+    // Direct transfer from saved message: stable GZ reference and editable prefilled
+    // subject/information, without saving the underlying message again.
     await setPolicy("edit");
     await ms.page.goto("/#/protokoll/edit/"+created.nr);
     const transfer=ms.page.getByRole("button",{name:"Ins ETB übernehmen"});
@@ -263,10 +263,13 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     const transferDialog=ms.page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"});
     await expect(transferDialog.getByText("Bezug: GZ "+created.nr,{exact:false})).toBeVisible();
     await expect(transferDialog.getByLabel(/^GZ/)).toHaveValue(String(created.nr));
-    await expect(transferDialog.getByLabel("Information",{exact:true})).toHaveValue("");
+    await expect(transferDialog.getByLabel("Information",{exact:true})).toHaveValue("Korrigierter Betreff\n"+changed);
     await ms.page.keyboard.press("Escape");
     await expect(transferDialog).toHaveCount(0);
     await expect(transfer).toBeVisible();
+    const unchanged = (await listProtocols(ms.api)).find(x => x.id === created.id);
+    expect(unchanged.information).toBe(changed);
+    expect(unchanged.revision).toBe(item.revision);
     await setPolicy("none");
     expect((await ms.api.get("/api/protokolle/geschaeftsbuch/download")).status()).toBe(403);
   } finally {

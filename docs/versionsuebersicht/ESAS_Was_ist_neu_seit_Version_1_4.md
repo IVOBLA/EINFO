@@ -141,6 +141,7 @@ praktischer Auswirkung.
   Ergänzungen auf einer gedruckten Meldung (Rückmeldung, Maßnahmen, Erledigt, ergeht an) werden dieser Meldung
   zugeordnet. Angekreuzte Felder werden übernommen, Handschrift wird als Ausschnitt zum Abtippen angezeigt;
   übernommen wird erst mit „Speichern“. Der Scan wird danach in der Dateiablage abgelegt.
+* *Geändert:* Die Meldezettel-Auswertung läuft im Hintergrund, damit das Einsatzboard und andere Stabsfunktionen bedienbar bleiben. Bei ausgelasteter Warteschlange wird ein neuer Scan-/Upload-Auftrag vor dem Einlesen abgewiesen und kann später erneut gestartet werden.
 * *Neu:* Der Druck mit Passmarken (Voraussetzung für das Einscannen) ist im Adminpanel getrennt für das
   Leerformular und für Meldungsausdrucke einschaltbar; ausgeschaltet bleibt der Ausdruck wie bisher. Die Marken
   sind dicke Winkel auf den vier Ecken des Formularrahmens, das Formular bleibt gleich groß. Nur gedruckte Meldungen tragen einen QR-Code
@@ -152,7 +153,7 @@ praktischer Auswirkung.
   z. B. aus „Scan to Mail“) oder vom Netzwerkscanner, wenn dieser kein JPEG liefert. Schwarz/Weiß-PDFs von
   Multifunktionsgeräten werden unterstützt.
 * *Behoben:* Die Handschrift-KI liest auch das Feld **Information/Auftrag** und hellen Kugelschreiber zuverlässiger:
-  Sie bekommt nur den beschriebenen Teil des Feldes mit verstärktem Kontrast.
+  Bei fehlenden oder unvollständigen Vorschlägen erfolgen alternative Bildaufbereitung und bei klar getrennten Meldungszeilen eine zeilenweise Auswertung. Nicht vollständig erkannte Felder werden gekennzeichnet; Teilvorschläge werden nicht automatisch übernommen. **KI erneut starten** wiederholt fehlerhafte Felder, erfolgreiche Vorschläge bleiben erhalten.
 * *Neu:* **Vorrang für den Scan auf der GPU:** Läuft die Handschrift-KI auf demselben Rechner wie Chat und
   Lageanalyse, wird das Chat-Modell für den Scan entladen; Chat- und Analyse-Anfragen warten, bis alle Scan-Aufträge
   abgearbeitet sind. Danach wird das Scan-Modell entladen und das Chat-Modell wieder geladen.
