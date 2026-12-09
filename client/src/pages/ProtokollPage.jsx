@@ -660,8 +660,8 @@ export default function ProtokollPage({
   useEffect(() => {
     const suggestions = scanItem?.ai?.suggestions;
     if (!suggestions || !scanAppliedRef.current) return;
-    const fresh = Object.entries(suggestions).filter(([key, s]) => s?.text && SCAN_FORM_FIELDS.has(key) && !scanAiFilledRef.current.has(key));
-    const zuSuggestion = suggestions.zu?.text && !scanAiFilledRef.current.has("zu") ? suggestions.zu.text : null;
+    const fresh = Object.entries(suggestions).filter(([key, s]) => s?.text && !s.error && SCAN_FORM_FIELDS.has(key) && !scanAiFilledRef.current.has(key));
+    const zuSuggestion = suggestions.zu?.text && !suggestions.zu.error && !scanAiFilledRef.current.has("zu") ? suggestions.zu.text : null;
     if (!fresh.length && !zuSuggestion) return;
     // Entscheidung anhand des aktuellen Formularstands (nicht im setForm-Updater: React kann ihn aufschieben, dann
     // bliebe die Liste „Von der KI vorbefüllt“ leer – Codex #970). Im Updater wird nur nochmals gegen inzwischen

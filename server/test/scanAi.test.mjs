@@ -226,3 +226,106 @@ test("Grafikspeicher: andere Modelle vor jedem Feld entladen, Scan-Modell nach d
   assert.equal((await ai.status()).busy, false);
 });
 
+
+test("fehlende oder ungültige Textfelder werden erneut gelesen, nicht als Erfolg verbucht", async () => {
+  const calls = new Map(), diagnostics = [];
+  const { encodePng } = await import("../services/scan/imageOps.mjs");
+  const png = encodePng({ w: 240, h: 60, data: new Uint8Array(240 * 60).fill(230) });
+  const ai = createScanAi({
+    loadTaskConfig: async () => ({ model: "vision:test", timeout: 5000 }),
+    localBaseUrl: "http://ki", logger: { info() {}, warn() {} }, report: d => diagnostics.push(d),
+    fetchFn: async (url, opts) => {
+      if (url.endsWith("/api/tags")) return { ok: true, json: async () => ({ models: [{ name: "vision:test" }] }) };
+      if (url.endsWith("/api/show")) return { ok: true, json: async () => ({ capabilities: ["vision"] }) };
+      if (url.endsWith("/api/ps")) return { ok: true, json: async () => ({ models: [] }) };
+      const prompt = JSON.parse(opts.body).messages[1].content;
+      const n = (calls.get(prompt) || 0) + 1; calls.set(prompt, n);
+      const content = prompt.includes("Ein Datum") ? (n === 1 ? "39.12.2026" : "09.12 2026")
+        : prompt.includes("Übermittlungskanal") ? (n === 1 ? "LEER" : "Telefon")
+        : prompt.includes("verantwortliche Stelle") ? "S2"
+        : "[?]";
+      return { ok: true, json: async () => ({ message: { content }, eval_count: 7 }) };
+    },
+  });
+  const result = await ai.transcribe({ keys: ["datum", "kanal", "m0.massnahme", "m0.verantwortlich"], readCrop: async () => png });
+  assert.equal(result.suggestions.datum.text, "09.12.2026");
+  assert.equal(result.suggestions.kanal.text, "Telefon");
+  assert.equal(result.suggestions["m0.verantwortlich"].text, "S2");
+  assert.equal(result.suggestions["m0.massnahme"].text, "");
+  assert.match(result.suggestions["m0.massnahme"].error, /Keine vollständige Handschrift/);
+  assert.equal(result.failed, 1);
+  assert.deepEqual(diagnostics.map(x => x.strategy), ["normal", "sensitive", "normal", "sensitive", "normal", "sensitive", "normal"]);
+  assert.ok(diagnostics.every(x => !("text" in x) && !("image" in x)));
+});
+
+test("Information/Auftrag: vier schwache Schriftzeilen bleiben getrennt, Teilantwort und Tokenabbruch lösen Zeilen-Fallback aus", async () => {
+  const { encodePng, decodeImage } = await import("../services/scan/imageOps.mjs");
+  const { informationLineImages, prepareImageForAi } = await import("../services/scan/scanAi.mjs");
+  const w = 1000, h = 620, data = new Uint8Array(w * h).fill(249);
+  // Rahmen und vier schwache, unterschiedlich lange Zeilen. Keine echten Meldungsdaten.
+  for (let x = 0; x < w; x++) data[x] = data[(h - 1) * w + x] = 60;
+  for (let y = 0; y < h; y++) data[y * w] = data[y * w + w - 1] = 60;
+  for (let i = 0; i < 4; i++) for (let y = 40 + i * 95; y < 70 + i * 95; y++)
+    for (let x = 40; x < 820 - i * 110; x += 13) data[y * w + x] = 207;
+  const png = encodePng({ w, h, data });
+  const lines = informationLineImages(prepareImageForAi(png, 1024, true));
+  assert.equal(lines.length, 4);
+  assert.ok(lines.every(buf => { const i = decodeImage(buf); return i.w <= 1024 && i.h < 200; }));
+  const answers = ["1. Erste Zeile", "2. Zweite Zeile", "3. Dritte Zeile", "4. Vierte Zeile"];
+  let n = 0;
+  let incomplete = false;
+  const ai = createScanAi({
+    loadTaskConfig: async () => ({ model: "vision:test", timeout: 5000 }),
+    localBaseUrl: "http://ki", logger: { info() {}, warn() {} },
+    fetchFn: async (url) => {
+      if (url.endsWith("/api/tags")) return { ok: true, json: async () => ({ models: [{ name: "vision:test" }] }) };
+      if (url.endsWith("/api/show")) return { ok: true, json: async () => ({ capabilities: ["vision"] }) };
+      if (url.endsWith("/api/ps")) return { ok: true, json: async () => ({ models: [] }) };
+      const idx = n++;
+      return { ok: true, json: async () => ({ message: { content: idx < 2 ? answers[0] : incomplete && idx === 4 ? "LEER" : answers[idx - 2] }, done_reason: idx === 1 ? "length" : "stop" }) };
+    },
+  });
+  let result = await ai.transcribe({ keys: ["information"], readCrop: async () => png });
+  assert.equal(result.failed, 0);
+  assert.equal(result.suggestions.information.text, answers.join("\n"));
+  assert.equal(n, 6);
+  n = 0; incomplete = true;
+  result = await ai.transcribe({ keys: ["information"], readCrop: async () => png });
+  assert.equal(result.failed, 1);
+  assert.match(result.suggestions.information.error, /Nicht alle Schriftzeilen/);
+  assert.equal(result.suggestions.information.text, [answers[0], answers[1], "[?]", answers[3]].join("\n"));
+});
+
+test("erneuter Scan-KI-Lauf liest fehlende und fehlerhafte Felder ohne erfolgreiche Vorschläge zu überschreiben", async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-scan-retry-"));
+  try {
+    const scope = { id: "s", generation: 1 };
+    const inbox = createScanInbox({ dir });
+    let job;
+    const ai = {
+      enqueue: fn => (job = fn()),
+      transcribe: async ({ keys, onProgress }) => {
+        assert.deepEqual(keys, ["information", "kanal"]);
+        const suggestions = { information: { text: "Meldung" }, kanal: { text: "Telefon" } };
+        await onProgress({ suggestions, done: 2 });
+        return { model: "m", server: "local", suggestions, failed: 0 };
+      },
+    };
+    const service = createScanService({
+      configStore: { load: async () => normalizeScanConfig({ enabled: true, ai: { enabled: true } }) },
+      inbox, layoutStore: { load: async () => null }, getScope: async () => scope, readEntry: async () => null, ai,
+    });
+    const keys = ["datum", "information", "kanal"];
+    const item = await inbox.create({ scope, status: "ready", kind: "blank", handwritten: keys,
+      fields: Object.fromEntries(keys.map(key => [key, { type: "text", crop: cropName(key) }])),
+      ai: { status: "error", suggestions: { datum: { text: "09.12.2026" }, information: { text: "Teil", error: "unvollständig" } } },
+    }, Object.fromEntries(keys.map(k => [cropName(k), Buffer.from("BILD")])));
+    await service.retryAi(item.id);
+    await job;
+    const stored = await service.get(item.id);
+    assert.equal(stored.ai.status, "done");
+    assert.equal(stored.ai.total, 3);
+    assert.equal(stored.ai.done, 3);
+    assert.deepEqual(stored.ai.suggestions, { datum: { text: "09.12.2026" }, information: { text: "Meldung" }, kanal: { text: "Telefon" } });
+  } finally { await fs.rm(dir, { recursive: true, force: true }); }
+});

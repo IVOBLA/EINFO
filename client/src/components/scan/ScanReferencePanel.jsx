@@ -8,7 +8,7 @@ const AI_STATUS = {
   queued: "KI wartet auf freie Kapazität …",
   running: "KI liest die Handschrift …",
   done: "KI-Vorschläge liegen vor – bitte mit dem Ausschnitt vergleichen.",
-  error: "KI-Auswertung fehlgeschlagen",
+  error: "KI-Auswertung unvollständig oder fehlgeschlagen",
   interrupted: "KI-Auswertung wurde unterbrochen (Neustart).",
 };
 
@@ -54,9 +54,11 @@ export default function ScanReferencePanel({ item, applied = [], aiFilled = [], 
                   <div key={key} className="bg-white border rounded p-2">
                     <div className="text-xs font-medium text-gray-700 mb-1">{f.label}</div>
                     <img src={scanImageUrl(item.id, f.crop)} alt={f.label} className="max-w-full max-h-48 border" />
+                    {s?.error && <div className="mt-1 text-xs text-rose-700">Handschrift nicht vollständig erkannt – bitte prüfen oder abtippen.</div>}
+                    {!s && item.ai?.status === "error" && <div className="mt-1 text-xs text-rose-700">Noch nicht ausgewertet.</div>}
                     {s?.text && (
                       <div className="mt-1 flex items-start gap-2 text-xs">
-                        <span className="flex-1 text-gray-800"><span className="text-gray-500">KI-Vorschlag: </span>{s.text}</span>
+                        <span className="flex-1 text-gray-800 whitespace-pre-wrap"><span className="text-gray-500">{s.error ? "Teilvorschlag: " : "KI-Vorschlag: "}</span>{s.text}</span>
                         {onUseSuggestion && <button type="button" className="px-2 py-0.5 border rounded hover:bg-gray-50" onClick={() => onUseSuggestion(key, s.text)}>Übernehmen</button>}
                       </div>
                     )}

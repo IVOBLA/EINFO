@@ -5,7 +5,7 @@ import path from "node:path";
 import { getLogDirCandidates } from "./logDirectories.mjs";
 
 const names = { server:"server.log", wms:"wms.log", backup:"BACKUP.log", restore:"POSTGRES_RESTORE.log" };
-const tags = new Set(["socket","mail-archive","mail-poll","activity","auto-stop","types","Log.txt","Chatbot Proxy","etb automation","roles","auto-import","auto-config","ai-analysis","Lagekarte","FATAL","kanban","backup","mailbox","speech","weather","pegel","WMS","WMS-lite","http","background","mail-schedule","api-schedule","auto-print","line-print"]);
+const tags = new Set(["socket","mail-archive","mail-poll","activity","auto-stop","types","Log.txt","Chatbot Proxy","etb automation","roles","auto-import","auto-config","ai-analysis","Lagekarte","FATAL","kanban","backup","mailbox","speech","weather","pegel","WMS","WMS-lite","http","background","mail-schedule","api-schedule","auto-print","line-print","scan-ki"]);
 const phases = new Set(["start","validation","maintenance","upload","format","tools","archive","operator","freeze","create","restore","cutover","cleanup","resume","completed","failed","rollback","recovery-required","download","external","manual","auto","pre-restore","file-restore","file-upload","database-download","drain-timeout","prepared","file-publication","open","opened","verified","discard","discarded","retained","verification","swap","worker-bootstrap","worker-status","database-job","database-package","database-transfer","journals","database-delete"]);
 const codes = new Set(["EACCES","EPERM","ENOENT","ENOSPC","EDQUOT","EIO","ECONNREFUSED","ECONNRESET","ETIMEDOUT","EPIPE","ERR_STREAM_PREMATURE_CLOSE","ERR_STREAM_DESTROYED","ERR_STREAM_WRITE_AFTER_END"]);
 const restoreReasons=new Set(["foreign-session","prepared-transaction","autovacuum","lock-held","database-unavailable","restore-rights","database-acl","database-properties","unsupported-db-properties","staging-session",
@@ -33,12 +33,17 @@ export function createTechnicalLogger({ directory = getLogDirCandidates()[0], ma
     } catch (e) { if (e.code === "ENOENT") return 0; throw e; }
   }
   function record(source, event, fields = {}) {
-    if (!Object.hasOwn(names,source) || !phases.has(event) && !["console","http-error","startup","shutdown"].includes(event)) return;
+    if (!Object.hasOwn(names,source) || !phases.has(event) && !["console","http-error","startup","shutdown","scan-ai"].includes(event)) return;
     const row = { at:new Date().toISOString(), source, event };
     for (const key of ["bytes","durationMs","status","exitCode","count"])
       if (Number.isSafeInteger(fields[key]) && fields[key] >= 0) row[key] = fields[key];
     if (["log","info","warn","error"].includes(fields.level)) row.level=fields.level;
     if (tags.has(fields.tag)) row.tag=fields.tag;
+    if (event === "scan-ai" && source === "server") {
+      if (typeof fields.field === "string" && /^(datum|zeit|nr|zu|anvon|kanal|information|rueckmeldung1|ergehtAnText|m[0-4]\.(massnahme|verantwortlich))$/.test(fields.field)) row.field=fields.field;
+      if (["normal","sensitive","line"].includes(fields.strategy)) row.strategy=fields.strategy;
+      if (["read","unreadable","truncated","error"].includes(fields.outcome)) row.outcome=fields.outcome;
+    }
     if (phases.has(fields.phase)) row.phase=fields.phase;
     if (["core","config","geo","system"].includes(fields.role)) row.role=fields.role;
     if (restoreReasons.has(fields.reason)) row.reason=fields.reason;

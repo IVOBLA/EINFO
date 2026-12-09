@@ -19,6 +19,12 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Meldezettel-Scan: Handschrifterkennung (09.12.2026, PR #989)
+
+- Alle beschriebenen Felder lesen; leere, unleserliche, ungültige oder abgeschnittene Modellantworten nicht als Erfolg behandeln. Erneut mit empfindlicherer Kontrastaufbereitung versuchen; mehrzeilige Meldungstexte bei eindeutig erkennbaren Zeilengrenzen zusätzlich einzeln lesen.
+- Teilvorschläge kennzeichnen, nicht automatisch vorbefüllen. Wiederanlauf nach Fehlern erhält erfolgreiche Vorschläge. Technische Diagnose je Versuch (Feld, Verfahren, Ergebnis, Dauer, Ausgabetokens) ohne Bilder/Meldungstexte. Manuelle Prüfung und Speichern durch Meldestelle bleiben verpflichtend.
+- Abnahme mit identischem Scan und tatsächlichem Vision-Modell am KI-Server: Vollständigkeit und Richtigkeit aller Felder prüfen (lokale Mock-Tests ersetzen diese Abnahme nicht).
+
 ### Meldezettel-Scan: PDF-Dateien
 
 - **Vorgabe:** Das Einlesen muss auch mit PDF funktionieren.

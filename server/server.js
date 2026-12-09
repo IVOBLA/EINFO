@@ -3046,6 +3046,7 @@ import { withProtocolPdfPage } from "./printRoutes.js";
 import { scopeOf as operationalScopeOf } from "./routes/operationalHttp.mjs";
 const scanConfigStore = createScanConfigStore();
 const scanAi = createScanAi({
+  report: fields => technicalLog("server", "scan-ai", fields),
   loadTaskConfig: async () => selectTaskConfig(normalizeTaskConfig(await llmTaskStore.get()), "scan"),
   localBaseUrl: (process.env.LLM_BASE_URL || "http://127.0.0.1:11434").replace(/\/+$/, ""),
 });

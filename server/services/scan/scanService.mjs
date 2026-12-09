@@ -44,10 +44,16 @@ export function createScanService({
   async function runAi(id) {
     if (!ai || aiActive.has(id)) return false;
     const item = await inbox.get(id);
-    const keys = (item?.handwritten || []).filter((k) => item.fields?.[k]?.crop);
+    const allKeys = (item?.handwritten || []).filter((k) => item.fields?.[k]?.crop);
+    // Ein manueller Wiederanlauf nach Fehlern liest nur fehlende/fehlerhafte Felder;
+    // bereits erfolgreiche Vorschläge bleiben bis zur Speicherung erhalten.
+    const retained = ["error", "interrupted", "running", "queued"].includes(item?.ai?.status) ? Object.fromEntries(allKeys.filter(k => item.ai?.suggestions?.[k]?.text && !item.ai.suggestions[k].error)
+      .map(k => [k, item.ai.suggestions[k]])) : {};
+    const keys = allKeys.filter(k => !Object.hasOwn(retained, k));
+    const retainedCount = Object.keys(retained).length;
     if (!item || item.status !== "ready" || !keys.length) return false;
     aiActive.add(id);
-    await inbox.update(id, (it) => ({ ...it, ai: { status: "queued", queuedAt: Date.now(), total: keys.length, done: 0, suggestions: {} } }));
+    await inbox.update(id, (it) => ({ ...it, ai: { status: "queued", queuedAt: Date.now(), total: allKeys.length, done: retainedCount, suggestions: retained } }));
     changed();
     ai.enqueue(async () => {
       try {
@@ -58,13 +64,13 @@ export function createScanService({
           keys,
           readCrop: (key) => inbox.readImage(id, item.fields[key].crop),
           onProgress: async ({ suggestions, done }) => {
-            await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "running", suggestions, done } }));
+            await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "running", suggestions: { ...retained, ...suggestions }, done: retainedCount + done } }));
             changed();
           },
         });
         const hasFailures = result.failed > 0;
         await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: hasFailures ? "error" : "done", finishedAt: Date.now(),
-          model: result.model, server: result.server, suggestions: result.suggestions, done: Object.keys(result.suggestions).length, error: result.error } }));
+          model: result.model, server: result.server, suggestions: { ...retained, ...result.suggestions }, done: retainedCount + Object.keys(result.suggestions).length, error: result.error } }));
       } catch (err) {
         await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "error", finishedAt: Date.now(), error: err?.message || String(err) } })).catch(() => {});
       } finally {
