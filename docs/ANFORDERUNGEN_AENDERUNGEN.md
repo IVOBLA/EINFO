@@ -19,6 +19,24 @@ Datenmodell).
 
 ## 09.12.2026
 
+### KI-Situationsanalyse: Fragen-Chat als Dialog
+
+- **Vorgabe:** Der Fragen-Chat ist als Dialog darzustellen – Frage, Antwort, Frage, Antwort und danach wieder die
+  Eingabemöglichkeit für eine neue Frage. Im Chat sind die Schaltflächen „Hilfreich“/„Nicht hilfreich“ nicht
+  notwendig. Bedienelemente des Panels dürfen nicht von den runden Schaltflächen am rechten Rand überdeckt werden.
+- **Umsetzung:** Fragen stehen rechts, Antworten links in zeitlicher Reihenfolge; eine laufende Antwort erscheint im
+  Dialog, das Eingabefeld steht immer darunter. Die Rückmelde-Schaltflächen gibt es nur noch bei den
+  Handlungsvorschlägen. Das Panel endet rechts vor den runden Schaltflächen. Ergänzt die Vorgabe „Zusammenhängende
+  KI-Gespräche“ (08.12.2026).
+
+### Wetter-Gebiet über Gemeinden: Raster und Gemeindezuordnung
+
+- **Vorgabe:** Gewählte Gemeinden (z. B. St. Urban) müssen in der Karte erscheinen; die Wetterdaten sollen bei einem
+  Gebiet über Gemeinden nicht mehr das ganze umgebende Rechteck abdecken.
+- **Umsetzung:** Das Wetter-Raster umfasst nur Rasterzellen über den gewählten Gemeinden plus eingestelltem Rand
+  (0 km = genau die Gemeinden); ohne Gemeindegrenzen in PostGIS bleibt das Rechteck. Gemeindenamen werden unabhängig
+  von der Schreibweise zugeordnet („Sankt Urban“ in der Gemeindeliste = „St. Urban“ bei GeoSphere).
+
 ### Meldezettel-Scan: Passmarken als Winkel auf den Rahmenecken
 
 - **Vorgabe:** Die Passmarken sollen als Ecken im Formularrand dargestellt werden.
