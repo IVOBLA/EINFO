@@ -411,6 +411,15 @@ test("Raster auf Gemeinden zuschneiden: nur gewählte Zellen, neu durchnummerier
   assert.equal(subsetGrid(grid, null), grid, "ohne PostGIS bleibt das Rechteck");
 });
 
+test("Rasterwechsel wird erkannt (Werte sind je Index abgelegt)", async () => {
+  const { makeGrid, subsetGrid, sameGridPoints } = await import("../services/weather/weatherGrid.js");
+  const grid = makeGrid([13.9, 46.7, 14.1, 46.8], 2);
+  assert.equal(sameGridPoints(grid, makeGrid([13.9, 46.7, 14.1, 46.8], 2)), true);
+  assert.equal(sameGridPoints(grid, subsetGrid(grid, [0, 1, 2])), false, "Rechteck → zugeschnitten");
+  assert.equal(sameGridPoints(subsetGrid(grid, [0, 1, 2]), subsetGrid(grid, [0, 1, 3])), false, "gleiche Anzahl, andere Punkte");
+  assert.equal(sameGridPoints(null, grid), false);
+});
+
 // Mit echter PostGIS-Datenbank (nur wenn WEATHER_TEST_PG gesetzt ist, z. B. postgres://postgres@localhost:55432/postgres)
 test("Raster-Zuschnitt in PostGIS: Zellen über den gewählten Gemeinden + Rand", { skip: !process.env.WEATHER_TEST_PG && "WEATHER_TEST_PG nicht gesetzt" }, async () => {
   const pg = (await import("pg")).default;

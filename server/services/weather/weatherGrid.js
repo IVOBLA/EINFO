@@ -32,6 +32,13 @@ export function subsetGrid(grid, indices) {
   return { ...grid, points };
 }
 
+/** true, wenn beide Raster dieselben Punkte in derselben Reihenfolge haben (Werte sind je Index abgelegt). */
+export function sameGridPoints(a, b) {
+  const pa = a?.points, pb = b?.points;
+  if (!Array.isArray(pa) || !Array.isArray(pb) || pa.length !== pb.length) return false;
+  return pa.every((p, i) => p.lat === pb[i].lat && p.lon === pb[i].lon);
+}
+
 export function round(v, d = 1) {
   if (v === null || v === undefined || !Number.isFinite(v)) return null;
   const f = 10 ** d;
