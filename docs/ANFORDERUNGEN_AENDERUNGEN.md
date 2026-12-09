@@ -19,6 +19,13 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Meldezettel-Scan: PDF-Dateien
+
+- **Vorgabe:** Das Einlesen muss auch mit PDF funktionieren.
+- **Umsetzung:** Upload im Scan-Eingang nimmt JPEG, PNG und PDF an; ein PDF wird am Server Seite für Seite mit
+  300 dpi in Bilder umgewandelt (je Seite ein Eintrag). Der Netzwerkscanner liefert PDF, wenn er kein JPEG anbietet.
+  Unterstützt werden auch Schwarz/Weiß-PDFs von Multifunktionsgeräten (CCITT, JBIG2; „hochkomprimiertes PDF“).
+
 ### Meldezettel-Scan: Vorrang auf der GPU
 
 - **Vorgabe:** Läuft der Scan (Handschrift mit KI) auf dem NUC, hat das geladene Chat-Modell Nachrang und muss

@@ -34,11 +34,18 @@ export default function ScanInboxPage() {
   async function onUpload(files) {
     if (!files?.length) return;
     setBusy(true); setMsg(null);
-    let failed = 0;
+    let failed = 0, pages = 0;
     for (const file of files) {
-      try { const result = await uploadScan(file); if (result.item?.status === "error") throw new Error(result.item.error || "Nicht auswertbar"); } catch (e) { failed++; setMsg({ ok: false, text: `${file.name}: ${e.message}` }); }
+      try {
+        const result = await uploadScan(file);
+        // PDF: je Seite ein Eintrag (items); Bilder: ein Eintrag
+        const items = Array.isArray(result.items) && result.items.length ? result.items : [result.item].filter(Boolean);
+        pages += items.length;
+        const bad = items.find((it) => it?.status === "error");
+        if (bad) throw new Error(items.length > 1 ? `Seite ${items.indexOf(bad) + 1}: ${bad.error || "Nicht auswertbar"}` : bad.error || "Nicht auswertbar");
+      } catch (e) { failed++; setMsg({ ok: false, text: `${file.name}: ${e.message}` }); }
     }
-    if (!failed) setMsg({ ok: true, text: `${files.length} Bild${files.length === 1 ? "" : "er"} eingelesen.` });
+    if (!failed) setMsg({ ok: true, text: `${pages} Seite${pages === 1 ? "" : "n"} eingelesen.` });
     setBusy(false);
     inbox.reload();
     if (fileRef.current) fileRef.current.value = "";
@@ -69,9 +76,9 @@ export default function ScanInboxPage() {
         <div className="basis-full font-medium">Dateien manuell einlesen</div>
         <button type="button" onClick={() => fileRef.current?.click()} disabled={busy || !canScan}
           className="px-4 py-2 rounded-md text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50">Dateien hochladen</button>
-        <input ref={fileRef} type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple className="hidden"
+        <input ref={fileRef} type="file" accept="image/jpeg,image/png,application/pdf,.jpg,.jpeg,.png,.pdf" multiple className="hidden"
           onChange={(e) => onUpload([...e.target.files])} />
-        <span className="text-sm text-gray-600">JPEG/PNG, mehrere Dateien möglich – kein Netzwerkscanner erforderlich.</span>
+        <span className="text-sm text-gray-600">JPEG, PNG oder PDF (auch mehrseitig), mehrere Dateien möglich – kein Netzwerkscanner erforderlich.</span>
         {!config?.scanner && <div className="basis-full text-xs text-gray-500">Kein Netzwerkscanner eingerichtet. Der manuelle Upload ist unabhängig davon verfügbar.</div>}
         {config?.scanner && <div className="basis-full border-t pt-3 flex flex-wrap items-center gap-3">
         <span className="font-medium">Netzwerkscanner</span>

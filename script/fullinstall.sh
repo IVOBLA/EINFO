@@ -58,6 +58,7 @@ RECOVERY_ENVELOPE=""
 BACKUP_RECOVERY_KEY="" # öffentlicher GPG-Recovery-Schlüssel (Datei) für den verschlüsselten Bootstrap der Systempakete
 LAN_CIDRS=""          # ohne Domain: Netze, die Port APP_PORT erreichen dürfen (Standard: private Netze der Schnittstellen)
 NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
+NODE_MIN_MINOR="13"             # pdfjs-dist (PDF im Meldezettel-Scan) verlangt Node >= 22.13
 APP_PORT="4040"
 WITH_AI=""                      # "1" | "0" | "" (fragen)
 WITH_GEO=""                     # "1" | "0" | "" (= wie WITH_AI)
@@ -553,7 +554,10 @@ install_base() {
 }
 
 install_node() {
-  if [[ -x /usr/bin/node && -x /usr/bin/npm ]] && [[ "$(/usr/bin/node -p 'process.versions.node.split(".")[0]')" -ge "$NODE_MAJOR" ]]; then
+  # Mindestens ${NODE_MAJOR}.${NODE_MIN_MINOR} (pdfjs-dist für das PDF-Einlesen im Meldezettel-Scan)
+  if [[ -x /usr/bin/node && -x /usr/bin/npm ]] && /usr/bin/node -e '
+      const [ma, mi] = process.versions.node.split(".").map(Number), need = Number(process.argv[1]), min = Number(process.argv[2]);
+      process.exit(ma > need || (ma === need && mi >= min) ? 0 : 1)' "$NODE_MAJOR" "$NODE_MIN_MINOR"; then
     ok "Node.js $(node --version) vorhanden"; return
   fi
   info "Node.js ${NODE_MAJOR} LTS installieren ..."

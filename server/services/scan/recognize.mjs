@@ -9,7 +9,7 @@
 // Ohne KI: Handschrift wird nicht gelesen, nur erkannt („Tinte vorhanden“) und als Bild angeboten.
 import jsQR from "jsqr";
 import {
-  applyHomography, darkRatio, decodeImage, encodePng, findCornerMarks, homography, otsuThreshold, toRgba, warpRect,
+  applyHomography, darkRatio, decodeImage, encodePng, findCornerMarks, homography, inkMask, otsuThreshold, toRgba, warpRect,
 } from "./imageOps.mjs";
 import { BLANK_SHEET_ID, parseScanPayload, SCAN_FIELDS, SCAN_MARK_MM } from "../../utils/scanForm.mjs";
 
@@ -114,52 +114,6 @@ function blankOrientation(img, marks, layout, threshold) {
 // mittelgrau – eine Schwelle für das ganze Bild (Otsu, vom dunklen Tisch beeinflusst) übersieht die Schrift.
 // Deshalb je Ausschnitt die örtliche Papierhelligkeit (Kacheln, 90. Perzentil, Maximum der Nachbarkacheln) und
 // „dunkel“ = deutlich dunkler als das Papier dort.
-const INK_TILE = 32;
-const INK_MIN_CONTRAST = 18;
-
-function percentileOf(data, from, p) {
-  const hist = new Uint32Array(256);
-  for (const i of from) hist[data[i]]++;
-  const k = Math.floor((from.length - 1) * p);
-  let acc = 0;
-  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > k) return v; }
-  return 255;
-}
-
-/** Maske dunkler Pixel (1 = Tinte/Druck) mit örtlicher Papierhelligkeit */
-function inkMask(img) {
-  const tx = Math.max(1, Math.ceil(img.w / INK_TILE)), ty = Math.max(1, Math.ceil(img.h / INK_TILE));
-  const tileBg = new Float32Array(tx * ty);
-  for (let j = 0; j < ty; j++) {
-    for (let i = 0; i < tx; i++) {
-      const idx = [];
-      for (let y = j * INK_TILE; y < Math.min(img.h, (j + 1) * INK_TILE); y++) {
-        for (let x = i * INK_TILE; x < Math.min(img.w, (i + 1) * INK_TILE); x++) idx.push(y * img.w + x);
-      }
-      tileBg[j * tx + i] = percentileOf(img.data, idx, 0.9);
-    }
-  }
-  // stark beschriebene Kacheln: Papier aus den Nachbarn
-  const bg = new Float32Array(tx * ty);
-  for (let j = 0; j < ty; j++) for (let i = 0; i < tx; i++) {
-    let m = 0;
-    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
-      const a = i + di, b = j + dj;
-      if (a >= 0 && b >= 0 && a < tx && b < ty) m = Math.max(m, tileBg[b * tx + a]);
-    }
-    bg[j * tx + i] = m;
-  }
-  const out = new Uint8Array(img.w * img.h);
-  for (let y = 0; y < img.h; y++) {
-    const row = Math.floor(y / INK_TILE) * tx;
-    for (let x = 0; x < img.w; x++) {
-      const b = bg[row + Math.floor(x / INK_TILE)];
-      if (img.data[y * img.w + x] < b - Math.max(INK_MIN_CONTRAST, b * 0.12)) out[y * img.w + x] = 1;
-    }
-  }
-  return out;
-}
-
 function countInk(img) {
   const m = inkMask(img);
   let dark = 0;

@@ -8,6 +8,8 @@ import { createScanSheet, measureScanSheets, PRINT_CONTENT_WIDTH_PX } from "../s
 import { recognizeScan } from "../services/scan/recognize.mjs";
 import { decodeImage, encodePng, rotate, homography, warpRect } from "../services/scan/imageOps.mjs";
 import { parseScanPayload, encodeScanPayload } from "../utils/scanForm.mjs";
+import PDFDocument from "pdfkit";
+import { pdfToPngPages, isPdf } from "../services/scan/pdfPages.mjs";
 
 let browser = null;
 const skip = { skip: false };
@@ -242,5 +244,62 @@ test("Foto vom Handy: Blatt auf dunklem Tisch, schräg, graues Papier, heller Ku
   assert.deepEqual(checked, ["ergehtAn.S2", "ergehtAn.S6", "m0.done", "richtung.ein", "typ.Information"]);
   for (const key of ["datum", "zeit", "anvon", "information"]) assert.equal(r.fields[key].ink, true, `${key} beschrieben`);
   for (const key of ["kanal", "rueckmeldung1", "m1.massnahme"]) assert.equal(r.fields[key].ink, false, `${key} leer`);
+});
+
+// PDF wie vom Scanner bzw. aus Scan-to-Mail: je Seite ein eingebettetes Bild (JPEG oder verlustfrei)
+async function pdfOf(images) {
+  const doc = new PDFDocument({ size: "A4", margin: 0, autoFirstPage: false });
+  const chunks = [];
+  doc.on("data", (c) => chunks.push(c));
+  const done = new Promise((resolve) => doc.on("end", resolve));
+  for (const img of images) { doc.addPage(); doc.image(img, 0, 0, { width: 595.28, height: 841.89 }); }
+  doc.end();
+  await done;
+  return Buffer.concat(chunks);
+}
+
+test("PDF-Upload: jede Seite wird gerendert und wie ein Bild ausgewertet", skip, async (t) => {
+  if (skip.skip) return t.skip(skip.skip);
+  const { page, layout } = await renderSheet({ infoTyp: "__blank__" }, null, "", "blank");
+  await writeByHand(page, { information: "Keller überflutet" }, ["typ.Auftrag", "richtung.aus"]);
+  const png = await photograph(page);
+  const jpeg = Buffer.from(await page.screenshot({ type: "jpeg", quality: 85, clip: { x: 0, y: 0, width: 794, height: 1123 } }));
+  await page.close();
+  const pdf = await pdfOf([jpeg, png]);
+  assert.equal(isPdf(pdf), true);
+  assert.equal(isPdf(png), false);
+  const pages = await pdfToPngPages(pdf);
+  assert.equal(pages.length, 2);
+  for (const [i, p] of pages.entries()) {
+    const img = decodeImage(p);
+    assert.ok(Math.abs(img.w - 2480) <= 2 && Math.abs(img.h - 3508) <= 2, `Seite ${i + 1}: 300 dpi (${img.w}×${img.h})`);
+    const r = await recognizeScan(p, { loadLayout: async () => layout });
+    assert.equal(r.fields["typ.Auftrag"].checked, true, `Seite ${i + 1}: Auftrag`);
+    assert.equal(r.fields["richtung.aus"].checked, true, `Seite ${i + 1}: Ausgang`);
+    assert.equal(r.fields.information.ink, true, `Seite ${i + 1}: Information beschrieben`);
+  }
+  await assert.rejects(pdfToPngPages(Buffer.from("%PDF-1.4 kaputt")), { status: 422 });
+});
+
+test("PDF: übergroße Seite wird vor dem Rendern begrenzt bzw. abgelehnt", async () => {
+  const sized = async (w, h) => {
+    const doc = new PDFDocument({ size: [w, h], margin: 0 });
+    const chunks = []; doc.on("data", (c) => chunks.push(c));
+    const done = new Promise((resolve) => doc.on("end", resolve));
+    doc.rect(0, 0, 10, 10).fill("#000"); doc.end(); await done;
+    return Buffer.concat(chunks);
+  };
+  const [a2] = await pdfToPngPages(await sized(1191, 1684)); // A2: mit weniger als 300 dpi, aber gerendert
+  const img = decodeImage(a2);
+  assert.ok(img.w * img.h <= 40_000_000, `${img.w}×${img.h}`);
+  await assert.rejects(pdfToPngPages(await sized(14400, 14400)), { status: 413 }); // 5 × 5 m
+});
+
+test("PDF: JBIG2-Decoder (Schwarz/Weiß-Scanner-PDFs) ist mitgeliefert", async () => {
+  const fs = await import("node:fs");
+  const { createRequire } = await import("node:module");
+  const path = await import("node:path");
+  const dir = path.dirname(createRequire(import.meta.url).resolve("pdfjs-dist/package.json"));
+  assert.ok(fs.existsSync(path.join(dir, "wasm", "jbig2.wasm")), "pdfjs-dist/wasm/jbig2.wasm");
 });
 

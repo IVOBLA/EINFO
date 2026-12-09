@@ -380,6 +380,76 @@ export function darkRatio(img, thr, inset = 0) {
   return { ratio: n ? dark / n : 0, dark, total: n };
 }
 
+// ---------------------------------------------------------------------------
+// Tinte relativ zum Papier: Auf Fotos ist das Papier grau und ungleichmäßig ausgeleuchtet, Kugelschreiber nur
+// mittelgrau – eine Schwelle für das ganze Bild übersieht die Schrift oder hält Schatten für Schrift. Deshalb die
+// örtliche Papierhelligkeit (Kacheln, 90. Perzentil, Maximum der Nachbarkacheln) und „Tinte“ = deutlich dunkler
+// als das Papier an dieser Stelle. Gemeinsam für Erkennung (recognize) und KI-Aufbereitung (scanAi).
+const INK_TILE = 32;
+const INK_MIN_CONTRAST = 18;
+
+function tilePercentile(img, x0, y0, x1, y1, p) {
+  const hist = new Uint32Array(256);
+  let n = 0;
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { hist[img.data[y * img.w + x]]++; n++; }
+  const k = Math.floor((n - 1) * p);
+  let acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > k) return v; }
+  return 255;
+}
+
+/** Papierhelligkeit je Pixel (Float32Array w·h) */
+export function paperLevel(img) {
+  const tx = Math.max(1, Math.ceil(img.w / INK_TILE)), ty = Math.max(1, Math.ceil(img.h / INK_TILE));
+  const tileBg = new Float32Array(tx * ty);
+  for (let j = 0; j < ty; j++) for (let i = 0; i < tx; i++) {
+    tileBg[j * tx + i] = tilePercentile(img, i * INK_TILE, j * INK_TILE, Math.min(img.w, (i + 1) * INK_TILE), Math.min(img.h, (j + 1) * INK_TILE), 0.9);
+  }
+  // stark beschriebene Kacheln: Papier aus den Nachbarn
+  const bgTile = new Float32Array(tx * ty);
+  for (let j = 0; j < ty; j++) for (let i = 0; i < tx; i++) {
+    let m = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const a = i + di, b = j + dj;
+      if (a >= 0 && b >= 0 && a < tx && b < ty) m = Math.max(m, tileBg[b * tx + a]);
+    }
+    bgTile[j * tx + i] = m;
+  }
+  const out = new Float32Array(img.w * img.h);
+  for (let y = 0; y < img.h; y++) {
+    const row = Math.floor(y / INK_TILE) * tx;
+    for (let x = 0; x < img.w; x++) out[y * img.w + x] = bgTile[row + Math.floor(x / INK_TILE)];
+  }
+  return out;
+}
+
+/** Maske dunkler Pixel (1 = Tinte/Druck) relativ zur örtlichen Papierhelligkeit */
+export function inkMask(img, bg = paperLevel(img)) {
+  const out = new Uint8Array(img.w * img.h);
+  for (let i = 0; i < out.length; i++) {
+    const b = bg[i];
+    if (img.data[i] < b - Math.max(INK_MIN_CONTRAST, b * 0.12)) out[i] = 1;
+  }
+  return out;
+}
+
+/** Graustufenbild auf w × h skalieren (bilinear; starke Verkleinerung vorher ganzzahlig gemittelt) */
+export function resizeGray(img, w, h) {
+  w = Math.max(1, Math.round(w)); h = Math.max(1, Math.round(h));
+  const pre = Math.floor(Math.min(img.w / w, img.h / h) / 2);
+  const src = pre >= 2 ? downscale(img, pre) : img;
+  const out = new Uint8Array(w * h), sx = src.w / w, sy = src.h / h;
+  for (let y = 0; y < h; y++) {
+    const fy = Math.min(src.h - 1, Math.max(0, (y + 0.5) * sy - 0.5)), y0 = Math.floor(fy), y1 = Math.min(src.h - 1, y0 + 1), ty = fy - y0;
+    for (let x = 0; x < w; x++) {
+      const fx = Math.min(src.w - 1, Math.max(0, (x + 0.5) * sx - 0.5)), x0 = Math.floor(fx), x1 = Math.min(src.w - 1, x0 + 1), tx = fx - x0;
+      const a = src.data[y0 * src.w + x0], b = src.data[y0 * src.w + x1], c = src.data[y1 * src.w + x0], d = src.data[y1 * src.w + x1];
+      out[y * w + x] = Math.round((a * (1 - tx) + b * tx) * (1 - ty) + (c * (1 - tx) + d * tx) * ty);
+    }
+  }
+  return { w, h, data: out };
+}
+
 /** Bild um 0/90/180/270° drehen (für Tests und Hochkant-Korrektur) */
 export function rotate(img, quarterTurns) {
   const q = ((quarterTurns % 4) + 4) % 4;

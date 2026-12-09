@@ -178,7 +178,7 @@ test("Scan-Dienst: unlesbare Seite landet mit Begründung im Eingang; Übernahme
     const actor = { id: "u1", label: "Meldestelle 1" };
     assert.equal((await service.config()).escl.url, "", "kein Netzwerkscanner eingerichtet");
     await assert.rejects(service.startScan({ actor }), { status: 409 });
-    const failed = await service.upload(Buffer.from("kein bild"), { actor });
+    const { item: failed } = await service.upload(Buffer.from("kein bild"), { actor });
     assert.equal(failed.origin, "upload");
     assert.equal(failed.status, "error");
     assert.match(failed.error, /JPEG- oder PNG/);

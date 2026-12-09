@@ -1529,7 +1529,7 @@ Nur Benutzer mit der Rolle Meldestelle (außer `GET /config`). Es wird nie ein P
 | `GET /api/scan/config` | `{enabled, scanner, source, aiEnabled, canScan}` |
 | `GET /api/scan/inbox` | Scan-Eingang (`items` ohne Felddetails, `job` laufender Scan, `lastJob`) |
 | `POST /api/scan/scan` | Scan am eSCL-Scanner starten, Body `{source: "Feeder"\|"Platen"}`; läuft im Hintergrund, 409 wenn belegt |
-| `POST /api/scan/upload` | eine Seite als JPEG/PNG (Rohdaten, max. 30 MB) einlesen |
+| `POST /api/scan/upload` | Datei als JPEG, PNG oder PDF (Rohdaten, max. 30 MB) einlesen; PDF: je Seite ein Eintrag. Antwort `{ ok, item, items }` (`item` = erste Seite) |
 | `GET /api/scan/inbox/:id` | Eintrag mit `prefill`, `handwritten`, `warnings`, `fields` |
 | `GET /api/scan/inbox/:id/image?name=page.png` | entzerrte Seite bzw. Ausschnitt `crops/<feld>.png` |
 | `DELETE /api/scan/inbox/:id` | verwerfen |

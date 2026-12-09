@@ -78,7 +78,7 @@ export function parseCapabilities(xml) {
 }
 
 /** Scaneinstellungen als eSCL-XML. Bereich: A4 in 1/300 Zoll, begrenzt auf das Maximum des Geräts. */
-export function scanSettingsXml({ source, resolution, colorMode, maxWidth = null, maxHeight = null }) {
+export function scanSettingsXml({ source, resolution, colorMode, maxWidth = null, maxHeight = null, format = "image/jpeg" }) {
   const width = Math.min(2480, maxWidth || 2480), height = Math.min(3508, maxHeight || 3508);
   return `<?xml version="1.0" encoding="UTF-8"?>
 <scan:ScanSettings xmlns:scan="http://schemas.hp.com/imaging/escl/2011/05/03" xmlns:pwg="http://www.pwg.org/schemas/2010/12/sm">
@@ -93,8 +93,8 @@ export function scanSettingsXml({ source, resolution, colorMode, maxWidth = null
     </pwg:ScanRegion>
   </pwg:ScanRegions>
   <pwg:InputSource>${source === "Feeder" ? "Feeder" : "Platen"}</pwg:InputSource>
-  <pwg:DocumentFormat>image/jpeg</pwg:DocumentFormat>
-  <scan:DocumentFormatExt>image/jpeg</scan:DocumentFormatExt>
+  <pwg:DocumentFormat>${format}</pwg:DocumentFormat>
+  <scan:DocumentFormatExt>${format}</scan:DocumentFormatExt>
   <scan:XResolution>${resolution}</scan:XResolution>
   <scan:YResolution>${resolution}</scan:YResolution>
   <scan:ColorMode>${colorMode}</scan:ColorMode>
@@ -129,7 +129,10 @@ export function createEsclClient({ url, insecureTls = false, requestFn = request
     const caps = await capabilities();
     const src = source === "Feeder" ? caps.feeder : caps.platen;
     if (!src) throw fail(source === "Feeder" ? "Scanner hat keinen Einzug – Quelle „Glas“ wählen" : "Scanner hat kein Vorlagenglas", 409, "NO_SOURCE");
-    if (src.formats.length && !src.formats.includes("image/jpeg")) throw fail("Scanner liefert kein JPEG", 409, "NO_JPEG");
+    // JPEG bevorzugt (eine Seite je Abruf); sonst PDF – ESAS wandelt PDF-Seiten selbst in Bilder um
+    const format = !src.formats.length || src.formats.includes("image/jpeg") ? "image/jpeg"
+      : src.formats.includes("application/pdf") ? "application/pdf" : null;
+    if (!format) throw fail("Scanner liefert weder JPEG noch PDF", 409, "NO_JPEG");
     const res = src.resolutions.length && !src.resolutions.includes(resolution)
       ? src.resolutions.reduce((a, b) => (Math.abs(b - resolution) < Math.abs(a - resolution) ? b : a)) : resolution;
     const mode = src.colorModes.length && !src.colorModes.includes(colorMode) ? (src.colorModes.find((m) => /Grayscale/i.test(m)) || src.colorModes[0]) : colorMode;
@@ -138,7 +141,7 @@ export function createEsclClient({ url, insecureTls = false, requestFn = request
     if (source === "Feeder" && st?.adfState && /Empty/i.test(st.adfState)) throw fail("Kein Papier im Einzug", 409, "ADF_EMPTY");
 
     const job = await requestFn(`${base}/ScanJobs`, { ...opts, method: "POST", headers: { "Content-Type": "text/xml" },
-      body: scanSettingsXml({ source, resolution: res, colorMode: mode, maxWidth: src.maxWidth, maxHeight: src.maxHeight }) });
+      body: scanSettingsXml({ source, resolution: res, colorMode: mode, maxWidth: src.maxWidth, maxHeight: src.maxHeight, format }) });
     if (job.status !== 201 || !job.headers.location) throw fail(`Scanauftrag abgelehnt (HTTP ${job.status})`, 502, "JOB_REJECTED");
     const jobUrl = new URL(job.headers.location, `${base}/`).href.replace(/\/+$/, "");
     if (new URL(jobUrl).host !== new URL(base).host) throw fail("Scanner verweist auf fremde Adresse", 502, "FOREIGN_LOCATION");

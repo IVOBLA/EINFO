@@ -136,7 +136,7 @@ praktischer Auswirkung.
 
 ### Meldezettel einscannen
 
-* *Neu:* Handschriftlich ausgefüllte Meldezettel lassen sich per manuellem Datei-Upload (JPEG/PNG) oder optionalem Netzwerkscanner einlesen (**Scan-Eingang** der
+* *Neu:* Handschriftlich ausgefüllte Meldezettel lassen sich per manuellem Datei-Upload (JPEG, PNG oder PDF) oder optionalem Netzwerkscanner einlesen (**Scan-Eingang** der
   Meldestelle). Ein ausgefülltes Leerformular wird zu einem Entwurf für einen neuen Eintrag; handschriftliche
   Ergänzungen auf einer gedruckten Meldung (Rückmeldung, Maßnahmen, Erledigt, ergeht an) werden dieser Meldung
   zugeordnet. Angekreuzte Felder werden übernommen, Handschrift wird als Ausschnitt zum Abtippen angezeigt;
@@ -148,6 +148,11 @@ praktischer Auswirkung.
 * *Behoben:* Handyfotos von Meldezetteln (Blatt auf dem Tisch, schräg aufgenommen) werden richtig ausgerichtet;
   heller Kugelschreiber und leicht verrutschte Ankreuzfelder werden erkannt. Denkende Vision-Modelle (z. B.
   qwen3-vl) laufen beim Lesen der Handschrift nicht mehr in eine Zeitüberschreitung.
+* *Neu:* Meldezettel können auch als **PDF** eingelesen werden – hochgeladen (auch mehrseitig, je Seite ein Eintrag,
+  z. B. aus „Scan to Mail“) oder vom Netzwerkscanner, wenn dieser kein JPEG liefert. Schwarz/Weiß-PDFs von
+  Multifunktionsgeräten werden unterstützt.
+* *Behoben:* Die Handschrift-KI liest auch das Feld **Information/Auftrag** und hellen Kugelschreiber zuverlässiger:
+  Sie bekommt nur den beschriebenen Teil des Feldes mit verstärktem Kontrast.
 * *Neu:* **Vorrang für den Scan auf der GPU:** Läuft die Handschrift-KI auf demselben Rechner wie Chat und
   Lageanalyse, wird das Chat-Modell für den Scan entladen; Chat- und Analyse-Anfragen warten, bis alle Scan-Aufträge
   abgearbeitet sind. Danach wird das Scan-Modell entladen und das Chat-Modell wieder geladen.

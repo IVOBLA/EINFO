@@ -6,6 +6,7 @@ import express from "express";
 import { protectAsyncHandlers } from "../utils/asyncRoute.mjs";
 import { actorOf } from "./operationalHttp.mjs";
 import { detectImageType } from "../services/scan/imageOps.mjs";
+import { isPdf } from "../services/scan/pdfPages.mjs";
 
 const MAX_UPLOAD = "30mb";
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -45,11 +46,11 @@ export function createScanRoutes({ service }) {
     try { res.json(await service.startScan({ actor: actorOf(req), source: req.body?.source })); } catch (err) { sendError(res, err); }
   });
 
-  router.post("/upload", express.raw({ type: ["image/jpeg", "image/png", "application/octet-stream"], limit: MAX_UPLOAD }), async (req, res) => {
+  router.post("/upload", express.raw({ type: ["image/jpeg", "image/png", "application/pdf", "application/octet-stream"], limit: MAX_UPLOAD }), async (req, res) => {
     try {
-      if (!Buffer.isBuffer(req.body) || !detectImageType(req.body)) throw fail("Nur JPEG- oder PNG-Bilder (PDF bitte als Bild scannen)", 415);
-      const item = await service.upload(req.body, { actor: actorOf(req) });
-      res.json({ ok: true, item });
+      if (!Buffer.isBuffer(req.body) || (!detectImageType(req.body) && !isPdf(req.body))) throw fail("Nur JPEG-, PNG- oder PDF-Dateien", 415);
+      const { item, items } = await service.upload(req.body, { actor: actorOf(req) });
+      res.json({ ok: true, item, items });
     } catch (err) { sendError(res, err); }
   });
 
