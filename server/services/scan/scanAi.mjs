@@ -6,8 +6,23 @@
 // Läuft im Hauptserver (nicht im Chatbot-Prozess) und unabhängig davon, ob der Chatbot gestartet ist.
 // Immer nur ein Zettel gleichzeitig, damit das Vision-Modell nicht mit sich selbst um die GPU konkurriert.
 import { JobQueue } from "../../utils/jobQueue.js";
+import { decodeImage, encodePng, downscale } from "./imageOps.mjs";
 
 const MAX_TEXT = 2000;
+// Ausschnitte für das Vision-Modell höchstens so groß (Pixel, längere Seite): Bildtokens wachsen mit der Fläche –
+// ein Informationsfeld mit 200 dpi (ca. 1500 × 800 px) füllt sonst fast den ganzen Kontext und kostet viel Zeit.
+export const AI_MAX_IMAGE_PX = 1024;
+
+/** PNG für die KI verkleinern (ganzzahlig, Mittelwert), falls größer als maxPx */
+export function limitImageForAi(png, maxPx = AI_MAX_IMAGE_PX) {
+  try {
+    const img = decodeImage(png);
+    const factor = Math.ceil(Math.max(img.w, img.h) / maxPx);
+    return factor > 1 ? encodePng(downscale(img, factor)) : png;
+  } catch {
+    return png;
+  }
+}
 
 // Hinweise je Feld: Format bzw. erwartete Inhalte (verbessert die Treffsicherheit bei kurzen Feldern deutlich)
 const FIELD_HINTS = {
@@ -56,8 +71,51 @@ export function cleanTranscription(key, raw) {
   return text.slice(0, MAX_TEXT);
 }
 
+// Modellnamen vergleichbar machen ("modell" = "modell:latest")
+const modelKey = (value) => {
+  const name = String(value || "");
+  return name.lastIndexOf(":") > name.lastIndexOf("/") ? name : `${name}:latest`;
+};
+
 export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, logger = console, queue = new JobQueue({ concurrency: 1, maxQueue: 50 }) }) {
-  async function transcribeField({ baseUrl, task, key, png }) {
+  let lastUse = null; // { baseUrl, model } – zum Entladen nach dem letzten Zettel
+
+  async function unload(baseUrl, model) {
+    const res = await fetchFn(`${baseUrl}/api/generate`, {
+      method: "POST", signal: AbortSignal.timeout(15000),
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model, keep_alive: 0 }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  }
+
+  /**
+   * Grafikspeicher für das Vision-Modell freimachen: alle anderen auf diesem Ollama-Server geladenen Modelle
+   * (Chat, Lageanalyse, Embeddings) entladen. Der Scan hat Vorrang; die anderen Modelle lädt Ollama bei der
+   * nächsten Anfrage selbst wieder. Ohne das legt Ollama das Vision-Modell neben dem Chat-Modell teilweise auf die
+   * CPU (8 GB VRAM) – dann dauert ein Feld Minuten.
+   */
+  async function freeVram(baseUrl, model) {
+    try {
+      const res = await fetchFn(`${baseUrl}/api/ps`, { signal: AbortSignal.timeout(10000) });
+      if (!res.ok) return;
+      const data = await res.json().catch(() => ({}));
+      const others = (Array.isArray(data.models) ? data.models : [])
+        .map((m) => m.name || m.model).filter((name) => name && modelKey(name) !== modelKey(model));
+      for (const name of others) {
+        try {
+          await unload(baseUrl, name);
+          logger.info?.("[scan-ki]", "Modell entladen (Vorrang Scan)", name);
+        } catch (err) {
+          logger.warn?.("[scan-ki]", "Entladen fehlgeschlagen", name, err?.message || err);
+        }
+      }
+    } catch (err) {
+      logger.warn?.("[scan-ki]", "Geladene Modelle nicht abfragbar", err?.message || err);
+    }
+  }
+
+  async function transcribeField({ baseUrl, task, key, png, noThinking }) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), task.timeout || 180000);
     try {
@@ -66,6 +124,9 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: task.model, stream: false,
+          // Denkende Modelle (z. B. qwen3-vl) überlegen sonst vor jeder Antwort ausführlich – beim bloßen Ablesen
+          // eines Feldes unnötig, kostet Minuten und verbraucht die Max-Tokens, bevor überhaupt Text kommt.
+          ...(noThinking ? { think: false } : {}),
           options: {
             temperature: task.temperature ?? 0, num_ctx: task.numCtx, num_predict: task.maxTokens,
             top_p: task.topP, top_k: task.topK, repeat_penalty: task.repeatPenalty,
@@ -73,7 +134,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
           },
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [png.toString("base64")] },
+            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [limitImageForAi(png).toString("base64")] },
           ],
         }),
       });
@@ -100,16 +161,13 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     const context = `Ollama ${task.server || "local"} (${baseUrl}), Modell ${task.model}`;
     const startedAt = Date.now();
     logger.info?.("[scan-ki]", "Start", context, "Felder:", keys.length);
+    let noThinking = false;
     if (keys.length) {
       try {
         const res = await fetchFn(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(10000) });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
-        const normalize = (value) => {
-          const name = String(value || "");
-          return name.lastIndexOf(":") > name.lastIndexOf("/") ? name : `${name}:latest`;
-        };
-        if (!Array.isArray(data.models) || !data.models.some(m => normalize(m.name || m.model) === normalize(task.model))) {
+        if (!Array.isArray(data.models) || !data.models.some(m => modelKey(m.name || m.model) === modelKey(task.model))) {
           throw new Error("Modell nicht installiert");
         }
         const show = await fetchFn(`${baseUrl}/api/show`, {
@@ -123,6 +181,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
         if (Array.isArray(details.capabilities) && !details.capabilities.includes("vision")) {
           throw new Error("Modell unterstützt keine Bilder (Vision). Bitte ein Vision-Modell für Scan auswählen.");
         }
+        noThinking = Array.isArray(details.capabilities) && details.capabilities.includes("thinking");
       } catch (err) {
         const error = `${context}: ${err?.message || String(err)}`;
         logger.warn?.("[scan-ki]", "Vorprüfung fehlgeschlagen", error);
@@ -131,9 +190,12 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     }
     const suggestions = {};
     let failed = 0, lastError = null;
+    if (keys.length) lastUse = { baseUrl, model: task.model };
     for (const key of keys) {
+      // vor jedem Feld: zwischenzeitlich (z. B. von der Lageanalyse) nachgeladene Modelle wieder entladen
+      await freeVram(baseUrl, task.model);
       try {
-        const text = await transcribeField({ baseUrl, task, key, png: await readCrop(key) });
+        const text = await transcribeField({ baseUrl, task, key, png: await readCrop(key), noThinking });
         suggestions[key] = { text };
       } catch (err) {
         failed++; lastError = `${context}: ${err?.message || String(err)}`;
@@ -148,10 +210,42 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     return { model: task.model, server: task.server || "local", suggestions, failed, error: failed ? lastError : null };
   }
 
-  /** In die Warteschlange stellen (ein Zettel nach dem anderen) */
+  /**
+   * In die Warteschlange stellen (ein Zettel nach dem anderen). Nach dem letzten Zettel wird das Vision-Modell
+   * entladen, damit Chat und Lageanalyse den Grafikspeicher sofort zurückbekommen (sonst hält Ollama es bis zu
+   * OLLAMA_KEEP_ALIVE = 30 min).
+   */
   function enqueue(work) {
-    return queue.push(work).catch((err) => { logger.warn?.("[scan-ki]", err?.message || err); throw err; });
+    return queue.push(async () => {
+      try {
+        return await work();
+      } finally {
+        const { running, waiting } = queue.stats;
+        if (lastUse && running <= 1 && waiting === 0) {
+          const { baseUrl, model } = lastUse;
+          lastUse = null;
+          await unload(baseUrl, model)
+            .then(() => logger.info?.("[scan-ki]", "Vision-Modell entladen (Warteschlange leer)", model))
+            .catch((err) => logger.warn?.("[scan-ki]", "Vision-Modell nicht entladen", model, err?.message || err));
+        }
+      }
+    }).catch((err) => { logger.warn?.("[scan-ki]", err?.message || err); throw err; });
   }
 
-  return Object.freeze({ transcribe, enqueue, stats: () => queue.stats });
+  /**
+   * Für den Chatbot (GPU-Vorrang): laufen oder warten Scan-Aufträge, und welches Modell auf welchem Ollama-Server
+   * nutzt der Scan? Der Chatbot wartet mit seinen Anfragen, solange busy, und entlädt danach das Scan-Modell.
+   */
+  async function status() {
+    const { running, waiting } = queue.stats;
+    let task = null;
+    try { task = await loadTaskConfig(); } catch { /* Konfiguration nicht lesbar: nur busy melden */ }
+    return {
+      busy: running + waiting > 0,
+      model: task?.model || null,
+      baseUrl: (task?.baseUrl || localBaseUrl || "").replace(/\/+$/, "") || null,
+    };
+  }
+
+  return Object.freeze({ transcribe, enqueue, status, stats: () => queue.stats });
 }
