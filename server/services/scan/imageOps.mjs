@@ -128,63 +128,96 @@ export function components(img, thr, x0, y0, x1, y1) {
 }
 
 /**
- * Passmarken (gefüllte Quadrate) in den vier Bildecken suchen. Die Marken liegen nicht genau in den Blattecken,
- * sondern in freien Flächen (oben: Kopfbereich, unten: Bestätigungszeile) – deshalb großzügige Suchfenster und
- * strenge Formprüfung (fast vollständig gefülltes Quadrat in erwarteter Größe; Buchstaben, Ankreuzfelder und
- * QR-Code-Muster fallen heraus).
- * @param markRatio erwartete Kantenlänge der Marke relativ zur kürzeren Bildseite (6 mm / 210 mm)
- * @returns {tl,tr,br,bl} Bildpunkte (Mittelpunkte) in voller Auflösung oder null je Ecke
+ * Passmarken suchen: dicke Winkel (L) auf den vier Ecken des Formularrahmens, je ein Suchfenster pro Bildecke.
+ * Dünne Linien (Rahmen, Tabellenlinien, Schrift) werden ausgeblendet: übrig bleiben nur Pixel, die waagrecht UND
+ * senkrecht in einer dunklen Strecke von mindestens der halben Winkelstärke liegen. Danach Formprüfung
+ * (Größe ≈ Schenkellänge, annähernd quadratischer Umriss, Füllgrad eines Winkels).
+ * Geliefert wird die äußere Spitze des Winkels (der zur Bildecke nächste Punkt) – unabhängig von 90°-Drehungen,
+ * denn die Winkel liegen immer in den Bildecken.
+ * @param markRatio  Schenkellänge relativ zur kürzeren Bildseite (10 mm / 210 mm)
+ * @param thickRatio Winkelstärke relativ zur kürzeren Bildseite (2 mm / 210 mm)
+ * @returns {tl,tr,br,bl} Bildpunkte in voller Auflösung oder null je Ecke; result.size = Schenkellänge in Pixeln
  */
-export function findCornerMarks(img, { markRatio = 6 / 210 } = {}) {
-  const factor = Math.max(1, Math.floor(Math.min(img.w, img.h) / 700));
-  const small = downscale(img, factor);
-  const thr = otsuThreshold(small);
-  const expected = markRatio * Math.min(small.w, small.h);
-  // Fenster: 42 % der kurzen und 24 % der langen Bildseite – unabhängig davon, ob das Blatt hoch oder quer
-  // (90°/270° gedreht) eingescannt wurde. So liegen die nach innen versetzten Marken immer im Fenster.
-  const landscape = small.w > small.h;
-  const winW = Math.floor(small.w * (landscape ? 0.24 : 0.42)), winH = Math.floor(small.h * (landscape ? 0.42 : 0.24));
+export function findCornerMarks(img, { markRatio = 10 / 210, thickRatio = 2 / 210 } = {}) {
+  const shortSide = Math.min(img.w, img.h);
+  const factor = Math.max(1, Math.floor(shortSide / 700));
+  const thr = otsuThreshold(downscale(img, factor));
+  const leg = markRatio * shortSide;
+  const minRun = Math.max(2, Math.round(thickRatio * shortSide * 0.5));
+  const winW = Math.min(img.w, Math.ceil(Math.max(0.25 * img.w, 3 * leg)));
+  const winH = Math.min(img.h, Math.ceil(Math.max(0.25 * img.h, 3 * leg)));
   const windows = {
-    tl: [0, 0, winW, winH, 0, 0],
-    tr: [small.w - winW, 0, small.w, winH, small.w, 0],
-    bl: [0, small.h - winH, winW, small.h, 0, small.h],
-    br: [small.w - winW, small.h - winH, small.w, small.h, small.w, small.h],
+    tl: [0, 0, 0, 0],
+    tr: [img.w - winW, 0, img.w, 0],
+    bl: [0, img.h - winH, 0, img.h],
+    br: [img.w - winW, img.h - winH, img.w, img.h],
   };
   const result = {}, sides = [];
-  for (const [key, [x0, y0, x1, y1, cx, cy]] of Object.entries(windows)) {
+  for (const [key, [x0, y0, cx, cy]] of Object.entries(windows)) {
+    const mask = thickMask(img, thr, x0, y0, winW, winH, minRun);
     let best = null;
-    for (const c of components(small, thr, x0, y0, x1, y1)) {
+    for (const c of components(mask, 128, 0, 0, winW, winH)) {
       const bw = c.maxX - c.minX + 1, bh = c.maxY - c.minY + 1;
-      if (bw < 3 || bh < 3) continue;
       const side = (bw + bh) / 2, aspect = bw / bh, fill = c.count / (bw * bh);
-      if (aspect < 0.75 || aspect > 1.33 || fill < 0.85 || side < expected * 0.5 || side > expected * 2) continue;
-      const mx = c.sx / c.count, my = c.sy / c.count, dist = Math.hypot(mx - cx, my - cy);
-      // bevorzugt: Größe passt zur erwarteten Marke, dann Nähe zur Bildecke
-      const score = Math.abs(Math.log(side / expected)) * 4 + dist / Math.max(small.w, small.h);
-      if (!best || score < best.score) best = { c, score, side };
+      if (side < leg * 0.6 || side > leg * 1.6 || aspect < 0.7 || aspect > 1.43 || fill < 0.18 || fill > 0.62) continue;
+      // Winkel öffnet sich zur Blattmitte: die zur Bildecke zeigende Ecke des Umrisses ist dunkel
+      const ix = cx ? c.maxX : c.minX, iy = cy ? c.maxY : c.minY;
+      const tip = extremePoint(mask, c, cx ? 1 : -1, cy ? 1 : -1);
+      if (!tip || Math.hypot(tip[0] - ix, tip[1] - iy) > side * 0.25) continue;
+      const dist = Math.hypot(tip[0] + x0 - cx, tip[1] + y0 - cy);
+      const score = Math.abs(Math.log(side / leg)) * 4 + dist / Math.max(img.w, img.h);
+      if (!best || score < best.score) best = { score, side, tip: [tip[0] + x0, tip[1] + y0] };
     }
-    if (!best) { result[key] = null; continue; }
-    result[key] = refineMark(img, best.c, factor);
-    sides.push(best.side * factor);
+    result[key] = best ? best.tip : null;
+    if (best) sides.push(best.side);
   }
-  // Kantenlänge der Marken in voller Auflösung (Maßstab: Marke = 6 mm)
   sides.sort((a, b) => a - b);
   Object.defineProperty(result, "size", { value: sides.length ? sides[Math.floor(sides.length / 2)] : 0, enumerable: false });
   return result;
 }
 
-// Mittelpunkt in voller Auflösung neu bestimmen (Genauigkeit für die Entzerrung)
-function refineMark(img, c, factor) {
-  const pad = factor * 2;
-  const x0 = Math.max(0, c.minX * factor - pad), y0 = Math.max(0, c.minY * factor - pad);
-  const x1 = Math.min(img.w, (c.maxX + 1) * factor + pad), y1 = Math.min(img.h, (c.maxY + 1) * factor + pad);
-  let thrSum = 0, n = 0;
-  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) { thrSum += img.data[y * img.w + x]; n++; }
-  const thr = Math.min(160, Math.max(60, thrSum / n + 10));
-  const parts = components(img, thr, x0, y0, x1, y1);
-  const biggest = parts.reduce((a, b) => (b.count > (a?.count ?? 0) ? b : a), null);
-  if (!biggest) return [(c.sx / c.count + 0.5) * factor, (c.sy / c.count + 0.5) * factor];
-  return [biggest.sx / biggest.count + 0.5, biggest.sy / biggest.count + 0.5];
+// Maske (0 = dick/dunkel, 255 = sonst) eines Bildausschnitts: dunkle Pixel, die waagrecht und senkrecht in einer
+// dunklen Strecke von mindestens minRun Pixeln liegen
+function thickMask(img, thr, x0, y0, w, h, minRun) {
+  const dark = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = (y + y0) * img.w + x0;
+    for (let x = 0; x < w; x++) dark[y * w + x] = img.data[row + x] < thr ? 1 : 0;
+  }
+  const horiz = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    let x = 0;
+    while (x < w) {
+      if (!dark[y * w + x]) { x++; continue; }
+      let e = x; while (e < w && dark[y * w + e]) e++;
+      if (e - x >= minRun) horiz.fill(1, y * w + x, y * w + e);
+      x = e;
+    }
+  }
+  const data = new Uint8Array(w * h).fill(255);
+  for (let x = 0; x < w; x++) {
+    let y = 0;
+    while (y < h) {
+      if (!dark[y * w + x]) { y++; continue; }
+      let e = y; while (e < h && dark[e * w + x]) e++;
+      if (e - y >= minRun) for (let k = y; k < e; k++) if (horiz[k * w + x]) data[k * w + x] = 0;
+      y = e;
+    }
+  }
+  return { w, h, data };
+}
+
+// Punkt der Komponente (innerhalb ihres Umrisses), der in Richtung (sx, sy) am weitesten außen liegt
+function extremePoint(mask, c, sx, sy) {
+  let best = null, bestV = -Infinity;
+  for (let y = c.minY; y <= c.maxY; y++) {
+    for (let x = c.minX; x <= c.maxX; x++) {
+      if (mask.data[y * mask.w + x] >= 128) continue;
+      const v = sx * x + sy * y;
+      if (v > bestV) { bestV = v; best = [x, y]; }
+    }
+  }
+  return best;
 }
 
 /** Homographie aus 4 Punktpaaren (src → dst), Lösung des 8×8-Gleichungssystems */

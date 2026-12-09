@@ -13,8 +13,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { initWeatherConfig, getWeatherConfig, weatherConfigFile } from "./weatherConfig.js";
 import { gridProvider, warningProvider, loadStationSource, clearMetaCache, PROVIDER_LABELS } from "./providers/index.js"; // Wetter: Anbieter
-import { makeGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, nearestIndex, shortSeries } from "./weatherGrid.js";
-import { initWeatherAreas, municipalitiesInBbox, waterMemberships } from "./weatherAreas.js";
+import { makeGrid, sameGridPoints, subsetGrid, evalMeasured, evalNowcast, evalForecast, areaBlocks, nearestIndex, shortSeries } from "./weatherGrid.js";
+import { gridIndicesInMunicipalities, initWeatherAreas, matchesGemeindenFilter, municipalitiesInBbox, waterMemberships } from "./weatherAreas.js";
 import { buildSummary, mergedValues, VALUE_META, collectWarnings, ageMinutes, nowcastFallback } from "./weatherSummary.js";
 import { writeFileAtomic } from "../../utils/atomicFile.mjs";
 import { readActiveIncidents, incidentWeather } from "./weatherIncidents.js"; // Wetter an den Einsatzstellen
@@ -56,7 +56,7 @@ const nowIso = () => new Date().toISOString();
 
 function geoKeyOf(cfg) {
   const a = cfg.area;
-  return JSON.stringify([a.bbox, a.gridSpacingKm, a.warningPoints, a.warningSampleKm, a.gemeindenFilter, cfg.waters]);
+  return JSON.stringify([a.bbox, a.gridSpacingKm, a.warningPoints, a.warningSampleKm, a.gemeindenFilter, a.marginKm, cfg.waters]);
 }
 
 // ---------------------------------------------------------------------------
@@ -92,7 +92,19 @@ async function saveCache(cfg) {
 async function prepareArea(cfg) {
   const key = geoKeyOf(cfg);
   const changed = key !== state.geoKey;
-  state.grid = makeGrid(cfg.area.bbox, cfg.area.gridSpacingKm);
+  const oldGrid = state.grid;
+  let grid = makeGrid(cfg.area.bbox, cfg.area.gridSpacingKm);
+  // Gebiet über Gemeinden: nur Rasterzellen über den gewählten Gemeinden (+ Rand), nicht das ganze Rechteck
+  if (cfg.area.gemeindenFilter.length) {
+    const keep = await gridIndicesInMunicipalities(grid, cfg.area.gemeindenFilter, cfg.area.marginKm);
+    if (keep?.length) grid = subsetGrid(grid, keep);
+    // Zuschnitt vorübergehend nicht möglich (PostGIS weg): bisheriges Raster desselben Gebiets behalten
+    else if (!changed && oldGrid?.points?.length) grid = oldGrid;
+  }
+  state.grid = grid;
+  // Messwerte/Prognosen sind je Rasterindex abgelegt: bei anderen Rasterpunkten verwerfen, auch wenn das Gebiet
+  // gleich geblieben ist (z. B. Zuschnitt erstmals möglich)
+  const gridChanged = changed || !sameGridPoints(oldGrid, grid);
 
   if (Array.isArray(cfg.area.warningPoints)) {
     state.candidates = cfg.area.warningPoints.map((p) => ({ ...p, geometry: null }));
@@ -105,12 +117,12 @@ async function prepareArea(cfg) {
   state.waters = cfg.waters.enabled ? await waterMemberships(state.grid.points, cfg.area.bbox, cfg.waters) : [];
 
   if (changed) {
-    // Rasterindizes und Gemeindezuordnung gelten nur für den alten Bereich
+    // Gemeindezuordnung gilt nur für den alten Bereich
     state.places = {};
     state.placesAt = 0;
     state.warnings.byGemeinde = {};
-    for (const k of ["measured", "nowcast", "forecast"]) state[k] = emptySource();
   }
+  if (gridChanged) for (const k of ["measured", "nowcast", "forecast"]) state[k] = emptySource();
   state.geoKey = key;
   state.areaAt = Date.now();
   console.log(`[weather] Bereich: ${state.grid.points.length} Rasterpunkte, ${state.candidates.length} Warn-Abfragepunkte, ${state.waters.length} Einzugsgebiete`);
@@ -119,12 +131,6 @@ async function prepareArea(cfg) {
 // ---------------------------------------------------------------------------
 // Warnungen
 // ---------------------------------------------------------------------------
-function passesFilter(cfg, name) {
-  const f = cfg.area.gemeindenFilter;
-  if (!f.length) return true;
-  const n = String(name || "").toLowerCase();
-  return f.some((x) => x.toLowerCase() === n);
-}
 
 async function refreshWarnings(cfg, { force = false } = {}) {
   const w = state.warnings;
@@ -154,7 +160,8 @@ async function refreshWarnings(cfg, { force = false } = {}) {
       ok++;
       if (!r.gemeindeId || byGemeinde[r.gemeindeId]) continue;
       const name = r.gemeinde || p.name || r.gemeindeId;
-      if (!passesFilter(cfg, name)) continue;
+      // Name laut GeoSphere („St. Urban“) oder laut Gemeindeliste des Abfragepunkts („Sankt Urban“)
+      if (!matchesGemeindenFilter(cfg.area.gemeindenFilter, r.gemeinde, p.name)) continue;
       const place = places[r.gemeindeId] || { id: r.gemeindeId, name, lat: p.lat, lon: p.lon, geometry: p.geometry || null };
       places[r.gemeindeId] = place;
       byGemeinde[r.gemeindeId] = { ...place, warnings: r.warnings };

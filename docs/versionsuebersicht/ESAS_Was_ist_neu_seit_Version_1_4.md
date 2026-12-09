@@ -126,6 +126,8 @@ praktischer Auswirkung.
   Blattaufbau bleibt unverändert.
 * *Behoben:* Das Drucken eines leeren Meldeformulars funktioniert wieder – auch direkt im Adminpanel, ohne
   Protokolleintrag.
+* *Behoben:* Das leere Meldeformular zeigt nicht mehr „Bestätigt durch: LtStb (Leiter Stab)“, sondern eine leere
+  Linie zum händischen Abzeichnen.
 * *Behoben:* In Firefox blieb der Druck bei „Vorschau wird vorbereitet“ hängen; die Druck-PDF öffnet sich dort
   jetzt in einem neuen Tab.
 * Direkt von einer Stabsstelle per E-Mail kommunizierte Meldungen tragen „Durch <Stelle> direkt kommuniziert“
@@ -140,7 +142,7 @@ praktischer Auswirkung.
   übernommen wird erst mit „Speichern“. Der Scan wird danach in der Dateiablage abgelegt.
 * *Neu:* Der Druck mit Passmarken (Voraussetzung für das Einscannen) ist im Adminpanel getrennt für das
   Leerformular und für Meldungsausdrucke einschaltbar; ausgeschaltet bleibt der Ausdruck wie bisher. Die Marken
-  liegen in ohnehin freien Flächen, das Formular bleibt gleich groß. Nur gedruckte Meldungen tragen einen QR-Code,
+  sind dicke Winkel auf den vier Ecken des Formularrahmens, das Formular bleibt gleich groß. Nur gedruckte Meldungen tragen einen QR-Code,
   das Leerformular nicht.
 * *Neu (optional):* **Handschrift mit KI** – die KI liest die Handschrift eingescannter Meldezettel und füllt leere
   Felder als Vorschlag vor; jeder Vorschlag wird vor dem Speichern geprüft.
@@ -179,6 +181,9 @@ praktischer Auswirkung.
   lösen einmal einen Ton aus.
 * *Neu:* **Wetter an der Einsatzstelle** in der Einsatz-Info (aktuell, nächste 3 h, nächste 48 h).
 * *Neu:* Wetterebenen in der Lagekarte: Warnungen, Wetter-Raster, Messstationen (TAWES).
+* *Behoben:* Ist das Wetter-Gebiet über Gemeinden festgelegt, deckt das Wetter-Raster nur noch die gewählten
+  Gemeinden (plus Rand) ab statt des ganzen umgebenden Rechtecks. Gemeinden wie „Sankt Urban“ (Gemeindeliste) und
+  „St. Urban“ (GeoSphere) werden richtig zugeordnet – sie erscheinen in der Karte und erhalten ihre Warnungen.
 * *Neu:* **Pegel** an Flüssen und Seen mit Abfluss in m³/s, Trend und Wasserführung (HQ1–HQ100) in Lagekarte und
   KI.
 * *Neu:* Datenquellen für Wetter und Pegel sind umschaltbar (anderes Bundesland, anderer Dienst); Standard ist
@@ -322,6 +327,10 @@ praktischer Auswirkung.
 ## 18. KI und Chatbot
 
 - Zusammenhängende Gespräche: Folgefragen können auf vorherige Fragen und Antworten im selben Chat Bezug nehmen. Mit „Neuer Chat“ wird der Gesprächskontext zurückgesetzt.
+* *Geändert:* Der Fragen-Chat der KI-Situationsanalyse ist als Dialog aufgebaut (Frage, Antwort, Frage, Antwort,
+  darunter die Eingabe für die nächste Frage); die Schaltflächen „Hilfreich“/„Nicht hilfreich“ gibt es im Chat nicht
+  mehr (bei den Handlungsvorschlägen bleiben sie). Die runden Schaltflächen am rechten Rand verdecken das Panel nicht
+  mehr.
 
 * *Neu:* Besseres Sprachmodell für den Chat, optionale Websuche mit vorrangigen Quellen (nur Chat, nicht
   Simulation); hilfreiche Webinhalte können in die Wissensbasis übernommen werden.

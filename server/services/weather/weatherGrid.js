@@ -25,6 +25,20 @@ export function makeGrid(bbox, spacingKm) {
   return { points, dLat: round(dLat, 6), dLon: round(dLon, 6), spacingKm };
 }
 
+/** Raster auf die Punkte mit den angegebenen Indizes verkleinern (IDs neu durchnummeriert). */
+export function subsetGrid(grid, indices) {
+  if (!Array.isArray(indices)) return grid;
+  const points = indices.filter((i) => grid.points[i]).map((i, id) => ({ ...grid.points[i], id }));
+  return { ...grid, points };
+}
+
+/** true, wenn beide Raster dieselben Punkte in derselben Reihenfolge haben (Werte sind je Index abgelegt). */
+export function sameGridPoints(a, b) {
+  const pa = a?.points, pb = b?.points;
+  if (!Array.isArray(pa) || !Array.isArray(pb) || pa.length !== pb.length) return false;
+  return pa.every((p, i) => p.lat === pb[i].lat && p.lon === pb[i].lon);
+}
+
 export function round(v, d = 1) {
   if (v === null || v === undefined || !Number.isFinite(v)) return null;
   const f = 10 ** d;

@@ -231,8 +231,9 @@ dann nicht nötig. Der Vermerk steht im Formular und beim Darüberfahren über d
 
 Handschriftlich ausgefüllte Meldezettel können über den Netzwerkscanner eingelesen werden. Voraussetzung: der
 Administrator hat den **Meldezettel-Scan** eingeschaltet (Adminpanel → Eingabe & Sprache → Meldezettel-Scan) und die
-Blätter wurden **mit Passmarken** gedruckt – vier schwarze Quadrate (links unten und rechts oben im Kopfbereich, links
-und rechts in der Bestätigungszeile). Gedruckte Meldungen tragen zusätzlich einen QR-Code, das Leerformular nicht.
+Blätter wurden **mit Passmarken** gedruckt – dicke schwarze Winkel auf den vier Ecken des Formularrahmens. Gedruckte
+Meldungen tragen zusätzlich einen QR-Code (im Kopfbereich links unter dem Titel), das Leerformular nicht. Das Blatt darf
+in jeder Lage (auch quer oder kopfüber) eingelegt werden.
 Blätter ohne Passmarken können nicht eingelesen werden.
 
 | Blatt | Ergebnis beim Einlesen |
@@ -364,8 +365,8 @@ manuell beim Erledigen) drucken.
 **Firefox:** Die Druck-PDF öffnet sich in einem neuen Tab; dort mit dem Druck-Symbol oder Strg+P drucken. Erscheint
 der Tab nicht, Pop-ups für ESAS erlauben. Chrome und Edge öffnen den Druckdialog direkt.
 
-Ist im Adminpanel der Druck mit Passmarken eingeschaltet, tragen die Blätter vier schwarze Quadrate, gedruckte
-Meldungen zusätzlich einen QR-Code (für das Einscannen, siehe „Meldezettel einscannen“). Das Formular bleibt gleich groß.
+Ist im Adminpanel der Druck mit Passmarken eingeschaltet, tragen die Blätter dicke schwarze Winkel auf den
+Rahmenecken, gedruckte Meldungen zusätzlich einen QR-Code (für das Einscannen, siehe „Meldezettel einscannen“). Das Formular bleibt gleich groß.
 
 Ist ein automatischer Druck eingerichtet (Sammeldruck als PDF oder Zeilendruck auf einem Nadeldrucker), druckt der
 Server neue Meldungen zusätzlich selbstständig aus.
@@ -395,7 +396,7 @@ hat, kann die vorbereitete Meldung direkt drucken (1 Kopie).
 | Abbrechen | Esc | Formular schließen ohne zu speichern. |
 | Drucken | – | Drucken je nach Rolle (siehe Kapitel Drucken). |
 | Erledigt | – | Nur MS: endgültig abschließen und automatisch drucken. |
-| Leer drucken | – | Nur Admin: leeres Formular drucken (auch im Adminpanel ohne Protokolleintrag möglich). |
+| Leer drucken | – | Nur Admin: leeres Formular drucken (auch im Adminpanel ohne Protokolleintrag möglich). In der Zeile „Bestätigt durch:“ steht dort eine leere Linie zum händischen Abzeichnen – vorgedruckt ist keine Bestätigung. |
 | Ins ETB übernehmen | – | Übernimmt die gespeicherte Meldung (Verweis über die GZ) gezielt ins Einsatztagebuch; ein eigener Informationstext ist erforderlich (siehe Hilfe Protokolle). |
 
 ## Navigation

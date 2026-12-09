@@ -1,9 +1,9 @@
 // server/utils/scanForm.mjs
 //
 // Gemeinsame Festlegungen für einscannbare Meldezettel (Druck + Erkennung):
-//   - vier Passmarken (schwarze Quadrate) in freien Flächen des Blatts: links unten und rechts oben im Kopfbereich,
-//     links und rechts in der Bestätigungszeile – das Blatt wird dadurch nicht höher
-//   - QR-Code nur auf gedruckten Meldungen (unter der rechten oberen Marke): "EINFO-MZ1|E|<nr>|<blattId>".
+//   - vier Passmarken: dicke Winkel (L, 10 mm Schenkel, 2 mm stark) auf den Ecken des Formularrahmens – kein
+//     Platzverlust; Bezugspunkt ist die äußere Spitze des Winkels
+//   - QR-Code nur auf gedruckten Meldungen (Kopfbereich links unter dem Titel): "EINFO-MZ1|E|<nr>|<blattId>".
 //     Das Leerformular hat keinen QR-Code; ein Blatt mit Passmarken ohne QR-Code ist ein Leerformular
 //     (Lage wird über den Titel bestimmt). "EINFO-MZ1|B||<blattId>" lesen wir nur noch für ältere Ausdrucke.
 //   - Feldpositionen werden beim Druck aus dem HTML gemessen (CSS-Pixel relativ zum Blatt) und je Blatt-ID gespeichert
@@ -11,9 +11,12 @@
 import crypto from "node:crypto";
 
 export const SCAN_FORM_PREFIX = "EINFO-MZ1";
-export const SCAN_LAYOUT_VERSION = 1;
+// v2: Winkel auf den Rahmenecken statt Quadrate (Layouts v1 passen nicht mehr → neu drucken)
+export const SCAN_LAYOUT_VERSION = 2;
 // Größen in mm (Druck). Die Erkennung arbeitet mit den gemessenen CSS-Pixeln, nicht mit diesen Werten.
-export const SCAN_MARK_MM = 6;
+// Passmarke: Schenkellänge und Stärke des Winkels
+export const SCAN_MARK_MM = 10;
+export const SCAN_MARK_THICK_MM = 2;
 export const SCAN_QR_MM = 14;
 // Layout des Leerformulars (ohne QR-Code) wird unter dieser festen Blatt-ID gespeichert
 export const BLANK_SHEET_ID = "leerformular";
@@ -87,7 +90,10 @@ export function measureScanSheetsInBrowser() {
     const marks = {};
     for (const el of page.querySelectorAll("[data-scan-mark]")) {
       const [x, y, w, h] = rect(el, origin);
-      marks[el.dataset.scanMark] = [Math.round((x + w / 2) * 100) / 100, Math.round((y + h / 2) * 100) / 100];
+      // äußere Spitze des Winkels = die Ecke des Markenrechtecks, die zur Blattecke zeigt
+      const key = el.dataset.scanMark;
+      const px = key.endsWith("r") ? x + w : x, py = key.startsWith("b") ? y + h : y;
+      marks[key] = [Math.round(px * 100) / 100, Math.round(py * 100) / 100];
     }
     const fields = {};
     for (const el of page.querySelectorAll("[data-scan]")) {

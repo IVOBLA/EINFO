@@ -71,8 +71,8 @@ const fieldAttrs = (key, value) => `data-scan="${esc(key)}" data-scan-empty="${S
 
 /**
  * @param scan  null = normaler Druck. {sheetId, qrSvg} = mit Passmarken (Meldezettel-Scan); qrSvg nur bei gedruckten
- *              Meldungen – das Leerformular hat keinen QR-Code. Marken und QR-Code liegen in ohnehin freien Flächen
- *              (Kopfbereich links, Bestätigungszeile), das Blatt wird dadurch nicht höher.
+ *              Meldungen – das Leerformular hat keinen QR-Code. Die Marken sind Winkel auf den Rahmenecken, der
+ *              QR-Code liegt im freien Kopfbereich unter dem Titel – das Blatt wird dadurch nicht höher.
  */
 export function sheetHtml(item, recipient, nr, scan = null) {
   const u = item?.uebermittlungsart || {};
@@ -80,7 +80,8 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   const mass = Array.isArray(item?.massnahmen) ? item.massnahmen : [];
   const ergehtSet = new Set(Array.isArray(item?.ergehtAn) ? item.ergehtAn : []);
   const EA = ["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"];
-  const displayNr = !nr || nr === "blank" ? "" : nr;
+  const isBlank = nr === "blank";
+  const displayNr = !nr || isBlank ? "" : nr;
   const displayZu = nr === "blank" ? "" : sanitizeZu(item?.zu);
   const recipientLabel = sanitizeRecipient(recipient);
   const normalizedRecipient = canonicalRoleId(recipientLabel);
@@ -123,16 +124,16 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   } else if (directText) {
     // E-Mail direkt aus dem Postfach einer Stabsstelle: "Durch S2 direkt kommuniziert 30.11.2026 13:05"
     confirmText = directText;
-  } else {
+  } else if (!isBlank) {
     confirmText = `Bestätigt durch: ${DEFAULT_CONFIRM_TEXT}`;
   }
-  const confirmHtml = confirmText ?
+  // Leerformular: niemand hat bestätigt – nur Beschriftung und Linie zum händischen Abzeichnen
+  const confirmHtml = isBlank ?
+  `<div class="ea-confirm"><span class="ea-confirm-text">Bestätigt durch: <span class="ea-sign"></span></span></div>` :
+  confirmText ?
   `<div class="ea-confirm${confirmActive ? " ea-confirm--active" : ""}"><span class="ea-confirm-text">${esc(confirmText)}</span></div>` :
   "";
-  // Mit Scan: Bestätigungszeile immer vorhanden – sie trägt die unteren Passmarken
-  const confirmSection = scan
-    ? `<div class="cell scan-confirm"><span class="scan-mark scan-mark--bl" data-scan-mark="bl"></span>${confirmHtml}<span class="scan-mark scan-mark--br" data-scan-mark="br"></span></div>`
-    : confirmHtml ? `<div class=\"cell\">${confirmHtml}</div>` : "";
+  const confirmSection = confirmHtml ? `<div class=\"cell\">${confirmHtml}</div>` : "";
 
   return `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"/>
@@ -189,22 +190,21 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   .ea-input { min-width: 180px; width:100%; }
   .ea-confirm { margin-top:8px; font-size:12px; color:#4b5563; font-weight:600; }
   .ea-confirm-text { display:block; }
+  .ea-sign { display:inline-block; width:70mm; height:1em; vertical-align:baseline; border-bottom:1px solid #6b7280; }
   .ea-confirm--active { color:#dc2626; }
 
-  /* Meldezettel-Scan: Passmarken, QR-Code, gezeichnete Ankreuzfelder – nur in freien Flächen, kein Platzverlust:
-     TL = links unten im Kopfbereich (unter dem Titel), TR = rechts oben im Kopfbereich (vor dem Nummernfeld),
-     QR-Code (nur Meldungen) unter TR, BL/BR = links/rechts in der Bestätigungszeile. */
+  /* Meldezettel-Scan: Passmarken = dicke Winkel (L) auf den vier Ecken des Formularrahmens – sie liegen auf dem
+     Rahmen und kosten keinen Platz. Gemessen wird die äußere Spitze jedes Winkels. QR-Code (nur Meldungen) links
+     unten im Kopfbereich unter dem Titel. */
+  .scan-page .sheet { position:relative; border-radius:0; }
   .scan-head { position:relative; }
-  .scan-mark { position:absolute; display:block; width:6mm; height:6mm; background:#000; }
-  .scan-mark--tl { left:8px; bottom:6px; }
-  .scan-mark--tr { right:8px; top:6px; }
-  .scan-qr { position:absolute; right:8px; top:calc(6px + 8mm); width:14mm; height:14mm; display:block; }
+  .scan-mark { position:absolute; display:block; width:10mm; height:10mm; box-sizing:border-box; border:0 solid #000; }
+  .scan-mark--tl { left:-2px; top:-2px; border-top-width:2mm; border-left-width:2mm; }
+  .scan-mark--tr { right:-2px; top:-2px; border-top-width:2mm; border-right-width:2mm; }
+  .scan-mark--bl { left:-2px; bottom:-2px; border-bottom-width:2mm; border-left-width:2mm; }
+  .scan-mark--br { right:-2px; bottom:-2px; border-bottom-width:2mm; border-right-width:2mm; }
+  .scan-qr { position:absolute; left:8px; bottom:6px; width:14mm; height:14mm; display:block; }
   .scan-qr svg { width:14mm; height:14mm; display:block; }
-  .scan-confirm { position:relative; padding-left:calc(6mm + 10px) !important; padding-right:calc(6mm + 10px) !important;
-                  min-height:calc(6mm + 4px); }
-  .scan-confirm .ea-confirm { margin-top:0; line-height:calc(6mm + 4px); }
-  .scan-mark--bl { left:4px; top:50%; transform:translateY(-50%); }
-  .scan-mark--br { right:4px; top:50%; transform:translateY(-50%); }
   .sbox { display:inline-block; width:3.6mm; height:3.6mm; border:0.35mm solid #111; box-sizing:border-box;
           vertical-align:-0.7mm; position:relative; background:#fff; }
   .sbox--on::after { content:"✕"; position:absolute; inset:0; font-size:3mm; line-height:3mm; text-align:center; font-weight:700; }
@@ -214,8 +214,6 @@ ${scan ? `<div class="scan-page" data-sheet-id="${esc(scan.sheetId)}">` : ""}
   <div class="header">
     ${scan ? `<div class="scan-head">
       <div class="title"><span data-scan-title="1">MELDUNG/INFORMATION</span></div>
-      <span class="scan-mark scan-mark--tl" data-scan-mark="tl"></span>
-      <span class="scan-mark scan-mark--tr" data-scan-mark="tr"></span>
       <span class="scan-qr" data-scan-qr="${scan.qrSvg ? 1 : 0}">${scan.qrSvg || ""}</span>
     </div>` : `<div class="title">MELDUNG/INFORMATION</div>`}
     <div class="nrbox">
@@ -313,6 +311,7 @@ ${scan ? `<div class="scan-page" data-sheet-id="${esc(scan.sheetId)}">` : ""}
   }).join("")}
   </div>
   ${confirmSection}
+  ${scan ? ["tl", "tr", "bl", "br"].map((k) => `<span class="scan-mark scan-mark--${k}" data-scan-mark="${k}"></span>`).join("") : ""}
 </div>
 ${scan ? `</div>` : ""}
 </body></html>`;

@@ -996,7 +996,7 @@ Bedienelemente:
 
 **Einrichtung:** 1. Optional für Netzwerkscan: Scanner-Adresse eintragen, Quelle/Auflösung wählen, speichern und „Verbindung testen“. Für Datei-Upload Adresse leer lassen. 2. Druck mit Passmarken für Leerformular und/oder gedruckte Meldungen einschalten und das Leerformular neu drucken (Vorrat tauschen). 3. Scan-Eingang aktivieren. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
-**Auswirkungen:** Ausdrucke mit Passmarken haben vier schwarze Quadrate (links unten und rechts oben im Kopfbereich, links und rechts in der Bestätigungszeile), gedruckte Meldungen zusätzlich einen QR-Code im Kopfbereich; das Formular bleibt gleich groß. Die Meldestelle sieht in der Meldungsübersicht die Schaltfläche „Scan-Eingang“. Es wird nie automatisch ein Protokolleintrag angelegt oder geändert – übernommen wird erst mit „Speichern“ im Formular, mit allen üblichen Regeln (Pflichtfelder, Sperre nach Druck/Bestätigung).
+**Auswirkungen:** Ausdrucke mit Passmarken haben auf den vier Ecken des Formularrahmens dicke schwarze Winkel, gedruckte Meldungen zusätzlich einen QR-Code im Kopfbereich links unter dem Titel; das Formular bleibt gleich groß. Die Meldestelle sieht in der Meldungsübersicht die Schaltfläche „Scan-Eingang“. Es wird nie automatisch ein Protokolleintrag angelegt oder geändert – übernommen wird erst mit „Speichern“ im Formular, mit allen üblichen Regeln (Pflichtfelder, Sperre nach Druck/Bestätigung).
 
 **Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Eingelesene, noch nicht übernommene Seiten gehören zum aktuellen Arbeitsbereich und werden nach Initialsetup bzw. Stabsstart sowie nach 7 Tagen entfernt. Es kann immer nur ein Scan gleichzeitig laufen.
 
@@ -1500,7 +1500,7 @@ Bedienelemente:
 
 **Zweck:** Legt das Gebiet fest, für das Wetterdaten (Warnungen, Messwerte, Nowcast, Prognose, Gebietsniederschlag) abgerufen werden.
 
-**Funktionsweise:** Das Gebiet wird aus Gemeinden (mit Rand) oder als Rechteck gebildet und in ein Raster von Abfragepunkten zerlegt. Die Vorschau zeigt die Anzahl der Punkte.
+**Funktionsweise:** Das Gebiet wird aus Gemeinden (mit Rand) oder als Rechteck gebildet und in ein Raster von Abfragepunkten zerlegt. Über Gemeinden werden nur Rasterzellen abgerufen und angezeigt, die über den gewählten Gemeinden (plus Rand) liegen – nicht das ganze umgebende Rechteck. Gemeindenamen werden unabhängig von der Schreibweise („Sankt Urban“/„St. Urban“) zugeordnet. Die Vorschau zeigt die Anzahl der Punkte.
 
 **Voraussetzungen:** Für die Gemeindeauswahl muss die Geo-Datenbank verfügbar sein. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
@@ -1526,7 +1526,7 @@ Bedienelemente:
 | Gemeinde suchen | Filtert die Gemeindeliste. | – |
 | Auswahl leeren | Hebt die Auswahl aller Gemeinden auf. | – |
 | Gemeinde | Gemeinde zum Wettergebiet hinzufügen/entfernen. | – |
-| Rand um die Gemeinden | Zusätzlicher Rand für Raster und Einzugsgebiete. | Bereich: laut Anzeige, km |
+| Rand um die Gemeinden | So weit reicht das Wetter-Raster über die Grenzen der gewählten Gemeinden hinaus (0 = genau die Gemeinden). Gilt auch für die Einzugsgebiete. | Bereich: laut Anzeige, km |
 | Koordinate | Grenze des Rechtecks in Dezimalgrad. | – |
 | Rasterweite | Abstand der Wetter-Rasterpunkte. Kleinere Werte = mehr Punkte und mehr Abrufe. | Bereich: laut Anzeige, km |
 | Auf Standard zurücksetzen | Setzt das Gebiet auf den Standard zurück. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |

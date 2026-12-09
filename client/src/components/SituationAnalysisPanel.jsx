@@ -179,14 +179,18 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
 function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   const [question, setQuestion] = useState("");
   const [loading, setLoading] = useState(false);
-  const [answer, setAnswer] = useState(null);
+  const [askError, setAskError] = useState(null); // { error, debug } der letzten Frage
   const [conversation, setConversation] = useState([]);
   const [submittedQuestion, setSubmittedQuestion] = useState("");
   const conversationRef = useRef(false); // guard against simultaneous sends
   const activeRequestRef = useRef(null);
   useEffect(() => () => activeRequestRef.current?.abort(), []);
   const [streamingText, setStreamingText] = useState("");
-  const [questionFeedbackGiven, setQuestionFeedbackGiven] = useState(false);
+  // Dialogende (laufende Antwort bzw. Eingabefeld) sichtbar halten
+  const dialogEndRef = useRef(null);
+  useEffect(() => {
+    dialogEndRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [conversation.length, loading, streamingText, askError]);
   const [questionMode, setQuestionMode] = useState("lage"); // "lage"|"geo"|"allgemein"
   const [modeSource, setModeSource] = useState("auto"); // "auto"|"user"
 
@@ -313,9 +317,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     activeRequestRef.current = controller;
     const { signal } = controller;
     setLoading(true);
-    setAnswer(null);
+    setAskError(null);
     setStreamingText("");
-    setQuestionFeedbackGiven(false);
 
     const trimmedQuestion = question.trim();
     // Automatische Erkennung serverseitig wiederholen, auch bei sofortigem Senden.
@@ -338,25 +341,24 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
           if (signal.aborted) return;
           // Both endpoints failed → show the JSON error (more meaningful than stream error)
           console.warn("[SituationQuestion] JSON-Fallback ebenfalls fehlgeschlagen:", jsonErr?.message || jsonErr);
-          setAnswer({ error: "Frage konnte nicht beantwortet werden. Bitte erneut versuchen." });
+          setAskError({ error: "Frage konnte nicht beantwortet werden. Bitte erneut versuchen." });
           return;
         }
       }
 
       if (signal.aborted) return;
       if (data.error) {
-        setAnswer({ error: data.error });
+        setAskError({ error: data.error, debug: data.debug });
       } else if (typeof data.answer === "string" && data.answer.trim()) {
-        setAnswer(data);
         setConversation((previous) => [...previous, { question: trimmedQuestion, answer: data }]);
         setQuestion("");
         setStreamingText(""); // Clear streaming text, final answer is in data
         onQuestionAsked?.(data);
       } else {
-        setAnswer({ error: "KI-Modell hat keine gültige Antwort geliefert" });
+        setAskError({ error: "KI-Modell hat keine gültige Antwort geliefert" });
       }
     } catch (err) {
-      if (!signal.aborted) setAnswer({ error: String(err.message || err) });
+      if (!signal.aborted) setAskError({ error: String(err.message || err) });
     } finally {
       if (activeRequestRef.current === controller) activeRequestRef.current = null;
       conversationRef.current = false;
@@ -378,33 +380,45 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     setModeSource("user");
   };
 
-  const handleFeedback = async (helpful, correction = "") => {
-    if (!answer?.questionId) return;
-    setQuestionFeedbackGiven(true);
-
-    try {
-      await fetch(buildChatbotApiUrl("/api/situation/question/feedback"), {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          questionId: answer.questionId,
-          question: answer.question || submittedQuestion,
-          answer: answer.answer, // Für RAG-Speicherung bei "Hilfreich"
-          helpful,
-          correction
-        })
-      });
-    } catch {
-      // Feedback-Fehler ignorieren
-    }
-  };
-
   const MODE_OPTIONS = [
     { value: "lage", label: "Lage" },
     { value: "geo", label: "GEO" },
     { value: "allgemein", label: "Allgemein" },
   ];
+
+  const renderSources = (sources, confidence) => (sources?.length > 0 && (
+    <details className="mt-2 pt-2 border-t border-gray-200 text-xs text-gray-500">
+      <summary className="cursor-pointer hover:text-gray-700">
+        {sources.length} Quelle{sources.length !== 1 ? "n" : ""} verwendet
+        {confidence ? ` (${Math.round(confidence * 100)}% Konfidenz)` : ""}
+      </summary>
+      <ul className="mt-1 ml-4 list-disc">
+        {sources.map((src, i) => (
+          <li key={i} className="text-gray-600">
+            {src.type === "web" && src.url
+              ? <a href={src.url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 underline">🌐 {src.fileName}</a>
+              : <span className="font-medium">{src.fileName}</span>}
+            {src.relevance && <span className="text-gray-400"> ({src.relevance}%)</span>}
+            {src.zeitgebunden && <span className="text-orange-600"> – zeitgebunden, wird nicht gespeichert</span>}
+          </li>
+        ))}
+      </ul>
+    </details>
+  ));
+
+  // Dialog: Frage rechts, Antwort links – in zeitlicher Reihenfolge, Eingabe immer darunter
+  const questionBubble = (text) => (
+    <div className="flex justify-end">
+      <div className="max-w-[85%] rounded-lg rounded-br-sm bg-blue-600 text-white px-3 py-2 text-sm whitespace-pre-wrap">{text}</div>
+    </div>
+  );
+  const answerBubble = (children, tone = "default") => (
+    <div className="flex justify-start">
+      <div className={`max-w-[85%] rounded-lg rounded-bl-sm border px-3 py-2 text-sm ${
+        tone === "error" ? "bg-red-50 border-red-200 text-red-700" : tone === "live" ? "bg-blue-50 border-blue-200" : "bg-gray-50 border-gray-200"
+      }`}>{children}</div>
+    </div>
+  );
 
   return (
     <div className="mt-4 pt-4 border-t border-gray-300">
@@ -414,38 +428,55 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
           title="Gesprächsverlauf für diese Stabsrolle zurücksetzen"
           onClick={() => {
             setConversation([]);
-            setAnswer(null);
+            setAskError(null);
             setQuestion("");
             setSubmittedQuestion("");
             setStreamingText("");
-            setQuestionFeedbackGiven(false);
             setModeSource("auto");
             setQuestionMode("lage");
           }}>Neuer Chat</button>
       </div>
-      <div className="max-h-64 overflow-y-auto space-y-2">
-        {conversation.filter((turn) => turn.answer !== answer).map((turn, index) => (
-          <div key={index} className="text-sm rounded border p-2 bg-gray-50">
-            <p className="font-semibold whitespace-pre-wrap">Sie: {turn.question}</p>
-            <p className="mt-1 whitespace-pre-wrap">{turn.answer.answer}</p>
-            {turn.answer.sources?.length > 0 && (
-              <details className="mt-1 text-xs text-gray-500">
-                <summary>Quellen ({turn.answer.sources.length})</summary>
-                <ul className="list-disc ml-4">
-                  {turn.answer.sources.map((source, i) => <li key={i}>{source.type === "web" && source.url
-                    ? <a href={source.url} target="_blank" rel="noopener noreferrer" className="underline">{source.fileName}</a>
-                    : source.fileName}</li>)}
-                </ul>
-              </details>
-            )}
-          </div>
-        ))}
-      </div>
+
+      {(conversation.length > 0 || loading || askError) && (
+        <div className="space-y-2 mb-3" aria-live="polite">
+          {conversation.map((turn, index) => (
+            <div key={index} className="space-y-2">
+              {questionBubble(turn.question)}
+              {answerBubble(<>
+                <p className="whitespace-pre-wrap">{turn.answer.answer}</p>
+                {renderSources(turn.answer.sources, turn.answer.confidence)}
+              </>)}
+            </div>
+          ))}
+          {(loading || askError) && submittedQuestion && questionBubble(submittedQuestion)}
+          {loading && answerBubble(
+            <>
+              <div className="text-xs text-gray-600 mb-1 flex items-center gap-2">
+                <span className="animate-pulse">●</span>
+                {streamingText ? "Antwort wird generiert..." : "Frage wird bearbeitet..."}
+              </div>
+              {streamingText && (
+                <p className="whitespace-pre-wrap">{streamingText}<span className="animate-pulse text-blue-500">▌</span></p>
+              )}
+            </>, "live")}
+          {!loading && askError && answerBubble(
+            <>
+              <p>{askError.error}</p>
+              {askError.debug && (
+                <details className="mt-2 text-xs text-gray-500">
+                  <summary className="cursor-pointer hover:text-gray-700">Debug-Info</summary>
+                  <pre className="mt-1 p-2 bg-gray-100 rounded overflow-auto">{JSON.stringify(askError.debug, null, 2)}</pre>
+                </details>
+              )}
+            </>, "error")}
+        </div>
+      )}
+
       <div className="flex gap-2">
         <textarea
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder={analysisInProgress ? "Bitte warten - Analyse läuft..." : "Was muss ich als nächstes tun?"}
+          placeholder={analysisInProgress ? "Bitte warten - Analyse läuft..." : conversation.length ? "Weitere Frage …" : "Was muss ich als nächstes tun?"}
           className="flex-1 text-sm px-3 py-2 rounded border resize-y min-h-[38px]"
           rows={2}
           onKeyDown={handleKeyDown}
@@ -499,96 +530,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
           KI-Analyse läuft gerade - Fragen werden nach Abschluss beantwortet
         </p>
       )}
-
-      {/* Live-Streaming-Anzeige während des Ladens */}
-      {loading && streamingText && !answer && (
-        <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
-          <div className="text-xs text-gray-600 mb-1 flex items-center gap-2">
-            <span className="animate-pulse">●</span>
-            Antwort wird generiert...
-          </div>
-          <p className="text-sm font-semibold whitespace-pre-wrap">Sie: {submittedQuestion}</p>
-          <p className="text-sm whitespace-pre-wrap">
-            {streamingText}
-            <span className="animate-pulse text-blue-500">▌</span>
-          </p>
-        </div>
-      )}
-
-      {answer && (
-        <div className="mt-3 p-3 bg-blue-50 rounded-lg border border-blue-200">
-          <p className="text-sm font-semibold whitespace-pre-wrap mb-1">Sie: {submittedQuestion}</p>
-          {answer.error ? (
-            <div>
-              <p className="text-sm text-red-600">{answer.error}</p>
-              {answer.debug && (
-                <details className="mt-2 text-xs text-gray-500">
-                  <summary className="cursor-pointer hover:text-gray-700">Debug-Info</summary>
-                  <pre className="mt-1 p-2 bg-gray-100 rounded overflow-auto">
-                    {JSON.stringify(answer.debug, null, 2)}
-                  </pre>
-                </details>
-              )}
-            </div>
-          ) : (
-            <>
-              <p className="text-sm whitespace-pre-wrap">{answer.answer}</p>
-              {/* RAG-Quellenangabe */}
-              {answer.sources && answer.sources.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-blue-200">
-                  <details className="text-xs text-gray-500">
-                    <summary className="cursor-pointer hover:text-gray-700">
-                      {answer.sources.length} Quelle{answer.sources.length !== 1 ? "n" : ""} verwendet
-                      {answer.confidence && ` (${Math.round(answer.confidence * 100)}% Konfidenz)`}
-                    </summary>
-                    <ul className="mt-1 ml-4 list-disc">
-                      {answer.sources.map((src, i) => (
-                        <li key={i} className="text-gray-600">
-                          {src.type === "web" && src.url ? (
-                            <a
-                              href={src.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="font-medium text-blue-700 underline"
-                            >
-                              🌐 {src.fileName}
-                            </a>
-                          ) : (
-                            <span className="font-medium">{src.fileName}</span>
-                          )}
-                          {src.relevance && <span className="text-gray-400"> ({src.relevance}%)</span>}
-                          {src.zeitgebunden && (
-                            <span className="text-orange-600"> – zeitgebunden, wird nicht gespeichert</span>
-                          )}
-                        </li>
-                      ))}
-                    </ul>
-                  </details>
-                </div>
-              )}
-              {!questionFeedbackGiven && (
-                <div className="flex gap-2 mt-2 pt-2 border-t border-blue-200">
-                  <button
-                    onClick={() => handleFeedback(true)}
-                    className="flex-1 text-xs py-1 px-2 rounded bg-green-500 text-white hover:bg-green-600"
-                  >
-                    Hilfreich
-                  </button>
-                  <button
-                    onClick={() => handleFeedback(false)}
-                    className="flex-1 text-xs py-1 px-2 rounded bg-gray-400 text-white hover:bg-gray-500"
-                  >
-                    Nicht hilfreich
-                  </button>
-                </div>
-              )}
-              {questionFeedbackGiven && (
-                <p className="text-xs text-center mt-2 text-green-600">Danke!</p>
-              )}
-            </>
-          )}
-        </div>
-      )}
+      <div ref={dialogEndRef} />
     </div>
   );
 }
@@ -966,10 +908,11 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
 
       {/* Slide-Up Panel */}
       <div
-        className={`fixed bottom-0 left-0 right-0 z-40 transform transition-transform duration-300 ease-out ${
+        className={`fixed bottom-0 left-0 z-40 transform transition-transform duration-300 ease-out ${
           isOpen ? (isMinimized ? "translate-y-[calc(100%-3rem)]" : "translate-y-0") : "translate-y-full"
         }`}
-        style={{ maxHeight: "70vh" }}
+        // rechts Platz für die runden Schaltflächen (CornerHelpLogout, z-50) – sonst überdecken sie Buttons des Panels
+        style={{ maxHeight: "70vh", right: "var(--fab-safe-margin)" }}
       >
         <div className="bg-white rounded-t-xl shadow-2xl border-t border-gray-200 flex flex-col" style={{ height: "70vh" }}>
           {/* Header */}
