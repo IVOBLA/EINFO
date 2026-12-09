@@ -344,3 +344,5 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 
 - 08.12.2026: Einsatzarchiv enthält die für Core-/Config-Rücksicherung benötigte Dateisicherung (`files.tar.gz`). Admin-Hilfe und Archiv-Metadaten erklären Dateirücksicherung vor DB-Restore; ein Einsatzarchiv ersetzt kein Notfall-Vollpaket.
 
+
+- 09.12.2026: CPU-intensive Meldezettel-/PDF-Auswertung darf laufende Anfragen anderer Stabsfunktionen nicht blockieren. Scan-Reihenfolge und Formularerkennung bleiben erhalten; parallele CPU-Arbeit wird begrenzt. Bei KI-Folgefragen haben die aktuelle Suchabsicht und die aktuell genannte Objektkategorie Vorrang; ältere Fragen ergänzen fehlenden Kontext.

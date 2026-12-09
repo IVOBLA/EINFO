@@ -8,10 +8,9 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { createEsclClient } from "./escl.mjs";
-import { recognizeScan } from "./recognize.mjs";
+import { recognizeInWorker, pdfPagesInWorker, previewInWorker } from "./scanWork.mjs";
 import { cropName } from "./scanInbox.mjs";
-import { decodeImage, downscale, encodePng } from "./imageOps.mjs";
-import { isPdf, pdfToPngPages } from "./pdfPages.mjs";
+import { isPdf } from "./pdfPages.mjs";
 import { buildScanPrefill, TEXT_FIELD_ORDER } from "../../utils/scanPrefill.mjs";
 import { BLANK_SHEET_ID } from "../../utils/scanForm.mjs";
 
@@ -21,8 +20,8 @@ const sameScope = (a, b) => !!a && !!b && a.id === b.id && a.generation === b.ge
 
 export function createScanService({
   configStore, inbox, layoutStore, getScope, readEntry, measureBlank, files = null,
-  emit = () => {}, ai = null, clientFactory = createEsclClient, recognize = recognizeScan, logger = console,
-  pdfPages = pdfToPngPages,
+  emit = () => {}, ai = null, clientFactory = createEsclClient, recognize = recognizeInWorker, logger = console,
+  pdfPages = pdfPagesInWorker, previewImage = previewInWorker,
 }) {
   let job = null;          // laufender Scan (nur einer gleichzeitig – ein Scanner)
   let lastJob = null;      // Ergebnis des letzten Scans (Anzeige im Scan-Eingang)
@@ -120,12 +119,12 @@ export function createScanService({
       if (handwritten.length && await aiEnabled()) await runAi(item.id);
       return item;
     } catch (err) {
+      if (err?.code === "SCAN_BUSY") throw err;
       if (!err?.status || err.status >= 500) logger.warn?.("[scan] Auswertung fehlgeschlagen:", err?.message || err);
       // Vorschau der Seite für die Meldestelle (welches Blatt war es?)
       let preview = null;
       try {
-        const img = decodeImage(buffer);
-        preview = encodePng(downscale(img, Math.max(1, Math.round(img.w / 900))));
+        preview = await previewImage(buffer);
       } catch { /* kein lesbares Bild */ }
       return inbox.create({ ...base, status: "error", error: err?.message || String(err), code: err?.code || null },
         preview ? { "page.png": preview } : {});

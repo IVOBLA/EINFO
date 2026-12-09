@@ -6,6 +6,7 @@ import puppeteer from "puppeteer";
 import { sheetHtml } from "../utils/protocolSheetHtml.mjs";
 import { createScanSheet, measureScanSheets, PRINT_CONTENT_WIDTH_PX } from "../services/scan/scanSheets.mjs";
 import { recognizeScan } from "../services/scan/recognize.mjs";
+import { recognizeInWorker } from "../services/scan/scanWork.mjs";
 import { decodeImage, encodePng, rotate, homography, warpRect } from "../services/scan/imageOps.mjs";
 import { parseScanPayload, encodeScanPayload } from "../utils/scanForm.mjs";
 import PDFDocument from "pdfkit";
@@ -105,7 +106,7 @@ test("Fall A: ausgefülltes Leerformular – Ankreuzfelder und Handschrift, auch
     schief: encodePng(skew(decodeImage(png), 1.5)),
   };
   for (const [name, buf] of Object.entries(variants)) {
-    const r = await recognizeScan(buf, { loadLayout });
+    const r = await (name === "normal" ? recognizeInWorker : recognizeScan)(buf, { loadLayout });
     assert.equal(r.payload.kind, "blank", name);
     assert.equal(r.fields["typ.Auftrag"].checked, true, `${name}: Auftrag`);
     assert.equal(r.fields["typ.Information"].checked, false, `${name}: Information`);
