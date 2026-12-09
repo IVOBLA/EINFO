@@ -612,9 +612,9 @@ export async function nearestPoi({ categoryNorms, center, bbox, limit = 10 }) {
 /**
  * Liste POIs in bbox/radius/municipality.
  */
-export async function listPoi({ categoryNorms, center, bbox, radiusM, municipalityName, limit = 50 }) {
+export async function listPoi({ categoryNorms, center, bbox, radiusM, municipalityName, limit = 50, includeTotal = false }) {
   const p = getPool();
-  if (!p) return [];
+  if (!p) return includeTotal ? { rows: [], total: 0 } : [];
 
   const params = [];
   const conditions = [];
@@ -660,7 +660,7 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
       osm_id, osm_type, name, category_norm,
       street, housenumber, postcode, city, address_full,
       municipality, lat, lon, tags_json,
-      ${distExpr} AS distance_m
+      ${distExpr} AS distance_m${includeTotal ? ", count(*) OVER() AS total_count" : ""}
     FROM ${await poiSource(p)}
     ${whereClause}
     ORDER BY ${center ? distExpr + " ASC" : "name ASC"}
@@ -669,10 +669,11 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
 
   try {
     const res = await queryWithLogging(p, sql, params);
-    return res.rows.map(formatPoiRow);
+    const rows = res.rows.map(formatPoiRow);
+    return includeTotal ? { rows, total: Number(res.rows[0]?.total_count || 0) } : rows;
   } catch (err) {
     logError("PostGIS listPoi Fehler", { error: String(err) });
-    return [];
+    return includeTotal ? { rows: [], total: 0 } : [];
   }
 }
 

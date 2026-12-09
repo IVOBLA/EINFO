@@ -8,7 +8,7 @@ import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityI
 import { searchMemory } from "../memory_manager.js";
 import { logDebug } from "../logger.js";
 import { CONFIG, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
-import { detectContextualScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
+import { detectContextualScope, detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
 import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, refreshGeoKeywords, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
@@ -221,6 +221,10 @@ async function resolveBboxCandidate(query, context, taskGeo) {
  * @param {string} query - Die Suchanfrage
  * @returns {object} - { type, params, confidence }
  */
+function explicitCountDocType(query) {
+  return /gebäude|gebaeude|building/i.test(query) ? "building" : /adresse[n]?/i.test(query) ? "address" : null;
+}
+
 export function detectIntent(query) {
   const lowerQuery = query.toLowerCase().trim();
 
@@ -236,6 +240,7 @@ export function detectIntent(query) {
   for (const pattern of radiusPatterns) {
     const match = query.match(pattern);
     if (match) {
+      if (/(wieviele|wie\s*viele|anzahl)/i.test(query)) break; // an explicit count wins over its radius filter
       let radius = parseFloat(match[1]);
       const unit = match[2].toLowerCase();
       if (unit === "m" || unit === "meter") {
@@ -297,9 +302,7 @@ export function detectIntent(query) {
   // ============================================================
   if (/(wieviele|wie\s*viele|anzahl)/i.test(query)) {
     const catMatch = extractCategoryFromQuery(query);
-    const docTypeFilter = /gebäude|gebaeude|building/i.test(query) ? "building"
-      : /adresse[n]?/i.test(query) ? "address"
-      : catMatch ? "poi" : null;
+    const docTypeFilter = explicitCountDocType(query) || (catMatch ? "poi" : null);
     return {
       type: IntentTypes.GEO_COUNT,
       params: {
@@ -538,10 +541,9 @@ export function detectContextualIntent(query, questions = [query]) {
   if ([IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT, IntentTypes.GEO_NEAREST_POI,
     IntentTypes.GEO_NEAREST, IntentTypes.GEO_RADIUS].includes(intent.type)) {
     const countReference = intent.type === IntentTypes.GEO_COUNT
-      ? [current, ...previous].map((turn, index) => {
-        const documentType = turn.type === IntentTypes.GEO_COUNT && ["building", "address"].includes(turn.params.docTypeFilter)
-          ? turn.params.docTypeFilter : null;
-        return documentType ? { documentType } : extractCategoryFromQuery(turns[index]) ? { documentType: "poi" } : null;
+      ? turns.map(turn => {
+        const documentType = explicitCountDocType(turn);
+        return documentType ? { documentType } : extractCategoryFromQuery(turn) ? { documentType: "poi" } : null;
       }).find(Boolean)
       : null;
     if (countReference && countReference.documentType !== "poi") {
@@ -555,6 +557,21 @@ export function detectContextualIntent(query, questions = [query]) {
       }
       if (intent.type === IntentTypes.GEO_COUNT) params.docTypeFilter = "poi";
       if (intent.type === IntentTypes.GEO_NEAREST) intent = { ...intent, type: IntentTypes.GEO_NEAREST_POI };
+    }
+  }
+  if (intent.type === IntentTypes.GEO_COUNT) {
+    // The newest explicit radius/scope wins even when the operation changes.
+    params.radiusM = null;
+    for (const turn of turns) {
+      const radius = extractRadius(turn).radiusM;
+      if (radius) { params.radiusM = radius; params.radiusQuery = turn; break; }
+      const radiusIntent = detectIntent(turn);
+      if (radiusIntent.type === IntentTypes.GEO_RADIUS && radiusIntent.params.lat && radiusIntent.params.lon) {
+        params.radiusM = radiusIntent.params.radius * 1000;
+        params.radiusQuery = turn;
+        break;
+      }
+      if (detectExplicitScope(turn).mode !== "AUTO") break;
     }
   }
   return { ...intent, params };
@@ -670,7 +687,7 @@ export async function routeQuery(query, context = {}) {
         break;
 
       case IntentTypes.GEO_COUNT:
-        results.data = await handleGeoCount(query, intent.params, context, bboxFilter, pgCtx);
+        results.data = await handleGeoCount(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
         results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoCountContext(results.data));
         break;
 
@@ -729,8 +746,12 @@ export async function routeQuery(query, context = {}) {
 // Handler für verschiedene Intent-Typen
 // ============================================================
 
-async function handleGeoRadius(query, params, context, bboxFilter, centerPoint, pgCtx = {}) {
-  let { lat, lon, radius } = params;
+async function resolveRadiusCenter(query, params, centerPoint) {
+  let { lat, lon } = params;
+  const coordinates = query.match(/(\d{1,2}\.\d+)\s*[,;]\s*(\d{1,2}\.\d+)/);
+  if (coordinates && +coordinates[1] >= 46 && +coordinates[1] <= 49 && +coordinates[2] >= 9 && +coordinates[2] <= 18) {
+    lat = +coordinates[1]; lon = +coordinates[2];
+  }
 
   // Wenn keine Koordinaten angegeben, versuche aus Query zu extrahieren
   if (!lat || !lon) {
@@ -749,6 +770,13 @@ async function handleGeoRadius(query, params, context, bboxFilter, centerPoint, 
     lat = centerPoint.lat;
     lon = centerPoint.lon;
   }
+
+  return { lat, lon };
+}
+
+async function handleGeoRadius(query, params, context, bboxFilter, centerPoint, pgCtx = {}) {
+  const { radius } = params;
+  const { lat, lon } = await resolveRadiusCenter(query, params, centerPoint);
 
   // PostGIS: Radius-Suche
   if (pgCtx.postgisReady) {
@@ -1077,18 +1105,19 @@ async function handleGeoNearestPoi(query, params, context, bboxFilter, centerPoi
   };
 }
 
-async function handleGeoCount(query, params, context, bboxFilter, pgCtx = {}) {
+export async function handleGeoCount(query, params, context, bboxFilter, centerPoint, pgCtx = {}) {
   const { categoryNorm, docTypeFilter } = params;
+  const radiusM = Object.hasOwn(params, "radiusM") ? params.radiusM : extractRadius(query).radiusM;
+  const center = radiusM ? await resolveRadiusCenter(params.radiusQuery || query, params, centerPoint) : null;
+  const bbox = bboxFilter?.applyBbox ? bboxFilter.bbox : null;
+  const muniName = pgCtx.municipalityScope?.name || null;
 
   // PostGIS: Count-Query (Gebäude, POIs, etc.)
   if (pgCtx.postgisReady && (!categoryNorm && docTypeFilter === "building")) {
-    const muniName = pgCtx.municipalityScope?.name || null;
-    const { radiusM } = extractRadius(query);
-
     const result = await countBuildings({
-      bbox: bboxFilter?.applyBbox ? bboxFilter.bbox : null,
-      radiusM: radiusM || null,
-      center: radiusM ? { lat: (bboxFilter?.bbox ? (bboxFilter.bbox[1]+bboxFilter.bbox[3])/2 : 46.7239), lon: (bboxFilter?.bbox ? (bboxFilter.bbox[0]+bboxFilter.bbox[2])/2 : 14.0947) } : null,
+      bbox,
+      radiusM,
+      center,
       municipalityName: muniName,
     });
 
@@ -1110,32 +1139,31 @@ async function handleGeoCount(query, params, context, bboxFilter, pgCtx = {}) {
 
   // PostGIS: Count für POI-Kategorien
   if (pgCtx.postgisReady && categoryNorm) {
-    const muniName = pgCtx.municipalityScope?.name || null;
-    const rows = muniName
-      ? await listByMunicipality({ municipalityName: muniName, categoryNorms: [categoryNorm], limit: 5 })
-      : await listPoi({
-          categoryNorms: [categoryNorm],
-          bbox: bboxFilter?.applyBbox ? bboxFilter.bbox : null,
-          limit: 500,
-        });
+    const { rows, total } = await listPoi({
+      categoryNorms: [categoryNorm],
+      municipalityName: muniName,
+      bbox: (!muniName || radiusM) ? bbox : null,
+      radiusM, center,
+      limit: 5, includeTotal: true,
+    });
 
     logDebug("GEO_COUNT (PostGIS POI)", {
       categoryNorm,
-      count: rows.length,
+      count: total,
     });
 
     return {
       type: "geo_count",
       categoryNorm,
       docTypeFilter: "poi",
-      count: rows.length,
+      count: total,
       bboxActive: bboxFilter?.applyBbox || false,
       locations: rows.slice(0, 5),
       _postgisContext: formatPoiContext(rows.slice(0, 5), {
         type: "geo_count",
         categoryNorm,
-        scope: muniName ? `Gemeinde ${muniName}` : (bboxFilter?.applyBbox ? "Einsatzbereich" : "gesamt"),
-      }).replace(/###.*###/, `### GEO_COUNT (PostGIS) — ${rows.length} gezählt ###`),
+        scope: radiusM ? `Radius ${radiusM / 1000} km` : muniName ? `Gemeinde ${muniName}` : (bboxFilter?.applyBbox ? "Einsatzbereich" : "gesamt"),
+      }).replace(/###.*###/, `### GEO_COUNT (PostGIS) — ${total} gezählt ###`),
     };
   }
 
@@ -1157,6 +1185,9 @@ async function handleGeoCount(query, params, context, bboxFilter, pgCtx = {}) {
       return true;
     });
   }
+
+  if (radiusM && center) candidates = candidates.filter(loc =>
+    haversineDistance(center.lat, center.lon, loc.lat, loc.lon) <= radiusM / 1000);
 
   logDebug("GEO_COUNT", {
     categoryNorm, docTypeFilter,
