@@ -109,6 +109,105 @@ function blankOrientation(img, marks, layout, threshold) {
   return best.r;
 }
 
+// ---------------------------------------------------------------------------
+// Tinte relativ zum Papier: Auf Fotos ist das Papier grau und ungleichmäßig ausgeleuchtet, Kugelschreiber nur
+// mittelgrau – eine Schwelle für das ganze Bild (Otsu, vom dunklen Tisch beeinflusst) übersieht die Schrift.
+// Deshalb je Ausschnitt die örtliche Papierhelligkeit (Kacheln, 90. Perzentil, Maximum der Nachbarkacheln) und
+// „dunkel“ = deutlich dunkler als das Papier dort.
+const INK_TILE = 32;
+const INK_MIN_CONTRAST = 18;
+
+function percentileOf(data, from, p) {
+  const hist = new Uint32Array(256);
+  for (const i of from) hist[data[i]]++;
+  const k = Math.floor((from.length - 1) * p);
+  let acc = 0;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > k) return v; }
+  return 255;
+}
+
+/** Maske dunkler Pixel (1 = Tinte/Druck) mit örtlicher Papierhelligkeit */
+function inkMask(img) {
+  const tx = Math.max(1, Math.ceil(img.w / INK_TILE)), ty = Math.max(1, Math.ceil(img.h / INK_TILE));
+  const tileBg = new Float32Array(tx * ty);
+  for (let j = 0; j < ty; j++) {
+    for (let i = 0; i < tx; i++) {
+      const idx = [];
+      for (let y = j * INK_TILE; y < Math.min(img.h, (j + 1) * INK_TILE); y++) {
+        for (let x = i * INK_TILE; x < Math.min(img.w, (i + 1) * INK_TILE); x++) idx.push(y * img.w + x);
+      }
+      tileBg[j * tx + i] = percentileOf(img.data, idx, 0.9);
+    }
+  }
+  // stark beschriebene Kacheln: Papier aus den Nachbarn
+  const bg = new Float32Array(tx * ty);
+  for (let j = 0; j < ty; j++) for (let i = 0; i < tx; i++) {
+    let m = 0;
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const a = i + di, b = j + dj;
+      if (a >= 0 && b >= 0 && a < tx && b < ty) m = Math.max(m, tileBg[b * tx + a]);
+    }
+    bg[j * tx + i] = m;
+  }
+  const out = new Uint8Array(img.w * img.h);
+  for (let y = 0; y < img.h; y++) {
+    const row = Math.floor(y / INK_TILE) * tx;
+    for (let x = 0; x < img.w; x++) {
+      const b = bg[row + Math.floor(x / INK_TILE)];
+      if (img.data[y * img.w + x] < b - Math.max(INK_MIN_CONTRAST, b * 0.12)) out[y * img.w + x] = 1;
+    }
+  }
+  return out;
+}
+
+function countInk(img) {
+  const m = inkMask(img);
+  let dark = 0;
+  for (const v of m) dark += v;
+  return { dark, ratio: m.length ? dark / m.length : 0 };
+}
+
+/**
+ * Ankreuzfeld: das gedruckte Kästchen im Umfeld suchen (Foto/gewölbtes Papier: 1–2 mm Versatz möglich) und den
+ * Tintenanteil in seinem Inneren (ohne Rand) liefern.
+ */
+function boxInk(img, H, rect) {
+  const [x, y, w, h] = rect;
+  const pad = Math.max(w, h) * 0.6;
+  const win = warpRect(img, H, [x - pad, y - pad, w + 2 * pad, h + 2 * pad], CROP_SCALE);
+  const m = inkMask(win);
+  const bw = Math.max(3, Math.round(w * CROP_SCALE)), bh = Math.max(3, Math.round(h * CROP_SCALE));
+  const center = [Math.round(pad * CROP_SCALE), Math.round(pad * CROP_SCALE)];
+  const at = (px, py) => (px >= 0 && py >= 0 && px < win.w && py < win.h ? m[py * win.w + px] : 0);
+  // Randlinie: je Kante die dunkelste von zwei benachbarten Pixelreihen (Randstärke, Unschärfe)
+  const edge = (ox, oy) => {
+    let hit = 0, n = 0;
+    for (let i = 0; i < bw; i++) {
+      hit += at(ox + i, oy) | at(ox + i, oy + 1); hit += at(ox + i, oy + bh - 1) | at(ox + i, oy + bh - 2); n += 2;
+    }
+    for (let j = 0; j < bh; j++) {
+      hit += at(ox, oy + j) | at(ox + 1, oy + j); hit += at(ox + bw - 1, oy + j) | at(ox + bw - 2, oy + j); n += 2;
+    }
+    return hit / n;
+  };
+  let best = { score: edge(...center), ox: center[0], oy: center[1] };
+  const maxOff = Math.round(pad * CROP_SCALE);
+  for (let oy = 0; oy <= 2 * maxOff; oy++) {
+    for (let ox = 0; ox <= 2 * maxOff; ox++) {
+      const score = edge(ox, oy);
+      const dist = Math.hypot(ox - center[0], oy - center[1]);
+      if (score > best.score + 0.02 || (Math.abs(score - best.score) <= 0.02 && dist < Math.hypot(best.ox - center[0], best.oy - center[1]))) {
+        best = { score, ox, oy };
+      }
+    }
+  }
+  if (best.score < 0.5) best = { ox: center[0], oy: center[1] };
+  const ix = Math.floor(bw * BOX_INSET), iy = Math.floor(bh * BOX_INSET);
+  let dark = 0, n = 0;
+  for (let py = best.oy + iy; py < best.oy + bh - iy; py++) for (let px = best.ox + ix; px < best.ox + bw - ix; px++) { n++; dark += at(px, py); }
+  return { ratio: n ? dark / n : 0 };
+}
+
 /**
  * @param buffer   JPEG/PNG der Seite
  * @param loadLayout async (payload) => Layout (aus scanLayoutStore bzw. neu vermessenes Leerformular) oder null
@@ -152,14 +251,13 @@ export async function recognizeScan(buffer, { loadLayout }) {
     if (!f) continue;
     const [x, y, w, h] = f.rect;
     if (def.type === "box") {
-      const crop = warpRect(img, H, f.rect, CROP_SCALE);
-      const { ratio } = darkRatio(crop, threshold, BOX_INSET);
+      const { ratio } = boxInk(img, H, f.rect);
       fields[key] = { type: "box", label: def.label, printedChecked: !!f.checked, checked: ratio >= BOX_THRESHOLD, ratio };
       continue;
     }
     const crop = warpRect(img, H, f.rect, CROP_SCALE);
     const inner = warpRect(img, H, [x + TEXT_INSET_CSS, y + TEXT_INSET_CSS, Math.max(1, w - 2 * TEXT_INSET_CSS), Math.max(1, h - 2 * TEXT_INSET_CSS)], CROP_SCALE);
-    const ink = darkRatio(inner, threshold);
+    const ink = countInk(inner);
     fields[key] = {
       type: "text", label: def.label, empty: !!f.empty,
       ink: ink.dark >= INK_MIN_PIXELS, ratio: ink.ratio, dark: ink.dark,

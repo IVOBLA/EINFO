@@ -6,8 +6,23 @@
 // Läuft im Hauptserver (nicht im Chatbot-Prozess) und unabhängig davon, ob der Chatbot gestartet ist.
 // Immer nur ein Zettel gleichzeitig, damit das Vision-Modell nicht mit sich selbst um die GPU konkurriert.
 import { JobQueue } from "../../utils/jobQueue.js";
+import { decodeImage, encodePng, downscale } from "./imageOps.mjs";
 
 const MAX_TEXT = 2000;
+// Ausschnitte für das Vision-Modell höchstens so groß (Pixel, längere Seite): Bildtokens wachsen mit der Fläche –
+// ein Informationsfeld mit 200 dpi (ca. 1500 × 800 px) füllt sonst fast den ganzen Kontext und kostet viel Zeit.
+export const AI_MAX_IMAGE_PX = 1024;
+
+/** PNG für die KI verkleinern (ganzzahlig, Mittelwert), falls größer als maxPx */
+export function limitImageForAi(png, maxPx = AI_MAX_IMAGE_PX) {
+  try {
+    const img = decodeImage(png);
+    const factor = Math.ceil(Math.max(img.w, img.h) / maxPx);
+    return factor > 1 ? encodePng(downscale(img, factor)) : png;
+  } catch {
+    return png;
+  }
+}
 
 // Hinweise je Feld: Format bzw. erwartete Inhalte (verbessert die Treffsicherheit bei kurzen Feldern deutlich)
 const FIELD_HINTS = {
@@ -57,7 +72,7 @@ export function cleanTranscription(key, raw) {
 }
 
 export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, logger = console, queue = new JobQueue({ concurrency: 1, maxQueue: 50 }) }) {
-  async function transcribeField({ baseUrl, task, key, png }) {
+  async function transcribeField({ baseUrl, task, key, png, noThinking }) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), task.timeout || 180000);
     try {
@@ -66,6 +81,9 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: task.model, stream: false,
+          // Denkende Modelle (z. B. qwen3-vl) überlegen sonst vor jeder Antwort ausführlich – beim bloßen Ablesen
+          // eines Feldes unnötig, kostet Minuten und verbraucht die Max-Tokens, bevor überhaupt Text kommt.
+          ...(noThinking ? { think: false } : {}),
           options: {
             temperature: task.temperature ?? 0, num_ctx: task.numCtx, num_predict: task.maxTokens,
             top_p: task.topP, top_k: task.topK, repeat_penalty: task.repeatPenalty,
@@ -73,7 +91,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
           },
           messages: [
             { role: "system", content: SYSTEM_PROMPT },
-            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [png.toString("base64")] },
+            { role: "user", content: `Feld: ${hintFor(key)} Was steht im Bild?`, images: [limitImageForAi(png).toString("base64")] },
           ],
         }),
       });
@@ -100,6 +118,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     const context = `Ollama ${task.server || "local"} (${baseUrl}), Modell ${task.model}`;
     const startedAt = Date.now();
     logger.info?.("[scan-ki]", "Start", context, "Felder:", keys.length);
+    let noThinking = false;
     if (keys.length) {
       try {
         const res = await fetchFn(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(10000) });
@@ -123,6 +142,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
         if (Array.isArray(details.capabilities) && !details.capabilities.includes("vision")) {
           throw new Error("Modell unterstützt keine Bilder (Vision). Bitte ein Vision-Modell für Scan auswählen.");
         }
+        noThinking = Array.isArray(details.capabilities) && details.capabilities.includes("thinking");
       } catch (err) {
         const error = `${context}: ${err?.message || String(err)}`;
         logger.warn?.("[scan-ki]", "Vorprüfung fehlgeschlagen", error);
@@ -133,7 +153,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     let failed = 0, lastError = null;
     for (const key of keys) {
       try {
-        const text = await transcribeField({ baseUrl, task, key, png: await readCrop(key) });
+        const text = await transcribeField({ baseUrl, task, key, png: await readCrop(key), noThinking });
         suggestions[key] = { text };
       } catch (err) {
         failed++; lastError = `${context}: ${err?.message || String(err)}`;

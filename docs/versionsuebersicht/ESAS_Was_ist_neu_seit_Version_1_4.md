@@ -145,6 +145,9 @@ praktischer Auswirkung.
   Leerformular und für Meldungsausdrucke einschaltbar; ausgeschaltet bleibt der Ausdruck wie bisher. Die Marken
   sind dicke Winkel auf den vier Ecken des Formularrahmens, das Formular bleibt gleich groß. Nur gedruckte Meldungen tragen einen QR-Code
   (rechts unten in der Bestätigungszeile), das Leerformular nicht.
+* *Behoben:* Handyfotos von Meldezetteln (Blatt auf dem Tisch, schräg aufgenommen) werden richtig ausgerichtet;
+  heller Kugelschreiber und leicht verrutschte Ankreuzfelder werden erkannt. Denkende Vision-Modelle (z. B.
+  qwen3-vl) laufen beim Lesen der Handschrift nicht mehr in eine Zeitüberschreitung.
 * *Neu (optional):* **Handschrift mit KI** – die KI liest die Handschrift eingescannter Meldezettel und füllt leere
   Felder als Vorschlag vor; jeder Vorschlag wird vor dem Speichern geprüft.
 

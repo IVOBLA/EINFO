@@ -26,13 +26,13 @@ const memoryStore = () => {
 };
 
 // Handschrift simulieren: Text in Handschrift-ähnlicher Schrift, Kreuze als zwei Striche
-async function writeByHand(page, texts, crosses) {
-  await page.evaluate((texts, crosses) => {
+async function writeByHand(page, texts, crosses, ink = "#1a237e") {
+  await page.evaluate((texts, crosses, ink) => {
     for (const [key, value] of Object.entries(texts)) {
       const el = document.querySelector(`[data-scan="${key}"]`);
       const span = document.createElement("span");
       span.textContent = value;
-      span.style.cssText = "font:italic 15px 'Comic Sans MS',cursive;color:#1a237e;";
+      span.style.cssText = `font:italic 15px 'Comic Sans MS',cursive;color:${ink};`;
       el.appendChild(span);
     }
     for (const key of crosses) {
@@ -40,9 +40,9 @@ async function writeByHand(page, texts, crosses) {
       el.style.overflow = "visible";
       el.insertAdjacentHTML("beforeend",
         `<svg viewBox="0 0 10 10" style="position:absolute;left:-1px;top:-1px;width:calc(100% + 2px);height:calc(100% + 2px)">
-         <path d="M1 1 L9 9 M9 1 L1 9" stroke="#111" stroke-width="1.6"/></svg>`);
+         <path d="M1 1 L9 9 M9 1 L1 9" stroke="${ink}" stroke-width="1.6"/></svg>`);
     }
-  }, texts, crosses);
+  }, texts, crosses, ink);
 }
 
 // A4-Seite mit 6 mm Rand wie im PDF, als 300-dpi-Bild
@@ -200,3 +200,47 @@ test("Blatt ohne Passmarken: der dünne Formularrahmen gilt nicht als Winkel", s
   await page.close();
   await assert.rejects(recognizeScan(png, { loadLayout: async () => null }), { code: "NO_MARKS" });
 });
+
+// Handyfoto nachstellen: Blatt kleiner und perspektivisch verzerrt auf dunklem Tisch, graues Papier mit
+// Helligkeitsverlauf, Unschärfe und Rauschen
+function asPhoto(sheet) {
+  const W = Math.round(sheet.w * 0.55), Hh = Math.round(sheet.h * 0.6);
+  const out = { w: W, h: Hh, data: new Uint8Array(W * Hh) };
+  const dst = [[0.08 * W, 0.12 * Hh], [0.93 * W, 0.1 * Hh], [0.97 * W, 0.95 * Hh], [0.03 * W, 0.93 * Hh]];
+  const Hinv = homography(dst, [[0, 0], [sheet.w, 0], [sheet.w, sheet.h], [0, sheet.h]]);
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1103515245 + 12345) % 2147483648) / 2147483648) - 0.5;
+  for (let y = 0; y < Hh; y++) {
+    for (let x = 0; x < W; x++) {
+      const d = Hinv[6] * x + Hinv[7] * y + 1;
+      const sx = (Hinv[0] * x + Hinv[1] * y + Hinv[2]) / d, sy = (Hinv[3] * x + Hinv[4] * y + Hinv[5]) / d;
+      let v = 35; // Tisch
+      if (sx >= 0 && sy >= 0 && sx < sheet.w - 1 && sy < sheet.h - 1) {
+        v = sheet.data[Math.floor(sy) * sheet.w + Math.floor(sx)] * (0.62 + 0.1 * (x / W)); // graues Papier, Verlauf
+      }
+      out.data[y * W + x] = Math.max(0, Math.min(255, v + rnd() * 24));
+    }
+  }
+  // leichte Unschärfe
+  const o = new Uint8Array(out.data);
+  for (let y = 1; y < Hh - 1; y++) for (let x = 1; x < W - 1; x++) {
+    let sum = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) sum += out.data[(y + dy) * W + x + dx];
+    o[y * W + x] = sum / 9;
+  }
+  return { ...out, data: o };
+}
+
+test("Foto vom Handy: Blatt auf dunklem Tisch, schräg, graues Papier, heller Kugelschreiber", skip, async (t) => {
+  if (skip.skip) return t.skip(skip.skip);
+  const { page, layout } = await renderSheet({ infoTyp: "__blank__" }, null, "", "blank");
+  await writeByHand(page, { datum: "09.12.2026", zeit: "10:01", anvon: "S2", information: "Der Text in Blockschrift" },
+    ["typ.Information", "richtung.ein", "ergehtAn.S2", "ergehtAn.S6", "m0.done"], "#8aa0d8");
+  const png = await photograph(page);
+  await page.close();
+  const r = await recognizeScan(encodePng(asPhoto(decodeImage(png))), { loadLayout: async () => layout });
+  const checked = Object.entries(r.fields).filter(([, f]) => f.type === "box" && f.checked).map(([k]) => k).sort();
+  assert.deepEqual(checked, ["ergehtAn.S2", "ergehtAn.S6", "m0.done", "richtung.ein", "typ.Information"]);
+  for (const key of ["datum", "zeit", "anvon", "information"]) assert.equal(r.fields[key].ink, true, `${key} beschrieben`);
+  for (const key of ["kanal", "rueckmeldung1", "m1.massnahme"]) assert.equal(r.fields[key].ink, false, `${key} leer`);
+});
+
