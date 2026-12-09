@@ -44,3 +44,63 @@ export function appendScanInformation(existing, addition) {
 export function shouldShowScanSuggestion(suggestion, matched) {
   return !suggestion?.text || !!suggestion.error || !matched;
 }
+
+// Ankreuzfelder einmalig in den geladenen Entwurf übernehmen, ohne den
+// vorherigen Zustand zu mutieren. Bereits gesetzte Empfänger bleiben erhalten.
+export function applyScanCheckboxes(form, prefill) {
+  const next = structuredClone(form);
+  if (prefill.kind === "blank") {
+    if (prefill.infoTyp) next.infoTyp = prefill.infoTyp;
+    if (prefill.richtung) next.uebermittlungsart = {...next.uebermittlungsart, richtung:prefill.richtung};
+    if (prefill.ergehtAn?.length) next.ergehtAn = [...prefill.ergehtAn];
+  } else {
+    next.ergehtAn = [...new Set([...(next.ergehtAn || []), ...(prefill.ergehtAnAdd || [])])];
+  }
+  for (const i of prefill.doneRows || []) {
+    if (next.massnahmen?.[i]) next.massnahmen[i] = {...next.massnahmen[i],done:true};
+  }
+  return next;
+}
+
+// Der Hinweis muss den tatsächlichen Formularzustand abbilden, nicht einen
+// zwischenzeitlich ausgeführten oder von einer späteren Hydrierung verlorenen Updater.
+export function scanCheckboxSummary(form,prefill) {
+  if (!prefill) return [];
+  const labels=[];
+  if (prefill.kind==="blank") {
+    if (prefill.infoTyp && form.infoTyp===prefill.infoTyp) labels.push("Typ "+prefill.infoTyp);
+    if (prefill.richtung && form.uebermittlungsart?.richtung===prefill.richtung)
+      labels.push(prefill.richtung==="ein"?"Eingang":"Ausgang");
+  }
+  const roles=(prefill.kind==="blank"?prefill.ergehtAn:prefill.ergehtAnAdd || []) || [];
+  const checked=roles.filter(r=>form.ergehtAn?.includes(r));
+  if (checked.length) labels.push((prefill.kind==="blank"?"ergeht an ":"ergeht an + ")+checked.join(", "));
+  const done=(prefill.doneRows||[]).filter(i=>form.massnahmen?.[i]?.done);
+  if (done.length) labels.push("erledigt: Zeile "+done.map(i=>i+1).join(", "));
+  return labels;
+}
+
+// Eine gesperrte Meldung darf im Originalfeld nur unterhalb des
+// unveränderten bisherigen Textes bearbeitet werden.
+export function editScanInformation(existing, proposed) {
+  const prior = String(existing ?? "");
+  const value = String(proposed ?? "").replace(/\r\n?/g, "\n");
+  if (!prior) return value;
+  const normalized = prior.replace(/\r\n?/g, "\n");
+  if (!value.startsWith(normalized)) return null;
+  const suffix = value.slice(normalized.length);
+  return prior + (suffix && !suffix.startsWith("\n") ? "\n" : "") + suffix;
+}
+
+export function canEditScannedField(key, {item, scanId, applied, serverItem, canModify}) {
+  if (!canModify || !applied || !item || item.kind !== "entry" ||
+      !scanId || item.id !== scanId || !serverItem ||
+      Number(item.nr) !== Number(serverItem.nr) ||
+      (item.entryId && String(item.entryId) !== String(serverItem.id))) return false;
+  const field = item.fields?.[key];
+  if (!item.handwritten?.includes(key) || field?.empty !== true || field.ink !== true || !field.crop) return false;
+  if (key === "informationAddition") return true;
+  if (key === "anvon") return !String(serverItem.anvon ?? "").trim();
+  if (key === "kanal") return !String(serverItem.uebermittlungsart?.kanalNr ?? "").trim();
+  return false;
+}
