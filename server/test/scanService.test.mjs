@@ -109,6 +109,14 @@ const fields = (over) => ({
   ...over,
 });
 
+test("Neue Meldungen: Protokollnummer wird nicht als Handschrift-Feld ausgewertet, ZU schon", () => {
+  const recognition = { payload:{kind:"blank"}, fields:fields({
+    nr:{type:"text",label:"Protokoll-Nr",ink:true,empty:true},
+    zu:{type:"text",label:"ZU",ink:true,empty:true},
+  }) };
+  assert.deepEqual(buildScanPrefill(recognition).handwritten,["datum","zu","information"]);
+});
+
 test("Vorschlag Fall A: Ankreuzfelder werden übernommen, Unklares als Hinweis", () => {
   const r = buildScanPrefill({ payload: { kind: "blank" }, fields: fields({}) });
   assert.deepEqual(r.prefill, { kind: "blank", infoTyp: "Auftrag", richtung: "ein", ergehtAn: ["S3"], doneRows: [0] });
@@ -292,21 +300,25 @@ test("Scan-Dienst: teilweise fehlgeschlagene KI kann nach Modellfehler erneut st
   t.after(() => fs.rm(dir, { recursive: true, force: true }));
   const scope = { id: "s1", generation: 1 };
   const inbox = createScanInbox({ dir });
-  let job, attempts = 0;
+  let job, attempts = 0, transcribedKeys;
   const service = createScanService({
     configStore: { load: async () => ({ ai: { enabled: true } }) },
     inbox, layoutStore: { load: async () => null }, getScope: async () => scope, readEntry: async () => null,
     ai: {
       enqueue: (fn) => { job = fn; return Promise.resolve(); },
-      transcribe: async () => ++attempts === 1
-        ? { model: "vision", suggestions: { datum: "08.12." }, failed: 1, error: "Modell nicht erreichbar" }
-        : { model: "vision", suggestions: { datum: "08.12.", information: "Test" }, failed: 0, error: null },
+      transcribe: async ({ keys }) => {
+        transcribedKeys = keys;
+        return ++attempts === 1
+          ? { model: "vision", suggestions: { datum: "08.12." }, failed: 1, error: "Modell nicht erreichbar" }
+          : { model: "vision", suggestions: { datum: "08.12.", information: "Test" }, failed: 0, error: null };
+      },
     },
   });
-  const item = await inbox.create({ scope, status: "ready", kind: "blank", handwritten: ["datum", "information"],
-    fields: { datum: { crop: "crops/datum.png" }, information: { crop: "crops/information.png" } } });
+  const item = await inbox.create({ scope, status: "ready", kind: "blank", handwritten: ["datum", "nr", "information"],
+    fields: { datum: { crop: "crops/datum.png" }, nr: { crop: "crops/nr.png" }, information: { crop: "crops/information.png" } } });
   assert.equal((await service.retryAi(item.id)).ok, true);
   await job();
+  assert.deepEqual(transcribedKeys, ["datum","information"], "auch alte Scan-Eingänge schicken NR nicht an die KI");
   const partial = await service.get(item.id);
   assert.equal(partial.ai.status, "error");
   assert.equal(partial.ai.done, 1);

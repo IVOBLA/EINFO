@@ -41,8 +41,14 @@ export function appendScanInformation(existing, addition) {
 }
 
 // Unleserliche bzw. noch nicht ausgewertete Ausschnitte dürfen nicht verschwinden.
-export function shouldShowScanSuggestion(suggestion, matched) {
-  return !suggestion?.text || !!suggestion.error || !matched;
+export function shouldShowScanSuggestion(suggestion, matched, accepted = false) {
+  return !accepted && (!suggestion?.text || !!suggestion.error || !matched);
+}
+
+// Auch ältere Scan-Eingänge können noch eine Protokollnummer enthalten.
+// Sie ist nie ein übernehmbarer Feldvorschlag.
+export function scanSuggestionKeys(item) {
+  return (item?.handwritten || []).filter(key => key !== "nr" && item.fields?.[key]?.crop);
 }
 
 // Ankreuzfelder einmalig in den geladenen Entwurf übernehmen, ohne den

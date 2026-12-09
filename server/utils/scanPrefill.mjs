@@ -8,7 +8,7 @@
 const TYPES = ["Information", "Auftrag", "Lagemeldung"];
 const ROLES = ["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"];
 // Textfelder in Formularreihenfolge (Anzeige der Ausschnitte)
-export const TEXT_FIELD_ORDER = ["datum", "zeit", "nr", "zu", "anvon", "kanal", "information", "informationAddition", "rueckmeldung1", "ergehtAnText",
+export const TEXT_FIELD_ORDER = ["datum", "zeit", "zu", "anvon", "kanal", "information", "informationAddition", "rueckmeldung1", "ergehtAnText",
   ...[0, 1, 2, 3, 4].flatMap((i) => [`m${i}.massnahme`, `m${i}.verantwortlich`])];
 // In Fall B ergänzbar (alles andere ist nach dem Druck Kerninhalt der Meldung)
 const ENTRY_ADDABLE = new Set(["anvon", "kanal", "informationAddition", "rueckmeldung1", "ergehtAnText", ...[0, 1, 2, 3, 4].flatMap((i) => [`m${i}.massnahme`, `m${i}.verantwortlich`])]);

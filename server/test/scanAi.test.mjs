@@ -14,7 +14,8 @@ test("Antworten des Modells werden bereinigt und Datum/Uhrzeit vereinheitlicht",
   assert.equal(cleanTranscription("datum", "8.12.26"), "08.12.2026");
   assert.equal(cleanTranscription("zeit", "Text: 9.05 Uhr"), "09:05");
   assert.equal(cleanTranscription("zeit", "1015"), "10:15");
-  assert.equal(cleanTranscription("nr", "Nr. 123"), "123");
+  assert.equal(cleanTranscription("nr", "Nr. 123"), "");
+  assert.equal(cleanTranscription("zu", "Nr. 123"), "123");
   assert.equal(cleanTranscription("information", "„Keller überflutet“"), "Keller überflutet");
   assert.equal(cleanTranscription("information", "LEER"), "");
   assert.equal(cleanTranscription("m0.verantwortlich", "```\nS4\n```"), "S4");

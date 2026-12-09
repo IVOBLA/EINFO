@@ -218,3 +218,43 @@ test("Meldezettel: Häkchen bleiben im Formular und Ergänzung wird direkt im Or
     expect(persisted.uebermittlungsart.kanalNr).toBe("Telefon");
   } finally { await ms.close(); }
 });
+
+test("Neuanlage aus Scan: klare Felder ohne Vorschlag, Teilvorschlag nach Übernehmen ausgeblendet, niemals NR @prio1", async ({ browser }) => {
+  const ms = await asRole(browser, "MS");
+  try {
+    const scanId = "scan-regression-neu";
+    const field = label => ({label,empty:true,ink:true,crop:"crops/field.png"});
+    await ms.page.route("**/api/scan/inbox/"+scanId, route => route.fulfill({json:{ok:true,item:{
+      id:scanId,kind:"blank",status:"ready",
+      prefill:{kind:"blank",infoTyp:"Information",richtung:"ein",ergehtAn:["S2"],doneRows:[]},
+      handwritten:["nr","datum","zeit","anvon","kanal","information"],
+      fields:{nr:field("Protokoll-Nr"),datum:field("Datum"),zeit:field("Uhrzeit"),anvon:field("Von"),kanal:field("Kanal"),information:field("Information/Auftrag")},
+      warnings:[],
+      ai:{status:"error",suggestions:{
+        nr:{text:"99999"},datum:{text:"08.12.2026"},zeit:{text:"10:01"},anvon:{text:"S2"},kanal:{text:"Telefon"},
+        information:{text:"Das ist ein Test [?]",error:"Teilweise erkannt"},
+      }},
+    }}}));
+    await ms.page.route("**/api/scan/inbox/"+scanId+"/image?*", route=>route.fulfill({status:200,contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPZ8AAAAASUVORK5CYII=","base64")}));
+    await ms.page.goto("/#/protokoll/neu?scan="+scanId);
+    const form=ms.page.locator("form");
+    await expect(form.locator('input[name="datum"]')).toHaveValue("2026-12-08");
+    await expect(form.locator('input[name="zeit"]')).toHaveValue("10:01");
+    await expect(form.locator('input[name="anvonName"]')).toHaveValue("S2");
+    await expect(form.locator('input[name="kanalNr"]')).toHaveValue("Telefon");
+    for (const label of ["Protokoll-Nr","Datum","Uhrzeit","Von","Kanal"])
+      await expect(ms.page.getByRole("img",{name:label,exact:true})).toHaveCount(0);
+    const info=form.locator('textarea[name="information"]');
+    await expect(info).toHaveValue("");
+    await expect(ms.page.getByRole("img",{name:"Information/Auftrag",exact:true})).toBeVisible();
+    await ms.page.getByRole("button",{name:"Übernehmen",exact:true}).click();
+    await expect(info).toHaveValue("Das ist ein Test [?]");
+    await expect(ms.page.getByRole("button",{name:"Übernehmen",exact:true})).toHaveCount(0);
+    await expect(ms.page.getByRole("img",{name:"Information/Auftrag",exact:true})).toHaveCount(0);
+    await info.fill("Das ist ein Test");
+    await form.locator('input[name="kanalNr"]').fill("Funk");
+    await expect(ms.page.getByRole("button",{name:"Übernehmen",exact:true})).toHaveCount(0);
+    await expect(ms.page.getByText("Keine offenen Handschrift-Vorschläge.")).toBeVisible();
+    await expect(ms.page.getByText("99999",{exact:true})).toHaveCount(0);
+  } finally { await ms.close(); }
+});

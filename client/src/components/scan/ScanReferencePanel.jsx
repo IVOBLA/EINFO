@@ -2,23 +2,23 @@
 // Im Protokollformular: der eingescannte Meldezettel als Vorlage – Hinweise, übernommene Ankreuzfelder und die
 // Handschrift-Ausschnitte der beschriebenen Felder (zum Abtippen bzw. Prüfen der KI-Vorschläge).
 import React, { useState } from "react";
-import { shouldShowScanSuggestion, newScanInformation } from "../../utils/scanSuggestions.js";
+import { shouldShowScanSuggestion, newScanInformation, scanSuggestionKeys } from "../../utils/scanSuggestions.js";
 import { scanImageUrl } from "../../utils/scanApi.js";
 
 const AI_STATUS = {
   queued: "KI wartet auf freie Kapazität …",
   running: "KI liest die Handschrift …",
-  done: "KI-Vorschläge liegen vor – bitte mit dem Ausschnitt vergleichen.",
+  done: "KI-Auswertung abgeschlossen – bitte die Formularwerte prüfen.",
   error: "KI-Auswertung unvollständig oder fehlgeschlagen",
   interrupted: "KI-Auswertung wurde unterbrochen (Neustart).",
 };
 
-export default function ScanReferencePanel({ item, applied = [], aiFilled = [], suggestions = {}, onUseSuggestion = null, onRetryAi = null, existingInformation = "", isSuggestionMatched = () => false, canEditOriginal = () => false }) {
+export default function ScanReferencePanel({ item, applied = [], aiFilled = [], suggestions = {}, onUseSuggestion = null, onRetryAi = null, existingInformation = "", isSuggestionMatched = () => false, canEditOriginal = () => false, accepted = new Set() }) {
   const [open, setOpen] = useState(true);
   if (!item) return null;
-  const allCrops = (item.handwritten || []).filter((key) => item.fields?.[key]?.crop);
+  const allCrops = scanSuggestionKeys(item);
   const crops = allCrops.filter(key =>
-    shouldShowScanSuggestion(suggestions[key],isSuggestionMatched(key,suggestions[key]?.text)));
+    shouldShowScanSuggestion(suggestions[key],isSuggestionMatched(key,suggestions[key]?.text),accepted.has(key)));
   const matchingLabels = allCrops.filter(key=>!crops.includes(key)).map(key=>item.fields[key].label);
   const warnings = (item.warnings || []).filter(w=>!matchingLabels.some(label=>w.startsWith(label+": in der Meldung inzwischen bereits ausgefüllt")));
   return (
@@ -37,7 +37,7 @@ export default function ScanReferencePanel({ item, applied = [], aiFilled = [], 
             </ul>
           )}
           {!!applied.length && <div className="text-xs text-gray-700">Aus den Ankreuzfeldern übernommen: {applied.join(" · ")}</div>}
-          {item.ai && (
+          {item.ai && crops.length > 0 && (
             <div className={`text-xs flex flex-wrap items-center gap-2 ${["error", "interrupted"].includes(item.ai.status) ? "text-rose-700" : "text-blue-900"}`}>
               <span>
                 {AI_STATUS[item.ai.status] || ""}
@@ -77,7 +77,7 @@ export default function ScanReferencePanel({ item, applied = [], aiFilled = [], 
               })}
             </div>
           ) : (
-            <div className="text-xs text-gray-600">{allCrops.length ? "Keine abweichenden Handschrift-Vorschläge." : "Keine Handschrift erkannt."}</div>
+            <div className="text-xs text-gray-600">{allCrops.length ? "Keine offenen Handschrift-Vorschläge." : "Keine Handschrift erkannt."}</div>
           )}
           <div className="text-xs text-gray-500">
             Bitte alle Angaben mit dem Zettel vergleichen. Erst „Speichern“ übernimmt die Meldung; danach wird der Scan in der

@@ -11,7 +11,7 @@ import SimulationActiveIcon from "../components/SimulationActiveIcon.jsx";
 import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
 import ScanReferencePanel from "../components/scan/ScanReferencePanel.jsx";
 import { getScanItem, completeScan, retryScanAi } from "../utils/scanApi.js";
-import { appendScanInformation, newScanInformation, sameScanValue, applyScanCheckboxes, scanCheckboxSummary, editScanInformation, canEditScannedField } from "../utils/scanSuggestions.js";
+import { appendScanInformation, newScanInformation, sameScanValue, applyScanCheckboxes, scanCheckboxSummary, editScanInformation, canEditScannedField, scanSuggestionKeys } from "../utils/scanSuggestions.js";
 import { printPdf } from "../utils/pdfPrint.js";
 
 // Meldezettel-Scan: Feldschlüssel des Scans ↔ Formularfeld (für KI-Vorschläge)
@@ -32,6 +32,7 @@ function withScanField(form, key, text) {
   } else if (key === "anvon") next.anvon = { ...(next.anvon || {}), name: text };
   else if (key === "kanal") next.uebermittlungsart = { ...(next.uebermittlungsart || {}), kanalNr: text };
   else if (key === "datum") next.datum = normDate(text);
+  else if (key === "zeit") next.zeit = normTime(text);
   else next[key] = text;
   return next;
 }
@@ -433,6 +434,7 @@ export default function ProtokollPage({
   const scanLockedLoadRef = useRef(null);
   const scanAiFilledRef = useRef(new Set());
   const [scanAiFilled, setScanAiFilled] = useState([]);
+  const [scanAccepted, setScanAccepted] = useState(() => new Set());
   useEffect(() => {
     scanIdRef.current = scanId;
     scanAppliedRef.current = false;
@@ -440,6 +442,7 @@ export default function ProtokollPage({
     setScanApplied(false);
     scanAiFilledRef.current = new Set();
     setScanAiFilled([]);
+    setScanAccepted(new Set());
     if (!scanId) return undefined;
     let alive = true;
     getScanItem(scanId).then((item) => {
@@ -641,7 +644,7 @@ export default function ProtokollPage({
   useEffect(() => {
     if (!scanItem?.id || !["queued", "running"].includes(scanAiStatus)) return undefined;
     const timer = setInterval(() => {
-      getScanItem(scanItem.id).then((item) => setScanItem(item)).catch(() => {});
+      getScanItem(scanItem.id).then((item) => { if (scanIdRef.current === item.id) setScanItem(item); }).catch(() => {});
     }, 2500);
     return () => clearInterval(timer);
   }, [scanItem?.id, scanAiStatus]);
@@ -674,6 +677,33 @@ export default function ProtokollPage({
     if (filled.length) setScanAiFilled((list) => [...new Set([...list, ...filled])]);
   }, [scanItem?.ai?.suggestions, scanApplied]);
 
+  // Normalisierte Formularwerte vergleichen (z. B. 09.12.2026 und 2026-12-09).
+  const isScanSuggestionMatched = (key, text) => {
+    if (!String(text ?? "").trim()) return false;
+    if (key === "informationAddition") return !newScanInformation(form.information, text);
+    if (key === "datum") return sameScanValue(normDate(form.datum), normDate(text));
+    if (key === "zeit") return sameScanValue(normTime(form.zeit), normTime(text));
+    if (key === "zu") return sameScanValue(zu, text);
+    return sameScanValue(scanFieldValue(form, key), text);
+  };
+
+  // Erst wenn ein eindeutiger KI-Wert tatsächlich im neuen Formular steht,
+  // ist er abgearbeitet. Manuelle Korrekturen dürfen die Karte danach nicht
+  // wieder öffnen, ebenso wenig nachgeladene KI-Ergebnisse.
+  useEffect(() => {
+    if (!scanApplied || scanItem?.kind !== "blank" || scanIdRef.current !== scanItem.id) return;
+    const matched = scanSuggestionKeys(scanItem).filter(key => {
+      const suggestion = scanItem.ai?.suggestions?.[key];
+      return suggestion?.text && !suggestion.error && isScanSuggestionMatched(key, suggestion.text);
+    });
+    if (matched.length) setScanAccepted(prev => matched.every(key => prev.has(key)) ? prev : new Set([...prev,...matched]));
+  }, [scanItem, scanApplied, form, zu]);
+
+  const acceptScanSuggestion = key => {
+    scanAiFilledRef.current.add(key);
+    setScanAccepted(prev => new Set([...prev,key]));
+  };
+
   const applyScanSuggestion = (key, text) => {
     if (!canModify || !scanApplied || scanIdRef.current !== scanItem?.id) return;
     if (scanItem?.prefill?.kind === "entry" && ["informationAddition","anvon","kanal"].includes(key)) {
@@ -683,15 +713,21 @@ export default function ProtokollPage({
       } else {
         setForm(prev => withScanField(prev,key,text));
       }
+      acceptScanSuggestion(key);
       return;
     }
-    if (key === "zu") { setZu(text); return; }
+    if (key === "zu") { setZu(text); acceptScanSuggestion(key); return; }
     if (!SCAN_FORM_FIELDS.has(key)) return;
     setForm((prev) => withScanField(prev, key, text));
+    acceptScanSuggestion(key);
   };
   const retryScanAiNow = async () => {
     if (!scanItem?.id) return;
-    try { await retryScanAi(scanItem.id); setScanItem(await getScanItem(scanItem.id)); }
+    try {
+      await retryScanAi(scanItem.id);
+      const item = await getScanItem(scanItem.id);
+      if (scanIdRef.current === item.id) setScanItem(item);
+    }
     catch (e) { showToast("error", e.message, 4000); }
   };
 
@@ -1543,6 +1579,7 @@ const toastPrintStarted = (how, text) => {
     const pendingScan = scanIdRef.current;
     if (savedNr && pendingScan) {
       scanIdRef.current = null;
+      setScanItem(null);
       try {
         await completeScan(pendingScan, Number(savedNr));
         showToast("success", "Meldezettel-Scan in der Dateiablage abgelegt.", 3000);
@@ -2068,9 +2105,7 @@ const toastPrintStarted = (how, text) => {
       {scanItem && <ScanReferencePanel item={scanItem} applied={scanApplied ? scanCheckboxSummary(form,scanItem.prefill) : []} aiFilled={scanAiFilled}
         suggestions={scanItem.ai?.suggestions || {}}
         existingInformation={serverItem?.information ?? form.information} canEditOriginal={canEditOriginal}
-        isSuggestionMatched={(key, text) => scanItem.kind === "entry" && (
-          key === "informationAddition" ? !newScanInformation(form.information, text) : sameScanValue(key === "zu" ? zu : scanFieldValue(form, key), text)
-        )} onUseSuggestion={canModify && scanApplied ? applyScanSuggestion : null} onRetryAi={retryScanAiNow} />}
+        accepted={scanAccepted} isSuggestionMatched={isScanSuggestionMatched} onUseSuggestion={canModify && scanApplied ? applyScanSuggestion : null} onRetryAi={retryScanAiNow} />}
 
       {/* Formular */}
       <form ref={formRef} onKeyDown={onFormKeyDown} onSubmit={onSubmit} className="bg-white border-2 rounded-b-xl overflow-hidden shadow">

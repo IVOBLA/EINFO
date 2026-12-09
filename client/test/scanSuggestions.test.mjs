@@ -1,6 +1,6 @@
 import {test} from "node:test";
 import assert from "node:assert/strict";
-import {sameScanValue,newScanInformation,appendScanInformation,shouldShowScanSuggestion,applyScanCheckboxes,scanCheckboxSummary,editScanInformation,canEditScannedField} from "../src/utils/scanSuggestions.js";
+import {sameScanValue,newScanInformation,appendScanInformation,shouldShowScanSuggestion,applyScanCheckboxes,scanCheckboxSummary,editScanInformation,canEditScannedField,scanSuggestionKeys} from "../src/utils/scanSuggestions.js";
 
 test("bereits befüllte Felder werden nur bei Übereinstimmung ausgeblendet",()=>{
   assert.equal(sameScanValue(" Bezirk ","Bezirk"),true);
@@ -67,4 +67,17 @@ test("Originalfelder für Scan-Ergänzungen nur mit passender Meldung und tatsä
   for(const override of [{applied:false},{canModify:false},{scanId:"other"},{serverItem:{id:"other",nr:1}},{serverItem:{id:"id1",nr:2}}])
     assert.equal(canEditScannedField("informationAddition",{...ctx,...override}),false);
   assert.equal(canEditScannedField("kanal",{...ctx,item:{...item,handwritten:["informationAddition"]}}),false);
+});
+
+test("Übernommene Teilvorschläge verschwinden auch nach Korrektur oder erneutem KI-Ergebnis",()=>{
+  assert.equal(shouldShowScanSuggestion({text:"Test [?]",error:"teilweise"},true),true);
+  assert.equal(shouldShowScanSuggestion({text:"Test [?]",error:"teilweise"},true,true),false);
+  assert.equal(shouldShowScanSuggestion({text:"Neue Auswertung",error:"teilweise"},false,true),false);
+  assert.equal(shouldShowScanSuggestion({text:"S2"},true,false),false);
+  assert.equal(shouldShowScanSuggestion({text:"S2"},false,false),true);
+});
+
+test("Auch alte Scans zeigen niemals einen Vorschlag für die Protokollnummer; ZU bleibt erlaubt",()=>{
+  const item={handwritten:["nr","zu","anvon","information"],fields:{nr:{crop:"nr.png"},zu:{crop:"zu.png"},anvon:{crop:"von.png"},information:{crop:null}}};
+  assert.deepEqual(scanSuggestionKeys(item),["zu","anvon"]);
 });

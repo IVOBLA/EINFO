@@ -44,7 +44,7 @@ export function createScanService({
   async function runAi(id) {
     if (!ai || aiActive.has(id)) return false;
     const item = await inbox.get(id);
-    const allKeys = (item?.handwritten || []).filter((k) => item.fields?.[k]?.crop);
+    const allKeys = (item?.handwritten || []).filter((k) => TEXT_FIELD_ORDER.includes(k) && item.fields?.[k]?.crop);
     // Ein manueller Wiederanlauf nach Fehlern liest nur fehlende/fehlerhafte Felder;
     // bereits erfolgreiche Vorschläge bleiben bis zur Speicherung erhalten.
     const retained = ["error", "interrupted", "running", "queued"].includes(item?.ai?.status) ? Object.fromEntries(allKeys.filter(k => item.ai?.suggestions?.[k]?.text && !item.ai.suggestions[k].error)
