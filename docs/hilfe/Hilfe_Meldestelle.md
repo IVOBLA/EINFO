@@ -395,7 +395,7 @@ hat, kann die vorbereitete Meldung direkt drucken (1 Kopie).
 | Abbrechen | Esc | Formular schließen ohne zu speichern. |
 | Drucken | – | Drucken je nach Rolle (siehe Kapitel Drucken). |
 | Erledigt | – | Nur MS: endgültig abschließen und automatisch drucken. |
-| Leer drucken | – | Nur Admin: leeres Formular drucken (auch im Adminpanel ohne Protokolleintrag möglich). |
+| Leer drucken | – | Nur Admin: leeres Formular drucken (auch im Adminpanel ohne Protokolleintrag möglich). In der Zeile „Bestätigt durch:“ steht dort eine leere Linie zum händischen Abzeichnen – vorgedruckt ist keine Bestätigung. |
 | Ins ETB übernehmen | – | Übernimmt die gespeicherte Meldung (Verweis über die GZ) gezielt ins Einsatztagebuch; ein eigener Informationstext ist erforderlich (siehe Hilfe Protokolle). |
 
 ## Navigation
