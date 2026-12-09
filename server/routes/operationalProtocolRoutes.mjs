@@ -17,10 +17,10 @@ const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const nrOf=req=>Number(req.params.nr);
 const actorReq=req=>({user:req.user}); // never authorize from headers or body
 export function createOperationalProtocolRoutes({domain,requireAuth,requireJournalPermission,canEditProtocol,canEditTaskBoard,
-  isPrimaryOnline,getDefaultDueMinutes,onCommitted}){
+  isPrimaryOnline,getDefaultDueMinutes,getEditScan,onCommitted}){
   const router=protectAsyncHandlers(express.Router());
   const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes});
-  const commands=createOperationalProtocolCommands({domain,getDefaultDueMinutes,isPrimaryOnline});
+  const commands=createOperationalProtocolCommands({domain,getDefaultDueMinutes,isPrimaryOnline,getEditScan});
   const edit=async(req,res,next)=>{
     if(!await canEditProtocol(actorReq(req)))throw fail("EDIT_FORBIDDEN",403);
     next();

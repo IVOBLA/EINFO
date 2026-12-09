@@ -11,6 +11,7 @@ import SimulationActiveIcon from "../components/SimulationActiveIcon.jsx";
 import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
 import ScanReferencePanel from "../components/scan/ScanReferencePanel.jsx";
 import { getScanItem, completeScan, retryScanAi } from "../utils/scanApi.js";
+import { appendScanInformation, newScanInformation, sameScanValue } from "../utils/scanSuggestions.js";
 import { printPdf } from "../utils/pdfPrint.js";
 
 // Meldezettel-Scan: Feldschlüssel des Scans ↔ Formularfeld (für KI-Vorschläge)
@@ -429,9 +430,11 @@ export default function ProtokollPage({
   const [scanApplied, setScanApplied] = useState([]);
   const scanIdRef = useRef(scanId);
   const scanAppliedRef = useRef(false);
+  const scanInformationBaseRef = useRef(null);
   useEffect(() => {
     scanIdRef.current = scanId;
     scanAppliedRef.current = false;
+    scanInformationBaseRef.current = null;
     setScanItem(null);
     setScanApplied([]);
     if (!scanId) return undefined;
@@ -660,7 +663,7 @@ export default function ProtokollPage({
   useEffect(() => {
     const suggestions = scanItem?.ai?.suggestions;
     if (!suggestions || !scanAppliedRef.current) return;
-    const fresh = Object.entries(suggestions).filter(([key, s]) => s?.text && !s.error && SCAN_FORM_FIELDS.has(key) && !scanAiFilledRef.current.has(key));
+    const fresh = Object.entries(suggestions).filter(([key, s]) => s?.text && !s.error && SCAN_FORM_FIELDS.has(key) && !(scanItem.prefill?.kind === "entry" && ["anvon", "kanal"].includes(key)) && !scanAiFilledRef.current.has(key));
     const zuSuggestion = suggestions.zu?.text && !suggestions.zu.error && !scanAiFilledRef.current.has("zu") ? suggestions.zu.text : null;
     if (!fresh.length && !zuSuggestion) return;
     // Entscheidung anhand des aktuellen Formularstands (nicht im setForm-Updater: React kann ihn aufschieben, dann
@@ -688,14 +691,16 @@ export default function ProtokollPage({
 
   const applyScanSuggestion = (key, text) => {
     if (key === "informationAddition" && scanItem?.prefill?.kind === "entry") {
-      // Kein Überschreiben des unveränderlichen Meldungstexts (oder einer bestehenden Rückmeldung).
-      const addition = String(text).trim().replace(/\r?\n+/g, " · ");
-      if (!addition) return;
-      setForm((prev) => {
-        const current = String(prev.rueckmeldung1 || "");
-        if (current === addition || current.endsWith(" · " + addition)) return prev;
-        return { ...prev, rueckmeldung1: [current.trim(), addition].filter(Boolean).join(" · ") };
-      });
+      if (!scanIdRef.current || !serverItem) return;
+      // Bei erneutem Übernehmen desselben Vorschlags den bisherigen Entwurf
+      // ersetzen, nicht dieselbe Ergänzung mehrmals anhängen.
+      scanInformationBaseRef.current ??= String(formStateRef.current.information ?? "");
+      const base = scanInformationBaseRef.current;
+      setForm((prev) => ({ ...prev, information: appendScanInformation(base, text) }));
+      return;
+    }
+    if (scanItem?.prefill?.kind === "entry" && ["anvon", "kanal"].includes(key)) {
+      setForm((prev) => String(scanFieldValue(prev,key) ?? "").trim() ? prev : withScanField(prev,key,text));
       return;
     }
     if (key === "zu") { setZu(text); return; }
@@ -1703,6 +1708,7 @@ const toastPrintStarted = (how, text) => {
 
     // API
     if (isEditMode) {
+      if (scanItem?.kind === "entry" && scanIdRef.current === scanItem.id) payload.scanId = scanItem.id;
       const r = await fetch(`/api/protocol/${nr}`, {
         method: "PUT",
         headers: scopedHeaders(),
@@ -2055,7 +2061,11 @@ const toastPrintStarted = (how, text) => {
       `}</style>
 
       {scanItem && <ScanReferencePanel item={scanItem} applied={scanApplied} aiFilled={scanAiFilled}
-        suggestions={scanItem.ai?.suggestions || {}} onUseSuggestion={canModify ? applyScanSuggestion : null} onRetryAi={retryScanAiNow} />}
+        suggestions={scanItem.ai?.suggestions || {}}
+        existingInformation={scanInformationBaseRef.current ?? form.information}
+        isSuggestionMatched={(key, text) => scanItem.kind === "entry" && (
+          key === "informationAddition" ? !newScanInformation(form.information, text) : sameScanValue(key === "zu" ? zu : scanFieldValue(form, key), text)
+        )} onUseSuggestion={canModify ? applyScanSuggestion : null} onRetryAi={retryScanAiNow} />}
 
       {/* Formular */}
       <form ref={formRef} onKeyDown={onFormKeyDown} onSubmit={onSubmit} className="bg-white border-2 rounded-b-xl overflow-hidden shadow">

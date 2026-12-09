@@ -49,7 +49,26 @@ function applyInput(row,previous,next){
   if(!own(prior.details,"meta"))delete input.details.meta;
   return input;
 }
-export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,isPrimaryOnline,clock=Date.now}){
+// Ausschließlich die auf diesem Scan gefundenen Ergänzungen dürfen die
+// Kernfeldsperre passieren. Der vorhandene Meldungstext bleibt exakt erhalten.
+function isScannedCoreAddition(key,previous,next,scan){
+  const found=field=>scan.handwritten?.includes(field)&&scan.fields?.[field]?.empty===true&&
+    scan.fields[field].ink===true&&!!scan.fields[field].crop;
+  if(key==="information"){
+    const before=String(previous.information??""),after=next.information;
+    if(!found("informationAddition")||typeof after!=="string")return false;
+    const prefix=before?before+"\n":"";
+    return after.startsWith(prefix)&&!!after.slice(prefix.length).trim();
+  }
+  if(key==="uebermittlungsart"){
+    const {kanalNr:before,...direction}=previous.uebermittlungsart??{};
+    const {kanalNr:after,...nextDirection}=next.uebermittlungsart??{};
+    return found("kanal")&&!String(before??"").trim()&&typeof after==="string"&&!!after.trim()&&isDeepStrictEqual(direction,nextDirection);
+  }
+  if(key==="anvon")return found("anvon")&&!String(previous.anvon??"").trim()&&typeof next.anvon==="string"&&!!next.anvon.trim();
+  return false;
+}
+export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,isPrimaryOnline,getEditScan,clock=Date.now}){
   async function edit({scope,nr,actor,payload={},expectedRevision}){
     // Determine board-lock set from a consistent read. A concurrent edit
     // cannot change this set unnoticed: the locked revision is rechecked.
@@ -61,6 +80,10 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
       return {revision:row.revision,plan:plannedProtocolTasks(candidate(row,state,payload).next)};
     });
     const roles=actorRoles(actor);
+    // Lesen außerhalb der SQL-Transaktion; Scope und Identität unten nochmals
+    // gegen die gesperrte Datenbankzeile prüfen.
+    if(payload.scanId&&!isMs(roles))throw fail("NOT_MS",403);
+    const scan=payload.scanId&&getEditScan?await getEditScan(payload.scanId):null;
     const dueMinutes=prepared.plan.length?await getDefaultDueMinutes():0;
     if(!Number.isFinite(dueMinutes)||dueMinutes<0)throw fail("Aufgabenfrist ungültig",503);
     return domain.atomic({scope,roleIds:prepared.plan.map(t=>t.roleId)},async(tx,state)=>{
@@ -76,8 +99,12 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
       if(!modified.length)return {ok:true,nr,id:row.id,revision:row.revision,unchanged:true};
       const confirmation=normalizeConfirmation(previous.otherRecipientConfirmation);
       if(confirmation.confirmed&&confirmation.byRole&&!roles.has(confirmation.byRole))throw fail("CONFIRM_LOCKED",403);
-      if(isMs(roles)&&modified.some(isProtocolCoreFieldPath)&&!msCanEditCoreFields({...previous,printCount:row.print_count,history:row.has_print?[{action:"print"}]:[]}))
-        throw fail("CORE_LOCKED",409);
+      if(isMs(roles)&&modified.some(isProtocolCoreFieldPath)&&!msCanEditCoreFields({...previous,printCount:row.print_count,history:row.has_print?[{action:"print"}]:[]})){
+        const validScan=scan&&scan.status==="ready"&&scan.kind==="entry"&&!scan.savedNr&&scan.nr===nr&&
+          scan.entryId===String(row.id)&&scan.scope?.id===scope.id&&scan.scope?.generation===scope.generation;
+        if(!validScan||!modified.filter(isProtocolCoreFieldPath).every(key=>isScannedCoreAddition(key,previous,next,scan)))
+          throw fail("CORE_LOCKED",409);
+      }
       const result=await tx.protocol.revise({id:row.id,expectedRevision:row.revision,actor,input:applyInput(row,previous,next)});
       const meta=row.details?.meta??{};
       const pending=[];

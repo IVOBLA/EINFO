@@ -11,7 +11,7 @@ const ROLES = ["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"];
 export const TEXT_FIELD_ORDER = ["datum", "zeit", "nr", "zu", "anvon", "kanal", "information", "informationAddition", "rueckmeldung1", "ergehtAnText",
   ...[0, 1, 2, 3, 4].flatMap((i) => [`m${i}.massnahme`, `m${i}.verantwortlich`])];
 // In Fall B ergänzbar (alles andere ist nach dem Druck Kerninhalt der Meldung)
-const ENTRY_ADDABLE = new Set(["informationAddition", "rueckmeldung1", "ergehtAnText", ...[0, 1, 2, 3, 4].flatMap((i) => [`m${i}.massnahme`, `m${i}.verantwortlich`])]);
+const ENTRY_ADDABLE = new Set(["anvon", "kanal", "informationAddition", "rueckmeldung1", "ergehtAnText", ...[0, 1, 2, 3, 4].flatMap((i) => [`m${i}.massnahme`, `m${i}.verantwortlich`])]);
 
 const checked = (fields, key) => !!fields[key]?.checked;
 const newlyChecked = (fields, key) => !!fields[key]?.checked && !fields[key]?.printedChecked;
@@ -50,7 +50,9 @@ export function buildScanPrefill(recognition, entry = null) {
   const currentRoles = new Set(Array.isArray(current.ergehtAn) ? current.ergehtAn : []);
   const ergehtAnAdd = ROLES.filter((r) => newlyChecked(fields, `ergehtAn.${r}`) && !currentRoles.has(r));
   const doneRows = [0, 1, 2, 3, 4].filter((i) => newlyChecked(fields, `m${i}.done`) && !current.massnahmen?.[i]?.done);
-  const handwritten = TEXT_FIELD_ORDER.filter((k) => ENTRY_ADDABLE.has(k) && fields[k]?.empty && fields[k]?.ink);
+  const handwritten = TEXT_FIELD_ORDER.filter((k) => ENTRY_ADDABLE.has(k) && fields[k]?.empty && fields[k]?.ink &&
+    (k !== "kanal" || !String(current.uebermittlungsart?.kanalNr ?? "").trim()) &&
+    (k !== "anvon" || !String(current.anvon ?? "").trim()));
   // Inzwischen am Bildschirm befüllt? Dann nur als Hinweis anzeigen
   const valueOf = (key) => {
     const m = /^m(\d)\.(massnahme|verantwortlich)$/.exec(key);
@@ -60,10 +62,10 @@ export function buildScanPrefill(recognition, entry = null) {
   for (const key of handwritten) {
     if (String(valueOf(key) ?? "").trim()) warnings.push(`${fields[key].label}: in der Meldung inzwischen bereits ausgefüllt – Handschrift nur zum Vergleich.`);
   }
-  if (handwritten.includes("informationAddition")) warnings.push("Information/Auftrag: Ergänzung bitte prüfen und bei Bedarf als Rückmeldung 1 übernehmen. Der ursprüngliche Meldungstext bleibt gesperrt.");
+  if (handwritten.includes("informationAddition")) warnings.push("Information/Auftrag: Ergänzung bitte prüfen und bei Bedarf im Feld Information/Auftrag ergänzen. Der vorhandene Meldungstext bleibt erhalten.");
   if (recognition.layout?.legacyInformationSingleBlock === false)
     warnings.push("Älterer Ausdruck: Drucktext und Ergänzungen im Feld Information/Auftrag sind nicht sicher trennbar – bitte die ganze Seite prüfen.");
-  const ignored = ["datum", "zeit", "anvon", "kanal", "information"].filter((k) => fields[k]?.empty && fields[k]?.ink && !(k === "information" && handwritten.includes("informationAddition")));
+  const ignored = ["datum", "zeit", "anvon", "kanal", "information"].filter((k) => fields[k]?.empty && fields[k]?.ink && !handwritten.includes(k) && !(k === "information" && handwritten.includes("informationAddition")));
   if (ignored.length) warnings.push(`Handschrift in ${ignored.map((k) => fields[k].label).join(", ")} wird bei gedruckten Meldungen nicht übernommen.`);
   if (TYPES.some((t) => newlyChecked(fields, `typ.${t}`)) || ["richtung.ein", "richtung.aus"].some((k) => newlyChecked(fields, k)))
     warnings.push("Typ/Richtung wurden auf dem Ausdruck geändert – das wird nicht übernommen.");

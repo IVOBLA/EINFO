@@ -21,7 +21,7 @@ Datenmodell).
 
 ### Meldezettel-Scan: Handschriftliche Ergänzung auf gedruckter Meldung
 
-- Handschrift unter dem gedruckten Meldungstext im Feld Information/Auftrag auch beim erneuten Scan erkennen und separat zur Prüfung anbieten. Kerninhalt bleibt gesperrt; bewusste Übernahme als Rückmeldung 1 hängt Text an, ohne vorhandene Inhalte zu überschreiben.
+- Handschrift unter dem gedruckten Meldungstext im Feld Information/Auftrag auch beim erneuten Scan erkennen und separat zur Prüfung anbieten. Beim erneuten Scan vorhandenen Drucktext abgleichen; nur neue Handschrift im ursprünglichen Feld Information/Auftrag anhängen, nach Prüfung bzw. Korrektur des Vorschlags. Rückmeldung 1 unverändert lassen. Normale Kernfeldsperre bleibt bestehen; Ausnahme nur bei geprüftem Scan-Bezug, identischer Meldungs-ID und unverändertem bisherigen Text. Beim Druck und in der Meldung leere Von-/Kanal-Felder dürfen direkt ergänzt werden. Übereinstimmende vollständig erkannte Feldwerte nicht nochmals vorschlagen; Abweichungen und unsichere Vorschläge weiterhin anzeigen.
 - Bei neuen Ausdrucken wird die Drucktextgrenze gespeichert. Ältere Ausdrucke mit eindeutig getrenntem Druckblock können weiterhin ausgewertet werden; bei Mehrdeutigkeit die ganze Seite prüfen.
 
 ### Meldezettel-Scan: Handschrifterkennung (09.12.2026, PR #989)
@@ -137,7 +137,7 @@ Datenmodell).
   Meldestelle: Scan am Netzwerkscanner oder Bild hochladen, Ausrichtung über die Passmarken, Ankreuzfelder werden
   ausgewertet, beschriebene Felder als Ausschnitt angezeigt. Übernahme ausschließlich über das normale
   Protokollformular; danach Ablage in der Dateiablage („Meldezettel-Scans“). Bei gedruckten Meldungen nur
-  Ergänzungen in beim Druck leeren Feldern sowie Handschrift unter dem Meldungstext (als Rückmeldung). Config v36 (Modul `scanner`).
+  Ergänzungen in beim Druck leeren Feldern sowie Handschrift unter dem Meldungstext (im ursprünglichen Feld). Config v36 (Modul `scanner`).
 - **Umsetzung (mit KI):** neue KI-Aufgabe „Scan“ (Vision-Modell, Ollama-Server je Aufgabe wählbar). Ist „Handschrift
   mit KI“ eingeschaltet, werden die Ausschnitte im Hintergrund einzeln gelesen (ein Zettel nach dem anderen) und
   leere Felder als Vorschlag vorbefüllt; Übernahme weiterhin nur über „Speichern“.

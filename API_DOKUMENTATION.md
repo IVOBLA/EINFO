@@ -1536,7 +1536,7 @@ Nur Benutzer mit der Rolle Meldestelle (außer `GET /config`). Es wird nie ein P
 | `POST /api/scan/inbox/:id/ai` | KI-Auswertung der Handschrift (erneut) starten; Ergebnis in `item.ai` (`status`, `suggestions{feld:{text}}`) |
 | `POST /api/scan/inbox/:id/complete` | nach dem Speichern: Body `{nr}`, legt den Scan in der Dateiablage („Meldezettel-Scans“) ab |
 
-Bei gedruckten Meldungen kann `handwritten` den separaten Feldschlüssel `informationAddition` enthalten: Handschrift unter dem Drucktext. Der Schlüssel ist ein Vorschlag, kein beschreibbares Kernfeld der Meldung.
+Bei gedruckten Meldungen kann `handwritten` den separaten Feldschlüssel `informationAddition` enthalten: Handschrift unter dem Drucktext. Der Schlüssel ist ein Vorschlag für eine Ergänzung des Felds `information`. Beim Speichern über `PUT /api/protocol/:nr` kann die Meldestelle die zugehörige `scanId` übergeben. Die vorhandenen Kernfeldsperren erlauben dann ausschließlich das Anhängen neuer Zeilen an den bisherigen Meldungstext bzw. das Befüllen eines beim Druck und aktuell leeren Von-/Kanal-Felds, sofern der Scan dieses Feld erkannt hat. Scope, Blatt-/Meldungs-ID, Scan-Status, Berechtigung und Revision werden geprüft; andere Kernfeldänderungen bleiben gesperrt.
 
 Socket-Ereignis `scan:inbox` (nur Meldestelle) bei Änderungen.
 
