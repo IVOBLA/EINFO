@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:19.443
+Jede Meldung, die eine andere Stabsstelle als die Meldestelle erstellt, ist ein Meldungsausgang. Wählen Sie Richtung Ausgang, nicht Intern. Die eigene Rolle ist bei Von vorbelegt. Erfassen Sie Typ, Kanal, Meldungstext und unter sonstiger Empfänger den externen Adressaten. Wählen Sie bei Bedarf zusätzlich interne Verteiler und speichern Sie.
+
+00:00:23.520 --> 00:00:37.427
+Die Stabsstelle öffnet den gespeicherten Meldungsausgang und wählt Drucken, eine Kopie. Sie bestätigt die Sicherheitsabfrage, holt den Ausdruck und legt ihn dem Leiter zur Abzeichnung vor. Der Einzeldruck ist nicht der endgültige Mehrkopiendruck der Meldestelle.
+
+00:00:37.880 --> 00:00:49.255
+Der Stabsmitarbeiter erfasst die Meldung. Er steht auf, geht zum Drucker und nimmt den Ausdruck. Der Leiter ergänzt und bestätigt handschriftlich. Der Mitarbeiter bringt das abgezeichnete Blatt zur Meldestelle.
+
+00:00:49.720 --> 00:00:56.917
+Die Meldestelle öffnet anhand der Protokollnummer die bereits erfasste Meldung. Legen Sie keinen zweiten Eintrag für denselben Vorgang an.
+
+00:00:57.320 --> 00:01:06.561
+Übernehmen Sie die handschriftlichen Ergänzungen in die noch bearbeitbaren Felder, zum Beispiel Rückmeldung, Maßnahmen und Empfänger. Gesperrte Grundfelder bleiben unverändert.
+
+00:01:06.960 --> 00:01:14.831
+Unter Ergeht an wählen Sie alle Stabsstellen aus, die einen Meldezettel erhalten sollen. Im Beispiel sind S2 und S4 ausgewählt.
+
+00:01:15.240 --> 00:01:39.037
+Bei einem bestätigungspflichtigen Meldungsausgang darf die Meldestelle vor der Bestätigung bearbeiten, aber nicht drucken. Wählt sie Erledigt ohne digitale Bestätigung, fragt ESAS, ob der Leiter bereits manuell abgezeichnet hat und das Original dem Archiv beiliegt. Nur wenn beides zutrifft, wählen Sie Okay. Andernfalls Abbrechen und die Bestätigung einholen. Danach wird der Eintrag gesperrt und der Mehrkopiendruck ausgelöst.
+
+00:01:39.520 --> 00:01:44.524
+Die Meldestelle verteilt die fertigen Meldezettel persönlich an die ausgewählten Stabsstellen.

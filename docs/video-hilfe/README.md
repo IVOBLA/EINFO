@@ -57,3 +57,7 @@ Sprachausgabe (eSpeak NG) und zeitlich zugeordnete WebVTT-Texte werden mit dem V
 Full-HD, Tonspur und Untertitel. Das MP4 enthält die Untertitelspur und zusätzlich wird eine VTT-Datei ausgeliefert.
 Das Artefakt `videohilfe-gesamt` enthält alle erfolgreich erstellten Kapitel; bei Fehlern ist die CI rot.
 Die endgültige Bereitstellung der eigenständigen Videos erfolgt erst nach Abnahme.
+
+## Meldestelle – sieben getrennte Meldewege (09.12.2026)
+
+Die Einführung in Kapitel 05 wird durch [sieben eigenständige Meldewegfilme](videos/meldewege/README.md) ergänzt. Die Unterscheidung erfolgt nach anlegender Rolle, Richtung und Bestätigungsweg. Jede Variante enthält mehrere kurze bewegte 2D-Personenszenen, Sprechertext und Untertitel. Ausschnitte der ursprünglichen Originalaufnahmen und schematische Erläuterungen sind klar getrennt; die neu vertonten Szenen sind keine zusätzlichen UI-E2E-Aufzeichnungen. Meldungen anderer Stabsstellen werden als **Ausgang** erläutert; auch Ausgänge der Meldestelle unterliegen der besonderen Bestätigungs- und Abschlussbehandlung. Eine aus dem Stabspostfach direkt kommunizierte Meldung wird gesondert behandelt.

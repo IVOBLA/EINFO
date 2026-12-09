@@ -21,3 +21,5 @@ Keine Integration in EINFO/ESAS. MP4 (Full HD, H.264, deutsche AAC-Tonspur, inte
 | 15 | [15-stabsuebung.mp4](15-stabsuebung.mp4) | [VTT](15-stabsuebung.vtt) | 1:17 | [48375113047](https://github.com/IVOBLA/EINFO/actions/runs/48375113047) |
 
 Alle 15 Filme sind technisch geprüft. Kapitel 09 zeigt die Lagekarte offline ohne externe Hintergrundkacheln. Kapitel 13 zeigt die Übersicht und erläutert den Upload, ohne einen tatsächlichen Upload zu demonstrieren. Kapitel 15 zeigt den Rollenwechsel, die Aufgabenübergabe und die Protokolle; die detaillierte Aufgabenbearbeitung ist Gegenstand von Kapitel 08. Die Bedienungsoberfläche wurde nicht verändert.
+
+**Meldestelle:** [Sieben eigenständige Meldewegfilme einschließlich Ausgang, Bestätigung und direkter Kommunikation](meldewege/README.md), zusätzlich zum Einführungsvideo 05.

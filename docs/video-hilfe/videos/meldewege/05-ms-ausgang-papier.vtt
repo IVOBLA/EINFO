@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00:00.000 --> 00:00:17.748
+Auch die Meldestelle kann eine Meldung als Ausgang erfassen. Wählen Sie Richtung Ausgang, geben Sie Absender, Kanal, Meldungstext und den externen Empfänger an. Der sonstige Empfänger ist Pflicht. Ergänzen Sie erforderlichenfalls interne Verteiler und speichern Sie. Ein solcher Ausgang ist ebenfalls bestätigungspflichtig.
+
+00:00:21.800 --> 00:00:43.426
+Der Leiter erhält das Meldungsformular auf Papier. Die Meldestelle kann vor Erledigt nicht selbst drucken. Eine andere berechtigte Stabsstelle kann aus dem gespeicherten Eintrag eine Kopie drucken, oder ein vorhandenes handschriftliches Original wird zur Abzeichnung verwendet. Der Leiter prüft, ergänzt und zeichnet ab. Das Original gelangt zurück zur Meldestelle und kommt nach Übernahme der Ergänzungen ins Archiv.
+
+00:00:47.480 --> 00:00:54.677
+Die Meldestelle öffnet anhand der Protokollnummer die bereits erfasste Meldung. Legen Sie keinen zweiten Eintrag für denselben Vorgang an.
+
+00:00:55.080 --> 00:01:04.321
+Übernehmen Sie die handschriftlichen Ergänzungen in die noch bearbeitbaren Felder, zum Beispiel Rückmeldung, Maßnahmen und Empfänger. Gesperrte Grundfelder bleiben unverändert.
+
+00:01:04.720 --> 00:01:12.591
+Unter Ergeht an wählen Sie alle Stabsstellen aus, die einen Meldezettel erhalten sollen. Im Beispiel sind S2 und S4 ausgewählt.
+
+00:01:13.000 --> 00:01:36.797
+Bei einem bestätigungspflichtigen Meldungsausgang darf die Meldestelle vor der Bestätigung bearbeiten, aber nicht drucken. Wählt sie Erledigt ohne digitale Bestätigung, fragt ESAS, ob der Leiter bereits manuell abgezeichnet hat und das Original dem Archiv beiliegt. Nur wenn beides zutrifft, wählen Sie Okay. Andernfalls Abbrechen und die Bestätigung einholen. Danach wird der Eintrag gesperrt und der Mehrkopiendruck ausgelöst.
+
+00:01:37.280 --> 00:01:42.284
+Die Meldestelle verteilt die fertigen Meldezettel persönlich an die ausgewählten Stabsstellen.
