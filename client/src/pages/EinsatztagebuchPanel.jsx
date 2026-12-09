@@ -230,11 +230,19 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     return ()=>{if(dialog.open)dialog.close();};
   },[]);
   const [data,setData]=useState(null),[error,setError]=useState(""),[busy,setBusy]=useState(false);
-  const createForm=()=>({...empty(),gz:initialReference?.gz?String(initialReference.gz):"",direction:initialReference?.direction||"intern",address:initialReference?.address||""});
+  // Vorbelegung aus der Meldung bzw. Einsatzstelle („Ins ETB übernehmen“) – vor dem Speichern änderbar
+  const prefill=initialReference?.prefill||{};
+  // withPrefill=false nach dem Speichern: Verweis bleibt, Inhalt nicht (sonst doppelter Eintrag)
+  const createForm=(withPrefill=true)=>{
+    const p=withPrefill?prefill:{};
+    return {...empty(),gz:initialReference?.gz?String(initialReference.gz):"",
+      direction:p.direction||initialReference?.direction||"intern",address:p.address||initialReference?.address||"",
+      information:p.information||"",notes:p.notes||"",eventTime:p.eventTime instanceof Date?p.eventTime:null};
+  };
   const [proposals,setProposals]=useState([]),[proposalError,setProposalError]=useState(""),[automationStatus,setAutomationStatus]=useState(null);
   const [regional,setRegional]=useState(null),[regionalKey,setRegionalKey]=useState(""),[regionalNotes,setRegionalNotes]=useState("");
   const regionalRequest=useRef(null);
-  const [form,setForm]=useState(createForm),[id,setId]=useState(requestId);
+  const [form,setForm]=useState(()=>createForm()),[id,setId]=useState(requestId);
   const [newFiles,setNewFiles]=useState([]),[pendingUpload,setPendingUpload]=useState(null);
   const [proposalsOpen,setProposalsOpen]=useState(false),[entriesOpen,setEntriesOpen]=useState(false);
   const refresh=async()=>{
@@ -323,7 +331,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       const j=await r.json();
       if(!r.ok)throw new Error(j.error||"Speichern fehlgeschlagen.");
       const batch=newFiles.length?{entryId:j.entry.id,scenarioId:data.context.scenarioId,files:newFiles,uploadId:requestId()}:null;
-      setForm(createForm());setId(requestId());setNewFiles([]);
+      setForm(createForm(false));setId(requestId());setNewFiles([]);
       if(batch){
         setPendingUpload(batch);
         try{await uploadAttachments({...batch,scope:data.scope});setPendingUpload(null);}
@@ -410,7 +418,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       {data.canEdit&&<form aria-labelledby="etb-entry-title" onSubmit={submit} className="shrink-0 rounded-md border border-blue-200 bg-blue-50">
         <h3 id="etb-entry-title" className="rounded-t-md bg-blue-100 px-2 py-1.5 font-semibold text-blue-950">Neuer ETB-Eintrag</h3>
         <div className="grid gap-2 p-2">
-          {initialReference&&<p className="text-xs text-blue-900 break-words">Bezug: {initialReference.label}. Information und Grund eigenständig erfassen.</p>}
+          {initialReference&&<p className="text-xs text-blue-900 break-words">Bezug: {initialReference.label}.{initialReference.prefill?" Angaben übernommen – bitte prüfen und bei Bedarf anpassen.":" Information und Grund eigenständig erfassen."}</p>}
           <div className={"grid grid-cols-1 gap-2 sm:grid-cols-2 items-start "+(form.direction==="aus"?"lg:grid-cols-[9rem_minmax(0,1fr)_minmax(0,1fr)_13rem]":"lg:grid-cols-[9rem_minmax(0,1fr)_13rem]")}>
             <label className="min-w-0 text-xs font-medium">Richtung
               <select className={fieldClass} value={form.direction} onChange={e=>set("direction",e.target.value)}>
