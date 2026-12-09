@@ -219,6 +219,8 @@ Die Vorschläge sind nach Dringlichkeit geordnet. Je Vorschlag:
 Im Panel können Sie Fragen zur aktuellen Lage stellen (Senden mit Strg+Enter). Die KI antwortet auf Basis der Einsatz-, Protokoll-, Wetter-
 und Pegeldaten.
 
+Fragen und Antworten bleiben im geöffneten Chat sichtbar. Folgefragen (z. B. „Und dort?“) beziehen sich auf das bisherige Gespräch. Der KI wird aus technischen Gründen ein begrenzter aktueller Gesprächsausschnitt übergeben; aktuelle Einsatzdaten haben Vorrang. Mit **Neuer Chat** beginnen Sie ohne bisherigen Gesprächskontext. Beim Rollen- oder Benutzerwechsel, beim Wechsel des operativen Arbeitsbereichs (z. B. neuer Stab) oder beim Neuladen beginnt ein neuer Verlauf; der Chatverlauf wird nicht dauerhaft als Einsatzdokument gespeichert. Die bisherigen Zugriffs- und Betriebsregeln der KI gelten unverändert.
+
 ### Analyseintervall
 
 Analysen laufen automatisch in einem einstellbaren Abstand; das Panel zeigt „Nächste Analyse in: …“ bzw.

@@ -1174,6 +1174,11 @@ export default function AufgApp() {
       <AnalysisStatusProvider role={roleId} enabled={true}>
         <SituationAnalysisPanel
           currentRole={roleId}
+          conversationScope={JSON.stringify([
+            user?.id ?? user?.username ?? user?.name ?? "",
+            boardContext.current?.operationalScope?.id ?? null,
+            boardContext.current?.operationalScope?.generation ?? null
+          ])}
           enabled={true}
         />
       </AnalysisStatusProvider>

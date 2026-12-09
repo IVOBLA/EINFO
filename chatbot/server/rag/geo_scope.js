@@ -70,6 +70,16 @@ export function detectExplicitScope(question) {
   return { mode: "AUTO", reason: "no_explicit_scope" };
 }
 
+// The current question wins; otherwise inherit the nearest explicit scope
+// from contextual user questions, in newest-first order.
+export function detectContextualScope(questions) {
+  for (const question of questions) {
+    const scope = detectExplicitScope(question);
+    if (scope.mode !== "AUTO") return scope;
+  }
+  return { mode: "AUTO", reason: "no_explicit_scope" };
+}
+
 // ============================================================
 // 2) shouldApplyGeoFence — Zentrale Entscheidung ob BBox aktiv
 // ============================================================

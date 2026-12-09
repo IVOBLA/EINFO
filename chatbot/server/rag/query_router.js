@@ -8,7 +8,7 @@ import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityI
 import { searchMemory } from "../memory_manager.js";
 import { logDebug } from "../logger.js";
 import { CONFIG, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
-import { detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
+import { detectContextualScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
 import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, refreshGeoKeywords, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
@@ -525,7 +525,7 @@ export async function routeQuery(query, context = {}) {
   const geoSource = rawGeo.geoSource;
 
   // Geo-Fence-Entscheidung über zentrale Logik
-  const explicitScope = detectExplicitScope(query);
+  const explicitScope = detectContextualScope(context.scopeQuestions || [query]);
   const geoFenceActive = shouldApplyGeoFence({
     question: query,
     intent: intent.type,

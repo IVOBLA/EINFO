@@ -68,3 +68,7 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
 
 - 08.12.2026: Deployment-Regression `ERR_MODULE_NOT_FOUND` im geschützten Datenbank-Installer behoben: KI-Embedding-Auflösung aus dem DB-Umgebungsmodul ausgelagert; tatsächlichen Staging-Einstiegspunkt und Restore-Worker ohne KI-Modul getestet.
 
+
+- 08.12.2026: Gesprächskontext in beiden Chat-Oberflächen und API-Pfaden ergänzt; begrenzte User-/Assistant-Nachrichten, kontextbezogene Folgesuche und expliziter Neustart.
+
+- 08.12.2026: KI-Gesprächskontext bei Benutzer-/Arbeitsbereichs- und Übungswechsel getrennt, Browser-Request begrenzt, Ollama-Streaming nur mit Abschlussereignis als erfolgreich gewertet; Textantworten bei nicht gestreamten Lagefragen ohne JSON-Reparatur.

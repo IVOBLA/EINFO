@@ -6,6 +6,7 @@ import { createSituationQuestionHandler, createSituationQuestionStreamHandler } 
 describe("Situation Question Stream Endpoint", () => {
   let server;
   let baseUrl;
+  let receivedHistory;
   const tokenChunks = ["Hello", " ", "World", "!"];
 
   beforeAll(async () => {
@@ -35,6 +36,9 @@ describe("Situation Question Stream Endpoint", () => {
       "/api/situation/question/stream",
       createSituationQuestionStreamHandler({
         answerQuestion: async (_q, _r, _c, _b, options) => {
+          receivedHistory = options.history;
+          // Real LLM tokens arrive asynchronously, after the POST body closes.
+          await new Promise((resolve) => setTimeout(resolve, 20));
           // Simulate streaming tokens
           if (options?.onToken) {
             for (const chunk of tokenChunks) {
@@ -65,6 +69,16 @@ describe("Situation Question Stream Endpoint", () => {
     if (server) {
       await new Promise((resolve) => server.close(resolve));
     }
+  });
+
+  it("übergibt den Gesprächsverlauf auch beim Streaming", async () => {
+    const history = [{ question: "Wo?", answer: "Feldkirchen" }];
+    const response = await fetch(`${baseUrl}/api/situation/question/stream`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "Und dort?", role: "LTSTB", history }),
+    });
+    await response.text();
+    expect(receivedHistory).toEqual(history);
   });
 
   it("returns text/event-stream content type", async () => {

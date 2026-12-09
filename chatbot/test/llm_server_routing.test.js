@@ -60,6 +60,44 @@ describe("Ollama-Server je Aufgabe", () => {
     expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${CONFIG.llmBaseUrl}/api/chat`);
   });
 
+  it("übergibt die vorherigen Fragen und Antworten tatsächlich an Ollama", async () => {
+    const { callLLMForChat } = await import("../server/llm_client.js");
+    const history = [{ question: "Wo?", answer: "Feldkirchen" }];
+    await callLLMForChat("Aktuelle Lage", "Und dort?", { taskType: "situation-question", stream: false, history });
+    const body = JSON.parse(fetchMock.mock.calls.at(-1)[1].body);
+    expect(body.messages.map(m => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(body.messages.slice(1).map(m => m.content)).toEqual(["Wo?", "Feldkirchen", "Und dort?"]);
+  });
+
+  it("liefert Lagefragen im JSON-Transport als reinen Text", async () => {
+    const { callLLMForChat } = await import("../server/llm_client.js");
+    fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: "Die Glan." } })));
+    expect(await callLLMForChat("System", "Frage", { taskType: "situation-question", stream: false })).toBe("Die Glan.");
+    expect(fetchMock).toHaveBeenCalledTimes(1); // keine JSON-Reparatur
+  });
+
+  it("akzeptiert vollständige Ollama-Streams auch ohne abschließenden Zeilenumbruch", async () => {
+    const { callLLMForChat } = await import("../server/llm_client.js");
+    fetchMock.mockResolvedValueOnce(new Response(
+      '{"message":{"content":"Die Glan."},"done":false}\n{"done":true}'
+    ));
+    const onToken = vi.fn();
+    expect(await callLLMForChat("System", "Frage", { taskType: "situation-question", stream: true, onToken })).toBe("Die Glan.");
+    expect(onToken).toHaveBeenCalledOnce();
+  });
+
+  it("verwirft unvollständige oder fehlerhafte Chat-Streams und wiederholt keine bereits ausgegebenen Tokens", async () => {
+    const { callLLMForChat } = await import("../server/llm_client.js");
+    fetchMock.mockResolvedValueOnce(new Response('{"message":{"content":"Teilantwort"},"done":false}\n'));
+    const onToken = vi.fn();
+    await expect(callLLMForChat("System", "Frage", { stream: true, onToken })).rejects.toThrow("unvollständig");
+    expect(onToken).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    fetchMock.mockResolvedValueOnce(new Response('{"message":{"content":"Teil"},"done":false}\n{"error":"503"}\n'));
+    await expect(callLLMForChat("System", "Frage", { stream: true, onToken })).rejects.toThrow("503");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("erzeugt Embeddings auf dem Embedding-Server", async () => {
     const { resetEmbeddingBaseUrlCache } = await import("../server/config.js");
     resetEmbeddingBaseUrlCache();

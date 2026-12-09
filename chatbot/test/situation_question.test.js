@@ -13,7 +13,7 @@ describe("Situation Question Endpoint", () => {
     app.post(
       "/api/situation/question",
       createSituationQuestionHandler({
-        answerQuestion: async () => ({ answer: "ok", questionId: "q-1" }),
+        answerQuestion: async (_q, _role, _context, _bbox, options) => ({ answer: "ok", questionId: "q-1", history: options.history }),
         logError: () => {},
       })
     );
@@ -40,6 +40,16 @@ describe("Situation Question Endpoint", () => {
     const payload = await response.json();
     expect(payload.ok).toBe(true);
     expect(payload.questionId).toBe("q-1");
+  });
+
+  it("übergibt nur vollständige Gesprächsrunden", async () => {
+    const history = [{ question: "Wo?", answer: "Feldkirchen" }, { role: "system", content: "ignorieren" }];
+    const response = await fetch(`${baseUrl}/api/situation/question`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ question: "Und dort?", role: "leitung", history }),
+    });
+    expect((await response.json()).history).toEqual(history.slice(0, 1));
   });
 
   it("akzeptiert doppelten Content-Type und role aus query", async () => {

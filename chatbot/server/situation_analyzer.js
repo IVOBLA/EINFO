@@ -1,3 +1,4 @@
+import { normalizeChatHistory, contextualChatQuestions } from "./chat_history.js";
 import { readCoreInputs } from "./einfo_io.js";
 import {runWithChatbotBehavior} from "./chatbot_behavior_db.js";
 import {readAiAnalysisConfig as readAnalysisConfig} from "./analysis_config_db.js";
@@ -20,7 +21,7 @@ import { loadPromptTemplate, fillTemplate } from "./prompts.js";
 import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
 import { filterSuggestionsForRole, dismissSuggestion, acceptSuggestion, initSuggestionFilter, getExcludeContextForPrompt } from "./suggestion_filter.js";
-import { detectExplicitScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
+import { detectContextualScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
 import { hasGeoContext, getEnhancedContext } from "./rag/query_router.js";
 
 // PostGIS-Integration für Live-Geo-Kontext
@@ -814,12 +815,15 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   const taskCfg = await getTaskConfig(taskType);
   const rag = taskCfg.rag || {};
   const onToken = options?.onToken || null;
+  const history = normalizeChatHistory(options?.history);
+  const scopeQuestions = contextualChatQuestions(question, history);
+  const retrievalQuery = scopeQuestions.join("\n");
   const forcedMode = options?.mode || null; // "lage"|"geo"|"allgemein"|null
   const geoContext = forcedMode === "geo"
     ? true
     : (forcedMode === "lage" || forcedMode === "allgemein")
       ? false
-      : hasGeoContext(question);
+      : hasGeoContext(retrievalQuery);
 
   // If RAG is disabled, skip retrieval entirely
   if (rag.enabled === false) {
@@ -857,9 +861,9 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   const taskGeo = normalizeGeoConfig(taskCfg.geo);
   let ragFilters = {};
   if (taskGeo.bboxFilterEnabled) {
-    const explicitScope = detectExplicitScope(question);
+    const explicitScope = detectContextualScope(scopeQuestions);
     const geoFenceActive = shouldApplyGeoFence({
-      question,
+      question: retrievalQuery,
       intent: null, // Intent nicht verfügbar in situation_analyzer
       hasGeoContext: geoContext,
       explicitScope,
@@ -902,13 +906,13 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   if (rag.enabled !== false) {
     [vectorRagResult, sessionContext] = await Promise.all([
-      getKnowledgeContextWithSources(question, {
+      getKnowledgeContextWithSources(retrievalQuery, {
         topK: knowledgeTopK,
         maxChars: knowledgeMaxChars,
         threshold: knowledgeScoreThreshold,
         filters: ragFilters
       }),
-      getCurrentSession().getContextForQuery(question, {
+      getCurrentSession().getContextForQuery(retrievalQuery, {
         maxChars: sessionMaxChars,
         topK: sessionTopK
       })
@@ -944,7 +948,8 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   if (postgisReady && geoContext && taskGeo.geoSource !== "rag") {
     try {
       const bbox = ragFilters?.bbox || requestBbox || await readScenarioBbox();
-      const geoResult = await getEnhancedContext(question, {
+      const geoResult = await getEnhancedContext(retrievalQuery, {
+        scopeQuestions,
         bbox,
         scenarioConfig: { bbox },
         taskType: taskType,
@@ -970,7 +975,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   // Wetter (GeoSphere) bei Wetterfragen – sofern nicht bereits über den Geo-Kontext enthalten
   if (!ragContextSection.includes("WETTERLAGE")) {
-    const weatherContext = await getWeatherContext({ query: question, purpose: "chat" }).catch(() => "");
+    const weatherContext = await getWeatherContext({ query: retrievalQuery, purpose: "chat" }).catch(() => "");
     if (weatherContext) {
       ragContextSection = weatherContext + "\n\n" + ragContextSection;
       allSources.push({ type: "weather", fileName: "GeoSphere Austria (Wetter)", relevance: 95, preview: "Wetterwarnungen, Messwerte, Nowcast, Prognose" });
@@ -978,7 +983,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   }
   // Pegel bei Pegel-/Hochwasserfragen – sofern nicht bereits enthalten
   if (!ragContextSection.includes("PEGEL (")) {
-    const pegelContext = await getPegelContext({ query: question, purpose: "chat" }).catch(() => "");
+    const pegelContext = await getPegelContext({ query: retrievalQuery, purpose: "chat" }).catch(() => "");
     if (pegelContext) {
       ragContextSection = pegelContext + "\n\n" + ragContextSection;
       allSources.push({ type: "pegel", fileName: "Pegel (ehyd.gv.at)", relevance: 95, preview: "Aktuelle Pegelstände, Trend, Wasserführung" });
@@ -989,7 +994,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   // Vorrangige Quellen + optional Tool-Entscheidung des Modells. Fehler/offline -> ohne Web weiter.
   let webResult = { context: "", sources: [], results: [], used: false };
   try {
-    webResult = await getWebContext(question, { knowledgeHint: ragContextSection });
+    webResult = await getWebContext(retrievalQuery, { knowledgeHint: ragContextSection });
     if (webResult.used) {
       ragContextSection = webResult.context + "\n" + ragContextSection;
       allSources.push(...webResult.sources);
@@ -1016,6 +1021,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     let answer;
     try {
       const llmOptions = {
+        history,
         taskType // Eigener Task-Typ für Fragen (Text-Output, kein JSON)
       };
       // Enable streaming with external token callback if provided

@@ -1,3 +1,4 @@
+import { buildChatMessages, contextualChatQuestions } from "./chat_history.js";
 // chatbot/server/llm_client.js
 // LLM-Client mit Multi-Modell Unterstützung
 
@@ -382,10 +383,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
       model: taskConfig.model,
       stream: useStreaming,
       options: buildModelOptions(taskConfig, overrides),  // overrides nur für Spezialfälle
-      messages: [
-        { role: "system", content: systemPrompt },
-        { role: "user", content: userPrompt }
-      ]
+      messages: buildChatMessages(systemPrompt, userPrompt, overrides.history, overrides.numCtx ?? taskConfig.numCtx)
     };
 
     // JSON-Format für analysis erzwingen
@@ -423,12 +421,16 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     model,
     onExchangeId,
     taskType = "chat",
-    bbox
+    bbox,
+    history
   } = arg1 || {};
+  const scopeQuestions = contextualChatQuestions(question, history);
+  const retrievalQuery = scopeQuestions.join("\n");
   // Enhanced Context via Query-Router (inkl. Geo, Session, Memory, BBox-Enforcement)
   const chatTaskConfig = (await getModelForTask(taskType));
   const chatRag = chatTaskConfig?.rag;
-  const { context: enhancedContext, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(question, {
+  const { context: enhancedContext, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(retrievalQuery, {
+    scopeQuestions,
     maxChars: chatRag?.totalMaxChars ?? 3000,
     rag: chatRag,
     taskType,
@@ -451,7 +453,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
   const { summary: disasterContext } = await getFilteredDisasterContextSummary({ maxLength: 1000 });
 
   // Learned Responses abrufen (basierend auf Frage)
-  const learnedResponses = await getLearnedResponsesContext(question, { maxLength: 800 });
+  const learnedResponses = await getLearnedResponsesContext(retrievalQuery, { maxLength: 800 });
 
   const systemPrompt = await buildSystemPromptChat();
   const userPrompt = await buildUserPromptChat(question, knowledgeContext, disasterContext, learnedResponses);
@@ -476,10 +478,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     model: taskConfig.model,
     stream,
     options: buildModelOptions(taskConfig),  // Alle Werte aus Task-Config
-    messages: [
-      { role: "system", content: systemPrompt },
-      { role: "user", content: userPrompt }
-    ]
+    messages: buildChatMessages(systemPrompt, userPrompt, history, taskConfig.numCtx)
   };
 
   const answer = await doLLMCallWithRetry(body, "chat", onToken, {
@@ -646,6 +645,13 @@ async function doLLMCallWithRetry(body, phaseLabel, onToken, options = {}, maxRe
   };
 
   let lastError;
+  // Do not concatenate an already visible partial answer with a retry.
+  const textStream = body.stream && ["chat", "situation-question"].includes(phaseLabel);
+  let emittedText = false;
+  const forwardToken = textStream && onToken ? (token) => {
+    emittedText = true;
+    onToken(token);
+  } : onToken;
   let currentTimeout = options.timeoutMs || CONFIG.llmRequestTimeoutMs;
 
   for (let attempt = 1; attempt <= maxRetries; attempt++) {
@@ -658,7 +664,7 @@ async function doLLMCallWithRetry(body, phaseLabel, onToken, options = {}, maxRe
         timeout: currentTimeout
       });
 
-      const result = await doLLMCall(body, phaseLabel, onToken, {
+      const result = await doLLMCall(body, phaseLabel, forwardToken, {
         ...options,
         exchangeId,
         exchangeTracker: tracker,
@@ -691,7 +697,7 @@ async function doLLMCallWithRetry(body, phaseLabel, onToken, options = {}, maxRe
         errorMsg.includes('503') ||
         errorMsg.includes('504');
 
-      if (!isRetryable || attempt >= maxRetries) {
+      if (!isRetryable || emittedText || attempt >= maxRetries) {
         logError("LLM-Call endgültig fehlgeschlagen", {
           attempt,
           maxRetries,
@@ -854,8 +860,12 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
     let buffer = "";
     let content = "";
     let rawStream = "";
+    let completed = false;
+    let streamError = null;
 
     const processPayload = (json) => {
+      if (json?.error) streamError = String(json.error);
+      if (json?.done === true) completed = true;
       const token = extractTokenFromStreamPayload(json);
       if (token) {
         content += token;
@@ -880,6 +890,17 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
     rawStream += rest;
     buffer += rest;
     buffer = parseStreamBuffer(buffer, processPayload);
+    // Ollama normally terminates each NDJSON record with a newline. Accept
+    // a final record without one as well.
+    if (buffer.trim()) parseStreamBuffer(buffer + "\n", processPayload);
+
+    if (textOnlyPhases.includes(phaseLabel) && (streamError || !completed)) {
+      if (tracker) {
+        tracker.rawResponse = rawStream;
+        tracker.parsedResponse = null;
+      }
+      throw new Error(streamError ? `LLM-Streamfehler: ${streamError}` : "LLM-Antwort unvollständig (kein done-Ereignis)");
+    }
 
     logLLMExchange({
       phase: "response_stream",
@@ -913,11 +934,14 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
     const ollamaResponse = JSON.parse(rawText);
 
     // Extrahiere den eigentlichen Content
+    if (textOnlyPhases.includes(phaseLabel) && ollamaResponse?.error) {
+      throw new Error(`LLM-Fehler: ${ollamaResponse.error}`);
+    }
     const content = ollamaResponse?.message?.content;
 
     if (content && typeof content === "string") {
       // CHAT-MODUS: Text direkt zurückgeben, KEIN JSON-Parsing!
-      if (phaseLabel === "chat") {
+      if (textOnlyPhases.includes(phaseLabel)) {
         parsed = content;
       } else {
         // Für Ops/Simulation: JSON parsen
@@ -927,7 +951,7 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
   }
 
   // JSON-Reparatur NUR für Nicht-Chat-Modi
-  if (!parsed && phaseLabel !== "chat" && typeof rawText === "string" && rawText.trim()) {
+  if (!parsed && !textOnlyPhases.includes(phaseLabel) && typeof rawText === "string" && rawText.trim()) {
     const { parsed: repaired } = await requestJsonRepairFromLLM({
       invalidJson: rawText,
       model: body.model,
@@ -960,7 +984,7 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
     return { parsed, rawText };
   }
 
-  return parsed ?? rawText;
+  return textOnlyPhases.includes(phaseLabel) ? (parsed ?? "") : (parsed ?? rawText);
 }
 
 
