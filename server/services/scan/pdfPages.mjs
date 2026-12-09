@@ -15,6 +15,10 @@ const PDFJS_FONT_DIR = path.join(pdfjsDir, "standard_fonts") + path.sep;
 
 export const PDF_RENDER_DPI = 300;
 export const PDF_MAX_PAGES = 30;
+// Speicherobergrenze je Seite: A3 mit 300 dpi ≈ 17 Mio. Pixel. Größere Seiten (z. B. manipulierte MediaBox)
+// werden mit geringerer Auflösung gerendert; ist dafür unter 100 dpi nötig, wird die Seite abgelehnt.
+export const PDF_MAX_PIXELS = 40_000_000;
+const PDF_MIN_DPI = 100;
 
 export const isPdf = (buffer) => Buffer.isBuffer(buffer) && buffer.length > 4 && buffer.subarray(0, 5).toString("latin1") === "%PDF-";
 
@@ -51,7 +55,13 @@ export async function pdfToPngPages(buffer, { dpi = PDF_RENDER_DPI, maxPages = P
     const pages = [];
     for (let n = 1; n <= doc.numPages; n++) {
       const page = await doc.getPage(n);
-      const viewport = page.getViewport({ scale: dpi / 72 });
+      // Größe vor dem Anlegen der Zeichenfläche prüfen (Codex-Review #988)
+      const base = page.getViewport({ scale: 1 });
+      const area = base.width * base.height;
+      if (!Number.isFinite(area) || area <= 0) throw fail(`Seite ${n}: ungültige Seitengröße`);
+      const scale = Math.min(dpi / 72, Math.sqrt(PDF_MAX_PIXELS / area));
+      if (scale * 72 < PDF_MIN_DPI) throw fail(`Seite ${n} ist zu groß (${Math.round(base.width / 72 * 25.4)} × ${Math.round(base.height / 72 * 25.4)} mm)`, 413);
+      const viewport = page.getViewport({ scale });
       const width = Math.ceil(viewport.width), height = Math.ceil(viewport.height);
       const canvasAndContext = doc.canvasFactory.create(width, height);
       const ctx = canvasAndContext.context;
