@@ -1207,6 +1207,13 @@ const startPdfPrint = (fileUrl) => {
   const how = printPdf(fileUrl);
   if (how === "tab") showToast?.("info", "PDF in neuem Tab geöffnet – dort drucken (Druck-Symbol oder Strg+P).", 6000);
   if (how === "blocked") showToast?.("error", "Neuer Tab wurde blockiert – bitte Pop-ups für ESAS erlauben und erneut drucken.", 8000);
+  return how;
+};
+
+// Erfolgsmeldung nur, wenn der Druckdialog tatsächlich direkt geöffnet wurde.
+// Bei "tab" (Firefox) bzw. "blocked" bleibt der Hinweis von startPdfPrint sichtbar.
+const toastPrintStarted = (how, text) => {
+  if (how === "iframe") showToast?.("success", text);
 };
 
   const handlePrint = async () => {
@@ -1260,10 +1267,10 @@ const startPdfPrint = (fileUrl) => {
       if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
 
       // 4) PDF laden und einmal drucken
-      await startPdfPrint(r.fileUrl);
+      const how = startPdfPrint(r.fileUrl);
 
       const pages = Number(r?.pages) || recipients.length;
-      showToast?.("success", `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
+      toastPrintStarted(how, `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
 
       // Refetch serverItem so printCount is current and "Erledigt" can be enabled
       try {
@@ -1307,9 +1314,9 @@ const startPdfPrint = (fileUrl) => {
         body: JSON.stringify({ recipients: [""], data: blankItem }),
       }).then((res) => res.json());
       if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
-      await startPdfPrint(r.fileUrl);
+      const how = startPdfPrint(r.fileUrl);
       const pages = Number(r?.pages) || 1;
-      showToast?.("success", `Leeres Formular – Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
+      toastPrintStarted(how, `Leeres Formular – Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
     } catch (e) {
       showToast?.("error", `Leeres Formular konnte nicht gedruckt werden: ${e.message || e}`);
     } finally {
@@ -1338,9 +1345,9 @@ const startPdfPrint = (fileUrl) => {
     }).then((res) => res.json());
 
     if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
-    await startPdfPrint(r.fileUrl);
+    const how = startPdfPrint(r.fileUrl);
     const pages = Number(r?.pages) || recipients.length;
-    showToast?.("success", `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
+    toastPrintStarted(how, `Druck gestartet (${pages} Seite${pages > 1 ? "n" : ""})`);
     return true;
   };
 
@@ -1382,8 +1389,8 @@ const startPdfPrint = (fileUrl) => {
       }).then((res) => res.json());
 
       if (!r?.ok || !r?.fileUrl) throw new Error(r?.error || "PDF-Erzeugung fehlgeschlagen");
-      await startPdfPrint(r.fileUrl);
-      showToast?.("success", "Druck gestartet (1 Kopie)");
+      const how = startPdfPrint(r.fileUrl);
+      toastPrintStarted(how, "Druck gestartet (1 Kopie)");
 
       try {
         const rRefetch = await fetch(`/api/protocol/${nrSaved}`, { credentials: "include" }).then(readScopedProtocol);
