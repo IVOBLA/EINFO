@@ -1,8 +1,8 @@
 import {describe, it, expect, vi} from "vitest";
 import {contextualChatQuestions} from "../server/chat_history.js";
-import {detectContextualIntent, handleGeoCount, IntentTypes} from "../server/rag/query_router.js";
+import {detectContextualIntent, handleGeoCount, resolveRadiusCenter, IntentTypes} from "../server/rag/query_router.js";
 import {listPoi} from "../server/geo/postgis_geo.js";
-import {getGeoIndex} from "../server/rag/geo_search.js";
+import {getGeoIndex, geocodeAddress} from "../server/rag/geo_search.js";
 
 vi.mock("../server/geo/postgis_geo.js", async importOriginal => ({
   ...(await importOriginal()), listPoi: vi.fn(),
@@ -106,6 +106,21 @@ describe("Intent und POI-Kategorie bei Folgefragen", () => {
     expect(findByCategoryNorm).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({limit:Number.MAX_SAFE_INTEGER}));
     expect(result.count).toBe(intent.params.categoryNorms.length*60);
     expect(resolve("Wie viele Objekte der kritischen Infrastruktur?",[]).type).toBe(IntentTypes.GEO_COUNT);
+  });
+  it("wechselt von Infrastruktur-Anzahl zu einer Liste mit der selben Kategoriegruppe", () => {
+    const past = [{question:"Wie viele Objekte der kritischen Infrastruktur gibt es im Einsatzbereich?",answer:"20"}];
+    const intent = resolve("Und liste alle davon.",past);
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.isCriticalInfra).toBe(true);
+    expect(intent.params.categoryNorms).toEqual(expect.arrayContaining(["amenity:hospital","amenity:pharmacy"]));
+  });
+  it("löst neue Ortsangabe vor älteren Koordinaten auf", async () => {
+    const previous = "Liste Kliniken im Umkreis von 5 km um 46.62, 14.31.";
+    const current = "Und Apotheken 2 km um Wien, bitte.";
+    geocodeAddress.mockResolvedValueOnce([{lat:48.2,lon:16.37}]);
+    expect(await resolveRadiusCenter([current,previous],{}, {lat:46.5,lon:14.5})).toEqual({lat:48.2,lon:16.37});
+    expect(geocodeAddress).toHaveBeenLastCalledWith("Wien",{applyBbox:false});
+    expect(await resolveRadiusCenter(["Und 2 km im Umkreis?",previous],{}, {lat:46.5,lon:14.5})).toEqual({lat:46.62,lon:14.31});
   });
   it("erhält den neuen Radius und die neue Kategorie", () => {
     const intent = resolve("Und Apotheken im Umkreis von 5 km?");

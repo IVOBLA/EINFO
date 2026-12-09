@@ -525,13 +525,18 @@ export function detectContextualIntent(query, questions = [query]) {
   const previous = turns.slice(1).map(detectIntent);
   const recentCategory = turns.map(extractCategoryFromQuery).find(Boolean)?.categoryNorm ?? null;
   const currentCategory = extractCategoryFromQuery(turns[0])?.categoryNorm ?? null;
+  const recentPoiReference = turns.map(turn => {
+    if (CRITICAL_INFRA_RE.test(turn)) return { categoryNorm: null, categoryNorms: criticalInfrastructureNorms(), isCriticalInfra: true };
+    const categoryNorm = extractCategoryFromQuery(turn)?.categoryNorm;
+    return categoryNorm ? { categoryNorm } : null;
+  }).find(Boolean);
   let intent = current;
   if (intent.type === IntentTypes.SEMANTIC) {
     // A category-only elliptical follow-up inherits a compatible operation
     // (e.g. list/count); otherwise list the newly named POI category.
     const inherited = previous.find(item => item.type !== IntentTypes.SEMANTIC);
-    if (recentCategory && /\b(?:alle|liste|sämtliche|saemtliche)\b/i.test(turns[0])) {
-      intent = { type: IntentTypes.GEO_LIST, confidence: 0.88, pattern: "contextual_list", params: {} };
+    if (recentPoiReference && /\b(?:alle|liste|sämtliche|saemtliche)\b/i.test(turns[0])) {
+      intent = { type: IntentTypes.GEO_LIST, confidence: 0.88, pattern: "contextual_list", params: recentPoiReference };
     } else if (currentCategory && ![IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT, IntentTypes.GEO_NEAREST_POI,
       IntentTypes.GEO_NEAREST, IntentTypes.GEO_RADIUS].includes(inherited?.type)) {
       intent = { type: IntentTypes.GEO_LIST, confidence: 0.82, pattern: "contextual_category", params: {} };
@@ -561,6 +566,10 @@ export function detectContextualIntent(query, questions = [query]) {
         params.categoryNorms = countReference.categoryNorms;
         params.isCriticalInfra = countReference.isCriticalInfra;
       }
+    } else if (intent.type === IntentTypes.GEO_LIST && recentPoiReference) {
+      delete params.categoryNorms;
+      delete params.isCriticalInfra;
+      Object.assign(params, recentPoiReference);
     } else if (recentCategory && (!params.isCriticalInfra || currentCategory)) {
       params.categoryNorm = recentCategory;
       if (currentCategory && params.isCriticalInfra) {
@@ -758,37 +767,36 @@ export async function routeQuery(query, context = {}) {
 // Handler für verschiedene Intent-Typen
 // ============================================================
 
-async function resolveRadiusCenter(query, params, centerPoint) {
-  let { lat, lon } = params;
-  const coordinates = query.match(/(\d{1,2}\.\d+)\s*[,;]\s*(\d{1,2}\.\d+)/);
-  if (coordinates && +coordinates[1] >= 46 && +coordinates[1] <= 49 && +coordinates[2] >= 9 && +coordinates[2] <= 18) {
-    lat = +coordinates[1]; lon = +coordinates[2];
-  }
-
-  // Wenn keine Koordinaten angegeben, versuche aus Query zu extrahieren
-  if (!lat || !lon) {
-    const addressMatch = query.match(/(?:um|bei|von)\s+([^,]+(?:,\s*\d{4,5})?)/i);
-    if (addressMatch) {
-      const geocoded = await geocodeAddress(addressMatch[1], { applyBbox: false });
-      if (geocoded.length > 0) {
-        lat = geocoded[0].lat;
-        lon = geocoded[0].lon;
-      }
+// Resolve a location turn by turn: a newly mentioned address or coordinates
+// must never be overridden by coordinates from an older question.
+export async function resolveRadiusCenter(questions, params, centerPoint) {
+  for (const turn of questions) {
+    const coordinates = turn.match(/(\d{1,2}\.\d+)\s*[,;]\s*(\d{1,2}\.\d+)/);
+    if (coordinates && +coordinates[1] >= 46 && +coordinates[1] <= 49 && +coordinates[2] >= 9 && +coordinates[2] <= 18) {
+      return { lat: +coordinates[1], lon: +coordinates[2] };
     }
+    const raw = extractRadius(turn).raw;
+    let candidate = null;
+    if (raw) {
+      const rest = turn.slice(turn.indexOf(raw) + raw.length).trim();
+      candidate = /(?:um|von)\s*$/i.test(raw) ? rest : rest.match(/^(?:um|bei|von|in)\s+(.+)/i)?.[1];
+    } else {
+      candidate = turn.match(/\b(?:um|bei|in)\s+([^,]+(?:,\s*\d{4,5})?)/i)?.[1];
+    }
+    if (!candidate) continue;
+    const address = candidate.replace(/[,;]\s*(?:bitte|danke).*$/i, "").replace(/[.!?]+$/, "").trim();
+    if (!address || /^(?:dort|hier|davon|dem einsatzgebiet|dem einsatzbereich|der nähe|\d+\s*(?:km|m)\b)/i.test(address)) continue;
+    const geocoded = await geocodeAddress(address, { applyBbox: false });
+    if (geocoded.length > 0) return { lat: geocoded[0].lat, lon: geocoded[0].lon };
+    // Unresolved new address: do not silently reuse the previous location.
+    return { lat: centerPoint.lat, lon: centerPoint.lon };
   }
-
-  // Fallback auf resolveCenterPoint (Einsatzstellen > BBox > Feldkirchen)
-  if (!lat || !lon) {
-    lat = centerPoint.lat;
-    lon = centerPoint.lon;
-  }
-
-  return { lat, lon };
+  return { lat: params.lat || centerPoint.lat, lon: params.lon || centerPoint.lon };
 }
 
 async function handleGeoRadius(query, params, context, bboxFilter, centerPoint, pgCtx = {}) {
   const { radius } = params;
-  const { lat, lon } = await resolveRadiusCenter(query, params, centerPoint);
+  const { lat, lon } = await resolveRadiusCenter(context.scopeQuestions || [query], params, centerPoint);
 
   // PostGIS: Radius-Suche
   if (pgCtx.postgisReady) {
@@ -1121,7 +1129,7 @@ export async function handleGeoCount(query, params, context, bboxFilter, centerP
   const { categoryNorm, docTypeFilter, isCriticalInfra } = params;
   const effectiveNorms = [...new Set(params.categoryNorms?.length ? params.categoryNorms : categoryNorm ? [categoryNorm] : [])];
   const radiusM = Object.hasOwn(params, "radiusM") ? params.radiusM : extractRadius(query).radiusM;
-  const center = radiusM ? await resolveRadiusCenter(params.radiusQuery || query, params, centerPoint) : null;
+  const center = radiusM ? await resolveRadiusCenter(context.scopeQuestions || [params.radiusQuery || query], params, centerPoint) : null;
   const bbox = bboxFilter?.applyBbox ? bboxFilter.bbox : null;
   const muniName = pgCtx.municipalityScope?.name || null;
 
