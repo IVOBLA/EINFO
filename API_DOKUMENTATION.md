@@ -645,6 +645,16 @@ GET /api/internal/feldkirchen-map?show=weather&hours=12
 #### DELETE `/api/internal/feldkirchen-map`
 Löscht den gecachten SVG-Karten-Cache.
 
+#### GET `/api/internal/scan-ai-status` (Hauptserver)
+Nur über die Loopback-Schnittstelle mit Header `X-EINFO-Service-Token` (sonst `401`). Der Chatbot fragt vor jeder
+KI-Anfrage, ob Meldezettel-Scans mit KI laufen oder warten (GPU-Vorrang des Scans).
+
+**Response:**
+```json
+{ "ok": true, "busy": false, "model": "qwen3-vl:8b", "baseUrl": "http://127.0.0.1:11434" }
+```
+`busy` = Scan-Aufträge laufen oder warten; `model`/`baseUrl` = Modell und Ollama-Server der KI-Aufgabe „Scan“.
+
 ---
 
 ### Protokoll/Lageberichte

@@ -64,6 +64,7 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
 * KI, Simulation und experimentelle Szenariopakete (zurückgestellt).
 
 
+- 09.12.2026: GPU-Vorrang Scan: scanAi entlädt vor jedem Feld andere Modelle (`/api/ps` + `keep_alive: 0`) und nach leerer Warteschlange das Vision-Modell; neuer interner Endpunkt `GET /api/internal/scan-ai-status` (Loopback + Service-Token); Chatbot `scan_gpu_priority.js` wartet in `doLLMCall` bei laufendem Scan auf demselben Ollama-Server (max. 10 min, Abfrage alle 2 s) und entlädt danach das Scan-Modell.
 - 09.12.2026: Meldezettel-Scan: Winkelsuche im ganzen Bild (Formtyp je Winkel, Auswahl der vier Winkel über Viereck, Seitenverhältnis und Abstand; Dicken-Filter stufenweise 50/35/25 % der Winkelstärke; Nachmessen der Spitze in voller Auflösung) – Fotos mit Hintergrund. Tinte relativ zur örtlichen Papierhelligkeit (Kacheln), Ankreuzfelder über Suche des gedruckten Kästchens (±60 %). Scan-KI: think=false für Modelle mit Fähigkeit „thinking“, Ausschnitte für die KI ≤ 1024 px.
 - 09.12.2026: Meldezettel-Scan: QR-Code (10 mm, ECC L, Alphanumerik-Inhalt „MZ2/…“, Version 1) rechts unten in der Bestätigungszeile; Suche ±25 mm je Ecke, bei Fehlschlag 2×-Vergrößerung + Otsu; Scan-Layout-Version 3.
 

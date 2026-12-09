@@ -148,6 +148,9 @@ praktischer Auswirkung.
 * *Behoben:* Handyfotos von Meldezetteln (Blatt auf dem Tisch, schräg aufgenommen) werden richtig ausgerichtet;
   heller Kugelschreiber und leicht verrutschte Ankreuzfelder werden erkannt. Denkende Vision-Modelle (z. B.
   qwen3-vl) laufen beim Lesen der Handschrift nicht mehr in eine Zeitüberschreitung.
+* *Neu:* **Vorrang für den Scan auf der GPU:** Läuft die Handschrift-KI auf demselben Rechner wie Chat und
+  Lageanalyse, wird das Chat-Modell für den Scan entladen; Chat- und Analyse-Anfragen warten, bis alle Scan-Aufträge
+  abgearbeitet sind. Danach wird das Scan-Modell entladen und das Chat-Modell wieder geladen.
 * *Neu (optional):* **Handschrift mit KI** – die KI liest die Handschrift eingescannter Meldezettel und füllt leere
   Felder als Vorschlag vor; jeder Vorschlag wird vor dem Speichern geprüft.
 

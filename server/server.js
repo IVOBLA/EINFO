@@ -3045,6 +3045,10 @@ import { createScanAi } from "./services/scan/scanAi.mjs";
 import { withProtocolPdfPage } from "./printRoutes.js";
 import { scopeOf as operationalScopeOf } from "./routes/operationalHttp.mjs";
 const scanConfigStore = createScanConfigStore();
+const scanAi = createScanAi({
+  loadTaskConfig: async () => selectTaskConfig(normalizeTaskConfig(await llmTaskStore.get()), "scan"),
+  localBaseUrl: (process.env.LLM_BASE_URL || "http://127.0.0.1:11434").replace(/\/+$/, ""),
+});
 const scanService = createScanService({
   configStore: scanConfigStore,
   inbox: createScanInbox({ dir: path.join(SCAN_DIR, "inbox") }),
@@ -3058,10 +3062,13 @@ const scanService = createScanService({
   files: filesService,
   emit: () => emitPrivateSocket("scan:inbox", { changed: true }, (user) => isMeldestelle(user)),
   // Handschrift mit KI: Aufgabe „scan“ (Modell + Ollama-Server aus der KI-Modell-Verwaltung)
-  ai: createScanAi({
-    loadTaskConfig: async () => selectTaskConfig(normalizeTaskConfig(await llmTaskStore.get()), "scan"),
-    localBaseUrl: (process.env.LLM_BASE_URL || "http://127.0.0.1:11434").replace(/\/+$/, ""),
-  }),
+  ai: scanAi,
+});
+// GPU-Vorrang für den Scan: der Chatbot fragt vor jeder KI-Anfrage, ob Scan-Aufträge laufen (nur lokal + Token)
+app.get("/api/internal/scan-ai-status", async (req, res) => {
+  if (!isWorkerConfigRequest(req, process.env.EINFO_INTERNAL_SERVICE_TOKEN)) return res.status(401).json({ ok: false, error: "UNAUTHORIZED" });
+  res.set("Cache-Control", "no-store");
+  res.json({ ok: true, ...(await scanAi.status()) });
 });
 app.use("/api/scan", User_requireAuth, createScanRoutes({ service: scanService }));
 app.use("/api/admin/scanner", User_requireAuth, createAdminScanRoutes({ service: scanService, configStore: scanConfigStore, requireAdmin: User_requireAdmin }));

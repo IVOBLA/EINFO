@@ -22,6 +22,7 @@ import { storeLlmExchange } from "./audit_trail.js";
 // Imports für Disaster Context und Learned Responses
 import { getFilteredDisasterContextSummary } from "./disaster_context.js";
 import { getLearnedResponsesContext } from "./llm_feedback.js";
+import { yieldGpuToScan } from "./scan_gpu_priority.js"; // GPU-Vorrang für den Meldezettel-Scan
 import { getWeatherBrief } from "./weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
 import { getPegelBrief } from "./pegel/pegel_context.js"; // Pegel (BMLUK/eHYD) – eigenes Modul
 
@@ -761,6 +762,11 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
     model: body.model,
     rawRequest: serializedRequest,
     extra: { phase: phaseLabel, messageCount }
+  });
+
+  // Laufen Scan-Aufträge auf diesem Ollama-Server, erst danach anfragen; Scan-Modell dann entladen
+  await yieldGpuToScan(options.baseUrl || CONFIG.llmBaseUrl, body.model, {
+    log: (msg, extra) => logDebug(`[GPU] ${msg}`, extra),
   });
 
   let resp;

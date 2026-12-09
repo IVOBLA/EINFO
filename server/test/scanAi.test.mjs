@@ -160,7 +160,7 @@ test("Registry-Port ist kein Modelltag: implizites latest wird gefunden", async 
   const result = await ai.transcribe({ keys: ["datum"], readCrop: async () => Buffer.from("BILD") });
   assert.equal(result.failed, 0);
   assert.equal(result.suggestions.datum.text, "08.12.2026");
-  assert.deepEqual(calls, ["http://ki:11434/api/tags", "http://ki:11434/api/show", "http://ki:11434/api/chat"]);
+  assert.deepEqual(calls.filter((u) => !u.endsWith("/api/ps")), ["http://ki:11434/api/tags", "http://ki:11434/api/show", "http://ki:11434/api/chat"]);
 });
 
 test("Denkendes Vision-Modell: think=false; große Ausschnitte werden für die KI verkleinert", async () => {
@@ -185,3 +185,33 @@ test("Denkendes Vision-Modell: think=false; große Ausschnitte werden für die K
   const sent = decodeImage(Buffer.from(bodies[0].messages[1].images[0], "base64"));
   assert.ok(Math.max(sent.w, sent.h) <= AI_MAX_IMAGE_PX);
 });
+test("Grafikspeicher: andere Modelle vor jedem Feld entladen, Scan-Modell nach dem letzten Zettel", async () => {
+  const unloaded = [], order = [];
+  let loaded = ["einfo-balanced:latest", "qwen3-vl:8b"];
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith("/api/tags")) return { ok: true, json: async () => ({ models: [{ name: "qwen3-vl:8b" }] }) };
+    if (url.endsWith("/api/show")) return { ok: true, json: async () => ({ capabilities: ["vision"] }) };
+    if (url.endsWith("/api/ps")) return { ok: true, json: async () => ({ models: loaded.map((name) => ({ name })) }) };
+    if (url.endsWith("/api/generate")) {
+      const { model, keep_alive } = JSON.parse(opts.body);
+      assert.equal(keep_alive, 0);
+      unloaded.push(model); loaded = loaded.filter((m) => m !== model); order.push(`entladen ${model}`);
+      return { ok: true, json: async () => ({}) };
+    }
+    order.push("chat");
+    if (!loaded.includes("qwen3-vl:8b")) loaded.push("qwen3-vl:8b");
+    loaded.push("einfo-balanced:latest"); // Lageanalyse lädt zwischendurch nach
+    return { ok: true, json: async () => ({ message: { content: "S2" } }) };
+  };
+  const ai = createScanAi({ loadTaskConfig: async () => ({ model: "qwen3-vl:8b", baseUrl: "http://ki:11434" }), localBaseUrl: "http://127.0.0.1:11434", fetchFn, logger: { info() {}, warn() {} } });
+  assert.deepEqual(await ai.status(), { busy: false, model: "qwen3-vl:8b", baseUrl: "http://ki:11434" });
+  let busyDuringWork = null;
+  await ai.enqueue(async () => {
+    busyDuringWork = (await ai.status()).busy;
+    await ai.transcribe({ keys: ["anvon", "kanal"], readCrop: async () => Buffer.from("BILD") });
+  });
+  assert.equal(busyDuringWork, true, "Chatbot sieht laufende Scan-Aufträge");
+  assert.deepEqual(order, ["entladen einfo-balanced:latest", "chat", "entladen einfo-balanced:latest", "chat", "entladen qwen3-vl:8b"]);
+  assert.equal((await ai.status()).busy, false);
+});
+

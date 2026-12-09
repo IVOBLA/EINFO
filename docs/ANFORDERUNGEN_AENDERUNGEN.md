@@ -19,6 +19,16 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Meldezettel-Scan: Vorrang auf der GPU
+
+- **Vorgabe:** Läuft der Scan (Handschrift mit KI) auf dem NUC, hat das geladene Chat-Modell Nachrang und muss
+  entladen werden. Wird das Chat-Modell wieder benötigt, ist das Scan-Modell zu entladen – aber erst, wenn die
+  Scan-Aufträge abgearbeitet sind.
+- **Umsetzung:** Vor jedem Feld entlädt der Scan alle anderen Modelle auf seinem Ollama-Server; nach dem letzten
+  Zettel der Warteschlange entlädt er das Vision-Modell. Chatbot-Anfragen (Chat, Lageanalyse, Simulation) an
+  denselben Ollama-Server warten, solange Scan-Aufträge laufen oder warten (höchstens 10 Minuten), und entladen danach
+  ein noch geladenes Scan-Modell. Liegt der Scan auf einem anderen KI-Rechner, gibt es keine Wartezeit.
+
 ### „Ins ETB übernehmen“ übernimmt die Daten
 
 - **Vorher:** Der Button öffnete einen leeren ETB-Eintrag mit Verweis auf die GZ; Information und Grund waren
