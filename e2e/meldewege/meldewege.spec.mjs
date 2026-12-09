@@ -90,7 +90,7 @@ async function direct(){
   }});
  });await new Promise((ok,err)=>server.listen(25252,'127.0.0.1',ok).once('error',err));
  try{
- const admin=await role('ADMIN');try{let r=await admin.api.put('/api/admin/mailbox',{data:{mailboxes:{S6:{enabled:true,address:'s6@example.invalid',displayName:'S6 Übung',confirmBeforeSend:false,smtp:{host:'127.0.0.1',port:25252,user:'uebung',pass:'lokaler-test',secure:false,starttls:false}}}}});expect(r.ok(),await r.text()).toBe(true)}finally{await close(admin)}
+ const admin=await role('ADMIN');try{const current=await admin.api.get('/api/admin/mailbox');expect(current.ok()).toBe(true);const {config}=await current.json();let r=await admin.api.put('/api/admin/mailbox',{data:{revision:config.revision,mailboxes:{S6:{enabled:true,address:'s6@example.invalid',displayName:'S6 Übung',confirmBeforeSend:false,smtp:{host:'127.0.0.1',port:25252,user:'uebung',pass:'lokaler-test',secure:false,starttls:false}}}}});expect(r.ok(),await r.text()).toBe(true)}finally{await close(admin)}
  const s=await role('S6');let nr;try{
  const p=s.page;
  await step(s,'Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. Dies ist ein isoliertes Testpostfach.',async()=>{await p.goto('/#/postfach');await expect(byText(p,'+ Neue E-Mail')).toBeEnabled();await click(byText(p,'+ Neue E-Mail'))});
