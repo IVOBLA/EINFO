@@ -490,18 +490,20 @@ test("13 – Dateiablage",async({browser},ti)=>{
       const upload=page.getByRole("button",{name:"+ Hochladen",exact:true});
       await expect(upload).toBeEnabled();
       const chooser=page.waitForEvent("filechooser");
+      const uploaded=page.waitForResponse(r=>r.url().includes("/api/files/upload")&&r.request().method()==="POST");
       await click(upload);
-      await (await chooser).setFiles({name:"Übung-Lagebericht.txt",mimeType:"text/plain",buffer:Buffer.from("Fiktiver Lagebericht für die Stabsübung. Keine realen Einsatzdaten.")});
-      await expect(page.getByText("Übung-Lagebericht.txt",{exact:true})).toBeVisible();
-      await expect(page.getByRole("button",{name:"Alle Ordner & Dateien"})).toBeVisible();
+      await (await chooser).setFiles({name:"Uebung-Lagebericht.txt",mimeType:"text/plain",buffer:Buffer.from("Fiktiver Lagebericht für die Stabsübung. Keine realen Einsatzdaten.")});
+      const response=await uploaded; expect(response.ok(),await response.text()).toBe(true);
+      await click(page.getByRole("button",{name:"Alle Ordner & Dateien"}));
+      await expect(page.getByText("Uebung-Lagebericht.txt",{exact:true})).toBeVisible();
     });
     await step("Die Befehlsleiste enthält Öffnen, Herunterladen, als E-Mail-Anhang versenden, Umbenennen, Freigabe und Löschen. Nicht erlaubte Aktionen sind ausgegraut.",async()=>{
-      await click(page.getByText("Übung-Lagebericht.txt",{exact:true}));
+      await click(page.getByText("Uebung-Lagebericht.txt",{exact:true}));
       await expect(page.getByTitle("Als E-Mail-Anhang versenden")).toBeEnabled();
       await page.getByTitle("Als E-Mail-Anhang versenden").hover();
     });
     await step("Mit der Suche nach Namen finden Sie Dokumente im aktuellen Ordner. Aktualisieren lädt den Inhalt neu.",async()=>{
-      await fill(page.getByLabel("Im Ordner suchen"),"Übung");
+      await fill(page.getByLabel("Im Ordner suchen"),"Uebung");
       await click(page.getByRole("button",{name:"Aktualisieren",exact:true}).first());
     });
   });
@@ -567,28 +569,17 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await click(page.getByTitle("Aufgabe anlegen").first());
       await expect(page.getByText(/Aufgabe für S4 (angelegt|existiert bereits)/)).toBeVisible();
     });
-    await step("S4 arbeitet die Materialanforderung im eigenen Aufgabenboard ab. Die Karte dokumentiert den Arbeitsfortschritt; nach Abschluss meldet S4 das Ergebnis zurück.",async()=>{
+    await step("S4 findet die zugewiesene Materialanforderung im eigenen Aufgabenboard. Die Karte ist mit der Meldung verbunden. Wie Sie den Auftrag bearbeiten, abschließen und eine Rückmeldung vorbereiten, zeigt Kapitel acht.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"S4");
-      await page.goto("/aufgaben"); await page.reload(); await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
-      const k=aufgabenKarte(page,title);
+      await page.goto("/aufgaben"); await page.reload();
+      await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
       await expect(page.getByLabel("Rolle auswaehlen")).toHaveValue("S4");
-      await expect(page.locator('section[id="Neu"]').getByText(title,{exact:true})).toBeVisible();
-      await expect.poll(async()=> (await listAufgaben(api,"S4")).find(x=>x.title===title)?.status).toBe("Neu");
-      const changed=page.waitForResponse(r=>r.url().includes("/api/aufgaben/")&&r.url().includes("/status")&&r.request().method()==="POST");
-      await k.hover(); await click(k.getByTitle("Status weiter"));
-      const response=await changed; expect(response.ok(),await response.text()).toBe(true);
-      await expect.poll(async()=> (await listAufgaben(api,"S4")).find(x=>x.title===title)?.status).toBe("In Bearbeitung");
-      await expect(page.locator('section[id="In Bearbeitung"]').getByText(title,{exact:true})).toBeVisible();
-    });
-    await step("S4 schließt den Auftrag ab. Der erledigte Status hält das Ergebnis im Aufgabenboard fest.",async()=>{
-      page.once("dialog",d=>d.accept());
-      const k=aufgabenKarte(page,title); await page.reload();
-      await expect(page.locator('section[id="In Bearbeitung"]').getByText(title,{exact:true})).toBeVisible();
-      const changed=page.waitForResponse(r=>r.url().includes("/api/aufgaben/")&&r.url().includes("/status")&&r.request().method()==="POST");
-      await k.hover(); await click(k.getByTitle("Status weiter"));
-      const response=await changed; expect(response.ok(),await response.text()).toBe(true);
-      await expect.poll(async()=> (await listAufgaben(api,"S4")).find(x=>x.title===title)?.status).toBe("Erledigt");
-      await expect(page.locator('section[id="Erledigt"]').getByText(title,{exact:true})).toBeVisible();
+      const k=aufgabenKarte(page,title);
+      await expect(k).toBeVisible();
+      await expect.poll(async()=> (await listAufgaben(api,"S4")).some(x=>x.title.includes(title))).toBe(true);
+      await k.hover();
+      await expect(k.getByTitle("Meldung aus Aufgabe erstellen")).toBeVisible();
+      await k.getByTitle("Meldung aus Aufgabe erstellen").hover();
     });
     await step("Der Leiter des Stabes öffnet die Protokolle. Das Geschäftsbuch und das Einsatztagebuch dokumentieren Informationen, Entscheidungen und Maßnahmen. Damit schließt sich der Führungskreislauf.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"LTSTB");

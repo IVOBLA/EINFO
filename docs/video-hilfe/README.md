@@ -17,12 +17,12 @@ Die eigenständigen Filme ergänzen die bestehenden PDF-Anleitungen; sie werden 
 | 05 | Meldestelle (5 min) | MS: + Eintrag anlegen, Info, Von, Kanal, Richtung, Betreff, Information/Auftrag, ergeht an; serverseitige Nr., ZU, speichern, Filter; LtStb: Maßnahmen/Bestätigung; MS: Erledigt. | [MP4](videos/05-meldestelle.mp4) · 0:41 · technisch geprüft |
 | 06 | Meldezettel-Scan (4 min) | MS: Scan-Eingang JPEG/PNG/PDF, neue Meldung/erneuter Scan, sichere Werte und unsichere Vorschläge, Übernehmen, korrigieren, speichern; keine Vorschläge zur Protokollnummer. | [MP4](videos/06-scan.mp4) · 1:01 · technisch geprüft |
 | 07 | Spracheingabe (2 min) | MS/S3: Mikrofon, Diktat, Stopp, Audiotranskription prüfen, Übernehmen/Verwerfen; ETB analog. Nur bei freigeschalteter Funktion. | [MP4](videos/07-sprache.mp4) · 0:46 · technisch geprüft |
-| 08 | Aufgabenboard (5 min) | LtStb/S4: Maßnahme über Pfeil „Aufgabe anlegen“ übergeben, Rolle/Frist/Notizen, Neu → In Bearbeitung → Erledigt, Rückmeldung und Meldungsbezug. | [MP4](videos/08-aufgaben.mp4) · 0:58 · technisch geprüft |
-| 09 | Lagekarte (4 min) | S2: Karte öffnen, Einsatzstellen und Einheiten, Marker-Hover, manuelle Position, Kartenebenen; keine Konfiguration. | Aufnahmeskript vorhanden; Abnahme offen |
+| 08 | Aufgabenboard (5 min) | LtStb/S4: Maßnahme über Pfeil „Aufgabe anlegen“ übergeben, Rolle/Frist/Notizen, Neu → In Bearbeitung → Erledigt, Rückmeldung und Meldungsbezug. | [MP4](videos/08-aufgaben.mp4) · 0:59 · technisch geprüft |
+| 09 | Lagekarte (4 min) | S2: Karte öffnen, Einsatzstellen und Einheiten, Marker-Hover, manuelle Position, Kartenebenen; keine Konfiguration. | [MP4](videos/09-lagekarte.mp4) · 0:50 · technisch geprüft |
 | 10 | Wetter und Pegelstände (4 min) | S2: Warnungen, Wetter an Einsatzstelle, Pegel/Trend interpretieren, Wetterlage zum Einsatz; keine Prognosegarantie. | [MP4](videos/10-wetter-pegel.mp4) · 0:52 · technisch geprüft |
 | 11 | Protokolle (5 min) | Berechtigte Rolle/S3: Geschäftsbuch und Einsatztagebuch, Geschäftszahl und Bearbeitungshistorie, „Ins ETB übernehmen“, Anhänge, Export. | [MP4](videos/11-protokolle.mp4) · 1:00 · technisch geprüft |
 | 12 | Postfach (3 min) | S6/MS: empfangen, lesen, antworten, Anhänge, Meldung übernehmen, Mehrfachauswahl/Löschen nur mit Berechtigung; keine echten E-Mails. | [MP4](videos/12-postfach.mp4) · 0:50 · technisch geprüft |
-| 13 | Dateiablage (3 min) | S3: Upload, Ordner, Dateien öffnen, Anhänge, ETB-Ordner, Freigaben gemäß Rolle. | Aufnahmeskript vorhanden; Abnahme offen |
+| 13 | Dateiablage (3 min) | S3: Upload, Ordner, Dateien öffnen, Anhänge, ETB-Ordner, Freigaben gemäß Rolle. | [MP4](videos/13-dateiablage.mp4) · 0:51 · technisch geprüft |
 | 14 | Kontakte (2 min) | S6: suchen, auswählen, Kontakte im Postfach verwenden und nur mit Recht bearbeiten. | [MP4](videos/14-kontakte.mp4) · 0:48 · technisch geprüft |
 | 15 | Durchgängige Übung (10 min) | MS/LtStb/S2/S3/S4: Hochwasserübung, Meldung → Lage → Kräfte → Maßnahmen → Aufgaben → Rückmeldung → ETB. | Aufnahmeskript vorhanden; Abnahme offen |
 
