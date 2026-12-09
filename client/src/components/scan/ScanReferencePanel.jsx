@@ -2,7 +2,7 @@
 // Im Protokollformular: der eingescannte Meldezettel als Vorlage – Hinweise, übernommene Ankreuzfelder und die
 // Handschrift-Ausschnitte der beschriebenen Felder (zum Abtippen bzw. Prüfen der KI-Vorschläge).
 import React, { useState } from "react";
-import { newScanInformation, shouldShowScanSuggestion } from "../../utils/scanSuggestions.js";
+import { shouldShowScanSuggestion, newScanInformation } from "../../utils/scanSuggestions.js";
 import { scanImageUrl } from "../../utils/scanApi.js";
 
 const AI_STATUS = {
@@ -13,22 +13,12 @@ const AI_STATUS = {
   interrupted: "KI-Auswertung wurde unterbrochen (Neustart).",
 };
 
-function InformationAdditionEditor({ suggestion, existing, onUse }) {
-  const [draft,setDraft] = useState(() => newScanInformation(existing,suggestion?.text));
-  return (
-    <div className="mt-1 flex flex-col gap-1 text-xs">
-      <label className="font-medium">Nur die neue Handschrift (Drucktext nicht wiederholen)</label>
-      <textarea aria-label="Handschriftliche Ergänzung" className="border rounded p-1 w-full" rows={4} value={draft} onChange={e=>setDraft(e.target.value)} />
-      {onUse && <button type="button" className="self-end px-2 py-0.5 border rounded hover:bg-gray-50" disabled={!draft.trim()} onClick={()=>onUse("informationAddition",draft)}>In Information/Auftrag ergänzen</button>}
-    </div>
-  );
-}
-
-export default function ScanReferencePanel({ item, applied = [], aiFilled = [], suggestions = {}, onUseSuggestion = null, onRetryAi = null, existingInformation = "", isSuggestionMatched = () => false }) {
+export default function ScanReferencePanel({ item, applied = [], aiFilled = [], suggestions = {}, onUseSuggestion = null, onRetryAi = null, existingInformation = "", isSuggestionMatched = () => false, canEditOriginal = () => false }) {
   const [open, setOpen] = useState(true);
   if (!item) return null;
   const allCrops = (item.handwritten || []).filter((key) => item.fields?.[key]?.crop);
-  const crops = allCrops.filter(key => shouldShowScanSuggestion(suggestions[key],isSuggestionMatched(key,suggestions[key]?.text)));
+  const crops = allCrops.filter(key =>
+    shouldShowScanSuggestion(suggestions[key],isSuggestionMatched(key,suggestions[key]?.text)));
   const matchingLabels = allCrops.filter(key=>!crops.includes(key)).map(key=>item.fields[key].label);
   const warnings = (item.warnings || []).filter(w=>!matchingLabels.some(label=>w.startsWith(label+": in der Meldung inzwischen bereits ausgefüllt")));
   return (
@@ -65,20 +55,23 @@ export default function ScanReferencePanel({ item, applied = [], aiFilled = [], 
               {crops.map((key) => {
                 const f = item.fields[key];
                 const s = suggestions[key];
+                const addition = key === "informationAddition";
+                const proposal = addition ? newScanInformation(existingInformation, s?.text) : s?.text;
+                const coreAddition = item.kind === "entry" && ["informationAddition","anvon","kanal"].includes(key);
+                const canUse = onUseSuggestion && (!coreAddition || canEditOriginal(key));
                 return (
                   <div key={key} className="bg-white border rounded p-2">
                     <div className="text-xs font-medium text-gray-700 mb-1">{f.label}</div>
                     <img src={scanImageUrl(item.id, f.crop)} alt={f.label} className="max-w-full max-h-48 border" />
                     {s?.error && <div className="mt-1 text-xs text-rose-700">Handschrift nicht vollständig erkannt – bitte prüfen oder abtippen.</div>}
                     {!s && item.ai?.status === "error" && <div className="mt-1 text-xs text-rose-700">Noch nicht ausgewertet.</div>}
-                    {key === "informationAddition" ? (
-                      <InformationAdditionEditor key={item.id + ":" + (s?.text || "")} suggestion={s} existing={existingInformation} onUse={onUseSuggestion} />
-                    ) : s?.text && (
+                    {proposal && (
                       <div className="mt-1 flex items-start gap-2 text-xs">
-                        <span className="flex-1 text-gray-800 whitespace-pre-wrap"><span className="text-gray-500">{s.error ? "Teilvorschlag: " : "KI-Vorschlag: "}</span>{s.text}</span>
-                        {onUseSuggestion && <button type="button" className="px-2 py-0.5 border rounded hover:bg-gray-50" onClick={() => onUseSuggestion(key, s.text)}>Übernehmen</button>}
+                        <span className="flex-1 text-gray-800 whitespace-pre-wrap"><span className="text-gray-500">{s?.error ? "Teilvorschlag: " : "KI-Vorschlag: "}</span>{proposal}</span>
+                        {canUse && <button type="button" className="px-2 py-0.5 border rounded hover:bg-gray-50" onClick={() => onUseSuggestion(key, proposal)}>{addition ? "In Information/Auftrag ergänzen" : "Übernehmen"}</button>}
                       </div>
                     )}
+                    {coreAddition && canEditOriginal(key) && <div className="mt-1 text-xs text-gray-600">Direkt im Feld {addition ? "Information/Auftrag" : f.label} ergänzen oder korrigieren.</div>}
                   </div>
                 );
               })}

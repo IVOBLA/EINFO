@@ -11,7 +11,7 @@ import SimulationActiveIcon from "../components/SimulationActiveIcon.jsx";
 import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
 import ScanReferencePanel from "../components/scan/ScanReferencePanel.jsx";
 import { getScanItem, completeScan, retryScanAi } from "../utils/scanApi.js";
-import { appendScanInformation, newScanInformation, sameScanValue } from "../utils/scanSuggestions.js";
+import { appendScanInformation, newScanInformation, sameScanValue, applyScanCheckboxes, scanCheckboxSummary, editScanInformation, canEditScannedField } from "../utils/scanSuggestions.js";
 import { printPdf } from "../utils/pdfPrint.js";
 
 // Meldezettel-Scan: Feldschlüssel des Scans ↔ Formularfeld (für KI-Vorschläge)
@@ -427,16 +427,19 @@ export default function ProtokollPage({
   // Vorschlag aus dem Scan: Fall A (Leerformular) befüllt das neue Formular, Fall B ergänzt die geladene Meldung.
   // Gespeichert wird ausschließlich über das normale Speichern; danach wird der Scan abgelegt.
   const [scanItem, setScanItem] = useState(null);
-  const [scanApplied, setScanApplied] = useState([]);
+  const [scanApplied, setScanApplied] = useState(false);
   const scanIdRef = useRef(scanId);
   const scanAppliedRef = useRef(false);
-  const scanInformationBaseRef = useRef(null);
+  const scanLockedLoadRef = useRef(null);
+  const scanAiFilledRef = useRef(new Set());
+  const [scanAiFilled, setScanAiFilled] = useState([]);
   useEffect(() => {
     scanIdRef.current = scanId;
     scanAppliedRef.current = false;
-    scanInformationBaseRef.current = null;
     setScanItem(null);
-    setScanApplied([]);
+    setScanApplied(false);
+    scanAiFilledRef.current = new Set();
+    setScanAiFilled([]);
     if (!scanId) return undefined;
     let alive = true;
     getScanItem(scanId).then((item) => {
@@ -614,35 +617,19 @@ export default function ProtokollPage({
   // ---- Meldezettel-Scan: Vorschlag ins Formular übernehmen (einmalig) ---------
   useEffect(() => {
     const prefill = scanItem?.prefill;
-    if (!prefill || scanAppliedRef.current) return;
+    if (!prefill || scanAppliedRef.current || scanIdRef.current !== scanItem.id) return;
     if (prefill.kind === "blank" && isEditMode) return;
-    if (prefill.kind === "entry" && (!isEditMode || !serverItem)) return; // erst nach dem Laden der Meldung ergänzen
+    // Erst den Datensatz unter der erworbenen Bearbeitungssperre laden.
+    // Eine vorausgehende Leseansicht kann noch einen älteren Stand enthalten.
+    if (prefill.kind === "entry" && (!isEditMode || !serverItem ||
+        Number(serverItem.nr) !== Number(prefill.nr) ||
+        (scanItem.entryId && String(scanItem.entryId) !== String(serverItem.id)) || lockStatus !== "acquired" ||
+        scanLockedLoadRef.current !== serverItem.id)) return;
     scanAppliedRef.current = true;
-    const applied = [];
-    setForm((prev) => {
-      const next = structuredClone(prev);
-      const massnahmen = Array.isArray(next.massnahmen) ? next.massnahmen : [];
-      if (prefill.kind === "blank") {
-        if (prefill.infoTyp) { next.infoTyp = prefill.infoTyp; applied.push(`Typ ${prefill.infoTyp}`); }
-        if (prefill.richtung) {
-          next.uebermittlungsart = { ...(next.uebermittlungsart || {}), richtung: prefill.richtung };
-          applied.push(prefill.richtung === "ein" ? "Eingang" : "Ausgang");
-        }
-        if (prefill.ergehtAn?.length) { next.ergehtAn = [...prefill.ergehtAn]; applied.push(`ergeht an ${prefill.ergehtAn.join(", ")}`); }
-      } else {
-        const roles = new Set(Array.isArray(next.ergehtAn) ? next.ergehtAn : []);
-        const added = (prefill.ergehtAnAdd || []).filter((r) => !roles.has(r));
-        if (added.length) { next.ergehtAn = [...roles, ...added]; applied.push(`ergeht an + ${added.join(", ")}`); }
-      }
-      const done = (prefill.doneRows || []).filter((i) => massnahmen[i] && !massnahmen[i].done);
-      for (const i of done) massnahmen[i] = { ...massnahmen[i], done: true };
-      if (done.length) applied.push(`erledigt: Zeile ${done.map((i) => i + 1).join(", ")}`);
-      next.massnahmen = massnahmen;
-      return next;
-    });
-    setScanApplied(applied);
+    setForm(prev => applyScanCheckboxes(prev,prefill));
+    setScanApplied(true);
     scanDefaultsRef.current = { datum: form.datum, zeit: form.zeit };
-  }, [scanItem, serverItem, isEditMode]);
+  }, [scanItem, serverItem, isEditMode, lockStatus]);
 
   // ---- Meldezettel-Scan: KI-Vorschläge der Handschrift ---------------------------
   // Während die KI liest, den Scan nachladen; fertige Vorschläge füllen LEERE Felder vor (beim Leerformular auch
@@ -650,8 +637,6 @@ export default function ProtokollPage({
   const scanDefaultsRef = useRef({ datum: "", zeit: "" });
   const formStateRef = useRef(form);
   formStateRef.current = form;
-  const scanAiFilledRef = useRef(new Set());
-  const [scanAiFilled, setScanAiFilled] = useState([]);
   const scanAiStatus = scanItem?.ai?.status || null;
   useEffect(() => {
     if (!scanItem?.id || !["queued", "running"].includes(scanAiStatus)) return undefined;
@@ -662,7 +647,7 @@ export default function ProtokollPage({
   }, [scanItem?.id, scanAiStatus]);
   useEffect(() => {
     const suggestions = scanItem?.ai?.suggestions;
-    if (!suggestions || !scanAppliedRef.current) return;
+    if (!suggestions || !scanApplied) return;
     const fresh = Object.entries(suggestions).filter(([key, s]) => s?.text && !s.error && SCAN_FORM_FIELDS.has(key) && !(scanItem.prefill?.kind === "entry" && ["anvon", "kanal"].includes(key)) && !scanAiFilledRef.current.has(key));
     const zuSuggestion = suggestions.zu?.text && !suggestions.zu.error && !scanAiFilledRef.current.has("zu") ? suggestions.zu.text : null;
     if (!fresh.length && !zuSuggestion) return;
@@ -690,17 +675,14 @@ export default function ProtokollPage({
   }, [scanItem?.ai?.suggestions, scanApplied]);
 
   const applyScanSuggestion = (key, text) => {
-    if (key === "informationAddition" && scanItem?.prefill?.kind === "entry") {
-      if (!scanIdRef.current || !serverItem) return;
-      // Bei erneutem Übernehmen desselben Vorschlags den bisherigen Entwurf
-      // ersetzen, nicht dieselbe Ergänzung mehrmals anhängen.
-      scanInformationBaseRef.current ??= String(formStateRef.current.information ?? "");
-      const base = scanInformationBaseRef.current;
-      setForm((prev) => ({ ...prev, information: appendScanInformation(base, text) }));
-      return;
-    }
-    if (scanItem?.prefill?.kind === "entry" && ["anvon", "kanal"].includes(key)) {
-      setForm((prev) => String(scanFieldValue(prev,key) ?? "").trim() ? prev : withScanField(prev,key,text));
+    if (!canModify || !scanApplied || scanIdRef.current !== scanItem?.id) return;
+    if (scanItem?.prefill?.kind === "entry" && ["informationAddition","anvon","kanal"].includes(key)) {
+      if (!canEditOriginal(key)) return;
+      if (key === "informationAddition") {
+        setForm(prev => ({...prev, information: appendScanInformation(prev.information, text)}));
+      } else {
+        setForm(prev => withScanField(prev,key,text));
+      }
       return;
     }
     if (key === "zu") { setZu(text); return; }
@@ -836,6 +818,12 @@ export default function ProtokollPage({
     !lockedByOtherRole &&
     !s3BlockedByLtStb &&
     !serverItem?.DuMeBest;
+  const canEditOriginal = key => canEditScannedField(key, {
+    item:scanItem, scanId:scanIdRef.current, applied:scanApplied, serverItem, canModify,
+  });
+  const informationLocked = fieldsLocked && !canEditOriginal("informationAddition");
+  const anvonLocked = fieldsLocked && !canEditOriginal("anvon");
+  const kanalLocked = fieldsLocked && !canEditOriginal("kanal");
   const canPrintAsTaskCreator = useMemo(() => {
     if (!createdViaTask) return false;
     if (!taskCreatedByRole) return false;
@@ -1060,10 +1048,18 @@ export default function ProtokollPage({
     if (!Number.isFinite(n) || n <= 0) return;
 
     if (canEdit && lockStatus !== "acquired" && lockStatus !== "blocked") return;
-
+    // Eine erneute Berechtigungs-/Lock-Auswertung darf den bereits
+    // übernommenen Scan-Entwurf nicht durch die alte Serverfassung ersetzen.
+    const hasScanDraft = () => !!scanIdRef.current && scanAppliedRef.current;
+    if (hasScanDraft()) return;
+    let cancelled = false;
+    const controller = new AbortController();
     (async () => {
       try {
-        const r = await fetch(`/api/protocol/${n}`, { credentials: "include" }).then(readScopedProtocol);
+        const response = await fetch(`/api/protocol/${n}`, { credentials: "include", signal:controller.signal });
+        if (cancelled || hasScanDraft()) return;
+        const r = await readScopedProtocol(response);
+        if (cancelled || hasScanDraft()) return;
         if (r?.ok && r.item) {
           const it = r.item;
           const u = it.uebermittlungsart || {};
@@ -1113,6 +1109,7 @@ export default function ProtokollPage({
           setZu(typeof it.zu === "string" ? it.zu : "");
           setId(it.id || null);
           editRevisionRef.current = it.revision;
+          scanLockedLoadRef.current = lockStatus === "acquired" ? it.id : null;
           setServerItem(it);
           const meta = it.meta || {};
           const viaTask = meta?.createdVia === "task-board";
@@ -1128,10 +1125,13 @@ export default function ProtokollPage({
             updateSeenEntry(seenStorageKey, it.nr, changeInfo.token);
           }
         }
+      } catch (error) {
+        if (!cancelled) showToast("error", "Meldung konnte nicht geladen werden: "+error.message, 5000);
       } finally {
-        setLoading(false);
+        if (!cancelled) setLoading(false);
       }
     })();
+    return () => { cancelled=true; controller.abort(); };
   }, [isEditMode, nr, lockStatus, canEdit, seenStorageKey]);
 
   useEffect(() => {
@@ -1574,7 +1574,11 @@ const toastPrintStarted = (how, text) => {
     // Texte
     snapshot.betreff = String(fd?.get("betreff") ?? form.betreff ?? "").trim();
     snapshot.anmerkungen = String(fd?.get("anmerkungen") ?? form.anmerkungen ?? "").trim();
-    snapshot.information   = (fd?.get("information")   || form.information   || "").toString();
+    snapshot.information   = String(form.information ?? "");
+    if (fieldsLocked && canEditOriginal("informationAddition")) {
+      const prior = String(serverItem.information ?? "");
+      if (!snapshot.information.slice(prior.length).trim()) snapshot.information = prior;
+    }
     snapshot.rueckmeldung1 = (fd?.get("rueckmeldung1") || form.rueckmeldung1 || "").toString();
     snapshot.ergehtAnText  = (fd?.get("ergehtAnText")  || form.ergehtAnText  || "").toString();
     const domInfoTyp = fd?.get("infoTyp");
@@ -1593,12 +1597,13 @@ const toastPrintStarted = (how, text) => {
     }
 
     // „Ergeht an“ (mehrfach)
-    const eaDom = fd ? Array.from(fd.getAll("ergehtAn")).map(String) : form.ergehtAn;
-    snapshot.ergehtAn = (eaDom.length ? eaDom : form.ergehtAn).map((v) => String(v || "").trim()).filter(Boolean);
+    // Kontrollierte Checkboxen: der Formular-State ist maßgeblich; FormData
+    // lässt deaktivierte Checkboxen weg und kann dadurch Empfänger verlieren.
+    snapshot.ergehtAn = snapshot.ergehtAn.map(v => String(v || "").trim()).filter(Boolean);
 
     // Maßnahmen
     snapshot.massnahmen = snapshot.massnahmen.map((m, i) => {
-      const domDone = fd ? fd.get(`m_done_${i}`) !== null : m.done;
+      const domDone = m.done;
       const domMassnahme = fd?.get(`m_massnahme_${i}`);
       const domResponsible = fd?.get(`m_verantwortlich_${i}`);
       const defaultResponsible = defaultMeasureResponsible(createdViaWeatherMail, i);
@@ -2060,12 +2065,12 @@ const toastPrintStarted = (how, text) => {
         }
       `}</style>
 
-      {scanItem && <ScanReferencePanel item={scanItem} applied={scanApplied} aiFilled={scanAiFilled}
+      {scanItem && <ScanReferencePanel item={scanItem} applied={scanApplied ? scanCheckboxSummary(form,scanItem.prefill) : []} aiFilled={scanAiFilled}
         suggestions={scanItem.ai?.suggestions || {}}
-        existingInformation={scanInformationBaseRef.current ?? form.information}
+        existingInformation={serverItem?.information ?? form.information} canEditOriginal={canEditOriginal}
         isSuggestionMatched={(key, text) => scanItem.kind === "entry" && (
           key === "informationAddition" ? !newScanInformation(form.information, text) : sameScanValue(key === "zu" ? zu : scanFieldValue(form, key), text)
-        )} onUseSuggestion={canModify ? applyScanSuggestion : null} onRetryAi={retryScanAiNow} />}
+        )} onUseSuggestion={canModify && scanApplied ? applyScanSuggestion : null} onRetryAi={retryScanAiNow} />}
 
       {/* Formular */}
       <form ref={formRef} onKeyDown={onFormKeyDown} onSubmit={onSubmit} className="bg-white border-2 rounded-b-xl overflow-hidden shadow">
@@ -2189,15 +2194,15 @@ const toastPrintStarted = (how, text) => {
                     ref={anvonInputRef}
                     name="anvonName"
                     className={`border rounded px-2 h-6 text-[13px] w-full flex-1 ${errors.anvonName ?
-                    "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${fieldsLocked ? " bg-gray-50 cursor-default" : ""}`}
+                    "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${anvonLocked ? " bg-gray-50 cursor-default" : ""}`}
                     placeholder="Name / Stelle"
                     list="dl-anvon"
                     value={form.anvon.name}
                     onChange={(e) => {
-                      if (!fieldsLocked) { clearError("anvonName"); set(["anvon","name"], e.target.value); }
+                      if (!anvonLocked) { clearError("anvonName"); set(["anvon","name"], e.target.value); }
                     }}
-                    title={fieldsLocked ? "Von-Feld nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "Name / Stelle der meldenden Person oder Stelle"}
-                    readOnly={fieldsLocked || !canModify}
+                    title={anvonLocked ? "Von-Feld nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "Name / Stelle der meldenden Person oder Stelle"}
+                    readOnly={anvonLocked || !canModify}
                   />
                   <label
                     className={`inline-flex items-center gap-2 pl-2 shrink-0 text-[13px] font-semibold text-orange-600 ${(!canEditPrioritaet && isEditMode) ? "opacity-60 cursor-default" : "cursor-pointer"}`}
@@ -2228,12 +2233,12 @@ const toastPrintStarted = (how, text) => {
                 <div className="text-[11px] text-gray-600 mb-1">Kanal</div>
                 <input
                   name="kanalNr"
-                  className={`border rounded px-2 h-6 text-[13px] w-full${fieldsLocked ? " bg-gray-50 cursor-default" : ""}`}
+                  className={`border rounded px-2 h-6 text-[13px] w-full${kanalLocked ? " bg-gray-50 cursor-default" : ""}`}
                   list="dl-kanal"
                   value={form.uebermittlungsart.kanalNr}
-                  onChange={(e) => { if (!fieldsLocked) set(["uebermittlungsart","kanalNr"], e.target.value); }}
-                  readOnly={fieldsLocked}
-                  title={fieldsLocked ? "Kanal nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "z. B. Funkkanal, Telefonnummer, E-Mail-Kürzel …"}
+                  onChange={(e) => { if (!kanalLocked) set(["uebermittlungsart","kanalNr"], e.target.value); }}
+                  readOnly={kanalLocked}
+                  title={kanalLocked ? "Kanal nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "z. B. Funkkanal, Telefonnummer, E-Mail-Kürzel …"}
                 />
                 <datalist id="dl-kanal">{suggKanal.map((v) => <option key={v} value={v} />)}</datalist>
               </div>
@@ -2286,11 +2291,15 @@ const toastPrintStarted = (how, text) => {
               speech
               name="information"
               className={`border rounded px-2 py-2 w-full min-h-[420px] md:min-h-[520px] text-[15px] leading-relaxed ${errors.information ?
-              "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${fieldsLocked ? " bg-gray-50 cursor-default" : ""}`}
+              "border-red-500 focus:border-red-500 focus:ring-1 focus:ring-red-500" : ""}${informationLocked ? " bg-gray-50 cursor-default" : ""}`}
               value={form.information}
-              onChange={(e) => { if (!fieldsLocked) { clearError("information"); set("information", e.target.value); } }}
-              readOnly={fieldsLocked}
-              title={fieldsLocked ? "Inhalt nach dem Speichern gesperrt – kann nicht mehr bearbeitet werden" : "Sachverhalt / Meldetext"}
+              onChange={(e) => {
+                if (informationLocked) return;
+                const next = fieldsLocked ? editScanInformation(serverItem?.information, e.target.value) : e.target.value;
+                if (next !== null) { clearError("information"); set("information", next); }
+              }}
+              readOnly={informationLocked}
+              title={informationLocked ? "Inhalt nach dem Speichern gesperrt – kann nicht mehr bearbeitet werden" : (fieldsLocked ? "Nur neue Ergänzung unter dem bisherigen Meldungstext bearbeiten" : "Sachverhalt / Meldetext")}
             />
           </div>
 

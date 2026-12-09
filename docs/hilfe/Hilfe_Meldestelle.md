@@ -269,8 +269,12 @@ Blätter ohne Passmarken können nicht eingelesen werden.
   Maßnahmen, Verantwortlich) ausgewertet; Von und Kanal dürfen nur ergänzt werden, wenn auch der aktuelle
   Wert noch leer ist. Neu geschriebener Text unter dem gedruckten Inhalt im Feld **Information/Auftrag**
   wird als eigener Handschrift-Ausschnitt angezeigt. Übereinstimmender Drucktext wird aus dem Vorschlag
-  entfernt. Die Meldestelle kann den Vorschlag korrigieren oder abtippen und mit **In Information/Auftrag
-  ergänzen** im selben Feld unter dem bisherigen Text anhängen. Rückmeldung 1 bleibt dabei unverändert.
+  entfernt. Mit **In Information/Auftrag ergänzen** wird der Vorschlag im ursprünglichen Feld unter dem
+  bisherigen Text angehängt. Ergänzungen können direkt dort korrigiert oder auch ohne KI abgetippt werden.
+  Erkannte, noch leere Von-/Kanal-Felder sind ebenfalls direkt bearbeitbar. Rückmeldung 1 bleibt unverändert.
+  Neu erkannte Empfänger unter **ergeht an** und Häkchen bei **Erledigt** erscheinen unmittelbar im
+  Formular, bestehende Empfänger bleiben gesetzt. Der Hinweis über übernommene Ankreuzfelder entspricht
+  dem aktuellen Formularstand.
   Bereits übereinstimmende, vollständig erkannte Feldwerte erscheinen beim erneuten Scan nicht nochmals
   als Vorschlag; Abweichungen sowie unvollständige Erkennungen bleiben sichtbar. Die normalen Feldsperren
   bleiben bestehen: beim Speichern darf nur eine dem Scan zugeordnete Ergänzung des jeweiligen Kernfelds

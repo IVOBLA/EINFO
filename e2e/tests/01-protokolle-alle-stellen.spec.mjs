@@ -152,3 +152,69 @@ test("Eingehende Lagemeldung erzeugt automatisch S2-Aufgabe und Maßnahmen-Aufga
   await expect.poll(async () => (await (await s2.api.get("/api/aufgaben?role=S2")).json()).items.some((t) => t.meta?.protoNr === r.nr), { timeout: 10_000 }).toBe(true);
   await Promise.all([s2.close(), s3.close(), ms.close()]);
 });
+
+test("Meldezettel: Häkchen bleiben im Formular und Ergänzung wird direkt im Originalfeld bearbeitet @prio1", async ({ browser }) => {
+  const ms = await asRole(browser, "MS");
+  try {
+    const original = uniq("Scan-Drucktext");
+    const created = await createProtocolApi(ms.api, {
+      information: original, anvon: "Von: S3", kanalNr: "", ergehtAn: ["S4"],
+      massnahmen: [{massnahme:"Testen",verantwortlich:"S2",done:false}],
+    });
+    expect(created.ok, JSON.stringify(created)).toBe(true);
+    const nr = created.nr, scanId = "scan-regression";
+    const field = label => ({label,empty:true,ink:true,crop:"crops/field.png"});
+    // Erkennung deterministisch simulieren (kein Scanner/Ollama im CI).
+    await ms.page.route("**/api/scan/inbox/"+scanId, route => route.fulfill({json:{ok:true,item:{
+      id:scanId,kind:"entry",nr,status:"ready",
+      prefill:{kind:"entry",nr,ergehtAnAdd:["EL","S1","S2","S6"],doneRows:[0]},
+      handwritten:["informationAddition","kanal"],
+      fields:{informationAddition:field("Information/Auftrag – handschriftliche Ergänzung"),kanal:field("Kanal")},
+      warnings:[],
+    }}}));
+    await ms.page.route("**/api/scan/inbox/"+scanId+"/image?*", route => route.fulfill({status:200,contentType:"image/png",body:Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jPZ8AAAAASUVORK5CYII=","base64")}));
+    let submitted;
+    await ms.page.route("**/api/protocol/"+nr, async route => {
+      if (route.request().method()==="PUT") {
+        submitted=route.request().postDataJSON();
+        // Der Scan ist nur im Browser simuliert. Die echte Servervalidierung
+        // eines Scan-Bezugs wird in operationalProtocolCommands.test.mjs getestet.
+        const {scanId:ignored,...body}=submitted;
+        return route.continue({postData:JSON.stringify(body)});
+      }
+      const response=await route.fetch();
+      const data=await response.json();
+      // Für die Prüfung der Feldsperre gedruckten Zustand simulieren.
+      if(data.item)data.item.printCount=1;
+      await route.fulfill({response,json:data}).catch(()=>{});
+    });
+    await ms.page.goto("/#/protokoll/edit/"+nr+"?scan="+scanId);
+    const form=ms.page.locator("form");
+    const save=ms.page.getByRole("button",{name:"Speichern",exact:true});
+    await expect(save).toBeEnabled();
+    for(const role of ["S4","EL","S1","S2","S6"])
+      await expect(form.locator('input[name="ergehtAn"][value="'+role+'"]')).toBeChecked();
+    await expect(form.locator('input[name="m_done_0"]')).toBeChecked();
+    const info=form.locator('textarea[name="information"]');
+    await expect(info).toBeEditable();
+    await expect(ms.page.getByText("Nur die neue Handschrift (Drucktext nicht wiederholen)")).toHaveCount(0);
+    await info.fill("Nicht erlaubte Änderung");
+    await expect(info).toHaveValue(original);
+    await info.fill(original+"\nDas ist ein Test");
+    await form.locator('input[name="kanalNr"]').fill("Telefon");
+    await ms.page.getByRole("button",{name:/Eingescannter Meldezettel/}).click();
+    await ms.page.getByRole("button",{name:/Eingescannter Meldezettel/}).click();
+    await expect(info).toHaveValue(original+"\nDas ist ein Test");
+    await ms.page.route("**/api/scan/inbox/"+scanId+"/complete", route=>route.fulfill({json:{ok:true}}));
+    await save.click();
+    await expect.poll(()=>submitted?.scanId).toBe(scanId);
+    expect(submitted.ergehtAn).toEqual(expect.arrayContaining(["S4","EL","S1","S2","S6"]));
+    expect(submitted.massnahmen[0].done).toBe(true);
+    expect(submitted.information).toBe(original+"\nDas ist ein Test");
+    await expect.poll(async()=> (await listProtocols(ms.api)).find(x=>x.nr===nr)?.information).toBe(original+"\nDas ist ein Test");
+    const persisted=(await listProtocols(ms.api)).find(x=>x.nr===nr);
+    expect(persisted.ergehtAn).toEqual(expect.arrayContaining(["S4","EL","S1","S2","S6"]));
+    expect(persisted.massnahmen[0].done).toBe(true);
+    expect(persisted.uebermittlungsart.kanalNr).toBe("Telefon");
+  } finally { await ms.close(); }
+});
