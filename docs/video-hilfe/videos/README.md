@@ -1,0 +1,19 @@
+# Eigenständige Schulungsvideos – Arbeitsstand
+
+Keine Integration in EINFO/ESAS. MP4 (Full HD, H.264, deutsche AAC-Tonspur, integrierte Untertitel) mit separater WebVTT-Datei. Fiktive Übungsdaten; Scan, Sprache, Wetter und Mail sind ausdrücklich simuliert.
+
+| Kapitel | Video | Untertitel | Dauer | Aufnahme-CI |
+|---|---|---|---:|---|
+| 01 | [01-anmeldung.mp4](01-anmeldung.mp4) | [VTT](01-anmeldung.vtt) | 0:34 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 02 | [02-einsatzstellen.mp4](02-einsatzstellen.mp4) | [VTT](02-einsatzstellen.vtt) | 0:38 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 04 | [04-kraefte.mp4](04-kraefte.mp4) | [VTT](04-kraefte.vtt) | 0:41 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 05 | [05-meldestelle.mp4](05-meldestelle.mp4) | [VTT](05-meldestelle.vtt) | 0:41 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 06 | [06-scan.mp4](06-scan.mp4) | [VTT](06-scan.vtt) | 1:01 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 07 | [07-sprache.mp4](07-sprache.mp4) | [VTT](07-sprache.vtt) | 0:46 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 08 | [08-aufgaben.mp4](08-aufgaben.mp4) | [VTT](08-aufgaben.vtt) | 0:58 | [48370965159](https://github.com/IVOBLA/EINFO/actions/runs/48370965159) |
+| 10 | [10-wetter-pegel.mp4](10-wetter-pegel.mp4) | [VTT](10-wetter-pegel.vtt) | 0:52 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 11 | [11-protokolle.mp4](11-protokolle.mp4) | [VTT](11-protokolle.vtt) | 1:00 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 12 | [12-postfach.mp4](12-postfach.mp4) | [VTT](12-postfach.vtt) | 0:50 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+| 14 | [14-kontakte.mp4](14-kontakte.mp4) | [VTT](14-kontakte.vtt) | 0:48 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
+
+Arbeitsstand: 11 von 15 Filmen technisch geprüft. Kapitel 03, 09, 13 und 15 folgen nach erfolgreicher Aufnahme. Die Bedienungsoberfläche wurde nicht verändert.

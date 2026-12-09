@@ -242,7 +242,10 @@ test("03 – Einsatzstellen und Abschnitte", async ({browser},ti) => {
       await page.getByLabel("Kachelart").selectOption("area");
       await fill(page.getByPlaceholder("z. B. Bereitstellungsraum"),"Übung Materiallager");
       const modal=page.locator("form").filter({has:page.getByRole("heading",{name:"Einsatzkachel anlegen"})});
-      await modal.locator("select").filter({has:page.locator('option', {hasText:"— Abschnitt auswählen —"})}).selectOption({label:"Übung Abschnitt Süd"});
+      const sectionSelect=modal.locator("select").filter({has:page.locator('option', {hasText:"— Abschnitt auswählen —"})});
+      const sectionOption=sectionSelect.locator("option").filter({hasText:"Übung Abschnitt Süd"});
+      await expect(sectionOption).toHaveCount(1);
+      await sectionSelect.selectOption(await sectionOption.getAttribute("value"));
     });
     await step("Die Zuordnung wird beim Anlegen gespeichert. Die Kachel erscheint im Board in der Spalte Neu.",async()=>{
       await click(page.getByRole("button",{name:"Anlegen",exact:true}));
