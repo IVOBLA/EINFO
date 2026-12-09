@@ -81,6 +81,32 @@ describe("Intent und POI-Kategorie bei Folgefragen", () => {
     expect(resolve("Und wie viele davon österreichweit?", past).params.radiusM).toBeNull();
     expect(resolve("Wie viele Kliniken im Umkreis von 2 km?", []).type).toBe(IntentTypes.GEO_COUNT);
   });
+  it("vererbt den vollständigen Infrastrukturfilter bei einer Anzahl im Datenbankmodus", async () => {
+    const turns = contextualChatQuestions("Und wie viele davon?", [{question:"Liste kritische Infrastruktur im Einsatzbereich",answer:"Liste"}]);
+    const query = turns.join("\n");
+    const intent = detectContextualIntent(query, turns);
+    expect(intent.type).toBe(IntentTypes.GEO_COUNT);
+    expect(intent.params.isCriticalInfra).toBe(true);
+    expect(intent.params.categoryNorms).toEqual(expect.arrayContaining(["amenity:hospital","amenity:pharmacy"]));
+    listPoi.mockResolvedValueOnce({rows:[],total:99});
+    const result = await handleGeoCount(query,intent.params,{}, {applyBbox:true,bbox:[14,46,15,47]}, {lat:46.5,lon:14.5},{postgisReady:true});
+    expect(listPoi).toHaveBeenLastCalledWith(expect.objectContaining({categoryNorms:intent.params.categoryNorms,bbox:[14,46,15,47],includeTotal:true}));
+    expect(result.count).toBe(99);
+    expect(result.isCriticalInfra).toBe(true);
+    const newCategory = resolve("Und wie viele Apotheken dort?", [{question:"Liste kritische Infrastruktur im Einsatzbereich",answer:"Liste"}]);
+    expect(newCategory.params.categoryNorm).toBe("amenity:pharmacy");
+    expect(newCategory.params.categoryNorms).toBeUndefined();
+  });
+  it("zählt auch im JSONL-Fallback alle Infrastrukturkategorien ohne Listenbegrenzung", async () => {
+    const intent = resolve("Und wie viele davon?", [{question:"Liste kritische Infrastruktur im Einsatzbereich",answer:"Liste"}]);
+    const findByCategoryNorm = vi.fn(async () => Array.from({length:60},()=>({lat:46.5,lon:14.5})));
+    getGeoIndex.mockResolvedValueOnce({findByCategoryNorm});
+    const result = await handleGeoCount("Und wie viele davon?",intent.params,{}, {applyBbox:false}, {lat:46.5,lon:14.5});
+    expect(findByCategoryNorm).toHaveBeenCalledTimes(intent.params.categoryNorms.length);
+    expect(findByCategoryNorm).toHaveBeenCalledWith(expect.any(String),expect.objectContaining({limit:Number.MAX_SAFE_INTEGER}));
+    expect(result.count).toBe(intent.params.categoryNorms.length*60);
+    expect(resolve("Wie viele Objekte der kritischen Infrastruktur?",[]).type).toBe(IntentTypes.GEO_COUNT);
+  });
   it("erhält den neuen Radius und die neue Kategorie", () => {
     const intent = resolve("Und Apotheken im Umkreis von 5 km?");
     expect(intent.type).toBe(IntentTypes.GEO_RADIUS);
