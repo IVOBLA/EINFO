@@ -400,7 +400,7 @@ const C = {
   "weatherarea.filter": { title: "Gemeinde suchen", text: "Filtert die Gemeindeliste." },
   "weatherarea.clear": { title: "Auswahl leeren", text: "Hebt die Auswahl aller Gemeinden auf." },
   "weatherarea.gemeinde": { title: "Gemeinde", text: "Gemeinde zum Wettergebiet hinzufügen/entfernen." },
-  "weatherarea.margin": { title: "Rand um die Gemeinden", text: "Zusätzlicher Rand für Raster und Einzugsgebiete.", range: "laut Anzeige, km" },
+  "weatherarea.margin": { title: "Rand um die Gemeinden", text: "So weit reicht das Wetter-Raster über die Grenzen der gewählten Gemeinden hinaus (0 = genau die Gemeinden). Gilt auch für die Einzugsgebiete.", range: "laut Anzeige, km" },
   "weatherarea.bbox": { title: "Koordinate", text: "Grenze des Rechtecks in Dezimalgrad." },
   "weatherarea.grid": { title: "Rasterweite", text: "Abstand der Wetter-Rasterpunkte. Kleinere Werte = mehr Punkte und mehr Abrufe.", range: "laut Anzeige, km" },
   "weatherarea.reset": { title: "Auf Standard zurücksetzen", text: "Setzt das Gebiet auf den Standard zurück. " + SAVE },

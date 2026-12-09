@@ -1500,7 +1500,7 @@ Bedienelemente:
 
 **Zweck:** Legt das Gebiet fest, für das Wetterdaten (Warnungen, Messwerte, Nowcast, Prognose, Gebietsniederschlag) abgerufen werden.
 
-**Funktionsweise:** Das Gebiet wird aus Gemeinden (mit Rand) oder als Rechteck gebildet und in ein Raster von Abfragepunkten zerlegt. Die Vorschau zeigt die Anzahl der Punkte.
+**Funktionsweise:** Das Gebiet wird aus Gemeinden (mit Rand) oder als Rechteck gebildet und in ein Raster von Abfragepunkten zerlegt. Über Gemeinden werden nur Rasterzellen abgerufen und angezeigt, die über den gewählten Gemeinden (plus Rand) liegen – nicht das ganze umgebende Rechteck. Gemeindenamen werden unabhängig von der Schreibweise („Sankt Urban“/„St. Urban“) zugeordnet. Die Vorschau zeigt die Anzahl der Punkte.
 
 **Voraussetzungen:** Für die Gemeindeauswahl muss die Geo-Datenbank verfügbar sein. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
@@ -1526,7 +1526,7 @@ Bedienelemente:
 | Gemeinde suchen | Filtert die Gemeindeliste. | – |
 | Auswahl leeren | Hebt die Auswahl aller Gemeinden auf. | – |
 | Gemeinde | Gemeinde zum Wettergebiet hinzufügen/entfernen. | – |
-| Rand um die Gemeinden | Zusätzlicher Rand für Raster und Einzugsgebiete. | Bereich: laut Anzeige, km |
+| Rand um die Gemeinden | So weit reicht das Wetter-Raster über die Grenzen der gewählten Gemeinden hinaus (0 = genau die Gemeinden). Gilt auch für die Einzugsgebiete. | Bereich: laut Anzeige, km |
 | Koordinate | Grenze des Rechtecks in Dezimalgrad. | – |
 | Rasterweite | Abstand der Wetter-Rasterpunkte. Kleinere Werte = mehr Punkte und mehr Abrufe. | Bereich: laut Anzeige, km |
 | Auf Standard zurücksetzen | Setzt das Gebiet auf den Standard zurück. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |

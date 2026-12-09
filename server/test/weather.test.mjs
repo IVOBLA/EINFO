@@ -387,3 +387,55 @@ test("Dienst: Abruf mit simulierter API, Ablage für die KI", async (t) => {
   assert.equal(ai3.ai.enabled, false);
   assert.equal(ai3.disabled, true);
 });
+
+test("Gemeindeauswahl: „Sankt Urban“ (Gemeindeliste) passt zu „St. Urban“ (GeoSphere-Warnung)", async () => {
+  const { gemeindeNameKey, matchesGemeindenFilter } = await import("../services/weather/weatherAreas.js");
+  assert.equal(gemeindeNameKey("Sankt Urban"), gemeindeNameKey("St. Urban"));
+  assert.equal(gemeindeNameKey("St.Veit an der Glan"), gemeindeNameKey("Sankt Veit an der Glan"));
+  assert.equal(gemeindeNameKey("Steindorf am Ossiacher See"), "steindorf am ossiacher see", "„St“ am Wortanfang bleibt");
+  const filter = ["Feldkirchen in Kärnten", "Sankt Urban"];
+  assert.equal(matchesGemeindenFilter(filter, "St. Urban"), true);
+  assert.equal(matchesGemeindenFilter(filter, null, "Sankt Urban"), true, "Name des Abfragepunkts genügt");
+  assert.equal(matchesGemeindenFilter(filter, "Moosburg", "Moosburg"), false);
+  assert.equal(matchesGemeindenFilter([], "Irgendwo"), true, "leere Auswahl = alle");
+});
+
+test("Raster auf Gemeinden zuschneiden: nur gewählte Zellen, neu durchnummeriert", async () => {
+  const { makeGrid, subsetGrid } = await import("../services/weather/weatherGrid.js");
+  const grid = makeGrid([13.9, 46.7, 14.1, 46.8], 2);
+  const sub = subsetGrid(grid, [0, 3, 5]);
+  assert.equal(sub.points.length, 3);
+  assert.deepEqual(sub.points.map((p) => p.id), [0, 1, 2]);
+  assert.deepEqual(sub.points.map((p) => [p.lat, p.lon]), [0, 3, 5].map((i) => [grid.points[i].lat, grid.points[i].lon]));
+  assert.equal(sub.dLat, grid.dLat);
+  assert.equal(subsetGrid(grid, null), grid, "ohne PostGIS bleibt das Rechteck");
+});
+
+// Mit echter PostGIS-Datenbank (nur wenn WEATHER_TEST_PG gesetzt ist, z. B. postgres://postgres@localhost:55432/postgres)
+test("Raster-Zuschnitt in PostGIS: Zellen über den gewählten Gemeinden + Rand", { skip: !process.env.WEATHER_TEST_PG && "WEATHER_TEST_PG nicht gesetzt" }, async () => {
+  const pg = (await import("pg")).default;
+  const pool = new pg.Pool({ connectionString: process.env.WEATHER_TEST_PG });
+  try {
+    await pool.query(`CREATE EXTENSION IF NOT EXISTS postgis; CREATE SCHEMA IF NOT EXISTS einfo;
+      DROP TABLE IF EXISTS einfo.municipalities; CREATE TABLE einfo.municipalities(name text, geom geometry(MultiPolygon,4326));
+      INSERT INTO einfo.municipalities VALUES
+        ('Sankt Urban', ST_Multi(ST_MakeEnvelope(14.00,46.70,14.05,46.75,4326))),
+        ('Moosburg', ST_Multi(ST_MakeEnvelope(14.10,46.60,14.20,46.70,4326)));`);
+    const { gridIndicesInMunicipalities } = await import("../services/weather/weatherAreas.js");
+    const { makeGrid } = await import("../services/weather/weatherGrid.js");
+    const grid = makeGrid([13.95, 46.65, 14.25, 46.80], 2);
+    const inside = (i, m = 0) => {
+      const p = grid.points[i], dx = m / (111.32 * Math.cos((46.725 * Math.PI) / 180)), dy = m / 111.32;
+      return p.lon + grid.dLon / 2 >= 14.0 - dx && p.lon - grid.dLon / 2 <= 14.05 + dx && p.lat + grid.dLat / 2 >= 46.70 - dy && p.lat - grid.dLat / 2 <= 46.75 + dy;
+    };
+    const keep0 = await gridIndicesInMunicipalities(grid, ["Sankt Urban"], 0, { pool });
+    assert.ok(keep0.length > 0 && keep0.length < grid.points.length / 3, `${keep0.length} von ${grid.points.length}`);
+    for (const i of keep0) assert.ok(inside(i, 0.01), `Zelle ${i} berührt St. Urban`);
+    for (let i = 0; i < grid.points.length; i++) if (inside(i, -0.01)) assert.ok(keep0.includes(i), `Zelle ${i} fehlt`);
+    const keep3 = await gridIndicesInMunicipalities(grid, ["Sankt Urban"], 3, { pool });
+    assert.ok(keep3.length > keep0.length, "Rand vergrößert das Gebiet");
+    assert.equal(await gridIndicesInMunicipalities(grid, [], 0, { pool }), null);
+  } finally {
+    await pool.end();
+  }
+});
