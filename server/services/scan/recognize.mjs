@@ -121,6 +121,45 @@ function countInk(img) {
   return { dark, ratio: m.length ? dark / m.length : 0 };
 }
 
+// Bei älteren Layouts ohne Textgrenze: ausschließlich einen klar getrennten, oben
+// beginnenden Druckblock abgrenzen. Kein Raten bei mehrdeutigem Zeilenabstand.
+export function legacyInformationBottom(inner) {
+  const mask = inkMask(inner);
+  const rows = [];
+  for (let y = 0; y < inner.h; y++) {
+    let n = 0;
+    for (let x = 0; x < inner.w; x++) n += mask[y * inner.w + x];
+    if (n >= 3 && n < inner.w * 0.55) rows.push(y);
+  }
+  if (!rows.length || rows[0] > 12 * CROP_SCALE) return null;
+  const minGap = 12 * CROP_SCALE;
+  for (let i = 1; i < rows.length; i++) {
+    if (rows[i] - rows[i - 1] > minGap) return rows[i - 1] + Math.round(3 * CROP_SCALE);
+  }
+  return null;
+}
+
+// Zusätzlicher Ausschnitt, ohne den gedruckten Kerninhalt an die KI zu geben.
+export function informationAddition(inner, field, legacyAllowed = true) {
+  const { rect: [, y, , h], empty, printedTextBottom } = field;
+  let top = 0;
+  if (!empty) {
+    if (Number.isFinite(printedTextBottom) && printedTextBottom >= y && printedTextBottom <= y + h) {
+      top = Math.max(0, Math.ceil((printedTextBottom - y - TEXT_INSET_CSS + 3) * CROP_SCALE));
+    } else {
+      if (!legacyAllowed) return null;
+      top = legacyInformationBottom(inner);
+      if (top == null) return null;
+    }
+  }
+  if (top >= inner.h) return null;
+  const addition = { w: inner.w, h: inner.h - top, data: inner.data.slice(top * inner.w) };
+  const ink = countInk(addition);
+  if (ink.dark < INK_MIN_PIXELS) return null;
+  return { type: "text", label: "Information/Auftrag – handschriftliche Ergänzung", empty: true,
+    ink: true, ratio: ink.ratio, dark: ink.dark, crop: encodePng(addition) };
+}
+
 /**
  * Ankreuzfeld: das gedruckte Kästchen im Umfeld suchen (Foto/gewölbtes Papier: 1–2 mm Versatz möglich) und den
  * Tintenanteil in seinem Inneren (ohne Rand) liefern.
@@ -212,6 +251,10 @@ export async function recognizeScan(buffer, { loadLayout }) {
     const crop = warpRect(img, H, f.rect, CROP_SCALE);
     const inner = warpRect(img, H, [x + TEXT_INSET_CSS, y + TEXT_INSET_CSS, Math.max(1, w - 2 * TEXT_INSET_CSS), Math.max(1, h - 2 * TEXT_INSET_CSS)], CROP_SCALE);
     const ink = countInk(inner);
+    if (key === "information" && payload.kind === "entry") {
+      const addition = informationAddition(inner, f, layout.legacyInformationSingleBlock !== false);
+      if (addition) fields.informationAddition = addition;
+    }
     fields[key] = {
       type: "text", label: def.label, empty: !!f.empty,
       ink: ink.dark >= INK_MIN_PIXELS, ratio: ink.ratio, dark: ink.dark,

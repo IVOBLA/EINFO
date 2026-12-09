@@ -139,6 +139,7 @@ const FIELD_HINTS = {
   anvon: "Absender oder Empfänger, z. B. eine Feuerwehr, Behörde, Person oder Stabsstelle.",
   kanal: "Übermittlungskanal, z. B. Funk, Telefon, E-Mail, Bote, mit Kanal- oder Rufnummer.",
   information: "Ein handschriftlicher Meldungstext. Lies alle Zeilen in Reihenfolge, erhalte Nummerierung und Zeilenumbrüche, auch bei Schreibschrift.",
+  informationAddition: "Nur die handschriftliche Ergänzung unter dem gedruckten Meldungstext. Lies alle Zeilen in Reihenfolge und erhalte die Zeilenumbrüche.",
   rueckmeldung1: "Eine kurze Rückmeldung zu einer Meldung.",
   ergehtAnText: "Ein externer Empfänger (Organisation oder Person).",
 };
@@ -276,7 +277,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     const primary = prepareImageForAi(args.png);
     const second = () => prepareImageForAi(args.png, AI_MAX_IMAGE_PX, true);
     const ask = (png, strategy) => transcribeField({ ...args, png, strategy, deadline });
-    const longText = args.key === "information" || args.key === "rueckmeldung1";
+    const longText = ["information", "informationAddition", "rueckmeldung1"].includes(args.key);
     const primaryBands = longText ? informationLineBands(primary) : { lines: [] };
     const complete = (result, lines) => result.outcome === "read" &&
       !result.text.includes("[?]") &&

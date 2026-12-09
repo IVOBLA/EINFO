@@ -687,6 +687,17 @@ export default function ProtokollPage({
   }, [scanItem?.ai?.suggestions, scanApplied]);
 
   const applyScanSuggestion = (key, text) => {
+    if (key === "informationAddition" && scanItem?.prefill?.kind === "entry") {
+      // Kein Überschreiben des unveränderlichen Meldungstexts (oder einer bestehenden Rückmeldung).
+      const addition = String(text).trim().replace(/\r?\n+/g, " · ");
+      if (!addition) return;
+      setForm((prev) => {
+        const current = String(prev.rueckmeldung1 || "");
+        if (current === addition || current.endsWith(" · " + addition)) return prev;
+        return { ...prev, rueckmeldung1: [current.trim(), addition].filter(Boolean).join(" · ") };
+      });
+      return;
+    }
     if (key === "zu") { setZu(text); return; }
     if (!SCAN_FORM_FIELDS.has(key)) return;
     setForm((prev) => withScanField(prev, key, text));

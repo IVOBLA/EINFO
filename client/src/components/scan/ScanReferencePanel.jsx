@@ -59,7 +59,7 @@ export default function ScanReferencePanel({ item, applied = [], aiFilled = [], 
                     {s?.text && (
                       <div className="mt-1 flex items-start gap-2 text-xs">
                         <span className="flex-1 text-gray-800 whitespace-pre-wrap"><span className="text-gray-500">{s.error ? "Teilvorschlag: " : "KI-Vorschlag: "}</span>{s.text}</span>
-                        {onUseSuggestion && <button type="button" className="px-2 py-0.5 border rounded hover:bg-gray-50" onClick={() => onUseSuggestion(key, s.text)}>Übernehmen</button>}
+                        {onUseSuggestion && <button type="button" className="px-2 py-0.5 border rounded hover:bg-gray-50" onClick={() => onUseSuggestion(key, s.text)}>{key === "informationAddition" ? "Als Rückmeldung 1 übernehmen" : "Übernehmen"}</button>}
                       </div>
                     )}
                   </div>

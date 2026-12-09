@@ -19,6 +19,11 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Meldezettel-Scan: Handschriftliche Ergänzung auf gedruckter Meldung
+
+- Handschrift unter dem gedruckten Meldungstext im Feld Information/Auftrag auch beim erneuten Scan erkennen und separat zur Prüfung anbieten. Kerninhalt bleibt gesperrt; bewusste Übernahme als Rückmeldung 1 hängt Text an, ohne vorhandene Inhalte zu überschreiben.
+- Bei neuen Ausdrucken wird die Drucktextgrenze gespeichert. Ältere Ausdrucke mit eindeutig getrenntem Druckblock können weiterhin ausgewertet werden; bei Mehrdeutigkeit die ganze Seite prüfen.
+
 ### Meldezettel-Scan: Handschrifterkennung (09.12.2026, PR #989)
 
 - Alle beschriebenen Felder lesen; leere, unleserliche, ungültige oder abgeschnittene Modellantworten nicht als Erfolg behandeln. Erneut mit empfindlicherer Kontrastaufbereitung versuchen; mehrzeilige Meldungstexte bei eindeutig erkennbaren Zeilengrenzen zusätzlich einzeln lesen.
@@ -132,7 +137,7 @@ Datenmodell).
   Meldestelle: Scan am Netzwerkscanner oder Bild hochladen, Ausrichtung über die Passmarken, Ankreuzfelder werden
   ausgewertet, beschriebene Felder als Ausschnitt angezeigt. Übernahme ausschließlich über das normale
   Protokollformular; danach Ablage in der Dateiablage („Meldezettel-Scans“). Bei gedruckten Meldungen nur
-  Ergänzungen in beim Druck leeren Feldern. Config v36 (Modul `scanner`).
+  Ergänzungen in beim Druck leeren Feldern sowie Handschrift unter dem Meldungstext (als Rückmeldung). Config v36 (Modul `scanner`).
 - **Umsetzung (mit KI):** neue KI-Aufgabe „Scan“ (Vision-Modell, Ollama-Server je Aufgabe wählbar). Ist „Handschrift
   mit KI“ eingeschaltet, werden die Ausschnitte im Hintergrund einzeln gelesen (ein Zettel nach dem anderen) und
   leere Felder als Vorschlag vorbefüllt; Übernahme weiterhin nur über „Speichern“.

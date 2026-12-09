@@ -142,6 +142,45 @@ test("Vorschlag Fall B: nur Ergänzungen, nichts wird überschrieben", () => {
   assert.ok(changed.warnings.some((w) => /nach dem Druck geändert/.test(w)));
 });
 
+test("Meldungsergänzung: nur der separate Ausschnitt wird zur KI weitergereicht", () => {
+  const recognition = { payload: { kind: "entry", nr: 1 }, fields: {
+    information: { type: "text", empty: false, ink: true },
+    informationAddition: { type: "text", empty: true, ink: true, label: "Ergänzung" },
+  } };
+  const entry = { information: "Gedruckter Text", rueckmeldung1: "Vorhandene Rückmeldung" };
+  const result = buildScanPrefill(recognition, entry);
+  assert.deepEqual(result.handwritten, ["informationAddition"]);
+  assert.ok(result.warnings.some(w => w.includes("Rückmeldung 1")));
+  assert.equal(result.prefill.information, undefined);
+  assert.equal(entry.information, "Gedruckter Text");
+  assert.equal(entry.rueckmeldung1, "Vorhandene Rückmeldung");
+});
+
+test("Drucktext und Handschrift: gemessene Grenze und ältere Ausdrucke", async () => {
+  const { informationAddition, CROP_SCALE } = await import("../services/scan/recognize.mjs");
+  const { decodeImage } = await import("../services/scan/imageOps.mjs");
+  const w = 500, h = 500, data = new Uint8Array(w*h).fill(230);
+  const stroke = (top, left, width, height, gray) => {
+    for (let y = top; y < top + height; y++) for (let x = left; x < left + width; x += 5) data[y*w+x] = gray;
+  };
+  // Vier kurze Druckzeilen oben, mit normalem Zeilenabstand.
+  for (let i=0; i<4; i++) stroke(4+i*31, 10, 250, 22, 30);
+  const field = { rect: [0, 100, w/CROP_SCALE+10, h/CROP_SCALE+10], empty: false };
+  const measured = { ...field, printedTextBottom: 100+5+119/CROP_SCALE };
+  assert.equal(informationAddition({w,h,data}, field), null);
+  assert.equal(informationAddition({w,h,data}, measured), null);
+  // Drei neue, hellere Zeilen mit Abstand vom Drucktext.
+  for (let i=0; i<3; i++) stroke(180+i*80, 20, 200, 30, 165);
+  for (const f of [field, measured]) {
+    const addition = informationAddition({w,h,data}, f);
+    assert.ok(addition?.ink);
+    const crop = decodeImage(addition.crop);
+    assert.ok(crop.data.some(v => v === 165));
+    assert.ok(!crop.data.some(v => v === 30), "Drucktext wird nie an Scan-KI übergeben");
+  }
+  assert.equal(informationAddition({w,h,data}, field, false), null, "mehrdeutiger alter Druckblock");
+});
+
 test("Scan-Eingang: Ablage, Bildnamen, Bereinigung nach Arbeitsbereich", async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), "einfo-scan-inbox-"));
   try {
