@@ -361,6 +361,9 @@ Druckanzahl):
 **Wichtig:** Bestätigungspflichtige ausgehende Meldungen kann die Meldestelle erst nach der Bestätigung (digital oder
 manuell beim Erledigen) drucken.
 
+**Firefox:** Die Druck-PDF öffnet sich in einem neuen Tab; dort mit dem Druck-Symbol oder Strg+P drucken. Erscheint
+der Tab nicht, Pop-ups für ESAS erlauben. Chrome und Edge öffnen den Druckdialog direkt.
+
 Ist im Adminpanel der Druck mit Passmarken eingeschaltet, tragen die Blätter vier schwarze Quadrate, gedruckte
 Meldungen zusätzlich einen QR-Code (für das Einscannen, siehe „Meldezettel einscannen“). Das Formular bleibt gleich groß.
 

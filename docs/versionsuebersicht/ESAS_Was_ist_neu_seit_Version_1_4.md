@@ -126,6 +126,8 @@ praktischer Auswirkung.
   Blattaufbau bleibt unverändert.
 * *Behoben:* Das Drucken eines leeren Meldeformulars funktioniert wieder – auch direkt im Adminpanel, ohne
   Protokolleintrag.
+* *Behoben:* In Firefox blieb der Druck bei „Vorschau wird vorbereitet“ hängen; die Druck-PDF öffnet sich dort
+  jetzt in einem neuen Tab.
 * Direkt von einer Stabsstelle per E-Mail kommunizierte Meldungen tragen „Durch <Stelle> direkt kommuniziert“
   (mit Datum/Uhrzeit) statt einer LtStb-Bestätigung.
 

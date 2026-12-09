@@ -90,7 +90,7 @@ Diese Elemente gibt es in allen Bereichen des Adminpanels.
 | Navigation ein-/ausklappen | Blendet die linke Navigationsleiste auf schmale Symbole ein oder wieder aus. Mehr Platz für breite Tabellen. | Im Betrieb: Nur Darstellung, der Zustand wird im Browser gemerkt |
 | Bereich wählen | Öffnet einen der neun Bereiche des Adminpanels und zeigt dessen Abschnitte. Bei ungespeicherten Änderungen im aktuellen Bereich fragt ESAS vor dem Wechsel nach. | Im Betrieb: Der zuletzt geöffnete Bereich wird im Browser gemerkt |
 | Zum Abschnitt springen | Springt zum gewählten Abschnitt des Bereichs und klappt ihn auf. | – |
-| Leeres Meldungsformular drucken | Erzeugt ein leeres Protokoll-/Meldungsformular als PDF zum Ausdrucken, z. B. als Reserve bei Ausfall eines Arbeitsplatzes. | Im Betrieb: Ändert keine Daten |
+| Leeres Meldungsformular drucken | Erzeugt ein leeres Protokoll-/Meldungsformular als PDF zum Ausdrucken, z. B. als Reserve bei Ausfall eines Arbeitsplatzes. In Firefox öffnet sich die PDF in einem neuen Tab und wird dort gedruckt; Chrome/Edge öffnen den Druckdialog direkt. | Im Betrieb: Ändert keine Daten |
 | Alle aufklappen | Klappt alle Abschnitte des geöffneten Bereichs auf. Beim nächsten Öffnen eines Bereichs sind die Abschnitte wieder eingeklappt. | – |
 | Alle einklappen | Klappt alle Abschnitte des Bereichs ein. Ungespeicherte Entwürfe bleiben erhalten. | – |
 | Abschnitt auf-/zuklappen | Öffnet oder schließt den Abschnitt. Beim Überfahren der eingeklappten Kopfzeile wird die Kurzbeschreibung angezeigt. | Im Betrieb: Eingeklappte Abschnitte bleiben aktiv; ungespeicherte Änderungen gehen nicht verloren |
