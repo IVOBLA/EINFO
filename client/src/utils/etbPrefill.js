@@ -23,9 +23,11 @@ export function protocolEventTime(datum, zeit) {
 export function protocolEtbPrefill(form = {}) {
   const richtung = form?.uebermittlungsart?.richtung;
   const direction = richtung === "ein" || richtung === "aus" ? richtung : "intern";
+  // „Von“ ist immer der Absender. Empfänger einer ausgehenden Meldung ist der externe Empfänger
+  // (ältere Einträge: „An: …“ im Feld Von/An). „ergeht an“ ist die interne Verteilung, kein Empfänger.
   const partner = text(form?.anvon?.name);
-  const recipients = Array.isArray(form?.ergehtAn) ? form.ergehtAn.filter(Boolean).join(", ") : "";
-  const address = direction === "ein" ? partner : direction === "aus" ? (partner || recipients) : "";
+  const legacyRecipient = form?.anvon?.richtung === "an" ? partner : "";
+  const address = direction === "ein" ? partner : direction === "aus" ? (text(form?.ergehtAnText) || legacyRecipient) : "";
   const betreff = text(form?.betreff), information = text(form?.information);
   return {
     direction,

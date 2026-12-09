@@ -15,9 +15,11 @@ test("Meldung: Betreff + Information, Richtung, Absender, Ereigniszeit", () => {
   assert.deepEqual([p.eventTime.getMonth(), p.eventTime.getDate(), p.eventTime.getHours(), p.eventTime.getMinutes()], [11, 9, 9, 49]);
 });
 
-test("Meldung: Ausgang mit Empfänger, sonst ergeht an; Intern ohne Adresse", () => {
-  assert.equal(protocolEtbPrefill({ uebermittlungsart: { richtung: "aus" }, anvon: { name: "BH Feldkirchen" }, information: "x" }).address, "BH Feldkirchen");
-  assert.equal(protocolEtbPrefill({ uebermittlungsart: { richtung: "aus" }, anvon: { name: "" }, ergehtAn: ["S2", "S4"], information: "x" }).address, "S2, S4");
+test("Meldung: Ausgang → externer Empfänger, nie der Absender; Intern ohne Adresse", () => {
+  const aus = { uebermittlungsart: { richtung: "aus" }, anvon: { richtung: "von", name: "S3" }, ergehtAn: ["S2", "S4"], information: "x" };
+  assert.equal(protocolEtbPrefill({ ...aus, ergehtAnText: "BH Feldkirchen" }).address, "BH Feldkirchen");
+  assert.equal(protocolEtbPrefill(aus).address, "", "ohne externen Empfänger leer (Absender S3 ist kein Empfänger)");
+  assert.equal(protocolEtbPrefill({ ...aus, anvon: { richtung: "an", name: "Bürgermeister" } }).address, "Bürgermeister", "ältere „An: …“-Einträge");
   const intern = protocolEtbPrefill({ uebermittlungsart: { richtung: "intern" }, anvon: { name: "S2" }, information: "x", betreff: "x" });
   assert.deepEqual([intern.direction, intern.address, intern.information], ["intern", "", "x"], "gleicher Betreff/Text nur einmal");
   assert.equal(protocolEtbPrefill({}).direction, "intern");

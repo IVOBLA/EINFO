@@ -72,7 +72,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Protokolle.md": {
-    "sourceSha256": "73ef36c888ebd332256855236b3ac3c1f4c0139291f01b1d37699db716e85221",
+    "sourceSha256": "e7ae5f1b959e38e239b734416ebee3cf4f39d1540b091061754d806020440eb3",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [

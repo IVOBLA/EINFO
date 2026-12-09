@@ -107,7 +107,7 @@ vorbefüllt ist:
 
 | Quelle | Übernommen wird |
 |---|---|
-| Meldung | Richtung (Eingang/Ausgang/Intern), Absender bzw. Empfänger, Betreff und Information als ETB-Information, Datum und Uhrzeit der Meldung als Ereigniszeit |
+| Meldung | Richtung (Eingang/Ausgang/Intern), bei Eingang der Absender („Von“), bei Ausgang der externe Empfänger, Betreff und Information als ETB-Information, Datum und Uhrzeit der Meldung als Ereigniszeit |
 | Einsatzstelle | Typ, Titel und Adresse als ETB-Information, Notiz als Anmerkung |
 
 Alle Angaben lassen sich vor dem Speichern ändern. Übernommen wird der Stand, der im Formular angezeigt wird. Nach dem
