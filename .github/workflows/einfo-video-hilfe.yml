@@ -1,0 +1,99 @@
+name: EINFO Videohilfe – Produktion
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/einfo-video-hilfe.yml'
+      - 'e2e/playwright.video-hilfe.config.mjs'
+      - 'e2e/video-hilfe/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  videos:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [1, 2, 3, 4, 5]
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_CI_CONTACTS_DB: "1"
+      E2E_CORE_SQL: "1"
+      E2E_PERF_FIXTURE: "0"
+      E2E_NO_SERVER: "0"
+      E2E_REUSE: "0"
+      EINFO_AI_ENABLED: "0"
+      BACKUP_AUTO: "off"
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix e2e --no-audit --no-fund
+      - run: cd e2e && npx playwright install --with-deps chrome ffmpeg
+      - name: Install video encoder and PostgreSQL client
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ffmpeg espeak-ng postgresql-client-16
+          echo "EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
+          echo "PUPPETEER_EXECUTABLE_PATH=$(command -v google-chrome || command -v google-chrome-stable)" >> "$GITHUB_ENV"
+      - name: Record actual operative UI on isolated test server
+        run: |
+          cd e2e
+          case "${{ matrix.group }}" in
+            1) pattern='0[123] –' ;;
+            2) pattern='0[456] –' ;;
+            3) pattern='0[789] –' ;;
+            4) pattern='1[012] –' ;;
+            5) pattern='1[345] –' ;;
+          esac
+          npx playwright test -c playwright.video-hilfe.config.mjs --grep "$pattern"
+      - name: Render video chapters with German narration and subtitles
+        if: always()
+        run: |
+          python3 e2e/video-hilfe/render.py e2e/test-results/video-hilfe video-hilfe --partial
+          git rev-parse HEAD > video-hilfe/commit.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: videohilfe-arbeitsstand-${{ matrix.group }}
+          path: video-hilfe/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Check completeness
+        run: test "$(find video-hilfe -name '*.mp4' -type f | wc -l)" = 3
+  zusammenfassen:
+    if: always()
+    needs: videos
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: videohilfe-arbeitsstand-*
+          path: videohilfe
+          merge-multiple: true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: videohilfe-gesamt
+          path: videohilfe/
+          if-no-files-found: error
+          retention-days: 14
+      - name: Vollständigkeit
+        run: test "$(find videohilfe -name '*.mp4' -type f | wc -l)" = 15

@@ -19,6 +19,11 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Videohilfe für den operativen Anwenderbetrieb
+
+- **Vorgabe:** Themenbezogene Hilfevideos in der aktuellen ESAS/EINFO-Oberfläche, deutsche Sprecherstimme und Untertitel, als eigenständige lokal abspielbare MP4-Dateien mit WebVTT-Untertiteln, außerhalb der Anwendung. Keine Integration in EINFO/ESAS (keine Änderung der Oberfläche oder PDF-Hilfen). Ausschließlich Anwenderbetrieb; kein Adminpanel, keine Installation, Konfiguration, Datensicherung oder Wiederherstellung.
+- **Umsetzungsstand:** [Produktions- und Abnahmeplan](video-hilfe/README.md); Aufnahmen in separater isolierter Testumgebung; Ablage ausschließlich in docs/video-hilfe/videos. Veröffentlichung erst nach vollständiger fachlicher und medialer Abnahme.
+
 ### Meldezettel-Scan: Handschriftliche Ergänzung auf gedruckter Meldung
 
 - Handschrift unter dem gedruckten Meldungstext im Feld Information/Auftrag auch beim erneuten Scan erkennen und separat zur Prüfung anbieten. Beim erneuten Scan vorhandenen Drucktext abgleichen; nur neue Handschrift im ursprünglichen Feld Information/Auftrag anhängen, nach Prüfung des Vorschlags; Korrektur oder manuelles Abtippen ausschließlich im Originalfeld, kein zusätzliches Eingabefeld. Rückmeldung 1 unverändert lassen. Normale Kernfeldsperre bleibt bestehen; Ausnahme nur bei geprüftem Scan-Bezug, identischer Meldungs-ID und unverändertem bisherigen Text. Beim Druck und in der Meldung leere Von-/Kanal-Felder dürfen direkt ergänzt werden. Übereinstimmende vollständig erkannte Feldwerte nicht nochmals vorschlagen; Abweichungen und unsichere Vorschläge weiterhin anzeigen. Empfänger und Erledigt-Häkchen erst nach Laden unter Bearbeitungssperre übernehmen, bestehende Empfänger bewahren; auch bei verzögertem Laden und Speichern müssen alle gesetzten Häkchen erhalten bleiben. Der Hinweis entspricht dem tatsächlichen Formularstand.

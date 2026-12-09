@@ -1,0 +1,16 @@
+WEBVTT
+
+00:00:00.427 --> 00:00:13.745
+Das ist ein simuliertes Scan-Ergebnis, keine Live-Erkennung. Im Scan-Eingang können JPEG-, PNG- und PDF-Dateien hochgeladen oder Meldezettel am eingerichteten Scanner eingelesen werden.
+
+00:00:14.336 --> 00:00:25.497
+Ein Leerformular wird als neuer Eintrag angeboten. Ein bereits gedruckter Meldezettel wird seiner bestehenden Meldung zugeordnet. Öffnen Sie den gewünschten Scan.
+
+00:00:25.552 --> 00:00:35.080
+Eindeutige Werte werden vorbefüllt. Unsichere Teilvorschläge bleiben sichtbar. Die Protokollnummer ist niemals ein Handschrift-Vorschlag.
+
+00:00:35.544 --> 00:00:48.063
+Vergleichen Sie den Text mit dem Original. Übernehmen fügt den Teilvorschlag in das Originalfeld ein und blendet ihn aus. Sie können den Text direkt im Formular korrigieren.
+
+00:00:48.149 --> 00:01:00.659
+Erst Speichern erzeugt den Protokolleintrag. Bei einem erneut gescannten Ausdruck wird nur die geprüfte Ergänzung übernommen. Da diese Aufnahme simuliert ist, speichern wir hier nicht.
