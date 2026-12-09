@@ -205,6 +205,8 @@ export function createOperationalScenarios({transaction}){
     if(typeof fn!=="function")throw new TypeError("Domain transaction callback required");
     return transaction(async client=>{
       const current=await state(client," FOR SHARE");
+      // Preserve the established invalid-generation response outside demo mode.
+      if(mode==="active"&&generation===null&&!demoModeActive(current))generationId(generation);
       const active=operationalEtbAllowed(current)&&current.generation===generation;
       const normal=mode!=="active"&&!current.active&&current.status==="planned"&&generation===null&&current.generation===null;
       const ended=current.scenario_id===id&&current.status==="ended"&&!current.active&&current.generation===generation;

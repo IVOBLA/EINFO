@@ -56,7 +56,7 @@ for(const status of ["planned","ended"]){
     assert.equal(f.writes.length,1);
     assert.equal((await etb.list()).writable,false);
     await assert.rejects(etb.add({...body,requestId:randomUUID()},user,scope),{status:409});
-    await assert.rejects(lifecycle.withActive(scope,()=>{}),{status:409});
+    await assert.rejects(lifecycle.withActive(scope,()=>{}),{status:status==="planned"?400:409});
     await lifecycle.withBoard(scope,()=>{});
   });
 }
