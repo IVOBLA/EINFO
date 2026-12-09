@@ -1,34 +1,28 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:16.180
-In diesem Film kommt die Meldung von außerhalb. Die Meldestelle erfasst sie als Eingang. Der Leiter arbeitet ohne Computer und erhält ein Erstblatt. Er ergänzt es auf Papier und bringt es zur Meldestelle zurück. Eine Eingangsmeldung ist nicht aufgrund ihrer Richtung bestätigungspflichtig.
+00:00:03.600 --> 00:00:07.385
+Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang.
 
-00:00:21.008 --> 00:00:24.345
-Übung: Die Meldestelle erfasst eine eingehende Information.
+00:00:07.800 --> 00:00:13.395
+Absender, Kanal und vollständigen Meldungstext eintragen. Prüfen Sie Datum und Uhrzeit.
 
-00:00:26.204 --> 00:00:32.356
-Mit + Eintrag anlegen öffnen Sie das Meldeformular. Die Protokollnummer vergibt ESAS beim Speichern.
+00:00:13.800 --> 00:00:16.621
+Unter Ergeht an die zuständigen Sachgebiete auswählen.
 
-00:00:34.838 --> 00:00:39.319
-Info, Von, Kanal und Richtung Eingang erfassen; Datum und Zeit prüfen.
+00:00:17.040 --> 00:00:21.404
+Mit Speichern wird die Meldung gespeichert. ESAS vergibt die laufende Protokollnummer.
 
-00:00:41.503 --> 00:00:46.506
-Unter Information/Auftrag die Meldung kurz, eindeutig und vollständig eintragen.
+00:00:21.800 --> 00:00:29.972
+Eine berechtigte Stabsstelle kann den gespeicherten Eintrag mit Drucken, eine Kopie, als Papierformular für den Leiter ausgeben. Das ist noch kein Abschluss.
 
-00:00:47.987 --> 00:00:52.329
-Unter ergeht an die zuständigen Sachgebiete S2 und S4 auswählen.
+00:00:33.960 --> 00:00:38.674
+Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags.
 
-00:00:54.336 --> 00:00:59.165
-Meldung speichern. In der Meldungsübersicht wird der Eintrag mit seiner Nummer angezeigt.
+00:00:39.080 --> 00:00:43.642
+Nur die Meldestelle wählt Erledigt. Der Eintrag wird gespeichert und abgeschlossen.
 
-00:01:00.779 --> 00:01:05.759
-Der Leiter bestätigt auf Papier. Das abgezeichnete Blatt gelangt wieder zur Meldestelle.
+00:00:44.040 --> 00:00:51.886
+Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.
 
-00:01:06.219 --> 00:01:15.262
-Die Meldestelle übernimmt die Ergänzungen in den bestehenden Eintrag, kontrolliert Ergeht an und schließt mit Erledigt ab. Die Blattverteilung erfolgt wie im internen Meldeweg.
-
-00:01:15.659 --> 00:01:34.520
-Kontrollieren Sie die internen Empfänger unter ergeht an. Nur die Meldestelle wählt Erledigt. Die Meldung wird endgültig gesperrt und der Mehrkopiendruck ausgelöst. Bei automatischer Druckanzahl wird je Empfänger ein Blatt und zusätzlich ein Archivexemplar gedruckt. Bei fixer Druckanzahl gilt die eingestellte Anzahl. Verteilen Sie die Empfängerblätter.
-
-00:01:34.979 --> 00:01:39.983
-Die Meldestelle verteilt die fertigen Meldezettel persönlich an die ausgewählten Stabsstellen.
+00:00:52.280 --> 00:00:57.360
+Die Meldestelle verteilt die fertigen Meldezettel an die vorgesehenen Stabsstellen.

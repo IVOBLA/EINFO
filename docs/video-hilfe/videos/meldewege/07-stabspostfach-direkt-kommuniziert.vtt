@@ -1,10 +1,19 @@
 WEBVTT
 
-00:00:03.600 --> 00:00:21.802
-Eine Ausnahme besteht für E-Mails, die eine Stabsstelle aus ihrem eigenen Postfach versendet und dabei ins Protokoll übernimmt. ESAS vermerkt, durch welche Rolle die Meldung direkt kommuniziert wurde. In diesem Sonderfall ist keine Bestätigung durch den Leiter des Stabes notwendig. Die Meldestelle kann die Meldung regulär erledigen.
+00:00:03.600 --> 00:00:10.159
+Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. Dies ist ein isoliertes Testpostfach.
 
-00:00:29.480 --> 00:00:48.341
-Kontrollieren Sie die internen Empfänger unter ergeht an. Nur die Meldestelle wählt Erledigt. Die Meldung wird endgültig gesperrt und der Mehrkopiendruck ausgelöst. Bei automatischer Druckanzahl wird je Empfänger ein Blatt und zusätzlich ein Archivexemplar gedruckt. Bei fixer Druckanzahl gilt die eingestellte Anzahl. Verteilen Sie die Empfängerblätter.
+00:00:10.560 --> 00:00:18.348
+Empfänger, Betreff und Meldungstext ausfüllen. Aktivieren Sie Ins Protokoll, Ausgang. ESAS zeigt den Hinweis direkt kommuniziert.
 
-00:00:48.800 --> 00:00:53.804
-Die Meldestelle verteilt die fertigen Meldezettel persönlich an die ausgewählten Stabsstellen.
+00:00:22.360 --> 00:00:30.173
+Senden überträgt die Nachricht an den lokalen Test-Mailserver und legt gleichzeitig den Protokollausgang an. Keine reale E-Mail wird versendet.
+
+00:00:30.560 --> 00:00:34.740
+Der Vermerk direkt kommuniziert ersetzt die LtStb-Bestätigung.
+
+00:00:35.120 --> 00:00:39.879
+Nur die Meldestelle wählt Erledigt. Der Eintrag wird gespeichert und abgeschlossen.
+
+00:00:40.280 --> 00:00:48.277
+Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.

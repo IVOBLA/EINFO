@@ -1,25 +1,37 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:19.443
-Jede Meldung, die eine andere Stabsstelle als die Meldestelle erstellt, ist ein Meldungsausgang. Wählen Sie Richtung Ausgang, nicht Intern. Die eigene Rolle ist bei Von vorbelegt. Erfassen Sie Typ, Kanal, Meldungstext und unter sonstiger Empfänger den externen Adressaten. Wählen Sie bei Bedarf zusätzlich interne Verteiler und speichern Sie.
+00:00:03.600 --> 00:00:08.047
+Eine andere Stabsstelle erfasst ihre Meldung immer als Ausgang, nicht als Intern.
 
-00:00:23.520 --> 00:00:37.427
-Die Stabsstelle öffnet den gespeicherten Meldungsausgang und wählt Drucken, eine Kopie. Sie bestätigt die Sicherheitsabfrage, holt den Ausdruck und legt ihn dem Leiter zur Abzeichnung vor. Der Einzeldruck ist nicht der endgültige Mehrkopiendruck der Meldestelle.
+00:00:08.440 --> 00:00:13.780
+Absender, Kanal und vollständigen Meldungstext eintragen. Prüfen Sie Datum und Uhrzeit.
 
-00:00:37.880 --> 00:00:49.255
-Der Stabsmitarbeiter erfasst die Meldung. Er steht auf, geht zum Drucker und nimmt den Ausdruck. Der Leiter ergänzt und bestätigt handschriftlich. Der Mitarbeiter bringt das abgezeichnete Blatt zur Meldestelle.
+00:00:14.160 --> 00:00:20.637
+Bei Ausgang ist der sonstige, externe Empfänger ein Pflichtfeld. Interne Empfänger unter Ergeht an zusätzlich auswählen.
 
-00:00:49.720 --> 00:00:56.917
-Die Meldestelle öffnet anhand der Protokollnummer die bereits erfasste Meldung. Legen Sie keinen zweiten Eintrag für denselben Vorgang an.
+00:00:21.040 --> 00:00:25.358
+Mit Speichern wird die Meldung gespeichert. ESAS vergibt die laufende Protokollnummer.
 
-00:00:57.320 --> 00:01:06.561
-Übernehmen Sie die handschriftlichen Ergänzungen in die noch bearbeitbaren Felder, zum Beispiel Rückmeldung, Maßnahmen und Empfänger. Gesperrte Grundfelder bleiben unverändert.
+00:00:25.760 --> 00:00:33.921
+Eine berechtigte Stabsstelle kann den gespeicherten Eintrag mit Drucken, eine Kopie, als Papierformular für den Leiter ausgeben. Das ist noch kein Abschluss.
 
-00:01:06.960 --> 00:01:14.831
-Unter Ergeht an wählen Sie alle Stabsstellen aus, die einen Meldezettel erhalten sollen. Im Beispiel sind S2 und S4 ausgewählt.
+00:00:34.320 --> 00:00:45.660
+Der Stabsmitarbeiter holt den Ausdruck, lässt ihn vom Leiter abzeichnen und bringt das Original zurück zur Meldestelle.
 
-00:01:15.240 --> 00:01:39.037
-Bei einem bestätigungspflichtigen Meldungsausgang darf die Meldestelle vor der Bestätigung bearbeiten, aber nicht drucken. Wählt sie Erledigt ohne digitale Bestätigung, fragt ESAS, ob der Leiter bereits manuell abgezeichnet hat und das Original dem Archiv beiliegt. Nur wenn beides zutrifft, wählen Sie Okay. Andernfalls Abbrechen und die Bestätigung einholen. Danach wird der Eintrag gesperrt und der Mehrkopiendruck ausgelöst.
+00:00:46.160 --> 00:00:52.127
+Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. Der Druckknopf ist ausgegraut.
 
-00:01:39.520 --> 00:01:44.524
-Die Meldestelle verteilt die fertigen Meldezettel persönlich an die ausgewählten Stabsstellen.
+00:00:52.520 --> 00:00:59.705
+Erledigt öffnet den tatsächlichen Bestätigungsdialog. Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. Es wird nichts abgeschlossen.
+
+00:01:00.120 --> 00:01:09.361
+Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie erneut Erledigt und bestätigen mit Ok. Nur dann schließt ESAS die Meldung ab.
+
+00:01:09.760 --> 00:01:17.444
+Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.
+
+00:01:17.840 --> 00:01:22.920
+Die Meldestelle verteilt die fertigen Meldezettel an die vorgesehenen Stabsstellen.
+
+00:01:23.346 --> 00:01:40.028
+Die Meldestelle stellt die tatsächliche Übermittlung der freigegebenen Meldung an den externen Empfänger über den eingetragenen Kanal sicher, hier telefonisch. Der Klick auf Erledigt schließt nur den Protokolleintrag ab und versendet keine Nachricht. Der direkte Versand aus dem Stabspostfach ist ein gesonderter Meldeweg.
