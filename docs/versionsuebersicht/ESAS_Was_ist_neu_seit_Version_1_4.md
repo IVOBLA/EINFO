@@ -61,7 +61,7 @@ praktischer Auswirkung.
 ### Einsatzboard unabhängig vom Stab
 
 * *Geändert:* Einsatzboard, Lagekarte und Fetcher/Import laufen auch nach **Einsatz beenden** weiter. Gesperrt
-  bleiben dann Einsatztagebuch, Geschäftsbuch, Aufgaben und Dateiablage, bis ein Initialsetup oder ein neues
+  bleiben dann Einsatztagebuch, Geschäftsbuch und Dateiablage, bis ein Initialsetup oder ein neues
   **Stab hochfahren** erfolgt. Die Meldung nach Stabsende nennt diesen Weg.
 * *Geändert:* **Board zurücksetzen** (Adminpanel) löscht alle Einsatzdaten des Boards endgültig – wie nach einer
   Neuinstallation. Einsatztagebuch und Geschäftsbuch bleiben erhalten.
@@ -215,6 +215,7 @@ praktischer Auswirkung.
 
 * *Neu:* E-Mail-Postfach je Stabsstelle (Button **@**): Eingang und Gesendet, Lesen, Antworten, neue E-Mail, Suche,
   Löschen. Jede Stelle sieht ihr Postfach, LtStb und LtStbStv sehen alle.
+* *Neu:* Mehrfachauswahl mit Kontrollkästchen, Bereichsauswahl mit Umschalt, Auswahl aufheben, ausgewählte oder sämtliche Nachrichten des aktuellen Ordners nach Sicherheitsabfrage löschen (auch bei aktiver Suche).
 * *Neu:* Empfänger aus **Kontakte**, Editor mit Formatierung, Mailvorlage (Signatur) je Stabsstelle, Textbausteine
   und Spracheingabe.
 * *Neu:* Anhänge vom PC oder aus der Dateiablage (bis 10 Dateien/15 MiB); empfangene Anhänge herunterladen oder in
@@ -239,6 +240,7 @@ praktischer Auswirkung.
 * *Neu:* Dateien per Drag & Drop in einen beschreibbaren Unterordner verschieben; Ordner mit einem Klick bzw.
   Fingertipp öffnen.
 * *Neu:* Ordner `ETB` mit den Anhängen des Einsatztagebuchs (Eigentümer S3).
+* *Neu:* Der Ordner „Meldezettel-Scans“ enthält automatisch abgelegte Scans nach dem Speichern einer Meldung; bei fehlgeschlagener Ablage kann diese im Scan-Eingang ohne doppelte Meldung wiederholt werden.
 * *Geändert:* Nach **Einsatz beenden** ist die Dateiablage bis zum nächsten Stabsbeginn gesperrt.
 
 ## 11. Kontakte

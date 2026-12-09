@@ -171,7 +171,13 @@ gilt beim Schreiben:
 
 ## E-Mails löschen
 
-**Löschen** im Lesebereich entfernt die E-Mail nach einer Rückfrage.
+**Löschen** im Lesebereich entfernt die E-Mail nach einer Rückfrage. Mehrere Nachrichten lassen sich direkt in der Nachrichtenliste auswählen:
+
+* Mit dem Kontrollkästchen neben einer Nachricht wird diese ausgewählt; mit Umschalt (Shift) kann ein zusammenhängender Bereich der sichtbaren Liste ausgewählt werden.
+* **Alle auswählen** markiert alle Nachrichten des gewählten Ordners, auch wenn eine Suche die Anzeige einschränkt. Die Anzeige nennt die Anzahl ausgewählter Nachrichten und die Gesamtzahl.
+* **Auswahl aufheben** entfernt die Auswahl.
+* **Ausgewählte löschen** löscht die markierten Nachrichten nach einer Sicherheitsabfrage.
+* **Alle löschen** löscht nach einer Sicherheitsabfrage sämtliche Nachrichten im gewählten Ordner (Eingang oder Gesendet) des ausgewählten Postfachs, nicht nur die Suchtreffer. Prüfen Sie Rolle, Ordner und Anzahl vor der Bestätigung.
 
 * Empfangene E-Mails werden zusätzlich am Mailserver in den Papierkorb verschoben.
 * Gesendete E-Mails werden nur in ESAS gelöscht.

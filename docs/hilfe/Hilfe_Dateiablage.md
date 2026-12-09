@@ -165,6 +165,10 @@ Den Ordner **ETB** legt ESAS automatisch für die Anhänge des Einsatztagebuchs 
 Schreibrecht, die übrigen Rollen haben standardmäßig keinen Zugriff (Administrator/LtStb sehen alles). Dateinamen
 lauten `ETB-<Nr> - <Originalname>`. Anhänge erfassen Sie im Einsatztagebuch (siehe Hilfe Protokolle).
 
+## Ordner „Meldezettel-Scans“
+
+Nach dem Speichern einer aus dem Scan-Eingang übernommenen Meldung wird der Meldezettel automatisch im Ordner **Meldezettel-Scans** abgelegt. Der Dateiname enthält die Meldungsnummer sowie Datum und Uhrzeit. Der Zugriff richtet sich nach den Ordnerberechtigungen. Kann die Datei nicht abgelegt werden (z. B. fehlende Schreibrechte), bleibt die Seite mit dem Hinweis „Gespeichert als Meldung NR …“ im Scan-Eingang. Dort **Erneut ablegen** wählen, sobald die Ursache behoben ist. Dabei wird kein zweiter Protokolleintrag angelegt.
+
 ## Nach „Einsatz beenden“
 
 Nach dem Stabsende ist die Dateiablage gesperrt: Hochladen, Anlegen, Umbenennen, Verschieben und Löschen werden

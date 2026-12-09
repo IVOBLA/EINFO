@@ -361,3 +361,5 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 
 - 09.12.2026: CPU-intensive Meldezettel-/PDF-Auswertung darf laufende Anfragen anderer Stabsfunktionen nicht blockieren. Scan-Reihenfolge und Formularerkennung bleiben erhalten; parallele CPU-Arbeit wird begrenzt. Bei KI-Folgefragen haben die aktuelle Suchabsicht und die aktuell genannte Objektkategorie Vorrang; ältere Fragen ergänzen fehlenden Kontext.
   GEO-Folgefragen: Bei einer Anzahlfrage den zuletzt gewählten Radius und Bezugspunkt berücksichtigen; eine neu ausdrücklich genannte Suchgrenze ersetzt die ältere. Die Anzahl ist unabhängig von der Anzahl mitgelieferter Vorschauobjekte.
+
+- 09.12.2026: Hilfe-Dokumentation und Versionsübersicht müssen Mehrfach-/Sammellöschung im Postfach, Gemeinde-Wetterraster, Scan-Ablage und aktuelle Scan-Vorschlagsregeln abbilden; Aufgaben bleiben nach Stabsende bearbeitbar.

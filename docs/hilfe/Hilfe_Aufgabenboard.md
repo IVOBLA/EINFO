@@ -194,6 +194,8 @@ den Bereich. Angezeigt werden Name, Größe und Zeitpunkt; jede Datei lässt sic
 
 ## KI-Situationsanalyse
 
+**Hinweis:** KI-Lageanalyse und Handlungsvorschläge sind noch nicht für den operativen Einsatzbetrieb freigegeben.
+
 Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analyse**. Das Panel liefert eine
 Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse fließen auch Wetter- und Pegeldaten ein.
 

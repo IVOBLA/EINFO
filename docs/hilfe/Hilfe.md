@@ -261,6 +261,8 @@ Hochwasserwarnungen kommen vom Hydrographischen Dienst des Landes.
 
 ## Wetter
 
+Bei einem über Gemeinden definierten Wettergebiet zeigt das Wetterraster nur Rasterzellen, die das gewählte Gemeindegebiet einschließlich des im Adminpanel eingestellten Randes berühren. Das umgebende Rechteck wird nicht vollständig angezeigt. Abweichende Schreibweisen wie „Sankt Urban“ und „St. Urban“ werden bei der Zuordnung der Wetterwarnungen berücksichtigt.
+
 ### Wetterwarnungen im Stab
 
 Das Wettersymbol im Kopfbereich (auch am Aufgabenboard) zeigt die Anzahl der Wetterwarnungen im Gebiet. Die Farbe
