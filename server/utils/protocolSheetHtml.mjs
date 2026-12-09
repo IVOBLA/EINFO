@@ -8,11 +8,6 @@ const CONFIRM_ROLE_INFO = {
   LTSTBSTV: { label: "LtStbStv", description: "Stellv. Leiter Stab" },
   S3: { label: "S3", description: null }
 };
-const DEFAULT_CONFIRM_TEXT = (() => {
-  const info = CONFIRM_ROLE_INFO.LTSTB;
-  if (!info) return "LtStb (Leiter Stab)";
-  return info.description ? `${info.label} (${info.description})` : info.label;
-})();
 
 const INTERNAL_RECIPIENT_IDS = new Set(["EL", "LTSTB", "LTSTBSTV", "S1", "S2", "S3", "S4", "S5", "S6"]);
 
@@ -23,7 +18,7 @@ function canonicalRoleId(raw) {
 function confirmRoleDisplay(raw) {
   const role = canonicalRoleId(raw);
   const info = CONFIRM_ROLE_INFO[role];
-  if (!info) return role || DEFAULT_CONFIRM_TEXT;
+  if (!info) return role || "LtStb (Leiter Stab)";
   return info.description ? `${info.label} (${info.description})` : info.label;
 }
 
@@ -124,16 +119,13 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   } else if (directText) {
     // E-Mail direkt aus dem Postfach einer Stabsstelle: "Durch S2 direkt kommuniziert 30.11.2026 13:05"
     confirmText = directText;
-  } else if (!isBlank) {
-    confirmText = `Bestätigt durch: ${DEFAULT_CONFIRM_TEXT}`;
   }
-  // Leerformular: niemand hat bestätigt – nur Beschriftung und Linie zum händischen Abzeichnen
-  const confirmHtml = isBlank ?
-  `<div class="ea-confirm"><span class="ea-confirm-text">Bestätigt durch: <span class="ea-sign"></span></span></div>` :
-  confirmText ?
+  // Noch nicht bestätigt (auch Leerformular): nur Beschriftung und Linie zum händischen Abzeichnen –
+  // kein vorgedruckter Name/keine Rolle
+  const confirmHtml = confirmText ?
   `<div class="ea-confirm${confirmActive ? " ea-confirm--active" : ""}"><span class="ea-confirm-text">${esc(confirmText)}</span></div>` :
-  "";
-  const confirmSection = confirmHtml ? `<div class=\"cell\">${confirmHtml}</div>` : "";
+  `<div class="ea-confirm"><span class="ea-confirm-text">Bestätigt durch: <span class="ea-sign"></span></span></div>`;
+  const confirmSection = `<div class=\"cell\">${confirmHtml}</div>`;
 
   return `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"/>

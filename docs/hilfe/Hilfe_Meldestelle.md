@@ -362,6 +362,10 @@ Druckanzahl):
 **Wichtig:** Bestätigungspflichtige ausgehende Meldungen kann die Meldestelle erst nach der Bestätigung (digital oder
 manuell beim Erledigen) drucken.
 
+**Bestätigungszeile im Ausdruck:** Ist die Meldung bestätigt, steht dort, wer wann bestätigt hat (bzw. der Vermerk zur
+manuellen Abzeichnung oder „Durch … direkt kommuniziert“). Ist sie noch nicht bestätigt, steht nur **„Bestätigt
+durch:“** mit einer leeren Linie zum händischen Abzeichnen – es wird kein Name und keine Rolle vorgedruckt.
+
 **Firefox:** Die Druck-PDF öffnet sich in einem neuen Tab; dort mit dem Druck-Symbol oder Strg+P drucken. Erscheint
 der Tab nicht, Pop-ups für ESAS erlauben. Chrome und Edge öffnen den Druckdialog direkt.
 
@@ -396,7 +400,7 @@ hat, kann die vorbereitete Meldung direkt drucken (1 Kopie).
 | Abbrechen | Esc | Formular schließen ohne zu speichern. |
 | Drucken | – | Drucken je nach Rolle (siehe Kapitel Drucken). |
 | Erledigt | – | Nur MS: endgültig abschließen und automatisch drucken. |
-| Leer drucken | – | Nur Admin: leeres Formular drucken (auch im Adminpanel ohne Protokolleintrag möglich). In der Zeile „Bestätigt durch:“ steht dort eine leere Linie zum händischen Abzeichnen – vorgedruckt ist keine Bestätigung. |
+| Leer drucken | – | Nur Admin: leeres Formular drucken (auch im Adminpanel ohne Protokolleintrag möglich). In der Zeile „Bestätigt durch:“ steht eine leere Linie zum händischen Abzeichnen. |
 | Ins ETB übernehmen | – | Übernimmt die gespeicherte Meldung (Verweis über die GZ) gezielt ins Einsatztagebuch; ein eigener Informationstext ist erforderlich (siehe Hilfe Protokolle). |
 
 ## Navigation

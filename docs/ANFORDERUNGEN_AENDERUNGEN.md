@@ -19,6 +19,14 @@ Datenmodell).
 
 ## 09.12.2026
 
+### Ausdruck: Bestätigungszeile ohne Vordruck, solange nicht bestätigt
+
+- **Vorgabe:** Ist eine Meldung noch nicht bestätigt, darf in der Bestätigungszeile nur „Bestätigt durch:“ stehen –
+  auch beim Druck aus der Meldestelle.
+- **Umsetzung:** Unbestätigte Meldungen und das Leerformular drucken „Bestätigt durch:“ mit einer leeren Linie zum
+  händischen Abzeichnen statt „Bestätigt durch: LtStb (Leiter Stab)“. Bestätigte, manuell abgezeichnete und direkt
+  kommunizierte Meldungen zeigen wie bisher den jeweiligen Vermerk.
+
 ### KI-Situationsanalyse: Fragen-Chat als Dialog
 
 - **Vorgabe:** Der Fragen-Chat ist als Dialog darzustellen – Frage, Antwort, Frage, Antwort und danach wieder die
