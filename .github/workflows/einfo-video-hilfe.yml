@@ -1,0 +1,74 @@
+name: EINFO Videohilfe – Pilotaufnahme
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/einfo-video-hilfe.yml'
+      - 'e2e/playwright.video-hilfe.config.mjs'
+      - 'e2e/video-hilfe/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  pilot:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgis/postgis:16-3.4
+        env:
+          POSTGRES_USER: einfo_ci
+          POSTGRES_PASSWORD: einfo_ci_only
+          POSTGRES_DB: einfo_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U einfo_ci -d einfo_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      E2E_CI_CONTACTS_DB: "1"
+      E2E_CORE_SQL: "1"
+      E2E_PERF_FIXTURE: "0"
+      E2E_NO_SERVER: "0"
+      E2E_REUSE: "0"
+      EINFO_AI_ENABLED: "0"
+      BACKUP_AUTO: "off"
+      PUPPETEER_SKIP_DOWNLOAD: "true"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm ci --prefix e2e --no-audit --no-fund
+      - run: cd e2e && npx playwright install --with-deps chrome ffmpeg
+      - name: Install video encoder and PostgreSQL client
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ffmpeg postgresql-client-16
+          echo "EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
+          echo "PUPPETEER_EXECUTABLE_PATH=$(command -v google-chrome || command -v google-chrome-stable)" >> "$GITHUB_ENV"
+      - name: Record actual operative UI on isolated test server
+        run: |
+          cd e2e
+          npx playwright test -c playwright.video-hilfe.config.mjs
+      - name: Convert pilot videos and verify dimensions
+        run: |
+          mkdir -p video-hilfe-pilot
+          for id in 01-anmeldung 05-meldestelle; do
+            source=$(find e2e/test-results/video-hilfe -name "$id.webm" -type f -print -quit)
+            test -n "$source"
+            test -s "${source%.webm}.vtt"
+            ffmpeg -hide_banner -loglevel error -i "$source" -c:v libx264 -pix_fmt yuv420p -crf 20 -movflags +faststart "video-hilfe-pilot/$id.mp4"
+            test "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0 "video-hilfe-pilot/$id.mp4")" = 1920,1080
+            cp "${source%.webm}.vtt" "video-hilfe-pilot/$id.vtt"
+          done
+          git rev-parse HEAD > video-hilfe-pilot/commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: videohilfe-pilot-nicht-freigegeben
+          path: video-hilfe-pilot/
+          if-no-files-found: error
+          retention-days: 14
