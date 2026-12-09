@@ -3,6 +3,7 @@ import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { getAdminNavButtons } from "../utils/navTargets.js";
 import { requestBlankFormPdf } from "../utils/blankFormPrint.js";
+import { printPdf } from "../utils/pdfPrint.js";
 import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import {attachOperationalScope,operationalHeaders,newLifecycleRequestId} from "../utils/operationalScope.js";
 import { resetBoard, fetchBoard } from "../api.js";
@@ -305,9 +306,7 @@ export default function User_AdminPanel() {
   const [locked, setLocked]   = useState(false);  // 423 Master-Lock
   const [loading, setLoading] = useState(true);
   const [printingBlank, setPrintingBlank] = useState(false);
-  const blankPrintFrame = useRef(null);
   const pendingArchive = useRef(null);
-  useEffect(() => () => blankPrintFrame.current?.remove(), []);
   const [msg, setMsg]         = useState("");
   const [err, setErrState]    = useState("");
   // Fehler-Sonde für "Speichern" des Bereichs: die bestehenden Speicherfunktionen melden Fehler über
@@ -1660,23 +1659,10 @@ export default function User_AdminPanel() {
     setErr("");
     try {
       const fileUrl = await requestBlankFormPdf();
-      let frame = blankPrintFrame.current;
-      if (!frame) {
-        frame = document.createElement("iframe");
-        frame.title = "Leeres Meldeformular";
-        Object.assign(frame.style, { position: "fixed", width: "0", height: "0", border: "0" });
-        document.body.appendChild(frame);
-        blankPrintFrame.current = frame;
-      }
-      frame.onload = () => {
-        try {
-          frame.contentWindow.focus();
-          frame.contentWindow.print();
-        } catch {
-          setErr("Druckdialog konnte nicht geöffnet werden. Bitte erneut versuchen.");
-        }
-      };
-      frame.src = fileUrl;
+      // Firefox: neuer Tab (Druck im versteckten Rahmen hängt bei „Vorschau wird vorbereitet“), sonst Rahmen
+      const how = printPdf(fileUrl);
+      if (how === "tab") setMsg("Leeres Meldeformular in neuem Tab geöffnet – dort drucken (Druck-Symbol oder Strg+P).");
+      if (how === "blocked") setErr("Neuer Tab wurde blockiert – bitte Pop-ups für ESAS erlauben und erneut drucken.");
     } catch (ex) {
       setErr(ex.message || "Leeres Meldeformular konnte nicht gedruckt werden.");
     } finally {
