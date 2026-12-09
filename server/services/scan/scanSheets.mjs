@@ -6,7 +6,7 @@
 import QRCode from "qrcode";
 import path from "node:path";
 import { DATA_ROOT } from "../../utils/pdfPaths.mjs";
-import { encodeScanPayload, measureScanSheetsInBrowser, newSheetId, PRINTABLE_PAGE_HEIGHT_PX } from "../../utils/scanForm.mjs";
+import { BLANK_SHEET_ID, encodeScanPayload, measureScanSheetsInBrowser, newSheetId, PRINTABLE_PAGE_HEIGHT_PX } from "../../utils/scanForm.mjs";
 import { createScanLayoutStore } from "./scanLayoutStore.mjs";
 import { createScanConfigStore } from "../../utils/scanConfig.mjs";
 
@@ -33,8 +33,9 @@ export async function scanPrintEnabled(kind, { load = () => scanConfigStore.load
   }
 }
 
-/** QR-Code und Blatt-ID für ein Blatt */
+/** Blatt-ID und QR-Code für ein Blatt. Leerformular: feste ID, kein QR-Code. */
 export async function createScanSheet({ kind, nr = null }) {
+  if (kind === "blank") return { sheetId: BLANK_SHEET_ID, qrSvg: null, kind, nr: null };
   const sheetId = newSheetId();
   const qrSvg = await QRCode.toString(encodeScanPayload({ kind, nr, sheetId }), { type: "svg", margin: 1, errorCorrectionLevel: "M" });
   return { sheetId, qrSvg, kind, nr };
@@ -57,7 +58,7 @@ export async function measureScanSheets(page, sheets, { item, recipients, store 
       // Identität der gedruckten Meldung: Protokollnummern beginnen je Arbeitsbereich neu – ohne diese Prüfung
       // könnte ein alter Ausdruck einer fremden Meldung mit gleicher Nummer zugeordnet werden.
       entryId: sheet.kind === "entry" && item?.id != null ? String(item.id) : null,
-      width: m.width, height: m.height, marks: m.marks, qr: m.qr, fields: m.fields, scannable,
+      width: m.width, height: m.height, marks: m.marks, qr: m.qr, hasQr: !!m.hasQr, title: m.title, fields: m.fields, scannable,
     };
     await store.save(layout);
     layouts.push(layout);

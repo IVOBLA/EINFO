@@ -1,8 +1,11 @@
 // server/utils/scanForm.mjs
 //
 // Gemeinsame Festlegungen für einscannbare Meldezettel (Druck + Erkennung):
-//   - Passmarken (schwarze Quadrate) in den vier Ecken des Blatts und ein QR-Code oben rechts
-//   - QR-Inhalt: "EINFO-MZ1|B||<blattId>" (Leerformular) bzw. "EINFO-MZ1|E|<nr>|<blattId>" (gedruckte Meldung)
+//   - vier Passmarken (schwarze Quadrate) in freien Flächen des Blatts: links unten und rechts oben im Kopfbereich,
+//     links und rechts in der Bestätigungszeile – das Blatt wird dadurch nicht höher
+//   - QR-Code nur auf gedruckten Meldungen (unter der rechten oberen Marke): "EINFO-MZ1|E|<nr>|<blattId>".
+//     Das Leerformular hat keinen QR-Code; ein Blatt mit Passmarken ohne QR-Code ist ein Leerformular
+//     (Lage wird über den Titel bestimmt). "EINFO-MZ1|B||<blattId>" lesen wir nur noch für ältere Ausdrucke.
 //   - Feldpositionen werden beim Druck aus dem HTML gemessen (CSS-Pixel relativ zum Blatt) und je Blatt-ID gespeichert
 // Der Druck der Passmarken ist optional (Adminpanel → Meldezettel-Scan → Druck).
 import crypto from "node:crypto";
@@ -12,6 +15,8 @@ export const SCAN_LAYOUT_VERSION = 1;
 // Größen in mm (Druck). Die Erkennung arbeitet mit den gemessenen CSS-Pixeln, nicht mit diesen Werten.
 export const SCAN_MARK_MM = 6;
 export const SCAN_QR_MM = 14;
+// Layout des Leerformulars (ohne QR-Code) wird unter dieser festen Blatt-ID gespeichert
+export const BLANK_SHEET_ID = "leerformular";
 // Höhe einer A4-Seite abzüglich der Druckränder (6 mm oben/unten) in CSS-Pixeln (96 dpi)
 export const PRINTABLE_PAGE_HEIGHT_PX = ((297 - 12) / 25.4) * 96;
 
@@ -89,12 +94,15 @@ export function measureScanSheetsInBrowser() {
       fields[el.dataset.scan] = { rect: rect(el, origin), empty: el.dataset.scanEmpty === "1", checked: el.dataset.scanChecked === "1" };
     }
     const qrEl = page.querySelector("[data-scan-qr]");
+    const titleEl = page.querySelector("[data-scan-title]");
     return {
       sheetId: page.dataset.sheetId || "",
       width: Math.round(origin.width * 100) / 100,
       height: Math.round(origin.height * 100) / 100,
       marks,
       qr: qrEl ? rect(qrEl, origin) : null,
+      hasQr: qrEl?.dataset.scanQr === "1",
+      title: titleEl ? rect(titleEl, origin) : null,
       fields,
     };
   });

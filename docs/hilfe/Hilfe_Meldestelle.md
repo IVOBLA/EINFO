@@ -231,7 +231,8 @@ dann nicht nötig. Der Vermerk steht im Formular und beim Darüberfahren über d
 
 Handschriftlich ausgefüllte Meldezettel können über den Netzwerkscanner eingelesen werden. Voraussetzung: der
 Administrator hat den **Meldezettel-Scan** eingeschaltet (Adminpanel → Eingabe & Sprache → Meldezettel-Scan) und die
-Blätter wurden **mit Passmarken** gedruckt – vier schwarze Quadrate in den Ecken und ein QR-Code oben rechts.
+Blätter wurden **mit Passmarken** gedruckt – vier schwarze Quadrate (links unten und rechts oben im Kopfbereich, links
+und rechts in der Bestätigungszeile). Gedruckte Meldungen tragen zusätzlich einen QR-Code, das Leerformular nicht.
 Blätter ohne Passmarken können nicht eingelesen werden.
 
 | Blatt | Ergebnis beim Einlesen |
@@ -360,8 +361,8 @@ Druckanzahl):
 **Wichtig:** Bestätigungspflichtige ausgehende Meldungen kann die Meldestelle erst nach der Bestätigung (digital oder
 manuell beim Erledigen) drucken.
 
-Ist im Adminpanel der Druck mit Passmarken eingeschaltet, tragen die Blätter vier schwarze Quadrate und einen QR-Code
-(für das Einscannen, siehe „Meldezettel einscannen“); das Feld „Information/Auftrag“ ist dann etwas niedriger.
+Ist im Adminpanel der Druck mit Passmarken eingeschaltet, tragen die Blätter vier schwarze Quadrate, gedruckte
+Meldungen zusätzlich einen QR-Code (für das Einscannen, siehe „Meldezettel einscannen“). Das Formular bleibt gleich groß.
 
 Ist ein automatischer Druck eingerichtet (Sammeldruck als PDF oder Zeilendruck auf einem Nadeldrucker), druckt der
 Server neue Meldungen zusätzlich selbstständig aus.

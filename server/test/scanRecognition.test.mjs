@@ -84,6 +84,9 @@ test("Fall A: ausgefülltes Leerformular – Ankreuzfelder und Handschrift, auch
   if (skip.skip) return t.skip(skip.skip);
   const { page, layout } = await renderSheet({ infoTyp: "__blank__" }, null, "", "blank");
   assert.equal(layout.scannable, true, "Leerformular passt auf eine Seite");
+  assert.equal(layout.sheetId, "leerformular", "feste Blatt-ID");
+  assert.equal(layout.hasQr, false, "Leerformular ohne QR-Code");
+  assert.equal(await page.evaluate(() => document.querySelector("[data-scan-qr] svg")), null);
   await writeByHand(page, { datum: "08.12.2026", zeit: "10:15", information: "Keller in der Bahnhofstraße 7 überflutet", anvon: "FF Feldkirchen" },
     ["typ.Auftrag", "richtung.ein", "ergehtAn.S3", "m1.done"]);
   const png = await photograph(page);
@@ -138,6 +141,36 @@ test("Fall B: gedruckte Meldung – nur handschriftliche Ergänzungen in leeren 
   assert.equal(r.fields["ergehtAn.S1"].checked, true);
   assert.equal(r.fields["ergehtAn.S2"].printedChecked, true, "gedruckt angekreuzt");
   assert.equal(r.fields.information.empty, false, "gedruckter Text ist keine Ergänzung");
+  const upside = await recognizeScan(encodePng(rotate(decodeImage(png), 2)), { loadLayout: async (p) => (p.sheetId === layout.sheetId ? layout : null) });
+  assert.deepEqual([upside.payload.nr, upside.rotation, upside.fields["m0.done"].checked], [17, 180, true], "kopfüber über den QR-Code");
+});
+
+test("Passmarken kosten keinen Platz: Blatt mit Marken ist nicht höher als ohne", skip, async (t) => {
+  if (skip.skip) return t.skip(skip.skip);
+  const page = await browser.newPage();
+  await page.setViewport({ width: PRINT_CONTENT_WIDTH_PX, height: 1077, deviceScaleFactor: 1 });
+  const height = async (scan) => {
+    await page.setContent(sheetHtml({ infoTyp: "__blank__" }, "", "blank", scan), { waitUntil: "load" });
+    return page.evaluate(() => document.querySelector(".sheet").getBoundingClientRect().height);
+  };
+  const plain = await height(null);
+  const withMarks = await height(await createScanSheet({ kind: "blank" }));
+  const entry = await createScanSheet({ kind: "entry", nr: 5 });
+  await page.setContent(sheetHtml({ infoTyp: "Auftrag" }, "S2", 5, entry), { waitUntil: "load" });
+  const withQr = await page.evaluate(() => document.querySelector(".sheet").getBoundingClientRect().height);
+  await page.close();
+  assert.ok(withMarks <= plain + 0.5, `Leerformular ${withMarks} ≤ ${plain}`);
+  assert.ok(withQr <= plain + 0.5, `Meldung mit QR ${withQr} ≤ ${plain}`);
+});
+
+test("Leerformular mit Tinte im QR-Bereich wird nicht als Leerformular gedeutet", skip, async (t) => {
+  if (skip.skip) return t.skip(skip.skip);
+  const { page, layout } = await renderSheet({ infoTyp: "__blank__" }, null, "", "blank");
+  // QR-Bereich zuschmieren (simuliert eine Meldung, deren QR-Code unlesbar ist)
+  await page.evaluate(() => { const q = document.querySelector("[data-scan-qr]"); q.style.background = "#000"; });
+  const png = await photograph(page);
+  await page.close();
+  await assert.rejects(recognizeScan(png, { loadLayout: async () => layout }), { code: "NO_QR" });
 });
 
 test("Unbekanntes Blatt und Seite ohne Passmarken werden verständlich abgelehnt", skip, async (t) => {

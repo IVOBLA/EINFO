@@ -2,7 +2,8 @@
 //
 // Auswertung einer eingescannten Seite:
 //   1. Passmarken in den Bildecken finden
-//   2. Lage des Blatts (0/90/180/270°) über den QR-Code bestimmen und QR-Inhalt lesen
+//   2. QR-Code neben einer der Marken suchen: gefunden = gedruckte Meldung (die Marke daneben ist „rechts oben“ →
+//      Lage 0/90/180/270°). Kein QR-Code = Leerformular: Lage über den gedruckten Titel bestimmen
 //   3. Gespeichertes Layout des Blatts laden (Feldpositionen) und Homographie Layout → Bild berechnen
 //   4. Ankreuzfelder auswerten, Textfelder auf Handschrift prüfen und als entzerrte Ausschnitte liefern
 // Ohne KI: Handschrift wird nicht gelesen, nur erkannt („Tinte vorhanden“) und als Bild angeboten.
@@ -10,7 +11,7 @@ import jsQR from "jsqr";
 import {
   applyHomography, darkRatio, decodeImage, encodePng, findCornerMarks, homography, otsuThreshold, toRgba, warpRect,
 } from "./imageOps.mjs";
-import { parseScanPayload, SCAN_FIELDS, SCAN_MARK_MM, SCAN_QR_MM } from "../../utils/scanForm.mjs";
+import { BLANK_SHEET_ID, parseScanPayload, SCAN_FIELDS, SCAN_MARK_MM } from "../../utils/scanForm.mjs";
 
 // Auflösung der Ausschnitte: ca. 200 dpi (CSS: 96 px je Zoll)
 export const CROP_SCALE = 200 / 96;
@@ -24,13 +25,13 @@ const BOX_INSET = 0.24;
 export const INK_MIN_PIXELS = 100;
 const TEXT_INSET_CSS = 5;
 
-// Geometrie der oberen Markenzeile (siehe protocolSheetHtml.mjs): QR-Code links neben der rechten Marke.
-// Abstände in mm, Druckbreite 198 mm – nur zur groben Suche des QR-Codes, die Felder kommen aus dem Layout.
-const PRINT_WIDTH_MM = 198, QR_GAP_MM = 3;
-const MARK_DISTANCE_MM = PRINT_WIDTH_MM - SCAN_MARK_MM;
-const QR_U = (PRINT_WIDTH_MM - SCAN_MARK_MM - QR_GAP_MM - SCAN_QR_MM / 2 - SCAN_MARK_MM / 2) / MARK_DISTANCE_MM;
-const QR_V = (SCAN_QR_MM / 2 - SCAN_MARK_MM / 2) / MARK_DISTANCE_MM;
-const QR_WINDOW = (SCAN_QR_MM * 2.2) / MARK_DISTANCE_MM;
+// QR-Code liegt höchstens ca. 25 mm von der rechten oberen Marke entfernt (aktuell darunter, bei älteren
+// Ausdrucken links daneben) – gesucht wird in einem Quadrat dieser Größe um jede Marke.
+const QR_SEARCH_MM = 30;
+// Leerformular: Lage über den Tintenanteil im Titel „MELDUNG/INFORMATION“ (fett gedruckt)
+const TITLE_MIN_RATIO = 0.12;
+// Leerformular: Tinte im QR-Bereich = Meldung mit unlesbarem QR-Code (nicht als Leerformular behandeln)
+const QR_SLOT_MAX_RATIO = 0.12;
 
 const fail = (message, code) => Object.assign(new Error(message), { status: 422, code });
 
@@ -38,28 +39,54 @@ const fail = (message, code) => Object.assign(new Error(message), { status: 422,
 const IMAGE_CORNERS = ["tl", "tr", "br", "bl"];
 const assignCorners = (marks, r) => Object.fromEntries(["tl", "tr", "br", "bl"].map((logical, i) => [logical, marks[IMAGE_CORNERS[(i + r) % 4]]]));
 
-/** QR-Code im erwarteten Bereich neben der rechten oberen Marke lesen (Ausschnitt in Blattrichtung gedreht) */
-function readQrNear(img, c) {
-  const [tlx, tly] = c.tl, [trx, try_] = c.tr;
-  const ex = [trx - tlx, try_ - tly];
-  // Senkrechte Richtung: zur unteren linken Marke hin
-  let ey = [-ex[1], ex[0]];
-  const toBl = [c.bl[0] - tlx, c.bl[1] - tly];
-  if (ey[0] * toBl[0] + ey[1] * toBl[1] < 0) ey = [-ey[0], -ey[1]];
-  const centre = [tlx + ex[0] * QR_U + ey[0] * QR_V, tly + ex[1] * QR_U + ey[1] * QR_V];
-  const len = Math.hypot(ex[0], ex[1]), side = QR_WINDOW * len;
-  const N = Math.max(120, Math.min(600, Math.round(side)));
-  const ux = [ex[0] / len, ex[1] / len], uy = [ey[0] / len, ey[1] / len];
-  const out = new Uint8Array(N * N);
-  for (let j = 0; j < N; j++) {
-    for (let i = 0; i < N; i++) {
-      const a = ((i + 0.5) / N - 0.5) * side, b = ((j + 0.5) / N - 0.5) * side;
-      const x = Math.round(centre[0] + ux[0] * a + uy[0] * b), y = Math.round(centre[1] + ux[1] * a + uy[1] * b);
-      out[j * N + i] = x >= 0 && y >= 0 && x < img.w && y < img.h ? img.data[y * img.w + x] : 255;
-    }
-  }
-  const code = jsQR(toRgba({ w: N, h: N, data: out }), N, N, { inversionAttempts: "dontInvert" });
+/** QR-Code im Quadrat um eine Marke lesen (jsQR erkennt jede Drehung) */
+function readQrAround(img, [cx, cy], mmPx) {
+  const half = Math.round(QR_SEARCH_MM * mmPx);
+  const x0 = Math.max(0, Math.round(cx - half)), y0 = Math.max(0, Math.round(cy - half));
+  const x1 = Math.min(img.w, Math.round(cx + half)), y1 = Math.min(img.h, Math.round(cy + half));
+  const w = x1 - x0, h = y1 - y0;
+  if (w < 40 || h < 40) return null;
+  const out = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) out.set(img.data.subarray((y + y0) * img.w + x0, (y + y0) * img.w + x0 + w), y * w);
+  const code = jsQR(toRgba({ w, h, data: out }), w, h, { inversionAttempts: "dontInvert" });
   return code?.data ?? null;
+}
+
+/** Lage über den QR-Code: Bildecke mit QR-Code = logisch „rechts oben“ */
+function findQr(img, marks) {
+  const mmPx = (marks.size || 0) / SCAN_MARK_MM || Math.min(img.w, img.h) / 210;
+  for (const [i, corner] of IMAGE_CORNERS.entries()) {
+    const text = readQrAround(img, marks[corner], mmPx);
+    if (!text) continue;
+    const payload = parseScanPayload(text);
+    if (!payload) throw fail("QR-Code gehört nicht zu einem ESAS-Meldezettel", "FOREIGN_QR");
+    const rotation = (i - 1 + 4) % 4; // logisch tr (Index 1) liegt an Bildecke i
+    return { payload, rotation };
+  }
+  return null;
+}
+
+const ORDER = ["tl", "tr", "br", "bl"];
+const homographyFor = (layout, corners) => homography(ORDER.map((k) => layout.marks[k]), ORDER.map((k) => corners[k]));
+
+/** Leerformular (ohne QR-Code): Lage, in der der fett gedruckte Titel an seiner Stelle liegt */
+function blankOrientation(img, marks, layout, threshold) {
+  if (!layout?.title) throw fail("Layout des Leerformulars unvollständig – Leerformular neu drucken", "NO_LAYOUT");
+  const scores = [0, 1, 2, 3].map((r) => {
+    try {
+      const H = homographyFor(layout, assignCorners(marks, r));
+      return { r, H, ink: darkRatio(warpRect(img, H, layout.title, 2), threshold).ratio };
+    } catch { return { r, H: null, ink: 0 }; }
+  }).sort((a, b) => b.ink - a.ink);
+  const [best, second] = scores;
+  if (!best.H || best.ink < TITLE_MIN_RATIO || best.ink < second.ink * 1.5) {
+    throw fail("QR-Code nicht lesbar und kein Leerformular erkannt – Blatt gerade einlegen und erneut scannen", "NO_QR");
+  }
+  // Steht im QR-Bereich etwas, ist es eine gedruckte Meldung mit unlesbarem QR-Code
+  if (layout.qr && darkRatio(warpRect(img, best.H, layout.qr, 2), threshold).ratio > QR_SLOT_MAX_RATIO) {
+    throw fail("QR-Code nicht lesbar – Seite sauber und gerade einlegen und erneut scannen", "NO_QR");
+  }
+  return best.r;
 }
 
 /**
@@ -75,23 +102,23 @@ export async function recognizeScan(buffer, { loadLayout }) {
     throw fail("Passmarken nicht gefunden – nur Meldezettel mit Passmarken (Druckeinstellung im Adminpanel) können ausgewertet werden", "NO_MARKS");
   }
 
-  let payload = null, rotation = 0, corners = null;
-  for (let r = 0; r < 4 && !payload; r++) {
-    const c = assignCorners(marks, r);
-    const text = readQrNear(img, c);
-    const parsed = parseScanPayload(text);
-    if (parsed) { payload = parsed; rotation = r; corners = c; }
-    else if (text) throw fail("QR-Code gehört nicht zu einem ESAS-Meldezettel", "FOREIGN_QR");
-  }
-  if (!payload) throw fail("QR-Code nicht lesbar – Seite sauber und gerade einlegen und erneut scannen", "NO_QR");
-
-  const layout = await loadLayout(payload);
-  if (!layout) throw fail("Blatt unbekannt – die Feldpositionen dieses Ausdrucks sind nicht mehr vorhanden. Meldung neu drucken.", "NO_LAYOUT");
-  if (!layout.scannable) throw fail("Dieses Blatt ist länger als eine Seite und kann nicht ausgewertet werden", "NOT_SCANNABLE");
-
-  const order = ["tl", "tr", "br", "bl"];
-  const H = homography(order.map((k) => layout.marks[k]), order.map((k) => corners[k]));
   const threshold = otsuThreshold(img);
+  let payload, rotation, layout;
+  const qr = findQr(img, marks);
+  if (qr) {
+    ({ payload, rotation } = qr);
+    layout = await loadLayout(payload);
+    if (!layout) throw fail("Blatt unbekannt – die Feldpositionen dieses Ausdrucks sind nicht mehr vorhanden. Neu drucken.", "NO_LAYOUT");
+  } else {
+    // Kein QR-Code: Leerformular
+    payload = { kind: "blank", nr: null, sheetId: BLANK_SHEET_ID };
+    layout = await loadLayout(payload);
+    if (!layout) throw fail("Layout des Leerformulars nicht verfügbar – Leerformular neu drucken", "NO_LAYOUT");
+    rotation = blankOrientation(img, marks, layout, threshold);
+  }
+  if (!layout.scannable) throw fail("Dieses Blatt ist länger als eine Seite und kann nicht ausgewertet werden", "NOT_SCANNABLE");
+  const corners = assignCorners(marks, rotation);
+  const H = homographyFor(layout, corners);
 
   // Plausibilität: die Seitenverhältnisse der Marken müssen zum Layout passen (falsches Layout / zerknittert)
   const [ax, ay] = applyHomography(H, layout.width / 2, layout.height / 2);
