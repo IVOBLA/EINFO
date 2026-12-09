@@ -1,3 +1,4 @@
+import {demoModeActive,operationalEtbAllowed,operationalEtbStart} from "../services/operationalDemo.mjs";
 import {regionalDescription} from "../services/regionalEtbEvaluation.mjs";
 import {AsyncLocalStorage} from "node:async_hooks";
 import {createOperationalScenarios} from "../services/operationalScenarios.mjs";
@@ -108,7 +109,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
     return withTransaction(async db=>{
       const scenarios=createOperationalScenarios({transaction:fn=>fn(db)});
       const state=await scenarios.read();
-      if(write&&(!expected||!state.active||expected.id!==state.scenario_id||expected.generation!==state.generation))
+      if(write&&(!expected||!operationalEtbAllowed(state)||expected.id!==state.scenario_id||expected.generation!==state.generation))
         throw fail("Arbeitsbereich oder Startgeneration veraltet oder Stab nicht aktiv",409);
       return runtimeScope.run({db,state,scenarios},work);
     });
@@ -129,6 +130,11 @@ export function createEtbService({withConfigClient,withTransaction}) {
     if (!context.scenarioId) return {status:"no-scenario"};
     const state=runtimeScope.getStore()?.state;
     if(!state)throw Error("ETB ohne Core-Lebenszykluskontext");
+    if(!state.active&&demoModeActive(state)){
+      const start=operationalEtbStart(state);
+      if(!Number.isFinite(start)||start>Date.now())throw fail("Inkonsistenter Demomodus",503);
+      return {status:"active",start,generation:state.generation,demo:true};
+    }
     if(!state.active)return {status:state.status==="ended"?"ended":"inactive"};
     const start=new Date(state.started_at).getTime();
     if(state.scenario_id!==context.scenarioId||!state.generation||!Number.isFinite(start)||start>Date.now())
@@ -137,7 +143,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
   }
   async function activeWindow(db, context) {
     const state=await lifecycleWindow(context);
-    if(state.status!=="active")return state;
+    if(state.status!=="active"||state.demo)return state;
     const rows=(await db.query("SELECT id,lifecycle_key,request_payload FROM public.einfo_etb WHERE scenario_id=$1 AND lifecycle_key IN ('start','end')",[context.scenarioId])).rows;
     if(rows.some(row=>row.lifecycle_key==="end"))return {status:"ended"};
     const start=rows.find(row=>row.lifecycle_key==="start");
@@ -344,7 +350,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
         const candidate=(await db.query("SELECT status,payload FROM public.einfo_etb_candidates WHERE scenario_id=$1 AND source_key=$2 FOR UPDATE",[expected,key])).rows[0];
         if(!candidate)throw fail("Vorschlag nicht gefunden",404);
         if(candidate.status!=="pending")throw fail("Vorschlag bereits bearbeitet",409);
-        if(candidate.payload?.generation!==window.generation||!eventInActiveWindow(candidate.payload,window.start))throw fail("Vorschlag gehört nicht zum aktiven Stabszeitraum",409);
+        if(candidate.payload?.generation!==window.generation||!eventInActiveWindow(candidate.payload,window.demo?0:window.start))throw fail("Vorschlag gehört nicht zum aktiven Stabszeitraum",409);
         let entry=null;
         if(body.decision==="accept"){
           const event=candidate.payload;

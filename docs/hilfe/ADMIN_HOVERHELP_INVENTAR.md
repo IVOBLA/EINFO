@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 493 |
-| davon mit Hoverhelp | 493 (100 %) |
-| Hilfetexte (Controls) | 500 |
+| Bedienelemente im Adminpanel | 494 |
+| davon mit Hoverhelp | 494 (100 %) |
+| Hilfetexte (Controls) | 501 |
 | Panels mit ausführlicher Hilfe | 61 |
 
 ## Panels
@@ -20,7 +20,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `rights` | Rechte pro Rolle | 2 |
 | `session-policy` | Sitzungseinstellungen | 2 |
 | `users` | Benutzer | 10 |
-| `import` | Import-Einstellungen | 3 |
+| `import` | Import-Einstellungen | 4 |
 | `operational-policy` | Einsatzparameter | 6 |
 | `catalog-unitTemplates` | Fahrzeugstammdaten | 7 |
 | `catalog-incidentTypes` | Einsatzarten | 4 |
@@ -113,6 +113,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | pages/User_AdminPanel.jsx | input:checkbox | `import.autoEnabled` |
 | pages/User_AdminPanel.jsx | input:number | `import.interval` |
 | pages/User_AdminPanel.jsx | input:checkbox | `import.demoMode` |
+| pages/User_AdminPanel.jsx | button:button | `import.operationalDemo` |
 | pages/User_AdminPanel.jsx | input | `fetcher.username` |
 | pages/User_AdminPanel.jsx | input:password | `fetcher.password` |
 | pages/User_AdminPanel.jsx | button:button | `apisched.edit` |

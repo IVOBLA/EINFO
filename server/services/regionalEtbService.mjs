@@ -1,3 +1,4 @@
+import {demoModeActive,operationalEtbAllowed,operationalEtbStart} from "./operationalDemo.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import {writeFileAtomic} from "../utils/atomicFile.mjs";
@@ -60,13 +61,14 @@ export function createRegionalEtbService({dataDir,readState,readBoard,readWeathe
   }
   async function cycle() {
     const state=await readState();
-    if (!state.active) return 0;
+    if (!operationalEtbAllowed(state)) return 0;
     const scope={id:state.scenario_id,generation:state.generation};
     const {input,policy}=await collect(state,{automatic:true});
     let previous;
     try{previous=JSON.parse(await fs.readFile(file,"utf8"));}
     catch(error){if(error.code!=="ENOENT"&&!(error instanceof SyntaxError))throw error;}
-    const same=previous?.generation===scope.generation;
+    const demoStart=!state.active&&demoModeActive(state)?operationalEtbStart(state):null;
+    const same=previous?.generation===scope.generation&&(previous?.scenarioId??scope.id)===scope.id&&(previous?.demoStart??null)===demoStart;
     const old=same ? previous.last : null;
     // A changed geographical configuration starts a new weather baseline.
     // Station observations are keyed independently and stay comparable.
@@ -79,11 +81,11 @@ export function createRegionalEtbService({dataDir,readState,readBoard,readWeathe
     if (result.changes.length) {
       const board=await boardFor(scope);
       const events=result.changes.map(change=>eventFor(change,scope,at,board,input,policy,
-        "regional:"+digest([scope.generation,change.key,change.kind,change.before??null,change.after??null,
+        "regional:"+digest([...(demoStart===null?[scope.generation]:[scope.generation,scope.id,demoStart]),change.key,change.kind,change.before??null,change.after??null,
           change.kind==="ended"?change.observation:null])));
       count=await publish(scope,events);
     }
-    const next={generation:scope.generation,region:input.region??(same?previous.region:null),last:result.last};
+    const next={generation:scope.generation,scenarioId:scope.id,demoStart,region:input.region??(same?previous.region:null),last:result.last};
     if(JSON.stringify(previous)!==JSON.stringify(next)){
       await fs.mkdir(path.dirname(file),{recursive:true});
       await writeFileAtomic(file,JSON.stringify(next),"utf8",{mode:0o600});
@@ -96,7 +98,7 @@ export function createRegionalEtbService({dataDir,readState,readBoard,readWeathe
   }
   async function manualOptions(scope) {
     const state=await readState();
-    if (!state.active||scope.id!==state.scenario_id||scope.generation!==state.generation)
+    if (!operationalEtbAllowed(state)||scope.id!==state.scenario_id||scope.generation!==state.generation)
       throw fail("Stab nicht aktiv oder Arbeitsbereich gewechselt",409);
     const {input,policy}=await collect(state);
     return {input,policy,items:currentRegionalItems(input,policy)};

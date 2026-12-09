@@ -1,3 +1,4 @@
+import {useDemoMode} from "../components/DemoModeProvider.jsx";
 import React,{useEffect,useId,useRef,useState} from "react";
 import DatePicker,{registerLocale} from "react-datepicker";
 import ThesaurusTextarea from "../components/ThesaurusTextarea.jsx";
@@ -223,6 +224,7 @@ function EntryAttachments({row,scenarioId,canEdit,busy,onUpload}){
 }
 
 export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null}){
+  const {state:demoState}=useDemoMode();
   const dialogRef=useRef(null);
   useEffect(()=>{
     const dialog=dialogRef.current;
@@ -262,7 +264,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     setAutomationStatus(same?list.automationStatus:null);
     if(list&&!same)setProposalError("Einsatz wurde gewechselt. Bitte aktualisieren.");
   };
-  useEffect(()=>{refresh().catch(e=>setError(e.message));},[]);
+  useEffect(()=>{refresh().catch(e=>setError(e.message));},[demoState?.demoMode]);
   async function loadRegional(){
     setBusy(true);setError("");setRegionalKey("");regionalRequest.current=null;
     try{

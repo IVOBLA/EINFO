@@ -1,3 +1,4 @@
+import {demoModeActive,operationalEtbAllowed,operationalClosed} from "./operationalDemo.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 authoritative SQL boundary. Caller must use verified Core transactions;
 // do not combine these writes with legacy file writes.
@@ -42,7 +43,7 @@ async function state(client,lock=" FOR SHARE"){
   // Lock first, then read the referenced row in a new statement. Under
   // READ COMMITTED a concurrent start may change the pointer while we wait;
   // a single joined SELECT would still have the old join snapshot.
-  const {rows}=await client.query("SELECT active,scenario_id,generation,changed_at FROM public.scenario_state WHERE singleton=true"+lock);
+  const {rows}=await client.query("SELECT active,scenario_id,generation,changed_at,demo_started_at FROM public.scenario_state WHERE singleton=true"+lock);
   if(rows.length!==1)throw fail("Stabsstatus fehlt",503);
   const row=rows[0];
   const result=row.scenario_id===null?null:(await client.query("SELECT status,started_at,ended_at,title,stab,exercise,event_type,initial_situation,weather,details FROM public.scenarios WHERE id=$1",[row.scenario_id])).rows[0];
@@ -144,6 +145,21 @@ export function createOperationalScenarios({transaction}){
       return state(client);
     });
   }
+  async function setDemoMode({scope,actor,enabled,etbPolicy}){
+    if(typeof enabled!=="boolean")throw fail("Demomodus ungültig");
+    const identity=actorIdentity(actor);
+    return transaction(async client=>{
+      const current=await state(client," FOR UPDATE");
+      if(!current.scenario_id||scope?.id!==current.scenario_id||scope?.generation!==current.generation)
+        throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
+      if(demoModeActive(current)===enabled)return {...current,demoChanged:false};
+      if(!enabled&&!current.active&&etbPolicy)
+        await syncOperationalEtbInTransaction(client,current,etbPolicy.rules,etbPolicy.version);
+      await client.query("UPDATE public.scenario_state SET demo_started_at=CASE WHEN $1::boolean THEN clock_timestamp() ELSE NULL END WHERE singleton",[enabled]);
+      await audit(client,current.scenario_id,identity,enabled?"demo.enable":"demo.disable",current.generation,{demoMode:enabled,actorRoles:rolesOf(actor)});
+      return {...await state(client),demoChanged:true};
+    });
+  }
   async function updateSettings({scope,actor,patch}){
     const identity=actorIdentity(actor);
     if(!patch||Array.isArray(patch)||Object.getPrototypeOf(patch)!==Object.prototype)throw fail("Szenariometadaten ungültig");
@@ -161,7 +177,7 @@ export function createOperationalScenarios({transaction}){
     }
     return transaction(async client=>{
       const current=await state(client," FOR UPDATE");
-      if(!scope||!current.scenario_id||scope.id!==current.scenario_id||scope.generation!==current.generation||current.status==="ended")throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
+      if(!scope||!current.scenario_id||scope.id!==current.scenario_id||scope.generation!==current.generation||operationalClosed(current))throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
       const next={title:current.title,initial_situation:current.initial_situation,event_type:current.event_type,weather:current.weather,details:{...current.details}};
       const columns={einsatztitel:"title",ausgangslage:"initial_situation",artDesEreignisses:"event_type",wetter:"weather"};
       for(const [key,value] of Object.entries(input)){
@@ -185,14 +201,14 @@ export function createOperationalScenarios({transaction}){
   async function withScope({id,generation},fn,mode){
     if(!["active","operational","board"].includes(mode))throw new TypeError("Lifecycle mode required");
     required(id,"Ereignis-ID");
-    if(mode==="active"||generation!==null)generationId(generation);
+    if(generation!==null)generationId(generation);
     if(typeof fn!=="function")throw new TypeError("Domain transaction callback required");
     return transaction(async client=>{
       const current=await state(client," FOR SHARE");
-      const active=current.active&&current.generation===generation;
+      const active=operationalEtbAllowed(current)&&current.generation===generation;
       const normal=mode!=="active"&&!current.active&&current.status==="planned"&&generation===null&&current.generation===null;
       const ended=current.scenario_id===id&&current.status==="ended"&&!current.active&&current.generation===generation;
-      if(ended&&mode!=="board")
+      if(ended&&mode!=="board"&&operationalClosed(current))
         throw Object.assign(fail("Stab beendet: Einsatztagebuch, Geschäftsbuch und Aufgaben sind abgeschlossen. Einsatzboard und Lagekarte laufen weiter.",409),{code:"EINFO_WORKSPACE_ENDED"});
       if(current.scenario_id!==id||(!active&&!normal&&!ended))throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
       const next=async kind=>{
@@ -209,5 +225,5 @@ export function createOperationalScenarios({transaction}){
   const withActive=(scope,fn)=>withScope(scope,fn,"active");
   const withOperational=(scope,fn)=>withScope(scope,fn,"operational");
   const withBoard=(scope,fn)=>withScope(scope,fn,"board");
-  return Object.freeze({read,prepareNormal,start,end,updateSettings,withActive,withOperational,withBoard});
+  return Object.freeze({read,prepareNormal,start,end,setDemoMode,updateSettings,withActive,withOperational,withBoard});
 }

@@ -125,6 +125,7 @@ beenden“ in der Meldestelle).
 | Normalbetrieb (kein Stab) | Journale lesbar und herunterladbar. Für ETB-Einträge zuerst einen Einsatz eröffnen („Zum Erfassen zuerst einen Einsatz eröffnen“). |
 | Aktiver Stab | Volle Funktion; Vorschläge werden erzeugt. |
 | Beendeter Stab | Journale bleiben lesbar und herunterladbar; es entstehen keine neuen Einträge oder Vorschläge („Einsatz beendet: Es werden keine neuen Vorschläge erzeugt“). |
+| Stabsunabhängiger Demomodus | ETB kann unabhängig vom Stabstatus erfasst und bearbeitet werden; neue automatische Einträge und Vorschläge entstehen ab Aktivierung (gemäß ETB-Regelwerk). Rollenrechte bleiben unverändert. |
 
 Mit jeder automatischen Core-Sicherung werden Einsatztagebuch und Geschäftsbuch zusätzlich als CSV und Excel
 gesichert; **Archive** im Adminpanel legt sie ins Einsatzarchiv.

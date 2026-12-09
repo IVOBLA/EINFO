@@ -1,3 +1,4 @@
+import {demoModeActive} from "./operationalDemo.mjs";
 // Compatibility views of the authoritative scenario singleton. Lifecycle
 // audit records are journal-only and never consume a business number.
 import {protocolWallTime} from "./operationalProtocolProjection.mjs";
@@ -12,7 +13,7 @@ export function projectScenarioSettings(state){
 }
 export function projectStabStatus(state){
   const iso=value=>value==null?null:new Date(value).toISOString();
-  return {active:state.active,scenarioId:state.scenario_id,generation:state.generation,
+  return {active:state.active,demoMode:demoModeActive(state),scenarioId:state.scenario_id,generation:state.generation,
     startedAt:iso(state.started_at),endedAt:iso(state.ended_at)};
 }
 export function projectLifecycleJournal(rows){

@@ -339,3 +339,8 @@ Die Seite aktualisiert sich selbst. Mit Zusätzen an der Adresse passen Sie sie 
 | `?print=1` | Öffnet nach dem Laden den Druckdialog. |
 
 Mehrere Zusätze werden mit `&` verbunden, z. B. `/status?font=1.5&abschnitt=Nord`.
+
+## Stabsunabhängiger Demomodus
+
+Bei sichtbarem Hinweis **DEMOMODUS AKTIV** sind die arbeitsbezogenen Stabstatus-Sperren aufgehoben.
+Der Admin aktiviert oder deaktiviert diesen Modus unter Import-Einstellungen. Alle Änderungen werden im aktuellen Datenbestand gespeichert. Die Rollenrechte und der echte Stabstatus bleiben unverändert.

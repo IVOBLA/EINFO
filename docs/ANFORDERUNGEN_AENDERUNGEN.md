@@ -368,3 +368,9 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
   GEO-Folgefragen: Bei einer Anzahlfrage den zuletzt gewählten Radius und Bezugspunkt berücksichtigen; eine neu ausdrücklich genannte Suchgrenze ersetzt die ältere. Die Anzahl ist unabhängig von der Anzahl mitgelieferter Vorschauobjekte.
 
 - 09.12.2026: Hilfe-Dokumentation und Versionsübersicht müssen Mehrfach-/Sammellöschung im Postfach, Gemeinde-Wetterraster, Scan-Ablage und aktuelle Scan-Vorschlagsregeln abbilden; Aufgaben bleiben nach Stabsende bearbeitbar.
+
+### Stabsunabhängiger Demomodus (09.12.2026)
+
+- Admin kann den Demomodus unabhängig vom Import-Demomodus aktivieren/deaktivieren. Standard aus. Kein eigener Datenbestand, keine automatische Stabsaktivierung, kein Reset.
+- Geschäftsbuch/Meldestelle, Aufgaben, Szenariodaten, ETB und Vorschläge sind stabsunabhängig verfügbar; Rechte unverändert. Nach Deaktivierung gelten die regulären Sperren sofort.
+- Dauerhaft sichtbarer Hinweis DEMOMODUS AKTIV; Umschaltung im Core atomar auditiert, zusätzlich technisches Config-Audit. ETB erzeugt keine rückwirkenden Einträge für inaktive Zeiträume vor Aktivierung.

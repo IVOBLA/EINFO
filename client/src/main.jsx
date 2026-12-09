@@ -4,6 +4,7 @@ import App from "./App.jsx";
 import StatusPage from "./StatusPage.jsx";
 import "./index.css";
 
+import DemoModeProvider from "./components/DemoModeProvider.jsx";
 import User_AuthProvider, { User_SessionGate } from "./components/User_AuthProvider.jsx";
 import User_LoginPage from "./pages/User_LoginPage.jsx";
 import User_AdminPanel from "./pages/User_AdminPanel.jsx";
@@ -17,7 +18,7 @@ function mount() {
 
   const withAuth = (node) => (
     <User_AuthProvider>
-      <User_SessionGate fallback={<User_LoginPage/>}>{node}</User_SessionGate>
+      <User_SessionGate fallback={<User_LoginPage/>}><DemoModeProvider>{node}</DemoModeProvider></User_SessionGate>
     </User_AuthProvider>
   );
 

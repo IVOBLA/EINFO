@@ -139,10 +139,12 @@ Umsortieren, Wiedereröffnen oder ein Wechsel zwischen offenen Spalten erzeugt k
 
 Auch nach dem Stabsende (Meldestelle → **Einsatz beenden**) bleiben Aufgaben voll bearbeitbar: Anlegen, Ändern,
 Statuswechsel, Verschieben, Löschen und Anhänge funktionieren wie im laufenden Stab. Abgeschlossen sind nur das
-Einsatztagebuch und das Geschäftsbuch. Deshalb gilt nach dem Stabsende:
+Einsatztagebuch und das Geschäftsbuch. Deshalb gilt nach dem Stabsende ohne stabsunabhängigen Demomodus:
 
 - Aufgabenänderungen werden nicht mehr ins Einsatztagebuch übernommen.
 - Maßnahmen aus Meldungen können nicht mehr als neue Aufgaben übernommen werden, weil keine Meldungen mehr entstehen.
+
+Im stabsunabhängigen Demomodus können Aufgaben auch wieder mit Meldungen und ETB-Vorschlägen verknüpft werden; die Daten bleiben erhalten.
 
 Lehnt der Server eine Änderung ab, zeigt das Board den Grund im Klartext an.
 

@@ -365,3 +365,7 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 * Die fachliche Gesamtabnahme des aktuellen Stands ist noch offen.
 * KI, Simulation und experimentelle Szenariopakete sind nicht für den Einsatzbetrieb freigegeben.
+
+## Stabsunabhängiger Demomodus
+
+**Neu:** Im Adminpanel kann der Stabstatus für Vorführungen und Schulungen als Arbeitssperre ausgeschaltet werden. Geschäftsbuch, Meldestelle, Aufgaben und Einsatztagebuch einschließlich Vorschlägen sind dann unabhängig vom tatsächlichen Stabstatus verwendbar. Die Anzeige DEMOMODUS AKTIV kennzeichnet diesen Betrieb. Es wird kein eigener Datenbestand verwendet; alle Änderungen bleiben gespeichert.
