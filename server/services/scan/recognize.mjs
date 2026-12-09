@@ -2,7 +2,7 @@
 //
 // Auswertung einer eingescannten Seite:
 //   1. Passmarken (Winkel auf den Rahmenecken) in den Bildecken finden
-//   2. QR-Code nahe einer der Ecken suchen: gefunden = gedruckte Meldung (die Ecke daneben ist „links oben“ →
+//   2. QR-Code nahe einer der Ecken suchen: gefunden = gedruckte Meldung (die Ecke daneben ist „rechts unten“ →
 //      Lage 0/90/180/270°). Kein QR-Code = Leerformular: Lage über den gedruckten Titel bestimmen
 //   3. Gespeichertes Layout des Blatts laden (Feldpositionen) und Homographie Layout → Bild berechnen
 //   4. Ankreuzfelder auswerten, Textfelder auf Handschrift prüfen und als entzerrte Ausschnitte liefern
@@ -25,9 +25,9 @@ const BOX_INSET = 0.24;
 export const INK_MIN_PIXELS = 100;
 const TEXT_INSET_CSS = 5;
 
-// QR-Code liegt im Kopfbereich links unter dem Titel, höchstens ca. 40 mm von der linken oberen Rahmenecke
-// entfernt – gesucht wird in einem Quadrat dieser halben Kantenlänge um jede Ecke.
-const QR_SEARCH_MM = 45;
+// QR-Code liegt rechts in der Bestätigungszeile, ca. 10 mm von der rechten unteren Rahmenecke entfernt –
+// gesucht wird in einem Quadrat dieser halben Kantenlänge um jede Ecke.
+const QR_SEARCH_MM = 25;
 // Leerformular: Lage über den Tintenanteil im Titel „MELDUNG/INFORMATION“ (fett gedruckt)
 const TITLE_MIN_RATIO = 0.12;
 // Leerformular: Tinte im QR-Bereich = Meldung mit unlesbarem QR-Code (nicht als Leerformular behandeln)
@@ -48,11 +48,31 @@ function readQrAround(img, [cx, cy], mmPx) {
   if (w < 40 || h < 40) return null;
   const out = new Uint8Array(w * h);
   for (let y = 0; y < h; y++) out.set(img.data.subarray((y + y0) * img.w + x0, (y + y0) * img.w + x0 + w), y * w);
-  const code = jsQR(toRgba({ w, h, data: out }), w, h, { inversionAttempts: "dontInvert" });
-  return code?.data ?? null;
+  const crop = { w, h, data: out };
+  const first = jsQR(toRgba(crop), w, h, { inversionAttempts: "dontInvert" });
+  if (first?.data) return first.data;
+  // Kleiner QR-Code (9 mm) bei unscharfem/verrauschtem Scan: Ausschnitt doppelt so groß (bilinear) und
+  // schwarz/weiß (Otsu) – Modulgrenzen werden für jsQR eindeutig
+  const big = upscale2(crop);
+  const thr = otsuThreshold(big);
+  for (let i = 0; i < big.data.length; i++) big.data[i] = big.data[i] < thr ? 0 : 255;
+  return jsQR(toRgba(big), big.w, big.h, { inversionAttempts: "dontInvert" })?.data ?? null;
 }
 
-/** Lage über den QR-Code: Bildecke mit QR-Code = logisch „links oben“ */
+function upscale2(img) {
+  const w = img.w * 2, h = img.h * 2, data = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const sy = Math.min(img.h - 1, Math.max(0, (y - 0.5) / 2)), y0 = Math.floor(sy), y1 = Math.min(img.h - 1, y0 + 1), fy = sy - y0;
+    for (let x = 0; x < w; x++) {
+      const sx = Math.min(img.w - 1, Math.max(0, (x - 0.5) / 2)), x0 = Math.floor(sx), x1 = Math.min(img.w - 1, x0 + 1), fx = sx - x0;
+      const a = img.data[y0 * img.w + x0], b = img.data[y0 * img.w + x1], c = img.data[y1 * img.w + x0], d = img.data[y1 * img.w + x1];
+      data[y * w + x] = Math.round((a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy);
+    }
+  }
+  return { w, h, data };
+}
+
+/** Lage über den QR-Code: Bildecke mit QR-Code = logisch „rechts unten“ */
 function findQr(img, marks) {
   const mmPx = (marks.size || 0) / SCAN_MARK_MM || Math.min(img.w, img.h) / 210;
   for (const [i, corner] of IMAGE_CORNERS.entries()) {
@@ -60,7 +80,7 @@ function findQr(img, marks) {
     if (!text) continue;
     const payload = parseScanPayload(text);
     if (!payload) throw fail("QR-Code gehört nicht zu einem ESAS-Meldezettel", "FOREIGN_QR");
-    const rotation = i; // logisch tl (Index 0) liegt an Bildecke i
+    const rotation = (i - 2 + 4) % 4; // logisch br (Index 2) liegt an Bildecke i
     return { payload, rotation };
   }
   return null;

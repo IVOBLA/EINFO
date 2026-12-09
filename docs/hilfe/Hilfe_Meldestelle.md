@@ -232,7 +232,7 @@ dann nicht nötig. Der Vermerk steht im Formular und beim Darüberfahren über d
 Handschriftlich ausgefüllte Meldezettel können über den Netzwerkscanner eingelesen werden. Voraussetzung: der
 Administrator hat den **Meldezettel-Scan** eingeschaltet (Adminpanel → Eingabe & Sprache → Meldezettel-Scan) und die
 Blätter wurden **mit Passmarken** gedruckt – dicke schwarze Winkel auf den vier Ecken des Formularrahmens. Gedruckte
-Meldungen tragen zusätzlich einen QR-Code (im Kopfbereich links unter dem Titel), das Leerformular nicht. Das Blatt darf
+Meldungen tragen zusätzlich einen QR-Code (rechts unten in der Bestätigungszeile), das Leerformular nicht. Das Blatt darf
 in jeder Lage (auch quer oder kopfüber) eingelegt werden.
 Blätter ohne Passmarken können nicht eingelesen werden.
 

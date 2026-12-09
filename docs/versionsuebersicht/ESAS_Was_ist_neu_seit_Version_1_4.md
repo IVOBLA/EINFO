@@ -143,8 +143,8 @@ praktischer Auswirkung.
   übernommen wird erst mit „Speichern“. Der Scan wird danach in der Dateiablage abgelegt.
 * *Neu:* Der Druck mit Passmarken (Voraussetzung für das Einscannen) ist im Adminpanel getrennt für das
   Leerformular und für Meldungsausdrucke einschaltbar; ausgeschaltet bleibt der Ausdruck wie bisher. Die Marken
-  sind dicke Winkel auf den vier Ecken des Formularrahmens, das Formular bleibt gleich groß. Nur gedruckte Meldungen tragen einen QR-Code,
-  das Leerformular nicht.
+  sind dicke Winkel auf den vier Ecken des Formularrahmens, das Formular bleibt gleich groß. Nur gedruckte Meldungen tragen einen QR-Code
+  (rechts unten in der Bestätigungszeile), das Leerformular nicht.
 * *Neu (optional):* **Handschrift mit KI** – die KI liest die Handschrift eingescannter Meldezettel und füllt leere
   Felder als Vorschlag vor; jeder Vorschlag wird vor dem Speichern geprüft.
 

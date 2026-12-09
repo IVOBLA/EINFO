@@ -3,21 +3,24 @@
 // Gemeinsame Festlegungen für einscannbare Meldezettel (Druck + Erkennung):
 //   - vier Passmarken: dicke Winkel (L, 10 mm Schenkel, 2 mm stark) auf den Ecken des Formularrahmens – kein
 //     Platzverlust; Bezugspunkt ist die äußere Spitze des Winkels
-//   - QR-Code nur auf gedruckten Meldungen (Kopfbereich links unter dem Titel): "EINFO-MZ1|E|<nr>|<blattId>".
+//   - QR-Code nur auf gedruckten Meldungen (rechts in der Bestätigungszeile, neben der Ecke rechts unten):
+//     "MZ2/E/<nr>/<BLATTID>" (kompakt, siehe encodeScanPayload).
 //     Das Leerformular hat keinen QR-Code; ein Blatt mit Passmarken ohne QR-Code ist ein Leerformular
-//     (Lage wird über den Titel bestimmt). "EINFO-MZ1|B||<blattId>" lesen wir nur noch für ältere Ausdrucke.
+//     (Lage wird über den Titel bestimmt). Ältere Inhalte ("EINFO-MZ1|…") werden weiterhin gelesen.
 //   - Feldpositionen werden beim Druck aus dem HTML gemessen (CSS-Pixel relativ zum Blatt) und je Blatt-ID gespeichert
 // Der Druck der Passmarken ist optional (Adminpanel → Meldezettel-Scan → Druck).
 import crypto from "node:crypto";
 
-export const SCAN_FORM_PREFIX = "EINFO-MZ1";
+export const SCAN_FORM_PREFIX = "EINFO-MZ1"; // ältere Ausdrucke
+export const SCAN_FORM_PREFIX_V2 = "MZ2";
 // v2: Winkel auf den Rahmenecken statt Quadrate (Layouts v1 passen nicht mehr → neu drucken)
-export const SCAN_LAYOUT_VERSION = 2;
+// v3: QR-Code rechts unten (Bestätigungszeile) statt links im Kopfbereich
+export const SCAN_LAYOUT_VERSION = 3;
 // Größen in mm (Druck). Die Erkennung arbeitet mit den gemessenen CSS-Pixeln, nicht mit diesen Werten.
 // Passmarke: Schenkellänge und Stärke des Winkels
 export const SCAN_MARK_MM = 10;
 export const SCAN_MARK_THICK_MM = 2;
-export const SCAN_QR_MM = 14;
+export const SCAN_QR_MM = 9;
 // Layout des Leerformulars (ohne QR-Code) wird unter dieser festen Blatt-ID gespeichert
 export const BLANK_SHEET_ID = "leerformular";
 // Höhe einer A4-Seite abzüglich der Druckränder (6 mm oben/unten) in CSS-Pixeln (96 dpi)
@@ -33,22 +36,30 @@ export function isSheetId(value) {
   return typeof value === "string" && SHEET_ID.test(value);
 }
 
-/** QR-Inhalt eines Blatts */
+/**
+ * QR-Inhalt eines Blatts: "MZ2/E/<nr>/<BLATTID>" – nur Großbuchstaben, Ziffern und „/“, damit der QR-Code im
+ * kompakten Alphanumerik-Modus mit 21×21 Modulen auskommt (9-mm-Code bleibt auch bei 200 dpi lesbar).
+ * Ältere Ausdrucke ("EINFO-MZ1|E|<nr>|<blattId>", "EINFO-MZ1|B||<blattId>") werden weiterhin gelesen.
+ */
 export function encodeScanPayload({ kind, nr = null, sheetId }) {
   if (!isSheetId(sheetId)) throw new Error("Ungültige Blatt-ID");
-  if (kind === "blank") return `${SCAN_FORM_PREFIX}|B||${sheetId}`;
-  if (kind === "entry" && Number.isSafeInteger(nr) && nr > 0) return `${SCAN_FORM_PREFIX}|E|${nr}|${sheetId}`;
+  if (kind === "blank") return `${SCAN_FORM_PREFIX_V2}/B//${sheetId.toUpperCase()}`;
+  if (kind === "entry" && Number.isSafeInteger(nr) && nr > 0) return `${SCAN_FORM_PREFIX_V2}/E/${nr}/${sheetId.toUpperCase()}`;
   throw new Error("Ungültiger Blatttyp");
 }
 
 /** QR-Inhalt lesen; null = kein EINFO-Meldezettel */
 export function parseScanPayload(text) {
   if (typeof text !== "string") return null;
-  const parts = text.trim().split("|");
-  if (parts.length !== 4 || parts[0] !== SCAN_FORM_PREFIX || !isSheetId(parts[3])) return null;
-  if (parts[1] === "B" && parts[2] === "") return { kind: "blank", nr: null, sheetId: parts[3] };
+  const raw = text.trim();
+  const v2 = raw.startsWith(`${SCAN_FORM_PREFIX_V2}/`);
+  const parts = raw.split(v2 ? "/" : "|");
+  if (parts.length !== 4 || parts[0] !== (v2 ? SCAN_FORM_PREFIX_V2 : SCAN_FORM_PREFIX)) return null;
+  const sheetId = v2 ? parts[3].toLowerCase() : parts[3];
+  if (!isSheetId(sheetId)) return null;
+  if (parts[1] === "B" && parts[2] === "") return { kind: "blank", nr: null, sheetId };
   const nr = Number(parts[2]);
-  if (parts[1] === "E" && /^\d{1,9}$/.test(parts[2]) && Number.isSafeInteger(nr) && nr > 0) return { kind: "entry", nr, sheetId: parts[3] };
+  if (parts[1] === "E" && /^\d{1,9}$/.test(parts[2]) && Number.isSafeInteger(nr) && nr > 0) return { kind: "entry", nr, sheetId };
   return null;
 }
 
