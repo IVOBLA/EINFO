@@ -17,6 +17,19 @@ Datenmodell).
 | Board zurücksetzen | **endgültig gelöscht** | bleiben | bleiben |
 | Initialsetup | **gelöscht** (vorher ZIP-Archiv) | **gelöscht** (vorher ZIP-Archiv) | bleiben |
 
+## 09.12.2026
+
+### Meldezettel-Scan: Leerformular ohne QR-Code, Passmarken ohne Platzverlust
+
+- **Vorgabe:** Der Druck des leeren Meldezettels darf keinen QR-Code enthalten. Die Passmarken sind so zu platzieren,
+  dass kein Platz verloren geht.
+- **Umsetzung:** Passmarken liegen in ohnehin freien Flächen (Kopfbereich links unten und rechts oben,
+  Bestätigungszeile links und rechts); das Informationsfeld behält seine 100 mm. Gedruckte Meldungen tragen den
+  QR-Code im Kopfbereich unter der rechten oberen Marke. Beim Einlesen gilt ein Blatt mit Passmarken ohne QR-Code als
+  Leerformular; dessen Lage wird über den fett gedruckten Titel bestimmt. Steht im QR-Bereich Tinte (Meldung mit
+  unlesbarem QR-Code), wird das Blatt nicht als Leerformular gedeutet. Ältere Leerformulare mit QR-Code werden
+  weiterhin gelesen, solange ihre Feldpositionen gespeichert sind.
+
 ## 08.12.2026
 
 ### Zusammenhängende KI-Gespräche

@@ -63,10 +63,11 @@ export default function ScannerAdminPanel({ locked = false }) {
         </label>
 
         <fieldset className="border rounded p-3 space-y-2">
-          <legend className="px-1 font-medium">Druck mit Passmarken und QR-Code</legend>
+          <legend className="px-1 font-medium">Druck mit Passmarken</legend>
           <div className="text-xs text-gray-600">
-            Nur Blätter mit Passmarken (schwarze Quadrate in den Ecken) und QR-Code können eingelesen werden. Ohne Häkchen
-            bleibt der Ausdruck wie bisher.
+            Nur Blätter mit Passmarken (schwarze Quadrate in freien Flächen von Kopf- und Bestätigungszeile) können
+            eingelesen werden; gedruckte Meldungen tragen zusätzlich einen QR-Code, das Leerformular nicht. Das Formular
+            bleibt gleich groß. Ohne Häkchen bleibt der Ausdruck wie bisher.
           </div>
           <label className="flex items-center gap-2">
             <input data-help="scanner.printBlank" type="checkbox" checked={cfg.print.blank} disabled={locked}

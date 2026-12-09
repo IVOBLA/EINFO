@@ -128,7 +128,10 @@ export function components(img, thr, x0, y0, x1, y1) {
 }
 
 /**
- * Passmarken (gefüllte Quadrate) in den vier Bildecken suchen.
+ * Passmarken (gefüllte Quadrate) in den vier Bildecken suchen. Die Marken liegen nicht genau in den Blattecken,
+ * sondern in freien Flächen (oben: Kopfbereich, unten: Bestätigungszeile) – deshalb großzügige Suchfenster und
+ * strenge Formprüfung (fast vollständig gefülltes Quadrat in erwarteter Größe; Buchstaben, Ankreuzfelder und
+ * QR-Code-Muster fallen heraus).
  * @param markRatio erwartete Kantenlänge der Marke relativ zur kürzeren Bildseite (6 mm / 210 mm)
  * @returns {tl,tr,br,bl} Bildpunkte (Mittelpunkte) in voller Auflösung oder null je Ecke
  */
@@ -137,27 +140,36 @@ export function findCornerMarks(img, { markRatio = 6 / 210 } = {}) {
   const small = downscale(img, factor);
   const thr = otsuThreshold(small);
   const expected = markRatio * Math.min(small.w, small.h);
-  const winW = Math.floor(small.w * 0.3), winH = Math.floor(small.h * 0.22);
+  // Fenster: 42 % der kurzen und 24 % der langen Bildseite – unabhängig davon, ob das Blatt hoch oder quer
+  // (90°/270° gedreht) eingescannt wurde. So liegen die nach innen versetzten Marken immer im Fenster.
+  const landscape = small.w > small.h;
+  const winW = Math.floor(small.w * (landscape ? 0.24 : 0.42)), winH = Math.floor(small.h * (landscape ? 0.42 : 0.24));
   const windows = {
     tl: [0, 0, winW, winH, 0, 0],
     tr: [small.w - winW, 0, small.w, winH, small.w, 0],
     bl: [0, small.h - winH, winW, small.h, 0, small.h],
     br: [small.w - winW, small.h - winH, small.w, small.h, small.w, small.h],
   };
-  const result = {};
+  const result = {}, sides = [];
   for (const [key, [x0, y0, x1, y1, cx, cy]] of Object.entries(windows)) {
     let best = null;
     for (const c of components(small, thr, x0, y0, x1, y1)) {
       const bw = c.maxX - c.minX + 1, bh = c.maxY - c.minY + 1;
       if (bw < 3 || bh < 3) continue;
       const side = (bw + bh) / 2, aspect = bw / bh, fill = c.count / (bw * bh);
-      if (aspect < 0.7 || aspect > 1.43 || fill < 0.75 || side < expected * 0.45 || side > expected * 2.2) continue;
+      if (aspect < 0.75 || aspect > 1.33 || fill < 0.85 || side < expected * 0.5 || side > expected * 2) continue;
       const mx = c.sx / c.count, my = c.sy / c.count, dist = Math.hypot(mx - cx, my - cy);
-      if (!best || dist < best.dist) best = { c, dist };
+      // bevorzugt: Größe passt zur erwarteten Marke, dann Nähe zur Bildecke
+      const score = Math.abs(Math.log(side / expected)) * 4 + dist / Math.max(small.w, small.h);
+      if (!best || score < best.score) best = { c, score, side };
     }
     if (!best) { result[key] = null; continue; }
     result[key] = refineMark(img, best.c, factor);
+    sides.push(best.side * factor);
   }
+  // Kantenlänge der Marken in voller Auflösung (Maßstab: Marke = 6 mm)
+  sides.sort((a, b) => a - b);
+  Object.defineProperty(result, "size", { value: sides.length ? sides[Math.floor(sides.length / 2)] : 0, enumerable: false });
   return result;
 }
 

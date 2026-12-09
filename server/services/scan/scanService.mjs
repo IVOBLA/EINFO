@@ -12,6 +12,7 @@ import { recognizeScan } from "./recognize.mjs";
 import { cropName } from "./scanInbox.mjs";
 import { decodeImage, downscale, encodePng } from "./imageOps.mjs";
 import { buildScanPrefill, TEXT_FIELD_ORDER } from "../../utils/scanPrefill.mjs";
+import { BLANK_SHEET_ID } from "../../utils/scanForm.mjs";
 
 export const SCAN_ARCHIVE_FOLDER = "Meldezettel-Scans";
 const fail = (message, status = 400) => Object.assign(new Error(message), { status });
@@ -79,7 +80,9 @@ export function createScanService({
   async function loadLayout(payload) {
     const stored = await layoutStore.load(payload.sheetId);
     if (stored) return stored;
-    if (payload.kind !== "blank" || !measureBlank) return null;
+    // Nur das aktuelle Leerformular (ohne QR-Code, feste Blatt-ID) kann neu vermessen werden – ältere
+    // Leerformular-Ausdrucke mit QR-Code haben ein anderes Layout.
+    if (payload.kind !== "blank" || payload.sheetId !== BLANK_SHEET_ID || !measureBlank) return null;
     blankLayout ??= await measureBlank();
     return blankLayout;
   }

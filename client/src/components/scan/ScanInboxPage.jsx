@@ -89,7 +89,7 @@ export default function ScanInboxPage() {
         </label>
         </div>}
         <div className="text-xs text-gray-500 basis-full">
-          Nur Meldezettel mit Passmarken und QR-Code (Druckeinstellung im Adminpanel). Leerformulare werden zu neuen
+          Nur Meldezettel mit Passmarken (Druckeinstellung im Adminpanel). Leerformulare werden zu neuen
           Einträgen, gedruckte Meldungen zu Ergänzungen der jeweiligen Meldung. Nichts wird ohne „Speichern“ übernommen.
         </div>
         {running && <div className="basis-full text-sm text-blue-800">Scan von {inbox.job.by}: {inbox.job.pages} Seite(n) eingelesen…</div>}

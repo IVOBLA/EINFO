@@ -70,7 +70,9 @@ function box(checked, key, scan) {
 const fieldAttrs = (key, value) => `data-scan="${esc(key)}" data-scan-empty="${String(value ?? "").trim() ? 0 : 1}"`;
 
 /**
- * @param scan  null = normaler Druck. {sheetId, qrSvg} = mit Passmarken und QR-Code (Meldezettel-Scan).
+ * @param scan  null = normaler Druck. {sheetId, qrSvg} = mit Passmarken (Meldezettel-Scan); qrSvg nur bei gedruckten
+ *              Meldungen – das Leerformular hat keinen QR-Code. Marken und QR-Code liegen in ohnehin freien Flächen
+ *              (Kopfbereich links, Bestätigungszeile), das Blatt wird dadurch nicht höher.
  */
 export function sheetHtml(item, recipient, nr, scan = null) {
   const u = item?.uebermittlungsart || {};
@@ -127,7 +129,10 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   const confirmHtml = confirmText ?
   `<div class="ea-confirm${confirmActive ? " ea-confirm--active" : ""}"><span class="ea-confirm-text">${esc(confirmText)}</span></div>` :
   "";
-  const confirmSection = confirmHtml ? `<div class=\"cell\">${confirmHtml}</div>` : "";
+  // Mit Scan: Bestätigungszeile immer vorhanden – sie trägt die unteren Passmarken
+  const confirmSection = scan
+    ? `<div class="cell scan-confirm"><span class="scan-mark scan-mark--bl" data-scan-mark="bl"></span>${confirmHtml}<span class="scan-mark scan-mark--br" data-scan-mark="br"></span></div>`
+    : confirmHtml ? `<div class=\"cell\">${confirmHtml}</div>` : "";
 
   return `<!doctype html>
 <html lang="de"><head><meta charset="utf-8"/>
@@ -186,28 +191,33 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   .ea-confirm-text { display:block; }
   .ea-confirm--active { color:#dc2626; }
 
-  /* Meldezettel-Scan: Passmarken, QR-Code, gezeichnete Ankreuzfelder */
-  .scan-page { position:relative; }
-  .scan-row { display:flex; justify-content:space-between; align-items:flex-start; }
-  .scan-row--top { margin-bottom:2mm; }
-  .scan-row--bottom { margin-top:2mm; align-items:flex-end; }
-  .scan-right { display:flex; align-items:flex-start; gap:3mm; }
-  .scan-mark { display:block; width:6mm; height:6mm; background:#000; }
-  .scan-qr { display:block; width:14mm; height:14mm; }
+  /* Meldezettel-Scan: Passmarken, QR-Code, gezeichnete Ankreuzfelder – nur in freien Flächen, kein Platzverlust:
+     TL = links unten im Kopfbereich (unter dem Titel), TR = rechts oben im Kopfbereich (vor dem Nummernfeld),
+     QR-Code (nur Meldungen) unter TR, BL/BR = links/rechts in der Bestätigungszeile. */
+  .scan-head { position:relative; }
+  .scan-mark { position:absolute; display:block; width:6mm; height:6mm; background:#000; }
+  .scan-mark--tl { left:8px; bottom:6px; }
+  .scan-mark--tr { right:8px; top:6px; }
+  .scan-qr { position:absolute; right:8px; top:calc(6px + 8mm); width:14mm; height:14mm; display:block; }
   .scan-qr svg { width:14mm; height:14mm; display:block; }
-  /* Passmarken + QR brauchen ca. 22 mm – das Informationsfeld wird dafür etwas niedriger, damit das Blatt
-     weiterhin auf eine Seite passt (Voraussetzung für die Erkennung). */
-  .scan-page .info-field { min-height:80mm; }
-  .scan-hint { font-size:8px; color:#555; align-self:center; }
+  .scan-confirm { position:relative; padding-left:calc(6mm + 10px) !important; padding-right:calc(6mm + 10px) !important;
+                  min-height:calc(6mm + 4px); }
+  .scan-confirm .ea-confirm { margin-top:0; line-height:calc(6mm + 4px); }
+  .scan-mark--bl { left:4px; top:50%; transform:translateY(-50%); }
+  .scan-mark--br { right:4px; top:50%; transform:translateY(-50%); }
   .sbox { display:inline-block; width:3.6mm; height:3.6mm; border:0.35mm solid #111; box-sizing:border-box;
           vertical-align:-0.7mm; position:relative; background:#fff; }
   .sbox--on::after { content:"✕"; position:absolute; inset:0; font-size:3mm; line-height:3mm; text-align:center; font-weight:700; }
 </style></head><body>
-${scan ? `<div class="scan-page" data-sheet-id="${esc(scan.sheetId)}">
-<div class="scan-row scan-row--top"><span class="scan-mark" data-scan-mark="tl"></span><span class="scan-right"><span class="scan-qr" data-scan-qr="1">${scan.qrSvg}</span><span class="scan-mark" data-scan-mark="tr"></span></span></div>` : ""}
+${scan ? `<div class="scan-page" data-sheet-id="${esc(scan.sheetId)}">` : ""}
 <div class="sheet">
   <div class="header">
-    <div class="title">MELDUNG/INFORMATION</div>
+    ${scan ? `<div class="scan-head">
+      <div class="title"><span data-scan-title="1">MELDUNG/INFORMATION</span></div>
+      <span class="scan-mark scan-mark--tl" data-scan-mark="tl"></span>
+      <span class="scan-mark scan-mark--tr" data-scan-mark="tr"></span>
+      <span class="scan-qr" data-scan-qr="${scan.qrSvg ? 1 : 0}">${scan.qrSvg || ""}</span>
+    </div>` : `<div class="title">MELDUNG/INFORMATION</div>`}
     <div class="nrbox">
       <div class="section">
         <div class="lbl">PROTOKOLL-NR</div>
@@ -304,7 +314,6 @@ ${scan ? `<div class="scan-page" data-sheet-id="${esc(scan.sheetId)}">
   </div>
   ${confirmSection}
 </div>
-${scan ? `<div class="scan-row scan-row--bottom"><span class="scan-mark" data-scan-mark="bl"></span><span class="scan-hint">ESAS-Meldezettel – Passmarken und QR-Code nicht beschriften</span><span class="scan-mark" data-scan-mark="br"></span></div>
-</div>` : ""}
+${scan ? `</div>` : ""}
 </body></html>`;
 }
