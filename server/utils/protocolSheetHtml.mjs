@@ -80,7 +80,8 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   const mass = Array.isArray(item?.massnahmen) ? item.massnahmen : [];
   const ergehtSet = new Set(Array.isArray(item?.ergehtAn) ? item.ergehtAn : []);
   const EA = ["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"];
-  const displayNr = !nr || nr === "blank" ? "" : nr;
+  const isBlank = nr === "blank";
+  const displayNr = !nr || isBlank ? "" : nr;
   const displayZu = nr === "blank" ? "" : sanitizeZu(item?.zu);
   const recipientLabel = sanitizeRecipient(recipient);
   const normalizedRecipient = canonicalRoleId(recipientLabel);
@@ -123,10 +124,13 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   } else if (directText) {
     // E-Mail direkt aus dem Postfach einer Stabsstelle: "Durch S2 direkt kommuniziert 30.11.2026 13:05"
     confirmText = directText;
-  } else {
+  } else if (!isBlank) {
     confirmText = `Bestätigt durch: ${DEFAULT_CONFIRM_TEXT}`;
   }
-  const confirmHtml = confirmText ?
+  // Leerformular: niemand hat bestätigt – nur Beschriftung und Linie zum händischen Abzeichnen
+  const confirmHtml = isBlank ?
+  `<div class="ea-confirm"><span class="ea-confirm-text">Bestätigt durch: <span class="ea-sign"></span></span></div>` :
+  confirmText ?
   `<div class="ea-confirm${confirmActive ? " ea-confirm--active" : ""}"><span class="ea-confirm-text">${esc(confirmText)}</span></div>` :
   "";
   // Mit Scan: Bestätigungszeile immer vorhanden – sie trägt die unteren Passmarken
@@ -189,6 +193,7 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   .ea-input { min-width: 180px; width:100%; }
   .ea-confirm { margin-top:8px; font-size:12px; color:#4b5563; font-weight:600; }
   .ea-confirm-text { display:block; }
+  .ea-sign { display:inline-block; width:70mm; height:1em; vertical-align:baseline; border-bottom:1px solid #6b7280; }
   .ea-confirm--active { color:#dc2626; }
 
   /* Meldezettel-Scan: Passmarken, QR-Code, gezeichnete Ankreuzfelder – nur in freien Flächen, kein Platzverlust:
