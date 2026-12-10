@@ -191,6 +191,12 @@ export async function getWeatherBrief({ purpose = "situation", maxChars = 900, r
   if (purpose === "simulation" && ai.includeInSimulation !== true) return "";
   const age = hoursSince(s.generatedAt);
   const lines = [`WETTER (${s.attribution || "GeoSphere Austria"}${age > STALE_HOURS ? `, ACHTUNG Stand vor ${Number.isFinite(age) ? Math.round(age) : "?"} h` : ""}):`];
+  const missingOrStale = Object.entries(s.sources || {}).filter(([key,src]) =>
+    src.error || !Number.isFinite(src.ageMinutes) || src.ageMinutes>(key==="stations"?60:180));
+  if (missingOrStale.length) {
+    lines.push("- ACHTUNG: Daten veraltet, fehlen oder Abruf fehlgeschlagen: "+missingOrStale.map(([key,src])=>
+      `${key} (${Number.isFinite(src.ageMinutes)?src.ageMinutes+" min":"Stand unbekannt"}${src.error?", Abruffehler":""})`).join(", ")+". Werte nicht als aktuelle Lage/Entwarnung darstellen.");
+  }
   if (s.hints?.length) for (const h of s.hints) lines.push(`- ${h}`);
   else lines.push("- keine Warnungen oder Schwellwertüberschreitungen in verfügbaren Daten; fehlende Werte sind keine Entwarnung");
   const a = s.area || {};

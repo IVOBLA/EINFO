@@ -1,3 +1,4 @@
+import {readRegionalContext} from "./regional_context.js";
 import { buildChatMessages, contextualChatQuestions } from "./chat_history.js";
 // chatbot/server/llm_client.js
 // LLM-Client mit Multi-Modell Unterstützung
@@ -206,9 +207,10 @@ export async function callLLMForOps({
     } = await getFilteredDisasterContextSummary({ maxLength: 1500 });
     // Wetter (GeoSphere) in der Simulation nur, wenn in Config-Modul weather ai.includeInSimulation = true
     // (Übungsszenarien haben meist ein eigenes, vom echten Wetter abweichendes Wetter)
-    const weatherSim = await getWeatherBrief({ purpose: "simulation" }).catch(() => "");
+    const regional=await readRegionalContext();
+    const weatherSim = await getWeatherBrief({ purpose: "simulation", readSummary:async()=>regional?.weather }).catch(() => "");
     // Pegel in der Simulation nur, wenn in pegel.json ai.includeInSimulation = true
-    const pegelSim = await getPegelBrief({ purpose: "simulation" }).catch(() => "");
+    const pegelSim = await getPegelBrief({ purpose: "simulation", readSummary:async()=>regional?.pegel }).catch(() => "");
     const disasterContext = [disasterContextBase || "", weatherSim, pegelSim].filter(Boolean).join("\n\n") || disasterContextBase;
     const r5Active = appliedRules?.R5_STABS_FOKUS?.active === true;
     const effectiveCompressedBoard = r5Active ? null : compressedBoard;

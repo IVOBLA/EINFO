@@ -347,6 +347,14 @@ export function migrationsForRole(role) {
     version:37, description:"Spellcheck default language de",
     async up(client){await client.query(await readFile(new URL("./migrations/config-037.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:38, description:"Restrict chatbot geo keywords to an approved view",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-038.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="geo") migrations.push({
+    version:2, description:"Controlled confirmed local place writes",
+    async up(client){await client.query(await readFile(new URL("./migrations/geo-002.sql",import.meta.url),"utf8"));},
+  });
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

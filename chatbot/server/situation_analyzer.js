@@ -722,11 +722,11 @@ ${ragResult.context}`;
     }
 
     const verified = await validateRegionalCache();
-    if (!verified || verified.key !== regional?.key) {
+    if (verified?.key !== regional?.key) {
       analysisCache.clear();
       return {error:"KI-Analysebereich geändert oder nicht verfügbar – Analyse erneut starten"};
     }
-    for (const [role,analysis] of Object.entries(results)) analysisCache.set(role,{timestamp:now,analysis});
+    if(verified) for (const [role,analysis] of Object.entries(results)) analysisCache.set(role,{timestamp:now,analysis});
     logInfo("Gesamtanalyse abgeschlossen", {
       roles: roles.length,
       totalSuggestions: Object.values(results).reduce((sum, r) => sum + r.suggestions.length, 0),
@@ -990,9 +990,11 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     }
   }
 
+  let regionalPromise;
+  const regional=()=>regionalPromise ??= readRegionalContext();
   // Wetter (GeoSphere) bei Wetterfragen – sofern nicht bereits über den Geo-Kontext enthalten
   if (!ragContextSection.includes("WETTERLAGE")) {
-    const weatherContext = await getWeatherContext({ query: retrievalQuery, purpose: "chat" }).catch(() => "");
+    const weatherContext = await getWeatherContext({ query: retrievalQuery, purpose: "chat", readSummary:async()=>(await regional())?.weather }).catch(() => "");
     if (weatherContext) {
       ragContextSection = weatherContext + "\n\n" + ragContextSection;
       allSources.push({ type: "weather", fileName: "GeoSphere Austria (Wetter)", relevance: 95, preview: "Wetterwarnungen, Messwerte, Nowcast, Prognose" });
@@ -1000,7 +1002,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   }
   // Pegel bei Pegel-/Hochwasserfragen – sofern nicht bereits enthalten
   if (!ragContextSection.includes("PEGEL (")) {
-    const pegelContext = await getPegelContext({ query: retrievalQuery, purpose: "chat" }).catch(() => "");
+    const pegelContext = await getPegelContext({ query: retrievalQuery, purpose: "chat", readSummary:async()=>(await regional())?.pegel }).catch(() => "");
     if (pegelContext) {
       ragContextSection = pegelContext + "\n\n" + ragContextSection;
       allSources.push({ type: "pegel", fileName: "Pegel (ehyd.gv.at)", relevance: 95, preview: "Aktuelle Pegelstände, Trend, Wasserführung" });

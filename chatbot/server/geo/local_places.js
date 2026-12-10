@@ -198,36 +198,14 @@ export async function saveAddressesFromWebResults(results, { confirmedBy = null,
       const addressFull = `${c.street} ${c.housenumber}, ${c.postcode} ${c.city}`;
       try {
         await p.query(
-          `INSERT INTO einfo_local.web_places
-             (name, street, housenumber, postcode, city, address_full, municipality,
-              lat, lon, geom, geocoder, source_url, source_title, confirmed_by)
-           VALUES ($1,$2,$3,$4,$5,$6,
-                   COALESCE($7, (SELECT m.name FROM einfo.municipalities m
-                                  WHERE ST_Contains(m.geom, ST_SetSRID(ST_MakePoint($9,$8),4326)) LIMIT 1), $5),
-                   $8,$9, ST_SetSRID(ST_MakePoint($9,$8),4326), $10,$11,$12,$13)
-           ON CONFLICT (lower(street), lower(coalesce(housenumber,'')), coalesce(postcode,''), lower(coalesce(name,'')))
-           DO UPDATE SET source_url = EXCLUDED.source_url, source_title = EXCLUDED.source_title, updated_at = now()`,
-          [c.name || null, c.street, c.housenumber, c.postcode, c.city, addressFull, geo.municipality,
-           geo.lat, geo.lon, geo.geocoder, r.url, r.title, confirmedBy]
+          "SELECT einfo_local.confirm_web_place($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",
+          [c.name || null,c.street,c.housenumber,c.postcode,c.city,addressFull,geo.municipality,
+           geo.lat,geo.lon,geo.geocoder,r.url,r.title,confirmedBy]
         );
         saved++;
       } catch (err) {
-        // einfo.municipalities fehlt evtl. -> ohne Gemeinde-Zuordnung erneut versuchen
-        try {
-          await p.query(
-            `INSERT INTO einfo_local.web_places
-               (name, street, housenumber, postcode, city, address_full, municipality,
-                lat, lon, geom, geocoder, source_url, source_title, confirmed_by)
-             VALUES ($1,$2,$3,$4,$5,$6,COALESCE($7,$5),$8,$9, ST_SetSRID(ST_MakePoint($9,$8),4326), $10,$11,$12,$13)
-             ON CONFLICT DO NOTHING`,
-            [c.name || null, c.street, c.housenumber, c.postcode, c.city, addressFull, geo.municipality,
-             geo.lat, geo.lon, geo.geocoder, r.url, r.title, confirmedBy]
-          );
-          saved++;
-        } catch (err2) {
-          logError("LocalPlaces: Speichern fehlgeschlagen", { address: addressFull, error: String(err2) });
-          skipped++;
-        }
+        logError("LocalPlaces: Speichern fehlgeschlagen", { address:addressFull,error:String(err) });
+        skipped++;
       }
     }
   }

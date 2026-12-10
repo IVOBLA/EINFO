@@ -668,7 +668,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     chatbot=createDatabaseRegistry({Pool:pg.Pool,roles:["geo","config"],
       loadTargets:()=>readDatabaseBootstrap(chatbotDatabaseEnvironment(env),["geo","config"])});
     await chatbot.withConfigDbClient(async c=>{
-      assert.equal(await count(c,"public.einfo_chatbot_config"),2);
+      assert.equal(await count(c,"public.chatbot_geo_keywords"),2);
+      await assert.rejects(c.query("SELECT key,value FROM public.einfo_chatbot_config"),{code:"42501"});
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       assert.equal(await count(c,"public.chatbot_unit_templates"),62);
       const behavior=(await c.query("SELECT settings FROM public.chatbot_behavior_config")).rows[0].settings;
@@ -680,6 +681,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(c.query("SELECT * FROM public.unit_templates"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.chatbot_unit_templates SET mannschaft=5"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      await assert.rejects(c.query("UPDATE public.chatbot_geo_keywords SET value='[]'"),err=>["42501","55000"].includes(err.code));
       assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_pegel_policy")).rows[0],
         {enabled:true,situation:true,simulation:true});
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_pegel_policy','UPDATE') AS allowed")).rows[0].allowed,false);
@@ -721,6 +723,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     });
     await chatbot.withGeoDbClient(async c=>{
       assert.equal(await count(c,"einfo_local.web_places"),0);
+      await assert.rejects(c.query("INSERT INTO einfo_local.web_places(street,lat,lon,geom) VALUES('CI',46,14,public.ST_SetSRID(public.ST_MakePoint(14,46),4326))"),{code:"42501"});
+      const args=["CI","CI-Straße","1","9560","CI","CI-Straße 1",null,46.5,14.2,"manual",null,null,"CI"];
+      await c.query("SELECT einfo_local.confirm_web_place($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",args);
+      assert.equal(await count(c,"einfo_local.web_places"),1);
+      await assert.rejects(c.query("UPDATE einfo_local.web_places SET lat=47"),{code:"42501"});
+      await assert.rejects(c.query("DELETE FROM einfo_local.web_places"),{code:"42501"});
+      await assert.rejects(c.query("SELECT einfo_local.confirm_web_place($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",[...args.slice(0,7),91,...args.slice(8)]),{code:"22023"});
       await assert.rejects(c.query("CREATE TABLE public.unauthorized(id int)"),{code:"42501"});
     });
     await assert.rejects(chatbot.withCoreDbClient(()=>assert.fail("no Core access")),/nicht freigegeben/);
@@ -734,7 +743,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(importer.query("DROP TABLE einfo_local.web_places"),{code:"42501"});
       await assert.rejects(importer.query("UPDATE einfo_meta.database_identity SET schema_version=2"),{code:"42501"});
       await registry.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
-      await chatbot.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
+      await chatbot.withGeoDbClient(async c=>{
+        assert.equal(await count(c,"einfo.architecture_ci_import"),1);
+        await assert.rejects(c.query("UPDATE einfo.architecture_ci_import SET id=2"),{code:"42501"});
+      });
       // Real PostGIS geometry/array query: fixture committed nowhere; only the
       // importer transaction sees these temporary test definitions.
       await importer.query("BEGIN");

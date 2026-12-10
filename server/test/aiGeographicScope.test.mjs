@@ -35,3 +35,21 @@ test("Wetter-Raster, Stationsalter, Warnungen und Einzugsgebiete werden vor Aggr
   assert.equal(state.grid.points.length,2);
   assert.equal(state.forecast.blocks[0].precipMax,999);
 });
+test("gemeinsamer Kontext verwendet genau einen Bereich und invalidiert erweiterte, ersetzte sowie entfernte BBox",async()=>{
+  const {readAiRegionalContext}=await import("../services/aiRegionalContext.mjs");
+  const {default:defaults}=await import("../db/seeds/weather.defaults.json",{with:{type:"json"}});
+  const calls=[];
+  const opts={readSettings:async()=>({custom:{area:{bbox:fallback}},defaults}),
+    weatherSummary:box=>{calls.push(box);return {box};},
+    pegelSummary:async box=>{calls.push(box);return {box};}};
+  const state={scenario_id:"ci",generation:"g",details:{bbox}};
+  const first=await readAiRegionalContext(state,opts);
+  assert.deepEqual(calls,[bbox,bbox]);
+  assert.deepEqual(first.weather.box,first.pegel.box);
+  const second=await readAiRegionalContext({...state,details:{}},opts);
+  assert.deepEqual(second.bbox,fallback);
+  assert.notEqual(first.key,second.key);
+  const none=await readAiRegionalContext({...state,details:{}},{...opts,readSettings:async()=>({custom:{area:{bbox:null}},defaults})});
+  assert.equal(none.weather,null);assert.equal(none.pegel,null);assert.equal(none.bbox,null);
+  assert.notEqual(second.key,none.key);
+});

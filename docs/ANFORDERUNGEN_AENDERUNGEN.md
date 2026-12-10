@@ -432,3 +432,8 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Lese- und Tonstatus je Benutzer in Core speichern; Ton serverseitig einmalig beanspruchen.
 - Gelesene Warnungen über »Wetter« ohne Hervorhebung abrufbar; die Warnfarben
   bleiben in der Liste erhalten.
+
+### 10.12.2026 – KI-Datenbankberechtigungen (AP3)
+- Core: Zugriff des Chatbots ausschließlich über freigegebene Hauptserver-Services, keine direkten SQL-Credentials.
+- Config: lesend über freigegebene Views, kein Zugriff auf zugrunde liegende Tabellen oder Secrets.
+- Geo: amtliche/importierte Daten lesend; bestätigte lokale Web-Adressen über eine feste parametrisierte und validierende Funktion. Die Hauptserver-Runtime behält ihre bestehenden Rechte für den manuellen Geo-Reimport.

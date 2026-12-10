@@ -76,7 +76,15 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
       public.contact_channels_id_seq, public.contact_field_options_id_seq, public.users_id_seq TO ${target}`);
   }
   if (chatbot && role === "config") {
-    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_experimental_scenarios, public.chatbot_prompt_templates,public.chatbot_llm_tasks, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy, public.chatbot_unit_templates,public.chatbot_behavior_config TO ${target}`);
+    await client.query(`REVOKE ALL ON TABLE public.einfo_chatbot_config FROM ${target};
+      GRANT SELECT ON TABLE public.chatbot_geo_keywords, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_experimental_scenarios, public.chatbot_prompt_templates,public.chatbot_llm_tasks, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy, public.chatbot_unit_templates,public.chatbot_behavior_config TO ${target}`);
+    return;
+  }
+  if (role==="geo" && chatbot) {
+    await client.query(`REVOKE INSERT, UPDATE, DELETE ON TABLE einfo_local.web_places FROM ${target};
+      REVOKE USAGE ON SEQUENCE einfo_local.web_places_id_seq FROM ${target};
+      GRANT SELECT ON TABLE einfo_local.web_places TO ${target};
+      GRANT EXECUTE ON FUNCTION einfo_local.confirm_web_place(text,text,text,text,text,text,text,double precision,double precision,text,text,text,text) TO ${target}`);
     return;
   }
   if(role==="core")await client.query(`GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),

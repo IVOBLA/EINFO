@@ -90,6 +90,14 @@ describe("Wetter-Kontext für die KI", () => {
     await writeSummary(summary({ ai: { enabled: false } }));
     expect(await mod.getWeatherContext({ query: "Regen?" })).toBe("");
   });
+  it("warnt im Lagebrief bei frisch generierter Zusammenfassung alter Quelldaten",async()=>{
+    await writeSummary(summary({sources:{measured:{ageMinutes:400},forecast:{ageMinutes:5,error:"offline"},warnings:{ageMinutes:null}}}));
+    const brief=await mod.getWeatherBrief();
+    expect(brief).toMatch(/ACHTUNG: Daten veraltet/);
+    expect(brief).toContain("measured (400 min)");
+    expect(brief).toContain("forecast (5 min, Abruffehler)");
+    expect(brief).toContain("warnings (Stand unbekannt)");
+  });
   it("hebt einen gefragten Einsatz (Nummer) mit seinem Wetter hervor", async () => {
     await writeSummary(summary({
       incidents: [{ humanId: "E12", title: "Baum auf Straße", ort: "Himmelberg", gemeinde: "Himmelberg",
