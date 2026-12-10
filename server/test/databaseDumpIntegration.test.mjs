@@ -53,6 +53,7 @@ test("real custom dumps from separately provisioned read-only accounts",{
     };
     const mailStores={read:runtime("config"),transaction:runtime("config",true),coreRead:runtime("core"),coreWrite:runtime("core",true)};
     const inbox=createConfigMailInboxStore(mailStores),mailbox=createConfigMailboxStore(mailStores),mailRules=createConfigMailRulesStore(mailStores);
+    const memoryId=randomUUID(),geoMemoryId=randomUUID(),feedbackId=randomUUID();
     const mailId=randomUUID(),attachment=Buffer.from("Unique binary mail attachment "+randomUUID());
     let mailConfig;
     if(testRestore){
@@ -80,6 +81,10 @@ test("real custom dumps from separately provisioned read-only accounts",{
       idx.pending.set(mailId,{body:{text:"test mail"},attachments:new Map([[0,attachment]])});
       await mailbox.writeIndex("S2",idx);
 
+      await mailStores.coreWrite(async c=>{
+        await c.query("INSERT INTO ai_memory.knowledge(id,scope_kind,scope_key,subject,content,source,verified,created_by,changed_by) VALUES($1,'system','system',$2,'CI dauerhaftes Wissen','CI',true,'CI','CI')",[memoryId,"CI Restore "+memoryId]);
+        await c.query("INSERT INTO ai_memory.feedback(scenario_id,event_type,suggestion_id,analysis_id,actor_id,role_id,helpful,title,description) VALUES('ci-active','Unwetter',$1,'ci-analysis','CI','S3',true,'CI Erfahrung','CI dauerhaftes Feedback')",[feedbackId]);
+      });
       await setStabStatus(dir,true,{scenarioId:"ci-active"});
       const reduced=await jobs.wait((await jobs.start("core","scheduled-internal")).id);
       assert.equal(reduced.status,"completed");
@@ -99,7 +104,7 @@ test("real custom dumps from separately provisioned read-only accounts",{
       }finally{await configFixture.end();}
       await fs.mkdir(path.dirname(fixturePayload),{recursive:true});await fs.writeFile(fixturePayload,fixtureBytes);
       await fixture.connect();
-      try{await fixture.query("INSERT INTO einfo_local.web_places(name,street,lat,lon,geom,confirmed_by) VALUES('CI-Ort','CI-Straße',46,14,public.ST_SetSRID(public.ST_MakePoint(14,46),4326),'CI')");}finally{await fixture.end();}
+      try{await fixture.query("SELECT einfo_local.write_ai_knowledge($1,'geo.store',NULL,'CI','ADMIN',$2::jsonb,NULL)",[geoMemoryId,{subject:'CI Restore '+geoMemoryId,content:'CI lokales Wissen',latitude:46,longitude:14,verified:true}]);await fixture.query("INSERT INTO einfo_local.web_places(name,street,lat,lon,geom,confirmed_by) VALUES('CI-Ort','CI-Straße',46,14,public.ST_SetSRID(public.ST_MakePoint(14,46),4326),'CI')");}finally{await fixture.end();}
     }
     for(const target of ["core","config","geo","webplaces"]){
       const cfg=backupDatabaseTarget(target,"manual");
@@ -166,6 +171,19 @@ test("real custom dumps from separately provisioned read-only accounts",{
           for(const other of ["core","config","geo"].filter(r=>r!==role))assert.equal(after["einfo_"+other],before["einfo_"+other]);
           await assert.rejects(fs.access(journalFile),{code:"ENOENT"});
         }
+        async function verifyAiMemory(){
+          await mailStores.coreRead(async c=>{
+            const knowledge=await c.query("SELECT content,verified FROM ai_memory.knowledge WHERE id=$1",[memoryId]);
+            assert.deepEqual(knowledge.rows,[{content:"CI dauerhaftes Wissen",verified:true}]);
+            const feedback=await c.query("SELECT description,helpful FROM ai_memory.feedback WHERE suggestion_id=$1",[feedbackId]);
+            assert.deepEqual(feedback.rows,[{description:"CI dauerhaftes Feedback",helpful:true}]);
+          });
+        }
+        await verifyAiMemory();
+        await runtime("geo")(async c=>{
+          const geo=await c.query("SELECT content,verified FROM einfo_local.ai_knowledge WHERE id=$1",[geoMemoryId]);
+          assert.deepEqual(geo.rows,[{content:"CI lokales Wissen",verified:true}]);
+        });
         async function verifyMailAttachments(available){
           assert.equal((await mailbox.readIndex("S2")).lastUid,14);
           assert.equal(await mailbox.hasReceipt("S2","ci","test-mail"),true);
@@ -190,6 +208,7 @@ test("real custom dumps from separately provisioned read-only accounts",{
         await verifyMailAttachments(true);
         assert.equal((await restore("reduced","core")).ok,true);
         await verifyMailAttachments(false);
+        await verifyAiMemory();
         const beforePartial=await oids();
         const geo=new pg.Client({host:env.EINFO_DB_HOST,port:Number(env.EINFO_DB_PORT),database:"einfo_geo",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
         await geo.connect();try{await geo.query("DELETE FROM einfo_local.web_places WHERE name='CI-Ort'");}finally{await geo.end();}

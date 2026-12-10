@@ -18,8 +18,8 @@ export function createAiGeoKnowledge({withClient=withGeoDbClient}={}){
     const tokens=[...new Set(String(query).toLowerCase().match(/[\p{L}\p{N}]{4,}/gu)||[])].filter(x=>!["merke","dauerhaft","dass","kann","werden","information","speichere","bitte","verwendet","wissen"].includes(x)).slice(0,12);
     if(!tokens.length)return [];
     return withClient(async c=>{
-      const tables=(await c.query("SELECT to_regclass('einfo.poi_mat') IS NOT NULL AS poi")).rows[0];
-      const source=tables.poi?"SELECT name,address_full,lat,lon FROM einfo.poi_mat UNION ALL ":"";
+      const tables=(await c.query("SELECT to_regclass('einfo.poi_mat') IS NOT NULL AS poi,to_regclass('einfo.poi_src') IS NOT NULL AS source")).rows[0];
+      const source=tables.poi?"SELECT name,address_full,lat,lon FROM einfo.poi_mat UNION ALL ":tables.source?"SELECT name,address_full,lat,lon FROM einfo.poi_src UNION ALL ":"";
       return (await c.query(`SELECT name,address_full,lat,lon FROM (${source}SELECT name,address_full,lat,lon FROM einfo_local.web_places) p
       WHERE lat IS NOT NULL AND lon IS NOT NULL AND (lower(coalesce(name,'')||' '||coalesce(address_full,'')) LIKE ANY($1::text[]))
       ORDER BY (SELECT count(*) FROM unnest($1::text[]) AS word WHERE lower(coalesce(p.name,'')||' '||coalesce(p.address_full,'')) LIKE word) DESC,name LIMIT 15`,

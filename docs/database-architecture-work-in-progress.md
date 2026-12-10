@@ -929,3 +929,19 @@ Core v18 ist erforderlich; Config v30 und Geo v1 bleiben unverändert.
 
 ### Einsatzbezogene Gespräche (Core v28)
 `ai_memory.conversations` speichert abgeschlossene Frage-/Antwort-Paare pro Einsatz, Rolle, Benutzer und Chat-ID. Jeder Beitrag erzeugt im gleichen Commit einen unveränderlichen Eintrag des Typs ai_conversation im operativen Audit. Initialsetup archiviert die Audits und löscht die aktuellen Beiträge über die Szenario-Fremdschlüssel. Das Gedächtnis wird nicht automatisch mit Gesprächsinhalten angereichert. Rollenwissen wird gebündelt gelesen und getrennt pro Stabsfunktion modelliert; Benutzerwissen nur bei authentifizierter persönlicher Frage.
+
+### KI-Berechtigungsmatrix und Ausführung (Core v28 / Config v40 / Geo v3)
+
+| Datenbank | Chatbot-Zugriff | Kontrollierter Hauptserver-Zugriff |
+| --- | --- | --- |
+| Core | Kein SQL-Login; berechtigungsgeprüfte API für Laufzeitdaten, Gedächtnis und Aktionen | Bestehende fachliche Repositories/Transaktionen, Audit und Geschäftsnummern |
+| Config | Ausschließlich freigegebene SELECT-Views | Nur Hauptserver und berechtigte Administration ändern Konfiguration |
+| Geo | SELECT auf Importdaten und lokale Tabellen; kontrollierte Bestätigung lokaler Web-Orte | Lokales KI-Wissen über feste Schreibfunktion mit Revision und idempotentem Beleg; keine Änderung importierter Referenzdaten |
+
+Die Aktionsfreigabe besteht aus globaler Aktivierung, Rollenfreigabe je Aktion,
+der vorhandenen fachlichen Berechtigung und der Sperr-/Arbeitsbereichsprüfung.
+Die Vorschlags-ID ist einmalig; Ausführung erst nach Bestätigung und erneuter
+Prüfung. Gleichzeitige Wiederholungen liefern das vorhandene Ergebnis.
+Die Sicherungsintegration prüft dauerhafte Core-Wissenseinträge und Feedback
+auch im reduzierten internen Dump sowie lokales Geo-Wissen im vollständigen
+Geo-Dump. Ein teilweises Web-Orte-Backup ersetzt keinen vollständigen Geo-Dump.

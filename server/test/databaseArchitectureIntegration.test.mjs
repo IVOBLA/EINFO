@@ -624,7 +624,9 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     const {createWeatherAlertRepository}=await import("../services/weather/weatherAlertRepository.mjs");
     const weatherReceipts=createWeatherAlertRepository({read:registry.withCoreDbClient,transaction:registry.coreTransaction});
     const warning={revision:"a".repeat(64),end:new Date(Date.now()+3600e3).toISOString()};
-    const claims=await Promise.all([weatherReceipts.record("ci-weather-user",[warning],{read:false}),weatherReceipts.record("ci-weather-user",[warning],{read:false})]);
+    const claimStart=performance.now();
+    const claims=await Promise.all(Array.from({length:20},()=>weatherReceipts.record("ci-weather-user",[warning],{read:false})));
+    console.log("AI load: 20 concurrent weather receipt claims in",Math.round(performance.now()-claimStart),"ms");
     assert.equal(claims.flat().length,1,"only one window can claim sound");
     assert.equal((await weatherReceipts.receipts("ci-weather-user",[warning.revision])).length,1);
     assert.equal((await weatherReceipts.receipts("ci-other-user",[warning.revision])).length,0);
@@ -1597,10 +1599,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const aiCount=()=>runtimeDomain.snapshot(async(_state,read)=>(await read.tasks.list({roleId:"S3"})).filter(t=>t.title===aiTitle).length);
       assert.equal(await aiCount(),0);
       const aiResolve=()=>aiCommands.resolve({...aiArgs,id:aiProposal.id,confirm:true});
-      const aiResults=await Promise.all([aiResolve(),aiResolve()]);
-      assert.equal(aiResults.filter(r=>r.replayed).length,1);
+      const aiStart=performance.now();
+      const aiResults=await Promise.all(Array.from({length:20},aiResolve));
+      console.log("AI load: 20 concurrent confirmation requests in",Math.round(performance.now()-aiStart),"ms");
+      assert.equal(aiResults.filter(r=>r.replayed).length,19);
       assert.equal(await aiCount(),1);
-      assert.equal(aiResults[0].result.item.id,aiResults[1].result.item.id);
+      assert.equal(new Set(aiResults.map(r=>r.result.item.id)).size,1);
       const protocolProposal=await aiCommands.prepare({...aiArgs,input:{action:"protocol.create",parameters:{
         datum:"2026-12-10",zeit:"12:00",direction:"intern",messageType:"Info",sender:"CI",content:"CI KI Meldung "+randomUUID()}}});
       const protocolAction=await aiCommands.resolve({...aiArgs,id:protocolProposal.id,confirm:true});

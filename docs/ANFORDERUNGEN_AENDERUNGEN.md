@@ -466,3 +466,9 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 ### 10.12.2026 – Chatarchiv und rollenspezifisches Wissen
 - Core v28: abgeschlossene Gesprächsbeiträge im eigenen Gedächtnisschema, Einsatzarchiv-Audit in derselben Transaktion; keine automatische Faktenübernahme.
 - Gebündelte Abfrage relevanter Rolleninformationen; separat generierte rollenspezifische Vorschläge, gemeinsame kritische Hinweise bleiben erhalten.
+
+### 10.12.2026 – Erweiterte Abnahme der KI-Funktionen
+- Reale PostgreSQL-Dump-/Restore-Prüfung für dauerhaftes Wissen, Erfahrungsfeedback und lokale Geo-Informationen; auch reduzierter interner Core-Dump.
+- Gleichzeitige 20 Warnsignal-Abfragen und 20 Bestätigungen desselben Aktionsvorschlags; genau eine Ausführung bzw. akustische Freigabe.
+- Geografische KI-Pegel-Zusammenfassung ohne globale Messstellenzahlen in Fehlertexten; lokale Ortskandidaten zusätzlich aus der regulären POI-View.
+- Erweiterte technische Berechtigungsmatrix und Sicherungsbeschreibung.

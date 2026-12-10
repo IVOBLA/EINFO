@@ -451,7 +451,9 @@ export async function getScopedPegelSummary(bbox) {
     if (!c || !grid || !validCatchments) return [];
     return [[g.id,{...c,indices:(c.indices||[]).filter(i=>{const p=grid.points[i];return p&&inAiBbox({lon:p[0],lat:p[1]},bbox);})}]];
   }));
-  return {...buildPegelSummary({...state,gauges,catchments},cfg,grid),ai:cfg.ai};
+  // Global provider errors may contain totals outside the analysis area.
+  const error=state.error?"Pegelabruf fehlgeschlagen oder Daten unvollständig":null;
+  return {...buildPegelSummary({...state,gauges,catchments,error},cfg,grid),ai:cfg.ai};
 }
 
 export async function getPegelSummary() { const cfg=await getPegelConfig(); return buildPegelSummary(cfg.enabled?{...state,gauges:state.gauges.filter(g=>cfg.source.includes(g.source))}:emptyState(),cfg,await safeGrid()); }
