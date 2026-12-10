@@ -315,17 +315,17 @@ def frame(spec,t,review=False,header='ANIMIERTE SZENE'):
 # Ein Ausgang entsteht immer bei einer Stabsstelle; die Meldestelle druckt nur Eingänge vor „Erledigt“.
 ROUTES={
  '01-ms-eingang-papier':{
-  'handoff':('to_leader','Meldestelle','Eingang dem Leiter vorlegen','Die Meldestelle holt den Ausdruck vom Drucker und bringt ihn dem Leiter des Stabes zur Kontrolle.','Meldestelle → Leiter des Stabes'),
-  'return':('back_to_desk','Meldestelle','Ausdruck mit Vermerk zurücknehmen','Der Leiter des Stabes gibt den Ausdruck mit seinem handschriftlichen Vermerk zurück. Der Mitarbeiter der Meldestelle geht damit an seinen Arbeitsplatz zurück.','Leiter des Stabes → Meldestelle')},
+  'handoff':('to_leader','Meldestelle','Eingang dem Leiter vorlegen','Die Meldestelle holt den Ausdruck vom Drucker. Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vor. Erst danach wird sie weiterbearbeitet.','Meldestelle → Leiter des Stabes'),
+  'return':('back_to_desk','Meldestelle','Ausdruck mit Vermerk zurücknehmen','Der Leiter des Stabes gibt den Ausdruck mit seinem handschriftlichen Vermerk zurück. Der Mitarbeiter der Meldestelle geht damit an seinen Arbeitsplatz und arbeitet den Vermerk in ESAS ein.','Leiter des Stabes → Meldestelle')},
  '02-ms-eingang-digital':{
   'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebiete sichtbar. Ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes')},
  '03-stabsstelle-ausgang-papier':{
-  'handoff':('to_leader','S2','Ausgang zur Abzeichnung vorlegen','Der Mitarbeiter von S2 holt den Ausdruck vom Drucker und legt ihn dem Leiter des Stabes zur Abzeichnung vor.','S2 – Lage → Leiter des Stabes'),
-  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang zur Meldestelle bringen','Der Leiter des Stabes hat den Ausdruck abgezeichnet. Der Mitarbeiter von S2 bringt ihn zur Meldestelle.','Leiter des Stabes → S2 – Lage → Meldestelle')},
+  'handoff':('to_leader','S2','Ausgang zur Abzeichnung vorlegen','Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. Er bringt ihn zum Leiter des Stabes. Der Leiter kontrolliert den Ausgang und zeichnet ihn ab.','S2 – Lage → Leiter des Stabes'),
+  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang zur Meldestelle bringen','Der Leiter des Stabes gibt den abgezeichneten Ausdruck zurück. Der Mitarbeiter von S2 bringt ihn persönlich zur Meldestelle. Diese übernimmt nun Übermittlung und Abschluss.','Leiter des Stabes → S2 – Lage → Meldestelle')},
  '04-stabsstelle-ausgang-digital':{
   'digital':('digital',('S2','LtStb'),'Ausgang elektronisch vorlegen','Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar. Er kontrolliert und bestätigt ihn elektronisch.','S2 – Lage → Leiter des Stabes')},
  '05-ms-ausgang-papier':{
-  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang übergeben','Der Mitarbeiter von S2 bringt den vom Leiter des Stabes abgezeichneten Ausdruck zur Meldestelle.','Leiter des Stabes → S2 – Lage → Meldestelle'),
+  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang übergeben','Der Mitarbeiter von S2 übernimmt beim Leiter des Stabes den abgezeichneten Ausdruck und bringt ihn persönlich zur Meldestelle. Ab hier übernimmt die Meldestelle Übermittlung und Abschluss.','Leiter des Stabes → S2 – Lage → Meldestelle'),
   'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger')},
  '06-ms-ausgang-digital':{
   'transmit':('phone','Meldestelle','Bestätigten Ausgang übermitteln','Die Meldestelle übermittelt den bestätigten Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger')},

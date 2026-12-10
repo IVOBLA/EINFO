@@ -1,0 +1,28 @@
+{
+  "themen": [
+    {"datei": "01-anmeldung", "titel": "Anmeldung und Navigation", "zustaendig": "Jede Stabsfunktion (Beispiel S4 – Versorgung)", "lernziel": "Persönlich anmelden, die angezeigte Stabsfunktion prüfen und die Fachbereiche über die Navigation erreichen."},
+    {"datei": "02-einsatzstellen", "titel": "Einsatzstellenübersicht", "zustaendig": "S2 – Lage", "lernziel": "Spalten, Zähler, Ansichten und Suche der Einsatzstellenübersicht für die Lagefeststellung lesen."},
+    {"datei": "03-abschnitte", "titel": "Einsatzstellen und Abschnitte", "zustaendig": "S3 – Einsatz (Gliederung), S2 – Lage (Lageübersicht)", "lernziel": "Abschnitte und freie Bereiche als Führungsgliederung anlegen, zuordnen und im Status fortschreiben."},
+    {"datei": "04-kraefte", "titel": "Fahrzeuge und Mannschaft", "zustaendig": "S1 – Personal, S2 – Lage, S3 – Einsatz", "lernziel": "Kräftezuordnung und Mannschaftsstärke lesen und korrigieren, ohne Fahrzeuge doppelt zu zählen."},
+    {"datei": "05-meldestelle", "titel": "Meldestelle – eingehende Meldung", "zustaendig": "Meldestelle; Kontrolle durch den Leiter des Stabes", "lernziel": "Eine eingehende Meldung vollständig erfassen, den Leiter des Stabes unter Ergeht an markieren und speichern."},
+    {"datei": "06-scan", "titel": "Meldezettel scannen", "zustaendig": "Meldestelle", "lernziel": "Scan-Vorschläge gegen das Original prüfen, übernehmen und Doppelanlagen vermeiden."},
+    {"datei": "07-sprache", "titel": "Spracheingabe", "zustaendig": "Erfassende Stabsstelle (Beispiel Meldestelle)", "lernziel": "Diktat und Transkription verwenden und den erkannten Text fachlich kontrollieren."},
+    {"datei": "08-aufgaben", "titel": "Aufgabenboard", "zustaendig": "Beauftragtes Sachgebiet (Beispiel S4); Kontrolle durch die auftraggebende Stelle", "lernziel": "Aufträge anlegen, Status fortschreiben, abschließen und eine Rückmeldung vorbereiten."},
+    {"datei": "09-lagekarte", "titel": "Karte und Einsatzposition", "zustaendig": "S2 – Lage", "lernziel": "Einsatzposition auf der Karte prüfen und korrigieren und das gemeinsame Lagebild nutzen."},
+    {"datei": "10-wetter-pegel", "titel": "Wetterinformationen und Pegel", "zustaendig": "S2 – Lage; Übernahme ins ETB durch berechtigte Rollen", "lernziel": "Warnungen und Pegel nach Gültigkeit, Messzeit und Trend lesen und für die Lagebeurteilung dokumentieren."},
+    {"datei": "11-protokolle", "titel": "Geschäftsbuch und Einsatztagebuch", "zustaendig": "Meldestelle (Geschäftsbuch), berechtigte Führungsfunktionen (ETB)", "lernziel": "Geschäftsbuch und Einsatztagebuch unterscheiden, exportieren und ETB-Einträge nachvollziehbar führen."},
+    {"datei": "12-postfach", "titel": "E-Mail-Postfach", "zustaendig": "S6 – Kommunikation", "lernziel": "Postfachordner, Nachrichten und Auswahlfunktionen sicher bedienen und relevante Mails dem Meldeweg zuführen."},
+    {"datei": "13-dateiablage", "titel": "Dateiablage", "zustaendig": "Jede zuständige Stabsstelle (Beispiel S3 – Einsatz)", "lernziel": "Dokumente im richtigen Ordner ablegen, finden und berechtigungsgerecht bearbeiten."},
+    {"datei": "14-kontakte", "titel": "Kontakte", "zustaendig": "S6 – Kommunikation; berechtigte Stabsstellen pflegen ihre Kontakte", "lernziel": "Kontakte suchen, filtern und anlegen und den Kommunikationsweg vor der Kontaktaufnahme prüfen."},
+    {"datei": "15-stabsuebung", "titel": "Durchgängige Stabsübung", "zustaendig": "Meldestelle, Leiter des Stabes, S2, S4", "lernziel": "Das Zusammenspiel der Funktionen von der Meldung über Auftrag und Lage bis zur Dokumentation nachvollziehen."}
+  ],
+  "meldewege": [
+    {"datei": "01-ms-eingang-papier", "titel": "Meldestelle – Eingang Papier", "zustaendig": "Meldestelle; Kontrolle durch den Leiter des Stabes", "lernziel": "Eingang erfassen, einmal drucken, dem Leiter vorlegen, seinen Vermerk einarbeiten und erst danach erledigen."},
+    {"datei": "02-ms-eingang-digital", "titel": "Meldestelle – Eingang digital", "zustaendig": "Meldestelle; digitale Kontrolle und Bestätigung durch den Leiter des Stabes", "lernziel": "Eingang erfassen, digitale Kontrolle durch den Leiter und Kennzeichnungen bis zum Abschluss verfolgen."},
+    {"datei": "03-stabsstelle-ausgang-papier", "titel": "Stabsstelle – Ausgang Papier", "zustaendig": "Erstellende Stabsstelle (Beispiel S2); Abzeichnung durch den Leiter des Stabes", "lernziel": "Ausgang erfassen, drucken, abzeichnen lassen und den abgezeichneten Ausdruck an die Meldestelle übergeben."},
+    {"datei": "04-stabsstelle-ausgang-digital", "titel": "Stabsstelle – Ausgang digital", "zustaendig": "Erstellende Stabsstelle (Beispiel S2); digitale Bestätigung durch den Leiter des Stabes", "lernziel": "Ausgang erfassen und die digitale Kontrolle und Bestätigung durch den Leiter nachvollziehen."},
+    {"datei": "05-ms-ausgang-papier", "titel": "Meldestelle – Ausgang Papier", "zustaendig": "Meldestelle (Übermittlung und Abschluss)", "lernziel": "Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen."},
+    {"datei": "06-ms-ausgang-digital", "titel": "Meldestelle – Ausgang digital", "zustaendig": "Meldestelle (Übermittlung und Abschluss)", "lernziel": "Digital bestätigten Ausgang einer Stabsstelle an Kennzeichnungen erkennen, übermitteln und erledigen."},
+    {"datei": "07-stabspostfach-direkt-kommuniziert", "titel": "Stabspostfach – direkt kommuniziert", "zustaendig": "Versendende Stabsstelle (Beispiel S6); Abschluss durch die Meldestelle", "lernziel": "Direkten Versand aus dem Stabspostfach vom regulären Meldeweg unterscheiden und korrekt abschließen."}
+  ]
+}
