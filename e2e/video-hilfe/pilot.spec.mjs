@@ -32,6 +32,24 @@ function timestamp(ms) {
     .map(x => String(x).padStart(2, "0")).join(":") + "." + String(n % 1000).padStart(3, "0");
 }
 
+const SKKM_CONTEXT = {
+  "01-anmeldung": "Im SKKM unterstützt der Stab die Einsatzleitung durch klar verteilte Sachgebiete. Die Rollenanzeige hilft, die eigene Zuständigkeit zu erkennen.",
+  "02-einsatzstellen": "Im SKKM bildet die laufende Lagefeststellung die Grundlage für Beurteilung und Entscheidungen. S2 hält dafür die Lageübersicht aktuell.",
+  "03-abschnitte": "Im SKKM erleichtert eine klare Führungsorganisation die Koordination der eingesetzten Kräfte. Abschnitte bilden diese Organisation in ESAS ab.",
+  "04-kraefte": "Für die Lagefeststellung und Einsatzplanung nach SKKM ist wichtig, welche Kräfte verfügbar, gebunden und wo eingesetzt sind. S2 und S3 benötigen verlässliche Angaben.",
+  "05-meldestelle": "Der ÖBFV-Behelf E-31 beschreibt die nachvollziehbare Erfassung und Weiterleitung des Meldeverkehrs. Die Meldestelle unterstützt damit die Lagefeststellung und die Arbeit der zuständigen Sachgebiete.",
+  "06-scan": "Der Meldezettel ist Teil der Stabsdokumentation nach E-31. Die digitale Erfassung muss den ursprünglichen Inhalt nachvollziehbar erhalten.",
+  "07-sprache": "Für die Stabsarbeit nach SKKM ist die verlässliche Dokumentation wesentlich. Eine Transkription ist ein Hilfsmittel, keine fachliche Bestätigung.",
+  "08-aufgaben": "Im SKKM-Führungsverfahren folgen auf den Entschluss die Auftragserteilung und die Kontrolle der Durchführung. Das Aufgabenboard unterstützt die Nachverfolgung, ersetzt aber keinen Einsatzbefehl.",
+  "09-lagekarte": "S2 unterstützt im SKKM die Lagefeststellung durch ein aktuelles Lagebild. Die Karte dient der Orientierung und gemeinsamen Beurteilung.",
+  "10-wetter-pegel": "Wetter und Pegeldaten sind Beiträge zur Lagefeststellung nach SKKM. Die Einsatzleitung beurteilt daraus gemeinsam mit weiteren Informationen die Auswirkungen.",
+  "11-protokolle": "Der ÖBFV-Behelf E-31 unterscheidet Geschäftsbuch und Einsatztagebuch. Beide unterstützen die Nachvollziehbarkeit der Stabsarbeit.",
+  "12-postfach": "S6 unterstützt im SKKM die Kommunikation. E-Mails sind ein Übermittlungsweg; relevante Meldungen müssen entsprechend dem Meldeweg dokumentiert werden.",
+  "13-dateiablage": "Die geordnete Dokumentation unterstützt die Stabsarbeit nach E-31. Unterlagen sollen für berechtigte Stellen auffindbar und dem Vorgang zuordenbar sein.",
+  "14-kontakte": "Verlässliche Kommunikationsverbindungen unterstützen im SKKM die Zusammenarbeit zwischen Sachgebieten, Einsatzleitung und externen Stellen.",
+  "15-stabsuebung": "Das SKKM-Führungsverfahren beginnt mit dem Auftrag und umfasst Lagefeststellung, Beurteilung, Entschluss, Auftragserteilung und Kontrolle. Die folgende Übung zeigt ausgewählte digitale Hilfsmittel dieses Regelkreises."
+};
+
 async function record(browser, testInfo, id, action) {
   const dir = testInfo.outputPath(id);
   await fs.mkdir(dir, { recursive: true });
@@ -72,6 +90,7 @@ async function record(browser, testInfo, id, action) {
   const cues = [];
   let success = false;
   const step = async (text, fn, hold = 0) => {
+    if (cues.length === 0) text += " " + SKKM_CONTEXT[id];
     const wav = path.join(dir, "cue-" + cues.length + ".wav");
     execFileSync("espeak-ng", ["-v", "de", "-s", String(SPEECH_WPM), "-w", wav, text]);
     const seconds = Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
@@ -82,7 +101,7 @@ async function record(browser, testInfo, id, action) {
     if (first) await fn();
     const start = performance.now() - started;
     if (!first) {
-      await wait(BEFORE_ACTION_MS);
+      await wait(Math.max(BEFORE_ACTION_MS, seconds * 1000));
       await fn();
     }
     await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
@@ -595,7 +614,7 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await expect(k.getByTitle("Meldung aus Aufgabe erstellen")).toBeVisible();
       await k.getByTitle("Meldung aus Aufgabe erstellen").hover();
     });
-    await step("Der Leiter des Stabes öffnet die Protokolle. Das Geschäftsbuch und das Einsatztagebuch dokumentieren Informationen, Entscheidungen und Maßnahmen. Damit schließt sich der Führungskreislauf.",async()=>{
+    await step("Der Leiter des Stabes öffnet die Protokolle. Das Geschäftsbuch und das Einsatztagebuch dokumentieren Informationen, Entscheidungen und Maßnahmen. Die Kontrolle der tatsächlichen Durchführung und die erneute Lagefeststellung schließen den Führungskreislauf; sie erfolgen durch die zuständigen Führungskräfte.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
       await page.goto("/#/protokolle"); await page.reload();
       await expect(page.getByRole("button",{name:"ETB öffnen"})).toBeVisible();
