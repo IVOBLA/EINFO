@@ -127,6 +127,8 @@ praktischer Auswirkung.
   ausdrucken und dem Leiter des Stabes zur Kontrolle vorlegen. Ausgänge druckt weiterhin die erstellende Stabsstelle;
   der Mehrkopien-Druck der Meldestelle bleibt an „Erledigt“ gebunden. Handschriftliche Änderungen des Leiters des
   Stabes am Ausdruck kann die Meldestelle danach noch einarbeiten.
+* *Behoben:* Ausgänge mit beim Erledigen bestätigter manueller Abzeichnung durch den LtStb wurden in der
+  Meldungsübersicht weiterhin grau als „Bestätigung ausstehend“ angezeigt.
 * *Neu:* Die Anzahl der Ausdrucke ist im Adminpanel automatisch (je Empfänger + Archiv) oder fix einstellbar; der
   Blattaufbau bleibt unverändert.
 * *Behoben:* Das Drucken eines leeren Meldeformulars funktioniert wieder – auch direkt im Adminpanel, ohne

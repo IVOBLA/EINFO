@@ -100,7 +100,7 @@ Ist **DEMOMODUS AKTIV** sichtbar, entfällt diese stabsabhängige Sperre. Alle g
 |---|---|
 | ✓ | Erledigungs- und Bestätigungsstatus (siehe unten). |
 | NR. | Protokollnummer; bei Bezug auf einen anderen Eintrag „Nr./Bezug“. Kreis und Farbe zeigen Bestätigung und offene Maßnahmen (siehe unten). |
-| Druck | Wie oft der Eintrag gedruckt wurde. |
+| Druck | Anzahl der Blätter aus dem Mehrkopien-Druck (Verteilung). Einzeldrucke **Drucken (1 Kopie)** zur Vorlage werden nicht mitgezählt. |
 | Datum / Zeit | Datum und Uhrzeit des Eintrags. |
 | Kanal | Übermittlungsweg (Funk, Telefon, Mail …). |
 | Richtung | Eingang oder Ausgang. |
@@ -122,7 +122,7 @@ Ist **DEMOMODUS AKTIV** sichtbar, entfällt diese stabsabhängige Sperre. Alle g
 |---|---|
 | Grüner Kreis | Bestätigt, alle Maßnahmen erledigt. |
 | Roter Kreis | Bestätigt, aber offene Maßnahmen. |
-| Graue Nummer | Bestätigung ausstehend. |
+| Graue Nummer | Bestätigung ausstehend (weder digital bestätigt noch die manuelle Abzeichnung beim Erledigen bestätigt). |
 | Rote Nummer (ohne Kreis) | Offene Maßnahmen, nicht bestätigt. |
 | Schwarze Nummer | Nicht bestätigt, aber keine Bestätigung nötig; keine offenen Maßnahmen. |
 
@@ -134,7 +134,8 @@ Aufgaben, Bestätigung bzw. „direkt kommuniziert“.
 * **Gelb hinterlegt** – Eintrag wurde von jemand anderem neu angelegt oder geändert, seit Sie ihn zuletzt geöffnet
   haben. Maus darauf zeigt, wer was geändert hat. Nach dem Öffnen verschwindet die Markierung.
 * **Rot hinterlegt** – wie gelb, aber der Eintrag ist als **Priorität** markiert.
-* **Grau** – ausgehende Meldung an externe Empfänger, deren Bestätigung noch aussteht.
+* **Grau** – ausgehende Meldung an externe Empfänger, deren Bestätigung noch aussteht. Nach bestätigter manueller
+  Abzeichnung beim Erledigen ist die Zeile nicht mehr grau.
 
 ## Neuen Eintrag anlegen
 

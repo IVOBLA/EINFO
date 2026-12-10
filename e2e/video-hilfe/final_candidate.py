@@ -83,6 +83,11 @@ def ass_stamp(sec):
 
 ROLE_NAMES = {"MS":"Meldestelle","LTSTB":"Leiter des Stabes","S1":"S1 – Personal","S2":"S2 – Lage","S3":"S3 – Einsatz","S4":"S4 – Versorgung","S5":"S5 – Öffentlichkeitsarbeit","S6":"S6 – Kommunikation","EL":"Einsatzleiter","NICHT_ANGEMELDET":"Anmeldung / Rollenwechsel"}
 
+ARTICLES={'Meldestelle':'die Meldestelle','Leiter des Stabes':'der Leiter des Stabes','Einsatzleiter':'der Einsatzleiter'}
+
+def with_article(name):
+    return ARTICLES.get(name,name)
+
 def role_name(role):
     return ROLE_NAMES.get(str(role).upper(), str(role))
 
@@ -149,7 +154,7 @@ def scene_list(source):
         if actor and actor != 'NICHT_ANGEMELDET':
             name=role_name(actor)
             if actor != previous_actor and name.casefold() not in text.casefold():
-                text=f'In dieser Sequenz arbeitet {name}. '+text
+                text=f'In dieser Sequenz arbeitet {with_article(name)}. '+text
         previous_actor=actor
         if not text or not 0<=start<end<=total:raise ValueError(f'Ungültige Szene {source}: {c}')
         scenes.append((source,start,end-start,text,c,'original'))
