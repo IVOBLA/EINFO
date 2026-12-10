@@ -53,3 +53,28 @@ dass die Druckspalte den Einzeldruck zur Vorlage nicht mitzählt.
 
 Begleitende ESAS-Änderungen: Kanal-Ergänzung durch die Meldestelle bis „Erledigt“; Protokolleinträge aus E-Mails mit
 „ergeht an LtStb“ und Kanal „E-Mail“. 05 und alle Themenvideos sind unverändert.
+
+## Korrektur 10.12.2026, zweite Anwenderprüfung – alle 22 Videos
+
+Alle Videos:
+
+* Jedes Video beginnt mit einer kurzen Anfangsanimation. Sie zeigt den zuständigen Stabsmitarbeiter am Computer.
+  In den Themenvideos nennt sie außerdem die laut SKKM bzw. ÖBFV-Behelf E-31 zuständige Stabsstelle.
+* Vor jedem gesprochenen Satz liegen 0,45 s Ruhe, damit die ersten Wörter nicht abgeschnitten werden.
+* Es gibt keine Sätze wie „Das ist eine Simulation“, „fiktiv“ oder „Übung:“ mehr im Sprechertext.
+
+Die Schlussanimationen der Themenvideos entfallen, weil sie nicht zum jeweiligen Thema passten.
+
+| Video | Änderung |
+|---|---|
+| 02/03/04 Einsatzstellen, Abschnitte, Kräfte | SKKM-Zuständigkeit: S3 Einsatzstellen und Gliederung, S1 Stärkenübersicht, S2 Lagebild. Die Bedienung erfolgt mit den Standardrechten durch S2. |
+| 05 Meldestelle – Ausgang Papier | Das Austeilen der Ausdrucke ist ergänzt. |
+| 06 Scan | Der Scanvorgang ist im Detail erklärt: Passmarken, Scanner-Quelle, Upload, Leerformular oder Ergänzung (QR-Code), Prüfen gegen das Original, Kanal, Speichern in „Meldezettel-Scans“, Verwerfen. |
+| 08 Aufgaben | Der Titel lautet jetzt „Aufgabenübersicht“. |
+| 09 Lagekarte | Die Kachel ist ein Einsatz mit Fahrzeug und echter Kartenansicht. Danach wird die Lagekarte mit dem ESAS-Bedienfeld gezeigt. |
+| 10 Wetter/Pegel | Wetterwarnungen und Pegel werden in der Lagekarte gezeigt. Den ETB-Eintrag schreibt S3. |
+| 11 Protokolle | S3 arbeitet im ETB und legt einen Eintrag mit Begründung an. |
+| 12 Postfach | Jede Stabsstelle hat ein eigenes Postfach; S6 ist für die Kontakte verantwortlich. Gezeigt wird das Erstellen einer E-Mail mit Kontaktvorschlag und Anhang „Vom PC“. |
+| 13 Dateiablage | Jede Stabsstelle kann die Dateiablage nutzen. Gezeigt werden das Anlegen eines Ordners mit Rechten und das Hochladen einer Datei. |
+| 14 Kontakte | Die allgemeinen Kontakte pflegt S6. Die Übersicht enthält Beispielkontakte. |
+| 15 Stabsarbeit | Der gesamte Weg einer Meldung wird gezeigt: Erfassung, Bestätigung und Auftrag durch den Leiter, Erledigt, Austeilen der Ausdrucke, Lagebild S2, Aufgabenübersicht S4, ETB-Eintrag S3. |

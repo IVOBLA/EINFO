@@ -19,6 +19,16 @@ Datenmodell).
 
 ## 10.12.2026
 
+### Videohilfe: Zuständigkeit nach SKKM, Anfangsanimation, themengerechte Inhalte
+
+- **Vorgabe:** Jedes Video beginnt mit einer kurzen Animation. Sie zeigt den betroffenen Stabsmitarbeiter am Computer. Alle Themenvideos (außer den Meldewegen) erklären zu Beginn, welche Stabsstelle laut SKKM für das Thema zuständig ist. Sätze wie „Das ist eine Simulation“ dürfen im Sprechertext nicht vorkommen. Erste Wörter dürfen nicht abgeschnitten sein. Schlussanimationen, die nicht zum Thema passen, entfallen. Fachlich gilt:
+  - S3 führt das Einsatztagebuch und die Einsatzstellen.
+  - S1 führt die Stärkenübersicht.
+  - S2 führt das Lagebild und die Lagekarte.
+  - S6 pflegt die allgemeinen Kontakte.
+  - Jede Stabsstelle hat ein eigenes Postfach und kann die Dateiablage nutzen.
+- **Umsetzung:** `person_scenes.INTRO` enthält Anfangsanimation und Zuständigkeitstext für alle 22 Videos. `final_candidate.LEAD_SILENCE` setzt 0,45 s Ruhe vor jeden Satz. Die Themenaufnahmen (`e2e/video-hilfe/pilot.spec.mjs`) wurden nach der Anwenderprüfung überarbeitet: Lagekarte, ETB durch S3, E-Mail mit Anhang, Ordner und Upload, Beispielkontakte, vollständiger Meldeweg in Film 15. Für die Aufnahmen hat S3 in der Testumgebung das Recht „Protokolle bearbeiten“. Die Standardrechte von ESAS bleiben unverändert.
+
 ### Videohilfe: ruhiges Lerntempo, ausführliche Erklärung, unveränderter Bildausschnitt
 
 - **Vorgabe:** Alle 22 Hilfevideos (15 Themen und sieben Meldewege) ruhiger und ausführlicher erklären. Die Bildgröße muss während der gesamten Bedienung gleich bleiben. Keine wechselnden Zoomstufen, keine abgeschnittenen Formularränder; Untertitel dürfen keine Eingabefelder überdecken. Originaloberfläche, animierte Personenszenen, deutsche Sprecherstimme und fiktive Übungsdaten bleiben verbindlich.

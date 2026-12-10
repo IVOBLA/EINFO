@@ -1,6 +1,6 @@
 import unittest
 from final_candidate import ordered_scenes, route_scenes
-from person_scenes import SCENES, ROUTES
+from person_scenes import SCENES, ROUTES, INTRO
 
 def original(text, after=None):
     return ('source',0,1,text,({'after':after} if after else {}),'original')
@@ -23,8 +23,8 @@ class RouteOrder(unittest.TestCase):
         self.assertIn('Meldestelle',r[3][4]['animationRoles'])
 
     def test_ms_outgoing_paper_transmits_before_done(self):
-        r=route_scenes('05-ms-ausgang-papier',[original('Übersicht','deliver'),original('Einarbeiten'),original('Druck gesperrt','transmit'),original('Erledigt')],make)
-        self.assertEqual([x[0] for x in r],['source','anim-deliver','source','source','anim-transmit','source'])
+        r=route_scenes('05-ms-ausgang-papier',[original('Übersicht','deliver'),original('Einarbeiten'),original('Druck gesperrt','transmit'),original('Erledigt','distribute')],make)
+        self.assertEqual([x[0] for x in r],['source','anim-deliver','source','source','anim-transmit','source','anim-distribute'])
 
     def test_no_print_by_ms_for_outgoing(self):
         # Ein Ausgang entsteht immer bei einer Stabsstelle: keine Meldestellen-Druckanimation in 05/06.
@@ -39,24 +39,26 @@ class RouteOrder(unittest.TestCase):
         with self.assertRaises(ValueError):
             route_scenes('02-ms-eingang-digital',[original('A','unbekannt')],make)
 
-    def test_received_message_reaches_leader_first(self):
-        spec=SCENES['05-meldestelle']
-        self.assertEqual(spec[:3],('Meldestelle','LtStb','digital'))
-        r=ordered_scenes('05-meldestelle',spec,[original('Mit Speichern')],'intro','control')
-        self.assertIn('Leiter des Stabes kontrolliert',r[-1][3])
-        self.assertIn('Leiter des Stabes',r[-1][4]['animationRoles'])
-
-    def test_themes(self):
+    def test_themes_start_with_intro_and_have_no_closing_animation(self):
         for stem in SCENES:
             if stem in ROUTES:continue
-            r=ordered_scenes(stem,SCENES[stem],[original('Bedienung')],'intro','control')
-            self.assertEqual([x[0] for x in r],['source','control'])
-
-if __name__=='__main__':
-    unittest.main()
+            r=ordered_scenes(stem,SCENES[stem],[original('Bedienung'),original('Weiter')],'intro')
+            self.assertEqual(r,['intro',original('Bedienung'),original('Weiter')])
 
 class Distribution(unittest.TestCase):
     def test_distribution_after_done(self):
-        for stem in ('01-ms-eingang-papier','02-ms-eingang-digital','03-stabsstelle-ausgang-papier','06-ms-ausgang-digital','07-stabspostfach-direkt-kommuniziert'):
+        for stem in ('01-ms-eingang-papier','02-ms-eingang-digital','03-stabsstelle-ausgang-papier','05-ms-ausgang-papier','06-ms-ausgang-digital','07-stabspostfach-direkt-kommuniziert'):
             self.assertEqual(ROUTES[stem]['distribute'][0],'distribute',stem)
         self.assertNotIn('distribute',ROUTES['04-stabsstelle-ausgang-digital'])
+
+    def test_stabsuebung_shows_handover_and_distribution(self):
+        self.assertEqual(set(ROUTES['15-stabsuebung']),{'digital','distribute'})
+        self.assertEqual(ROUTES['15-stabsuebung']['distribute'][1][1],('Leiter des Stabes','S2','S3','S4'))
+
+class Intro(unittest.TestCase):
+    def test_every_video_has_intro_with_responsibility(self):
+        self.assertEqual(len(INTRO),22)
+        for stem,(role,kind,title,speech) in INTRO.items():
+            self.assertTrue(speech and title and role,stem)
+            for word in ('simul','fiktiv','Übung:','Test'):
+                self.assertNotIn(word,speech,stem)

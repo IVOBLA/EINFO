@@ -37,8 +37,6 @@ function after(name){if(silent)return;if(!cues.length)throw Error('Animation ohn
 async function unrecorded(fn){silent=true;try{await fn()}finally{silent=false}}
 async function step(s,speech,action){
  if(silent){await action();return}
- // Fachlicher Bezug (E-31/SKKM) nur einmal im ersten Meldewegfilm, nicht in jedem Film wiederholen.
- if(cues.length===0&&path.basename(folder).startsWith('01-')) speech += ' Der ÖBFV-Behelf E-31 beschreibt die geordnete Erfassung, Weiterleitung und Dokumentation von Meldungen. Im SKKM dienen diese Informationen der Lagefeststellung, Auftragserteilung und Kontrolle.';
  const dir=path.join(folder,String(cues.length).padStart(2,'0'));await fs.mkdir(dir,{recursive:true});
  const page=s.page;await page.evaluate(()=>document.getElementById('recording-title-tooltip')?.remove());const startUrl=page.url();let i=0;const cdp=await s.context.newCDPSession(page);const pending=[];
  const frameTimes=[];const start=performance.now();
@@ -203,10 +201,11 @@ async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{re
   await as('S2',async a=>{n=await create(a,true,'04');after('digital')});
   await as('LTSTB',async l=>{await digital(l,n,true,true,'S4','Wie die Meldestelle den Kanal ergänzt, den Ausgang übermittelt und abschließt, zeigt der Film Meldestelle, Ausgang digital.')});
  }else if(label==='05-ms-ausgang-papier'){
-  await unrecorded(async()=>{await as('S2',async a=>{n=await create(a,true,'05');await single(a,n)});await as('LTSTB',async l=>{await leaderControl(l,n,true)})});
-  await as('MS',async m=>{await msSees(m,n,'Ein Ausgang entsteht immer bei einer Stabsstelle. S2 hat diese Meldung in ESAS erfasst und ausgedruckt; der Leiter des Stabes hat sie kontrolliert und abgezeichnet. Die Meldestelle sieht den Ausgang bereits in der Meldungsübersicht.');after('deliver');
-   await incorporate(m,n,'Die Meldestelle vergleicht den abgezeichneten Ausdruck mit dem Eintrag und arbeitet die handschriftliche Ergänzung des Leiters in das Feld Information ein.');
-   await finalize(m,n,true,true,false,async()=>after('transmit'));await overview(m,n,'done')});
+  // S2 erfasst und druckt; der Leiter kontrolliert, ergänzt und zeichnet am Zettel ab (nicht in ESAS).
+  await unrecorded(async()=>{await as('S2',async a=>{n=await create(a,true,'05');await single(a,n)})});
+  await as('MS',async m=>{await msSees(m,n,'S2 hat diesen Ausgang in ESAS erfasst und ausgedruckt; der Leiter des Stabes hat den Zettel kontrolliert, ergänzt und abgezeichnet. Die Meldestelle sieht den Ausgang bereits in der Meldungsübersicht.');after('deliver');
+   await incorporate(m,n,'Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten Zettels: Sie trägt den Kanal Telefon ein, ergänzt das vom Leiter vermerkte Sachgebiet S4 unter Ergeht an und übernimmt seinen Vermerk in das Feld Information.','S4','Telefon');
+   await finalize(m,n,true,true,false,async()=>after('transmit'));after('distribute');await overview(m,n,'done')});
  }else if(label==='06-ms-ausgang-digital'){
   await unrecorded(async()=>{await as('S2',async a=>{n=await create(a,true,'06')});await as('LTSTB',async l=>{await digital(l,n,true,false,'S4')})});
   await as('MS',async m=>{await msSees(m,n,'Ein Ausgang entsteht immer bei einer Stabsstelle. S2 hat diese Meldung in ESAS erfasst, der Leiter des Stabes hat das Sachgebiet S4 ergänzt und digital bestätigt. Die Meldestelle übernimmt nun Übermittlung und Abschluss.');
@@ -237,10 +236,10 @@ async function direct(){
  const admin=await role('ADMIN');try{const current=await admin.api.get('/api/admin/mailbox');expect(current.ok()).toBe(true);const {config}=await current.json();let r=await admin.api.put('/api/admin/mailbox',{data:{revision:config.revision,mailboxes:{S6:{enabled:true,address:'s6@example.invalid',displayName:'S6 Übung',confirmBeforeSend:false,smtp:{host:'127.0.0.1',port:25252,user:'uebung',pass:'lokaler-test',secure:false,starttls:false}}}}});expect(r.ok(),await r.text()).toBe(true)}finally{await close(admin)}
  const s=await role('S6');let nr;try{
  const p=s.page;await p.goto('/#/postfach');await expect(byText(p,'+ Neue E-Mail')).toBeEnabled();
- await step(s,'Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. Dies ist ein isoliertes Testpostfach.',async()=>{await click(byText(p,'+ Neue E-Mail'))});
+ await step(s,'Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail.',async()=>{await click(byText(p,'+ Neue E-Mail'))});
  await step(s,'Empfänger, Betreff und Meldungstext ausfüllen. Prüfen Sie besonders Empfängeradresse und Nachricht. Aktivieren Sie Ins Protokoll, Ausgang, damit der Versand zugleich dokumentiert wird. ESAS zeigt den Hinweis direkt kommuniziert und erklärt, warum keine zusätzliche Bestätigung erforderlich ist.',async()=>{
  await fill(p.getByPlaceholder(/Name oder Adresse tippen/),'bauhof@example.invalid');await fill(p.getByLabel('Betreff'),'Übung Materialtransport');await fill(p.locator('[contenteditable="true"]').first(),'Übungsnachricht: Material zum Bereitstellungsraum transportieren.');await check(p.getByLabel('Ins Protokoll (Ausgang)'));await expect(p.getByText(/keine Bestätigung durch den LtStb nötig/)).toBeVisible()});
- await step(s,'Senden überträgt die Nachricht an den lokalen Test-Mailserver und legt gleichzeitig den Protokollausgang an. Keine reale E-Mail wird versendet.',async()=>{
+ await step(s,'Senden versendet die E-Mail und legt gleichzeitig den Protokollausgang an.',async()=>{
  const post=p.waitForResponse(r=>r.url().endsWith('/send')&&r.request().method()==='POST');await click(byText(p,'Senden'));const res=await post;expect(res.ok(),await res.text()).toBe(true);await expect(p.getByText(/Gesendet und als Protokoll Nr/)).toBeVisible({timeout:15000});const x=(await list(s)).find(x=>x.directCommunication?.role==='S6');expect(x).toBeTruthy();nr=x.nr;expect(received).toBe(1)});after('mail');
  }finally{await close(s)}
  const m=await role('MS');try{

@@ -9,19 +9,19 @@
     {
       "datei": "02-einsatzstellen",
       "titel": "Einsatzstellenübersicht",
-      "zustaendig": "S2 – Lage",
-      "lernziel": "Spalten, Zähler, Ansichten und Suche der Einsatzstellenübersicht für die Lagefeststellung lesen."
+      "zustaendig": "Laut SKKM: S3 – Einsatz (Einsatzstellen), S1 – Personal (Stärkenübersicht), S2 – Lage (Lagebild); Bedienung standardmäßig S2",
+      "lernziel": "Spalten, Zähler, Ansichten und Suche der Einsatzstellenübersicht lesen und die SKKM-Zuständigkeiten von S1, S2 und S3 kennen."
     },
     {
       "datei": "03-abschnitte",
       "titel": "Einsatzstellen und Abschnitte",
-      "zustaendig": "S3 – Einsatz (Gliederung), S2 – Lage (Lageübersicht)",
+      "zustaendig": "Laut SKKM: S3 – Einsatz (Gliederung), S2 – Lage (Lagebild), S1 – Personal (Stärke je Abschnitt); Bedienung standardmäßig S2",
       "lernziel": "Abschnitte und freie Bereiche als Führungsgliederung anlegen, zuordnen und im Status fortschreiben."
     },
     {
       "datei": "04-kraefte",
       "titel": "Fahrzeuge und Mannschaft",
-      "zustaendig": "S1 – Personal, S2 – Lage, S3 – Einsatz",
+      "zustaendig": "Laut SKKM: S1 – Personal (Stärkenübersicht), S3 – Einsatz (Disposition), S2 – Lage (Lagebild); Bedienung standardmäßig S2",
       "lernziel": "Kräftezuordnung und Mannschaftsstärke lesen und korrigieren, ohne Fahrzeuge doppelt zu zählen."
     },
     {
@@ -34,7 +34,7 @@
       "datei": "06-scan",
       "titel": "Meldezettel scannen",
       "zustaendig": "Meldestelle",
-      "lernziel": "Scan-Vorschläge gegen das Original prüfen, übernehmen und Doppelanlagen vermeiden."
+      "lernziel": "Meldezettel mit Passmarken am Scanner oder per Upload einlesen, Leerformular und Ergänzung unterscheiden, Vorschläge gegen das Original prüfen und speichern."
     },
     {
       "datei": "07-sprache",
@@ -44,51 +44,51 @@
     },
     {
       "datei": "08-aufgaben",
-      "titel": "Aufgabenboard",
-      "zustaendig": "Beauftragtes Sachgebiet (Beispiel S4); Kontrolle durch die auftraggebende Stelle",
+      "titel": "Aufgabenübersicht",
+      "zustaendig": "Beauftragtes Sachgebiet (Beispiel S4); Auftrag durch Leiter des Stabes bzw. S3, Kontrolle durch S3",
       "lernziel": "Aufträge anlegen, Status fortschreiben, abschließen und eine Rückmeldung vorbereiten."
     },
     {
       "datei": "09-lagekarte",
-      "titel": "Karte und Einsatzposition",
+      "titel": "Einsatzposition und Lagekarte",
       "zustaendig": "S2 – Lage",
-      "lernziel": "Einsatzposition auf der Karte prüfen und korrigieren und das gemeinsame Lagebild nutzen."
+      "lernziel": "Position einer Einsatzstelle in der Einsatzkachel prüfen und das Lagebild in der Lagekarte mit den ESAS-Ebenen führen."
     },
     {
       "datei": "10-wetter-pegel",
       "titel": "Wetterinformationen und Pegel",
-      "zustaendig": "S2 – Lage; Übernahme ins ETB durch berechtigte Rollen",
-      "lernziel": "Warnungen und Pegel nach Gültigkeit, Messzeit und Trend lesen und für die Lagebeurteilung dokumentieren."
+      "zustaendig": "S2 – Lage (Beschaffung, Beurteilung); S3 – Einsatz (Einsatztagebuch)",
+      "lernziel": "Warnungen und Pegel in Kopfbereich und Lagekarte lesen und die Beurteilung durch S3 im ETB dokumentieren."
     },
     {
       "datei": "11-protokolle",
       "titel": "Geschäftsbuch und Einsatztagebuch",
-      "zustaendig": "Meldestelle (Geschäftsbuch), berechtigte Führungsfunktionen (ETB)",
-      "lernziel": "Geschäftsbuch und Einsatztagebuch unterscheiden, exportieren und ETB-Einträge nachvollziehbar führen."
+      "zustaendig": "Meldestelle (Geschäftsbuch), S3 – Einsatz (Einsatztagebuch)",
+      "lernziel": "Geschäftsbuch und ETB unterscheiden und als S3 einen ETB-Eintrag mit Begründung anlegen."
     },
     {
       "datei": "12-postfach",
       "titel": "E-Mail-Postfach",
-      "zustaendig": "S6 – Kommunikation",
-      "lernziel": "Postfachordner, Nachrichten und Auswahlfunktionen sicher bedienen und relevante Mails dem Meldeweg zuführen."
+      "zustaendig": "Jede Stabsstelle für ihr eigenes Postfach (Beispiel S4); S6 – Kommunikation für die Richtigkeit der Kontakte",
+      "lernziel": "Nachrichten lesen, eine E-Mail mit Kontaktvorschlag und Anhang erstellen und senden."
     },
     {
       "datei": "13-dateiablage",
       "titel": "Dateiablage",
-      "zustaendig": "Jede zuständige Stabsstelle (Beispiel S3 – Einsatz)",
-      "lernziel": "Dokumente im richtigen Ordner ablegen, finden und berechtigungsgerecht bearbeiten."
+      "zustaendig": "Jede Stabsstelle für ihre eigenen Ordner und Dokumente (Beispiel S3)",
+      "lernziel": "Ordner mit Rechten anlegen, Dateien hochladen und Dateibefehle nutzen."
     },
     {
       "datei": "14-kontakte",
       "titel": "Kontakte",
-      "zustaendig": "S6 – Kommunikation; berechtigte Stabsstellen pflegen ihre Kontakte",
-      "lernziel": "Kontakte suchen, filtern und anlegen und den Kommunikationsweg vor der Kontaktaufnahme prüfen."
+      "zustaendig": "S6 – Kommunikation (allgemeine Kontakte)",
+      "lernziel": "Kontakte suchen und filtern sowie als S6 neue Kontakte sorgfältig anlegen."
     },
     {
       "datei": "15-stabsuebung",
-      "titel": "Durchgängige Stabsübung",
-      "zustaendig": "Meldestelle, Leiter des Stabes, S2, S4",
-      "lernziel": "Das Zusammenspiel der Funktionen von der Meldung über Auftrag und Lage bis zur Dokumentation nachvollziehen."
+      "titel": "Durchgängige Stabsarbeit",
+      "zustaendig": "Meldestelle, Leiter des Stabes, S2, S3, S4 im Führungsverfahren",
+      "lernziel": "Den Weg einer Meldung von der Erfassung über Bestätigung, Auftrag, Verteilung der Ausdrucke, Lagebild und Aufgabenübersicht bis zum ETB-Eintrag durch S3 nachvollziehen."
     }
   ],
   "meldewege": [
