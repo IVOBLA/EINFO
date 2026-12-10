@@ -1288,6 +1288,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(createdRoleTasks.some(task=>task.protocol_id===outgoing.id));
       await assert.rejects(protocolCommands.edit({...editCommand,payload:{information:"Veraltet"}}),{status:409});
       await protocolCommands.recordPrint({scope:active,actor:msActor,id:outgoing.id,revision:1,attemptId:randomUUID(),success:true,pageCount:1,mode:"single",recipients:["S3"]});
+      // Einzeldruck zur Vorlage beim LtStb sperrt die Inhaltsfelder nicht; erst der Mehrkopien-Druck
+      await protocolCommands.recordPrint({scope:active,actor:msActor,id:outgoing.id,revision:1,attemptId:randomUUID(),success:true,pageCount:2,mode:"bundle",recipients:["S3","Archiv"]});
       await assert.rejects(protocolCommands.edit({...editCommand,expectedRevision:1,payload:{information:"Nach Druck"}}),{status:409,message:"CORE_LOCKED"});
       await protocolCommands.edit({...editCommand,expectedRevision:1,payload:{anmerkungen:"Hinweis",directCommunication:{role:"FAKE"},createdBy:"FAKE"}});
       await assert.rejects(protocolCommands.finalize({...editCommand,expectedRevision:2}),{status:409,message:"CONFIRM_REQUIRED"});

@@ -335,7 +335,8 @@ hinterlegt; Maus darauf zeigt den Grund).
 
 **Ausnahme Meldestelle:** Die MS darf diese Felder weiter ändern, solange der Eintrag
 
-* noch **nicht gedruckt** wurde (auch kein Einzeldruck einer anderen Rolle),
+* noch **nicht im Mehrkopien-Druck** gedruckt wurde – ein Einzeldruck **Drucken (1 Kopie)** sperrt nicht, damit die MS
+  handschriftliche Änderungen des Leiters des Stabes am vorgelegten Ausdruck noch einarbeiten kann,
 * noch **nicht erledigt** ist und
 * noch **nicht bestätigt** ist (LtStb-Bestätigung, manuelle Bestätigung durch die MS oder „direkt kommuniziert“).
 
@@ -368,7 +369,9 @@ Meldungsformular dem Archiv beiliegt!“
 
 | Rolle | Druckverhalten |
 |---|---|
-| MS | **Drucken** – Mehrkopien-Druck, erst nach „Erledigt“ möglich (danach erneut druckbar). |
+| MS – Eingang vor „Erledigt“ | **Drucken (1 Kopie)** – eine einzelne Kopie des gespeicherten Eingangs, um die Meldung dem Leiter des Stabes zur Kontrolle vorzulegen. Handschriftliche Änderungen des Leiters des Stabes am Ausdruck kann die Meldestelle danach noch einarbeiten. |
+| MS – Ausgang vor „Erledigt“ | kein Druck; Ausgänge werden von der erstellenden Stabsstelle gedruckt. |
+| MS – nach „Erledigt“ | **Drucken** – Mehrkopien-Druck gemäß Empfängerliste (erneut druckbar). |
 | alle anderen | **Drucken (1 Kopie)** – eine einzelne Kopie, auch vor dem Abschluss (mit Sicherheitsabfrage). |
 | Admin | zusätzlich **Leer drucken** – leeres Meldungsformular zum handschriftlichen Ausfüllen (mit Passmarken, wenn im Adminpanel eingestellt). |
 

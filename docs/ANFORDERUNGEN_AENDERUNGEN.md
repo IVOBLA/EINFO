@@ -390,6 +390,8 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 
 - 10.12.2026: Sprechertext Meldeweg 03 (Stabsstelle – Ausgang Papier) nach Vorgabe des Anwenders: „Eine Stabsstelle erfasst ihre Meldung als Ausgang.“ und „Die Stabsstelle druckt die Meldung am Drucker aus.“ Die Dateinamen unter `docs/video-hilfe/videos` bleiben unverändert, da die Videoauswahl im Demomodus sie direkt verwendet.
 
+- 10.12.2026: Papiermeldeweg Eingang: Die Meldestelle erfasst die Meldung in ESAS, druckt sie einmal (Drucken (1 Kopie)) und legt den Ausdruck dem Leiter des Stabes zur Kontrolle vor, bevor sie „Erledigt“ setzt. Ausgänge entstehen immer zuerst bei einer Stabsstelle (Papier oder elektronisch); die Meldestelle erfasst keinen Ausgang ohne vorherige Meldung einer Stabsstelle. Ein Einzeldruck (1 Kopie) sperrt die Inhaltsfelder für die Meldestelle nicht mehr: Handschriftliche Änderungen des LtStb am vorgelegten Ausdruck muss die Meldestelle noch einarbeiten können. Erst der Mehrkopien-Druck, Erledigt, eine Bestätigung oder direkte Kommunikation sperren. Meldeweg 05 (Ausgang Papier): Stabsstelle erfasst und druckt, LtStb zeichnet ab, der Mitarbeiter der Stabsstelle bringt den Ausdruck zur Meldestelle. Meldeweg 06 (Ausgang digital): Stabsstelle erfasst, LtStb bestätigt digital, die Meldestelle übermittelt und schließt ab. In allen Papiermeldewegen folgt auf die Vorlage eine Kontrolle von „Ergeht an“ durch den LtStb in ESAS.
+
 ### Stabsunabhängiger Demomodus (09.12.2026)
 
 - Admin kann den Demomodus unabhängig vom Import-Demomodus aktivieren/deaktivieren. Standard aus. Kein eigener Datenbestand, keine automatische Stabsaktivierung, kein Reset.

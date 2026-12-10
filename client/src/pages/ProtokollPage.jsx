@@ -44,6 +44,7 @@ import {
   updateSeenEntry,
 } from "../utils/protokollSeen.js";
 import { requiresOtherRecipientConfirmation, directCommunicationText } from "../utils/protocolRecipients.js";
+import { meldestellePrintMode } from "../utils/protocolPrintAccess.js";
 
 const ERGEHT_OPTIONS = ["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"];
 
@@ -835,7 +836,8 @@ export default function ProtokollPage({
   const meldestelleAwaitingConfirmationLock =
     isEditMode && isMeldestelle && awaitingOtherRecipientConfirmation;
   // Meldestelle darf den Inhalt (Datum, Zeit, Typ, An/Von, Kanal, Richtung, Information) noch bearbeiten,
-  // solange die Meldung weder gedruckt (printCount 0) noch erledigt (DuMeBest) noch bestätigt ist
+  // solange die Meldung weder im Mehrkopien-Druck verteilt (printCount 0) noch erledigt (DuMeBest) noch bestätigt ist.
+  // Ein Einzeldruck (1 Kopie) zur Vorlage beim LtStb sperrt nicht: dessen handschriftliche Änderungen arbeitet die MS ein
   // (LtStb-Bestätigung, manuelle Bestätigung durch MS oder direkt durch eine Stabsstelle kommuniziert).
   // Der Server prüft dieselben Bedingungen (CORE_LOCKED).
   const msCoreEditable =
@@ -843,8 +845,7 @@ export default function ProtokollPage({
     isMeldestelle &&
     !serverItem?.DuMeBest &&
     (Number(serverItem?.printCount) || 0) === 0 &&
-    // auch Einzeldruck (1 Kopie) anderer Rollen zählt als Druck (printCount zählt nur den MS-Druck)
-    !(Array.isArray(serverItem?.history) && serverItem.history.some((h) => String(h?.action || "").startsWith("print"))) &&
+    !(Array.isArray(serverItem?.history) && serverItem.history.some((h) => String(h?.action || "") === "print")) &&
     !effectiveConfirmed;
   const fieldsLocked = isEditMode && !msCoreEditable;
   // Warten auf LtStb-Bestätigung sperrt für die MS nur noch den Druck, nicht das Bearbeiten
@@ -1233,15 +1234,19 @@ export default function ProtokollPage({
   const isLtStb = userRoleIds.has("LTSTB") || userRoleIds.has("LTSTBSTV");
   // Allow direct print in create mode when message was prefilled from a task
   const allowDirectPrintInCreateFromTask = !!taskPrefill && !isEditMode;
-  const msPrintDisabled = printing || !isEditMode || !serverItem?.DuMeBest;
+  // Meldestelle: Mehrkopien nach Erledigt; bei gespeichertem Eingang vorher 1 Kopie zur Vorlage beim LtStb
+  const msPrintMode = meldestellePrintMode({ serverItem, isEditMode });
+  const msPrintDisabled = printing || msPrintMode === "none";
   const nonMsPrintDisabled = printing || (!isEditMode && !allowDirectPrintInCreateFromTask);
   const printDisabled = isMeldestelle ? msPrintDisabled : nonMsPrintDisabled;
   const printDisabledReason = isMeldestelle
-    ? (serverItem?.DuMeBest
+    ? (msPrintMode === "bundle"
         ? "Erneut drucken (Mehrkopien, gemäß Empfängerliste)"
-        : !isEditMode
-          ? "Gespeicherten Eintrag öffnen, um zu drucken"
-          : "Drucken erst nach Erledigt möglich")
+        : msPrintMode === "single"
+          ? "1 Kopie drucken, um den Eingang dem Leiter des Stabes zur Kontrolle vorzulegen"
+          : !isEditMode
+            ? "Gespeicherten Eintrag öffnen, um zu drucken"
+            : "Ausgang: Drucken erst nach Erledigt möglich")
     : (allowDirectPrintInCreateFromTask
         ? "1 Kopie drucken (Meldung wird dabei gespeichert)"
         : !isEditMode
@@ -2010,14 +2015,14 @@ const toastPrintStarted = (how, text) => {
             <button type="button" onClick={handleSaveClose} disabled={saving || !canModify} className="header-btn disabled:opacity-60" title="Speichern und schließen (Strg+S)">{saving ? "Speichern…" : "Speichern"}</button>
             <button
               type="button"
-              onClick={isMeldestelle ? handlePrint : handlePrintSingle}
+              onClick={isMeldestelle && msPrintMode !== "single" ? handlePrint : handlePrintSingle}
               disabled={printDisabled}
               className="header-btn disabled:opacity-60"
               title={printDisabledReason}
             >
               {printing && printingKind === "data"
                 ? "Drucken…"
-                : isMeldestelle ? "Drucken" : "Drucken (1 Kopie)"}
+                : isMeldestelle && msPrintMode !== "single" ? "Drucken" : "Drucken (1 Kopie)"}
             </button>
             {serverItem?.id && serverItem?.nr > 0 && <EtbTransferButton className="header-btn" reference={{gz:serverItem.nr,gzId:serverItem.id,label:"GZ "+serverItem.nr,prefill:protocolEtbPrefill(form)}} />}
             {isAdmin && (
