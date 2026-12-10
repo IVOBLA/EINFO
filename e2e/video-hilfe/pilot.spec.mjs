@@ -120,9 +120,10 @@ async function record(browser, testInfo, id, action) {
       await wait(BEFORE_ACTION_MS);
       await fn();
     }
+    const actionEnd = performance.now() - started;
     await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
     const endRole = recordedRole(api);
-    cues.push({ captureStart, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole, roleEvents:roleEvents.filter(e=>e.ms>=eventStart) });
+    cues.push({ captureStart, actionEnd, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole, roleEvents:roleEvents.filter(e=>e.ms>=eventStart) });
   };
   try {
     await action(page, api, step);

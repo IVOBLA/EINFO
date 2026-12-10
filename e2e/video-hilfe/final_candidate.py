@@ -155,8 +155,50 @@ def scene_list(source):
         scenes.append((source,start,end-start,text,c,'original'))
     return scenes
 
+
+def stable_tail_start(source,start,length):
+    # Only a final continuously frozen stretch may be shortened. A small
+    # threshold tolerates codec noise; any significant change ends a freeze.
+    result=subprocess.run(['ffmpeg','-hide_banner','-nostats','-ss',str(start),'-i',str(source),
+        '-t',str(length),'-an','-vf','fps=5,scale=320:180,freezedetect=n=-55dB:d=1.5',
+        '-threads','1','-f','null','-'],capture_output=True,text=True,check=True)
+    frozen=None
+    for line in result.stderr.splitlines():
+        if 'freeze_start:' in line:
+            frozen=float(line.rsplit('freeze_start:',1)[1].strip())
+        elif 'freeze_end:' in line:
+            frozen=None
+    return frozen
+
+def visual_limit(source,start,length,spoken,meta):
+    # CDP captures have exact frame timing; other recordings are shortened
+    # only if the final image remains frozen. Never remove role changes.
+    last_event=max([0]+[e['ms']/1000-start for e in meta.get('roleEvents',[])])
+    action_end=meta.get('captureActionEndMs')
+    if action_end is not None:
+        safe=float(action_end)/1000
+    elif meta.get('actionEnd') is not None:
+        safe=float(meta['actionEnd'])/1000-start
+    else:
+        freeze=stable_tail_start(source,start,length)
+        if freeze is None:return length
+        safe=freeze
+    return min(length,max(2.5,spoken+0.65,safe+0.9,last_event+0.9))
+
+def shorten_repetition(stem,text):
+    if not stem.startswith(('02-ms-','03-stabsstelle-','04-stabsstelle-','05-ms-','06-ms-')):
+        return text
+    # The first paper film teaches the full list and status conventions.
+    # Other examples retain the changed condition and actual UI evidence.
+    text=text.replace(' Gelb steht für neue oder geänderte Meldungen, hellrot für priorisierte ungesehene Meldungen. Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.','')
+    text=text.replace(' Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem Browser als gesehen gespeichert. Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie erneut auslösen.',' Dadurch wird die Meldung als gesehen markiert.')
+    text=text.replace(' Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen.','')
+    text=text.replace(' Sie müssen diese nicht selbst eingeben. Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text muss dort mit der neuen Nummer erscheinen.','')
+    return text
+
 def encode(source,start,length,text,kind,model,folder,meta=None):
     folder.mkdir(); audio,caps,spoken=voice(text,model,folder)
+    if kind=='original':length=visual_limit(source,start,length,spoken,meta or {})
     animation_speed=1
     if kind=='animation' and text.startswith('Zur Kontrolle:'):
         animation_speed=min(1,max(7,spoken+0.65)/length)
@@ -215,6 +257,7 @@ def candidate(source,dest,model):
         intro=animation(root,stem,spec);closing=animation(root,stem,spec,review=True)
         scenes=ordered_scenes(stem,spec,scene_list(source),intro,closing)
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
+            if kind=='original':text=shorten_repetition(stem,text)
             part,seconds,caps,roles=encode(src,start,length,text,kind,model,root/str(i),meta);parts.append(part)
             for a,b,txt in caps:vtt += [f'{stamp(offset+a)} --> {stamp(offset+b)}',txt,'']
             audit.append({'kind':kind,'start':offset,'end':offset+seconds,'speech':text,'sourceStart':start,'sourceDuration':length,'sourceMetadata':meta,'roleSpans':roles})
