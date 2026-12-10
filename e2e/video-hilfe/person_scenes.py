@@ -31,13 +31,13 @@ SCENES={
  '13-dateiablage':('S3','S6','folder','Unterlage einem Vorgang zuordnen','Berechtigte Ablage sicherstellen'),
  '14-kontakte':('S6','Ansprechstelle','phone','Kontaktstelle überprüfen','Kommunikationsweg sicherstellen'),
  '15-stabsuebung':('Einsatzleitung','Sachgebiet','checklist','Auftrag und Lage abstimmen','Durchführung rückmelden'),
- '01-ms-eingang-papier':('Meldestelle','LtStb','paper','Eingang dem Leiter vorlegen','Vermerk einarbeiten und verteilen'),
- '02-ms-eingang-digital':('Meldestelle','LtStb','digital','Eingang zur Bestätigung vorlegen','Digitale Bestätigung prüfen'),
- '03-stabsstelle-ausgang-papier':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Genehmigtes Original weitergeben'),
- '04-stabsstelle-ausgang-digital':('S2','LtStb','digital','Ausgang digital vorlegen','Bestätigung vor Abfertigung'),
+ 'Meldestelle-Eingang-LtStb-ohne-computer':('Meldestelle','LtStb','paper','Eingang dem Leiter vorlegen','Vermerk einarbeiten und verteilen'),
+ 'Meldestelle-Eingang-LtStb-mit-computer':('Meldestelle','LtStb','digital','Eingang zur Bestätigung vorlegen','Digitale Bestätigung prüfen'),
+ 'Stabstelle-Ausgang-LtStb-ohne-computer':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Genehmigtes Original weitergeben'),
+ 'Stabstelle-Ausgang-LtStb-mit-computer':('S2','LtStb','digital','Ausgang digital vorlegen','Bestätigung vor Abfertigung'),
  '05-ms-ausgang-papier':('S2','Meldestelle','paper','Abgezeichneten Ausgang übergeben','Ausgang übermitteln und abschließen'),
- '06-ms-ausgang-digital':('Meldestelle','Empfänger','phone','Bestätigten Ausgang übermitteln','Ausgang übermitteln und abschließen'),
- '07-stabspostfach-direkt-kommuniziert':('S6','Empfänger','mail','E-Mail direkt übermitteln','Protokollvermerk kontrollieren'),
+ 'Meldestelle-Ausgang-LtStb-mit-computer':('Meldestelle','Empfänger','phone','Bestätigten Ausgang übermitteln','Ausgang übermitteln und abschließen'),
+ 'Stabstelle-Ausgang-Direkt-Email-computer':('S6','Empfänger','mail','E-Mail direkt übermitteln','Protokollvermerk kontrollieren'),
 }
 
 def font(size,bold=False): return ImageFont.truetype(BOLD if bold else FONT,size)
@@ -314,28 +314,28 @@ def frame(spec,t,review=False,header='ANIMIERTE SZENE'):
 # Die Aufnahme markiert mit after('<Name>'), nach welcher Bedienszene die Animation folgt.
 # Ein Ausgang entsteht immer bei einer Stabsstelle; die Meldestelle druckt nur Eingänge vor „Erledigt“.
 ROUTES={
- '01-ms-eingang-papier':{
+ 'Meldestelle-Eingang-LtStb-ohne-computer':{
   'handoff':('to_leader','Meldestelle','Eingang dem Leiter vorlegen','Die Meldestelle holt den Ausdruck vom Drucker. Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vor. Erst danach wird sie weiterbearbeitet.','Meldestelle → Leiter des Stabes'),
   'return':('back_to_desk','Meldestelle','Kontrolle am Ausdruck','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftlich und zeichnet ab. Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück.','Leiter des Stabes → Meldestelle'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
- '02-ms-eingang-digital':{
+ 'Meldestelle-Eingang-LtStb-mit-computer':{
   'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebiete sichtbar. Ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
- '03-stabsstelle-ausgang-papier':{
+ 'Stabstelle-Ausgang-LtStb-ohne-computer':{
   'handoff':('to_leader','S2','Ausgang zur Abzeichnung vorlegen','Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. Er geht damit zum Leiter des Stabes und legt ihm den Ausgang auf Papier vor.','S2 – Lage → Leiter des Stabes'),
   'deliver':('deliver_ms','S2','Kontrolle am Ausdruck und Übergabe','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt das betroffene Sachgebiet handschriftlich und zeichnet ab. Der Mitarbeiter von S2 bringt den Zettel zur Meldestelle.','Leiter des Stabes → S2 – Lage → Meldestelle'),
   'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den von ihr ergänzten Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S4'])),},
- '04-stabsstelle-ausgang-digital':{
+ 'Stabstelle-Ausgang-LtStb-mit-computer':{
   'digital':('digital',('S2','LtStb'),'Ausgang elektronisch vorlegen','Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar. Er kontrolliert und bestätigt ihn elektronisch.','S2 – Lage → Leiter des Stabes')},
  '05-ms-ausgang-papier':{
   'deliver':('deliver_ms','S2','Abgezeichneten Ausgang übergeben','Der Mitarbeiter von S2 übernimmt beim Leiter des Stabes den abgezeichneten Ausdruck und bringt ihn persönlich zur Meldestelle. Ab hier übernimmt die Meldestelle Übermittlung und Abschluss.','Leiter des Stabes → S2 – Lage → Meldestelle'),
   'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S3')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S3'])),},
- '06-ms-ausgang-digital':{
+ 'Meldestelle-Ausgang-LtStb-mit-computer':{
   'transmit':('phone','Meldestelle','Bestätigten Ausgang übermitteln','Die Meldestelle übermittelt den bestätigten Ausgang über den von ihr ergänzten Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S4'])),},
- '07-stabspostfach-direkt-kommuniziert':{
+ 'Stabstelle-Ausgang-Direkt-Email-computer':{
   'mail':('mail',('S6','Empfänger'),'E-Mail direkt übermitteln','Die E-Mail wurde versendet. Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.','S6 – Kommunikation → externer Empfänger'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes',)),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes'])),},
  # Themenfilm 15: durchgängige Stabsarbeit (Eingang digital, Auftrag, Verteilung, Lage, Aufgaben, ETB)
@@ -472,13 +472,13 @@ INTRO={
  '13-dateiablage':('S3','folder','Dateiablage','Jede Stabsstelle kann in der Dateiablage Ordner anlegen und Dokumente ablegen. Sie ist für ihre eigenen Unterlagen und deren Freigabe verantwortlich.'),
  '14-kontakte':('S6','phone','Kontakte','Laut SKKM ist S6 – Kommunikation für die Kommunikationsverbindungen des Stabes zuständig und pflegt die allgemeinen Kontakte. Die übrigen Stabsstellen nutzen sie für ihre Arbeit.'),
  '15-stabsuebung':('LtStb','checklist','Durchgängige Stabsübung','Laut SKKM arbeiten Meldestelle, Leiter des Stabes und Sachgebiete im Führungsverfahren zusammen: Meldungen werden erfasst, kontrolliert und verteilt, Aufträge erteilt, das Lagebild geführt und alles im Einsatztagebuch dokumentiert.'),
- '01-ms-eingang-papier':('Meldestelle','paper','Meldestelle – Eingang Papier','Laut ÖBFV-Behelf E-31 erfasst die Meldestelle jede eingehende Meldung, legt sie dem Leiter des Stabes zur Kontrolle vor und verteilt sie danach an die zuständigen Sachgebiete.'),
- '02-ms-eingang-digital':('Meldestelle','digital','Meldestelle – Eingang digital','Die Meldestelle erfasst eingehende Meldungen. Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach verteilt die Meldestelle die Ausdrucke.'),
- '03-stabsstelle-ausgang-papier':('S2','paper','Stabsstelle – Ausgang Papier','Ein Ausgang entsteht immer bei einer Stabsstelle. Der Leiter des Stabes kontrolliert und zeichnet ab; die Meldestelle vervollständigt, übermittelt und verteilt.'),
- '04-stabsstelle-ausgang-digital':('S2','digital','Stabsstelle – Ausgang digital','Ein Ausgang entsteht immer bei einer Stabsstelle. Der Leiter des Stabes kontrolliert und bestätigt ihn; das betroffene Sachgebiet ergänzt nur er.'),
+ 'Meldestelle-Eingang-LtStb-ohne-computer':('Meldestelle','paper','Meldestelle – Eingang Papier','Laut ÖBFV-Behelf E-31 erfasst die Meldestelle jede eingehende Meldung, legt sie dem Leiter des Stabes zur Kontrolle vor und verteilt sie danach an die zuständigen Sachgebiete.'),
+ 'Meldestelle-Eingang-LtStb-mit-computer':('Meldestelle','digital','Meldestelle – Eingang digital','Die Meldestelle erfasst eingehende Meldungen. Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach verteilt die Meldestelle die Ausdrucke.'),
+ 'Stabstelle-Ausgang-LtStb-ohne-computer':('S2','paper','Stabsstelle – Ausgang Papier','Ein Ausgang entsteht immer bei einer Stabsstelle. Der Leiter des Stabes kontrolliert und zeichnet ab; die Meldestelle vervollständigt, übermittelt und verteilt.'),
+ 'Stabstelle-Ausgang-LtStb-mit-computer':('S2','digital','Stabsstelle – Ausgang digital','Ein Ausgang entsteht immer bei einer Stabsstelle. Der Leiter des Stabes kontrolliert und bestätigt ihn; das betroffene Sachgebiet ergänzt nur er.'),
  '05-ms-ausgang-papier':('Meldestelle','paper','Meldestelle – Ausgang Papier','Für die Übermittlung eines abgezeichneten Ausgangs nach außen, seinen Abschluss und das Verteilen der Ausdrucke ist die Meldestelle zuständig.'),
- '06-ms-ausgang-digital':('Meldestelle','digital','Meldestelle – Ausgang digital','Für die Übermittlung eines bestätigten Ausgangs, das Ergänzen des Kanals, den Abschluss und das Verteilen der Ausdrucke ist die Meldestelle zuständig.'),
- '07-stabspostfach-direkt-kommuniziert':('S6','mail','Stabspostfach – direkt kommuniziert','Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren. Die Meldestelle schließt den so entstandenen Protokolleintrag ab und verteilt die Ausdrucke.'),
+ 'Meldestelle-Ausgang-LtStb-mit-computer':('Meldestelle','digital','Meldestelle – Ausgang digital','Für die Übermittlung eines bestätigten Ausgangs, das Ergänzen des Kanals, den Abschluss und das Verteilen der Ausdrucke ist die Meldestelle zuständig.'),
+ 'Stabstelle-Ausgang-Direkt-Email-computer':('S6','mail','Stabspostfach – direkt kommuniziert','Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren. Die Meldestelle schließt den so entstandenen Protokolleintrag ab und verteilt die Ausdrucke.'),
 }
 ROLE_LABEL={'S1':'S1 – Personal','S2':'S2 – Lage','S3':'S3 – Einsatz','S4':'S4 – Versorgung','S5':'S5 – Öffentlichkeitsarbeit','S6':'S6 – Kommunikation','LtStb':'Leiter des Stabes','Meldestelle':'Meldestelle'}
 

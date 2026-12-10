@@ -60,7 +60,8 @@ export function hasExternalRecipients(item) {
 
 /**
  * "Durch <Stabsstelle> direkt kommuniziert <Datum Zeit>" – gesetzt vom Server, wenn eine Stabsstelle die
- * Meldung selbst per E-Mail versendet hat. Dann ist keine Bestätigung durch den LtStb nötig.
+ * Meldung selbst per E-Mail versendet oder selbst einen Eingang erfasst hat (Telefonat, Funk, direkte
+ * Abklärung mit einer Stelle außerhalb des Stabes). Dann ist keine Bestätigung durch den LtStb nötig.
  */
 export function directCommunicationText(item) {
   const dc = item?.directCommunication;

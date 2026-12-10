@@ -1,6 +1,6 @@
 # Prüfbericht – Stabsstelle – Ausgang Papier
 
-* Datei: `videos/meldewege/03-stabsstelle-ausgang-papier.mp4` (Untertitel `03-stabsstelle-ausgang-papier.vtt`)
+* Datei: `videos/meldewege/Stabstelle-Ausgang-LtStb-ohne-computer.mp4` (Untertitel `Stabstelle-Ausgang-LtStb-ohne-computer.vtt`)
 * SHA256: `6bbc1dc9b34333822e2ed4e65446594f6c52674ea3bd58deab6c55e02d6ab76c`
 * Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
 * Laufzeit: 3:22 · Lautheit -16.0 LUFS · 120 Wörter/min · 56 Untertitelzeilen

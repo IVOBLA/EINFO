@@ -78,3 +78,21 @@ Die Schlussanimationen der Themenvideos entfallen, weil sie nicht zum jeweiligen
 | 13 Dateiablage | Jede Stabsstelle kann die Dateiablage nutzen. Gezeigt werden das Anlegen eines Ordners mit Rechten und das Hochladen einer Datei. |
 | 14 Kontakte | Die allgemeinen Kontakte pflegt S6. Die Übersicht enthält Beispielkontakte. |
 | 15 Stabsarbeit | Der gesamte Weg einer Meldung wird gezeigt: Erfassung, Bestätigung und Auftrag durch den Leiter, Erledigt, Austeilen der Ausdrucke, Lagebild S2, Aufgabenübersicht S4, ETB-Eintrag S3. |
+
+## Umbenennung und Ergänzung der Meldewegfilme (10.12.2026)
+
+Die Meldewegfilme tragen sprechende Dateinamen (Vorgabe des Anwenders); Inhalt und Reihenfolge bleiben:
+
+| Bisher | Jetzt |
+|---|---|
+| `01-ms-eingang-papier` | `Meldestelle-Eingang-LtStb-ohne-computer` |
+| `02-ms-eingang-digital` | `Meldestelle-Eingang-LtStb-mit-computer` |
+| `03-stabsstelle-ausgang-papier` | `Stabstelle-Ausgang-LtStb-ohne-computer` |
+| `04-stabsstelle-ausgang-digital` | `Stabstelle-Ausgang-LtStb-mit-computer` |
+| `05-ms-ausgang-papier` | unverändert |
+| `06-ms-ausgang-digital` | `Meldestelle-Ausgang-LtStb-mit-computer` |
+| `07-stabspostfach-direkt-kommuniziert` | `Stabstelle-Ausgang-Direkt-Email-computer` |
+
+`Stabstelle-Ausgang-LtStb-mit-computer` zeigt zusätzlich: Alle Telefonate und direkten Abklärungen (z. B. Funk) einer
+Stabsstelle – ausgenommen Leiter des Stabes und Meldestelle – mit Stellen außerhalb des Stabes erfasst die Stabsstelle
+selbst als Eingang. ESAS vermerkt „Durch S2 direkt kommuniziert“; eine Bestätigung durch den Leiter ist nicht nötig.

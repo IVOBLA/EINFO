@@ -7,9 +7,10 @@ import path from "node:path";
 // (zwei Gruppen: Einführung und Meldewege). Es wird nur ausgeliefert, was im
 // Katalog steht UND tatsächlich als Datei existiert – kein freier Pfadzugriff.
 
+// Reihenfolge = Anzeige im Auswahlfenster: Meldewege zuerst (Vorgabe des Anwenders 10.12.2026).
 const GROUPS=[
-  {id:"einfuehrung",label:"Einführung",dir:""},
   {id:"meldewege",label:"Meldewege der Meldestelle",dir:"meldewege"},
+  {id:"einfuehrung",label:"Einführung",dir:""},
 ];
 
 const TITLES={
@@ -28,16 +29,20 @@ const TITLES={
   "13-dateiablage":"Dateiablage",
   "14-kontakte":"Kontakte",
   "15-stabsuebung":"Stabsübung",
-  "01-ms-eingang-papier":"Meldestelle: Eingang – Papierbestätigung",
-  "02-ms-eingang-digital":"Meldestelle: Eingang – digital",
-  "03-stabsstelle-ausgang-papier":"Stabsstelle: Ausgang – Papierbestätigung",
-  "04-stabsstelle-ausgang-digital":"Stabsstelle: Ausgang – digital",
+  "Meldestelle-Eingang-LtStb-ohne-computer":"Meldestelle: Eingang – Papierbestätigung",
+  "Meldestelle-Eingang-LtStb-mit-computer":"Meldestelle: Eingang – digital",
+  "Stabstelle-Ausgang-LtStb-ohne-computer":"Stabsstelle: Ausgang – Papierbestätigung",
+  "Stabstelle-Ausgang-LtStb-mit-computer":"Stabsstelle: Ausgang – digital",
   "05-ms-ausgang-papier":"Meldestelle: Ausgang – Papierbestätigung",
-  "06-ms-ausgang-digital":"Meldestelle: Ausgang – digital",
-  "07-stabspostfach-direkt-kommuniziert":"Stabspostfach: Ausgang – direkt kommuniziert",
+  "Meldestelle-Ausgang-LtStb-mit-computer":"Meldestelle: Ausgang – digital",
+  "Stabstelle-Ausgang-Direkt-Email-computer":"Stabspostfach: Ausgang – direkt kommuniziert",
 };
 
-const NAME_RE=/^[a-z0-9][a-z0-9-]{0,80}$/;
+// Groß-/Kleinbuchstaben erlaubt (Meldewege: "Meldestelle-Eingang-LtStb-mit-computer"); kein Punkt/Schrägstrich.
+const NAME_RE=/^[A-Za-z0-9][A-Za-z0-9-]{0,80}$/;
+// Reihenfolge wie im Katalog (TITLES); unbekannte Dateien danach alphabetisch.
+const ORDER=new Map(Object.keys(TITLES).map((name,i)=>[name,i]));
+const byCatalog=(a,b)=>(ORDER.get(a.slice(0,-4))??Infinity)-(ORDER.get(b.slice(0,-4))??Infinity)||a.localeCompare(b);
 
 // Fallback für neue Dateien ohne Katalogeintrag: "16-neues-thema" → "Neues Thema".
 export function titleFromName(name){
@@ -52,7 +57,7 @@ export async function listDemoVideos(videoDir){
     let files=[];
     try{files=await fs.readdir(path.join(videoDir,group.dir));}catch{continue;}
     const names=new Set(files);
-    for(const file of files.filter(f=>f.endsWith(".mp4")).sort()){
+    for(const file of files.filter(f=>f.endsWith(".mp4")).sort(byCatalog)){
       const name=file.slice(0,-4);
       if(!NAME_RE.test(name))continue;
       const base=`/api/demo-videos/${group.id}/${name}`;

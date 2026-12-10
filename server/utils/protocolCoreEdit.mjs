@@ -29,10 +29,15 @@ export function msCanEditCoreFields(entry) {
 
 /**
  * Die Meldestelle vervollständigt den Kanal (Stabsstellen erfassen ihn nicht) bis „Erledigt“,
- * auch nach Druck oder Bestätigung. Nicht bei direkt kommunizierten Meldungen.
+ * auch nach Druck oder Bestätigung. Nicht bei per E-Mail direkt kommunizierten Meldungen; ein von einer
+ * Stabsstelle erfasster Eingang (directCommunication.via "eingang") bekommt den Kanal weiterhin von der MS.
  */
 export function msCanCompleteChannel(entry) {
-  return !!entry && entry.DuMeBest !== true && !entry.directCommunication;
+  return !!entry && entry.DuMeBest !== true && !blocksChannelCompletion(entry.directCommunication);
+}
+/** E-Mail-Direktversand legt den Kanal selbst fest; ein Stabsstellen-Eingang nicht. */
+export function blocksChannelCompletion(dc) {
+  return !!(dc && typeof dc === "object" && dc.role && dc.via !== "eingang");
 }
 /** true, wenn in der Übermittlungsart ausschließlich ein bisher leerer Kanal ergänzt wird. */
 export function isChannelOnlyChange(previous, next) {

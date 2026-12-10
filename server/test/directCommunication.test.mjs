@@ -28,3 +28,28 @@ test("Client: direkt kommunizierte Ausgangsmeldung braucht keine LtStb-Bestätig
   // ohne gespeicherten Text: aus der Zeit berechnet
   assert.equal(clientText({ directCommunication: { role: "S3", at } }), "Durch S3 direkt kommuniziert 30.11.2025 13:05");
 });
+
+test("Eingang durch Stabsstelle: direkt kommuniziert, keine LtStb-Bestätigung, MS ergänzt Kanal", async () => {
+  const { staffIncomingCommunication } = await import("../utils/directCommunication.mjs");
+  const { msCanCompleteChannel, msCanEditCoreFields } = await import("../utils/protocolCoreEdit.mjs");
+  const at = new Date(2026, 11, 10, 15, 30).getTime();
+  const ein = { uebermittlungsart: { ein: true } };
+  const dc = staffIncomingCommunication(ein, ["S4"], { now: at, by: "Anna" });
+  assert.equal(dc.role, "S4");
+  assert.equal(dc.via, "eingang");
+  assert.equal(dc.text, "Durch S4 direkt kommuniziert 10.12.2026 15:30");   // derselbe Text wie bei E-Mail
+  assert.equal(directCommunicationText(dc), dc.text);
+  // greift nicht für Meldestelle, LtStb, Ausgänge oder Ein+Aus
+  assert.equal(staffIncomingCommunication(ein, ["MS"], { now: at }), null);
+  assert.equal(staffIncomingCommunication(ein, ["LTSTB"], { now: at }), null);
+  assert.equal(staffIncomingCommunication(ein, ["S3", "LTSTBSTV"], { now: at }), null);
+  assert.equal(staffIncomingCommunication({ uebermittlungsart: { aus: true } }, ["S2"], { now: at }), null);
+  assert.equal(staffIncomingCommunication({ uebermittlungsart: { ein: true, aus: true } }, ["S2"], { now: at }), null);
+  // Kanal: bei E-Mail fix, beim Stabsstellen-Eingang ergänzt ihn die Meldestelle
+  assert.equal(msCanCompleteChannel({ directCommunication: dc }), true);
+  const mail = sanitizeDirectCommunication({ role: "S2", at }, { now: at });
+  assert.equal(mail.via, "mail");
+  assert.equal(msCanCompleteChannel({ directCommunication: mail }), false);
+  // Inhalt ist wie bei einer bestätigten Meldung für die Meldestelle gesperrt
+  assert.equal(msCanEditCoreFields({ directCommunication: dc }), false);
+});

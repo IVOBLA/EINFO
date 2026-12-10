@@ -230,6 +230,16 @@ Mit **Ins Protokoll** im Postfach (Button **@**) wird eine E-Mail als Eingang od
 dabei ins Protokoll, gilt sie als **„Durch \<Rolle\> direkt kommuniziert“** – eine Bestätigung durch den LtStb ist
 dann nicht nötig. Der Vermerk steht im Formular und beim Darüberfahren über die Protokollnummer.
 
+## Eingang durch eine Stabsstelle
+
+Alle Telefonate und direkten Abklärungen (z. B. über Funk), die eine Stabsstelle – ausgenommen Leiter des Stabes und
+Meldestelle – mit Stellen außerhalb des Stabes führt, erfasst die Stabsstelle selbst als **Eingang** in ESAS.
+Erfasst eine Stabsstelle (S1 bis S6) einen Eingang, gilt er wie eine aus dem Postfach versendete E-Mail als
+**„Durch \<Rolle\> direkt kommuniziert“** mit Datum und Uhrzeit des Speicherns. Eine Bestätigung durch den LtStb ist
+nicht nötig; der Vermerk steht unten im Formular, am Ausdruck und beim Darüberfahren über die Protokollnummer.
+Den leeren Kanal ergänzt wie gewohnt die Meldestelle. Erfassen Meldestelle oder Leiter des Stabes einen Eingang, gilt
+weiterhin der normale Ablauf.
+
 ## Meldezettel einscannen
 
 Handschriftlich ausgefüllte Meldezettel können über den Netzwerkscanner eingelesen werden. Voraussetzung: der
@@ -345,7 +355,8 @@ Empfänger, Maßnahmen und Rückmeldung bleiben bis zum Abschluss änderbar.
 
 **Kanal ergänzen:** Stabsstellen erfassen den Kanal nicht. Ist er leer, ergänzt ihn die Meldestelle bis „Erledigt“ –
 auch nach einem Druck oder einer Bestätigung durch den LtStb; in diesem Fall ist nur das Feld **Kanal** änderbar.
-Ein bereits eingetragener Kanal und direkt kommunizierte Meldungen bleiben unverändert.
+Ein bereits eingetragener Kanal und per E-Mail direkt kommunizierte Meldungen bleiben unverändert; bei einem von einer
+Stabsstelle erfassten Eingang ergänzt die Meldestelle den Kanal.
 
 ## Erledigt – Abschluss durch die Meldestelle
 

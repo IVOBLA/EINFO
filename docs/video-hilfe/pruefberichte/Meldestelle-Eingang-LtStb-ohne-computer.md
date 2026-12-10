@@ -1,6 +1,6 @@
 # Prüfbericht – Meldestelle – Eingang Papier
 
-* Datei: `videos/meldewege/01-ms-eingang-papier.mp4` (Untertitel `01-ms-eingang-papier.vtt`)
+* Datei: `videos/meldewege/Meldestelle-Eingang-LtStb-ohne-computer.mp4` (Untertitel `Meldestelle-Eingang-LtStb-ohne-computer.vtt`)
 * SHA256: `7cbd0741302d5584ee6802c49c003c7a81ef74f2e4e31be8898b2f9911d5253a`
 * Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
 * Laufzeit: 3:24 · Lautheit -15.9 LUFS · 121 Wörter/min · 59 Untertitelzeilen

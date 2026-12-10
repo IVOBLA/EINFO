@@ -93,28 +93,28 @@
   ],
   "meldewege": [
     {
-      "datei": "01-ms-eingang-papier",
+      "datei": "Meldestelle-Eingang-LtStb-ohne-computer",
       "titel": "Meldestelle – Eingang Papier",
       "zustaendig": "Meldestelle; Kontrolle und Abzeichnung durch den Leiter des Stabes am Ausdruck",
       "lernziel": "Eingang erfassen, einmal drucken, dem Leiter vorlegen, seine Änderungen vom Ausdruck in ESAS einpflegen, erledigen und die Ausdrucke austeilen."
     },
     {
-      "datei": "02-ms-eingang-digital",
+      "datei": "Meldestelle-Eingang-LtStb-mit-computer",
       "titel": "Meldestelle – Eingang digital",
       "zustaendig": "Meldestelle; Kontrolle, Ergänzung und Bestätigung durch den Leiter des Stabes in ESAS",
       "lernziel": "Eingang erfassen, die Bearbeitung durch den Leiter in seiner Übersicht verfolgen, Kennzeichnungen (gelb, Stern) erkennen, erledigen und austeilen."
     },
     {
-      "datei": "03-stabsstelle-ausgang-papier",
+      "datei": "Stabstelle-Ausgang-LtStb-ohne-computer",
       "titel": "Stabsstelle – Ausgang Papier",
       "zustaendig": "S2 erstellt; Leiter des Stabes kontrolliert am Ausdruck; Meldestelle vervollständigt und übermittelt",
       "lernziel": "Ausgang ohne Kanal erfassen, am Ausdruck abzeichnen lassen, an die Meldestelle übergeben; Meldestelle vervollständigt, übermittelt, erledigt und teilt aus."
     },
     {
-      "datei": "04-stabsstelle-ausgang-digital",
+      "datei": "Stabstelle-Ausgang-LtStb-mit-computer",
       "titel": "Stabsstelle – Ausgang digital",
       "zustaendig": "S2 erstellt; Leiter des Stabes ergänzt das Sachgebiet und bestätigt in ESAS",
-      "lernziel": "Ausgang ohne Kanal und Sachgebiet erfassen und die Ergänzung und digitale Bestätigung durch den Leiter nachvollziehen."
+      "lernziel": "Ausgang ohne Kanal und Sachgebiet erfassen und die Ergänzung und digitale Bestätigung durch den Leiter nachvollziehen. Telefonate und direkte Abklärungen (z. B. Funk) mit Stellen außerhalb des Stabes erfasst die Stabsstelle selbst als Eingang („direkt kommuniziert“, ohne Bestätigung durch den Leiter)."
     },
     {
       "datei": "05-ms-ausgang-papier",
@@ -123,13 +123,13 @@
       "lernziel": "Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen."
     },
     {
-      "datei": "06-ms-ausgang-digital",
+      "datei": "Meldestelle-Ausgang-LtStb-mit-computer",
       "titel": "Meldestelle – Ausgang digital",
       "zustaendig": "Meldestelle (Kanal ergänzen, Übermittlung, Abschluss, Austeilen)",
       "lernziel": "Digital bestätigten Ausgang erkennen, den Kanal ergänzen, übermitteln, erledigen und die Ausdrucke austeilen."
     },
     {
-      "datei": "07-stabspostfach-direkt-kommuniziert",
+      "datei": "Stabstelle-Ausgang-Direkt-Email-computer",
       "titel": "Stabspostfach – direkt kommuniziert",
       "zustaendig": "Versendende Stabsstelle (Beispiel S6); Meldestelle bearbeitet fertig, druckt und teilt aus",
       "lernziel": "Direkten Versand aus dem Stabspostfach mit automatisch vorbelegtem Leiter des Stabes und Kanal E-Mail fertig bearbeiten, erledigen und austeilen."

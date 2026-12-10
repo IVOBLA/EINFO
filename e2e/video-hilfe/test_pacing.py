@@ -21,6 +21,6 @@ class PacingTest(unittest.TestCase):
         self.assertAlmostEqual(visual_limit('source',0,30,6,{}),9.9)
     def test_status_basics_preserved_in_first_film(self):
         t='Öffnen Sie die Meldung. Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen.'
-        self.assertEqual(shorten_repetition('01-ms-eingang-papier',t),t)
-        self.assertEqual(shorten_repetition('02-ms-eingang-digital',t),'Öffnen Sie die Meldung.')
+        self.assertEqual(shorten_repetition('Meldestelle-Eingang-LtStb-ohne-computer',t),t)
+        self.assertEqual(shorten_repetition('Meldestelle-Eingang-LtStb-mit-computer',t),'Öffnen Sie die Meldung.')
 if __name__=='__main__':unittest.main()

@@ -1,6 +1,6 @@
 # Prüfbericht – Stabsstelle – Ausgang digital
 
-* Datei: `videos/meldewege/04-stabsstelle-ausgang-digital.mp4` (Untertitel `04-stabsstelle-ausgang-digital.vtt`)
+* Datei: `videos/meldewege/Stabstelle-Ausgang-LtStb-mit-computer.mp4` (Untertitel `Stabstelle-Ausgang-LtStb-mit-computer.vtt`)
 * SHA256: `9c87ef26cdb5e436d3d9280c35ecebd793e9958dbbe008713f8858eddc37894e`
 * Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
 * Laufzeit: 1:40 · Lautheit -16.1 LUFS · 120 Wörter/min · 27 Untertitelzeilen

@@ -194,8 +194,12 @@ def visual_limit(source,start,length,spoken,meta):
         safe=freeze
     return min(length,max(2.5,spoken+0.65,safe+0.9,last_event+0.9))
 
+# Meldewege nach dem ersten Papierfilm (Meldestelle-Eingang-LtStb-ohne-computer): Wiederholungen kürzen.
+SHORTENED_ROUTES=('Meldestelle-Eingang-LtStb-mit-computer','Stabstelle-Ausgang-LtStb-ohne-computer',
+    'Stabstelle-Ausgang-LtStb-mit-computer','05-ms-ausgang-papier','Meldestelle-Ausgang-LtStb-mit-computer')
+
 def shorten_repetition(stem,text):
-    if not stem.startswith(('02-ms-','03-stabsstelle-','04-stabsstelle-','05-ms-','06-ms-')):
+    if stem not in SHORTENED_ROUTES:
         return text
     # The first paper film teaches the full list and status conventions.
     # Other examples retain the changed condition and actual UI evidence.

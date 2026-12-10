@@ -827,7 +827,8 @@ export default function ProtokollPage({
     return requiresOtherRecipientConfirmation(payload);
   }, [form]);
   const msManualConfirmed = !!serverItem?.msManualLtStbConfirmation?.confirmed;
-  // E-Mail direkt aus dem Postfach einer Stabsstelle: ersetzt die LtStb-Bestätigung
+  // Direkt durch eine Stabsstelle kommuniziert (E-Mail aus ihrem Postfach oder von ihr selbst erfasster Eingang,
+  // z. B. Telefonat/Funk mit einer Stelle außerhalb des Stabes): ersetzt die LtStb-Bestätigung
   const directCommText = directCommunicationText(serverItem);
   const effectiveConfirmed = entryConfirmed || msManualConfirmed || !!directCommText;
   const awaitingOtherRecipientConfirmation = requiresConfirmationForForm && !effectiveConfirmed;
@@ -863,8 +864,11 @@ export default function ProtokollPage({
   const informationLocked = fieldsLocked && !canEditOriginal("informationAddition");
   const anvonLocked = fieldsLocked && !canEditOriginal("anvon");
   // Die Meldestelle vervollständigt den Kanal bis „Erledigt“, auch nach Druck oder Bestätigung
-  // (Stabsstellen erfassen den Kanal nicht). Ausnahme: direkt kommunizierte Meldungen.
-  const msChannelEditable = msMayCompleteChannel({ isEditMode, isMeldestelle, serverItem, directCommunication: !!directCommunicationText(serverItem) });
+  // (Stabsstellen erfassen den Kanal nicht). Ausnahme: per E-Mail direkt kommunizierte Meldungen.
+  const msChannelEditable = msMayCompleteChannel({
+    isEditMode, isMeldestelle, serverItem,
+    directCommunication: !!directCommunicationText(serverItem) && serverItem?.directCommunication?.via !== "eingang",
+  });
   const msChannelOnly = msChannelEditable && !canModify && effectiveCanEdit && hasEditLock;
   const canSave = canModify || msChannelOnly;
   const kanalLocked = fieldsLocked && !canEditOriginal("kanal") && !msChannelEditable;
@@ -2529,7 +2533,7 @@ const toastPrintStarted = (how, text) => {
                       <span className="font-semibold">{msManualConfirmText}</span>
                     </div>
                   )}
-                  {/* Direkt durch Stabsstelle kommuniziert (E-Mail) */}
+                  {/* Direkt durch Stabsstelle kommuniziert (E-Mail oder Eingang der Stabsstelle) */}
                   {!entryConfirmed && !msManualConfirmText && directCommText && (
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-700">
                       <span className="font-semibold">{directCommText}</span>
@@ -2550,7 +2554,7 @@ const toastPrintStarted = (how, text) => {
                   <span className="font-semibold">{msManualConfirmText}</span>
                 </div>
               ) : directCommText ? (
-                /* Direkt durch Stabsstelle kommuniziert (E-Mail) */
+                /* Direkt durch Stabsstelle kommuniziert (E-Mail oder Eingang der Stabsstelle) */
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-emerald-700">
                   <span className="font-semibold">{directCommText}</span>
                 </div>

@@ -1,6 +1,6 @@
 # Prüfbericht – Stabspostfach – direkt kommuniziert
 
-* Datei: `videos/meldewege/07-stabspostfach-direkt-kommuniziert.mp4` (Untertitel `07-stabspostfach-direkt-kommuniziert.vtt`)
+* Datei: `videos/meldewege/Stabstelle-Ausgang-Direkt-Email-computer.mp4` (Untertitel `Stabstelle-Ausgang-Direkt-Email-computer.vtt`)
 * SHA256: `d4a53a0d124405682f7e9d3706c97b61a28c18be7b7c1be773f4edf2e3bb64ce`
 * Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
 * Laufzeit: 3:23 · Lautheit -15.9 LUFS · 117 Wörter/min · 61 Untertitelzeilen

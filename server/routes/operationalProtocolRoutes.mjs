@@ -3,7 +3,7 @@ import {createHmac,randomUUID} from "node:crypto";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {canonicalRoleId} from "../utils/protocolTaskRules.mjs";
 import {sanitizeProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
-import {sanitizeDirectCommunication} from "../utils/directCommunication.mjs";
+import {sanitizeDirectCommunication,staffIncomingCommunication} from "../utils/directCommunication.mjs";
 import {sanitizeClientRequestId} from "../utils/protocolDuplicates.mjs";
 import {sanitizeZu} from "../utils/geschaeftsbuch.mjs";
 import {protocolHistoryCsv} from "../utils/protocolCsv.mjs";
@@ -74,6 +74,8 @@ export function createOperationalProtocolRoutes({domain,requireAuth,requireJourn
     payload.anmerkungen=String(payload.anmerkungen??"").trim();
     return intake.create({...c,payload,actorRole:roleId,requestKey,confirmDuplicate:confirmDuplicate===true||confirmDuplicate==="true",
       originTask:override||replayOnly?{roleId,taskId:originId}:null,replayOnly,
+      staffDirectCommunication:req.einfoMailAttested===true?null:
+        input=>staffIncomingCommunication(input,c.actor.roles.map(canonicalRoleId),{by:c.actor.label||c.actor.username||""}),
       authorizeConfirmation:input=>sanitizeProtocolConfirmation(input,{existing:null,
         identity:{userId:c.actor.id,displayName:c.actor.label,username:c.actor.username},
         actorRoles:new Set(c.actor.roles.map(canonicalRoleId)),isPrimaryOnline})});
