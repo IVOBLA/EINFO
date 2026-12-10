@@ -13,7 +13,7 @@ async function fixture(){
   await fs.writeFile(path.join(dir,"01-anmeldung.vtt"),"WEBVTT\n");
   await fs.writeFile(path.join(dir,"16-neues-thema.mp4"),Buffer.alloc(10));
   await fs.writeFile(path.join(dir,"README.md"),"x");
-  for(const name of ["05-ms-ausgang-papier","Stabstelle-Ausgang-LtStb-ohne-computer","Meldestelle-Eingang-LtStb-mit-computer"])
+  for(const name of ["Meldestelle-Ausgang-LtStb-ohne-computer","Stabsstelle-Ausgang-LtStb-ohne-computer","Meldestelle-Eingang-LtStb-mit-computer"])
     await fs.writeFile(path.join(dir,"meldewege",name+".mp4"),Buffer.alloc(10));
   await fs.writeFile(path.join(dir,"geheim.txt"),"nicht ausliefern");
   return dir;
@@ -32,8 +32,8 @@ test("Katalog listet nur MP4 beider Gruppen mit Titel und Untertitel",async()=>{
   const list=await listDemoVideos(dir);
   // Meldewege in Katalogreihenfolge, nicht alphabetisch (sprechende Namen ohne Nummer)
   // Meldewege zuerst, in Katalogreihenfolge (nicht alphabetisch; sprechende Namen ohne Nummer)
-  assert.deepEqual(list.map(v=>v.id),["meldewege/Meldestelle-Eingang-LtStb-mit-computer","meldewege/Stabstelle-Ausgang-LtStb-ohne-computer",
-    "meldewege/05-ms-ausgang-papier","einfuehrung/01-anmeldung","einfuehrung/16-neues-thema"]);
+  assert.deepEqual(list.map(v=>v.id),["meldewege/Meldestelle-Eingang-LtStb-mit-computer","meldewege/Stabsstelle-Ausgang-LtStb-ohne-computer",
+    "meldewege/Meldestelle-Ausgang-LtStb-ohne-computer","einfuehrung/01-anmeldung","einfuehrung/16-neues-thema"]);
   assert.equal(list[0].title,"Meldestelle: Eingang – digital");
   assert.equal(list[3].title,"Anmeldung");
   assert.equal(list[3].subtitles,"/api/demo-videos/einfuehrung/01-anmeldung.vtt");

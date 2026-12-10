@@ -113,6 +113,12 @@ async function record(browser, testInfo, id, action) {
     await action(page, api, step, after);
     success = true;
   } finally {
+    // Diagnose: Bildschirmstand beim Abbruch (eigener Ordner, wird als Artefakt hochgeladen).
+    if (!success) {
+      const failDir = path.join(path.dirname(dir), "fehlerbilder");
+      await fs.mkdir(failDir, { recursive: true }).catch(() => {});
+      await page.screenshot({ path: path.join(failDir, id + ".png") }).catch(() => {});
+    }
     await context.request.post("/api/user/logout").catch(() => {});
     await context.close();
     if (success) {
@@ -183,6 +189,12 @@ const board = async (page) => {
   await expect(page.getByRole("switch",{name:"Ansicht Stab / BAWZ"})).toBeVisible();
   await expect(page.locator("section h2").first()).toBeVisible();
 };
+// Einzelne Einsatzstellen zeigt nur die Ansicht BAWZ; die Stab-Ansicht zeigt Abschnitte und freie Bereiche.
+const bawz = async (page) => {
+  const mode = page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
+  if (await mode.getAttribute("aria-checked") !== "true") await click(mode);
+  await expect(mode).toHaveAttribute("aria-checked","true");
+};
 const formStart = async (page) => {
   await page.goto("/#/protokoll/neu");
   await expect(page.getByRole("button",{name:"Speichern",exact:true})).toBeEnabled();
@@ -193,18 +205,50 @@ async function protocolEntry(api, nr) {
   expect(r.ok(), await r.text()).toBe(true);
   return (await r.json()).item;
 }
-// Die Lagekarte öffnet ESAS über den Asset-Proxy in einem neuen Tab. Für die Aufnahme wird dieselbe Adresse
-// im aufgezeichneten Tab geöffnet. Nur Kartenbilder und Dateien der Lagekarte dürfen nach außen.
-async function allowLagekarte(page) {
-  await page.route(url => /(^|\.)(lagekarte\.info|basemap\.at|openstreetmap\.org)$/.test(url.hostname), route => route.continue());
+// Karten im Film: Der isolierte Testserver hat keine echten Kartendaten. Auf Vorgabe des Anwenders zeigen die
+// Filme Bildschirmfotos aus ESAS (e2e/video-hilfe/assets): die kleine Karte aus der Einsatzkachel und die
+// Lagekarte. Bedienung (Kachel, Ort in Karte öffnen, Schließen, Schaltfläche Lagekarte) bleibt echt.
+const asset = async name => "data:image/png;base64," + (await fs.readFile(new URL("./assets/" + name, import.meta.url))).toString("base64");
+const LAGEKARTE_BILD = { width:1915, height:914 };
+// Bildschirmfoto der Karte aus der Einsatzkachel über die Kartenfläche des echten Dialogs legen.
+async function showKachelKarte(page) {
+  await page.evaluate(src => {
+    const head = [...document.querySelectorAll("h4")].find(h => /weitere Einsätze/.test(h.textContent || ""));
+    const box = head?.closest(".rounded-xl")?.querySelector(".flex-1.min-h-0.rounded-lg.border");
+    if (!box) throw new Error("Kartenfläche im Dialog fehlt");
+    box.style.position = "relative";
+    const img = document.createElement("img");
+    img.id = "einsatzkarte-bild"; img.alt = "Karte der Einsatzstelle"; img.src = src;
+    Object.assign(img.style, { position:"absolute", inset:"0", width:"100%", height:"100%", objectFit:"cover", zIndex:"1000", pointerEvents:"none", borderRadius:"8px" });
+    box.append(img);
+  }, await asset("einsatzkarte-kachel.png"));
+  await expect(page.locator("#einsatzkarte-bild")).toBeVisible();
 }
+// Punkt im Kartenbild der Einsatzkachel (Bildkoordinaten 880 × 625) auf der Seite.
+async function kachelKartePoint(page, x, y) {
+  const b = await page.locator("#einsatzkarte-bild").boundingBox();
+  return { x: b.x + b.width * x / 880, y: b.y + b.height * y / 625 };
+}
+// Die Lagekarte öffnet ESAS über den Asset-Proxy. Im Film zeigt dieselbe Adresse das Bildschirmfoto der Lagekarte.
 async function openLagekarte(page) {
+  const src = await asset("lagekarte.png");
+  await page.route(url => url.pathname.startsWith("/api/assetproxy/"), route => route.fulfill({
+    contentType:"text/html; charset=utf-8",
+    body:'<!doctype html><html lang="de"><head><meta charset="utf-8"><title>Lagekarte</title><style>html,body{margin:0;height:100%;background:#fff}'+
+      'img{display:block;width:100%;height:100%;object-fit:contain;object-position:top left}</style></head><body><img id="lagekarte-bild" alt="Lagekarte" src="'+src+'"></body></html>',
+  }));
   await page.getByRole("button",{name:"Lagekarte",exact:true}).hover();
   await wait(BEFORE_ACTION_MS);
   await page.goto(LAGEKARTE_URL);
-  await expect(page.locator(".leaflet-container").first()).toBeVisible({timeout:45000});
-  await expect(page.locator("[data-esas-panel]")).toBeVisible({timeout:30000});
+  await expect(page.locator("#lagekarte-bild")).toBeVisible({timeout:15000});
   await wait(2500);
+}
+// Mauszeiger auf einen Punkt des Lagekartenbildes (Bildkoordinaten 1915 × 914) bewegen.
+async function lagekarteHover(page, x, y) {
+  const b = await page.locator("#lagekarte-bild").boundingBox();
+  const scale = Math.min(b.width / LAGEKARTE_BILD.width, b.height / LAGEKARTE_BILD.height);
+  await page.mouse.move(b.x + x * scale, b.y + y * scale, { steps:15 });
+  await wait(900);
 }
 // ETB-Eintrag durch S3 (Information intern, mit Begründung)
 async function etbEntry(page, step, speechOpen, speechFill, speechSave, information, notes) {
@@ -221,10 +265,15 @@ async function etbEntry(page, step, speechOpen, speechFill, speechSave, informat
     await fill(form.getByLabel("Anmerkungen / Gründe"), notes);
   });
   await step(speechSave, async () => {
-    const post = page.waitForResponse(r => /\/api\/.*etb/i.test(r.url()) && r.request().method() === "POST");
+    const post = page.waitForResponse(r => /\/api\/protokolle\/etb\/entries(?:\?|$)/.test(r.url()) && r.request().method() === "POST");
     await click(form.getByRole("button",{name:"ETB-Eintrag speichern"}));
-    expect((await post).ok()).toBe(true);
-    await expect(page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"}).getByText(information).first()).toBeVisible({timeout:15000});
+    const response = await post;
+    expect(response.ok(), await response.text()).toBe(true);
+    // „Vorhandene Einträge“ ist standardmäßig eingeklappt: aufklappen, damit der neue Eintrag sichtbar ist.
+    const dialog = page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"});
+    const list = dialog.getByRole("button",{name:/Vorhandene Einträge/});
+    if (await list.getAttribute("aria-expanded") === "false") await click(list);
+    await expect(dialog.getByText(information).first()).toBeVisible({timeout:15000});
   });
 }
 // Allgemeine Kontakte pflegt S6 (laut SKKM zuständig); für die Filme vor der Aufnahme angelegt.
@@ -234,6 +283,13 @@ const BEISPIELKONTAKTE = [
   { display_name:"Landeswarnzentrale Kärnten", role_function:"Warnzentrale", organization:"Land Kärnten", channels:[{type:"phone",value:"+43 463 0000 30",label:"24 h"},{type:"email",value:"lawz@example.invalid",label:"Dienst"}] },
   { display_name:"Rotes Kreuz Bezirksstelle", role_function:"Sanitätsdienst", organization:"Rotes Kreuz Feldkirchen", channels:[{type:"phone",value:"+43 4276 0000 40",label:"Einsatzleitung"},{type:"email",value:"rk@example.invalid",label:"Dienst"}] },
 ];
+// Kontaktfelder mit vorhandenen Werten sind eine Auswahlliste („— Funktion wählen —“); ein neuer Wert
+// wird über „— Anderen Wert eingeben —“ als Text erfasst.
+async function comboFill(page, placeholder, value) {
+  const list = page.locator("select").filter({has:page.locator("option",{hasText:"— "+placeholder+" wählen —"})});
+  if (await list.count()) await select(list.first(), "__custom__");
+  await fill(page.getByPlaceholder(placeholder,{exact:true}), value);
+}
 async function seedContacts(browser) {
   const s6 = await asRole(browser, "S6");
   try {
@@ -538,18 +594,19 @@ test("08 – Aufgabenübersicht",async({browser},ti)=>{
 test("09 – Einsatzposition und Lagekarte",async({browser},ti)=>{
   await record(browser,ti,"09-lagekarte",async(page,api,step)=>{
     await loginAs(api,"S2");
-    await allowLagekarte(page);
     const card=await createCard(api,"Wasserversorgung Bachgasse","incident",{typ:"Wassertransport/Wasserversorgung",ort:"Bachgasse, Feldkirchen in Kärnten",lat:46.7236,lng:14.0937});
     await assignVehicle(api, card, "TLF Feldkirchen", 6);
-    await step("Jede Einsatzkachel hat einen Einsatzort. Über Ort in Karte öffnen sehen Sie die Position des Einsatzes, die zugeordneten Fahrzeuge und weitere aktive Einsätze.",async()=>{
-      await board(page);
+    await step("In der Ansicht BAWZ zeigt die Einsatzstellenübersicht jede Einsatzstelle. Jede Einsatzkachel hat einen Einsatzort. Über Ort in Karte öffnen sehen Sie die Position des Einsatzes, die zugeordneten Fahrzeuge und weitere aktive Einsätze.",async()=>{
+      await board(page); await bawz(page);
       const k=tile(page,"Wasserversorgung Bachgasse"); await k.hover(); await click(k.getByTitle("Ort in Karte öffnen").first());
       await expect(page.getByText(/Karte:.*weitere Einsätze/)).toBeVisible();
+      await showKachelKarte(page);
       await wait(2500);
     });
     await step("Vergleichen Sie die Markierung mit der bekannten Einsatzadresse. Wer bearbeiten darf, zieht die Markierung an die genaue Stelle; die Position wird gespeichert. Eine falsche Position führt zu falschen Zuordnungen.",async()=>{
       await expect(page.getByRole("button",{name:"Schließen",exact:true})).toBeVisible();
-      await page.locator(".maplibregl-canvas, canvas").first().hover();
+      const marker = await kachelKartePoint(page, 440, 299);
+      await page.mouse.move(marker.x, marker.y, { steps:15 }); await wait(1200);
     });
     await step("Schließen führt zurück zur Übersicht. Das Lagebild selbst führt S2 in der Lagekarte. Sie öffnet sich über die Schaltfläche Lagekarte im Kopfbereich.",async()=>{
       await click(page.getByRole("button",{name:"Schließen",exact:true}));
@@ -558,11 +615,11 @@ test("09 – Einsatzposition und Lagekarte",async({browser},ti)=>{
     });
     await step("Die Lagekarte zeigt den gesamten Einsatzraum. Im ESAS-Bedienfeld blenden Sie Einsätze, Fahrzeuge, Wetterwarnungen, Messstationen und Pegel ein oder aus. Die Einsätze kommen direkt aus der Einsatzstellenübersicht.",async()=>{
       await openLagekarte(page);
-      await page.locator("[data-esas-panel]").hover();
+      await lagekarteHover(page, 60, 382); await lagekarteHover(page, 64, 430); await lagekarteHover(page, 70, 453);
     });
     await step("Mit den Zeichenwerkzeugen der Lagekarte ergänzt S2 Sperren, Abschnittsgrenzen und taktische Zeichen. So entsteht das gemeinsame Lagebild für den ganzen Stab.",async()=>{
-      await page.locator(".leaflet-container").first().hover({position:{x:700,y:450}});
-      await page.mouse.wheel(0,-300); await wait(1500);
+      await lagekarteHover(page, 31, 32); await lagekarteHover(page, 31, 72); await lagekarteHover(page, 31, 112);
+      await lagekarteHover(page, 900, 450);
     });
   });
 });
@@ -570,7 +627,6 @@ test("09 – Einsatzposition und Lagekarte",async({browser},ti)=>{
 test("10 – Wetterinformationen und Pegel",async({browser},ti)=>{
   await record(browser,ti,"10-wetter-pegel",async(page,api,step)=>{
     await loginAs(api,"S2");
-    await allowLagekarte(page);
     await page.route("**/api/weather/alerts",r=>r.fulfill({json:{enabled:true,sound:false,updatedAt:new Date().toISOString(),attribution:"Beispielwarnung",warnings:[{key:"starkregen",level:2,levelName:"Orange",typeName:"Starkregen",active:true,start:new Date().toISOString(),end:new Date(Date.now()+6*3600000).toISOString(),gemeinden:["Feldkirchen in Kärnten"],text:"Ergiebiger Regen, bis 60 Liter pro Quadratmeter in 12 Stunden.",recommendations:"Bäche und Durchlässe beobachten; Keller sichern."}]}}));
     await step("S2 beschafft Wetter- und Pegelinformationen für das Lagebild. Wetterwarnungen zeigt ESAS im Kopfbereich mit Anzahl und Farbe der höchsten Warnstufe an.",async()=>{
       await board(page); await expect(page.getByRole("button",{name:"Wetterwarnungen"})).toBeVisible();
@@ -582,19 +638,17 @@ test("10 – Wetterinformationen und Pegel",async({browser},ti)=>{
     await step("In der Lagekarte blenden Sie im ESAS-Bedienfeld Wetterwarnungen, Messstationen und Pegel ein. Gewarnte Gemeinden sind nach Warnstufe eingefärbt.",async()=>{
       await click(page.getByRole("button",{name:"schließen",exact:true}));
       await openLagekarte(page);
-      const warn=page.locator("input[data-wx-warn]");
-      if(!(await warn.isChecked())) await click(warn); else await warn.hover();
+      await lagekarteHover(page, 88, 580); await lagekarteHover(page, 120, 602); await lagekarteHover(page, 820, 260);
     });
     await step("Die Pegelsymbole zeigen Wasserstand oder Abfluss mit Trendpfeil: steigend, fallend oder gleichbleibend. Prüfen Sie Messzeit, Hochwasserstufe und Entwicklung; ein alter Messwert ist keine aktuelle Lage.",async()=>{
-      const pegel=page.locator("input[data-pegel-on]");
-      if(!(await pegel.isChecked())) await click(pegel); else await pegel.hover();
-      await wait(2500);
+      await lagekarteHover(page, 80, 775); await lagekarteHover(page, 1008, 521); await lagekarteHover(page, 1195, 663);
+      await wait(1500);
     });
     await logoutRecorded(api); await loginAs(api,"S3");
     await etbEntry(page, step,
       "Dokumentiert wird die Wetter- und Pegellage im Einsatztagebuch. Das Einsatztagebuch führt S3. Er öffnet unter Protokolle das ETB.",
       "Mit Aktuelle Wetter- und Pegeldaten laden übernimmt S3 Messwerte direkt. Eine eigene Beurteilung schreibt er als neuen Eintrag: Richtung intern, die Information und die Begründung.",
-      "ETB-Eintrag speichern hält die Beurteilung mit Zeit und Verfasser fest. Der Eintrag erscheint in der Liste.",
+      "ETB-Eintrag speichern hält die Beurteilung mit Zeit und Verfasser fest. Der Eintrag erscheint unter Vorhandene Einträge.",
       "Wetterwarnung Starkregen Stufe Orange für Feldkirchen. Pegel Tiebel steigend.",
       "Lage laufend beobachten; Bereitschaft Bauhof verständigt.");
   });
@@ -651,7 +705,8 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
     await step("Im Feld An tippen Sie den Namen des Empfängers. ESAS schlägt passende Kontakte vor; mit Enter übernehmen Sie den Vorschlag. Die allgemeinen Kontakte pflegt S6.",async()=>{
       const to=page.getByPlaceholder(/Name oder Adresse tippen/);
       await click(to); await to.pressSequentially("Bauhof",{delay:90});
-      await expect(page.getByRole("button",{name:/Bauhof Feldkirchen/})).toBeVisible();
+      // Nur der Kontaktvorschlag („Name <Adresse>“), nicht die Nachricht des Bauhofs in der Liste.
+      await expect(page.getByRole("button",{name:/Bauhof Feldkirchen <bauhof@/})).toBeVisible();
       await wait(700); await to.press("Enter");
       await expect(to).toHaveValue(/bauhof@example\.invalid/);
     });
@@ -684,10 +739,10 @@ test("13 – Dateiablage",async({browser},ti)=>{
     await step("Für einen neuen Ordner wählen Sie in der Befehlsleiste Neu und dann Ordner.",async()=>{
       await click(page.getByTitle("Neu",{exact:true}));
       await click(page.getByRole("menu").getByRole("button",{name:/Ordner/}));
-      await expect(page.getByPlaceholder("Name")).toBeVisible();
+      await expect(page.getByPlaceholder("Name",{exact:true})).toBeVisible();
     });
     await step("Geben Sie einen aussagekräftigen Namen ein. Darunter legen Sie fest, welche Stabsstellen lesen oder schreiben dürfen. Die eigene Stabsstelle behält immer Lesen und Schreiben. Anlegen erstellt den Ordner.",async()=>{
-      await fill(page.getByPlaceholder("Name"),folder);
+      await fill(page.getByPlaceholder("Name",{exact:true}),folder);
       await click(page.getByRole("dialog").getByRole("button",{name:"Anlegen",exact:true}));
       await expect(page.getByText(folder,{exact:true})).toBeVisible();
     });
@@ -726,11 +781,11 @@ test("14 – Kontakte",async({browser},ti)=>{
       await wait(900);
       await fill(page.getByPlaceholder("Suche..."),"");
     });
-    await step("Mit Plus Neu legt S6 einen Kontakt an. Erfassen Sie Anzeigename, Funktion und Organisation.",async()=>{
+    await step("Mit Plus Neu legt S6 einen Kontakt an. Erfassen Sie Anzeigename, Funktion und Organisation. Funktion und Organisation wählen Sie aus der Liste oder tragen über Anderen Wert eingeben einen neuen Wert ein.",async()=>{
       await click(page.getByRole("button",{name:"+ Neu",exact:true}));
       await fill(page.getByPlaceholder("Anzeigename"),"Wasserverband Tiebel");
-      await fill(page.getByPlaceholder("Funktion"),"Hochwasserschutz");
-      await fill(page.getByPlaceholder("Organisation"),"Wasserverband");
+      await comboFill(page,"Funktion","Hochwasserschutz");
+      await comboFill(page,"Organisation","Wasserverband");
     });
     await step("Prüfen Sie Sichtbarkeit und Kontaktkanäle sorgfältig, denn alle Stabsstellen verlassen sich auf diese Angaben. Speichern übernimmt den Kontakt in die Liste.",async()=>{
       await click(page.getByRole("button",{name:"Speichern",exact:true}));
@@ -797,8 +852,8 @@ test("15 – Durchgängige Stabsarbeit",async({browser},ti)=>{
     await logoutRecorded(api); await loginAs(api,"S2");
     const card=await createCard(api,"Überflutung Keller Bachgasse","incident",{typ:"Hochwasser",ort:"Bachgasse, Feldkirchen in Kärnten",lat:46.7236,lng:14.0937});
     await assignVehicle(api, card, "TLF Feldkirchen", 6);
-    await step("S2 hat die Meldung als Ausdruck erhalten und führt die Einsatzstelle im Lagebild. Die neue Einsatzstelle steht in der Einsatzstellenübersicht mit dem zugeordneten Fahrzeug.",async()=>{
-      await board(page);
+    await step("S2 hat die Meldung als Ausdruck erhalten und führt die Einsatzstelle im Lagebild. Die neue Einsatzstelle steht in der Ansicht BAWZ der Einsatzstellenübersicht mit dem zugeordneten Fahrzeug.",async()=>{
+      await board(page); await bawz(page);
       await expect(page.getByText("Überflutung Keller Bachgasse",{exact:true})).toBeVisible();
       await tile(page,"Überflutung Keller Bachgasse").hover();
     });

@@ -195,8 +195,8 @@ def visual_limit(source,start,length,spoken,meta):
     return min(length,max(2.5,spoken+0.65,safe+0.9,last_event+0.9))
 
 # Meldewege nach dem ersten Papierfilm (Meldestelle-Eingang-LtStb-ohne-computer): Wiederholungen kürzen.
-SHORTENED_ROUTES=('Meldestelle-Eingang-LtStb-mit-computer','Stabstelle-Ausgang-LtStb-ohne-computer',
-    'Stabstelle-Ausgang-LtStb-mit-computer','05-ms-ausgang-papier','Meldestelle-Ausgang-LtStb-mit-computer')
+SHORTENED_ROUTES=('Meldestelle-Eingang-LtStb-mit-computer','Stabsstelle-Ausgang-LtStb-ohne-computer',
+    'Stabsstelle-Ausgang-LtStb-mit-computer','Meldestelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-mit-computer')
 
 def shorten_repetition(stem,text):
     if stem not in SHORTENED_ROUTES:

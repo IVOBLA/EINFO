@@ -105,19 +105,19 @@
       "lernziel": "Eingang erfassen, die Bearbeitung durch den Leiter in seiner Übersicht verfolgen, Kennzeichnungen (gelb, Stern) erkennen, erledigen und austeilen."
     },
     {
-      "datei": "Stabstelle-Ausgang-LtStb-ohne-computer",
+      "datei": "Stabsstelle-Ausgang-LtStb-ohne-computer",
       "titel": "Stabsstelle – Ausgang Papier",
       "zustaendig": "S2 erstellt; Leiter des Stabes kontrolliert am Ausdruck; Meldestelle vervollständigt und übermittelt",
       "lernziel": "Ausgang ohne Kanal erfassen, am Ausdruck abzeichnen lassen, an die Meldestelle übergeben; Meldestelle vervollständigt, übermittelt, erledigt und teilt aus."
     },
     {
-      "datei": "Stabstelle-Ausgang-LtStb-mit-computer",
+      "datei": "Stabsstelle-Ausgang-LtStb-mit-computer",
       "titel": "Stabsstelle – Ausgang digital",
       "zustaendig": "S2 erstellt; Leiter des Stabes ergänzt das Sachgebiet und bestätigt in ESAS",
       "lernziel": "Ausgang ohne Kanal und Sachgebiet erfassen und die Ergänzung und digitale Bestätigung durch den Leiter nachvollziehen. Telefonate und direkte Abklärungen (z. B. Funk) mit Stellen außerhalb des Stabes erfasst die Stabsstelle selbst als Eingang („direkt kommuniziert“, ohne Bestätigung durch den Leiter)."
     },
     {
-      "datei": "05-ms-ausgang-papier",
+      "datei": "Meldestelle-Ausgang-LtStb-ohne-computer",
       "titel": "Meldestelle – Ausgang Papier",
       "zustaendig": "Meldestelle (Übermittlung und Abschluss)",
       "lernziel": "Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen."
@@ -129,7 +129,7 @@
       "lernziel": "Digital bestätigten Ausgang erkennen, den Kanal ergänzen, übermitteln, erledigen und die Ausdrucke austeilen."
     },
     {
-      "datei": "Stabstelle-Ausgang-Direkt-Email-computer",
+      "datei": "Stabsstelle-Ausgang-Direkt-Email-computer",
       "titel": "Stabspostfach – direkt kommuniziert",
       "zustaendig": "Versendende Stabsstelle (Beispiel S6); Meldestelle bearbeitet fertig, druckt und teilt aus",
       "lernziel": "Direkten Versand aus dem Stabspostfach mit automatisch vorbelegtem Leiter des Stabes und Kanal E-Mail fertig bearbeiten, erledigen und austeilen."

@@ -24,7 +24,7 @@
   "run": "48539230014",
   "sha256": "ea112155697bf87b2f2b5f9abdf664d0ae51673bc9f022b3b4f7c308cc250202"
  },
- "Stabstelle-Ausgang-LtStb-ohne-computer": {
+ "Stabsstelle-Ausgang-LtStb-ohne-computer": {
   "commit": "13497cb",
   "run": "48560469592",
   "sha256": "6bbc1dc9b34333822e2ed4e65446594f6c52674ea3bd58deab6c55e02d6ab76c"
@@ -34,7 +34,7 @@
   "run": "48539230014",
   "sha256": "b35efa0b473cad839ae329309560b1d981927e6b1722216f5c586153ab6e39fc"
  },
- "Stabstelle-Ausgang-LtStb-mit-computer": {
+ "Stabsstelle-Ausgang-LtStb-mit-computer": {
   "commit": "13497cb",
   "run": "48560469592",
   "sha256": "9c87ef26cdb5e436d3d9280c35ecebd793e9958dbbe008713f8858eddc37894e"
@@ -44,7 +44,7 @@
   "run": "48539230014",
   "sha256": "d589e253f4823d4fd5a347b82b55ee18860343366d0b6fadd8a2de6b47578d79"
  },
- "05-ms-ausgang-papier": {
+ "Meldestelle-Ausgang-LtStb-ohne-computer": {
   "commit": "312ee80",
   "run": "48539230139",
   "sha256": "a91317d2727db83f8038abe9f4ef2ef1f63ef2d907c54ef94a04229859816cb0"
@@ -64,7 +64,7 @@
   "run": "48539230014",
   "sha256": "dadc5197ec1e842d7b4c16c3a4b78c262c91982981616a67001e2359a3f1c79b"
  },
- "Stabstelle-Ausgang-Direkt-Email-computer": {
+ "Stabsstelle-Ausgang-Direkt-Email-computer": {
   "commit": "13497cb",
   "run": "48560469592",
   "sha256": "d4a53a0d124405682f7e9d3706c97b61a28c18be7b7c1be773f4edf2e3bb64ce"

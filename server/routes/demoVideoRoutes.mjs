@@ -31,11 +31,11 @@ const TITLES={
   "15-stabsuebung":"Stabsübung",
   "Meldestelle-Eingang-LtStb-ohne-computer":"Meldestelle: Eingang – Papierbestätigung",
   "Meldestelle-Eingang-LtStb-mit-computer":"Meldestelle: Eingang – digital",
-  "Stabstelle-Ausgang-LtStb-ohne-computer":"Stabsstelle: Ausgang – Papierbestätigung",
-  "Stabstelle-Ausgang-LtStb-mit-computer":"Stabsstelle: Ausgang – digital",
-  "05-ms-ausgang-papier":"Meldestelle: Ausgang – Papierbestätigung",
+  "Stabsstelle-Ausgang-LtStb-ohne-computer":"Stabsstelle: Ausgang – Papierbestätigung",
+  "Stabsstelle-Ausgang-LtStb-mit-computer":"Stabsstelle: Ausgang – digital",
+  "Meldestelle-Ausgang-LtStb-ohne-computer":"Meldestelle: Ausgang – Papierbestätigung",
   "Meldestelle-Ausgang-LtStb-mit-computer":"Meldestelle: Ausgang – digital",
-  "Stabstelle-Ausgang-Direkt-Email-computer":"Stabspostfach: Ausgang – direkt kommuniziert",
+  "Stabsstelle-Ausgang-Direkt-Email-computer":"Stabspostfach: Ausgang – direkt kommuniziert",
 };
 
 // Groß-/Kleinbuchstaben erlaubt (Meldewege: "Meldestelle-Eingang-LtStb-mit-computer"); kein Punkt/Schrägstrich.

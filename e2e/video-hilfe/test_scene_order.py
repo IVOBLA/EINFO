@@ -18,22 +18,22 @@ class RouteOrder(unittest.TestCase):
 
     def test_staff_outgoing_paper_delivers_to_ms(self):
         # Der Leiter arbeitet am Zettel; S2 bringt ihn zur Meldestelle, die vervollständigt, übermittelt und austeilt.
-        r=route_scenes('Stabstelle-Ausgang-LtStb-ohne-computer',[original('Erfassen'),original('Drucken',['handoff','deliver']),original('MS vervollständigt'),original('Druck gesperrt','transmit'),original('Erledigt','distribute')],make)
+        r=route_scenes('Stabsstelle-Ausgang-LtStb-ohne-computer',[original('Erfassen'),original('Drucken',['handoff','deliver']),original('MS vervollständigt'),original('Druck gesperrt','transmit'),original('Erledigt','distribute')],make)
         self.assertEqual([x[0] for x in r],['source','source','anim-handoff','anim-deliver','source','source','anim-transmit','source','anim-distribute'])
         self.assertIn('Meldestelle',r[3][4]['animationRoles'])
 
     def test_ms_outgoing_paper_transmits_before_done(self):
-        r=route_scenes('05-ms-ausgang-papier',[original('Übersicht','deliver'),original('Einarbeiten'),original('Druck gesperrt','transmit'),original('Erledigt','distribute')],make)
+        r=route_scenes('Meldestelle-Ausgang-LtStb-ohne-computer',[original('Übersicht','deliver'),original('Einarbeiten'),original('Druck gesperrt','transmit'),original('Erledigt','distribute')],make)
         self.assertEqual([x[0] for x in r],['source','anim-deliver','source','source','anim-transmit','source','anim-distribute'])
 
     def test_no_print_by_ms_for_outgoing(self):
         # Ein Ausgang entsteht immer bei einer Stabsstelle: keine Meldestellen-Druckanimation in 05/06.
-        for stem in ('05-ms-ausgang-papier','Meldestelle-Ausgang-LtStb-mit-computer'):
+        for stem in ('Meldestelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-mit-computer'):
             self.assertFalse(any(v[0]=='to_leader' for v in ROUTES[stem].values()))
 
     def test_missing_or_duplicate_marker_fails(self):
         with self.assertRaises(ValueError):
-            route_scenes('Stabstelle-Ausgang-LtStb-ohne-computer',[original('Drucken','handoff')],make)
+            route_scenes('Stabsstelle-Ausgang-LtStb-ohne-computer',[original('Drucken','handoff')],make)
         with self.assertRaises(ValueError):
             route_scenes('Meldestelle-Eingang-LtStb-mit-computer',[original('A','digital'),original('B','digital')],make)
         with self.assertRaises(ValueError):
@@ -47,9 +47,9 @@ class RouteOrder(unittest.TestCase):
 
 class Distribution(unittest.TestCase):
     def test_distribution_after_done(self):
-        for stem in ('Meldestelle-Eingang-LtStb-ohne-computer','Meldestelle-Eingang-LtStb-mit-computer','Stabstelle-Ausgang-LtStb-ohne-computer','05-ms-ausgang-papier','Meldestelle-Ausgang-LtStb-mit-computer','Stabstelle-Ausgang-Direkt-Email-computer'):
+        for stem in ('Meldestelle-Eingang-LtStb-ohne-computer','Meldestelle-Eingang-LtStb-mit-computer','Stabsstelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-mit-computer','Stabsstelle-Ausgang-Direkt-Email-computer'):
             self.assertEqual(ROUTES[stem]['distribute'][0],'distribute',stem)
-        self.assertNotIn('distribute',ROUTES['Stabstelle-Ausgang-LtStb-mit-computer'])
+        self.assertNotIn('distribute',ROUTES['Stabsstelle-Ausgang-LtStb-mit-computer'])
 
     def test_stabsuebung_shows_handover_and_distribution(self):
         self.assertEqual(set(ROUTES['15-stabsuebung']),{'digital','distribute'})

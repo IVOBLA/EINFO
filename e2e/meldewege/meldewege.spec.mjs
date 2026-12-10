@@ -205,16 +205,16 @@ async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{re
   await as('MS',async m=>{n=await create(m,false,'02');after('digital')});
   await as('LTSTB',async l=>{await overview(l,n,'new');await digital(l,n,false,true,'S3')});
   await as('MS',async m=>{await overview(m,n,'changed-digital');await finalize(m,n,false,false);after('distribute');await overview(m,n,'done')});
- }else if(label==='Stabstelle-Ausgang-LtStb-ohne-computer'){
+ }else if(label==='Stabsstelle-Ausgang-LtStb-ohne-computer'){
   // Der Leiter des Stabes kontrolliert, ergänzt und zeichnet am Ausdruck ab; S2 bringt den Zettel zur Meldestelle.
   await as('S2',async a=>{n=await create(a,true,'03');await single(a,n);after('handoff');after('deliver')});
   await as('MS',async m=>{await incorporate(m,n,'Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten Zettels: Sie trägt den Kanal Telefon ein, ergänzt das vom Leiter vermerkte Sachgebiet S4 unter Ergeht an und übernimmt seinen Vermerk in das Feld Information.','S4','Telefon');
    await finalize(m,n,true,true,false,async()=>after('transmit'));after('distribute');await overview(m,n,'done')});
- }else if(label==='Stabstelle-Ausgang-LtStb-mit-computer'){
+ }else if(label==='Stabsstelle-Ausgang-LtStb-mit-computer'){
   await as('S2',async a=>{n=await create(a,true,'04');after('digital')});
   await as('LTSTB',async l=>{await digital(l,n,true,true,'S4','Wie die Meldestelle den Kanal ergänzt, den Ausgang übermittelt und abschließt, zeigt der Film Meldestelle, Ausgang digital.')});
   await as('S2',async a=>{await staffIncoming(a)});
- }else if(label==='05-ms-ausgang-papier'){
+ }else if(label==='Meldestelle-Ausgang-LtStb-ohne-computer'){
   // S2 erfasst und druckt; der Leiter kontrolliert, ergänzt und zeichnet am Zettel ab (nicht in ESAS).
   await unrecorded(async()=>{await as('S2',async a=>{n=await create(a,true,'05');await single(a,n)})});
   await as('MS',async m=>{await msSees(m,n,'S2 hat diesen Ausgang in ESAS erfasst und ausgedruckt; der Leiter des Stabes hat den Zettel kontrolliert, ergänzt und abgezeichnet. Die Meldestelle sieht den Ausgang bereits in der Meldungsübersicht.');after('deliver');
@@ -233,7 +233,7 @@ async function setup(){let l=await role('LTSTB');try{const status=await l.api.ge
 
 // The loopback SMTP sink accepts only the fictitious test message; never contacts an external SMTP service.
 async function direct(){
- const label='Stabstelle-Ausgang-Direkt-Email-computer';folder=path.join(ROOT,label);await fs.mkdir(folder,{recursive:true});cues=[];
+ const label='Stabsstelle-Ausgang-Direkt-Email-computer';folder=path.join(ROOT,label);await fs.mkdir(folder,{recursive:true});cues=[];
  let received=0; const server=net.createServer(socket=>{
   socket.setEncoding('utf8');socket.write('220 local-test ESMTP\r\n');let buffer='',data=false;
   socket.on('data',chunk=>{buffer+=chunk;let end;while((end=buffer.indexOf('\r\n'))>=0){const line=buffer.slice(0,end);buffer=buffer.slice(end+2);
@@ -275,7 +275,7 @@ async function direct(){
  }finally{server.close()}
 }
 // Die Nummer im Testtitel wählt im Workflow die Matrix-Variante ("Meldeweg 01-"); die Dateinamen sind sprechend.
-const variants=[['01','Meldestelle-Eingang-LtStb-ohne-computer'],['02','Meldestelle-Eingang-LtStb-mit-computer'],['03','Stabstelle-Ausgang-LtStb-ohne-computer'],['04','Stabstelle-Ausgang-LtStb-mit-computer'],['05','05-ms-ausgang-papier'],['06','Meldestelle-Ausgang-LtStb-mit-computer']];
+const variants=[['01','Meldestelle-Eingang-LtStb-ohne-computer'],['02','Meldestelle-Eingang-LtStb-mit-computer'],['03','Stabsstelle-Ausgang-LtStb-ohne-computer'],['04','Stabsstelle-Ausgang-LtStb-mit-computer'],['05','Meldestelle-Ausgang-LtStb-ohne-computer'],['06','Meldestelle-Ausgang-LtStb-mit-computer']];
 for(const [nr,v] of variants)test('Meldeweg '+nr+'-'+v,async({browser})=>{b=browser;await setup();await run(v)});
-test('Meldeweg 07-Stabstelle-Ausgang-Direkt-Email-computer',async({browser})=>{b=browser;await setup();await direct()});
+test('Meldeweg 07-Stabsstelle-Ausgang-Direkt-Email-computer',async({browser})=>{b=browser;await setup();await direct()});
 

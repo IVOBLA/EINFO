@@ -81,18 +81,26 @@ Die Schlussanimationen der Themenvideos entfallen, weil sie nicht zum jeweiligen
 
 ## Umbenennung und Ergänzung der Meldewegfilme (10.12.2026)
 
-Die Meldewegfilme tragen sprechende Dateinamen (Vorgabe des Anwenders); Inhalt und Reihenfolge bleiben:
+Die Meldewegfilme tragen sprechende Dateinamen (Vorgabe des Anwenders); Reihenfolge bleibt:
 
 | Bisher | Jetzt |
 |---|---|
 | `01-ms-eingang-papier` | `Meldestelle-Eingang-LtStb-ohne-computer` |
 | `02-ms-eingang-digital` | `Meldestelle-Eingang-LtStb-mit-computer` |
-| `03-stabsstelle-ausgang-papier` | `Stabstelle-Ausgang-LtStb-ohne-computer` |
-| `04-stabsstelle-ausgang-digital` | `Stabstelle-Ausgang-LtStb-mit-computer` |
-| `05-ms-ausgang-papier` | unverändert |
+| `03-stabsstelle-ausgang-papier` | `Stabsstelle-Ausgang-LtStb-ohne-computer` |
+| `04-stabsstelle-ausgang-digital` | `Stabsstelle-Ausgang-LtStb-mit-computer` |
+| `05-ms-ausgang-papier` | `Meldestelle-Ausgang-LtStb-ohne-computer` |
 | `06-ms-ausgang-digital` | `Meldestelle-Ausgang-LtStb-mit-computer` |
-| `07-stabspostfach-direkt-kommuniziert` | `Stabstelle-Ausgang-Direkt-Email-computer` |
+| `07-stabspostfach-direkt-kommuniziert` | `Stabsstelle-Ausgang-Direkt-Email-computer` |
 
-`Stabstelle-Ausgang-LtStb-mit-computer` zeigt zusätzlich: Alle Telefonate und direkten Abklärungen (z. B. Funk) einer
+`Stabsstelle-Ausgang-LtStb-mit-computer` zeigt zusätzlich: Alle Telefonate und direkten Abklärungen (z. B. Funk) einer
 Stabsstelle – ausgenommen Leiter des Stabes und Meldestelle – mit Stellen außerhalb des Stabes erfasst die Stabsstelle
 selbst als Eingang. ESAS vermerkt „Durch S2 direkt kommuniziert“; eine Bestätigung durch den Leiter ist nicht nötig.
+
+## Karten in den Filmen 09 und 10 (10.12.2026)
+
+Der isolierte Testserver hat keine echten Kartendaten. Auf Vorgabe des Anwenders zeigen die Filme deshalb zwei
+Bildschirmfotos aus ESAS (`e2e/video-hilfe/assets`): die kleine Karte aus der Einsatzkachel („Ort in Karte öffnen“,
+über die Kartenfläche des echten Dialogs gelegt) und die Lagekarte mit ESAS-Bedienfeld, Wetterwarnungen,
+Messstationen und Pegeln (an der Adresse der Lagekarte). Kachel, Dialog, „Schließen“ und die Schaltfläche
+„Lagekarte“ werden weiterhin echt bedient.
