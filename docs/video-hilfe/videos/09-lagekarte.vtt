@@ -1,13 +1,74 @@
 WEBVTT
 
-00:00:04.769 --> 00:00:16.563
-Die Lagekarte im Kopfbereich öffnet die zentrale Karte in einem neuen Tab. Sie zeigt Einsatzstellen, Abschnitte und Fahrzeuge. In der isolierten Übung zeigen wir die lokale Kartenansicht einer Kachel.
+00:00:00.000 --> 00:00:01.154
+Fiktive Stabsübung.
 
-00:00:19.752 --> 00:00:24.892
-Über Ort in Karte öffnen gelangen Sie zur Position der Kachel und zu weiteren aktiven Einsätzen.
+00:00:01.154 --> 00:00:02.858
+Lage räumlich darstellen.
 
-00:00:30.650 --> 00:00:42.935
-Markierungen zeigen Details beim Darüberfahren. Bearbeitungsberechtigte können die Kartenmarkierung an die genaue Stelle ziehen; die Änderung wird gespeichert. Externe Kartenkacheln stehen in dieser Offline-Aufnahme nicht zur Verfügung.
+00:00:08.000 --> 00:00:14.266
+Die Lagekarte im Kopfbereich öffnet die zentrale Karte in einem neuen
 
-00:00:46.432 --> 00:00:54.395
-Schließen kehrt zurück zur Einsatzstellenübersicht. In der zentralen Lagekarte lassen sich abhängig von den bereitgestellten Daten weitere Ebenen einblenden.
+00:00:14.266 --> 00:00:14.851
+Tab.
+
+00:00:14.851 --> 00:00:18.275
+Sie zeigt Einsatzstellen, Abschnitte und Fahrzeuge.
+
+00:00:18.275 --> 00:00:23.960
+In der isolierten Übung zeigen wir die lokale Kartenansicht einer
+
+00:00:23.960 --> 00:00:24.542
+Kachel.
+
+00:00:24.542 --> 00:00:29.664
+S2 unterstützt im SKKM die Lagefeststellung durch ein aktuelles
+
+00:00:29.664 --> 00:00:30.234
+Lagebild.
+
+00:00:30.234 --> 00:00:34.796
+Die Karte dient der Orientierung und gemeinsamen Beurteilung.
+
+00:00:45.600 --> 00:00:53.001
+Über Ort in Karte öffnen gelangen Sie zur Position der Kachel und zu
+
+00:00:53.001 --> 00:00:54.731
+weiteren aktiven Einsätzen.
+
+00:00:54.731 --> 00:00:59.292
+Vergleichen Sie die Markierung mit der bekannten Einsatzadresse.
+
+00:00:59.292 --> 00:01:03.853
+Eine ungenaue Lageposition kann zu falschen Zuordnungen führen.
+
+00:01:10.867 --> 00:01:13.711
+Markierungen zeigen Details beim Darüberfahren.
+
+00:01:13.711 --> 00:01:18.265
+Bearbeitungsberechtigte können die Kartenmarkierung an die genaue Stelle
+
+00:01:18.265 --> 00:01:18.846
+ziehen;
+
+00:01:18.846 --> 00:01:21.116
+die Änderung wird gespeichert.
+
+00:01:21.116 --> 00:01:25.677
+Externe Kartenkacheln stehen in dieser Offline-Aufnahme nicht zur
+
+00:01:25.677 --> 00:01:26.245
+Verfügung.
+
+00:01:36.000 --> 00:01:38.843
+Schließen kehrt zurück zur Einsatzstellenübersicht.
+
+00:01:38.843 --> 00:01:44.529
+In der zentralen Lagekarte lassen sich abhängig von den bereitgestellten
+
+00:01:44.529 --> 00:01:46.802
+Daten weitere Ebenen einblenden.
+
+00:01:54.667 --> 00:01:57.516
+Zur Kontrolle: Gemeinsames Lagebild prüfen.
+

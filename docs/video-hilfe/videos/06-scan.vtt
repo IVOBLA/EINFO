@@ -1,16 +1,83 @@
 WEBVTT
 
-00:00:04.027 --> 00:00:07.533
-Das ist ein simuliertes Scan-Ergebnis, keine Live-Erkennung. Im Scan-Eingang können JPEG-, PNG- und PDF-Dateien hochgeladen oder Meldezettel am eingerichteten Scanner eingelesen werden.
+00:00:00.000 --> 00:00:01.145
+Fiktive Stabsübung.
 
-00:00:17.936 --> 00:00:26.676
-Ein Leerformular wird als neuer Eintrag angeboten. Ein bereits gedruckter Meldezettel wird seiner bestehenden Meldung zugeordnet. Öffnen Sie den gewünschten Scan.
+00:00:01.145 --> 00:00:02.876
+Papiermeldung digital erfassen.
 
-00:00:32.752 --> 00:00:39.772
-Eindeutige Werte werden vorbefüllt. Unsichere Teilvorschläge bleiben sichtbar. Die Protokollnummer ist niemals ein Handschrift-Vorschlag.
+00:00:08.000 --> 00:00:11.988
+Das ist ein simuliertes Scan-Ergebnis, keine Live-Erkennung.
 
-00:00:42.744 --> 00:00:51.914
-Vergleichen Sie den Text mit dem Original. Übernehmen fügt den Teilvorschlag in das Originalfeld ein und blendet ihn aus. Sie können den Text direkt im Formular korrigieren.
+00:00:11.988 --> 00:00:17.130
+Im Scan-Eingang können JPEG-, PNG- und PDF-Dateien hochgeladen oder
 
-00:00:55.349 --> 00:01:04.600
-Erst Speichern erzeugt den Protokolleintrag. Bei einem erneut gescannten Ausdruck wird nur die geprüfte Ergänzung übernommen. Da diese Aufnahme simuliert ist, speichern wir hier nicht.
+00:00:17.130 --> 00:00:20.542
+Meldezettel am eingerichteten Scanner eingelesen werden.
+
+00:00:20.542 --> 00:00:25.094
+Der Meldezettel ist Teil der Stabsdokumentation nach E-31.
+
+00:00:25.094 --> 00:00:29.658
+Die digitale Erfassung muss den ursprünglichen Inhalt nachvollziehbar
+
+00:00:29.658 --> 00:00:30.225
+erhalten.
+
+00:00:45.133 --> 00:00:49.121
+Ein Leerformular wird als neuer Eintrag angeboten.
+
+00:00:49.121 --> 00:00:53.667
+Ein bereits gedruckter Meldezettel wird seiner bestehenden Meldung
+
+00:00:53.667 --> 00:00:54.244
+zugeordnet.
+
+00:00:54.244 --> 00:00:57.083
+Öffnen Sie den gewünschten Scan.
+
+00:00:57.083 --> 00:01:02.769
+Der Unterschied ist wichtig: Bei einer bereits vorhandenen Meldung darf
+
+00:01:02.769 --> 00:01:06.752
+keine zweite Protokollnummer durch eine Neuanlage entstehen.
+
+00:01:06.752 --> 00:01:11.298
+Prüfen Sie deshalb vor der Übernahme die Zuordnung.
+
+00:01:20.800 --> 00:01:23.072
+Eindeutige Werte werden vorbefüllt.
+
+00:01:23.072 --> 00:01:25.365
+Unsichere Teilvorschläge bleiben sichtbar.
+
+00:01:25.365 --> 00:01:28.779
+Die Protokollnummer ist niemals ein Handschrift-Vorschlag.
+
+00:01:37.867 --> 00:01:41.833
+Vergleichen Sie den Text mit dem Original.
+
+00:01:41.833 --> 00:01:47.531
+Übernehmen fügt den Teilvorschlag in das Originalfeld ein und blendet
+
+00:01:47.531 --> 00:01:48.657
+ihn aus.
+
+00:01:48.657 --> 00:01:53.206
+Sie können den Text direkt im Formular korrigieren.
+
+00:01:59.134 --> 00:02:01.966
+Erst Speichern erzeugt den Protokolleintrag.
+
+00:02:01.966 --> 00:02:07.652
+Bei einem erneut gescannten Ausdruck wird nur die geprüfte Ergänzung
+
+00:02:07.652 --> 00:02:08.222
+übernommen.
+
+00:02:08.222 --> 00:02:13.350
+Da diese Aufnahme simuliert ist, speichern wir hier nicht.
+
+00:02:20.334 --> 00:02:23.747
+Zur Kontrolle: Original und Erkennung vergleichen.
+

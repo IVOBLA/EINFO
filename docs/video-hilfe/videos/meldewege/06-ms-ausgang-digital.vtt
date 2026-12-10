@@ -1,34 +1,302 @@
 WEBVTT
 
-00:00:03.600 --> 00:00:07.234
+00:00:00.000 --> 00:00:01.153
+Fiktive Stabsübung.
+
+00:00:01.153 --> 00:00:02.878
+Ausgang digital vorlegen.
+
+00:00:08.000 --> 00:00:13.699
 Auch die Meldestelle erfasst eine zu versendende Meldung als Ausgang.
 
-00:00:07.640 --> 00:00:13.281
-Absender, Kanal und vollständigen Meldungstext eintragen. Prüfen Sie Datum und Uhrzeit.
+00:00:13.699 --> 00:00:18.280
+Der ÖBFV-Behelf E-31 beschreibt die geordnete Erfassung, Weiterleitung
 
-00:00:13.680 --> 00:00:19.948
-Bei Ausgang ist der sonstige, externe Empfänger ein Pflichtfeld. Interne Empfänger unter Ergeht an zusätzlich auswählen.
+00:00:18.280 --> 00:00:20.551
+und Dokumentation von Meldungen.
 
-00:00:20.360 --> 00:00:24.829
-Mit Speichern wird die Meldung gespeichert. ESAS vergibt die laufende Protokollnummer.
+00:00:20.551 --> 00:00:24.549
+Im SKKM dienen diese Informationen der Lagefeststellung,
 
-00:00:28.840 --> 00:00:34.911
-Der Leiter öffnet denselben Meldungsausgang. Er prüft Inhalt, Empfänger und gegebenenfalls Maßnahmen.
+00:00:24.549 --> 00:00:26.276
+Auftragserteilung und Kontrolle.
 
-00:00:35.320 --> 00:00:46.359
-Am Formularende wählt der berechtigte Leiter bestätigt und speichert. ESAS hält Rolle, Benutzer und Zeit fest. S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind.
+00:00:26.276 --> 00:00:29.107
+Die konkrete Bedienung zeigt ESAS.
 
-00:00:46.760 --> 00:00:50.986
-Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags.
+00:00:41.867 --> 00:00:48.114
+Im Feld An oder Von geben Sie die beteiligte Stelle an.
 
-00:00:51.400 --> 00:00:57.577
-Der digital bestätigte Ausgang wird ohne zusätzliche manuelle Abzeichnungsbestätigung mit Erledigt abgeschlossen.
+00:00:48.114 --> 00:00:54.376
+Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel
 
-00:00:57.960 --> 00:01:05.946
-Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.
+00:00:54.376 --> 00:00:56.068
+Funk oder Telefon.
 
-00:01:06.360 --> 00:01:11.440
-Die Meldestelle verteilt die fertigen Meldezettel an die vorgesehenen Stabsstellen.
+00:00:56.068 --> 00:01:01.761
+Unter Information oder Auftrag halten Sie die Nachricht vollständig und
 
-00:01:11.866 --> 00:01:28.455
-Die Meldestelle stellt die tatsächliche Übermittlung der freigegebenen Meldung an den externen Empfänger über den eingetragenen Kanal sicher, hier telefonisch. Der Klick auf Erledigt schließt nur den Protokolleintrag ab und versendet keine Nachricht. Der direkte Versand aus dem Stabspostfach ist ein gesonderter Meldeweg.
+00:01:01.761 --> 00:01:02.915
+eindeutig fest.
+
+00:01:02.915 --> 00:01:09.173
+Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf
+
+00:01:09.173 --> 00:01:10.318
+später nachvollziehbar.
+
+00:01:18.734 --> 00:01:23.853
+Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld.
+
+00:01:23.853 --> 00:01:28.979
+Unter Ergeht an wählen Sie zusätzlich interne Sachgebiete aus.
+
+00:01:28.979 --> 00:01:34.101
+Im Beispiel soll der Bauhof Musterort die Nachricht erhalten.
+
+00:01:34.101 --> 00:01:38.084
+S2 und S4 werden im Stab informiert.
+
+00:01:38.084 --> 00:01:43.207
+Die Auswahl der internen Empfänger ersetzt nicht die externe
+
+00:01:43.207 --> 00:01:43.777
+Übermittlung.
+
+00:01:50.934 --> 00:01:55.496
+Mit Speichern wird die Meldung im Geschäftsbuch erfasst.
+
+00:01:55.496 --> 00:01:58.339
+ESAS vergibt die laufende Protokollnummer.
+
+00:01:58.339 --> 00:02:01.742
+Sie müssen diese nicht selbst eingeben.
+
+00:02:01.742 --> 00:02:06.287
+Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text
+
+00:02:06.287 --> 00:02:10.271
+muss dort mit der neuen Nummer erscheinen.
+
+00:02:17.334 --> 00:02:23.600
+Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu
+
+00:02:23.600 --> 00:02:29.857
+angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.
+
+00:02:29.857 --> 00:02:36.124
+Gelb steht für neue oder geänderte Meldungen, hellrot für eine noch
+
+00:02:36.124 --> 00:02:38.400
+nicht gesehene priorisierte Meldung.
+
+00:02:38.400 --> 00:02:44.658
+Beim Überfahren der Zeile zeigt die Kurzinfo den letzten Bearbeiter und
+
+00:02:44.658 --> 00:02:47.494
+bei verfügbaren Änderungen weitere Details.
+
+00:02:54.401 --> 00:02:57.806
+Die Spalte Druck zeigt hier 0;
+
+00:02:57.806 --> 00:03:03.493
+das ist die erfasste Anzahl der Ausdrucke und keine Empfangsbestätigung.
+
+00:03:03.493 --> 00:03:09.737
+Ein Druck ist nicht dasselbe wie eine fachliche Bestätigung oder das
+
+00:03:09.737 --> 00:03:12.003
+Erledigen durch die Meldestelle.
+
+00:03:12.003 --> 00:03:17.130
+Die graue Darstellung bedeutet, dass eine erforderliche Bestätigung noch
+
+00:03:17.130 --> 00:03:17.706
+aussteht.
+
+00:03:17.706 --> 00:03:21.697
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:03:21.697 --> 00:03:22.269
+abrufen.
+
+00:03:31.334 --> 00:03:35.877
+Öffnen Sie die Meldung durch Anklicken der Zeile.
+
+00:03:35.877 --> 00:03:41.567
+Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem
+
+00:03:41.567 --> 00:03:43.834
+Browser als gesehen gespeichert.
+
+00:03:43.834 --> 00:03:47.238
+Nach der Rückkehr entfällt die Markierung;
+
+00:03:47.238 --> 00:03:51.224
+eine neue Änderung kann sie erneut auslösen.
+
+00:03:56.401 --> 00:04:02.658
+Der Leiter prüft Inhalt und Empfänger und markiert die Meldung als
+
+00:04:02.658 --> 00:04:03.238
+Priorität.
+
+00:04:03.238 --> 00:04:07.780
+In diesem Beispiel ist keine weitere Maßnahme erforderlich.
+
+00:04:12.868 --> 00:04:17.994
+Am Formularende wählt der berechtigte Leiter bestätigt und speichert.
+
+00:04:17.994 --> 00:04:21.957
+ESAS hält Rolle, Benutzer und Zeit fest.
+
+00:04:21.957 --> 00:04:27.643
+S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet
+
+00:04:27.643 --> 00:04:28.223
+sind.
+
+00:04:35.868 --> 00:04:42.135
+Diese Meldung ist hellrot bei Priorität hinterlegt: Sie wurde von jemand
+
+00:04:42.135 --> 00:04:48.397
+anderem neu angelegt oder geändert und der aktuelle Stand wurde noch
+
+00:04:48.397 --> 00:04:49.528
+nicht geöffnet.
+
+00:04:49.528 --> 00:04:55.787
+Gelb steht für neue oder geänderte Meldungen, hellrot für eine noch
+
+00:04:55.787 --> 00:04:58.059
+nicht gesehene priorisierte Meldung.
+
+00:04:58.059 --> 00:05:04.329
+Beim Überfahren der Zeile zeigt die Kurzinfo den letzten Bearbeiter und
+
+00:05:04.329 --> 00:05:07.172
+bei verfügbaren Änderungen weitere Details.
+
+00:05:14.402 --> 00:05:17.809
+Die Spalte Druck zeigt hier 0;
+
+00:05:17.809 --> 00:05:23.495
+das ist die erfasste Anzahl der Ausdrucke und keine Empfangsbestätigung.
+
+00:05:23.495 --> 00:05:29.760
+Ein Druck ist nicht dasselbe wie eine fachliche Bestätigung oder das
+
+00:05:29.760 --> 00:05:32.034
+Erledigen durch die Meldestelle.
+
+00:05:32.034 --> 00:05:37.731
+Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung.
+
+00:05:37.731 --> 00:05:42.855
+Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen.
+
+00:05:42.855 --> 00:05:49.117
+Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen
+
+00:05:49.117 --> 00:05:49.695
+Stellvertreter.
+
+00:05:49.695 --> 00:05:53.681
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:05:53.681 --> 00:05:54.247
+abrufen.
+
+00:06:04.269 --> 00:06:08.261
+Die Meldestelle kontrolliert Empfänger und Vollständigkeit des
+
+00:06:08.261 --> 00:06:09.415
+gespeicherten Eintrags.
+
+00:06:16.269 --> 00:06:20.821
+Der digital bestätigte Ausgang wird ohne zusätzliche manuelle
+
+00:06:20.821 --> 00:06:23.117
+Abzeichnungsbestätigung mit Erledigt abgeschlossen.
+
+00:06:32.402 --> 00:06:35.810
+Die Meldung ist im Protokoll abgeschlossen.
+
+00:06:35.810 --> 00:06:40.358
+Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration.
+
+00:06:40.358 --> 00:06:43.204
+Ein Archivexemplar bleibt im Stab.
+
+00:06:43.204 --> 00:06:47.752
+Bei gewöhnlichen Ausgängen stellt die Meldestelle die tatsächliche
+
+00:06:47.752 --> 00:06:52.880
+Übermittlung an den externen Empfänger über den vorgesehenen Kanal
+
+00:06:52.880 --> 00:06:55.160
+getrennt vom Protokollabschluss sicher.
+
+00:06:55.160 --> 00:06:57.431
+Erledigt ist kein Versandbefehl.
+
+00:07:08.735 --> 00:07:12.147
+Im Filter Offen fehlen erledigte Meldungen.
+
+00:07:12.147 --> 00:07:18.410
+Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen.
+
+00:07:24.869 --> 00:07:28.851
+Diese Zeile ist derzeit nicht farbig hinterlegt.
+
+00:07:28.851 --> 00:07:32.841
+Eigene Änderungen werden normalerweise nicht gelb markiert.
+
+00:07:32.841 --> 00:07:39.109
+Gelb steht für neue oder geänderte Meldungen, hellrot für eine noch
+
+00:07:39.109 --> 00:07:41.381
+nicht gesehene priorisierte Meldung.
+
+00:07:41.381 --> 00:07:47.643
+Beim Überfahren der Zeile zeigt die Kurzinfo den letzten Bearbeiter und
+
+00:07:47.643 --> 00:07:50.487
+bei verfügbaren Änderungen weitere Details.
+
+00:07:59.202 --> 00:08:02.605
+Die Spalte Druck zeigt hier 4;
+
+00:08:02.605 --> 00:08:08.293
+das ist die erfasste Anzahl der Ausdrucke und keine Empfangsbestätigung.
+
+00:08:08.293 --> 00:08:14.553
+Ein Druck ist nicht dasselbe wie eine fachliche Bestätigung oder das
+
+00:08:14.553 --> 00:08:16.824
+Erledigen durch die Meldestelle.
+
+00:08:16.824 --> 00:08:22.523
+Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung.
+
+00:08:22.523 --> 00:08:27.653
+Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen.
+
+00:08:27.653 --> 00:08:33.341
+Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt.
+
+00:08:33.341 --> 00:08:37.328
+Unter Offen ist sie nicht mehr sichtbar;
+
+00:08:37.328 --> 00:08:40.175
+Alle zeigt auch abgeschlossene Meldungen.
+
+00:08:40.175 --> 00:08:44.167
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:08:44.167 --> 00:08:44.741
+abrufen.
+
+00:08:55.269 --> 00:08:58.112
+Zur Kontrolle: Übermittlung getrennt veranlassen.
+
