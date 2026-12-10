@@ -28,7 +28,7 @@ class VoiceTests(unittest.TestCase):
         self.assertEqual([x[1] for x in calls], render.sentences(text))
         self.assertTrue(all(x[0][x[0].index("--length-scale")+1] == str(render.LENGTH_SCALE) for x in calls))
         self.assertGreater(len(captions),len(calls))
-        self.assertAlmostEqual(duration,2+render.SENTENCE_PAUSE)
+        self.assertAlmostEqual(duration,2+render.SENTENCE_PAUSE+render.LEAD_SILENCE,places=3)
         self.assertTrue(all(a < b for a,b,_ in captions))
         self.assertTrue(all(a[1]<=b[0]+1e-8 for a,b in zip(captions,captions[1:])))
 

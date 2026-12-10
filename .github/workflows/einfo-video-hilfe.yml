@@ -66,6 +66,13 @@ jobs:
             5) pattern='1[345] –' ;;
           esac
           npx playwright test -c playwright.video-hilfe.config.mjs --grep "$pattern"
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: videohilfe-fehlerbilder-${{ matrix.group }}
+          path: e2e/test-results/video-hilfe/**/fehlerbilder/*.png
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Render video chapters with German narration and subtitles
         if: always()
         run: |

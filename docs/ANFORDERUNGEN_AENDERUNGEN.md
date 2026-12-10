@@ -19,6 +19,16 @@ Datenmodell).
 
 ## 10.12.2026
 
+### Videohilfe: Zuständigkeit nach SKKM, Anfangsanimation, themengerechte Inhalte
+
+- **Vorgabe:** Jedes Video beginnt mit einer kurzen Animation. Sie zeigt den betroffenen Stabsmitarbeiter am Computer. Alle Themenvideos (außer den Meldewegen) erklären zu Beginn, welche Stabsstelle laut SKKM für das Thema zuständig ist. Sätze wie „Das ist eine Simulation“ dürfen im Sprechertext nicht vorkommen. Erste Wörter dürfen nicht abgeschnitten sein. Schlussanimationen, die nicht zum Thema passen, entfallen. Fachlich gilt:
+  - S3 führt das Einsatztagebuch und die Einsatzstellen.
+  - S1 führt die Stärkenübersicht.
+  - S2 führt das Lagebild und die Lagekarte.
+  - S6 pflegt die allgemeinen Kontakte.
+  - Jede Stabsstelle hat ein eigenes Postfach und kann die Dateiablage nutzen.
+- **Umsetzung:** `person_scenes.INTRO` enthält Anfangsanimation und Zuständigkeitstext für alle 22 Videos. `final_candidate.LEAD_SILENCE` setzt 0,45 s Ruhe vor jeden Satz. Die Themenaufnahmen (`e2e/video-hilfe/pilot.spec.mjs`) wurden nach der Anwenderprüfung überarbeitet: Lagekarte, ETB durch S3, E-Mail mit Anhang, Ordner und Upload, Beispielkontakte, vollständiger Meldeweg in Film 15. Für die Aufnahmen hat S3 in der Testumgebung das Recht „Protokolle bearbeiten“. Die Standardrechte von ESAS bleiben unverändert.
+
 ### Videohilfe: ruhiges Lerntempo, ausführliche Erklärung, unveränderter Bildausschnitt
 
 - **Vorgabe:** Alle 22 Hilfevideos (15 Themen und sieben Meldewege) ruhiger und ausführlicher erklären. Die Bildgröße muss während der gesamten Bedienung gleich bleiben. Keine wechselnden Zoomstufen, keine abgeschnittenen Formularränder; Untertitel dürfen keine Eingabefelder überdecken. Originaloberfläche, animierte Personenszenen, deutsche Sprecherstimme und fiktive Übungsdaten bleiben verbindlich.
@@ -393,6 +403,12 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - 10.12.2026: Papiermeldeweg Eingang: Die Meldestelle erfasst die Meldung in ESAS, druckt sie einmal (Drucken (1 Kopie)) und legt den Ausdruck dem Leiter des Stabes zur Kontrolle vor, bevor sie „Erledigt“ setzt. Ausgänge entstehen immer zuerst bei einer Stabsstelle (Papier oder elektronisch); die Meldestelle erfasst keinen Ausgang ohne vorherige Meldung einer Stabsstelle. Ein Einzeldruck (1 Kopie) sperrt die Inhaltsfelder für die Meldestelle nicht mehr: Handschriftliche Änderungen des LtStb am vorgelegten Ausdruck muss die Meldestelle noch einarbeiten können. Erst der Mehrkopien-Druck, Erledigt, eine Bestätigung oder direkte Kommunikation sperren. Meldeweg 05 (Ausgang Papier): Stabsstelle erfasst und druckt, LtStb zeichnet ab, der Mitarbeiter der Stabsstelle bringt den Ausdruck zur Meldestelle. Meldeweg 06 (Ausgang digital): Stabsstelle erfasst, LtStb bestätigt digital, die Meldestelle übermittelt und schließt ab. Papiermeldeweg Eingang (01): Der LtStb kontrolliert, ergänzt und bestätigt am Ausdruck, nicht in ESAS; der Mitarbeiter der Meldestelle bringt den Ausdruck zurück und pflegt die Änderungen in ESAS ein. Im Papiermeldeweg der Stabsstelle (03) kontrolliert der LtStb „Ergeht an“ zusätzlich in ESAS.
 
 - 10.12.2026: Stabsstellen erfassen bei Ausgängen keinen Kanal und kein betroffenes Sachgebiet; das Sachgebiet ergänzt ausschließlich der LtStb, den Kanal die Meldestelle beim Vervollständigen (leeren Kanal bis „Erledigt“, auch nach Druck oder Bestätigung). Aus einer E-Mail erzeugte Protokolleinträge erhalten automatisch „ergeht an LtStb“ und den Kanal E-Mail. Papiermeldewege: Der LtStb kontrolliert, ergänzt und bestätigt am Ausdruck, nicht in ESAS (01, 03); die Meldestelle pflegt die Änderungen ein. Nach Erledigt teilt die Meldestelle die Ausdrucke aus (01, 02, 03, 06, 07).
+
+- 10.12.2026: Erfasst eine Stabsstelle (S1–S6) selbst einen Eingang, ist – wie bei einer direkt aus ihrem Postfach versendeten E-Mail – keine Bestätigung durch den LtStb nötig; unten im Formular, am Ausdruck und im Protokoll steht derselbe Vermerk „Durch <Stabsstelle> direkt kommuniziert <Datum Zeit>“. Der Server setzt den Vermerk beim Anlegen (`directCommunication.via = "eingang"`), nie der Browser. Den Kanal ergänzt weiterhin die Meldestelle. Alle Telefonate und direkten Abklärungen (z. B. Funk) einer Stabsstelle (ausgenommen LtStb und MS) mit Stellen außerhalb des Stabes sind von der Stabsstelle als Meldungseingang in ESAS zu erfassen; der Hinweis steht im Meldeweg-Film „Stabsstelle-Ausgang-LtStb-mit-computer“.
+
+- 10.12.2026: Die Meldeweg-Filme tragen sprechende Dateinamen nach Vorgabe des Anwenders: `Meldestelle-Eingang-LtStb-ohne-computer`, `Meldestelle-Eingang-LtStb-mit-computer`, `Stabsstelle-Ausgang-LtStb-ohne-computer`, `Stabsstelle-Ausgang-LtStb-mit-computer`, `Meldestelle-Ausgang-LtStb-ohne-computer`, `Meldestelle-Ausgang-LtStb-mit-computer`, `Stabsstelle-Ausgang-Direkt-Email-computer` (bisher 01 bis 07). Die Auswahl im Demomodus zeigt die Gruppe „Meldewege der Meldestelle“ vor „Einführung“ und ordnet die Filme nach dem Katalog, nicht alphabetisch.
+
+- 10.12.2026: Die Videohilfe zeigt in den Themen 09 und 10 statt der im Testserver nicht verfügbaren Karten die vom Anwender bereitgestellten Bildschirmfotos (kleine Karte aus der Einsatzkachel, große Lagekarte).
 
 ### Stabsunabhängiger Demomodus (09.12.2026)
 

@@ -62,3 +62,19 @@ test("task-origin replay does not consult changed or deleted origin task",async(
   const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>assert.fail("No task defaults")});
   assert.deepEqual(await intake.create({scope,payload,actor,actorRole:"S4",requestKey,originTask:{taskId,roleId:"S4"}}),{ok:true,nr:3,id,zu:"",duplicate:"request"});
 });
+test("Eingang einer Stabsstelle erhält directCommunication erst nach der Wiederholungsprüfung",async()=>{
+  const seen=[];
+  const domain={atomic:async(_o,fn)=>fn({protocol:{findIntakeReplay:async({requestInput})=>{seen.push(requestInput);return null;},
+    async createIntake(command){
+      assert.equal(command.requestInput.details.directCommunication,undefined);
+      assert.equal(command.input.details.directCommunication.role,"S4");
+      assert.equal(command.input.details.directCommunication.via,"eingang");
+      return {entry:{id:"x",gz:7,details:{zu:""}},replayed:false};
+    }},tasks:{async ensureFromProtocolBatch(){}}})};
+  const intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes:async()=>30});
+  const p={...payload,massnahmen:[],ergehtAn:[],infoTyp:"Info",meta:{}};
+  const r=await intake.create({scope,payload:p,actor:{id:2,label:"S4"},actorRole:"S4",requestKey:randomUUID(),
+    staffDirectCommunication:()=>({role:"S4",at:1,via:"eingang",text:"Durch S4 direkt kommuniziert"})});
+  assert.equal(r.nr,7);
+  assert.equal(seen[0].details.directCommunication,undefined);
+});

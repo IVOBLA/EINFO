@@ -1,6 +1,6 @@
 # Prüfbericht – Meldestelle – Ausgang digital
 
-* Datei: `videos/meldewege/06-ms-ausgang-digital.mp4` (Untertitel `06-ms-ausgang-digital.vtt`)
+* Datei: `videos/meldewege/Meldestelle-Ausgang-LtStb-mit-computer.mp4` (Untertitel `Meldestelle-Ausgang-LtStb-mit-computer.vtt`)
 * SHA256: `ce757c756e3602508719966c2d2ea0f077cf21f4bfd33c2237e955b62b60c1ed`
 * Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
 * Laufzeit: 2:20 · Lautheit -15.8 LUFS · 126 Wörter/min · 39 Untertitelzeilen

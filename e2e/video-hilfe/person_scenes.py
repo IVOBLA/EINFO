@@ -31,13 +31,13 @@ SCENES={
  '13-dateiablage':('S3','S6','folder','Unterlage einem Vorgang zuordnen','Berechtigte Ablage sicherstellen'),
  '14-kontakte':('S6','Ansprechstelle','phone','Kontaktstelle überprüfen','Kommunikationsweg sicherstellen'),
  '15-stabsuebung':('Einsatzleitung','Sachgebiet','checklist','Auftrag und Lage abstimmen','Durchführung rückmelden'),
- '01-ms-eingang-papier':('Meldestelle','LtStb','paper','Eingang dem Leiter vorlegen','Vermerk einarbeiten und verteilen'),
- '02-ms-eingang-digital':('Meldestelle','LtStb','digital','Eingang zur Bestätigung vorlegen','Digitale Bestätigung prüfen'),
- '03-stabsstelle-ausgang-papier':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Genehmigtes Original weitergeben'),
- '04-stabsstelle-ausgang-digital':('S2','LtStb','digital','Ausgang digital vorlegen','Bestätigung vor Abfertigung'),
- '05-ms-ausgang-papier':('S2','Meldestelle','paper','Abgezeichneten Ausgang übergeben','Ausgang übermitteln und abschließen'),
- '06-ms-ausgang-digital':('Meldestelle','Empfänger','phone','Bestätigten Ausgang übermitteln','Ausgang übermitteln und abschließen'),
- '07-stabspostfach-direkt-kommuniziert':('S6','Empfänger','mail','E-Mail direkt übermitteln','Protokollvermerk kontrollieren'),
+ 'Meldestelle-Eingang-LtStb-ohne-computer':('Meldestelle','LtStb','paper','Eingang dem Leiter vorlegen','Vermerk einarbeiten und verteilen'),
+ 'Meldestelle-Eingang-LtStb-mit-computer':('Meldestelle','LtStb','digital','Eingang zur Bestätigung vorlegen','Digitale Bestätigung prüfen'),
+ 'Stabsstelle-Ausgang-LtStb-ohne-computer':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Genehmigtes Original weitergeben'),
+ 'Stabsstelle-Ausgang-LtStb-mit-computer':('S2','LtStb','digital','Ausgang digital vorlegen','Bestätigung vor Abfertigung'),
+ 'Meldestelle-Ausgang-LtStb-ohne-computer':('S2','Meldestelle','paper','Abgezeichneten Ausgang übergeben','Ausgang übermitteln und abschließen'),
+ 'Meldestelle-Ausgang-LtStb-mit-computer':('Meldestelle','Empfänger','phone','Bestätigten Ausgang übermitteln','Ausgang übermitteln und abschließen'),
+ 'Stabsstelle-Ausgang-Direkt-Email-computer':('S6','Empfänger','mail','E-Mail direkt übermitteln','Protokollvermerk kontrollieren'),
 }
 
 def font(size,bold=False): return ImageFont.truetype(BOLD if bold else FONT,size)
@@ -314,29 +314,34 @@ def frame(spec,t,review=False,header='ANIMIERTE SZENE'):
 # Die Aufnahme markiert mit after('<Name>'), nach welcher Bedienszene die Animation folgt.
 # Ein Ausgang entsteht immer bei einer Stabsstelle; die Meldestelle druckt nur Eingänge vor „Erledigt“.
 ROUTES={
- '01-ms-eingang-papier':{
-  'handoff':('to_leader','Meldestelle','Eingang dem Leiter vorlegen','Die Meldestelle holt den Ausdruck vom Drucker. Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vor. Erst danach wird sie weiterbearbeitet.','Meldestelle → Leiter des Stabes'),
-  'return':('back_to_desk','Meldestelle','Kontrolle am Ausdruck','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftlich und zeichnet ab. Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück.','Leiter des Stabes → Meldestelle'),
+ 'Meldestelle-Eingang-LtStb-ohne-computer':{
+  'handoff':('to_leader','Meldestelle','Eingang dem Leiter vorlegen','Die Meldestelle holt den Ausdruck vom Drucker. Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vor. Erst danach wird sie weiterbearbeitet. So bleibt jede eingehende Meldung unter seiner Kontrolle.','Meldestelle → Leiter des Stabes'),
+  'return':('back_to_desk','Meldestelle','Kontrolle am Ausdruck','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftlich und zeichnet ab. Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück. Die Änderungen stehen bis dahin nur auf dem Papier.','Leiter des Stabes → Meldestelle'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
- '02-ms-eingang-digital':{
+ 'Meldestelle-Eingang-LtStb-mit-computer':{
   'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebiete sichtbar. Ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
- '03-stabsstelle-ausgang-papier':{
-  'handoff':('to_leader','S2','Ausgang zur Abzeichnung vorlegen','Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. Er geht damit zum Leiter des Stabes und legt ihm den Ausgang auf Papier vor.','S2 – Lage → Leiter des Stabes'),
-  'deliver':('deliver_ms','S2','Kontrolle am Ausdruck und Übergabe','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt das betroffene Sachgebiet handschriftlich und zeichnet ab. Der Mitarbeiter von S2 bringt den Zettel zur Meldestelle.','Leiter des Stabes → S2 – Lage → Meldestelle'),
+ 'Stabsstelle-Ausgang-LtStb-ohne-computer':{
+  'handoff':('to_leader','S2','Ausgang zur Abzeichnung vorlegen','Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. Er geht damit zum Leiter des Stabes und legt ihm den Ausgang auf Papier vor. Der Leiter prüft Inhalt, Empfänger und betroffene Sachgebiete direkt am Ausdruck.','S2 – Lage → Leiter des Stabes'),
+  'deliver':('deliver_ms','S2','Kontrolle am Ausdruck und Übergabe','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt das betroffene Sachgebiet handschriftlich und zeichnet ab. Der Mitarbeiter von S2 bringt den Zettel zur Meldestelle. Dort wird der Ausgang vervollständigt.','Leiter des Stabes → S2 – Lage → Meldestelle'),
   'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den von ihr ergänzten Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S4'])),},
- '04-stabsstelle-ausgang-digital':{
+ 'Stabsstelle-Ausgang-LtStb-mit-computer':{
   'digital':('digital',('S2','LtStb'),'Ausgang elektronisch vorlegen','Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar. Er kontrolliert und bestätigt ihn elektronisch.','S2 – Lage → Leiter des Stabes')},
- '05-ms-ausgang-papier':{
-  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang übergeben','Der Mitarbeiter von S2 übernimmt beim Leiter des Stabes den abgezeichneten Ausdruck und bringt ihn persönlich zur Meldestelle. Ab hier übernimmt die Meldestelle Übermittlung und Abschluss.','Leiter des Stabes → S2 – Lage → Meldestelle'),
-  'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger')},
- '06-ms-ausgang-digital':{
+ 'Meldestelle-Ausgang-LtStb-ohne-computer':{
+  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang übergeben','Der Mitarbeiter von S2 übernimmt beim Leiter des Stabes den abgezeichneten Ausdruck und bringt ihn persönlich zur Meldestelle. Ab hier übernimmt die Meldestelle Übermittlung und Abschluss. Sie arbeitet mit dem abgezeichneten Zettel weiter.','Leiter des Stabes → S2 – Lage → Meldestelle'),
+  'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger'),
+  'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S3')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S3'])),},
+ 'Meldestelle-Ausgang-LtStb-mit-computer':{
   'transmit':('phone','Meldestelle','Bestätigten Ausgang übermitteln','Die Meldestelle übermittelt den bestätigten Ausgang über den von ihr ergänzten Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S4'])),},
- '07-stabspostfach-direkt-kommuniziert':{
+ 'Stabsstelle-Ausgang-Direkt-Email-computer':{
   'mail':('mail',('S6','Empfänger'),'E-Mail direkt übermitteln','Die E-Mail wurde versendet. Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.','S6 – Kommunikation → externer Empfänger'),
   'distribute':('distribute',('Meldestelle',('Leiter des Stabes',)),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes'])),},
+ # Themenfilm 15: durchgängige Stabsarbeit (Eingang digital, Auftrag, Verteilung, Lage, Aufgaben, ETB)
+ '15-stabsuebung':{
+  'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes sichtbar. Er öffnet sie an seinem Arbeitsplatz, ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes'),
+  'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an den Leiter des Stabes, S2, S3 und S4 aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
 }
 
 def _office(d,title):
@@ -445,6 +450,61 @@ def render_route(out,stem,name):
     cmd=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',str(target)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
         for i in range(DURATION*FPS):p.stdin.write(route_still(stem,name,i/FPS).tobytes())
+        p.stdin.close()
+        if p.wait()!=0:raise RuntimeError(target)
+    return target
+
+# Anfangsanimation je Video: die laut SKKM zuständige Stabsstelle am Computer, mit dem Sprechertext zur Zuständigkeit.
+# (Video -> (Rolle, Symbol, Titel, Sprechertext))
+INTRO={
+ '01-anmeldung':('S4','login','Anmeldung und Navigation','Jede Stabsfunktion meldet sich persönlich an und arbeitet nur in ihrer eigenen Rolle. Laut SKKM ist jedem Mitglied des Stabes ein Sachgebiet mit klarer Zuständigkeit zugewiesen. Benutzer und Rechte richtet der Administrator ein.'),
+ '02-einsatzstellen':('S3','map','Einsatzstellenübersicht','Laut SKKM führt S3 – Einsatz die Einsatzstellen und ihren Bearbeitungsstand. S2 – Lage stellt daraus das Lagebild dar, S1 – Personal führt die Stärkenübersicht der eingesetzten Kräfte. In ESAS bearbeitet standardmäßig S2 das Board; die Rechte kann der Administrator anpassen.'),
+ '03-abschnitte':('S3','map','Einsatzstellen und Abschnitte','Laut SKKM gliedert S3 – Einsatz den Einsatzraum in Abschnitte und Einsatzstellen. S2 – Lage übernimmt diese Gliederung in das Lagebild, S1 – Personal führt die Stärke je Abschnitt. Die Eingabe im Board erfolgt mit den eingestellten Rechten, standardmäßig durch S2.'),
+ '04-kraefte':('S1','truck','Fahrzeuge und Mannschaft','Laut SKKM führt S1 – Personal die Stärkenübersicht: welche Kräfte wo und mit welcher Tätigkeit eingesetzt sind. S3 – Einsatz disponiert die Kräfte zu den Einsatzstellen, S2 – Lage zeigt sie im Lagebild. Im Board arbeitet standardmäßig S2.'),
+ '05-meldestelle':('Meldestelle','digital','Meldestelle – eingehende Meldung','Laut ÖBFV-Behelf E-31 nimmt die Meldestelle alle eingehenden Meldungen entgegen, erfasst sie im Geschäftsbuch und leitet sie über den Leiter des Stabes an die zuständigen Sachgebiete weiter.'),
+ '06-scan':('Meldestelle','scan','Meldezettel scannen','Für eingescannte Meldezettel ist die Meldestelle zuständig. Sie liest die Zettel ein, prüft die erkannten Angaben gegen das Original und erfasst sie im Geschäftsbuch.'),
+ '07-sprache':('Meldestelle','mic','Spracheingabe','Für diktierte Texte ist die jeweils erfassende Stelle verantwortlich: bei Meldungen die Meldestelle, im Einsatztagebuch S3 – Einsatz. Sie prüft den erkannten Text vor dem Speichern.'),
+ '08-aufgaben':('S4','checklist','Aufgabenübersicht','Laut SKKM erteilen der Leiter des Stabes und S3 – Einsatz Aufträge. Jedes Sachgebiet führt seine Aufträge in der eigenen Aufgabenübersicht und meldet die Erledigung zurück. S3 kontrolliert die Durchführung.'),
+ '09-lagekarte':('S2','map','Karte und Einsatzposition','Laut SKKM führt S2 – Lage die Lagekarte und damit das gemeinsame Lagebild des Stabes. S2 prüft die Positionen der Einsatzstellen und hält die Karte aktuell.'),
+ '10-wetter-pegel':('S2','water','Wetterinformationen und Pegel','Laut SKKM beschafft S2 – Lage Wetter- und Pegelinformationen und beurteilt sie für das Lagebild. Die Dokumentation im Einsatztagebuch übernimmt S3 – Einsatz.'),
+ '11-protokolle':('S3','books','Geschäftsbuch und Einsatztagebuch','Laut ÖBFV-Behelf E-31 führt die Meldestelle das Geschäftsbuch und S3 – Einsatz das Einsatztagebuch. Das Recht zum Bearbeiten der Protokolle vergibt der Administrator.'),
+ '12-postfach':('S4','mail','E-Mail-Postfach','Jede Stabsstelle hat ein eigenes Postfach und ist für ihre E-Mails selbst verantwortlich. Laut SKKM sorgt S6 – Kommunikation für die Kommunikationsverbindungen und die Richtigkeit der Kontakte.'),
+ '13-dateiablage':('S3','folder','Dateiablage','Jede Stabsstelle kann in der Dateiablage Ordner anlegen und Dokumente ablegen. Sie ist für ihre eigenen Unterlagen und deren Freigabe verantwortlich.'),
+ '14-kontakte':('S6','phone','Kontakte','Laut SKKM ist S6 – Kommunikation für die Kommunikationsverbindungen des Stabes zuständig und pflegt die allgemeinen Kontakte. Die übrigen Stabsstellen nutzen sie für ihre Arbeit.'),
+ '15-stabsuebung':('LtStb','checklist','Durchgängige Stabsübung','Laut SKKM arbeiten Meldestelle, Leiter des Stabes und Sachgebiete im Führungsverfahren zusammen: Meldungen werden erfasst, kontrolliert und verteilt, Aufträge erteilt, das Lagebild geführt und alles im Einsatztagebuch dokumentiert.'),
+ 'Meldestelle-Eingang-LtStb-ohne-computer':('Meldestelle','paper','Meldestelle – Eingang Papier','Laut ÖBFV-Behelf E-31 erfasst die Meldestelle jede eingehende Meldung, legt sie dem Leiter des Stabes zur Kontrolle vor und verteilt sie danach an die zuständigen Sachgebiete.'),
+ 'Meldestelle-Eingang-LtStb-mit-computer':('Meldestelle','digital','Meldestelle – Eingang digital','Die Meldestelle erfasst eingehende Meldungen. Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach verteilt die Meldestelle die Ausdrucke.'),
+ 'Stabsstelle-Ausgang-LtStb-ohne-computer':('S2','paper','Stabsstelle – Ausgang Papier','Ein Ausgang entsteht immer bei einer Stabsstelle. Der Leiter des Stabes kontrolliert und zeichnet ab; die Meldestelle vervollständigt, übermittelt und verteilt.'),
+ 'Stabsstelle-Ausgang-LtStb-mit-computer':('S2','digital','Stabsstelle – Ausgang digital','Ein Ausgang entsteht immer bei einer Stabsstelle. Der Leiter des Stabes kontrolliert und bestätigt ihn; das betroffene Sachgebiet ergänzt nur er.'),
+ 'Meldestelle-Ausgang-LtStb-ohne-computer':('Meldestelle','paper','Meldestelle – Ausgang Papier','Für die Übermittlung eines abgezeichneten Ausgangs nach außen, seinen Abschluss und das Verteilen der Ausdrucke ist die Meldestelle zuständig.'),
+ 'Meldestelle-Ausgang-LtStb-mit-computer':('Meldestelle','digital','Meldestelle – Ausgang digital','Für die Übermittlung eines bestätigten Ausgangs, das Ergänzen des Kanals, den Abschluss und das Verteilen der Ausdrucke ist die Meldestelle zuständig.'),
+ 'Stabsstelle-Ausgang-Direkt-Email-computer':('S6','mail','Stabspostfach – direkt kommuniziert','Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren. Die Meldestelle schließt den so entstandenen Protokolleintrag ab und verteilt die Ausdrucke.'),
+}
+ROLE_LABEL={'S1':'S1 – Personal','S2':'S2 – Lage','S3':'S3 – Einsatz','S4':'S4 – Versorgung','S5':'S5 – Öffentlichkeitsarbeit','S6':'S6 – Kommunikation','LtStb':'Leiter des Stabes','Meldestelle':'Meldestelle'}
+
+def intro_frame(stem,t):
+    role,kind,title,_speech=INTRO[stem]
+    im=Image.new('RGB',(W,H),'#f5f6f3');d=ImageDraw.Draw(im)
+    d.rectangle((0,0,W,136),fill='#17364b')
+    text(d,(48,44),title,47,'#ffffff',True,'lm')
+    text(d,(48,99),'ESAS-HILFEVIDEO  ·  Zuständigkeit nach SKKM',27,'#badce6',False,'lm')
+    rect(d,(58,188,340,445),'#d4e6ec','#bed0d5',4,15)
+    d.rectangle((78,207,320,425),fill='#e8f4f6')
+    d.line((199,208,199,425),fill='#b2cdd8',width=7);d.line((78,316,320,316),fill='#b2cdd8',width=7)
+    d.rectangle((0,765,W,1080),fill='#dce4e8');d.rectangle((0,752,W,765),fill='#b8c8cf')
+    ground=905
+    desk(d,930,710,ROLE_LABEL.get(role,role),True,t>1.5)
+    staff(d,650,ground,role,t,seated=1,direction=1,reach=.7+.18*math.sin(t*7))
+    obj(d,1400,560,kind,1.1)
+    rect(d,(52,979,1868,1051),'#edf3f4',r=20)
+    text(d,(80,1015),'Zuständig: '+ROLE_LABEL.get(role,role),35,'#17364b',True,'lm')
+    return im
+
+def render_intro(out,stem):
+    target=out/f'{stem}-intro.mp4'
+    cmd=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',str(target)]
+    with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
+        for i in range(DURATION*FPS):p.stdin.write(intro_frame(stem,i/FPS).tobytes())
         p.stdin.close()
         if p.wait()!=0:raise RuntimeError(target)
     return target

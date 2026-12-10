@@ -154,9 +154,10 @@ def main():
         (target / "SHA256SUMS").write_text(sums, encoding="utf-8")
     def table(group):
         out = ["| Nr. | Titel | Zuständigkeit | Lernziel | Laufzeit | Datei | Prüfbericht |", "|---|---|---|---|---:|---|---|"]
-        for e, dur, name, rel in rows[group]:
+        for i, (e, dur, name, rel) in enumerate(rows[group], 1):
             sub = "" if group == "themen" else "meldewege/"
-            out.append(f"| {name[:2]} | {e['titel']} | {e['zustaendig']} | {e['lernziel']} | {mmss(dur)} | "
+            # Nr. aus der Katalogreihenfolge: Meldewege tragen sprechende Namen ohne Nummer.
+            out.append(f"| {i:02d} | {e['titel']} | {e['zustaendig']} | {e['lernziel']} | {mmss(dur)} | "
                        f"[{name}.mp4]({sub}{name}.mp4) · [VTT]({sub}{name}.vtt) | [Bericht](../pruefberichte/{name}.md) |")
         return out
     release_path.write_text(json.dumps(release, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")

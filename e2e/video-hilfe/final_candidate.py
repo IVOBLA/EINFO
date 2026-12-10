@@ -15,7 +15,7 @@ import re
 import subprocess
 import tempfile
 import wave
-from person_scenes import SCENES, ROUTES, DURATION as ANIMATION_DURATION, render as animation, render_route
+from person_scenes import SCENES, ROUTES, INTRO, DURATION as ANIMATION_DURATION, render as animation, render_route, render_intro
 
 FPS=15
 RATE=24000
@@ -49,11 +49,15 @@ def chunks(text):
     if part: result.append(part)
     return result
 
+LEAD_SILENCE=0.45
+
 def voice(text,model,folder):
     captions=[]; dest=folder/'spoken.wav';count=0
     phrases=sentences(text)
     with wave.open(str(dest),'wb') as audio:
         audio.setparams((1,2,RATE,0,'NONE','not compressed'))
+        # Stiller Vorlauf: Player und AAC-Grenzen schneiden sonst die ersten Silben ab.
+        lead=round(LEAD_SILENCE*RATE);audio.writeframes(b'\0\0'*lead);count+=lead
         for i,sentence in enumerate(phrases):
             raw=folder/f'raw-{i}.wav'; normalized=folder/f'normalized-{i}.wav'
             spoken=re.sub(r'\bSKKM\b','S K K M',sentence)
@@ -190,8 +194,12 @@ def visual_limit(source,start,length,spoken,meta):
         safe=freeze
     return min(length,max(2.5,spoken+0.65,safe+0.9,last_event+0.9))
 
+# Meldewege nach dem ersten Papierfilm (Meldestelle-Eingang-LtStb-ohne-computer): Wiederholungen kürzen.
+SHORTENED_ROUTES=('Meldestelle-Eingang-LtStb-mit-computer','Stabsstelle-Ausgang-LtStb-ohne-computer',
+    'Stabsstelle-Ausgang-LtStb-mit-computer','Meldestelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-mit-computer')
+
 def shorten_repetition(stem,text):
-    if not stem.startswith(('02-ms-','03-stabsstelle-','04-stabsstelle-','05-ms-','06-ms-')):
+    if stem not in SHORTENED_ROUTES:
         return text
     # The first paper film teaches the full list and status conventions.
     # Other examples retain the changed condition and actual UI evidence.
@@ -209,6 +217,8 @@ def animation_length(length,spoken,text,meta):
         return min(length,max(16.2,spoken+0.65))
     if mode=='phone':
         return min(length,max(8.5,spoken+0.65))
+    if mode=='intro':
+        return min(length,max(6.0,spoken+0.8))
     if mode=='distribute':
         # Das Austeilen endet nach etwa 15 s; danach keine stehende Restanimation.
         return min(length,max(15.2,spoken+0.65))
@@ -240,11 +250,6 @@ def encode(source,start,length,text,kind,model,folder,meta=None):
     actual=duration(out)
     return out,actual,caps,roles
 
-def animation_speech(spec, review=False):
-    """Sprechertext der abschließenden Themenanimation; Meldewege verwenden person_scenes.ROUTES."""
-    left,right,kind,action,result=spec
-    return ('Zur Kontrolle: '+result+'.') if review else ('Fiktive Stabsübung. '+action+'.')
-
 def route_scenes(stem,originals,make):
     """Meldewegfilm: Bedienszenen in Aufnahmereihenfolge; nach jeder mit after markierten
     Szene folgt genau die benannte Personenanimation. Keine Animation ohne Marker, keine doppelt."""
@@ -263,15 +268,14 @@ def route_scenes(stem,originals,make):
     if missing:raise ValueError(f'Animation ohne Bedienbezug in {stem}: {missing}')
     return out
 
-def ordered_scenes(stem,spec,originals,intro,closing):
-    """Themenfilm: Bedienung, danach eine abschließende themenbezogene Animation."""
-    last=(closing,0,ANIMATION_DURATION,animation_speech(spec,review=True),{},'animation')
-    if stem=='05-meldestelle':
-        last=(closing,0,ANIMATION_DURATION,'Der Leiter des Stabes kontrolliert die gespeicherte Meldung und Ergeht an. Er ergänzt oder korrigiert die zuständigen Sachgebiete, bevor die Meldung weiterbearbeitet wird.',{},'animation')
-    scenes=originals+[last]
-    names=' → '.join(role_name(r) for r in spec[:2])
-    return [(src,start,length,text,{**meta,'animationKind':spec[2],'animationRoles':names} if kind=='animation' else meta,kind)
-            for src,start,length,text,meta,kind in scenes]
+def intro_scene(stem,make):
+    role,kind,title,speech=INTRO[stem]
+    names={'S1':'S1 – Personal','S2':'S2 – Lage','S3':'S3 – Einsatz','S4':'S4 – Versorgung','S6':'S6 – Kommunikation','LtStb':'Leiter des Stabes'}
+    return (make(),0,ANIMATION_DURATION,speech,{'animationKind':kind,'animationMode':'intro','animationRoles':'Zuständig: '+names.get(role,role)},'animation')
+
+def ordered_scenes(stem,spec,originals,intro,closing=None):
+    """Themenfilm: Anfangsanimation mit der laut SKKM zuständigen Stelle, danach die Bedienung (keine Schlussanimation)."""
+    return [intro]+list(originals)
 
 def candidate(source,dest,model):
     stem=source.stem; spec=SCENES[stem]
@@ -280,10 +284,11 @@ def candidate(source,dest,model):
     result=dest/(stem+'.mp4');vtt=['WEBVTT',''];audit=[];offset=0
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp);parts=[]
+        intro=intro_scene(stem,lambda:render_intro(root,stem))
         if stem in ROUTES:
-            scenes=route_scenes(stem,scene_list(source),lambda name:render_route(root,stem,name))
+            scenes=[intro]+route_scenes(stem,scene_list(source),lambda name:render_route(root,stem,name))
         else:
-            scenes=ordered_scenes(stem,spec,scene_list(source),root/'unused-intro.mp4',animation(root,stem,spec,review=True))
+            scenes=ordered_scenes(stem,spec,scene_list(source),intro)
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
             if kind=='original':text=shorten_repetition(stem,text)
             part,seconds,caps,roles=encode(src,start,length,text,kind,model,root/str(i),meta);parts.append(part)

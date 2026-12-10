@@ -33,6 +33,8 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      # Serverzeit wie im Stab (Wien): Vermerke wie „Durch S2 direkt kommuniziert 10.12.2026 15:57“ nutzen die Ortszeit des Servers.
+      TZ: Europe/Vienna
       E2E_CI_CONTACTS_DB: "1"
       E2E_CORE_SQL: "1"
       E2E_PERF_FIXTURE: "0"
