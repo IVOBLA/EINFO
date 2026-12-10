@@ -6,6 +6,8 @@ service receives the exercise content. All source video timestamps are preserved
 """
 import argparse
 import hashlib
+from io import BytesIO
+from PIL import Image, ImageStat
 import json
 import math
 from pathlib import Path
@@ -96,13 +98,23 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         lines.append(f'Dialogue: 0,{ass_stamp(a)},{ass_stamp(b)},Caption,,0,0,0,,{txt}')
     path.write_text(header+'\n'.join(lines)+'\n')
 
+def first_visible_ui(source):
+    # Older chapter-15 workprints include a blank browser before the form opens.
+    # Inspect the actual UI area, not the surrounding dark caption strip.
+    for i in range(25):
+        t=i/10
+        raw=subprocess.check_output(['ffmpeg','-v','error','-ss',str(t),'-i',str(source),'-frames:v','1','-vf','crop=1728:972:96:0,scale=160:90','-f','image2pipe','-vcodec','png','-'])
+        if raw and ImageStat.Stat(Image.open(BytesIO(raw)).convert('L')).stddev[0]>3:
+            return t
+    raise ValueError(f'Kein sichtbarer Start der Übungsaufnahme: {source}')
+
 def scene_list(source):
     meta=source.with_suffix('.scenes.json')
     data=json.loads(meta.read_text()); total=duration(source)
     if not data:raise ValueError(f'Keine Szenendaten: {source}')
     scenes=[]
     for i,c in enumerate(data):
-        start=float(c.get('captureStart', 0 if i == 0 and source.stem == '15-stabsuebung' else c.get('startMs',c.get('start',-1))))/1000
+        start=float(c.get('captureStart', first_visible_ui(source)*1000 if i == 0 and source.stem == '15-stabsuebung' and 'captureStart' not in c else c.get('startMs',c.get('start',-1))))/1000
         end=float(c.get('endMs',c.get('sceneEnd',-1)))/1000
         if i+1<len(data):
             following=data[i+1]; next_start=float(following.get('captureStart',following.get('startMs',following.get('start',-1))))/1000
