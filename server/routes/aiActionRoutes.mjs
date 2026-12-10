@@ -1,6 +1,8 @@
 import express from "express";
+import {randomUUID} from "node:crypto";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {actorOf,expectedScope,scopeOf,scopeHeader} from "./operationalHttp.mjs";
+import {aiGeoKnowledge} from "../services/aiGeoKnowledge.mjs";
 import {createAiActionRepository} from "../services/aiActionRepository.mjs";
 import {createAiFeedbackRepository} from "../services/aiFeedbackRepository.mjs";
 import {createAiMemoryRepository} from "../services/aiMemoryRepository.mjs";
@@ -37,7 +39,7 @@ async function planWithModel({question,actions,catalog}){
   return response.json();
 }
 export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitted,getDefaultDueMinutes,
-  store=createConfigModuleStore("aiActions"),loadRoles=configRoles.get,isUnlocked=User_isUnlocked,plan=planWithModel,memory=createAiMemoryRepository({transaction:coreTransaction}),feedback=createAiFeedbackRepository({transaction:coreTransaction}),learningStore=createConfigModuleStore("aiMemoryLearning")}){
+  store=createConfigModuleStore("aiActions"),loadRoles=configRoles.get,isUnlocked=User_isUnlocked,plan=planWithModel,memory=createAiMemoryRepository({transaction:coreTransaction}),feedback=createAiFeedbackRepository({transaction:coreTransaction}),learningStore=createConfigModuleStore("aiMemoryLearning"),geo=aiGeoKnowledge}){
   const router=protectAsyncHandlers(express.Router());
   const selected=(req,actor)=>{
     const role=String(req.query.role??req.body?.role??"").trim().toUpperCase();
@@ -50,7 +52,7 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     const apps=roleApps(roles.find(r=>roleKey(r)===role)||{});
     return policy.enabled===true?AI_ACTIONS.filter(a=>Object.hasOwn(policy.roles??{},role)&&
       Array.isArray(policy.roles[role])&&policy.roles[role].includes(a)&&
-      (a.startsWith("board.")?apps.einsatzboard==="edit":a.startsWith("memory.")?["view","edit"].includes(apps.aufgabenboard):a.startsWith("protocol.")?apps.protokoll==="edit":a.startsWith("etb.")?apps.protokolle==="edit":apps.aufgabenboard==="edit")):[];
+      (a.startsWith("board.")?apps.einsatzboard==="edit":(a.startsWith("memory.")||a.startsWith("geo."))?["view","edit"].includes(apps.aufgabenboard):a.startsWith("protocol.")?apps.protokoll==="edit":a.startsWith("etb.")?apps.protokolle==="edit":apps.aufgabenboard==="edit")):[];
   }
   const authorize=async({action,parameters,role})=>{
     if(!isUnlocked())throw fail("MASTER_LOCKED",423);
@@ -58,7 +60,7 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     if(action==="memory.store"&&parameters.scope==="system"&&role!=="ADMIN")throw fail("Systemwissen ist Administratoren vorbehalten",403);
     if(parameters?.typ&&!(await configCatalogs.incidentTypes()).includes(parameters.typ))throw fail("Einsatztyp nicht in den Stammdaten vorhanden");
   };
-  const commands=createAiActionCommands({domain,authorize,getDefaultDueMinutes});
+  const commands=createAiActionCommands({domain,authorize,getDefaultDueMinutes,geo});
   router.get("/admin/ai-actions",requireAuth,requireAdmin,async(_req,res)=>{
     const [policy,roles]=await Promise.all([store.get(),loadRoles()]);
     res.json({policy,roles:roles.map(r=>({id:roleKey(r),label:r.label??r.id})),actions:AI_ACTIONS});
@@ -91,6 +93,25 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     if(!await feedback.remove({scenarioId,suggestionId,actorId,adminId:actor.id}))throw fail("Bewertung nicht gefunden",404);
     res.json({ok:true});
   });
+  router.get("/admin/ai-geo",requireAuth,requireAdmin,async(req,res)=>{
+    adminActor(req);res.json({entries:await geo.list({query:String(req.query.q??""),limit:100,includeExpired:true})});
+  });
+  router.get("/admin/ai-geo/:id/history",requireAuth,requireAdmin,async(req,res)=>{
+    adminActor(req);validateAiAction({action:"geo.forget",parameters:{id:req.params.id}});
+    res.json({history:await geo.history(req.params.id)});
+  });
+  const geoWrite=async(req,res,action,targetId=null)=>{
+    const actor=adminActor(req),role="ADMIN",requestId=randomUUID();
+    const {revision,verified,forget,...parameters}=req.body??{};
+    if(targetId&&(!Number.isSafeInteger(revision)||revision<0||typeof forget!=="boolean"))throw fail("Geo-Wissensrevision ungültig");
+    if(verified!==undefined&&typeof verified!=="boolean")throw fail("Verifizierung ungültig");
+    const value=validateAiAction({action,parameters:targetId?{id:targetId,...parameters}:parameters});
+    const {id,...payload}=value.parameters;
+    if(verified!==undefined&&action!=="geo.forget")payload.verified=verified;
+    res.json(await geo.apply({requestId,action,targetId,actor,role,parameters:payload,revision}));
+  };
+  router.post("/admin/ai-geo",requireAuth,requireAdmin,(req,res)=>geoWrite(req,res,"geo.store"));
+  router.put("/admin/ai-geo/:id",requireAuth,requireAdmin,(req,res)=>geoWrite(req,res,req.body?.forget===true?"geo.forget":"geo.correct",req.params.id));
   router.get("/admin/ai-memory",requireAuth,requireAdmin,async(req,res)=>{
     const actor=adminActor(req);
     const [entries,roles,users]=await Promise.all([memory.adminList({actor,kind:req.query.kind||null,query:String(req.query.q??"")}),
@@ -152,6 +173,11 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     },{readOnly:true});
     if(actions.some(a=>a.startsWith("memory.")))catalog.knowledge=(await memory.list({scope,actor,role,query:question,limit:30}))
       .map(({id,scope_kind,subject,content})=>({id,scope:scope_kind,subject,content}));
+    if(actions.some(a=>a.startsWith("geo."))){
+      const [knowledge,places]=await Promise.all([geo.list({query:question,editableBy:actor.id,role,limit:30}),geo.placeCandidates(question).catch(()=>[])]);
+      catalog.geoKnowledge=knowledge.map(({id,subject,content,address,lat,lon})=>({id,subject,content,address,latitude:lat,longitude:lon}));
+      catalog.geoPlaces=places.map(({name,address_full,lat,lon})=>({name,address:address_full,latitude:lat,longitude:lon}));
+    }
     const result=await plan({question:question.trim(),actions,catalog});
     if(result?.action===null)return res.json({proposal:null,message:"Keine eindeutige oder freigegebene Änderung erkannt. Bitte Anweisung präzisieren."});
     if(!actions.includes(result?.action))throw fail("KI-Aktion nicht freigegeben",403);

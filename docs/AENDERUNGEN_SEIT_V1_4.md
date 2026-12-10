@@ -107,3 +107,6 @@ Core v27 speichert Bewertungen und Korrekturen dauerhaft im KI-Gedächtnis. Conf
 
 ### 10.12.2026 – KI-Aktionen für Meldestelle und Einsatztagebuch
 Meldungen und ETB-Einträge können bei entsprechender Freigabe vorbereitet und ausdrücklich bestätigt werden. Die Aktionshistorie im Adminpanel zeigt abgeschlossene Vorschläge.
+
+### 10.12.2026 – Geografisches KI-Gedächtnis
+Geo v3 speichert bestätigte lokale Ortsinformationen getrennt von Importdaten, mit kontrollierten Funktionen, räumlicher Filterung und nachvollziehbarer Änderungshistorie. Verwaltung und Chat-Aktionen ermöglichen Speicherung, Korrektur und Vergessen.

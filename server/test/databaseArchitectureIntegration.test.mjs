@@ -721,7 +721,24 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(c.query("SELECT * FROM public.module_settings"),{code:"42501"});
       await assert.rejects(c.query("SELECT * FROM public.encrypted_module_secrets"),{code:"42501"});
     });
+    const {createAiGeoKnowledge}=await import("../services/aiGeoKnowledge.mjs");
+    const geoKnowledge=createAiGeoKnowledge({withClient:registry.withGeoDbClient});
+    const geoRequest=randomUUID(),geoActor={id:"ci-geo-user",roles:["S3"]};
+    const geoArgs={requestId:geoRequest,action:"geo.store",actor:geoActor,role:"S3",parameters:{subject:"CI Geo Wissen",content:"CI",latitude:46.5,longitude:14.2}};
+    const geoStored=await geoKnowledge.apply(geoArgs);
+    assert.equal(geoStored.knowledge.id,geoRequest);
+    assert.equal((await geoKnowledge.apply(geoArgs)).knowledge.id,geoRequest);
+    assert.ok((await geoKnowledge.list({bbox:[14,46,15,47]})).some(x=>x.id===geoRequest));
+    assert.ok(!(await geoKnowledge.list({bbox:[10,40,11,41]})).some(x=>x.id===geoRequest));
+    await assert.rejects(geoKnowledge.apply({...geoArgs,requestId:randomUUID()}),{status:409});
+    await assert.rejects(geoKnowledge.apply({requestId:randomUUID(),action:"geo.correct",targetId:geoRequest,actor:{id:"other"},role:"S3",parameters:{content:"x"},revision:0}),{status:409});
+    const changedGeo=await geoKnowledge.apply({requestId:randomUUID(),action:"geo.correct",targetId:geoRequest,actor:geoActor,role:"S3",parameters:{content:"Korrigiert"},revision:0});
+    assert.equal(changedGeo.knowledge.revision,1);
+    assert.equal((await geoKnowledge.history(geoRequest)).length,2);
     await chatbot.withGeoDbClient(async c=>{
+      assert.ok((await c.query("SELECT id FROM einfo_local.ai_knowledge WHERE id=$1",[geoRequest])).rowCount===1);
+      await assert.rejects(c.query("UPDATE einfo_local.ai_knowledge SET content='unzulässig'"),{code:"42501"});
+      await assert.rejects(c.query("SELECT einfo_local.write_ai_knowledge($1,$2,$3,$4,$5,$6::jsonb,$7)",[randomUUID(),"geo.forget",geoRequest,geoActor.id,"S3","{}",1]),{code:"42501"});
       assert.equal(await count(c,"einfo_local.web_places"),0);
       await assert.rejects(c.query("INSERT INTO einfo_local.web_places(street,lat,lon,geom) VALUES('CI',46,14,public.ST_SetSRID(public.ST_MakePoint(14,46),4326))"),{code:"42501"});
       const args=["CI","CI-Straße","1","9560","CI","CI-Straße 1",null,46.5,14.2,"manual",null,null,"CI"];

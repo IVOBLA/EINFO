@@ -531,7 +531,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
         {proposal&&<>
           <h5 className="font-semibold">{AI_ACTION_LABELS[proposal.action]??proposal.action}</h5>
           {proposal.before&&<p>Betroffen: {proposal.before.subject??proposal.before.content??proposal.before.title??proposal.parameters.id}</p>}
-          {proposal.action.startsWith("memory.")&&proposal.before&&<p className="mt-1 whitespace-pre-wrap">Bisher: {proposal.before.content}</p>}
+          {(proposal.action.startsWith("memory.")||proposal.action.startsWith("geo."))&&proposal.before&&<p className="mt-1 whitespace-pre-wrap">Bisher: {proposal.before.content}</p>}
 
           <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
             {Object.entries(proposal.parameters).filter(([key])=>key!=="id").map(([key,value])=><React.Fragment key={key}>

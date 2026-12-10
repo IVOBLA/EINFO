@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 516 |
-| davon mit Hoverhelp | 516 (100 %) |
-| Hilfetexte (Controls) | 523 |
-| Panels mit ausführlicher Hilfe | 64 |
+| Bedienelemente im Adminpanel | 530 |
+| davon mit Hoverhelp | 530 (100 %) |
+| Hilfetexte (Controls) | 537 |
+| Panels mit ausführlicher Hilfe | 65 |
 
 ## Panels
 
@@ -44,6 +44,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `chatbot` | Chatbot & Worker | 5 |
 | `chatbot-behavior` | KI-Kontextparameter | 11 |
 | `worker` | Worker-Intervall | 1 |
+| `ai-geo-memory` | Geografisches KI-Gedächtnis | 14 |
 | `ai-feedback` | Lernen aus Rückmeldungen | 5 |
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 3 |
@@ -334,6 +335,20 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/AiFeedbackAdminPanel.jsx | select | `ai-feedback.role` |
 | components/AiFeedbackAdminPanel.jsx | button:button | `ai-feedback.search` |
 | components/AiFeedbackAdminPanel.jsx | button:button | `ai-feedback.remove` |
+| components/AiGeoMemoryAdminPanel.jsx | input | `ai-geo-memory.query` |
+| components/AiGeoMemoryAdminPanel.jsx | button:button | `ai-geo-memory.search` |
+| components/AiGeoMemoryAdminPanel.jsx | button:button | `ai-geo-memory.new` |
+| components/AiGeoMemoryAdminPanel.jsx | button:button | `ai-geo-memory.select` |
+| components/AiGeoMemoryAdminPanel.jsx | input | `ai-geo-memory.subject` |
+| components/AiGeoMemoryAdminPanel.jsx | textarea | `ai-geo-memory.content` |
+| components/AiGeoMemoryAdminPanel.jsx | input | `ai-geo-memory.address` |
+| components/AiGeoMemoryAdminPanel.jsx | input:number | `ai-geo-memory.latitude` |
+| components/AiGeoMemoryAdminPanel.jsx | input:number | `ai-geo-memory.longitude` |
+| components/AiGeoMemoryAdminPanel.jsx | input:date | `ai-geo-memory.until` |
+| components/AiGeoMemoryAdminPanel.jsx | input:checkbox | `ai-geo-memory.verified` |
+| components/AiGeoMemoryAdminPanel.jsx | button:button | `ai-geo-memory.save` |
+| components/AiGeoMemoryAdminPanel.jsx | button:button | `ai-geo-memory.forget` |
+| components/AiGeoMemoryAdminPanel.jsx | button:button | `ai-geo-memory.history` |
 | components/ConfigCatalogAdminPanel.jsx | input | dynamisch: `({id:"catalog.unitId",label:"catalog.unitLabel",ort:"catalog.unitOrt",mannschaft:"catalog.unitCrew"})[field]` |
 | components/ConfigCatalogAdminPanel.jsx | input | `catalog.name` |
 | components/ConfigCatalogAdminPanel.jsx | input:number | dynamisch: `field==="lat"?"catalog.lat":"catalog.lon"` |

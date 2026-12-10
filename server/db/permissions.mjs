@@ -85,10 +85,11 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
   if (role==="geo" && chatbot) {
     await client.query(`REVOKE INSERT, UPDATE, DELETE ON TABLE einfo_local.web_places FROM ${target};
       REVOKE USAGE ON SEQUENCE einfo_local.web_places_id_seq FROM ${target};
-      GRANT SELECT ON TABLE einfo_local.web_places TO ${target};
+      GRANT SELECT ON TABLE einfo_local.web_places, einfo_local.ai_knowledge TO ${target};
       GRANT EXECUTE ON FUNCTION einfo_local.confirm_web_place(text,text,text,text,text,text,text,double precision,double precision,text,text,text,text) TO ${target}`);
     return;
   }
+  if(role==="geo")await client.query(`GRANT SELECT ON einfo_local.ai_knowledge, einfo_local.ai_knowledge_receipts TO ${target}; GRANT EXECUTE ON FUNCTION einfo_local.write_ai_knowledge(uuid,text,uuid,text,text,jsonb,integer) TO ${target}`);
   if(role==="core")await client.query(`GRANT USAGE ON SCHEMA ai_memory TO ${target};
     GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
     public.reset_archived_operational_workspace(text,uuid,text,text,text,uuid,text,text,text,text,bigint,jsonb,text,uuid),

@@ -1,4 +1,5 @@
 import {createConfigModuleStore} from "../services/configModuleStore.mjs";
+import {aiGeoKnowledge,geoMemoryContext} from "../services/aiGeoKnowledge.mjs";
 import {readAiMemoryContext} from "../services/aiMemoryContext.mjs";
 import {readAiRegionalContext} from "../services/aiRegionalContext.mjs";
 import express from "express";
@@ -27,10 +28,14 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     const context=await readAiRegionalContext(state,{scopeOnly:req.query.scopeOnly==="true"});
     const scope=scopeOf(state);
     const revision=read?await read.aiMemory.sharedRevision({scope}):null;
-    return {...context,key:JSON.stringify([context.key,revision])};
+    const geographicRevision=await aiGeoKnowledge.revision(context.bbox).catch(()=>null);
+    return {...context,key:JSON.stringify([context.key,revision,geographicRevision])};
   },{allowEmpty:true}));
-  router.get("/internal/chatbot-memory",worker,operationalRead(domain,(read,state,req)=>
-    readAiMemoryContext({state,query:String(req.query.q??"").slice(0,1000),sharedOnly:true,...(read?{repository:read.aiMemory}:{})}),{allowEmpty:true}));
+  router.get("/internal/chatbot-memory",worker,operationalRead(domain,async(read,state,req)=>{
+    const query=String(req.query.q??"").slice(0,1000);
+    const [knowledge,area]=await Promise.all([readAiMemoryContext({state,query,sharedOnly:true,...(read?{repository:read.aiMemory}:{})}),readAiRegionalContext(state,{scopeOnly:true})]);
+    return [...knowledge,...await geoMemoryContext(area.bbox,query)];
+  },{allowEmpty:true}));
   router.get("/internal/chatbot-feedback",worker,operationalRead(domain,async(read,state)=>{
     const policy=await createConfigModuleStore("aiMemoryLearning").get();
     return {scope:scopeOf(state),learning:policy.enabled===true,rows:read?await read.aiFeedback.forAnalysis({scope:scopeOf(state),eventType:state.event_type,learning:policy.enabled===true}):[]};

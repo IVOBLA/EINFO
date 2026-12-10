@@ -402,6 +402,17 @@ const P = {
     sicherheit: "Keine.",
     sicherheit: "Sehr kurze Intervalle erhöhen die Serverlast und können andere Dienste (Whisper, KI-Analyse) verlangsamen.",
   },
+  "ai-geo-memory": {
+    title:"Geografisches KI-Gedächtnis",zweck:"Bestätigte lokale Ortsinformationen verwalten.",
+    funktion:"Informationen, Adressen und WGS84-Koordinaten in lokalen Geo-Tabellen speichern, korrigieren, verifizieren und vergessen; amtliche Daten bleiben unverändert.",
+    voraussetzungen:"Administratorrechte, entsperrter Master, erreichbare Geo-Datenbank und gültige Koordinaten.",
+    einrichtung:"Thema, bestätigte Information, Adresse und Koordinaten eingeben; bei Bedarf Gültigkeit und fachliche Verifizierung setzen.",
+    auswirkungen:"Passende Informationen werden räumlich eingeschränkt für KI-Lageanalysen verwendet; die Änderungshistorie bleibt erhalten.",
+    betrieb:"Die dauerhaften Daten bleiben bei Initialsetup erhalten und sind Teil der manuellen vollständigen Geo-Sicherung.",
+    empfehlungen:"Koordinaten vor dem Speichern prüfen und keine unbestätigten Vermutungen als Fakten eintragen.",
+    fehler:"Bei widersprüchlichem Thema oder ungültiger Position den vorhandenen Eintrag auswählen und korrigieren.",
+    sicherheit:"Nur freigegebene, kontrollierte Datenbankfunktionen verändern lokale Geo-Einträge; amtliche Tabellen werden nicht verändert."
+  },
   "ai-feedback": {
     title: "Lernen aus Rückmeldungen",
     zweck: "Fachliche Rückmeldungen zu KI-Handlungsvorschlägen speichern und bei ähnlichen Einsätzen berücksichtigen.",

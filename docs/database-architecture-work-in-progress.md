@@ -923,3 +923,6 @@ Core v18 ist erforderlich; Config v30 und Geo v1 bleiben unverändert.
 
 ### KI-Rückmeldungen (Core v27 / Config v40)
 `ai_memory.feedback` bleibt beim Initialsetup erhalten und wird im Core-Dump gesichert. Der Worker greift ausschließlich über den authentifizierten Hauptserver zu. Historische Erfahrungen werden nur bei aktivierter Config-Freigabe, übereinstimmendem Einsatztyp und innerhalb von 180 Tagen bereitgestellt.
+
+### Geo-KI-Wissen (Geo v3)
+`einfo_local.ai_knowledge` und `einfo_local.ai_knowledge_receipts` enthalten lokale, bestätigte Ortsinformationen. Die Hauptserver-Rolle besitzt SELECT und ausschließlich eine feste Schreibfunktion, der Chatbot SELECT auf die Einträge und weiterhin die bestehende kontrollierte Web-Orte-Funktion. Keine Änderungen im Importschema. Geo und Core sind getrennte Transaktionen; bei einer bestätigten Chat-Aktion wird der Geo-Beleg atomar mit der Änderung geschrieben und bei einer Wiederholung mit derselben Vorschlags-ID wiederverwendet. Ein vollständiger manueller Geo-Dump sichert beide Tabellen.

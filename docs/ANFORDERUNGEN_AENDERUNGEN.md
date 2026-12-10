@@ -458,3 +458,7 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 ### 10.12.2026 – Meldestellen- und ETB-Aktionen
 - Wiederverwendung bestehender Intake- und ETB-Services innerhalb der Core-Aktionstransaktion; rollenabhängige Sperren für Folgeaufgaben; keine automatische Doppelbestätigung.
 - Admin-Aktionshistorie mit abgeschlossenen Bestätigungen und Verwerfungen.
+
+### 10.12.2026 – Geografisches KI-Gedächtnis
+- Geo v3: lokale Ortsinformationen und unveränderliche Aktionsbelege; kontrollierte Schreibfunktionen und räumliche Filterung.
+- Separate Geo-Verwaltung, lokale Korrekturen, Verifizierung, Ablauf, Historie. Vollständige manuelle Geo-Sicherung erforderlich.

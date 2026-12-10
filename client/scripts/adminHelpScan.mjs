@@ -23,6 +23,7 @@ export const ADMIN_FILES = [
   "src/components/AiActionsAdminPanel.jsx",
   "src/components/AiMemoryAdminPanel.jsx",
   "src/components/AiFeedbackAdminPanel.jsx",
+  "src/components/AiGeoMemoryAdminPanel.jsx",
   "src/components/ConfigCatalogAdminPanel.jsx",
   "src/components/EtbRulesAdminPanel.jsx",
   "src/components/ExperimentalScenarioAdminPanel.jsx",

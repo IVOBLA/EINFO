@@ -39,6 +39,9 @@ const definitions=Object.freeze({
   "task.status":{required:["id","status"],fields:{id,status}},
   "protocol.create":{required:["datum","zeit","direction","messageType","sender","content"],fields:{datum:v=>string(v,10),zeit:v=>string(v,8),direction:choice("ein","aus","intern"),messageType:choice("Info","Lage","Auftrag"),sender:nonempty,content:v=>string(v)&&!!v.trim(),channel:v=>string(v,100),recipients:rolesList,notes:string}},
   "etb.create":{required:["direction","information"],fields:{direction:choice("ein","aus","intern"),information:v=>string(v)&&!!v.trim(),address:v=>string(v,1000),notes:string,eventTime:date,gz:positive,incidentId:id}},
+  "geo.store":{required:["subject","content","latitude","longitude"],fields:{subject:nonempty,content:v=>string(v)&&!!v.trim(),address:v=>string(v,1000),latitude:lat,longitude:lon,validUntil:date}},
+  "geo.correct":{required:["id"],fields:{id,content:v=>string(v)&&!!v.trim(),address:v=>string(v,1000),latitude:lat,longitude:lon,validUntil:date}},
+  "geo.forget":{required:["id"],fields:{id}},
   "memory.store":{required:["scope","subject","content"],fields:{scope:choice("user","role","incident","system"),subject:nonempty,content:v=>string(v)&&!!v.trim(),validUntil:date}},
   "memory.correct":{required:["id","content"],fields:{id,content:v=>string(v)&&!!v.trim(),validUntil:date}},
   "memory.forget":{required:["id"],fields:{id}},
@@ -51,14 +54,14 @@ export function validateAiAction(value){
   const params=value.parameters;
   if(required.some(key=>!Object.hasOwn(params,key))||
     Object.entries(params).some(([key,val])=>!Object.hasOwn(fields,key)||!fields[key](val))||
-    (["board.edit","task.edit"].includes(value.action)&&Object.keys(params).length<2)||
+    (["board.edit","task.edit","geo.correct"].includes(value.action)&&Object.keys(params).length<2)||
     (Object.hasOwn(params,"latitude")!==Object.hasOwn(params,"longitude")))
     throw fail("Parameter der KI-Aktion ungültig");
   return {action:value.action,parameters:JSON.parse(JSON.stringify(params))};
 }
 // Permission is injected by the authenticated main-server route; this module
 // has no model or network access. The caller supplies verified role/actor/scope.
-export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,now=()=>Date.now()}){
+export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,geo,now=()=>Date.now()}){
   const assertRole=(actor,role)=>{if(!actor.roles?.includes(role))throw fail("Keine Berechtigung für diese Rolle",403);};
   const guarded=async({scope,actor,role,extraRoles=[]},fn)=>{
     assertRole(actor,role);
@@ -89,6 +92,9 @@ export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,no
         const row=await tx.tasks.get({roleId:role,taskId:p.id});
         revision=row.revision;
         before=await tx.tasks.item({roleId:role,taskId:p.id});
+      }
+      if(p.id&&value.action.startsWith("geo.")){
+        before=await geo.get({id:p.id,actor,role});revision=before.revision;
       }
       if(p.id&&value.action.startsWith("memory.")){
         before=await tx.aiMemory.get({id:p.id,actor,role});
@@ -158,6 +164,7 @@ export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,no
           break;
         }
         case "etb.create":result=await tx.etb.add({body:{...payload,scenarioId:scope.id,requestId:proposalId},user:{id:actor.id,displayName:actor.label,username:actor.username,role,roles:actor.roles}});break;
+        case "geo.store":case "geo.correct":case "geo.forget":result=await geo.apply({requestId:proposalId,action,targetId,actor,role,parameters:payload,revision:p.revision});break;
         case "memory.store":result=await tx.aiMemory.create({actor,role,parameters:payload});break;
         case "memory.correct":
         case "memory.forget":result=await tx.aiMemory.revise({actor,role,id:targetId,parameters:payload,expectedRevision:p.revision,forget:action==="memory.forget"});break;

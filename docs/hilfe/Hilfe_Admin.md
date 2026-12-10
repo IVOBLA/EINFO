@@ -35,7 +35,7 @@ Datenbanken Core, Config und Geo).
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
-| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
+| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
 | 🎨 Darstellung | Farben & Wasserzeichen |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
@@ -1025,7 +1025,7 @@ Bedienelemente:
 
 ## KI & Chatbot
 
-Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
+Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
 
 ### Chatbot & Worker
 
@@ -1177,6 +1177,45 @@ Bedienelemente:
 | Wissen speichern | Speichert die Änderung direkt, mit neuer Revision und Historie. Keine operative Aktion. | – |
 | Wissen vergessen | Entfernt den Eintrag nach Bestätigung aus zukünftigen KI-Kontexten; die Änderungshistorie bleibt erhalten. | – |
 | Änderungshistorie | Zeigt die gespeicherten Inhalte und den Akteur je Revision. Nur für Administratoren. | – |
+
+### Geografisches KI-Gedächtnis
+
+**Zweck:** Bestätigte lokale Ortsinformationen verwalten.
+
+**Funktionsweise:** Informationen, Adressen und WGS84-Koordinaten in lokalen Geo-Tabellen speichern, korrigieren, verifizieren und vergessen; amtliche Daten bleiben unverändert.
+
+**Voraussetzungen:** Administratorrechte, entsperrter Master, erreichbare Geo-Datenbank und gültige Koordinaten.
+
+**Einrichtung:** Thema, bestätigte Information, Adresse und Koordinaten eingeben; bei Bedarf Gültigkeit und fachliche Verifizierung setzen.
+
+**Auswirkungen:** Passende Informationen werden räumlich eingeschränkt für KI-Lageanalysen verwendet; die Änderungshistorie bleibt erhalten.
+
+**Betriebsabhängigkeiten:** Die dauerhaften Daten bleiben bei Initialsetup erhalten und sind Teil der manuellen vollständigen Geo-Sicherung.
+
+**Empfehlungen:** Koordinaten vor dem Speichern prüfen und keine unbestätigten Vermutungen als Fakten eintragen.
+
+**Fehlerbehebung:** Bei widersprüchlichem Thema oder ungültiger Position den vorhandenen Eintrag auswählen und korrigieren.
+
+**Sicherheit:** Nur freigegebene, kontrollierte Datenbankfunktionen verändern lokale Geo-Einträge; amtliche Tabellen werden nicht verändert.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Suchtext | Durchsucht Thema, Information und Adresse geografischer Wissenseinträge. | – |
+| Geo-Wissen suchen | Lädt die geografischen Wissenseinträge passend zum Suchtext. | – |
+| Neuer Geo-Eintrag | Leert das Formular für einen neuen Eintrag, ohne bestehende Daten zu verändern. | – |
+| Geo-Eintrag auswählen | Öffnet den gewählten Eintrag mit Adresse, Koordinaten, Gültigkeit und Verifizierungsstatus. | – |
+| Thema | Bezeichnet den Ort oder die Information eindeutig, maximal 300 Zeichen. | – |
+| Information | Bestätigte Information zum Ort, maximal 4000 Zeichen; keine KI-Vermutungen übernehmen. | – |
+| Adresse | Optionale lokale Anschrift oder Ortsbezeichnung; amtliche Daten bleiben unverändert. | – |
+| Breitengrad | WGS84-Breitengrad zwischen -90 und 90 Grad, zusammen mit dem Längengrad. | – |
+| Längengrad | WGS84-Längengrad zwischen -180 und 180 Grad, zusammen mit dem Breitengrad. | – |
+| Gültig bis | Optionales Ablaufdatum; danach nicht mehr in KI-Analysen verwenden. | – |
+| Fachlich verifiziert | Nur nach fachlicher Prüfung aktivieren; keine automatische Verifizierung. | – |
+| Geo-Wissen speichern | Speichert die Änderung in der lokalen Geo-Datenbank mit unveränderlicher Revision. | – |
+| Geo-Wissen vergessen | Entfernt den Eintrag nach Bestätigung aus künftigen Kontexten; Historie bleibt erhalten. | – |
+| Geo-Historie laden | Zeigt die gespeicherten Änderungen mit Zeitpunkt, Akteur und Inhalt. | – |
 
 ### Lernen aus Rückmeldungen
 

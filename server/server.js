@@ -671,7 +671,7 @@ async function proxyChatbotRequest(req, res) {
         try {
           const role=String(bodyData.role??"").toUpperCase(),actor=actorOf(req);
           if(process.env.EINFO_INTERNAL_SERVICE_TOKEN){
-            bodyData.curatedMemory=await readAiMemoryContext({state:await operationalDomain.lifecycle.read(),actor,role,query:bodyData.question});
+            bodyData.curatedMemory=await readAiMemoryContext({state:await operationalDomain.lifecycle.read(),actor,role,query:bodyData.question,includeGeo:true});
             fetchOptions.headers["X-EINFO-Service-Token"]=process.env.EINFO_INTERNAL_SERVICE_TOKEN;
           }
         } catch(error) {console.warn("[AI knowledge]",error.message);}

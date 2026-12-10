@@ -18,7 +18,7 @@ SELECT count(*) = 1
 FROM einfo_meta.database_identity
 WHERE singleton AND current_database()='einfo_geo'
   AND current_user='einfo_geo_importer' AND logical_role='geo'
-  AND architecture_version=1 AND schema_version=2
+  AND architecture_version=1 AND schema_version=3
   AND installation_id=:'expected'::uuid;
 SQL
   ) || { echo "FEHLER: Geo-Datenbankidentität konnte nicht geprüft werden." >&2; return 1; }

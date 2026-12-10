@@ -13,6 +13,7 @@ task.edit: id und explizit verlangte Felder von task.create außer status.
 task.status: id, status.
 protocol.create: datum (YYYY-MM-DD), zeit (HH:mm, Wien), direction (ein/aus/intern), messageType (Info/Lage/Auftrag), sender, content, channel, recipients (Liste von Rollen-IDs), notes; keine empfundenen oder erfundenen Meldungen.
 etb.create: direction (ein/aus/intern), information, address (bei ein/aus), notes, eventTime (ISO mit Zeitzone), gz, incidentId.
+geo.store: subject, content, address (optional), latitude, longitude (aus Benutzereingabe oder sicher bekanntem Katalog; niemals schätzen), validUntil optional. geo.correct: id und explizit verlangte Felder content, address, latitude und longitude gemeinsam, validUntil. geo.forget: id.
 memory.store: scope (user/role/incident/system), subject (eindeutiges Thema), content (vom Benutzer mitgeteilte Information), validUntil (optional ISO-Datum).
 memory.correct: id, content, optional validUntil. memory.forget: id.
 Merke nur ausdrücklich mitgeteilte Informationen; erfinde niemals Fakten. Geografische Standortdaten benötigen eine separate Geo-Aktion, nicht memory.store. Standardbereich user, bei ausdrücklich aktueller Einsatzlage incident, bei eigener Stabsfunktion role, system nur auf ausdrücklichen Wunsch. Bei unklarem Thema oder Ziel nachfragen.

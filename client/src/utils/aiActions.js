@@ -2,6 +2,7 @@ export const AI_ACTION_LABELS={
   "board.create":"Einsatzstelle / Bereich anlegen","board.edit":"Einsatzstelle / Bereich bearbeiten",
   "board.move":"Einsatzstatus ändern","board.assignVehicle":"Fahrzeug zuordnen","board.assignBrigade":"Feuerwehr zuordnen",
   "protocol.create":"Meldung anlegen","etb.create":"Einsatztagebuch-Eintrag anlegen",
+  "geo.store":"Geografisches Wissen merken","geo.correct":"Geografisches Wissen korrigieren","geo.forget":"Geografisches Wissen vergessen",
   "memory.store":"Wissen merken","memory.correct":"Wissen korrigieren","memory.forget":"Wissen vergessen",
   "task.create":"Aufgabe anlegen","task.edit":"Aufgabe bearbeiten","task.status":"Aufgabenstatus ändern",
 };
