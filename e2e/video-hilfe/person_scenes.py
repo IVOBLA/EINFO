@@ -18,7 +18,7 @@ BOLD='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 SCENES={
  '01-anmeldung':('S4','Stabsmitarbeiter','login','Persönliche Anmeldung','Eigene Zuständigkeit prüfen'),
  '02-einsatzstellen':('Meldestelle','S2','radio','Einsatzmeldung aufnehmen','Lageinformation weitergeben'),
- '03-abschnitte':('S3','Abschnittsleitung','map','Führungsorganisation gliedern','Abschnitt zuordnen'),
+ '03-abschnitte':('S3','S2','map','Führungsorganisation gliedern','Gliederung in der Lageübersicht abbilden'),
  '04-kraefte':('S1','S2','truck','Personal und Fahrzeuge erfassen','Kräfteübersicht abstimmen'),
  '05-meldestelle':('Meldestelle','LtStb','digital','Meldung erfassen und dem Leiter vorlegen','Empfängerzuordnung durch den Leiter kontrollieren'),
  '06-scan':('Meldestelle','Meldestelle','scan','Papiermeldung digital erfassen','Original und Erkennung vergleichen'),
@@ -31,12 +31,12 @@ SCENES={
  '13-dateiablage':('S3','S6','folder','Unterlage einem Vorgang zuordnen','Berechtigte Ablage sicherstellen'),
  '14-kontakte':('S6','Ansprechstelle','phone','Kontaktstelle überprüfen','Kommunikationsweg sicherstellen'),
  '15-stabsuebung':('Einsatzleitung','Sachgebiet','checklist','Auftrag und Lage abstimmen','Durchführung rückmelden'),
- '01-ms-eingang-papier':('S2','LtStb','paper','Papiermeldung vorlegen','Auszeichnung und Weiterleitung'),
+ '01-ms-eingang-papier':('Meldestelle','LtStb','paper','Eingang dem Leiter vorlegen','Vermerk einarbeiten und verteilen'),
  '02-ms-eingang-digital':('Meldestelle','LtStb','digital','Eingang zur Bestätigung vorlegen','Digitale Bestätigung prüfen'),
  '03-stabsstelle-ausgang-papier':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Genehmigtes Original weitergeben'),
  '04-stabsstelle-ausgang-digital':('S2','LtStb','digital','Ausgang digital vorlegen','Bestätigung vor Abfertigung'),
- '05-ms-ausgang-papier':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Übermittlung getrennt veranlassen'),
- '06-ms-ausgang-digital':('Meldestelle','LtStb','digital','Ausgang digital vorlegen','Übermittlung getrennt veranlassen'),
+ '05-ms-ausgang-papier':('S2','Meldestelle','paper','Abgezeichneten Ausgang übergeben','Ausgang übermitteln und abschließen'),
+ '06-ms-ausgang-digital':('Meldestelle','Empfänger','phone','Bestätigten Ausgang übermitteln','Ausgang übermitteln und abschließen'),
  '07-stabspostfach-direkt-kommuniziert':('S6','Empfänger','mail','E-Mail direkt übermitteln','Protokollvermerk kontrollieren'),
 }
 
@@ -237,9 +237,9 @@ def staff(d,x,ground,role,phase=0,walking=False,seated=0,direction=1,reach=0,pap
     text(d,(x,ground+31),label,23,bold=True)
 
 
-def desk(d,x,y,role,screen=True,active=False):
-    rect(d,(x-220,y,x+220,y+23),'#b68b65',r=8)
-    for a in (-185,185):rect(d,(x+a-10,y+20,x+a+10,y+153),'#78909c',r=4)
+def desk(d,x,y,role,screen=True,active=False,half=220):
+    rect(d,(x-half,y,x+half,y+23),'#b68b65',r=8)
+    for a in (-(half-35),half-35):rect(d,(x+a-10,y+20,x+a+10,y+153),'#78909c',r=4)
     if screen:
         rect(d,(x-62,y-148,x+78,y-36),'#17384c',r=9)
         rect(d,(x-51,y-138,x+67,y-47),'#badce6',r=4)
@@ -252,12 +252,12 @@ def desk(d,x,y,role,screen=True,active=False):
     text(d,(x,y+40),role.upper(),24,bold=True)
 
 
-def frame(spec,t,review=False):
+def frame(spec,t,review=False,header='ANIMIERTE SZENE'):
     left,right,kind,action,result=spec
     im=Image.new('RGB',(W,H),'#f5f6f3');d=ImageDraw.Draw(im)
     d.rectangle((0,0,W,136),fill='#17364b')
     text(d,(48,44),result if review else action,47,'#ffffff',True,'lm')
-    text(d,(48,99),'ANIMIERTER MELDEWEG  ·  Fiktiver Übungsstab',27,'#badce6',False,'lm')
+    text(d,(48,99),header+'  ·  Fiktiver Übungsstab',27,'#badce6',False,'lm')
     # One continuous office with the window, wall chart, skirting and floor.
     rect(d,(58,188,340,445),'#d4e6ec','#bed0d5',4,15)
     d.rectangle((78,207,320,425),fill='#e8f4f6')
@@ -310,11 +310,107 @@ def frame(spec,t,review=False):
     text(d,(80,1015),stage,35,'#17364b',True,'lm')
     return im
 
-def render(out,stem,spec,review=False):
-    target=out/(stem+('-kontrolle' if review else '')+'.mp4')
+# Meldeweg-Animationen: Name -> (Art, Träger, Titel, Sprechertext, Rollen für die Kennzeichnung).
+# Die Aufnahme markiert mit after('<Name>'), nach welcher Bedienszene die Animation folgt.
+# Ein Ausgang entsteht immer bei einer Stabsstelle; die Meldestelle druckt nur Eingänge vor „Erledigt“.
+ROUTES={
+ '01-ms-eingang-papier':{
+  'handoff':('to_leader','Meldestelle','Eingang dem Leiter vorlegen','Die Meldestelle holt den Ausdruck vom Drucker und bringt ihn dem Leiter des Stabes zur Kontrolle.','Meldestelle → Leiter des Stabes'),
+  'return':('back_to_desk','Meldestelle','Ausdruck mit Vermerk zurücknehmen','Der Leiter des Stabes gibt den Ausdruck mit seinem handschriftlichen Vermerk zurück. Der Mitarbeiter der Meldestelle geht damit an seinen Arbeitsplatz zurück.','Leiter des Stabes → Meldestelle')},
+ '02-ms-eingang-digital':{
+  'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebiete sichtbar. Ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes')},
+ '03-stabsstelle-ausgang-papier':{
+  'handoff':('to_leader','S2','Ausgang zur Abzeichnung vorlegen','Der Mitarbeiter von S2 holt den Ausdruck vom Drucker und legt ihn dem Leiter des Stabes zur Abzeichnung vor.','S2 – Lage → Leiter des Stabes'),
+  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang zur Meldestelle bringen','Der Leiter des Stabes hat den Ausdruck abgezeichnet. Der Mitarbeiter von S2 bringt ihn zur Meldestelle.','Leiter des Stabes → S2 – Lage → Meldestelle')},
+ '04-stabsstelle-ausgang-digital':{
+  'digital':('digital',('S2','LtStb'),'Ausgang elektronisch vorlegen','Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar. Er kontrolliert und bestätigt ihn elektronisch.','S2 – Lage → Leiter des Stabes')},
+ '05-ms-ausgang-papier':{
+  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang übergeben','Der Mitarbeiter von S2 bringt den vom Leiter des Stabes abgezeichneten Ausdruck zur Meldestelle.','Leiter des Stabes → S2 – Lage → Meldestelle'),
+  'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger')},
+ '06-ms-ausgang-digital':{
+  'transmit':('phone','Meldestelle','Bestätigten Ausgang übermitteln','Die Meldestelle übermittelt den bestätigten Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger')},
+ '07-stabspostfach-direkt-kommuniziert':{
+  'mail':('mail',('S6','Empfänger'),'E-Mail direkt übermitteln','Die E-Mail wurde versendet. Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.','S6 – Kommunikation → externer Empfänger')},
+}
+
+def _office(d,title):
+    d.rectangle((0,0,W,136),fill='#17364b')
+    text(d,(48,44),title,47,'#ffffff',True,'lm')
+    text(d,(48,99),'ANIMIERTER MELDEWEG  ·  Fiktiver Übungsstab',27,'#badce6',False,'lm')
+    rect(d,(58,188,340,445),'#d4e6ec','#bed0d5',4,15)
+    d.rectangle((78,207,320,425),fill='#e8f4f6')
+    d.line((199,208,199,425),fill='#b2cdd8',width=7);d.line((78,316,320,316),fill='#b2cdd8',width=7)
+    rect(d,(1585,194,1855,420),'#e1e9e3','#bdccd0',4,15)
+    for k in range(4):d.line((1608,228+k*42,1831,228+k*42),fill='#b1c8b7',width=4)
+    d.line([(1627,214),(1729,398),(1830,250)],fill='#8ab6c3',width=7,joint='curve')
+    d.rectangle((0,765,W,1080),fill='#dce4e8')
+    d.rectangle((0,752,W,765),fill='#b8c8cf')
+
+def _layout(carrier):
+    """Feste Stationen je Meldeweg, in beiden Animationen eines Films identisch."""
+    if carrier=='Meldestelle':
+        return {'half':220,'desks':[(475,'Meldestelle')],'printer':915,'leader_desk':1450,'leader_seat':1540,
+                'seat':{'Meldestelle':265},'pickup':825,'stand':1340,'ms_seat':None}
+    return {'half':165,'desks':[(300,'Meldestelle'),(760,carrier)],'printer':1180,'leader_desk':1620,'leader_seat':1710,
+            'seat':{carrier:600},'pickup':1090,'stand':1505,'ms_seat':380,'ms_handover':545}
+
+def route_frame(mode,carrier,title,t):
+    im=Image.new('RGB',(W,H),'#f5f6f3');d=ImageDraw.Draw(im);_office(d,title);ground=905
+    L=_layout(carrier);half=L['half']
+    for x,role in L['desks']:
+        desk(d,x,710,role,True,role==carrier and mode=='back_to_desk' and t>15,half=half)
+    desk(d,L['leader_desk'],710,'Leiter des Stabes',False,half=half)
+    desk(d,L['printer'],720,'Drucker',False,half=min(half,190))
+    printer(d,L['printer'],663,mode=='to_leader' and t<6.2)
+    seat=L['seat'][carrier];pickup,stand,lead=L['pickup'],L['stand'],L['leader_seat']
+    if L['ms_seat'] is not None:
+        handover=mode=='deliver_ms'
+        staff(d,L['ms_seat'],ground,'Meldestelle',t,seated=1,direction=1,reach=ease(t,13,15) if handover else .55+.15*math.sin(t*5),paper=handover and t>=15)
+    if mode=='to_leader':
+        x=seat+(pickup-seat)*ease(t,2.7,6)+(stand-pickup)*ease(t,7,12)
+        staff(d,lead,ground,'LtStb',t,seated=1,direction=-1,reach=1.2*ease(t,12,14),paper=t>=14)
+        staff(d,x,ground,carrier,t*1.35,walking=2.7<t<6 or 7<t<12,seated=1-ease(t,1.8,2.7),direction=1,
+              reach=.85*(1-ease(t,1.8,2.7))+ease(t,5.5,6.3)*(1-ease(t,6.7,7))+1.2*ease(t,12,14),paper=6.3<=t<14)
+        stage='Ausdruck liegt bereit' if t<2.7 else 'Ausdruck abholen' if t<7 else 'Zum Leiter des Stabes gehen' if t<12 else 'Meldung zur Kontrolle vorlegen'
+    elif mode=='back_to_desk':
+        x=stand+(seat-stand)*ease(t,3,13)
+        staff(d,lead,ground,'LtStb',t,seated=1,direction=-1,reach=1-ease(t,1,3),paper=t<1.5)
+        staff(d,x,ground,carrier,t*1.35,walking=3<t<13,seated=ease(t,13,14.5),direction=-1 if t<13 else 1,
+              reach=1 if t<3 else .8*ease(t,14.5,16),paper=1.5<=t<16)
+        stage='Ausdruck mit Vermerk übernehmen' if t<3 else 'Zurück zum Arbeitsplatz' if t<13 else 'Vermerk in ESAS einarbeiten'
+    elif mode=='deliver_ms':
+        target=L['ms_handover'];x=stand+(target-stand)*ease(t,3,13)
+        staff(d,lead,ground,'LtStb',t,seated=1,direction=-1,reach=1-ease(t,1,3),paper=t<1.5)
+        staff(d,x,ground,carrier,t*1.35,walking=3<t<13,direction=-1,reach=1 if t<3 else ease(t,13,15),paper=1.5<=t<15)
+        stage='Abgezeichneten Ausdruck übernehmen' if t<3 else 'Zur Meldestelle bringen' if t<13 else 'An die Meldestelle übergeben'
+    else:raise ValueError(mode)
+    rect(d,(52,979,1868,1051),'#edf3f4',r=20)
+    text(d,(80,1015),stage,35,'#17364b',True,'lm')
+    return im
+
+def route_still(stem,name,t):
+    mode,carrier,title,_speech,_roles=ROUTES[stem][name]
+    if mode in ('to_leader','back_to_desk','deliver_ms'):return route_frame(mode,carrier,title,t)
+    if mode=='digital':return frame((carrier[0],carrier[1],'digital',title,title),t,False,'ANIMIERTER MELDEWEG')
+    if mode=='mail':return frame((carrier[0],carrier[1],'mail',title,title),t,False,'ANIMIERTER MELDEWEG')
+    if mode=='phone':return frame((carrier,'Empfänger','phone',title,title),t,False,'ANIMIERTER MELDEWEG')
+    raise ValueError(mode)
+
+def render_route(out,stem,name):
+    target=out/f'{stem}-{name}.mp4'
     cmd=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',str(target)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
-        for i in range(DURATION*FPS):p.stdin.write(frame(spec,i/FPS,review).tobytes())
+        for i in range(DURATION*FPS):p.stdin.write(route_still(stem,name,i/FPS).tobytes())
+        p.stdin.close()
+        if p.wait()!=0:raise RuntimeError(target)
+    return target
+
+def render(out,stem,spec,review=False):
+    target=out/(stem+('-kontrolle' if review else '')+'.mp4')
+    header='ANIMIERTER MELDEWEG' if stem in ROUTES else 'ANIMIERTE SZENE'
+    cmd=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',str(target)]
+    with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
+        for i in range(DURATION*FPS):p.stdin.write(frame(spec,i/FPS,review,header).tobytes())
         p.stdin.close()
         if p.wait()!=0:raise RuntimeError(stem)
     return target
@@ -325,4 +421,5 @@ def main():
         if args.chapter and key!=args.chapter:continue
         print(render(args.output,key,spec),flush=True)
         if args.both: print(render(args.output,key,spec,review=True),flush=True)
+        for name in ROUTES.get(key,{}):print(render_route(args.output,key,name),flush=True)
 if __name__=='__main__':main()

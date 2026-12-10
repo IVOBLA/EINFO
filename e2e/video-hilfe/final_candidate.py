@@ -15,7 +15,7 @@ import re
 import subprocess
 import tempfile
 import wave
-from person_scenes import SCENES, DURATION as ANIMATION_DURATION, render as animation
+from person_scenes import SCENES, ROUTES, DURATION as ANIMATION_DURATION, render as animation, render_route
 
 FPS=15
 RATE=24000
@@ -198,6 +198,12 @@ def shorten_repetition(stem,text):
 
 def animation_length(length,spoken,text,meta):
     animation_kind=meta.get('animationKind')
+    mode=meta.get('animationMode')
+    if mode in ('to_leader','back_to_desk','deliver_ms'):
+        # Die vollständige Bewegung (Aufstehen, Gehen, Übergabe, Hinsetzen) endet bei 16 s.
+        return min(length,max(16.2,spoken+0.65))
+    if mode=='phone':
+        return min(length,max(8.5,spoken+0.65))
     if animation_kind in ('digital','mail'):
         minimum=8.5
     elif animation_kind=='paper' and not text.startswith('Zur Kontrolle:'):
@@ -227,42 +233,36 @@ def encode(source,start,length,text,kind,model,folder,meta=None):
     return out,actual,caps,roles
 
 def animation_speech(spec, review=False):
+    """Sprechertext der abschließenden Themenanimation; Meldewege verwenden person_scenes.ROUTES."""
     left,right,kind,action,result=spec
-    if kind=='paper' and right=='LtStb':
-        if review:
-            return 'Der Leiter des Stabes gibt die bearbeitete Meldung zurück. Der Mitarbeiter bringt sie zur Meldestelle. Dort werden die Auszeichnung und die anschließende Weiterleitung dokumentiert.'
-        return 'Die Meldung wird am Computer erfasst und ausgedruckt. Der Mitarbeiter steht auf, holt das Papier vom Drucker und geht damit zum Leiter des Stabes. Dort übergibt er die Meldung.'
-    if kind in ('digital','mail'):
-        if review:
-            return 'Die zuständige Stabsstelle kontrolliert am Computer den elektronischen Status. Eine Bestätigung ist von der tatsächlichen Übermittlung und der Erledigung zu unterscheiden.'
-        return 'Die Mitarbeiter arbeiten an ihren Computern. Die Meldung wird elektronisch übermittelt und an der zuständigen Stelle geöffnet. Ein Papiertransport ist dafür nicht erforderlich.'
     return ('Zur Kontrolle: '+result+'.') if review else ('Fiktive Stabsübung. '+action+'.')
 
-PRINT_SCENE_MARKERS=('druckt die Meldung am Drucker','Drucken, eine Kopie')
-
-def is_print_scene(text):
-    """Druckszene des Papiermeldewegs anhand des Sprechertexts erkennen (aktueller und früherer Wortlaut)."""
-    return any(m in text for m in PRINT_SCENE_MARKERS)
+def route_scenes(stem,originals,make):
+    """Meldewegfilm: Bedienszenen in Aufnahmereihenfolge; nach jeder mit after markierten
+    Szene folgt genau die benannte Personenanimation. Keine Animation ohne Marker, keine doppelt."""
+    routes=ROUTES[stem];used=[];out=[]
+    for scene in originals:
+        out.append(scene)
+        name=(scene[4] or {}).get('after')
+        if not name:continue
+        if name not in routes:raise ValueError(f'Unbekannte Animation {name} in {stem}')
+        if name in used:raise ValueError(f'Animation {name} doppelt in {stem}')
+        used.append(name)
+        mode,carrier,_title,speech,roles=routes[name]
+        kind='paper' if mode in ('to_leader','back_to_desk','deliver_ms') else mode
+        out.append((make(name),0,ANIMATION_DURATION,speech,{'animationKind':kind,'animationMode':mode,'animationRoles':roles},'animation'))
+    missing=[n for n in routes if n not in used]
+    if missing:raise ValueError(f'Animation ohne Bedienbezug in {stem}: {missing}')
+    return out
 
 def ordered_scenes(stem,spec,originals,intro,closing):
-    first=(intro,0,ANIMATION_DURATION,animation_speech(spec),{},'animation')
+    """Themenfilm: Bedienung, danach eine abschließende themenbezogene Animation."""
     last=(closing,0,ANIMATION_DURATION,animation_speech(spec,review=True),{},'animation')
-    if stem.endswith('-papier'):
-        idx=next(i for i,x in enumerate(originals) if is_print_scene(x[3]))+1
-        first=(intro,0,ANIMATION_DURATION,'Der Mitarbeiter von S2 holt den Ausdruck vom Drucker und übergibt ihn dem Leiter des Stabes. Dieser kontrolliert Inhalt und Ergeht an und korrigiert die Zuordnung bei Bedarf.',{},'animation')
-        scenes=originals[:idx]+[first,last]+originals[idx:]
-    elif stem.endswith('-digital') or stem.startswith('07-stabspostfach'):
-        idx=next(i for i,x in enumerate(originals) if ('Mit Speichern' in x[3] or 'Senden überträgt' in x[3]))+1
-        first=(intro,0,ANIMATION_DURATION,'Die gespeicherte Meldung ist nun digital für die zuständige Stelle sichtbar. Ein Papiertransport ist dafür nicht erforderlich.' if not stem.startswith('07-') else 'Die E-Mail wurde versendet. Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.',{},'animation')
-        scenes=originals[:idx]+[first]+originals[idx:]
-    else:
-        # A thematic handoff only after the actual operation; never a redundant summary.
-        if stem=='05-meldestelle':
-            last=(closing,0,ANIMATION_DURATION,'Der Leiter des Stabes kontrolliert die gespeicherte Meldung und Ergeht an. Er ergänzt oder korrigiert die zuständigen Sachgebiete, bevor die Meldung weiterbearbeitet wird.',{},'animation')
-        scenes=originals+[last]
-    # Animation actors are explicitly identified; not a claim about a logged-in user.
+    if stem=='05-meldestelle':
+        last=(closing,0,ANIMATION_DURATION,'Der Leiter des Stabes kontrolliert die gespeicherte Meldung und Ergeht an. Er ergänzt oder korrigiert die zuständigen Sachgebiete, bevor die Meldung weiterbearbeitet wird.',{},'animation')
+    scenes=originals+[last]
     names=' → '.join(role_name(r) for r in spec[:2])
-    return [(src,start,length,text,{**meta,'animationKind':spec[2],'animationRoles':('Leiter des Stabes → S2 – Lage → Meldestelle' if stem.endswith('-papier') and src==closing else names)} if kind=='animation' else meta,kind)
+    return [(src,start,length,text,{**meta,'animationKind':spec[2],'animationRoles':names} if kind=='animation' else meta,kind)
             for src,start,length,text,meta,kind in scenes]
 
 def candidate(source,dest,model):
@@ -272,10 +272,10 @@ def candidate(source,dest,model):
     result=dest/(stem+'.mp4');vtt=['WEBVTT',''];audit=[];offset=0
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp);parts=[]
-        paper=stem.endswith('-papier');digital=stem.endswith('-digital') or stem.startswith('07-stabspostfach')
-        intro=animation(root,stem,spec) if paper or digital else root/'unused-intro.mp4'
-        closing=animation(root,stem,spec,review=True) if not digital else root/'unused-closing.mp4'
-        scenes=ordered_scenes(stem,spec,scene_list(source),intro,closing)
+        if stem in ROUTES:
+            scenes=route_scenes(stem,scene_list(source),lambda name:render_route(root,stem,name))
+        else:
+            scenes=ordered_scenes(stem,spec,scene_list(source),root/'unused-intro.mp4',animation(root,stem,spec,review=True))
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
             if kind=='original':text=shorten_repetition(stem,text)
             part,seconds,caps,roles=encode(src,start,length,text,kind,model,root/str(i),meta);parts.append(part)

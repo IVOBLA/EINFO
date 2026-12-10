@@ -88,7 +88,7 @@ def render_manifest(manifest, dest):
             segments.append(segment)
             subtitles.extend(captions(cue["speech"],elapsed,elapsed+spoken))
             audit.append({"startMs":elapsed,"endMs":elapsed+duration,"speech":cue["speech"],
-                          "role":cue.get("role"),"startUrl":cue.get("startUrl"),"endUrl":cue.get("endUrl"),
+                          "role":cue.get("role"),"startUrl":cue.get("startUrl"),"endUrl":cue.get("endUrl"),"after":cue.get("after"),
                           "sourceFrames":len(frames),"sourceDurationMs":cue["durationMs"],"captureActionEndMs":cue["frameTimes"][-1]})
             elapsed += duration
         concat = temp / "parts.txt"
