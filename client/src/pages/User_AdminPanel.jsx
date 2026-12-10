@@ -306,7 +306,7 @@ export default function User_AdminPanel() {
   const [savingDemoMode,setSavingDemoMode]=useState(false);
   async function changeDemoMode(){
     const enabled=!demoState?.demoMode;
-    if(!demoState?.scenarioId||savingDemoMode)return;
+    if(!demoState||locked||savingDemoMode)return;
     if(enabled&&!window.confirm("Demomodus aktivieren? Alle Änderungen bleiben im vorhandenen Datenbestand erhalten, auch nach Stabsende."))return;
     setSavingDemoMode(true);
     try{
@@ -2030,7 +2030,7 @@ export default function User_AdminPanel() {
                     <div className="font-semibold">Stabsunabhängiger Demomodus</div>
                     <p className="text-xs text-gray-600">ETB, Meldestelle und Aufgaben sind unabhängig vom Stabstatus bearbeitbar. Änderungen verbleiben im vorhandenen Datenbestand. Der Import wird separat eingestellt.</p>
                     <button data-help="import.operationalDemo" type="button" className="border px-3 py-1 rounded bg-amber-100"
-                      disabled={locked||savingDemoMode||!demoState?.scenarioId} onClick={changeDemoMode}>
+                      disabled={locked||savingDemoMode||!demoState} onClick={changeDemoMode}>
                       {demoState?.demoMode?"Demomodus deaktivieren":"Demomodus aktivieren"}
                     </button>
                   </div>

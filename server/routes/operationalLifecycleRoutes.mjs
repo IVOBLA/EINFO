@@ -18,7 +18,7 @@ export function createOperationalLifecycleRoutes({domain,requireAuth,requireAdmi
   router.put("/admin/demo-mode",requireAuth,requireAdmin,operationalWrite(async({scope,actor,payload})=>{
     const state=await domain.lifecycle.setDemoMode({scope,actor,enabled:payload.enabled,etbPolicy:await loadEtbPolicy()});
     return {...projectStabStatus(state),changed:state.demoChanged};
-  },{onCommitted}));
+  },{allowEmpty:true,onCommitted}));
   router.get("/admin/filtering-rules/scenario",requireAuth,operationalRead(domain,(_r,s)=>projectScenarioSettings(s),{allowEmpty:true}));
   // Editing scenario metadata requires the same Stabsleitung authorization
   // as starting/ending; an administrator may also manage the settings.
