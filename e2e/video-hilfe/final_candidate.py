@@ -102,7 +102,7 @@ def scene_list(source):
     if not data:raise ValueError(f'Keine Szenendaten: {source}')
     scenes=[]
     for i,c in enumerate(data):
-        start=float(c.get('captureStart',c.get('startMs',c.get('start',-1))))/1000
+        start=float(c.get('captureStart', 0 if i == 0 and source.stem == '15-stabsuebung' else c.get('startMs',c.get('start',-1))))/1000
         end=float(c.get('endMs',c.get('sceneEnd',-1)))/1000
         if i+1<len(data):
             following=data[i+1]; next_start=float(following.get('captureStart',following.get('startMs',following.get('start',-1))))/1000
