@@ -2,6 +2,7 @@ import React from "react";
 import { createRoot } from "react-dom/client";
 import "./index.css";
 import AufgApp from "./pages/AufgApp.jsx";
+import DemoModeProvider from "./components/DemoModeProvider.jsx";
 
 import User_AuthProvider, { User_SessionGate } from "./components/User_AuthProvider.jsx";
 import User_LoginPage from "./pages/User_LoginPage.jsx";
@@ -16,7 +17,7 @@ async function mount() {
 
   const withAuth = (node) => (
     <User_AuthProvider>
-      <User_SessionGate fallback={<User_LoginPage/>}>{node}</User_SessionGate>
+      <User_SessionGate fallback={<User_LoginPage/>}><DemoModeProvider offerVideos>{node}</DemoModeProvider></User_SessionGate>
     </User_AuthProvider>
   );
 
