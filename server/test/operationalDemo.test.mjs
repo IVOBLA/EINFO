@@ -65,3 +65,21 @@ test("active real Stab retains its original start boundary and millisecond preci
   assert.equal(operationalEtbAllowed(state),true);
   assert.equal(operationalEtbStart(state),state.started_at.getTime());
 });
+
+ test("demo switch accepts an empty workspace without creating a scenario or lifecycle",async()=>{
+  const f=fixture("planned");
+  f.pointer.scenario_id=null;
+  const scope={id:null,generation:null};
+  await assert.rejects(f.lifecycle.setDemoMode({scope:{id:"foreign",generation:null},actor,enabled:true}),{status:409});
+  const enabled=await f.lifecycle.setDemoMode({scope,actor,enabled:true});
+  assert.equal(enabled.demoChanged,true);
+  assert.ok(enabled.demo_started_at);
+  assert.equal(enabled.scenario_id,null);
+  assert.equal(enabled.active,false);
+  assert.equal((await f.lifecycle.setDemoMode({scope,actor,enabled:true})).demoChanged,false);
+  const disabled=await f.lifecycle.setDemoMode({scope,actor,enabled:false,etbPolicy:{rules:DEFAULT_ETB_RULES,version:1}});
+  assert.equal(disabled.demo_started_at,null);
+  assert.equal(disabled.scenario_id,null);
+  assert.equal(f.audit.length,0);
+  assert.equal(f.writes.length,0);
+});
