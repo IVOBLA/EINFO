@@ -744,7 +744,7 @@ test("13 – Dateiablage",async({browser},ti)=>{
     await step("Geben Sie einen aussagekräftigen Namen ein. Darunter legen Sie fest, welche Stabsstellen lesen oder schreiben dürfen. Die eigene Stabsstelle behält immer Lesen und Schreiben. Anlegen erstellt den Ordner.",async()=>{
       await fill(page.getByPlaceholder("Name",{exact:true}),folder);
       await click(page.getByRole("dialog").getByRole("button",{name:"Anlegen",exact:true}));
-      await expect(page.getByText(folder,{exact:true})).toBeVisible();
+      await expect(page.locator("tr").filter({hasText:folder}).first()).toBeVisible();
     });
     await step("Ein Klick auf den Ordner öffnet ihn. Der Pfad oben zeigt, wo Sie sich befinden.",async()=>{
       await click(page.locator("tr").filter({hasText:folder}).first());
@@ -864,7 +864,8 @@ test("15 – Durchgängige Stabsarbeit",async({browser},ti)=>{
       const k=aufgabenKarte(page,auftrag);
       await expect(k).toBeVisible();
       await k.hover(); await click(k.getByTitle("Status weiter"));
-      await expect(page.locator('section[id="In Bearbeitung"]').getByText(auftrag,{exact:true})).toBeVisible();
+      // Kartentitel: „Von: FF Feldkirchen <Auftrag>“
+      await expect(page.locator('section[id="In Bearbeitung"]').getByText(auftrag).first()).toBeVisible();
     });
     await logoutRecorded(api); await loginAs(api,"S3");
     await etbEntry(page, step,
