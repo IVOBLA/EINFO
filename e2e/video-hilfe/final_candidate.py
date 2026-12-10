@@ -31,7 +31,7 @@ def probe(path):
 
 # One constant rate for all scenes and sentences. Extend the picture if needed,
 # never accelerate or slow individual subtitle chunks.
-LENGTH_SCALE = 1.18
+LENGTH_SCALE = 1.40
 SENTENCE_PAUSE = 0.35
 
 def sentences(text):
