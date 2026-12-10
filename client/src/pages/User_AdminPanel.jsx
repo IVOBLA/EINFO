@@ -302,11 +302,28 @@ function AddUrlOverride({ onAdd, disabled }) {
 
 export default function User_AdminPanel() {
   const { user } = useUserAuth();
-  const {state:demoState,applyStatus:applyDemoStatus}=useDemoMode();
+  const {state:demoState,statusError:demoStatusError,applyStatus:applyDemoStatus}=useDemoMode();
   const [savingDemoMode,setSavingDemoMode]=useState(false);
+  const [demoMasterLocked,setDemoMasterLocked]=useState(null);
+  const [demoMasterError,setDemoMasterError]=useState("");
+  useEffect(()=>{
+    let stopped=false,pending=false;
+    const check=async()=>{
+      if(pending)return;pending=true;
+      try{const response=await fetch("/api/user/master/status",{credentials:"include",cache:"no-store"});
+        if(!response.ok)throw Error(`Master-Status nicht verfügbar (HTTP ${response.status})`);
+        const value=await response.json();
+        if(typeof value.locked!=="boolean")throw Error("Master-Status ungültig");
+        if(!stopped){setDemoMasterLocked(value.locked);setDemoMasterError("");}
+      }catch(error){if(!stopped){setDemoMasterLocked(null);setDemoMasterError(error.message);}}finally{pending=false;}
+    };
+    if(!userHasAdminRole(user))return;
+    void check();const timer=setInterval(check,2000);
+    return ()=>{stopped=true;clearInterval(timer);};
+  },[user]);
   async function changeDemoMode(){
     const enabled=!demoState?.demoMode;
-    if(!demoState||locked||savingDemoMode)return;
+    if(demoBlockReason)return;
     if(enabled&&!window.confirm("Demomodus aktivieren? Alle Änderungen bleiben im vorhandenen Datenbestand erhalten, auch nach Stabsende."))return;
     setSavingDemoMode(true);
     try{
@@ -1690,6 +1707,7 @@ export default function User_AdminPanel() {
 
   const areaInfo = ADMIN_AREAS.find((a) => a.id === area) || ADMIN_AREAS[0];
 
+  const demoBlockReason = !userHasAdminRole(user) ? "Administratorrechte erforderlich" : demoMasterError || (demoMasterLocked===null ? "Master-Status wird geladen" : demoMasterLocked ? "Master-Lock aktiv" : savingDemoMode||savingAutoConfig||loading ? "Änderung oder Ladevorgang läuft" : demoStatusError || (!demoState ? "Demomodus-Status wird geladen" : ""));
   return (
     <AdminSaveProvider errorProbe={errorProbe}>
       {/* Hoverhelp für alle Controls mit data-help (Maus, Tastatur/F1, langes Drücken auf Touch) */}
@@ -2030,9 +2048,10 @@ export default function User_AdminPanel() {
                     <div className="font-semibold">Stabsunabhängiger Demomodus</div>
                     <p className="text-xs text-gray-600">ETB, Meldestelle und Aufgaben sind unabhängig vom Stabstatus bearbeitbar. Änderungen verbleiben im vorhandenen Datenbestand. Der Import wird separat eingestellt.</p>
                     <button data-help="import.operationalDemo" type="button" className="border px-3 py-1 rounded bg-amber-100"
-                      disabled={locked||savingDemoMode||!demoState} onClick={changeDemoMode}>
+                      disabled={!!demoBlockReason} onClick={changeDemoMode}>
                       {demoState?.demoMode?"Demomodus deaktivieren":"Demomodus aktivieren"}
                     </button>
+                    {demoBlockReason&&<p role="status" className="text-xs text-amber-800">{demoBlockReason}</p>}
                   </div>
                 </div>
               </AdminSection>
