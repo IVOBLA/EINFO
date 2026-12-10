@@ -139,6 +139,18 @@ def encode(source,start,length,text,kind,model,folder):
     actual=duration(out)
     return out,actual,caps
 
+def animation_speech(spec, review=False):
+    left,right,kind,action,result=spec
+    if kind=='paper' and right=='LtStb':
+        if review:
+            return 'Der Leiter der Stabsarbeit gibt die bearbeitete Meldung zurück. Der Mitarbeiter bringt sie zur Meldestelle. Dort werden die Auszeichnung und die anschließende Weiterleitung dokumentiert.'
+        return 'Die Meldung wird am Computer erfasst und ausgedruckt. Der Mitarbeiter steht auf, holt das Papier vom Drucker und geht damit zum Leiter der Stabsarbeit. Dort übergibt er die Meldung.'
+    if kind in ('digital','mail'):
+        if review:
+            return 'Die zuständige Stabsstelle kontrolliert am Computer den elektronischen Status. Eine Bestätigung ist von der tatsächlichen Übermittlung und der Erledigung zu unterscheiden.'
+        return 'Die Mitarbeiter arbeiten an ihren Computern. Die Meldung wird elektronisch übermittelt und an der zuständigen Stelle geöffnet. Ein Papiertransport ist dafür nicht erforderlich.'
+    return ('Zur Kontrolle: '+result+'.') if review else ('Fiktive Stabsübung. '+action+'.')
+
 def candidate(source,dest,model):
     stem=source.stem; spec=SCENES[stem]
     video=next(s for s in probe(source) if s['codec_type']=='video')
@@ -147,7 +159,7 @@ def candidate(source,dest,model):
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp);parts=[]
         intro=animation(root,stem,spec);closing=animation(root,stem,spec,review=True)
-        scenes=[(intro,0,ANIMATION_DURATION,'Fiktive Stabsübung. '+spec[3]+'.',{},'animation'),*scene_list(source),(closing,0,ANIMATION_DURATION,'Zur Kontrolle: '+spec[4]+'.',{},'animation')]
+        scenes=[(intro,0,ANIMATION_DURATION,animation_speech(spec),{},'animation'),*scene_list(source),(closing,0,ANIMATION_DURATION,animation_speech(spec,review=True),{},'animation')]
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
             part,seconds,caps=encode(src,start,length,text,kind,model,root/str(i));parts.append(part)
             for a,b,txt in caps:vtt += [f'{stamp(offset+a)} --> {stamp(offset+b)}',txt,'']
