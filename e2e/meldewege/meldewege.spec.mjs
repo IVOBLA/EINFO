@@ -147,7 +147,7 @@ async function run(label,creator,isOut,manual){folder=path.join(ROOT,label);awai
  let m=await role('MS');try{await finalize(m,n,isOut,manual);await overview(m,n,'done')}finally{await close(m)}
  await fs.writeFile(path.join(folder,'cues.json'),JSON.stringify(cues));console.log('FILM DONE',label)
 }
-async function setup(){let l=await role('LTSTB');try{const status=await l.api.get('/api/operational/status');const r=await l.api.post('/api/protocol/stab/hochfahren',{headers:{'X-EINFO-Operational-Scope':status.headers()['x-einfo-operational-scope'],'X-EINFO-Lifecycle-Request':randomUUID()},data:{einsatztitel:'Videohilfe – fiktive Stabsübung',dienststelle:'Übungsstab',exercise:true}});if(!r.ok())throw Error('start '+r.status()+' '+await r.text())}finally{await close(l)}}
+async function setup(){let l=await role('LTSTB');try{const status=await l.api.get('/api/operational/status');if(!status.ok())throw Error('status '+status.status());if((await status.json()).active===true)return;const r=await l.api.post('/api/protocol/stab/hochfahren',{headers:{'X-EINFO-Operational-Scope':status.headers()['x-einfo-operational-scope'],'X-EINFO-Lifecycle-Request':randomUUID()},data:{einsatztitel:'Videohilfe – fiktive Stabsübung',dienststelle:'Übungsstab',exercise:true}});if(!r.ok())throw Error('start '+r.status()+' '+await r.text())}finally{await close(l)}}
 
 // The loopback SMTP sink accepts only the fictitious test message; never contacts an external SMTP service.
 async function direct(){

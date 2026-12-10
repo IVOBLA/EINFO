@@ -31,11 +31,11 @@ SCENES={
  '13-dateiablage':('S3','S6','folder','Unterlage einem Vorgang zuordnen','Berechtigte Ablage sicherstellen'),
  '14-kontakte':('S6','Ansprechstelle','phone','Kontaktstelle überprüfen','Kommunikationsweg sicherstellen'),
  '15-stabsuebung':('Einsatzleitung','Sachgebiet','checklist','Auftrag und Lage abstimmen','Durchführung rückmelden'),
- '01-ms-eingang-papier':('Meldestelle','LtStb','paper','Papiermeldung vorlegen','Auszeichnung und Weiterleitung'),
+ '01-ms-eingang-papier':('S2','LtStb','paper','Papiermeldung vorlegen','Auszeichnung und Weiterleitung'),
  '02-ms-eingang-digital':('Meldestelle','LtStb','digital','Eingang zur Bestätigung vorlegen','Digitale Bestätigung prüfen'),
  '03-stabsstelle-ausgang-papier':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Genehmigtes Original weitergeben'),
  '04-stabsstelle-ausgang-digital':('S2','LtStb','digital','Ausgang digital vorlegen','Bestätigung vor Abfertigung'),
- '05-ms-ausgang-papier':('Meldestelle','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Übermittlung getrennt veranlassen'),
+ '05-ms-ausgang-papier':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Übermittlung getrennt veranlassen'),
  '06-ms-ausgang-digital':('Meldestelle','LtStb','digital','Ausgang digital vorlegen','Übermittlung getrennt veranlassen'),
  '07-stabspostfach-direkt-kommuniziert':('S6','Empfänger','mail','E-Mail direkt übermitteln','Protokollvermerk kontrollieren'),
 }
@@ -270,14 +270,15 @@ def frame(spec,t,review=False):
     ground=905
     paper_route=kind=='paper' and right=='LtStb'
     if paper_route:
-        desk(d,475,710,left,True,t<2)
+        desk(d,475,710,'Meldestelle' if review else left,True,t<2)
         desk(d,1450,710,'Leiter des Stabes',False)
         desk(d,915,720,'Drucker',False)
         printer(d,915,663,not review and t<6.2)
         if review:
             x=1330-1065*ease(t,3,13)
             staff(d,1540,ground,'LtStb',t,seated=1,direction=-1,reach=1-ease(t,1,3),paper=t<1.5)
-            staff(d,x,ground,left,t*1.35,walking=3<t<13,seated=ease(t,13,15),direction=-1,reach=1 if t<3 else 0,paper=t>=1.5)
+            staff(d,545,ground,'Meldestelle',t,seated=1,direction=-1,reach=ease(t,13,15),paper=t>=15)
+            staff(d,1330-985*ease(t,3,13),ground,left,t*1.35,walking=3<t<13,direction=-1 if t<13 else 1,reach=1 if t<3 else ease(t,13,15),paper=1.5<=t<15)
             stage='Bearbeitete Meldung übernehmen und zurückbringen'
         else:
             x=265+560*ease(t,2.7,6)+515*ease(t,7,12)

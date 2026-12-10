@@ -191,7 +191,7 @@ def ordered_scenes(stem,spec,originals,intro,closing):
     last=(closing,0,ANIMATION_DURATION,animation_speech(spec,review=True),{},'animation')
     if stem.endswith('-papier'):
         idx=next(i for i,x in enumerate(originals) if 'Drucken, eine Kopie' in x[3])+1
-        first=(intro,0,ANIMATION_DURATION,'Der Mitarbeiter holt den Ausdruck vom Drucker und übergibt ihn dem Leiter des Stabes. Dieser kontrolliert Inhalt und Ergeht an und korrigiert die Zuordnung bei Bedarf.',{},'animation')
+        first=(intro,0,ANIMATION_DURATION,'Der Mitarbeiter von S2 holt den Ausdruck vom Drucker und übergibt ihn dem Leiter des Stabes. Dieser kontrolliert Inhalt und Ergeht an und korrigiert die Zuordnung bei Bedarf.',{},'animation')
         scenes=originals[:idx]+[first,last]+originals[idx:]
     elif stem.endswith('-digital') or stem.startswith('07-stabspostfach'):
         idx=next(i for i,x in enumerate(originals) if ('Mit Speichern' in x[3] or 'Senden überträgt' in x[3]))+1
@@ -202,7 +202,7 @@ def ordered_scenes(stem,spec,originals,intro,closing):
         scenes=originals+[last]
     # Animation actors are explicitly identified; not a claim about a logged-in user.
     names=' → '.join(role_name(r) for r in spec[:2])
-    return [(src,start,length,text,{**meta,'animationRoles':names} if kind=='animation' else meta,kind)
+    return [(src,start,length,text,{**meta,'animationRoles':('Leiter des Stabes → S2 – Lage → Meldestelle' if stem.endswith('-papier') and src==closing else names)} if kind=='animation' else meta,kind)
             for src,start,length,text,meta,kind in scenes]
 
 def candidate(source,dest,model):
