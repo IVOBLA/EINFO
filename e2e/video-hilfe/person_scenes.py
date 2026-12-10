@@ -20,7 +20,7 @@ SCENES={
  '02-einsatzstellen':('Meldestelle','S2','radio','Einsatzmeldung aufnehmen','Lageinformation weitergeben'),
  '03-abschnitte':('S3','Abschnittsleitung','map','Führungsorganisation gliedern','Abschnitt zuordnen'),
  '04-kraefte':('S1','S2','truck','Personal und Fahrzeuge erfassen','Kräfteübersicht abstimmen'),
- '05-meldestelle':('Meldestelle','S2','paper','Meldung erfassen und weiterleiten','Sachgebiet informieren'),
+ '05-meldestelle':('Meldestelle','LtStb','digital','Meldung erfassen und dem Leiter vorlegen','Empfängerzuordnung durch den Leiter kontrollieren'),
  '06-scan':('Meldestelle','Meldestelle','scan','Papiermeldung digital erfassen','Original und Erkennung vergleichen'),
  '07-sprache':('Meldestelle','Meldestelle','mic','Information diktieren','Transkription fachlich prüfen'),
  '08-aufgaben':('S3','S4','checklist','Auftrag an zuständige Stelle','Durchführung kontrollieren'),

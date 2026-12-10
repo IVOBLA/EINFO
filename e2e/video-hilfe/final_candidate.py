@@ -241,6 +241,8 @@ def ordered_scenes(stem,spec,originals,intro,closing):
         scenes=originals[:idx]+[first]+originals[idx:]
     else:
         # A thematic handoff only after the actual operation; never a redundant summary.
+        if stem=='05-meldestelle':
+            last=(closing,0,ANIMATION_DURATION,'Der Leiter des Stabes kontrolliert die gespeicherte Meldung und Ergeht an. Er ergänzt oder korrigiert die zuständigen Sachgebiete, bevor die Meldung weiterbearbeitet wird.',{},'animation')
         scenes=originals+[last]
     # Animation actors are explicitly identified; not a claim about a logged-in user.
     names=' → '.join(role_name(r) for r in spec[:2])
@@ -254,7 +256,9 @@ def candidate(source,dest,model):
     result=dest/(stem+'.mp4');vtt=['WEBVTT',''];audit=[];offset=0
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp);parts=[]
-        intro=animation(root,stem,spec);closing=animation(root,stem,spec,review=True)
+        paper=stem.endswith('-papier');digital=stem.endswith('-digital') or stem.startswith('07-stabspostfach')
+        intro=animation(root,stem,spec) if paper or digital else root/'unused-intro.mp4'
+        closing=animation(root,stem,spec,review=True) if not digital else root/'unused-closing.mp4'
         scenes=ordered_scenes(stem,spec,scene_list(source),intro,closing)
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
             if kind=='original':text=shorten_repetition(stem,text)

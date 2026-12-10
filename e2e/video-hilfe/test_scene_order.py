@@ -16,6 +16,12 @@ class SceneOrder(unittest.TestCase):
             originals=[original('Erfassen'),original('Senden überträgt' if stem.startswith('07') else 'Mit Speichern'),original('Kontrolle')]
             r=ordered_scenes(stem,SCENES[stem],originals,'handoff','return')
             self.assertEqual([x[0] for x in r],['source','source','handoff','source'])
+    def test_received_message_reaches_leader_first(self):
+        spec=SCENES['05-meldestelle']
+        self.assertEqual(spec[:3],('Meldestelle','LtStb','digital'))
+        r=ordered_scenes('05-meldestelle',spec,[original('Mit Speichern')],'intro','control')
+        self.assertIn('Leiter des Stabes kontrolliert',r[-1][3])
+        self.assertIn('Leiter des Stabes',r[-1][4]['animationRoles'])
     def test_themes(self):
         for stem in SCENES:
             if stem.endswith(('-papier','-digital')) or stem.startswith('07-stabspostfach'):continue
