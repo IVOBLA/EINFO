@@ -150,13 +150,14 @@ export function createOperationalScenarios({transaction}){
     const identity=actorIdentity(actor);
     return transaction(async client=>{
       const current=await state(client," FOR UPDATE");
-      if(!current.scenario_id||scope?.id!==current.scenario_id||scope?.generation!==current.generation)
+      if(scope?.id!==current.scenario_id||scope?.generation!==current.generation)
         throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
       if(demoModeActive(current)===enabled)return {...current,demoChanged:false};
-      if(!enabled&&!current.active&&etbPolicy)
+      if(current.scenario_id&&!enabled&&!current.active&&etbPolicy)
         await syncOperationalEtbInTransaction(client,current,etbPolicy.rules,etbPolicy.version);
       await client.query("UPDATE public.scenario_state SET demo_started_at=CASE WHEN $1::boolean THEN clock_timestamp() ELSE NULL END WHERE singleton",[enabled]);
-      await audit(client,current.scenario_id,identity,enabled?"demo.enable":"demo.disable",current.generation,{demoMode:enabled,actorRoles:rolesOf(actor)});
+      // Without a workspace there is no Core audit foreign key; the technical Config audit still records the switch.
+      if(current.scenario_id)await audit(client,current.scenario_id,identity,enabled?"demo.enable":"demo.disable",current.generation,{demoMode:enabled,actorRoles:rolesOf(actor)});
       return {...await state(client),demoChanged:true};
     });
   }
