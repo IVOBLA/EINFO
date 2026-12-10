@@ -1,0 +1,112 @@
+{
+ "01-anmeldung": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "474336d05c1c52a8ac3e984ef1bc9de8f5ca78dbee67013d1fd0d00182f76f36"
+ },
+ "01-ms-eingang-papier": {
+  "commit": "312ee80",
+  "run": "48539230139",
+  "sha256": "50caa370911d624e8ceed28c7f66c9f7c60357065143e23c8b2479ba48a0c004"
+ },
+ "02-einsatzstellen": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "3a148cf71e6101d17b79e873a2cf61fabcf72f9f1f39e6585fafa590f229e600"
+ },
+ "02-ms-eingang-digital": {
+  "commit": "312ee80",
+  "run": "48539230139",
+  "sha256": "5894c78218c3ea0ac5a9e7bb110e1856063e61ea7495a1a1b6fa7eafa1440ec0"
+ },
+ "03-abschnitte": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "ea112155697bf87b2f2b5f9abdf664d0ae51673bc9f022b3b4f7c308cc250202"
+ },
+ "03-stabsstelle-ausgang-papier": {
+  "commit": "312ee80",
+  "run": "48539230139",
+  "sha256": "f5b2c279a8e21cf41356937913332c31d9e8ddb75dd0570ff4a39c532123ee3c"
+ },
+ "04-kraefte": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "b35efa0b473cad839ae329309560b1d981927e6b1722216f5c586153ab6e39fc"
+ },
+ "04-stabsstelle-ausgang-digital": {
+  "commit": "312ee80",
+  "run": "48539230139",
+  "sha256": "c21717ffeb174a96d5685cbe611f2a80585eb088426ebd84b874ec0c460f6a86"
+ },
+ "05-meldestelle": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "d589e253f4823d4fd5a347b82b55ee18860343366d0b6fadd8a2de6b47578d79"
+ },
+ "05-ms-ausgang-papier": {
+  "commit": "312ee80",
+  "run": "48539230139",
+  "sha256": "a91317d2727db83f8038abe9f4ef2ef1f63ef2d907c54ef94a04229859816cb0"
+ },
+ "06-ms-ausgang-digital": {
+  "commit": "312ee80",
+  "run": "48539230139",
+  "sha256": "6aed98549669a18f15898adf805812cd7562fbe35e903ba355d0e31caef4a794"
+ },
+ "06-scan": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "acaeefcecd778f66719b8981fea731dc0f279b0075cbcf818b12db001270e05d"
+ },
+ "07-sprache": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "dadc5197ec1e842d7b4c16c3a4b78c262c91982981616a67001e2359a3f1c79b"
+ },
+ "07-stabspostfach-direkt-kommuniziert": {
+  "commit": "312ee80",
+  "run": "48539230139",
+  "sha256": "12e79b744a20139b87e74c61d80824c7b0fe8e4c61e4c9d9346eeb2ebba925b2"
+ },
+ "08-aufgaben": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "812a223cc7211fd687e001e3e5b75ebaed169e7353255b975a3401c7c6accb8a"
+ },
+ "09-lagekarte": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "46593ab565bb50549f91d4ac30842b6169cc56f86133d6d1e1f423bf2099703c"
+ },
+ "10-wetter-pegel": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "589667b813df188037da90a613c361aac2db2d636d111c6ce856dbf8aa77200b"
+ },
+ "11-protokolle": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "f049696e923a811e4918686dfe2c025eeb117f6fd7d55f9003312b274da44758"
+ },
+ "12-postfach": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "0e5765785aa496b489ffec5f2a428d6de89736457703e802a1a321459479f888"
+ },
+ "13-dateiablage": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "2bba02809a67e94dcb640cd29cea0989d6b8f860285f8f846737053fd5215653"
+ },
+ "14-kontakte": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "75eb39e28aa08f87ca43bdd0ba7afc8fb4a0e7522b9816ee163394b046e37cf6"
+ },
+ "15-stabsuebung": {
+  "commit": "312ee80",
+  "run": "48539230014",
+  "sha256": "7f99fc904964f9763b6924a25df404ecd583d29489ed4a02bc96f83f2425f9e3"
+ }
+}

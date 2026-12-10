@@ -97,7 +97,11 @@ def main():
     p.add_argument("--meldewege-run", required=True)
     p.add_argument("--commit", required=True)
     p.add_argument("--zip-out", type=Path, required=True)
+    p.add_argument("--only", nargs="*", default=None,
+                   help="nur diese Videos austauschen; alle anderen bleiben unverändert im Repository")
     a = p.parse_args()
+    release_path = DOCS / "release.json"
+    release = json.loads(release_path.read_text(encoding="utf-8")) if release_path.exists() else {}
     catalog = json.loads((DOCS / "katalog.json").read_text(encoding="utf-8"))
     review = json.loads(a.review.read_text(encoding="utf-8"))
     found = {f.stem: f for f in a.candidates.rglob("*.mp4")}
@@ -108,6 +112,12 @@ def main():
         target, run_id = groups[group]
         for e in entries:
             name = e["datei"]
+            if a.only is not None and name not in a.only:
+                kept = target / (name + ".mp4")
+                if not kept.exists() or name not in release:
+                    raise SystemExit(f"Unverändertes Video ohne Herkunftsnachweis: {name}")
+                rows[group].append((e, float(probe(kept)["format"]["duration"]), name, target.relative_to(DOCS)))
+                continue
             src = found.get(name)
             if not src:
                 raise SystemExit(f"Kandidat fehlt: {name}")
@@ -137,6 +147,7 @@ def main():
                        "## Audiovisuelle Prüfung", "", r["audiovisuell"], "",
                        f"**Status: {r['status']}** ({r.get('pruefer', 'Sichtprüfung anhand Standbildern, Szenenprotokoll und Audioanalyse')})", ""]
             (REPORTS / f"{name}.md").write_text("\n".join(report), encoding="utf-8")
+            release[name] = {"commit": a.commit, "run": run_id, "sha256": sha(src)}
             rows[group].append((e, values["Dauer"], name, rel))
     for group, (target, run_id) in groups.items():
         sums = "".join(f"{sha(f)}  {f.name}\n" for f in sorted(target.glob("*.mp4")) + sorted(target.glob("*.vtt")))
@@ -148,10 +159,11 @@ def main():
             out.append(f"| {name[:2]} | {e['titel']} | {e['zustaendig']} | {e['lernziel']} | {mmss(dur)} | "
                        f"[{name}.mp4]({sub}{name}.mp4) · [VTT]({sub}{name}.vtt) | [Bericht](../pruefberichte/{name}.md) |")
         return out
+    release_path.write_text(json.dumps(release, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
+    commits = sorted({v["commit"] for v in release.values()})
     readme = ["# ESAS-Hilfevideos – 15 Themen und 7 Meldewege", "",
-              f"Geprüfte Fassung aus Commit `{a.commit}` (Themen: Lauf [{a.themes_run}](https://github.com/IVOBLA/EINFO/actions/runs/{a.themes_run}), "
-              f"Meldewege: Lauf [{a.meldewege_run}](https://github.com/IVOBLA/EINFO/actions/runs/{a.meldewege_run})). "
-              "Full HD, H.264/AAC, separate VTT-Untertitel, Prüfsummen in `SHA256SUMS`. Nur fiktive Übungsdaten.", "",
+              f"Geprüfte Fassung (Produktionen {', '.join('`'+c+'`' for c in commits)}; Commit und Lauf je Video im Prüfbericht "
+              "und in `../release.json`). Full HD, H.264/AAC, separate VTT-Untertitel, Prüfsummen in `SHA256SUMS`. Nur fiktive Übungsdaten.", "",
               "## Themenvideos", ""] + table("themen") + ["", "## Meldewegvideos", ""] + table("meldewege") + [
               "", "Neuerstellung: Workflows `einfo-video-hilfe.yml` und `einfo-meldewege-aufnahmen.yml`, Übernahme mit "
               "`e2e/video-hilfe/publish_release.py`.", ""]

@@ -11,15 +11,16 @@ def make(name):
 class RouteOrder(unittest.TestCase):
     def test_paper_incoming_ms_carries_and_returns(self):
         # Der Leiter arbeitet nur am Ausdruck: Hin- und Rückweg folgen direkt auf den Druck.
-        r=route_scenes('01-ms-eingang-papier',[original('Erfassen'),original('Drucken',['handoff','return']),original('MS pflegt ein'),original('Erledigt')],make)
-        self.assertEqual([x[0] for x in r],['source','source','anim-handoff','anim-return','source','source'])
+        r=route_scenes('01-ms-eingang-papier',[original('Erfassen'),original('Drucken',['handoff','return']),original('MS pflegt ein'),original('Erledigt','distribute'),original('Übersicht')],make)
+        self.assertEqual([x[0] for x in r],['source','source','anim-handoff','anim-return','source','source','anim-distribute','source'])
         self.assertEqual(r[2][4]['animationRoles'],'Meldestelle → Leiter des Stabes')
         self.assertEqual(ROUTES['01-ms-eingang-papier']['handoff'][1],'Meldestelle')
 
     def test_staff_outgoing_paper_delivers_to_ms(self):
-        r=route_scenes('03-stabsstelle-ausgang-papier',[original('Erfassen'),original('Drucken','handoff'),original('LtStb','deliver'),original('Hinweis')],make)
-        self.assertEqual([x[0] for x in r],['source','source','anim-handoff','source','anim-deliver','source'])
-        self.assertIn('Meldestelle',r[4][4]['animationRoles'])
+        # Der Leiter arbeitet am Zettel; S2 bringt ihn zur Meldestelle, die vervollständigt, übermittelt und austeilt.
+        r=route_scenes('03-stabsstelle-ausgang-papier',[original('Erfassen'),original('Drucken',['handoff','deliver']),original('MS vervollständigt'),original('Druck gesperrt','transmit'),original('Erledigt','distribute')],make)
+        self.assertEqual([x[0] for x in r],['source','source','anim-handoff','anim-deliver','source','source','anim-transmit','source','anim-distribute'])
+        self.assertIn('Meldestelle',r[3][4]['animationRoles'])
 
     def test_ms_outgoing_paper_transmits_before_done(self):
         r=route_scenes('05-ms-ausgang-papier',[original('Übersicht','deliver'),original('Einarbeiten'),original('Druck gesperrt','transmit'),original('Erledigt')],make)
@@ -53,3 +54,9 @@ class RouteOrder(unittest.TestCase):
 
 if __name__=='__main__':
     unittest.main()
+
+class Distribution(unittest.TestCase):
+    def test_distribution_after_done(self):
+        for stem in ('01-ms-eingang-papier','02-ms-eingang-digital','03-stabsstelle-ausgang-papier','06-ms-ausgang-digital','07-stabspostfach-direkt-kommuniziert'):
+            self.assertEqual(ROUTES[stem]['distribute'][0],'distribute',stem)
+        self.assertNotIn('distribute',ROUTES['04-stabsstelle-ausgang-digital'])
