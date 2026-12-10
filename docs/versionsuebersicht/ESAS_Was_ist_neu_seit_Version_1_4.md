@@ -123,6 +123,9 @@ praktischer Auswirkung.
 
 ### Druck
 
+* *Neu:* Die Meldestelle ergänzt einen leeren **Kanal** bis „Erledigt“, auch nach Druck oder Bestätigung durch den
+  LtStb; Stabsstellen erfassen den Kanal nicht.
+* *Neu:* Aus E-Mails erzeugte Protokolleinträge erhalten automatisch den Kanal **E-Mail** und **ergeht an LtStb**.
 * *Neu:* Die Meldestelle kann einen gespeicherten **Eingang** vor „Erledigt“ einmal mit **Drucken (1 Kopie)**
   ausdrucken und dem Leiter des Stabes zur Kontrolle vorlegen. Ausgänge druckt weiterhin die erstellende Stabsstelle;
   der Mehrkopien-Druck der Meldestelle bleibt an „Erledigt“ gebunden. Handschriftliche Änderungen des Leiters des

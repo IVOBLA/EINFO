@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { isProtocolCoreFieldPath, msCanEditCoreFields } from "../utils/protocolCoreEdit.mjs";
+import { isProtocolCoreFieldPath, msCanEditCoreFields, msCanCompleteChannel, isChannelOnlyChange } from "../utils/protocolCoreEdit.mjs";
 
 test("Inhaltsfelder werden erkannt", () => {
   for (const p of ["datum", "zeit", "infoTyp", "anvon", "information", "uebermittlungsart.kanalNr", "uebermittlungsart.richtung"])
@@ -21,4 +21,16 @@ test("MS darf bis zum 1. Druck / Erledigt / Bestätigung ändern", () => {
   assert.equal(msCanEditCoreFields({ otherRecipientConfirmation: { confirmed: true } }), false);
   assert.equal(msCanEditCoreFields({ msManualLtStbConfirmation: { confirmed: true } }), false);
   assert.equal(msCanEditCoreFields({ directCommunication: { role: "S1" } }), false);
+});
+
+test("Meldestelle vervollständigt nur den Kanal bis Erledigt", () => {
+  const prev = { uebermittlungsart: { kanalNr: "", ein: false, aus: true } };
+  assert.equal(isChannelOnlyChange(prev, { uebermittlungsart: { kanalNr: "Telefon", ein: false, aus: true } }), true);
+  assert.equal(isChannelOnlyChange(prev, { uebermittlungsart: { kanalNr: "Telefon", ein: true, aus: false } }), false);
+  assert.equal(isChannelOnlyChange(prev, { uebermittlungsart: { kanalNr: "", ein: false, aus: true } }), false);
+  // ein eingetragener Kanal wird nicht überschrieben
+  assert.equal(isChannelOnlyChange({ uebermittlungsart: { kanalNr: "Funk" } }, { uebermittlungsart: { kanalNr: "Telefon" } }), false);
+  assert.equal(msCanCompleteChannel({ otherRecipientConfirmation: { confirmed: true }, printCount: 3 }), true);
+  assert.equal(msCanCompleteChannel({ DuMeBest: true }), false);
+  assert.equal(msCanCompleteChannel({ directCommunication: { role: "S6" } }), false);
 });

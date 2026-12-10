@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { meldestellePrintMode, isSavedIncoming } from "../src/utils/protocolPrintAccess.js";
+import { meldestellePrintMode, isSavedIncoming, msMayCompleteChannel } from "../src/utils/protocolPrintAccess.js";
 
 test("Eingang: Meldestelle darf vor Erledigt eine Kopie drucken", () => {
   const item = { DuMeBest: false, uebermittlungsart: { ein: true, aus: false } };
@@ -27,4 +27,13 @@ test("Nach Erledigt: Mehrkopiendruck für Eingang und Ausgang", () => {
 test("Neuer, ungespeicherter Eintrag: kein Druck", () => {
   assert.equal(meldestellePrintMode({ serverItem: null, isEditMode: false }), "none");
   assert.equal(meldestellePrintMode({ serverItem: { uebermittlungsart: { ein: true } }, isEditMode: false }), "none");
+});
+
+test("Meldestelle vervollständigt den Kanal bis Erledigt, nicht bei direkter Kommunikation", () => {
+  const base = { isEditMode: true, isMeldestelle: true, directCommunication: false };
+  assert.equal(msMayCompleteChannel({ ...base, serverItem: { DuMeBest: false, otherRecipientConfirmation: { confirmed: true } } }), true);
+  assert.equal(msMayCompleteChannel({ ...base, serverItem: { DuMeBest: true } }), false);
+  assert.equal(msMayCompleteChannel({ ...base, serverItem: {}, directCommunication: true }), false);
+  assert.equal(msMayCompleteChannel({ ...base, isMeldestelle: false, serverItem: {} }), false);
+  assert.equal(msMayCompleteChannel({ ...base, serverItem: { uebermittlungsart: { kanalNr: "Funk" } } }), false);
 });

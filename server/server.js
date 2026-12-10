@@ -392,7 +392,7 @@ async function appendProtocolEntryFromMail(mail, acknowledge) {
     const actor={id:"system:mail-auto",label:"MAIL-AUTO"};
     const result=await operationalDomain.atomic({scope,roleIds:weather?["S2"]:[]},async tx=>{
       const result=await tx.protocol.create({actor,requestKey:"mail-"+crypto.createHash("sha256").update(mail._inboxKey).digest("hex"),input:{
-        eventAt:mailDate.toISOString(),direction:"ein",channel:"MAIL",messageType:"Lagemeldung",sender,content:information,status:"open",
+        eventAt:mailDate.toISOString(),direction:"ein",channel:"E-Mail",messageType:"Lagemeldung",sender,content:information,status:"open",
         actions:weather?Array.from({length:5},(_,i)=>({action:"",responsibility:i===0?"S2":null,status:"open"})):[],
         recipients:[{id:"LTSTB",label:"LtStb"},{id:"S2",label:"S2"}],
         details:{betreff:subject||subjectFromInformation(information),anmerkungen:"",verantwortliche:weather?["S2"]:[],

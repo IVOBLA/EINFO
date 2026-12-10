@@ -187,6 +187,13 @@ export function protocolInformation(msg, text, dir) {
   return info;
 }
 
+/** Ergeht an für Protokolleinträge aus E-Mails: immer LtStb, bei Eingang zusätzlich das empfangende Postfach. */
+export function mailProtocolRecipients(roleId, isOut) {
+  const role = String(roleId || "").trim();
+  const own = /^ltstb(stv)?$/i.test(role) ? "" : role;
+  return ["LtStb", ...(!isOut && own ? [own] : [])];
+}
+
 /** Protokoll-Eintrag (gleiche Felder wie bei der Eingabe von Hand) */
 export function buildProtocolPayload({ msg, text, dir, roleId, infoTyp, zu = "" }) {
   const { datum, zeit } = localDatumZeit(msg.date ? new Date(msg.date) : new Date());
@@ -199,7 +206,8 @@ export function buildProtocolPayload({ msg, text, dir, roleId, infoTyp, zu = "" 
     anvon: isOut ? `An: ${recipients}` : `Von: ${fmtAddr(msg.from)}`,
     information: protocolInformation(msg, text, dir),
     rueckmeldung1: "",
-    ergehtAn: isOut ? [] : [roleId],
+    // Aus einer E-Mail erzeugte Meldungen ergehen immer (auch) an den Leiter des Stabes.
+    ergehtAn: mailProtocolRecipients(roleId, isOut),
     ergehtAnText: isOut ? recipients.slice(0, 300) : "",
     zu: zu ? String(zu) : "",
     prioritaet: false,

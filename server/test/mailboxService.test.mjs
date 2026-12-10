@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { simpleParser } from "mailparser";
 import {
-  createMailboxService, sanitizeMailboxConfig, publicMailboxConfig, parseRecipients, buildProtocolPayload, INTERNAL_HEADER,
+  createMailboxService, sanitizeMailboxConfig, publicMailboxConfig, parseRecipients, buildProtocolPayload, mailProtocolRecipients, INTERNAL_HEADER,
 } from "../services/mailboxService.js";
 import express from "express";
 import { canAccessMailbox,createMailboxRoutes } from "../routes/mailboxRoutes.js";
@@ -204,7 +204,8 @@ test("Antworten auf protokollierte Mail: In-Reply-To/References und ZU der Antwo
   const p = await svc.logToProtocol("S2", msg.id, { infoTyp: "Lagemeldung" }, { cookie: "c",scope:TEST_SCOPE });
   assert.equal(p.nr, 101);
   assert.equal(protocol[0].body.uebermittlungsart.ein, true);
-  assert.deepEqual(protocol[0].body.ergehtAn, ["S2"]);
+  assert.deepEqual(protocol[0].body.ergehtAn, ["LtStb", "S2"]);
+  assert.equal(protocol[0].body.uebermittlungsart.kanalNr, "E-Mail");
   assert.equal((await svc.logToProtocol("S2", msg.id, { infoTyp: "Information" }, { cookie: "c",scope:TEST_SCOPE })).existing, true); // nicht doppelt
   await svc.send("S2", { to: "lst@feuerwehr.at", subject: "AW: Anfrage", text: "ok", replyTo: msg.id, protocol: { infoTyp: "Information" } }, { cookie: "c",scope:TEST_SCOPE });
   assert.equal(sent[0].headers["In-Reply-To"], "<in1@lst.at>");
@@ -249,6 +250,17 @@ test("Protokoll-Eintrag: Pflichtfelder", () => {
   assert.equal(p.infoTyp, "Information");
   assert.match(p.information, /Anhänge: x\.pdf/);
   assert.equal(p.printCount, undefined);                                     // setzt der Server
+});
+
+test("Protokoll aus E-Mail: LtStb immer unter Ergeht an, Kanal E-Mail", () => {
+  const msg = { from: { address: "a@b.at" }, to: [{ address: "c@d.at" }], subject: "S", date: "2026-12-10T09:00:00Z" };
+  const ein = buildProtocolPayload({ msg, text: "T", dir: "ein", roleId: "S6" });
+  assert.deepEqual(ein.ergehtAn, ["LtStb", "S6"]);
+  assert.equal(ein.uebermittlungsart.kanalNr, "E-Mail");
+  const aus = buildProtocolPayload({ msg, text: "T", dir: "aus", roleId: "S6" });
+  assert.deepEqual(aus.ergehtAn, ["LtStb"]);
+  assert.equal(aus.uebermittlungsart.kanalNr, "E-Mail");
+  assert.deepEqual(mailProtocolRecipients("LTSTB", false), ["LtStb"]);
 });
 
 

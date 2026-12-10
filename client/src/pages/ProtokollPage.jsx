@@ -44,7 +44,7 @@ import {
   updateSeenEntry,
 } from "../utils/protokollSeen.js";
 import { requiresOtherRecipientConfirmation, directCommunicationText } from "../utils/protocolRecipients.js";
-import { meldestellePrintMode } from "../utils/protocolPrintAccess.js";
+import { meldestellePrintMode, msMayCompleteChannel } from "../utils/protocolPrintAccess.js";
 
 const ERGEHT_OPTIONS = ["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"];
 
@@ -860,7 +860,12 @@ export default function ProtokollPage({
   });
   const informationLocked = fieldsLocked && !canEditOriginal("informationAddition");
   const anvonLocked = fieldsLocked && !canEditOriginal("anvon");
-  const kanalLocked = fieldsLocked && !canEditOriginal("kanal");
+  // Die Meldestelle vervollständigt den Kanal bis „Erledigt“, auch nach Druck oder Bestätigung
+  // (Stabsstellen erfassen den Kanal nicht). Ausnahme: direkt kommunizierte Meldungen.
+  const msChannelEditable = msMayCompleteChannel({ isEditMode, isMeldestelle, serverItem, directCommunication: !!directCommunicationText(serverItem) });
+  const msChannelOnly = msChannelEditable && !canModify && effectiveCanEdit && hasEditLock;
+  const canSave = canModify || msChannelOnly;
+  const kanalLocked = fieldsLocked && !canEditOriginal("kanal") && !msChannelEditable;
   const canPrintAsTaskCreator = useMemo(() => {
     if (!createdViaTask) return false;
     if (!taskCreatedByRole) return false;
@@ -1204,7 +1209,7 @@ export default function ProtokollPage({
 
       if (isCtrl && !e.shiftKey && key === "s") {
         e.preventDefault(); e.stopPropagation();
-         if (!canModify) { showModificationDenied(); return; }
+         if (!canSave) { showModificationDenied(); return; }
                 if (keylockRef.current) return;
         keylockRef.current = true;
         later(async () => { blurActive(); await new Promise(r => setTimeout(r,0)); handleSaveClose().finally(()=> keylockRef.current=false); });
@@ -1212,7 +1217,7 @@ export default function ProtokollPage({
       }
       if (isCtrl && ((e.shiftKey && key === "s") || key === "enter")) {
         e.preventDefault(); e.stopPropagation();
-         if (!canModify) { showModificationDenied(); return; }
+         if (!canSave) { showModificationDenied(); return; }
                 if (keylockRef.current) return;
         keylockRef.current = true;
         later(async () => { blurActive(); await new Promise(r => setTimeout(r,0)); handleSaveNew().finally(()=> keylockRef.current=false); });
@@ -1595,7 +1600,7 @@ const toastPrintStarted = (how, text) => {
     return savedNr;
   };
   const saveCoreInner = async () => {
-    if (!canModify) return nr;
+    if (!canSave) return nr;
     const fd = formRef.current ? new FormData(formRef.current) : null;
     const snapshot = structuredClone(form);
 
@@ -1860,7 +1865,7 @@ const toastPrintStarted = (how, text) => {
   };
 
   const handleSaveClose = async () => {
-    if (!canModify) { showModificationDenied(); return; }
+    if (!canSave) { showModificationDenied(); return; }
     if (savingRef.current) return;
     if (!confirmBeforeSave()) return;
     if (!beginSave()) return;
@@ -1878,7 +1883,7 @@ const toastPrintStarted = (how, text) => {
   };
 
   const handleSaveNew = async () => {
-    if (!canModify) { showModificationDenied(); return; }
+    if (!canSave) { showModificationDenied(); return; }
     if (savingRef.current) return;
     if (!confirmBeforeSave()) return;
     if (!beginSave()) return;
@@ -1984,7 +1989,7 @@ const toastPrintStarted = (how, text) => {
     if (isCtrl && !e.shiftKey && key === "s") { e.preventDefault(); e.stopPropagation(); handleSaveClose(); }
     else if (isCtrl && ((e.shiftKey && key === "s") || key === "enter")) { e.preventDefault(); e.stopPropagation(); handleSaveNew(); }
   };
-  const onSubmit = (e) => { e.preventDefault(); if (!canModify) { showModificationDenied(); return; } handleSaveClose(); };
+  const onSubmit = (e) => { e.preventDefault(); if (!canSave) { showModificationDenied(); return; } handleSaveClose(); };
 
   if (loading) return <div className="p-4">Lade…</div>;
 
@@ -2011,8 +2016,8 @@ const toastPrintStarted = (how, text) => {
           </div>
           <div className="flex gap-2 flex-wrap">
             <button type="button" onClick={handleCancel} className="header-btn !bg-gradient-to-br !from-slate-500 !to-slate-600" title="Maske schließen und zur Übersicht wechseln (ESC)">Abbrechen</button>
-            <button type="button" onClick={handleSaveNew} disabled={saving || !canModify} className="header-btn disabled:opacity-60" title="Speichern und neue Maske (Strg+Shift+S oder Strg+Enter)">Speichern/Neu</button>
-            <button type="button" onClick={handleSaveClose} disabled={saving || !canModify} className="header-btn disabled:opacity-60" title="Speichern und schließen (Strg+S)">{saving ? "Speichern…" : "Speichern"}</button>
+            <button type="button" onClick={handleSaveNew} disabled={saving || !canSave} className="header-btn disabled:opacity-60" title="Speichern und neue Maske (Strg+Shift+S oder Strg+Enter)">Speichern/Neu</button>
+            <button type="button" onClick={handleSaveClose} disabled={saving || !canSave} className="header-btn disabled:opacity-60" title="Speichern und schließen (Strg+S)">{saving ? "Speichern…" : "Speichern"}</button>
             <button
               type="button"
               onClick={isMeldestelle && msPrintMode !== "single" ? handlePrint : handlePrintSingle}
@@ -2118,7 +2123,7 @@ const toastPrintStarted = (how, text) => {
 
       {/* Formular */}
       <form ref={formRef} onKeyDown={onFormKeyDown} onSubmit={onSubmit} className="bg-white border-2 rounded-b-xl overflow-hidden shadow">
-        <fieldset disabled={!canModify} className="contents">
+        <fieldset disabled={!canSave} className="contents">
           <div className="grid grid-cols-12">
           {/* Kopf */}
           <div className="col-span-9 px-6 py-4 border-b-2">
@@ -2282,7 +2287,7 @@ const toastPrintStarted = (how, text) => {
                   value={form.uebermittlungsart.kanalNr}
                   onChange={(e) => { if (!kanalLocked) set(["uebermittlungsart","kanalNr"], e.target.value); }}
                   readOnly={kanalLocked}
-                  title={kanalLocked ? "Kanal nach dem Speichern gesperrt (Meldestelle: bis zum 1. Druck bzw. bis zur Bestätigung änderbar)" : "z. B. Funkkanal, Telefonnummer, E-Mail-Kürzel …"}
+                  title={kanalLocked ? "Kanal nach dem Speichern gesperrt (Meldestelle: leeren Kanal bis „Erledigt“ ergänzen)" : "z. B. Funkkanal, Telefonnummer, E-Mail-Kürzel …"}
                 />
                 <datalist id="dl-kanal">{suggKanal.map((v) => <option key={v} value={v} />)}</datalist>
               </div>
@@ -2352,6 +2357,7 @@ const toastPrintStarted = (how, text) => {
             <div className="text-xs text-gray-600 mb-1">Rückmeldung 1</div>
             <input
               name="rueckmeldung1"
+              disabled={msChannelOnly}
               className="border rounded px-2 h-9 w-full"
               value={form.rueckmeldung1}
               onChange={(e) => set("rueckmeldung1", e.target.value)}
@@ -2431,6 +2437,7 @@ const toastPrintStarted = (how, text) => {
                 <div className="col-span-6 p-2 border-r">
                   <input
                     name={`m_massnahme_${i}`}
+                    disabled={msChannelOnly}
                     className="w-full border rounded px-2 h-9"
                     value={m.massnahme}
                     onChange={(e) => {
@@ -2445,6 +2452,7 @@ const toastPrintStarted = (how, text) => {
   <div className="flex items-center gap-2">
     <input
       name={`m_verantwortlich_${i}`}
+      disabled={msChannelOnly}
       className="w-full border rounded px-2 h-9"
       list="dl-ver"
       value={m.verantwortlich}
@@ -2461,7 +2469,7 @@ const toastPrintStarted = (how, text) => {
         className="px-2 h-9 text-xs rounded border bg-white hover:bg-gray-50 disabled:opacity-40"
         title="Aufgabe anlegen"
         onClick={() => createTaskFromMeasure(i)}
-        disabled={creatingTask || saving || !normalize(m.massnahme) || !normalize(m.verantwortlich)}
+        disabled={msChannelOnly || creatingTask || saving || !normalize(m.massnahme) || !normalize(m.verantwortlich)}
       >
         →
       </button>
@@ -2474,6 +2482,7 @@ const toastPrintStarted = (how, text) => {
                     tabIndex={-1}
                     type="checkbox"
                     name={`m_done_${i}`}
+                    disabled={msChannelOnly}
                     value="1"
                     checked={!!m.done}
                     onChange={(e) => {

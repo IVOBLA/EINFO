@@ -134,6 +134,10 @@ War die ursprüngliche E-Mail im Protokoll erfasst, ist **Ins Protokoll** bereit
 
 ## E-Mails ins Protokoll übernehmen
 
+Jeder aus einer E-Mail erzeugte Protokolleintrag erhält automatisch den Kanal **E-Mail** und unter **ergeht an**
+den **Leiter des Stabes** (bei empfangenen E-Mails zusätzlich die Stabsstelle des Postfachs). Die Meldestelle
+bearbeitet den Eintrag fertig, druckt und verteilt ihn.
+
 ### Beim Senden
 
 Mit **Ins Protokoll (Ausgang)** entsteht beim Senden ein Protokolleintrag „aus“ mit dem gewählten Infotyp.
