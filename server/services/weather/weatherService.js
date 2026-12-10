@@ -531,6 +531,7 @@ export async function getWeatherAlerts(now = new Date()) {
     .filter((w) => (w.level || 0) >= n.minLevel && (w.active || n.includeUpcoming))
     .map((w) => ({
       key: w.id || `${w.type}|${w.start}|${w.end}`,
+      type:w.type, impacts:w.impacts, meteoText:w.meteoText,
       typeName: w.typeName, level: w.level, levelName: w.levelName, active: w.active,
       start: w.start, end: w.end, gemeinden: w.gemeinden, text: w.text, recommendations: w.recommendations,
     }));

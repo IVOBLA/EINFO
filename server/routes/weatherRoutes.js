@@ -1,16 +1,18 @@
+import {createWeatherAlertService} from "../services/weather/weatherAlertService.mjs";
+import {operationalActorId} from "../utils/operationalActorId.mjs";
 // server/routes/weatherRoutes.js
 // Wetter (GeoSphere Austria) für Lagekarte, Stab und KI.
 // Eingebunden in server.js hinter User_requireAuth; /refresh zusätzlich nur für Admins.
 import express from "express";
 import {
   startWeather, getWeatherStatus, getWarningsGeoJSON, getWeatherGrid,
-  getWeatherAt, getWeatherSummary, refreshWeatherNow, getWeatherAlerts, getStationsGeoJSON,
+  getWeatherAt, getWeatherSummary, refreshWeatherNow, getStationsGeoJSON,
 } from "../services/weather/weatherService.js";
 import { getAreaAdmin, saveAreaAdmin, getSettingsAdmin, saveSettingsAdmin } from "../services/weather/weatherAdmin.js"; // Wetter: Admin-Panel
 import { rawStationSource } from "../services/weather/providers/index.js"; // Wetter: Rohdaten Stationsquellen
 import { getWeatherConfig } from "../services/weather/weatherConfig.js";
 
-export default function createWeatherRoutes({ dataDir, requireAdmin, runBackground, readOperationalBoard } = {}) {
+export default function createWeatherRoutes({ dataDir, requireAdmin, runBackground, readOperationalBoard, alertService=createWeatherAlertService() } = {}) {
   startWeather({ dataDir, runBackground, readOperationalBoard }).catch((err) => console.warn("[weather] Start fehlgeschlagen:", err.message));
   const router = express.Router();
   const route = fn => (req,res,next)=>Promise.resolve(fn(req,res)).catch(next);
@@ -40,7 +42,16 @@ export default function createWeatherRoutes({ dataDir, requireAdmin, runBackgrou
   }));
 
   // GET /api/weather/alerts – Wetter: Warnungen für Hinweis/Ton im Stab (Board, Aufgabenboard)
-  router.get("/alerts", route(async (_req, res) => res.json({ ok: true, ...await getWeatherAlerts() })));
+  router.get("/alerts", route(async (req, res) => {
+    res.set("Cache-Control","private, no-store");
+    return res.json({ok:true,...await alertService.list(operationalActorId(req.user?.id))});
+  }));
+  for (const [action,read] of [["read",true],["sound",false]]) {
+    router.post("/alerts/"+action,express.json({limit:"100kb"}),route(async(req,res)=>{
+      const revisions=await alertService.mark(operationalActorId(req.user?.id),req.body?.revisions,{read});
+      return res.json({ok:true,revisions});
+    }));
+  }
 
   // GET /api/weather/stations – Wetter: Messstationen (TAWES) als GeoJSON
   router.get("/stations", route(async (_req, res) => res.json(await getStationsGeoJSON())));

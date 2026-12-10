@@ -621,6 +621,20 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     }
     const targets = readDatabaseBootstrap(env);
     registry = createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>targets});
+    const {createWeatherAlertRepository}=await import("../services/weather/weatherAlertRepository.mjs");
+    const weatherReceipts=createWeatherAlertRepository({read:registry.withCoreDbClient,transaction:registry.coreTransaction});
+    const warning={revision:"a".repeat(64),end:new Date(Date.now()+3600e3).toISOString()};
+    const claims=await Promise.all([weatherReceipts.record("ci-weather-user",[warning],{read:false}),weatherReceipts.record("ci-weather-user",[warning],{read:false})]);
+    assert.equal(claims.flat().length,1,"only one window can claim sound");
+    assert.equal((await weatherReceipts.receipts("ci-weather-user",[warning.revision])).length,1);
+    assert.equal((await weatherReceipts.receipts("ci-other-user",[warning.revision])).length,0);
+    await weatherReceipts.record("ci-weather-user",[warning],{read:true});
+    const [persisted]=await weatherReceipts.receipts("ci-weather-user",[warning.revision]);
+    assert.ok(persisted.read_at && persisted.sounded_at);
+    assert.deepEqual(await weatherReceipts.record("ci-weather-user",[warning],{read:false}),[]);
+    const altered={...warning,revision:"b".repeat(64)};
+    await weatherReceipts.record("ci-weather-user",[altered],{read:true});
+    assert.deepEqual(await weatherReceipts.record("ci-weather-user",[altered],{read:false}),[]);
     const count = async (client,table)=>Number((await client.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
     await registry.withCoreDbClient(async c=>{
       assert.equal(await count(c,"public.einfo_etb"),0);

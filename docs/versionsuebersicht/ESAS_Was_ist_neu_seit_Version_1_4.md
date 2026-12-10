@@ -207,8 +207,7 @@ praktischer Auswirkung.
 
 ## 8. Wetterwarnungen und Pegeldaten
 
-* *Neu:* Wetterwarnungen im Gebiet als Symbol im Einsatz- und Aufgabenboard; neue oder höhere Warnungen blinken und
-  lösen einmal einen Ton aus.
+* *Neu:* Wetterwarnungen im Gebiet als Symbol im Einsatz- und Aufgabenboard; neue oder inhaltlich geänderte Warnungen blinken und lösen einmal einen Ton aus. Der Lesestatus gilt je Benutzer über Browserfenster und Neustarts hinweg; gelesene Warnungen sind ohne Hervorhebung weiterhin abrufbar.
 * *Neu:* **Wetter an der Einsatzstelle** in der Einsatz-Info (aktuell, nächste 3 h, nächste 48 h).
 * *Neu:* Wetterebenen in der Lagekarte: Warnungen, Wetter-Raster, Messstationen (TAWES).
 * *Behoben:* Ist das Wetter-Gebiet über Gemeinden festgelegt, deckt das Wetter-Raster nur noch die gewählten
@@ -368,6 +367,7 @@ praktischer Auswirkung.
   Simulation); hilfreiche Webinhalte können in die Wissensbasis übernommen werden.
 * *Geändert:* Adressen kommen ausschließlich aus der lokalen Geodatenbank (nicht aus der Wissensbasis).
 * *Neu:* KI-Kontextparameter und Wetter-/Pegeldaten für Chat und Lageanalyse im Adminpanel einstellbar.
+* *Behoben:* Die KI berücksichtigt Wetter- und Pegelwerte ausschließlich im gültigen Einsatzrechteck, ersatzweise im Wetterbereich; ohne gültigen Bereich werden keine Werte übernommen. Die Lagekarte bleibt davon unverändert.
 * *Neu:* Je KI-Aufgabe (Chat, Lageanalyse, Simulation, Zusammenfassung …) und für die Wissensbasis ist im
   Adminpanel wählbar, auf welchem Rechner die KI läuft. So kann z. B. die Lageanalyse auf einen zweiten KI-Rechner
   ausweichen, damit der Chat im Einsatz die Grafikkarte des Stabsservers für sich hat.

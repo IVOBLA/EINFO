@@ -425,3 +425,10 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
   nach räumlicher Filterung; keine ungefilterten Datei-Zusammenfassungen im LLM.
   Kartenansicht und reguläre Datenabrufe bleiben unabhängig. Fehlende Daten sind keine Entwarnung.
 - Änderung des Analysebereichs macht alte Lageanalyse-Caches ungültig.
+
+### 10.12.2026 – Wetterwarnungsstatus (AP2)
+- Inhaltliche Revisionen (Warnart, Stufe, Gültigkeit, Gemeinden, Texte) erkennen;
+  Abrufzeit und wechselnde Anbieter-ID lösen keine Wiederholung aus.
+- Lese- und Tonstatus je Benutzer in Core speichern; Ton serverseitig einmalig beanspruchen.
+- Gelesene Warnungen über »Wetter« ohne Hervorhebung abrufbar; die Warnfarben
+  bleiben in der Liste erhalten.

@@ -65,9 +65,7 @@ Meldungen, die Ihre eigene Rolle angelegt hat, zählen nicht als ungelesen.
 
 ### Wetterwarnungen
 
-Das Wettersymbol zeigt die Anzahl der Wetterwarnungen im Gebiet; die Farbe richtet sich nach der höchsten Stufe
-(gelb, orange, rot). Bei einer neuen oder höheren Warnung blinkt es und es kommt einmal ein Ton. Ein Klick öffnet die
-Liste mit Warnart, Stufe, Zeitraum, Gemeinden, Text und Empfehlungen; damit gilt die Warnung als gesehen.
+Das Wettersymbol **Wetter** zeigt die Anzahl ungelesener Wetterwarnungen im Gebiet; die Farbe richtet sich nach der höchsten ungelesenen Stufe (gelb, orange, rot). Neue oder inhaltlich geänderte Warnungen blinken und lösen einmal einen Ton aus. Ein Klick öffnet die Liste mit Warnart, Stufe, Zeitraum, Gemeinden, Text und Empfehlungen und bestätigt die angezeigten Warnungen als gelesen. Hervorhebung und Zähler verschwinden; über **Wetter** bleibt die Liste mit den Warnfarben erreichbar. Lesestatus und Tonfreigabe gelten je angemeldetem Benutzer, auch nach Neuladen und in anderen Fenstern.
 
 ### Töne
 
@@ -199,7 +197,7 @@ den Bereich. Angezeigt werden Name, Größe und Zeitpunkt; jede Datei lässt sic
 **Hinweis:** KI-Lageanalyse und Handlungsvorschläge sind noch nicht für den operativen Einsatzbetrieb freigegeben.
 
 Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analyse**. Das Panel liefert eine
-Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse fließen auch Wetter- und Pegeldaten ein.
+Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse fließen Wetter- und Pegeldaten ausschließlich aus der gültigen Einsatz-BBox ein. Ist keine gültige Einsatz-BBox vorhanden, gilt der Wetterbereich des Adminpanels für beide Datenarten. Fehlen beide, werden keine Wetter- oder Pegelwerte verwendet. Fehlende Messwerte sind keine Entwarnung; nach einem Bereichswechsel wird die KI-Analyse neu erstellt.
 
 ### Lageübersicht
 

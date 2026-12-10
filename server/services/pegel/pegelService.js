@@ -441,7 +441,6 @@ export async function getPegelRaw(name) {
 export async function getScopedPegelSummary(bbox) {
   const cfg=await getPegelConfig();
   if (!bbox || !cfg.enabled || !cfg.ai.enabled) return null;
-  
   // Catchment precipitation can contain cells outside the AI area. Recompute
   // with the same raster indices, preserving the original grid alignment.
   const grid=await safeGrid();

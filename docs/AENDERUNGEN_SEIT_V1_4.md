@@ -3,7 +3,7 @@
 Stichtag 07.12.2026. Ausgewertet wurden alle in `main` gemergten Pull Requests #788–#959 (Stand Commit 6e942aa)
 sowie der offene Dokumentations-PR #960. Vergleichsbasis ist der Stand des Übungslaufs mit ESAS v1.4
 (17.–20.11.2026, vor #788). Versionskennungen: ESASV1.5/1.6 (01.12.), ESASV1.7 (#929), ESASV1.8 (#939),
-danach Folgestand. Datenbankschema aktuell Core v23 · Config v37 · Geo v1.
+danach Folgestand. Datenbankschema aktuell Core v24 · Config v37 · Geo v1.
 
 Die Versionsübersicht für Anwender steht in
 `docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md`. Sie enthält nur fachliche Änderungen;
@@ -90,3 +90,6 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
   Ergänzender Mischlastlauf am isolierten System (60 s, 30 Clients, 60 Schreiboperationen, drei vierseitige PDF-Uploads und tatsächlicher Core-Sicherungsauftrag): 2.176 HTTP-Anfragen, 0 Fehler, p95 143 ms, p99 267 ms. Core-Sicherung abgeschlossen, 385.991 Byte Dump, rund 1,8 s vom Start bis zur Statusmeldung. Alle drei Uploads HTTP 200, vier erwartete Testseiten je Upload; p95 Einsatzboard 209 ms, Meldungsübersicht 147 ms, Protokoll-Schreiben 80 ms. Kein Live-System/Dauerlastnachweis. Infrastruktur-GEO-Anzahlfragen behalten außerdem die gesamte konfigurierte Kategoriegruppe in PostGIS und JSONL; Vorschau-Limits beschränken nicht den Zählwert.
 
 - 09.12.2026: Anwenderhilfen aktualisiert: Mehrfach- und Sammellöschung im Postfach, Gemeinde-Wetterraster, Meldezettel-Scan-Ablage, Scan-Vorschlagsregeln in Admin-Hilfe sowie Klarstellung der Aufgabenbearbeitung nach Stabsende und der fehlenden KI-Einsatzfreigabe.
+
+- Core v24: Benutzerbezogene Wetterwarnungsrevisionen mit Lese- und Tonstatus; persistente, atomare Tonfreigabe.
+- KI: Wetter-/Pegel-Kontext serverseitig anhand einer gemeinsamen BBox neu aggregiert.

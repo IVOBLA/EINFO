@@ -126,6 +126,10 @@ export function migrationsForRole(role) {
     version:23, description:"Auditable staff-independent demonstration mode",
     async up(client){await client.query(await readFile(new URL("./migrations/core-023.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:24, description:"Persistent per-user weather warning receipts",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-024.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
