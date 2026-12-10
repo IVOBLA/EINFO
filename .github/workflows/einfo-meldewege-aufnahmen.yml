@@ -5,7 +5,7 @@ on:
       - '.github/workflows/einfo-meldewege-aufnahmen.yml'
       - 'e2e/playwright.meldewege.config.mjs'
       - 'e2e/meldewege/**'
-      - 'e2e/video-hilfe/pacing.mjs'
+      - 'e2e/video-hilfe/**'
       - 'e2e/playwright.video-hilfe.config.mjs'
   workflow_dispatch:
 permissions:
@@ -57,6 +57,17 @@ jobs:
       - name: Record actual ESAS UI
         working-directory: e2e
         run: npx playwright test -c playwright.meldewege.config.mjs --grep "Meldeweg ${{ matrix.variant }}-"
+      - name: Render timestamped workprint
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y ffmpeg espeak-ng
+          python3 e2e/video-hilfe/render_meldewege.py e2e/test-results/meldewege meldewege-workprint
+      - uses: actions/upload-artifact@v4
+        with:
+          name: meldewege-arbeitsstand-${{ matrix.variant }}
+          path: meldewege-workprint/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         if: always()
         with:
