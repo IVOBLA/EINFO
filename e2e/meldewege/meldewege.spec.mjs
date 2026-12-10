@@ -80,7 +80,14 @@ async function staffIncoming(s){const p=s.page;const msg='ÜBUNG 04: Telefonat m
   if(!nr)nr=(await list(s)).find(x=>x.information===msg)?.nr;if(!nr)throw Error('no nr');
   const x=await entry(s,nr);if(x.directCommunication?.role!=='S2'||x.directCommunication?.via!=='eingang')throw Error('direkt kommuniziert fehlt '+JSON.stringify(x.directCommunication))});
  await open(s,nr);
- await step(s,'Wie bei einer direkt aus dem Postfach versendeten E-Mail ist keine Bestätigung durch den Leiter des Stabes nötig. Unten im Formular steht Durch S2 direkt kommuniziert mit Datum und Uhrzeit.',async()=>{const t=p.getByText(/Durch S2 direkt kommuniziert/).first();await expect(t).toBeVisible({timeout:15000});await t.scrollIntoViewIfNeeded();await t.hover();await wait(1500)});
+ await step(s,'Unten im Formular steht Durch S2 direkt kommuniziert mit Datum und Uhrzeit. Eine Bestätigung durch den Leiter des Stabes ist hier nicht nötig, genauso wie bei einer direkt aus dem Postfach versendeten E-Mail.',async()=>{
+  const t=p.getByText(/Durch S2 direkt kommuniziert/).first();await expect(t).toBeVisible({timeout:15000});await t.scrollIntoViewIfNeeded();
+  const b=await t.boundingBox();await p.mouse.move(b.x+b.width+60,b.y+b.height/2,{steps:12});
+  // Der kleine Vermerk wird für die Aufnahme zusätzlich groß eingeblendet (wörtlich aus der Oberfläche, wie bei captureTooltip).
+  await t.evaluate(el=>{const box=document.createElement('div');box.id='recording-title-tooltip';box.textContent=el.textContent;
+   Object.assign(box.style,{position:'fixed',left:'50%',bottom:'52px',transform:'translateX(-50%)',zIndex:'2147483645',padding:'12px 18px',background:'#fff',color:'#047857',border:'2px solid #047857',borderRadius:'4px',font:'bold 22px sans-serif',pointerEvents:'none'});
+   el.style.outline='3px solid #047857';el.style.outlineOffset='3px';document.body.append(box)});
+  await wait(4000)});
 }
 async function single(s,n){await open(s,n);const p=s.page;
  await step(s,s.role==='MS'?'Die Meldestelle druckt den gespeicherten Eingang mit Drucken, eine Kopie, einmal aus. Diesen Ausdruck legt sie dem Leiter des Stabes zur Kontrolle vor.':'Die Stabsstelle druckt die Meldung mit Drucken, eine Kopie, am Drucker aus. Der Ausdruck wird dem Leiter des Stabes zur Abzeichnung vorgelegt.',async()=>{const print=byText(p,'Drucken (1 Kopie)');await expect(print).toBeEnabled();await print.hover();await wait(800);const printed=p.waitForResponse(r=>r.url().endsWith('/print-single')&&r.request().method()==='POST');await print.click();const r=await printed;expect(r.ok(),await r.text()).toBe(true);await wait(1000)});await p.goto('/#/protokoll')
