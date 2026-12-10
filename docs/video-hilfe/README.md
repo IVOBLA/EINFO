@@ -83,3 +83,22 @@ Alle 22 Vorversionen müssen ersetzt werden. Die Aufnahme erfolgt mit 105 Wörte
 Fachgrundlagen: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Stand 15.12.2006, Kapitel 3 und 4.5); ÖBFV Info E-31 (Geschäftsbuch, Einsatztagebuch und Meldeverkehr). Die Filme erklären jeweils Zweck, Zuständigkeit, Bedienung, Ergebnis und fachliche Kontrolle; ESAS unterstützt, ersetzt aber nicht das Führungsverfahren.
 
 **Schnittfreigabe je Film:** Für jede Sequenz müssen Start-/Endzeit, Sprechertext, sichtbare Rolle, sichtbarer Bildschirm bzw. animierte Handlung und fachlicher Zweck dokumentiert werden. Keine generischen oder themenfremden Personenszenen, keine irreführenden Aufnahmen aus einem anderen Kapitel. Aktionen, Bestätigung und Ergebnis müssen zeitlich zusammenpassen; wenn eine Funktion nur erläutert wird, ausdrücklich als solche kennzeichnen. Keine längeren schwarzen oder leeren Bilder. Szenenwechsel erst nach vollständiger Erklärung und Lesepause. Natürliche deutsche Stimme und passende Personenszenen erhalten. Jede finale Datei vollständig ansehen und gegen die Drehbuchliste prüfen; erst danach MP4/VTT, Dauer, Prüfsummen und Downloadübersicht aktualisieren. Arbeitsfassungen sind keine freigegebenen Videos.
+
+### Ergänzung: Meldungsübersicht in allen sieben Meldewegfilmen
+
+Die Übersicht ist Teil jedes Meldewegs. Eine andere berechtigte Rolle öffnet die neu eingegangene Zeile, kontrolliert die Hervorhebung und öffnet die Meldung. Beim digitalen Meldeweg wird danach dieselbe Übersicht aus Sicht desselben Benutzers erneut gezeigt, um die erneute Hervorhebung nach fremder Änderung zu demonstrieren. Druck und Abschluss werden anhand der tatsächlichen Nummer und Statusanzeige erläutert. Nach Abschluss zeigt der Filter **Alle** den grünen Haken.
+
+| Anzeige | Bedeutung laut ProtokollOverview.jsx |
+|---|---|
+| Gelbe Zeile | Neuer oder geänderter Stand durch andere, noch nicht geöffnet; auch neu erledigte Maßnahmen können eine Markierung auslösen. |
+| Hellrote Zeile | Priorisierte, hervorgehobene Meldung. |
+| Zeile ohne Markierung | Gesehener Stand; eigene Änderungen werden normalerweise nicht hervorgehoben. |
+| Graue Schrift | Erforderliche Bestätigung ausstehend. |
+| Gelber Stern | LtStb oder Stellvertreter digital bestätigt, noch nicht durch die Meldestelle erledigt. |
+| Grüner Haken | Durch Meldestelle erledigt. |
+| Kreis um Nummer | Digitale Bestätigung; rot bei offenen Maßnahmen, sonst grün. |
+| Rote Nummer ohne Kreis | Offene Maßnahmen, sofern nicht die graue Anzeige für ausstehende Bestätigung Vorrang hat. |
+| Druck | Erfasste Druckanzahl, nicht Bestätigung oder Versandnachweis. |
+| Mouseover | Zeile: letzter Bearbeiter und verfügbare Änderungsdetails; Nummer: Druckanzahl und Statusdetails einschließlich direkter Kommunikation. |
+
+Die Aufnahme zeigt echte Zustände des jeweiligen Meldewegs, keine erfundenen Statussymbole. Die Sichtprüfung muss die tatsächliche Übereinstimmung von Erklärung und Bild sicherstellen. Priorisierung wird nur als solche beschrieben, wenn sie im Film tatsächlich sichtbar ist, sonst als allgemeine Erklärung kenntlich machen.
