@@ -1,13 +1,13 @@
 WEBVTT
 
-00:00:00.731 --> 00:00:10.804
+00:00:04.331 --> 00:00:12.538
 Spracheingabe ist bei freigeschalteter Funktion im Meldetext und im Einsatztagebuch möglich. Diese Übung verwendet ein simuliertes Diktat.
 
-00:00:11.299 --> 00:00:21.502
+00:00:14.899 --> 00:00:22.629
 Setzen Sie den Cursor an die gewünschte Textposition. Mit Sprechen beginnt die Eingabe. In der Praxis benötigt der Browser Mikrofonfreigabe.
 
-00:00:22.498 --> 00:00:33.133
+00:00:29.698 --> 00:00:37.651
 Kontrollieren Sie den erkannten Text, den Pegel und die Statusmeldung. Mit Stopp beenden Sie die Aufnahme; korrigieren Sie Fehler direkt im Textfeld.
 
-00:00:33.239 --> 00:00:45.326
+00:00:40.439 --> 00:00:50.062
 Je nach Freigabe lassen sich auch Audiodateien transkribieren. Das Ergebnis muss geprüft und bewusst übernommen oder verworfen werden. Gespeichert wird wie bei einer normalen Meldung.

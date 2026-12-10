@@ -1,0 +1,34 @@
+WEBVTT
+
+00:00:03.600 --> 00:00:07.234
+Auch die Meldestelle erfasst eine zu versendende Meldung als Ausgang.
+
+00:00:07.640 --> 00:00:13.281
+Absender, Kanal und vollständigen Meldungstext eintragen. Prüfen Sie Datum und Uhrzeit.
+
+00:00:13.680 --> 00:00:19.948
+Bei Ausgang ist der sonstige, externe Empfänger ein Pflichtfeld. Interne Empfänger unter Ergeht an zusätzlich auswählen.
+
+00:00:20.360 --> 00:00:24.829
+Mit Speichern wird die Meldung gespeichert. ESAS vergibt die laufende Protokollnummer.
+
+00:00:28.840 --> 00:00:34.911
+Der Leiter öffnet denselben Meldungsausgang. Er prüft Inhalt, Empfänger und gegebenenfalls Maßnahmen.
+
+00:00:35.320 --> 00:00:46.359
+Am Formularende wählt der berechtigte Leiter bestätigt und speichert. ESAS hält Rolle, Benutzer und Zeit fest. S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind.
+
+00:00:46.760 --> 00:00:50.986
+Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags.
+
+00:00:51.400 --> 00:00:57.577
+Der digital bestätigte Ausgang wird ohne zusätzliche manuelle Abzeichnungsbestätigung mit Erledigt abgeschlossen.
+
+00:00:57.960 --> 00:01:05.946
+Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.
+
+00:01:06.360 --> 00:01:11.440
+Die Meldestelle verteilt die fertigen Meldezettel an die vorgesehenen Stabsstellen.
+
+00:01:11.866 --> 00:01:28.455
+Die Meldestelle stellt die tatsächliche Übermittlung der freigegebenen Meldung an den externen Empfänger über den eingetragenen Kanal sicher, hier telefonisch. Der Klick auf Erledigt schließt nur den Protokolleintrag ab und versendet keine Nachricht. Der direkte Versand aus dem Stabspostfach ist ein gesonderter Meldeweg.

@@ -1,0 +1,19 @@
+WEBVTT
+
+00:00:03.600 --> 00:00:10.159
+Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. Dies ist ein isoliertes Testpostfach.
+
+00:00:10.560 --> 00:00:18.348
+Empfänger, Betreff und Meldungstext ausfüllen. Aktivieren Sie Ins Protokoll, Ausgang. ESAS zeigt den Hinweis direkt kommuniziert.
+
+00:00:22.360 --> 00:00:30.173
+Senden überträgt die Nachricht an den lokalen Test-Mailserver und legt gleichzeitig den Protokollausgang an. Keine reale E-Mail wird versendet.
+
+00:00:30.560 --> 00:00:34.740
+Der Vermerk direkt kommuniziert ersetzt die LtStb-Bestätigung.
+
+00:00:35.120 --> 00:00:39.879
+Nur die Meldestelle wählt Erledigt. Der Eintrag wird gespeichert und abgeschlossen.
+
+00:00:40.280 --> 00:00:48.277
+Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.

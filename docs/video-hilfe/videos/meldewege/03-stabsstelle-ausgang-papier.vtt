@@ -1,0 +1,37 @@
+WEBVTT
+
+00:00:03.600 --> 00:00:08.047
+Eine  Stabsstelle erfasst ihre Meldung als Ausgang.
+
+00:00:08.440 --> 00:00:13.780
+Absender, Kanal und vollständigen Meldungstext eintragen. Prüfen Sie Datum und Uhrzeit.
+
+00:00:14.160 --> 00:00:20.637
+Bei Ausgang ist der sonstige, externe Empfänger ein Pflichtfeld. Interne Empfänger unter Ergeht an zusätzlich auswählen.
+
+00:00:21.040 --> 00:00:25.358
+Mit Speichern wird die Meldung gespeichert. ESAS vergibt die laufende Protokollnummer.
+
+00:00:25.760 --> 00:00:33.921
+Die Stabsstelle druckt die Meldung am Drucker aus.
+
+00:00:34.320 --> 00:00:45.660
+Der Stabsmitarbeiter holt den Ausdruck, lässt ihn vom Leiter abzeichnen und bringt das Original zurück zur Meldestelle.
+
+00:00:46.160 --> 00:00:52.127
+Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. Der Druckknopf ist ausgegraut.
+
+00:00:52.520 --> 00:00:59.705
+Erledigt öffnet den tatsächlichen Bestätigungsdialog. Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. Es wird nichts abgeschlossen.
+
+00:01:00.120 --> 00:01:09.361
+Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie erneut Erledigt und bestätigen mit Ok. Nur dann schließt ESAS die Meldung ab.
+
+00:01:09.760 --> 00:01:17.444
+Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.
+
+00:01:17.840 --> 00:01:22.920
+Die Meldestelle verteilt die fertigen Meldezettel an die vorgesehenen Stabsstellen.
+
+00:01:23.346 --> 00:01:40.028
+Die Meldestelle stellt die tatsächliche Übermittlung der freigegebenen Meldung an den externen Empfänger über den eingetragenen Kanal sicher, hier telefonisch. Der Klick auf Erledigt schließt nur den Protokolleintrag ab und versendet keine Nachricht. Der direkte Versand aus dem Stabspostfach ist ein gesonderter Meldeweg.

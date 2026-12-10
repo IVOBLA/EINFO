@@ -1,0 +1,30 @@
+import {test} from "node:test";
+import assert from "node:assert/strict";
+import {VIEWPORT, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, AFTER_EXPLANATION_MS, MIN_STEP_MS, SPEECH_WPM, stepHold, captionCues} from "./pacing.mjs";
+
+test("fixed capture geometry and deliberately calm actions", () => {
+  assert.deepEqual(VIEWPORT, {width:1920,height:1080});
+  assert.equal(DEVICE_SCALE, 1);
+  assert.ok(BEFORE_ACTION_MS >= 1000 && AFTER_ACTION_MS >= 1500);
+  assert.ok(SPEECH_WPM <= 130);
+});
+test("no next action until narration and reading pause are complete", () => {
+  for (const [speech, action] of [[2000,1000],[6000,1000],[1000,12000],[28000,5000]]) {
+    const hold = stepHold(speech, action);
+    assert.ok(hold >= AFTER_EXPLANATION_MS);
+    assert.ok(action + hold >= MIN_STEP_MS);
+    assert.ok(action + hold >= speech + AFTER_EXPLANATION_MS);
+  }
+  assert.equal(stepHold(1000, 1000, 20000), 20000);
+});
+test("captions are consecutive, short and retain all text", () => {
+  const text = "Kontrollieren Sie vor dem Speichern die Empfänger. Die Meldestelle muss den tatsächlichen Versand getrennt sicherstellen.";
+  const cues = captionCues(text, 500, 14000);
+  assert.equal(cues.map(c=>c.text).join(" "),text);
+  assert.equal(cues[0].start,500);
+  assert.equal(cues.at(-1).end,14000);
+  cues.forEach((c,i)=>{
+    assert.ok(c.text.length<=76 && c.end>c.start);
+    if(i) assert.equal(c.start,cues[i-1].end);
+  });
+});

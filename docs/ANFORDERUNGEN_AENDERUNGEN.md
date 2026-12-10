@@ -17,6 +17,13 @@ Datenmodell).
 | Board zurücksetzen | **endgültig gelöscht** | bleiben | bleiben |
 | Initialsetup | **gelöscht** (vorher ZIP-Archiv) | **gelöscht** (vorher ZIP-Archiv) | bleiben |
 
+## 10.12.2026
+
+### Videohilfe: ruhiges Lerntempo, ausführliche Erklärung, unveränderter Bildausschnitt
+
+- **Vorgabe:** Alle 22 Hilfevideos (15 Themen und sieben Meldewege) ruhiger und ausführlicher erklären. Die Bildgröße muss während der gesamten Bedienung gleich bleiben. Keine wechselnden Zoomstufen, keine abgeschnittenen Formularränder; Untertitel dürfen keine Eingabefelder überdecken. Originaloberfläche, animierte Personenszenen, deutsche Sprecherstimme und fiktive Übungsdaten bleiben verbindlich.
+- **Umsetzung im laufenden PR:** Einheitlicher Aufnahme-Viewport 1920 × 1080, Gerätefaktor 1, feste unverzerrte Bildfläche, bewusste Klick- und Lesepausen, ausführlichere fachliche Erklärungen sowie zeitlich nachvollziehbare Einzelbildaufnahmen. Neue MP4/VTT erst nach Neuaufnahme, Vertonung, Animationseinbau und Sichtprüfung ersetzen; bisherige Filme sind bis dahin Vorversionen.
+
 ## 09.12.2026
 
 ### Videohilfe für den operativen Anwenderbetrieb
@@ -368,6 +375,14 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
   GEO-Folgefragen: Bei einer Anzahlfrage den zuletzt gewählten Radius und Bezugspunkt berücksichtigen; eine neu ausdrücklich genannte Suchgrenze ersetzt die ältere. Die Anzahl ist unabhängig von der Anzahl mitgelieferter Vorschauobjekte.
 
 - 09.12.2026: Hilfe-Dokumentation und Versionsübersicht müssen Mehrfach-/Sammellöschung im Postfach, Gemeinde-Wetterraster, Scan-Ablage und aktuelle Scan-Vorschlagsregeln abbilden; Aufgaben bleiben nach Stabsende bearbeitbar.
+
+- 09.12.2026: Die Schulung zur Meldestelle unterscheidet sieben eigenständige Filme (Eingang durch MS, Ausgang durch Stabsstelle, Ausgang durch MS, jeweils Papier/digital; direkt kommunizierter Postfachausgang). Von anderen Stabsstellen erstellte Meldungen werden als Ausgang und nicht als Intern geschult. Alle Filme enthalten mehrere bewegte Personenszenen. Der externe Empfänger, die Bestätigungspflicht bei gewöhnlichem Ausgang, Drucksperre, Einzeldruck durch berechtigte Nicht-MS-Rollen, manuelle Abzeichnungsbestätigung mit Archivoriginal, digitale Bestätigung und Ausnahme des direkt kommunizierten Postfachausgangs sind zu erläutern. Keine Änderung der Anwendungslogik.
+
+- 09.12.2026: Alle Schulungsfilme, auch die 15 übrigen Einführungsthemen, erhalten mehrere kurze thematisch passende bewegte 2D-Szenen. In den sieben Meldewegfilmen sollen die schematischen Hinweistafeln möglichst vollständig durch tatsächliche ESAS-Bedienaufnahmen ersetzt werden. Die Aufnahme erfolgt ausschließlich in einer frischen isolierten SQL-Testinstanz mit fiktiven Daten; Mailversand nur an einen lokalen Test-SMTP-Sink.
+
+- 09.12.2026: Bei der Videohilfe reproduzierter und ausdrücklich freigegebener Fehlerfix: Der Abschluss einer direkt kommunizierten Postfachmeldung darf das gesperrte gespeicherte An/Von-Feld nicht normalisieren. Die Originalmeldung und der Direktkommunikationsvermerk bleiben unverändert; Abschluss und Druck erfordern keine zusätzliche LtStb-Bestätigung.
+
+- 09.12.2026: Die Schulung der gewöhnlichen Meldungsausgänge (Varianten 03–06) muss ausdrücklich die tatsächliche Übermittlung der freigegebenen Meldung über den gewählten Kanal an den externen Empfänger erklären. „Erledigt“ dokumentiert den Abschluss, löst jedoch keinen Nachrichtentransport aus. Alle 22 Filme sind einzeln und als ZIP-Download zusätzlich zum PR bereitzustellen.
 
 ### Stabsunabhängiger Demomodus (09.12.2026)
 

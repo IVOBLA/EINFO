@@ -7,6 +7,7 @@ import { execFileSync } from "node:child_process";
 import { asRole, operationalOptions, cardOptions, listAufgaben, aufgabenKarte } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
 import { BASE_URL, expectInOverview, listProtocols } from "../support/helpers.mjs";
+import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, wait, stepHold, captionCues } from "./pacing.mjs";
 
 // Start the fictitious workspace before recording (no administrator or lifecycle setup
 // in the footage). This uses the same regular lifecycle entry point as functional acceptance.
@@ -25,8 +26,6 @@ test.beforeEach(async ({ browser }) => {
   } finally { await lt.close(); }
 });
 
-const SIZE = { width: 1920, height: 1080 };
-const wait = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 function timestamp(ms) {
   const n = Math.max(0, Math.round(ms));
   return [Math.floor(n / 3600000), Math.floor(n / 60000) % 60, Math.floor(n / 1000) % 60]
@@ -37,7 +36,7 @@ async function record(browser, testInfo, id, action) {
   const dir = testInfo.outputPath(id);
   await fs.mkdir(dir, { recursive: true });
   const context = await browser.newContext({
-    baseURL: BASE_URL, viewport: SIZE, locale: "de-AT", timezoneId: "Europe/Vienna",
+    baseURL: BASE_URL, viewport: SIZE, deviceScaleFactor: DEVICE_SCALE, locale: "de-AT", timezoneId: "Europe/Vienna",
     recordVideo: { dir, size: SIZE },
   });
   const origin = new URL(BASE_URL).origin;
@@ -72,15 +71,22 @@ async function record(browser, testInfo, id, action) {
   const started = performance.now();
   const cues = [];
   let success = false;
-  const step = async (text, fn, hold = 3500) => {
+  const step = async (text, fn, hold = 0) => {
     const wav = path.join(dir, "cue-" + cues.length + ".wav");
-    execFileSync("espeak-ng", ["-v", "de", "-s", "150", "-w", wav, text]);
+    execFileSync("espeak-ng", ["-v", "de", "-s", String(SPEECH_WPM), "-w", wav, text]);
     const seconds = Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
     if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("Ungültige Sprecheraufnahme");
-    await fn();
+    // First scene establishes the visible page; subsequent narration introduces
+    // the action before it happens. Never run the next action over the speech.
+    const first = cues.length === 0;
+    if (first) await fn();
     const start = performance.now() - started;
-    await wait(Math.max(hold, seconds * 1000 + 500));
-    cues.push({ start, end: performance.now() - started, text, wav: path.basename(wav) });
+    if (!first) {
+      await wait(BEFORE_ACTION_MS);
+      await fn();
+    }
+    await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
+    cues.push({ start, end: start + seconds * 1000, text, wav: path.basename(wav) });
   };
   try {
     await action(page, context.request, step);
@@ -92,7 +98,7 @@ async function record(browser, testInfo, id, action) {
       await video.saveAs(path.join(dir, id + ".webm"));
       await video.delete();
       await fs.writeFile(path.join(dir, id + ".json"), JSON.stringify(cues));
-      await fs.writeFile(path.join(dir, id + ".vtt"), "WEBVTT\n\n" + cues.map(c =>
+      await fs.writeFile(path.join(dir, id + ".vtt"), "WEBVTT\n\n" + cues.flatMap(c => captionCues(c.text, c.start, c.end)).map(c =>
         timestamp(c.start) + " --> " + timestamp(c.end) + "\n" + c.text + "\n").join("\n"));
     } else {
       await fs.rm(dir, { recursive: true, force: true });
@@ -106,19 +112,36 @@ async function loginAs(api, role) {
   expect(login.ok(), await login.text()).toBe(true);
 }
 async function click(locator) {
+  await locator.scrollIntoViewIfNeeded();
   await locator.hover();
-  await wait(350);
+  await wait(BEFORE_ACTION_MS);
   await locator.click();
+  await wait(AFTER_ACTION_MS);
+}
+async function check(locator) {
+  await locator.scrollIntoViewIfNeeded();
+  await locator.hover();
+  await wait(BEFORE_ACTION_MS);
+  await locator.check();
+  await wait(AFTER_ACTION_MS);
+}
+async function select(locator, value) {
+  await locator.scrollIntoViewIfNeeded();
+  await locator.hover();
+  await wait(BEFORE_ACTION_MS);
+  await locator.selectOption(value);
+  await wait(AFTER_ACTION_MS);
 }
 async function fill(locator, value) {
   await click(locator);
   await locator.fill(value);
+  await wait(AFTER_ACTION_MS);
 }
 
 test("01 – Anmeldung und Navigation", async ({ browser }, testInfo) => {
   await record(browser, testInfo, "01-anmeldung", async (page, api, step) => {
     const account = user("S4");
-    await step("Übung: Anmeldung als Sachgebiet S4. Nur fiktive Testdaten.", async () => {
+    await step("Übung: Anmeldung als Sachgebiet S4. Nur fiktive Testdaten. Die persönliche Anmeldung sorgt dafür, dass Sie in der richtigen Stabsfunktion arbeiten. Prüfen Sie nach dem Login die angezeigte Rolle, bevor Sie einen Auftrag bearbeiten.", async () => {
       await page.goto("/user-login");
       await expect(page.getByRole("heading", { name: "Anmeldung" })).toBeVisible();
     });
@@ -147,7 +170,7 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
     const account = user("MS");
     const login = await api.post("/api/user/login", { data: { username: account.username, password: account.password } });
     expect(login.ok()).toBe(true);
-    await step("Übung: Die Meldestelle erfasst eine eingehende Information.", async () => {
+    await step("Übung: Die Meldestelle erfasst eine eingehende Information. Eine eingehende Meldung kommt von außerhalb des Stabes. Die Meldestelle dokumentiert sie, damit die zuständigen Sachgebiete dieselbe Information erhalten und der Vorgang nachvollziehbar bleibt.", async () => {
       await page.goto("/#/protokoll");
       await expect(page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeEnabled();
     });
@@ -156,10 +179,10 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
     });
     await step("Info, Von, Kanal und Richtung Eingang erfassen; Datum und Zeit prüfen.", async () => {
-      await page.locator('input[name="infoTyp"][value="Information"]').check();
+      await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'), "FF Musterort");
       await fill(page.locator('input[name="kanalNr"]'), "Funk");
-      await page.locator('input[name="richtung"][value="ein"]').check();
+      await check(page.locator('input[name="richtung"][value="ein"]'));
     });
     const text = "ÜBUNG: Wasser steigt am fiktiven Übungsobjekt. Sandsäcke werden benötigt.";
     await step("Unter Information/Auftrag die Meldung kurz, eindeutig und vollständig eintragen.", async () => {
@@ -167,8 +190,8 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       await fill(await area.count() ? area : page.locator('[contenteditable="true"]').first(), text);
     });
     await step("Unter ergeht an die zuständigen Sachgebiete S2 und S4 auswählen.", async () => {
-      await page.locator('input[name="ergehtAn"][value="S2"]').check();
-      await page.locator('input[name="ergehtAn"][value="S4"]').check();
+      await check(page.locator('input[name="ergehtAn"][value="S2"]'));
+      await check(page.locator('input[name="ergehtAn"][value="S4"]'));
     });
     await step("Meldung speichern. In der Meldungsübersicht wird der Eintrag mit seiner Nummer angezeigt.", async () => {
       const post = page.waitForResponse(r => r.url().endsWith("/api/protocol") && r.request().method() === "POST");
@@ -207,7 +230,7 @@ test("02 – Einsatzstellenübersicht", async ({browser}, ti) => {
     await createCard(api,"Übung Bereitstellungsraum","area");
     await createCard(api,"Übung Hochwasser Bach","incident",{typ:"Hochwasser"});
     const mode = page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
-    await step("Die Einsatzstellenübersicht hat drei Spalten: Neu, In Bearbeitung und Erledigt. Die Zähler geben den Gesamtüberblick über Karten, Fahrzeuge und Mannschaft.",async()=>{
+    await step("Die Einsatzstellenübersicht hat drei Spalten: Neu, In Bearbeitung und Erledigt. Die Zähler geben den Gesamtüberblick über Karten, Fahrzeuge und Mannschaft. Lesen Sie die Spalten von links nach rechts. Neu bedeutet noch nicht begonnen. In Bearbeitung zeigt laufende Arbeiten, Erledigt abgeschlossene Vorgänge. Die Kopfzahlen helfen bei der Lageübersicht.",async()=>{
       await board(page); await expect(page.getByText("Übung Abschnitt Nord",{exact:true})).toBeVisible();
     });
     await step("Die Stab-Ansicht zeigt Abschnitte und freie Bereiche. BAWZ zeigt zusätzlich die einzelnen Einsatzstellen. Die Zähler bleiben vollständig.",async()=>{
@@ -219,7 +242,7 @@ test("02 – Einsatzstellenübersicht", async ({browser}, ti) => {
       await expect(page.getByText("Übung Hochwasser Bach",{exact:true})).toBeVisible();
     });
     await step("Die Suche wieder leeren. Wechseln Sie zur Stab-Ansicht zurück, wenn Sie den Überblick über die Abschnitte benötigen.",async()=>{
-      await page.locator("#boardSearch").clear(); await click(mode);
+      await fill(page.locator("#boardSearch"), ""); await click(mode);
       await expect(mode).toHaveAttribute("aria-checked","false");
     });
   });
@@ -228,9 +251,9 @@ test("02 – Einsatzstellenübersicht", async ({browser}, ti) => {
 test("03 – Einsatzstellen und Abschnitte", async ({browser},ti) => {
   await record(browser,ti,"03-abschnitte",async(page,api,step)=>{
     await loginAs(api,"S2");
-    await step("Der Plus-Button öffnet die Eingabemaske. Legen Sie zuerst einen Abschnitt als organisatorische Kachel an.",async()=>{
+    await step("Der Plus-Button öffnet die Eingabemaske. Legen Sie zuerst einen Abschnitt als organisatorische Kachel an. Ein Abschnitt bündelt mehrere Einsatzstellen oder freie Bereiche unter einer gemeinsamen Führung. Er ist nicht mit einer einzelnen Einsatzstelle gleichzusetzen.",async()=>{
       await board(page); await click(page.getByRole("button",{name:"Einsatz anlegen"}));
-      await page.getByLabel("Kachelart").selectOption("section");
+      await select(page.getByLabel("Kachelart"), "section");
     });
     await step("Die Bezeichnung ist Pflicht. Eine Farbe erleichtert die Zuordnung. Mit Anlegen speichern Sie die neue Abschnittskachel.",async()=>{
       await fill(page.getByPlaceholder("z. B. Abschnitt Nord"),"Übung Abschnitt Süd");
@@ -239,13 +262,13 @@ test("03 – Einsatzstellen und Abschnitte", async ({browser},ti) => {
     });
     await step("Freie Bereiche eignen sich zum Beispiel für einen Bereitstellungsraum. Wählen Sie den Abschnitt, dem der Bereich zugeordnet werden soll.",async()=>{
       await click(page.getByRole("button",{name:"Einsatz anlegen"}));
-      await page.getByLabel("Kachelart").selectOption("area");
+      await select(page.getByLabel("Kachelart"), "area");
       await fill(page.getByPlaceholder("z. B. Bereitstellungsraum"),"Übung Materiallager");
       const modal=page.locator("form").filter({has:page.getByRole("heading",{name:"Einsatzkachel anlegen"})});
       const sectionSelect=modal.locator("select").filter({has:page.locator('option', {hasText:"— Abschnitt auswählen —"})});
       const sectionOption=sectionSelect.locator("option").filter({hasText:"Übung Abschnitt Süd"});
       await expect(sectionOption).toHaveCount(1);
-      await sectionSelect.selectOption(await sectionOption.getAttribute("value"));
+      await select(sectionSelect, await sectionOption.getAttribute("value"));
     });
     await step("Die Zuordnung wird beim Anlegen gespeichert. Die Kachel erscheint im Board in der Spalte Neu.",async()=>{
       await click(page.getByRole("button",{name:"Anlegen",exact:true}));
@@ -273,7 +296,7 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
       const a=await api.post("/api/cards/"+card.id+"/assign",await cardOptions(api,card.id,{vehicleId:id}));
       expect(a.ok(),await a.text()).toBe(true);
     }
-    await step("Feuerwehren werden links gruppiert dargestellt. Ganze Feuerwehren oder einzelne Fahrzeuge können Einsatzkacheln zugewiesen werden. Hier sind zwei Übungsfahrzeuge bereits zugeordnet.",async()=>{
+    await step("Feuerwehren werden links gruppiert dargestellt. Ganze Feuerwehren oder einzelne Fahrzeuge können Einsatzkacheln zugewiesen werden. Hier sind zwei Übungsfahrzeuge bereits zugeordnet. Die Zuordnung beantwortet die Frage, welche Kräfte wo eingesetzt sind. Prüfen Sie bei einer Änderung immer die betroffene Kachel und die angezeigte Mannschaftsstärke.",async()=>{
       await board(page); await expect(page.getByText("Übung Abschnitt West",{exact:true})).toBeVisible();
     });
     const k=tile(page,"Übung Abschnitt West");
@@ -310,7 +333,7 @@ test("06 – Meldezettel-Scan mit Übungsdaten",async({browser},ti)=>{
       await page.goto("/#/protokoll/scan");
       await expect(page.getByRole("button",{name:"Dateien hochladen"})).toBeEnabled();
     });
-    await step("Ein Leerformular wird als neuer Eintrag angeboten. Ein bereits gedruckter Meldezettel wird seiner bestehenden Meldung zugeordnet. Öffnen Sie den gewünschten Scan.",async()=>{
+    await step("Ein Leerformular wird als neuer Eintrag angeboten. Ein bereits gedruckter Meldezettel wird seiner bestehenden Meldung zugeordnet. Öffnen Sie den gewünschten Scan. Der Unterschied ist wichtig: Bei einer bereits vorhandenen Meldung darf keine zweite Protokollnummer durch eine Neuanlage entstehen. Prüfen Sie deshalb vor der Übernahme die Zuordnung.",async()=>{
       await click(page.getByRole("button",{name:"Öffnen",exact:true}));
       await expect(page.getByText(/Eingescannter Meldezettel/)).toBeVisible();
     });
@@ -340,8 +363,8 @@ test("07 – Spracheingabe",async({browser},ti)=>{
     await step("Spracheingabe ist bei freigeschalteter Funktion im Meldetext und im Einsatztagebuch möglich. Diese Übung verwendet ein simuliertes Diktat.",async()=>{
       await formStart(page); await expect(page.getByRole("button",{name:"Sprechen",exact:true}).first()).toBeVisible();
     });
-    await step("Setzen Sie den Cursor an die gewünschte Textposition. Mit Sprechen beginnt die Eingabe. In der Praxis benötigt der Browser Mikrofonfreigabe.",async()=>{
-      await infoField(page).click(); await click(page.getByRole("button",{name:"Sprechen",exact:true}).first());
+    await step("Setzen Sie den Cursor an die gewünschte Textposition. Mit Sprechen beginnt die Eingabe. In der Praxis benötigt der Browser Mikrofonfreigabe. Diktieren ersetzt nicht die fachliche Kontrolle. Besonders Ortsnamen, Zahlen und Uhrzeiten müssen Sie vor dem Speichern mit der gesprochenen Meldung vergleichen.",async()=>{
+      await click(infoField(page)); await click(page.getByRole("button",{name:"Sprechen",exact:true}).first());
     });
     await step("Kontrollieren Sie den erkannten Text, den Pegel und die Statusmeldung. Mit Stopp beenden Sie die Aufnahme; korrigieren Sie Fehler direkt im Textfeld.",async()=>{
       const stop=page.getByRole("button",{name:"Stopp",exact:true}).first();
@@ -358,7 +381,7 @@ test("08 – Aufgabenboard",async({browser},ti)=>{
   await record(browser,ti,"08-aufgaben",async(page,api,step)=>{
     await loginAs(api,"S4");
     const title="Übung: Sandsäcke bereitstellen";
-    await step("Im Aufgabenboard arbeitet jedes Sachgebiet mit seinen eigenen Aufträgen. Neu, In Bearbeitung und Erledigt zeigen den Fortschritt.",async()=>{
+    await step("Im Aufgabenboard arbeitet jedes Sachgebiet mit seinen eigenen Aufträgen. Neu, In Bearbeitung und Erledigt zeigen den Fortschritt. Der Status soll der tatsächlichen Arbeit entsprechen. Ein neuer Auftrag bleibt sichtbar, bis die zuständige Stelle beginnt; erledigt bedeutet, dass die Aufgabe fachlich abgeschlossen ist.",async()=>{
       await page.goto("/aufgaben"); await page.reload(); await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
     });
     await step("Plus Neu öffnet den Auftrag. Tragen Sie einen kurzen Titel, den Typ und eine aussagekräftige Notiz mit Rückmeldezeit ein.",async()=>{
@@ -396,7 +419,7 @@ test("09 – Karte und Einsatzposition",async({browser},ti)=>{
     await step("Die Lagekarte im Kopfbereich öffnet die zentrale Karte in einem neuen Tab. Sie zeigt Einsatzstellen, Abschnitte und Fahrzeuge. In der isolierten Übung zeigen wir die lokale Kartenansicht einer Kachel.",async()=>{
       await board(page); await page.getByRole("button",{name:"Lagekarte",exact:true}).hover();
     });
-    await step("Über Ort in Karte öffnen gelangen Sie zur Position der Kachel und zu weiteren aktiven Einsätzen.",async()=>{
+    await step("Über Ort in Karte öffnen gelangen Sie zur Position der Kachel und zu weiteren aktiven Einsätzen. Vergleichen Sie die Markierung mit der bekannten Einsatzadresse. Eine ungenaue Lageposition kann zu falschen Zuordnungen führen.",async()=>{
       const k=tile(page,"Übung Kartenpunkt"); await k.hover(); await click(k.getByTitle("Ort in Karte öffnen").first());
       await expect(page.getByText(/Karte:.*weitere Einsätze/)).toBeVisible();
     });
@@ -414,7 +437,7 @@ test("10 – Wetterinformationen und Pegel",async({browser},ti)=>{
   await record(browser,ti,"10-wetter-pegel",async(page,api,step)=>{
     await loginAs(api,"S2");
     await page.route("**/api/weather/alerts",r=>r.fulfill({json:{enabled:true,sound:false,updatedAt:new Date().toISOString(),attribution:"Fiktive Übungswarnung – keine Echtwetterdaten",warnings:[{key:"uebung",level:2,levelName:"Orange",typeName:"Starkregen (Übung)",active:true,start:new Date().toISOString(),end:new Date(Date.now()+3600000).toISOString(),gemeinden:["Musterort"],text:"Simulierter Starkregen.",recommendations:"Lage beobachten; keine reale Warnung."}]}}));
-    await step("Wetterwarnungen werden mit Anzahl und Farbe der höchsten Warnstufe angezeigt. Das Beispiel ist eine simulierte Warnung und kein aktueller Wetterbericht.",async()=>{
+    await step("Wetterwarnungen werden mit Anzahl und Farbe der höchsten Warnstufe angezeigt. Das Beispiel ist eine simulierte Warnung und kein aktueller Wetterbericht. Die Farbe dient der raschen Orientierung. Für die Beurteilung einer Einsatzstelle sind auch der betroffene Ort, die Gültigkeitsdauer und die konkrete Warnbeschreibung wichtig.",async()=>{
       await board(page); await expect(page.getByRole("button",{name:"Wetterwarnungen"})).toBeVisible();
     });
     await step("Klicken Sie auf Wetter. Lesen Sie Warnstufe, Gültigkeit, betroffene Gemeinde, Text und Empfehlungen. Das Öffnen markiert die Warnung als gesehen.",async()=>{
@@ -436,7 +459,7 @@ test("10 – Wetterinformationen und Pegel",async({browser},ti)=>{
 test("11 – Geschäftsbuch und Einsatztagebuch",async({browser},ti)=>{
   await record(browser,ti,"11-protokolle",async(page,api,step)=>{
     await loginAs(api,"LTSTB");
-    await step("Protokolle stellt Geschäftsbuch, Einsatztagebuch und Journale für berechtigte Stabsstellen bereit. Die Liste zeigt Status und Zeitraum der Dateien.",async()=>{
+    await step("Protokolle stellt Geschäftsbuch, Einsatztagebuch und Journale für berechtigte Stabsstellen bereit. Die Liste zeigt Status und Zeitraum der Dateien. Das Geschäftsbuch dokumentiert den Meldeverkehr. Im Einsatztagebuch werden wichtige Ereignisse, Lageentwicklungen, Entscheidungen und Maßnahmen festgehalten. Verwechseln Sie diese Zwecke nicht.",async()=>{
       await page.goto("/#/protokolle"); await expect(page.getByRole("heading",{name:"Protokolle",exact:true})).toBeVisible();
       await expect(page.getByRole("heading",{name:"Einsatztagebuch (ETB)"})).toBeVisible();
     });
@@ -461,7 +484,7 @@ test("12 – E-Mail-Postfach mit Übungsdaten",async({browser},ti)=>{
     await page.route("**/api/mailbox",r=>r.fulfill({json:{mailboxes:[{role:"S6",own:true,displayName:"S6 Übung",address:"s6@example.invalid",canSend:true,canReceive:true}]}}));
     await page.route("**/api/mailbox/S6/messages?*",r=>r.fulfill({json:{items:new URL(r.request().url()).searchParams.get("folder")==="sent"?[]:messages,folderIds:messages.map(x=>x.id),unread:1}}));
     await page.route("**/api/mailbox/S6/messages/uebung1",r=>r.fulfill({json:{message:messages[0]}}));
-    await step("Im Postfach sehen Sie Eingang und Gesendet. Die Nachrichten in diesem Beispiel sind simuliert; es wird keine echte E-Mail abgerufen oder versendet.",async()=>{
+    await step("Im Postfach sehen Sie Eingang und Gesendet. Die Nachrichten in diesem Beispiel sind simuliert; es wird keine echte E-Mail abgerufen oder versendet. Im Eingang stehen empfangene Nachrichten. Im Ordner Gesendet kontrollieren Sie bereits versandte Nachrichten. Prüfen Sie bei der Bearbeitung immer zuerst den gewählten Ordner.",async()=>{
       await page.goto("/#/postfach"); await expect(page.getByRole("heading",{name:"Postfach"})).toBeVisible();
       await expect(page.getByText("Übung Materialanforderung",{exact:true})).toBeVisible();
     });
@@ -470,8 +493,8 @@ test("12 – E-Mail-Postfach mit Übungsdaten",async({browser},ti)=>{
       await expect(page.getByRole("heading",{name:"Übung Materialanforderung"})).toBeVisible();
     });
     await step("Mehrere Nachrichten können über die Kontrollkästchen ausgewählt werden. Ausgewählte löschen betrifft nur die gewählten Nachrichten; Alle löschen betrifft den Ordner. Wir löschen im Beispiel nichts.",async()=>{
-      await page.getByLabel("E-Mail auswählen: Übung Materialanforderung").check();
-      await page.getByLabel("E-Mail auswählen: Übung Lagemeldung").check();
+      await check(page.getByLabel("E-Mail auswählen: Übung Materialanforderung"));
+      await check(page.getByLabel("E-Mail auswählen: Übung Lagemeldung"));
       await expect(page.getByRole("button",{name:"Ausgewählte löschen"})).toBeEnabled();
     });
     await step("Auswahl aufheben entfernt die Markierung ohne Daten zu löschen. Mit der Suche finden Sie Nachrichten nach Betreff, Absender oder Empfänger.",async()=>{
@@ -483,7 +506,7 @@ test("12 – E-Mail-Postfach mit Übungsdaten",async({browser},ti)=>{
 test("13 – Dateiablage",async({browser},ti)=>{
   await record(browser,ti,"13-dateiablage",async(page,api,step)=>{
     await loginAs(api,"S3");
-    await step("Die Dateiablage ist der gemeinsame Arbeitsbereich für Dokumente. Rechts sehen Sie den Ordnerinhalt, links können Sie nach Stabsstelle filtern. Die Zugriffsrechte bestimmen, was Sie lesen oder ändern dürfen.",async()=>{
+    await step("Die Dateiablage ist der gemeinsame Arbeitsbereich für Dokumente. Rechts sehen Sie den Ordnerinhalt, links können Sie nach Stabsstelle filtern. Die Zugriffsrechte bestimmen, was Sie lesen oder ändern dürfen. Wählen Sie vor dem Hochladen den vorgesehenen Ordner. Ein aussagekräftiger Dateiname hilft den anderen Sachgebieten, die richtige Unterlage wiederzufinden.",async()=>{
       await page.goto("/#/dateien"); await expect(page.getByRole("heading",{name:"Dateiablage"})).toBeVisible();
     });
     await step("Plus Hochladen lädt Dateien in den geöffneten Ordner. Ziehen und Ablegen ist ebenfalls möglich. Wählen Sie zuerst den richtigen Ordner; Anhänge aus dem ETB finden Sie im vorgesehenen ETB-Ordner.",async()=>{
@@ -503,7 +526,7 @@ test("13 – Dateiablage",async({browser},ti)=>{
 test("14 – Kontakte",async({browser},ti)=>{
   await record(browser,ti,"14-kontakte",async(page,api,step)=>{
     await loginAs(api,"S6");
-    await step("Kontakte enthält die für Ihre Rolle sichtbaren Ansprechpartner. Sie können nach Namen suchen sowie nach Funktion und Organisation filtern.",async()=>{
+    await step("Kontakte enthält die für Ihre Rolle sichtbaren Ansprechpartner. Sie können nach Namen suchen sowie nach Funktion und Organisation filtern. Kontrollieren Sie vor einer Kontaktaufnahme die Organisation und den vorgesehenen Kanal. Gleichlautende Namen können zu unterschiedlichen Stellen gehören.",async()=>{
       await page.goto("/#/kontakte"); await expect(page.getByRole("heading",{name:"Kontakte"})).toBeVisible();
     });
     await step("Mit Plus Neu können berechtigte Benutzer einen Kontakt anlegen. Erfassen Sie Anzeigename, Funktion, Organisation und die benötigten Kontaktkanäle. Wir verwenden eine fiktive Übungsstelle.",async()=>{
@@ -513,7 +536,7 @@ test("14 – Kontakte",async({browser},ti)=>{
       await fill(page.getByPlaceholder("Organisation"),"FF Musterort");
     });
     await step("Sichtbarkeit und Kontaktkanäle sind bewusst zu prüfen. Unbestätigte Angaben nicht als verifiziert ausgeben. Speichern übernimmt den Übungskontakt in die Liste.",async()=>{
-      await page.getByRole("button",{name:"Speichern",exact:true}).click();
+      await click(page.getByRole("button",{name:"Speichern",exact:true}));
       await expect(page.getByText("Übung Materialstelle",{exact:true})).toBeVisible();
     });
     await step("Nur aktiv blendet inaktive Kontakte aus. In der E-Mail-Erstellung können vorhandene Kontakte als Empfänger gewählt werden.",async()=>{
@@ -526,14 +549,14 @@ test("14 – Kontakte",async({browser},ti)=>{
 test("15 – Durchgängige Übung",async({browser},ti)=>{
   await record(browser,ti,"15-stabsuebung",async(page,api,step)=>{
     await loginAs(api,"MS");
-    await step("Wir spielen eine fiktive Hochwasserübung durch. Die Meldestelle erfasst eine Information und informiert die Sachgebiete S2 und S4.",async()=>{
+    await step("Wir spielen eine fiktive Hochwasserübung durch. Die Meldestelle erfasst eine Information und informiert die Sachgebiete S2 und S4. Achten Sie in dieser Übung besonders auf die Übergabe zwischen den Rollen. S2 benötigt die Information für die Lage, S4 für die Versorgung. Die Meldung bleibt der gemeinsame Bezug des Vorgangs.",async()=>{
       await formStart(page);
-      await page.locator('input[name="infoTyp"][value="Information"]').check();
+      await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'),"FF Musterort");
       await fill(page.locator('input[name="kanalNr"]'),"Funk");
-      await page.locator('input[name="richtung"][value="ein"]').check();
+      await check(page.locator('input[name="richtung"][value="ein"]'));
       await fill(infoField(page),"ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
-      for(const role of ["S2","S4"])await page.locator('input[name="ergehtAn"][value="'+role+'"]').check();
+      for(const role of ["S2","S4"])await check(page.locator('input[name="ergehtAn"][value="'+role+'"]'));
     });
     await step("Die Meldestelle speichert die Meldung. Die automatische Protokollnummer dokumentiert den Geschäftsvorgang.",async()=>{
       const post=page.waitForResponse(r=>r.url().endsWith("/api/protocol")&&r.request().method()==="POST");
