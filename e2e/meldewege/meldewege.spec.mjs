@@ -32,6 +32,7 @@ async function list(s){const r=await s.api.get('/api/protocol');if(!r.ok())throw
 async function entry(s,n){const r=await s.api.get('/api/protocol/'+n);if(!r.ok())throw Error('entry '+n+' '+r.status());return (await r.json()).item}
 let cues=[],folder;
 async function step(s,speech,action){
+ if(cues.length===0) speech += ' Der ÖBFV-Behelf E-31 beschreibt die geordnete Erfassung, Weiterleitung und Dokumentation von Meldungen. Im SKKM dienen diese Informationen der Lagefeststellung, Auftragserteilung und Kontrolle. Die konkrete Bedienung zeigt ESAS.';
  const dir=path.join(folder,String(cues.length).padStart(2,'0'));await fs.mkdir(dir,{recursive:true});
  const page=s.page;let i=0;const cdp=await s.context.newCDPSession(page);const pending=[];
  const frameTimes=[];const start=performance.now();
@@ -42,7 +43,7 @@ async function step(s,speech,action){
   cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})
  });
  await cdp.send('Page.startScreencast',{format:'jpeg',quality:92,maxWidth:VIEWPORT.width,maxHeight:VIEWPORT.height,everyNthFrame:1});
- try{await wait(BEFORE_ACTION_MS);await action();await wait(AFTER_ACTION_MS)}
+ try{await wait(cues.length===0?BEFORE_ACTION_MS:Math.max(BEFORE_ACTION_MS,Math.ceil(speech.trim().split(/\s+/).length/SPEECH_WPM*60000)));await action();await wait(AFTER_ACTION_MS)}
  finally{await cdp.send('Page.stopScreencast').catch(()=>{});await Promise.all(pending);await cdp.detach().catch(()=>{})}
  frameTimes.push(Math.round(performance.now()-start));
  await page.screenshot({path:path.join(dir,String(i++).padStart(5,'0')+'.jpg'),type:'jpeg',quality:95});
