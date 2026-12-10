@@ -173,54 +173,140 @@ def printer(d,x,y,printing):
         for k in range(3): d.line([(x-42,y+10+15*k),(x+42,y+10+15*k)],fill='#8aa0ac',width=3)
     text(d,(x,y-125),'Drucker',32,bold=True)
 
+def staff(d,x,ground,role,phase=0,walking=False,seated=0,direction=1,reach=0,paper=False,phone=False):
+    """Frontal, friendly staff characters in the established ESAS office style."""
+    palette={'Meldestelle':('#128b8c','#9a4e3a','#edb78f'),'LtStb':('#244966','#9a9c9b','#e3b18e'),'S2':('#3e6994','#43382f','#d4a17d'),'S4':('#527d6c','#6a503b','#ebba99'),'S6':('#347c97','#684a35','#e4b18e')}
+    shirt,hair,skin=palette.get(role,('#3b7996','#554033','#e4b18e'))
+    navy='#23394e'; dark='#172b3b'; face='#80553d'
+    bob=abs(math.sin(phase*math.tau))*8 if walking else 0
+    base=ground-bob; head=base-342+seated*28
+    def p(a,b):return (x+a,head+b)
+    def line(points,fill,width):d.line([p(a,b) for a,b in points],fill=fill,width=width,joint='curve')
+    def oval(a,b,c,e,fill):d.ellipse((x+a,head+b,x+c,head+e),fill=fill)
+    def poly(points,fill):d.polygon([p(a,b) for a,b in points],fill=fill)
+    d.ellipse((x-78,ground-10,x+78,ground+7),fill='#c7d2d7')
+    if seated>.3:
+        rect(d,(x-75,base-110,x+48,base-83),'#9aaab0',r=12)
+        d.line((x-58,base-83,x-58,ground-14),fill='#748a96',width=11)
+    stride=math.sin(phase*math.tau)*50 if walking else 0
+    for side in (-1,1):
+        hip=(side*24,210)
+        knee=(side*24+direction*48*seated+side*stride*.48,265-seated*35)
+        foot=(side*24+direction*47*seated+side*stride,base-head-12)
+        line([hip,knee,foot],navy,32)
+        line([foot,(foot[0]+direction*19,foot[1]+1)],dark,20)
+    if role=='Meldestelle':
+        oval(-61,9,-18,105,hair)
+    oval(-44,-3,44,74,skin)
+    oval(-52,22,-35,45,skin);oval(35,22,52,45,skin)
+    poly([(-16,62),(16,62),(20,92),(-20,92)],skin)
+    poly([(-24,82),(-54,89),(-66,117),(-55,211),(55,211),(62,120),(48,91),(22,82),(0,96)],shirt)
+    poly([(-20,84),(0,98),(19,84),(7,82),(0,89),(-8,82)],'#dce8e7')
+    rect(d,(x+18,head+121,x+37,head+136),'#dbe9e9',r=3)
+    # Hair silhouette, full eyes and a friendly face, rather than a side-profile icon.
+    if role=='LtStb':
+        poly([(-45,20),(-43,-3),(-22,-17),(24,-17),(45,0),(44,20)],hair)
+    else:
+        poly([(-45,20),(-39,-6),(-16,-17),(24,-17),(44,0),(47,20)],hair)
+    for ex in (-16,16):oval(ex-4,31,ex+4,39,dark)
+    d.arc((x-15,head+35,x+15,head+64),10,170,fill=face,width=3)
+    if role=='LtStb':
+        for ex in (-17,17):d.rounded_rectangle((x+ex-13,head+25,x+ex+13,head+46),radius=5,outline='#587280',width=3)
+        line([(-4,34),(4,34)],'#587280',3)
+    active=direction
+    for side in (-1,1):
+        swing=side*stride*.32
+        shoulder=(side*49,107)
+        elbow=(side*60,150)
+        hand=(side*52+swing,204)
+        if side==active:
+            elbow=(side*(62+reach*12),150-reach*12)
+            hand=(side*(53+reach*45),204-reach*47)
+            if phone:elbow=(side*71,139);hand=(side*48,37)
+        line([shoulder,elbow],shirt,31);line([elbow,hand],skin,23)
+        oval(hand[0]-11,hand[1]-11,hand[0]+11,hand[1]+11,skin)
+        if phone and side==active:
+            rect(d,(x+hand[0]-11,head+hand[1]-28,x+hand[0]+11,head+hand[1]+22),dark,r=6)
+        if paper and side==active:
+            xx,yy=p(hand[0]+side*12,hand[1])
+            rect(d,(xx-22,yy-35,xx+22,yy+40),'#fffdf5','#82969f',2,3)
+            for k in range(3):d.line((xx-14,yy-20+11*k,xx+14,yy-20+11*k),fill='#90a7ad',width=2)
+    label={'LtStb':'Leiter des Stabes'}.get(role,role)
+    width=max(85,int(font(23,True).getlength(label))+18)
+    rect(d,(x-width//2,ground+12,x+width//2,ground+50),'#eef3f4',r=12)
+    text(d,(x,ground+31),label,23,bold=True)
+
+
+def desk(d,x,y,role,screen=True,active=False):
+    rect(d,(x-220,y,x+220,y+23),'#b68b65',r=8)
+    for a in (-185,185):rect(d,(x+a-10,y+20,x+a+10,y+153),'#78909c',r=4)
+    if screen:
+        rect(d,(x-62,y-148,x+78,y-36),'#17384c',r=9)
+        rect(d,(x-51,y-138,x+67,y-47),'#badce6',r=4)
+        for k in range(3):d.line((x-36,y-118+k*20,x+48,y-118+k*20),fill='#769fae',width=3)
+        d.line((x+8,y-35,x+8,y-7),fill='#78909c',width=11)
+        rect(d,(x-23,y-13,x+40,y-5),'#78909c',r=4)
+        rect(d,(x-120,y-6,x-47,y+1),'#78909c',r=3)
+        if active:
+            d.line([(x-32,y-95),(x-12,y-75),(x+34,y-121)],fill='#138b75',width=8,joint='curve')
+    text(d,(x,y+40),role.upper(),24,bold=True)
+
+
 def frame(spec,t,review=False):
     left,right,kind,action,result=spec
-    if review: action=result
-    im=Image.new('RGB',(W,H),'#e9eff2');d=ImageDraw.Draw(im)
-    rect(d,(96,66,1824,1038),'#f8fafb',r=32)
-    rect(d,(96,66,1824,202),'#17364b',r=30)
-    text(d,(156,114),'ESAS · Fiktive Stabsübung',34,'#c8dce5',True,'lm')
-    text(d,(156,165),action,48,'#ffffff',True,'lm')
-    # Stable office layout with a walkable aisle; not a simulated ESAS UI.
-    d.rectangle((145,260,1775,806),fill='#edf3f5')
-    d.rectangle((145,675,1775,806),fill='#dce7eb')
-    for x in range(150,1775,170): d.line([(x,675),(x,806)],fill='#cbd9df',width=2)
-    office_desk(d,370,475,left)
-    if left!=right: office_desk(d,1530,475,right)
+    im=Image.new('RGB',(W,H),'#f5f6f3');d=ImageDraw.Draw(im)
+    d.rectangle((0,0,W,136),fill='#17364b')
+    text(d,(48,44),result if review else action,47,'#ffffff',True,'lm')
+    text(d,(48,99),'ANIMIERTER MELDEWEG  ·  Fiktiver Übungsstab',27,'#badce6',False,'lm')
+    # One continuous office with the window, wall chart, skirting and floor.
+    rect(d,(58,188,340,445),'#d4e6ec','#bed0d5',4,15)
+    d.rectangle((78,207,320,425),fill='#e8f4f6')
+    d.line((199,208,199,425),fill='#b2cdd8',width=7);d.line((78,316,320,316),fill='#b2cdd8',width=7)
+    rect(d,(1585,194,1855,420),'#e1e9e3','#bdccd0',4,15)
+    for k in range(4):d.line((1608,228+k*42,1831,228+k*42),fill='#b1c8b7',width=4)
+    d.line([(1627,214),(1729,398),(1830,250)],fill='#8ab6c3',width=7,joint='curve')
+    d.rectangle((0,765,W,1080),fill='#dce4e8')
+    d.rectangle((0,752,W,765),fill='#b8c8cf')
+    ground=905
     paper_route=kind=='paper' and right=='LtStb'
     if paper_route:
-        printer(d,950,570,1.3<=t<5.8)
-        # Print, walk to printer, pick up sheet, walk to leader, hand over.
-        if not review:
-            x=370+480*ease(t,2.5,5.5)+440*ease(t,6.5,12.0)
-            direction=1; moving=2.5<t<5.5 or 6.5<t<12.0
-            carrying=5.8<=t<14.0; gesture=ease(t,12,14) if t>=12 else ease(t,5.3,5.8)*(1-ease(t,5.8,6.5))
-            stage='Ausdruck abholen' if t<6.5 else 'Meldung zum Leiter der Stabsarbeit bringen' if t<12 else 'Meldung persönlich übergeben'
+        desk(d,475,710,left,True,t<2)
+        desk(d,1450,710,'Leiter des Stabes',False)
+        desk(d,915,720,'Drucker',False)
+        printer(d,915,663,not review and 1<t<6.2)
+        if review:
+            x=1330-1065*ease(t,3,13)
+            staff(d,1540,ground,'LtStb',t,seated=1,direction=-1,reach=1-ease(t,1,3),paper=t<1.5)
+            staff(d,x,ground,left,t*1.35,walking=3<t<13,seated=ease(t,13,15),direction=-1,reach=1 if t<3 else 0,paper=t>=1.5)
+            stage='Bearbeitete Meldung übernehmen und zurückbringen'
         else:
-            x=1290-920*ease(t,2.4,12.0);direction=-1;moving=2.4<t<12.0;carrying=True;gesture=1-ease(t,1.4,2.4)
-            stage='Bearbeitete Papiermeldung zurückbringen'
-        if left!=right: walker(d,1540,523,t,-1,False,not review and t>=14,'#557e79',ease(t,12,14),seated=True)
-        walker(d,x,523+40*(1-ease(t,1.6,2.5) if not review else ease(t,12,13)),t*1.6,direction,moving,carrying,gesture=gesture,seated=(t<1.6 and not review) or (review and t>13))
-    elif kind=='digital' or kind=='mail':
-        # The document moves electronically; people consult in person, but
-        # electronic confirmation and physical delivery are not conflated.
-        walker(d,370,523,t,1,False,color='#365f80',gesture=ease(t,1,2),seated=True)
-        if left!=right: walker(d,1530,523,t,-1,False,color='#557e79',gesture=ease(t,6,8),seated=True)
-        x=580+760*ease(t,2.0,6.8); obj(d,x,365,kind)
-        stage='Elektronisch übermitteln' if not review else 'Elektronischen Status kontrollieren'
-    elif left!=right and kind!='login':
-        # For other topics show staff bringing the relevant information to
-        # the receiving workplace instead of sliding an icon between desks.
-        x=(1430-1060*ease(t,2,9)) if review else (370+1060*ease(t,2,9))
-        direction=-1 if review else 1
-        walker(d,1530 if not review else 370,475,t,-direction,False,color='#557e79',gesture=ease(t,9,10))
-        walker(d,x,523,t*1.6,direction,2<t<9,paper=kind in ('paper','checklist','books','folder'),gesture=ease(t,9,10))
-        obj(d,950,365,kind);stage=result if review else action
+            x=265+560*ease(t,2.7,6)+515*ease(t,7,12)
+            staff(d,1540,ground,'LtStb',t,seated=1,direction=-1,reach=1.2*ease(t,12,14),paper=t>=14)
+            staff(d,x,ground,left,t*1.35,walking=2.7<t<6 or 7<t<12,seated=1-ease(t,1.8,2.7),direction=1,reach=.85*(1-ease(t,1.8,2.7))+ease(t,5.5,6.3)*(1-ease(t,6.7,7))+1.2*ease(t,12,14),paper=6.3<=t<14)
+            stage='Meldung erfassen und drucken' if t<2.7 else 'Ausdruck abholen' if t<7 else 'Zum Leiter gehen' if t<12 else 'Meldung übergeben und abzeichnen lassen'
+    elif kind in ('digital','mail'):
+        desk(d,430,710,left,True,not review and t>3)
+        desk(d,1490,710,right,True,t>8)
+        staff(d,265,ground,left,t,seated=1,direction=1,reach=.65+.2*math.sin(t*7))
+        staff(d,1655,ground,right,t,seated=1,direction=-1,reach=.65+.2*math.sin(t*7))
+        # A visible electronic state change, not a fictional paper delivery.
+        if t>7: text(d,(960,515),'✓  Elektronisch bestätigt' if review else '✓  Elektronisch übermittelt',37,'#187970',True)
+        stage='Elektronischen Status kontrollieren' if review else 'Meldung elektronisch bearbeiten und übermitteln'
+    elif kind in ('login','scan','mic','phone'):
+        desk(d,800,710,left,True,t>7)
+        staff(d,610,ground,left,t,seated=1,direction=1,reach=.75+.2*math.sin(t*6),paper=kind=='scan',phone=kind=='phone')
+        obj(d,1050,615,kind,1)
+        stage=result if review else action
     else:
-        walker(d,370,523,t,1,False,gesture=ease(t,1,3))
-        obj(d,950,440,kind);stage=result if review else action
-    rect(d,(260,855,1660,954),'#dbece8' if t>=10 else '#e4eef2',r=24)
-    text(d,(960,905),stage,37,'#155b54' if t>=10 else '#17364b',True)
+        desk(d,380,710,left,True)
+        desk(d,1540,710,right,True,t>10)
+        staff(d,1540,ground,right,t,seated=1,direction=-1,reach=ease(t,10,13))
+        x=375+955*ease(t,3,12)
+        staff(d,x,ground,left,t*1.35,walking=3<t<12,seated=1-ease(t,2,3),direction=1,reach=ease(t,12,14),paper=kind in ('paper','checklist','books','folder'))
+        obj(d,960,485,kind)
+        stage=result if review else action
+    rect(d,(52,979,1868,1051),'#edf3f4',r=20)
+    text(d,(80,1015),stage,35,'#17364b',True,'lm')
     return im
 
 def render(out,stem,spec,review=False):
