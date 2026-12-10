@@ -96,14 +96,14 @@ async function record(browser, testInfo, id, action) {
     const seconds = Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
     if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("Ungültige Sprecheraufnahme");
     // First scene establishes the visible page; subsequent narration introduces
-    // the action before it happens. Never run the next action over the speech.
+    // the action shortly before it happens. Keep the result visible until the narration and reading pause finish.
     const first = cues.length === 0;
     const startUrl = page.url();
     const startRole = await page.getByLabel("Rolle auswaehlen").inputValue({timeout:500}).catch(() => null);
     if (first) await fn();
     const start = performance.now() - started;
     if (!first) {
-      await wait(Math.max(BEFORE_ACTION_MS, seconds * 1000));
+      await wait(BEFORE_ACTION_MS);
       await fn();
     }
     await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
@@ -626,3 +626,4 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
     });
   });
 });
+
