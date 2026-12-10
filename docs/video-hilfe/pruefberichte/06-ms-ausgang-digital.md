@@ -1,11 +1,11 @@
 # Prüfbericht – Meldestelle – Ausgang digital
 
 * Datei: `videos/meldewege/06-ms-ausgang-digital.mp4` (Untertitel `06-ms-ausgang-digital.vtt`)
-* SHA256: `6aed98549669a18f15898adf805812cd7562fbe35e903ba355d0e31caef4a794`
-* Produktion: Commit `312ee80`, Lauf [48539230139](https://github.com/IVOBLA/EINFO/actions/runs/48539230139)
-* Laufzeit: 1:54 · Lautheit -15.8 LUFS · 120 Wörter/min · 32 Untertitelzeilen
-* Zuständigkeit: Meldestelle (Übermittlung und Abschluss)
-* Lernziel: Digital bestätigten Ausgang einer Stabsstelle an Kennzeichnungen erkennen, übermitteln und erledigen.
+* SHA256: `ce757c756e3602508719966c2d2ea0f077cf21f4bfd33c2237e955b62b60c1ed`
+* Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
+* Laufzeit: 2:20 · Lautheit -15.8 LUFS · 126 Wörter/min · 39 Untertitelzeilen
+* Zuständigkeit: Meldestelle (Kanal ergänzen, Übermittlung, Abschluss, Austeilen)
+* Lernziel: Digital bestätigten Ausgang erkennen, den Kanal ergänzen, übermitteln, erledigen und die Ausdrucke austeilen.
 
 ## Technische Prüfung (automatisch)
 
@@ -19,15 +19,15 @@
 ## Rollen und Animationen (Szenenprotokoll)
 
 * Angemeldete Rollen in Reihenfolge: Meldestelle
-* Personenanimationen: Meldestelle → externer Empfänger
-* Szenen: 10
+* Personenanimationen: Meldestelle → externer Empfänger; Meldestelle → Leiter des Stabes · S4
+* Szenen: 12
 
 ## Fachliche Prüfung
 
-Ausgang stammt von S2 und ist digital bestätigt; Meldestelle erkennt hellrote Priorität, Kreis und Stern, kontrolliert, übermittelt telefonisch und erledigt ohne zusätzliche Abzeichnungsbestätigung. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Ausgang von S2, vom Leiter um S4 ergänzt und digital bestätigt (Vorbereitung unaufgezeichnet); Meldestelle erkennt gelb, Stern und Kreis, ergänzt nur den Kanal (übrige Felder gesperrt), übermittelt, erledigt und teilt aus. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
+Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 7 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
 
 **Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)

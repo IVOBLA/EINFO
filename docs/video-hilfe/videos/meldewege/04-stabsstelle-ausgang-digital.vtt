@@ -1,119 +1,83 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.225
+00:00:00.000 --> 00:00:03.197
 In dieser Sequenz arbeitet S2 – Lage.
 
-00:00:03.575 --> 00:00:06.575
+00:00:03.547 --> 00:00:06.656
 Ein Ausgang entsteht immer bei einer Stabsstelle.
 
-00:00:06.925 --> 00:00:12.295
+00:00:07.006 --> 00:00:12.499
 Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang.
 
-00:00:13.000 --> 00:00:16.534
-Im Feld An oder Von geben Sie die beteiligte Stelle an.
+00:00:13.200 --> 00:00:16.692
+Im Feld Von trägt S2 sich als Absender ein.
 
-00:00:16.884 --> 00:00:21.355
-Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel
+00:00:17.042 --> 00:00:21.260
+Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der
 
-00:00:21.355 --> 00:00:22.539
-Funk oder Telefon.
+00:00:21.260 --> 00:00:22.174
+Übermittlung.
 
-00:00:22.889 --> 00:00:27.959
+00:00:22.524 --> 00:00:27.585
 Unter Information oder Auftrag halten Sie die Nachricht vollständig und
 
-00:00:27.959 --> 00:00:29.030
+00:00:27.585 --> 00:00:28.654
 eindeutig fest.
 
-00:00:29.380 --> 00:00:34.111
-Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf
+00:00:29.004 --> 00:00:31.149
+Prüfen Sie Datum und Uhrzeit.
 
-00:00:34.111 --> 00:00:35.622
-später nachvollziehbar.
-
-00:00:36.333 --> 00:00:41.161
+00:00:31.800 --> 00:00:36.742
 Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel
 
-00:00:41.161 --> 00:00:42.569
+00:00:36.742 --> 00:00:38.183
 der Bauhof Musterort.
 
-00:00:42.919 --> 00:00:47.820
-Unter Ergeht an markiert S2 immer den Leiter des Stabes und zusätzlich
+00:00:38.533 --> 00:00:41.734
+Unter Ergeht an markiert S2 den Leiter des Stabes.
 
-00:00:47.820 --> 00:00:49.851
-das betroffene Sachgebiet S4.
+00:00:42.084 --> 00:00:46.056
+Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter.
 
-00:00:50.201 --> 00:00:52.708
-Der Leiter kontrolliert diese Zuordnung.
-
-00:00:53.058 --> 00:00:56.899
+00:00:46.406 --> 00:00:50.231
 Die internen Empfänger ersetzen nicht die externe Übermittlung.
 
-00:00:57.600 --> 00:01:00.814
+00:00:50.933 --> 00:00:53.990
 Mit Speichern wird die Meldung im Geschäftsbuch erfasst.
 
-00:01:01.164 --> 00:01:03.647
+00:00:54.340 --> 00:00:56.875
 ESAS vergibt die laufende Protokollnummer.
 
-00:01:04.334 --> 00:01:08.992
+00:00:57.533 --> 00:01:02.237
 Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar.
 
-00:01:09.342 --> 00:01:12.486
+00:01:02.587 --> 00:01:05.833
 Er kontrolliert und bestätigt ihn elektronisch.
 
-00:01:13.201 --> 00:01:17.493
-Der Leiter des Stabes kontrolliert Inhalt und Ergeht an, ergänzt bei
+00:01:06.533 --> 00:01:11.295
+Der Leiter des Stabes öffnet die Meldung in ESAS, kontrolliert Inhalt
 
-00:01:17.493 --> 00:01:21.407
-Bedarf die Sachgebiete und markiert die Meldung als Priorität.
+00:01:11.295 --> 00:01:15.159
+und Ergeht an und ergänzt S4 als zuständiges Sachgebiet.
 
-00:01:21.757 --> 00:01:24.088
+00:01:15.509 --> 00:01:17.771
 Er ergänzt eine noch offene Maßnahme.
 
-00:01:24.801 --> 00:01:29.008
+00:01:18.467 --> 00:01:22.706
 Am Formularende wählt der berechtigte Leiter bestätigt und speichert.
 
-00:01:29.358 --> 00:01:32.399
+00:01:23.056 --> 00:01:26.054
 ESAS hält Rolle, Benutzer und Zeit fest.
 
-00:01:32.749 --> 00:01:37.261
+00:01:26.404 --> 00:01:30.877
 S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet
 
-00:01:37.261 --> 00:01:37.579
+00:01:30.877 --> 00:01:31.192
 sind.
 
-00:01:38.268 --> 00:01:41.387
-In dieser Sequenz arbeitet S2 – Lage.
+00:01:31.542 --> 00:01:36.126
+Wie die Meldestelle den Kanal ergänzt, den Ausgang übermittelt und
 
-00:01:41.737 --> 00:01:45.510
-Diese Meldung ist hellrot bei Priorität hinterlegt: Sie wurde von jemand
-
-00:01:45.510 --> 00:01:49.073
-anderem neu angelegt oder geändert und der aktuelle Stand wurde noch
-
-00:01:49.073 --> 00:01:49.859
-nicht geöffnet.
-
-00:01:50.535 --> 00:01:53.180
-Die Spalte Druck zeigt 0 Ausdrucke.
-
-00:01:53.530 --> 00:01:57.733
-Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung.
-
-00:01:58.083 --> 00:02:02.997
-Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen.
-
-00:02:03.347 --> 00:02:07.272
-Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen
-
-00:02:07.272 --> 00:02:08.165
-Stellvertreter.
-
-00:02:08.868 --> 00:02:11.129
-Der Ausgang ist digital bestätigt.
-
-00:02:11.479 --> 00:02:16.137
-Wie die Meldestelle ihn übermittelt und abschließt, zeigt der Film
-
-00:02:16.137 --> 00:02:18.183
-Meldestelle, Ausgang digital.
+00:01:36.126 --> 00:01:40.015
+abschließt, zeigt der Film Meldestelle, Ausgang digital.
 

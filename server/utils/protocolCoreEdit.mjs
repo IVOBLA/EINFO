@@ -1,4 +1,5 @@
 // server/utils/protocolCoreEdit.mjs
+import { isDeepStrictEqual } from "node:util";
 // Regeln, wann die Meldestelle die Inhaltsfelder einer gespeicherten Meldung noch ändern darf.
 
 // Inhaltsfelder einer Meldung, die nach dem Speichern nur noch die Meldestelle ändern darf
@@ -24,4 +25,20 @@ export function msCanEditCoreFields(entry) {
   if (entry.msManualLtStbConfirmation?.confirmed) return false;
   if (entry.directCommunication) return false;
   return true;
+}
+
+/**
+ * Die Meldestelle vervollständigt den Kanal (Stabsstellen erfassen ihn nicht) bis „Erledigt“,
+ * auch nach Druck oder Bestätigung. Nicht bei direkt kommunizierten Meldungen.
+ */
+export function msCanCompleteChannel(entry) {
+  return !!entry && entry.DuMeBest !== true && !entry.directCommunication;
+}
+/** true, wenn in der Übermittlungsart ausschließlich ein bisher leerer Kanal ergänzt wird. */
+export function isChannelOnlyChange(previous, next) {
+  const a = previous?.uebermittlungsart || {}, b = next?.uebermittlungsart || {};
+  for (const key of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    if (key !== "kanalNr" && !isDeepStrictEqual(a[key], b[key])) return false;
+  }
+  return !String(a.kanalNr ?? "").trim() && !!String(b.kanalNr ?? "").trim();
 }

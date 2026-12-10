@@ -39,3 +39,17 @@ dass die Druckspalte den Einzeldruck zur Vorlage nicht mitzählt.
 * Meldestelle kann einen gespeicherten Eingang vor „Erledigt“ einmal drucken (1 Kopie) und dem Leiter vorlegen.
 * Ein Einzeldruck sperrt die Inhaltsfelder für die Meldestelle nicht mehr (Einarbeiten handschriftlicher Vermerke).
 * Meldungsübersicht zeigt einen Ausgang mit bestätigter manueller Abzeichnung nicht mehr als „Bestätigung ausstehend“.
+
+## Korrektur 10.12.2026 (nach Anwenderprüfung) – nur 01, 02, 03, 04, 06, 07
+
+| Video | Änderung |
+|---|---|
+| 01 Meldestelle – Eingang Papier | Leiter kontrolliert, ergänzt und zeichnet am Ausdruck ab (nicht in ESAS); Meldestelle pflegt ein; S4-Sequenz entfernt; Austeilen der Ausdrucke |
+| 02 Meldestelle – Eingang digital | S4-Sequenzen entfernt; Übersicht des Leiters (gelb), Kontrolle/Ergänzung/Bestätigung in ESAS; Übersicht der Meldestelle gelb mit Stern; Austeilen |
+| 03 Stabsstelle – Ausgang Papier | S2 ohne Kanal und ohne Sachgebiet; Leiter am Zettel; S2 bringt den Zettel zur Meldestelle; Meldestelle vervollständigt, übermittelt, erledigt, teilt aus; S2-Folgesequenz entfernt |
+| 04 Stabsstelle – Ausgang digital | S2 ohne Kanal und ohne Sachgebiet; Sachgebiet ergänzt nur der Leiter; S2-Folgesequenz (Priorität) entfernt |
+| 06 Meldestelle – Ausgang digital | Meldestelle ergänzt den Kanal nach der Bestätigung; Austeilen |
+| 07 Stabspostfach – direkt kommuniziert | Vorbelegung Leiter des Stabes und Kanal E-Mail; Meldestelle bearbeitet fertig, erledigt und teilt aus |
+
+Begleitende ESAS-Änderungen: Kanal-Ergänzung durch die Meldestelle bis „Erledigt“; Protokolleinträge aus E-Mails mit
+„ergeht an LtStb“ und Kanal „E-Mail“. 05 und alle Themenvideos sind unverändert.

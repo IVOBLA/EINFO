@@ -316,21 +316,27 @@ def frame(spec,t,review=False,header='ANIMIERTE SZENE'):
 ROUTES={
  '01-ms-eingang-papier':{
   'handoff':('to_leader','Meldestelle','Eingang dem Leiter vorlegen','Die Meldestelle holt den Ausdruck vom Drucker. Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vor. Erst danach wird sie weiterbearbeitet.','Meldestelle → Leiter des Stabes'),
-  'return':('back_to_desk','Meldestelle','Kontrolle am Ausdruck','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftlich und zeichnet ab. Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück.','Leiter des Stabes → Meldestelle')},
+  'return':('back_to_desk','Meldestelle','Kontrolle am Ausdruck','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftlich und zeichnet ab. Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück.','Leiter des Stabes → Meldestelle'),
+  'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
  '02-ms-eingang-digital':{
-  'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebiete sichtbar. Ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes')},
+  'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebiete sichtbar. Ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes'),
+  'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
  '03-stabsstelle-ausgang-papier':{
-  'handoff':('to_leader','S2','Ausgang zur Abzeichnung vorlegen','Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. Er bringt ihn zum Leiter des Stabes. Der Leiter kontrolliert den Ausgang und zeichnet ihn ab.','S2 – Lage → Leiter des Stabes'),
-  'deliver':('deliver_ms','S2','Abgezeichneten Ausgang zur Meldestelle bringen','Der Leiter des Stabes gibt den abgezeichneten Ausdruck zurück. Der Mitarbeiter von S2 bringt ihn persönlich zur Meldestelle. Diese übernimmt nun Übermittlung und Abschluss.','Leiter des Stabes → S2 – Lage → Meldestelle')},
+  'handoff':('to_leader','S2','Ausgang zur Abzeichnung vorlegen','Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. Er geht damit zum Leiter des Stabes und legt ihm den Ausgang auf Papier vor.','S2 – Lage → Leiter des Stabes'),
+  'deliver':('deliver_ms','S2','Kontrolle am Ausdruck und Übergabe','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt das betroffene Sachgebiet handschriftlich und zeichnet ab. Der Mitarbeiter von S2 bringt den Zettel zur Meldestelle.','Leiter des Stabes → S2 – Lage → Meldestelle'),
+  'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den von ihr ergänzten Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger'),
+  'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S4'])),},
  '04-stabsstelle-ausgang-digital':{
   'digital':('digital',('S2','LtStb'),'Ausgang elektronisch vorlegen','Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar. Er kontrolliert und bestätigt ihn elektronisch.','S2 – Lage → Leiter des Stabes')},
  '05-ms-ausgang-papier':{
   'deliver':('deliver_ms','S2','Abgezeichneten Ausgang übergeben','Der Mitarbeiter von S2 übernimmt beim Leiter des Stabes den abgezeichneten Ausdruck und bringt ihn persönlich zur Meldestelle. Ab hier übernimmt die Meldestelle Übermittlung und Abschluss.','Leiter des Stabes → S2 – Lage → Meldestelle'),
   'transmit':('phone','Meldestelle','Ausgang an den Empfänger übermitteln','Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger')},
  '06-ms-ausgang-digital':{
-  'transmit':('phone','Meldestelle','Bestätigten Ausgang übermitteln','Die Meldestelle übermittelt den bestätigten Ausgang über den vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger')},
+  'transmit':('phone','Meldestelle','Bestätigten Ausgang übermitteln','Die Meldestelle übermittelt den bestätigten Ausgang über den von ihr ergänzten Kanal, hier telefonisch, an den Bauhof Musterort.','Meldestelle → externer Empfänger'),
+  'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S4'])),},
  '07-stabspostfach-direkt-kommuniziert':{
-  'mail':('mail',('S6','Empfänger'),'E-Mail direkt übermitteln','Die E-Mail wurde versendet. Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.','S6 – Kommunikation → externer Empfänger')},
+  'mail':('mail',('S6','Empfänger'),'E-Mail direkt übermitteln','Die E-Mail wurde versendet. Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.','S6 – Kommunikation → externer Empfänger'),
+  'distribute':('distribute',('Meldestelle',('Leiter des Stabes',)),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes'])),},
 }
 
 def _office(d,title):
@@ -381,11 +387,46 @@ def route_frame(mode,carrier,title,t):
               reach=ease(t,4.3,5) if t<5.5 else .8*ease(t,14.8,16),paper=5<=t<16)
         stage='Leiter kontrolliert, ergänzt und zeichnet ab' if t<5 else 'Zurück zum Arbeitsplatz' if t<13.5 else 'Änderungen in ESAS einpflegen'
     elif mode=='deliver_ms':
-        target=L['ms_handover'];x=stand+(target-stand)*ease(t,3,13)
-        staff(d,lead,ground,'LtStb',t,seated=1,direction=-1,reach=1-ease(t,1,3),paper=t<1.5)
-        staff(d,x,ground,carrier,t*1.35,walking=3<t<13,direction=-1,reach=1 if t<3 else ease(t,13,15),paper=1.5<=t<15)
-        stage='Abgezeichneten Ausdruck übernehmen' if t<3 else 'Zur Meldestelle bringen' if t<13 else 'An die Meldestelle übergeben'
+        # 0–4,5 s: Der Leiter kontrolliert, ergänzt und zeichnet am Ausdruck ab; danach bringt S2 den Zettel zur Meldestelle.
+        target=L['ms_handover'];x=stand+(target-stand)*ease(t,5.5,13.5)
+        writing=t<4.5
+        staff(d,lead,ground,'LtStb',t,seated=1,direction=-1,reach=(.55+.25*math.sin(t*9)) if writing else 1.1*(1-ease(t,4.5,5.5)),paper=t<5)
+        staff(d,x,ground,carrier,t*1.35,walking=5.5<t<13.5,direction=-1,reach=ease(t,4.3,5) if t<5.5 else ease(t,13.5,15),paper=5<=t<15)
+        stage='Leiter kontrolliert, ergänzt und zeichnet ab' if t<5 else 'Zur Meldestelle bringen' if t<13.5 else 'An die Meldestelle übergeben'
     else:raise ValueError(mode)
+    rect(d,(52,979,1868,1051),'#edf3f4',r=20)
+    text(d,(80,1015),stage,35,'#17364b',True,'lm')
+    return im
+
+def distribute_frame(title,recipients,t):
+    """Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie nacheinander an die Empfänger aus."""
+    im=Image.new('RGB',(W,H),'#f5f6f3');d=ImageDraw.Draw(im);_office(d,title);ground=905
+    ms_desk,prn=320,690;n=len(recipients)
+    xs=[960+round(i*(1680-960)/(n-1)) for i in range(n)] if n>1 else [1320]
+    half=min(150,int((xs[1]-xs[0])/2-20)) if n>1 else 170
+    desk(d,ms_desk,710,'Meldestelle',True,False,half=150)
+    desk(d,prn,720,'Drucker',False,half=150)
+    printer(d,prn,663,t<3)
+    seg=(14.5-4.5)/n
+    reached=[4.5+(i+1)*seg-1.2 for i in range(n)]
+    for i,(x,r) in enumerate(zip(xs,recipients)):
+        role={'Leiter des Stabes':'LtStb'}.get(r,r)
+        desk(d,x,710,r,False,half=half)
+        got=t>=reached[i]+.6
+        staff(d,x+60,ground,role,t,seated=1,direction=-1,reach=ease(t,reached[i],reached[i]+.6)*(1-ease(t,reached[i]+1,reached[i]+1.6)),paper=got)
+    # Weg: Platz → Drucker → Empfänger nacheinander
+    pts=[(0,ms_desk-170),(2,ms_desk-170),(4,prn-60)]
+    for i,x in enumerate(xs):pts.append((reached[i]-.2,x-95));pts.append((reached[i]+.9,x-95))
+    x=pts[0][1];walking=False
+    for (t0,x0),(t1,x1) in zip(pts,pts[1:]):
+        if t0<=t<=t1:
+            x=x0+(x1-x0)*ease(t,t0,t1);walking=abs(x1-x0)>1
+            break
+        if t>t1:x=x1
+    near=any(abs(t-(r+.3))<.6 for r in reached)
+    staff(d,x,ground,'Meldestelle',t*1.35,walking=walking and not near,seated=1-ease(t,1.2,2),direction=1,
+          reach=1 if near else (.8*ease(t,3.6,4.2)*(1-ease(t,4.3,4.6)) if t<4.6 else 0),paper=4.2<=t<reached[-1]+.6)
+    stage='Ausdrucke liegen bereit' if t<2 else 'Ausdrucke abholen' if t<4.5 else 'Ausdrucke an die Empfänger austeilen' if t<reached[-1]+.6 else 'Alle Empfänger haben ihr Exemplar'
     rect(d,(52,979,1868,1051),'#edf3f4',r=20)
     text(d,(80,1015),stage,35,'#17364b',True,'lm')
     return im
@@ -396,6 +437,7 @@ def route_still(stem,name,t):
     if mode=='digital':return frame((carrier[0],carrier[1],'digital',title,title),t,False,'ANIMIERTER MELDEWEG')
     if mode=='mail':return frame((carrier[0],carrier[1],'mail',title,title),t,False,'ANIMIERTER MELDEWEG')
     if mode=='phone':return frame((carrier,'Empfänger','phone',title,title),t,False,'ANIMIERTER MELDEWEG')
+    if mode=='distribute':return distribute_frame(title,carrier[1],t)
     raise ValueError(mode)
 
 def render_route(out,stem,name):

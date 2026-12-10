@@ -1,98 +1,119 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.159
+00:00:00.000 --> 00:00:03.119
 Ein Ausgang entsteht immer bei einer Stabsstelle.
 
-00:00:03.509 --> 00:00:08.233
-S2 hat diese Meldung in ESAS erfasst, der Leiter des Stabes hat sie
+00:00:03.469 --> 00:00:08.233
+S2 hat diese Meldung in ESAS erfasst, der Leiter des Stabes hat das
 
-00:00:08.233 --> 00:00:09.502
-digital bestätigt.
+00:00:08.233 --> 00:00:11.362
+Sachgebiet S4 ergänzt und digital bestätigt.
 
-00:00:09.852 --> 00:00:12.503
-Die Meldestelle übernimmt nun die Übermittlung.
+00:00:11.712 --> 00:00:15.161
+Die Meldestelle übernimmt nun Übermittlung und Abschluss.
 
-00:00:13.200 --> 00:00:17.046
-Diese Meldung ist hellrot bei Priorität hinterlegt: Sie wurde von jemand
+00:00:15.867 --> 00:00:19.503
+Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu
 
-00:00:17.046 --> 00:00:20.678
-anderem neu angelegt oder geändert und der aktuelle Stand wurde noch
+00:00:19.503 --> 00:00:23.410
+angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.
 
-00:00:20.678 --> 00:00:21.479
-nicht geöffnet.
-
-00:00:22.133 --> 00:00:24.848
+00:00:24.067 --> 00:00:26.831
 Die Spalte Druck zeigt 0 Ausdrucke.
 
-00:00:25.198 --> 00:00:29.357
+00:00:27.181 --> 00:00:31.250
 Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung.
 
-00:00:29.707 --> 00:00:34.573
+00:00:31.600 --> 00:00:36.447
 Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen.
 
-00:00:34.923 --> 00:00:38.940
+00:00:36.797 --> 00:00:40.719
 Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen
 
-00:00:38.940 --> 00:00:39.853
+00:00:40.719 --> 00:00:41.611
 Stellvertreter.
 
-00:00:40.533 --> 00:00:44.448
+00:00:42.267 --> 00:00:46.297
 Die Meldestelle kontrolliert Empfänger und Vollständigkeit des
 
-00:00:44.448 --> 00:00:45.900
+00:00:46.297 --> 00:00:47.792
 gespeicherten Eintrags.
 
-00:00:46.600 --> 00:00:50.182
-Die Meldestelle übermittelt den bestätigten Ausgang über den
+00:00:48.467 --> 00:00:52.685
+Die Meldestelle ergänzt den Kanal, über den sie den Ausgang übermittelt:
 
-00:00:50.182 --> 00:00:53.883
-vorgesehenen Kanal, hier telefonisch, an den Bauhof Musterort.
+00:00:52.685 --> 00:00:53.154
+Telefon.
 
-00:00:55.134 --> 00:00:59.108
+00:00:53.504 --> 00:00:57.559
+Nach der Bestätigung durch den Leiter ist nur noch dieses Feld änderbar;
+
+00:00:57.559 --> 00:00:59.700
+alle anderen Angaben bleiben gesperrt.
+
+00:01:00.400 --> 00:01:04.357
+Die Meldestelle übermittelt den bestätigten Ausgang über den von ihr
+
+00:01:04.357 --> 00:01:07.791
+ergänzten Kanal, hier telefonisch, an den Bauhof Musterort.
+
+00:01:08.934 --> 00:01:12.930
 Der digital bestätigte Ausgang wird ohne zusätzliche manuelle
 
-00:00:59.108 --> 00:01:02.430
+00:01:12.930 --> 00:01:16.270
 Abzeichnungsbestätigung mit Erledigt abgeschlossen.
 
-00:01:03.134 --> 00:01:05.581
+00:01:16.934 --> 00:01:19.328
 Die Meldung ist im Protokoll abgeschlossen.
 
-00:01:05.931 --> 00:01:08.243
-Ein Archivexemplar bleibt im Stab.
-
-00:01:08.593 --> 00:01:12.344
+00:01:19.678 --> 00:01:23.352
 Erledigt ist kein Versandbefehl: Die Übermittlung an den externen
 
-00:01:12.344 --> 00:01:14.999
-Empfänger erfolgt über den vorgesehenen Kanal.
+00:01:23.352 --> 00:01:26.460
+Empfänger erfolgt getrennt über den vorgesehenen Kanal.
 
-00:01:15.667 --> 00:01:18.531
+00:01:27.134 --> 00:01:31.436
+Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt
+
+00:01:31.436 --> 00:01:32.849
+und ein Archivexemplar.
+
+00:01:33.199 --> 00:01:37.162
+Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die
+
+00:01:37.162 --> 00:01:37.990
+Empfänger aus.
+
+00:01:38.340 --> 00:01:41.213
+Das Archivexemplar bleibt bei der Meldestelle.
+
+00:01:42.334 --> 00:01:45.086
 Im Filter Offen fehlen erledigte Meldungen.
 
-00:01:18.881 --> 00:01:23.087
+00:01:45.436 --> 00:01:49.591
 Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen.
 
-00:01:23.800 --> 00:01:26.689
+00:01:50.267 --> 00:01:53.091
 Diese Zeile ist derzeit nicht farbig hinterlegt.
 
-00:01:27.039 --> 00:01:30.713
+00:01:53.441 --> 00:01:57.004
 Eigene Änderungen werden normalerweise nicht gelb markiert.
 
-00:01:31.400 --> 00:01:34.206
-Die Spalte Druck zeigt 5 Ausdrucke.
+00:01:57.867 --> 00:02:00.570
+Die Spalte Druck zeigt 4 Ausdrucke.
 
-00:01:34.556 --> 00:01:38.759
+00:02:00.920 --> 00:02:05.198
 Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung.
 
-00:01:39.109 --> 00:01:44.114
+00:02:05.548 --> 00:02:10.409
 Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen.
 
-00:01:44.464 --> 00:01:48.299
+00:02:10.759 --> 00:02:14.421
 Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt.
 
-00:01:48.649 --> 00:01:53.245
+00:02:14.771 --> 00:02:19.366
 Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene
 
-00:01:53.245 --> 00:01:53.892
+00:02:19.366 --> 00:02:20.013
 Meldungen.
 

@@ -343,6 +343,10 @@ hinterlegt; Maus darauf zeigt den Grund).
 
 Empfänger, Maßnahmen und Rückmeldung bleiben bis zum Abschluss änderbar.
 
+**Kanal ergänzen:** Stabsstellen erfassen den Kanal nicht. Ist er leer, ergänzt ihn die Meldestelle bis „Erledigt“ –
+auch nach einem Druck oder einer Bestätigung durch den LtStb; in diesem Fall ist nur das Feld **Kanal** änderbar.
+Ein bereits eingetragener Kanal und direkt kommunizierte Meldungen bleiben unverändert.
+
 ## Erledigt – Abschluss durch die Meldestelle
 
 Die Schaltfläche **Erledigt** sieht nur die Rolle MS. Sie schließt einen Eintrag endgültig ab.

@@ -1,134 +1,170 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.155
+00:00:00.000 --> 00:00:03.280
 In dieser Sequenz arbeitet S2 – Lage.
 
-00:00:03.505 --> 00:00:06.671
+00:00:03.630 --> 00:00:06.833
 Ein Ausgang entsteht immer bei einer Stabsstelle.
 
-00:00:07.021 --> 00:00:12.495
+00:00:07.183 --> 00:00:12.661
 Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang.
 
-00:00:13.200 --> 00:00:16.701
-Im Feld An oder Von geben Sie die beteiligte Stelle an.
+00:00:13.333 --> 00:00:16.768
+Im Feld Von trägt S2 sich als Absender ein.
 
-00:00:17.051 --> 00:00:21.606
-Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel
+00:00:17.118 --> 00:00:21.238
+Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der
 
-00:00:21.606 --> 00:00:22.812
-Funk oder Telefon.
+00:00:21.238 --> 00:00:22.131
+Übermittlung.
 
-00:00:23.162 --> 00:00:28.109
+00:00:22.481 --> 00:00:27.486
 Unter Information oder Auftrag halten Sie die Nachricht vollständig und
 
-00:00:28.109 --> 00:00:29.155
+00:00:27.486 --> 00:00:28.544
 eindeutig fest.
 
-00:00:29.505 --> 00:00:34.186
-Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf
+00:00:28.894 --> 00:00:30.900
+Prüfen Sie Datum und Uhrzeit.
 
-00:00:34.186 --> 00:00:35.681
-später nachvollziehbar.
-
-00:00:36.333 --> 00:00:41.270
+00:00:31.600 --> 00:00:36.538
 Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel
 
-00:00:41.270 --> 00:00:42.710
+00:00:36.538 --> 00:00:37.979
 der Bauhof Musterort.
 
-00:00:43.060 --> 00:00:48.039
-Unter Ergeht an markiert S2 immer den Leiter des Stabes und zusätzlich
+00:00:38.329 --> 00:00:41.708
+Unter Ergeht an markiert S2 den Leiter des Stabes.
 
-00:00:48.039 --> 00:00:50.101
-das betroffene Sachgebiet S4.
+00:00:42.058 --> 00:00:46.062
+Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter.
 
-00:00:50.451 --> 00:00:52.988
-Der Leiter kontrolliert diese Zuordnung.
-
-00:00:53.338 --> 00:00:57.108
+00:00:46.412 --> 00:00:50.181
 Die internen Empfänger ersetzen nicht die externe Übermittlung.
 
-00:00:57.800 --> 00:01:00.870
+00:00:50.867 --> 00:00:53.865
 Mit Speichern wird die Meldung im Geschäftsbuch erfasst.
 
-00:01:01.220 --> 00:01:03.759
+00:00:54.215 --> 00:00:56.663
 ESAS vergibt die laufende Protokollnummer.
 
-00:01:04.467 --> 00:01:09.020
+00:00:57.334 --> 00:01:01.800
 Die Stabsstelle druckt die Meldung mit Drucken, eine Kopie, am Drucker
 
-00:01:09.020 --> 00:01:09.281
+00:01:01.800 --> 00:01:02.055
 aus.
 
-00:01:09.631 --> 00:01:13.723
+00:01:02.405 --> 00:01:06.503
 Der Ausdruck wird dem Leiter des Stabes zur Abzeichnung vorgelegt.
 
-00:01:14.401 --> 00:01:18.346
+00:01:07.201 --> 00:01:11.178
 Der Mitarbeiter von S2 holt den Ausdruck vom Drucker.
 
-00:01:18.696 --> 00:01:20.654
-Er bringt ihn zum Leiter des Stabes.
+00:01:11.528 --> 00:01:16.426
+Er geht damit zum Leiter des Stabes und legt ihm den Ausgang auf Papier
 
-00:01:21.004 --> 00:01:24.401
-Der Leiter kontrolliert den Ausgang und zeichnet ihn ab.
+00:01:16.426 --> 00:01:16.702
+vor.
 
-00:01:30.601 --> 00:01:34.706
-Der Leiter des Stabes öffnet die vorgelegte Meldung in ESAS und
+00:01:23.401 --> 00:01:27.951
+Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt das betroffene
 
-00:01:34.706 --> 00:01:36.205
-kontrolliert Ergeht an.
+00:01:27.951 --> 00:01:30.707
+Sachgebiet handschriftlich und zeichnet ab.
 
-00:01:36.555 --> 00:01:41.099
-Er ergänzt S3 als weiteres zuständiges Sachgebiet und speichert.
+00:01:31.057 --> 00:01:35.026
+Der Mitarbeiter von S2 bringt den Zettel zur Meldestelle.
 
-00:01:41.449 --> 00:01:43.326
-Den Ausdruck zeichnet er ab.
+00:01:39.601 --> 00:01:43.107
+Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten
 
-00:01:43.676 --> 00:01:47.951
-Eine inhaltliche Ergänzung vermerkt er handschriftlich am Ausdruck:
+00:01:43.107 --> 00:01:46.359
+Zettels: Sie trägt den Kanal Telefon ein, ergänzt das vom Leiter
 
-00:01:47.951 --> 00:01:49.419
-Rückmeldung bis 14 Uhr.
+00:01:46.359 --> 00:01:49.967
+vermerkte Sachgebiet S4 unter Ergeht an und übernimmt seinen Vermerk in
 
-00:01:50.134 --> 00:01:54.159
-Der Leiter des Stabes gibt den abgezeichneten Ausdruck zurück.
+00:01:49.967 --> 00:01:51.034
+das Feld Information.
 
-00:01:54.509 --> 00:01:58.848
-Der Mitarbeiter von S2 bringt ihn persönlich zur Meldestelle.
+00:01:51.735 --> 00:01:55.938
+Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber
 
-00:01:59.198 --> 00:02:02.035
-Diese übernimmt nun Übermittlung und Abschluss.
+00:01:55.938 --> 00:01:56.803
+nicht drucken.
 
-00:02:06.334 --> 00:02:09.451
-In dieser Sequenz arbeitet S2 – Lage.
+00:01:57.153 --> 00:01:59.260
+Der Druckknopf ist ausgegraut.
 
-00:02:09.801 --> 00:02:13.357
-Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu
+00:01:59.935 --> 00:02:03.829
+Die Meldestelle übermittelt den Ausgang über den von ihr ergänzten
 
-00:02:13.357 --> 00:02:17.179
-angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.
+00:02:03.829 --> 00:02:06.721
+Kanal, hier telefonisch, an den Bauhof Musterort.
 
-00:02:17.867 --> 00:02:20.551
-Die Spalte Druck zeigt 0 Ausdrucke.
+00:02:08.468 --> 00:02:11.625
+Erledigt öffnet den tatsächlichen Bestätigungsdialog.
 
-00:02:20.901 --> 00:02:25.081
-Die Spalte zählt nur die Ausdrucke für die Verteilung; der Einzeldruck
+00:02:11.975 --> 00:02:14.657
+Wenn die Abzeichnung fehlt, wählen Sie Abbrechen.
 
-00:02:25.081 --> 00:02:27.828
-zur Vorlage beim Leiter wird nicht mitgezählt.
+00:02:15.007 --> 00:02:16.672
+Es wird nichts abgeschlossen.
 
-00:02:28.178 --> 00:02:32.460
-Die graue Darstellung bedeutet, dass eine erforderliche Bestätigung noch
+00:02:17.335 --> 00:02:21.203
+Nach tatsächlicher manueller Abzeichnung und Archivierung des
 
-00:02:32.460 --> 00:02:32.995
-aussteht.
+00:02:21.203 --> 00:02:25.451
+Originalformulars wählen Sie erneut Erledigt und bestätigen mit Ok.
 
-00:02:33.667 --> 00:02:37.201
-Die abgezeichnete Meldung liegt nun bei der Meldestelle.
+00:02:25.801 --> 00:02:27.545
+Nur dann schließt ESAS die Meldung ab.
 
-00:02:37.551 --> 00:02:42.270
-Wie die Meldestelle den Ausgang übermittelt und abschließt, zeigt der
+00:02:28.202 --> 00:02:30.605
+Die Meldung ist im Protokoll abgeschlossen.
 
-00:02:42.270 --> 00:02:44.527
-Film Meldestelle, Ausgang Papier.
+00:02:30.955 --> 00:02:34.665
+Erledigt ist kein Versandbefehl: Die Übermittlung an den externen
+
+00:02:34.665 --> 00:02:37.803
+Empfänger erfolgt getrennt über den vorgesehenen Kanal.
+
+00:02:38.469 --> 00:02:42.841
+Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt
+
+00:02:42.841 --> 00:02:44.277
+und ein Archivexemplar.
+
+00:02:44.627 --> 00:02:48.587
+Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die
+
+00:02:48.587 --> 00:02:49.414
+Empfänger aus.
+
+00:02:49.764 --> 00:02:52.650
+Das Archivexemplar bleibt bei der Meldestelle.
+
+00:02:53.669 --> 00:02:56.488
+Im Filter Offen fehlen erledigte Meldungen.
+
+00:02:56.838 --> 00:03:01.020
+Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen.
+
+00:03:01.736 --> 00:03:04.644
+Diese Zeile ist derzeit nicht farbig hinterlegt.
+
+00:03:04.994 --> 00:03:08.720
+Eigene Änderungen werden normalerweise nicht gelb markiert.
+
+00:03:09.403 --> 00:03:11.893
+Die Spalte Druck zeigt 4 Ausdrucke.
+
+00:03:12.243 --> 00:03:16.134
+Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt.
+
+00:03:16.484 --> 00:03:21.002
+Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene
+
+00:03:21.002 --> 00:03:21.638
+Meldungen.
 

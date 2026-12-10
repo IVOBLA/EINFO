@@ -1,11 +1,11 @@
 # Prüfbericht – Stabspostfach – direkt kommuniziert
 
 * Datei: `videos/meldewege/07-stabspostfach-direkt-kommuniziert.mp4` (Untertitel `07-stabspostfach-direkt-kommuniziert.vtt`)
-* SHA256: `12e79b744a20139b87e74c61d80824c7b0fe8e4c61e4c9d9346eeb2ebba925b2`
-* Produktion: Commit `312ee80`, Lauf [48539230139](https://github.com/IVOBLA/EINFO/actions/runs/48539230139)
-* Laufzeit: 2:55 · Lautheit -15.8 LUFS · 114 Wörter/min · 52 Untertitelzeilen
-* Zuständigkeit: Versendende Stabsstelle (Beispiel S6); Abschluss durch die Meldestelle
-* Lernziel: Direkten Versand aus dem Stabspostfach vom regulären Meldeweg unterscheiden und korrekt abschließen.
+* SHA256: `d4a53a0d124405682f7e9d3706c97b61a28c18be7b7c1be773f4edf2e3bb64ce`
+* Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
+* Laufzeit: 3:23 · Lautheit -15.9 LUFS · 117 Wörter/min · 61 Untertitelzeilen
+* Zuständigkeit: Versendende Stabsstelle (Beispiel S6); Meldestelle bearbeitet fertig, druckt und teilt aus
+* Lernziel: Direkten Versand aus dem Stabspostfach mit automatisch vorbelegtem Leiter des Stabes und Kanal E-Mail fertig bearbeiten, erledigen und austeilen.
 
 ## Technische Prüfung (automatisch)
 
@@ -19,15 +19,15 @@
 ## Rollen und Animationen (Szenenprotokoll)
 
 * Angemeldete Rollen in Reihenfolge: S6 – Kommunikation → Meldestelle
-* Personenanimationen: S6 – Kommunikation → externer Empfänger
-* Szenen: 13
+* Personenanimationen: S6 – Kommunikation → externer Empfänger; Meldestelle → Leiter des Stabes
+* Szenen: 15
 
 ## Fachliche Prüfung
 
-S6 versendet aus dem Stabspostfach an einen lokalen Test-Mailserver und legt den Protokollausgang an; Meldestelle erkennt „direkt kommuniziert“ und schließt ohne LtStb-Kontrolle ab; abgegrenzt vom regulären Meldeweg. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+S6 versendet aus dem Stabspostfach (lokaler Test-Mailserver); der Protokollausgang ist automatisch mit Kanal E-Mail und Ergeht an Leiter des Stabes vorbelegt; die Meldestelle bearbeitet fertig, erledigt ohne LtStb-Kontrolle und teilt aus. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
+Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 7 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
 
 **Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)

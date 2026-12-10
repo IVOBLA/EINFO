@@ -1,11 +1,11 @@
 # Prüfbericht – Meldestelle – Eingang digital
 
 * Datei: `videos/meldewege/02-ms-eingang-digital.mp4` (Untertitel `02-ms-eingang-digital.vtt`)
-* SHA256: `5894c78218c3ea0ac5a9e7bb110e1856063e61ea7495a1a1b6fa7eafa1440ec0`
-* Produktion: Commit `312ee80`, Lauf [48539230139](https://github.com/IVOBLA/EINFO/actions/runs/48539230139)
-* Laufzeit: 3:31 · Lautheit -15.7 LUFS · 125 Wörter/min · 59 Untertitelzeilen
-* Zuständigkeit: Meldestelle; digitale Kontrolle und Bestätigung durch den Leiter des Stabes
-* Lernziel: Eingang erfassen, digitale Kontrolle durch den Leiter und Kennzeichnungen bis zum Abschluss verfolgen.
+* SHA256: `4e83da2fc93d10abbfcc91ef6d83ef666fd66f488a945a207e621f0070f56cba`
+* Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
+* Laufzeit: 3:35 · Lautheit -15.8 LUFS · 127 Wörter/min · 61 Untertitelzeilen
+* Zuständigkeit: Meldestelle; Kontrolle, Ergänzung und Bestätigung durch den Leiter des Stabes in ESAS
+* Lernziel: Eingang erfassen, die Bearbeitung durch den Leiter in seiner Übersicht verfolgen, Kennzeichnungen (gelb, Stern) erkennen, erledigen und austeilen.
 
 ## Technische Prüfung (automatisch)
 
@@ -18,16 +18,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: Meldestelle → S4 – Versorgung → Leiter des Stabes → S4 – Versorgung → Meldestelle
-* Personenanimationen: Meldestelle → Leiter des Stabes
-* Szenen: 18
+* Angemeldete Rollen in Reihenfolge: Meldestelle → Leiter des Stabes → Meldestelle
+* Personenanimationen: Meldestelle → Leiter des Stabes; Meldestelle → Leiter des Stabes · S2 · S3 · S4
+* Szenen: 19
 
 ## Fachliche Prüfung
 
-Meldestelle erfasst und speichert; Meldung sofort digital sichtbar; S4 sieht die neue Meldung; Leiter kontrolliert, ergänzt S3, Priorität und Maßnahme, bestätigt digital; Kennzeichnungen (gelb/hellrot, Kreis, Stern, Haken, Offen/Alle) an realer Oberfläche. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Meldestelle erfasst und speichert; der Leiter sieht die Meldung gelb in seiner Übersicht, öffnet sie, ergänzt S3 und eine Maßnahme und bestätigt in ESAS; die Meldestelle sieht die Meldung wieder gelb mit Stern und Kreis, erledigt und teilt aus. Keine S4-Sequenzen. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
+Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 7 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
 
 **Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)

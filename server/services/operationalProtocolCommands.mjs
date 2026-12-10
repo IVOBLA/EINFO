@@ -6,7 +6,7 @@ import {isDeepStrictEqual} from "node:util";
 import {protocolInputFor,plannedProtocolTasks} from "./operationalProtocolIntake.mjs";
 import {projectOperationalProtocolRow} from "./operationalProtocolProjection.mjs";
 import {canonicalRoleId,ensureS2InNextFreeRow} from "../utils/protocolTaskRules.mjs";
-import {msCanEditCoreFields,isProtocolCoreFieldPath} from "../utils/protocolCoreEdit.mjs";
+import {msCanEditCoreFields,isProtocolCoreFieldPath,msCanCompleteChannel,isChannelOnlyChange} from "../utils/protocolCoreEdit.mjs";
 import {sanitizeProtocolConfirmation,normalizeConfirmation,needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const own=(obj,key)=>Object.hasOwn(obj,key);
@@ -98,8 +98,10 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
       const modified=[...new Set([...Object.keys(previous),...Object.keys(next)])].filter(k=>!isDeepStrictEqual(previous[k],next[k]));
       if(!modified.length)return {ok:true,nr,id:row.id,revision:row.revision,unchanged:true};
       const confirmation=normalizeConfirmation(previous.otherRecipientConfirmation);
-      if(confirmation.confirmed&&confirmation.byRole&&!roles.has(confirmation.byRole))throw fail("CONFIRM_LOCKED",403);
-      if(isMs(roles)&&modified.some(isProtocolCoreFieldPath)&&!msCanEditCoreFields({...previous,printCount:row.print_count,history:row.has_print?[{action:"print"}]:[]})){
+      // Meldestelle: Kanal bis „Erledigt“ vervollständigen, auch nach Druck oder Bestätigung – sonst nichts.
+      const msChannelOnly=isMs(roles)&&modified.every(k=>k==="uebermittlungsart")&&isChannelOnlyChange(previous,next)&&msCanCompleteChannel(previous);
+      if(confirmation.confirmed&&confirmation.byRole&&!roles.has(confirmation.byRole)&&!msChannelOnly)throw fail("CONFIRM_LOCKED",403);
+      if(isMs(roles)&&!msChannelOnly&&modified.some(isProtocolCoreFieldPath)&&!msCanEditCoreFields({...previous,printCount:row.print_count,history:row.has_print?[{action:"print"}]:[]})){
         const validScan=scan&&scan.status==="ready"&&scan.kind==="entry"&&!scan.savedNr&&scan.nr===nr&&
           scan.entryId===String(row.id)&&scan.scope?.id===scope.id&&scan.scope?.generation===scope.generation;
         if(!validScan||!modified.filter(isProtocolCoreFieldPath).every(key=>isScannedCoreAddition(key,previous,next,scan)))

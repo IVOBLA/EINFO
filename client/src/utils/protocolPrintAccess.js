@@ -28,3 +28,13 @@ export function meldestellePrintMode({ serverItem, isEditMode }) {
   if (isSavedIncoming(serverItem)) return "single";
   return "none";
 }
+
+/**
+ * Die Meldestelle ergänzt einen leeren Kanal (Stabsstellen erfassen ihn nicht) bis „Erledigt“ –
+ * auch nach Druck oder Bestätigung. Ein eingetragener Kanal wird nicht überschrieben; nicht bei
+ * direkt kommunizierten Meldungen.
+ */
+export function msMayCompleteChannel({ isEditMode, isMeldestelle, serverItem, directCommunication }) {
+  const savedChannel = String(serverItem?.uebermittlungsart?.kanalNr ?? "").trim();
+  return !!(isEditMode && isMeldestelle && serverItem && serverItem.DuMeBest !== true && !directCommunication && !savedChannel);
+}

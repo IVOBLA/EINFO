@@ -40,12 +40,13 @@ test("assigned printed scan can append information, without modifying original o
   assert.equal(command.input.details.rueckmeldung1,"Alt");
 });
 test("scan must match entry identity, scope, field and role; empty channel only",async()=>{
+  // Einen leeren Kanal ergänzt die Meldestelle auch ohne Scan; geprüft wird hier die Scan-Zuordnung für den Kanal.
   const scan={status:"ready",kind:"entry",nr:3,scope,entryId:id,handwritten:["kanal"],
     fields:{kanal:{empty:true,ink:true,crop:"crops/kanal.png"}}};
   const record={...row,has_print:true,channel:""};
   const change={scanId:"scan",uebermittlungsart:{kanalNr:"Telefon",ein:false,aus:true}};
   for(const bad of [{...scan,entryId:randomUUID()},{...scan,scope:{...scope,id:"other"}},{...scan,savedNr:3},{...scan,handwritten:[]}]){
-    const {service}=fixture({record,getEditScan:async()=>bad});
+    const {service}=fixture({record:{...record,channel:"Funk"},getEditScan:async()=>bad});
     await assert.rejects(service.edit({scope,nr:3,actor,payload:change}),{message:"CORE_LOCKED"});
   }
   const {service,calls}=fixture({record,getEditScan:async()=>scan});
@@ -73,4 +74,14 @@ test("outgoing external message requires confirmation and manual override is sep
   assert.equal(writes[0].input.details.msManualLtStbConfirmation.by,actor.label);
   assert.equal(writes[1].input.completedAt,"2026-12-04T11:00:00.000Z");
   assert.equal(calls.at(-1),"release");
+});
+
+test("Meldestelle vervollständigt den Kanal auch nach LtStb-Bestätigung und Druck, sonst nichts",async()=>{
+  const confirmed={confirmed:true,by:"Leiter",byRole:"LTSTB",at:Date.parse("2026-12-04T10:30:00Z")};
+  const record={...row,channel:"",has_print:true,details:{...row.details,otherRecipientConfirmation:confirmed}};
+  const {service,calls}=fixture({record});
+  await assert.rejects(service.edit({scope,nr:3,actor,payload:{information:"Geändert"}}),{status:403,message:"CONFIRM_LOCKED"});
+  await service.edit({scope,nr:3,actor,payload:{uebermittlungsart:{kanalNr:"Telefon",ein:false,aus:true}}});
+  assert.equal(calls.at(-1).input.channel,"Telefon");
+  await assert.rejects(service.edit({scope,nr:3,actor,payload:{uebermittlungsart:{kanalNr:"Funk",ein:true,aus:false}}}),{status:403,message:"CONFIRM_LOCKED"});
 });

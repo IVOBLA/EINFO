@@ -209,6 +209,9 @@ def animation_length(length,spoken,text,meta):
         return min(length,max(16.2,spoken+0.65))
     if mode=='phone':
         return min(length,max(8.5,spoken+0.65))
+    if mode=='distribute':
+        # Das Austeilen endet nach etwa 15 s; danach keine stehende Restanimation.
+        return min(length,max(15.2,spoken+0.65))
     if animation_kind in ('digital','mail'):
         minimum=8.5
     elif animation_kind=='paper' and not text.startswith('Zur Kontrolle:'):
