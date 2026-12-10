@@ -34,7 +34,7 @@ let cues=[],folder;
 async function step(s,speech,action){
  if(cues.length===0) speech += ' Der ÖBFV-Behelf E-31 beschreibt die geordnete Erfassung, Weiterleitung und Dokumentation von Meldungen. Im SKKM dienen diese Informationen der Lagefeststellung, Auftragserteilung und Kontrolle. Die konkrete Bedienung zeigt ESAS.';
  const dir=path.join(folder,String(cues.length).padStart(2,'0'));await fs.mkdir(dir,{recursive:true});
- const page=s.page;let i=0;const cdp=await s.context.newCDPSession(page);const pending=[];
+ const page=s.page;const startUrl=page.url();let i=0;const cdp=await s.context.newCDPSession(page);const pending=[];
  const frameTimes=[];const start=performance.now();
  cdp.on('Page.screencastFrame',e=>{
   const idx=i++;
@@ -51,12 +51,13 @@ async function step(s,speech,action){
  // timing and the final still, so no renderer may speed up clicks or remove pauses.
  const speechMs=Math.ceil(speech.trim().split(/\s+/).length/SPEECH_WPM*60000);
  const durationMs=Math.max(MIN_STEP_MS,frameTimes.at(-1)+AFTER_EXPLANATION_MS,speechMs+AFTER_EXPLANATION_MS);
- cues.push({speech,dir:path.relative(ROOT,dir),frames:i,frameTimes,durationMs,viewport:VIEWPORT});
+ cues.push({speech,dir:path.relative(ROOT,dir),frames:i,frameTimes,durationMs,viewport:VIEWPORT,role:s.role,startUrl,endUrl:page.url()});
  console.log('STEP',path.basename(folder),cues.length,i,speech.slice(0,55));
 }
 async function create(s,isOut,tag){
  const p=s.page;const inField=p.locator('textarea[name="information"]');const msg='ÜBUNG '+tag+': '+(isOut?'Materialtransport zum Bereitstellungsraum anfordern.':'Wasserstand steigt, Sandsäcke werden benötigt.');
- await step(s, isOut?(s.role==='MS'?'Auch die Meldestelle erfasst eine zu versendende Meldung als Ausgang.':'Eine andere Stabsstelle erfasst ihre Meldung immer als Ausgang, nicht als Intern.'):'Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang.',async()=>{await p.goto('/#/protokoll');await click(byText(p,'+ Eintrag anlegen'));await expect(byText(p,'Speichern')).toBeEnabled({timeout:20000});await check(p.locator('input[name="infoTyp"][value="Information"]'));await check(p.locator('input[name="richtung"][value="'+(isOut?'aus':'ein')+'"]'));});
+ await p.goto('/#/protokoll');await expect(byText(p,'+ Eintrag anlegen')).toBeEnabled({timeout:20000});
+ await step(s, isOut?(s.role==='MS'?'Auch die Meldestelle erfasst eine zu versendende Meldung als Ausgang.':'Eine andere Stabsstelle erfasst ihre Meldung immer als Ausgang, nicht als Intern.'):'Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang.',async()=>{await click(byText(p,'+ Eintrag anlegen'));await expect(byText(p,'Speichern')).toBeEnabled({timeout:20000});await check(p.locator('input[name="infoTyp"][value="Information"]'));await check(p.locator('input[name="richtung"][value="'+(isOut?'aus':'ein')+'"]'));});
  await step(s,'Im Feld An oder Von geben Sie die beteiligte Stelle an. Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollziehbar.',async()=>{await fill(p.locator('input[name="anvonName"]'),isOut?(s.role==='MS'?'Übungsstab':s.role):'FF Musterort');await fill(p.locator('input[name="kanalNr"]'),isOut?'Telefon':'Funk');await fill((await inField.count())?inField:p.locator('[contenteditable="true"]').first(),msg)});
  await step(s,isOut?'Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld. Unter Ergeht an wählen Sie zusätzlich interne Sachgebiete aus. Im Beispiel soll der Bauhof Musterort die Nachricht erhalten. S2 und S4 werden im Stab informiert. Die Auswahl der internen Empfänger ersetzt nicht die externe Übermittlung.':'Unter Ergeht an wählen Sie die zuständigen Sachgebiete aus. In diesem Beispiel benötigen S2 für die Lage und S4 für die Versorgung die eingegangene Information. Kontrollieren Sie die Häkchen vor dem Speichern.',async()=>{for(const r of ['S2','S4']) await check(p.locator('input[name="ergehtAn"][value="'+r+'"]'));if(isOut)await fill(p.locator('input[name="ergehtAnText"]'),'Bauhof Musterort')});
  let nr;
@@ -107,8 +108,8 @@ async function direct(){
  try{
  const admin=await role('ADMIN');try{const current=await admin.api.get('/api/admin/mailbox');expect(current.ok()).toBe(true);const {config}=await current.json();let r=await admin.api.put('/api/admin/mailbox',{data:{revision:config.revision,mailboxes:{S6:{enabled:true,address:'s6@example.invalid',displayName:'S6 Übung',confirmBeforeSend:false,smtp:{host:'127.0.0.1',port:25252,user:'uebung',pass:'lokaler-test',secure:false,starttls:false}}}}});expect(r.ok(),await r.text()).toBe(true)}finally{await close(admin)}
  const s=await role('S6');let nr;try{
- const p=s.page;
- await step(s,'Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. Dies ist ein isoliertes Testpostfach.',async()=>{await p.goto('/#/postfach');await expect(byText(p,'+ Neue E-Mail')).toBeEnabled();await click(byText(p,'+ Neue E-Mail'))});
+ const p=s.page;await p.goto('/#/postfach');await expect(byText(p,'+ Neue E-Mail')).toBeEnabled();
+ await step(s,'Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. Dies ist ein isoliertes Testpostfach.',async()=>{await click(byText(p,'+ Neue E-Mail'))});
  await step(s,'Empfänger, Betreff und Meldungstext ausfüllen. Prüfen Sie besonders Empfängeradresse und Nachricht. Aktivieren Sie Ins Protokoll, Ausgang, damit der Versand zugleich dokumentiert wird. ESAS zeigt den Hinweis direkt kommuniziert und erklärt, warum keine zusätzliche Bestätigung erforderlich ist.',async()=>{
  await fill(p.getByPlaceholder(/Name oder Adresse tippen/),'bauhof@example.invalid');await fill(p.getByLabel('Betreff'),'Übung Materialtransport');await fill(p.locator('[contenteditable="true"]').first(),'Übungsnachricht: Material zum Bereitstellungsraum transportieren.');await check(p.getByLabel('Ins Protokoll (Ausgang)'));await expect(p.getByText(/keine Bestätigung durch den LtStb nötig/)).toBeVisible()});
  await step(s,'Senden überträgt die Nachricht an den lokalen Test-Mailserver und legt gleichzeitig den Protokollausgang an. Keine reale E-Mail wird versendet.',async()=>{
