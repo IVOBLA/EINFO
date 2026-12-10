@@ -201,6 +201,11 @@ export function User_createRouter({secureCookies=false,identity=identityStore}={
     catch{ res.status(503).json({error:"MASTER_STORAGE_UNAVAILABLE"}); }
   });
 
+  r.get("/master/status", User_requireAdmin, (_req,res)=>{
+    res.set("Cache-Control","private, no-store");
+    res.json({locked:!identity.isUnlocked()});
+  });
+
   // --- Master initial/entsperren ---
   r.post("/master/setup", async (req,res)=>{
     try{

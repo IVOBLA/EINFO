@@ -106,7 +106,7 @@ import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapSch
 // 🔐 Neues User-Management
 import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
 import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
-import { User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
+import { User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
@@ -1093,6 +1093,8 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
 }
 {
   app.use(async(req,res,next)=>{
+    // A read-only status check must not depend on vehicle template synchronization.
+    if(req.method==="GET"&&req.path==="/api/operational/status")return next();
     if(!/^\/api\/(board|vehicles|groups|gps|cards|reset|aufgaben|protocol|operational|internal|import|ff)(?:\/|$)/.test(req.path))return next();
     try{await reconcileCoreTemplates();next();}
     catch(e){res.status(e.status||503).json({ok:false,error:"Fahrzeugstammdaten noch nicht synchronisiert: "+e.message});}
@@ -1110,6 +1112,10 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
       canManageStab:async req=>(await stabRoleCheck(req)).ok,
     },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),
     loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
+  });
+  app.put("/api/admin/demo-mode",User_requireAuth,User_requireAdmin,(_req,res,next)=>{
+    if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
+    next();
   });
   app.use("/api",router);
   // Do not let an unmatched command reach a legacy board/task/protocol

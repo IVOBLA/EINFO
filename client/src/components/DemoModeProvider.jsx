@@ -1,15 +1,16 @@
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from "react";
 import DemoVideoPicker,{demoVideoOfferPending,markDemoVideoOffered} from "./DemoVideoPicker.jsx";
 
-const DemoContext=createContext({state:null,applyStatus:()=>{}});
+const DemoContext=createContext({state:null,statusError:"",applyStatus:()=>{}});
 export function useDemoMode(){return useContext(DemoContext);}
 export default function DemoModeProvider({children,offerVideos=false}){
   const [state,setState]=useState(null);
+  const [statusError,setStatusError]=useState("");
   const [videoPicker,setVideoPicker]=useState(false);
   const revision=useRef(0);
   const applyStatus=useCallback(value=>{
     revision.current++;
-    setState(value);
+    setState(value);setStatusError("");
   },[]);
   useEffect(()=>{
     let stopped=false;
@@ -20,11 +21,12 @@ export default function DemoModeProvider({children,offerVideos=false}){
       const before=revision.current;
       try{
         const response=await fetch("/api/operational/status",{credentials:"include",cache:"no-store"});
-        if(response.ok){
+        if(!response.ok)throw Error(`Statusabruf fehlgeschlagen (HTTP ${response.status})`);
+        {
           const value=await response.json();
-          if(!stopped&&revision.current===before)setState(value);
+          if(!stopped&&revision.current===before){setState(value);setStatusError("");}
         }
-      }catch{}finally{pending=false;}
+      }catch(error){if(!stopped&&revision.current===before)setStatusError(error.message||"Statusabruf fehlgeschlagen");}finally{pending=false;}
     };
     void refresh();
     const timer=setInterval(refresh,5000);
@@ -40,7 +42,7 @@ export default function DemoModeProvider({children,offerVideos=false}){
     }
   },[offerVideos,state?.demoMode,videoPicker]);
   const closeVideoPicker=useCallback(()=>setVideoPicker(false),[]);
-  return <DemoContext.Provider value={{state,applyStatus}}>
+  return <DemoContext.Provider value={{state,statusError,applyStatus}}>
     {state?.demoMode&&<div role="status" className="fixed top-0 left-1/2 -translate-x-1/2 z-[100] pointer-events-none bg-amber-500 text-black text-xs font-bold px-4 py-1 rounded-b shadow-md">DEMOMODUS AKTIV</div>}
     {children}
     {videoPicker&&<DemoVideoPicker onClose={closeVideoPicker}/>}
