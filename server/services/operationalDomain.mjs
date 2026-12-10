@@ -1,3 +1,4 @@
+import {operationalClosed,operationalEtbAllowed} from "./operationalDemo.mjs";
 // Composition boundary for the production cutover. Every command uses the
 // same verified Core transaction and immutable workspace identity, never a
 // file or a different database. HTTP/worker permission checks stay outside.
@@ -148,7 +149,7 @@ export function createOperationalDomain({transaction,dataDir}){
       // prüfen innen strenger (verified), damit nach Stabsende nichts in ETB/GB gelangt.
       const ended=()=>Object.assign(fail("Stab beendet: Einsatztagebuch, Geschäftsbuch und Aufgaben sind abgeschlossen. Einsatzboard und Lagekarte laufen weiter.",409),{code:"EINFO_WORKSPACE_ENDED"});
       return lifecycle.withBoard(expected,async({scenario,next})=>{
-        const isEnded=scenario.status==="ended"&&!scenario.active;
+        const isEnded=operationalClosed(scenario)&&!scenario.active;
         if(board)await lockOperationalBoard(client,expected.id);
         await lockOperationalTaskBoards(client,expected.id,roles);
         let tail=Promise.resolve(),failed,closed=false;
@@ -169,7 +170,7 @@ export function createOperationalDomain({transaction,dataDir}){
         // Reuse that state for every nested command rather than querying it
         // again for each task, incident or assignment.
         const verified=(scope,work,mode)=>nested(client=>{
-          if(scope?.id!==expected.id||scope?.generation!==expected.generation||(mode==="active"&&!scenario.active))
+          if(scope?.id!==expected.id||scope?.generation!==expected.generation||(mode==="active"&&!operationalEtbAllowed(scenario)))
             throw fail("Arbeitsbereich oder Startgeneration veraltet");
           if(isEnded&&mode!=="board")throw ended();
           return work({client,next,scenario});

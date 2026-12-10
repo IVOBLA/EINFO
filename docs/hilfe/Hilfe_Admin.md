@@ -280,7 +280,7 @@ Abschnitte: Import-Einstellungen, Einsatzparameter, Stammdaten, Fetcher-Zugangsd
 
 ### Import-Einstellungen
 
-**Zweck:** Steuert den automatischen Import von Einsätzen aus der externen Einsatzquelle ins Einsatzboard.
+**Zweck:** Steuert den automatischen Import von Einsätzen aus der externen Einsatzquelle ins Einsatzboard und den stabsunabhängigen Demomodus.
 
 **Funktionsweise:** Der Fetcher holt Einsatzdaten mit den globalen Zugangsdaten ab; der Auto-Import liest sie im eingestellten Intervall ein, legt neue Einsatzstellen an und aktualisiert bestehende. Bereits importierte Einsätze lösen keinen Hinweiston erneut aus.
 
@@ -290,13 +290,13 @@ Abschnitte: Import-Einstellungen, Einsatzparameter, Stammdaten, Fetcher-Zugangsd
 
 **Auswirkungen:** Neue Einsätze erscheinen automatisch im Einsatzboard und als Ebene in der Lagekarte.
 
-**Betriebsabhängigkeiten:** Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch keine Einträge ins ETB oder Geschäftsbuch.
+**Betriebsabhängigkeiten:** Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch im Normalbetrieb keine Einträge ins ETB oder Geschäftsbuch. Im stabsunabhängigen Demomodus sind die Arbeitsfunktionen unabhängig vom tatsächlichen Stabstatus verfügbar.
 
 **Empfehlungen:** Intervall 30–60 Sekunden; Demomodus nur für Schulung und Tests.
 
 **Fehlerbehebung:** Keine neuen Einsätze: Fetcher-Zugangsdaten, Fetcher-Status (Einsatzparameter → Auto-Stopp) und Logs prüfen.
 
-**Sicherheit:** Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden.
+**Sicherheit:** Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden. Demomodus verändert vorhandene Einsatzdaten dauerhaft; die Aktivierung wird protokolliert.
 
 Bedienelemente:
 
@@ -304,6 +304,7 @@ Bedienelemente:
 |---|---|---|
 | Auto-Import aktivieren | Liest die vom Fetcher abgeholten Einsatzdaten automatisch in festen Abständen ein und legt neue Einsätze im Einsatzboard an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Fetcher-Zugangsdaten müssen gesetzt sein (außer im Demomodus); Im Betrieb: Der Import läuft unabhängig vom Stab – auch im Normalbetrieb und nach Stabsende |
 | Import-Intervall | Abstand zwischen zwei automatischen Importläufen. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 5–3600 Sekunden; Abhängig von: Auto-Import aktiv |
+| Stabsunabhängiger Demomodus | Aktiviert oder deaktiviert den stabsunabhängigen Arbeitsmodus sofort. ETB, Vorschläge, Meldestelle und Aufgaben sind unabhängig vom Stabstatus bearbeitbar; Rechte und tatsächlicher Stabstatus bleiben unverändert. | Standard: Deaktiviert; Abhängig von: Nur Admin; Deaktiviert, wenn Master-Lock aktiv oder Änderung läuft; **Achtung:** Nutzt den bestehenden Datenbestand. Änderungen bleiben auch nach Deaktivierung erhalten; nur für bewusste Vorführungen und Schulungen |
 | Demomodus | Importiert vorhandene Daten, ohne den Fetcher zu starten (für Schulung und Tests ohne Zugang zur Einsatzquelle). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 
 ### Einsatzparameter
@@ -644,7 +645,7 @@ Bedienelemente:
 
 **Auswirkungen:** Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge. Beispiel: Einsätze als Vorschlag, Abschnitte und freie Bereiche „Nicht übernehmen“ – dann erscheinen nur echte Einsätze im Vorschlagseingang.
 
-**Betriebsabhängigkeiten:** Wirkt nur, solange ein Stab aktiv ist. Nach Stabsende kommen keine Einträge mehr ins ETB; im Normalbetrieb vor Stabsbeginn entstehen keine Stabs-Einträge. Der Stabsbeginn wird unveränderlich automatisch eingetragen.
+**Betriebsabhängigkeiten:** Wirkt bei aktivem Stab oder stabsunabhängigem Demomodus. Ohne Demomodus kommen nach Stabsende keine Einträge mehr ins ETB; im Normalbetrieb vor Stabsbeginn entstehen keine Stabs-Einträge. Der Stabsbeginn wird unveränderlich automatisch eingetragen.
 
 **Empfehlungen:** Wetter/Pegel als „Vorschlag“, damit S3 die Relevanz prüft. Bestehende Schwellwerte nutzen; Hysterese vermindert wiederholte Vorschläge. Die Standardwerte sind für ETB-Vorschläge gedacht und keine zusätzlichen amtlichen Warnschwellen.
 

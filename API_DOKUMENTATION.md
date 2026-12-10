@@ -2801,3 +2801,11 @@ des Oberliegernachweises und Stationszuordnung area/upstream/outside). Für Pege
 das Feld `pegelScope` mit area, upstream, configured oder station; bei station ist eine Stations-ID erforderlich.
 Bei älteren Regeln ohne Feld wird eine vorhandene Stations-ID als Einzelpegel interpretiert, sonst upstream.
 Die automatische Auswertung nutzt dieselbe räumliche Zuordnung; manuelle ETB-Übernahmen bleiben unabhängig.
+
+### Stabsunabhängiger Demomodus
+
+GET /api/operational/status enthält zusätzlich `demoMode` (boolean).
+PUT /api/admin/demo-mode (nur Admin), JSON `{"enabled":true}` bzw. false; Header X-EINFO-Operational-Scope mit aktuell gültigen id und generation (beide null ohne Arbeitsbereich; generation null im Normalbetrieb). Antwort: echter Stabstatus plus demoMode und changed. Der Wechsel wird technisch auditiert; bei vorhandenem Arbeitsbereich zusätzlich im Core-Audit. Die operative Scope-ID bleibt unverändert. Bei deaktiviertem Modus gelten die bisherigen Stabsstatus-Sperren.
+
+GET /api/demo-videos (angemeldet): `{"videos":[{id,group,groupLabel,title,video,subtitles}]}` – alle MP4 aus `docs/video-hilfe/videos` (Gruppe `einfuehrung`) und `docs/video-hilfe/videos/meldewege` (Gruppe `meldewege`); `subtitles` ist null, wenn keine gleichnamige VTT-Datei existiert. Ordner per Umgebungsvariable `EINFO_VIDEO_DIR` überschreibbar.
+GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei mit HTTP-Range-Unterstützung (206); nur Kleinbuchstaben, Ziffern und Bindestrich im Namen, sonst 404. Wird von der Videoauswahl beim Start im Demomodus verwendet.

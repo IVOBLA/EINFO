@@ -1,3 +1,4 @@
+import {operationalEtbAllowed,operationalEtbStart} from "./operationalDemo.mjs";
 // Shared write boundary for ETB source batches. Caller holds the lifecycle
 // lock and has verified the active generation inside the same transaction.
 import {randomUUID} from "node:crypto";
@@ -61,9 +62,9 @@ export async function publishEtbSourceBatch(db,context,events,policy,window,vers
 export async function syncOperationalEtbInTransaction(client,scenario,policy,version){
   if(!Number.isSafeInteger(version)||version<1)throw Object.assign(Error("ETB-Regelversion ungültig"),{status:400});
   const rules=validateRules(policy);
-  if(!scenario.active||!scenario.generation)throw Object.assign(Error("Stab nicht aktiv"),{status:409});
+  if(!operationalEtbAllowed(scenario))throw Object.assign(Error("Stab nicht aktiv"),{status:409});
   await client.query("SELECT pg_advisory_xact_lock(71356,31)");
-  const start=new Date(scenario.started_at);
+  const start=new Date(operationalEtbStart(scenario));
   if(!Number.isFinite(start.getTime()))throw Object.assign(Error("Stabsbeginn ungültig"),{status:503});
   const scope={id:scenario.scenario_id,generation:scenario.generation};
   const events=await collectCoreEtbEvents(client,scope,start.toISOString());
@@ -83,7 +84,7 @@ export function createOperationalEtbPublisher({scenarios}){
     const sources=structuredClone(events);
     const expected={id:scope?.id,generation:scope?.generation};
     return scenarios.withActive(expected,async({client,scenario})=>{
-      const start=Date.parse(scenario.started_at);
+      const start=operationalEtbStart(scenario);
       if(!Number.isFinite(start))throw Object.assign(Error("Stabsbeginn ungültig"),{status:503});
       await client.query("SELECT pg_advisory_xact_lock(71356,31)");
       const now=Date.now();
@@ -100,7 +101,7 @@ export function createOperationalEtbPublisher({scenarios}){
   async function publishRegional(scope,events){
     const sources=structuredClone(events);
     return scenarios.withActive(scope,async({client,scenario})=>{
-      const start=Date.parse(scenario.started_at);
+      const start=operationalEtbStart(scenario);
       const now=Date.now();
       if(!Number.isFinite(start)||sources.some(event=>{
         const at=Date.parse(event.eventTime);

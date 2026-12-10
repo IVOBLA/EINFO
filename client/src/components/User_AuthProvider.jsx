@@ -9,6 +9,7 @@ import React, {
 import { resetLiveSockets } from "../utils/liveSocket.js";
 import { resetProtocolLiveStore } from "../utils/protocolSnapshot.js";
 import { User_me, User_login, User_logout } from "../utils/User_auth";
+import { resetDemoVideoOffer } from "./DemoVideoPicker.jsx";
 import { fetchUiTheme, applyUiTheme, resetUiThemeToDefaults } from "../utils/uiTheme";
 
 const Ctx = createContext(null);
@@ -212,6 +213,8 @@ export default function User_AuthProvider({ children }) {
 
   const login = useCallback(async (username, password) => {
     const payload = await User_login(username, password);
+    // Neue Anmeldung: im Demomodus die Videoauswahl wieder anbieten.
+    resetDemoVideoOffer();
     applyAuthPayload(payload);
     return payload;
   }, [applyAuthPayload]);

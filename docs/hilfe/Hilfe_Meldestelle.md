@@ -87,10 +87,12 @@ Wetterlage des laufenden Einsatzes. Ändern dürfen LtStb/LtStbStv (S3, wenn LtS
 
 ### Nach „Einsatz beenden“
 
-Einsatzboard, Lagekarte und Import laufen weiter. In Meldestelle/Geschäftsbuch, Einsatztagebuch, Aufgaben und
-Dateiablage kommt **nichts mehr dazu**: Speichern wird mit dem Hinweis „Stab beendet … Initialsetup (Normalbetrieb)
+Einsatzboard, Lagekarte, Import und Aufgaben laufen weiter. Ohne stabsunabhängigen Demomodus kommt in Meldestelle/Geschäftsbuch, Einsatztagebuch und übriger
+Dateiablage **nichts mehr dazu**: Speichern wird mit dem Hinweis „Stab beendet … Initialsetup (Normalbetrieb)
 ausführen oder Stab neu hochfahren“ abgelehnt. Vorhandene Einträge bleiben lesbar und auf dem Schirm **Protokolle**
 herunterladbar.
+
+Ist **DEMOMODUS AKTIV** sichtbar, entfällt diese stabsabhängige Sperre. Alle gespeicherten Änderungen verbleiben im bestehenden Datenbestand, auch nach Deaktivierung.
 
 ### Spalten der Tabelle
 

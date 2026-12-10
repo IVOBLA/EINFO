@@ -24,6 +24,7 @@ const writerFamilies = {
 };
 // SQL-only journals have independent content tests, not CSV downloads.
 const sqlWriterContracts={
+  "server/services/operationalDemo.mjs":{tables:["system_audit"],test:"server/test/operationalServerCutoverIntegration.test.mjs"},
   "server/services/operationalEtbRepository.mjs":{tables:["einfo_etb","einfo_etb_candidates"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/operationalScenarios.mjs":{tables:["operational_audit","einfo_etb"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/operationalInitialSetup.mjs":{tables:["operational_audit"],test:"server/test/operationalServerCutoverIntegration.test.mjs"},

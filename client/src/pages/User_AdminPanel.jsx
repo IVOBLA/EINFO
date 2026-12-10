@@ -1,3 +1,4 @@
+import {useDemoMode} from "../components/DemoModeProvider.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
@@ -301,6 +302,40 @@ function AddUrlOverride({ onAdd, disabled }) {
 
 export default function User_AdminPanel() {
   const { user } = useUserAuth();
+  const {state:demoState,statusError:demoStatusError,applyStatus:applyDemoStatus}=useDemoMode();
+  const [savingDemoMode,setSavingDemoMode]=useState(false);
+  const [demoMasterLocked,setDemoMasterLocked]=useState(null);
+  const [demoMasterError,setDemoMasterError]=useState("");
+  useEffect(()=>{
+    let stopped=false,pending=false;
+    const check=async()=>{
+      if(pending)return;pending=true;
+      try{const response=await fetch("/api/user/master/status",{credentials:"include",cache:"no-store"});
+        if(!response.ok)throw Error(`Master-Status nicht verfügbar (HTTP ${response.status})`);
+        const value=await response.json();
+        if(typeof value.locked!=="boolean")throw Error("Master-Status ungültig");
+        if(!stopped){setDemoMasterLocked(value.locked);setDemoMasterError("");}
+      }catch(error){if(!stopped){setDemoMasterLocked(null);setDemoMasterError(error.message);}}finally{pending=false;}
+    };
+    if(!userHasAdminRole(user))return;
+    void check();const timer=setInterval(check,2000);
+    return ()=>{stopped=true;clearInterval(timer);};
+  },[user]);
+  async function changeDemoMode(){
+    const enabled=!demoState?.demoMode;
+    if(demoBlockReason)return;
+    if(enabled&&!window.confirm("Demomodus aktivieren? Alle Änderungen bleiben im vorhandenen Datenbestand erhalten, auch nach Stabsende."))return;
+    setSavingDemoMode(true);
+    try{
+      const response=await fetch("/api/admin/demo-mode",{method:"PUT",credentials:"include",
+        headers:{"Content-Type":"application/json","X-EINFO-Operational-Scope":JSON.stringify({id:demoState.scenarioId,generation:demoState.generation})},
+        body:JSON.stringify({enabled})});
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error||"Demomodus konnte nicht geändert werden");
+      applyDemoStatus(result);
+      setMsg(enabled?"Demomodus aktiviert":"Demomodus deaktiviert");setErr("");
+    }catch(error){setErr(error.message);}finally{setSavingDemoMode(false);}
+  }
 
   // ---- UI/State (beibehalten) ----
   const [locked, setLocked]   = useState(false);  // 423 Master-Lock
@@ -1672,6 +1707,7 @@ export default function User_AdminPanel() {
 
   const areaInfo = ADMIN_AREAS.find((a) => a.id === area) || ADMIN_AREAS[0];
 
+  const demoBlockReason = !userHasAdminRole(user) ? "Administratorrechte erforderlich" : demoMasterError || (demoMasterLocked===null ? "Master-Status wird geladen" : demoMasterLocked ? "Master-Lock aktiv" : savingDemoMode||savingAutoConfig||loading ? "Änderung oder Ladevorgang läuft" : demoStatusError || (!demoState ? "Demomodus-Status wird geladen" : ""));
   return (
     <AdminSaveProvider errorProbe={errorProbe}>
       {/* Hoverhelp für alle Controls mit data-help (Maus, Tastatur/F1, langes Drücken auf Touch) */}
@@ -2007,6 +2043,15 @@ export default function User_AdminPanel() {
                   </label>
                   <div className="text-xs text-gray-500">
                     Bei aktivem Demomodus wird der Fetcher für manuelle und automatische Importe nicht aufgerufen.
+                  </div>
+                  <div className="border-t pt-3 space-y-2">
+                    <div className="font-semibold">Stabsunabhängiger Demomodus</div>
+                    <p className="text-xs text-gray-600">ETB, Meldestelle und Aufgaben sind unabhängig vom Stabstatus bearbeitbar. Änderungen verbleiben im vorhandenen Datenbestand. Der Import wird separat eingestellt.</p>
+                    <button data-help="import.operationalDemo" type="button" className="border px-3 py-1 rounded bg-amber-100"
+                      disabled={!!demoBlockReason} onClick={changeDemoMode}>
+                      {demoState?.demoMode?"Demomodus deaktivieren":"Demomodus aktivieren"}
+                    </button>
+                    {demoBlockReason&&<p role="status" className="text-xs text-amber-800">{demoBlockReason}</p>}
                   </div>
                 </div>
               </AdminSection>

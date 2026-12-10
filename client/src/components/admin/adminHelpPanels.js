@@ -101,15 +101,15 @@ const P = {
   // ---------------------------------------------------------------- Einsatzdaten & Import
   import: {
     title: "Import-Einstellungen",
-    zweck: "Steuert den automatischen Import von Einsätzen aus der externen Einsatzquelle ins Einsatzboard.",
+    zweck: "Steuert den automatischen Import von Einsätzen aus der externen Einsatzquelle ins Einsatzboard und den stabsunabhängigen Demomodus.",
     funktion: "Der Fetcher holt Einsatzdaten mit den globalen Zugangsdaten ab; der Auto-Import liest sie im eingestellten Intervall ein, legt neue Einsatzstellen an und aktualisiert bestehende. Bereits importierte Einsätze lösen keinen Hinweiston erneut aus.",
     voraussetzungen: "Fetcher-Zugangsdaten gesetzt (außer Demomodus). " + ADMIN_ONLY,
     einrichtung: "1. Fetcher-Zugangsdaten eintragen. 2. Auto-Import aktivieren. 3. Intervall wählen. " + SAVE_FLOW,
     auswirkungen: "Neue Einsätze erscheinen automatisch im Einsatzboard und als Ebene in der Lagekarte.",
-    betrieb: "Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch keine Einträge ins ETB oder Geschäftsbuch.",
+    betrieb: "Der Import läuft unabhängig vom Stab: im Normalbetrieb, bei aktivem Stab und auch nach „Stab beenden“. Nach Stabsende kommen dadurch im Normalbetrieb keine Einträge ins ETB oder Geschäftsbuch. Im stabsunabhängigen Demomodus sind die Arbeitsfunktionen unabhängig vom tatsächlichen Stabstatus verfügbar.",
     empfehlungen: "Intervall 30–60 Sekunden; Demomodus nur für Schulung und Tests.",
     fehler: "Keine neuen Einsätze: Fetcher-Zugangsdaten, Fetcher-Status (Einsatzparameter → Auto-Stopp) und Logs prüfen.",
-    sicherheit: "Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden.",
+    sicherheit: "Nur Zugangsdaten mit Leserechten für die Einsatzquelle verwenden. Demomodus verändert vorhandene Einsatzdaten dauerhaft; die Aktivierung wird protokolliert.",
   },
   "operational-policy": {
     title: "Einsatzparameter",
@@ -245,7 +245,7 @@ const P = {
     voraussetzungen: "Wetter/Pegel eingerichtet für die regionalen Regeln. " + ADMIN_ONLY,
     einrichtung: "Je Ereignisart Modus wählen; Bewertungsregeln und Einsatztyp-Zuordnungen ergänzen; jeweils speichern. Absolute/relative Änderung 0 deaktiviert das Kriterium. Bei Wechsel der Messgröße werden Grenzwert, absolute Änderung und Hysterese für die neue Messgröße zurückgesetzt. Pegel-Geltungsbereich je Regel festlegen: Einsatzgebiet, Einsatzgebiet und relevante Zuflüsse (Standard), konfiguriertes Pegelgebiet oder Einzelner Pegel. Bei fehlender aktiver Einsatz-BBox gilt das Wettergebiet; Oberlieger werden aus verfügbaren gerichteten Hydro-Teileinzugsgebieten bestimmt. Ohne Nachweis werden nur lokale Pegel berücksichtigt. Standardeinstellungen wiederherstellen lädt die Standardregeln erst lokal, Speichern übernimmt sie. Einsatzstellen-Ereignisse (angelegt, Status, Einheiten) sind getrennt nach Kachelart einstellbar: Einsatz, Abschnitt und Freier Bereich.",
     auswirkungen: "Mehr Automatik = weniger Handarbeit für S3, aber mehr Einträge. Beispiel: Einsätze als Vorschlag, Abschnitte und freie Bereiche „Nicht übernehmen“ – dann erscheinen nur echte Einsätze im Vorschlagseingang.",
-    betrieb: "Wirkt nur, solange ein Stab aktiv ist. Nach Stabsende kommen keine Einträge mehr ins ETB; im Normalbetrieb vor Stabsbeginn entstehen keine Stabs-Einträge. Der Stabsbeginn wird unveränderlich automatisch eingetragen.",
+    betrieb: "Wirkt bei aktivem Stab oder stabsunabhängigem Demomodus. Ohne Demomodus kommen nach Stabsende keine Einträge mehr ins ETB; im Normalbetrieb vor Stabsbeginn entstehen keine Stabs-Einträge. Der Stabsbeginn wird unveränderlich automatisch eingetragen.",
     empfehlungen: "Wetter/Pegel als „Vorschlag“, damit S3 die Relevanz prüft. Bestehende Schwellwerte nutzen; Hysterese vermindert wiederholte Vorschläge. Die Standardwerte sind für ETB-Vorschläge gedacht und keine zusätzlichen amtlichen Warnschwellen.",
     fehler: "Keine Vorschläge: Datenalter, Schwellwerte und Stabsstatus prüfen.",
     sicherheit: "Automatische Einträge sind Teil des amtlichen ETB – sparsam einsetzen.",

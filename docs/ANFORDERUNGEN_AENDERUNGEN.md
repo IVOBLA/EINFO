@@ -387,3 +387,12 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - 10.12.2026: Hilfevideos chronologisch ohne doppelte Handlungsschritte oder unnötige Sprech- und Bildpausen schneiden. Bei der Erfassung im Meldeformular stets LtStb unter „Ergeht an“ markieren. Je nach Vereinbarung kann die Meldestelle weitere Sachgebiete vormerken oder der Leiter des Stabes legt diese fest; der Leiter kontrolliert und korrigiert die Zuordnung in beiden Fällen. Papieranimation erst nach tatsächlichem Druck, Rückgabe vor Abschluss. Direkten Postfachversand entsprechend der vorhandenen Softwarefunktion gesondert erklären. Kanban43.zip ist ausdrücklich keine Referenz; aktuelle Anwendung und Originalanimationsstil sind maßgeblich. Alle 22 Filme neu aufnehmen und vollständig audiovisuell abnehmen. Keine Änderung der Anwendungslogik.
 
 - 10.12.2026: Hilfevideos kennzeichnen bei jedem Bedienabschnitt die tatsächlich angemeldete Stabsfunktion, einschließlich zeitgenauer Rollenwechsel. Sprechertexte erläutern ausführende Stelle, fachliche Verantwortung und Informationsübergabe; fachliche Zuständigkeiten nach SKKM/E-31 sind von konfigurierbaren ESAS-Rechten zu unterscheiden. Rollennachweise werden im Szenenprotokoll gespeichert; fehlende oder widersprüchliche Nachweise verhindern die Produktion.
+
+- 10.12.2026: Sprechertext Meldeweg 03 (Stabsstelle – Ausgang Papier) nach Vorgabe des Anwenders: „Eine Stabsstelle erfasst ihre Meldung als Ausgang.“ und „Die Stabsstelle druckt die Meldung am Drucker aus.“ Die Dateinamen unter `docs/video-hilfe/videos` bleiben unverändert, da die Videoauswahl im Demomodus sie direkt verwendet.
+
+### Stabsunabhängiger Demomodus (09.12.2026)
+
+- Admin kann den Demomodus unabhängig vom Import-Demomodus aktivieren/deaktivieren. Standard aus. Kein eigener Datenbestand, keine automatische Stabsaktivierung, kein Reset.
+- Geschäftsbuch/Meldestelle, Aufgaben, Szenariodaten, ETB und Vorschläge sind stabsunabhängig verfügbar; Rechte unverändert. Nach Deaktivierung gelten die regulären Sperren sofort.
+- Dauerhaft sichtbarer Hinweis DEMOMODUS AKTIV; Umschaltung im Core atomar auditiert, zusätzlich technisches Config-Audit. ETB erzeugt keine rückwirkenden Einträge für inaktive Zeiträume vor Aktivierung.
+- 10.12.2026: Ist der Demomodus aktiv, öffnet sich nach dem Anmelden ein modales Fenster zur Auswahl der vorhandenen Schulungsvideos (Quelle `docs/video-hilfe/videos` einschließlich `meldewege`), jeweils mit kleiner Vorschau. Wer kein Video sehen möchte, schließt das Fenster einfach. Einmal je Anmeldung und Browser-Tab, nicht auf der Statusseite.
