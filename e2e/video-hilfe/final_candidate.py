@@ -13,7 +13,7 @@ import re
 import subprocess
 import tempfile
 import wave
-from person_scenes import SCENES, render as animation
+from person_scenes import SCENES, DURATION as ANIMATION_DURATION, render as animation
 
 FPS=15
 RATE=24000
@@ -135,7 +135,7 @@ def candidate(source,dest,model):
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp);parts=[]
         intro=animation(root,stem,spec);closing=animation(root,stem,spec,review=True)
-        scenes=[(intro,0,8,'Fiktive Stabsübung. '+spec[3]+'.',{},'animation'),*scene_list(source),(closing,0,8,'Zur Kontrolle: '+spec[4]+'.',{},'animation')]
+        scenes=[(intro,0,ANIMATION_DURATION,'Fiktive Stabsübung. '+spec[3]+'.',{},'animation'),*scene_list(source),(closing,0,ANIMATION_DURATION,'Zur Kontrolle: '+spec[4]+'.',{},'animation')]
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
             part,seconds,caps=encode(src,start,length,text,kind,model,root/str(i));parts.append(part)
             for a,b,txt in caps:vtt += [f'{stamp(offset+a)} --> {stamp(offset+b)}',txt,'']

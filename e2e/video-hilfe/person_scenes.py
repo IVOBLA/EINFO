@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 W,H=1920,1080
 FPS=15
-DURATION=8
+DURATION=12
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 BOLD='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 # (scene, role on left/right, context object, factual action, result)
@@ -92,6 +92,54 @@ def obj(d,x,y,kind,scale=1):
     elif kind=='folder':
         box(-110,-50,110,72,'#e5b55d','#a97d37');box(-105,-75,-15,-40,'#e5b55d','#a97d37');box(-70,-95,70,30,'#fff');line([(-48,-60),(48,-60)])
 
+def ease(t,a,b):
+    q=max(0,min(1,(t-a)/(b-a)))
+    return q*q*(3-2*q)
+
+def office_desk(d,x,y,role,computer=True):
+    rect(d,(x-165,y,x+165,y+28),'#9aaab7',r=6)
+    d.line([(x-125,y+28),(x-125,y+135)],fill='#637c8b',width=12)
+    d.line([(x+125,y+28),(x+125,y+135)],fill='#637c8b',width=12)
+    if computer:
+        rect(d,(x-82,y-104,x+38,y-17),'#456779',r=8)
+        rect(d,(x-71,y-94,x+27,y-30),'#e1f1f3',r=5)
+        d.line([(x-22,y-18),(x-22,y-4)],fill='#456779',width=10)
+        d.line([(x-48,y-4),(x+6,y-4)],fill='#456779',width=8)
+    text(d,(x,y-145),role,32,bold=True)
+
+def walker(d,x,y,phase,direction=1,walking=True,paper=False,color='#365f80',gesture=0):
+    # Full-body articulated walk cycle, with separate leg and arm movement.
+    skin='#dca67e'; dark='#253f52'; stride=math.sin(phase*math.tau)*38 if walking else 0
+    bob=abs(math.sin(phase*math.tau))*7 if walking else 0
+    y-=bob
+    d.ellipse((x-54,y+225,x+54,y+243),fill='#cbd7dc')
+    for off,s in [(-18,stride),(18,-stride)]:
+        hip=(x+off,y+131); knee=(x+off+s*.5,y+177); foot=(x+off+s,y+226)
+        d.line([hip,knee,foot],fill=dark,width=25,joint='curve')
+        d.line([foot,(foot[0]+direction*24,foot[1])],fill='#20323e',width=15)
+    rect(d,(x-48,y+47,x+48,y+145),color,r=25)
+    d.ellipse((x-40,y-28,x+40,y+58),fill=skin)
+    d.pieslice((x-43,y-35,x+43,y+33),180,360,fill='#493c35')
+    d.ellipse((x+direction*15-3,y+10,x+direction*15+3,y+16),fill=dark)
+    d.arc((x-12,y+15,x+19,y+37),0,100,fill='#965e51',width=2)
+    for side in (-1,1):
+        reach=direction*(58+35*gesture) if side==direction else side*(34-stride*.3)
+        hand=(x+reach,y+115-22*gesture if side==direction else y+130)
+        d.line([(x+side*35,y+65),(x+side*49,y+98),hand],fill=color,width=22,joint='curve')
+        d.ellipse((hand[0]-11,hand[1]-11,hand[0]+11,hand[1]+11),fill=skin)
+        if paper and side==direction:
+            rect(d,(hand[0]-17,hand[1]-38,hand[0]+34,hand[1]+25),'#ffffff','#6b8190',2,3)
+            for dy in (-23,-12,-1):d.line([(hand[0]-8,hand[1]+dy),(hand[0]+24,hand[1]+dy)],fill='#8095a0',width=2)
+
+def printer(d,x,y,printing):
+    rect(d,(x-104,y-62,x+104,y+43),'#7a8e9b',r=12)
+    rect(d,(x-71,y-94,x+71,y-46),'#c6d5dc',r=7)
+    rect(d,(x-68,y-24,x+68,y+4),'#344c5b',r=5)
+    if printing:
+        rect(d,(x-61,y-8,x+61,y+66),'#fff','#879ba6',2,3)
+        for k in range(3): d.line([(x-42,y+10+15*k),(x+42,y+10+15*k)],fill='#8aa0ac',width=3)
+    text(d,(x,y-125),'Drucker',32,bold=True)
+
 def frame(spec,t,review=False):
     left,right,kind,action,result=spec
     if review: action=result
@@ -100,29 +148,46 @@ def frame(spec,t,review=False):
     rect(d,(96,66,1824,202),'#17364b',r=30)
     text(d,(156,114),'ESAS · Fiktive Stabsübung',34,'#c8dce5',True,'lm')
     text(d,(156,165),action,48,'#ffffff',True,'lm')
-    # Individual actions must never imply credential or device handoff.
-    if review:
-        person(d,710,395,right,1,min(1,max(0,t/2)))
-        obj(d,1050,507,kind)
-        if t>=2.5:
-            d.ellipse((1180,435,1250,505),fill='#168475')
-            d.line([(1195,472),(1211,487),(1234,453)],fill='white',width=8,joint='curve')
-    elif kind=='login' or left==right:
-        person(d,710,395,left,1,min(1,max(0,t/2)))
-        obj(d,1050,507,kind)
-        if t>=4.8:
-            d.ellipse((1180,435,1250,505),fill='#168475')
-            d.line([(1195,472),(1211,487),(1234,453)],fill='white',width=8,joint='curve')
+    # Stable office layout with a walkable aisle; not a simulated ESAS UI.
+    d.rectangle((145,260,1775,806),fill='#edf3f5')
+    d.rectangle((145,675,1775,806),fill='#dce7eb')
+    for x in range(150,1775,170): d.line([(x,675),(x,806)],fill='#cbd9df',width=2)
+    office_desk(d,370,475,left)
+    if left!=right: office_desk(d,1530,475,right)
+    paper_route=kind=='paper' and right=='LtStb'
+    if paper_route:
+        printer(d,950,440,1.3<=t<4.2)
+        # Print, walk to printer, pick up sheet, walk to leader, hand over.
+        if not review:
+            x=370+580*ease(t,1.2,4.0)+485*ease(t,4.8,8.5)
+            direction=1; moving=1.2<t<4.0 or 4.8<t<8.5
+            carrying=4.2<=t<10.0; gesture=ease(t,8.5,10) if t>=8.5 else ease(t,3.8,4.4)*(1-ease(t,4.4,4.8))
+            stage='Ausdruck abholen' if t<4.8 else 'Meldung zum Leiter der Stabsarbeit bringen' if t<8.5 else 'Meldung persönlich übergeben'
+        else:
+            x=1435-1065*ease(t,2.4,9.8);direction=-1;moving=2.4<t<9.8;carrying=True;gesture=1-ease(t,1.4,2.4)
+            stage='Bearbeitete Papiermeldung zurückbringen'
+        if left!=right: walker(d,1540,433,t,-1,False,not review and t>=10,'#557e79',ease(t,8.5,10))
+        walker(d,x,523,t*1.6,direction,moving,carrying,gesture=gesture)
+    elif kind=='digital' or kind=='mail':
+        # The document moves electronically; people consult in person, but
+        # electronic confirmation and physical delivery are not conflated.
+        walker(d,370,523,t,1,False,color='#365f80',gesture=ease(t,1,2))
+        if left!=right: walker(d,1530,523,t,-1,False,color='#557e79',gesture=ease(t,6,8))
+        x=580+760*ease(t,2.0,6.8); obj(d,x,365,kind)
+        stage='Elektronisch übermitteln' if not review else 'Elektronischen Status kontrollieren'
+    elif left!=right and kind!='login':
+        # For other topics show staff bringing the relevant information to
+        # the receiving workplace instead of sliding an icon between desks.
+        x=(1430-1060*ease(t,2,9)) if review else (370+1060*ease(t,2,9))
+        direction=-1 if review else 1
+        walker(d,1530 if not review else 370,475,t,-direction,False,color='#557e79',gesture=ease(t,9,10))
+        walker(d,x,523,t*1.6,direction,2<t<9,paper=kind in ('paper','checklist','books','folder'),gesture=ease(t,9,10))
+        obj(d,950,365,kind);stage=result if review else action
     else:
-        person(d,442,395,left,1,min(1,max(0,t/2)))
-        person(d,1478,395,right,-1,min(1,max(0,(t-3)/2)))
-        phase=max(0,min(1,(t-1.6)/3.2)); ease=phase*phase*(3-2*phase)
-        x=int(660+600*ease);y=507-int(48*math.sin(math.pi*phase))
-        d.line([(650,630),(1270,630)],fill='#b5cbd5',width=6)
-        d.polygon([(1270,630),(1242,615),(1242,645)],fill='#b5cbd5')
-        obj(d,x,y,kind)
-    rect(d,(300,855,1620,954),'#dbece8' if t>=4.8 else '#e4eef2',r=24)
-    text(d,(960,905),result,42,'#155b54' if t>=4.8 else '#17364b',True)
+        walker(d,370,523,t,1,False,gesture=ease(t,1,3))
+        obj(d,950,440,kind);stage=result if review else action
+    rect(d,(260,855,1660,954),'#dbece8' if t>=10 else '#e4eef2',r=24)
+    text(d,(960,905),stage,37,'#155b54' if t>=10 else '#17364b',True)
     return im
 
 def render(out,stem,spec,review=False):
