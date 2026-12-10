@@ -1,3 +1,5 @@
+import {isWorkerConfigRequest} from "../../../server/utils/workerConfig.mjs";
+const curatedMemory=req=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)&&Array.isArray(req.body?.curatedMemory)?req.body.curatedMemory:[];
 import { normalizeChatHistory, contextualChatQuery } from "../chat_history.js";
 
 export function createSituationQuestionHandler({ answerQuestion, logError, isAnalysisInProgress }) {
@@ -48,7 +50,7 @@ export function createSituationQuestionHandler({ answerQuestion, logError, isAna
         : null;
 
       const mode = body.mode || null; // "lage"|"geo"|"allgemein"|null
-      const answer = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, { mode, history: normalizeChatHistory(body.history) });
+      const answer = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, { mode, history: normalizeChatHistory(body.history), curatedMemory:curatedMemory(req) });
 
       if (answer.error) {
         return res.status(answer.isActive === false ? 503 : 500).json({
@@ -146,6 +148,7 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
       const result = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, {
         mode,
         history: normalizeChatHistory(body.history),
+        curatedMemory:curatedMemory(req),
         onToken: (token) => sendSSE("token", { t: token })
       });
 

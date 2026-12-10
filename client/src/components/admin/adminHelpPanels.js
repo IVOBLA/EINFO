@@ -402,6 +402,18 @@ const P = {
     sicherheit: "Keine.",
     sicherheit: "Sehr kurze Intervalle erhöhen die Serverlast und können andere Dienste (Whisper, KI-Analyse) verlangsamen.",
   },
+  "ai-memory": {
+    title: "KI-Gedächtnis",
+    zweck: "Dauerhaftes, menschlich bestätigtes Wissen verwalten, ohne das Sprachmodell neu zu trainieren.",
+    funktion: "Einträge je Benutzer, Rolle, Einsatz oder systemweit suchen, anlegen, korrigieren, verifizieren und vergessen. Der Gültigkeitsbereich bestimmt die Sichtbarkeit in den KI-Kontexten.",
+    voraussetzungen: "Administratorrechte und entsperrter Master; für einsatzbezogene Änderungen ein gültiger Arbeitsbereich.",
+    einrichtung: "Thema, Information und Bereich wählen; optional ein Ablaufdatum setzen. Fachlich bereits geprüfte Informationen bei Bedarf nachträglich verifizieren.",
+    auswirkungen: "Änderungen werden sofort in der Core-Datenbank gespeichert. Abgelaufenes oder vergessenes Wissen wird nicht mehr verwendet; die Änderungshistorie bleibt erhalten.",
+    betrieb: "Dauerhafte Einträge überstehen Initialsetup und Datenbanksicherung. Einsatzwissen wird mit dem operativen Audit archiviert.",
+    empfehlungen: "Konkrete, überprüfbare Aussagen und eindeutige Themen verwenden. Unsichere Angaben nicht verifizieren.",
+    fehler: "Bei widersprüchlichem Inhalt zu einem bestehenden Thema den vorhandenen Eintrag gezielt korrigieren.",
+    sicherheit: "Nur berechtigte Nutzer und Rollen erhalten passende Informationen; private Einträge gelangen nicht in die rollenübergreifende Lageanalyse."
+  },
   "ai-actions": {
     title: "KI-Aktionen",
     zweck: "Freigabe bestätigungspflichtiger Änderungen aus dem KI-Chat.",

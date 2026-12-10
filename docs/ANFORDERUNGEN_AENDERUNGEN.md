@@ -443,3 +443,10 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Acht definierte Aktionen für Einsatzkacheln und Aufgaben; Modell erzeugt nur einen strukturierten Vorschlag, keine SQL-Abfrage.
 - Vorschau und explizite Bestätigung; Benutzer-, Rollen-, Arbeitsbereichs- und Revisionsbindung, zehn Minuten Gültigkeit. Bestätigung und operative Änderung in derselben Core-Transaktion; unveränderlicher Audit-Beleg, Schutz gegen doppelte Ausführung.
 - Meldestelle, ETB, Geo und KI-Gedächtnis bleiben für die nächsten Schritte offen.
+
+### 10.12.2026 – KI-Gedächtnis (Teilausbau AP5/AP7/AP8)
+- Menschlich bestätigte, nicht automatisch verifizierte Einträge mit Benutzer-, Rollen-, Einsatz- oder Systemgültigkeit; Korrektur/Vergessen, Ablaufdatum, Quellenangabe, Revision und Historie.
+- Berechtigte, semantisch ausgewählte Einträge werden zukünftigen Chats bereitgestellt; gemeinsame Lageanalyse nur mit Einsatz- und Systemwissen.
+- Adminpanel zur Suche, Filterung, Anlage, Korrektur, Verifizierung und zum Vergessen.
+- Sicherung als Bestandteil der Core-DB, Einsatzrevisionen im bisherigen Audit-Archiv.
+- Geo-Wissen, Gesprächsspeicherung und dauerhaftes Feedback-Lernen bleiben offen.

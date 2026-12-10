@@ -98,3 +98,6 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
 
 ### 10.12.2026 – KI-Aktionsgrundlage
 Core v25: eindeutige Vorschlags-/Bestätigungsindizes im bestehenden operativen Audit (damit in Archiv und Datenbanksicherung enthalten). Config v39: Modul aiActions mit standardmäßig deaktivierter Freigabe, vom Hauptserver verwaltet. Der Chatbot erhält keine Core-Verbindung und keine Config-Schreibrechte.
+
+### 10.12.2026 – KI-Gedächtnis
+Core v26: Schema ai_memory mit knowledge und append-only history. Der Hauptserver prüft die Sichtbarkeit und Zugriffsvoraussetzungen; kein direkter Core-Zugang für den Chatbot. Die semantische Auswahl nutzt vorhandene RAG-Embeddings. Das gemeinsame Wissen wird revisionsabhängig in den Analyse-Cache-Key aufgenommen. Die bestehenden Core-Dumps enthalten beide Tabellen; die Backup-Rolle erhält ausschließlich lesende Rechte. Einsatzbezogene Revisionen werden im operativen Audit archiviert, beim Löschen des Szenarios werden die zugehörigen aktuellen Einträge entfernt. Dauerhaftes Benutzer-, Rollen- und Systemwissen bleibt erhalten.

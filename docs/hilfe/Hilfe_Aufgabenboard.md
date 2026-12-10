@@ -200,6 +200,12 @@ Ist die Funktion durch den Administrator für die eigene Stabsrolle freigegeben,
 
 Die Vorschau enthält das betroffene Ziel und die geplanten Werte. Erst nach Klick auf „Bestätigen“ wird die Änderung mit den vorhandenen Benutzerrechten durchgeführt. „Verwerfen“ ändert keine operativen Daten. Ein Vorschlag gilt zehn Minuten. Bei geänderten Zieldaten, einem gewechselten Arbeitsbereich, fehlenden Rechten oder gesperrtem Master muss neu geplant bzw. die Ursache behoben werden. Im Normalbetrieb und bei aktivem Stab ist die Funktion bei Freigabe verfügbar, nach Stabsende nicht. Es werden keine freien SQL-Abfragen ausgeführt.
 
+### Dauerhaftes KI-Gedächtnis
+
+Bei entsprechender Rollenfreigabe kann „Änderung vorbereiten“ auch ausdrücklich mitgeteilte Informationen merken, gezielt korrigieren oder vergessen. Zum Beispiel „Merke dir, dass meine Stabsfunktion kompakte Berichte benötigt“ (Gültigkeitsbereich Stabsfunktion) oder „Merke dir für diesen Einsatz, dass die Zufahrt gesperrt ist“ (Einsatzwissen). Der Vorschlag zeigt Thema, Inhalt und Bereich. Erst „Bestätigen“ speichert die Information. In einem neuen Chat kann nach gespeichertem Wissen gefragt werden.
+
+Persönliche Einträge sind nur für den jeweiligen Benutzer abrufbar; rollenbezogene Einträge für die eigene Stabsfunktion. Systemweite Änderungen sind Administratoren vorbehalten. In der automatischen Lageanalyse werden nur gemeinsames Einsatz- und Systemwissen verwendet. Benutzerangaben gelten nicht automatisch als fachlich verifiziert. Abgelaufenes oder vergessenes Wissen wird nicht erneut verwendet. Einsatzwissen wird beim Initialsetup archiviert, dauerhaftes Wissen bleibt erhalten. Standortdaten benötigen eine separate Geo-Funktion.
+
 **Hinweis:** KI-Lageanalyse und Handlungsvorschläge sind noch nicht für den operativen Einsatzbetrieb freigegeben.
 
 Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analyse**. Das Panel liefert eine

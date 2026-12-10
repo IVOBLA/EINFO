@@ -374,6 +374,8 @@ praktischer Auswirkung.
 
 * *Neu:* Bei expliziter Freigabe im Adminpanel kann der KI-Chat Änderungen am Einsatz- und Aufgabenboard vorbereiten. Sie werden erst nach Prüfung der Vorschau und ausdrücklicher Bestätigung durchgeführt.
 
+* *Neu:* Ausdrücklich bestätigtes Benutzer-, Rollen-, Einsatz- und systemweites Wissen kann gespeichert, korrigiert und vergessen werden. Das Adminpanel bietet Suche, Gültigkeit, Verifizierung und Historie.
+
 ## Offene bzw. noch nicht freigegebene Punkte
 
 Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:

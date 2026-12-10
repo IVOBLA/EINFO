@@ -34,7 +34,8 @@ import {createAiActionRoutes} from "./routes/aiActionRoutes.mjs";
 import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
 import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
 import {operationalEtbAllowed,operationalClosed,recordDemoTechnicalAudit} from "./services/operationalDemo.mjs";
-import {expectedScope,scopeOf} from "./routes/operationalHttp.mjs";
+import {readAiMemoryContext} from "./services/aiMemoryContext.mjs";
+import {expectedScope,scopeOf,actorOf} from "./routes/operationalHttp.mjs";
 import {createOperationalDomain} from "./services/operationalDomain.mjs";
 import {projectOperationalBoard} from "./services/operationalBoardProjection.mjs";
 import {readOperationalWmsSnapshot} from "./services/operationalWmsSnapshot.mjs";
@@ -640,7 +641,7 @@ async function proxyChatbotRequest(req, res) {
 
     for (const [key, value] of Object.entries(req.headers)) {
       const lowerKey = key.toLowerCase();
-      if (!hopByHopHeaders.includes(lowerKey) && lowerKey !== "content-type") {
+      if (!hopByHopHeaders.includes(lowerKey) && lowerKey !== "content-type" && lowerKey !== "x-einfo-service-token") {
         safeHeaders[key] = value;
       }
     }
@@ -661,7 +662,18 @@ async function proxyChatbotRequest(req, res) {
     // Forward body for POST/PUT/PATCH requests
     if (["POST", "PUT", "PATCH"].includes(req.method)) {
       // Always serialize body, even if empty (ensures Content-Length is set correctly)
-      const bodyData = req.body && Object.keys(req.body).length > 0 ? req.body : {};
+      const bodyData = {...(req.body && Object.keys(req.body).length > 0 ? req.body : {})};
+      // Never trust a client-supplied memory context or service token.
+      delete bodyData.curatedMemory;
+      if(["/api/situation/question","/api/situation/question/stream"].includes(req.path)){
+        try {
+          const role=String(bodyData.role??"").toUpperCase(),actor=actorOf(req);
+          if(process.env.EINFO_INTERNAL_SERVICE_TOKEN){
+            bodyData.curatedMemory=await readAiMemoryContext({state:await operationalDomain.lifecycle.read(),actor,role,query:bodyData.question});
+            fetchOptions.headers["X-EINFO-Service-Token"]=process.env.EINFO_INTERNAL_SERVICE_TOKEN;
+          }
+        } catch(error) {console.warn("[AI knowledge]",error.message);}
+      }
       fetchOptions.body = JSON.stringify(bodyData);
 
       // Debug logging for troubleshooting body issues

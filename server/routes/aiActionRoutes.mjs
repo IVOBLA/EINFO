@@ -1,12 +1,15 @@
 import express from "express";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {actorOf,expectedScope,scopeOf,scopeHeader} from "./operationalHttp.mjs";
-import {createAiActionCommands,AI_ACTIONS} from "../services/aiActionCommands.mjs";
+import {createAiMemoryRepository} from "../services/aiMemoryRepository.mjs";
+import {coreTransaction} from "../db/runtime.mjs";
+import {createAiActionCommands,AI_ACTIONS,validateAiAction} from "../services/aiActionCommands.mjs";
 import {createConfigModuleStore} from "../services/configModuleStore.mjs";
 import {configCatalogs} from "../services/configCatalogs.mjs";
 import {configRoles} from "../services/configRoles.mjs";
 import {roleApps} from "../utils/roleApps.mjs";
-import {User_isUnlocked} from "../User_store.mjs";
+import {operationalActorId} from "../utils/operationalActorId.mjs";
+import {User_isUnlocked,User_list} from "../User_store.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const roleKey=r=>String(r?.id??"").trim().toUpperCase();
 const plain=v=>v&&typeof v==="object"&&Object.getPrototypeOf(v)===Object.prototype;
@@ -32,7 +35,7 @@ async function planWithModel({question,actions,catalog}){
   return response.json();
 }
 export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitted,getDefaultDueMinutes,
-  store=createConfigModuleStore("aiActions"),loadRoles=configRoles.get,isUnlocked=User_isUnlocked,plan=planWithModel}){
+  store=createConfigModuleStore("aiActions"),loadRoles=configRoles.get,isUnlocked=User_isUnlocked,plan=planWithModel,memory=createAiMemoryRepository({transaction:coreTransaction})}){
   const router=protectAsyncHandlers(express.Router());
   const selected=(req,actor)=>{
     const role=String(req.query.role??req.body?.role??"").trim().toUpperCase();
@@ -45,11 +48,12 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     const apps=roleApps(roles.find(r=>roleKey(r)===role)||{});
     return policy.enabled===true?AI_ACTIONS.filter(a=>Object.hasOwn(policy.roles??{},role)&&
       Array.isArray(policy.roles[role])&&policy.roles[role].includes(a)&&
-      (a.startsWith("board.")?apps.einsatzboard==="edit":apps.aufgabenboard==="edit")):[];
+      (a.startsWith("board.")?apps.einsatzboard==="edit":a.startsWith("memory.")?["view","edit"].includes(apps.aufgabenboard):apps.aufgabenboard==="edit")):[];
   }
   const authorize=async({action,parameters,role})=>{
     if(!isUnlocked())throw fail("MASTER_LOCKED",423);
     if(!(await allowed(role)).includes(action))throw fail("KI-Aktion nicht freigegeben",403);
+    if(action==="memory.store"&&parameters.scope==="system"&&role!=="ADMIN")throw fail("Systemwissen ist Administratoren vorbehalten",403);
     if(parameters?.typ&&!(await configCatalogs.incidentTypes()).includes(parameters.typ))throw fail("Einsatztyp nicht in den Stammdaten vorhanden");
   };
   const commands=createAiActionCommands({domain,authorize,getDefaultDueMinutes});
@@ -61,6 +65,47 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     if(!isUnlocked())throw fail("MASTER_LOCKED",423);
     const policy=validateAiActionPolicy(req.body,await loadRoles());
     res.json({policy:await store.update(()=>policy,actorOf(req).id)});
+  });
+  const adminActor=req=>{
+    if(!isUnlocked())throw fail("MASTER_LOCKED",423);
+    return actorOf(req);
+  };
+  router.get("/admin/ai-memory",requireAuth,requireAdmin,async(req,res)=>{
+    const actor=adminActor(req);
+    const [entries,roles,users]=await Promise.all([memory.adminList({actor,kind:req.query.kind||null,query:String(req.query.q??"")}),
+      loadRoles(),User_list()]);
+    res.json({entries,roles:roles.map(r=>({id:roleKey(r),label:r.label})),users:users.map(u=>({id:operationalActorId(u.id),label:u.displayName||u.username}))});
+  });
+  router.get("/admin/ai-memory/:id/history",requireAuth,requireAdmin,async(req,res)=>{
+    const actor=adminActor(req);
+    if(!/^[0-9a-f-]{36}$/i.test(req.params.id))throw fail("Wissens-ID ungültig");
+    res.json({history:await memory.history({actor,id:req.params.id})});
+  });
+  router.post("/admin/ai-memory",requireAuth,requireAdmin,async(req,res)=>{
+    const actor=adminActor(req),role="ADMIN";
+    const {targetKey,...parameters}=req.body??{};
+    const input=validateAiAction({action:"memory.store",parameters}).parameters;
+    if(input.scope==="user"&&!(await User_list()).some(u=>operationalActorId(u.id)===targetKey))throw fail("Benutzer ungültig");
+    if(input.scope==="role"&&!(await loadRoles()).some(r=>roleKey(r)===targetKey))throw fail("Rolle ungültig");
+    const scope=scopeOf(await domain.lifecycle.read());
+    const args={scope,actor,role,parameters:input,administrative:true,targetKey};
+    const result=input.scope==="incident"?await domain.atomic({scope,board:true},tx=>tx.aiMemory.create(args)):await memory.create(args);
+    res.json(result);
+  });
+  router.put("/admin/ai-memory/:id",requireAuth,requireAdmin,async(req,res)=>{
+    const actor=adminActor(req),role="ADMIN",id=req.params.id;
+    const {revision,forget,verified,...parameters}=req.body??{};
+    if(!Number.isSafeInteger(revision)||revision<0||typeof forget!=="boolean"||(!forget&&typeof verified!=="boolean"))throw fail("Wissensrevision ungültig");
+    validateAiAction(forget?{action:"memory.forget",parameters:{id}}:{action:"memory.correct",parameters:{id,...parameters}});
+    const scope=scopeOf(await domain.lifecycle.read());
+    const args={scope,actor,role,id,expectedRevision:revision,parameters:forget?{}:parameters,administrative:true,forget,verify:verified};
+    // Incident updates use the lifecycle lock so the archive can never miss
+    // the corresponding immutable audit revision. Permanent entries also work
+    // without a prepared operational workspace.
+    const entry=await memory.adminGet({actor,id});
+    if(!entry)throw fail("Wissen nicht gefunden",404);
+    const result=entry.scope_kind==="incident"?await domain.atomic({scope,board:true},tx=>tx.aiMemory.revise(args)):await memory.revise(args);
+    res.json(result);
   });
   router.get("/operational/ai-actions",requireAuth,async(req,res)=>{
     const role=selected(req,actorOf(req));
@@ -84,6 +129,8 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
         units:units.slice(0,300).map(r=>({id:r.unit_id,label:r.unit_label,brigade:r.organization_label})),
         tasks:tasks.slice(0,200).map(r=>({id:r.id,title:r.title,status:r.status}))};
     },{readOnly:true});
+    if(actions.some(a=>a.startsWith("memory.")))catalog.knowledge=(await memory.list({scope,actor,role,query:question,limit:30}))
+      .map(({id,scope_kind,subject,content})=>({id,scope:scope_kind,subject,content}));
     const result=await plan({question:question.trim(),actions,catalog});
     if(result?.action===null)return res.json({proposal:null,message:"Keine eindeutige oder freigegebene Änderung erkannt. Bitte Anweisung präzisieren."});
     if(!actions.includes(result?.action))throw fail("KI-Aktion nicht freigegeben",403);

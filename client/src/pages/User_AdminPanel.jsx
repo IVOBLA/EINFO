@@ -1,3 +1,4 @@
+import AiMemoryAdminPanel from "../components/AiMemoryAdminPanel.jsx";
 import AiActionsAdminPanel from "../components/AiActionsAdminPanel.jsx";
 import {useDemoMode} from "../components/DemoModeProvider.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
@@ -49,7 +50,7 @@ const ADMIN_AREAS = [
     ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["mail-rules","Auswerteregeln"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"], ["scanner", "Meldezettel-Scan"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
-    ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["ai-actions","KI-Aktionen"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
+    ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["ai-actions","KI-Aktionen"], ["ai-memory","KI-Gedächtnis"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"]] },
   { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"], ["pegelsettings","Pegel-Einstellungen"] /* Pegel */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
@@ -2963,6 +2964,7 @@ export default function User_AdminPanel() {
                 </div>
               </AdminSection>
               <div id={sectionDomId("ai-actions")} className="scroll-mt-20"><AiActionsAdminPanel locked={locked}/></div>
+              <div id={sectionDomId("ai-memory")} className="scroll-mt-20"><AiMemoryAdminPanel locked={locked}/></div>
               <AdminSection helpId="analysis" id={sectionDomId("analysis")} description="Konfiguriert die KI-Auswertung von Meldungen und den Betrieb der Analyse-Warteschlange." title="KI-Analyse">
                 <SaveSlot id="analysis" label="KI-Analyse" value={analysisConfigDraft} setValue={setAnalysisConfigDraft} baseKey={analysisConfig} save={onSaveAnalysisConfig} />
                 <div className="mt-3 space-y-3 text-sm">

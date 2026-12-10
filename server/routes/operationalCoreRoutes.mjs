@@ -1,3 +1,4 @@
+import {readAiMemoryContext} from "../services/aiMemoryContext.mjs";
 import {readAiRegionalContext} from "../services/aiRegionalContext.mjs";
 import express from "express";
 import {createOperationalChatbot} from "../services/operationalChatbot.mjs";
@@ -21,7 +22,14 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
   const worker=(req,res,next)=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)?
     next():res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   const chatbot=createOperationalChatbot({domain,getOnlineRoles});
-  router.get("/internal/chatbot-regional-context",worker,operationalRead(domain,(_read,state,req)=>readAiRegionalContext(state,{scopeOnly:req.query.scopeOnly==="true"}),{allowEmpty:true}));
+  router.get("/internal/chatbot-regional-context",worker,operationalRead(domain,async(read,state,req)=>{
+    const context=await readAiRegionalContext(state,{scopeOnly:req.query.scopeOnly==="true"});
+    const scope=scopeOf(state);
+    const revision=read?await read.aiMemory.sharedRevision({scope}):null;
+    return {...context,key:JSON.stringify([context.key,revision])};
+  },{allowEmpty:true}));
+  router.get("/internal/chatbot-memory",worker,operationalRead(domain,(read,state,req)=>
+    readAiMemoryContext({state,query:String(req.query.q??"").slice(0,1000),sharedOnly:true,...(read?{repository:read.aiMemory}:{})}),{allowEmpty:true}));
   router.get("/internal/chatbot-snapshot",worker,operationalRead(domain,chatbot.read));
   router.post("/internal/chatbot-scenario",worker,async(req,res)=>{
     const scope=expectedScope(req);

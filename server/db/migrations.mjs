@@ -134,6 +134,10 @@ export function migrationsForRole(role) {
     version:25, description:"Durable and idempotent AI command confirmations",
     async up(client){await client.query(await readFile(new URL("./migrations/core-025.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:26, description:"Scoped curated AI knowledge and history",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-026.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

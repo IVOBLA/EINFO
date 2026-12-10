@@ -529,7 +529,9 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
         {actionMessage&&<p>{actionMessage}</p>}
         {proposal&&<>
           <h5 className="font-semibold">{AI_ACTION_LABELS[proposal.action]??proposal.action}</h5>
-          {proposal.before&&<p>Betroffen: {proposal.before.content??proposal.before.title??proposal.parameters.id}</p>}
+          {proposal.before&&<p>Betroffen: {proposal.before.subject??proposal.before.content??proposal.before.title??proposal.parameters.id}</p>}
+          {proposal.action.startsWith("memory.")&&proposal.before&&<p className="mt-1 whitespace-pre-wrap">Bisher: {proposal.before.content}</p>}
+
           <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
             {Object.entries(proposal.parameters).filter(([key])=>key!=="id").map(([key,value])=><React.Fragment key={key}>
               <dt>{AI_ACTION_FIELDS[key]??key}</dt><dd className="break-all">{aiActionValue(value)}</dd>

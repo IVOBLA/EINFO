@@ -1584,6 +1584,21 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(aiResults.filter(r=>r.replayed).length,1);
       assert.equal(await aiCount(),1);
       assert.equal(aiResults[0].result.item.id,aiResults[1].result.item.id);
+      const {createAiMemoryRepository}=await import("../services/aiMemoryRepository.mjs");
+      const memory=createAiMemoryRepository({transaction:registry.coreTransaction});
+      const storeKnowledge=async(scopeKind,subject)=>{
+        const proposal=await aiCommands.prepare({...aiArgs,input:{action:"memory.store",parameters:{scope:scopeKind,subject,content:"CI Information"}}});
+        return (await aiCommands.resolve({...aiArgs,id:proposal.id,confirm:true})).result.knowledge;
+      };
+      const privateKnowledge=await storeKnowledge("user","CI Dauerwissen");
+      const incidentKnowledge=await storeKnowledge("incident","CI Einsatzwissen");
+      const privateSearch=await memory.list({...aiArgs,query:"CI"});
+      assert.ok(privateSearch.some(r=>r.id===privateKnowledge.id));
+      assert.ok(privateSearch.some(r=>r.id===incidentKnowledge.id));
+      const otherSearch=await memory.list({...aiArgs,actor:{...aiActor,id:"other"},query:"CI"});
+      assert.ok(!otherSearch.some(r=>r.id===privateKnowledge.id));
+      assert.ok((await memory.list({scope:runtimeScope,sharedOnly:true,query:"CI"})).some(r=>r.id===incidentKnowledge.id));
+      assert.ok(!(await memory.list({scope:runtimeScope,sharedOnly:true,query:"CI"})).some(r=>r.id===privateKnowledge.id));
       await scenarios.end(nextStart);
       await assert.rejects(chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps}),{status:409});
       // Vorgabe 06.12.2026: Board nach Stabsende weiter schreibbar, Journale/Aufgaben/Ablage nicht.
@@ -1661,6 +1676,11 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await transaction(c=>count(c,"public.attachment_references")),2);
       assert.equal((await scenarios.read()).scenario_id,nextStart.id);
       const receipt=await initialSetup.reset(resetCommand);
+      const postResetKnowledge=await memory.list({scope:{id:resetCommand.newWorkspace.id},actor:aiActor,role:"S3",query:"CI"});
+      assert.ok(postResetKnowledge.some(r=>r.id===privateKnowledge.id));
+      assert.ok(!postResetKnowledge.some(r=>r.id===incidentKnowledge.id));
+      assert.equal(await transaction(async c=>(await c.query("SELECT count(*)::int AS n FROM ai_memory.knowledge WHERE id=$1",[incidentKnowledge.id])).rows[0].n),0);
+
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);
       assert.ok(receipt.row_counts.protocol_history>0);

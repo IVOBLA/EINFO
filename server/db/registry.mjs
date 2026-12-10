@@ -6,7 +6,7 @@ export const DATABASE_ROLES = Object.freeze(["core", "geo", "config"]);
 export const ARCHITECTURE_VERSION = 1;
 // Exact role-specific supported versions. Backup and restore operators must
 // verify the same version as the application, not a global constant.
-export const DATABASE_SCHEMA_VERSIONS = Object.freeze({core:25, config:39, geo:2});
+export const DATABASE_SCHEMA_VERSIONS = Object.freeze({core:26, config:39, geo:2});
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 

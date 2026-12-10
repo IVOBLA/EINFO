@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 496 |
-| davon mit Hoverhelp | 496 (100 %) |
-| Hilfetexte (Controls) | 503 |
-| Panels mit ausführlicher Hilfe | 62 |
+| Bedienelemente im Adminpanel | 510 |
+| davon mit Hoverhelp | 510 (100 %) |
+| Hilfetexte (Controls) | 517 |
+| Panels mit ausführlicher Hilfe | 63 |
 
 ## Panels
 
@@ -44,6 +44,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `chatbot` | Chatbot & Worker | 5 |
 | `chatbot-behavior` | KI-Kontextparameter | 11 |
 | `worker` | Worker-Intervall | 1 |
+| `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 2 |
 | `analysis` | KI-Analyse | 3 |
 | `llm` | KI-Modell-Verwaltung | 63 |
@@ -312,6 +313,20 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/ChatbotBehaviorAdminPanel.jsx | input:number | dynamisch: ``chatbot-behavior.${key}`` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.enabled` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.role` |
+| components/AiMemoryAdminPanel.jsx | input | `ai-memory.query` |
+| components/AiMemoryAdminPanel.jsx | select | `ai-memory.filter` |
+| components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.search` |
+| components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.new` |
+| components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.select` |
+| components/AiMemoryAdminPanel.jsx | select | `ai-memory.scope` |
+| components/AiMemoryAdminPanel.jsx | select | `ai-memory.target` |
+| components/AiMemoryAdminPanel.jsx | input | `ai-memory.subject` |
+| components/AiMemoryAdminPanel.jsx | textarea | `ai-memory.content` |
+| components/AiMemoryAdminPanel.jsx | input:date | `ai-memory.until` |
+| components/AiMemoryAdminPanel.jsx | input:checkbox | `ai-memory.verified` |
+| components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.save` |
+| components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.forget` |
+| components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.history` |
 | components/ConfigCatalogAdminPanel.jsx | input | dynamisch: `({id:"catalog.unitId",label:"catalog.unitLabel",ort:"catalog.unitOrt",mannschaft:"catalog.unitCrew"})[field]` |
 | components/ConfigCatalogAdminPanel.jsx | input | `catalog.name` |
 | components/ConfigCatalogAdminPanel.jsx | input:number | dynamisch: `field==="lat"?"catalog.lat":"catalog.lon"` |

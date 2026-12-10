@@ -1,3 +1,4 @@
+import {formatCuratedMemory,readSharedCuratedMemory} from "./curated_memory.js";
 import {readRegionalContext} from "./regional_context.js";
 import { normalizeChatHistory, contextualChatQuestions } from "./chat_history.js";
 import { readCoreInputs } from "./einfo_io.js";
@@ -519,6 +520,9 @@ ${ragResult.context}`;
     const pegelBrief = await getPegelBrief({ purpose: "situation", readSummary:async()=>regional?.pegel }).catch(() => "");
     if (pegelBrief) disasterSummary = `${disasterSummary || ""}\n\n${pegelBrief}`;
 
+    const curated=await formatCuratedMemory(await readSharedCuratedMemory(disasterSummary),disasterSummary);
+    if(curated)ragContext=curated+"\n\n"+ragContext;
+
     // LLM-Prompts aus Templates generieren
     const systemPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"), {
       rolesDescription
@@ -1021,6 +1025,10 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   } catch (webErr) {
     logError("answerQuestion: Websuche fehlgeschlagen", { error: String(webErr) });
   }
+
+  // Private authorised memory goes only to the answer model, not web search.
+  const curated=await formatCuratedMemory(options?.curatedMemory,retrievalQuery);
+  if(curated)ragContextSection=curated+"\n\n"+ragContextSection;
 
   // Truncate combined context to totalMaxChars safety cap
   const totalMaxChars = rag.totalMaxChars ?? 12000;

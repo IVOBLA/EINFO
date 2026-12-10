@@ -27,6 +27,9 @@ const definitions=Object.freeze({
   "task.create":{required:["title"],fields:{...taskFields,status}},
   "task.edit":{required:["id"],fields:{id,...taskFields}},
   "task.status":{required:["id","status"],fields:{id,status}},
+  "memory.store":{required:["scope","subject","content"],fields:{scope:choice("user","role","incident","system"),subject:nonempty,content:v=>string(v)&&!!v.trim(),validUntil:date}},
+  "memory.correct":{required:["id","content"],fields:{id,content:v=>string(v)&&!!v.trim(),validUntil:date}},
+  "memory.forget":{required:["id"],fields:{id}},
 });
 export const AI_ACTIONS=Object.freeze(Object.keys(definitions));
 export function validateAiAction(value){
@@ -75,6 +78,10 @@ export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,no
         revision=row.revision;
         before=await tx.tasks.item({roleId:role,taskId:p.id});
       }
+      if(p.id&&value.action.startsWith("memory.")){
+        before=await tx.aiMemory.get({id:p.id,actor,role});
+        revision=before.revision;
+      }
       const proposal={id:randomUUID(),role,...value,before,revision,assignment,expiresAt:new Date(now()+10*60_000).toISOString()};
       await tx.aiActions.append({id:proposal.id,actor,action:"proposed",snapshot:proposal});
       return proposal;
@@ -121,6 +128,9 @@ export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,no
         case "task.create":result=await tasks.create(args);break;
         case "task.edit":result=await tasks.edit(args);break;
         case "task.status":result=await tasks.changeStatus({...args,toStatus:payload.status});break;
+        case "memory.store":result=await tx.aiMemory.create({actor,role,parameters:payload});break;
+        case "memory.correct":
+        case "memory.forget":result=await tx.aiMemory.revise({actor,role,id:targetId,parameters:payload,expectedRevision:p.revision,forget:action==="memory.forget"});break;
         default:throw fail("Unzulässige KI-Aktion");
       }
       await tx.aiActions.append({id:proposalId,actor,action:"confirmed",snapshot:{role,result}});

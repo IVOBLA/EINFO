@@ -1,9 +1,10 @@
 export const AI_ACTION_LABELS={
   "board.create":"Einsatzstelle / Bereich anlegen","board.edit":"Einsatzstelle / Bereich bearbeiten",
   "board.move":"Einsatzstatus ändern","board.assignVehicle":"Fahrzeug zuordnen","board.assignBrigade":"Feuerwehr zuordnen",
+  "memory.store":"Wissen merken","memory.correct":"Wissen korrigieren","memory.forget":"Wissen vergessen",
   "task.create":"Aufgabe anlegen","task.edit":"Aufgabe bearbeiten","task.status":"Aufgabenstatus ändern",
 };
-export const AI_ACTION_FIELDS={title:"Titel",description:"Beschreibung",notes:"Anmerkungen",location:"Adresse",typ:"Einsatztyp",
+export const AI_ACTION_FIELDS={scope:"Gültigkeitsbereich",subject:"Thema",content:"Information",validUntil:"Gültig bis",title:"Titel",description:"Beschreibung",notes:"Anmerkungen",location:"Adresse",typ:"Einsatztyp",
   cardKind:"Kachelart",areaCardId:"Übergeordneter Bereich (ID)",latitude:"Breitengrad",longitude:"Längengrad",
   columnId:"Status",to:"Neuer Status",vehicleId:"Fahrzeug (ID)",groupName:"Feuerwehr",desc:"Beschreibung",
   responsible:"Verantwortlich",dueAt:"Fälligkeit",relatedIncidentId:"Einsatzbezug (ID)",status:"Status"};

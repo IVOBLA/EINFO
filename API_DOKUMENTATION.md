@@ -2829,3 +2829,8 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 - `POST /api/operational/ai-actions/propose`: `{role,question}`, Header `X-EINFO-Operational-Scope`; erstellt einen zehn Minuten gültigen Vorschlag, keine operative Änderung.
 - `POST /api/operational/ai-actions/:id/resolve`: `{role,confirm: true|false}` mit demselben Arbeitsbereich. Bestätigung und Änderung sind atomar; doppelte Bestätigung liefert das bestehende Ergebnis.
 - `GET/PUT /api/admin/ai-actions`: globale Freigabe und Rollenmatrix (Admin, Änderung nur bei entsperrtem Master).
+
+### KI-Gedächtnis
+- Die Aktionen `memory.store`, `memory.correct`, `memory.forget` verwenden dieselbe Vorschlags-/Bestätigungs-API. Für systemweite Einträge sind Administratorrechte erforderlich.
+- `GET /api/admin/ai-memory?kind=role&q=...`, `POST /api/admin/ai-memory`, `PUT /api/admin/ai-memory/:id`, `GET /api/admin/ai-memory/:id/history`: Administrator und entsperrter Master; Änderungen revisionsgesichert.
+- Private Wissenseinträge werden nur vom Hauptserver anhand der authentifizierten Identität zusammengestellt; der interne Worker-Endpunkt stellt ausschließlich gemeinsame Einträge für die Lageanalyse bereit.

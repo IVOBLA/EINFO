@@ -11,6 +11,8 @@ function identifier(value) {
 
 const grants = {
   core: [
+    ["SELECT, INSERT, UPDATE", "ai_memory.knowledge"],
+    ["SELECT, INSERT", "ai_memory.history"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.weather_warning_receipts"],
     ["SELECT, INSERT", "public.mailbox_deletion_audit"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.mailbox_state, public.mailbox_messages, public.mailbox_receipts, public.mailbox_attachments, public.mail_inbox_messages, public.mail_inbox_payloads, public.mail_filed_payloads"],
@@ -87,7 +89,8 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
       GRANT EXECUTE ON FUNCTION einfo_local.confirm_web_place(text,text,text,text,text,text,text,double precision,double precision,text,text,text,text) TO ${target}`);
     return;
   }
-  if(role==="core")await client.query(`GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
+  if(role==="core")await client.query(`GRANT USAGE ON SCHEMA ai_memory TO ${target};
+    GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
     public.reset_archived_operational_workspace(text,uuid,text,text,text,uuid,text,text,text,text,bigint,jsonb,text,uuid),
     public.purge_operational_board(text,uuid) TO ${target}`);
   for (const [privileges, tables] of grants[role]) {
@@ -109,7 +112,7 @@ export async function grantBackupPrivileges(client,{role,user}){
   if(check?.database!==databaseName(role)||check.safe!==true)throw new Error("Backup-Rolle unzulässig");
   await client.query(`GRANT CONNECT ON DATABASE ${identifier(databaseName(role))} TO ${target};
     ALTER ROLE ${target} IN DATABASE ${identifier(databaseName(role))} SET default_transaction_read_only=on`);
-  const schemas=role==="geo"?["public","einfo","einfo_local","einfo_meta"]:["public","einfo_meta"];
+  const schemas=role==="geo"?["public","einfo","einfo_local","einfo_meta"]:role==="core"?["public","einfo_meta","ai_memory"]:["public","einfo_meta"];
   for(const schema of schemas){
     const name=identifier(schema);
     await client.query(`GRANT USAGE ON SCHEMA ${name} TO ${target};

@@ -1,3 +1,4 @@
+import {createAiMemoryRepository} from "./aiMemoryRepository.mjs";
 import {createAiActionRepository} from "./aiActionRepository.mjs";
 import {operationalClosed,operationalEtbAllowed} from "./operationalDemo.mjs";
 // Composition boundary for the production cutover. Every command uses the
@@ -25,7 +26,7 @@ function factories(transaction,dataDir,verifiedLifecycle){
   const options={scenarios,transaction};
   return Object.freeze({scenarios,incidents:createOperationalIncidents(options),units:createOperationalUnits(options),
     resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),protocolLocks:createOperationalProtocolLocks(options),tasks:createOperationalTasks(options),
-    aiActions:createAiActionRepository({transaction}),payloads:createOperationalPayloads({dataDir,transaction})});
+    aiActions:createAiActionRepository({transaction}),aiMemory:createAiMemoryRepository({transaction}),payloads:createOperationalPayloads({dataDir,transaction})});
 }
 function methods(service,names,adapt,invoke=(work=>work())){
   return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
@@ -51,6 +52,7 @@ function scopedRead(services,state,ensureOpen,client){
   const protocol=readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory","printJournal"]);
   return Object.freeze({
     incidents,
+    aiMemory:readers("aiMemory",services.aiMemory,["list","sharedRevision"]),
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
     resources,
@@ -193,6 +195,7 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
           aiActions:methods(bound.aiActions,["get","append"],requireBoard,invoke),
+          aiMemory:methods(bound.aiMemory,["get","create","revise"],requireBoard,invoke),
           incidents:Object.freeze({
             ...methods(bound.incidents,["create","get","revise","move","archive","purge"],requireBoard,invoke),
             list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),

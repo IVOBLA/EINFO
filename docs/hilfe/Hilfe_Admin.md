@@ -35,7 +35,7 @@ Datenbanken Core, Config und Geo).
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
-| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
+| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
 | 🎨 Darstellung | Farben & Wasserzeichen |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
@@ -1025,7 +1025,7 @@ Bedienelemente:
 
 ## KI & Chatbot
 
-Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
+Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
 
 ### Chatbot & Worker
 
@@ -1137,6 +1137,45 @@ Bedienelemente:
 |---|---|---|
 | KI-Aktionen aktivieren | Erlaubt der KI, bestätigungspflichtige Vorschläge vorzubereiten. Deaktiviert sind keine Ausführungen möglich. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Aktion für Stabsrolle freigeben | Zusätzliche Freigabe für genau diese Rolle und Aktion; bestehende Anwendungsrechte, Master-Lock, Arbeitsbereich und Revision werden bei Bestätigung erneut geprüft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+
+### KI-Gedächtnis
+
+**Zweck:** Dauerhaftes, menschlich bestätigtes Wissen verwalten, ohne das Sprachmodell neu zu trainieren.
+
+**Funktionsweise:** Einträge je Benutzer, Rolle, Einsatz oder systemweit suchen, anlegen, korrigieren, verifizieren und vergessen. Der Gültigkeitsbereich bestimmt die Sichtbarkeit in den KI-Kontexten.
+
+**Voraussetzungen:** Administratorrechte und entsperrter Master; für einsatzbezogene Änderungen ein gültiger Arbeitsbereich.
+
+**Einrichtung:** Thema, Information und Bereich wählen; optional ein Ablaufdatum setzen. Fachlich bereits geprüfte Informationen bei Bedarf nachträglich verifizieren.
+
+**Auswirkungen:** Änderungen werden sofort in der Core-Datenbank gespeichert. Abgelaufenes oder vergessenes Wissen wird nicht mehr verwendet; die Änderungshistorie bleibt erhalten.
+
+**Betriebsabhängigkeiten:** Dauerhafte Einträge überstehen Initialsetup und Datenbanksicherung. Einsatzwissen wird mit dem operativen Audit archiviert.
+
+**Empfehlungen:** Konkrete, überprüfbare Aussagen und eindeutige Themen verwenden. Unsichere Angaben nicht verifizieren.
+
+**Fehlerbehebung:** Bei widersprüchlichem Inhalt zu einem bestehenden Thema den vorhandenen Eintrag gezielt korrigieren.
+
+**Sicherheit:** Nur berechtigte Nutzer und Rollen erhalten passende Informationen; private Einträge gelangen nicht in die rollenübergreifende Lageanalyse.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Suchtext | Durchsucht Thema und Inhalt vorhandener Wissenseinträge. | – |
+| Gültigkeitsbereich filtern | Beschränkt die Anzeige auf Benutzer-, Rollen-, Einsatz- oder systemweites Wissen. | – |
+| Suchen | Lädt die Einträge für den gewählten Filter erneut. | – |
+| Neuer Eintrag | Leert das Formular für einen neuen Wissenseintrag; bestehende Informationen bleiben erhalten. | – |
+| Wissenseintrag auswählen | Öffnet Inhalt, Quelle, Gültigkeit und Verifizierungsstatus zur Bearbeitung. | – |
+| Gültigkeitsbereich | Bestimmt, in welchen Gesprächen oder Analysen der Inhalt berücksichtigt werden darf. Nach Speicherung unveränderlich. | – |
+| Benutzer oder Rolle | Ordnet den Eintrag einem bestehenden Benutzerkonto oder einer Stabsrolle zu. | – |
+| Thema | Eindeutige Bezeichnung innerhalb des Gültigkeitsbereichs, maximal 300 Zeichen. | – |
+| Information | Ausdrücklich bestätigter Inhalt; KI-Vermutungen nicht als Tatsachen eintragen. | – |
+| Gültig bis | Optionales Ablaufdatum, danach wird der Eintrag nicht mehr in KI-Kontexte übernommen. | – |
+| Fachlich verifiziert | Kennzeichnung, dass die Information fachlich geprüft wurde; keine automatische Verifizierung. | – |
+| Wissen speichern | Speichert die Änderung direkt, mit neuer Revision und Historie. Keine operative Aktion. | – |
+| Wissen vergessen | Entfernt den Eintrag nach Bestätigung aus zukünftigen KI-Kontexten; die Änderungshistorie bleibt erhalten. | – |
+| Änderungshistorie | Zeigt die gespeicherten Inhalte und den Akteur je Revision. Nur für Administratoren. | – |
 
 ### KI-Modell-Verwaltung
 
