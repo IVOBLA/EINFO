@@ -1,11 +1,11 @@
 # Prüfbericht – Stabsstelle – Ausgang digital
 
 * Datei: `videos/meldewege/04-stabsstelle-ausgang-digital.mp4` (Untertitel `04-stabsstelle-ausgang-digital.vtt`)
-* SHA256: `c21717ffeb174a96d5685cbe611f2a80585eb088426ebd84b874ec0c460f6a86`
-* Produktion: Commit `312ee80`, Lauf [48539230139](https://github.com/IVOBLA/EINFO/actions/runs/48539230139)
-* Laufzeit: 2:18 · Lautheit -16.0 LUFS · 124 Wörter/min · 39 Untertitelzeilen
-* Zuständigkeit: Erstellende Stabsstelle (Beispiel S2); digitale Bestätigung durch den Leiter des Stabes
-* Lernziel: Ausgang erfassen und die digitale Kontrolle und Bestätigung durch den Leiter nachvollziehen.
+* SHA256: `9c87ef26cdb5e436d3d9280c35ecebd793e9958dbbe008713f8858eddc37894e`
+* Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
+* Laufzeit: 1:40 · Lautheit -16.1 LUFS · 120 Wörter/min · 27 Untertitelzeilen
+* Zuständigkeit: S2 erstellt; Leiter des Stabes ergänzt das Sachgebiet und bestätigt in ESAS
+* Lernziel: Ausgang ohne Kanal und Sachgebiet erfassen und die Ergänzung und digitale Bestätigung durch den Leiter nachvollziehen.
 
 ## Technische Prüfung (automatisch)
 
@@ -18,16 +18,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: S2 – Lage → Leiter des Stabes → S2 – Lage
+* Angemeldete Rollen in Reihenfolge: S2 – Lage → Leiter des Stabes
 * Personenanimationen: S2 – Lage → Leiter des Stabes
-* Szenen: 10
+* Szenen: 7
 
 ## Fachliche Prüfung
 
-S2 erfasst den Ausgang; Leiter kontrolliert, ergänzt S3 und bestätigt digital; S2 sieht Bestätigung (Kreis, Stern); Verweis auf Film 06. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+S2 erfasst ohne Kanal und Sachgebiet; der Leiter ergänzt S4 und eine Maßnahme und bestätigt digital; Verweis auf Film 06. Keine nachfolgende S2-Sequenz. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
+Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 7 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
 
 **Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)
