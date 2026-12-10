@@ -26,6 +26,9 @@ def render(source, dest, chapter):
     duration = float(probe(source)["format"]["duration"])
     if not cues or duration <= 0:
         raise ValueError(f"{chapter}: keine Aufnahme/Cues")
+    video_source = next(s for s in probe(source)["streams"] if s["codec_type"] == "video")
+    if (video_source["width"], video_source["height"]) != (1920, 1080):
+        raise ValueError(f"{chapter}: Aufnahme muss unverändert Full HD sein")
     narration = source_dir / "narration.wav"
     with wave.open(str(narration), "wb") as target:
         target.setnchannels(1)
@@ -47,9 +50,10 @@ def render(source, dest, chapter):
     vtt = source.with_suffix(".vtt")
     run("ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(source),
         "-i", str(narration), "-i", str(vtt), "-map", "0:v:0", "-map", "1:a:0", "-map", "2:s:0",
+        "-vf", "scale=1728:972,pad=1920:1080:96:0:color=0x10243a,setsar=1",
         "-c:v", "libx264", "-preset", "fast", "-crf", "24", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "80k", "-af", "apad", "-c:s", "mov_text",
-        "-metadata:s:a:0", "language=deu", "-metadata:s:s:0", "language=deu",
+        "-disposition:s:0", "0", "-metadata:s:a:0", "language=deu", "-metadata:s:s:0", "language=deu",
         "-movflags", "+faststart", "-t", str(duration), str(out))
     streams = probe(out)["streams"]
     video = next(s for s in streams if s["codec_type"] == "video")
