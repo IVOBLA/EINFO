@@ -238,11 +238,17 @@ def animation_speech(spec, review=False):
         return 'Die Mitarbeiter arbeiten an ihren Computern. Die Meldung wird elektronisch übermittelt und an der zuständigen Stelle geöffnet. Ein Papiertransport ist dafür nicht erforderlich.'
     return ('Zur Kontrolle: '+result+'.') if review else ('Fiktive Stabsübung. '+action+'.')
 
+PRINT_SCENE_MARKERS=('druckt die Meldung am Drucker','Drucken, eine Kopie')
+
+def is_print_scene(text):
+    """Druckszene des Papiermeldewegs anhand des Sprechertexts erkennen (aktueller und früherer Wortlaut)."""
+    return any(m in text for m in PRINT_SCENE_MARKERS)
+
 def ordered_scenes(stem,spec,originals,intro,closing):
     first=(intro,0,ANIMATION_DURATION,animation_speech(spec),{},'animation')
     last=(closing,0,ANIMATION_DURATION,animation_speech(spec,review=True),{},'animation')
     if stem.endswith('-papier'):
-        idx=next(i for i,x in enumerate(originals) if 'Drucken, eine Kopie' in x[3])+1
+        idx=next(i for i,x in enumerate(originals) if is_print_scene(x[3]))+1
         first=(intro,0,ANIMATION_DURATION,'Der Mitarbeiter von S2 holt den Ausdruck vom Drucker und übergibt ihn dem Leiter des Stabes. Dieser kontrolliert Inhalt und Ergeht an und korrigiert die Zuordnung bei Bedarf.',{},'animation')
         scenes=originals[:idx]+[first,last]+originals[idx:]
     elif stem.endswith('-digital') or stem.startswith('07-stabspostfach'):

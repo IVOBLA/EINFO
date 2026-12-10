@@ -8,7 +8,7 @@ def original(text):
 class SceneOrder(unittest.TestCase):
     def test_paper(self):
         for stem in ('01-ms-eingang-papier','03-stabsstelle-ausgang-papier','05-ms-ausgang-papier'):
-            originals=[original('Erfassen'),original('Mit Speichern'),original('Drucken, eine Kopie'),original('Erledigt')]
+            originals=[original('Erfassen'),original('Mit Speichern'),original('Die Stabsstelle druckt die Meldung am Drucker aus.'),original('Erledigt')]
             r=ordered_scenes(stem,SCENES[stem],originals,'handoff','return')
             self.assertEqual([x[0] for x in r],['source','source','source','handoff','return','source'])
     def test_digital(self):
