@@ -88,6 +88,8 @@ jobs:
           curl --fail --location --retry 3 "$url.json" -o "$model.json"
           echo "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f  $model" | sha256sum --check
           echo "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9  $model.json" | sha256sum --check
+      - name: Validate role timeline, editing order and speech
+        run: cd e2e/video-hilfe && python -m unittest test_roles test_scene_order test_voice
       - name: Produce neural-voice full-HD review candidates
         run: |
           python e2e/video-hilfe/final_candidate.py meldewege-workprint review-candidates --model "$RUNNER_TEMP/esas-voice/de_DE-thorsten-medium.onnx"

@@ -81,7 +81,27 @@ def stamp(sec):
 def ass_stamp(sec):
     c=round(sec*100);return f'{c//360000}:{c//6000%60:02}:{c//100%60:02}.{c%100:02}'
 
-def ass_file(path,captions):
+ROLE_NAMES = {"MS":"Meldestelle","LTSTB":"Leiter des Stabes","S1":"S1 – Personal","S2":"S2 – Lage","S3":"S3 – Einsatz","S4":"S4 – Versorgung","S5":"S5 – Öffentlichkeitsarbeit","S6":"S6 – Kommunikation","EL":"Einsatzleiter","NICHT_ANGEMELDET":"Anmeldung / Rollenwechsel"}
+
+def role_name(role):
+    return ROLE_NAMES.get(str(role).upper(), str(role))
+
+def role_spans(meta,start,total):
+    role=meta.get("role") or meta.get("startRole")
+    if not role: raise ValueError("Keine nachgewiesene Aufnahmerolle")
+    if meta.get("startRole") != meta.get("endRole") and not meta.get("role") and not meta.get("roleEvents"):
+        raise ValueError("Rollenwechsel ohne Zeitnachweis")
+    spans=[]; cursor=0
+    for event in meta.get("roleEvents") or []:
+        at=max(0,min(total,event["ms"]/1000-start))
+        if at>cursor: spans.append((cursor,at,role_name(role)))
+        role=event["role"];cursor=at
+    if meta.get("endRole") and role != meta["endRole"]:
+        raise ValueError("Rollenzeitnachweis stimmt nicht mit Endrolle überein")
+    if cursor<total: spans.append((cursor,total,role_name(role)))
+    return spans
+
+def ass_file(path,captions,roles=()):
     header='''[Script Info]
 ScriptType: v4.00+
 PlayResX: 1920
@@ -89,6 +109,7 @@ PlayResY: 1080
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
 Style: Caption,DejaVu Sans,34,&H00FFFFFF,&H00FFFFFF,&H0010243A,&H0010243A,0,0,0,0,100,100,0,0,1,0,0,2,110,110,18,1
+Style: Role,DejaVu Sans,26,&H00FFFFFF,&H00FFFFFF,&H0010243A,&H0010243A,-1,0,0,0,100,100,0,0,1,0,0,2,110,110,66,1
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 '''
@@ -96,6 +117,8 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
     for a,b,txt in captions:
         txt=txt.replace('\\','').replace('{','(').replace('}',')')
         lines.append(f'Dialogue: 0,{ass_stamp(a)},{ass_stamp(b)},Caption,,0,0,0,,{txt}')
+    for a,b,role in roles:
+        lines.append(f'Dialogue: 1,{ass_stamp(a)},{ass_stamp(b)},Role,,0,0,0,,Stabsfunktion: {role}')
     path.write_text(header+'\n'.join(lines)+'\n')
 
 def first_visible_ui(source):
@@ -113,6 +136,7 @@ def scene_list(source):
     data=json.loads(meta.read_text()); total=duration(source)
     if not data:raise ValueError(f'Keine Szenendaten: {source}')
     scenes=[]
+    previous_actor=None
     for i,c in enumerate(data):
         start=float(c.get('captureStart', first_visible_ui(source)*1000 if i == 0 and source.stem == '15-stabsuebung' and 'captureStart' not in c else c.get('startMs',c.get('start',-1))))/1000
         end=float(c.get('endMs',c.get('sceneEnd',-1)))/1000
@@ -121,18 +145,25 @@ def scene_list(source):
             end=min(end,next_start)
         end=min(end,total)
         text=c.get('speech',c.get('text',''))
+        actor=c.get('role') or c.get('endRole') or c.get('startRole')
+        if actor and actor != 'NICHT_ANGEMELDET':
+            name=role_name(actor)
+            if actor != previous_actor and name.casefold() not in text.casefold():
+                text=f'In dieser Sequenz arbeitet {name}. '+text
+        previous_actor=actor
         if not text or not 0<=start<end<=total:raise ValueError(f'Ungültige Szene {source}: {c}')
         scenes.append((source,start,end-start,text,c,'original'))
     return scenes
 
-def encode(source,start,length,text,kind,model,folder):
+def encode(source,start,length,text,kind,model,folder,meta=None):
     folder.mkdir(); audio,caps,spoken=voice(text,model,folder)
     animation_speed=1
     if kind=='animation' and text.startswith('Zur Kontrolle:'):
         animation_speed=min(1,max(7,spoken+0.65)/length)
     visual_length=length*animation_speed
     total=math.ceil(max(visual_length,spoken+0.65)*FPS)/FPS
-    subs=folder/'captions.ass';ass_file(subs,caps)
+    roles=role_spans(meta or {},start,total) if kind=='original' else [(0,total,meta['animationRoles'])] if meta and meta.get('animationRoles') else []
+    subs=folder/'captions.ass';ass_file(subs,caps,roles)
     # The workprint is already 1920x1080 with a fixed 1728x972 UI area.
     # The animation is separately reduced to exactly the same area, leaving
     # the identical 108 px caption strip. Never scale or accelerate the UI.
@@ -141,7 +172,7 @@ def encode(source,start,length,text,kind,model,folder):
     out=folder/'part.mp4'
     run('ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),'-i',str(audio),'-map','0:v:0','-map','1:a:0','-sn','-vf',vf,'-af','apad','-t',str(total),'-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-threads','2','-filter_threads','1','-c:a','aac','-ar',str(RATE),'-ac','1',str(out))
     actual=duration(out)
-    return out,actual,caps
+    return out,actual,caps,roles
 
 def animation_speech(spec, review=False):
     left,right,kind,action,result=spec
@@ -169,7 +200,10 @@ def ordered_scenes(stem,spec,originals,intro,closing):
     else:
         # A thematic handoff only after the actual operation; never a redundant summary.
         scenes=originals+[last]
-    return scenes
+    # Animation actors are explicitly identified; not a claim about a logged-in user.
+    names=' → '.join(role_name(r) for r in spec[:2])
+    return [(src,start,length,text,{**meta,'animationRoles':names} if kind=='animation' else meta,kind)
+            for src,start,length,text,meta,kind in scenes]
 
 def candidate(source,dest,model):
     stem=source.stem; spec=SCENES[stem]
@@ -181,9 +215,9 @@ def candidate(source,dest,model):
         intro=animation(root,stem,spec);closing=animation(root,stem,spec,review=True)
         scenes=ordered_scenes(stem,spec,scene_list(source),intro,closing)
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
-            part,seconds,caps=encode(src,start,length,text,kind,model,root/str(i));parts.append(part)
+            part,seconds,caps,roles=encode(src,start,length,text,kind,model,root/str(i),meta);parts.append(part)
             for a,b,txt in caps:vtt += [f'{stamp(offset+a)} --> {stamp(offset+b)}',txt,'']
-            audit.append({'kind':kind,'start':offset,'end':offset+seconds,'speech':text,'sourceStart':start,'sourceDuration':length,'sourceMetadata':meta})
+            audit.append({'kind':kind,'start':offset,'end':offset+seconds,'speech':text,'sourceStart':start,'sourceDuration':length,'sourceMetadata':meta,'roleSpans':roles})
             offset+=seconds
         concat=root/'parts.txt';concat.write_text(''.join(f"file '{p}'\n" for p in parts))
         run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',str(concat),'-c','copy','-movflags','+faststart',str(result))

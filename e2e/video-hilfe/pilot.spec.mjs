@@ -35,22 +35,25 @@ function timestamp(ms) {
 const SKKM_CONTEXT = {
   "01-anmeldung": "Im SKKM unterstützt der Stab die Einsatzleitung durch klar verteilte Sachgebiete. Die Rollenanzeige hilft, die eigene Zuständigkeit zu erkennen.",
   "02-einsatzstellen": "Im SKKM bildet die laufende Lagefeststellung die Grundlage für Beurteilung und Entscheidungen. S2 hält dafür die Lageübersicht aktuell.",
-  "03-abschnitte": "Im SKKM erleichtert eine klare Führungsorganisation die Koordination der eingesetzten Kräfte. Abschnitte bilden diese Organisation in ESAS ab.",
-  "04-kraefte": "Für die Lagefeststellung und Einsatzplanung nach SKKM ist wichtig, welche Kräfte verfügbar, gebunden und wo eingesetzt sind. S2 und S3 benötigen verlässliche Angaben.",
+  "03-abschnitte": "Im SKKM erleichtert eine klare Führungsorganisation die Koordination der eingesetzten Kräfte. S3 plant die Gliederung für die Einsatzführung; S2 hält die Lageübersicht aktuell. Die tatsächlichen Bearbeitungsrechte sind konfigurierbar.",
+  "04-kraefte": "Für die Lagefeststellung und Einsatzplanung nach SKKM ist wichtig, welche Kräfte verfügbar, gebunden und wo eingesetzt sind. S1 führt die Personalübersicht, S2 hält die Kräfte im Lagebild aktuell, S3 verwendet die Übersicht für die Einsatzplanung.",
   "05-meldestelle": "Der ÖBFV-Behelf E-31 beschreibt die nachvollziehbare Erfassung und Weiterleitung des Meldeverkehrs. Die Meldestelle unterstützt damit die Lagefeststellung und die Arbeit der zuständigen Sachgebiete.",
-  "06-scan": "Der Meldezettel ist Teil der Stabsdokumentation nach E-31. Die digitale Erfassung muss den ursprünglichen Inhalt nachvollziehbar erhalten.",
-  "07-sprache": "Für die Stabsarbeit nach SKKM ist die verlässliche Dokumentation wesentlich. Eine Transkription ist ein Hilfsmittel, keine fachliche Bestätigung.",
-  "08-aufgaben": "Im SKKM-Führungsverfahren folgen auf den Entschluss die Auftragserteilung und die Kontrolle der Durchführung. Das Aufgabenboard unterstützt die Nachverfolgung, ersetzt aber keinen Einsatzbefehl.",
+  "06-scan": "Der Meldezettel ist Teil der Stabsdokumentation nach E-31. Die Meldestelle prüft die digitale Erfassung gegen das Original und hält den Inhalt nachvollziehbar fest.",
+  "07-sprache": "Für die Stabsarbeit nach SKKM ist die verlässliche Dokumentation wesentlich. Die jeweils erfassende Stabsstelle ist für die Kontrolle des diktierten Inhalts zuständig, in diesem Beispiel die Meldestelle.",
+  "08-aufgaben": "Im SKKM-Führungsverfahren folgen auf den Entschluss die Auftragserteilung und die Kontrolle der Durchführung. Die auftragserteilende Stelle legt Zuständigkeit und Rückmeldefrist fest. Das beauftragte Sachgebiet führt den Auftrag aus und meldet das Ergebnis zurück.",
   "09-lagekarte": "S2 unterstützt im SKKM die Lagefeststellung durch ein aktuelles Lagebild. Die Karte dient der Orientierung und gemeinsamen Beurteilung.",
   "10-wetter-pegel": "Wetter und Pegeldaten sind Beiträge zur Lagefeststellung nach SKKM. Die Einsatzleitung beurteilt daraus gemeinsam mit weiteren Informationen die Auswirkungen.",
-  "11-protokolle": "Der ÖBFV-Behelf E-31 unterscheidet Geschäftsbuch und Einsatztagebuch. Beide unterstützen die Nachvollziehbarkeit der Stabsarbeit.",
+  "11-protokolle": "Der ÖBFV-Behelf E-31 unterscheidet Geschäftsbuch und Einsatztagebuch. Die Meldestelle dokumentiert den Meldeverkehr; wichtige Ereignisse und Entscheidungen werden durch die nach Stabsorganisation zuständigen und berechtigten Funktionen im Einsatztagebuch festgehalten.",
   "12-postfach": "S6 unterstützt im SKKM die Kommunikation. E-Mails sind ein Übermittlungsweg; relevante Meldungen müssen entsprechend dem Meldeweg dokumentiert werden.",
-  "13-dateiablage": "Die geordnete Dokumentation unterstützt die Stabsarbeit nach E-31. Unterlagen sollen für berechtigte Stellen auffindbar und dem Vorgang zuordenbar sein.",
-  "14-kontakte": "Verlässliche Kommunikationsverbindungen unterstützen im SKKM die Zusammenarbeit zwischen Sachgebieten, Einsatzleitung und externen Stellen.",
+  "13-dateiablage": "Die geordnete Dokumentation unterstützt die Stabsarbeit nach E-31. Jede zuständige Stabsstelle legt ihre Unterlagen nachvollziehbar ab; S3 zeigt hier die Ablage eines eigenen Dokuments.",
+  "14-kontakte": "S6 unterstützt die Kommunikationsorganisation. Die jeweiligen berechtigten Stabsstellen prüfen und pflegen ihre Kontakte entsprechend der vereinbarten Zuständigkeit.",
   "15-stabsuebung": "Das SKKM-Führungsverfahren beginnt mit dem Auftrag und umfasst Lagefeststellung, Beurteilung, Entschluss, Auftragserteilung und Kontrolle. Die folgende Übung zeigt ausgewählte digitale Hilfsmittel dieses Regelkreises."
 };
 
 const authenticatedRoles = new WeakMap();
+const roleListeners = new WeakMap();
+function setRecordedRole(api, role) { authenticatedRoles.set(api, role); roleListeners.get(api)?.(role); }
+async function logoutRecorded(api) { const result = await api.post("/api/user/logout"); expect(result.ok()).toBe(true); setRecordedRole(api, "NICHT_ANGEMELDET"); }
 const recordedRole = api => authenticatedRoles.get(api) || "NICHT_ANGEMELDET";
 
 async function record(browser, testInfo, id, action) {
@@ -92,6 +95,8 @@ async function record(browser, testInfo, id, action) {
   const video = page.video();
   const started = performance.now();
   const cues = [];
+  const roleEvents = [];
+  roleListeners.set(api, role => roleEvents.push({ms:performance.now()-started,role}));
   let success = false;
   const step = async (text, fn, hold = 0) => {
     if (cues.length === 0) text += " " + SKKM_CONTEXT[id];
@@ -104,7 +109,8 @@ async function record(browser, testInfo, id, action) {
     const first = cues.length === 0;
     const startUrl = page.url();
     const startRole = recordedRole(api);
-    let captureStart = performance.now() - started;
+    const eventStart = performance.now() - started;
+    let captureStart = eventStart;
     const startsBlank = page.url() === "about:blank";
     const visibleStart = () => { captureStart = performance.now() - started; };
     if (first && startsBlank) page.once("domcontentloaded", visibleStart);
@@ -116,7 +122,7 @@ async function record(browser, testInfo, id, action) {
     }
     await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
     const endRole = recordedRole(api);
-    cues.push({ captureStart, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole });
+    cues.push({ captureStart, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole, roleEvents:roleEvents.filter(e=>e.ms>=eventStart) });
   };
   try {
     await action(page, api, step);
@@ -140,7 +146,7 @@ async function loginAs(api, role) {
   const account = user(role);
   const login = await api.post("/api/user/login", {data: {username:account.username,password:account.password}});
   expect(login.ok(), await login.text()).toBe(true);
-  authenticatedRoles.set(api, role);
+  setRecordedRole(api, role);
 }
 async function click(locator) {
   await locator.scrollIntoViewIfNeeded();
@@ -184,7 +190,7 @@ test("01 – Anmeldung und Navigation", async ({ browser }, testInfo) => {
       await click(page.getByRole("button", { name: "Login", exact: true }));
       await expect(page.getByRole("heading", { name: "Aufgaben" })).toBeVisible();
       await expect(page.getByLabel("Rolle auswaehlen")).toHaveValue("S4");
-      authenticatedRoles.set(api, "S4");
+      setRecordedRole(api, "S4");
     });
     await step("Rechts unten führt M zur Meldestelle. Sichtbare Funktionen hängen von den Rollenrechten ab.", async () => {
       await click(page.getByRole("button", { name: "Zur Meldestelle" }));
@@ -480,7 +486,7 @@ test("10 – Wetterinformationen und Pegel",async({browser},ti)=>{
       await page.getByRole("button",{name:"Lagekarte",exact:true}).hover();
     });
     await step("Im Einsatztagebuch können berechtigte Rollen Wetter- und Pegellage übernehmen. Beurteilen Sie die Daten und halten Sie Entscheidungen und Maßnahmen fest.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
+      await logoutRecorded(api); await loginAs(api,"LTSTB");
       await page.goto("/#/protokolle"); await page.reload();
       await expect(page.getByRole("button",{name:"ETB öffnen"})).toBeVisible();
     });
@@ -596,7 +602,7 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
     });
     const title="Übung: Material zum Bereitstellungsraum";
     await step("Der Leiter des Stabes öffnet die Meldung, kontrolliert Ergeht an und ergänzt bei Bedarf weitere Sachgebiete. Unter Maßnahmen weist er den Auftrag S4 zu. Der Pfeil Aufgabe anlegen überträgt ihn ins Rollenboard.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
+      await logoutRecorded(api); await loginAs(api,"LTSTB");
       const entry=(await listProtocols(api)).find(x=>x.information==="ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
       expect(entry).toBeTruthy();
       await page.goto("/#/protokoll/edit/"+entry.nr); await page.reload();
@@ -613,7 +619,7 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       expect(created.ok(), await created.text()).toBe(true);
     });
     await step("S2 führt die Lageübersicht. Ein Abschnitt und ein Bereitstellungsraum bündeln Einsatzstellen und Kräfte. Die Stab-Ansicht reduziert die sichtbaren Kacheln auf diese Führungsebenen.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"S2");
+      await logoutRecorded(api); await loginAs(api,"S2");
       await page.reload();
       await createCard(api,"Übung Hochwasser Abschnitt","section");
       await createCard(api,"Übung neuer Bereitstellungsraum","area");
@@ -621,7 +627,7 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await expect(page.getByText("Übung Hochwasser Abschnitt",{exact:true})).toBeVisible();
     });
     await step("S4 findet die zugewiesene Materialanforderung im eigenen Aufgabenboard. Die Karte ist mit der Meldung verbunden. Wie Sie den Auftrag bearbeiten, abschließen und eine Rückmeldung vorbereiten, zeigt Kapitel acht.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"S4");
+      await logoutRecorded(api); await loginAs(api,"S4");
       await page.goto("/aufgaben"); await page.reload();
       await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
       await expect(page.getByLabel("Rolle auswaehlen")).toHaveValue("S4");
@@ -633,7 +639,7 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await k.getByTitle("Meldung aus Aufgabe erstellen").hover();
     });
     await step("Der Leiter des Stabes öffnet die Protokolle. Das Geschäftsbuch und das Einsatztagebuch dokumentieren Informationen, Entscheidungen und Maßnahmen. Die Kontrolle der tatsächlichen Durchführung und die erneute Lagefeststellung schließen den Führungskreislauf; sie erfolgen durch die zuständigen Führungskräfte.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
+      await logoutRecorded(api); await loginAs(api,"LTSTB");
       await page.goto("/#/protokolle"); await page.reload();
       await expect(page.getByRole("button",{name:"ETB öffnen"})).toBeVisible();
       await click(page.getByRole("button",{name:"ETB öffnen"}));
