@@ -122,6 +122,10 @@ export function migrationsForRole(role) {
     version:22, description:"Audit mailbox message deletion",
     async up(client){await client.query(await readFile(new URL("./migrations/core-022.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:23, description:"Auditable staff-independent demonstration mode",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-023.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",

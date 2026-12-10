@@ -32,6 +32,7 @@ import puppeteer from "puppeteer";
 import { userHasProtocolEditPermission, userHasAufgabenboardEditPermission, stabRoleCheck } from "./routes/operationalPermissions.mjs";
 import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
 import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
+import {operationalEtbAllowed,operationalClosed,recordDemoTechnicalAudit} from "./services/operationalDemo.mjs";
 import {expectedScope,scopeOf} from "./routes/operationalHttp.mjs";
 import {createOperationalDomain} from "./services/operationalDomain.mjs";
 import {projectOperationalBoard} from "./services/operationalBoardProjection.mjs";
@@ -910,6 +911,12 @@ import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs"
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
 app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
+import {createDemoVideoRoutes} from "./routes/demoVideoRoutes.mjs";
+// Schulungsvideos für die Videoauswahl beim Start im Demomodus (nur angemeldet).
+app.use("/api",createDemoVideoRoutes({
+  requireAuth:User_requireAuth,
+  videoDir:process.env.EINFO_VIDEO_DIR||path.join(__dirname,"..","docs","video-hilfe","videos"),
+}));
 import {applyGlobalModelOverride, applyTaskUpdates, applyLlmServers, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
 import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";
 app.get("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(_req,res)=>{
@@ -1056,11 +1063,14 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
   const url=req?.originalUrl?.split("?")[0]??"";
   const lockOnly=/^\/api\/protocol\/\d+\/lock$/.test(url);
   if(!lockOnly)triggerEtbSync();
-  if(req?.originalUrl?.split("?")[0]==="/api/protocol/stab/hochfahren")triggerRegionalEtb();
+  if(["/api/protocol/stab/hochfahren","/api/admin/demo-mode"].includes(url))triggerRegionalEtb();
   const ts=Date.now();
   const events=[["protocol:changed",{nr:result?.nr??null,ts}]];
   if(!lockOnly)events.push(["operational:changed",{ts}]);
   emitPrivateSocketEvents(events,()=>true);
+  if(url==="/api/admin/demo-mode"&&result?.changed){
+    await recordDemoTechnicalAudit(withConfigDbClient,{actor,enabled:result.demoMode,scope,correlationId:crypto.randomUUID()});
+  }
   if(url==="/api/cards"&&req.method==="POST"&&result?.card?.cardKind==="incident"){
     await ensureTypeKnown(result.card.typ,actor?.id);
     try{
@@ -1115,7 +1125,7 @@ const etbAutomation=createEtbService({withConfigClient:withConfigDbClient,withTr
 const regionalEtb=createRegionalEtbService({
   dataDir:DATA_DIR,readState:operationalDomain.lifecycle.read,
   readBoard:scope=>operationalDomain.snapshot((state,read)=>{
-    if(!state.active||state.scenario_id!==scope.id||state.generation!==scope.generation)
+    if(!operationalEtbAllowed(state)||state.scenario_id!==scope.id||state.generation!==scope.generation)
       throw Object.assign(Error("Arbeitsbereich gewechselt"),{status:409});
     return read.board();
   },{readOnly:true}),
@@ -2149,7 +2159,7 @@ const scheduledPrintActor={id:"system:auto-print",label:"Auto-Druck"};
 async function corePrintSnapshot(){
   return operationalDomain.snapshot(async(state,read)=>{
     if(!read)throw Object.assign(Error("Arbeitsbereich nicht eingerichtet"),{status:503});
-    return {scope:scopeOf(state),entries:await read.protocolEntries(),ended:state.status==="ended"};
+    return {scope:scopeOf(state),entries:await read.protocolEntries(),ended:operationalClosed(state)};
   });
 }
 async function runCoreAutoPrintCycle(cfg){
@@ -2512,7 +2522,7 @@ app.post("/api/protocol/auto-print-config", async (req, res) => {
     }
     if(update.enabled===true&&!before.enabled||update.lineEnabled===true&&!before.lineEnabled){
       const state=await operationalDomain.lifecycle.read(),scope=scopeOf(state);
-      if(state.status!=="ended")await operationalDomain.atomic({scope},async tx=>{
+      if(!operationalClosed(state))await operationalDomain.atomic({scope},async tx=>{
         const entries=await tx.protocol.list();
         const lastNr=entries.reduce((max,item)=>Math.max(max,item.gz),0);
         for(const mode of ["auto","line"]){

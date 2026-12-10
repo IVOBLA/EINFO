@@ -1,3 +1,4 @@
+import {useDemoMode} from "../components/DemoModeProvider.jsx";
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
@@ -301,6 +302,23 @@ function AddUrlOverride({ onAdd, disabled }) {
 
 export default function User_AdminPanel() {
   const { user } = useUserAuth();
+  const {state:demoState,applyStatus:applyDemoStatus}=useDemoMode();
+  const [savingDemoMode,setSavingDemoMode]=useState(false);
+  async function changeDemoMode(){
+    const enabled=!demoState?.demoMode;
+    if(!demoState?.scenarioId||savingDemoMode)return;
+    if(enabled&&!window.confirm("Demomodus aktivieren? Alle Änderungen bleiben im vorhandenen Datenbestand erhalten, auch nach Stabsende."))return;
+    setSavingDemoMode(true);
+    try{
+      const response=await fetch("/api/admin/demo-mode",{method:"PUT",credentials:"include",
+        headers:{"Content-Type":"application/json","X-EINFO-Operational-Scope":JSON.stringify({id:demoState.scenarioId,generation:demoState.generation})},
+        body:JSON.stringify({enabled})});
+      const result=await response.json();
+      if(!response.ok)throw Error(result.error||"Demomodus konnte nicht geändert werden");
+      applyDemoStatus(result);
+      setMsg(enabled?"Demomodus aktiviert":"Demomodus deaktiviert");setErr("");
+    }catch(error){setErr(error.message);}finally{setSavingDemoMode(false);}
+  }
 
   // ---- UI/State (beibehalten) ----
   const [locked, setLocked]   = useState(false);  // 423 Master-Lock
@@ -2007,6 +2025,14 @@ export default function User_AdminPanel() {
                   </label>
                   <div className="text-xs text-gray-500">
                     Bei aktivem Demomodus wird der Fetcher für manuelle und automatische Importe nicht aufgerufen.
+                  </div>
+                  <div className="border-t pt-3 space-y-2">
+                    <div className="font-semibold">Stabsunabhängiger Demomodus</div>
+                    <p className="text-xs text-gray-600">ETB, Meldestelle und Aufgaben sind unabhängig vom Stabstatus bearbeitbar. Änderungen verbleiben im vorhandenen Datenbestand. Der Import wird separat eingestellt.</p>
+                    <button data-help="import.operationalDemo" type="button" className="border px-3 py-1 rounded bg-amber-100"
+                      disabled={locked||savingDemoMode||!demoState?.scenarioId} onClick={changeDemoMode}>
+                      {demoState?.demoMode?"Demomodus deaktivieren":"Demomodus aktivieren"}
+                    </button>
                   </div>
                 </div>
               </AdminSection>

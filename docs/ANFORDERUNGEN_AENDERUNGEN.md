@@ -383,3 +383,10 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - 09.12.2026: Bei der Videohilfe reproduzierter und ausdrücklich freigegebener Fehlerfix: Der Abschluss einer direkt kommunizierten Postfachmeldung darf das gesperrte gespeicherte An/Von-Feld nicht normalisieren. Die Originalmeldung und der Direktkommunikationsvermerk bleiben unverändert; Abschluss und Druck erfordern keine zusätzliche LtStb-Bestätigung.
 
 - 09.12.2026: Die Schulung der gewöhnlichen Meldungsausgänge (Varianten 03–06) muss ausdrücklich die tatsächliche Übermittlung der freigegebenen Meldung über den gewählten Kanal an den externen Empfänger erklären. „Erledigt“ dokumentiert den Abschluss, löst jedoch keinen Nachrichtentransport aus. Alle 22 Filme sind einzeln und als ZIP-Download zusätzlich zum PR bereitzustellen.
+
+### Stabsunabhängiger Demomodus (09.12.2026)
+
+- Admin kann den Demomodus unabhängig vom Import-Demomodus aktivieren/deaktivieren. Standard aus. Kein eigener Datenbestand, keine automatische Stabsaktivierung, kein Reset.
+- Geschäftsbuch/Meldestelle, Aufgaben, Szenariodaten, ETB und Vorschläge sind stabsunabhängig verfügbar; Rechte unverändert. Nach Deaktivierung gelten die regulären Sperren sofort.
+- Dauerhaft sichtbarer Hinweis DEMOMODUS AKTIV; Umschaltung im Core atomar auditiert, zusätzlich technisches Config-Audit. ETB erzeugt keine rückwirkenden Einträge für inaktive Zeiträume vor Aktivierung.
+- 10.12.2026: Ist der Demomodus aktiv, öffnet sich nach dem Anmelden ein modales Fenster zur Auswahl der vorhandenen Schulungsvideos (Quelle `docs/video-hilfe/videos` einschließlich `meldewege`), jeweils mit kleiner Vorschau. Wer kein Video sehen möchte, schließt das Fenster einfach. Einmal je Anmeldung und Browser-Tab, nicht auf der Statusseite.

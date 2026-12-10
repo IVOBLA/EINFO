@@ -339,3 +339,10 @@ Die Seite aktualisiert sich selbst. Mit Zusätzen an der Adresse passen Sie sie 
 | `?print=1` | Öffnet nach dem Laden den Druckdialog. |
 
 Mehrere Zusätze werden mit `&` verbunden, z. B. `/status?font=1.5&abschnitt=Nord`.
+
+## Stabsunabhängiger Demomodus
+
+Bei sichtbarem Hinweis **DEMOMODUS AKTIV** sind die arbeitsbezogenen Stabstatus-Sperren aufgehoben.
+Der Admin aktiviert oder deaktiviert diesen Modus unter Import-Einstellungen. Alle Änderungen werden im aktuellen Datenbestand gespeichert. Die Rollenrechte und der echte Stabstatus bleiben unverändert.
+
+Ist der Demomodus aktiv, öffnet sich nach dem Anmelden das Fenster **Demomodus – Schulungsvideo auswählen**. Es zeigt alle vorhandenen Schulungsvideos mit einer kleinen Vorschau, gegliedert in **Einführung** und **Meldewege der Meldestelle**. Beim Darüberfahren läuft die Vorschau ohne Ton an; ein Klick spielt das Video mit Ton und Untertiteln ab. **Zurück zur Auswahl** führt zur Übersicht zurück. Wer kein Video sehen möchte, schließt das Fenster mit **✕**, der Taste Esc oder einem Klick neben das Fenster. Das Fenster erscheint je Anmeldung und Browser-Tab nur einmal, also nicht erneut beim Neuladen der Seite, und nicht auf der Statusseite (passive Anzeige).

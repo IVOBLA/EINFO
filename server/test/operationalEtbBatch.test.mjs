@@ -40,7 +40,7 @@ test("SQL ETB publisher rejects inactive or foreign generation without persisten
   assert.equal(writes,0);
   const active=createOperationalEtbPublisher({scenarios:{withActive:async(expected,fn)=>{
     assert.deepEqual(expected,scope);
-    return fn({client,scenario:{started_at:new Date(Date.now()-20000),stab:"CI",title:"CI"}});
+    return fn({client,scenario:{active:true,scenario_id:scope.id,started_at:new Date(Date.now()-20000),stab:"CI",title:"CI"}});
   }}});
   await assert.rejects(active.publish({scope,events:[{...source(0),scenarioId:"another"}],policy,version:1}),{status:409});
   assert.equal(writes,1); // advisory lock only

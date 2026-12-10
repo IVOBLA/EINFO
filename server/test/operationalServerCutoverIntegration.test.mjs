@@ -101,6 +101,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     finally{await db.end();}
     await request("/api/import/trigger",{method:"POST",expected:428});
     await request("/api/admin/backup",{expected:403});
+    await request("/api/admin/demo-mode",{method:"PUT",body:{enabled:true},scope,expected:403});
     await fs.writeFile(path.join(data,"list_filtered.json"),JSON.stringify([{externalId:"demo-ci",type:"T1 Demo",latitude:46.8,longitude:14.1}]));
     await request("/api/import/auto-config",{method:"POST",body:{demoMode:true,enabled:false}});
     const imported=await request("/api/import/trigger",{method:"POST",scope});
@@ -109,6 +110,12 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await request("/api/protocol/legacy-unknown",{method:"POST",expected:404});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
+    const demoNormal=(await request("/api/admin/demo-mode",{method:"PUT",body:{enabled:true},scope})).result;
+    assert.equal(demoNormal.demoMode,true);assert.equal(demoNormal.active,false);
+    assert.equal(demoNormal.scenarioId,scope.id);assert.equal(demoNormal.generation,null);
+    assert.equal((await request("/api/protokolle/etb/entries")).result.writable,true);
+    assert.equal((await request("/api/admin/demo-mode",{method:"PUT",body:{enabled:false},scope})).result.demoMode,false);
+    assert.equal((await request("/api/protokolle/etb/entries")).result.writable,false);
     // The poisoned board.json must remain untouched. Map consumers use the
     // very same committed Core incidents rather than an empty file fallback.
     const startView=(await request("/api/lagekarte/start/admin",{method:"PUT",body:{start:{mode:"incidents",maxZoom:14}}})).result.preview;
@@ -332,6 +339,23 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await request("/api/protocol/einsatz/beenden",{method:"POST",scope:activeScope});
     login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
     cookie=login.headers.get("set-cookie").split(";")[0];
+    const demoEnded=(await request("/api/admin/demo-mode",{method:"PUT",body:{enabled:true},scope:activeScope})).result;
+    assert.equal(demoEnded.active,false);assert.equal(demoEnded.demoMode,true);
+    assert.equal(demoEnded.generation,generation);assert.equal(demoEnded.scenarioId,activeScope.id);
+    const demoMessage={scenarioId:activeScope.id,requestId:randomUUID(),information:"CI Demo nach Stabsende",direction:"intern"};
+    const demoActor={id:123,role:"S3",displayName:"CI"};
+    await etb.add(demoMessage,demoActor,activeScope);
+    const demoCard=(await request("/api/cards",{method:"POST",scope:activeScope,body:{title:"CI Demo-Einsatz"}})).result.card;
+    const demoProposals=(await request("/api/protokolle/etb/proposals")).result;
+    assert.equal(demoProposals.automationStatus,"active");
+    assert.ok(demoProposals.proposals.some(p=>p.payload.incidentId===demoCard.id));
+    await request("/api/admin/demo-mode",{method:"PUT",body:{enabled:false},scope:activeScope});
+    await assert.rejects(etb.add({...demoMessage,requestId:randomUUID()},demoActor,activeScope),{status:409});
+    assert.ok((await etb.list()).entries.some(row=>row.information===demoMessage.information));
+    const demoAuditDb=await connect("einfo_config");
+    try{assert.deepEqual((await demoAuditDb.query("SELECT action FROM public.system_audit WHERE action LIKE 'demo.%' ORDER BY recorded_at,id")).rows.map(r=>r.action),
+      ["demo.enable","demo.disable","demo.enable","demo.disable"]);}
+    finally{await demoAuditDb.end();}
     // Config and independent admin routes remain available on the same
     // default SQL runtime, and the manual archive never reads poison files.
     await request("/api/admin/filtering-rules");

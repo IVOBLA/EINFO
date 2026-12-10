@@ -4,6 +4,7 @@ import App from "./App.jsx";
 import StatusPage from "./StatusPage.jsx";
 import "./index.css";
 
+import DemoModeProvider from "./components/DemoModeProvider.jsx";
 import User_AuthProvider, { User_SessionGate } from "./components/User_AuthProvider.jsx";
 import User_LoginPage from "./pages/User_LoginPage.jsx";
 import User_AdminPanel from "./pages/User_AdminPanel.jsx";
@@ -15,9 +16,10 @@ function mount() {
   const root = createRoot(el);
   const path = window.location.pathname.replace(/\/+$/, "");
 
-  const withAuth = (node) => (
+  // Die Videoauswahl im Demomodus nicht auf der Statusseite (passive Anzeige) anbieten.
+  const withAuth = (node, { offerVideos = true } = {}) => (
     <User_AuthProvider>
-      <User_SessionGate fallback={<User_LoginPage/>}>{node}</User_SessionGate>
+      <User_SessionGate fallback={<User_LoginPage/>}><DemoModeProvider offerVideos={offerVideos}>{node}</DemoModeProvider></User_SessionGate>
     </User_AuthProvider>
   );
 
@@ -34,7 +36,7 @@ function mount() {
     return;
   }
   if (path === "/status") {
-    root.render(withAuth(<StatusPage />));
+    root.render(withAuth(<StatusPage />, { offerVideos: false }));
   } else {
     root.render(withAuth(<App />));
   }

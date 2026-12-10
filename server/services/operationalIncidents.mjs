@@ -1,3 +1,4 @@
+import {operationalEtbAllowed} from "./operationalDemo.mjs";
 import {syncOperationalEtbInTransaction} from "./operationalEtbRepository.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 SQL persistence boundary for normalized, authorized incident commands.
@@ -228,7 +229,7 @@ export function createOperationalIncidents({scenarios,transaction}){
   async function purge({scope,etbPolicy}){
     return scenarios.withBoard(scope,async({client,scenario})=>{
       await lockOperationalBoard(client,scope.id);
-      if(scenario?.active){
+      if(operationalEtbAllowed(scenario)){
         if(!etbPolicy)throw fail("ETB-Regeln für Board-Reset fehlen",503);
         await syncOperationalEtbInTransaction(client,scenario,etbPolicy.rules,etbPolicy.version);
       }

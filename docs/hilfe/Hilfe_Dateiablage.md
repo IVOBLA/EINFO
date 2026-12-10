@@ -171,7 +171,7 @@ Nach dem Speichern einer aus dem Scan-Eingang übernommenen Meldung wird der Mel
 
 ## Nach „Einsatz beenden“
 
-Nach dem Stabsende ist die Dateiablage gesperrt: Hochladen, Anlegen, Umbenennen, Verschieben und Löschen werden
+Nach dem Stabsende ist die Dateiablage ohne stabsunabhängigen Demomodus gesperrt: Hochladen, Anlegen, Umbenennen, Verschieben und Löschen werden
 abgelehnt, bis ein Initialsetup oder ein neues **Stab hochfahren** erfolgt. Das Initialsetup selbst löscht die
 Dateiablage nicht.
 

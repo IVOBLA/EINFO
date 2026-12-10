@@ -14,7 +14,7 @@ function fixture(){
 }
 test("lifecycle status and settings use only the current SQL state",async()=>{
   const {service,calls}=fixture();
-  assert.deepEqual(await service.status(),{active:false,scenarioId:scope.id,generation:null,startedAt:null,endedAt:null});
+  assert.deepEqual(await service.status(),{active:false,demoMode:false,scenarioId:scope.id,generation:null,startedAt:null,endedAt:null});
   assert.deepEqual((await service.settings()).bbox,[14,46,15,47]);
   await service.updateSettings({scope,actor,patch:{einsatztitel:"Test"}});
   assert.deepEqual(calls[0],{scope,actor,patch:{einsatztitel:"Test"}});

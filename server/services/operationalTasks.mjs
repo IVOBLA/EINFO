@@ -1,3 +1,4 @@
+import {operationalClosed} from "./operationalDemo.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 normalized role-scoped task repository. HTTP authorization,
 // ETB integration and the board adapter still
@@ -109,7 +110,7 @@ export function createOperationalTasks({scenarios,transaction}){
         if(task.deleted_at)throw fail("Aufgabe wurde gelöscht",409);
         return {task,replayed:true};
       }
-      return insertTask(client,{scope,taskId,roleId,d,by,actor,allowProtocol:scenario?.status!=="ended"});
+      return insertTask(client,{scope,taskId,roleId,d,by,actor,allowProtocol:!operationalClosed(scenario)});
     });
   }
   async function insertTask(client,{scope,taskId,roleId,d,by,actor,allowProtocol=true}){
@@ -259,7 +260,7 @@ export function createOperationalTasks({scenarios,transaction}){
         await client.query(`UPDATE public.tasks SET role_label=$4,title=$5,description=$6,status=$7,responsible_id=$8,responsible_label=$9,priority=$10,due_at=$11,protocol_id=$12,incident_id=$13,details=$14::jsonb,sort_order=$15,changed_at=clock_timestamp(),revision=revision+1
           WHERE scenario_id=$1 AND role_id=$2 AND id=$3`,[scope.id,roleId,taskId,...fields(d),position]);
         await replaceLinks(client,scope.id,taskId,d.protocol_ids);
-        if(scenario?.status!=="ended"&&d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
+        if(!operationalClosed(scenario)&&d.status==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,
           protocolIds:[d.protocol_id,...d.protocol_ids].filter(Boolean),responsibility:d.responsible_id,actor});
       }
       const task=await snapshot(client,scope.id,roleId,taskId);
@@ -293,7 +294,7 @@ export function createOperationalTasks({scenarios,transaction}){
         WHERE t.scenario_id=$1 AND t.role_id=$2 AND t.id=ordered.id
           AND (t.id=$4 OR t.sort_order IS DISTINCT FROM ordered.position-1)`,[scope.id,roleId,ids,taskId,toStatus]);
       const task=await snapshot(client,scope.id,roleId,taskId);
-      if(scenario?.status!=="ended"&&toStatus==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,protocolIds:[task.protocol_id,...task.protocol_ids].filter(Boolean),responsibility:task.responsible_id,actor});
+      if(!operationalClosed(scenario)&&toStatus==="Erledigt")await completeProtocolActionsInTransaction(client,{scenarioId:scope.id,protocolIds:[task.protocol_id,...task.protocol_ids].filter(Boolean),responsibility:task.responsible_id,actor});
       await record(client,{...task,before_id:beforeId},by,"reorder");
       return task;
     });
