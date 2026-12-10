@@ -11,7 +11,7 @@ from PIL import Image, ImageDraw, ImageFont
 
 W,H=1920,1080
 FPS=15
-DURATION=12
+DURATION=18
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 BOLD='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 # (scene, role on left/right, context object, factual action, result)
@@ -107,29 +107,62 @@ def office_desk(d,x,y,role,computer=True):
         d.line([(x-48,y-4),(x+6,y-4)],fill='#456779',width=8)
     text(d,(x,y-145),role,32,bold=True)
 
-def walker(d,x,y,phase,direction=1,walking=True,paper=False,color='#365f80',gesture=0):
-    # Full-body articulated walk cycle, with separate leg and arm movement.
-    skin='#dca67e'; dark='#253f52'; stride=math.sin(phase*math.tau)*38 if walking else 0
-    bob=abs(math.sin(phase*math.tau))*7 if walking else 0
-    y-=bob
-    d.ellipse((x-54,y+225,x+54,y+243),fill='#cbd7dc')
-    for off,s in [(-18,stride),(18,-stride)]:
-        hip=(x+off,y+131); knee=(x+off+s*.5,y+177); foot=(x+off+s,y+226)
-        d.line([hip,knee,foot],fill=dark,width=25,joint='curve')
-        d.line([foot,(foot[0]+direction*24,foot[1])],fill='#20323e',width=15)
-    rect(d,(x-48,y+47,x+48,y+145),color,r=25)
-    d.ellipse((x-40,y-28,x+40,y+58),fill=skin)
-    d.pieslice((x-43,y-35,x+43,y+33),180,360,fill='#493c35')
-    d.ellipse((x+direction*15-3,y+10,x+direction*15+3,y+16),fill=dark)
-    d.arc((x-12,y+15,x+19,y+37),0,100,fill='#965e51',width=2)
+def walker(d,x,y,phase,direction=1,walking=True,paper=False,color='#365f80',gesture=0,seated=False):
+    """Original flat editorial character, articulated limbs and distinct profiles."""
+    other=color=='#557e79'
+    skin='#ae7156' if other else '#efb18d'
+    shade='#94533d' if other else '#cf896c'
+    hair='#29334e' if other else '#514478'
+    shirt='#999ce5' if other else '#efc34d'
+    pants='#3289ae' if other else '#435a84'
+    stride=math.sin(phase*math.tau)*42 if walking else 0
+    y-=abs(math.sin(phase*math.tau))*6 if walking else 0
+    def P(a,b): return (x+direction*a,y+b)
+    def poly(points,fill): d.polygon([P(a,b) for a,b in points],fill=fill)
+    def stroke(points,fill,width): d.line([P(a,b) for a,b in points],fill=fill,width=width,joint='curve')
+    def oval(a,b,c,e,fill):
+        q=P(a,b);r=P(c,e);d.ellipse((min(q[0],r[0]),q[1],max(q[0],r[0]),r[1]),fill=fill)
+    oval(-57,228,65,242,'#d4d8e6')
+    if seated:
+        rect(d,(x-65,y+105,x+28,y+190),'#a6a8cc',r=20)
+        stroke([(-12,176),(-12,226)],'#777d9e',10)
+    for off,swing in [(-18,-stride),(19,stride)]:
+        knee=(off+48,174) if seated else (off+swing*.55,181)
+        foot=(off+48,225) if seated else (off+swing,225)
+        stroke([(off,138),knee,foot],pants,29)
+        stroke([foot,(foot[0]+22,foot[1])],'#29334e',16)
+    if not other:
+        oval(-48,-35,31,76,hair)
+        poly([(-43,5),(-55,52),(-35,79),(17,65),(32,15)],hair)
+    # Tapered shoulders and waist, neck and asymmetric facial profile.
+    poly([(-15,36),(17,36),(22,66),(-19,66)],shade)
+    poly([(-21,57),(-44,66),(-56,100),(-39,145),(45,145),(49,96),(29,65)],shirt)
+    stroke([(-18,60),(2,72),(20,61)],'#fff0d6' if not other else '#c6c6f4',3)
+    oval(-33,-39,36,47,skin)
+    poly([(28,-5),(43,12),(30,17)],skin)
+    oval(-38,1,-20,22,skin)
+    if other:
+        poly([(-35,-29),(-40,-39),(-23,-47),(25,-47),(36,-34),(33,-6),(23,-22),(-24,-22)],hair)
+    else:
+        poly([(-38,-19),(-35,-35),(-12,-44),(17,-42),(34,-29),(34,-15),(15,-25),(-5,-13),(-22,6),(-34,3)],hair)
+    stroke([(5,-11),(17,-13)],hair,3)
+    oval(9,-5,15,2,'#30324a')
+    stroke([(13,24),(22,27),(30,23)],shade,3)
+    if not other:
+        oval(1,-11,24,10,'#fff0dd')
+        oval(3,-9,22,8,skin);oval(10,-4,15,2,'#30324a')
+        stroke([(-20,-2),(2,-2)],'#fff0dd',3)
     for side in (-1,1):
-        reach=direction*(58+35*gesture) if side==direction else side*(34-stride*.3)
-        hand=(x+reach,y+115-22*gesture if side==direction else y+130)
-        d.line([(x+side*35,y+65),(x+side*49,y+98),hand],fill=color,width=22,joint='curve')
-        d.ellipse((hand[0]-11,hand[1]-11,hand[0]+11,hand[1]+11),fill=skin)
+        reach=56+40*gesture if side==direction else -30-stride*.35
+        hand=(reach,103-22*gesture if side==direction else 135)
+        shoulder=(30 if side==direction else -35,79)
+        elbow=(44 if side==direction else -48,112)
+        stroke([shoulder,elbow],shirt,25)
+        stroke([elbow,hand],skin,17)
+        oval(hand[0]-10,hand[1]-9,hand[0]+10,hand[1]+9,skin)
         if paper and side==direction:
-            rect(d,(hand[0]-17,hand[1]-38,hand[0]+34,hand[1]+25),'#ffffff','#6b8190',2,3)
-            for dy in (-23,-12,-1):d.line([(hand[0]-8,hand[1]+dy),(hand[0]+24,hand[1]+dy)],fill='#8095a0',width=2)
+            poly([(reach-12,hand[1]-43),(reach+33,hand[1]-38),(reach+36,hand[1]+19),(reach-10,hand[1]+15)],'#fff8e4')
+            for dy in (-25,-14,-3):stroke([(reach-4,hand[1]+dy),(reach+25,hand[1]+dy+3)],'#8d92a9',2)
 
 def printer(d,x,y,printing):
     rect(d,(x-104,y-62,x+104,y+43),'#7a8e9b',r=12)
@@ -156,23 +189,23 @@ def frame(spec,t,review=False):
     if left!=right: office_desk(d,1530,475,right)
     paper_route=kind=='paper' and right=='LtStb'
     if paper_route:
-        printer(d,950,440,1.3<=t<4.2)
+        printer(d,950,570,1.3<=t<5.8)
         # Print, walk to printer, pick up sheet, walk to leader, hand over.
         if not review:
-            x=370+580*ease(t,1.2,4.0)+485*ease(t,4.8,8.5)
-            direction=1; moving=1.2<t<4.0 or 4.8<t<8.5
-            carrying=4.2<=t<10.0; gesture=ease(t,8.5,10) if t>=8.5 else ease(t,3.8,4.4)*(1-ease(t,4.4,4.8))
-            stage='Ausdruck abholen' if t<4.8 else 'Meldung zum Leiter der Stabsarbeit bringen' if t<8.5 else 'Meldung persönlich übergeben'
+            x=370+480*ease(t,2.5,5.5)+440*ease(t,6.5,12.0)
+            direction=1; moving=2.5<t<5.5 or 6.5<t<12.0
+            carrying=5.8<=t<14.0; gesture=ease(t,12,14) if t>=12 else ease(t,5.3,5.8)*(1-ease(t,5.8,6.5))
+            stage='Ausdruck abholen' if t<6.5 else 'Meldung zum Leiter der Stabsarbeit bringen' if t<12 else 'Meldung persönlich übergeben'
         else:
-            x=1435-1065*ease(t,2.4,9.8);direction=-1;moving=2.4<t<9.8;carrying=True;gesture=1-ease(t,1.4,2.4)
+            x=1290-920*ease(t,2.4,12.0);direction=-1;moving=2.4<t<12.0;carrying=True;gesture=1-ease(t,1.4,2.4)
             stage='Bearbeitete Papiermeldung zurückbringen'
-        if left!=right: walker(d,1540,433,t,-1,False,not review and t>=10,'#557e79',ease(t,8.5,10))
-        walker(d,x,523,t*1.6,direction,moving,carrying,gesture=gesture)
+        if left!=right: walker(d,1540,523,t,-1,False,not review and t>=14,'#557e79',ease(t,12,14),seated=True)
+        walker(d,x,523+40*(1-ease(t,1.6,2.5) if not review else ease(t,12,13)),t*1.6,direction,moving,carrying,gesture=gesture,seated=(t<1.6 and not review) or (review and t>13))
     elif kind=='digital' or kind=='mail':
         # The document moves electronically; people consult in person, but
         # electronic confirmation and physical delivery are not conflated.
-        walker(d,370,523,t,1,False,color='#365f80',gesture=ease(t,1,2))
-        if left!=right: walker(d,1530,523,t,-1,False,color='#557e79',gesture=ease(t,6,8))
+        walker(d,370,523,t,1,False,color='#365f80',gesture=ease(t,1,2),seated=True)
+        if left!=right: walker(d,1530,523,t,-1,False,color='#557e79',gesture=ease(t,6,8),seated=True)
         x=580+760*ease(t,2.0,6.8); obj(d,x,365,kind)
         stage='Elektronisch übermitteln' if not review else 'Elektronischen Status kontrollieren'
     elif left!=right and kind!='login':
