@@ -115,3 +115,23 @@ test("Auth-Middleware ist idempotent: Teil-Router setzen den internen Postfach-B
   await middleware(withCookie,res,()=>{});await middleware(withCookie,res,()=>{});
   assert.equal(touches,1);
 });
+
+
+test("Master-Status folgt Entsperrung und erneuter Sperre; nur Admin",async()=>{
+  let unlocked=false,role="Admin";
+  const identity={isUnlocked:()=>unlocked,unlock:async()=>{unlocked=true;},lock:()=>{unlocked=false;}};
+  const app=express();app.use((req,_res,next)=>{req.user=role?{role}:null;next();});
+  app.use("/api/user",User_createRouter({identity}));
+  const server=await new Promise(resolve=>{const srv=app.listen(0,"127.0.0.1",()=>resolve(srv));});
+  try{
+    const base="http://127.0.0.1:"+server.address().port+"/api/user/master/";
+    const status=async()=>await (await fetch(base+"status")).json();
+    assert.deepEqual(await status(),{locked:true});
+    await fetch(base+"unlock",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({password:"test"})});
+    assert.deepEqual(await status(),{locked:false});
+    await fetch(base+"lock",{method:"POST"});
+    assert.deepEqual(await status(),{locked:true});
+    role="S2";assert.equal((await fetch(base+"status")).status,403);
+    role=null;assert.equal((await fetch(base+"status")).status,401);
+  }finally{await new Promise(resolve=>server.close(resolve));}
+});
