@@ -5,8 +5,8 @@ import {VIEWPORT, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, AFTER_EXPLANA
 test("fixed capture geometry and deliberately calm actions", () => {
   assert.deepEqual(VIEWPORT, {width:1920,height:1080});
   assert.equal(DEVICE_SCALE, 1);
-  assert.ok(MIN_STEP_MS >= 12000 && AFTER_EXPLANATION_MS >= 4000);
-  assert.ok(BEFORE_ACTION_MS >= 2500 && AFTER_ACTION_MS >= 3500);
+  assert.ok(MIN_STEP_MS >= 2500 && AFTER_EXPLANATION_MS >= 650);
+  assert.ok(BEFORE_ACTION_MS >= 650 && AFTER_ACTION_MS >= 900);
   assert.ok(SPEECH_WPM <= 105);
 });
 test("no next action until narration and reading pause are complete", () => {

@@ -219,7 +219,8 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       const area = page.locator('textarea[name="information"]');
       await fill(await area.count() ? area : page.locator('[contenteditable="true"]').first(), text);
     });
-    await step("Unter ergeht an die zuständigen Sachgebiete S2 und S4 auswählen.", async () => {
+    await step("Unter Ergeht an immer den Leiter des Stabes markieren. Je nach Vereinbarung wählt die Meldestelle die weiteren Sachgebiete vor oder der Leiter legt sie fest. Der Leiter kontrolliert und korrigiert die Zuordnung bei Bedarf.", async () => {
+      await check(page.locator('input[name="ergehtAn"][value="LtStb"]'));
       await check(page.locator('input[name="ergehtAn"][value="S2"]'));
       await check(page.locator('input[name="ergehtAn"][value="S4"]'));
     });
@@ -231,7 +232,7 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       await expectInOverview(page, text);
       const entry = (await listProtocols(api)).find(e => e.information === text);
       expect(entry).toBeTruthy();
-      expect(entry.ergehtAn).toEqual(expect.arrayContaining(["S2", "S4"]));
+      expect(entry.ergehtAn).toEqual(expect.arrayContaining(["LtStb", "S2", "S4"]));
     });
   });
 });
@@ -580,13 +581,13 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
   await record(browser,ti,"15-stabsuebung",async(page,api,step)=>{
     await loginAs(api,"MS");
     await formStart(page);
-    await step("Wir spielen eine fiktive Hochwasserübung durch. Die Meldestelle erfasst eine Information und informiert die Sachgebiete S2 und S4. Achten Sie in dieser Übung besonders auf die Übergabe zwischen den Rollen. S2 benötigt die Information für die Lage, S4 für die Versorgung. Die Meldung bleibt der gemeinsame Bezug des Vorgangs.",async()=>{
+    await step("Wir spielen eine fiktive Hochwasserübung durch. Die Meldestelle erfasst eine Information und markiert den Leiter des Stabes sowie S2 und S4. Achten Sie in dieser Übung besonders auf die Übergabe zwischen den Rollen. S2 benötigt die Information für die Lage, S4 für die Versorgung. Die Meldung bleibt der gemeinsame Bezug des Vorgangs.",async()=>{
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'),"FF Musterort");
       await fill(page.locator('input[name="kanalNr"]'),"Funk");
       await check(page.locator('input[name="richtung"][value="ein"]'));
       await fill(infoField(page),"ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
-      for(const role of ["S2","S4"])await check(page.locator('input[name="ergehtAn"][value="'+role+'"]'));
+      for(const role of ["LtStb","S2","S4"])await check(page.locator('input[name="ergehtAn"][value="'+role+'"]'));
     });
     await step("Die Meldestelle speichert die Meldung. Die automatische Protokollnummer dokumentiert den Geschäftsvorgang.",async()=>{
       const post=page.waitForResponse(r=>r.url().endsWith("/api/protocol")&&r.request().method()==="POST");
@@ -602,12 +603,13 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await expect(page.getByText("Übung Hochwasser Abschnitt",{exact:true})).toBeVisible();
     });
     const title="Übung: Material zum Bereitstellungsraum";
-    await step("Der Leiter des Stabes öffnet die Meldung. Unter Maßnahmen weist er den Auftrag S4 zu. Der Pfeil Aufgabe anlegen überträgt ihn ins Rollenboard.",async()=>{
+    await step("Der Leiter des Stabes öffnet die Meldung, kontrolliert Ergeht an und ergänzt bei Bedarf weitere Sachgebiete. Unter Maßnahmen weist er den Auftrag S4 zu. Der Pfeil Aufgabe anlegen überträgt ihn ins Rollenboard.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
       const entry=(await listProtocols(api)).find(x=>x.information==="ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
       expect(entry).toBeTruthy();
       await page.goto("/#/protokoll/edit/"+entry.nr); await page.reload();
       await expect(page.getByRole("button",{name:"Speichern",exact:true})).toBeEnabled();
+      for(const r of ["LtStb","S2","S4"]) await expect(page.locator('input[name="ergehtAn"][value="'+r+'"]')).toBeChecked();
       await fill(page.locator('input[name="m_massnahme_0"]'),title);
       await fill(page.locator('input[name="m_verantwortlich_0"]'),"S4");
       // The toast can disappear during the deliberate tutorial pause.

@@ -57,9 +57,9 @@ def voice(text,model,folder):
         for i,sentence in enumerate(phrases):
             raw=folder/f'raw-{i}.wav'; normalized=folder/f'normalized-{i}.wav'
             spoken=re.sub(r'\bSKKM\b','S K K M',sentence)
-            spoken=re.sub(r'\bLtStb\b','Leiter der Stabsarbeit',spoken,flags=re.I)
+            spoken=re.sub(r'\bLtStb\b','Leiter des Stabes',spoken,flags=re.I)
             run('piper','--model',str(model),'--length-scale',str(LENGTH_SCALE),'--output-file',str(raw),input=(spoken+'\n').encode())
-            run('ffmpeg','-v','error','-y','-i',str(raw),'-ar',str(RATE),'-ac','1',str(normalized))
+            run('ffmpeg','-v','error','-y','-i',str(raw),'-af','silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB:start_silence=0.08,areverse,silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB:start_silence=0.12,areverse','-ar',str(RATE),'-ac','1',str(normalized))
             with wave.open(str(normalized),'rb') as clip:
                 start=count/RATE;n=clip.getnframes();audio.writeframes(clip.readframes(n));count+=n
             # Caption subdivision is display-only, after sentence synthesis.
@@ -127,13 +127,17 @@ def scene_list(source):
 
 def encode(source,start,length,text,kind,model,folder):
     folder.mkdir(); audio,caps,spoken=voice(text,model,folder)
-    total=math.ceil(max(length,spoken+4)*FPS)/FPS
+    animation_speed=1
+    if kind=='animation' and text.startswith('Zur Kontrolle:'):
+        animation_speed=min(1,max(7,spoken+0.65)/length)
+    visual_length=length*animation_speed
+    total=math.ceil(max(visual_length,spoken+0.65)*FPS)/FPS
     subs=folder/'captions.ass';ass_file(subs,caps)
     # The workprint is already 1920x1080 with a fixed 1728x972 UI area.
     # The animation is separately reduced to exactly the same area, leaving
     # the identical 108 px caption strip. Never scale or accelerate the UI.
     geo='scale=1728:972,pad=1920:1080:96:0:color=0x10243a,' if kind=='animation' else ''
-    vf=f'trim=duration={length},setpts=PTS-STARTPTS,{geo}setsar=1,fps={FPS},tpad=stop_mode=clone:stop_duration={total-length+1},ass={subs}'
+    vf=f'trim=duration={length},setpts=(PTS-STARTPTS)*{animation_speed},{geo}setsar=1,fps={FPS},tpad=stop_mode=clone:stop_duration={total-visual_length+1},ass={subs}'
     out=folder/'part.mp4'
     run('ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),'-i',str(audio),'-map','0:v:0','-map','1:a:0','-sn','-vf',vf,'-af','apad','-t',str(total),'-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-threads','2','-filter_threads','1','-c:a','aac','-ar',str(RATE),'-ac','1',str(out))
     actual=duration(out)
@@ -143,13 +147,29 @@ def animation_speech(spec, review=False):
     left,right,kind,action,result=spec
     if kind=='paper' and right=='LtStb':
         if review:
-            return 'Der Leiter der Stabsarbeit gibt die bearbeitete Meldung zurück. Der Mitarbeiter bringt sie zur Meldestelle. Dort werden die Auszeichnung und die anschließende Weiterleitung dokumentiert.'
-        return 'Die Meldung wird am Computer erfasst und ausgedruckt. Der Mitarbeiter steht auf, holt das Papier vom Drucker und geht damit zum Leiter der Stabsarbeit. Dort übergibt er die Meldung.'
+            return 'Der Leiter des Stabes gibt die bearbeitete Meldung zurück. Der Mitarbeiter bringt sie zur Meldestelle. Dort werden die Auszeichnung und die anschließende Weiterleitung dokumentiert.'
+        return 'Die Meldung wird am Computer erfasst und ausgedruckt. Der Mitarbeiter steht auf, holt das Papier vom Drucker und geht damit zum Leiter des Stabes. Dort übergibt er die Meldung.'
     if kind in ('digital','mail'):
         if review:
             return 'Die zuständige Stabsstelle kontrolliert am Computer den elektronischen Status. Eine Bestätigung ist von der tatsächlichen Übermittlung und der Erledigung zu unterscheiden.'
         return 'Die Mitarbeiter arbeiten an ihren Computern. Die Meldung wird elektronisch übermittelt und an der zuständigen Stelle geöffnet. Ein Papiertransport ist dafür nicht erforderlich.'
     return ('Zur Kontrolle: '+result+'.') if review else ('Fiktive Stabsübung. '+action+'.')
+
+def ordered_scenes(stem,spec,originals,intro,closing):
+    first=(intro,0,ANIMATION_DURATION,animation_speech(spec),{},'animation')
+    last=(closing,0,ANIMATION_DURATION,animation_speech(spec,review=True),{},'animation')
+    if stem.endswith('-papier'):
+        idx=next(i for i,x in enumerate(originals) if 'Drucken, eine Kopie' in x[3])+1
+        first=(intro,0,ANIMATION_DURATION,'Der Mitarbeiter holt den Ausdruck vom Drucker und übergibt ihn dem Leiter des Stabes. Dieser kontrolliert Inhalt und Ergeht an und korrigiert die Zuordnung bei Bedarf.',{},'animation')
+        scenes=originals[:idx]+[first,last]+originals[idx:]
+    elif stem.endswith('-digital') or stem.startswith('07-stabspostfach'):
+        idx=next(i for i,x in enumerate(originals) if ('Mit Speichern' in x[3] or 'Senden überträgt' in x[3]))+1
+        first=(intro,0,ANIMATION_DURATION,'Die gespeicherte Meldung ist nun digital für die zuständige Stelle sichtbar. Ein Papiertransport ist dafür nicht erforderlich.' if not stem.startswith('07-') else 'Die E-Mail wurde versendet. Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.',{},'animation')
+        scenes=originals[:idx]+[first]+originals[idx:]
+    else:
+        # A thematic handoff only after the actual operation; never a redundant summary.
+        scenes=originals+[last]
+    return scenes
 
 def candidate(source,dest,model):
     stem=source.stem; spec=SCENES[stem]
@@ -159,7 +179,7 @@ def candidate(source,dest,model):
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp);parts=[]
         intro=animation(root,stem,spec);closing=animation(root,stem,spec,review=True)
-        scenes=[(intro,0,ANIMATION_DURATION,animation_speech(spec),{},'animation'),*scene_list(source),(closing,0,ANIMATION_DURATION,animation_speech(spec,review=True),{},'animation')]
+        scenes=ordered_scenes(stem,spec,scene_list(source),intro,closing)
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
             part,seconds,caps=encode(src,start,length,text,kind,model,root/str(i));parts.append(part)
             for a,b,txt in caps:vtt += [f'{stamp(offset+a)} --> {stamp(offset+b)}',txt,'']

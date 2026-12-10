@@ -273,7 +273,7 @@ def frame(spec,t,review=False):
         desk(d,475,710,left,True,t<2)
         desk(d,1450,710,'Leiter des Stabes',False)
         desk(d,915,720,'Drucker',False)
-        printer(d,915,663,not review and 1<t<6.2)
+        printer(d,915,663,not review and t<6.2)
         if review:
             x=1330-1065*ease(t,3,13)
             staff(d,1540,ground,'LtStb',t,seated=1,direction=-1,reach=1-ease(t,1,3),paper=t<1.5)
@@ -283,14 +283,14 @@ def frame(spec,t,review=False):
             x=265+560*ease(t,2.7,6)+515*ease(t,7,12)
             staff(d,1540,ground,'LtStb',t,seated=1,direction=-1,reach=1.2*ease(t,12,14),paper=t>=14)
             staff(d,x,ground,left,t*1.35,walking=2.7<t<6 or 7<t<12,seated=1-ease(t,1.8,2.7),direction=1,reach=.85*(1-ease(t,1.8,2.7))+ease(t,5.5,6.3)*(1-ease(t,6.7,7))+1.2*ease(t,12,14),paper=6.3<=t<14)
-            stage='Meldung erfassen und drucken' if t<2.7 else 'Ausdruck abholen' if t<7 else 'Zum Leiter gehen' if t<12 else 'Meldung übergeben und abzeichnen lassen'
+            stage='Ausdruck liegt bereit' if t<2.7 else 'Ausdruck abholen' if t<7 else 'Zum Leiter gehen' if t<12 else 'Meldung übergeben und abzeichnen lassen'
     elif kind in ('digital','mail'):
         desk(d,430,710,left,True,not review and t>3)
         desk(d,1490,710,right,True,t>8)
         staff(d,265,ground,left,t,seated=1,direction=1,reach=.65+.2*math.sin(t*7))
         staff(d,1655,ground,right,t,seated=1,direction=-1,reach=.65+.2*math.sin(t*7))
         # A visible electronic state change, not a fictional paper delivery.
-        if t>7: text(d,(960,515),'✓  Elektronisch bestätigt' if review else '✓  Elektronisch übermittelt',37,'#187970',True)
+        if t>7: text(d,(960,515),'Elektronischen Status prüfen' if review else 'Digitaler Zugang zur Meldung',37,'#187970',True)
         stage='Elektronischen Status kontrollieren' if review else 'Meldung elektronisch bearbeiten und übermitteln'
     elif kind in ('login','scan','mic','phone'):
         desk(d,800,710,left,True,t>7)
