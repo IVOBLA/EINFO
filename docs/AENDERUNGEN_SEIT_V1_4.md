@@ -110,3 +110,6 @@ Meldungen und ETB-Einträge können bei entsprechender Freigabe vorbereitet und 
 
 ### 10.12.2026 – Geografisches KI-Gedächtnis
 Geo v3 speichert bestätigte lokale Ortsinformationen getrennt von Importdaten, mit kontrollierten Funktionen, räumlicher Filterung und nachvollziehbarer Änderungshistorie. Verwaltung und Chat-Aktionen ermöglichen Speicherung, Korrektur und Vergessen.
+
+### 10.12.2026 – Einsatzbezogene Chatarchivierung und Rollenwissen
+Core v28 archiviert abgeschlossene KI-Gesprächsbeiträge mit Einsatz-, Benutzer- und Rollenbezug. Rollenwissen und Erfahrungen werden in separaten rollenspezifischen Modellaufrufen berücksichtigt.

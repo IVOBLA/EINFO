@@ -376,6 +376,7 @@ export function migrationsForRole(role) {
     async up(client){await client.query(await readFile(new URL("./migrations/geo-002.sql",import.meta.url),"utf8"));},
   });
   if(role==="geo") migrations.push({version:3,description:"Confirmed local geographical AI knowledge",async up(client){await client.query(await readFile(new URL("./migrations/geo-003.sql",import.meta.url),"utf8"));}});
+  if(role==="core") migrations.push({version:28,description:"Workspace-scoped completed AI conversations",async up(client){await client.query(await readFile(new URL("./migrations/core-028.sql",import.meta.url),"utf8"));}});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

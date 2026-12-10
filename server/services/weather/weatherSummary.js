@@ -94,7 +94,7 @@ export function buildSummary(state, cfg, now = new Date()) {
   const values = mergedValues(state, now);
   const ncFallback = nowcastFallback(state, now); // „nächste 3 h“ aus der Prognose (Nowcast ausgefallen)
   const all = values.map((_, i) => i);
-  const places = Object.values(state.warnings?.byGemeinde || {}).filter((g) => Number.isFinite(g.lat));
+  const places = Object.values(state.warnings?.byGemeinde || {}).filter((g) => Number.isFinite(g.lat) && g.measurementScoped!==false);
   const placeOf = (idx) => {
     if (idx === null || idx === undefined || !state.grid) return null;
     const p = state.grid.points[idx];

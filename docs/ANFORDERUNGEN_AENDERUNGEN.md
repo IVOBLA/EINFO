@@ -462,3 +462,7 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 ### 10.12.2026 – Geografisches KI-Gedächtnis
 - Geo v3: lokale Ortsinformationen und unveränderliche Aktionsbelege; kontrollierte Schreibfunktionen und räumliche Filterung.
 - Separate Geo-Verwaltung, lokale Korrekturen, Verifizierung, Ablauf, Historie. Vollständige manuelle Geo-Sicherung erforderlich.
+
+### 10.12.2026 – Chatarchiv und rollenspezifisches Wissen
+- Core v28: abgeschlossene Gesprächsbeiträge im eigenen Gedächtnisschema, Einsatzarchiv-Audit in derselben Transaktion; keine automatische Faktenübernahme.
+- Gebündelte Abfrage relevanter Rolleninformationen; separat generierte rollenspezifische Vorschläge, gemeinsame kritische Hinweise bleiben erhalten.

@@ -1,4 +1,4 @@
-import { inAiBbox } from "../aiGeographicScope.mjs";
+import { geometryIntersectsAiBbox, inAiBbox } from "../aiGeographicScope.mjs";
 import { subsetGrid, round } from "./weatherGrid.js";
 
 // Remap every raster-indexed collection together; never reuse an area aggregate.
@@ -17,7 +17,13 @@ export function scopeWeatherState(state, bbox) {
     return {from,to,precipMean:precip.length ? round(precip.reduce((a,b)=>a+b,0)/precip.length) : null,
       precipMax:precip.length ? round(Math.max(...precip)) : null, gustMax:gust.length ? round(Math.max(...gust),0) : null};
   });
-  const byGemeinde = Object.fromEntries(Object.entries(state.warnings?.byGemeinde || {}).filter(([,g]) => inAiBbox(g,bbox)));
+  const byGemeinde = Object.fromEntries(Object.entries(state.warnings?.byGemeinde || {}).flatMap(([id,g])=>{
+    const centreInside=inAiBbox(g,bbox);
+    const regionInside=g.geometry?geometryIntersectsAiBbox(g.geometry,bbox):centreInside;
+    // An intersecting polygon can have its representative point outside the
+    // rectangle. Include its warning, not approximate centre measurements.
+    return regionInside?[[id,{...g,measurementScoped:centreInside}]]:[];
+  }));
   const items = (state.stations?.items || []).filter(p => inAiBbox(p,bbox));
   const measuredAt = items.map(s=>s.time).filter(t=>Number.isFinite(Date.parse(t))).sort().at(-1) || null;
   return {...state,

@@ -926,3 +926,6 @@ Core v18 ist erforderlich; Config v30 und Geo v1 bleiben unverändert.
 
 ### Geo-KI-Wissen (Geo v3)
 `einfo_local.ai_knowledge` und `einfo_local.ai_knowledge_receipts` enthalten lokale, bestätigte Ortsinformationen. Die Hauptserver-Rolle besitzt SELECT und ausschließlich eine feste Schreibfunktion, der Chatbot SELECT auf die Einträge und weiterhin die bestehende kontrollierte Web-Orte-Funktion. Keine Änderungen im Importschema. Geo und Core sind getrennte Transaktionen; bei einer bestätigten Chat-Aktion wird der Geo-Beleg atomar mit der Änderung geschrieben und bei einer Wiederholung mit derselben Vorschlags-ID wiederverwendet. Ein vollständiger manueller Geo-Dump sichert beide Tabellen.
+
+### Einsatzbezogene Gespräche (Core v28)
+`ai_memory.conversations` speichert abgeschlossene Frage-/Antwort-Paare pro Einsatz, Rolle, Benutzer und Chat-ID. Jeder Beitrag erzeugt im gleichen Commit einen unveränderlichen Eintrag des Typs ai_conversation im operativen Audit. Initialsetup archiviert die Audits und löscht die aktuellen Beiträge über die Szenario-Fremdschlüssel. Das Gedächtnis wird nicht automatisch mit Gesprächsinhalten angereichert. Rollenwissen wird gebündelt gelesen und getrennt pro Stabsfunktion modelliert; Benutzerwissen nur bei authentifizierter persönlicher Frage.

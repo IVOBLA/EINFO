@@ -1625,6 +1625,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(!otherSearch.some(r=>r.id===privateKnowledge.id));
       assert.ok((await memory.list({scope:runtimeScope,sharedOnly:true,query:"CI"})).some(r=>r.id===incidentKnowledge.id));
       assert.ok(!(await memory.list({scope:runtimeScope,sharedOnly:true,query:"CI"})).some(r=>r.id===privateKnowledge.id));
+      const roleKnowledge=await storeKnowledge("role","CI Rollenwissen");
+      const roleBatch=await memory.forRoles({roles:["S3","S2"],query:"CI"});
+      assert.ok(roleBatch.S3.some(r=>r.id===roleKnowledge.id));
+      assert.ok(!roleBatch.S2.some(r=>r.id===roleKnowledge.id));
+      assert.ok(!roleBatch.S3.some(r=>r.id===privateKnowledge.id));
+      const {createAiConversationRepository}=await import("../services/aiConversationRepository.mjs");
+      const conversationRepository=createAiConversationRepository({transaction:registry.coreTransaction});
+      const chatTurn={conversationId:randomUUID(),turnId:randomUUID(),actorId:aiActor.id,actorLabel:aiActor.label,role:"S3",question:"CI Frage",answer:"CI Antwort"};
+      assert.equal((await conversationRepository.store({scope:runtimeScope,input:chatTurn})).replayed,false);
+      assert.equal((await conversationRepository.store({scope:runtimeScope,input:chatTurn})).replayed,true);
       const {createAiFeedbackRepository}=await import("../services/aiFeedbackRepository.mjs");
       const feedback=createAiFeedbackRepository({transaction:registry.coreTransaction});
       const rating={actorId:aiActor.id,role:"S3",suggestionId:"ci-rating",analysisId:"ci-analysis",helpful:true,title:"CI Rückmeldung",correctedTitle:"Korrigiert"};
@@ -1714,6 +1724,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(!postResetKnowledge.some(r=>r.id===incidentKnowledge.id));
       assert.equal(await transaction(async c=>(await c.query("SELECT count(*)::int AS n FROM ai_memory.knowledge WHERE id=$1",[incidentKnowledge.id])).rows[0].n),0);
 
+      assert.equal(await transaction(async c=>(await c.query("SELECT count(*)::int AS n FROM ai_memory.conversations WHERE turn_id=$1",[chatTurn.turnId])).rows[0].n),0);
       assert.ok((await feedback.forAnalysis({scope:{id:resetCommand.newWorkspace.id},eventType:"CI-event",learning:true})).some(r=>r.suggestion_id===rating.suggestionId));
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);

@@ -40,10 +40,24 @@ export function createAiMemoryRepository({transaction}){
       ORDER BY ts_rank(to_tsvector('german',subject||' '||content),plainto_tsquery('german',$4)) DESC,changed_at DESC,id
       LIMIT $5`,[...criteria({scope,actor,role,sharedOnly}),text,n])).rows.map(publicRow));
   }
+  async function forRoles({roles,query=""}){
+    const keys=[...new Set(roles)].filter(r=>typeof r==="string"&&/^[A-Z0-9_-]{1,100}$/.test(r)).slice(0,20);
+    if(!keys.length)return {};
+    const rows=await transaction(async client=>(await client.query(`WITH ranked AS (
+      SELECT id,scope_key,scope_kind,subject,content,source,verified,changed_at,valid_until,
+      ts_rank(to_tsvector('german',subject||' '||content),plainto_tsquery('german',$2)) AS relevance,
+      row_number() OVER(PARTITION BY scope_key ORDER BY ts_rank(to_tsvector('german',subject||' '||content),plainto_tsquery('german',$2)) DESC,changed_at DESC,id) AS pos
+      FROM ai_memory.knowledge WHERE scope_kind='role' AND scope_key=ANY($1::text[]) AND deleted_at IS NULL AND (valid_until IS NULL OR valid_until>clock_timestamp()))
+      SELECT id,scope_key,scope_kind,subject,content,source,verified,changed_at,valid_until,relevance FROM ranked WHERE pos<=8 ORDER BY scope_key,pos`,[keys,String(query).slice(0,1000)])).rows);
+    const result=Object.fromEntries(keys.map(role=>[role,[]]));
+    for(const row of rows)result[row.scope_key].push({id:row.id,scope:"role",subject:row.subject,content:row.content,
+      source:row.source,verified:row.verified,changedAt:row.changed_at,validUntil:row.valid_until,relevance:row.relevance});
+    return result;
+  }
   async function sharedRevision({scope}){
     return transaction(async client=>{
       const row=(await client.query(`SELECT count(*)::int AS count,max(changed_at) AS latest FROM ai_memory.knowledge
-        WHERE (scope_kind='system' OR (scope_kind='incident' AND scope_key=$1))
+        WHERE (scope_kind IN ('system','role') OR (scope_kind='incident' AND scope_key=$1))
         AND deleted_at IS NULL AND (valid_until IS NULL OR valid_until>clock_timestamp())`,[scope?.id??null])).rows[0];
       return [row.count,row.latest];
     });
@@ -105,5 +119,5 @@ export function createAiMemoryRepository({transaction}){
     return transaction(async client=>(await client.query(`SELECT knowledge_id,revision,action,actor_id,recorded_at,snapshot
       FROM ai_memory.history WHERE knowledge_id=$1 ORDER BY revision DESC LIMIT 100`,[id])).rows);
   }
-  return Object.freeze({list,sharedRevision,get,create,revise,adminList,adminGet,history});
+  return Object.freeze({list,forRoles,sharedRevision,get,create,revise,adminList,adminGet,history});
 }

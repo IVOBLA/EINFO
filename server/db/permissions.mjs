@@ -12,7 +12,7 @@ function identifier(value) {
 const grants = {
   core: [
     ["SELECT, INSERT, UPDATE", "ai_memory.knowledge, ai_memory.feedback"],
-    ["SELECT, INSERT", "ai_memory.history"],
+    ["SELECT, INSERT", "ai_memory.history, ai_memory.conversations"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.weather_warning_receipts"],
     ["SELECT, INSERT", "public.mailbox_deletion_audit"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.mailbox_state, public.mailbox_messages, public.mailbox_receipts, public.mailbox_attachments, public.mail_inbox_messages, public.mail_inbox_payloads, public.mail_filed_payloads"],

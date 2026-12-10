@@ -36,6 +36,12 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     const [knowledge,area]=await Promise.all([readAiMemoryContext({state,query,sharedOnly:true,...(read?{repository:read.aiMemory}:{})}),readAiRegionalContext(state,{scopeOnly:true})]);
     return [...knowledge,...await geoMemoryContext(area.bbox,query)];
   },{allowEmpty:true}));
+  router.get("/internal/chatbot-role-memory",worker,operationalRead(domain,(read,_state,req)=>
+    read?read.aiMemory.forRoles({roles:String(req.query.roles??"").split(","),query:String(req.query.q??"").slice(0,1000)}):{}, {allowEmpty:true}));
+  router.post("/internal/chatbot-conversation",worker,async(req,res)=>{
+    const scope=expectedScope(req);
+    res.json(await domain.atomic({scope},tx=>tx.aiConversation.store({input:req.body})));
+  });
   router.get("/internal/chatbot-feedback",worker,operationalRead(domain,async(read,state)=>{
     const policy=await createConfigModuleStore("aiMemoryLearning").get();
     return {scope:scopeOf(state),learning:policy.enabled===true,rows:read?await read.aiFeedback.forAnalysis({scope:scopeOf(state),eventType:state.event_type,learning:policy.enabled===true}):[]};

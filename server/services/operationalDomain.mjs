@@ -1,3 +1,4 @@
+import {createAiConversationRepository} from "./aiConversationRepository.mjs";
 import {createEtbService} from "../utils/einsatztagebuch.mjs";
 import {createAiFeedbackRepository} from "./aiFeedbackRepository.mjs";
 import {createAiMemoryRepository} from "./aiMemoryRepository.mjs";
@@ -28,7 +29,7 @@ function factories(transaction,dataDir,verifiedLifecycle){
   const options={scenarios,transaction};
   return Object.freeze({scenarios,incidents:createOperationalIncidents(options),units:createOperationalUnits(options),
     resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),protocolLocks:createOperationalProtocolLocks(options),tasks:createOperationalTasks(options),
-    aiActions:createAiActionRepository({transaction}),aiMemory:createAiMemoryRepository({transaction}),aiFeedback:createAiFeedbackRepository({transaction}),payloads:createOperationalPayloads({dataDir,transaction})});
+    aiActions:createAiActionRepository({transaction}),aiMemory:createAiMemoryRepository({transaction}),aiFeedback:createAiFeedbackRepository({transaction}),aiConversation:createAiConversationRepository({transaction}),payloads:createOperationalPayloads({dataDir,transaction})});
 }
 function methods(service,names,adapt,invoke=(work=>work())){
   return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
@@ -55,7 +56,7 @@ function scopedRead(services,state,ensureOpen,client){
   return Object.freeze({
     incidents,
     aiActions:readers("aiActions",services.aiActions,["get"]),
-    aiMemory:readers("aiMemory",services.aiMemory,["list","sharedRevision"]),
+    aiMemory:readers("aiMemory",services.aiMemory,["list","forRoles","sharedRevision"]),
     aiFeedback:readers("aiFeedback",services.aiFeedback,["forAnalysis"]),
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
@@ -201,6 +202,7 @@ export function createOperationalDomain({transaction,dataDir}){
           etb:Object.freeze({add:({body,user})=>invoke(()=>createEtbService({withTransaction:nested}).add(body,user,expected))}),
           aiActions:methods(bound.aiActions,["get","append"],requireBoard,invoke),
           aiMemory:methods(bound.aiMemory,["get","create","revise"],requireBoard,invoke),
+          aiConversation:methods(bound.aiConversation,["store"],adapt,invoke),
           aiFeedback:methods(bound.aiFeedback,["store"],adapt,invoke),
           incidents:Object.freeze({
             ...methods(bound.incidents,["create","get","revise","move","archive","purge"],requireBoard,invoke),

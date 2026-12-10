@@ -7,6 +7,7 @@ import { AI_ACTION_LABELS, AI_ACTION_FIELDS, aiActionValue } from "../utils/aiAc
 import { operationalHeaders, parseOperationalScope } from "../utils/operationalScope.js";
 import AufgAddModal from "./AufgAddModal.jsx";
 
+const conversationUuid=()=>globalThis.crypto?.randomUUID?.()??"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(Number(c)^Math.floor(Math.random()*16)&15>>Number(c)/4).toString(16));
 const PRIORITY_COLORS = {
   high: "bg-red-100 border-red-300 text-red-800",
   medium: "bg-yellow-100 border-yellow-300 text-yellow-800",
@@ -236,6 +237,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   const [askError, setAskError] = useState(null); // { error, debug } der letzten Frage
   const [conversation, setConversation] = useState([]);
   const [submittedQuestion, setSubmittedQuestion] = useState("");
+  const chatId=useRef(conversationUuid());
   const conversationRef = useRef(false); // guard against simultaneous sends
   const activeRequestRef = useRef(null);
   useEffect(() => () => activeRequestRef.current?.abort(), []);
@@ -301,13 +303,13 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   /**
    * Fallback: non-streaming JSON endpoint
    */
-  const askViaJson = async (trimmedQuestion, mode, history, signal) => {
+  const askViaJson = async (trimmedQuestion, mode, history, signal, turnId) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question"), {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:scope}) },
       signal,
-      body: JSON.stringify({ question: trimmedQuestion, role, mode, history })
+      body: JSON.stringify({ question: trimmedQuestion, role, mode, history,...(scope?{conversationId:chatId.current,turnId}:{}) })
     });
 
     const contentType = res.headers.get("content-type") || "";
@@ -328,13 +330,13 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   /**
    * Primary: SSE streaming endpoint
    */
-  const askViaStream = async (trimmedQuestion, mode, history, signal) => {
+  const askViaStream = async (trimmedQuestion, mode, history, signal, turnId) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question/stream"), {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:scope}) },
       signal,
-      body: JSON.stringify({ question: trimmedQuestion, role, mode, history })
+      body: JSON.stringify({ question: trimmedQuestion, role, mode, history,...(scope?{conversationId:chatId.current,turnId}:{}) })
     });
 
     const contentType = res.headers.get("content-type") || "";
@@ -378,19 +380,20 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
     // Automatische Erkennung serverseitig wiederholen, auch bei sofortigem Senden.
     const mode = modeSource === "user" ? questionMode : null;
     const history = conversationHistory;
+    const turnId=conversationUuid();
     setSubmittedQuestion(trimmedQuestion);
 
     try {
       // Try streaming first, fall back to JSON
       let data;
       try {
-        data = await askViaStream(trimmedQuestion, mode, history, signal);
+        data = await askViaStream(trimmedQuestion, mode, history, signal, turnId);
       } catch (streamErr) {
         if (signal.aborted) return;
         // Stream failed (e.g. no events, network error) → fall back to JSON endpoint
         console.warn("[SituationQuestion] Stream fehlgeschlagen, versuche JSON-Fallback:", streamErr?.message || streamErr);
         try {
-          data = await askViaJson(trimmedQuestion, mode, history, signal);
+          data = await askViaJson(trimmedQuestion, mode, history, signal, turnId);
         } catch (jsonErr) {
           if (signal.aborted) return;
           // Both endpoints failed → show the JSON error (more meaningful than stream error)
@@ -482,6 +485,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
           title="Gesprächsverlauf für diese Stabsrolle zurücksetzen"
           onClick={() => {
             setConversation([]);
+            chatId.current=conversationUuid();
             setAskError(null);
             setQuestion("");
             setSubmittedQuestion("");
@@ -498,6 +502,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
               {questionBubble(turn.question)}
               {answerBubble(<>
                 <p className="whitespace-pre-wrap">{turn.answer.answer}</p>
+                {turn.answer.archiveWarning&&<p className="text-xs text-amber-700">{turn.answer.archiveWarning}</p>}
                 {renderSources(turn.answer.sources, turn.answer.confidence)}
               </>)}
             </div>

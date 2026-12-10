@@ -661,22 +661,41 @@ async function proxyChatbotRequest(req, res) {
       }
     };
 
+    // Role-owned analysis results must not be retrieved via a forged query.
+    if(req.path==="/api/situation/analysis"){
+      const role=String(req.query.role??"").toUpperCase();
+      const actor=actorOf(req),cfg=(await configRoles.get()).find(r=>String(r.id).toUpperCase()===role);
+      if(!actor.roles.includes(role)||!["view","edit"].includes(roleApps(cfg||{}).aufgabenboard))
+        return res.status(403).json({error:"FORBIDDEN"});
+      if(process.env.EINFO_INTERNAL_SERVICE_TOKEN)fetchOptions.headers["X-EINFO-Service-Token"]=process.env.EINFO_INTERNAL_SERVICE_TOKEN;
+    }
     // Forward body for POST/PUT/PATCH requests
     if (["POST", "PUT", "PATCH"].includes(req.method)) {
       // Always serialize body, even if empty (ensures Content-Length is set correctly)
       const bodyData = {...(req.body && Object.keys(req.body).length > 0 ? req.body : {})};
       // Never trust a client-supplied memory context or service token.
       delete bodyData.curatedMemory;
+      delete bodyData.archiveContext;
       if(["/api/situation/question","/api/situation/question/stream"].includes(req.path)){
         try {
           const role=String(bodyData.role??"").toUpperCase(),actor=actorOf(req);
+          const configuredRoles=await configRoles.get(),roleConfig=configuredRoles.find(r=>String(r.id).toUpperCase()===role);
+          if(!actor.roles.includes(role)||!["view","edit"].includes(roleApps(roleConfig||{}).aufgabenboard))
+            return res.status(403).json({error:"FORBIDDEN"});
           if(process.env.EINFO_INTERNAL_SERVICE_TOKEN){
-            bodyData.curatedMemory=await readAiMemoryContext({state:await operationalDomain.lifecycle.read(),actor,role,query:bodyData.question,includeGeo:true});
+            const state=await operationalDomain.lifecycle.read();
+            bodyData.curatedMemory=await readAiMemoryContext({state,actor,role,query:bodyData.question,includeGeo:true,loadRoles:async()=>configuredRoles});
+            if(bodyData.conversationId&&bodyData.turnId){
+              const scope=expectedScope(req);
+              if(scope.id!==state.scenario_id||scope.generation!==state.generation)return res.status(409).json({error:"Arbeitsbereich gewechselt"});
+              bodyData.archiveContext={scope,actorId:actor.id,actorLabel:actor.label,role,conversationId:bodyData.conversationId,turnId:bodyData.turnId};
+            }
             fetchOptions.headers["X-EINFO-Service-Token"]=process.env.EINFO_INTERNAL_SERVICE_TOKEN;
           }
-        } catch(error) {console.warn("[AI knowledge]",error.message);}
+        } catch(error) {if(error.status)return res.status(error.status).json({error:error.message});console.warn("[AI knowledge]",error.message);}
       }
       if(req.path==="/api/situation/suggestion/feedback"){
+        if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
         const actor=actorOf(req),role=String(bodyData.userRole??"").toUpperCase();
         const roleConfig=(await configRoles.get()).find(r=>String(r.id).toUpperCase()===role);
         if(!actor.roles.includes(role)||!["view","edit"].includes(roleApps(roleConfig||{}).aufgabenboard))

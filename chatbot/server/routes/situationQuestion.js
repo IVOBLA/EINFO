@@ -1,6 +1,17 @@
+import {createOperationalWorkerLink} from "../../../server/utils/operationalFetcherLink.mjs";
 import {isWorkerConfigRequest} from "../../../server/utils/workerConfig.mjs";
 const curatedMemory=req=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)&&Array.isArray(req.body?.curatedMemory)?req.body.curatedMemory:[];
 import { normalizeChatHistory, contextualChatQuery } from "../chat_history.js";
+
+async function archiveAnswer(req,question,answer){
+  const ctx=req.body?.archiveContext;
+  if(!ctx||!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return null;
+  try{
+    const {scope,...identity}=ctx;
+    await createOperationalWorkerLink()("chatbot-conversation",{...identity,question,answer},scope);
+    return null;
+  }catch{return "Antwort konnte nicht im Einsatzarchiv gespeichert werden.";}
+}
 
 export function createSituationQuestionHandler({ answerQuestion, logError, isAnalysisInProgress }) {
   return async (req, res) => {
@@ -59,7 +70,8 @@ export function createSituationQuestionHandler({ answerQuestion, logError, isAna
         });
       }
 
-      return res.json({ ok: true, ...answer });
+      const archiveWarning=await archiveAnswer(req,question,answer.answer);
+      return res.json({ ok: true, ...answer,...(archiveWarning?{archiveWarning}:{}) });
     } catch (err) {
       logError("Situationsfrage Fehler", { error: String(err) });
       return res.status(500).json({ ok: false, error: String(err) });
@@ -155,7 +167,9 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
       if (result.error) {
         sendSSE("error", { message: result.error, details: result.details });
       } else {
+        const archiveWarning=await archiveAnswer(req,question,result.answer);
         sendSSE("done", {
+          ...(archiveWarning?{archiveWarning}:{}),
           questionId: result.questionId || questionId,
           question: result.question,
           answer: result.answer,

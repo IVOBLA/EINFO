@@ -1,5 +1,5 @@
 import {createOperationalWorkerLink} from "../../server/utils/operationalFetcherLink.mjs";
-import {formatCuratedMemory,readSharedCuratedMemory} from "./curated_memory.js";
+import {formatCuratedMemory,readSharedCuratedMemory,readRoleCuratedMemory} from "./curated_memory.js";
 import {readRegionalContext} from "./regional_context.js";
 import { normalizeChatHistory, contextualChatQuestions } from "./chat_history.js";
 import { readCoreInputs } from "./einfo_io.js";
@@ -437,8 +437,6 @@ ${ragResult.context}`;
     }
 
     const feedbackScope=await initSuggestionFilter();
-    const experience=feedbackLearningContext();
-    if(experience)ragContext=experience+"\n\n"+ragContext;
 
     // Rollen-Beschreibungen für Prompt
     const rolesDescription = roles.map(r => `- ${r}: ${ROLE_DESCRIPTIONS[r]}`).join("\n");
@@ -625,6 +623,31 @@ ${ragResult.context}`;
     const normalizedRoleSuggestions = normalizeRoleSuggestions(
       parsed.rolesSuggestions || parsed.roleSuggestions || parsed.roles || parsed.suggestions
     );
+
+    // Role-owned knowledge must never be in the shared multi-role prompt.
+    // Only roles with relevant information get an additional, isolated call;
+    // accept exclusively that role's result, never a changed common situation.
+    const roleKnowledge=await readRoleCuratedMemory(roles,disasterSummary);
+    for(const role of roles){
+      const isolated=await formatCuratedMemory(roleKnowledge[role],disasterSummary);
+      const roleExperience=feedbackLearningContext(role);
+      if(!isolated&&!roleExperience)continue;
+      try{
+        const isolatedSystem=fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"),{rolesDescription:`- ${role}: ${ROLE_DESCRIPTIONS[role]}`});
+        const isolatedUser=fillTemplate(await loadPromptTemplate("situation_analysis_user.txt"),{disasterSummary,
+          excludeContext:await getExcludeContextForPrompt([role]),ragContext:[isolated,roleExperience,ragContext].filter(Boolean).join("\n\n")});
+        const raw=await callLLMForChat(isolatedSystem,isolatedUser,{taskType:"analysis"});
+        const match=String(raw).match(/\{[\s\S]*\}/);
+        if(!match)continue;
+        const scoped=JSON.parse(match[0]);
+        const suggestionRows=normalizeRoleSuggestions(scoped.rolesSuggestions||scoped.roleSuggestions||scoped.roles||scoped.suggestions)[role];
+        if(Array.isArray(suggestionRows)&&suggestionRows.length){
+          const preserved=(normalizedRoleSuggestions[role]??[]).filter(s=>["high","critical"].includes(s.priority));
+          const important=new Set(preserved.map(s=>String(s.title).trim().toLowerCase()));
+          normalizedRoleSuggestions[role]=[...preserved,...suggestionRows.filter(s=>!important.has(String(s.title).trim().toLowerCase()))];
+        }
+      }catch(error){logError("Rollenwissen-Analyse fehlgeschlagen",{role,error:String(error)});}
+    }
 
     // Für jede Rolle Cache aktualisieren
     const results = {};

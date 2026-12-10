@@ -13,6 +13,10 @@ export async function readSharedCuratedMemory(query){
     return Array.isArray(rows)?rows:[];
   }catch{return [];}
 }
+export async function readRoleCuratedMemory(roles,query){
+  try{return await createOperationalWorkerLink()("chatbot-role-memory?roles="+encodeURIComponent(roles.join(","))+"&q="+encodeURIComponent(query.slice(0,1000)));}
+  catch{return {};}
+}
 // Candidates are filtered by the main server before being seen here.
 // Semantic scoring is bounded and reuses the configured RAG embeddings.
 export async function formatCuratedMemory(rows,query,{embed=embedText,batch=embedTextBatch}={}){

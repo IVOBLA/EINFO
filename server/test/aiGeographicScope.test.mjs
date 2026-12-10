@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {resolveAiBbox,inAiBbox} from "../services/aiGeographicScope.mjs";
+import {resolveAiBbox,inAiBbox,geometryIntersectsAiBbox} from "../services/aiGeographicScope.mjs";
 import {scopeWeatherState} from "../services/weather/weatherAiScope.js";
 import {buildSummary} from "../services/weather/weatherSummary.js";
 const bbox=[13,46,14,47],fallback=[12,45,15,48];
@@ -52,4 +52,16 @@ test("gemeinsamer Kontext verwendet genau einen Bereich und invalidiert erweiter
   const none=await readAiRegionalContext({...state,details:{}},{...opts,readSettings:async()=>({custom:{area:{bbox:null}},defaults})});
   assert.equal(none.weather,null);assert.equal(none.pegel,null);assert.equal(none.bbox,null);
   assert.notEqual(second.key,none.key);
+});
+
+test("Warnregionen mit außerhalb liegendem Schwerpunkt werden bei Überschneidung berücksichtigt",()=>{
+  const region={type:"Polygon",coordinates:[[[13.7,46.3],[15,46.3],[15,48],[13.7,48],[13.7,46.3]]]};
+  const outer={type:"Polygon",coordinates:[[[15,46],[16,46],[16,48],[15,48],[15,46]]]};
+  const hole={type:"Polygon",coordinates:[[[10,40],[20,40],[20,50],[10,50],[10,40]],[[12,45],[15,45],[15,48],[12,48],[12,45]]]};
+  assert.equal(geometryIntersectsAiBbox(region,bbox),true);
+  assert.equal(geometryIntersectsAiBbox(outer,bbox),false);
+  assert.equal(geometryIntersectsAiBbox(hole,bbox),false);
+  const scoped=scopeWeatherState({warnings:{byGemeinde:{a:{name:"Rand",lat:48,lon:15,geometry:region,warnings:[{}]},b:{name:"Außen",lat:48,lon:15,geometry:outer,warnings:[{}]}}}},bbox);
+  assert.deepEqual(Object.keys(scoped.warnings.byGemeinde),["a"]);
+  assert.equal(scoped.warnings.byGemeinde.a.measurementScoped,false);
 });

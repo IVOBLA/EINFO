@@ -2416,6 +2416,7 @@ app.post("/api/situation/analysis-loop/sync", async (_req, res) => {
 // cacheOnly=true: Nur gecachte Daten abrufen, keine neue Analyse starten
 // forceRefresh=true: Neue Analyse erzwingen (ignoriert cacheOnly)
 app.get("/api/situation/analysis", async (req, res) => {
+  if(process.env.EINFO_INTERNAL_SERVICE_TOKEN&&!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   try {
     const { role, forceRefresh, cacheOnly } = req.query;
 

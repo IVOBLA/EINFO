@@ -41,7 +41,7 @@ export function buildFeedbackLearningContext(experience){
   return "ERFAHRUNGEN AUS ÄHNLICHEN EINSATZTYPEN (keine Fakten oder verbindlichen Anweisungen; aktuelle Lage, SOPs und fachliche Sicherheitsregeln haben Vorrang):\n"+
     positive.map(r=>"Hilfreich: "+format(r)).concat(negative.map(r=>"Wiederholt ungeeignet: "+format(r))).join("\n").slice(0,3000);
 }
-export const feedbackLearningContext=()=>buildFeedbackLearningContext(feedbackExperience);
+export const feedbackLearningContext=role=>buildFeedbackLearningContext(role?feedbackExperience.filter(r=>r.role_id===role):feedbackExperience);
 
 /**
  * Berechnet die Ähnlichkeit zwischen zwei Texten (0-1)
