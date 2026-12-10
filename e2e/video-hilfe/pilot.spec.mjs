@@ -98,6 +98,8 @@ async function record(browser, testInfo, id, action) {
     // First scene establishes the visible page; subsequent narration introduces
     // the action before it happens. Never run the next action over the speech.
     const first = cues.length === 0;
+    const startUrl = page.url();
+    const startRole = await page.getByLabel("Rolle auswaehlen").inputValue({timeout:500}).catch(() => null);
     if (first) await fn();
     const start = performance.now() - started;
     if (!first) {
@@ -105,7 +107,8 @@ async function record(browser, testInfo, id, action) {
       await fn();
     }
     await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
-    cues.push({ start, end: start + seconds * 1000, text, wav: path.basename(wav) });
+    const endRole = await page.getByLabel("Rolle auswaehlen").inputValue({timeout:500}).catch(() => null);
+    cues.push({ start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole });
   };
   try {
     await action(page, context.request, step);
