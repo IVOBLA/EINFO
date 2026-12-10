@@ -1,3 +1,4 @@
+import {readRegionalContext} from "./regional_context.js";
 import { normalizeChatHistory, contextualChatQuestions } from "./chat_history.js";
 import { readCoreInputs } from "./einfo_io.js";
 import {runWithChatbotBehavior} from "./chatbot_behavior_db.js";
@@ -94,6 +95,13 @@ const ROLE_DESCRIPTIONS = {
 };
 
 // In-Memory Cache
+let regionalCacheKey = null;
+async function validateRegionalCache(regional = undefined) {
+  const current = regional === undefined ? await readRegionalContext({scopeOnly:true}) : regional;
+  if (!current || current.key !== regionalCacheKey) analysisCache.clear();
+  regionalCacheKey = current?.key ?? null;
+  return current;
+}
 let analysisCache = new Map(); // role -> { timestamp, analysis }
 let learnedSuggestions = [];
 let cacheLoaded = false;
@@ -158,7 +166,8 @@ export function getAnalysisTimerStatus() {
  * Holt gecachte Analyse für eine Rolle OHNE neue Analyse zu triggern
  * Gibt null zurück wenn kein Cache vorhanden ist
  */
-export function getCachedAnalysisForRole(role) {
+export async function getCachedAnalysisForRole(role) {
+  await validateRegionalCache();
   const normalizedRole = role.toUpperCase();
   if (!ROLE_DESCRIPTIONS[normalizedRole]) {
     return {
@@ -263,7 +272,8 @@ export function isAnalysisActive() {
 /**
  * Gibt den Status der Situationsanalyse zurück
  */
-export function getAnalysisStatus() {
+export async function getAnalysisStatus() {
+  await validateRegionalCache();
   const roles = Object.keys(ROLE_DESCRIPTIONS);
   const rolesAnalyzed = [];
 
@@ -391,6 +401,7 @@ export async function analyzeAllRoles(forceRefresh = false) {
   const now = Date.now();
   const roles = Object.keys(ROLE_DESCRIPTIONS);
 
+  const regional = await validateRegionalCache(await readRegionalContext());
   // Cache prüfen - wenn alle Rollen noch gültig sind, Cache zurückgeben
   if (!forceRefresh) {
     const allCached = roles.every(role => {
@@ -412,6 +423,7 @@ export async function analyzeAllRoles(forceRefresh = false) {
     }
   }
 
+  if (analysisInProgress) return {error:"Analyse läuft bereits",inProgress:true};
   // Flag setzen BEVOR die Analyse startet (inkl. Datenaufbereitung)
   analysisInProgress = true;
   lastAnalysisStartTime = Date.now();
@@ -501,10 +513,10 @@ ${ragResult.context}`;
     const excludeContext = await getExcludeContextForPrompt(roles);
 
     // Wetter (GeoSphere): Warnungen + überschrittene Schwellwerte an die Lagezusammenfassung anhängen
-    const weatherBrief = await getWeatherBrief({ purpose: "situation" }).catch(() => "");
+    const weatherBrief = await getWeatherBrief({ purpose: "situation", readSummary:async()=>regional?.weather }).catch(() => "");
     if (weatherBrief) disasterSummary = `${disasterSummary || ""}\n\n${weatherBrief}`;
     // Pegel: erhöhte Wasserführung / starker Anstieg an die Lagezusammenfassung anhängen
-    const pegelBrief = await getPegelBrief({ purpose: "situation" }).catch(() => "");
+    const pegelBrief = await getPegelBrief({ purpose: "situation", readSummary:async()=>regional?.pegel }).catch(() => "");
     if (pegelBrief) disasterSummary = `${disasterSummary || ""}\n\n${pegelBrief}`;
 
     // LLM-Prompts aus Templates generieren
@@ -706,11 +718,15 @@ ${ragResult.context}`;
         nextAnalysisIn: analysisIntervalMs
       };
 
-      // In Cache speichern
-      analysisCache.set(role, { timestamp: now, analysis });
       results[role] = analysis;
     }
 
+    const verified = await validateRegionalCache();
+    if (!verified || verified.key !== regional?.key) {
+      analysisCache.clear();
+      return {error:"KI-Analysebereich geändert oder nicht verfügbar – Analyse erneut starten"};
+    }
+    for (const [role,analysis] of Object.entries(results)) analysisCache.set(role,{timestamp:now,analysis});
     logInfo("Gesamtanalyse abgeschlossen", {
       roles: roles.length,
       totalSuggestions: Object.values(results).reduce((sum, r) => sum + r.suggestions.length, 0),
@@ -774,6 +790,7 @@ export async function analyzeForRole(role, forceRefresh = false) {
   }
 
   // Cache prüfen
+  await validateRegionalCache();
   const cached = analysisCache.get(normalizedRole);
   const now = Date.now();
   if (!forceRefresh && cached && (now - cached.timestamp) < analysisIntervalMs) {

@@ -1,3 +1,4 @@
+import {readRegionalContext} from "../regional_context.js";
 import {chatbotDatabaseRegistry} from "../database_registry.js";
 /**
  * Wetterdaten für die KI (Chat, Lagefragen, Lageanalyse, optional Simulation).
@@ -145,10 +146,10 @@ export async function readWeatherPolicy(){
 async function policyAllows(purpose,readPolicy){
   try{const p=await readPolicy();return p?.enabled===true&&(purpose!=="situation"||p.situation===true)&&(purpose!=="simulation"||p.simulation===true);}catch{return false;}
 }
-export async function getWeatherContext({ query = "", purpose = "chat", maxChars = 2500, force = false, readPolicy=readWeatherPolicy } = {}) {
+export async function getWeatherContext({ query = "", purpose = "chat", maxChars = 2500, force = false, readPolicy=readWeatherPolicy, readSummary=async ()=>(await readRegionalContext())?.weather } = {}) {
   if (!force && purpose === "chat" && !isWeatherQuestion(query)) return "";
   if(!await policyAllows(purpose,readPolicy))return "";
-  const s = await loadWeatherSummary();
+  const s = await readSummary();
   if (!s) {
     return purpose === "chat"
       ? "WETTER: Keine aktuellen Wetterdaten verfügbar (Wetterdienst nicht eingerichtet oder nicht erreichbar). Keine Wetterwerte erfinden; auf den amtlichen Wetterdienst verweisen (Österreich: GeoSphere Austria, warnungen.zamg.at)."
@@ -180,9 +181,9 @@ export async function getWeatherContext({ query = "", purpose = "chat", maxChars
 }
 
 /** Kurzfassung für die Lageanalyse: nur Warnungen und Hinweise (Schwellwerte überschritten). */
-export async function getWeatherBrief({ purpose = "situation", maxChars = 900, readPolicy=readWeatherPolicy } = {}) {
+export async function getWeatherBrief({ purpose = "situation", maxChars = 900, readPolicy=readWeatherPolicy, readSummary=async ()=>(await readRegionalContext())?.weather } = {}) {
   if(!await policyAllows(purpose,readPolicy))return "";
-  const s = await loadWeatherSummary();
+  const s = await readSummary();
   if (!s) return "";
   const ai = s.ai || {};
   if (ai.enabled === false) return "";
@@ -191,7 +192,7 @@ export async function getWeatherBrief({ purpose = "situation", maxChars = 900, r
   const age = hoursSince(s.generatedAt);
   const lines = [`WETTER (${s.attribution || "GeoSphere Austria"}${age > STALE_HOURS ? `, ACHTUNG Stand vor ${Number.isFinite(age) ? Math.round(age) : "?"} h` : ""}):`];
   if (s.hints?.length) for (const h of s.hints) lines.push(`- ${h}`);
-  else lines.push("- keine Warnungen, keine Schwellwerte überschritten");
+  else lines.push("- keine Warnungen oder Schwellwertüberschreitungen in verfügbaren Daten; fehlende Werte sind keine Entwarnung");
   const a = s.area || {};
   lines.push(`- Gebiet: Niederschlag 24 h max ${v(a.precip24h?.max, "mm")}, nächste 48 h max ${v(a.precip48h?.max, "mm")}, Böen 48 h max ${v(a.gust48h?.max, "km/h")}, Temperatur ${v(a.temp?.mean, "°C")}`);
   const out = lines.join("\n");

@@ -32,7 +32,7 @@ beforeAll(async () => {
   process.env.WEATHER_AI_FILE = path.join(dir, "weather_ai.json");
   const actual=await import("../server/weather/weather_context.js");
   const readPolicy=async()=>({enabled:true,situation:true,simulation:true});
-  mod={...actual,getWeatherContext:opts=>actual.getWeatherContext({readPolicy,...opts}),getWeatherBrief:opts=>actual.getWeatherBrief({readPolicy,...opts})};
+  mod={...actual,getWeatherContext:opts=>actual.getWeatherContext({readPolicy,readSummary:()=>actual.loadWeatherSummary(),...opts}),getWeatherBrief:opts=>actual.getWeatherBrief({readPolicy,readSummary:()=>actual.loadWeatherSummary(),...opts})};
 });
 afterAll(async () => {
   delete process.env.WEATHER_AI_FILE;

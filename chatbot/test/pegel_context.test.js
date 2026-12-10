@@ -30,7 +30,8 @@ async function write(s) {
 beforeAll(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), "pegel-ai-"));
   process.env.PEGEL_AI_FILE = path.join(dir, "pegel_ai.json");
-  mod = await import("../server/pegel/pegel_context.js");
+  const actual = await import("../server/pegel/pegel_context.js");
+  mod={...actual,getPegelContext:opts=>actual.getPegelContext({readSummary:()=>actual.loadPegelSummary(),...opts}),getPegelBrief:opts=>actual.getPegelBrief({readSummary:()=>actual.loadPegelSummary(),...opts})};
 });
 afterAll(async () => {
   delete process.env.PEGEL_AI_FILE;

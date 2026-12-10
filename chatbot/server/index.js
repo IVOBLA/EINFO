@@ -2391,7 +2391,7 @@ app.post("/api/feedback/learned-context", async (req, res) => {
 // Status der Situationsanalyse (inkl. Timer-Info für nächste Analyse)
 app.get("/api/situation/status", (req, res) => {
   try {
-    const status = getAnalysisStatus();
+    const status = await getAnalysisStatus();
     const timerStatus = getAnalysisTimerStatus();
     res.json({ ok: true, ...status, timer: timerStatus });
   } catch (err) {
@@ -2423,7 +2423,7 @@ app.get("/api/situation/analysis", async (req, res) => {
 
     // Bei cacheOnly=true nur gecachte Daten zurückgeben (keine neue Analyse)
     if (cacheOnly === "true" && forceRefresh !== "true") {
-      const cached = getCachedAnalysisForRole(role);
+      const cached = await getCachedAnalysisForRole(role);
       const timerStatus = getAnalysisTimerStatus();
       // Füge auch den Status hinzu ob gerade eine Analyse läuft + Timer-Info
       return res.json({

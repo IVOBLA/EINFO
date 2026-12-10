@@ -1,3 +1,4 @@
+import {readAiRegionalContext} from "../services/aiRegionalContext.mjs";
 import express from "express";
 import {createOperationalChatbot} from "../services/operationalChatbot.mjs";
 import {createOperationalFetcher} from "../services/operationalFetcher.mjs";
@@ -20,6 +21,7 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
   const worker=(req,res,next)=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)?
     next():res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   const chatbot=createOperationalChatbot({domain,getOnlineRoles});
+  router.get("/internal/chatbot-regional-context",worker,operationalRead(domain,(_read,state,req)=>readAiRegionalContext(state,{scopeOnly:req.query.scopeOnly==="true"}),{allowEmpty:true}));
   router.get("/internal/chatbot-snapshot",worker,operationalRead(domain,chatbot.read));
   router.post("/internal/chatbot-scenario",worker,async(req,res)=>{
     const scope=expectedScope(req);

@@ -1,0 +1,37 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {resolveAiBbox,inAiBbox} from "../services/aiGeographicScope.mjs";
+import {scopeWeatherState} from "../services/weather/weatherAiScope.js";
+import {buildSummary} from "../services/weather/weatherSummary.js";
+const bbox=[13,46,14,47],fallback=[12,45,15,48];
+test("Einsatz-BBox hat Vorrang, ungültige BBox fällt zurück, beide ungültig sperrt",()=>{
+  assert.deepEqual(resolveAiBbox(bbox,fallback),bbox);
+  for(const invalid of [null,[],[14,46,13,47],[13,46,14,91],["13",46,14,47]]) assert.deepEqual(resolveAiBbox(invalid,fallback),fallback);
+  assert.equal(resolveAiBbox(null,null),null);
+  assert.equal(inAiBbox({lat:null,lon:13.4},bbox),false);
+  assert.equal(inAiBbox({lat:46,lon:13},bbox),true);
+});
+test("Wetter-Raster, Stationsalter, Warnungen und Einzugsgebiete werden vor Aggregation gefiltert",()=>{
+  const inner={lat:46.5,lon:13.5},outer={lat:48,lon:15};
+  const now=new Date("2026-12-10T12:00Z");
+  const w={id:"warn",typeName:"Regen",level:1,levelName:"gelb",start:"2026-12-10T11:00Z",end:"2026-12-10T15:00Z"};
+  const state={grid:{points:[outer,inner],dLat:0.1,dLon:0.1,spacingKm:1},
+    warnings:{byGemeinde:{a:{...outer,name:"EXTERN",warnings:[{...w,id:"outside"}]},b:{...inner,name:"INTERN",warnings:[w]},c:{name:"UNBEKANNT",warnings:[w]}}},
+    measured:{values:[{precip24h:999,temp:99},{precip24h:10,temp:5}]},
+    forecast:{values:[{precip48h:999},{precip48h:20}],blocks:[{precipMax:999}],pointBlocks:[{from:now.toISOString(),to:"2026-12-10T18:00Z",points:[{precip:999,gust:999},{precip:20,gust:30}]}]},
+    nowcast:{values:[{precip3h:999},{precip3h:3}]},waters:[{name:"Wasser",areaKm2:2,indices:[0,1]}],
+    stations:{items:[{...outer,name:"EXTERN",time:"2026-12-10T12:00Z"},{...inner,name:"INTERN",time:"2026-12-10T11:45Z"}]},
+    incidents:[{...outer,title:"EXTERN"},{...inner,title:"INTERN"}]};
+  const scoped=scopeWeatherState(state,bbox);
+  const result=buildSummary(scoped,{area:{bbox},thresholds:{precip24hMm:50,precip3hMm:20,precip48hMm:50,gustKmh:80},ai:{},stations:{enabled:true}},now);
+  assert.equal(result.area.precip24h.mean,10);
+  assert.equal(result.area.precip24h.max,10);
+  assert.equal(result.waters[0].precip24h,10);
+  assert.equal(result.blocks[0].precipMax,20);
+  assert.equal(result.sources.stations.ageMinutes,15);
+  assert.equal(result.warnings.length,1);
+  assert.equal(result.incidents.length,1);
+  assert.doesNotMatch(result.text,/EXTERN|UNBEKANNT|999/);
+  assert.equal(state.grid.points.length,2);
+  assert.equal(state.forecast.blocks[0].precipMax,999);
+});

@@ -1,3 +1,4 @@
+import {readRegionalContext} from "../regional_context.js";
 /**
  * Pegeldaten für die KI (Chat, Lageanalyse, optional Simulation).
  *
@@ -115,10 +116,10 @@ function allowed(s, purpose) {
  * Pegel-Kontext als Text für das Sprachmodell.
  *   query, purpose ("chat" | "situation" | "simulation"), maxChars, force (auch ohne Pegel-Frage)
  */
-export async function getPegelContext({ query = "", purpose = "chat", maxChars = 2000, force = false, readPolicy = readPegelPolicy } = {}) {
+export async function getPegelContext({ query = "", purpose = "chat", maxChars = 2000, force = false, readPolicy = readPegelPolicy, readSummary=async ()=>(await readRegionalContext())?.pegel } = {}) {
   if (!force && purpose === "chat" && !isPegelQuestion(query)) return "";
   if(!await currentPolicyAllows(purpose,readPolicy))return "";
-  const s = await loadPegelSummary();
+  const s = await readSummary();
   if (!s) {
     return purpose === "chat"
       ? "PEGEL: Keine aktuellen Pegeldaten verfügbar (Pegel-Dienst nicht eingerichtet oder nicht erreichbar). Keine Werte erfinden; auf den zuständigen Hydrographischen Dienst (Kärnten: hydrographie.ktn.gv.at) verweisen."
@@ -138,16 +139,16 @@ export async function getPegelContext({ query = "", purpose = "chat", maxChars =
 }
 
 /** Kurzfassung für Lageanalyse/Simulation: nur Hinweise (erhöhte Wasserführung, stark steigend). */
-export async function getPegelBrief({ purpose = "situation", maxChars = 700, readPolicy = readPegelPolicy } = {}) {
+export async function getPegelBrief({ purpose = "situation", maxChars = 700, readPolicy = readPegelPolicy, readSummary=async ()=>(await readRegionalContext())?.pegel } = {}) {
   if(!await currentPolicyAllows(purpose,readPolicy))return "";
-  const s = await loadPegelSummary();
+  const s = await readSummary();
   if (!s || !allowed(s, purpose)) return "";
   const age = dataAgeHours(s);
   const stale = age > STALE_HOURS;
   const lines = [`PEGEL (${s.attribution || "Pegeldaten"}${stale ? `, ACHTUNG neueste Messung vor ${Number.isFinite(age) ? Math.round(age) : "?"} h` : ""}):`];
   if (s.hints?.length) for (const h of s.hints) lines.push(`- ${h}`);
-  else if (stale) lines.push("- keine aktuellen Messwerte – Lage an den Gewässern derzeit nicht beurteilbar");
-  else lines.push(`- ${(s.gauges || []).length} Pegel im Gebiet, keine erhöhte Wasserführung, kein starker Anstieg`);
+  else if (stale || !s.gauges?.length || !s.gauges.some(g=>Number.isFinite(g.level)||Number.isFinite(g.flow))) lines.push("- keine aktuellen Messwerte – Lage an den Gewässern derzeit nicht beurteilbar");
+  else lines.push(`- ${(s.gauges || []).length} Pegel im Gebiet, keine erhöhte Wasserführung oder starker Anstieg in verfügbaren Daten; fehlende Werte sind keine Entwarnung`);
   const old = (s.gauges || []).filter((g) => hoursSince(g.time) > STALE_HOURS);
   if (!stale && old.length) lines.push(`- veraltete Messungen (> ${STALE_HOURS} h): ${old.map((g) => g.name).join(", ")}`);
   lines.push("- gemessene Werte, keine Abflussprognose");

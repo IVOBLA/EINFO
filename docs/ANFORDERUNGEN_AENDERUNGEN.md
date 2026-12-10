@@ -416,3 +416,12 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Geschäftsbuch/Meldestelle, Aufgaben, Szenariodaten, ETB und Vorschläge sind stabsunabhängig verfügbar; Rechte unverändert. Nach Deaktivierung gelten die regulären Sperren sofort.
 - Dauerhaft sichtbarer Hinweis DEMOMODUS AKTIV; Umschaltung im Core atomar auditiert, zusätzlich technisches Config-Audit. ETB erzeugt keine rückwirkenden Einträge für inaktive Zeiträume vor Aktivierung.
 - 10.12.2026: Ist der Demomodus aktiv, öffnet sich nach dem Anmelden ein modales Fenster zur Auswahl der vorhandenen Schulungsvideos (Quelle `docs/video-hilfe/videos` einschließlich `meldewege`), jeweils mit kleiner Vorschau. Wer kein Video sehen möchte, schließt das Fenster einfach. Einmal je Anmeldung und Browser-Tab, nicht auf der Statusseite.
+
+### 10.12.2026 – Geografischer KI-Analysebereich (AP1)
+- Der Hauptserver ermittelt für automatische KI-Lageanalysen und Handlungsvorschläge
+  einen gemeinsamen Bereich: gültige Einsatz-BBox, ersatzweise konfiguriertes Wetterrechteck.
+  Fehlen beide, werden keine Wetter- oder Pegelwerte übergeben.
+- Der interne, authentifizierte Worker-Endpunkt berechnet Wetter- und Pegelzusammenfassungen
+  nach räumlicher Filterung; keine ungefilterten Datei-Zusammenfassungen im LLM.
+  Kartenansicht und reguläre Datenabrufe bleiben unabhängig. Fehlende Daten sind keine Entwarnung.
+- Änderung des Analysebereichs macht alte Lageanalyse-Caches ungültig.
