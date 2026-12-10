@@ -606,8 +606,13 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await expect(page.getByRole("button",{name:"Speichern",exact:true})).toBeEnabled();
       await fill(page.locator('input[name="m_massnahme_0"]'),title);
       await fill(page.locator('input[name="m_verantwortlich_0"]'),"S4");
-      await click(page.getByTitle("Aufgabe anlegen").first());
-      await expect(page.getByText(/Aufgabe für S4 (angelegt|existiert bereits)/)).toBeVisible();
+      // The toast can disappear during the deliberate tutorial pause.
+      // Verify the actual task-creation response, then the persistent S4 card below.
+      const [created] = await Promise.all([
+        page.waitForResponse(r => r.url().endsWith("/api/aufgaben/ensure") && r.request().method() === "POST"),
+        click(page.getByTitle("Aufgabe anlegen").first()),
+      ]);
+      expect(created.ok(), await created.text()).toBe(true);
     });
     await step("S4 findet die zugewiesene Materialanforderung im eigenen Aufgabenboard. Die Karte ist mit der Meldung verbunden. Wie Sie den Auftrag bearbeiten, abschließen und eine Rückmeldung vorbereiten, zeigt Kapitel acht.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"S4");
