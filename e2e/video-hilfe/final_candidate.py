@@ -56,7 +56,7 @@ def voice(text,model,folder):
             raw=folder/f'raw-{i}.wav'; normalized=folder/f'normalized-{i}.wav'
             spoken=re.sub(r'\bSKKM\b','S K K M',sentence)
             spoken=re.sub(r'\bLtStb\b','Leiter der Stabsarbeit',spoken,flags=re.I)
-            run('piper','--model',str(model),'--length_scale',str(LENGTH_SCALE),'--output_file',str(raw),input=(spoken+'\n').encode())
+            run('piper','--model',str(model),'--length-scale',str(LENGTH_SCALE),'--output-file',str(raw),input=(spoken+'\n').encode())
             run('ffmpeg','-v','error','-y','-i',str(raw),'-ar',str(RATE),'-ac','1',str(normalized))
             with wave.open(str(normalized),'rb') as clip:
                 start=count/RATE;n=clip.getnframes();audio.writeframes(clip.readframes(n));count+=n
