@@ -755,10 +755,12 @@ test("13 – Dateiablage",async({browser},ti)=>{
       const chooser=page.waitForEvent("filechooser");
       await click(page.getByRole("menu").getByRole("button",{name:/Dateien hochladen/}));
       await (await chooser).setFiles({name:"Lageplan_Bachgasse.pdf",mimeType:"application/pdf",buffer:Buffer.from("%PDF-1.4\n%Lageplan Bachgasse\n")});
-      await expect(page.getByText("Lageplan_Bachgasse.pdf",{exact:true})).toBeVisible({timeout:15000});
+      // Dateiname steht in einer Tabellenzeile (Symbol + Name) – Zeile prüfen.
+      await expect(page.locator("tr").filter({hasText:"Lageplan_Bachgasse.pdf"}).first()).toBeVisible({timeout:15000});
     });
     await step("Klicken Sie auf die Datei, um sie auszuwählen. Die Befehlsleiste bietet dann Öffnen, Herunterladen, als E-Mail-Anhang versenden, Umbenennen, Freigabe und Löschen. Nicht erlaubte Aktionen sind ausgegraut.",async()=>{
-      await click(page.getByText("Lageplan_Bachgasse.pdf",{exact:true}));
+      const row=page.locator("tr").filter({hasText:"Lageplan_Bachgasse.pdf"}).first();
+      await click(row); await expect(row).toHaveAttribute("aria-selected","true");
       await page.getByTitle("Als E-Mail-Anhang versenden").hover();
     });
     await step("Mit der Suche finden Sie Dokumente im aktuellen Ordner. Aktualisieren lädt den Inhalt neu.",async()=>{
