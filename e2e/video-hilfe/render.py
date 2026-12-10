@@ -61,6 +61,8 @@ def render(source, dest, chapter):
     assert any(s["codec_type"] == "audio" for s in streams), chapter
     assert any(s["codec_type"] == "subtitle" for s in streams), chapter
     (dest / (chapter + ".vtt")).write_bytes(vtt.read_bytes())
+    audit = [{k: c.get(k) for k in ("start", "end", "sceneEnd", "text", "startUrl", "endUrl", "startRole", "endRole")} for c in cues]
+    (dest / (chapter + ".scenes.json")).write_text(json.dumps(audit, ensure_ascii=False, indent=2))
     print(f"{chapter}: {duration:.1f} Sekunden mit deutscher Tonspur und Untertiteln", flush=True)
 
 if __name__ == "__main__":
