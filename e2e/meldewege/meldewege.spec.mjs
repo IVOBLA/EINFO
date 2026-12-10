@@ -34,7 +34,7 @@ let cues=[],folder;
 async function step(s,speech,action){
  if(cues.length===0) speech += ' Der ÖBFV-Behelf E-31 beschreibt die geordnete Erfassung, Weiterleitung und Dokumentation von Meldungen. Im SKKM dienen diese Informationen der Lagefeststellung, Auftragserteilung und Kontrolle. Die konkrete Bedienung zeigt ESAS.';
  const dir=path.join(folder,String(cues.length).padStart(2,'0'));await fs.mkdir(dir,{recursive:true});
- const page=s.page;const startUrl=page.url();let i=0;const cdp=await s.context.newCDPSession(page);const pending=[];
+ const page=s.page;await page.evaluate(()=>document.getElementById('recording-title-tooltip')?.remove());const startUrl=page.url();let i=0;const cdp=await s.context.newCDPSession(page);const pending=[];
  const frameTimes=[];const start=performance.now();
  cdp.on('Page.screencastFrame',e=>{
   const idx=i++;
@@ -83,7 +83,9 @@ async function captureTooltip(locator,expected){
   Object.assign(box.style,{position:'fixed',left:'50%',bottom:'52px',transform:'translateX(-50%)',zIndex:'2147483645',maxWidth:'760px',whiteSpace:'pre-wrap',padding:'12px 18px',background:'#fff',color:'#172033',border:'2px solid #53677d',borderRadius:'4px',font:'18px sans-serif',pointerEvents:'none'});
   document.body.append(box);
  });
- try{await wait(5000)}finally{await locator.page().evaluate(()=>document.getElementById('recording-title-tooltip')?.remove())}
+ // Keep the callout in the final still so it remains visible throughout narration.
+ // step() removes it before the next scene starts.
+ await wait(5000)
 }
 async function overview(s,n,phase){
  const p=s.page;

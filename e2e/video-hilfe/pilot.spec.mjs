@@ -50,6 +50,9 @@ const SKKM_CONTEXT = {
   "15-stabsuebung": "Das SKKM-Führungsverfahren beginnt mit dem Auftrag und umfasst Lagefeststellung, Beurteilung, Entschluss, Auftragserteilung und Kontrolle. Die folgende Übung zeigt ausgewählte digitale Hilfsmittel dieses Regelkreises."
 };
 
+const authenticatedRoles = new WeakMap();
+const recordedRole = api => authenticatedRoles.get(api) || "NICHT_ANGEMELDET";
+
 async function record(browser, testInfo, id, action) {
   const dir = testInfo.outputPath(id);
   await fs.mkdir(dir, { recursive: true });
@@ -85,6 +88,7 @@ async function record(browser, testInfo, id, action) {
     }, true);
   }, {chapter: id.slice(0, 2), version: (process.env.GITHUB_SHA || "Teststand").slice(0, 12)});
   const page = await context.newPage();
+  const api = context.request;
   const video = page.video();
   const started = performance.now();
   const cues = [];
@@ -99,7 +103,7 @@ async function record(browser, testInfo, id, action) {
     // the action shortly before it happens. Keep the result visible until the narration and reading pause finish.
     const first = cues.length === 0;
     const startUrl = page.url();
-    const startRole = await page.getByLabel("Rolle auswaehlen").inputValue({timeout:500}).catch(() => null);
+    const startRole = recordedRole(api);
     if (first) await fn();
     const start = performance.now() - started;
     if (!first) {
@@ -107,11 +111,11 @@ async function record(browser, testInfo, id, action) {
       await fn();
     }
     await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
-    const endRole = await page.getByLabel("Rolle auswaehlen").inputValue({timeout:500}).catch(() => null);
+    const endRole = recordedRole(api);
     cues.push({ start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole });
   };
   try {
-    await action(page, context.request, step);
+    await action(page, api, step);
     success = true;
   } finally {
     await context.request.post("/api/user/logout").catch(() => {});
@@ -132,6 +136,7 @@ async function loginAs(api, role) {
   const account = user(role);
   const login = await api.post("/api/user/login", {data: {username:account.username,password:account.password}});
   expect(login.ok(), await login.text()).toBe(true);
+  authenticatedRoles.set(api, role);
 }
 async function click(locator) {
   await locator.scrollIntoViewIfNeeded();
@@ -175,6 +180,7 @@ test("01 – Anmeldung und Navigation", async ({ browser }, testInfo) => {
       await click(page.getByRole("button", { name: "Login", exact: true }));
       await expect(page.getByRole("heading", { name: "Aufgaben" })).toBeVisible();
       await expect(page.getByLabel("Rolle auswaehlen")).toHaveValue("S4");
+      authenticatedRoles.set(api, "S4");
     });
     await step("Rechts unten führt M zur Meldestelle. Sichtbare Funktionen hängen von den Rollenrechten ab.", async () => {
       await click(page.getByRole("button", { name: "Zur Meldestelle" }));
@@ -189,9 +195,7 @@ test("01 – Anmeldung und Navigation", async ({ browser }, testInfo) => {
 
 test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
   await record(browser, testInfo, "05-meldestelle", async (page, api, step) => {
-    const account = user("MS");
-    const login = await api.post("/api/user/login", { data: { username: account.username, password: account.password } });
-    expect(login.ok()).toBe(true);
+    await loginAs(api,"MS");
     await step("Übung: Die Meldestelle erfasst eine eingehende Information. Eine eingehende Meldung kommt von außerhalb des Stabes. Die Meldestelle dokumentiert sie, damit die zuständigen Sachgebiete dieselbe Information erhalten und der Vorgang nachvollziehbar bleibt.", async () => {
       await page.goto("/#/protokoll");
       await expect(page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeEnabled();
