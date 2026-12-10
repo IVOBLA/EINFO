@@ -1,8 +1,12 @@
 import unittest
 from unittest.mock import patch
-from final_candidate import visual_limit,shorten_repetition
+from final_candidate import visual_limit,shorten_repetition,animation_length
 
 class PacingTest(unittest.TestCase):
+    def test_paper_animation_is_not_cut_before_handoff(self):
+        self.assertEqual(animation_length(18,10,'Papiermeldung',{'animationKind':'paper'}),15.4)
+    def test_digital_animation_protects_speech(self):
+        self.assertEqual(animation_length(18,11,'Digital',{'animationKind':'digital'}),11.65)
     def test_exact_capture_end(self):
         self.assertAlmostEqual(visual_limit('source',20,30,10,{'captureActionEndMs':15000}),15.9)
     def test_speech_must_finish(self):

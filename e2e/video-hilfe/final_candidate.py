@@ -196,12 +196,22 @@ def shorten_repetition(stem,text):
     text=text.replace(' Sie müssen diese nicht selbst eingeben. Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text muss dort mit der neuen Nummer erscheinen.','')
     return text
 
+def animation_length(length,spoken,text,meta):
+    animation_kind=meta.get('animationKind')
+    if animation_kind in ('digital','mail'):
+        minimum=8.5
+    elif animation_kind=='paper' and not text.startswith('Zur Kontrolle:'):
+        minimum=15.4
+    elif text.startswith('Zur Kontrolle:'):
+        minimum=7
+    else:
+        return length
+    return min(length,max(minimum,spoken+0.65))
+
 def encode(source,start,length,text,kind,model,folder,meta=None):
     folder.mkdir(); audio,caps,spoken=voice(text,model,folder)
     if kind=='original':length=visual_limit(source,start,length,spoken,meta or {})
-    animation_speed=1
-    if kind=='animation' and text.startswith('Zur Kontrolle:'):
-        animation_speed=min(1,max(7,spoken+0.65)/length)
+    animation_speed=animation_length(length,spoken,text,meta or {})/length if kind=='animation' else 1
     visual_length=length*animation_speed
     total=math.ceil(max(visual_length,spoken+0.65)*FPS)/FPS
     roles=role_spans(meta or {},start,total) if kind=='original' else [(0,total,meta['animationRoles'])] if meta and meta.get('animationRoles') else []
@@ -246,7 +256,7 @@ def ordered_scenes(stem,spec,originals,intro,closing):
         scenes=originals+[last]
     # Animation actors are explicitly identified; not a claim about a logged-in user.
     names=' → '.join(role_name(r) for r in spec[:2])
-    return [(src,start,length,text,{**meta,'animationRoles':('Leiter des Stabes → S2 – Lage → Meldestelle' if stem.endswith('-papier') and src==closing else names)} if kind=='animation' else meta,kind)
+    return [(src,start,length,text,{**meta,'animationKind':spec[2],'animationRoles':('Leiter des Stabes → S2 – Lage → Meldestelle' if stem.endswith('-papier') and src==closing else names)} if kind=='animation' else meta,kind)
             for src,start,length,text,meta,kind in scenes]
 
 def candidate(source,dest,model):
