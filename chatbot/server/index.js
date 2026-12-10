@@ -2390,7 +2390,7 @@ app.post("/api/feedback/learned-context", async (req, res) => {
 // ============================================================
 
 // Status der Situationsanalyse (inkl. Timer-Info für nächste Analyse)
-app.get("/api/situation/status", (req, res) => {
+app.get("/api/situation/status", async (req, res) => {
   try {
     const status = await getAnalysisStatus();
     const timerStatus = getAnalysisTimerStatus();
