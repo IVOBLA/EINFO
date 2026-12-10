@@ -43,7 +43,7 @@ async function step(s,speech,action){
   cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})
  });
  await cdp.send('Page.startScreencast',{format:'jpeg',quality:92,maxWidth:VIEWPORT.width,maxHeight:VIEWPORT.height,everyNthFrame:1});
- try{await wait(cues.length===0?BEFORE_ACTION_MS:Math.max(BEFORE_ACTION_MS,Math.ceil(speech.trim().split(/\s+/).length/SPEECH_WPM*60000)));await action();await wait(AFTER_ACTION_MS)}
+ try{await wait(BEFORE_ACTION_MS);await action();await wait(AFTER_ACTION_MS)}
  finally{await cdp.send('Page.stopScreencast').catch(()=>{});await Promise.all(pending);await cdp.detach().catch(()=>{})}
  frameTimes.push(Math.round(performance.now()-start));
  await page.screenshot({path:path.join(dir,String(i++).padStart(5,'0')+'.jpg'),type:'jpeg',quality:95});
@@ -67,32 +67,44 @@ async function create(s,isOut,tag){
 async function single(s,n){await open(s,n);const p=s.page;
  await step(s,'Eine berechtigte Stabsstelle kann den gespeicherten Eintrag mit Drucken, eine Kopie, als Papierformular für den Leiter ausgeben. Das ist noch kein Abschluss. Das ausgedruckte Formular dient dem Leiter zur manuellen Abzeichnung. Die tatsächliche Abzeichnung ist Voraussetzung für den entsprechenden manuellen Bestätigungsweg.',async()=>{const print=byText(p,'Drucken (1 Kopie)');await expect(print).toBeEnabled();await print.hover();await wait(800);const printed=p.waitForResponse(r=>r.url().endsWith('/print-single')&&r.request().method()==='POST');await print.click();const r=await printed;expect(r.ok(),await r.text()).toBe(true);await wait(1000)});await p.goto('/#/protokoll')
 }
-async function digital(s,n,isOut){await open(s,n);const p=s.page;
- await step(s,isOut?'Der Leiter öffnet denselben Meldungsausgang. Er prüft Inhalt, Empfänger und gegebenenfalls Maßnahmen.':'Der Leiter öffnet denselben Eingang, prüft die Meldung und ergänzt bei Bedarf Maßnahmen.',async()=>{await expect(byText(p,'Speichern')).toBeEnabled({timeout:15000});await p.locator('input[name="m_massnahme_0"]').scrollIntoViewIfNeeded();await fill(p.locator('input[name="m_massnahme_0"]'),'Rückmeldung zum Material prüfen')});
+async function digital(s,n,isOut,withMeasure){await open(s,n);const p=s.page;
+ await step(s,'Der Leiter prüft Inhalt und Empfänger und markiert die Meldung als Priorität. '+(withMeasure?'Er ergänzt eine noch offene Maßnahme.':'In diesem Beispiel ist keine weitere Maßnahme erforderlich.'),async()=>{await expect(byText(p,'Speichern')).toBeEnabled({timeout:15000});await check(p.locator('input[name="prioritaet"]'));if(withMeasure){await p.locator('input[name="m_massnahme_0"]').scrollIntoViewIfNeeded();await fill(p.locator('input[name="m_massnahme_0"]'),'Rückmeldung zum Material prüfen')}});
  await step(s,'Am Formularende wählt der berechtigte Leiter bestätigt und speichert. ESAS hält Rolle, Benutzer und Zeit fest. S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind.',async()=>{const cb=p.getByLabel('bestätigt:');await expect(cb).toBeEnabled({timeout:15000});await check(cb);await wait(450);await expect(cb).toBeChecked();const put=p.waitForResponse(r=>/\/api\/protocol\/\d+$/.test(r.url())&&r.request().method()==='PUT');await click(byText(p,'Speichern'));const r=await put;if(!r.ok())throw Error('confirm '+r.status());await expect(p).toHaveURL(/#\/protokoll\/?$/);const x=await entry(s,n);if(!x.otherRecipientConfirmation?.confirmed)throw Error('not confirmed')});
 }
 function overviewRow(p,n){
  return p.locator('tbody tr').filter({has:p.locator('td:nth-child(2)').getByText(new RegExp('^'+String(n)+'(?:/.*)?$'))});
 }
+// Browser-native title tooltips are not included in CDP page screencasts.
+// Mirror the actual title verbatim in a recording-only callout, without changing application code.
+async function captureTooltip(locator,expected){
+ await locator.hover();await expect(locator).toHaveAttribute('title',expected);
+ await locator.evaluate(el=>{
+  const box=document.createElement('div');box.id='recording-title-tooltip';box.textContent=el.title;
+  Object.assign(box.style,{position:'fixed',left:'50%',bottom:'52px',transform:'translateX(-50%)',zIndex:'2147483645',maxWidth:'760px',whiteSpace:'pre-wrap',padding:'12px 18px',background:'#fff',color:'#172033',border:'2px solid #53677d',borderRadius:'4px',font:'18px sans-serif',pointerEvents:'none'});
+  document.body.append(box);
+ });
+ try{await wait(5000)}finally{await locator.page().evaluate(()=>document.getElementById('recording-title-tooltip')?.remove())}
+}
 async function overview(s,n,phase){
  const p=s.page;
  await p.goto('/#/protokoll');
  await expect(byText(p,'Alle')).toBeVisible({timeout:15000});
- if(phase==='done')await click(byText(p,'Alle'));
+ if(phase==='done'){await click(byText(p,'Offen'));await expect(overviewRow(p,n)).toHaveCount(0);await step(s,'Im Filter Offen fehlen erledigte Meldungen. Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen.',async()=>{await click(byText(p,'Alle'));await expect(overviewRow(p,n)).toBeVisible()});}
  const row=overviewRow(p,n);
  await expect(row).toBeVisible({timeout:15000});
  const nr=row.locator('td').nth(1).locator('span');
  const status=await nr.getAttribute('title')||'';
  const classes=await row.getAttribute('class')||'';
  const highlighted=classes.includes('bg-yellow-50')||classes.includes('bg-red-50');
- if(phase==='new'||phase==='changed-digital')await expect(row).toHaveClass(/bg-(yellow|red)-50/);
+ if(phase==='new')await expect(row).toHaveClass(/bg-yellow-50/);
+ if(phase==='changed-digital')await expect(row).toHaveClass(/bg-red-50/);
  const priority=classes.includes('bg-red-50');
  const colour=priority?'hellrot bei Priorität':'gelb';
  const prefix=highlighted?'Diese Meldung ist '+colour+' hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.':'Diese Zeile ist derzeit nicht farbig hinterlegt. Eigene Änderungen werden normalerweise nicht gelb markiert.';
  const count=(await row.locator('td').nth(2).innerText()).trim();
  let explanation='Die Spalte Druck zeigt hier '+count+'; das ist die erfasste Anzahl der Ausdrucke und keine Empfangsbestätigung. Ein Druck ist nicht dasselbe wie eine fachliche Bestätigung oder das Erledigen durch die Meldestelle. ';
  if(status.includes('Bestätigung ausstehend'))explanation+='Die graue Darstellung bedeutet, dass eine erforderliche Bestätigung noch aussteht. ';
- if(status.includes('Bestätigt durch'))explanation+='Der Kreis um die Nummer kennzeichnet die digitale Bestätigung. Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. ';
+ if(status.includes('Bestätigt durch')){const color=status.includes('Offene Aufgaben')?'red':'emerald';await expect(nr).toHaveClass(new RegExp('border-'+color+'-500'));explanation+='Der '+(color==='red'?'rote':'grüne')+' Kreis um die Nummer kennzeichnet die digitale Bestätigung. Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. ';}
  if(status.includes('Offene Aufgaben'))explanation+='Rot an der Nummer weist auf offene Maßnahmen hin. ';
  if(/direkt kommuniziert/i.test(status))explanation+='Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. ';
  const star=row.getByTitle('Durch LtStb bestätigt',{exact:true});
@@ -100,10 +112,10 @@ async function overview(s,n,phase){
  if(await star.count())explanation+='Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. ';
  if(phase==='done'){await expect(done).toBeVisible();explanation+='Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. '; }
  await step(s,prefix+' Gelb steht für neue oder geänderte Meldungen, hellrot für eine noch nicht gesehene priorisierte Meldung. Beim Überfahren der Zeile zeigt die Kurzinfo den letzten Bearbeiter und bei verfügbaren Änderungen weitere Details.',async()=>{
-  await row.scrollIntoViewIfNeeded();await row.hover();await expect(row).toHaveAttribute('title',/Geändert|geändert/);await wait(2500);
+  await row.scrollIntoViewIfNeeded();await captureTooltip(row,/Geändert|geändert/);
  });
  await step(s,explanation+' Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen.',async()=>{
-  await nr.hover();await expect(nr).toHaveAttribute('title',/gedruckt/);await wait(2500);
+  await captureTooltip(nr,/gedruckt/);
  });
  if(phase==='new'){
   await step(s,'Öffnen Sie die Meldung durch Anklicken der Zeile. Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem Browser als gesehen gespeichert. Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie erneut auslösen.',async()=>{
@@ -127,7 +139,7 @@ async function run(label,creator,isOut,manual){folder=path.join(ROOT,label);awai
  try{n=await create(s,isOut,label.slice(0,2));if(isOut&&manual&&creator!=='MS')await single(s,n)}finally{await close(s)}
  const observer=await role('S4');try{await overview(observer,n,'new');
  if(manual&&creator==='MS'){let a=await role('S2');try{await single(a,n)}finally{await close(a)}}
- if(!manual){let a=await role('LTSTB');try{await digital(a,n,isOut)}finally{await close(a)}}
+ if(!manual){let a=await role('LTSTB');try{await digital(a,n,isOut,!label.startsWith('06-'))}finally{await close(a)}}
  await overview(observer,n,manual?'changed':'changed-digital');
  }finally{await close(observer)}
  let m=await role('MS');try{await finalize(m,n,isOut,manual);await overview(m,n,'done')}finally{await close(m)}
@@ -177,3 +189,4 @@ async function direct(){
 const variants=[['01-ms-eingang-papier','MS',false,true],['02-ms-eingang-digital','MS',false,false],['03-stabsstelle-ausgang-papier','S2',true,true],['04-stabsstelle-ausgang-digital','S2',true,false],['05-ms-ausgang-papier','MS',true,true],['06-ms-ausgang-digital','MS',true,false]];
 for(const v of variants)test('Meldeweg '+v[0],async({browser})=>{b=browser;await setup();await run(...v)});
 test('Meldeweg 07-stabspostfach-direkt-kommuniziert',async({browser})=>{b=browser;await setup();await direct()});
+
