@@ -17,7 +17,7 @@
     {"datei": "15-stabsuebung", "titel": "Durchgängige Stabsübung", "zustaendig": "Meldestelle, Leiter des Stabes, S2, S4", "lernziel": "Das Zusammenspiel der Funktionen von der Meldung über Auftrag und Lage bis zur Dokumentation nachvollziehen."}
   ],
   "meldewege": [
-    {"datei": "01-ms-eingang-papier", "titel": "Meldestelle – Eingang Papier", "zustaendig": "Meldestelle; Kontrolle durch den Leiter des Stabes", "lernziel": "Eingang erfassen, einmal drucken, dem Leiter vorlegen, seinen Vermerk einarbeiten und erst danach erledigen."},
+    {"datei": "01-ms-eingang-papier", "titel": "Meldestelle – Eingang Papier", "zustaendig": "Meldestelle; Kontrolle und Abzeichnung durch den Leiter des Stabes am Ausdruck", "lernziel": "Eingang erfassen, einmal drucken, dem Leiter vorlegen, seine Änderungen vom Ausdruck in ESAS einpflegen und erst danach erledigen."},
     {"datei": "02-ms-eingang-digital", "titel": "Meldestelle – Eingang digital", "zustaendig": "Meldestelle; digitale Kontrolle und Bestätigung durch den Leiter des Stabes", "lernziel": "Eingang erfassen, digitale Kontrolle durch den Leiter und Kennzeichnungen bis zum Abschluss verfolgen."},
     {"datei": "03-stabsstelle-ausgang-papier", "titel": "Stabsstelle – Ausgang Papier", "zustaendig": "Erstellende Stabsstelle (Beispiel S2); Abzeichnung durch den Leiter des Stabes", "lernziel": "Ausgang erfassen, drucken, abzeichnen lassen und den abgezeichneten Ausdruck an die Meldestelle übergeben."},
     {"datei": "04-stabsstelle-ausgang-digital", "titel": "Stabsstelle – Ausgang digital", "zustaendig": "Erstellende Stabsstelle (Beispiel S2); digitale Bestätigung durch den Leiter des Stabes", "lernziel": "Ausgang erfassen und die digitale Kontrolle und Bestätigung durch den Leiter nachvollziehen."},

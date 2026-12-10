@@ -248,14 +248,14 @@ def route_scenes(stem,originals,make):
     routes=ROUTES[stem];used=[];out=[]
     for scene in originals:
         out.append(scene)
-        name=(scene[4] or {}).get('after')
-        if not name:continue
-        if name not in routes:raise ValueError(f'Unbekannte Animation {name} in {stem}')
-        if name in used:raise ValueError(f'Animation {name} doppelt in {stem}')
-        used.append(name)
-        mode,carrier,_title,speech,roles=routes[name]
-        kind='paper' if mode in ('to_leader','back_to_desk','deliver_ms') else mode
-        out.append((make(name),0,ANIMATION_DURATION,speech,{'animationKind':kind,'animationMode':mode,'animationRoles':roles},'animation'))
+        names=(scene[4] or {}).get('after') or []
+        for name in ([names] if isinstance(names,str) else names):
+            if name not in routes:raise ValueError(f'Unbekannte Animation {name} in {stem}')
+            if name in used:raise ValueError(f'Animation {name} doppelt in {stem}')
+            used.append(name)
+            mode,carrier,_title,speech,roles=routes[name]
+            kind='paper' if mode in ('to_leader','back_to_desk','deliver_ms') else mode
+            out.append((make(name),0,ANIMATION_DURATION,speech,{'animationKind':kind,'animationMode':mode,'animationRoles':roles},'animation'))
     missing=[n for n in routes if n not in used]
     if missing:raise ValueError(f'Animation ohne Bedienbezug in {stem}: {missing}')
     return out

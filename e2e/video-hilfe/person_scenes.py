@@ -316,7 +316,7 @@ def frame(spec,t,review=False,header='ANIMIERTE SZENE'):
 ROUTES={
  '01-ms-eingang-papier':{
   'handoff':('to_leader','Meldestelle','Eingang dem Leiter vorlegen','Die Meldestelle holt den Ausdruck vom Drucker. Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vor. Erst danach wird sie weiterbearbeitet.','Meldestelle → Leiter des Stabes'),
-  'return':('back_to_desk','Meldestelle','Ausdruck mit Vermerk zurücknehmen','Der Leiter des Stabes gibt den Ausdruck mit seinem handschriftlichen Vermerk zurück. Der Mitarbeiter der Meldestelle geht damit an seinen Arbeitsplatz und arbeitet den Vermerk in ESAS ein.','Leiter des Stabes → Meldestelle')},
+  'return':('back_to_desk','Meldestelle','Kontrolle am Ausdruck','Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftlich und zeichnet ab. Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück.','Leiter des Stabes → Meldestelle')},
  '02-ms-eingang-digital':{
   'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebiete sichtbar. Ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes')},
  '03-stabsstelle-ausgang-papier':{
@@ -373,11 +373,13 @@ def route_frame(mode,carrier,title,t):
               reach=.85*(1-ease(t,1.8,2.7))+ease(t,5.5,6.3)*(1-ease(t,6.7,7))+1.2*ease(t,12,14),paper=6.3<=t<14)
         stage='Ausdruck liegt bereit' if t<2.7 else 'Ausdruck abholen' if t<7 else 'Zum Leiter des Stabes gehen' if t<12 else 'Meldung zur Kontrolle vorlegen'
     elif mode=='back_to_desk':
-        x=stand+(seat-stand)*ease(t,3,13)
-        staff(d,lead,ground,'LtStb',t,seated=1,direction=-1,reach=1-ease(t,1,3),paper=t<1.5)
-        staff(d,x,ground,carrier,t*1.35,walking=3<t<13,seated=ease(t,13,14.5),direction=-1 if t<13 else 1,
-              reach=1 if t<3 else .8*ease(t,14.5,16),paper=1.5<=t<16)
-        stage='Ausdruck mit Vermerk übernehmen' if t<3 else 'Zurück zum Arbeitsplatz' if t<13 else 'Vermerk in ESAS einarbeiten'
+        # 0–4,5 s: Der Leiter prüft, schreibt und zeichnet am Ausdruck ab; danach Rückgabe und Rückweg.
+        x=stand+(seat-stand)*ease(t,5.5,13.5)
+        writing=t<4.5
+        staff(d,lead,ground,'LtStb',t,seated=1,direction=-1,reach=(.55+.25*math.sin(t*9)) if writing else 1.1*(1-ease(t,4.5,5.5)),paper=t<5)
+        staff(d,x,ground,carrier,t*1.35,walking=5.5<t<13.5,seated=ease(t,13.5,14.8),direction=-1 if t<13.5 else 1,
+              reach=ease(t,4.3,5) if t<5.5 else .8*ease(t,14.8,16),paper=5<=t<16)
+        stage='Leiter kontrolliert, ergänzt und zeichnet ab' if t<5 else 'Zurück zum Arbeitsplatz' if t<13.5 else 'Änderungen in ESAS einpflegen'
     elif mode=='deliver_ms':
         target=L['ms_handover'];x=stand+(target-stand)*ease(t,3,13)
         staff(d,lead,ground,'LtStb',t,seated=1,direction=-1,reach=1-ease(t,1,3),paper=t<1.5)

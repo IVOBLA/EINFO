@@ -16,7 +16,7 @@ Vorherige Version: Import `c5baa86` (Produktion `f9c51dc`). Neue Version: siehe 
 
 | Video | Bisher | Jetzt |
 |---|---|---|
-| 01 Meldestelle – Eingang Papier | S2 druckte und trug die Meldung zum Leiter; keine Kontrolle in ESAS | Meldestelle erfasst, druckt einmal, legt dem Leiter vor; Leiter kontrolliert Ergeht an in ESAS; Meldestelle arbeitet den handschriftlichen Vermerk ein; erst dann Erledigt |
+| 01 Meldestelle – Eingang Papier | S2 druckte und trug die Meldung zum Leiter; keine Kontrolle in ESAS | Meldestelle erfasst, druckt einmal, legt dem Leiter vor; Leiter kontrolliert, ergänzt und zeichnet am Ausdruck ab (nicht in ESAS); Meldestelle pflegt die Änderungen in ESAS ein; keine S4-Sequenz; erst dann Erledigt |
 | 02 Meldestelle – Eingang digital | Abschluss-Hinweis auf Ausgänge | eingangsspezifischer Abschluss (Verteilung der Kopien) |
 | 03 Stabsstelle – Ausgang Papier | Meldestelle als Vorauswahl genannt; Abschluss durch MS im selben Film | S2 erfasst, druckt, Leiter kontrolliert und zeichnet ab, S2 bringt den Ausdruck zur Meldestelle; Abschluss zeigt Film 05 |
 | 04 Stabsstelle – Ausgang digital | wie 03 | S2 erfasst, Leiter kontrolliert und bestätigt digital; Abschluss zeigt Film 06 |

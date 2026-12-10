@@ -90,7 +90,7 @@
   "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
  },
  "01-ms-eingang-papier": {
-  "fachlich": "Meldestelle erfasst den Eingang (LtStb, S2, S4), speichert, druckt einmal (1 Kopie), trägt den Ausdruck zum Leiter; Leiter kontrolliert Ergeht an in ESAS und ergänzt S3; Meldestelle nimmt den Ausdruck zurück, arbeitet den handschriftlichen Vermerk ein; S4 sieht die geänderte Meldung; erst dann Erledigt mit Verteilungsdruck. Druckspalte und Einzeldruck erklärt. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "fachlich": "Meldestelle erfasst den Eingang (LtStb, S2, S4), speichert, druckt einmal (1 Kopie) und trägt den Ausdruck zum Leiter; der Leiter kontrolliert, ergänzt und zeichnet am Ausdruck ab, ohne ESAS; der Mitarbeiter der Meldestelle bringt den Ausdruck zurück und pflegt die Änderungen ein (S3 unter Ergeht an, Vermerk im Feld Information); danach Erledigt mit Verteilungsdruck. Keine S4-Sequenz. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
   "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.",
   "status": "freigegeben",
   "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"

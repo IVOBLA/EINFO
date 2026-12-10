@@ -32,7 +32,7 @@ async function list(s){const r=await s.api.get('/api/protocol');if(!r.ok())throw
 async function entry(s,n){const r=await s.api.get('/api/protocol/'+n);if(!r.ok())throw Error('entry '+n+' '+r.status());return (await r.json()).item}
 let cues=[],folder,silent=false;
 // Nach der zuletzt aufgezeichneten Szene folgt im Schnitt die benannte Personenanimation (person_scenes.ROUTES).
-function after(name){if(silent)return;if(!cues.length)throw Error('Animation ohne vorherige Szene: '+name);cues.at(-1).after=name}
+function after(name){if(silent)return;if(!cues.length)throw Error('Animation ohne vorherige Szene: '+name);const c=cues.at(-1);c.after=[...(c.after?[].concat(c.after):[]),name]}
 // Vorbereitende Bedienung, die zu einem anderen Film gehört: echt ausgeführt, aber nicht aufgezeichnet.
 async function unrecorded(fn){silent=true;try{await fn()}finally{silent=false}}
 async function step(s,speech,action){
@@ -85,13 +85,14 @@ async function leaderControl(s,n,isOut){await open(s,n);const p=s.page;
  });
 }
 // Die Meldestelle arbeitet die handschriftliche Ergänzung des Leiters ein; der Einzeldruck sperrt das nicht.
-async function incorporate(s,n,speech){await open(s,n);const p=s.page;
+async function incorporate(s,n,speech,addRecipient=null){await open(s,n);const p=s.page;
  await step(s,speech,async()=>{
+  if(addRecipient)await check(p.locator('input[name="ergehtAn"][value="'+addRecipient+'"]'));
   const area=p.locator('textarea[name="information"]');const field=(await area.count())?area:p.locator('[contenteditable="true"]').first();
   const now=(await area.count())?await field.inputValue():(await field.innerText()).trim();
   await fill(field,now+' Rückmeldung an den Leiter bis 14:00 Uhr.');
   const put=p.waitForResponse(r=>/\/api\/protocol\/\d+$/.test(r.url())&&r.request().method()==='PUT');await click(byText(p,'Speichern'));const r=await put;if(!r.ok())throw Error('incorporate '+r.status()+' '+await r.text());
-  await expect(p).toHaveURL(/#\/protokoll\/?$/);const x=await entry(s,n);if(!String(x.information).includes('Rückmeldung an den Leiter bis 14:00 Uhr.'))throw Error('Ergänzung fehlt');
+  await expect(p).toHaveURL(/#\/protokoll\/?$/);const x=await entry(s,n);if(!String(x.information).includes('Rückmeldung an den Leiter bis 14:00 Uhr.'))throw Error('Ergänzung fehlt');if(addRecipient&&!x.ergehtAn?.includes(addRecipient))throw Error('Empfänger fehlt');
  });
 }
 async function msSees(s,n,speech){const p=s.page;await p.goto('/#/protokoll');const row=overviewRow(p,n);
@@ -176,11 +177,10 @@ async function finalize(s,n,isOut,manual,direct=false,afterCheck=null){await ope
 async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{recursive:true});cues=[];let n;
  const as=async(r,fn)=>{const x=await role(r);try{return await fn(x)}finally{await close(x)}};
  if(label==='01-ms-eingang-papier'){
-  await as('MS',async m=>{n=await create(m,false,'01');await single(m,n);after('handoff')});
-  await as('LTSTB',async l=>{await leaderControl(l,n,false);after('return')});
-  await as('MS',async m=>{await incorporate(m,n,'Zurück am Arbeitsplatz arbeitet die Meldestelle die handschriftliche Ergänzung des Leiters in das Feld Information ein und speichert. Das ist auch nach dem Einzeldruck möglich, solange die Meldung nicht erledigt ist.')});
-  await as('S4',async o=>{await overview(o,n,'changed')});
-  await as('MS',async m=>{await finalize(m,n,false,true);await overview(m,n,'done')});
+  // Der Leiter des Stabes arbeitet in diesem Meldeweg ausschließlich am Ausdruck, nicht in ESAS.
+  await as('MS',async m=>{n=await create(m,false,'01');await single(m,n);after('handoff');after('return');
+   await incorporate(m,n,'Zurück am Arbeitsplatz pflegt die Meldestelle die Änderungen des Leiters in ESAS ein: Sie ergänzt S3 unter Ergeht an und übernimmt den handschriftlichen Vermerk in das Feld Information. Das ist auch nach dem Einzeldruck möglich, solange die Meldung nicht erledigt ist.','S3');
+   await finalize(m,n,false,true);await overview(m,n,'done')});
  }else if(label==='02-ms-eingang-digital'){
   await as('MS',async m=>{n=await create(m,false,'02');after('digital')});
   await as('S4',async o=>{await overview(o,n,'new')});

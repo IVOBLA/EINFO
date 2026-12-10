@@ -10,8 +10,9 @@ def make(name):
 
 class RouteOrder(unittest.TestCase):
     def test_paper_incoming_ms_carries_and_returns(self):
-        r=route_scenes('01-ms-eingang-papier',[original('Erfassen'),original('Drucken','handoff'),original('LtStb kontrolliert','return'),original('MS arbeitet ein'),original('Erledigt')],make)
-        self.assertEqual([x[0] for x in r],['source','source','anim-handoff','source','anim-return','source','source'])
+        # Der Leiter arbeitet nur am Ausdruck: Hin- und Rückweg folgen direkt auf den Druck.
+        r=route_scenes('01-ms-eingang-papier',[original('Erfassen'),original('Drucken',['handoff','return']),original('MS pflegt ein'),original('Erledigt')],make)
+        self.assertEqual([x[0] for x in r],['source','source','anim-handoff','anim-return','source','source'])
         self.assertEqual(r[2][4]['animationRoles'],'Meldestelle → Leiter des Stabes')
         self.assertEqual(ROUTES['01-ms-eingang-papier']['handoff'][1],'Meldestelle')
 
