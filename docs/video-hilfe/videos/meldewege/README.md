@@ -1,17 +1,13 @@
-# Sieben eigenständige Meldewegfilme
+# Meldewegvideos
 
-**Aktuelle neuronale Prüfkandidaten (f9c51dc), technisch geprüft; vollständige audiovisuelle Freigabe offen.**
+Übersicht und Prüfberichte: [../README.md](../README.md)
 
-Full HD, echte ESAS-Aufnahmen, separate VTT-Dateien und SHA256SUMS. Keine Anwendungsintegration.
-
-| Variante | MP4 | VTT | Dauer |
-|---|---|---|---:|
-| Meldestelle: Eingang – Papierbestätigung | [MP4](01-ms-eingang-papier.mp4) | [VTT](01-ms-eingang-papier.vtt) | 8:07 |
-| Meldestelle: Eingang – digital | [MP4](02-ms-eingang-digital.mp4) | [VTT](02-ms-eingang-digital.vtt) | 9:04 |
-| Stabsstelle: Ausgang – Papierbestätigung | [MP4](03-stabsstelle-ausgang-papier.mp4) | [VTT](03-stabsstelle-ausgang-papier.vtt) | 9:10 |
-| Stabsstelle: Ausgang – digital | [MP4](04-stabsstelle-ausgang-digital.mp4) | [VTT](04-stabsstelle-ausgang-digital.vtt) | 9:20 |
-| Meldestelle: Ausgang – Papierbestätigung | [MP4](05-ms-ausgang-papier.mp4) | [VTT](05-ms-ausgang-papier.vtt) | 9:08 |
-| Meldestelle: Ausgang – digital | [MP4](06-ms-ausgang-digital.mp4) | [VTT](06-ms-ausgang-digital.vtt) | 9:03 |
-| Stabspostfach: Ausgang – direkt kommuniziert | [MP4](07-stabspostfach-direkt-kommuniziert.mp4) | [VTT](07-stabspostfach-direkt-kommuniziert.vtt) | 6:29 |
-
-[Produktionslauf 48499349379](https://github.com/IVOBLA/EINFO/actions/runs/48499349379).
+| Nr. | Titel | Zuständigkeit | Lernziel | Laufzeit | Datei | Prüfbericht |
+|---|---|---|---|---:|---|---|
+| 01 | Meldestelle – Eingang Papier | Meldestelle; Kontrolle durch den Leiter des Stabes | Eingang erfassen, einmal drucken, dem Leiter vorlegen, seinen Vermerk einarbeiten und erst danach erledigen. | 4:01 | [01-ms-eingang-papier.mp4](01-ms-eingang-papier.mp4) · [VTT](01-ms-eingang-papier.vtt) | [Bericht](../../pruefberichte/01-ms-eingang-papier.md) |
+| 02 | Meldestelle – Eingang digital | Meldestelle; digitale Kontrolle und Bestätigung durch den Leiter des Stabes | Eingang erfassen, digitale Kontrolle durch den Leiter und Kennzeichnungen bis zum Abschluss verfolgen. | 3:31 | [02-ms-eingang-digital.mp4](02-ms-eingang-digital.mp4) · [VTT](02-ms-eingang-digital.vtt) | [Bericht](../../pruefberichte/02-ms-eingang-digital.md) |
+| 03 | Stabsstelle – Ausgang Papier | Erstellende Stabsstelle (Beispiel S2); Abzeichnung durch den Leiter des Stabes | Ausgang erfassen, drucken, abzeichnen lassen und den abgezeichneten Ausdruck an die Meldestelle übergeben. | 2:45 | [03-stabsstelle-ausgang-papier.mp4](03-stabsstelle-ausgang-papier.mp4) · [VTT](03-stabsstelle-ausgang-papier.vtt) | [Bericht](../../pruefberichte/03-stabsstelle-ausgang-papier.md) |
+| 04 | Stabsstelle – Ausgang digital | Erstellende Stabsstelle (Beispiel S2); digitale Bestätigung durch den Leiter des Stabes | Ausgang erfassen und die digitale Kontrolle und Bestätigung durch den Leiter nachvollziehen. | 2:18 | [04-stabsstelle-ausgang-digital.mp4](04-stabsstelle-ausgang-digital.mp4) · [VTT](04-stabsstelle-ausgang-digital.vtt) | [Bericht](../../pruefberichte/04-stabsstelle-ausgang-digital.md) |
+| 05 | Meldestelle – Ausgang Papier | Meldestelle (Übermittlung und Abschluss) | Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen. | 2:01 | [05-ms-ausgang-papier.mp4](05-ms-ausgang-papier.mp4) · [VTT](05-ms-ausgang-papier.vtt) | [Bericht](../../pruefberichte/05-ms-ausgang-papier.md) |
+| 06 | Meldestelle – Ausgang digital | Meldestelle (Übermittlung und Abschluss) | Digital bestätigten Ausgang einer Stabsstelle an Kennzeichnungen erkennen, übermitteln und erledigen. | 1:54 | [06-ms-ausgang-digital.mp4](06-ms-ausgang-digital.mp4) · [VTT](06-ms-ausgang-digital.vtt) | [Bericht](../../pruefberichte/06-ms-ausgang-digital.md) |
+| 07 | Stabspostfach – direkt kommuniziert | Versendende Stabsstelle (Beispiel S6); Abschluss durch die Meldestelle | Direkten Versand aus dem Stabspostfach vom regulären Meldeweg unterscheiden und korrekt abschließen. | 2:55 | [07-stabspostfach-direkt-kommuniziert.mp4](07-stabspostfach-direkt-kommuniziert.mp4) · [VTT](07-stabspostfach-direkt-kommuniziert.vtt) | [Bericht](../../pruefberichte/07-stabspostfach-direkt-kommuniziert.md) |

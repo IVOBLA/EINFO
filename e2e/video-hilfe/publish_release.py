@@ -73,9 +73,11 @@ def scene_summary(mp4):
         meta = s.get("sourceMetadata") or {}
         if s["kind"] == "animation":
             animations.append(meta.get("animationRoles", ""))
+            continue
         for span in s.get("roleSpans", []):
-            if not roles or roles[-1] != span[2]:
-                roles.append(span[2])
+            name = " ".join(str(span[2]).split())
+            if name and name != "Anmeldung / Rollenwechsel" and (not roles or roles[-1] != name):
+                roles.append(name)
     return roles, animations, scenes
 
 

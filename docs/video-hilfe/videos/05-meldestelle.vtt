@@ -1,62 +1,71 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:01.151
-Fiktive Stabsübung.
-
-00:00:01.151 --> 00:00:03.424
-Meldung erfassen und weiterleiten.
-
-00:00:08.000 --> 00:00:11.982
+00:00:00.000 --> 00:00:03.727
 Übung: Die Meldestelle erfasst eine eingehende Information.
 
-00:00:11.982 --> 00:00:16.532
+00:00:04.077 --> 00:00:07.941
 Eine eingehende Meldung kommt von außerhalb des Stabes.
 
-00:00:16.532 --> 00:00:21.093
+00:00:08.291 --> 00:00:12.103
 Die Meldestelle dokumentiert sie, damit die zuständigen Sachgebiete
 
-00:00:21.093 --> 00:00:25.648
+00:00:12.103 --> 00:00:16.029
 dieselbe Information erhalten und der Vorgang nachvollziehbar bleibt.
 
-00:00:25.648 --> 00:00:30.207
+00:00:16.379 --> 00:00:21.632
 Der ÖBFV-Behelf E-31 beschreibt die nachvollziehbare Erfassung und
 
-00:00:30.207 --> 00:00:31.936
+00:00:21.632 --> 00:00:24.179
 Weiterleitung des Meldeverkehrs.
 
-00:00:31.936 --> 00:00:37.053
+00:00:24.529 --> 00:00:28.831
 Die Meldestelle unterstützt damit die Lagefeststellung und die Arbeit
 
-00:00:37.053 --> 00:00:38.780
+00:00:28.831 --> 00:00:30.577
 der zuständigen Sachgebiete.
 
-00:00:55.400 --> 00:00:59.962
+00:00:31.267 --> 00:00:34.902
 Mit + Eintrag anlegen öffnen Sie das Meldeformular.
 
-00:00:59.962 --> 00:01:03.383
+00:00:35.252 --> 00:00:38.270
 Die Protokollnummer vergibt ESAS beim Speichern.
 
-00:01:09.733 --> 00:01:13.718
-Info, Von, Kanal und Richtung Eingang erfassen;
+00:00:38.934 --> 00:00:44.864
+Info, Von, Kanal und Richtung Eingang erfassen; Datum und Zeit prüfen.
 
-00:01:13.718 --> 00:01:15.986
-Datum und Zeit prüfen.
-
-00:01:47.667 --> 00:01:52.222
+00:00:48.867 --> 00:00:54.084
 Unter Information/Auftrag die Meldung kurz, eindeutig und vollständig
 
-00:01:52.222 --> 00:01:52.801
+00:00:54.084 --> 00:00:54.840
 eintragen.
 
-00:02:03.800 --> 00:02:09.499
-Unter ergeht an die zuständigen Sachgebiete S2 und S4 auswählen.
+00:00:55.534 --> 00:00:58.786
+Unter Ergeht an immer den Leiter des Stabes markieren.
 
-00:02:22.533 --> 00:02:23.683
+00:00:59.136 --> 00:01:03.496
+Je nach Vereinbarung wählt die Meldestelle die weiteren Sachgebiete vor
+
+00:01:03.496 --> 00:01:05.338
+oder der Leiter legt sie fest.
+
+00:01:05.688 --> 00:01:09.800
+Der Leiter kontrolliert und korrigiert die Zuordnung bei Bedarf.
+
+00:01:10.468 --> 00:01:11.632
 Meldung speichern.
 
-00:02:23.683 --> 00:02:29.393
+00:01:11.982 --> 00:01:16.177
 In der Meldungsübersicht wird der Eintrag mit seiner Nummer angezeigt.
 
-00:02:35.133 --> 00:02:37.430
-Zur Kontrolle: Sachgebiet informieren.
+00:01:16.868 --> 00:01:21.236
+Der Leiter des Stabes kontrolliert die gespeicherte Meldung und Ergeht
+
+00:01:21.236 --> 00:01:21.423
+an.
+
+00:01:21.773 --> 00:01:25.781
+Er ergänzt oder korrigiert die zuständigen Sachgebiete, bevor die
+
+00:01:25.781 --> 00:01:27.631
+Meldung weiterbearbeitet wird.
 
