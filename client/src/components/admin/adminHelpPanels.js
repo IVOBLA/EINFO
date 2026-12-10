@@ -402,6 +402,18 @@ const P = {
     sicherheit: "Keine.",
     sicherheit: "Sehr kurze Intervalle erhöhen die Serverlast und können andere Dienste (Whisper, KI-Analyse) verlangsamen.",
   },
+  "ai-feedback": {
+    title: "Lernen aus Rückmeldungen",
+    zweck: "Fachliche Rückmeldungen zu KI-Handlungsvorschlägen speichern und bei ähnlichen Einsätzen berücksichtigen.",
+    funktion: "Positive und negative Bewertungen sowie Korrekturen werden dauerhaft gespeichert. Optionales Lernen berücksichtigt nur passende Einsatztypen, Rollen und Erfahrungen der letzten 180 Tage.",
+    voraussetzungen: "Administratorrechte, entsperrter Master und eine funktionierende KI-Lageanalyse. Für Lernen aus früheren Einsätzen muss der Einsatztyp gefüllt sein.",
+    einrichtung: "Automatisches Lernen nach Bedarf aktivieren und in der Kopfleiste speichern. Bewertungen nach Titel oder Stabsrolle filtern und ungeeignete Einträge entfernen.",
+    auswirkungen: "Die KI erhält Erfahrungsbeispiele, keine bestätigten Tatsachen. Wiederholt ungeeignete Vorschläge werden nur bei vergleichbaren Einsatztypen als negative Erfahrung berücksichtigt.",
+    betrieb: "Aktuelle Bewertungen bleiben unabhängig vom Lernschalter gespeichert. Initialsetup erhält Erfahrungen für zukünftige Einsätze; veraltete Einträge werden nicht mehr als Lernbeispiele genutzt.",
+    empfehlungen: "Negative Bewertungen möglichst begründen, hilfreiche Vorschläge bei Bedarf fachlich korrigieren.",
+    fehler: "Wenn kein Lernkontext vorhanden ist, Einsatztyp, Lernschalter und vorhandene Bewertungen prüfen.",
+    sicherheit: "Fachliche Sicherheitsregeln und SOPs haben immer Vorrang. Positive Bewertungen machen KI-generierte Inhalte nicht zu verifizierten Fakten."
+  },
   "ai-memory": {
     title: "KI-Gedächtnis",
     zweck: "Dauerhaftes, menschlich bestätigtes Wissen verwalten, ohne das Sprachmodell neu zu trainieren.",

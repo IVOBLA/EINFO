@@ -18,7 +18,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Admin.md": {
-    "sourceSha256": "72d673f2eee84d162e3d4e5c4b7325664763dc063e23003bc9773d13bdb5f197",
+    "sourceSha256": "4649d253989a10044656fcde6bfce2b1e594ef6dbba0e5b84454ac1c406f17ce",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [
@@ -27,7 +27,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Aufgabenboard.md": {
-    "sourceSha256": "6ad7827ee4e47fd7391cd7a500d54894605d7d47ed53452bc84401feac21afba",
+    "sourceSha256": "fbe1c970a3f5a66aca24d4413e40d013564131155753ee86c0ea08969aee8768",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [

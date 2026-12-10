@@ -1,6 +1,7 @@
 import express from "express";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {actorOf,expectedScope,scopeOf,scopeHeader} from "./operationalHttp.mjs";
+import {createAiFeedbackRepository} from "../services/aiFeedbackRepository.mjs";
 import {createAiMemoryRepository} from "../services/aiMemoryRepository.mjs";
 import {coreTransaction} from "../db/runtime.mjs";
 import {createAiActionCommands,AI_ACTIONS,validateAiAction} from "../services/aiActionCommands.mjs";
@@ -35,7 +36,7 @@ async function planWithModel({question,actions,catalog}){
   return response.json();
 }
 export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitted,getDefaultDueMinutes,
-  store=createConfigModuleStore("aiActions"),loadRoles=configRoles.get,isUnlocked=User_isUnlocked,plan=planWithModel,memory=createAiMemoryRepository({transaction:coreTransaction})}){
+  store=createConfigModuleStore("aiActions"),loadRoles=configRoles.get,isUnlocked=User_isUnlocked,plan=planWithModel,memory=createAiMemoryRepository({transaction:coreTransaction}),feedback=createAiFeedbackRepository({transaction:coreTransaction}),learningStore=createConfigModuleStore("aiMemoryLearning")}){
   const router=protectAsyncHandlers(express.Router());
   const selected=(req,actor)=>{
     const role=String(req.query.role??req.body?.role??"").trim().toUpperCase();
@@ -70,6 +71,21 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     if(!isUnlocked())throw fail("MASTER_LOCKED",423);
     return actorOf(req);
   };
+  router.get("/admin/ai-feedback",requireAuth,requireAdmin,async(req,res)=>{
+    adminActor(req);
+    const [entries,statistics,policy,roles]=await Promise.all([feedback.adminList({role:String(req.query.role??""),query:String(req.query.q??"")}),feedback.statistics(),learningStore.get(),loadRoles()]);
+    res.json({entries,statistics,policy,roles:roles.map(r=>({id:roleKey(r),label:r.label}))});
+  });
+  router.put("/admin/ai-feedback/settings",requireAuth,requireAdmin,async(req,res)=>{
+    const actor=adminActor(req);
+    if(!plain(req.body)||Object.keys(req.body).length!==1||typeof req.body.enabled!=="boolean")throw fail("Lernkonfiguration ungültig");
+    res.json({policy:await learningStore.update(()=>({enabled:req.body.enabled}),actor.id)});
+  });
+  router.post("/admin/ai-feedback/remove",requireAuth,requireAdmin,async(req,res)=>{
+    const actor=adminActor(req),{scenarioId,suggestionId,actorId}=req.body??{};
+    if(!await feedback.remove({scenarioId,suggestionId,actorId,adminId:actor.id}))throw fail("Bewertung nicht gefunden",404);
+    res.json({ok:true});
+  });
   router.get("/admin/ai-memory",requireAuth,requireAdmin,async(req,res)=>{
     const actor=adminActor(req);
     const [entries,roles,users]=await Promise.all([memory.adminList({actor,kind:req.query.kind||null,query:String(req.query.q??"")}),

@@ -1,3 +1,4 @@
+import {createOperationalWorkerLink} from "../../server/utils/operationalFetcherLink.mjs";
 import {formatCuratedMemory,readSharedCuratedMemory} from "./curated_memory.js";
 import {readRegionalContext} from "./regional_context.js";
 import { normalizeChatHistory, contextualChatQuestions } from "./chat_history.js";
@@ -9,8 +10,6 @@ import {readAiAnalysisConfig as readAnalysisConfig} from "./analysis_config_db.j
 // Situationsanalyse-System: Generiert rollenspezifische Handlungsvorschläge
 // basierend auf der aktuellen Lage (funktioniert unabhängig vom Simulationsstatus)
 
-import fsPromises from "fs/promises";
-import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
 import { normalizeGeoConfig, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "./config.js";
@@ -22,7 +21,7 @@ import { callLLMForChat } from "./llm_client.js";
 import { loadPromptTemplate, fillTemplate } from "./prompts.js";
 import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
-import { filterSuggestionsForRole, dismissSuggestion, acceptSuggestion, initSuggestionFilter, getExcludeContextForPrompt } from "./suggestion_filter.js";
+import { filterSuggestionsForRole, initSuggestionFilter, getExcludeContextForPrompt, feedbackLearningContext } from "./suggestion_filter.js";
 import { detectContextualScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
 import { hasGeoContext, getEnhancedContext } from "./rag/query_router.js";
 
@@ -40,7 +39,6 @@ const __dirname = path.dirname(__filename);
 
 // Pfade für Analyse-Storage
 const ANALYSIS_DIR = path.resolve(__dirname, "../../server/data/situation_analysis");
-const LEARNED_SUGGESTIONS_FILE = path.resolve(ANALYSIS_DIR, "learned_suggestions.json");
 
 const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = 5;
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = 1;
@@ -104,7 +102,7 @@ async function validateRegionalCache(regional = undefined) {
   return current;
 }
 let analysisCache = new Map(); // role -> { timestamp, analysis }
-let learnedSuggestions = [];
+const feedbackSnapshots=new Map();
 let cacheLoaded = false;
 
 // Analyse-Intervall (Default: 5 Minuten)
@@ -223,16 +221,6 @@ export async function getAnalysisConfig() {
  */
 export async function initSituationAnalyzer() {
   try {
-    await fsPromises.mkdir(ANALYSIS_DIR, { recursive: true });
-
-    // Lade gelernte Vorschläge
-    if (fs.existsSync(LEARNED_SUGGESTIONS_FILE)) {
-      const raw = await fsPromises.readFile(LEARNED_SUGGESTIONS_FILE, "utf8");
-      learnedSuggestions = JSON.parse(raw);
-    } else {
-      learnedSuggestions = [];
-    }
-
     // Initialisiere Suggestion-Filter (lädt dismissed suggestions)
     await initSuggestionFilter();
 
@@ -246,7 +234,7 @@ export async function initSituationAnalyzer() {
 
     cacheLoaded = true;
     logInfo("Situationsanalyse-System initialisiert", {
-      learnedSuggestionsCount: learnedSuggestions.length,
+      learnedSuggestionsCount: 0,
       analysisIntervalMinutes: cfg.intervalMinutes,
       loopStarted: cfg.enabled && cfg.intervalMinutes > 0
     });
@@ -292,7 +280,7 @@ export async function getAnalysisStatus() {
       Array.from(analysisCache.entries()).map(([role, data]) => [role, data.timestamp])
     ),
     rolesAnalyzed,
-    learnedSuggestionsCount: learnedSuggestions.length
+    learnedSuggestionsCount: 0
   };
 }
 
@@ -320,58 +308,6 @@ export function setAnalysisInterval(minutes) {
       logInfo("Automatische Analyse deaktiviert (Intervall=0, nur manuelle Auslösung)");
     }
   }
-}
-
-/**
- * Holt gelernte Vorschläge für einen Kontext
- * NEU: Nutzt Context-Fingerprint für intelligentes Matching
- */
-async function getLearnedSuggestionsForContext(role, contextSummary, contextFingerprint = null) {
-  if (!learnedSuggestions.length) return [];
-
-  // Filtere nach Rolle
-  const roleSpecific = learnedSuggestions.filter(s => s.targetRole === role);
-  if (!roleSpecific.length) return [];
-
-  // Wenn Fingerprint vorhanden: Nutze Fingerprint-Matching
-  if (contextFingerprint) {
-    const { matchFingerprints } = await import("./context_fingerprint.js");
-
-    const relevant = roleSpecific
-      .map(s => {
-        const score = s.context_fingerprint
-          ? matchFingerprints(contextFingerprint, s.context_fingerprint)
-          : 0;
-        return { ...s, relevance: score };
-      })
-      .filter(s => s.relevance >= 15) // Min-Schwelle
-      .sort((a, b) => b.relevance - a.relevance)
-      .slice(0, 3);
-
-    logDebug("Fingerprint-basiertes Matching", {
-      role,
-      candidates: roleSpecific.length,
-      matches: relevant.length,
-      scores: relevant.map(r => r.relevance)
-    });
-
-    return relevant;
-  }
-
-  // Fallback: Einfache Keyword-basierte Relevanz (alte Methode)
-  const contextLower = contextSummary.toLowerCase();
-  const relevant = roleSpecific
-    .map(s => {
-      const searchText = `${s.title} ${s.description} ${s.userNotes || ""}`.toLowerCase();
-      const words = searchText.split(/\s+/).filter(w => w.length > 3);
-      const matches = words.filter(w => contextLower.includes(w)).length;
-      return { ...s, relevance: matches };
-    })
-    .filter(s => s.relevance > 0)
-    .sort((a, b) => b.relevance - a.relevance)
-    .slice(0, 3);
-
-  return relevant;
 }
 
 /**
@@ -500,11 +436,9 @@ ${ragResult.context}`;
       }
     }
 
-    // Gelernte Vorschläge sammeln (NEU: mit Fingerprint-Matching)
-    const learnedByRole = {};
-    for (const role of roles) {
-      learnedByRole[role] = await getLearnedSuggestionsForContext(role, disasterSummary, fingerprint);
-    }
+    const feedbackScope=await initSuggestionFilter();
+    const experience=feedbackLearningContext();
+    if(experience)ragContext=experience+"\n\n"+ragContext;
 
     // Rollen-Beschreibungen für Prompt
     const rolesDescription = roles.map(r => `- ${r}: ${ROLE_DESCRIPTIONS[r]}`).join("\n");
@@ -700,10 +634,10 @@ ${ragResult.context}`;
 
       // Vorschläge mit IDs versehen
       const suggestionsWithIds = roleSuggestions.map((s, i) => ({
+        ...s,
         id: `sug_${now}_${role}_${i}`,
         analysisId,
         targetRole: role,
-        ...s,
         status: "new",
         createdAt: now
       }));
@@ -731,6 +665,11 @@ ${ragResult.context}`;
       return {error:"KI-Analysebereich geändert oder nicht verfügbar – Analyse erneut starten"};
     }
     if(verified) for (const [role,analysis] of Object.entries(results)) analysisCache.set(role,{timestamp:now,analysis});
+    if(verified&&feedbackScope?.id){
+      feedbackSnapshots.set(analysisId,{scope:feedbackScope,roles:results});
+      while(feedbackSnapshots.size>10)feedbackSnapshots.delete(feedbackSnapshots.keys().next().value);
+    }
+
     logInfo("Gesamtanalyse abgeschlossen", {
       roles: roles.length,
       totalSuggestions: Object.values(results).reduce((sum, r) => sum + r.suggestions.length, 0),
@@ -1132,65 +1071,18 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 /**
  * Speichert Feedback zu einem Vorschlag (binäres System)
  */
-export async function saveSuggestionFeedback({
-  suggestionId,
-  analysisId,
-  helpful,
-  userNotes,
-  editedContent,
-  userId,
-  userRole,
-  suggestionTitle,
-  suggestionDescription,
-  targetRole
-}) {
-  const feedbackId = `fb_sug_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
-
-  const feedbackData = {
-    feedbackId,
-    suggestionId,
-    analysisId,
-    helpful,
-    userNotes: userNotes || "",
-    editedContent: editedContent || null,
-    userId: userId || "anonymous",
-    userRole: userRole || "unknown",
-    timestamp: Date.now()
-  };
-
-  // Bei "Hilfreich" -> In Learned Suggestions aufnehmen UND als akzeptiert markieren
-  if (helpful) {
-    await addLearnedSuggestion(feedbackData);
-
-    // NEU: Als akzeptiert markieren (verhindert erneutes Vorschlagen)
-    await acceptSuggestion({
-      suggestionId,
-      title: suggestionTitle || editedContent?.title || "",
-      description: suggestionDescription || editedContent?.description || "",
-      targetRole: targetRole || userRole || "unknown",
-      taskId: feedbackData.feedbackId, // Verknüpfung zum Feedback
-      userId: userId || "anonymous"
-    });
-  } else {
-    // Bei "Nicht hilfreich" -> Als dismissed speichern (verhindert erneutes Vorschlagen)
-    await dismissSuggestion({
-      suggestionId,
-      title: suggestionTitle || editedContent?.title || "",
-      description: suggestionDescription || editedContent?.description || "",
-      targetRole: targetRole || userRole || "unknown",
-      reason: userNotes || "not_helpful",
-      userId: userId || "anonymous"
-    });
-  }
-
-  logInfo("Vorschlags-Feedback gespeichert", {
-    feedbackId,
-    suggestionId,
-    helpful,
-    hasEdits: !!editedContent
-  });
-
-  return feedbackData;
+export async function saveSuggestionFeedback({suggestionId,analysisId,helpful,userNotes,editedContent,userId,userRole,scope}) {
+  const snapshot=feedbackSnapshots.get(analysisId);
+  const original=snapshot?.roles?.[userRole]?.suggestions?.find(s=>s.id===suggestionId);
+  if(!original||snapshot.scope.id!==scope?.id||snapshot.scope.generation!==scope?.generation)
+    throw Object.assign(Error("Vorschlag nicht mehr gültig"),{status:409});
+  const data=await createOperationalWorkerLink()("chatbot-feedback",{
+    suggestionId,analysisId,helpful,actorId:userId,role:userRole,
+    title:original.title,description:original.description??"",notes:userNotes??"",
+    correctedTitle:editedContent?.title??null,correctedDescription:editedContent?.description??null
+  },scope);
+  await initSuggestionFilter();
+  return data;
 }
 
 /**
@@ -1318,64 +1210,6 @@ export async function saveQuestionFeedback({
   });
 
   return feedbackData;
-}
-
-/**
- * Fügt einen hilfreichen Vorschlag zu den gelernten Vorschlägen hinzu
- */
-async function addLearnedSuggestion(feedbackData) {
-  // Finde den Original-Vorschlag aus dem Cache
-  let originalSuggestion = null;
-  for (const [role, cached] of analysisCache.entries()) {
-    const found = cached.analysis.suggestions?.find(s => s.id === feedbackData.suggestionId);
-    if (found) {
-      originalSuggestion = { ...found, targetRole: role };
-      break;
-    }
-  }
-
-  if (!originalSuggestion) {
-    logDebug("Original-Vorschlag nicht im Cache gefunden", { suggestionId: feedbackData.suggestionId });
-    return;
-  }
-
-  const learnedSuggestion = {
-    id: `learned_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`,
-    originalSuggestionId: feedbackData.suggestionId,
-
-    // Inhalt (ggf. bearbeitet)
-    title: feedbackData.editedContent?.title || originalSuggestion.title,
-    description: feedbackData.editedContent?.description || originalSuggestion.description,
-    reasoning: originalSuggestion.reasoning,
-    priority: originalSuggestion.priority,
-    category: originalSuggestion.category,
-
-    // Kontext
-    targetRole: originalSuggestion.targetRole || feedbackData.userRole,
-
-    // Feedback-Daten
-    helpful: true,
-    userNotes: feedbackData.userNotes,
-
-    createdAt: Date.now()
-  };
-
-  learnedSuggestions.push(learnedSuggestion);
-
-  // Persistieren
-  try {
-    await fsPromises.writeFile(
-      LEARNED_SUGGESTIONS_FILE,
-      JSON.stringify(learnedSuggestions, null, 2),
-      "utf8"
-    );
-    logInfo("Gelernter Vorschlag gespeichert", {
-      learnedId: learnedSuggestion.id,
-      title: learnedSuggestion.title
-    });
-  } catch (err) {
-    logError("Fehler beim Speichern gelernter Vorschläge", { error: String(err) });
-  }
 }
 
 /**

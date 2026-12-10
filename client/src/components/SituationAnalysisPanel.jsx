@@ -68,20 +68,21 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
     }, {
       title: suggestion.title,
       description: suggestion.description,
-      targetRole: suggestion.targetRole
+      targetRole: suggestion.targetRole,
+      analysisId: suggestion.analysisId
     });
   };
 
   // Dismiss sofort, Modal öffnen (helpful-Feedback wird in handleTaskCreated gesendet)
   const createTask = () => {
-    onDismiss?.(suggestion.id);
     onCreateTask?.({
       title: editedTitle,
       description: editedDescription,
       priority: suggestion.priority,
       category: suggestion.category,
       reasoning: suggestion.reasoning,
-      suggestionId: suggestion.id
+      suggestionId: suggestion.id,
+      analysisId: suggestion.analysisId
     });
   };
 
@@ -657,6 +658,8 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
   // State für ausgeblendete Vorschläge
   const [dismissedSuggestions, setDismissedSuggestions] = useState(() => loadDismissedSuggestions());
 
+  const [feedbackError, setFeedbackError] = useState("");
+  const feedbackScope = useMemo(() => { try { const [,id,generation] = JSON.parse(conversationScope); return id ? {id,generation} : null; } catch { return null; } }, [conversationScope]);
   // State für Aufgaben-Modal
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [taskModalData, setTaskModalData] = useState(null);
@@ -831,25 +834,18 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
   }, []);
 
   const handleFeedback = async (suggestionId, helpful, userNotes, editedContent, suggestionData) => {
+    setFeedbackError("");
     try {
-      await fetch(buildChatbotApiUrl("/api/situation/suggestion/feedback"), {
+      const res = await fetch(buildChatbotApiUrl("/api/situation/suggestion/feedback"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          suggestionId,
-          analysisId: analysisData?.analysisId,
-          helpful,
-          userNotes,
-          editedContent,
-          userRole: selectedRole,
-          // Für server-seitige Speicherung der dismissed suggestions
-          suggestionTitle: suggestionData?.title || editedContent?.title,
-          suggestionDescription: suggestionData?.description || editedContent?.description,
-          targetRole: suggestionData?.targetRole || selectedRole
-        })
+        headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:feedbackScope}) },
+        body: JSON.stringify({suggestionId, analysisId:suggestionData?.analysisId || analysisData?.analysisId,
+          helpful,userNotes,editedContent,userRole:selectedRole})
       });
+      if (!res.ok) throw Error("Bewertung nicht gespeichert");
     } catch {
-      // Feedback-Fehler ignorieren
+      setFeedbackError("Bewertung konnte nicht gespeichert werden. Bitte erneut versuchen.");
+      setDismissedSuggestions(prev => { const updated=prev.filter(id=>id!==suggestionId); saveDismissedSuggestions(updated); return updated; });
     }
   };
 
@@ -870,11 +866,12 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
 
   // Aufgabe wurde erstellt - auch Feedback senden
   const handleTaskCreated = useCallback(async (taskData) => {
+    setFeedbackError("");
     // Aufgabe an Backend senden
     try {
       const res = await fetch(`/api/aufgaben?role=${selectedRole}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:feedbackScope}) },
         body: JSON.stringify({
           ...taskData,
           meta: {
@@ -884,35 +881,38 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
         })
       });
       if (!res.ok) {
-        console.error("Fehler beim Erstellen der Aufgabe");
+        throw Error("Aufgabe nicht erstellt");
       }
     } catch (err) {
-      console.error("Fehler beim Erstellen der Aufgabe:", err);
+      setFeedbackError("Aufgabe konnte nicht erstellt werden. Bitte erneut versuchen.");
+      return;
     }
 
+    handleDismissSuggestion(taskModalData?.suggestionId);
     // Feedback als "hilfreich" senden, da Aufgabe erstellt wurde
     if (taskModalData?.suggestionId) {
       try {
-        await fetch(buildChatbotApiUrl("/api/situation/suggestion/feedback"), {
+        const feedbackResponse = await fetch(buildChatbotApiUrl("/api/situation/suggestion/feedback"), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:feedbackScope}) },
           body: JSON.stringify({
             suggestionId: taskModalData.suggestionId,
-            analysisId: analysisData?.analysisId,
+            analysisId: taskModalData.analysisId || analysisData?.analysisId,
             helpful: true,
             userNotes: "Aufgabe erstellt",
             editedContent: { title: taskData.title, description: taskData.desc },
             userRole: selectedRole
           })
         });
+        if(!feedbackResponse.ok) throw Error("Bewertung nicht gespeichert");
       } catch {
-        // Feedback-Fehler ignorieren
+        setFeedbackError("Aufgabe erstellt; Bewertung konnte nicht gespeichert werden.");
       }
     }
 
     setTaskModalOpen(false);
     setTaskModalData(null);
-  }, [selectedRole, analysisData?.analysisId, taskModalData?.suggestionId]);
+  }, [selectedRole, analysisData?.analysisId, taskModalData, feedbackScope, handleDismissSuggestion]);
 
   // API gibt die Rollen-Daten direkt zurück (nicht in einem roles-Objekt)
   const currentRoleData = useMemo(() => {
@@ -1154,6 +1154,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                     <h4 className="text-sm font-semibold text-gray-700 mb-3">
                       Handlungsvorschläge für {selectedRole}
                     </h4>
+                    {feedbackError && <p role="alert" className="text-sm text-red-700 mb-2">{feedbackError}</p>}
                     {currentRoleData.suggestions
                       .filter((sug) => !dismissedSuggestions.includes(sug.id))
                       .map((sug) => (

@@ -138,6 +138,10 @@ export function migrationsForRole(role) {
     version:26, description:"Scoped curated AI knowledge and history",
     async up(client){await client.query(await readFile(new URL("./migrations/core-026.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:27, description:"Durable contextual AI suggestion feedback",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-027.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
@@ -362,6 +366,10 @@ export function migrationsForRole(role) {
   if(role==="config") migrations.push({
     version:39, description:"Per-role opt-in AI action policy",
     async up(client){await client.query(await readFile(new URL("./migrations/config-039.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:40, description:"Configurable feedback learning",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-040.sql",import.meta.url),"utf8"));},
   });
   if(role==="geo") migrations.push({
     version:2, description:"Controlled confirmed local place writes",

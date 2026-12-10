@@ -920,3 +920,6 @@ Scope/Akteur führt zu HTTP 409. Fehlende oder beschädigte Archive werden
 bei Wiederholung und Download abgewiesen. Systempakete und Restore
 prüfen diese dauerhaft referenzierten Archive unabhängig vom operativen Audit.
 Core v18 ist erforderlich; Config v30 und Geo v1 bleiben unverändert.
+
+### KI-Rückmeldungen (Core v27 / Config v40)
+`ai_memory.feedback` bleibt beim Initialsetup erhalten und wird im Core-Dump gesichert. Der Worker greift ausschließlich über den authentifizierten Hauptserver zu. Historische Erfahrungen werden nur bei aktivierter Config-Freigabe, übereinstimmendem Einsatztyp und innerhalb von 180 Tagen bereitgestellt.

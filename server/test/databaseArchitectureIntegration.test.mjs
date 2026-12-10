@@ -1599,6 +1599,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(!otherSearch.some(r=>r.id===privateKnowledge.id));
       assert.ok((await memory.list({scope:runtimeScope,sharedOnly:true,query:"CI"})).some(r=>r.id===incidentKnowledge.id));
       assert.ok(!(await memory.list({scope:runtimeScope,sharedOnly:true,query:"CI"})).some(r=>r.id===privateKnowledge.id));
+      const {createAiFeedbackRepository}=await import("../services/aiFeedbackRepository.mjs");
+      const feedback=createAiFeedbackRepository({transaction:registry.coreTransaction});
+      const rating={actorId:aiActor.id,role:"S3",suggestionId:"ci-rating",analysisId:"ci-analysis",helpful:true,title:"CI Rückmeldung",correctedTitle:"Korrigiert"};
+      await feedback.store({scope:runtimeScope,eventType:"CI-event",input:rating});
+      assert.ok((await feedback.forAnalysis({scope:runtimeScope,eventType:"CI-event",learning:false})).some(r=>r.suggestion_id===rating.suggestionId));
+      assert.ok(!(await feedback.forAnalysis({scope:{id:otherScenario},eventType:"CI-event",learning:false})).some(r=>r.suggestion_id===rating.suggestionId));
+      assert.ok((await feedback.forAnalysis({scope:{id:otherScenario},eventType:"CI-event",learning:true})).some(r=>r.suggestion_id===rating.suggestionId));
       await scenarios.end(nextStart);
       await assert.rejects(chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps}),{status:409});
       // Vorgabe 06.12.2026: Board nach Stabsende weiter schreibbar, Journale/Aufgaben/Ablage nicht.
@@ -1681,6 +1688,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(!postResetKnowledge.some(r=>r.id===incidentKnowledge.id));
       assert.equal(await transaction(async c=>(await c.query("SELECT count(*)::int AS n FROM ai_memory.knowledge WHERE id=$1",[incidentKnowledge.id])).rows[0].n),0);
 
+      assert.ok((await feedback.forAnalysis({scope:{id:resetCommand.newWorkspace.id},eventType:"CI-event",learning:true})).some(r=>r.suggestion_id===rating.suggestionId));
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);
       assert.ok(receipt.row_counts.protocol_history>0);

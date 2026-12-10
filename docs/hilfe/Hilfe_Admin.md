@@ -35,7 +35,7 @@ Datenbanken Core, Config und Geo).
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
-| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
+| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
 | 🎨 Darstellung | Farben & Wasserzeichen |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
@@ -1025,7 +1025,7 @@ Bedienelemente:
 
 ## KI & Chatbot
 
-Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
+Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
 
 ### Chatbot & Worker
 
@@ -1176,6 +1176,36 @@ Bedienelemente:
 | Wissen speichern | Speichert die Änderung direkt, mit neuer Revision und Historie. Keine operative Aktion. | – |
 | Wissen vergessen | Entfernt den Eintrag nach Bestätigung aus zukünftigen KI-Kontexten; die Änderungshistorie bleibt erhalten. | – |
 | Änderungshistorie | Zeigt die gespeicherten Inhalte und den Akteur je Revision. Nur für Administratoren. | – |
+
+### Lernen aus Rückmeldungen
+
+**Zweck:** Fachliche Rückmeldungen zu KI-Handlungsvorschlägen speichern und bei ähnlichen Einsätzen berücksichtigen.
+
+**Funktionsweise:** Positive und negative Bewertungen sowie Korrekturen werden dauerhaft gespeichert. Optionales Lernen berücksichtigt nur passende Einsatztypen, Rollen und Erfahrungen der letzten 180 Tage.
+
+**Voraussetzungen:** Administratorrechte, entsperrter Master und eine funktionierende KI-Lageanalyse. Für Lernen aus früheren Einsätzen muss der Einsatztyp gefüllt sein.
+
+**Einrichtung:** Automatisches Lernen nach Bedarf aktivieren und in der Kopfleiste speichern. Bewertungen nach Titel oder Stabsrolle filtern und ungeeignete Einträge entfernen.
+
+**Auswirkungen:** Die KI erhält Erfahrungsbeispiele, keine bestätigten Tatsachen. Wiederholt ungeeignete Vorschläge werden nur bei vergleichbaren Einsatztypen als negative Erfahrung berücksichtigt.
+
+**Betriebsabhängigkeiten:** Aktuelle Bewertungen bleiben unabhängig vom Lernschalter gespeichert. Initialsetup erhält Erfahrungen für zukünftige Einsätze; veraltete Einträge werden nicht mehr als Lernbeispiele genutzt.
+
+**Empfehlungen:** Negative Bewertungen möglichst begründen, hilfreiche Vorschläge bei Bedarf fachlich korrigieren.
+
+**Fehlerbehebung:** Wenn kein Lernkontext vorhanden ist, Einsatztyp, Lernschalter und vorhandene Bewertungen prüfen.
+
+**Sicherheit:** Fachliche Sicherheitsregeln und SOPs haben immer Vorrang. Positive Bewertungen machen KI-generierte Inhalte nicht zu verifizierten Fakten.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Automatisches Lernen | Erlaubt die Berücksichtigung vergangener Bewertungen desselben Einsatztyps bis zu 180 Tage. Aktuelle Bewertungen werden auch bei deaktiviertem Lernen gespeichert. | – |
+| Bewertungen suchen | Filtert die gespeicherten Bewertungen nach Titel oder Begründung. | – |
+| Stabsrolle filtern | Zeigt Bewertungen für die gewählte Rolle oder alle Stabsrollen. | – |
+| Bewertungen laden | Lädt die gespeicherten Bewertungen und Lernstatistiken. | – |
+| Bewertung entfernen | Schließt diese Bewertung nach Bestätigung von zukünftigen Vorschlägen aus; der Zeitpunkt und der entfernde Administrator bleiben gespeichert. | – |
 
 ### KI-Modell-Verwaltung
 

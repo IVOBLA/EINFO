@@ -1,3 +1,4 @@
+import {isWorkerConfigRequest} from "../../server/utils/workerConfig.mjs";
 import "../../server/utils/deployRuntimeGuard.mjs";
 // chatbot/server/index.js
 
@@ -2534,47 +2535,17 @@ app.post(
 // Bei "nicht hilfreich" wird der Vorschlag als dismissed gespeichert,
 // sodass ähnliche Vorschläge in Zukunft nicht mehr angezeigt werden
 app.post("/api/situation/suggestion/feedback", async (req, res) => {
+  if(!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return res.status(401).json({error:"UNAUTHORIZED"});
   try {
-    const {
-      suggestionId,
-      analysisId,
-      helpful,
-      userNotes,
-      editedContent,
-      userId,
-      userRole,
-      suggestionTitle,
-      suggestionDescription,
-      targetRole
-    } = req.body || {};
-
-    if (!suggestionId) {
-      return res.status(400).json({ ok: false, error: "suggestionId fehlt" });
-    }
-    if (typeof helpful !== "boolean") {
-      return res.status(400).json({ ok: false, error: "helpful (boolean) fehlt" });
-    }
-
-    const feedback = await saveSuggestionFeedback({
-      suggestionId,
-      analysisId,
-      helpful,
-      userNotes,
-      editedContent,
-      userId,
-      userRole,
-      suggestionTitle,
-      suggestionDescription,
-      targetRole
-    });
-
-    // SSE-Broadcast für Feedback
-    broadcastSSE("suggestion_feedback", { feedback });
-
-    res.json({ ok: true, feedback });
-  } catch (err) {
-    logError("Vorschlags-Feedback Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    const {suggestionId,analysisId,helpful,userNotes,editedContent,userId,userRole,scope}=req.body??{};
+    if(typeof helpful!=="boolean"||!suggestionId||!analysisId||!userId||!userRole)
+      return res.status(400).json({error:"Bewertung ungültig"});
+    const feedback=await saveSuggestionFeedback({suggestionId,analysisId,helpful,userNotes,editedContent,userId,userRole,scope});
+    broadcastSSE("suggestion_feedback",{suggestionId,helpful,userRole});
+    res.json({ok:true,feedback});
+  }catch(err){
+    logError("Vorschlags-Feedback Fehler",{error:String(err)});
+    res.status(err.status===409?409:err.status===400?400:503).json({ok:false,error:err.status===409?"Vorschlag nicht mehr gültig":"Bewertung nicht gespeichert"});
   }
 });
 

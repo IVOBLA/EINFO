@@ -211,6 +211,10 @@ Persönliche Einträge sind nur für den jeweiligen Benutzer abrufbar; rollenbez
 Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analyse**. Das Panel liefert eine
 Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse fließen Wetter- und Pegeldaten ausschließlich aus der gültigen Einsatz-BBox ein. Ist keine gültige Einsatz-BBox vorhanden, gilt der Wetterbereich des Adminpanels für beide Datenarten. Fehlen beide, werden keine Wetter- oder Pegelwerte verwendet. Fehlende Messwerte sind keine Entwarnung; nach einem Bereichswechsel wird die KI-Analyse neu erstellt.
 
+### Rückmeldungen und Lernen
+
+„Hilfreich“ und „Nicht hilfreich“ speichern Ihre Bewertung dauerhaft. Eine Begründung und fachlich korrigierte Inhalte helfen bei der späteren Auswahl von Vorschlägen. Erst wenn die Aufgabe tatsächlich erstellt wurde, wird die Übernahme positiv bewertet. Fehlschläge werden angezeigt. Ist automatisches Lernen aktiviert, werden vergleichbare Erfahrungen aus vergangenen Einsätzen berücksichtigt; die aktuelle Lage und fachliche Sicherheitsregeln haben immer Vorrang.
+
 ### Lageübersicht
 
 | Schweregrad | Bedeutung |

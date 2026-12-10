@@ -101,3 +101,6 @@ Core v25: eindeutige Vorschlags-/Bestätigungsindizes im bestehenden operativen 
 
 ### 10.12.2026 – KI-Gedächtnis
 Core v26: Schema ai_memory mit knowledge und append-only history. Der Hauptserver prüft die Sichtbarkeit und Zugriffsvoraussetzungen; kein direkter Core-Zugang für den Chatbot. Die semantische Auswahl nutzt vorhandene RAG-Embeddings. Das gemeinsame Wissen wird revisionsabhängig in den Analyse-Cache-Key aufgenommen. Die bestehenden Core-Dumps enthalten beide Tabellen; die Backup-Rolle erhält ausschließlich lesende Rechte. Einsatzbezogene Revisionen werden im operativen Audit archiviert, beim Löschen des Szenarios werden die zugehörigen aktuellen Einträge entfernt. Dauerhaftes Benutzer-, Rollen- und Systemwissen bleibt erhalten.
+
+### 10.12.2026 – Lernen aus Rückmeldungen
+Core v27 speichert Bewertungen und Korrekturen dauerhaft im KI-Gedächtnis. Config v40 ermöglicht die standardmäßig deaktivierte Wiederverwendung vergleichbarer Erfahrungen. Die Verwaltung zeigt Lernstatistiken und erlaubt das Entfernen ungeeigneter Rückmeldungen.

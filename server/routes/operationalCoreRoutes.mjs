@@ -1,3 +1,4 @@
+import {createConfigModuleStore} from "../services/configModuleStore.mjs";
 import {readAiMemoryContext} from "../services/aiMemoryContext.mjs";
 import {readAiRegionalContext} from "../services/aiRegionalContext.mjs";
 import express from "express";
@@ -30,6 +31,14 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
   },{allowEmpty:true}));
   router.get("/internal/chatbot-memory",worker,operationalRead(domain,(read,state,req)=>
     readAiMemoryContext({state,query:String(req.query.q??"").slice(0,1000),sharedOnly:true,...(read?{repository:read.aiMemory}:{})}),{allowEmpty:true}));
+  router.get("/internal/chatbot-feedback",worker,operationalRead(domain,async(read,state)=>{
+    const policy=await createConfigModuleStore("aiMemoryLearning").get();
+    return {scope:scopeOf(state),learning:policy.enabled===true,rows:read?await read.aiFeedback.forAnalysis({scope:scopeOf(state),eventType:state.event_type,learning:policy.enabled===true}):[]};
+  },{allowEmpty:true}));
+  router.post("/internal/chatbot-feedback",worker,async(req,res)=>{
+    const scope=expectedScope(req);
+    res.json(await domain.atomic({scope},(tx,state)=>tx.aiFeedback.store({eventType:state.event_type,input:req.body})));
+  });
   router.get("/internal/chatbot-snapshot",worker,operationalRead(domain,chatbot.read));
   router.post("/internal/chatbot-scenario",worker,async(req,res)=>{
     const scope=expectedScope(req);

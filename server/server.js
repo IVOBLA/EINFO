@@ -34,6 +34,8 @@ import {createAiActionRoutes} from "./routes/aiActionRoutes.mjs";
 import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
 import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
 import {operationalEtbAllowed,operationalClosed,recordDemoTechnicalAudit} from "./services/operationalDemo.mjs";
+import {configRoles} from "./services/configRoles.mjs";
+import {roleApps} from "./utils/roleApps.mjs";
 import {readAiMemoryContext} from "./services/aiMemoryContext.mjs";
 import {expectedScope,scopeOf,actorOf} from "./routes/operationalHttp.mjs";
 import {createOperationalDomain} from "./services/operationalDomain.mjs";
@@ -673,6 +675,16 @@ async function proxyChatbotRequest(req, res) {
             fetchOptions.headers["X-EINFO-Service-Token"]=process.env.EINFO_INTERNAL_SERVICE_TOKEN;
           }
         } catch(error) {console.warn("[AI knowledge]",error.message);}
+      }
+      if(req.path==="/api/situation/suggestion/feedback"){
+        const actor=actorOf(req),role=String(bodyData.userRole??"").toUpperCase();
+        const roleConfig=(await configRoles.get()).find(r=>String(r.id).toUpperCase()===role);
+        if(!actor.roles.includes(role)||!["view","edit"].includes(roleApps(roleConfig||{}).aufgabenboard))
+          return res.status(403).json({error:"FORBIDDEN"});
+        if(!process.env.EINFO_INTERNAL_SERVICE_TOKEN)return res.status(503).json({error:"KI-Dienst nicht verfügbar"});
+        bodyData.userId=actor.id;bodyData.userRole=role;bodyData.targetRole=role;
+        try {bodyData.scope=expectedScope(req);} catch(e){return res.status(e.status??400).json({error:e.message});}
+        fetchOptions.headers["X-EINFO-Service-Token"]=process.env.EINFO_INTERNAL_SERVICE_TOKEN;
       }
       fetchOptions.body = JSON.stringify(bodyData);
 

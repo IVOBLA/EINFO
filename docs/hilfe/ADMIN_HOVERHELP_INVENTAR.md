@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 510 |
-| davon mit Hoverhelp | 510 (100 %) |
-| Hilfetexte (Controls) | 517 |
-| Panels mit ausführlicher Hilfe | 63 |
+| Bedienelemente im Adminpanel | 515 |
+| davon mit Hoverhelp | 515 (100 %) |
+| Hilfetexte (Controls) | 522 |
+| Panels mit ausführlicher Hilfe | 64 |
 
 ## Panels
 
@@ -44,6 +44,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `chatbot` | Chatbot & Worker | 5 |
 | `chatbot-behavior` | KI-Kontextparameter | 11 |
 | `worker` | Worker-Intervall | 1 |
+| `ai-feedback` | Lernen aus Rückmeldungen | 5 |
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 2 |
 | `analysis` | KI-Analyse | 3 |
@@ -327,6 +328,11 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.save` |
 | components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.forget` |
 | components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.history` |
+| components/AiFeedbackAdminPanel.jsx | input:checkbox | `ai-feedback.enabled` |
+| components/AiFeedbackAdminPanel.jsx | input | `ai-feedback.query` |
+| components/AiFeedbackAdminPanel.jsx | select | `ai-feedback.role` |
+| components/AiFeedbackAdminPanel.jsx | button:button | `ai-feedback.search` |
+| components/AiFeedbackAdminPanel.jsx | button:button | `ai-feedback.remove` |
 | components/ConfigCatalogAdminPanel.jsx | input | dynamisch: `({id:"catalog.unitId",label:"catalog.unitLabel",ort:"catalog.unitOrt",mannschaft:"catalog.unitCrew"})[field]` |
 | components/ConfigCatalogAdminPanel.jsx | input | `catalog.name` |
 | components/ConfigCatalogAdminPanel.jsx | input:number | dynamisch: `field==="lat"?"catalog.lat":"catalog.lon"` |

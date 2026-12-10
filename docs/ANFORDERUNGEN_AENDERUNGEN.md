@@ -450,3 +450,7 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Adminpanel zur Suche, Filterung, Anlage, Korrektur, Verifizierung und zum Vergessen.
 - Sicherung als Bestandteil der Core-DB, Einsatzrevisionen im bisherigen Audit-Archiv.
 - Geo-Wissen, Gesprächsspeicherung und dauerhaftes Feedback-Lernen bleiben offen.
+
+### 10.12.2026 – Lernen aus Rückmeldungen (AP6/AP7)
+- Dauerhafte Bewertungen in Core v27, optionale Lernfreigabe in Config v40; nur vergleichbare Einsatztypen und bis zu 180 Tage alte Erfahrungen.
+- Sicherheitsregeln haben Vorrang; keine automatische Verifizierung. Admin-Lernstatistiken, Suche und Entfernung.
