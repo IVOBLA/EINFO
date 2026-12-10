@@ -265,6 +265,12 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   const ai = JSON.parse(await fs.readFile(path.join(dir, "pegel", "pegel_ai.json"), "utf8"));
   assert.match(ai.text, /Feldkirchen \(Tiebel\): Abfluss 0\.93 m³\/s \(MQ 1\.45 m³\/s\), (steigend|fallend|gleichbleibend) \(.* m³\/s.* in \d+ min\); Wasserstand \d+ cm, (steigend|fallend|gleichbleibend) \(/, "Trend sofort aus dem mitgelieferten Verlauf");
   assert.match(ai.text, /unter HQ1, HQ1 bei 6\.2 m³\/s/);
+  const scoped=await svc.getScopedPegelSummary([14.08,46.70,14.11,46.74]);
+  assert.deepEqual(scoped.gauges.map(g=>g.name),["Feldkirchen"]);
+  assert.doesNotMatch(scoped.text,/Himmelberg|Oberdrauburg/);
+  assert.match(scoped.text,/Feldkirchen.*Trend|Feldkirchen.*steigend|Feldkirchen.*fallend|Feldkirchen.*gleichbleibend/);
+  assert.equal((await svc.getScopedPegelSummary([13.8,46.6,13.9,46.7])).gauges.length,0);
+  assert.equal(await svc.getScopedPegelSummary([14,46,13,47]),null);
   const gj = (await svc.getPegelGeoJSON());
   assert.equal(gj.features.length, 2);
   assert.equal(gj.features[0].properties.source, "ktn-abfluss");
@@ -285,6 +291,7 @@ test("Dienst: Kärnten laden, Gebiet, Ablage für die KI, Umschalten auf WFS, Fe
   ktnMode = "down";
   const st2 = await svc.refreshPegelNow();
   assert.match(st2.error, /^ktn-abfluss: info\.ktn\.gv\.at nicht erreichbar \(ECONNREFUSED\)/);
+  assert.equal((await svc.getScopedPegelSummary([14.08,46.70,14.11,46.74])).error,"Pegelabruf fehlgeschlagen oder Daten unvollständig");
   assert.equal((await svc.getPegelGeoJSON()).features.length, 2);
   assert.deepEqual(await svc.readPegelEtbObservations(),[]);
   assert.deepEqual(await svc.readPegelEtbRuleOptions(),[]);

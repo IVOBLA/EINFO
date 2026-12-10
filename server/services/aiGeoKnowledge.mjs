@@ -11,6 +11,7 @@ export function createAiGeoKnowledge({withClient=withGeoDbClient}={}){
     return withClient(async c=>(await c.query(`SELECT ${fields},ts_rank(to_tsvector('german',subject||' '||content||' '||coalesce(address,'')),plainto_tsquery('german',$5)) AS relevance
       FROM einfo_local.ai_knowledge WHERE ${includeExpired?"deleted_at IS NULL":where} AND ${spatial}
       AND ($7::text IS NULL OR actor_id=$7 OR $8='ADMIN')
+      ${includeExpired?"AND ($5='' OR subject ILIKE '%'||$5||'%' OR content ILIKE '%'||$5||'%' OR address ILIKE '%'||$5||'%')":""}
       ORDER BY ts_rank(to_tsvector('german',subject||' '||content||' '||coalesce(address,'')),plainto_tsquery('german',$5)) DESC,changed_at DESC,id
       LIMIT $6`,[...keys,String(query).slice(0,1000),Math.max(1,Math.min(100,limit)),editableBy,role])).rows);
   }

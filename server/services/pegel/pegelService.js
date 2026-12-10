@@ -1,5 +1,5 @@
 import {createHash} from "node:crypto";
-import { inAiBbox } from "../aiGeographicScope.mjs";
+import { inAiBbox, validAiBbox } from "../aiGeographicScope.mjs";
 import { checkRegionalRefresh, isRegionalRefreshCancelled } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Pegel-Dienst: lädt die aktuellen Pegelstände aus der/den aktiven Quelle(n) (sources/: Land Kärnten,
@@ -440,7 +440,7 @@ export async function getPegelRaw(name) {
 
 export async function getScopedPegelSummary(bbox) {
   const cfg=await getPegelConfig();
-  if (!bbox || !cfg.enabled || !cfg.ai.enabled) return null;
+  if (!validAiBbox(bbox) || !cfg.enabled || !cfg.ai.enabled) return null;
   // Catchment precipitation can contain cells outside the AI area. Recompute
   // with the same raster indices, preserving the original grid alignment.
   const grid=await safeGrid();
