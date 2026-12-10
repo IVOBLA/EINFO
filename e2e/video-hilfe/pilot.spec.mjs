@@ -104,7 +104,11 @@ async function record(browser, testInfo, id, action) {
     const first = cues.length === 0;
     const startUrl = page.url();
     const startRole = recordedRole(api);
-    if (first) await fn();
+    let captureStart = performance.now() - started;
+    const startsBlank = page.url() === "about:blank";
+    const visibleStart = () => { captureStart = performance.now() - started; };
+    if (first && startsBlank) page.once("domcontentloaded", visibleStart);
+    try { if (first) await fn(); } finally { page.off("domcontentloaded", visibleStart); }
     const start = performance.now() - started;
     if (!first) {
       await wait(BEFORE_ACTION_MS);
@@ -112,7 +116,7 @@ async function record(browser, testInfo, id, action) {
     }
     await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
     const endRole = recordedRole(api);
-    cues.push({ start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole });
+    cues.push({ captureStart, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole });
   };
   try {
     await action(page, api, step);
@@ -575,8 +579,8 @@ test("14 – Kontakte",async({browser},ti)=>{
 test("15 – Durchgängige Übung",async({browser},ti)=>{
   await record(browser,ti,"15-stabsuebung",async(page,api,step)=>{
     await loginAs(api,"MS");
+    await formStart(page);
     await step("Wir spielen eine fiktive Hochwasserübung durch. Die Meldestelle erfasst eine Information und informiert die Sachgebiete S2 und S4. Achten Sie in dieser Übung besonders auf die Übergabe zwischen den Rollen. S2 benötigt die Information für die Lage, S4 für die Versorgung. Die Meldung bleibt der gemeinsame Bezug des Vorgangs.",async()=>{
-      await formStart(page);
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'),"FF Musterort");
       await fill(page.locator('input[name="kanalNr"]'),"Funk");

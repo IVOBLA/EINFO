@@ -92,10 +92,10 @@ def scene_list(source):
     if not data:raise ValueError(f'Keine Szenendaten: {source}')
     scenes=[]
     for i,c in enumerate(data):
-        start=float(c.get('startMs',c.get('start',-1)))/1000
+        start=float(c.get('captureStart',c.get('startMs',c.get('start',-1))))/1000
         end=float(c.get('endMs',c.get('sceneEnd',-1)))/1000
         if i+1<len(data):
-            following=data[i+1]; next_start=float(following.get('startMs',following.get('start',-1)))/1000
+            following=data[i+1]; next_start=float(following.get('captureStart',following.get('startMs',following.get('start',-1))))/1000
             end=min(end,next_start)
         end=min(end,total)
         text=c.get('speech',c.get('text',''))
