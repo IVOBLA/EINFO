@@ -710,7 +710,7 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
       await wait(700); await to.press("Enter");
       await expect(to).toHaveValue(/bauhof@example\.invalid/);
     });
-    await step("Tragen Sie einen eindeutigen Betreff und den Text der Nachricht ein.",async()=>{
+    await step("Tragen Sie einen eindeutigen Betreff und den Text der Nachricht ein. Der Betreff erscheint beim Empfänger in der Nachrichtenliste. Der Text beschreibt das Anliegen so vollständig, dass keine Rückfrage nötig ist.",async()=>{
       await fill(page.getByLabel("Betreff"),"Sandsäcke für die Bachgasse");
       const editor=page.locator('[contenteditable="true"]').last();
       await click(editor); await editor.pressSequentially("Bitte 200 Sandsäcke bis 15 Uhr zur Bachgasse liefern. Lageplan im Anhang.",{delay:25});
