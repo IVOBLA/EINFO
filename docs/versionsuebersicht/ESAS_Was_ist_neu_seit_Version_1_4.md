@@ -368,4 +368,4 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 ## Stabsunabhängiger Demomodus
 
-**Neu:** Im Adminpanel kann der Stabstatus für Vorführungen und Schulungen als Arbeitssperre ausgeschaltet werden. Geschäftsbuch, Meldestelle, Aufgaben und Einsatztagebuch einschließlich Vorschlägen sind dann unabhängig vom tatsächlichen Stabstatus verwendbar. Die Anzeige DEMOMODUS AKTIV kennzeichnet diesen Betrieb. Es wird kein eigener Datenbestand verwendet; alle Änderungen bleiben gespeichert.
+**Neu:** Im Adminpanel kann der Stabstatus für Vorführungen und Schulungen als Arbeitssperre ausgeschaltet werden. Geschäftsbuch, Meldestelle, Aufgaben und Einsatztagebuch einschließlich Vorschlägen sind dann unabhängig vom tatsächlichen Stabstatus verwendbar. Die Anzeige DEMOMODUS AKTIV kennzeichnet diesen Betrieb. Es wird kein eigener Datenbestand verwendet; alle Änderungen bleiben gespeichert. Nach dem Anmelden bietet ESAS im Demomodus die vorhandenen Schulungsvideos mit Vorschau zur Auswahl an; das Fenster kann ohne Video geschlossen werden.

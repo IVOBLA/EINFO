@@ -911,6 +911,12 @@ import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs"
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
 app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
+import {createDemoVideoRoutes} from "./routes/demoVideoRoutes.mjs";
+// Schulungsvideos für die Videoauswahl beim Start im Demomodus (nur angemeldet).
+app.use("/api",createDemoVideoRoutes({
+  requireAuth:User_requireAuth,
+  videoDir:process.env.EINFO_VIDEO_DIR||path.join(__dirname,"..","docs","video-hilfe","videos"),
+}));
 import {applyGlobalModelOverride, applyTaskUpdates, applyLlmServers, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
 import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";
 app.get("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(_req,res)=>{

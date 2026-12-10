@@ -389,3 +389,4 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Admin kann den Demomodus unabhängig vom Import-Demomodus aktivieren/deaktivieren. Standard aus. Kein eigener Datenbestand, keine automatische Stabsaktivierung, kein Reset.
 - Geschäftsbuch/Meldestelle, Aufgaben, Szenariodaten, ETB und Vorschläge sind stabsunabhängig verfügbar; Rechte unverändert. Nach Deaktivierung gelten die regulären Sperren sofort.
 - Dauerhaft sichtbarer Hinweis DEMOMODUS AKTIV; Umschaltung im Core atomar auditiert, zusätzlich technisches Config-Audit. ETB erzeugt keine rückwirkenden Einträge für inaktive Zeiträume vor Aktivierung.
+- 10.12.2026: Ist der Demomodus aktiv, öffnet sich nach dem Anmelden ein modales Fenster zur Auswahl der vorhandenen Schulungsvideos (Quelle `docs/video-hilfe/videos` einschließlich `meldewege`), jeweils mit kleiner Vorschau. Wer kein Video sehen möchte, schließt das Fenster einfach. Einmal je Anmeldung und Browser-Tab, nicht auf der Statusseite.
