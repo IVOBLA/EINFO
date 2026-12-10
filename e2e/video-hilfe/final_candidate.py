@@ -1,0 +1,152 @@
+"""Create final-review candidates from successful, timing-audited ESAS workprints.
+
+These are candidates, never automatically approved or copied to published media.
+Piper uses an explicitly supplied local German neural voice model; no remote speech
+service receives the exercise content. All source video timestamps are preserved.
+"""
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import wave
+from person_scenes import SCENES, render as animation
+
+WPM=105
+FPS=15
+RATE=24000
+
+def run(*args, **kwargs):
+    subprocess.run(args,check=True,**kwargs)
+
+def duration(path):
+    return float(subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','csv=p=0',str(path)]))
+
+def probe(path):
+    return json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(path)]))['streams']
+
+def chunks(text):
+    result=[]
+    for sentence in re.split(r'(?<=[.!?;])\s+',text.strip()):
+        part=''
+        for word in sentence.split():
+            if part and len(part+' '+word)>72:
+                result.append(part);part=''
+            part=(part+' '+word).strip()
+        if part: result.append(part)
+    return result
+
+def atempo(speed):
+    out=[]
+    while speed>2:out.append('atempo=2');speed/=2
+    while speed<.5:out.append('atempo=0.5');speed*=2
+    return ','.join(out+[f'atempo={speed:.6f}'])
+
+def voice(text,model,folder):
+    captions=[]; dest=folder/'spoken.wav';count=0
+    with wave.open(str(dest),'wb') as audio:
+        audio.setparams((1,2,RATE,0,'NONE','not compressed'))
+        for i,chunk in enumerate(chunks(text)):
+            raw=folder/f'raw-{i}.wav'; normalized=folder/f'normalized-{i}.wav'
+            spoken=re.sub(r'\bSKKM\b','S K K M',chunk)
+            spoken=re.sub(r'\bLtStb\b','Leiter der Stabsarbeit',spoken,flags=re.I)
+            run('piper','--model',str(model),'--output_file',str(raw),input=(spoken+'\n').encode())
+            desired=len(chunk.split())*60/WPM
+            speed=duration(raw)/desired
+            run('ffmpeg','-v','error','-y','-i',str(raw),'-af',atempo(speed),'-ar',str(RATE),'-ac','1',str(normalized))
+            with wave.open(str(normalized),'rb') as clip:
+                start=count/RATE;n=clip.getnframes();audio.writeframes(clip.readframes(n));count+=n
+            captions.append((start,count/RATE,chunk))
+        if not captions:raise ValueError('Kein Sprechertext')
+    return dest,captions,count/RATE
+
+def stamp(sec):
+    ms=round(sec*1000);return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02}.{ms%1000:03}'
+
+def ass_stamp(sec):
+    c=round(sec*100);return f'{c//360000}:{c//6000%60:02}:{c//100%60:02}.{c%100:02}'
+
+def ass_file(path,captions):
+    header='''[Script Info]
+ScriptType: v4.00+
+PlayResX: 1920
+PlayResY: 1080
+[V4+ Styles]
+Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
+Style: Caption,DejaVu Sans,34,&H00FFFFFF,&H00FFFFFF,&H0010243A,&H0010243A,0,0,0,0,100,100,0,0,1,0,0,2,110,110,18,1
+[Events]
+Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
+'''
+    lines=[]
+    for a,b,txt in captions:
+        txt=txt.replace('\\','').replace('{','(').replace('}',')')
+        lines.append(f'Dialogue: 0,{ass_stamp(a)},{ass_stamp(b)},Caption,,0,0,0,,{txt}')
+    path.write_text(header+'\n'.join(lines)+'\n')
+
+def scene_list(source):
+    meta=source.with_suffix('.scenes.json')
+    data=json.loads(meta.read_text()); total=duration(source)
+    if not data:raise ValueError(f'Keine Szenendaten: {source}')
+    scenes=[]
+    for i,c in enumerate(data):
+        start=float(c.get('startMs',c.get('start',-1)))/1000
+        end=float(c.get('endMs',c.get('sceneEnd',-1)))/1000
+        if i+1<len(data):
+            following=data[i+1]; next_start=float(following.get('startMs',following.get('start',-1)))/1000
+            end=min(end,next_start)
+        end=min(end,total)
+        text=c.get('speech',c.get('text',''))
+        if not text or not 0<=start<end<=total:raise ValueError(f'Ungültige Szene {source}: {c}')
+        scenes.append((source,start,end-start,text,c,'original'))
+    return scenes
+
+def encode(source,start,length,text,kind,model,folder):
+    folder.mkdir(); audio,caps,spoken=voice(text,model,folder)
+    total=math.ceil(max(length,spoken+4)*FPS)/FPS
+    subs=folder/'captions.ass';ass_file(subs,caps)
+    # The workprint is already 1920x1080 with a fixed 1728x972 UI area.
+    # The animation is separately reduced to exactly the same area, leaving
+    # the identical 108 px caption strip. Never scale or accelerate the UI.
+    geo='scale=1728:972,pad=1920:1080:96:0:color=0x10243a,' if kind=='animation' else ''
+    vf=f'trim=duration={length},setpts=PTS-STARTPTS,{geo}setsar=1,fps={FPS},tpad=stop_mode=clone:stop_duration={total-length+1},ass={subs}'
+    out=folder/'part.mp4'
+    run('ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),'-i',str(audio),'-map','0:v:0','-map','1:a:0','-sn','-vf',vf,'-af','apad','-t',str(total),'-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-threads','2','-filter_threads','1','-c:a','aac','-ar',str(RATE),'-ac','1',str(out))
+    actual=duration(out)
+    return out,actual,caps
+
+def candidate(source,dest,model):
+    stem=source.stem; spec=SCENES[stem]
+    video=next(s for s in probe(source) if s['codec_type']=='video')
+    if (video['width'],video['height'])!=(1920,1080):raise ValueError(f'Keine Full-HD-Aufnahme: {source}')
+    result=dest/(stem+'.mp4');vtt=['WEBVTT',''];audit=[];offset=0
+    with tempfile.TemporaryDirectory() as temp:
+        root=Path(temp);parts=[]
+        intro=animation(root,stem,spec);closing=animation(root,stem,spec,review=True)
+        scenes=[(intro,0,8,'Fiktive Stabsübung. '+spec[3]+'.',{},'animation'),*scene_list(source),(closing,0,8,'Zur Kontrolle: '+spec[4]+'.',{},'animation')]
+        for i,(src,start,length,text,meta,kind) in enumerate(scenes):
+            part,seconds,caps=encode(src,start,length,text,kind,model,root/str(i));parts.append(part)
+            for a,b,txt in caps:vtt += [f'{stamp(offset+a)} --> {stamp(offset+b)}',txt,'']
+            audit.append({'kind':kind,'start':offset,'end':offset+seconds,'speech':text,'sourceStart':start,'sourceDuration':length,'sourceMetadata':meta})
+            offset+=seconds
+        concat=root/'parts.txt';concat.write_text(''.join(f"file '{p}'\n" for p in parts))
+        run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',str(concat),'-c','copy','-movflags','+faststart',str(result))
+    result.with_suffix('.vtt').write_text('\n'.join(vtt)+'\n')
+    result.with_suffix('.scenes.json').write_text(json.dumps(audit,ensure_ascii=False,indent=2))
+    run('ffmpeg','-v','error','-xerror','-i',str(result),'-map','0:v','-map','0:a','-f','null','-')
+    streams={s['codec_type']:s for s in probe(result)}
+    assert (streams['video']['width'],streams['video']['height'])==(1920,1080) and streams['audio']['codec_name']=='aac'
+    return {'name':result.name,'duration':duration(result),'sha256':hashlib.sha256(result.read_bytes()).hexdigest(),'status':'Sichtprüfung ausstehend'}
+
+def main():
+    p=argparse.ArgumentParser();p.add_argument('source',type=Path);p.add_argument('dest',type=Path);p.add_argument('--model',type=Path,required=True);a=p.parse_args();a.dest.mkdir(parents=True,exist_ok=True)
+    files=sorted(f for f in a.source.rglob('*.mp4') if f.stem in SCENES)
+    if not files:raise SystemExit('Keine Originalaufnahmen vorhanden')
+    reports=[]
+    for source in files:
+        report=candidate(source,a.dest,a.model);reports.append(report);print(json.dumps(report,ensure_ascii=False),flush=True)
+    (a.dest/'candidate-report.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2))
+    (a.dest/'SHA256SUMS').write_text(''.join(f"{r['sha256']}  {r['name']}\n" for r in reports))
+if __name__=='__main__':main()

@@ -13,7 +13,7 @@ permissions:
 jobs:
   record:
     runs-on: ubuntu-24.04
-    timeout-minutes: 50
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -75,3 +75,26 @@ jobs:
           path: e2e/test-results/meldewege/
           if-no-files-found: error
           retention-days: 7
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Install local neural voice and pinned model
+        run: |
+          python -m pip install --disable-pip-version-check piper-tts==1.3.0 Pillow==11.3.0
+          mkdir -p "$RUNNER_TEMP/esas-voice"
+          model="$RUNNER_TEMP/esas-voice/de_DE-thorsten-medium.onnx"
+          url=https://huggingface.co/rhasspy/piper-voices/resolve/main/de/de_DE/thorsten/medium/de_DE-thorsten-medium.onnx
+          curl --fail --location --retry 3 "$url" -o "$model"
+          curl --fail --location --retry 3 "$url.json" -o "$model.json"
+          echo "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f  $model" | sha256sum --check
+          echo "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9  $model.json" | sha256sum --check
+      - name: Produce neural-voice full-HD review candidates
+        run: |
+          python e2e/video-hilfe/final_candidate.py meldewege-workprint review-candidates --model "$RUNNER_TEMP/esas-voice/de_DE-thorsten-medium.onnx"
+          git rev-parse HEAD > review-candidates/commit.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: videohilfe-pruefkandidaten-meldeweg-${{ matrix.variant }}
+          path: review-candidates/
+          if-no-files-found: error
+          retention-days: 14

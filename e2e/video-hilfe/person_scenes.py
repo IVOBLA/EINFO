@@ -22,7 +22,7 @@ SCENES={
  '04-kraefte':('S1','S2','truck','Personal und Fahrzeuge erfassen','Kräfteübersicht abstimmen'),
  '05-meldestelle':('Meldestelle','S2','paper','Meldung erfassen und weiterleiten','Sachgebiet informieren'),
  '06-scan':('Meldestelle','Meldestelle','scan','Papiermeldung digital erfassen','Original und Erkennung vergleichen'),
- '07-sprache':('Meldestelle','Meldestelle','radio','Information diktieren','Transkription fachlich prüfen'),
+ '07-sprache':('Meldestelle','Meldestelle','mic','Information diktieren','Transkription fachlich prüfen'),
  '08-aufgaben':('S3','S4','checklist','Auftrag an zuständige Stelle','Durchführung kontrollieren'),
  '09-lagekarte':('S2','S3','map','Lage räumlich darstellen','Gemeinsames Lagebild prüfen'),
  '10-wetter-pegel':('S2','Einsatzleitung','water','Messwerte beobachten','Auswirkungen fachlich beurteilen'),
@@ -31,12 +31,12 @@ SCENES={
  '13-dateiablage':('S3','S6','folder','Unterlage einem Vorgang zuordnen','Berechtigte Ablage sicherstellen'),
  '14-kontakte':('S6','Ansprechstelle','phone','Kontaktstelle überprüfen','Kommunikationsweg sicherstellen'),
  '15-stabsuebung':('Einsatzleitung','Sachgebiet','checklist','Auftrag und Lage abstimmen','Durchführung rückmelden'),
- '01-ms-eingang-papier':('Meldestelle','LdStb','paper','Papiermeldung vorlegen','Auszeichnung und Weiterleitung'),
- '02-ms-eingang-digital':('Meldestelle','LdStb','digital','Eingang zur Bestätigung vorlegen','Digitale Bestätigung prüfen'),
- '03-stabsstelle-ausgang-papier':('S2','LdStb','paper','Ausgang zur Abzeichnung vorlegen','Genehmigtes Original weitergeben'),
- '04-stabsstelle-ausgang-digital':('S2','LdStb','digital','Ausgang digital vorlegen','Bestätigung vor Abfertigung'),
- '05-ms-ausgang-papier':('Meldestelle','LdStb','paper','Ausgang zur Abzeichnung vorlegen','Übermittlung getrennt veranlassen'),
- '06-ms-ausgang-digital':('Meldestelle','LdStb','digital','Ausgang digital vorlegen','Übermittlung getrennt veranlassen'),
+ '01-ms-eingang-papier':('Meldestelle','LtStb','paper','Papiermeldung vorlegen','Auszeichnung und Weiterleitung'),
+ '02-ms-eingang-digital':('Meldestelle','LtStb','digital','Eingang zur Bestätigung vorlegen','Digitale Bestätigung prüfen'),
+ '03-stabsstelle-ausgang-papier':('S2','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Genehmigtes Original weitergeben'),
+ '04-stabsstelle-ausgang-digital':('S2','LtStb','digital','Ausgang digital vorlegen','Bestätigung vor Abfertigung'),
+ '05-ms-ausgang-papier':('Meldestelle','LtStb','paper','Ausgang zur Abzeichnung vorlegen','Übermittlung getrennt veranlassen'),
+ '06-ms-ausgang-digital':('Meldestelle','LtStb','digital','Ausgang digital vorlegen','Übermittlung getrennt veranlassen'),
  '07-stabspostfach-direkt-kommuniziert':('S6','Empfänger','mail','E-Mail direkt übermitteln','Protokollvermerk kontrollieren'),
 }
 
@@ -72,6 +72,8 @@ def obj(d,x,y,kind,scale=1):
         if kind=='books': box(0,-62,100,120,'#e1e9ed');line([(20,-30),(80,-30)])
     elif kind=='mail':
         box(-110,-65,110,65,'#fff');line([(-105,-60),(0,15),(105,-60)],width=6);line([(-105,60),(-32,-7)]);line([(105,60),(32,-7)])
+    elif kind=='mic':
+        box(-42,-100,42,38,'#294c61');line([(-57,0),(-57,42),(0,72),(57,42),(57,0)],'#4c7388',7);line([(0,72),(0,100),(-35,100),(35,100)],'#4c7388',7)
     elif kind in ('radio','phone'):
         box(-48,-70,48,100,'#294c61');line([(30,-70),(30,-120)],width=10);box(-29,-40,29,5,'#c7e4ea');line([(-24,40),(24,40)],'#fff',7)
     elif kind=='map':
@@ -90,37 +92,52 @@ def obj(d,x,y,kind,scale=1):
     elif kind=='folder':
         box(-110,-50,110,72,'#e5b55d','#a97d37');box(-105,-75,-15,-40,'#e5b55d','#a97d37');box(-70,-95,70,30,'#fff');line([(-48,-60),(48,-60)])
 
-def frame(spec,t):
+def frame(spec,t,review=False):
     left,right,kind,action,result=spec
+    if review: action=result
     im=Image.new('RGB',(W,H),'#e9eff2');d=ImageDraw.Draw(im)
     rect(d,(96,66,1824,1038),'#f8fafb',r=32)
     rect(d,(96,66,1824,202),'#17364b',r=30)
     text(d,(156,114),'ESAS · Fiktive Stabsübung',34,'#c8dce5',True,'lm')
     text(d,(156,165),action,48,'#ffffff',True,'lm')
-    # Two distinct stations, object moves between them in the middle.
-    person(d,442,395,left,1,min(1,max(0,t/2)))
-    person(d,1478,395,right,-1,min(1,max(0,(t-3)/2)))
-    phase=max(0,min(1,(t-1.6)/3.2)); ease=phase*phase*(3-2*phase)
-    x=int(660+600*ease);y=507-int(48*math.sin(math.pi*phase))
-    d.line([(650,630),(1270,630)],fill='#b5cbd5',width=6)
-    d.polygon([(1270,630),(1242,615),(1242,645)],fill='#b5cbd5')
-    obj(d,x,y,kind)
+    # Individual actions must never imply credential or device handoff.
+    if review:
+        person(d,710,395,right,1,min(1,max(0,t/2)))
+        obj(d,1050,507,kind)
+        if t>=2.5:
+            d.ellipse((1180,435,1250,505),fill='#168475')
+            d.line([(1195,472),(1211,487),(1234,453)],fill='white',width=8,joint='curve')
+    elif kind=='login' or left==right:
+        person(d,710,395,left,1,min(1,max(0,t/2)))
+        obj(d,1050,507,kind)
+        if t>=4.8:
+            d.ellipse((1180,435,1250,505),fill='#168475')
+            d.line([(1195,472),(1211,487),(1234,453)],fill='white',width=8,joint='curve')
+    else:
+        person(d,442,395,left,1,min(1,max(0,t/2)))
+        person(d,1478,395,right,-1,min(1,max(0,(t-3)/2)))
+        phase=max(0,min(1,(t-1.6)/3.2)); ease=phase*phase*(3-2*phase)
+        x=int(660+600*ease);y=507-int(48*math.sin(math.pi*phase))
+        d.line([(650,630),(1270,630)],fill='#b5cbd5',width=6)
+        d.polygon([(1270,630),(1242,615),(1242,645)],fill='#b5cbd5')
+        obj(d,x,y,kind)
     rect(d,(300,855,1620,954),'#dbece8' if t>=4.8 else '#e4eef2',r=24)
     text(d,(960,905),result,42,'#155b54' if t>=4.8 else '#17364b',True)
     return im
 
-def render(out,stem,spec):
-    target=out/(stem+'.mp4')
+def render(out,stem,spec,review=False):
+    target=out/(stem+('-kontrolle' if review else '')+'.mp4')
     cmd=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',str(target)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
-        for i in range(DURATION*FPS):p.stdin.write(frame(spec,i/FPS).tobytes())
+        for i in range(DURATION*FPS):p.stdin.write(frame(spec,i/FPS,review).tobytes())
         p.stdin.close()
         if p.wait()!=0:raise RuntimeError(stem)
     return target
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument('output',type=Path);p.add_argument('--chapter',choices=SCENES);args=p.parse_args();args.output.mkdir(parents=True,exist_ok=True)
+    p=argparse.ArgumentParser();p.add_argument('output',type=Path);p.add_argument('--chapter',choices=SCENES);p.add_argument('--both',action='store_true');args=p.parse_args();args.output.mkdir(parents=True,exist_ok=True)
     for key,spec in SCENES.items():
         if args.chapter and key!=args.chapter:continue
         print(render(args.output,key,spec),flush=True)
+        if args.both: print(render(args.output,key,spec,review=True),flush=True)
 if __name__=='__main__':main()
