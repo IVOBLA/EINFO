@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 494 |
-| davon mit Hoverhelp | 494 (100 %) |
-| Hilfetexte (Controls) | 501 |
-| Panels mit ausführlicher Hilfe | 61 |
+| Bedienelemente im Adminpanel | 496 |
+| davon mit Hoverhelp | 496 (100 %) |
+| Hilfetexte (Controls) | 503 |
+| Panels mit ausführlicher Hilfe | 62 |
 
 ## Panels
 
@@ -44,6 +44,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `chatbot` | Chatbot & Worker | 5 |
 | `chatbot-behavior` | KI-Kontextparameter | 11 |
 | `worker` | Worker-Intervall | 1 |
+| `ai-actions` | KI-Aktionen | 2 |
 | `analysis` | KI-Analyse | 3 |
 | `llm` | KI-Modell-Verwaltung | 63 |
 | `scenario-templates` | Szenariovorlagen | 6 |
@@ -309,6 +310,8 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BackupPanel.jsx | input:file | `backup-restore.pcFile` |
 | components/BackupPanel.jsx | button:button | `backup-restore.pcUpload` |
 | components/ChatbotBehaviorAdminPanel.jsx | input:number | dynamisch: ``chatbot-behavior.${key}`` |
+| components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.enabled` |
+| components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.role` |
 | components/ConfigCatalogAdminPanel.jsx | input | dynamisch: `({id:"catalog.unitId",label:"catalog.unitLabel",ort:"catalog.unitOrt",mannschaft:"catalog.unitCrew"})[field]` |
 | components/ConfigCatalogAdminPanel.jsx | input | `catalog.name` |
 | components/ConfigCatalogAdminPanel.jsx | input:number | dynamisch: `field==="lat"?"catalog.lat":"catalog.lon"` |

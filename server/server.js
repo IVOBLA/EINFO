@@ -30,6 +30,7 @@ import { fileURLToPath } from "url";
 import PDFDocument from "pdfkit";
 import puppeteer from "puppeteer";
 import { userHasProtocolEditPermission, userHasAufgabenboardEditPermission, stabRoleCheck } from "./routes/operationalPermissions.mjs";
+import {createAiActionRoutes} from "./routes/aiActionRoutes.mjs";
 import {createOperationalCoreRoutes} from "./routes/operationalCoreRoutes.mjs";
 import {createOperationalFetcher} from "./services/operationalFetcher.mjs";
 import {operationalEtbAllowed,operationalClosed,recordDemoTechnicalAudit} from "./services/operationalDemo.mjs";
@@ -1071,8 +1072,8 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
   if(url==="/api/admin/demo-mode"&&result?.changed){
     await recordDemoTechnicalAudit(withConfigDbClient,{actor,enabled:result.demoMode,scope,correlationId:crypto.randomUUID()});
   }
-  if(url==="/api/cards"&&req.method==="POST"&&result?.card?.cardKind==="incident"){
-    await ensureTypeKnown(result.card.typ,actor?.id);
+  if((kind==="board.create"||url==="/api/cards"&&req.method==="POST")&&result?.card?.cardKind==="incident"){
+    if(kind!=="board.create")await ensureTypeKnown(result.card.typ,actor?.id);
     try{
       await operationalDomain.atomic({scope,board:true},async tx=>{
         await tx.incidents.get({id:result.card.id});
@@ -1117,6 +1118,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
     if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
     next();
   });
+  app.use("/api",createAiActionRoutes({domain:operationalDomain,requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,onCommitted:onCoreCommitted,getDefaultDueMinutes:getDefaultDueOffsetMinutes}));
   app.use("/api",router);
   // Do not let an unmatched command reach a legacy board/task/protocol
   // handler. Protocol print routes above have their own SQL implementation.

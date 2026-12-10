@@ -130,6 +130,10 @@ export function migrationsForRole(role) {
     version:24, description:"Persistent per-user weather warning receipts",
     async up(client){await client.query(await readFile(new URL("./migrations/core-024.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:25, description:"Durable and idempotent AI command confirmations",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-025.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
@@ -350,6 +354,10 @@ export function migrationsForRole(role) {
   if(role==="config") migrations.push({
     version:38, description:"Restrict chatbot geo keywords to an approved view",
     async up(client){await client.query(await readFile(new URL("./migrations/config-038.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:39, description:"Per-role opt-in AI action policy",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-039.sql",import.meta.url),"utf8"));},
   });
   if(role==="geo") migrations.push({
     version:2, description:"Controlled confirmed local place writes",

@@ -20,6 +20,7 @@ export const ADMIN_FILES = [
   "src/components/admin/AdminSave.jsx",
   "src/components/BackupPanel.jsx",
   "src/components/ChatbotBehaviorAdminPanel.jsx",
+  "src/components/AiActionsAdminPanel.jsx",
   "src/components/ConfigCatalogAdminPanel.jsx",
   "src/components/EtbRulesAdminPanel.jsx",
   "src/components/ExperimentalScenarioAdminPanel.jsx",

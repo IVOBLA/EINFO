@@ -95,3 +95,6 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
 - KI: Wetter-/Pegel-Kontext serverseitig anhand einer gemeinsamen BBox neu aggregiert.
 
 - Config v38: KI liest Geo-Schlüsselwörter über eine begrenzte View. Geo v2: lokale Adressen über feste, validierte SQL-Funktion; importierte Geodaten bleiben nur lesbar.
+
+### 10.12.2026 – KI-Aktionsgrundlage
+Core v25: eindeutige Vorschlags-/Bestätigungsindizes im bestehenden operativen Audit (damit in Archiv und Datenbanksicherung enthalten). Config v39: Modul aiActions mit standardmäßig deaktivierter Freigabe, vom Hauptserver verwaltet. Der Chatbot erhält keine Core-Verbindung und keine Config-Schreibrechte.

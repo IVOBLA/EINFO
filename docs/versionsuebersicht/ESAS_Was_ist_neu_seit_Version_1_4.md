@@ -372,6 +372,8 @@ praktischer Auswirkung.
   Adminpanel wählbar, auf welchem Rechner die KI läuft. So kann z. B. die Lageanalyse auf einen zweiten KI-Rechner
   ausweichen, damit der Chat im Einsatz die Grafikkarte des Stabsservers für sich hat.
 
+* *Neu:* Bei expliziter Freigabe im Adminpanel kann der KI-Chat Änderungen am Einsatz- und Aufgabenboard vorbereiten. Sie werden erst nach Prüfung der Vorschau und ausdrücklicher Bestätigung durchgeführt.
+
 ## Offene bzw. noch nicht freigegebene Punkte
 
 Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:

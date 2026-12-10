@@ -194,6 +194,12 @@ den Bereich. Angezeigt werden Name, Größe und Zeitpunkt; jede Datei lässt sic
 
 ## KI-Situationsanalyse
 
+### Änderung über den KI-Chat vorbereiten
+
+Ist die Funktion durch den Administrator für die eigene Stabsrolle freigegeben, erscheint neben „Fragen“ die Schaltfläche **„Änderung vorbereiten“**. Eine konkrete Anweisung eingeben, z. B. „Lege eine Aufgabe zur Erkundung an“. Die KI darf nur freigegebene Aktionen vorschlagen: Einsatzstellen, Abschnitte und Bereiche anlegen oder bearbeiten, Einsatzstatus ändern, Fahrzeuge oder Feuerwehren zuordnen sowie Aufgaben anlegen, bearbeiten oder ihren Status ändern.
+
+Die Vorschau enthält das betroffene Ziel und die geplanten Werte. Erst nach Klick auf „Bestätigen“ wird die Änderung mit den vorhandenen Benutzerrechten durchgeführt. „Verwerfen“ ändert keine operativen Daten. Ein Vorschlag gilt zehn Minuten. Bei geänderten Zieldaten, einem gewechselten Arbeitsbereich, fehlenden Rechten oder gesperrtem Master muss neu geplant bzw. die Ursache behoben werden. Im Normalbetrieb und bei aktivem Stab ist die Funktion bei Freigabe verfügbar, nach Stabsende nicht. Es werden keine freien SQL-Abfragen ausgeführt.
+
 **Hinweis:** KI-Lageanalyse und Handlungsvorschläge sind noch nicht für den operativen Einsatzbetrieb freigegeben.
 
 Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analyse**. Das Panel liefert eine

@@ -1,3 +1,4 @@
+import {createAiActionRepository} from "./aiActionRepository.mjs";
 import {operationalClosed,operationalEtbAllowed} from "./operationalDemo.mjs";
 // Composition boundary for the production cutover. Every command uses the
 // same verified Core transaction and immutable workspace identity, never a
@@ -24,7 +25,7 @@ function factories(transaction,dataDir,verifiedLifecycle){
   const options={scenarios,transaction};
   return Object.freeze({scenarios,incidents:createOperationalIncidents(options),units:createOperationalUnits(options),
     resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),protocolLocks:createOperationalProtocolLocks(options),tasks:createOperationalTasks(options),
-    payloads:createOperationalPayloads({dataDir,transaction})});
+    aiActions:createAiActionRepository({transaction}),payloads:createOperationalPayloads({dataDir,transaction})});
 }
 function methods(service,names,adapt,invoke=(work=>work())){
   return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
@@ -191,6 +192,7 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireBoard=args=>{if(!board)throw fail("Board-Sperre nicht deklariert");return adapt(args);};
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
+          aiActions:methods(bound.aiActions,["get","append"],requireBoard,invoke),
           incidents:Object.freeze({
             ...methods(bound.incidents,["create","get","revise","move","archive","purge"],requireBoard,invoke),
             list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),

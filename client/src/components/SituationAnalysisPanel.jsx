@@ -3,6 +3,8 @@ import { readQuestionStream } from "../utils/chatQuestionStream.mjs";
 import { buildChatbotApiUrl } from "../utils/http.js";
 import { useAnalysisStatus } from "../context/AnalysisStatusContext.jsx";
 import useChatbotAvailable from "../hooks/useChatbotAvailable.js";
+import { AI_ACTION_LABELS, AI_ACTION_FIELDS, aiActionValue } from "../utils/aiActions.js";
+import { operationalHeaders, parseOperationalScope } from "../utils/operationalScope.js";
 import AufgAddModal from "./AufgAddModal.jsx";
 
 const PRIORITY_COLORS = {
@@ -176,8 +178,59 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
   );
 }
 
-function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
+function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversationScope }) {
   const [question, setQuestion] = useState("");
+  const [actionEnabled,setActionEnabled]=useState(false);
+  const [actionBusy,setActionBusy]=useState(false);
+  const [proposal,setProposal]=useState(null);
+  const [actionMessage,setActionMessage]=useState("");
+  const actionGuard=useRef(false);
+  const scope=useMemo(()=>{
+    try{const [,id,generation]=JSON.parse(conversationScope);return id?{id,generation}:null;}catch{return null;}
+  },[conversationScope]);
+  useEffect(()=>{
+    let live=true;
+    if(!scope)return;
+    const load=()=>fetch("/api/operational/ai-actions?role="+encodeURIComponent(role),{credentials:"include"})
+      .then(async res=>{
+        const current=parseOperationalScope(res.headers.get("X-EINFO-Operational-Scope")),data=await res.json();
+        if(live)setActionEnabled(res.ok&&current?.id===scope.id&&current?.generation===scope.generation&&data.actions?.length>0);
+      }).catch(()=>{if(live)setActionEnabled(false);});
+    load();
+    const interval=setInterval(load,30000);
+    return()=>{live=false;clearInterval(interval);};
+  },[role,scope]);
+  async function actionRequest(path,body){
+    const res=await fetch("/api/operational/ai-actions/"+path,{method:"POST",credentials:"include",
+      headers:{"Content-Type":"application/json",...operationalHeaders({operationalScope:scope})},
+      body:JSON.stringify({role,...body})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw Error(data.error||"KI-Aktion fehlgeschlagen");
+    return data;
+  }
+  async function prepareAction(){
+    if(!actionEnabled||!question.trim()||actionGuard.current||loading||proposal)return;
+    actionGuard.current=true;setActionBusy(true);setActionMessage("");
+    try{
+      const data=await actionRequest("propose",{question:question.trim()});
+      setProposal(data.proposal??null);
+      setActionMessage(data.message??"Vorschlag vorbereitet. Es wurde noch nichts geändert.");
+      if(data.proposal)setQuestion("");
+    }catch(error){setActionMessage("Fehlgeschlagen: "+error.message);}
+    finally{actionGuard.current=false;setActionBusy(false);}
+  }
+  async function resolveAction(confirm){
+    if(!proposal||actionGuard.current)return;
+    actionGuard.current=true;setActionBusy(true);setActionMessage("");
+    try{
+      const data=await actionRequest(encodeURIComponent(proposal.id)+"/resolve",{confirm});
+      setActionMessage(data.status==="confirmed"?"Änderung erfolgreich durchgeführt.":"Änderung verworfen.");
+      setConversation(previous=>[...previous,{question:AI_ACTION_LABELS[proposal.action]??proposal.action,
+        answer:{answer:data.status==="confirmed"?"Änderung erfolgreich durchgeführt.":"Änderung verworfen."}}]);
+      setProposal(null);
+    }catch(error){setActionMessage("Fehlgeschlagen: "+error.message);}
+    finally{actionGuard.current=false;setActionBusy(false);}
+  }
   const [loading, setLoading] = useState(false);
   const [askError, setAskError] = useState(null); // { error, debug } der letzten Frage
   const [conversation, setConversation] = useState([]);
@@ -209,7 +262,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   }, [conversation]);
 
   // Deaktiviere Button wenn Analyse läuft
-  const isDisabled = loading || analysisInProgress;
+  const isDisabled = loading || analysisInProgress || actionBusy;
 
   // Debounced detect-mode: auto-switch between lage/geo while typing
   useEffect(() => {
@@ -311,7 +364,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   };
 
   const handleAsk = async () => {
-    if (!question.trim() || conversationRef.current || loading || analysisInProgress) return;
+    if (!question.trim() || conversationRef.current || loading || analysisInProgress || actionGuard.current) return;
     conversationRef.current = true;
     const controller = new AbortController();
     activeRequestRef.current = controller;
@@ -424,7 +477,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     <div className="mt-4 pt-4 border-t border-gray-300">
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-sm font-semibold">Frage stellen</h4>
-        <button type="button" disabled={loading} className="text-xs text-blue-700 disabled:opacity-50"
+        <button type="button" disabled={loading || actionBusy || !!proposal} className="text-xs text-blue-700 disabled:opacity-50"
           title="Gesprächsverlauf für diese Stabsrolle zurücksetzen"
           onClick={() => {
             setConversation([]);
@@ -472,6 +525,26 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
         </div>
       )}
 
+      {(proposal||actionMessage)&&<div className="border rounded p-3 mb-2 text-sm" aria-live="polite">
+        {actionMessage&&<p>{actionMessage}</p>}
+        {proposal&&<>
+          <h5 className="font-semibold">{AI_ACTION_LABELS[proposal.action]??proposal.action}</h5>
+          {proposal.before&&<p>Betroffen: {proposal.before.content??proposal.before.title??proposal.parameters.id}</p>}
+          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            {Object.entries(proposal.parameters).filter(([key])=>key!=="id").map(([key,value])=><React.Fragment key={key}>
+              <dt>{AI_ACTION_FIELDS[key]??key}</dt><dd className="break-all">{aiActionValue(value)}</dd>
+            </React.Fragment>)}
+          </dl>
+          {proposal.assignment?.length>0&&<ul className="mt-2 list-disc pl-4">{proposal.assignment.map(unit=><li key={unit.id}>{unit.label} (bisher: {unit.source??"nicht zugeordnet"})</li>)}</ul>}
+          <p className="text-xs mt-2">Gültig bis {new Date(proposal.expiresAt).toLocaleTimeString()}. Bitte alle Werte prüfen.</p>
+          <div className="flex gap-2 mt-2">
+            <button type="button" className="bg-green-700 text-white rounded px-3 py-1 disabled:opacity-50" disabled={actionBusy}
+              onClick={()=>resolveAction(true)} title="Diese konkrete Änderung durchführen">Bestätigen</button>
+            <button type="button" className="border rounded px-3 py-1 disabled:opacity-50" disabled={actionBusy}
+              onClick={()=>resolveAction(false)} title="Vorschlag ohne operative Änderung verwerfen">Verwerfen</button>
+          </div>
+        </>}
+      </div>}
       <div className="flex gap-2">
         <textarea
           value={question}
@@ -491,6 +564,9 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
           >
             {loading ? "..." : analysisInProgress ? "..." : "Fragen"}
           </button>
+          {actionEnabled&&<button type="button" disabled={isDisabled||!question.trim()||!!proposal}
+            className="px-3 py-2 text-xs border border-blue-600 rounded text-blue-700 disabled:opacity-50"
+            onClick={prepareAction} title="Erstellt einen Änderungsvorschlag ohne Datenänderung">Änderung vorbereiten</button>}
           {/* Mode Radioboxen */}
           <div className="flex flex-col gap-0.5">
             {MODE_OPTIONS.map(({ value, label }) => (
@@ -1112,7 +1188,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                 )}
 
                 {/* Fragen-Sektion */}
-                <QuestionSection key={JSON.stringify([conversationScope, currentRole, selectedRole])} role={selectedRole} analysisInProgress={analysisInProgress} />
+                <QuestionSection key={JSON.stringify([conversationScope, currentRole, selectedRole])} role={selectedRole} conversationScope={conversationScope} analysisInProgress={analysisInProgress} />
               </div>
             </div>
         </div>

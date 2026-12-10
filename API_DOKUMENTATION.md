@@ -2823,3 +2823,9 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 - Intern: `GET /api/internal/chatbot-regional-context` (Worker-Token)
   liefert den aktuellen gemeinsamen KI-Bereich und neu aggregierte Wetter-/Pegelwerte.
   `?scopeOnly=true` prüft den Bereichsschlüssel ohne Datenaggregation.
+
+### Bestätigungspflichtige KI-Aktionen (Core)
+- `GET /api/operational/ai-actions?role=S2`: verfügbare Aktionen für die authentifizierte Rolle; liefert den Arbeitsbereich im Header.
+- `POST /api/operational/ai-actions/propose`: `{role,question}`, Header `X-EINFO-Operational-Scope`; erstellt einen zehn Minuten gültigen Vorschlag, keine operative Änderung.
+- `POST /api/operational/ai-actions/:id/resolve`: `{role,confirm: true|false}` mit demselben Arbeitsbereich. Bestätigung und Änderung sind atomar; doppelte Bestätigung liefert das bestehende Ergebnis.
+- `GET/PUT /api/admin/ai-actions`: globale Freigabe und Rollenmatrix (Admin, Änderung nur bei entsperrtem Master).

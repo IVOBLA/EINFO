@@ -1571,6 +1571,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const simOffline=createOperationalChatbot({domain:runtimeDomain,getOnlineRoles:async()=>[]});
       assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,1);
       assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,0); // stale revision
+      const {createAiActionCommands}=await import("../services/aiActionCommands.mjs");
+      const aiCommands=createAiActionCommands({domain:runtimeDomain,authorize:async()=>{}});
+      const aiActor={id:"ci-ai-user",label:"CI KI",roles:["S3"]};
+      const aiArgs={scope:runtimeScope,actor:aiActor,role:"S3"};
+      const aiTitle="CI bestätigte Aufgabe "+randomUUID();
+      const aiProposal=await aiCommands.prepare({...aiArgs,input:{action:"task.create",parameters:{title:aiTitle}}});
+      const aiCount=()=>runtimeDomain.snapshot(async(_state,read)=>(await read.tasks.list({roleId:"S3"})).filter(t=>t.title===aiTitle).length);
+      assert.equal(await aiCount(),0);
+      const aiResolve=()=>aiCommands.resolve({...aiArgs,id:aiProposal.id,confirm:true});
+      const aiResults=await Promise.all([aiResolve(),aiResolve()]);
+      assert.equal(aiResults.filter(r=>r.replayed).length,1);
+      assert.equal(await aiCount(),1);
+      assert.equal(aiResults[0].result.item.id,aiResults[1].result.item.id);
       await scenarios.end(nextStart);
       await assert.rejects(chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps}),{status:409});
       // Vorgabe 06.12.2026: Board nach Stabsende weiter schreibbar, Journale/Aufgaben/Ablage nicht.

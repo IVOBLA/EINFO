@@ -402,6 +402,18 @@ const P = {
     sicherheit: "Keine.",
     sicherheit: "Sehr kurze Intervalle erhöhen die Serverlast und können andere Dienste (Whisper, KI-Analyse) verlangsamen.",
   },
+  "ai-actions": {
+    title: "KI-Aktionen",
+    zweck: "Freigabe bestätigungspflichtiger Änderungen aus dem KI-Chat.",
+    funktion: "Ein globaler Schalter und eine Matrix pro Rolle erlauben ausgewählte Aktionen. Ohne Freigabe und bestehende Bearbeitungsrechte bleiben Datenänderungen gesperrt.",
+    voraussetzungen: "Entsperrter Master und Administratorrechte. Der Chatbot muss für die Planung erreichbar sein.",
+    einrichtung: "Globale Freigabe und gewünschte Aktionen je Rolle auswählen und speichern. Der Benutzer sieht vor jeder Änderung eine Vorschau und muss diese ausdrücklich bestätigen.",
+    auswirkungen: "Bestätigte Änderungen verwenden dieselben operativen Services und Historien wie manuelle Änderungen. Eine erneute Bestätigung führt nicht zu einer zweiten Änderung.",
+    betrieb: "Vorschläge sind zehn Minuten gültig. Entzogene Rechte, ein gewechselter Arbeitsbereich oder geänderte Zieldaten verhindern die Ausführung.",
+    empfehlungen: "Nur die tatsächlich benötigten Aktionen freigeben. Änderungen aufmerksam prüfen.",
+    fehler: "Bei abgelaufenem oder veraltetem Vorschlag eine neue Planung anfordern; bei fehlender Freigabe die Rolle und den Master-Lock kontrollieren.",
+    sicherheit: "Keine freie SQL-Ausführung, keine Erhöhung bestehender Rechte. Auch doppelte Bestätigung führt nur zu einer Änderung."
+  },
   analysis: {
     title: "KI-Analyse",
     zweck: "Steuert die automatische KI-Lageanalyse aus Meldungen, Board und Wetter.",

@@ -243,6 +243,8 @@ const C = {
   "chatbot.workerStop": { title: "Worker stoppen", text: "Hält den Worker an. " + NOW },
   "chatbot-behavior.*": { title: "KI-Kontextparameter", text: "Grenzwert für den Kontext, den der Chatbot berücksichtigt. " + SAVE },
   "worker.interval": { title: "Worker-Intervall", text: "Abstand, in dem der Worker nach neuen Aufträgen sucht. " + SAVE, range: "≥ 5 Sekunden" },
+  "ai-actions.enabled": {title:"KI-Aktionen aktivieren",text:"Erlaubt der KI, bestätigungspflichtige Vorschläge vorzubereiten. Deaktiviert sind keine Ausführungen möglich. " + SAVE},
+  "ai-actions.role": {title:"Aktion für Stabsrolle freigeben",text:"Zusätzliche Freigabe für genau diese Rolle und Aktion; bestehende Anwendungsrechte, Master-Lock, Arbeitsbereich und Revision werden bei Bestätigung erneut geprüft. " + SAVE},
   "analysis.enabled": { title: "KI-Analyse aktivieren", text: "Lässt die KI Meldungen und Lage regelmäßig auswerten (Situationsanalyse). " + SAVE, runtime: "Belastet GPU/CPU des Stabsservers." },
   "analysis.useRag": { title: "RAG einbeziehen", text: "Bezieht die Wissensbasis (SOPs, Richtlinien) in die Analyse ein." },
   "analysis.interval": { title: "Analyse-Intervall", text: "Abstand zwischen zwei automatischen Analysen. 0 = nur manuell.", range: "≥ 0 Minuten" },

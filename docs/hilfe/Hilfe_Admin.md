@@ -35,7 +35,7 @@ Datenbanken Core, Config und Geo).
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
-| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
+| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
 | 🎨 Darstellung | Farben & Wasserzeichen |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
@@ -1025,7 +1025,7 @@ Bedienelemente:
 
 ## KI & Chatbot
 
-Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
+Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
 
 ### Chatbot & Worker
 
@@ -1110,6 +1110,33 @@ Bedienelemente:
 | KI-Analyse aktivieren | Lässt die KI Meldungen und Lage regelmäßig auswerten (Situationsanalyse). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Belastet GPU/CPU des Stabsservers |
 | RAG einbeziehen | Bezieht die Wissensbasis (SOPs, Richtlinien) in die Analyse ein. | – |
 | Analyse-Intervall | Abstand zwischen zwei automatischen Analysen. 0 = nur manuell. | Bereich: ≥ 0 Minuten |
+
+### KI-Aktionen
+
+**Zweck:** Freigabe bestätigungspflichtiger Änderungen aus dem KI-Chat.
+
+**Funktionsweise:** Ein globaler Schalter und eine Matrix pro Rolle erlauben ausgewählte Aktionen. Ohne Freigabe und bestehende Bearbeitungsrechte bleiben Datenänderungen gesperrt.
+
+**Voraussetzungen:** Entsperrter Master und Administratorrechte. Der Chatbot muss für die Planung erreichbar sein.
+
+**Einrichtung:** Globale Freigabe und gewünschte Aktionen je Rolle auswählen und speichern. Der Benutzer sieht vor jeder Änderung eine Vorschau und muss diese ausdrücklich bestätigen.
+
+**Auswirkungen:** Bestätigte Änderungen verwenden dieselben operativen Services und Historien wie manuelle Änderungen. Eine erneute Bestätigung führt nicht zu einer zweiten Änderung.
+
+**Betriebsabhängigkeiten:** Vorschläge sind zehn Minuten gültig. Entzogene Rechte, ein gewechselter Arbeitsbereich oder geänderte Zieldaten verhindern die Ausführung.
+
+**Empfehlungen:** Nur die tatsächlich benötigten Aktionen freigeben. Änderungen aufmerksam prüfen.
+
+**Fehlerbehebung:** Bei abgelaufenem oder veraltetem Vorschlag eine neue Planung anfordern; bei fehlender Freigabe die Rolle und den Master-Lock kontrollieren.
+
+**Sicherheit:** Keine freie SQL-Ausführung, keine Erhöhung bestehender Rechte. Auch doppelte Bestätigung führt nur zu einer Änderung.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| KI-Aktionen aktivieren | Erlaubt der KI, bestätigungspflichtige Vorschläge vorzubereiten. Deaktiviert sind keine Ausführungen möglich. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Aktion für Stabsrolle freigeben | Zusätzliche Freigabe für genau diese Rolle und Aktion; bestehende Anwendungsrechte, Master-Lock, Arbeitsbereich und Revision werden bei Bestätigung erneut geprüft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 
 ### KI-Modell-Verwaltung
 

@@ -2,6 +2,7 @@ import "../../server/utils/deployRuntimeGuard.mjs";
 // chatbot/server/index.js
 
 import express from "express";
+import {createAiActionPlanHandler} from "./routes/aiActionPlan.js";
 import {chatbotBehaviorMiddleware} from "./chatbot_behavior_db.js";
 import cors from "cors";
 import path from "path";
@@ -2505,6 +2506,8 @@ app.get("/api/situation/analysis/status/stream", (req, res) => {
     clearInterval(heartbeat);
   });
 });
+
+app.post("/api/internal/ai-action-plan",rateLimit(RateLimitProfiles.GENEROUS),createAiActionPlanHandler({callModel:callLLMForChat}));
 
 // Frage an KI stellen (blockiert bei laufender KI-Analyse)
 app.post(

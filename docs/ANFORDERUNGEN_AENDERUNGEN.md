@@ -437,3 +437,9 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Core: Zugriff des Chatbots ausschließlich über freigegebene Hauptserver-Services, keine direkten SQL-Credentials.
 - Config: lesend über freigegebene Views, kein Zugriff auf zugrunde liegende Tabellen oder Secrets.
 - Geo: amtliche/importierte Daten lesend; bestätigte lokale Web-Adressen über eine feste parametrisierte und validierende Funktion. Die Hauptserver-Runtime behält ihre bestehenden Rechte für den manuellen Geo-Reimport.
+
+### 10.12.2026 – KI-Chat: bestätigte operative Änderungen (Teilausbau AP4/AP7)
+- Standardmäßig deaktivierte, rollen- und aktionsbezogene Freigabe im Adminpanel. Zusätzlich gelten die vorhandenen Anwendungsrechte und Master-Lock.
+- Acht definierte Aktionen für Einsatzkacheln und Aufgaben; Modell erzeugt nur einen strukturierten Vorschlag, keine SQL-Abfrage.
+- Vorschau und explizite Bestätigung; Benutzer-, Rollen-, Arbeitsbereichs- und Revisionsbindung, zehn Minuten Gültigkeit. Bestätigung und operative Änderung in derselben Core-Transaktion; unveränderlicher Audit-Beleg, Schutz gegen doppelte Ausführung.
+- Meldestelle, ETB, Geo und KI-Gedächtnis bleiben für die nächsten Schritte offen.
