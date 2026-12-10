@@ -16,7 +16,7 @@ class VoiceTests(unittest.TestCase):
         def fake_run(*args, **kwargs):
             if args[0] == "piper":
                 calls.append((args, kwargs["input"].decode().strip()))
-                out = Path(args[args.index("--output_file")+1])
+                out = Path(args[args.index("--output-file")+1])
             else:
                 self.assertNotIn("-af", args)
                 out = Path(args[-1])
@@ -26,7 +26,7 @@ class VoiceTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp, patch.object(render,"run",side_effect=fake_run):
             _, captions, duration = render.voice(text, Path("model"), Path(tmp))
         self.assertEqual([x[1] for x in calls], render.sentences(text))
-        self.assertTrue(all(x[0][x[0].index("--length_scale")+1] == str(render.LENGTH_SCALE) for x in calls))
+        self.assertTrue(all(x[0][x[0].index("--length-scale")+1] == str(render.LENGTH_SCALE) for x in calls))
         self.assertGreater(len(captions),len(calls))
         self.assertAlmostEqual(duration,2+render.SENTENCE_PAUSE)
         self.assertTrue(all(a < b for a,b,_ in captions))
