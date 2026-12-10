@@ -15,7 +15,6 @@ import tempfile
 import wave
 from person_scenes import SCENES, render as animation
 
-WPM=105
 FPS=15
 RATE=24000
 
@@ -28,38 +27,49 @@ def duration(path):
 def probe(path):
     return json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(path)]))['streams']
 
+# One constant rate for all scenes and sentences. Extend the picture if needed,
+# never accelerate or slow individual subtitle chunks.
+LENGTH_SCALE = 1.18
+SENTENCE_PAUSE = 0.35
+
+def sentences(text):
+    protected = re.sub(r'\b(?:z\.\s*B\.|d\.\s*h\.|u\.\s*a\.|bzw\.|Nr\.|ca\.|usw\.)', lambda m: m[0].replace('.', '\uE000'), text, flags=re.I)
+    protected = re.sub(r'(?<=\d)\.(?=\d)', '\uE000', protected)
+    return [s.replace('\uE000', '.').strip() for s in re.split(r'(?<=[.!?])\s+', protected.strip()) if s.strip()]
+
 def chunks(text):
     result=[]
-    for sentence in re.split(r'(?<=[.!?;])\s+',text.strip()):
-        part=''
-        for word in sentence.split():
-            if part and len(part+' '+word)>72:
-                result.append(part);part=''
-            part=(part+' '+word).strip()
-        if part: result.append(part)
+    part=''
+    for word in text.split():
+        if part and len(part+' '+word)>72:
+            result.append(part);part=''
+        part=(part+' '+word).strip()
+    if part: result.append(part)
     return result
-
-def atempo(speed):
-    out=[]
-    while speed>2:out.append('atempo=2');speed/=2
-    while speed<.5:out.append('atempo=0.5');speed*=2
-    return ','.join(out+[f'atempo={speed:.6f}'])
 
 def voice(text,model,folder):
     captions=[]; dest=folder/'spoken.wav';count=0
+    phrases=sentences(text)
     with wave.open(str(dest),'wb') as audio:
         audio.setparams((1,2,RATE,0,'NONE','not compressed'))
-        for i,chunk in enumerate(chunks(text)):
+        for i,sentence in enumerate(phrases):
             raw=folder/f'raw-{i}.wav'; normalized=folder/f'normalized-{i}.wav'
-            spoken=re.sub(r'\bSKKM\b','S K K M',chunk)
+            spoken=re.sub(r'\bSKKM\b','S K K M',sentence)
             spoken=re.sub(r'\bLtStb\b','Leiter der Stabsarbeit',spoken,flags=re.I)
-            run('piper','--model',str(model),'--output_file',str(raw),input=(spoken+'\n').encode())
-            desired=len(chunk.split())*60/WPM
-            speed=duration(raw)/desired
-            run('ffmpeg','-v','error','-y','-i',str(raw),'-af',atempo(speed),'-ar',str(RATE),'-ac','1',str(normalized))
+            run('piper','--model',str(model),'--length_scale',str(LENGTH_SCALE),'--output_file',str(raw),input=(spoken+'\n').encode())
+            run('ffmpeg','-v','error','-y','-i',str(raw),'-ar',str(RATE),'-ac','1',str(normalized))
             with wave.open(str(normalized),'rb') as clip:
                 start=count/RATE;n=clip.getnframes();audio.writeframes(clip.readframes(n));count+=n
-            captions.append((start,count/RATE,chunk))
+            # Caption subdivision is display-only, after sentence synthesis.
+            # Intra-sentence cue boundaries are estimates based on text length.
+            parts=chunks(sentence);weights=[len(part) for part in parts];total=sum(weights);elapsed=0
+            for part,weight in zip(parts,weights):
+                a=start+(n/RATE)*elapsed/total;elapsed+=weight
+                b=start+(n/RATE)*elapsed/total
+                captions.append((a,b,part))
+            if i+1<len(phrases):
+                pause=round(SENTENCE_PAUSE*RATE)
+                audio.writeframes(b'\0\0'*pause);count+=pause
         if not captions:raise ValueError('Kein Sprechertext')
     return dest,captions,count/RATE
 
