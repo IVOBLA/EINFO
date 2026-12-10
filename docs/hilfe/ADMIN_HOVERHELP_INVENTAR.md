@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 515 |
-| davon mit Hoverhelp | 515 (100 %) |
-| Hilfetexte (Controls) | 522 |
+| Bedienelemente im Adminpanel | 516 |
+| davon mit Hoverhelp | 516 (100 %) |
+| Hilfetexte (Controls) | 523 |
 | Panels mit ausführlicher Hilfe | 64 |
 
 ## Panels
@@ -46,7 +46,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `worker` | Worker-Intervall | 1 |
 | `ai-feedback` | Lernen aus Rückmeldungen | 5 |
 | `ai-memory` | KI-Gedächtnis | 14 |
-| `ai-actions` | KI-Aktionen | 2 |
+| `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
 | `llm` | KI-Modell-Verwaltung | 63 |
 | `scenario-templates` | Szenariovorlagen | 6 |
@@ -314,6 +314,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/ChatbotBehaviorAdminPanel.jsx | input:number | dynamisch: ``chatbot-behavior.${key}`` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.enabled` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.role` |
+| components/AiActionsAdminPanel.jsx | button:button | `ai-actions.history` |
 | components/AiMemoryAdminPanel.jsx | input | `ai-memory.query` |
 | components/AiMemoryAdminPanel.jsx | select | `ai-memory.filter` |
 | components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.search` |

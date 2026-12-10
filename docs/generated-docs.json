@@ -18,7 +18,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Admin.md": {
-    "sourceSha256": "4649d253989a10044656fcde6bfce2b1e594ef6dbba0e5b84454ac1c406f17ce",
+    "sourceSha256": "028c4c0372bdf4c207b92851c269c8788b4596199a485ae4681ce36b9a05a163",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [
@@ -27,7 +27,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Aufgabenboard.md": {
-    "sourceSha256": "fbe1c970a3f5a66aca24d4413e40d013564131155753ee86c0ea08969aee8768",
+    "sourceSha256": "386bac4c8b7d0ea9c896603c75ca9b81e6fab6a521b69cbb4844ddd6c400b952",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [
@@ -54,7 +54,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Meldestelle.md": {
-    "sourceSha256": "20d9ce966cae7b8ca98152fd9704706940580153cab13a533dc1600bab62dda7",
+    "sourceSha256": "b8710cf8654a322c05422337f4c990b3fab16260fa030a298bc93d1258927598",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [
@@ -72,7 +72,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Protokolle.md": {
-    "sourceSha256": "f5d689b2cb4f6b9712d534a88933f4baa7fb278cd0e178deea744ca2a74465b8",
+    "sourceSha256": "c94b20a01535ad64aebf4395801d2ef146571dd758ec323b5260d74fe8b5cc20",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [

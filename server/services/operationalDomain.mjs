@@ -1,3 +1,4 @@
+import {createEtbService} from "../utils/einsatztagebuch.mjs";
 import {createAiFeedbackRepository} from "./aiFeedbackRepository.mjs";
 import {createAiMemoryRepository} from "./aiMemoryRepository.mjs";
 import {createAiActionRepository} from "./aiActionRepository.mjs";
@@ -53,6 +54,7 @@ function scopedRead(services,state,ensureOpen,client){
   const protocol=readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory","printJournal"]);
   return Object.freeze({
     incidents,
+    aiActions:readers("aiActions",services.aiActions,["get"]),
     aiMemory:readers("aiMemory",services.aiMemory,["list","sharedRevision"]),
     aiFeedback:readers("aiFeedback",services.aiFeedback,["forAnalysis"]),
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
@@ -196,6 +198,7 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireBoard=args=>{if(!board)throw fail("Board-Sperre nicht deklariert");return adapt(args);};
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
+          etb:Object.freeze({add:({body,user})=>invoke(()=>createEtbService({withTransaction:nested}).add(body,user,expected))}),
           aiActions:methods(bound.aiActions,["get","append"],requireBoard,invoke),
           aiMemory:methods(bound.aiMemory,["get","create","revise"],requireBoard,invoke),
           aiFeedback:methods(bound.aiFeedback,["store"],adapt,invoke),

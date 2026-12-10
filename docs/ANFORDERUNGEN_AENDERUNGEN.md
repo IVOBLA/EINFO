@@ -454,3 +454,7 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 ### 10.12.2026 – Lernen aus Rückmeldungen (AP6/AP7)
 - Dauerhafte Bewertungen in Core v27, optionale Lernfreigabe in Config v40; nur vergleichbare Einsatztypen und bis zu 180 Tage alte Erfahrungen.
 - Sicherheitsregeln haben Vorrang; keine automatische Verifizierung. Admin-Lernstatistiken, Suche und Entfernung.
+
+### 10.12.2026 – Meldestellen- und ETB-Aktionen
+- Wiederverwendung bestehender Intake- und ETB-Services innerhalb der Core-Aktionstransaktion; rollenabhängige Sperren für Folgeaufgaben; keine automatische Doppelbestätigung.
+- Admin-Aktionshistorie mit abgeschlossenen Bestätigungen und Verwerfungen.

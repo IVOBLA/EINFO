@@ -19,7 +19,7 @@ function fixture(){
       },
     },
   };
-  const domain={atomic:async(options,callback)=>{assert.equal(options.board,true);assert.deepEqual(options.roleIds,[role]);return callback(tx,{status:"active",active:true});}};
+  const domain={snapshot:async fn=>fn({scenario_id:scope.id,generation:scope.generation},{aiActions:tx.aiActions}),atomic:async(options,callback)=>{assert.equal(options.board,true);assert.deepEqual(options.roleIds,[role]);return callback(tx,{status:"active",active:true});}};
   const commands=createAiActionCommands({domain,authorize:async()=>{if(!allowed)throw Object.assign(Error("Denied"),{status:403});},now:()=>time});
   return {commands,count:()=>count,deny:()=>{allowed=false;},allow:()=>{allowed=true;},expire:()=>{time+=600001;},change:()=>{revision++;}};
 }

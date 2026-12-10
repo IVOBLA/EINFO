@@ -1,6 +1,7 @@
 import express from "express";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {actorOf,expectedScope,scopeOf,scopeHeader} from "./operationalHttp.mjs";
+import {createAiActionRepository} from "../services/aiActionRepository.mjs";
 import {createAiFeedbackRepository} from "../services/aiFeedbackRepository.mjs";
 import {createAiMemoryRepository} from "../services/aiMemoryRepository.mjs";
 import {coreTransaction} from "../db/runtime.mjs";
@@ -49,7 +50,7 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     const apps=roleApps(roles.find(r=>roleKey(r)===role)||{});
     return policy.enabled===true?AI_ACTIONS.filter(a=>Object.hasOwn(policy.roles??{},role)&&
       Array.isArray(policy.roles[role])&&policy.roles[role].includes(a)&&
-      (a.startsWith("board.")?apps.einsatzboard==="edit":a.startsWith("memory.")?["view","edit"].includes(apps.aufgabenboard):apps.aufgabenboard==="edit")):[];
+      (a.startsWith("board.")?apps.einsatzboard==="edit":a.startsWith("memory.")?["view","edit"].includes(apps.aufgabenboard):a.startsWith("protocol.")?apps.protokoll==="edit":a.startsWith("etb.")?apps.protokolle==="edit":apps.aufgabenboard==="edit")):[];
   }
   const authorize=async({action,parameters,role})=>{
     if(!isUnlocked())throw fail("MASTER_LOCKED",423);
@@ -61,6 +62,10 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
   router.get("/admin/ai-actions",requireAuth,requireAdmin,async(_req,res)=>{
     const [policy,roles]=await Promise.all([store.get(),loadRoles()]);
     res.json({policy,roles:roles.map(r=>({id:roleKey(r),label:r.label??r.id})),actions:AI_ACTIONS});
+  });
+  router.get("/admin/ai-actions/history",requireAuth,requireAdmin,async(req,res)=>{
+    adminActor(req);
+    res.json({entries:await createAiActionRepository({transaction:coreTransaction}).adminList()});
   });
   router.put("/admin/ai-actions",requireAuth,requireAdmin,async(req,res)=>{
     if(!isUnlocked())throw fail("MASTER_LOCKED",423);

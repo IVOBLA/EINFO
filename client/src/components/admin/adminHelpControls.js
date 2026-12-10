@@ -263,6 +263,7 @@ const C = {
   "ai-memory.forget": {title:'Wissen vergessen',text:'Entfernt den Eintrag nach Bestätigung aus zukünftigen KI-Kontexten; die Änderungshistorie bleibt erhalten.'},
   "ai-memory.history": {title:'Änderungshistorie',text:'Zeigt die gespeicherten Inhalte und den Akteur je Revision. Nur für Administratoren.'},
   "ai-actions.enabled": {title:"KI-Aktionen aktivieren",text:"Erlaubt der KI, bestätigungspflichtige Vorschläge vorzubereiten. Deaktiviert sind keine Ausführungen möglich. " + SAVE},
+  "ai-actions.history": {title:"Aktionshistorie laden",text:"Lädt bis zu 100 bestätigte oder verworfene KI-Aktionen mit Benutzer, Rolle, Zeitpunkt und Aktionsart. Inhalte privater Wissenseinträge werden hier nicht angezeigt."},
   "ai-actions.role": {title:"Aktion für Stabsrolle freigeben",text:"Zusätzliche Freigabe für genau diese Rolle und Aktion; bestehende Anwendungsrechte, Master-Lock, Arbeitsbereich und Revision werden bei Bestätigung erneut geprüft. " + SAVE},
   "analysis.enabled": { title: "KI-Analyse aktivieren", text: "Lässt die KI Meldungen und Lage regelmäßig auswerten (Situationsanalyse). " + SAVE, runtime: "Belastet GPU/CPU des Stabsservers." },
   "analysis.useRag": { title: "RAG einbeziehen", text: "Bezieht die Wissensbasis (SOPs, Richtlinien) in die Analyse ein." },

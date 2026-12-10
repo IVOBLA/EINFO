@@ -1136,6 +1136,7 @@ Bedienelemente:
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
 | KI-Aktionen aktivieren | Erlaubt der KI, bestätigungspflichtige Vorschläge vorzubereiten. Deaktiviert sind keine Ausführungen möglich. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Aktionshistorie laden | Lädt bis zu 100 bestätigte oder verworfene KI-Aktionen mit Benutzer, Rolle, Zeitpunkt und Aktionsart. Inhalte privater Wissenseinträge werden hier nicht angezeigt. | – |
 | Aktion für Stabsrolle freigeben | Zusätzliche Freigabe für genau diese Rolle und Aktion; bestehende Anwendungsrechte, Master-Lock, Arbeitsbereich und Revision werden bei Bestätigung erneut geprüft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 
 ### KI-Gedächtnis

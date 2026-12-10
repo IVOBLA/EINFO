@@ -1584,6 +1584,15 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(aiResults.filter(r=>r.replayed).length,1);
       assert.equal(await aiCount(),1);
       assert.equal(aiResults[0].result.item.id,aiResults[1].result.item.id);
+      const protocolProposal=await aiCommands.prepare({...aiArgs,input:{action:"protocol.create",parameters:{
+        datum:"2026-12-10",zeit:"12:00",direction:"intern",messageType:"Info",sender:"CI",content:"CI KI Meldung "+randomUUID()}}});
+      const protocolAction=await aiCommands.resolve({...aiArgs,id:protocolProposal.id,confirm:true});
+      assert.ok(protocolAction.result.nr>0);
+      assert.equal((await aiCommands.resolve({...aiArgs,id:protocolProposal.id,confirm:true})).result.nr,protocolAction.result.nr);
+      const etbProposal=await aiCommands.prepare({...aiArgs,input:{action:"etb.create",parameters:{direction:"intern",information:"CI KI ETB"}}});
+      const etbAction=await aiCommands.resolve({...aiArgs,id:etbProposal.id,confirm:true});
+      assert.ok(etbAction.result.entry.nr>0);
+      assert.equal((await aiCommands.resolve({...aiArgs,id:etbProposal.id,confirm:true})).result.entry.nr,etbAction.result.entry.nr);
       const {createAiMemoryRepository}=await import("../services/aiMemoryRepository.mjs");
       const memory=createAiMemoryRepository({transaction:registry.coreTransaction});
       const storeKnowledge=async(scopeKind,subject)=>{

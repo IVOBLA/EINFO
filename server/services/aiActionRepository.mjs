@@ -15,5 +15,13 @@ export function createAiActionRepository({transaction}){
     return transaction(client=>appendOperationalAudit(client,scope.id,"ai_action",[actor.id,actor.label],
       [{entity_id:id,action,snapshot:{...snapshot,generation:scope.generation}}]));
   }
-  return Object.freeze({get,append});
+  async function adminList({limit=100}={}){
+    return transaction(async client=>(await client.query(`SELECT t.scenario_id,t.entity_id,t.actor_label,t.action AS status,t.recorded_at,
+      p.snapshot->>'action' AS operation,p.snapshot->>'role' AS role
+      FROM public.operational_audit t JOIN public.operational_audit p
+      ON p.scenario_id=t.scenario_id AND p.entity_id=t.entity_id AND p.entity_type='ai_action' AND p.action='proposed'
+      WHERE t.entity_type='ai_action' AND t.action IN ('confirmed','rejected')
+      ORDER BY t.recorded_at DESC LIMIT $1`,[Math.min(200,Math.max(1,limit))])).rows);
+  }
+  return Object.freeze({get,append,adminList});
 }

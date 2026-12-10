@@ -104,3 +104,6 @@ Core v26: Schema ai_memory mit knowledge und append-only history. Der Hauptserve
 
 ### 10.12.2026 – Lernen aus Rückmeldungen
 Core v27 speichert Bewertungen und Korrekturen dauerhaft im KI-Gedächtnis. Config v40 ermöglicht die standardmäßig deaktivierte Wiederverwendung vergleichbarer Erfahrungen. Die Verwaltung zeigt Lernstatistiken und erlaubt das Entfernen ungeeigneter Rückmeldungen.
+
+### 10.12.2026 – KI-Aktionen für Meldestelle und Einsatztagebuch
+Meldungen und ETB-Einträge können bei entsprechender Freigabe vorbereitet und ausdrücklich bestätigt werden. Die Aktionshistorie im Adminpanel zeigt abgeschlossene Vorschläge.

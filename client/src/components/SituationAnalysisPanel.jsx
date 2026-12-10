@@ -538,6 +538,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
               <dt>{AI_ACTION_FIELDS[key]??key}</dt><dd className="break-all">{aiActionValue(value)}</dd>
             </React.Fragment>)}
           </dl>
+          {proposal.taskRoles?.length>0&&<p>Zusätzlich erzeugte Aufgaben: {proposal.taskRoles.join(", ")}</p>}
           {proposal.assignment?.length>0&&<ul className="mt-2 list-disc pl-4">{proposal.assignment.map(unit=><li key={unit.id}>{unit.label} (bisher: {unit.source??"nicht zugeordnet"})</li>)}</ul>}
           <p className="text-xs mt-2">Gültig bis {new Date(proposal.expiresAt).toLocaleTimeString()}. Bitte alle Werte prüfen.</p>
           <div className="flex gap-2 mt-2">
