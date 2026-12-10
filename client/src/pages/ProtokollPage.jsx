@@ -777,7 +777,9 @@ export default function ProtokollPage({
       const prevConfirm = prev?.otherRecipientConfirmation || defaultConfirmation();
       const prevRoleUpper = String(prevConfirm.byRole || "").toUpperCase();
       const confirmed = !!prevConfirm.confirmed;
-      if (!effectiveCanEdit || !hasEditLock || (confirmed && !confirmRoleSet.has(prevRoleUpper))) return prev;
+      // Ausnahme: Die Meldestelle ergänzt einen leeren Kanal auch nach der Bestätigung durch eine andere Rolle.
+      const channelCompletion = msChannelEditable && parts.join(".") === "uebermittlungsart.kanalNr";
+      if (!effectiveCanEdit || !hasEditLock || (confirmed && !confirmRoleSet.has(prevRoleUpper) && !channelCompletion)) return prev;
       const next = structuredClone(prev);
       let ref = next;
       for (let i = 0; i < parts.length - 1; i++) ref = ref[parts[i]];
