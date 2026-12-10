@@ -75,3 +75,11 @@ Die Bedienung wird in beiden Aufnahmeverfahren bewusst verlangsamt. Der Mauszeig
 - Abnahme für jedes Kapitel: Klick und nachfolgender Zustand erkennbar, Erklärung vollständig und verständlich, Bildausschnitt unverändert, kein Eingabefeld verdeckt, Animationen und Sprecherstimme erhalten, alle MP4/VTT synchron, SHA256 und Dauerangaben aktualisiert.
 
 Die bisherigen MP4/VTT bleiben bis zur tatsächlichen Neuaufnahme und fachlichen Abnahme erhalten. Die überarbeiteten Aufnahme- und Render-Skripte sind keine Behauptung, dass die 22 fertigen Filme bereits neu erstellt wurden.
+
+## Verbindliche Nachproduktion nach PR #997
+
+Alle 22 Vorversionen müssen ersetzt werden. Die Aufnahme erfolgt mit 105 Wörtern pro Minute, 2,5 Sekunden vor und 3,5 Sekunden nach Bedienaktionen sowie mindestens zwölf Sekunden pro Schritt und vier Sekunden Lesepause. Keine Zeitraffung. Jede Originalaufnahme wird in derselben unverzerrten Fläche von 1728 × 972 Pixeln innerhalb des Full-HD-Endbildes gezeigt; keine wechselnden Zoomstufen. Untertitel ausschließlich außerhalb der Bedienfläche in einer separat gestalteten Untertitelzone oder als optionaler externer VTT-Track; kein eingebrannter Text über Feldern.
+
+Fachgrundlagen: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Stand 15.12.2006, Kapitel 3 und 4.5); ÖBFV Info E-31 (Geschäftsbuch, Einsatztagebuch und Meldeverkehr). Die Filme erklären jeweils Zweck, Zuständigkeit, Bedienung, Ergebnis und fachliche Kontrolle; ESAS unterstützt, ersetzt aber nicht das Führungsverfahren.
+
+**Schnittfreigabe je Film:** Für jede Sequenz müssen Start-/Endzeit, Sprechertext, sichtbare Rolle, sichtbarer Bildschirm bzw. animierte Handlung und fachlicher Zweck dokumentiert werden. Keine generischen oder themenfremden Personenszenen, keine irreführenden Aufnahmen aus einem anderen Kapitel. Aktionen, Bestätigung und Ergebnis müssen zeitlich zusammenpassen; wenn eine Funktion nur erläutert wird, ausdrücklich als solche kennzeichnen. Keine längeren schwarzen oder leeren Bilder. Szenenwechsel erst nach vollständiger Erklärung und Lesepause. Natürliche deutsche Stimme und passende Personenszenen erhalten. Jede finale Datei vollständig ansehen und gegen die Drehbuchliste prüfen; erst danach MP4/VTT, Dauer, Prüfsummen und Downloadübersicht aktualisieren. Arbeitsfassungen sind keine freigegebenen Videos.
