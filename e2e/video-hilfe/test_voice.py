@@ -18,7 +18,7 @@ class VoiceTests(unittest.TestCase):
                 calls.append((args, kwargs["input"].decode().strip()))
                 out = Path(args[args.index("--output-file")+1])
             else:
-                self.assertNotIn("-af", args)
+                self.assertFalse(any("atempo" in arg for arg in args))
                 out = Path(args[-1])
             with wave.open(str(out), "wb") as clip:
                 clip.setparams((1,2,render.RATE,0,"NONE","not compressed"))

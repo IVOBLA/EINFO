@@ -594,14 +594,6 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await click(page.getByRole("button",{name:"Speichern",exact:true})); expect((await post).ok()).toBe(true);
       await expectInOverview(page,"ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
     });
-    await step("S2 führt die Lageübersicht. Ein Abschnitt und ein Bereitstellungsraum bündeln Einsatzstellen und Kräfte. Die Stab-Ansicht reduziert die sichtbaren Kacheln auf diese Führungsebenen.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"S2");
-      await page.reload();
-      await createCard(api,"Übung Hochwasser Abschnitt","section");
-      await createCard(api,"Übung neuer Bereitstellungsraum","area");
-      await board(page);
-      await expect(page.getByText("Übung Hochwasser Abschnitt",{exact:true})).toBeVisible();
-    });
     const title="Übung: Material zum Bereitstellungsraum";
     await step("Der Leiter des Stabes öffnet die Meldung, kontrolliert Ergeht an und ergänzt bei Bedarf weitere Sachgebiete. Unter Maßnahmen weist er den Auftrag S4 zu. Der Pfeil Aufgabe anlegen überträgt ihn ins Rollenboard.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
@@ -619,6 +611,14 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
         click(page.getByTitle("Aufgabe anlegen").first()),
       ]);
       expect(created.ok(), await created.text()).toBe(true);
+    });
+    await step("S2 führt die Lageübersicht. Ein Abschnitt und ein Bereitstellungsraum bündeln Einsatzstellen und Kräfte. Die Stab-Ansicht reduziert die sichtbaren Kacheln auf diese Führungsebenen.",async()=>{
+      await api.post("/api/user/logout"); await loginAs(api,"S2");
+      await page.reload();
+      await createCard(api,"Übung Hochwasser Abschnitt","section");
+      await createCard(api,"Übung neuer Bereitstellungsraum","area");
+      await board(page);
+      await expect(page.getByText("Übung Hochwasser Abschnitt",{exact:true})).toBeVisible();
     });
     await step("S4 findet die zugewiesene Materialanforderung im eigenen Aufgabenboard. Die Karte ist mit der Meldung verbunden. Wie Sie den Auftrag bearbeiten, abschließen und eine Rückmeldung vorbereiten, zeigt Kapitel acht.",async()=>{
       await api.post("/api/user/logout"); await loginAs(api,"S4");
