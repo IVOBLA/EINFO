@@ -5,12 +5,13 @@ import {test,expect} from '@playwright/test';
 import net from 'node:net';
 import {BASE_URL} from '../support/helpers.mjs';
 import {user} from '../support/credentials.mjs';
+import {VIEWPORT, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, AFTER_EXPLANATION_MS, MIN_STEP_MS, SPEECH_WPM, wait} from '../video-hilfe/pacing.mjs';
+import {performance} from 'node:perf_hooks';
 const ROOT=path.resolve('test-results/meldewege'), base=BASE_URL;
-const wait=ms=>new Promise(r=>setTimeout(r,ms));
 let b;
 const contexts=[];
 async function role(r){
- const context=await b.newContext({baseURL:base,viewport:{width:1360,height:1080},locale:'de-AT',timezoneId:'Europe/Vienna',deviceScaleFactor:1});
+ const context=await b.newContext({baseURL:base,viewport:VIEWPORT,locale:'de-AT',timezoneId:'Europe/Vienna',deviceScaleFactor:DEVICE_SCALE});
  await context.route(url=>url.origin!==base,route=>route.abort());await context.route('**/api/tileproxy/**',r=>r.abort());
  const u=user(r);const res=await context.request.post('/api/user/login',{data:{username:u.username,password:u.password}});if(!res.ok())throw Error('login '+r+' '+res.status());
  const page=await context.newPage();await page.addInitScript(role=>{
@@ -22,9 +23,9 @@ async function role(r){
  contexts.push(context);return {context,page,api:context.request,role:r};
 }
 async function close(s){await s.page.goto('/#/protokoll').catch(()=>{});await s.api.post('/api/user/logout').catch(()=>{});await s.context.close().catch(()=>{})}
-async function click(l){await l.scrollIntoViewIfNeeded();await l.hover();await wait(250);await l.click();await wait(250)}
-async function fill(l,v){await l.scrollIntoViewIfNeeded();await l.hover();await l.fill(v);await wait(110)}
-async function check(l){await l.scrollIntoViewIfNeeded();await l.hover();await l.check();await wait(150)}
+async function click(l){await l.scrollIntoViewIfNeeded();await l.hover();await wait(BEFORE_ACTION_MS);await l.click();await wait(AFTER_ACTION_MS)}
+async function fill(l,v){await l.scrollIntoViewIfNeeded();await l.hover();await wait(BEFORE_ACTION_MS);await l.fill(v);await wait(AFTER_ACTION_MS)}
+async function check(l){await l.scrollIntoViewIfNeeded();await l.hover();await wait(BEFORE_ACTION_MS);await l.check();await wait(AFTER_ACTION_MS)}
 const byText=(p,s)=>p.getByRole('button',{name:s,exact:true});
 async function open(s,n){await s.page.goto('/#/protokoll');await expect(s.page.getByRole('button',{name:'+ Eintrag anlegen'})).toBeVisible({timeout:15000});await s.page.goto('/#/protokoll/edit/'+n);await expect(s.page.getByText('Protokoll – Bearbeiten',{exact:false})).toBeVisible();await wait(650)}
 async function list(s){const r=await s.api.get('/api/protocol');if(!r.ok())throw Error('list '+r.status());const d=await r.json();return Array.isArray(d)?d:d.items||d.entries||[]}
@@ -32,38 +33,51 @@ async function entry(s,n){const r=await s.api.get('/api/protocol/'+n);if(!r.ok()
 let cues=[],folder;
 async function step(s,speech,action){
  const dir=path.join(folder,String(cues.length).padStart(2,'0'));await fs.mkdir(dir,{recursive:true});
- const page=s.page;let i=0,active=true;const cdp=await s.context.newCDPSession(page);const pending=[];
- cdp.on('Page.screencastFrame',e=>{const idx=i++;pending.push(fs.writeFile(path.join(dir,String(idx).padStart(5,'0')+'.jpg'),Buffer.from(e.data,'base64')));cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})});
- await cdp.send('Page.startScreencast',{format:'jpeg',quality:86,maxWidth:1360,maxHeight:1080,everyNthFrame:2});
- try{await action();await wait(450)}finally{await cdp.send('Page.stopScreencast').catch(()=>{});await Promise.all(pending);await cdp.detach().catch(()=>{})}
+ const page=s.page;let i=0;const cdp=await s.context.newCDPSession(page);const pending=[];
+ const frameTimes=[];const start=performance.now();
+ cdp.on('Page.screencastFrame',e=>{
+  const idx=i++;
+  frameTimes.push(Math.round(performance.now()-start));
+  pending.push(fs.writeFile(path.join(dir,String(idx).padStart(5,'0')+'.jpg'),Buffer.from(e.data,'base64')));
+  cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})
+ });
+ await cdp.send('Page.startScreencast',{format:'jpeg',quality:92,maxWidth:VIEWPORT.width,maxHeight:VIEWPORT.height,everyNthFrame:1});
+ try{await wait(BEFORE_ACTION_MS);await action();await wait(AFTER_ACTION_MS)}
+ finally{await cdp.send('Page.stopScreencast').catch(()=>{});await Promise.all(pending);await cdp.detach().catch(()=>{})}
+ frameTimes.push(Math.round(performance.now()-start));
  await page.screenshot({path:path.join(dir,String(i++).padStart(5,'0')+'.jpg'),type:'jpeg',quality:95});
- cues.push({speech,dir:path.relative(ROOT,dir),frames:i});console.log('STEP',path.basename(folder),cues.length,i,speech.slice(0,55));
+ // CDP emits changed frames, not a constant frame rate. Preserve wall-clock
+ // timing and the final still, so no renderer may speed up clicks or remove pauses.
+ const speechMs=Math.ceil(speech.trim().split(/\s+/).length/SPEECH_WPM*60000);
+ const durationMs=Math.max(MIN_STEP_MS,frameTimes.at(-1)+AFTER_EXPLANATION_MS,speechMs+AFTER_EXPLANATION_MS);
+ cues.push({speech,dir:path.relative(ROOT,dir),frames:i,frameTimes,durationMs,viewport:VIEWPORT});
+ console.log('STEP',path.basename(folder),cues.length,i,speech.slice(0,55));
 }
 async function create(s,isOut,tag){
  const p=s.page;const inField=p.locator('textarea[name="information"]');const msg='ÜBUNG '+tag+': '+(isOut?'Materialtransport zum Bereitstellungsraum anfordern.':'Wasserstand steigt, Sandsäcke werden benötigt.');
  await step(s, isOut?(s.role==='MS'?'Auch die Meldestelle erfasst eine zu versendende Meldung als Ausgang.':'Eine andere Stabsstelle erfasst ihre Meldung immer als Ausgang, nicht als Intern.'):'Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang.',async()=>{await p.goto('/#/protokoll');await click(byText(p,'+ Eintrag anlegen'));await expect(byText(p,'Speichern')).toBeEnabled({timeout:20000});await check(p.locator('input[name="infoTyp"][value="Information"]'));await check(p.locator('input[name="richtung"][value="'+(isOut?'aus':'ein')+'"]'));});
- await step(s,'Absender, Kanal und vollständigen Meldungstext eintragen. Prüfen Sie Datum und Uhrzeit.',async()=>{await fill(p.locator('input[name="anvonName"]'),isOut?(s.role==='MS'?'Übungsstab':s.role):'FF Musterort');await fill(p.locator('input[name="kanalNr"]'),isOut?'Telefon':'Funk');await fill((await inField.count())?inField:p.locator('[contenteditable="true"]').first(),msg)});
- await step(s,isOut?'Bei Ausgang ist der sonstige, externe Empfänger ein Pflichtfeld. Interne Empfänger unter Ergeht an zusätzlich auswählen.':'Unter Ergeht an die zuständigen Sachgebiete auswählen.',async()=>{for(const r of ['S2','S4']) await check(p.locator('input[name="ergehtAn"][value="'+r+'"]'));if(isOut)await fill(p.locator('input[name="ergehtAnText"]'),'Bauhof Musterort')});
+ await step(s,'Im Feld An oder Von geben Sie die beteiligte Stelle an. Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollziehbar.',async()=>{await fill(p.locator('input[name="anvonName"]'),isOut?(s.role==='MS'?'Übungsstab':s.role):'FF Musterort');await fill(p.locator('input[name="kanalNr"]'),isOut?'Telefon':'Funk');await fill((await inField.count())?inField:p.locator('[contenteditable="true"]').first(),msg)});
+ await step(s,isOut?'Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld. Unter Ergeht an wählen Sie zusätzlich interne Sachgebiete aus. Im Beispiel soll der Bauhof Musterort die Nachricht erhalten. S2 und S4 werden im Stab informiert. Die Auswahl der internen Empfänger ersetzt nicht die externe Übermittlung.':'Unter Ergeht an wählen Sie die zuständigen Sachgebiete aus. In diesem Beispiel benötigen S2 für die Lage und S4 für die Versorgung die eingegangene Information. Kontrollieren Sie die Häkchen vor dem Speichern.',async()=>{for(const r of ['S2','S4']) await check(p.locator('input[name="ergehtAn"][value="'+r+'"]'));if(isOut)await fill(p.locator('input[name="ergehtAnText"]'),'Bauhof Musterort')});
  let nr;
- await step(s,'Mit Speichern wird die Meldung gespeichert. ESAS vergibt die laufende Protokollnummer.',async()=>{const post=p.waitForResponse(r=>r.url().endsWith('/api/protocol')&&r.request().method()==='POST');await click(byText(p,'Speichern'));const r=await post;const j=await r.json();if(!r.ok())throw Error('save '+r.status()+' '+JSON.stringify(j));nr=j.nr;await expect(p).toHaveURL(/#\/protokoll\/?$/);if(!nr){const x=(await list(s)).find(x=>x.information===msg);nr=x?.nr};if(!nr)throw Error('no nr');await expect(p.getByText(msg,{exact:false}).first()).toBeVisible({timeout:15000})});
+ await step(s,'Mit Speichern wird die Meldung im Geschäftsbuch erfasst. ESAS vergibt die laufende Protokollnummer. Sie müssen diese nicht selbst eingeben. Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text muss dort mit der neuen Nummer erscheinen.',async()=>{const post=p.waitForResponse(r=>r.url().endsWith('/api/protocol')&&r.request().method()==='POST');await click(byText(p,'Speichern'));const r=await post;const j=await r.json();if(!r.ok())throw Error('save '+r.status()+' '+JSON.stringify(j));nr=j.nr;await expect(p).toHaveURL(/#\/protokoll\/?$/);if(!nr){const x=(await list(s)).find(x=>x.information===msg);nr=x?.nr};if(!nr)throw Error('no nr');await expect(p.getByText(msg,{exact:false}).first()).toBeVisible({timeout:15000})});
  return nr;
 }
 async function single(s,n){await open(s,n);const p=s.page;
- await step(s,'Eine berechtigte Stabsstelle kann den gespeicherten Eintrag mit Drucken, eine Kopie, als Papierformular für den Leiter ausgeben. Das ist noch kein Abschluss.',async()=>{const print=byText(p,'Drucken (1 Kopie)');await expect(print).toBeEnabled();await print.hover();await wait(800);const printed=p.waitForResponse(r=>r.url().endsWith('/print-single')&&r.request().method()==='POST');await print.click();const r=await printed;expect(r.ok(),await r.text()).toBe(true);await wait(1000)});await p.goto('/#/protokoll')
+ await step(s,'Eine berechtigte Stabsstelle kann den gespeicherten Eintrag mit Drucken, eine Kopie, als Papierformular für den Leiter ausgeben. Das ist noch kein Abschluss. Das ausgedruckte Formular dient dem Leiter zur manuellen Abzeichnung. Die tatsächliche Abzeichnung ist Voraussetzung für den entsprechenden manuellen Bestätigungsweg.',async()=>{const print=byText(p,'Drucken (1 Kopie)');await expect(print).toBeEnabled();await print.hover();await wait(800);const printed=p.waitForResponse(r=>r.url().endsWith('/print-single')&&r.request().method()==='POST');await print.click();const r=await printed;expect(r.ok(),await r.text()).toBe(true);await wait(1000)});await p.goto('/#/protokoll')
 }
 async function digital(s,n,isOut){await open(s,n);const p=s.page;
  await step(s,isOut?'Der Leiter öffnet denselben Meldungsausgang. Er prüft Inhalt, Empfänger und gegebenenfalls Maßnahmen.':'Der Leiter öffnet denselben Eingang, prüft die Meldung und ergänzt bei Bedarf Maßnahmen.',async()=>{await expect(byText(p,'Speichern')).toBeEnabled({timeout:15000});await p.locator('input[name="m_massnahme_0"]').scrollIntoViewIfNeeded();await fill(p.locator('input[name="m_massnahme_0"]'),'Rückmeldung zum Material prüfen')});
  await step(s,'Am Formularende wählt der berechtigte Leiter bestätigt und speichert. ESAS hält Rolle, Benutzer und Zeit fest. S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind.',async()=>{const cb=p.getByLabel('bestätigt:');await expect(cb).toBeEnabled({timeout:15000});await check(cb);await wait(450);await expect(cb).toBeChecked();const put=p.waitForResponse(r=>/\/api\/protocol\/\d+$/.test(r.url())&&r.request().method()==='PUT');await click(byText(p,'Speichern'));const r=await put;if(!r.ok())throw Error('confirm '+r.status());await expect(p).toHaveURL(/#\/protokoll\/?$/);const x=await entry(s,n);if(!x.otherRecipientConfirmation?.confirmed)throw Error('not confirmed')});
 }
 async function finalize(s,n,isOut,manual,direct=false){await open(s,n);const p=s.page;
- await step(s,isOut&&!direct&&manual?'Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. Der Druckknopf ist ausgegraut.':direct?'Der Vermerk direkt kommuniziert ersetzt die LtStb-Bestätigung.':'Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags.',async()=>{await expect(byText(p,'Drucken')).toBeDisabled();if(direct){const t=p.getByText(/Durch .* direkt kommuniziert/i).first();await t.scrollIntoViewIfNeeded();await expect(t).toBeVisible()}else{await byText(p,'Drucken').hover();await wait(950);await p.locator('input[name="ergehtAn"][value="S2"]').scrollIntoViewIfNeeded();await p.locator('input[name="ergehtAn"][value="S2"]').hover()}});
+ await step(s,isOut&&!direct&&manual?'Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. Der Druckknopf ist ausgegraut.':direct?'Der Vermerk direkt kommuniziert zeigt an, dass dieser Ausgang bereits über das Postfach übermittelt wurde. Deshalb ist keine zusätzliche Bestätigung durch den Leiter erforderlich. Vergleichen Sie Empfänger und Nachricht mit dem gespeicherten Eintrag.':'Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags.',async()=>{await expect(byText(p,'Drucken')).toBeDisabled();if(direct){const t=p.getByText(/Durch .* direkt kommuniziert/i).first();await t.scrollIntoViewIfNeeded();await expect(t).toBeVisible()}else{await byText(p,'Drucken').hover();await wait(950);await p.locator('input[name="ergehtAn"][value="S2"]').scrollIntoViewIfNeeded();await p.locator('input[name="ergehtAn"][value="S2"]').hover()}});
  if(manual&&isOut){
   await step(s,'Erledigt öffnet den tatsächlichen Bestätigungsdialog. Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. Es wird nichts abgeschlossen.',async()=>{await click(byText(p,'Erledigt'));await expect(p.getByText(/bereits durch LtStb manuell abgezeichnet/)).toBeVisible();await wait(1100);await click(byText(p,'Abbrechen').last());await expect(p.getByText(/bereits durch LtStb manuell abgezeichnet/)).toHaveCount(0);await expect(byText(p,'Erledigt')).toBeEnabled()});
   await step(s,'Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie erneut Erledigt und bestätigen mit Ok. Nur dann schließt ESAS die Meldung ab.',async()=>{await click(byText(p,'Erledigt'));await expect(p.getByText(/bereits durch LtStb manuell abgezeichnet/)).toBeVisible();await wait(900);await click(byText(p,'Ok'));await expect.poll(async()=> (await entry(s,n)).DuMeBest,{timeout:30000}).toBe(true);await expect(p).toHaveURL(/#\/protokoll\/?$/,{timeout:30000})})
  }else{
  await step(s,isOut&&!direct?'Der digital bestätigte Ausgang wird ohne zusätzliche manuelle Abzeichnungsbestätigung mit Erledigt abgeschlossen.':'Nur die Meldestelle wählt Erledigt. Der Eintrag wird gespeichert und abgeschlossen.',async()=>{await click(byText(p,'Erledigt'));await expect.poll(async()=> (await entry(s,n)).DuMeBest,{timeout:30000}).toBe(true);await expect(p).toHaveURL(/#\/protokoll\/?$/,{timeout:30000})})
  }
- await step(s,'Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.',async()=>{await open(s,n);await expect(byText(p,'Erledigt')).toBeDisabled();await expect(byText(p,'Drucken')).toBeEnabled();await byText(p,'Drucken').hover();await wait(600)});
+ await step(s,'Die Meldung ist im Protokoll abgeschlossen. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab. Bei gewöhnlichen Ausgängen stellt die Meldestelle die tatsächliche Übermittlung an den externen Empfänger über den vorgesehenen Kanal getrennt vom Protokollabschluss sicher. Erledigt ist kein Versandbefehl.',async()=>{await open(s,n);await expect(byText(p,'Erledigt')).toBeDisabled();await expect(byText(p,'Drucken')).toBeEnabled();await byText(p,'Drucken').hover();await wait(600)});
 }
 async function run(label,creator,isOut,manual){folder=path.join(ROOT,label);await fs.mkdir(folder,{recursive:true});cues=[];let s=await role(creator);let n;
  try{n=await create(s,isOut,label.slice(0,2));if(isOut&&manual&&creator!=='MS')await single(s,n)}finally{await close(s)}
@@ -94,7 +108,7 @@ async function direct(){
  const s=await role('S6');let nr;try{
  const p=s.page;
  await step(s,'Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. Dies ist ein isoliertes Testpostfach.',async()=>{await p.goto('/#/postfach');await expect(byText(p,'+ Neue E-Mail')).toBeEnabled();await click(byText(p,'+ Neue E-Mail'))});
- await step(s,'Empfänger, Betreff und Meldungstext ausfüllen. Aktivieren Sie Ins Protokoll, Ausgang. ESAS zeigt den Hinweis direkt kommuniziert.',async()=>{
+ await step(s,'Empfänger, Betreff und Meldungstext ausfüllen. Prüfen Sie besonders Empfängeradresse und Nachricht. Aktivieren Sie Ins Protokoll, Ausgang, damit der Versand zugleich dokumentiert wird. ESAS zeigt den Hinweis direkt kommuniziert und erklärt, warum keine zusätzliche Bestätigung erforderlich ist.',async()=>{
  await fill(p.getByPlaceholder(/Name oder Adresse tippen/),'bauhof@example.invalid');await fill(p.getByLabel('Betreff'),'Übung Materialtransport');await fill(p.locator('[contenteditable="true"]').first(),'Übungsnachricht: Material zum Bereitstellungsraum transportieren.');await check(p.getByLabel('Ins Protokoll (Ausgang)'));await expect(p.getByText(/keine Bestätigung durch den LtStb nötig/)).toBeVisible()});
  await step(s,'Senden überträgt die Nachricht an den lokalen Test-Mailserver und legt gleichzeitig den Protokollausgang an. Keine reale E-Mail wird versendet.',async()=>{
  const post=p.waitForResponse(r=>r.url().endsWith('/send')&&r.request().method()==='POST');await click(byText(p,'Senden'));const res=await post;expect(res.ok(),await res.text()).toBe(true);await expect(p.getByText(/Gesendet und als Protokoll Nr/)).toBeVisible({timeout:15000});const x=(await list(s)).find(x=>x.directCommunication?.role==='S6');expect(x).toBeTruthy();nr=x.nr;expect(received).toBe(1)});

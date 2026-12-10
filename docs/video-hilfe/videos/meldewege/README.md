@@ -1,5 +1,7 @@
 # Sieben eigenständige Meldewegfilme
 
+**Vorversion:** Die Filme werden gemäß [Produktionsvorgaben](../../README.md) für ruhigeres Lerntempo, ausführlichere Erklärungen und ein konstantes Bildformat neu aufgenommen. Die hier aufgeführten Dateien stammen noch aus dem bisherigen Stand.
+
 Fiktive Übungsdaten, österreichische Fachbegriffe; Full-HD, neuronale deutsche Sprecherstimme, eingebettete und separate WebVTT-Untertitel. Die Bediensequenzen verwenden die echte ESAS-Oberfläche, keine nachgebaute UI. Jeder Film beinhaltet mehrere kurze bewegte 2D-Personenszenen. Kapitel 05 bleibt als Einführung bestehen.
 
 | Variante | MP4 | VTT | Dauer |

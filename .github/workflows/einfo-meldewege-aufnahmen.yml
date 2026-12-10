@@ -5,6 +5,8 @@ on:
       - '.github/workflows/einfo-meldewege-aufnahmen.yml'
       - 'e2e/playwright.meldewege.config.mjs'
       - 'e2e/meldewege/**'
+      - 'e2e/video-hilfe/pacing.mjs'
+      - 'e2e/playwright.video-hilfe.config.mjs'
   workflow_dispatch:
 permissions:
   contents: read
@@ -45,6 +47,7 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+      - run: node --test e2e/video-hilfe/pacing.unit.mjs
       - run: npm ci --no-audit --no-fund
       - run: npm ci --prefix e2e --no-audit --no-fund
       - run: cd e2e && npx playwright install --with-deps chrome

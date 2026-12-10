@@ -28,11 +28,11 @@ Die eigenständigen Filme ergänzen die bestehenden PDF-Anleitungen; sie werden 
 | 14 | Kontakte (2 min) | S6: suchen, auswählen, Kontakte im Postfach verwenden und nur mit Recht bearbeiten. | [MP4](videos/14-kontakte.mp4) · 0:55 · technisch geprüft |
 | 15 | Durchgängige Übung (10 min) | MS/S2/LtStb/S4: Hochwasserübung, Meldung → Lage → Maßnahmen → Aufgabenübergabe → Protokolle; Aufgabenbearbeitung in Kapitel 08. | [MP4](videos/15-stabsuebung.mp4) · 1:25 · technisch geprüft |
 
-Die automatisierten Kapitel sind kompakte Bedienungsfilme. Die ursprünglichen Zeitangaben sind Orientierungswerte, keine Mindestdauer. Die MP4-Dateien sind einzeln herunterladbar; die vorhandenen PDF-Handbücher bleiben unverändert.
+Die verlinkten MP4-Dateien sind die bisherigen Vorversionen. Die Neuaufnahme soll den Schulungsablauf vollständig erklären; die geplanten Zeitangaben sind Orientierungswerte und kein Grund zur Beschleunigung. Die MP4-Dateien sind einzeln herunterladbar; die vorhandenen PDF-Handbücher bleiben unverändert.
 
 ## Produktionsvorgaben
 
-- Je Kapitel ein lokales MP4 (H.264, 1920 × 1080), deutsche Sprecherstimme (vorzugsweise österreichisches Deutsch), synchronisierte deutsche WebVTT-Untertitel, hervorgehobene Klicks/Bedienelemente, lesbare Zooms.
+- Je Kapitel ein lokales MP4 (H.264, 1920 × 1080), deutsche Sprecherstimme (vorzugsweise österreichisches Deutsch), synchronisierte deutsche WebVTT-Untertitel, hervorgehobene Klicks/Bedienelemente, gleichbleibender, unbeschnittener Bildausschnitt ohne Zoom.
 - Einheitliche Kapitelüberschrift, Kennzeichnung „Übung – fiktive Daten“, Versionsstand/Commit und auf die aktuelle Anwenderhilfe abgeglichener Sprechertext.
 - Keine realen Namen, Telefonnummern, E-Mail-Adressen, Kennwörter, GPS-Daten oder Einsatzmeldungen, keine externen Videoplattformen. Keine Live-Verbindung zu Wetter-, Mail- oder sonstigen Produktivdiensten für Aufnahmen.
 - Ein Klick muss das tatsächlich dargestellte Element auslösen. Keine nachgebaute Oberfläche, keine erfundenen Funktionen, keine Aufzeichnung von Adminschritten. Rollenwechsel nur durch fachlich berechtigte Rollen.
@@ -63,3 +63,15 @@ Die endgültige Bereitstellung der eigenständigen Videos erfolgt erst nach Abna
 Die Einführung in Kapitel 05 wird durch [sieben eigenständige Meldewegfilme](videos/meldewege/README.md) ergänzt. Die Unterscheidung erfolgt nach anlegender Rolle, Richtung und Bestätigungsweg. Jede Variante enthält mehrere kurze bewegte 2D-Personenszenen, Sprechertext und Untertitel. Die sieben Filme zeigen neu aufgezeichnete Originalbilder und Bildfolgen der echten ESAS-Oberfläche aus fachlich geprüften Aufnahmejobs. Die animierten Personenszenen zeigen ausschliesslich den physischen Meldeweg und werden klar von der Softwarebedienung unterschieden. Meldungen anderer Stabsstellen werden als **Ausgang** erläutert; auch Ausgänge der Meldestelle unterliegen der besonderen Bestätigungs- und Abschlussbehandlung. Eine aus dem Stabspostfach direkt kommunizierte Meldung wird gesondert behandelt.
 
 Alle 15 Einführungskapitel enthalten jetzt jeweils zwei bewegte, thematisch passende 2D-Personenszenen. Die ursprüngliche ESAS-Originalaufnahme und die deutsche Sprecherstimme bleiben erhalten; die Animationen sind kurze Zwischenszenen, keine Ersatzoberfläche. Kapitel 05 ist die Einführung; die sieben Einzelmeldewege wurden separat mit Originalabläufen überarbeitet. Bei 03–06 wird die tatsächliche externe Übermittlung über den gewählten Kanal ausdrücklich vom Protokollabschluss getrennt. Variante 07 zeigt den nach dem freigegebenen Fehlerfix erfolgreich geprüften Abschluss der direkt kommunizierten Postfachmeldung.
+
+
+## Überarbeitung aller 22 Filme – 10.12.2026
+
+Die Bedienung wird in beiden Aufnahmeverfahren bewusst verlangsamt. Der Mauszeiger liegt vor Klicks mindestens 1,4 Sekunden auf dem Ziel; nach Aktionen bleibt der Zustand mindestens 1,8 Sekunden sichtbar. Schritte erhalten mindestens acht Sekunden und eine zusätzliche Lesepause von 2,5 Sekunden nach Erklärung beziehungsweise letzter Aktion. Sprechertexte erläutern auch Zweck, Entscheidung und Kontrolle, nicht nur den nächsten Klick. Sprachtempo der CI-Arbeitsvertonung: 125 Wörter pro Minute.
+
+- Einheitlicher Browser-Viewport 1920 × 1080, Gerätefaktor 1. Keine wechselnde Vergrößerung, kein Cropping, kein dynamischer Zoom. Im Full-HD-Endbild hat die Bedienung eine feste unverzerrte Fläche von 1728 × 972 Pixeln; darunter bleibt Platz für Untertitel. Eingebettete Untertitel sind standardmäßig deaktiviert, separate VTT-Dateien bleiben verfügbar.
+- Meldewege speichern zu jedem Originalbild einen Zeitstempel in Millisekunden und die beabsichtigte Schrittdauer. Der Schnitt muss diese Zeiten respektieren; insbesondere dürfen statische Bilder bei Pausen nicht herausgekürzt werden.
+- Die fertigen Filme müssen weiterhin mehrere kurze bewegte 2D-Personenszenen und eine natürliche deutsche Sprecherstimme enthalten. CI-Arbeitsfassungen ersetzen diese finalen Dateien nicht automatisch.
+- Abnahme für jedes Kapitel: Klick und nachfolgender Zustand erkennbar, Erklärung vollständig und verständlich, Bildausschnitt unverändert, kein Eingabefeld verdeckt, Animationen und Sprecherstimme erhalten, alle MP4/VTT synchron, SHA256 und Dauerangaben aktualisiert.
+
+Die bisherigen MP4/VTT bleiben bis zur tatsächlichen Neuaufnahme und fachlichen Abnahme erhalten. Die überarbeiteten Aufnahme- und Render-Skripte sind keine Behauptung, dass die 22 fertigen Filme bereits neu erstellt wurden.

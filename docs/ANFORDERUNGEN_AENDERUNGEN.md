@@ -17,6 +17,13 @@ Datenmodell).
 | Board zurücksetzen | **endgültig gelöscht** | bleiben | bleiben |
 | Initialsetup | **gelöscht** (vorher ZIP-Archiv) | **gelöscht** (vorher ZIP-Archiv) | bleiben |
 
+## 10.12.2026
+
+### Videohilfe: ruhiges Lerntempo, ausführliche Erklärung, unveränderter Bildausschnitt
+
+- **Vorgabe:** Alle 22 Hilfevideos (15 Themen und sieben Meldewege) ruhiger und ausführlicher erklären. Die Bildgröße muss während der gesamten Bedienung gleich bleiben. Keine wechselnden Zoomstufen, keine abgeschnittenen Formularränder; Untertitel dürfen keine Eingabefelder überdecken. Originaloberfläche, animierte Personenszenen, deutsche Sprecherstimme und fiktive Übungsdaten bleiben verbindlich.
+- **Umsetzung im laufenden PR:** Einheitlicher Aufnahme-Viewport 1920 × 1080, Gerätefaktor 1, feste unverzerrte Bildfläche, bewusste Klick- und Lesepausen, ausführlichere fachliche Erklärungen sowie zeitlich nachvollziehbare Einzelbildaufnahmen. Neue MP4/VTT erst nach Neuaufnahme, Vertonung, Animationseinbau und Sichtprüfung ersetzen; bisherige Filme sind bis dahin Vorversionen.
+
 ## 09.12.2026
 
 ### Videohilfe für den operativen Anwenderbetrieb

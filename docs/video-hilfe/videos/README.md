@@ -1,5 +1,7 @@
 # Eigenständige Schulungsvideos – 15 Kapitel
 
+**Vorversion:** Die Filme werden gemäß [Produktionsvorgaben](../README.md) für ruhigeres Lerntempo, ausführlichere Erklärungen und ein konstantes Bildformat neu aufgenommen. Die hier aufgeführten Dateien stammen noch aus dem bisherigen Stand.
+
 Keine Integration in EINFO/ESAS. MP4 (Full HD, H.264, deutsche AAC-Tonspur, integrierte Untertitel) mit separater WebVTT-Datei. Fiktive Übungsdaten; Scan, Sprache, Wetter und Mail sind ausdrücklich simuliert.
 
 | Kapitel | Video | Untertitel | Dauer | Aufnahme-CI |
