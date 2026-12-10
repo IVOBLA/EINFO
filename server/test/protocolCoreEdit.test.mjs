@@ -13,7 +13,9 @@ test("MS darf bis zum 1. Druck / Erledigt / Bestätigung ändern", () => {
   assert.equal(msCanEditCoreFields({ printCount: 0 }), true);
   assert.equal(msCanEditCoreFields({ printCount: 0, otherRecipientConfirmation: { confirmed: false } }), true);
   assert.equal(msCanEditCoreFields({ printCount: 2 }), false);
-  assert.equal(msCanEditCoreFields({ printCount: 0, history: [{ action: "create" }, { action: "print_single_non_ms" }] }), false);
+  // Einzeldruck zur Vorlage beim LtStb sperrt nicht; Mehrkopien-Druck schon
+  assert.equal(msCanEditCoreFields({ printCount: 0, history: [{ action: "create" }, { action: "print_single_non_ms" }] }), true);
+  assert.equal(msCanEditCoreFields({ printCount: 0, history: [{ action: "create" }, { action: "print" }] }), false);
   assert.equal(msCanEditCoreFields({ printCount: 0, history: [{ action: "create" }, { action: "update" }] }), true);
   assert.equal(msCanEditCoreFields({ DuMeBest: true }), false);
   assert.equal(msCanEditCoreFields({ otherRecipientConfirmation: { confirmed: true } }), false);

@@ -32,6 +32,30 @@ function timestamp(ms) {
     .map(x => String(x).padStart(2, "0")).join(":") + "." + String(n % 1000).padStart(3, "0");
 }
 
+const SKKM_CONTEXT = {
+  "01-anmeldung": "Im SKKM unterstützt der Stab die Einsatzleitung durch klar verteilte Sachgebiete. Die Rollenanzeige hilft, die eigene Zuständigkeit zu erkennen.",
+  "02-einsatzstellen": "Im SKKM bildet die laufende Lagefeststellung die Grundlage für Beurteilung und Entscheidungen. S2 hält dafür die Lageübersicht aktuell.",
+  "03-abschnitte": "Im SKKM erleichtert eine klare Führungsorganisation die Koordination der eingesetzten Kräfte. S3 plant die Gliederung für die Einsatzführung; S2 hält die Lageübersicht aktuell. Die tatsächlichen Bearbeitungsrechte sind konfigurierbar.",
+  "04-kraefte": "Für die Lagefeststellung und Einsatzplanung nach SKKM ist wichtig, welche Kräfte verfügbar, gebunden und wo eingesetzt sind. S1 führt die Personalübersicht, S2 hält die Kräfte im Lagebild aktuell, S3 verwendet die Übersicht für die Einsatzplanung.",
+  "05-meldestelle": "Der ÖBFV-Behelf E-31 beschreibt die nachvollziehbare Erfassung und Weiterleitung des Meldeverkehrs. Die Meldestelle unterstützt damit die Lagefeststellung und die Arbeit der zuständigen Sachgebiete.",
+  "06-scan": "Der Meldezettel ist Teil der Stabsdokumentation nach E-31. Die Meldestelle prüft die digitale Erfassung gegen das Original und hält den Inhalt nachvollziehbar fest.",
+  "07-sprache": "Für die Stabsarbeit nach SKKM ist die verlässliche Dokumentation wesentlich. Die jeweils erfassende Stabsstelle ist für die Kontrolle des diktierten Inhalts zuständig, in diesem Beispiel die Meldestelle.",
+  "08-aufgaben": "Im SKKM-Führungsverfahren folgen auf den Entschluss die Auftragserteilung und die Kontrolle der Durchführung. Die auftragserteilende Stelle legt Zuständigkeit und Rückmeldefrist fest. Das beauftragte Sachgebiet führt den Auftrag aus und meldet das Ergebnis zurück.",
+  "09-lagekarte": "S2 unterstützt im SKKM die Lagefeststellung durch ein aktuelles Lagebild. Die Karte dient der Orientierung und gemeinsamen Beurteilung.",
+  "10-wetter-pegel": "Wetter und Pegeldaten sind Beiträge zur Lagefeststellung nach SKKM. Die Einsatzleitung beurteilt daraus gemeinsam mit weiteren Informationen die Auswirkungen.",
+  "11-protokolle": "Der ÖBFV-Behelf E-31 unterscheidet Geschäftsbuch und Einsatztagebuch. Die Meldestelle dokumentiert den Meldeverkehr; wichtige Ereignisse und Entscheidungen werden durch die nach Stabsorganisation zuständigen und berechtigten Funktionen im Einsatztagebuch festgehalten.",
+  "12-postfach": "S6 unterstützt im SKKM die Kommunikation. E-Mails sind ein Übermittlungsweg; relevante Meldungen müssen entsprechend dem Meldeweg dokumentiert werden.",
+  "13-dateiablage": "Die geordnete Dokumentation unterstützt die Stabsarbeit nach E-31. Jede zuständige Stabsstelle legt ihre Unterlagen nachvollziehbar ab; S3 zeigt hier die Ablage eines eigenen Dokuments.",
+  "14-kontakte": "S6 unterstützt die Kommunikationsorganisation. Die jeweiligen berechtigten Stabsstellen prüfen und pflegen ihre Kontakte entsprechend der vereinbarten Zuständigkeit.",
+  "15-stabsuebung": "Das SKKM-Führungsverfahren beginnt mit dem Auftrag und umfasst Lagefeststellung, Beurteilung, Entschluss, Auftragserteilung und Kontrolle. Die folgende Übung zeigt ausgewählte digitale Hilfsmittel dieses Regelkreises."
+};
+
+const authenticatedRoles = new WeakMap();
+const roleListeners = new WeakMap();
+function setRecordedRole(api, role) { authenticatedRoles.set(api, role); roleListeners.get(api)?.(role); }
+async function logoutRecorded(api) { const result = await api.post("/api/user/logout"); expect(result.ok()).toBe(true); setRecordedRole(api, "NICHT_ANGEMELDET"); }
+const recordedRole = api => authenticatedRoles.get(api) || "NICHT_ANGEMELDET";
+
 async function record(browser, testInfo, id, action) {
   const dir = testInfo.outputPath(id);
   await fs.mkdir(dir, { recursive: true });
@@ -67,29 +91,42 @@ async function record(browser, testInfo, id, action) {
     }, true);
   }, {chapter: id.slice(0, 2), version: (process.env.GITHUB_SHA || "Teststand").slice(0, 12)});
   const page = await context.newPage();
+  const api = context.request;
   const video = page.video();
   const started = performance.now();
   const cues = [];
+  const roleEvents = [];
+  roleListeners.set(api, role => roleEvents.push({ms:performance.now()-started,role}));
   let success = false;
   const step = async (text, fn, hold = 0) => {
+    if (cues.length === 0) text += " " + SKKM_CONTEXT[id];
     const wav = path.join(dir, "cue-" + cues.length + ".wav");
     execFileSync("espeak-ng", ["-v", "de", "-s", String(SPEECH_WPM), "-w", wav, text]);
     const seconds = Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
     if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("Ungültige Sprecheraufnahme");
     // First scene establishes the visible page; subsequent narration introduces
-    // the action before it happens. Never run the next action over the speech.
+    // the action shortly before it happens. Keep the result visible until the narration and reading pause finish.
     const first = cues.length === 0;
-    if (first) await fn();
+    const startUrl = page.url();
+    const startRole = recordedRole(api);
+    const eventStart = performance.now() - started;
+    let captureStart = eventStart;
+    const startsBlank = page.url() === "about:blank";
+    const visibleStart = () => { captureStart = performance.now() - started; };
+    if (first && startsBlank) page.once("domcontentloaded", visibleStart);
+    try { if (first) await fn(); } finally { page.off("domcontentloaded", visibleStart); }
     const start = performance.now() - started;
     if (!first) {
       await wait(BEFORE_ACTION_MS);
       await fn();
     }
+    const actionEnd = performance.now() - started;
     await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
-    cues.push({ start, end: start + seconds * 1000, text, wav: path.basename(wav) });
+    const endRole = recordedRole(api);
+    cues.push({ captureStart, actionEnd, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole, roleEvents:roleEvents.filter(e=>e.ms>=eventStart) });
   };
   try {
-    await action(page, context.request, step);
+    await action(page, api, step);
     success = true;
   } finally {
     await context.request.post("/api/user/logout").catch(() => {});
@@ -110,6 +147,7 @@ async function loginAs(api, role) {
   const account = user(role);
   const login = await api.post("/api/user/login", {data: {username:account.username,password:account.password}});
   expect(login.ok(), await login.text()).toBe(true);
+  setRecordedRole(api, role);
 }
 async function click(locator) {
   await locator.scrollIntoViewIfNeeded();
@@ -153,6 +191,7 @@ test("01 – Anmeldung und Navigation", async ({ browser }, testInfo) => {
       await click(page.getByRole("button", { name: "Login", exact: true }));
       await expect(page.getByRole("heading", { name: "Aufgaben" })).toBeVisible();
       await expect(page.getByLabel("Rolle auswaehlen")).toHaveValue("S4");
+      setRecordedRole(api, "S4");
     });
     await step("Rechts unten führt M zur Meldestelle. Sichtbare Funktionen hängen von den Rollenrechten ab.", async () => {
       await click(page.getByRole("button", { name: "Zur Meldestelle" }));
@@ -167,9 +206,7 @@ test("01 – Anmeldung und Navigation", async ({ browser }, testInfo) => {
 
 test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
   await record(browser, testInfo, "05-meldestelle", async (page, api, step) => {
-    const account = user("MS");
-    const login = await api.post("/api/user/login", { data: { username: account.username, password: account.password } });
-    expect(login.ok()).toBe(true);
+    await loginAs(api,"MS");
     await step("Übung: Die Meldestelle erfasst eine eingehende Information. Eine eingehende Meldung kommt von außerhalb des Stabes. Die Meldestelle dokumentiert sie, damit die zuständigen Sachgebiete dieselbe Information erhalten und der Vorgang nachvollziehbar bleibt.", async () => {
       await page.goto("/#/protokoll");
       await expect(page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeEnabled();
@@ -189,7 +226,8 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       const area = page.locator('textarea[name="information"]');
       await fill(await area.count() ? area : page.locator('[contenteditable="true"]').first(), text);
     });
-    await step("Unter ergeht an die zuständigen Sachgebiete S2 und S4 auswählen.", async () => {
+    await step("Unter Ergeht an immer den Leiter des Stabes markieren. Je nach Vereinbarung wählt die Meldestelle die weiteren Sachgebiete vor oder der Leiter legt sie fest. Der Leiter kontrolliert und korrigiert die Zuordnung bei Bedarf.", async () => {
+      await check(page.locator('input[name="ergehtAn"][value="LtStb"]'));
       await check(page.locator('input[name="ergehtAn"][value="S2"]'));
       await check(page.locator('input[name="ergehtAn"][value="S4"]'));
     });
@@ -201,7 +239,7 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       await expectInOverview(page, text);
       const entry = (await listProtocols(api)).find(e => e.information === text);
       expect(entry).toBeTruthy();
-      expect(entry.ergehtAn).toEqual(expect.arrayContaining(["S2", "S4"]));
+      expect(entry.ergehtAn).toEqual(expect.arrayContaining(["LtStb", "S2", "S4"]));
     });
   });
 });
@@ -449,7 +487,7 @@ test("10 – Wetterinformationen und Pegel",async({browser},ti)=>{
       await page.getByRole("button",{name:"Lagekarte",exact:true}).hover();
     });
     await step("Im Einsatztagebuch können berechtigte Rollen Wetter- und Pegellage übernehmen. Beurteilen Sie die Daten und halten Sie Entscheidungen und Maßnahmen fest.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
+      await logoutRecorded(api); await loginAs(api,"LTSTB");
       await page.goto("/#/protokolle"); await page.reload();
       await expect(page.getByRole("button",{name:"ETB öffnen"})).toBeVisible();
     });
@@ -549,42 +587,48 @@ test("14 – Kontakte",async({browser},ti)=>{
 test("15 – Durchgängige Übung",async({browser},ti)=>{
   await record(browser,ti,"15-stabsuebung",async(page,api,step)=>{
     await loginAs(api,"MS");
-    await step("Wir spielen eine fiktive Hochwasserübung durch. Die Meldestelle erfasst eine Information und informiert die Sachgebiete S2 und S4. Achten Sie in dieser Übung besonders auf die Übergabe zwischen den Rollen. S2 benötigt die Information für die Lage, S4 für die Versorgung. Die Meldung bleibt der gemeinsame Bezug des Vorgangs.",async()=>{
-      await formStart(page);
+    await formStart(page);
+    await step("Wir spielen eine fiktive Hochwasserübung durch. Die Meldestelle erfasst eine Information und markiert den Leiter des Stabes sowie S2 und S4. Achten Sie in dieser Übung besonders auf die Übergabe zwischen den Rollen. S2 benötigt die Information für die Lage, S4 für die Versorgung. Die Meldung bleibt der gemeinsame Bezug des Vorgangs.",async()=>{
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'),"FF Musterort");
       await fill(page.locator('input[name="kanalNr"]'),"Funk");
       await check(page.locator('input[name="richtung"][value="ein"]'));
       await fill(infoField(page),"ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
-      for(const role of ["S2","S4"])await check(page.locator('input[name="ergehtAn"][value="'+role+'"]'));
+      for(const role of ["LtStb","S2","S4"])await check(page.locator('input[name="ergehtAn"][value="'+role+'"]'));
     });
     await step("Die Meldestelle speichert die Meldung. Die automatische Protokollnummer dokumentiert den Geschäftsvorgang.",async()=>{
       const post=page.waitForResponse(r=>r.url().endsWith("/api/protocol")&&r.request().method()==="POST");
       await click(page.getByRole("button",{name:"Speichern",exact:true})); expect((await post).ok()).toBe(true);
       await expectInOverview(page,"ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
     });
+    const title="Übung: Material zum Bereitstellungsraum";
+    await step("Der Leiter des Stabes öffnet die Meldung, kontrolliert Ergeht an und ergänzt bei Bedarf weitere Sachgebiete. Unter Maßnahmen weist er den Auftrag S4 zu. Der Pfeil Aufgabe anlegen überträgt ihn ins Rollenboard.",async()=>{
+      await logoutRecorded(api); await loginAs(api,"LTSTB");
+      const entry=(await listProtocols(api)).find(x=>x.information==="ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
+      expect(entry).toBeTruthy();
+      await page.goto("/#/protokoll/edit/"+entry.nr); await page.reload();
+      await expect(page.getByRole("button",{name:"Speichern",exact:true})).toBeEnabled();
+      for(const r of ["LtStb","S2","S4"]) await expect(page.locator('input[name="ergehtAn"][value="'+r+'"]')).toBeChecked();
+      await fill(page.locator('input[name="m_massnahme_0"]'),title);
+      await fill(page.locator('input[name="m_verantwortlich_0"]'),"S4");
+      // The toast can disappear during the deliberate tutorial pause.
+      // Verify the actual task-creation response, then the persistent S4 card below.
+      const [created] = await Promise.all([
+        page.waitForResponse(r => r.url().endsWith("/api/aufgaben/ensure") && r.request().method() === "POST"),
+        click(page.getByTitle("Aufgabe anlegen").first()),
+      ]);
+      expect(created.ok(), await created.text()).toBe(true);
+    });
     await step("S2 führt die Lageübersicht. Ein Abschnitt und ein Bereitstellungsraum bündeln Einsatzstellen und Kräfte. Die Stab-Ansicht reduziert die sichtbaren Kacheln auf diese Führungsebenen.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"S2");
+      await logoutRecorded(api); await loginAs(api,"S2");
       await page.reload();
       await createCard(api,"Übung Hochwasser Abschnitt","section");
       await createCard(api,"Übung neuer Bereitstellungsraum","area");
       await board(page);
       await expect(page.getByText("Übung Hochwasser Abschnitt",{exact:true})).toBeVisible();
     });
-    const title="Übung: Material zum Bereitstellungsraum";
-    await step("Der Leiter des Stabes öffnet die Meldung. Unter Maßnahmen weist er den Auftrag S4 zu. Der Pfeil Aufgabe anlegen überträgt ihn ins Rollenboard.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
-      const entry=(await listProtocols(api)).find(x=>x.information==="ÜBUNG: Wasser dringt in den Bereitstellungsraum ein. Material anfordern.");
-      expect(entry).toBeTruthy();
-      await page.goto("/#/protokoll/edit/"+entry.nr); await page.reload();
-      await expect(page.getByRole("button",{name:"Speichern",exact:true})).toBeEnabled();
-      await fill(page.locator('input[name="m_massnahme_0"]'),title);
-      await fill(page.locator('input[name="m_verantwortlich_0"]'),"S4");
-      await click(page.getByTitle("Aufgabe anlegen").first());
-      await expect(page.getByText(/Aufgabe für S4 (angelegt|existiert bereits)/)).toBeVisible();
-    });
     await step("S4 findet die zugewiesene Materialanforderung im eigenen Aufgabenboard. Die Karte ist mit der Meldung verbunden. Wie Sie den Auftrag bearbeiten, abschließen und eine Rückmeldung vorbereiten, zeigt Kapitel acht.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"S4");
+      await logoutRecorded(api); await loginAs(api,"S4");
       await page.goto("/aufgaben"); await page.reload();
       await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
       await expect(page.getByLabel("Rolle auswaehlen")).toHaveValue("S4");
@@ -595,8 +639,8 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
       await expect(k.getByTitle("Meldung aus Aufgabe erstellen")).toBeVisible();
       await k.getByTitle("Meldung aus Aufgabe erstellen").hover();
     });
-    await step("Der Leiter des Stabes öffnet die Protokolle. Das Geschäftsbuch und das Einsatztagebuch dokumentieren Informationen, Entscheidungen und Maßnahmen. Damit schließt sich der Führungskreislauf.",async()=>{
-      await api.post("/api/user/logout"); await loginAs(api,"LTSTB");
+    await step("Der Leiter des Stabes öffnet die Protokolle. Das Geschäftsbuch und das Einsatztagebuch dokumentieren Informationen, Entscheidungen und Maßnahmen. Die Kontrolle der tatsächlichen Durchführung und die erneute Lagefeststellung schließen den Führungskreislauf; sie erfolgen durch die zuständigen Führungskräfte.",async()=>{
+      await logoutRecorded(api); await loginAs(api,"LTSTB");
       await page.goto("/#/protokolle"); await page.reload();
       await expect(page.getByRole("button",{name:"ETB öffnen"})).toBeVisible();
       await click(page.getByRole("button",{name:"ETB öffnen"}));
@@ -604,3 +648,4 @@ test("15 – Durchgängige Übung",async({browser},ti)=>{
     });
   });
 });
+

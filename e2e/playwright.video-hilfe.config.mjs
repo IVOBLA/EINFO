@@ -15,7 +15,7 @@ export default defineConfig({
   ...base,
   testDir: "./video-hilfe",
   testIgnore: [],
-  timeout: 360_000,
+  timeout: 900_000,
   reporter: [["list"]],
   outputDir: "test-results/video-hilfe",
   use: {

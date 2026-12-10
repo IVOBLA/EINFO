@@ -1,19 +1,158 @@
 WEBVTT
 
-00:00:03.600 --> 00:00:10.159
-Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. Dies ist ein isoliertes Testpostfach.
+00:00:00.000 --> 00:00:03.598
+In dieser Sequenz arbeitet S6 – Kommunikation.
 
-00:00:10.560 --> 00:00:18.348
-Empfänger, Betreff und Meldungstext ausfüllen. Aktivieren Sie Ins Protokoll, Ausgang. ESAS zeigt den Hinweis direkt kommuniziert.
+00:00:03.948 --> 00:00:08.786
+Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue
 
-00:00:22.360 --> 00:00:30.173
-Senden überträgt die Nachricht an den lokalen Test-Mailserver und legt gleichzeitig den Protokollausgang an. Keine reale E-Mail wird versendet.
+00:00:08.786 --> 00:00:09.307
+E-Mail.
 
-00:00:30.560 --> 00:00:34.740
-Der Vermerk direkt kommuniziert ersetzt die LtStb-Bestätigung.
+00:00:09.657 --> 00:00:12.159
+Dies ist ein isoliertes Testpostfach.
 
-00:00:35.120 --> 00:00:39.879
-Nur die Meldestelle wählt Erledigt. Der Eintrag wird gespeichert und abgeschlossen.
+00:00:12.867 --> 00:00:16.587
+Empfänger, Betreff und Meldungstext ausfüllen.
 
-00:00:40.280 --> 00:00:48.277
-Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.
+00:00:16.937 --> 00:00:20.259
+Prüfen Sie besonders Empfängeradresse und Nachricht.
+
+00:00:20.609 --> 00:00:24.678
+Aktivieren Sie Ins Protokoll, Ausgang, damit der Versand zugleich
+
+00:00:24.678 --> 00:00:25.804
+dokumentiert wird.
+
+00:00:26.154 --> 00:00:30.468
+ESAS zeigt den Hinweis direkt kommuniziert und erklärt, warum keine
+
+00:00:30.468 --> 00:00:33.108
+zusätzliche Bestätigung erforderlich ist.
+
+00:00:33.800 --> 00:00:38.438
+Senden überträgt die Nachricht an den lokalen Test-Mailserver und legt
+
+00:00:38.438 --> 00:00:40.889
+gleichzeitig den Protokollausgang an.
+
+00:00:41.239 --> 00:00:43.557
+Keine reale E-Mail wird versendet.
+
+00:00:44.267 --> 00:00:46.029
+Die E-Mail wurde versendet.
+
+00:00:46.379 --> 00:00:50.839
+Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.
+
+00:00:52.801 --> 00:00:55.364
+In dieser Sequenz arbeitet die Meldestelle.
+
+00:00:55.714 --> 00:00:59.256
+Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu
+
+00:00:59.256 --> 00:01:03.063
+angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.
+
+00:01:03.413 --> 00:01:08.098
+Gelb steht für neue oder geänderte Meldungen, hellrot für priorisierte
+
+00:01:08.098 --> 00:01:09.504
+ungesehene Meldungen.
+
+00:01:09.854 --> 00:01:13.664
+Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.
+
+00:01:14.334 --> 00:01:17.108
+Die Spalte Druck zeigt 0 Ausdrucke.
+
+00:01:17.458 --> 00:01:20.593
+Ein Ausdruck ist weder Bestätigung noch Erledigung.
+
+00:01:20.943 --> 00:01:25.307
+Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus
+
+00:01:25.307 --> 00:01:26.445
+dem Stabspostfach.
+
+00:01:26.795 --> 00:01:31.269
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:01:31.269 --> 00:01:31.803
+abrufen.
+
+00:01:32.467 --> 00:01:35.391
+Öffnen Sie die Meldung durch Anklicken der Zeile.
+
+00:01:35.741 --> 00:01:39.350
+Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem
+
+00:01:39.350 --> 00:01:41.048
+Browser als gesehen gespeichert.
+
+00:01:41.398 --> 00:01:45.891
+Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie
+
+00:01:45.891 --> 00:01:46.919
+erneut auslösen.
+
+00:01:47.601 --> 00:01:52.006
+Der Vermerk direkt kommuniziert zeigt an, dass dieser Ausgang bereits
+
+00:01:52.006 --> 00:01:54.304
+über das Postfach übermittelt wurde.
+
+00:01:54.654 --> 00:01:58.833
+Deshalb ist keine zusätzliche Bestätigung durch den Leiter erforderlich.
+
+00:01:59.183 --> 00:02:03.166
+Vergleichen Sie Empfänger und Nachricht mit dem gespeicherten Eintrag.
+
+00:02:03.868 --> 00:02:05.705
+Nur die Meldestelle wählt Erledigt.
+
+00:02:06.055 --> 00:02:09.111
+Der Eintrag wird gespeichert und abgeschlossen.
+
+00:02:09.801 --> 00:02:12.202
+Die Meldung ist im Protokoll abgeschlossen.
+
+00:02:12.552 --> 00:02:14.814
+Ein Archivexemplar bleibt im Stab.
+
+00:02:15.468 --> 00:02:18.302
+Im Filter Offen fehlen erledigte Meldungen.
+
+00:02:18.652 --> 00:02:22.823
+Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen.
+
+00:02:23.535 --> 00:02:26.482
+Diese Zeile ist derzeit nicht farbig hinterlegt.
+
+00:02:26.832 --> 00:02:30.469
+Eigene Änderungen werden normalerweise nicht gelb markiert.
+
+00:02:31.135 --> 00:02:34.013
+Die Spalte Druck zeigt 2 Ausdrucke.
+
+00:02:34.363 --> 00:02:38.792
+Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus
+
+00:02:38.792 --> 00:02:39.947
+dem Stabspostfach.
+
+00:02:40.297 --> 00:02:44.035
+Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt.
+
+00:02:44.385 --> 00:02:48.986
+Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene
+
+00:02:48.986 --> 00:02:49.634
+Meldungen.
+
+00:02:49.984 --> 00:02:54.500
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:02:54.500 --> 00:02:55.040
+abrufen.
+

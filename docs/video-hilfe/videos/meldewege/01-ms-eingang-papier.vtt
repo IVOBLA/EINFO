@@ -1,28 +1,206 @@
 WEBVTT
 
-00:00:03.600 --> 00:00:07.385
-Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang.
+00:00:00.000 --> 00:00:04.808
+Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als
 
-00:00:07.800 --> 00:00:13.395
-Absender, Kanal und vollständigen Meldungstext eintragen. Prüfen Sie Datum und Uhrzeit.
+00:00:04.808 --> 00:00:05.409
+Eingang.
 
-00:00:13.800 --> 00:00:16.621
-Unter Ergeht an die zuständigen Sachgebiete auswählen.
+00:00:05.759 --> 00:00:11.301
+Der ÖBFV-Behelf E-31 beschreibt die geordnete Erfassung, Weiterleitung
 
-00:00:17.040 --> 00:00:21.404
-Mit Speichern wird die Meldung gespeichert. ESAS vergibt die laufende Protokollnummer.
+00:00:11.301 --> 00:00:13.834
+und Dokumentation von Meldungen.
 
-00:00:21.800 --> 00:00:29.972
-Eine berechtigte Stabsstelle kann den gespeicherten Eintrag mit Drucken, eine Kopie, als Papierformular für den Leiter ausgeben. Das ist noch kein Abschluss.
+00:00:14.184 --> 00:00:18.811
+Im SKKM dienen diese Informationen der Lagefeststellung,
 
-00:00:33.960 --> 00:00:38.674
-Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags.
+00:00:18.811 --> 00:00:21.455
+Auftragserteilung und Kontrolle.
 
-00:00:39.080 --> 00:00:43.642
-Nur die Meldestelle wählt Erledigt. Der Eintrag wird gespeichert und abgeschlossen.
+00:00:22.133 --> 00:00:25.539
+Im Feld An oder Von geben Sie die beteiligte Stelle an.
 
-00:00:44.040 --> 00:00:51.886
-Die Meldung ist endgültig erledigt. Der Mehrkopiendruck richtet sich nach Empfängern und Druckkonfiguration. Ein Archivexemplar bleibt im Stab.
+00:00:25.889 --> 00:00:30.566
+Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel
 
-00:00:52.280 --> 00:00:57.360
-Die Meldestelle verteilt die fertigen Meldezettel an die vorgesehenen Stabsstellen.
+00:00:30.566 --> 00:00:31.805
+Funk oder Telefon.
+
+00:00:32.155 --> 00:00:37.025
+Unter Information oder Auftrag halten Sie die Nachricht vollständig und
+
+00:00:37.025 --> 00:00:38.054
+eindeutig fest.
+
+00:00:38.404 --> 00:00:43.085
+Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf
+
+00:00:43.085 --> 00:00:44.580
+später nachvollziehbar.
+
+00:00:45.267 --> 00:00:48.384
+Unter Ergeht an markieren Sie immer den Leiter des Stabes.
+
+00:00:48.734 --> 00:00:54.078
+Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter
+
+00:00:54.078 --> 00:00:57.046
+legt die weiteren Empfänger selbst fest.
+
+00:00:57.396 --> 00:01:01.121
+Er kontrolliert die Zuordnung und passt sie bei Bedarf an.
+
+00:01:01.800 --> 00:01:04.885
+Mit Speichern wird die Meldung im Geschäftsbuch erfasst.
+
+00:01:05.235 --> 00:01:07.762
+ESAS vergibt die laufende Protokollnummer.
+
+00:01:08.112 --> 00:01:10.305
+Sie müssen diese nicht selbst eingeben.
+
+00:01:10.655 --> 00:01:14.360
+Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text
+
+00:01:14.360 --> 00:01:16.615
+muss dort mit der neuen Nummer erscheinen.
+
+00:01:17.267 --> 00:01:21.793
+Die Meldestelle druckt den gespeicherten Eingang mit Drucken, eine
+
+00:01:21.793 --> 00:01:23.027
+Kopie, einmal aus.
+
+00:01:23.377 --> 00:01:27.474
+Diesen Ausdruck legt sie dem Leiter des Stabes zur Kontrolle vor.
+
+00:01:28.134 --> 00:01:30.710
+Die Meldestelle holt den Ausdruck vom Drucker.
+
+00:01:31.060 --> 00:01:35.029
+Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die
+
+00:01:35.029 --> 00:01:36.617
+Meldung zur Kontrolle vor.
+
+00:01:36.967 --> 00:01:39.252
+Erst danach wird sie weiterbearbeitet.
+
+00:01:44.334 --> 00:01:48.395
+Der Leiter des Stabes öffnet die vorgelegte Meldung in ESAS und
+
+00:01:48.395 --> 00:01:49.877
+kontrolliert Ergeht an.
+
+00:01:50.227 --> 00:01:54.806
+Er ergänzt S3 als weiteres zuständiges Sachgebiet und speichert.
+
+00:01:55.156 --> 00:01:59.451
+Eine inhaltliche Ergänzung vermerkt er handschriftlich am Ausdruck:
+
+00:01:59.451 --> 00:02:00.925
+Rückmeldung bis 14 Uhr.
+
+00:02:01.601 --> 00:02:05.755
+Der Leiter des Stabes gibt den Ausdruck mit seinem handschriftlichen
+
+00:02:05.755 --> 00:02:06.671
+Vermerk zurück.
+
+00:02:07.021 --> 00:02:11.630
+Der Mitarbeiter der Meldestelle geht damit an seinen Arbeitsplatz und
+
+00:02:11.630 --> 00:02:13.833
+arbeitet den Vermerk in ESAS ein.
+
+00:02:17.801 --> 00:02:21.884
+Zurück am Arbeitsplatz arbeitet die Meldestelle die handschriftliche
+
+00:02:21.884 --> 00:02:25.727
+Ergänzung des Leiters in das Feld Information ein und speichert.
+
+00:02:26.077 --> 00:02:30.436
+Das ist auch nach dem Einzeldruck möglich, solange die Meldung nicht
+
+00:02:30.436 --> 00:02:31.270
+erledigt ist.
+
+00:02:31.934 --> 00:02:35.441
+In dieser Sequenz arbeitet S4 – Versorgung.
+
+00:02:35.791 --> 00:02:39.409
+Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu
+
+00:02:39.409 --> 00:02:43.297
+angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.
+
+00:02:44.001 --> 00:02:46.704
+Die Spalte Druck zeigt 0 Ausdrucke.
+
+00:02:47.054 --> 00:02:51.151
+Die Spalte zählt nur die Ausdrucke für die Verteilung; der Einzeldruck
+
+00:02:51.151 --> 00:02:53.843
+zur Vorlage beim Leiter wird nicht mitgezählt.
+
+00:02:54.193 --> 00:02:58.699
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:02:58.699 --> 00:02:59.237
+abrufen.
+
+00:02:59.935 --> 00:03:03.890
+Die Meldestelle kontrolliert Empfänger und Vollständigkeit des
+
+00:03:03.890 --> 00:03:05.358
+gespeicherten Eintrags.
+
+00:03:06.068 --> 00:03:09.903
+Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt.
+
+00:03:10.253 --> 00:03:13.259
+Der Eintrag wird gespeichert und abgeschlossen.
+
+00:03:13.935 --> 00:03:16.200
+Die Meldung ist im Protokoll abgeschlossen.
+
+00:03:16.550 --> 00:03:20.569
+Mit Erledigt druckt ESAS die Kopien gemäß Ergeht an und ein
+
+00:03:20.569 --> 00:03:21.590
+Archivexemplar.
+
+00:03:21.940 --> 00:03:26.182
+Die Meldestelle verteilt die Kopien an die zuständigen Sachgebiete.
+
+00:03:26.868 --> 00:03:29.813
+Im Filter Offen fehlen erledigte Meldungen.
+
+00:03:30.163 --> 00:03:34.455
+Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen.
+
+00:03:35.135 --> 00:03:38.058
+Diese Zeile ist derzeit nicht farbig hinterlegt.
+
+00:03:38.408 --> 00:03:42.001
+Eigene Änderungen werden normalerweise nicht gelb markiert.
+
+00:03:42.735 --> 00:03:45.557
+Die Spalte Druck zeigt 5 Ausdrucke.
+
+00:03:45.907 --> 00:03:49.604
+Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt.
+
+00:03:49.954 --> 00:03:54.511
+Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene
+
+00:03:54.511 --> 00:03:55.153
+Meldungen.
+
+00:03:55.503 --> 00:04:00.012
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:04:00.012 --> 00:04:00.551
+abrufen.
+

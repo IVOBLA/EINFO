@@ -18,8 +18,8 @@ praktischer Auswirkung.
 * **Einsatzboard:** freie Bereiche als dritte Kachelart, ganze Feuerwehren per Drag & Drop zuordnen, Umschalter
   Stab/BAWZ, Kachelposition auf der Karte verschieben, Summen je Abschnitt
 * **Einsatzboard unabhängig vom Stab:** Board, Lagekarte und Import laufen auch nach „Einsatz beenden“ weiter
-* **Protokoll:** sortierbare Übersicht, keine doppelten Meldungen, Korrektur durch die Meldestelle bis zum ersten
-  Druck, Betreff und automatische Anmerkungen für das Geschäftsbuch, interne Meldungen, handschriftliche
+* **Protokoll:** sortierbare Übersicht, keine doppelten Meldungen, Korrektur durch die Meldestelle bis zum
+  Mehrkopien-Druck, Betreff und automatische Anmerkungen für das Geschäftsbuch, interne Meldungen, handschriftliche
   Meldezettel einscannen
 * **Neu: Protokolle (Button P):** Geschäftsbuch nach E-31, Einsatztagebuch (S3) mit Vorschlagseingang,
   Meldungshistorie – jeweils als CSV und Excel
@@ -112,7 +112,8 @@ praktischer Auswirkung.
 ### Bearbeitung und Bestätigung
 
 * *Geändert:* Die Meldestelle kann Datum, Zeit, Typ, An/Von, Kanal, Richtung und Information bearbeiten, solange die
-  Meldung nicht gedruckt, nicht erledigt und nicht vom LtStb bestätigt ist. Wartet eine Meldung auf die Bestätigung,
+  Meldung nicht im Mehrkopien-Druck gedruckt, nicht erledigt und nicht vom LtStb bestätigt ist; ein Einzeldruck
+  (1 Kopie) zur Vorlage beim LtStb sperrt nicht, damit dessen handschriftliche Änderungen eingearbeitet werden können. Wartet eine Meldung auf die Bestätigung,
   ist nur der Druck gesperrt. Die Priorität bleibt LtStb bzw. S3 vorbehalten.
 * *Neu:* Richtung **intern** für stabsinterne Meldungen; **Betreff** wird für das Geschäftsbuch erfasst.
   **Anmerkungen** werden automatisch aus Empfängern und Bearbeitungsverantwortlichen übernommen; die doppelte
@@ -122,6 +123,12 @@ praktischer Auswirkung.
 
 ### Druck
 
+* *Neu:* Die Meldestelle kann einen gespeicherten **Eingang** vor „Erledigt“ einmal mit **Drucken (1 Kopie)**
+  ausdrucken und dem Leiter des Stabes zur Kontrolle vorlegen. Ausgänge druckt weiterhin die erstellende Stabsstelle;
+  der Mehrkopien-Druck der Meldestelle bleibt an „Erledigt“ gebunden. Handschriftliche Änderungen des Leiters des
+  Stabes am Ausdruck kann die Meldestelle danach noch einarbeiten.
+* *Behoben:* Ausgänge mit beim Erledigen bestätigter manueller Abzeichnung durch den LtStb wurden in der
+  Meldungsübersicht weiterhin grau als „Bestätigung ausstehend“ angezeigt.
 * *Neu:* Die Anzahl der Ausdrucke ist im Adminpanel automatisch (je Empfänger + Archiv) oder fix einstellbar; der
   Blattaufbau bleibt unverändert.
 * *Behoben:* Das Drucken eines leeren Meldeformulars funktioniert wieder – auch direkt im Adminpanel, ohne

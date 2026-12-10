@@ -1,0 +1,134 @@
+{
+ "01-anmeldung": {
+  "fachlich": "Persönliche Anmeldung als S4, Prüfung der angezeigten Stabsfunktion, Navigation und Hilfe-Button wie in ESAS. Rechte als konfigurierbar beschrieben, nicht mit Zuständigkeit gleichgesetzt. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "02-einsatzstellen": {
+  "fachlich": "S2 liest Spalten, Zähler, Stab-/BAWZ-Ansicht und Suche; Bezug zur Lagefeststellung nach SKKM. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "03-abschnitte": {
+  "fachlich": "Abschnitt und freier Bereich angelegt, zugeordnet und im Status weitergeschoben; S3 plant die Gliederung, S2 bildet sie in der Lageübersicht ab. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "04-kraefte": {
+  "fachlich": "Kräftezuordnung, Summenbildung ohne Doppelzählung und Korrektur der Mannschaftsstärke; Rollen S1/S2/S3 fachlich zugeordnet. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "05-meldestelle": {
+  "fachlich": "Meldestelle erfasst einen Eingang, markiert immer den Leiter des Stabes unter Ergeht an, speichert; Leiter kontrolliert die Zuordnung (Animation). Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "06-scan": {
+  "fachlich": "Simuliertes Scan-Ergebnis klar gekennzeichnet; Vergleich mit dem Original, Übernahme von Teilvorschlägen, keine zweite Protokollnummer. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "07-sprache": {
+  "fachlich": "Simuliertes Diktat gekennzeichnet; fachliche Kontrolle des erkannten Textes durch die erfassende Stelle. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "08-aufgaben": {
+  "fachlich": "Auftrag anlegen, Status Neu → In Bearbeitung → Erledigt, Rückmeldung vorbereiten; Bezug Auftragserteilung und Kontrolle. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "09-lagekarte": {
+  "fachlich": "Position einer Kachel prüfen und korrigieren; Offline-Einschränkung der Kartenkacheln offen benannt. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "10-wetter-pegel": {
+  "fachlich": "Simulierte Warnung gekennzeichnet; Gültigkeit, Messzeit, Trend; Übernahme ins ETB durch berechtigte Rolle (Rollenwechsel zum Leiter des Stabes sichtbar). Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "11-protokolle": {
+  "fachlich": "Geschäftsbuch und Einsatztagebuch nach E-31 unterschieden; Export und ETB-Einträge durch berechtigte Funktionen. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "12-postfach": {
+  "fachlich": "Simulierte Nachrichten gekennzeichnet; Ordner, Auswahl und Löschen ohne Datenverlust; E-Mails dem Meldeweg zuführen. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "13-dateiablage": {
+  "fachlich": "Ablage im richtigen Ordner, Befehlsleiste und Rechte; S3 legt ein eigenes Dokument ab. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "14-kontakte": {
+  "fachlich": "Suche, Filter, Anlage eines fiktiven Kontakts; Prüfung von Organisation und Kanal vor Kontaktaufnahme. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "15-stabsuebung": {
+  "fachlich": "Meldestelle erfasst (LtStb, S2, S4 unter Ergeht an), Leiter kontrolliert und weist S4 zu, S2 bearbeitet die Lage, S4 findet den Auftrag, Leiter dokumentiert; Rollenwechsel sichtbar. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "01-ms-eingang-papier": {
+  "fachlich": "Meldestelle erfasst den Eingang (LtStb, S2, S4), speichert, druckt einmal (1 Kopie) und trägt den Ausdruck zum Leiter; der Leiter kontrolliert, ergänzt und zeichnet am Ausdruck ab, ohne ESAS; der Mitarbeiter der Meldestelle bringt den Ausdruck zurück und pflegt die Änderungen ein (S3 unter Ergeht an, Vermerk im Feld Information); danach Erledigt mit Verteilungsdruck. Keine S4-Sequenz. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "02-ms-eingang-digital": {
+  "fachlich": "Meldestelle erfasst und speichert; Meldung sofort digital sichtbar; S4 sieht die neue Meldung; Leiter kontrolliert, ergänzt S3, Priorität und Maßnahme, bestätigt digital; Kennzeichnungen (gelb/hellrot, Kreis, Stern, Haken, Offen/Alle) an realer Oberfläche. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "03-stabsstelle-ausgang-papier": {
+  "fachlich": "S2 erfasst den Ausgang (externer Empfänger Pflicht, LtStb und S4 unter Ergeht an), druckt eine Kopie, trägt sie zum Leiter; Leiter kontrolliert in ESAS, ergänzt S3 und zeichnet ab; S2 bringt den abgezeichneten Ausdruck zur Meldestelle; Verweis auf Film 05. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "04-stabsstelle-ausgang-digital": {
+  "fachlich": "S2 erfasst den Ausgang; Leiter kontrolliert, ergänzt S3 und bestätigt digital; S2 sieht Bestätigung (Kreis, Stern); Verweis auf Film 06. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "05-ms-ausgang-papier": {
+  "fachlich": "Ausgang stammt von S2 (Vorbereitung unaufgezeichnet); S2 übergibt den abgezeichneten Ausdruck; Meldestelle arbeitet den Vermerk ein, Druck vor Bestätigung gesperrt, telefonische Übermittlung, Erledigt mit Abbrechen/Ok der Abzeichnungsbestätigung; Zeile danach nicht mehr grau. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "06-ms-ausgang-digital": {
+  "fachlich": "Ausgang stammt von S2 und ist digital bestätigt; Meldestelle erkennt hellrote Priorität, Kreis und Stern, kontrolliert, übermittelt telefonisch und erledigt ohne zusätzliche Abzeichnungsbestätigung. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ },
+ "07-stabspostfach-direkt-kommuniziert": {
+  "fachlich": "S6 versendet aus dem Stabspostfach an einen lokalen Test-Mailserver und legt den Protokollausgang an; Meldestelle erkennt „direkt kommuniziert“ und schließt ohne LtStb-Kontrolle ab; abgegrenzt vom regulären Meldeweg. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.",
+  "audiovisuell": "Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 6 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.",
+  "status": "freigegeben",
+  "pruefer": "Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender"
+ }
+}

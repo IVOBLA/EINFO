@@ -571,7 +571,9 @@ const ProtocolOverviewRow = memo(function ProtocolOverviewRow({ r, seenToken, se
               const confirmedRole = String(confirmation?.byRole || "").toUpperCase();
               const confirmedByLtStbOrS3 = !!confirmation?.confirmed && (confirmedRole === "LTSTB" || confirmedRole === "S3");
               const requiresConfirmation = requiresOtherRecipientConfirmation(r);
-              const awaitingConfirmation = requiresConfirmation && !confirmation?.confirmed;
+              // Auch die bei „Erledigt“ bestätigte manuelle Abzeichnung durch den LtStb erfüllt die Bestätigungspflicht
+              const manuallyConfirmed = !!r?.msManualLtStbConfirmation?.confirmed;
+              const awaitingConfirmation = requiresConfirmation && !confirmation?.confirmed && !manuallyConfirmed;
               const changeInfo = getLastChangeInfo(r);
               const entryToken = changeInfo.token;
               
@@ -635,6 +637,9 @@ const hoverTitle = changeDetails
               }
               if (awaitingConfirmation) {
                 printTitleParts.push("Bestätigung ausstehend");
+              }
+              if (manuallyConfirmed && !confirmation?.confirmed) {
+                printTitleParts.push("Manuell durch LtStb abgezeichnet (bestätigt durch Meldestelle)");
               }
               if (confirmation?.confirmed) {
                 const label = confirmedRole || "Bestätigt";

@@ -1,13 +1,71 @@
 WEBVTT
 
-00:00:04.184 --> 00:00:12.101
-Im Postfach sehen Sie Eingang und Gesendet. Die Nachrichten in diesem Beispiel sind simuliert; es wird keine echte E-Mail abgerufen oder versendet.
+00:00:00.000 --> 00:00:03.667
+In dieser Sequenz arbeitet S6 – Kommunikation.
 
-00:00:15.219 --> 00:00:26.261
-Klicken Sie auf eine Nachricht. Rechts stehen Absender, Empfänger, Datum, Nachrichtentext und gegebenenfalls Anhänge. Antworten oder Ins Protokoll übernehmen stehen abhängig von Rechten zur Verfügung.
+00:00:04.017 --> 00:00:07.062
+Im Postfach sehen Sie Eingang und Gesendet.
 
-00:00:32.961 --> 00:00:42.549
-Mehrere Nachrichten können über die Kontrollkästchen ausgewählt werden. Ausgewählte löschen betrifft nur die gewählten Nachrichten; Alle löschen betrifft den Ordner. Wir löschen im Beispiel nichts.
+00:00:07.412 --> 00:00:11.726
+Die Nachrichten in diesem Beispiel sind simuliert; es wird keine echte
 
-00:00:46.707 --> 00:00:54.023
-Auswahl aufheben entfernt die Markierung ohne Daten zu löschen. Mit der Suche finden Sie Nachrichten nach Betreff, Absender oder Empfänger.
+00:00:11.726 --> 00:00:13.698
+E-Mail abgerufen oder versendet.
+
+00:00:14.048 --> 00:00:16.619
+Im Eingang stehen empfangene Nachrichten.
+
+00:00:16.969 --> 00:00:20.880
+Im Ordner Gesendet kontrollieren Sie bereits versandte Nachrichten.
+
+00:00:21.230 --> 00:00:24.935
+Prüfen Sie bei der Bearbeitung immer zuerst den gewählten Ordner.
+
+00:00:25.285 --> 00:00:28.915
+S6 unterstützt im SKKM die Kommunikation.
+
+00:00:29.265 --> 00:00:33.146
+E-Mails sind ein Übermittlungsweg; relevante Meldungen müssen
+
+00:00:33.146 --> 00:00:36.073
+entsprechend dem Meldeweg dokumentiert werden.
+
+00:00:36.733 --> 00:00:38.274
+Klicken Sie auf eine Nachricht.
+
+00:00:38.624 --> 00:00:43.490
+Rechts stehen Absender, Empfänger, Datum, Nachrichtentext und
+
+00:00:43.490 --> 00:00:45.324
+gegebenenfalls Anhänge.
+
+00:00:45.674 --> 00:00:50.054
+Antworten oder Ins Protokoll übernehmen stehen abhängig von Rechten zur
+
+00:00:50.054 --> 00:00:50.671
+Verfügung.
+
+00:00:51.333 --> 00:00:55.720
+Mehrere Nachrichten können über die Kontrollkästchen ausgewählt werden.
+
+00:00:56.070 --> 00:01:00.346
+Ausgewählte löschen betrifft nur die gewählten Nachrichten; Alle löschen
+
+00:01:00.346 --> 00:01:01.534
+betrifft den Ordner.
+
+00:01:01.884 --> 00:01:03.612
+Wir löschen im Beispiel nichts.
+
+00:01:04.267 --> 00:01:08.337
+Auswahl aufheben entfernt die Markierung ohne Daten zu löschen.
+
+00:01:08.687 --> 00:01:12.906
+Mit der Suche finden Sie Nachrichten nach Betreff, Absender oder
+
+00:01:12.906 --> 00:01:13.565
+Empfänger.
+
+00:01:14.267 --> 00:01:16.931
+Zur Kontrolle: Versand dokumentieren.
+

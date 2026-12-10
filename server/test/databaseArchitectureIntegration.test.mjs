@@ -1288,6 +1288,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(createdRoleTasks.some(task=>task.protocol_id===outgoing.id));
       await assert.rejects(protocolCommands.edit({...editCommand,payload:{information:"Veraltet"}}),{status:409});
       await protocolCommands.recordPrint({scope:active,actor:msActor,id:outgoing.id,revision:1,attemptId:randomUUID(),success:true,pageCount:1,mode:"single",recipients:["S3"]});
+      // Einzeldruck zur Vorlage beim LtStb sperrt die Inhaltsfelder nicht; erst der Mehrkopien-Druck
+      await protocolCommands.recordPrint({scope:active,actor:msActor,id:outgoing.id,revision:1,attemptId:randomUUID(),success:true,pageCount:2,mode:"bundle",recipients:["S3","Archiv"]});
       await assert.rejects(protocolCommands.edit({...editCommand,expectedRevision:1,payload:{information:"Nach Druck"}}),{status:409,message:"CORE_LOCKED"});
       await protocolCommands.edit({...editCommand,expectedRevision:1,payload:{anmerkungen:"Hinweis",directCommunication:{role:"FAKE"},createdBy:"FAKE"}});
       await assert.rejects(protocolCommands.finalize({...editCommand,expectedRevision:2}),{status:409,message:"CONFIRM_REQUIRED"});
@@ -1623,7 +1625,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);
       assert.ok(receipt.row_counts.protocol_history>0);
-      assert.equal(receipt.row_counts.protocol_print_history,5);
+      // inkl. Mehrkopien-Druck, der nach einem Einzeldruck die Inhaltsfelder der MS sperrt
+      assert.equal(receipt.row_counts.protocol_print_history,6);
       const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
       const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
       assert.equal(manifestData.format,"einfo-core-archive-v2");
@@ -1636,7 +1639,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(Object.keys(manifestData.files).length,Object.keys(manifestData.rowCounts).length+2);
       assert.equal(manifestData.rowCounts.attachment_references,2);
       const archivedPrints=execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"}).trim().split("\n").map(line=>JSON.parse(line));
-      assert.equal(archivedPrints.length,5);
+      assert.equal(archivedPrints.length,6);
       assert.equal(archivedPrints.filter(row=>row.print_mode==="line").length,1);
       assert.ok(archivedPrints.filter(row=>Number(row.printed_revision)===0&&row.print_mode!=="line").length===3);
       assert.equal(archivedPrints.find(row=>row.id===attempt.attemptId).page_count,3);

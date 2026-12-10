@@ -9,15 +9,17 @@ export function isProtocolCoreFieldPath(pathStr) {
 }
 /**
  * Meldestelle darf Inhaltsfelder ändern, solange die Meldung
- * nicht gedruckt (printCount 0), nicht erledigt (DuMeBest) und nicht bestätigt ist
+ * nicht im Mehrkopien-Druck verteilt (printCount 0), nicht erledigt (DuMeBest) und nicht bestätigt ist
  * (LtStb-Bestätigung, manuelle Bestätigung durch MS, direkt durch Stabsstelle kommuniziert).
+ * Ein Einzeldruck („Drucken (1 Kopie)“) sperrt nicht: Er dient der Vorlage beim Leiter des Stabes,
+ * dessen handschriftliche Änderungen die Meldestelle anschließend noch einarbeiten muss.
  */
 export function msCanEditCoreFields(entry) {
   if (!entry || entry.DuMeBest === true) return false;
   if ((Number(entry.printCount) || 0) > 0) return false;
-  // printCount zählt nur den MS-Druck ("print"); auch der Einzeldruck anderer Rollen
-  // ("print_single_non_ms") hat bereits ein Papierexemplar erzeugt.
-  if (Array.isArray(entry.history) && entry.history.some((h) => String(h?.action || "").startsWith("print"))) return false;
+  // printCount und Historienaktion "print" stehen für den Mehrkopien-Druck; der Einzeldruck
+  // ("print_single_non_ms") bleibt bewusst ohne Sperre.
+  if (Array.isArray(entry.history) && entry.history.some((h) => String(h?.action || "") === "print")) return false;
   if (entry.otherRecipientConfirmation?.confirmed) return false;
   if (entry.msManualLtStbConfirmation?.confirmed) return false;
   if (entry.directCommunication) return false;

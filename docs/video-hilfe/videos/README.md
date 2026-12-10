@@ -1,29 +1,37 @@
-# Eigenständige Schulungsvideos – 15 Kapitel
+# ESAS-Hilfevideos – 15 Themen und 7 Meldewege
 
-**Vorversion:** Die Filme werden gemäß [Produktionsvorgaben](../README.md) für ruhigeres Lerntempo, ausführlichere Erklärungen und ein konstantes Bildformat neu aufgenommen. Die hier aufgeführten Dateien stammen noch aus dem bisherigen Stand.
+Geprüfte Fassung aus Commit `312ee80` (Themen: Lauf [48539230014](https://github.com/IVOBLA/EINFO/actions/runs/48539230014), Meldewege: Lauf [48539230139](https://github.com/IVOBLA/EINFO/actions/runs/48539230139)). Full HD, H.264/AAC, separate VTT-Untertitel, Prüfsummen in `SHA256SUMS`. Nur fiktive Übungsdaten.
 
-Keine Integration in EINFO/ESAS. MP4 (Full HD, H.264, deutsche AAC-Tonspur, integrierte Untertitel) mit separater WebVTT-Datei. Fiktive Übungsdaten; Scan, Sprache, Wetter und Mail sind ausdrücklich simuliert.
+## Themenvideos
 
-| Kapitel | Video | Untertitel | Dauer | Aufnahme-CI |
-|---|---|---|---:|---|
-| 01 | [01-anmeldung.mp4](01-anmeldung.mp4) | [VTT](01-anmeldung.vtt) | 0:41 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 02 | [02-einsatzstellen.mp4](02-einsatzstellen.mp4) | [VTT](02-einsatzstellen.vtt) | 0:46 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 03 | [03-abschnitte.mp4](03-abschnitte.mp4) | [VTT](03-abschnitte.vtt) | 0:52 | [48375113047](https://github.com/IVOBLA/EINFO/actions/runs/48375113047) |
-| 04 | [04-kraefte.mp4](04-kraefte.mp4) | [VTT](04-kraefte.vtt) | 0:49 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 05 | [05-meldestelle.mp4](05-meldestelle.mp4) | [VTT](05-meldestelle.vtt) | 0:48 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 06 | [06-scan.mp4](06-scan.mp4) | [VTT](06-scan.vtt) | 1:08 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 07 | [07-sprache.mp4](07-sprache.mp4) | [VTT](07-sprache.vtt) | 0:54 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 08 | [08-aufgaben.mp4](08-aufgaben.mp4) | [VTT](08-aufgaben.vtt) | 1:07 | [48373784359](https://github.com/IVOBLA/EINFO/actions/runs/48373784359) |
-| 09 | [09-lagekarte.mp4](09-lagekarte.mp4) | [VTT](09-lagekarte.vtt) | 0:57 | [48373784359](https://github.com/IVOBLA/EINFO/actions/runs/48373784359) |
-| 10 | [10-wetter-pegel.mp4](10-wetter-pegel.mp4) | [VTT](10-wetter-pegel.vtt) | 0:59 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 11 | [11-protokolle.mp4](11-protokolle.mp4) | [VTT](11-protokolle.vtt) | 1:07 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 12 | [12-postfach.mp4](12-postfach.mp4) | [VTT](12-postfach.vtt) | 0:58 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 13 | [13-dateiablage.mp4](13-dateiablage.mp4) | [VTT](13-dateiablage.vtt) | 0:58 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 14 | [14-kontakte.mp4](14-kontakte.mp4) | [VTT](14-kontakte.vtt) | 0:55 | [48372199666](https://github.com/IVOBLA/EINFO/actions/runs/48372199666) |
-| 15 | [15-stabsuebung.mp4](15-stabsuebung.mp4) | [VTT](15-stabsuebung.vtt) | 1:25 | [48375113047](https://github.com/IVOBLA/EINFO/actions/runs/48375113047) |
+| Nr. | Titel | Zuständigkeit | Lernziel | Laufzeit | Datei | Prüfbericht |
+|---|---|---|---|---:|---|---|
+| 01 | Anmeldung und Navigation | Jede Stabsfunktion (Beispiel S4 – Versorgung) | Persönlich anmelden, die angezeigte Stabsfunktion prüfen und die Fachbereiche über die Navigation erreichen. | 1:03 | [01-anmeldung.mp4](01-anmeldung.mp4) · [VTT](01-anmeldung.vtt) | [Bericht](../pruefberichte/01-anmeldung.md) |
+| 02 | Einsatzstellenübersicht | S2 – Lage | Spalten, Zähler, Ansichten und Suche der Einsatzstellenübersicht für die Lagefeststellung lesen. | 1:08 | [02-einsatzstellen.mp4](02-einsatzstellen.mp4) · [VTT](02-einsatzstellen.vtt) | [Bericht](../pruefberichte/02-einsatzstellen.md) |
+| 03 | Einsatzstellen und Abschnitte | S3 – Einsatz (Gliederung), S2 – Lage (Lageübersicht) | Abschnitte und freie Bereiche als Führungsgliederung anlegen, zuordnen und im Status fortschreiben. | 1:19 | [03-abschnitte.mp4](03-abschnitte.mp4) · [VTT](03-abschnitte.vtt) | [Bericht](../pruefberichte/03-abschnitte.md) |
+| 04 | Fahrzeuge und Mannschaft | S1 – Personal, S2 – Lage, S3 – Einsatz | Kräftezuordnung und Mannschaftsstärke lesen und korrigieren, ohne Fahrzeuge doppelt zu zählen. | 1:19 | [04-kraefte.mp4](04-kraefte.mp4) · [VTT](04-kraefte.vtt) | [Bericht](../pruefberichte/04-kraefte.md) |
+| 05 | Meldestelle – eingehende Meldung | Meldestelle; Kontrolle durch den Leiter des Stabes | Eine eingehende Meldung vollständig erfassen, den Leiter des Stabes unter Ergeht an markieren und speichern. | 1:28 | [05-meldestelle.mp4](05-meldestelle.mp4) · [VTT](05-meldestelle.vtt) | [Bericht](../pruefberichte/05-meldestelle.md) |
+| 06 | Meldezettel scannen | Meldestelle | Scan-Vorschläge gegen das Original prüfen, übernehmen und Doppelanlagen vermeiden. | 1:29 | [06-scan.mp4](06-scan.mp4) · [VTT](06-scan.vtt) | [Bericht](../pruefberichte/06-scan.md) |
+| 07 | Spracheingabe | Erfassende Stabsstelle (Beispiel Meldestelle) | Diktat und Transkription verwenden und den erkannten Text fachlich kontrollieren. | 1:15 | [07-sprache.mp4](07-sprache.mp4) · [VTT](07-sprache.vtt) | [Bericht](../pruefberichte/07-sprache.md) |
+| 08 | Aufgabenboard | Beauftragtes Sachgebiet (Beispiel S4); Kontrolle durch die auftraggebende Stelle | Aufträge anlegen, Status fortschreiben, abschließen und eine Rückmeldung vorbereiten. | 1:39 | [08-aufgaben.mp4](08-aufgaben.mp4) · [VTT](08-aufgaben.vtt) | [Bericht](../pruefberichte/08-aufgaben.md) |
+| 09 | Karte und Einsatzposition | S2 – Lage | Einsatzposition auf der Karte prüfen und korrigieren und das gemeinsame Lagebild nutzen. | 1:18 | [09-lagekarte.mp4](09-lagekarte.mp4) · [VTT](09-lagekarte.vtt) | [Bericht](../pruefberichte/09-lagekarte.md) |
+| 10 | Wetterinformationen und Pegel | S2 – Lage; Übernahme ins ETB durch berechtigte Rollen | Warnungen und Pegel nach Gültigkeit, Messzeit und Trend lesen und für die Lagebeurteilung dokumentieren. | 1:25 | [10-wetter-pegel.mp4](10-wetter-pegel.mp4) · [VTT](10-wetter-pegel.vtt) | [Bericht](../pruefberichte/10-wetter-pegel.md) |
+| 11 | Geschäftsbuch und Einsatztagebuch | Meldestelle (Geschäftsbuch), berechtigte Führungsfunktionen (ETB) | Geschäftsbuch und Einsatztagebuch unterscheiden, exportieren und ETB-Einträge nachvollziehbar führen. | 1:30 | [11-protokolle.mp4](11-protokolle.mp4) · [VTT](11-protokolle.vtt) | [Bericht](../pruefberichte/11-protokolle.md) |
+| 12 | E-Mail-Postfach | S6 – Kommunikation | Postfachordner, Nachrichten und Auswahlfunktionen sicher bedienen und relevante Mails dem Meldeweg zuführen. | 1:22 | [12-postfach.mp4](12-postfach.mp4) · [VTT](12-postfach.vtt) | [Bericht](../pruefberichte/12-postfach.md) |
+| 13 | Dateiablage | Jede zuständige Stabsstelle (Beispiel S3 – Einsatz) | Dokumente im richtigen Ordner ablegen, finden und berechtigungsgerecht bearbeiten. | 1:22 | [13-dateiablage.mp4](13-dateiablage.mp4) · [VTT](13-dateiablage.vtt) | [Bericht](../pruefberichte/13-dateiablage.md) |
+| 14 | Kontakte | S6 – Kommunikation; berechtigte Stabsstellen pflegen ihre Kontakte | Kontakte suchen, filtern und anlegen und den Kommunikationsweg vor der Kontaktaufnahme prüfen. | 1:16 | [14-kontakte.mp4](14-kontakte.mp4) · [VTT](14-kontakte.vtt) | [Bericht](../pruefberichte/14-kontakte.md) |
+| 15 | Durchgängige Stabsübung | Meldestelle, Leiter des Stabes, S2, S4 | Das Zusammenspiel der Funktionen von der Meldung über Auftrag und Lage bis zur Dokumentation nachvollziehen. | 2:07 | [15-stabsuebung.mp4](15-stabsuebung.mp4) · [VTT](15-stabsuebung.vtt) | [Bericht](../pruefberichte/15-stabsuebung.md) |
 
-Alle 15 Filme sind technisch geprüft. Kapitel 09 zeigt die Lagekarte offline ohne externe Hintergrundkacheln. Kapitel 13 zeigt die Übersicht und erläutert den Upload, ohne einen tatsächlichen Upload zu demonstrieren. Kapitel 15 zeigt den Rollenwechsel, die Aufgabenübergabe und die Protokolle; die detaillierte Aufgabenbearbeitung ist Gegenstand von Kapitel 08. Die Bedienungsoberfläche wurde nicht verändert.
+## Meldewegvideos
 
-**Meldestelle:** [Sieben eigenständige Meldewegfilme einschließlich Ausgang, Bestätigung und direkter Kommunikation](meldewege/README.md), zusätzlich zum Einführungsvideo 05.
+| Nr. | Titel | Zuständigkeit | Lernziel | Laufzeit | Datei | Prüfbericht |
+|---|---|---|---|---:|---|---|
+| 01 | Meldestelle – Eingang Papier | Meldestelle; Kontrolle durch den Leiter des Stabes | Eingang erfassen, einmal drucken, dem Leiter vorlegen, seinen Vermerk einarbeiten und erst danach erledigen. | 4:01 | [01-ms-eingang-papier.mp4](meldewege/01-ms-eingang-papier.mp4) · [VTT](meldewege/01-ms-eingang-papier.vtt) | [Bericht](../pruefberichte/01-ms-eingang-papier.md) |
+| 02 | Meldestelle – Eingang digital | Meldestelle; digitale Kontrolle und Bestätigung durch den Leiter des Stabes | Eingang erfassen, digitale Kontrolle durch den Leiter und Kennzeichnungen bis zum Abschluss verfolgen. | 3:31 | [02-ms-eingang-digital.mp4](meldewege/02-ms-eingang-digital.mp4) · [VTT](meldewege/02-ms-eingang-digital.vtt) | [Bericht](../pruefberichte/02-ms-eingang-digital.md) |
+| 03 | Stabsstelle – Ausgang Papier | Erstellende Stabsstelle (Beispiel S2); Abzeichnung durch den Leiter des Stabes | Ausgang erfassen, drucken, abzeichnen lassen und den abgezeichneten Ausdruck an die Meldestelle übergeben. | 2:45 | [03-stabsstelle-ausgang-papier.mp4](meldewege/03-stabsstelle-ausgang-papier.mp4) · [VTT](meldewege/03-stabsstelle-ausgang-papier.vtt) | [Bericht](../pruefberichte/03-stabsstelle-ausgang-papier.md) |
+| 04 | Stabsstelle – Ausgang digital | Erstellende Stabsstelle (Beispiel S2); digitale Bestätigung durch den Leiter des Stabes | Ausgang erfassen und die digitale Kontrolle und Bestätigung durch den Leiter nachvollziehen. | 2:18 | [04-stabsstelle-ausgang-digital.mp4](meldewege/04-stabsstelle-ausgang-digital.mp4) · [VTT](meldewege/04-stabsstelle-ausgang-digital.vtt) | [Bericht](../pruefberichte/04-stabsstelle-ausgang-digital.md) |
+| 05 | Meldestelle – Ausgang Papier | Meldestelle (Übermittlung und Abschluss) | Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen. | 2:01 | [05-ms-ausgang-papier.mp4](meldewege/05-ms-ausgang-papier.mp4) · [VTT](meldewege/05-ms-ausgang-papier.vtt) | [Bericht](../pruefberichte/05-ms-ausgang-papier.md) |
+| 06 | Meldestelle – Ausgang digital | Meldestelle (Übermittlung und Abschluss) | Digital bestätigten Ausgang einer Stabsstelle an Kennzeichnungen erkennen, übermitteln und erledigen. | 1:54 | [06-ms-ausgang-digital.mp4](meldewege/06-ms-ausgang-digital.mp4) · [VTT](meldewege/06-ms-ausgang-digital.vtt) | [Bericht](../pruefberichte/06-ms-ausgang-digital.md) |
+| 07 | Stabspostfach – direkt kommuniziert | Versendende Stabsstelle (Beispiel S6); Abschluss durch die Meldestelle | Direkten Versand aus dem Stabspostfach vom regulären Meldeweg unterscheiden und korrekt abschließen. | 2:55 | [07-stabspostfach-direkt-kommuniziert.mp4](meldewege/07-stabspostfach-direkt-kommuniziert.mp4) · [VTT](meldewege/07-stabspostfach-direkt-kommuniziert.vtt) | [Bericht](../pruefberichte/07-stabspostfach-direkt-kommuniziert.md) |
 
-Alle 15 Einführungskapitel enthalten jetzt jeweils zwei bewegte, thematisch passende 2D-Personenszenen. Die ursprüngliche ESAS-Originalaufnahme und die deutsche Sprecherstimme bleiben erhalten; die Animationen sind kurze Zwischenszenen, keine Ersatzoberfläche. Kapitel 05 ist die Einführung; die sieben Einzelmeldewege werden separat mit neu aufgenommenen Originalabläufen überarbeitet.
+Neuerstellung: Workflows `einfo-video-hilfe.yml` und `einfo-meldewege-aufnahmen.yml`, Übernahme mit `e2e/video-hilfe/publish_release.py`.

@@ -1,11 +1,11 @@
 // Fixed geometry and pacing shared by both isolated recording suites.
 export const VIEWPORT = Object.freeze({width: 1920, height: 1080});
 export const DEVICE_SCALE = 1;
-export const BEFORE_ACTION_MS = 1400;
-export const AFTER_ACTION_MS = 1800;
-export const AFTER_EXPLANATION_MS = 2500;
-export const MIN_STEP_MS = 8000;
-export const SPEECH_WPM = 125;
+export const BEFORE_ACTION_MS = 650;
+export const AFTER_ACTION_MS = 900;
+export const AFTER_EXPLANATION_MS = 650;
+export const MIN_STEP_MS = 2500;
+export const SPEECH_WPM = 105;
 export const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 export const stepHold = (speechMs, elapsedMs, requestedMs = 0) =>

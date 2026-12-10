@@ -71,7 +71,7 @@ async function snapshots(client,scenarioId,ids=null,numbers=null){
   // Single SQL statement gives the parent and children from one snapshot.
   const r=await client.query(`SELECT e.id,e.scenario_id,e.gz,e.event_at,e.created_at,e.direction,e.channel,e.message_type,
       e.sender,e.content,e.responsibility,e.status,e.created_by,e.created_by_label,e.acknowledged_at,e.completed_at,e.incident_id,e.revision,e.details,
-      EXISTS(SELECT 1 FROM public.protocol_print_history p WHERE p.entry_id=e.id AND p.success AND p.print_mode IN ('bundle','single')) AS has_print,
+      EXISTS(SELECT 1 FROM public.protocol_print_history p WHERE p.entry_id=e.id AND p.success AND p.print_mode='bundle') AS has_print,
       COALESCE((SELECT sum(p.page_count) FROM public.protocol_print_history p WHERE p.entry_id=e.id
         AND p.success AND p.print_mode='bundle'),0) AS print_count,
       COALESCE((SELECT jsonb_agg(jsonb_build_object('action',a.action,'responsibility',a.responsibility,'status',a.status) ORDER BY a.position,a.id)
