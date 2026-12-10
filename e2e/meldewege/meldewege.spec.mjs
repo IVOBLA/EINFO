@@ -71,6 +71,48 @@ async function digital(s,n,isOut){await open(s,n);const p=s.page;
  await step(s,isOut?'Der Leiter öffnet denselben Meldungsausgang. Er prüft Inhalt, Empfänger und gegebenenfalls Maßnahmen.':'Der Leiter öffnet denselben Eingang, prüft die Meldung und ergänzt bei Bedarf Maßnahmen.',async()=>{await expect(byText(p,'Speichern')).toBeEnabled({timeout:15000});await p.locator('input[name="m_massnahme_0"]').scrollIntoViewIfNeeded();await fill(p.locator('input[name="m_massnahme_0"]'),'Rückmeldung zum Material prüfen')});
  await step(s,'Am Formularende wählt der berechtigte Leiter bestätigt und speichert. ESAS hält Rolle, Benutzer und Zeit fest. S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind.',async()=>{const cb=p.getByLabel('bestätigt:');await expect(cb).toBeEnabled({timeout:15000});await check(cb);await wait(450);await expect(cb).toBeChecked();const put=p.waitForResponse(r=>/\/api\/protocol\/\d+$/.test(r.url())&&r.request().method()==='PUT');await click(byText(p,'Speichern'));const r=await put;if(!r.ok())throw Error('confirm '+r.status());await expect(p).toHaveURL(/#\/protokoll\/?$/);const x=await entry(s,n);if(!x.otherRecipientConfirmation?.confirmed)throw Error('not confirmed')});
 }
+function overviewRow(p,n){
+ return p.locator('tbody tr').filter({has:p.locator('td:nth-child(2)').getByText(new RegExp('^'+String(n)+'(?:/.*)?$'))});
+}
+async function overview(s,n,phase){
+ const p=s.page;
+ await p.goto('/#/protokoll');
+ await expect(byText(p,'Alle')).toBeVisible({timeout:15000});
+ if(phase==='done')await click(byText(p,'Alle'));
+ const row=overviewRow(p,n);
+ await expect(row).toBeVisible({timeout:15000});
+ const nr=row.locator('td').nth(1).locator('span');
+ const status=await nr.getAttribute('title')||'';
+ const classes=await row.getAttribute('class')||'';
+ const highlighted=classes.includes('bg-yellow-50')||classes.includes('bg-red-50');
+ if(phase==='new'||phase==='changed-digital')await expect(row).toHaveClass(/bg-(yellow|red)-50/);
+ const priority=classes.includes('bg-red-50');
+ const colour=priority?'hellrot bei Priorität':'gelb';
+ const prefix=highlighted?'Diese Meldung ist '+colour+' hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.':'Diese Zeile ist derzeit nicht farbig hinterlegt. Eigene Änderungen werden normalerweise nicht gelb markiert.';
+ const count=(await row.locator('td').nth(2).innerText()).trim();
+ let explanation='Die Spalte Druck zeigt hier '+count+'; das ist die erfasste Anzahl der Ausdrucke und keine Empfangsbestätigung. Ein Druck ist nicht dasselbe wie eine fachliche Bestätigung oder das Erledigen durch die Meldestelle. ';
+ if(status.includes('Bestätigung ausstehend'))explanation+='Die graue Darstellung bedeutet, dass eine erforderliche Bestätigung noch aussteht. ';
+ if(status.includes('Bestätigt durch'))explanation+='Der Kreis um die Nummer kennzeichnet die digitale Bestätigung. Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. ';
+ if(status.includes('Offene Aufgaben'))explanation+='Rot an der Nummer weist auf offene Maßnahmen hin. ';
+ if(/direkt kommuniziert/i.test(status))explanation+='Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. ';
+ const star=row.getByTitle('Durch LtStb bestätigt',{exact:true});
+ const done=row.getByTitle('Durch Meldestelle erledigt',{exact:true});
+ if(await star.count())explanation+='Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. ';
+ if(phase==='done'){await expect(done).toBeVisible();explanation+='Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. '; }
+ await step(s,prefix+' Gelb steht für neue oder geänderte Meldungen, hellrot für eine noch nicht gesehene priorisierte Meldung. Beim Überfahren der Zeile zeigt die Kurzinfo den letzten Bearbeiter und bei verfügbaren Änderungen weitere Details.',async()=>{
+  await row.scrollIntoViewIfNeeded();await row.hover();await expect(row).toHaveAttribute('title',/Geändert|geändert/);await wait(2500);
+ });
+ await step(s,explanation+' Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen.',async()=>{
+  await nr.hover();await expect(nr).toHaveAttribute('title',/gedruckt/);await wait(2500);
+ });
+ if(phase==='new'){
+  await step(s,'Öffnen Sie die Meldung durch Anklicken der Zeile. Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem Browser als gesehen gespeichert. Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie erneut auslösen.',async()=>{
+   await click(row);await expect(p.getByText('Protokoll – Bearbeiten',{exact:false})).toBeVisible();
+   await p.goto('/#/protokoll');await expect(overviewRow(p,n)).toBeVisible();
+   await expect(overviewRow(p,n)).not.toHaveClass(/bg-(yellow|red)-50/);
+  });
+ }
+}
 async function finalize(s,n,isOut,manual,direct=false){await open(s,n);const p=s.page;
  await step(s,isOut&&!direct&&manual?'Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. Der Druckknopf ist ausgegraut.':direct?'Der Vermerk direkt kommuniziert zeigt an, dass dieser Ausgang bereits über das Postfach übermittelt wurde. Deshalb ist keine zusätzliche Bestätigung durch den Leiter erforderlich. Vergleichen Sie Empfänger und Nachricht mit dem gespeicherten Eintrag.':'Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags.',async()=>{await expect(byText(p,'Drucken')).toBeDisabled();if(direct){const t=p.getByText(/Durch .* direkt kommuniziert/i).first();await t.scrollIntoViewIfNeeded();await expect(t).toBeVisible()}else{await byText(p,'Drucken').hover();await wait(950);await p.locator('input[name="ergehtAn"][value="S2"]').scrollIntoViewIfNeeded();await p.locator('input[name="ergehtAn"][value="S2"]').hover()}});
  if(manual&&isOut){
@@ -83,9 +125,12 @@ async function finalize(s,n,isOut,manual,direct=false){await open(s,n);const p=s
 }
 async function run(label,creator,isOut,manual){folder=path.join(ROOT,label);await fs.mkdir(folder,{recursive:true});cues=[];let s=await role(creator);let n;
  try{n=await create(s,isOut,label.slice(0,2));if(isOut&&manual&&creator!=='MS')await single(s,n)}finally{await close(s)}
+ const observer=await role('S4');try{await overview(observer,n,'new');
  if(manual&&creator==='MS'){let a=await role('S2');try{await single(a,n)}finally{await close(a)}}
  if(!manual){let a=await role('LTSTB');try{await digital(a,n,isOut)}finally{await close(a)}}
- let m=await role('MS');try{await finalize(m,n,isOut,manual)}finally{await close(m)}
+ await overview(observer,n,manual?'changed':'changed-digital');
+ }finally{await close(observer)}
+ let m=await role('MS');try{await finalize(m,n,isOut,manual);await overview(m,n,'done')}finally{await close(m)}
  await fs.writeFile(path.join(folder,'cues.json'),JSON.stringify(cues));console.log('FILM DONE',label)
 }
 async function setup(){let l=await role('LTSTB');try{const status=await l.api.get('/api/operational/status');const r=await l.api.post('/api/protocol/stab/hochfahren',{headers:{'X-EINFO-Operational-Scope':status.headers()['x-einfo-operational-scope'],'X-EINFO-Lifecycle-Request':randomUUID()},data:{einsatztitel:'Videohilfe – fiktive Stabsübung',dienststelle:'Übungsstab',exercise:true}});if(!r.ok())throw Error('start '+r.status()+' '+await r.text())}finally{await close(l)}}
@@ -117,7 +162,7 @@ async function direct(){
  }finally{await close(s)}
  const m=await role('MS');try{
  const original=await entry(m,nr);expect(original.anvon).toBe('An: bauhof@example.invalid');
- await finalize(m,nr,true,false,true);
+ await overview(m,nr,'new');await finalize(m,nr,true,false,true);await overview(m,nr,'done');
  const completed=await entry(m,nr);
  expect(completed.DuMeBest).toBe(true);
  expect(completed.anvon).toBe(original.anvon);
