@@ -631,6 +631,8 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
   }
 
   if (districtName) {
+    const available = await queryWithLogging(p, "SELECT to_regclass('einfo.districts') IS NOT NULL AS available", []);
+    if (!available.rows[0]?.available) throw new Error("Bezirksgrenzen fehlen. Ein Geo-Datenbankupdate ist erforderlich.");
     const district = await queryWithLogging(p, "SELECT count(*)::int AS count FROM einfo.districts WHERE lower(name)=lower($1) OR lower(name)=lower('Bezirk ' || $1)", [districtName]);
     if (district.rows[0]?.count !== 1) throw new Error("Bezirksgrenze nicht eindeutig verfügbar: " + districtName);
     params.push(districtName);
