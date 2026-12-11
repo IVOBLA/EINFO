@@ -189,7 +189,7 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     if(resolved.clarification)return res.json({proposal:null,message:"Bitte die Zuordnung präzisieren.",clarification:resolved.clarification});
     const input=validateAiAction(resolved.input);
     let message;
-    if(["board.create","board.edit"].includes(input.action)&&input.parameters.location){
+    if(["board.create","board.edit"].includes(input.action)&&input.parameters.location&&!Object.hasOwn(input.parameters,"latitude")){
       const matches=await geo.addressCandidates(input.parameters.location).catch(()=>[]);
       if(matches.length>1)return res.json({proposal:null,message:"Adresse nicht eindeutig. Bitte Ort oder Postleitzahl präzisieren."});
       if(matches.length===1){
