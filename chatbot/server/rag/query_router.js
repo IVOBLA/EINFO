@@ -97,8 +97,21 @@ const CATEGORY_KEYWORDS = {
 function extractCategoryFromQuery(query) {
   const lower = query.toLowerCase();
   for (const [keyword, categoryNorm] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (lower.includes(keyword)) {
-      return { keyword, categoryNorm };
+    // Match whole category terms and common plural forms, never fragments of
+    // place names: "Kirche" must not match the district "Feldkirchen".
+    let from = 0;
+    while (from < lower.length) {
+      const index = lower.indexOf(keyword, from);
+      if (index < 0) break;
+      const previous = index > 0 ? lower[index - 1] : "";
+      const remaining = lower.slice(index + keyword.length);
+      const suffix = /^(?:n|s|e|en|er)?/u.exec(remaining)[0];
+      const next = remaining[suffix.length] || "";
+      if ((!previous || !/[\p{L}\p{N}]/u.test(previous)) &&
+          (!next || !/[\p{L}\p{N}]/u.test(next))) {
+        return { keyword, categoryNorm };
+      }
+      from = index + 1;
     }
   }
   return null;
