@@ -940,6 +940,14 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
         taskType: taskType,
       });
       // Structured database listings must not be reduced by the LLM or RAG character caps.
+      if (geoResult?.data?.type === "geo_count" && geoResult.data.scope && Number.isSafeInteger(geoResult.data.count)) {
+        const {count,scope} = geoResult.data;
+        const answer = `Geo-Datenbank: ${count} Treffer (${scope}).`;
+        if (onToken) onToken(answer);
+        return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
+          sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:`${count} Treffer`}],
+          confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
+      }
       if (geoResult?.data?.type === "geo_list") {
         const { locations, totalAvailable, scope } = geoResult.data;
         const lines = locations.map((row, i) => {
