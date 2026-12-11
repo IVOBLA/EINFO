@@ -105,12 +105,10 @@ function extractCategoryFromQuery(query) {
       if (index < 0) break;
       const previous = index > 0 ? lower[index - 1] : "";
       const remaining = lower.slice(index + keyword.length);
-      const suffix = /^(?:en|er|n|s|e)?/u.exec(remaining)[0];
-      const next = remaining[suffix.length] || "";
-      if ((!previous || !/[\p{L}\p{N}]/u.test(previous)) &&
-          (!next || !/[\p{L}\p{N}]/u.test(next))) {
-        return { keyword, categoryNorm };
-      }
+      const wordStart = !previous || !/[\p{L}\p{N}]/u.test(previous);
+      const wordEnd = !remaining || !/[\p{L}\p{N}]/u.test(remaining[0]) ||
+        /^(?:en|er|n|s|e)(?![\p{L}\p{N}])/u.test(remaining);
+      if (wordStart && wordEnd) return { keyword, categoryNorm };
       from = index + 1;
     }
   }
