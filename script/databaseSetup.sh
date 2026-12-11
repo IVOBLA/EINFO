@@ -114,6 +114,12 @@ case "$mode" in
     geo_target
     cd "$PIPE"
     case "${1:-}" in
+      districts)
+        PSQL=(psql -X -q -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" -v ON_ERROR_STOP=1)
+        exists="$("${PSQL[@]}" -Atc "SELECT to_regclass('einfo.districts') IS NOT NULL")"
+        if [[ "$exists" == t ]] && [[ "$("${PSQL[@]}" -Atc "SELECT EXISTS(SELECT 1 FROM einfo.districts)")" == t ]]; then exit 0; fi
+        bash ./12_load_districts_upgrade.sh "${2:-}"
+        ;;
       osm) shift; bash ./run_all.sh "$@" ;;
       hydro) bash ./09_load_hydro_static.sh
         psql -X -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \
