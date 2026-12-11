@@ -605,6 +605,18 @@ export function detectContextualIntent(query, questions = [query]) {
  * @param {object} context - Zusätzlicher Kontext
  * @returns {object} - { intent, results, context }
  */
+export function resolveContextualDistrict(questions) {
+  for (const turn of questions) {
+    // Match the word case-insensitively without making the name's capital-letter
+    // pattern case-insensitive (which would consume arbitrary trailing words).
+    const normalized = turn.replace(/\bbezirk\b/gi, "bezirk");
+    const district = normalized.match(/\bbezirk\s+([\p{L}-]+(?:\s+(?:an|am|im|der|den|\p{Lu}[\p{L}-]+))*)/u);
+    if (district) return district[1].trim();
+    if (detectExplicitScope(turn).mode !== "AUTO" || /\bgemeinde\s+\p{L}/iu.test(turn) || detectMunicipalityScope(turn).municipalityName) return null;
+  }
+  return null;
+}
+
 export async function routeQuery(query, context = {}) {
   await refreshGeoKeywords();
   const intent = detectContextualIntent(query, context.scopeQuestions || [query]);
@@ -627,9 +639,10 @@ export async function routeQuery(query, context = {}) {
 
   // Municipality-Scope erkennen (für PostGIS-Gemeindegrenzen)
   let municipalityScope = null;
-  const districtName = (context.scopeQuestions || [query]).map(turn => turn.match(/\bbezirk\s+([\p{L}-]+(?:\s+(?:an|am|im|der|den|\p{Lu}[\p{L}-]+))*)/u)?.[1] || turn.match(/\bbezirk\s+([\p{L}-]+)/iu)?.[1]).find(Boolean) || null;
-  if (districtName && intent.type === IntentTypes.GEO_COUNT) throw new Error("Bezirkszählung noch nicht unterstützt.");
-  if (postgisReady && !(districtName && intent.type === IntentTypes.GEO_LIST)) {
+  const districtName = resolveContextualDistrict(context.scopeQuestions || [query]);
+  const districtPoi = districtName && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type);
+  if (districtPoi && !postgisReady) throw new Error("Geo-Datenbank für Bezirksabfrage nicht verfügbar");
+  if (postgisReady && !districtPoi) {
     const { municipalityName } = detectMunicipalityScope(query);
     if (municipalityName) {
       municipalityScope = await resolveMunicipalityScope(municipalityName);
@@ -691,7 +704,7 @@ export async function routeQuery(query, context = {}) {
   };
 
   // PostGIS-erweiterter Kontext für Handler
-  const pgCtx = { postgisReady, municipalityScope, districtName };
+  const pgCtx = { postgisReady, municipalityScope, districtName: districtPoi ? districtName : null };
 
   try {
     switch (intent.type) {
@@ -758,7 +771,7 @@ export async function routeQuery(query, context = {}) {
     }
   } catch (error) {
     logDebug("QueryRouter: Fehler", { error: String(error) });
-    if (intent.type === IntentTypes.GEO_LIST) throw error;
+    if ([IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type)) throw error;
     // Fallback auf semantische Suche
     results.data = await handleSemanticQuery(query, context, bboxFilter);
     results.context = results.data.knowledge || "";
@@ -1137,6 +1150,8 @@ export async function handleGeoCount(query, params, context, bboxFilter, centerP
   const bbox = bboxFilter?.applyBbox ? bboxFilter.bbox : null;
   const muniName = pgCtx.municipalityScope?.name || null;
 
+  if (pgCtx.districtName && (!pgCtx.postgisReady || !effectiveNorms.length)) throw new Error("Bezirkszählung für diese Objektkategorie nicht verfügbar");
+
   // PostGIS: Count-Query (Gebäude, POIs, etc.)
   if (pgCtx.postgisReady && (!effectiveNorms.length && docTypeFilter === "building")) {
     const result = await countBuildings({
@@ -1167,9 +1182,10 @@ export async function handleGeoCount(query, params, context, bboxFilter, centerP
     const { rows, total } = await listPoi({
       categoryNorms: effectiveNorms,
       municipalityName: muniName,
-      bbox: (!muniName || radiusM) ? bbox : null,
+      districtName: pgCtx.districtName,
+      bbox: pgCtx.districtName ? null : ((!muniName || radiusM) ? bbox : null),
       radiusM, center,
-      limit: 5, includeTotal: true,
+      limit: 5, includeTotal: true, strict: true,
     });
 
     logDebug("GEO_COUNT (PostGIS POI)", {
@@ -1182,6 +1198,7 @@ export async function handleGeoCount(query, params, context, bboxFilter, centerP
       categoryNorm,
       ...(isCriticalInfra ? {isCriticalInfra:true, categoryNorms:effectiveNorms} : {}),
       docTypeFilter: "poi",
+      scope: pgCtx.districtName ? `Bezirk ${pgCtx.districtName}` : muniName ? `Gemeinde ${muniName}` : radiusM ? `Radius ${radiusM} m` : bbox ? "Einsatzbereich" : "gesamt",
       count: total,
       bboxActive: bboxFilter?.applyBbox || false,
       locations: rows.slice(0, 5),
