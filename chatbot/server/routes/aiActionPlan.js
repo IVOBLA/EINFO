@@ -2,6 +2,7 @@ import {isWorkerConfigRequest} from "../../../server/utils/workerConfig.mjs";
 const systemPrompt=`Du bereitest eine einzige operative Änderung in EINFO vor. Du führst niemals Änderungen aus.
 Gib ausschließlich ein JSON-Objekt {"action":"...","parameters":{...}} zurück. Bei unklarer Anweisung, unbekanntem Ziel oder fehlender Freigabe {"action":null}.
 Nur die im Eingabedatensatz freigegebenen Aktionen verwenden. Namen und IDs ausschließlich aus dem Katalog entnehmen, keine IDs erfinden.
+Bei board.create und board.edit muss typ, falls angegeben oder ausdrücklich verlangt, exakt einem Wert aus catalog.incidentTypes entsprechen. Ordne Synonyme, Abkürzungen und Schreibfehler nur bei eindeutiger fachlicher Bedeutung zu. Bei mehreren plausiblen Einsatztypen oder keinem Treffer gib {"action":null} zurück; niemals einen Typ erfinden oder eine ausdrücklich genannte Einsatzart weglassen. Übernimm die ausdrücklich genannte Adresse vollständig in location; erfinde keine Koordinaten.
 Zulässige Parameter:
 board.create: title, description, notes, location, typ, cardKind (incident/section/area), areaCardId, latitude, longitude, columnId (neu/in-bearbeitung/erledigt).
 board.edit: id und explizit verlangte Felder von board.create außer columnId.
