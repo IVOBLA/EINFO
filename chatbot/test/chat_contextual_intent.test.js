@@ -170,3 +170,12 @@ it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet
   expect(resolveContextualDistrict(turns)).toBe("Feldkirchen");
   expect(geoListPage(turns)).toBe(2);
 });
+
+it("erkennt POI-Kategorien nicht innerhalb von Ortsnamen und erkennt echte Pluralformen", () => {
+  const district = resolve("Seite 2", [{question:"Liste Krankenhäuser im Bezirk Feldkirchen",answer:"Ergebnisse"}]);
+  expect(district.params.categoryNorm).toBe("amenity:hospital");
+  const clinics = resolve("Liste Kliniken in Feldkirchen", []);
+  expect(clinics.params.categoryNorm).toBe("amenity:hospital");
+  const churches = resolve("Liste Kirchen in Wien", []);
+  expect(churches.params.categoryNorm).toBe("amenity:place_of_worship");
+});
