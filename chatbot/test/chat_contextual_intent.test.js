@@ -222,3 +222,9 @@ it("resolves newest explicit municipality before older generic location", () => 
   expect(resolveContextualMunicipality(["im Einsatzbereich", "Liste alle Kliniken in Wien."])).toBeNull();
   expect(resolveContextualMunicipality(["im Bezirk Feldkirchen", "Liste alle Kliniken in Wien."])).toBeNull();
 });
+
+it("routes eingeschränkt erreichbare Einrichtungen to the operational situation", () => {
+  const question = "Welche Apotheken im Bezirk Feldkirchen sind eingeschränkt erreichbar?";
+  expect(hasGeoContext(question)).toBe(false);
+  expect(detectIntent(question).type).toBe(IntentTypes.SESSION);
+});
