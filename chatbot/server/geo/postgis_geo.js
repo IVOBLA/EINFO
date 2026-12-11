@@ -612,8 +612,9 @@ export async function nearestPoi({ categoryNorms, center, bbox, limit = 10 }) {
 /**
  * Liste POIs in bbox/radius/municipality.
  */
-export async function listPoi({ categoryNorms, center, bbox, radiusM, municipalityName, limit = 50, includeTotal = false }) {
+export async function listPoi({ categoryNorms, center, bbox, radiusM, municipalityName, limit = 50, includeTotal = false, strict = false }) {
   const p = getPool();
+  if (!p && strict) throw new Error("Geo-Datenbank nicht verfügbar");
   if (!p) return includeTotal ? { rows: [], total: 0 } : [];
 
   const params = [];
@@ -673,6 +674,7 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
     return includeTotal ? { rows, total: Number(res.rows[0]?.total_count || 0) } : rows;
   } catch (err) {
     logError("PostGIS listPoi Fehler", { error: String(err) });
+    if (strict) throw err;
     return includeTotal ? { rows: [], total: 0 } : [];
   }
 }
