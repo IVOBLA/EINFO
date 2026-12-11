@@ -675,7 +675,7 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
     FROM (SELECT osm_id, osm_type, name, category_norm, street, housenumber, postcode, city, address_full, municipality, lat, lon, tags_json, geom FROM ${await poiSource(p)}) AS poi_rows
     ${whereClause}
     ORDER BY ${center ? distExpr + " ASC" : "name ASC"}, osm_type, osm_id, category_norm
-    LIMIT ${limitIdx} OFFSET ${offsetIdx}
+    LIMIT $${limitIdx} OFFSET $${offsetIdx}
   `;
 
   try {
