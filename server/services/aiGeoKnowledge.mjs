@@ -28,7 +28,7 @@ export function createAiGeoKnowledge({withClient=withGeoDbClient}={}){
     });
   }
   async function addressCandidates(address){
-    const match=String(address).trim().match(/^(.+?)\s+(\d+[a-z]?)\s*,?\s*(?:(\d{4})\s+)?([^,]+)?$/iu);
+    const match=String(address).trim().match(/^(.+?)\s+(\d+[a-z]?)\s*,?\s*(?:(\d{4})(?:\s+|$))?([^,]+)?$/iu);
     if(!match)return [];
     const [,street,number,postcode,city]=match;
     return withClient(async c=>{
