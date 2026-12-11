@@ -392,3 +392,5 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 - Geo-Listen im KI-Chat zeigen die tatsächliche Trefferzahl und erlauben weitere Ergebnisse per Seitenangabe. Bezirksfragen werden von Einsatzbereichsfragen unterschieden.
 - Explizite Vorgaben für Handlungsvorschläge können nach Bestätigung als Rollenwissen gespeichert werden. Handlungsvorschläge richten sich ausschließlich nach aktuellem, rollenspezifischem Handlungsbedarf; ohne Bedarf bleibt die Liste leer.
+
+- Geografische Infrastrukturfragen erkennen Krankenhäuser, Polizeiinspektionen und Feuerwehrhäuser ohne Verwechslung mit Ortsnamen. Die Simulation verwirft formatwidrige Modellantworten vor Übernahme.

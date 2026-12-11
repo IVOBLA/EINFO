@@ -480,3 +480,5 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Erweiterte technische Berechtigungsmatrix und Sicherungsbeschreibung.
 
 - KI-Modellbenchmark (in Arbeit, 11.12.2026): isolierte, noch nicht installierbare Auswertungsbibliothek für OCR, RAG, Laufzeit und Simulations-Pflichtkriterien. Keine Änderung des ESAS-Laufzeitverhaltens.
+
+- 11.12.2026: Striktes Ausgabeformat der Simulation: getrennte Start-, Operations- und Experimental-Verträge; keine LLM-Aufgabenoperationen; ungültige Antworten werden vor Übernahme abgewiesen, begrenzt neu angefordert und geprüft. Geografische Kategorien berücksichtigen Mehrzahl und bekannte zusammengesetzte Begriffe ohne Ortsnamen-Kollision.

@@ -194,6 +194,10 @@ den Bereich. Angezeigt werden Name, Größe und Zeitpunkt; jede Datei lässt sic
 
 ## KI-Situationsanalyse
 
+### Geografische Fragen
+
+Im KI-Chat können Benutzer mit bestehender Chatfreigabe nach Infrastruktur fragen, etwa „Liste Krankenhäuser im Bezirk Feldkirchen“, „Wie viele Polizeiinspektionen gibt es in Wien?“ oder „Liste Feuerwehrhäuser in Feldkirchen“. Die Kategorie wird anhand eigenständiger Begriffe und bekannter Mehrzahl- bzw. zusammengesetzter Formen erkannt. Ortsnamen wie Feldkirchen werden nicht als Infrastrukturkategorie Kirche interpretiert. Folgefragen wie „Seite 2“ verwenden den bisherigen Gesprächskontext. Die bestehende Freigabe und der Stabstatus bleiben unverändert.
+
 ### Änderung über den KI-Chat vorbereiten
 
 Ist die Funktion durch den Administrator für die eigene Stabsrolle freigegeben, erkennt der Chat beim Klick auf **„Senden“** automatisch Fragen und Änderungsanweisungen. Eine konkrete Anweisung eingeben, z. B. „Lege eine Aufgabe zur Erkundung an“. Die KI darf nur freigegebene Aktionen vorschlagen: Einsatzstellen, Abschnitte und Bereiche anlegen oder bearbeiten, Einsatzstatus ändern, Fahrzeuge oder Feuerwehren zuordnen sowie Aufgaben anlegen, bearbeiten oder ihren Status ändern. Mit zusätzlicher Meldestellen- bzw. Protokollfreigabe können Meldungen und bei aktivem Stab Einsatztagebuch-Einträge angelegt werden. Geschäftszahlen werden vom vorhandenen Service vergeben; bei Meldungen angelegte Folgeaufgaben werden in der Vorschau angezeigt.
