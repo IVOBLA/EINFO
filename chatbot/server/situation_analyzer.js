@@ -1038,7 +1038,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     roleDescription: ROLE_DESCRIPTIONS[normalizedRole] || "Stabsmitglied",
     disasterSummary,
     ragContext: ragContextSection
-  });
+  }) + "\n\nBei Fragen nach Maßnahmen gilt: " + ACTION_EVIDENCE_RULE;
 
   try {
     let answer;
