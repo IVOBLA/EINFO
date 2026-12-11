@@ -187,8 +187,22 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     const resolved=resolveAiEntities(result,catalog);
     if(resolved.clarification)return res.json({proposal:null,message:"Bitte die Zuordnung präzisieren.",clarification:resolved.clarification});
     const input=validateAiAction(resolved.input);
+    let message;
+    if(["board.create","board.edit"].includes(input.action)&&input.parameters.location){
+      const matches=await geo.addressCandidates(input.parameters.location).catch(()=>[]);
+      if(matches.length>1)return res.json({proposal:null,message:"Adresse nicht eindeutig. Bitte Ort oder Postleitzahl präzisieren."});
+      if(matches.length===1){
+        const {lat,lon}=matches[0];
+        const latitude=Number(lat),longitude=Number(lon);
+        if(Number.isFinite(latitude)&&Number.isFinite(longitude)&&Math.abs(latitude)<=90&&Math.abs(longitude)<=180)
+          Object.assign(input.parameters,{latitude,longitude});
+      }else if(!Object.hasOwn(input.parameters,"latitude")){
+        if(input.action==="board.edit")return res.json({proposal:null,message:"Neue Adresse nicht eindeutig geocodierbar. Bitte Adresse präzisieren."});
+        message="Adresse konnte nicht eindeutig geocodiert werden. Vorschlag ohne Kartenposition bitte prüfen.";
+      }
+    }
     const proposal=await commands.prepare({scope,actor,role,input});
-    res.json({proposal});
+    res.json({proposal,...(message?{message}:{})});
   });
   router.post("/operational/ai-actions/:id/resolve",requireAuth,async(req,res)=>{
     const actor=actorOf(req),role=selected(req,actor),scope=expectedScope(req);
