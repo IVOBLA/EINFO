@@ -1,3 +1,4 @@
+import {readRegionalContext} from "../regional_context.js";
 // chatbot/server/rag/query_router.js
 // Query-Router mit Intent Detection
 // Leitet Anfragen an die passenden RAG-Systeme
@@ -1638,13 +1639,15 @@ export async function getEnhancedContext(query, options = {}) {
   let context = "";
 
   // Wetter (GeoSphere) bei Wetterfragen – zuerst, damit es beim Kürzen erhalten bleibt
+  let regionalPromise;
+  const regional=()=>regionalPromise ??= readRegionalContext();
   const weatherContext = await getWeatherContext({
-    query, purpose: "chat", maxChars: Math.min(2500, Math.floor(effectiveMaxChars * 0.6)),
+    readSummary:async()=>(await regional())?.weather,query, purpose: "chat", maxChars: Math.min(2500, Math.floor(effectiveMaxChars * 0.6)),
   }).catch(() => "");
   if (weatherContext) context += weatherContext + "\n\n";
   // Pegel bei Pegel-/Hochwasserfragen – ebenfalls vorne
   const pegelContext = await getPegelContext({
-    query, purpose: "chat", maxChars: Math.min(2000, Math.floor(effectiveMaxChars * 0.4)),
+    readSummary:async()=>(await regional())?.pegel,query, purpose: "chat", maxChars: Math.min(2000, Math.floor(effectiveMaxChars * 0.4)),
   }).catch(() => "");
   if (pegelContext) context += pegelContext + "\n\n";
 

@@ -94,7 +94,7 @@ export function buildSummary(state, cfg, now = new Date()) {
   const values = mergedValues(state, now);
   const ncFallback = nowcastFallback(state, now); // „nächste 3 h“ aus der Prognose (Nowcast ausgefallen)
   const all = values.map((_, i) => i);
-  const places = Object.values(state.warnings?.byGemeinde || {}).filter((g) => Number.isFinite(g.lat));
+  const places = Object.values(state.warnings?.byGemeinde || {}).filter((g) => Number.isFinite(g.lat) && g.measurementScoped!==false);
   const placeOf = (idx) => {
     if (idx === null || idx === undefined || !state.grid) return null;
     const p = state.grid.points[idx];
@@ -124,7 +124,7 @@ export function buildSummary(state, cfg, now = new Date()) {
 
   const gemeinden = places.map((g) => {
     const i = state.grid ? nearestIndex(state.grid, g.lat, g.lon) : -1;
-    const v = i >= 0 ? values[i] : {};
+    const v = i >= 0 ? values[i] || {} : {};
     return {
       name: g.name,
       precip24h: v.precip24h ?? null, precip3h: v.precip3h ?? null, precip48h: v.precip48h ?? null,
@@ -189,6 +189,7 @@ export function buildSummary(state, cfg, now = new Date()) {
     attribution: cfg.attribution,
     areaName: cfg.area.name || "", // Wetter: Gebietsbezeichnung aus dem Admin-Panel
     bbox: cfg.area.bbox,
+    ...(cfg.scoped ? {scoped:true} : {}),
     sources,
     nowcastFallback: ncFallback, // true = „nächste 3 h“ aus der Prognose (Nowcast ausgefallen)
     warnings: warnings.map((w) => ({
@@ -236,7 +237,7 @@ export function summaryText(s) {
       lines.push(`- ${w.active ? "AKTIV" : "kommend"}: ${w.typeName}, Stufe ${w.levelName}, ${fmtTime(w.start)}–${fmtTime(w.end)}, Gemeinden: ${w.gemeinden.join(", ")}${w.text ? ` – ${w.text}` : ""}`);
     }
   } else {
-    lines.push(`Wetterwarnungen: keine aktiven oder kommenden Warnungen im Gebiet ${s.areaName || "(Bezirk)"}.`);
+    lines.push(`Wetterwarnungen: keine aktiven oder kommenden Warnungen im Gebiet ${s.areaName || "(Bezirk)"}.${s.scoped ? " Fehlende Daten sind keine Entwarnung." : ""}`);
   }
 
   if (s.incidents?.length) {
@@ -252,7 +253,7 @@ export function summaryText(s) {
 
   const a = s.area;
   const pair = (k, unit) => (a[k] ? `Mittel ${v(a[k].mean, unit)}, max ${v(a[k].max, unit)}${a[k].maxNear ? ` (bei ${a[k].maxNear})` : ""}` : "–");
-  lines.push(`Gebiet ${s.areaName || "(Bezirk)"} (Raster über das Gebiet samt Rand):`);
+  lines.push(`Gebiet ${s.areaName || "(Bezirk)"} (${s.scoped ? "Raster ausschließlich im KI-Bereich" : "Raster über das Gebiet samt Rand"}):`);
   lines.push(`- Niederschlag letzte 24 h (${src.measured?.modelOnly ? "Modellwert, NICHT gemessen" : "gemessen"}): ${pair("precip24h", "mm")}`);
   lines.push(`- Niederschlag nächste 3 h (${s.nowcastFallback ? "ERSATZ aus Prognose NWP – Nowcast derzeit nicht verfügbar, gröber" : "Nowcast"}): ${pair("precip3h", "mm")}`);
   lines.push(`- Niederschlag nächste 48 h (Prognose): ${pair("precip48h", "mm")}`);

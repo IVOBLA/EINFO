@@ -1,3 +1,4 @@
+import { scopeWeatherState } from "./weatherAiScope.js";
 import {projectWeatherEtb,regionalForecastWindows} from "./weatherEtbObservations.js";
 import { checkRegionalRefresh, isRegionalRefreshCancelled } from "../../utils/regionalRefreshCancellation.mjs";
 /**
@@ -234,7 +235,8 @@ async function refreshDataset(cfg, key) {
     else if (key === "nowcast") values = evalNowcast(ts, dsEval, now);
     else {
       values = evalForecast(ts, dsEval, now);
-      blocks = areaBlocks(ts, dsEval, { now, hours: ds.hours });
+      src.pointBlocks = areaBlocks(ts, dsEval, { now, hours: ds.hours, includePoints: true });
+      blocks = src.pointBlocks.map(({points, ...block}) => block);
       src.short = shortSeries(ts, dsEval, now, 12); // Wetter: Ersatz für den Nowcast (nächste 3 h zur Anzeigezeit)
     }
     Object.assign(src, {
@@ -529,6 +531,7 @@ export async function getWeatherAlerts(now = new Date()) {
     .filter((w) => (w.level || 0) >= n.minLevel && (w.active || n.includeUpcoming))
     .map((w) => ({
       key: w.id || `${w.type}|${w.start}|${w.end}`,
+      type:w.type, impacts:w.impacts, meteoText:w.meteoText,
       typeName: w.typeName, level: w.level, levelName: w.levelName, active: w.active,
       start: w.start, end: w.end, gemeinden: w.gemeinden, text: w.text, recommendations: w.recommendations,
     }));
@@ -548,6 +551,13 @@ export async function getStationsGeoJSON() {
       properties: { id: x.id, source: x.source || null, name: x.name, altitude: x.altitude, time: x.time, values: x.values, stepMinutes: x.stepMinutes || 10, extra: x.extra || [], precip1h: x.precip1h, precipHistory: x.precipHistory, historyHours: cfg.stations.historyHours },
     })),
   };
+}
+
+export function getScopedWeatherSummary(bbox, cfg) {
+  if (!bbox || !cfg.enabled || !cfg.ai.enabled) return null;
+  const scoped = scopeWeatherState(state.geoKey === geoKeyOf(cfg) ? state : {...state,grid:null,waters:[],warnings:{},measured:{},nowcast:{},forecast:{},stations:{},incidents:[]},bbox);
+  const result = buildSummary(scoped,{...cfg,scoped:true, area:{...cfg.area,bbox,name:"KI-Analysebereich"}});
+  return {...result, ai:cfg.ai};
 }
 
 export async function getWeatherSummary() {

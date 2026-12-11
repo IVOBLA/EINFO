@@ -35,7 +35,7 @@ Datenbanken Core, Config und Geo).
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
-| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
+| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
 | 🎨 Darstellung | Farben & Wasserzeichen |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
@@ -1025,7 +1025,7 @@ Bedienelemente:
 
 ## KI & Chatbot
 
-Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
+Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
 
 ### Chatbot & Worker
 
@@ -1110,6 +1110,142 @@ Bedienelemente:
 | KI-Analyse aktivieren | Lässt die KI Meldungen und Lage regelmäßig auswerten (Situationsanalyse). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Belastet GPU/CPU des Stabsservers |
 | RAG einbeziehen | Bezieht die Wissensbasis (SOPs, Richtlinien) in die Analyse ein. | – |
 | Analyse-Intervall | Abstand zwischen zwei automatischen Analysen. 0 = nur manuell. | Bereich: ≥ 0 Minuten |
+
+### KI-Aktionen
+
+**Zweck:** Freigabe bestätigungspflichtiger Änderungen aus dem KI-Chat.
+
+**Funktionsweise:** Ein globaler Schalter und eine Matrix pro Rolle erlauben ausgewählte Aktionen. Ohne Freigabe und bestehende Bearbeitungsrechte bleiben Datenänderungen gesperrt.
+
+**Voraussetzungen:** Entsperrter Master und Administratorrechte. Der Chatbot muss für die Planung erreichbar sein.
+
+**Einrichtung:** Globale Freigabe und gewünschte Aktionen je Rolle auswählen und speichern. Der Benutzer sieht vor jeder Änderung eine Vorschau und muss diese ausdrücklich bestätigen.
+
+**Auswirkungen:** Bestätigte Änderungen verwenden dieselben operativen Services und Historien wie manuelle Änderungen. Eine erneute Bestätigung führt nicht zu einer zweiten Änderung.
+
+**Betriebsabhängigkeiten:** Vorschläge sind zehn Minuten gültig. Entzogene Rechte, ein gewechselter Arbeitsbereich oder geänderte Zieldaten verhindern die Ausführung.
+
+**Empfehlungen:** Nur die tatsächlich benötigten Aktionen freigeben. Änderungen aufmerksam prüfen.
+
+**Fehlerbehebung:** Bei abgelaufenem oder veraltetem Vorschlag eine neue Planung anfordern; bei fehlender Freigabe die Rolle und den Master-Lock kontrollieren.
+
+**Sicherheit:** Keine freie SQL-Ausführung, keine Erhöhung bestehender Rechte. Auch doppelte Bestätigung führt nur zu einer Änderung.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| KI-Aktionen aktivieren | Erlaubt der KI, bestätigungspflichtige Vorschläge vorzubereiten. Deaktiviert sind keine Ausführungen möglich. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Aktionshistorie laden | Lädt bis zu 100 bestätigte oder verworfene KI-Aktionen mit Benutzer, Rolle, Zeitpunkt und Aktionsart. Inhalte privater Wissenseinträge werden hier nicht angezeigt. | – |
+| Aktion für Stabsrolle freigeben | Zusätzliche Freigabe für genau diese Rolle und Aktion; bestehende Anwendungsrechte, Master-Lock, Arbeitsbereich und Revision werden bei Bestätigung erneut geprüft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+
+### KI-Gedächtnis
+
+**Zweck:** Dauerhaftes, menschlich bestätigtes Wissen verwalten, ohne das Sprachmodell neu zu trainieren.
+
+**Funktionsweise:** Einträge je Benutzer, Rolle, Einsatz oder systemweit suchen, anlegen, korrigieren, verifizieren und vergessen. Der Gültigkeitsbereich bestimmt die Sichtbarkeit in den KI-Kontexten.
+
+**Voraussetzungen:** Administratorrechte und entsperrter Master; für einsatzbezogene Änderungen ein gültiger Arbeitsbereich.
+
+**Einrichtung:** Thema, Information und Bereich wählen; optional ein Ablaufdatum setzen. Fachlich bereits geprüfte Informationen bei Bedarf nachträglich verifizieren.
+
+**Auswirkungen:** Änderungen werden sofort in der Core-Datenbank gespeichert. Abgelaufenes oder vergessenes Wissen wird nicht mehr verwendet; die Änderungshistorie bleibt erhalten.
+
+**Betriebsabhängigkeiten:** Dauerhafte Einträge überstehen Initialsetup und Datenbanksicherung. Einsatzwissen wird mit dem operativen Audit archiviert.
+
+**Empfehlungen:** Konkrete, überprüfbare Aussagen und eindeutige Themen verwenden. Unsichere Angaben nicht verifizieren.
+
+**Fehlerbehebung:** Bei widersprüchlichem Inhalt zu einem bestehenden Thema den vorhandenen Eintrag gezielt korrigieren.
+
+**Sicherheit:** Nur berechtigte Nutzer und Rollen erhalten passende Informationen; private Einträge gelangen nicht in die rollenübergreifende Lageanalyse.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Suchtext | Durchsucht Thema und Inhalt vorhandener Wissenseinträge. | – |
+| Gültigkeitsbereich filtern | Beschränkt die Anzeige auf Benutzer-, Rollen-, Einsatz- oder systemweites Wissen. | – |
+| Suchen | Lädt die Einträge für den gewählten Filter erneut. | – |
+| Neuer Eintrag | Leert das Formular für einen neuen Wissenseintrag; bestehende Informationen bleiben erhalten. | – |
+| Wissenseintrag auswählen | Öffnet Inhalt, Quelle, Gültigkeit und Verifizierungsstatus zur Bearbeitung. | – |
+| Gültigkeitsbereich | Bestimmt, in welchen Gesprächen oder Analysen der Inhalt berücksichtigt werden darf. Nach Speicherung unveränderlich. | – |
+| Benutzer oder Rolle | Ordnet den Eintrag einem bestehenden Benutzerkonto oder einer Stabsrolle zu. | – |
+| Thema | Eindeutige Bezeichnung innerhalb des Gültigkeitsbereichs, maximal 300 Zeichen. | – |
+| Information | Ausdrücklich bestätigter Inhalt; KI-Vermutungen nicht als Tatsachen eintragen. | – |
+| Gültig bis | Optionales Ablaufdatum, danach wird der Eintrag nicht mehr in KI-Kontexte übernommen. | – |
+| Fachlich verifiziert | Kennzeichnung, dass die Information fachlich geprüft wurde; keine automatische Verifizierung. | – |
+| Wissen speichern | Speichert die Änderung direkt, mit neuer Revision und Historie. Keine operative Aktion. | – |
+| Wissen vergessen | Entfernt den Eintrag nach Bestätigung aus zukünftigen KI-Kontexten; die Änderungshistorie bleibt erhalten. | – |
+| Änderungshistorie | Zeigt die gespeicherten Inhalte und den Akteur je Revision. Nur für Administratoren. | – |
+
+### Geografisches KI-Gedächtnis
+
+**Zweck:** Bestätigte lokale Ortsinformationen verwalten.
+
+**Funktionsweise:** Informationen, Adressen und WGS84-Koordinaten in lokalen Geo-Tabellen speichern, korrigieren, verifizieren und vergessen; amtliche Daten bleiben unverändert.
+
+**Voraussetzungen:** Administratorrechte, entsperrter Master, erreichbare Geo-Datenbank und gültige Koordinaten.
+
+**Einrichtung:** Thema, bestätigte Information, Adresse und Koordinaten eingeben; bei Bedarf Gültigkeit und fachliche Verifizierung setzen.
+
+**Auswirkungen:** Passende Informationen werden räumlich eingeschränkt für KI-Lageanalysen verwendet; die Änderungshistorie bleibt erhalten.
+
+**Betriebsabhängigkeiten:** Die dauerhaften Daten bleiben bei Initialsetup erhalten und sind Teil der manuellen vollständigen Geo-Sicherung.
+
+**Empfehlungen:** Koordinaten vor dem Speichern prüfen und keine unbestätigten Vermutungen als Fakten eintragen.
+
+**Fehlerbehebung:** Bei widersprüchlichem Thema oder ungültiger Position den vorhandenen Eintrag auswählen und korrigieren.
+
+**Sicherheit:** Nur freigegebene, kontrollierte Datenbankfunktionen verändern lokale Geo-Einträge; amtliche Tabellen werden nicht verändert.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Suchtext | Durchsucht Thema, Information und Adresse geografischer Wissenseinträge. | – |
+| Geo-Wissen suchen | Lädt die geografischen Wissenseinträge passend zum Suchtext. | – |
+| Neuer Geo-Eintrag | Leert das Formular für einen neuen Eintrag, ohne bestehende Daten zu verändern. | – |
+| Geo-Eintrag auswählen | Öffnet den gewählten Eintrag mit Adresse, Koordinaten, Gültigkeit und Verifizierungsstatus. | – |
+| Thema | Bezeichnet den Ort oder die Information eindeutig, maximal 300 Zeichen. | – |
+| Information | Bestätigte Information zum Ort, maximal 4000 Zeichen; keine KI-Vermutungen übernehmen. | – |
+| Adresse | Optionale lokale Anschrift oder Ortsbezeichnung; amtliche Daten bleiben unverändert. | – |
+| Breitengrad | WGS84-Breitengrad zwischen -90 und 90 Grad, zusammen mit dem Längengrad. | – |
+| Längengrad | WGS84-Längengrad zwischen -180 und 180 Grad, zusammen mit dem Breitengrad. | – |
+| Gültig bis | Optionales Ablaufdatum; danach nicht mehr in KI-Analysen verwenden. | – |
+| Fachlich verifiziert | Nur nach fachlicher Prüfung aktivieren; keine automatische Verifizierung. | – |
+| Geo-Wissen speichern | Speichert die Änderung in der lokalen Geo-Datenbank mit unveränderlicher Revision. | – |
+| Geo-Wissen vergessen | Entfernt den Eintrag nach Bestätigung aus künftigen Kontexten; Historie bleibt erhalten. | – |
+| Geo-Historie laden | Zeigt die gespeicherten Änderungen mit Zeitpunkt, Akteur und Inhalt. | – |
+
+### Lernen aus Rückmeldungen
+
+**Zweck:** Fachliche Rückmeldungen zu KI-Handlungsvorschlägen speichern und bei ähnlichen Einsätzen berücksichtigen.
+
+**Funktionsweise:** Positive und negative Bewertungen sowie Korrekturen werden dauerhaft gespeichert. Optionales Lernen berücksichtigt nur passende Einsatztypen, Rollen und Erfahrungen der letzten 180 Tage.
+
+**Voraussetzungen:** Administratorrechte, entsperrter Master und eine funktionierende KI-Lageanalyse. Für Lernen aus früheren Einsätzen muss der Einsatztyp gefüllt sein.
+
+**Einrichtung:** Automatisches Lernen nach Bedarf aktivieren und in der Kopfleiste speichern. Bewertungen nach Titel oder Stabsrolle filtern und ungeeignete Einträge entfernen.
+
+**Auswirkungen:** Die KI erhält Erfahrungsbeispiele, keine bestätigten Tatsachen. Wiederholt ungeeignete Vorschläge werden nur bei vergleichbaren Einsatztypen als negative Erfahrung berücksichtigt.
+
+**Betriebsabhängigkeiten:** Aktuelle Bewertungen bleiben unabhängig vom Lernschalter gespeichert. Initialsetup erhält Erfahrungen für zukünftige Einsätze; veraltete Einträge werden nicht mehr als Lernbeispiele genutzt.
+
+**Empfehlungen:** Negative Bewertungen möglichst begründen, hilfreiche Vorschläge bei Bedarf fachlich korrigieren.
+
+**Fehlerbehebung:** Wenn kein Lernkontext vorhanden ist, Einsatztyp, Lernschalter und vorhandene Bewertungen prüfen.
+
+**Sicherheit:** Fachliche Sicherheitsregeln und SOPs haben immer Vorrang. Positive Bewertungen machen KI-generierte Inhalte nicht zu verifizierten Fakten.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Automatisches Lernen | Erlaubt die Berücksichtigung vergangener Bewertungen desselben Einsatztyps bis zu 180 Tage. Aktuelle Bewertungen werden auch bei deaktiviertem Lernen gespeichert. | – |
+| Bewertungen suchen | Filtert die gespeicherten Bewertungen nach Titel oder Begründung. | – |
+| Stabsrolle filtern | Zeigt Bewertungen für die gewählte Rolle oder alle Stabsrollen. | – |
+| Bewertungen laden | Lädt die gespeicherten Bewertungen und Lernstatistiken. | – |
+| Bewertung entfernen | Schließt diese Bewertung nach Bestätigung von zukünftigen Vorschlägen aus; der Zeitpunkt und der entfernde Administrator bleiben gespeichert. | – |
 
 ### KI-Modell-Verwaltung
 

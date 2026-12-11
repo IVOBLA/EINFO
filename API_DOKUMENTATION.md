@@ -2809,3 +2809,28 @@ PUT /api/admin/demo-mode (nur Admin), JSON `{"enabled":true}` bzw. false; Header
 
 GET /api/demo-videos (angemeldet): `{"videos":[{id,group,groupLabel,title,video,subtitles}]}` – alle MP4 aus `docs/video-hilfe/videos` (Gruppe `einfuehrung`) und `docs/video-hilfe/videos/meldewege` (Gruppe `meldewege`); `subtitles` ist null, wenn keine gleichnamige VTT-Datei existiert. Ordner per Umgebungsvariable `EINFO_VIDEO_DIR` überschreibbar.
 GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei mit HTTP-Range-Unterstützung (206); nur Kleinbuchstaben, Ziffern und Bindestrich im Namen, sonst 404. Wird von der Videoauswahl beim Start im Demomodus verwendet.
+
+### Wetterwarnungsstatus (benutzerbezogen)
+
+- `GET /api/weather/alerts` (angemeldeter Benutzer): liefert die aktuell
+  darstellbaren Warnungen mit stabiler Inhaltsrevision, `read`, `sounded`
+  und `unreadCount`; authentifizierte Antwort ohne Browsercache.
+- `POST /api/weather/alerts/read` mit `{"revisions":["<64-stellige SHA-256-Revision>"]}`:
+  bestätigt nur aktuell angezeigte und noch gültige Revisionen des angemeldeten Benutzers.
+- `POST /api/weather/alerts/sound` mit gleicher Eingabe: beansprucht die Tonfreigabe
+  atomar. Nur für zurückgelieferte Revisionen darf der Browser einen Ton auslösen.
+  Die Benutzeridentität wird stets aus der Session abgeleitet.
+- Intern: `GET /api/internal/chatbot-regional-context` (Worker-Token)
+  liefert den aktuellen gemeinsamen KI-Bereich und neu aggregierte Wetter-/Pegelwerte.
+  `?scopeOnly=true` prüft den Bereichsschlüssel ohne Datenaggregation.
+
+### Bestätigungspflichtige KI-Aktionen (Core)
+- `GET /api/operational/ai-actions?role=S2`: verfügbare Aktionen für die authentifizierte Rolle; liefert den Arbeitsbereich im Header.
+- `POST /api/operational/ai-actions/propose`: `{role,question}`, Header `X-EINFO-Operational-Scope`; erstellt einen zehn Minuten gültigen Vorschlag, keine operative Änderung.
+- `POST /api/operational/ai-actions/:id/resolve`: `{role,confirm: true|false}` mit demselben Arbeitsbereich. Bestätigung und Änderung sind atomar; doppelte Bestätigung liefert das bestehende Ergebnis.
+- `GET/PUT /api/admin/ai-actions`: globale Freigabe und Rollenmatrix (Admin, Änderung nur bei entsperrtem Master).
+
+### KI-Gedächtnis
+- Die Aktionen `memory.store`, `memory.correct`, `memory.forget` verwenden dieselbe Vorschlags-/Bestätigungs-API. Für systemweite Einträge sind Administratorrechte erforderlich.
+- `GET /api/admin/ai-memory?kind=role&q=...`, `POST /api/admin/ai-memory`, `PUT /api/admin/ai-memory/:id`, `GET /api/admin/ai-memory/:id/history`: Administrator und entsperrter Master; Änderungen revisionsgesichert.
+- Private Wissenseinträge werden nur vom Hauptserver anhand der authentifizierten Identität zusammengestellt; der interne Worker-Endpunkt stellt ausschließlich gemeinsame Einträge für die Lageanalyse bereit.

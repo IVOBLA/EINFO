@@ -143,3 +143,6 @@ gesichert; **Archive** im Adminpanel legt sie ins Einsatzarchiv.
 Rechts unten: **i** öffnet diese Hilfe, **E** Einsatzboard, **A** Aufgabenboard, **M** Meldestelle, **K** Kontakte,
 **@** Postfach, **D** Dateiablage, **⚙** Adminpanel (nur Admin); der rote Button meldet ab. Der Button der gerade
 geöffneten Seite wird ausgeblendet.
+
+## Einsatztagebuch: KI-Änderungsvorschlag
+Bei entsprechender Rollen- und KI-Aktionsfreigabe kann ein ETB-Eintrag im Aufgabenboard vorbereitet werden. Nur bei aktivem Stab bzw. erlaubtem Demomodus kann der vorhandene ETB-Service einen bestätigten Eintrag speichern. Die Vorschau prüfen, insbesondere Richtung, Information, Ereigniszeit und gegebenenfalls GZ oder Einsatzstellenbezug.

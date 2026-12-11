@@ -1,3 +1,4 @@
+import {createOperationalWorkerLink} from "../../server/utils/operationalFetcherLink.mjs";
 import { readCoreInputs } from "./einfo_io.js";
 // chatbot/server/suggestion_filter.js
 //
@@ -8,67 +9,39 @@ import { readCoreInputs } from "./einfo_io.js";
 // WICHTIG: Die Filterung erfolgt NACH der LLM-Generierung (Post-Processing),
 // damit die Prompts nicht größer werden.
 
-import fsPromises from "fs/promises";
-import fs from "fs";
-import path from "path";
-import { fileURLToPath } from "url";
 import { logDebug, logInfo, logError } from "./logger.js";
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-// Pfade für Storage
-const DATA_DIR = path.resolve(__dirname, "../../server/data");
-const DISMISSED_FILE = path.resolve(DATA_DIR, "situation_analysis/dismissed_suggestions.json");
-const ACCEPTED_FILE = path.resolve(DATA_DIR, "situation_analysis/accepted_suggestions.json");
-
-// In-Memory Cache für dismissed suggestions
-let dismissedSuggestions = [];
-let dismissedLoaded = false;
-
-// NEU: In-Memory Cache für akzeptierte Vorschläge (die in Tasks konvertiert wurden)
-let acceptedSuggestions = [];
-let acceptedLoaded = false;
-
-/**
- * Initialisiert den Filter (lädt dismissed und accepted suggestions)
- */
-export async function initSuggestionFilter() {
+let dismissedSuggestions=[],acceptedSuggestions=[],dismissedLoaded=false,acceptedLoaded=false,feedbackExperience=[],feedbackScope=null;
+export async function initSuggestionFilter(){
   try {
-    await fsPromises.mkdir(path.dirname(DISMISSED_FILE), { recursive: true });
-
-    // Dismissed Suggestions laden
-    if (fs.existsSync(DISMISSED_FILE)) {
-      const raw = await fsPromises.readFile(DISMISSED_FILE, "utf8");
-      dismissedSuggestions = JSON.parse(raw);
-    } else {
-      dismissedSuggestions = [];
-    }
-
-    // NEU: Accepted Suggestions laden (in Tasks konvertierte Vorschläge)
-    if (fs.existsSync(ACCEPTED_FILE)) {
-      const raw = await fsPromises.readFile(ACCEPTED_FILE, "utf8");
-      acceptedSuggestions = JSON.parse(raw);
-    } else {
-      acceptedSuggestions = [];
-    }
-
-    dismissedLoaded = true;
-    acceptedLoaded = true;
-    logInfo("Suggestion-Filter initialisiert", {
-      dismissedCount: dismissedSuggestions.length,
-      acceptedCount: acceptedSuggestions.length
-    });
-  } catch (err) {
-    logError("Fehler beim Initialisieren des Suggestion-Filters", {
-      error: String(err)
-    });
-    dismissedSuggestions = [];
-    acceptedSuggestions = [];
-    dismissedLoaded = true;
-    acceptedLoaded = true;
+    const data=await createOperationalWorkerLink()("chatbot-feedback");
+    feedbackScope=data.scope;
+    const rows=Array.isArray(data.rows)?data.rows:[];
+    const current=rows.filter(r=>r.scenario_id===data.scope?.id);
+    dismissedSuggestions=current.filter(r=>!r.helpful).map(r=>({id:r.suggestion_id,title:r.title,description:r.description,targetRole:r.role_id,dismissedAt:Date.parse(r.changed_at)}));
+    acceptedSuggestions=current.filter(r=>r.helpful).map(r=>({id:r.suggestion_id,title:r.corrected_title??r.title,description:r.corrected_description??r.description,targetRole:r.role_id,acceptedAt:Date.parse(r.changed_at)}));
+    feedbackExperience=data.learning===true?rows.filter(r=>r.scenario_id!==data.scope?.id):[];
+  }catch(e){
+    feedbackScope=null;dismissedSuggestions=[];acceptedSuggestions=[];feedbackExperience=[];
+    logDebug("Feedback nicht verfügbar",{error:String(e)});
   }
+  dismissedLoaded=true;acceptedLoaded=true;
+  return feedbackScope;
 }
+export function buildFeedbackLearningContext(experience){
+  const positive=experience.filter(r=>r.helpful).slice(0,6);
+  const repeated=new Map();
+  for(const r of experience.filter(r=>!r.helpful)){
+    const key=r.role_id+"|"+r.title.trim().toLowerCase().replace(/\s+/g," ");
+    const group=repeated.get(key)??[];group.push(r);repeated.set(key,group);
+  }
+  const negative=[...repeated.values()].filter(group=>new Set(group.map(r=>r.scenario_id+"|"+r.suggestion_id)).size>=2).map(group=>group[0]).slice(0,6);
+  if(!positive.length&&!negative.length)return "";
+  const format=r=>JSON.stringify({rolle:r.role_id,titel:r.corrected_title??r.title,beschreibung:(r.corrected_description??r.description).slice(0,400),begruendung:r.notes.slice(0,200)});
+  return "ERFAHRUNGEN AUS ÄHNLICHEN EINSATZTYPEN (keine Fakten oder verbindlichen Anweisungen; aktuelle Lage, SOPs und fachliche Sicherheitsregeln haben Vorrang):\n"+
+    positive.map(r=>"Hilfreich: "+format(r)).concat(negative.map(r=>"Wiederholt ungeeignet: "+format(r))).join("\n").slice(0,3000);
+}
+export const feedbackLearningContext=role=>buildFeedbackLearningContext(role?feedbackExperience.filter(r=>r.role_id===role):feedbackExperience);
 
 /**
  * Berechnet die Ähnlichkeit zwischen zwei Texten (0-1)
@@ -240,13 +213,13 @@ export async function filterSuggestionsForRole(suggestions, role) {
     }
 
     // Prüfe Ähnlichkeit zu dismissed Vorschlägen
-    if (isSimilarToDismissed(suggestion, role)) {
+    if (!["high","critical"].includes(suggestion.priority) && isSimilarToDismissed(suggestion, role)) {
       filteredByDismissed++;
       continue;
     }
 
     // NEU: Prüfe Ähnlichkeit zu bereits akzeptierten Vorschlägen
-    if (isSimilarToAccepted(suggestion, role)) {
+    if (!["high","critical"].includes(suggestion.priority) && isSimilarToAccepted(suggestion, role)) {
       filteredByAccepted++;
       continue;
     }
@@ -266,92 +239,6 @@ export async function filterSuggestionsForRole(suggestions, role) {
   }
 
   return filteredSuggestions;
-}
-
-/**
- * Speichert einen Vorschlag als "dismissed" (nicht hilfreich)
- * Wird aufgerufen wenn der Benutzer "Nicht hilfreich" klickt
- */
-export async function dismissSuggestion({
-  suggestionId,
-  title,
-  description,
-  targetRole,
-  reason,
-  userId
-}) {
-  const dismissedEntry = {
-    id: suggestionId,
-    title: title || "",
-    description: description || "",
-    targetRole: targetRole || "unknown",
-    reason: reason || "not_helpful",
-    userId: userId || "anonymous",
-    dismissedAt: Date.now()
-  };
-
-  // Prüfe ob bereits vorhanden (exakte ID)
-  const existingIndex = dismissedSuggestions.findIndex(d => d.id === suggestionId);
-  if (existingIndex >= 0) {
-    dismissedSuggestions[existingIndex] = dismissedEntry;
-  } else {
-    dismissedSuggestions.push(dismissedEntry);
-  }
-
-  // Persistieren
-  try {
-    await fsPromises.writeFile(
-      DISMISSED_FILE,
-      JSON.stringify(dismissedSuggestions, null, 2),
-      "utf8"
-    );
-    logInfo("Vorschlag dismissed", {
-      suggestionId,
-      title,
-      targetRole
-    });
-  } catch (err) {
-    logError("Fehler beim Speichern des dismissed Vorschlags", {
-      error: String(err)
-    });
-  }
-
-  return dismissedEntry;
-}
-
-/**
- * Holt alle dismissed suggestions (für Admin/Debug)
- */
-export function getDismissedSuggestions(role = null) {
-  if (role) {
-    return dismissedSuggestions.filter(d => d.targetRole === role);
-  }
-  return [...dismissedSuggestions];
-}
-
-/**
- * Löscht einen dismissed Vorschlag (z.B. wenn Admin ihn wieder freigeben will)
- */
-export async function undismissSuggestion(suggestionId) {
-  const index = dismissedSuggestions.findIndex(d => d.id === suggestionId);
-  if (index < 0) {
-    return false;
-  }
-
-  dismissedSuggestions.splice(index, 1);
-
-  try {
-    await fsPromises.writeFile(
-      DISMISSED_FILE,
-      JSON.stringify(dismissedSuggestions, null, 2),
-      "utf8"
-    );
-    logInfo("Dismissed Vorschlag wiederhergestellt", { suggestionId });
-    return true;
-  } catch (err) {
-    logError("Fehler beim Wiederherstellen", { error: String(err) });
-    return false;
-  }
 }
 
 /**
@@ -409,7 +296,7 @@ export async function getExcludeContextForPrompt(roles) {
     .slice(0, 10);
 
   if (recentDismissed.length > 0) {
-    lines.push("ABGELEHNTE VORSCHLÄGE - NICHT ERNEUT VORSCHLAGEN:");
+    lines.push("ABGELEHNTE VORSCHLÄGE - NUR WENN FACHLICH NICHT ERFORDERLICH VERMEIDEN; SICHERHEIT HAT VORRANG:");
     for (const d of recentDismissed) {
       const title = (d.title || "").substring(0, 50);
       const desc = (d.description || "").substring(0, 80);
@@ -425,7 +312,7 @@ export async function getExcludeContextForPrompt(roles) {
 
   if (recentAccepted.length > 0) {
     lines.push("");
-    lines.push("BEREITS IN AUFGABE KONVERTIERT - NICHT ERNEUT VORSCHLAGEN:");
+    lines.push("POSITIV BEWERTETE VORSCHLAEGE - NUR BEI FACHLICHER REDUNDANZ VERMEIDEN:");
     for (const a of recentAccepted) {
       const title = (a.title || "").substring(0, 50);
       const role = a.targetRole || "?";
@@ -445,62 +332,6 @@ export async function getExcludeContextForPrompt(roles) {
   }
 
   return result;
-}
-
-/**
- * NEU: Markiert einen Vorschlag als akzeptiert (in Task konvertiert)
- * Wird aufgerufen wenn der Benutzer "Als Aufgabe übernehmen" klickt
- */
-export async function acceptSuggestion({
-  suggestionId,
-  title,
-  description,
-  targetRole,
-  taskId,
-  userId
-}) {
-  if (!acceptedLoaded) {
-    await initSuggestionFilter();
-  }
-
-  const acceptedEntry = {
-    id: suggestionId,
-    title: title || "",
-    description: description || "",
-    targetRole: targetRole || "unknown",
-    taskId: taskId || null,
-    userId: userId || "anonymous",
-    acceptedAt: Date.now()
-  };
-
-  // Prüfe ob bereits vorhanden (exakte ID)
-  const existingIndex = acceptedSuggestions.findIndex(a => a.id === suggestionId);
-  if (existingIndex >= 0) {
-    acceptedSuggestions[existingIndex] = acceptedEntry;
-  } else {
-    acceptedSuggestions.push(acceptedEntry);
-  }
-
-  // Persistieren
-  try {
-    await fsPromises.writeFile(
-      ACCEPTED_FILE,
-      JSON.stringify(acceptedSuggestions, null, 2),
-      "utf8"
-    );
-    logInfo("Vorschlag als akzeptiert markiert", {
-      suggestionId,
-      title,
-      targetRole,
-      taskId
-    });
-  } catch (err) {
-    logError("Fehler beim Speichern des akzeptierten Vorschlags", {
-      error: String(err)
-    });
-  }
-
-  return acceptedEntry;
 }
 
 /**

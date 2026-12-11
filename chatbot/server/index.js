@@ -1,7 +1,9 @@
+import {isWorkerConfigRequest} from "../../server/utils/workerConfig.mjs";
 import "../../server/utils/deployRuntimeGuard.mjs";
 // chatbot/server/index.js
 
 import express from "express";
+import {createAiActionPlanHandler} from "./routes/aiActionPlan.js";
 import {chatbotBehaviorMiddleware} from "./chatbot_behavior_db.js";
 import cors from "cors";
 import path from "path";
@@ -2389,9 +2391,9 @@ app.post("/api/feedback/learned-context", async (req, res) => {
 // ============================================================
 
 // Status der Situationsanalyse (inkl. Timer-Info für nächste Analyse)
-app.get("/api/situation/status", (req, res) => {
+app.get("/api/situation/status", async (req, res) => {
   try {
-    const status = getAnalysisStatus();
+    const status = await getAnalysisStatus();
     const timerStatus = getAnalysisTimerStatus();
     res.json({ ok: true, ...status, timer: timerStatus });
   } catch (err) {
@@ -2414,6 +2416,7 @@ app.post("/api/situation/analysis-loop/sync", async (_req, res) => {
 // cacheOnly=true: Nur gecachte Daten abrufen, keine neue Analyse starten
 // forceRefresh=true: Neue Analyse erzwingen (ignoriert cacheOnly)
 app.get("/api/situation/analysis", async (req, res) => {
+  if(process.env.EINFO_INTERNAL_SERVICE_TOKEN&&!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   try {
     const { role, forceRefresh, cacheOnly } = req.query;
 
@@ -2423,7 +2426,7 @@ app.get("/api/situation/analysis", async (req, res) => {
 
     // Bei cacheOnly=true nur gecachte Daten zurückgeben (keine neue Analyse)
     if (cacheOnly === "true" && forceRefresh !== "true") {
-      const cached = getCachedAnalysisForRole(role);
+      const cached = await getCachedAnalysisForRole(role);
       const timerStatus = getAnalysisTimerStatus();
       // Füge auch den Status hinzu ob gerade eine Analyse läuft + Timer-Info
       return res.json({
@@ -2506,6 +2509,8 @@ app.get("/api/situation/analysis/status/stream", (req, res) => {
   });
 });
 
+app.post("/api/internal/ai-action-plan",rateLimit(RateLimitProfiles.GENEROUS),createAiActionPlanHandler({callModel:callLLMForChat}));
+
 // Frage an KI stellen (blockiert bei laufender KI-Analyse)
 app.post(
   "/api/situation/question",
@@ -2531,47 +2536,17 @@ app.post(
 // Bei "nicht hilfreich" wird der Vorschlag als dismissed gespeichert,
 // sodass ähnliche Vorschläge in Zukunft nicht mehr angezeigt werden
 app.post("/api/situation/suggestion/feedback", async (req, res) => {
+  if(!isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN))return res.status(401).json({error:"UNAUTHORIZED"});
   try {
-    const {
-      suggestionId,
-      analysisId,
-      helpful,
-      userNotes,
-      editedContent,
-      userId,
-      userRole,
-      suggestionTitle,
-      suggestionDescription,
-      targetRole
-    } = req.body || {};
-
-    if (!suggestionId) {
-      return res.status(400).json({ ok: false, error: "suggestionId fehlt" });
-    }
-    if (typeof helpful !== "boolean") {
-      return res.status(400).json({ ok: false, error: "helpful (boolean) fehlt" });
-    }
-
-    const feedback = await saveSuggestionFeedback({
-      suggestionId,
-      analysisId,
-      helpful,
-      userNotes,
-      editedContent,
-      userId,
-      userRole,
-      suggestionTitle,
-      suggestionDescription,
-      targetRole
-    });
-
-    // SSE-Broadcast für Feedback
-    broadcastSSE("suggestion_feedback", { feedback });
-
-    res.json({ ok: true, feedback });
-  } catch (err) {
-    logError("Vorschlags-Feedback Fehler", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    const {suggestionId,analysisId,helpful,userNotes,editedContent,userId,userRole,scope}=req.body??{};
+    if(typeof helpful!=="boolean"||!suggestionId||!analysisId||!userId||!userRole)
+      return res.status(400).json({error:"Bewertung ungültig"});
+    const feedback=await saveSuggestionFeedback({suggestionId,analysisId,helpful,userNotes,editedContent,userId,userRole,scope});
+    broadcastSSE("suggestion_feedback",{suggestionId,helpful,userRole});
+    res.json({ok:true,feedback});
+  }catch(err){
+    logError("Vorschlags-Feedback Fehler",{error:String(err)});
+    res.status(err.status===409?409:err.status===400?400:503).json({ok:false,error:err.status===409?"Vorschlag nicht mehr gültig":"Bewertung nicht gespeichert"});
   }
 });
 

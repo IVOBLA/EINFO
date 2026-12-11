@@ -3,7 +3,7 @@
 Stichtag 07.12.2026. Ausgewertet wurden alle in `main` gemergten Pull Requests #788–#959 (Stand Commit 6e942aa)
 sowie der offene Dokumentations-PR #960. Vergleichsbasis ist der Stand des Übungslaufs mit ESAS v1.4
 (17.–20.11.2026, vor #788). Versionskennungen: ESASV1.5/1.6 (01.12.), ESASV1.7 (#929), ESASV1.8 (#939),
-danach Folgestand. Datenbankschema aktuell Core v23 · Config v37 · Geo v1.
+danach Folgestand. Datenbankschema aktuell Core v24 · Config v38 · Geo v2.
 
 Die Versionsübersicht für Anwender steht in
 `docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md`. Sie enthält nur fachliche Änderungen;
@@ -90,3 +90,26 @@ freigegebene Funktion beschrieben (Quelle: `EINFO3_Offene_Punkte_Gesamt.md`, PR-
   Ergänzender Mischlastlauf am isolierten System (60 s, 30 Clients, 60 Schreiboperationen, drei vierseitige PDF-Uploads und tatsächlicher Core-Sicherungsauftrag): 2.176 HTTP-Anfragen, 0 Fehler, p95 143 ms, p99 267 ms. Core-Sicherung abgeschlossen, 385.991 Byte Dump, rund 1,8 s vom Start bis zur Statusmeldung. Alle drei Uploads HTTP 200, vier erwartete Testseiten je Upload; p95 Einsatzboard 209 ms, Meldungsübersicht 147 ms, Protokoll-Schreiben 80 ms. Kein Live-System/Dauerlastnachweis. Infrastruktur-GEO-Anzahlfragen behalten außerdem die gesamte konfigurierte Kategoriegruppe in PostGIS und JSONL; Vorschau-Limits beschränken nicht den Zählwert.
 
 - 09.12.2026: Anwenderhilfen aktualisiert: Mehrfach- und Sammellöschung im Postfach, Gemeinde-Wetterraster, Meldezettel-Scan-Ablage, Scan-Vorschlagsregeln in Admin-Hilfe sowie Klarstellung der Aufgabenbearbeitung nach Stabsende und der fehlenden KI-Einsatzfreigabe.
+
+- Core v24: Benutzerbezogene Wetterwarnungsrevisionen mit Lese- und Tonstatus; persistente, atomare Tonfreigabe.
+- KI: Wetter-/Pegel-Kontext serverseitig anhand einer gemeinsamen BBox neu aggregiert.
+
+- Config v38: KI liest Geo-Schlüsselwörter über eine begrenzte View. Geo v2: lokale Adressen über feste, validierte SQL-Funktion; importierte Geodaten bleiben nur lesbar.
+
+### 10.12.2026 – KI-Aktionsgrundlage
+Core v25: eindeutige Vorschlags-/Bestätigungsindizes im bestehenden operativen Audit (damit in Archiv und Datenbanksicherung enthalten). Config v39: Modul aiActions mit standardmäßig deaktivierter Freigabe, vom Hauptserver verwaltet. Der Chatbot erhält keine Core-Verbindung und keine Config-Schreibrechte.
+
+### 10.12.2026 – KI-Gedächtnis
+Core v26: Schema ai_memory mit knowledge und append-only history. Der Hauptserver prüft die Sichtbarkeit und Zugriffsvoraussetzungen; kein direkter Core-Zugang für den Chatbot. Die semantische Auswahl nutzt vorhandene RAG-Embeddings. Das gemeinsame Wissen wird revisionsabhängig in den Analyse-Cache-Key aufgenommen. Die bestehenden Core-Dumps enthalten beide Tabellen; die Backup-Rolle erhält ausschließlich lesende Rechte. Einsatzbezogene Revisionen werden im operativen Audit archiviert, beim Löschen des Szenarios werden die zugehörigen aktuellen Einträge entfernt. Dauerhaftes Benutzer-, Rollen- und Systemwissen bleibt erhalten.
+
+### 10.12.2026 – Lernen aus Rückmeldungen
+Core v27 speichert Bewertungen und Korrekturen dauerhaft im KI-Gedächtnis. Config v40 ermöglicht die standardmäßig deaktivierte Wiederverwendung vergleichbarer Erfahrungen. Die Verwaltung zeigt Lernstatistiken und erlaubt das Entfernen ungeeigneter Rückmeldungen.
+
+### 10.12.2026 – KI-Aktionen für Meldestelle und Einsatztagebuch
+Meldungen und ETB-Einträge können bei entsprechender Freigabe vorbereitet und ausdrücklich bestätigt werden. Die Aktionshistorie im Adminpanel zeigt abgeschlossene Vorschläge.
+
+### 10.12.2026 – Geografisches KI-Gedächtnis
+Geo v3 speichert bestätigte lokale Ortsinformationen getrennt von Importdaten, mit kontrollierten Funktionen, räumlicher Filterung und nachvollziehbarer Änderungshistorie. Verwaltung und Chat-Aktionen ermöglichen Speicherung, Korrektur und Vergessen.
+
+### 10.12.2026 – Einsatzbezogene Chatarchivierung und Rollenwissen
+Core v28 archiviert abgeschlossene KI-Gesprächsbeiträge mit Einsatz-, Benutzer- und Rollenbezug. Rollenwissen und Erfahrungen werden in separaten rollenspezifischen Modellaufrufen berücksichtigt.

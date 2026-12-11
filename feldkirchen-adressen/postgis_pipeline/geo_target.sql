@@ -5,5 +5,5 @@ SELECT 1 / count(*) AS verified_geo_identity
 FROM einfo_meta.database_identity
 WHERE singleton AND current_database()='einfo_geo'
   AND current_user='einfo_geo_importer' AND logical_role='geo'
-  AND architecture_version=1 AND schema_version=1
+  AND architecture_version=1 AND schema_version=3
   AND installation_id=:'einfo_installation_id'::uuid;

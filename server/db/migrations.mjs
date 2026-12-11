@@ -126,6 +126,22 @@ export function migrationsForRole(role) {
     version:23, description:"Auditable staff-independent demonstration mode",
     async up(client){await client.query(await readFile(new URL("./migrations/core-023.sql",import.meta.url),"utf8"));},
   });
+  if(role==="core") migrations.push({
+    version:24, description:"Persistent per-user weather warning receipts",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-024.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:25, description:"Durable and idempotent AI command confirmations",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-025.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:26, description:"Scoped curated AI knowledge and history",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-026.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="core") migrations.push({
+    version:27, description:"Durable contextual AI suggestion feedback",
+    async up(client){await client.query(await readFile(new URL("./migrations/core-027.sql",import.meta.url),"utf8"));},
+  });
   if (role === "config") migrations.push({
     version: 2,
     description: "Map start view defaults",
@@ -343,6 +359,24 @@ export function migrationsForRole(role) {
     version:37, description:"Spellcheck default language de",
     async up(client){await client.query(await readFile(new URL("./migrations/config-037.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:38, description:"Restrict chatbot geo keywords to an approved view",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-038.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:39, description:"Per-role opt-in AI action policy",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-039.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="config") migrations.push({
+    version:40, description:"Configurable feedback learning",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-040.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="geo") migrations.push({
+    version:2, description:"Controlled confirmed local place writes",
+    async up(client){await client.query(await readFile(new URL("./migrations/geo-002.sql",import.meta.url),"utf8"));},
+  });
+  if(role==="geo") migrations.push({version:3,description:"Confirmed local geographical AI knowledge",async up(client){await client.query(await readFile(new URL("./migrations/geo-003.sql",import.meta.url),"utf8"));}});
+  if(role==="core") migrations.push({version:28,description:"Workspace-scoped completed AI conversations",async up(client){await client.query(await readFile(new URL("./migrations/core-028.sql",import.meta.url),"utf8"));}});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

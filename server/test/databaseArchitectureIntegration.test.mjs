@@ -621,6 +621,22 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     }
     const targets = readDatabaseBootstrap(env);
     registry = createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>targets});
+    const {createWeatherAlertRepository}=await import("../services/weather/weatherAlertRepository.mjs");
+    const weatherReceipts=createWeatherAlertRepository({read:registry.withCoreDbClient,transaction:registry.coreTransaction});
+    const warning={revision:"a".repeat(64),end:new Date(Date.now()+3600e3).toISOString()};
+    const claimStart=performance.now();
+    const claims=await Promise.all(Array.from({length:20},()=>weatherReceipts.record("ci-weather-user",[warning],{read:false})));
+    console.log("AI load: 20 concurrent weather receipt claims in",Math.round(performance.now()-claimStart),"ms");
+    assert.equal(claims.flat().length,1,"only one window can claim sound");
+    assert.equal((await weatherReceipts.receipts("ci-weather-user",[warning.revision])).length,1);
+    assert.equal((await weatherReceipts.receipts("ci-other-user",[warning.revision])).length,0);
+    await weatherReceipts.record("ci-weather-user",[warning],{read:true});
+    const [persisted]=await weatherReceipts.receipts("ci-weather-user",[warning.revision]);
+    assert.ok(persisted.read_at && persisted.sounded_at);
+    assert.deepEqual(await weatherReceipts.record("ci-weather-user",[warning],{read:false}),[]);
+    const altered={...warning,revision:"b".repeat(64)};
+    await weatherReceipts.record("ci-weather-user",[altered],{read:true});
+    assert.deepEqual(await weatherReceipts.record("ci-weather-user",[altered],{read:false}),[]);
     const count = async (client,table)=>Number((await client.query(`SELECT count(*) FROM ${table}`)).rows[0].count);
     await registry.withCoreDbClient(async c=>{
       assert.equal(await count(c,"public.einfo_etb"),0);
@@ -654,7 +670,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     chatbot=createDatabaseRegistry({Pool:pg.Pool,roles:["geo","config"],
       loadTargets:()=>readDatabaseBootstrap(chatbotDatabaseEnvironment(env),["geo","config"])});
     await chatbot.withConfigDbClient(async c=>{
-      assert.equal(await count(c,"public.einfo_chatbot_config"),2);
+      assert.equal(await count(c,"public.chatbot_geo_keywords"),2);
+      await assert.rejects(c.query("SELECT key,value FROM public.einfo_chatbot_config"),{code:"42501"});
       await assert.rejects(c.query("SELECT * FROM public.contacts"),{code:"42501"});
       assert.equal(await count(c,"public.chatbot_unit_templates"),62);
       const behavior=(await c.query("SELECT settings FROM public.chatbot_behavior_config")).rows[0].settings;
@@ -666,6 +683,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(c.query("SELECT * FROM public.unit_templates"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.chatbot_unit_templates SET mannschaft=5"),{code:"42501"});
       await assert.rejects(c.query("UPDATE public.einfo_chatbot_config SET value='[]'"),{code:"42501"});
+      await assert.rejects(c.query("UPDATE public.chatbot_geo_keywords SET value='[]'"),err=>["42501","55000"].includes(err.code));
       assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_pegel_policy")).rows[0],
         {enabled:true,situation:true,simulation:true});
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_pegel_policy','UPDATE') AS allowed")).rows[0].allowed,false);
@@ -705,8 +723,32 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(c.query("SELECT * FROM public.module_settings"),{code:"42501"});
       await assert.rejects(c.query("SELECT * FROM public.encrypted_module_secrets"),{code:"42501"});
     });
+    const {createAiGeoKnowledge}=await import("../services/aiGeoKnowledge.mjs");
+    const geoKnowledge=createAiGeoKnowledge({withClient:registry.withGeoDbClient});
+    const geoRequest=randomUUID(),geoActor={id:"ci-geo-user",roles:["S3"]};
+    const geoArgs={requestId:geoRequest,action:"geo.store",actor:geoActor,role:"S3",parameters:{subject:"CI Geo Wissen",content:"CI",latitude:46.5,longitude:14.2}};
+    const geoStored=await geoKnowledge.apply(geoArgs);
+    assert.equal(geoStored.knowledge.id,geoRequest);
+    assert.equal((await geoKnowledge.apply(geoArgs)).knowledge.id,geoRequest);
+    assert.ok((await geoKnowledge.list({bbox:[14,46,15,47]})).some(x=>x.id===geoRequest));
+    assert.ok(!(await geoKnowledge.list({bbox:[10,40,11,41]})).some(x=>x.id===geoRequest));
+    await assert.rejects(geoKnowledge.apply({...geoArgs,requestId:randomUUID()}),{status:409});
+    await assert.rejects(geoKnowledge.apply({requestId:randomUUID(),action:"geo.correct",targetId:geoRequest,actor:{id:"other"},role:"S3",parameters:{content:"x"},revision:0}),{status:409});
+    const changedGeo=await geoKnowledge.apply({requestId:randomUUID(),action:"geo.correct",targetId:geoRequest,actor:geoActor,role:"S3",parameters:{content:"Korrigiert"},revision:0});
+    assert.equal(changedGeo.knowledge.revision,1);
+    assert.equal((await geoKnowledge.history(geoRequest)).length,2);
     await chatbot.withGeoDbClient(async c=>{
+      assert.ok((await c.query("SELECT id FROM einfo_local.ai_knowledge WHERE id=$1",[geoRequest])).rowCount===1);
+      await assert.rejects(c.query("UPDATE einfo_local.ai_knowledge SET content='unzulässig'"),{code:"42501"});
+      await assert.rejects(c.query("SELECT einfo_local.write_ai_knowledge($1,$2,$3,$4,$5,$6::jsonb,$7)",[randomUUID(),"geo.forget",geoRequest,geoActor.id,"S3","{}",1]),{code:"42501"});
       assert.equal(await count(c,"einfo_local.web_places"),0);
+      await assert.rejects(c.query("INSERT INTO einfo_local.web_places(street,lat,lon,geom) VALUES('CI',46,14,public.ST_SetSRID(public.ST_MakePoint(14,46),4326))"),{code:"42501"});
+      const args=["CI","CI-Straße","1","9560","CI","CI-Straße 1",null,46.5,14.2,"manual",null,null,"CI"];
+      await c.query("SELECT einfo_local.confirm_web_place($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",args);
+      assert.equal(await count(c,"einfo_local.web_places"),1);
+      await assert.rejects(c.query("UPDATE einfo_local.web_places SET lat=47"),{code:"42501"});
+      await assert.rejects(c.query("DELETE FROM einfo_local.web_places"),{code:"42501"});
+      await assert.rejects(c.query("SELECT einfo_local.confirm_web_place($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)",[...args.slice(0,7),91,...args.slice(8)]),{code:"22023"});
       await assert.rejects(c.query("CREATE TABLE public.unauthorized(id int)"),{code:"42501"});
     });
     await assert.rejects(chatbot.withCoreDbClient(()=>assert.fail("no Core access")),/nicht freigegeben/);
@@ -720,7 +762,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(importer.query("DROP TABLE einfo_local.web_places"),{code:"42501"});
       await assert.rejects(importer.query("UPDATE einfo_meta.database_identity SET schema_version=2"),{code:"42501"});
       await registry.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
-      await chatbot.withGeoDbClient(async c=>assert.equal(await count(c,"einfo.architecture_ci_import"),1));
+      await chatbot.withGeoDbClient(async c=>{
+        assert.equal(await count(c,"einfo.architecture_ci_import"),1);
+        await assert.rejects(c.query("UPDATE einfo.architecture_ci_import SET id=2"),{code:"42501"});
+      });
       // Real PostGIS geometry/array query: fixture committed nowhere; only the
       // importer transaction sees these temporary test definitions.
       await importer.query("BEGIN");
@@ -1545,6 +1590,62 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const simOffline=createOperationalChatbot({domain:runtimeDomain,getOnlineRoles:async()=>[]});
       assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,1);
       assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,0); // stale revision
+      const {createAiActionCommands}=await import("../services/aiActionCommands.mjs");
+      const aiCommands=createAiActionCommands({domain:runtimeDomain,authorize:async()=>{}});
+      const aiActor={id:"ci-ai-user",label:"CI KI",roles:["S3"]};
+      const aiArgs={scope:runtimeScope,actor:aiActor,role:"S3"};
+      const aiTitle="CI bestätigte Aufgabe "+randomUUID();
+      const aiProposal=await aiCommands.prepare({...aiArgs,input:{action:"task.create",parameters:{title:aiTitle}}});
+      const aiCount=()=>runtimeDomain.snapshot(async(_state,read)=>(await read.tasks.list({roleId:"S3"})).filter(t=>t.title===aiTitle).length);
+      assert.equal(await aiCount(),0);
+      const aiResolve=()=>aiCommands.resolve({...aiArgs,id:aiProposal.id,confirm:true});
+      const aiStart=performance.now();
+      const aiResults=await Promise.all(Array.from({length:20},aiResolve));
+      console.log("AI load: 20 concurrent confirmation requests in",Math.round(performance.now()-aiStart),"ms");
+      assert.equal(aiResults.filter(r=>r.replayed).length,19);
+      assert.equal(await aiCount(),1);
+      assert.equal(new Set(aiResults.map(r=>r.result.item.id)).size,1);
+      const protocolProposal=await aiCommands.prepare({...aiArgs,input:{action:"protocol.create",parameters:{
+        datum:"2026-12-10",zeit:"12:00",direction:"intern",messageType:"Info",sender:"CI",content:"CI KI Meldung "+randomUUID()}}});
+      const protocolAction=await aiCommands.resolve({...aiArgs,id:protocolProposal.id,confirm:true});
+      assert.ok(protocolAction.result.nr>0);
+      assert.equal((await aiCommands.resolve({...aiArgs,id:protocolProposal.id,confirm:true})).result.nr,protocolAction.result.nr);
+      const etbProposal=await aiCommands.prepare({...aiArgs,input:{action:"etb.create",parameters:{direction:"intern",information:"CI KI ETB"}}});
+      const etbAction=await aiCommands.resolve({...aiArgs,id:etbProposal.id,confirm:true});
+      assert.ok(etbAction.result.entry.nr>0);
+      assert.equal((await aiCommands.resolve({...aiArgs,id:etbProposal.id,confirm:true})).result.entry.nr,etbAction.result.entry.nr);
+      const {createAiMemoryRepository}=await import("../services/aiMemoryRepository.mjs");
+      const memory=createAiMemoryRepository({transaction:registry.coreTransaction});
+      const storeKnowledge=async(scopeKind,subject)=>{
+        const proposal=await aiCommands.prepare({...aiArgs,input:{action:"memory.store",parameters:{scope:scopeKind,subject,content:"CI Information"}}});
+        return (await aiCommands.resolve({...aiArgs,id:proposal.id,confirm:true})).result.knowledge;
+      };
+      const privateKnowledge=await storeKnowledge("user","CI Dauerwissen");
+      const incidentKnowledge=await storeKnowledge("incident","CI Einsatzwissen");
+      const privateSearch=await memory.list({...aiArgs,query:"CI"});
+      assert.ok(privateSearch.some(r=>r.id===privateKnowledge.id));
+      assert.ok(privateSearch.some(r=>r.id===incidentKnowledge.id));
+      const otherSearch=await memory.list({...aiArgs,actor:{...aiActor,id:"other"},query:"CI"});
+      assert.ok(!otherSearch.some(r=>r.id===privateKnowledge.id));
+      assert.ok((await memory.list({scope:runtimeScope,sharedOnly:true,query:"CI"})).some(r=>r.id===incidentKnowledge.id));
+      assert.ok(!(await memory.list({scope:runtimeScope,sharedOnly:true,query:"CI"})).some(r=>r.id===privateKnowledge.id));
+      const roleKnowledge=await storeKnowledge("role","CI Rollenwissen");
+      const roleBatch=await memory.forRoles({roles:["S3","S2"],query:"CI"});
+      assert.ok(roleBatch.S3.some(r=>r.id===roleKnowledge.id));
+      assert.ok(!roleBatch.S2.some(r=>r.id===roleKnowledge.id));
+      assert.ok(!roleBatch.S3.some(r=>r.id===privateKnowledge.id));
+      const {createAiConversationRepository}=await import("../services/aiConversationRepository.mjs");
+      const conversationRepository=createAiConversationRepository({transaction:registry.coreTransaction});
+      const chatTurn={conversationId:randomUUID(),turnId:randomUUID(),actorId:aiActor.id,actorLabel:aiActor.label,role:"S3",question:"CI Frage",answer:"CI Antwort"};
+      assert.equal((await conversationRepository.store({scope:runtimeScope,input:chatTurn})).replayed,false);
+      assert.equal((await conversationRepository.store({scope:runtimeScope,input:chatTurn})).replayed,true);
+      const {createAiFeedbackRepository}=await import("../services/aiFeedbackRepository.mjs");
+      const feedback=createAiFeedbackRepository({transaction:registry.coreTransaction});
+      const rating={actorId:aiActor.id,role:"S3",suggestionId:"ci-rating",analysisId:"ci-analysis",helpful:true,title:"CI Rückmeldung",correctedTitle:"Korrigiert"};
+      await feedback.store({scope:runtimeScope,eventType:"CI-event",input:rating});
+      assert.ok((await feedback.forAnalysis({scope:runtimeScope,eventType:"CI-event",learning:false})).some(r=>r.suggestion_id===rating.suggestionId));
+      assert.ok(!(await feedback.forAnalysis({scope:{id:otherScenario},eventType:"CI-event",learning:false})).some(r=>r.suggestion_id===rating.suggestionId));
+      assert.ok((await feedback.forAnalysis({scope:{id:otherScenario},eventType:"CI-event",learning:true})).some(r=>r.suggestion_id===rating.suggestionId));
       await scenarios.end(nextStart);
       await assert.rejects(chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps}),{status:409});
       // Vorgabe 06.12.2026: Board nach Stabsende weiter schreibbar, Journale/Aufgaben/Ablage nicht.
@@ -1622,6 +1723,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(await transaction(c=>count(c,"public.attachment_references")),2);
       assert.equal((await scenarios.read()).scenario_id,nextStart.id);
       const receipt=await initialSetup.reset(resetCommand);
+      const postResetKnowledge=await memory.list({scope:{id:resetCommand.newWorkspace.id},actor:aiActor,role:"S3",query:"CI"});
+      assert.ok(postResetKnowledge.some(r=>r.id===privateKnowledge.id));
+      assert.ok(!postResetKnowledge.some(r=>r.id===incidentKnowledge.id));
+      assert.equal(await transaction(async c=>(await c.query("SELECT count(*)::int AS n FROM ai_memory.knowledge WHERE id=$1",[incidentKnowledge.id])).rows[0].n),0);
+
+      assert.equal(await transaction(async c=>(await c.query("SELECT count(*)::int AS n FROM ai_memory.conversations WHERE turn_id=$1",[chatTurn.turnId])).rows[0].n),0);
+      assert.ok((await feedback.forAnalysis({scope:{id:resetCommand.newWorkspace.id},eventType:"CI-event",learning:true})).some(r=>r.suggestion_id===rating.suggestionId));
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);
       assert.ok(receipt.row_counts.protocol_history>0);

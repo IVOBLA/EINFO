@@ -416,3 +416,59 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Geschäftsbuch/Meldestelle, Aufgaben, Szenariodaten, ETB und Vorschläge sind stabsunabhängig verfügbar; Rechte unverändert. Nach Deaktivierung gelten die regulären Sperren sofort.
 - Dauerhaft sichtbarer Hinweis DEMOMODUS AKTIV; Umschaltung im Core atomar auditiert, zusätzlich technisches Config-Audit. ETB erzeugt keine rückwirkenden Einträge für inaktive Zeiträume vor Aktivierung.
 - 10.12.2026: Ist der Demomodus aktiv, öffnet sich nach dem Anmelden ein modales Fenster zur Auswahl der vorhandenen Schulungsvideos (Quelle `docs/video-hilfe/videos` einschließlich `meldewege`), jeweils mit kleiner Vorschau. Wer kein Video sehen möchte, schließt das Fenster einfach. Einmal je Anmeldung und Browser-Tab, nicht auf der Statusseite.
+
+### 10.12.2026 – Geografischer KI-Analysebereich (AP1)
+- Der Hauptserver ermittelt für automatische KI-Lageanalysen und Handlungsvorschläge
+  einen gemeinsamen Bereich: gültige Einsatz-BBox, ersatzweise konfiguriertes Wetterrechteck.
+  Fehlen beide, werden keine Wetter- oder Pegelwerte übergeben.
+- Der interne, authentifizierte Worker-Endpunkt berechnet Wetter- und Pegelzusammenfassungen
+  nach räumlicher Filterung; keine ungefilterten Datei-Zusammenfassungen im LLM.
+  Kartenansicht und reguläre Datenabrufe bleiben unabhängig. Fehlende Daten sind keine Entwarnung.
+- Änderung des Analysebereichs macht alte Lageanalyse-Caches ungültig.
+
+### 10.12.2026 – Wetterwarnungsstatus (AP2)
+- Inhaltliche Revisionen (Warnart, Stufe, Gültigkeit, Gemeinden, Texte) erkennen;
+  Abrufzeit und wechselnde Anbieter-ID lösen keine Wiederholung aus.
+- Lese- und Tonstatus je Benutzer in Core speichern; Ton serverseitig einmalig beanspruchen.
+- Gelesene Warnungen über »Wetter« ohne Hervorhebung abrufbar; die Warnfarben
+  bleiben in der Liste erhalten.
+
+### 10.12.2026 – KI-Datenbankberechtigungen (AP3)
+- Core: Zugriff des Chatbots ausschließlich über freigegebene Hauptserver-Services, keine direkten SQL-Credentials.
+- Config: lesend über freigegebene Views, kein Zugriff auf zugrunde liegende Tabellen oder Secrets.
+- Geo: amtliche/importierte Daten lesend; bestätigte lokale Web-Adressen über eine feste parametrisierte und validierende Funktion. Die Hauptserver-Runtime behält ihre bestehenden Rechte für den manuellen Geo-Reimport.
+
+### 10.12.2026 – KI-Chat: bestätigte operative Änderungen (Teilausbau AP4/AP7)
+- Standardmäßig deaktivierte, rollen- und aktionsbezogene Freigabe im Adminpanel. Zusätzlich gelten die vorhandenen Anwendungsrechte und Master-Lock.
+- Acht definierte Aktionen für Einsatzkacheln und Aufgaben; Modell erzeugt nur einen strukturierten Vorschlag, keine SQL-Abfrage.
+- Vorschau und explizite Bestätigung; Benutzer-, Rollen-, Arbeitsbereichs- und Revisionsbindung, zehn Minuten Gültigkeit. Bestätigung und operative Änderung in derselben Core-Transaktion; unveränderlicher Audit-Beleg, Schutz gegen doppelte Ausführung.
+- Meldestelle, ETB, Geo und KI-Gedächtnis bleiben für die nächsten Schritte offen.
+
+### 10.12.2026 – KI-Gedächtnis (Teilausbau AP5/AP7/AP8)
+- Menschlich bestätigte, nicht automatisch verifizierte Einträge mit Benutzer-, Rollen-, Einsatz- oder Systemgültigkeit; Korrektur/Vergessen, Ablaufdatum, Quellenangabe, Revision und Historie.
+- Berechtigte, semantisch ausgewählte Einträge werden zukünftigen Chats bereitgestellt; gemeinsame Lageanalyse nur mit Einsatz- und Systemwissen.
+- Adminpanel zur Suche, Filterung, Anlage, Korrektur, Verifizierung und zum Vergessen.
+- Sicherung als Bestandteil der Core-DB, Einsatzrevisionen im bisherigen Audit-Archiv.
+- Geo-Wissen, Gesprächsspeicherung und dauerhaftes Feedback-Lernen bleiben offen.
+
+### 10.12.2026 – Lernen aus Rückmeldungen (AP6/AP7)
+- Dauerhafte Bewertungen in Core v27, optionale Lernfreigabe in Config v40; nur vergleichbare Einsatztypen und bis zu 180 Tage alte Erfahrungen.
+- Sicherheitsregeln haben Vorrang; keine automatische Verifizierung. Admin-Lernstatistiken, Suche und Entfernung.
+
+### 10.12.2026 – Meldestellen- und ETB-Aktionen
+- Wiederverwendung bestehender Intake- und ETB-Services innerhalb der Core-Aktionstransaktion; rollenabhängige Sperren für Folgeaufgaben; keine automatische Doppelbestätigung.
+- Admin-Aktionshistorie mit abgeschlossenen Bestätigungen und Verwerfungen.
+
+### 10.12.2026 – Geografisches KI-Gedächtnis
+- Geo v3: lokale Ortsinformationen und unveränderliche Aktionsbelege; kontrollierte Schreibfunktionen und räumliche Filterung.
+- Separate Geo-Verwaltung, lokale Korrekturen, Verifizierung, Ablauf, Historie. Vollständige manuelle Geo-Sicherung erforderlich.
+
+### 10.12.2026 – Chatarchiv und rollenspezifisches Wissen
+- Core v28: abgeschlossene Gesprächsbeiträge im eigenen Gedächtnisschema, Einsatzarchiv-Audit in derselben Transaktion; keine automatische Faktenübernahme.
+- Gebündelte Abfrage relevanter Rolleninformationen; separat generierte rollenspezifische Vorschläge, gemeinsame kritische Hinweise bleiben erhalten.
+
+### 10.12.2026 – Erweiterte Abnahme der KI-Funktionen
+- Reale PostgreSQL-Dump-/Restore-Prüfung für dauerhaftes Wissen, Erfahrungsfeedback und lokale Geo-Informationen; auch reduzierter interner Core-Dump.
+- Gleichzeitige 20 Warnsignal-Abfragen und 20 Bestätigungen desselben Aktionsvorschlags; genau eine Ausführung bzw. akustische Freigabe.
+- Geografische KI-Pegel-Zusammenfassung ohne globale Messstellenzahlen in Fehlertexten; lokale Ortskandidaten zusätzlich aus der regulären POI-View.
+- Erweiterte technische Berechtigungsmatrix und Sicherungsbeschreibung.

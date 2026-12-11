@@ -920,3 +920,28 @@ Scope/Akteur führt zu HTTP 409. Fehlende oder beschädigte Archive werden
 bei Wiederholung und Download abgewiesen. Systempakete und Restore
 prüfen diese dauerhaft referenzierten Archive unabhängig vom operativen Audit.
 Core v18 ist erforderlich; Config v30 und Geo v1 bleiben unverändert.
+
+### KI-Rückmeldungen (Core v27 / Config v40)
+`ai_memory.feedback` bleibt beim Initialsetup erhalten und wird im Core-Dump gesichert. Der Worker greift ausschließlich über den authentifizierten Hauptserver zu. Historische Erfahrungen werden nur bei aktivierter Config-Freigabe, übereinstimmendem Einsatztyp und innerhalb von 180 Tagen bereitgestellt.
+
+### Geo-KI-Wissen (Geo v3)
+`einfo_local.ai_knowledge` und `einfo_local.ai_knowledge_receipts` enthalten lokale, bestätigte Ortsinformationen. Die Hauptserver-Rolle besitzt SELECT und ausschließlich eine feste Schreibfunktion, der Chatbot SELECT auf die Einträge und weiterhin die bestehende kontrollierte Web-Orte-Funktion. Keine Änderungen im Importschema. Geo und Core sind getrennte Transaktionen; bei einer bestätigten Chat-Aktion wird der Geo-Beleg atomar mit der Änderung geschrieben und bei einer Wiederholung mit derselben Vorschlags-ID wiederverwendet. Ein vollständiger manueller Geo-Dump sichert beide Tabellen.
+
+### Einsatzbezogene Gespräche (Core v28)
+`ai_memory.conversations` speichert abgeschlossene Frage-/Antwort-Paare pro Einsatz, Rolle, Benutzer und Chat-ID. Jeder Beitrag erzeugt im gleichen Commit einen unveränderlichen Eintrag des Typs ai_conversation im operativen Audit. Initialsetup archiviert die Audits und löscht die aktuellen Beiträge über die Szenario-Fremdschlüssel. Das Gedächtnis wird nicht automatisch mit Gesprächsinhalten angereichert. Rollenwissen wird gebündelt gelesen und getrennt pro Stabsfunktion modelliert; Benutzerwissen nur bei authentifizierter persönlicher Frage.
+
+### KI-Berechtigungsmatrix und Ausführung (Core v28 / Config v40 / Geo v3)
+
+| Datenbank | Chatbot-Zugriff | Kontrollierter Hauptserver-Zugriff |
+| --- | --- | --- |
+| Core | Kein SQL-Login; berechtigungsgeprüfte API für Laufzeitdaten, Gedächtnis und Aktionen | Bestehende fachliche Repositories/Transaktionen, Audit und Geschäftsnummern |
+| Config | Ausschließlich freigegebene SELECT-Views | Nur Hauptserver und berechtigte Administration ändern Konfiguration |
+| Geo | SELECT auf Importdaten und lokale Tabellen; kontrollierte Bestätigung lokaler Web-Orte | Lokales KI-Wissen über feste Schreibfunktion mit Revision und idempotentem Beleg; keine Änderung importierter Referenzdaten |
+
+Die Aktionsfreigabe besteht aus globaler Aktivierung, Rollenfreigabe je Aktion,
+der vorhandenen fachlichen Berechtigung und der Sperr-/Arbeitsbereichsprüfung.
+Die Vorschlags-ID ist einmalig; Ausführung erst nach Bestätigung und erneuter
+Prüfung. Gleichzeitige Wiederholungen liefern das vorhandene Ergebnis.
+Die Sicherungsintegration prüft dauerhafte Core-Wissenseinträge und Feedback
+auch im reduzierten internen Dump sowie lokales Geo-Wissen im vollständigen
+Geo-Dump. Ein teilweises Web-Orte-Backup ersetzt keinen vollständigen Geo-Dump.

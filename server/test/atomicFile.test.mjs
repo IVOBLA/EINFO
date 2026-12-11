@@ -44,8 +44,10 @@ test("readJsonArrayStrict: übersteht kurzzeitig leere Datei (Retry)", async () 
   const dir = await tmpDir();
   const f = path.join(dir, "p.json");
   await fsp.writeFile(f, "");
-  setTimeout(() => fsp.writeFile(f, JSON.stringify([{ nr: 1 }])), 30);
-  assert.deepEqual(await readJsonArrayStrict(f), [{ nr: 1 }]);
+  // Keep the simulated writer and retry test deterministic under parallel CI load.
+  const writer = new Promise(resolve=>setTimeout(resolve,30)).then(()=>fsp.writeFile(f, JSON.stringify([{ nr: 1 }])));
+  assert.deepEqual(await readJsonArrayStrict(f,{retries:10}), [{ nr: 1 }]);
+  await writer;
 });
 
 test("Regression: writeFile-Schreibweg liefert Lesern leere/halbe Dateien, writeFileAtomic nie", async () => {

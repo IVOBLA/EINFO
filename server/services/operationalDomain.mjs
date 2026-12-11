@@ -1,3 +1,8 @@
+import {createAiConversationRepository} from "./aiConversationRepository.mjs";
+import {createEtbService} from "../utils/einsatztagebuch.mjs";
+import {createAiFeedbackRepository} from "./aiFeedbackRepository.mjs";
+import {createAiMemoryRepository} from "./aiMemoryRepository.mjs";
+import {createAiActionRepository} from "./aiActionRepository.mjs";
 import {operationalClosed,operationalEtbAllowed} from "./operationalDemo.mjs";
 // Composition boundary for the production cutover. Every command uses the
 // same verified Core transaction and immutable workspace identity, never a
@@ -24,7 +29,7 @@ function factories(transaction,dataDir,verifiedLifecycle){
   const options={scenarios,transaction};
   return Object.freeze({scenarios,incidents:createOperationalIncidents(options),units:createOperationalUnits(options),
     resources:createOperationalResourceState(options),protocol:createOperationalProtocol(options),protocolLocks:createOperationalProtocolLocks(options),tasks:createOperationalTasks(options),
-    payloads:createOperationalPayloads({dataDir,transaction})});
+    aiActions:createAiActionRepository({transaction}),aiMemory:createAiMemoryRepository({transaction}),aiFeedback:createAiFeedbackRepository({transaction}),aiConversation:createAiConversationRepository({transaction}),payloads:createOperationalPayloads({dataDir,transaction})});
 }
 function methods(service,names,adapt,invoke=(work=>work())){
   return Object.freeze(Object.fromEntries(names.map(name=>[name,(args={})=>invoke(()=>service[name](adapt(args)))])));
@@ -50,6 +55,9 @@ function scopedRead(services,state,ensureOpen,client){
   const protocol=readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory","printJournal"]);
   return Object.freeze({
     incidents,
+    aiActions:readers("aiActions",services.aiActions,["get"]),
+    aiMemory:readers("aiMemory",services.aiMemory,["list","forRoles","sharedRevision"]),
+    aiFeedback:readers("aiFeedback",services.aiFeedback,["forAnalysis"]),
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
     resources,
@@ -191,6 +199,11 @@ export function createOperationalDomain({transaction,dataDir}){
         const requireBoard=args=>{if(!board)throw fail("Board-Sperre nicht deklariert");return adapt(args);};
         const requireRole=args=>{if(!roles.includes(args.roleId))throw fail("Rollenboard-Sperre nicht deklariert");return adapt(args);};
         const command=Object.freeze({
+          etb:Object.freeze({add:({body,user})=>invoke(()=>createEtbService({withTransaction:nested}).add(body,user,expected))}),
+          aiActions:methods(bound.aiActions,["get","append"],requireBoard,invoke),
+          aiMemory:methods(bound.aiMemory,["get","create","revise"],requireBoard,invoke),
+          aiConversation:methods(bound.aiConversation,["store"],adapt,invoke),
+          aiFeedback:methods(bound.aiFeedback,["store"],adapt,invoke),
           incidents:Object.freeze({
             ...methods(bound.incidents,["create","get","revise","move","archive","purge"],requireBoard,invoke),
             list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),

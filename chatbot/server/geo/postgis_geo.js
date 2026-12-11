@@ -34,7 +34,7 @@ let inFlightCheckPromise = null; // concurrency guard
 // The synchronous getters (getGeoKeywords / getCriticalInfraCategoryNorms)
 // return cached values; the cache is refreshed whenever the pool is (re-)created.
 // ============================================================
-const KEYWORDS_TABLE = "einfo_chatbot_config";
+
 let cachedGeoKeywords = null;        // string[]|null
 let cachedCategoryNorms = null;      // string[]|null
 let keywordsCachePopulated = false;  // true after first successful DB read
@@ -232,7 +232,7 @@ export async function refreshGeoKeywords() {
   keywordsRefreshInFlight = (async () => {
     try {
       const result = await registry.configPool.query(
-        "SELECT key, value FROM public.einfo_chatbot_config WHERE key IN ('geoKeywords', 'criticalInfraCategoryNorms')"
+        "SELECT key, value FROM public.chatbot_geo_keywords WHERE key IN ('geoKeywords', 'criticalInfraCategoryNorms')"
       );
       const values = new Map(result.rows.map(row => [row.key, row.value]));
       for (const key of ["geoKeywords", "criticalInfraCategoryNorms"]) {

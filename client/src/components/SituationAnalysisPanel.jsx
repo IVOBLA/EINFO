@@ -3,8 +3,11 @@ import { readQuestionStream } from "../utils/chatQuestionStream.mjs";
 import { buildChatbotApiUrl } from "../utils/http.js";
 import { useAnalysisStatus } from "../context/AnalysisStatusContext.jsx";
 import useChatbotAvailable from "../hooks/useChatbotAvailable.js";
+import { AI_ACTION_LABELS, AI_ACTION_FIELDS, aiActionValue } from "../utils/aiActions.js";
+import { operationalHeaders, parseOperationalScope } from "../utils/operationalScope.js";
 import AufgAddModal from "./AufgAddModal.jsx";
 
+const conversationUuid=()=>globalThis.crypto?.randomUUID?.()??"10000000-1000-4000-8000-100000000000".replace(/[018]/g,c=>(Number(c)^Math.floor(Math.random()*16)&15>>Number(c)/4).toString(16));
 const PRIORITY_COLORS = {
   high: "bg-red-100 border-red-300 text-red-800",
   medium: "bg-yellow-100 border-yellow-300 text-yellow-800",
@@ -66,20 +69,21 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
     }, {
       title: suggestion.title,
       description: suggestion.description,
-      targetRole: suggestion.targetRole
+      targetRole: suggestion.targetRole,
+      analysisId: suggestion.analysisId
     });
   };
 
   // Dismiss sofort, Modal öffnen (helpful-Feedback wird in handleTaskCreated gesendet)
   const createTask = () => {
-    onDismiss?.(suggestion.id);
     onCreateTask?.({
       title: editedTitle,
       description: editedDescription,
       priority: suggestion.priority,
       category: suggestion.category,
       reasoning: suggestion.reasoning,
-      suggestionId: suggestion.id
+      suggestionId: suggestion.id,
+      analysisId: suggestion.analysisId
     });
   };
 
@@ -176,12 +180,64 @@ function SuggestionCard({ suggestion, onFeedback, onEdit, onCreateTask, onDismis
   );
 }
 
-function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
+function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversationScope }) {
   const [question, setQuestion] = useState("");
+  const [actionEnabled,setActionEnabled]=useState(false);
+  const [actionBusy,setActionBusy]=useState(false);
+  const [proposal,setProposal]=useState(null);
+  const [actionMessage,setActionMessage]=useState("");
+  const actionGuard=useRef(false);
+  const scope=useMemo(()=>{
+    try{const [,id,generation]=JSON.parse(conversationScope);return id?{id,generation}:null;}catch{return null;}
+  },[conversationScope]);
+  useEffect(()=>{
+    let live=true;
+    if(!scope)return;
+    const load=()=>fetch("/api/operational/ai-actions?role="+encodeURIComponent(role),{credentials:"include"})
+      .then(async res=>{
+        const current=parseOperationalScope(res.headers.get("X-EINFO-Operational-Scope")),data=await res.json();
+        if(live)setActionEnabled(res.ok&&current?.id===scope.id&&current?.generation===scope.generation&&data.actions?.length>0);
+      }).catch(()=>{if(live)setActionEnabled(false);});
+    load();
+    const interval=setInterval(load,30000);
+    return()=>{live=false;clearInterval(interval);};
+  },[role,scope]);
+  async function actionRequest(path,body){
+    const res=await fetch("/api/operational/ai-actions/"+path,{method:"POST",credentials:"include",
+      headers:{"Content-Type":"application/json",...operationalHeaders({operationalScope:scope})},
+      body:JSON.stringify({role,...body})});
+    const data=await res.json().catch(()=>({}));
+    if(!res.ok)throw Error(data.error||"KI-Aktion fehlgeschlagen");
+    return data;
+  }
+  async function prepareAction(){
+    if(!actionEnabled||!question.trim()||actionGuard.current||loading||proposal)return;
+    actionGuard.current=true;setActionBusy(true);setActionMessage("");
+    try{
+      const data=await actionRequest("propose",{question:question.trim()});
+      setProposal(data.proposal??null);
+      setActionMessage(data.message??"Vorschlag vorbereitet. Es wurde noch nichts geändert.");
+      if(data.proposal)setQuestion("");
+    }catch(error){setActionMessage("Fehlgeschlagen: "+error.message);}
+    finally{actionGuard.current=false;setActionBusy(false);}
+  }
+  async function resolveAction(confirm){
+    if(!proposal||actionGuard.current)return;
+    actionGuard.current=true;setActionBusy(true);setActionMessage("");
+    try{
+      const data=await actionRequest(encodeURIComponent(proposal.id)+"/resolve",{confirm});
+      setActionMessage(data.status==="confirmed"?"Änderung erfolgreich durchgeführt.":"Änderung verworfen.");
+      setConversation(previous=>[...previous,{question:AI_ACTION_LABELS[proposal.action]??proposal.action,
+        answer:{answer:data.status==="confirmed"?"Änderung erfolgreich durchgeführt.":"Änderung verworfen."}}]);
+      setProposal(null);
+    }catch(error){setActionMessage("Fehlgeschlagen: "+error.message);}
+    finally{actionGuard.current=false;setActionBusy(false);}
+  }
   const [loading, setLoading] = useState(false);
   const [askError, setAskError] = useState(null); // { error, debug } der letzten Frage
   const [conversation, setConversation] = useState([]);
   const [submittedQuestion, setSubmittedQuestion] = useState("");
+  const chatId=useRef(conversationUuid());
   const conversationRef = useRef(false); // guard against simultaneous sends
   const activeRequestRef = useRef(null);
   useEffect(() => () => activeRequestRef.current?.abort(), []);
@@ -209,7 +265,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   }, [conversation]);
 
   // Deaktiviere Button wenn Analyse läuft
-  const isDisabled = loading || analysisInProgress;
+  const isDisabled = loading || analysisInProgress || actionBusy;
 
   // Debounced detect-mode: auto-switch between lage/geo while typing
   useEffect(() => {
@@ -247,13 +303,13 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   /**
    * Fallback: non-streaming JSON endpoint
    */
-  const askViaJson = async (trimmedQuestion, mode, history, signal) => {
+  const askViaJson = async (trimmedQuestion, mode, history, signal, turnId) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question"), {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:scope}) },
       signal,
-      body: JSON.stringify({ question: trimmedQuestion, role, mode, history })
+      body: JSON.stringify({ question: trimmedQuestion, role, mode, history,...(scope?{conversationId:chatId.current,turnId}:{}) })
     });
 
     const contentType = res.headers.get("content-type") || "";
@@ -274,13 +330,13 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   /**
    * Primary: SSE streaming endpoint
    */
-  const askViaStream = async (trimmedQuestion, mode, history, signal) => {
+  const askViaStream = async (trimmedQuestion, mode, history, signal, turnId) => {
     const res = await fetch(buildChatbotApiUrl("/api/situation/question/stream"), {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:scope}) },
       signal,
-      body: JSON.stringify({ question: trimmedQuestion, role, mode, history })
+      body: JSON.stringify({ question: trimmedQuestion, role, mode, history,...(scope?{conversationId:chatId.current,turnId}:{}) })
     });
 
     const contentType = res.headers.get("content-type") || "";
@@ -311,7 +367,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
   };
 
   const handleAsk = async () => {
-    if (!question.trim() || conversationRef.current || loading || analysisInProgress) return;
+    if (!question.trim() || conversationRef.current || loading || analysisInProgress || actionGuard.current) return;
     conversationRef.current = true;
     const controller = new AbortController();
     activeRequestRef.current = controller;
@@ -324,19 +380,20 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     // Automatische Erkennung serverseitig wiederholen, auch bei sofortigem Senden.
     const mode = modeSource === "user" ? questionMode : null;
     const history = conversationHistory;
+    const turnId=conversationUuid();
     setSubmittedQuestion(trimmedQuestion);
 
     try {
       // Try streaming first, fall back to JSON
       let data;
       try {
-        data = await askViaStream(trimmedQuestion, mode, history, signal);
+        data = await askViaStream(trimmedQuestion, mode, history, signal, turnId);
       } catch (streamErr) {
         if (signal.aborted) return;
         // Stream failed (e.g. no events, network error) → fall back to JSON endpoint
         console.warn("[SituationQuestion] Stream fehlgeschlagen, versuche JSON-Fallback:", streamErr?.message || streamErr);
         try {
-          data = await askViaJson(trimmedQuestion, mode, history, signal);
+          data = await askViaJson(trimmedQuestion, mode, history, signal, turnId);
         } catch (jsonErr) {
           if (signal.aborted) return;
           // Both endpoints failed → show the JSON error (more meaningful than stream error)
@@ -424,10 +481,11 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
     <div className="mt-4 pt-4 border-t border-gray-300">
       <div className="flex items-center justify-between mb-2">
         <h4 className="text-sm font-semibold">Frage stellen</h4>
-        <button type="button" disabled={loading} className="text-xs text-blue-700 disabled:opacity-50"
+        <button type="button" disabled={loading || actionBusy || !!proposal} className="text-xs text-blue-700 disabled:opacity-50"
           title="Gesprächsverlauf für diese Stabsrolle zurücksetzen"
           onClick={() => {
             setConversation([]);
+            chatId.current=conversationUuid();
             setAskError(null);
             setQuestion("");
             setSubmittedQuestion("");
@@ -444,6 +502,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
               {questionBubble(turn.question)}
               {answerBubble(<>
                 <p className="whitespace-pre-wrap">{turn.answer.answer}</p>
+                {turn.answer.archiveWarning&&<p className="text-xs text-amber-700">{turn.answer.archiveWarning}</p>}
                 {renderSources(turn.answer.sources, turn.answer.confidence)}
               </>)}
             </div>
@@ -472,6 +531,29 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
         </div>
       )}
 
+      {(proposal||actionMessage)&&<div className="border rounded p-3 mb-2 text-sm" aria-live="polite">
+        {actionMessage&&<p>{actionMessage}</p>}
+        {proposal&&<>
+          <h5 className="font-semibold">{AI_ACTION_LABELS[proposal.action]??proposal.action}</h5>
+          {proposal.before&&<p>Betroffen: {proposal.before.subject??proposal.before.content??proposal.before.title??proposal.parameters.id}</p>}
+          {(proposal.action.startsWith("memory.")||proposal.action.startsWith("geo."))&&proposal.before&&<p className="mt-1 whitespace-pre-wrap">Bisher: {proposal.before.content}</p>}
+
+          <dl className="mt-1 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+            {Object.entries(proposal.parameters).filter(([key])=>key!=="id").map(([key,value])=><React.Fragment key={key}>
+              <dt>{AI_ACTION_FIELDS[key]??key}</dt><dd className="break-all">{aiActionValue(value)}</dd>
+            </React.Fragment>)}
+          </dl>
+          {proposal.taskRoles?.length>0&&<p>Zusätzlich erzeugte Aufgaben: {proposal.taskRoles.join(", ")}</p>}
+          {proposal.assignment?.length>0&&<ul className="mt-2 list-disc pl-4">{proposal.assignment.map(unit=><li key={unit.id}>{unit.label} (bisher: {unit.source??"nicht zugeordnet"})</li>)}</ul>}
+          <p className="text-xs mt-2">Gültig bis {new Date(proposal.expiresAt).toLocaleTimeString()}. Bitte alle Werte prüfen.</p>
+          <div className="flex gap-2 mt-2">
+            <button type="button" className="bg-green-700 text-white rounded px-3 py-1 disabled:opacity-50" disabled={actionBusy}
+              onClick={()=>resolveAction(true)} title="Diese konkrete Änderung durchführen">Bestätigen</button>
+            <button type="button" className="border rounded px-3 py-1 disabled:opacity-50" disabled={actionBusy}
+              onClick={()=>resolveAction(false)} title="Vorschlag ohne operative Änderung verwerfen">Verwerfen</button>
+          </div>
+        </>}
+      </div>}
       <div className="flex gap-2">
         <textarea
           value={question}
@@ -491,6 +573,9 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress }) {
           >
             {loading ? "..." : analysisInProgress ? "..." : "Fragen"}
           </button>
+          {actionEnabled&&<button type="button" disabled={isDisabled||!question.trim()||!!proposal}
+            className="px-3 py-2 text-xs border border-blue-600 rounded text-blue-700 disabled:opacity-50"
+            onClick={prepareAction} title="Erstellt einen Änderungsvorschlag ohne Datenänderung">Änderung vorbereiten</button>}
           {/* Mode Radioboxen */}
           <div className="flex flex-col gap-0.5">
             {MODE_OPTIONS.map(({ value, label }) => (
@@ -579,6 +664,8 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
   // State für ausgeblendete Vorschläge
   const [dismissedSuggestions, setDismissedSuggestions] = useState(() => loadDismissedSuggestions());
 
+  const [feedbackError, setFeedbackError] = useState("");
+  const feedbackScope = useMemo(() => { try { const [,id,generation] = JSON.parse(conversationScope); return id ? {id,generation} : null; } catch { return null; } }, [conversationScope]);
   // State für Aufgaben-Modal
   const [taskModalOpen, setTaskModalOpen] = useState(false);
   const [taskModalData, setTaskModalData] = useState(null);
@@ -753,25 +840,18 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
   }, []);
 
   const handleFeedback = async (suggestionId, helpful, userNotes, editedContent, suggestionData) => {
+    setFeedbackError("");
     try {
-      await fetch(buildChatbotApiUrl("/api/situation/suggestion/feedback"), {
+      const res = await fetch(buildChatbotApiUrl("/api/situation/suggestion/feedback"), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          suggestionId,
-          analysisId: analysisData?.analysisId,
-          helpful,
-          userNotes,
-          editedContent,
-          userRole: selectedRole,
-          // Für server-seitige Speicherung der dismissed suggestions
-          suggestionTitle: suggestionData?.title || editedContent?.title,
-          suggestionDescription: suggestionData?.description || editedContent?.description,
-          targetRole: suggestionData?.targetRole || selectedRole
-        })
+        headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:feedbackScope}) },
+        body: JSON.stringify({suggestionId, analysisId:suggestionData?.analysisId || analysisData?.analysisId,
+          helpful,userNotes,editedContent,userRole:selectedRole})
       });
+      if (!res.ok) throw Error("Bewertung nicht gespeichert");
     } catch {
-      // Feedback-Fehler ignorieren
+      setFeedbackError("Bewertung konnte nicht gespeichert werden. Bitte erneut versuchen.");
+      setDismissedSuggestions(prev => { const updated=prev.filter(id=>id!==suggestionId); saveDismissedSuggestions(updated); return updated; });
     }
   };
 
@@ -792,11 +872,12 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
 
   // Aufgabe wurde erstellt - auch Feedback senden
   const handleTaskCreated = useCallback(async (taskData) => {
+    setFeedbackError("");
     // Aufgabe an Backend senden
     try {
       const res = await fetch(`/api/aufgaben?role=${selectedRole}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:feedbackScope}) },
         body: JSON.stringify({
           ...taskData,
           meta: {
@@ -806,35 +887,38 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
         })
       });
       if (!res.ok) {
-        console.error("Fehler beim Erstellen der Aufgabe");
+        throw Error("Aufgabe nicht erstellt");
       }
     } catch (err) {
-      console.error("Fehler beim Erstellen der Aufgabe:", err);
+      setFeedbackError("Aufgabe konnte nicht erstellt werden. Bitte erneut versuchen.");
+      return;
     }
 
+    handleDismissSuggestion(taskModalData?.suggestionId);
     // Feedback als "hilfreich" senden, da Aufgabe erstellt wurde
     if (taskModalData?.suggestionId) {
       try {
-        await fetch(buildChatbotApiUrl("/api/situation/suggestion/feedback"), {
+        const feedbackResponse = await fetch(buildChatbotApiUrl("/api/situation/suggestion/feedback"), {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...operationalHeaders({operationalScope:feedbackScope}) },
           body: JSON.stringify({
             suggestionId: taskModalData.suggestionId,
-            analysisId: analysisData?.analysisId,
+            analysisId: taskModalData.analysisId || analysisData?.analysisId,
             helpful: true,
             userNotes: "Aufgabe erstellt",
             editedContent: { title: taskData.title, description: taskData.desc },
             userRole: selectedRole
           })
         });
+        if(!feedbackResponse.ok) throw Error("Bewertung nicht gespeichert");
       } catch {
-        // Feedback-Fehler ignorieren
+        setFeedbackError("Aufgabe erstellt; Bewertung konnte nicht gespeichert werden.");
       }
     }
 
     setTaskModalOpen(false);
     setTaskModalData(null);
-  }, [selectedRole, analysisData?.analysisId, taskModalData?.suggestionId]);
+  }, [selectedRole, analysisData?.analysisId, taskModalData, feedbackScope, handleDismissSuggestion]);
 
   // API gibt die Rollen-Daten direkt zurück (nicht in einem roles-Objekt)
   const currentRoleData = useMemo(() => {
@@ -1076,6 +1160,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                     <h4 className="text-sm font-semibold text-gray-700 mb-3">
                       Handlungsvorschläge für {selectedRole}
                     </h4>
+                    {feedbackError && <p role="alert" className="text-sm text-red-700 mb-2">{feedbackError}</p>}
                     {currentRoleData.suggestions
                       .filter((sug) => !dismissedSuggestions.includes(sug.id))
                       .map((sug) => (
@@ -1112,7 +1197,7 @@ export default function SituationAnalysisPanel({ currentRole = "LTSTB", enabled 
                 )}
 
                 {/* Fragen-Sektion */}
-                <QuestionSection key={JSON.stringify([conversationScope, currentRole, selectedRole])} role={selectedRole} analysisInProgress={analysisInProgress} />
+                <QuestionSection key={JSON.stringify([conversationScope, currentRole, selectedRole])} role={selectedRole} conversationScope={conversationScope} analysisInProgress={analysisInProgress} />
               </div>
             </div>
         </div>

@@ -1,3 +1,5 @@
+import {createHash} from "node:crypto";
+import { inAiBbox, validAiBbox } from "../aiGeographicScope.mjs";
 import { checkRegionalRefresh, isRegionalRefreshCancelled } from "../../utils/regionalRefreshCancellation.mjs";
 /**
  * Pegel-Dienst: lädt die aktuellen Pegelstände aus der/den aktiven Quelle(n) (sources/: Land Kärnten,
@@ -237,6 +239,11 @@ async function loadCache() {
   } catch { /* noch kein Cache */ }
 }
 
+function catchmentKey(gauges,grid,enabled){
+  return createHash("sha256").update(JSON.stringify([gauges.map(g=>[g.id,g.lon,g.lat]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))),
+    grid?.points||[],grid?.spacingKm||0,enabled])).digest("hex");
+}
+
 async function save(cfg) {
   try {
     await fs.mkdir(dir, { recursive: true });
@@ -304,8 +311,7 @@ async function refresh(cfg) {
   try {
     const grid = await safeGrid();
     const pts0 = grid?.points || [];
-    const key = JSON.stringify([state.gauges.map((g) => [g.id, g.lon, g.lat]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
-      pts0.length, grid?.spacingKm || 0, pts0[0] || null, pts0.at(-1) || null, cfg.catchment.enabled]);
+    const key = catchmentKey(state.gauges,grid,cfg.catchment.enabled);
     if (cfg.catchment.enabled && (key !== state.catchKey || Date.now() - state.catchAt > CATCHMENT_REFRESH_MS)) {
       const pts = pts0.map(([lon, lat]) => ({ lon, lat }));
       state.catchments = Object.fromEntries(await gaugeCatchments(state.gauges, pts));
@@ -430,6 +436,24 @@ export async function getPegelRaw(name) {
   const src = cfg.sources[n];
   if (!src) throw new Error(`Quelle "${n}" ist nicht definiert`);
   return rawSource(n, src, { http: cfg.http, classes: cfg.classes });
+}
+
+export async function getScopedPegelSummary(bbox) {
+  const cfg=await getPegelConfig();
+  if (!validAiBbox(bbox) || !cfg.enabled || !cfg.ai.enabled) return null;
+  // Catchment precipitation can contain cells outside the AI area. Recompute
+  // with the same raster indices, preserving the original grid alignment.
+  const grid=await safeGrid();
+  const gauges=state.gauges.filter(g=>cfg.source.includes(g.source)&&inAiBbox(g,bbox));
+  const validCatchments=cfg.catchment.enabled && state.catchKey===catchmentKey(state.gauges,grid,true);
+  const catchments=Object.fromEntries(gauges.flatMap(g=>{
+    const c=state.catchments[g.id];
+    if (!c || !grid || !validCatchments) return [];
+    return [[g.id,{...c,indices:(c.indices||[]).filter(i=>{const p=grid.points[i];return p&&inAiBbox({lon:p[0],lat:p[1]},bbox);})}]];
+  }));
+  // Global provider errors may contain totals outside the analysis area.
+  const error=state.error?"Pegelabruf fehlgeschlagen oder Daten unvollständig":null;
+  return {...buildPegelSummary({...state,gauges,catchments,error},cfg,grid),ai:cfg.ai};
 }
 
 export async function getPegelSummary() { const cfg=await getPegelConfig(); return buildPegelSummary(cfg.enabled?{...state,gauges:state.gauges.filter(g=>cfg.source.includes(g.source))}:emptyState(),cfg,await safeGrid()); }

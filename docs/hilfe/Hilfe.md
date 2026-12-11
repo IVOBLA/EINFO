@@ -62,7 +62,7 @@ alle Informationen, können aber nichts ändern.
 | Abschnitt | Zeigt nur die Einsätze eines Abschnitts („Alle anzeigen“ = kein Filter). Ein aktiver Filter ist farbig hinterlegt. |
 | Suche | Durchsucht Titel, Typ, Ort und Notizen aller Einsatzkarten und die freien Einheiten. Nicht passende Karten werden ausgeblendet. |
 | Glocke (neue Meldungen) | Anzahl der ungelesenen Protokolleinträge für Ihre Rolle. Klick öffnet die Meldestelle, gefiltert auf Ihre Rolle. |
-| Wetterwarnungen | Symbol mit Anzahl der Wetterwarnungen im Gebiet, Farbe nach der höchsten Stufe (gelb, orange, rot). Siehe Kapitel Wetter. |
+| Wetterwarnungen | Symbol mit Anzahl ungelesener Wetterwarnungen im Gebiet, Farbe nach der höchsten ungelesenen Stufe (gelb, orange, rot). Siehe Kapitel Wetter. |
 | PDF | Öffnet die aktuelle Einsatzübersicht als PDF in einem neuen Fenster. |
 | Import | Löst sofort einen Import aus, ohne auf den nächsten automatischen Abgleich zu warten. |
 | Lagekarte | Öffnet die Lagekarte in einem neuen Tab (siehe Kapitel Lagekarte). |
@@ -265,12 +265,11 @@ Bei einem über Gemeinden definierten Wettergebiet zeigt das Wetterraster nur Ra
 
 ### Wetterwarnungen im Stab
 
-Das Wettersymbol im Kopfbereich (auch am Aufgabenboard) zeigt die Anzahl der Wetterwarnungen im Gebiet. Die Farbe
-richtet sich nach der höchsten Stufe: gelb, orange, rot.
+Das Wettersymbol **Wetter** im Kopfbereich (auch am Aufgabenboard) zeigt die Anzahl der ungelesenen Wetterwarnungen im Gebiet. Die Farbe richtet sich nach der höchsten ungelesenen Stufe: gelb, orange, rot.
 
-* Kommt eine **neue oder höhere Warnung** dazu, blinkt das Symbol und es kommt **einmal ein Ton**.
+* Kommt eine **neue oder inhaltlich geänderte Warnung** dazu, blinkt das Symbol und es kommt **einmal ein Ton**.
 * Ein Klick öffnet die Liste mit Warnart, Stufe, Zeitraum, betroffenen Gemeinden, Text und Empfehlungen. Damit gilt
-  die Warnung als gesehen – das Blinken hört auf.
+  die Warnung als gelesen – Blinken, Hervorhebung und ungelesener Zähler werden zurückgesetzt. Gelesene Warnungen bleiben über **Wetter** mit ihren Warnfarben sichtbar. Der Benutzerstatus bleibt nach Neuladen erhalten und wird zwischen Fenstern synchronisiert. Unveränderte Abrufe lösen keinen neuen Ton aus.
 * Kommende (noch nicht begonnene) Warnungen sind als „kommend“ gekennzeichnet.
 
 Ab welcher Stufe gewarnt wird und ob ein Ton kommt, stellt der Administrator ein.

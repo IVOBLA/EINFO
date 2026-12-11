@@ -1,15 +1,14 @@
 // client/src/components/WeatherAlertIndicator.jsx
 // Wetterwarnungen (GeoSphere Austria) als Hinweis im Stab: Symbol mit Anzahl in der Kopfzeile,
 // Farbe nach höchster Stufe; bei neuer oder höherer Warnung blinkt es und es kommt einmal ein Ton.
-// Gesehen = Liste geöffnet; gemerkt je Browser in localStorage (Warnungs-ID -> gesehene Stufe).
+// Gesehen = Liste geöffnet; Zustand und Tonfreigabe sind serverseitig benutzerbezogen gespeichert.
 // Einstellungen (an/aus, Ton, ab welcher Stufe, auch kommende) kommen vom Server (Config-Modul weather → notify).
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { initSound, getSoundContext } from "../sound";
 
 const API = "/api/weather/alerts";
-const LS_SEEN = "esas_wx_alert_seen";
-const LS_SOUNDED = "esas_wx_alert_sounded"; // Warnungs-ID -> Stufe, für die schon ein Ton kam (über Remount/Board-Wechsel hinweg)
+const EVENT_KEY = "esas_wx_alert_changed";
 const COLORS = { 1: "#f5c400", 2: "#ff9100", 3: "#e53935" };
 const LEVEL_CLS = {
   1: "border-yellow-300 bg-yellow-50",
@@ -17,18 +16,6 @@ const LEVEL_CLS = {
   3: "border-red-300 bg-red-50",
 };
 
-function loadSeen() {
-  try { return JSON.parse(localStorage.getItem(LS_SEEN) || "{}") || {}; } catch { return {}; }
-}
-function saveSeen(seen) {
-  try { localStorage.setItem(LS_SEEN, JSON.stringify(seen)); } catch { /* privat */ }
-}
-function loadSounded() {
-  try { return JSON.parse(localStorage.getItem(LS_SOUNDED) || "{}") || {}; } catch { return {}; }
-}
-function saveSounded(map) {
-  try { localStorage.setItem(LS_SOUNDED, JSON.stringify(map)); } catch { /* privat */ }
-}
 const fmt = (iso) => {
   if (!iso) return "–";
   try { return new Date(iso).toLocaleString("de-AT", { weekday: "short", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); }
@@ -65,7 +52,8 @@ function warnTone(level = 1) {
 
 export default function WeatherAlertIndicator({ className = "" }) {
   const [data, setData] = useState(null);
-  const [seen, setSeen] = useState(loadSeen);
+  const requestId = useRef(0);
+  const claiming = useRef(false);
   const [open, setOpen] = useState(false);
   const [unlockTick, setUnlockTick] = useState(0);
   const boxRef = useRef(null);
@@ -75,10 +63,12 @@ export default function WeatherAlertIndicator({ className = "" }) {
   useEffect(() => { initSound(); }, []); // Freischaltung an die erste Benutzergeste hängen (auch im Aufgabenboard)
 
   const load = useCallback(async () => {
+    const id=++requestId.current;
     try {
       const r = await fetch(API, { credentials: "include", cache: "no-store" });
       if (!r.ok) return;
-      setData(await r.json());
+      const next=await r.json();
+      if(id===requestId.current) setData(next);
     } catch { /* offline: alten Stand behalten */ }
   }, []);
 
@@ -91,12 +81,24 @@ export default function WeatherAlertIndicator({ className = "" }) {
     return () => { clearInterval(t); document.removeEventListener("visibilitychange", onVis); };
   }, [load, data?.pollSeconds]);
 
-  // Gesehen-Stand in anderen Tabs übernehmen
+  // Other windows reload the authoritative user-specific state.
   useEffect(() => {
-    const onStorage = (e) => { if (e.key === LS_SEEN) setSeen(loadSeen()); };
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+    const onStorage = e => { if(e.key===EVENT_KEY) load(); };
+    window.addEventListener("storage",onStorage);
+    window.addEventListener(EVENT_KEY,load);
+    return () => {window.removeEventListener("storage",onStorage);window.removeEventListener(EVENT_KEY,load);};
+  }, [load]);
+
+  const publishChange = () => {
+    try {localStorage.setItem(EVENT_KEY, String(Date.now())+Math.random());} catch {/* private mode */}
+    window.dispatchEvent(new Event(EVENT_KEY));
+  };
+  const submit = async (action,revisions) => {
+    ++requestId.current; // pending GET must not replace a successful acknowledgement
+    const response=await fetch(API+"/"+action,{method:"POST",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({revisions})});
+    if(!response.ok) throw Error("Wetterwarnungsstatus nicht verfügbar");
+    return (await response.json()).revisions || [];
+  };
 
   // Liste schließen bei Klick außerhalb
   useEffect(() => {
@@ -110,21 +112,30 @@ export default function WeatherAlertIndicator({ className = "" }) {
   }, [open]);
 
   const warnings = data?.enabled ? data.warnings || [] : [];
-  const unseen = warnings.filter((w) => (seen[w.key] || 0) < (w.level || 1));
-  const maxLevel = warnings.reduce((m, w) => Math.max(m, w.level || 0), 0);
+  const unseen = warnings.filter(w=>!w.read);
+  const maxLevel = unseen.reduce((m,w)=>Math.max(m,w.level||0),0);
 
-  // Ton nur, wenn eine ungesehene Warnung NEU ist oder HÖHER als beim letzten Ton – je Warnung gemerkt,
-  // damit weder das Wegfallen einer anderen Warnung noch ein Board-Wechsel (Remount) erneut tönt
+  // The DB arbitrates between tabs/windows. Claim only after audio is unlocked.
   useEffect(() => {
-    if (!data?.enabled || !unseen.length) return;
-    const sounded = loadSounded();
-    const fresh = unseen.filter((w) => (sounded[w.key] || 0) < (w.level || 1));
-    if (!fresh.length) return;
-    // erst als „getönt“ merken, wenn der Ton wirklich gespielt wurde (sonst nach der Freischaltung nachholen)
-    if (data.sound && !warnTone(Math.max(...fresh.map((w) => w.level || 1)))) return;
-    for (const w of fresh) sounded[w.key] = w.level || 1;
-    saveSounded(sounded);
-  }, [data, unseen, unlockTick]);
+    if (!data?.enabled || !data.sound || claiming.current) return;
+    const fresh=warnings.filter(w=>!w.read&&!w.sounded);
+    if(!fresh.length) return;
+    if(getSoundContext()?.state!=="running"){
+      window.dispatchEvent(new CustomEvent("sound:needsUnlock"));
+      return;
+    }
+    claiming.current=true;
+    (async()=>{
+      try{
+        const granted=new Set(await submit("sound",fresh.map(w=>w.revision)));
+        const play=fresh.filter(w=>granted.has(w.revision));
+        if(play.length) warnTone(Math.max(...play.map(w=>w.level||1)));
+        setData(current=>current?{...current,warnings:current.warnings.map(w=>granted.has(w.revision)?{...w,sounded:true}:w)}:current);
+        publishChange();
+      }catch{/* retry on next poll */}
+      finally{claiming.current=false;}
+    })();
+  }, [data, unlockTick]);
 
   // AudioContext bei der nächsten Bedienung freischalten (resume) und einen ausstehenden Ton nachholen.
   // Nötig, weil sound.js "freigeschaltet" aus localStorage übernimmt, der Kontext je Seitenaufruf aber erst
@@ -146,17 +157,6 @@ export default function WeatherAlertIndicator({ className = "" }) {
     };
   }, []);
 
-  // Abgelaufene Warnungen aus dem Gesehen-Stand entfernen
-  useEffect(() => {
-    if (!data?.enabled) return;
-    const keys = new Set((data.warnings || []).map((w) => w.key));
-    const next = Object.fromEntries(Object.entries(seen).filter(([k]) => keys.has(k)));
-    if (Object.keys(next).length !== Object.keys(seen).length) { setSeen(next); saveSeen(next); }
-    const sounded = loadSounded();
-    const keep = Object.fromEntries(Object.entries(sounded).filter(([k]) => keys.has(k)));
-    if (Object.keys(keep).length !== Object.keys(sounded).length) saveSounded(keep);
-  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
-
   // Position der Liste am Knopf ausrichten (fest, unabhängig von Scroll-/Stapel-Kontexten der Boards)
   useLayoutEffect(() => {
     if (!open) return undefined;
@@ -172,10 +172,14 @@ export default function WeatherAlertIndicator({ className = "" }) {
 
   if (!data?.enabled || !warnings.length) return null;
 
-  const markSeen = () => {
-    const next = { ...seen };
-    for (const w of warnings) next[w.key] = Math.max(next[w.key] || 0, w.level || 1);
-    setSeen(next); saveSeen(next);
+  const markSeen = async () => {
+    const revisions=unseen.map(w=>w.revision);
+    if(!revisions.length) return;
+    try{
+      await submit("read",revisions);
+      // Reload from DB, including concurrent changes and exact revision checks.
+      publishChange();
+    }catch{/* unchanged until the server confirms the read */}
   };
   const toggle = () => {
     const willOpen = !open;
@@ -189,13 +193,13 @@ export default function WeatherAlertIndicator({ className = "" }) {
         type="button"
         onClick={toggle}
         className={`header-btn inline-flex items-center gap-1 ${unseen.length ? "animate-pulse" : ""}`}
-        style={{ borderColor: COLORS[maxLevel], boxShadow: unseen.length ? `0 0 0 2px ${COLORS[maxLevel]}` : undefined }}
-        title={`${warnings.length} Wetterwarnung(en) – höchste Stufe ${warnings[0]?.levelName || ""}`}
+        style={unseen.length ? { borderColor: COLORS[maxLevel], boxShadow: `0 0 0 2px ${COLORS[maxLevel]}` } : undefined}
+        title={`${unseen.length} ungelesene von ${warnings.length} Wetterwarnung(en)`}
         aria-label="Wetterwarnungen"
       >
-        <span aria-hidden style={{ color: COLORS[maxLevel] }}>⚠</span>
+        <span aria-hidden style={unseen.length?{ color: COLORS[maxLevel] }:undefined}>⚠</span>
         <span>Wetter</span>
-        <span className="rounded-full px-1.5 text-xs font-bold text-white" style={{ backgroundColor: COLORS[maxLevel] }}>{warnings.length}</span>
+        {unseen.length>0 && <span className="rounded-full px-1.5 text-xs font-bold text-white" style={{ backgroundColor: COLORS[maxLevel] }}>{unseen.length}</span>}
       </button>
       {open && pos && createPortal(
         <div ref={popRef} style={{ position: "fixed", top: pos.top, right: pos.right, zIndex: 10000 }}

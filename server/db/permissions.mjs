@@ -11,6 +11,9 @@ function identifier(value) {
 
 const grants = {
   core: [
+    ["SELECT, INSERT, UPDATE", "ai_memory.knowledge, ai_memory.feedback"],
+    ["SELECT, INSERT", "ai_memory.history, ai_memory.conversations"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.weather_warning_receipts"],
     ["SELECT, INSERT", "public.mailbox_deletion_audit"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.mailbox_state, public.mailbox_messages, public.mailbox_receipts, public.mailbox_attachments, public.mail_inbox_messages, public.mail_inbox_payloads, public.mail_filed_payloads"],
     ["SELECT, INSERT, UPDATE", "public.einfo_etb, public.einfo_etb_candidates"],
@@ -75,10 +78,20 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
       public.contact_channels_id_seq, public.contact_field_options_id_seq, public.users_id_seq TO ${target}`);
   }
   if (chatbot && role === "config") {
-    await client.query(`GRANT SELECT ON TABLE public.einfo_chatbot_config, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_experimental_scenarios, public.chatbot_prompt_templates,public.chatbot_llm_tasks, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy, public.chatbot_unit_templates,public.chatbot_behavior_config TO ${target}`);
+    await client.query(`REVOKE ALL ON TABLE public.einfo_chatbot_config FROM ${target};
+      GRANT SELECT ON TABLE public.chatbot_geo_keywords, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_experimental_scenarios, public.chatbot_prompt_templates,public.chatbot_llm_tasks, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy, public.chatbot_unit_templates,public.chatbot_behavior_config TO ${target}`);
     return;
   }
-  if(role==="core")await client.query(`GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
+  if (role==="geo" && chatbot) {
+    await client.query(`REVOKE INSERT, UPDATE, DELETE ON TABLE einfo_local.web_places FROM ${target};
+      REVOKE USAGE ON SEQUENCE einfo_local.web_places_id_seq FROM ${target};
+      GRANT SELECT ON TABLE einfo_local.web_places, einfo_local.ai_knowledge TO ${target};
+      GRANT EXECUTE ON FUNCTION einfo_local.confirm_web_place(text,text,text,text,text,text,text,double precision,double precision,text,text,text,text) TO ${target}`);
+    return;
+  }
+  if(role==="geo")await client.query(`GRANT SELECT ON einfo_local.ai_knowledge, einfo_local.ai_knowledge_receipts TO ${target}; GRANT EXECUTE ON FUNCTION einfo_local.write_ai_knowledge(uuid,text,uuid,text,text,jsonb,integer) TO ${target}`);
+  if(role==="core")await client.query(`GRANT USAGE ON SCHEMA ai_memory TO ${target};
+    GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
     public.reset_archived_operational_workspace(text,uuid,text,text,text,uuid,text,text,text,text,bigint,jsonb,text,uuid),
     public.purge_operational_board(text,uuid) TO ${target}`);
   for (const [privileges, tables] of grants[role]) {
@@ -100,7 +113,7 @@ export async function grantBackupPrivileges(client,{role,user}){
   if(check?.database!==databaseName(role)||check.safe!==true)throw new Error("Backup-Rolle unzulässig");
   await client.query(`GRANT CONNECT ON DATABASE ${identifier(databaseName(role))} TO ${target};
     ALTER ROLE ${target} IN DATABASE ${identifier(databaseName(role))} SET default_transaction_read_only=on`);
-  const schemas=role==="geo"?["public","einfo","einfo_local","einfo_meta"]:["public","einfo_meta"];
+  const schemas=role==="geo"?["public","einfo","einfo_local","einfo_meta"]:role==="core"?["public","einfo_meta","ai_memory"]:["public","einfo_meta"];
   for(const schema of schemas){
     const name=identifier(schema);
     await client.query(`GRANT USAGE ON SCHEMA ${name} TO ${target};

@@ -402,6 +402,53 @@ const P = {
     sicherheit: "Keine.",
     sicherheit: "Sehr kurze Intervalle erhöhen die Serverlast und können andere Dienste (Whisper, KI-Analyse) verlangsamen.",
   },
+  "ai-geo-memory": {
+    title:"Geografisches KI-Gedächtnis",zweck:"Bestätigte lokale Ortsinformationen verwalten.",
+    funktion:"Informationen, Adressen und WGS84-Koordinaten in lokalen Geo-Tabellen speichern, korrigieren, verifizieren und vergessen; amtliche Daten bleiben unverändert.",
+    voraussetzungen:"Administratorrechte, entsperrter Master, erreichbare Geo-Datenbank und gültige Koordinaten.",
+    einrichtung:"Thema, bestätigte Information, Adresse und Koordinaten eingeben; bei Bedarf Gültigkeit und fachliche Verifizierung setzen.",
+    auswirkungen:"Passende Informationen werden räumlich eingeschränkt für KI-Lageanalysen verwendet; die Änderungshistorie bleibt erhalten.",
+    betrieb:"Die dauerhaften Daten bleiben bei Initialsetup erhalten und sind Teil der manuellen vollständigen Geo-Sicherung.",
+    empfehlungen:"Koordinaten vor dem Speichern prüfen und keine unbestätigten Vermutungen als Fakten eintragen.",
+    fehler:"Bei widersprüchlichem Thema oder ungültiger Position den vorhandenen Eintrag auswählen und korrigieren.",
+    sicherheit:"Nur freigegebene, kontrollierte Datenbankfunktionen verändern lokale Geo-Einträge; amtliche Tabellen werden nicht verändert."
+  },
+  "ai-feedback": {
+    title: "Lernen aus Rückmeldungen",
+    zweck: "Fachliche Rückmeldungen zu KI-Handlungsvorschlägen speichern und bei ähnlichen Einsätzen berücksichtigen.",
+    funktion: "Positive und negative Bewertungen sowie Korrekturen werden dauerhaft gespeichert. Optionales Lernen berücksichtigt nur passende Einsatztypen, Rollen und Erfahrungen der letzten 180 Tage.",
+    voraussetzungen: "Administratorrechte, entsperrter Master und eine funktionierende KI-Lageanalyse. Für Lernen aus früheren Einsätzen muss der Einsatztyp gefüllt sein.",
+    einrichtung: "Automatisches Lernen nach Bedarf aktivieren und in der Kopfleiste speichern. Bewertungen nach Titel oder Stabsrolle filtern und ungeeignete Einträge entfernen.",
+    auswirkungen: "Die KI erhält Erfahrungsbeispiele, keine bestätigten Tatsachen. Wiederholt ungeeignete Vorschläge werden nur bei vergleichbaren Einsatztypen als negative Erfahrung berücksichtigt.",
+    betrieb: "Aktuelle Bewertungen bleiben unabhängig vom Lernschalter gespeichert. Initialsetup erhält Erfahrungen für zukünftige Einsätze; veraltete Einträge werden nicht mehr als Lernbeispiele genutzt.",
+    empfehlungen: "Negative Bewertungen möglichst begründen, hilfreiche Vorschläge bei Bedarf fachlich korrigieren.",
+    fehler: "Wenn kein Lernkontext vorhanden ist, Einsatztyp, Lernschalter und vorhandene Bewertungen prüfen.",
+    sicherheit: "Fachliche Sicherheitsregeln und SOPs haben immer Vorrang. Positive Bewertungen machen KI-generierte Inhalte nicht zu verifizierten Fakten."
+  },
+  "ai-memory": {
+    title: "KI-Gedächtnis",
+    zweck: "Dauerhaftes, menschlich bestätigtes Wissen verwalten, ohne das Sprachmodell neu zu trainieren.",
+    funktion: "Einträge je Benutzer, Rolle, Einsatz oder systemweit suchen, anlegen, korrigieren, verifizieren und vergessen. Der Gültigkeitsbereich bestimmt die Sichtbarkeit in den KI-Kontexten.",
+    voraussetzungen: "Administratorrechte und entsperrter Master; für einsatzbezogene Änderungen ein gültiger Arbeitsbereich.",
+    einrichtung: "Thema, Information und Bereich wählen; optional ein Ablaufdatum setzen. Fachlich bereits geprüfte Informationen bei Bedarf nachträglich verifizieren.",
+    auswirkungen: "Änderungen werden sofort in der Core-Datenbank gespeichert. Abgelaufenes oder vergessenes Wissen wird nicht mehr verwendet; die Änderungshistorie bleibt erhalten.",
+    betrieb: "Dauerhafte Einträge überstehen Initialsetup und Datenbanksicherung. Einsatzwissen wird mit dem operativen Audit archiviert.",
+    empfehlungen: "Konkrete, überprüfbare Aussagen und eindeutige Themen verwenden. Unsichere Angaben nicht verifizieren.",
+    fehler: "Bei widersprüchlichem Inhalt zu einem bestehenden Thema den vorhandenen Eintrag gezielt korrigieren.",
+    sicherheit: "Nur berechtigte Nutzer und Rollen erhalten passende Informationen; private Einträge gelangen nicht in die rollenübergreifende Lageanalyse."
+  },
+  "ai-actions": {
+    title: "KI-Aktionen",
+    zweck: "Freigabe bestätigungspflichtiger Änderungen aus dem KI-Chat.",
+    funktion: "Ein globaler Schalter und eine Matrix pro Rolle erlauben ausgewählte Aktionen. Ohne Freigabe und bestehende Bearbeitungsrechte bleiben Datenänderungen gesperrt.",
+    voraussetzungen: "Entsperrter Master und Administratorrechte. Der Chatbot muss für die Planung erreichbar sein.",
+    einrichtung: "Globale Freigabe und gewünschte Aktionen je Rolle auswählen und speichern. Der Benutzer sieht vor jeder Änderung eine Vorschau und muss diese ausdrücklich bestätigen.",
+    auswirkungen: "Bestätigte Änderungen verwenden dieselben operativen Services und Historien wie manuelle Änderungen. Eine erneute Bestätigung führt nicht zu einer zweiten Änderung.",
+    betrieb: "Vorschläge sind zehn Minuten gültig. Entzogene Rechte, ein gewechselter Arbeitsbereich oder geänderte Zieldaten verhindern die Ausführung.",
+    empfehlungen: "Nur die tatsächlich benötigten Aktionen freigeben. Änderungen aufmerksam prüfen.",
+    fehler: "Bei abgelaufenem oder veraltetem Vorschlag eine neue Planung anfordern; bei fehlender Freigabe die Rolle und den Master-Lock kontrollieren.",
+    sicherheit: "Keine freie SQL-Ausführung, keine Erhöhung bestehender Rechte. Auch doppelte Bestätigung führt nur zu einer Änderung."
+  },
   analysis: {
     title: "KI-Analyse",
     zweck: "Steuert die automatische KI-Lageanalyse aus Meldungen, Board und Wetter.",

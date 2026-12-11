@@ -5,6 +5,7 @@ import path from "node:path";
 import fs from "node:fs/promises";
 import os from "node:os";
 import {fileURLToPath} from "node:url";
+import {DATABASE_SCHEMA_VERSIONS} from "../db/registry.mjs";
 
 const script=fileURLToPath(new URL("../../feldkirchen-adressen/postgis_pipeline/02_init_db.sh",import.meta.url));
 test("Geo import only proceeds with dedicated identity verification", async () => {
@@ -30,6 +31,9 @@ test("Geo import only proceeds with dedicated identity verification", async () =
     const sql=await fs.readFile(trace,"utf8");
     assert.match(sql,/-d einfo_geo/);
     assert.match(sql,/logical_role='geo'/);
+    assert.ok(sql.includes("schema_version="+DATABASE_SCHEMA_VERSIONS.geo));
+    const direct=await fs.readFile(new URL("../../feldkirchen-adressen/postgis_pipeline/geo_target.sql",import.meta.url),"utf8");
+    assert.ok(direct.includes("schema_version="+DATABASE_SCHEMA_VERSIONS.geo));
     assert.match(sql,/installation_id=:'expected'::uuid/);
     assert.doesNotMatch(sql,/secret-test|CREATE|DROP|ALTER/);
   }finally{await fs.rm(tmp,{force:true,recursive:true});}

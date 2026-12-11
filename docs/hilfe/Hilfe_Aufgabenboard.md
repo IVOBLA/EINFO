@@ -65,9 +65,7 @@ Meldungen, die Ihre eigene Rolle angelegt hat, zählen nicht als ungelesen.
 
 ### Wetterwarnungen
 
-Das Wettersymbol zeigt die Anzahl der Wetterwarnungen im Gebiet; die Farbe richtet sich nach der höchsten Stufe
-(gelb, orange, rot). Bei einer neuen oder höheren Warnung blinkt es und es kommt einmal ein Ton. Ein Klick öffnet die
-Liste mit Warnart, Stufe, Zeitraum, Gemeinden, Text und Empfehlungen; damit gilt die Warnung als gesehen.
+Das Wettersymbol **Wetter** zeigt die Anzahl ungelesener Wetterwarnungen im Gebiet; die Farbe richtet sich nach der höchsten ungelesenen Stufe (gelb, orange, rot). Neue oder inhaltlich geänderte Warnungen blinken und lösen einmal einen Ton aus. Ein Klick öffnet die Liste mit Warnart, Stufe, Zeitraum, Gemeinden, Text und Empfehlungen und bestätigt die angezeigten Warnungen als gelesen. Hervorhebung und Zähler verschwinden; über **Wetter** bleibt die Liste mit den Warnfarben erreichbar. Lesestatus und Tonfreigabe gelten je angemeldetem Benutzer, auch nach Neuladen und in anderen Fenstern.
 
 ### Töne
 
@@ -196,10 +194,26 @@ den Bereich. Angezeigt werden Name, Größe und Zeitpunkt; jede Datei lässt sic
 
 ## KI-Situationsanalyse
 
+### Änderung über den KI-Chat vorbereiten
+
+Ist die Funktion durch den Administrator für die eigene Stabsrolle freigegeben, erscheint neben „Fragen“ die Schaltfläche **„Änderung vorbereiten“**. Eine konkrete Anweisung eingeben, z. B. „Lege eine Aufgabe zur Erkundung an“. Die KI darf nur freigegebene Aktionen vorschlagen: Einsatzstellen, Abschnitte und Bereiche anlegen oder bearbeiten, Einsatzstatus ändern, Fahrzeuge oder Feuerwehren zuordnen sowie Aufgaben anlegen, bearbeiten oder ihren Status ändern. Mit zusätzlicher Meldestellen- bzw. Protokollfreigabe können Meldungen und bei aktivem Stab Einsatztagebuch-Einträge angelegt werden. Geschäftszahlen werden vom vorhandenen Service vergeben; bei Meldungen angelegte Folgeaufgaben werden in der Vorschau angezeigt.
+
+Die Vorschau enthält das betroffene Ziel und die geplanten Werte. Erst nach Klick auf „Bestätigen“ wird die Änderung mit den vorhandenen Benutzerrechten durchgeführt. „Verwerfen“ ändert keine operativen Daten. Ein Vorschlag gilt zehn Minuten. Bei geänderten Zieldaten, einem gewechselten Arbeitsbereich, fehlenden Rechten oder gesperrtem Master muss neu geplant bzw. die Ursache behoben werden. Im Normalbetrieb und bei aktivem Stab ist die Funktion bei Freigabe verfügbar, nach Stabsende nicht. Es werden keine freien SQL-Abfragen ausgeführt.
+
+### Dauerhaftes KI-Gedächtnis
+
+Bei entsprechender Rollenfreigabe kann „Änderung vorbereiten“ auch ausdrücklich mitgeteilte Informationen merken, gezielt korrigieren oder vergessen. Zum Beispiel „Merke dir, dass meine Stabsfunktion kompakte Berichte benötigt“ (Gültigkeitsbereich Stabsfunktion) oder „Merke dir für diesen Einsatz, dass die Zufahrt gesperrt ist“ (Einsatzwissen). Der Vorschlag zeigt Thema, Inhalt und Bereich. Erst „Bestätigen“ speichert die Information. In einem neuen Chat kann nach gespeichertem Wissen gefragt werden. Abgeschlossene Fragen und Antworten werden dem angemeldeten Benutzer, seiner Stabsfunktion und dem aktuellen Einsatz zugeordnet und beim Initialsetup archiviert. „Neuer Chat“ beginnt einen neuen Gesprächskontext und übernimmt nicht den bisherigen Gesprächsverlauf. Ein Archivierungsfehler wird an der Antwort angezeigt.
+
+Persönliche Einträge sind nur für den jeweiligen Benutzer abrufbar; rollenbezogene Einträge für die eigene Stabsfunktion. Systemweite Änderungen sind Administratoren vorbehalten. In der gemeinsamen Lageübersicht wird nur Einsatz-, System- und räumlich passendes Ortswissen verwendet. Relevantes Rollenwissen wird separat für Handlungsvorschläge dieser Stabsfunktion ausgewertet, niemals für andere Rollen. Persönliche Informationen werden ausschließlich für eigene Fragen bereitgestellt. Benutzerangaben gelten nicht automatisch als fachlich verifiziert. Abgelaufenes oder vergessenes Wissen wird nicht erneut verwendet. Einsatzwissen wird beim Initialsetup archiviert, dauerhaftes Wissen bleibt erhalten. Standortdaten können bei gesonderter Rollenfreigabe als geografisches Wissen erfasst, korrigiert oder vergessen werden. Die vorgeschlagenen Koordinaten und die Adresse müssen vor Bestätigung geprüft werden; bei nicht eindeutig ermittelbarer Position die Koordinaten in der Anweisung angeben. Geografisches Wissen bleibt beim Initialsetup erhalten und wird nur innerhalb des KI-Analysebereichs für automatische Analysen verwendet.
+
 **Hinweis:** KI-Lageanalyse und Handlungsvorschläge sind noch nicht für den operativen Einsatzbetrieb freigegeben.
 
 Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analyse**. Das Panel liefert eine
-Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse fließen auch Wetter- und Pegeldaten ein.
+Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse fließen Wetter- und Pegeldaten ausschließlich aus der gültigen Einsatz-BBox ein. Ist keine gültige Einsatz-BBox vorhanden, gilt der Wetterbereich des Adminpanels für beide Datenarten. Fehlen beide, werden keine Wetter- oder Pegelwerte verwendet. Fehlende Messwerte sind keine Entwarnung; nach einem Bereichswechsel wird die KI-Analyse neu erstellt.
+
+### Rückmeldungen und Lernen
+
+„Hilfreich“ und „Nicht hilfreich“ speichern Ihre Bewertung dauerhaft. Eine Begründung und fachlich korrigierte Inhalte helfen bei der späteren Auswahl von Vorschlägen. Erst wenn die Aufgabe tatsächlich erstellt wurde, wird die Übernahme positiv bewertet. Fehlschläge werden angezeigt. Ist automatisches Lernen aktiviert, werden vergleichbare Erfahrungen aus vergangenen Einsätzen berücksichtigt; die aktuelle Lage und fachliche Sicherheitsregeln haben immer Vorrang.
 
 ### Lageübersicht
 
