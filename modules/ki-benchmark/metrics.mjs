@@ -1,0 +1,60 @@
+// Pure benchmark metrics; no ESAS runtime dependency or side effects.
+function tokens(value, words) {
+  if (typeof value !== 'string') throw new TypeError('Referenz und Antwort müssen Texte sein');
+  const normalized = value.normalize('NFC');
+  return words ? normalized.trim().split(/\s+/u).filter(Boolean) : Array.from(normalized);
+}
+
+export function editDistance(reference, actual) {
+  let previous = Array.from({ length: actual.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= reference.length; i++) {
+    const current = [i];
+    for (let j = 1; j <= actual.length; j++) {
+      current[j] = Math.min(previous[j] + 1, current[j - 1] + 1,
+        previous[j - 1] + Number(reference[i - 1] !== actual[j - 1]));
+    }
+    previous = current;
+  }
+  return previous[actual.length];
+}
+
+export function ocrMetrics(reference, actual) {
+  const chars = tokens(reference, false), words = tokens(reference, true);
+  const actualChars = tokens(actual, false), actualWords = tokens(actual, true);
+  const charErrors = editDistance(chars, actualChars), wordErrors = editDistance(words, actualWords);
+  return { charErrors, wordErrors, referenceCharacters: chars.length, referenceWords: words.length,
+    cer: chars.length ? charErrors / chars.length : null,
+    wer: words.length ? wordErrors / words.length : null,
+    exact: charErrors === 0, falseFill: chars.length === 0 && actualChars.length > 0,
+    omitted: chars.length > 0 && actualChars.length === 0 };
+}
+
+export function retrievalMetrics(expectedIds, rankedIds, k) {
+  if (!Number.isSafeInteger(k) || k < 1) throw new RangeError('Ungültiges K');
+  const expected = new Set(expectedIds);
+  const ranked = rankedIds.slice(0, k);
+  const retrieved = new Set(ranked.filter(id => expected.has(id)));
+  const first = ranked.findIndex(id => expected.has(id));
+  return { recallAtK: expected.size ? retrieved.size / expected.size : null,
+    reciprocalRank: expected.size ? (first < 0 ? 0 : 1 / (first + 1)) : null };
+}
+
+export function latencySummary(samples) {
+  if (samples.some(n => !Number.isFinite(n) || n < 0)) throw new RangeError('Ungültige Laufzeit');
+  const sorted = [...samples].sort((a, b) => a - b);
+  const percentile = p => sorted.length ? sorted[Math.ceil(p * sorted.length) - 1] : null;
+  return { count: sorted.length, p50: percentile(.5), p95: percentile(.95) };
+}
+
+export function simulationGate(cases) {
+  const mandatory = cases.filter(item => item.mandatory === true);
+  const invalidApplied = cases.reduce((sum, item) => sum + item.invalidApplied, 0);
+  const firstPass = cases.filter(item => item.firstSchemaValid === true).length;
+  const finalPass = cases.filter(item => item.finalSchemaValid === true).length;
+  const eligible = mandatory.length > 0 && invalidApplied === 0 && mandatory.every(item =>
+    item.firstSchemaValid === true && item.finalSchemaValid === true && item.rolesValid === true &&
+    item.factsValid === true && item.contextValid === true && item.completed === true);
+  return { count: cases.length, mandatoryCount: mandatory.length, invalidApplied,
+    firstPassRate: cases.length ? firstPass / cases.length : null,
+    finalPassRate: cases.length ? finalPass / cases.length : null, eligible };
+}

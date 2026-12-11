@@ -478,3 +478,5 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Gleichzeitige 20 Warnsignal-Abfragen und 20 Bestätigungen desselben Aktionsvorschlags; genau eine Ausführung bzw. akustische Freigabe.
 - Geografische KI-Pegel-Zusammenfassung ohne globale Messstellenzahlen in Fehlertexten; lokale Ortskandidaten zusätzlich aus der regulären POI-View.
 - Erweiterte technische Berechtigungsmatrix und Sicherungsbeschreibung.
+
+- KI-Modellbenchmark (in Arbeit, 11.12.2026): isolierte, noch nicht installierbare Auswertungsbibliothek für OCR, RAG, Laufzeit und Simulations-Pflichtkriterien. Keine Änderung des ESAS-Laufzeitverhaltens.
