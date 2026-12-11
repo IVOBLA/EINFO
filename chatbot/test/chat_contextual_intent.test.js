@@ -1,6 +1,6 @@
 import {describe, it, expect, vi} from "vitest";
 import {contextualChatQuestions} from "../server/chat_history.js";
-import {detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, IntentTypes} from "../server/rag/query_router.js";
+import {detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, geoListPage, IntentTypes} from "../server/rag/query_router.js";
 import {listPoi} from "../server/geo/postgis_geo.js";
 import {getGeoIndex, geocodeAddress} from "../server/rag/geo_search.js";
 
@@ -153,4 +153,10 @@ describe("Intent und POI-Kategorie bei Folgefragen", () => {
     expect(result.count).toBe(123);
     expect(result.scope).toBe("Bezirk Feldkirchen");
   });
+});
+
+it("uses only the current explicit page and defaults to page one", () => {
+  expect(geoListPage(["Seite 2", "Liste alle Krankenhäuser"])).toBe(2);
+  expect(geoListPage(["Liste Apotheken", "Seite 3"])).toBe(1);
+  expect(geoListPage(["Seite 0"])).toBe(1);
 });
