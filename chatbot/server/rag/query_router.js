@@ -627,7 +627,9 @@ export async function routeQuery(query, context = {}) {
 
   // Municipality-Scope erkennen (für PostGIS-Gemeindegrenzen)
   let municipalityScope = null;
-  if (postgisReady) {
+  const districtName = (context.scopeQuestions || [query]).map(turn => turn.match(/\bbezirk\s+([\p{L}-]+(?:\s+(?:an|am|im|der|den|\p{Lu}[\p{L}-]+))*)/u)?.[1] || turn.match(/\bbezirk\s+([\p{L}-]+)/iu)?.[1]).find(Boolean) || null;
+  if (districtName && intent.type !== IntentTypes.GEO_LIST) throw new Error("Bezirksabfrage für diesen Abfragetyp noch nicht unterstützt.");
+  if (postgisReady && !districtName) {
     const { municipalityName } = detectMunicipalityScope(query);
     if (municipalityName) {
       municipalityScope = await resolveMunicipalityScope(municipalityName);
@@ -689,7 +691,7 @@ export async function routeQuery(query, context = {}) {
   };
 
   // PostGIS-erweiterter Kontext für Handler
-  const pgCtx = { postgisReady, municipalityScope };
+  const pgCtx = { postgisReady, municipalityScope, districtName };
 
   try {
     switch (intent.type) {
@@ -1248,6 +1250,7 @@ async function handleGeoList(query, params, context, bboxFilter, centerPoint, pg
     });
   }
 
+  if (!pgCtx.postgisReady && pgCtx.districtName) throw new Error("Geo-Datenbank für Bezirksabfrage nicht verfügbar");
   // PostGIS: Listenabfrage
   if (pgCtx.postgisReady) {
     const muniName = pgCtx.municipalityScope?.name || null;
@@ -1256,15 +1259,16 @@ async function handleGeoList(query, params, context, bboxFilter, centerPoint, pg
     const { rows, total } = await listPoi({
       categoryNorms: effectiveNorms,
       municipalityName: muniName,
+      districtName: pgCtx.districtName,
       center: { lat: centerPoint.lat, lon: centerPoint.lon },
-      bbox: muniName ? null : (bboxFilter?.applyBbox ? bboxFilter.bbox : null),
+      bbox: (muniName || pgCtx.districtName) ? null : (bboxFilter?.applyBbox ? bboxFilter.bbox : null),
       radiusM: radiusM || null,
       limit: 500,
       includeTotal: true,
       strict: true,
     });
 
-    const scope = muniName
+    const scope = pgCtx.districtName ? `Bezirk ${pgCtx.districtName}` : muniName
       ? `Gemeinde ${muniName}`
       : radiusM
         ? `Radius ${radiusM}m`
