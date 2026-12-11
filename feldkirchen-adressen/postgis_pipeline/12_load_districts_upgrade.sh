@@ -16,7 +16,10 @@ cleanup() {
 trap cleanup EXIT
 pbf="${1:-}"
 geojson="$work/districts.geojson"
-if [[ -z "$pbf" && -s tmp/municipalities_admin8.geojson ]]; then
+has_districts() {
+  jq -e 'any(.features[]; (.properties.admin_level|tostring) == "6" and (.geometry.type == "Polygon" or .geometry.type == "MultiPolygon"))' "$1" >/dev/null
+}
+if [[ -z "$pbf" && -s tmp/municipalities_admin8.geojson ]] && has_districts tmp/municipalities_admin8.geojson; then
   geojson=tmp/municipalities_admin8.geojson
 else
   if [[ -z "$pbf" ]]; then
