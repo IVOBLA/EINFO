@@ -545,7 +545,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
 
       {(proposal||actionMessage)&&<div className="border rounded p-3 mb-2 text-sm" aria-live="polite">
         {actionMessage&&<p>{actionMessage}</p>}
-        {actionClarification&&<div className="mt-2 space-y-1"><p>{AI_ACTION_FIELDS[actionClarification.field]??actionClarification.field} auswählen:</p>{actionClarification.choices.map(choice=><button type="button" key={choice.value} disabled={actionBusy||loading} className="block border rounded px-2 py-1" onClick={()=>{const next=question+"\nPräzisierung ("+actionClarification.field+"): "+choice.label+" ["+choice.value+"]";setQuestion(next);void prepareAction(next);}}>{choice.label}</button>)}</div>}
+        {actionClarification&&<div className="mt-2 space-y-1"><p>{AI_ACTION_FIELDS[actionClarification.field]??actionClarification.field} auswählen:</p>{actionClarification.choices.map(choice=><button type="button" key={choice.value} disabled={actionBusy||loading||analysisInProgress} className="block border rounded px-2 py-1" onClick={()=>{const next=question+"\nPräzisierung ("+actionClarification.field+"): "+choice.label+" ["+choice.value+"]";setQuestion(next);void prepareAction(next);}}>{choice.label}</button>)}</div>}
         {proposal&&<>
           <h5 className="font-semibold">{AI_ACTION_LABELS[proposal.action]??proposal.action}</h5>
           {proposal.before&&<p>Betroffen: {proposal.before.subject??proposal.before.content??proposal.before.title??proposal.parameters.id}</p>}
@@ -592,10 +592,10 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
               <label
                 key={value}
                 className={`flex items-center gap-1 text-xs cursor-pointer ${
-                  questionMode === value ? "text-blue-700 font-semibold" : "text-gray-500"
+                  (value==="auto"?modeSource==="auto":modeSource==="user"&&questionMode===value) ? "text-blue-700 font-semibold" : "text-gray-500"
                 }`}
                 title={
-                  value === "allgemein"
+                  value === "auto" ? "Antwortmodus automatisch erkennen" : value === "allgemein"
                     ? "Kein Geo-/Lage-Kontext, nur allgemeines Wissen"
                     : value === "geo"
                       ? "GEO-Daten (PostGIS/OSM) einbeziehen"
