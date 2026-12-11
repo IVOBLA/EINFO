@@ -1,0 +1,36 @@
+// Local/configured Ollama adapter; never downloads models or changes task configuration.
+import {performance} from "node:perf_hooks";
+export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
+  const root=new URL(baseUrl);
+  if(!["http:","https:"].includes(root.protocol)||root.username||root.password)throw Error("Ungültige Ollama-Adresse");
+  const url=path=>new URL(path,root);
+  async function request(path,body,signal){
+    const timeout=AbortSignal.timeout(timeoutMs);
+    const response=await fetchImpl(url(path),{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:undefined,
+      body:body?JSON.stringify(body):undefined,signal:signal?AbortSignal.any([signal,timeout]):timeout});
+    if(!response.ok)throw Error("Ollama HTTP "+response.status);
+    return response.json();
+  }
+  return {
+    async inventory(signal){
+      const [version,tags]=await Promise.all([request("/api/version",null,signal),request("/api/tags",null,signal)]);
+      return {version:version.version,models:(tags.models||[]).map(model=>({name:model.name,digest:model.digest,size:model.size,quantization:model.details?.quantization_level??null}))};
+    },
+    async generate({model,messages,format,options={},think,signal}){
+      const body={model,messages,stream:false,options,keep_alive:"5m"};
+      if(format!==undefined)body.format=format;
+      if(think!==undefined)body.think=think;
+      const start=performance.now(),response=await request("/api/chat",body,signal);
+      if(response.error||typeof response.message?.content!=="string")throw Error("Ungültige Ollama-Antwort");
+      const ms=n=>Number.isFinite(n)&&n>=0?n/1e6:null;
+      const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
+      const generationMs=ms(response.eval_duration),outputTokens=count(response.eval_count);
+      return {raw:response.message.content,done:response.done===true,doneReason:response.done_reason??null,
+        loadMs:ms(response.load_duration),totalMs:ms(response.total_duration),wallMs:performance.now()-start,
+        promptTokens:count(response.prompt_eval_count),outputTokens,generationMs,
+        tokensPerSecond:generationMs>0&&outputTokens!==null?outputTokens/(generationMs/1000):null,
+        ttftMs:null,cpu:null,gpu:null,ram:null,vram:null};
+    },
+    async unload(model,signal){await request("/api/chat",{model,messages:[],stream:false,keep_alive:0},signal);}
+  };
+}
