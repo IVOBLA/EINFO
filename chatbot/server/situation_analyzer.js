@@ -40,7 +40,7 @@ const __dirname = path.dirname(__filename);
 // Pfade für Analyse-Storage
 const ANALYSIS_DIR = path.resolve(__dirname, "../../server/data/situation_analysis");
 
-const ACTION_EVIDENCE_RULE = "Handlungsvorschläge nur bei konkretem lagebezogenem Handlungsbedarf. Normale, stabile Pegel ohne aktuelle Hochwasserhinweise sind kein Anlass für zusätzliche routinemäßige Pegelbeobachtung, Abflusskontrolle oder Dokumentation. Bei konkreter Hochwasserwarnung, relevanter Prognose, starkem Anstieg, betroffenen Einsatzstellen oder fehlenden sicherheitskritischen Daten kann eine begründete Maßnahme notwendig sein. Automatisch laufende Messwertabfragen nicht als manuelle Aufgabe wiederholen. Keine Entwarnung aus fehlenden Messwerten ableiten.";
+const ACTION_EVIDENCE_RULE = "Für sämtliche Handlungsvorschläge gilt: ausschließlich konkreter, aktueller, einsatzbezogener und rollenspezifischer Handlungsbedarf. Jeder Vorschlag muss den konkreten Auslöser aus aktuellen Einsatzdaten, Meldungen, Aufgaben, relevanten Warnungen, Messwerten, Prognosen oder nachweislich fehlenden sicherheitskritischen Informationen benennen und eine daraus folgende noch nicht erledigte Maßnahme begründen. Allgemeine Standardaufgaben, hypothetische Gefahren ohne aktuellen Bezug, bereits erledigte oder automatisch laufende Tätigkeiten nicht erneut vorschlagen. Keine Mindestanzahl erzwingen; bei fehlendem Handlungsbedarf eine leere Liste ausgeben. Normale stabile Pegel, unauffällige Wetterwerte, nicht betroffene Infrastruktur oder allgemeine SOPs allein sind kein Auslöser. Fehlende Daten sind keine Entwarnung; konkrete Risiken und begründete gezielte Abklärung bleiben zulässig.";
 const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = 5;
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = 1;
 
