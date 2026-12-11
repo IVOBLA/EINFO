@@ -460,7 +460,7 @@ ${ragResult.context}`;
     // LLM-Prompts aus Templates generieren
     const systemPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"), {
       rolesDescription
-    });
+    }) + "\n\nVERBINDLICHE VORRANGREGEL (überschreibt Mindestanzahlen und Beispielvorgaben): " + ACTION_EVIDENCE_RULE;
 
     const userPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_user.txt"), {
       disasterSummary,
@@ -635,7 +635,7 @@ ${ragResult.context}`;
       const roleExperience=feedbackLearningContext(role);
       if(!isolated&&!roleExperience)continue;
       try{
-        const isolatedSystem=fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"),{rolesDescription:`- ${role}: ${ROLE_DESCRIPTIONS[role]}`});
+        const isolatedSystem=fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"),{rolesDescription:`- ${role}: ${ROLE_DESCRIPTIONS[role]}`})+"\n\nVERBINDLICHE VORRANGREGEL: "+ACTION_EVIDENCE_RULE;
         const isolatedUser=fillTemplate(await loadPromptTemplate("situation_analysis_user.txt"),{disasterSummary,
           excludeContext:await getExcludeContextForPrompt([role]),ragContext:[isolated,roleExperience,ragContext].filter(Boolean).join("\n\n")});
         const raw=await callLLMForChat(isolatedSystem,isolatedUser,{taskType:"analysis"});
