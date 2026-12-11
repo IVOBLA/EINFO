@@ -24,7 +24,7 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
 export async function executeBenchmark({runId,repository,guard,adapter,signal}){
   if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
   const lease=await guard.acquire(runId);
-  let clean=false, startedRun=false;
+  let clean=false, startedRun=false, finalStatusSaved=false;
   try{
     const run=await repository.load(runId);
     if(!run||!Array.isArray(run.plan)||!Number.isSafeInteger(run.nextIndex)||run.nextIndex<0||run.nextIndex>run.plan.length)throw new Error("Benchmarklauf fehlt oder ist inkonsistent");
@@ -41,11 +41,15 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal}){
     await adapter.cleanup({lease});
     clean=true;
     await repository.finish(runId,"completed");
+    finalStatusSaved=true;
   }catch(error){
     try{
       await adapter.cleanup({lease});
       clean=true;
-      if(startedRun)await repository.finish(runId,signal?.aborted?"aborted":"failed");
+      if(startedRun){
+        await repository.finish(runId,signal?.aborted?"aborted":"failed");
+        finalStatusSaved=true;
+      }
     }catch(cleanupError){
       clean=false;
       await repository.markRecovery(runId,String(cleanupError));
@@ -53,6 +57,6 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal}){
     throw error;
   }finally{
     // Do not release an exclusive lock when the integrity of test data is unknown.
-    if(clean)await lease.release();
+    if(clean&&finalStatusSaved)await lease.release();
   }
 }
