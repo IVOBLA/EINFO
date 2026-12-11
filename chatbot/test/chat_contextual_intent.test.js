@@ -1,6 +1,6 @@
 import {describe, it, expect, vi} from "vitest";
 import {contextualChatQuestions} from "../server/chat_history.js";
-import {hasGeoContext, detectIntent, detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, geoListPage, IntentTypes} from "../server/rag/query_router.js";
+import {hasGeoContext, detectIntent, detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, resolveContextualMunicipality, geoListPage, IntentTypes} from "../server/rag/query_router.js";
 import {listPoi} from "../server/geo/postgis_geo.js";
 import {getGeoIndex, geocodeAddress} from "../server/rag/geo_search.js";
 
@@ -214,4 +214,11 @@ it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet
     expect(intent.params.categoryNorm).toBe("amenity:social_facility");
     expect(resolveContextualDistrict(turns)).toBe("Feldkirchen");
   });
+});
+
+it("resolves newest explicit municipality before older generic location", () => {
+  expect(resolveContextualMunicipality(["Gemeinde Villach", "Liste alle Kliniken in Wien."])).toBe("Villach");
+  expect(resolveContextualMunicipality(["Liste alle Kliniken in der Gemeinde Villach"])).toBe("Villach");
+  expect(resolveContextualMunicipality(["im Einsatzbereich", "Liste alle Kliniken in Wien."])).toBeNull();
+  expect(resolveContextualMunicipality(["im Bezirk Feldkirchen", "Liste alle Kliniken in Wien."])).toBeNull();
 });
