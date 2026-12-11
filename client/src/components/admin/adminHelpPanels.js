@@ -367,7 +367,7 @@ const P = {
   chatbot: {
     title: "Chatbot & Worker",
     zweck: "Zeigt den Zustand von Chatbot und Worker und startet bzw. stoppt beide Dienste.",
-    funktion: "Der Chatbot beantwortet Fragen auf Basis der Wissensbasis (RAG) und simuliert im Übungsbetrieb alle nicht angemeldeten Stabsstellen. Der Worker übernimmt Aufträge (Simulation, Analysen) und schreibt Ergebnisse über die regulären EINFO-Schnittstellen.",
+    funktion: "Der Chatbot beantwortet Fragen auf Basis der Wissensbasis (RAG) und simuliert im Übungsbetrieb alle nicht angemeldeten Stabsstellen. Der Worker übernimmt Aufträge (Simulation, Analysen) und schreibt Ergebnisse über die regulären EINFO-Schnittstellen. Für Simulationen werden ausschließlich vollständige JSON-Antworten im jeweiligen Schema verarbeitet. Formatfehler werden begrenzt erneut angefordert; ungültige Antworten werden nicht übernommen. Aufgaben bleiben Lesekontext.",
     voraussetzungen: "KI-Komponenten (Ollama, Modelle) sind bei der Installation optional; ohne sie bleiben die Schaltflächen wirkungslos. " + ADMIN_ONLY,
     einrichtung: "„Status aktualisieren“, dann Chatbot und bei Bedarf Worker starten. Ein Speichern ist nicht nötig.",
     auswirkungen: "Gestoppte Dienste entlasten GPU/CPU. EINFO ist ohne KI voll funktionsfähig.",

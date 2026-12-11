@@ -14,10 +14,17 @@ test('reject active sender, bad type and unknown reference',()=>{
   }
 });
 test('normal operations: no task writes, valid board shape, S2 update permission',()=>{
-  const value={operations:{board:{createIncidentSites:[],updateIncidentSites:[{incidentId:"i1",changes:{status:"active"}}]},protokoll:{create:[]}}};
+  const value={operations:{board:{createIncidentSites:[],updateIncidentSites:[{incidentId:"i1",changes:{status:"in-bearbeitung"}}]},protokoll:{create:[]}}};
   assert.equal(validateSimulationResponse(JSON.stringify(value),'operations',{incidentIds:new Set(['i1'])}).valid,true);
   assert.equal(validateSimulationResponse(JSON.stringify(value),'operations',{activeRoles:['S2']}).valid,false);
   assert.equal(validateSimulationResponse(JSON.stringify(value),'operations',{incidentIds:new Set()}).valid,false);
   value.operations.aufgaben={create:[]};
+  assert.equal(validateSimulationResponse(JSON.stringify(value),'operations').valid,false);
+});
+
+test('board status follows the operational column IDs',()=>{
+  const value={operations:{board:{createIncidentSites:[],updateIncidentSites:[{incidentId:"i1",changes:{status:"erledigt"}}]},protokoll:{create:[]}}};
+  assert.equal(validateSimulationResponse(JSON.stringify(value),'operations').valid,true);
+  value.operations.board.updateIncidentSites[0].changes.status="closed";
   assert.equal(validateSimulationResponse(JSON.stringify(value),'operations').valid,false);
 });

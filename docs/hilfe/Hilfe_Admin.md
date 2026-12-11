@@ -1031,7 +1031,7 @@ Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Ged�
 
 **Zweck:** Zeigt den Zustand von Chatbot und Worker und startet bzw. stoppt beide Dienste.
 
-**Funktionsweise:** Der Chatbot beantwortet Fragen auf Basis der Wissensbasis (RAG) und simuliert im Übungsbetrieb alle nicht angemeldeten Stabsstellen. Der Worker übernimmt Aufträge (Simulation, Analysen) und schreibt Ergebnisse über die regulären EINFO-Schnittstellen.
+**Funktionsweise:** Der Chatbot beantwortet Fragen auf Basis der Wissensbasis (RAG) und simuliert im Übungsbetrieb alle nicht angemeldeten Stabsstellen. Der Worker übernimmt Aufträge (Simulation, Analysen) und schreibt Ergebnisse über die regulären EINFO-Schnittstellen. Für Simulationen werden ausschließlich vollständige JSON-Antworten im jeweiligen Schema verarbeitet. Formatfehler werden begrenzt erneut angefordert; ungültige Antworten werden nicht übernommen. Aufgaben bleiben Lesekontext.
 
 **Voraussetzungen:** KI-Komponenten (Ollama, Modelle) sind bei der Installation optional; ohne sie bleiben die Schaltflächen wirkungslos. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 

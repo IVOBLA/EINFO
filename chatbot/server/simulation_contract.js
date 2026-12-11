@@ -18,7 +18,7 @@ const protocol = obj({
 },["information","infoTyp","anvon","richtung"]);
 const board = obj({
   createIncidentSites:arr(obj(incident,["content","status","ort","typ"])),
-  updateIncidentSites:arr(obj({incidentId:str(128),changes:obj(Object.fromEntries(Object.entries(incident).filter(([k])=>!["id","humanId"].includes(k))),[])}))
+  updateIncidentSites:arr(obj({incidentId:str(128),changes:obj({...Object.fromEntries(Object.entries(incident).filter(([k])=>!["id","humanId"].includes(k))),status:en("neu","in-bearbeitung","erledigt")},[])}))
 });
 const protokoll = obj({create:arr(protocol)});
 export function simulationSchema(phase) {
