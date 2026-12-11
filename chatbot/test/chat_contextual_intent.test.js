@@ -160,3 +160,13 @@ it("uses only the current explicit page and defaults to page one", () => {
   expect(geoListPage(["Liste Apotheken", "Seite 3"])).toBe(1);
   expect(geoListPage(["Seite 0"])).toBe(1);
 });
+
+it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet", () => {
+  const turns = contextualChatQuestions("Seite 2", [{question:"Liste Krankenhäuser im Bezirk Feldkirchen",answer:"Ergebnisse"}]);
+  expect(turns).toEqual(["Seite 2","Liste Krankenhäuser im Bezirk Feldkirchen"]);
+  const intent=detectContextualIntent(turns.join("\n"),turns);
+  expect(intent.type).toBe(IntentTypes.GEO_LIST);
+  expect(intent.params.categoryNorm).toBe("amenity:hospital");
+  expect(resolveContextualDistrict(turns)).toBe("Feldkirchen");
+  expect(geoListPage(turns)).toBe(2);
+});
