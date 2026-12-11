@@ -756,6 +756,7 @@ export async function routeQuery(query, context = {}) {
     }
   } catch (error) {
     logDebug("QueryRouter: Fehler", { error: String(error) });
+    if (intent.type === IntentTypes.GEO_LIST) throw error;
     // Fallback auf semantische Suche
     results.data = await handleSemanticQuery(query, context, bboxFilter);
     results.context = results.data.knowledge || "";
@@ -1252,15 +1253,16 @@ async function handleGeoList(query, params, context, bboxFilter, centerPoint, pg
     const muniName = pgCtx.municipalityScope?.name || null;
     const { radiusM } = extractRadius(query);
 
-    const rows = muniName
-      ? await listByMunicipality({ municipalityName: muniName, categoryNorms: effectiveNorms, limit: 50 })
-      : await listPoi({
-          categoryNorms: effectiveNorms,
-          center: { lat: centerPoint.lat, lon: centerPoint.lon },
-          bbox: bboxFilter?.applyBbox ? bboxFilter.bbox : null,
-          radiusM: radiusM || null,
-          limit: 50,
-        });
+    const { rows, total } = await listPoi({
+      categoryNorms: effectiveNorms,
+      municipalityName: muniName,
+      center: { lat: centerPoint.lat, lon: centerPoint.lon },
+      bbox: muniName ? null : (bboxFilter?.applyBbox ? bboxFilter.bbox : null),
+      radiusM: radiusM || null,
+      limit: 500,
+      includeTotal: true,
+      strict: true,
+    });
 
     const scope = muniName
       ? `Gemeinde ${muniName}`
@@ -1282,7 +1284,8 @@ async function handleGeoList(query, params, context, bboxFilter, centerPoint, pg
       isCriticalInfra,
       locations: rows,
       count: rows.length,
-      totalAvailable: rows.length,
+      totalAvailable: total,
+      scope,
       _postgisContext: formatPoiContext(rows, {
         type: queryType,
         categoryNorm: isCriticalInfra ? "Kritische Infrastruktur" : categoryNorm,
@@ -1675,6 +1678,7 @@ export async function getEnhancedContext(query, options = {}) {
     context,
     intent: routed.intent,
     bboxFilter: routed.bboxFilter,
+    data: routed.data,
     stats: {
       contextLength: context.length,
       intentType: routed.intent.type,
