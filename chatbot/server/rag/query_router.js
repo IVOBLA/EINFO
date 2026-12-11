@@ -178,6 +178,7 @@ export function hasGeoContext(query) {
   const current = query.split("\n")[0];
   if (OPERATIONAL_STATUS_RE.test(current)) return false;
   if (CRITICAL_INFRA_RE.test(query)) return true;
+  if (detectIntent(current).type.startsWith("geo_")) return true;
   if (/\bbezirk\b/i.test(current)) return true;
 
   // Einzugsgebiete sind immer eine Geo-Frage (PostGIS), unabhängig von der Keyword-Konfiguration
@@ -521,7 +522,7 @@ export function detectIntent(query) {
   // A named POI category plus an explicit geographic area is an inventory
   // request even without an imperative such as "Liste".
   const scopedCategory = extractCategoryFromQuery(query);
-  if (scopedCategory && (/\b(?:bezirk|gemeinde|stadt|einsatzbereich|einsatzgebiet|einsatzraum)\b/i.test(query) || detectMunicipalityScope(query).municipalityName)) {
+  if (scopedCategory && (/\b(?:bezirk|gemeinde|stadt|einsatzbereich|einsatzgebiet|einsatzraum|welche|weitere)\b/i.test(query) || detectMunicipalityScope(query).municipalityName || query.trim().split(/\s+/).length === 1)) {
     return { type: IntentTypes.GEO_LIST, params: { categoryNorm: scopedCategory.categoryNorm, query: lowerQuery }, confidence: 0.88, pattern: "geo_list_area" };
   }
 
@@ -792,7 +793,7 @@ export async function routeQuery(query, context = {}) {
     }
   } catch (error) {
     logDebug("QueryRouter: Fehler", { error: String(error) });
-    if ([IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type)) throw error;
+    if (intent.type.startsWith("geo_")) throw error;
     // Fallback auf semantische Suche
     results.data = await handleSemanticQuery(query, context, bboxFilter);
     results.context = results.data.knowledge || "";
@@ -1086,8 +1087,9 @@ async function handleGeoAddress(address, bboxFilter, pgCtx = {}) {
         _postgisContext: formatPoiContext(rows, { type: "geo_address", scope }),
       };
     }
-    // PostGIS verfuegbar, aber kein Treffer -> kein _postgisContext.
-    // Im db-Modus verwirft der Router den JSONL-Fallback trotzdem.
+    // A successful empty database result is authoritative, not a reason to search stale indexes.
+    return { type: "geo_address", query: address, locations: [], count: 0,
+      _postgisContext: formatPoiContext([], { type: "geo_address", scope: muniName || "Abfragegebiet" }) };
   }
 
   // Fallback JSONL-GeoIndex (nur relevant bei geoSource != db)
