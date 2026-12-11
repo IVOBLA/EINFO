@@ -23,7 +23,7 @@ import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector
 import { getCurrentSession } from "./rag/session_rag.js";
 import { filterSuggestionsForRole, initSuggestionFilter, getExcludeContextForPrompt, feedbackLearningContext } from "./suggestion_filter.js";
 import { detectContextualScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
-import { hasGeoContext, getEnhancedContext } from "./rag/query_router.js";
+import { hasGeoContext, getEnhancedContext, detectContextualIntent, IntentTypes, resolveContextualDistrict } from "./rag/query_router.js";
 
 // PostGIS-Integration für Live-Geo-Kontext
 import { isPostgisAvailable } from "./geo/postgis_geo.js";
@@ -930,6 +930,11 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   // PostGIS Geo-Context: Wenn Frage einen Geo-Bezug hat, Live-Daten aus PostGIS holen
   const postgisReady = await isPostgisAvailable();
+  const geoIntent = geoContext ? detectContextualIntent(retrievalQuery, scopeQuestions) : null;
+  if (!postgisReady && geoIntent && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(geoIntent.type) &&
+      (taskGeo.geoSource === "db" || resolveContextualDistrict(scopeQuestions))) {
+    return {error:"Geo-Datenbank nicht verfügbar; keine vollständige Abfrage möglich."};
+  }
   if (postgisReady && geoContext && taskGeo.geoSource !== "rag") {
     try {
       const bbox = ragFilters?.bbox || requestBbox || await readScenarioBbox();
@@ -958,7 +963,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
           return `${offset + i + 1}. ${row.name || "Unbenannt"} [${row.category_norm || "Kategorie unbekannt"}] – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}${coordinates}${phone ? " | Telefon: " + phone : ""}${website ? " | Website: " + website : ""}`;
         });
         const answer = `Geo-Datenbank: ${totalAvailable} Treffer (${scope || "Abfragegebiet"}). Seite ${page}, ${locations.length} angezeigt.\n\n` +
-          (lines.join("\n") || "Keine passenden Einträge gefunden.") +
+          (lines.join("\n") || (totalAvailable ? "Diese Seite enthält keine Einträge. Bitte eine frühere Seite wählen." : "Keine passenden Einträge gefunden.")) +
           (offset + locations.length < totalAvailable ? `\n\nWeitere Datensätze vorhanden. Frage: „Seite ${page + 1}“.` : "");
         if (onToken) onToken(answer);
         return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
