@@ -931,8 +931,8 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   // PostGIS Geo-Context: Wenn Frage einen Geo-Bezug hat, Live-Daten aus PostGIS holen
   const postgisReady = await isPostgisAvailable();
   const geoIntent = geoContext ? detectContextualIntent(retrievalQuery, scopeQuestions) : null;
-  if (!postgisReady && geoIntent && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(geoIntent.type) &&
-      (taskGeo.geoSource === "db" || resolveContextualDistrict(scopeQuestions))) {
+  const structuredGeo = geoIntent?.type?.startsWith("geo_");
+  if (structuredGeo && (!postgisReady || taskGeo.geoSource === "rag")) {
     return {error:"Geo-Datenbank nicht verfügbar; keine vollständige Abfrage möglich."};
   }
   if (postgisReady && geoContext && taskGeo.geoSource !== "rag") {
@@ -944,6 +944,10 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
         scenarioConfig: { bbox },
         taskType: taskType,
       });
+      // Structured database responses must never be passed through a generative model.
+      if (structuredGeo && !geoResult?.data?._postgisContext) {
+        return { error: "Keine verifizierten Geo-Daten verfügbar; keine Datenbankantwort möglich." };
+      }
       // Structured database listings must not be reduced by the LLM or RAG character caps.
       if (geoResult?.data?.type === "geo_count" && geoResult.data.scope && Number.isSafeInteger(geoResult.data.count)) {
         const {count,scope} = geoResult.data;
@@ -970,6 +974,16 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
           sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:`${totalAvailable} Treffer`}],
           confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
       }
+      if (structuredGeo) {
+        const answer = geoResult.data._postgisContext.trim();
+        if (onToken) onToken(answer);
+        return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
+          sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:"Direktes Abfrageergebnis"}],
+          confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
+      }
+      if (forcedMode === "geo" && geoIntent?.type === IntentTypes.SEMANTIC) {
+        return {error:"GEO-Abfrage nicht eindeutig erkannt. Bitte Objektart und Gebiet angeben."};
+      }
       if (geoResult?.context) {
         ragContextSection += "\n\n" + geoResult.context;
         allSources.push({
@@ -989,6 +1003,8 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
       // Weiter ohne Geo-Kontext
     }
   }
+
+  if (forcedMode === "geo" && (!postgisReady || taskGeo.geoSource === "rag")) return {error:"Geo-Datenbank nicht verfügbar oder nicht als Datenquelle aktiviert."};
 
   let regionalPromise;
   const regional=()=>regionalPromise ??= readRegionalContext();
