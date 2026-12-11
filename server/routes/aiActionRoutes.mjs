@@ -178,10 +178,18 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
       catalog.geoKnowledge=knowledge.map(({id,subject,content,address,lat,lon})=>({id,subject,content,address,latitude:lat,longitude:lon}));
       catalog.geoPlaces=places.map(({name,address_full,lat,lon})=>({name,address:address_full,latitude:lat,longitude:lon}));
     }
+    if(actions.includes("board.create")||actions.includes("board.edit"))catalog.incidentTypes=await configCatalogs.incidentTypes();
     const result=await plan({question:question.trim(),actions,catalog});
-    if(result?.action===null)return res.json({proposal:null,message:"Keine eindeutige oder freigegebene Änderung erkannt. Bitte Anweisung präzisieren."});
+    if(result?.action===null)return res.json({proposal:null,message:"Keine eindeutige oder freigegebene Änderung erkannt. Bitte Anweisung präzisieren."+ (catalog.incidentTypes?.length?" Verfügbare Einsatztypen: "+catalog.incidentTypes.join(", "):"")});
     if(!actions.includes(result?.action))throw fail("KI-Aktion nicht freigegeben",403);
-    const proposal=await commands.prepare({scope,actor,role,input:result});
+    const input=validateAiAction(result);
+    if(input.parameters.typ){
+      const normalized=input.parameters.typ.trim().toLocaleLowerCase("de-AT");
+      const matches=(catalog.incidentTypes??[]).filter(t=>t.trim().toLocaleLowerCase("de-AT")===normalized);
+      if(matches.length!==1)return res.json({proposal:null,message:"Bitte Einsatztyp präzisieren. Verfügbare Einsatztypen: "+(catalog.incidentTypes??[]).join(", ")});
+      input.parameters.typ=matches[0];
+    }
+    const proposal=await commands.prepare({scope,actor,role,input});
     res.json({proposal});
   });
   router.post("/operational/ai-actions/:id/resolve",requireAuth,async(req,res)=>{
