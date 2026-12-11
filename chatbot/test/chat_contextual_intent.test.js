@@ -204,3 +204,14 @@ it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet
     expect(detectIntent("Krankenhäuser im Bezirk Feldkirchen").params.categoryNorm).toBe("amenity:hospital");
   });
 });
+
+ describe("GEO-Nachfragen ohne erfundene Treffer", () => {
+  it.each(["Gibt es weitere?", "Welche noch?", "Weitere?"])("bindet %s an die DB-Kategorie", question => {
+    const turns = contextualChatQuestions(question, [{question:"Liste Altenwohnheime im Bezirk Feldkirchen auf",answer:"Unverifizierter früherer Text"}]);
+    expect(hasGeoContext(turns.join("\n"))).toBe(true);
+    const intent = detectContextualIntent(turns.join("\n"), turns);
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.categoryNorm).toBe("amenity:social_facility");
+    expect(resolveContextualDistrict(turns)).toBe("Feldkirchen");
+  });
+});
