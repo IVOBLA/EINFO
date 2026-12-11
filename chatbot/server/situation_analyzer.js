@@ -40,6 +40,7 @@ const __dirname = path.dirname(__filename);
 // Pfade für Analyse-Storage
 const ANALYSIS_DIR = path.resolve(__dirname, "../../server/data/situation_analysis");
 
+const ACTION_EVIDENCE_RULE = "Handlungsvorschläge nur bei konkretem lagebezogenem Handlungsbedarf. Normale, stabile Pegel ohne aktuelle Hochwasserhinweise sind kein Anlass für zusätzliche routinemäßige Pegelbeobachtung, Abflusskontrolle oder Dokumentation. Bei konkreter Hochwasserwarnung, relevanter Prognose, starkem Anstieg, betroffenen Einsatzstellen oder fehlenden sicherheitskritischen Daten kann eine begründete Maßnahme notwendig sein. Automatisch laufende Messwertabfragen nicht als manuelle Aufgabe wiederholen. Keine Entwarnung aus fehlenden Messwerten ableiten.";
 const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = 5;
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = 1;
 
@@ -451,6 +452,7 @@ ${ragResult.context}`;
     // Pegel: erhöhte Wasserführung / starker Anstieg an die Lagezusammenfassung anhängen
     const pegelBrief = await getPegelBrief({ purpose: "situation", readSummary:async()=>regional?.pegel }).catch(() => "");
     if (pegelBrief) disasterSummary = `${disasterSummary || ""}\n\n${pegelBrief}`;
+    disasterSummary = `${disasterSummary || ""}\n\n${ACTION_EVIDENCE_RULE}`;
 
     const curated=await formatCuratedMemory(await readSharedCuratedMemory(disasterSummary),disasterSummary);
     if(curated)ragContext=curated+"\n\n"+ragContext;
