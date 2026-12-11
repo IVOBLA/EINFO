@@ -940,8 +940,13 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
       // Structured database listings must not be reduced by the LLM or RAG character caps.
       if (geoResult?.data?.type === "geo_list") {
         const { locations, totalAvailable, scope } = geoResult.data;
-        const lines = locations.map((row, i) =>
-          `${i + 1}. ${row.name || row.category_norm || "Unbenannt"} – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}`);
+        const lines = locations.map((row, i) => {
+          const tags = row.tags_json || {};
+          const phone = tags["contact:phone"] || tags.phone;
+          const website = tags["contact:website"] || tags.website;
+          const coordinates = Number.isFinite(row.lat) && Number.isFinite(row.lon) ? ` | Koordinaten: ${row.lat}, ${row.lon}` : "";
+          return `${i + 1}. ${row.name || "Unbenannt"} [${row.category_norm || "Kategorie unbekannt"}] – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}${coordinates}${phone ? " | Telefon: " + phone : ""}${website ? " | Website: " + website : ""}`;
+        });
         const answer = `Geo-Datenbank: ${totalAvailable} Treffer (${scope || "Abfragegebiet"}). ${locations.length} angezeigt.\n\n` +
           (lines.join("\n") || "Keine passenden Einträge gefunden.") +
           (locations.length < totalAvailable ? "\n\nDie Liste ist begrenzt; weitere Datensätze sind vorhanden." : "");
