@@ -482,3 +482,7 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - KI-Modellbenchmark (in Arbeit, 11.12.2026): isolierte, noch nicht installierbare Auswertungsbibliothek für OCR, RAG, Laufzeit und Simulations-Pflichtkriterien. Keine Änderung des ESAS-Laufzeitverhaltens.
 
 - 11.12.2026: Striktes Ausgabeformat der Simulation: getrennte Start-, Operations- und Experimental-Verträge; keine LLM-Aufgabenoperationen; ungültige Antworten werden vor Übernahme abgewiesen, begrenzt neu angefordert und geprüft. Geografische Kategorien berücksichtigen Mehrzahl und bekannte zusammengesetzte Begriffe ohne Ortsnamen-Kollision.
+
+## 11.12.2026 – Bezirksgrenzen im Bestandsupdate (PR #1008)
+
+Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-Daten oder bestätigte Adressen zu löschen oder eine Neuinstallation zu verlangen.
