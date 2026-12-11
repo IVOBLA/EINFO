@@ -1,0 +1,68 @@
+// Shared production contract; no dependency on the optional benchmark.
+import { normalizeRole, isExterneStelle, isStabsstelle } from "../../server/utils/simulationRolePolicy.mjs";
+
+const obj = (properties, required = Object.keys(properties)) => ({type:"object", properties, required, additionalProperties:false});
+const str = (maxLength = 4000) => ({type:"string", minLength:1, maxLength});
+const arr = (items, maxItems = 100) => ({type:"array", items, maxItems});
+const en = (...values) => ({type:"string", enum:values});
+const incident = {
+  id:str(128), humanId:str(128), content:str(), status:en("open","active","closed"),
+  ort:str(), typ:str(128), description:{type:"string",maxLength:4000},
+  latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},
+  alerted:arr(str(128)),assignedVehicles:arr(str(128))
+};
+const protocol = obj({
+  information:str(), infoTyp:en("Lagemeldung","Auftrag","Rueckfrage","Rueckmeldung","Info"),
+  anvon:str(256),richtung:en("ein","aus"),ergehtAn:arr(str(128)),
+  bezugNr:{type:"integer",minimum:1}
+},["information","infoTyp","anvon","richtung"]);
+const board = obj({
+  createIncidentSites:arr(obj(incident,["content","status","ort","typ"])),
+  updateIncidentSites:arr(obj({incidentId:str(128),changes:obj(Object.fromEntries(Object.entries(incident).filter(([k])=>!["id","humanId"].includes(k))),[])}))
+});
+const protokoll = obj({create:arr(protocol)});
+export function simulationSchema(phase) {
+  if (phase==="experimental") return obj({operations:obj({protokoll})});
+  if (phase==="start") return obj({
+    operations:obj({board:obj({createIncidentSites:board.properties.createIncidentSites},["createIncidentSites"]),protokoll}),
+    analysis:{type:"string",maxLength:400},meta:obj({historySummary:{type:"string"},historyState:{type:"object"}},[])
+  },["operations"]);
+  if (phase==="operations") return obj({operations:obj({board,protokoll})});
+  throw new Error("Unbekannte Simulationsphase");
+}
+function check(schema,value,path) {
+  const fail=reason=>`${path}: ${reason}`;
+  if(schema.type==="object"){
+    if(!value||typeof value!=="object"||Array.isArray(value))return fail("Objekt erforderlich");
+    for(const key of schema.required||[])if(!Object.hasOwn(value,key))return fail(`Pflichtfeld ${key} fehlt`);
+    for(const [key,item] of Object.entries(value)){
+      if(!Object.hasOwn(schema.properties||{},key)){if(schema.additionalProperties===false)return fail(`Unzulässiges Feld ${key}`);continue;}
+      const error=check(schema.properties[key],item,`${path}.${key}`);if(error)return error;
+    }
+  }else if(schema.type==="array"){
+    if(!Array.isArray(value)||value.length>schema.maxItems)return fail("Ungültiges Array");
+    for(let i=0;i<value.length;i++){const error=check(schema.items,value[i],`${path}[${i}]`);if(error)return error;}
+  }else if(schema.type==="string"){
+    if(typeof value!=="string"||value.length<(schema.minLength??0)||value.length>(schema.maxLength??Infinity)||schema.enum&&!schema.enum.includes(value))return fail("Ungültiger Text");
+  }else if(schema.type==="number"||schema.type==="integer"){
+    if(!Number.isFinite(value)||schema.type==="integer"&&!Number.isSafeInteger(value)||value<(schema.minimum??-Infinity)||value>(schema.maximum??Infinity))return fail("Ungültige Zahl");
+  }
+  return null;
+}
+export function validateSimulationResponse(raw,phase,{activeRoles=[],incidentIds,protocolNumbers}={}){
+  let parsed;
+  try { parsed=JSON.parse(raw); } catch { return {valid:false,error:"Antwort ist kein vollständiges JSON"}; }
+  const error=check(simulationSchema(phase),parsed,"$");
+  if(error)return {valid:false,error};
+  const active=new Set(activeRoles.map(normalizeRole));
+  for(const entry of parsed.operations.protokoll.create){
+    const sender=normalizeRole(entry.anvon.replace(/^Von:\s*/i,""));
+    if(active.has(sender)||!(entry.richtung==="ein"?isExterneStelle(sender)||isStabsstelle(sender):isStabsstelle(sender)))
+      return {valid:false,error:"Unzulässige Absenderrolle"};
+    if(entry.bezugNr!==undefined&&protocolNumbers&&!protocolNumbers.has(entry.bezugNr))return {valid:false,error:"Unbekannte Bezugsnummer"};
+  }
+  for(const update of parsed.operations.board?.updateIncidentSites||[]){
+    if(active.has("S2")||!Object.keys(update.changes).length||incidentIds&&!incidentIds.has(update.incidentId))return {valid:false,error:"Unzulässige Einsatzstellenänderung"};
+  }
+  return {valid:true,parsed};
+}
