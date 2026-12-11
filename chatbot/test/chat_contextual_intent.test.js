@@ -228,3 +228,8 @@ it("routes eingeschränkt erreichbare Einrichtungen to the operational situation
   expect(hasGeoContext(question)).toBe(false);
   expect(detectIntent(question).type).toBe(IntentTypes.SESSION);
 });
+
+it("preserves category filters for common compound nouns", () => {
+  expect(detectIntent("Wo ist die nächste Bankfiliale?").params.categoryNorm).toBe("amenity:bank");
+  expect(detectIntent("Feuerwehrhäuser im Bezirk Feldkirchen").params.categoryNorm).toBe("amenity:fire_station");
+});
