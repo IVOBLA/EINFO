@@ -483,3 +483,9 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 ## 11.12.2026 – Bezirksgrenzen im Bestandsupdate (PR #1008)
 
 Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-Daten oder bestätigte Adressen zu löschen oder eine Neuinstallation zu verlangen.
+
+
+### 11.12.2026 – Automatische GEO-Abfragen
+
+- Statische Inventarabfragen nach kritischer Infrastruktur und bekannten POI-Kategorien mit explizitem Gebiet werden auch ohne Listenbefehl als GEO erkannt. Fragen nach aktuellen Beeinträchtigungen verbleiben bei der Einsatzlage. Explizite Moduswahl bleibt erhalten.
+- Das Deployment meldet den Bezirksimport getrennt von der Schemaüberprüfung; bei Fehlern wird der Wiederholungsbefehl ausgegeben.

@@ -1,6 +1,6 @@
 import {describe, it, expect, vi} from "vitest";
 import {contextualChatQuestions} from "../server/chat_history.js";
-import {detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, geoListPage, IntentTypes} from "../server/rag/query_router.js";
+import {hasGeoContext, detectIntent, detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, geoListPage, IntentTypes} from "../server/rag/query_router.js";
 import {listPoi} from "../server/geo/postgis_geo.js";
 import {getGeoIndex, geocodeAddress} from "../server/rag/geo_search.js";
 
@@ -169,4 +169,15 @@ it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet
   expect(intent.params.categoryNorm).toBe("amenity:hospital");
   expect(resolveContextualDistrict(turns)).toBe("Feldkirchen");
   expect(geoListPage(turns)).toBe(2);
+});
+
+ describe("Automatische GEO-Inventarabfragen", () => {
+  it.each(["Kritische Infrastruktur", "Kritische Infrastruktur im Bezirk Feldkirchen", "Krankenhäuser im Bezirk Feldkirchen", "Apotheken in der Gemeinde Feldkirchen", "Feuerwehren im Einsatzgebiet"])("erkennt %s ohne Listenbefehl", question => {
+    expect(hasGeoContext(question)).toBe(true);
+    expect(detectIntent(question).type).toBe(IntentTypes.GEO_LIST);
+  });
+  it.each(["Welche kritische Infrastruktur ist aktuell betroffen?", "Welche Krankenhäuser im Bezirk Feldkirchen sind beeinträchtigt?", "Gibt es Ausfälle bei Wasserwerken?"])("behandelt %s als Lagefrage", question => {
+    expect(hasGeoContext(question + "\nListe kritische Infrastruktur im Bezirk Feldkirchen")).toBe(false);
+    expect(detectIntent(question).type).toBe(IntentTypes.SESSION);
+  });
 });
