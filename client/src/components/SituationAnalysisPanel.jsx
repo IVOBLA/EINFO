@@ -186,6 +186,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   const [actionBusy,setActionBusy]=useState(false);
   const [proposal,setProposal]=useState(null);
   const [actionMessage,setActionMessage]=useState("");
+  const [actionClarification,setActionClarification]=useState(null);
   const actionGuard=useRef(false);
   const scope=useMemo(()=>{
     try{const [,id,generation]=JSON.parse(conversationScope);return id?{id,generation}:null;}catch{return null;}
@@ -210,15 +211,18 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
     if(!res.ok)throw Error(data.error||"KI-Aktion fehlgeschlagen");
     return data;
   }
-  async function prepareAction(){
-    if(!actionEnabled||!question.trim()||actionGuard.current||loading||proposal)return;
-    actionGuard.current=true;setActionBusy(true);setActionMessage("");
+  async function prepareAction(nextQuestion=question){
+    if(!actionEnabled||!nextQuestion.trim()||actionGuard.current||loading||proposal)return true;
+    actionGuard.current=true;setActionBusy(true);setActionMessage("");setActionClarification(null);
     try{
-      const data=await actionRequest("propose",{question:question.trim()});
+      const data=await actionRequest("propose",{question:nextQuestion.trim()});
+      if(data.intent==="question")return false;
+      setActionClarification(data.clarification??null);
       setProposal(data.proposal??null);
       setActionMessage(data.message??"Vorschlag vorbereitet. Es wurde noch nichts geändert.");
       if(data.proposal)setQuestion("");
-    }catch(error){setActionMessage("Fehlgeschlagen: "+error.message);}
+      return true;
+    }catch(error){setActionMessage("Fehlgeschlagen: "+error.message);return true;}
     finally{actionGuard.current=false;setActionBusy(false);}
   }
   async function resolveAction(confirm){
@@ -265,7 +269,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   }, [conversation]);
 
   // Deaktiviere Button wenn Analyse läuft
-  const isDisabled = loading || analysisInProgress || actionBusy;
+  const isDisabled = loading || analysisInProgress || actionBusy || !!proposal;
 
   // Debounced detect-mode: auto-switch between lage/geo while typing
   useEffect(() => {
@@ -367,8 +371,12 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   };
 
   const handleAsk = async () => {
-    if (!question.trim() || conversationRef.current || loading || analysisInProgress || actionGuard.current) return;
+    if (!question.trim() || conversationRef.current || loading || analysisInProgress || actionGuard.current || proposal) return;
     conversationRef.current = true;
+    if(actionEnabled){
+      const handled=await prepareAction(question.trim());
+      if(handled){conversationRef.current=false;return;}
+    }
     const controller = new AbortController();
     activeRequestRef.current = controller;
     const { signal } = controller;
@@ -433,11 +441,13 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   };
 
   const handleModeChange = (mode) => {
+    if(mode==="auto"){setModeSource("auto");return;}
     setQuestionMode(mode);
     setModeSource("user");
   };
 
   const MODE_OPTIONS = [
+    { value: "auto", label: "Automatisch" },
     { value: "lage", label: "Lage" },
     { value: "geo", label: "GEO" },
     { value: "allgemein", label: "Allgemein" },
@@ -480,7 +490,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   return (
     <div className="mt-4 pt-4 border-t border-gray-300">
       <div className="flex items-center justify-between mb-2">
-        <h4 className="text-sm font-semibold">Frage stellen</h4>
+        <h4 className="text-sm font-semibold">Chat</h4>
         <button type="button" disabled={loading || actionBusy || !!proposal} className="text-xs text-blue-700 disabled:opacity-50"
           title="Gesprächsverlauf für diese Stabsrolle zurücksetzen"
           onClick={() => {
@@ -488,6 +498,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
             chatId.current=conversationUuid();
             setAskError(null);
             setQuestion("");
+            setActionClarification(null);
+            setActionMessage("");
             setSubmittedQuestion("");
             setStreamingText("");
             setModeSource("auto");
@@ -533,6 +545,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
 
       {(proposal||actionMessage)&&<div className="border rounded p-3 mb-2 text-sm" aria-live="polite">
         {actionMessage&&<p>{actionMessage}</p>}
+        {actionClarification&&<div className="mt-2 space-y-1"><p>{AI_ACTION_FIELDS[actionClarification.field]??actionClarification.field} auswählen:</p>{actionClarification.choices.map(choice=><button type="button" key={choice.value} disabled={actionBusy||loading||analysisInProgress} className="block border rounded px-2 py-1" onClick={()=>{const next=question+"\nPräzisierung ("+actionClarification.field+"): "+choice.label+" ["+choice.value+"]";setQuestion(next);void prepareAction(next);}}>{choice.label}</button>)}</div>}
         {proposal&&<>
           <h5 className="font-semibold">{AI_ACTION_LABELS[proposal.action]??proposal.action}</h5>
           {proposal.before&&<p>Betroffen: {proposal.before.subject??proposal.before.content??proposal.before.title??proposal.parameters.id}</p>}
@@ -569,23 +582,20 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
             onClick={handleAsk}
             disabled={isDisabled || !question.trim()}
             className="px-4 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
-            title={analysisInProgress ? "KI-Analyse läuft - bitte warten" : "Frage stellen (Ctrl+Enter)"}
+            title={analysisInProgress ? "KI-Analyse läuft - bitte warten" : "Frage oder Anweisung senden (Ctrl+Enter)"}
           >
-            {loading ? "..." : analysisInProgress ? "..." : "Fragen"}
+            {loading ? "..." : analysisInProgress ? "..." : actionBusy ? "..." : "Senden"}
           </button>
-          {actionEnabled&&<button type="button" disabled={isDisabled||!question.trim()||!!proposal}
-            className="px-3 py-2 text-xs border border-blue-600 rounded text-blue-700 disabled:opacity-50"
-            onClick={prepareAction} title="Erstellt einen Änderungsvorschlag ohne Datenänderung">Änderung vorbereiten</button>}
           {/* Mode Radioboxen */}
           <div className="flex flex-col gap-0.5">
             {MODE_OPTIONS.map(({ value, label }) => (
               <label
                 key={value}
                 className={`flex items-center gap-1 text-xs cursor-pointer ${
-                  questionMode === value ? "text-blue-700 font-semibold" : "text-gray-500"
+                  (value==="auto"?modeSource==="auto":modeSource==="user"&&questionMode===value) ? "text-blue-700 font-semibold" : "text-gray-500"
                 }`}
                 title={
-                  value === "allgemein"
+                  value === "auto" ? "Antwortmodus automatisch erkennen" : value === "allgemein"
                     ? "Kein Geo-/Lage-Kontext, nur allgemeines Wissen"
                     : value === "geo"
                       ? "GEO-Daten (PostGIS/OSM) einbeziehen"
@@ -596,7 +606,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
                   type="radio"
                   name="questionMode"
                   value={value}
-                  checked={questionMode === value}
+                  checked={value==="auto"?modeSource==="auto":modeSource==="user"&&questionMode===value}
                   onChange={() => handleModeChange(value)}
                   className="accent-blue-500"
                 />
