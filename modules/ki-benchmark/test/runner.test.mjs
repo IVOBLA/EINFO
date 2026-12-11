@@ -19,3 +19,35 @@ test('failed cleanup preserves exclusivity and marks recovery',async()=>{
   await assert.rejects(executeBenchmark({runId:'a',repository:{start:async()=>{},load:async()=>({plan:[{}],nextIndex:0}),markRecovery:async()=>{recovery=true}},guard:{acquire:async()=>({assertExclusive:async()=>{},release:async()=>{released=true}})},adapter:{execute:async()=>{throw Error('failure')},cleanup:async()=>{throw Error('cleanup')}}}));
   assert.equal(released,false);assert.equal(recovery,true);
 });
+
+test('completion status persistence failure keeps exclusive lock',async()=>{
+  let released=false;
+  await assert.rejects(executeBenchmark({
+    runId:'a',
+    repository:{
+      load:async()=>({plan:[{}],nextIndex:0}),
+      start:async()=>{},
+      checkpoint:async()=>{},
+      finish:async()=>{throw Error('database unavailable')},
+      markRecovery:async()=>{throw Error('database unavailable')}
+    },
+    guard:{acquire:async()=>({assertExclusive:async()=>{},release:async()=>{released=true}})},
+    adapter:{execute:async()=>({}),cleanup:async()=>{}}
+  }));
+  assert.equal(released,false);
+});
+test('successful failure-status persistence permits safe lock release',async()=>{
+  const events=[];
+  await assert.rejects(executeBenchmark({
+    runId:'a',
+    repository:{
+      load:async()=>({plan:[{}],nextIndex:0}),
+      start:async()=>{},
+      finish:async(_,status)=>events.push('finish:'+status),
+      markRecovery:async()=>events.push('recovery')
+    },
+    guard:{acquire:async()=>({assertExclusive:async()=>{},release:async()=>events.push('release')})},
+    adapter:{execute:async()=>{throw Error('model failure')},cleanup:async()=>events.push('cleanup')}
+  }),/model failure/);
+  assert.deepEqual(events,['cleanup','finish:failed','release']);
+});
