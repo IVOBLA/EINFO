@@ -1250,7 +1250,12 @@ export async function handleGeoCount(query, params, context, bboxFilter, centerP
   };
 }
 
-async function handleGeoList(query, params, context, bboxFilter, centerPoint, pgCtx = {}) {
+export function geoListPage(questions) {
+  const match=String(questions[0] || "").match(/\bseite\s+([1-9]\d{0,5})\b/i);
+  return match ? Number(match[1]) : 1;
+}
+
+export async function handleGeoList(query, params, context, bboxFilter, centerPoint, pgCtx = {}) {
   const { categoryNorm } = params;
   // Support multi-category (e.g. critical infrastructure)
   const isCriticalInfra = !!params.isCriticalInfra;
@@ -1273,6 +1278,8 @@ async function handleGeoList(query, params, context, bboxFilter, centerPoint, pg
     const muniName = pgCtx.municipalityScope?.name || null;
     const { radiusM } = extractRadius(query);
 
+    const page = geoListPage(context.scopeQuestions || [query]);
+    const offset = (page - 1) * 500;
     const { rows, total } = await listPoi({
       categoryNorms: effectiveNorms,
       municipalityName: muniName,
@@ -1281,6 +1288,7 @@ async function handleGeoList(query, params, context, bboxFilter, centerPoint, pg
       bbox: (muniName || pgCtx.districtName) ? null : (bboxFilter?.applyBbox ? bboxFilter.bbox : null),
       radiusM: radiusM || null,
       limit: 500,
+      offset,
       includeTotal: true,
       strict: true,
     });
@@ -1306,6 +1314,7 @@ async function handleGeoList(query, params, context, bboxFilter, centerPoint, pg
       locations: rows,
       count: rows.length,
       totalAvailable: total,
+      page, offset,
       scope,
       _postgisContext: formatPoiContext(rows, {
         type: queryType,
