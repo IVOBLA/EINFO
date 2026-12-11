@@ -1,0 +1,29 @@
+name: PR1006 documentation build
+on:
+  push:
+    branches: [codex/geo-complete-results-20261211]
+    paths: ['.github/workflows/temporary-pr1006-docs.yml']
+permissions:
+  contents: write
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: |
+          sudo apt-get update -o Acquire::Retries=3 || true
+          sudo apt-get install -y libreoffice-writer fonts-liberation
+          npm install --no-save docx
+      - run: |
+          node docs/build_hilfe.mjs Aufgabenboard
+          node docs/build_versionsuebersicht.mjs
+          node docs/checkDocsBuild.mjs
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs client/public
+          git diff --cached --quiet || git commit -m "Regenerate PR1006 help and version documents"
+          git push origin HEAD:refs/heads/codex/geo-complete-results-20261211
