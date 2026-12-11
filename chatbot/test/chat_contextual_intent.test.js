@@ -1,6 +1,6 @@
 import {describe, it, expect, vi} from "vitest";
 import {contextualChatQuestions} from "../server/chat_history.js";
-import {detectContextualIntent, handleGeoCount, resolveRadiusCenter, IntentTypes} from "../server/rag/query_router.js";
+import {detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, geoListPage, IntentTypes} from "../server/rag/query_router.js";
 import {listPoi} from "../server/geo/postgis_geo.js";
 import {getGeoIndex, geocodeAddress} from "../server/rag/geo_search.js";
 
@@ -134,4 +134,39 @@ describe("Intent und POI-Kategorie bei Folgefragen", () => {
   it("vererbt bei der elliptischen Kategoriefrage die passende Operation", () => {
     expect(resolve("Und Apotheken dort?").params.categoryNorm).toBe("amenity:pharmacy");
   });
+});
+
+ describe("Explizite Bezirksabfragen", () => {
+  it("erkennt mehrteilige Bezirksnamen unabhängig von Großschreibung des Wortes Bezirk", () => {
+    for (const prefix of ["Bezirk", "bezirk"]) expect(resolveContextualDistrict([`Liste Krankenhäuser im ${prefix} Sankt Veit an der Glan`])).toBe("Sankt Veit an der Glan");
+  });
+  it("vererbt den Bezirk nur bis zu einem expliziten Gebietswechsel", () => {
+    const original = "Liste Krankenhäuser im Bezirk Feldkirchen";
+    expect(resolveContextualDistrict(["Und wie viele davon?",original])).toBe("Feldkirchen");
+    expect(resolveContextualDistrict(["Liste Krankenhäuser im Einsatzbereich",original])).toBeNull();
+    expect(resolveContextualDistrict(["Liste Krankenhäuser in der Gemeinde Villach",original])).toBeNull();
+  });
+  it("zählt POIs im Bezirk ohne Einsatz-BBOX", async () => {
+    listPoi.mockResolvedValueOnce({rows:[],total:123});
+    const result = await handleGeoCount("Wie viele Krankenhäuser?",{categoryNorm:"amenity:hospital"}, {}, {applyBbox:true,bbox:[14,46,15,47]}, {lat:46.7,lon:14}, {postgisReady:true,districtName:"Feldkirchen"});
+    expect(listPoi).toHaveBeenLastCalledWith(expect.objectContaining({districtName:"Feldkirchen",bbox:null,includeTotal:true,strict:true}));
+    expect(result.count).toBe(123);
+    expect(result.scope).toBe("Bezirk Feldkirchen");
+  });
+});
+
+it("uses only the current explicit page and defaults to page one", () => {
+  expect(geoListPage(["Seite 2", "Liste alle Krankenhäuser"])).toBe(2);
+  expect(geoListPage(["Liste Apotheken", "Seite 3"])).toBe(1);
+  expect(geoListPage(["Seite 0"])).toBe(1);
+});
+
+it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet", () => {
+  const turns = contextualChatQuestions("Seite 2", [{question:"Liste Krankenhäuser im Bezirk Feldkirchen",answer:"Ergebnisse"}]);
+  expect(turns).toEqual(["Seite 2","Liste Krankenhäuser im Bezirk Feldkirchen"]);
+  const intent=detectContextualIntent(turns.join("\n"),turns);
+  expect(intent.type).toBe(IntentTypes.GEO_LIST);
+  expect(intent.params.categoryNorm).toBe("amenity:hospital");
+  expect(resolveContextualDistrict(turns)).toBe("Feldkirchen");
+  expect(geoListPage(turns)).toBe(2);
 });

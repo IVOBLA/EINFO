@@ -113,3 +113,8 @@ Geo v3 speichert bestätigte lokale Ortsinformationen getrennt von Importdaten, 
 
 ### 10.12.2026 – Einsatzbezogene Chatarchivierung und Rollenwissen
 Core v28 archiviert abgeschlossene KI-Gesprächsbeiträge mit Einsatz-, Benutzer- und Rollenbezug. Rollenwissen und Erfahrungen werden in separaten rollenspezifischen Modellaufrufen berücksichtigt.
+
+
+## 11.12.2026 – PR #1006 (in Prüfung)
+
+PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte strukturierte Antworten und explizite Bezirksfilter. Bezirksgrenzen werden beim Geo-Import aus administrativen Grenzen übernommen. Fehlende Grenzen dürfen nicht durch die Einsatz-BBOX ersetzt werden. Rollenwissen wird über den vorhandenen Vorschlags- und Bestätigungsdienst gespeichert.

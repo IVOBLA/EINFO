@@ -18,6 +18,16 @@ import {User_isUnlocked,User_list} from "../User_store.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const roleKey=r=>String(r?.id??"").trim().toUpperCase();
 const plain=v=>v&&typeof v==="object"&&Object.getPrototypeOf(v)===Object.prototype;
+// A complete instruction followed by "merke dir das" is an explicit memory
+// request, not an operational board mutation. The ordinary confirmation and
+// role-specific authorization still apply.
+export function explicitMemoryRule(question){
+  const match=String(question).trim().match(/^([\s\S]+?)\s*(?:→|->|[.!;])\s*merke\s+dir\s+das[.!]?$/iu);
+  if(!match)return null;
+  const content=match[1].trim();
+  if(!content||content.length>3000||!/(?=.*handlungs(?:vorschl|empfehl))(?=.*(?:darf|soll|muss|müssen|dürfen))/iu.test(content))return null;
+  return {action:"memory.store",parameters:{scope:"role",subject:"Vorgabe für Handlungsvorschläge",content}};
+}
 export function validateAiActionPolicy(value,roles){
   if(!plain(value)||Object.keys(value).length!==2||typeof value.enabled!=="boolean"||!plain(value.roles))
     throw fail("Ungültige KI-Aktionsrichtlinie");
@@ -181,7 +191,9 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     }
     if(actions.includes("board.create")||actions.includes("board.edit"))catalog.incidentTypes=await configCatalogs.incidentTypes();
     if(actions.includes("protocol.create"))catalog.roles=(await loadRoles()).filter(r=>["EL","LTSTB","LTSTBSTV","S1","S2","S3","S4","S5","S6"].includes(roleKey(r))).map(r=>({id:roleKey(r),label:r.label??r.id}));
-    const result=await plan({question:question.trim(),actions,catalog});
+    const memoryRule=explicitMemoryRule(question);
+    if(memoryRule&&!actions.includes(memoryRule.action))throw fail("Speichern von Rollenwissen nicht freigegeben",403);
+    const result=memoryRule??await plan({question:question.trim(),actions,catalog});
     if(result?.action===null&&result.intent==="question")return res.json({proposal:null,intent:"question"});
     if(result?.action===null)return res.json({proposal:null,intent:"clarification",message:"Keine eindeutige oder freigegebene Änderung erkannt. Bitte Anweisung präzisieren."+ (catalog.incidentTypes?.length?" Verfügbare Einsatztypen: "+catalog.incidentTypes.join(", "):"")});
     if(!actions.includes(result?.action))throw fail("KI-Aktion nicht freigegeben",403);

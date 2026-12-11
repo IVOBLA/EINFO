@@ -76,6 +76,19 @@ WHERE
 -- Spatial Index
 CREATE INDEX IF NOT EXISTS idx_municipalities_geom ON einfo.municipalities USING GIST (geom);
 
+-- Bezirksgrenzen (österreichische politische Bezirke: admin_level=6)
+CREATE TABLE IF NOT EXISTS einfo.districts (
+  name text NOT NULL,
+  geom geometry(MultiPolygon,4326) NOT NULL
+);
+TRUNCATE einfo.districts;
+INSERT INTO einfo.districts(name,geom)
+SELECT trim(name), ST_Multi(ST_CollectionExtract(ST_MakeValid(geom),3))
+FROM einfo.municipalities_raw
+WHERE admin_level::text = '6' AND nullif(trim(name),'') IS NOT NULL
+  AND NOT ST_IsEmpty(ST_CollectionExtract(ST_MakeValid(geom),3));
+CREATE INDEX IF NOT EXISTS idx_districts_geom ON einfo.districts USING GIST(geom);
+
 -- Aufräumen
 DROP TABLE IF EXISTS einfo.municipalities_raw CASCADE;
 SQL

@@ -612,8 +612,9 @@ export async function nearestPoi({ categoryNorms, center, bbox, limit = 10 }) {
 /**
  * Liste POIs in bbox/radius/municipality.
  */
-export async function listPoi({ categoryNorms, center, bbox, radiusM, municipalityName, limit = 50, includeTotal = false }) {
+export async function listPoi({ categoryNorms, center, bbox, radiusM, municipalityName, districtName, limit = 50, offset = 0, includeTotal = false, strict = false }) {
   const p = getPool();
+  if (!p && strict) throw new Error("Geo-Datenbank nicht verfügbar");
   if (!p) return includeTotal ? { rows: [], total: 0 } : [];
 
   const params = [];
@@ -627,6 +628,13 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
   if (municipalityName) {
     params.push(municipalityName);
     conditions.push(`LOWER(municipality) = LOWER($${params.length})`);
+  }
+
+  if (districtName) {
+    const district = await queryWithLogging(p, "SELECT count(*)::int AS count FROM einfo.districts WHERE lower(name)=lower($1) OR lower(name)=lower('Bezirk ' || $1)", [districtName]);
+    if (district.rows[0]?.count !== 1) throw new Error("Bezirksgrenze nicht eindeutig verfügbar: " + districtName);
+    params.push(districtName);
+    conditions.push(`EXISTS (SELECT 1 FROM einfo.districts d WHERE (lower(d.name)=lower($${params.length}) OR lower(d.name)=lower('Bezirk ' || $${params.length})) AND ST_Covers(d.geom, ST_Transform(poi_rows.geom,4326)))`);
   }
 
   // Distance center (optional, for sorting)
@@ -654,6 +662,9 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
 
   params.push(limit);
   const limitIdx = params.length;
+  if (!Number.isSafeInteger(offset) || offset < 0) throw new Error("Ungültiger Seitenoffset");
+  params.push(offset);
+  const offsetIdx = params.length;
 
   const sql = `
     SELECT
@@ -661,18 +672,24 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
       street, housenumber, postcode, city, address_full,
       municipality, lat, lon, tags_json,
       ${distExpr} AS distance_m${includeTotal ? ", count(*) OVER() AS total_count" : ""}
-    FROM ${await poiSource(p)}
+    FROM (SELECT osm_id, osm_type, name, category_norm, street, housenumber, postcode, city, address_full, municipality, lat, lon, tags_json, geom FROM ${await poiSource(p)}) AS poi_rows
     ${whereClause}
-    ORDER BY ${center ? distExpr + " ASC" : "name ASC"}
-    LIMIT $${limitIdx}
+    ORDER BY ${center ? distExpr + " ASC" : "name ASC"}, osm_type, osm_id, category_norm
+    LIMIT $${limitIdx} OFFSET $${offsetIdx}
   `;
 
   try {
     const res = await queryWithLogging(p, sql, params);
     const rows = res.rows.map(formatPoiRow);
+    if (includeTotal && offset && !rows.length) {
+      // A page outside the result range has no window-count row.
+      const first = await queryWithLogging(p, sql, [...params.slice(0,-2),1,0]);
+      return {rows, total:Number(first.rows[0]?.total_count || 0)};
+    }
     return includeTotal ? { rows, total: Number(res.rows[0]?.total_count || 0) } : rows;
   } catch (err) {
     logError("PostGIS listPoi Fehler", { error: String(err) });
+    if (strict) throw err;
     return includeTotal ? { rows: [], total: 0 } : [];
   }
 }

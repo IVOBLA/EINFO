@@ -23,7 +23,7 @@ import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector
 import { getCurrentSession } from "./rag/session_rag.js";
 import { filterSuggestionsForRole, initSuggestionFilter, getExcludeContextForPrompt, feedbackLearningContext } from "./suggestion_filter.js";
 import { detectContextualScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
-import { hasGeoContext, getEnhancedContext } from "./rag/query_router.js";
+import { hasGeoContext, getEnhancedContext, detectContextualIntent, IntentTypes, resolveContextualDistrict } from "./rag/query_router.js";
 
 // PostGIS-Integration für Live-Geo-Kontext
 import { isPostgisAvailable } from "./geo/postgis_geo.js";
@@ -40,6 +40,7 @@ const __dirname = path.dirname(__filename);
 // Pfade für Analyse-Storage
 const ANALYSIS_DIR = path.resolve(__dirname, "../../server/data/situation_analysis");
 
+const ACTION_EVIDENCE_RULE = "Für sämtliche Handlungsvorschläge gilt: ausschließlich konkreter, aktueller, einsatzbezogener und rollenspezifischer Handlungsbedarf. Jeder Vorschlag muss den konkreten Auslöser aus aktuellen Einsatzdaten, Meldungen, Aufgaben, relevanten Warnungen, Messwerten, Prognosen oder nachweislich fehlenden sicherheitskritischen Informationen benennen und eine daraus folgende noch nicht erledigte Maßnahme begründen. Allgemeine Standardaufgaben, hypothetische Gefahren ohne aktuellen Bezug, bereits erledigte oder automatisch laufende Tätigkeiten nicht erneut vorschlagen. Keine Mindestanzahl erzwingen; bei fehlendem Handlungsbedarf eine leere Liste ausgeben. Normale stabile Pegel, unauffällige Wetterwerte, nicht betroffene Infrastruktur oder allgemeine SOPs allein sind kein Auslöser. Fehlende Daten sind keine Entwarnung; konkrete Risiken und begründete gezielte Abklärung bleiben zulässig.";
 const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = 5;
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = 1;
 
@@ -451,6 +452,7 @@ ${ragResult.context}`;
     // Pegel: erhöhte Wasserführung / starker Anstieg an die Lagezusammenfassung anhängen
     const pegelBrief = await getPegelBrief({ purpose: "situation", readSummary:async()=>regional?.pegel }).catch(() => "");
     if (pegelBrief) disasterSummary = `${disasterSummary || ""}\n\n${pegelBrief}`;
+    disasterSummary = `${disasterSummary || ""}\n\n${ACTION_EVIDENCE_RULE}`;
 
     const curated=await formatCuratedMemory(await readSharedCuratedMemory(disasterSummary),disasterSummary);
     if(curated)ragContext=curated+"\n\n"+ragContext;
@@ -458,7 +460,7 @@ ${ragResult.context}`;
     // LLM-Prompts aus Templates generieren
     const systemPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"), {
       rolesDescription
-    });
+    }) + "\n\nVERBINDLICHE VORRANGREGEL (überschreibt Mindestanzahlen und Beispielvorgaben): " + ACTION_EVIDENCE_RULE;
 
     const userPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_user.txt"), {
       disasterSummary,
@@ -633,7 +635,7 @@ ${ragResult.context}`;
       const roleExperience=feedbackLearningContext(role);
       if(!isolated&&!roleExperience)continue;
       try{
-        const isolatedSystem=fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"),{rolesDescription:`- ${role}: ${ROLE_DESCRIPTIONS[role]}`});
+        const isolatedSystem=fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"),{rolesDescription:`- ${role}: ${ROLE_DESCRIPTIONS[role]}`})+"\n\nVERBINDLICHE VORRANGREGEL: "+ACTION_EVIDENCE_RULE;
         const isolatedUser=fillTemplate(await loadPromptTemplate("situation_analysis_user.txt"),{disasterSummary,
           excludeContext:await getExcludeContextForPrompt([role]),ragContext:[isolated,roleExperience,ragContext].filter(Boolean).join("\n\n")});
         const raw=await callLLMForChat(isolatedSystem,isolatedUser,{taskType:"analysis"});
@@ -928,6 +930,11 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   // PostGIS Geo-Context: Wenn Frage einen Geo-Bezug hat, Live-Daten aus PostGIS holen
   const postgisReady = await isPostgisAvailable();
+  const geoIntent = geoContext ? detectContextualIntent(retrievalQuery, scopeQuestions) : null;
+  if (!postgisReady && geoIntent && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(geoIntent.type) &&
+      (taskGeo.geoSource === "db" || resolveContextualDistrict(scopeQuestions))) {
+    return {error:"Geo-Datenbank nicht verfügbar; keine vollständige Abfrage möglich."};
+  }
   if (postgisReady && geoContext && taskGeo.geoSource !== "rag") {
     try {
       const bbox = ragFilters?.bbox || requestBbox || await readScenarioBbox();
@@ -937,6 +944,32 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
         scenarioConfig: { bbox },
         taskType: taskType,
       });
+      // Structured database listings must not be reduced by the LLM or RAG character caps.
+      if (geoResult?.data?.type === "geo_count" && geoResult.data.scope && Number.isSafeInteger(geoResult.data.count)) {
+        const {count,scope} = geoResult.data;
+        const answer = `Geo-Datenbank: ${count} Treffer (${scope}).`;
+        if (onToken) onToken(answer);
+        return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
+          sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:`${count} Treffer`}],
+          confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
+      }
+      if (geoResult?.data?.type === "geo_list") {
+        const { locations, totalAvailable, scope, page = 1, offset = 0 } = geoResult.data;
+        const lines = locations.map((row, i) => {
+          const tags = row.tags_json || {};
+          const phone = tags["contact:phone"] || tags.phone;
+          const website = tags["contact:website"] || tags.website;
+          const coordinates = Number.isFinite(row.lat) && Number.isFinite(row.lon) ? ` | Koordinaten: ${row.lat}, ${row.lon}` : "";
+          return `${offset + i + 1}. ${row.name || "Unbenannt"} [${row.category_norm || "Kategorie unbekannt"}] – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}${coordinates}${phone ? " | Telefon: " + phone : ""}${website ? " | Website: " + website : ""}`;
+        });
+        const answer = `Geo-Datenbank: ${totalAvailable} Treffer (${scope || "Abfragegebiet"}). Seite ${page}, ${locations.length} angezeigt.\n\n` +
+          (lines.join("\n") || (totalAvailable ? "Diese Seite enthält keine Einträge. Bitte eine frühere Seite wählen." : "Keine passenden Einträge gefunden.")) +
+          (offset + locations.length < totalAvailable ? `\n\nWeitere Datensätze vorhanden. Frage: „Seite ${page + 1}“.` : "");
+        if (onToken) onToken(answer);
+        return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
+          sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:`${totalAvailable} Treffer`}],
+          confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
+      }
       if (geoResult?.context) {
         ragContextSection += "\n\n" + geoResult.context;
         allSources.push({
@@ -952,6 +985,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
       }
     } catch (geoErr) {
       logError("answerQuestion: PostGIS Geo-Kontext Fehler", { error: String(geoErr) });
+      if (geoContext) return { error: "Geo-Datenbankabfrage fehlgeschlagen", details: String(geoErr) };
       // Weiter ohne Geo-Kontext
     }
   }
@@ -1004,7 +1038,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     roleDescription: ROLE_DESCRIPTIONS[normalizedRole] || "Stabsmitglied",
     disasterSummary,
     ragContext: ragContextSection
-  });
+  }) + "\n\nBei Fragen nach Maßnahmen gilt: " + ACTION_EVIDENCE_RULE;
 
   try {
     let answer;
