@@ -495,3 +495,5 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 
 - POI-Kategorien werden anhand vollständiger Wörter und Flexionsformen erkannt, nicht anhand von Teilstrings in Ortsnamen. Pflege- und Seniorenwohnheime werden als soziale Einrichtungen erkannt.
 - Reine Gebietswechsel im Chat übernehmen die letzte Objektkategorie. Eindeutige abgekürzte Gemeindenamen werden aufgelöst, exakte Namen haben Vorrang.
+
+- Strukturierte GEO-Abfragen werden direkt aus dem aktuellen PostGIS-Ergebnis beantwortet, ohne generative Nachbearbeitung. Fehler und nicht verifizierte Ergebnisse dürfen nicht in freie Antworten übergehen; Folgefragen nach weiteren Treffern übernehmen die letzte Abfragekategorie.
