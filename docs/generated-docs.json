@@ -27,7 +27,7 @@
     ]
   },
   "docs/hilfe/Hilfe_Aufgabenboard.md": {
-    "sourceSha256": "76b7d5488e4faa6ee0113175b4c0a85f311709be539b895b3a46132975f1783b",
+    "sourceSha256": "53d94e50022ca08bc2755417db308e50ce3de0034c97efc790bd09c95e78fddd",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [

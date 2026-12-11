@@ -53,14 +53,15 @@ const GEO_SCOPES = new Set(["BBOX", "GLOBAL"]);
 // ============================================================
 const CATEGORY_KEYWORDS = {
   // Kritische Infrastruktur
-  krankenhaus: "amenity:hospital", spital: "amenity:hospital", klinik: "amenity:hospital",
-  arzt: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
+  krankenhaus: "amenity:hospital", krankenhäuser: "amenity:hospital", krankenhaeuser: "amenity:hospital", spital: "amenity:hospital", klinik: "amenity:hospital",
+  arzt: "amenity:doctors", ärzte: "amenity:doctors", aerzte: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
   zahnarzt: "amenity:dentist",
   apotheke: "amenity:pharmacy", pharmacy: "amenity:pharmacy",
-  polizei: "amenity:police", polizeistation: "amenity:police",
-  feuerwehr: "amenity:fire_station", feuerwache: "amenity:fire_station",
+  polizei: "amenity:police", polizeidienststelle: "amenity:police", polizeistation: "amenity:police",
+  feuerwehr: "amenity:fire_station", feuerwehrhaus: "amenity:fire_station", feuerwehrhäuser: "amenity:fire_station", feuerwehrhaeuser: "amenity:fire_station", feuerwehrstation: "amenity:fire_station", feuerwache: "amenity:fire_station",
   tankstelle: "amenity:fuel",
   pflegeheim: "amenity:social_facility", altenheim: "amenity:social_facility",
+  altenwohnheim: "amenity:social_facility", seniorenheim: "amenity:social_facility", seniorenwohnheim: "amenity:social_facility", pflegeeinrichtung: "amenity:social_facility",
 
   // Unterbringung / Evakuierung
   hotel: "tourism:hotel", pension: "tourism:guest_house", unterkunft: "tourism:hotel",
@@ -73,14 +74,14 @@ const CATEGORY_KEYWORDS = {
 
   // Verpflegung
   restaurant: "amenity:restaurant", gasthof: "amenity:restaurant", gasthaus: "amenity:restaurant",
-  supermarkt: "shop:supermarket", lebensmittel: "shop:supermarket",
+  supermarkt: "shop:supermarket", supermärkte: "shop:supermarket", supermaerkte: "shop:supermarket", lebensmittel: "shop:supermarket",
   "bäckerei": "shop:bakery", baeckerei: "shop:bakery", "bäcker": "shop:bakery",
   metzger: "shop:butcher", metzgerei: "shop:butcher", fleischer: "shop:butcher",
   kantine: "amenity:canteen", canteen: "amenity:canteen",
 
   // Sonstiges
   kirche: "amenity:place_of_worship",
-  bank: "amenity:bank",
+  bank: "amenity:bank", bankfiliale: "amenity:bank", bankstelle: "amenity:bank",
   post: "amenity:post_office", postamt: "amenity:post_office",
   "café": "amenity:cafe", cafe: "amenity:cafe", kaffeehaus: "amenity:cafe",
   parkplatz: "amenity:parking",
@@ -95,9 +96,10 @@ const CATEGORY_KEYWORDS = {
 };
 
 function extractCategoryFromQuery(query) {
-  const lower = query.toLowerCase();
+  const words = new Set(query.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []);
   for (const [keyword, categoryNorm] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (lower.includes(keyword)) {
+    // Match complete words and common German inflections, never substrings of place names.
+    if (["", "e", "en", "n", "er", "ern", "s", "es", "in", "innen"].some(suffix => words.has(keyword + suffix))) {
       return { keyword, categoryNorm };
     }
   }
@@ -176,6 +178,8 @@ export function hasGeoContext(query) {
   const current = query.split("\n")[0];
   if (OPERATIONAL_STATUS_RE.test(current)) return false;
   if (CRITICAL_INFRA_RE.test(query)) return true;
+  if (detectIntent(current).type.startsWith("geo_")) return true;
+  if (/\bbezirk\b/i.test(current)) return true;
 
   // Einzugsgebiete sind immer eine Geo-Frage (PostGIS), unabhängig von der Keyword-Konfiguration
   if (CATCHMENT_RE.test(query)) return true;
@@ -228,7 +232,7 @@ async function resolveBboxCandidate(query, context, taskGeo) {
  * @param {string} query - Die Suchanfrage
  * @returns {object} - { type, params, confidence }
  */
-const OPERATIONAL_STATUS_RE = /\b(?:beeinträchtig\p{L}*|einschränk\p{L}*|ausf(?:all|älle|allen|ällen)|beschädig\p{L}*|gesperr\p{L}*|betroffen\p{L}*)\b/iu;
+const OPERATIONAL_STATUS_RE = /\b(?:beeinträchtig\p{L}*|(?:ein|einge)schränk\p{L}*|ausf(?:all|älle|allen|ällen)|beschädig\p{L}*|gesperr\p{L}*|betroffen\p{L}*)\b/iu;
 const CRITICAL_INFRA_RE = /kritisch(?:e|en|er|es|em)\s+infrastruktur/i;
 function criticalInfrastructureNorms() {
   const defaults = [
@@ -518,7 +522,7 @@ export function detectIntent(query) {
   // A named POI category plus an explicit geographic area is an inventory
   // request even without an imperative such as "Liste".
   const scopedCategory = extractCategoryFromQuery(query);
-  if (scopedCategory && /\b(?:bezirk|gemeinde|stadt|einsatzbereich|einsatzgebiet|einsatzraum)\b/i.test(query)) {
+  if (scopedCategory && (/\b(?:bezirk|gemeinde|stadt|einsatzbereich|einsatzgebiet|einsatzraum|welche|weitere)\b/i.test(query) || detectMunicipalityScope(query).municipalityName || query.trim().split(/\s+/).length === 1)) {
     return { type: IntentTypes.GEO_LIST, params: { categoryNorm: scopedCategory.categoryNorm, query: lowerQuery }, confidence: 0.88, pattern: "geo_list_area" };
   }
 
@@ -632,6 +636,15 @@ export function resolveContextualDistrict(questions) {
   return null;
 }
 
+export function resolveContextualMunicipality(questions) {
+  for (const turn of questions) {
+    if (/\bbezirk\b/i.test(turn) || detectExplicitScope(turn).mode !== "AUTO") return null;
+    const { municipalityName } = detectMunicipalityScope(turn);
+    if (municipalityName) return municipalityName;
+  }
+  return null;
+}
+
 export async function routeQuery(query, context = {}) {
   await refreshGeoKeywords();
   const intent = detectContextualIntent(query, context.scopeQuestions || [query]);
@@ -658,9 +671,12 @@ export async function routeQuery(query, context = {}) {
   const districtPoi = districtName && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type);
   if (districtPoi && !postgisReady) throw new Error("Geo-Datenbank für Bezirksabfrage nicht verfügbar");
   if (postgisReady && !districtPoi) {
-    const { municipalityName } = detectMunicipalityScope(query);
+    const municipalityName = resolveContextualMunicipality(context.scopeQuestions || [query]);
     if (municipalityName) {
       municipalityScope = await resolveMunicipalityScope(municipalityName);
+      if (!municipalityScope && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type) && /\b(?:gemeinde|stadtgemeinde|marktgemeinde)\s+/i.test(query)) {
+        throw new Error(`Gemeinde „${municipalityName}“ nicht eindeutig gefunden.`);
+      }
     }
   }
 
@@ -786,7 +802,7 @@ export async function routeQuery(query, context = {}) {
     }
   } catch (error) {
     logDebug("QueryRouter: Fehler", { error: String(error) });
-    if ([IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type)) throw error;
+    if (intent.type.startsWith("geo_")) throw error;
     // Fallback auf semantische Suche
     results.data = await handleSemanticQuery(query, context, bboxFilter);
     results.context = results.data.knowledge || "";
@@ -1080,8 +1096,9 @@ async function handleGeoAddress(address, bboxFilter, pgCtx = {}) {
         _postgisContext: formatPoiContext(rows, { type: "geo_address", scope }),
       };
     }
-    // PostGIS verfuegbar, aber kein Treffer -> kein _postgisContext.
-    // Im db-Modus verwirft der Router den JSONL-Fallback trotzdem.
+    // A successful empty database result is authoritative, not a reason to search stale indexes.
+    return { type: "geo_address", query: address, locations: [], count: 0,
+      _postgisContext: formatPoiContext([], { type: "geo_address", scope: muniName || "Abfragegebiet" }) };
   }
 
   // Fallback JSONL-GeoIndex (nur relevant bei geoSource != db)

@@ -21,8 +21,8 @@ export { baseResolveCenterPoint as resolveCenterPoint };
 
 // Pattern: "in <Gemeindename>", "für <Gemeindename>", "Gemeinde <Name>"
 const MUNICIPALITY_PATTERNS = [
-  /(?:in|für|fuer|bei)\s+(?:der\s+)?(?:gemeinde\s+)?([A-ZÄÖÜ][a-zäöüß]+(?:\s+(?:an\s+der|im|am|ob)\s+[A-ZÄÖÜ][a-zäöüß]+)?)/,
-  /(?:gemeinde|marktgemeinde|stadtgemeinde|stadt)\s+([A-ZÄÖÜ][a-zäöüß]+(?:\s+(?:an\s+der|im|am|ob)\s+[A-ZÄÖÜ][a-zäöüß]+)?)/i,
+  /(?:^|\s)(?:gemeinde|marktgemeinde|stadtgemeinde|stadt)\s+([\p{L}-]+(?:\s+(?:an\s+der|im|am|ob|in)\s+[\p{L}-]+)?)/iu,
+  /(?:in|für|fuer|bei)\s+(?:der\s+)?([A-ZÄÖÜ][a-zäöüß]+(?:\s+(?:an\s+der|im|am|ob|in)\s+[A-ZÄÖÜ][a-zäöüß]+)?)/,
 ];
 
 /**

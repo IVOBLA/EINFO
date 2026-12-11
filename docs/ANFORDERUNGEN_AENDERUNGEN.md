@@ -489,3 +489,11 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 
 - Statische Inventarabfragen nach kritischer Infrastruktur und bekannten POI-Kategorien mit explizitem Gebiet werden auch ohne Listenbefehl als GEO erkannt. Fragen nach aktuellen Beeinträchtigungen verbleiben bei der Einsatzlage. Explizite Moduswahl bleibt erhalten.
 - Das Deployment meldet den Bezirksimport getrennt von der Schemaüberprüfung; bei Fehlern wird der Wiederholungsbefehl ausgegeben.
+
+
+### 11.12.2026 – GEO-Kategorie und Gesprächskontext
+
+- POI-Kategorien werden anhand vollständiger Wörter und Flexionsformen erkannt, nicht anhand von Teilstrings in Ortsnamen. Pflege- und Seniorenwohnheime werden als soziale Einrichtungen erkannt.
+- Reine Gebietswechsel im Chat übernehmen die letzte Objektkategorie. Eindeutige abgekürzte Gemeindenamen werden aufgelöst, exakte Namen haben Vorrang.
+
+- Strukturierte GEO-Abfragen werden direkt aus dem aktuellen PostGIS-Ergebnis beantwortet, ohne generative Nachbearbeitung. Fehler und nicht verifizierte Ergebnisse dürfen nicht in freie Antworten übergehen; Folgefragen nach weiteren Treffern übernehmen die letzte Abfragekategorie.
