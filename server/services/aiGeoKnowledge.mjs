@@ -27,6 +27,20 @@ export function createAiGeoKnowledge({withClient=withGeoDbClient}={}){
       [tokens.map(t=>"%"+t+"%")])).rows;
     });
   }
+  async function addressCandidates(address){
+    const match=String(address).trim().match(/^(.+?)\s+(\d+[a-z]?)\s*,?\s*(?:(\d{4})\s+)?([^,]+)?$/iu);
+    if(!match)return [];
+    const [,street,number,postcode,city]=match;
+    return withClient(async c=>{
+      const table=(await c.query("SELECT to_regclass('einfo.addr_src') IS NOT NULL AS available")).rows[0];
+      if(!table.available)return [];
+      return (await c.query(`SELECT DISTINCT address_full,lat,lon FROM einfo.addr_src
+        WHERE lower(trim(street))=lower(trim($1)) AND lower(trim(housenumber))=lower(trim($2))
+          AND ($3::text IS NULL OR postcode=$3)
+          AND ($4::text IS NULL OR lower(trim(city))=lower(trim($4)) OR lower(trim(municipality))=lower(trim($4)))
+          AND lat IS NOT NULL AND lon IS NOT NULL LIMIT 21`,[street,number,postcode??null,city?.trim()||null])).rows;
+    });
+  }
   async function get({id,actor,role}){
     const row=await withClient(async c=>(await c.query(`SELECT ${fields} FROM einfo_local.ai_knowledge WHERE id=$1 AND deleted_at IS NULL AND (actor_id=$2 OR $3='ADMIN')`,[id,actor.id,role])).rows[0]);
     if(!row)throw fail("Geo-Wissen nicht gefunden oder nicht bearbeitbar",404);
@@ -48,7 +62,7 @@ export function createAiGeoKnowledge({withClient=withGeoDbClient}={}){
       [requestId,action,targetId??null,actor.id,role,JSON.stringify(parameters),revision??null])).rows[0].result)};}
     catch(error){if(["22023","23505","22P02"].includes(error.code))throw fail("Geo-Wissen widersprüchlich, ungültig oder bereits vorhanden",409);throw error;}
   }
-  return Object.freeze({list,placeCandidates,get,history,revision,apply});
+  return Object.freeze({list,placeCandidates,addressCandidates,get,history,revision,apply});
 }
 export const aiGeoKnowledge=createAiGeoKnowledge();
 export async function geoMemoryContext(bbox,query="",repository=aiGeoKnowledge){
