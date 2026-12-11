@@ -12,8 +12,8 @@ describe("PostGIS POI-Anzahl", () => {
     const [sql,args] = query.mock.lastCall;
     expect(sql).toContain("count(*) OVER() AS total_count");
     expect(sql).toContain("ST_DWithin");
-    expect(sql).toContain("LIMIT $5");
-    expect(args).toEqual([["amenity:hospital"],14.31,46.62,5000,5]);
+    expect(sql).toContain("LIMIT $5 OFFSET $6");
+    expect(args).toEqual([["amenity:hospital"],14.31,46.62,5000,5,0]);
     expect(result.total).toBe(17);
     expect(result.rows).toHaveLength(1);
   });
