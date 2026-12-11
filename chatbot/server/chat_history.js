@@ -49,7 +49,7 @@ export function buildChatMessages(systemPrompt, userPrompt, history, numCtx) {
 
 // Only expand elliptical follow-ups, not self-contained new topics. Use prior
 // user questions (never model-generated answers) for retrieval.
-const FOLLOW_UP = /^(?:seite\s+\d+\b|und\b|auch\b|dort\b|dazu\b|davon\b|damit\b|dann\b|was (?:ist|wäre) (?:damit|dort|dazu)\b)|\b(?:dort|dorthin|davon|diese[nmrs]?|jen[emnr]?|letztere[nmrs]?)\b/i;
+const FOLLOW_UP = /^(?:(?:im\s+bezirk|in\s+der\s+gemeinde|bezirk|gemeinde)\s+[\p{L}-]+(?:\s+[\p{L}-]+){0,5}[.!?]?\s*$|seite\s+\d+\b|und\b|auch\b|dort\b|dazu\b|davon\b|damit\b|dann\b|was (?:ist|wäre) (?:damit|dort|dazu)\b)|\b(?:dort|dorthin|davon|diese[nmrs]?|jen[emnr]?|letztere[nmrs]?)\b/iu;
 
 export function contextualChatQuestions(question, history) {
   const turns = normalizeChatHistory(history);
