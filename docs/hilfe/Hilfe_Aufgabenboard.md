@@ -245,6 +245,8 @@ Antwort. Eine laufende Antwort erscheint schon während der Erzeugung. Im Chat g
 „Hilfreich“/„Nicht hilfreich“ – diese gelten nur für die Handlungsvorschläge. Das Panel lässt rechts Platz für die
 runden Schaltflächen, sie verdecken keine Bedienelemente mehr.
 
+Eine ausdrücklich formulierte Regel für Handlungsvorschläge mit dem Zusatz „→ merke dir das“ wird bei entsprechender Freigabe als Rollenwissen zur Bestätigung angeboten. Unauffällige Pegel allein rechtfertigen keine zusätzlichen routinemäßigen Kontrollaufgaben; konkrete Gefahrenhinweise und Datenlücken sind gesondert zu beurteilen.
+
 Bei erkannten Geo-Listenfragen (z. B. „Liste kritische Infrastruktur im Einsatzbereich“) werden die Daten direkt aus PostGIS ausgegeben. Die Antwort nennt die tatsächliche Trefferzahl und die Zahl der angezeigten Einträge (maximal 500 je Abfrage); bei einer Begrenzung sind weitere Einträge vorhanden. Vorhandene Koordinaten, Kategorien und Kontaktinformationen werden angezeigt. Eine fehlgeschlagene Datenbankabfrage ist kein Nachweis dafür, dass keine Objekte vorhanden sind.
 
 Fragen und Antworten bleiben im geöffneten Chat sichtbar. Folgefragen (z. B. „Und dort?“) beziehen sich auf das bisherige Gespräch. Der KI wird aus technischen Gründen ein begrenzter aktueller Gesprächsausschnitt übergeben; aktuelle Einsatzdaten haben Vorrang. Mit **Neuer Chat** beginnen Sie ohne bisherigen Gesprächskontext. Beim Rollen- oder Benutzerwechsel, beim Wechsel des operativen Arbeitsbereichs (z. B. neuer Stab) oder beim Neuladen beginnt ein neuer Verlauf; der Chatverlauf wird nicht dauerhaft als Einsatzdokument gespeichert. Die bisherigen Zugriffs- und Betriebsregeln der KI gelten unverändert.
