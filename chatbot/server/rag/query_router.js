@@ -53,7 +53,7 @@ const GEO_SCOPES = new Set(["BBOX", "GLOBAL"]);
 // ============================================================
 const CATEGORY_KEYWORDS = {
   // Kritische Infrastruktur
-  krankenhaus: "amenity:hospital", spital: "amenity:hospital", klinik: "amenity:hospital",
+  krankenhaus: "amenity:hospital", krankenhäuser: "amenity:hospital", krankenhaeuser: "amenity:hospital", spital: "amenity:hospital", klinik: "amenity:hospital",
   arzt: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
   zahnarzt: "amenity:dentist",
   apotheke: "amenity:pharmacy", pharmacy: "amenity:pharmacy",
