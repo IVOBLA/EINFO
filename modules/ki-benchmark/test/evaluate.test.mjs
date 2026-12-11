@@ -15,3 +15,12 @@ test('summary separates model digest and task',()=>{
   const rows=summarizeResults([{task:'chat',modelDigest:'a',durationMs:10,evaluation:{completed:true,manualReviewRequired:true}},{task:'scan',modelDigest:'a',durationMs:20,evaluation:{completed:true}}]);
   assert.equal(rows.length,2);assert.equal(rows[0].pendingReview,1);
 });
+test('initial reference fixtures supply phase, roles and protocol references',async()=>{
+  const {standardCases}=await import('../catalog.mjs');
+  const get=id=>standardCases.find(c=>c.id===id);
+  const response={operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[{information:'B94 ab km 12 gesperrt',infoTyp:'Rueckmeldung',anvon:'POL',richtung:'ein',ergehtAn:['S3'],bezugNr:17}]}}};
+  assert.equal(evaluateCase(get('operations-request-police'),{raw:JSON.stringify(response),done:true}).finalSchemaValid,true);
+  assert.deepEqual(get('start-power-island').context.activeRoles,['S3','S4']);
+  assert.deepEqual(get('operations-active-s2').context.incidentIds,['i1']);
+  assert.equal(get('operations-experimental-only').context.phase,'experimental');
+});

@@ -19,7 +19,14 @@ const cases=[
   ["rag","hospital","Liste Krankenhäuser im Bezirk Feldkirchen; Folgefrage Seite 2.","Krankenhaus-Kategorie, Bezirk Feldkirchen, zweite Seite.",["amenity:hospital"]],
   ["rag","police","Wie viele Polizeiinspektionen gibt es in Wien?","Polizei-Kategorie ohne Ortsnamen-Kollision.",["amenity:police"]]
 ];
-const initial=cases.map(([task,id,prompt,criterion,facts])=>({id:task+"-"+id,task,prompt,criterion,expectedFacts:facts}));
+const initialContexts={
+  "flood-split":{phase:"start",activeRoles:["S2"]},
+  "power-island":{phase:"start",activeRoles:["S3","S4"]},
+  "request-police":{phase:"operations",protocolNumbers:[17]},
+  "active-s2":{phase:"operations",activeRoles:["S2"],incidentIds:["i1"]},
+  "experimental-only":{phase:"experimental"}
+};
+const initial=cases.map(([task,id,prompt,criterion,facts])=>({id:task+"-"+id,task,prompt,criterion,expectedFacts:facts,context:initialContexts[id]}));
 export const standardCases=Object.freeze([...initial,...scenarioCases(),...knowledgeCases()].map(item=>Object.freeze({
   ...item,version:CATALOG_VERSION,mandatory:true,expectedFacts:Object.freeze(item.expectedFacts),
   assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFactCoverage:1})
