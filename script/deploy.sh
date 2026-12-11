@@ -369,10 +369,12 @@ verify_database_architecture() {
     log_info "Drei-Datenbank-Schema auf dem eindeutig identifizierten lokalen Cluster prüfen..."
     sudo bash "$PROJECT_DIR/script/databaseSetup.sh" upgrade ||
         { log_error "Datenbank-Upgrade abgebrochen – keine Altmigration oder Service-Neustarts."; return 1; }
-    if ! sudo bash "$PROJECT_DIR/script/databaseSetup.sh" geo districts; then
-        log_warn "Bezirksgrenzen konnten nicht ergänzt werden; Bezirksabfragen bleiben bis zum erfolgreichen Import eingeschränkt."
+    log_success "Core, Config und Geo-Schema geprüft."
+    if sudo bash "$PROJECT_DIR/script/databaseSetup.sh" geo districts; then
+        log_info "Bezirksgrenzen: Importprüfung abgeschlossen (bei Installationen ohne OSM optional)."
+    else
+        log_warn "Bezirksgrenzen konnten nicht ergänzt werden; Bezirksabfragen bleiben bis zum erfolgreichen Import eingeschränkt. Wiederholung: sudo bash script/databaseSetup.sh geo districts"
     fi
-    log_success "Core, Config und Geo geprüft."
 }
 
 install_dependencies() {
