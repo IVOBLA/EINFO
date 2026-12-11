@@ -369,6 +369,9 @@ verify_database_architecture() {
     log_info "Drei-Datenbank-Schema auf dem eindeutig identifizierten lokalen Cluster prüfen..."
     sudo bash "$PROJECT_DIR/script/databaseSetup.sh" upgrade ||
         { log_error "Datenbank-Upgrade abgebrochen – keine Altmigration oder Service-Neustarts."; return 1; }
+    if ! sudo bash "$PROJECT_DIR/script/databaseSetup.sh" geo districts; then
+        log_warn "Bezirksgrenzen konnten nicht ergänzt werden; Bezirksabfragen bleiben bis zum erfolgreichen Import eingeschränkt."
+    fi
     log_success "Core, Config und Geo geprüft."
 }
 

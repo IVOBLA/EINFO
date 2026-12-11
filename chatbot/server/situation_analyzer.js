@@ -985,7 +985,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
       }
     } catch (geoErr) {
       logError("answerQuestion: PostGIS Geo-Kontext Fehler", { error: String(geoErr) });
-      if (geoContext) return { error: "Geo-Datenbankabfrage fehlgeschlagen", details: String(geoErr) };
+      if (geoContext) return { error: String(geoErr?.message || "").startsWith("Bezirksgrenzen fehlen.") ? geoErr.message : "Geo-Datenbankabfrage fehlgeschlagen", details: String(geoErr) };
       // Weiter ohne Geo-Kontext
     }
   }

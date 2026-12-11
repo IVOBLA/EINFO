@@ -307,6 +307,17 @@ if [[ "$optional" == 1 || "$optional" == geo-hydro || "$optional" == no-ki-full 
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.addr_src')" == t ]]
   [[ "$(sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo status)" =~ ^[1-9][0-9]*$ ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.poi_src')" == t ]]
+  # Simulate the pre-PR1006 Geo schema on this disposable CI installation.
+  geo_snapshot() { sudo -u postgres psql -X -Atd einfo_geo -c "SELECT (SELECT count(*) FROM einfo.municipalities),(SELECT count(*) FROM einfo.addr_src),(SELECT count(*) FROM einfo.poi_src),(SELECT count(*) FROM einfo_local.web_places)"; }
+  snapshot="$(geo_snapshot)"
+  sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_geo -c 'DROP TABLE IF EXISTS einfo.districts'
+  sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo districts
+  [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) > 0 FROM einfo.districts')" == t ]]
+  [[ "$(geo_snapshot)" == "$snapshot" ]]
+  district_count="$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) FROM einfo.districts')"
+  sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo districts
+  [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) FROM einfo.districts')" == "$district_count" ]]
+  [[ "$(geo_snapshot)" == "$snapshot" ]]
   curl -fsS -b "$tmp/cookies" "$base/api/hydro/status" | jq -e '.ok == true and .data.basins > 0'
   curl -fsS -b "$tmp/cookies" "$base/api/hydro/basins?bbox=$hydro_bbox&limit=10" | jq -e '.type == "FeatureCollection" and (.features | length > 0)'
 fi

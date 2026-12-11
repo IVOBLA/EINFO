@@ -478,3 +478,8 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Gleichzeitige 20 Warnsignal-Abfragen und 20 Bestätigungen desselben Aktionsvorschlags; genau eine Ausführung bzw. akustische Freigabe.
 - Geografische KI-Pegel-Zusammenfassung ohne globale Messstellenzahlen in Fehlertexten; lokale Ortskandidaten zusätzlich aus der regulären POI-View.
 - Erweiterte technische Berechtigungsmatrix und Sicherungsbeschreibung.
+
+
+## 11.12.2026 – Bezirksgrenzen im Bestandsupdate (PR #1008)
+
+Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-Daten oder bestätigte Adressen zu löschen oder eine Neuinstallation zu verlangen.
