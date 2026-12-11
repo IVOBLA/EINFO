@@ -186,6 +186,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   const [actionBusy,setActionBusy]=useState(false);
   const [proposal,setProposal]=useState(null);
   const [actionMessage,setActionMessage]=useState("");
+  const [actionClarification,setActionClarification]=useState(null);
   const actionGuard=useRef(false);
   const scope=useMemo(()=>{
     try{const [,id,generation]=JSON.parse(conversationScope);return id?{id,generation}:null;}catch{return null;}
@@ -210,11 +211,12 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
     if(!res.ok)throw Error(data.error||"KI-Aktion fehlgeschlagen");
     return data;
   }
-  async function prepareAction(){
-    if(!actionEnabled||!question.trim()||actionGuard.current||loading||proposal)return;
-    actionGuard.current=true;setActionBusy(true);setActionMessage("");
+  async function prepareAction(nextQuestion=question){
+    if(!actionEnabled||!nextQuestion.trim()||actionGuard.current||loading||proposal)return;
+    actionGuard.current=true;setActionBusy(true);setActionMessage("");setActionClarification(null);
     try{
-      const data=await actionRequest("propose",{question:question.trim()});
+      const data=await actionRequest("propose",{question:nextQuestion.trim()});
+      setActionClarification(data.clarification??null);
       setProposal(data.proposal??null);
       setActionMessage(data.message??"Vorschlag vorbereitet. Es wurde noch nichts geändert.");
       if(data.proposal)setQuestion("");
@@ -488,6 +490,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
             chatId.current=conversationUuid();
             setAskError(null);
             setQuestion("");
+            setActionClarification(null);
+            setActionMessage("");
             setSubmittedQuestion("");
             setStreamingText("");
             setModeSource("auto");
@@ -533,6 +537,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
 
       {(proposal||actionMessage)&&<div className="border rounded p-3 mb-2 text-sm" aria-live="polite">
         {actionMessage&&<p>{actionMessage}</p>}
+        {actionClarification&&<div className="mt-2 space-y-1"><p>{AI_ACTION_FIELDS[actionClarification.field]??actionClarification.field} auswählen:</p>{actionClarification.choices.map(choice=><button type="button" key={choice.value} disabled={actionBusy||loading} className="block border rounded px-2 py-1" onClick={()=>{const next=question+"\nPräzisierung ("+actionClarification.field+"): "+choice.label+" ["+choice.value+"]";setQuestion(next);void prepareAction(next);}}>{choice.label}</button>)}</div>}
         {proposal&&<>
           <h5 className="font-semibold">{AI_ACTION_LABELS[proposal.action]??proposal.action}</h5>
           {proposal.before&&<p>Betroffen: {proposal.before.subject??proposal.before.content??proposal.before.title??proposal.parameters.id}</p>}
@@ -575,7 +580,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
           </button>
           {actionEnabled&&<button type="button" disabled={isDisabled||!question.trim()||!!proposal}
             className="px-3 py-2 text-xs border border-blue-600 rounded text-blue-700 disabled:opacity-50"
-            onClick={prepareAction} title="Erstellt einen Änderungsvorschlag ohne Datenänderung">Änderung vorbereiten</button>}
+            onClick={()=>prepareAction()} title="Erstellt einen Änderungsvorschlag ohne Datenänderung">Änderung vorbereiten</button>}
           {/* Mode Radioboxen */}
           <div className="flex flex-col gap-0.5">
             {MODE_OPTIONS.map(({ value, label }) => (
