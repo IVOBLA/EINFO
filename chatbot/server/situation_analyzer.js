@@ -937,6 +937,19 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
         scenarioConfig: { bbox },
         taskType: taskType,
       });
+      // Structured database listings must not be reduced by the LLM or RAG character caps.
+      if (geoResult?.data?.type === "geo_list") {
+        const { locations, totalAvailable, scope } = geoResult.data;
+        const lines = locations.map((row, i) =>
+          `${i + 1}. ${row.name || row.category_norm || "Unbenannt"} – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}`);
+        const answer = `Geo-Datenbank: ${totalAvailable} Treffer (${scope || "Abfragegebiet"}). ${locations.length} angezeigt.\n\n` +
+          (lines.join("\n") || "Keine passenden Einträge gefunden.") +
+          (locations.length < totalAvailable ? "\n\nDie Liste ist begrenzt; weitere Datensätze sind vorhanden." : "");
+        if (onToken) onToken(answer);
+        return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
+          sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:`${totalAvailable} Treffer`}],
+          confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
+      }
       if (geoResult?.context) {
         ragContextSection += "\n\n" + geoResult.context;
         allSources.push({
@@ -952,6 +965,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
       }
     } catch (geoErr) {
       logError("answerQuestion: PostGIS Geo-Kontext Fehler", { error: String(geoErr) });
+      if (geoContext) return { error: "Geo-Datenbankabfrage fehlgeschlagen", details: String(geoErr) };
       // Weiter ohne Geo-Kontext
     }
   }
