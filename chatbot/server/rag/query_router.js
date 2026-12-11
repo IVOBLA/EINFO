@@ -57,8 +57,8 @@ const CATEGORY_KEYWORDS = {
   arzt: "amenity:doctors", ärzte: "amenity:doctors", aerzte: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
   zahnarzt: "amenity:dentist",
   apotheke: "amenity:pharmacy", pharmacy: "amenity:pharmacy",
-  polizei: "amenity:police", polizeistation: "amenity:police",
-  feuerwehr: "amenity:fire_station", feuerwache: "amenity:fire_station",
+  polizei: "amenity:police", polizeidienststelle: "amenity:police", polizeistation: "amenity:police",
+  feuerwehr: "amenity:fire_station", feuerwehrhaus: "amenity:fire_station", feuerwehrhäuser: "amenity:fire_station", feuerwehrhaeuser: "amenity:fire_station", feuerwehrstation: "amenity:fire_station", feuerwache: "amenity:fire_station",
   tankstelle: "amenity:fuel",
   pflegeheim: "amenity:social_facility", altenheim: "amenity:social_facility",
   altenwohnheim: "amenity:social_facility", seniorenheim: "amenity:social_facility", seniorenwohnheim: "amenity:social_facility", pflegeeinrichtung: "amenity:social_facility",
@@ -81,7 +81,7 @@ const CATEGORY_KEYWORDS = {
 
   // Sonstiges
   kirche: "amenity:place_of_worship",
-  bank: "amenity:bank",
+  bank: "amenity:bank", bankfiliale: "amenity:bank", bankstelle: "amenity:bank",
   post: "amenity:post_office", postamt: "amenity:post_office",
   "café": "amenity:cafe", cafe: "amenity:cafe", kaffeehaus: "amenity:cafe",
   parkplatz: "amenity:parking",
