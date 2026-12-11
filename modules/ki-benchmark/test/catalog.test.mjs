@@ -7,3 +7,11 @@ test('catalog identifiers and prompts are unique; no textual OCR substitutes',()
   assert.equal(catalogCoverage().find(c=>c.task==='scan').provided,0);
   assert.equal(catalogCoverage().reduce((n,c)=>n+c.required,0),370);
 });
+
+test('catalog coverage reports missing requirements explicitly',()=>{
+  const counts=Object.fromEntries(catalogCoverage().map(row=>[row.task,row]));
+  assert.equal(counts.start.required,20);
+  assert.equal(counts.operations.required,100);
+  assert.equal(counts.scan.required,50);
+  assert.ok(Object.values(counts).some(row=>row.provided<row.required));
+});
