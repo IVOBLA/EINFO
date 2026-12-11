@@ -636,6 +636,15 @@ export function resolveContextualDistrict(questions) {
   return null;
 }
 
+export function resolveContextualMunicipality(questions) {
+  for (const turn of questions) {
+    if (/\bbezirk\b/i.test(turn) || detectExplicitScope(turn).mode !== "AUTO") return null;
+    const { municipalityName } = detectMunicipalityScope(turn);
+    if (municipalityName) return municipalityName;
+  }
+  return null;
+}
+
 export async function routeQuery(query, context = {}) {
   await refreshGeoKeywords();
   const intent = detectContextualIntent(query, context.scopeQuestions || [query]);
@@ -662,7 +671,7 @@ export async function routeQuery(query, context = {}) {
   const districtPoi = districtName && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type);
   if (districtPoi && !postgisReady) throw new Error("Geo-Datenbank für Bezirksabfrage nicht verfügbar");
   if (postgisReady && !districtPoi) {
-    const { municipalityName } = detectMunicipalityScope(query);
+    const municipalityName = resolveContextualMunicipality(context.scopeQuestions || [query]);
     if (municipalityName) {
       municipalityScope = await resolveMunicipalityScope(municipalityName);
       if (!municipalityScope && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type) && /\b(?:gemeinde|stadtgemeinde|marktgemeinde)\s+/i.test(query)) {
