@@ -171,6 +171,12 @@ export function hasGeoContext(query) {
   if (!query || typeof query !== "string") return false;
   const lower = query.toLowerCase();
 
+  // Evaluate the current turn first; previous geographic history must not
+  // turn a question about operational impacts into a static inventory.
+  const current = query.split("\n")[0];
+  if (OPERATIONAL_STATUS_RE.test(current)) return false;
+  if (CRITICAL_INFRA_RE.test(query)) return true;
+
   // Einzugsgebiete sind immer eine Geo-Frage (PostGIS), unabhängig von der Keyword-Konfiguration
   if (CATCHMENT_RE.test(query)) return true;
 
@@ -222,6 +228,7 @@ async function resolveBboxCandidate(query, context, taskGeo) {
  * @param {string} query - Die Suchanfrage
  * @returns {object} - { type, params, confidence }
  */
+const OPERATIONAL_STATUS_RE = /\b(?:beeinträchtig\p{L}*|einschränk\p{L}*|ausf(?:all|älle|allen|ällen)|beschädig\p{L}*|gesperr\p{L}*|betroffen\p{L}*)\b/iu;
 const CRITICAL_INFRA_RE = /kritisch(?:e|en|er|es|em)\s+infrastruktur/i;
 function criticalInfrastructureNorms() {
   const defaults = [
@@ -240,6 +247,7 @@ function explicitCountDocType(query) {
 
 export function detectIntent(query) {
   const lowerQuery = query.toLowerCase().trim();
+  if (OPERATIONAL_STATUS_RE.test(query)) return { type: IntentTypes.SESSION, params: { query: lowerQuery }, confidence: 0.9, pattern: "operational_impact" };
 
   // ============================================================
   // Geo-Intent: Radius-Suche
@@ -507,6 +515,13 @@ export function detectIntent(query) {
   }
 
   // ============================================================
+  // A named POI category plus an explicit geographic area is an inventory
+  // request even without an imperative such as "Liste".
+  const scopedCategory = extractCategoryFromQuery(query);
+  if (scopedCategory && /\b(?:bezirk|gemeinde|stadt|einsatzbereich|einsatzgebiet|einsatzraum)\b/i.test(query)) {
+    return { type: IntentTypes.GEO_LIST, params: { categoryNorm: scopedCategory.categoryNorm, query: lowerQuery }, confidence: 0.88, pattern: "geo_list_area" };
+  }
+
   // Default: Semantische Suche
   // ============================================================
   return {
