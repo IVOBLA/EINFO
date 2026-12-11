@@ -1,0 +1,28 @@
+// SQL repository for module-owned objects in existing Core and Config DBs.
+const fail=message=>Object.assign(Error(message),{status:409});
+export function createBenchmarkRepository({coreTransaction,configTransaction}){
+  const load=id=>coreTransaction(async client=>{
+    const {rows}=await client.query("SELECT id,status,plan,next_index AS \"nextIndex\",catalog_version FROM public.ki_benchmark_runs WHERE id=$1::uuid",[id]);
+    return rows[0]??null;
+  });
+  const create=({id,plan,catalogVersion,actor})=>coreTransaction(async client=>{
+    await client.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1::uuid,'queued',$2::jsonb,$3,$4)",[id,JSON.stringify(plan),catalogVersion,actor]);
+  });
+  const start=id=>coreTransaction(async client=>{
+    const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status='running',updated_at=clock_timestamp() WHERE id=$1::uuid AND status IN ('queued','paused')",[id]);
+    if(rowCount!==1)throw fail("Benchmarklauf nicht startbar");
+  });
+  const checkpoint=(id,index,result)=>coreTransaction(async client=>{
+    const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET next_index=next_index+1,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='running' AND next_index=$2 AND next_index<jsonb_array_length(plan)",[id,index]);
+    if(rowCount!==1)throw fail("Benchmark-Checkpoint stimmt nicht überein");
+    await client.query("INSERT INTO public.ki_benchmark_results(run_id,case_index,result) VALUES($1::uuid,$2,$3::jsonb)",[id,index,JSON.stringify(result)]);
+  });
+  const finish=(id,status)=>coreTransaction(async client=>{
+    if(!["completed","paused","aborted","failed","recovery"].includes(status))throw Error("Ungültiger Laufstatus");
+    const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status=$2,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='running' AND ($2<>'completed' OR next_index=jsonb_array_length(plan))",[id,status]);
+    if(rowCount!==1)throw fail("Benchmarklauf nicht abschließbar");
+  });
+  const results=id=>coreTransaction(async client=>(await client.query("SELECT case_index,result,recorded_at FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id])).rows);
+  const settings=()=>configTransaction(async client=>(await client.query("SELECT enabled,settings FROM public.ki_benchmark_settings WHERE singleton")).rows[0]??null);
+  return Object.freeze({load,create,start,checkpoint,finish,markRecovery:(id)=>finish(id,"recovery"),results,settings});
+}

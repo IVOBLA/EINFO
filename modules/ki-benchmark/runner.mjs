@@ -24,10 +24,12 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
 export async function executeBenchmark({runId,repository,guard,adapter,signal}){
   if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
   const lease=await guard.acquire(runId);
-  let clean=false;
+  let clean=false, startedRun=false;
   try{
     const run=await repository.load(runId);
-    if(!run||!Array.isArray(run.plan))throw new Error("Benchmarklauf fehlt");
+    if(!run||!Array.isArray(run.plan)||!Number.isSafeInteger(run.nextIndex)||run.nextIndex<0||run.nextIndex>run.plan.length)throw new Error("Benchmarklauf fehlt oder ist inkonsistent");
+    await repository.start(runId);
+    startedRun=true;
     for(let index=run.nextIndex;index<run.plan.length;index++){
       if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
       await lease.assertExclusive();
@@ -43,7 +45,7 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal}){
     try{
       await adapter.cleanup({lease});
       clean=true;
-      await repository.finish(runId,signal?.aborted?"aborted":"failed");
+      if(startedRun)await repository.finish(runId,signal?.aborted?"aborted":"failed");
     }catch(cleanupError){
       clean=false;
       await repository.markRecovery(runId,String(cleanupError));

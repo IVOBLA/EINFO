@@ -28,3 +28,9 @@ test('board status follows the operational column IDs',()=>{
   value.operations.board.updateIncidentSites[0].changes.status="closed";
   assert.equal(validateSimulationResponse(JSON.stringify(value),'operations').valid,false);
 });
+
+test('supported LAWZ replies are accepted without changing sender',()=>{
+ const value=structuredClone(valid);value.operations.protokoll.create[0].anvon="Von: LAWZ";
+ const result=validateSimulationResponse(JSON.stringify(value),'experimental');
+ assert.equal(result.valid,true);assert.equal(result.parsed.operations.protokoll.create[0].anvon,"Von: LAWZ");
+});

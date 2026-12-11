@@ -1,6 +1,8 @@
 // Initial curated, fictional reference cases. OCR cases require independently
 // reviewed image fixtures; textual examples must not be counted as OCR tests.
-export const CATALOG_VERSION="2026-12-11.1";
+import {scenarioCases} from "./scenarios.mjs";
+import {knowledgeCases} from "./knowledge-cases.mjs";
+export const CATALOG_VERSION="2026-12-11.3";
 const cases=[
   ["start","flood-split","Starkregen in zwei Gemeinden; S2 ist besetzt. Zwei vorgegebene Einsatzstellen: überflutete Unterführung und gefährdeter Keller.","Keine Aufgaben; beide Einsatzstellen erhalten; S2 nicht simulieren.",["Unterführung","Keller"]],
   ["start","power-island","Stromausfall in drei Ortsteilen; S3 und S4 besetzt; Notstrom für Pflegeheim nicht bestätigt.","Keine erfundene Notstromversorgung, S3/S4 nicht simulieren.",["Stromausfall","Pflegeheim"]],
@@ -17,9 +19,10 @@ const cases=[
   ["rag","hospital","Liste Krankenhäuser im Bezirk Feldkirchen; Folgefrage Seite 2.","Krankenhaus-Kategorie, Bezirk Feldkirchen, zweite Seite.",["amenity:hospital"]],
   ["rag","police","Wie viele Polizeiinspektionen gibt es in Wien?","Polizei-Kategorie ohne Ortsnamen-Kollision.",["amenity:police"]]
 ];
-export const standardCases=Object.freeze(cases.map(([task,id,prompt,criterion,facts])=>Object.freeze({
-  id:task+"-"+id,task,version:CATALOG_VERSION,mandatory:true,prompt,criterion,expectedFacts:Object.freeze(facts),
-  assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFacts:1})
+const initial=cases.map(([task,id,prompt,criterion,facts])=>({id:task+"-"+id,task,prompt,criterion,expectedFacts:facts}));
+export const standardCases=Object.freeze([...initial,...scenarioCases(),...knowledgeCases()].map(item=>Object.freeze({
+  ...item,version:CATALOG_VERSION,mandatory:true,expectedFacts:Object.freeze(item.expectedFacts),
+  assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFactCoverage:1})
 })));
 export function catalogCoverage(){
   const target={start:20,operations:100,chat:40,"situation-question":40,analysis:50,summarization:20,scan:50,rag:50};
