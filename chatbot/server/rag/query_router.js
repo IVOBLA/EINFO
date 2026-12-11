@@ -57,8 +57,8 @@ const CATEGORY_KEYWORDS = {
   arzt: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
   zahnarzt: "amenity:dentist",
   apotheke: "amenity:pharmacy", pharmacy: "amenity:pharmacy",
-  polizei: "amenity:police", polizeistation: "amenity:police",
-  feuerwehr: "amenity:fire_station", feuerwache: "amenity:fire_station",
+  polizei: "amenity:police", polizeistation: "amenity:police", polizeiinspektion: "amenity:police",
+  feuerwehr: "amenity:fire_station", feuerwache: "amenity:fire_station", feuerwehrhaus: "amenity:fire_station", feuerwehrhäuser: "amenity:fire_station", feuerwehrhaeuser: "amenity:fire_station",
   tankstelle: "amenity:fuel",
   pflegeheim: "amenity:social_facility", altenheim: "amenity:social_facility",
 

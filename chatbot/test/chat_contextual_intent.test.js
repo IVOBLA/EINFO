@@ -179,3 +179,8 @@ it("erkennt POI-Kategorien nicht innerhalb von Ortsnamen und erkennt echte Plura
   const churches = resolve("Liste Kirchen in Wien", []);
   expect(churches.params.categoryNorm).toBe("amenity:place_of_worship");
 });
+
+it("erkennt österreichische zusammengesetzte Infrastrukturbegriffe", () => {
+  expect(resolve("Wie viele Polizeiinspektionen gibt es in Wien?", []).params.categoryNorm).toBe("amenity:police");
+  expect(resolve("Liste Feuerwehrhäuser in Feldkirchen", []).params.categoryNorm).toBe("amenity:fire_station");
+});
