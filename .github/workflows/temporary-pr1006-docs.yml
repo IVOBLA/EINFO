@@ -1,4 +1,5 @@
 name: PR1006 documentation build
+# Regenerate after final source updates
 on:
   push:
     branches: [codex/geo-complete-results-20261211]
