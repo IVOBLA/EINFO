@@ -949,17 +949,17 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
           confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
       }
       if (geoResult?.data?.type === "geo_list") {
-        const { locations, totalAvailable, scope } = geoResult.data;
+        const { locations, totalAvailable, scope, page = 1, offset = 0 } = geoResult.data;
         const lines = locations.map((row, i) => {
           const tags = row.tags_json || {};
           const phone = tags["contact:phone"] || tags.phone;
           const website = tags["contact:website"] || tags.website;
           const coordinates = Number.isFinite(row.lat) && Number.isFinite(row.lon) ? ` | Koordinaten: ${row.lat}, ${row.lon}` : "";
-          return `${i + 1}. ${row.name || "Unbenannt"} [${row.category_norm || "Kategorie unbekannt"}] – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}${coordinates}${phone ? " | Telefon: " + phone : ""}${website ? " | Website: " + website : ""}`;
+          return `${offset + i + 1}. ${row.name || "Unbenannt"} [${row.category_norm || "Kategorie unbekannt"}] – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}${coordinates}${phone ? " | Telefon: " + phone : ""}${website ? " | Website: " + website : ""}`;
         });
-        const answer = `Geo-Datenbank: ${totalAvailable} Treffer (${scope || "Abfragegebiet"}). ${locations.length} angezeigt.\n\n` +
+        const answer = `Geo-Datenbank: ${totalAvailable} Treffer (${scope || "Abfragegebiet"}). Seite ${page}, ${locations.length} angezeigt.\n\n` +
           (lines.join("\n") || "Keine passenden Einträge gefunden.") +
-          (locations.length < totalAvailable ? "\n\nDie Liste ist begrenzt; weitere Datensätze sind vorhanden." : "");
+          (offset + locations.length < totalAvailable ? `\n\nWeitere Datensätze vorhanden. Frage: „Seite ${page + 1}“.` : "");
         if (onToken) onToken(answer);
         return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
           sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:`${totalAvailable} Treffer`}],
