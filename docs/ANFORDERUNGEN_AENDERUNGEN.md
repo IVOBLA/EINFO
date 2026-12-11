@@ -12,7 +12,7 @@ Datenmodell).
 ## 11.12.2026 – KI-Chat und lagebezogene Handlungsvorschläge (PR #1006)
 
 - Explizite Geo-Listen und POI-Zählungen anhand des angefragten Gebiets, mit tatsächlicher Gesamtzahl und Seiten zu je 500 Einträgen; keine Kürzung durch das Sprachmodell.
-- Keine routinemäßige Pegelüberwachungsaufgabe allein aufgrund normaler Messwerte; konkrete Gefahrenhinweise und sicherheitskritische Datenlücken berücksichtigen.
+- Alle Handlungsvorschläge müssen auf konkreten aktuellen, rollenspezifischen Handlungsbedarf zurückführbar sein. Keine Mindestanzahl, keine redundanten Routineaufgaben; konkrete Gefahrenhinweise und sicherheitskritische Datenlücken berücksichtigen.
 - Explizite Handlungsvorschlagsregeln als bestätigungspflichtiges Rollenwissen speichern; Config bleibt schreibgeschützt.
 
 ## Übersicht: Was löscht welche Aktion?
