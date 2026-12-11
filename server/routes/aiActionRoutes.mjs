@@ -182,7 +182,8 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     if(actions.includes("board.create")||actions.includes("board.edit"))catalog.incidentTypes=await configCatalogs.incidentTypes();
     if(actions.includes("protocol.create"))catalog.roles=(await loadRoles()).filter(r=>["EL","LTSTB","LTSTBSTV","S1","S2","S3","S4","S5","S6"].includes(roleKey(r))).map(r=>({id:roleKey(r),label:r.label??r.id}));
     const result=await plan({question:question.trim(),actions,catalog});
-    if(result?.action===null)return res.json({proposal:null,message:"Keine eindeutige oder freigegebene Änderung erkannt. Bitte Anweisung präzisieren."+ (catalog.incidentTypes?.length?" Verfügbare Einsatztypen: "+catalog.incidentTypes.join(", "):"")});
+    if(result?.action===null&&result.intent==="question")return res.json({proposal:null,intent:"question"});
+    if(result?.action===null)return res.json({proposal:null,intent:"clarification",message:"Keine eindeutige oder freigegebene Änderung erkannt. Bitte Anweisung präzisieren."+ (catalog.incidentTypes?.length?" Verfügbare Einsatztypen: "+catalog.incidentTypes.join(", "):"")});
     if(!actions.includes(result?.action))throw fail("KI-Aktion nicht freigegeben",403);
     const resolved=resolveAiEntities(result,catalog);
     if(resolved.clarification)return res.json({proposal:null,message:"Bitte die Zuordnung präzisieren.",clarification:resolved.clarification});
