@@ -391,4 +391,4 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 ## Ergänzung 11.12.2026 – in Prüfung
 
 - Geo-Listen im KI-Chat zeigen die tatsächliche Trefferzahl und erlauben weitere Ergebnisse per Seitenangabe. Bezirksfragen werden von Einsatzbereichsfragen unterschieden.
-- Explizite Vorgaben für Handlungsvorschläge können nach Bestätigung als Rollenwissen gespeichert werden. Normale Pegelstände allein sind kein Anlass für zusätzliche Kontrollaufgaben.
+- Explizite Vorgaben für Handlungsvorschläge können nach Bestätigung als Rollenwissen gespeichert werden. Handlungsvorschläge richten sich ausschließlich nach aktuellem, rollenspezifischem Handlungsbedarf; ohne Bedarf bleibt die Liste leer.
