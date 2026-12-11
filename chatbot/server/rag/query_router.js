@@ -53,14 +53,15 @@ const GEO_SCOPES = new Set(["BBOX", "GLOBAL"]);
 // ============================================================
 const CATEGORY_KEYWORDS = {
   // Kritische Infrastruktur
-  krankenhaus: "amenity:hospital", spital: "amenity:hospital", klinik: "amenity:hospital",
-  arzt: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
+  krankenhaus: "amenity:hospital", krankenhäuser: "amenity:hospital", krankenhaeuser: "amenity:hospital", spital: "amenity:hospital", klinik: "amenity:hospital",
+  arzt: "amenity:doctors", ärzte: "amenity:doctors", aerzte: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
   zahnarzt: "amenity:dentist",
   apotheke: "amenity:pharmacy", pharmacy: "amenity:pharmacy",
   polizei: "amenity:police", polizeistation: "amenity:police",
   feuerwehr: "amenity:fire_station", feuerwache: "amenity:fire_station",
   tankstelle: "amenity:fuel",
   pflegeheim: "amenity:social_facility", altenheim: "amenity:social_facility",
+  altenwohnheim: "amenity:social_facility", seniorenheim: "amenity:social_facility", seniorenwohnheim: "amenity:social_facility", pflegeeinrichtung: "amenity:social_facility",
 
   // Unterbringung / Evakuierung
   hotel: "tourism:hotel", pension: "tourism:guest_house", unterkunft: "tourism:hotel",
@@ -73,7 +74,7 @@ const CATEGORY_KEYWORDS = {
 
   // Verpflegung
   restaurant: "amenity:restaurant", gasthof: "amenity:restaurant", gasthaus: "amenity:restaurant",
-  supermarkt: "shop:supermarket", lebensmittel: "shop:supermarket",
+  supermarkt: "shop:supermarket", supermärkte: "shop:supermarket", supermaerkte: "shop:supermarket", lebensmittel: "shop:supermarket",
   "bäckerei": "shop:bakery", baeckerei: "shop:bakery", "bäcker": "shop:bakery",
   metzger: "shop:butcher", metzgerei: "shop:butcher", fleischer: "shop:butcher",
   kantine: "amenity:canteen", canteen: "amenity:canteen",
@@ -95,9 +96,10 @@ const CATEGORY_KEYWORDS = {
 };
 
 function extractCategoryFromQuery(query) {
-  const lower = query.toLowerCase();
+  const words = new Set(query.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []);
   for (const [keyword, categoryNorm] of Object.entries(CATEGORY_KEYWORDS)) {
-    if (lower.includes(keyword)) {
+    // Match complete words and common German inflections, never substrings of place names.
+    if (["", "e", "en", "n", "er", "ern", "s", "es", "in", "innen"].some(suffix => words.has(keyword + suffix))) {
       return { keyword, categoryNorm };
     }
   }
@@ -176,6 +178,7 @@ export function hasGeoContext(query) {
   const current = query.split("\n")[0];
   if (OPERATIONAL_STATUS_RE.test(current)) return false;
   if (CRITICAL_INFRA_RE.test(query)) return true;
+  if (/\bbezirk\b/i.test(current)) return true;
 
   // Einzugsgebiete sind immer eine Geo-Frage (PostGIS), unabhängig von der Keyword-Konfiguration
   if (CATCHMENT_RE.test(query)) return true;
@@ -518,7 +521,7 @@ export function detectIntent(query) {
   // A named POI category plus an explicit geographic area is an inventory
   // request even without an imperative such as "Liste".
   const scopedCategory = extractCategoryFromQuery(query);
-  if (scopedCategory && /\b(?:bezirk|gemeinde|stadt|einsatzbereich|einsatzgebiet|einsatzraum)\b/i.test(query)) {
+  if (scopedCategory && (/\b(?:bezirk|gemeinde|stadt|einsatzbereich|einsatzgebiet|einsatzraum)\b/i.test(query) || detectMunicipalityScope(query).municipalityName)) {
     return { type: IntentTypes.GEO_LIST, params: { categoryNorm: scopedCategory.categoryNorm, query: lowerQuery }, confidence: 0.88, pattern: "geo_list_area" };
   }
 
@@ -661,6 +664,9 @@ export async function routeQuery(query, context = {}) {
     const { municipalityName } = detectMunicipalityScope(query);
     if (municipalityName) {
       municipalityScope = await resolveMunicipalityScope(municipalityName);
+      if (!municipalityScope && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type) && /\b(?:gemeinde|stadtgemeinde|marktgemeinde)\s+/i.test(query)) {
+        throw new Error(`Gemeinde „${municipalityName}“ nicht eindeutig gefunden.`);
+      }
     }
   }
 
