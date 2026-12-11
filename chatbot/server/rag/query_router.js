@@ -628,8 +628,8 @@ export async function routeQuery(query, context = {}) {
   // Municipality-Scope erkennen (für PostGIS-Gemeindegrenzen)
   let municipalityScope = null;
   const districtName = (context.scopeQuestions || [query]).map(turn => turn.match(/\bbezirk\s+([\p{L}-]+(?:\s+(?:an|am|im|der|den|\p{Lu}[\p{L}-]+))*)/u)?.[1] || turn.match(/\bbezirk\s+([\p{L}-]+)/iu)?.[1]).find(Boolean) || null;
-  if (districtName && intent.type !== IntentTypes.GEO_LIST) throw new Error("Bezirksabfrage für diesen Abfragetyp noch nicht unterstützt.");
-  if (postgisReady && !districtName) {
+  if (districtName && intent.type === IntentTypes.GEO_COUNT) throw new Error("Bezirkszählung noch nicht unterstützt.");
+  if (postgisReady && !(districtName && intent.type === IntentTypes.GEO_LIST)) {
     const { municipalityName } = detectMunicipalityScope(query);
     if (municipalityName) {
       municipalityScope = await resolveMunicipalityScope(municipalityName);
