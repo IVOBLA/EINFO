@@ -181,3 +181,26 @@ it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet
     expect(detectIntent(question).type).toBe(IntentTypes.SESSION);
   });
 });
+
+ describe("GEO Ortsnamen und Gebietswechsel", () => {
+  it.each(["Feldkirchen", "Kirchberg", "Bankgasse", "Postgasse"])("verwechselt %s nicht mit POI-Kategorien", name => {
+    expect(detectIntent("Bezirk " + name).type).toBe(IntentTypes.SEMANTIC);
+  });
+  it.each(["Altenwohnheime", "Pflegeheime", "Seniorenwohnheime"])("erkennt %s im Bezirk", noun => {
+    const intent = detectIntent("Liste die " + noun + " im Bezirk Feldkirchen auf");
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.categoryNorm).toBe("amenity:social_facility");
+  });
+  it("erhält kritische Infrastruktur beim reinen Gebietswechsel", () => {
+    const turns = contextualChatQuestions("im Bezirk feldkirchen", [{question:"Liste die kritische Infrastruktur in Feldkirchen auf",answer:"Liste"}]);
+    expect(turns).toHaveLength(2);
+    const intent = detectContextualIntent(turns.join("\n"), turns);
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.isCriticalInfra).toBe(true);
+    expect(intent.params.categoryNorms).toContain("amenity:hospital");
+    expect(resolveContextualDistrict(turns)).toBe("feldkirchen");
+  });
+  it("erkennt Krankenhäuser trotz Umlaut und Mehrzahl", () => {
+    expect(detectIntent("Krankenhäuser im Bezirk Feldkirchen").params.categoryNorm).toBe("amenity:hospital");
+  });
+});
