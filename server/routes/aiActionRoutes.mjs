@@ -25,7 +25,7 @@ export function explicitMemoryRule(question){
   const match=String(question).trim().match(/^([\s\S]+?)\s*(?:→|->|[.!;])\s*merke\s+dir\s+das[.!]?$/iu);
   if(!match)return null;
   const content=match[1].trim();
-  if(!content||content.length>3000)return null;
+  if(!content||content.length>3000||!/(?=.*handlungs(?:vorschl|empfehl))(?=.*(?:darf|soll|muss|müssen|dürfen))/iu.test(content))return null;
   return {action:"memory.store",parameters:{scope:"role",subject:"Vorgabe für Handlungsvorschläge",content}};
 }
 export function validateAiActionPolicy(value,roles){
