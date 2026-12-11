@@ -232,7 +232,7 @@ async function resolveBboxCandidate(query, context, taskGeo) {
  * @param {string} query - Die Suchanfrage
  * @returns {object} - { type, params, confidence }
  */
-const OPERATIONAL_STATUS_RE = /\b(?:beeinträchtig\p{L}*|einschränk\p{L}*|ausf(?:all|älle|allen|ällen)|beschädig\p{L}*|gesperr\p{L}*|betroffen\p{L}*)\b/iu;
+const OPERATIONAL_STATUS_RE = /\b(?:beeinträchtig\p{L}*|(?:ein|einge)schränk\p{L}*|ausf(?:all|älle|allen|ällen)|beschädig\p{L}*|gesperr\p{L}*|betroffen\p{L}*)\b/iu;
 const CRITICAL_INFRA_RE = /kritisch(?:e|en|er|es|em)\s+infrastruktur/i;
 function criticalInfrastructureNorms() {
   const defaults = [
