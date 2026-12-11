@@ -30,6 +30,10 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
             throw error;
           }
         },
+        requireRecovery(){
+          if(active?.id!==id)throw conflict("Wartungsverriegelung stimmt nicht überein");
+          active={...active,recoveryRequired:true};
+        },
         async release(){
           if(active?.id!==id||active.recoveryRequired)throw conflict("Wiederherstellung erforderlich");
           try { await repository.release(id); }

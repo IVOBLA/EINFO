@@ -488,3 +488,5 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-Daten oder bestätigte Adressen zu löschen oder eine Neuinstallation zu verlangen.
 
 - 11.12.2026: Core v29 – allgemeine persistente Wartungsverriegelung als Grundlage für exklusive Wartungsarbeiten (noch nicht im HTTP-Lebenszyklus eingebunden); bedingte Freigabe und geprüfte Recovery-Schnittstelle. Simulationsstatusänderungen verwenden die bestehenden Board-Spalten-IDs.
+
+- 11.12.2026: Benchmark-Ausführungsfehler mit unklarem Laufstatus kennzeichnen die gehaltene Core-Wartungsverriegelung auch im laufenden Prozess als wiederherstellungsbedürftig; keine automatische Freigabe.

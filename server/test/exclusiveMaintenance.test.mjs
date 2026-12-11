@@ -40,3 +40,14 @@ test('failed release is uncertain and requires recovery',async()=>{
   await assert.rejects(lease.release());assert.equal(f.closed(),true);assert.equal(f.service.status().recoveryRequired,true);
   f.repository.release=release;await f.service.recover({actor:'admin'});assert.equal(f.closed(),false);
 });
+test('worker can require recovery without releasing durable marker',async()=>{
+  const f=fixture();
+  const lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  lease.requireRecovery();
+  assert.equal(f.service.status().recoveryRequired,true);
+  await assert.rejects(lease.release(),/Wiederherstellung/);
+  assert.equal(f.closed(),true);
+  assert.equal((await f.repository.read()).id,'run');
+  await f.service.recover({actor:'admin'});
+  assert.equal(f.closed(),false);
+});

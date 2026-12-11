@@ -58,5 +58,6 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal}){
   }finally{
     // Do not release an exclusive lock when the integrity of test data is unknown.
     if(clean&&finalStatusSaved)await lease.release();
+    else lease.requireRecovery?.();
   }
 }

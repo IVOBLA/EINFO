@@ -51,3 +51,14 @@ test('successful failure-status persistence permits safe lock release',async()=>
   }),/model failure/);
   assert.deepEqual(events,['cleanup','finish:failed','release']);
 });
+test('uncertain start exposes recovery on the live lease',async()=>{
+  let recovery=false,released=false;
+  await assert.rejects(executeBenchmark({
+    runId:'a',
+    repository:{load:async()=>({plan:[{}],nextIndex:0}),start:async()=>{throw Error('uncertain start')}},
+    guard:{acquire:async()=>({requireRecovery:()=>{recovery=true},release:async()=>{released=true}})},
+    adapter:{cleanup:async()=>{}}
+  }),/uncertain start/);
+  assert.equal(recovery,true);
+  assert.equal(released,false);
+});
