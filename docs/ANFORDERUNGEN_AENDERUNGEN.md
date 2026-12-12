@@ -517,3 +517,5 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - Das Zusatzmodul muss unabhängig installierbar und entfernbar sein; ohne Modul bleiben ESAS und vorhandene KI-Funktionen unabhängig lauffähig.
 - Die Admin-Oberfläche zeigt den Abschnitt nur bei nachgewiesener Modulverfügbarkeit. Administratoren können eigene Testfälle und unveränderliche Revisionen verwalten, echte datenschutzgeprüfte Scans mit unabhängigem Solltext freigeben, gespeicherte Läufe einsehen und skalare Messwerte exportieren.
 - Benchmark-Läufe müssen die operative Datenintegrität durch exklusiven Betrieb und bestätigte Rückrollung gewährleisten. Keine automatische Übernahme von Modellparametern. Die eigentliche Laufzeitausführung ist noch nicht freigegeben; 50 validierte Standard-OCR-Fälle, sichere Prozessanbindung und Zielsystemabnahme bleiben offen.
+
+- Der optionale Prüfstands-Installer muss dieselben Deployment-/Datenbanksetup-Sperren verwenden, einen inaktiven Stab sowie Stillstand und getrennte Datenbankidentitäten bestätigen. Die Admin-Oberfläche bleibt ohne Modul ausgeblendet. Keine automatischen Dienststarts oder Modellläufe.

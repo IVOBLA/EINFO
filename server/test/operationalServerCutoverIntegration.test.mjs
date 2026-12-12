@@ -17,6 +17,7 @@ import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap
 import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
 import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
+import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
@@ -40,7 +41,13 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     // before normal application startup. No optional tables are needed by Core.
     const lifecycleCore=await connect("einfo_core"),lifecycleConfig=await connect("einfo_config");
     try{
-      const deps={core:lifecycleCore,config:lifecycleConfig,verifyStopped:async()=>true};
+      const deps={core:lifecycleCore,config:lifecycleConfig,verifyStopped:()=>verifyNoDatabaseSessions({core:lifecycleCore,config:lifecycleConfig})};
+      const otherConnection=await connect("einfo_core");
+      try{
+        assert.equal(await deps.verifyStopped(),false);
+        await assert.rejects(changeBenchmarkInstallation({...deps,action:"install"}),/nicht bestätigt/);
+      }finally{await otherConnection.end();}
+      assert.equal(await deps.verifyStopped(),true);
       assert.deepEqual(await inspectBenchmarkInstallation(deps),{installed:false,partial:false});
       for(let attempt=0;attempt<2;attempt++){
         const installed=await changeBenchmarkInstallation({...deps,action:"install"});

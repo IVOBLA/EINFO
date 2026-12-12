@@ -122,3 +122,5 @@ PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte struktu
 ### 12.12.2026 – optionaler KI-Modellbenchmark (PR #1007, in Prüfung)
 
 Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemaversionen, explizite eingeschränkte Runtime-Grants, bestätigter Rollback-only-Simulationsprüfpfad, Testfallkatalog und optionale Admin-API mit revisionssicherer Fallverwaltung und Rohdaten-freien CSV/JSON-Exporten. Admin-Navigation nur bei erreichbarem Modul. Laufzeit-, Installer- und Zielsystemabnahme sind offen.
+
+- Separater SQL-/Admin-Dropin-Lifecycle über geschützten Bootstrap und PostgreSQL-Peer-Authentifizierung; fremde Core-/Config-Sitzungen blockieren die Änderung. Normaler Fullsetup bleibt unverändert.

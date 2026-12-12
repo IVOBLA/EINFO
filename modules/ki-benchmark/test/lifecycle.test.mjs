@@ -38,3 +38,11 @@ test('removal refuses running or recovery-marked benchmarks before DDL',async()=
   await assert.rejects(changeBenchmarkInstallation({core,config,action:'remove',verifyStopped:async()=>true}),/Recovery aktiv/);
   assert.equal(statements.some(sql=>/BEGIN|DROP TABLE/.test(sql)),false);
 });
+test('a changed stop confirmation rejects before the first schema transaction',async()=>{
+  let confirmations=0;
+  const statements=[];
+  const db={query:async(sql)=>{statements.push(sql);return {rows:[]};}};
+  await assert.rejects(changeBenchmarkInstallation({core:db,config:db,action:'install',verifyStopped:async()=>++confirmations===1}),/während Moduländerung/);
+  assert.equal(confirmations,2);
+  assert.equal(statements.some(sql=>/BEGIN|CREATE TABLE|GRANT/.test(sql)),false);
+});

@@ -54,6 +54,7 @@ export async function changeBenchmarkInstallation({core,config,action,verifyStop
     if(rows[0]?.active!==false)throw conflict("Benchmarklauf oder Recovery aktiv");
   }
   for(const [role,client] of [["core",core],["config",config]]){
+    if(await verifyStopped()!==true)throw conflict("Stillstand während Moduländerung nicht bestätigt");
     const installed=await inspect(client,role);
     if(action==="remove"&&!installed)continue;
     const filename=role+(action==="remove"?"-remove":"")+"-001.sql";
