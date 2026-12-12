@@ -124,3 +124,5 @@ PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte struktu
 Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemaversionen, explizite eingeschränkte Runtime-Grants, bestätigter Rollback-only-Simulationsprüfpfad, Testfallkatalog und optionale Admin-API mit revisionssicherer Fallverwaltung und Rohdaten-freien CSV/JSON-Exporten. Admin-Navigation nur bei erreichbarem Modul. Laufzeit-, Installer- und Zielsystemabnahme sind offen.
 
 - Separater SQL-/Admin-Dropin-Lifecycle über geschützten Bootstrap und PostgreSQL-Peer-Authentifizierung; fremde Core-/Config-Sitzungen blockieren die Änderung. Normaler Fullsetup bleibt unverändert.
+
+- Produktionsnaher OCR-Adapter für verifizierte Feldausschnitte: reale Bildaufbereitung, Prompt-Fingerprint, Modell-Digest-Prüfung, Wiederholungen und Textbereinigung; CER/WER und weitere skalare OCR-Metriken im Export. Noch nicht in die Laufzeitsteuerung verdrahtet; vollständige Meldezettel und echte Referenzfälle bleiben offen.

@@ -25,3 +25,10 @@ test("exports include actual residency and timing fields; unknown metrics remain
  assert.equal(json.loadMs,0);assert.equal(json.warmModel,false);assert.equal(json.residentVramBytes,300);
  assert.equal(json.residentModelBytes,null);assert.equal(json.rollbackVerified,true);
 });
+
+test('OCR quality metrics export scalars without exposing reference or field contents',()=>{
+ const rows=[{caseId:'scan',task:'scan',scanAttempts:2,scanField:'datum',raw:'secret',reference:'secret-ref',evaluation:{ocr:{cer:0,wer:0,exact:true,falseFill:false,omitted:false}}},{caseId:'chat',task:'chat'}];
+ const results=JSON.parse(exportJson(rows)).results;
+ assert.equal(results[0].cer,0);assert.equal(results[0].wer,0);assert.equal(results[0].ocrExact,true);assert.equal(results[0].ocrFalseFill,false);assert.equal(results[0].ocrOmitted,false);assert.equal(results[0].scanAttempts,2);assert.equal(results[1].cer,null);
+ assert.ok(exportCsv(rows).includes('"ocrFalseFill"'));assert.ok(!exportCsv(rows).includes('secret'));assert.ok(!exportJson(rows).includes('secret'));
+});

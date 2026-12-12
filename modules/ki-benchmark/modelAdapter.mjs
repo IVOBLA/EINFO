@@ -3,7 +3,6 @@
 // fallback, model download, or production setting mutation is permitted.
 import {evaluateCase} from "./evaluate.mjs";
 import {profileFingerprint} from "./profiles.mjs";
-import {verifyReviewedOcrFixture} from "./ocrFixtures.mjs";
 import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
 
 const requiredText=(value,label)=>{
@@ -12,7 +11,7 @@ const requiredText=(value,label)=>{
 };
 const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b.digest;
 
-export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe}){
+export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan}){
   if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
   let loaded=null;
   const clients=new Map();
@@ -53,18 +52,16 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       if(fixture.task==="rag")throw Error("RAG benötigt den produktiven Retrieval-Adapter");
       if(fixture.task==="scan"&&(fixture.fixtureType!=="image"||typeof fixture.reference!=="string"))
         throw Error("Scan benötigt eine freigegebene Bildreferenz");
-      const prepared=await prepareCase({fixture,model,lease,signal});
-      const promptVersion=requiredText(prepared?.promptVersion,"Promptversion");
-      const profileLabel=requiredText(prepared?.profileId,"Parameterprofil");
-      if(!Array.isArray(prepared.messages)||!prepared.messages.length||!prepared.options||typeof prepared.options!=="object"||Array.isArray(prepared.options))
+      const scan=fixture.task==="scan";
+      if(scan&&typeof executeScan!=="function")throw Error("Produktiver OCR-Adapter fehlt");
+      const prepared=scan?null:await prepareCase({fixture,model,lease,signal});
+      if(!scan&&(!Array.isArray(prepared?.messages)||!prepared.messages.length||!prepared.options||typeof prepared.options!=="object"||Array.isArray(prepared.options)))
         throw Error("Produktiver Testinput oder Modellparameter fehlen");
-      if(fixture.task==="scan"){
-        const images=prepared.messages.flatMap(message=>Array.isArray(message.images)?message.images:[]);
-        if(images.length!==1)throw Error("Genau ein freigegebenes Scan-Bild erforderlich");
-        verifyReviewedOcrFixture(fixture,images[0]);
+      if(!scan){
+        requiredText(prepared.promptVersion,"Promptversion");
+        requiredText(prepared.profileId,"Parameterprofil");
       }
-      const profileId=profileFingerprint(fixture.task,prepared.options,prepared.think);
-      let format=prepared.format;
+      let format=prepared?.format;
       const simulation=fixture.task==="start"||fixture.task==="operations";
       const phase=simulation?(fixture.context?.phase??(fixture.task==="start"?"start":"operations")):null;
       if(simulation)format=simulationSchema(phase);
@@ -84,7 +81,11 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       // Record before the request because even a failed generation may load
       // the model; cleanup must then unload it under the same exclusive lease.
       loaded=target;
-      const response=await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal});
+      const response=scan?await executeScan(item,{lease,signal}):
+        await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal});
+      const promptVersion=requiredText(scan?response?.promptVersion:prepared.promptVersion,"Promptversion");
+      const profileLabel=requiredText(scan?response?.profileLabel:prepared.profileId,"Parameterprofil");
+      const profileId=scan?requiredText(response?.profileId,"Parameterprofil-Digest"):profileFingerprint(fixture.task,prepared.options,prepared.think);
       const after=await verify(target,signal,lease);
       if(after.version!==identity.version)throw Error("Ollama-Version während Test geändert");
       const afterResidency=await residency(target,signal,lease);

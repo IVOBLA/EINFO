@@ -519,3 +519,5 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - Benchmark-Läufe müssen die operative Datenintegrität durch exklusiven Betrieb und bestätigte Rückrollung gewährleisten. Keine automatische Übernahme von Modellparametern. Die eigentliche Laufzeitausführung ist noch nicht freigegeben; 50 validierte Standard-OCR-Fälle, sichere Prozessanbindung und Zielsystemabnahme bleiben offen.
 
 - Der optionale Prüfstands-Installer muss dieselben Deployment-/Datenbanksetup-Sperren verwenden, einen inaktiven Stab sowie Stillstand und getrennte Datenbankidentitäten bestätigen. Die Admin-Oberfläche bleibt ohne Modul ausgeblendet. Keine automatischen Dienststarts oder Modellläufe.
+
+- Freigegebene OCR-Feldausschnitte müssen den produktiven Scan-Prompt, die Bildaufbereitung, Wiederholungen und Textbereinigung verwenden. Keine Ersatzprompts; unveränderte Modellidentität und ausschließliche Modellnutzung sind Voraussetzung. Der skalare Export enthält CER, WER, exakte Übereinstimmung, Falschbefüllung, Auslassung und Versuchszahl. Vollständige Meldezettel erfordern weiterhin die Anbindung der Blattaufbereitung.
