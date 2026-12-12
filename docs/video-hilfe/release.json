@@ -70,9 +70,9 @@
   "sha256": "5acf4a7633d789ca8dfdf37efa62020bea3702bc2bba20b8a03910e4c96d5701"
  },
  "15-stabsuebung": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "2b4d5a7fd569cd5eb003a7f64d319b6394e51df1ac13b605c5e315462e1b0732"
+  "commit": "c4519c2",
+  "run": "49026866911",
+  "sha256": "c14778b92e2eb1b7dd8430f8bf22b0888e93c986cd47ab391aea0e6c839a388b"
  },
  "Meldestelle-Ausgang-LtStb-mit-computer": {
   "commit": "fe4c297",

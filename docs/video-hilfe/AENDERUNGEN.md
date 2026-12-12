@@ -174,3 +174,6 @@ Nach der ersten Produktion behoben:
 
 Freigegeben aus Lauf 49023757004 (Themen) und 49023757007 (Meldewege): alle 22 Filme, Tempo-Tabelle in
 `pruefberichte/tempo-pruefung.md` (22/22 ohne Abweichung), Kontaktbögen 6×5 aller Filme gesichtet, Prüfsummen und Dauer gegen die Kandidaten kontrolliert.
+
+Nachtrag: 15-stabsuebung lag in Szene 2 knapp an der Stille-Grenze (je nach Piper-Lauf 2,35 bzw. 2,6 s). Der Sprechertext erklärt das Ausfüllen
+jetzt vollständig; 15 neu freigegeben aus Lauf 49026866911 (Commit `c4519c2`).

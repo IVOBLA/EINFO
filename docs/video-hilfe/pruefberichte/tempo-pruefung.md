@@ -4,13 +4,6 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 
 | Video | Dauer | Wörter/s | Silben/s | max. Abw. | Stille ≥ 2,5 s | Standbild ≥ 2,5 s | still & stumm | Streckfaktor min–max | Befund |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| Meldestelle-Eingang-LtStb-ohne-computer | 221.5 s | 2.35 | 4.35 | 5% | 0 | 15 | 0.0 s | 1.00–1.05 | OK |
-| Meldestelle-Eingang-LtStb-mit-computer | 246.4 s | 2.34 | 4.37 | 6% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |
-| Stabsstelle-Ausgang-LtStb-ohne-computer | 230.8 s | 2.35 | 4.34 | 6% | 0 | 21 | 0.0 s | 0.90–1.04 | OK |
-| Stabsstelle-Ausgang-LtStb-mit-computer | 174.3 s | 2.40 | 4.34 | 5% | 0 | 13 | 0.0 s | 1.00–1.00 | OK |
-| Meldestelle-Ausgang-LtStb-ohne-computer | 161.9 s | 2.24 | 4.38 | 5% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |
-| Meldestelle-Ausgang-LtStb-mit-computer | 164.7 s | 2.21 | 4.38 | 5% | 0 | 11 | 0.0 s | 1.00–1.05 | OK |
-| Stabsstelle-Ausgang-Direkt-Email-computer | 219.3 s | 2.13 | 4.35 | 8% | 0 | 13 | 0.0 s | 1.00–1.05 | OK |
 | 01-anmeldung | 64.3 s | 2.24 | 4.37 | 4% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
 | 02-einsatzstellen | 86.0 s | 2.20 | 4.32 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
 | 03-abschnitte | 85.1 s | 2.39 | 4.38 | 5% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
@@ -25,451 +18,14 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 | 12-postfach | 99.9 s | 2.35 | 4.35 | 5% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
 | 13-dateiablage | 90.7 s | 2.34 | 4.36 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
 | 14-kontakte | 81.5 s | 2.17 | 4.35 | 4% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
-| 15-stabsuebung | 171.1 s | 2.27 | 4.35 | 5% | 0 | 13 | 0.0 s | 1.00–1.10 | OK |
-
-## Meldestelle-Eingang-LtStb-ohne-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 15.7 | 15.047 | 0.96 | 0.24 | 1.0 |
-| 2 | original | 15.7 | 13.0 | 12.334 | 0.95 | 0.22 | 1.0 |
-| 3 | original | 28.7 | 22.3 | 21.551 | 0.97 | 0.27 | 1.0 |
-| 4 | original | 51.0 | 16.9 | 16.249 | 0.96 | 0.23 | 1.0 |
-| 5 | original | 67.9 | 17.0 | 16.312 | 0.96 | 0.24 | 1.0 |
-| 6 | original | 84.9 | 11.0 | 10.305 | 0.94 | 0.25 | 1.0 |
-| 7 | animation | 95.9 | 16.6 | 15.94 | 0.96 | 0.21 | 1.0241 |
-| 8 | animation | 112.5 | 16.8 | 16.113 | 0.96 | 0.24 | 1.0347 |
-| 9 | original | 129.3 | 17.7 | 17.074 | 0.96 | 0.21 | 1.0 |
-| 10 | original | 147.1 | 6.7 | 5.989 | 0.9 | 0.23 | 1.0 |
-| 11 | original | 153.7 | 8.6 | 7.942 | 0.92 | 0.21 | 1.0 |
-| 12 | original | 162.3 | 5.9 | 5.224 | 0.88 | 0.26 | 1.0 |
-| 13 | animation | 168.3 | 16.1 | 15.379 | 0.96 | 0.24 | 1.0546 |
-| 14 | original | 184.3 | 9.2 | 8.549 | 0.93 | 0.2 | 1.0 |
-| 15 | original | 193.5 | 8.7 | 8.068 | 0.92 | 0.22 | 1.0 |
-| 16 | original | 202.3 | 19.2 | 18.54 | 0.97 | 0.21 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.81 | 4.41 | +1% | Für eingehende Meldungen ist die Meldestelle zuständig. |
-| 4.7 | 2.31 | 4.43 | +2% | Laut ÖBFV-Behelf E-31 erfasst sie jede eingehende Meldung, legt sie dem Leiter des Stabes  |
-| 16.2 | 1.92 | 4.23 | -3% | Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang. |
-| 21.7 | 2.84 | 4.26 | -2% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
-| 29.2 | 3.04 | 4.39 | +1% | Im Feld Von geben Sie die meldende Stelle an. |
-| 32.5 | 2.59 | 4.44 | +2% | Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. |
-| 38.2 | 2.13 | 4.27 | -2% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
-| 44.2 | 2.15 | 4.46 | +2% | Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollzi |
-| 51.5 | 2.62 | 4.46 | +2% | Unter Ergeht an markieren Sie immer den Leiter des Stabes. |
-| 55.6 | 2.39 | 4.15 | -5% | Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter legt die weiteren |
-| 63.9 | 2.99 | 4.19 | -4% | Er kontrolliert die Zuordnung und passt sie bei Bedarf an. |
-| 68.4 | 2.63 | 4.28 | -2% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
-| 71.8 | 1.66 | 4.31 | -1% | ESAS vergibt die laufende Protokollnummer. |
-| 75.1 | 2.69 | 4.49 | +3% | Sie müssen diese nicht selbst eingeben. |
-| 77.7 | 2.30 | 4.44 | +2% | Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text muss dort mit der ne |
-| 85.4 | 2.22 | 4.26 | -2% | Die Meldestelle druckt den gespeicherten Eingang mit Drucken, eine Kopie, einmal aus. |
-| 91.1 | 2.68 | 4.15 | -5% | Diesen Ausdruck legt sie dem Leiter des Stabes zur Kontrolle vor. |
-| 96.4 | 2.65 | 4.54 | +4% | Die Meldestelle holt den Ausdruck vom Drucker. |
-| 99.4 | 2.86 | 4.47 | +3% | Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vo |
-| 105.3 | 2.22 | 4.45 | +2% | Erst danach wird sie weiterbearbeitet. |
-| 107.9 | 2.02 | 4.30 | -1% | So bleibt jede eingehende Meldung unter seiner Kontrolle. |
-| 113.0 | 2.36 | 4.25 | -2% | Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftl |
-| 119.7 | 2.36 | 4.53 | +4% | Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück. |
-| 125.1 | 2.55 | 4.26 | -2% | Die Änderungen stehen bis dahin nur auf dem Papier. |
-| 129.8 | 2.41 | 4.47 | +3% | Zurück am Arbeitsplatz pflegt die Meldestelle die Änderungen des Leiters in ESAS ein: Sie  |
-| 141.8 | 2.80 | 4.52 | +4% | Das ist auch nach dem Einzeldruck möglich, solange die Meldung nicht erledigt ist. |
-| 147.5 | 1.62 | 4.15 | -5% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
-| 154.2 | 2.54 | 4.38 | +1% | Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt. |
-| 158.9 | 2.14 | 4.28 | -2% | Der Eintrag wird gespeichert und abgeschlossen. |
-| 162.8 | 2.51 | 4.40 | +1% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
-| 168.7 | 2.45 | 4.40 | +1% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 175.2 | 2.68 | 4.21 | -3% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 180.8 | 2.09 | 4.52 | +4% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 184.8 | 1.91 | 4.46 | +2% | Im Filter Offen fehlen erledigte Meldungen. |
-| 188.3 | 2.38 | 4.34 | -0% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 194.0 | 2.24 | 4.16 | -4% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 197.5 | 1.69 | 4.34 | -0% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 202.7 | 2.83 | 4.24 | -3% | Die Spalte Druck zeigt 5 Ausdrucke. |
-| 205.2 | 2.51 | 4.52 | +4% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 209.5 | 2.29 | 4.20 | -4% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-| 215.1 | 1.40 | 4.38 | +1% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
-
-Befunde: keine
-
-## Meldestelle-Eingang-LtStb-mit-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 12.3 | 11.681 | 0.95 | 0.2 | 1.0 |
-| 2 | original | 12.3 | 13.3 | 12.553 | 0.95 | 0.26 | 1.0 |
-| 3 | original | 25.6 | 22.3 | 21.677 | 0.97 | 0.21 | 1.0 |
-| 4 | original | 47.9 | 16.9 | 16.184 | 0.96 | 0.23 | 1.0 |
-| 5 | original | 64.8 | 7.6 | 6.917 | 0.91 | 0.23 | 1.0 |
-| 6 | animation | 72.4 | 10.5 | 9.842 | 0.93 | 0.24 | 1.0 |
-| 7 | original | 82.9 | 13.2 | 12.536 | 0.95 | 0.21 | 1.0 |
-| 8 | original | 96.1 | 7.5 | 6.313 | 0.84 | 0.77 | 1.0 |
-| 9 | original | 103.7 | 7.1 | 6.483 | 0.91 | 0.2 | 1.0 |
-| 10 | original | 110.8 | 12.5 | 11.859 | 0.95 | 0.22 | 1.0 |
-| 11 | original | 123.3 | 13.7 | 13.077 | 0.95 | 0.21 | 1.0 |
-| 12 | original | 137.1 | 12.9 | 12.24 | 0.95 | 0.24 | 1.0 |
-| 13 | original | 150.0 | 19.1 | 18.396 | 0.96 | 0.22 | 1.0 |
-| 14 | original | 169.1 | 6.3 | 5.674 | 0.9 | 0.21 | 1.0 |
-| 15 | original | 175.4 | 8.5 | 7.759 | 0.92 | 0.26 | 1.0 |
-| 16 | original | 183.9 | 5.9 | 5.181 | 0.88 | 0.24 | 1.0 |
-| 17 | animation | 189.7 | 15.8 | 15.085 | 0.95 | 0.27 | 1.0352 |
-| 18 | original | 205.5 | 9.1 | 8.442 | 0.92 | 0.24 | 1.0 |
-| 19 | original | 214.7 | 8.3 | 7.643 | 0.92 | 0.24 | 1.0 |
-| 20 | original | 223.0 | 23.4 | 22.716 | 0.97 | 0.23 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.82 | 4.43 | +1% | Für eingehende Meldungen ist die Meldestelle zuständig. |
-| 4.6 | 2.27 | 4.26 | -2% | Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach verteilt die Meldeste |
-| 12.8 | 1.89 | 4.15 | -5% | Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang. |
-| 18.4 | 2.79 | 4.18 | -4% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
-| 26.1 | 3.10 | 4.48 | +2% | Im Feld Von geben Sie die meldende Stelle an. |
-| 29.3 | 2.59 | 4.44 | +2% | Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. |
-| 35.1 | 2.12 | 4.24 | -3% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
-| 41.1 | 2.09 | 4.35 | -0% | Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollzi |
-| 48.4 | 2.63 | 4.47 | +2% | Unter Ergeht an markieren Sie immer den Leiter des Stabes. |
-| 52.5 | 2.39 | 4.16 | -5% | Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter legt die weiteren |
-| 60.8 | 3.04 | 4.25 | -3% | Er kontrolliert die Zuordnung und passt sie bei Bedarf an. |
-| 65.2 | 2.55 | 4.15 | -5% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
-| 68.7 | 1.68 | 4.36 | -0% | ESAS vergibt die laufende Protokollnummer. |
-| 72.8 | 2.31 | 4.31 | -1% | Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebie |
-| 79.7 | 1.97 | 4.33 | -1% | Ein Papiertransport ist nicht erforderlich. |
-| 83.4 | 2.41 | 4.22 | -3% | In dieser Sequenz arbeitet der Leiter des Stabes. |
-| 87.0 | 2.61 | 4.51 | +3% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
-| 96.6 | 2.78 | 4.16 | -5% | Die Spalte Druck zeigt 0 Ausdrucke. |
-| 99.1 | 2.09 | 4.47 | +2% | Ein Ausdruck ist weder Bestätigung noch Erledigung. |
-| 104.1 | 2.71 | 4.40 | +1% | Öffnen Sie die Meldung durch Anklicken der Zeile. |
-| 107.4 | 2.56 | 4.40 | +1% | Dadurch wird die Meldung als gesehen markiert. |
-| 111.2 | 2.39 | 4.30 | -2% | Der Leiter des Stabes öffnet die Meldung in ESAS, kontrolliert Inhalt und Ergeht an und er |
-| 120.0 | 2.23 | 4.46 | +2% | Er ergänzt eine noch offene Maßnahme. |
-| 123.8 | 1.96 | 4.36 | -0% | Am Formularende wählt der berechtigte Leiter bestätigt und speichert. |
-| 128.7 | 2.81 | 4.41 | +1% | ESAS hält Rolle, Benutzer und Zeit fest. |
-| 131.6 | 2.27 | 4.54 | +4% | S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind. |
-| 137.5 | 2.06 | 4.47 | +2% | In dieser Sequenz arbeitet die Meldestelle. |
-| 140.8 | 2.58 | 4.45 | +2% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
-| 150.4 | 2.79 | 4.18 | -4% | Die Spalte Druck zeigt 0 Ausdrucke. |
-| 152.9 | 2.20 | 4.41 | +1% | Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
-| 157.8 | 1.75 | 4.28 | -2% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
-| 163.3 | 2.37 | 4.34 | -1% | Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. |
-| 169.5 | 1.72 | 4.40 | +1% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
-| 175.8 | 2.62 | 4.52 | +3% | Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt. |
-| 180.4 | 2.18 | 4.36 | -0% | Der Eintrag wird gespeichert und abgeschlossen. |
-| 184.3 | 2.54 | 4.44 | +2% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
-| 190.2 | 2.43 | 4.38 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 196.7 | 2.86 | 4.50 | +3% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 201.9 | 2.09 | 4.52 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 206.0 | 1.95 | 4.55 | +4% | Im Filter Offen fehlen erledigte Meldungen. |
-| 209.4 | 2.41 | 4.38 | +0% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 215.1 | 2.42 | 4.50 | +3% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 218.4 | 1.77 | 4.56 | +4% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 223.4 | 2.75 | 4.13 | -6% | Die Spalte Druck zeigt 5 Ausdrucke. |
-| 226.0 | 2.17 | 4.34 | -1% | Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
-| 230.9 | 1.81 | 4.43 | +1% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
-| 236.3 | 2.52 | 4.54 | +4% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 240.6 | 2.33 | 4.28 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-
-Befunde: keine
-
-## Stabsstelle-Ausgang-LtStb-ohne-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 12.3 | 11.651 | 0.94 | 0.23 | 1.0 |
-| 2 | original | 12.3 | 19.0 | 18.348 | 0.97 | 0.2 | 1.0 |
-| 3 | original | 31.3 | 17.4 | 16.732 | 0.96 | 0.22 | 1.0 |
-| 4 | original | 48.7 | 19.9 | 19.277 | 0.97 | 0.21 | 1.0 |
-| 5 | original | 68.7 | 7.6 | 6.937 | 0.91 | 0.21 | 1.0 |
-| 6 | original | 76.3 | 9.9 | 9.181 | 0.93 | 0.24 | 1.0 |
-| 7 | animation | 86.1 | 15.5 | 14.759 | 0.95 | 0.26 | 0.9512 |
-| 8 | animation | 101.6 | 14.6 | 13.508 | 0.93 | 0.64 | 0.9 |
-| 9 | original | 116.2 | 15.5 | 14.88 | 0.96 | 0.2 | 1.0 |
-| 10 | original | 131.7 | 8.7 | 7.957 | 0.92 | 0.26 | 1.0 |
-| 11 | animation | 140.4 | 8.6 | 7.945 | 0.92 | 0.2 | 1.0 |
-| 12 | original | 149.0 | 10.0 | 9.324 | 0.93 | 0.23 | 1.0 |
-| 13 | original | 159.0 | 12.5 | 11.779 | 0.94 | 0.24 | 1.0 |
-| 14 | original | 171.5 | 12.1 | 11.453 | 0.94 | 0.23 | 1.0 |
-| 15 | animation | 183.6 | 15.9 | 15.185 | 0.96 | 0.23 | 1.0418 |
-| 16 | original | 199.5 | 9.3 | 8.58 | 0.93 | 0.24 | 1.0 |
-| 17 | original | 208.7 | 8.8 | 8.09 | 0.92 | 0.26 | 1.0 |
-| 18 | original | 217.5 | 13.2 | 12.504 | 0.95 | 0.25 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 2.59 | 4.23 | -2% | Ein Ausgang entsteht immer bei einer Stabsstelle, hier S2 – Lage. |
-| 5.0 | 2.12 | 4.40 | +1% | Der Leiter des Stabes kontrolliert und zeichnet ab; die Meldestelle vervollständigt, überm |
-| 12.8 | 2.44 | 4.19 | -3% | In dieser Sequenz arbeitet S2 – Lage. |
-| 16.0 | 2.24 | 4.16 | -4% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
-| 19.5 | 2.38 | 4.33 | -0% | Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang. |
-| 24.4 | 2.89 | 4.33 | -0% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
-| 31.8 | 3.11 | 4.15 | -4% | Im Feld Von trägt S2 sich als Absender ein. |
-| 35.0 | 2.49 | 4.35 | +0% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der Übermittlung. |
-| 40.2 | 2.13 | 4.26 | -2% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
-| 46.2 | 2.67 | 4.27 | -2% | Prüfen Sie Datum und Uhrzeit. |
-| 49.2 | 2.44 | 4.35 | +0% | Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel der Bauhof Muster |
-| 55.3 | 2.62 | 4.36 | +0% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
-| 59.1 | 1.64 | 4.45 | +3% | Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter. |
-| 63.7 | 1.85 | 4.39 | +1% | Die internen Empfänger ersetzen nicht die externe Übermittlung. |
-| 69.1 | 2.57 | 4.18 | -4% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
-| 72.6 | 1.65 | 4.29 | -1% | ESAS vergibt die laufende Protokollnummer. |
-| 76.7 | 2.80 | 4.44 | +2% | Die Stabsstelle druckt die Meldung mit Drucken, eine Kopie, am Drucker aus. |
-| 81.3 | 2.44 | 4.15 | -4% | Der Ausdruck wird dem Leiter des Stabes zur Abzeichnung vorgelegt. |
-| 86.6 | 2.57 | 4.28 | -1% | Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. |
-| 90.4 | 3.13 | 4.18 | -4% | Er geht damit zum Leiter des Stabes und legt ihm den Ausgang auf Papier vor. |
-| 95.6 | 2.07 | 4.33 | -0% | Der Leiter prüft Inhalt, Empfänger und betroffene Sachgebiete direkt am Ausdruck. |
-| 102.0 | 2.26 | 4.37 | +1% | Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt das betroffene Sachgebiet handsch |
-| 109.0 | 2.42 | 4.56 | +5% | Der Mitarbeiter von S2 bringt den Zettel zur Meldestelle. |
-| 113.1 | 2.50 | 4.51 | +4% | Dort wird der Ausgang vervollständigt. |
-| 116.7 | 2.29 | 4.50 | +4% | Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten Zettels: Sie trägt d |
-| 132.2 | 2.00 | 4.36 | +0% | Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. |
-| 138.0 | 2.41 | 4.22 | -3% | Der Druckknopf ist ausgegraut. |
-| 140.8 | 2.27 | 4.54 | +5% | Die Meldestelle übermittelt den Ausgang über den von ihr ergänzten Kanal, hier telefonisch |
-| 149.4 | 1.37 | 4.40 | +1% | Erledigt öffnet den tatsächlichen Bestätigungsdialog. |
-| 153.4 | 2.45 | 4.19 | -3% | Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. |
-| 156.7 | 2.39 | 4.19 | -3% | Es wird nichts abgeschlossen. |
-| 159.4 | 1.79 | 4.37 | +1% | Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie |
-| 168.7 | 3.42 | 4.39 | +1% | Nur dann schließt ESAS die Meldung ab. |
-| 171.9 | 2.22 | 4.44 | +2% | Die Meldung ist im Protokoll abgeschlossen. |
-| 175.0 | 2.01 | 4.53 | +4% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
-| 184.1 | 2.45 | 4.42 | +2% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 190.5 | 2.77 | 4.35 | +0% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 195.9 | 2.10 | 4.54 | +5% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 199.9 | 1.86 | 4.34 | +0% | Im Filter Offen fehlen erledigte Meldungen. |
-| 203.5 | 2.42 | 4.39 | +1% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 209.2 | 2.45 | 4.55 | +5% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 212.4 | 1.58 | 4.06 | -6% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 218.0 | 2.88 | 4.32 | -0% | Die Spalte Druck zeigt 4 Ausdrucke. |
-| 220.4 | 2.45 | 4.41 | +2% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 224.8 | 2.31 | 4.24 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-
-Befunde: keine
-
-## Stabsstelle-Ausgang-LtStb-mit-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 11.7 | 10.994 | 0.94 | 0.22 | 1.0 |
-| 2 | original | 11.7 | 19.0 | 18.33 | 0.96 | 0.22 | 1.0 |
-| 3 | original | 30.7 | 17.7 | 16.957 | 0.96 | 0.26 | 1.0 |
-| 4 | original | 48.3 | 20.0 | 19.308 | 0.97 | 0.24 | 1.0 |
-| 5 | original | 68.3 | 7.6 | 6.915 | 0.91 | 0.23 | 1.0 |
-| 6 | animation | 75.9 | 8.9 | 8.196 | 0.92 | 0.22 | 1.0 |
-| 7 | original | 84.8 | 12.5 | 11.862 | 0.95 | 0.22 | 1.0 |
-| 8 | original | 97.3 | 24.3 | 23.673 | 0.97 | 0.21 | 1.0 |
-| 9 | original | 121.7 | 20.9 | 20.201 | 0.97 | 0.22 | 1.0 |
-| 10 | original | 142.5 | 16.8 | 16.117 | 0.96 | 0.23 | 1.0 |
-| 11 | original | 159.3 | 14.9 | 14.27 | 0.96 | 0.21 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 2.65 | 4.34 | +0% | Ein Ausgang entsteht immer bei einer Stabsstelle, hier S2 – Lage. |
-| 5.0 | 2.32 | 4.30 | -1% | Der Leiter des Stabes kontrolliert und bestätigt ihn; das betroffene Sachgebiet ergänzt nu |
-| 12.1 | 2.44 | 4.19 | -3% | In dieser Sequenz arbeitet S2 – Lage. |
-| 15.3 | 2.29 | 4.25 | -2% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
-| 18.7 | 2.40 | 4.36 | +0% | Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang. |
-| 23.7 | 2.85 | 4.27 | -2% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
-| 31.1 | 3.13 | 4.18 | -4% | Im Feld Von trägt S2 sich als Absender ein. |
-| 34.3 | 2.38 | 4.16 | -4% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der Übermittlung. |
-| 39.7 | 2.14 | 4.28 | -1% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
-| 45.7 | 2.59 | 4.15 | -4% | Prüfen Sie Datum und Uhrzeit. |
-| 48.8 | 2.37 | 4.23 | -2% | Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel der Bauhof Muster |
-| 55.0 | 2.69 | 4.48 | +3% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
-| 58.7 | 1.62 | 4.39 | +1% | Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter. |
-| 63.4 | 1.90 | 4.50 | +4% | Die internen Empfänger ersetzen nicht die externe Übermittlung. |
-| 68.8 | 2.60 | 4.23 | -2% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
-| 72.2 | 1.64 | 4.27 | -2% | ESAS vergibt die laufende Protokollnummer. |
-| 76.4 | 2.48 | 4.28 | -1% | Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar. |
-| 81.2 | 2.03 | 4.40 | +2% | Er kontrolliert und bestätigt ihn elektronisch. |
-| 85.2 | 2.40 | 4.32 | -0% | Der Leiter des Stabes öffnet die Meldung in ESAS, kontrolliert Inhalt und Ergeht an und er |
-| 93.9 | 2.20 | 4.39 | +1% | Er ergänzt eine noch offene Maßnahme. |
-| 97.8 | 1.97 | 4.37 | +1% | Am Formularende wählt der berechtigte Leiter bestätigt und speichert. |
-| 102.7 | 2.63 | 4.13 | -5% | ESAS hält Rolle, Benutzer und Zeit fest. |
-| 105.7 | 2.25 | 4.50 | +4% | S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind. |
-| 111.0 | 2.39 | 4.38 | +1% | Wie die Meldestelle den Kanal ergänzt, den Ausgang übermittelt und abschließt, zeigt der F |
-| 122.1 | 2.64 | 4.53 | +4% | In dieser Sequenz arbeitet S2 – Lage. |
-| 125.1 | 2.36 | 4.55 | +5% | Wichtig: Alle Telefonate und direkten Abklärungen, zum Beispiel über Funk, die eine Stabss |
-| 136.9 | 2.61 | 4.42 | +2% | Das gilt für alle Stabsstellen außer dem Leiter des Stabes und der Meldestelle. |
-| 143.0 | 2.72 | 4.48 | +3% | S2 trägt die Gegenstelle im Feld Von ein und hält das Ergebnis des Gesprächs unter Informa |
-| 149.6 | 2.69 | 4.48 | +3% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
-| 153.3 | 2.53 | 4.21 | -3% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle. |
-| 157.2 | 2.05 | 3.42 | -21% | Dann speichert S2. |
-| 159.8 | 2.36 | 4.34 | +0% | Unten im Formular steht Durch S2 direkt kommuniziert mit Datum und Uhrzeit. |
-| 165.2 | 2.50 | 4.41 | +2% | Eine Bestätigung durch den Leiter des Stabes ist hier nicht nötig, genauso wie bei einer d |
-
-Befunde: keine
-
-## Meldestelle-Ausgang-LtStb-ohne-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 16.1 | 15.399 | 0.96 | 0.22 | 1.0 |
-| 2 | original | 16.1 | 13.8 | 13.108 | 0.95 | 0.24 | 1.0 |
-| 3 | animation | 29.9 | 16.8 | 16.147 | 0.96 | 0.2 | 1.0368 |
-| 4 | original | 46.7 | 15.9 | 15.173 | 0.96 | 0.24 | 1.0 |
-| 5 | original | 62.5 | 8.7 | 7.976 | 0.92 | 0.24 | 1.0 |
-| 6 | animation | 71.2 | 9.0 | 8.336 | 0.93 | 0.21 | 1.0 |
-| 7 | original | 80.2 | 9.9 | 9.215 | 0.93 | 0.2 | 1.0 |
-| 8 | original | 90.1 | 12.7 | 11.985 | 0.95 | 0.23 | 1.0 |
-| 9 | original | 102.7 | 12.3 | 11.668 | 0.95 | 0.22 | 1.0 |
-| 10 | animation | 115.1 | 15.7 | 15.017 | 0.95 | 0.27 | 1.0307 |
-| 11 | original | 130.8 | 9.1 | 8.421 | 0.92 | 0.26 | 1.0 |
-| 12 | original | 139.9 | 8.5 | 7.753 | 0.92 | 0.26 | 1.0 |
-| 13 | original | 148.4 | 13.5 | 12.793 | 0.95 | 0.22 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.93 | 4.34 | -1% | Für die Übermittlung eines abgezeichneten Ausgangs nach außen ist die Meldestelle zuständi |
-| 7.0 | 2.03 | 4.18 | -5% | Laut ÖBFV-Behelf E-31 fertigt sie genehmigte Ausgänge ab, trägt sie ins Geschäftsbuch ein  |
-| 16.5 | 2.40 | 4.32 | -1% | S2 hat diesen Ausgang in ESAS erfasst und ausgedruckt; der Leiter des Stabes hat den Zette |
-| 25.2 | 2.26 | 4.53 | +3% | Die Meldestelle sieht den Ausgang bereits in der Meldungsübersicht. |
-| 30.3 | 2.28 | 4.56 | +4% | Der Mitarbeiter von S2 übernimmt beim Leiter des Stabes den abgezeichneten Ausdruck und br |
-| 38.6 | 2.13 | 4.52 | +3% | Ab hier übernimmt die Meldestelle Übermittlung und Abschluss. |
-| 42.7 | 2.09 | 4.49 | +2% | Sie arbeitet mit dem abgezeichneten Zettel weiter. |
-| 47.1 | 2.24 | 4.41 | +1% | Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten Zettels: Sie trägt d |
-| 63.0 | 2.00 | 4.37 | -0% | Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. |
-| 68.8 | 2.37 | 4.15 | -5% | Der Druckknopf ist ausgegraut. |
-| 71.7 | 1.90 | 4.31 | -2% | Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an  |
-| 80.7 | 1.37 | 4.38 | -0% | Erledigt öffnet den tatsächlichen Bestätigungsdialog. |
-| 84.7 | 2.50 | 4.29 | -2% | Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. |
-| 87.8 | 2.48 | 4.33 | -1% | Es wird nichts abgeschlossen. |
-| 90.5 | 1.74 | 4.25 | -3% | Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie |
-| 100.0 | 3.50 | 4.50 | +3% | Nur dann schließt ESAS die Meldung ab. |
-| 103.2 | 2.23 | 4.46 | +2% | Die Meldung ist im Protokoll abgeschlossen. |
-| 106.2 | 1.96 | 4.40 | +0% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
-| 115.5 | 2.44 | 4.40 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 122.0 | 2.89 | 4.55 | +4% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 127.2 | 2.08 | 4.50 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 131.2 | 1.91 | 4.45 | +2% | Im Filter Offen fehlen erledigte Meldungen. |
-| 134.8 | 2.46 | 4.47 | +2% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 140.4 | 2.39 | 4.43 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 143.7 | 1.74 | 4.48 | +2% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 148.8 | 2.84 | 4.26 | -3% | Die Spalte Druck zeigt 4 Ausdrucke. |
-| 151.3 | 2.36 | 4.25 | -3% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 155.9 | 2.26 | 4.15 | -5% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-
-Befunde: keine
-
-## Meldestelle-Ausgang-LtStb-mit-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 11.1 | 10.424 | 0.94 | 0.26 | 1.0 |
-| 2 | original | 11.1 | 16.1 | 15.471 | 0.96 | 0.21 | 1.0 |
-| 3 | original | 27.3 | 9.8 | 9.11 | 0.93 | 0.24 | 1.0 |
-| 4 | original | 37.1 | 19.1 | 18.363 | 0.96 | 0.25 | 1.0 |
-| 5 | original | 56.1 | 6.7 | 5.953 | 0.89 | 0.26 | 1.0 |
-| 6 | original | 62.8 | 13.7 | 13.02 | 0.95 | 0.26 | 1.0 |
-| 7 | animation | 76.5 | 9.5 | 8.786 | 0.93 | 0.23 | 1.0 |
-| 8 | original | 86.0 | 8.9 | 8.249 | 0.92 | 0.23 | 1.0 |
-| 9 | original | 94.9 | 12.2 | 11.495 | 0.94 | 0.26 | 1.0 |
-| 10 | animation | 107.1 | 15.9 | 15.269 | 0.96 | 0.21 | 1.0473 |
-| 11 | original | 123.1 | 9.5 | 8.775 | 0.93 | 0.24 | 1.0 |
-| 12 | original | 132.5 | 8.5 | 7.818 | 0.92 | 0.27 | 1.0 |
-| 13 | original | 141.1 | 23.6 | 22.929 | 0.97 | 0.22 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.98 | 4.54 | +4% | Für die Übermittlung eines bestätigten Ausgangs ist die Meldestelle zuständig. |
-| 5.9 | 2.41 | 4.16 | -5% | Sie ergänzt den Kanal, übermittelt, schließt ab und verteilt die Ausdrucke. |
-| 11.6 | 2.44 | 4.53 | +4% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
-| 14.8 | 2.44 | 4.36 | -0% | S2 hat diese Meldung in ESAS erfasst, der Leiter des Stabes hat das Sachgebiet S4 ergänzt  |
-| 22.9 | 1.91 | 4.37 | -0% | Die Meldestelle übernimmt nun Übermittlung und Abschluss. |
-| 27.7 | 2.54 | 4.39 | +0% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
-| 37.5 | 2.76 | 4.14 | -5% | Die Spalte Druck zeigt 0 Ausdrucke. |
-| 40.0 | 2.19 | 4.38 | +0% | Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
-| 45.0 | 1.80 | 4.40 | +0% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
-| 50.3 | 2.35 | 4.30 | -2% | Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. |
-| 56.6 | 1.64 | 4.18 | -4% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
-| 63.2 | 2.27 | 4.54 | +4% | Die Meldestelle ergänzt den Kanal, über den sie den Ausgang übermittelt: Telefon. |
-| 68.9 | 2.45 | 4.47 | +2% | Nach der Bestätigung durch den Leiter ist nur noch dieses Feld änderbar; alle anderen Anga |
-| 77.0 | 2.16 | 4.56 | +4% | Die Meldestelle übermittelt den bestätigten Ausgang über den von ihr ergänzten Kanal, hier |
-| 86.5 | 1.54 | 4.49 | +3% | Der digital bestätigte Ausgang wird ohne zusätzliche manuelle Abzeichnungsbestätigung mit  |
-| 95.4 | 2.26 | 4.51 | +3% | Die Meldung ist im Protokoll abgeschlossen. |
-| 98.4 | 1.99 | 4.48 | +2% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
-| 107.6 | 2.43 | 4.37 | -0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 114.1 | 2.77 | 4.35 | -1% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 119.5 | 2.08 | 4.51 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 123.5 | 1.85 | 4.32 | -1% | Im Filter Offen fehlen erledigte Meldungen. |
-| 127.1 | 2.32 | 4.22 | -4% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 133.0 | 2.38 | 4.43 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 136.3 | 1.72 | 4.41 | +1% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 141.5 | 2.76 | 4.15 | -5% | Die Spalte Druck zeigt 4 Ausdrucke. |
-| 144.0 | 2.23 | 4.45 | +2% | Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
-| 148.9 | 1.80 | 4.41 | +1% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
-| 154.2 | 2.37 | 4.26 | -3% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 158.8 | 2.31 | 4.23 | -3% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-
-Befunde: keine
-
-## Stabsstelle-Ausgang-Direkt-Email-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 13.6 | 12.93 | 0.95 | 0.22 | 1.0 |
-| 2 | original | 13.6 | 9.3 | 8.64 | 0.93 | 0.24 | 1.0 |
-| 3 | original | 22.9 | 20.9 | 20.247 | 0.97 | 0.24 | 1.0 |
-| 4 | original | 43.9 | 5.7 | 4.966 | 0.88 | 0.25 | 1.0 |
-| 5 | animation | 49.5 | 8.9 | 8.206 | 0.93 | 0.21 | 1.0 |
-| 6 | original | 58.4 | 23.1 | 22.368 | 0.97 | 0.25 | 1.0 |
-| 7 | original | 81.5 | 18.7 | 18.0 | 0.96 | 0.22 | 1.0 |
-| 8 | original | 100.1 | 16.7 | 16.015 | 0.96 | 0.2 | 1.0 |
-| 9 | original | 116.8 | 14.1 | 13.443 | 0.95 | 0.24 | 1.0 |
-| 10 | original | 130.9 | 17.3 | 16.681 | 0.96 | 0.2 | 1.0 |
-| 11 | original | 148.3 | 6.5 | 5.841 | 0.89 | 0.24 | 1.0 |
-| 12 | original | 154.8 | 5.9 | 5.279 | 0.89 | 0.2 | 1.0 |
-| 13 | animation | 160.7 | 15.9 | 15.27 | 0.96 | 0.21 | 1.0474 |
-| 14 | original | 176.7 | 9.3 | 8.591 | 0.93 | 0.23 | 1.0 |
-| 15 | original | 185.9 | 8.5 | 7.805 | 0.92 | 0.21 | 1.0 |
-| 16 | original | 194.4 | 24.9 | 24.166 | 0.97 | 0.25 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.95 | 4.23 | -3% | Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren, hier S6 – Kommunikation. |
-| 7.0 | 2.01 | 4.18 | -4% | Die Meldestelle schließt den so entstandenen Protokolleintrag ab und verteilt die Ausdruck |
-| 14.1 | 1.97 | 4.21 | -3% | In dieser Sequenz arbeitet S6 – Kommunikation. |
-| 18.0 | 2.34 | 4.44 | +2% | Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. |
-| 23.4 | 1.74 | 4.18 | -4% | Empfänger, Betreff und Meldungstext ausfüllen. |
-| 26.6 | 1.74 | 4.35 | -0% | Prüfen Sie besonders Empfängeradresse und Nachricht. |
-| 30.4 | 2.11 | 4.41 | +1% | Aktivieren Sie Ins Protokoll, Ausgang, damit der Versand zugleich dokumentiert wird. |
-| 36.0 | 1.94 | 4.44 | +2% | ESAS zeigt den Hinweis direkt kommuniziert und erklärt, warum keine zusätzliche Bestätigun |
-| 44.3 | 2.21 | 4.43 | +2% | Senden versendet die E-Mail und legt gleichzeitig den Protokollausgang an. |
-| 50.0 | 2.09 | 4.18 | -4% | Die E-Mail wurde versendet. |
-| 52.2 | 1.27 | 4.37 | +0% | Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation. |
-| 58.9 | 2.04 | 4.42 | +2% | In dieser Sequenz arbeitet die Meldestelle. |
-| 62.1 | 2.56 | 4.43 | +2% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
-| 71.1 | 1.95 | 4.39 | +1% | Gelb steht für neue oder geänderte Meldungen, hellrot für priorisierte ungesehene Meldunge |
-| 77.6 | 1.88 | 4.38 | +1% | Die Kurzinfo zeigt Bearbeiter und Änderungsdetails. |
-| 81.9 | 2.90 | 4.35 | -0% | Die Spalte Druck zeigt 0 Ausdrucke. |
-| 84.3 | 2.11 | 4.52 | +4% | Ein Ausdruck ist weder Bestätigung noch Erledigung. |
-| 88.0 | 2.00 | 4.17 | -4% | Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. |
-| 93.9 | 1.43 | 4.47 | +3% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
-| 100.6 | 2.61 | 4.25 | -2% | Öffnen Sie die Meldung durch Anklicken der Zeile. |
-| 104.0 | 2.18 | 4.52 | +4% | Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem Browser als gesehen g |
-| 110.8 | 2.41 | 4.26 | -2% | Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie erneut auslösen. |
-| 117.2 | 1.97 | 4.26 | -2% | Die Meldestelle bearbeitet den Eintrag fertig. |
-| 120.7 | 2.35 | 4.28 | -2% | ESAS hat beim Senden den Kanal E-Mail und unter Ergeht an den Leiter des Stabes automatisc |
-| 128.2 | 1.99 | 4.48 | +3% | Sie kontrolliert diese Angaben. |
-| 131.4 | 2.21 | 4.28 | -2% | Der Vermerk direkt kommuniziert zeigt an, dass dieser Ausgang bereits über das Postfach üb |
-| 138.5 | 1.93 | 4.50 | +3% | Deshalb ist keine zusätzliche Bestätigung durch den Leiter erforderlich. |
-| 143.5 | 2.20 | 4.40 | +1% | Vergleichen Sie Empfänger und Nachricht mit dem gespeicherten Eintrag. |
-| 148.7 | 2.27 | 4.54 | +4% | Nur die Meldestelle wählt Erledigt. |
-| 151.3 | 2.11 | 4.23 | -3% | Der Eintrag wird gespeichert und abgeschlossen. |
-| 155.2 | 2.49 | 4.35 | -0% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
-| 161.2 | 2.42 | 4.36 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 167.7 | 2.79 | 4.39 | +1% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 173.1 | 2.05 | 4.45 | +2% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 177.1 | 1.86 | 4.34 | -0% | Im Filter Offen fehlen erledigte Meldungen. |
-| 180.7 | 2.41 | 4.38 | +1% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 186.4 | 2.36 | 4.39 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 189.7 | 1.73 | 4.45 | +2% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 194.8 | 2.68 | 4.01 | -8% | Die Spalte Druck zeigt 3 Ausdrucke. |
-| 197.4 | 2.15 | 4.49 | +3% | Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. |
-| 202.9 | 2.53 | 4.56 | +5% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 207.2 | 2.32 | 4.25 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-| 212.7 | 1.37 | 4.29 | -2% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
-
-Befunde: keine
+| Meldestelle-Ausgang-LtStb-mit-computer | 164.7 s | 2.21 | 4.38 | 5% | 0 | 11 | 0.0 s | 1.00–1.05 | OK |
+| Meldestelle-Ausgang-LtStb-ohne-computer | 161.9 s | 2.24 | 4.38 | 5% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |
+| Meldestelle-Eingang-LtStb-mit-computer | 246.4 s | 2.34 | 4.37 | 6% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |
+| Meldestelle-Eingang-LtStb-ohne-computer | 221.5 s | 2.35 | 4.35 | 5% | 0 | 15 | 0.0 s | 1.00–1.05 | OK |
+| Stabsstelle-Ausgang-Direkt-Email-computer | 219.3 s | 2.13 | 4.35 | 8% | 0 | 13 | 0.0 s | 1.00–1.05 | OK |
+| Stabsstelle-Ausgang-LtStb-mit-computer | 174.3 s | 2.40 | 4.34 | 5% | 0 | 13 | 0.0 s | 1.00–1.00 | OK |
+| Stabsstelle-Ausgang-LtStb-ohne-computer | 230.8 s | 2.35 | 4.34 | 6% | 0 | 21 | 0.0 s | 0.90–1.04 | OK |
+| 15-stabsuebung | 174.9 s | 2.26 | 4.31 | 6% | 0 | 12 | 0.0 s | 1.00–1.10 | OK |
 
 ## 01-anmeldung
 
@@ -953,56 +509,501 @@ Befunde: keine
 
 Befunde: keine
 
+## Meldestelle-Ausgang-LtStb-mit-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 11.1 | 10.424 | 0.94 | 0.26 | 1.0 |
+| 2 | original | 11.1 | 16.1 | 15.471 | 0.96 | 0.21 | 1.0 |
+| 3 | original | 27.3 | 9.8 | 9.11 | 0.93 | 0.24 | 1.0 |
+| 4 | original | 37.1 | 19.1 | 18.363 | 0.96 | 0.25 | 1.0 |
+| 5 | original | 56.1 | 6.7 | 5.953 | 0.89 | 0.26 | 1.0 |
+| 6 | original | 62.8 | 13.7 | 13.02 | 0.95 | 0.26 | 1.0 |
+| 7 | animation | 76.5 | 9.5 | 8.786 | 0.93 | 0.23 | 1.0 |
+| 8 | original | 86.0 | 8.9 | 8.249 | 0.92 | 0.23 | 1.0 |
+| 9 | original | 94.9 | 12.2 | 11.495 | 0.94 | 0.26 | 1.0 |
+| 10 | animation | 107.1 | 15.9 | 15.269 | 0.96 | 0.21 | 1.0473 |
+| 11 | original | 123.1 | 9.5 | 8.775 | 0.93 | 0.24 | 1.0 |
+| 12 | original | 132.5 | 8.5 | 7.818 | 0.92 | 0.27 | 1.0 |
+| 13 | original | 141.1 | 23.6 | 22.929 | 0.97 | 0.22 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 1.98 | 4.54 | +4% | Für die Übermittlung eines bestätigten Ausgangs ist die Meldestelle zuständig. |
+| 5.9 | 2.41 | 4.16 | -5% | Sie ergänzt den Kanal, übermittelt, schließt ab und verteilt die Ausdrucke. |
+| 11.6 | 2.44 | 4.53 | +4% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
+| 14.8 | 2.44 | 4.36 | -0% | S2 hat diese Meldung in ESAS erfasst, der Leiter des Stabes hat das Sachgebiet S4 ergänzt  |
+| 22.9 | 1.91 | 4.37 | -0% | Die Meldestelle übernimmt nun Übermittlung und Abschluss. |
+| 27.7 | 2.54 | 4.39 | +0% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
+| 37.5 | 2.76 | 4.14 | -5% | Die Spalte Druck zeigt 0 Ausdrucke. |
+| 40.0 | 2.19 | 4.38 | +0% | Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
+| 45.0 | 1.80 | 4.40 | +0% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
+| 50.3 | 2.35 | 4.30 | -2% | Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. |
+| 56.6 | 1.64 | 4.18 | -4% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
+| 63.2 | 2.27 | 4.54 | +4% | Die Meldestelle ergänzt den Kanal, über den sie den Ausgang übermittelt: Telefon. |
+| 68.9 | 2.45 | 4.47 | +2% | Nach der Bestätigung durch den Leiter ist nur noch dieses Feld änderbar; alle anderen Anga |
+| 77.0 | 2.16 | 4.56 | +4% | Die Meldestelle übermittelt den bestätigten Ausgang über den von ihr ergänzten Kanal, hier |
+| 86.5 | 1.54 | 4.49 | +3% | Der digital bestätigte Ausgang wird ohne zusätzliche manuelle Abzeichnungsbestätigung mit  |
+| 95.4 | 2.26 | 4.51 | +3% | Die Meldung ist im Protokoll abgeschlossen. |
+| 98.4 | 1.99 | 4.48 | +2% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
+| 107.6 | 2.43 | 4.37 | -0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
+| 114.1 | 2.77 | 4.35 | -1% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
+| 119.5 | 2.08 | 4.51 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
+| 123.5 | 1.85 | 4.32 | -1% | Im Filter Offen fehlen erledigte Meldungen. |
+| 127.1 | 2.32 | 4.22 | -4% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
+| 133.0 | 2.38 | 4.43 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
+| 136.3 | 1.72 | 4.41 | +1% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
+| 141.5 | 2.76 | 4.15 | -5% | Die Spalte Druck zeigt 4 Ausdrucke. |
+| 144.0 | 2.23 | 4.45 | +2% | Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
+| 148.9 | 1.80 | 4.41 | +1% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
+| 154.2 | 2.37 | 4.26 | -3% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
+| 158.8 | 2.31 | 4.23 | -3% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
+
+Befunde: keine
+
+## Meldestelle-Ausgang-LtStb-ohne-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 16.1 | 15.399 | 0.96 | 0.22 | 1.0 |
+| 2 | original | 16.1 | 13.8 | 13.108 | 0.95 | 0.24 | 1.0 |
+| 3 | animation | 29.9 | 16.8 | 16.147 | 0.96 | 0.2 | 1.0368 |
+| 4 | original | 46.7 | 15.9 | 15.173 | 0.96 | 0.24 | 1.0 |
+| 5 | original | 62.5 | 8.7 | 7.976 | 0.92 | 0.24 | 1.0 |
+| 6 | animation | 71.2 | 9.0 | 8.336 | 0.93 | 0.21 | 1.0 |
+| 7 | original | 80.2 | 9.9 | 9.215 | 0.93 | 0.2 | 1.0 |
+| 8 | original | 90.1 | 12.7 | 11.985 | 0.95 | 0.23 | 1.0 |
+| 9 | original | 102.7 | 12.3 | 11.668 | 0.95 | 0.22 | 1.0 |
+| 10 | animation | 115.1 | 15.7 | 15.017 | 0.95 | 0.27 | 1.0307 |
+| 11 | original | 130.8 | 9.1 | 8.421 | 0.92 | 0.26 | 1.0 |
+| 12 | original | 139.9 | 8.5 | 7.753 | 0.92 | 0.26 | 1.0 |
+| 13 | original | 148.4 | 13.5 | 12.793 | 0.95 | 0.22 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 1.93 | 4.34 | -1% | Für die Übermittlung eines abgezeichneten Ausgangs nach außen ist die Meldestelle zuständi |
+| 7.0 | 2.03 | 4.18 | -5% | Laut ÖBFV-Behelf E-31 fertigt sie genehmigte Ausgänge ab, trägt sie ins Geschäftsbuch ein  |
+| 16.5 | 2.40 | 4.32 | -1% | S2 hat diesen Ausgang in ESAS erfasst und ausgedruckt; der Leiter des Stabes hat den Zette |
+| 25.2 | 2.26 | 4.53 | +3% | Die Meldestelle sieht den Ausgang bereits in der Meldungsübersicht. |
+| 30.3 | 2.28 | 4.56 | +4% | Der Mitarbeiter von S2 übernimmt beim Leiter des Stabes den abgezeichneten Ausdruck und br |
+| 38.6 | 2.13 | 4.52 | +3% | Ab hier übernimmt die Meldestelle Übermittlung und Abschluss. |
+| 42.7 | 2.09 | 4.49 | +2% | Sie arbeitet mit dem abgezeichneten Zettel weiter. |
+| 47.1 | 2.24 | 4.41 | +1% | Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten Zettels: Sie trägt d |
+| 63.0 | 2.00 | 4.37 | -0% | Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. |
+| 68.8 | 2.37 | 4.15 | -5% | Der Druckknopf ist ausgegraut. |
+| 71.7 | 1.90 | 4.31 | -2% | Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an  |
+| 80.7 | 1.37 | 4.38 | -0% | Erledigt öffnet den tatsächlichen Bestätigungsdialog. |
+| 84.7 | 2.50 | 4.29 | -2% | Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. |
+| 87.8 | 2.48 | 4.33 | -1% | Es wird nichts abgeschlossen. |
+| 90.5 | 1.74 | 4.25 | -3% | Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie |
+| 100.0 | 3.50 | 4.50 | +3% | Nur dann schließt ESAS die Meldung ab. |
+| 103.2 | 2.23 | 4.46 | +2% | Die Meldung ist im Protokoll abgeschlossen. |
+| 106.2 | 1.96 | 4.40 | +0% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
+| 115.5 | 2.44 | 4.40 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
+| 122.0 | 2.89 | 4.55 | +4% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
+| 127.2 | 2.08 | 4.50 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
+| 131.2 | 1.91 | 4.45 | +2% | Im Filter Offen fehlen erledigte Meldungen. |
+| 134.8 | 2.46 | 4.47 | +2% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
+| 140.4 | 2.39 | 4.43 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
+| 143.7 | 1.74 | 4.48 | +2% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
+| 148.8 | 2.84 | 4.26 | -3% | Die Spalte Druck zeigt 4 Ausdrucke. |
+| 151.3 | 2.36 | 4.25 | -3% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
+| 155.9 | 2.26 | 4.15 | -5% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
+
+Befunde: keine
+
+## Meldestelle-Eingang-LtStb-mit-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 12.3 | 11.681 | 0.95 | 0.2 | 1.0 |
+| 2 | original | 12.3 | 13.3 | 12.553 | 0.95 | 0.26 | 1.0 |
+| 3 | original | 25.6 | 22.3 | 21.677 | 0.97 | 0.21 | 1.0 |
+| 4 | original | 47.9 | 16.9 | 16.184 | 0.96 | 0.23 | 1.0 |
+| 5 | original | 64.8 | 7.6 | 6.917 | 0.91 | 0.23 | 1.0 |
+| 6 | animation | 72.4 | 10.5 | 9.842 | 0.93 | 0.24 | 1.0 |
+| 7 | original | 82.9 | 13.2 | 12.536 | 0.95 | 0.21 | 1.0 |
+| 8 | original | 96.1 | 7.5 | 6.313 | 0.84 | 0.77 | 1.0 |
+| 9 | original | 103.7 | 7.1 | 6.483 | 0.91 | 0.2 | 1.0 |
+| 10 | original | 110.8 | 12.5 | 11.859 | 0.95 | 0.22 | 1.0 |
+| 11 | original | 123.3 | 13.7 | 13.077 | 0.95 | 0.21 | 1.0 |
+| 12 | original | 137.1 | 12.9 | 12.24 | 0.95 | 0.24 | 1.0 |
+| 13 | original | 150.0 | 19.1 | 18.396 | 0.96 | 0.22 | 1.0 |
+| 14 | original | 169.1 | 6.3 | 5.674 | 0.9 | 0.21 | 1.0 |
+| 15 | original | 175.4 | 8.5 | 7.759 | 0.92 | 0.26 | 1.0 |
+| 16 | original | 183.9 | 5.9 | 5.181 | 0.88 | 0.24 | 1.0 |
+| 17 | animation | 189.7 | 15.8 | 15.085 | 0.95 | 0.27 | 1.0352 |
+| 18 | original | 205.5 | 9.1 | 8.442 | 0.92 | 0.24 | 1.0 |
+| 19 | original | 214.7 | 8.3 | 7.643 | 0.92 | 0.24 | 1.0 |
+| 20 | original | 223.0 | 23.4 | 22.716 | 0.97 | 0.23 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 1.82 | 4.43 | +1% | Für eingehende Meldungen ist die Meldestelle zuständig. |
+| 4.6 | 2.27 | 4.26 | -2% | Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach verteilt die Meldeste |
+| 12.8 | 1.89 | 4.15 | -5% | Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang. |
+| 18.4 | 2.79 | 4.18 | -4% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
+| 26.1 | 3.10 | 4.48 | +2% | Im Feld Von geben Sie die meldende Stelle an. |
+| 29.3 | 2.59 | 4.44 | +2% | Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. |
+| 35.1 | 2.12 | 4.24 | -3% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
+| 41.1 | 2.09 | 4.35 | -0% | Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollzi |
+| 48.4 | 2.63 | 4.47 | +2% | Unter Ergeht an markieren Sie immer den Leiter des Stabes. |
+| 52.5 | 2.39 | 4.16 | -5% | Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter legt die weiteren |
+| 60.8 | 3.04 | 4.25 | -3% | Er kontrolliert die Zuordnung und passt sie bei Bedarf an. |
+| 65.2 | 2.55 | 4.15 | -5% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
+| 68.7 | 1.68 | 4.36 | -0% | ESAS vergibt die laufende Protokollnummer. |
+| 72.8 | 2.31 | 4.31 | -1% | Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebie |
+| 79.7 | 1.97 | 4.33 | -1% | Ein Papiertransport ist nicht erforderlich. |
+| 83.4 | 2.41 | 4.22 | -3% | In dieser Sequenz arbeitet der Leiter des Stabes. |
+| 87.0 | 2.61 | 4.51 | +3% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
+| 96.6 | 2.78 | 4.16 | -5% | Die Spalte Druck zeigt 0 Ausdrucke. |
+| 99.1 | 2.09 | 4.47 | +2% | Ein Ausdruck ist weder Bestätigung noch Erledigung. |
+| 104.1 | 2.71 | 4.40 | +1% | Öffnen Sie die Meldung durch Anklicken der Zeile. |
+| 107.4 | 2.56 | 4.40 | +1% | Dadurch wird die Meldung als gesehen markiert. |
+| 111.2 | 2.39 | 4.30 | -2% | Der Leiter des Stabes öffnet die Meldung in ESAS, kontrolliert Inhalt und Ergeht an und er |
+| 120.0 | 2.23 | 4.46 | +2% | Er ergänzt eine noch offene Maßnahme. |
+| 123.8 | 1.96 | 4.36 | -0% | Am Formularende wählt der berechtigte Leiter bestätigt und speichert. |
+| 128.7 | 2.81 | 4.41 | +1% | ESAS hält Rolle, Benutzer und Zeit fest. |
+| 131.6 | 2.27 | 4.54 | +4% | S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind. |
+| 137.5 | 2.06 | 4.47 | +2% | In dieser Sequenz arbeitet die Meldestelle. |
+| 140.8 | 2.58 | 4.45 | +2% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
+| 150.4 | 2.79 | 4.18 | -4% | Die Spalte Druck zeigt 0 Ausdrucke. |
+| 152.9 | 2.20 | 4.41 | +1% | Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
+| 157.8 | 1.75 | 4.28 | -2% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
+| 163.3 | 2.37 | 4.34 | -1% | Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. |
+| 169.5 | 1.72 | 4.40 | +1% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
+| 175.8 | 2.62 | 4.52 | +3% | Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt. |
+| 180.4 | 2.18 | 4.36 | -0% | Der Eintrag wird gespeichert und abgeschlossen. |
+| 184.3 | 2.54 | 4.44 | +2% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
+| 190.2 | 2.43 | 4.38 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
+| 196.7 | 2.86 | 4.50 | +3% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
+| 201.9 | 2.09 | 4.52 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
+| 206.0 | 1.95 | 4.55 | +4% | Im Filter Offen fehlen erledigte Meldungen. |
+| 209.4 | 2.41 | 4.38 | +0% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
+| 215.1 | 2.42 | 4.50 | +3% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
+| 218.4 | 1.77 | 4.56 | +4% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
+| 223.4 | 2.75 | 4.13 | -6% | Die Spalte Druck zeigt 5 Ausdrucke. |
+| 226.0 | 2.17 | 4.34 | -1% | Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
+| 230.9 | 1.81 | 4.43 | +1% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
+| 236.3 | 2.52 | 4.54 | +4% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
+| 240.6 | 2.33 | 4.28 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
+
+Befunde: keine
+
+## Meldestelle-Eingang-LtStb-ohne-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 15.7 | 15.047 | 0.96 | 0.24 | 1.0 |
+| 2 | original | 15.7 | 13.0 | 12.334 | 0.95 | 0.22 | 1.0 |
+| 3 | original | 28.7 | 22.3 | 21.551 | 0.97 | 0.27 | 1.0 |
+| 4 | original | 51.0 | 16.9 | 16.249 | 0.96 | 0.23 | 1.0 |
+| 5 | original | 67.9 | 17.0 | 16.312 | 0.96 | 0.24 | 1.0 |
+| 6 | original | 84.9 | 11.0 | 10.305 | 0.94 | 0.25 | 1.0 |
+| 7 | animation | 95.9 | 16.6 | 15.94 | 0.96 | 0.21 | 1.0241 |
+| 8 | animation | 112.5 | 16.8 | 16.113 | 0.96 | 0.24 | 1.0347 |
+| 9 | original | 129.3 | 17.7 | 17.074 | 0.96 | 0.21 | 1.0 |
+| 10 | original | 147.1 | 6.7 | 5.989 | 0.9 | 0.23 | 1.0 |
+| 11 | original | 153.7 | 8.6 | 7.942 | 0.92 | 0.21 | 1.0 |
+| 12 | original | 162.3 | 5.9 | 5.224 | 0.88 | 0.26 | 1.0 |
+| 13 | animation | 168.3 | 16.1 | 15.379 | 0.96 | 0.24 | 1.0546 |
+| 14 | original | 184.3 | 9.2 | 8.549 | 0.93 | 0.2 | 1.0 |
+| 15 | original | 193.5 | 8.7 | 8.068 | 0.92 | 0.22 | 1.0 |
+| 16 | original | 202.3 | 19.2 | 18.54 | 0.97 | 0.21 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 1.81 | 4.41 | +1% | Für eingehende Meldungen ist die Meldestelle zuständig. |
+| 4.7 | 2.31 | 4.43 | +2% | Laut ÖBFV-Behelf E-31 erfasst sie jede eingehende Meldung, legt sie dem Leiter des Stabes  |
+| 16.2 | 1.92 | 4.23 | -3% | Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang. |
+| 21.7 | 2.84 | 4.26 | -2% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
+| 29.2 | 3.04 | 4.39 | +1% | Im Feld Von geben Sie die meldende Stelle an. |
+| 32.5 | 2.59 | 4.44 | +2% | Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. |
+| 38.2 | 2.13 | 4.27 | -2% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
+| 44.2 | 2.15 | 4.46 | +2% | Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollzi |
+| 51.5 | 2.62 | 4.46 | +2% | Unter Ergeht an markieren Sie immer den Leiter des Stabes. |
+| 55.6 | 2.39 | 4.15 | -5% | Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter legt die weiteren |
+| 63.9 | 2.99 | 4.19 | -4% | Er kontrolliert die Zuordnung und passt sie bei Bedarf an. |
+| 68.4 | 2.63 | 4.28 | -2% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
+| 71.8 | 1.66 | 4.31 | -1% | ESAS vergibt die laufende Protokollnummer. |
+| 75.1 | 2.69 | 4.49 | +3% | Sie müssen diese nicht selbst eingeben. |
+| 77.7 | 2.30 | 4.44 | +2% | Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text muss dort mit der ne |
+| 85.4 | 2.22 | 4.26 | -2% | Die Meldestelle druckt den gespeicherten Eingang mit Drucken, eine Kopie, einmal aus. |
+| 91.1 | 2.68 | 4.15 | -5% | Diesen Ausdruck legt sie dem Leiter des Stabes zur Kontrolle vor. |
+| 96.4 | 2.65 | 4.54 | +4% | Die Meldestelle holt den Ausdruck vom Drucker. |
+| 99.4 | 2.86 | 4.47 | +3% | Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vo |
+| 105.3 | 2.22 | 4.45 | +2% | Erst danach wird sie weiterbearbeitet. |
+| 107.9 | 2.02 | 4.30 | -1% | So bleibt jede eingehende Meldung unter seiner Kontrolle. |
+| 113.0 | 2.36 | 4.25 | -2% | Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftl |
+| 119.7 | 2.36 | 4.53 | +4% | Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück. |
+| 125.1 | 2.55 | 4.26 | -2% | Die Änderungen stehen bis dahin nur auf dem Papier. |
+| 129.8 | 2.41 | 4.47 | +3% | Zurück am Arbeitsplatz pflegt die Meldestelle die Änderungen des Leiters in ESAS ein: Sie  |
+| 141.8 | 2.80 | 4.52 | +4% | Das ist auch nach dem Einzeldruck möglich, solange die Meldung nicht erledigt ist. |
+| 147.5 | 1.62 | 4.15 | -5% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
+| 154.2 | 2.54 | 4.38 | +1% | Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt. |
+| 158.9 | 2.14 | 4.28 | -2% | Der Eintrag wird gespeichert und abgeschlossen. |
+| 162.8 | 2.51 | 4.40 | +1% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
+| 168.7 | 2.45 | 4.40 | +1% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
+| 175.2 | 2.68 | 4.21 | -3% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
+| 180.8 | 2.09 | 4.52 | +4% | Das Archivexemplar bleibt bei der Meldestelle. |
+| 184.8 | 1.91 | 4.46 | +2% | Im Filter Offen fehlen erledigte Meldungen. |
+| 188.3 | 2.38 | 4.34 | -0% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
+| 194.0 | 2.24 | 4.16 | -4% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
+| 197.5 | 1.69 | 4.34 | -0% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
+| 202.7 | 2.83 | 4.24 | -3% | Die Spalte Druck zeigt 5 Ausdrucke. |
+| 205.2 | 2.51 | 4.52 | +4% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
+| 209.5 | 2.29 | 4.20 | -4% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
+| 215.1 | 1.40 | 4.38 | +1% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
+
+Befunde: keine
+
+## Stabsstelle-Ausgang-Direkt-Email-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 13.6 | 12.93 | 0.95 | 0.22 | 1.0 |
+| 2 | original | 13.6 | 9.3 | 8.64 | 0.93 | 0.24 | 1.0 |
+| 3 | original | 22.9 | 20.9 | 20.247 | 0.97 | 0.24 | 1.0 |
+| 4 | original | 43.9 | 5.7 | 4.966 | 0.88 | 0.25 | 1.0 |
+| 5 | animation | 49.5 | 8.9 | 8.206 | 0.93 | 0.21 | 1.0 |
+| 6 | original | 58.4 | 23.1 | 22.368 | 0.97 | 0.25 | 1.0 |
+| 7 | original | 81.5 | 18.7 | 18.0 | 0.96 | 0.22 | 1.0 |
+| 8 | original | 100.1 | 16.7 | 16.015 | 0.96 | 0.2 | 1.0 |
+| 9 | original | 116.8 | 14.1 | 13.443 | 0.95 | 0.24 | 1.0 |
+| 10 | original | 130.9 | 17.3 | 16.681 | 0.96 | 0.2 | 1.0 |
+| 11 | original | 148.3 | 6.5 | 5.841 | 0.89 | 0.24 | 1.0 |
+| 12 | original | 154.8 | 5.9 | 5.279 | 0.89 | 0.2 | 1.0 |
+| 13 | animation | 160.7 | 15.9 | 15.27 | 0.96 | 0.21 | 1.0474 |
+| 14 | original | 176.7 | 9.3 | 8.591 | 0.93 | 0.23 | 1.0 |
+| 15 | original | 185.9 | 8.5 | 7.805 | 0.92 | 0.21 | 1.0 |
+| 16 | original | 194.4 | 24.9 | 24.166 | 0.97 | 0.25 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 1.95 | 4.23 | -3% | Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren, hier S6 – Kommunikation. |
+| 7.0 | 2.01 | 4.18 | -4% | Die Meldestelle schließt den so entstandenen Protokolleintrag ab und verteilt die Ausdruck |
+| 14.1 | 1.97 | 4.21 | -3% | In dieser Sequenz arbeitet S6 – Kommunikation. |
+| 18.0 | 2.34 | 4.44 | +2% | Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. |
+| 23.4 | 1.74 | 4.18 | -4% | Empfänger, Betreff und Meldungstext ausfüllen. |
+| 26.6 | 1.74 | 4.35 | -0% | Prüfen Sie besonders Empfängeradresse und Nachricht. |
+| 30.4 | 2.11 | 4.41 | +1% | Aktivieren Sie Ins Protokoll, Ausgang, damit der Versand zugleich dokumentiert wird. |
+| 36.0 | 1.94 | 4.44 | +2% | ESAS zeigt den Hinweis direkt kommuniziert und erklärt, warum keine zusätzliche Bestätigun |
+| 44.3 | 2.21 | 4.43 | +2% | Senden versendet die E-Mail und legt gleichzeitig den Protokollausgang an. |
+| 50.0 | 2.09 | 4.18 | -4% | Die E-Mail wurde versendet. |
+| 52.2 | 1.27 | 4.37 | +0% | Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation. |
+| 58.9 | 2.04 | 4.42 | +2% | In dieser Sequenz arbeitet die Meldestelle. |
+| 62.1 | 2.56 | 4.43 | +2% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
+| 71.1 | 1.95 | 4.39 | +1% | Gelb steht für neue oder geänderte Meldungen, hellrot für priorisierte ungesehene Meldunge |
+| 77.6 | 1.88 | 4.38 | +1% | Die Kurzinfo zeigt Bearbeiter und Änderungsdetails. |
+| 81.9 | 2.90 | 4.35 | -0% | Die Spalte Druck zeigt 0 Ausdrucke. |
+| 84.3 | 2.11 | 4.52 | +4% | Ein Ausdruck ist weder Bestätigung noch Erledigung. |
+| 88.0 | 2.00 | 4.17 | -4% | Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. |
+| 93.9 | 1.43 | 4.47 | +3% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
+| 100.6 | 2.61 | 4.25 | -2% | Öffnen Sie die Meldung durch Anklicken der Zeile. |
+| 104.0 | 2.18 | 4.52 | +4% | Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem Browser als gesehen g |
+| 110.8 | 2.41 | 4.26 | -2% | Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie erneut auslösen. |
+| 117.2 | 1.97 | 4.26 | -2% | Die Meldestelle bearbeitet den Eintrag fertig. |
+| 120.7 | 2.35 | 4.28 | -2% | ESAS hat beim Senden den Kanal E-Mail und unter Ergeht an den Leiter des Stabes automatisc |
+| 128.2 | 1.99 | 4.48 | +3% | Sie kontrolliert diese Angaben. |
+| 131.4 | 2.21 | 4.28 | -2% | Der Vermerk direkt kommuniziert zeigt an, dass dieser Ausgang bereits über das Postfach üb |
+| 138.5 | 1.93 | 4.50 | +3% | Deshalb ist keine zusätzliche Bestätigung durch den Leiter erforderlich. |
+| 143.5 | 2.20 | 4.40 | +1% | Vergleichen Sie Empfänger und Nachricht mit dem gespeicherten Eintrag. |
+| 148.7 | 2.27 | 4.54 | +4% | Nur die Meldestelle wählt Erledigt. |
+| 151.3 | 2.11 | 4.23 | -3% | Der Eintrag wird gespeichert und abgeschlossen. |
+| 155.2 | 2.49 | 4.35 | -0% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
+| 161.2 | 2.42 | 4.36 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
+| 167.7 | 2.79 | 4.39 | +1% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
+| 173.1 | 2.05 | 4.45 | +2% | Das Archivexemplar bleibt bei der Meldestelle. |
+| 177.1 | 1.86 | 4.34 | -0% | Im Filter Offen fehlen erledigte Meldungen. |
+| 180.7 | 2.41 | 4.38 | +1% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
+| 186.4 | 2.36 | 4.39 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
+| 189.7 | 1.73 | 4.45 | +2% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
+| 194.8 | 2.68 | 4.01 | -8% | Die Spalte Druck zeigt 3 Ausdrucke. |
+| 197.4 | 2.15 | 4.49 | +3% | Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. |
+| 202.9 | 2.53 | 4.56 | +5% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
+| 207.2 | 2.32 | 4.25 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
+| 212.7 | 1.37 | 4.29 | -2% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
+
+Befunde: keine
+
+## Stabsstelle-Ausgang-LtStb-mit-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 11.7 | 10.994 | 0.94 | 0.22 | 1.0 |
+| 2 | original | 11.7 | 19.0 | 18.33 | 0.96 | 0.22 | 1.0 |
+| 3 | original | 30.7 | 17.7 | 16.957 | 0.96 | 0.26 | 1.0 |
+| 4 | original | 48.3 | 20.0 | 19.308 | 0.97 | 0.24 | 1.0 |
+| 5 | original | 68.3 | 7.6 | 6.915 | 0.91 | 0.23 | 1.0 |
+| 6 | animation | 75.9 | 8.9 | 8.196 | 0.92 | 0.22 | 1.0 |
+| 7 | original | 84.8 | 12.5 | 11.862 | 0.95 | 0.22 | 1.0 |
+| 8 | original | 97.3 | 24.3 | 23.673 | 0.97 | 0.21 | 1.0 |
+| 9 | original | 121.7 | 20.9 | 20.201 | 0.97 | 0.22 | 1.0 |
+| 10 | original | 142.5 | 16.8 | 16.117 | 0.96 | 0.23 | 1.0 |
+| 11 | original | 159.3 | 14.9 | 14.27 | 0.96 | 0.21 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.65 | 4.34 | +0% | Ein Ausgang entsteht immer bei einer Stabsstelle, hier S2 – Lage. |
+| 5.0 | 2.32 | 4.30 | -1% | Der Leiter des Stabes kontrolliert und bestätigt ihn; das betroffene Sachgebiet ergänzt nu |
+| 12.1 | 2.44 | 4.19 | -3% | In dieser Sequenz arbeitet S2 – Lage. |
+| 15.3 | 2.29 | 4.25 | -2% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
+| 18.7 | 2.40 | 4.36 | +0% | Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang. |
+| 23.7 | 2.85 | 4.27 | -2% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
+| 31.1 | 3.13 | 4.18 | -4% | Im Feld Von trägt S2 sich als Absender ein. |
+| 34.3 | 2.38 | 4.16 | -4% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der Übermittlung. |
+| 39.7 | 2.14 | 4.28 | -1% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
+| 45.7 | 2.59 | 4.15 | -4% | Prüfen Sie Datum und Uhrzeit. |
+| 48.8 | 2.37 | 4.23 | -2% | Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel der Bauhof Muster |
+| 55.0 | 2.69 | 4.48 | +3% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
+| 58.7 | 1.62 | 4.39 | +1% | Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter. |
+| 63.4 | 1.90 | 4.50 | +4% | Die internen Empfänger ersetzen nicht die externe Übermittlung. |
+| 68.8 | 2.60 | 4.23 | -2% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
+| 72.2 | 1.64 | 4.27 | -2% | ESAS vergibt die laufende Protokollnummer. |
+| 76.4 | 2.48 | 4.28 | -1% | Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar. |
+| 81.2 | 2.03 | 4.40 | +2% | Er kontrolliert und bestätigt ihn elektronisch. |
+| 85.2 | 2.40 | 4.32 | -0% | Der Leiter des Stabes öffnet die Meldung in ESAS, kontrolliert Inhalt und Ergeht an und er |
+| 93.9 | 2.20 | 4.39 | +1% | Er ergänzt eine noch offene Maßnahme. |
+| 97.8 | 1.97 | 4.37 | +1% | Am Formularende wählt der berechtigte Leiter bestätigt und speichert. |
+| 102.7 | 2.63 | 4.13 | -5% | ESAS hält Rolle, Benutzer und Zeit fest. |
+| 105.7 | 2.25 | 4.50 | +4% | S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind. |
+| 111.0 | 2.39 | 4.38 | +1% | Wie die Meldestelle den Kanal ergänzt, den Ausgang übermittelt und abschließt, zeigt der F |
+| 122.1 | 2.64 | 4.53 | +4% | In dieser Sequenz arbeitet S2 – Lage. |
+| 125.1 | 2.36 | 4.55 | +5% | Wichtig: Alle Telefonate und direkten Abklärungen, zum Beispiel über Funk, die eine Stabss |
+| 136.9 | 2.61 | 4.42 | +2% | Das gilt für alle Stabsstellen außer dem Leiter des Stabes und der Meldestelle. |
+| 143.0 | 2.72 | 4.48 | +3% | S2 trägt die Gegenstelle im Feld Von ein und hält das Ergebnis des Gesprächs unter Informa |
+| 149.6 | 2.69 | 4.48 | +3% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
+| 153.3 | 2.53 | 4.21 | -3% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle. |
+| 157.2 | 2.05 | 3.42 | -21% | Dann speichert S2. |
+| 159.8 | 2.36 | 4.34 | +0% | Unten im Formular steht Durch S2 direkt kommuniziert mit Datum und Uhrzeit. |
+| 165.2 | 2.50 | 4.41 | +2% | Eine Bestätigung durch den Leiter des Stabes ist hier nicht nötig, genauso wie bei einer d |
+
+Befunde: keine
+
+## Stabsstelle-Ausgang-LtStb-ohne-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 12.3 | 11.651 | 0.94 | 0.23 | 1.0 |
+| 2 | original | 12.3 | 19.0 | 18.348 | 0.97 | 0.2 | 1.0 |
+| 3 | original | 31.3 | 17.4 | 16.732 | 0.96 | 0.22 | 1.0 |
+| 4 | original | 48.7 | 19.9 | 19.277 | 0.97 | 0.21 | 1.0 |
+| 5 | original | 68.7 | 7.6 | 6.937 | 0.91 | 0.21 | 1.0 |
+| 6 | original | 76.3 | 9.9 | 9.181 | 0.93 | 0.24 | 1.0 |
+| 7 | animation | 86.1 | 15.5 | 14.759 | 0.95 | 0.26 | 0.9512 |
+| 8 | animation | 101.6 | 14.6 | 13.508 | 0.93 | 0.64 | 0.9 |
+| 9 | original | 116.2 | 15.5 | 14.88 | 0.96 | 0.2 | 1.0 |
+| 10 | original | 131.7 | 8.7 | 7.957 | 0.92 | 0.26 | 1.0 |
+| 11 | animation | 140.4 | 8.6 | 7.945 | 0.92 | 0.2 | 1.0 |
+| 12 | original | 149.0 | 10.0 | 9.324 | 0.93 | 0.23 | 1.0 |
+| 13 | original | 159.0 | 12.5 | 11.779 | 0.94 | 0.24 | 1.0 |
+| 14 | original | 171.5 | 12.1 | 11.453 | 0.94 | 0.23 | 1.0 |
+| 15 | animation | 183.6 | 15.9 | 15.185 | 0.96 | 0.23 | 1.0418 |
+| 16 | original | 199.5 | 9.3 | 8.58 | 0.93 | 0.24 | 1.0 |
+| 17 | original | 208.7 | 8.8 | 8.09 | 0.92 | 0.26 | 1.0 |
+| 18 | original | 217.5 | 13.2 | 12.504 | 0.95 | 0.25 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.59 | 4.23 | -2% | Ein Ausgang entsteht immer bei einer Stabsstelle, hier S2 – Lage. |
+| 5.0 | 2.12 | 4.40 | +1% | Der Leiter des Stabes kontrolliert und zeichnet ab; die Meldestelle vervollständigt, überm |
+| 12.8 | 2.44 | 4.19 | -3% | In dieser Sequenz arbeitet S2 – Lage. |
+| 16.0 | 2.24 | 4.16 | -4% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
+| 19.5 | 2.38 | 4.33 | -0% | Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang. |
+| 24.4 | 2.89 | 4.33 | -0% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
+| 31.8 | 3.11 | 4.15 | -4% | Im Feld Von trägt S2 sich als Absender ein. |
+| 35.0 | 2.49 | 4.35 | +0% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der Übermittlung. |
+| 40.2 | 2.13 | 4.26 | -2% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
+| 46.2 | 2.67 | 4.27 | -2% | Prüfen Sie Datum und Uhrzeit. |
+| 49.2 | 2.44 | 4.35 | +0% | Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel der Bauhof Muster |
+| 55.3 | 2.62 | 4.36 | +0% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
+| 59.1 | 1.64 | 4.45 | +3% | Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter. |
+| 63.7 | 1.85 | 4.39 | +1% | Die internen Empfänger ersetzen nicht die externe Übermittlung. |
+| 69.1 | 2.57 | 4.18 | -4% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
+| 72.6 | 1.65 | 4.29 | -1% | ESAS vergibt die laufende Protokollnummer. |
+| 76.7 | 2.80 | 4.44 | +2% | Die Stabsstelle druckt die Meldung mit Drucken, eine Kopie, am Drucker aus. |
+| 81.3 | 2.44 | 4.15 | -4% | Der Ausdruck wird dem Leiter des Stabes zur Abzeichnung vorgelegt. |
+| 86.6 | 2.57 | 4.28 | -1% | Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. |
+| 90.4 | 3.13 | 4.18 | -4% | Er geht damit zum Leiter des Stabes und legt ihm den Ausgang auf Papier vor. |
+| 95.6 | 2.07 | 4.33 | -0% | Der Leiter prüft Inhalt, Empfänger und betroffene Sachgebiete direkt am Ausdruck. |
+| 102.0 | 2.26 | 4.37 | +1% | Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt das betroffene Sachgebiet handsch |
+| 109.0 | 2.42 | 4.56 | +5% | Der Mitarbeiter von S2 bringt den Zettel zur Meldestelle. |
+| 113.1 | 2.50 | 4.51 | +4% | Dort wird der Ausgang vervollständigt. |
+| 116.7 | 2.29 | 4.50 | +4% | Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten Zettels: Sie trägt d |
+| 132.2 | 2.00 | 4.36 | +0% | Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. |
+| 138.0 | 2.41 | 4.22 | -3% | Der Druckknopf ist ausgegraut. |
+| 140.8 | 2.27 | 4.54 | +5% | Die Meldestelle übermittelt den Ausgang über den von ihr ergänzten Kanal, hier telefonisch |
+| 149.4 | 1.37 | 4.40 | +1% | Erledigt öffnet den tatsächlichen Bestätigungsdialog. |
+| 153.4 | 2.45 | 4.19 | -3% | Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. |
+| 156.7 | 2.39 | 4.19 | -3% | Es wird nichts abgeschlossen. |
+| 159.4 | 1.79 | 4.37 | +1% | Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie |
+| 168.7 | 3.42 | 4.39 | +1% | Nur dann schließt ESAS die Meldung ab. |
+| 171.9 | 2.22 | 4.44 | +2% | Die Meldung ist im Protokoll abgeschlossen. |
+| 175.0 | 2.01 | 4.53 | +4% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
+| 184.1 | 2.45 | 4.42 | +2% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
+| 190.5 | 2.77 | 4.35 | +0% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
+| 195.9 | 2.10 | 4.54 | +5% | Das Archivexemplar bleibt bei der Meldestelle. |
+| 199.9 | 1.86 | 4.34 | +0% | Im Filter Offen fehlen erledigte Meldungen. |
+| 203.5 | 2.42 | 4.39 | +1% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
+| 209.2 | 2.45 | 4.55 | +5% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
+| 212.4 | 1.58 | 4.06 | -6% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
+| 218.0 | 2.88 | 4.32 | -0% | Die Spalte Druck zeigt 4 Ausdrucke. |
+| 220.4 | 2.45 | 4.41 | +2% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
+| 224.8 | 2.31 | 4.24 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
+
+Befunde: keine
+
 ## 15-stabsuebung
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 18.2 | 17.546 | 0.96 | 0.2 | 1.0 |
-| 2 | original | 18.2 | 16.9 | 15.051 | 0.89 | 1.37 | 1.0 |
-| 3 | original | 35.1 | 6.4 | 5.696 | 0.89 | 0.25 | 1.0 |
-| 4 | animation | 41.5 | 10.7 | 10.024 | 0.93 | 0.26 | 1.0 |
-| 5 | original | 52.2 | 15.8 | 15.1 | 0.96 | 0.25 | 1.0 |
-| 6 | original | 68.0 | 8.3 | 7.631 | 0.92 | 0.25 | 1.0 |
-| 7 | original | 76.3 | 12.1 | 11.359 | 0.94 | 0.26 | 1.0 |
-| 8 | animation | 88.4 | 17.3 | 16.596 | 0.96 | 0.22 | 1.1 |
-| 9 | original | 105.7 | 17.1 | 16.483 | 0.96 | 0.2 | 1.0 |
-| 10 | original | 122.8 | 16.5 | 15.849 | 0.96 | 0.23 | 1.0 |
-| 11 | original | 139.3 | 12.1 | 11.438 | 0.94 | 0.25 | 1.0 |
-| 12 | original | 151.5 | 9.3 | 8.589 | 0.93 | 0.23 | 1.0 |
-| 13 | original | 160.7 | 10.3 | 9.65 | 0.93 | 0.23 | 1.0 |
+| 1 | animation | 0.0 | 18.9 | 18.268 | 0.96 | 0.22 | 1.0 |
+| 2 | original | 18.9 | 19.2 | 18.531 | 0.97 | 0.22 | 1.0 |
+| 3 | original | 38.1 | 6.4 | 5.702 | 0.89 | 0.25 | 1.0 |
+| 4 | animation | 44.5 | 10.7 | 10.01 | 0.94 | 0.21 | 1.0 |
+| 5 | original | 55.2 | 15.9 | 15.241 | 0.96 | 0.24 | 1.0 |
+| 6 | original | 71.1 | 8.4 | 7.717 | 0.92 | 0.23 | 1.0 |
+| 7 | original | 79.5 | 11.9 | 11.276 | 0.94 | 0.21 | 1.0 |
+| 8 | animation | 91.5 | 17.3 | 16.626 | 0.96 | 0.26 | 1.1 |
+| 9 | original | 108.8 | 17.0 | 16.284 | 0.96 | 0.27 | 1.0 |
+| 10 | original | 125.8 | 16.7 | 16.079 | 0.96 | 0.2 | 1.0 |
+| 11 | original | 142.5 | 12.7 | 12.0 | 0.95 | 0.22 | 1.0 |
+| 12 | original | 155.2 | 9.4 | 8.71 | 0.93 | 0.24 | 1.0 |
+| 13 | original | 164.6 | 10.3 | 9.587 | 0.93 | 0.23 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.78 | 4.28 | -2% | Die Stabsübung betrifft alle Stabsfunktionen. |
-| 3.6 | 1.79 | 4.52 | +4% | Laut SKKM-Richtlinie leitet der Leiter des Stabes die Stabsarbeit; Meldestelle und Sachgeb |
-| 18.6 | 1.90 | 4.23 | -3% | Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. |
-| 23.7 | 2.42 | 4.31 | -1% | Sie erfasst Infotyp, Absender, Kanal, Richtung Eingang und den Meldungstext und markiert u |
-| 35.5 | 2.76 | 4.34 | -0% | Speichern legt den Eintrag im Geschäftsbuch an. |
-| 38.4 | 1.70 | 4.24 | -2% | ESAS vergibt die Protokollnummer. |
-| 41.9 | 2.55 | 4.41 | +2% | Die gespeicherte Meldung ist sofort für den Leiter des Stabes sichtbar. |
-| 46.6 | 2.24 | 4.27 | -2% | Er öffnet sie an seinem Arbeitsplatz, ein Papiertransport ist nicht erforderlich. |
-| 52.6 | 2.56 | 4.27 | -2% | Der Leiter des Stabes öffnet die Meldung, kontrolliert Inhalt und Ergeht an und ergänzt S3 |
-| 58.9 | 2.29 | 4.26 | -2% | Unter Maßnahmen erteilt er S4 den Auftrag. |
-| 62.3 | 2.18 | 4.56 | +5% | Der Pfeil Aufgabe anlegen überträgt ihn in die Aufgabenübersicht von S4. |
-| 68.5 | 2.17 | 4.35 | +0% | Am Formularende wählt er bestätigt und speichert. |
-| 72.0 | 2.49 | 4.43 | +2% | ESAS hält Rolle, Benutzer und Zeit der Bestätigung fest. |
-| 76.8 | 2.54 | 4.44 | +2% | Die Meldestelle sieht die Bestätigung und schließt die Meldung mit Erledigt ab. |
-| 81.9 | 2.40 | 4.29 | -1% | ESAS druckt dabei für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. |
-| 88.8 | 2.55 | 4.50 | +4% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein eigenes Blatt. |
-| 94.3 | 2.72 | 4.22 | -3% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an den Leiter des Stabes, S2, |
-| 102.0 | 2.00 | 4.34 | -0% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 106.1 | 2.43 | 4.17 | -4% | In dieser Sequenz arbeitet S2 – Lage. |
-| 109.3 | 2.39 | 4.23 | -3% | S2 hat die Meldung als Ausdruck erhalten und führt die Einsatzstelle im Lagebild. |
-| 115.1 | 2.00 | 4.42 | +2% | Die neue Einsatzstelle steht in der Ansicht BAWZ der Einsatzstellenübersicht mit dem zugeo |
-| 123.2 | 2.26 | 4.21 | -3% | In dieser Sequenz arbeitet S4 – Versorgung. |
-| 126.7 | 2.14 | 4.49 | +3% | S4 findet den Auftrag des Leiters in der eigenen Aufgabenübersicht. |
-| 131.7 | 2.73 | 4.28 | -2% | Die Karte ist mit der Meldung verbunden. |
-| 134.6 | 2.74 | 4.48 | +3% | S4 setzt den Status auf In Bearbeitung, sobald die Arbeit beginnt. |
-| 139.8 | 2.58 | 4.43 | +2% | In dieser Sequenz arbeitet S3 – Einsatz. |
-| 142.8 | 1.94 | 4.37 | +0% | S3 führt das Einsatztagebuch. |
-| 145.2 | 2.18 | 4.53 | +4% | Er öffnet unter Protokolle das ETB, um die Entscheidung des Leiters festzuhalten. |
-| 151.9 | 2.33 | 4.30 | -1% | S3 schreibt einen internen Eintrag: Auftrag an S4 für Sandsäcke und Pumpe zur Bachgasse, m |
-| 161.2 | 1.42 | 4.27 | -2% | ETB-Eintrag speichern dokumentiert die Maßnahme. |
-| 165.1 | 2.06 | 4.31 | -1% | Die Kontrolle der Durchführung und die neue Lagefeststellung schließen den Führungskreisla |
+| 0.5 | 1.77 | 4.26 | -1% | Die Stabsübung betrifft alle Stabsfunktionen. |
+| 3.6 | 1.71 | 4.30 | -0% | Laut SKKM-Richtlinie leitet der Leiter des Stabes die Stabsarbeit; Meldestelle und Sachgeb |
+| 19.4 | 1.91 | 4.25 | -2% | Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. |
+| 24.4 | 2.59 | 4.14 | -4% | Sie wählt beim Typ Info und erfasst Absender, Kanal, die Richtung Eingang und den Meldungs |
+| 30.6 | 2.33 | 4.36 | +1% | Unter Ergeht an markiert sie den Leiter des Stabes sowie die betroffenen Sachgebiete S2 un |
+| 38.6 | 2.66 | 4.18 | -3% | Speichern legt den Eintrag im Geschäftsbuch an. |
+| 41.6 | 1.76 | 4.41 | +2% | ESAS vergibt die Protokollnummer. |
+| 45.0 | 2.63 | 4.55 | +6% | Die gespeicherte Meldung ist sofort für den Leiter des Stabes sichtbar. |
+| 49.5 | 2.18 | 4.17 | -3% | Er öffnet sie an seinem Arbeitsplatz, ein Papiertransport ist nicht erforderlich. |
+| 55.6 | 2.56 | 4.26 | -1% | Der Leiter des Stabes öffnet die Meldung, kontrolliert Inhalt und Ergeht an und ergänzt S3 |
+| 61.9 | 2.24 | 4.16 | -4% | Unter Maßnahmen erteilt er S4 den Auftrag. |
+| 65.3 | 2.16 | 4.51 | +5% | Der Pfeil Aufgabe anlegen überträgt ihn in die Aufgabenübersicht von S4. |
+| 71.6 | 2.22 | 4.44 | +3% | Am Formularende wählt er bestätigt und speichert. |
+| 75.1 | 2.39 | 4.25 | -2% | ESAS hält Rolle, Benutzer und Zeit der Bestätigung fest. |
+| 80.0 | 2.51 | 4.39 | +2% | Die Meldestelle sieht die Bestätigung und schließt die Meldung mit Erledigt ab. |
+| 85.1 | 2.46 | 4.39 | +2% | ESAS druckt dabei für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. |
+| 91.9 | 2.49 | 4.40 | +2% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein eigenes Blatt. |
+| 97.5 | 2.73 | 4.23 | -2% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an den Leiter des Stabes, S2, |
+| 105.2 | 2.06 | 4.46 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
+| 109.2 | 2.53 | 4.34 | +1% | In dieser Sequenz arbeitet S2 – Lage. |
+| 112.4 | 2.38 | 4.22 | -2% | S2 hat die Meldung als Ausdruck erhalten und führt die Einsatzstelle im Lagebild. |
+| 118.2 | 2.03 | 4.49 | +4% | Die neue Einsatzstelle steht in der Ansicht BAWZ der Einsatzstellenübersicht mit dem zugeo |
+| 126.2 | 2.24 | 4.16 | -4% | In dieser Sequenz arbeitet S4 – Versorgung. |
+| 129.7 | 2.12 | 4.45 | +3% | S4 findet den Auftrag des Leiters in der eigenen Aufgabenübersicht. |
+| 134.8 | 2.82 | 4.42 | +2% | Die Karte ist mit der Meldung verbunden. |
+| 137.6 | 2.59 | 4.23 | -2% | S4 setzt den Status auf In Bearbeitung, sobald die Arbeit beginnt. |
+| 143.0 | 2.50 | 4.28 | -1% | In dieser Sequenz arbeitet S3 – Einsatz. |
+| 146.1 | 1.89 | 4.26 | -1% | S3 führt das Einsatztagebuch. |
+| 148.6 | 2.02 | 4.21 | -2% | Er öffnet unter Protokolle das ETB, um die Entscheidung des Leiters festzuhalten. |
+| 155.7 | 2.30 | 4.24 | -2% | S3 schreibt einen internen Eintrag: Auftrag an S4 für Sandsäcke und Pumpe zur Bachgasse, m |
+| 165.1 | 1.41 | 4.23 | -2% | ETB-Eintrag speichern dokumentiert die Maßnahme. |
+| 168.9 | 2.10 | 4.39 | +2% | Die Kontrolle der Durchführung und die neue Lagefeststellung schließen den Führungskreisla |
 
 Befunde: keine
