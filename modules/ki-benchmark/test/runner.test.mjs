@@ -92,3 +92,42 @@ test('read failure before start safely releases the lease',async()=>{
   }),/read failed/);
   assert.deepEqual(events,['release']);
 });
+
+test('pause is durable at a completed checkpoint and resume never repeats completed work',async()=>{
+  const plan=buildExecutionPlan({cases:cases.slice(0,3),models:[model]});
+  let state={plan,nextIndex:0,status:'queued'},events=[];
+  const repository={
+    load:async()=>structuredClone(state),
+    start:async()=>{state.status='running';},
+    checkpoint:async(_,index)=>{assert.equal(index,state.nextIndex);state.nextIndex++;events.push('save'+index);},
+    finish:async(_,status)=>{state.status=status;events.push(status);}
+  };
+  const guard={acquire:async()=>({assertExclusive:async()=>{},release:async()=>events.push('release')})};
+  const adapter={execute:async i=>{events.push('run'+i.index);return {};},cleanup:async()=>events.push('cleanup')};
+  const paused=await executeBenchmark({runId:'a',repository,guard,adapter,pauseRequested:({nextIndex})=>nextIndex===1});
+  assert.deepEqual(paused,{status:'paused',nextIndex:1});
+  assert.deepEqual(events,['run0','save0','cleanup','paused','release']);
+  events=[];
+  const completed=await executeBenchmark({runId:'a',repository,guard,adapter});
+  assert.deepEqual(completed,{status:'completed',nextIndex:3});
+  assert.deepEqual(events,['run1','save1','run2','save2','cleanup','completed','release']);
+});
+test('failed pause status persistence does not release the maintenance lock',async()=>{
+  const events=[];
+  await assert.rejects(executeBenchmark({
+    runId:'a',repository:{load:async()=>({plan:[{}],nextIndex:0,status:'queued'}),start:async()=>{},finish:async()=>{throw Error('db failure');},markRecovery:async()=>events.push('mark')},
+    guard:{acquire:async()=>({assertExclusive:async()=>{},release:async()=>events.push('release'),requireRecovery:()=>events.push('recovery')})},
+    adapter:{cleanup:async()=>events.push('cleanup')},pauseRequested:()=>true
+  }),/db failure/);
+  assert.deepEqual(events,['cleanup','mark','recovery']);
+});
+test('abort while the pause request is evaluated never executes a new case',async()=>{
+  const controller=new AbortController(),events=[];
+  await assert.rejects(executeBenchmark({
+    runId:'a',repository:{load:async()=>({plan:[{}],nextIndex:0,status:'queued'}),start:async()=>{},finish:async(_,status)=>events.push(status)},
+    guard:{acquire:async()=>({assertExclusive:async()=>{},release:async()=>events.push('release')})},
+    adapter:{execute:async()=>events.push('execute'),cleanup:async()=>events.push('cleanup')},
+    signal:controller.signal,pauseRequested:()=>{controller.abort(Error('stop'));return true;}
+  }),/stop/);
+  assert.deepEqual(events,['cleanup','aborted','release']);
+});

@@ -21,7 +21,7 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
   return plan;
 }
 
-export async function executeBenchmark({runId,repository,guard,adapter,signal}){
+export async function executeBenchmark({runId,repository,guard,adapter,signal,pauseRequested=()=>false}){
   if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
   const lease=await guard.acquire(runId);
   let clean=false, startedRun=false, finalStatusSaved=false, startAttempted=false, startRejected=false;
@@ -38,7 +38,14 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal}){
       throw error;
     }
     startedRun=true;
-    for(let index=run.nextIndex;index<run.plan.length;index++){
+    let nextIndex=run.nextIndex;
+    for(;nextIndex<run.plan.length;nextIndex++){
+      const index=nextIndex;
+      if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+      await lease.assertExclusive();
+      // Pause only between completed checkpoints; never interrupt a write test
+      // merely to pause. Abort remains a separate cooperative cancellation.
+      if(await pauseRequested({runId,nextIndex:index}))break;
       if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
       await lease.assertExclusive();
       const item=run.plan[index],started=performance.now();
@@ -46,10 +53,14 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal}){
       await lease.assertExclusive();
       await repository.checkpoint(runId,index,{...result,durationMs:performance.now()-started});
     }
+    if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
     await adapter.cleanup({lease});
     clean=true;
-    await repository.finish(runId,"completed");
+    if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+    const status=nextIndex===run.plan.length?"completed":"paused";
+    await repository.finish(runId,status);
     finalStatusSaved=true;
+    return {status,nextIndex};
   }catch(error){
     // No adapter operation has run. A failed read or confirmed no-op start
     // has not changed benchmark state; an uncertain start must fail closed.
@@ -59,7 +70,7 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal}){
       throw error;
     }
     try{
-      await adapter.cleanup({lease});
+      if(!clean)await adapter.cleanup({lease});
       clean=true;
       if(startedRun){
         await repository.finish(runId,signal?.aborted?"aborted":"failed");
