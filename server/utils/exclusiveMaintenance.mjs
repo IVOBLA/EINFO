@@ -3,6 +3,7 @@
 const conflict=message=>Object.assign(Error(message),{status:409});
 export function createExclusiveMaintenance({gate,repository,checkPreconditions,verifyRecovery}){
   let active=null;
+  let recovering=false;
   async function restore(){
     const marker=await repository.read();
     if(!marker)return false;
@@ -53,12 +54,21 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
     }
   }
   async function recover({actor}){
+    if(recovering)throw conflict("Wiederherstellung läuft bereits");
     if(!active?.recoveryRequired)throw conflict("Keine Wiederherstellung erforderlich");
-    await verifyRecovery({marker:active,actor});
-    const current=await repository.read();
-    if(current&&current.id!==active.id)throw conflict("Andere Wartungsverriegelung aktiv");
-    if(current)await repository.release(active.id);
-    active=null;gate.leave();
+    const marker=active;
+    const id=marker.id;
+    recovering=true;
+    try{
+      await verifyRecovery({marker,actor});
+      const current=await repository.read();
+      if(active!==marker||current&&current.id!==id)
+        throw conflict("Andere Wartungsverriegelung aktiv");
+      if(current)await repository.release(id);
+      active=null;gate.leave();
+    }finally{
+      recovering=false;
+    }
   }
   return Object.freeze({restore,acquire,recover,status:()=>active?{id:active.id,purpose:active.purpose,recoveryRequired:!!active.recoveryRequired}:null});
 }
