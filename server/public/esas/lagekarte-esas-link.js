@@ -174,8 +174,10 @@
     return { type: "Feature", geometry: o.geometry, properties: props };
   }
   // Fügt Objekte über den Original-Importdialog hinzu; vorhandene Zeichnungen und Ansicht bleiben.
-  function silentImport(features, done) {
-    st.queue.push({ features: features, done: done || function () {} });
+  // before(): läuft unmittelbar vor dem Import (gleicher Ablauf, kein Zwischenstand ohne Fläche);
+  // liefert es false, wird der Auftrag ohne Änderung verworfen.
+  function silentImport(features, done, before) {
+    st.queue.push({ features: features, done: done || function () {}, before: before || null });
     pump();
   }
   // Zeichnet oder bearbeitet jemand gerade? Dann nie dazwischen importieren.
@@ -193,6 +195,7 @@
     if (document.querySelector("#customModal.show") || window.__esasCapture || userBusy()) { renderStatus(); setTimeout(pump, 1500); return; }
     var job = st.queue.shift(), btn = importButton();
     if (!btn) { job.done(false); setTimeout(pump, 0); return; }
+    if (job.before && job.before() === false) { job.done(false); setTimeout(pump, 0); return; }
     st.importing = true;
     var style = document.createElement("style");
     style.textContent = "#customModal,.modal-backdrop{display:none !important;}body.modal-open{overflow:auto !important;padding-right:0 !important;}";
@@ -249,17 +252,25 @@
     layer.on("mouseout", hideHover);
     if (link) st.known.set(link.lid, { rev: link.mapRevision, title: link.title });
   }
+  // Fläche aus dem ESAS-Stand nativ (neu) anlegen. Eine zu ersetzende Fläche bleibt sichtbar, bis der
+  // Import tatsächlich läuft (nie während eines Dialogs oder einer Bearbeitung entfernt); wurde sie
+  // inzwischen lokal geändert, wird nichts ersetzt – die eigene Änderung geht mit Konfliktprüfung an ESAS.
   function materialize(link, replaceLayer) {
     var feature = nativeFeature({ lid: link.lid, geometry: link.geometry, style: link.style, color: link.color, label: link.title,
       infoData: replaceLayer ? replaceLayer.infoData : null });
-    if (replaceLayer) { if (replaceLayer.options && replaceLayer.options.esasLink) delete replaceLayer.options.esasLink; removeLayer(replaceLayer); }
-    st.known.set(link.lid, { rev: link.mapRevision, title: link.title });
     st.materializing[link.lid] = link;
-    silentImport([feature], function () {
+    silentImport([feature], function (ok) {
       delete st.materializing[link.lid];
+      if (ok) st.known.set(link.lid, { rev: link.mapRevision, title: link.title });
       layersByLid(link.lid).forEach(function (l) { adopt(l, link); });
       reconcileDuplicates(link.lid);
       renderStatus();
+    }, function () {
+      if (!replaceLayer) return true;
+      if (st.pending[link.lid] || st.inflight[link.lid] !== undefined) return false;
+      if (replaceLayer.options && replaceLayer.options.esasLink) delete replaceLayer.options.esasLink;
+      removeLayer(replaceLayer);
+      return true;
     });
   }
   function reconcileDuplicates(lid) {

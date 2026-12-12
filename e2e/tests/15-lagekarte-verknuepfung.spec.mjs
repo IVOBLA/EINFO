@@ -361,3 +361,25 @@ test("Zweite Grenzänderung während laufender Übertragung geht nicht verloren;
     await s2.close();
   }
 });
+
+test("Umbenennung in ESAS während laufender Bearbeitung: Fläche bleibt sichtbar, Beschriftung folgt danach", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const s2 = await asRole(browser, "S2");
+  try {
+    const page = s2.page;
+    await openLagekarte(page);
+    const lid = await page.evaluate(() => window.__esasLinkState().links[0]);
+    const link = (await (await s2.api.get("/api/lagekarte/links")).json()).links.find((l) => l.lid === lid);
+    await page.evaluate(() => window.map.pm.enableGlobalEditMode());
+    const card = (await boardCards(s2.api)).find((c) => c.id === link.incidentId);
+    const title = uniq("EA umbenannt");
+    const r = await s2.api.patch(`/api/cards/${card.id}`, await cardOptions(s2.api, card.id, { title }));
+    expect(r.ok(), await r.text()).toBeTruthy();
+    await page.waitForTimeout(4000);               // Abgleich läuft, Bearbeitung noch aktiv
+    expect((await polygons(page)).filter((p) => p.lid === lid)).toHaveLength(1);
+    await page.evaluate(() => window.map.pm.disableGlobalEditMode());
+    await expect.poll(async () => (await polygons(page)).filter((p) => p.lid === lid).map((p) => p.label), { timeout: 20000 }).toEqual([title]);
+  } finally {
+    await s2.close();
+  }
+});
