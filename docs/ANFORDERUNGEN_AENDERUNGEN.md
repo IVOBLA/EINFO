@@ -505,3 +505,17 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 * Anforderung: Auswahlfenster im Demomodus mit drei Meldeweg-Reihen („mit Computer“, „ohne Computer“, „Direkte Kommunikation durch Stabsstelle“), danach Einführung; Vorschaubild aus der ersten Bedienszene.
 * Verifikation „Eingang durch Stabsstelle“: Formular, Aufgabe, Scan, Spracheingabe und KI-Aktion setzen den Vermerk serverseitig; mehrere Rollen: erste Stabsstelle der Anmeldung, bei Beteiligung von MS/LtStb/EL kein Vermerk; Ausdruck zeigt den Vermerk statt der Unterschriftslinie (Test `server/test/staffIncomingPaths.test.mjs`).
 
+### 12.12.2026 – Bidirektionale Integration von lagekarte.info (PR #1012)
+
+* Entscheidung (Anwender, 12.12.2026): Geometrien in Core als validiertes GeoJSON (EPSG:4326) statt PostGIS-Typ,
+  weil Core ohne Geo-Datenbank/PostGIS lauffähig bleiben muss (Abweichung von AP4 des Arbeitsauftrags).
+* Entscheidung: Verknüpfung in Lagekarte-Dateien nur als zufällige Kennung `options.esasLink = {v:1, lid}`,
+  im Adminpanel abschaltbar (Standard: ein); nie Kachel-ID, Benutzer- oder Kontaktdaten.
+* Entscheidung: Verknüpfte Flächen werden in allen geöffneten Lagekarten angezeigt; unverknüpfte Zeichnungen bleiben
+  wie bisher je Browser.
+* Entscheidung: Eine Beschriftungsänderung in der Karte ändert die ESAS-Bezeichnung nur über den Standarddialog.
+* Entscheidung: Übernehmbar sind Polygone/Rechtecke (Fläche) und Symbole (Punkt), nicht Kreise und Linien.
+* Umsetzung: Verknüpfung und Verantwortlicher als Teil der bestehenden Kachel (`incidents.details`), damit
+  Revision, Historie, Archiv und Sicherung ohne Sondertabellen gelten.
+* Offen: Abnahme A11/A12 mit der unveränderten Original-Lagekarte auf einem unabhängigen Rechner (Anwender).
+

@@ -9,6 +9,7 @@
 2. [Haupt-Server API (Port 4040)](#haupt-server-api-port-4040)
    - [Authentifizierung & Benutzerverwaltung](#authentifizierung--benutzerverwaltung)
    - [Einsatz-Board (Incident Management)](#einsatz-board-incident-management)
+   - [Lagekarte-Verknüpfung und Verantwortliche](#lagekarte-verknüpfung-und-verantwortliche)
    - [Fahrzeugverwaltung](#fahrzeugverwaltung)
    - [Gruppen & Geografische Daten](#gruppen--geografische-daten)
    - [Protokoll/Lageberichte](#protokolllageberichte)
@@ -422,6 +423,122 @@ Setzt das gesamte Board auf den Anfangszustand zurück.
   "message": "Board reset successfully"
 }
 ```
+
+### Lagekarte-Verknüpfung und Verantwortliche
+
+Gilt für alle drei Kachelarten (`cardKind`: `incident` = Einsatzstelle, `section` = Einsatzabschnitt,
+`area` = freier Bereich). Alle Routen verlangen eine angemeldete Sitzung; ändernde Routen zusätzlich
+das Recht „Einsatzboard bearbeiten“ (gleiche Prüfung wie `POST /api/cards`, inkl. Rollen, Master-Lock,
+Demomodus) und den Kopf `X-EINFO-Operational-Scope` (Arbeitsbereich aus einer vorherigen Leseantwort;
+fehlt er: `428`). Fachliche Felder (Bezeichnung, Status, Kräfte) bleiben in ESAS führend.
+
+**Kachelfelder in allen Kachelantworten** (`GET /api/board`, Antworten von `POST /api/cards`,
+`PATCH /api/cards/:id`, `/move`, `/assign`, `/unassign`, `/personnel` usw.):
+
+```json
+{
+  "mapLink": { "lid": "uuid", "mapRevision": 3, "geometryType": "Polygon" },
+  "responsible": {
+    "source": "contact",
+    "contactId": 7,
+    "name": "Eva Leitner",
+    "function": "Leiter Bereitstellungsraum",
+    "channel": { "type": "radio", "value": "Florian Feldkirchen 1", "label": "" }
+  }
+}
+```
+
+- `mapLink` ist `null`, wenn keine Zeichnung verknüpft ist. Die Geometrie selbst steht nur im
+  Lesemodell der Lagekarte (schlanke Board-Antwort).
+- `responsible` ist `null` oder enthält `source` `contact` (aus der Kontaktdatenbank) bzw. `manual`.
+  Kanaltypen: `phone`, `mobile`, `email`, `radio`, `fax`, `other`. Die Anzeige wird je Leser maskiert:
+  Ist der Stammkontakt für die Rollen des Lesers nicht sichtbar oder die Kontaktdatenbank nicht
+  erreichbar, fehlen `contactId` und `channel`, stattdessen `"channelHidden": true`. Ist der
+  Stammkontakt gelöscht, bleibt die einsatzbezogene Angabe mit `"contactMissing": true`.
+
+#### POST `/api/cards` – Zusatzfelder
+
+```json
+{
+  "title": "EA Nord",
+  "cardKind": "section",
+  "areaColor": "#c62828",
+  "responsible": { "contactId": 7, "channel": { "value": "Florian Feldkirchen 1" } },
+  "mapLink": {
+    "lid": "0b6c3d0e-1111-4222-8333-944455556666",
+    "geometry": { "type": "Polygon", "coordinates": [[[14.08,46.72],[14.10,46.72],[14.10,46.73],[14.08,46.72]]] },
+    "style": { "color": "#c62828", "weight": 4, "fillOpacity": 0.2, "dashArray": "8,6" }
+  }
+}
+```
+
+- `responsible`: `null`/leer = keine Angabe. Mit `contactId` muss der Kontakt für den Bearbeiter
+  sichtbar sein (`404` sonst) und ein angegebener Kanal zum Kontakt gehören (`400`); Name/Funktion
+  werden aus dem Stammsatz ergänzt. Manuell: `{ "name", "function", "channel": { "type", "value" } }`.
+  Kontaktdatenbank nicht erreichbar: `503`.
+- `mapLink.lid`: zufällige UUID v4 der Zeichnung (nie die Kachel-ID). Die Kachel-ID wird daraus
+  abgeleitet – eine Wiederholung derselben Anfrage liefert dieselbe Kachel (`replay`), eine andere
+  Kachel mit derselben `lid` ergibt `409`.
+- `mapLink.geometry`: GeoJSON in EPSG:4326 (`[Länge, Breite]`), `Point`, `Polygon` oder
+  `MultiPolygon`; Abschnitte brauchen eine Fläche. Geprüft werden Koordinatenbereich, geschlossene
+  Ringe (offene werden geschlossen), mindestens drei verschiedene Eckpunkte, Fläche > 0, kein
+  Selbstschnitt, höchstens 5 000 Eckpunkte gesamt. Fehler: `400` mit deutschem Text, keine Anlage.
+- `mapLink.style`: nur `color`, `fillColor`, `weight`, `opacity`, `fillOpacity`, `dashArray`.
+- Ohne `latitude`/`longitude`/`location` wird die Kachelposition aus einem Punkt innerhalb der
+  Fläche abgeleitet; vorhandene Koordinaten oder Adressen werden nie überschrieben.
+
+#### PATCH `/api/cards/:id` – Zusatzfeld `responsible`
+
+`{ "revision": 4, "responsible": { … } }` setzt, wechselt oder (mit `null`) entfernt den
+Verantwortlichen. Revision und Historie wie bei allen Kachelfeldern (Historienaktion `responsible`).
+Ein ausdrücklich gesetztes `latitude`/`longitude`/`location` beendet die Ableitung der Position aus
+der verknüpften Fläche.
+
+#### GET `/api/lagekarte/links`
+Lesemodell der Lagekarte: alle aktiven verknüpften Kacheln des Arbeitsbereichs (archivierte nicht).
+
+```json
+{
+  "links": [{
+    "lid": "uuid", "incidentId": "uuid", "humanId": "B-3", "cardKind": "section",
+    "title": "EA Nord", "column": "in-bearbeitung", "color": "#c62828",
+    "mapRevision": 3, "revision": 12, "hash": "sha256",
+    "geometry": { "type": "Polygon", "coordinates": [] },
+    "style": { "color": "#c62828" },
+    "responsible": { "source": "manual", "name": "Max Muster", "function": "AL", "channel": null }
+  }]
+}
+```
+
+#### POST `/api/lagekarte/links`
+Bestehende Kachel mit einer bereits gezeichneten Geometrie verknüpfen (keine Neuanlage).
+Body: `{ "incidentId", "revision", "lid", "geometry", "style" }` – `revision` ist Pflicht (`428`),
+veraltet: `409`. Kachel bereits mit anderer Zeichnung verknüpft oder `lid` bereits vergeben: `409`.
+Gleiche Anfrage erneut: `replayed: true`. Status, Kräfte und Bezeichnung bleiben unverändert; eine
+Position wird nur ergänzt, wenn die Kachel weder Koordinaten noch Adresse hat.
+
+#### PATCH `/api/lagekarte/links/:lid`
+Grenze einer verknüpften Zeichnung aktualisieren. Body: `{ "mapRevision", "geometry", "style"? }`.
+`mapRevision` (eigene Geometrierevision, unabhängig von der Kachelrevision) ist Pflicht (`428`);
+weicht sie ab: `409` (keine stille Überschreibung). Unveränderte Geometrie: `unchanged: true`,
+keine neue Revision. Kachel archiviert oder nicht verknüpft: `404`. Antwort:
+`{ ok, card, link: { lid, incidentId, mapRevision, hash } }`. Historienaktion `map-geometry`;
+Einsatzstatus und ETB werden durch Zeichenvorgänge nicht verändert.
+
+#### DELETE `/api/lagekarte/links/:lid`
+Verknüpfung aufheben. Kachel, Kräfte und Zeichnung bleiben bestehen. Ohne Verknüpfung:
+`{ ok: true, unlinked: false }` (wiederholbar).
+
+#### GET `/api/lagekarte/start` – Zusatzfeld `linkMetadata`
+`true` (Standard): Verknüpfungs-IDs (`options.esasLink`) werden in Lagekarte-Dateien mitgespeichert.
+`false`: beim Export aus der Lagekarte weggelassen. Einstellung über
+`PUT /api/lagekarte/start/admin` mit `{ "start": { …, "linkMetadata": false } }` (nur Admin).
+
+#### POST `/api/lagekarte/export` – Prüfung
+Format „Lagekarte“ (`ext=json`): angenommen wird nur eine FeatureCollection `name: "map"`, deren
+`features` Ebenen-FeatureCollections mit gültigen Objekten sind; sonst `422`, die vorhandene
+Sicherung bleibt. Gespeichert wird atomar (`lagekarte_aktuell.<ext>`), die bisherige Datei bleibt als
+`lagekarte_vorher.<ext>`.
 
 ---
 

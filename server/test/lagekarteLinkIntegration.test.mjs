@@ -164,23 +164,35 @@ test("Lagekarte-Verknüpfung und Verantwortliche über die Core-HTTP-Schnittstel
     await login("ci-s2");
     card=(await request("/api/board")).result.columns["in-bearbeitung"].items.find(c=>c.id===existing.id);
     assert.deepEqual(card.responsible,{source:"contact",name:"Eva Leitner",function:"Leiter Bereitstellungsraum",channel:null,channelHidden:true});
+    // Auch Schreibantworten (z. B. Verschieben) legen die verborgene Kontaktmöglichkeit nicht offen.
+    const movedCard=(await request(`/api/cards/${existing.id}/move`,{method:"POST",scope,body:{revision:card.revision,from:"in-bearbeitung",to:"neu",toIndex:0}})).result.card;
+    assert.equal(movedCard.responsible.channel,null);
+    assert.equal(JSON.stringify(movedCard).includes("Florian Feldkirchen 1"),false);
+    card=movedCard;
     // Kontakt gelöscht: Kachel und Angaben bleiben, Stammsatz als fehlend gekennzeichnet.
     await login("ci-admin");
     await request(`/api/contacts/${publicContact}`,{method:"DELETE"});
     await login("ci-s2");
-    card=(await request("/api/board")).result.columns["in-bearbeitung"].items.find(c=>c.id===existing.id);
+    card=(await request("/api/board")).result.columns["neu"].items.find(c=>c.id===existing.id);
     assert.equal(card.responsible.contactMissing,true);
     assert.equal(card.content,"EA Süd");
     card=(await request(`/api/cards/${existing.id}`,{method:"PATCH",scope,body:{revision:card.revision,responsible:null}})).result.card;
     assert.equal(card.responsible,null);
 
+    // Ausdrücklich gesetzte Position bleibt, auch wenn die Fläche danach geändert wird (Codex #1012).
+    let first=(await request("/api/board")).result.columns.neu.items.find(c=>c.id===created.card.id);
+    first=(await request(`/api/cards/${first.id}`,{method:"PATCH",scope,body:{revision:first.revision,latitude:47.5,longitude:15.5}})).result.card;
+    const before=(await request("/api/lagekarte/links")).result.links.find(l=>l.lid===lid);
+    const geoAfter=(await request(`/api/lagekarte/links/${lid}`,{method:"PATCH",scope,body:{mapRevision:before.mapRevision,geometry:{type:"Polygon",coordinates:[square]}}})).result.card;
+    assert.deepEqual([geoAfter.latitude,geoAfter.longitude],[47.5,15.5]);
+
     // Historie: eigene Aktionen, kein Statuswechsel durch Zeichenvorgänge.
     const db=await connect("einfo_core");
     try{
       const actions=(await db.query("SELECT action FROM public.incident_history WHERE incident_id=$1 ORDER BY revision",[existing.id])).rows.map(r=>r.action);
-      assert.deepEqual(actions,["create","map-link","map-unlink","responsible","responsible","responsible"]);
+      assert.deepEqual(actions,["create","map-link","map-unlink","responsible","responsible","status","responsible"]);
       const firstActions=(await db.query("SELECT action FROM public.incident_history WHERE incident_id=$1 ORDER BY revision",[created.card.id])).rows.map(r=>r.action);
-      assert.deepEqual(firstActions,["create","map-geometry","update"]);
+      assert.deepEqual(firstActions,["create","map-geometry","update","update","map-geometry"]);
     }finally{await db.end();}
   }finally{
     if(child&&child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await once(child,"exit");}

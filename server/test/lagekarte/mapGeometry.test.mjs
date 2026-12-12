@@ -67,3 +67,13 @@ test("Verknüpfungs-ID: nur UUID v4; abgeleitete Kachel-ID stabil und verschiede
   assert.equal(incidentIdForLink(lid),id);
   assert.notEqual(id,lid,"Kachel-ID ist nicht aus der Datei ablesbar");
 });
+
+test("Eckpunktbudget gilt über alle Ringe und Teilflächen und greift vor der Selbstschnitt-Prüfung", () => {
+  const ring=n=>Array.from({length:n},(_,i)=>[14+Math.cos(i/n*2*Math.PI)*0.01,46+Math.sin(i/n*2*Math.PI)*0.01]);
+  const parts=Array.from({length:6},()=>[ring(1000)]);
+  const t0=Date.now();
+  assert.throws(()=>normalizeMapGeometry({type:"MultiPolygon",coordinates:parts}),/zu viele Eckpunkte/);
+  // Ein Ring mit 200 000 Punkten wird ohne quadratische Prüfung abgewiesen.
+  assert.throws(()=>normalizeMapGeometry({type:"Polygon",coordinates:[ring(200000)]}),/zu viele Eckpunkte/);
+  assert.ok(Date.now()-t0<500,"Abweisung ohne lange Rechenzeit");
+});

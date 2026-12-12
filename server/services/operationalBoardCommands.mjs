@@ -114,6 +114,12 @@ export function createOperationalBoardCommands({domain}){
       if(has(payload,"ort"))input.details.ort=text(payload.ort);
       if(has(payload,"typ"))input.incidentType=text(payload.typ)||null;
       Object.assign(input,coordinates(payload,old));
+      // Ausdrücklich gesetzte Position/Adresse: die Kachel folgt nicht mehr der verknüpften Fläche.
+      const explicitPosition=["latitude","longitude","lat","lng","location"].some(k=>has(payload,k));
+      if(explicitPosition&&input.details.mapLink?.pointFromMap){
+        const {pointFromMap:_derived,...mapLink}=input.details.mapLink;
+        input.details.mapLink=mapLink;
+      }
       input.cardKind=kind(payload,old.cardKind);
       if(input.cardKind!=="incident")input.incidentType=null;
       if(input.cardKind==="section")input.areaCardId=null;

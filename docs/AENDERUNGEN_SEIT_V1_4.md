@@ -118,3 +118,22 @@ Core v28 archiviert abgeschlossene KI-Gesprächsbeiträge mit Einsatz-, Benutzer
 ## 11.12.2026 – PR #1006 (in Prüfung)
 
 PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte strukturierte Antworten und explizite Bezirksfilter. Bezirksgrenzen werden beim Geo-Import aus administrativen Grenzen übernommen. Fehlende Grenzen dürfen nicht durch die Einsatz-BBOX ersetzt werden. Rollenwissen wird über den vorhandenen Vorschlags- und Bestätigungsdienst gespeichert.
+
+## 12.12.2026 – PR #1012 Lagekarte ↔ Einsatzboard (in Prüfung)
+
+- Core v29 (`core-029.sql`): eindeutiger Index auf `incidents.details->'mapLink'->>'lid'`. Verknüpfung
+  (`details.mapLink`: lid, GeoJSON EPSG:4326, Hash, Stil, Geometrierevision) und Verantwortlicher
+  (`details.responsible`: Momentaufnahme plus stabile Kontakt-ID aus Config) liegen in der bestehenden Kachel;
+  Revision, Historie (`map-link`, `map-geometry`, `map-unlink`, `responsible`), Archiv, Sicherung, Board-Reset und
+  Initialsetup gelten unverändert. Keine PostGIS-Extension in Core (Core bleibt ohne Geo lauffähig). Update per
+  regulärer Migration, keine Datenübernahme nötig; bestehende Kacheln und Kartendaten bleiben unverändert.
+- Neue Routen `GET/POST /api/lagekarte/links`, `PATCH/DELETE /api/lagekarte/links/:lid`; `POST /api/cards` mit
+  `mapLink`/`responsible`; Kontaktsichtbarkeit je Leser in einer Config-Abfrage (keine N+1), Maskierung in allen
+  Kachelantworten. Geometrieprüfung ohne neue Abhängigkeit, Eckpunktbudget vor der Selbstschnittprüfung.
+- Lagekarte-Sicherung: Strukturprüfung des nativen Formats, atomares Schreiben, `lagekarte_vorher.<ext>`.
+- Lagekarte-Adapter `server/public/esas/lagekarte-esas-link.js` (Asset-Proxy-Injektion, keine Änderung an
+  `main.js`); Rückkanal Board-Dialog per `localStorage`-Übergabe und `BroadcastChannel`; Echtzeit per Socket.IO.
+- Tests: Unit, PostgreSQL-Integration über `server.js` (CI-Job postgres-restore), Playwright
+  `15-lagekarte-verknuepfung.spec.mjs` gegen die gecachte Lagekarte offline, Werkzeug
+  `e2e/tools/lagekarte-native-roundtrip.mjs`.
+

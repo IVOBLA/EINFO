@@ -18,7 +18,14 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   const board=createOperationalBoardCommands({domain}),resources=createOperationalResourceCommands({domain});
   const links=createOperationalMapLinks({domain});
   const read=project=>[requireAuth,operationalRead(domain,project)];
-  const write=(permission,command,requireRevision=false)=>[requireAuth,permission,operationalWrite(command,{onCommitted,requireRevision,echoScope:true})];
+  // Jede Antwort mit einer Kachel wird je Leser maskiert (Verschieben, Zuweisen, Mannschaft usw.),
+  // damit eine nicht freigegebene Kontaktmöglichkeit nie über eine Schreibantwort sichtbar wird.
+  const write=(permission,command,requireRevision=false)=>[requireAuth,permission,operationalWrite(async(c,req)=>{
+    const result=await command(c,req);
+    if(result?.card&&Object.hasOwn(result.card,"responsible"))result.card=maskCard(result.card,await visibilityFor([result.card.responsible],req));
+    if(result?.board?.columns)await maskBoard(result.board,req);
+    return result;
+  },{onCommitted,requireRevision,echoScope:true})];
   // Kontaktsichtbarkeit je Leser gebündelt in einer Config-Abfrage (keine N+1). Ist die
   // Kontaktdatenbank nicht erreichbar, bleibt das Board lesbar; Kontaktmöglichkeiten aus der
   // Kontaktdatenbank werden dann vorsichtshalber verborgen.
@@ -45,11 +52,7 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
     catch(error){if(error?.code==="EINFO_DATABASE_UNAVAILABLE")throw httpFail("Kontaktdatenbank nicht erreichbar",503);throw error;}
     return {...c,payload:{...c.payload,responsible:mergeContact(input,contact)}};
   }
-  const cardCommand=command=>async(c,req)=>{
-    const result=await command(await withResponsible(c,req),req);
-    if(result?.card)result.card=maskCard(result.card,await visibilityFor([result.card.responsible],req));
-    return result;
-  };
+  const cardCommand=command=>async(c,req)=>command(await withResponsible(c,req),req);
   router.get("/board",...read(async(r,_state,req)=>maskBoard(await r.board(),req)));
   // Lagekarte-Verknüpfung (AP2/AP3): Lesemodell mit Geometrie, Verknüpfen, Grenze ändern, Aufheben.
   router.get("/lagekarte/links",...read(async(r,_state,req)=>{

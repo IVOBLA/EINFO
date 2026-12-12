@@ -83,9 +83,25 @@ function countVertices(g) {
  * @param {{allowPoint?: boolean, allowArea?: boolean}} opts
  * @returns {{geometry: object, hash: string, point: {latitude: number, longitude: number}, area: boolean}}
  */
+// Eckpunkte zählen, BEVOR irgendetwas normalisiert oder auf Selbstschnitt geprüft wird (quadratischer
+// Aufwand): zu große Eingaben werden sofort abgewiesen, über alle Ringe und Teilflächen gemeinsam.
+function rawVertexBudget(g) {
+  let n = 0;
+  const count = (rings) => {
+    if (!Array.isArray(rings)) return;
+    for (const r of rings) { n += Array.isArray(r) ? r.length : 0; if (n > MAX_VERTICES) throw fail(`Geometrie hat zu viele Eckpunkte (höchstens ${MAX_VERTICES})`); }
+  };
+  if (g.type === "Polygon") count(g.coordinates);
+  else if (g.type === "MultiPolygon" && Array.isArray(g.coordinates)) {
+    if (g.coordinates.length > MAX_VERTICES) throw fail(`Geometrie hat zu viele Teilflächen`);
+    for (const p of g.coordinates) count(p);
+  }
+}
+
 export function normalizeMapGeometry(raw, {allowPoint = true, allowArea = true} = {}) {
   const g = raw?.type === "Feature" ? raw.geometry : raw;
   if (!g || typeof g !== "object" || Array.isArray(g)) throw fail("Geometrie fehlt");
+  rawVertexBudget(g);
   let geometry;
   if (g.type === "Point") {
     if (!allowPoint) throw fail("Für diese Kachelart ist eine Fläche erforderlich");
