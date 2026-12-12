@@ -47,7 +47,7 @@ import {downloadJournal} from "./utils/journalDownloads.mjs";
 import { subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
 
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withCoreDbClient, withConfigDbClient, coreTransaction, onConfigTableChanged } from "./db/runtime.mjs";
+import { withCoreDbClient, withConfigDbClient, coreTransaction, configTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
 import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
@@ -897,7 +897,23 @@ app.use((req, res, next) => {
 app.use((_req,res,next)=>openRequestDataCache(close=>{res.once("finish",close);res.once("close",close);next();}));
 app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restoreGate.active,diagnosticPath:req=>isRestoreDiagnostic(req.method,req.path),diagnostics:maintenanceDiagnostics}));
 
-// Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
+// Optional benchmark administration. Core never imports the addon on a
+// normal installation. A missing addon must not prevent ESAS from starting.
+if(process.env.EINFO_KI_BENCHMARK==="1"){
+  try{
+    const [{createBenchmarkAdminRoutes},{createBenchmarkRepository}]=await Promise.all([
+      import("../modules/ki-benchmark/adminRoutes.mjs"),import("../modules/ki-benchmark/repository.mjs")
+    ]);
+    app.use("/api/admin/ki-benchmark",User_requireAdmin,createBenchmarkAdminRoutes({
+      router:express.Router(),repository:createBenchmarkRepository({coreTransaction,configTransaction}),
+      hasAdmin:user=>User_hasRole(user,"Admin"),isUnlocked:User_isUnlocked
+    }));
+  }catch(error){
+    console.warn("[ki-benchmark] Optionales Administrationsmodul nicht verfügbar:",error?.code||error?.name);
+  }
+}
+
+// Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle Lesender Status bleibt für alle
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
 const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);

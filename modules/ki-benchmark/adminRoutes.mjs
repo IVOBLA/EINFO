@@ -1,0 +1,67 @@
+// Optional HTTP surface. Every request stays in the normal Core auth and
+// maintenance gate. Execution endpoints must not be added here until the
+// exclusive admission/control path can run outside its own tracked request.
+import {createCustomCaseService} from "./customCases.mjs";
+import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
+import {exportCsv,exportJson} from "./export.mjs";
+
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const reject=(status,message)=>Object.assign(Error(message),{status});
+export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocked}){
+  if(typeof hasAdmin!=="function"||typeof isUnlocked!=="function")throw TypeError("Adminprüfung fehlt");
+  // No request body or route parameter can substitute for the session actor.
+  function actor(req){
+    if(!req.user)throw reject(401,"Nicht angemeldet");
+    if(hasAdmin(req.user)!==true)throw reject(403,"Administratorrechte erforderlich");
+    if(req.user.id===null||req.user.id===undefined||!String(req.user.id).trim())throw reject(403,"Benutzeridentität fehlt");
+    return String(req.user.id);
+  }
+  function handle(fn,{write=false}={}){
+    return async(req,res,next)=>{
+      try{
+        const id=actor(req);
+        if(write&&isUnlocked()!==true)throw reject(423,"Master-Lock aktiv");
+        res.set("Cache-Control","no-store");
+        // An explicitly configured but uninstalled module is not a Core error.
+        const settings=await repository.settings();
+        if(!settings)throw reject(503,"Benchmark-Modul nicht installiert");
+        const cases=createCustomCaseService({repository,authorize:async candidate=>candidate===id&&hasAdmin(req.user)===true});
+        await fn({req,res,id,settings,cases});
+      }catch(error){
+        if(error?.code==="42P01")return next(reject(503,"Benchmark-Modul nicht installiert"));
+        return next(error);
+      }
+    };
+  }
+  router.get("/",handle(async({res,settings})=>res.json({
+    installed:true,enabled:settings.enabled===true,executionAvailable:false,catalogVersion:CATALOG_VERSION
+  })));
+  router.get("/catalog",handle(async({res,id,cases})=>res.json({
+    version:CATALOG_VERSION,standard:standardCases,coverage:catalogCoverage(),
+    custom:await cases.list(id)
+  })));
+  router.post("/cases",handle(async({req,res,id,cases})=>{
+    res.status(201).json(await cases.add({actor:id,input:req.body}));
+  },{write:true}));
+  router.put("/cases/:id",handle(async({req,res,id,cases})=>{
+    res.status(201).json(await cases.edit({actor:id,id:req.params.id,expectedVersion:req.body?.expectedVersion,input:req.body?.definition}));
+  },{write:true}));
+  router.patch("/cases/:id/enabled",handle(async({req,res,id,cases})=>{
+    await cases.setEnabled({actor:id,id:req.params.id,expectedVersion:req.body?.expectedVersion,enabled:req.body?.enabled});
+    res.json({ok:true});
+  },{write:true}));
+  router.get("/runs",handle(async({res})=>res.json({runs:await repository.listRuns()})));
+  router.get("/runs/:id/export/:format",handle(async({req,res})=>{
+    const {id,format}=req.params;
+    if(!uuid.test(id)||!["json","csv"].includes(format))throw reject(400,"Ungültiger Export");
+    const run=await repository.runSummary(id);
+    if(!run)throw reject(404,"Benchmarklauf nicht vorhanden");
+    if(run.status==="running")throw reject(409,"Benchmarklauf läuft");
+    if(run.nextIndex>10000)throw reject(413,"Ergebnisexport überschreitet das Limit");
+    const rows=(await repository.results(id)).map(row=>row.result);
+    res.set("Content-Disposition","attachment; filename=ki-benchmark-"+id+"."+format);
+    if(format==="csv")res.type("text/csv").send(exportCsv(rows));
+    else res.type("application/json").send(exportJson(rows,{runId:id,catalogVersion:run.catalog_version}));
+  }));
+  return router;
+}
