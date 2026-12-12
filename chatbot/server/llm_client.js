@@ -16,7 +16,8 @@ import {
 import { logDebug, logError, logLLMExchange, logPromptComposition } from "./logger.js";
 import { getKnowledgeContextVector } from "./rag/rag_vector.js";
 import { getEnhancedContext } from "./rag/query_router.js";
-import { simulationSchema, validateSimulationResponse } from "./simulation_contract.js";
+import { validateSimulationResponse } from "./simulation_contract.js";
+import {buildModelRequestOptions,buildSimulationRequest} from "./model_request.js";
 import { extractJsonObject, validateOperationsJson } from "./json_sanitizer.js";
 import { setLLMHistoryMeta } from "./state_store.js";
 import { storeLlmExchange } from "./audit_trail.js";
@@ -59,19 +60,7 @@ function fetchWithTimeout(url, options, timeoutMs) {
  * @returns {Object} - Ollama options
  */
 function buildModelOptions(taskConfig, overrides = {}) {
-  return {
-    temperature: overrides.temperature ?? taskConfig.temperature,
-    seed: overrides.seed ?? Math.floor(Math.random() * 1000000),
-    num_ctx: overrides.numCtx ?? taskConfig.numCtx,
-    num_batch: CONFIG.llmNumBatch || 512,
-    // null/leer = Ollama entscheidet selbst, wie viele Layer auf die GPU passen (wichtig für große MoE-Modelle)
-    num_gpu: Number.isFinite(overrides.numGpu ?? taskConfig.numGpu) ? (overrides.numGpu ?? taskConfig.numGpu) : undefined,
-    num_predict: overrides.maxTokens ?? taskConfig.maxTokens,
-    top_p: overrides.topP ?? taskConfig.topP,
-    top_k: overrides.topK ?? taskConfig.topK,
-    repeat_penalty: overrides.repeatPenalty ?? taskConfig.repeatPenalty,
-    stop: overrides.stop ?? ["```", "<|eot_id|>", "</s>"]
-  };
+  return buildModelRequestOptions(taskConfig,overrides,CONFIG.llmNumBatch || 512);
 }
 
 /**
@@ -293,19 +282,13 @@ export async function callLLMForOps({
     };
   }
 
-  const contract=simulationSchema(simulationPhase);
-  systemPrompt += "\nVERBINDLICHER AUSGABEVERTRAG (hat Vorrang vor abweichenden Formatbeispielen): "+JSON.stringify(contract)
-    +"\nAufgaben sind ausschließlich Lesekontext. Keine Aufgabenoperationen. Nur vollständiges JSON.";
+  const {format:contract,messages}=buildSimulationRequest(systemPrompt,userPrompt,simulationPhase);
+  systemPrompt=messages[0].content;
 
   // Prompt-Composition-Log schreiben
   if (promptCompositionDebug) {
     logPromptComposition(promptCompositionDebug);
   }
-
-  const messages = [
-    { role: "system", content: systemPrompt },
-    { role: "user", content: userPrompt }
-  ];
 
   // Token-Schätzung
   const totalChars = systemPrompt.length + userPrompt.length;

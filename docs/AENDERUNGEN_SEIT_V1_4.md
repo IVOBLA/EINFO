@@ -128,3 +128,5 @@ Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemavers
 - Produktionsnaher OCR-Adapter für verifizierte Feldausschnitte: reale Bildaufbereitung, Prompt-Fingerprint, Modell-Digest-Prüfung, Wiederholungen und Textbereinigung; CER/WER und weitere skalare OCR-Metriken im Export. Noch nicht in die Laufzeitsteuerung verdrahtet; vollständige Meldezettel und echte Referenzfälle bleiben offen.
 
 - Benchmark-Sicherheitsprüfung: fehlende Core-Rollback-Bestätigung hält die persistente Wartungssperre; Ollama-Exklusivität und tatsächliche Entladung werden anhand des Speicherstatus verifiziert, HTTP-Weiterleitungen und abweichende OCR-Server werden abgelehnt.
+
+- Gemeinsame Produktionskonstruktion von Modelloptionen und Simulationsvertrag sowie optionaler Promptadapter für Start, Operations und Chat: versionierte Vorlagensicht, fester Seed, vorhandene Chat-Historienaufbereitung. Kein generischer Ersatzprompt, keine Änderung der produktiven Konfiguration; Kontextversorgung und vollständige Laufzeit bleiben offen.
