@@ -13,7 +13,8 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {provisionDatabaseArchitecture} from "../db/provision.mjs";
-import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
+import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap} from "../db/registry.mjs";
+import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
@@ -111,6 +112,28 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const scope=JSON.parse(first.headers.get(scopeHeader));
     assert.match(scope.id,/^normal_/);assert.equal(scope.generation,null);
     assert.deepEqual(first.result.columns.neu.items,[]);
+    // Exercise production repositories with a real rollback-only Core
+    // transaction; the lease here is a disposable integration fixture, not
+    // the as-yet-unwired production benchmark admission.
+    const probeRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core"],loadTargets:()=>readDatabaseBootstrap(env,["core"])});
+    const probeDb=await connect("einfo_core");
+    try{
+      const snapshot=async()=>({
+        incidents:(await probeDb.query("SELECT id,revision FROM public.incidents WHERE scenario_id=$1 ORDER BY id",[scope.id])).rows,
+        numbers:(await probeDb.query("SELECT next_gz,next_incident FROM public.scenario_sequences WHERE scenario_id=$1",[scope.id])).rows
+      });
+      const before=await snapshot();
+      const probe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>[]});
+      const result=await probe({scope,context:{scope,stepId:"ci-probe",capturedAt:new Date().toISOString(),incidents:{},protocol:{}},
+        raw:JSON.stringify({operations:{board:{createIncidentSites:[{content:"Rollback Probe",status:"open",ort:"Test",typ:"T1"}],updateIncidentSites:[]},
+          protokoll:{create:[{information:"Nur CI",infoTyp:"Info",anvon:"POL",richtung:"ein",ergehtAn:["S3"]}]}}}),
+        phase:"operations",lease:{assertExclusive:async()=>{},requireRecovery:()=>assert.fail("unexpected recovery")}});
+      assert.equal(result.applicationVerified,true);assert.equal(result.rollbackVerified,true);
+      assert.equal(result.applied.board.appliedCount,1);assert.equal(result.applied.protokoll.appliedCount,1);
+      assert.deepEqual(await snapshot(),before);
+      assert.equal((await request("/api/protocol")).result.items.length,0);
+    }finally{await probeDb.end();await probeRegistry.pauseAndDrain();}
+
     await request("/api/cards",{method:"POST",body:{title:"Test"},expected:428});
     const created=(await request("/api/cards",{method:"POST",body:{title:"SQL-Einsatz",latitude:46.6,longitude:14.2},scope})).result.card;
     assert.equal(created.content,"SQL-Einsatz");

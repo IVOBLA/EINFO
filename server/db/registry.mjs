@@ -98,9 +98,17 @@ export async function verifyDatabaseIdentity(client, target, { minSchemaVersion 
 }
 
 /** Transaction helper. A failed rollback must discard the physical connection. */
-async function runTransaction(client, fn, discard) {
+async function runTransaction(client, fn, discard, rollbackOnly=false) {
   try { await client.query("BEGIN"); }
   catch (error) { discard(); throw error; }
+  if(rollbackOnly){
+    let result, failure, failed=false;
+    try{result=await fn(client);}catch(error){failed=true;failure=error;}
+    try{await client.query("ROLLBACK");}
+    catch(error){discard();throw Object.assign(Error("Core-Rollback nicht bestätigt",{cause:error}),{code:"EINFO_ROLLBACK_UNCONFIRMED",status:503});}
+    if(failed)throw failure;
+    return result;
+  }
   try {
     const result = await fn(client);
     await client.query("COMMIT");
@@ -205,7 +213,7 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
     let discard = false;
     try {
       return transactional
-        ? await runTransaction(client, fn, () => { discard = true; })
+        ? await runTransaction(client, fn, () => { discard = true; }, transactional==="rollback")
         : await fn(client);
     } finally { client.release(discard); }
   }
@@ -247,6 +255,7 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
     withGeoDbClient: fn => withClient("geo", fn),
     withConfigDbClient: fn => withClient("config", fn),
     coreTransaction: fn => withClient("core", fn, true),
+    coreRollbackTransaction: fn => withClient("core", fn, "rollback"),
     geoTransaction: fn => withClient("geo", fn, true),
     configTransaction: fn => withClient("config", fn, true),
     pauseAndDrain, resume,
