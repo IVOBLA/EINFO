@@ -8,7 +8,9 @@ import path from "node:path";
 import { normalizeStart, validBbox, createLagekarteStart } from "../services/lagekarteStart.js";
 
 test("Einstellung prüfen", () => {
-  assert.deepEqual(normalizeStart({}), { mode: "area", bbox: null, maxZoom: 14, incidentColumns: ["neu", "in-bearbeitung"] });
+  assert.deepEqual(normalizeStart({}), { mode: "area", bbox: null, maxZoom: 14, incidentColumns: ["neu", "in-bearbeitung"], linkMetadata: true });
+  assert.equal(normalizeStart({ linkMetadata: false }).linkMetadata, false, "Verknüpfung in Lagekarte-Dateien abschaltbar");
+  assert.equal(normalizeStart({ linkMetadata: "nein" }).linkMetadata, true);
   assert.equal(normalizeStart({ mode: "bbox" }).mode, "area", "Rechteck ohne gültige Werte -> Wetter-Gebiet");
   assert.equal(normalizeStart({ mode: "x" }).mode, "area");
   assert.equal(normalizeStart({ maxZoom: 30 }).maxZoom, 19);
@@ -63,8 +65,9 @@ test("Startansicht: Wetter-Gebiet, Einsatzstellen, Rechteck, aus; keine Dateifal
   await assert.rejects(() => saveStartConfig({ mode: "irgendwo" }), /Modus/);
   await assert.rejects(() => saveStartConfig({ mode: "bbox", bbox: ["", 46.6, 14.3, 46.92] }), /Rechteck/);
   await assert.rejects(() => saveStartConfig({ mode: "area", maxZoom: null }), /Zoomstufe/);
-  await saveStartConfig({ mode: "off" },42);
-  assert.deepEqual(await getStartView(), { enabled: false, mode: "off" });
+  await assert.rejects(() => saveStartConfig({ mode: "area", linkMetadata: "ja" }), /Verknüpfung/);
+  await saveStartConfig({ mode: "off", linkMetadata: false },42);
+  assert.deepEqual(await getStartView(), { enabled: false, mode: "off", linkMetadata: false });
 
   assert.equal((await getStartConfig()).configFile,"einfo_config");
   assert.equal(audit,3);

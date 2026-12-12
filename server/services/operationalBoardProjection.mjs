@@ -1,5 +1,6 @@
 // Public board read contract. Uses only scoped, normalized SQL results; never
 // serializes arbitrary details as trusted card fields or falls back to a file.
+import {readResponsible} from "../utils/tileResponsible.mjs";
 const names={"neu":"Neu","in-bearbeitung":"In Bearbeitung","erledigt":"Erledigt"};
 function timestamp(value){
   if(value==null)return null;
@@ -8,6 +9,10 @@ function timestamp(value){
   return new Date(ms).toISOString();
 }
 const text=value=>typeof value==="string"?value:"";
+function mapLinkSummary(m){
+  if(!m||typeof m!=="object"||typeof m.lid!=="string"||!Number.isSafeInteger(m.rev))return null;
+  return {lid:m.lid,mapRevision:m.rev,geometryType:typeof m.geometry?.type==="string"?m.geometry.type:null};
+}
 export function projectOperationalCard(row){
   const d=row.details||{},kind=row.card_kind;
   if(!Number.isSafeInteger(row.human_id)||row.human_id<1||
@@ -27,6 +32,10 @@ export function projectOperationalCard(row){
     areaCardId:row.area_card_id,areaColor:row.area_color??(kind!=="incident"?"#2563eb":null),
     manualPersonnel:row.manual_personnel,createdBy:row.origin==="import"?null:row.creator_label??null,
     revision:row.revision,...(row.archived_at?{archived:true}:{}),
+    // Verantwortlicher (Rohwert inkl. Kontakt-ID; die Route blendet je Leser nicht sichtbare
+    // Kontaktmöglichkeiten aus) und Lagekarte-Verknüpfung ohne Geometrie (schlanke Board-Antwort).
+    responsible:readResponsible(d),
+    mapLink:mapLinkSummary(d.mapLink),
   };
 }
 export function projectOperationalBoard(rows){

@@ -76,6 +76,8 @@ jobs:
           sudo chown root:"$(id -gn)" "$envelope"
           sudo chmod 640 "$envelope"
           echo "EINFO_BACKUP_BOOTSTRAP_ENVELOPE=$envelope" >> "$GITHUB_ENV"
+      - name: Lagekarte link and tile responsible (Core HTTP)
+        run: node --test server/test/lagekarteLinkIntegration.test.mjs
       - name: Core and Config system package restore
         run: node --test server/test/operationalServerCutoverIntegration.test.mjs
       - name: Complete Core, Config and Geo package restore

@@ -12,6 +12,7 @@
  *         "bbox"      = eigenes Rechteck [West, Süd, Ost, Nord]
  *         "off"       = Lagekarte wie bisher (keine Startansicht)
  *   bbox, maxZoom (höchstens so nah heranzoomen, z. B. bei einer einzelnen Einsatzstelle)
+ *   linkMetadata: Verknüpfungs-ID verknüpfter Zeichnungen in Lagekarte-Dateien mitführen (Standard: ja)
  */
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
@@ -19,7 +20,9 @@ import { getWeatherConfig } from "./weather/weatherConfig.js";
 import { readActiveIncidents } from "./weather/weatherIncidents.js";
 
 export const MODES = ["area", "incidents", "bbox", "off"];
-const DEFAULTS = { mode: "area", bbox: null, maxZoom: 14, incidentColumns: ["neu", "in-bearbeitung"] };
+// linkMetadata: Verknüpfungs-ID (options.esasLink.lid) beim Speichern/Exportieren in der Lagekarte-Datei
+// mitführen (Standard: ja). Die Darstellung in der Original-Lagekarte hängt nie davon ab.
+const DEFAULTS = { mode: "area", bbox: null, maxZoom: 14, incidentColumns: ["neu", "in-bearbeitung"], linkMetadata: true };
 const FALLBACK = { name: "Bezirk Feldkirchen", bbox: [13.8, 46.6, 14.3, 46.92] };
 
 const isObj = (v) => v && typeof v === "object" && !Array.isArray(v);
@@ -40,7 +43,8 @@ export function normalizeStart(raw) {
   if (mode === "bbox" && !bbox) mode = DEFAULTS.mode;
   const z = Number(r.maxZoom);
   const cols = Array.isArray(r.incidentColumns) ? r.incidentColumns.map(String).filter((x) => /^[\w-]{1,40}$/.test(x)) : [];
-  return { mode, bbox, maxZoom: Number.isFinite(z) ? Math.min(Math.max(Math.round(z), 5), 19) : DEFAULTS.maxZoom, incidentColumns: cols.length ? cols : DEFAULTS.incidentColumns };
+  return { mode, bbox, maxZoom: Number.isFinite(z) ? Math.min(Math.max(Math.round(z), 5), 19) : DEFAULTS.maxZoom, incidentColumns: cols.length ? cols : DEFAULTS.incidentColumns,
+    linkMetadata: r.linkMetadata === false ? false : DEFAULTS.linkMetadata };
 }
 
 const unavailable=()=>Object.assign(new Error("Lagekarte-Konfiguration nicht verfügbar"),{status:503});
@@ -48,6 +52,7 @@ function validateStart(start) {
   const s = isObj(start) ? start : {};
   if (s.mode !== undefined && !MODES.includes(s.mode)) { const e = new Error(`Modus muss einer von ${MODES.join(", ")} sein`); e.status = 400; throw e; }
   if (s.mode === "bbox" && !validBbox(s.bbox)) { const e = new Error("Rechteck: vier Zahlen West < Ost, Süd < Nord angeben"); e.status = 400; throw e; }
+  if (s.linkMetadata !== undefined && typeof s.linkMetadata !== "boolean") { const e = new Error("Verknüpfung mitspeichern: ja oder nein angeben"); e.status = 400; throw e; }
   if (s.maxZoom !== undefined && (s.maxZoom === null || s.maxZoom === "" || !Number.isFinite(Number(s.maxZoom)))) {
     const e = new Error("Zoomstufe: Zahl zwischen 5 und 19 angeben"); e.status = 400; throw e;
   }
@@ -81,7 +86,7 @@ export function createLagekarteStart({readOperationalBoard,read=withConfigDbClie
   }
   async function getStartView(config){
     const {start}=config??await getStartConfig();
-    return computeView(start,readOperationalBoard);
+    return {...await computeView(start,readOperationalBoard),linkMetadata:start.linkMetadata!==false};
   }
   return Object.freeze({getStartConfig,saveStartConfig,getStartView});
 }
