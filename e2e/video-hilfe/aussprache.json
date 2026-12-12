@@ -1,0 +1,33 @@
+{
+ "beschreibung": "Aussprachetabelle für die Sprachsynthese der Hilfevideos (Piper, de_DE-thorsten-medium). Die Untertitel behalten die Originalschreibweise; nur der gesprochene Text wird umgeschrieben. Reihenfolge = Anwendungsreihenfolge. Buchstabierte Abkürzungen werden mit Leerzeichen getrennt, englische Ausdrücke lautschriftnah umgeschrieben.",
+ "zielSilbenProSekunde": 4.35,
+ "regeln": [
+  {"muster": "\\bz\\.\\s*B\\.", "ersatz": "zum Beispiel"},
+  {"muster": "\\bd\\.\\s*h\\.", "ersatz": "das heißt"},
+  {"muster": "\\bu\\.\\s*a\\.", "ersatz": "unter anderem"},
+  {"muster": "\\bbzw\\.", "ersatz": "beziehungsweise"},
+  {"muster": "\\bca\\.", "ersatz": "zirka"},
+  {"muster": "\\busw\\.", "ersatz": "und so weiter"},
+  {"muster": "\\bNr\\.", "ersatz": "Nummer"},
+  {"muster": "\\bLtStb\\b", "ersatz": "Leiter des Stabes", "ignoreCase": true},
+  {"muster": "\\bSKKM\\b", "ersatz": "S K K M"},
+  {"muster": "\\bBAWZ\\b", "ersatz": "B A W Z"},
+  {"muster": "\\bÖBFV\\b", "ersatz": "Ö B F V"},
+  {"muster": "\\bETB\\b", "ersatz": "E T B"},
+  {"muster": "\\bPDF\\b", "ersatz": "P D F"},
+  {"muster": "\\bPNG\\b", "ersatz": "P N G"},
+  {"muster": "\\bJPEG\\b", "ersatz": "Dschäipeg"},
+  {"muster": "\\bMS\\b", "ersatz": "Meldestelle"},
+  {"muster": "\\bS([1-6])\\b", "ersatz": "Es \\1"},
+  {"muster": "\\be-?mail(s?)\\b", "ersatz": "Ihmäil\\1", "ignoreCase": true},
+  {"muster": "\\bLogin\\b", "ersatz": "Loggin", "ignoreCase": true},
+  {"muster": "\\bBoard\\b", "ersatz": "Bord"},
+  {"muster": "\\bScan\\b", "ersatz": "Skän"},
+  {"muster": "\\bscannen\\b", "ersatz": "skännen"},
+  {"muster": "\\beingescannte", "ersatz": "eingeskännte"},
+  {"muster": "\\bScanner\\b", "ersatz": "Skänner"},
+  {"muster": "\\bBrowser\\b", "ersatz": "Brauser"},
+  {"muster": "\\bTooltip\\b", "ersatz": "Tuhltipp"},
+  {"muster": "\\bOK\\b", "ersatz": "Okay"}
+ ]
+}

@@ -104,3 +104,76 @@ Bildschirmfotos aus ESAS (`e2e/video-hilfe/assets`): die kleine Karte aus der Ei
 über die Kartenfläche des echten Dialogs gelegt) und die Lagekarte mit ESAS-Bedienfeld, Wetterwarnungen,
 Messstationen und Pegeln (an der Adresse der Lagekarte). Kachel, Dialog, „Schließen“ und die Schaltfläche
 „Lagekarte“ werden weiterhin echt bedient.
+
+## Fassung 12.12.2026 – SKKM-Zuständigkeit, Tempo, Demomodus (Code; Produktion und Freigabe ausstehend)
+
+**Wichtig:** Die Filme unter `videos/` sind noch die alten. Die Produktion vom 10.12.2026 (Läufe 48582651748 und
+48582651891) wurde nie mit `publish_release.py` übernommen. Die folgenden Änderungen wirken erst nach einer neuen
+Produktion und Freigabe.
+
+### SKKM-Zuständigkeit am Videoanfang (Auftrag 2.1)
+
+Quellen: BMI, *SKKM-Richtlinie für das Führen im Katastropheneinsatz* (Fassung 20.08.2026), und ÖBFV,
+*Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst* (V 1.0, 02.12.2022). Je Video stehen Abschnitt und
+Seite im Katalog (`katalog.json`, Feld `zustaendigkeit_quelle`). Beide Quellen sprechen von der
+„Meldesammelstelle“ (bei S6) und vom „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
+
+| Video | Zuständig (Anfangsanimation und erster Satz) | Quelle |
+|---|---|---|
+| 02 Einsatzstellen | S2 – Lage (Einsatzstellenübersicht, Bezeichnung, Stand) und S3 – Einsatz (laufende Einsätze, Kräfteeinteilung) | E-31 5.2, Teil C Nr. 5 und 8; SKKM 4.5.3, 4.5.4 |
+| 03 Abschnitte | S2 – Lage (Stand je Abschnitt) und S3 – Einsatz (Planung der Durchführung, Kräfte zu Abschnitten) | E-31 Teil C Nr. 5 und 8; SKKM 3.5, 4.5.4 |
+| 04 Kräfte | S1 – Personal (Stärkeübersicht) und S3 – Einsatz (Kräfteeinteilung) | E-31 3.3.3, Teil C Nr. 8 und 9; SKKM 4.5.2 |
+| 11 Protokolle | Meldestelle (Geschäftsbuch) und S3 – Einsatz (Einsatztagebuch) | E-31 4.1.2, 4.1.4, 4.4.2, Teil C Nr. 3 und 4; SKKM 4.10.1 |
+| 05, 06, 07, Meldewege | Meldestelle | E-31 4.1, 4.2.1; SKKM 4.9, 4.10.1 |
+| 09 Lagekarte | S2 – Lage | SKKM 4.5.3; E-31 3.3.3 |
+| 10 Wetter und Pegel | S2 – Lage (Wetter); **Pegel nicht eindeutig geregelt**, im Video keine eigene Rolle für Pegel behauptet | SKKM 3.4.4, 4.5.3 |
+| 14 Kontakte | S6 – Kommunikation (Kommunikationsverzeichnis) | E-31 3.3.3; SKKM 4.5.7 |
+| 08, 12, 15 | alle (08: S3 federführend für Aufträge; 12: S6 organisiert die Kommunikation; 15: LtStb leitet) | SKKM 4.5.4, 4.5.7, 4.4 |
+| 01, 13 | alle (ESAS-Bedienfunktion, in SKKM/E-31 nicht geregelt) | – |
+
+Korrigiert gegenüber der vorherigen Fassung: 02 nannte S1 (Stärkenübersicht gehört nach E-31 zu 04), 08 nannte
+„S3 kontrolliert die Durchführung“ (in den Quellen nicht belegt), 07 nannte S3 für Diktate im Einsatztagebuch (nicht
+belegt), 10 schrieb S3 die ETB-Dokumentation der Wetterdaten zu (nicht belegt).
+
+Bei 02, 03, 04 und 11 zeigt die Anfangsanimation alle zuständigen Stellen als eigene Personen am Computer mit
+Namensschild; der Sprechertext sagt, wer im Video bedient.
+
+### Gleichmäßiges Tempo (Auftrag 2.2)
+
+Ist-Messung an den freigegebenen 22 Filmen (`e2e/video-hilfe/pacing_report.py`, Bericht im PR):
+Sprechrate je Satz bis ±30 % vom Videomittel, in 20 von 22 Filmen Stille ≥ 2,5 s (Filmende, Papier-Animationen).
+
+Ursachen und Behebung:
+
+| Ursache | Behebung |
+|---|---|
+| Animationen per `setpts` gestaucht (Intro 18 s → 6 s ≈ Faktor 3; digital/Mail ≈ 2) | `animation_plan`: Streckfaktor höchstens ±10 %; Animationen werden 36 s lang gerendert und laufen bei langem Text in der Ruhephase weiter |
+| Piper spricht kurze Sätze und Abkürzungen langsamer (±20–30 %) | jeder Satz wird gemessen und bei > 5 % Abweichung mit angepasster `length-scale` neu synthetisiert (Zielrate 4,35 Silben/s, kein `atempo`) |
+| Aufnahme hält Szenen nach espeak-Dauer (105 Wörter/min), Film spricht Piper (~123 Wörter/min) | `pacing.mjs` schätzt die Sprechdauer mit derselben Tabelle und Zielrate wie die Produktion |
+| Tippen mit 90 ms bzw. 25 ms je Zeichen | einheitlich `TYPE_DELAY_MS` = 70 ms |
+| Stille in 15-stabsuebung bei ca. 96 s (Verteilen) | Sprechertext deckt die Bewegung ab; Test `test_animation_speech_covers_motion` |
+| BAWZ, ÖBFV, E-Mail falsch ausgesprochen | `aussprache.json`: BAWZ, ÖBFV, SKKM, ETB, PDF buchstabiert; E-Mail → „Ihmäil“ u. a. (Hörprobe bei der nächsten Produktion) |
+
+Die Workflows brechen nun mit `pacing_report.py --strict` ab, wenn ein Grenzwert verletzt ist
+(Bericht `tempo-pruefung.md` im Kandidaten-Artefakt).
+
+### Demomodus (Auftrag 2.4)
+
+Gliederung aus dem Katalog (`gruppen`, je Video `gruppe` und `kartentitel`): drei Meldeweg-Reihen, danach Einführung.
+„Papier“ heißt „ohne Computer“, „digital“ heißt „mit Computer“. Vorschaubilder: `make_posters.py` erzeugt beim Release
+je Film ein JPG aus der ersten Bedienszene (statt Standbild bei 3 s, das leer/weiß war).
+
+### Release 12.12.2026 (Produktion `fe4c297`)
+
+Nach der ersten Produktion behoben:
+
+- `render.py` brach in allen fünf Gruppen mit „Überlappende Sprecherabschnitte“ ab: Die espeak-Arbeitskopie war länger als die neue
+  Haltezeit nach Piper-Schätzung. `pilot.spec.mjs` spricht die Arbeitskopie bei Bedarf schneller neu und hält die Szene nie kürzer als die Arbeitskopie.
+- Tempo-Prüfung fand Stille von 2,5–2,6 s in Meldeweg 01/02 und 4,1 s in 05-meldestelle: Die Klicks auf „Eintrag anlegen“, Typ und Richtung
+  bzw. das Ausfüllen von Von und Kanal liefen ohne Erklärung. Der Sprechertext erklärt diese Schritte jetzt.
+
+Freigegeben aus Lauf 49023757004 (Themen) und 49023757007 (Meldewege): alle 22 Filme, Tempo-Tabelle in
+`pruefberichte/tempo-pruefung.md` (22/22 ohne Abweichung), Kontaktbögen 6×5 aller Filme gesichtet, Prüfsummen und Dauer gegen die Kandidaten kontrolliert.
+
+Nachtrag: 15-stabsuebung lag in Szene 2 knapp an der Stille-Grenze (je nach Piper-Lauf 2,35 bzw. 2,6 s). Der Sprechertext erklärt das Ausfüllen
+jetzt vollständig; 15 neu freigegeben aus Lauf 49026866911 (Commit `c4519c2`).

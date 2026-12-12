@@ -1,11 +1,13 @@
 # Prüfbericht – Spracheingabe
 
 * Datei: `videos/07-sprache.mp4` (Untertitel `07-sprache.vtt`)
-* SHA256: `dadc5197ec1e842d7b4c16c3a4b78c262c91982981616a67001e2359a3f1c79b`
-* Produktion: Commit `312ee80`, Lauf [48539230014](https://github.com/IVOBLA/EINFO/actions/runs/48539230014)
-* Laufzeit: 1:15 · Lautheit -16.4 LUFS · 109 Wörter/min · 20 Untertitelzeilen
-* Zuständigkeit: Erfassende Stabsstelle (Beispiel Meldestelle)
+* SHA256: `b9036737a8d604cc61d422cca9bfd4eddc1ba8ba26d7a269becfddfbfab96d41`
+* Produktion: Commit `fe4c297`, Lauf [49023757004](https://github.com/IVOBLA/EINFO/actions/runs/49023757004)
+* Laufzeit: 1:02 · Lautheit -16.0 LUFS · 115 Wörter/min · 17 Untertitelzeilen
+* Zuständigkeit: Meldestelle: verschriftlicht eingehende Informationen; prüft den erkannten Text vor dem Speichern.
+* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1 (S. 12).
 * Lernziel: Diktat und Transkription verwenden und den erkannten Text fachlich kontrollieren.
+* Vorschaubild: `07-sprache.jpg` bei 46.98 s
 
 ## Technische Prüfung (automatisch)
 
@@ -19,15 +21,15 @@
 ## Rollen und Animationen (Szenenprotokoll)
 
 * Angemeldete Rollen in Reihenfolge: Meldestelle
-* Personenanimationen: Meldestelle → Meldestelle
+* Personenanimationen: Zuständig: Meldestelle
 * Szenen: 5
 
 ## Fachliche Prüfung
 
-Simuliertes Diktat gekennzeichnet; fachliche Kontrolle des erkannten Textes durch die erfassende Stelle. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle: verschriftlicht eingehende Informationen; prüft den erkannten Text vor dem Speichern.). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1 (S. 12)..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,38 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,00, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
-**Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)
+**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)

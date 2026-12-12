@@ -1,11 +1,13 @@
 # Prüfbericht – Meldezettel scannen
 
 * Datei: `videos/06-scan.mp4` (Untertitel `06-scan.vtt`)
-* SHA256: `acaeefcecd778f66719b8981fea731dc0f279b0075cbcf818b12db001270e05d`
-* Produktion: Commit `312ee80`, Lauf [48539230014](https://github.com/IVOBLA/EINFO/actions/runs/48539230014)
-* Laufzeit: 1:29 · Lautheit -15.8 LUFS · 109 Wörter/min · 25 Untertitelzeilen
-* Zuständigkeit: Meldestelle
-* Lernziel: Scan-Vorschläge gegen das Original prüfen, übernehmen und Doppelanlagen vermeiden.
+* SHA256: `399aaf326a74f9f8daff461db18dad8cd6c9b98523ff0f10ccbb0f089b7d26e8`
+* Produktion: Commit `fe4c297`, Lauf [49023757004](https://github.com/IVOBLA/EINFO/actions/runs/49023757004)
+* Laufzeit: 2:10 · Lautheit -15.6 LUFS · 114 Wörter/min · 36 Untertitelzeilen
+* Zuständigkeit: Meldestelle: verschriftlicht eingehende Informationen und erfasst sie im Geschäftsbuch.
+* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1–4.1.2 (S. 12–13).
+* Lernziel: Meldezettel mit Passmarken am Scanner oder per Upload einlesen, Leerformular und Ergänzung unterscheiden, Vorschläge gegen das Original prüfen und speichern.
+* Vorschaubild: `06-scan.jpg` bei 78.55 s
 
 ## Technische Prüfung (automatisch)
 
@@ -19,15 +21,15 @@
 ## Rollen und Animationen (Szenenprotokoll)
 
 * Angemeldete Rollen in Reihenfolge: Meldestelle
-* Personenanimationen: Meldestelle → Meldestelle
-* Szenen: 6
+* Personenanimationen: Zuständig: Meldestelle
+* Szenen: 9
 
 ## Fachliche Prüfung
 
-Simuliertes Scan-Ergebnis klar gekennzeichnet; Vergleich mit dem Original, Übernahme von Teilvorschlägen, keine zweite Protokollnummer. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle: verschriftlicht eingehende Informationen und erfasst sie im Geschäftsbuch.). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1–4.1.2 (S. 12–13)..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,39 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,00, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
-**Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)
+**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)

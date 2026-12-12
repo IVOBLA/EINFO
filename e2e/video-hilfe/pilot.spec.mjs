@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { asRole, operationalOptions, cardOptions, listAufgaben, aufgabenKarte } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
 import { BASE_URL, expectInOverview, listProtocols } from "../support/helpers.mjs";
-import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, wait, stepHold, captionCues } from "./pacing.mjs";
+import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, TYPE_DELAY_MS, wait, stepHold, captionCues, estimatedSpeechMs } from "./pacing.mjs";
 
 // Start the fictitious workspace before recording (no administrator or lifecycle setup
 // in the footage). This uses the same regular lifecycle entry point as functional acceptance.
@@ -83,8 +83,19 @@ async function record(browser, testInfo, id, action) {
   let success = false;
   const step = async (text, fn, hold = 0) => {
     const wav = path.join(dir, "cue-" + cues.length + ".wav");
-    execFileSync("espeak-ng", ["-v", "de", "-s", String(SPEECH_WPM), "-w", wav, text]);
-    const seconds = Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
+    // espeak-Arbeitskopie (nur Ton der Rohaufnahme, render.py). Die Szene hält nach der Dauer der
+    // fertigen Piper-Stimme (estimatedSpeechMs); ist espeak langsamer, wird die Arbeitskopie schneller
+    // neu gesprochen, damit sie nicht in die nächste Szene ragt („Überlappende Sprecherabschnitte“).
+    const speechMs = estimatedSpeechMs(text);
+    const espeak = wpm => {
+      execFileSync("espeak-ng", ["-v", "de", "-s", String(wpm), "-w", wav, text]);
+      return Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
+    };
+    let wpm = SPEECH_WPM, seconds = espeak(wpm);
+    for (let i = 0; i < 3 && seconds * 1000 > speechMs && wpm < 400; i++) {
+      wpm = Math.min(400, Math.ceil(wpm * seconds * 1000 / speechMs * 1.05));
+      seconds = espeak(wpm);
+    }
     if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("Ungültige Sprecheraufnahme");
     // First scene establishes the visible page; subsequent narration introduces
     // the action shortly before it happens. Keep the result visible until the narration and reading pause finish.
@@ -103,7 +114,10 @@ async function record(browser, testInfo, id, action) {
       await fn();
     }
     const actionEnd = performance.now() - started;
-    await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
+    // Haltezeit nach der Dauer der fertigen Piper-Stimme (nicht der espeak-Arbeitskopie):
+    // sonst stehen Bild und Ton im Film unterschiedlich lang (Auftrag 2.2).
+    // Sicherheitshalber nie kürzer als die Arbeitskopie.
+    await wait(stepHold(Math.max(speechMs, seconds * 1000), performance.now() - started - start, hold));
     const endRole = recordedRole(api);
     cues.push({ captureStart, actionEnd, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole, roleEvents:roleEvents.filter(e=>e.ms>=eventStart) });
   };
@@ -440,7 +454,7 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       await click(page.getByRole("button", { name: "+ Eintrag anlegen" }));
       await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
     });
-    await step("Erfassen Sie Infotyp, Von, Kanal und die Richtung Eingang. Prüfen Sie Datum und Uhrzeit.", async () => {
+    await step("Wählen Sie beim Typ Info. Im Feld Von tragen Sie die meldende Stelle ein, im Feld Kanal den Übermittlungsweg, zum Beispiel Funk. Wählen Sie die Richtung Eingang und prüfen Sie Datum und Uhrzeit.", async () => {
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'), "FF Feldkirchen");
       await fill(page.locator('input[name="kanalNr"]'), "Funk");
@@ -704,7 +718,7 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
     });
     await step("Im Feld An tippen Sie den Namen des Empfängers. ESAS schlägt passende Kontakte vor; mit Enter übernehmen Sie den Vorschlag. Die allgemeinen Kontakte pflegt S6.",async()=>{
       const to=page.getByPlaceholder(/Name oder Adresse tippen/);
-      await click(to); await to.pressSequentially("Bauhof",{delay:90});
+      await click(to); await to.pressSequentially("Bauhof",{delay:TYPE_DELAY_MS});
       // Nur der Kontaktvorschlag („Name <Adresse>“), nicht die Nachricht des Bauhofs in der Liste.
       await expect(page.getByRole("button",{name:/Bauhof Feldkirchen <bauhof@/})).toBeVisible();
       await wait(700); await to.press("Enter");
@@ -713,7 +727,7 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
     await step("Tragen Sie einen eindeutigen Betreff und den Text der Nachricht ein. Der Betreff erscheint beim Empfänger in der Nachrichtenliste. Der Text beschreibt das Anliegen so vollständig, dass keine Rückfrage nötig ist.",async()=>{
       await fill(page.getByLabel("Betreff"),"Sandsäcke für die Bachgasse");
       const editor=page.locator('[contenteditable="true"]').last();
-      await click(editor); await editor.pressSequentially("Bitte 200 Sandsäcke bis 15 Uhr zur Bachgasse liefern. Lageplan im Anhang.",{delay:25});
+      await click(editor); await editor.pressSequentially("Bitte 200 Sandsäcke bis 15 Uhr zur Bachgasse liefern. Lageplan im Anhang.",{delay:TYPE_DELAY_MS});
     });
     await step("Anhänge fügen Sie unter Anhänge hinzu: Vom PC wählt Dateien vom eigenen Rechner, Aus Dateiablage nimmt Dokumente aus der gemeinsamen Ablage. Erlaubt sind bis zu zehn Dateien mit zusammen fünfzehn Megabyte.",async()=>{
       const chooser=page.waitForEvent("filechooser");
@@ -805,7 +819,7 @@ test("15 – Durchgängige Stabsarbeit",async({browser},ti)=>{
     const auftrag="Sandsäcke und Tauchpumpe zur Bachgasse";
     await loginAs(api,"MS");
     await formStart(page);
-    await step("Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. Sie erfasst Infotyp, Absender, Kanal, Richtung Eingang und den Meldungstext und markiert unter Ergeht an den Leiter des Stabes sowie S2 und S4.",async()=>{
+    await step("Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. Sie wählt beim Typ Info und erfasst Absender, Kanal, die Richtung Eingang und den Meldungstext. Unter Ergeht an markiert sie den Leiter des Stabes sowie die betroffenen Sachgebiete S2 und S4.",async()=>{
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'),"FF Feldkirchen");
       await fill(page.locator('input[name="kanalNr"]'),"Funk");

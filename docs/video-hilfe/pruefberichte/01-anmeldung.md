@@ -1,11 +1,13 @@
 # Prüfbericht – Anmeldung und Navigation
 
 * Datei: `videos/01-anmeldung.mp4` (Untertitel `01-anmeldung.vtt`)
-* SHA256: `474336d05c1c52a8ac3e984ef1bc9de8f5ca78dbee67013d1fd0d00182f76f36`
-* Produktion: Commit `312ee80`, Lauf [48539230014](https://github.com/IVOBLA/EINFO/actions/runs/48539230014)
-* Laufzeit: 1:03 · Lautheit -16.1 LUFS · 102 Wörter/min · 18 Untertitelzeilen
-* Zuständigkeit: Jede Stabsfunktion (Beispiel S4 – Versorgung)
+* SHA256: `bd52f8c1107354d331e1a86f48eb595fa0d3d80393697fd1fc7aaef3389d5560`
+* Produktion: Commit `fe4c297`, Lauf [49023757004](https://github.com/IVOBLA/EINFO/actions/runs/49023757004)
+* Laufzeit: 1:04 · Lautheit -15.7 LUFS · 111 Wörter/min · 18 Untertitelzeilen
+* Zuständigkeit: Alle Stabsfunktionen (Bedienfunktion von ESAS)
+* Quelle der Zuständigkeit: nicht SKKM-geregelt: Anmeldung und Rollen sind eine ESAS-Funktion für alle Stabsfunktionen; SKKM/E-31 enthalten dazu keine Zuständigkeit.
 * Lernziel: Persönlich anmelden, die angezeigte Stabsfunktion prüfen und die Fachbereiche über die Navigation erreichen.
+* Vorschaubild: `01-anmeldung.jpg` bei 38.59 s
 
 ## Technische Prüfung (automatisch)
 
@@ -19,15 +21,15 @@
 ## Rollen und Animationen (Szenenprotokoll)
 
 * Angemeldete Rollen in Reihenfolge: S4 – Versorgung
-* Personenanimationen: S4 – Versorgung → Stabsmitarbeiter
+* Personenanimationen: Zuständig: alle Stabsfunktionen
 * Szenen: 6
 
 ## Fachliche Prüfung
 
-Persönliche Anmeldung als S4, Prüfung der angezeigten Stabsfunktion, Navigation und Hilfe-Button wie in ESAS. Rechte als konfigurierbar beschrieben, nicht mit Zuständigkeit gleichgesetzt. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Alle Stabsfunktionen (Bedienfunktion von ESAS)). Quelle: nicht SKKM-geregelt: Anmeldung und Rollen sind eine ESAS-Funktion für alle Stabsfunktionen; SKKM/E-31 enthalten dazu keine Zuständigkeit..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,37 Silben/s, größte Abweichung eines Satzes 4 %, Bildstreckung 1,00–1,00, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
-**Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)
+**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)

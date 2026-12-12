@@ -1,65 +1,77 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.205
+00:00:00.450 --> 00:00:05.516
+Mit Einsatzstellen und Abschnitten arbeiten S2 – Lage und S3 – Einsatz.
+
+00:00:05.866 --> 00:00:10.129
+S2 führt in der Einsatzstellenübersicht den Stand je Einsatzstelle und
+
+00:00:10.129 --> 00:00:10.920
+je Abschnitt.
+
+00:00:11.270 --> 00:00:15.446
+S3 plant die Durchführung und teilt die Kräfte den Abschnitten und
+
+00:00:15.446 --> 00:00:18.672
+Einsatzstellen zu; die Bezeichnungen müssen mit der
+
+00:00:18.672 --> 00:00:21.139
+Einsatzstellenübersicht übereinstimmen.
+
+00:00:21.489 --> 00:00:23.516
+Im Video bedient S2 das Board.
+
+00:00:24.650 --> 00:00:27.489
 In dieser Sequenz arbeitet S2 – Lage.
 
-00:00:03.555 --> 00:00:06.417
-Der Plus-Button öffnet die Eingabemaske.
+00:00:27.839 --> 00:00:30.468
+S3 gliedert den Einsatzraum in Abschnitte.
 
-00:00:06.767 --> 00:00:10.871
-Legen Sie zuerst einen Abschnitt als organisatorische Kachel an.
+00:00:30.818 --> 00:00:34.938
+In ESAS legen Sie einen Abschnitt über den Plus-Button als
 
-00:00:11.221 --> 00:00:15.997
+00:00:34.938 --> 00:00:36.856
+organisatorische Kachel an.
+
+00:00:37.206 --> 00:00:41.938
 Ein Abschnitt bündelt mehrere Einsatzstellen oder freie Bereiche unter
 
-00:00:15.997 --> 00:00:17.771
+00:00:41.938 --> 00:00:43.695
 einer gemeinsamen Führung.
 
-00:00:18.121 --> 00:00:21.746
-Er ist nicht mit einer einzelnen Einsatzstelle gleichzusetzen.
-
-00:00:22.096 --> 00:00:27.419
-Im SKKM erleichtert eine klare Führungsorganisation die Koordination der
-
-00:00:27.419 --> 00:00:28.898
-eingesetzten Kräfte.
-
-00:00:29.248 --> 00:00:33.591
-S3 plant die Gliederung für die Einsatzführung; S2 hält die
-
-00:00:33.591 --> 00:00:35.211
-Lageübersicht aktuell.
-
-00:00:35.561 --> 00:00:39.365
-Die tatsächlichen Bearbeitungsrechte sind konfigurierbar.
-
-00:00:40.067 --> 00:00:41.681
+00:00:44.850 --> 00:00:46.214
 Die Bezeichnung ist Pflicht.
 
-00:00:42.031 --> 00:00:44.292
+00:00:46.564 --> 00:00:48.900
 Eine Farbe erleichtert die Zuordnung.
 
-00:00:44.642 --> 00:00:47.834
+00:00:49.250 --> 00:00:52.287
 Mit Anlegen speichern Sie die neue Abschnittskachel.
 
-00:00:48.534 --> 00:00:52.870
-Freie Bereiche eignen sich zum Beispiel für einen Bereitstellungsraum.
+00:00:53.450 --> 00:00:57.740
+Freie Bereiche eignen sich zum Beispiel für einen Bereitstellungsraum
 
-00:00:53.220 --> 00:00:56.716
-Wählen Sie den Abschnitt, dem der Bereich zugeordnet werden soll.
+00:00:57.740 --> 00:00:59.170
+oder ein Materiallager.
 
-00:00:57.534 --> 00:01:00.235
+00:00:59.520 --> 00:01:02.715
+Wählen Sie den Abschnitt, dem der Bereich zugeordnet wird.
+
+00:01:03.850 --> 00:01:06.367
 Die Zuordnung wird beim Anlegen gespeichert.
 
-00:01:00.585 --> 00:01:03.142
-Die Kachel erscheint im Board in der Spalte Neu.
+00:01:06.717 --> 00:01:09.013
+Die Kachel erscheint in der Spalte Neu.
 
-00:01:03.801 --> 00:01:07.580
+00:01:09.363 --> 00:01:13.990
+S2 sieht die neue Gliederung sofort im Lagebild, S1 kann die Stärke je
+
+00:01:13.990 --> 00:01:15.114
+Abschnitt führen.
+
+00:01:16.250 --> 00:01:20.441
 Mit dem Pfeil weiter verschieben Sie die Kachel in die nächste Spalte.
 
-00:01:07.930 --> 00:01:11.529
+00:01:20.791 --> 00:01:24.397
 Die Statusänderung dokumentiert den Bearbeitungsfortschritt.
-
-00:01:12.201 --> 00:01:15.662
-Zur Kontrolle: Gliederung in der Lageübersicht abbilden.
 

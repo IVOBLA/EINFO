@@ -1,11 +1,13 @@
 # Prüfbericht – Dateiablage
 
 * Datei: `videos/13-dateiablage.mp4` (Untertitel `13-dateiablage.vtt`)
-* SHA256: `2bba02809a67e94dcb640cd29cea0989d6b8f860285f8f846737053fd5215653`
-* Produktion: Commit `312ee80`, Lauf [48539230014](https://github.com/IVOBLA/EINFO/actions/runs/48539230014)
-* Laufzeit: 1:22 · Lautheit -16.3 LUFS · 106 Wörter/min · 21 Untertitelzeilen
-* Zuständigkeit: Jede zuständige Stabsstelle (Beispiel S3 – Einsatz)
-* Lernziel: Dokumente im richtigen Ordner ablegen, finden und berechtigungsgerecht bearbeiten.
+* SHA256: `670887b1a023fda954401e5360d9195f8823abf02dd8725d1d77acea566dee40`
+* Produktion: Commit `fe4c297`, Lauf [49023757004](https://github.com/IVOBLA/EINFO/actions/runs/49023757004)
+* Laufzeit: 1:30 · Lautheit -15.5 LUFS · 116 Wörter/min · 26 Untertitelzeilen
+* Zuständigkeit: Alle Stabsstellen für ihre eigenen Unterlagen (Bedienfunktion von ESAS).
+* Quelle der Zuständigkeit: nicht SKKM-geregelt: Die Dateiablage ist eine ESAS-Funktion; E-31 regelt nur die Ablage der Geschäftsstücke nach Geschäftszahl (Abschn. 4.1.3, S. 13).
+* Lernziel: Ordner mit Rechten anlegen, Dateien hochladen und Dateibefehle nutzen.
+* Vorschaubild: `13-dateiablage.jpg` bei 68.03 s
 
 ## Technische Prüfung (automatisch)
 
@@ -19,15 +21,15 @@
 ## Rollen und Animationen (Szenenprotokoll)
 
 * Angemeldete Rollen in Reihenfolge: S3 – Einsatz
-* Personenanimationen: S3 – Einsatz → S6 – Kommunikation
-* Szenen: 5
+* Personenanimationen: Zuständig: alle Stabsfunktionen
+* Szenen: 8
 
 ## Fachliche Prüfung
 
-Ablage im richtigen Ordner, Befehlsleiste und Rechte; S3 legt ein eigenes Dokument ab. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Alle Stabsstellen für ihre eigenen Unterlagen (Bedienfunktion von ESAS).). Quelle: nicht SKKM-geregelt: Die Dateiablage ist eine ESAS-Funktion; E-31 regelt nur die Ablage der Geschäftsstücke nach Geschäftszahl (Abschn. 4.1.3, S. 13)..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,36 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,00, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
-**Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)
+**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)

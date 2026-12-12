@@ -1,77 +1,89 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.163
+00:00:00.450 --> 00:00:04.211
+Für Wetterinformationen ist S2 – Lage zuständig.
+
+00:00:04.561 --> 00:00:09.745
+Laut SKKM-Richtlinie ist die Wetterlage Teil der allgemeinen Lage, die
+
+00:00:09.745 --> 00:00:10.708
+S2 beurteilt.
+
+00:00:11.058 --> 00:00:15.204
+Pegelstände nennt die Richtlinie nicht ausdrücklich; sie fließen hier
+
+00:00:15.204 --> 00:00:16.526
+als Teil der Lage ein.
+
+00:00:17.650 --> 00:00:20.429
 In dieser Sequenz arbeitet S2 – Lage.
 
-00:00:03.513 --> 00:00:07.973
-Wetterwarnungen werden mit Anzahl und Farbe der höchsten Warnstufe
+00:00:20.779 --> 00:00:25.279
+S2 beschafft Wetter- und Pegelinformationen für das Lagebild.
 
-00:00:07.973 --> 00:00:08.649
-angezeigt.
+00:00:25.629 --> 00:00:29.893
+Wetterwarnungen zeigt ESAS im Kopfbereich mit Anzahl und Farbe der
 
-00:00:08.999 --> 00:00:12.886
-Das Beispiel ist eine simulierte Warnung und kein aktueller
+00:00:29.893 --> 00:00:31.315
+höchsten Warnstufe an.
 
-00:00:12.886 --> 00:00:13.809
-Wetterbericht.
+00:00:32.450 --> 00:00:34.055
+Klicken Sie auf die Warnung.
 
-00:00:14.159 --> 00:00:16.599
-Die Farbe dient der raschen Orientierung.
-
-00:00:16.949 --> 00:00:21.203
-Für die Beurteilung einer Einsatzstelle sind auch der betroffene Ort,
-
-00:00:21.203 --> 00:00:25.087
-die Gültigkeitsdauer und die konkrete Warnbeschreibung wichtig.
-
-00:00:25.437 --> 00:00:30.624
-Wetter und Pegeldaten sind Beiträge zur Lagefeststellung nach SKKM.
-
-00:00:30.974 --> 00:00:35.570
-Die Einsatzleitung beurteilt daraus gemeinsam mit weiteren Informationen
-
-00:00:35.570 --> 00:00:36.655
-die Auswirkungen.
-
-00:00:37.333 --> 00:00:38.614
-Klicken Sie auf Wetter.
-
-00:00:38.964 --> 00:00:43.881
+00:00:34.405 --> 00:00:38.646
 Lesen Sie Warnstufe, Gültigkeit, betroffene Gemeinde, Text und
 
-00:00:43.881 --> 00:00:44.911
+00:00:38.646 --> 00:00:39.535
 Empfehlungen.
 
-00:00:45.261 --> 00:00:47.799
+00:00:39.885 --> 00:00:42.656
 Das Öffnen markiert die Warnung als gesehen.
 
-00:00:48.467 --> 00:00:52.090
-Pegel in der Lagekarte zeigen Abfluss oder Wasserstand.
+00:00:43.783 --> 00:00:48.458
+In der Lagekarte blenden Sie im ESAS-Bedienfeld Wetterwarnungen,
 
-00:00:52.440 --> 00:00:56.131
-Trendpfeile geben steigend, fallend oder gleichbleibend an.
+00:00:48.458 --> 00:00:50.503
+Messstationen und Pegel ein.
 
-00:00:56.481 --> 00:01:01.755
+00:00:50.853 --> 00:00:53.991
+Gewarnte Gemeinden sind nach Warnstufe eingefärbt.
+
+00:00:55.117 --> 00:00:58.945
+Die Pegelsymbole zeigen Wasserstand oder Abfluss mit Trendpfeil:
+
+00:00:58.945 --> 00:01:01.218
+steigend, fallend oder gleichbleibend.
+
+00:01:01.568 --> 00:01:06.360
 Prüfen Sie Messzeit, Hochwasserstufe und Entwicklung; ein alter Messwert
 
-00:01:01.755 --> 00:01:03.513
+00:01:06.360 --> 00:01:07.957
 ist keine aktuelle Lage.
 
-00:01:04.200 --> 00:01:07.307
-In dieser Sequenz arbeitet der Leiter des Stabes.
+00:01:09.117 --> 00:01:11.802
+In dieser Sequenz arbeitet S3 – Einsatz.
 
-00:01:07.657 --> 00:01:11.852
-Im Einsatztagebuch können berechtigte Rollen Wetter- und Pegellage
+00:01:12.152 --> 00:01:16.379
+Dokumentiert wird die Wetter- und Pegellage im Einsatztagebuch.
 
-00:01:11.852 --> 00:01:12.551
-übernehmen.
+00:01:16.729 --> 00:01:18.779
+Das Einsatztagebuch führt S3.
 
-00:01:12.901 --> 00:01:17.033
-Beurteilen Sie die Daten und halten Sie Entscheidungen und Maßnahmen
+00:01:19.129 --> 00:01:22.075
+Er öffnet unter Protokolle das ETB.
 
-00:01:17.033 --> 00:01:17.337
-fest.
+00:01:23.184 --> 00:01:28.312
+Mit Aktuelle Wetter- und Pegeldaten laden übernimmt S3 Messwerte direkt.
 
-00:01:18.000 --> 00:01:21.408
-Zur Kontrolle: Auswirkungen fachlich beurteilen.
+00:01:28.662 --> 00:01:33.116
+Eine eigene Beurteilung schreibt er als neuen Eintrag: Richtung intern,
+
+00:01:33.116 --> 00:01:35.311
+die Information und die Begründung.
+
+00:01:36.451 --> 00:01:40.829
+ETB-Eintrag speichern hält die Beurteilung mit Zeit und Verfasser fest.
+
+00:01:41.179 --> 00:01:44.530
+Der Eintrag erscheint unter Vorhandene Einträge.
 
