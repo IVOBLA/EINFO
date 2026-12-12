@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createConfiguredModelAdapter} from '../modelAdapter.mjs';
-function fixture({digest='sha1',prepare}={}){
+function fixture({digest='sha1',prepare,applySimulationProbe}={}){
   const events=[];
   const makeClient=(server,name,hash)=>({
     inventory:async()=>({version:'test',models:[{name,digest:hash,quantization:'Q4'}]}),
@@ -10,7 +10,7 @@ function fixture({digest='sha1',prepare}={}){
   });
   const a=makeClient('a','model',digest),b=makeClient('b','second','sha2');
   const adapter=createConfiguredModelAdapter({resolveServer:async id=>({a,b})[id],
-    prepareCase:prepare??(async()=>({messages:[{role:'system',content:'ESAS-Test'}],options:{temperature:.02},profileId:'baseline',promptVersion:'p1'}))});
+    applySimulationProbe,prepareCase:prepare??(async()=>({messages:[{role:'system',content:'ESAS-Test'}],options:{temperature:.02},profileId:'baseline',promptVersion:'p1'}))});
   const lease={assertExclusive:async()=>{}};
   const item={fixture:{id:'operations-1',task:'operations',version:'v1'},model:{name:'model',digest:'sha1',serverId:'a'},repetition:0};
   return {events,adapter,lease,item,a,b};
@@ -60,5 +60,35 @@ test('simulation uses the production structured contract and rejects any lost le
   assert.equal(body.format.additionalProperties,false);
   assert.equal(r.evaluation.finalSchemaValid,false);
   await assert.rejects(f.adapter.cleanup({lease:{assertExclusive:async()=>{throw Error('lease lost');}}}),/lease lost/);
+  assert.deepEqual(f.events,[]);
+});
+
+const preparedCase=async()=>({messages:[{role:"system",content:"ESAS"}],options:{},profileId:"p",promptVersion:"p1",applicationContext:{scope:{id:"scope",generation:null},context:{stepId:"step"}}});
+test("only complete validated responses reach the rollback-only Core probe",async()=>{
+  let calls=0;
+  const f=fixture({prepare:preparedCase,applySimulationProbe:async args=>{
+    calls++;assert.equal(args.phase,"operations");assert.equal(args.scope.id,"scope");
+    return {applicationVerified:true,rollbackVerified:true,applied:{board:{appliedCount:0},protokoll:{appliedCount:0}}};
+  }});
+  const result=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(result.evaluation.applicationVerified,true);
+  assert.equal(result.evaluation.rollbackVerified,true);
+  f.a.generate=async()=>({raw:"{}",done:true});
+  assert.equal((await f.adapter.execute(f.item,{lease:f.lease})).evaluation.applicationVerified,false);
+  assert.equal(calls,1);
+});
+test("known application rejection is recorded but unconfirmed rollback aborts",async()=>{
+  const domainError=Object.assign(Error("stale"),{status:409});
+  let error=domainError;
+  const f=fixture({prepare:preparedCase,applySimulationProbe:async()=>{throw error;}});
+  const r=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(r.evaluation.applicationVerified,false);
+  assert.equal(r.evaluation.applicationError,"stale");
+  error=Object.assign(Error("unknown rollback"),{code:"EINFO_ROLLBACK_UNCONFIRMED",status:503});
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"EINFO_ROLLBACK_UNCONFIRMED"});
+});
+test("no application proof can be acquired without the authoritative scope",async()=>{
+  const f=fixture({applySimulationProbe:async()=>assert.fail("unexpected probe")});
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/Anwendungskontext/);
   assert.deepEqual(f.events,[]);
 });

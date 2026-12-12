@@ -12,7 +12,7 @@ const requiredText=(value,label)=>{
 };
 const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b.digest;
 
-export function createConfiguredModelAdapter({resolveServer,prepareCase}){
+export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe}){
   if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
   let loaded=null;
   const clients=new Map();
@@ -55,7 +55,14 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase}){
       }
       const profileId=profileFingerprint(fixture.task,prepared.options,prepared.think);
       let format=prepared.format;
-      if(fixture.task==="start"||fixture.task==="operations")format=simulationSchema(fixture.context?.phase??(fixture.task==="start"?"start":"operations"));
+      const simulation=fixture.task==="start"||fixture.task==="operations";
+      const phase=simulation?(fixture.context?.phase??(fixture.task==="start"?"start":"operations")):null;
+      if(simulation)format=simulationSchema(phase);
+      // A production application probe has its own authoritative scope and
+      // revision context. A generic model call may still measure schema only,
+      // but never reports confirmed application without the actual probe.
+      if(simulation&&phase!=="experimental"&&applySimulationProbe&&(!prepared.applicationContext?.scope||!prepared.applicationContext?.context))
+        throw Error("Core-Anwendungskontext für Simulationsprüfung fehlt");
       const client=clients.get(model.serverId)??await resolveServer(model.serverId);
       if(!client||!["inventory","generate","unload"].every(key=>typeof client[key]==="function"))throw Error("Konfigurierter Ollama-Server nicht verfügbar");
       clients.set(model.serverId,client);
@@ -69,10 +76,31 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase}){
       const response=await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal});
       const after=await verify(target,signal,lease);
       if(after.version!==identity.version)throw Error("Ollama-Version während Test geändert");
+      const evaluation=evaluateCase(fixture,response);
+      if(simulation&&phase!=="experimental"&&typeof applySimulationProbe==="function"&&evaluation.finalSchemaValid===true){
+        signal?.throwIfAborted();
+        await lease.assertExclusive();
+        try{
+          const proof=await applySimulationProbe({...prepared.applicationContext,phase,raw:response.raw,lease});
+          if(proof?.applicationVerified!==true||proof?.rollbackVerified!==true)
+            throw Error("Core-Anwendung oder Rollback nicht bestätigt");
+          evaluation.applicationVerified=true;
+          evaluation.rollbackVerified=true;
+          evaluation.rolesValid=true;
+          evaluation.appliedCounts={board:proof.applied?.board?.appliedCount??null,protocol:proof.applied?.protokoll?.appliedCount??null};
+        }catch(error){
+          // A known domain conflict rejected transactionally is a per-case
+          // failure; any uncertain persistence or transport failure aborts.
+          if(error?.code==="EINFO_ROLLBACK_UNCONFIRMED"||![400,409].includes(error?.status))throw error;
+          await lease.assertExclusive();
+          evaluation.applicationError=String(error.message);
+          evaluation.applicationRejected=true;
+        }
+      }
       return {...response,caseId:fixture.id,task:fixture.task,modelName:model.name,modelDigest:model.digest,serverId:model.serverId,
         profileId,profileLabel,catalogVersion:fixture.version,promptVersion,ollamaVersion:identity.version,
         quantization:identity.model.quantization??null,repetition:item.repetition??0,
-        evaluation:evaluateCase(fixture,response)};
+        evaluation};
     },
     async cleanup({lease}){
       // Never reuse an already aborted generation signal for cleanup.
