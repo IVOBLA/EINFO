@@ -266,11 +266,22 @@ test("Export: Verknüpfungs-ID abschaltbar, ESAS-Momentaufnahme ohne Doppelobjek
     // Karte nach dem Export unverändert, Verknüpfungen wieder vorhanden
     await expect.poll(() => page.evaluate(() => window.zeichnungen.getLayers().length)).toBe(layersBefore);
     expect(await page.evaluate(() => window.zeichnungen.getLayers().filter((l) => l.options.esasLink).length)).toBe(linkedTitles.length);
-    // Mit ausdrücklicher Auswahl werden Verantwortliche als Objektinformation exportiert
+    // Mit ausdrücklicher Auswahl werden Verantwortliche als Objektinformation exportiert –
+    // auch an verknüpften Flächen, wenn die Verknüpfungs-ID abgeschaltet ist (Codex #1012).
+    const linkedCard = (await boardCards(s2.api)).find((c) => c.mapLink);
+    const resp = await s2.api.patch(`/api/cards/${linkedCard.id}`, await cardOptions(s2.api, linkedCard.id,
+      { responsible: { name: "Abschnittsleiterin Test", channel: { type: "phone", value: "0664 999" } } }));
+    expect(resp.ok(), await resp.text()).toBeTruthy();
+    await expect.poll(() => page.evaluate(() => window.__esasLinkState().busy)).toBe(false);
     await panel.getByLabel("Verantwortliche/Kontakte").check();
+    await page.waitForTimeout(1500);
     data = await nativeExport(page, testInfo.outputPath("snapshot-mit-kontakten.json"));
-    const withContact = data.features.flatMap((l) => l.features).find((f) => String(f.properties.infoData?.label).includes(title));
+    const all = data.features.flatMap((l) => l.features);
+    const withContact = all.find((f) => String(f.properties.infoData?.label).includes(title));
     expect(withContact.properties.popup?.content).toContain("Florian Test 1");
+    const linkedPolygon = all.find((f) => f.properties.type === "polygon" && f.properties.infoData?.label === linkedCard.content);
+    expect(linkedPolygon?.properties?.popup?.content).toContain("0664 999");
+    expect(JSON.stringify(data)).not.toContain("esasLink");
     await set(true);
   } finally {
     await admin.close();
@@ -379,6 +390,14 @@ test("Umbenennung in ESAS während laufender Bearbeitung: Fläche bleibt sichtba
     expect((await polygons(page)).filter((p) => p.lid === lid)).toHaveLength(1);
     await page.evaluate(() => window.map.pm.disableGlobalEditMode());
     await expect.poll(async () => (await polygons(page)).filter((p) => p.lid === lid).map((p) => p.label), { timeout: 20000 }).toEqual([title]);
+
+    // Nur der Stil wird in einer anderen Karte geändert → diese Karte übernimmt ihn (Codex #1012)
+    const current = (await (await s2.api.get("/api/lagekarte/links")).json()).links.find((l) => l.lid === lid);
+    const restyled = await s2.api.patch(`/api/lagekarte/links/${lid}`, await operationalOptions(s2.api,
+      { mapRevision: current.mapRevision, geometry: current.geometry, style: { ...current.style, color: "#1565c0", fillColor: "#1565c0" } }));
+    expect(restyled.ok(), await restyled.text()).toBeTruthy();
+    await expect.poll(() => page.evaluate((id) => window.zeichnungen.getLayers().find((l) => l.options.esasLink?.lid === id)?.options.color, lid), { timeout: 40000 })
+      .toBe("#1565c0");
   } finally {
     await s2.close();
   }

@@ -79,6 +79,12 @@
     if (g.type === "MultiPolygon") return JSON.stringify({ type: "MultiPolygon", coordinates: g.coordinates.map(function (p) { return p.map(ring); }) });
     return JSON.stringify(g);
   }
+  // Weicht der Stil der Fläche vom bestätigten ESAS-Stand ab (z. B. Farbe in einer anderen Karte geändert)?
+  function styleDiffers(layer, style) {
+    if (!style || shapeOf(layer) !== "area") return false;
+    var cur = styleOf(layer);
+    return Object.keys(style).some(function (k) { return String(cur[k]).toLowerCase() !== String(style[k]).toLowerCase(); });
+  }
   function styleOf(layer) {
     var o = layer.options || {}, s = {};
     ["color", "fillColor", "weight", "opacity", "fillOpacity", "dashArray"].forEach(function (k) { if (o[k] !== undefined && o[k] !== null && o[k] !== "") s[k] = o[k]; });
@@ -317,7 +323,7 @@
       var known = st.known.get(lid);
       var pending = st.pending[lid];
       if (pending) return; // eigene Änderung wird zuerst gesendet (Konfliktprüfung dort)
-      var geomDiffers = normGeom(geometryOf(layer)) !== normGeom(link.geometry);
+      var geomDiffers = normGeom(geometryOf(layer)) !== normGeom(link.geometry) || styleDiffers(layer, link.style);
       var titleChanged = !known || known.title !== link.title;
       var labelStale = titleChanged && labelOf(layer) !== link.title && shapeOf(layer) === "area";
       if ((geomDiffers && shapeOf(layer) === "area") || labelStale) {
@@ -657,14 +663,6 @@
   // Vor dem Original-Export (synchron im selben Klick) vorbereiten, danach sofort zurücksetzen.
   function prepareExport() {
     var undo = [];
-    if (!st.linkMetadata) {
-      allLayers().forEach(function (l) {
-        if (!lidOf(l)) return;
-        var keep = l.options.esasLink;
-        delete l.options.esasLink;
-        undo.push(function () { l.options.esasLink = keep; });
-      });
-    }
     var s = snapshotSettings(), data = st.snapshotData, group = window.zeichnungen;
     if (s.on && data && group && window.L) {
       var linkedCards = {};
@@ -702,6 +700,15 @@
       }
       temp.forEach(function (c) { c.addTo(group); });
       undo.push(function () { temp.forEach(function (c) { try { group.removeLayer(c); } catch (e) {} }); });
+    }
+    // Zuletzt: Verknüpfungs-ID gemäß Admin-Einstellung weglassen (erst nach dem Zuordnen der Exportinformationen).
+    if (!st.linkMetadata) {
+      allLayers().forEach(function (l) {
+        if (!lidOf(l)) return;
+        var keep = l.options.esasLink;
+        delete l.options.esasLink;
+        undo.push(function () { l.options.esasLink = keep; });
+      });
     }
     if (undo.length) setTimeout(function () { undo.forEach(function (f) { try { f(); } catch (e) {} }); }, 0);
   }
