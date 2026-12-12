@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createOllamaAdapter} from '../ollama.mjs';
-import {candidateProfiles} from '../profiles.mjs';
+import {candidateProfiles,profileFingerprint} from '../profiles.mjs';
 test('Ollama measures returned counters and reports unsupported resources as null',async()=>{
   let body;
   const adapter=createOllamaAdapter({baseUrl:'http://localhost:11434',fetchImpl:async(_,opts)=>{
@@ -18,4 +18,24 @@ test('parameter sweep varies only one dimension without changing baseline',()=>{
   assert.equal(profiles[0].options.temperature,.02);
   assert.ok(profiles.slice(1).every(p=>Object.keys(base).filter(k=>base[k]!==p.options[k]).length===1));
   assert.deepEqual(base,{temperature:.02,num_ctx:12288,top_p:.92});
+});
+
+test('stable profile fingerprints include actual parameters, task and thinking',()=>{
+  const base={temperature:.02,num_ctx:12288,top_p:.92};
+  assert.equal(profileFingerprint('operations',base,false),profileFingerprint('operations',{top_p:.92,num_ctx:12288,temperature:.02},false));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('operations',{...base,temperature:.1},false));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('operations',base,true));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('chat',base,false));
+});
+test('explicit hardware and sampling variants are one-factor and bounded',()=>{
+  const baseline={temperature:.02,num_ctx:12288,num_gpu:-1,num_predict:4000,top_p:.92,top_k:50,repeat_penalty:1.15};
+  const profiles=candidateProfiles('operations',baseline,{baselineThink:false,temperature:[],contexts:[],gpuLayers:[-1,10],maxTokens:[2000],topP:[.8],topK:[30],repeatPenalty:[1.1],thinking:[false,true]});
+  assert.equal(profiles.length,7);
+  for(const profile of profiles.slice(1)){
+    const changes=Object.keys(baseline).filter(k=>baseline[k]!==profile.options[k]).length+Number(profile.think!==false);
+    assert.equal(changes,1);
+  }
+  assert.equal(new Set(profiles.map(profile=>profile.id)).size,profiles.length);
+  assert.throws(()=>candidateProfiles('operations',baseline,{gpuLayers:[-2]}),/Ungültige/);
+  assert.throws(()=>candidateProfiles('operations',baseline,{topP:[2]}),/Ungültige/);
 });

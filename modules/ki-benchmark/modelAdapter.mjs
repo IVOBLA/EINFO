@@ -2,6 +2,7 @@
 // server resolver and a production-path fixture preparer. No generic prompt
 // fallback, model download, or production setting mutation is permitted.
 import {evaluateCase} from "./evaluate.mjs";
+import {profileFingerprint} from "./profiles.mjs";
 import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
 
 const requiredText=(value,label)=>{
@@ -43,11 +44,12 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase}){
         throw Error("Scan benötigt eine freigegebene Bildreferenz");
       const prepared=await prepareCase({fixture,model,lease,signal});
       const promptVersion=requiredText(prepared?.promptVersion,"Promptversion");
-      const profileId=requiredText(prepared?.profileId,"Parameterprofil");
+      const profileLabel=requiredText(prepared?.profileId,"Parameterprofil");
       if(!Array.isArray(prepared.messages)||!prepared.messages.length||!prepared.options||typeof prepared.options!=="object"||Array.isArray(prepared.options))
         throw Error("Produktiver Testinput oder Modellparameter fehlen");
       if(fixture.task==="scan"&&!prepared.messages.some(message=>Array.isArray(message.images)&&message.images.length))
         throw Error("Scan-Bild fehlt im Testinput");
+      const profileId=profileFingerprint(fixture.task,prepared.options,prepared.think);
       let format=prepared.format;
       if(fixture.task==="start"||fixture.task==="operations")format=simulationSchema(fixture.context?.phase??(fixture.task==="start"?"start":"operations"));
       const client=clients.get(model.serverId)??await resolveServer(model.serverId);
@@ -64,7 +66,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase}){
       const after=await verify(target,signal,lease);
       if(after.version!==identity.version)throw Error("Ollama-Version während Test geändert");
       return {...response,caseId:fixture.id,task:fixture.task,modelName:model.name,modelDigest:model.digest,serverId:model.serverId,
-        profileId,catalogVersion:fixture.version,promptVersion,ollamaVersion:identity.version,
+        profileId,profileLabel,catalogVersion:fixture.version,promptVersion,ollamaVersion:identity.version,
         quantization:identity.model.quantization??null,repetition:item.repetition??0,
         evaluation:evaluateCase(fixture,response)};
     },

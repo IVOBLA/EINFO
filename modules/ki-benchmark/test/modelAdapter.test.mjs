@@ -19,7 +19,7 @@ test('checks selected digest and produces comparable evaluation identity',async(
   const f=fixture();
   const result=await f.adapter.execute(f.item,{lease:f.lease});
   assert.equal(result.modelDigest,'sha1');assert.equal(result.catalogVersion,'v1');
-  assert.equal(result.profileId,'baseline');assert.equal(result.promptVersion,'p1');
+  assert.match(result.profileId,/^[0-9a-f]{64}$/);assert.equal(result.profileLabel,'baseline');assert.equal(result.promptVersion,'p1');
   assert.equal(result.ollamaVersion,'test');assert.equal(result.quantization,'Q4');
   assert.equal(result.evaluation.finalSchemaValid,true);
   await f.adapter.cleanup({lease:f.lease});
