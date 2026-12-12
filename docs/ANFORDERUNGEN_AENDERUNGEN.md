@@ -497,3 +497,11 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - Reine Gebietswechsel im Chat übernehmen die letzte Objektkategorie. Eindeutige abgekürzte Gemeindenamen werden aufgelöst, exakte Namen haben Vorrang.
 
 - Strukturierte GEO-Abfragen werden direkt aus dem aktuellen PostGIS-Ergebnis beantwortet, ohne generative Nachbearbeitung. Fehler und nicht verifizierte Ergebnisse dürfen nicht in freie Antworten übergehen; Folgefragen nach weiteren Treffern übernehmen die letzte Abfragekategorie.
+
+### 12.12.2026 – Hilfevideos: SKKM-Zuständigkeit, Tempo, Demomodus-Gliederung
+
+* Anforderung: Themenvideos nennen am Anfang die laut SKKM-Richtlinie bzw. ÖBFV-Behelf E-31 zuständige(n) Stelle(n), mit Quelle im Katalog; 02–04 zeigen alle beteiligten Stabsstellen.
+* Anforderung: gleichmäßiges Tempo – Bild höchstens ±10 % gestreckt, Sprechrate je Satz höchstens ±10 % vom Videomittel, keine Stille ≥ 2,5 s; automatische Prüfung in den Video-Workflows.
+* Anforderung: Auswahlfenster im Demomodus mit drei Meldeweg-Reihen („mit Computer“, „ohne Computer“, „Direkte Kommunikation durch Stabsstelle“), danach Einführung; Vorschaubild aus der ersten Bedienszene.
+* Verifikation „Eingang durch Stabsstelle“: Formular, Aufgabe, Scan, Spracheingabe und KI-Aktion setzen den Vermerk serverseitig; mehrere Rollen: erste Stabsstelle der Anmeldung, bei Beteiligung von MS/LtStb/EL kein Vermerk; Ausdruck zeigt den Vermerk statt der Unterschriftslinie (Test `server/test/staffIncomingPaths.test.mjs`).
+

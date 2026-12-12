@@ -960,6 +960,8 @@ import {createDemoVideoRoutes} from "./routes/demoVideoRoutes.mjs";
 app.use("/api",createDemoVideoRoutes({
   requireAuth:User_requireAuth,
   videoDir:process.env.EINFO_VIDEO_DIR||path.join(__dirname,"..","docs","video-hilfe","videos"),
+  // Gruppen, Überschriften und Kartentitel des Auswahlfensters (Feld "gruppe" je Video).
+  catalogPath:process.env.EINFO_VIDEO_CATALOG||path.join(__dirname,"..","docs","video-hilfe","katalog.json"),
 }));
 import {applyGlobalModelOverride, applyTaskUpdates, applyLlmServers, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
 import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";

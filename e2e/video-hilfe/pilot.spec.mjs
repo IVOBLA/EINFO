@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { asRole, operationalOptions, cardOptions, listAufgaben, aufgabenKarte } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
 import { BASE_URL, expectInOverview, listProtocols } from "../support/helpers.mjs";
-import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, wait, stepHold, captionCues } from "./pacing.mjs";
+import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, TYPE_DELAY_MS, wait, stepHold, captionCues, estimatedSpeechMs } from "./pacing.mjs";
 
 // Start the fictitious workspace before recording (no administrator or lifecycle setup
 // in the footage). This uses the same regular lifecycle entry point as functional acceptance.
@@ -103,7 +103,9 @@ async function record(browser, testInfo, id, action) {
       await fn();
     }
     const actionEnd = performance.now() - started;
-    await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
+    // Haltezeit nach der Dauer der fertigen Piper-Stimme (nicht der espeak-Arbeitskopie):
+    // sonst stehen Bild und Ton im Film unterschiedlich lang (Auftrag 2.2).
+    await wait(stepHold(estimatedSpeechMs(text), performance.now() - started - start, hold));
     const endRole = recordedRole(api);
     cues.push({ captureStart, actionEnd, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole, roleEvents:roleEvents.filter(e=>e.ms>=eventStart) });
   };
@@ -704,7 +706,7 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
     });
     await step("Im Feld An tippen Sie den Namen des Empfängers. ESAS schlägt passende Kontakte vor; mit Enter übernehmen Sie den Vorschlag. Die allgemeinen Kontakte pflegt S6.",async()=>{
       const to=page.getByPlaceholder(/Name oder Adresse tippen/);
-      await click(to); await to.pressSequentially("Bauhof",{delay:90});
+      await click(to); await to.pressSequentially("Bauhof",{delay:TYPE_DELAY_MS});
       // Nur der Kontaktvorschlag („Name <Adresse>“), nicht die Nachricht des Bauhofs in der Liste.
       await expect(page.getByRole("button",{name:/Bauhof Feldkirchen <bauhof@/})).toBeVisible();
       await wait(700); await to.press("Enter");
@@ -713,7 +715,7 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
     await step("Tragen Sie einen eindeutigen Betreff und den Text der Nachricht ein. Der Betreff erscheint beim Empfänger in der Nachrichtenliste. Der Text beschreibt das Anliegen so vollständig, dass keine Rückfrage nötig ist.",async()=>{
       await fill(page.getByLabel("Betreff"),"Sandsäcke für die Bachgasse");
       const editor=page.locator('[contenteditable="true"]').last();
-      await click(editor); await editor.pressSequentially("Bitte 200 Sandsäcke bis 15 Uhr zur Bachgasse liefern. Lageplan im Anhang.",{delay:25});
+      await click(editor); await editor.pressSequentially("Bitte 200 Sandsäcke bis 15 Uhr zur Bachgasse liefern. Lageplan im Anhang.",{delay:TYPE_DELAY_MS});
     });
     await step("Anhänge fügen Sie unter Anhänge hinzu: Vom PC wählt Dateien vom eigenen Rechner, Aus Dateiablage nimmt Dokumente aus der gemeinsamen Ablage. Erlaubt sind bis zu zehn Dateien mit zusammen fünfzehn Megabyte.",async()=>{
       const chooser=page.waitForEvent("filechooser");

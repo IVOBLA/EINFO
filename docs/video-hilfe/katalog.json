@@ -1,138 +1,271 @@
 {
-  "themen": [
-    {
-      "datei": "01-anmeldung",
-      "titel": "Anmeldung und Navigation",
-      "zustaendig": "Jede Stabsfunktion (Beispiel S4 – Versorgung)",
-      "lernziel": "Persönlich anmelden, die angezeigte Stabsfunktion prüfen und die Fachbereiche über die Navigation erreichen."
-    },
-    {
-      "datei": "02-einsatzstellen",
-      "titel": "Einsatzstellenübersicht",
-      "zustaendig": "Laut SKKM: S3 – Einsatz (Einsatzstellen), S1 – Personal (Stärkenübersicht), S2 – Lage (Lagebild); Bedienung standardmäßig S2",
-      "lernziel": "Spalten, Zähler, Ansichten und Suche der Einsatzstellenübersicht lesen und die SKKM-Zuständigkeiten von S1, S2 und S3 kennen."
-    },
-    {
-      "datei": "03-abschnitte",
-      "titel": "Einsatzstellen und Abschnitte",
-      "zustaendig": "Laut SKKM: S3 – Einsatz (Gliederung), S2 – Lage (Lagebild), S1 – Personal (Stärke je Abschnitt); Bedienung standardmäßig S2",
-      "lernziel": "Abschnitte und freie Bereiche als Führungsgliederung anlegen, zuordnen und im Status fortschreiben."
-    },
-    {
-      "datei": "04-kraefte",
-      "titel": "Fahrzeuge und Mannschaft",
-      "zustaendig": "Laut SKKM: S1 – Personal (Stärkenübersicht), S3 – Einsatz (Disposition), S2 – Lage (Lagebild); Bedienung standardmäßig S2",
-      "lernziel": "Kräftezuordnung und Mannschaftsstärke lesen und korrigieren, ohne Fahrzeuge doppelt zu zählen."
-    },
-    {
-      "datei": "05-meldestelle",
-      "titel": "Meldestelle – eingehende Meldung",
-      "zustaendig": "Meldestelle; Kontrolle durch den Leiter des Stabes",
-      "lernziel": "Eine eingehende Meldung vollständig erfassen, den Leiter des Stabes unter Ergeht an markieren und speichern."
-    },
-    {
-      "datei": "06-scan",
-      "titel": "Meldezettel scannen",
-      "zustaendig": "Meldestelle",
-      "lernziel": "Meldezettel mit Passmarken am Scanner oder per Upload einlesen, Leerformular und Ergänzung unterscheiden, Vorschläge gegen das Original prüfen und speichern."
-    },
-    {
-      "datei": "07-sprache",
-      "titel": "Spracheingabe",
-      "zustaendig": "Erfassende Stabsstelle (Beispiel Meldestelle)",
-      "lernziel": "Diktat und Transkription verwenden und den erkannten Text fachlich kontrollieren."
-    },
-    {
-      "datei": "08-aufgaben",
-      "titel": "Aufgabenübersicht",
-      "zustaendig": "Beauftragtes Sachgebiet (Beispiel S4); Auftrag durch Leiter des Stabes bzw. S3, Kontrolle durch S3",
-      "lernziel": "Aufträge anlegen, Status fortschreiben, abschließen und eine Rückmeldung vorbereiten."
-    },
-    {
-      "datei": "09-lagekarte",
-      "titel": "Einsatzposition und Lagekarte",
-      "zustaendig": "S2 – Lage",
-      "lernziel": "Position einer Einsatzstelle in der Einsatzkachel prüfen und das Lagebild in der Lagekarte mit den ESAS-Ebenen führen."
-    },
-    {
-      "datei": "10-wetter-pegel",
-      "titel": "Wetterinformationen und Pegel",
-      "zustaendig": "S2 – Lage (Beschaffung, Beurteilung); S3 – Einsatz (Einsatztagebuch)",
-      "lernziel": "Warnungen und Pegel in Kopfbereich und Lagekarte lesen und die Beurteilung durch S3 im ETB dokumentieren."
-    },
-    {
-      "datei": "11-protokolle",
-      "titel": "Geschäftsbuch und Einsatztagebuch",
-      "zustaendig": "Meldestelle (Geschäftsbuch), S3 – Einsatz (Einsatztagebuch)",
-      "lernziel": "Geschäftsbuch und ETB unterscheiden und als S3 einen ETB-Eintrag mit Begründung anlegen."
-    },
-    {
-      "datei": "12-postfach",
-      "titel": "E-Mail-Postfach",
-      "zustaendig": "Jede Stabsstelle für ihr eigenes Postfach (Beispiel S4); S6 – Kommunikation für die Richtigkeit der Kontakte",
-      "lernziel": "Nachrichten lesen, eine E-Mail mit Kontaktvorschlag und Anhang erstellen und senden."
-    },
-    {
-      "datei": "13-dateiablage",
-      "titel": "Dateiablage",
-      "zustaendig": "Jede Stabsstelle für ihre eigenen Ordner und Dokumente (Beispiel S3)",
-      "lernziel": "Ordner mit Rechten anlegen, Dateien hochladen und Dateibefehle nutzen."
-    },
-    {
-      "datei": "14-kontakte",
-      "titel": "Kontakte",
-      "zustaendig": "S6 – Kommunikation (allgemeine Kontakte)",
-      "lernziel": "Kontakte suchen und filtern sowie als S6 neue Kontakte sorgfältig anlegen."
-    },
-    {
-      "datei": "15-stabsuebung",
-      "titel": "Durchgängige Stabsarbeit",
-      "zustaendig": "Meldestelle, Leiter des Stabes, S2, S3, S4 im Führungsverfahren",
-      "lernziel": "Den Weg einer Meldung von der Erfassung über Bestätigung, Auftrag, Verteilung der Ausdrucke, Lagebild und Aufgabenübersicht bis zum ETB-Eintrag durch S3 nachvollziehen."
-    }
-  ],
-  "meldewege": [
-    {
-      "datei": "Meldestelle-Eingang-LtStb-ohne-computer",
-      "titel": "Meldestelle – Eingang Papier",
-      "zustaendig": "Meldestelle; Kontrolle und Abzeichnung durch den Leiter des Stabes am Ausdruck",
-      "lernziel": "Eingang erfassen, einmal drucken, dem Leiter vorlegen, seine Änderungen vom Ausdruck in ESAS einpflegen, erledigen und die Ausdrucke austeilen."
-    },
-    {
-      "datei": "Meldestelle-Eingang-LtStb-mit-computer",
-      "titel": "Meldestelle – Eingang digital",
-      "zustaendig": "Meldestelle; Kontrolle, Ergänzung und Bestätigung durch den Leiter des Stabes in ESAS",
-      "lernziel": "Eingang erfassen, die Bearbeitung durch den Leiter in seiner Übersicht verfolgen, Kennzeichnungen (gelb, Stern) erkennen, erledigen und austeilen."
-    },
-    {
-      "datei": "Stabsstelle-Ausgang-LtStb-ohne-computer",
-      "titel": "Stabsstelle – Ausgang Papier",
-      "zustaendig": "S2 erstellt; Leiter des Stabes kontrolliert am Ausdruck; Meldestelle vervollständigt und übermittelt",
-      "lernziel": "Ausgang ohne Kanal erfassen, am Ausdruck abzeichnen lassen, an die Meldestelle übergeben; Meldestelle vervollständigt, übermittelt, erledigt und teilt aus."
-    },
-    {
-      "datei": "Stabsstelle-Ausgang-LtStb-mit-computer",
-      "titel": "Stabsstelle – Ausgang digital",
-      "zustaendig": "S2 erstellt; Leiter des Stabes ergänzt das Sachgebiet und bestätigt in ESAS",
-      "lernziel": "Ausgang ohne Kanal und Sachgebiet erfassen und die Ergänzung und digitale Bestätigung durch den Leiter nachvollziehen. Telefonate und direkte Abklärungen (z. B. Funk) mit Stellen außerhalb des Stabes erfasst die Stabsstelle selbst als Eingang („direkt kommuniziert“, ohne Bestätigung durch den Leiter)."
-    },
-    {
-      "datei": "Meldestelle-Ausgang-LtStb-ohne-computer",
-      "titel": "Meldestelle – Ausgang Papier",
-      "zustaendig": "Meldestelle (Übermittlung und Abschluss)",
-      "lernziel": "Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen."
-    },
-    {
-      "datei": "Meldestelle-Ausgang-LtStb-mit-computer",
-      "titel": "Meldestelle – Ausgang digital",
-      "zustaendig": "Meldestelle (Kanal ergänzen, Übermittlung, Abschluss, Austeilen)",
-      "lernziel": "Digital bestätigten Ausgang erkennen, den Kanal ergänzen, übermitteln, erledigen und die Ausdrucke austeilen."
-    },
-    {
-      "datei": "Stabsstelle-Ausgang-Direkt-Email-computer",
-      "titel": "Stabspostfach – direkt kommuniziert",
-      "zustaendig": "Versendende Stabsstelle (Beispiel S6); Meldestelle bearbeitet fertig, druckt und teilt aus",
-      "lernziel": "Direkten Versand aus dem Stabspostfach mit automatisch vorbelegtem Leiter des Stabes und Kanal E-Mail fertig bearbeiten, erledigen und austeilen."
-    }
-  ]
+ "gruppen": [
+  {
+   "id": "meldeweg-mit-computer",
+   "titel": "Meldeweg, wenn der Leiter des Stabes mit Computer arbeitet"
+  },
+  {
+   "id": "meldeweg-ohne-computer",
+   "titel": "Meldeweg, wenn der Leiter des Stabes ohne Computer arbeitet"
+  },
+  {
+   "id": "direkt",
+   "titel": "Direkte Kommunikation durch Stabsstelle"
+  },
+  {
+   "id": "einfuehrung",
+   "titel": "Einführung"
+  }
+ ],
+ "themen": [
+  {
+   "datei": "01-anmeldung",
+   "titel": "Anmeldung und Navigation",
+   "zustaendig": "Alle Stabsfunktionen (Bedienfunktion von ESAS)",
+   "lernziel": "Persönlich anmelden, die angezeigte Stabsfunktion prüfen und die Fachbereiche über die Navigation erreichen.",
+   "zustaendig_rollen": [
+    "alle"
+   ],
+   "zustaendigkeit_quelle": "nicht SKKM-geregelt: Anmeldung und Rollen sind eine ESAS-Funktion für alle Stabsfunktionen; SKKM/E-31 enthalten dazu keine Zuständigkeit.",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Anmeldung"
+  },
+  {
+   "datei": "02-einsatzstellen",
+   "titel": "Einsatzstellenübersicht",
+   "zustaendig": "S2 – Lage: bezeichnet jede Gefahren-, Schadens- und Einsatzstelle und führt die Einsatzstellenübersicht mit Zeitangabe und Änderungen; S3 – Einsatz: stellt die laufenden Einsätze dar und teilt den Einsatzstellen die Kräfte zu (Kräfteeinteilung). Bedienung im Video: S2.",
+   "lernziel": "Spalten, Zähler, Ansichten und Suche der Einsatzstellenübersicht lesen und die SKKM-Zuständigkeiten von S1, S2 und S3 kennen.",
+   "zustaendig_rollen": [
+    "S2",
+    "S3"
+   ],
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 5.2 (S. 17) und Teil C Nr. 5 Einsatzstellenübersicht (S. 35–36), Teil C Nr. 8 Kräfteeinteilung (S. 38–39); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.3 S2 Lage (S. 31) und 4.5.4 S3 Einsatz (S. 32).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Einsatzstellen"
+  },
+  {
+   "datei": "03-abschnitte",
+   "titel": "Einsatzstellen und Abschnitte",
+   "zustaendig": "S2 – Lage: führt in der Einsatzstellenübersicht den Stand je Einsatzstelle und Abschnitt; S3 – Einsatz: plant die Durchführung und teilt die Kräfte Abschnitten und Einsatzstellen zu (Bezeichnungen wie in der Einsatzstellenübersicht). Bedienung im Video: S2.",
+   "lernziel": "Abschnitte und freie Bereiche als Führungsgliederung anlegen, zuordnen und im Status fortschreiben.",
+   "zustaendig_rollen": [
+    "S2",
+    "S3"
+   ],
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Teil C Nr. 5 (S. 35–36) und Nr. 8 (S. 38–39); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 3.5 Planung der Durchführung (S. 21) und 4.5.4 (S. 32). Hinweis: Die Gliederung des Einsatzraums in Abschnitte ist in der SKKM-Richtlinie keinem Sachgebiet ausdrücklich zugeordnet; im Video wird daher nur die belegte Aufgabenteilung genannt.",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Abschnitte"
+  },
+  {
+   "datei": "04-kraefte",
+   "titel": "Fahrzeuge und Mannschaft",
+   "zustaendig": "S1 – Personal: führt die Stärkeübersicht (eingesetzte und freie Kräfte je Zeitpunkt); S3 – Einsatz: Kräfteeinteilung zu Einsatzstellen und Abschnitten, abgestimmt mit der Stärkeübersicht. Bedienung im Video: S2 (Standardrechte des Boards).",
+   "lernziel": "Kräftezuordnung und Mannschaftsstärke lesen und korrigieren, ohne Fahrzeuge doppelt zu zählen.",
+   "zustaendig_rollen": [
+    "S1",
+    "S3"
+   ],
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 3.3.3 (S. 11), Teil C Nr. 8 Kräfteeinteilung (S. 38–39) und Nr. 9 Stärkeübersicht (S. 39–40); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.2 S1 Personal (S. 30).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Kräfte"
+  },
+  {
+   "datei": "05-meldestelle",
+   "titel": "Meldestelle – eingehende Meldung",
+   "zustaendig": "Meldestelle (Meldesammelstelle): nimmt eingehende Informationen entgegen, trägt sie ins Geschäftsbuch ein, legt sie dem Leiter des Stabes vor und verteilt sie.",
+   "lernziel": "Eine eingehende Meldung vollständig erfassen, den Leiter des Stabes unter Ergeht an markieren und speichern.",
+   "zustaendig_rollen": [
+    "Meldestelle"
+   ],
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1–4.1.3 (S. 12–13); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Meldestelle"
+  },
+  {
+   "datei": "06-scan",
+   "titel": "Meldezettel scannen",
+   "zustaendig": "Meldestelle: verschriftlicht eingehende Informationen und erfasst sie im Geschäftsbuch.",
+   "lernziel": "Meldezettel mit Passmarken am Scanner oder per Upload einlesen, Leerformular und Ergänzung unterscheiden, Vorschläge gegen das Original prüfen und speichern.",
+   "zustaendig_rollen": [
+    "Meldestelle"
+   ],
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1–4.1.2 (S. 12–13).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Scan von Meldezetteln"
+  },
+  {
+   "datei": "07-sprache",
+   "titel": "Spracheingabe",
+   "zustaendig": "Meldestelle: verschriftlicht eingehende Informationen; prüft den erkannten Text vor dem Speichern.",
+   "lernziel": "Diktat und Transkription verwenden und den erkannten Text fachlich kontrollieren.",
+   "zustaendig_rollen": [
+    "Meldestelle"
+   ],
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1 (S. 12).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Spracheingabe"
+  },
+  {
+   "datei": "08-aufgaben",
+   "titel": "Aufgabenübersicht",
+   "zustaendig": "Alle Sachgebiete für ihre eigenen Aufträge; S3 – Einsatz federführend für die Aufträge.",
+   "lernziel": "Aufträge anlegen, Status fortschreiben, abschließen und eine Rückmeldung vorbereiten.",
+   "zustaendig_rollen": [
+    "alle"
+   ],
+   "zustaendigkeit_quelle": "BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.4 (S. 32).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Aufgaben"
+  },
+  {
+   "datei": "09-lagekarte",
+   "titel": "Einsatzposition und Lagekarte",
+   "zustaendig": "S2 – Lage: führt die Lagekarte.",
+   "lernziel": "Position einer Einsatzstelle in der Einsatzkachel prüfen und das Lagebild in der Lagekarte mit den ESAS-Ebenen führen.",
+   "zustaendig_rollen": [
+    "S2"
+   ],
+   "zustaendigkeit_quelle": "BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.3 (S. 31); ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 3.3.3 (S. 10–11).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Lagekarte"
+  },
+  {
+   "datei": "10-wetter-pegel",
+   "titel": "Wetterinformationen und Pegel",
+   "zustaendig": "S2 – Lage: Wetterlage als Teil der allgemeinen Lage. Pegelstände: in SKKM-Richtlinie und E-31 nicht ausdrücklich geregelt.",
+   "lernziel": "Warnungen und Pegel in Kopfbereich und Lagekarte lesen und die Beurteilung durch S3 im ETB dokumentieren.",
+   "zustaendig_rollen": [
+    "S2"
+   ],
+   "zustaendigkeit_quelle": "BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 3.4.4 (S. 19) und 4.5.3 (S. 31). Pegel: nicht eindeutig geregelt – im Video keine eigene Rolle für Pegel behauptet.",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Wetter und Pegel"
+  },
+  {
+   "datei": "11-protokolle",
+   "titel": "Geschäftsbuch und Einsatztagebuch",
+   "zustaendig": "Meldestelle: führt das Geschäftsbuch (Geschäftszahl, Uhrzeit, Absender); S3 – Einsatz: führt das Einsatztagebuch, Verantwortung für den Eintrag beim federführenden Sachgebiet. Bedienung im Video: Leiter des Stabes.",
+   "lernziel": "Geschäftsbuch und ETB unterscheiden und als S3 einen ETB-Eintrag mit Begründung anlegen.",
+   "zustaendig_rollen": [
+    "Meldestelle",
+    "S3"
+   ],
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.2 (S. 13), 4.1.4 (S. 13–14), 4.4.2 (S. 16), Teil C Nr. 3 und 4 (S. 34–35); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.10.1 (S. 42–44).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Protokolle"
+  },
+  {
+   "datei": "12-postfach",
+   "titel": "E-Mail-Postfach",
+   "zustaendig": "Alle Stabsstellen für ihre eigenen E-Mails; S6 – Kommunikation organisiert die Kommunikation.",
+   "lernziel": "Nachrichten lesen, eine E-Mail mit Kontaktvorschlag und Anhang erstellen und senden.",
+   "zustaendig_rollen": [
+    "alle"
+   ],
+   "zustaendigkeit_quelle": "BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.7 (S. 35).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Postfach"
+  },
+  {
+   "datei": "13-dateiablage",
+   "titel": "Dateiablage",
+   "zustaendig": "Alle Stabsstellen für ihre eigenen Unterlagen (Bedienfunktion von ESAS).",
+   "lernziel": "Ordner mit Rechten anlegen, Dateien hochladen und Dateibefehle nutzen.",
+   "zustaendig_rollen": [
+    "alle"
+   ],
+   "zustaendigkeit_quelle": "nicht SKKM-geregelt: Die Dateiablage ist eine ESAS-Funktion; E-31 regelt nur die Ablage der Geschäftsstücke nach Geschäftszahl (Abschn. 4.1.3, S. 13).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Dateiablage"
+  },
+  {
+   "datei": "14-kontakte",
+   "titel": "Kontakte",
+   "zustaendig": "S6 – Kommunikation: führt das Kommunikationsverzeichnis; alle Stabsstellen nutzen es.",
+   "lernziel": "Kontakte suchen und filtern sowie als S6 neue Kontakte sorgfältig anlegen.",
+   "zustaendig_rollen": [
+    "S6"
+   ],
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 3.3.3 (S. 11); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.7 (S. 35).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Kontakte"
+  },
+  {
+   "datei": "15-stabsuebung",
+   "titel": "Durchgängige Stabsarbeit",
+   "zustaendig": "Alle Stabsfunktionen; der Leiter des Stabes leitet die Stabsarbeit.",
+   "lernziel": "Den Weg einer Meldung von der Erfassung über Bestätigung, Auftrag, Verteilung der Ausdrucke, Lagebild und Aufgabenübersicht bis zum ETB-Eintrag durch S3 nachvollziehen.",
+   "zustaendig_rollen": [
+    "alle"
+   ],
+   "zustaendigkeit_quelle": "BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.4 (S. 28) und 4.9 (S. 39–41).",
+   "gruppe": "einfuehrung",
+   "kartentitel": "Stabsübung"
+  }
+ ],
+ "meldewege": [
+  {
+   "datei": "Meldestelle-Eingang-LtStb-mit-computer",
+   "titel": "Meldestelle – Eingang mit Computer",
+   "zustaendig": "Meldestelle; Kontrolle, Ergänzung und Bestätigung durch den Leiter des Stabes in ESAS",
+   "lernziel": "Eingang erfassen, die Bearbeitung durch den Leiter in seiner Übersicht verfolgen, Kennzeichnungen (gelb, Stern) erkennen, erledigen und austeilen.",
+   "gruppe": "meldeweg-mit-computer",
+   "kartentitel": "Meldestelle: Eingang",
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“."
+  },
+  {
+   "datei": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "titel": "Stabsstelle – Ausgang mit Computer",
+   "zustaendig": "S2 erstellt; Leiter des Stabes ergänzt das Sachgebiet und bestätigt in ESAS",
+   "lernziel": "Ausgang ohne Kanal und Sachgebiet erfassen und die Ergänzung und digitale Bestätigung durch den Leiter nachvollziehen. Telefonate und direkte Abklärungen (z. B. Funk) mit Stellen außerhalb des Stabes erfasst die Stabsstelle selbst als Eingang („direkt kommuniziert“, ohne Bestätigung durch den Leiter).",
+   "gruppe": "meldeweg-mit-computer",
+   "kartentitel": "Stabsstelle: Ausgang",
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“."
+  },
+  {
+   "datei": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "titel": "Meldestelle – Ausgang mit Computer",
+   "zustaendig": "Meldestelle (Kanal ergänzen, Übermittlung, Abschluss, Austeilen)",
+   "lernziel": "Digital bestätigten Ausgang erkennen, den Kanal ergänzen, übermitteln, erledigen und die Ausdrucke austeilen.",
+   "gruppe": "meldeweg-mit-computer",
+   "kartentitel": "Meldestelle: Ausgang",
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“."
+  },
+  {
+   "datei": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "titel": "Meldestelle – Eingang ohne Computer",
+   "zustaendig": "Meldestelle; Kontrolle und Abzeichnung durch den Leiter des Stabes am Ausdruck",
+   "lernziel": "Eingang erfassen, einmal drucken, dem Leiter vorlegen, seine Änderungen vom Ausdruck in ESAS einpflegen, erledigen und die Ausdrucke austeilen.",
+   "gruppe": "meldeweg-ohne-computer",
+   "kartentitel": "Meldestelle: Eingang",
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“."
+  },
+  {
+   "datei": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "titel": "Stabsstelle – Ausgang ohne Computer",
+   "zustaendig": "S2 erstellt; Leiter des Stabes kontrolliert am Ausdruck; Meldestelle vervollständigt und übermittelt",
+   "lernziel": "Ausgang ohne Kanal erfassen, am Ausdruck abzeichnen lassen, an die Meldestelle übergeben; Meldestelle vervollständigt, übermittelt, erledigt und teilt aus.",
+   "gruppe": "meldeweg-ohne-computer",
+   "kartentitel": "Stabsstelle: Ausgang",
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“."
+  },
+  {
+   "datei": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "titel": "Meldestelle – Ausgang ohne Computer",
+   "zustaendig": "Meldestelle (Übermittlung und Abschluss)",
+   "lernziel": "Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen.",
+   "gruppe": "meldeweg-ohne-computer",
+   "kartentitel": "Meldestelle: Ausgang",
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“."
+  },
+  {
+   "datei": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "titel": "Stabsstelle – Ausgang per E-Mail (direkt kommuniziert)",
+   "zustaendig": "Versendende Stabsstelle (Beispiel S6); Meldestelle bearbeitet fertig, druckt und teilt aus",
+   "lernziel": "Direkten Versand aus dem Stabspostfach mit automatisch vorbelegtem Leiter des Stabes und Kanal E-Mail fertig bearbeiten, erledigen und austeilen.",
+   "gruppe": "direkt",
+   "kartentitel": "Stabsstelle: Ausgang per E-Mail",
+   "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“."
+  }
+ ]
 }

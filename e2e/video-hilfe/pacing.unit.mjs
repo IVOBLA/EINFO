@@ -29,3 +29,13 @@ test("captions are consecutive, short and retain all text", () => {
     if(i) assert.equal(c.start,cues[i-1].end);
   });
 });
+test("speech estimate matches the production voice (same table and target rate as speech.py)", async () => {
+  const {spokenText, syllables, estimatedSpeechMs, sentences, TARGET_SPS, TYPE_DELAY_MS} = await import("./pacing.mjs");
+  assert.equal(spokenText("BAWZ und ÖBFV per E-Mail"), "B A W Z und Ö B F V per Ihmäil");
+  assert.equal(spokenText("S2 – Lage, LtStb"), "Es 2 – Lage, Leiter des Stabes");
+  assert.deepEqual(sentences("Die Meldung enthält z. B. einen Auftrag. Anschließend speichern."), ["Die Meldung enthält z. B. einen Auftrag.", "Anschließend speichern."]);
+  assert.equal(syllables("Anschließend speichern"), 5);
+  const ms = estimatedSpeechMs("Anschließend speichern. Anschließend speichern.");
+  assert.equal(ms, Math.round(450 + 2 * 5 / TARGET_SPS * 1000 + 350));
+  assert.ok(TYPE_DELAY_MS >= 50 && TYPE_DELAY_MS <= 90);
+});

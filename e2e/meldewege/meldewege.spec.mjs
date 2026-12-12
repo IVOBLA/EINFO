@@ -5,7 +5,7 @@ import {test,expect} from '@playwright/test';
 import net from 'node:net';
 import {BASE_URL} from '../support/helpers.mjs';
 import {user} from '../support/credentials.mjs';
-import {VIEWPORT, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, AFTER_EXPLANATION_MS, MIN_STEP_MS, SPEECH_WPM, wait} from '../video-hilfe/pacing.mjs';
+import {VIEWPORT, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, AFTER_EXPLANATION_MS, MIN_STEP_MS, TYPE_DELAY_MS, wait, estimatedSpeechMs} from '../video-hilfe/pacing.mjs';
 import {performance} from 'node:perf_hooks';
 const ROOT=path.resolve('test-results/meldewege'), base=BASE_URL;
 let b;
@@ -53,7 +53,8 @@ async function step(s,speech,action){
  await page.screenshot({path:path.join(dir,String(i++).padStart(5,'0')+'.jpg'),type:'jpeg',quality:95});
  // CDP emits changed frames, not a constant frame rate. Preserve wall-clock
  // timing and the final still, so no renderer may speed up clicks or remove pauses.
- const speechMs=Math.ceil(speech.trim().split(/\s+/).length/SPEECH_WPM*60000);
+ // Gleiche Sprechdauer wie die Piper-Stimme im fertigen Film (speech.py/aussprache.json).
+ const speechMs=estimatedSpeechMs(speech);
  const durationMs=Math.max(MIN_STEP_MS,frameTimes.at(-1)+AFTER_EXPLANATION_MS,speechMs+AFTER_EXPLANATION_MS);
  cues.push({speech,dir:path.relative(ROOT,dir),frames:i,frameTimes,durationMs,viewport:VIEWPORT,role:s.role,startUrl,endUrl:page.url()});
  console.log('STEP',path.basename(folder),cues.length,i,speech.slice(0,55));
@@ -180,7 +181,7 @@ async function overview(s,n,phase){
   await captureTooltip(nr,/gedruckt/);
  });
  if(phase.startsWith('handover')){
-  await step(s,phase==='handover'?'Die abgezeichnete Meldung liegt nun bei der Meldestelle. Wie die Meldestelle den Ausgang übermittelt und abschließt, zeigt der Film Meldestelle, Ausgang Papier.':'Der Ausgang ist digital bestätigt. Wie die Meldestelle ihn übermittelt und abschließt, zeigt der Film Meldestelle, Ausgang digital.',async()=>{await row.hover();await wait(900)});
+  await step(s,phase==='handover'?'Die abgezeichnete Meldung liegt nun bei der Meldestelle. Wie die Meldestelle den Ausgang übermittelt und abschließt, zeigt der Film Meldestelle, Ausgang, wenn der Leiter des Stabes ohne Computer arbeitet.':'Der Ausgang ist digital bestätigt. Wie die Meldestelle ihn übermittelt und abschließt, zeigt der Film Meldestelle, Ausgang, wenn der Leiter des Stabes mit Computer arbeitet.',async()=>{await row.hover();await wait(900)});
  }
  if(phase==='new'){
   await step(s,'Öffnen Sie die Meldung durch Anklicken der Zeile. Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem Browser als gesehen gespeichert. Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie erneut auslösen.',async()=>{
@@ -219,7 +220,7 @@ async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{re
    await finalize(m,n,true,true,false,async()=>after('transmit'));after('distribute');await overview(m,n,'done')});
  }else if(label==='Stabsstelle-Ausgang-LtStb-mit-computer'){
   await as('S2',async a=>{n=await create(a,true,'04');after('digital')});
-  await as('LTSTB',async l=>{await digital(l,n,true,true,'S4','Wie die Meldestelle den Kanal ergänzt, den Ausgang übermittelt und abschließt, zeigt der Film Meldestelle, Ausgang digital.')});
+  await as('LTSTB',async l=>{await digital(l,n,true,true,'S4','Wie die Meldestelle den Kanal ergänzt, den Ausgang übermittelt und abschließt, zeigt der Film Meldestelle, Ausgang, wenn der Leiter des Stabes mit Computer arbeitet.')});
   await as('S2',async a=>{await staffIncoming(a)});
  }else if(label==='Meldestelle-Ausgang-LtStb-ohne-computer'){
   // S2 erfasst und druckt; der Leiter kontrolliert, ergänzt und zeichnet am Zettel ab (nicht in ESAS).
