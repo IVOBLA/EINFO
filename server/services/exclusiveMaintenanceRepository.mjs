@@ -15,3 +15,10 @@ export function createExclusiveMaintenanceRepository({transaction}){
   });
   return Object.freeze({read,acquire,release});
 }
+
+// Startup and restored-target checks cannot clear a marker. Until verified
+// recovery is implemented, even an orphaned marker prevents normal operation.
+export async function assertNoPersistedMaintenance(repository){
+  const marker=await repository.read();
+  if(marker!==null)throw Object.assign(Error("Exklusive Wartung: geprüfte Wiederherstellung erforderlich"),{code:"EINFO_MAINTENANCE_RECOVERY_REQUIRED",status:503});
+}

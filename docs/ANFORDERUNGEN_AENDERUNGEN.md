@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 12.12.2026 – Exklusive KI-Benchmark-Wartung (PR #1007, in Arbeit)
+
+- Ein persistierter exklusiver Wartungsmarker verhindert den normalen Serverstart sowie die Freigabe eines rückgesicherten Core-Datenbestands. Ein Datenbank-Lesefehler darf die Sperre nicht umgehen.
+- Der Marker wird nicht automatisch gelöscht. Die administrative, nachgewiesene Wiederherstellung und der Benchmark-Start im Server sind noch nicht angebunden.
+- Ohne Wartungsmarker bleibt der reguläre Serverstart unabhängig vom optionalen Benchmark-Modul möglich.
+
 ## 11.12.2026 – KI-Chat und lagebezogene Handlungsvorschläge (PR #1006)
 
 - Explizite Geo-Listen und POI-Zählungen anhand des angefragten Gebiets, mit tatsächlicher Gesamtzahl und Seiten zu je 500 Einträgen; keine Kürzung durch das Sprachmodell.

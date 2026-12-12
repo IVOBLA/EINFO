@@ -78,3 +78,12 @@ test('failed verification permits a later recovery attempt',async()=>{
   await f.service.recover({actor:'admin'});
   assert.equal(f.closed(),false);
 });
+
+import {assertNoPersistedMaintenance} from '../services/exclusiveMaintenanceRepository.mjs';
+test('startup checks fail closed on persisted maintenance or uncertain database read',async()=>{
+  await assertNoPersistedMaintenance({read:async()=>null});
+  for(const marker of [{id:'run',purpose:'ki-benchmark'},undefined]){
+    await assert.rejects(assertNoPersistedMaintenance({read:async()=>marker}),{code:'EINFO_MAINTENANCE_RECOVERY_REQUIRED'});
+  }
+  await assert.rejects(assertNoPersistedMaintenance({read:async()=>{throw Error('offline')}}),/offline/);
+});

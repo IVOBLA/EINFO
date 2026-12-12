@@ -104,6 +104,7 @@ import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { openRequestDataCache, invalidateRequestData } from "./utils/requestDataCache.mjs";
 import { trackRestoreResponse,createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
+import {createExclusiveMaintenanceRepository,assertNoPersistedMaintenance} from "./services/exclusiveMaintenanceRepository.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
@@ -139,7 +140,9 @@ const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-reco
 let databaseRecoveryRequired = false;
 try { await fs.access(databaseRecoveryFile); databaseRecoveryRequired = true; }
 catch (e) { if (e.code !== "ENOENT") databaseRecoveryRequired = true; }
+const exclusiveMaintenanceRepository=createExclusiveMaintenanceRepository({transaction:coreTransaction});
 if (databaseRecoveryRequired) await restoreGate.enter();
+else await assertNoPersistedMaintenance(exclusiveMaintenanceRepository);
 async function databaseJournal(record) {
   if(record)maintenanceCoreStatus=null;
   await writeRestoreJournal(databaseRecoveryFile, record);
@@ -3003,6 +3006,7 @@ const databaseQuiesce = {
       // from already-revoked or absent sessions; Config restore invalidates
       // every session. Reopen verified pools with the gate still closed.
       await resumePostgresPools();
+      await assertNoPersistedMaintenance(exclusiveMaintenanceRepository);
       await operationalDomain.clearRestoredProtocolLocks();
     }
     if(role==="config"){
@@ -3021,6 +3025,7 @@ const databaseQuiesce = {
   },
   async leave(beforeRelease) {
     await resumePostgresPools();
+    await assertNoPersistedMaintenance(exclusiveMaintenanceRepository);
     maintenanceCoreStatus=null;
     invalidateVehiclesCache();markCoreTemplatesDirty();
     await mailboxService.reload({force:true});maintenanceDiagnostics.clear();

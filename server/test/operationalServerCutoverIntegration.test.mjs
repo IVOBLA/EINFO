@@ -57,10 +57,30 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       const prefix="EINFO_DB_RESTORE_"+role.toUpperCase()+"_";
       return Object.entries({USER:cfg.user,PASSWORD:cfg.password,HOST:cfg.host,PORT:String(cfg.port),DATABASE:databaseName(role)}).map(([key,value])=>[prefix+key,value]);
     }));
-    child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
+    const serverEnv={
       ...process.env,...env,...restoreOperators,NODE_ENV:"production",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
       EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0",KANBAN_LOG_DIR:path.join(root,"test-logs")
-    },stdio:["ignore","pipe","pipe"]});
+    };
+    const startServer=()=>spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:serverEnv,stdio:["ignore","pipe","pipe"]});
+    // A previous process may have crashed while holding exclusive maintenance.
+    // The disposable fixture must fail startup without changing that marker.
+    const markerId=randomUUID(),guardDb=await connect("einfo_core");
+    try{
+      await guardDb.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
+      child=startServer();
+      let recoveryLogs="";
+      child.stdout.on("data",chunk=>{recoveryLogs=(recoveryLogs+chunk).slice(-30000);});
+      child.stderr.on("data",chunk=>{recoveryLogs=(recoveryLogs+chunk).slice(-30000);});
+      const deadline=setTimeout(()=>child.kill("SIGKILL"),15000);
+      let exitCode;
+      try{[exitCode]=await once(child,"close");}finally{clearTimeout(deadline);}
+      assert.equal(exitCode,1,recoveryLogs);
+      assert.match(recoveryLogs,/EINFO_MAINTENANCE_RECOVERY_REQUIRED|Exklusive Wartung: geprüfte Wiederherstellung erforderlich/);
+      assert.equal((await guardDb.query("SELECT operation_id::text AS id FROM public.exclusive_maintenance")).rows[0].id,markerId);
+      // Fixture-only cleanup; never a production recovery procedure.
+      await guardDb.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]);
+    }finally{await guardDb.end();}
+    child=startServer();
     child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     child.stderr.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     const base="http://127.0.0.1:"+port;
