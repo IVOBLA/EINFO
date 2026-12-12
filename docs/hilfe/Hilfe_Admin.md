@@ -1035,7 +1035,7 @@ Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, 
 
 **Voraussetzungen:** Das optionale Modul muss eingerichtet sein. Es ist ausschließlich für Administratoren sichtbar; für Änderungen muss der Master-Key entsperrt sein. Der Ausführungsdienst ist in diesem Entwicklungsstand noch nicht freigegeben.
 
-**Einrichtung:** Aufgabenart auswählen, Testauftrag, Prüfkriterium und Referenzdaten erfassen. Bei OCR ein echtes PNG- oder JPEG-Scanbild bis 7 MiB auswählen, den Solltext manuell prüfen und alle drei Bestätigungen setzen. Testfall direkt speichern.
+**Einrichtung:** Aufgabenart auswählen, Testauftrag, Prüfkriterium und Referenzdaten erfassen. Bei OCR ein echtes PNG- oder JPEG-Scanbild bis 7 MiB auswählen, den Solltext manuell prüfen und alle drei Bestätigungen setzen. Bei tatsächlich leeren Feldern den Solltext leer lassen und ebenso bestätigen; damit lässt sich Falschbefüllung messen. Testfall direkt speichern.
 
 **Auswirkungen:** Eigene Fälle werden separat in Modul-Tabellen gespeichert. Eine Bearbeitung legt eine neue Revision an, statt die gespeicherte Definition zu überschreiben. Die produktive Modellkonfiguration wird weder geändert noch automatisch übernommen.
 
@@ -1064,10 +1064,10 @@ Bedienelemente:
 | Testkontext | Erfasst optional zusätzliche strukturierte Eingabedaten als JSON-Objekt, beispielsweise verfügbare Rollen und Referenzen. Keine echten personenbezogenen Daten eingeben. | – |
 | Pflichtfall | Kennzeichnet einen eigenen Fall als Pflichtfall im Testkatalog und nicht als unverbindliches Beispiel. | – |
 | Echtes Scan-Bild | Wählt ein tatsächliches, datenschutzgeprüftes Scanbild. Bei einer neuen Revision muss das Bild erneut ausgewählt und bestätigt werden. | Bereich: PNG oder JPEG, maximal 7 MiB |
-| Manuell geprüfter Solltext | Erfasst den exakten, unabhängig vom Modell geprüften Inhalt des Scanbilds als Referenz für die OCR-Qualität. | – |
+| Manuell geprüfter Solltext | Erfasst den exakten, unabhängig vom Modell geprüften Inhalt des Scanbilds als Referenz für die OCR-Qualität. Bei einem tatsächlich leeren Feld bleibt der Solltext leer; alle drei Bestätigungen sind weiterhin erforderlich. | – |
 | Echtheit des Scans bestätigt | Bestätigt, dass das Bild aus einem tatsächlichen Scan stammt und kein synthetisch erzeugtes Testbild ist. | – |
 | Datenschutz geprüft | Bestätigt, dass der Scan zur Nutzung freigegeben und nötigenfalls anonymisiert wurde. | **Achtung:** Keine unzulässigen personenbezogenen oder vertraulichen Einsatzdaten hochladen |
-| Solltext mit Original verglichen | Bestätigt die manuelle Kontrolle des Solltexts gegen das Originalbild, unabhängig von einer Modellausgabe. | – |
+| Solltext mit Original verglichen | Bestätigt die manuelle Kontrolle des Solltexts (auch eines leeren Solltexts bei tatsächlich leerem Feld) gegen das Originalbild, unabhängig von einer Modellausgabe. | – |
 | Testfall oder Revision speichern | Speichert die Eingabe direkt als neuen eigenen Fall oder neue unveränderliche Revision. Die übrige KI-Konfiguration bleibt unverändert. | Im Betrieb: Wirkt sofort beim Klick, ohne „Speichern“; Deaktiviert, wenn der Master-Lock aktiv ist, gespeichert wird oder Pflichtfelder bzw. Scan-Freigaben fehlen |
 | Entwurf verwerfen | Leert die lokale Testfalleingabe. Bereits gespeicherte Fälle und frühere Revisionen bleiben unverändert. | – |
 | CSV exportieren | Lädt die vorhandenen skalaren Messwerte und Qualitätskennzeichen für die Tabellenanalyse herunter. Rohantworten und Prompts sind nicht enthalten. | – |

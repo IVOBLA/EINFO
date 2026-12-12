@@ -525,3 +525,5 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - Ein unbestätigter Core-Rollback bzw. Anwendungsnachweis oder eine unbestätigte Modellbereinigung muss in Recovery verbleiben, auch wenn Modell-Cleanup technisch erfolgreich war. Vor und nach Modellaufrufen muss der konfigurierte Ollama-Server die exklusive Modellidentität bestätigen; nach Entladen muss der Modellspeicher leer sein. Keine HTTP-Weiterleitungen und kein abweichender OCR-Server.
 
 - Start-, Operations- und Chat-Benchmark-Prompts nutzen die bestehenden Produktions-Promptbuilder und dieselbe Modellparameter-/JSON-Vertragskonstruktion. Die Vorlagen werden je Adapter-Instanz unveränderlich gelesen und ihr Digest dokumentiert; feste Benchmark-Seeds ändern keine Produktionsparameter. Fehlender autoritativer Fallkontext bzw. ein nicht angebundener Aufgabenpfad führt zur Ablehnung. Die fallweise Kontextversorgung und Laufzeitverdrahtung bleiben offen.
+
+- Die OCR-Referenzverwaltung erlaubt bewusst bestätigte leere Solltexte zum Messen von Falschbefüllungen leerer Felder. Bildnachweis, Echtheit, Datenschutz und unabhängige Bestätigung bleiben obligatorisch.

@@ -1,5 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {AdminSection} from "./admin/AdminSave.jsx";
+import {benchmarkCaseCanSave} from "./benchmarkCaseDraft.js";
 
 const API="/api/admin/ki-benchmark";
 const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Wissenssuche"};
@@ -65,7 +66,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       reset();
     });
   }
-  const disabled=locked||busy,scan=draft.task==="scan",canSave=!disabled&&draft.prompt.trim()&&draft.criterion.trim()&&(!scan||draft.image&&draft.reference.trim()&&draft.confirmRealScan&&draft.confirmPrivacy&&draft.confirmReference);
+  const disabled=locked||busy,scan=draft.task==="scan",canSave=benchmarkCaseCanSave(draft,{disabled});
   return <AdminSection helpId="ki-benchmark" id={id} title="KI-Modellbenchmark (Zusatzmodul)" description="Katalog und geprüfte Referenzen pflegen, Laufhistorie einsehen und Messwerte exportieren. Keine Änderung der produktiven KI-Konfiguration.">
     <div className="space-y-4 text-sm">
       {error&&<p role="alert" className="text-red-700">{error}</p>}
@@ -97,7 +98,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
           <label className="flex gap-2"><input data-help="ki-benchmark.mandatory" type="checkbox" checked={draft.mandatory} onChange={e=>update("mandatory",e.target.checked)}/> Pflichtfall</label>
           {scan&&<div className="space-y-2 border rounded p-2">
             <label className="block">Echtes Scan-Bild (JPEG/PNG, maximal 7 MiB)<input ref={inputRef} data-help="ki-benchmark.image" type="file" accept="image/png,image/jpeg" className={field} onChange={e=>image(e.target.files?.[0])}/></label>
-            <label className="block">Manuell geprüfter Solltext<textarea data-help="ki-benchmark.reference" rows={5} className={field} value={draft.reference} maxLength={100000} onChange={e=>{update("reference",e.target.value);update("confirmReference",false);}}/></label>
+            <label className="block">Manuell geprüfter Solltext<textarea data-help="ki-benchmark.reference" rows={5} className={field} value={draft.reference} maxLength={100000} placeholder="Bei tatsächlich leerem Feld leer lassen und bestätigen." onChange={e=>{update("reference",e.target.value);update("confirmReference",false);}}/></label>
             <label className="flex gap-2"><input data-help="ki-benchmark.realScan" type="checkbox" checked={draft.confirmRealScan} onChange={e=>update("confirmRealScan",e.target.checked)}/> Echtheit des Scans bestätigt</label>
             <label className="flex gap-2"><input data-help="ki-benchmark.privacy" type="checkbox" checked={draft.confirmPrivacy} onChange={e=>update("confirmPrivacy",e.target.checked)}/> Datenschutz geprüft</label>
             <label className="flex gap-2"><input data-help="ki-benchmark.confirmReference" type="checkbox" checked={draft.confirmReference} onChange={e=>update("confirmReference",e.target.checked)}/> Solltext mit Original verglichen</label>
