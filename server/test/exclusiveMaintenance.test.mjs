@@ -51,3 +51,30 @@ test('worker can require recovery without releasing durable marker',async()=>{
   await f.service.recover({actor:'admin'});
   assert.equal(f.closed(),false);
 });
+
+test('overlapping recovery is rejected and cannot release a subsequent lease',async()=>{
+  let begin,finish;
+  const started=new Promise(resolve=>{begin=resolve});
+  const pending=new Promise(resolve=>{finish=resolve});
+  const f=fixture({marker:{id:'A',purpose:'test'},verify:async()=>{begin();await pending;}});
+  await f.service.restore();
+  const first=f.service.recover({actor:'admin'});
+  await started;
+  await assert.rejects(f.service.recover({actor:'admin'}),/läuft bereits/);
+  finish();
+  await first;
+  const lease=await f.service.acquire({id:'B',purpose:'test',actor:'admin'});
+  await lease.assertExclusive();
+  assert.equal((await f.repository.read()).id,'B');
+  assert.equal(f.closed(),true);
+  await lease.release();
+});
+test('failed verification permits a later recovery attempt',async()=>{
+  let attempts=0;
+  const f=fixture({marker:{id:'A',purpose:'test'},verify:async()=>{if(++attempts===1)throw Error('uncertain');}});
+  await f.service.restore();
+  await assert.rejects(f.service.recover({actor:'admin'}),/uncertain/);
+  assert.equal(f.closed(),true);
+  await f.service.recover({actor:'admin'});
+  assert.equal(f.closed(),false);
+});
