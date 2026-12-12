@@ -126,7 +126,8 @@ PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte struktu
   (`details.responsible`: Momentaufnahme plus stabile Kontakt-ID aus Config) liegen in der bestehenden Kachel;
   Revision, Historie (`map-link`, `map-geometry`, `map-unlink`, `responsible`), Archiv, Sicherung, Board-Reset und
   Initialsetup gelten unverändert. Keine PostGIS-Extension in Core (Core bleibt ohne Geo lauffähig). Update per
-  regulärer Migration, keine Datenübernahme nötig; bestehende Kacheln und Kartendaten bleiben unverändert.
+  regulärer Migration, keine Datenübernahme nötig; bestehende Kacheln und Kartendaten bleiben unverändert. Ältere
+  Stände starten nicht gegen Core 29 – Rollback nur mit Rücksicherung der vor dem Update erstellten Core-Sicherung.
 - Neue Routen `GET/POST /api/lagekarte/links`, `PATCH/DELETE /api/lagekarte/links/:lid`; `POST /api/cards` mit
   `mapLink`/`responsible`; Kontaktsichtbarkeit je Leser in einer Config-Abfrage (keine N+1), Maskierung in allen
   Kachelantworten. Geometrieprüfung ohne neue Abhängigkeit, Eckpunktbudget vor der Selbstschnittprüfung.
