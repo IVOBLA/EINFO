@@ -36,6 +36,13 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     "SELECT "+runFields+" FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100")).rows);
   const runSummary=id=>coreTransaction(async client=>(await client.query(
     "SELECT "+runFields+" FROM public.ki_benchmark_runs WHERE id=$1::uuid",[id])).rows[0]??null);
+  const isInstalled=async()=>{
+    const [core,config]=await Promise.all([
+      coreTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows),
+      configTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_config_version WHERE singleton")).rows)
+    ]);
+    return [core,config].every(rows=>rows.length===1&&rows[0].version===1);
+  };
   const settings=()=>configTransaction(async client=>(await client.query("SELECT enabled,settings FROM public.ki_benchmark_settings WHERE singleton")).rows[0]??null);
   const listCustomCases=()=>configTransaction(async client=>(await client.query(
     "SELECT id,enabled,definition-'image' AS definition,updated_at FROM public.ki_benchmark_custom_cases ORDER BY updated_at DESC,id")).rows);
@@ -53,6 +60,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2",[id,expectedVersion,enabled]);
     if(rowCount!==1)throw fail("Testfall-Version nicht vorhanden");
   });
-  return Object.freeze({listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id)=>finish(id,"recovery"),results,checkpointAt,settings});
+  return Object.freeze({isInstalled,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id)=>finish(id,"recovery"),results,checkpointAt,settings});
 }
 

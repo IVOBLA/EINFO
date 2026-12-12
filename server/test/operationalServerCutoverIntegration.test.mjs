@@ -16,6 +16,7 @@ import {provisionDatabaseArchitecture} from "../db/provision.mjs";
 import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap} from "../db/registry.mjs";
 import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
 import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
+import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
@@ -45,6 +46,31 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         const installed=await changeBenchmarkInstallation({...deps,action:"install"});
         assert.deepEqual(installed.current,{installed:true,partial:false});
       }
+      // Real runtime credentials, not the privileged installation account.
+      const benchmarkRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core","config"],loadTargets:()=>readDatabaseBootstrap(env,["core","config"])});
+      try{
+        const repo=createBenchmarkRepository(benchmarkRegistry);
+        assert.equal(await repo.isInstalled(),true);
+        assert.equal((await repo.settings()).enabled,false);
+        const runId=randomUUID(),caseId=randomUUID();
+        await repo.insertCustomCase({id:caseId,definition:{version:"ci",task:"chat"}});
+        assert.equal((await repo.listCustomCases())[0].id,caseId);
+        await repo.setCustomCaseEnabled({id:caseId,expectedVersion:"ci",enabled:false});
+        assert.equal((await repo.loadCustomCase(caseId)).enabled,false);
+        await repo.create({id:runId,plan:[{index:0}],catalogVersion:"ci",actor:"ci"});
+        await repo.start(runId);
+        await repo.checkpoint(runId,0,{caseId:"ci",evaluation:{qualityPassed:false}});
+        await repo.finish(runId,"completed");
+        assert.equal((await repo.listRuns())[0].id,runId);
+        assert.equal((await repo.runSummary(runId)).status,"completed");
+        assert.equal((await repo.results(runId))[0].result.caseId,"ci");
+        const privileges=await benchmarkRegistry.withCoreDbClient(async client=>(await client.query(
+          "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_runs','DELETE') AS may_delete,has_table_privilege(current_user,'public.ki_benchmark_runs','TRUNCATE') AS may_truncate")).rows[0]);
+        assert.deepEqual(privileges,{actor:"einfo_core_runtime",may_delete:false,may_truncate:false});
+        const configPrivileges=await benchmarkRegistry.withConfigDbClient(async client=>(await client.query(
+          "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_settings','UPDATE') AS may_enable,has_table_privilege(current_user,'public.ki_benchmark_custom_cases','DELETE') AS may_delete")).rows[0]);
+        assert.deepEqual(configPrivileges,{actor:"einfo_config_runtime",may_enable:false,may_delete:false});
+      }finally{await benchmarkRegistry.pauseAndDrain();}
       const markerId=randomUUID();
       await lifecycleCore.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
       await assert.rejects(changeBenchmarkInstallation({...deps,action:"remove"}),/Wartung/);

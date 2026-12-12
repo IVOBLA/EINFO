@@ -23,6 +23,7 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
         if(write&&isUnlocked()!==true)throw reject(423,"Master-Lock aktiv");
         res.set("Cache-Control","no-store");
         // An explicitly configured but uninstalled module is not a Core error.
+        if(await repository.isInstalled()!==true)throw reject(503,"Benchmark-Modul nicht vollständig installiert");
         const settings=await repository.settings();
         if(!settings)throw reject(503,"Benchmark-Modul nicht installiert");
         const cases=createCustomCaseService({repository,authorize:async candidate=>candidate===id&&hasAdmin(req.user)===true});

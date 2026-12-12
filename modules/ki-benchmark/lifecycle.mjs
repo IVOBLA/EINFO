@@ -3,6 +3,19 @@ const owned=Object.freeze({
   core:["ki_benchmark_core_version","ki_benchmark_runs","ki_benchmark_results"],
   config:["ki_benchmark_config_version","ki_benchmark_settings","ki_benchmark_custom_cases"]
 });
+// Only fixed, separately provisioned application roles receive explicit
+// least-privilege rights. No public grants, DDL, DELETE, or chatbot privileges.
+const runtimeGrants=Object.freeze({
+  core:[
+    "GRANT SELECT ON TABLE public.ki_benchmark_core_version TO einfo_core_runtime",
+    "GRANT SELECT, INSERT, UPDATE ON TABLE public.ki_benchmark_runs TO einfo_core_runtime",
+    "GRANT SELECT, INSERT ON TABLE public.ki_benchmark_results TO einfo_core_runtime"
+  ],
+  config:[
+    "GRANT SELECT ON TABLE public.ki_benchmark_config_version, public.ki_benchmark_settings TO einfo_config_runtime",
+    "GRANT SELECT, INSERT, UPDATE ON TABLE public.ki_benchmark_custom_cases TO einfo_config_runtime"
+  ]
+});
 const conflict=message=>Object.assign(Error(message),{status:409});
 async function existing(client,role){
   const {rows}=await client.query("SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND relname=ANY($1::text[]) AND c.relkind='r'",[owned[role]]);
@@ -42,9 +55,13 @@ export async function changeBenchmarkInstallation({core,config,action,verifyStop
   }
   for(const [role,client] of [["core",core],["config",config]]){
     const installed=await inspect(client,role);
-    if(action==="install"&&installed||action==="remove"&&!installed)continue;
+    if(action==="remove"&&!installed)continue;
     const filename=role+(action==="remove"?"-remove":"")+"-001.sql";
-    await transact(client,async()=>client.query(await readFile(new URL("./migrations/"+filename,import.meta.url),"utf8")));
+    await transact(client,async()=>{
+      if(!installed||action==="remove")await client.query(await readFile(new URL("./migrations/"+filename,import.meta.url),"utf8"));
+      // Reapply grants also for an existing installation (upgrade/repair).
+      if(action==="install")for(const sql of runtimeGrants[role])await client.query(sql);
+    });
   }
   return {previous:initial,current:await inspectBenchmarkInstallation({core,config})};
 }

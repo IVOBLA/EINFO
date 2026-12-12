@@ -511,3 +511,9 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 
 - Strukturierte GEO-Abfragen werden direkt aus dem aktuellen PostGIS-Ergebnis beantwortet, ohne generative Nachbearbeitung. Fehler und nicht verifizierte Ergebnisse dürfen nicht in freie Antworten übergehen; Folgefragen nach weiteren Treffern übernehmen die letzte Abfragekategorie.
 
+
+### 12.12.2026 – optionaler KI-Modellbenchmark (PR #1007, in Arbeit)
+
+- Das Zusatzmodul muss unabhängig installierbar und entfernbar sein; ohne Modul bleiben ESAS und vorhandene KI-Funktionen unabhängig lauffähig.
+- Die Admin-Oberfläche zeigt den Abschnitt nur bei nachgewiesener Modulverfügbarkeit. Administratoren können eigene Testfälle und unveränderliche Revisionen verwalten, echte datenschutzgeprüfte Scans mit unabhängigem Solltext freigeben, gespeicherte Läufe einsehen und skalare Messwerte exportieren.
+- Benchmark-Läufe müssen die operative Datenintegrität durch exklusiven Betrieb und bestätigte Rückrollung gewährleisten. Keine automatische Übernahme von Modellparametern. Die eigentliche Laufzeitausführung ist noch nicht freigegeben; 50 validierte Standard-OCR-Fälle, sichere Prozessanbindung und Zielsystemabnahme bleiben offen.

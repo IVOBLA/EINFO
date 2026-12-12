@@ -2834,3 +2834,19 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 - Die Aktionen `memory.store`, `memory.correct`, `memory.forget` verwenden dieselbe Vorschlags-/Bestätigungs-API. Für systemweite Einträge sind Administratorrechte erforderlich.
 - `GET /api/admin/ai-memory?kind=role&q=...`, `POST /api/admin/ai-memory`, `PUT /api/admin/ai-memory/:id`, `GET /api/admin/ai-memory/:id/history`: Administrator und entsperrter Master; Änderungen revisionsgesichert.
 - Private Wissenseinträge werden nur vom Hauptserver anhand der authentifizierten Identität zusammengestellt; der interne Worker-Endpunkt stellt ausschließlich gemeinsame Einträge für die Lageanalyse bereit.
+
+## Optionales KI-Modellbenchmark-API (SQL, Entwicklungsstand)
+
+Basis: `/api/admin/ki-benchmark`. Die Routen werden nur bei `EINFO_KI_BENCHMARK=1` eingebunden. Die optionale SQL-Installation in Core und Config ist separat nötig; siehe `docs/INSTALLATION.md`. Alle Anfragen erfordern eine gültige Sitzung mit Admin-Rolle, Schreibzugriffe zusätzlich einen entsperrten Master-Key. Der Server übernimmt die Benutzer-ID ausschließlich aus der Sitzung. Die normale Wartungssperre bleibt wirksam; Antworten sind nicht cachebar. Fehlende Modul-Tabellen ergeben HTTP 503. Eine Start-, Aktivierungs-, Pause- oder Abbruch-Route ist in diesem Stand nicht freigegeben.
+
+| Methode | Pfad relativ zur Basis | Funktion |
+|---|---|---|
+| GET | `/` | Installationsstatus, Aktivierungszustand, `executionAvailable: false`, Katalogversion |
+| GET | `/catalog` | Unveränderliche Standardfälle, Standard-Mindestabdeckung, eigene Fälle und Revisionen (ohne Bildbytes) |
+| POST | `/cases` | Eigenen Fall anlegen; 201 mit ID und Version |
+| PUT | `/cases/:id` | Neue Revision, Body `{expectedVersion, definition}`; bisherige aktive Revision wird deaktiviert |
+| PATCH | `/cases/:id/enabled` | Aktivierung eines eigenen Falls über `{expectedVersion, enabled}` |
+| GET | `/runs` | Bis zu 100 letzte Läufe mit Status und Fortschritt, ohne Rohantworten |
+| GET | `/runs/:id/export/json` bzw. `/runs/:id/export/csv` | Export vorhandener skalarer Messwerte (maximal 10.000 Ergebnisse, kein laufender Benchmark) |
+
+Fall-Definition: `task`, `prompt`, `criterion`, optional `group`, `mandatory`, `expectedFacts` (Textliste) und `context` (JSON-Objekt). Für `task: "scan"` sind zusätzlich `image` (PNG/JPEG in Base64, UI maximal 7 MiB), `reference` (manuell verglichener Solltext), `confirmRealScan`, `confirmPrivacy` und `confirmReference` (alle explizit true) nötig. Der Server bindet die Freigabe und die Prüfsummen von Bild und Solltext an die authentifizierte Admin-Identität. Der Standardkatalog und produktive KI-Parameter werden dadurch nicht geändert.

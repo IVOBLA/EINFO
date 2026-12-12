@@ -1025,7 +1025,53 @@ Bedienelemente:
 
 ## KI & Chatbot
 
-Abschnitte: Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
+Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
+
+### KI-Modellbenchmark (optionales Zusatzmodul)
+
+**Zweck:** Verwaltet die Referenzfälle, den Testkatalog und vorhandene Messergebnisse zur fachlichen und technischen Bewertung von KI-Modellen in ESAS.
+
+**Funktionsweise:** Der Abschnitt erscheint nur bei einem serverseitig verfügbaren Zusatzmodul. Standardfälle bleiben unverändert. Administratoren erfassen eigene Fälle, erstellen neue Revisionen und exportieren Laufmesswerte.
+
+**Voraussetzungen:** Das optionale Modul muss eingerichtet sein. Es ist ausschließlich für Administratoren sichtbar; für Änderungen muss der Master-Key entsperrt sein. Der Ausführungsdienst ist in diesem Entwicklungsstand noch nicht freigegeben.
+
+**Einrichtung:** Aufgabenart auswählen, Testauftrag, Prüfkriterium und Referenzdaten erfassen. Bei OCR ein echtes PNG- oder JPEG-Scanbild bis 7 MiB auswählen, den Solltext manuell prüfen und alle drei Bestätigungen setzen. Testfall direkt speichern.
+
+**Auswirkungen:** Eigene Fälle werden separat in Modul-Tabellen gespeichert. Eine Bearbeitung legt eine neue Revision an, statt die gespeicherte Definition zu überschreiben. Die produktive Modellkonfiguration wird weder geändert noch automatisch übernommen.
+
+**Betriebsabhängigkeiten:** Die Katalogverwaltung und Exporte laufen über die normale ESAS-Wartungssperre. Es werden keine Modelle gestartet. Während einer exklusiven Wartung werden diese Anfragen nicht zugelassen.
+
+**Empfehlungen:** Fachlich eindeutige Testaufträge anlegen, Referenzfakten unabhängig prüfen und keinen synthetischen Scan als realen Scan freigeben. Messwerte nur bei vergleichbarer Testmatrix bewerten.
+
+**Fehlerbehebung:** Bei fehlender Modulerreichbarkeit ist der Navigationspunkt ausgeblendet. Erscheint eine Meldung zu Master-Lock, Versionskonflikt oder Scan-Freigabe, Voraussetzungen prüfen und Katalog neu laden.
+
+**Sicherheit:** Keine vertraulichen Einsatzdaten als Testreferenzen hochladen. Standard-Exporte enthalten keine Modell-Rohantworten. Eine Aktivierung oder ein Start produktiver Benchmarks ist über diesen Abschnitt noch nicht möglich.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Aktualisieren | Lädt Status, Testfallkatalog und die gespeicherten Benchmarkläufe neu vom Server. Startet keine Modelle. | – |
+| Aufgabenart filtern | Filtert Standard- und eigene Fälle nach ausgewählter Aufgabenart, ohne Testdaten zu verändern. | – |
+| Standardfälle anzeigen | Klappt den unveränderlichen Standardkatalog mit Testaufträgen und Prüfkriterien auf oder zu. | – |
+| Bearbeiten | Übernimmt einen eigenen aktiven Fall in den Entwurf. Beim Speichern wird eine neue Revision angelegt, die bisherige bleibt nachvollziehbar. | Deaktiviert, wenn der Master-Lock aktiv, ein Vorgang aktiv oder der Fall deaktiviert ist |
+| Fall aktivieren/deaktivieren | Schaltet die Auswahl des eigenen Testfalls für künftige Läufe um. Vorhandene Revisionen und Ergebnisse werden nicht gelöscht. | Im Betrieb: Wirkt sofort beim Klick, ohne „Speichern“; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Aufgabenart | Wählt den fachlichen Testbereich und bei Meldezettel-Scan die zusätzliche Bild- und Solltextfreigabe. | – |
+| Testgruppe | Ordnet den Fall einer frei wählbaren fachlichen Gruppe für spätere Auswahl und Auswertung zu. | Bereich: maximal 200 Zeichen |
+| Testauftrag | Beschreibt die konkrete Aufgabe, die das Modell unter den vorgegebenen Testbedingungen lösen soll. | Bereich: maximal 120.000 Zeichen |
+| Prüfkriterium | Beschreibt die fachlich erwartete Antwort und die Bedingungen für die Qualitätsbewertung. | Bereich: maximal 12.000 Zeichen |
+| Referenzfakten | Erfasst überprüfbare Soll-Fakten, jeweils eine Zeile pro Fakt. Eine leere Liste ersetzt keine fachliche Bewertung. | – |
+| Testkontext | Erfasst optional zusätzliche strukturierte Eingabedaten als JSON-Objekt, beispielsweise verfügbare Rollen und Referenzen. Keine echten personenbezogenen Daten eingeben. | – |
+| Pflichtfall | Kennzeichnet einen eigenen Fall als Pflichtfall im Testkatalog und nicht als unverbindliches Beispiel. | – |
+| Echtes Scan-Bild | Wählt ein tatsächliches, datenschutzgeprüftes Scanbild. Bei einer neuen Revision muss das Bild erneut ausgewählt und bestätigt werden. | Bereich: PNG oder JPEG, maximal 7 MiB |
+| Manuell geprüfter Solltext | Erfasst den exakten, unabhängig vom Modell geprüften Inhalt des Scanbilds als Referenz für die OCR-Qualität. | – |
+| Echtheit des Scans bestätigt | Bestätigt, dass das Bild aus einem tatsächlichen Scan stammt und kein synthetisch erzeugtes Testbild ist. | – |
+| Datenschutz geprüft | Bestätigt, dass der Scan zur Nutzung freigegeben und nötigenfalls anonymisiert wurde. | **Achtung:** Keine unzulässigen personenbezogenen oder vertraulichen Einsatzdaten hochladen |
+| Solltext mit Original verglichen | Bestätigt die manuelle Kontrolle des Solltexts gegen das Originalbild, unabhängig von einer Modellausgabe. | – |
+| Testfall oder Revision speichern | Speichert die Eingabe direkt als neuen eigenen Fall oder neue unveränderliche Revision. Die übrige KI-Konfiguration bleibt unverändert. | Im Betrieb: Wirkt sofort beim Klick, ohne „Speichern“; Deaktiviert, wenn der Master-Lock aktiv ist, gespeichert wird oder Pflichtfelder bzw. Scan-Freigaben fehlen |
+| Entwurf verwerfen | Leert die lokale Testfalleingabe. Bereits gespeicherte Fälle und frühere Revisionen bleiben unverändert. | – |
+| CSV exportieren | Lädt die vorhandenen skalaren Messwerte und Qualitätskennzeichen für die Tabellenanalyse herunter. Rohantworten und Prompts sind nicht enthalten. | – |
+| JSON exportieren | Lädt die vorhandenen skalaren Messwerte, Lauf-ID und Katalogversion im maschinenlesbaren Format herunter; Rohantworten bleiben ausgeschlossen. | – |
 
 ### Chatbot & Worker
 
