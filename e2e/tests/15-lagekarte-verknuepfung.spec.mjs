@@ -320,3 +320,44 @@ test("ESAS-Ausfall: Änderung bleibt ausstehend; Konflikt aus zwei Browsern wird
     await b.close();
   }
 });
+
+test("Zweite Grenzänderung während laufender Übertragung geht nicht verloren; alter Sendezustand blockiert nach Neuladen nicht", async ({ browser }) => {
+  test.setTimeout(150_000);
+  const s2 = await asRole(browser, "S2");
+  try {
+    const page = s2.page;
+    await openLagekarte(page);
+    const lid = await page.evaluate(() => window.__esasLinkState().links[0]);
+    expect(lid).toBeTruthy();
+    const server = async () => (await (await s2.api.get("/api/lagekarte/links")).json()).links.find((l) => l.lid === lid);
+    const shift = (dx) => page.evaluate(([id, d]) => {
+      const layer = window.zeichnungen.getLayers().find((l) => l.options.esasLink?.lid === id);
+      layer.setLatLngs(layer.getLatLngs()[0].map((p) => L.latLng(p.lat, p.lng + d)));
+      layer.fire("pm:edit", { layer });
+    }, [lid, dx]);
+    const x0 = (await server()).geometry.coordinates[0][0][0];
+    // Erste Übertragung künstlich verzögern, währenddessen erneut ändern
+    let held = 0;
+    await page.route(`**/api/lagekarte/links/${lid}`, async (route) => {
+      if (route.request().method() === "PATCH" && held++ === 0) await new Promise((r) => setTimeout(r, 3000));
+      await route.continue();
+    });
+    await shift(0.001);
+    await page.waitForTimeout(1200);           // erste Anfrage läuft
+    await shift(0.001);
+    await expect.poll(async () => (await server()).geometry.coordinates[0][0][0], { timeout: 20000 }).toBeCloseTo(x0 + 0.002, 6);
+    await expect.poll(() => page.evaluate(() => window.__esasLinkState().pending.length)).toBe(0);
+    await page.unroute(`**/api/lagekarte/links/${lid}`);
+
+    // Gespeicherte ausstehende Änderung mit altem Übertragungszustand: nach Neuladen trotzdem gesendet
+    const cur = await server();
+    const geometry = { type: "Polygon", coordinates: [cur.geometry.coordinates[0].map(([x, y]) => [x + 0.001, y])] };
+    await page.evaluate(([id, g, rev]) => localStorage.setItem("esas_link_pending",
+      JSON.stringify({ [id]: { geometry: g, style: {}, baseRev: rev, seq: 3, sending: true } })), [lid, geometry, cur.mapRevision]);
+    await openLagekarte(page);
+    await expect.poll(async () => (await server()).geometry.coordinates[0][0][0], { timeout: 30000 }).toBeCloseTo(x0 + 0.003, 6);
+    await expect.poll(() => page.evaluate(() => window.__esasLinkState().pending.length)).toBe(0);
+  } finally {
+    await s2.close();
+  }
+});

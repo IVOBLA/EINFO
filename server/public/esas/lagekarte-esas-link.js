@@ -55,7 +55,8 @@
     links: new Map(),            // lid -> Lesemodell aus ESAS
     known: new Map(),            // lid -> {rev, title} zuletzt in dieser Karte angewendet
     tracked: new WeakSet(),      // Layer, die dieser Adapter kennt (keine Fremd-/Importkopien)
-    pending: readPending(),      // lid -> {geometry, style, baseRev}
+    pending: readPending(),      // lid -> {geometry, style, baseRev, seq} (nur das wird gespeichert)
+    inflight: {},                // lid -> seq der gerade gesendeten Fassung (nie gespeichert)
     timers: {}, requests: {}, conflicts: {}, removed: {}, notices: [],
     importing: false, queue: [], ui: null, snapshotData: null,
     materializing: {}            // lid -> true, solange der Original-Import läuft (keine Doppelanlage)
@@ -350,33 +351,56 @@
   // ---------------------------------------------------------------------------
   // Karte -> ESAS: Grenze geändert
   // ---------------------------------------------------------------------------
-  function readPending() { try { var v = JSON.parse(lsGet(LS_PENDING) || "{}"); return v && typeof v === "object" ? v : {}; } catch (e) { return {}; } }
-  function savePending() { lsSet(LS_PENDING, JSON.stringify(st.pending)); }
+  // Gespeichert werden nur Geometrie, Stil, Basisrevision und Laufnummer – nie Übertragungszustände.
+  function cleanPending(p) {
+    return p && p.geometry ? { geometry: p.geometry, style: p.style || {}, baseRev: p.baseRev, seq: Number(p.seq) || 1 } : null;
+  }
+  function readPending() {
+    try {
+      var v = JSON.parse(lsGet(LS_PENDING) || "{}"), out = {};
+      if (v && typeof v === "object") Object.keys(v).forEach(function (k) { var c = cleanPending(v[k]); if (c) out[k] = c; });
+      return out;
+    } catch (e) { return {}; }
+  }
+  function savePending() {
+    var out = {};
+    Object.keys(st.pending).forEach(function (k) { var c = cleanPending(st.pending[k]); if (c) out[k] = c; });
+    lsSet(LS_PENDING, JSON.stringify(out));
+  }
   function scheduleSend(layer) {
     var lid = lidOf(layer);
     if (!lid || !st.tracked.has(layer)) return;
-    var known = st.known.get(lid);
-    st.pending[lid] = { geometry: geometryOf(layer), style: styleOf(layer), baseRev: known ? known.rev : (st.pending[lid] && st.pending[lid].baseRev) };
+    var known = st.known.get(lid), prev = st.pending[lid];
+    // Noch nicht bestätigte Änderungen behalten ihre Basisrevision; jede Änderung erhält eine neue Laufnummer.
+    st.pending[lid] = { geometry: geometryOf(layer), style: styleOf(layer),
+      baseRev: prev ? prev.baseRev : (known ? known.rev : undefined), seq: (prev ? prev.seq : 0) + 1 };
     savePending();
     renderStatus();
     clearTimeout(st.timers[lid]);
     st.timers[lid] = setTimeout(function () { sendPending(lid); }, EDIT_DEBOUNCE_MS);
   }
+  // Je Verknüpfung höchstens eine Anfrage gleichzeitig. Bestätigt wird nur die gesendete Fassung;
+  // eine inzwischen neuere Änderung bleibt erhalten und wird mit der neuen Revision nachgesendet.
   function sendPending(lid) {
     var p = st.pending[lid];
-    if (!p || p.sending) return;
+    if (!p || st.inflight[lid] !== undefined) return;
     if (!st.online) { renderStatus(); return; }
-    p.sending = true;
-    api("PATCH", API + "/" + encodeURIComponent(lid), { mapRevision: p.baseRev, geometry: p.geometry, style: p.style }).then(function (r) {
-      delete st.pending[lid]; savePending();
+    var seq = p.seq, sent = { geometry: p.geometry, style: p.style };
+    st.inflight[lid] = seq;
+    api("PATCH", API + "/" + encodeURIComponent(lid), { mapRevision: p.baseRev, geometry: sent.geometry, style: sent.style }).then(function (r) {
+      delete st.inflight[lid];
       delete st.conflicts[lid];
-      var k = st.known.get(lid) || {};
-      st.known.set(lid, { rev: r.link ? r.link.mapRevision : k.rev, title: k.title });
+      var k = st.known.get(lid) || {}, newRev = r.link ? r.link.mapRevision : k.rev;
+      st.known.set(lid, { rev: newRev, title: k.title });
       var link = st.links.get(lid);
-      if (link && r.link) { link.mapRevision = r.link.mapRevision; link.geometry = p.geometry; }
+      if (link && r.link) { link.mapRevision = newRev; link.geometry = sent.geometry; }
+      var cur = st.pending[lid];
+      if (cur && cur.seq === seq) delete st.pending[lid];
+      else if (cur) { cur.baseRev = newRev; setTimeout(function () { sendPending(lid); }, 0); }
+      savePending();
       renderStatus();
     }).catch(function (e) {
-      p.sending = false;
+      delete st.inflight[lid];
       if (e.status === 409) { st.conflicts[lid] = e.message; renderStatus(); return; }
       if (e.status === 404) {
         delete st.pending[lid]; savePending();
@@ -401,7 +425,7 @@
     delete st.conflicts[lid];
     if (keepMine && st.pending[lid] && link) {
       st.pending[lid].baseRev = link.mapRevision;
-      st.pending[lid].sending = false;
+      delete st.inflight[lid];
       savePending();
       api("GET", API).then(function (d) {
         var fresh = (d.links || []).filter(function (l) { return l.lid === lid; })[0];
