@@ -1,0 +1,322 @@
+// Lagekarte (lagekarte.info, offline aus dem Repo-Cache) ↔ Einsatzboard: Abnahmeszenarien
+// A01–A06, A08–A10, A12 (gegen das gecachte Bundle), A13, A14, A21 im echten Browser.
+// Bedienung über die Original-Oberfläche der Lagekarte (Zeichnen, Kontextmenü, Import/Export-Dialog)
+// und den ESAS-Standarddialog; API nur zum Lesen/Prüfen bzw. für die ESAS-seitige Umbenennung.
+import { test, expect } from "@playwright/test";
+import fs from "node:fs";
+import { asRole, operationalOptions, cardOptions, uniq } from "../support/helpers.mjs";
+import { validateNativeLagekarte } from "../../server/utils/lagekarteExport.mjs";
+
+const LAGEKARTE = "/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info";
+
+async function openLagekarte(page) {
+  await page.goto(LAGEKARTE);
+  await page.waitForFunction(() => window.map && window.zeichnungen && window.L && window.__esasLinkState, null, { timeout: 30000 });
+  await page.waitForFunction(() => window.__esasLinkState().ready, null, { timeout: 30000 });
+  // Willkommensdialog der Lagekarte (erster Aufruf im Browser) wie ein Benutzer schließen
+  const welcome = page.locator("#customModal.show", { hasText: "Willkommen" });
+  if (await welcome.isVisible().catch(() => false)) {
+    await welcome.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(welcome).toBeHidden();
+  }
+  // Erstabgleich (Anzeige verknüpfter Flächen) abwarten
+  await page.waitForFunction(() => !window.__esasLinkState().busy, null, { timeout: 30000 });
+}
+// Fläche mit dem Geoman-Zeichenwerkzeug der Lagekarte per Maus zeichnen.
+async function drawPolygon(page, pts) {
+  const c = [pts.reduce((a, p) => a + p[0], 0) / pts.length, pts.reduce((a, p) => a + p[1], 0) / pts.length];
+  await page.evaluate((center) => window.map.setView(center, 15), c);
+  await page.waitForTimeout(300);
+  const box = await page.locator("#map").boundingBox();
+  const px = await page.evaluate((p) => p.map(([lat, lng]) => window.map.latLngToContainerPoint([lat, lng])), pts);
+  const before = await page.evaluate(() => window.zeichnungen.getLayers().length);
+  await page.evaluate(() => window.map.pm.enableDraw("Polygon"));
+  for (const p of px) { await page.mouse.click(box.x + p.x, box.y + p.y); await page.waitForTimeout(120); }
+  // Abschluss wie „Klick auf ersten Marker“ (Geoman), im Headless-Browser nicht zuverlässig per Maus
+  await page.evaluate(() => window.map.pm.Draw.Polygon._finishShape());
+  await page.waitForFunction((n) => window.zeichnungen.getLayers().filter((l) => l instanceof L.Polygon).length > n, before, { timeout: 10000 });
+}
+const polygons = (page) => page.evaluate(() => window.zeichnungen.getLayers().filter((l) => l instanceof L.Polygon).map((l) => ({
+  lid: l.options.esasLink?.lid || null, label: l.infoData?.label || "", ring: l.toGeoJSON().geometry.coordinates[0] })));
+async function rightClickPolygon(page, index = -1) {
+  const pt = await page.evaluate((i) => {
+    const list = window.zeichnungen.getLayers().filter((l) => l instanceof L.Polygon && !l.options.esasLink);
+    const layer = list.at(i);
+    return window.map.latLngToContainerPoint(layer.getCenter());
+  }, index);
+  const box = await page.locator("#map").boundingBox();
+  await page.mouse.click(box.x + pt.x, box.y + pt.y, { button: "right" });
+}
+async function boardCards(api) {
+  const r = await api.get("/api/board");
+  expect(r.ok()).toBeTruthy();
+  return Object.values((await r.json()).columns).flatMap((c) => c.items);
+}
+async function nativeExport(page, file) {
+  await page.evaluate(() => { const t = document.querySelector("#save-tab"); if (t && window.jQuery) window.jQuery(t).triggerHandler("click"); });
+  await page.evaluate(() => document.querySelector("#save #btn-export-data").click());
+  await page.waitForSelector("#customBody #export-format-select", { state: "attached" });
+  await page.waitForTimeout(400);
+  const download = page.waitForEvent("download");
+  await page.evaluate(() => {
+    document.querySelector("#export-format-select").value = "Lagekarte";
+    document.querySelector("#export-type-select").value = "Download";
+    document.querySelector("#btn-custom").click();
+  });
+  await (await download).saveAs(file);
+  return JSON.parse(fs.readFileSync(file, "utf8"));
+}
+async function nativeImport(page, text) {
+  await page.evaluate(() => { const t = document.querySelector("#save-tab"); if (t && window.jQuery) window.jQuery(t).triggerHandler("click"); });
+  await page.evaluate(() => document.querySelector("#save #btn-import-data").click());
+  await page.waitForSelector("#customBody #import-type-select", { state: "attached" });
+  await page.waitForTimeout(400);
+  await page.evaluate((t) => {
+    const s = document.querySelector("#import-type-select"); s.value = "Text"; window.jQuery?.(s).trigger("change");
+    document.querySelector("#import-text").value = t;
+    document.querySelector("#btn-custom").click();
+  }, text);
+  await page.waitForTimeout(1500);
+}
+
+test("Zeichnung als Einsatzabschnitt übernehmen, synchronisieren, exportieren und reimportieren @prio1", async ({ browser }, testInfo) => {
+  test.setTimeout(240_000);
+  const s2 = await asRole(browser, "S2");
+  const ltstb = await asRole(browser, "LTSTB");
+  const title = uniq("EA Lagekarte");
+  try {
+    const page = s2.page;
+    await openLagekarte(page);
+    const cardsBefore = (await boardCards(s2.api)).length;
+
+    // A01/A06: normale Zeichnung – kein ESAS-Objekt
+    await drawPolygon(page, [[46.722, 14.085], [46.722, 14.095], [46.728, 14.095], [46.728, 14.085]]);
+    expect((await polygons(page)).at(-1).lid).toBeNull();
+    expect((await boardCards(s2.api)).length).toBe(cardsBefore);
+
+    // A02: Kontextmenü → ESAS-Standarddialog im eigenen Fenster → genau ein Abschnitt
+    await rightClickPolygon(page);
+    const entry = page.locator(".leaflet-contextmenu-item", { hasText: "ESAS: Als Einsatzabschnitt übernehmen" });
+    await expect(entry).toBeVisible();
+    const popupPromise = page.context().waitForEvent("page");
+    await entry.click();
+    const popup = await popupPromise;
+    await expect(popup.getByTestId("lagekarte-prefill")).toBeVisible({ timeout: 30000 });
+    await expect(popup.locator("form", { hasText: "Einsatzkachel anlegen" }).getByLabel("Kachelart")).toHaveValue("section");
+    await popup.getByPlaceholder(/Abschnitt Nord/).fill(title);
+    await popup.locator("form", { hasText: "Einsatzkachel anlegen" }).getByRole("button", { name: "Anlegen", exact: true }).dblclick(); // A08: Mehrfachklick
+    await page.waitForFunction(() => window.__esasLinkState().links.length >= 1, null, { timeout: 20000 });
+    const sections = (await boardCards(s2.api)).filter((c) => c.content === title);
+    expect(sections).toHaveLength(1);
+    expect(sections[0].cardKind).toBe("section");
+    expect(sections[0].mapLink?.geometryType).toBe("Polygon");
+    const lid = sections[0].mapLink.lid;
+    await expect.poll(async () => (await polygons(page)).filter((p) => p.lid === lid).length).toBe(1);
+    await expect.poll(async () => (await polygons(page)).find((p) => p.lid === lid)?.label).toBe(title);
+
+    // E3: zweiter Browser zeigt die verknüpfte Fläche nativ mit Beschriftung
+    await openLagekarte(ltstb.page);
+    await expect.poll(async () => (await polygons(ltstb.page)).filter((p) => p.lid === lid).map((p) => p.label), { timeout: 20000 }).toEqual([title]);
+
+    // A04: Umbenennung in ESAS → native Beschriftung in beiden Karten
+    const renamed = title + " neu";
+    const patch = await s2.api.patch(`/api/cards/${sections[0].id}`, await cardOptions(s2.api, sections[0].id, { title: renamed }));
+    expect(patch.ok(), await patch.text()).toBeTruthy();
+    await expect.poll(async () => (await polygons(page)).find((p) => p.lid === lid)?.label, { timeout: 40000 }).toBe(renamed);
+    await expect.poll(async () => (await polygons(ltstb.page)).find((p) => p.lid === lid)?.label, { timeout: 40000 }).toBe(renamed);
+
+    // A03: Grenze in der Lagekarte bearbeiten → ESAS-Geometrie aktualisiert, im zweiten Browser übernommen
+    const x0 = (await polygons(page)).find((p) => p.lid === lid).ring[0][0];
+    await page.evaluate((id) => {
+      const layer = window.zeichnungen.getLayers().find((l) => l.options.esasLink?.lid === id);
+      layer.setLatLngs(layer.getLatLngs()[0].map((p) => L.latLng(p.lat, p.lng + 0.002)));
+      layer.fire("pm:edit", { layer });
+    }, lid);
+    await expect.poll(async () => {
+      const r = await s2.api.get("/api/lagekarte/links");
+      return (await r.json()).links.find((l) => l.lid === lid)?.mapRevision;
+    }, { timeout: 20000 }).toBe(2);
+    const serverRing = (await (await s2.api.get("/api/lagekarte/links")).json()).links.find((l) => l.lid === lid).geometry.coordinates[0];
+    expect(serverRing[0][0]).toBeCloseTo(x0 + 0.002, 6);
+    await expect.poll(async () => (await polygons(ltstb.page)).find((p) => p.lid === lid)?.ring[0][0], { timeout: 40000 }).toBeCloseTo(x0 + 0.002, 6);
+    expect(s2.problems.filter((p) => !/favicon|ERR_|net::/.test(p))).toEqual([]);
+
+    // A10: nativer Export enthält die Fläche als normales Lagekarte-Objekt mit Beschriftung
+    const file = testInfo.outputPath("lagekarte-export.json");
+    const exported = await nativeExport(page, file);
+    expect(validateNativeLagekarte(exported).ok).toBe(true);
+    const feature = exported.features.flatMap((l) => l.features).find((f) => f.properties?.options?.esasLink?.lid === lid);
+    expect(feature?.properties?.type).toBe("polygon");
+    expect(feature?.properties?.infoData?.label).toBe(renamed);
+    expect(feature?.geometry?.type).toBe("Polygon");
+
+    // A14: gemischte Datei in frischem Browser importieren – normale Zeichnungen bleiben, keine Neuanlage
+    const fresh = await asRole(browser, "S2");
+    try {
+      await openLagekarte(fresh.page);
+      await expect.poll(async () => (await polygons(fresh.page)).filter((p) => p.lid === lid).length, { timeout: 20000 }).toBe(1);
+      const mixed = structuredClone(exported);
+      const layer = mixed.features.find((l) => l.name === "zeichnungen");
+      const foreign = structuredClone(feature); foreign.properties.options.esasLink = { v: 1, lid: "9f1c2f3a-2222-4333-9444-a55566667777" };
+      foreign.geometry.coordinates[0] = foreign.geometry.coordinates[0].map(([x, y]) => [x + 0.01, y]);
+      layer.features.push(foreign);
+      const cards = (await boardCards(fresh.api)).length;
+      await nativeImport(fresh.page, JSON.stringify(mixed));
+      await expect.poll(async () => (await polygons(fresh.page)).filter((p) => p.lid === lid).length, { timeout: 10000 }).toBe(1);
+      const all = await polygons(fresh.page);
+      expect(all.filter((p) => p.lid === "9f1c2f3a-2222-4333-9444-a55566667777")).toHaveLength(0);
+      expect(all.length).toBeGreaterThanOrEqual(3); // verknüpfte Fläche, Kopie als normale Zeichnung, fremde Fläche
+      expect((await boardCards(fresh.api)).length).toBe(cards);
+    } finally { await fresh.close(); }
+
+    // A09: Verknüpfung über das Kontextmenü aufheben – Kachel bleibt bestehen
+    await page.evaluate((id) => window.map.fitBounds(window.zeichnungen.getLayers().find((l) => l.options.esasLink?.lid === id).getBounds()), lid);
+    await page.waitForTimeout(400);
+    const pt = await page.evaluate((id) => window.map.latLngToContainerPoint(window.zeichnungen.getLayers().find((l) => l.options.esasLink?.lid === id).getCenter()), lid);
+    const box = await page.locator("#map").boundingBox();
+    await page.mouse.click(box.x + pt.x, box.y + pt.y, { button: "right" });
+    await page.locator(".leaflet-contextmenu-item", { hasText: "ESAS: Verknüpfung aufheben" }).click();
+    await expect.poll(async () => (await boardCards(s2.api)).find((c) => c.id === sections[0].id)?.mapLink ?? null, { timeout: 10000 }).toBeNull();
+    expect((await boardCards(s2.api)).some((c) => c.id === sections[0].id)).toBe(true);
+    expect((await polygons(page)).some((p) => p.label === renamed && p.lid === null)).toBe(true);
+  } finally {
+    await s2.close();
+    await ltstb.close();
+  }
+});
+
+test("Abbruch im ESAS-Dialog lässt die Zeichnung unverändert; bestehende Kachel verknüpfen (A05/A07)", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const s2 = await asRole(browser, "S2");
+  const title = uniq("EA Bestand");
+  try {
+    const created = await s2.api.post("/api/cards", await operationalOptions(s2.api, { title, cardKind: "section", columnId: "in-bearbeitung", latitude: 46.6, longitude: 14.2 }));
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const card = (await created.json()).card;
+    const page = s2.page;
+    await openLagekarte(page);
+    await drawPolygon(page, [[46.752, 14.185], [46.752, 14.195], [46.758, 14.195], [46.758, 14.185]]);
+    const cardsBefore = (await boardCards(s2.api)).length;
+
+    // A07: Dialog abbrechen → keine Kachel, keine Verknüpfung
+    await rightClickPolygon(page);
+    let popupPromise = page.context().waitForEvent("page");
+    await page.locator(".leaflet-contextmenu-item", { hasText: "ESAS: Als Einsatzabschnitt übernehmen" }).click();
+    let popup = await popupPromise;
+    await expect(popup.getByTestId("lagekarte-prefill")).toBeVisible({ timeout: 30000 });
+    await popup.getByRole("button", { name: "Abbrechen" }).click();
+    await page.waitForFunction(() => window.__esasLinkState().requests === 0, null, { timeout: 15000 });
+    expect((await polygons(page)).filter((p) => p.lid === null)).toHaveLength(1);
+    expect((await boardCards(s2.api)).length).toBe(cardsBefore);
+
+    // A05: mit bestehender Kachel verknüpfen – keine Neuanlage, Status/Position unverändert
+    await rightClickPolygon(page);
+    popupPromise = page.context().waitForEvent("page");
+    await page.locator(".leaflet-contextmenu-item", { hasText: "ESAS: Mit bestehender Kachel verknüpfen" }).click();
+    popup = await popupPromise;
+    const candidates = popup.getByTestId("lagekarte-link-candidates");
+    await expect(candidates).toBeVisible({ timeout: 30000 });
+    await candidates.getByRole("button", { name: new RegExp(title) }).click();
+    await expect.poll(async () => (await boardCards(s2.api)).find((c) => c.id === card.id)?.mapLink?.geometryType ?? null, { timeout: 20000 }).toBe("Polygon");
+    const after = (await boardCards(s2.api)).find((c) => c.id === card.id);
+    expect(after.mapLink?.geometryType).toBe("Polygon");
+    expect([after.latitude, after.longitude]).toEqual([46.6, 14.2]);
+    expect((await boardCards(s2.api)).length).toBe(cardsBefore);
+  } finally {
+    await s2.close();
+  }
+});
+
+test("Export: Verknüpfungs-ID abschaltbar, ESAS-Momentaufnahme ohne Doppelobjekte, Kontakte nur bei Auswahl (A13/A22)", async ({ browser }, testInfo) => {
+  test.setTimeout(180_000);
+  const admin = await asRole(browser, "ADMIN");
+  const s2 = await asRole(browser, "S2");
+  const title = uniq("Einsatz Export");
+  try {
+    const set = async (linkMetadata) => {
+      const r = await admin.api.put("/api/lagekarte/start/admin", { data: { start: { mode: "area", linkMetadata } } });
+      expect(r.ok(), await r.text()).toBeTruthy();
+    };
+    await set(false);
+    const created = await s2.api.post("/api/cards", await operationalOptions(s2.api, { title, latitude: 46.7, longitude: 14.05,
+      responsible: { name: "Max Muster", function: "Einsatzleiter", channel: { type: "radio", value: "Florian Test 1" } } }));
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const page = s2.page;
+    await openLagekarte(page);
+    const linked = await page.evaluate(() => window.__esasLinkState().links.length);
+    expect(linked).toBeGreaterThan(0); // verknüpfte Fläche aus dem vorherigen Test
+    // Momentaufnahme im ESAS-Bedienfeld einschalten, zunächst OHNE Kontakte
+    const panel = page.locator("[data-esas-link-panel]");
+    await panel.getByLabel("ESAS-Ebenen in Export aufnehmen").check();
+    await expect(panel.getByLabel("Verantwortliche/Kontakte")).not.toBeChecked();
+    await page.waitForTimeout(1500); // Momentaufnahme-Daten laden
+    const layersBefore = await page.evaluate(() => window.zeichnungen.getLayers().length);
+    let data = await nativeExport(page, testInfo.outputPath("snapshot-ohne-kontakte.json"));
+    expect(validateNativeLagekarte(data).ok).toBe(true);
+    const text = JSON.stringify(data);
+    expect(text).not.toContain("esasLink");                       // Admin-Einstellung: keine Verknüpfungs-ID
+    expect(text).not.toContain("Florian Test 1");                 // Kontakte nicht ohne ausdrückliche Auswahl
+    const features = data.features.flatMap((l) => l.features);
+    const circle = features.find((f) => f.properties.type === "circle" && String(f.properties.infoData?.label).includes(title));
+    expect(circle, "Einsatzstelle als eigenständiges Objekt").toBeTruthy();
+    expect(features.filter((f) => f.properties.type === "polygon").length).toBeGreaterThan(0);
+    // Keine Doppelobjekte: verknüpfte Kacheln erscheinen nur als ihre Fläche
+    const linkedTitles = await page.evaluate(() => window.zeichnungen.getLayers().filter((l) => l.options.esasLink).map((l) => l.infoData?.label));
+    for (const t of linkedTitles) expect(features.filter((f) => f.properties.type === "circle" && String(f.properties.infoData?.label).endsWith(t))).toHaveLength(0);
+    // Karte nach dem Export unverändert, Verknüpfungen wieder vorhanden
+    await expect.poll(() => page.evaluate(() => window.zeichnungen.getLayers().length)).toBe(layersBefore);
+    expect(await page.evaluate(() => window.zeichnungen.getLayers().filter((l) => l.options.esasLink).length)).toBe(linkedTitles.length);
+    // Mit ausdrücklicher Auswahl werden Verantwortliche als Objektinformation exportiert
+    await panel.getByLabel("Verantwortliche/Kontakte").check();
+    data = await nativeExport(page, testInfo.outputPath("snapshot-mit-kontakten.json"));
+    const withContact = data.features.flatMap((l) => l.features).find((f) => String(f.properties.infoData?.label).includes(title));
+    expect(withContact.properties.popup?.content).toContain("Florian Test 1");
+    await set(true);
+  } finally {
+    await admin.close();
+    await s2.close();
+  }
+});
+
+test("ESAS-Ausfall: Änderung bleibt ausstehend; Konflikt aus zwei Browsern wird angezeigt und aufgelöst (A08/A16)", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const a = await asRole(browser, "S2");
+  const b = await asRole(browser, "LTSTB");
+  try {
+    await openLagekarte(a.page);
+    await openLagekarte(b.page);
+    const lid = await a.page.evaluate(() => window.__esasLinkState().links[0]);
+    expect(lid).toBeTruthy();
+    const rev = async () => (await (await a.api.get("/api/lagekarte/links")).json()).links.find((l) => l.lid === lid).mapRevision;
+    const shift = (page, dx) => page.evaluate(([id, d]) => {
+      const layer = window.zeichnungen.getLayers().find((l) => l.options.esasLink?.lid === id);
+      layer.setLatLngs(layer.getLatLngs()[0].map((p) => L.latLng(p.lat, p.lng + d)));
+      layer.fire("pm:edit", { layer });
+    }, [lid, dx]);
+    const start = await rev();
+    // A16: ESAS für Browser B nicht erreichbar → normale Bearbeitung, Änderung ausstehend, Status sichtbar
+    await b.page.route("**/api/lagekarte/links**", (route) => route.abort());
+    await shift(b.page, 0.001);
+    await expect.poll(() => b.page.evaluate(() => window.__esasLinkState().pending.length)).toBe(1);
+    await expect(b.page.locator("[data-esas-link-panel] [data-role=status]")).toContainText(/unterbrochen|ausstehend/);
+    expect(await rev()).toBe(start);
+    // Browser A ändert dieselbe Grenze inzwischen erfolgreich
+    await shift(a.page, -0.001);
+    await expect.poll(rev, { timeout: 15000 }).toBe(start + 1);
+    // Wiederverbindung von B: keine stille Überschreibung, Konflikt wird angezeigt
+    await b.page.unroute("**/api/lagekarte/links**");
+    await b.page.evaluate(() => window.dispatchEvent(new Event("online")));
+    await expect(b.page.locator("[data-esas-link-panel]")).toContainText("Konflikt", { timeout: 20000 });
+    expect(await rev()).toBe(start + 1);
+    // Auflösen: ESAS-Stand laden → B zeigt die Grenze von A, nichts mehr ausstehend
+    await b.page.locator("[data-esas-link-panel]").getByRole("button", { name: "ESAS-Stand laden" }).click();
+    await expect.poll(() => b.page.evaluate(() => window.__esasLinkState().pending.length)).toBe(0);
+    const serverX = (await (await a.api.get("/api/lagekarte/links")).json()).links.find((l) => l.lid === lid).geometry.coordinates[0][0][0];
+    await expect.poll(() => b.page.evaluate((id) => window.zeichnungen.getLayers().find((l) => l.options.esasLink?.lid === id)?.toGeoJSON().geometry.coordinates[0][0][0], lid), { timeout: 20000 })
+      .toBeCloseTo(serverX, 6);
+    expect(await rev()).toBe(start + 1);
+  } finally {
+    await a.close();
+    await b.close();
+  }
+});

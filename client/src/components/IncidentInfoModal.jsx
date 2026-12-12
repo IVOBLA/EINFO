@@ -571,7 +571,7 @@ type="button"
                     title="Verknüpfte Zeichnung in der Lagekarte anzeigen" onClick={() => onShowInLagekarte(info)}>In Lagekarte zeigen</button>}
                   {onUnlinkMap && canEdit && <button type="button" className="text-xs px-2 py-0.5 rounded border text-red-700 hover:bg-red-50"
                     title="Nur die Verknüpfung aufheben – Kachel, Kräfte und Zeichnung bleiben bestehen"
-                    onClick={() => { if (window.confirm("Verknüpfung mit der Lagekarte aufheben? Kachel, Kräfte und Zeichnung bleiben bestehen.")) onUnlinkMap(info); }}>
+                    onClick={() => { if (window.confirm("Sind Sie sicher? Die Verknüpfung mit der Lagekarte wird aufgehoben. Kachel, Kräfte und Zeichnung bleiben bestehen.")) onUnlinkMap(info); }}>
                     Verknüpfung aufheben</button>}
                 </span>) : "nicht verknüpft"} />
               <Row
