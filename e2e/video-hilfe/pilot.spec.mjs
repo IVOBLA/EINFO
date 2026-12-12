@@ -83,8 +83,19 @@ async function record(browser, testInfo, id, action) {
   let success = false;
   const step = async (text, fn, hold = 0) => {
     const wav = path.join(dir, "cue-" + cues.length + ".wav");
-    execFileSync("espeak-ng", ["-v", "de", "-s", String(SPEECH_WPM), "-w", wav, text]);
-    const seconds = Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
+    // espeak-Arbeitskopie (nur Ton der Rohaufnahme, render.py). Die Szene hält nach der Dauer der
+    // fertigen Piper-Stimme (estimatedSpeechMs); ist espeak langsamer, wird die Arbeitskopie schneller
+    // neu gesprochen, damit sie nicht in die nächste Szene ragt („Überlappende Sprecherabschnitte“).
+    const speechMs = estimatedSpeechMs(text);
+    const espeak = wpm => {
+      execFileSync("espeak-ng", ["-v", "de", "-s", String(wpm), "-w", wav, text]);
+      return Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
+    };
+    let wpm = SPEECH_WPM, seconds = espeak(wpm);
+    for (let i = 0; i < 3 && seconds * 1000 > speechMs && wpm < 400; i++) {
+      wpm = Math.min(400, Math.ceil(wpm * seconds * 1000 / speechMs * 1.05));
+      seconds = espeak(wpm);
+    }
     if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("Ungültige Sprecheraufnahme");
     // First scene establishes the visible page; subsequent narration introduces
     // the action shortly before it happens. Keep the result visible until the narration and reading pause finish.
@@ -105,7 +116,8 @@ async function record(browser, testInfo, id, action) {
     const actionEnd = performance.now() - started;
     // Haltezeit nach der Dauer der fertigen Piper-Stimme (nicht der espeak-Arbeitskopie):
     // sonst stehen Bild und Ton im Film unterschiedlich lang (Auftrag 2.2).
-    await wait(stepHold(estimatedSpeechMs(text), performance.now() - started - start, hold));
+    // Sicherheitshalber nie kürzer als die Arbeitskopie.
+    await wait(stepHold(Math.max(speechMs, seconds * 1000), performance.now() - started - start, hold));
     const endRole = recordedRole(api);
     cues.push({ captureStart, actionEnd, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole, roleEvents:roleEvents.filter(e=>e.ms>=eventStart) });
   };
