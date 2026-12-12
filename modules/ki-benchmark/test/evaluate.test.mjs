@@ -24,3 +24,22 @@ test('initial reference fixtures supply phase, roles and protocol references',as
   assert.deepEqual(get('operations-active-s2').context.incidentIds,['i1']);
   assert.equal(get('operations-experimental-only').context.phase,'experimental');
 });
+
+test('even complete JSON marked truncated is invalid for simulation',()=>{
+  const raw=JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[]}}});
+  const result=evaluateCase({task:'operations'},{raw,done:true,doneReason:'length'});
+  assert.equal(result.firstSchemaValid,false);assert.equal(result.finalSchemaValid,false);
+  assert.equal(result.applicationVerified,false);
+});
+test('summary does not mix server, profile, catalog or prompt identities',()=>{
+  const base={task:'operations',modelDigest:'sha',serverId:'nuc',profileId:'base',catalogVersion:'v1',promptVersion:'p1',durationMs:10,evaluation:{completed:true,firstSchemaValid:true,finalSchemaValid:true,qualityPassed:null}};
+  const variants=['serverId','profileId','catalogVersion','promptVersion'].map(key=>({...base,[key]:'different'}));
+  const groups=summarizeResults([base,{...base,durationMs:null,evaluation:{completed:true,firstSchemaValid:false,finalSchemaValid:true,qualityPassed:false}},...variants]);
+  assert.equal(groups.length,5);
+  assert.equal(groups[0].comparisonIdentityComplete,true);
+  assert.deepEqual(groups[0].firstSchemaPass,{count:2,rate:.5});
+  assert.deepEqual(groups[0].finalSchemaPass,{count:2,rate:1});
+  assert.equal(groups[0].latency.count,1);
+  assert.equal(groups[0].failures,1);
+  assert.equal(summarizeResults([{task:'chat',modelDigest:'sha'}])[0].comparisonIdentityComplete,false);
+});

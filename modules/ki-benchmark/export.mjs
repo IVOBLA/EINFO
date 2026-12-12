@@ -1,11 +1,11 @@
 // Exports exclude raw prompts/answers by default; admin review remains separate.
-const fields=["caseId","task","modelName","modelDigest","durationMs","completed","firstSchemaValid","finalSchemaValid","manualReviewRequired","qualityPassed"];
+const fields=["caseId","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","durationMs","completed","firstSchemaValid","finalSchemaValid","manualReviewRequired","qualityPassed"];
 function project(row){
   const evaluation=row.evaluation||{};
   return Object.fromEntries(fields.map(key=>[key,row[key]??evaluation[key]??null]));
 }
 export function exportJson(rows,{catalogVersion,runId}={}){
-  return JSON.stringify({formatVersion:1,catalogVersion,runId,results:rows.map(project)},null,2)+"\n";
+  return JSON.stringify({formatVersion:2,catalogVersion,runId,results:rows.map(project)},null,2)+"\n";
 }
 function cell(value){
   if(value===null||value===undefined)return '""';

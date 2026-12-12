@@ -15,23 +15,38 @@ export function evaluateCase(fixture,response){
       activeRoles:context.activeRoles||[],incidentIds:new Set(context.incidentIds||[]),
       protocolNumbers:new Set(context.protocolNumbers||[]),taskIds:new Set(context.taskIds||[])
     });
-    output.firstSchemaValid=validation.valid;output.finalSchemaValid=validation.valid;
-    output.validationError=validation.valid?null:validation.error;
-    output.invalidApplied=0; // benchmark evaluator never applies operations
+    // A parseable prefix is not a valid complete model response when Ollama
+    // reports truncation or does not confirm completion.
+    const valid=output.completed&&validation.valid;
+    output.firstSchemaValid=valid;output.finalSchemaValid=valid;
+    output.validationError=!output.completed?"Antwort nicht vollständig abgeschlossen":validation.valid?null:validation.error;
+    output.invalidApplied=0; // this evaluator never applies operations
+    output.applicationVerified=false; // no proof of production atomic application
   }
   if(fixture.task==="scan"&&typeof fixture.reference==="string")output.ocr=ocrMetrics(fixture.reference,raw);
   if(fixture.task==="rag"&&Array.isArray(fixture.expectedIds)&&Array.isArray(response.rankedIds))output.retrieval=retrievalMetrics(fixture.expectedIds,response.rankedIds,fixture.k??10);
   return output;
 }
+const identityFields=["task","modelDigest","serverId","profileId","catalogVersion","promptVersion"];
 export function summarizeResults(results){
   const groups=new Map();
   for(const result of results){
-    const key=JSON.stringify([result.task,result.modelDigest]);
-    const group=groups.get(key)||{task:result.task,modelDigest:result.modelDigest,rows:[]};
+    const identity=Object.fromEntries(identityFields.map(field=>[field,
+      typeof result[field]==="string"&&result[field].trim()?result[field]:null]));
+    const key=JSON.stringify(identity);
+    const group=groups.get(key)||{...identity,rows:[]};
     group.rows.push(result);groups.set(key,group);
   }
-  return [...groups.values()].map(({rows,...group})=>({...group,count:rows.length,
-    latency:latencySummary(rows.map(r=>r.durationMs).filter(Number.isFinite)),
-    pendingReview:rows.filter(r=>r.evaluation?.manualReviewRequired&&r.evaluation?.qualityPassed==null).length,
-    failures:rows.filter(r=>!r.evaluation?.completed||r.evaluation?.finalSchemaValid===false).length}));
+  return [...groups.values()].map(({rows,...group})=>{
+    const measured=rows.map(r=>r.durationMs).filter(n=>Number.isFinite(n)&&n>=0);
+    const rate=field=>{
+      const known=rows.filter(r=>typeof r.evaluation?.[field]==="boolean");
+      return {count:known.length,rate:known.length?known.filter(r=>r.evaluation[field]).length/known.length:null};
+    };
+    return {...group,count:rows.length,comparisonIdentityComplete:identityFields.every(field=>group[field]!==null),
+      latency:latencySummary(measured),
+      firstSchemaPass:rate("firstSchemaValid"),finalSchemaPass:rate("finalSchemaValid"),
+      pendingReview:rows.filter(r=>r.evaluation?.manualReviewRequired&&r.evaluation?.qualityPassed==null).length,
+      failures:rows.filter(r=>r.evaluation?.completed!==true||r.evaluation?.finalSchemaValid===false||r.evaluation?.qualityPassed===false).length};
+  });
 }
