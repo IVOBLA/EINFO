@@ -71,7 +71,7 @@ import createWeatherRoutes from "./routes/weatherRoutes.js"; // Wetter (GeoSpher
 import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) – eigenes Modul server/services/pegel/
 import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
 import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
-import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
+import { validateLagekarteExport, storeLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, evaluateConfiguredInbox } from "./utils/mailEvaluator.mjs";
 
@@ -2840,10 +2840,8 @@ app.post("/api/lagekarte/export", express.raw({ type: "*/*", limit: "25mb" }), a
       console.warn(`[Lagekarte] Export abgelehnt: ${check.error}`);
       return res.status(422).json({ ok: false, error: check.error });
     }
-    const dir = path.join(DATA_DIR, "lage_export");
-    await fs.mkdir(dir, { recursive: true });
-    const fileName = `lagekarte_aktuell.${ext}`;
-    await fs.writeFile(path.join(dir, fileName), buf); // überschreibt die vorhandene Datei
+    // Atomar schreiben; die bisherige Sicherung bleibt als lagekarte_vorher.<ext> erhalten.
+    const fileName = await storeLagekarteExport(path.join(DATA_DIR, "lage_export"), ext, buf);
     console.log(`[Lagekarte] Export überschrieben: ${fileName} (${buf.length} B)`);
     res.json({ ok: true, file: fileName, bytes: buf.length });
   } catch (err) {
@@ -2859,7 +2857,8 @@ app.get("/api/lagekarte/export", async (req, res) => {
     const dir = path.join(DATA_DIR, "lage_export");
     let files;
     try { files = await fs.readdir(dir); } catch { files = []; }
-    const matches = files.filter((f) => f.startsWith("lagekarte_aktuell."));
+    // Nur fertige Sicherungen (keine .tmp-Dateien eines laufenden atomaren Schreibvorgangs)
+    const matches = files.filter((f) => /^lagekarte_aktuell\.[a-z0-9]{1,8}$/.test(f));
     if (!matches.length) return res.status(404).json({ ok: false, error: "Noch kein Export vorhanden" });
     let newest = null, newestMs = -1;
     for (const f of matches) {
