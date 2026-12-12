@@ -8,10 +8,14 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   const create=({id,plan,catalogVersion,actor})=>coreTransaction(async client=>{
     await client.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1::uuid,'queued',$2::jsonb,$3,$4)",[id,JSON.stringify(plan),catalogVersion,actor]);
   });
-  const start=id=>coreTransaction(async client=>{
-    const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status='running',updated_at=clock_timestamp() WHERE id=$1::uuid AND status IN ('queued','paused')",[id]);
-    if(rowCount!==1)throw fail("Benchmarklauf nicht startbar");
-  });
+  const start=async id=>{
+    const applied=await coreTransaction(async client=>{
+      const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status='running',updated_at=clock_timestamp() WHERE id=$1::uuid AND status IN ('queued','paused')",[id]);
+      return rowCount===1;
+    });
+    // Report a confirmed no-op only after the transaction has returned.
+    if(!applied)throw Object.assign(fail("Benchmarklauf nicht startbar"),{code:"BENCHMARK_START_REJECTED"});
+  };
   const checkpoint=(id,index,result)=>coreTransaction(async client=>{
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET next_index=next_index+1,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='running' AND next_index=$2 AND next_index<jsonb_array_length(plan)",[id,index]);
     if(rowCount!==1)throw fail("Benchmark-Checkpoint stimmt nicht überein");

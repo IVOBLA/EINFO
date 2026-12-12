@@ -15,3 +15,12 @@ test('stale checkpoint never inserts a result',async()=>{
   await assert.rejects(repo.checkpoint('id',0,{}),/Checkpoint/);
   assert.equal(statements,1);
 });
+
+test('start exposes confirmed no-op only after successful transaction',async()=>{
+  const repo=createBenchmarkRepository({coreTransaction:fn=>fn({query:async()=>({rowCount:0})})});
+  await assert.rejects(repo.start('id'),{code:'BENCHMARK_START_REJECTED',status:409});
+});
+test('start transaction failure is not misclassified as a confirmed rejection',async()=>{
+  const repo=createBenchmarkRepository({coreTransaction:async fn=>{await fn({query:async()=>({rowCount:0})});throw Error('commit lost');}});
+  await assert.rejects(repo.start('id'),error=>error.message==='commit lost'&&!error.code);
+});

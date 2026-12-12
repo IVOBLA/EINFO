@@ -24,11 +24,19 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
 export async function executeBenchmark({runId,repository,guard,adapter,signal}){
   if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
   const lease=await guard.acquire(runId);
-  let clean=false, startedRun=false, finalStatusSaved=false;
+  let clean=false, startedRun=false, finalStatusSaved=false, startAttempted=false, startRejected=false;
   try{
     const run=await repository.load(runId);
     if(!run||!Array.isArray(run.plan)||!Number.isSafeInteger(run.nextIndex)||run.nextIndex<0||run.nextIndex>run.plan.length)throw new Error("Benchmarklauf fehlt oder ist inkonsistent");
-    await repository.start(runId);
+    if(!["queued","paused"].includes(run.status))throw new Error("Benchmarklauf nicht startbar");
+    startAttempted=true;
+    try{
+      await repository.start(runId);
+    }catch(error){
+      // Only a confirmed no-op from the repository permits normal release.
+      startRejected=error?.code==="BENCHMARK_START_REJECTED";
+      throw error;
+    }
     startedRun=true;
     for(let index=run.nextIndex;index<run.plan.length;index++){
       if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
@@ -43,6 +51,13 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal}){
     await repository.finish(runId,"completed");
     finalStatusSaved=true;
   }catch(error){
+    // No adapter operation has run. A failed read or confirmed no-op start
+    // has not changed benchmark state; an uncertain start must fail closed.
+    if(!startedRun){
+      clean=!startAttempted||startRejected;
+      finalStatusSaved=clean;
+      throw error;
+    }
     try{
       await adapter.cleanup({lease});
       clean=true;
