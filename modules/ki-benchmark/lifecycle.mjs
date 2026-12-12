@@ -30,7 +30,9 @@ async function transact(client,work){
 // Caller must hold the deployment lock and stop the optional worker.
 export async function changeBenchmarkInstallation({core,config,action,verifyStopped}){
   if(!["install","remove"].includes(action))throw Error("Ungültige Modulaktion");
-  await verifyStopped(); // independently verified external process and ESAS maintenance state
+  // A missing/false/ambiguous verification is not authorization for DDL.
+  if(typeof verifyStopped!=="function"||await verifyStopped()!==true)
+    throw conflict("Stillstand und Deployment-Sperre nicht bestätigt");
   const lock=(await core.query("SELECT operation_id FROM public.exclusive_maintenance WHERE singleton")).rows;
   if(lock.length)throw conflict("Exklusive Wartung noch aktiv; zuerst Recovery abschließen");
   const initial=await inspectBenchmarkInstallation({core,config});
@@ -46,3 +48,4 @@ export async function changeBenchmarkInstallation({core,config,action,verifyStop
   }
   return {previous:initial,current:await inspectBenchmarkInstallation({core,config})};
 }
+
