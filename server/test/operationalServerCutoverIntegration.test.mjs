@@ -15,6 +15,7 @@ import {fileURLToPath} from "node:url";
 import {provisionDatabaseArchitecture} from "../db/provision.mjs";
 import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap} from "../db/registry.mjs";
 import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
+import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
@@ -34,6 +35,31 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
   let env,child,logs="";
   try{
     env=await provisionDatabaseArchitecture({admin,connectOwner:connect,host:cfg.host,port:cfg.port});
+    // Optional SQL lifecycle on the disposable original Core/Config databases,
+    // before normal application startup. No optional tables are needed by Core.
+    const lifecycleCore=await connect("einfo_core"),lifecycleConfig=await connect("einfo_config");
+    try{
+      const deps={core:lifecycleCore,config:lifecycleConfig,verifyStopped:async()=>true};
+      assert.deepEqual(await inspectBenchmarkInstallation(deps),{installed:false,partial:false});
+      for(let attempt=0;attempt<2;attempt++){
+        const installed=await changeBenchmarkInstallation({...deps,action:"install"});
+        assert.deepEqual(installed.current,{installed:true,partial:false});
+      }
+      const markerId=randomUUID();
+      await lifecycleCore.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
+      await assert.rejects(changeBenchmarkInstallation({...deps,action:"remove"}),/Wartung/);
+      await lifecycleCore.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]);
+      await lifecycleCore.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1,'completed','[]'::jsonb,'ci','ci')",[randomUUID()]);
+      for(let attempt=0;attempt<2;attempt++){
+        const removed=await changeBenchmarkInstallation({...deps,action:"remove"});
+        assert.deepEqual(removed.current,{installed:false,partial:false});
+      }
+      const leftovers=await Promise.all([lifecycleCore,lifecycleConfig].map(db=>db.query(
+        "SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND relname LIKE 'ki_benchmark_%'")));
+      assert.deepEqual(leftovers.map(result=>result.rows),[[],[]]);
+      assert.equal((await lifecycleCore.query("SELECT count(*)::int AS n FROM public.exclusive_maintenance")).rows[0].n,0);
+    }finally{await lifecycleCore.end();await lifecycleConfig.end();}
+
     // Keep external weather/river network latency out of the coordinated restore test.
     const weatherDb=await connect("einfo_config");
     try{await weatherDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,'{\"enabled\":false}'::jsonb,'ci-fixture'),('pegel',1,'{\"enabled\":false}'::jsonb,'ci-fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1");}
