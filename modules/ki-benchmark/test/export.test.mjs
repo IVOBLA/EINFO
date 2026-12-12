@@ -19,3 +19,9 @@ test('exports retain comparison identity without exposing raw inputs',()=>{
  assert.ok(exportCsv(rows).includes('"profileId"'));
  assert.ok(!exportCsv(rows).includes('secret'));
 });
+
+test("exports include actual residency and timing fields; unknown metrics remain null",()=>{
+ const json=JSON.parse(exportJson([{caseId:"case",loadMs:0,residentVramBytes:300,warmModel:false,evaluation:{rollbackVerified:true}}])).results[0];
+ assert.equal(json.loadMs,0);assert.equal(json.warmModel,false);assert.equal(json.residentVramBytes,300);
+ assert.equal(json.residentModelBytes,null);assert.equal(json.rollbackVerified,true);
+});

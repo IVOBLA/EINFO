@@ -92,3 +92,15 @@ test("no application proof can be acquired without the authoritative scope",asyn
   await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/Anwendungskontext/);
   assert.deepEqual(f.events,[]);
 });
+
+test("adapter reports measured loaded allocation and cold/warm status, not GPU utilization",async()=>{
+  const f=fixture();let calls=0;
+  f.a.modelResidency=async()=>++calls===1?{loaded:false}:{loaded:true,residentModelBytes:600,residentVramBytes:400,residentContextLength:4096};
+  const r=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(r.warmModel,false);assert.equal(r.residentVramBytes,400);assert.equal(r.residentContextLength,4096);
+  f.a.modelResidency=async()=>{throw Error("unavailable");};
+  const unavailable=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(unavailable.warmModel,null);assert.equal(unavailable.residentVramBytes,null);
+  f.a.modelResidency=async()=>{throw Object.assign(Error("digest mismatch"),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});};
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});
+});

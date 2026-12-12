@@ -1,5 +1,5 @@
 // Exports exclude raw prompts/answers by default; admin review remains separate.
-const fields=["caseId","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","durationMs","completed","firstSchemaValid","finalSchemaValid","manualReviewRequired","qualityPassed"];
+const fields=["caseId","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","durationMs","loadMs","totalMs","wallMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","manualReviewRequired","qualityPassed"];
 function project(row){
   const evaluation=row.evaluation||{};
   return Object.fromEntries(fields.map(key=>[key,row[key]??evaluation[key]??null]));

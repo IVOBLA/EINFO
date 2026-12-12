@@ -4,8 +4,8 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
   const root=new URL(baseUrl);
   if(!["http:","https:"].includes(root.protocol)||root.username||root.password)throw Error("Ungültige Ollama-Adresse");
   const url=path=>new URL(path,root);
-  async function request(path,body,signal){
-    const timeout=AbortSignal.timeout(timeoutMs);
+  async function request(path,body,signal,limit=timeoutMs){
+    const timeout=AbortSignal.timeout(limit);
     const response=await fetchImpl(url(path),{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:undefined,
       body:body?JSON.stringify(body):undefined,signal:signal?AbortSignal.any([signal,timeout]):timeout});
     if(!response.ok)throw Error("Ollama HTTP "+response.status);
@@ -15,6 +15,17 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
     async inventory(signal){
       const [version,tags]=await Promise.all([request("/api/version",null,signal),request("/api/tags",null,signal)]);
       return {version:version.version,models:(tags.models||[]).map(model=>({name:model.name,digest:model.digest,size:model.size,quantization:model.details?.quantization_level??null}))};
+    },
+    async modelResidency(model,digest,signal){
+      const response=await request("/api/ps",null,signal,Math.min(timeoutMs,5000));
+      if(!Array.isArray(response.models))throw Error("Ollama-Speicherstatus nicht verfügbar");
+      const matches=response.models.filter(item=>item.name===model||item.model===model);
+      if(matches.length>1||matches.some(item=>item.digest!==digest))
+        throw Object.assign(Error("Geladenes Modell stimmt nicht mit Modell-Digest überein"),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});
+      const item=matches[0];
+      const bytes=value=>Number.isSafeInteger(value)&&value>=0?value:null;
+      return {loaded:!!item,residentModelBytes:item?bytes(item.size):null,residentVramBytes:item?bytes(item.size_vram):null,
+        residentContextLength:item?bytes(item.context_length):null};
     },
     async generate({model,messages,format,options={},think,signal}){
       const body={model,messages,stream:false,options,keep_alive:"5m"};

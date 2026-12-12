@@ -23,6 +23,16 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
     if(matches.length!==1||matches[0].digest!==model.digest)throw Error("Modell-Digest stimmt nicht mit dem Testplan überein");
     return {version:requiredText(inventory.version,"Ollama-Version"),model:matches[0]};
   }
+  async function residency(target,signal,lease){
+    await lease.assertExclusive();
+    if(typeof target.client.modelResidency!=="function")return null;
+    try{return await target.client.modelResidency(target.model.name,target.model.digest,signal);}
+    catch(error){
+      signal?.throwIfAborted();
+      if(error?.code==="BENCHMARK_MODEL_RESIDENCY_MISMATCH")throw error;
+      return null; // older servers may lack this endpoint
+    }
+  }
   async function unload(lease,signal){
     if(!loaded)return;
     const previous=loaded;
@@ -69,6 +79,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       if(loaded&&!sameModel(loaded.model,model))await unload(lease,signal);
       const target={model:{name:model.name,digest:model.digest,serverId:model.serverId},client};
       const identity=await verify(target,signal,lease);
+      const beforeResidency=await residency(target,signal,lease);
       await lease.assertExclusive();
       // Record before the request because even a failed generation may load
       // the model; cleanup must then unload it under the same exclusive lease.
@@ -76,6 +87,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       const response=await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal});
       const after=await verify(target,signal,lease);
       if(after.version!==identity.version)throw Error("Ollama-Version während Test geändert");
+      const afterResidency=await residency(target,signal,lease);
       const evaluation=evaluateCase(fixture,response);
       if(simulation&&phase!=="experimental"&&typeof applySimulationProbe==="function"&&evaluation.finalSchemaValid===true){
         signal?.throwIfAborted();
@@ -97,7 +109,8 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
           evaluation.applicationRejected=true;
         }
       }
-      return {...response,caseId:fixture.id,task:fixture.task,modelName:model.name,modelDigest:model.digest,serverId:model.serverId,
+      return {...response,warmModel:beforeResidency?.loaded??null,residentModelBytes:afterResidency?.residentModelBytes??null,
+        residentVramBytes:afterResidency?.residentVramBytes??null,residentContextLength:afterResidency?.residentContextLength??null,caseId:fixture.id,task:fixture.task,modelName:model.name,modelDigest:model.digest,serverId:model.serverId,
         profileId,profileLabel,catalogVersion:fixture.version,promptVersion,ollamaVersion:identity.version,
         quantization:identity.model.quantization??null,repetition:item.repetition??0,
         evaluation};

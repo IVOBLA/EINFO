@@ -39,3 +39,14 @@ test('explicit hardware and sampling variants are one-factor and bounded',()=>{
   assert.throws(()=>candidateProfiles('operations',baseline,{gpuLayers:[-2]}),/Ungültige/);
   assert.throws(()=>candidateProfiles('operations',baseline,{topP:[2]}),/Ungültige/);
 });
+
+test("Ollama resident allocation is sampled from /api/ps and exact digest, never inferred",async()=>{
+  let models=[{name:"test",digest:"sha",size:5000,size_vram:3000,context_length:8192}];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,opts)=>{
+    assert.equal(url.pathname,"/api/ps");assert.equal(opts.method,"GET");
+    return {ok:true,json:async()=>({models})};
+  }});
+  assert.deepEqual(await adapter.modelResidency("test","sha"),{loaded:true,residentModelBytes:5000,residentVramBytes:3000,residentContextLength:8192});
+  await assert.rejects(adapter.modelResidency("test","changed"),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});
+  models=[];assert.deepEqual(await adapter.modelResidency("test","sha"),{loaded:false,residentModelBytes:null,residentVramBytes:null,residentContextLength:null});
+});
