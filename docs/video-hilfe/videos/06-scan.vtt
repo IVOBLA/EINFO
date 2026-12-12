@@ -1,77 +1,110 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.834
-Das ist ein simuliertes Scan-Ergebnis, keine Live-Erkennung.
+00:00:00.450 --> 00:00:04.627
+Für eingescannte Meldezettel ist die Meldestelle zuständig.
 
-00:00:04.184 --> 00:00:09.440
-Im Scan-Eingang können JPEG-, PNG- und PDF-Dateien hochgeladen oder
+00:00:04.977 --> 00:00:10.044
+Laut ÖBFV-Behelf E-31 verschriftlicht sie eingehende Informationen; sie
 
-00:00:09.440 --> 00:00:13.834
-Meldezettel am eingerichteten Scanner eingelesen werden.
+00:00:10.044 --> 00:00:14.683
+prüft die erkannten Angaben gegen das Original und erfasst sie im
 
-00:00:14.184 --> 00:00:19.105
-Der Meldezettel ist Teil der Stabsdokumentation nach E-31.
+00:00:14.683 --> 00:00:15.682
+Geschäftsbuch.
 
-00:00:19.455 --> 00:00:24.036
-Die Meldestelle prüft die digitale Erfassung gegen das Original und hält
+00:00:16.783 --> 00:00:19.283
+Die Meldestelle öffnet den Scan-Eingang.
 
-00:00:24.036 --> 00:00:26.071
-den Inhalt nachvollziehbar fest.
+00:00:19.633 --> 00:00:24.314
+Eingelesen werden nur Meldezettel mit Passmarken, das sind die schwarzen
 
-00:00:26.733 --> 00:00:30.158
+00:00:24.314 --> 00:00:25.744
+Quadrate in den Ecken.
+
+00:00:26.094 --> 00:00:29.633
+An ihnen richtet ESAS das Blatt aus und findet die Felder.
+
+00:00:30.783 --> 00:00:35.071
+Am Netzwerkscanner wählen Sie die Quelle: Einzug für mehrere Blätter
+
+00:00:35.071 --> 00:00:37.215
+oder Glas für ein einzelnes Blatt.
+
+00:00:37.565 --> 00:00:40.357
+Meldezettel scannen startet das Einlesen.
+
+00:00:40.707 --> 00:00:46.051
+Ohne Scanner laden Sie JPEG-, PNG- oder PDF-Dateien über Dateien
+
+00:00:46.051 --> 00:00:46.886
+hochladen.
+
+00:00:48.050 --> 00:00:51.166
+Jeder eingelesene Zettel erscheint als Karte.
+
+00:00:51.516 --> 00:00:54.643
 Ein Leerformular wird als neuer Eintrag angeboten.
 
-00:00:30.508 --> 00:00:34.584
-Ein bereits gedruckter Meldezettel wird seiner bestehenden Meldung
+00:00:54.993 --> 00:00:59.371
+Ein bereits gedruckter Meldezettel trägt einen QR-Code und wird als
 
-00:00:34.584 --> 00:00:35.263
-zugeordnet.
+00:00:59.371 --> 00:01:03.618
+Ergänzung seiner bestehenden Meldung erkannt, hier Meldung zwölf.
 
-00:00:35.613 --> 00:00:37.442
-Öffnen Sie den gewünschten Scan.
+00:01:03.968 --> 00:01:06.665
+So entsteht keine zweite Protokollnummer.
 
-00:00:37.792 --> 00:00:41.474
-Der Unterschied ist wichtig: Bei einer bereits vorhandenen Meldung darf
+00:01:07.784 --> 00:01:11.950
+Die Karte zeigt, wie viele Felder Handschrift enthalten und ob die
 
-00:00:41.474 --> 00:00:44.586
-keine zweite Protokollnummer durch eine Neuanlage entstehen.
+00:01:11.950 --> 00:01:13.528
+Texterkennung fertig ist.
 
-00:00:44.936 --> 00:00:48.010
-Prüfen Sie deshalb vor der Übernahme die Zuordnung.
+00:01:13.878 --> 00:01:15.641
+Öffnen Sie das Leerformular.
 
-00:00:48.667 --> 00:00:50.928
-Eindeutige Werte werden vorbefüllt.
+00:01:16.784 --> 00:01:21.561
+Links sehen Sie das eingescannte Original, im Formular die erkannten
 
-00:00:51.278 --> 00:00:53.868
-Unsichere Teilvorschläge bleiben sichtbar.
+00:01:21.561 --> 00:01:22.123
+Angaben.
 
-00:00:54.218 --> 00:00:57.488
-Die Protokollnummer ist niemals ein Handschrift-Vorschlag.
+00:01:22.473 --> 00:01:26.732
+Eindeutige Werte sind bereits eingetragen, etwa der Absender.
 
-00:00:58.200 --> 00:01:00.316
-Vergleichen Sie den Text mit dem Original.
+00:01:27.082 --> 00:01:31.569
+Unsichere Erkennungen bleiben als Teilvorschlag neben dem Feld stehen.
 
-00:01:00.666 --> 00:01:05.539
-Übernehmen fügt den Teilvorschlag in das Originalfeld ein und blendet
+00:01:32.717 --> 00:01:36.516
+Vergleichen Sie jeden Vorschlag Wort für Wort mit dem Original.
 
-00:01:05.539 --> 00:01:06.104
-ihn aus.
+00:01:36.866 --> 00:01:39.831
+Übernehmen fügt den Teilvorschlag in das Feld ein.
 
-00:01:06.454 --> 00:01:09.561
-Sie können den Text direkt im Formular korrigieren.
+00:01:40.181 --> 00:01:43.154
+Fehler korrigieren Sie direkt im Formular.
 
-00:01:10.267 --> 00:01:12.795
-Erst Speichern erzeugt den Protokolleintrag.
+00:01:44.317 --> 00:01:48.944
+Ergänzen Sie fehlende Angaben wie den Kanal und prüfen Sie Ergeht an.
 
-00:01:13.145 --> 00:01:17.425
-Bei einem erneut gescannten Ausdruck wird nur die geprüfte Ergänzung
+00:01:49.294 --> 00:01:53.893
+Die Protokollnummer wird nie aus der Handschrift übernommen; sie vergibt
 
-00:01:17.425 --> 00:01:18.118
-übernommen.
+00:01:53.893 --> 00:01:54.213
+ESAS.
 
-00:01:18.468 --> 00:01:22.087
-Da diese Aufnahme simuliert ist, speichern wir hier nicht.
+00:01:55.317 --> 00:01:57.867
+Erst Speichern legt den Protokolleintrag an.
 
-00:01:22.800 --> 00:01:26.212
-Zur Kontrolle: Original und Erkennung vergleichen.
+00:01:58.217 --> 00:02:02.715
+Der Scan wird dabei in der Dateiablage im Ordner Meldezettel-Scans
+
+00:02:02.715 --> 00:02:03.328
+abgelegt.
+
+00:02:03.678 --> 00:02:08.322
+Mit Verwerfen im Scan-Eingang entfernen Sie einen Fehlscan, ohne etwas
+
+00:02:08.322 --> 00:02:10.180
+ins Protokoll zu übernehmen.
 

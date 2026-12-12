@@ -1,11 +1,13 @@
 # Prüfbericht – Geschäftsbuch und Einsatztagebuch
 
 * Datei: `videos/11-protokolle.mp4` (Untertitel `11-protokolle.vtt`)
-* SHA256: `f049696e923a811e4918686dfe2c025eeb117f6fd7d55f9003312b274da44758`
-* Produktion: Commit `312ee80`, Lauf [48539230014](https://github.com/IVOBLA/EINFO/actions/runs/48539230014)
-* Laufzeit: 1:30 · Lautheit -15.9 LUFS · 94 Wörter/min · 24 Untertitelzeilen
-* Zuständigkeit: Meldestelle (Geschäftsbuch), berechtigte Führungsfunktionen (ETB)
-* Lernziel: Geschäftsbuch und Einsatztagebuch unterscheiden, exportieren und ETB-Einträge nachvollziehbar führen.
+* SHA256: `a342f7dab77836f8a5743f0bfedfafa43282c6adfbd2753734f718534df12969`
+* Produktion: Commit `fe4c297`, Lauf [49023757004](https://github.com/IVOBLA/EINFO/actions/runs/49023757004)
+* Laufzeit: 1:41 · Lautheit -16.2 LUFS · 107 Wörter/min · 29 Untertitelzeilen
+* Zuständigkeit: Meldestelle: führt das Geschäftsbuch (Geschäftszahl, Uhrzeit, Absender); S3 – Einsatz: führt das Einsatztagebuch, Verantwortung für den Eintrag beim federführenden Sachgebiet. Bedienung im Video: Leiter des Stabes.
+* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.2 (S. 13), 4.1.4 (S. 13–14), 4.4.2 (S. 16), Teil C Nr. 3 und 4 (S. 34–35); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.10.1 (S. 42–44).
+* Lernziel: Geschäftsbuch und ETB unterscheiden und als S3 einen ETB-Eintrag mit Begründung anlegen.
+* Vorschaubild: `11-protokolle.jpg` bei 40.1 s
 
 ## Technische Prüfung (automatisch)
 
@@ -18,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: Leiter des Stabes
-* Personenanimationen: Meldestelle → S3 – Einsatz
-* Szenen: 5
+* Angemeldete Rollen in Reihenfolge: S3 – Einsatz
+* Personenanimationen: Zuständig: Meldestelle und S3 – Einsatz
+* Szenen: 7
 
 ## Fachliche Prüfung
 
-Geschäftsbuch und Einsatztagebuch nach E-31 unterschieden; Export und ETB-Einträge durch berechtigte Funktionen. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle: führt das Geschäftsbuch (Geschäftszahl, Uhrzeit, Absender); S3 – Einsatz: führt das Einsatztagebuch, Verantwortung für den Eintrag beim federführenden Sachgebiet. Bedienung im Video: Leiter des Stabes.). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.2 (S. 13), 4.1.4 (S. 13–14), 4.4.2 (S. 16), Teil C Nr. 3 und 4 (S. 34–35); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.10.1 (S. 42–44)..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; längste Sprechpause rund 4–6 s während der Schlussanimation. Bildgröße konstant 1920×1080, Untertitel und Rollenanzeige im unteren Band, keine verdeckten Eingabefelder, keine schwarzen Bilder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,36 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,00, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
-**Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)
+**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)

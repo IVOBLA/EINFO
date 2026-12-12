@@ -162,3 +162,15 @@ Die Workflows brechen nun mit `pacing_report.py --strict` ab, wenn ein Grenzwert
 Gliederung aus dem Katalog (`gruppen`, je Video `gruppe` und `kartentitel`): drei Meldeweg-Reihen, danach Einführung.
 „Papier“ heißt „ohne Computer“, „digital“ heißt „mit Computer“. Vorschaubilder: `make_posters.py` erzeugt beim Release
 je Film ein JPG aus der ersten Bedienszene (statt Standbild bei 3 s, das leer/weiß war).
+
+### Release 12.12.2026 (Produktion `fe4c297`)
+
+Nach der ersten Produktion behoben:
+
+- `render.py` brach in allen fünf Gruppen mit „Überlappende Sprecherabschnitte“ ab: Die espeak-Arbeitskopie war länger als die neue
+  Haltezeit nach Piper-Schätzung. `pilot.spec.mjs` spricht die Arbeitskopie bei Bedarf schneller neu und hält die Szene nie kürzer als die Arbeitskopie.
+- Tempo-Prüfung fand Stille von 2,5–2,6 s in Meldeweg 01/02 und 4,1 s in 05-meldestelle: Die Klicks auf „Eintrag anlegen“, Typ und Richtung
+  bzw. das Ausfüllen von Von und Kanal liefen ohne Erklärung. Der Sprechertext erklärt diese Schritte jetzt.
+
+Freigegeben aus Lauf 49023757004 (Themen) und 49023757007 (Meldewege): alle 22 Filme, Tempo-Tabelle in
+`pruefberichte/tempo-pruefung.md` (22/22 ohne Abweichung), Kontaktbögen 6×5 aller Filme gesichtet, Prüfsummen und Dauer gegen die Kandidaten kontrolliert.

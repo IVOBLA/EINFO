@@ -1,11 +1,13 @@
-# Prüfbericht – Meldestelle – Eingang digital
+# Prüfbericht – Meldestelle – Eingang mit Computer
 
 * Datei: `videos/meldewege/Meldestelle-Eingang-LtStb-mit-computer.mp4` (Untertitel `Meldestelle-Eingang-LtStb-mit-computer.vtt`)
-* SHA256: `4e83da2fc93d10abbfcc91ef6d83ef666fd66f488a945a207e621f0070f56cba`
-* Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
-* Laufzeit: 3:35 · Lautheit -15.8 LUFS · 127 Wörter/min · 61 Untertitelzeilen
+* SHA256: `deb91edca721a0fb4d47ee5773c7824503184f1e44a3ca2d972ee083e504ae1b`
+* Produktion: Commit `fe4c297`, Lauf [49023757007](https://github.com/IVOBLA/EINFO/actions/runs/49023757007)
+* Laufzeit: 4:06 · Lautheit -15.6 LUFS · 121 Wörter/min · 66 Untertitelzeilen
 * Zuständigkeit: Meldestelle; Kontrolle, Ergänzung und Bestätigung durch den Leiter des Stabes in ESAS
+* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
 * Lernziel: Eingang erfassen, die Bearbeitung durch den Leiter in seiner Übersicht verfolgen, Kennzeichnungen (gelb, Stern) erkennen, erledigen und austeilen.
+* Vorschaubild: `Meldestelle-Eingang-LtStb-mit-computer.jpg` bei 73.93 s
 
 ## Technische Prüfung (automatisch)
 
@@ -19,15 +21,15 @@
 ## Rollen und Animationen (Szenenprotokoll)
 
 * Angemeldete Rollen in Reihenfolge: Meldestelle → Leiter des Stabes → Meldestelle
-* Personenanimationen: Meldestelle → Leiter des Stabes; Meldestelle → Leiter des Stabes · S2 · S3 · S4
-* Szenen: 19
+* Personenanimationen: Zuständig: Meldestelle; Meldestelle → Leiter des Stabes; Meldestelle → Leiter des Stabes · S2 · S3 · S4
+* Szenen: 20
 
 ## Fachliche Prüfung
 
-Meldestelle erfasst und speichert; der Leiter sieht die Meldung gelb in seiner Übersicht, öffnet sie, ergänzt S3 und eine Maßnahme und bestätigt in ESAS; die Meldestelle sieht die Meldung wieder gelb mit Stern und Kreis, erledigt und teilt aus. Keine S4-Sequenzen. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle; Kontrolle, Ergänzung und Bestätigung durch den Leiter des Stabes in ESAS). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 7 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,37 Silben/s, größte Abweichung eines Satzes 6 %, Bildstreckung 1,00–1,04, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
-**Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)
+**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
