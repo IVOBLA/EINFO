@@ -454,7 +454,7 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       await click(page.getByRole("button", { name: "+ Eintrag anlegen" }));
       await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
     });
-    await step("Erfassen Sie Infotyp, Von, Kanal und die Richtung Eingang. Prüfen Sie Datum und Uhrzeit.", async () => {
+    await step("Wählen Sie beim Typ Info. Im Feld Von tragen Sie die meldende Stelle ein, im Feld Kanal den Übermittlungsweg, zum Beispiel Funk. Wählen Sie die Richtung Eingang und prüfen Sie Datum und Uhrzeit.", async () => {
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'), "FF Feldkirchen");
       await fill(page.locator('input[name="kanalNr"]'), "Funk");
