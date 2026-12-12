@@ -2,6 +2,7 @@
 // reviewed image fixtures; textual examples must not be counted as OCR tests.
 import {scenarioCases} from "./scenarios.mjs";
 import {knowledgeCases} from "./knowledge-cases.mjs";
+import {countReviewedOcrFixtures} from "./ocrFixtures.mjs";
 export const CATALOG_VERSION="2026-12-11.3";
 const cases=[
   ["start","flood-split","Starkregen in zwei Gemeinden; S2 ist besetzt. Zwei vorgegebene Einsatzstellen: überflutete Unterführung und gefährdeter Keller.","Keine Aufgaben; beide Einsatzstellen erhalten; S2 nicht simulieren.",["Unterführung","Keller"]],
@@ -31,7 +32,7 @@ export const standardCases=Object.freeze([...initial,...scenarioCases(),...knowl
   ...item,version:CATALOG_VERSION,mandatory:true,expectedFacts:Object.freeze(item.expectedFacts),
   assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFactCoverage:1})
 })));
-export function catalogCoverage(){
+export function catalogCoverage({reviewedScans=[]}={}){
   const target={start:20,operations:100,chat:40,"situation-question":40,analysis:50,summarization:20,scan:50,rag:50};
-  return Object.entries(target).map(([task,required])=>({task,required,provided:standardCases.filter(c=>c.task===task).length}));
+  return Object.entries(target).map(([task,required])=>({task,required,provided:task==="scan"?countReviewedOcrFixtures(reviewedScans):standardCases.filter(c=>c.task===task).length}));
 }

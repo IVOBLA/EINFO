@@ -3,6 +3,7 @@
 // fallback, model download, or production setting mutation is permitted.
 import {evaluateCase} from "./evaluate.mjs";
 import {profileFingerprint} from "./profiles.mjs";
+import {verifyReviewedOcrFixture} from "./ocrFixtures.mjs";
 import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
 
 const requiredText=(value,label)=>{
@@ -47,8 +48,11 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase}){
       const profileLabel=requiredText(prepared?.profileId,"Parameterprofil");
       if(!Array.isArray(prepared.messages)||!prepared.messages.length||!prepared.options||typeof prepared.options!=="object"||Array.isArray(prepared.options))
         throw Error("Produktiver Testinput oder Modellparameter fehlen");
-      if(fixture.task==="scan"&&!prepared.messages.some(message=>Array.isArray(message.images)&&message.images.length))
-        throw Error("Scan-Bild fehlt im Testinput");
+      if(fixture.task==="scan"){
+        const images=prepared.messages.flatMap(message=>Array.isArray(message.images)?message.images:[]);
+        if(images.length!==1)throw Error("Genau ein freigegebenes Scan-Bild erforderlich");
+        verifyReviewedOcrFixture(fixture,images[0]);
+      }
       const profileId=profileFingerprint(fixture.task,prepared.options,prepared.think);
       let format=prepared.format;
       if(fixture.task==="start"||fixture.task==="operations")format=simulationSchema(fixture.context?.phase??(fixture.task==="start"?"start":"operations"));
