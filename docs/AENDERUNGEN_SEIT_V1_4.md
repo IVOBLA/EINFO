@@ -130,3 +130,5 @@ Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemavers
 - Benchmark-Sicherheitsprüfung: fehlende Core-Rollback-Bestätigung hält die persistente Wartungssperre; Ollama-Exklusivität und tatsächliche Entladung werden anhand des Speicherstatus verifiziert, HTTP-Weiterleitungen und abweichende OCR-Server werden abgelehnt.
 
 - Gemeinsame Produktionskonstruktion von Modelloptionen und Simulationsvertrag sowie optionaler Promptadapter für Start, Operations und Chat: versionierte Vorlagensicht, fester Seed, vorhandene Chat-Historienaufbereitung. Kein generischer Ersatzprompt, keine Änderung der produktiven Konfiguration; Kontextversorgung und vollständige Laufzeit bleiben offen.
+
+- Testplan speichert freigegebene Scan-Referenzen ohne Bildkopien pro Modell/Wiederholung; Auflösung der exakten Config-Revision mit erneuter Hashprüfung. Lineare Schnelltest-Auswahl, eindeutige Modellidentitäten und 10.000-Schritte-Limit.

@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {buildExecutionPlan,executeBenchmark} from '../runner.mjs';
 const model={name:'mock',digest:'abc',serverId:'local',tasks:['chat']};
 const cases=Array.from({length:12},(_,i)=>({id:'c'+i,task:'chat'}));
@@ -189,4 +190,19 @@ test("unconfirmed Core rollback or model cleanup proof preserves recovery even i
     }),{code});
     assert.deepEqual(events,["cleanup","mark","recovery"]);
   }
+});
+test("test plans reference scan revisions without storing image bytes per model and repetition",()=>{
+  const sha=createHash("sha256").update("").digest("hex");
+  const scan={id:"scan",task:"scan",fixtureType:"image",version:"v1",image:"large-image",reference:"",review:{approved:true,privacyConfirmed:true,sourceKind:"real-scan",reviewerId:"unit-test",reviewedAt:"2026-12-12T00:00:00Z",imageSha256:sha,referenceSha256:sha}};
+  const scanModel={...model,tasks:["scan"]};
+  const plan=buildExecutionPlan({cases:[scan],models:[scanModel],repetitions:2});
+  assert.equal(plan.length,2);
+  assert.ok(plan.every(item=>!("image" in item.fixture)&&item.fixture.review.imageSha256===sha));
+  assert.equal(scan.image,"large-image");
+  assert.throws(()=>buildExecutionPlan({cases:[{...scan,review:undefined}],models:[scanModel]}),/freigegebene Bildreferenz/);
+});
+test("duplicate models and oversized plans rejected, quick selection linear",()=>{
+  assert.throws(()=>buildExecutionPlan({cases,models:[model,model]}),/Doppelte Modellidentität/);
+  const large=Array.from({length:101},(_,i)=>({id:"case-"+i,task:"chat"}));
+  assert.throws(()=>buildExecutionPlan({cases:large,models:[model],repetitions:100}),/10000/);
 });

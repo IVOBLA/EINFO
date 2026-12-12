@@ -1,6 +1,7 @@
 // The runner never owns ESAS data. Its injected repository and guarded adapter
 // must provide durable exclusive execution and atomic result checkpoints.
 import { performance } from "node:perf_hooks";
+import {verifyReviewedOcrReference} from "./ocrFixtures.mjs";
 
 export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
   if(!["quick","full","long"].includes(mode)||!Number.isSafeInteger(repetitions)||repetitions<1||repetitions>100)
@@ -8,17 +9,33 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
   if(!Array.isArray(cases)||!cases.length||!Array.isArray(models)||!models.length)throw new Error("Keine Testfälle oder Modelle");
   const distinct=new Set(cases.map(item=>item.id));
   if(distinct.size!==cases.length||cases.some(item=>!item.id||!item.task))throw new Error("Uneindeutige Testfall-ID");
-  const selected=mode==="quick"?cases.filter((item,index)=>cases.slice(0,index).filter(x=>x.task===item.task).length<10):cases;
+  const counts=new Map();
+  const selected=mode==="quick"?cases.filter(item=>{
+    const count=counts.get(item.task)??0;counts.set(item.task,count+1);return count<10;
+  }):cases;
   if(mode==="long"&&(selected.length<100||selected.some(c=>c.task!=="operations")))throw new Error("Langzeittest benötigt mindestens 100 Simulationsschritte");
-  const plan=[];
+  const plan=[],modelIdentities=new Set();
   for(const model of models){
-    if(!model.digest||!model.serverId||!model.name)throw new Error("Modellidentität unvollständig");
+    if(!model||!["digest","serverId","name"].every(key=>typeof model[key]==="string"&&model[key].trim()))
+      throw new Error("Modellidentität unvollständig");
+    const identity=JSON.stringify([model.serverId,model.name,model.digest]);
+    if(modelIdentities.has(identity))throw Error("Doppelte Modellidentität im Testplan");
+    modelIdentities.add(identity);
+    if(model.tasks!==undefined&&(!Array.isArray(model.tasks)||model.tasks.some(task=>typeof task!=="string"||!task.trim())))
+      throw Error("Ungültige Modell-Aufgabenarten");
+    const compatible=selected.filter(fixture=>!model.tasks||model.tasks.includes(fixture.task));
+    if(mode==="long"&&compatible.length<100)throw Error("Modell unterstützt keine vollständige Langtestsequenz");
+    if(plan.length+compatible.length*repetitions>10000)throw Error("Benchmarklauf überschreitet 10000 Testschritte");
     for(let repetition=0;repetition<repetitions;repetition++){
-      const compatible=selected.filter(fixture=>!model.tasks||model.tasks.includes(fixture.task));
       const startIndex=plan.length;
-      for(const [step,fixture] of compatible.entries())
-        plan.push({model:structuredClone(model),fixture:structuredClone(fixture),repetition,index:plan.length,
+      for(const [step,fixture] of compatible.entries()){
+        // Scan-image bytes remain in their immutable Config revision or the
+        // approved standard corpus; Core stores only the signed reference.
+        const {image,...reference}=fixture;
+        if(fixture.task==="scan")verifyReviewedOcrReference(fixture);
+        plan.push({model:structuredClone(model),fixture:structuredClone(reference),repetition,index:plan.length,
           ...(mode==="long"?{sequence:{startIndex,step,total:compatible.length}}:{})});
+      }
     }
   }
   if(!plan.length)throw new Error("Keine kompatiblen Modell-/Testkombinationen");

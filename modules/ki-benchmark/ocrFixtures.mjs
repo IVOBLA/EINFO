@@ -17,7 +17,7 @@ function imageBytes(encoded){
   if(!png&&!jpeg)throw Error("Scan-Bild muss PNG oder JPEG sein");
   return bytes;
 }
-export function verifyReviewedOcrFixture(fixture,encoded){
+export function verifyReviewedOcrReference(fixture){
   const review=fixture?.review;
   if(fixture?.task!=="scan"||fixture.fixtureType!=="image"||
     typeof fixture.id!=="string"||!fixture.id.trim()||typeof fixture.version!=="string"||!fixture.version.trim()||
@@ -28,8 +28,12 @@ export function verifyReviewedOcrFixture(fixture,encoded){
     !digest.test(review.imageSha256??"")||!digest.test(review.referenceSha256??""))
     throw Error("Scan benötigt eine freigegebene Bildreferenz mit bestätigter Herkunft und Solltext");
   if(sha256(fixture.reference)!==review.referenceSha256)throw Error("Scan-Solltext stimmt nicht mit Freigabe überein");
-  if(sha256(imageBytes(encoded))!==review.imageSha256)throw Error("Scan-Bild stimmt nicht mit Freigabe überein");
   return {caseId:fixture.id,imageSha256:review.imageSha256,referenceSha256:review.referenceSha256};
+}
+export function verifyReviewedOcrFixture(fixture,encoded){
+  const checked=verifyReviewedOcrReference(fixture);
+  if(sha256(imageBytes(encoded))!==checked.imageSha256)throw Error("Scan-Bild stimmt nicht mit Freigabe überein");
+  return checked;
 }
 export function countReviewedOcrFixtures(entries){
   if(!Array.isArray(entries))throw TypeError("Scan-Referenzliste fehlt");
@@ -40,4 +44,30 @@ export function countReviewedOcrFixtures(entries){
     images.add(checked.imageSha256);ids.add(checked.caseId);
   }
   return ids.size;
+}
+
+// Resolve the exact immutable revision, not the latest enabled version.
+// Custom scan bytes live in Config, never duplicated into Core run plans.
+// A standard corpus must be separately linked when genuine fixtures exist.
+export function createReviewedScanLoader({repository,loadStandardScan}){
+  if(typeof repository?.loadCustomCase!=="function")throw TypeError("Scan-Referenzrepository fehlt");
+  return async function loadScan({fixture}){
+    if(fixture?.task!=="scan"||typeof fixture.version!=="string")throw Error("Scan-Referenz fehlt");
+    let stored;
+    if(fixture.version.startsWith("custom-")){
+      if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(fixture.id))throw Error("Ungültige Scan-Revisions-ID");
+      const row=await repository.loadCustomCase(fixture.id);
+      if(!row||row.id!==fixture.id)throw Error("Scan-Revision nicht vorhanden");
+      stored=row.definition;
+    }else{
+      if(typeof loadStandardScan!=="function")throw Error("Freigegebener Standard-Scanbestand nicht verfügbar");
+      stored=await loadStandardScan({id:fixture.id,version:fixture.version});
+    }
+    if(!stored||stored.id!==fixture.id||stored.version!==fixture.version||stored.reference!==fixture.reference||
+      stored.review?.imageSha256!==fixture.review?.imageSha256||stored.review?.referenceSha256!==fixture.review?.referenceSha256)
+      throw Error("Scan-Revision stimmt nicht mit Testplan überein");
+    verifyReviewedOcrFixture(stored,stored.image);
+    verifyReviewedOcrFixture(fixture,stored.image);
+    return stored.image;
+  };
 }
