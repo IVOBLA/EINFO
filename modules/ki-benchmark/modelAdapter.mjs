@@ -1,0 +1,76 @@
+// Optional model execution. The caller supplies an authoritative configured
+// server resolver and a production-path fixture preparer. No generic prompt
+// fallback, model download, or production setting mutation is permitted.
+import {evaluateCase} from "./evaluate.mjs";
+import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
+
+const requiredText=(value,label)=>{
+  if(typeof value!=="string"||!value.trim())throw Error(label+" fehlt");
+  return value;
+};
+const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b.digest;
+
+export function createConfiguredModelAdapter({resolveServer,prepareCase}){
+  if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
+  let loaded=null;
+  const clients=new Map();
+  async function verify({model,client},signal,lease){
+    await lease.assertExclusive();
+    const inventory=await client.inventory(signal);
+    const matches=inventory.models?.filter(item=>item.name===model.name)??[];
+    if(matches.length!==1||matches[0].digest!==model.digest)throw Error("Modell-Digest stimmt nicht mit dem Testplan überein");
+    return {version:requiredText(inventory.version,"Ollama-Version"),model:matches[0]};
+  }
+  async function unload(lease,signal){
+    if(!loaded)return;
+    const previous=loaded;
+    await verify(previous,signal,lease);
+    await lease.assertExclusive();
+    await previous.client.unload(previous.model.name,signal);
+    loaded=null;
+  }
+  return Object.freeze({
+    async execute(item,{lease,signal}){
+      await lease.assertExclusive();
+      const {fixture,model}=item;
+      requiredText(fixture?.id,"Testfall-ID");
+      requiredText(fixture?.version,"Katalogversion");
+      requiredText(model?.name,"Modellname");
+      requiredText(model?.digest,"Modell-Digest");
+      requiredText(model?.serverId,"Ollama-Server-ID");
+      if(fixture.task==="rag")throw Error("RAG benötigt den produktiven Retrieval-Adapter");
+      if(fixture.task==="scan"&&(fixture.fixtureType!=="image"||typeof fixture.reference!=="string"))
+        throw Error("Scan benötigt eine freigegebene Bildreferenz");
+      const prepared=await prepareCase({fixture,model,lease,signal});
+      const promptVersion=requiredText(prepared?.promptVersion,"Promptversion");
+      const profileId=requiredText(prepared?.profileId,"Parameterprofil");
+      if(!Array.isArray(prepared.messages)||!prepared.messages.length||!prepared.options||typeof prepared.options!=="object"||Array.isArray(prepared.options))
+        throw Error("Produktiver Testinput oder Modellparameter fehlen");
+      if(fixture.task==="scan"&&!prepared.messages.some(message=>Array.isArray(message.images)&&message.images.length))
+        throw Error("Scan-Bild fehlt im Testinput");
+      let format=prepared.format;
+      if(fixture.task==="start"||fixture.task==="operations")format=simulationSchema(fixture.context?.phase??(fixture.task==="start"?"start":"operations"));
+      const client=clients.get(model.serverId)??await resolveServer(model.serverId);
+      if(!client||!["inventory","generate","unload"].every(key=>typeof client[key]==="function"))throw Error("Konfigurierter Ollama-Server nicht verfügbar");
+      clients.set(model.serverId,client);
+      if(loaded&&!sameModel(loaded.model,model))await unload(lease,signal);
+      const target={model:{name:model.name,digest:model.digest,serverId:model.serverId},client};
+      const identity=await verify(target,signal,lease);
+      await lease.assertExclusive();
+      // Record before the request because even a failed generation may load
+      // the model; cleanup must then unload it under the same exclusive lease.
+      loaded=target;
+      const response=await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal});
+      const after=await verify(target,signal,lease);
+      if(after.version!==identity.version)throw Error("Ollama-Version während Test geändert");
+      return {...response,caseId:fixture.id,task:fixture.task,modelName:model.name,modelDigest:model.digest,serverId:model.serverId,
+        profileId,catalogVersion:fixture.version,promptVersion,ollamaVersion:identity.version,
+        quantization:identity.model.quantization??null,repetition:item.repetition??0,
+        evaluation:evaluateCase(fixture,response)};
+    },
+    async cleanup({lease}){
+      // Never reuse an already aborted generation signal for cleanup.
+      await unload(lease,undefined);
+    }
+  });
+}
