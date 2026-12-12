@@ -819,7 +819,7 @@ test("15 – Durchgängige Stabsarbeit",async({browser},ti)=>{
     const auftrag="Sandsäcke und Tauchpumpe zur Bachgasse";
     await loginAs(api,"MS");
     await formStart(page);
-    await step("Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. Sie erfasst Infotyp, Absender, Kanal, Richtung Eingang und den Meldungstext und markiert unter Ergeht an den Leiter des Stabes sowie S2 und S4.",async()=>{
+    await step("Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. Sie wählt beim Typ Info und erfasst Absender, Kanal, die Richtung Eingang und den Meldungstext. Unter Ergeht an markiert sie den Leiter des Stabes sowie die betroffenen Sachgebiete S2 und S4.",async()=>{
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'),"FF Feldkirchen");
       await fill(page.locator('input[name="kanalNr"]'),"Funk");
