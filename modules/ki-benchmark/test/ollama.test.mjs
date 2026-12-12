@@ -1,0 +1,66 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createOllamaAdapter} from '../ollama.mjs';
+import {candidateProfiles,profileFingerprint} from '../profiles.mjs';
+test('Ollama measures returned counters and reports unsupported resources as null',async()=>{
+  let body;
+  const adapter=createOllamaAdapter({baseUrl:'http://localhost:11434',fetchImpl:async(_,opts)=>{
+    body=JSON.parse(opts.body);
+    return {ok:true,json:async()=>({message:{content:'{}'},done:true,eval_duration:2e9,eval_count:10,load_duration:1e9})};
+  }});
+  const result=await adapter.generate({model:'test',messages:[],format:{type:'object'},think:false});
+  assert.equal(result.tokensPerSecond,5);assert.equal(result.loadMs,1000);assert.equal(result.vram,null);assert.equal(body.think,false);
+  assert.deepEqual(body.format,{type:'object'});
+});
+test('parameter sweep varies only one dimension without changing baseline',()=>{
+  const base={temperature:.02,num_ctx:12288,top_p:.92};
+  const profiles=candidateProfiles('operations',base);
+  assert.equal(profiles[0].options.temperature,.02);
+  assert.ok(profiles.slice(1).every(p=>Object.keys(base).filter(k=>base[k]!==p.options[k]).length===1));
+  assert.deepEqual(base,{temperature:.02,num_ctx:12288,top_p:.92});
+});
+
+test('stable profile fingerprints include actual parameters, task and thinking',()=>{
+  const base={temperature:.02,num_ctx:12288,top_p:.92};
+  assert.equal(profileFingerprint('operations',base,false),profileFingerprint('operations',{top_p:.92,num_ctx:12288,temperature:.02},false));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('operations',{...base,temperature:.1},false));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('operations',base,true));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('chat',base,false));
+});
+test('explicit hardware and sampling variants are one-factor and bounded',()=>{
+  const baseline={temperature:.02,num_ctx:12288,num_gpu:-1,num_predict:4000,top_p:.92,top_k:50,repeat_penalty:1.15};
+  const profiles=candidateProfiles('operations',baseline,{baselineThink:false,temperature:[],contexts:[],gpuLayers:[-1,10],maxTokens:[2000],topP:[.8],topK:[30],repeatPenalty:[1.1],thinking:[false,true]});
+  assert.equal(profiles.length,7);
+  for(const profile of profiles.slice(1)){
+    const changes=Object.keys(baseline).filter(k=>baseline[k]!==profile.options[k]).length+Number(profile.think!==false);
+    assert.equal(changes,1);
+  }
+  assert.equal(new Set(profiles.map(profile=>profile.id)).size,profiles.length);
+  assert.throws(()=>candidateProfiles('operations',baseline,{gpuLayers:[-2]}),/Ungültige/);
+  assert.throws(()=>candidateProfiles('operations',baseline,{topP:[2]}),/Ungültige/);
+});
+
+test("Ollama resident allocation is sampled from /api/ps and exact digest, never inferred",async()=>{
+  let models=[{name:"test",digest:"sha",size:5000,size_vram:3000,context_length:8192}];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,opts)=>{
+    assert.equal(url.pathname,"/api/ps");assert.equal(opts.method,"GET");
+    return {ok:true,json:async()=>({models})};
+  }});
+  assert.deepEqual(await adapter.modelResidency("test","sha"),{loaded:true,residentModelBytes:5000,residentVramBytes:3000,residentContextLength:8192});
+  await assert.rejects(adapter.modelResidency("test","changed"),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});
+  models=[];assert.deepEqual(await adapter.modelResidency("test","sha"),{loaded:false,residentModelBytes:null,residentVramBytes:null,residentContextLength:null});
+});
+
+test("exclusive model proof rejects other models, malformed status and incomplete unload",async()=>{
+  let models=[];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,opts)=>{
+    assert.equal(url.pathname,"/api/ps");assert.equal(opts.redirect,"error");
+    return {ok:true,json:async()=>({models})};
+  }});
+  assert.equal(await adapter.assertExclusiveModel("test","sha"),false);
+  models=[{model:"test",digest:"sha"}];assert.equal(await adapter.assertExclusiveModel("test","sha"),true);
+  await assert.rejects(adapter.assertExclusiveModel("test","sha",undefined,{unloaded:true}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  models.push({name:"foreign",digest:"f"});await assert.rejects(adapter.assertExclusiveModel("test","sha"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  models=[{name:"test"}];await assert.rejects(adapter.assertExclusiveModel("test","sha"),/Speicherstatus/);
+  models=[];assert.equal(await adapter.assertExclusiveModel("test","sha",undefined,{unloaded:true}),false);
+});

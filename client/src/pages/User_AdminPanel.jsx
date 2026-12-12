@@ -16,6 +16,7 @@ import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel
 import ExperimentalScenarioAdminPanel from "../components/ExperimentalScenarioAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import ChatbotBehaviorAdminPanel from "../components/ChatbotBehaviorAdminPanel.jsx";
+import BenchmarkAdminPanel, {benchmarkAvailable} from "../components/BenchmarkAdminPanel.jsx";
 import WebSearchAdminPanel from "../components/WebSearchAdminPanel.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
@@ -52,7 +53,7 @@ const ADMIN_AREAS = [
     ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["mail-rules","Auswerteregeln"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"], ["scanner", "Meldezettel-Scan"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
-    ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["ai-actions","KI-Aktionen"], ["ai-memory","KI-Gedächtnis"], ["ai-geo-memory","Geografisches KI-Gedächtnis"], ["ai-feedback","Lernen aus Rückmeldungen"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
+    ["ki-benchmark", "KI-Modellbenchmark"], ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["ai-actions","KI-Aktionen"], ["ai-memory","KI-Gedächtnis"], ["ai-geo-memory","Geografisches KI-Gedächtnis"], ["ai-feedback","Lernen aus Rückmeldungen"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"]] },
   { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"], ["pegelsettings","Pegel-Einstellungen"] /* Pegel */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
@@ -66,7 +67,7 @@ const sectionDomId = (id) => `admin-sec-${id}`;
  * Linke Navigation (Aufbau wie Gruppen-Menü): Bereich = Gruppe (auf-/zuklappbar), Abschnitte = Unterpunkte.
  * Unterpunkt springt zum Abschnitt. Beim Bereichswechsel mit ungespeicherten Änderungen wird nachgefragt.
  */
-function AdminNav({ area, onArea, activeSection, onSection, collapsed, onToggleCollapsed }) {
+function AdminNav({ areas, area, onArea, activeSection, onSection, collapsed, onToggleCollapsed }) {
   const save = useAdminSaveState();
   const [open, setOpen] = useState(() => new Set([area]));
   useEffect(() => { setOpen((o) => (o.has(area) ? o : new Set([...o, area]))); }, [area]);
@@ -94,7 +95,7 @@ function AdminNav({ area, onArea, activeSection, onSection, collapsed, onToggleC
         {!collapsed && <span className="flex-1 text-center text-sm text-gray-700">Navigation</span>}
       </div>
       <div className="min-h-0 flex-1 overflow-y-auto">
-        {ADMIN_AREAS.map((a) => {
+        {areas.map((a) => {
           const isArea = a.id === area;
           const isOpen = open.has(a.id) && !collapsed;
           return (
@@ -306,6 +307,14 @@ function AddUrlOverride({ onAdd, disabled }) {
 
 export default function User_AdminPanel() {
   const { user } = useUserAuth();
+  const [hasBenchmark,setHasBenchmark]=useState(false);
+  useEffect(()=>{
+    const controller=new AbortController();
+    setHasBenchmark(false);
+    if(userHasAdminRole(user))benchmarkAvailable(controller.signal).then(available=>{if(!controller.signal.aborted)setHasBenchmark(available);});
+    return ()=>controller.abort();
+  },[user?.id,userHasAdminRole(user)]);
+  const adminAreas=useMemo(()=>ADMIN_AREAS.map(a=>a.id==="ki"&&!hasBenchmark?{...a,sections:a.sections.filter(([sid])=>sid!=="ki-benchmark")}:a),[hasBenchmark]);
   const {state:demoState,statusError:demoStatusError,applyStatus:applyDemoStatus}=useDemoMode();
   const [savingDemoMode,setSavingDemoMode]=useState(false);
   const [demoMasterLocked,setDemoMasterLocked]=useState(null);
@@ -375,7 +384,7 @@ export default function User_AdminPanel() {
   const onMainScroll = () => {
     const main = mainRef.current; if (!main) return;
     const top = main.getBoundingClientRect().top + 70;
-    const list = (ADMIN_AREAS.find((a) => a.id === area)?.sections || []).map(([sid]) => sid);
+    const list = (adminAreas.find((a) => a.id === area)?.sections || []).map(([sid]) => sid);
     let cur = list[0] || null;
     for (const sid of list) {
       const el = document.getElementById(sectionDomId(sid));
@@ -1709,7 +1718,7 @@ export default function User_AdminPanel() {
     }
   }
 
-  const areaInfo = ADMIN_AREAS.find((a) => a.id === area) || ADMIN_AREAS[0];
+  const areaInfo = adminAreas.find((a) => a.id === area) || adminAreas[0];
 
   const demoBlockReason = !userHasAdminRole(user) ? "Administratorrechte erforderlich" : demoMasterError || (demoMasterLocked===null ? "Master-Status wird geladen" : demoMasterLocked ? "Master-Lock aktiv" : savingDemoMode||savingAutoConfig||loading ? "Änderung oder Ladevorgang läuft" : demoStatusError || (!demoState ? "Demomodus-Status wird geladen" : ""));
   return (
@@ -1734,7 +1743,7 @@ export default function User_AdminPanel() {
         <div className="flex min-h-0 flex-1">
           <aside className={`shrink-0 border-r bg-white transition-[width] ${navCollapsed ? "w-14" : "w-64"}`}>
             <AdminBusyGuard className="h-full">
-              <AdminNav area={area} onArea={setArea} activeSection={activeSection} onSection={jumpToSection}
+              <AdminNav areas={adminAreas} area={area} onArea={setArea} activeSection={activeSection} onSection={jumpToSection}
                 collapsed={navCollapsed} onToggleCollapsed={toggleNav} />
             </AdminBusyGuard>
           </aside>
@@ -2796,6 +2805,7 @@ export default function User_AdminPanel() {
 
           {area === "ki" && (
             <>
+              {hasBenchmark&&<BenchmarkAdminPanel id={sectionDomId("ki-benchmark")} locked={locked}/>}
               <AdminSection helpId="chatbot" id={sectionDomId("chatbot")} description="Konfiguriert die Verbindung zwischen EINFO und dem Chatbot-Worker, damit Arbeitsaufträge an den vorgesehenen Dienst gehen." title="Chatbot & Worker">
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="flex items-center gap-4">

@@ -16,6 +16,7 @@ import {
 import { logDebug, logError, logLLMExchange, logPromptComposition } from "./logger.js";
 import { getKnowledgeContextVector } from "./rag/rag_vector.js";
 import { getEnhancedContext } from "./rag/query_router.js";
+import { simulationSchema, validateSimulationResponse } from "./simulation_contract.js";
 import { extractJsonObject, validateOperationsJson } from "./json_sanitizer.js";
 import { setLLMHistoryMeta } from "./state_store.js";
 import { storeLlmExchange } from "./audit_trail.js";
@@ -166,7 +167,8 @@ async function fetchAvailableLlmModels(baseUrl) {
 export async function callLLMForOps({
   llmInput,
   memorySnippets = [],
-  scenario = null  // NEU: Szenario-Parameter
+  scenario = null,
+  simulationPhase = llmInput.firstStep ? "start" : "operations"
 }) {
   const { compressedBoard, compressedAufgaben, compressedProtokoll } = llmInput;
   let systemPrompt;
@@ -291,6 +293,10 @@ export async function callLLMForOps({
     };
   }
 
+  const contract=simulationSchema(simulationPhase);
+  systemPrompt += "\nVERBINDLICHER AUSGABEVERTRAG (hat Vorrang vor abweichenden Formatbeispielen): "+JSON.stringify(contract)
+    +"\nAufgaben sind ausschließlich Lesekontext. Keine Aufgabenoperationen. Nur vollständiges JSON.";
+
   // Prompt-Composition-Log schreiben
   if (promptCompositionDebug) {
     logPromptComposition(promptCompositionDebug);
@@ -331,6 +337,7 @@ export async function callLLMForOps({
   const body = {
     model: taskConfig.model,
     stream: false,
+    format: contract,
     options: buildModelOptions(taskConfig),  // Alle Werte aus Task-Config
     messages
   };
@@ -338,14 +345,15 @@ export async function callLLMForOps({
   const { parsed, rawText, exchangeId } = await doLLMCallWithRetry(body, "ops", null, {
     returnFullResponse: true,
     timeoutMs: taskConfig.timeout,
-    baseUrl: llmBaseUrlFor(taskConfig)
+    baseUrl: llmBaseUrlFor(taskConfig),
+    simulationValidation: {phase:simulationPhase, activeRoles:llmInput.roles?.active||[], ...llmInput.validationContext}
   });
 
   // Validierung
   if (parsed) {
     const validation = validateOperationsJson(parsed);
     if (!validation.valid) {
-      logError("Operations-JSON ungültig", { error: validation.error });
+      throw new Error("Operations-JSON ungültig: "+validation.error);
     }
   }
 
@@ -688,6 +696,7 @@ async function doLLMCallWithRetry(body, phaseLabel, onToken, options = {}, maxRe
 
       // Prüfe ob Retry sinnvoll ist
       const isRetryable =
+        err.code === 'INVALID_SIMULATION_RESPONSE' ||
         errorMsg.includes('timeout') ||
         errorMsg.includes('abort') ||
         errorMsg.includes('AbortError') ||
@@ -714,6 +723,11 @@ async function doLLMCallWithRetry(body, phaseLabel, onToken, options = {}, maxRe
         throw lastError;
       }
 
+      if (err.code === 'INVALID_SIMULATION_RESPONSE') {
+        tracker.validationFailures ??= [];
+        tracker.validationFailures.push({attempt,error:errorMsg});
+        body.messages = [...body.messages, {role:"user",content:"Die vorherige Ausgabe wurde vollständig abgelehnt. Erzeuge eine neue vollständige Antwort exakt nach dem verbindlichen JSON-Schema. Fehler: "+errorMsg}];
+      }
       // Exponential Backoff berechnen
       const delay = Math.min(
         RETRY_CONFIG.baseDelay * Math.pow(2, attempt - 1),
@@ -745,7 +759,7 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
   // Situation-Question erwartet Text-Antworten, nicht JSON
   const textOnlyPhases = ["chat", "situation-question"];
   if (!textOnlyPhases.includes(phaseLabel)) {
-    body.format = "json";
+    body.format ??= "json";
   }
   const tracker = options.exchangeTracker;
   const messages = Array.isArray(body.messages) ? body.messages : [];
@@ -953,12 +967,21 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
         parsed = content;
       } else {
         // Für Ops/Simulation: JSON parsen
-        parsed = extractJsonObject(content);
+        if (options.simulationValidation) {
+          const {phase,...context}=options.simulationValidation;
+          const validation=validateSimulationResponse(content,phase,context);
+          if(!validation.valid){
+            if(tracker)tracker.rawResponse=rawText;
+            throw Object.assign(new Error("Simulationsantwort ungültig: "+validation.error),{code:"INVALID_SIMULATION_RESPONSE"});
+          }
+          parsed=validation.parsed;
+        } else parsed = extractJsonObject(content);
       }
     }
   }
 
   // JSON-Reparatur NUR für Nicht-Chat-Modi
+  if (!parsed && options.simulationValidation) throw Object.assign(new Error("Simulationsantwort fehlt"),{code:"INVALID_SIMULATION_RESPONSE"});
   if (!parsed && !textOnlyPhases.includes(phaseLabel) && typeof rawText === "string" && rawText.trim()) {
     const { parsed: repaired } = await requestJsonRepairFromLLM({
       invalidJson: rawText,

@@ -818,6 +818,7 @@ export async function stepSimulation(options = {}) {
       roles: {
         active: roles.active
       },
+      validationContext: {incidentIds:new Set(board.map(item=>String(item.id))),protocolNumbers:new Set(protokoll.map(item=>Number(item.nr)))},
       compressedBoard: r5Active ?
       null :
       boardUnchanged ?

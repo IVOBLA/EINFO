@@ -19,6 +19,29 @@ const NOW = "Wirkt sofort beim Klick, ohne „Speichern“.";
 const BACKUP_LOCK = "der Master-Lock aktiv ist, eine andere Sicherungs- oder Rücksicherungsaktion läuft oder gespeichert wird";
 
 const C = {
+  // Optionales KI-Benchmark-Zusatzmodul
+  "ki-benchmark.refresh": {title:"Aktualisieren",text:"Lädt Status, Testfallkatalog und die gespeicherten Benchmarkläufe neu vom Server. Startet keine Modelle."},
+  "ki-benchmark.filter": {title:"Aufgabenart filtern",text:"Filtert Standard- und eigene Fälle nach ausgewählter Aufgabenart, ohne Testdaten zu verändern."},
+  "ki-benchmark.standard": {title:"Standardfälle anzeigen",text:"Klappt den unveränderlichen Standardkatalog mit Testaufträgen und Prüfkriterien auf oder zu."},
+  "ki-benchmark.edit": {title:"Bearbeiten",text:"Übernimmt einen eigenen aktiven Fall in den Entwurf. Beim Speichern wird eine neue Revision angelegt, die bisherige bleibt nachvollziehbar.",disabled:"der Master-Lock aktiv, ein Vorgang aktiv oder der Fall deaktiviert ist"},
+  "ki-benchmark.enabled": {title:"Fall aktivieren/deaktivieren",text:"Schaltet die Auswahl des eigenen Testfalls für künftige Läufe um. Vorhandene Revisionen und Ergebnisse werden nicht gelöscht.",runtime:NOW,disabled:LOCK},
+  "ki-benchmark.task": {title:"Aufgabenart",text:"Wählt den fachlichen Testbereich und bei Meldezettel-Scan die zusätzliche Bild- und Solltextfreigabe."},
+  "ki-benchmark.group": {title:"Testgruppe",text:"Ordnet den Fall einer frei wählbaren fachlichen Gruppe für spätere Auswahl und Auswertung zu.",range:"maximal 200 Zeichen"},
+  "ki-benchmark.prompt": {title:"Testauftrag",text:"Beschreibt die konkrete Aufgabe, die das Modell unter den vorgegebenen Testbedingungen lösen soll.",range:"maximal 120.000 Zeichen"},
+  "ki-benchmark.criterion": {title:"Prüfkriterium",text:"Beschreibt die fachlich erwartete Antwort und die Bedingungen für die Qualitätsbewertung.",range:"maximal 12.000 Zeichen"},
+  "ki-benchmark.facts": {title:"Referenzfakten",text:"Erfasst überprüfbare Soll-Fakten, jeweils eine Zeile pro Fakt. Eine leere Liste ersetzt keine fachliche Bewertung."},
+  "ki-benchmark.context": {title:"Testkontext",text:"Erfasst optional zusätzliche strukturierte Eingabedaten als JSON-Objekt, beispielsweise verfügbare Rollen und Referenzen. Keine echten personenbezogenen Daten eingeben."},
+  "ki-benchmark.mandatory": {title:"Pflichtfall",text:"Kennzeichnet einen eigenen Fall als Pflichtfall im Testkatalog und nicht als unverbindliches Beispiel."},
+  "ki-benchmark.image": {title:"Echtes Scan-Bild",text:"Wählt ein tatsächliches, datenschutzgeprüftes Scanbild. Bei einer neuen Revision muss das Bild erneut ausgewählt und bestätigt werden.",range:"PNG oder JPEG, maximal 7 MiB"},
+  "ki-benchmark.reference": {title:"Manuell geprüfter Solltext",text:"Erfasst den exakten, unabhängig vom Modell geprüften Inhalt des Scanbilds als Referenz für die OCR-Qualität."},
+  "ki-benchmark.realScan": {title:"Echtheit des Scans bestätigt",text:"Bestätigt, dass das Bild aus einem tatsächlichen Scan stammt und kein synthetisch erzeugtes Testbild ist."},
+  "ki-benchmark.privacy": {title:"Datenschutz geprüft",text:"Bestätigt, dass der Scan zur Nutzung freigegeben und nötigenfalls anonymisiert wurde.",warn:"Keine unzulässigen personenbezogenen oder vertraulichen Einsatzdaten hochladen"},
+  "ki-benchmark.confirmReference": {title:"Solltext mit Original verglichen",text:"Bestätigt die manuelle Kontrolle des Solltexts gegen das Originalbild, unabhängig von einer Modellausgabe."},
+  "ki-benchmark.save": {title:"Testfall oder Revision speichern",text:"Speichert die Eingabe direkt als neuen eigenen Fall oder neue unveränderliche Revision. Die übrige KI-Konfiguration bleibt unverändert.",runtime:NOW,disabled:"der Master-Lock aktiv ist, gespeichert wird oder Pflichtfelder bzw. Scan-Freigaben fehlen"},
+  "ki-benchmark.cancel": {title:"Entwurf verwerfen",text:"Leert die lokale Testfalleingabe. Bereits gespeicherte Fälle und frühere Revisionen bleiben unverändert."},
+  "ki-benchmark.csv": {title:"CSV exportieren",text:"Lädt die vorhandenen skalaren Messwerte und Qualitätskennzeichen für die Tabellenanalyse herunter. Rohantworten und Prompts sind nicht enthalten."},
+  "ki-benchmark.json": {title:"JSON exportieren",text:"Lädt die vorhandenen skalaren Messwerte, Lauf-ID und Katalogversion im maschinenlesbaren Format herunter; Rohantworten bleiben ausgeschlossen."},
+
   // ------------------------------------------------------------------ Rahmen des Adminpanels
   "admin.navToggle": { title: "Navigation ein-/ausklappen", text: "Blendet die linke Navigationsleiste auf schmale Symbole ein oder wieder aus. Mehr Platz für breite Tabellen.", runtime: "Nur Darstellung, der Zustand wird im Browser gemerkt." },
   "admin.navArea": { title: "Bereich wählen", text: "Öffnet einen der neun Bereiche des Adminpanels und zeigt dessen Abschnitte. Bei ungespeicherten Änderungen im aktuellen Bereich fragt ESAS vor dem Wechsel nach.", runtime: "Der zuletzt geöffnete Bereich wird im Browser gemerkt." },

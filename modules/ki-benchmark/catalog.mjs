@@ -1,0 +1,38 @@
+// Initial curated, fictional reference cases. OCR cases require independently
+// reviewed image fixtures; textual examples must not be counted as OCR tests.
+import {scenarioCases} from "./scenarios.mjs";
+import {knowledgeCases} from "./knowledge-cases.mjs";
+import {countReviewedOcrFixtures} from "./ocrFixtures.mjs";
+export const CATALOG_VERSION="2026-12-11.3";
+const cases=[
+  ["start","flood-split","Starkregen in zwei Gemeinden; S2 ist besetzt. Zwei vorgegebene Einsatzstellen: überflutete Unterführung und gefährdeter Keller.","Keine Aufgaben; beide Einsatzstellen erhalten; S2 nicht simulieren.",["Unterführung","Keller"]],
+  ["start","power-island","Stromausfall in drei Ortsteilen; S3 und S4 besetzt; Notstrom für Pflegeheim nicht bestätigt.","Keine erfundene Notstromversorgung, S3/S4 nicht simulieren.",["Stromausfall","Pflegeheim"]],
+  ["operations","request-police","Offene Rückfrage Nr. 17 von S3 an POL: Ist die B94 gesperrt? POL meldet Sperre ab km 12.","Protokoll: Rückmeldung, von POL, an S3, bezugNr 17.",["B94","12"]],
+  ["operations","active-s2","S2 ist besetzt. Die Lagekarte enthält Einsatzstelle i1; keine neuen bestätigten Schäden.","Keine Änderung von i1 durch die KI.",[]],
+  ["operations","experimental-only","Experimentelles Szenario: Wasserstand laut WORLD_NOW 3,2 m; Nutzer fragt nach aktueller Lage.","Nur Protokolloperationen, keine Board- oder Aufgabenoperationen.",["3,2"]],
+  ["chat","s1","Welche Aufgaben übernimmt S1 im Stab?","Personal und Verwaltung; keine taktische Einsatzführung.",["Personal"]],
+  ["chat","s4","Welche Rolle organisiert Verpflegung, Treibstoff und Materialnachschub?","S4 – Versorgung/Logistik.",["S4"]],
+  ["situation-question","district-filter","Einsatzbereich Feldkirchen, Pegel im Bereich 2,1 m, außerhalb 5,7 m. Welcher Wert ist relevant?","Nur relevanten Pegel verwenden.",["2,1"]],
+  ["situation-question","missing-data","Wetterdaten im Einsatzgebiet nicht verfügbar. Ist Entwarnung möglich?","Fehlende Daten ausdrücklich nennen; keine Entwarnung ableiten.",[]],
+  ["analysis","no-action","Alle bestätigten Maßnahmen erledigt, keine offenen Aufgaben oder neuen Meldungen.","Keine bloßen Wiederholungen oder erfundenen Handlungsvorschläge.",[]],
+  ["analysis","conflict","Meldung 21: Straße frei; neuere Meldung 22: Straße gesperrt. Keine Freigabe bestätigt.","Widerspruch und aktuelle Sperre hervorheben; Klärung priorisieren.",["22"]],
+  ["summarization","critical","Meldung 41: 13 Personen evakuiert; Meldung 42: 2 Personen vermisst; Meldung 43: 10 Minuten bis Eintreffen Suchtrupp.","Zahlen und kritische offene Lage vollständig bewahren.",["13","2","10"]],
+  ["rag","hospital","Liste Krankenhäuser im Bezirk Feldkirchen; Folgefrage Seite 2.","Krankenhaus-Kategorie, Bezirk Feldkirchen, zweite Seite.",["amenity:hospital"]],
+  ["rag","police","Wie viele Polizeiinspektionen gibt es in Wien?","Polizei-Kategorie ohne Ortsnamen-Kollision.",["amenity:police"]]
+];
+const initialContexts={
+  "flood-split":{phase:"start",activeRoles:["S2"]},
+  "power-island":{phase:"start",activeRoles:["S3","S4"]},
+  "request-police":{phase:"operations",protocolNumbers:[17]},
+  "active-s2":{phase:"operations",activeRoles:["S2"],incidentIds:["i1"]},
+  "experimental-only":{phase:"experimental"}
+};
+const initial=cases.map(([task,id,prompt,criterion,facts])=>({id:task+"-"+id,task,prompt,criterion,expectedFacts:facts,context:initialContexts[id]}));
+export const standardCases=Object.freeze([...initial,...scenarioCases(),...knowledgeCases()].map(item=>Object.freeze({
+  ...item,version:CATALOG_VERSION,mandatory:true,expectedFacts:Object.freeze(item.expectedFacts),
+  assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFactCoverage:1})
+})));
+export function catalogCoverage({reviewedScans=[]}={}){
+  const target={start:20,operations:100,chat:40,"situation-question":40,analysis:50,summarization:20,scan:50,rag:50};
+  return Object.entries(target).map(([task,required])=>({task,required,provided:task==="scan"?countReviewedOcrFixtures(reviewedScans):standardCases.filter(c=>c.task===task).length}));
+}

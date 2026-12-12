@@ -17,5 +17,5 @@ export const databaseRegistry = createDatabaseRegistry({ Pool: pg.Pool, onConfig
 export const {
   corePool, geoPool, configPool,
   withCoreDbClient, withGeoDbClient, withConfigDbClient,
-  coreTransaction, geoTransaction, configTransaction,
+  coreTransaction, coreRollbackTransaction, geoTransaction, configTransaction,
 } = databaseRegistry;

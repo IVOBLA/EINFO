@@ -1,0 +1,33 @@
+// Root stages this command for postgres peer authentication. No runtime
+// password or raw database exception is emitted to logs or command arguments.
+import pg from "pg";
+import {readDatabaseBootstrap,verifyDatabaseIdentity} from "../db/registry.mjs";
+import {changeBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
+import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
+let core,config;
+try{
+  const action=process.argv[2];
+  if(!["install","remove"].includes(action))throw Error("Ungültige Modulaktion");
+  let input="";
+  for await(const chunk of process.stdin){input+=chunk;if(input.length>32768)throw Error("Bootstrap zu groß");}
+  const targets=readDatabaseBootstrap(JSON.parse(input),["core","config"]);
+  for(const role of ["core","config"]){
+    const t=targets[role];
+    if(t.host!=="127.0.0.1"||t.port!==5432||t.sslMode!=="disabled"||t.user!=="einfo_"+role+"_runtime")throw Error("Modul unterstützt nur eindeutig lokale Installation");
+  }
+  const connect=async target=>{
+    const db=new pg.Client({host:"/var/run/postgresql",port:5432,user:"postgres",database:target.database,connectionTimeoutMillis:5000,statement_timeout:5000});
+    try{await db.connect();await verifyDatabaseIdentity(db,target);return db;}
+    catch(error){await db.end().catch(()=>{});throw error;}
+  };
+  core=await connect(targets.core);
+  config=await connect(targets.config);
+  const verified=()=>verifyNoDatabaseSessions({core,config});
+  const result=await changeBenchmarkInstallation({core,config,action,verifyStopped:verified});
+  if(!await verified())throw Error("Datenbanksitzungen während Moduländerung erkannt");
+  if(result.current.partial||result.current.installed!==(action==="install"))throw Error("Modulzustand nicht bestätigt");
+  process.stdout.write(JSON.stringify(result.current)+"\n");
+}catch{
+  console.error("KI-Benchmark: SQL-Lifecycle verweigert oder fehlgeschlagen. Datenbankidentität, Stillstand, Wartungsmarker und Modulstatus prüfen.");
+  process.exitCode=1;
+}finally{await config?.end();await core?.end();}

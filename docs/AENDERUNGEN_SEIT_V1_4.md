@@ -118,3 +118,13 @@ Core v28 archiviert abgeschlossene KI-Gesprächsbeiträge mit Einsatz-, Benutzer
 ## 11.12.2026 – PR #1006 (in Prüfung)
 
 PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte strukturierte Antworten und explizite Bezirksfilter. Bezirksgrenzen werden beim Geo-Import aus administrativen Grenzen übernommen. Fehlende Grenzen dürfen nicht durch die Einsatz-BBOX ersetzt werden. Rollenwissen wird über den vorhandenen Vorschlags- und Bestätigungsdienst gespeichert.
+
+### 12.12.2026 – optionaler KI-Modellbenchmark (PR #1007, in Prüfung)
+
+Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemaversionen, explizite eingeschränkte Runtime-Grants, bestätigter Rollback-only-Simulationsprüfpfad, Testfallkatalog und optionale Admin-API mit revisionssicherer Fallverwaltung und Rohdaten-freien CSV/JSON-Exporten. Admin-Navigation nur bei erreichbarem Modul. Laufzeit-, Installer- und Zielsystemabnahme sind offen.
+
+- Separater SQL-/Admin-Dropin-Lifecycle über geschützten Bootstrap und PostgreSQL-Peer-Authentifizierung; fremde Core-/Config-Sitzungen blockieren die Änderung. Normaler Fullsetup bleibt unverändert.
+
+- Produktionsnaher OCR-Adapter für verifizierte Feldausschnitte: reale Bildaufbereitung, Prompt-Fingerprint, Modell-Digest-Prüfung, Wiederholungen und Textbereinigung; CER/WER und weitere skalare OCR-Metriken im Export. Noch nicht in die Laufzeitsteuerung verdrahtet; vollständige Meldezettel und echte Referenzfälle bleiben offen.
+
+- Benchmark-Sicherheitsprüfung: fehlende Core-Rollback-Bestätigung hält die persistente Wartungssperre; Ollama-Exklusivität und tatsächliche Entladung werden anhand des Speicherstatus verifiziert, HTTP-Weiterleitungen und abweichende OCR-Server werden abgelehnt.

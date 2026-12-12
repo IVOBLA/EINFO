@@ -114,3 +114,17 @@ test("maintenance prevents new acquisitions until drain and explicit resume", as
   await registry.withCoreDbClient(() => {});
   assert.equal(instances.length, 2);
 });
+
+test("rollback-only Core transactions never commit and return only after confirmed rollback",async()=>{
+  const {registry,instances}=setup();
+  const result=await registry.coreRollbackTransaction(async c=>{await c.query("INSERT");return {verified:true};});
+  assert.deepEqual(result,{verified:true});
+  assert.deepEqual(instances[0].clients[0].calls.slice(1),["BEGIN","INSERT","ROLLBACK"]);
+  await assert.rejects(registry.coreRollbackTransaction(()=>{throw Error("invalid");}),/invalid/);
+  assert.deepEqual(instances[0].clients[1].calls.slice(1),["BEGIN","ROLLBACK"]);
+  instances[0].failSql="ROLLBACK";
+  for(const fn of [async()=>({verified:true}),async()=>{throw Error("invalid");}])
+    await assert.rejects(registry.coreRollbackTransaction(fn),{code:"EINFO_ROLLBACK_UNCONFIRMED"});
+  assert.equal(instances[0].clients[2].released,true);
+  assert.equal(instances[0].clients[3].released,true);
+});

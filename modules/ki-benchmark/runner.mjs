@@ -1,0 +1,147 @@
+// The runner never owns ESAS data. Its injected repository and guarded adapter
+// must provide durable exclusive execution and atomic result checkpoints.
+import { performance } from "node:perf_hooks";
+
+export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
+  if(!["quick","full","long"].includes(mode)||!Number.isSafeInteger(repetitions)||repetitions<1||repetitions>100)
+    throw new Error("Ungültige Benchmarkparameter");
+  if(!Array.isArray(cases)||!cases.length||!Array.isArray(models)||!models.length)throw new Error("Keine Testfälle oder Modelle");
+  const distinct=new Set(cases.map(item=>item.id));
+  if(distinct.size!==cases.length||cases.some(item=>!item.id||!item.task))throw new Error("Uneindeutige Testfall-ID");
+  const selected=mode==="quick"?cases.filter((item,index)=>cases.slice(0,index).filter(x=>x.task===item.task).length<10):cases;
+  if(mode==="long"&&(selected.length<100||selected.some(c=>c.task!=="operations")))throw new Error("Langzeittest benötigt mindestens 100 Simulationsschritte");
+  const plan=[];
+  for(const model of models){
+    if(!model.digest||!model.serverId||!model.name)throw new Error("Modellidentität unvollständig");
+    for(let repetition=0;repetition<repetitions;repetition++){
+      const compatible=selected.filter(fixture=>!model.tasks||model.tasks.includes(fixture.task));
+      const startIndex=plan.length;
+      for(const [step,fixture] of compatible.entries())
+        plan.push({model:structuredClone(model),fixture:structuredClone(fixture),repetition,index:plan.length,
+          ...(mode==="long"?{sequence:{startIndex,step,total:compatible.length}}:{})});
+    }
+  }
+  if(!plan.length)throw new Error("Keine kompatiblen Modell-/Testkombinationen");
+  return plan;
+}
+
+// A long sequence is not 100 unrelated calls. Every step must be bound to
+// the previous durable result, including across pause/restart. Until a real
+// simulation-context adapter is wired, long execution is rejected.
+function validateSequencePlan(plan,adapter,repository){
+  if(!plan.some(item=>item.sequence!==undefined))return;
+  if(typeof adapter.executeSequenceStep!=="function"||typeof repository.checkpointAt!=="function")
+    throw Error("Langzeittest benötigt einen persistenten Simulationskontext-Adapter");
+  for(let startIndex=0;startIndex<plan.length;){
+    const first=plan[startIndex],total=first.sequence?.total;
+    if(!Number.isSafeInteger(total)||total<100||startIndex+total>plan.length)
+      throw Error("Inkonsistente Langzeittest-Sequenz");
+    for(let step=0;step<total;step++){
+      const item=plan[startIndex+step],sequence=item.sequence;
+      if(item.index!==startIndex+step||item.fixture?.task!=="operations"||
+        sequence?.startIndex!==startIndex||sequence.step!==step||sequence.total!==total||
+        item.repetition!==first.repetition||["name","digest","serverId"].some(k=>item.model?.[k]!==first.model?.[k]))
+        throw Error("Inkonsistente Langzeittest-Sequenz");
+    }
+    startIndex+=total;
+  }
+}
+function snapshotContext(value){
+  if(!value||typeof value!=="object"||Array.isArray(value))
+    throw Error("Persistenter Simulationskontext fehlt");
+  const encoded=JSON.stringify(value);
+  if(Buffer.byteLength(encoded)>1024*1024)throw Error("Simulationskontext überschreitet 1 MiB");
+  return JSON.parse(encoded);
+}
+async function executeSequenceStep(item,{adapter,repository,runId,signal,lease}){
+  const sequence=item.sequence;
+  let previousContext=null;
+  if(sequence.step>0){
+    const previous=await repository.checkpointAt(runId,item.index-1);
+    const checkpoint=previous?.sequenceCheckpoint;
+    if(!checkpoint||checkpoint.startIndex!==sequence.startIndex||checkpoint.step!==sequence.step-1||checkpoint.total!==sequence.total)
+      throw Error("Vorheriger Simulationskontext fehlt oder ist inkonsistent");
+    previousContext=snapshotContext(checkpoint.context);
+  }
+  signal?.throwIfAborted();
+  await lease.assertExclusive();
+  const next=await adapter.executeSequenceStep(item,{signal,lease,previousContext});
+  const context=snapshotContext(next?.context);
+  if(!next.result||typeof next.result!=="object"||Array.isArray(next.result))
+    throw Error("Ungültiges Langzeittest-Ergebnis");
+  return {...next.result,sequenceCheckpoint:{...sequence,context}};
+}
+
+export async function executeBenchmark({runId,repository,guard,adapter,signal,pauseRequested=()=>false}){
+  if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+  const lease=await guard.acquire(runId);
+  let clean=false, startedRun=false, finalStatusSaved=false, startAttempted=false, startRejected=false;
+  try{
+    const run=await repository.load(runId);
+    if(!run||!Array.isArray(run.plan)||!Number.isSafeInteger(run.nextIndex)||run.nextIndex<0||run.nextIndex>run.plan.length)throw new Error("Benchmarklauf fehlt oder ist inkonsistent");
+    if(!["queued","paused"].includes(run.status))throw new Error("Benchmarklauf nicht startbar");
+    validateSequencePlan(run.plan,adapter,repository);
+    startAttempted=true;
+    try{
+      await repository.start(runId);
+    }catch(error){
+      // Only a confirmed no-op from the repository permits normal release.
+      startRejected=error?.code==="BENCHMARK_START_REJECTED";
+      throw error;
+    }
+    startedRun=true;
+    let nextIndex=run.nextIndex;
+    for(;nextIndex<run.plan.length;nextIndex++){
+      const index=nextIndex;
+      if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+      await lease.assertExclusive();
+      // Pause only between completed checkpoints; never interrupt a write test
+      // merely to pause. Abort remains a separate cooperative cancellation.
+      if(await pauseRequested({runId,nextIndex:index}))break;
+      if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+      await lease.assertExclusive();
+      const item=run.plan[index],started=performance.now();
+      const result=item.sequence?await executeSequenceStep(item,{adapter,repository,runId,signal,lease}):await adapter.execute(item,{signal,lease});
+      await lease.assertExclusive();
+      await repository.checkpoint(runId,index,{...result,durationMs:performance.now()-started});
+    }
+    if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+    await adapter.cleanup({lease});
+    clean=true;
+    if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+    const status=nextIndex===run.plan.length?"completed":"paused";
+    await repository.finish(runId,status);
+    finalStatusSaved=true;
+    return {status,nextIndex};
+  }catch(error){
+    // No adapter operation has run. A failed read or confirmed no-op start
+    // has not changed benchmark state; an uncertain start must fail closed.
+    if(!startedRun){
+      clean=!startAttempted||startRejected;
+      finalStatusSaved=clean;
+      throw error;
+    }
+    try{
+      if(!clean)await adapter.cleanup({lease});
+      clean=true;
+      if(startedRun){
+        // Successful model cleanup is not proof of Core rollback. Preserve
+        // the durable maintenance marker even if the run could be stopped.
+        if(["EINFO_ROLLBACK_UNCONFIRMED","BENCHMARK_APPLICATION_UNCONFIRMED","BENCHMARK_MODEL_UNCONFIRMED"].includes(error?.code)){
+          await repository.markRecovery(runId,String(error));
+        }else{
+          await repository.finish(runId,signal?.aborted?"aborted":"failed");
+          finalStatusSaved=true;
+        }
+      }
+    }catch(cleanupError){
+      clean=false;
+      await repository.markRecovery(runId,String(cleanupError));
+    }
+    throw error;
+  }finally{
+    // Do not release an exclusive lock when the integrity of test data is unknown.
+    if(clean&&finalStatusSaved)await lease.release();
+    else lease.requireRecovery?.();
+  }
+}

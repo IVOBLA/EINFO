@@ -24,6 +24,19 @@ const STAB_INDEPENDENT = "Gilt unverändert im Normalbetrieb, bei aktivem Stab u
 const SAVE_ERR = "Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.";
 
 const P = {
+  "ki-benchmark": {
+    title: "KI-Modellbenchmark (optionales Zusatzmodul)",
+    zweck: "Verwaltet die Referenzfälle, den Testkatalog und vorhandene Messergebnisse zur fachlichen und technischen Bewertung von KI-Modellen in ESAS.",
+    funktion: "Der Abschnitt erscheint nur bei einem serverseitig verfügbaren Zusatzmodul. Standardfälle bleiben unverändert. Administratoren erfassen eigene Fälle, erstellen neue Revisionen und exportieren Laufmesswerte.",
+    voraussetzungen: "Das optionale Modul muss eingerichtet sein. Es ist ausschließlich für Administratoren sichtbar; für Änderungen muss der Master-Key entsperrt sein. Der Ausführungsdienst ist in diesem Entwicklungsstand noch nicht freigegeben.",
+    einrichtung: "Aufgabenart auswählen, Testauftrag, Prüfkriterium und Referenzdaten erfassen. Bei OCR ein echtes PNG- oder JPEG-Scanbild bis 7 MiB auswählen, den Solltext manuell prüfen und alle drei Bestätigungen setzen. Testfall direkt speichern.",
+    auswirkungen: "Eigene Fälle werden separat in Modul-Tabellen gespeichert. Eine Bearbeitung legt eine neue Revision an, statt die gespeicherte Definition zu überschreiben. Die produktive Modellkonfiguration wird weder geändert noch automatisch übernommen.",
+    betrieb: "Die Katalogverwaltung und Exporte laufen über die normale ESAS-Wartungssperre. Es werden keine Modelle gestartet. Während einer exklusiven Wartung werden diese Anfragen nicht zugelassen.",
+    empfehlungen: "Fachlich eindeutige Testaufträge anlegen, Referenzfakten unabhängig prüfen und keinen synthetischen Scan als realen Scan freigeben. Messwerte nur bei vergleichbarer Testmatrix bewerten.",
+    fehler: "Bei fehlender Modulerreichbarkeit ist der Navigationspunkt ausgeblendet. Erscheint eine Meldung zu Master-Lock, Versionskonflikt oder Scan-Freigabe, Voraussetzungen prüfen und Katalog neu laden.",
+    sicherheit: "Keine vertraulichen Einsatzdaten als Testreferenzen hochladen. Standard-Exporte enthalten keine Modell-Rohantworten. Eine Aktivierung oder ein Start produktiver Benchmarks ist über diesen Abschnitt noch nicht möglich.",
+  },
+
   // ---------------------------------------------------------------- Zugang & Benutzer
   "master-unlock": {
     title: "Master entsperren",
@@ -367,7 +380,7 @@ const P = {
   chatbot: {
     title: "Chatbot & Worker",
     zweck: "Zeigt den Zustand von Chatbot und Worker und startet bzw. stoppt beide Dienste.",
-    funktion: "Der Chatbot beantwortet Fragen auf Basis der Wissensbasis (RAG) und simuliert im Übungsbetrieb alle nicht angemeldeten Stabsstellen. Der Worker übernimmt Aufträge (Simulation, Analysen) und schreibt Ergebnisse über die regulären EINFO-Schnittstellen.",
+    funktion: "Der Chatbot beantwortet Fragen auf Basis der Wissensbasis (RAG) und simuliert im Übungsbetrieb alle nicht angemeldeten Stabsstellen. Der Worker übernimmt Aufträge (Simulation, Analysen) und schreibt Ergebnisse über die regulären EINFO-Schnittstellen. Für Simulationen werden ausschließlich vollständige JSON-Antworten im jeweiligen Schema verarbeitet. Formatfehler werden begrenzt erneut angefordert; ungültige Antworten werden nicht übernommen. Aufgaben bleiben Lesekontext.",
     voraussetzungen: "KI-Komponenten (Ollama, Modelle) sind bei der Installation optional; ohne sie bleiben die Schaltflächen wirkungslos. " + ADMIN_ONLY,
     einrichtung: "„Status aktualisieren“, dann Chatbot und bei Bedarf Worker starten. Ein Speichern ist nicht nötig.",
     auswirkungen: "Gestoppte Dienste entlasten GPU/CPU. EINFO ist ohne KI voll funktionsfähig.",

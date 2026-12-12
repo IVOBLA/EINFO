@@ -1160,3 +1160,23 @@ beschreibt Testkonten, Arbeitsbereiche, Freigabe und Backup-Matrix.
 ### Bezirksgrenzen bei Bestandsinstallationen
 
 Das reguläre Deployment ergänzt fehlende Bezirksgrenzen einer vorhandenen OSM-Installation separat. Vorhandene Gemeinden, POIs und bestätigte Adressen werden dabei nicht neu importiert. Ohne OSM-Installation entfällt der Schritt. Ist keine lokale Importquelle vorhanden, wird für die Bezirksgrenzen der Österreich-Extrakt von Geofabrik verwendet. Ein fehlgeschlagener Import wird protokolliert und beim nächsten Deployment erneut versucht. Ein manueller, identitätsgeprüfter Wiederholungsversuch ist mit `sudo bash script/databaseSetup.sh geo districts` möglich.
+
+## Optionales KI-Modellbenchmark – Entwicklungsstand (noch nicht freigegeben)
+
+Das Zusatzmodul ist standardmäßig nicht aktiv und gehört **nicht** zum regulären Fullsetup. Ein ESAS ohne das Modul bleibt unverändert lauffähig. Im Prüfstand kann das optionale Administrations-API mit der Umgebungsvariable `EINFO_KI_BENCHMARK=1` des ESAS-Hauptservers eingebunden werden; ohne den Wert `1` wird die Route nicht eingebunden. Die Admin-Navigation zeigt den Abschnitt nur, wenn der Status vom Server eine vorhandene Installation bestätigt.
+
+Diese Variable **installiert keine Datenbankobjekte**. Zusätzlich ist der privilegierte SQL-Lifecycle aus `modules/ki-benchmark/lifecycle.mjs` für die vorhandenen Core- und Config-Datenbanken erforderlich. Er darf nur unter der Deployment-Sperre mit nachgewiesenem Stillstand aufgerufen werden. Der reguläre Installer bleibt unverändert. Der separate Prüfstands-Installer stellt den SQL-Lifecycle und den optionalen systemd-Dropin bereit. Die Installation legt ausschließlich modul-eigene Tabellen an, gewährt den vorhandenen Runtime-Rollen begrenzte Rechte und belässt den Aktivierungswert auf `false`. Wiederholte Installation repariert fehlende Runtime-Grants. Die Deinstallation verweigert sich bei aktiver Wartung oder laufendem bzw. Recovery-markiertem Benchmark und entfernt nur die Modul-Tabellen. Geo, bestehende Datenbankversionen und die produktive KI-Konfiguration bleiben unverändert.
+
+Der aktuelle Prüfstand bietet ausschließlich den Katalog, eigene Testfälle und Revisionen, Scan-Freigaben, Laufübersichten und Ergebnisexporte. Administratorrechte sind obligatorisch, für Änderungen muss der Master-Key entsperrt sein. Die normale ESAS-Wartungssperre gilt auch für das Modul. Es gibt noch **keine freigegebene Benchmark-Ausführung oder vollständige Dienstintegration**; daher nicht auf dem produktiven Stabsserver aktivieren. Benötigte reale OCR-Testbilder sind unabhängig fachlich und datenschutzrechtlich zu prüfen.
+
+### Separater Prüfstands-Installer
+
+Unter einem leeren Testsystem mit vollständig provisioniertem ESAS, lokalem PostgreSQL, inaktivem Stab und nachweislich gestoppten verwalteten Diensten wird aus dem installierten Git-Arbeitsverzeichnis aufgerufen:
+
+```bash
+sudo bash modules/ki-benchmark/install.sh install
+# Vollständige Entfernung der Modul-Tabellen und des eigenen Admin-Dropins:
+sudo bash modules/ki-benchmark/install.sh remove
+```
+
+Der separate Installer erwirbt die vorhandene Deployment- und Datenbanksetup-Sperre, prüft die tatsächliche ESAS-Installationsidentität, den inaktiven Stab und den Stillstand der Standarddienste `kanban-server`, `kanban-wms` und `chatbot`. Weitere Core-/Config-Datenbanksitzungen führen zur Ablehnung. Die Datenbankaktion läuft über PostgreSQL-Peer-Authentifizierung, ohne Passwörter in der Kommandozeile. Nach bestätigter SQL-Aktion wird ausschließlich der modul-eigene Dropin `50-einfo-ki-benchmark.conf` angelegt bzw. entfernt. Dienste werden vom Skript weder gestoppt noch gestartet; es erfolgt kein Modelllauf. Ein bestehender Wartungs-/Recovery-Marker verhindert die Änderung. Auch nach einer Teilinstallation wird nichts automatisch an regulären ESAS-Tabellen verändert. Bei einem Fehler bleiben die Dienste gestoppt; Ursache beheben und den Modul-Lifecycle erneut prüfen.

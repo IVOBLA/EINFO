@@ -233,3 +233,30 @@ it("preserves category filters for common compound nouns", () => {
   expect(detectIntent("Wo ist die nächste Bankfiliale?").params.categoryNorm).toBe("amenity:bank");
   expect(detectIntent("Feuerwehrhäuser im Bezirk Feldkirchen").params.categoryNorm).toBe("amenity:fire_station");
 });
+
+it("erkennt POI-Kategorien nicht innerhalb von Ortsnamen und erkennt echte Pluralformen", () => {
+  const district = resolve("Seite 2", [{question:"Liste Krankenhäuser im Bezirk Feldkirchen",answer:"Ergebnisse"}]);
+  expect(district.params.categoryNorm).toBe("amenity:hospital");
+  const clinics = resolve("Liste Kliniken in Feldkirchen", []);
+  expect(clinics.params.categoryNorm).toBe("amenity:hospital");
+  const churches = resolve("Liste Kirchen in Wien", []);
+  expect(churches.params.categoryNorm).toBe("amenity:place_of_worship");
+});
+
+it("erkennt österreichische zusammengesetzte Infrastrukturbegriffe", () => {
+  expect(resolve("Wie viele Polizeiinspektionen gibt es in Wien?", []).params.categoryNorm).toBe("amenity:police");
+  expect(resolve("Liste Feuerwehrhäuser in Feldkirchen", []).params.categoryNorm).toBe("amenity:fire_station");
+});
+
+describe("Ressourcensuche ohne Teilwortkollision", () => {
+  it.each(["Krankenhäuser", "Krankenhaeuser", "Krankenhaus"])("erkennt %s als Infrastruktur statt Kran", noun => {
+    const intent = detectIntent(noun + " im Bezirk Feldkirchen");
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.categoryNorm).toBe("amenity:hospital");
+  });
+  it.each([["Kran", "kran"], ["Kräne", "kran"], ["Mobilkräne", "kran"], ["Minibagger", "bagger"], ["Busse", "bus"], ["Reisebusse", "reisebus"], ["Baufirmen", "baufirma"], ["Notstromaggregate", "aggregate"]])("erkennt echte Ressource %s", (noun, expected) => {
+    const intent = detectIntent(noun + " im Bezirk Feldkirchen");
+    expect(intent.type).toBe(IntentTypes.GEO_PROVIDER_SEARCH);
+    expect(intent.params.searchTerm).toBe(expected);
+  });
+});

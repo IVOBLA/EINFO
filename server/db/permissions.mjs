@@ -11,6 +11,7 @@ function identifier(value) {
 
 const grants = {
   core: [
+    ["SELECT, INSERT, DELETE", "public.exclusive_maintenance"],
     ["SELECT, INSERT, UPDATE", "ai_memory.knowledge, ai_memory.feedback"],
     ["SELECT, INSERT", "ai_memory.history, ai_memory.conversations"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.weather_warning_receipts"],

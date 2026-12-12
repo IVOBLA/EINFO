@@ -31,7 +31,7 @@ export const ROLE_ALIASES = {
 // Externe Stellen (für Simulation von ein-/ausgehenden Meldungen)
 export const EXTERNE_STELLEN = new Set([
   "LST", "POL", "BM", "WLV", "STM", "EVN", "RK", "BH",
-  "GEM", "ÖBB", "ASFINAG", "KELAG", "LWZ"
+  "GEM", "ÖBB", "ASFINAG", "KELAG", "LWZ", "LAWZ"
 ]);
 
 // Meldestelle-Bezeichnungen - wird NIE simuliert!

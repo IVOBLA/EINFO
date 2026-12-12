@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 12.12.2026 – Exklusive KI-Benchmark-Wartung (PR #1007, in Arbeit)
+
+- Ein persistierter exklusiver Wartungsmarker verhindert den normalen Serverstart sowie die Freigabe eines rückgesicherten Core-Datenbestands. Ein Datenbank-Lesefehler darf die Sperre nicht umgehen.
+- Der Marker wird nicht automatisch gelöscht. Die administrative, nachgewiesene Wiederherstellung und der Benchmark-Start im Server sind noch nicht angebunden.
+- Ohne Wartungsmarker bleibt der reguläre Serverstart unabhängig vom optionalen Benchmark-Modul möglich.
+
 ## 11.12.2026 – KI-Chat und lagebezogene Handlungsvorschläge (PR #1006)
 
 - Explizite Geo-Listen und POI-Zählungen anhand des angefragten Gebiets, mit tatsächlicher Gesamtzahl und Seiten zu je 500 Einträgen; keine Kürzung durch das Sprachmodell.
@@ -479,10 +485,17 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Geografische KI-Pegel-Zusammenfassung ohne globale Messstellenzahlen in Fehlertexten; lokale Ortskandidaten zusätzlich aus der regulären POI-View.
 - Erweiterte technische Berechtigungsmatrix und Sicherungsbeschreibung.
 
+- KI-Modellbenchmark (in Arbeit, 11.12.2026): isolierte, noch nicht installierbare Auswertungsbibliothek für OCR, RAG, Laufzeit und Simulations-Pflichtkriterien. Keine Änderung des ESAS-Laufzeitverhaltens.
+
+- 11.12.2026: Striktes Ausgabeformat der Simulation: getrennte Start-, Operations- und Experimental-Verträge; keine LLM-Aufgabenoperationen; ungültige Antworten werden vor Übernahme abgewiesen, begrenzt neu angefordert und geprüft. Geografische Kategorien berücksichtigen Mehrzahl und bekannte zusammengesetzte Begriffe ohne Ortsnamen-Kollision.
 
 ## 11.12.2026 – Bezirksgrenzen im Bestandsupdate (PR #1008)
 
 Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-Daten oder bestätigte Adressen zu löschen oder eine Neuinstallation zu verlangen.
+
+- 11.12.2026: Core v29 – allgemeine persistente Wartungsverriegelung als Grundlage für exklusive Wartungsarbeiten (noch nicht im HTTP-Lebenszyklus eingebunden); bedingte Freigabe und geprüfte Recovery-Schnittstelle. Simulationsstatusänderungen verwenden die bestehenden Board-Spalten-IDs.
+
+- 11.12.2026: Benchmark-Ausführungsfehler mit unklarem Laufstatus kennzeichnen die gehaltene Core-Wartungsverriegelung auch im laufenden Prozess als wiederherstellungsbedürftig; keine automatische Freigabe.
 
 
 ### 11.12.2026 – Automatische GEO-Abfragen
@@ -497,3 +510,16 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - Reine Gebietswechsel im Chat übernehmen die letzte Objektkategorie. Eindeutige abgekürzte Gemeindenamen werden aufgelöst, exakte Namen haben Vorrang.
 
 - Strukturierte GEO-Abfragen werden direkt aus dem aktuellen PostGIS-Ergebnis beantwortet, ohne generative Nachbearbeitung. Fehler und nicht verifizierte Ergebnisse dürfen nicht in freie Antworten übergehen; Folgefragen nach weiteren Treffern übernehmen die letzte Abfragekategorie.
+
+
+### 12.12.2026 – optionaler KI-Modellbenchmark (PR #1007, in Arbeit)
+
+- Das Zusatzmodul muss unabhängig installierbar und entfernbar sein; ohne Modul bleiben ESAS und vorhandene KI-Funktionen unabhängig lauffähig.
+- Die Admin-Oberfläche zeigt den Abschnitt nur bei nachgewiesener Modulverfügbarkeit. Administratoren können eigene Testfälle und unveränderliche Revisionen verwalten, echte datenschutzgeprüfte Scans mit unabhängigem Solltext freigeben, gespeicherte Läufe einsehen und skalare Messwerte exportieren.
+- Benchmark-Läufe müssen die operative Datenintegrität durch exklusiven Betrieb und bestätigte Rückrollung gewährleisten. Keine automatische Übernahme von Modellparametern. Die eigentliche Laufzeitausführung ist noch nicht freigegeben; 50 validierte Standard-OCR-Fälle, sichere Prozessanbindung und Zielsystemabnahme bleiben offen.
+
+- Der optionale Prüfstands-Installer muss dieselben Deployment-/Datenbanksetup-Sperren verwenden, einen inaktiven Stab sowie Stillstand und getrennte Datenbankidentitäten bestätigen. Die Admin-Oberfläche bleibt ohne Modul ausgeblendet. Keine automatischen Dienststarts oder Modellläufe.
+
+- Freigegebene OCR-Feldausschnitte müssen den produktiven Scan-Prompt, die Bildaufbereitung, Wiederholungen und Textbereinigung verwenden. Keine Ersatzprompts; unveränderte Modellidentität und ausschließliche Modellnutzung sind Voraussetzung. Der skalare Export enthält CER, WER, exakte Übereinstimmung, Falschbefüllung, Auslassung und Versuchszahl. Vollständige Meldezettel erfordern weiterhin die Anbindung der Blattaufbereitung.
+
+- Ein unbestätigter Core-Rollback bzw. Anwendungsnachweis oder eine unbestätigte Modellbereinigung muss in Recovery verbleiben, auch wenn Modell-Cleanup technisch erfolgreich war. Vor und nach Modellaufrufen muss der konfigurierte Ollama-Server die exklusive Modellidentität bestätigen; nach Entladen muss der Modellspeicher leer sein. Keine HTTP-Weiterleitungen und kein abweichender OCR-Server.

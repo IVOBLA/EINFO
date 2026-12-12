@@ -57,7 +57,7 @@ const CATEGORY_KEYWORDS = {
   arzt: "amenity:doctors", ärzte: "amenity:doctors", aerzte: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
   zahnarzt: "amenity:dentist",
   apotheke: "amenity:pharmacy", pharmacy: "amenity:pharmacy",
-  polizei: "amenity:police", polizeidienststelle: "amenity:police", polizeistation: "amenity:police",
+  polizei: "amenity:police", polizeidienststelle: "amenity:police", polizeistation: "amenity:police", polizeiinspektion: "amenity:police",
   feuerwehr: "amenity:fire_station", feuerwehrhaus: "amenity:fire_station", feuerwehrhäuser: "amenity:fire_station", feuerwehrhaeuser: "amenity:fire_station", feuerwehrstation: "amenity:fire_station", feuerwache: "amenity:fire_station",
   tankstelle: "amenity:fuel",
   pflegeheim: "amenity:social_facility", altenheim: "amenity:social_facility",
@@ -95,11 +95,19 @@ const CATEGORY_KEYWORDS = {
   wasserwerk: "man_made:water_works",
 };
 
+function queryWords(query) {
+  return new Set(query.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []);
+}
+
+function hasKeyword(words, keyword) {
+  return ["", "e", "en", "n", "er", "ern", "s", "es", "in", "innen"].some(suffix => words.has(keyword + suffix));
+}
+
 function extractCategoryFromQuery(query) {
-  const words = new Set(query.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []);
+  const words = queryWords(query);
   for (const [keyword, categoryNorm] of Object.entries(CATEGORY_KEYWORDS)) {
     // Match complete words and common German inflections, never substrings of place names.
-    if (["", "e", "en", "n", "er", "ern", "s", "es", "in", "innen"].some(suffix => words.has(keyword + suffix))) {
+    if (hasKeyword(words, keyword)) {
       return { keyword, categoryNorm };
     }
   }
@@ -427,7 +435,18 @@ export function detectIntent(query) {
     "lkw", "kran", "radlader", "aggregate",
     "abbruch", "abbruchfirma", "transporter",
   ];
-  const providerMatch = providerKeywords.find(kw => lowerQuery.includes(kw));
+  // As with category keywords, match words rather than arbitrary fragments.
+  // Otherwise "Krankenhäuser" is misrouted as a search for a Kran.
+  const providerWords = queryWords(query);
+  const providerAliases = {
+    kräne: "kran", kraene: "kran", autokran: "kran", autokräne: "kran", mobilkran: "kran", mobilkräne: "kran",
+    minibagger: "bagger", radbagger: "bagger", kettenbagger: "bagger", baggerfirma: "bagger",
+    baufirmen: "baufirma", bauunternehmen: "baufirma",
+    busse: "bus", reisebusse: "reisebus", transportunternehmen: "transporte",
+    notstromaggregat: "aggregate", stromaggregat: "aggregate", abbruchunternehmen: "abbruchfirma",
+  };
+  const providerMatch = Object.entries(providerAliases).find(([alias]) => hasKeyword(providerWords, alias))?.[1]
+    ?? providerKeywords.find(kw => hasKeyword(providerWords, kw));
   if (providerMatch) {
     return {
       type: IntentTypes.GEO_PROVIDER_SEARCH,

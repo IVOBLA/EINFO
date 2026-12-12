@@ -13,7 +13,11 @@ import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {provisionDatabaseArchitecture} from "../db/provision.mjs";
-import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
+import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap} from "../db/registry.mjs";
+import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
+import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
+import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
+import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
@@ -33,6 +37,62 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
   let env,child,logs="";
   try{
     env=await provisionDatabaseArchitecture({admin,connectOwner:connect,host:cfg.host,port:cfg.port});
+    // Optional SQL lifecycle on the disposable original Core/Config databases,
+    // before normal application startup. No optional tables are needed by Core.
+    const lifecycleCore=await connect("einfo_core"),lifecycleConfig=await connect("einfo_config");
+    try{
+      const deps={core:lifecycleCore,config:lifecycleConfig,verifyStopped:()=>verifyNoDatabaseSessions({core:lifecycleCore,config:lifecycleConfig})};
+      const otherConnection=await connect("einfo_core");
+      try{
+        assert.equal(await deps.verifyStopped(),false);
+        await assert.rejects(changeBenchmarkInstallation({...deps,action:"install"}),/nicht bestätigt/);
+      }finally{await otherConnection.end();}
+      assert.equal(await deps.verifyStopped(),true);
+      assert.deepEqual(await inspectBenchmarkInstallation(deps),{installed:false,partial:false});
+      for(let attempt=0;attempt<2;attempt++){
+        const installed=await changeBenchmarkInstallation({...deps,action:"install"});
+        assert.deepEqual(installed.current,{installed:true,partial:false});
+      }
+      // Real runtime credentials, not the privileged installation account.
+      const benchmarkRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core","config"],loadTargets:()=>readDatabaseBootstrap(env,["core","config"])});
+      try{
+        const repo=createBenchmarkRepository(benchmarkRegistry);
+        assert.equal(await repo.isInstalled(),true);
+        assert.equal((await repo.settings()).enabled,false);
+        const runId=randomUUID(),caseId=randomUUID();
+        await repo.insertCustomCase({id:caseId,definition:{version:"ci",task:"chat"}});
+        assert.equal((await repo.listCustomCases())[0].id,caseId);
+        await repo.setCustomCaseEnabled({id:caseId,expectedVersion:"ci",enabled:false});
+        assert.equal((await repo.loadCustomCase(caseId)).enabled,false);
+        await repo.create({id:runId,plan:[{index:0}],catalogVersion:"ci",actor:"ci"});
+        await repo.start(runId);
+        await repo.checkpoint(runId,0,{caseId:"ci",evaluation:{qualityPassed:false}});
+        await repo.finish(runId,"completed");
+        assert.equal((await repo.listRuns())[0].id,runId);
+        assert.equal((await repo.runSummary(runId)).status,"completed");
+        assert.equal((await repo.results(runId))[0].result.caseId,"ci");
+        const privileges=await benchmarkRegistry.withCoreDbClient(async client=>(await client.query(
+          "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_runs','DELETE') AS may_delete,has_table_privilege(current_user,'public.ki_benchmark_runs','TRUNCATE') AS may_truncate")).rows[0]);
+        assert.deepEqual(privileges,{actor:"einfo_core_runtime",may_delete:false,may_truncate:false});
+        const configPrivileges=await benchmarkRegistry.withConfigDbClient(async client=>(await client.query(
+          "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_settings','UPDATE') AS may_enable,has_table_privilege(current_user,'public.ki_benchmark_custom_cases','DELETE') AS may_delete")).rows[0]);
+        assert.deepEqual(configPrivileges,{actor:"einfo_config_runtime",may_enable:false,may_delete:false});
+      }finally{await benchmarkRegistry.pauseAndDrain();}
+      const markerId=randomUUID();
+      await lifecycleCore.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
+      await assert.rejects(changeBenchmarkInstallation({...deps,action:"remove"}),/Wartung/);
+      await lifecycleCore.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]);
+      await lifecycleCore.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1,'completed','[]'::jsonb,'ci','ci')",[randomUUID()]);
+      for(let attempt=0;attempt<2;attempt++){
+        const removed=await changeBenchmarkInstallation({...deps,action:"remove"});
+        assert.deepEqual(removed.current,{installed:false,partial:false});
+      }
+      const leftovers=await Promise.all([lifecycleCore,lifecycleConfig].map(db=>db.query(
+        "SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND relname LIKE 'ki_benchmark_%'")));
+      assert.deepEqual(leftovers.map(result=>result.rows),[[],[]]);
+      assert.equal((await lifecycleCore.query("SELECT count(*)::int AS n FROM public.exclusive_maintenance")).rows[0].n,0);
+    }finally{await lifecycleCore.end();await lifecycleConfig.end();}
+
     // Keep external weather/river network latency out of the coordinated restore test.
     const weatherDb=await connect("einfo_config");
     try{await weatherDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,'{\"enabled\":false}'::jsonb,'ci-fixture'),('pegel',1,'{\"enabled\":false}'::jsonb,'ci-fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1");}
@@ -57,10 +117,30 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       const prefix="EINFO_DB_RESTORE_"+role.toUpperCase()+"_";
       return Object.entries({USER:cfg.user,PASSWORD:cfg.password,HOST:cfg.host,PORT:String(cfg.port),DATABASE:databaseName(role)}).map(([key,value])=>[prefix+key,value]);
     }));
-    child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
+    const serverEnv={
       ...process.env,...env,...restoreOperators,NODE_ENV:"production",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
       EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0",KANBAN_LOG_DIR:path.join(root,"test-logs")
-    },stdio:["ignore","pipe","pipe"]});
+    };
+    const startServer=()=>spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:serverEnv,stdio:["ignore","pipe","pipe"]});
+    // A previous process may have crashed while holding exclusive maintenance.
+    // The disposable fixture must fail startup without changing that marker.
+    const markerId=randomUUID(),guardDb=await connect("einfo_core");
+    try{
+      await guardDb.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
+      child=startServer();
+      let recoveryLogs="";
+      child.stdout.on("data",chunk=>{recoveryLogs=(recoveryLogs+chunk).slice(-30000);});
+      child.stderr.on("data",chunk=>{recoveryLogs=(recoveryLogs+chunk).slice(-30000);});
+      const deadline=setTimeout(()=>child.kill("SIGKILL"),15000);
+      let exitCode;
+      try{[exitCode]=await once(child,"close");}finally{clearTimeout(deadline);}
+      assert.equal(exitCode,1,recoveryLogs);
+      assert.match(recoveryLogs,/EINFO_MAINTENANCE_RECOVERY_REQUIRED|Exklusive Wartung: geprüfte Wiederherstellung erforderlich/);
+      assert.equal((await guardDb.query("SELECT operation_id::text AS id FROM public.exclusive_maintenance")).rows[0].id,markerId);
+      // Fixture-only cleanup; never a production recovery procedure.
+      await guardDb.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]);
+    }finally{await guardDb.end();}
+    child=startServer();
     child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     child.stderr.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     const base="http://127.0.0.1:"+port;
@@ -91,6 +171,28 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const scope=JSON.parse(first.headers.get(scopeHeader));
     assert.match(scope.id,/^normal_/);assert.equal(scope.generation,null);
     assert.deepEqual(first.result.columns.neu.items,[]);
+    // Exercise production repositories with a real rollback-only Core
+    // transaction; the lease here is a disposable integration fixture, not
+    // the as-yet-unwired production benchmark admission.
+    const probeRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core"],loadTargets:()=>readDatabaseBootstrap(env,["core"])});
+    const probeDb=await connect("einfo_core");
+    try{
+      const snapshot=async()=>({
+        incidents:(await probeDb.query("SELECT id,revision FROM public.incidents WHERE scenario_id=$1 ORDER BY id",[scope.id])).rows,
+        numbers:(await probeDb.query("SELECT next_gz,next_incident FROM public.scenario_sequences WHERE scenario_id=$1",[scope.id])).rows
+      });
+      const before=await snapshot();
+      const probe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>[]});
+      const result=await probe({scope,context:{scope,stepId:"ci-probe",capturedAt:new Date().toISOString(),incidents:{},protocol:{}},
+        raw:JSON.stringify({operations:{board:{createIncidentSites:[{content:"Rollback Probe",status:"open",ort:"Test",typ:"T1"}],updateIncidentSites:[]},
+          protokoll:{create:[{information:"Nur CI",infoTyp:"Info",anvon:"POL",richtung:"ein",ergehtAn:["S3"]}]}}}),
+        phase:"operations",lease:{assertExclusive:async()=>{},requireRecovery:()=>assert.fail("unexpected recovery")}});
+      assert.equal(result.applicationVerified,true);assert.equal(result.rollbackVerified,true);
+      assert.equal(result.applied.board.appliedCount,1);assert.equal(result.applied.protokoll.appliedCount,1);
+      assert.deepEqual(await snapshot(),before);
+      assert.equal((await request("/api/protocol")).result.items.length,0);
+    }finally{await probeDb.end();await probeRegistry.pauseAndDrain();}
+
     await request("/api/cards",{method:"POST",body:{title:"Test"},expected:428});
     const created=(await request("/api/cards",{method:"POST",body:{title:"SQL-Einsatz",latitude:46.6,longitude:14.2},scope})).result.card;
     assert.equal(created.content,"SQL-Einsatz");
