@@ -125,8 +125,14 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       if(!clean)await adapter.cleanup({lease});
       clean=true;
       if(startedRun){
-        await repository.finish(runId,signal?.aborted?"aborted":"failed");
-        finalStatusSaved=true;
+        // Successful model cleanup is not proof of Core rollback. Preserve
+        // the durable maintenance marker even if the run could be stopped.
+        if(["EINFO_ROLLBACK_UNCONFIRMED","BENCHMARK_APPLICATION_UNCONFIRMED","BENCHMARK_MODEL_UNCONFIRMED"].includes(error?.code)){
+          await repository.markRecovery(runId,String(error));
+        }else{
+          await repository.finish(runId,signal?.aborted?"aborted":"failed");
+          finalStatusSaved=true;
+        }
       }
     }catch(cleanupError){
       clean=false;

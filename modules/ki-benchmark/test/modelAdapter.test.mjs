@@ -4,6 +4,7 @@ import {createConfiguredModelAdapter} from '../modelAdapter.mjs';
 function fixture({digest='sha1',prepare,applySimulationProbe}={}){
   const events=[];
   const makeClient=(server,name,hash)=>({
+    assertExclusiveModel:async()=>true,
     inventory:async()=>({version:'test',models:[{name,digest:hash,quantization:'Q4'}]}),
     generate:async args=>{events.push('generate:'+server+':'+args.model);return {raw:JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[]}}}),done:true};},
     unload:async name=>events.push('unload:'+server+':'+name)
@@ -103,4 +104,23 @@ test("adapter reports measured loaded allocation and cold/warm status, not GPU u
   assert.equal(unavailable.warmModel,null);assert.equal(unavailable.residentVramBytes,null);
   f.a.modelResidency=async()=>{throw Object.assign(Error("digest mismatch"),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});};
   await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});
+});
+
+test("unknown application proof failures are explicitly marked as recovery failures",async()=>{
+  for(const applySimulationProbe of [async()=>({applicationVerified:true,rollbackVerified:false}),async()=>{throw Error("transport lost");}]){
+    const f=fixture({prepare:preparedCase,applySimulationProbe});
+    await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+  }
+});
+test("model exclusivity is mandatory before generation; unload must be proved",async()=>{
+  const f=fixture();
+  f.a.assertExclusiveModel=async()=>{throw Error("other model loaded");};
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/other model loaded/);
+  assert.deepEqual(f.events,[]);
+  f.a.assertExclusiveModel=async(_name,_digest,_signal,{unloaded=false}={})=>{
+    if(unloaded)throw Object.assign(Error("model remains loaded"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  };
+  await f.adapter.execute(f.item,{lease:f.lease});
+  await assert.rejects(f.adapter.cleanup({lease:f.lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  assert.deepEqual(f.events,["generate:a:model","unload:a:model"]);
 });

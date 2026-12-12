@@ -37,7 +37,11 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
     const previous=loaded;
     await verify(previous,signal,lease);
     await lease.assertExclusive();
+    await previous.client.assertExclusiveModel(previous.model.name,previous.model.digest,signal);
+    await lease.assertExclusive();
     await previous.client.unload(previous.model.name,signal);
+    await lease.assertExclusive();
+    await previous.client.assertExclusiveModel(previous.model.name,previous.model.digest,signal,{unloaded:true});
     loaded=null;
   }
   return Object.freeze({
@@ -71,23 +75,34 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       if(simulation&&phase!=="experimental"&&applySimulationProbe&&(!prepared.applicationContext?.scope||!prepared.applicationContext?.context))
         throw Error("Core-Anwendungskontext für Simulationsprüfung fehlt");
       const client=clients.get(model.serverId)??await resolveServer(model.serverId);
-      if(!client||!["inventory","generate","unload"].every(key=>typeof client[key]==="function"))throw Error("Konfigurierter Ollama-Server nicht verfügbar");
+      if(!client||!["inventory","generate","unload","assertExclusiveModel"].every(key=>typeof client[key]==="function"))throw Error("Konfigurierter Ollama-Server nicht verfügbar");
       clients.set(model.serverId,client);
       if(loaded&&!sameModel(loaded.model,model))await unload(lease,signal);
       const target={model:{name:model.name,digest:model.digest,serverId:model.serverId},client};
       const identity=await verify(target,signal,lease);
+      try{await client.assertExclusiveModel(model.name,model.digest,signal);}
+      catch(error){
+        // No generation has been dispatched for this target. A foreign
+        // pre-existing model is a confirmed rejection, not an uncertain write.
+        if(!loaded&&error?.code==="BENCHMARK_MODEL_UNCONFIRMED")
+          throw Object.assign(Error(error.message,{cause:error}),{code:"BENCHMARK_MODEL_NOT_EXCLUSIVE"});
+        throw error;
+      }
+      if(scan)requiredText(client.baseUrl,"Autoritative OCR-Serveradresse");
       const beforeResidency=await residency(target,signal,lease);
       await lease.assertExclusive();
       // Record before the request because even a failed generation may load
       // the model; cleanup must then unload it under the same exclusive lease.
       loaded=target;
-      const response=scan?await executeScan(item,{lease,signal}):
+      const response=scan?await executeScan(item,{lease,signal,serverUrl:client.baseUrl}):
         await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal});
       const promptVersion=requiredText(scan?response?.promptVersion:prepared.promptVersion,"Promptversion");
       const profileLabel=requiredText(scan?response?.profileLabel:prepared.profileId,"Parameterprofil");
       const profileId=scan?requiredText(response?.profileId,"Parameterprofil-Digest"):profileFingerprint(fixture.task,prepared.options,prepared.think);
       const after=await verify(target,signal,lease);
       if(after.version!==identity.version)throw Error("Ollama-Version während Test geändert");
+      await lease.assertExclusive();
+      await client.assertExclusiveModel(model.name,model.digest,signal);
       const afterResidency=await residency(target,signal,lease);
       const evaluation=evaluateCase(fixture,response);
       if(simulation&&phase!=="experimental"&&typeof applySimulationProbe==="function"&&evaluation.finalSchemaValid===true){
@@ -96,7 +111,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
         try{
           const proof=await applySimulationProbe({...prepared.applicationContext,phase,raw:response.raw,lease});
           if(proof?.applicationVerified!==true||proof?.rollbackVerified!==true)
-            throw Error("Core-Anwendung oder Rollback nicht bestätigt");
+            throw Object.assign(Error("Core-Anwendung oder Rollback nicht bestätigt"),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
           evaluation.applicationVerified=true;
           evaluation.rollbackVerified=true;
           evaluation.rolesValid=true;
@@ -104,7 +119,8 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
         }catch(error){
           // A known domain conflict rejected transactionally is a per-case
           // failure; any uncertain persistence or transport failure aborts.
-          if(error?.code==="EINFO_ROLLBACK_UNCONFIRMED"||![400,409].includes(error?.status))throw error;
+          if(error?.code==="EINFO_ROLLBACK_UNCONFIRMED"||error?.code==="BENCHMARK_APPLICATION_UNCONFIRMED")throw error;
+          if(![400,409].includes(error?.status))throw Object.assign(Error("Core-Anwendungsnachweis nicht bestätigt",{cause:error}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
           await lease.assertExclusive();
           evaluation.applicationError=String(error.message);
           evaluation.applicationRejected=true;

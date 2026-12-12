@@ -126,3 +126,5 @@ Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemavers
 - Separater SQL-/Admin-Dropin-Lifecycle über geschützten Bootstrap und PostgreSQL-Peer-Authentifizierung; fremde Core-/Config-Sitzungen blockieren die Änderung. Normaler Fullsetup bleibt unverändert.
 
 - Produktionsnaher OCR-Adapter für verifizierte Feldausschnitte: reale Bildaufbereitung, Prompt-Fingerprint, Modell-Digest-Prüfung, Wiederholungen und Textbereinigung; CER/WER und weitere skalare OCR-Metriken im Export. Noch nicht in die Laufzeitsteuerung verdrahtet; vollständige Meldezettel und echte Referenzfälle bleiben offen.
+
+- Benchmark-Sicherheitsprüfung: fehlende Core-Rollback-Bestätigung hält die persistente Wartungssperre; Ollama-Exklusivität und tatsächliche Entladung werden anhand des Speicherstatus verifiziert, HTTP-Weiterleitungen und abweichende OCR-Server werden abgelehnt.

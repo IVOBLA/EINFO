@@ -65,6 +65,8 @@ test("configured model adapter delegates scan to real engine and owns selected m
   const adapter=createConfiguredModelAdapter({
     prepareCase:async()=>assert.fail("generic scan prompt not allowed"),
     resolveServer:async()=>({
+      baseUrl:"http://ollama.test:11434",
+      assertExclusiveModel:async()=>true,
       inventory:async()=>({version:"ci",models:[{name:"vision:test",digest:"test-digest"}]}),
       generate:async()=>assert.fail("generic scan generation not allowed"),
       unload:async name=>unloaded.push(name)
@@ -76,4 +78,9 @@ test("configured model adapter delegates scan to real engine and owns selected m
   assert.equal(result.modelDigest,"test-digest");
   await adapter.cleanup({lease:f.lease});
   assert.deepEqual(unloaded,["vision:test"]);
+});
+test("configured OCR server must equal the adapter server used for cleanup",async()=>{
+  const f=setup();
+  await assert.rejects(f.executeScan(f.item,{lease:f.lease,serverUrl:"http://other.test:11434"}),/Server stimmt nicht/);
+  assert.deepEqual(f.calls,[]);
 });

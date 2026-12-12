@@ -178,3 +178,15 @@ test("mixed or reordered long plan is rejected before start",async()=>{
   await assert.rejects(executeBenchmark({runId:"a",...f,adapter:{executeSequenceStep:async()=>assert.fail("unexpected"),cleanup:async()=>{}}}),/Inkonsistente/);
   assert.deepEqual(f.events,["release"]);
 });
+
+test("unconfirmed Core rollback or model cleanup proof preserves recovery even if cleanup succeeds",async()=>{
+  for(const code of ["EINFO_ROLLBACK_UNCONFIRMED","BENCHMARK_APPLICATION_UNCONFIRMED","BENCHMARK_MODEL_UNCONFIRMED"]){
+    const events=[];
+    await assert.rejects(executeBenchmark({
+      runId:"run",repository:{load:async()=>({plan:[{}],nextIndex:0,status:"queued"}),start:async()=>{},finish:async()=>events.push("finish"),markRecovery:async()=>events.push("mark")},
+      guard:{acquire:async()=>({assertExclusive:async()=>{},release:async()=>events.push("release"),requireRecovery:()=>events.push("recovery")})},
+      adapter:{execute:async()=>{throw Object.assign(Error("proof missing"),{code});},cleanup:async()=>events.push("cleanup")}
+    }),{code});
+    assert.deepEqual(events,["cleanup","mark","recovery"]);
+  }
+});

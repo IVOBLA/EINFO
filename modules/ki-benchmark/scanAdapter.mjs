@@ -8,7 +8,7 @@ import {profileFingerprint} from "./profiles.mjs";
 
 export function createProductionScanBenchmark({loadScan,loadTaskConfig,resolveServerUrl,fetchImpl=fetch}){
   if(![loadScan,loadTaskConfig,resolveServerUrl].every(fn=>typeof fn==="function"))throw TypeError("Produktiver Scan-Adapter nicht vollständig konfiguriert");
-  return async function executeScan(item,{lease,signal}){
+  return async function executeScan(item,{lease,signal,serverUrl}){
     await lease.assertExclusive();signal?.throwIfAborted();
     const {fixture,model}=item,field=fixture.context?.fieldKey;
     if(fixture.context?.scanFormat!=="field-crop"||!isScanBenchmarkField(field))
@@ -19,6 +19,7 @@ export function createProductionScanBenchmark({loadScan,loadTaskConfig,resolveSe
     if(!["http:","https:"].includes(base.protocol)||base.username||base.password||base.search||base.hash||base.pathname!=="/")
       throw Error("Konfigurierter OCR-Server ungültig");
     const baseUrl=base.origin;
+    if(serverUrl!==undefined&&serverUrl!==baseUrl)throw Error("OCR-Server stimmt nicht mit Modelladapter überein");
     const task={...await loadTaskConfig("scan"),model:model.name,server:model.serverId,baseUrl};
     if(!Number.isFinite(task.timeout)||task.timeout<=0)throw Error("Produktive OCR-Konfiguration fehlt");
     const samples=[];

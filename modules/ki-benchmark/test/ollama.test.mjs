@@ -50,3 +50,17 @@ test("Ollama resident allocation is sampled from /api/ps and exact digest, never
   await assert.rejects(adapter.modelResidency("test","changed"),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});
   models=[];assert.deepEqual(await adapter.modelResidency("test","sha"),{loaded:false,residentModelBytes:null,residentVramBytes:null,residentContextLength:null});
 });
+
+test("exclusive model proof rejects other models, malformed status and incomplete unload",async()=>{
+  let models=[];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,opts)=>{
+    assert.equal(url.pathname,"/api/ps");assert.equal(opts.redirect,"error");
+    return {ok:true,json:async()=>({models})};
+  }});
+  assert.equal(await adapter.assertExclusiveModel("test","sha"),false);
+  models=[{model:"test",digest:"sha"}];assert.equal(await adapter.assertExclusiveModel("test","sha"),true);
+  await assert.rejects(adapter.assertExclusiveModel("test","sha",undefined,{unloaded:true}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  models.push({name:"foreign",digest:"f"});await assert.rejects(adapter.assertExclusiveModel("test","sha"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  models=[{name:"test"}];await assert.rejects(adapter.assertExclusiveModel("test","sha"),/Speicherstatus/);
+  models=[];assert.equal(await adapter.assertExclusiveModel("test","sha",undefined,{unloaded:true}),false);
+});
