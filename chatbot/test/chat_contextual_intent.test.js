@@ -1,6 +1,6 @@
 import {describe, it, expect, vi} from "vitest";
 import {contextualChatQuestions} from "../server/chat_history.js";
-import {detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, geoListPage, IntentTypes} from "../server/rag/query_router.js";
+import {hasGeoContext, detectIntent, detectContextualIntent, handleGeoCount, resolveRadiusCenter, resolveContextualDistrict, resolveContextualMunicipality, geoListPage, IntentTypes} from "../server/rag/query_router.js";
 import {listPoi} from "../server/geo/postgis_geo.js";
 import {getGeoIndex, geocodeAddress} from "../server/rag/geo_search.js";
 
@@ -169,6 +169,69 @@ it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet
   expect(intent.params.categoryNorm).toBe("amenity:hospital");
   expect(resolveContextualDistrict(turns)).toBe("Feldkirchen");
   expect(geoListPage(turns)).toBe(2);
+});
+
+ describe("Automatische GEO-Inventarabfragen", () => {
+  it.each(["Kritische Infrastruktur", "Kritische Infrastruktur im Bezirk Feldkirchen", "Krankenhäuser im Bezirk Feldkirchen", "Apotheken in der Gemeinde Feldkirchen", "Feuerwehren im Einsatzgebiet"])("erkennt %s ohne Listenbefehl", question => {
+    expect(hasGeoContext(question)).toBe(true);
+    expect(detectIntent(question).type).toBe(IntentTypes.GEO_LIST);
+  });
+  it.each(["Welche kritische Infrastruktur ist aktuell betroffen?", "Welche Krankenhäuser im Bezirk Feldkirchen sind beeinträchtigt?", "Gibt es Ausfälle bei Wasserwerken?"])("behandelt %s als Lagefrage", question => {
+    expect(hasGeoContext(question + "\nListe kritische Infrastruktur im Bezirk Feldkirchen")).toBe(false);
+    expect(detectIntent(question).type).toBe(IntentTypes.SESSION);
+  });
+});
+
+ describe("GEO Ortsnamen und Gebietswechsel", () => {
+  it.each(["Feldkirchen", "Kirchberg", "Bankgasse", "Postgasse"])("verwechselt %s nicht mit POI-Kategorien", name => {
+    expect(detectIntent("Bezirk " + name).type).toBe(IntentTypes.SEMANTIC);
+  });
+  it.each(["Altenwohnheime", "Pflegeheime", "Seniorenwohnheime"])("erkennt %s im Bezirk", noun => {
+    const intent = detectIntent("Liste die " + noun + " im Bezirk Feldkirchen auf");
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.categoryNorm).toBe("amenity:social_facility");
+  });
+  it("erhält kritische Infrastruktur beim reinen Gebietswechsel", () => {
+    const turns = contextualChatQuestions("im Bezirk feldkirchen", [{question:"Liste die kritische Infrastruktur in Feldkirchen auf",answer:"Liste"}]);
+    expect(turns).toHaveLength(2);
+    const intent = detectContextualIntent(turns.join("\n"), turns);
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.isCriticalInfra).toBe(true);
+    expect(intent.params.categoryNorms).toContain("amenity:hospital");
+    expect(resolveContextualDistrict(turns)).toBe("feldkirchen");
+  });
+  it("erkennt Krankenhäuser trotz Umlaut und Mehrzahl", () => {
+    expect(detectIntent("Krankenhäuser im Bezirk Feldkirchen").params.categoryNorm).toBe("amenity:hospital");
+  });
+});
+
+ describe("GEO-Nachfragen ohne erfundene Treffer", () => {
+  it.each(["Gibt es weitere?", "Welche noch?", "Weitere?"])("bindet %s an die DB-Kategorie", question => {
+    const turns = contextualChatQuestions(question, [{question:"Liste Altenwohnheime im Bezirk Feldkirchen auf",answer:"Unverifizierter früherer Text"}]);
+    expect(hasGeoContext(turns.join("\n"))).toBe(true);
+    const intent = detectContextualIntent(turns.join("\n"), turns);
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(intent.params.categoryNorm).toBe("amenity:social_facility");
+    expect(resolveContextualDistrict(turns)).toBe("Feldkirchen");
+  });
+});
+
+it("resolves newest explicit municipality before older generic location", () => {
+  expect(resolveContextualMunicipality(["Gemeinde Villach", "Liste alle Kliniken in Wien."])).toBe("Villach");
+  expect(resolveContextualMunicipality(["Liste alle Kliniken in der Gemeinde Villach"])).toBe("Villach");
+  expect(resolveContextualMunicipality(["im Einsatzbereich", "Liste alle Kliniken in Wien."])).toBeNull();
+  expect(resolveContextualMunicipality(["im Bezirk Feldkirchen", "Liste alle Kliniken in Wien."])).toBeNull();
+});
+
+it("routes eingeschränkt erreichbare Einrichtungen to the operational situation", () => {
+  const question = "Welche Apotheken im Bezirk Feldkirchen sind eingeschränkt erreichbar?";
+  expect(hasGeoContext(question)).toBe(false);
+  expect(detectIntent(question).type).toBe(IntentTypes.SESSION);
+});
+
+it("preserves category filters for common compound nouns", () => {
+  expect(detectIntent("Wo ist die nächste Bankfiliale?").params.categoryNorm).toBe("amenity:bank");
+  expect(detectIntent("Feuerwehrhäuser im Bezirk Feldkirchen").params.categoryNorm).toBe("amenity:fire_station");
 });
 
 it("erkennt POI-Kategorien nicht innerhalb von Ortsnamen und erkennt echte Pluralformen", () => {

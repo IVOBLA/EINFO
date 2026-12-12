@@ -490,3 +490,18 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - 11.12.2026: Core v29 – allgemeine persistente Wartungsverriegelung als Grundlage für exklusive Wartungsarbeiten (noch nicht im HTTP-Lebenszyklus eingebunden); bedingte Freigabe und geprüfte Recovery-Schnittstelle. Simulationsstatusänderungen verwenden die bestehenden Board-Spalten-IDs.
 
 - 11.12.2026: Benchmark-Ausführungsfehler mit unklarem Laufstatus kennzeichnen die gehaltene Core-Wartungsverriegelung auch im laufenden Prozess als wiederherstellungsbedürftig; keine automatische Freigabe.
+
+
+### 11.12.2026 – Automatische GEO-Abfragen
+
+- Statische Inventarabfragen nach kritischer Infrastruktur und bekannten POI-Kategorien mit explizitem Gebiet werden auch ohne Listenbefehl als GEO erkannt. Fragen nach aktuellen Beeinträchtigungen verbleiben bei der Einsatzlage. Explizite Moduswahl bleibt erhalten.
+- Das Deployment meldet den Bezirksimport getrennt von der Schemaüberprüfung; bei Fehlern wird der Wiederholungsbefehl ausgegeben.
+
+
+### 11.12.2026 – GEO-Kategorie und Gesprächskontext
+
+- POI-Kategorien werden anhand vollständiger Wörter und Flexionsformen erkannt, nicht anhand von Teilstrings in Ortsnamen. Pflege- und Seniorenwohnheime werden als soziale Einrichtungen erkannt.
+- Reine Gebietswechsel im Chat übernehmen die letzte Objektkategorie. Eindeutige abgekürzte Gemeindenamen werden aufgelöst, exakte Namen haben Vorrang.
+
+- Strukturierte GEO-Abfragen werden direkt aus dem aktuellen PostGIS-Ergebnis beantwortet, ohne generative Nachbearbeitung. Fehler und nicht verifizierte Ergebnisse dürfen nicht in freie Antworten übergehen; Folgefragen nach weiteren Treffern übernehmen die letzte Abfragekategorie.
+

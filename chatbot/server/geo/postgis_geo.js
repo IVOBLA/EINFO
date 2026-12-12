@@ -1097,11 +1097,13 @@ export async function findMunicipality(name) {
         ST_Y(ST_Centroid(geom)) AS center_lat,
         ST_X(ST_Centroid(geom)) AS center_lon
       FROM einfo.municipalities
-      WHERE LOWER(name) = LOWER($1)
-      LIMIT 1
+      WHERE LOWER(name) = LOWER($1) OR starts_with(LOWER(name), LOWER($1) || ' ')
+      ORDER BY (LOWER(name) = LOWER($1)) DESC, name
+      LIMIT 2
     `, [name]);
 
     if (res.rows.length === 0) return null;
+    if (res.rows.length > 1 && res.rows[0].name.toLowerCase() !== name.toLowerCase()) return null;
 
     const row = res.rows[0];
     return {
