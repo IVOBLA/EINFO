@@ -32,3 +32,13 @@ test("single sequence checkpoint is scoped by run ID and index",async()=>{
   assert.deepEqual(query.params,["id",4]);
   assert.match(query.sql,/WHERE run_id=\$1::uuid AND case_index=\$2/);
 });
+
+test("custom edits atomically retain immutable prior definition and reject stale/disabled version",async()=>{
+  const calls=[];let rowCount=1,transactions=0;
+  const repo=createBenchmarkRepository({configTransaction:async fn=>{transactions++;return fn({query:async(sql,params)=>{calls.push({sql,params});return {rowCount,rows:[]}}})}});
+  await repo.replaceCustomCase({id:"old",expectedVersion:"v1",nextId:"new",definition:{version:"v2"}});
+  assert.equal(transactions,1);assert.match(calls[0].sql,/SET enabled=false/);assert.match(calls[1].sql,/INSERT INTO/);
+  rowCount=0;await assert.rejects(repo.replaceCustomCase({id:"old",expectedVersion:"v1",nextId:"new",definition:{version:"v2"}}),/geändert/);
+  assert.equal(calls.length,3);
+  await repo.listCustomCases();assert.match(calls[3].sql,/definition-'image'/);
+});

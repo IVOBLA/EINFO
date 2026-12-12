@@ -32,5 +32,21 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   });
   const results=id=>coreTransaction(async client=>(await client.query("SELECT case_index,result,recorded_at FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id])).rows);
   const settings=()=>configTransaction(async client=>(await client.query("SELECT enabled,settings FROM public.ki_benchmark_settings WHERE singleton")).rows[0]??null);
-  return Object.freeze({load,create,start,checkpoint,finish,markRecovery:(id)=>finish(id,"recovery"),results,checkpointAt,settings});
+  const listCustomCases=()=>configTransaction(async client=>(await client.query(
+    "SELECT id,enabled,definition-'image' AS definition,updated_at FROM public.ki_benchmark_custom_cases ORDER BY updated_at DESC,id")).rows);
+  const loadCustomCase=id=>configTransaction(async client=>(await client.query(
+    "SELECT id,enabled,definition FROM public.ki_benchmark_custom_cases WHERE id=$1::uuid",[id])).rows[0]??null);
+  const insertCustomCase=({id,definition})=>configTransaction(async client=>{
+    await client.query("INSERT INTO public.ki_benchmark_custom_cases(id,definition) VALUES($1::uuid,$2::jsonb)",[id,JSON.stringify(definition)]);
+  });
+  const replaceCustomCase=({id,expectedVersion,nextId,definition})=>configTransaction(async client=>{
+    const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=false,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2 AND enabled",[id,expectedVersion]);
+    if(rowCount!==1)throw fail("Testfall wurde geändert oder deaktiviert");
+    await client.query("INSERT INTO public.ki_benchmark_custom_cases(id,definition) VALUES($1::uuid,$2::jsonb)",[nextId,JSON.stringify(definition)]);
+  });
+  const setCustomCaseEnabled=({id,expectedVersion,enabled})=>configTransaction(async client=>{
+    const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2",[id,expectedVersion,enabled]);
+    if(rowCount!==1)throw fail("Testfall-Version nicht vorhanden");
+  });
+  return Object.freeze({listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id)=>finish(id,"recovery"),results,checkpointAt,settings});
 }
