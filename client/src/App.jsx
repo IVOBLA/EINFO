@@ -69,8 +69,12 @@ import {
   fetchGroupAlerted,
   updateVehicleAvailability,
   updateGroupAvailability,
+  linkLagekarteObject,
+  unlinkLagekarteObject,
 } from "./api";
 import { sameOperationalScope, parseOperationalScope, operationalHeaders } from "./utils/operationalScope.js";
+import LagekarteLinkModal from "./components/LagekarteLinkModal.jsx";
+import { lagekarteRequestIdFromUrl, takeLagekarteRequest, replyToLagekarte, showInLagekarte } from "./utils/lagekarteBridge.js";
 
 
 import { loadGmapsPlacesIfNeeded, getPlacesKey } from "./utils/places";
@@ -2025,6 +2029,8 @@ const createIncident = async ({
     coordinates = null,
     location = "",
     description = "",
+    responsible,
+    mapLink,
   }) => {
     const finalAreaId = cardKind === "section" ? null : (areaCardId ? String(areaCardId) : null);
     const payload = {
@@ -2047,16 +2053,21 @@ const createIncident = async ({
     if (noteText) {
       payload.description = noteText;
     }
-    const r = await createCard(title, "neu", 0, ort, typ, payload, createIncidentContext.current);
+    if (responsible) payload.responsible = responsible;
+    if (mapLink) payload.mapLink = mapLink;
+    const r = await createCard(title, "neu", 0, ort, typ, payload, createIncidentContext.current || board);
         suppressSoundUntilRef.current = Date.now() + 15000;
    if (r?.card?.id != null) markLocalChange(r.card.id);
     setBoard((prev) => {
       if (!prev || !sameOperationalScope(prev, r.card)) return prev;
       const b = structuredClone(prev);
+      // Wiederholte Anlage aus der Lagekarte liefert dieselbe Kachel – nicht doppelt einfügen.
+      if (Object.values(b.columns).some((c) => c.items.some((i) => i.id === r.card.id))) return prev;
       b.columns["neu"].items.unshift(r.card);
       rememberBoardSnapshot(b);
       return b;
     });
+    return r;
   };
 
 const handleAreaChange = useCallback(async (card, rawAreaId) => {
@@ -2079,6 +2090,67 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
       throw err;
     }
   };
+
+  // === Lagekarte: Standarddialog im eigenen Fenster (Rückkanal über BroadcastChannel) ===
+  // Die Lagekarte öffnet /?lagekarteRequest=<id>. Ergebnis (gespeichert, abgebrochen, Fehler) geht
+  // genau einmal an diese Anfrage zurück; danach schließt sich das Dialogfenster.
+  const lagekarteRequestId = useMemo(() => lagekarteRequestIdFromUrl(), []);
+  const [lagekarteRequest, setLagekarteRequest] = useState(() => takeLagekarteRequest(lagekarteRequestId));
+  const [lagekarteNotice, setLagekarteNotice] = useState(() => (lagekarteRequestId && !lagekarteRequest
+    ? "Die Anfrage aus der Lagekarte ist nicht mehr gültig. Bitte in der Lagekarte erneut auslösen." : ""));
+  const lagekarteReplied = useRef(false);
+  const lagekarteOpened = useRef(false);
+  const finishLagekarte = useCallback((result) => {
+    if (!lagekarteRequestId || lagekarteReplied.current) return;
+    lagekarteReplied.current = true;
+    replyToLagekarte(lagekarteRequestId, result);
+    setLagekarteRequest(null);
+    if (result?.ok || result?.cancelled) setTimeout(() => { try { window.close(); } catch { /* vom Benutzer geöffnet */ } }, 200);
+  }, [lagekarteRequestId]);
+  useEffect(() => {
+    if (!lagekarteRequestId) return undefined;
+    if (!lagekarteRequest) { finishLagekarte({ ok: false, error: "Anfrage nicht mehr gültig" }); return undefined; }
+    const onUnload = () => finishLagekarte({ ok: false, cancelled: true });
+    window.addEventListener("pagehide", onUnload);
+    return () => window.removeEventListener("pagehide", onUnload);
+  }, [lagekarteRequestId, lagekarteRequest, finishLagekarte]);
+  useEffect(() => {
+    if (!lagekarteRequest || !board || !policyReady || lagekarteOpened.current) return;
+    if (lagekarteRequest.op !== "open" && !canEdit) {
+      lagekarteOpened.current = true;
+      setLagekarteNotice("Keine Berechtigung, im Einsatzboard Kacheln anzulegen oder zu verknüpfen. Die Zeichnung bleibt unverändert.");
+      finishLagekarte({ ok: false, error: "Keine Berechtigung" });
+      return;
+    }
+    if (lagekarteRequest.op === "open") {
+      const card = getCardById(board, lagekarteRequest.incidentId);
+      lagekarteOpened.current = true;
+      if (!card) { setLagekarteNotice("Die verknüpfte Kachel ist nicht mehr im Einsatzboard (erledigt geleert, archiviert oder gelöscht)."); finishLagekarte({ ok: false, error: "Kachel nicht gefunden", missing: true }); return; }
+      setInfoCard(card);
+      setInfoForceEdit(Boolean(lagekarteRequest.titleSuggestion) && canEdit);
+      setInfoOpen(true);
+      return;
+    }
+    lagekarteOpened.current = true;
+    if (lagekarteRequest.op === "create") { createIncidentContext.current = board; setShowAddModal(true); }
+  }, [lagekarteRequest, board, policyReady, canEdit, finishLagekarte]);
+  const lagekarteLinkResult = (card, link) => ({ ok: true, op: lagekarteRequest?.op, lid: link?.lid, incidentId: card?.id,
+    mapRevision: link?.mapRevision ?? 1, title: card?.content, color: card?.areaColor || null, cardKind: card?.cardKind });
+  const onLagekarteLink = async (card) => {
+    const r = await linkLagekarteObject({ incidentId: card.id, revision: card.revision, lid: lagekarteRequest.lid,
+      geometry: lagekarteRequest.geometry, style: lagekarteRequest.style }, board);
+    syncBoardAndInfo(r?.card);
+    finishLagekarte(lagekarteLinkResult(r.card, r.link));
+  };
+  const onUnlinkMap = async (card) => {
+    try {
+      const r = await unlinkLagekarteObject(card.mapLink.lid, board);
+      syncBoardAndInfo(r?.card);
+      if (r?.card && infoCard?.id === r.card.id) setInfoCard(r.card);
+    } catch (err) { alert(err?.message || "Verknüpfung konnte nicht aufgehoben werden."); }
+  };
+  const lagekarteOpenUrl = "/api/assetproxy/de/?target=https%3A%2F%2Fwww.lagekarte.info";
+  const onShowInLagekarte = (card) => showInLagekarte(card?.mapLink?.lid, lagekarteOpenUrl);
 
 
 
@@ -2786,20 +2858,45 @@ if (route.startsWith("/protokoll")) {
 
       {showAddModal && (
         <AddIncidentModal
-          onClose={() => setShowAddModal(false)}
-          onCreate={createIncident}
+          onClose={() => { setShowAddModal(false); if (lagekarteRequest?.op === "create") finishLagekarte({ ok: false, cancelled: true }); }}
+          onCreate={lagekarteRequest?.op === "create" ? async (payload) => {
+            const r = await createIncident(payload);
+            finishLagekarte(lagekarteLinkResult(r?.card, r?.link));
+            return r;
+          } : createIncident}
           types={types}
           areaOptions={areaOptions}
+          prefill={lagekarteRequest?.op === "create" ? {
+            title: lagekarteRequest.label || "", cardKind: lagekarteRequest.kind, allowedKinds: lagekarteRequest.allowedKinds,
+            areaColor: lagekarteRequest.style?.color,
+            mapLink: { lid: lagekarteRequest.lid, geometry: lagekarteRequest.geometry, style: lagekarteRequest.style || {} },
+          } : null}
         />
+      )}
+      {lagekarteRequest?.op === "link" && board && canEdit && (
+        <LagekarteLinkModal board={board} geometryType={lagekarteRequest.geometry?.type} label={lagekarteRequest.label}
+          onLink={onLagekarteLink} onClose={() => finishLagekarte({ ok: false, cancelled: true })} />
+      )}
+      {lagekarteNotice && (
+        <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3" role="alertdialog">
+          <div className="bg-white rounded-xl shadow-lg w-[440px] max-w-full p-4 space-y-3">
+            <h3 className="text-lg font-semibold">Lagekarte</h3>
+            <p className="text-sm">{lagekarteNotice}</p>
+            <div className="flex justify-end"><button type="button" className="px-3 py-1 rounded border" onClick={() => { setLagekarteNotice(""); try { if (lagekarteRequestId) window.close(); } catch {} }}>Schließen</button></div>
+          </div>
+        </div>
       )}
 
       {mapCtx && <MapModal context={mapCtx} canEdit={canEdit} onCardPositionSaved={(card) => syncBoardAndInfo(card)} onClose={() => setMapCtx(null)} />}
       <IncidentInfoModal
         open={infoOpen}
         info={infoCard || {}}
-        onClose={() => { setInfoOpen(false); setInfoCard(null); setInfoForceEdit(false); }}
+        onClose={() => { setInfoOpen(false); setInfoCard(null); setInfoForceEdit(false); if (lagekarteRequest?.op === "open") finishLagekarte({ ok: true, op: "open" }); }}
         canEdit={canEdit}
         onSave={handleSaveIncident}
+        onShowInLagekarte={lagekarteRequest ? undefined : onShowInLagekarte}
+        onUnlinkMap={onUnlinkMap}
+        titleSuggestion={lagekarteRequest?.op === "open" ? lagekarteRequest.titleSuggestion || "" : ""}
         areaOptions={areaOptions}
         areaLabelById={areaLabelById}
         forceEdit={infoForceEdit}

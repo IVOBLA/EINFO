@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import AssignedVehicleChip from "./AssignedVehicleChip";
+import { responsibleSummary } from "./ResponsibleContactField.jsx";
 
 const ensureAreaHumanId = (value) => {
   const raw = String(value || "");
@@ -264,7 +265,15 @@ useEffect(() => () => {
             Abschnitt
           </div>
         )}
-            <div className="font-semibold text-sm leading-5 truncate">{card.content}</div>
+            <div className="font-semibold text-sm leading-5 truncate">
+              {card.mapLink && <span className="mr-1 text-sky-700" title="Mit einer Zeichnung der Lagekarte verknüpft" aria-label="mit Lagekarte verknüpft">◈</span>}
+              {card.content}
+            </div>
+            {card.responsible?.name && (
+              <div className="text-[11px] text-gray-700 truncate" data-testid="card-responsible" title={`Verantwortlich: ${responsibleSummary(card.responsible)}${card.responsible.contactMissing ? " (Kontakt nicht mehr in der Kontaktdatenbank)" : ""}`}>
+                👤 {responsibleSummary(card.responsible)}{card.responsible.contactMissing ? " ⚠" : ""}
+              </div>
+            )}
             {colId !== "erledigt" && assigned.length > 0 && <div className="text-xs text-gray-600">{[...new Set(assigned.map(v => v.ort).filter(Boolean))].map(ort => `${ort} (${assigned.filter(v => v.ort === ort).length})`).join(" · ")}</div>}
             {!!card.ort && (
               <button

@@ -5,6 +5,7 @@ import { useIncidentMail } from "../hooks/useIncidentMail";
 import { normalizeLatLng, openIncidentPrintWindow } from "../utils/incidentPrint";
 import {operationalHeaders,withOperationalRevision} from "../utils/operationalScope.js";
 import IncidentWeather from "./IncidentWeather.jsx"; // Wetter an der Einsatzstelle
+import ResponsibleContactField, { responsibleSummary, responsiblePayload } from "./ResponsibleContactField.jsx";
 const DEFAULT_AREA_COLOR = "#2563eb";
 function formatAreaLabel(card = {}) {
   const idPart = card?.humanId ? String(card.humanId) : "";
@@ -25,6 +26,7 @@ function initForm(info = {}) {
     areaColor: info?.isArea
       ? info?.areaColor || DEFAULT_AREA_COLOR
       : info?.areaColor || "",
+    responsible: info?.responsible || null,
   };
 }
 
@@ -38,6 +40,11 @@ export default function IncidentInfoModal({
   areaLabelById = new Map(),
   forceEdit = false,
   types = [],
+  // Lagekarte-Verknüpfung: in der Lagekarte anzeigen / Verknüpfung aufheben (Zeichnung und Kachel bleiben)
+  onShowInLagekarte,
+  onUnlinkMap,
+  // Vorschlag aus der Lagekarte für die Bezeichnung (Übernahme nur durch Speichern im Standarddialog)
+  titleSuggestion = "",
 }) {
   if (!open) return null;
 
@@ -93,7 +100,9 @@ export default function IncidentInfoModal({
   }, [info, areaLabelById, areaOptions]);
 
   useEffect(() => {
-    setForm(initForm(info));
+    const next = initForm(info);
+    if (titleSuggestion && forceEdit) next.title = titleSuggestion;
+    setForm(next);
     setError("");
     setBusy(false);
     if (forceEdit && canEdit && isEditableCard) {
@@ -101,7 +110,7 @@ export default function IncidentInfoModal({
     } else {
       setEditing(false);
     }
-  }, [info, forceEdit, canEdit, isEditableCard, open]);
+  }, [info, forceEdit, canEdit, isEditableCard, open, titleSuggestion]);
 
   useEffect(() => {
     resetMailFeedback();
@@ -307,6 +316,9 @@ export default function IncidentInfoModal({
         isArea: !!form.isArea,
         areaCardId: form.cardKind === "section" ? null : form.areaCardId || null,
         areaColor: form.isArea ? form.areaColor || DEFAULT_AREA_COLOR : undefined,
+        // Nur bei tatsächlicher Änderung senden (ein verborgener Kontakt bleibt sonst unverändert).
+        ...(JSON.stringify(responsiblePayload(form.responsible)) !== JSON.stringify(responsiblePayload(initForm(info).responsible))
+          ? { responsible: responsiblePayload(form.responsible) } : {}),
       });
       setEditing(false);
     } catch (err) {
@@ -331,6 +343,9 @@ export default function IncidentInfoModal({
         <div className="grid grid-cols-1 gap-2">
           <label className="text-sm font-medium text-gray-700">
             Titel
+            {titleSuggestion && forceEdit && form.title === titleSuggestion && titleSuggestion !== info?.content && (
+              <span className="block text-xs text-sky-800">Vorschlag aus der Lagekarte – wird erst mit „Speichern“ übernommen (bisher: {info?.content || "—"})</span>
+            )}
             <input
               className="mt-1 w-full border rounded px-2 py-1"
               value={form.title}
@@ -433,6 +448,7 @@ export default function IncidentInfoModal({
               />
             </div>
           )}
+          <ResponsibleContactField value={form.responsible} onChange={(r) => setForm((prev) => ({ ...prev, responsible: r }))} disabled={busy} idPrefix="edit-responsible" />
         </div>
 
         
@@ -540,6 +556,24 @@ type="button"
               <Row label="Notiz" value={info.description} />
               <Row label="Adresse" value={info.additionalAddressInfo || info.ort} />
               <Row label="Location" value={locationCombined} />
+              <Row label="Verantwortlich" value={info.responsible ? (
+                <span data-testid="info-responsible">
+                  {responsibleSummary(info.responsible)}
+                  {info.responsible.channelHidden && <span className="block text-xs text-gray-500">Kontaktmöglichkeit für Ihre Rolle nicht freigegeben</span>}
+                  {info.responsible.contactMissing && <span className="block text-xs text-amber-700">Kontakt nicht mehr in der Kontaktdatenbank – Angaben bitte prüfen</span>}
+                </span>) : "—"} />
+              <Row label="Lagekarte" value={info.mapLink ? (
+                <span className="inline-flex flex-wrap items-center gap-2" data-testid="info-maplink">
+                  <span title="Mit einer Zeichnung der Lagekarte verknüpft; die Grenze wird automatisch abgeglichen">
+                    verknüpft ({info.mapLink.geometryType === "Point" ? "Punkt" : "Fläche"})
+                  </span>
+                  {onShowInLagekarte && <button type="button" className="text-xs px-2 py-0.5 rounded border hover:bg-gray-50"
+                    title="Verknüpfte Zeichnung in der Lagekarte anzeigen" onClick={() => onShowInLagekarte(info)}>In Lagekarte zeigen</button>}
+                  {onUnlinkMap && canEdit && <button type="button" className="text-xs px-2 py-0.5 rounded border text-red-700 hover:bg-red-50"
+                    title="Nur die Verknüpfung aufheben – Kachel, Kräfte und Zeichnung bleiben bestehen"
+                    onClick={() => { if (window.confirm("Verknüpfung mit der Lagekarte aufheben? Kachel, Kräfte und Zeichnung bleiben bestehen.")) onUnlinkMap(info); }}>
+                    Verknüpfung aufheben</button>}
+                </span>) : "nicht verknüpft"} />
               <Row
                 label="Abschnitt"
                 value={
