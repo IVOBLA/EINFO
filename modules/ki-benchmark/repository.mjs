@@ -26,7 +26,11 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status=$2,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='running' AND ($2<>'completed' OR next_index=jsonb_array_length(plan))",[id,status]);
     if(rowCount!==1)throw fail("Benchmarklauf nicht abschließbar");
   });
+  const checkpointAt=(id,index)=>coreTransaction(async client=>{
+    const {rows}=await client.query("SELECT result FROM public.ki_benchmark_results WHERE run_id=$1::uuid AND case_index=$2",[id,index]);
+    return rows[0]?.result??null;
+  });
   const results=id=>coreTransaction(async client=>(await client.query("SELECT case_index,result,recorded_at FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id])).rows);
   const settings=()=>configTransaction(async client=>(await client.query("SELECT enabled,settings FROM public.ki_benchmark_settings WHERE singleton")).rows[0]??null);
-  return Object.freeze({load,create,start,checkpoint,finish,markRecovery:(id)=>finish(id,"recovery"),results,settings});
+  return Object.freeze({load,create,start,checkpoint,finish,markRecovery:(id)=>finish(id,"recovery"),results,checkpointAt,settings});
 }

@@ -13,12 +13,63 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
   const plan=[];
   for(const model of models){
     if(!model.digest||!model.serverId||!model.name)throw new Error("Modellidentität unvollständig");
-    for(let repetition=0;repetition<repetitions;repetition++)
-      for(const fixture of selected)if(!model.tasks||model.tasks.includes(fixture.task))
-        plan.push({model:structuredClone(model),fixture:structuredClone(fixture),repetition,index:plan.length});
+    for(let repetition=0;repetition<repetitions;repetition++){
+      const compatible=selected.filter(fixture=>!model.tasks||model.tasks.includes(fixture.task));
+      const startIndex=plan.length;
+      for(const [step,fixture] of compatible.entries())
+        plan.push({model:structuredClone(model),fixture:structuredClone(fixture),repetition,index:plan.length,
+          ...(mode==="long"?{sequence:{startIndex,step,total:compatible.length}}:{})});
+    }
   }
   if(!plan.length)throw new Error("Keine kompatiblen Modell-/Testkombinationen");
   return plan;
+}
+
+// A long sequence is not 100 unrelated calls. Every step must be bound to
+// the previous durable result, including across pause/restart. Until a real
+// simulation-context adapter is wired, long execution is rejected.
+function validateSequencePlan(plan,adapter,repository){
+  if(!plan.some(item=>item.sequence!==undefined))return;
+  if(typeof adapter.executeSequenceStep!=="function"||typeof repository.checkpointAt!=="function")
+    throw Error("Langzeittest benötigt einen persistenten Simulationskontext-Adapter");
+  for(let startIndex=0;startIndex<plan.length;){
+    const first=plan[startIndex],total=first.sequence?.total;
+    if(!Number.isSafeInteger(total)||total<100||startIndex+total>plan.length)
+      throw Error("Inkonsistente Langzeittest-Sequenz");
+    for(let step=0;step<total;step++){
+      const item=plan[startIndex+step],sequence=item.sequence;
+      if(item.index!==startIndex+step||item.fixture?.task!=="operations"||
+        sequence?.startIndex!==startIndex||sequence.step!==step||sequence.total!==total||
+        item.repetition!==first.repetition||["name","digest","serverId"].some(k=>item.model?.[k]!==first.model?.[k]))
+        throw Error("Inkonsistente Langzeittest-Sequenz");
+    }
+    startIndex+=total;
+  }
+}
+function snapshotContext(value){
+  if(!value||typeof value!=="object"||Array.isArray(value))
+    throw Error("Persistenter Simulationskontext fehlt");
+  const encoded=JSON.stringify(value);
+  if(Buffer.byteLength(encoded)>1024*1024)throw Error("Simulationskontext überschreitet 1 MiB");
+  return JSON.parse(encoded);
+}
+async function executeSequenceStep(item,{adapter,repository,runId,signal,lease}){
+  const sequence=item.sequence;
+  let previousContext=null;
+  if(sequence.step>0){
+    const previous=await repository.checkpointAt(runId,item.index-1);
+    const checkpoint=previous?.sequenceCheckpoint;
+    if(!checkpoint||checkpoint.startIndex!==sequence.startIndex||checkpoint.step!==sequence.step-1||checkpoint.total!==sequence.total)
+      throw Error("Vorheriger Simulationskontext fehlt oder ist inkonsistent");
+    previousContext=snapshotContext(checkpoint.context);
+  }
+  signal?.throwIfAborted();
+  await lease.assertExclusive();
+  const next=await adapter.executeSequenceStep(item,{signal,lease,previousContext});
+  const context=snapshotContext(next?.context);
+  if(!next.result||typeof next.result!=="object"||Array.isArray(next.result))
+    throw Error("Ungültiges Langzeittest-Ergebnis");
+  return {...next.result,sequenceCheckpoint:{...sequence,context}};
 }
 
 export async function executeBenchmark({runId,repository,guard,adapter,signal,pauseRequested=()=>false}){
@@ -29,6 +80,7 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
     const run=await repository.load(runId);
     if(!run||!Array.isArray(run.plan)||!Number.isSafeInteger(run.nextIndex)||run.nextIndex<0||run.nextIndex>run.plan.length)throw new Error("Benchmarklauf fehlt oder ist inkonsistent");
     if(!["queued","paused"].includes(run.status))throw new Error("Benchmarklauf nicht startbar");
+    validateSequencePlan(run.plan,adapter,repository);
     startAttempted=true;
     try{
       await repository.start(runId);
@@ -49,7 +101,7 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
       await lease.assertExclusive();
       const item=run.plan[index],started=performance.now();
-      const result=await adapter.execute(item,{signal,lease});
+      const result=item.sequence?await executeSequenceStep(item,{adapter,repository,runId,signal,lease}):await adapter.execute(item,{signal,lease});
       await lease.assertExclusive();
       await repository.checkpoint(runId,index,{...result,durationMs:performance.now()-started});
     }

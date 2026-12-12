@@ -131,3 +131,50 @@ test('abort while the pause request is evaluated never executes a new case',asyn
   }),/stop/);
   assert.deepEqual(events,['cleanup','aborted','release']);
 });
+
+const sequencePlan=()=>buildExecutionPlan({cases:Array.from({length:100},(_,i)=>({id:"long-"+i,task:"operations"})),models:[{...model,tasks:["operations"]}],mode:"long"});
+function sequenceFixture(plan=sequencePlan()){
+  const events=[],results=new Map();
+  let state={plan,nextIndex:0,status:"queued"};
+  const repository={
+    load:async()=>structuredClone(state),
+    start:async()=>{events.push("start");state.status="running";},
+    checkpoint:async(_,index,result)=>{results.set(index,structuredClone(result));state.nextIndex++;},
+    checkpointAt:async(_,index)=>results.get(index)??null,
+    finish:async(_,status)=>{state.status=status;events.push(status);}
+  };
+  const guard={acquire:async()=>({assertExclusive:async()=>{},release:async()=>events.push("release")})};
+  return {events,results,repository,guard};
+}
+test("long sequence cannot be silently executed as independent prompts",async()=>{
+  const f=sequenceFixture();let calls=0;
+  await assert.rejects(executeBenchmark({runId:"a",...f,adapter:{execute:async()=>{calls++;},cleanup:async()=>{}}}),/persistent.*Simulationskontext/);
+  assert.equal(calls,0);assert.deepEqual(f.events,["release"]);
+});
+test("long sequence resumes from the exact previous durable checkpoint",async()=>{
+  const f=sequenceFixture(),seen=[];
+  const adapter={executeSequenceStep:async(item,{previousContext})=>{
+    seen.push([item.sequence.step,previousContext?.step??null]);
+    return {result:{completed:true},context:{step:item.sequence.step}};
+  },cleanup:async()=>{}};
+  const args={runId:"a",...f,adapter};
+  await executeBenchmark({...args,pauseRequested:({nextIndex})=>nextIndex===2});
+  await executeBenchmark({...args,pauseRequested:({nextIndex})=>nextIndex===3});
+  assert.deepEqual(seen,[[0,null],[1,0],[2,1]]);
+  assert.equal(f.results.get(2).sequenceCheckpoint.context.step,2);
+});
+test("missing or corrupted previous context never invokes next sequence step",async()=>{
+  const f=sequenceFixture(),seen=[];
+  const adapter={executeSequenceStep:async(item)=>{seen.push(item.index);return {result:{},context:{step:0}};},cleanup:async()=>{}};
+  const args={runId:"a",...f,adapter};
+  await executeBenchmark({...args,pauseRequested:({nextIndex})=>nextIndex===1});
+  f.results.delete(0);
+  await assert.rejects(executeBenchmark(args),/Vorheriger Simulationskontext/);
+  assert.deepEqual(seen,[0]);
+});
+test("mixed or reordered long plan is rejected before start",async()=>{
+  const plan=sequencePlan();plan[1].sequence.step=2;
+  const f=sequenceFixture(plan);
+  await assert.rejects(executeBenchmark({runId:"a",...f,adapter:{executeSequenceStep:async()=>assert.fail("unexpected"),cleanup:async()=>{}}}),/Inkonsistente/);
+  assert.deepEqual(f.events,["release"]);
+});

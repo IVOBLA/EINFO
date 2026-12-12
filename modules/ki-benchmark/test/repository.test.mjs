@@ -24,3 +24,11 @@ test('start transaction failure is not misclassified as a confirmed rejection',a
   const repo=createBenchmarkRepository({coreTransaction:async fn=>{await fn({query:async()=>({rowCount:0})});throw Error('commit lost');}});
   await assert.rejects(repo.start('id'),error=>error.message==='commit lost'&&!error.code);
 });
+
+test("single sequence checkpoint is scoped by run ID and index",async()=>{
+  let query;
+  const repo=createBenchmarkRepository({coreTransaction:fn=>fn({query:async(sql,params)=>{query={sql,params};return {rows:[{result:{sequenceCheckpoint:{step:4}}}]};}})});
+  assert.deepEqual(await repo.checkpointAt("id",4),{sequenceCheckpoint:{step:4}});
+  assert.deepEqual(query.params,["id",4]);
+  assert.match(query.sql,/WHERE run_id=\$1::uuid AND case_index=\$2/);
+});
