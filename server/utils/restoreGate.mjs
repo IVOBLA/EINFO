@@ -27,7 +27,7 @@ export function trackRestoreResponse(res,release){
   });
 }
 
-const labels=new Set(["http","background","mail-poll","mailbox","mail-schedule","api-schedule","etb automation","regional ETB","auto-stop","auto-print","line-print","auto-import","weather","pegel"]);
+const labels=new Set(["http","background","mail-poll","mailbox","mail-schedule","api-schedule","etb automation","regional ETB","auto-stop","auto-print","line-print","auto-import","weather","pegel","session-cleanup"]);
 export function createRestoreGate({onDrainTimeout=()=>{}}={}) {
   let active = false;
   const pending = new Map();

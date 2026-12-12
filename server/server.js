@@ -110,7 +110,7 @@ import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapSch
 
 // 🔐 Neues User-Management
 import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics, User_configureSessionSweepGate } from "./User_auth.mjs";
 import { User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
@@ -132,6 +132,7 @@ app.use(technicalHttpErrors("server"));
 const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
 }});
+User_configureSessionSweepGate(fn=>restoreGate.run(fn,"session-cleanup"));
 const maintenanceDiagnostics = createMaintenanceDiagnostics();
 let maintenanceCoreStatus=null;
 // Persist a recovery marker before any database connection/name change. A
