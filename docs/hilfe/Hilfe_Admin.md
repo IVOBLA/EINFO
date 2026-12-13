@@ -363,6 +363,7 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
+| Stabsrolle auf- oder zuklappen | Öffnet oder schließt die Konfiguration dieser Stabsrolle. Die Auswahl der Module bleibt erhalten. | – |
 | Auf SKKM-Standard zurücksetzen | Stellt die Standard-Modulauswahl und Reihenfolge der Rolle wieder her. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Arbeitsansicht aktivieren | Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Deaktiviert; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Modul nach oben verschieben | Ändert die Reihenfolge der sichtbaren Arbeitsmodule. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Das Modul steht bereits an erster Stelle oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |

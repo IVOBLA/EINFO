@@ -1,3 +1,5 @@
+import {personnelDropAllowed} from "./utils/personnelDropPolicy.js";
+import {MODULE_CATALOG} from "../../server/utils/workplaceCatalog.mjs";
 import EinsatztagebuchPanel from "./pages/EinsatztagebuchPanel.jsx";
 import {createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,7 +29,7 @@ import { initSound, playGong } from "./sound";
 import { userIdentifiers, isCreatedByUser } from "./utils/soundRules.js";
 import { readBoardViewMode, saveBoardViewMode, selectDisplayedCards } from "./utils/boardViewMode.js";
 import WorkplaceLayout from "./components/WorkplaceLayout.jsx";
-import PersonnelOverview from "./components/PersonnelOverview.jsx";
+import PersonnelOverview, {PersonnelSummary} from "./components/PersonnelOverview.jsx";
 import AufgApp from "./pages/AufgApp.jsx";
 import TaskProtocolModal from "./components/TaskProtocolModal.jsx";
 import {useDemoMode} from "./components/DemoModeProvider.jsx";
@@ -466,7 +468,7 @@ const readOnly = !canEdit;
   const [searchTerm, setSearchTerm] = useState("");
   const [protocolSearch, setProtocolSearch] = useState("");
   const [protocolRoleFilter, setProtocolRoleFilter] = useState(null);
-  const { user } = useUserAuth() || {};
+  const { user, workspaceState } = useUserAuth() || {};
   const { roles: onlineRoles } = useOnlineRoles();
   const ltStbOnline = useMemo(
     () => onlineRoles.some((roleId) => roleId === "LTSTB" || roleId === "LTSTBSTV"),
@@ -517,7 +519,7 @@ const readOnly = !canEdit;
       }
     })();
     return () => { cancelled = true; };
-  }, [ltStbOnline, user]);
+  }, [ltStbOnline, user, workspaceState]);
   // --- Mini-Routing über Hash (stabil) ---
 const [hash, setHash] = useState(window.location.hash);
 useEffect(() => {
@@ -526,7 +528,7 @@ useEffect(() => {
   return () => window.removeEventListener("hashchange", onHashChange);
 }, []);
 const route = hash.replace(/^#/, "");
-const [workplaces,setWorkplaces]=useState([]);
+const workplaces=workspaceState?.workplaces??[];
 const [desktop,setDesktop]=useState(()=>window.matchMedia("(min-width: 768px) and (pointer: fine)").matches);
 const [workplaceMessage,setWorkplaceMessage]=useState(null);
 const [workplaceEtb,setWorkplaceEtb]=useState(false);
@@ -538,22 +540,17 @@ useEffect(()=>{
   return()=>media.removeEventListener("change",change);
 },[]);
 useEffect(()=>{
-  let alive=true;
-  fetch("/api/workplaces",{credentials:"include",cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{
-    if(!alive)return;
-    const available=Array.isArray(data?.workplaces)?data.workplaces:[];
-    setWorkplaces(available);
-    if(window.location.pathname==="/"&&!window.location.search&&desktop&&route===""&&available.length){
-      const preferred=available.find(w=>w.id===String(user?.role??"").toUpperCase())??available[0];
-      window.location.hash="/arbeitsplatz/"+preferred.id;
-    }else if(route.startsWith("/arbeitsplatz/")&&(!desktop||!available.some(w=>route==="/arbeitsplatz/"+w.id))){
-      window.location.hash="/gesamt";
-    }
-  }).catch(()=>{if(alive)setWorkplaces([]);});
-  return()=>{alive=false;};
-},[user?.id, user?.role, route, desktop]);
+  if(!workspaceState?.ready)return;
+  if(window.location.pathname==="/"&&!window.location.search&&desktop&&route===""&&workplaces.length){
+    const preferred=workplaces.find(w=>w.id===String(user?.role?.id??user?.role??"").toUpperCase())??workplaces[0];
+    window.location.hash="/arbeitsplatz/"+preferred.id;
+  }else if(route.startsWith("/arbeitsplatz/")&&(!desktop||!workplaces.some(w=>route==="/arbeitsplatz/"+w.id))){
+    window.location.hash="/gesamt";
+  }
+},[workspaceState,route,desktop,user?.role]);
 const workplace=desktop&&policyReady&&workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user));
-const isS1Workplace=workplace?.id==="S1"&&!workplace.modules.includes("board");
+const personnelWorkspace=!!workplace?.modules.includes("forces")&&!workplace.modules.includes("board");
+const canManageWorkplacePersonnel=policyReady&&(canEditPersonnel(user)||(personnelWorkspace&&canEdit));
 
 
 // Parse search/role params from hash for protocol overview
@@ -1815,8 +1812,9 @@ useEffect(() => {
 
   const confirmDoneTransition = () => window.confirm("Sind sie sicher?");
 
-  const onDragEnd = async (e) => {
-    if (readOnly && !(isS1Workplace&&canManageFreeUnits)) { setOverColId(null); setActiveDrag(null); lastOverRef.current = null; return; }
+  const onDragEnd = async (e,personnelContext=personnelWorkspace) => {
+    const personnelOnly=personnelContext||readOnly;
+    if (personnelOnly && !canManageWorkplacePersonnel) { setOverColId(null); setActiveDrag(null); lastOverRef.current = null; return; }
     setOverColId(null);
     const { active, over } = e;
     const startBoard = dragBoardContext.current;
@@ -1825,13 +1823,12 @@ useEffect(() => {
     const dragCard = id => getCardById(startBoard || safeBoard, id);
     setActiveDrag(null);
     // Fallback: use last known over target if over is null (e.g. pointer left droppable area)
-    const resolvedOver = over || (!isS1Workplace&&lastOverRef.current ? { id: lastOverRef.current } : null);
+    const resolvedOver = over || (!personnelOnly&&lastOverRef.current ? { id: lastOverRef.current } : null);
     lastOverRef.current = null;
     if (!active || !resolvedOver) return;
     const aid = String(active.id || "");
     const oid = String(resolvedOver.id || "");
-    if(isS1Workplace&&(!oid.startsWith("card:")||!personnelArea(dragCard(oid.slice(5)))||
-      !["veh:","ass:","brigade:"].some(prefix=>aid.startsWith(prefix))))return;
+    if(personnelOnly&&!personnelDropAllowed({activeId:aid,overId:oid,getCard:dragCard}))return;
 
     if (aid.startsWith("brigade:") && oid.startsWith("card:")) {
       const name = aid.slice("brigade:".length);
@@ -1849,6 +1846,7 @@ useEffect(() => {
         }
       }
       const conflicts = Object.keys(expectedSources).length;
+      if(personnelOnly&&Object.values(expectedSources).some(id=>!personnelArea(dragCard(id))))return;
       if (conflicts && !window.confirm(`${conflicts} Fahrzeug(e) von ${name} sind bereits anderweitig zugeordnet. Alle Fahrzeuge auf diese Kachel verschieben?`)) return;
       dragTimestampRef.current = Date.now();
       try {
@@ -2654,7 +2652,7 @@ if (route.startsWith("/protokoll")) {
   className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area"
 >
       <CornerHelpLogout
-        helpHref={workplace?.id==="S3"?"/Hilfe_S3.pdf":isS1Workplace?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
+        helpHref={workplace?.id==="S3"?"/Hilfe_S3.pdf":workplace?.id==="S1"?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
         helpTitle={workplace?"Hilfe – Arbeitsplatz "+workplace.label:"Hilfe – Einsatzstellen-Übersicht"}
         onAdd={canEdit ? openAddModal : undefined}
         addTitle="Einsatz anlegen"
@@ -2715,7 +2713,7 @@ if (route.startsWith("/protokoll")) {
             <a className="header-btn" href="#/gesamt" aria-current={!workplace?"page":undefined}>Gesamtansicht</a>
             {workplaces.map(w=><a key={w.id} className="header-btn" href={"#/arbeitsplatz/"+w.id} aria-current={workplace?.id===w.id?"page":undefined}>{w.label}</a>)}
           </nav>}
-          {isS1Workplace&&<span className="text-xs">{operationalStatusError||!operationalStatus?"Stabsstatus nicht verfügbar":operationalStatus.active?"Stab aktiv":"Stab inaktiv"}</span>}
+          {personnelWorkspace&&<span className="text-xs">{operationalStatusError||!operationalStatus?"Stabsstatus nicht verfügbar":operationalStatus.active?"Stab aktiv":"Stab inaktiv"}</span>}
           <button
             type="button"
             role="switch"
@@ -2735,7 +2733,7 @@ if (route.startsWith("/protokoll")) {
             </span>
             <span className={boardViewMode === "bawz" ? "font-bold text-blue-700" : "text-slate-500"}>BAWZ</span>
           </button>
-          {!isS1Workplace&&<div className={`filter-group ${areaFilter ? "filter-group-active" : ""}`}>
+          {!personnelWorkspace&&<div className={`filter-group ${areaFilter ? "filter-group-active" : ""}`}>
             <span className="filter-group-label">Abschnitt</span>
             <select
               id="areaFilter"
@@ -2751,7 +2749,7 @@ if (route.startsWith("/protokoll")) {
             </select>
           </div>}
 
-          {!isS1Workplace&&<input
+          {!personnelWorkspace&&<input
             id="boardSearch"
             type="search"
             className="search-input w-full sm:w-48 md:w-56 lg:w-64 max-w-full"
@@ -2812,7 +2810,7 @@ if (route.startsWith("/protokoll")) {
   sensors={sensors}
   collisionDetection={(args) =>
     (["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ||
-      (isS1Workplace && args?.active?.data?.current?.type === "assigned")) ? rectIntersection(args) : closestCenter(args)
+      (personnelWorkspace && args?.active?.data?.current?.type === "assigned")) ? rectIntersection(args) : closestCenter(args)
   }
   onDragStart={(e) => {
     dragBoardContext.current = safeBoard;
@@ -2822,39 +2820,39 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout modules={workplace.modules} panels={{
-          map:{title:"Karte",height:300,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
-          board:{title:"Einsatzboard",wide:true,height:Math.max(520,window.innerHeight-180),ownScroll:true,node:boardContent},
-          etb:{title:"Einsatztagebuch",height:300,node:<button className="header-btn" onClick={()=>setWorkplaceEtb(true)}>ETB öffnen</button>},
+        {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} panels={{
+          map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
+          board:{...MODULE_CATALOG.board,height:Math.max(MODULE_CATALOG.board.height,window.innerHeight-80),node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
+          etb:{...MODULE_CATALOG.etb,node:<button className="header-btn" onClick={()=>setWorkplaceEtb(true)}>ETB öffnen</button>},
 
-          forces:{title:"Kräfteverwaltung",height:520,ownScroll:true,node:<PersonnelOverview overview={personnel} canManage={canManageFreeUnits}
+          forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} canManage={canManageWorkplacePersonnel}
             onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
             onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
-            onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>},
-          sections:{title:"Kräfte nach Abschnitt / Kachel",height:520,node:<DndContext><ul className="space-y-2 p-2">
+            onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},
+          sections:{...MODULE_CATALOG.sections,node:<DndContext><ul className="space-y-2 p-2">
             {(personnel?.cards??[]).filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
-              editable={false} personnelEditable={canManageFreeUnits} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
+              editable={false} personnelEditable={canManageWorkplacePersonnel} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
               areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
               onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
               editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}
-              onEditPersonnelStart={(c,disp)=>{setEditing({cardId:c.id,context:c});setEditingValue(disp);}}
+              onEditPersonnelStart={canManageWorkplacePersonnel?(c,disp)=>{setEditing({cardId:c.id,context:c});setEditingValue(disp);}:undefined}
               onEditPersonnelSave={c=>handlePersonnelSave(c,colId)} onEditPersonnelCancel={()=>{setEditing(null);setEditingValue("");}}/>)}
           </ul></DndContext>},
-          tasks:{title:workplace.id+"-Aufgaben",height:380,ownScroll:true,node:<AufgApp embeddedRole={workplace.id} sharedBoard={board} sharedSimulation={simulationStatus} sharedOnlineRoles={onlineRoles}/>},
-          messages:{title:"Meldungen an "+workplace.id,height:380,ownScroll:true,node:<ProtokollOverview protocolCanEdit={protocolCanEdit} protocolS3Blocked={protocolS3Blocked}
+          tasks:{...MODULE_CATALOG.tasks,title:workplace.id+"-"+MODULE_CATALOG.tasks.title,node:<AufgApp embeddedRole={workplace.id} sharedBoard={board} sharedSimulation={simulationStatus} sharedOnlineRoles={onlineRoles}/>},
+          messages:{...MODULE_CATALOG.messages,title:MODULE_CATALOG.messages.title+" an "+workplace.id,node:<ProtokollOverview protocolCanEdit={protocolCanEdit} protocolS3Blocked={protocolS3Blocked}
             roleFilter={{scope:"role",roleId:workplace.id}} onOpenEntry={setWorkplaceMessage}/>}
         }}/> : boardContent}
 
         <DragOverlay dropAnimation={{ duration: 180, easing: "ease-out" }}>
           {activeDrag?.type === "brigade" && <div className="bg-white border rounded-lg shadow p-2 font-semibold">👥 {activeDrag.data?.name}</div>}
-          {(activeDrag?.type==="vehicle"||(isS1Workplace&&activeDrag?.type==="assigned")) && (() => {
+          {(activeDrag?.type==="vehicle"||(personnelWorkspace&&activeDrag?.type==="assigned")) && (() => {
             const v = vehiclesById.get(activeDrag?.data?.vehicleId);
             if (!v) return null;
             return (
               <div className="pointer-events-none">
                 <div style={{ width: 160 }} className="max-w-full select-none border-2 border-red-300 rounded-2xl bg-white px-2 py-1 shadow-lg">
                   <div className="text-[13px] font-semibold leading-5 truncate">{v.label || v.id}</div>
-                  <div className="text-[12px] text-gray-600 leading-4 truncate">{(v.ort || "—")} · 👥 {v.mannschaft ?? (isS1Workplace?"–":0)}</div>
+                  <div className="text-[12px] text-gray-600 leading-4 truncate">{(v.ort || "—")} · 👥 {v.mannschaft ?? (personnelWorkspace?"–":0)}</div>
                 </div>
               </div>
             );

@@ -2,16 +2,8 @@ import {createConfigModuleStore} from "./configModuleStore.mjs";
 import {configRoles} from "./configRoles.mjs";
 import {roleApps} from "../utils/roleApps.mjs";
 
-// A single catalogue, returned to the admin client with the role definitions.
-export const MODULE_CATALOG=Object.freeze({
-  board:{title:"Einsatzboard",app:"einsatzboard"},
-  map:{title:"Karte",app:"einsatzboard"},
-  forces:{title:"Kräfteübersicht",app:"einsatzboard"},
-  sections:{title:"Kräfte nach Abschnitt",app:"einsatzboard"},
-  tasks:{title:"Aufgaben",app:"aufgabenboard"},
-  messages:{title:"Meldungen",app:"protokoll"},
-  etb:{title:"Einsatztagebuch",app:"protokolle"},
-});
+import {MODULE_CATALOG} from "../utils/workplaceCatalog.mjs";
+export {MODULE_CATALOG};
 export const WORKPLACES=Object.freeze({
   S1:{label:"S1 – Personal",modules:["forces","sections","tasks","messages"],requiredModule:"forces"},
   S3:{label:"S3 – Einsatz",modules:["board","map","tasks","messages","etb"],requiredModule:"board"},

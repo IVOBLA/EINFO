@@ -427,3 +427,10 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 ## Rollenverwaltung (13.12.2026)
 
 * **Behoben:** Unzulässige Kombinationen von Anzeige-Rolle und Stabsrolle oder Schreibrechten werden bereits im Adminpanel verhindert. Bei einer aktiven Anzeige-Rolle ist edit gesperrt. Speicherfehler zeigen die konkrete Ursache; ungespeicherte Eingaben bleiben erhalten.
+
+## Arbeitsplatz S3 Einsatz und allgemeine Arbeitsansichten (in Prüfung, 13.12.2026)
+
+* **Neu:** Vorhandene Stabsrollen können ihre Desktop-Arbeitsansicht aus dem Modulkatalog zusammenstellen; das Adminpanel zeigt fehlende Modulrechte an.
+* **Neu:** S3 arbeitet mit Einsatzboard, Kräfteeinteilung, Aufgaben, Meldungen, Lagekarte und Einsatztagebuch ohne zusätzliche operative Datensätze.
+* **Geändert:** Aktivierte und berechtigte Arbeitsansichten werden an der Startadresse automatisch geöffnet und sind über das Menü erreichbar.
+* **Geändert:** Eindeutig definierte SKKM-Standardrechte können im bestehenden Rollenpanel erweitert, verringert und zurückgesetzt werden. Abweichungen sind sichtbar. Das Einsatztagebuch ist fachlich S3 zugeordnet (SKKM S. 43).

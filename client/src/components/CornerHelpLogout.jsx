@@ -19,9 +19,9 @@ export default function CornerHelpLogout({
   showLogoff = true,
   children,
 }) {
-  const { user } = useUserAuth() || {};
+  const { user,workspaceState } = useUserAuth() || {};
   const [journalAccess, setJournalAccess] = useState(false);
-  const [workplaces,setWorkplaces]=useState([]);
+  const workplaces=workspaceState?.workplaces??[];
   const [desktop,setDesktop]=useState(()=>window.matchMedia("(min-width: 768px) and (pointer: fine)").matches);
   const [hash,setHash]=useState(window.location.hash);
   useEffect(()=>{
@@ -32,14 +32,6 @@ export default function CornerHelpLogout({
     window.addEventListener("hashchange",routeChange);
     return()=>{media.removeEventListener("change",change);window.removeEventListener("hashchange",routeChange);};
   },[]);
-  useEffect(()=>{
-    setWorkplaces([]);
-    if(!user||!desktop||!showLogoff||window.location.pathname==="/status"||window.location.pathname==="/user-admin")return;
-    const controller=new AbortController();
-    fetch("/api/workplaces",{credentials:"include",cache:"no-store",signal:controller.signal})
-      .then(r=>r.ok?r.json():null).then(data=>{if(!controller.signal.aborted)setWorkplaces(data?.workplaces??[]);}).catch(()=>{});
-    return()=>controller.abort();
-  },[user,desktop,showLogoff,hash]);
   const needsJournalCheck = Array.isArray(navButtons) && navButtons.some(btn => btn?.permission === "protokolle");
   useEffect(() => {
     setJournalAccess(false);

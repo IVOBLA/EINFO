@@ -13,6 +13,23 @@ function AreaTarget({card,disabled,onShowInfo}){
   </div>;
 }
 const format=(n)=>Number.isFinite(n)?String(n):"–";
+// Used by the deployment overview as well: no independent aggregation.
+export function PersonnelSummary({overview}){
+  const {rows,cards,sums}=overview;
+  const hasStagingArea=cards.some(({card})=>personnelArea(card)==="staging");
+  const displayedStates=Object.keys(PERSONNEL_LABELS).filter(key=>key!=="staging"||hasStagingArea);
+  return <>
+    <div className="grid gap-1 [grid-template-columns:repeat(auto-fit,minmax(110px,1fr))] text-xs">
+      <div className="rounded border bg-slate-100 p-2"><strong>Erfasste Mannschaft</strong><div className="text-xl">{overview.recorded}</div><span>Board + freie Kräfte</span></div>
+      {displayedStates.map(key=>{const v=sums[key];return <div key={key} className="rounded border bg-slate-50 p-2">
+        <strong>{PERSONNEL_LABELS[key]}</strong><div className="text-xl">{v.persons}</div><span>{v.units} Einheiten{v.unitPersons!==v.persons?" · Einheitenstärke "+v.unitPersons:""}{v.missing>0?" · "+v.missing+" Stärke fehlt":""}</span>
+        {(key==="reserve"||key==="staging")&&v.availableUnits!==v.units&&<div>Davon verfügbar: {v.availableUnits} Einheiten · {v.availablePersons} bekannte Kräfte</div>}
+      </div>;})}
+      <div className="rounded border p-2"><strong>Einheiten</strong><div className="text-xl">{rows.length}</div><span>{overview.missing} ohne Stärke</span></div>
+    </div>
+    <p className="text-xs text-slate-600">Summen gemäss Einsatzboard; bei manuell erfasster Kartenstärke wird die bekannte Einheitenstärke gesondert angezeigt. Aktive Board-Stärke: {overview.boardPersons}. Fehlende Stärken sind nicht als bestätigt zu verstehen.</p>
+  </>;
+}
 export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle}){
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
   const [closed,setClosed]=useState(new Set());
@@ -40,15 +57,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
     return map;
   },[rows]);
   return <div className="flex flex-col gap-2 min-h-0 flex-1 p-2">
-    <div className="grid gap-1 [grid-template-columns:repeat(auto-fit,minmax(110px,1fr))] text-xs">
-      <div className="rounded border bg-slate-100 p-2"><strong>Erfasste Mannschaft</strong><div className="text-xl">{overview.recorded}</div><span>Board + freie Kräfte</span></div>
-      {displayedStates.map(key=>{const v=sums[key];return <div key={key} className="rounded border bg-slate-50 p-2">
-        <strong>{PERSONNEL_LABELS[key]}</strong><div className="text-xl">{v.persons}</div><span>{v.units} Einheiten{v.unitPersons!==v.persons?" · Einheitenstärke "+v.unitPersons:""}{v.missing>0?" · "+v.missing+" Stärke fehlt":""}</span>
-        {(key==="reserve"||key==="staging")&&v.availableUnits!==v.units&&<div>Davon verfügbar: {v.availableUnits} Einheiten · {v.availablePersons} bekannte Kräfte</div>}
-      </div>;})}
-      <div className="rounded border p-2"><strong>Einheiten</strong><div className="text-xl">{rows.length}</div><span>{overview.missing} ohne Stärke</span></div>
-    </div>
-    <p className="text-xs text-slate-600">Summen gemäss Einsatzboard; bei manuell erfasster Kartenstärke wird die bekannte Einheitenstärke gesondert angezeigt. Aktive Board-Stärke: {overview.boardPersons}. Fehlende Stärken sind nicht als bestätigt zu verstehen.</p>
+    <PersonnelSummary overview={overview}/>
     <div className="flex flex-wrap gap-2 items-center">
       <input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Kräfte suchen" placeholder="Suche Einheit / Feuerwehr / Zuordnung" className="border rounded px-2 py-1 min-w-48"/>
       <select aria-label="Feuerwehr filtern" value={brigade} onChange={e=>setBrigade(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Feuerwehren</option>{brigades.map(b=><option key={b}>{b}</option>)}</select>

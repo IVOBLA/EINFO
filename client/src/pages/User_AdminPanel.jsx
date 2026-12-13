@@ -1864,6 +1864,7 @@ export default function User_AdminPanel() {
                         <th className="px-2">Rolle</th>
                         {allApps.map(app => (<th key={app} className="px-2 capitalize">{app}</th>))}
                         <th className="px-2" title="Anzeige-Bildschirm: keine automatische Abmeldung bei Inaktivität. Nur für eigene Anzeige-Rollen mit reinen Leserechten (keine Stabsrolle).">Anzeige</th>
+                        <th className="px-2">SKKM-Standard</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1873,7 +1874,7 @@ export default function User_AdminPanel() {
                         const passiveBlocked = passiveDisplayBlockReason(obj);
                         return (
                           <tr key={rid} className="bg-white shadow-sm rounded">
-                            <td className="px-2 py-1 font-medium">{rid}{!obj.passiveDisplay&&<button type="button" className="block text-xs underline" data-help="rights.resetSkkm" disabled={locked||loading} onClick={()=>resetSkkmRights(rid)}>Auf SKKM-Standard zurücksetzen</button>}</td>
+                            <td className="px-2 py-1 font-medium">{rid}</td>
                             {allApps.map(app => {
                               const standard=skkmRights(rid)[app];
                               const cur = obj.apps?.[app] ?? (app === "personal" && rid.toUpperCase() === "S1" ? "edit" : app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
@@ -1899,6 +1900,7 @@ export default function User_AdminPanel() {
                                 disabled={locked || loading || (!obj.passiveDisplay && !!passiveBlocked)}
                                 title={passiveBlocked || "Reine Anzeige-Rolle ohne automatische Abmeldung bei Inaktivität"} />
                             </td>
+                            <td className="px-2 py-1">{!obj.passiveDisplay&&<button type="button" className="block text-xs underline" data-help="rights.resetSkkm" disabled={locked||loading} onClick={()=>resetSkkmRights(rid)}>Auf SKKM-Standard zurücksetzen</button>}</td>
                           </tr>
                         );
                       })}

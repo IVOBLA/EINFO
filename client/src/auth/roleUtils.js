@@ -1,6 +1,7 @@
 // client/src/auth/roleUtils.js
 let ROLE_MAP = null;
 let INIT_P;
+let POLICY_REVISION=0;
 
 function currentUser() {
   try {
@@ -24,7 +25,8 @@ async function fetchRolesOnce() {
   if (ROLE_MAP) return ROLE_MAP;
   if (INIT_P)   return INIT_P;
 
-  INIT_P = (async () => {
+  const revision=POLICY_REVISION;
+  const pending=(async () => {
     async function get(url) {
       const r = await fetch(url, { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
@@ -45,11 +47,11 @@ async function fetchRolesOnce() {
         passiveDisplay:r.passiveDisplay===true,
       });
     }
-    ROLE_MAP = map;
+    if(revision===POLICY_REVISION)ROLE_MAP = map;
     return map;
-  })().finally(()=>{INIT_P=null;});
-
-  return INIT_P;
+  })().finally(()=>{if(INIT_P===pending)INIT_P=null;});
+  INIT_P=pending;
+  return pending;
 }
 
 function userRoleIds(u) {
@@ -70,6 +72,10 @@ function userRoleIds(u) {
 
 // Public API
 export async function initRolePolicy() { await fetchRolesOnce(); }
+export async function refreshRolePolicy(){
+  POLICY_REVISION++; ROLE_MAP=null; INIT_P=null;
+  await fetchRolesOnce();
+}
 
 export function canEditApp(appId, userLike) {
   const u = userLike ?? currentUser();
