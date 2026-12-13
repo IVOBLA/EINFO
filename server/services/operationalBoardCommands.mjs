@@ -4,6 +4,9 @@
 import {randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {cardKind} from "../utils/boardResources.mjs";
+import {normalizeResponsibleInput} from "../utils/tileResponsible.mjs";
+import {prepareMapLink,mapLinkConflict} from "./operationalMapLinks.mjs";
+import {incidentIdForLink} from "../utils/mapGeometry.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const has=(o,k)=>Object.hasOwn(o,k);
 const text=value=>typeof value==="string"?value.trim():"";
@@ -68,16 +71,36 @@ export function createOperationalBoardCommands({domain}){
     const title=text(payload.title).replace(/^T\d+\s*,?\s*/i,"").trim();
     if(!title)throw fail("Titel erforderlich");
     const cardKind=kind(payload),columnId=column(payload.columnId??"neu");
-    return domain.atomic({scope,board:true},async tx=>{
-      await tx.incidents.create({id,actor,input:{
-        title,columnId,sortOrder:position(payload.toIndex),incidentType:cardKind==="incident"?text(payload.typ)||null:null,
-        address:text(payload.location)||null,...coordinates(payload),description:text(payload.description),notes:text(payload.notes),
-        cardKind,areaCardId:cardKind==="section"?null:text(payload.areaCardId)||null,areaColor:cardKind==="incident"?null:color(payload.areaColor),
-        manualPersonnel:personnel(payload.manualPersonnel),origin,
-        details:{ort:text(payload.ort),externalId:text(payload.externalId),alerted:text(payload.alerted),timestamp:date(payload.timestamp),updated:date(payload.updated)},
-      }});
-      return {ok:true,card:await tx.incidents.item({id}),column:columnId};
-    });
+    const responsible=has(payload,"responsible")?normalizeResponsibleInput(payload.responsible):null;
+    // Anlage aus der Lagekarte: Geometrie prüfen; die Kachel-ID wird aus der Verknüpfungs-ID
+    // abgeleitet, damit Mehrfachklick oder Netzwiederholung dieselbe Kachel liefern (keine Duplikate).
+    const link=payload.mapLink!=null?prepareMapLink(payload.mapLink,cardKind):null;
+    if(link)id=incidentIdForLink(link.lid);
+    const coords=coordinates(payload);
+    const location=text(payload.location)||null;
+    const details={ort:text(payload.ort),externalId:text(payload.externalId),alerted:text(payload.alerted),timestamp:date(payload.timestamp),updated:date(payload.updated)};
+    if(responsible)details.responsible=responsible;
+    if(link){
+      // Position aus der Fläche nur, wenn weder Koordinaten noch Adresse angegeben wurden.
+      const derive=coords.latitude===null&&!location;
+      if(derive)Object.assign(coords,link.point);
+      details.mapLink={...link.stored,...(derive?{pointFromMap:true}:{})};
+    }
+    try{
+      return await domain.atomic({scope,board:true},async tx=>{
+        if(link){
+          const other=await tx.incidents.findByMapLink({lid:link.lid});
+          if(other&&other.id!==id)throw fail("Diese Zeichnung ist bereits mit einer anderen Kachel verknüpft",409);
+        }
+        await tx.incidents.create({id,actor,input:{
+          title,columnId,sortOrder:position(payload.toIndex),incidentType:cardKind==="incident"?text(payload.typ)||null:null,
+          address:location,...coords,description:text(payload.description),notes:text(payload.notes),
+          cardKind,areaCardId:cardKind==="section"?null:text(payload.areaCardId)||null,areaColor:cardKind==="incident"?null:color(payload.areaColor),
+          manualPersonnel:personnel(payload.manualPersonnel),origin,details,
+        }});
+        return {ok:true,card:await tx.incidents.item({id}),column:columnId,...(link?{link:{lid:link.lid,incidentId:id,mapRevision:1}}:{})};
+      });
+    }catch(error){throw mapLinkConflict(error);}
   }
   async function edit({scope,actor,id,payload={},expectedRevision}){
     return domain.atomic({scope,board:true},async tx=>{
@@ -91,6 +114,12 @@ export function createOperationalBoardCommands({domain}){
       if(has(payload,"ort"))input.details.ort=text(payload.ort);
       if(has(payload,"typ"))input.incidentType=text(payload.typ)||null;
       Object.assign(input,coordinates(payload,old));
+      // Ausdrücklich gesetzte Position/Adresse: die Kachel folgt nicht mehr der verknüpften Fläche.
+      const explicitPosition=["latitude","longitude","lat","lng","location"].some(k=>has(payload,k));
+      if(explicitPosition&&input.details.mapLink?.pointFromMap){
+        const {pointFromMap:_derived,...mapLink}=input.details.mapLink;
+        input.details.mapLink=mapLink;
+      }
       input.cardKind=kind(payload,old.cardKind);
       if(input.cardKind!=="incident")input.incidentType=null;
       if(input.cardKind==="section")input.areaCardId=null;
@@ -98,7 +127,13 @@ export function createOperationalBoardCommands({domain}){
       if(input.cardKind==="incident")input.areaColor=null;
       else if(has(payload,"areaColor")||input.cardKind!==old.cardKind)input.areaColor=color(payload.areaColor??old.areaColor);
       if(has(payload,"manualPersonnel"))input.manualPersonnel=personnel(payload.manualPersonnel);
-      if(!isDeepStrictEqual(old,input))await tx.incidents.revise({id,actor,expectedRevision:row.revision,input});
+      if(has(payload,"responsible")){
+        const responsible=normalizeResponsibleInput(payload.responsible);
+        if(responsible)input.details.responsible=responsible;else delete input.details.responsible;
+      }
+      const onlyResponsible=Object.keys(payload).every(k=>k==="responsible"||k==="revision");
+      if(!isDeepStrictEqual(old,input))await tx.incidents.revise({id,actor,expectedRevision:row.revision,input,
+        ...(onlyResponsible?{historyAction:"responsible"}:{})});
       return {ok:true,card:await tx.incidents.item({id})};
     });
   }

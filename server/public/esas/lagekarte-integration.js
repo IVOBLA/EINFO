@@ -477,9 +477,25 @@
     })();
   }
 
-  var exportRunning = false;
+  var exportRunning = false, exportDeferred = null, exportWaitSince = 0;
   function runAutoExport() {
     if (exportRunning) return;
+    // Der Verknüpfungsadapter nutzt denselben nativen Dialog. Seine eigenen
+    // Materialisierungen zuerst abschließen, statt eine Sicherung zu verlieren.
+    if (window.__esasLinkState && window.__esasLinkState().busy) {
+      if (exportDeferred !== null) return;
+      if (!exportWaitSince) exportWaitSince = Date.now();
+      if (Date.now() - exportWaitSince < 30000) {
+        exportStatus("Sicherung wartet auf Lagekarte-Abgleich …");
+        exportDeferred = setTimeout(function () { exportDeferred = null; runAutoExport(); }, 500);
+        return;
+      }
+      exportWaitSince = 0;
+      exportStatus("Sicherung verschoben: Lagekarte-Abgleich noch aktiv", true);
+      return;
+    }
+    exportWaitSince = 0;
+    if (exportDeferred !== null) { clearTimeout(exportDeferred); exportDeferred = null; }
     // Hat der Benutzer gerade selbst einen Dialog der Lagekarte offen, nicht dazwischenfunken
     // (derselbe #customModal) – beim nächsten Intervall erneut versuchen.
     if (document.querySelector("#customModal.show")) {
@@ -493,6 +509,7 @@
       return;
     }
     exportRunning = true;
+    window.__esasExportBusy = true;
     exportStatus("Sicherung läuft …");
 
     // Export-Dialog samt Abdunklung vollständig ausblenden (display:none statt opacity:0 –
@@ -523,6 +540,7 @@
         }
         try { style.remove(); } catch (e) {}
         exportRunning = false;
+        window.__esasExportBusy = false;
       });
     }
     function fail(msg) {

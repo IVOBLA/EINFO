@@ -23,7 +23,7 @@ async function call(method = "GET", body) {
   return data;
 }
 
-const toDraft = (s) => ({ mode: s.mode, bbox: (s.bbox || ["", "", "", ""]).map((x) => String(x)), maxZoom: String(s.maxZoom) });
+const toDraft = (s) => ({ mode: s.mode, bbox: (s.bbox || ["", "", "", ""]).map((x) => String(x)), maxZoom: String(s.maxZoom), linkMetadata: s.linkMetadata !== false });
 
 export default function LagekarteStartAdminPanel({ locked = false }) {
   const [info, setInfo] = useState(null);
@@ -42,7 +42,7 @@ export default function LagekarteStartAdminPanel({ locked = false }) {
       setErr(""); setMsg("");
       // leere Felder sind ungültig (Number("") wäre 0 und ergäbe still ein falsches Rechteck bzw. Zoom 5)
       const toNum = (x) => { const t = String(x ?? "").trim().replace(",", "."); return t === "" ? NaN : Number(t); };
-      const start = { mode: draft.mode, maxZoom: toNum(draft.maxZoom) };
+      const start = { mode: draft.mode, maxZoom: toNum(draft.maxZoom), linkMetadata: draft.linkMetadata !== false };
       if (draft.mode !== "off" && !Number.isFinite(start.maxZoom)) { const e = new Error("Zoomstufe angeben (5–19)"); setErr(e.message); throw e; }
       if (draft.mode === "bbox") {
         start.bbox = draft.bbox.map(toNum);
@@ -91,6 +91,14 @@ export default function LagekarteStartAdminPanel({ locked = false }) {
               onChange={(e) => set("maxZoom", e.target.value)} />
           </label>
         )}
+        <label className="flex items-start gap-2 border-t pt-2">
+          <input data-help="lagekartestart.linkMetadata" type="checkbox" disabled={locked} checked={draft.linkMetadata !== false}
+            onChange={(e) => set("linkMetadata", e.target.checked)} />
+          <span>
+            Verknüpfung mit dem Einsatzboard in Lagekarte-Dateien mitspeichern
+            <span className="block text-xs text-gray-500">Nur eine zufällige Kennung je verknüpfter Zeichnung, damit sie beim Wiedereinlesen erkannt wird. Die Darstellung in einer fremden Lagekarte hängt nie davon ab; die automatische Sicherung behält die Verknüpfung immer.</span>
+          </span>
+        </label>
         <div className="rounded border bg-gray-50 p-2 text-xs text-gray-700">
           Derzeit: {p.enabled ? `${p.name} [${(p.bbox || []).join(", ")}]` : "aus"}
         </div>

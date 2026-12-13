@@ -90,8 +90,27 @@ Klicken Sie auf den **+**-Button rechts unten. Es öffnet sich das Formular **Ei
 * **Notiz** – optionale zusätzliche Informationen.
 * **Abschnitt** – Einsätze und freie Bereiche können einem vorhandenen Abschnitt zugeordnet werden.
 * **Abschnitts- bzw. Bereichsfarbe** – Farbe von Abschnitten und freien Bereichen.
+* **Verantwortlicher / Kontakt** (optional, für alle drei Kachelarten) – siehe unten.
 
 Mit **Anlegen** wird die Kachel erstellt, mit **Drucken** zusätzlich gleich ausgedruckt.
+
+### Verantwortlicher und Kontaktmöglichkeit
+
+Jede Kachel kann den aktuell Verantwortlichen tragen, z. B. Einsatzleiter vor Ort, Abschnittsleiter oder Leiter
+Bereitstellungsraum. Die Angabe ist freiwillig; bestehende Kacheln bleiben ohne Eintrag gültig.
+
+* **In Kontakten suchen** – ab zwei Zeichen werden passende Kontakte aus der ESAS-Kontaktdatenbank angezeigt. Nach
+  der Auswahl werden Name und Funktion übernommen; unter **Erreichbar über** wählen Sie die passende dienstliche
+  Kontaktmöglichkeit (Telefon, Funkrufname, E-Mail usw.). Es wird kein neuer Kontakt angelegt.
+* **Manuell** – ist die Person nicht in den Kontakten, tragen Sie Name, Funktion, Art und Kontaktmöglichkeit direkt
+  ein. Diese Angaben gelten nur für diesen Einsatz.
+* **Angaben entfernen** – löscht Verantwortlichen und Kontaktmöglichkeit der Kachel. Name, Funktion und
+  Kontaktmöglichkeit lassen sich auch einzeln ändern.
+
+Die Kachel zeigt den Verantwortlichen kompakt unter dem Titel (👤), die Einsatz-Info vollständig. Ist ein Kontakt
+in der Kontaktdatenbank für Ihre Rolle nicht freigegeben, sehen Sie Name und Funktion, aber nicht die
+Kontaktmöglichkeit („nicht freigegeben“). Wurde der Kontakt in der Kontaktdatenbank gelöscht, bleiben die Angaben
+der Kachel erhalten und sind mit „Kontakt nicht mehr in der Kontaktdatenbank“ gekennzeichnet (⚠).
 
 ### Abschnitte: Fahrzeuge und Mannschaft
 
@@ -117,6 +136,10 @@ Ein Klick auf **?** öffnet die Einsatz-Info mit:
 
 * Titel, Typ, Einsatz-ID, Alarmzeit, alarmierte Einheiten, Notiz
 * Adresse, Koordinaten und Abschnitt
+* **Verantwortlich** – Verantwortlicher und Kontaktmöglichkeit (siehe oben)
+* **Lagekarte** – ob die Kachel mit einer Zeichnung der Lagekarte verknüpft ist (Kachel mit ◈). **In Lagekarte
+  zeigen** springt in einer geöffneten Lagekarte zur Fläche (sonst wird die Lagekarte geöffnet); **Verknüpfung
+  aufheben** löst nur die Verbindung – Kachel, Kräfte und Zeichnung bleiben bestehen.
 * **Wetter an der Einsatzstelle** (aufklappbar, siehe Kapitel Wetter)
 * **Uploads** – Bilder und Dateien, die zu diesem Einsatz hochgeladen wurden (Klick öffnet die Datei)
 
@@ -241,7 +264,7 @@ im Adminpanel unter **Karte & Geodaten → Lagekarte-Startansicht** fest.
 
 | Ebene | Inhalt |
 |---|---|
-| Einsätze | Einsatzstellen, Abschnitte und freie Bereiche aus dem Einsatzboard (rot, alle 30 Sekunden aktualisiert). Maus darauf zeigt Titel und Details. |
+| Einsätze | Einsatzstellen, Abschnitte und freie Bereiche aus dem Einsatzboard (rot, alle 30 Sekunden aktualisiert). Maus darauf zeigt Titel und Details. Mit einer Zeichnung verknüpfte Kacheln erscheinen zusätzlich als Fläche (siehe unten). |
 | Fahrzeuge | Fahrzeugpositionen (blau; GPS bzw. von Hand gesetzt). Fahrzeuge ohne Position werden nicht gezeigt. Maus darauf zeigt Details. |
 | Einzugsgebiete | Teilgebiete der Gewässer (ab mittlerer Zoomstufe). Klick auf ein Teilgebiet zeigt das gesamte oberliegende Einzugsgebiet. Mit **Gewässer suchen** (z. B. „Tiebel“) springen Sie zu einem Gewässer. |
 | Wetterwarnungen | Gemeinden mit Wetterwarnung, Farbe nach Stufe; Klick zeigt Text, Auswirkungen und Empfehlungen. |
@@ -252,12 +275,89 @@ im Adminpanel unter **Karte & Geodaten → Lagekarte-Startansicht** fest.
 Alle Pegel- und Wetterwerte sind **Messwerte bzw. Prognosen der Wetterdienste – keine Abflussprognose**. Offizielle
 Hochwasserwarnungen kommen vom Hydrographischen Dienst des Landes.
 
+### Zeichnungen mit dem Einsatzboard verknüpfen
+
+Gezeichnet wird wie gewohnt mit den Werkzeugen der Lagekarte. Eine Zeichnung wird nur dann zu einer ESAS-Kachel,
+wenn Sie das ausdrücklich wählen. Klicken Sie dazu mit der **rechten Maustaste** auf die Fläche bzw. das Symbol;
+im Kontextmenü der Lagekarte stehen zusätzlich die ESAS-Einträge:
+
+| Eintrag | Wirkung |
+|---|---|
+| ESAS: Als Einsatzabschnitt übernehmen | Nur für Flächen. Öffnet in einem eigenen Fenster den gewohnten Dialog **Einsatzkachel anlegen**, vorbefüllt mit Kachelart und Beschriftung. Erst mit **Anlegen** entsteht die Kachel; die Fläche bleibt als Zeichnung bestehen und ist danach verknüpft. |
+| ESAS: Als Einsatzstelle übernehmen / Als freien Bereich übernehmen | Ebenso für Flächen oder Symbole (Punkte). |
+| ESAS: Mit bestehender Kachel verknüpfen … | Auswahl einer vorhandenen, noch nicht verknüpften Kachel. Es wird nichts neu angelegt; Status, Kräfte und Bezeichnung der Kachel bleiben. |
+| ESAS: Kachel öffnen | Öffnet die Einsatz-Info der verknüpften Kachel (mit Verantwortlichem, Bearbeiten usw.). |
+| ESAS: Bezeichnung in ESAS übernehmen … | Erscheint, wenn die Beschriftung in der Karte von der Kachel abweicht. Öffnet die Bearbeitung der Kachel mit der Beschriftung als Vorschlag – übernommen wird erst mit **Speichern**. |
+| ESAS: Verknüpfung aufheben | Löst nur die Verbindung (Sicherheitsabfrage). Kachel, Kräfte und Zeichnung bleiben. |
+
+Wird der Dialog abgebrochen oder geschlossen, bleibt die Zeichnung eine gewöhnliche Zeichnung – es entsteht keine
+Kachel. Kreise und Linien können nicht übernommen werden. Blockiert der Browser das ESAS-Fenster, erlauben Sie
+Pop-ups für die Lagekarte.
+
+**Abgleich:** Die Bezeichnung führt ESAS – eine Umbenennung der Kachel ändert die Beschriftung der Fläche in allen
+geöffneten Lagekarten. Verschieben Sie die Grenze einer verknüpften Fläche, übernimmt ESAS die neue Fläche
+automatisch; die Position der Kachel folgt der Fläche nur, solange sie nicht von Hand gesetzt wurde. Verknüpfte
+Flächen erscheinen in allen geöffneten Lagekarten (auch bei anderen Stabsstellen). Zeichenvorgänge ändern nie
+den Status oder die Kräfte einer Kachel; gewöhnliche Zeichnungen haben keinerlei Auswirkung auf ESAS.
+Mit dem nativen Schneidewerkzeug können Sie eine verknüpfte Fläche auch ausschneiden; Innenringe und
+getrennte Teilflächen werden als eine verknüpfte Geometrie abgeglichen. Der Schnitt ist keine Löschung.
+Popup-Inhalt, Gruppen und die native Sperre bleiben bei einer Umbenennung oder Grenzänderung aus ESAS
+erhalten. Auch beim Schneiden oder automatischen Einblenden neu verknüpfter Flächen bleiben die
+bestehenden Benutzergruppen einschließlich ihrer Sichtbarkeit erhalten. Die Sperre verhindert lokale Bearbeitung, nicht die Übernahme eines bestätigten ESAS-Stands.
+Bei bereits beschrifteten Punkt-Symbolen wird die Beschriftung ebenfalls aktualisiert, ohne Symbol und Drehung
+zu ändern. Punkt-Symbole ohne vorhandene native Beschriftung erhalten derzeit nicht automatisch eine Beschriftung.
+Stabsstellen ohne Bearbeitungsrecht am Einsatzboard sehen die schreibenden ESAS-Kontextmenüeinträge nicht.
+
+**Maus auf einer verknüpften Fläche** zeigt Bezeichnung, Kachelart, Verantwortlichen und – sofern für Ihre Rolle
+freigegeben – die Kontaktmöglichkeit.
+
+**Im ESAS-Bedienfeld** steht die Anzahl verknüpfter Objekte und der Zustand der Verbindung:
+
+* **Synchronisierung unterbrochen / Änderung(en) ausstehend** – ESAS ist gerade nicht erreichbar. Sie können normal
+  weiterzeichnen; Grenzänderungen werden gesendet, sobald die Verbindung wieder besteht.
+* **Konflikt** – jemand anderer hat dieselbe Fläche inzwischen geändert. Wählen Sie **ESAS-Stand laden** (Ihre
+  Änderung wird verworfen) oder **Meinen Stand senden** (Ihre Fläche ersetzt die andere). Nichts wird still
+  überschrieben.
+* **Zeichnung entfernt** – Sie haben eine verknüpfte Zeichnung gelöscht. Die ESAS-Kachel und ihre Kräfte bleiben;
+  wählen Sie **Verknüpfung aufheben** oder **Zeichnung wiederherstellen**.
+* Wird eine verknüpfte Kachel archiviert, gelöscht oder im Einsatzboard von der Lagekarte gelöst, bleibt die
+  Zeichnung als gewöhnliche Zeichnung erhalten.
+* **Anzeige wartet, bis der Dialog der Lagekarte geschlossen ist** – ESAS fügt Flächen nie ein, während ein Dialog
+  der Lagekarte offen ist oder gerade gezeichnet bzw. bearbeitet wird.
+
+### Export und Weitergabe
+
+Verknüpfte Flächen sind gewöhnliche Lagekarte-Zeichnungen. Eine mit **Daten exportieren** (Format „Lagekarte“)
+gespeicherte Datei ist für die Weitergabe an lagekarte.info ohne ESAS, ohne ESAS-Konto und ohne Verbindung
+zu ESAS vorgesehen. Der unabhängige Nachweis mit der unveränderten Original-Lagekarte ist noch offen (A11/A12). Ob die Datei zusätzlich eine Verknüpfungskennung enthält, legt der
+Administrator fest (Adminpanel → Lagekarte – Startansicht); sie enthält nie Kachel-IDs, Benutzer- oder
+Kontaktdaten.
+
+**ESAS-Ebenen in Export aufnehmen** (ESAS-Bedienfeld) legt beim nächsten Export zusätzlich eine Momentaufnahme als
+eigenständige Kartenobjekte (Kreise mit Beschriftung) in die Datei:
+
+* **Einsatzstellen** und **Abschnitte/Bereiche** – Kacheln mit Position, die nicht schon als verknüpfte Fläche
+  enthalten sind (keine Doppelobjekte).
+* **Fahrzeuge** – aktuelle Fahrzeugpositionen.
+* **Verantwortliche/Kontakte** – nur wenn ausdrücklich angehakt: Verantwortlicher und freigegebene
+  Kontaktmöglichkeit als Objektinformation (Klick auf das Objekt).
+
+Die Momentaufnahme wird nur in die Datei geschrieben; die Karte selbst bleibt unverändert. Wird eine exportierte
+Datei wieder eingelesen, bleiben gewöhnliche Zeichnungen gewöhnliche Zeichnungen. Eine Verknüpfung wird nur
+wiederhergestellt, wenn sie eindeutig zur eigenen ESAS-Kachel gehört und die Fläche unverändert ist; Kopien,
+abweichende oder fremde Flächen werden zu gewöhnlichen Zeichnungen. Es wird dabei nie eine Kachel angelegt.
+
 ### Sicherung der Lagekarte
 
 * **Auto-Export (5 min)** – sichert die Lagekarte alle 5 Minuten am Server (Format „Lagekarte“, über
-  „Daten importieren“ wieder einlesbar). Läuft nur, solange die Lagekarte geöffnet und ESAS angemeldet ist.
-* **Jetzt sichern** – sofortige Sicherung.
+  „Daten importieren“ wieder einlesbar). Läuft nur, solange die Lagekarte geöffnet und ESAS angemeldet ist. Die
+  Sicherung enthält immer die Verknüpfungen, aber keine Momentaufnahme.
+* **Jetzt sichern** – sofortige Sicherung; läuft gerade der ESAS-Abgleich, wartet die Sicherung kurz
+  auf dessen Abschluss, damit sich die nativen Import- und Exportdialoge nicht überschneiden.
 * **Aktuelle Sicherung herunterladen** – lädt die zuletzt gesicherte Datei herunter.
+
+Eine ungültige oder unvollständige Datei überschreibt nie die vorhandene Sicherung; die jeweils vorherige
+Sicherung bleibt zusätzlich erhalten.
 
 ## Wetter
 

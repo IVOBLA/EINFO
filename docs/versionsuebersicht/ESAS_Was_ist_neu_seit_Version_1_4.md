@@ -18,6 +18,8 @@ praktischer Auswirkung.
 * **Einsatzboard:** freie Bereiche als dritte Kachelart, ganze Feuerwehren per Drag & Drop zuordnen, Umschalter
   Stab/BAWZ, Kachelposition auf der Karte verschieben, Summen je Abschnitt
 * **Einsatzboard unabhängig vom Stab:** Board, Lagekarte und Import laufen auch nach „Einsatz beenden“ weiter
+* **Lagekarte ↔ Einsatzboard (in Prüfung):** Zeichnungen gezielt als Abschnitt, Einsatzstelle oder Bereich
+  übernehmen, laufender Abgleich, Verantwortliche je Kachel
 * **Protokoll:** sortierbare Übersicht, keine doppelten Meldungen, Korrektur durch die Meldestelle bis zum
   Mehrkopien-Druck, Betreff und automatische Anmerkungen für das Geschäftsbuch, interne Meldungen, handschriftliche
   Meldezettel einscannen
@@ -41,6 +43,12 @@ praktischer Auswirkung.
 * Freie Bereiche werden in Statusseite, Lagekarte und A4-Ausdruck gekennzeichnet und im Spaltenkopf eigens
   gezählt.
 * *Behoben:* Eine Kachel ohne Titel wird nicht mehr stillschweigend verworfen; ESAS weist auf das fehlende Feld hin.
+
+### Verantwortlicher je Kachel
+
+* *Neu (in Prüfung):* Für Einsatzstellen, Abschnitte und freie Bereiche kann der aktuell Verantwortliche mit
+  Funktion und Kontaktmöglichkeit erfasst werden – aus der Kontaktdatenbank oder von Hand. Anzeige auf der Kachel,
+  in der Einsatz-Info und in der Lagekarte; nicht freigegebene Kontaktmöglichkeiten bleiben verborgen.
 
 ### Ansicht Stab / BAWZ
 
@@ -204,6 +212,19 @@ praktischer Auswirkung.
 * *Neu:* Automatische Sicherung alle 5 Minuten im Format „Lagekarte“ ohne sichtbaren Export-Dialog, Download der
   letzten Sicherung, Ebene **Einzugsgebiete** mit Gewässerzuordnung.
 * *Behoben:* Einsatz- und Fahrzeugmarkierungen lagen in der Lagekarte rund 21 km zu weit südlich.
+* *Neu (in Prüfung):* Gezeichnete Flächen und Symbole können per Rechtsklick gezielt als **Einsatzabschnitt**,
+  **Einsatzstelle** oder **freier Bereich** übernommen oder mit einer bestehenden Kachel verknüpft werden – über
+  den gewohnten Dialog des Einsatzboards. Gewöhnliche Zeichnungen bleiben unberührt.
+* *Neu (in Prüfung):* Verknüpfte Flächen werden abgeglichen: Umbenennung in ESAS ändert die Beschriftung,
+  Grenzänderungen in der Karte gehen an ESAS, verknüpfte Flächen erscheinen in allen geöffneten Lagekarten.
+  Gleichzeitige Änderungen werden als Konflikt angezeigt, bei ESAS-Ausfall bleiben Änderungen ausstehend.
+  Schnitte an verknüpften Flächen werden abgeglichen; Popup, Benutzergruppen und Sperre bleiben bei ESAS-Änderungen erhalten.
+  Nur Stabsstellen mit Bearbeitungsrecht sehen die schreibenden ESAS-Kontextmenüeinträge.
+* *Neu (in Prüfung):* Exportierte Lagekarte-Dateien enthalten verknüpfte Flächen als normale Zeichnungen und sind
+  ohne ESAS weiter verwendbar; optional mit einer Momentaufnahme von Einsatzstellen, Abschnitten und Fahrzeugen,
+  Verantwortliche nur bei ausdrücklicher Auswahl.
+* *Geändert:* Eine ungültige oder unvollständige Datei ersetzt die automatische Sicherung nicht mehr; die
+  vorherige Sicherung bleibt zusätzlich erhalten.
 
 ## 8. Wetterwarnungen und Pegeldaten
 
@@ -381,6 +402,8 @@ praktischer Auswirkung.
 Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 * Die fachliche Gesamtabnahme des aktuellen Stands ist noch offen.
+* Lagekarte ↔ Einsatzboard: der Nachweis, dass exportierte Dateien in der unveränderten Original-Lagekarte auf
+  einem Rechner ohne ESAS vollständig dargestellt und bearbeitet werden, steht noch aus.
 * KI, Simulation und experimentelle Szenariopakete sind nicht für den Einsatzbetrieb freigegeben.
 
 ## Stabsunabhängiger Demomodus

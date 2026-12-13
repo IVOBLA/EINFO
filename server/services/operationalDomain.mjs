@@ -205,7 +205,7 @@ export function createOperationalDomain({transaction,dataDir}){
           aiConversation:methods(bound.aiConversation,["store"],adapt,invoke),
           aiFeedback:methods(bound.aiFeedback,["store"],adapt,invoke),
           incidents:Object.freeze({
-            ...methods(bound.incidents,["create","get","revise","move","archive","purge"],requireBoard,invoke),
+            ...methods(bound.incidents,["create","get","revise","findByMapLink","move","archive","purge"],requireBoard,invoke),
             list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),
             item:async({id})=>invoke(async()=>{
               requireBoard({});

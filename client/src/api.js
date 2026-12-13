@@ -134,6 +134,14 @@ export async function createCard(title,columnId="neu",toIndex=0,ort="",typ="",ex
   return j("POST","/api/cards", payload, undefined, context);
 }
 
+// Lagekarte-Verknüpfung: bestehende Kachel mit einer gezeichneten Geometrie verknüpfen bzw. aufheben.
+export async function linkLagekarteObject({ incidentId, revision, lid, geometry, style }, context){
+  return j("POST", "/api/lagekarte/links", { incidentId, revision, lid, geometry, style }, undefined, context);
+}
+export async function unlinkLagekarteObject(lid, context){
+  return j("DELETE", `/api/lagekarte/links/${encodeURIComponent(lid)}`, undefined, undefined, context);
+}
+
 export async function updateCard(cardId, updates, context){
   return j("PATCH", `/api/cards/${encodeURIComponent(cardId)}`, withOperationalRevision(updates, context), undefined, context);
 }

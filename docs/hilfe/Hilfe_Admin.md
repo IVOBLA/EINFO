@@ -1607,15 +1607,15 @@ Bedienelemente:
 
 ### Lagekarte – Startansicht
 
-**Zweck:** Bestimmt den Kartenausschnitt, den die Lagekarte beim Öffnen zeigt, wenn noch keine Ansicht gewählt ist.
+**Zweck:** Bestimmt den Kartenausschnitt, den die Lagekarte beim Öffnen zeigt, wenn noch keine Ansicht gewählt ist, und ob Lagekarte-Dateien die Verknüpfung mit dem Einsatzboard mitspeichern.
 
-**Funktionsweise:** Die Lagekarte springt beim Öffnen automatisch auf das Einsatzgebiet bzw. auf das eingestellte Rechteck; die Zoomstufe wird begrenzt.
+**Funktionsweise:** Die Lagekarte springt beim Öffnen automatisch auf das Einsatzgebiet bzw. auf das eingestellte Rechteck; die Zoomstufe wird begrenzt. Mit „Verknüpfung … mitspeichern“ erhält jede verknüpfte Zeichnung beim Export eine zufällige Kennung, an der ESAS sie beim Wiedereinlesen erkennt.
 
 **Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Modus wählen, ggf. Rechteck und maximale Zoomstufe eintragen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+**Einrichtung:** Modus wählen, ggf. Rechteck und maximale Zoomstufe eintragen; Verknüpfung mitspeichern ein- oder ausschalten. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
-**Auswirkungen:** Gilt beim nächsten Öffnen der Lagekarte.
+**Auswirkungen:** Gilt beim nächsten Öffnen der Lagekarte. Ausgeschaltete Verknüpfung: exportierte Dateien enthalten nur gewöhnliche Zeichnungen; die automatische Sicherung behält die Verknüpfung immer.
 
 **Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
 
@@ -1623,7 +1623,7 @@ Bedienelemente:
 
 **Fehlerbehebung:** Karte springt falsch: Reihenfolge West/Süd/Ost/Nord prüfen.
 
-**Sicherheit:** Keine besonderen Risiken. Änderungen sind über den Speichern-Verlauf des Bereichs nachvollziehbar und mit „Abbrechen“ vor dem Speichern verwerfbar.
+**Sicherheit:** Die Verknüpfungskennung enthält keine Kachel-ID, keine Benutzer- und keine Kontaktdaten. Keine besonderen Risiken. Änderungen sind über den Speichern-Verlauf des Bereichs nachvollziehbar und mit „Abbrechen“ vor dem Speichern verwerfbar.
 
 Bedienelemente:
 
@@ -1632,6 +1632,7 @@ Bedienelemente:
 | Startansicht | Wie die Lagekarte beim Öffnen positioniert wird (z. B. automatisch auf das Einsatzgebiet). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Rechteck-Koordinate | Grenze des Startausschnitts (West/Süd/Ost/Nord, Dezimalgrad). | – |
 | Maximale Zoomstufe | Wie weit beim Einpassen höchstens herangezoomt wird. | Bereich: 5–19 |
+| Verknüpfung in Lagekarte-Dateien mitspeichern | Speichert beim Export aus der Lagekarte je verknüpfter Zeichnung eine zufällige Kennung (keine Kachel-ID, keine Benutzerdaten). Damit erkennt ESAS die Fläche beim Wiedereinlesen derselben Datei wieder. Aus: exportierte Dateien enthalten keine Verknüpfung; nach dem Wiedereinlesen sind die Flächen gewöhnliche Zeichnungen. Die Darstellung in einer fremden Lagekarte ohne ESAS hängt nie davon ab. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Ein; Im Betrieb: Gilt beim nächsten Öffnen der Lagekarte. Die automatische Sicherung (5 min) behält die Verknüpfung immer |
 
 ### Wetter-Gebiet
 

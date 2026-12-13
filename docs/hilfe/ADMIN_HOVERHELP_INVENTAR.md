@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 530 |
-| davon mit Hoverhelp | 530 (100 %) |
-| Hilfetexte (Controls) | 537 |
+| Bedienelemente im Adminpanel | 531 |
+| davon mit Hoverhelp | 531 (100 %) |
+| Hilfetexte (Controls) | 538 |
 | Panels mit ausführlicher Hilfe | 65 |
 
 ## Panels
@@ -56,7 +56,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `websearch` | Websuche | 1 |
 | `assetproxy` | Asset-Proxy & Lagekarte | 7 |
 | `postgis` | PostGIS (Geo-Datenbank) | 30 |
-| `lagekartestart` | Lagekarte – Startansicht | 3 |
+| `lagekartestart` | Lagekarte – Startansicht | 4 |
 | `weatherarea` | Wetter-Gebiet | 10 |
 | `weathersettings` | Wetter-Einstellungen | 21 |
 | `pegelsource` | Pegel – Datenquelle | 2 |
@@ -400,6 +400,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LagekarteStartAdminPanel.jsx | input:radio | `lagekartestart.mode` |
 | components/LagekarteStartAdminPanel.jsx | input | `lagekartestart.bbox` |
 | components/LagekarteStartAdminPanel.jsx | input:number | `lagekartestart.maxZoom` |
+| components/LagekarteStartAdminPanel.jsx | input:checkbox | `lagekartestart.linkMetadata` |
 | components/LLMModelManager.jsx | button:button | `llm.gpuRefresh` |
 | components/LLMModelManager.jsx | select | `llm.gpuInterval` |
 | components/LLMModelManager.jsx | select | `llm.gpuRange` |
