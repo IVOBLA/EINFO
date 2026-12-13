@@ -209,7 +209,8 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
-| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. „personal“ gilt nur für S1 mit Einsatzboard-Zugriff: edit erlaubt Kräfteverwaltung, Kartenstärke und bestehende Reserve-/Bereitstellungszuordnungen (SKKM S. 41, 12–13); view/none sperren diese Schreibvorgänge, sofern kein allgemeines Einsatzboard-Schreibrecht besteht. Ohne explizite Einstellung gilt das bisherige S1-Personalrecht. Bei aktivierter Anzeige-Rolle ist edit nicht auswählbar. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Auf SKKM-Standard zurücksetzen | Setzt nur eindeutig definierte fachliche Standardrechte zurück. Andere Rechte bleiben erhalten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. „personal“ gilt standardmäßig für S1 und kann für weitere nicht-passive Rollen mit Einsatzboard-Zugriff erweitert werden: edit erlaubt Kräfteverwaltung, Kartenstärke und bestehende Reserve-/Bereitstellungszuordnungen (SKKM S. 41, 12–13); view/none sperren diese Schreibvorgänge, sofern kein allgemeines Einsatzboard-Schreibrecht besteht. Ohne explizite Einstellung gilt das bisherige S1-Personalrecht. Bei aktivierter Anzeige-Rolle ist edit nicht auswählbar. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Anzeige-Bildschirm | Kennzeichnet eine reine Anzeige-Rolle (z. B. Lagebildschirm). Benutzer dieser Rolle werden nicht nach Inaktivität abgemeldet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Nur für eigene Anzeige-Rollen mit reinen Leserechten verwenden, nicht für Stabsrollen; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; außerdem ist das Aktivieren bei Stabsrollen, Admin oder vorhandenen Schreibrechten gesperrt. Zum Ändern auf edit zuerst Anzeige deaktivieren; **Achtung:** Ein Anzeige-Bildschirm bleibt dauerhaft angemeldet – nur an gesicherten Plätzen einsetzen |
 
 ### Sitzungseinstellungen
@@ -340,9 +341,9 @@ Bedienelemente:
 
 ### Stabsstellenspezifische Arbeitsansichten
 
-**Zweck:** Konfiguriert die Anordnung vorhandener Module je implementiertem Arbeitsplatz.
+**Zweck:** Konfiguriert die Anordnung vorhandener Module je vorhandener Stabsrolle.
 
-**Funktionsweise:** Die Konfiguration wird in der Config-Datenbank gespeichert. Nur vorhandene Rollen mit implementierter Arbeitsansicht werden angeboten.
+**Funktionsweise:** Die Konfiguration wird in der Config-Datenbank gespeichert. Vorhandene nicht-passive Stabsrollen können Module aus dem Katalog auswählen.
 
 **Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
@@ -354,7 +355,7 @@ Bedienelemente:
 
 **Empfehlungen:** Nur für die tatsächlich genutzten Stabsrollen aktivieren.
 
-**Fehlerbehebung:** Wenn eine Rolle fehlt, Rollenbestand und implementierte Arbeitsplätze prüfen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+**Fehlerbehebung:** Wenn eine Rolle fehlt, Rollenbestand und Berechtigungen prüfen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
 
 **Sicherheit:** Keine zusätzlichen Schreibrechte; die bestehende Rollenprüfung bleibt verbindlich.
 
@@ -362,6 +363,8 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
+| Stabsrolle auf- oder zuklappen | Öffnet oder schließt die Konfiguration dieser Stabsrolle. Die Auswahl der Module bleibt erhalten. | – |
+| Auf SKKM-Standard zurücksetzen | Stellt die Standard-Modulauswahl und Reihenfolge der Rolle wieder her. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Arbeitsansicht aktivieren | Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Deaktiviert; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Modul nach oben verschieben | Ändert die Reihenfolge der sichtbaren Arbeitsmodule. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Das Modul steht bereits an erster Stelle oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Modul ausblenden | Entfernt nur das Modul aus der Arbeitsansicht, keine Daten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Hauptmodul oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |

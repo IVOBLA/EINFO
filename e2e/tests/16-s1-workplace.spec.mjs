@@ -19,7 +19,7 @@ async function configure(admin,enabled){
   await admin.page.goto("/user-admin");
   await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
   await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
-  const checkbox=admin.page.getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});
+  const checkbox=admin.page.getByRole("group",{name:"S1 – Personal",exact:true}).getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});
   await expect(checkbox).toBeEnabled();
   if(await checkbox.isChecked()!==enabled){
     await checkbox.setChecked(enabled);
@@ -60,7 +60,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
       await expect(cardForm).toBeHidden();
     }
     await s1.page.goto("/");
-    await s1.page.getByRole("link",{name:"S1 – Personal"}).click();
+    await s1.page.getByRole("link",{name:"S1 – Personal",exact:true}).click();
     const forces=s1.page.getByRole("region",{name:"Kräfteverwaltung"});
     const tasks=s1.page.getByRole("region",{name:"S1-Aufgaben"});
     await expect(forces).toBeVisible();
@@ -223,7 +223,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await configure(admin,false);
     await s1.page.goto("/#/arbeitsplatz/S1");
     await s1.page.reload();
-    await expect(s1.page.getByRole("link",{name:"S1 – Personal"})).toHaveCount(0);
+    await expect(s1.page.getByRole("link",{name:"S1 – Personal",exact:true})).toHaveCount(0);
     await expect(forces).toHaveCount(0);
   }finally{
     await configure(admin,false).catch(()=>{});

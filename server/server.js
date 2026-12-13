@@ -985,7 +985,10 @@ app.get("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(_req,re
 });
 app.put("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(req,res)=>{
   if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
-  try{res.json({ok:true,...await workplaces.save(req.body,req.user?.id)});}
+  try{const result=await workplaces.save(req.body,req.user?.id);
+    res.json({ok:true,...result});
+    emitPrivateSocketEvents([["workplaces:changed",{}]],()=>true);
+  }
   catch(err){res.status(err.status||503).json({ok:false,error:err.status===400?err.message:"Arbeitsansichten nicht verfügbar"});}
 });
 app.get("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(_req,res)=>{
@@ -1237,7 +1240,7 @@ function triggerRegionalEtb(){
 }
 setInterval(triggerRegionalEtb,30000).unref();
 
-app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
+app.use("/api/user", userRolesRouter({ onChanged:()=>emitPrivateSocketEvents([["roles:changed",{}]],()=>true) }));
 
 app.use("/api/user", User_createRouter({
   dataDir: DATA_DIR,

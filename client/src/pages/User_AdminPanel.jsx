@@ -564,6 +564,15 @@ export default function User_AdminPanel() {
     return Array.from(known);
   }, [roles]);
 
+  // Nur eindeutig aus der SKKM ableitbare fachliche Standards; sonst bestehende Rechte beibehalten.
+  const skkmRights = id => ({personal:[id.toUpperCase()==="S1"?"edit":"none","41"],...(id.toUpperCase()==="S3"?{
+    einsatzboard:["edit","43"],aufgabenboard:["edit","43"],protokoll:["edit","43"],protokolle:["edit","43"]
+  }:{})});
+  const resetSkkmRights = rid => setRoles(prev=>prev.map(raw=>{
+    const obj=toRoleObj(raw);
+    if(obj.id!==rid||obj.passiveDisplay)return raw;
+    return {...obj,apps:{...obj.apps,...Object.fromEntries(Object.entries(skkmRights(rid)).map(([app,[level]])=>[app,level]))}};
+  }));
   const APP_LEVELS = ["none", "view", "edit"];
 
   // Role-App-Level updaten (im State)
@@ -1022,7 +1031,7 @@ export default function User_AdminPanel() {
       const ids = new Set(roleIds);
       if (ids.has(n)) return arr;
       // neu direkt als Objekt mit leerer apps-Map
-      return [...(arr || []), { id: n, label: n, apps: {} }];
+      return [...(arr || []), { id: n, label: n, apps: Object.fromEntries(Object.entries(skkmRights(n)).map(([app,[level]])=>[app,level])) }];
     });
   }
 
@@ -1855,6 +1864,7 @@ export default function User_AdminPanel() {
                         <th className="px-2">Rolle</th>
                         {allApps.map(app => (<th key={app} className="px-2 capitalize">{app}</th>))}
                         <th className="px-2" title="Anzeige-Bildschirm: keine automatische Abmeldung bei Inaktivität. Nur für eigene Anzeige-Rollen mit reinen Leserechten (keine Stabsrolle).">Anzeige</th>
+                        <th className="px-2">SKKM-Standard</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -1866,18 +1876,20 @@ export default function User_AdminPanel() {
                           <tr key={rid} className="bg-white shadow-sm rounded">
                             <td className="px-2 py-1 font-medium">{rid}</td>
                             {allApps.map(app => {
+                              const standard=skkmRights(rid)[app];
                               const cur = obj.apps?.[app] ?? (app === "personal" && rid.toUpperCase() === "S1" ? "edit" : app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
                               return (
                                 <td key={app} className="px-2 py-1">
                                   <select data-help="rights.level"
                                     value={cur}
                                     onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
-                                    title={app === "personal" ? "Nur S1: Kräfteverwaltung und Bereitstellung/Reserve (SKKM S. 41), kein taktisches Board-Recht." : app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
+                                    title={app === "personal" ? "SKKM-Standard S1; erweiterbar: Kräfteverwaltung und Bereitstellung/Reserve (SKKM S. 41), kein taktisches Board-Recht." : app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
                                     className="border rounded px-2 py-1"
-                                    disabled={locked || loading || (app === "personal" && rid.toUpperCase() !== "S1")}
+                                    disabled={locked || loading}
                                   >
                                     {APP_LEVELS.map(l => <option key={l} value={l} disabled={l === "edit" && obj.passiveDisplay}>{l}</option>)}
                                   </select>
+                                  {standard&&cur!==standard[0]&&<span className="block text-xs font-medium text-amber-700" title={"SKKM-Standard: "+standard[0]+", Quelle S. "+standard[1]}>{APP_LEVELS.indexOf(cur)>APP_LEVELS.indexOf(standard[0])?"erweitert":"verringert"}</span>}
                                 </td>
                               );
                             })}
@@ -1888,6 +1900,7 @@ export default function User_AdminPanel() {
                                 disabled={locked || loading || (!obj.passiveDisplay && !!passiveBlocked)}
                                 title={passiveBlocked || "Reine Anzeige-Rolle ohne automatische Abmeldung bei Inaktivität"} />
                             </td>
+                            <td className="px-2 py-1">{!obj.passiveDisplay&&<button type="button" className="block text-xs underline" data-help="rights.resetSkkm" disabled={locked||loading} onClick={()=>resetSkkmRights(rid)}>Auf SKKM-Standard zurücksetzen</button>}</td>
                           </tr>
                         );
                       })}

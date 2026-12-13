@@ -27,7 +27,7 @@ export function resolvePromptTemplate(templates,fileName,experimental=isExperime
   const name=experimental&&Object.hasOwn(templates,alternative)?alternative:fileName;
   if(!Object.hasOwn(templates,name)||typeof templates[name]!=="string")throw new Error("Promptvorlage fehlt: "+name);
   // Correct known legacy role descriptions in existing Config-DB templates, without replacing custom templates.
-  const s1Corrections = [
+  const roleCorrections = [
   [
     "S1: Personal und Innerer Dienst",
     "S1: Personal (SKKM S. 41)"
@@ -43,9 +43,13 @@ export function resolvePromptTemplate(templates,fileName,experimental=isExperime
   [
     "- Spezifische Verpflegungsmengen und Ausgabeorte",
     "- Unterbringung der Kräfte planen; Bereitstellung von Unterkünften und Verpflegung durch S4 (SKKM S. 41, 44)"
-  ]
+  ],
+  ["S3: Einsatz und Einsatzplanung","S3: Einsatzplanung und Auftragsausarbeitung auf Grundlage des EL-Entschlusses, Einsatztagebuch (SKKM S. 43)"],
+  ["S3: Einsatz/Taktik","S3: Einsatzplanung und Auftragsausarbeitung, Einsatztagebuch und Stellvertretung LtStb (SKKM S. 39, 43)"],
+  ["- Exakte Einsatzbefehle mit Adressen und Aufträgen","- Konkrete Aufträge mit Adressen auf Grundlage des EL-Entschlusses ausarbeiten; wesentliche Ereignisse im Einsatztagebuch dokumentieren (SKKM S. 43)"],
+  ["S3: Einsatzmittel-Koordination","S3: Kräfteeinteilung (ÖBFV E-31 S. 11) und Einsatzplanung auf Grundlage des EL-Entschlusses (SKKM S. 43)"]
 ];
-  return s1Corrections.reduce((prompt,[from,to])=>prompt.replaceAll(from,to),templates[name].trim());
+  return roleCorrections.reduce((prompt,[from,to])=>prompt.replaceAll(from,to),templates[name].trim());
 }
 export async function loadPromptTemplate(fileName){
   return resolvePromptTemplate(await loadPromptTemplates(),fileName);

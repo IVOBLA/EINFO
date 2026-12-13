@@ -1,0 +1,112 @@
+import {test,expect} from "@playwright/test";
+import {user} from "../support/credentials.mjs";
+import {BASE_URL,IGNORE_HTTPS,uniq,listAufgaben,createProtocolUI} from "../support/helpers.mjs";
+
+// All mutations, including login, config, cards and task/unit DnD, go through
+// the existing GUI. API requests below only observe persistence.
+async function login(browser,key,viewport={width:1920,height:1080}){
+  const context=await browser.newContext({baseURL:BASE_URL,ignoreHTTPSErrors:IGNORE_HTTPS,viewport,locale:"de-AT",timezoneId:"Europe/Vienna"});
+  await context.route(url=>url.origin!==new URL(BASE_URL).origin,route=>route.abort());
+  const page=await context.newPage(),u=user(key);
+  await page.goto("/user-login");
+  await page.locator('input[autocomplete="username"]').fill(u.username);
+  await page.locator('input[autocomplete="current-password"]').fill(u.password);
+  await page.getByRole("button",{name:"Login",exact:true}).click();
+  await expect(page).not.toHaveURL(/user-login/);
+  return {context,page,api:context.request};
+}
+async function drag(page,source,target){
+  await source.scrollIntoViewIfNeeded();
+  await target.scrollIntoViewIfNeeded();
+  const a=await source.boundingBox(),b=await target.boundingBox();
+  expect(a).toBeTruthy();expect(b).toBeTruthy();
+  await page.mouse.move(a.x+a.width/2,a.y+a.height/2);
+  await page.mouse.down();
+  await page.mouse.move(a.x+a.width/2+12,a.y+a.height/2,{steps:4});
+  await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:20});
+  await page.mouse.up();
+}
+async function configureBoardRight(admin,level){
+  await admin.page.goto("/user-admin");
+  await admin.page.getByRole("button",{name:"Zugang & Benutzer"}).click();
+  await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+  const row=admin.page.getByRole("row").filter({has:admin.page.getByRole("cell",{name:"S3",exact:true})});
+  const board=row.locator("select").first();
+  if(await board.inputValue()!==level){
+    if(level==="edit")await row.getByRole("button",{name:"Auf SKKM-Standard zurücksetzen"}).click();
+    else await board.selectOption(level);
+    const saved=admin.page.waitForResponse(r=>r.url().endsWith("/api/user/roles")&&r.request().method()==="PUT");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    expect((await saved).ok()).toBeTruthy();
+  }
+}
+test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @prio1",async({browser},testInfo)=>{
+  test.setTimeout(180_000);
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
+  const admin=await login(browser,"ADMIN"),s3=await login(browser,"S3"),viewer=await login(browser,"VIEWER");
+  try{
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+    const group=admin.page.getByRole("group",{name:"S3 – Einsatz"});
+    const enabled=group.getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});
+    await expect(enabled).toBeEnabled();
+    if(!await enabled.isChecked()){
+      await enabled.check();
+      const saved=admin.page.waitForResponse(r=>r.url().includes("/api/admin/workplaces")&&r.request().method()==="PUT");
+      await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+      expect((await saved).ok()).toBeTruthy();
+    }
+    await s3.page.goto("/");
+    await expect(s3.page).toHaveURL(/#\/arbeitsplatz\/S3$/);
+    await expect(s3.page.getByRole("region",{name:"Einsatzboard",exact:true})).toBeVisible();
+    // Fixture is explicitly read-only. The workspace must not extend it.
+    await expect(s3.page.getByTitle("Einsatz anlegen")).toHaveCount(0);
+    await configureBoardRight(admin,"edit");
+    await s3.page.reload();
+    await expect(s3.page.getByTitle("Einsatz anlegen")).toBeVisible();
+    const board=s3.page.getByRole("region",{name:"Einsatzboard",exact:true});
+    const area=uniq("AP3 Abschnitt"),brigade=uniq("FF AP3"),unit=uniq("TLF AP3"),task=uniq("AP3 Aufgabe");
+    await s3.page.getByTitle("Einsatz anlegen").click();
+    const cardForm=s3.page.locator("form",{hasText:"Einsatzkachel anlegen"});
+    await cardForm.getByLabel("Kachelart").selectOption("section");
+    await cardForm.getByLabel("Bezeichnung").fill(area);
+    await cardForm.getByRole("button",{name:"Anlegen",exact:true}).click();
+    await expect(cardForm).toBeHidden();
+    await board.getByRole("button",{name:"+ Einheit",exact:true}).click();
+    const form=s3.page.locator("form",{hasText:"Einheit anlegen"});
+    await form.getByRole("textbox").nth(0).fill(brigade);
+    await form.getByRole("textbox").nth(1).fill(unit);
+    await form.getByRole("spinbutton").fill("4");
+    await form.getByRole("button",{name:"Anlegen",exact:true}).click();
+    await expect(form).toBeHidden();
+    const card=board.locator("li").filter({has:board.getByText(area,{exact:true})});
+    await drag(s3.page,board.getByRole("button",{name:"Gesamte Feuerwehr "+brigade+" zuordnen"}),card.getByText(area,{exact:true}));
+    await expect.poll(async()=>{
+      const snapshot=await (await s3.api.get("/api/board")).json();
+      return Object.values(snapshot.columns).flatMap(c=>c.items).find(c=>c.content===area)?.assignedVehicles.length;
+    }).toBe(1);
+    const tasks=s3.page.getByRole("region",{name:"S3-Aufgaben"});
+    await tasks.getByRole("button",{name:"+ Neu",exact:true}).click();
+    const taskForm=s3.page.locator("form").filter({has:s3.page.getByRole("button",{name:"Anlegen",exact:true})});
+    await taskForm.locator("label",{hasText:"Titel"}).locator("input").fill(task);
+    await taskForm.getByRole("button",{name:"Anlegen",exact:true}).click();
+    const taskCard=tasks.locator(".sortable-card").filter({hasText:task});
+    await drag(s3.page,taskCard,tasks.locator('section[id="In Bearbeitung"]'));
+    await expect.poll(async()=> (await listAufgaben(s3.api,"S3")).find(t=>t.title===task)?.status).toBe("In Bearbeitung");
+    await s3.page.getByRole("button",{name:"ETB öffnen",exact:true}).click();
+    await expect(s3.page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"})).toBeVisible();
+    await s3.page.keyboard.press("Escape");
+    await configureBoardRight(admin,"view");
+    await s3.page.reload();
+    await expect(s3.page.getByTitle("Einsatz anlegen")).toHaveCount(0);
+    await expect(s3.page.getByRole("region",{name:"S3-Aufgaben"})).toBeVisible();
+    await s3.page.getByRole("button",{name:"Zur Einsatzübersicht"}).click();
+    await expect(s3.page).toHaveURL(/#\/gesamt$/);
+    await s3.page.getByRole("link",{name:"Zum Arbeitsplatz S3 – Einsatz"}).click();
+    await expect(s3.page).toHaveURL(/#\/arbeitsplatz\/S3$/);
+    await viewer.page.goto("/#/arbeitsplatz/S3");
+    await expect(viewer.page).toHaveURL(/#\/gesamt$/);
+    await testInfo.attach("S3-1920x1080",{body:await s3.page.screenshot(),contentType:"image/png"});
+  }finally{await Promise.all([admin.context.close(),s3.context.close(),viewer.context.close()]);}
+});

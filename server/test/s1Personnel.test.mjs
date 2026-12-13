@@ -1,3 +1,4 @@
+import {personnelDropAllowed} from "../../client/src/utils/personnelDropPolicy.js";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {personnelArea} from "../utils/personnelAreas.mjs";
@@ -65,4 +66,27 @@ test("Nicht verfügbare Einheiten in einer Reserve sind getrennt erkennbar",()=>
  assert.equal(overview.sums.reserve.persons,7);
  assert.equal(overview.sums.reserve.availableUnits,1);
  assert.equal(overview.sums.reserve.availablePersons,3);
+});
+
+test("Personalrecht kann einer weiteren Rolle explizit gewährt und entzogen werden",async()=>{
+ const user={role:"S3"};
+ const policy={id:"S3",apps:{einsatzboard:"view",personal:"edit"}};
+ assert.equal(await hasPersonnelEditPermission(user,async()=>[policy]),true);
+ assert.equal(await hasPersonnelEditPermission(user,async()=>[{...policy,passiveDisplay:true}]),false);
+ assert.equal(await hasPersonnelEditPermission(user,async()=>[{...policy,apps:{einsatzboard:"view",personal:"none"}}]),false);
+ assert.equal(await hasPersonnelEditPermission({role:"S2",roles:["S3"]},async()=>[policy]),true);
+ assert.equal(await hasBoardEditPermission(user,async()=>[policy]),false);
+});
+
+test("Personal-DnD prüft Ziele und Quellen unabhängig vom Rollenkürzel",()=>{
+ const cards={R:{cardKind:"area",content:"Reserve West"},B:{cardKind:"area",content:"Bereitstellungsraum A"},I:{cardKind:"incident",content:"Einsatz"}};
+ const getCard=id=>cards[id];
+ const check=(activeId,overId)=>personnelDropAllowed({activeId,overId,getCard});
+ assert.equal(check("veh:U","card:R"),true);
+ assert.equal(check("brigade:FF","card:B"),true);
+ assert.equal(check("ass:R:U","card:B"),true);
+ assert.equal(check("ass:I:U","card:B"),false);
+ assert.equal(check("veh:U","card:I"),false);
+ assert.equal(check("card:I","card:R"),false);
+ assert.equal(check("veh:U","col:neu"),false);
 });

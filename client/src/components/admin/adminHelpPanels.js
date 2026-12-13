@@ -26,14 +26,14 @@ const SAVE_ERR = "Erscheint beim Speichern ein Fehler, nennt die Fußzeile den A
 const P = {
   workplaces: {
     title:"Stabsstellenspezifische Arbeitsansichten",
-    zweck:"Konfiguriert die Anordnung vorhandener Module je implementiertem Arbeitsplatz.",
-    funktion:"Die Konfiguration wird in der Config-Datenbank gespeichert. Nur vorhandene Rollen mit implementierter Arbeitsansicht werden angeboten.",
+    zweck:"Konfiguriert die Anordnung vorhandener Module je vorhandener Stabsrolle.",
+    funktion:"Die Konfiguration wird in der Config-Datenbank gespeichert. Vorhandene nicht-passive Stabsrollen können Module aus dem Katalog auswählen.",
     voraussetzungen:ADMIN_ONLY,
     einrichtung:SAVE_FLOW+" Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen.",
     auswirkungen:"Die Gesamtansicht und alle Daten bleiben erhalten; die Arbeitsansicht ist rein eine andere Darstellung. Keine Rechteänderung.",
     betrieb:"Unabhängig vom Stabsstatus; nach erneutem Laden des Arbeitsplatzes wirksam. Die vorhandenen Betriebssperren bleiben aktiv.",
     empfehlungen:"Nur für die tatsächlich genutzten Stabsrollen aktivieren.",
-    fehler:"Wenn eine Rolle fehlt, Rollenbestand und implementierte Arbeitsplätze prüfen. "+SAVE_ERR,
+    fehler:"Wenn eine Rolle fehlt, Rollenbestand und Berechtigungen prüfen. "+SAVE_ERR,
     sicherheit:"Keine zusätzlichen Schreibrechte; die bestehende Rollenprüfung bleibt verbindlich."
   },
 

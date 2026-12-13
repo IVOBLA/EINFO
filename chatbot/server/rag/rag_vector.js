@@ -21,6 +21,21 @@ const indexDir = path.resolve(__dirname, CONFIG.knowledgeIndexDir);
 const metaPath = path.join(indexDir, "meta.json");
 const embeddingsPath = path.join(indexDir, "embeddings.json");
 const entityIndexPath = path.join(__dirname, "entity_index.json");
+// Corrected source documents are authoritative even for an installed index
+// built before AP3. Existing vectors remain search aids until normal reindexing.
+const correctedRoleFiles=new Set(["rollen_S2_Lage.json","rollen_S3_Einsatz.json"]);
+const correctedRoleText=new Map();
+export function currentKnowledgeChunkText(chunk){
+  if(!correctedRoleFiles.has(chunk?.fileName))return chunk?.text??"";
+  if(!correctedRoleText.has(chunk.fileName)){
+    try{
+      const data=JSON.parse(fs.readFileSync(path.resolve(__dirname,CONFIG.knowledgeDir,chunk.fileName),"utf8"));
+      correctedRoleText.set(chunk.fileName,[data.summary,...data.responsibilities].join(" "));
+    }catch{correctedRoleText.set(chunk.fileName,"");}
+  }
+  return correctedRoleText.get(chunk.fileName);
+}
+
 
 let meta = null;
 let vectors = null; // Array<Array<number>>
@@ -247,7 +262,7 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
         results.push({
           index: i,
           score,
-          text: meta.chunks[i]?.text || "",
+          text: currentKnowledgeChunkText(meta.chunks[i]),
           fileName: meta.chunks[i]?.fileName || "unbekannt"
         });
       }
@@ -261,7 +276,7 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
     ...structured.matches.map((hit) => ({
       index: hit.index,
       score: hit.score ?? 1,
-      text: meta.chunks[hit.index]?.text || "",
+      text: currentKnowledgeChunkText(meta.chunks[hit.index]),
       fileName: meta.chunks[hit.index]?.fileName || "unbekannt",
       structured: true,
       reason: hit.reason
@@ -372,7 +387,7 @@ export async function getKnowledgeContextVector(query, options = {}) {
     const header = isStructured
       ? `[${ch.fileName}|structured${reason ? `:${reason}` : ""}]\n`
       : `[${ch.fileName}|${s.toFixed(2)}]\n`;
-    const text = ch.text;
+    const text = currentKnowledgeChunkText(ch);
     const need = header.length + text.length + 2;
     
     if (need > remaining) {

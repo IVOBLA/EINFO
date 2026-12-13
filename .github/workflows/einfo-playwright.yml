@@ -8,12 +8,12 @@ permissions:
   contents: read
 jobs:
   functional:
-    name: ${{ matrix.suite == 'regression' && 'functional' || 'functional-s1' }}
+    name: ${{ matrix.suite == 'regression' && 'functional' || matrix.suite == 'workplace-s1' && 'functional-s1' || 'functional-s3' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        suite: [regression, workplace-s1]
+        suite: [regression, workplace-s1, workplace-s3]
     timeout-minutes: 90
     services:
       postgres:
@@ -65,10 +65,13 @@ jobs:
       - name: S1 workplace browser tests (isolated normal server, no load)
         if: matrix.suite == 'workplace-s1'
         run: cd e2e && npx playwright test tests/16-s1-workplace.spec.mjs
+      - name: S3 workplace browser tests (isolated normal server, no load)
+        if: matrix.suite == 'workplace-s3'
+        run: cd e2e && npx playwright test tests/17-s3-workplace.spec.mjs
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.suite == 'regression' && 'playwright-functional-core' || 'playwright-functional-s1' }}
+          name: ${{ matrix.suite == 'regression' && 'playwright-functional-core' || matrix.suite == 'workplace-s1' && 'playwright-functional-s1' || 'playwright-functional-s3' }}
           path: |
             e2e/test-results/
             e2e/ergebnis/

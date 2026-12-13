@@ -19,8 +19,19 @@ export default function CornerHelpLogout({
   showLogoff = true,
   children,
 }) {
-  const { user } = useUserAuth() || {};
+  const { user,workspaceState } = useUserAuth() || {};
   const [journalAccess, setJournalAccess] = useState(false);
+  const workplaces=workspaceState?.workplaces??[];
+  const [desktop,setDesktop]=useState(()=>window.matchMedia("(min-width: 768px) and (pointer: fine)").matches);
+  const [hash,setHash]=useState(window.location.hash);
+  useEffect(()=>{
+    const media=window.matchMedia("(min-width: 768px) and (pointer: fine)");
+    const change=()=>setDesktop(media.matches);
+    const routeChange=()=>setHash(window.location.hash);
+    media.addEventListener("change",change);
+    window.addEventListener("hashchange",routeChange);
+    return()=>{media.removeEventListener("change",change);window.removeEventListener("hashchange",routeChange);};
+  },[]);
   const needsJournalCheck = Array.isArray(navButtons) && navButtons.some(btn => btn?.permission === "protokolle");
   useEffect(() => {
     setJournalAccess(false);
@@ -38,6 +49,10 @@ export default function CornerHelpLogout({
         btn && btn.label && (btn.permission !== "protokolle" || journalAccess) && (typeof btn.onClick === "function" || btn.href)
       )
     : [];
+  if(desktop)for(const w of workplaces){
+    const target="#/arbeitsplatz/"+w.id;
+    if(hash!==target)visibleNavButtons.push({key:"workplace:"+w.id,label:w.id,title:"Zum Arbeitsplatz "+w.label,href:"/"+target});
+  }
   const containerClasses = [
     "fixed",
     "bottom-4",
