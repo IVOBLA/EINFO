@@ -61,6 +61,7 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
     await expect(s3.page.getByRole("navigation",{name:"Arbeitsansicht"})).toHaveCount(0);
     await expect(s3.page).toHaveURL(/#\/arbeitsplatz\/S3$/);
     await expect(s3.page.getByRole("region",{name:"Einsatzboard",exact:true})).toBeVisible();
+    await expect(s3.page.getByRole("region",{name:"Einsatzboard",exact:true}).getByRole("region",{name:"Kräfteübersicht",exact:true})).toHaveCount(0);
     // Fixture is explicitly read-only. The workspace must not extend it.
     await expect(s3.page.getByTitle("Einsatz anlegen")).toHaveCount(0);
     await configureBoardRight(admin,"edit");

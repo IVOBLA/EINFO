@@ -30,7 +30,7 @@ import { initSound, playGong } from "./sound";
 import { userIdentifiers, isCreatedByUser } from "./utils/soundRules.js";
 import { readBoardViewMode, saveBoardViewMode, selectDisplayedCards } from "./utils/boardViewMode.js";
 import WorkplaceLayout from "./components/WorkplaceLayout.jsx";
-import PersonnelOverview, {PersonnelSummary} from "./components/PersonnelOverview.jsx";
+import PersonnelOverview from "./components/PersonnelOverview.jsx";
 import AufgApp from "./pages/AufgApp.jsx";
 import TaskProtocolModal from "./components/TaskProtocolModal.jsx";
 import {useDemoMode} from "./components/DemoModeProvider.jsx";
@@ -2846,7 +2846,7 @@ if (route.startsWith("/protokoll")) {
 >
         {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
-          board:{...MODULE_CATALOG.board,node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
+          board:{...MODULE_CATALOG.board,node:boardContent},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
           forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} durationThresholds={workspaceState?.durationThresholds} canManage={canManageWorkplacePersonnel} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}
