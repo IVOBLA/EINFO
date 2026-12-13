@@ -599,3 +599,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - AP6: S6-Arbeitsansicht und unabhängiges Kachel-Kontaktrecht; vorhandenen PR entsprechend Anwenderwunsch weiterverwenden.
 
 - S6: Kontaktübersicht inklusive fehlender Verantwortlicher/Kontaktmöglichkeit und getrenntem Status für nicht freigegebene Kontakte.
+
+- S6: Kontaktübersicht berücksichtigt den Stab/BAWZ-Umschalter einschließlich sämtlicher Filterzähler.

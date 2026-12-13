@@ -451,4 +451,4 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen Arbeitsansicht kombinieren. Das gesonderte Kontaktrecht ermöglicht die Pflege von Verantwortlichen und Kontaktmöglichkeiten ohne taktische Änderungen.
 
-- S6: Konfigurierbare Kontaktübersicht aller nicht archivierten Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung.
+- S6: Konfigurierbare Kontaktübersicht nicht archivierter Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung. Im Stabmodus nur Abschnitte und freie Bereiche, im BAWZ-Modus auch Einsatzstellen.
