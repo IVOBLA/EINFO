@@ -976,7 +976,7 @@ app.put("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(r
 const llmTaskStore=createConfigModuleStore("llmTasks");
 import {workplaces} from "./services/configWorkplaces.mjs";
 app.get("/api/workplaces",User_requireAuth,async(req,res)=>{
-  try{res.set("Cache-Control","no-store").json({ok:true,workplaces:await workplaces.get(req.user)});}
+  try{res.set("Cache-Control","no-store").json({ok:true,...await workplaces.snapshot(req.user)});}
   catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
 });
 app.get("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(_req,res)=>{

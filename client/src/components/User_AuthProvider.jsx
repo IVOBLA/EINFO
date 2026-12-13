@@ -225,7 +225,7 @@ export default function User_AuthProvider({ children }) {
       try{
         const r=await fetch("/api/workplaces",{credentials:"include",cache:"no-store",signal:controller.signal});
         const data=r.ok?await r.json():null;
-        if(active)setWorkspaceState({ready:true,workplaces:Array.isArray(data?.workplaces)?data.workplaces:[]});
+        if(active)setWorkspaceState({ready:true,workplaces:Array.isArray(data?.workplaces)?data.workplaces:[],durationThresholds:data?.durationThresholds});
       }catch{if(active)setWorkspaceState({ready:true,workplaces:[]});}
     });
     refresh.request();

@@ -90,15 +90,15 @@ import { lagekarteRequestIdFromUrl, takeLagekarteRequest, replyToLagekarte, show
 
 import { loadGmapsPlacesIfNeeded, getPlacesKey } from "./utils/places";
 
-function BrigadeDragHandle({ name, disabled }) {
+function BrigadeDragHandle({ name, disabled, count }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `brigade:${name}`, data: {type: "brigade", name}, disabled
   });
   return <button type="button" ref={setNodeRef} {...attributes} {...listeners}
     disabled={disabled} title={`Gesamte Feuerwehr ${name} zuordnen`}
     aria-label={`Gesamte Feuerwehr ${name} zuordnen`}
-    className="cursor-grab touch-none disabled:cursor-not-allowed disabled:opacity-40 px-1"
-    style={{opacity: isDragging ? 0.4 : undefined}}>👥</button>;
+    className={count==null?"cursor-grab touch-none disabled:cursor-not-allowed disabled:opacity-40 px-1":"flex w-full min-h-8 items-center justify-center gap-1 rounded-md border border-blue-500 bg-blue-50 text-blue-900 font-bold cursor-grab active:cursor-grabbing touch-none hover:bg-blue-100 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500"}
+    style={{opacity: isDragging ? 0.4 : undefined}}>{count==null?"👥":<><span aria-hidden="true" className="text-base leading-none">⠿</span><span>{count} Fzg.</span></>}</button>;
 }
 
 const TICKER_ROLE_ID = "S2";
@@ -2849,7 +2849,7 @@ if (route.startsWith("/protokoll")) {
           board:{...MODULE_CATALOG.board,node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
-          forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} canManage={canManageWorkplacePersonnel} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}
+          forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} durationThresholds={workspaceState?.durationThresholds} canManage={canManageWorkplacePersonnel} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}
             onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
             onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
             onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},

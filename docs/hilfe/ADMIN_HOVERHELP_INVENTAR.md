@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 538 |
-| davon mit Hoverhelp | 538 (100 %) |
-| Hilfetexte (Controls) | 545 |
+| Bedienelemente im Adminpanel | 540 |
+| davon mit Hoverhelp | 540 (100 %) |
+| Hilfetexte (Controls) | 547 |
 | Panels mit ausführlicher Hilfe | 66 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `workplaces` | Stabsstellenspezifische Arbeitsansichten | 6 |
+| `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
 | `roles` | Rollen | 3 |
@@ -507,6 +507,8 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/OperationalPolicyAdminPanel.jsx | input:number | dynamisch: ``operational-policy.${key}`` |
 | components/OperationalPolicyAdminPanel.jsx | input:checkbox | `operational-policy.fetcherIdle` |
 | components/OperationalPolicyAdminPanel.jsx | input:number | `operational-policy.fetcherIdleMinutes` |
+| components/WorkplaceAdminPanel.jsx | input:number | `workplaces.durationWarning` |
+| components/WorkplaceAdminPanel.jsx | input:number | `workplaces.durationCritical` |
 | components/WorkplaceAdminPanel.jsx | summary | `workplaces.roleSection` |
 | components/WorkplaceAdminPanel.jsx | button:button | `workplaces.reset` |
 | components/WorkplaceAdminPanel.jsx | input:checkbox | `workplaces.enabled` |

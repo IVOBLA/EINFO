@@ -1845,7 +1845,7 @@ Bedienelemente:
 
 **Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs. Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen.
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs. Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen. Einsatzzeit-Grenzwerte in Minuten festlegen (Gelb und Rot); Rot muss höher als Gelb sein. Die Farben sind reine Anzeige und keine verbindlichen Ablösezeiten.
 
 **Auswirkungen:** Die Gesamtansicht und alle Daten bleiben erhalten; die Arbeitsansicht ist rein eine andere Darstellung. Keine Rechteänderung.
 
@@ -1866,6 +1866,8 @@ Bedienelemente:
 | Arbeitsansicht aktivieren | Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Deaktiviert; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Modul nach oben verschieben | Ändert die Reihenfolge der sichtbaren Arbeitsmodule. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Das Modul steht bereits an erster Stelle oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Modul ausblenden | Entfernt nur das Modul aus der Arbeitsansicht, keine Daten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Hauptmodul oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Gelb ab – Einsatzzeit | Ab dieser ununterbrochenen Einsatzdauer in Minuten wird die Zeit in der Kräfteverwaltung gelb dargestellt. Nur Anzeige, keine automatische Ablöse. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: 240 Minuten; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Rot ab – Einsatzzeit | Ab dieser ununterbrochenen Einsatzdauer wird die Zeit rot dargestellt. Muss größer als die gelbe Grenze sein; maximal 10.080 Minuten. Nur Anzeige. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: 480 Minuten; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Modul hinzufügen | Zeigt das vorhandene Modul wieder an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 
 ## Sicherung & Wartung

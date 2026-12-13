@@ -14,8 +14,14 @@ export default function WorkplaceAdminPanel({locked}){
   useAdminSave("workplaces",{label:"Arbeitsansichten",value:config??undefined,setValue:setConfig,baseKey:saved,enabled:!!config&&!locked,
     save:async()=>apply(await request("PUT",config))});
   const change=(id,entry)=>setConfig(c=>({...c,roles:{...c.roles,[id]:entry}}));
-  return <AdminSection helpId="workplaces" title="Stabsstellenspezifische Arbeitsansichten" description="Konfiguriert ausschließlich die Darstellung vorhandener Module je bereits angelegter Stabsrolle.">
+  return <AdminSection helpId="workplaces" title="Stabsstellenspezifische Arbeitsansichten" description="Konfiguriert die Darstellung vorhandener Module je bereits angelegter Stabsrolle sowie die farblichen Einsatzzeit-Grenzwerte.">
     {error&&<p role="alert">{error}</p>}
+    {config&&<fieldset disabled={locked} className="border rounded p-3 space-y-2">
+      <legend className="font-semibold">Einsatzzeit-Grenzwerte (Minuten)</legend>
+      <p className="text-sm text-slate-600">Die Farben dienen der Übersicht und sind keine verbindlichen Ablösezeiten.</p>
+      <label className="flex items-center gap-2">Gelb ab (Minuten)<input type="number" min="1" max="10080" step="1" className="border rounded px-2 py-1 w-28" data-help="workplaces.durationWarning" value={config.durationThresholds.warningMinutes??""} onChange={e=>{const value=e.target.value===""?null:Number(e.target.value);setConfig(c=>({...c,durationThresholds:{...c.durationThresholds,warningMinutes:value}}));}}/></label>
+      <label className="flex items-center gap-2">Rot ab (Minuten)<input type="number" min="1" max="10080" step="1" className="border rounded px-2 py-1 w-28" data-help="workplaces.durationCritical" value={config.durationThresholds.criticalMinutes??""} onChange={e=>{const value=e.target.value===""?null:Number(e.target.value);setConfig(c=>({...c,durationThresholds:{...c.durationThresholds,criticalMinutes:value}}));}}/></label>
+    </fieldset>}
     {config&&!definitions.length&&<p>Keine vorhandene nicht-passive Stabsrolle.</p>}
     {config&&definitions.map(d=>{
       const entry=config.roles[d.id]??{enabled:false,modules:[...d.modules]};

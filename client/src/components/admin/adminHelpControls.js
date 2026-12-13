@@ -66,6 +66,8 @@ const C = {
   "workplaces.enabled": {title:"Arbeitsansicht aktivieren",text:"Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. "+SAVE,default:"Deaktiviert",disabled:LOCK},
   "workplaces.up": {title:"Modul nach oben verschieben",text:"Ändert die Reihenfolge der sichtbaren Arbeitsmodule. "+SAVE,disabled:"Das Modul steht bereits an erster Stelle oder "+LOCK},
   "workplaces.remove": {title:"Modul ausblenden",text:"Entfernt nur das Modul aus der Arbeitsansicht, keine Daten. "+SAVE,disabled:"Hauptmodul oder "+LOCK},
+  "workplaces.durationWarning": {title:"Gelb ab – Einsatzzeit",text:"Ab dieser ununterbrochenen Einsatzdauer in Minuten wird die Zeit in der Kräfteverwaltung gelb dargestellt. Nur Anzeige, keine automatische Ablöse. "+SAVE,default:"240 Minuten",disabled:LOCK},
+  "workplaces.durationCritical": {title:"Rot ab – Einsatzzeit",text:"Ab dieser ununterbrochenen Einsatzdauer wird die Zeit rot dargestellt. Muss größer als die gelbe Grenze sein; maximal 10.080 Minuten. Nur Anzeige. "+SAVE,default:"480 Minuten",disabled:LOCK},
   "workplaces.add": {title:"Modul hinzufügen",text:"Zeigt das vorhandene Modul wieder an. "+SAVE,disabled:LOCK},
   "operational-policy.*": { title: "Einsatzparameter", text: "Betriebswert für räumliche Vorschläge, Aufgabenfristen oder den Fetcher. " + SAVE },
   "operational-policy.nearbyMinKm": { title: "Kleinster Umkreissuchradius", text: "Untergrenze des Suchradius für Vorschläge in der Umgebung (z. B. nächstgelegene Feuerwehren/Fahrzeuge). " + SAVE, range: "0,1–500 km", depends: "Muss ≤ Standard- und größter Radius sein." },

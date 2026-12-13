@@ -27,14 +27,15 @@ export function DraggableVehicle({ vehicle, pillWidthPx = 160, near = false, dis
       style={style}
       {...attributes}
       {...listeners}
-      className={`relative max-w-full select-none border-2 ${near ? "border-emerald-500" : "border-red-300"} rounded-2xl bg-white
-                 ${compact?"px-1 py-0.5":"px-2 py-1"} shadow-sm
+      className={`relative max-w-full select-none border-2 ${near ? "border-emerald-500" : compact?(isDraggable?"border-blue-500":"border-slate-300"):"border-red-300"} ${compact?(isDraggable?"rounded-md bg-blue-50 hover:bg-blue-100":"rounded-md bg-slate-100"):"rounded-2xl bg-white"}
+                 ${compact?"px-1 py-1 min-h-8 flex items-center gap-1":"px-2 py-1"} shadow-sm
                  ${isDraggable ? "cursor-grab active:cursor-grabbing" : "cursor-not-allowed"}
                  ${isDragging ? "opacity-50" : ""}
                  ${isDimmed ? "border-gray-200 bg-gray-100" : ""}`}
-      title={compact?(vehicle.label||vehicle.id):undefined}
+      title={compact?(vehicle.label||vehicle.id)+(isDraggable?" – auf Zielkachel ziehen":" – derzeit nicht verschiebbar"):undefined}
       aria-disabled={!isDraggable}
     >
+      {compact&&isDraggable&&<span aria-hidden="true" className="text-blue-700 text-base leading-none shrink-0">⠿</span>}
       {/* Proximity-Pulse */}
       {near && (
         <span

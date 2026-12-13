@@ -29,7 +29,7 @@ const P = {
     zweck:"Konfiguriert unter Darstellung → Arbeitsansichten die Anordnung vorhandener Module je vorhandener Stabsrolle.",
     funktion:"Die Konfiguration wird in der Config-Datenbank gespeichert. Vorhandene nicht-passive Stabsrollen können Module aus dem Katalog auswählen.",
     voraussetzungen:ADMIN_ONLY,
-    einrichtung:SAVE_FLOW+" Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen.",
+    einrichtung:SAVE_FLOW+" Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen. Einsatzzeit-Grenzwerte in Minuten festlegen (Gelb und Rot); Rot muss höher als Gelb sein. Die Farben sind reine Anzeige und keine verbindlichen Ablösezeiten.",
     auswirkungen:"Die Gesamtansicht und alle Daten bleiben erhalten; die Arbeitsansicht ist rein eine andere Darstellung. Keine Rechteänderung.",
     betrieb:"Unabhängig vom Stabsstatus; nach erneutem Laden des Arbeitsplatzes wirksam. Die vorhandenen Betriebssperren bleiben aktiv.",
     empfehlungen:"Nur für die tatsächlich genutzten Stabsrollen aktivieren.",

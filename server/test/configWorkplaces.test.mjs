@@ -34,3 +34,17 @@ test("S3 und weitere Stabsrollen nutzen den Katalog ohne zusätzliche Rechte",()
  assert.deepEqual(availableWorkplaces(value,all,{role:"S3"})[0].modules,["board","etb"]);
  assert.deepEqual(availableWorkplaces(value,all,{role:"S2"})[0].modules,["board"]);
 });
+
+test("Einsatzzeit-Grenzwerte: Standard, persistente Änderung, Altclient und ungültige Werte",async()=>{
+ let state=config;
+ const store=createWorkplaceStore({store:{get:async()=>state,update:async(fn)=>{state=fn(state);}},getRoles:async()=>roles});
+ assert.deepEqual((await store.snapshot({role:"S1"})).durationThresholds,{warningMinutes:240,criticalMinutes:480});
+ const durationThresholds={warningMinutes:90,criticalMinutes:180};
+ await store.save({...config,durationThresholds},"admin");
+ assert.deepEqual((await store.admin()).config.durationThresholds,durationThresholds);
+ assert.deepEqual((await store.snapshot({role:"S1"})).durationThresholds,durationThresholds);
+ await store.save(config,"admin"); // old clients must not reset newer settings
+ assert.deepEqual(state.durationThresholds,durationThresholds);
+ for(const invalid of [{warningMinutes:0,criticalMinutes:180},{warningMinutes:180,criticalMinutes:180},{warningMinutes:90,criticalMinutes:10081},{warningMinutes:1.5,criticalMinutes:180},{warningMinutes:null,criticalMinutes:180}])
+   await assert.rejects(store.save({...config,durationThresholds:invalid},"admin"),{status:400});
+});
