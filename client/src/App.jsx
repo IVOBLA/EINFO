@@ -559,6 +559,11 @@ useEffect(()=>{
 const workplace=desktop&&policyReady?workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user)):undefined;
 const workplaceKey=workplace?String(user?.id)+":"+workplace.id:null;
 const [layoutConfigKey,setLayoutConfigKey]=useState(null);
+const [workplaceBoardVisibility,setWorkplaceBoardVisibility]=useState(null);
+const reportWorkplaceBoardVisibility=useCallback(visible=>{
+  setWorkplaceBoardVisibility(old=>old?.key===workplaceKey&&old.visible===visible?old:{key:workplaceKey,visible});
+},[workplaceKey]);
+const showBoardFilters=!workplace||(workplace.modules.includes("board")&&(workplaceBoardVisibility?.key!==workplaceKey||workplaceBoardVisibility.visible));
 const layoutConfigOpen=workplaceKey!==null&&layoutConfigKey===workplaceKey;
 useEffect(()=>{setLayoutConfigKey(null);},[workplaceKey]);
 const personnelWorkspace=!!workplace&&(workplace.modules.includes("forces")||workplace.modules.includes("sections"))&&!workplace.modules.includes("board");
@@ -2792,7 +2797,7 @@ if (route.startsWith("/protokoll")) {
             </span>
             <span className={boardViewMode === "bawz" ? "font-bold text-blue-700" : "text-slate-500"}>BAWZ</span>
           </button>
-          {!personnelWorkspace&&<div className={`filter-group ${areaFilter ? "filter-group-active" : ""}`}>
+          {showBoardFilters&&<div className={`filter-group ${areaFilter ? "filter-group-active" : ""}`}>
             <span className="filter-group-label">Abschnitt</span>
             <select
               id="areaFilter"
@@ -2808,7 +2813,7 @@ if (route.startsWith("/protokoll")) {
             </select>
           </div>}
 
-          {!personnelWorkspace&&<input
+          {showBoardFilters&&<input
             id="boardSearch"
             type="search"
             className="search-input w-full sm:w-48 md:w-56 lg:w-64 max-w-full"
@@ -2823,6 +2828,7 @@ if (route.startsWith("/protokoll")) {
           ) : null}
           {/* Wetter: Warnungen als Hinweis/Ton im Stab */}
           <WeatherAlertIndicator className="mr-1" />
+          {!workplace&&<>
           <button onClick={onPdf} className="header-btn">PDF</button>
 
 
@@ -2842,6 +2848,7 @@ if (route.startsWith("/protokoll")) {
           >
             Lagekarte
           </button>
+          </>}
 
           {workplace&&<button type="button" className="header-btn !px-2 shrink-0" title="Arbeitsansicht konfigurieren"
             aria-label="Arbeitsansicht konfigurieren" aria-expanded={layoutConfigOpen}
@@ -2888,7 +2895,7 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={workplaceKey} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":workplace.id==="S6"?"contacts":"board"} panels={{
+        {workplace ? <WorkplaceLayout key={workplaceKey} onBoardVisibilityChange={reportWorkplaceBoardVisibility} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":workplace.id==="S6"?"contacts":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:boardContent},
           contacts:{...MODULE_CATALOG.contacts,node:<S6ContactOverview board={board} boardViewMode={boardViewMode} canEdit={canEditContact} onEdit={onEditContact} onDetails={onShowInfo}/>},
