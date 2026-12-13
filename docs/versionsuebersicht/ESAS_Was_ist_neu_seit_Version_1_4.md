@@ -450,3 +450,5 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 ## Arbeitsplatz S6 – Kommunikation
 
 S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen Arbeitsansicht kombinieren. Das gesonderte Kontaktrecht ermöglicht die Pflege von Verantwortlichen und Kontaktmöglichkeiten ohne taktische Änderungen.
+
+- S6: Konfigurierbare Kontaktübersicht aller nicht archivierten Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung.

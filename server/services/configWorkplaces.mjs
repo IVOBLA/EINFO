@@ -7,7 +7,7 @@ export {MODULE_CATALOG};
 import {reconcileLayout,defaultLayout} from "../utils/workplaceLayout.mjs";
 export const WORKPLACES=Object.freeze({
   S1:{label:"S1 – Personal",modules:["forces","sections","tasks","messages"]},
-  S6:{label:"S6 – Kommunikation",modules:["messages","tasks","board"]},
+  S6:{label:"S6 – Kommunikation",modules:["contacts","messages","tasks","board"]},
   S3:{label:"S3 – Einsatz",modules:["board","map","tasks","messages","etb"]},
 });
 const definitionFor=role=>{
@@ -17,7 +17,7 @@ const definitionFor=role=>{
 };
 const idOf=value=>String(typeof value==="string"?value:value?.id??value?.role??"").trim().toUpperCase();
 const hasAccess=(role,app)=>["view","edit"].includes(roleApps(role)[app]);
-const moduleAccess=(role,id)=>hasAccess(role,MODULE_CATALOG[id].app)||(id==="forces"&&hasAccess(role,"personal"));
+const moduleAccess=(role,id)=>(id!=="contacts"||idOf(role)==="S6")&&(hasAccess(role,MODULE_CATALOG[id].app)||(id==="forces"&&hasAccess(role,"personal")));
 const invalid=()=>Object.assign(Error("Ungültige Arbeitsplatzkonfiguration"),{status:400});
 
 export const DEFAULT_DURATION_THRESHOLDS=Object.freeze({warningMinutes:240,criticalMinutes:480});
@@ -66,7 +66,7 @@ export function createWorkplaceStore({store=createConfigModuleStore("workplaces"
     async get(user){return availableWorkplaces(await store.get(),await getRoles(),user);},
     async snapshot(user){const value=await store.get();return {workplaces:availableWorkplaces(value,await getRoles(),user).map(w=>{
       const saved=value.personalLayouts?.[user?.id]?.[w.id];
-      return saved?{...w,layout:reconcileLayout(saved,defaultLayout(w.modules,w.id==="S1"?"forces":"board",MODULE_CATALOG))}:w;
+      return saved?{...w,layout:reconcileLayout(saved,defaultLayout(w.modules,w.id==="S1"?"forces":w.id==="S6"?"contacts":"board",MODULE_CATALOG))}:w;
     }),durationThresholds:thresholdsFor(value)};},
     async saveLayout(user,id,input){
       const actor=layoutUserId(user),roles=await getRoles();
