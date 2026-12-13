@@ -17,6 +17,7 @@ export default function AssignedVehicleChip({
   near = false, 
   distKm = null,
   readonly = false,
+  showUnknownCrew = false,
 }) {
   const id = `ass:${cardId}:${vehicle.id}`;
 
@@ -61,7 +62,7 @@ export default function AssignedVehicleChip({
       </div>
       {/* Zeile 2: Ort + 👥 */}
  <div className="text-[12px] text-gray-600 leading-4 truncate flex justify-between items-center">
-   <span>{vehicle.ort || "—"} · 👥 {vehicle.mannschaft ?? 0}</span>
+   <span>{vehicle.ort || "—"} · 👥 {vehicle.mannschaft ?? (showUnknownCrew ? "–" : 0)}</span>
    {near && Number.isFinite(Number(distKm)) && (
      <span className="absolute top-1 right-8 text-[11px] tabular-nums text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded whitespace-nowrap">
        {Number(distKm)} Km

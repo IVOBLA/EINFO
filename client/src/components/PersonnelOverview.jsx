@@ -1,0 +1,95 @@
+import React,{useMemo,useState} from "react";
+import {useDroppable} from "@dnd-kit/core";
+import {DraggableVehicle} from "./DraggableVehicle.jsx";
+import AssignedVehicleChip from "./AssignedVehicleChip.jsx";
+import {personnelArea} from "../../../server/utils/personnelAreas.mjs";
+import {PERSONNEL_LABELS} from "../utils/personnelOverview.js";
+
+function AreaTarget({card,disabled,onShowInfo}){
+  const {setNodeRef,isOver}=useDroppable({id:"card:"+card.id,disabled,data:{type:"card",cardId:card.id}});
+  return <div ref={setNodeRef} className={"rounded border p-2 "+(isOver?"ring-2 ring-blue-500 bg-blue-50":"bg-slate-50")}>
+    <button className="font-semibold underline" type="button" onClick={()=>onShowInfo(card)}>{card.content}</button>
+    <p className="text-xs">{disabled?"Nur Ansicht":"Freie Kräfte hier ablegen"}</p>
+  </div>;
+}
+const format=(n)=>Number.isFinite(n)?String(n):"–";
+export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle}){
+  const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
+  const [closed,setClosed]=useState(new Set());
+  const {rows,cards,sums}=overview;
+  const brigades=useMemo(()=>[...new Set(rows.map(r=>r.vehicle.ort))].filter(Boolean).sort(),[rows]);
+  const groups=useMemo(()=>{
+    const groups=new Map(),needle=query.trim().toLocaleLowerCase("de-AT");
+    for(const row of rows){
+      const {vehicle,card,section,state}=row;
+      if(brigade&&vehicle.ort!==brigade||status&&state!==status)continue;
+      if(needle&&![vehicle.label,vehicle.ort,card?.content,section?.content].some(value=>String(value??"").toLocaleLowerCase("de-AT").includes(needle)))continue;
+      const key=grouping==="section"?(section?.content??"Ohne Abschnitt"):grouping==="area"?(card?.content??"Ohne Zuordnung"):(vehicle.ort??"Unbekannt");
+      if(!groups.has(key))groups.set(key,[]);
+      groups.get(key).push(row);
+    }
+    return [...groups].sort(([a],[b])=>a.localeCompare(b,"de-AT"));
+  },[rows,query,status,grouping,brigade]);
+  const allBrigadeRows=useMemo(()=>{
+    const map=new Map();
+    for(const row of rows){const key=row.vehicle.ort;if(!map.has(key))map.set(key,[]);map.get(key).push(row);}
+    return map;
+  },[rows]);
+  const areaTargets=cards.filter(({card})=>personnelArea(card));
+  return <div className="flex flex-col gap-2 min-h-0 flex-1 p-2">
+    <div className="grid gap-1 [grid-template-columns:repeat(auto-fit,minmax(110px,1fr))] text-xs">
+      <div className="rounded border bg-slate-100 p-2"><strong>Erfasste Mannschaft</strong><div className="text-xl">{overview.recorded}</div><span>Board + freie Kräfte</span></div>
+      {Object.entries(sums).map(([key,v])=><div key={key} className="rounded border bg-slate-50 p-2">
+        <strong>{PERSONNEL_LABELS[key]}</strong><div className="text-xl">{v.persons}</div><span>{v.units} Einheiten{v.unitPersons!==v.persons?" · Einheitenstärke "+v.unitPersons:""}{v.missing>0?" · "+v.missing+" Stärke fehlt":""}</span>
+      </div>)}
+      <div className="rounded border p-2"><strong>Einheiten</strong><div className="text-xl">{rows.length}</div><span>{overview.missing} ohne Stärke</span></div>
+    </div>
+    <p className="text-xs text-slate-600">Summen gemäss Einsatzboard; bei manuell erfasster Kartenstärke wird die bekannte Einheitenstärke gesondert angezeigt. Aktive Board-Stärke: {overview.boardPersons}. Fehlende Stärken sind nicht als bestätigt zu verstehen.</p>
+    <div className="flex flex-wrap gap-2 items-center">
+      <input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Kräfte suchen" placeholder="Suche Einheit / Feuerwehr / Zuordnung" className="border rounded px-2 py-1 min-w-48"/>
+      <select aria-label="Feuerwehr filtern" value={brigade} onChange={e=>setBrigade(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Feuerwehren</option>{brigades.map(b=><option key={b}>{b}</option>)}</select>
+      <select aria-label="Verfügbarkeit filtern" value={status} onChange={e=>setStatus(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Zuordnungen</option>{Object.entries(PERSONNEL_LABELS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
+      <select aria-label="Kräfte gruppieren" value={grouping} onChange={e=>{setGrouping(e.target.value);setClosed(new Set());}} className="border rounded px-2 py-1">
+        <option value="brigade">Nach Feuerwehr</option><option value="section">Nach Einsatzabschnitt</option><option value="area">Nach Einsatzstelle / freiem Bereich</option>
+      </select>
+      {canManage&&<button type="button" className="btn-primary" onClick={onAdd}>+ Einheit</button>}
+      <button type="button" className="header-btn" onClick={onPrint}>Einsatzübersicht PDF</button>
+    </div>
+    <div className="flex flex-wrap gap-2 items-start text-sm">
+      {areaTargets.length?areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
+        <span className="text-xs text-gray-500">Kein vorhandener freier Bereich „Reserve“ / „Bereitstellungsraum“.</span>}
+    </div>
+    <div className="flex-1 overflow-auto min-h-0">
+      <table className="w-full text-sm text-left">
+        <thead className="sticky top-0 bg-slate-100 z-10"><tr>{["Feuerwehr","Einheit","Mannschaft","Zuordnung","Status","Verfügbar ab","Aktion"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead>
+        <tbody>
+          {groups.map(([name,list])=><React.Fragment key={name}>
+            <tr className="bg-slate-100"><th colSpan={7} className="p-1">
+              <button type="button" aria-expanded={!closed.has(name)} onClick={()=>setClosed(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{closed.has(name)?"▸":"▾"} {name} ({list.length})</button>
+              {grouping==="brigade"&&<span className="ml-3 inline-flex gap-2 items-center">
+                <BrigadeHandle name={name} disabled={!canManage||!allBrigadeRows.get(name)?.every(r=>r.available&&(!r.card||personnelArea(r.card)))}/>
+                <label className="font-normal text-xs"><input type="checkbox" checked={list[0].groupAvailable} disabled={!canManage}
+                  onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>
+              </span>}
+            </th></tr>
+            {!closed.has(name)&&list.map(row=>{
+              const {vehicle:v,card,available,groupAvailable,state}=row;
+              const manageAssigned=canManage&&!!personnelArea(card);
+              return <tr key={v.id} className="border-b">
+                <td className="p-1">{v.ort}</td>
+                <td className="p-1">{card?<AssignedVehicleChip cardId={card.id} vehicle={v} readonly={!manageAssigned||!available}
+                  onUnassign={onUnassign} showUnknownCrew/>:<DraggableVehicle vehicle={v} editable={canManage} showUnknownCrew/>}</td>
+                <td className="p-1 tabular-nums" title={Number.isFinite(v.mannschaft)?undefined:"Mannschaftsstärke fehlt"}>{format(v.mannschaft)}</td>
+                <td className="p-1">{card?<button type="button" className="text-blue-700 underline" onClick={()=>onShowInfo(card)}>{card.content}</button>:"–"}</td>
+                <td className="p-1">{PERSONNEL_LABELS[state]}{card&&!available?" · nicht verfügbar":""}</td>
+                <td className="p-1">{!available&&v.unavailableUntil?new Date(v.unavailableUntil).toLocaleString("de-AT",{timeZone:"Europe/Vienna"}):"–"}</td>
+                <td className="p-1">{!card&&<label className="whitespace-nowrap"><input type="checkbox" checked={available} disabled={!canManage||!groupAvailable} onChange={e=>onAvailability(v,e.target.checked)}/> verfügbar</label>}</td>
+              </tr>;
+            })}
+          </React.Fragment>)}
+          {!groups.length&&<tr><td colSpan={7} className="p-3 text-gray-500">Keine Einheiten gefunden.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  </div>;
+}

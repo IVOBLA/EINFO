@@ -230,7 +230,7 @@ function nextStatus(s) {
   return STATUS.DONE;
 }
 
-export default function AufgApp() {
+export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimulation=null,sharedOnlineRoles=null}={}) {
   const [items, setItems] = useState([]);
   const boardContext = useRef(null);
   const [boardLoadedRole,setBoardLoadedRole] = useState(null);
@@ -253,7 +253,8 @@ export default function AufgApp() {
   const [aufgabenConfig, setAufgabenConfig] = useState(() => ({
     defaultDueOffsetMinutes: FALLBACK_DUE_OFFSET_MINUTES,
   }));
-  const simulationStatus = useSimulationStatus();
+  const ownSimulation = useSimulationStatus({enabled:!embeddedRole});
+  const simulationStatus=sharedSimulation??ownSimulation;
   const simulationActive = simulationStatus.running || simulationStatus.paused;
 
 
@@ -261,7 +262,7 @@ export default function AufgApp() {
   const primaryRoleId = useMemo(() => getPrimaryRoleId(user), [user]);
   const userRoleIds = useMemo(() => getUserRoleIds(user), [user]);
   const userRoleIdSet = useMemo(() => new Set(userRoleIds), [userRoleIds]);
-  const [roleId, setRoleId] = useState(() => primaryRoleId || "");
+  const [roleId, setRoleId] = useState(() => embeddedRole || primaryRoleId || "");
   const currentRole = useRef(roleId);currentRole.current=roleId;
   const roleSelectionManualRef = useRef(false);
   const prevPrimaryRoleRef = useRef(primaryRoleId);
@@ -272,18 +273,20 @@ export default function AufgApp() {
   // Opening a new command requires a snapshot for this exact role. The role
   // policy can arrive before the board response; never capture a null scope.
   const canCreate = allowEdit && boardLoadedRole === roleId;
-  const { roles: onlineRoles } = useOnlineRoles();
+  const { roles: ownOnlineRoles } = useOnlineRoles({enabled:!embeddedRole});
+  const onlineRoles=sharedOnlineRoles??ownOnlineRoles;
   const ltStbOnline = useMemo(
     () => onlineRoles.some((roleId) => roleId === "LTSTB" || roleId === "LTSTBSTV"),
     [onlineRoles]
   );
   const hasMultipleRoles = userRoleIds.length > 1;
   const canSwitchRoles = useMemo(() => {
+    if (embeddedRole) return false;
     if (hasMultipleRoles) return true;
     if (PRIMARY_ROLE_SWITCH_IDS.some((id) => hasRole(id, user))) return true;
     if (!ltStbOnline && hasRole(FALLBACK_SWITCH_ROLE_ID, user)) return true;
     return false;
-  }, [user, ltStbOnline, hasMultipleRoles]);
+  }, [user, ltStbOnline, hasMultipleRoles,embeddedRole]);
   const roleSelectOptions = roleOptions;
   const [freshIds, setFreshIds] = useState(new Set());
   const prevIdsRef = useRef(new Set());
@@ -332,7 +335,7 @@ export default function AufgApp() {
   }, []);
 
   const loadIncidents = useCallback(async (signal = null) => {
-    if (signal?.aborted) return;
+    if (signal?.aborted || embeddedRole) return;
     try {
       const data = await fetchBoard();
       if (signal?.aborted) return;
@@ -341,7 +344,8 @@ export default function AufgApp() {
       if (signal?.aborted) return;
       // Bei Fehler Index beibehalten – Board ist optional für Aufgabenverwaltung
     }
-  }, []);
+  }, [embeddedRole]);
+  useEffect(()=>{if(embeddedRole) setIncidentIndex(buildIncidentIndex(sharedBoard));},[embeddedRole,sharedBoard]);
 
   const loadProtocols = useCallback(async (signal = null) => {
     if (!roleId) {
@@ -403,7 +407,7 @@ export default function AufgApp() {
       if (!alive) return;
       const opts = getAllRoles();
       const filtered = (opts || [])
-        .filter((opt) => userRoleIdSet.has(opt.id))
+        .filter((opt) => userRoleIdSet.has(opt.id)&&(!embeddedRole||opt.id===embeddedRole))
         .filter((opt) => {
           const level = String(opt?.apps?.aufgabenboard || "").toLowerCase();
           return level === "edit" || level === "view";
@@ -417,7 +421,7 @@ export default function AufgApp() {
       setRoleOptions(sorted);
     })();
     return () => { alive = false; };
-  }, [user, userRoleIdSet]);
+  }, [user, userRoleIdSet,embeddedRole]);
 
   useEffect(() => {
     if (prevPrimaryRoleRef.current !== primaryRoleId) {
@@ -425,9 +429,9 @@ export default function AufgApp() {
       roleSelectionManualRef.current = false;
     }
     if (!roleSelectionManualRef.current) {
-      setRoleId(primaryRoleId || "");
+      setRoleId(embeddedRole || primaryRoleId || "");
     }
-  }, [primaryRoleId]);
+  }, [primaryRoleId,embeddedRole]);
 
   useEffect(() => {
     if (!roleOptions.length) {
@@ -954,16 +958,16 @@ export default function AufgApp() {
   }, [getColByItemId, lists, allowEdit, confirmDoneTransition, roleId]);
 
   return (
-    <div className="p-5 floating-actions-safe-area">
-      <CornerHelpLogout
+    <div className={embeddedRole?"flex flex-col flex-1 min-h-0 p-2":"p-5 floating-actions-safe-area"}>
+      {!embeddedRole&&<CornerHelpLogout
         helpHref="/Hilfe_Aufgabenboard.pdf"
         helpTitle="Hilfe – Aufgabenboard"
         onAdd={handleAddOpen}
         addDisabled={!canCreate}
         addTitle={allowEdit ? "Aufgabe anlegen" : "Keine Berechtigung"}
         navButtons={getNavButtons("aufgaben", hasRole("Admin", user))}
-      />
-      <header className="aufg-header mb-5 flex flex-col gap-3">
+      />}
+      <header className={embeddedRole?"aufg-header mb-2 flex flex-col gap-1 shrink-0":"aufg-header mb-5 flex flex-col gap-3"}>
         <div className="flex flex-wrap items-center gap-4 w-full">
           <div className="flex items-center gap-4">
             <h1 className="text-xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
@@ -1003,9 +1007,9 @@ export default function AufgApp() {
               placeholder="Suche Titel / Typ / Verantwortlich..."
               className="search-input w-full sm:w-64 md:w-72 lg:w-80 max-w-full"
             />
-            <UnreadProtocolIndicator roleId={roleId} />
+            {!embeddedRole&&<UnreadProtocolIndicator roleId={roleId} />}
             {/* Wetter: Warnungen als Hinweis/Ton im Stab */}
-            <WeatherAlertIndicator />
+            {!embeddedRole&&<WeatherAlertIndicator />}
             <button
               onClick={handleAddOpen}
               className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1058,10 +1062,11 @@ export default function AufgApp() {
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
       >
-        <div className="kanban-grid watermark-layer">
-          <div className={overColId === STATUS.NEW ? "drag-over" : ""}>
+        <div className={embeddedRole?"kanban-grid watermark-layer flex-1 min-h-0 grid-cols-3 gap-2":"kanban-grid watermark-layer"}>
+          <div className={(embeddedRole?"min-h-0 flex flex-col ":"")+(overColId === STATUS.NEW ? "drag-over" : "")}>
             <AufgDroppableColumn
               id={STATUS.NEW}
+              embedded={!!embeddedRole}
               title="Neu"
               count={lists[STATUS.NEW].length}
               itemIds={lists[STATUS.NEW].map(x=>x.id)}
@@ -1082,9 +1087,10 @@ export default function AufgApp() {
             </AufgDroppableColumn>
           </div>
 
-          <div className={overColId === STATUS.IN_PROGRESS ? "drag-over" : ""}>
+          <div className={(embeddedRole?"min-h-0 flex flex-col ":"")+(overColId === STATUS.IN_PROGRESS ? "drag-over" : "")}>
             <AufgDroppableColumn
               id={STATUS.IN_PROGRESS}
+              embedded={!!embeddedRole}
               title="In Bearbeitung"
               count={lists[STATUS.IN_PROGRESS].length}
               itemIds={lists[STATUS.IN_PROGRESS].map(x=>x.id)}
@@ -1105,9 +1111,10 @@ export default function AufgApp() {
             </AufgDroppableColumn>
           </div>
 
-          <div className={overColId === STATUS.DONE ? "drag-over" : ""}>
+          <div className={(embeddedRole?"min-h-0 flex flex-col ":"")+(overColId === STATUS.DONE ? "drag-over" : "")}>
             <AufgDroppableColumn
               id={STATUS.DONE}
+              embedded={!!embeddedRole}
               title="Erledigt"
               count={lists[STATUS.DONE].length}
               itemIds={lists[STATUS.DONE].map(x=>x.id)}

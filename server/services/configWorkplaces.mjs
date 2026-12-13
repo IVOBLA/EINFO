@@ -6,15 +6,15 @@ import {roleApps} from "../utils/roleApps.mjs";
 // an unknown role or module never becomes a permission or an application.
 export const WORKPLACES=Object.freeze({
   S1:Object.freeze({label:"S1 – Personal",modules:Object.freeze(["forces","sections","tasks","messages"]),
-    requiredApp:"einsatzboard"}),
+    requiredApp:"einsatzboard",requiredModule:"forces"}),
 });
 const moduleApps={forces:"einsatzboard",sections:"einsatzboard",tasks:"aufgabenboard",messages:"protokoll"};
-const idOf=value=>String(typeof value==="string"?value:value?.id??"").trim().toUpperCase();
+const idOf=value=>String(typeof value==="string"?value:value?.id??value?.role??"").trim().toUpperCase();
 const hasAccess=(role,app)=>["view","edit"].includes(roleApps(role)[app]);
 const invalid=()=>Object.assign(Error("Ungültige Arbeitsplatzkonfiguration"),{status:400});
 
 export function validateWorkplaces(value,roles){
-  if(!value||Object.keys(value).length!==1||!value.roles||typeof value.roles!=="object"||Array.isArray(value.roles))throw invalid();
+  if(!value||typeof value!=="object"||Array.isArray(value)||Object.keys(value).length!==1||!value.roles||typeof value.roles!=="object"||Array.isArray(value.roles))throw invalid();
   const normalized={roles:{}};
   for(const [id,entry] of Object.entries(value.roles)){
     const definition=Object.hasOwn(WORKPLACES,id)?WORKPLACES[id]:null;
@@ -22,7 +22,7 @@ export function validateWorkplaces(value,roles){
     if(!definition||!role||!entry||Object.keys(entry).length!==2||typeof entry.enabled!=="boolean"||
       !Array.isArray(entry.modules)||entry.modules.length!==new Set(entry.modules).size||
       entry.modules.some(m=>!definition.modules.includes(m))||
-      !entry.modules.includes("forces"))throw invalid();
+      !entry.modules.includes(definition.requiredModule))throw invalid();
     normalized.roles[id]={enabled:entry.enabled,modules:[...entry.modules]};
   }
   return normalized;
@@ -34,7 +34,7 @@ export function availableWorkplaces(value,roles,user){
     const entry=value?.roles?.[id];
     if(!ids.has(id)||!role||!hasAccess(role,definition.requiredApp)||entry?.enabled!==true||!Array.isArray(entry.modules))return [];
     const modules=[...new Set(entry.modules)].filter(m=>definition.modules.includes(m)&&hasAccess(role,moduleApps[m]));
-    if(!modules.includes("forces"))return [];
+    if(!modules.includes(definition.requiredModule))return [];
     return [{id,label:definition.label,modules}];
   });
 }

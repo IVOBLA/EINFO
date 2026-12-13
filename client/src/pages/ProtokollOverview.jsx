@@ -736,7 +736,7 @@ const hoverTitle = changeDetails
 
 const OVERVIEW_SORT_LS_KEY = "prot.overview.sort";
 
-export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = false, protocolS3Blocked = false, roleFilter = null }) {
+export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = false, protocolS3Blocked = false, roleFilter = null, onOpenEntry = null }) {
   const canInteract = protocolCanEdit && !protocolS3Blocked;
 
 
@@ -796,12 +796,13 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
   const handleRowClick = useCallback(
     (item, token) => {
       markEntrySeen(item.nr, token);
+      if(onOpenEntry){onOpenEntry(item);return;}
       const currentHash = window.location.hash.replace(/^#/, "");
       const returnTo = encodeURIComponent(currentHash);
       const scopeParam=item.operationalScope?"&coreScope="+encodeURIComponent(JSON.stringify(item.operationalScope)):"";
       window.location.hash = `/protokoll/edit/${item.nr}?returnTo=${returnTo}${scopeParam}`;
     },
-    [markEntrySeen]
+    [markEntrySeen,onOpenEntry]
   );
 
   const searchNeedle = useMemo(() => normalizeNameValue(searchTerm), [searchTerm]);

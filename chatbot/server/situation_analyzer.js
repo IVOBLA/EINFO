@@ -63,10 +63,9 @@ const ROLE_DESCRIPTIONS = {
     Eskalation an übergeordnete Stellen (BH, LWZ), Koordination mit externen Stellen (Gemeinde, Polizei, Rettung).
     ENTSCHEIDUNGEN: Evakuierungsanordnungen, Alarmstufen-Änderungen, Anforderung Katastrophenhilfe Bundesheer`,
 
-  "S1": `Stabsstelle 1 - Personal und Innerer Dienst.
-    KERNAUFGABEN: Personalstärke erfassen (Anzahl Kräfte pro Einheit), Ablöseplanung mit konkreten Uhrzeiten erstellen,
-    Verpflegung organisieren (Mengen, Ausgabeorte, Zeiten), Unterkünfte für Bereitschaft einrichten.
-    MESSBARE ERGEBNISSE: X Einsatzkräfte im Einsatz, Y in Bereitschaft, Ablösung um HH:MM, Essen für Z Personen`,
+  "S1": `Stabsstelle 1 - Personal (SKKM S. 41).
+    KERNAUFGABEN: Kräfteübersicht führen, Kräfte anfordern und bereitstellen, Reserven bilden und bereitstellen, Ablösen planen und durchführen, Unterbringung planen, Dienstplan für den Stab führen. Einsatz der Reserve durch EL (SKKM S. 12–13); Bereitstellung der Unterkünfte durch S4 (S. 44).
+    MESSBARE ERGEBNISSE: Erfasste Kräfte, verfügbare Reserve, geplanter Ablösezeitpunkt (nur wenn belegt)`,
 
   "S2": `Stabsstelle 2 - Lage und Dokumentation.
     KERNAUFGABEN: Lagekarte mit allen Einsatzstellen führen, Pegelstände/Messwerte dokumentieren,
@@ -80,7 +79,7 @@ const ROLE_DESCRIPTIONS = {
 
   "S4": `Stabsstelle 4 - Versorgung und Logistik.
     KERNAUFGABEN: Material beschaffen (Sandsäcke, Pumpen, Treibstoff mit Mengenangaben), Nachschub organisieren,
-    Gerätewartung koordinieren, Betankung sicherstellen, Materiallager einrichten.
+    Gerätewartung koordinieren, Betankung sicherstellen, Materiallager einrichten; Verpflegung und Unterkünfte bereitstellen (SKKM S. 44).
     MESSBARE ERGEBNISSE: X Sandsäcke bestellt/geliefert, Y Liter Diesel verfügbar, Materiallager bei Adresse Z`,
 
   "S5": `Stabsstelle 5 - Presse und Öffentlichkeitsarbeit.

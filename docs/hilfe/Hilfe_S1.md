@@ -1,0 +1,31 @@
+# ESAS/EINFO – Arbeitsplatz S1 Personal
+
+Version 2.1, Stand 12/2026. AP1 – in Prüfung.
+
+## Arbeitsansicht öffnen
+
+Im Adminpanel unter Einsatzdaten & Import kann die S1-Arbeitsansicht für die vorhandene Rolle aktiviert und angeordnet werden. Nach erneuter Anmeldung bzw. Laden der Seite erscheint bei berechtigter Rolle S1 die Auswahl **S1 – Personal**. Über **Gesamtansicht** kehrt man jederzeit zum Einsatzboard zurück. Auf Mobilgeräten bleibt die bisherige Ansicht. Der Wechsel ändert keine Berechtigung.
+
+## Kräfte und Personallage
+
+Die Kräfteverwaltung zeigt Feuerwehr, Einheit, erfasste Mannschaft, Zuordnung und Verfügbarkeit. Suche, Feuerwehr- und Statusfilter grenzen nur die Anzeige ein. Die Gruppierung lässt sich nach Feuerwehr, Abschnitt oder Einsatzstelle/freiem Bereich ändern. Gruppen können auf- und zugeklappt werden. Ein Strich bezeichnet eine fehlende Stärke; keine Schätzung anhand der Fahrzeugkapazität. Die Kartensummen verwenden die bestehenden Summenregeln (manuelle Kartenstärke vor Einheitensumme; Abschnittsüberschriften nicht nochmals addieren). Bei manuell erfassten Summen wird die bekannte Einheitenstärke zusätzlich angezeigt.
+
+Mit **+ Einheit** und den Verfügbarkeitsschaltern werden die bisherigen Dialoge und Vorgänge verwendet. Die vorhandene befristete Nichtverfügbarkeit zeigt den Ablaufzeitpunkt. Für die Mannschaft einzelner bereits vorhandener Einheiten existiert kein eigener Bearbeitungsdialog; die bisherige manuelle Kartenstärke ist in der Kartenansicht erreichbar.
+
+## Reserve und Bereitstellen
+
+S1 führt die Kräfteübersicht, fordert Kräfte an, stellt diese bereit, bildet Reserven, plant und führt Ablösen durch, plant Unterbringung und führt einen Stabsdienstplan (SKKM Richtlinie für das Führen im Katastropheneinsatz, S. 41). Eine Reserve steht dem Einsatzleiter zur freien Verfügung und ist nach ihrem Einsatz neu zu bilden (S. 12–13). Verantwortlich für taktische Aufträge ist EL/S3 (S. 43); S4 stellt Unterkünfte bereit (S. 44).
+
+Vorhandene freie Bereiche mit der Bezeichnung **Reserve** oder **Bereitstellungsraum** werden gesondert erkannt. Der Begriff Bereitstellungsraum ist in der SKKM nicht geregelt. Mit Schreibrecht Personal lassen sich freie bzw. bereits dort bereitgestellte Kräfte per Drag & Drop zuordnen oder aus der Bereitstellung lösen; keine taktische Einsatzzuweisung. Einheitenstärke und Anzahl der Reserve zeigen eine Verschiebung in den Einsatz unmittelbar nach der bestehenden Datenaktualisierung.
+
+## Aufgaben und Meldungen
+
+Das S1-Aufgabenboard verwendet die bisherigen Aufgaben, Statusspalten, Fälligkeiten, Detaildialoge und DnD-Aktionen. Die Meldungsübersicht verwendet den bestehenden S1-Rollenfilter und die bestehenden Kennzeichnungen. Ein Klick öffnet den bisherigen Meldungsdialog. Kontakte, Postfach und Dateiablage bleiben in der Navigation erreichbar. Bestehende Rechte, Master-Lock und Stabsstatus gelten unverändert.
+
+## Panels und Druck
+
+Panels können ausgeblendet, wieder eingeblendet, maximiert und in der Höhe verändert werden; Inhalte scrollen unabhängig. **Einsatzübersicht PDF** öffnet die bisherige Übersichts-Druckfunktion. Es gibt keinen gesonderten Personallage-Druck.
+
+## Bestandslücken
+
+Kein eigener Stabsdienstplan, keine Ablöse-, Anforderungs- oder Unterbringungsverwaltung, keine neue Personendatenverwaltung. Vorhandene Aufgaben und Meldungen dienen der Kommunikation. Die SKKM-Aufgaben bleiben auch bei fehlender Softwarefunktion bestehen (S. 41).

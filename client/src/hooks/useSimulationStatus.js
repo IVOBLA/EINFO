@@ -8,11 +8,12 @@ const DEFAULT_STATE = {
   loaded: false,
 };
 
-export default function useSimulationStatus({ pollIntervalMs = 15000 } = {}) {
+export default function useSimulationStatus({ pollIntervalMs = 15000, enabled = true } = {}) {
   const [status, setStatus] = useState(DEFAULT_STATE);
   const chatbotAvailable = useChatbotAvailable();
 
   useEffect(() => {
+    if(!enabled)return;
     // Chatbot nicht verfügbar → keine Simulation möglich, kein Request
     if (!chatbotAvailable) {
       setStatus({ running: false, paused: false, loaded: true });
@@ -54,7 +55,7 @@ export default function useSimulationStatus({ pollIntervalMs = 15000 } = {}) {
       mounted = false;
       if (intervalId) window.clearInterval(intervalId);
     };
-  }, [pollIntervalMs, chatbotAvailable]);
+  }, [pollIntervalMs, chatbotAvailable, enabled]);
 
   return status;
 }

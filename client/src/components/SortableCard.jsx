@@ -30,6 +30,7 @@ export const SortableCard = React.memo(function SortableCard(props) {
     pulse,
     // NEW: role-gating
     editable = true,
+    personnelEditable = editable,
   } = props;
 
   // Start: in-bearbeitung = offen, erledigt = zu, neu = egal
@@ -141,7 +142,7 @@ useEffect(() => () => {
   };
 
   const startEditPersonnel = () => {
-    if (!editable) return;
+    if (!personnelEditable) return;
     if (typeof onEditPersonnelStart === "function") {
       onEditPersonnelStart(card, sectionTotals && colId !== "erledigt" ? sectionTotals.persons : persons);
     }
@@ -181,7 +182,7 @@ useEffect(() => () => {
     if (!canSelectArea) return;
     onAreaChange(card, value);
   };
- const showDetails = hovered || chipsOpen;
+ const showDetails = hovered || chipsOpen || (!editable && personnelEditable && editing?.cardId === card.id);
   const handleMouseEnter = () => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = setTimeout(() => {
@@ -435,7 +436,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
       </div>
     )}
     {/* Inline-Edit Personen */}
-            {editable && editing?.cardId === card.id && (
+            {personnelEditable && editing?.cardId === card.id && (
               <div className="flex items-center gap-2">
                 <input
                   type="number"

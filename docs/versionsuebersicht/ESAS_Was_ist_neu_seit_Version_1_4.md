@@ -415,3 +415,10 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 - Geo-Listen im KI-Chat zeigen die tatsächliche Trefferzahl und erlauben weitere Ergebnisse per Seitenangabe. Bezirksfragen werden von Einsatzbereichsfragen unterschieden.
 - Explizite Vorgaben für Handlungsvorschläge können nach Bestätigung als Rollenwissen gespeichert werden. Handlungsvorschläge richten sich ausschließlich nach aktuellem, rollenspezifischem Handlungsbedarf; ohne Bedarf bleibt die Liste leer.
+
+## Arbeitsplatz S1 Personal (in Prüfung, 13.12.2026)
+
+* **Neu:** Konfigurierbare Desktop-Arbeitsansicht S1 mit Kräfteübersicht, Abschnittssummen, bestehenden Aufgaben und Meldungen. Die Gesamtansicht bleibt erreichbar. Die Freischaltung erfolgt im Adminpanel unter Einsatzdaten & Import.
+* **Geändert:** S1 kann mit den bestehenden Zuordnungsaktionen freie Kräfte in ausdrücklich benannte vorhandene Reserve-/Bereitstellungsbereiche überführen. Taktische Einsatzzuweisungen bleiben unverändert berechtigt; die Personallage folgt SKKM S. 41, 12–13 und 43.
+* **Behoben:** Fehlende Mannschaftsstärken werden im Arbeitsplatz nicht als bestätigte Null ausgegeben; Kartensummen folgen den bisherigen Board-Regeln.
+* **Geändert:** SKKM-Abgrenzung in bestehenden KI-Rollenbeschreibungen für S1: Unterbringung planen, Unterkünfte durch S4 bereitstellen (S. 41, 44). Keine neue Personalverwaltung.

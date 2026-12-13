@@ -555,7 +555,7 @@ export default function User_AdminPanel() {
 
   // Vereinheitlichte App-Liste: bekannte Apps + was in JSON vorhanden ist
   const allApps = useMemo(() => {
-    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle"]);
+    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle", "personal"]);
     for (const r of (roles || [])) {
       const apps = (typeof r === "object" && r?.apps) ? Object.keys(r.apps) : (Array.isArray(r?.capabilities) ? Object.keys(capsToApps(r.capabilities)) : []);
       apps.forEach(a => known.add(a));
@@ -1858,15 +1858,15 @@ export default function User_AdminPanel() {
                           <tr key={rid} className="bg-white shadow-sm rounded">
                             <td className="px-2 py-1 font-medium">{rid}</td>
                             {allApps.map(app => {
-                              const cur = obj.apps?.[app] ?? (app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
+                              const cur = obj.apps?.[app] ?? (app === "personal" && rid.toUpperCase() === "S1" ? "edit" : app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
                               return (
                                 <td key={app} className="px-2 py-1">
                                   <select data-help="rights.level"
                                     value={cur}
                                     onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
-                                    title={app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
+                                    title={app === "personal" ? "Nur S1: Kräfteverwaltung und Bereitstellung/Reserve (SKKM S. 41), kein taktisches Board-Recht." : app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
                                     className="border rounded px-2 py-1"
-                                    disabled={locked || loading}
+                                    disabled={locked || loading || (app === "personal" && rid.toUpperCase() !== "S1")}
                                   >
                                     {APP_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
                                   </select>
@@ -1945,7 +1945,7 @@ export default function User_AdminPanel() {
                                     value={editForm.roles}
                                     onChange={(e)=>changeEdit("roles", Array.from(e.target.selectedOptions || []).map((opt) => String(opt.value || "").trim()).filter(Boolean))}
                                     className="border rounded px-2 py-1 w-full min-h-[4rem]"
-                                    disabled={locked || loading}
+                                    disabled={locked || loading || (app === "personal" && rid.toUpperCase() !== "S1")}
                                   >
                                     {roleIds.map((id) => (<option key={id} value={id}>{id}</option>))}
                                   </select>

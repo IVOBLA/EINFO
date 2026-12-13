@@ -2,14 +2,18 @@
   "type": "role_definition",
   "roleId": "S1",
   "roleName": "S1 – Personal",
-  "tags": ["Rolle", "S1", "Personal", "Stab"],
-  "summary": "S1 ist für alle personalbezogenen Belange im Stab und im Einsatzgebiet zuständig.",
+  "tags": [
+    "Rolle",
+    "S1",
+    "Personal",
+    "Stab"
+  ],
+  "summary": "S1 – Personal: SKKM Richtlinie für das Führen im Katastropheneinsatz, S. 41.",
   "responsibilities": [
-    "Übersicht über verfügbare Einsatzkräfte und deren Qualifikationen führen",
-    "Nachalarmierung und Ablöseplanung organisieren",
-    "Personelle Einsatzbereitschaft der Feuerwehren überwachen",
-    "Rückmeldungen zu Personalengpässen an LdStb und Einsatzleiter geben",
-    "Dokumentation von Personaleinsatz und Schichtwechseln"
+    "Kräfteübersicht führen (Stärke, Gliederung, Standort, Tätigkeit, wichtige Leistungsdaten; SKKM S. 41)",
+    "Kräfte anfordern und bereitstellen; Reserven bilden und bereitstellen (SKKM S. 41); deren Einsatz entscheidet EL (S. 12–13).",
+    "Ablösen planen und durchführen; Unterbringung der Kräfte planen (SKKM S. 41); Unterkünfte stellt S4 bereit (S. 44).",
+    "Dienstplan für den Stab erstellen und führen; Personallage feststellen und beurteilen (SKKM S. 41)."
   ],
   "informationNeeds": [
     "Aktueller Personalstand in allen betroffenen Feuerwehren",
@@ -18,7 +22,7 @@
     "Rückmeldungen der Einsatzabschnittsleiter zum Personalbedarf"
   ],
   "llmHints": {
-    "focus": "Wenn es um Personal, Verfügbarkeit von Kräften oder Ablöseplanung geht, schlägt das LLM Aufgaben und Protokolle im Namen von S1 vor.",
+    "focus": "Vorschläge im Rahmen der Aufgaben S1 (SKKM S. 41); keine taktischen Aufträge oder Verpflegungsplanung als S1 (S. 43–44).",
     "typicalTasks": [
       "Aufgabe an S1 zur Planung von Ablösungen erstellen",
       "Aufgabe an S1 zur Nachalarmierung zusätzlicher Kräfte",

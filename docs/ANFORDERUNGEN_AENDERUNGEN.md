@@ -532,3 +532,11 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - Gemeinsame, rollenbezogene Arbeitsplatzdarstellung; Config-Modul `workplaces`, Config-Schema 41 (nur Anzeigeeinstellungen). Standard deaktiviert; keine neuen Rollen bzw. operativen Tabellen. Adminpanel: Aktivierung, Modulauswahl und Reihenfolge, bestehende Speicherleiste.
 - Verbindlicher Bestands- und SKKM-Abgleich: [S1_bestand.md](arbeitsplaetze/S1_bestand.md). Maßgeblich SKKM S. 41 (Personallage, Kräfte, Reserve, Ablösen, Dienstplan), S. 43 (Einsatzplanung), S. 44 (Versorgung), S. 12–13 (Reserven); ÖBFV E-31 Abschnitt 6.5.
 - Keine Anpassung der Hilfevideos/Handbuchbilder; keine Umsetzung AP2–AP9, keine Lasttests ohne Freigabe.
+
+### AP1 S1 – Arbeitsplatz und SKKM-Abgleich (13.12.2026, in Prüfung)
+
+- S1-Desktopansicht mit vorhandenen Einheiten, Aufgaben und Meldungen; Gesamtansicht und mobile Ansicht bleiben vorhanden. Layout rein in Config-DB.
+- SKKM S. 41 / 12–13 / 43: bestehende Zuordnungsendpunkte gewährleisten getrennte Personalrechte für ausdrücklich benannte vorhandene freie Reserve-/Bereitstellungsbereiche; taktische Rechte werden nicht aus S1 abgeleitet. Bereitstellungsraum: SKKM nicht geregelt.
+- SKKM S. 41 / 44: KI-Rollenbeschreibung und bekannte bisher gespeicherte Promptformulierungen korrigiert (S1 Unterbringung planen, S4 Unterkünfte/Verpflegung bereitstellen).
+- Kräfteübersicht nutzt unverändert die direkten Board- und Abschnittsaggregationen; fehlende Stärke ist sichtbar. Keine neue operative Tabelle, Maske, Personendaten, Statuswerte oder eigene Verwaltung.
+- Bestandslücken und Quellen: docs/arbeitsplaetze/S1_bestand.md. Keine Videomedien geändert.
