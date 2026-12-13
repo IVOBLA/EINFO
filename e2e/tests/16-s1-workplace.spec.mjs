@@ -57,13 +57,13 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
         const preset=cardForm.getByLabel("Bereichsart");
         await expect(preset).toBeVisible();
         await preset.selectOption("Reserve");
-        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("Reserve");
+        await expect(cardForm.getByLabel("Bezeichnung *",{exact:true})).toHaveValue("Reserve");
         await preset.selectOption("Bereitstellungsraum");
-        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("Bereitstellungsraum");
+        await expect(cardForm.getByLabel("Bezeichnung *",{exact:true})).toHaveValue("Bereitstellungsraum");
         await preset.selectOption("");
-        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("");
+        await expect(cardForm.getByLabel("Bezeichnung *",{exact:true})).toHaveValue("");
       }else await expect(cardForm.getByLabel("Bereichsart")).toHaveCount(0);
-      await cardForm.getByLabel(kind==="incident"?"Titel":"Bezeichnung").fill(title);
+      await cardForm.getByLabel(kind==="incident"?"Titel":"Bezeichnung *",{exact:true}).fill(title);
       const created=s2.page.waitForResponse(r=>new URL(r.url()).pathname==="/api/cards"&&r.request().method()==="POST");
       await cardForm.getByRole("button",{name:"Anlegen",exact:true}).click();
       expect((await created).ok()).toBeTruthy();
