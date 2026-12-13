@@ -57,3 +57,12 @@ test("S1 darf bereitstellen, nicht taktisch zuweisen oder aus dem Einsatz abzieh
  assert.equal(calls,3);
  await assert.rejects(commands.edit({...args,id:"I",payload:{title:"Nicht erlaubt"}}),{status:403});
 });
+
+
+test("Nicht verfügbare Einheiten in einer Reserve sind getrennt erkennbar",()=>{
+ const board={columns:{neu:{items:[{id:"R",cardKind:"area",content:"Reserve",assignedVehicles:["A","B"]}]},"in-bearbeitung":{items:[]}}};
+ const overview=personnelOverview(board,[{id:"A",mannschaft:3,available:true},{id:"B",mannschaft:4,available:false}],new Set());
+ assert.equal(overview.sums.reserve.persons,7);
+ assert.equal(overview.sums.reserve.availableUnits,1);
+ assert.equal(overview.sums.reserve.availablePersons,3);
+});

@@ -17,38 +17,42 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
   const [closed,setClosed]=useState(new Set());
   const {rows,cards,sums}=overview;
+  const areaTargets=cards.filter(({card})=>personnelArea(card));
+  const hasStagingArea=areaTargets.some(({card})=>personnelArea(card)==="staging");
+  const displayedStates=Object.keys(PERSONNEL_LABELS).filter(key=>key!=="staging"||hasStagingArea);
+  const effectiveStatus=status==="staging"&&!hasStagingArea?"":status;
   const brigades=useMemo(()=>[...new Set(rows.map(r=>r.vehicle.ort))].filter(Boolean).sort(),[rows]);
   const groups=useMemo(()=>{
     const groups=new Map(),needle=query.trim().toLocaleLowerCase("de-AT");
     for(const row of rows){
       const {vehicle,card,section,state}=row;
-      if(brigade&&vehicle.ort!==brigade||status&&state!==status)continue;
+      if(brigade&&vehicle.ort!==brigade||effectiveStatus&&state!==effectiveStatus)continue;
       if(needle&&![vehicle.label,vehicle.ort,card?.content,section?.content].some(value=>String(value??"").toLocaleLowerCase("de-AT").includes(needle)))continue;
       const key=grouping==="section"?(section?.content??"Ohne Abschnitt"):grouping==="area"?(card?.content??"Ohne Zuordnung"):(vehicle.ort??"Unbekannt");
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(row);
     }
     return [...groups].sort(([a],[b])=>a.localeCompare(b,"de-AT"));
-  },[rows,query,status,grouping,brigade]);
+  },[rows,query,effectiveStatus,grouping,brigade]);
   const allBrigadeRows=useMemo(()=>{
     const map=new Map();
     for(const row of rows){const key=row.vehicle.ort;if(!map.has(key))map.set(key,[]);map.get(key).push(row);}
     return map;
   },[rows]);
-  const areaTargets=cards.filter(({card})=>personnelArea(card));
   return <div className="flex flex-col gap-2 min-h-0 flex-1 p-2">
     <div className="grid gap-1 [grid-template-columns:repeat(auto-fit,minmax(110px,1fr))] text-xs">
       <div className="rounded border bg-slate-100 p-2"><strong>Erfasste Mannschaft</strong><div className="text-xl">{overview.recorded}</div><span>Board + freie Kräfte</span></div>
-      {Object.entries(sums).map(([key,v])=><div key={key} className="rounded border bg-slate-50 p-2">
+      {displayedStates.map(key=>{const v=sums[key];return <div key={key} className="rounded border bg-slate-50 p-2">
         <strong>{PERSONNEL_LABELS[key]}</strong><div className="text-xl">{v.persons}</div><span>{v.units} Einheiten{v.unitPersons!==v.persons?" · Einheitenstärke "+v.unitPersons:""}{v.missing>0?" · "+v.missing+" Stärke fehlt":""}</span>
-      </div>)}
+        {(key==="reserve"||key==="staging")&&v.availableUnits!==v.units&&<div>Davon verfügbar: {v.availableUnits} Einheiten · {v.availablePersons} bekannte Kräfte</div>}
+      </div>;})}
       <div className="rounded border p-2"><strong>Einheiten</strong><div className="text-xl">{rows.length}</div><span>{overview.missing} ohne Stärke</span></div>
     </div>
     <p className="text-xs text-slate-600">Summen gemäss Einsatzboard; bei manuell erfasster Kartenstärke wird die bekannte Einheitenstärke gesondert angezeigt. Aktive Board-Stärke: {overview.boardPersons}. Fehlende Stärken sind nicht als bestätigt zu verstehen.</p>
     <div className="flex flex-wrap gap-2 items-center">
       <input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Kräfte suchen" placeholder="Suche Einheit / Feuerwehr / Zuordnung" className="border rounded px-2 py-1 min-w-48"/>
       <select aria-label="Feuerwehr filtern" value={brigade} onChange={e=>setBrigade(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Feuerwehren</option>{brigades.map(b=><option key={b}>{b}</option>)}</select>
-      <select aria-label="Verfügbarkeit filtern" value={status} onChange={e=>setStatus(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Zuordnungen</option>{Object.entries(PERSONNEL_LABELS).map(([id,label])=><option key={id} value={id}>{label}</option>)}</select>
+      <select aria-label="Verfügbarkeit filtern" value={effectiveStatus} onChange={e=>setStatus(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Zuordnungen</option>{displayedStates.map(id=><option key={id} value={id}>{PERSONNEL_LABELS[id]}</option>)}</select>
       <select aria-label="Kräfte gruppieren" value={grouping} onChange={e=>{setGrouping(e.target.value);setClosed(new Set());}} className="border rounded px-2 py-1">
         <option value="brigade">Nach Feuerwehr</option><option value="section">Nach Einsatzabschnitt</option><option value="area">Nach Einsatzstelle / freiem Bereich</option>
       </select>
@@ -57,7 +61,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
     </div>
     <div className="flex flex-wrap gap-2 items-start text-sm">
       {areaTargets.length?areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
-        <span className="text-xs text-gray-500">Kein vorhandener freier Bereich „Reserve“ / „Bereitstellungsraum“.</span>}
+        <span className="text-xs text-gray-500">Kein vorhandener freier Reservebereich.</span>}
     </div>
     <div className="flex-1 overflow-auto min-h-0">
       <table className="w-full text-sm text-left">

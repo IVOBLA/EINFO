@@ -74,6 +74,13 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await forces.getByRole("searchbox",{name:"Kräfte suchen"}).fill(unit);
     const row=forces.getByRole("row").filter({hasText:unit});
     await expect(row).toContainText("Frei verfügbar");
+    s1.page.once("dialog",dialog=>dialog.accept("30"));
+    await row.getByRole("checkbox",{name:"verfügbar",exact:true}).uncheck();
+    await expect(row).toContainText("Nicht verfügbar");
+    const unavailable=(await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit);
+    expect(unavailable.available).toBe(false);expect(unavailable.unavailableUntil).toBeTruthy();
+    await row.getByRole("checkbox",{name:"verfügbar",exact:true}).check();
+    await expect(row).toContainText("Frei verfügbar");
     await drag(s1.page,row.getByText(unit,{exact:true}),forces.getByRole("button",{name:area,exact:true}));
     await expect(row).toContainText("Reserve");
     const board=await (await s1.api.get("/api/board")).json();
@@ -103,6 +110,9 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(tasks).toBeVisible();
     await forces.getByRole("searchbox",{name:"Kräfte suchen"}).clear();
     await testInfo.attach("S1-1920x1080",{body:await s1.page.screenshot(),contentType:"image/png"});
+    // Equivalent CSS viewports for desktop browser zoom 125 % and 150 %.
+    await s1.page.setViewportSize({width:1536,height:864});
+    await expect(forces).toBeVisible();
     await s1.page.setViewportSize({width:1280,height:720});
     await expect(forces).toBeVisible();
     await s1.page.setViewportSize({width:390,height:844});

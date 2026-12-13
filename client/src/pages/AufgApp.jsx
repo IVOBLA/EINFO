@@ -1061,7 +1061,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
         onDragStart={onDragStart}
         onDragOver={onDragOver}
         onDragEnd={onDragEnd}
-        onDragCancel={()=>{setOverColId(null);originColRef.current=null;lastOverRef.current=null;}}
+        onDragCancel={()=>{setDraggingItem(null);setOverColId(null);dragContext.current=null;originColRef.current=null;lastOverRef.current=null;}}
       >
         <div className={embeddedRole?"kanban-grid watermark-layer flex-1 min-h-0 grid-cols-3 gap-2":"kanban-grid watermark-layer"}>
           <div className={(embeddedRole?"min-h-0 flex flex-col ":"")+(overColId === STATUS.NEW ? "drag-over" : "")}>

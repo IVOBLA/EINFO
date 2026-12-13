@@ -8,7 +8,7 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 import {spawn} from "node:child_process";
 
 const RAM_FILESYSTEMS=new Set([0x01021994,0x858458f6]);
-export async function chooseTestTempBase({platform=process.platform,temp=os.tmpdir(),checkout=fileURLToPath(new URL("../../../",import.meta.url)),statfs=fs.statfs}={}){
+export async function chooseTestTempBase({platform=process.platform,temp=os.tmpdir(),checkout=fileURLToPath(new URL("../../",import.meta.url)),statfs=fs.statfs}={}){
   if(platform!=="linux")return temp;
   for(const candidate of [temp,checkout]){
     const stat=await statfs(candidate);
@@ -20,8 +20,10 @@ export async function chooseTestTempBase({platform=process.platform,temp=os.tmpd
 async function main(){
   const base=await chooseTestTempBase();
   const root=await fs.mkdtemp(path.join(base,"ei-test-"));
-  await fs.chmod(root,0o700);
   try{
+    await fs.chmod(root,0o700);
+    // Test fixtures with standalone executables must not inherit server/package.json (type: module).
+    await fs.writeFile(path.join(root,"package.json"),'{"type":"commonjs"}\n',{flag:"wx",mode:0o600});
     const child=spawn(process.execPath,["--test","test/**/*.test.js","test/**/*.test.mjs",...process.argv.slice(2)],{
       cwd:fileURLToPath(new URL("../",import.meta.url)),
       env:{...process.env,TMPDIR:root,TMP:root,TEMP:root},

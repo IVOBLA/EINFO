@@ -1,7 +1,7 @@
 # AP1 – Bestandsinventar und SKKM-Abgleich
 
 Basis vor Änderung: main `77a419bb37eab268bf4ab1423a9691ba495b642a`, Core 29 / Config 40 / Geo 3; unabhängiger offener PR #1007 (KI-Modellbenchmark), nicht Teil von AP1.
-Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12.2006, insbesondere S. 12–13, 41, 43–44; ÖBFV Info E-31, Version 1.0, S. 11, 22 Abschnitt 6.5 (Schichtdienstfähigkeit), S. 52 Stärkeübersicht. Die hochgeladenen PDFs stimmen bytegleich mit den Quellen unter chatbot/knowledge überein. Historischer Eingabenexport EINFO2 (23.10.2025) bestätigt Rollen, DnD und bestehende Dialoge; seine JSON-Architektur ist durch den SQL-Bestand überholt.
+Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12.2006, insbesondere S. 12–13, 41, 43–44; ÖBFV Info E-31, Version 1.0, S. 11, 22 Abschnitt 6.5 (Schichtdienstfähigkeit), S. 39–40 (Beschreibung) und S. 52 (Formblatt Stärkeübersicht). Die hochgeladenen PDFs stimmen bytegleich mit den Quellen unter chatbot/knowledge überein. Historischer Eingabenexport EINFO2 (23.10.2025) bestätigt Rollen, DnD und bestehende Dialoge; seine JSON-Architektur ist durch den SQL-Bestand überholt.
 
 ## Bestand
 
@@ -23,7 +23,7 @@ Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12
 
 | SKKM-Aufgabe | ESAS-Funktion | Rechte S1 | Bewertung | Quelle |
 |---|---|---|---|---|
-| Kräfteübersichten / Personallage | Einheiten, Karten, Abschnittssummen | lesend nach Rollenrichtlinie; freie Einheiten anlegen und Verfügbarkeit ändern | teilweise; Übersicht verteilt, nullable Mannschaft wird zu 0 projiziert | SKKM S. 41; E-31 S. 52 |
+| Kräfteübersichten / Personallage | Einheiten, Karten, Abschnittssummen | lesend nach Rollenrichtlinie; freie Einheiten anlegen und Verfügbarkeit ändern | teilweise; Übersicht verteilt, nullable Mannschaft wird zu 0 projiziert | SKKM S. 41; E-31 S. 11, 39–40, 52 |
 | Kräfte anfordern/bereitstellen | Aufgaben, Meldungen, freie Einheiten, Zuordnung | Aufgaben je Rolle; keine Zuordnung ohne allgemeines Board-Edit | Abweichung: Bereitstellen eingeschränkt; Anforderung über vorhandene Meldung/Aufgabe, keine eigene Anforderungsverwaltung | SKKM S. 41 |
 | Reserven bilden/bereitstellen | vorhandene frei benannte Bereiche und Zuordnungen | keine Zuordnung ohne Board-Edit | Abweichung; keine strukturierte Reserve-Kategorie, daher keine automatische Interpretation beliebiger Bereiche | SKKM S. 41, 12–13 |
 | Ablösen | Aufgaben und befristete Nichtverfügbarkeit | vorhandene Aufgabenrechte, Verfügbarkeit | teilweise; keine eigene Ablöseplanung | SKKM S. 41; E-31 S. 22, Abs. 6.5 |
@@ -46,7 +46,7 @@ Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12
 
 | SKKM-Aufgabe | Vorhandene ESAS-Funktion | Rechte S1 nach Änderung | Ergebnis | Quelle |
 |---|---|---|---|---|
-| Kräfteübersichten, Personallage | Kräftepanel, Karten-/Abschnittsstärken | lesen; mit Personalrecht bestehende Kartenstärke und freie Einheiten bearbeiten | implementiert; fehlende Stärken separat | SKKM S. 41, E-31 S. 52 |
+| Kräfteübersichten, Personallage | Kräftepanel, Karten-/Abschnittsstärken | lesen; mit Personalrecht bestehende Kartenstärke und freie Einheiten bearbeiten | implementiert; fehlende Stärken separat | SKKM S. 41, E-31 S. 11, 39–40, 52 |
 | Anfordern und Bereitstellen | Aufgaben, Meldungen, Einheit anlegen, bestehende freie Bereiche | Personalrecht für Bereitstellung, sonst Rollenrecht | implementiert; keine eigene Anforderungsverwaltung | SKKM S. 41 |
 | Reserve bilden und bereitstellen | vorhandene ausdrücklich benannte Reserve-Bereiche; Summe, DnD | Personalrecht erlaubt nur freie/Reserve-/Bereitstellungskräfte; Einsatz durch taktisches Recht | implementiert; keine neue Kategorie | SKKM S. 41, 12–13 |
 | Ablösen | Aufgaben und befristete Verfügbarkeit | vorhandenes Personal-/Aufgabenrecht | Bestandslücke eigene Ablöseplanung | SKKM S. 41; E-31 S. 22 |

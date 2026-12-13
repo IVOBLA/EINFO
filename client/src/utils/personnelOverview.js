@@ -18,9 +18,10 @@ export function personnelOverview(board,vehicles,cloneIds,groupAvailability=new 
     const section=card&&(card.cardKind==="section"||(card.cardKind==null&&card.isArea))?card:byId.get(String(card?.areaCardId))??null;
     return {vehicle,card,section,available,groupAvailable,state};
   });
-  const sums=Object.fromEntries(Object.keys(PERSONNEL_LABELS).map(key=>[key,{units:0,persons:0,unitPersons:0,missing:0}]));
+  const sums=Object.fromEntries(Object.keys(PERSONNEL_LABELS).map(key=>[key,{units:0,persons:0,unitPersons:0,missing:0,availableUnits:0,availablePersons:0}]));
   for(const row of rows){
     const sum=sums[row.state];sum.units++;
+    if(row.available){sum.availableUnits++;if(Number.isFinite(row.vehicle.mannschaft))sum.availablePersons+=row.vehicle.mannschaft;}
     if(Number.isFinite(row.vehicle.mannschaft))sum.unitPersons+=row.vehicle.mannschaft;
     else sum.missing++;
   }
