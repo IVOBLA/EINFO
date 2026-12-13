@@ -77,10 +77,13 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     s1.page.once("dialog",dialog=>dialog.accept("30"));
     await row.getByRole("checkbox",{name:"verfügbar",exact:true}).uncheck();
     await expect(row).toContainText("Nicht verfügbar");
-    const unavailable=(await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit);
-    expect(unavailable.available).toBe(false);expect(unavailable.unavailableUntil).toBeTruthy();
+    await expect.poll(async()=>{
+      const v=(await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit);
+      return v?.available===false&&Boolean(v.unavailableUntil);
+    }).toBe(true);
     await row.getByRole("checkbox",{name:"verfügbar",exact:true}).check();
     await expect(row).toContainText("Frei verfügbar");
+    await expect.poll(async()=> (await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit)?.available).toBe(true);
     await drag(s1.page,row.getByText(unit,{exact:true}),forces.getByRole("button",{name:area,exact:true}));
     await expect(row).toContainText("Reserve");
     const board=await (await s1.api.get("/api/board")).json();
@@ -91,7 +94,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(row.getByRole("button",{name:area,exact:true})).toBeVisible();
     const afterOutside=await (await s1.api.get("/api/board")).json();
     expect(Object.values(afterOutside.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles).toEqual(reserve.assignedVehicles);
-    await row.getByRole("button",{name:"Einheit entfernen"}).click();
+    await row.getByRole("button",{name:"Einheit entfernen",exact:true}).click();
     await expect(row).toContainText("Frei verfügbar");
     await tasks.getByRole("button",{name:"+ Neu",exact:true}).click();
     const taskForm=s1.page.locator("form").filter({has:s1.page.getByRole("button",{name:"Anlegen",exact:true})});
