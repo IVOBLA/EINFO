@@ -60,7 +60,8 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
       await expect(cardForm).toBeHidden();
     }
     await s1.page.goto("/");
-    await s1.page.getByRole("link",{name:"S1 – Personal",exact:true}).click();
+    await expect(s1.page.getByRole("navigation",{name:"Arbeitsansicht"})).toHaveCount(0);
+    await expect(s1.page).toHaveURL(/#\/arbeitsplatz\/S1$/);
     const forces=s1.page.getByRole("region",{name:"Kräfteverwaltung"});
     const tasks=s1.page.getByRole("region",{name:"S1-Aufgaben"});
     await expect(forces).toBeVisible();
@@ -99,7 +100,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const reserve=Object.values(board.columns).flatMap(c=>c.items).find(c=>c.content===area);
     expect(reserve.assignedVehicles).toHaveLength(1);
     // Drop outside genuine reserve targets: must not choose the nearest area.
-    await drag(s1.page,row.getByText(unit,{exact:true}),s1.page.getByRole("link",{name:"Gesamtansicht"}));
+    await drag(s1.page,row.getByText(unit,{exact:true}),s1.page.getByRole("button",{name:"Zur Einsatzübersicht"}));
     await expect(row.getByRole("button",{name:area,exact:true})).toBeVisible();
     const afterOutside=await (await s1.api.get("/api/board")).json();
     expect(Object.values(afterOutside.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles).toEqual(reserve.assignedVehicles);
@@ -215,15 +216,19 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await s1.page.setViewportSize({width:390,height:844});
     await expect(forces).toBeHidden();
     await s1.page.setViewportSize({width:1920,height:1080});
-    await s1.page.getByRole("link",{name:"Gesamtansicht"}).click();
+    await s1.page.getByRole("button",{name:"Zur Einsatzübersicht"}).click();
     await expect(forces).toBeHidden();
+    await s1.page.reload();
+    await expect(s1.page).toHaveURL(/#\/gesamt$/);
+    await s1.page.getByRole("link",{name:"Zum Arbeitsplatz S1 – Personal"}).click();
+    await expect(forces).toBeVisible();
     await viewer.page.goto("/#/arbeitsplatz/S1");
     await expect(viewer.page.getByRole("region",{name:"Kräfteverwaltung"})).toHaveCount(0);
     expect((await (await viewer.api.get("/api/workplaces")).json()).workplaces).toEqual([]);
     await configure(admin,false);
     await s1.page.goto("/#/arbeitsplatz/S1");
     await s1.page.reload();
-    await expect(s1.page.getByRole("link",{name:"S1 – Personal",exact:true})).toHaveCount(0);
+    await expect(s1.page.getByRole("link",{name:"Zum Arbeitsplatz S1 – Personal",exact:true})).toHaveCount(0);
     await expect(forces).toHaveCount(0);
   }finally{
     await configure(admin,false).catch(()=>{});

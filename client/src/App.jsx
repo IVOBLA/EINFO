@@ -2709,10 +2709,7 @@ if (route.startsWith("/protokoll")) {
         )}
 
         <div className="toolbar flex flex-wrap items-center gap-2.5 justify-end w-full md:w-auto">
-          {desktop&&workplaces.length>0&&<nav aria-label="Arbeitsansicht" className="flex flex-wrap gap-1">
-            <a className="header-btn" href="#/gesamt" aria-current={!workplace?"page":undefined}>Gesamtansicht</a>
-            {workplaces.map(w=><a key={w.id} className="header-btn" href={"#/arbeitsplatz/"+w.id} aria-current={workplace?.id===w.id?"page":undefined}>{w.label}</a>)}
-          </nav>}
+
           {personnelWorkspace&&<span className="text-xs">{operationalStatusError||!operationalStatus?"Stabsstatus nicht verfügbar":operationalStatus.active?"Stab aktiv":"Stab inaktiv"}</span>}
           <button
             type="button"
