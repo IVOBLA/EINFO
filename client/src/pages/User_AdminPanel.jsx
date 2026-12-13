@@ -567,7 +567,7 @@ export default function User_AdminPanel() {
   // Nur eindeutig aus der SKKM ableitbare fachliche Standards; sonst bestehende Rechte beibehalten.
   const skkmRights = id => ({personal:[id.toUpperCase()==="S1"?"edit":"none","41"],...(id.toUpperCase()==="S3"?{
     einsatzboard:["edit","43"],aufgabenboard:["edit","43"],protokoll:["edit","43"],protokolle:["edit","43"]
-  }:{})});
+  }:id.toUpperCase()==="S2"?{einsatzboard:["edit","42"],aufgabenboard:["edit","42"],protokoll:["edit","42"]}:{})});
   const resetSkkmRights = rid => setRoles(prev=>prev.map(raw=>{
     const obj=toRoleObj(raw);
     if(obj.id!==rid||obj.passiveDisplay)return raw;
