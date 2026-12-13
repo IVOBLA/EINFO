@@ -193,7 +193,7 @@ Bedienelemente:
 
 **Voraussetzungen:** Rollen sind angelegt. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Je Zelle die Stufe wählen. „Anzeige“ nur für Rollen mit ausschließlich Leserechten setzen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+**Einrichtung:** Je Zelle die Stufe wählen. „Anzeige“ nur bei eigenen Rollen ohne Schreibrechte aktivieren. Stabsrollen und Admin sind dafür gesperrt. Bei aktiver Anzeige ist edit deaktiviert; zuerst Anzeige abwählen, wenn Schreibrechte benötigt werden. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
 **Auswirkungen:** Geänderte Rechte gelten beim nächsten Laden der Benutzerrechte (spätestens nach Neuanmeldung). Fehlende Rechte blenden Menüpunkte aus bzw. sperren Schaltflächen.
 
@@ -201,7 +201,7 @@ Bedienelemente:
 
 **Empfehlungen:** Nach dem Minimalprinzip vergeben: Stabsstellen edit nur für ihre Arbeitsbereiche; Meldestelle edit im Protokoll; Anzeige-Rollen nur view.
 
-**Fehlerbehebung:** Benutzer sieht eine Funktion nicht: Stufe der Rolle prüfen und Benutzer neu anmelden lassen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+**Fehlerbehebung:** Benutzer sieht eine Funktion nicht: Stufe der Rolle prüfen und Benutzer neu anmelden lassen. Die Rollenverwaltung zeigt bei abgelehnten Änderungen die konkrete Validierungsursache; der Entwurf bleibt erhalten. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
 
 **Sicherheit:** Die Fachrechte des Admin sind einstellbar, der Zugang zum Adminpanel bleibt immer erhalten. Anzeige-Rollen werden nicht automatisch abgemeldet.
 
@@ -209,8 +209,8 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
-| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. „personal“ gilt nur für S1 mit Einsatzboard-Zugriff: edit erlaubt Kräfteverwaltung, Kartenstärke und bestehende Reserve-/Bereitstellungszuordnungen (SKKM S. 41, 12–13); view/none sperren diese Schreibvorgänge, sofern kein allgemeines Einsatzboard-Schreibrecht besteht. Ohne explizite Einstellung gilt das bisherige S1-Personalrecht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
-| Anzeige-Bildschirm | Kennzeichnet eine reine Anzeige-Rolle (z. B. Lagebildschirm). Benutzer dieser Rolle werden nicht nach Inaktivität abgemeldet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Nur für eigene Anzeige-Rollen mit reinen Leserechten verwenden, nicht für Stabsrollen; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; **Achtung:** Ein Anzeige-Bildschirm bleibt dauerhaft angemeldet – nur an gesicherten Plätzen einsetzen |
+| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. „personal“ gilt nur für S1 mit Einsatzboard-Zugriff: edit erlaubt Kräfteverwaltung, Kartenstärke und bestehende Reserve-/Bereitstellungszuordnungen (SKKM S. 41, 12–13); view/none sperren diese Schreibvorgänge, sofern kein allgemeines Einsatzboard-Schreibrecht besteht. Ohne explizite Einstellung gilt das bisherige S1-Personalrecht. Bei aktivierter Anzeige-Rolle ist edit nicht auswählbar. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Anzeige-Bildschirm | Kennzeichnet eine reine Anzeige-Rolle (z. B. Lagebildschirm). Benutzer dieser Rolle werden nicht nach Inaktivität abgemeldet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Nur für eigene Anzeige-Rollen mit reinen Leserechten verwenden, nicht für Stabsrollen; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; außerdem ist das Aktivieren bei Stabsrollen, Admin oder vorhandenen Schreibrechten gesperrt. Zum Ändern auf edit zuerst Anzeige deaktivieren; **Achtung:** Ein Anzeige-Bildschirm bleibt dauerhaft angemeldet – nur an gesicherten Plätzen einsetzen |
 
 ### Sitzungseinstellungen
 

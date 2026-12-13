@@ -542,3 +542,10 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - Bestandslücken und Quellen: docs/arbeitsplaetze/S1_bestand.md. Keine Videomedien geändert.
 
 - Erweiterter Auftrag: lokale Sicherungs-/Restore-Testfehler durch festplattenbasierten privaten Tempordner korrigiert, ohne Schutzregeln der produktiven Sicherung zu ändern. Echter GPG-Test bleibt in CI aktiv. Fullsetup: begrenzte HTTPS-Bereitschaftswiederholung nach nginx-Reload, keine Deaktivierung von TLS-Prüfungen oder HTTP-Fallback.
+
+
+## 13.12.2026 – Rollenverwaltung: Anzeige-Rollen und verständliche Speicherfehler
+
+* Fehlerbild: PUT /api/user/roles liefert HTTP 400, wenn eine Stabsrolle (z. B. S2) oder eine Rolle mit edit als Anzeige-Rolle markiert wird. Die Servervalidierung bleibt unverändert.
+* Adminpanel verwendet dieselbe Rollenrichtlinie: Aktivieren von Anzeige ist für diese Rollen gesperrt; bei aktiver Anzeige kann edit nicht gewählt werden. Eigene Rollen mit view/none bleiben zulässig. Keine automatischen Änderungen an Rechten oder Rollen.
+* Bei abgelehnter Speicherung erscheint die konkrete serverseitige Validierungsursache statt roles_write_failed; Entwurf bleibt zur Korrektur erhalten.

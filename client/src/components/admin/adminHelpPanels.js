@@ -79,11 +79,11 @@ const P = {
     zweck: "Legt je Rolle und Anwendung fest, ob Benutzer nichts sehen (none), nur lesen (view) oder bearbeiten (edit) dürfen.",
     funktion: "Die Tabelle enthält eine Spalte je Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach, Dateiablage, Kontakte …) und die Spalte „Anzeige“. Die Server-Routen prüfen diese Stufen bei jedem Zugriff. „protokolle“ steuert den Zugriff auf ETB/Geschäftsbuch-Journale und deren Downloads.",
     voraussetzungen: "Rollen sind angelegt. " + ADMIN_ONLY,
-    einrichtung: "Je Zelle die Stufe wählen. „Anzeige“ nur für Rollen mit ausschließlich Leserechten setzen. " + SAVE_FLOW,
+    einrichtung: "Je Zelle die Stufe wählen. „Anzeige“ nur bei eigenen Rollen ohne Schreibrechte aktivieren. Stabsrollen und Admin sind dafür gesperrt. Bei aktiver Anzeige ist edit deaktiviert; zuerst Anzeige abwählen, wenn Schreibrechte benötigt werden. " + SAVE_FLOW,
     auswirkungen: "Geänderte Rechte gelten beim nächsten Laden der Benutzerrechte (spätestens nach Neuanmeldung). Fehlende Rechte blenden Menüpunkte aus bzw. sperren Schaltflächen.",
     betrieb: STAB_INDEPENDENT,
     empfehlungen: "Nach dem Minimalprinzip vergeben: Stabsstellen edit nur für ihre Arbeitsbereiche; Meldestelle edit im Protokoll; Anzeige-Rollen nur view.",
-    fehler: "Benutzer sieht eine Funktion nicht: Stufe der Rolle prüfen und Benutzer neu anmelden lassen. " + SAVE_ERR,
+    fehler: "Benutzer sieht eine Funktion nicht: Stufe der Rolle prüfen und Benutzer neu anmelden lassen. Die Rollenverwaltung zeigt bei abgelehnten Änderungen die konkrete Validierungsursache; der Entwurf bleibt erhalten. " + SAVE_ERR,
     sicherheit: "Die Fachrechte des Admin sind einstellbar, der Zugang zum Adminpanel bleibt immer erhalten. Anzeige-Rollen werden nicht automatisch abgemeldet.",
   },
   "session-policy": {
