@@ -16,11 +16,11 @@ export default function WorkplaceLayout({modules,panels,requiredModule}){
       {active.map(id=>{
         const panel=panels[id],main=id===requiredModule,max=maximized===id,visible=shown.includes(id)&&(!maximized||max);
         return <section key={id} aria-label={panel.title} hidden={!visible} className={visible?"flex flex-col min-w-0 min-h-0 overflow-hidden bg-white rounded-xl shadow border":""}
-          style={{gridColumn:max||main||panel.wide?"1 / -1":undefined,height:max?"100%":main?"max(100cqh, "+(sizes[id]??panel.height??350)+"px)":sizes[id]??panel.height??350}}>
+          style={{gridColumn:max||main||panel.wide?"1 / -1":undefined,height:max?"100%":main?"calc(max(100cqh, "+(panel.height??350)+"px) + "+(sizes[id]??0)+"px)":sizes[id]??panel.height??350}}>
           <div className="flex items-center flex-wrap gap-2 p-2 border-b shrink-0 rounded-t-xl bg-slate-100 text-slate-900">
             <h2 className="font-semibold flex-1">{panel.title}</h2>
-            {!max&&<button type="button" className="header-btn" onClick={()=>setSizes(old=>({...old,[id]:Math.max(panel.minHeight??300,(old[id]??panel.height??350)-100)}))} aria-label={panel.title+" verkleinern"}>−</button>}
-            {!max&&<button type="button" className="header-btn" onClick={()=>setSizes(old=>({...old,[id]:Math.min(1200,(old[id]??panel.height??350)+100)}))} aria-label={panel.title+" vergrößern"}>+</button>}
+            {!max&&<button type="button" className="header-btn" onClick={()=>setSizes(old=>({...old,[id]:main?Math.max(0,(old[id]??0)-100):Math.max(panel.minHeight??300,(old[id]??panel.height??350)-100)}))} aria-label={panel.title+" verkleinern"}>−</button>}
+            {!max&&<button type="button" className="header-btn" onClick={()=>setSizes(old=>({...old,[id]:main?Math.min(1200,(old[id]??0)+100):Math.min(1200,(old[id]??panel.height??350)+100)}))} aria-label={panel.title+" vergrößern"}>+</button>}
             <button type="button" className="header-btn" onClick={()=>setMaximized(max?null:id)}>{max?"Wiederherstellen":"Maximieren"}</button>
             <button type="button" className="header-btn" onClick={()=>{setHidden(old=>[...old,id]);if(max)setMaximized(null);}}>Ausblenden</button>
           </div>
