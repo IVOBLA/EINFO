@@ -38,7 +38,7 @@ praktischer Auswirkung.
 ### Drei Kachelarten
 
 * *Neu:* Beim Anlegen (**+**) wählen Sie die **Kachelart**: **Einsatz**, **Abschnitt** oder **Freier Bereich**.
-  Freie Bereiche (z. B. Bereitstellungsraum) haben eine frei wählbare Bezeichnung, Farbe, Standort und Notiz und
+  Freie Bereiche (z. B. Bereitstellungsraum) haben eine frei wählbare Bezeichnung, Farbe, Standort und Notiz. Beim Anlegen kann die Bereichsart aus zwölf gängigen Vorschlägen (u. a. Bereitstellungsraum, Reserve, Sammelplatz) gewählt oder eine eigene Bezeichnung eingegeben werden; die Bezeichnung bleibt editierbar. Freie Bereiche
   können einem Abschnitt zugeordnet werden.
 * Freie Bereiche werden in Statusseite, Lagekarte und A4-Ausdruck gekennzeichnet und im Spaltenkopf eigens
   gezählt.
