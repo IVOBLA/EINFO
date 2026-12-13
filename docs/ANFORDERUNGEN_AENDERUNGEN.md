@@ -556,3 +556,6 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - SKKM S. 43: Einsatztagebuch bei S3 statt S2 in KI-Rollenbeschreibung; S3 plant auf Grundlage des EL-Entschlusses.
 - SKKM S. 41: Personalrecht standardmäßig S1, explizite Erweiterung auf weitere nicht-passive Rollen möglich; keine Ausweitung taktischer Rechte.
 - Abnahme und Dokumentationsbuild noch offen.
+
+### 13.12.2026 – AP1/AP3 Korrektur (in Prüfung)
+Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfiguration unter Darstellung. Hauptmodule S1/S3 und Nebenmodule im eigenen Raster. Feuerwehrzentrierte Auswahl, SKKM-S2-Standardanzeige und Einsatzdauer aus vorhandener Zuordnungshistorie; vollständige GUI-/SQL-Abnahme ausständig.

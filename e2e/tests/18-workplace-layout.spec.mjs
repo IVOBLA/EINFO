@@ -1,0 +1,64 @@
+import {test,expect} from "@playwright/test";
+import {user} from "../support/credentials.mjs";
+import {BASE_URL,IGNORE_HTTPS} from "../support/helpers.mjs";
+async function login(browser,key){
+ const context=await browser.newContext({baseURL:BASE_URL,ignoreHTTPSErrors:IGNORE_HTTPS,viewport:{width:1920,height:1080}});
+ const page=await context.newPage(),u=user(key);
+ await page.goto("/user-login");
+ await page.locator('input[autocomplete="username"]').fill(u.username);
+ await page.locator('input[autocomplete="current-password"]').fill(u.password);
+ await page.getByRole("button",{name:"Login",exact:true}).click();
+ await expect(page).not.toHaveURL(/user-login/);
+ return {context,page};
+}
+async function nonOverlapping(page){
+ const boxes=await page.locator("section[aria-label]:visible").evaluateAll(nodes=>nodes.map(el=>{
+   const r=el.getBoundingClientRect();return {name:el.getAttribute("aria-label"),x:r.x,y:r.y,w:r.width,h:r.height};
+ }));
+ expect(boxes.length).toBeGreaterThan(1);
+ for(let i=0;i<boxes.length;i++)for(let j=i+1;j<boxes.length;j++){
+   const a=boxes[i],b=boxes[j];
+   expect(Math.min(a.x+a.w,b.x+b.w)-Math.max(a.x,b.x)>1&&Math.min(a.y+a.h,b.y+b.h)-Math.max(a.y,b.y)>1,a.name+" / "+b.name).toBe(false);
+ }
+ return boxes;
+}
+test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewportgrössen @prio1",async({browser},info)=>{
+ test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
+ test.setTimeout(180000);
+ const admin=await login(browser,"ADMIN");
+ try{
+  await admin.page.goto("/user-admin");
+  await admin.page.getByRole("button",{name:"Darstellung"}).click();
+  await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+  for(const name of ["S1 – Personal","S3 – Einsatz"]){
+   const checkbox=admin.page.getByRole("group",{name,exact:true}).getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});
+   if(!await checkbox.isChecked()){
+    await checkbox.check();
+    const saved=admin.page.waitForResponse(r=>r.url().includes("/api/admin/workplaces")&&r.request().method()==="PUT");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    expect((await saved).ok()).toBe(true);
+   }
+  }
+  for(const role of ["S1","S3"]){
+   const session=await login(browser,role);
+   try{
+    await session.page.goto("/#/arbeitsplatz/"+role);
+    const main=session.page.getByRole("region",{name:role==="S1"?"Kräfteverwaltung":"Einsatzboard",exact:true});
+    await expect(main).toBeVisible();
+    for(const [w,h] of [[1440,900],[1920,1080]])for(const zoom of [1,.9]){
+     await session.page.setViewportSize({width:Math.round(w/zoom),height:Math.round(h/zoom)});
+     const boxes=await nonOverlapping(session.page);
+     await info.attach(role+"-"+w+"-"+zoom+"-boxes",{body:JSON.stringify(boxes),contentType:"application/json"});
+     const panels=session.page.locator("section[aria-label]:visible");
+     for(const panel of await panels.all()){
+      const plus=panel.getByRole("button",{name:/vergrößern$/});if(await plus.count()){await plus.click();await nonOverlapping(session.page);}
+     }
+     await main.getByRole("button",{name:"Maximieren",exact:true}).click();
+     await expect(panels).toHaveCount(1);
+     await main.getByRole("button",{name:"Wiederherstellen",exact:true}).click();
+     await info.attach(role+"-"+w+"-"+zoom,{body:await session.page.screenshot(),contentType:"image/png"});
+    }
+   }finally{await session.context.close();}
+  }
+ }finally{await admin.context.close();}
+});

@@ -10,3 +10,5 @@ Im Adminpanel unter Darstellung → Arbeitsansichten kann die Arbeitsansicht S3 
 ## Fachlicher Bezug
 S3 fasst die Sachgebietsbeiträge zur Gesamtlage zusammen, plant die Durchführung auf Grundlage des EL-Entschlusses, arbeitet Aufträge aus und dokumentiert den Einsatzablauf im Einsatztagebuch (SKKM S. 43). Die Vertretung des LtStb erfolgt im Rahmen der bestehenden Rechte (SKKM S. 39, 43).
 Bei Stabsende bleiben die bestehenden Betriebssperren wirksam. Die Arbeitsansicht erweitert keine Rechte.
+
+Für Feuerwehren bietet die Arbeitsansicht eine Auswahl „Zuweisen an …“ ergänzend zu Drag-and-drop. Das Einsatztagebuch enthält eine Kurzansicht der vorhandenen Einträge und öffnet weiterhin den bisherigen ETB-Dialog.
