@@ -4,10 +4,10 @@ import {clampSplit,defaultLayout,reconcileLayout,layoutCells} from "../../../ser
 export const VisibleWorkplacePanels=createContext(null);
 
 // Stable section keys preserve mounted modules, dialogs and operational DnD.
-export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,preferredModule}){
+export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,preferredModule,configuring,onCloseConfiguration}){
   const defaults=defaultLayout(modules.filter(id=>panels[id]),preferredModule,panels);
   const [layout,setLayout]=useState(()=>reconcileLayout(savedLayout,defaults));
-  const [configuring,setConfiguring]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const [hidden,setHidden]=useState([]),[maximizedId,setMaximized]=useState(null),[sizes,setSizes]=useState({});
   const gridRef=useRef(null),dragId=useRef(null);
   const [splitWidth,setSplitWidth]=useState(0);
@@ -30,19 +30,22 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
     try{
       const response=await fetch("/api/workplaces/"+encodeURIComponent(workplaceId)+"/layout",{method:"PUT",credentials:"include",headers:{"Content-Type":"application/json"},body:JSON.stringify({layout:next})});
       if(!response.ok)throw Error("Layout konnte nicht gespeichert werden");
-      setLayout(next??defaults);setConfiguring(false);
+      setLayout(next??defaults);onCloseConfiguration();
     }catch(e){setError(e.message||"Layout konnte nicht gespeichert werden");}finally{setBusy(false);}
   }
   const moveSplit=e=>{const grid=gridRef.current;if(!grid)return;const rect=grid.getBoundingClientRect();const width=grid.clientWidth-parseFloat(getComputedStyle(grid).paddingRight)-8;if(width>0)setLayout({...current,split:clampSplit((e.clientX-rect.left)/width*100)});};
   return <VisibleWorkplacePanels.Provider value={visiblePanels}><div className="flex flex-col flex-1 min-h-0 gap-2">
-    <div className="flex gap-2 items-center flex-wrap">
-      <button type="button" className="header-btn" disabled={busy} onClick={()=>setConfiguring(x=>!x)}>{configuring?"Konfiguration schließen":"Arbeitsansicht konfigurieren"}</button>
-      <button type="button" className="header-btn" disabled={busy} onClick={()=>save()}>Layout speichern</button>
-      {configuring&&<button type="button" className="header-btn" disabled={busy} onClick={()=>save(null)}>Standardlayout wiederherstellen</button>}
-      {error&&<span role="alert" className="text-red-700">{error}</span>}
+    {active.some(id=>hidden.includes(id))&&<div className="flex gap-2 items-center flex-wrap">
       {active.filter(id=>hidden.includes(id)).map(id=><button key={id} type="button" className="header-btn" onClick={()=>setHidden(old=>old.filter(x=>x!==id))}>{panels[id].title} einblenden</button>)}
-    </div>
-    {configuring&&<div className="flex flex-wrap gap-2 shrink-0" aria-label="Panelanordnung">
+    </div>}
+    {configuring&&<div className="flex flex-col gap-2 shrink-0" aria-label="Panelanordnung">
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="button" className="header-btn" disabled={busy} onClick={onCloseConfiguration}>Konfiguration schließen</button>
+        <button type="button" className="header-btn" disabled={busy} onClick={()=>save()}>Layout speichern</button>
+        <button type="button" className="header-btn" disabled={busy} onClick={()=>save(null)}>Standardlayout wiederherstellen</button>
+        {error&&<span role="alert" className="text-red-700">{error}</span>}
+      </div>
+      <div className="flex flex-wrap gap-2">
       {items.map(({id,position},index)=><div key={id} className="flex items-center gap-1 border rounded p-1 bg-white"
         draggable={!busy} onDragStart={e=>{dragId.current=id;e.dataTransfer.setData("text/plain",id);e.dataTransfer.effectAllowed="move";}}
         onDragEnd={()=>{dragId.current=null;}} onDragOver={e=>{if(dragId.current)e.preventDefault();}} onDrop={e=>{if(dragId.current){e.preventDefault();move(dragId.current,id);dragId.current=null;}}}>
@@ -53,6 +56,7 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
         <button type="button" className="header-btn" aria-label={panels[id].title+" nach vorne"} disabled={busy||index===0} onClick={()=>move(id,items[index-1].id)}>↑</button>
         <button type="button" className="header-btn" aria-label={panels[id].title+" nach hinten"} disabled={busy||index===items.length-1} onClick={()=>move(id,items[index+1].id)}>↓</button>
       </div>)}
+      </div>
     </div>}
     <div className="relative flex-1 min-h-0">
     <div ref={gridRef} className="grid gap-2 h-full min-h-0 overflow-y-auto watermark-layer pr-[var(--fab-safe-margin)]" style={{gridTemplateColumns:`minmax(0,${split}fr) minmax(0,${100-split}fr)`,gridAutoRows:maximized?"minmax(0,1fr)":"auto",alignContent:maximized?"stretch":"start",containerType:"size"}}>

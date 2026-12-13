@@ -30,3 +30,12 @@ export async function hasPersonnelViewPermission(user,getRoles=configRoles.get){
   const raw=await getRoles(),roles=Array.isArray(raw)?raw:raw?.roles;
   return Array.isArray(roles)&&roles.some(role=>ids.has(idOf(role))&&["einsatzboard","personal"].some(app=>["view","edit"].includes(roleApps(role)[app])));
 }
+
+// Independent, explicit contact-only permission. Passive display roles never write.
+export async function hasTileContactEditPermission(user,getRoles=configRoles.get){
+  const ids=new Set([user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf).filter(Boolean));
+  if(!ids.size)return false;
+  const raw=await getRoles(),roles=Array.isArray(raw)?raw:raw?.roles;
+  if(!Array.isArray(roles))throw new Error("Ungültige Rollenrichtlinie");
+  return roles.some(role=>ids.has(idOf(role))&&!role.passiveDisplay&&roleApps(role).kachelkontakt==="edit");
+}

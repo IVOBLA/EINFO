@@ -79,3 +79,12 @@ test("Persönliche Layouts: getrennt je Benutzer und Rolle, Admin-Speicherung er
  await store.saveLayout(a,"S1",null);
  assert.equal((await store.snapshot(a)).workplaces[0].layout,undefined);
 });
+
+test("S6 is opt-in and modules are separately permission-filtered",async()=>{
+ const roles=[{id:"S6",apps:{einsatzboard:"view",aufgabenboard:"edit",protokoll:"edit",protokolle:"none",kachelkontakt:"edit"}}];
+ const config={roles:{S6:{enabled:true,modules:["messages","tasks","board","etb"]}}};
+ assert.deepEqual(availableWorkplaces(config,roles,{role:"S6"}),[{id:"S6",label:"S6 – Kommunikation",modules:["messages","tasks","board"]}]);
+ assert.deepEqual(availableWorkplaces({roles:{}},roles,{role:"S6"}),[]);
+ const store=createWorkplaceStore({store:{get:async()=>({roles:{}})},getRoles:async()=>roles});
+ assert.deepEqual((await store.admin()).definitions[0].modules,["messages","tasks","board"]);
+});

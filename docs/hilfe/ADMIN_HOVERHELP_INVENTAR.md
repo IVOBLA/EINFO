@@ -7,7 +7,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 |---|---|
 | Bedienelemente im Adminpanel | 540 |
 | davon mit Hoverhelp | 540 (100 %) |
-| Hilfetexte (Controls) | 547 |
+| Hilfetexte (Controls) | 548 |
 | Panels mit ausführlicher Hilfe | 66 |
 
 ## Panels
@@ -18,7 +18,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
 | `roles` | Rollen | 3 |
-| `rights` | Rechte pro Rolle | 3 |
+| `rights` | Rechte pro Rolle | 4 |
 | `session-policy` | Sitzungseinstellungen | 2 |
 | `users` | Benutzer | 10 |
 | `import` | Import-Einstellungen | 4 |
@@ -103,7 +103,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | pages/User_AdminPanel.jsx | button:button | `roles.remove` |
 | pages/User_AdminPanel.jsx | input | `roles.newName` |
 | pages/User_AdminPanel.jsx | button:button | `roles.add` |
-| pages/User_AdminPanel.jsx | select | `rights.level` |
+| pages/User_AdminPanel.jsx | select | dynamisch: `app==="kachelkontakt"?"rights.tileContact":"rights.level"` |
 | pages/User_AdminPanel.jsx | input:checkbox | `rights.passive` |
 | pages/User_AdminPanel.jsx | button:button | `rights.resetSkkm` |
 | pages/User_AdminPanel.jsx | input | `users.newUsername` |

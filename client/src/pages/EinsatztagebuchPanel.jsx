@@ -32,7 +32,7 @@ function RowToggle({expanded,onToggle,detailId,label,children}){
     <span className="truncate">{children}</span>
   </button>;
 }
-function Proposal({candidate,onDecision,busy,canEdit,selected,onSelect}){
+function Proposal({candidate,onDecision,busy,canEdit,selected,onSelect,rejectLabel="Nicht relevant"}){
   const informationId=useId();
   const event=candidate.payload;
   const [information,setInformation]=useState(event.information),[notes,setNotes]=useState("");
@@ -49,7 +49,7 @@ function Proposal({candidate,onDecision,busy,canEdit,selected,onSelect}){
       {canEdit&&<td className="px-2 py-0.5 whitespace-nowrap" onClick={e=>e.stopPropagation()}>
         <div className="flex items-center gap-1">
           <button type="button" className={compactButton+" border-blue-700 bg-blue-700 text-white"} disabled={busy||!information.trim()} onClick={()=>onDecision(candidate,"accept",information,notes)}>Übernehmen</button>
-          <button type="button" className={compactButton+" border-slate-300 bg-white text-slate-700"} disabled={busy} onClick={()=>onDecision(candidate,"reject",information,notes.trim()||"Nicht relevant")}>Nicht relevant</button>
+          <button type="button" className={compactButton+" border-slate-300 bg-white text-slate-700"} disabled={busy} onClick={()=>onDecision(candidate,"reject",information,notes.trim()||"Nicht relevant")}>{rejectLabel}</button>
         </div>
       </td>}
     </tr>
@@ -255,7 +255,8 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
   const regionalRequest=useRef(null);
   const [form,setForm]=useState(()=>createForm()),[id,setId]=useState(requestId);
   const [newFiles,setNewFiles]=useState([]),[pendingUpload,setPendingUpload]=useState(null);
-  const [proposalsOpen,setProposalsOpen]=useState(false),[entriesOpen,setEntriesOpen]=useState(false);
+  const [proposalsOpen,setProposalsOpen]=useState(embedded),[entriesOpen,setEntriesOpen]=useState(false);
+  const proposalsTitleId=useId(),proposalsContentId=useId();
   const refresh=async()=>{
     // Synchronize the source events first; automatic ETB entries produced
     // by that request must already be visible in the subsequent table load.
@@ -367,12 +368,48 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     }catch(e){setError(e.message);}finally{setBusy(false);}
   };
   const close=()=>{if(!busy){dialogRef.current?.close();onClose?.();}};
-  if(embedded)return <div className="p-2 space-y-2">
-    <button className="header-btn" onClick={onOpen}>ETB öffnen</button>
-    {data?.canEdit&&<button className="header-btn" onClick={onOpen}>Eintrag anlegen</button>}
-    {error&&<p role="alert">{error}</p>}
-    {data?.entries?.slice(-5).reverse().map(row=><div key={row.id} className="border-b text-sm">{formatDateTime(row.event_time)} · {row.information}</div>)}
-    {data?.entries?.length===0&&<p>Keine ETB-Einträge vorhanden.</p>}
+  // The workplace and the full ETB dialog deliberately use the same
+  // proposal table, edit details, permissions and decision handlers.
+  const proposalSection=data?.context?.scenarioId?(
+    <section aria-labelledby={proposalsTitleId} className={"rounded-md border border-amber-200 bg-amber-50 "+(proposalsOpen&&proposals.length?"flex shrink-0 flex-col min-h-0":"shrink-0")}>
+        <div className="flex shrink-0 flex-wrap gap-2 items-center justify-between rounded-t-md bg-amber-100 px-2 py-1.5">
+          <h3 id={proposalsTitleId} className="flex-1 font-semibold text-amber-950"><button type="button" aria-expanded={proposalsOpen} aria-controls={proposalsContentId} onClick={()=>setProposalsOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{proposalsOpen?"▾":"▸"}</span>Offene Übernahmevorschläge ({proposals.length})</button></h3>
+          <button type="button" disabled={busy} className={compactButton+" border-amber-300 bg-white"} onClick={()=>refresh().catch(e=>setError(e.message))}>Aktualisieren</button>
+        </div>
+        {proposalError&&<p role="alert" className="px-2 py-1 text-red-700">{proposalError}</p>}
+        {automationStatus==="start-pending"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stabsstart noch nicht abgeschlossen. Bitte Stab hochfahren fortsetzen.</p>}
+        {automationStatus==="inactive"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stab ist nicht hochgefahren: Einsatztagebuch und Vorschläge sind schreibgeschützt.</p>}
+        {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
+        <div id={proposalsContentId} hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
+        {!proposals.length&&!proposalError&&<p className="px-2 py-1.5 text-xs text-slate-600">Keine offenen Vorschläge.</p>}
+        {data.canEdit&&proposals.length>0&&<div className="flex flex-wrap items-center gap-2 px-2 py-1 border-b border-amber-200">
+          <span aria-live="polite">{selectedKeys.length} von {proposals.length} ausgewählt</span>
+          <button type="button" className={compactButton+" border-red-300 bg-white text-red-800"} disabled={busy||!selectedKeys.length} onClick={decideSelected}>Ausgewählte verwerfen</button>
+        </div>}
+        {proposals.length>0&&<div className="min-h-0 max-h-[52dvh] overflow-auto rounded-b-md">
+          <table className="w-full table-fixed border-collapse text-xs" style={{minWidth:data.canEdit?760:480}} aria-labelledby={proposalsTitleId}>
+            <thead className="sticky top-0 z-10 bg-amber-50 text-xs text-amber-950"><tr>
+              {data.canEdit&&<th scope="col" className="w-9 text-center"><input type="checkbox" aria-label="Alle Vorschläge auswählen" title="Alle Vorschläge auswählen" checked={selectedKeys.length===proposals.length} ref={element=>{if(element)element.indeterminate=selectedKeys.length>0&&selectedKeys.length<proposals.length;}} disabled={busy} onChange={e=>setSelection({scope:selectionScope,keys:e.target.checked?proposals.map(candidate=>candidate.source_key):[]})}/></th>}
+              <th scope="col" className="w-[155px] px-2 py-1 text-left">Datum/Uhrzeit</th>
+              <th scope="col" className="w-[20%] px-2 py-1 text-left">Absender/Empfänger</th>
+              <th scope="col" className="px-2 py-1 text-left">Information</th>
+              {data.canEdit&&<th scope="col" className="w-[215px] px-2 py-1 text-left">Aktion</th>}
+            </tr></thead>
+            <tbody>{proposals.map(candidate=><Proposal key={JSON.stringify([selectionScope,candidate.source_key])} candidate={candidate} rejectLabel={embedded?"Verwerfen":"Nicht relevant"} canEdit={data.canEdit} busy={busy} onDecision={decide} selected={selected.has(candidate.source_key)} onSelect={selectProposal}/>)}</tbody>
+          </table>
+        </div>}
+        </div>
+      </section>
+  ):null;
+  if(embedded)return <div className="p-2 space-y-2 text-sm">
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="header-btn" onClick={onOpen}>ETB öffnen</button>
+      {data?.canEdit&&<button type="button" className="header-btn" onClick={onOpen}>Eintrag anlegen</button>}
+    </div>
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {!data&&!error&&<p role="status">Einsatztagebuch wird geladen …</p>}
+    {data&&!data.context.scenarioId&&<p>Zum Erfassen zuerst einen Einsatz eröffnen.</p>}
+    {proposalSection}
   </div>;
   return <dialog ref={dialogRef} aria-labelledby="etb-dialog-title" aria-modal="true" onCancel={e=>{e.preventDefault();close();}}
     className="fixed inset-0 m-auto w-[98vw] h-[96dvh] max-w-none max-h-none open:flex flex-col overflow-y-auto rounded-xl bg-white text-gray-900 p-2 sm:p-3 shadow-2xl backdrop:bg-black/40 space-y-2 text-sm">
@@ -387,35 +424,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     {!data&&!error&&<p role="status">Einsatztagebuch wird geladen …</p>}
     {data&&!data.context.scenarioId&&<p>Zum Erfassen zuerst einen Einsatz eröffnen.</p>}
     {data?.context?.scenarioId&&<>
-      <section aria-labelledby="etb-proposals-title" className={"rounded-md border border-amber-200 bg-amber-50 "+(proposalsOpen&&proposals.length?"flex shrink-0 flex-col min-h-0":"shrink-0")}>
-        <div className="flex shrink-0 flex-wrap gap-2 items-center justify-between rounded-t-md bg-amber-100 px-2 py-1.5">
-          <h3 id="etb-proposals-title" className="flex-1 font-semibold text-amber-950"><button type="button" aria-expanded={proposalsOpen} aria-controls="etb-proposals-content" onClick={()=>setProposalsOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{proposalsOpen?"▾":"▸"}</span>Offene Übernahmevorschläge ({proposals.length})</button></h3>
-          <button type="button" disabled={busy} className={compactButton+" border-amber-300 bg-white"} onClick={()=>refresh().catch(e=>setError(e.message))}>Aktualisieren</button>
-        </div>
-        {proposalError&&<p role="alert" className="px-2 py-1 text-red-700">{proposalError}</p>}
-        {automationStatus==="start-pending"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stabsstart noch nicht abgeschlossen. Bitte Stab hochfahren fortsetzen.</p>}
-        {automationStatus==="inactive"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stab ist nicht hochgefahren: Einsatztagebuch und Vorschläge sind schreibgeschützt.</p>}
-        {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
-        <div id="etb-proposals-content" hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
-        {!proposals.length&&!proposalError&&<p className="px-2 py-1.5 text-xs text-slate-600">Keine offenen Vorschläge.</p>}
-        {data.canEdit&&proposals.length>0&&<div className="flex flex-wrap items-center gap-2 px-2 py-1 border-b border-amber-200">
-          <span aria-live="polite">{selectedKeys.length} von {proposals.length} ausgewählt</span>
-          <button type="button" className={compactButton+" border-red-300 bg-white text-red-800"} disabled={busy||!selectedKeys.length} onClick={decideSelected}>Ausgewählte verwerfen</button>
-        </div>}
-        {proposals.length>0&&<div className="min-h-0 max-h-[52dvh] overflow-auto rounded-b-md">
-          <table className="w-full table-fixed border-collapse text-xs" style={{minWidth:data.canEdit?760:480}} aria-labelledby="etb-proposals-title">
-            <thead className="sticky top-0 z-10 bg-amber-50 text-xs text-amber-950"><tr>
-              {data.canEdit&&<th scope="col" className="w-9 text-center"><input type="checkbox" aria-label="Alle Vorschläge auswählen" title="Alle Vorschläge auswählen" checked={selectedKeys.length===proposals.length} ref={element=>{if(element)element.indeterminate=selectedKeys.length>0&&selectedKeys.length<proposals.length;}} disabled={busy} onChange={e=>setSelection({scope:selectionScope,keys:e.target.checked?proposals.map(candidate=>candidate.source_key):[]})}/></th>}
-              <th scope="col" className="w-[155px] px-2 py-1 text-left">Datum/Uhrzeit</th>
-              <th scope="col" className="w-[20%] px-2 py-1 text-left">Absender/Empfänger</th>
-              <th scope="col" className="px-2 py-1 text-left">Information</th>
-              {data.canEdit&&<th scope="col" className="w-[215px] px-2 py-1 text-left">Aktion</th>}
-            </tr></thead>
-            <tbody>{proposals.map(candidate=><Proposal key={candidate.source_key} candidate={candidate} canEdit={data.canEdit} busy={busy} onDecision={decide} selected={selected.has(candidate.source_key)} onSelect={selectProposal}/>)}</tbody>
-          </table>
-        </div>}
-        </div>
-      </section>
+      {proposalSection}
       {data.canEdit&&<section aria-label="Wetter- und Pegellage übernehmen" className="shrink-0 rounded border p-2 space-y-2">
         <button type="button" className={compactButton+" border-slate-400"} disabled={busy} onClick={loadRegional}>Aktuelle Wetter- und Pegeldaten laden</button>
         {regional?.length===0&&<p>Keine aktuellen Wetter- oder Pegeldaten verfügbar.</p>}

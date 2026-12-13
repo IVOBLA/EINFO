@@ -79,7 +79,7 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
       return {ok:true,count:Number(counts?.incidents??0),deleted:counts};
     }),{onCommitted}));
   router.use(createOperationalBoardRoutes({domain,requireAuth:permissions.requireAuth,
-    requireBoardEdit:permissions.requireBoardEdit,requireFreeUnitsEdit:permissions.requireFreeUnitsEdit,onCommitted}));
+    requireBoardEdit:permissions.requireBoardEdit,requireFreeUnitsEdit:permissions.requireFreeUnitsEdit,requireTileContactEdit:permissions.requireTileContactEdit,onCommitted}));
   router.use("/aufgaben",createOperationalTaskRoutes({domain,requireAuth:permissions.requireAuth,
     targetRoleOrSend:permissions.targetRoleOrSend,requireAufgabenEdit:permissions.requireAufgabenEdit,
     userRoleFromReq:permissions.userRoleFromReq,isPrimaryOnline:permissions.isPrimaryOnline,getDefaultDueMinutes,onCommitted}));

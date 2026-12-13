@@ -251,11 +251,11 @@ export function createOperationalIncidents({scenarios,transaction}){
       return {counts};
     });
   }
-  async function get({scope,id}){
+  async function get({scope,id,includeArchived=false}){
     checkId(id);
     return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
-      const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL`,[scope.id,id])).rows[0];
+      const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND (archived_at IS NULL OR $3::boolean)`,[scope.id,id,includeArchived])).rows[0];
       if(!row)throw fail("Einsatzstelle nicht gefunden",404);
       return rowValue(row);
     });

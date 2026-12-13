@@ -118,6 +118,11 @@ export function getAllRoles() {
   }));
 }
 
+export function canEditTileContact(userLike){
+  const user=userLike??currentUser();
+  return Array.from(ROLE_MAP?.entries()??[]).some(([id,role])=>hasRole(id,user)&&!role.passiveDisplay&&role.apps?.kachelkontakt==="edit");
+}
+
 export function canEditPersonnel(userLike){
   const user=userLike??currentUser();
   return Array.from(ROLE_MAP?.entries()??[]).some(([id,role])=>hasRole(id,user)&&!role.passiveDisplay&&(role.apps?.personal??(id==="S1"&&["view","edit"].includes(role.apps?.einsatzboard)?"edit":"none"))==="edit");

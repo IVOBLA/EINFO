@@ -2971,3 +2971,6 @@ Das bestehende Personalrecht ist über `apps.personal` (edit/view/none) der tats
 ### ETB-Vorschläge gesammelt verwerfen
 
 `POST /api/protokolle/etb/proposals/batch-decision` benötigt die bestehende ETB-Schreibberechtigung und den aktuellen operativen Scope. JSON: `scenarioId`, `sourceKeys` (eindeutige Quell-IDs), `decision: "reject"`, `notes` (Begründung). Alle Vorschläge müssen offen sein und zum aktiven Stabszeitraum gehören. Die Entscheidung erfolgt atomar; Antwort: `{ok:true,count:...}`. Bei Konflikten bleibt die gesamte Auswahl unverändert.
+
+### PATCH /api/cards/:id/responsible
+Kontaktänderung für nicht archivierte Kacheln aller Arten und Status. Authentifizierung, operativer Scope und Pflichtrevision wie bei PATCH /api/cards/:id. Berechtigt: Board-Schreibrecht oder explizites Kachel-Kontakt-Schreibrecht. Body: `{"revision":3,"responsible":{"name":"Kontakt","channel":{"type":"radio","value":"Funk 1"}}}`; null entfernt den Kontakt. Weitere Felder 403, fehlender responsible 400, fehlende Revision 428, Konflikt 409, archiviert 403. Stammdatenkontakte unterliegen der vorhandenen Sichtbarkeit. Historie und Benachrichtigung wie bei Kacheländerungen.

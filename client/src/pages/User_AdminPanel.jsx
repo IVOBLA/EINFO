@@ -40,7 +40,7 @@ import LagekarteStartAdminPanel from "../components/LagekarteStartAdminPanel.jsx
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, setAdminSections, useAdminSaveState } from "../components/admin/AdminSave.jsx";
 import { AdminHelpLayer, AdminPanelHelp } from "../components/admin/AdminHelp.jsx";
-import { passiveDisplayBlockReason } from "../../../server/utils/roleApps.mjs";
+import { passiveDisplayBlockReason, skkmRights } from "../../../server/utils/roleApps.mjs";
 
 // Bereiche des Adminpanels (linke Navigationsleiste) mit ihren Abschnitten (Unterpunkte).
 // Reihenfolge der Abschnitte = Reihenfolge im Bereich.
@@ -556,7 +556,7 @@ export default function User_AdminPanel() {
 
   // Vereinheitlichte App-Liste: bekannte Apps + was in JSON vorhanden ist
   const allApps = useMemo(() => {
-    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle", "personal"]);
+    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle", "personal", "kachelkontakt"]);
     for (const r of (roles || [])) {
       const apps = (typeof r === "object" && r?.apps) ? Object.keys(r.apps) : (Array.isArray(r?.capabilities) ? Object.keys(capsToApps(r.capabilities)) : []);
       apps.forEach(a => known.add(a));
@@ -565,9 +565,6 @@ export default function User_AdminPanel() {
   }, [roles]);
 
   // Nur eindeutig aus der SKKM ableitbare fachliche Standards; sonst bestehende Rechte beibehalten.
-  const skkmRights = id => ({personal:[id.toUpperCase()==="S1"?"edit":"none","41"],...(id.toUpperCase()==="S3"?{
-    einsatzboard:["edit","43"],aufgabenboard:["edit","43"],protokoll:["edit","43"],protokolle:["edit","43"]
-  }:id.toUpperCase()==="S2"?{einsatzboard:["edit","42"],aufgabenboard:["edit","42"],protokoll:["edit","42"]}:{})});
   const resetSkkmRights = rid => setRoles(prev=>prev.map(raw=>{
     const obj=toRoleObj(raw);
     if(obj.id!==rid||obj.passiveDisplay)return raw;
@@ -999,7 +996,7 @@ export default function User_AdminPanel() {
     const normalized = (roles || []).map(toRoleObj);
     // Admin-Rolle erhalten; ihre Fachrechte bleiben frei einstellbar.
     if (!normalized.some(r => r.id === "Admin")) {
-      const adminApps = Object.fromEntries(allApps.filter(a=>a!=="personal").map(a => [a, "edit"]));
+      const adminApps = Object.fromEntries(allApps.filter(a=>a!=="personal"&&a!=="kachelkontakt").map(a => [a, "edit"]));
       normalized.unshift({ id: "Admin", label: "Administrator", apps: adminApps });
     }
     try {
@@ -1862,7 +1859,7 @@ export default function User_AdminPanel() {
                     <thead>
                       <tr className="text-left text-xs text-gray-500">
                         <th className="px-2">Rolle</th>
-                        {allApps.map(app => (<th key={app} className="px-2 capitalize">{app}</th>))}
+                        {allApps.map(app => (<th key={app} className="px-2 capitalize">{app==="kachelkontakt"?"Kachel-Kontakt":app}</th>))}
                         <th className="px-2" title="Anzeige-Bildschirm: keine automatische Abmeldung bei Inaktivität. Nur für eigene Anzeige-Rollen mit reinen Leserechten (keine Stabsrolle).">Anzeige</th>
                         <th className="px-2">SKKM-Standard</th>
                       </tr>
@@ -1877,17 +1874,17 @@ export default function User_AdminPanel() {
                             <td className="px-2 py-1 font-medium">{rid}</td>
                             {allApps.map(app => {
                               const standard=skkmRights(rid)[app];
-                              const cur = obj.apps?.[app] ?? (app === "personal" && rid.toUpperCase() === "S1" ? "edit" : app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
+                              const cur = app==="kachelkontakt"?(obj.apps?.[app]==="edit"?"edit":"none"):obj.apps?.[app] ?? (app === "personal" && rid.toUpperCase() === "S1" ? "edit" : app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
                               return (
                                 <td key={app} className="px-2 py-1">
-                                  <select data-help="rights.level"
+                                  <select data-help={app==="kachelkontakt"?"rights.tileContact":"rights.level"}
                                     value={cur}
                                     onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
-                                    title={app === "personal" ? "SKKM-Standard S1; erweiterbar: Kräfteverwaltung und Bereitstellung/Reserve (SKKM S. 41), kein taktisches Board-Recht." : app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
+                                    title={app==="kachelkontakt"?"Verantwortlicher/Kontakt auf allen Kacheln ändern, sonst nichts (SKKM S. 46). Taktische Änderungen brauchen Einsatzboard-Schreibrecht.":app === "personal" ? "SKKM-Standard S1; erweiterbar: Kräfteverwaltung und Bereitstellung/Reserve (SKKM S. 41), kein taktisches Board-Recht." : app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
                                     className="border rounded px-2 py-1"
                                     disabled={locked || loading}
                                   >
-                                    {APP_LEVELS.map(l => <option key={l} value={l} disabled={l === "edit" && obj.passiveDisplay}>{l}</option>)}
+                                    {(app==="kachelkontakt"?["none","edit"]:APP_LEVELS).map(l => <option key={l} value={l} disabled={l === "edit" && obj.passiveDisplay}>{app==="kachelkontakt"?(l==="edit"?"bearbeiten":"kein Zugriff"):l}</option>)}
                                   </select>
                                   {standard&&cur!==standard[0]&&<span className="block text-xs font-medium text-amber-700" title={"SKKM-Standard: "+standard[0]+", Quelle S. "+standard[1]}>{APP_LEVELS.indexOf(cur)>APP_LEVELS.indexOf(standard[0])?"erweitert":"verringert"}</span>}
                                 </td>

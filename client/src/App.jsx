@@ -50,7 +50,7 @@ import useSimulationStatus from "./hooks/useSimulationStatus.js";
 
 // Start/Stop + Import (Icon & Button)
 import FFFetchControl from "./components/FFFetchControl.jsx";
-import { initRolePolicy, canEditApp, canEditPersonnel, hasRole } from "./auth/roleUtils";
+import { initRolePolicy, canEditApp, canEditPersonnel, canEditTileContact, hasRole } from "./auth/roleUtils";
 import StatusPage from "./StatusPage.jsx";
 import CornerHelpLogout from "./components/CornerHelpLogout.jsx";
 import SimulationActiveIcon from "./components/SimulationActiveIcon.jsx";
@@ -76,6 +76,7 @@ import {
   fetchAufgabenBoard,
   resetVehiclePosition,
   updateCard,
+  updateCardResponsible,
   fetchGroupAvailability,
   fetchGroupAlerted,
   updateVehicleAvailability,
@@ -190,6 +191,7 @@ export default function App() {
 const [policyReady, setPolicyReady] = useState(false);
 useEffect(() => { initRolePolicy().then(() => setPolicyReady(true)); }, []);
 const canEdit  = policyReady && canEditApp("einsatzboard");
+const canEditContact = policyReady && canEditTileContact();
 const canManageFreeUnits = canEdit || (policyReady && canEditPersonnel());
 const readOnly = !canEdit;
   // === State =================================================
@@ -500,7 +502,9 @@ const readOnly = !canEdit;
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoCard, setInfoCard] = useState(null);
   const [infoForceEdit, setInfoForceEdit] = useState(false);
-  const onShowInfo = useCallback((card) => { setInfoCard(card); setInfoForceEdit(false); setInfoOpen(true); }, []);
+  const [infoContactOnly, setInfoContactOnly] = useState(false);
+  const onEditContact = useCallback((card) => { setInfoCard(card); setInfoContactOnly(true); setInfoForceEdit(true); setInfoOpen(true); }, []);
+  const onShowInfo = useCallback((card) => { setInfoCard(card); setInfoContactOnly(false); setInfoForceEdit(false); setInfoOpen(true); }, []);
   const tickerRequestRef = useRef(null);
   const [tickerMessages, setTickerMessages] = useState([]);
 
@@ -552,6 +556,10 @@ useEffect(()=>{
   }
 },[workspaceState,route,desktop,user?.role]);
 const workplace=desktop&&policyReady?workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user)):undefined;
+const workplaceKey=workplace?String(user?.id)+":"+workplace.id:null;
+const [layoutConfigKey,setLayoutConfigKey]=useState(null);
+const layoutConfigOpen=workplaceKey!==null&&layoutConfigKey===workplaceKey;
+useEffect(()=>{setLayoutConfigKey(null);},[workplaceKey]);
 const personnelWorkspace=!!workplace&&(workplace.modules.includes("forces")||workplace.modules.includes("sections"))&&!workplace.modules.includes("board");
 const canManageWorkplacePersonnel=policyReady&&(canEditPersonnel(user)||canEdit);
 
@@ -2126,7 +2134,8 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
 
   const handleSaveIncident = async (cardId, payload) => {
     try {
-      const res = await updateCard(cardId, payload, infoCard);
+      if (infoContactOnly && !canEditContact) throw Error("Keine Kontakt-Bearbeitungsberechtigung");
+      const res = infoContactOnly ? await updateCardResponsible(cardId, payload.responsible, infoCard) : await updateCard(cardId, payload, infoCard);
       syncBoardAndInfo(res?.card, res?.board);
       return res;
     } catch (err) {
@@ -2202,6 +2211,7 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
       lagekarteOpened.current = true;
       if (!card) { setLagekarteNotice("Die verknüpfte Kachel ist nicht mehr im Einsatzboard (erledigt geleert, archiviert oder gelöscht)."); finishLagekarte({ ok: false, error: "Kachel nicht gefunden", missing: true }); return; }
       setInfoCard(card);
+      setInfoContactOnly(false);
       setInfoForceEdit(Boolean(lagekarteRequest.titleSuggestion) && canEdit);
       setInfoOpen(true);
       return;
@@ -2637,7 +2647,7 @@ if (route.startsWith("/protokoll")) {
                     strategy={verticalListSortingStrategy}
                   >
                     {displayedCards.map((c) => (
-                      <SortableCard editable={canEdit}
+                      <SortableCard editable={canEdit} contactEditable={!canEdit && canEditContact} onEditContact={onEditContact}
                         key={c.id}
                         card={c}
                         colId={id}
@@ -2647,7 +2657,7 @@ if (route.startsWith("/protokoll")) {
                         areaLabelById={areaLabelById}
 						areaColorById={areaColorById}
                         onAreaChange={canEdit ? handleAreaChange : undefined}
-                        onEditCard={canEdit ? (card) => { setInfoCard(card); setInfoForceEdit(true); setInfoOpen(true); } : undefined}
+                        onEditCard={canEdit ? (card) => { setInfoCard(card); setInfoContactOnly(false); setInfoForceEdit(true); setInfoOpen(true); } : undefined}
                         distById={nearbyDistById}
                         pillWidthPx={160}
 						pulse={newlyImportedIds.has(String(c.id)) && Date.now() < pulseUntilMs}
@@ -2703,7 +2713,7 @@ if (route.startsWith("/protokoll")) {
   className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area"
 >
       <CornerHelpLogout
-        helpHref={workplace?.id==="S3"?"/Hilfe_S3.pdf":workplace?.id==="S1"?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
+        helpHref={workplace?.id==="S6"?"/Hilfe_S6.pdf":workplace?.id==="S3"?"/Hilfe_S3.pdf":workplace?.id==="S1"?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
         helpTitle={workplace?"Hilfe – Arbeitsplatz "+workplace.label:"Hilfe – Einsatzstellen-Übersicht"}
         onAdd={canEdit ? openAddModal : undefined}
         addTitle="Einsatz anlegen"
@@ -2832,6 +2842,15 @@ if (route.startsWith("/protokoll")) {
             Lagekarte
           </button>
 
+          {workplace&&<button type="button" className="header-btn !px-2 shrink-0" title="Arbeitsansicht konfigurieren"
+            aria-label="Arbeitsansicht konfigurieren" aria-expanded={layoutConfigOpen}
+            onClick={()=>setLayoutConfigKey(current=>current===workplaceKey?null:workplaceKey)}>
+            <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z"/>
+              <path d="m9 3-.6 2.4-2 .9-2.2-1.1-2 3.5 2 1.6v2.4l-2 1.6 2 3.5 2.2-1.1 2 .9.6 2.4h4l.6-2.4 2-.9 2.2 1.1 2-3.5-2-1.6v-2.4l2-1.6-2-3.5-2.2 1.1-2-.9L13 3z"/>
+            </svg>
+          </button>}
+
           {/* Feuerwehr-Fetcher Control */}
           <FFFetchControl
             autoEnabled={autoEnabled}
@@ -2868,7 +2887,7 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={String(user?.id)+":"+workplace.id} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
+        {workplace ? <WorkplaceLayout key={workplaceKey} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:boardContent},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
@@ -2879,7 +2898,7 @@ if (route.startsWith("/protokoll")) {
             onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},
           sections:{...MODULE_CATALOG.sections,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,null,<ul className="space-y-2 p-2">
             {(personnel?.cards??[]).filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
-              editable={false} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&personnelAssignmentTarget(card)} personnelPanel={personnelWorkspace} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
+              editable={false} contactEditable={canEditContact} onEditContact={onEditContact} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&personnelAssignmentTarget(card)} personnelPanel={personnelWorkspace} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
               areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
               onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
               editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}
@@ -2977,9 +2996,11 @@ if (route.startsWith("/protokoll")) {
         info={infoCard || {}}
         onClose={() => { setInfoOpen(false); setInfoCard(null); setInfoForceEdit(false); if (lagekarteRequest?.op === "open") finishLagekarte({ ok: true, op: "open" }); }}
         canEdit={canEdit}
+        contactOnly={infoContactOnly}
+        canEditContact={canEditContact}
         onSave={handleSaveIncident}
-        onShowInLagekarte={lagekarteRequest ? undefined : onShowInLagekarte}
-        onUnlinkMap={onUnlinkMap}
+        onShowInLagekarte={lagekarteRequest || infoContactOnly ? undefined : onShowInLagekarte}
+        onUnlinkMap={infoContactOnly ? undefined : onUnlinkMap}
         titleSuggestion={lagekarteRequest?.op === "open" ? lagekarteRequest.titleSuggestion || "" : ""}
         areaOptions={areaOptions}
         areaLabelById={areaLabelById}

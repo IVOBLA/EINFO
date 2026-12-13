@@ -31,7 +31,7 @@ export async function asRole(browser, key, { viewport } = {}) {
   const problems = [];
   // Jeder unerwartete Dialog (z. B. „Doppelerfassung") oder JS-Fehler wird als Problem gesammelt.
   page.on("dialog", async (d) => {
-    if (/sind sie sicher/i.test(d.message())) { await d.accept().catch(() => {}); return; } // normale Rückfrage beim Erledigen einer Aufgabe
+    if (/sind sie sicher/i.test(d.message()) || /^\d+ ausgewählte Vorschläge wirklich verwerfen\?$/.test(d.message())) { await d.accept().catch(() => {}); return; } // normale Rückfrage beim Erledigen einer Aufgabe
     problems.push(`Dialog: ${d.message()}`); await d.dismiss().catch(() => {});
   });
   page.on("pageerror", (e) => problems.push(`pageerror: ${e.message}`));

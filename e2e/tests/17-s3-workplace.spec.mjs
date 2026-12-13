@@ -99,6 +99,52 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
     await s3.page.getByRole("button",{name:"ETB öffnen",exact:true}).click();
     await expect(s3.page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"})).toBeVisible();
     await s3.page.keyboard.press("Escape");
+    // UI fixture: the same decision contract as the full ETB dialog.
+    const proposals=["accept","reject"].map(key=>({source_key:key,payload:{
+      eventTime:"2026-12-03T08:00:00Z",rule:"incident.created",direction:"intern",sender:"S2",information:"S3 Vorschlag "+key
+    }}));
+    const decisions=[];
+    let canEdit=true;
+    const scope={id:"s3-etb-fixture",generation:1};
+    await s3.page.route("**/api/protokolle/etb/proposals",route=>route.fulfill({json:{scenarioId:"s3-etb-fixture",scope,proposals,automationStatus:canEdit?"active":"inactive"}}));
+    await s3.page.route("**/api/protokolle/etb/entries",route=>route.fulfill({json:{context:{scenarioId:"s3-etb-fixture"},scope,entries:[{id:"old",information:"Alter ETB-Eintrag"}],canEdit}}));
+    await s3.page.route("**/api/protokolle/etb/proposals/decision",async route=>{
+      const payload=route.request().postDataJSON();
+      expect(canEdit).toBe(true);
+      expect(JSON.parse(route.request().headers()["x-einfo-operational-scope"])).toEqual(scope);
+      decisions.push(payload);
+      const index=proposals.findIndex(p=>p.source_key===payload.sourceKey);
+      expect(index).toBeGreaterThanOrEqual(0);
+      proposals.splice(index,1);
+      await route.fulfill({json:{ok:true}});
+    });
+    await s3.page.reload();
+    const etb=s3.page.getByRole("region",{name:"Einsatztagebuch",exact:true});
+    const inbox=etb.getByRole("region",{name:/Offene Übernahmevorschläge/});
+    await expect(etb.getByRole("button",{name:"ETB öffnen",exact:true})).toBeVisible();
+    await expect(etb.getByRole("button",{name:"Eintrag anlegen",exact:true})).toBeVisible();
+    await expect(inbox.getByRole("table")).toBeVisible();
+    await expect(etb.getByText("Alter ETB-Eintrag",{exact:true})).toHaveCount(0);
+    await inbox.getByText("S3 Vorschlag accept",{exact:true}).click();
+    await expect(inbox.getByRole("textbox",{name:"Vorschlag Information"})).toBeVisible();
+    await inbox.getByRole("textbox",{name:"Vorschlag Information"}).fill("S3 geprüft");
+    await inbox.getByRole("row").filter({hasText:"S3 geprüft"}).getByRole("button",{name:"Übernehmen",exact:true}).click();
+    await expect(inbox.getByRole("button",{name:"Offene Übernahmevorschläge (1)"})).toBeVisible();
+    await inbox.getByRole("button",{name:"Verwerfen",exact:true}).click();
+    await expect(inbox.getByText("Keine offenen Vorschläge.")).toBeVisible();
+    expect(decisions.map(({decision,information})=>({decision,information}))).toEqual([{decision:"accept",information:"S3 geprüft"},{decision:"reject",information:"S3 Vorschlag reject"}]);
+    canEdit=false;
+    proposals.push({source_key:"readonly",payload:{eventTime:"2026-12-03T08:00:00Z",rule:"incident.created",direction:"intern",sender:"S2",information:"Nur lesen"}});
+    await inbox.getByRole("button",{name:"Aktualisieren",exact:true}).click();
+    await expect(inbox.getByText("Nur lesen",{exact:true})).toBeVisible();
+    await expect(inbox.getByRole("button",{name:"Übernehmen",exact:true})).toHaveCount(0);
+    await expect(inbox.getByRole("button",{name:"Verwerfen",exact:true})).toHaveCount(0);
+    await expect(etb.getByRole("button",{name:"Eintrag anlegen",exact:true})).toHaveCount(0);
+    await inbox.getByText("Nur lesen",{exact:true}).click();
+    await expect(inbox.getByText("Quelle / Ereignis",{exact:true})).toBeVisible();
+    await s3.page.unroute("**/api/protokolle/etb/proposals");
+    await s3.page.unroute("**/api/protokolle/etb/entries");
+    await s3.page.unroute("**/api/protokolle/etb/proposals/decision");
     await configureBoardRight(admin,"view");
     await s3.page.reload();
     await expect(s3.page.getByTitle("Einsatz anlegen")).toHaveCount(0);

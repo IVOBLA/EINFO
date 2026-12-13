@@ -272,7 +272,10 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(forces).toBeVisible();
     await s1.page.setViewportSize({width:390,height:844});
     await expect(forces).toBeHidden();
+    await expect(s1.page).toHaveURL(/#\/gesamt$/);
     await s1.page.setViewportSize({width:1920,height:1080});
+    await s1.page.getByRole("link",{name:"Zum Arbeitsplatz S1 – Personal"}).click();
+    await expect(forces).toBeVisible();
     await s1.page.getByRole("button",{name:"Zur Einsatzübersicht"}).click();
     await expect(forces).toBeHidden();
     await s1.page.reload();
