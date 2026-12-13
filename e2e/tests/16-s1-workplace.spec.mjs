@@ -45,11 +45,11 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
   test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
   test.setTimeout(180_000);
   const admin=await login(browser,"ADMIN"),s1=await login(browser,"S1"),s2=await login(browser,"S2"),viewer=await login(browser,"VIEWER");
-  const area=uniq("Reserve AP1"),secondArea=uniq("Bereitstellungsraum AP1"),section=uniq("Abschnitt AP1"),incident=uniq("Einsatz AP1"),brigade=uniq("FF AP1"),unit=uniq("TLF AP1"),task=uniq("Ablösebedarf AP1");
+  const area=uniq("Reserve AP1"),secondArea=uniq("Bereitstellungsraum AP1"),freeArea=uniq("Sammelplatz AP1"),section=uniq("Abschnitt AP1"),incident=uniq("Einsatz AP1"),brigade=uniq("FF AP1"),unit=uniq("TLF AP1"),task=uniq("Ablösebedarf AP1");
   try{
     await configure(admin,true);
     await s2.page.goto("/");
-    for(const [title,kind] of [[area,"area"],[secondArea,"area"],[section,"section"],[incident,"incident"]]){
+    for(const [title,kind] of [[area,"area"],[secondArea,"area"],[freeArea,"area"],[section,"section"],[incident,"incident"]]){
       await s2.page.getByTitle("Einsatz anlegen").click();
       const cardForm=s2.page.locator("form",{hasText:"Einsatzkachel anlegen"});
       await cardForm.getByLabel("Kachelart").selectOption(kind);
@@ -70,7 +70,16 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const details=s1.page.getByRole("region",{name:"Kräfte nach Zuordnung"});
     await expect(messages).toBeVisible();
     const left=await forces.boundingBox(),right=await details.boundingBox();
-    expect(left.width).toBeLessThanOrEqual(1920/2);
+    expect(left.width).toBeGreaterThan(right.width*1.8);
+    const splitter=s1.page.getByRole("separator",{name:"Spaltenbreite ändern"});
+    await splitter.focus();
+    await splitter.press("Home");
+    await expect.poll(async()=> (await forces.boundingBox()).width).toBeLessThan(left.width);
+    await splitter.press("End");
+    await expect.poll(async()=> (await forces.boundingBox()).width).toBeGreaterThan(left.width);
+    const splitBox=await splitter.boundingBox();
+    await s1.page.mouse.move(splitBox.x+4,splitBox.y+50);await s1.page.mouse.down();await s1.page.mouse.move(left.x+(left.width+right.width)*0.6,splitBox.y+50,{steps:10});await s1.page.mouse.up();
+    await expect.poll(async()=> (await forces.boundingBox()).width).toBeLessThan(left.width);
     expect(Math.abs(left.y-right.y)).toBeLessThan(2);
     expect(right.x).toBeGreaterThan(left.x);
     const mode=s1.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
@@ -107,8 +116,14 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await row.getByRole("checkbox",{name:"verfügbar",exact:true}).check();
     await expect(row).toContainText("Frei verfügbar");
     await expect.poll(async()=> (await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit)?.available).toBe(true);
-    await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(section,{exact:true}));
+    await mode.click();
+    await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(incident,{exact:true}));
     await expect(row).toContainText("Frei verfügbar");
+    await mode.click();
+    await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(section,{exact:true}));
+    await expect(row.getByRole("button",{name:section,exact:true})).toBeVisible();
+    await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(freeArea,{exact:true}));
+    await expect(row.getByRole("button",{name:freeArea,exact:true})).toBeVisible();
     await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(area,{exact:true}));
     await expect(row).toContainText("Reserve");
     const board=await (await s1.api.get("/api/board")).json();
@@ -116,6 +131,14 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     expect(reserve.assignedVehicles).toHaveLength(1);
     await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(secondArea,{exact:true}));
     await expect(row).toContainText("Bereitstellungsraum");
+    const rightSource=details.locator("li").filter({has:s1.page.getByText(secondArea,{exact:true})});
+    if(!await rightSource.getByText(unit,{exact:true}).isVisible())await rightSource.getByTitle("Einheiten auf-/zuklappen",{exact:true}).click();
+    await drag(s1.page,rightSource.getByText(unit,{exact:true}),details.getByText(area,{exact:true}));
+    await expect(row).toContainText("Reserve");
+    await details.getByRole("button",{name:"Ausblenden"}).click();
+    await drag(s1.page,row.getByText(unit,{exact:true}),forces.getByRole("button",{name:secondArea,exact:true}));
+    await expect(row).toContainText("Bereitstellungsraum");
+    await s1.page.getByRole("button",{name:"Kräfte nach Zuordnung einblenden"}).click();
     await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(area,{exact:true}));
     await expect(row).toContainText("Reserve");
     // Drop outside genuine reserve targets: must not choose the nearest area.
@@ -144,11 +167,12 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await drag(s1.page,forces.getByRole("button",{name:"Gesamte Feuerwehr "+brigade+" zuordnen"}),details.getByText(area,{exact:true}));
     await expect(row).toContainText("Reserve");
     const s2Reserve=s2.page.locator("li").filter({has:s2.page.getByText(area,{exact:true})});
-    const deployed=s2.page.locator("li").filter({has:s2.page.getByText(section,{exact:true})});
+    await s2.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"}).click();
+    const deployed=s2.page.locator("li").filter({has:s2.page.getByText(incident,{exact:true})});
     const source=s2Reserve.getByText(unit,{exact:true});
     await expect(s2Reserve).toContainText(brigade);
     if(!await source.isVisible())await s2Reserve.getByTitle("Einheiten auf-/zuklappen",{exact:true}).click();
-    await drag(s2.page,source,deployed.getByText(section,{exact:true}));
+    await drag(s2.page,source,deployed.getByText(incident,{exact:true}));
     await expect(row).toContainText("Im Einsatz");
     await expect(row.getByRole("button",{name:"Einheit entfernen",exact:true})).toHaveCount(0);
     await expect.poll(async()=>{

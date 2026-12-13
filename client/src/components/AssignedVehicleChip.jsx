@@ -20,8 +20,9 @@ export default function AssignedVehicleChip({
   allowUnassign = !readonly,
   showUnknownCrew = false,
   compact = false,
+  dragInstance = "",
 }) {
-  const id = `ass:${cardId}:${vehicle.id}`;
+  const id = `ass:${cardId}:${vehicle.id}${dragInstance?":"+dragInstance:""}`;
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id,

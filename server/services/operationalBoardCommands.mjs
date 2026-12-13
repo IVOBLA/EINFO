@@ -3,7 +3,7 @@
 // the caller; no JSON side effects or unverified scope changes here.
 import {randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
-import {personnelArea} from "../utils/personnelAreas.mjs";
+import {personnelAssignmentTarget} from "../utils/personnelAreas.mjs";
 import {cardKind} from "../utils/boardResources.mjs";
 import {normalizeResponsibleInput} from "../utils/tileResponsible.mjs";
 import {prepareMapLink,mapLinkConflict} from "./operationalMapLinks.mjs";
@@ -155,7 +155,7 @@ export function createOperationalBoardCommands({domain}){
     return domain.atomic({scope,board:true},async tx=>{
       const card=await tx.incidents.get({id});
       revision(card,expectedRevision);
-      if(personnelOnly&&!personnelArea(card))throw fail("Keine Berechtigung für taktische Zuordnung",403);
+      if(personnelOnly&&!personnelAssignmentTarget(card))throw fail("Keine Berechtigung für taktische Zuordnung",403);
       if(card.column_id==="erledigt")throw fail("Erledigte Kachel kann keine Einheiten aufnehmen",409);
       const units=await tx.units.list();
       const selected=units.filter(u=>group?u.organization_label===groupName&&u.origin!=="clone":u.unit_id===unitId);
@@ -173,7 +173,7 @@ export function createOperationalBoardCommands({domain}){
         // One batch read inside the locked Core transaction; never trust a
         // client classification or allow removing tactically assigned units.
         const areas=new Map((await tx.incidents.list()).map(row=>[row.id,row]));
-        if(sources.some(([,source])=>source!==null&&source!==id&&!personnelArea(areas.get(source))))
+        if(sources.some(([,source])=>source!==null&&source!==id&&!personnelAssignmentTarget(areas.get(source))))
           throw fail("Keine Berechtigung zum Abziehen eingesetzter Kräfte",403);
       }
       const result=await tx.units.transfer({actor,unitIds:selected.map(u=>u.unit_id),targetId:id,expectedSources:Object.fromEntries(sources)});
@@ -186,7 +186,7 @@ export function createOperationalBoardCommands({domain}){
     return domain.atomic({scope,board:true},async tx=>{
       const card=await tx.incidents.get({id});
       revision(card,expectedRevision);
-      if(personnelOnly&&!personnelArea(card))throw fail("Keine Berechtigung zum Abziehen eingesetzter Kräfte",403);
+      if(personnelOnly&&!personnelAssignmentTarget(card))throw fail("Keine Berechtigung zum Abziehen eingesetzter Kräfte",403);
       const unit=(await tx.units.list()).find(u=>u.unit_id===unitId);
       if(!unit)throw fail("Einheit nicht gefunden",404);
       if(unit.incident_id!==id)throw fail("Einheitenzuordnung wurde bereits geändert",409);

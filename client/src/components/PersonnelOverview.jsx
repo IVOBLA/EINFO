@@ -1,12 +1,13 @@
-import React,{useMemo,useState,useEffect} from "react";
+import React,{useMemo,useState,useEffect,useContext} from "react";
 import {useDroppable} from "@dnd-kit/core";
 import {DraggableVehicle} from "./DraggableVehicle.jsx";
 import AssignedVehicleChip from "./AssignedVehicleChip.jsx";
-import {personnelArea} from "../../../server/utils/personnelAreas.mjs";
+import {VisibleWorkplacePanels} from "./WorkplaceLayout.jsx";
+import {personnelArea,personnelAssignmentTarget} from "../../../server/utils/personnelAreas.mjs";
 import {PERSONNEL_LABELS,longestDeployment,formatDeployment} from "../utils/personnelOverview.js";
 
 function AreaTarget({card,disabled,onShowInfo}){
-  const {setNodeRef,isOver}=useDroppable({id:"card:"+card.id,disabled,data:{type:"card",cardId:card.id}});
+  const {setNodeRef,isOver}=useDroppable({id:"personnel-target:"+card.id,disabled,data:{type:"card",cardId:card.id}});
   return <div ref={setNodeRef} className={"rounded border p-2 "+(isOver?"ring-2 ring-blue-500 bg-blue-50":"bg-slate-50")}>
     <button className="font-semibold underline" type="button" onClick={()=>onShowInfo(card)}>{card.content}</button>
     <p className="text-xs">{disabled?"Nur Ansicht":"Freie Kräfte hier ablegen"}</p>
@@ -37,7 +38,9 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
   const [opened,setOpened]=useState(new Set());
   const {rows,cards,sums}=overview;
-  const areaTargets=cards.filter(({card})=>personnelArea(card));
+  const visiblePanels=useContext(VisibleWorkplacePanels);
+  const showDirectTargets=directTargets&&visiblePanels?.includes("sections");
+  const areaTargets=cards.filter(({card})=>personnelAssignmentTarget(card));
   const hasStagingArea=areaTargets.some(({card})=>personnelArea(card)==="staging");
   const displayedStates=Object.keys(PERSONNEL_LABELS).filter(key=>key!=="staging"||hasStagingArea);
   const effectiveStatus=status==="staging"&&!hasStagingArea?"":status;
@@ -72,8 +75,8 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
       <button type="button" className="header-btn" onClick={onPrint}>Einsatzübersicht PDF</button>
     </div>
     <div className="flex flex-wrap gap-2 items-start text-sm">
-      {areaTargets.length?directTargets?null:areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
-        <span className="text-xs text-gray-500">Im Einsatzboard wurde noch kein Reserve- oder Bereitstellungsraum angelegt.</span>}
+      {areaTargets.length?showDirectTargets?null:areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
+        <span className="text-xs text-gray-500">Im Einsatzboard wurde noch kein Abschnitt oder freier Bereich angelegt.</span>}
     </div>
     <div className="flex-1 overflow-auto min-h-0">
       <table className="w-full table-fixed text-xs text-left">
@@ -93,7 +96,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
               <th scope="row" className="px-1 py-1 text-left break-words">
                 <button type="button" className="text-left break-words" aria-expanded={(opened.has(name)||!!query)} onClick={()=>setOpened(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{(opened.has(name)||!!query)?"▾":"▸"} {name}</button>
               </th>
-              <td className="px-1 py-1">{list.length}{isBrigade&&<BrigadeHandle name={name} disabled={!canManage||!whole.length||!whole.every(r=>r.available&&(!r.card||personnelArea(r.card)))}/>}</td>
+              <td className="px-1 py-1">{list.length}{isBrigade&&<BrigadeHandle name={name} disabled={!canManage||!whole.length||!whole.every(r=>r.available&&(!r.card||personnelAssignmentTarget(r.card)))}/>}</td>
               <td className="px-1 py-1 tabular-nums" title={missing?"Mannschaftsstärke unvollständig (nur bekannte Werte addiert)":undefined}>{list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)}{missing?"*":""}</td>
               <td className="px-1 py-1 break-words">{assignments.join(" · ")}</td>
               <td className="px-1 py-1 break-words">{stateCounts.map(([key,count])=><div key={key}>{count} {PERSONNEL_LABELS[key]}</div>)}{isBrigade&&<label className="flex items-start gap-1 font-normal"><input type="checkbox" className="mt-0.5 shrink-0" checked={list[0].groupAvailable} disabled={!canManage} onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>}</td>
@@ -102,7 +105,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
             </tr>
             {(opened.has(name)||!!query)&&list.map(row=>{
               const {vehicle:v,card,available,groupAvailable,state}=row;
-              const manageAssigned=canManage&&!!personnelArea(card);
+              const manageAssigned=canManage&&personnelAssignmentTarget(card);
               return <tr key={v.id} className="border-b">
                 <td className="px-1 py-1 break-words">{v.ort}</td>
                 <td className="px-1 py-1 break-words">{card?<AssignedVehicleChip cardId={card.id} vehicle={v} compact readonly={!manageAssigned||!available} allowUnassign={manageAssigned}

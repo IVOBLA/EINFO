@@ -32,6 +32,7 @@ export const SortableCard = React.memo(function SortableCard(props) {
     editable = true,
     personnelEditable = editable,
     personnelDropTarget = false,
+    personnelPanel = false,
   } = props;
 
   // Start: in-bearbeitung = offen, erledigt = zu, neu = egal
@@ -375,7 +376,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                 {assigned.map((v) => {
                   const vehicleAvailable = v?.available !== false;
                   const groupAvailable = v?.groupAvailable !== false;
-                  const readonlyChip = !editable || !vehicleAvailable || !groupAvailable;
+                  const readonlyChip = (!editable && !personnelDropTarget) || !vehicleAvailable || !groupAvailable;
                   return (
                     <AssignedVehicleChip
                       key={`ass-${card.id}-${v.id}`}
@@ -386,6 +387,8 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                       onClone={onClone}
                       near={!!nearIds && pulseActive && nearIds.has(String(v.id))}
                       readonly={readonlyChip}
+                      dragInstance={personnelPanel?"panel":""}
+                      allowUnassign={!personnelPanel&&!readonlyChip}
                       distKm={distById?.get(String(v.id)) ?? null}
                     />
                   );
@@ -397,7 +400,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                 {assigned.map((v) => {
                   const vehicleAvailable = v?.available !== false;
                   const groupAvailable = v?.groupAvailable !== false;
-                  const readonlyChip = !editable || !vehicleAvailable || !groupAvailable;
+                  const readonlyChip = (!editable && !personnelDropTarget) || !vehicleAvailable || !groupAvailable;
                   return (
                     <AssignedVehicleChip
                       key={`ass-${card.id}-${v.id}`}
@@ -408,6 +411,8 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                       onClone={onClone}
                       near={!!nearIds && pulseActive && nearIds.has(String(v.id))}
                       readonly={readonlyChip}
+                      dragInstance={personnelPanel?"panel":""}
+                      allowUnassign={!personnelPanel&&!readonlyChip}
                       distKm={distById?.get(String(v.id)) ?? null}
                     />
                   );
