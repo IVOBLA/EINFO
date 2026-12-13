@@ -8,6 +8,8 @@ Im Adminpanel unter Darstellung → Arbeitsansichten kann die S1-Arbeitsansicht 
 
 ## Kräfte und Personallage
 
+Das Panel **Kräfte nach Zuordnung** zeigt die Kräfte nach ihrer bestehenden Zuordnung.
+
 Die Kräfteverwaltung zeigt Feuerwehr, Einheit, erfasste Mannschaft, Zuordnung und Verfügbarkeit. In der Zusammenfassung steht **Erfasste Fzg.** direkt neben **Erfasste Mannschaft**; die Statusblöcke geben die Anzahl als Einheiten (Fzg.) an. Suche, Feuerwehr- und Statusfilter grenzen nur die Anzeige ein. Die Gruppierung lässt sich nach Feuerwehr, Abschnitt oder Einsatzstelle/freiem Bereich ändern. Gruppen können auf- und zugeklappt werden. Ein Strich bezeichnet eine fehlende Stärke; keine Schätzung anhand der Fahrzeugkapazität. Die Kartensummen verwenden die bestehenden Summenregeln (manuelle Kartenstärke vor Einheitensumme; Abschnittsüberschriften nicht nochmals addieren). Bei manuell erfassten Summen wird die bekannte Einheitenstärke zusätzlich angezeigt.
 
 Mit **+ Einheit** und den Verfügbarkeitsschaltern werden die bisherigen Dialoge und Vorgänge verwendet. Die vorhandene befristete Nichtverfügbarkeit zeigt den Ablaufzeitpunkt. Für die Mannschaft einzelner bereits vorhandener Einheiten existiert kein eigener Bearbeitungsdialog; die bisherige manuelle Kartenstärke ist in der Kartenansicht erreichbar.

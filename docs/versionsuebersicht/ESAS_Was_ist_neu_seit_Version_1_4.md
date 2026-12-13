@@ -418,8 +418,9 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 ## Arbeitsplatz S1 Personal (in Prüfung, 13.12.2026)
 
-* **Neu:** Konfigurierbare Desktop-Arbeitsansicht S1 mit Kräfteübersicht, Abschnittssummen, bestehenden Aufgaben und Meldungen. Die Gesamtansicht bleibt erreichbar. Die Freischaltung erfolgt im Adminpanel unter Einsatzdaten & Import.
+* **Neu:** Konfigurierbare Desktop-Arbeitsansicht S1 mit Kräfteübersicht, Kräfte nach Zuordnung, bestehenden Aufgaben und Meldungen. Die Gesamtansicht bleibt erreichbar. Die Freischaltung erfolgt im Adminpanel unter Darstellung → Arbeitsansichten.
 * **Geändert:** S1 kann mit den bestehenden Zuordnungsaktionen freie Kräfte in ausdrücklich benannte vorhandene Reserve-/Bereitstellungsbereiche überführen. Taktische Einsatzzuweisungen bleiben unverändert berechtigt; die Personallage folgt SKKM S. 41, 12–13 und 43.
+* **Neu:** Einsatzdauer je Einheit und längste Einsatzdauer je Feuerwehr für die Ablöseplanung; ergänzende Auswahl „Zuweisen an …“ neben Drag-and-drop.
 * **Behoben:** Fehlende Mannschaftsstärken werden im Arbeitsplatz nicht als bestätigte Null ausgegeben; Kartensummen folgen den bisherigen Board-Regeln.
 * **Geändert:** SKKM-Abgrenzung in bestehenden KI-Rollenbeschreibungen für S1: Unterbringung planen, Unterkünfte durch S4 bereitstellen (S. 41, 44). Keine neue Personalverwaltung.
 
@@ -431,6 +432,6 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 ## Arbeitsplatz S3 Einsatz und allgemeine Arbeitsansichten (in Prüfung, 13.12.2026)
 
 * **Neu:** Vorhandene Stabsrollen können ihre Desktop-Arbeitsansicht aus dem Modulkatalog zusammenstellen; das Adminpanel zeigt fehlende Modulrechte an.
-* **Neu:** S3 arbeitet mit Einsatzboard, Kräfteeinteilung, Aufgaben, Meldungen, Lagekarte und Einsatztagebuch ohne zusätzliche operative Datensätze.
+* **Neu:** S3 arbeitet mit Einsatzboard, Kräfteeinteilung, Aufgaben, Meldungen, Lagekarte und Einsatztagebuch ohne zusätzliche operative Datensätze. Eine Auswahl „Zuweisen an …“ ergänzt Drag-and-drop für Feuerwehren.
 * **Geändert:** Aktivierte und berechtigte Arbeitsansichten werden an der Startadresse automatisch geöffnet und sind über das Menü erreichbar.
 * **Geändert:** Eindeutig definierte SKKM-Standardrechte können im bestehenden Rollenpanel erweitert, verringert und zurückgesetzt werden. Abweichungen sind sichtbar. Das Einsatztagebuch ist fachlich S3 zugeordnet (SKKM S. 43).

@@ -67,7 +67,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(forces).toBeVisible();
     await expect(tasks).toBeVisible();
     const messages=s1.page.getByRole("region",{name:"Meldungen an S1"});
-    const details=s1.page.getByRole("region",{name:"Kräfte nach Abschnitt / Kachel"});
+    const details=s1.page.getByRole("region",{name:"Kräfte nach Zuordnung"});
     await expect(messages).toBeVisible();
     const mode=s1.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
     await expect(details.getByText(incident,{exact:true})).toHaveCount(0);
