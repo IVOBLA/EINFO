@@ -30,9 +30,9 @@ export function PersonnelSummary({overview}){
     <p className="text-xs text-slate-600">Summen gemäss Einsatzboard; bei manuell erfasster Kartenstärke wird die bekannte Einheitenstärke gesondert angezeigt. Aktive Board-Stärke: {overview.boardPersons}. Fehlende Stärken sind nicht als bestätigt zu verstehen.</p>
   </>;
 }
-export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle}){
+export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,onAssign,BrigadeHandle}){
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
-  const [closed,setClosed]=useState(new Set());
+  const [opened,setOpened]=useState(new Set());
   const {rows,cards,sums}=overview;
   const areaTargets=cards.filter(({card})=>personnelArea(card));
   const hasStagingArea=areaTargets.some(({card})=>personnelArea(card)==="staging");
@@ -56,13 +56,22 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
     for(const row of rows){const key=row.vehicle.ort;if(!map.has(key))map.set(key,[]);map.get(key).push(row);}
     return map;
   },[rows]);
+  const assignmentSelect=(selected,groupName)=> {
+    const eligible=canManage&&selected.length&&selected.every(r=>!r.card||personnelArea(r.card));
+    if(!eligible)return null;
+    return <select aria-label={"Zuweisen an "+(groupName??selected[0].vehicle.label)} className="border rounded px-1" value="" onChange={e=>{if(e.target.value)onAssign(selected,e.target.value==="release"?null:e.target.value,groupName);}}>
+      <option value="">Zuweisen an …</option>
+      {selected.every(r=>r.available)&&areaTargets.map(({card})=><option key={card.id} value={card.id}>{card.content}</option>)}
+      {selected.some(r=>r.card)&&<option value="release">lösen</option>}
+    </select>;
+  };
   return <div className="flex flex-col gap-2 min-h-0 flex-1 p-2">
     <PersonnelSummary overview={overview}/>
     <div className="flex flex-wrap gap-2 items-center">
       <input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Kräfte suchen" placeholder="Suche Einheit / Feuerwehr / Zuordnung" className="border rounded px-2 py-1 min-w-48"/>
       <select aria-label="Feuerwehr filtern" value={brigade} onChange={e=>setBrigade(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Feuerwehren</option>{brigades.map(b=><option key={b}>{b}</option>)}</select>
       <select aria-label="Verfügbarkeit filtern" value={effectiveStatus} onChange={e=>setStatus(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Zuordnungen</option>{displayedStates.map(id=><option key={id} value={id}>{PERSONNEL_LABELS[id]}</option>)}</select>
-      <select aria-label="Kräfte gruppieren" value={grouping} onChange={e=>{setGrouping(e.target.value);setClosed(new Set());}} className="border rounded px-2 py-1">
+      <select aria-label="Kräfte gruppieren" value={grouping} onChange={e=>{setGrouping(e.target.value);setOpened(new Set());}} className="border rounded px-2 py-1">
         <option value="brigade">Nach Feuerwehr</option><option value="section">Nach Einsatzabschnitt</option><option value="area">Nach Einsatzstelle / freiem Bereich</option>
       </select>
       {canManage&&<button type="button" className="btn-primary" onClick={onAdd}>+ Einheit</button>}
@@ -70,7 +79,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
     </div>
     <div className="flex flex-wrap gap-2 items-start text-sm">
       {areaTargets.length?areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
-        <span className="text-xs text-gray-500">Kein vorhandener freier Reservebereich.</span>}
+        <span className="text-xs text-gray-500">Kein vorhandener freier Reservebereich. Anlage durch S2.</span>}
     </div>
     <div className="flex-1 overflow-auto min-h-0">
       <table className="w-full text-sm text-left">
@@ -78,14 +87,15 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
         <tbody>
           {groups.map(([name,list])=><React.Fragment key={name}>
             <tr className="bg-slate-100"><th colSpan={7} className="p-1">
-              <button type="button" aria-expanded={!closed.has(name)} onClick={()=>setClosed(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{closed.has(name)?"▸":"▾"} {name} ({list.length})</button>
+              <button type="button" aria-expanded={(opened.has(name)||!!query)} onClick={()=>setOpened(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{(opened.has(name)||!!query)?"▾":"▸"} {name} ({list.length})</button> · {list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)} Mann{list.some(r=>!Number.isFinite(r.vehicle.mannschaft))?" · Stärke unvollständig":""} · {Object.entries(list.reduce((acc,r)=>({...acc,[r.state]:(acc[r.state]??0)+1}),{})).map(([key,count])=>count+" "+PERSONNEL_LABELS[key]).join(" · ")}
               {grouping==="brigade"&&<span className="ml-3 inline-flex gap-2 items-center">
+                {assignmentSelect(allBrigadeRows.get(name)??[],name)}
                 <BrigadeHandle name={name} disabled={!canManage||!allBrigadeRows.get(name)?.every(r=>r.available&&(!r.card||personnelArea(r.card)))}/>
                 <label className="font-normal text-xs"><input type="checkbox" checked={list[0].groupAvailable} disabled={!canManage}
                   onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>
               </span>}
             </th></tr>
-            {!closed.has(name)&&list.map(row=>{
+            {(opened.has(name)||!!query)&&list.map(row=>{
               const {vehicle:v,card,available,groupAvailable,state}=row;
               const manageAssigned=canManage&&!!personnelArea(card);
               return <tr key={v.id} className="border-b">
@@ -96,7 +106,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
                 <td className="p-1">{card?<button type="button" className="text-blue-700 underline" onClick={()=>onShowInfo(card)}>{card.content}</button>:"–"}</td>
                 <td className="p-1">{PERSONNEL_LABELS[state]}{card&&!available?" · nicht verfügbar":""}</td>
                 <td className="p-1">{!available&&v.unavailableUntil?new Date(v.unavailableUntil).toLocaleString("de-AT",{timeZone:"Europe/Vienna"}):"–"}</td>
-                <td className="p-1">{!card&&<label className="whitespace-nowrap"><input type="checkbox" checked={available} disabled={!canManage||!groupAvailable} onChange={e=>onAvailability(v,e.target.checked)}/> verfügbar</label>}</td>
+                <td className="p-1">{assignmentSelect([row])}{!card&&<label className="whitespace-nowrap"><input type="checkbox" checked={available} disabled={!canManage||!groupAvailable} onChange={e=>onAvailability(v,e.target.checked)}/> verfügbar</label>}</td>
               </tr>;
             })}
           </React.Fragment>)}

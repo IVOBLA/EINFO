@@ -75,7 +75,7 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   router.post("/cards/:id/assign",...write(requireFreeUnitsEdit,(c,req)=>board.assign({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true}),true));
   router.post("/cards/:id/assign-fire-brigade",...write(requireFreeUnitsEdit,(c,req)=>board.assign({...c,id:req.params.id,group:true,personnelOnly:req.s1ResourceOnly===true}),true));
   router.post("/cards/:id/unassign",...write(requireFreeUnitsEdit,(c,req)=>board.unassign({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true}),true));
-  router.patch("/cards/:id/personnel",...write(requireFreeUnitsEdit,(c,req)=>board.edit({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true,
+  router.patch("/cards/:id/personnel",...write(requireBoardEdit,(c,req)=>board.edit({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true,
     payload:{manualPersonnel:c.payload.manualPersonnel??null}}),true));
   router.patch("/cards/:id",...write(requireBoardEdit,cardCommand((c,req)=>board.edit({...c,id:req.params.id})),true));
   router.delete("/cards/erledigt",...write(requireBoardEdit,c=>board.archiveCompleted(c)));

@@ -13,6 +13,7 @@ test("S1-Personalrecht ist kein taktisches Recht und explizit beschränkbar",asy
  assert.equal(await check(role),true);
  assert.equal(await check({...role,apps:{einsatzboard:"view",personal:"view"}}),false);
  assert.equal(await check({...role,apps:{einsatzboard:"none"}}),false);
+ assert.equal(await check({...role,apps:{einsatzboard:"none",personal:"edit"}}),true);
  assert.equal(await check({...role,passiveDisplay:true}),false);
  assert.equal(await hasPersonnelEditPermission({role:"S2"},async()=>[role]),false);
  assert.equal(await hasBoardEditPermission({role:"S1"},async()=>[role]),false);

@@ -15,6 +15,7 @@ const definitionFor=role=>{
 };
 const idOf=value=>String(typeof value==="string"?value:value?.id??value?.role??"").trim().toUpperCase();
 const hasAccess=(role,app)=>["view","edit"].includes(roleApps(role)[app]);
+const moduleAccess=(role,id)=>hasAccess(role,MODULE_CATALOG[id].app)||(id==="forces"&&hasAccess(role,"personal"));
 const invalid=()=>Object.assign(Error("Ungültige Arbeitsplatzkonfiguration"),{status:400});
 
 export function validateWorkplaces(value,roles){
@@ -37,7 +38,7 @@ export function availableWorkplaces(value,roles,user){
     const id=idOf(role),definition=definitionFor(role);
     const entry=value?.roles?.[id];
     if(!ids.has(id)||!definition||entry?.enabled!==true||!Array.isArray(entry.modules))return [];
-    const modules=[...new Set(entry.modules)].filter(m=>Object.hasOwn(MODULE_CATALOG,m)&&hasAccess(role,MODULE_CATALOG[m].app));
+    const modules=[...new Set(entry.modules)].filter(m=>Object.hasOwn(MODULE_CATALOG,m)&&moduleAccess(role,m));
     if(!modules.length||(definition.requiredModule&&!modules.includes(definition.requiredModule)))return [];
     return [{id,label:definition.label,modules}];
   });
@@ -51,7 +52,7 @@ export function createWorkplaceStore({store=createConfigModuleStore("workplaces"
       const definitions=roles.flatMap(r=>{
         const id=idOf(r);
         const definition=definitionFor(r);
-        return definition?[{id,...definition,catalog:Object.entries(MODULE_CATALOG).map(([key,m])=>({id:key,...m,allowed:hasAccess(r,m.app)}))}]:[];
+        return definition?[{id,...definition,catalog:Object.entries(MODULE_CATALOG).map(([key,m])=>({id:key,...m,allowed:moduleAccess(r,key)}))}]:[];
       });
       return {config:{roles:Object.fromEntries(Object.entries(config.roles??{}).filter(([id])=>definitions.some(d=>d.id===id)))},definitions};
     },
