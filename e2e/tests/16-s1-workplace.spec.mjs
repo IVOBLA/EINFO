@@ -363,15 +363,32 @@ test("S1 Mannschaftssumme: Zusatzmannschaft, Reduktion und Wiederherstellung @pr
     const crew=forces.getByRole("spinbutton",{name:"Mannschaft "+brigade,exact:true});
     await expect(crew).toHaveValue("4");
     const values=async()=> (await (await s1.api.get("/api/vehicles")).json()).filter(v=>v.ort===brigade);
-    const adjust=async(n)=>{
+    const adjust=async(n,method="Enter")=>{
       const saved=s1.page.waitForResponse(r=>r.url().includes("/crew")&&r.request().method()==="PATCH");
-      await crew.fill(String(n));await crew.press("Enter");
+      await crew.fill(String(n));
+      if(method==="click")await forces.getByRole("heading",{name:"Kräfteverwaltung",exact:true}).click();
+      else await crew.press(method);
       expect((await saved).ok()).toBe(true);
       await expect.poll(async()=> (await values()).reduce((sum,v)=>sum+v.mannschaft,0)).toBe(n);
       await expect(crew).toBeEnabled();
     };
-    await adjust(7);await expect.poll(async()=> (await values()).find(v=>v.label==="Mannschaft")?.mannschaft).toBe(3);
-    await adjust(2);await expect.poll(async()=> (await values()).find(v=>v.label===unit)?.mannschaft).toBe(2);
+    await adjust(7,"click");await expect.poll(async()=> (await values()).find(v=>v.label==="Mannschaft")?.mannschaft).toBe(3);
+    await adjust(2,"Tab");await expect.poll(async()=> (await values()).find(v=>v.label===unit)?.mannschaft).toBe(2);
     await adjust(4);await expect.poll(async()=> (await values()).find(v=>v.label===unit)?.mannschaft).toBe(4);
+    await crew.fill("8");
+    // Simulate an outdated baseline: reject the first PATCH without changing the draft.
+    await s1.page.route("**/api/groups/**/crew",async route=>{
+      const changed=await route.fetch({postData:JSON.stringify({total:6,expectedTotal:4})});
+      expect(changed.ok()).toBe(true);
+      await route.fulfill({status:409,contentType:"application/json",body:JSON.stringify({error:"Mannschaftsstärke wurde bereits geändert"})});
+    },{times:1});
+    await crew.press("Enter");
+    await expect(crew).toHaveValue("8");
+    await forces.getByRole("button",{name:"Aktuelle Stärke laden"}).click();
+    await expect(forces.getByText("Aktuell: 6. Eingabe prüfen und erneut speichern.")).toBeVisible();
+    await expect(crew).toHaveValue("8");
+    await adjust(8);
+    await adjust(4);
+    await s1.page.reload();await expect(crew).toHaveValue("4");
   }finally{await admin.context.close();await s1.context.close();}
 });

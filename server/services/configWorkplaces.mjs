@@ -4,6 +4,7 @@ import {roleApps} from "../utils/roleApps.mjs";
 
 import {MODULE_CATALOG} from "../utils/workplaceCatalog.mjs";
 export {MODULE_CATALOG};
+import {reconcileLayout,defaultLayout} from "../utils/workplaceLayout.mjs";
 export const WORKPLACES=Object.freeze({
   S1:{label:"S1 – Personal",modules:["forces","sections","tasks","messages"]},
   S3:{label:"S3 – Einsatz",modules:["board","map","tasks","messages","etb"]},
@@ -46,10 +47,39 @@ export function availableWorkplaces(value,roles,user){
     return [{id,label:definition.label,modules}];
   });
 }
+function layoutUserId(user){
+  const id=String(user?.id??"");
+  if(!id||id.length>200||["__proto__","constructor","prototype"].includes(id))throw Object.assign(Error("Benutzer-ID fehlt"),{status:401});
+  return id;
+}
+export function validatePersonalLayout(input,modules){
+  if(input===null)return null;
+  if(!input||typeof input!=="object"||Object.keys(input).length!==2||!Number.isFinite(input.split)||input.split<30||input.split>75||
+    !Array.isArray(input.items)||input.items.length!==modules.length||
+    new Set(input.items.map(item=>item?.id)).size!==modules.length||
+    input.items.some(item=>!item||Object.keys(item).length!==2||!modules.includes(item.id)||!["left","right","full"].includes(item.position)))throw invalid();
+  return {split:input.split,items:input.items.map(({id,position})=>({id,position}))};
+}
 export function createWorkplaceStore({store=createConfigModuleStore("workplaces"),getRoles=configRoles.get}={}){
   return {
     async get(user){return availableWorkplaces(await store.get(),await getRoles(),user);},
-    async snapshot(user){const value=await store.get();return {workplaces:availableWorkplaces(value,await getRoles(),user),durationThresholds:thresholdsFor(value)};},
+    async snapshot(user){const value=await store.get();return {workplaces:availableWorkplaces(value,await getRoles(),user).map(w=>{
+      const saved=value.personalLayouts?.[user?.id]?.[w.id];
+      return saved?{...w,layout:reconcileLayout(saved,defaultLayout(w.modules,w.id==="S1"?"forces":"board",MODULE_CATALOG))}:w;
+    }),durationThresholds:thresholdsFor(value)};},
+    async saveLayout(user,id,input){
+      const actor=layoutUserId(user),roles=await getRoles();
+      await store.update(current=>{
+        const w=availableWorkplaces(current,roles,user).find(w=>w.id===id);
+        if(!w)throw Object.assign(Error("Arbeitsansicht nicht verfügbar"),{status:404});
+        const next=validatePersonalLayout(input,w.modules);
+        const personalLayouts={...current.personalLayouts};
+        const layouts={...personalLayouts[actor]};
+        if(next===null)delete layouts[id];else layouts[id]=next;
+        if(Object.keys(layouts).length)personalLayouts[actor]=layouts;else delete personalLayouts[actor];
+        return {...current,personalLayouts};
+      },actor);
+    },
     async admin(){
       const roles=(await getRoles()).filter(r=>!r.passiveDisplay);
       const config=await store.get();
@@ -62,7 +92,7 @@ export function createWorkplaceStore({store=createConfigModuleStore("workplaces"
     },
     async save(input,actor){
       const next=validateWorkplaces(input,await getRoles());
-      await store.update(current=>({...next,durationThresholds:next.durationThresholds??thresholdsFor(current)}),actor);
+      await store.update(current=>({...next,personalLayouts:current.personalLayouts??{},durationThresholds:next.durationThresholds??thresholdsFor(current)}),actor);
       return this.admin();
     }
   };

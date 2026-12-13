@@ -14,3 +14,7 @@ S3 fasst die Sachgebietsbeiträge zur Gesamtlage zusammen, plant die Durchführu
 Bei Stabsende bleiben die bestehenden Betriebssperren wirksam. Die Arbeitsansicht erweitert keine Rechte.
 
 Für Feuerwehren bietet die Arbeitsansicht eine Auswahl „Zuweisen an …“ ergänzend zu Drag-and-drop. Das Einsatztagebuch enthält eine Kurzansicht der vorhandenen Einträge und öffnet weiterhin den bisherigen ETB-Dialog.
+
+## Persönliche Panelanordnung
+
+Mit **Arbeitsansicht konfigurieren** lässt sich jedes freigegebene Panel links, rechts oder über die gesamte Breite anordnen. Die Reihenfolge wird durch Ziehen der Panelbezeichnungen oder mit ↑ und ↓ geändert. Der senkrechte Spaltentrenner kann mit Maus oder Pfeiltasten in allen Arbeitsansichten verschoben werden, sofern ein Panel in einer Spalte angeordnet ist. **Layout speichern** speichert Anordnung und Spaltenbreite persönlich für diese Arbeitsansicht; **Standardlayout wiederherstellen** setzt sie zurück. Die Darstellung ändert keine Berechtigungen oder Einsatzdaten, auch bei beendetem Stab.

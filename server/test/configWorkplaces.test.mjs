@@ -62,3 +62,20 @@ test("Alle Module einschließlich Standard-Hauptmodul sind optional; leere Auswa
  const value={roles:{S1:{enabled:true,modules:["forces","tasks"]}}};
  assert.deepEqual(availableWorkplaces(value,[{id:"S1",apps:{aufgabenboard:"edit"}}],{role:"S1"})[0].modules,["tasks"]);
 });
+
+test("Persönliche Layouts: getrennt je Benutzer und Rolle, Admin-Speicherung erhält sie",async()=>{
+ let state=config;
+ const store=createWorkplaceStore({store:{get:async()=>state,update:async(fn)=>{state=fn(state);}},getRoles:async()=>roles});
+ const a={id:"a",role:"S1"},b={id:"b",role:"S1"};
+ const layout={split:45,items:[{id:"tasks",position:"full"},{id:"sections",position:"left"},{id:"forces",position:"right"}]};
+ await store.saveLayout(a,"S1",layout);
+ assert.deepEqual((await store.snapshot(a)).workplaces[0].layout,layout);
+ assert.equal((await store.snapshot(b)).workplaces[0].layout,undefined);
+ await store.save(config,"admin");
+ assert.deepEqual((await store.snapshot(a)).workplaces[0].layout,layout);
+ await assert.rejects(store.saveLayout(a,"S2",layout),{status:404});
+ for(const bad of [{...layout,split:99},{...layout,items:[...layout.items,{id:"messages",position:"left"}]},{...layout,items:layout.items.map(x=>({...x,position:"invalid"}))}])
+   await assert.rejects(store.saveLayout(a,"S1",bad),{status:400});
+ await store.saveLayout(a,"S1",null);
+ assert.equal((await store.snapshot(a)).workplaces[0].layout,undefined);
+});

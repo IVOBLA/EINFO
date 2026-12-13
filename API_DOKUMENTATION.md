@@ -2957,6 +2957,7 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 
 ### Arbeitsansichten (AP1)
 - GET /api/workplaces: authentifiziert; liefert nur aktivierte, implementierte Ansichten der zugewiesenen Rollen mit Leserecht für mindestens ein ausgewähltes Modul.
+- PUT /api/workplaces/:id/layout: authentifiziert, ausschließlich eigene freigegebene Arbeitsansicht; Body `{"layout":{"split":60,"items":[{"id":"board","position":"full"}]}}` (alle freigegebenen Module genau einmal; Position left/right/full, Spaltenanteil 30–75). `{"layout":null}` stellt den Standard wieder her. GET /api/workplaces enthält bei gespeicherter persönlicher Anordnung das Feld layout je Ansicht. Keine Änderung von Einsatzdaten, Modul- oder Rollenrechten.
 - GET /api/admin/workplaces: Admin; Konfiguration und registrierte Arbeitsplatzdefinitionen der bestehenden Rollen.
 - PUT /api/admin/workplaces: Admin, Master entsperrt; Anzeige-Konfiguration `{"roles":{"S1":{"enabled":true,"modules":["forces","sections","tasks","messages"]}}}`. Unbekannte Rollen/Module werden abgelehnt; keine Änderung von Rollenrechten.
 

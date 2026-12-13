@@ -1,4 +1,4 @@
-import React,{useMemo,useState,useEffect,useContext} from "react";
+import React,{useMemo,useState,useEffect,useContext,useRef} from "react";
 import {useDroppable} from "@dnd-kit/core";
 import {DraggableVehicle} from "./DraggableVehicle.jsx";
 import AssignedVehicleChip from "./AssignedVehicleChip.jsx";
@@ -41,25 +41,56 @@ export function PersonnelSummary({overview}){
     <p className="text-xs text-slate-600">Derzeit zugeordnet: {overview.boardPersons} Personen. Wurde die Mannschaftsstärke in einer Kachel manuell eingetragen, zählt dieser Wert. Die Mannschaftsstärke der zugeordneten Fahrzeuge wird bei Abweichungen zusätzlich angezeigt. Fehlende Angaben bedeuten: Mannschaftsstärke unbekannt.</p>
   </section>;
 }
-function BrigadeCrewInput({name,total,disabled,onChange}){
-  const [value,setValue]=useState(String(total)),[busy,setBusy]=useState(false),[error,setError]=useState("");
-  useEffect(()=>{setValue(String(total));setError("");},[total]);
-  async function save(){
-    if(disabled||busy||value.trim()===""||!Number.isSafeInteger(Number(value))||Number(value)<0||Number(value)>2147483647){setValue(String(total));return;}
-    if(Number(value)===total)return;
-    setBusy(true);setError("");
-    try{await onChange(name,Number(value),total);}
-    catch(e){setError(e.message||"Mannschaftsstärke konnte nicht gespeichert werden");setValue(String(total));}
-    finally{setBusy(false);}
+function BrigadeCrewInput({name,total,disabled,onChange,onRefresh}){
+  const [value,setValue]=useState(String(total)),[busy,setBusy]=useState(false),[error,setError]=useState(""),[recovery,setRecovery]=useState(false),[confirmed,setConfirmed]=useState(null);
+  const inputRef=useRef(null),editing=useRef(false),saving=useRef(false),base=useRef(total),dirty=useRef(false);
+  useEffect(()=>{
+    if(!dirty.current&&!saving.current){setValue(String(total));base.current=total;}
+  },[total,busy]);
+  async function save(raw){
+    if(saving.current||!dirty.current||recovery)return;
+    const next=Number(raw);
+    if(disabled){setError("Mannschaftsstärke derzeit nicht bearbeitbar");return;}
+    if(raw.trim()===""||!Number.isSafeInteger(next)||next<0||next>2147483647){setError("Bitte eine gültige Mannschaftsstärke eingeben");return;}
+    if(next===base.current){setConfirmed(null);dirty.current=false;setValue(String(total));base.current=total;setError("");return;}
+    saving.current=true;setBusy(true);setError("");
+    try{await onChange(name,next,base.current);dirty.current=false;base.current=next;setConfirmed(null);}
+    catch(e){setRecovery(true);setError(e.message||"Mannschaftsstärke konnte nicht gespeichert werden");}
+    finally{saving.current=false;setBusy(false);}
   }
-  return <><input type="number" min="0" max="2147483647" step="1" aria-label={"Mannschaft "+name}
+  async function refreshBaseline(){
+    if(saving.current||disabled)return;
+    saving.current=true;setBusy(true);
+    try{
+      const latest=await onRefresh(name);
+      base.current=latest;setRecovery(false);setError("");setConfirmed(latest);
+    }catch(e){setError(e.message||"Aktuelle Mannschaftsstärke konnte nicht geladen werden");}
+    finally{saving.current=false;setBusy(false);}
+  }
+  // Drag handles and the divider may prevent the native focus change. A click
+  // outside the input must still commit exactly once, like Tab or Enter.
+  useEffect(()=>{
+    function outside(event){
+      const input=inputRef.current;
+      if(editing.current&&input&&!input.contains(event.target)){editing.current=false;void save(input.value);}
+    }
+    document.addEventListener("pointerdown",outside,true);
+    return ()=>document.removeEventListener("pointerdown",outside,true);
+  });
+  return <><input ref={inputRef} type="number" min="0" max="2147483647" step="1" aria-label={"Mannschaft "+name}
     title={disabled?"Nur ohne Kachelzuordnung und mit vollständiger Mannschaftsstärke bearbeitbar":"Gesamtmannschaft eingeben und mit Enter oder Verlassen des Feldes speichern"}
     className="w-full min-w-0 border rounded px-1 py-1 bg-white disabled:bg-slate-100 disabled:text-slate-500"
-    disabled={disabled||busy} value={value} onChange={e=>setValue(e.target.value)}
-    onBlur={save} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur();}}}/>
-    {error&&<span role="alert" className="text-red-700 break-words">{error}</span>}</>;
+    disabled={disabled||busy} value={value}
+    onFocus={()=>{editing.current=true;if(!dirty.current)base.current=total;}}
+    onChange={e=>{dirty.current=true;setValue(e.target.value);if(!recovery)setError("");}}
+    onBlur={e=>{editing.current=false;void save(e.currentTarget.value);}}
+    onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void save(e.currentTarget.value);e.currentTarget.blur();}else if(e.key==="Escape"){e.preventDefault();dirty.current=false;base.current=total;setValue(String(total));setError("");setRecovery(false);setConfirmed(null);e.currentTarget.blur();}}}/>
+    {busy&&<span role="status" className="text-slate-600">Speichern …</span>}
+    {error&&<span role="alert" className="text-red-700 break-words">{error}</span>}
+    {recovery&&<button type="button" className="header-btn whitespace-normal" disabled={busy||disabled} onClick={refreshBaseline}>Aktuelle Stärke laden</button>}
+    {confirmed!==null&&!recovery&&<span className="text-slate-600">Aktuell: {confirmed}. Eingabe prüfen und erneut speichern.</span>}</>;
 }
-export default function PersonnelOverview({overview,durationThresholds,canManage,onCrewChange,assignedBrigades,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
+export default function PersonnelOverview({overview,durationThresholds,canManage,onCrewChange,onCrewRefresh,assignedBrigades,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
@@ -130,7 +161,7 @@ export default function PersonnelOverview({overview,durationThresholds,canManage
               <th scope="row" className="px-2 py-2 text-left break-words text-slate-900">
                 <button type="button" className="text-left break-words" aria-expanded={(opened.has(name)||!!query)} onClick={()=>setOpened(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{(opened.has(name)||!!query)?"▾":"▸"} {name}</button>
               </th>
-              <td className="px-2 py-1 tabular-nums" title={missing?"Mannschaftsstärke unvollständig (nur bekannte Werte addiert)":undefined}>{onCrewChange&&isBrigade&&whole.length===list.length?<BrigadeCrewInput name={name} total={whole.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)} disabled={missing||whole.some(r=>r.card)||assignedBrigades?.has(name)} onChange={onCrewChange}/>:<>{list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)}{missing?"*":""}</>}</td>
+              <td className="px-2 py-1 tabular-nums" title={missing?"Mannschaftsstärke unvollständig (nur bekannte Werte addiert)":undefined}>{onCrewChange&&isBrigade&&whole.length===list.length?<BrigadeCrewInput key={JSON.stringify(whole[0]?.vehicle?.operationalScope??null)} name={name} total={whole.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)} disabled={missing||whole.some(r=>r.card)||assignedBrigades?.has(name)} onChange={onCrewChange} onRefresh={onCrewRefresh}/>:<>{list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)}{missing?"*":""}</>}</td>
               <td className="px-2 py-1 break-words">{assignments.join(" · ")}</td>
               <td className="px-2 py-1 break-words">{stateCounts.map(([key,count])=><div key={key} className="mb-0.5"><StatusTag state={key}>{count} {PERSONNEL_LABELS[key]}</StatusTag></div>)}{isBrigade&&<label className="flex items-start gap-1 font-normal"><input type="checkbox" className="mt-0.5 shrink-0" checked={list[0].groupAvailable} disabled={!canManage} onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>}</td>
               <td className="px-2 py-1 break-words">{unavailableTimes.length===1&&unavailableTimes[0]?formatAvailability(unavailableTimes[0]):unavailableTimes.length>1?"Unterschiedlich":"–"}</td>
