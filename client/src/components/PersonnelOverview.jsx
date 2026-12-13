@@ -4,7 +4,7 @@ import {DraggableVehicle} from "./DraggableVehicle.jsx";
 import AssignedVehicleChip from "./AssignedVehicleChip.jsx";
 import {VisibleWorkplacePanels} from "./WorkplaceLayout.jsx";
 import {personnelArea,personnelAssignmentTarget} from "../../../server/utils/personnelAreas.mjs";
-import {PERSONNEL_LABELS,longestDeployment,formatDeployment} from "../utils/personnelOverview.js";
+import {PERSONNEL_LABELS,longestDeployment,formatDeployment,comparePersonnelValues,personnelSortValue,personnelGroupSortValue,durationTone} from "../utils/personnelOverview.js";
 
 function AreaTarget({card,disabled,onShowInfo}){
   const {setNodeRef,isOver}=useDroppable({id:"personnel-target:"+card.id,disabled,data:{type:"card",cardId:card.id}});
@@ -16,29 +16,38 @@ function AreaTarget({card,disabled,onShowInfo}){
 const formatAvailability=value=>new Date(value).toLocaleString("de-AT",{timeZone:"Europe/Vienna",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
 const STATUS_TONE={free:"bg-emerald-100 text-emerald-900",deployed:"bg-orange-100 text-orange-900",unavailable:"bg-red-100 text-red-900",reserve:"bg-violet-100 text-violet-900",staging:"bg-violet-100 text-violet-900",otherArea:"bg-blue-100 text-blue-900"};
 function StatusTag({state,children}){return <span className={"inline-block rounded px-1.5 py-0.5 leading-tight "+(STATUS_TONE[state]??"bg-slate-100 text-slate-800")}>{children}</span>;}
+const DURATION_TONE={normal:"bg-emerald-100 text-emerald-900",warning:"bg-amber-100 text-amber-950",critical:"bg-red-100 text-red-900",none:""};
+function DeploymentCell({since,now,thresholds,truncated=false}){
+  const tone=durationTone(since,now,thresholds);
+  if(tone==="none")return "–";
+  return <div className={"rounded px-1 py-0.5 "+DURATION_TONE[tone]} title={tone==="critical"?"Roter Einsatzzeit-Grenzwert erreicht":tone==="warning"?"Gelber Einsatzzeit-Grenzwert erreicht":"Unter dem gelben Grenzwert"}><div>{formatAvailability(since)}</div><div className="font-bold tabular-nums">{formatDeployment(since,now)}{truncated?" (mind.)":""}</div></div>;
+}
+const COLUMNS=[["brigade","Feuerwehr"],["crew","Mannschaft"],["assignment","Zuordnung"],["status","Status"],["available","Verfügbar ab"],["duration","Im Einsatz seit"],["units","Einheiten (Fzg.)"]];
 const format=(n)=>Number.isFinite(n)?String(n):"–";
 // Used by the deployment overview as well: no independent aggregation.
 export function PersonnelSummary({overview}){
   const {rows,cards,sums}=overview;
   const hasStagingArea=cards.some(({card})=>personnelArea(card)==="staging");
   const displayedStates=Object.keys(PERSONNEL_LABELS).filter(key=>key!=="staging"||hasStagingArea);
-  return <>
+  return <section aria-label="Kräfteübersicht" className="rounded-lg border border-sky-300 bg-sky-50 p-2 shrink-0 space-y-2">
     <div className="grid gap-1 [grid-template-columns:repeat(auto-fit,minmax(110px,1fr))] text-xs">
-      <div className="rounded border bg-slate-100 p-2"><strong>Erfasste Mannschaft</strong><div className="text-xl">{overview.recorded}</div><span>Board + freie Kräfte</span></div>
-      <div className="rounded border bg-slate-100 p-2"><strong>Erfasste Fzg.</strong><div className="text-xl">{rows.length}</div><span>{overview.missing} ohne Stärke</span></div>
-      {displayedStates.map(key=>{const v=sums[key];return <div key={key} className="rounded border bg-slate-50 p-2">
+      <div className="rounded border border-sky-300 bg-white p-2"><strong>Erfasste Mannschaft</strong><div className="text-xl">{overview.recorded}</div><span>Board + freie Kräfte</span></div>
+      <div className="rounded border border-sky-300 bg-white p-2"><strong>Erfasste Fzg.</strong><div className="text-xl">{rows.length}</div><span>{overview.missing} ohne Stärke</span></div>
+      {displayedStates.map(key=>{const v=sums[key];return <div key={key} className={"rounded border p-2 "+(STATUS_TONE[key]??"bg-white")}>
         <strong>{PERSONNEL_LABELS[key]}</strong><div className="text-xl">{v.persons}</div><span>{v.units} Einheiten (Fzg.){v.unitPersons!==v.persons?" · Einheitenstärke "+v.unitPersons:""}{v.missing>0?" · "+v.missing+" Stärke fehlt":""}</span>
         {(key==="reserve"||key==="staging")&&v.availableUnits!==v.units&&<div>Davon verfügbar: {v.availableUnits} Einheiten (Fzg.) · {v.availablePersons} bekannte Kräfte</div>}
       </div>;})}
     </div>
     <p className="text-xs text-slate-600">Derzeit zugeordnet: {overview.boardPersons} Personen. Wurde die Mannschaftsstärke in einer Kachel manuell eingetragen, zählt dieser Wert. Die Mannschaftsstärke der zugeordneten Fahrzeuge wird bei Abweichungen zusätzlich angezeigt. Fehlende Angaben bedeuten: Mannschaftsstärke unbekannt.</p>
-  </>;
+  </section>;
 }
-export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
+export default function PersonnelOverview({overview,durationThresholds,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
   const [opened,setOpened]=useState(new Set());
+  const [sort,setSort]=useState({key:"brigade",direction:"asc"});
+  const toggleSort=key=>setSort(old=>({key,direction:old.key===key&&old.direction==="asc"?"desc":"asc"}));
   const {rows,cards,sums}=overview;
   const visiblePanels=useContext(VisibleWorkplacePanels);
   const showDirectTargets=directTargets&&visiblePanels?.includes("sections");
@@ -57,8 +66,12 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(row);
     }
-    return [...groups].sort(([a,ar],[b,br])=>grouping==="duration"?(longestDeployment(ar)??"~").localeCompare(longestDeployment(br)??"~"):a.localeCompare(b,"de-AT"));
-  },[rows,query,effectiveStatus,grouping,brigade]);
+    const counts=new Map();
+    for(const row of rows)counts.set(row.vehicle.ort,(counts.get(row.vehicle.ort)??0)+1);
+    const unitCount=(name,list)=>["brigade","duration"].includes(grouping)?counts.get(name)??list.length:list.length;
+    return [...groups].map(([name,list])=>[name,[...list].sort((a,b)=>comparePersonnelValues(personnelSortValue(a,sort.key),personnelSortValue(b,sort.key),sort.direction))])
+      .sort(([a,ar],[b,br])=>comparePersonnelValues(personnelGroupSortValue(a,ar,sort.key,unitCount(a,ar)),personnelGroupSortValue(b,br,sort.key,unitCount(b,br)),sort.direction)||a.localeCompare(b,"de-AT"));
+  },[rows,query,effectiveStatus,grouping,brigade,sort]);
   const allBrigadeRows=useMemo(()=>{
     const map=new Map();
     for(const row of rows){const key=row.vehicle.ort;if(!map.has(key))map.set(key,[]);map.get(key).push(row);}
@@ -70,7 +83,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
       <input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Kräfte suchen" placeholder="Suche Einheit / Feuerwehr / Zuordnung" className="border rounded px-2 py-1 min-w-48"/>
       <select aria-label="Feuerwehr filtern" value={brigade} onChange={e=>setBrigade(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Feuerwehren</option>{brigades.map(b=><option key={b}>{b}</option>)}</select>
       <select aria-label="Verfügbarkeit filtern" value={effectiveStatus} onChange={e=>setStatus(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Zuordnungen</option>{displayedStates.map(id=><option key={id} value={id}>{PERSONNEL_LABELS[id]}</option>)}</select>
-      <select aria-label="Kräfte gruppieren" value={grouping} onChange={e=>{setGrouping(e.target.value);setOpened(new Set());}} className="border rounded px-2 py-1">
+      <select aria-label="Kräfte gruppieren" value={grouping} onChange={e=>{setGrouping(e.target.value);setSort(e.target.value==="duration"?{key:"duration",direction:"desc"}:e.target.value==="area"?{key:"assignment",direction:"asc"}:{key:"brigade",direction:"asc"});setOpened(new Set());}} className="border rounded px-2 py-1">
         <option value="brigade">Nach Feuerwehr</option><option value="duration">Nach Einsatzdauer</option><option value="section">Nach Einsatzabschnitt</option><option value="area">Nach Einsatzstelle / freiem Bereich</option>
       </select>
       {canManage&&<button type="button" className="btn-primary" onClick={onAdd}>+ Einheit</button>}
@@ -80,10 +93,11 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
       {areaTargets.length?showDirectTargets?null:areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
         <span className="text-xs text-gray-500">Im Einsatzboard wurde noch kein Abschnitt oder freier Bereich angelegt.</span>}
     </div>
+    <div className="flex flex-wrap gap-2 text-xs"><span>Einsatzdauer:</span><span className="rounded px-1 bg-emerald-100 text-emerald-900">Unter {durationThresholds?.warningMinutes??240} min</span><span className="rounded px-1 bg-amber-100 text-amber-950">Ab {durationThresholds?.warningMinutes??240} min</span><span className="rounded px-1 bg-red-100 text-red-900">Ab {durationThresholds?.criticalMinutes??480} min</span></div>
     <div className="flex-1 overflow-auto min-h-0">
       <table className="w-full table-fixed text-xs text-left">
         <colgroup>{[19,10,19,17,11,10,14].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup>
-        <thead className="sticky top-0 bg-slate-700 text-white z-10"><tr>{["Feuerwehr","Mannschaft","Zuordnung","Status","Verfügbar ab","Im Einsatz seit","Einheiten (Fzg.)"].map(x=><th key={x} scope="col" className="px-2 py-2 align-middle break-words">{x}</th>)}</tr></thead>
+        <thead className="sticky top-0 bg-slate-700 text-white z-10"><tr>{COLUMNS.map(([key,label])=><th key={key} scope="col" aria-sort={sort.key===key?(sort.direction==="asc"?"ascending":"descending"):"none"} className="px-1 py-1 align-middle break-words"><button type="button" className="w-full text-left flex items-center justify-between gap-1 hover:bg-slate-600 rounded p-1" onClick={()=>toggleSort(key)}><span>{label}</span><span aria-hidden="true">{sort.key===key?(sort.direction==="asc"?"▲":"▼"):"↕"}</span></button></th>)}</tr></thead>
         <tbody>
           {groups.map(([name,list],groupIndex)=>{
             const isBrigade=["brigade","duration"].includes(grouping);
@@ -102,7 +116,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
               <td className="px-2 py-1 break-words">{assignments.join(" · ")}</td>
               <td className="px-2 py-1 break-words">{stateCounts.map(([key,count])=><div key={key} className="mb-0.5"><StatusTag state={key}>{count} {PERSONNEL_LABELS[key]}</StatusTag></div>)}{isBrigade&&<label className="flex items-start gap-1 font-normal"><input type="checkbox" className="mt-0.5 shrink-0" checked={list[0].groupAvailable} disabled={!canManage} onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>}</td>
               <td className="px-2 py-1 break-words">{unavailableTimes.length===1&&unavailableTimes[0]?formatAvailability(unavailableTimes[0]):unavailableTimes.length>1?"Unterschiedlich":"–"}</td>
-              <td className="px-2 py-1 tabular-nums">{longest?<><div>{formatAvailability(longest)}</div><div>{formatDeployment(longest,now)}</div></>:"–"}</td>
+              <td className="px-2 py-1 tabular-nums"><DeploymentCell since={longest} now={now} thresholds={durationThresholds} truncated={list.some(r=>r.deployedSince===longest&&r.vehicle.deployedSinceTruncated)}/></td>
               <td className="px-2 py-1">{isBrigade?<BrigadeHandle name={name} count={whole.length} disabled={!canManage||!whole.length||!whole.every(r=>r.available&&(!r.card||personnelAssignmentTarget(r.card)))}/>:<span className="tabular-nums">{list.length}</span>}{isBrigade&&list.length!==whole.length&&<div className="text-[11px] font-normal text-slate-600">{list.length} angezeigt</div>}</td>
             </tr>
             {(opened.has(name)||!!query)&&list.map(row=>{
@@ -115,7 +129,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
                 <td className="px-2 py-1 break-words">{card?<button type="button" className="text-blue-700 underline" onClick={()=>onShowInfo(card)}>{card.content}</button>:"–"}</td>
                 <td className="px-2 py-1 break-words"><StatusTag state={state}>{PERSONNEL_LABELS[state]}</StatusTag>{card&&!available&&<div className="text-red-700">nicht verfügbar</div>}{!card&&<label className="flex items-start gap-1"><input type="checkbox" className="mt-0.5 shrink-0" checked={available} disabled={!canManage||!groupAvailable} onChange={e=>onAvailability(v,e.target.checked)}/> verfügbar</label>}</td>
                 <td className="px-2 py-1 break-words">{!available&&v.unavailableUntil?formatAvailability(v.unavailableUntil):"–"}</td>
-                <td className="px-2 py-1 break-words">{row.deployedSince?<><div>{formatAvailability(row.deployedSince)}</div><div>{formatDeployment(row.deployedSince,now)}</div></>:"–"}{v.deployedSinceTruncated?" (mind.)":""}</td>
+                <td className="px-2 py-1 break-words"><DeploymentCell since={row.deployedSince} now={now} thresholds={durationThresholds} truncated={v.deployedSinceTruncated}/></td>
                 <td className="px-2 py-1 break-words">{card?<AssignedVehicleChip cardId={card.id} vehicle={v} compact readonly={!manageAssigned||!available} allowUnassign={manageAssigned}
                   onUnassign={onUnassign} showUnknownCrew/>:<DraggableVehicle vehicle={v} compact editable={canManage} showUnknownCrew/>}</td>
               </tr>;

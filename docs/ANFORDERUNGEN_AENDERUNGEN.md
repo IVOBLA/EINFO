@@ -571,3 +571,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026 (AP1): Verschiebbarer Spaltentrenner (2/3 links, 1/3 rechts); direkte Zuweisung und Verschiebung zwischen aktiven Abschnitten und freien Bereichen, keine Einsatzstellen. Ersatz-Ziele bei ausgeblendetem Zuordnungspanel; eindeutige Drag-IDs.
 
 - 13.12.2026 (AP1): Übersichtliche Farbgestaltung der S1-Kräftetabelle; Spalte „Einheiten (Fzg.)“ ganz rechts mit prominentem Ziehbereich für Feuerwehr und einzelne Fahrzeuge.
+
+- 13.12.2026 (AP1): Zusammenfassung farblich abgegrenzt; Einsatzzeit-Grenzwerte im Adminpanel unter Darstellung/Arbeitsansichten (Minuten, Gelb/Rot) in Config gespeichert, farbliche Darstellung der Dauer; Sortierung aller sieben Spalten in beide Richtungen.

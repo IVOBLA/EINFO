@@ -96,7 +96,8 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await form.getByRole("button",{name:"Anlegen",exact:true}).click();
     const group=forces.getByRole("row").filter({has:s1.page.getByRole("button",{name:"▸ "+brigade,exact:true})}).first();
     await expect(forces.getByRole("columnheader")).toHaveCount(7);
-    await expect(forces.getByRole("columnheader").last()).toHaveText("Einheiten (Fzg.)");
+    await expect(forces.getByRole("columnheader").last().getByRole("button",{name:"Einheiten (Fzg.)"})).toBeVisible();
+    for(const label of ["Feuerwehr","Mannschaft","Zuordnung","Status","Verfügbar ab","Im Einsatz seit","Einheiten (Fzg.)"]){const header=forces.getByRole("columnheader",{name:label,exact:true});const button=header.getByRole("button");await button.click();const first=await header.getAttribute("aria-sort");expect(["ascending","descending"]).toContain(first);await button.click();await expect(header).toHaveAttribute("aria-sort",first==="ascending"?"descending":"ascending");}
     await expect(group.getByRole("button",{name:"Gesamte Feuerwehr "+brigade+" zuordnen"})).toContainText("1 Fzg.");
     await expect(forces.getByRole("columnheader",{name:"Aktion"})).toHaveCount(0);
     await expect(forces.getByLabel(/^Zuweisen an/)).toHaveCount(0);

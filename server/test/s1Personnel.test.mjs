@@ -136,3 +136,22 @@ test("Zuordnungstypen bleiben unabhängig von Reserve-Klassifizierung",()=>{
  assert.equal(personnelAssignmentTarget({card_kind:"area",title:"Sammelplatz"}),true);
  for(const c of [{cardKind:"incident"},{cardKind:"area",archived:true},{card_kind:"section",column_id:"erledigt"}])assert.equal(personnelAssignmentTarget(c),false);
 });
+
+import {comparePersonnelValues,personnelSortValue,personnelGroupSortValue,durationTone} from "../../client/src/utils/personnelOverview.js";
+test("Sortierwerte für alle sieben Spalten, fehlende Werte zuletzt, längste Einsatzdauer",()=>{
+ const a={vehicle:{ort:"FF A",label:"TLF 2",mannschaft:3,unavailableUntil:"2026-12-13T13:00:00Z"},card:{content:"A"},state:"deployed",available:false,deployedSince:"2026-12-13T08:00:00Z"};
+ const b={vehicle:{ort:"FF B",label:"TLF 10",mannschaft:9},card:{content:"B"},state:"free",available:true,deployedSince:"2026-12-13T10:00:00Z"};
+ for(const key of ["brigade","crew","assignment","units"])assert.ok(comparePersonnelValues(personnelSortValue(a,key),personnelSortValue(b,key),"asc")<0);
+ assert.ok(comparePersonnelValues(personnelSortValue(a,"duration"),personnelSortValue(b,"duration"),"desc")<0);
+ assert.ok(comparePersonnelValues(personnelSortValue(a,"available"),personnelSortValue(b,"available"),"desc")<0);
+ assert.ok(comparePersonnelValues(personnelSortValue(a,"status"),personnelSortValue(b,"status"))>0);
+ assert.equal(personnelGroupSortValue("FF",[a,b],"crew"),12);
+ assert.equal(personnelGroupSortValue("FF",[a,b],"units",4),4);
+ assert.equal(personnelGroupSortValue("FF",[a,b],"duration"),personnelSortValue(a,"duration"));
+ assert.equal(comparePersonnelValues(null,9,"desc"),1);
+ const now=Date.parse("2026-12-13T12:00:00Z"),limits={warningMinutes:120,criticalMinutes:240};
+ assert.equal(durationTone(a.deployedSince,now,limits),"critical");
+ assert.equal(durationTone(b.deployedSince,now,limits),"warning");
+ assert.equal(durationTone("2026-12-13T11:00:00Z",now,limits),"normal");
+ assert.equal(durationTone(null,now,limits),"none");
+});
