@@ -17,6 +17,7 @@ export default function AssignedVehicleChip({
   near = false, 
   distKm = null,
   readonly = false,
+  allowUnassign = !readonly,
   showUnknownCrew = false,
 }) {
   const id = `ass:${cardId}:${vehicle.id}`;
@@ -71,7 +72,7 @@ export default function AssignedVehicleChip({
  </div>
 
       {/* X-Button – stoppt Drag-Events */}
-      {!readonly && (
+      {allowUnassign && (
       <button
         type="button"
         onMouseDown={(e) => e.stopPropagation()}

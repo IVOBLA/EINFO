@@ -103,7 +103,19 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(row.getByRole("button",{name:area,exact:true})).toBeVisible();
     const afterOutside=await (await s1.api.get("/api/board")).json();
     expect(Object.values(afterOutside.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles).toEqual(reserve.assignedVehicles);
+    // An unavailable reserve can be released without falsely making it available.
+    const groupAvailable=forces.getByRole("checkbox",{name:"Gruppe verfügbar",exact:true});
+    s1.page.once("dialog",dialog=>dialog.accept("30"));
+    await groupAvailable.uncheck();
+    await expect(row).toContainText("nicht verfügbar");
+    await expect.poll(async()=> (await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit)?.groupAvailable).toBe(false);
     await row.getByRole("button",{name:"Einheit entfernen",exact:true}).click();
+    await expect(row).toContainText("Nicht verfügbar");
+    await expect.poll(async()=>{
+      const current=await (await s1.api.get("/api/board")).json();
+      return Object.values(current.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles.length;
+    }).toBe(0);
+    await groupAvailable.check();
     await expect(row).toContainText("Frei verfügbar");
     // A tactical assignment from the independently opened total view must
     // reduce the visible reserve immediately, and cannot grant S1 a tactical right.

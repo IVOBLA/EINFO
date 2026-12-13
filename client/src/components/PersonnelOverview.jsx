@@ -81,7 +81,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
               const manageAssigned=canManage&&!!personnelArea(card);
               return <tr key={v.id} className="border-b">
                 <td className="p-1">{v.ort}</td>
-                <td className="p-1">{card?<AssignedVehicleChip cardId={card.id} vehicle={v} readonly={!manageAssigned||!available}
+                <td className="p-1">{card?<AssignedVehicleChip cardId={card.id} vehicle={v} readonly={!manageAssigned||!available} allowUnassign={manageAssigned}
                   onUnassign={onUnassign} showUnknownCrew/>:<DraggableVehicle vehicle={v} editable={canManage} showUnknownCrew/>}</td>
                 <td className="p-1 tabular-nums" title={Number.isFinite(v.mannschaft)?undefined:"Mannschaftsstärke fehlt"}>{format(v.mannschaft)}</td>
                 <td className="p-1">{card?<button type="button" className="text-blue-700 underline" onClick={()=>onShowInfo(card)}>{card.content}</button>:"–"}</td>
