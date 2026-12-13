@@ -14,6 +14,8 @@ function AreaTarget({card,disabled,onShowInfo}){
   </div>;
 }
 const formatAvailability=value=>new Date(value).toLocaleString("de-AT",{timeZone:"Europe/Vienna",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+const STATUS_TONE={free:"bg-emerald-100 text-emerald-900",deployed:"bg-orange-100 text-orange-900",unavailable:"bg-red-100 text-red-900",reserve:"bg-violet-100 text-violet-900",staging:"bg-violet-100 text-violet-900",otherArea:"bg-blue-100 text-blue-900"};
+function StatusTag({state,children}){return <span className={"inline-block rounded px-1.5 py-0.5 leading-tight "+(STATUS_TONE[state]??"bg-slate-100 text-slate-800")}>{children}</span>;}
 const format=(n)=>Number.isFinite(n)?String(n):"–";
 // Used by the deployment overview as well: no independent aggregation.
 export function PersonnelSummary({overview}){
@@ -80,10 +82,10 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
     </div>
     <div className="flex-1 overflow-auto min-h-0">
       <table className="w-full table-fixed text-xs text-left">
-        <colgroup>{[19,14,10,19,17,11,10].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup>
-        <thead className="sticky top-0 bg-slate-100 z-10"><tr>{["Feuerwehr","Einheit","Mannschaft","Zuordnung","Status","Verfügbar ab","Im Einsatz seit"].map(x=><th key={x} className="px-1 py-2 align-top break-words">{x}</th>)}</tr></thead>
+        <colgroup>{[19,10,19,17,11,10,14].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup>
+        <thead className="sticky top-0 bg-slate-700 text-white z-10"><tr>{["Feuerwehr","Mannschaft","Zuordnung","Status","Verfügbar ab","Im Einsatz seit","Einheiten (Fzg.)"].map(x=><th key={x} scope="col" className="px-2 py-2 align-middle break-words">{x}</th>)}</tr></thead>
         <tbody>
-          {groups.map(([name,list])=>{
+          {groups.map(([name,list],groupIndex)=>{
             const isBrigade=["brigade","duration"].includes(grouping);
             const whole=allBrigadeRows.get(name)??[];
             const assignments=[...new Set(list.map(r=>r.card?.content??"–"))];
@@ -92,30 +94,30 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
             const longest=longestDeployment(list);
             const missing=list.some(r=>!Number.isFinite(r.vehicle.mannschaft));
             return <React.Fragment key={name}>
-            <tr className="bg-slate-100 border-b font-semibold align-top">
-              <th scope="row" className="px-1 py-1 text-left break-words">
+            <tr className={`border-b border-slate-300 font-semibold align-middle ${groupIndex%2?"bg-slate-100":"bg-blue-50/60"} hover:bg-blue-100/70`}>
+              <th scope="row" className="px-2 py-2 text-left break-words text-slate-900">
                 <button type="button" className="text-left break-words" aria-expanded={(opened.has(name)||!!query)} onClick={()=>setOpened(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{(opened.has(name)||!!query)?"▾":"▸"} {name}</button>
               </th>
-              <td className="px-1 py-1">{list.length}{isBrigade&&<BrigadeHandle name={name} disabled={!canManage||!whole.length||!whole.every(r=>r.available&&(!r.card||personnelAssignmentTarget(r.card)))}/>}</td>
-              <td className="px-1 py-1 tabular-nums" title={missing?"Mannschaftsstärke unvollständig (nur bekannte Werte addiert)":undefined}>{list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)}{missing?"*":""}</td>
-              <td className="px-1 py-1 break-words">{assignments.join(" · ")}</td>
-              <td className="px-1 py-1 break-words">{stateCounts.map(([key,count])=><div key={key}>{count} {PERSONNEL_LABELS[key]}</div>)}{isBrigade&&<label className="flex items-start gap-1 font-normal"><input type="checkbox" className="mt-0.5 shrink-0" checked={list[0].groupAvailable} disabled={!canManage} onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>}</td>
-              <td className="px-1 py-1 break-words">{unavailableTimes.length===1&&unavailableTimes[0]?formatAvailability(unavailableTimes[0]):unavailableTimes.length>1?"Unterschiedlich":"–"}</td>
-              <td className="px-1 py-1 tabular-nums">{longest?<><div>{formatAvailability(longest)}</div><div>{formatDeployment(longest,now)}</div></>:"–"}</td>
+              <td className="px-2 py-1 tabular-nums" title={missing?"Mannschaftsstärke unvollständig (nur bekannte Werte addiert)":undefined}>{list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)}{missing?"*":""}</td>
+              <td className="px-2 py-1 break-words">{assignments.join(" · ")}</td>
+              <td className="px-2 py-1 break-words">{stateCounts.map(([key,count])=><div key={key} className="mb-0.5"><StatusTag state={key}>{count} {PERSONNEL_LABELS[key]}</StatusTag></div>)}{isBrigade&&<label className="flex items-start gap-1 font-normal"><input type="checkbox" className="mt-0.5 shrink-0" checked={list[0].groupAvailable} disabled={!canManage} onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>}</td>
+              <td className="px-2 py-1 break-words">{unavailableTimes.length===1&&unavailableTimes[0]?formatAvailability(unavailableTimes[0]):unavailableTimes.length>1?"Unterschiedlich":"–"}</td>
+              <td className="px-2 py-1 tabular-nums">{longest?<><div>{formatAvailability(longest)}</div><div>{formatDeployment(longest,now)}</div></>:"–"}</td>
+              <td className="px-2 py-1">{isBrigade?<BrigadeHandle name={name} count={whole.length} disabled={!canManage||!whole.length||!whole.every(r=>r.available&&(!r.card||personnelAssignmentTarget(r.card)))}/>:<span className="tabular-nums">{list.length}</span>}{isBrigade&&list.length!==whole.length&&<div className="text-[11px] font-normal text-slate-600">{list.length} angezeigt</div>}</td>
             </tr>
             {(opened.has(name)||!!query)&&list.map(row=>{
               const {vehicle:v,card,available,groupAvailable,state}=row;
               const manageAssigned=canManage&&personnelAssignmentTarget(card);
-              return <tr key={v.id} className="border-b">
-                <td className="px-1 py-1 break-words">{v.ort}</td>
-                <td className="px-1 py-1 break-words">{card?<AssignedVehicleChip cardId={card.id} vehicle={v} compact readonly={!manageAssigned||!available} allowUnassign={manageAssigned}
-                  onUnassign={onUnassign} showUnknownCrew/>:<DraggableVehicle vehicle={v} compact editable={canManage} showUnknownCrew/>}</td>
-                <td className="px-1 py-1 tabular-nums" title={Number.isFinite(v.mannschaft)?undefined:"Mannschaftsstärke fehlt"}>{format(v.mannschaft)}</td>
-                <td className="px-1 py-1 break-words">{card?<button type="button" className="text-blue-700 underline" onClick={()=>onShowInfo(card)}>{card.content}</button>:"–"}</td>
-                <td className="px-1 py-1 break-words">{PERSONNEL_LABELS[state]}{card&&!available?" · nicht verfügbar":""}{!card&&<label className="flex items-start gap-1"><input type="checkbox" className="mt-0.5 shrink-0" checked={available} disabled={!canManage||!groupAvailable} onChange={e=>onAvailability(v,e.target.checked)}/> verfügbar</label>}</td>
-                <td className="px-1 py-1 break-words">{!available&&v.unavailableUntil?formatAvailability(v.unavailableUntil):"–"}</td>
-                <td className="px-1 py-1 break-words">{row.deployedSince?<><div>{formatAvailability(row.deployedSince)}</div><div>{formatDeployment(row.deployedSince,now)}</div></>:"–"}{v.deployedSinceTruncated?" (mind.)":""}</td>
+              return <tr key={v.id} className="border-b border-slate-200 bg-white hover:bg-sky-50 align-middle">
+                <td className="px-2 py-1 break-words text-slate-600 pl-4">{v.ort}</td>
 
+                <td className="px-2 py-1 tabular-nums" title={Number.isFinite(v.mannschaft)?undefined:"Mannschaftsstärke fehlt"}>{format(v.mannschaft)}</td>
+                <td className="px-2 py-1 break-words">{card?<button type="button" className="text-blue-700 underline" onClick={()=>onShowInfo(card)}>{card.content}</button>:"–"}</td>
+                <td className="px-2 py-1 break-words"><StatusTag state={state}>{PERSONNEL_LABELS[state]}</StatusTag>{card&&!available&&<div className="text-red-700">nicht verfügbar</div>}{!card&&<label className="flex items-start gap-1"><input type="checkbox" className="mt-0.5 shrink-0" checked={available} disabled={!canManage||!groupAvailable} onChange={e=>onAvailability(v,e.target.checked)}/> verfügbar</label>}</td>
+                <td className="px-2 py-1 break-words">{!available&&v.unavailableUntil?formatAvailability(v.unavailableUntil):"–"}</td>
+                <td className="px-2 py-1 break-words">{row.deployedSince?<><div>{formatAvailability(row.deployedSince)}</div><div>{formatDeployment(row.deployedSince,now)}</div></>:"–"}{v.deployedSinceTruncated?" (mind.)":""}</td>
+                <td className="px-2 py-1 break-words">{card?<AssignedVehicleChip cardId={card.id} vehicle={v} compact readonly={!manageAssigned||!available} allowUnassign={manageAssigned}
+                  onUnassign={onUnassign} showUnknownCrew/>:<DraggableVehicle vehicle={v} compact editable={canManage} showUnknownCrew/>}</td>
               </tr>;
             })}
           </React.Fragment>;})}

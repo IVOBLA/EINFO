@@ -44,9 +44,9 @@ export default function AssignedVehicleChip({
       style={style}
       {...dragAttributes}
       {...listeners}
-      className={`relative self-start border-2 rounded-2xl bg-white ${compact?(allowUnassign?"px-1 pr-6 py-0.5":"px-1 py-0.5"):"px-2 pr-9 py-1"} shadow-sm
+      className={`relative self-start border-2 ${compact?(!readonly?"rounded-md bg-blue-50 hover:bg-blue-100":"rounded-md bg-slate-100"):"rounded-2xl bg-white"} ${compact?(allowUnassign?"px-1 pr-6 py-1 min-h-8 flex items-center gap-1":"px-1 py-1 min-h-8 flex items-center gap-1"):"px-2 pr-9 py-1"} shadow-sm
                   select-none ${readonly ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"}
-                  ${near ? "border-emerald-500 ring-2 ring-emerald-300" : "border-red-300"}
+                  ${near ? "border-emerald-500 ring-2 ring-emerald-300" : compact?(readonly?"border-slate-300":"border-blue-500"):"border-red-300"}
                   ${isDragging ? "opacity-50" : ""}`}
       title={(compact?(vehicle.label||vehicle.id)+" – ":"")+(readonly
         ? "Einheit kann derzeit nicht verschoben werden"
@@ -54,6 +54,7 @@ export default function AssignedVehicleChip({
       onDoubleClick={() => { if (!readonly) onClone?.(vehicle.id, cardId); }}
       aria-disabled={readonly && !allowUnassign}
     >
+      {compact&&!readonly&&<span aria-hidden="true" className="text-blue-700 text-base leading-none shrink-0">⠿</span>}
       {/* Proximity-Pulse (dezent) */}
       {near && (
         <span

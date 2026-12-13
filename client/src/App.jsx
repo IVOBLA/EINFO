@@ -90,15 +90,15 @@ import { lagekarteRequestIdFromUrl, takeLagekarteRequest, replyToLagekarte, show
 
 import { loadGmapsPlacesIfNeeded, getPlacesKey } from "./utils/places";
 
-function BrigadeDragHandle({ name, disabled }) {
+function BrigadeDragHandle({ name, disabled, count }) {
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `brigade:${name}`, data: {type: "brigade", name}, disabled
   });
   return <button type="button" ref={setNodeRef} {...attributes} {...listeners}
     disabled={disabled} title={`Gesamte Feuerwehr ${name} zuordnen`}
     aria-label={`Gesamte Feuerwehr ${name} zuordnen`}
-    className="cursor-grab touch-none disabled:cursor-not-allowed disabled:opacity-40 px-1"
-    style={{opacity: isDragging ? 0.4 : undefined}}>👥</button>;
+    className={count==null?"cursor-grab touch-none disabled:cursor-not-allowed disabled:opacity-40 px-1":"flex w-full min-h-8 items-center justify-center gap-1 rounded-md border border-blue-500 bg-blue-50 text-blue-900 font-bold cursor-grab active:cursor-grabbing touch-none hover:bg-blue-100 disabled:cursor-not-allowed disabled:border-slate-300 disabled:bg-slate-100 disabled:text-slate-500"}
+    style={{opacity: isDragging ? 0.4 : undefined}}>{count==null?"👥":<><span aria-hidden="true" className="text-base leading-none">⠿</span><span>{count} Fzg.</span></>}</button>;
 }
 
 const TICKER_ROLE_ID = "S2";
