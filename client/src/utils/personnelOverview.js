@@ -2,7 +2,7 @@ import {personnelArea} from "../../../server/utils/personnelAreas.mjs";
 import {totalsForColumn} from "./sectionResourceTotals.js";
 
 export const PERSONNEL_LABELS=Object.freeze({
-  deployed:"Im Einsatz",free:"Frei verfügbar",staging:"Bereitstellungsraum",reserve:"Reserve",unavailable:"Nicht verfügbar",otherArea:"Freier Bereich"
+  deployed:"Im Einsatz",free:"Frei verfügbar",staging:"Bereitstellungsraum",reserve:"Reserve",unavailable:"Nicht verfügbar",otherArea:"Sonstige"
 });
 export function personnelOverview(board,vehicles,cloneIds,groupAvailability=new Map()){
   const cards=Object.entries(board?.columns??{}).flatMap(([colId,col])=>
