@@ -585,3 +585,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026 (AP1): Gesamtmannschaft je Feuerwehr direkt in der S1-Gruppenzeile bearbeiten, ausschließlich ohne Kachelzuordnung; Zusatzmannschaft automatisch anpassen, unter Standard gleichmäßiger Abzug und Wiederherstellung ursprünglicher Stärken. Atomare Berechtigungs- und Zuordnungsprüfung.
 
 - 13.12.2026 – ETB: Offene Vorschläge einzeln oder vollständig markieren und nach Bestätigung atomar gesammelt verwerfen; bestehende Einträge und Schreibrechte bleiben unverändert.
+
+- 13.12.2026 – S1: Gesamtmannschaft auch beim Klick außerhalb des Eingabefelds zuverlässig speichern, einschließlich abgefangener Fokuswechsel; Eingabe und Fehlermeldung bei fehlgeschlagenem Speichern erhalten.

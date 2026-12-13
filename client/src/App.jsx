@@ -1548,8 +1548,11 @@ try {
   },[safeBoard,vehicles]);
   async function handleBrigadeCrew(name,total,expectedTotal){
     if(workplace?.id!=="S1"||!canEditPersonnel({role:"S1"})||assignedBrigades.has(name))throw Error("Mannschaftsstärke derzeit nicht bearbeitbar");
-    await updateBrigadeCrew(name,total,expectedTotal,vehicles.find(v=>v.ort===name));
-    setVehicles(await fetchVehicles());
+    const context=vehicles.find(v=>v.ort===name);
+    await updateBrigadeCrew(name,total,expectedTotal,context);
+    const next=await fetchVehicles();
+    if(!sameOperationalScope(context,next))throw Error("Einsatz wurde gewechselt. Bitte Mannschaftsstärke erneut prüfen.");
+    setVehicles(next);
   }
 
 

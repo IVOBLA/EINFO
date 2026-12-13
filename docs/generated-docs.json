@@ -81,7 +81,7 @@
     ]
   },
   "docs/hilfe/Hilfe_S1.md": {
-    "sourceSha256": "a926798b33d201140e5ea5d402ebbc50bd12741b532c89e6cdf46c2d5ebd8ec9",
+    "sourceSha256": "7fe31b097d994d096ddf5334d27dbdb085b6502d4ae70bc62268dce7e1e8447d",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [
@@ -99,7 +99,7 @@
     ]
   },
   "docs/versionsuebersicht/ESAS_Was_ist_neu_seit_Version_1_4.md": {
-    "sourceSha256": "8a6212c17d69357b423cd6b7ed3f5683c05a3028e007df1acf2930734d1c5052",
+    "sourceSha256": "e81e13e8542875e41053cfc74bf4519eb9e3ffd1cb89d3126702f4757fd03c7d",
     "generator": "docs/build_versionsuebersicht.mjs",
     "generatorSha256": "1a5691016e8e5c0cd762239f1cb9f3689164cd3f15ec2b275cf6c2ebf2ccad89",
     "outputs": [

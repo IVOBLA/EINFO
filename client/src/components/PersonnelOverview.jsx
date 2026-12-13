@@ -1,4 +1,4 @@
-import React,{useMemo,useState,useEffect,useContext} from "react";
+import React,{useMemo,useState,useEffect,useContext,useRef} from "react";
 import {useDroppable} from "@dnd-kit/core";
 import {DraggableVehicle} from "./DraggableVehicle.jsx";
 import AssignedVehicleChip from "./AssignedVehicleChip.jsx";
@@ -43,20 +43,40 @@ export function PersonnelSummary({overview}){
 }
 function BrigadeCrewInput({name,total,disabled,onChange}){
   const [value,setValue]=useState(String(total)),[busy,setBusy]=useState(false),[error,setError]=useState("");
-  useEffect(()=>{setValue(String(total));setError("");},[total]);
-  async function save(){
-    if(disabled||busy||value.trim()===""||!Number.isSafeInteger(Number(value))||Number(value)<0||Number(value)>2147483647){setValue(String(total));return;}
-    if(Number(value)===total)return;
-    setBusy(true);setError("");
-    try{await onChange(name,Number(value),total);}
-    catch(e){setError(e.message||"Mannschaftsstärke konnte nicht gespeichert werden");setValue(String(total));}
-    finally{setBusy(false);}
+  const inputRef=useRef(null),editing=useRef(false),saving=useRef(false),base=useRef(total),dirty=useRef(false);
+  useEffect(()=>{
+    if(!dirty.current&&!saving.current){setValue(String(total));base.current=total;}
+  },[total,busy]);
+  async function save(raw){
+    if(saving.current||!dirty.current)return;
+    const next=Number(raw);
+    if(disabled){setError("Mannschaftsstärke derzeit nicht bearbeitbar");return;}
+    if(raw.trim()===""||!Number.isSafeInteger(next)||next<0||next>2147483647){setError("Bitte eine gültige Mannschaftsstärke eingeben");return;}
+    if(next===base.current){dirty.current=false;setValue(String(total));base.current=total;setError("");return;}
+    saving.current=true;setBusy(true);setError("");
+    try{await onChange(name,next,base.current);dirty.current=false;base.current=next;}
+    catch(e){setError(e.message||"Mannschaftsstärke konnte nicht gespeichert werden");}
+    finally{saving.current=false;setBusy(false);}
   }
-  return <><input type="number" min="0" max="2147483647" step="1" aria-label={"Mannschaft "+name}
+  // Drag handles and the divider may prevent the native focus change. A click
+  // outside the input must still commit exactly once, like Tab or Enter.
+  useEffect(()=>{
+    function outside(event){
+      const input=inputRef.current;
+      if(editing.current&&input&&!input.contains(event.target)){editing.current=false;void save(input.value);}
+    }
+    document.addEventListener("pointerdown",outside,true);
+    return ()=>document.removeEventListener("pointerdown",outside,true);
+  });
+  return <><input ref={inputRef} type="number" min="0" max="2147483647" step="1" aria-label={"Mannschaft "+name}
     title={disabled?"Nur ohne Kachelzuordnung und mit vollständiger Mannschaftsstärke bearbeitbar":"Gesamtmannschaft eingeben und mit Enter oder Verlassen des Feldes speichern"}
     className="w-full min-w-0 border rounded px-1 py-1 bg-white disabled:bg-slate-100 disabled:text-slate-500"
-    disabled={disabled||busy} value={value} onChange={e=>setValue(e.target.value)}
-    onBlur={save} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur();}}}/>
+    disabled={disabled||busy} value={value}
+    onFocus={()=>{editing.current=true;if(!dirty.current)base.current=total;}}
+    onChange={e=>{dirty.current=true;setValue(e.target.value);setError("");}}
+    onBlur={e=>{editing.current=false;void save(e.currentTarget.value);}}
+    onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();void save(e.currentTarget.value);e.currentTarget.blur();}else if(e.key==="Escape"){e.preventDefault();dirty.current=false;base.current=total;setValue(String(total));setError("");e.currentTarget.blur();}}}/>
+    {busy&&<span role="status" className="text-slate-600">Speichern …</span>}
     {error&&<span role="alert" className="text-red-700 break-words">{error}</span>}</>;
 }
 export default function PersonnelOverview({overview,durationThresholds,canManage,onCrewChange,assignedBrigades,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
