@@ -101,6 +101,12 @@ test("Einsatzdauer: durchgehende Zuweisung, Unterbrechung, Reserve, Abschluss un
  const b=row("B","2026-12-13T11:00:01Z",null,{direct_from:"A"});
  const duration=rows=>deploymentDuration(rows,now).get("U");
  assert.equal(duration([a,b]).deployedSince,a.assigned_at.replace("Z",".000Z"));
+ assert.equal(duration([{...a,column_id:"erledigt",archived_at:"2026-12-13T11:10:00Z"},b]).deployedSince,"2026-12-13T10:00:00.000Z");
+ const event=(time,available,until=null)=>({recorded_at:"2026-12-13T"+time+"Z",snapshot:{available,unavailable_until:until}});
+ assert.equal(duration([a,{...b,availability_events:[event("10:30:00",false),event("10:45:00",true)]}]).deployedSince,"2026-12-13T10:45:00.000Z");
+ assert.equal(duration([a,{...b,availability_events:[event("10:30:00",false,"2026-12-13T11:15:00Z")]}]).deployedSince,"2026-12-13T11:15:00.000Z");
+ assert.equal(duration([a,{...b,availability_events:[event("10:30:00",false)]}]),undefined);
+ assert.equal(duration([a,{...b,availability_events:[event("09:00:00",false),event("09:30:00",true)]}]).deployedSince,"2026-12-13T10:00:00.000Z");
  assert.equal(duration([a,{...b,direct_from:null}]).deployedSince,"2026-12-13T11:00:01.000Z");
  assert.equal(duration([a,{...b,assigned_at:"2026-12-13T11:30:00Z"}]).deployedSince,"2026-12-13T11:30:00.000Z");
  assert.equal(duration([{...a,card_kind:"area",title:"Bereitstellungsraum"},b]).deployedSince,"2026-12-13T11:00:01.000Z");

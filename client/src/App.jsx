@@ -532,6 +532,7 @@ const workplaces=workspaceState?.workplaces??[];
 const [desktop,setDesktop]=useState(()=>window.matchMedia("(min-width: 768px) and (pointer: fine)").matches);
 const [workplaceMessage,setWorkplaceMessage]=useState(null);
 const [workplaceEtb,setWorkplaceEtb]=useState(false);
+const [workplaceEtbRevision,setWorkplaceEtbRevision]=useState(0);
 const {state:operationalStatus,statusError:operationalStatusError}=useDemoMode();
 useEffect(()=>{
   const media=window.matchMedia("(min-width: 768px) and (pointer: fine)");
@@ -2845,7 +2846,7 @@ if (route.startsWith("/protokoll")) {
         {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} requiredModule={workplace.id==="S1"?"forces":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
-          etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded onOpen={()=>setWorkplaceEtb(true)}/>},
+          etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
           forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} canManage={canManageWorkplacePersonnel}
             onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
@@ -2901,7 +2902,7 @@ if (route.startsWith("/protokoll")) {
         </DragOverlay>
       </DndContext>
 
-      {workplaceEtb&&<EinsatztagebuchPanel onClose={()=>setWorkplaceEtb(false)}/>}
+      {workplaceEtb&&<EinsatztagebuchPanel onSaved={()=>setWorkplaceEtbRevision(n=>n+1)} onClose={()=>setWorkplaceEtb(false)}/>}
       {workplaceMessage&&<TaskProtocolModal open mode="edit" editNr={workplaceMessage.nr} operationalInitialScope={workplaceMessage.operationalScope} onClose={()=>setWorkplaceMessage(null)}/>}
       {showVehModal && (
         <NewVehicleModal

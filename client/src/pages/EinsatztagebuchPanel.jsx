@@ -223,7 +223,7 @@ function EntryAttachments({row,scenarioId,canEdit,busy,onUpload}){
   </div>;
 }
 
-export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null,embedded=false,onOpen}){
+export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null,embedded=false,onOpen,refreshRevision=0}){
   const {state:demoState}=useDemoMode();
   const dialogRef=useRef(null);
   useEffect(()=>{
@@ -265,7 +265,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     setAutomationStatus(same?list.automationStatus:null);
     if(list&&!same)setProposalError("Einsatz wurde gewechselt. Bitte aktualisieren.");
   };
-  useEffect(()=>{refresh().catch(e=>setError(e.message));},[demoState?.demoMode]);
+  useEffect(()=>{refresh().catch(e=>setError(e.message));},[demoState?.demoMode,refreshRevision]);
   async function loadRegional(){
     setBusy(true);setError("");setRegionalKey("");regionalRequest.current=null;
     try{

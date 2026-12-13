@@ -215,7 +215,7 @@ export function createOperationalResourceState({scenarios,transaction}){
         const assigned=Date.parse(row.assigned_at);
         row.direct_from=events.filter(e=>e.action==="transfer"&&e.snapshot.to===row.incident_id&&Date.parse(e.recorded_at)>=assigned&&Date.parse(e.recorded_at)<=assigned+60000)
           .sort((a,b)=>Date.parse(a.recorded_at)-Date.parse(b.recorded_at))[0]?.snapshot.from??null;
-        row.unavailable_at=events.filter(e=>e.action!=="transfer"&&e.snapshot.available===false).map(e=>e.recorded_at).sort().at(-1)??null;
+        row.availability_events=events.filter(e=>e.action!=="transfer");
       }
       const durations=deploymentDuration(snapshot.history,snapshot.db_now);
       return units.map(unit=>({...unit,deployedSince:null,deployedSinceTruncated:false,...(unit.effective_available?durations.get(unit.unit_id):null)}));
