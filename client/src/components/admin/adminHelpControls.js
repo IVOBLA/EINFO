@@ -65,7 +65,7 @@ const C = {
   "workplaces.reset": {title:"Auf SKKM-Standard zurücksetzen",text:"Stellt die Standard-Modulauswahl und Reihenfolge der Rolle wieder her. "+SAVE,disabled:LOCK},
   "workplaces.enabled": {title:"Arbeitsansicht aktivieren",text:"Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. "+SAVE,default:"Deaktiviert",disabled:LOCK},
   "workplaces.up": {title:"Modul nach oben verschieben",text:"Ändert die Reihenfolge der sichtbaren Arbeitsmodule. "+SAVE,disabled:"Das Modul steht bereits an erster Stelle oder "+LOCK},
-  "workplaces.remove": {title:"Modul ausblenden",text:"Entfernt nur das Modul aus der Arbeitsansicht, keine Daten. "+SAVE,disabled:"Hauptmodul oder "+LOCK},
+  "workplaces.remove": {title:"Modul ausblenden",text:"Entfernt jedes Modul aus der Arbeitsansicht, auch das bisherige Hauptmodul; keine Daten. Ohne berechtigtes Modul wird die Gesamtansicht angezeigt. "+SAVE,disabled:LOCK},
   "workplaces.durationWarning": {title:"Gelb ab – Einsatzzeit",text:"Ab dieser ununterbrochenen Einsatzdauer in Minuten wird die Zeit in der Kräfteverwaltung gelb dargestellt. Nur Anzeige, keine automatische Ablöse. "+SAVE,default:"240 Minuten",disabled:LOCK},
   "workplaces.durationCritical": {title:"Rot ab – Einsatzzeit",text:"Ab dieser ununterbrochenen Einsatzdauer wird die Zeit rot dargestellt. Muss größer als die gelbe Grenze sein; maximal 10.080 Minuten. Nur Anzeige. "+SAVE,default:"480 Minuten",disabled:LOCK},
   "workplaces.add": {title:"Modul hinzufügen",text:"Zeigt das vorhandene Modul wieder an. "+SAVE,disabled:LOCK},

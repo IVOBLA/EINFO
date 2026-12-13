@@ -577,3 +577,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026: Freie Bereiche im Anlegedialog aus zwölf gängigen Bereichsarten auswählen oder frei benennen; Bezeichnung bleibt editierbar, bestehende Kachelarten unverändert.
 
 - 13.12.2026 (AP1): Übrige freie Bereiche in der Kräfteverwaltung als „Sonstige“ bezeichnen; Kachelart und Zuordnungslogik unverändert.
+
+- 13.12.2026: Alle Module aller Arbeitsansichten einzeln aktivierbar/deaktivierbar, auch Standard-Hauptmodule. Ohne berechtigtes Modul Rückfall auf Gesamtansicht; Rollenrechte unverändert.

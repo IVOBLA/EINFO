@@ -4,6 +4,8 @@ Version 2.1, Stand 12/2026. AP1 – in Prüfung.
 
 ## Arbeitsansicht öffnen
 
+Alle Module einschließlich des bisherigen Hauptmoduls können im Adminpanel einzeln abgewählt und wieder hinzugefügt werden. Ohne ausgewähltes und berechtigtes Modul wird die Gesamtansicht angezeigt. Der SKKM-Standard bleibt auf Wunsch wiederherstellbar.
+
 Im Adminpanel unter Darstellung → Arbeitsansichten kann die S1-Arbeitsansicht für die vorhandene Rolle aktiviert und angeordnet werden. Bei berechtigter Rolle S1 öffnet die Startadresse automatisch die aktivierte Arbeitsansicht; die Auswahl **S1 – Personal** ist auch über das rechte Menü erreichbar. Über **E** im rechten Menü kehrt man jederzeit zum Einsatzboard zurück. Auf Mobilgeräten bleibt die bisherige Ansicht. Der Wechsel ändert keine Berechtigung.
 
 ## Kräfte und Personallage

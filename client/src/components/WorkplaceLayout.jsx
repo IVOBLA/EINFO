@@ -5,7 +5,7 @@ const clampSplit=value=>Math.max(30,Math.min(75,value));
 
 // Panels stay mounted while hidden/maximized, preserving dialogs and local
 // component state. Each module owns its scrolling and DnD context.
-export default function WorkplaceLayout({modules,panels,requiredModule}){
+export default function WorkplaceLayout({modules,panels,preferredModule}){
   const [hidden,setHidden]=useState([]);
   const [maximizedId,setMaximized]=useState(null);
   const [sizes,setSizes]=useState({});
@@ -13,8 +13,8 @@ export default function WorkplaceLayout({modules,panels,requiredModule}){
   const gridRef=useRef(null);
   const [splitWidth,setSplitWidth]=useState(0);
   useLayoutEffect(()=>{const grid=gridRef.current;if(!grid)return;const measure=()=>setSplitWidth(Math.max(0,grid.clientWidth-parseFloat(getComputedStyle(grid).paddingRight)-8));measure();const observer=new ResizeObserver(measure);observer.observe(grid);return ()=>observer.disconnect();},[]);
-  const paired=requiredModule==="forces"&&modules.includes("sections")&&!hidden.includes("forces")&&!hidden.includes("sections");
-  const priority=id=>id===requiredModule?2:paired&&id==="sections"?1:0;
+  const paired=preferredModule==="forces"&&modules.includes("forces")&&modules.includes("sections")&&!hidden.includes("forces")&&!hidden.includes("sections");
+  const priority=id=>id===preferredModule?2:paired&&id==="sections"?1:0;
   const active=modules.filter(id=>panels[id]).sort((a,b)=>priority(b)-priority(a));
   const shown=active.filter(id=>!hidden.includes(id));
   const maximized=shown.includes(maximizedId)?maximizedId:null;
@@ -26,7 +26,7 @@ export default function WorkplaceLayout({modules,panels,requiredModule}){
     <div className="relative flex-1 min-h-0">
     <div ref={gridRef} className="grid grid-cols-2 gap-2 h-full min-h-0 overflow-y-auto watermark-layer pr-[var(--fab-safe-margin)]" style={{gridTemplateColumns:paired?`minmax(0,${split}fr) minmax(0,${100-split}fr)`:"minmax(0,3fr) minmax(0,2fr)",gridAutoRows:maximized?"minmax(0,1fr)":"auto",alignContent:maximized?"stretch":"start",containerType:"size"}}>
       {active.map(id=>{
-        const panel=panels[id],main=id===requiredModule,pairedMain=paired&&(main||id==="sections"),max=maximized===id,visible=shown.includes(id)&&(!maximized||max);
+        const panel=panels[id],main=id===preferredModule,pairedMain=paired&&(main||id==="sections"),max=maximized===id,visible=shown.includes(id)&&(!maximized||max);
         const sizeKey=pairedMain&&!main?id+"-paired":id;
         return <section key={id} aria-label={panel.title} hidden={!visible} className={visible?"flex flex-col min-w-0 min-h-0 overflow-hidden bg-white rounded-xl shadow border":""}
           style={{gridColumn:max||(main&&!paired)||panel.wide?"1 / -1":undefined,height:max?"100%":main||pairedMain?"calc(max(100cqh, "+(panel.height??350)+"px) + "+(sizes[sizeKey]??0)+"px)":sizes[sizeKey]??panel.height??350}}>
