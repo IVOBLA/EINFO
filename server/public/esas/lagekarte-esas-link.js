@@ -55,6 +55,7 @@
     links: new Map(),            // lid -> Lesemodell aus ESAS
     known: new Map(),            // lid -> {rev, title} zuletzt in dieser Karte angewendet
     tracked: new WeakSet(),      // Layer, die dieser Adapter kennt (keine Fremd-/Importkopien)
+    groupMembers: new Set(),     // verknüpfte Objekte auch in ausgeblendeten Benutzergruppen
     pending: readPending(),      // lid -> {geometry, style, baseRev, seq} (nur das wird gespeichert)
     inflight: {},                // lid -> seq der gerade gesendeten Fassung (nie gespeichert)
     timers: {}, requests: {}, conflicts: {}, removed: {}, notices: [],
@@ -109,6 +110,11 @@
   function labelOf(layer) { return (layer && layer.infoData && (layer.infoData.label || layer.infoData.bezeichnung)) || ""; }
 
   // Alle Zeichenobjekte – auch in ausgeblendeten Ebenen (layers_save), dedupliziert.
+  function hiddenGroupMember(layer) {
+    return (layer.options && layer.options.grouplayers || []).some(function (id) {
+      return document.getElementById("group_" + id) && (window.arr_container || []).includes("group_" + id);
+    });
+  }
   function allLayers() {
     var seen = {}, out = [];
     function add(l) {
@@ -116,9 +122,14 @@
       seen[L.stamp(l)] = 1;
       if (l.eachLayer && !(l instanceof L.Polygon) && !(l instanceof L.Marker)) { l.eachLayer(add); return; }
       out.push(l);
+      if (lidOf(l) && l.options.grouplayers && l.options.grouplayers.length) st.groupMembers.add(l);
     }
     (window.layers_save || []).forEach(function (e) { if (e && e.obj && !e.odb) add(e.obj); });
     try { if (L.PM && L.PM.Utils && st.map) L.PM.Utils.findLayers(st.map).forEach(add); } catch (e) {}
+    st.groupMembers.forEach(function (l) {
+      if (lidOf(l) && hiddenGroupMember(l)) add(l);
+      else if (!seen[L.stamp(l)]) st.groupMembers.delete(l);
+    });
     return out;
   }
   function layersByLid(lid) { return allLayers().filter(function (l) { return lidOf(l) === lid; }); }
@@ -179,6 +190,83 @@
     if (o.popup) props.popup = { content: o.popup };
     return { type: "Feature", geometry: o.geometry, properties: props };
   }
+  // Der native ergänzende Import leert auch die Benutzergruppen (Modul 8865).
+  // Native Savepoints enthalten Gruppen, Mitgliedschaften und ausgeblendete Objekte.
+  // Nur gruppierte Zeichnungen werden zusammen mit den neuen Objekten nativ wieder
+  // importiert; unbeteiligte ungruppierte Layer, Kartenansicht und WMS bleiben erhalten.
+  function groupSnapshot() {
+    if (!document.querySelector("#container-gruop [id^=group_]")) return null;
+    if (!window.createSavePoint || !window.getLastSavePoint) throw new Error("Native Gruppensicherung nicht verfügbar");
+    window.createSavePoint();
+    var point = window.getLastSavePoint();
+    var data = point && point.data;
+    if (!data) throw new Error("Native Gruppensicherung fehlgeschlagen");
+    return typeof data === "string" ? JSON.parse(data) : JSON.parse(JSON.stringify(data));
+  }
+  function groupedImport(features, snapshot) {
+    var data = { type: "FeatureCollection", name: "map", features: [{ type: "FeatureCollection", name: "zeichnungen", features: features }] };
+    if (!snapshot || !snapshot.groups || !snapshot.groups.length) return { data: data };
+    var groups = snapshot.groups, ids = new Set(groups.map(function (g) { return g.name; }));
+    var next = new Map(), tokens = new Map(), replaced = new Map();
+    features.forEach(function (f) { var lid = f.properties.options.esasLink && f.properties.options.esasLink.lid; if (lid) replaced.set(lid, f); });
+    (snapshot.features || []).forEach(function (col) {
+      var items = [];
+      (col.features || []).forEach(function (f) {
+        var props = f.properties || {}, options = props.options || {};
+        if (!Array.isArray(options.g) || !options.g.some(function (g) { return ids.has(g); })) return;
+        var lid = options.esasLink && options.esasLink.lid, incoming = replaced.get(lid);
+        if (incoming) {
+          // Verborgene verknüpfte Fläche/Marker ebenfalls mit Originaldaten übernehmen.
+          incoming.properties = Object.assign({}, props, incoming.properties, { options: Object.assign({}, options, incoming.properties.options), infoData: Object.assign({}, props.infoData, incoming.properties.infoData) });
+          return;
+        }
+        var token = uuid();
+        options.__esasGroupRestore = token;
+        tokens.set(token, f.geometry);
+        items.push(f);
+      });
+      if (items.length) data.features.push({ type: "FeatureCollection", name: col.name, features: items });
+    });
+    groups.forEach(function (g, i) { next.set(g.name, i); });
+    var disabled = groups.filter(function (g) { return g.disabled; }).map(function (g) { return next.get(g.name); });
+    // Erst sichtbar importieren, damit auch die vollständigen Geometrien bisher
+    // ausgeblendeter Gruppen wiederhergestellt werden können; danach nativ ausblenden.
+    data.groups = groups.map(function (g) { return Object.assign({}, g, { disabled: false }); });
+    return { data: data, tokens: tokens, disabled: disabled, ids: ids };
+  }
+  function finishGroupedImport(grouped) {
+    if (!grouped || !grouped.tokens) return;
+    allLayers().forEach(function (l) {
+      var token = l.options && l.options.__esasGroupRestore, geometry = grouped.tokens.get(token);
+      if (!geometry) return;
+      if (shapeOf(l) === "area" && /^(Polygon|MultiPolygon)$/.test(geometry.type)) setAreaGeometry(l, geometry);
+      delete l.options.__esasGroupRestore;
+      if (l.feature && l.feature.properties && l.feature.properties.options) delete l.feature.properties.options.__esasGroupRestore;
+      if (lidOf(l)) { adopt(l, null); st.groupMembers.add(l); }
+    });
+    // Die native Sichtbarkeitsaktion aktualisiert sowohl Gruppenmodell als auch UI.
+    grouped.disabled.forEach(function (id) {
+      var el = document.getElementById("group_" + id);
+      if (el) el.click();
+    });
+    if (window.savePoint) window.savePoint();
+  }
+  function restoreGroupMembership(layer, ids) {
+    if (!ids || !ids.length) return;
+    var item = (layer.options.contextmenuItems || []).find(function (i) { return i && /^(Zu Gruppe hinzufügen|Gruppenoptionen)$/.test(i.text); });
+    if (!item || typeof item.callback !== "function") return;
+    layer.options.grouplayers = [];
+    // Die bestehende native Gruppenaktion registriert die Mitgliedschaft im Modell
+    // und in options.grouplayers; nicht lediglich die Optionsliste wieder befüllen.
+    var jq = window.jQuery || window.$;
+    // Bootstrap kann während der Öffnungsanimation noch nicht schließen.
+    if (jq) jq("#groupModal").one("shown.bs.modal", function () { jq(this).modal("hide"); });
+    item.callback({ relatedTarget: layer });
+    var select = document.getElementById("groupselect"), button = document.getElementById("btn-add-group");
+    if (select && button) ids.forEach(function (id) { select.value = String(id); button.click(); });
+    if (jq) jq("#groupModal").modal("hide");
+    if (lidOf(layer)) st.groupMembers.add(layer);
+  }
   // Fügt Objekte über den Original-Importdialog hinzu; vorhandene Zeichnungen und Ansicht bleiben.
   // before(): läuft unmittelbar vor dem Import (gleicher Ablauf, kein Zwischenstand ohne Fläche);
   // liefert es false, wird der Auftrag ohne Änderung verworfen.
@@ -198,10 +286,12 @@
   }
   function pump() {
     if (st.importing || !st.queue.length) return;
-    if (document.querySelector("#customModal.show") || window.__esasCapture || userBusy()) { renderStatus(); setTimeout(pump, 1500); return; }
+    if (document.querySelector(".modal.show") || window.__esasCapture || window.__esasExportBusy || userBusy()) { renderStatus(); setTimeout(pump, 1500); return; }
     var job = st.queue.shift(), btn = importButton();
     if (!btn) { job.done(false); setTimeout(pump, 0); return; }
-    if (job.before && job.before() === false) { job.done(false); setTimeout(pump, 0); return; }
+    var grouped;
+    try { grouped = groupedImport(job.features, groupSnapshot()); }
+    catch (e) { notice("Native Gruppen konnten nicht gesichert werden – Import zurückgestellt.", true); job.done(false); setTimeout(pump, 0); return; }
     st.importing = true;
     var style = document.createElement("style");
     style.textContent = "#customModal,.modal-backdrop{display:none !important;}body.modal-open{overflow:auto !important;padding-right:0 !important;}";
@@ -216,6 +306,7 @@
           document.body.classList.remove("modal-open");
         }
         try { style.remove(); } catch (e) {}
+        if (ok) finishGroupedImport(grouped);
         st.importing = false;
         job.done(ok);
         setTimeout(pump, 0);
@@ -232,7 +323,11 @@
           var jq = window.jQuery || window.$; if (jq) try { jq(sel).trigger("change"); } catch (e) {}
           var ta = document.querySelector("#import-text");
           if (!ta) return finish(false);
-          ta.value = JSON.stringify({ type: "FeatureCollection", name: "map", features: [{ type: "FeatureCollection", name: "zeichnungen", features: job.features }] });
+          if (job.before && job.before() === false) return finish(false);
+          if (grouped.ids) allLayers().filter(function (l) {
+            return (l.options && l.options.grouplayers || []).some(function (id) { return grouped.ids.has("eg_" + id); });
+          }).forEach(function (l) { st.groupMembers.delete(l); removeLayer(l); });
+          ta.value = JSON.stringify(grouped.data);
           st.ownImport = true;
           document.querySelector("#btn-custom").click();
           setTimeout(function () { st.ownImport = false; }, 0);
@@ -259,7 +354,7 @@
       var geometry = geometryOf(e.layer);
       if (!lidOf(layer) || !geometry || !/^(Polygon|MultiPolygon)$/.test(geometry.type)) return;
       layer.__esasCut = { geometry: geometry, before: new Set(allLayers()), group: groupOf(layer) || layer.__esasGroup || window.zeichnungen,
-        popup: layer.getPopup && layer.getPopup(), infoData: layer.infoData };
+        popup: layer.getPopup && layer.getPopup(), infoData: layer.infoData, groups: (layer.options.grouplayers || []).slice() };
       layer.__esasRemoving = true;
     });
     layer.on("remove", function () { setTimeout(function () { onLayerGone(layer); }, 0); });
@@ -330,9 +425,9 @@
   // Nur neue Objekte und bisher unbeschriftete Zeichnungen benötigen den nativen
   // Originalimport. Bestehende Beschriftungen werden am nativen Hilfsmarker geändert.
   function materialize(link, replaceLayer) {
-    if (replaceLayer && !userBusy() && !document.querySelector("#customModal.show") &&
+    if (replaceLayer && !userBusy() && !document.querySelector(".modal.show") &&
         !st.pending[link.lid] && st.inflight[link.lid] === undefined &&
-        (labelOf(replaceLayer) === link.title || updateNativeLabel(replaceLayer, link.title))) {
+        (labelOf(replaceLayer) === link.title || updateNativeLabel(replaceLayer, link.title) || shapeOf(replaceLayer) === "point")) {
       replaceLayer.__esasApplying = true;
       try {
         if (shapeOf(replaceLayer) === "area") {
@@ -346,9 +441,9 @@
       st.known.set(link.lid, { rev: link.mapRevision, title: link.title });
       return;
     }
-    if (replaceLayer && (userBusy() || document.querySelector("#customModal.show"))) {
+    if (replaceLayer && (userBusy() || document.querySelector(".modal.show"))) {
       st.materializing[link.lid] = link;
-      waitFor(function () { return !userBusy() && !document.querySelector("#customModal.show"); }, 30000, function (ready) {
+      waitFor(function () { return !userBusy() && !document.querySelector(".modal.show"); }, 30000, function (ready) {
         delete st.materializing[link.lid];
         if (ready && lidOf(replaceLayer) === link.lid && st.links.has(link.lid) && !st.pending[link.lid] && st.inflight[link.lid] === undefined) materialize(st.links.get(link.lid), replaceLayer);
       });
@@ -405,6 +500,7 @@
       if (cut.group && !cut.group.hasLayer(original)) cut.group.addLayer(original);
       if (!st.map.hasLayer(original)) original.addTo(st.map);
       adopt(original, null);
+      restoreGroupMembership(original, cut.groups);
       delete st.removed[lid];
       scheduleSend(original);
       if (window.savePoint) window.savePoint();
@@ -589,6 +685,7 @@
   function onLayerGone(layer) {
     var lid = lidOf(layer);
     if (!lid || layer.__esasRemoving || groupOf(layer) || (st.map && st.map.hasLayer(layer))) return;
+    if (hiddenGroupMember(layer)) { st.groupMembers.add(layer); return; }
     st.tracked.delete(layer);
     var link = st.links.get(lid);
     if (!link) return;
@@ -850,6 +947,7 @@
       if (window.__esasCapture) return;           // interne Auto-Sicherung: Verknüpfungen behalten, keine Momentaufnahme
       prepareExport();
     } else if (document.querySelector("#customBody #import-type-select") && !st.ownImport) {
+      st.groupMembers.clear();
       // Nach einem Benutzer-Import importierte Verknüpfungen prüfen (keine ungewollte Zuordnung)
       setTimeout(function () { if (st.ready) applyLinks(Array.from(st.links.values())); }, 400);
     }

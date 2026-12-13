@@ -444,6 +444,58 @@ test("Verborgener Stammkontakt kann nicht teilweise überschrieben werden (A22, 
   }
 });
 
+
+async function nativeSnapshot(page) {
+  return page.evaluate(() => {
+    window.createSavePoint();
+    const d = window.getLastSavePoint().data;
+    return typeof d === "string" ? JSON.parse(d) : d;
+  });
+}
+function groupedFixture() {
+  const shape = (label, g, x) => ({ type: "Feature", geometry: { type: "Polygon", coordinates: [[[x,46.79],[x+0.001,46.79],[x+0.001,46.791],[x,46.79]]] },
+    properties: { type: "polygon", options: { color: "#336699", g: [g] }, infoData: { label }, popup: {content: "Gruppeninfo"} } });
+  return { type: "FeatureCollection", name: "map", groups: [{ name: "eg_0", g_name: "ESAS Gruppe sichtbar", disabled: false }, { name: "eg_1", g_name: "ESAS Gruppe verborgen", disabled: true }],
+    features: [{ type: "FeatureCollection", name: "zeichnungen", features: [shape("Gruppenfläche sichtbar", "eg_0", 14.11), shape("Gruppenfläche verborgen", "eg_1", 14.12)] }] };
+}
+function assertNativeGroups(snapshot) {
+  expect(snapshot.groups.map(g => [g.g_name,g.disabled])).toEqual([["ESAS Gruppe sichtbar",false],["ESAS Gruppe verborgen",true]]);
+  const features = snapshot.features.flatMap(c => c.features);
+  for (const [label, group] of [["Gruppenfläche sichtbar", "eg_0"],["Gruppenfläche verborgen", "eg_1"]]) {
+    const match = features.filter(f => f.properties?.infoData?.label === label);
+    expect(match).toHaveLength(1);
+    expect(match[0].properties.options.g).toContain(group);
+    expect(match[0].properties.popup.content).toBe("Gruppeninfo");
+  }
+}
+async function addToNativeGroup(page, lid, group) {
+  await page.evaluate(({ lid, group }) => {
+    const l = window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === lid);
+    l.options.contextmenuItems.find(i => i.text === "Zu Gruppe hinzufügen" || i.text === "Gruppenoptionen").callback({ relatedTarget: l });
+    document.querySelector("#groupselect").value = String(group);
+    document.querySelector("#btn-add-group").click();
+  }, {lid,group});
+  await page.waitForTimeout(500);
+  await page.evaluate(() => window.jQuery("#groupModal").modal("hide"));
+  await expect(page.locator("#groupModal")).not.toBeVisible();
+}
+
+test("Native Gruppen bleiben beim Materialisieren neuer ESAS-Verknüpfungen erhalten", async ({ browser }) => {
+  const role = await asRole(browser, "S2");
+  try {
+    const page = role.page;
+    await openLagekarte(page);
+    await nativeImport(page, JSON.stringify(groupedFixture()));
+    assertNativeGroups(await nativeSnapshot(page));
+    const lid = crypto.randomUUID();
+    const response = await role.api.post("/api/cards", await operationalOptions(role.api, { title: uniq("EA Gruppenabgleich"), cardKind: "section",
+      mapLink: { lid, geometry: { type: "Polygon", coordinates: [[[14.15,46.78],[14.16,46.78],[14.16,46.79],[14.15,46.78]]] } } }));
+    expect(response.ok(), await response.text()).toBeTruthy();
+    await expect.poll(async () => (await polygons(page)).filter(p => p.lid === lid).length, {timeout: 40000}).toBe(1);
+    await page.waitForFunction(() => !window.__esasLinkState().busy);
+    assertNativeGroups(await nativeSnapshot(page));
+  } finally { await role.close(); }
+});
 test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup bei ESAS-Umbenennung", async ({ browser }) => {
   test.setTimeout(180_000);
   const a = await asRole(browser, "S2");
@@ -458,6 +510,9 @@ test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup be
     await openLagekarte(a.page);
     await openLagekarte(b.page);
     const page = a.page;
+    await nativeImport(page, JSON.stringify(groupedFixture()));
+    await addToNativeGroup(page, lid, 0);
+    assertNativeGroups(await nativeSnapshot(page));
     await page.evaluate(id => {
       const l = window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id);
       l.bindPopup("Native Objektinformation");
@@ -492,6 +547,9 @@ test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup be
     expect(await localGeometry(b.page)).toHaveLength(1);
     expect(await page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
     expect(await b.page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
+    const snapshot = await nativeSnapshot(page);
+    assertNativeGroups(snapshot);
+    expect(snapshot.features.flatMap(c => c.features).find(f => f.properties.options.esasLink?.lid === lid).properties.options.g).toContain("eg_0");
   } finally { await a.close(); await b.close(); }
 });
 
@@ -519,6 +577,26 @@ test("A18: manuelle und automatische Sicherung erhalten Verknüpfung ohne ESAS-M
     expect(response.ok(), await response.text()).toBeTruthy();
     const page = role.page;
     await openLagekarte(page);
+    await expect.poll(async () => (await polygons(page)).filter(p => p.lid === lid).length, { timeout: 40000 }).toBe(1);
+    // Vorhandene Lagekarte-Steuerungen bleiben auch bei aktiver Verknüpfung funktionsfähig.
+    const wms = name => page.evaluate(name => Object.values(window.map._layers).some(l => l.wmsParams?.layers === name), name);
+    for (const [selector, name] of [["[data-esas-inc]", "lage:incidents"], ["[data-esas-veh]", "lage:vehicles"]]) {
+      await page.locator(selector).uncheck();
+      await expect.poll(() => wms(name)).toBe(false);
+      await page.locator(selector).check();
+      await expect.poll(() => wms(name)).toBe(true);
+    }
+    await expect(page.locator("[data-esas-start]")).toBeVisible();
+    for (const [selector, key] of [["[data-wx-warn]","esas_wx_warnings"],["[data-pegel-on]","esas_pegel"]]) {
+      await page.locator(selector).check();
+      expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe("1");
+      await page.locator(selector).uncheck();
+      expect(await page.evaluate(k => localStorage.getItem(k), key)).toBe("0");
+    }
+    await page.evaluate(id => window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id).fire("mouseover", { containerPoint: L.point(100,100) }), lid);
+    await expect(page.locator("[data-esas-link-hover]")).toContainText(title);
+    await page.evaluate(id => window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id).fire("mouseout"), lid);
+    await expect(page.locator("[data-esas-link-hover]")).not.toBeVisible();
     await page.locator("[data-esas-link-panel]").getByLabel("ESAS-Ebenen in Export aufnehmen").check();
     const verify = async () => {
       const saved = await role.api.get("/api/lagekarte/export");
@@ -527,14 +605,16 @@ test("A18: manuelle und automatische Sicherung erhalten Verknüpfung ohne ESAS-M
       expect(f.filter(x => x.properties?.options?.esasLink?.lid === lid)).toHaveLength(1);
       expect(f.filter(x => x.properties?.type === "circle")).toHaveLength(0);
     };
-    const manual = page.waitForResponse(r => r.url().includes("/api/lagekarte/export?") && r.request().method() === "POST");
+    const manual = page.waitForResponse(r => r.url().includes("/api/lagekarte/export?") && r.request().method() === "POST", { timeout: 45000 });
     await page.locator("[data-esas-save]").click();
     expect((await manual).ok()).toBeTruthy();
     await verify();
+    await page.waitForFunction(() => !window.__esasExportBusy && !window.__esasLinkState().busy);
     await page.clock.install();
     await page.locator("[data-esas-auto]").check();
-    const automatic = page.waitForResponse(r => r.url().includes("/api/lagekarte/export?") && r.request().method() === "POST");
+    const automatic = page.waitForResponse(r => r.url().includes("/api/lagekarte/export?") && r.request().method() === "POST", { timeout: 45000 });
     await page.clock.fastForward(5 * 60 * 1000);
+    await page.clock.runFor(5000);
     expect((await automatic).ok()).toBeTruthy();
     await verify();
     await page.locator("[data-esas-auto]").uncheck();

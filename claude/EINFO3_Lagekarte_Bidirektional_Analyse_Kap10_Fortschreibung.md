@@ -19,7 +19,13 @@ ohne den Inhalt der fehlenden Originaldatei zu rekonstruieren.
   Popup/Sperre bei Umbenennung bestanden.
 - A15 Sicherung/Rücksicherung: realer PostgreSQL-Restore-Test lokal bestanden (persistenter ext4-Paketspeicher).
 - A07: lesende Stabsstelle ohne ESAS-Anlegen/Verknüpfen im Browser bestanden.
-- A18: automatische/manuelle Exporte mit Verknüpfungen als Browser-Regressionstest lokal bestanden.
+- A18: automatische/manuelle Exporte mit Verknüpfungen als Browser-Regressionstest lokal bestanden;
+  zusätzlich WMS-Ebenen, Startansicht-Bedienelement, Wetter-/Pegel-Schalter, Hover nachgewiesen.
+  Automatische Sicherung und Verknüpfungsimport koordinieren die Verwendung des nativen Dialogs.
+- Codex-Fortschreibung: native Benutzergruppen vor ergänzendem Import per Savepoint sichern und mit
+  ihren gruppierten Objekten samt Sichtbarkeit, Popup und vollständiger Flächengeometrie wiederherstellen.
+  Beim Schnitt Gruppenmitgliedschaft über native Gruppenaktion registrieren. Die beiden neuen
+  PostgreSQL-Playwright-Regressionstests (sichtbare/ausgeblendete Gruppe, Schnitt) bestanden.
 - Dokumentgeneratoren für Hilfe/Versionsübersicht ausgeführt; Inventar- und Buildprüfung bestanden.
 - A11/A12: unabhängige Original-Lagekarte nicht geprüft, Prüfpaket für den Anwender bereitgestellt.
 - Punkt-Symbole mit vorhandener nativer Beschriftung: Beschriftung am Hilfsmarker ändern; Symbol und Drehung bleiben.
