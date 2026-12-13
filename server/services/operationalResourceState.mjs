@@ -196,22 +196,28 @@ export function createOperationalResourceState({scenarios,transaction}){
         ORDER BY recorded_at DESC LIMIT 1) ov ON true
       WHERE u.scenario_id=$1 AND u.retired_at IS NULL ORDER BY u.organization_label,u.unit_label,u.unit_id`,[scenarioId,time])).rows.map(row=>({...row,effective_available:row.unit_available&&row.group_available}));
       if(!includeDeployment)return units;
-      const history=(await client.query(`WITH events AS (
-        SELECT entity_id,recorded_at,action,snapshot FROM public.operational_audit
-        WHERE scenario_id=$1 AND entity_type='unit' AND action IN ('transfer','availability','group-availability')
-          AND recorded_at>=clock_timestamp()-interval '7 days'
-      )
-      SELECT a.unit_id,a.incident_id,a.assigned_at,a.released_at,
-        i.title,i.card_kind,i.column_id,i.archived_at,clock_timestamp() AS db_now,
-        (SELECT e.snapshot->>'from' FROM events e WHERE e.entity_id=a.unit_id AND e.action='transfer'
-          AND e.snapshot->>'to'=a.incident_id::text AND e.recorded_at>=a.assigned_at
-          AND e.recorded_at<=a.assigned_at+interval '60 seconds'
-          ORDER BY e.recorded_at LIMIT 1) AS direct_from,
-        (SELECT max(e.recorded_at) FROM events e WHERE e.entity_id=a.unit_id
-          AND e.action IN ('availability','group-availability') AND e.snapshot->>'available'='false') AS unavailable_at
-        FROM public.unit_assignments a JOIN public.incidents i ON i.scenario_id=a.scenario_id AND i.id=a.incident_id
-        WHERE a.scenario_id=$1 AND (a.released_at IS NULL OR a.released_at>=clock_timestamp()-interval '7 days')`,[scenarioId])).rows;
-      const durations=deploymentDuration(history,history[0]?.db_now??time);
+      const snapshot=(await client.query(`WITH boundary AS (SELECT clock_timestamp() AS db_now),
+        history AS (
+          SELECT a.unit_id,a.incident_id,a.assigned_at,a.released_at,i.title,i.card_kind,i.column_id,i.archived_at
+          FROM public.unit_assignments a JOIN public.incidents i ON i.scenario_id=a.scenario_id AND i.id=a.incident_id
+          CROSS JOIN boundary b WHERE a.scenario_id=$1 AND (a.released_at IS NULL OR a.released_at>=b.db_now-interval '7 days')
+        ), events AS (
+          SELECT entity_id,recorded_at,action,snapshot FROM public.operational_audit CROSS JOIN boundary b
+          WHERE scenario_id=$1 AND entity_type='unit' AND action IN ('transfer','availability','group-availability')
+            AND recorded_at>=b.db_now-interval '7 days'
+        )
+        SELECT db_now,COALESCE((SELECT jsonb_agg(to_jsonb(h)) FROM history h),'[]'::jsonb) AS history,
+          COALESCE((SELECT jsonb_agg(to_jsonb(e)) FROM events e),'[]'::jsonb) AS events FROM boundary`,[scenarioId])).rows[0];
+      const byUnit=new Map();
+      for(const event of snapshot.events){if(!byUnit.has(event.entity_id))byUnit.set(event.entity_id,[]);byUnit.get(event.entity_id).push(event);}
+      for(const row of snapshot.history){
+        const events=byUnit.get(row.unit_id)??[];
+        const assigned=Date.parse(row.assigned_at);
+        row.direct_from=events.filter(e=>e.action==="transfer"&&e.snapshot.to===row.incident_id&&Date.parse(e.recorded_at)>=assigned&&Date.parse(e.recorded_at)<=assigned+60000)
+          .sort((a,b)=>Date.parse(a.recorded_at)-Date.parse(b.recorded_at))[0]?.snapshot.from??null;
+        row.unavailable_at=events.filter(e=>e.action!=="transfer"&&e.snapshot.available===false).map(e=>e.recorded_at).sort().at(-1)??null;
+      }
+      const durations=deploymentDuration(snapshot.history,snapshot.db_now);
       return units.map(unit=>({...unit,deployedSince:null,deployedSinceTruncated:false,...(unit.effective_available?durations.get(unit.unit_id):null)}));
     });
   }

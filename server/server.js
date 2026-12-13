@@ -96,7 +96,7 @@ import {
 } from "./utils/apiSchedule.mjs";
 
 
-import { hasBoardEditPermission, hasPersonnelEditPermission } from "./utils/boardPermissions.mjs";
+import { hasBoardEditPermission, hasPersonnelEditPermission, hasPersonnelViewPermission } from "./utils/boardPermissions.mjs";
 
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 
@@ -2730,7 +2730,8 @@ app.post("/api/ff/stop", (_req,res)=>{
 // =                                PDF                               =
 // ===================================================================
 app.get("/api/export/pdf", async (_req,res)=>{
-  const snapshot=await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView({includeDeployment:true})).vehicles}));
+  const includeDeployment=await hasPersonnelViewPermission(_req.user);
+  const snapshot=await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView({includeDeployment})).vehicles}));
   const board=snapshot.board;
   const vmap=vehiclesByIdMap(snapshot.vehicles);
 
