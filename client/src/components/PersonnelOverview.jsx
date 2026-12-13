@@ -27,7 +27,7 @@ export function PersonnelSummary({overview}){
         {(key==="reserve"||key==="staging")&&v.availableUnits!==v.units&&<div>Davon verfügbar: {v.availableUnits} Einheiten (Fzg.) · {v.availablePersons} bekannte Kräfte</div>}
       </div>;})}
     </div>
-    <p className="text-xs text-slate-600">Summen gemäss Einsatzboard; bei manuell erfasster Kartenstärke wird die bekannte Einheitenstärke gesondert angezeigt. Aktive Board-Stärke: {overview.boardPersons}. Fehlende Stärken sind nicht als bestätigt zu verstehen.</p>
+    <p className="text-xs text-slate-600">Derzeit zugeordnet: {overview.boardPersons} Personen. Wurde die Mannschaftsstärke in einer Kachel manuell eingetragen, zählt dieser Wert. Die Mannschaftsstärke der zugeordneten Fahrzeuge wird bei Abweichungen zusätzlich angezeigt. Fehlende Angaben bedeuten: Mannschaftsstärke unbekannt.</p>
   </>;
 }
 export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,onAssign,BrigadeHandle}){

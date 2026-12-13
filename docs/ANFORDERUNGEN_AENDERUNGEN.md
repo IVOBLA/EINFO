@@ -561,3 +561,5 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfiguration unter Darstellung. Hauptmodule S1/S3 und Nebenmodule im eigenen Raster. Feuerwehrzentrierte Auswahl, SKKM-S2-Standardanzeige und Einsatzdauer aus vorhandener Zuordnungshistorie; vollständige GUI-/SQL-Abnahme ausständig.
 
 - 13.12.2026 (AP1/AP3): S1-Panel „Kräfte nach Zuordnung“ statt „Kräfte nach Abschnitt / Kachel“; historische PDF-Zuordnungen zeigen keine aktuelle Einsatzzeit einer späteren Zuweisung.
+
+- 13.12.2026 (AP1): Verständlicher Hinweis zu zugeordneter Mannschaft, manueller Kachelstärke und unbekannten Mannschaftsstärken; Berechnung unverändert.
