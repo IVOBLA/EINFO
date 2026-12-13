@@ -603,3 +603,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - S6: Kontaktübersicht berücksichtigt den Stab/BAWZ-Umschalter einschließlich sämtlicher Filterzähler.
 
 - Arbeitsansichten: Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard, PDF/Import/Lagekarte in der Kopfzeile nur in der Gesamtansicht.
+
+- Arbeitsansichten: Nach der Anmeldung direkt zur aktivierten und berechtigten Arbeitsansicht der Stabsstelle wechseln.

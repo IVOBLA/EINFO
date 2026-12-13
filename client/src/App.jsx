@@ -1,5 +1,6 @@
 import {personnelDropAllowed} from "./utils/personnelDropPolicy.js";
 import {MODULE_CATALOG} from "../../server/utils/workplaceCatalog.mjs";
+import {preferredWorkplace} from "./utils/workplaceLogin.mjs";
 import S6ContactOverview from "./components/S6ContactOverview.jsx";
 import EinsatztagebuchPanel from "./pages/EinsatztagebuchPanel.jsx";
 import {createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
@@ -550,7 +551,7 @@ useEffect(()=>{
 useEffect(()=>{
   if(!workspaceState?.ready)return;
   if(window.location.pathname==="/"&&!window.location.search&&desktop&&route===""&&workplaces.length){
-    const preferred=workplaces.find(w=>w.id===String(user?.role?.id??user?.role??"").toUpperCase())??workplaces[0];
+    const preferred=preferredWorkplace(user,workplaces);
     window.location.hash="/arbeitsplatz/"+preferred.id;
   }else if(route.startsWith("/arbeitsplatz/")&&(!desktop||!workplaces.some(w=>route==="/arbeitsplatz/"+w.id))){
     window.location.hash="/gesamt";
