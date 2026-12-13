@@ -55,7 +55,6 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     await session.page.goto("/#/arbeitsplatz/"+role);
     await expect(session.page.getByRole("region",{name:mainTitle,exact:true})).toHaveCount(0);
     await expect(session.page.getByRole("region",{name:role+"-Aufgaben",exact:true})).toBeVisible();
-    if(role==="S1")await expect(session.page.getByRole("separator",{name:"Spaltenbreite ändern"})).toHaveCount(0);
    }finally{
     await session.context.close();
     await group.getByRole("checkbox",{name:mainTitle+" hinzufügen",exact:true}).check();
@@ -68,6 +67,23 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     await session.page.goto("/#/arbeitsplatz/"+role);
     const main=session.page.getByRole("region",{name:role==="S1"?"Kräfteverwaltung":"Einsatzboard",exact:true});
     await expect(main).toBeVisible();
+    await session.page.getByRole("button",{name:"Arbeitsansicht konfigurieren"}).click();
+    const title=role==="S1"?"Kräfteverwaltung":"Einsatzboard";
+    await session.page.getByRole("combobox",{name:title+" Position"}).selectOption("right");
+    await session.page.getByRole("combobox",{name:role+"-Aufgaben Position"}).selectOption("full");
+    const separator=session.page.getByRole("separator",{name:"Spaltenbreite ändern"});
+    await separator.press("Home");
+    const saved=session.page.waitForResponse(r=>r.url().includes("/layout")&&r.request().method()==="PUT");
+    await session.page.getByRole("button",{name:"Layout speichern",exact:true}).click();
+    expect((await saved).ok()).toBe(true);
+    await session.page.reload();
+    await session.page.getByRole("button",{name:"Arbeitsansicht konfigurieren"}).click();
+    await expect(session.page.getByRole("combobox",{name:title+" Position"})).toHaveValue("right");
+    await expect(session.page.getByRole("combobox",{name:role+"-Aufgaben Position"})).toHaveValue("full");
+    await expect(separator).toHaveAttribute("aria-valuenow","30");
+    const reset=session.page.waitForResponse(r=>r.url().includes("/layout")&&r.request().method()==="PUT");
+    await session.page.getByRole("button",{name:"Standardlayout wiederherstellen"}).click();
+    expect((await reset).ok()).toBe(true);
     for(const [w,h] of [[1440,900],[1920,1080]])for(const zoom of [1,.9]){
      await session.page.setViewportSize({width:Math.round(w/zoom),height:Math.round(h/zoom)});
      const boxes=await nonOverlapping(session.page);

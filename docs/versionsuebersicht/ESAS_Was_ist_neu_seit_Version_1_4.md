@@ -438,3 +438,5 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 * **Neu:** S3 arbeitet mit Einsatzboard, Kräfteeinteilung, Aufgaben, Meldungen, Lagekarte und Einsatztagebuch ohne zusätzliche operative Datensätze. Die Kräfteübersicht erscheint ausschließlich im Modul Kräfteverwaltung, nicht zusätzlich im Einsatzboard. Eine Auswahl „Zuweisen an …“ ergänzt Drag-and-drop für Feuerwehren.
 * **Geändert:** Aktivierte und berechtigte Arbeitsansichten werden an der Startadresse automatisch geöffnet und sind über das Menü erreichbar.
 * **Geändert:** Eindeutig definierte SKKM-Standardrechte können im bestehenden Rollenpanel erweitert, verringert und zurückgesetzt werden. Abweichungen sind sichtbar. Das Einsatztagebuch ist fachlich S3 zugeordnet (SKKM S. 43).
+
+- 13.12.2026 – Arbeitsansichten: Persönliche Panelreihenfolge, Position links/rechts/gesamte Breite und verschiebbare Spaltentrennung für alle Arbeitsplätze; Standardlayout wiederherstellbar.

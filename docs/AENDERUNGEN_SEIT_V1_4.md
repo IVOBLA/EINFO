@@ -156,3 +156,5 @@ Nur Darstellungseinstellungen in vorhandenen Config-Modultabellen; standardmäß
 Config v41: Anzeige-Konfiguration der Arbeitsplätze im bestehenden Config-Modul; keine operative Migration. Gemeinsames Layout, vorhandene Stores und APIs, getrennte S1-Personalrechte und gemeinsame Board-Aggregation. Minimaler Fehlerfix GEO-Intent: Krankenhäuser werden nicht mehr als Ressourcensuche nach „Kran“ erkannt.
 
 - Core v30 (`core-030.sql`): optionale ursprüngliche Fahrzeug-Mannschaftsstärke zur Wiederherstellung nach operativer S1-Reduktion; Schema-Update erforderlich.
+
+- 13.12.2026 – Arbeitsansichten: Persönliche Panelreihenfolge, Position links/rechts/gesamte Breite und verschiebbare Spaltentrennung für alle Arbeitsplätze; Standardlayout wiederherstellbar.

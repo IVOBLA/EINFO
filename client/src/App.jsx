@@ -2858,7 +2858,7 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
+        {workplace ? <WorkplaceLayout key={String(user?.id)+":"+workplace.id} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:boardContent},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},

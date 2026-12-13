@@ -979,6 +979,10 @@ app.get("/api/workplaces",User_requireAuth,async(req,res)=>{
   try{res.set("Cache-Control","no-store").json({ok:true,...await workplaces.snapshot(req.user)});}
   catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
 });
+app.put("/api/workplaces/:id/layout",User_requireAuth,async(req,res)=>{
+  try{await workplaces.saveLayout(req.user,req.params.id,req.body?.layout);res.json({ok:true});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.status===400?err.message:"Layout konnte nicht gespeichert werden"});}
+});
 app.get("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{res.json({ok:true,...await workplaces.admin()});}
   catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
