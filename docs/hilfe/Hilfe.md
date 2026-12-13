@@ -299,6 +299,13 @@ geöffneten Lagekarten. Verschieben Sie die Grenze einer verknüpften Fläche, �
 automatisch; die Position der Kachel folgt der Fläche nur, solange sie nicht von Hand gesetzt wurde. Verknüpfte
 Flächen erscheinen in allen geöffneten Lagekarten (auch bei anderen Stabsstellen). Zeichenvorgänge ändern nie
 den Status oder die Kräfte einer Kachel; gewöhnliche Zeichnungen haben keinerlei Auswirkung auf ESAS.
+Mit dem nativen Schneidewerkzeug können Sie eine verknüpfte Fläche auch ausschneiden; Innenringe und
+getrennte Teilflächen werden als eine verknüpfte Geometrie abgeglichen. Der Schnitt ist keine Löschung.
+Popup-Inhalt, Gruppen und die native Sperre bleiben bei einer Umbenennung oder Grenzänderung aus ESAS
+erhalten. Die Sperre verhindert lokale Bearbeitung, nicht die Übernahme eines bestätigten ESAS-Stands.
+Bei bereits beschrifteten Punkt-Symbolen wird die Beschriftung ebenfalls aktualisiert, ohne Symbol und Drehung
+zu ändern. Punkt-Symbole ohne vorhandene native Beschriftung erhalten derzeit nicht automatisch eine Beschriftung.
+Stabsstellen ohne Bearbeitungsrecht am Einsatzboard sehen die schreibenden ESAS-Kontextmenüeinträge nicht.
 
 **Maus auf einer verknüpften Fläche** zeigt Bezeichnung, Kachelart, Verantwortlichen und – sofern für Ihre Rolle
 freigegeben – die Kontaktmöglichkeit.
@@ -320,8 +327,8 @@ freigegeben – die Kontaktmöglichkeit.
 ### Export und Weitergabe
 
 Verknüpfte Flächen sind gewöhnliche Lagekarte-Zeichnungen. Eine mit **Daten exportieren** (Format „Lagekarte“)
-gespeicherte Datei lässt sich deshalb auf jedem Rechner mit lagekarte.info öffnen und bearbeiten – ohne ESAS, ohne
-ESAS-Konto und ohne Verbindung zu ESAS. Ob die Datei zusätzlich eine Verknüpfungskennung enthält, legt der
+gespeicherte Datei ist für die Weitergabe an lagekarte.info ohne ESAS, ohne ESAS-Konto und ohne Verbindung
+zu ESAS vorgesehen. Der unabhängige Nachweis mit der unveränderten Original-Lagekarte ist noch offen (A11/A12). Ob die Datei zusätzlich eine Verknüpfungskennung enthält, legt der
 Administrator fest (Adminpanel → Lagekarte – Startansicht); sie enthält nie Kachel-IDs, Benutzer- oder
 Kontaktdaten.
 

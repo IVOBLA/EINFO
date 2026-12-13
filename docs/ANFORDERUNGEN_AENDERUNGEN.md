@@ -519,3 +519,10 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
   Revision, Historie, Archiv und Sicherung ohne Sondertabellen gelten.
 * Offen: Abnahme A11/A12 mit der unveränderten Original-Lagekarte auf einem unabhängigen Rechner (Anwender).
 
+
+### 13.12.2026 – Abschluss Lagekarte ↔ Einsatzboard (#1012)
+
+* Verknüpfte Flächen müssen auch nach einem Schnitt (Innenring oder getrennte Teilflächen) als eine Geometrie synchronisiert werden; kein Löschhinweis.
+* Native Popup-Inhalte, Sperren, Gruppen und sonstige Objektinformationen bleiben bei ESAS-Änderungen erhalten. Gesperrte Objekte dürfen bestätigte ESAS-Änderungen übernehmen, bleiben aber lokal gesperrt.
+* Schreibende Kontextmenüeinträge nur mit bestehendem Einsatzboard-Bearbeitungsrecht.
+* Hilfevideos 03 und 09 werden bewusst erst in einem eigenen Auftrag nachgezogen; A11/A12 und Lasttest-Freigabe bleiben dem Anwender vorbehalten.

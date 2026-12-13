@@ -2,6 +2,7 @@
 // Datenbanken und prüft die Lagekarte-Verknüpfung (AP2/AP3) sowie Verantwortliche je Kachel (AP7)
 // über die echte HTTP-Schnittstelle: Abnahmeszenarien A02–A09, A19–A22 (Serverseite).
 import test from "node:test";
+import {randomUUID} from "node:crypto";
 import assert from "node:assert/strict";
 import {spawn} from "node:child_process";
 import {once} from "node:events";
@@ -57,8 +58,8 @@ test("Lagekarte-Verknüpfung und Verantwortliche über die Core-HTTP-Schnittstel
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     let cookie;
-    async function request(url,{method="GET",body,scope,expected=200}={}){
-      const res=await fetch(base+url,{method,headers:{...(cookie?{Cookie:cookie}:{}),
+    async function request(url,{method="GET",body,scope,headers={},expected=200}={}){
+      const res=await fetch(base+url,{method,headers:{...headers,...(cookie?{Cookie:cookie}:{}),
         ...(scope?{[scopeHeader]:JSON.stringify(scope)}:{}),...(body?{"Content-Type":"application/json"}:{})},
         ...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(10000)});
       const raw=await res.text();
@@ -71,6 +72,9 @@ test("Lagekarte-Verknüpfung und Verantwortliche über die Core-HTTP-Schnittstel
     await login("ci-admin");
     await request("/api/user/users",{method:"POST",body:{username:"ci-s2",password:"ci-s2-123",displayName:"CI S2",role:"S2"}});
     await request("/api/user/users",{method:"POST",body:{username:"ci-ltstb",password:"ci-ltstb-123",displayName:"CI LTSTB",role:"LTSTB"}});
+    const roles=(await request("/api/user/roles")).result.roles;
+    if(!roles.some(r=>r.id==="S1"))await request("/api/user/roles",{method:"PUT",body:{roles:[...roles,{id:"S1",label:"S1",apps:{einsatzboard:"view"}}]}});
+    await request("/api/user/users",{method:"POST",body:{username:"ci-s1",password:"ci-s1-123",displayName:"CI S1",role:"S1"}});
     // Kontakte (Config): einer für alle sichtbar, einer nur für LTSTB.
     const publicContact=Number((await request("/api/contacts",{method:"POST",expected:201,body:{display_name:"Eva Leitner",role_function:"Leiter Bereitstellungsraum",
       channels:[{type:"phone",value:"+43 4276 111"},{type:"funk",value:"Florian Feldkirchen 1"}]}})).result.id);
@@ -141,6 +145,16 @@ test("Lagekarte-Verknüpfung und Verantwortliche über die Core-HTTP-Schnittstel
     // Dieselbe Zeichnung an eine andere Kachel: abgelehnt.
     await request("/api/lagekarte/links",{method:"POST",scope,expected:409,body:{incidentId:existing.id,revision:linked.card.revision,lid,geometry:{type:"Polygon",coordinates:[square]}}});
 
+    // A07: tatsächliche lesende Rolle – alle drei Schreibmethoden werden verweigert,
+    // obwohl Anmeldung, Arbeitsbereich, Revision und Geometrie gültig sind.
+    await login("ci-s1");
+    assert.equal((await request("/api/lagekarte/links")).result.canEdit,false);
+    await request("/api/lagekarte/links",{method:"POST",scope,expected:403,body:{incidentId:existing.id,revision:linked.card.revision,lid:randomUUID(),geometry:{type:"Polygon",coordinates:[square]}}});
+    await request(`/api/lagekarte/links/${lid}`,{method:"PATCH",scope,expected:403,body:{mapRevision:2,geometry:{type:"Polygon",coordinates:[moved]}}});
+    await request(`/api/lagekarte/links/${lid}`,{method:"DELETE",scope,expected:403});
+    await login("ci-s2");
+    assert.equal((await request("/api/lagekarte/links")).result.canEdit,true);
+
     // A09: Verknüpfung aufheben – Kachel bleibt bestehen.
     const unlinked=(await request(`/api/lagekarte/links/${lid2}`,{method:"DELETE",scope})).result;
     assert.equal(unlinked.unlinked,true);
@@ -194,6 +208,64 @@ test("Lagekarte-Verknüpfung und Verantwortliche über die Core-HTTP-Schnittstel
       const firstActions=(await db.query("SELECT action FROM public.incident_history WHERE incident_id=$1 ORDER BY revision",[created.card.id])).rows.map(r=>r.action);
       assert.deepEqual(firstActions,["create","map-geometry","update","update","map-geometry"]);
     }finally{await db.end();}
+
+    // A15: Erledigt leeren archiviert Karte und Metadaten, entfernt sie aber aus dem Lesemodell.
+    const responsible={name:"CI Abschnittsleiter",function:"Leiter",channel:{type:"radio",value:"CI Funk"}};
+    const withResponsible=(await request(`/api/cards/${created.card.id}`,{method:"PATCH",scope,body:{revision:geoAfter.revision,responsible}})).result.card;
+    await request(`/api/cards/${created.card.id}/move`,{method:"POST",scope,body:{revision:withResponsible.revision,from:"neu",to:"erledigt",toIndex:0}});
+    await request("/api/cards/erledigt",{method:"DELETE",scope});
+    assert.equal((await request("/api/lagekarte/links")).result.links.some(l=>l.lid===lid),false);
+    const archivedDb=await connect("einfo_core");
+    try {
+      const row=(await archivedDb.query("SELECT archived_at,details FROM public.incidents WHERE id=$1",[created.card.id])).rows[0];
+      assert.ok(row.archived_at);
+      assert.equal(row.details.mapLink.lid,lid);
+      assert.equal(row.details.responsible.name,responsible.name);
+    } finally { await archivedDb.end(); }
+    await login("ci-admin");
+    await request("/api/reset",{method:"POST",scope});
+    await login("ci-s2");
+    const recreated=(await request("/api/cards",{method:"POST",scope,body})).result.card;
+    assert.equal(recreated.mapLink.lid,lid);
+
+    // A17: dieselbe Schnittstelle in allen Betriebsarten, ohne eigene Stabslogik.
+    const currentScope=async()=>JSON.parse((await request("/api/board")).headers.get(scopeHeader));
+    async function linkAndEdit(mode,workScope) {
+      const id=randomUUID();
+      const card=(await request("/api/cards",{method:"POST",scope:workScope,body:{title:"CI "+mode,cardKind:"section"}})).result.card;
+      const link=(await request("/api/lagekarte/links",{method:"POST",scope:workScope,body:{incidentId:card.id,revision:card.revision,lid:id,geometry:{type:"Polygon",coordinates:[square]}}})).result;
+      assert.equal(link.card.mapLink.lid,id);
+      const edit=(await request(`/api/lagekarte/links/${id}`,{method:"PATCH",scope:workScope,body:{mapRevision:1,geometry:{type:"Polygon",coordinates:[moved]}}})).result;
+      assert.equal(edit.link.mapRevision,2);
+      assert.deepEqual((await request("/api/lagekarte/links")).result.links.find(l=>l.lid===id).geometry.coordinates,[moved]);
+      return id;
+    }
+    await linkAndEdit("Normalbetrieb",scope);
+    await login("ci-ltstb");
+    const generation=randomUUID();
+    // Lifecycle-Request-ID wird wie beim realen Board über den Header übergeben.
+    await request("/api/protocol/stab/hochfahren",{method:"POST",scope,headers:{"X-EINFO-Lifecycle-Request":generation},body:{einsatztitel:"CI Lagekarte",exercise:true}});
+    const activeScope=await currentScope();
+    await linkAndEdit("Aktiver Stab",activeScope);
+    await request("/api/protocol/einsatz/beenden",{method:"POST",scope:activeScope});
+    const counts=async()=>{
+      const db=await connect("einfo_core");
+      try { return (await db.query("SELECT (SELECT count(*) FROM public.einfo_etb) AS etb,(SELECT count(*) FROM public.einfo_etb_candidates) AS candidates,(SELECT count(*) FROM public.protocol_entries) AS gz")).rows[0]; }
+      finally { await db.end(); }
+    };
+    const endedBefore=await counts();
+    const endedLid=await linkAndEdit("Beendeter Stab",activeScope);
+    assert.deepEqual(await counts(),endedBefore,"Zeichenvorgänge nach Stabsende erzeugen weder ETB noch Geschäftsbuch");
+    await login("ci-admin");
+    await request("/api/admin/demo-mode",{method:"PUT",scope:activeScope,body:{enabled:true}});
+    await linkAndEdit("Demomodus",activeScope);
+    await request("/api/admin/demo-mode",{method:"PUT",scope:activeScope,body:{enabled:false}});
+    // Initialsetup löscht den aktiven Arbeitsbereich; der Link-Index ist danach frei.
+    await request("/api/user/admin/initialsetup",{method:"POST",scope:activeScope,headers:{"X-EINFO-Lifecycle-Request":randomUUID()}});
+    const resetScope=await currentScope();
+    assert.equal((await request("/api/lagekarte/links")).result.links.length,0);
+    const resetCard=(await request("/api/cards",{method:"POST",scope:resetScope,body:{title:"CI nach Initialsetup",cardKind:"section",mapLink:{lid:endedLid,geometry:{type:"Polygon",coordinates:[square]}}}})).result.card;
+    assert.equal(resetCard.mapLink.lid,endedLid);
   }finally{
     if(child&&child.exitCode===null&&child.signalCode===null){child.kill("SIGKILL");await once(child,"exit");}
     await fs.rm(root,{recursive:true,force:true});

@@ -432,6 +432,20 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await request("/api/protocol/auto-print-config",{method:"POST",body:{lineEnabled:true,linePrinter:"CI-SPOOL",linePollSec:5}});
     }
 
+    // A15: operative Core-Sicherung und echte PostgreSQL-Rücksicherung enthalten
+    // Geometrie/Revision und Verantwortlichen unverändert (auch im Systempaket).
+    const restoreLid=randomUUID();
+    const restoreTile=(await request("/api/cards",{method:"POST",scope:changedScope,body:{
+      title:"CI Lagekarte Restore",cardKind:"section",
+      mapLink:{lid:restoreLid,geometry:{type:"Polygon",coordinates:[[[14.08,46.72],[14.10,46.72],[14.10,46.73],[14.08,46.72]]]},style:{color:"#c62828"}},
+      responsible:{name:"CI Verantwortliche",function:"Abschnittsleitung",channel:{type:"radio",value:"CI Funk"}}
+    }})).result.card;
+    const linkBeforeRestore=(await request("/api/lagekarte/links")).result.links.find(l=>l.lid===restoreLid);
+    assert.ok(linkBeforeRestore);
+    const restoreTileDb=await connect("einfo_core");
+    let tileDetails;
+    try{tileDetails=(await restoreTileDb.query("SELECT details FROM public.incidents WHERE id=$1",[restoreTile.id])).rows[0].details;}
+    finally{await restoreTileDb.end();}
     const packageJob=(await request("/api/admin/backup/database/packages",{method:"POST",body:{type:packageType,confirmMaintenance:true},expected:202})).result.job;
     const jobDir=path.join(data,"backups","packages",packageJob.id);
     let completed;
@@ -474,6 +488,9 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           for(const sql of payloadValidationQueries(role))refs.push(...(await restored.query(sql)).rows);
           await verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs});
           if(role==="core"){
+            const restoredTile=(await restored.query("SELECT details FROM public.incidents WHERE id=$1",[restoreTile.id])).rows[0];
+            assert.deepEqual(restoredTile?.details.mapLink,tileDetails.mapLink);
+            assert.deepEqual(restoredTile?.details.responsible,tileDetails.responsible);
             const receipt=(await restored.query("SELECT archive_name,archive_sha256,archive_bytes FROM public.manual_archive_history WHERE archive_name=$1",[manualArchive.file])).rows[0];
             assert.ok(receipt);
             assert.equal(receipt.archive_sha256,manualArchive.sha256);
@@ -507,6 +524,8 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       }
       assert.deepEqual(await oids(),beforeRestore);
       assert.equal((await request("/api/operational/status")).result.active,false);
+      const restoredLink=(await request("/api/lagekarte/links")).result.links.find(l=>l.lid===restoreLid);
+      assert.deepEqual(restoredLink,linkBeforeRestore);
 
     }finally{await verified.cleanup();}
 
@@ -548,6 +567,8 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       login=await request("/api/user/login",{method:"POST",body:{username:"ci-admin",password:"ci-admin-123"}});
       cookie=login.headers.get("set-cookie").split(";")[0];
       assert.equal((await request("/api/operational/status")).result.active,false);
+      const restoredLink=(await request("/api/lagekarte/links")).result.links.find(l=>l.lid===restoreLid);
+      assert.deepEqual(restoredLink,linkBeforeRestore);
       const restoredCore=await connect("einfo_core");
       try{assert.equal((await restoredCore.query("SELECT count(*)::int AS n FROM public.protocol_edit_locks")).rows[0].n,0);}
       finally{await restoredCore.end();}

@@ -218,6 +218,8 @@ praktischer Auswirkung.
 * *Neu (in Prüfung):* Verknüpfte Flächen werden abgeglichen: Umbenennung in ESAS ändert die Beschriftung,
   Grenzänderungen in der Karte gehen an ESAS, verknüpfte Flächen erscheinen in allen geöffneten Lagekarten.
   Gleichzeitige Änderungen werden als Konflikt angezeigt, bei ESAS-Ausfall bleiben Änderungen ausstehend.
+  Schnitte an verknüpften Flächen werden abgeglichen; Popup und Sperre bleiben bei ESAS-Änderungen erhalten.
+  Nur Stabsstellen mit Bearbeitungsrecht sehen die schreibenden ESAS-Kontextmenüeinträge.
 * *Neu (in Prüfung):* Exportierte Lagekarte-Dateien enthalten verknüpfte Flächen als normale Zeichnungen und sind
   ohne ESAS weiter verwendbar; optional mit einer Momentaufnahme von Einsatzstellen, Abschnitten und Fahrzeugen,
   Verantwortliche nur bei ausdrücklicher Auswahl.

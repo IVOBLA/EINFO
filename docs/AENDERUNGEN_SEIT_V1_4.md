@@ -138,3 +138,11 @@ PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte struktu
   `15-lagekarte-verknuepfung.spec.mjs` gegen die gecachte Lagekarte offline, Werkzeug
   `e2e/tools/lagekarte-native-roundtrip.mjs`.
 
+
+### 13.12.2026 – Ergänzende Abnahme zu PR #1012
+
+- Geoman-Schnittgeometrie statt alter Koordinaten verwenden; Innenringe/Mehrfachflächen in der Karte erhalten.
+- Bestehende native Objekte für synchronisierte Beschriftung/Geometrie in-place ändern, damit Popup, Sperre und sonstige Optionen erhalten bleiben.
+- Lesemodell ergänzt um bestehendes Einsatzboard-Bearbeitungsrecht; Schreibrechte weiterhin über unveränderte Serverprüfung.
+- Ergänzende HTTP-, PostgreSQL-Restore- und Browser-Regressionstests für A07/A15/A17/A18; Original-Lagekarte A11/A12 bleibt unabhängig zu prüfen.
+- Hilfevideos 03 und 09 unverändert; späterer eigener Auftrag.

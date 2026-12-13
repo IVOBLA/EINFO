@@ -496,9 +496,12 @@ der verknüpften Fläche.
 
 #### GET `/api/lagekarte/links`
 Lesemodell der Lagekarte: alle aktiven verknüpften Kacheln des Arbeitsbereichs (archivierte nicht).
+Das Feld `canEdit` gibt das bestehende Einsatzboard-Bearbeitungsrecht der Anmeldung an (bei nicht verfügbarer
+Rollenrichtlinie vorsichtshalber `false`). Die schreibenden Routen prüfen dieses Recht weiterhin serverseitig.
 
 ```json
 {
+  "canEdit": true,
   "links": [{
     "lid": "uuid", "incidentId": "uuid", "humanId": "B-3", "cardKind": "section",
     "title": "EA Nord", "column": "in-bearbeitung", "color": "#c62828",

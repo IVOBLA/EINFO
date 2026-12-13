@@ -29,7 +29,7 @@ async function drawPolygon(page, pts) {
   await page.waitForTimeout(300);
   const box = await page.locator("#map").boundingBox();
   const px = await page.evaluate((p) => p.map(([lat, lng]) => window.map.latLngToContainerPoint([lat, lng])), pts);
-  const before = await page.evaluate(() => window.zeichnungen.getLayers().length);
+  const before = await page.evaluate(() => window.zeichnungen.getLayers().filter(l => l instanceof L.Polygon).length);
   await page.evaluate(() => window.map.pm.enableDraw("Polygon"));
   for (const p of px) { await page.mouse.click(box.x + p.x, box.y + p.y); await page.waitForTimeout(120); }
   // Abschluss wie „Klick auf ersten Marker“ (Geoman), im Headless-Browser nicht zuverlässig per Maus
@@ -442,4 +442,130 @@ test("Verborgener Stammkontakt kann nicht teilweise überschrieben werden (A22, 
     await ltstb.close();
     await s2.close();
   }
+});
+
+test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup bei ESAS-Umbenennung", async ({ browser }) => {
+  test.setTimeout(180_000);
+  const a = await asRole(browser, "S2");
+  const b = await asRole(browser, "LTSTB");
+  try {
+    const lid = crypto.randomUUID(), title = uniq("EA Schnitt");
+    const ring = [[14.255,46.76],[14.265,46.76],[14.265,46.77],[14.255,46.77],[14.255,46.76]];
+    const response = await a.api.post("/api/cards", await operationalOptions(a.api, { title, cardKind: "section",
+      mapLink: { lid, geometry: { type: "Polygon", coordinates: [ring] }, style: { color: "#c62828", weight: 4 } } }));
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const card = (await response.json()).card;
+    await openLagekarte(a.page);
+    await openLagekarte(b.page);
+    const page = a.page;
+    await page.evaluate(id => {
+      const l = window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id);
+      l.bindPopup("Native Objektinformation");
+      l.options.locked = true;
+      l.options.pmIgnore = true;
+      l.options.filltype = "full";
+    }, lid);
+    const renamed = title + " neu";
+    const rename = await a.api.patch("/api/cards/" + card.id, await cardOptions(a.api, card.id, { title: renamed }));
+    expect(rename.ok(), await rename.text()).toBeTruthy();
+    await expect.poll(async () => (await polygons(page)).find(p => p.lid === lid)?.label, { timeout: 40000 }).toBe(renamed);
+    expect(await page.evaluate(id => {
+      const l = window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id);
+      return [l.getPopup()?.getContent(), l.options.locked, l.options.pmIgnore, l.options.filltype];
+    }, lid)).toEqual(["Native Objektinformation", true, true, "full"]);
+    await page.evaluate(id => {
+      const l = window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id);
+      l.options.locked = false; l.options.pmIgnore = false;
+      window.map.setView([46.765,14.26],15);
+    }, lid);
+    await page.waitForTimeout(300);
+    const px = await page.evaluate(() => [[46.763,14.258],[46.767,14.258],[46.767,14.262],[46.763,14.262]].map(x => window.map.latLngToContainerPoint(x)));
+    const box = await page.locator("#map").boundingBox();
+    await page.evaluate(() => window.map.pm.enableDraw("Cut"));
+    for (const pt of px) { await page.mouse.click(box.x + pt.x, box.y + pt.y); await page.waitForTimeout(120); }
+    await page.evaluate(() => window.map.pm.Draw.Cut._finishShape());
+    const geometry = async () => (await (await a.api.get("/api/lagekarte/links")).json()).links.find(l => l.lid === lid).geometry;
+    await expect.poll(async () => (await geometry()).coordinates.length, { timeout: 20000 }).toBe(2);
+    const localGeometry = p => p.evaluate(id => window.zeichnungen.getLayers().filter(l => l.options.esasLink?.lid === id).map(l => l.toGeoJSON().geometry), lid);
+    await expect.poll(async () => (await localGeometry(b.page))[0]?.coordinates.length, { timeout: 40000 }).toBe(2);
+    expect(await localGeometry(page)).toHaveLength(1);
+    expect(await localGeometry(b.page)).toHaveLength(1);
+    expect(await page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
+    expect(await b.page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
+  } finally { await a.close(); await b.close(); }
+});
+
+test("A07: lesende Stabsstelle sieht keine ESAS-Übernahme- oder Verknüpfungsmenüs", async ({ browser }) => {
+  const role = await asRole(browser, "S1");
+  try {
+    await openLagekarte(role.page);
+    expect((await (await role.api.get("/api/lagekarte/links")).json()).canEdit).toBe(false);
+    await drawPolygon(role.page, [[46.80,14.10],[46.80,14.11],[46.805,14.11],[46.805,14.10]]);
+    await rightClickPolygon(role.page);
+    await expect(role.page.locator(".leaflet-contextmenu-item", { hasText: /ESAS: Als.*übernehmen|ESAS: Mit bestehender Kachel/ })).toHaveCount(0);
+  } finally { await role.close(); }
+});
+
+test("A18: manuelle und automatische Sicherung erhalten Verknüpfung ohne ESAS-Momentaufnahme", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const admin = await asRole(browser, "ADMIN");
+  const role = await asRole(browser, "S2");
+  try {
+    const set = await admin.api.put("/api/lagekarte/start/admin", { data: { start: { mode: "area", linkMetadata: false } } });
+    expect(set.ok()).toBeTruthy();
+    const lid = crypto.randomUUID(), title = uniq("EA Autosicherung");
+    const response = await role.api.post("/api/cards", await operationalOptions(role.api, { title, cardKind: "section",
+      mapLink: { lid, geometry: { type: "Polygon", coordinates: [[[14.18,46.76],[14.19,46.76],[14.19,46.77],[14.18,46.76]]] } } }));
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const page = role.page;
+    await openLagekarte(page);
+    await page.locator("[data-esas-link-panel]").getByLabel("ESAS-Ebenen in Export aufnehmen").check();
+    const verify = async () => {
+      const saved = await role.api.get("/api/lagekarte/export");
+      expect(saved.ok()).toBeTruthy();
+      const f = (await saved.json()).features.flatMap(l => l.features);
+      expect(f.filter(x => x.properties?.options?.esasLink?.lid === lid)).toHaveLength(1);
+      expect(f.filter(x => x.properties?.type === "circle")).toHaveLength(0);
+    };
+    const manual = page.waitForResponse(r => r.url().includes("/api/lagekarte/export?") && r.request().method() === "POST");
+    await page.locator("[data-esas-save]").click();
+    expect((await manual).ok()).toBeTruthy();
+    await verify();
+    await page.clock.install();
+    await page.locator("[data-esas-auto]").check();
+    const automatic = page.waitForResponse(r => r.url().includes("/api/lagekarte/export?") && r.request().method() === "POST");
+    await page.clock.fastForward(5 * 60 * 1000);
+    expect((await automatic).ok()).toBeTruthy();
+    await verify();
+    await page.locator("[data-esas-auto]").uncheck();
+  } finally {
+    await admin.api.put("/api/lagekarte/start/admin", { data: { start: { mode: "area", linkMetadata: true } } });
+    await admin.close(); await role.close();
+  }
+});
+
+test("Punktsymbol: vorhandene native Beschriftung aktualisieren, Symbol und Drehung erhalten", async ({ browser }) => {
+  const role = await asRole(browser, "S2");
+  try {
+    const title = uniq("Marker Symbol"), lid = crypto.randomUUID();
+    const response = await role.api.post("/api/cards", await operationalOptions(role.api, { title,
+      mapLink: { lid, geometry: { type: "Point", coordinates: [14.2,46.8] } } }));
+    expect(response.ok(), await response.text()).toBeTruthy();
+    const card = (await response.json()).card;
+    await openLagekarte(role.page);
+    const before = await role.page.evaluate(id => {
+      const l = window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id);
+      l.setRotationAngle(45);
+      return [l.options.icon.options.iconUrl, l.options.rotationAngle];
+    }, lid);
+    const renamed = title + " neu";
+    const rename = await role.api.patch("/api/cards/" + card.id, await cardOptions(role.api, card.id, { title: renamed }));
+    expect(rename.ok(), await rename.text()).toBeTruthy();
+    await expect.poll(() => role.page.evaluate(id => window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id)?.infoData?.label, lid), { timeout: 40000 }).toBe(renamed);
+    const after = await role.page.evaluate(id => {
+      const l = window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id);
+      return [l.options.icon.options.iconUrl, l.options.rotationAngle];
+    }, lid);
+    expect(after).toEqual(before);
+  } finally { await role.close(); }
 });

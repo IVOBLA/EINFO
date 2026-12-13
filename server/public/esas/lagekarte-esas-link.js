@@ -51,7 +51,7 @@
   }
 
   var st = {
-    map: null, ready: false, online: false, scope: null, linkMetadata: true,
+    map: null, ready: false, online: false, scope: null, canEdit: false, linkMetadata: true,
     links: new Map(),            // lid -> Lesemodell aus ESAS
     known: new Map(),            // lid -> {rev, title} zuletzt in dieser Karte angewendet
     tracked: new WeakSet(),      // Layer, die dieser Adapter kennt (keine Fremd-/Importkopien)
@@ -93,7 +93,7 @@
   // Welche Objekte sind übernehmbar? Fläche: Polygon/Rechteck; Punkt: Marker (taktische Zeichen).
   // Kreise (Punkt mit Radius) und Linien nicht.
   function shapeOf(layer) {
-    if (!layer || !window.L) return null;
+    if (!layer || !window.L || layer._flatTextParent || layer._textTooltipParent) return null;
     if (L.Circle && layer instanceof L.Circle) return null;
     if (layer instanceof L.Polygon) return "area";
     if (layer instanceof L.Marker && layer.pm) return "point";
@@ -249,26 +249,122 @@
     st.tracked.add(layer);
     if (layer.__esasHooked) return;
     layer.__esasHooked = true;
-    ["pm:edit", "pm:dragend", "pm:rotateend", "pm:cut", "pm:markerdragend"].forEach(function (ev) {
+    ["pm:edit", "pm:dragend", "pm:rotateend", "pm:markerdragend"].forEach(function (ev) {
       layer.on(ev, function () { if (!layer.__esasApplying) scheduleSend(layer); });
     });
+    layer.on("pm:cut", function (e) {
+      // Das Original ist beim Layer-Ereignis bereits von der Karte entfernt. Der native
+      // Map-Handler zerlegt e.layer anschließend und verwirft dabei insbesondere Innenringe.
+      // Vorher die vollständige Ergebnisgeometrie und die bestehenden Layer festhalten.
+      var geometry = geometryOf(e.layer);
+      if (!lidOf(layer) || !geometry || !/^(Polygon|MultiPolygon)$/.test(geometry.type)) return;
+      layer.__esasCut = { geometry: geometry, before: new Set(allLayers()), group: groupOf(layer) || layer.__esasGroup || window.zeichnungen,
+        popup: layer.getPopup && layer.getPopup(), infoData: layer.infoData };
+      layer.__esasRemoving = true;
+    });
     layer.on("remove", function () { setTimeout(function () { onLayerGone(layer); }, 0); });
+    layer.on("add", function () { layer.__esasGroup = groupOf(layer) || layer.__esasGroup; });
+    layer.__esasGroup = groupOf(layer) || layer.__esasGroup;
     layer.on("mouseover", function (e) { showHover(layer, e); });
     layer.on("mousemove", function (e) { moveHover(e); });
     layer.on("mouseout", hideHover);
     if (link) st.known.set(link.lid, { rev: link.mapRevision, title: link.title });
   }
-  // Fläche aus dem ESAS-Stand nativ (neu) anlegen. Eine zu ersetzende Fläche bleibt sichtbar, bis der
-  // Import tatsächlich läuft (nie während eines Dialogs oder einer Bearbeitung entfernt); wurde sie
-  // inzwischen lokal geändert, wird nichts ersetzt – die eigene Änderung geht mit Konfliktprüfung an ESAS.
-  function materialize(link, replaceLayer) {
+  // Vorhandene native Objekte nicht erneut importieren: Der Originalimport setzt die
+  // Gruppenverwaltung zurück und vereinfacht verschachtelte Polygonringe. Durch die
+  // Aktualisierung am selben Objekt bleiben Popup, Sperre, Gruppen, Symbol/Drehung,
+  // infoData, textMarkerData und alle unbekannten nativen Optionen unverändert.
+  function setAreaGeometry(layer, geometry) {
+    var depth = geometry.type === "MultiPolygon" ? 2 : 1;
+    layer.setLatLngs(L.GeoJSON.coordsToLatLngs(geometry.coordinates, depth));
+    // Native Flächenbeschriftung liegt in einem eigenen, nicht exportierten Hilfsmarker.
+    if (layer._textMarker && layer._textMarker.textLayer) {
+      var rings = geometry.type === "MultiPolygon" ? geometry.coordinates[0] : geometry.coordinates;
+      var center = L.polygon(L.GeoJSON.coordsToLatLngs(rings, 1)).getBounds().getCenter();
+      layer._textMarker.textLayer.setLatLng(center);
+    }
+  }
+  function updateNativeLabel(layer, title) {
+    var info = layer.infoData || (layer.infoData = {});
+    var marker = shapeOf(layer) === "point" ? layer._textTooltip : layer._textMarker && layer._textMarker.textLayer;
+    if (!marker || !marker.options.icon || !marker.options.icon.options) return false;
+    var options = Object.assign({}, marker.options.icon.options);
+    var holder = document.createElement("div");
+    holder.innerHTML = typeof options.html === "string" ? options.html : "";
+    var span = holder.querySelector("span");
+    if (!span) return false;
+    span.textContent = title;
+    options.html = holder.innerHTML;
+    if (Object.hasOwn(options, "text")) options.text = title;
+    marker.setIcon(L.divIcon(options));
+    if (marker.textMarkerData) marker.textMarkerData.text = title;
+    info.label = title;
+    return true;
+  }
+  function nativeOptions(layer) {
+    var options = {};
+    // Entspricht den bereinigten Optionen des nativen Serializers (Modul 8865, X);
+    // insbesondere keine Leaflet-Instanzen, Ereignisfunktionen oder Renderer kopieren.
+    Object.keys(layer.options || {}).forEach(function (key) {
+      if (/^contextmenu/i.test(key) || /^(pane|interactive|pmIgnore|draggable|renderer|locked|grouplayers|transform|actions|selected|mode|editable|suppressToolbar|bubblingMouseEvents)$/.test(key)) return;
+      try {
+        var value = JSON.stringify(layer.options[key]);
+        if (value !== undefined) options[key] = JSON.parse(value);
+      } catch (_) {}
+    });
+    if (Array.isArray(layer.options.grouplayers)) options.g = layer.options.grouplayers.map(function (id) { return "eg_" + id; });
+    return options;
+  }
+  function replacementFeature(link, layer) {
     var feature = nativeFeature({ lid: link.lid, geometry: link.geometry, style: link.style, color: link.color, label: link.title,
-      infoData: replaceLayer ? replaceLayer.infoData : null });
+      infoData: layer ? layer.infoData : null });
+    if (layer) {
+      feature.properties.options = Object.assign(nativeOptions(layer), feature.properties.options);
+      var popup = layer.getPopup && layer.getPopup();
+      if (popup) feature.properties.popup = { content: popup.getContent() };
+      if (layer.options.locked) feature.properties.locked = !!layer.options.pmIgnore;
+      if (layer.textMarkerData) feature.properties.textMarkerData = layer.textMarkerData;
+    }
+    return feature;
+  }
+  // Nur neue Objekte und bisher unbeschriftete Zeichnungen benötigen den nativen
+  // Originalimport. Bestehende Beschriftungen werden am nativen Hilfsmarker geändert.
+  function materialize(link, replaceLayer) {
+    if (replaceLayer && !userBusy() && !document.querySelector("#customModal.show") &&
+        !st.pending[link.lid] && st.inflight[link.lid] === undefined &&
+        (labelOf(replaceLayer) === link.title || updateNativeLabel(replaceLayer, link.title))) {
+      replaceLayer.__esasApplying = true;
+      try {
+        if (shapeOf(replaceLayer) === "area") {
+          if (normGeom(geometryOf(replaceLayer)) !== normGeom(link.geometry)) setAreaGeometry(replaceLayer, link.geometry);
+          replaceLayer.setStyle(link.style || {});
+        } else if (shapeOf(replaceLayer) === "point") {
+          replaceLayer.setLatLng([link.geometry.coordinates[1], link.geometry.coordinates[0]]);
+          if (replaceLayer._textTooltip) replaceLayer._textTooltip.setLatLng(replaceLayer.getLatLng());
+        }
+      } finally { replaceLayer.__esasApplying = false; }
+      st.known.set(link.lid, { rev: link.mapRevision, title: link.title });
+      return;
+    }
+    if (replaceLayer && (userBusy() || document.querySelector("#customModal.show"))) {
+      st.materializing[link.lid] = link;
+      waitFor(function () { return !userBusy() && !document.querySelector("#customModal.show"); }, 30000, function (ready) {
+        delete st.materializing[link.lid];
+        if (ready && lidOf(replaceLayer) === link.lid && st.links.has(link.lid) && !st.pending[link.lid] && st.inflight[link.lid] === undefined) materialize(st.links.get(link.lid), replaceLayer);
+      });
+      return;
+    }
+    var feature = replacementFeature(link, replaceLayer);
+    // Der Originalimport vereinfacht Polygonringe. Nach dem Import stellen wir die
+    // vollständige GeoJSON-Geometrie am nativen Objekt wieder her.
     st.materializing[link.lid] = link;
     silentImport([feature], function (ok) {
       delete st.materializing[link.lid];
       if (ok) st.known.set(link.lid, { rev: link.mapRevision, title: link.title });
-      layersByLid(link.lid).forEach(function (l) { adopt(l, link); });
+      layersByLid(link.lid).forEach(function (l) {
+        if (ok && shapeOf(l) === "area") setAreaGeometry(l, link.geometry);
+        adopt(l, link);
+      });
       reconcileDuplicates(link.lid);
       renderStatus();
     }, function () {
@@ -278,6 +374,35 @@
       removeLayer(replaceLayer);
       return true;
     });
+  }
+  function finishCut(e) {
+    var original = e.originalLayer, cut = original && original.__esasCut;
+    if (!cut) return;
+    delete original.__esasCut;
+    var lid = lidOf(original);
+    // Das Bundle legt pro Teilfläche einen Layer an. Diese nur für diesen Schnitt
+    // entfernen, dann die vollständige Ergebnisgeometrie in das bisherige native
+    // Objekt übernehmen. So bleiben auch Löcher, Mehrfachflächen, Gruppen, Popup,
+    // Beschriftung und Sperre erhalten. Es gibt genau ein Objekt pro Verknüpfung.
+    allLayers().filter(function (l) {
+      return l !== original && !cut.before.has(l) && shapeOf(l) === "area";
+    }).forEach(function (l) {
+      // Optionsobjekte können vom Geoman-Ergebnis gemeinsam übernommen worden sein.
+      l.options = Object.assign({}, l.options);
+      delete l.options.esasLink;
+      removeLayer(l);
+    });
+    original._pmTempLayer = false;
+    original.infoData = cut.infoData;
+    if (cut.popup && !original.getPopup()) original.bindPopup(cut.popup);
+    original.__esasRemoving = false;
+    setAreaGeometry(original, cut.geometry);
+    if (cut.group && !cut.group.hasLayer(original)) cut.group.addLayer(original);
+    if (!st.map.hasLayer(original)) original.addTo(st.map);
+    adopt(original, null);
+    delete st.removed[lid];
+    scheduleSend(original);
+    if (window.savePoint) window.savePoint();
   }
   function reconcileDuplicates(lid) {
     var list = layersByLid(lid).filter(function (l) { return st.tracked.has(l); });
@@ -325,12 +450,12 @@
       if (pending) return; // eigene Änderung wird zuerst gesendet (Konfliktprüfung dort)
       var geomDiffers = normGeom(geometryOf(layer)) !== normGeom(link.geometry) || styleDiffers(layer, link.style);
       var titleChanged = !known || known.title !== link.title;
-      var labelStale = titleChanged && labelOf(layer) !== link.title && shapeOf(layer) === "area";
+      var labelStale = titleChanged && labelOf(layer) !== link.title && (shapeOf(layer) === "area" || (shapeOf(layer) === "point" && !!layer._textTooltip));
       if ((geomDiffers && shapeOf(layer) === "area") || labelStale) {
         materialize(link, layer);                 // Grenze bzw. Beschriftung aus ESAS übernehmen
       } else if (geomDiffers && shapeOf(layer) === "point") {
         layer.__esasApplying = true;
-        try { layer.setLatLng([link.geometry.coordinates[1], link.geometry.coordinates[0]]); } catch (e) {}
+        try { layer.setLatLng([link.geometry.coordinates[1], link.geometry.coordinates[0]]); if (layer._textTooltip) layer._textTooltip.setLatLng(layer.getLatLng()); } catch (e) {}
         layer.__esasApplying = false;
         st.known.set(lid, { rev: link.mapRevision, title: link.title });
       } else {
@@ -352,12 +477,12 @@
     if (syncRunning) return;
     syncRunning = true;
     api("GET", API).then(function (d) {
-      st.online = true; st.ready = true;
+      st.online = true; st.ready = true; st.canEdit = d.canEdit === true;
       applyLinks(Array.isArray(d.links) ? d.links : []);
       flushPending();
       if (snapshotSettings().on) refreshSnapshotData();
     }).catch(function (e) {
-      st.online = false;
+      st.online = false; st.canEdit = false;
       st.ready = e.status === 503 ? false : st.ready && e.status !== 401;
       if (e.status === 401) notice("Nicht in ESAS angemeldet – Verknüpfung ist inaktiv, die Lagekarte bleibt normal bedienbar.", true);
       renderStatus();
@@ -527,14 +652,14 @@
   }
   function startCreate(kind, layer) {
     var shape = shapeOf(layer), g = geometryOf(layer);
-    if (!shape || !g || busyFor(layer)) return;
+    if (!st.canEdit || !shape || !g || busyFor(layer)) return;
     if (kind === "section" && shape !== "area") { notice("Ein Einsatzabschnitt braucht eine Fläche.", true); return; }
     var allowed = shape === "area" ? ["section", "incident", "area"] : ["incident", "area"];
     openDialog({ op: "create", kind: kind, allowedKinds: allowed, lid: uuid(), geometry: g, style: styleOf(layer), label: labelOf(layer) }, layer);
   }
   function startLink(layer) {
     var g = geometryOf(layer);
-    if (!shapeOf(layer) || !g || busyFor(layer)) return;
+    if (!st.canEdit || !shapeOf(layer) || !g || busyFor(layer)) return;
     openDialog({ op: "link", lid: uuid(), geometry: g, style: styleOf(layer), label: labelOf(layer) }, layer);
   }
   function openCard(layer, withTitle) {
@@ -555,20 +680,20 @@
   function target(e) { return (e && e.relatedTarget) || window.lastobj || null; }
   var MENU = [
     { separator: true, index: 900, check: function (l) { return st.ready && !!shapeOf(l); } },
-    { text: "ESAS: Als Einsatzabschnitt übernehmen", check: function (l) { return st.ready && !lidOf(l) && shapeOf(l) === "area" && !busyFor(l); },
+    { text: "ESAS: Als Einsatzabschnitt übernehmen", check: function (l) { return st.ready && st.canEdit && !lidOf(l) && shapeOf(l) === "area" && !busyFor(l); },
       callback: function (e) { startCreate("section", target(e)); } },
-    { text: "ESAS: Als Einsatzstelle übernehmen", check: function (l) { return st.ready && !lidOf(l) && !!shapeOf(l) && !busyFor(l); },
+    { text: "ESAS: Als Einsatzstelle übernehmen", check: function (l) { return st.ready && st.canEdit && !lidOf(l) && !!shapeOf(l) && !busyFor(l); },
       callback: function (e) { startCreate("incident", target(e)); } },
-    { text: "ESAS: Als freien Bereich übernehmen", check: function (l) { return st.ready && !lidOf(l) && !!shapeOf(l) && !busyFor(l); },
+    { text: "ESAS: Als freien Bereich übernehmen", check: function (l) { return st.ready && st.canEdit && !lidOf(l) && !!shapeOf(l) && !busyFor(l); },
       callback: function (e) { startCreate("area", target(e)); } },
-    { text: "ESAS: Mit bestehender Kachel verknüpfen …", check: function (l) { return st.ready && !lidOf(l) && !!shapeOf(l) && !busyFor(l); },
+    { text: "ESAS: Mit bestehender Kachel verknüpfen …", check: function (l) { return st.ready && st.canEdit && !lidOf(l) && !!shapeOf(l) && !busyFor(l); },
       callback: function (e) { startLink(target(e)); } },
     { text: "ESAS: Kachel öffnen", check: function (l) { return st.ready && st.links.has(lidOf(l)); },
       callback: function (e) { openCard(target(e), false); } },
     { text: "ESAS: Bezeichnung in ESAS übernehmen …", check: function (l) {
-        var link = st.links.get(lidOf(l)); return st.ready && !!link && !!labelOf(l) && labelOf(l) !== link.title; },
+        var link = st.links.get(lidOf(l)); return st.ready && st.canEdit && !!link && !!labelOf(l) && labelOf(l) !== link.title; },
       callback: function (e) { openCard(target(e), true); } },
-    { text: "ESAS: Verknüpfung aufheben", check: function (l) { return st.ready && !!lidOf(l); },
+    { text: "ESAS: Verknüpfung aufheben", check: function (l) { return st.ready && st.canEdit && !!lidOf(l); },
       callback: function (e) { unlink(target(e)); } }
   ];
   function addMenu(layer) {
@@ -837,6 +962,7 @@
       var lid = lidOf(e.layer), link = lid && st.materializing[lid];
       if (link && link !== true && shapeOf(e.layer)) adopt(e.layer, link);
     });
+    map.on("pm:cut", finishCut);
     allLayers().forEach(addMenu);
     // Nach dem Laden der lokal gespeicherten Zeichnungen (IndexedDB) erstmals abgleichen.
     loadSettings().then(function () { setTimeout(sync, 1500); });
