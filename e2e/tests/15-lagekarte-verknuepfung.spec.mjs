@@ -488,7 +488,7 @@ test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup be
     await expect.poll(async () => (await geometry()).coordinates.length, { timeout: 20000 }).toBe(2);
     const localGeometry = p => p.evaluate(id => window.zeichnungen.getLayers().filter(l => l.options.esasLink?.lid === id).map(l => l.toGeoJSON().geometry), lid);
     await expect.poll(async () => (await localGeometry(b.page))[0]?.coordinates.length, { timeout: 40000 }).toBe(2);
-    expect(await localGeometry(page)).toHaveLength(1);
+    await expect.poll(() => localGeometry(page), { timeout: 10000 }).toHaveLength(1);
     expect(await localGeometry(b.page)).toHaveLength(1);
     expect(await page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
     expect(await b.page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);

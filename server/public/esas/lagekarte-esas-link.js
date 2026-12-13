@@ -384,25 +384,31 @@
     // entfernen, dann die vollständige Ergebnisgeometrie in das bisherige native
     // Objekt übernehmen. So bleiben auch Löcher, Mehrfachflächen, Gruppen, Popup,
     // Beschriftung und Sperre erhalten. Es gibt genau ein Objekt pro Verknüpfung.
-    allLayers().filter(function (l) {
-      return l !== original && !cut.before.has(l) && shapeOf(l) === "area";
-    }).forEach(function (l) {
-      // Optionsobjekte können vom Geoman-Ergebnis gemeinsam übernommen worden sein.
-      l.options = Object.assign({}, l.options);
-      delete l.options.esasLink;
-      removeLayer(l);
+    var pieces = allLayers().filter(function (l) {
+      return l !== original && !cut.before.has(l) && shapeOf(l) === "area" && lidOf(l) === lid;
     });
-    original._pmTempLayer = false;
-    original.infoData = cut.infoData;
-    if (cut.popup && !original.getPopup()) original.bindPopup(cut.popup);
-    original.__esasRemoving = false;
-    setAreaGeometry(original, cut.geometry);
-    if (cut.group && !cut.group.hasLayer(original)) cut.group.addLayer(original);
-    if (!st.map.hasLayer(original)) original.addTo(st.map);
-    adopt(original, null);
-    delete st.removed[lid];
-    scheduleSend(original);
-    if (window.savePoint) window.savePoint();
+    // Geoman entfernt das alte Objekt teilweise erst nach dem Map-Ereignis. Erst
+    // nach Abschluss des gesamten Schnittvorgangs wieder einhängen; bis dahin
+    // bleibt die Entfernt-Erkennung unterdrückt.
+    setTimeout(function () {
+      pieces.forEach(function (l) {
+        // Optionsobjekte können vom Geoman-Ergebnis gemeinsam übernommen worden sein.
+        l.options = Object.assign({}, l.options);
+        delete l.options.esasLink;
+        removeLayer(l);
+      });
+      original._pmTempLayer = false;
+      original.infoData = cut.infoData;
+      if (cut.popup && !original.getPopup()) original.bindPopup(cut.popup);
+      original.__esasRemoving = false;
+      setAreaGeometry(original, cut.geometry);
+      if (cut.group && !cut.group.hasLayer(original)) cut.group.addLayer(original);
+      if (!st.map.hasLayer(original)) original.addTo(st.map);
+      adopt(original, null);
+      delete st.removed[lid];
+      scheduleSend(original);
+      if (window.savePoint) window.savePoint();
+    }, 0);
   }
   function reconcileDuplicates(lid) {
     var list = layersByLid(lid).filter(function (l) { return st.tracked.has(l); });
