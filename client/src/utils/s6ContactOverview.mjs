@@ -1,3 +1,5 @@
+import {selectDisplayedCards} from "./boardViewMode.js";
+
 export const CONTACT_STATUSES = Object.freeze({
   missing: "Kein Kontakt",
   incomplete: "Kontaktmöglichkeit fehlt",
@@ -12,8 +14,8 @@ export function contactStatus(responsible){
   if (responsible.channelHidden) return "hidden";
   return responsible.channel?.value?.trim() ? "present" : "incomplete";
 }
-export function contactRows(board){
-  return Object.entries(board?.columns??{}).flatMap(([column, col])=>(col.items??[])
+export function contactRows(board,mode="stab"){
+  return Object.entries(board?.columns??{}).flatMap(([column, col])=>selectDisplayedCards(col.items??[],mode)
     .filter(card=>!card.archived&&!card.archivedAt)
     .map(card=>({card,column,label:COLUMN_LABELS[column]??column,status:contactStatus(card.responsible),
       kind:card.cardKind==="area"?"Freier Bereich":card.cardKind==="section"||card.isArea?"Abschnitt":"Einsatzstelle"})));

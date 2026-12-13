@@ -3,9 +3,9 @@ import {CONTACT_STATUSES,contactRows,filterContactRows} from "../utils/s6Contact
 import {CHANNEL_LABELS} from "./ResponsibleContactField.jsx";
 
 const statusClass={missing:"bg-red-100 text-red-800",incomplete:"bg-amber-100 text-amber-900",present:"bg-green-100 text-green-800",hidden:"bg-slate-100 text-slate-700",stale:"bg-amber-100 text-amber-900"};
-export default function S6ContactOverview({board,canEdit,onEdit,onDetails}){
+export default function S6ContactOverview({board,boardViewMode,canEdit,onEdit,onDetails}){
   const [filter,setFilter]=useState("all"),[query,setQuery]=useState("");
-  const rows=contactRows(board),visible=filterContactRows(rows,filter,query);
+  const rows=contactRows(board,boardViewMode),visible=filterContactRows(rows,filter,query);
   const count=key=>filterContactRows(rows,key,"").length;
   return <div className="flex flex-col h-full min-h-0 p-2 gap-2">
     <div className="flex flex-wrap gap-2 items-center">
@@ -14,7 +14,7 @@ export default function S6ContactOverview({board,canEdit,onEdit,onDetails}){
           className={"rounded border px-2 py-1 text-sm "+(filter===key?"bg-blue-700 text-white":"bg-white text-slate-800")}>{label} ({count(key)})</button>)}
       <input aria-label="Kontaktübersicht durchsuchen" className="border rounded px-2 py-1 text-sm" placeholder="Kachel, Verantwortlicher suchen…" value={query} onChange={e=>setQuery(e.target.value)}/>
     </div>
-    <p className="text-xs text-slate-600">Alle nicht archivierten Kacheln, auch erledigte, unabhängig vom Stab/BAWZ-Filter. {!canEdit&&"Kontaktbearbeitung nicht freigegeben (Kachel-Kontakt)."}</p>
+    <p className="text-xs text-slate-600">{boardViewMode==="bawz"?"BAWZ: alle nicht archivierten Kacheln, auch erledigte.":"Stab: nicht archivierte Abschnitte und freie Bereiche, auch erledigte."} {!canEdit&&"Kontaktbearbeitung nicht freigegeben (Kachel-Kontakt)."}</p>
     <div className="overflow-auto min-h-0 flex-1">
       <table className="w-full text-sm text-left">
         <thead className="sticky top-0 bg-slate-100"><tr>{["Kachel","Art","Status","Verantwortlicher","Kontaktmöglichkeit","Kontaktstatus","Aktion"].map(label=><th key={label} scope="col" className="p-2">{label}</th>)}</tr></thead>
