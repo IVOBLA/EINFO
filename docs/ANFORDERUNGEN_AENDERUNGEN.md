@@ -540,3 +540,5 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - SKKM S. 41 / 44: KI-Rollenbeschreibung und bekannte bisher gespeicherte Promptformulierungen korrigiert (S1 Unterbringung planen, S4 Unterkünfte/Verpflegung bereitstellen).
 - Kräfteübersicht nutzt unverändert die direkten Board- und Abschnittsaggregationen; fehlende Stärke ist sichtbar. Keine neue operative Tabelle, Maske, Personendaten, Statuswerte oder eigene Verwaltung.
 - Bestandslücken und Quellen: docs/arbeitsplaetze/S1_bestand.md. Keine Videomedien geändert.
+
+- Erweiterter Auftrag: lokale Sicherungs-/Restore-Testfehler durch festplattenbasierten privaten Tempordner korrigiert, ohne Schutzregeln der produktiven Sicherung zu ändern. Echter GPG-Test bleibt in CI aktiv. Fullsetup: begrenzte HTTPS-Bereitschaftswiederholung nach nginx-Reload, keine Deaktivierung von TLS-Prüfungen oder HTTP-Fallback.
