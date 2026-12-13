@@ -41,7 +41,25 @@ export function PersonnelSummary({overview}){
     <p className="text-xs text-slate-600">Derzeit zugeordnet: {overview.boardPersons} Personen. Wurde die Mannschaftsstärke in einer Kachel manuell eingetragen, zählt dieser Wert. Die Mannschaftsstärke der zugeordneten Fahrzeuge wird bei Abweichungen zusätzlich angezeigt. Fehlende Angaben bedeuten: Mannschaftsstärke unbekannt.</p>
   </section>;
 }
-export default function PersonnelOverview({overview,durationThresholds,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
+function BrigadeCrewInput({name,total,disabled,onChange}){
+  const [value,setValue]=useState(String(total)),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  useEffect(()=>{setValue(String(total));setError("");},[total]);
+  async function save(){
+    if(disabled||busy||value.trim()===""||!Number.isSafeInteger(Number(value))||Number(value)<0||Number(value)>2147483647){setValue(String(total));return;}
+    if(Number(value)===total)return;
+    setBusy(true);setError("");
+    try{await onChange(name,Number(value),total);}
+    catch(e){setError(e.message||"Mannschaftsstärke konnte nicht gespeichert werden");setValue(String(total));}
+    finally{setBusy(false);}
+  }
+  return <><input type="number" min="0" max="2147483647" step="1" aria-label={"Mannschaft "+name}
+    title={disabled?"Nur ohne Kachelzuordnung und mit vollständiger Mannschaftsstärke bearbeitbar":"Gesamtmannschaft eingeben und mit Enter oder Verlassen des Feldes speichern"}
+    className="w-full min-w-0 border rounded px-1 py-1 bg-white disabled:bg-slate-100 disabled:text-slate-500"
+    disabled={disabled||busy} value={value} onChange={e=>setValue(e.target.value)}
+    onBlur={save} onKeyDown={e=>{if(e.key==="Enter"){e.preventDefault();e.currentTarget.blur();}}}/>
+    {error&&<span role="alert" className="text-red-700 break-words">{error}</span>}</>;
+}
+export default function PersonnelOverview({overview,durationThresholds,canManage,onCrewChange,assignedBrigades,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
@@ -112,7 +130,7 @@ export default function PersonnelOverview({overview,durationThresholds,canManage
               <th scope="row" className="px-2 py-2 text-left break-words text-slate-900">
                 <button type="button" className="text-left break-words" aria-expanded={(opened.has(name)||!!query)} onClick={()=>setOpened(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{(opened.has(name)||!!query)?"▾":"▸"} {name}</button>
               </th>
-              <td className="px-2 py-1 tabular-nums" title={missing?"Mannschaftsstärke unvollständig (nur bekannte Werte addiert)":undefined}>{list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)}{missing?"*":""}</td>
+              <td className="px-2 py-1 tabular-nums" title={missing?"Mannschaftsstärke unvollständig (nur bekannte Werte addiert)":undefined}>{onCrewChange&&isBrigade&&whole.length===list.length?<BrigadeCrewInput name={name} total={whole.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)} disabled={missing||whole.some(r=>r.card)||assignedBrigades?.has(name)} onChange={onCrewChange}/>:<>{list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)}{missing?"*":""}</>}</td>
               <td className="px-2 py-1 break-words">{assignments.join(" · ")}</td>
               <td className="px-2 py-1 break-words">{stateCounts.map(([key,count])=><div key={key} className="mb-0.5"><StatusTag state={key}>{count} {PERSONNEL_LABELS[key]}</StatusTag></div>)}{isBrigade&&<label className="flex items-start gap-1 font-normal"><input type="checkbox" className="mt-0.5 shrink-0" checked={list[0].groupAvailable} disabled={!canManage} onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>}</td>
               <td className="px-2 py-1 break-words">{unavailableTimes.length===1&&unavailableTimes[0]?formatAvailability(unavailableTimes[0]):unavailableTimes.length>1?"Unterschiedlich":"–"}</td>

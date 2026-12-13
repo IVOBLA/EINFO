@@ -581,3 +581,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026: Alle Module aller Arbeitsansichten einzeln aktivierbar/deaktivierbar, auch Standard-Hauptmodule. Ohne berechtigtes Modul Rückfall auf Gesamtansicht; Rollenrechte unverändert.
 
 - 13.12.2026: Kräfteübersicht ausschließlich im Modul Kräfteverwaltung anzeigen; keine fest eingebettete Übersicht im Einsatzboard einer Arbeitsansicht.
+
+- 13.12.2026 (AP1): Gesamtmannschaft je Feuerwehr direkt in der S1-Gruppenzeile bearbeiten, ausschließlich ohne Kachelzuordnung; Zusatzmannschaft automatisch anpassen, unter Standard gleichmäßiger Abzug und Wiederherstellung ursprünglicher Stärken. Atomare Berechtigungs- und Zuordnungsprüfung.

@@ -1,5 +1,6 @@
 import express from "express";
-import {hasBoardEditPermission,hasPersonnelViewPermission} from "../utils/boardPermissions.mjs";
+import {hasBoardEditPermission,hasPersonnelViewPermission,hasPersonnelEditPermission} from "../utils/boardPermissions.mjs";
+import {workplaces} from "../services/configWorkplaces.mjs";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {createOperationalBoardCommands} from "../services/operationalBoardCommands.mjs";
 import {createOperationalResourceCommands} from "../services/operationalResourceCommands.mjs";
@@ -81,6 +82,12 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   router.delete("/cards/erledigt",...write(requireBoardEdit,c=>board.archiveCompleted(c)));
   router.post("/vehicles",...write(requireFreeUnitsEdit,c=>resources.createExtra({...c,cloneSourceId:c.payload.cloneOf||null})));
   router.patch("/vehicles/:id/availability",...write(requireFreeUnitsEdit,(c,req)=>resources.unitAvailability({...c,unitId:req.params.id})));
+  router.patch("/groups/:name/crew",...write(requireFreeUnitsEdit,async(c,req)=>{
+    if(!c.actor.roles.includes("S1")||!await hasPersonnelEditPermission({role:"S1"}))throw httpFail("Nur S1 mit Personal-Schreibrecht darf die Mannschaftsstärke ändern",403);
+    const active=await workplaces.get(req.user);
+    if(!active.some(w=>w.id==="S1"&&w.modules.includes("forces")))throw httpFail("S1-Kräfteverwaltung ist nicht aktiviert",403);
+    return resources.brigadeCrew({...c,organization:req.params.name});
+  }));
   router.patch("/groups/:name/availability",...write(requireFreeUnitsEdit,(c,req)=>resources.groupAvailability({...c,organization:req.params.name})));
   router.patch("/vehicles/:id/position",...write(requireBoardEdit,(c,req)=>resources.position({...c,unitId:req.params.id})));
   router.delete("/vehicles/:id/position",...write(requireBoardEdit,(c,req)=>resources.position({...c,unitId:req.params.id,clear:true})));

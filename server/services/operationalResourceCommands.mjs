@@ -28,6 +28,10 @@ export function createOperationalResourceCommands({domain,clock=Date.now}){
       return {ok:true,id:unitId,...change};
     });
   }
+  async function brigadeCrew({scope,actor,organization,payload={}}){
+    if(!actor.roles?.includes("S1"))throw fail("Nur S1 darf die Mannschaftsstärke ändern",403);
+    return domain.atomic({scope,board:true},tx=>tx.resources.setBrigadeCrew({organization,actor,total:payload.total,expectedTotal:payload.expectedTotal}));
+  }
   async function groupAvailability({scope,actor,organization,payload={}}){
     const change=availability(payload,clock());
     return domain.atomic({scope,board:true},async tx=>{
@@ -45,5 +49,5 @@ export function createOperationalResourceCommands({domain,clock=Date.now}){
       return {ok:true};
     });
   }
-  return Object.freeze({createExtra,unitAvailability,groupAvailability,position});
+  return Object.freeze({createExtra,unitAvailability,brigadeCrew,groupAvailability,position});
 }
