@@ -31,6 +31,7 @@ export const SortableCard = React.memo(function SortableCard(props) {
     // NEW: role-gating
     editable = true,
     personnelEditable = editable,
+    personnelDropTarget = false,
   } = props;
 
   // Start: in-bearbeitung = offen, erledigt = zu, neu = egal
@@ -54,10 +55,10 @@ useEffect(() => () => {
 
 
   // DnD – Hook wird IMMER aufgerufen (React-Regeln), aber per `disabled` deaktiviert
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: `card:${card.id}`,
     data: { type: "card", cardId: card.id },
-    disabled: !editable,
+    disabled: {draggable: !editable, droppable: !editable && !personnelDropTarget},
   });
 
   const resolvedAreaColor = useMemo(() => {
@@ -228,7 +229,7 @@ useEffect(() => () => {
       tabIndex={0}
       className={`relative rounded-lg shadow border border-slate-200 transition mx-1 focus:outline-none ${
         cardBackgroundClass
-      } ${
+      } ${personnelDropTarget&&isOver?"ring-2 ring-blue-500":""} ${
         pulse && colId === "neu" ? "ring-2 ring-red-400/60" : ""
       }`}
       onMouseEnter={handleMouseEnter}

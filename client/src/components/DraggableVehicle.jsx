@@ -1,7 +1,7 @@
 import React from "react";
 import { useDraggable } from "@dnd-kit/core";
 
-export function DraggableVehicle({ vehicle, pillWidthPx = 160, near = false, distKm = null, editable = true, showUnknownCrew = false }) {
+export function DraggableVehicle({ vehicle, pillWidthPx = 160, near = false, distKm = null, editable = true, showUnknownCrew = false, compact = false }) {
   const id = `veh:${vehicle.id}`;
   const vehicleAvailable = vehicle?.available !== false;
   const groupAvailable = vehicle?.groupAvailable !== false;
@@ -14,7 +14,7 @@ export function DraggableVehicle({ vehicle, pillWidthPx = 160, near = false, dis
   });
   const isDimmed = !vehicleAvailable || !groupAvailable;
   const style = {
-    width: pillWidthPx,
+    width: compact ? "100%" : pillWidthPx,
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
   };
   if (isDimmed && !isDragging) {
@@ -28,10 +28,11 @@ export function DraggableVehicle({ vehicle, pillWidthPx = 160, near = false, dis
       {...attributes}
       {...listeners}
       className={`relative max-w-full select-none border-2 ${near ? "border-emerald-500" : "border-red-300"} rounded-2xl bg-white
-                 px-2 py-1 shadow-sm
+                 ${compact?"px-1 py-0.5":"px-2 py-1"} shadow-sm
                  ${isDraggable ? "cursor-grab active:cursor-grabbing" : "cursor-not-allowed"}
                  ${isDragging ? "opacity-50" : ""}
                  ${isDimmed ? "border-gray-200 bg-gray-100" : ""}`}
+      title={compact?(vehicle.label||vehicle.id):undefined}
       aria-disabled={!isDraggable}
     >
       {/* Proximity-Pulse */}
@@ -44,14 +45,14 @@ export function DraggableVehicle({ vehicle, pillWidthPx = 160, near = false, dis
       <div className={`text-[13px] font-semibold leading-5 truncate ${isDimmed ? "text-gray-500" : ""}`}>
         {vehicle.label || vehicle.id}
       </div>
-      <div className={`text-[12px] leading-4 truncate flex justify-between items-center ${isDimmed ? "text-gray-400" : "text-gray-600"}`}>
+      {!compact&&<div className={`text-[12px] leading-4 truncate flex justify-between items-center ${isDimmed ? "text-gray-400" : "text-gray-600"}`}>
         <span>{vehicle.ort || "—"} · 👥 {vehicle.mannschaft ?? (showUnknownCrew ? "–" : 0)}</span>
         {near && Number.isFinite(Number(distKm)) && (
           <span className="absolute top-1 right-1 text-[11px] tabular-nums text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded whitespace-nowrap">
             {Number(distKm)} Km
           </span>
         )}
-      </div>
+      </div>}
     </div>
   );
 }
