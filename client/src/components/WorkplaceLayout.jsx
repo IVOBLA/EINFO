@@ -11,7 +11,7 @@ export default function WorkplaceLayout({modules,panels}){
   return <div className="flex flex-col flex-1 min-h-0 gap-2">
     {hidden.length>0&&<div className="flex gap-2 flex-wrap">{active.filter(id=>hidden.includes(id)).map(id=>
       <button key={id} type="button" className="header-btn" onClick={()=>setHidden(old=>old.filter(x=>x!==id))}>{panels[id].title} einblenden</button>)}</div>}
-    <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-y-auto" style={{gridTemplateColumns:"minmax(0,3fr) minmax(0,2fr)",gridAutoRows:maximized?"minmax(0,1fr)":"minmax(300px, auto)",alignContent:maximized?"stretch":"start"}}>
+    <div className="grid grid-cols-2 gap-2 flex-1 min-h-0 overflow-y-auto pr-[var(--fab-safe-margin)]" style={{gridTemplateColumns:"minmax(0,3fr) minmax(0,2fr)",gridAutoRows:maximized?"minmax(0,1fr)":"minmax(300px, auto)",alignContent:maximized?"stretch":"start"}}>
       {active.map(id=>{
         const panel=panels[id],max=maximized===id,visible=shown.includes(id)&&(!maximized||max);
         return <section key={id} aria-label={panel.title} hidden={!visible} className={visible?"flex flex-col min-w-0 min-h-0 bg-white rounded-xl shadow border":""}

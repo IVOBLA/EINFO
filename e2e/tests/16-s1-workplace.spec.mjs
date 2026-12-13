@@ -1,6 +1,6 @@
 import {test,expect} from "@playwright/test";
 import {user} from "../support/credentials.mjs";
-import {BASE_URL,IGNORE_HTTPS,uniq,listAufgaben} from "../support/helpers.mjs";
+import {BASE_URL,IGNORE_HTTPS,uniq,listAufgaben,createProtocolUI} from "../support/helpers.mjs";
 
 // All mutations, including login, config, cards and task/unit DnD, go through
 // the existing GUI. API requests below only observe persistence.
@@ -45,15 +45,15 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
   test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
   test.setTimeout(180_000);
   const admin=await login(browser,"ADMIN"),s1=await login(browser,"S1"),s2=await login(browser,"S2"),viewer=await login(browser,"VIEWER");
-  const area=uniq("Reserve AP1"),secondArea=uniq("Bereitstellungsraum AP1"),section=uniq("Abschnitt AP1"),brigade=uniq("FF AP1"),unit=uniq("TLF AP1"),task=uniq("Ablösebedarf AP1");
+  const area=uniq("Reserve AP1"),secondArea=uniq("Bereitstellungsraum AP1"),section=uniq("Abschnitt AP1"),incident=uniq("Einsatz AP1"),brigade=uniq("FF AP1"),unit=uniq("TLF AP1"),task=uniq("Ablösebedarf AP1");
   try{
     await configure(admin,true);
     await s2.page.goto("/");
-    for(const [title,kind] of [[area,"area"],[secondArea,"area"],[section,"section"]]){
+    for(const [title,kind] of [[area,"area"],[secondArea,"area"],[section,"section"],[incident,"incident"]]){
       await s2.page.getByTitle("Einsatz anlegen").click();
       const cardForm=s2.page.locator("form",{hasText:"Einsatzkachel anlegen"});
       await cardForm.getByLabel("Kachelart").selectOption(kind);
-      await cardForm.getByLabel("Bezeichnung").fill(title);
+      await cardForm.getByLabel(kind==="incident"?"Titel":"Bezeichnung").fill(title);
       const created=s2.page.waitForResponse(r=>new URL(r.url()).pathname==="/api/cards"&&r.request().method()==="POST");
       await cardForm.getByRole("button",{name:"Anlegen",exact:true}).click();
       expect((await created).ok()).toBeTruthy();
@@ -65,7 +65,15 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const tasks=s1.page.getByRole("region",{name:"S1-Aufgaben"});
     await expect(forces).toBeVisible();
     await expect(tasks).toBeVisible();
-    await expect(s1.page.getByRole("region",{name:"Meldungen an S1"})).toBeVisible();
+    const messages=s1.page.getByRole("region",{name:"Meldungen an S1"});
+    const details=s1.page.getByRole("region",{name:"Kräfte nach Abschnitt / Kachel"});
+    await expect(messages).toBeVisible();
+    const mode=s1.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
+    await expect(details.getByText(incident,{exact:true})).toHaveCount(0);
+    await mode.click();
+    await expect(details.getByText(incident,{exact:true})).toBeVisible();
+    await mode.click();
+    await expect(details.getByText(incident,{exact:true})).toHaveCount(0);
     await forces.getByRole("button",{name:"+ Einheit",exact:true}).click();
     const form=s1.page.locator("form",{hasText:"Einheit anlegen"});
     await form.getByRole("textbox").nth(0).fill(brigade);
@@ -124,6 +132,19 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===task)?.status).toBe("Neu");
     await drag(s1.page,taskCard,target,{taskDrop:true});
     await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===task)?.status).toBe("In Bearbeitung");
+    // Existing message editor and role filter, with writes via the normal GUI.
+    const msg=uniq("Personalbedarf S1"),other=uniq("Nur S2");
+    expect((await createProtocolUI(s2.page,{information:msg,ergehtAn:["S1"]})).ok).toBe(true);
+    expect((await createProtocolUI(s2.page,{information:other,ergehtAn:["S2"]})).ok).toBe(true);
+    const msgRow=messages.getByRole("row").filter({hasText:msg});
+    await expect(msgRow).toBeVisible();
+    await expect(messages.getByRole("row").filter({hasText:other})).toHaveCount(0);
+    await msgRow.click();
+    await expect(s1.page.getByTitle("Meldung schließen")).toBeVisible();
+    const info=s1.page.locator('textarea[name="information"]');
+    await expect(info).toHaveValue(msg);
+    await s1.page.getByTitle("Meldung schließen").click();
+    await expect(s1.page.getByTitle("Meldung schließen")).toHaveCount(0);
     await forces.getByRole("button",{name:"Maximieren"}).click();
     await expect(tasks).toBeHidden();
     await forces.getByRole("button",{name:"Wiederherstellen"}).click();

@@ -2576,12 +2576,12 @@ if (route.startsWith("/protokoll")) {
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
         {isS1Workplace&&personnel ? <WorkplaceLayout modules={workplace.modules} panels={{
-          forces:{title:"Kräfteverwaltung",height:460,ownScroll:true,node:<PersonnelOverview overview={personnel} canManage={canManageFreeUnits}
+          forces:{title:"Kräfteverwaltung",height:520,ownScroll:true,node:<PersonnelOverview overview={personnel} canManage={canManageFreeUnits}
             onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
             onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
             onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>},
-          sections:{title:"Kräfte nach Abschnitt / Kachel",height:460,node:<DndContext><ul className="space-y-2 p-2">
-            {personnel.cards.map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
+          sections:{title:"Kräfte nach Abschnitt / Kachel",height:520,node:<DndContext><ul className="space-y-2 p-2">
+            {personnel.cards.filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
               editable={false} personnelEditable={canManageFreeUnits} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
               areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
               onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
@@ -2589,8 +2589,8 @@ if (route.startsWith("/protokoll")) {
               onEditPersonnelStart={(c,disp)=>{setEditing({cardId:c.id,context:c});setEditingValue(disp);}}
               onEditPersonnelSave={c=>handlePersonnelSave(c,colId)} onEditPersonnelCancel={()=>{setEditing(null);setEditingValue("");}}/>)}
           </ul></DndContext>},
-          tasks:{title:"S1-Aufgaben",height:440,ownScroll:true,node:<AufgApp embeddedRole="S1" sharedBoard={board} sharedSimulation={simulationStatus} sharedOnlineRoles={onlineRoles}/>},
-          messages:{title:"Meldungen an S1",height:440,ownScroll:true,node:<ProtokollOverview protocolCanEdit={protocolCanEdit} protocolS3Blocked={protocolS3Blocked}
+          tasks:{title:"S1-Aufgaben",height:380,ownScroll:true,node:<AufgApp embeddedRole="S1" sharedBoard={board} sharedSimulation={simulationStatus} sharedOnlineRoles={onlineRoles}/>},
+          messages:{title:"Meldungen an S1",height:380,ownScroll:true,node:<ProtokollOverview protocolCanEdit={protocolCanEdit} protocolS3Blocked={protocolS3Blocked}
             roleFilter={{scope:"role",roleId:"S1"}} onOpenEntry={setWorkplaceMessage}/>}
         }}/> : (
         <main className="einsatz-main watermark-layer grid grid-cols-1 md:[grid-template-columns:minmax(180px,220px)_repeat(3,minmax(0,1fr))] gap-2 min-h-0 flex-1 overflow-hidden pr-[var(--fab-safe-margin)]">
