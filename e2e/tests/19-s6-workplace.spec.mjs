@@ -39,7 +39,7 @@ test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
   await admin.page.getByTitle("Einsatz anlegen").click();
   const form=admin.page.locator("form",{hasText:"Einsatzkachel anlegen"});
   await form.getByLabel("Kachelart").selectOption("section");
-  await form.getByLabel("Bezeichnung").fill(name);
+  await form.getByLabel("Bezeichnung *",{exact:true}).fill(name);
   await form.getByRole("button",{name:"Anlegen",exact:true}).click();
   await expect(form).toBeHidden();
   await s6.page.goto("/#/arbeitsplatz/S6");
