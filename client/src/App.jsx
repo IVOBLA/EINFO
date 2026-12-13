@@ -50,7 +50,7 @@ import useSimulationStatus from "./hooks/useSimulationStatus.js";
 
 // Start/Stop + Import (Icon & Button)
 import FFFetchControl from "./components/FFFetchControl.jsx";
-import { initRolePolicy, canEditApp, canEditPersonnel, hasRole } from "./auth/roleUtils";
+import { initRolePolicy, canEditApp, canEditPersonnel, canEditTileContact, hasRole } from "./auth/roleUtils";
 import StatusPage from "./StatusPage.jsx";
 import CornerHelpLogout from "./components/CornerHelpLogout.jsx";
 import SimulationActiveIcon from "./components/SimulationActiveIcon.jsx";
@@ -76,6 +76,7 @@ import {
   fetchAufgabenBoard,
   resetVehiclePosition,
   updateCard,
+  updateCardResponsible,
   fetchGroupAvailability,
   fetchGroupAlerted,
   updateVehicleAvailability,
@@ -190,6 +191,7 @@ export default function App() {
 const [policyReady, setPolicyReady] = useState(false);
 useEffect(() => { initRolePolicy().then(() => setPolicyReady(true)); }, []);
 const canEdit  = policyReady && canEditApp("einsatzboard");
+const canEditContact = policyReady && canEditTileContact();
 const canManageFreeUnits = canEdit || (policyReady && canEditPersonnel());
 const readOnly = !canEdit;
   // === State =================================================
@@ -500,7 +502,9 @@ const readOnly = !canEdit;
   const [infoOpen, setInfoOpen] = useState(false);
   const [infoCard, setInfoCard] = useState(null);
   const [infoForceEdit, setInfoForceEdit] = useState(false);
-  const onShowInfo = useCallback((card) => { setInfoCard(card); setInfoForceEdit(false); setInfoOpen(true); }, []);
+  const [infoContactOnly, setInfoContactOnly] = useState(false);
+  const onEditContact = useCallback((card) => { setInfoCard(card); setInfoContactOnly(true); setInfoForceEdit(true); setInfoOpen(true); }, []);
+  const onShowInfo = useCallback((card) => { setInfoCard(card); setInfoContactOnly(false); setInfoForceEdit(false); setInfoOpen(true); }, []);
   const tickerRequestRef = useRef(null);
   const [tickerMessages, setTickerMessages] = useState([]);
 
@@ -2130,7 +2134,8 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
 
   const handleSaveIncident = async (cardId, payload) => {
     try {
-      const res = await updateCard(cardId, payload, infoCard);
+      if (infoContactOnly && !canEditContact) throw Error("Keine Kontakt-Bearbeitungsberechtigung");
+      const res = infoContactOnly ? await updateCardResponsible(cardId, payload.responsible, infoCard) : await updateCard(cardId, payload, infoCard);
       syncBoardAndInfo(res?.card, res?.board);
       return res;
     } catch (err) {
@@ -2206,6 +2211,7 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
       lagekarteOpened.current = true;
       if (!card) { setLagekarteNotice("Die verknüpfte Kachel ist nicht mehr im Einsatzboard (erledigt geleert, archiviert oder gelöscht)."); finishLagekarte({ ok: false, error: "Kachel nicht gefunden", missing: true }); return; }
       setInfoCard(card);
+      setInfoContactOnly(false);
       setInfoForceEdit(Boolean(lagekarteRequest.titleSuggestion) && canEdit);
       setInfoOpen(true);
       return;
@@ -2641,7 +2647,7 @@ if (route.startsWith("/protokoll")) {
                     strategy={verticalListSortingStrategy}
                   >
                     {displayedCards.map((c) => (
-                      <SortableCard editable={canEdit}
+                      <SortableCard editable={canEdit} contactEditable={!canEdit && canEditContact} onEditContact={onEditContact}
                         key={c.id}
                         card={c}
                         colId={id}
@@ -2651,7 +2657,7 @@ if (route.startsWith("/protokoll")) {
                         areaLabelById={areaLabelById}
 						areaColorById={areaColorById}
                         onAreaChange={canEdit ? handleAreaChange : undefined}
-                        onEditCard={canEdit ? (card) => { setInfoCard(card); setInfoForceEdit(true); setInfoOpen(true); } : undefined}
+                        onEditCard={canEdit ? (card) => { setInfoCard(card); setInfoContactOnly(false); setInfoForceEdit(true); setInfoOpen(true); } : undefined}
                         distById={nearbyDistById}
                         pillWidthPx={160}
 						pulse={newlyImportedIds.has(String(c.id)) && Date.now() < pulseUntilMs}
@@ -2707,7 +2713,7 @@ if (route.startsWith("/protokoll")) {
   className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area"
 >
       <CornerHelpLogout
-        helpHref={workplace?.id==="S3"?"/Hilfe_S3.pdf":workplace?.id==="S1"?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
+        helpHref={workplace?.id==="S6"?"/Hilfe_S6.pdf":workplace?.id==="S3"?"/Hilfe_S3.pdf":workplace?.id==="S1"?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
         helpTitle={workplace?"Hilfe – Arbeitsplatz "+workplace.label:"Hilfe – Einsatzstellen-Übersicht"}
         onAdd={canEdit ? openAddModal : undefined}
         addTitle="Einsatz anlegen"
@@ -2892,7 +2898,7 @@ if (route.startsWith("/protokoll")) {
             onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},
           sections:{...MODULE_CATALOG.sections,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,null,<ul className="space-y-2 p-2">
             {(personnel?.cards??[]).filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
-              editable={false} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&personnelAssignmentTarget(card)} personnelPanel={personnelWorkspace} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
+              editable={false} contactEditable={!canEdit && canEditContact} onEditContact={onEditContact} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&personnelAssignmentTarget(card)} personnelPanel={personnelWorkspace} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
               areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
               onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
               editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}
@@ -2990,9 +2996,11 @@ if (route.startsWith("/protokoll")) {
         info={infoCard || {}}
         onClose={() => { setInfoOpen(false); setInfoCard(null); setInfoForceEdit(false); if (lagekarteRequest?.op === "open") finishLagekarte({ ok: true, op: "open" }); }}
         canEdit={canEdit}
+        contactOnly={infoContactOnly}
+        canEditContact={canEditContact}
         onSave={handleSaveIncident}
-        onShowInLagekarte={lagekarteRequest ? undefined : onShowInLagekarte}
-        onUnlinkMap={onUnlinkMap}
+        onShowInLagekarte={lagekarteRequest || infoContactOnly ? undefined : onShowInLagekarte}
+        onUnlinkMap={infoContactOnly ? undefined : onUnlinkMap}
         titleSuggestion={lagekarteRequest?.op === "open" ? lagekarteRequest.titleSuggestion || "" : ""}
         areaOptions={areaOptions}
         areaLabelById={areaLabelById}

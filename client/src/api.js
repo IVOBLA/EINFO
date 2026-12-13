@@ -149,6 +149,10 @@ export async function updateCard(cardId, updates, context){
   return j("PATCH", `/api/cards/${encodeURIComponent(cardId)}`, withOperationalRevision(updates, context), undefined, context);
 }
 
+export async function updateCardResponsible(cardId, responsible, context){
+  return j("PATCH", `/api/cards/${encodeURIComponent(cardId)}/responsible`, withOperationalRevision({responsible}, context), undefined, context);
+}
+
 export async function transitionCard({cardId,from,to,toIndex=0}, context){
   return j("POST",`/api/cards/${encodeURIComponent(cardId)}/move`,withOperationalRevision({ from,to,toIndex },context),undefined,context);
 }

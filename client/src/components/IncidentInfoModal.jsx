@@ -35,6 +35,8 @@ export default function IncidentInfoModal({
   onClose,
   info = {},
   canEdit = false,
+  contactOnly = false,
+  canEditContact = false,
   onSave,
   areaOptions = [],
   areaLabelById = new Map(),
@@ -105,12 +107,12 @@ export default function IncidentInfoModal({
     setForm(next);
     setError("");
     setBusy(false);
-    if (forceEdit && canEdit && isEditableCard) {
+    if (forceEdit && (contactOnly ? canEditContact : canEdit && isEditableCard)) {
       setEditing(true);
     } else {
       setEditing(false);
     }
-  }, [info, forceEdit, canEdit, isEditableCard, open, titleSuggestion]);
+  }, [info, forceEdit, canEdit, contactOnly, canEditContact, isEditableCard, open, titleSuggestion]);
 
   useEffect(() => {
     resetMailFeedback();
@@ -299,6 +301,16 @@ export default function IncidentInfoModal({
       setEditing(false);
       return;
     }
+    if (contactOnly) {
+      if (!canEditContact) { setError("Keine Kontakt-Bearbeitungsberechtigung"); return; }
+      const responsible = responsiblePayload(form.responsible);
+      if (JSON.stringify(responsible) === JSON.stringify(responsiblePayload(initForm(info).responsible))) { setEditing(false); return; }
+      setBusy(true); setError("");
+      try { await onSave(info.id,{responsible}); setEditing(false); }
+      catch (err) { setError(err?.message || "Speichern fehlgeschlagen."); }
+      finally { setBusy(false); }
+      return;
+    }
     const nextTitle = (form.title || "").trim();
     if (!nextTitle) {
       setError("Titel darf nicht leer sein.");
@@ -341,6 +353,7 @@ export default function IncidentInfoModal({
     return (
       <form onSubmit={handleSave} className="space-y-3">
         <div className="grid grid-cols-1 gap-2">
+          <fieldset disabled={contactOnly || busy} className="grid grid-cols-1 gap-2">
           <label className="text-sm font-medium text-gray-700">
             Titel
             {titleSuggestion && forceEdit && form.title === titleSuggestion && titleSuggestion !== info?.content && (
@@ -448,7 +461,8 @@ export default function IncidentInfoModal({
               />
             </div>
           )}
-          <ResponsibleContactField value={form.responsible} onChange={(r) => setForm((prev) => ({ ...prev, responsible: r }))} disabled={busy} idPrefix="edit-responsible" />
+          </fieldset>
+          <ResponsibleContactField value={form.responsible} onChange={(r) => setForm((prev) => ({ ...prev, responsible: r }))} disabled={busy || (contactOnly && !canEditContact)} idPrefix="edit-responsible" />
         </div>
 
         
@@ -483,6 +497,7 @@ type="button"
         <div className="flex items-center justify-between mb-3 gap-2">
           <h2 className="text-lg md:text-xl font-bold">Einsatz-Info</h2>
           <div className="flex flex-wrap items-center gap-2">
+            {!contactOnly && <>
             {info?.id&&<EtbTransferButton reference={{incidentId:String(info.id),label:"Einsatzstelle "+(info.humanId||info.id),prefill:incidentEtbPrefill(info)}} />}
             <button
               type="button"
@@ -517,6 +532,7 @@ type="button"
             >
               {printing ? "Drucken…" : "Drucken"}
             </button>
+            </>}
             <button
               className="h-8 w-8 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center"
               onClick={close}

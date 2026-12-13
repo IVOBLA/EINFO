@@ -463,3 +463,5 @@ Der Button der gerade geöffneten Seite wird ausgeblendet.
 
 ## Meldung über den KI-Chat vorbereiten
 Bei entsprechender Rollen- und KI-Aktionsfreigabe kann eine Meldung im Aufgabenboard über „Änderung vorbereiten“ erstellt werden. Datum, Uhrzeit, Richtung, Absender/Empfänger, Meldungsart, Information und Empfänger prüfen. Folgeaufgaben werden angezeigt. Erst die Bestätigung legt die Meldung mit automatisch vergebener Geschäftszahl an. Eine mögliche Doppelerfassung wird nicht automatisch bestätigt. Die gewöhnliche Bearbeitung, Bestätigung und Weiterleitung in der Meldestelle bleiben unverändert.
+
+Die Arbeitsansicht S6 zeigt Meldungen an S6 über dieselben bestehenden Meldewege und Berechtigungen.

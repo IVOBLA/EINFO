@@ -7,6 +7,7 @@ export {MODULE_CATALOG};
 import {reconcileLayout,defaultLayout} from "../utils/workplaceLayout.mjs";
 export const WORKPLACES=Object.freeze({
   S1:{label:"S1 – Personal",modules:["forces","sections","tasks","messages"]},
+  S6:{label:"S6 – Kommunikation",modules:["messages","tasks","board"]},
   S3:{label:"S3 – Einsatz",modules:["board","map","tasks","messages","etb"]},
 });
 const definitionFor=role=>{

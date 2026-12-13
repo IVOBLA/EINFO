@@ -112,6 +112,12 @@ export function createOperationalBoardCommands({domain}){
       if(personnelOnly&&(Object.keys(payload).some(key=>key!=="manualPersonnel")||row.column_id==="erledigt"))
         throw fail("Keine Berechtigung zur Änderung dieser Kachel",403);
       const old=incidentInputFromRow(row),input={...old,details:{...old.details}};
+      if(contactOnly){
+        const responsible=normalizeResponsibleInput(payload.responsible);
+        if(responsible)input.details.responsible=responsible;else delete input.details.responsible;
+        if(!isDeepStrictEqual(old,input))await tx.incidents.revise({id,actor,expectedRevision:row.revision,input,historyAction:"responsible"});
+        return {ok:true,card:await tx.incidents.item({id})};
+      }
       if(has(payload,"title")){input.title=text(payload.title);if(!input.title)throw fail("Titel darf nicht leer sein");}
       if(has(payload,"description"))input.description=text(payload.description);
       if(has(payload,"notes"))input.notes=text(payload.notes);

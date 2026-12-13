@@ -28,7 +28,7 @@ function fixture(){
       calls.push(options);
       if(options.scope.id!==current.id||options.scope.generation!==current.generation)throw Object.assign(Error("stale"),{status:409});
       return fn({
-        incidents:{archive:async c=>{calls.push(c);return {count:2};},purge:async c=>{calls.push({...c,purge:true});return {counts:{incidents:2}};},create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
+        incidents:{revise:async c=>calls.push(c),archive:async c=>{calls.push(c);return {count:2};},purge:async c=>{calls.push({...c,purge:true});return {counts:{incidents:2}};},create:async c=>calls.push(c),item:async({id})=>({id}),get:async()=>({id:cardId,revision:2,
           title:"Einsatz",column_id:"neu",sort_order:0,details:{},card_kind:"incident"})},
         units:{registerTemplates:async c=>{calls.push({...c,registered:true});}},
         tasks:{create:async c=>calls.push(c),item:async({taskId})=>({id:taskId}),get:async()=>({responsible_id:"S2",revision:2}),linkFromProtocol:async()=>{}},
@@ -52,7 +52,7 @@ function fixture(){
     next();
   });
   const onCommitted=event=>notifications.push(event);
-  app.use("/api",createOperationalCoreRoutes({domain,permissions:{requireAuth,requireBoardEdit,requireFreeUnitsEdit,targetRoleOrSend,
+  app.use("/api",createOperationalCoreRoutes({domain,permissions:{requireAuth,requireBoardEdit,requireFreeUnitsEdit,requireTileContactEdit:(req,res,next)=>["S6","S2"].includes(req.user.role)?next():res.sendStatus(403),targetRoleOrSend,
     requireAufgabenEdit:async()=>true,userRoleFromReq:req=>req.user.role,isPrimaryOnline:async()=>false,
     requireAdmin:requireBoardEdit,requireJournalPermission:requireAuth,canEditProtocol:async req=>req.user.role==="MS",
     canEditTaskBoard:async()=>true,canManageStab:async req=>req.user.role==="LTSTB"},getDefaultDueMinutes:async()=>30,
@@ -181,4 +181,19 @@ test("conditional protocol reads skip projection only for the same authorized sn
   assert.equal(started.status,200);
   assert.deepEqual(JSON.parse(started.headers.get(scopeHeader)),active);
   assert.equal(calls.length,4);
+}));
+
+test("S6 contact API permits contact only and denies tactical routes",()=>withServer(async({request,calls,notifications})=>{
+ const options={scope,role:"S6",body:{revision:2,responsible:{name:"Funkstelle"}},method:"PATCH"};
+ for(const [method,path] of [["PATCH","/cards/"+cardId],["PATCH","/cards/"+cardId+"/personnel"],["POST","/cards"],["POST","/cards/"+cardId+"/move"],["POST","/cards/"+cardId+"/assign"],["POST","/cards/"+cardId+"/assign-fire-brigade"],["POST","/cards/"+cardId+"/unassign"],["DELETE","/cards/erledigt"],["POST","/lagekarte/links"]]){
+  assert.equal((await request(path,{...options,method})).status,403,path);
+ }
+ const path="/cards/"+cardId+"/responsible";
+ assert.equal((await request(path,{...options,role:"S1"})).status,403);
+ assert.equal((await request(path,{...options,body:{revision:2}})).status,400);
+ assert.equal((await request(path,{...options,body:{...options.body,title:"forged"}})).status,403);
+ assert.equal((await request(path,{...options,body:{responsible:null}})).status,428);
+ assert.equal((await request(path,options)).status,200);
+ assert.equal(calls.find(c=>c.historyAction==="responsible").input.details.responsible.name,"Funkstelle");
+ assert.equal(notifications.length,1);
 }));

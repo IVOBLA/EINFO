@@ -1,0 +1,19 @@
+# Arbeitsplatz S6 – Kommunikation
+
+Version 2.1, Stand 12/2026. AP6 – in Prüfung.
+
+## Arbeitsansicht
+
+Im Adminpanel unter Darstellung → Arbeitsansichten kann S6 aktiviert werden. Vorgesehen sind Meldungen an S6, S6-Aufgaben und Einsatzboard. Alle Module sind optional, das Einsatztagebuch kann bei entsprechendem Protokolle-Recht hinzugefügt werden. Über das rechte Menü ist die Gesamtansicht erreichbar. Die Arbeitsansicht erweitert keine Rechte.
+
+## Verbindungsmittel und Ansprechpartner
+
+S6 unterstützt die Kommunikation und hält Verbindungen aufrecht (SKKM S. 46). Das Einsatzboard ist im SKKM-Standard nur lesbar; mit dem unabhängigen Recht **Kachel-Kontakt** kann S6 über das Telefonsymbol an einer Einsatzstelle, einem Abschnitt oder einem freien Bereich den Verantwortlichen und dessen Kontaktmöglichkeit bearbeiten. Auch erledigte, noch nicht archivierte Kacheln sind erreichbar. Mit dem Stab/BAWZ-Umschalter werden die entsprechenden Kachelarten angezeigt.
+
+Im vorhandenen Einsatz-Info-Dialog bleiben alle taktischen Felder gesperrt. Wählen Sie einen freigegebenen Kontakt aus der Kontaktdatenbank oder erfassen Sie Name, Funktion und Kontaktmöglichkeit manuell. Speichern übernimmt nur den Kontakt; Abbrechen verwirft Änderungen. Bei einer zwischenzeitlichen Änderung die Kachel neu öffnen. Ohne Kontaktrecht entfällt das Telefonsymbol; die Sichtbarkeit bestehender Kontakte richtet sich weiterhin nach den bisherigen Rechten. Keine Änderungen an Kräften, Position, Status oder Lagekarte.
+
+Meldungen und Aufgaben verwenden die vorhandenen rollenbezogenen Dialoge. Die bestehenden Stabs- und Betriebssperren bleiben wirksam. Die Simulation erhält keine neuen Schreibmöglichkeiten.
+
+## Persönliche Panelanordnung
+
+Zahnrad **Arbeitsansicht konfigurieren** rechts neben den Kopfbuttons öffnen. Panels links, rechts oder über die gesamte Breite anordnen; Reihenfolge per Ziehen oder Pfeiltasten ändern. Den senkrechten Spaltentrenner mit Maus oder Pfeiltasten verschieben. **Layout speichern** speichert persönlich; **Standardlayout wiederherstellen** setzt zurück.
