@@ -575,3 +575,13 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026 (AP1): Zusammenfassung farblich abgegrenzt; Einsatzzeit-Grenzwerte im Adminpanel unter Darstellung/Arbeitsansichten (Minuten, Gelb/Rot) in Config gespeichert, farbliche Darstellung der Dauer; Sortierung aller sieben Spalten in beide Richtungen.
 
 - 13.12.2026: Freie Bereiche im Anlegedialog aus zwölf gängigen Bereichsarten auswählen oder frei benennen; Bezeichnung bleibt editierbar, bestehende Kachelarten unverändert.
+
+- 13.12.2026 (AP1): Übrige freie Bereiche in der Kräfteverwaltung als „Sonstige“ bezeichnen; Kachelart und Zuordnungslogik unverändert.
+
+- 13.12.2026: Alle Module aller Arbeitsansichten einzeln aktivierbar/deaktivierbar, auch Standard-Hauptmodule. Ohne berechtigtes Modul Rückfall auf Gesamtansicht; Rollenrechte unverändert.
+
+- 13.12.2026: Kräfteübersicht ausschließlich im Modul Kräfteverwaltung anzeigen; keine fest eingebettete Übersicht im Einsatzboard einer Arbeitsansicht.
+
+- 13.12.2026 (AP1): Gesamtmannschaft je Feuerwehr direkt in der S1-Gruppenzeile bearbeiten, ausschließlich ohne Kachelzuordnung; Zusatzmannschaft automatisch anpassen, unter Standard gleichmäßiger Abzug und Wiederherstellung ursprünglicher Stärken. Atomare Berechtigungs- und Zuordnungsprüfung.
+
+- 13.12.2026 – ETB: Offene Vorschläge einzeln oder vollständig markieren und nach Bestätigung atomar gesammelt verwerfen; bestehende Einträge und Schreibrechte bleiben unverändert.

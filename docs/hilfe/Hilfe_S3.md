@@ -3,9 +3,11 @@
 Version 2.1, Stand 12/2026. AP3 – in Prüfung.
 
 ## Arbeitsansicht
+
+Alle Module einschließlich des bisherigen Hauptmoduls können im Adminpanel einzeln abgewählt und wieder hinzugefügt werden. Ohne ausgewähltes und berechtigtes Modul wird die Gesamtansicht angezeigt. Der SKKM-Standard bleibt auf Wunsch wiederherstellbar.
 Im Adminpanel unter Darstellung → Arbeitsansichten kann die Arbeitsansicht S3 aktiviert und aus vorhandenen Modulen zusammengestellt werden. Bei der Startadresse öffnet sie sich automatisch, sofern die Rolle berechtigt ist. Über **E** im rechten Menü gelangen Sie zum bisherigen Einsatzboard.
 
-Über das rechte Menü wechseln Sie zwischen Arbeitsplatz und Gesamtansicht. Die Kräfteeinteilung zeigt die bisherigen Summen einschließlich Reserve und Bereitstellung. Das Einsatzboard verwendet die bisherigen Karten, Dialoge, Filter und Zuordnungen. Aufgaben und Meldungen werden nach Rolle angezeigt. Über **ETB öffnen** wird das vorhandene Einsatztagebuch aufgerufen, sofern das Protokolle-Recht vorliegt. Die Lagekarte wird im vorhandenen eigenen Fenster geöffnet.
+Über das rechte Menü wechseln Sie zwischen Arbeitsplatz und Gesamtansicht. Die Kräfteübersicht zeigt die bisherigen Summen einschließlich Reserve und Bereitstellung nur im ausgewählten Modul **Kräfteverwaltung**. Das Einsatzboard enthält keine zusätzliche Kräfteübersicht. Das Einsatzboard verwendet die bisherigen Karten, Dialoge, Filter und Zuordnungen. Aufgaben und Meldungen werden nach Rolle angezeigt. Über **ETB öffnen** wird das vorhandene Einsatztagebuch aufgerufen, sofern das Protokolle-Recht vorliegt. Die Lagekarte wird im vorhandenen eigenen Fenster geöffnet.
 
 ## Fachlicher Bezug
 S3 fasst die Sachgebietsbeiträge zur Gesamtlage zusammen, plant die Durchführung auf Grundlage des EL-Entschlusses, arbeitet Aufträge aus und dokumentiert den Einsatzablauf im Einsatztagebuch (SKKM S. 43). Die Vertretung des LtStb erfolgt im Rahmen der bestehenden Rechte (SKKM S. 39, 43).

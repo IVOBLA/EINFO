@@ -1,3 +1,5 @@
+import {randomUUID} from "node:crypto";
+import {planBrigadeCrew} from "../utils/brigadeCrew.mjs";
 import {deploymentDuration} from "../utils/deploymentDuration.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 domain boundary; the API and workers must use this boundary together
@@ -30,6 +32,26 @@ async function requireUnit(client,scope,id){
 }
 export function createOperationalResourceState({scenarios,transaction}){
   if(typeof scenarios?.withBoard!=="function"||typeof transaction!=="function")throw new TypeError("Core lifecycle/transaction required");
+  async function setBrigadeCrew({scope,organization,total,expectedTotal,actor}){
+    text(organization,"Organisation",1000);const by=identity(actor);
+    return scenarios.withBoard(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      const units=(await client.query(`SELECT ${columns(unitColumns,"u")},a.incident_id FROM public.unit_status u
+        LEFT JOIN public.unit_assignments a ON a.scenario_id=u.scenario_id AND a.unit_id=u.unit_id AND a.released_at IS NULL
+        WHERE u.scenario_id=$1 AND u.organization_label=$2 AND u.retired_at IS NULL`,[scope.id,organization])).rows;
+      const plan=planBrigadeCrew(units,total,expectedTotal);
+      const changed=plan.changes.length?(await client.query(`UPDATE public.unit_status u SET crew=r.crew,crew_standard=r.crew_standard,changed_at=clock_timestamp()
+        FROM jsonb_to_recordset($2::jsonb) AS r(unit_id text,crew integer,crew_standard integer)
+        WHERE u.scenario_id=$1 AND u.unit_id=r.unit_id RETURNING u.unit_id,u.crew,u.crew_standard`,[scope.id,JSON.stringify(plan.changes)])).rows:[];
+      if(plan.create){
+        const row=(await client.query(`INSERT INTO public.unit_status(scenario_id,unit_id,unit_label,organization_label,crew,status,origin)
+          VALUES($1,$2,'Mannschaft',$3,$4,'available','extra') RETURNING unit_id,crew,crew_standard`,[scope.id,"X"+randomUUID(),organization,plan.create])).rows[0];
+        changed.push(row);
+      }
+      await appendOperationalAudit(client,scope.id,"unit",by,changed.map(row=>({entity_id:row.unit_id,action:"crew-adjustment",snapshot:{...row,organization,total}})));
+      return {ok:true,total};
+    });
+  }
   async function setUnitAvailability({scope,unitId,available,until=null,actor}){
     text(unitId,"Einheiten-ID");const next=availability(available,until),by=identity(actor);
     return scenarios.withBoard(scope,async({client})=>{
@@ -248,5 +270,5 @@ export function createOperationalResourceState({scenarios,transaction}){
     if(!Number.isInteger(limit)||limit<1||limit>5000)throw fail("Limit ungültig");
     return transaction(async client=>(await client.query("SELECT scenario_id,unit_id,recorded_at,latitude,longitude,source,channel,incident_id FROM public.vehicle_positions WHERE scenario_id=$1 AND unit_id=$2 ORDER BY recorded_at DESC,channel LIMIT $3",[scenarioId,unitId,limit])).rows);
   }
-  return Object.freeze({setUnitAvailability,setGroupStatus,setGroupAlerts,recordPosition,recordGpsBatch,acceptFeedSnapshot,list,groups,positionHistory});
+  return Object.freeze({setBrigadeCrew,setUnitAvailability,setGroupStatus,setGroupAlerts,recordPosition,recordGpsBatch,acceptFeedSnapshot,list,groups,positionHistory});
 }

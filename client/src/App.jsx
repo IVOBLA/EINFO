@@ -30,7 +30,7 @@ import { initSound, playGong } from "./sound";
 import { userIdentifiers, isCreatedByUser } from "./utils/soundRules.js";
 import { readBoardViewMode, saveBoardViewMode, selectDisplayedCards } from "./utils/boardViewMode.js";
 import WorkplaceLayout from "./components/WorkplaceLayout.jsx";
-import PersonnelOverview, {PersonnelSummary} from "./components/PersonnelOverview.jsx";
+import PersonnelOverview from "./components/PersonnelOverview.jsx";
 import AufgApp from "./pages/AufgApp.jsx";
 import TaskProtocolModal from "./components/TaskProtocolModal.jsx";
 import {useDemoMode} from "./components/DemoModeProvider.jsx";
@@ -80,6 +80,7 @@ import {
   fetchGroupAlerted,
   updateVehicleAvailability,
   updateGroupAvailability,
+  updateBrigadeCrew,
   linkLagekarteObject,
   unlinkLagekarteObject,
 } from "./api";
@@ -551,7 +552,7 @@ useEffect(()=>{
   }
 },[workspaceState,route,desktop,user?.role]);
 const workplace=desktop&&policyReady?workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user)):undefined;
-const personnelWorkspace=!!workplace?.modules.includes("forces")&&!workplace.modules.includes("board");
+const personnelWorkspace=!!workplace&&(workplace.modules.includes("forces")||workplace.modules.includes("sections"))&&!workplace.modules.includes("board");
 const canManageWorkplacePersonnel=policyReady&&(canEditPersonnel(user)||canEdit);
 
 
@@ -1541,6 +1542,16 @@ try {
   );
 
   const personnel=useMemo(()=>workplace?personnelOverview(safeBoard,vehicles,cloneIdSet,groupAvailability):null,[workplace,safeBoard,vehicles,cloneIdSet,groupAvailability]);
+  const assignedBrigades=useMemo(()=>{
+    const ids=new Set(Object.entries(safeBoard.columns??{}).flatMap(([colId,col])=>colId==="erledigt"?[]:(col.items??[]).filter(c=>!c.archived).flatMap(c=>c.assignedVehicles??[])).map(String));
+    return new Set(vehicles.filter(v=>ids.has(String(v.id))).map(v=>v.ort));
+  },[safeBoard,vehicles]);
+  async function handleBrigadeCrew(name,total,expectedTotal){
+    if(workplace?.id!=="S1"||!canEditPersonnel({role:"S1"})||assignedBrigades.has(name))throw Error("Mannschaftsstärke derzeit nicht bearbeitbar");
+    await updateBrigadeCrew(name,total,expectedTotal,vehicles.find(v=>v.ort===name));
+    setVehicles(await fetchVehicles());
+  }
+
 
   const [nearbyDistById, setNearbyDistById] = useState(new Map()); // unitId -> distanceKm|null
   const vehiclesByIdObj = useMemo(() => {
@@ -2844,12 +2855,12 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} requiredModule={workplace.id==="S1"?"forces":"board"} panels={{
+        {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
-          board:{...MODULE_CATALOG.board,node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
+          board:{...MODULE_CATALOG.board,node:boardContent},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
-          forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} durationThresholds={workspaceState?.durationThresholds} canManage={canManageWorkplacePersonnel} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}
+          forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} durationThresholds={workspaceState?.durationThresholds} canManage={canManageWorkplacePersonnel} onCrewChange={workplace.id==="S1"&&canEditPersonnel({role:"S1"})?handleBrigadeCrew:undefined} assignedBrigades={assignedBrigades} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}
             onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
             onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
             onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},

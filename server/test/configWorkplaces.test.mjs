@@ -11,9 +11,9 @@ test("Anzeige bleibt auf vorhandene zugewiesene Rolle und deren App-Rechte besch
   assert.deepEqual(availableWorkplaces({roles:{}},roles,{role:"S1"}),[]);
   assert.deepEqual(availableWorkplaces(config,[{...roles[0],passiveDisplay:true}],{role:"S1"}),[]);
 });
-test("Unbekannte Module/Rollen und fehlendes Hauptmodul werden abgelehnt",()=>{
+test("Unbekannte Module/Rollen und doppelte Module werden abgelehnt",()=>{
   assert.deepEqual(validateWorkplaces(config,roles),config);
-  for(const entry of [{enabled:true,modules:["forces","forces"]},{enabled:true,modules:["forces","unknown"]},{enabled:true,modules:["tasks"]}]){
+  for(const entry of [{enabled:true,modules:["forces","forces"]},{enabled:true,modules:["forces","unknown"]}]){
     assert.throws(()=>validateWorkplaces({roles:{S1:entry}},roles),{status:400});
   }
   assert.throws(()=>validateWorkplaces({roles:{UNKNOWN:config.roles.S1}},roles),{status:400});
@@ -47,4 +47,18 @@ test("Einsatzzeit-Grenzwerte: Standard, persistente Änderung, Altclient und ung
  assert.deepEqual(state.durationThresholds,durationThresholds);
  for(const invalid of [{warningMinutes:0,criticalMinutes:180},{warningMinutes:180,criticalMinutes:180},{warningMinutes:90,criticalMinutes:10081},{warningMinutes:1.5,criticalMinutes:180},{warningMinutes:null,criticalMinutes:180}])
    await assert.rejects(store.save({...config,durationThresholds:invalid},"admin"),{status:400});
+});
+
+test("Alle Module einschließlich Standard-Hauptmodul sind optional; leere Auswahl fällt auf Gesamtansicht zurück",()=>{
+ const all=[...roles,{id:"S3",apps:{einsatzboard:"edit",aufgabenboard:"edit"}}];
+ for(const id of ["S1","S3"]){
+  const value={roles:{[id]:{enabled:true,modules:["tasks"]}}};
+  assert.deepEqual(validateWorkplaces(value,all),value);
+  assert.deepEqual(availableWorkplaces(value,all,{role:id})[0].modules,["tasks"]);
+  const empty={roles:{[id]:{enabled:true,modules:[]}}};
+  assert.deepEqual(validateWorkplaces(empty,all),empty);
+  assert.deepEqual(availableWorkplaces(empty,all,{role:id}),[]);
+ }
+ const value={roles:{S1:{enabled:true,modules:["forces","tasks"]}}};
+ assert.deepEqual(availableWorkplaces(value,[{id:"S1",apps:{aufgabenboard:"edit"}}],{role:"S1"})[0].modules,["tasks"]);
 });

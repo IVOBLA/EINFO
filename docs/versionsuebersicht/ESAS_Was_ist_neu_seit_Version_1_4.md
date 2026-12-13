@@ -238,6 +238,7 @@ praktischer Auswirkung.
   KI.
 * *Neu:* Datenquellen für Wetter und Pegel sind umschaltbar (anderes Bundesland, anderer Dienst); Standard ist
   Kärnten. Ein Ausfall des Nowcasts wird erkannt und für 3 h aus der Prognose ersetzt.
+* *Neu:* ETB-Vorschläge einzeln oder gesammelt auswählen und nach Bestätigung gemeinsam verwerfen.
 * *Neu:* Wetter- und Pegellage erzeugen während des aktiven Stabs ETB-Vorschläge nach einstellbaren Regeln
   (Adminpanel → ETB-Regelwerk). Verwendete Schwellwerte und Einheiten werden angezeigt, Pegel sind aus
   einer Liste wählbar; Standardregeln mit Hysterese können wiederhergestellt werden. Pegelvorschläge
@@ -420,7 +421,8 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 * **Neu:** Konfigurierbare Desktop-Arbeitsansicht S1 mit Kräfteübersicht, Kräfte nach Zuordnung, bestehenden Aufgaben und Meldungen. Die Gesamtansicht bleibt erreichbar. Die Freischaltung erfolgt im Adminpanel unter Darstellung → Arbeitsansichten.
 * **Geändert:** S1 kann mit den bestehenden Zuordnungsaktionen freie Kräfte direkt per Drag-and-drop auf aktive Abschnitts- und freie Bereichskacheln im Panel „Kräfte nach Zuordnung“ (keine Einsatzstellen) ziehen. Taktische Einsatzzuweisungen bleiben unverändert berechtigt; die Personallage folgt SKKM S. 41, 12–13 und 43.
-* **Neu:** Einsatzdauer je Einheit und längste Einsatzdauer je Feuerwehr für die Ablöseplanung; kompakte, farblich gegliederte Kräfteverwaltung mit Ziehbereichen rechts neben dem Zuordnungspanel mit verschiebbarem Spaltentrenner; Zuordnung per Drag-and-drop; farblich abgesetzte Summen, konfigurierbare gelbe/rote Einsatzzeit-Grenzwerte und auf-/absteigende Sortierung über alle Spaltenüberschriften.
+* **Neu:** Gesamtmannschaft je Feuerwehr direkt in S1 ändern, solange keine Einheit einer Kachel zugeordnet ist. Zusatzmannschaft wird automatisch angelegt oder angepasst; bei Unterschreiten der ursprünglichen Fahrzeugstärke werden die Abzüge auf Fahrzeuge verteilt.
+* **Neu:** Einsatzdauer je Einheit und längste Einsatzdauer je Feuerwehr für die Ablöseplanung; kompakte, farblich gegliederte Kräfteverwaltung mit Ziehbereichen rechts neben dem Zuordnungspanel mit verschiebbarem Spaltentrenner; Zuordnung per Drag-and-drop; farblich abgesetzte Summen (übrige freie Bereiche unter „Sonstige“), konfigurierbare gelbe/rote Einsatzzeit-Grenzwerte und auf-/absteigende Sortierung über alle Spaltenüberschriften.
 * **Behoben:** Fehlende Mannschaftsstärken werden im Arbeitsplatz nicht als bestätigte Null ausgegeben; Kartensummen folgen den bisherigen Board-Regeln.
 * **Geändert:** SKKM-Abgrenzung in bestehenden KI-Rollenbeschreibungen für S1: Unterbringung planen, Unterkünfte durch S4 bereitstellen (S. 41, 44). Keine neue Personalverwaltung.
 
@@ -431,7 +433,7 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 ## Arbeitsplatz S3 Einsatz und allgemeine Arbeitsansichten (in Prüfung, 13.12.2026)
 
-* **Neu:** Vorhandene Stabsrollen können ihre Desktop-Arbeitsansicht aus dem Modulkatalog zusammenstellen; das Adminpanel zeigt fehlende Modulrechte an.
-* **Neu:** S3 arbeitet mit Einsatzboard, Kräfteeinteilung, Aufgaben, Meldungen, Lagekarte und Einsatztagebuch ohne zusätzliche operative Datensätze. Eine Auswahl „Zuweisen an …“ ergänzt Drag-and-drop für Feuerwehren.
+* **Neu:** Vorhandene Stabsrollen können ihre Desktop-Arbeitsansicht aus dem Modulkatalog zusammenstellen; das Adminpanel zeigt fehlende Modulrechte an. Jedes Modul einschließlich des Hauptmoduls ist einzeln abwählbar; ohne berechtigtes Modul bleibt die Gesamtansicht verfügbar.
+* **Neu:** S3 arbeitet mit Einsatzboard, Kräfteeinteilung, Aufgaben, Meldungen, Lagekarte und Einsatztagebuch ohne zusätzliche operative Datensätze. Die Kräfteübersicht erscheint ausschließlich im Modul Kräfteverwaltung, nicht zusätzlich im Einsatzboard. Eine Auswahl „Zuweisen an …“ ergänzt Drag-and-drop für Feuerwehren.
 * **Geändert:** Aktivierte und berechtigte Arbeitsansichten werden an der Startadresse automatisch geöffnet und sind über das Menü erreichbar.
 * **Geändert:** Eindeutig definierte SKKM-Standardrechte können im bestehenden Rollenpanel erweitert, verringert und zurückgesetzt werden. Abweichungen sind sichtbar. Das Einsatztagebuch ist fachlich S3 zugeordnet (SKKM S. 43).

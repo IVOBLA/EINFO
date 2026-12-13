@@ -39,6 +39,29 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     expect((await saved).ok()).toBe(true);
    }
   }
+  for(const [role,label,mainTitle] of [["S1","S1 – Personal","Kräfteverwaltung"],["S3","S3 – Einsatz","Einsatzboard"]]){
+   const group=admin.page.getByRole("group",{name:label,exact:true});
+   const selected=group.getByText(mainTitle,{exact:true}).locator("..").getByRole("checkbox");
+   await expect(selected).toBeEnabled();
+   const save=async()=>{
+    const saved=admin.page.waitForResponse(r=>r.url().includes("/api/admin/workplaces")&&r.request().method()==="PUT");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    expect((await saved).ok()).toBe(true);
+   };
+   await selected.uncheck();
+   await save();
+   const session=await login(browser,role);
+   try{
+    await session.page.goto("/#/arbeitsplatz/"+role);
+    await expect(session.page.getByRole("region",{name:mainTitle,exact:true})).toHaveCount(0);
+    await expect(session.page.getByRole("region",{name:role+"-Aufgaben",exact:true})).toBeVisible();
+    if(role==="S1")await expect(session.page.getByRole("separator",{name:"Spaltenbreite ändern"})).toHaveCount(0);
+   }finally{
+    await session.context.close();
+    await group.getByRole("checkbox",{name:mainTitle+" hinzufügen",exact:true}).check();
+    await save();
+   }
+  }
   for(const role of ["S1","S3"]){
    const session=await login(browser,role);
    try{

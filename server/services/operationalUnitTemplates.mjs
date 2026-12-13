@@ -42,8 +42,9 @@ export async function registerOperationalTemplatesInTransaction(client,scenarioI
     SELECT $1,r.unit_id,r.unit_label,r.organization_label,r.crew,r.status,'template' FROM jsonb_to_recordset($2::jsonb)
     AS r(unit_id text,unit_label text,organization_label text,crew integer,status text)
     ON CONFLICT(scenario_id,unit_id) DO UPDATE SET unit_label=EXCLUDED.unit_label,organization_label=EXCLUDED.organization_label,
-      crew=EXCLUDED.crew,retired_at=NULL,changed_at=clock_timestamp()
-    WHERE unit_status.retired_at IS NOT NULL OR (unit_status.unit_label,unit_status.organization_label,unit_status.crew)
+      crew=CASE WHEN unit_status.crew_standard=EXCLUDED.crew AND unit_status.retired_at IS NULL THEN unit_status.crew ELSE EXCLUDED.crew END,
+      crew_standard=CASE WHEN unit_status.crew_standard=EXCLUDED.crew AND unit_status.retired_at IS NULL THEN unit_status.crew_standard ELSE NULL END,retired_at=NULL,changed_at=clock_timestamp()
+    WHERE unit_status.retired_at IS NOT NULL OR (unit_status.unit_label,unit_status.organization_label,COALESCE(unit_status.crew_standard,unit_status.crew))
       IS DISTINCT FROM (EXCLUDED.unit_label,EXCLUDED.organization_label,EXCLUDED.crew)
     RETURNING ${unitFields}`,[scenarioId,JSON.stringify(rows)])).rows;
   const retired=prune?(await client.query(`UPDATE public.unit_status SET retired_at=clock_timestamp(),changed_at=clock_timestamp()

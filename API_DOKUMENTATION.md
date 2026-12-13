@@ -2956,7 +2956,7 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 - Private Wissenseinträge werden nur vom Hauptserver anhand der authentifizierten Identität zusammengestellt; der interne Worker-Endpunkt stellt ausschließlich gemeinsame Einträge für die Lageanalyse bereit.
 
 ### Arbeitsansichten (AP1)
-- GET /api/workplaces: authentifiziert; liefert nur aktivierte, implementierte Ansichten der zugewiesenen Rollen mit Leserecht für das Hauptmodul.
+- GET /api/workplaces: authentifiziert; liefert nur aktivierte, implementierte Ansichten der zugewiesenen Rollen mit Leserecht für mindestens ein ausgewähltes Modul.
 - GET /api/admin/workplaces: Admin; Konfiguration und registrierte Arbeitsplatzdefinitionen der bestehenden Rollen.
 - PUT /api/admin/workplaces: Admin, Master entsperrt; Anzeige-Konfiguration `{"roles":{"S1":{"enabled":true,"modules":["forces","sections","tasks","messages"]}}}`. Unbekannte Rollen/Module werden abgelehnt; keine Änderung von Rollenrechten.
 
@@ -2964,3 +2964,9 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 ### S1-Personalrecht (SKKM S. 41, 12–13 und 43)
 
 Das bestehende Personalrecht ist über `apps.personal` (edit/view/none) der tatsächlichen Rolle S1 beschränkbar. Erfordert Einsatzboard-Lesezugriff; allgemeines Board-Edit bleibt unabhängig. Die vorhandenen Kartenendpunkte `assign`, `assign-fire-brigade`, `unassign`, `personnel` prüfen serverseitig innerhalb der Core-Transaktion: begrenzte Zuordnung freier Kräfte zu bzw. zwischen vorhandenen aktiven freien Bereichen mit Bezeichnung Reserve/Bereitstellungsraum, keine taktische Zuordnung oder Abziehen eingesetzter Kräfte. Personalzahl nur auf aktiven Karten. HTTP 403 bei unzulässigen Vorgängen. Keine neue operative Schnittstelle.
+
+- PATCH /api/groups/:name/crew: S1 mit Personal-Schreibrecht und aktivierter S1-Kräfteverwaltung, operativer Scope-Header. JSON `{"total":31,"expectedTotal":21}` (nichtnegative ganze Zahlen); atomare Anpassung der Mannschaftsstärken und ggf. Anlage einer Zusatzmannschaft. HTTP 409 bei Zuordnung einer Einheit, fehlender Stärke oder abweichender bisheriger Summe; HTTP 403 ohne Berechtigung.
+
+### ETB-Vorschläge gesammelt verwerfen
+
+`POST /api/protokolle/etb/proposals/batch-decision` benötigt die bestehende ETB-Schreibberechtigung und den aktuellen operativen Scope. JSON: `scenarioId`, `sourceKeys` (eindeutige Quell-IDs), `decision: "reject"`, `notes` (Begründung). Alle Vorschläge müssen offen sein und zum aktiven Stabszeitraum gehören. Die Entscheidung erfolgt atomar; Antwort: `{ok:true,count:...}`. Bei Konflikten bleibt die gesamte Auswahl unverändert.

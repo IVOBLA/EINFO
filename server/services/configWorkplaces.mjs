@@ -5,13 +5,13 @@ import {roleApps} from "../utils/roleApps.mjs";
 import {MODULE_CATALOG} from "../utils/workplaceCatalog.mjs";
 export {MODULE_CATALOG};
 export const WORKPLACES=Object.freeze({
-  S1:{label:"S1 – Personal",modules:["forces","sections","tasks","messages"],requiredModule:"forces"},
-  S3:{label:"S3 – Einsatz",modules:["board","map","tasks","messages","etb"],requiredModule:"board"},
+  S1:{label:"S1 – Personal",modules:["forces","sections","tasks","messages"]},
+  S3:{label:"S3 – Einsatz",modules:["board","map","tasks","messages","etb"]},
 });
 const definitionFor=role=>{
   const id=idOf(role);
   if(!/^(S[1-7]|LTSTB|LTSTBSTV|EL)$/.test(id)||role.passiveDisplay)return null;
-  return WORKPLACES[id]??{label:role.label||id,modules:[],requiredModule:null};
+  return WORKPLACES[id]??{label:role.label||id,modules:[]};
 };
 const idOf=value=>String(typeof value==="string"?value:value?.id??value?.role??"").trim().toUpperCase();
 const hasAccess=(role,app)=>["view","edit"].includes(roleApps(role)[app]);
@@ -30,8 +30,7 @@ export function validateWorkplaces(value,roles){
     const definition=role&&definitionFor(role);
     if(!definition||!role||!entry||Object.keys(entry).length!==2||typeof entry.enabled!=="boolean"||
       !Array.isArray(entry.modules)||entry.modules.length!==new Set(entry.modules).size||
-      entry.modules.some(m=>!Object.hasOwn(MODULE_CATALOG,m))||
-      (definition.requiredModule&&!entry.modules.includes(definition.requiredModule)))throw invalid();
+      entry.modules.some(m=>!Object.hasOwn(MODULE_CATALOG,m)))throw invalid();
     normalized.roles[id]={enabled:entry.enabled,modules:[...entry.modules]};
   }
   return normalized;
@@ -43,7 +42,7 @@ export function availableWorkplaces(value,roles,user){
     const entry=value?.roles?.[id];
     if(!ids.has(id)||!definition||entry?.enabled!==true||!Array.isArray(entry.modules))return [];
     const modules=[...new Set(entry.modules)].filter(m=>Object.hasOwn(MODULE_CATALOG,m)&&moduleAccess(role,m));
-    if(!modules.length||(definition.requiredModule&&!modules.includes(definition.requiredModule)))return [];
+    if(!modules.length)return [];
     return [{id,label:definition.label,modules}];
   });
 }

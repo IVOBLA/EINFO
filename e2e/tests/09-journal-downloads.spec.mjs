@@ -89,6 +89,17 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
         direction:"intern",sender:candidate.payload.sender,information:payload.information,notes:payload.notes});
       await route.fulfill({json:{ok:true}});
     });
+    await ms.page.route("**/api/protokolle/etb/proposals/batch-decision",async route=>{
+      const payload=route.request().postDataJSON();
+      expect(canEdit).toBe(true);
+      decisions.push(payload);
+      for(const key of payload.sourceKeys){
+        const index=proposals.findIndex(p=>p.source_key===key);
+        expect(index).toBeGreaterThanOrEqual(0);
+        proposals.splice(index,1);
+      }
+      await route.fulfill({json:{ok:true,count:payload.sourceKeys.length}});
+    });
     const etbEntries=[{id:"existing",nr:1,registered_at:"2026-12-03T08:00:00Z",direction:"intern",address:"S3",sender:"S3",information:"Bestehender ETB-Eintrag",notes:"Fachliche Anmerkung",source_mode:"proposal",revision:0,revision_history:[]}];
     await ms.page.route("**/api/protokolle/etb/entries",async route=>{
       if(route.request().method()==="POST"){
@@ -178,6 +189,17 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await expect(inbox.getByRole("button",{name:"Offene Übernahmevorschläge (0)",exact:true})).toBeVisible();
     await expect(list.getByText("Überarbeiteter Vorschlag",{exact:true})).toBeVisible();
     expect(decisions[1]).toMatchObject({sourceKey:"proposal-accept",decision:"accept",information:"Überarbeiteter Vorschlag"});
+    proposals.push(...["a","b"].map(key=>({source_key:key,payload:{eventTime:"2026-12-03T08:00:00Z",rule:"incident.created",direction:"intern",sender:"S2",information:"Sammelvorschlag "+key}})));
+    await inbox.getByRole("button",{name:"Aktualisieren",exact:true}).click();
+    await inbox.getByRole("checkbox",{name:"Vorschlag auswählen: Sammelvorschlag a",exact:true}).check();
+    await expect(inbox.getByText("1 von 2 ausgewählt")).toBeVisible();
+    await inbox.getByRole("checkbox",{name:"Alle Vorschläge auswählen"}).check();
+    await expect(inbox.getByText("2 von 2 ausgewählt")).toBeVisible();
+    ms.page.once("dialog",dialog=>dialog.accept());
+    await inbox.getByRole("button",{name:"Ausgewählte verwerfen"}).click();
+    await expect(inbox.getByText("Keine offenen Vorschläge.")).toBeVisible();
+    expect(decisions[2]).toMatchObject({sourceKeys:["a","b"],decision:"reject",notes:"Nicht relevant"});
+    await expect(list.getByText("Überarbeiteter Vorschlag",{exact:true})).toBeVisible();
     await expect(list.getByText("Bestätigter Vorschlag",{exact:false})).toHaveCount(0);
     await list.getByText("Bestehender ETB-Eintrag",{exact:true}).click();
     await list.getByRole("button",{name:"Bearbeiten",exact:true}).click();

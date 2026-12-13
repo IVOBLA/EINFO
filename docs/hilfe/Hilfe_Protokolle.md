@@ -90,6 +90,7 @@ Aufgaben sowie aus Wetter- und Pegellage als Vorschlag:
 * **Übernehmen** – Information prüfen oder ergänzen und als ETB-Eintrag übernehmen.
 * **Nicht relevant** – verwirft den Vorschlag; der Standardgrund „Nicht relevant“ wird revisionssicher gespeichert,
   eine eigene Begründung ist optional.
+* **Mehrfachauswahl** – einzelne Vorschläge oder alle offenen Vorschläge über das Kästchen im Tabellenkopf auswählen. **Ausgewählte verwerfen** verwirft nach Bestätigung alle markierten Vorschläge gemeinsam mit dem Grund „Nicht relevant“. Bereits übernommene Einträge bleiben unverändert. Nur mit Schreibberechtigung verfügbar.
 * **Wetter- oder Pegellage ins ETB übernehmen** – lädt die aktuellen Wetter- und Pegeldaten und übernimmt sie als
   Lageaufnahme mit Quellbeleg.
 

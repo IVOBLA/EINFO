@@ -57,13 +57,13 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
         const preset=cardForm.getByLabel("Bereichsart");
         await expect(preset).toBeVisible();
         await preset.selectOption("Reserve");
-        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("Reserve");
+        await expect(cardForm.getByLabel("Bezeichnung *",{exact:true})).toHaveValue("Reserve");
         await preset.selectOption("Bereitstellungsraum");
-        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("Bereitstellungsraum");
+        await expect(cardForm.getByLabel("Bezeichnung *",{exact:true})).toHaveValue("Bereitstellungsraum");
         await preset.selectOption("");
-        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("");
+        await expect(cardForm.getByLabel("Bezeichnung *",{exact:true})).toHaveValue("");
       }else await expect(cardForm.getByLabel("Bereichsart")).toHaveCount(0);
-      await cardForm.getByLabel(kind==="incident"?"Titel":"Bezeichnung").fill(title);
+      await cardForm.getByLabel(kind==="incident"?"Titel":"Bezeichnung *",{exact:true}).fill(title);
       const created=s2.page.waitForResponse(r=>new URL(r.url()).pathname==="/api/cards"&&r.request().method()==="POST");
       await cardForm.getByRole("button",{name:"Anlegen",exact:true}).click();
       expect((await created).ok()).toBeTruthy();
@@ -135,6 +135,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await mode.click();
     await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(section,{exact:true}));
     await expect(row.getByRole("button",{name:section,exact:true})).toBeVisible();
+
     await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(freeArea,{exact:true}));
     await expect(row.getByRole("button",{name:freeArea,exact:true})).toBeVisible();
     await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(area,{exact:true}));
@@ -344,4 +345,33 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
     await configure(admin,false).catch(()=>{});
     await Promise.all([admin,s1,lt].map(session=>session.context.close()));
   }
+});
+
+test("S1 Mannschaftssumme: Zusatzmannschaft, Reduktion und Wiederherstellung @prio1",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
+  const admin=await login(browser,"ADMIN"),s1=await login(browser,"S1");
+  const brigade=uniq("FF Stärke"),unit=uniq("TLF Stärke");
+  try{
+    await configure(admin,true);await s1.page.goto("/");
+    const forces=s1.page.getByRole("region",{name:"Kräfteverwaltung"});
+    await forces.getByRole("button",{name:"+ Einheit",exact:true}).click();
+    const form=s1.page.locator("form",{hasText:"Einheit anlegen"});
+    await form.getByLabel("Feuerwehr",{exact:true}).fill(brigade);
+    await form.getByLabel("Fahrzeug (optional)",{exact:true}).fill(unit);
+    await form.getByLabel("Mannschaft",{exact:true}).fill("4");
+    await form.getByRole("button",{name:"Anlegen",exact:true}).click();
+    const crew=forces.getByRole("spinbutton",{name:"Mannschaft "+brigade,exact:true});
+    await expect(crew).toHaveValue("4");
+    const values=async()=> (await (await s1.api.get("/api/vehicles")).json()).filter(v=>v.ort===brigade);
+    const adjust=async(n)=>{
+      const saved=s1.page.waitForResponse(r=>r.url().includes("/crew")&&r.request().method()==="PATCH");
+      await crew.fill(String(n));await crew.press("Enter");
+      expect((await saved).ok()).toBe(true);
+      await expect.poll(async()=> (await values()).reduce((sum,v)=>sum+v.mannschaft,0)).toBe(n);
+      await expect(crew).toBeEnabled();
+    };
+    await adjust(7);await expect.poll(async()=> (await values()).find(v=>v.label==="Mannschaft")?.mannschaft).toBe(3);
+    await adjust(2);await expect.poll(async()=> (await values()).find(v=>v.label===unit)?.mannschaft).toBe(2);
+    await adjust(4);await expect.poll(async()=> (await values()).find(v=>v.label===unit)?.mannschaft).toBe(4);
+  }finally{await admin.context.close();await s1.context.close();}
 });
