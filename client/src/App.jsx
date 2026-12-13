@@ -2898,7 +2898,7 @@ if (route.startsWith("/protokoll")) {
             onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},
           sections:{...MODULE_CATALOG.sections,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,null,<ul className="space-y-2 p-2">
             {(personnel?.cards??[]).filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
-              editable={false} contactEditable={!canEdit && canEditContact} onEditContact={onEditContact} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&personnelAssignmentTarget(card)} personnelPanel={personnelWorkspace} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
+              editable={false} contactEditable={canEditContact} onEditContact={onEditContact} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&personnelAssignmentTarget(card)} personnelPanel={personnelWorkspace} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
               areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
               onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
               editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}

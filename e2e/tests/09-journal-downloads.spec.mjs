@@ -195,7 +195,6 @@ test("Protokolle: Rechte, Download und jede Änderung in protocol.csv", async ({
     await expect(inbox.getByText("1 von 2 ausgewählt")).toBeVisible();
     await inbox.getByRole("checkbox",{name:"Alle Vorschläge auswählen"}).check();
     await expect(inbox.getByText("2 von 2 ausgewählt")).toBeVisible();
-    ms.page.once("dialog",dialog=>dialog.accept());
     await inbox.getByRole("button",{name:"Ausgewählte verwerfen"}).click();
     await expect(inbox.getByText("Keine offenen Vorschläge.")).toBeVisible();
     expect(decisions[2]).toMatchObject({sourceKeys:["a","b"],decision:"reject",notes:"Nicht relevant"});

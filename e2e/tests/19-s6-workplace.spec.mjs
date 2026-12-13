@@ -34,7 +34,7 @@ test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
    expect((await saved).ok()).toBe(true);
   }
-  await admin.page.goto("/#/board");
+  await admin.page.goto("/#/gesamt");
   const name=uniq("AP6 Abschnitt");
   await admin.page.getByTitle("Einsatz anlegen").click();
   const form=admin.page.locator("form",{hasText:"Einsatzkachel anlegen"});
