@@ -601,3 +601,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - S6: Kontaktübersicht inklusive fehlender Verantwortlicher/Kontaktmöglichkeit und getrenntem Status für nicht freigegebene Kontakte.
 
 - S6: Kontaktübersicht berücksichtigt den Stab/BAWZ-Umschalter einschließlich sämtlicher Filterzähler.
+
+- Arbeitsansichten: Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard, PDF/Import/Lagekarte in der Kopfzeile nur in der Gesamtansicht.

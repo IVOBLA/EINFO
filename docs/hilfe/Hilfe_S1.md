@@ -28,7 +28,7 @@ Das S1-Aufgabenboard verwendet die bisherigen Aufgaben, Statusspalten, Fälligke
 
 ## Panels und Druck
 
-Panels können ausgeblendet, wieder eingeblendet, maximiert und in der Höhe verändert werden; Inhalte scrollen unabhängig. **Einsatzübersicht PDF** öffnet die bisherige Übersichts-Druckfunktion. Es gibt keinen gesonderten Personallage-Druck.
+Panels können ausgeblendet, wieder eingeblendet, maximiert und in der Höhe verändert werden; Inhalte scrollen unabhängig. Die Einsatzübersicht als PDF ist über die Gesamtansicht verfügbar. Es gibt keinen gesonderten Personallage-Druck.
 
 ## Bestandslücken
 
@@ -42,4 +42,6 @@ Feuerwehren sind standardmässig zugeklappt. Gruppen- und Fahrzeugzeilen sind fa
 
 ## Persönliche Panelanordnung
 
-Mit dem Zahnrad **Arbeitsansicht konfigurieren** rechts neben **Lagekarte** im Kopfbereich lässt sich jedes freigegebene Panel links, rechts oder über die gesamte Breite anordnen. Die Reihenfolge wird durch Ziehen der Panelbezeichnungen oder mit ↑ und ↓ geändert. Der senkrechte Spaltentrenner kann mit Maus oder Pfeiltasten in allen Arbeitsansichten verschoben werden, sofern ein Panel in einer Spalte angeordnet ist. Nur im geöffneten Konfigurationsbereich erscheint **Layout speichern**; diese Schaltfläche speichert Anordnung und Spaltenbreite persönlich für diese Arbeitsansicht; **Standardlayout wiederherstellen** setzt sie zurück. Die Darstellung ändert keine Berechtigungen oder Einsatzdaten, auch bei beendetem Stab.
+Mit dem Zahnrad **Arbeitsansicht konfigurieren** im Kopfbereich lässt sich jedes freigegebene Panel links, rechts oder über die gesamte Breite anordnen. Die Reihenfolge wird durch Ziehen der Panelbezeichnungen oder mit ↑ und ↓ geändert. Der senkrechte Spaltentrenner kann mit Maus oder Pfeiltasten in allen Arbeitsansichten verschoben werden, sofern ein Panel in einer Spalte angeordnet ist. Nur im geöffneten Konfigurationsbereich erscheint **Layout speichern**; diese Schaltfläche speichert Anordnung und Spaltenbreite persönlich für diese Arbeitsansicht; **Standardlayout wiederherstellen** setzt sie zurück. Die Darstellung ändert keine Berechtigungen oder Einsatzdaten, auch bei beendetem Stab.
+
+In Arbeitsansichten erscheinen Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard. PDF, Import und Lagekarte entfallen in der Kopfzeile der Arbeitsansichten; in der Gesamtansicht bleiben sie verfügbar. Ein freigegebenes Kartenpanel bleibt nutzbar.

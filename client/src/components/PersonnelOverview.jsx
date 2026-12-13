@@ -90,7 +90,7 @@ function BrigadeCrewInput({name,total,disabled,onChange,onRefresh}){
     {recovery&&<button type="button" className="header-btn whitespace-normal" disabled={busy||disabled} onClick={refreshBaseline}>Aktuelle Stärke laden</button>}
     {confirmed!==null&&!recovery&&<span className="text-slate-600">Aktuell: {confirmed}. Eingabe prüfen und erneut speichern.</span>}</>;
 }
-export default function PersonnelOverview({overview,durationThresholds,canManage,onCrewChange,onCrewRefresh,assignedBrigades,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
+export default function PersonnelOverview({overview,durationThresholds,canManage,onCrewChange,onCrewRefresh,assignedBrigades,onAdd,onAvailability,onGroupAvailability,onUnassign,onShowInfo,BrigadeHandle,directTargets=false}){
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
@@ -136,7 +136,6 @@ export default function PersonnelOverview({overview,durationThresholds,canManage
         <option value="brigade">Nach Feuerwehr</option><option value="duration">Nach Einsatzdauer</option><option value="section">Nach Einsatzabschnitt</option><option value="area">Nach Einsatzstelle / freiem Bereich</option>
       </select>
       {canManage&&<button type="button" className="btn-primary" onClick={onAdd}>+ Einheit</button>}
-      <button type="button" className="header-btn" onClick={onPrint}>Einsatzübersicht PDF</button>
     </div>
     <div className="flex flex-wrap gap-2 items-start text-sm">
       {areaTargets.length?showDirectTargets?null:areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):

@@ -4,7 +4,7 @@ import {clampSplit,defaultLayout,reconcileLayout,layoutCells} from "../../../ser
 export const VisibleWorkplacePanels=createContext(null);
 
 // Stable section keys preserve mounted modules, dialogs and operational DnD.
-export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,preferredModule,configuring,onCloseConfiguration}){
+export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,preferredModule,configuring,onCloseConfiguration,onBoardVisibilityChange}){
   const defaults=defaultLayout(modules.filter(id=>panels[id]),preferredModule,panels);
   const [layout,setLayout]=useState(()=>reconcileLayout(savedLayout,defaults));
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -16,6 +16,8 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
   const active=items.map(x=>x.id),shown=active.filter(id=>!hidden.includes(id));
   const maximized=shown.includes(maximizedId)?maximizedId:null;
   const visiblePanels=shown.filter(id=>!maximized||id===maximized);
+  const boardVisible=visiblePanels.includes("board");
+  useLayoutEffect(()=>{onBoardVisibilityChange?.(boardVisible);},[boardVisible,onBoardVisibilityChange]);
   const cells=layoutCells(items.filter(x=>visiblePanels.includes(x.id)));
   const rows=[...new Set(cells.filter(x=>x.position!=="full").map(x=>x.row))];
   const changePosition=(id,position)=>setLayout({...current,items:items.map(x=>x.id===id?{id,position}:x)});

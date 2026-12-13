@@ -54,6 +54,7 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
    try{
     await session.page.goto("/#/arbeitsplatz/"+role);
     await expect(session.page.getByRole("region",{name:mainTitle,exact:true})).toHaveCount(0);
+    await expect(session.page.locator("#areaFilter,#boardSearch")).toHaveCount(0);
     await expect(session.page.getByRole("region",{name:role+"-Aufgaben",exact:true})).toBeVisible();
    }finally{
     await session.context.close();
@@ -71,7 +72,17 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     await expect(configButton).toHaveText("");
     await expect(configButton).toHaveAttribute("aria-expanded","false");
     await expect(session.page.getByRole("button",{name:"Layout speichern",exact:true})).toHaveCount(0);
-    await expect(session.page.locator("header button[title='Lagekarte in neuem Tab öffnen'] + button")).toHaveAttribute("aria-label","Arbeitsansicht konfigurieren");
+    for(const name of ["PDF","Import","Lagekarte"])await expect(session.page.locator("header.einsatz-header").getByRole("button",{name,exact:true})).toHaveCount(0);
+    if(role==="S3"){
+      await expect(session.page.locator("#areaFilter")).toBeVisible();
+      await main.getByRole("button",{name:"Ausblenden",exact:true}).click();
+      await expect(session.page.locator("#areaFilter,#boardSearch")).toHaveCount(0);
+      await session.page.getByRole("button",{name:"Einsatzboard einblenden",exact:true}).click();
+      await expect(session.page.locator("#areaFilter")).toBeVisible();
+      await expect(session.page.locator("#boardSearch")).toBeVisible();
+    }else{
+      await expect(session.page.locator("#areaFilter,#boardSearch")).toHaveCount(0);
+    }
     await configButton.click();
     await expect(configButton).toHaveAttribute("aria-expanded","true");
     const title=role==="S1"?"Kräfteverwaltung":"Einsatzboard";
