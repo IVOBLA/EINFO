@@ -53,6 +53,16 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
       await s2.page.getByTitle("Einsatz anlegen").click();
       const cardForm=s2.page.locator("form",{hasText:"Einsatzkachel anlegen"});
       await cardForm.getByLabel("Kachelart").selectOption(kind);
+      if(kind==="area"){
+        const preset=cardForm.getByLabel("Bereichsart");
+        await expect(preset).toBeVisible();
+        await preset.selectOption("Reserve");
+        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("Reserve");
+        await preset.selectOption("Bereitstellungsraum");
+        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("Bereitstellungsraum");
+        await preset.selectOption("");
+        await expect(cardForm.getByLabel("Bezeichnung")).toHaveValue("");
+      }else await expect(cardForm.getByLabel("Bereichsart")).toHaveCount(0);
       await cardForm.getByLabel(kind==="incident"?"Titel":"Bezeichnung").fill(title);
       const created=s2.page.waitForResponse(r=>new URL(r.url()).pathname==="/api/cards"&&r.request().method()==="POST");
       await cardForm.getByRole("button",{name:"Anlegen",exact:true}).click();

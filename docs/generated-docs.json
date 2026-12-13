@@ -9,7 +9,7 @@
     ]
   },
   "docs/hilfe/Hilfe.md": {
-    "sourceSha256": "f8479b052589c8373e52f3fdf78011b8d86e3af9fb6ea90f6563ad349faf2163",
+    "sourceSha256": "d06e5cb993fd96470f4bac910067b02796d3be81eb37b114f26a0768a2467768",
     "generator": "docs/build_handbuch.mjs",
     "generatorSha256": "46aafb4ba556d854b2c00db66f44fdf6fcda08f3660d1afe39777a75510ae643",
     "outputs": [

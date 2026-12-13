@@ -4,6 +4,7 @@ import { geocodeAddress, normalizeLatLng, openIncidentPrintWindow } from "../uti
 import { resolveNewCardTitle } from "../utils/newCardTitle.js";
 import ResponsibleContactField, { responsiblePayload } from "./ResponsibleContactField.jsx";
 
+const AREA_PRESETS = ["Bereitstellungsraum", "Reserve", "Sammelplatz", "Einsatzleitung", "Stabsstelle", "Versorgungsstelle", "Verpflegungsstelle", "Betreuungsstelle", "Patientenablage", "Hubschrauberlandeplatz", "Materiallager", "Ablösepunkt"];
 const KIND_LABELS = { incident: "Einsatz", section: "Abschnitt", area: "Freier Bereich" };
 
 // prefill (Anlage aus der Lagekarte): { title, cardKind, allowedKinds, areaColor, mapLink: { lid, geometry, style } }
@@ -222,6 +223,26 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
               <option key={t} value={t}>{t}</option>
             ))}
           </select>}
+
+          {cardKind === "area" && (
+            <label className="text-sm font-medium">
+              Bereichsart
+              <select
+                className="border rounded px-2 py-1 w-full"
+                value={AREA_PRESETS.includes(title) ? title : ""}
+                disabled={busy}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setTitleInvalid(false);
+                  setSubmitError("");
+                  titleRef.current?.focus();
+                }}
+              >
+                <option value="">Eigene Bezeichnung eingeben</option>
+                {AREA_PRESETS.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
 
           {/* Titel */}
           <label className="text-sm font-medium">

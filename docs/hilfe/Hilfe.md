@@ -82,7 +82,7 @@ Sie nach dem Öffnen daher einmal irgendwo in die Seite.
 
 Klicken Sie auf den **+**-Button rechts unten. Es öffnet sich das Formular **Einsatzkachel anlegen**:
 
-* **Kachelart** – Einsatz, Abschnitt oder Freier Bereich.
+* **Kachelart** – Einsatz, Abschnitt oder Freier Bereich. Bei Freier Bereich kann unter **Bereichsart** eine häufige Bezeichnung (z. B. Bereitstellungsraum, Reserve, Sammelplatz) gewählt oder eine eigene eingegeben werden. Die übernommene Bezeichnung bleibt frei bearbeitbar.
 * **Typ** – Einsatzart aus der Auswahlliste (nur bei Einsätzen; die Liste pflegt der Administrator).
 * **Titel** – kurze Beschreibung; bei Einsätzen vom Typ vorbelegt, bei freien Bereichen z. B. „Bereitstellungsraum“.
   Ohne Titel wird nicht gespeichert – ESAS markiert das Feld.
