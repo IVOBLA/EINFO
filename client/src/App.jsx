@@ -548,9 +548,9 @@ useEffect(()=>{
     window.location.hash="/gesamt";
   }
 },[workspaceState,route,desktop,user?.role]);
-const workplace=desktop&&policyReady&&workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user));
+const workplace=desktop&&policyReady?workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user)):undefined;
 const personnelWorkspace=!!workplace?.modules.includes("forces")&&!workplace.modules.includes("board");
-const canManageWorkplacePersonnel=policyReady&&(canEditPersonnel(user)||(personnelWorkspace&&canEdit));
+const canManageWorkplacePersonnel=policyReady&&(canEditPersonnel(user)||canEdit);
 
 
 // Parse search/role params from hash for protocol overview

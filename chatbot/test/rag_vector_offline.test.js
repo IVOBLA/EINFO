@@ -49,3 +49,11 @@ describe("getKnowledgeContextWithSources ohne Ollama", () => {
     expect(res.sources[0].score).toBeGreaterThan(0.99);
   });
 });
+
+it("liefert bei einem alten S3-Indexchunk die korrigierte Rollenquelle",async()=>{
+ const {currentKnowledgeChunkText}=await import("../server/rag/rag_vector.js");
+ const text=currentKnowledgeChunkText({fileName:"rollen_S3_Einsatz.json",text:"S3 entscheidet allein"});
+ expect(text).toContain("Einsatztagebuch");
+ expect(text).toContain("SKKM S. 43");
+ expect(text).not.toContain("entscheidet allein");
+});
