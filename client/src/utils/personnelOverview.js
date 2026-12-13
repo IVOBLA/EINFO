@@ -16,7 +16,7 @@ export function personnelOverview(board,vehicles,cloneIds,groupAvailability=new 
     const available=vehicle.available!==false&&groupAvailable;
     const state=card?(personnelArea(card)??(card.cardKind==="area"?"otherArea":"deployed")):available?"free":"unavailable";
     const section=card&&(card.cardKind==="section"||(card.cardKind==null&&card.isArea))?card:byId.get(String(card?.areaCardId))??null;
-    return {vehicle,card,section,available,groupAvailable,state};
+    return {vehicle,card,section,available,groupAvailable,state,deployedSince:vehicle.deployedSince??null};
   });
   const sums=Object.fromEntries(Object.keys(PERSONNEL_LABELS).map(key=>[key,{units:0,persons:0,unitPersons:0,missing:0,availableUnits:0,availablePersons:0}]));
   for(const row of rows){
@@ -37,3 +37,6 @@ export function personnelOverview(board,vehicles,cloneIds,groupAvailability=new 
   const missing=Object.values(sums).reduce((n,s)=>n+s.missing,0);
   return {rows, cards, sums,boardPersons,missing,recorded:boardPersons+sums.free.persons+sums.unavailable.persons};
 }
+
+export function longestDeployment(rows){return rows.map(r=>r.deployedSince).filter(Boolean).sort()[0]??null;}
+export function formatDeployment(since,now){if(!since)return "–";const minutes=Math.max(0,Math.floor((now-Date.parse(since))/60000));const days=Math.floor(minutes/1440);return (days?days+" T ":"")+String(Math.floor(minutes/60)%24).padStart(2,"0")+":"+String(minutes%60).padStart(2,"0");}

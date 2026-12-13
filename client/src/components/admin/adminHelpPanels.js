@@ -26,7 +26,7 @@ const SAVE_ERR = "Erscheint beim Speichern ein Fehler, nennt die Fußzeile den A
 const P = {
   workplaces: {
     title:"Stabsstellenspezifische Arbeitsansichten",
-    zweck:"Konfiguriert die Anordnung vorhandener Module je vorhandener Stabsrolle.",
+    zweck:"Konfiguriert unter Darstellung → Arbeitsansichten die Anordnung vorhandener Module je vorhandener Stabsrolle.",
     funktion:"Die Konfiguration wird in der Config-Datenbank gespeichert. Vorhandene nicht-passive Stabsrollen können Module aus dem Katalog auswählen.",
     voraussetzungen:ADMIN_ONLY,
     einrichtung:SAVE_FLOW+" Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen.",

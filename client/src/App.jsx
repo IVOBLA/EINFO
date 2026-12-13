@@ -532,6 +532,7 @@ const workplaces=workspaceState?.workplaces??[];
 const [desktop,setDesktop]=useState(()=>window.matchMedia("(min-width: 768px) and (pointer: fine)").matches);
 const [workplaceMessage,setWorkplaceMessage]=useState(null);
 const [workplaceEtb,setWorkplaceEtb]=useState(false);
+const [workplaceEtbRevision,setWorkplaceEtbRevision]=useState(0);
 const {state:operationalStatus,statusError:operationalStatusError}=useDemoMode();
 useEffect(()=>{
   const media=window.matchMedia("(min-width: 768px) and (pointer: fine)");
@@ -1812,6 +1813,24 @@ useEffect(() => {
 
   const confirmDoneTransition = () => window.confirm("Sind sie sicher?");
 
+  const selectPersonnelTarget = async (rows, targetId, groupName) => {
+    try {
+      if (!targetId) {
+        let current=safeBoard;
+        for (const {card,vehicle} of rows) if (card) {
+          await handleUnassign(card.id,vehicle.id,getCardById(current,card.id));
+          current=await fetchBoard();
+        }
+      } else {
+        const card=getCardById(safeBoard,targetId);
+        const sources=Object.fromEntries(rows.map(row=>[row.vehicle.id,row.card?.id??null]));
+        const result=groupName?await assignFireBrigade(targetId,groupName,sources,card):await assignVehicle(targetId,rows[0].vehicle.id,sources,card);
+        markLocalChange(...(result?.changedIds??[targetId]));
+      }
+      const [nextBoard,nextVehicles]=await Promise.all([fetchBoard(),fetchVehicles()]);
+      setBoard(nextBoard);setVehicles(nextVehicles);rememberBoardSnapshot(nextBoard);
+    } catch(error){alert(error.message);}
+  };
   const onDragEnd = async (e,personnelContext=personnelWorkspace) => {
     const personnelOnly=personnelContext||readOnly;
     if (personnelOnly && !canManageWorkplacePersonnel) { setOverColId(null); setActiveDrag(null); lastOverRef.current = null; return; }
@@ -2411,8 +2430,13 @@ if (route.startsWith("/protokoll")) {
 }
 
 
+  const tacticalTargets=personnel?.cards.filter(({card})=>!personnelArea(card)&&card.cardKind!=="area")??[];
+  const tacticalSelect=(rows,name)=>canEdit&&rows.length>0&&<select aria-label={"Zuweisen an "+name} value="" className="max-w-full border rounded text-xs" onChange={e=>{if(e.target.value)selectPersonnelTarget(rows,e.target.value,name);}}>
+    <option value="">Zuweisen an …</option>
+    {tacticalTargets.map(({card})=><option key={card.id} value={card.id}>{card.content}</option>)}
+  </select>;
   const boardContent = (
-        <main className="einsatz-main watermark-layer grid grid-cols-1 md:[grid-template-columns:minmax(180px,220px)_repeat(3,minmax(0,1fr))] gap-2 min-h-0 flex-1 overflow-hidden pr-[var(--fab-safe-margin)]">
+        <main className={`einsatz-main ${workplace?"":"watermark-layer"} grid grid-cols-1 md:[grid-template-columns:minmax(180px,220px)_repeat(3,minmax(0,1fr))] gap-2 min-h-0 flex-1 overflow-hidden pr-[var(--fab-safe-margin)]`}>
 
 
 
@@ -2447,6 +2471,7 @@ if (route.startsWith("/protokoll")) {
                   : true;
                 const isAlerted = groupAlerted.get(ort) === true;
                 const hasAssigned = assignedGroups.has(ort);
+                const brigadeRows=personnel?.rows.filter(r=>r.vehicle.ort===ort)??[];
                 const groupVisual = getGroupVisualClasses({
                   available: groupAvailable,
                   alerted: isAlerted,
@@ -2468,9 +2493,10 @@ if (route.startsWith("/protokoll")) {
                         <span
                           className={`text-xs font-semibold ${groupVisual.label}`}
                         >
-                          {ort}
+                          {ort}{workplace?.id==="S3"&&" · "+brigadeRows.length+" Einh. · "+brigadeRows.reduce((n,r)=>n+(r.vehicle.mannschaft??0),0)+" Mann"}
                         </span>
                       </button>
+                      {workplace?.id==="S3"&&tacticalSelect(brigadeRows,ort)}
                       <div className="flex items-center gap-2">
                         <label
                           className="flex items-center gap-1 text-[11px] text-gray-600"
@@ -2709,10 +2735,7 @@ if (route.startsWith("/protokoll")) {
         )}
 
         <div className="toolbar flex flex-wrap items-center gap-2.5 justify-end w-full md:w-auto">
-          {desktop&&workplaces.length>0&&<nav aria-label="Arbeitsansicht" className="flex flex-wrap gap-1">
-            <a className="header-btn" href="#/gesamt" aria-current={!workplace?"page":undefined}>Gesamtansicht</a>
-            {workplaces.map(w=><a key={w.id} className="header-btn" href={"#/arbeitsplatz/"+w.id} aria-current={workplace?.id===w.id?"page":undefined}>{w.label}</a>)}
-          </nav>}
+
           {personnelWorkspace&&<span className="text-xs">{operationalStatusError||!operationalStatus?"Stabsstatus nicht verfügbar":operationalStatus.active?"Stab aktiv":"Stab inaktiv"}</span>}
           <button
             type="button"
@@ -2820,22 +2843,22 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} panels={{
+        {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} requiredModule={workplace.id==="S1"?"forces":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
-          board:{...MODULE_CATALOG.board,height:Math.max(MODULE_CATALOG.board.height,window.innerHeight-80),node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
-          etb:{...MODULE_CATALOG.etb,node:<button className="header-btn" onClick={()=>setWorkplaceEtb(true)}>ETB öffnen</button>},
+          board:{...MODULE_CATALOG.board,node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
+          etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
           forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} canManage={canManageWorkplacePersonnel}
             onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
             onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
-            onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},
+            onShowInfo={onShowInfo} onAssign={selectPersonnelTarget} BrigadeHandle={BrigadeDragHandle}/>)},
           sections:{...MODULE_CATALOG.sections,node:<DndContext><ul className="space-y-2 p-2">
             {(personnel?.cards??[]).filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
-              editable={false} personnelEditable={canManageWorkplacePersonnel} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
+              editable={false} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
               areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
               onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
               editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}
-              onEditPersonnelStart={canManageWorkplacePersonnel?(c,disp)=>{setEditing({cardId:c.id,context:c});setEditingValue(disp);}:undefined}
+              onEditPersonnelStart={canEdit?(c,disp)=>{setEditing({cardId:c.id,context:c});setEditingValue(disp);}:undefined}
               onEditPersonnelSave={c=>handlePersonnelSave(c,colId)} onEditPersonnelCancel={()=>{setEditing(null);setEditingValue("");}}/>)}
           </ul></DndContext>},
           tasks:{...MODULE_CATALOG.tasks,title:workplace.id+"-"+MODULE_CATALOG.tasks.title,node:<AufgApp embeddedRole={workplace.id} sharedBoard={board} sharedSimulation={simulationStatus} sharedOnlineRoles={onlineRoles}/>},
@@ -2879,10 +2902,11 @@ if (route.startsWith("/protokoll")) {
         </DragOverlay>
       </DndContext>
 
-      {workplaceEtb&&<EinsatztagebuchPanel onClose={()=>setWorkplaceEtb(false)}/>}
+      {workplaceEtb&&<EinsatztagebuchPanel onSaved={()=>setWorkplaceEtbRevision(n=>n+1)} onClose={()=>setWorkplaceEtb(false)}/>}
       {workplaceMessage&&<TaskProtocolModal open mode="edit" editNr={workplaceMessage.nr} operationalInitialScope={workplaceMessage.operationalScope} onClose={()=>setWorkplaceMessage(null)}/>}
       {showVehModal && (
         <NewVehicleModal
+          personnel={personnelWorkspace} brigades={[...new Set(vehicles.map(v=>v.ort).filter(Boolean))]}
           onClose={() => setShowVehModal(false)}
           onCreate={async (payload) => {
             await createVehicle(payload, createVehicleContext.current);

@@ -46,7 +46,7 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
   const admin=await login(browser,"ADMIN"),s3=await login(browser,"S3"),viewer=await login(browser,"VIEWER");
   try{
     await admin.page.goto("/user-admin");
-    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Darstellung"}).click();
     await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
     const group=admin.page.getByRole("group",{name:"S3 – Einsatz"});
     const enabled=group.getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});
@@ -58,6 +58,7 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
       expect((await saved).ok()).toBeTruthy();
     }
     await s3.page.goto("/");
+    await expect(s3.page.getByRole("navigation",{name:"Arbeitsansicht"})).toHaveCount(0);
     await expect(s3.page).toHaveURL(/#\/arbeitsplatz\/S3$/);
     await expect(s3.page.getByRole("region",{name:"Einsatzboard",exact:true})).toBeVisible();
     // Fixture is explicitly read-only. The workspace must not extend it.
@@ -75,12 +76,12 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
     await expect(cardForm).toBeHidden();
     await board.getByRole("button",{name:"+ Einheit",exact:true}).click();
     const form=s3.page.locator("form",{hasText:"Einheit anlegen"});
-    await form.getByRole("textbox").nth(0).fill(brigade);
-    await form.getByRole("textbox").nth(1).fill(unit);
-    await form.getByRole("spinbutton").fill("4");
+    await form.getByLabel("Ort",{exact:true}).fill(brigade);
+    await form.getByLabel("Name",{exact:true}).fill(unit);
+    await form.getByLabel("Mannschaft",{exact:true}).fill("4");
     await form.getByRole("button",{name:"Anlegen",exact:true}).click();
     await expect(form).toBeHidden();
-    const card=board.locator("li").filter({has:board.getByText(area,{exact:true})});
+    const card=board.locator("li").filter({has:s3.page.getByText(area,{exact:true})});
     await drag(s3.page,board.getByRole("button",{name:"Gesamte Feuerwehr "+brigade+" zuordnen"}),card.getByText(area,{exact:true}));
     await expect.poll(async()=>{
       const snapshot=await (await s3.api.get("/api/board")).json();
@@ -102,6 +103,8 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
     await expect(s3.page.getByTitle("Einsatz anlegen")).toHaveCount(0);
     await expect(s3.page.getByRole("region",{name:"S3-Aufgaben"})).toBeVisible();
     await s3.page.getByRole("button",{name:"Zur Einsatzübersicht"}).click();
+    await expect(s3.page).toHaveURL(/#\/gesamt$/);
+    await s3.page.reload();
     await expect(s3.page).toHaveURL(/#\/gesamt$/);
     await s3.page.getByRole("link",{name:"Zum Arbeitsplatz S3 – Einsatz"}).click();
     await expect(s3.page).toHaveURL(/#\/arbeitsplatz\/S3$/);

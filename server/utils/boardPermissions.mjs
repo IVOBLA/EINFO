@@ -21,6 +21,12 @@ export async function hasPersonnelEditPermission(user,getRoles=configRoles.get){
   return Array.isArray(roles)&&roles.some(role=>{
     if(!ids.has(idOf(role))||role.passiveDisplay)return false;
     const apps=roleApps(role);
-    return ["view","edit"].includes(apps.einsatzboard)&&(apps.personal??(idOf(role)==="S1"?"edit":"none"))==="edit";
+    return (apps.personal??(idOf(role)==="S1"&&["view","edit"].includes(apps.einsatzboard)?"edit":"none"))==="edit";
   });
+}
+
+export async function hasPersonnelViewPermission(user,getRoles=configRoles.get){
+  const ids=new Set([user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf));
+  const raw=await getRoles(),roles=Array.isArray(raw)?raw:raw?.roles;
+  return Array.isArray(roles)&&roles.some(role=>ids.has(idOf(role))&&["einsatzboard","personal"].some(app=>["view","edit"].includes(roleApps(role)[app])));
 }

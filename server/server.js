@@ -96,7 +96,7 @@ import {
 } from "./utils/apiSchedule.mjs";
 
 
-import { hasBoardEditPermission, hasPersonnelEditPermission } from "./utils/boardPermissions.mjs";
+import { hasBoardEditPermission, hasPersonnelEditPermission, hasPersonnelViewPermission } from "./utils/boardPermissions.mjs";
 
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 
@@ -2730,7 +2730,8 @@ app.post("/api/ff/stop", (_req,res)=>{
 // =                                PDF                               =
 // ===================================================================
 app.get("/api/export/pdf", async (_req,res)=>{
-  const snapshot=await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles}));
+  const includeDeployment=await hasPersonnelViewPermission(_req.user);
+  const snapshot=await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView({includeDeployment})).vehicles}));
   const board=snapshot.board;
   const vmap=vehiclesByIdMap(snapshot.vehicles);
 
@@ -2754,7 +2755,7 @@ app.get("/api/export/pdf", async (_req,res)=>{
     const ids = k==="erledigt" ? (c.everVehicles||[]) : (c.assignedVehicles||[]);
     if(ids.length){
       const labelStore = c.everVehicleLabels || {};
-      const entries = ids.map(id => formatVehicleDisplayById(id, vmap, labelStore));
+      const entries = ids.map(id => {const since=k==="erledigt"?null:vmap.get(id)?.deployedSince;return formatVehicleDisplayById(id,vmap,labelStore)+(since?" (Im Einsatz seit "+new Date(since).toLocaleString("de-AT",{timeZone:"Europe/Vienna"})+")":"");});
       doc.moveDown(0.1);
       doc.text(`Einheiten: ${entries.join(", ")}`,{width:w});
     }

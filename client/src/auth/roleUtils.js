@@ -120,5 +120,5 @@ export function getAllRoles() {
 
 export function canEditPersonnel(userLike){
   const user=userLike??currentUser();
-  return Array.from(ROLE_MAP?.entries()??[]).some(([id,role])=>hasRole(id,user)&&!role.passiveDisplay&&["view","edit"].includes(role.apps?.einsatzboard)&&(role.apps?.personal??(id==="S1"?"edit":"none"))==="edit");
+  return Array.from(ROLE_MAP?.entries()??[]).some(([id,role])=>hasRole(id,user)&&!role.passiveDisplay&&(role.apps?.personal??(id==="S1"&&["view","edit"].includes(role.apps?.einsatzboard)?"edit":"none"))==="edit");
 }

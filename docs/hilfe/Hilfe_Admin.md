@@ -31,13 +31,13 @@ Datenbanken Core, Config und Geo).
 | Bereich | Abschnitte |
 |---|---|
 | 🔑 Zugang & Benutzer | Master entsperren, Master-Key setzen, Rollen, Rechte pro Rolle, Sitzungseinstellungen, Benutzer |
-| 🚒 Einsatzdaten & Import | Import-Einstellungen, Einsatzparameter, Stammdaten (inkl. Kontakte verwalten), Stabsstellenspezifische Arbeitsansichten, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
+| 🚒 Einsatzdaten & Import | Import-Einstellungen, Einsatzparameter, Stammdaten (inkl. Kontakte verwalten), Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
 | 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
-| 🎨 Darstellung | Farben & Wasserzeichen |
+| 🎨 Darstellung | Farben & Wasserzeichen, Arbeitsansichten |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
 
 ### Hilfe im Adminpanel (Hoverhelp)
@@ -277,7 +277,7 @@ Bedienelemente:
 
 ## Einsatzdaten & Import
 
-Abschnitte: Import-Einstellungen, Einsatzparameter, Arbeitsansichten, Stammdaten, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls.
+Abschnitte: Import-Einstellungen, Einsatzparameter, Stammdaten, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls.
 
 ### Import-Einstellungen
 
@@ -338,37 +338,6 @@ Bedienelemente:
 | Standard-Aufgabenfrist | Frist, die neue Aufgaben ohne eigene Fälligkeit erhalten. 0 = keine Standardfrist. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–10080 Minuten; Im Betrieb: Gilt nur für neu angelegte Aufgaben; bestehende Fälligkeiten bleiben unverändert |
 | Fetcher bei Inaktivität stoppen | Stoppt den Fetcher automatisch, wenn längere Zeit niemand im System arbeitet. Ausgeschaltet läuft der Fetcher dauerhaft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: 60 Minuten beim Einschalten |
 | Inaktivität bis Fetcher-Stopp | Zeit ohne Benutzeraktivität, nach der der Fetcher angehalten wird. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080 Minuten; Abhängig von: „Fetcher bei Inaktivität automatisch stoppen“ eingeschaltet |
-
-### Stabsstellenspezifische Arbeitsansichten
-
-**Zweck:** Konfiguriert die Anordnung vorhandener Module je vorhandener Stabsrolle.
-
-**Funktionsweise:** Die Konfiguration wird in der Config-Datenbank gespeichert. Vorhandene nicht-passive Stabsrollen können Module aus dem Katalog auswählen.
-
-**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
-
-**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs. Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen.
-
-**Auswirkungen:** Die Gesamtansicht und alle Daten bleiben erhalten; die Arbeitsansicht ist rein eine andere Darstellung. Keine Rechteänderung.
-
-**Betriebsabhängigkeiten:** Unabhängig vom Stabsstatus; nach erneutem Laden des Arbeitsplatzes wirksam. Die vorhandenen Betriebssperren bleiben aktiv.
-
-**Empfehlungen:** Nur für die tatsächlich genutzten Stabsrollen aktivieren.
-
-**Fehlerbehebung:** Wenn eine Rolle fehlt, Rollenbestand und Berechtigungen prüfen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
-
-**Sicherheit:** Keine zusätzlichen Schreibrechte; die bestehende Rollenprüfung bleibt verbindlich.
-
-Bedienelemente:
-
-| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
-|---|---|---|
-| Stabsrolle auf- oder zuklappen | Öffnet oder schließt die Konfiguration dieser Stabsrolle. Die Auswahl der Module bleibt erhalten. | – |
-| Auf SKKM-Standard zurücksetzen | Stellt die Standard-Modulauswahl und Reihenfolge der Rolle wieder her. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
-| Arbeitsansicht aktivieren | Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Deaktiviert; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
-| Modul nach oben verschieben | Ändert die Reihenfolge der sichtbaren Arbeitsmodule. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Das Modul steht bereits an erster Stelle oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
-| Modul ausblenden | Entfernt nur das Modul aus der Arbeitsansicht, keine Daten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Hauptmodul oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
-| Modul hinzufügen | Zeigt das vorhandene Modul wieder an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 
 ### Fahrzeugstammdaten
 
@@ -1830,7 +1799,7 @@ Bedienelemente:
 
 ## Darstellung
 
-Abschnitte: Farben & Wasserzeichen.
+Abschnitte: Farben & Wasserzeichen, Arbeitsansichten.
 
 ### UI Theme (Farben & Wasserzeichen)
 
@@ -1867,6 +1836,37 @@ Bedienelemente:
 | Graustufen | Zeigt das Wasserzeichen in Graustufen. | – |
 | Auf Standard setzen | Setzt Farben und Wasserzeichen auf die Standardwerte (Entwurf). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Vorschau | Wendet den Entwurf nur in diesem Browser an, ohne zu speichern. | – |
+
+### Stabsstellenspezifische Arbeitsansichten
+
+**Zweck:** Konfiguriert unter Darstellung → Arbeitsansichten die Anordnung vorhandener Module je vorhandener Stabsrolle.
+
+**Funktionsweise:** Die Konfiguration wird in der Config-Datenbank gespeichert. Vorhandene nicht-passive Stabsrollen können Module aus dem Katalog auswählen.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs. Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen.
+
+**Auswirkungen:** Die Gesamtansicht und alle Daten bleiben erhalten; die Arbeitsansicht ist rein eine andere Darstellung. Keine Rechteänderung.
+
+**Betriebsabhängigkeiten:** Unabhängig vom Stabsstatus; nach erneutem Laden des Arbeitsplatzes wirksam. Die vorhandenen Betriebssperren bleiben aktiv.
+
+**Empfehlungen:** Nur für die tatsächlich genutzten Stabsrollen aktivieren.
+
+**Fehlerbehebung:** Wenn eine Rolle fehlt, Rollenbestand und Berechtigungen prüfen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Keine zusätzlichen Schreibrechte; die bestehende Rollenprüfung bleibt verbindlich.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Stabsrolle auf- oder zuklappen | Öffnet oder schließt die Konfiguration dieser Stabsrolle. Die Auswahl der Module bleibt erhalten. | – |
+| Auf SKKM-Standard zurücksetzen | Stellt die Standard-Modulauswahl und Reihenfolge der Rolle wieder her. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Arbeitsansicht aktivieren | Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Deaktiviert; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul nach oben verschieben | Ändert die Reihenfolge der sichtbaren Arbeitsmodule. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Das Modul steht bereits an erster Stelle oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul ausblenden | Entfernt nur das Modul aus der Arbeitsansicht, keine Daten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Hauptmodul oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul hinzufügen | Zeigt das vorhandene Modul wieder an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 
 ## Sicherung & Wartung
 

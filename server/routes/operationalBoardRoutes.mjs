@@ -1,5 +1,5 @@
 import express from "express";
-import {hasBoardEditPermission} from "../utils/boardPermissions.mjs";
+import {hasBoardEditPermission,hasPersonnelViewPermission} from "../utils/boardPermissions.mjs";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {createOperationalBoardCommands} from "../services/operationalBoardCommands.mjs";
 import {createOperationalResourceCommands} from "../services/operationalResourceCommands.mjs";
@@ -64,7 +64,7 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   router.post("/lagekarte/links",...write(requireBoardEdit,cardCommand(c=>links.link({...c,id:c.payload.incidentId})),true));
   router.patch("/lagekarte/links/:lid",...write(requireBoardEdit,cardCommand((c,req)=>links.updateGeometry({...c,lid:req.params.lid}))));
   router.delete("/lagekarte/links/:lid",...write(requireBoardEdit,cardCommand((c,req)=>links.unlink({...c,lid:req.params.lid}))));
-  router.get("/vehicles",...read(async r=>(await r.resourceView()).vehicles));
+  router.get("/vehicles",...read(async(r,_state,req)=>(await r.resourceView({includeDeployment:await hasPersonnelViewPermission(req.user)})).vehicles));
   router.get("/gps",...read(async r=>(await r.resources.list()).filter(v=>v.position_channel==="gps"&&v.latitude!=null&&v.longitude!=null)
     .map(v=>({realname:`${v.unit_label} ${v.organization_label}`,lat:v.latitude,lng:v.longitude}))));
   router.get("/groups/availability",...read(async r=>({availability:(await r.resourceView()).availability})));
@@ -75,7 +75,7 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   router.post("/cards/:id/assign",...write(requireFreeUnitsEdit,(c,req)=>board.assign({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true}),true));
   router.post("/cards/:id/assign-fire-brigade",...write(requireFreeUnitsEdit,(c,req)=>board.assign({...c,id:req.params.id,group:true,personnelOnly:req.s1ResourceOnly===true}),true));
   router.post("/cards/:id/unassign",...write(requireFreeUnitsEdit,(c,req)=>board.unassign({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true}),true));
-  router.patch("/cards/:id/personnel",...write(requireFreeUnitsEdit,(c,req)=>board.edit({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true,
+  router.patch("/cards/:id/personnel",...write(requireBoardEdit,(c,req)=>board.edit({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true,
     payload:{manualPersonnel:c.payload.manualPersonnel??null}}),true));
   router.patch("/cards/:id",...write(requireBoardEdit,cardCommand((c,req)=>board.edit({...c,id:req.params.id})),true));
   router.delete("/cards/erledigt",...write(requireBoardEdit,c=>board.archiveCompleted(c)));

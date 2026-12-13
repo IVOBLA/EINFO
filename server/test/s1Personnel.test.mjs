@@ -13,6 +13,7 @@ test("S1-Personalrecht ist kein taktisches Recht und explizit beschränkbar",asy
  assert.equal(await check(role),true);
  assert.equal(await check({...role,apps:{einsatzboard:"view",personal:"view"}}),false);
  assert.equal(await check({...role,apps:{einsatzboard:"none"}}),false);
+ assert.equal(await check({...role,apps:{einsatzboard:"none",personal:"edit"}}),true);
  assert.equal(await check({...role,passiveDisplay:true}),false);
  assert.equal(await hasPersonnelEditPermission({role:"S2"},async()=>[role]),false);
  assert.equal(await hasBoardEditPermission({role:"S1"},async()=>[role]),false);
@@ -89,4 +90,38 @@ test("Personal-DnD prüft Ziele und Quellen unabhängig vom Rollenkürzel",()=>{
  assert.equal(check("veh:U","card:I"),false);
  assert.equal(check("card:I","card:R"),false);
  assert.equal(check("veh:U","col:neu"),false);
+});
+
+import {deploymentDuration} from "../utils/deploymentDuration.mjs";
+import {longestDeployment,formatDeployment} from "../../client/src/utils/personnelOverview.js";
+test("Einsatzdauer: durchgehende Zuweisung, Unterbrechung, Reserve, Abschluss und Zeitfenster",()=>{
+ const now="2026-12-13T12:00:00Z";
+ const row=(id,from,to,extra={})=>({unit_id:"U",incident_id:id,assigned_at:from,released_at:to,card_kind:"incident",column_id:"in-bearbeitung",...extra});
+ const a=row("A","2026-12-13T10:00:00Z","2026-12-13T11:00:00Z");
+ const b=row("B","2026-12-13T11:00:01Z",null,{direct_from:"A"});
+ const duration=rows=>deploymentDuration(rows,now).get("U");
+ assert.equal(duration([a,b]).deployedSince,a.assigned_at.replace("Z",".000Z"));
+ assert.equal(duration([{...a,column_id:"erledigt",archived_at:"2026-12-13T11:10:00Z"},b]).deployedSince,"2026-12-13T10:00:00.000Z");
+ const event=(time,available,until=null)=>({recorded_at:"2026-12-13T"+time+"Z",snapshot:{available,unavailable_until:until}});
+ assert.equal(duration([a,{...b,availability_events:[event("10:30:00",false),event("10:45:00",true)]}]).deployedSince,"2026-12-13T10:45:00.000Z");
+ assert.equal(duration([a,{...b,availability_events:[event("10:30:00",false,"2026-12-13T11:15:00Z")]}]).deployedSince,"2026-12-13T11:15:00.000Z");
+ assert.equal(duration([a,{...b,availability_events:[event("10:30:00",false)]}]),undefined);
+ assert.equal(duration([a,{...b,availability_events:[event("09:00:00",false),event("09:30:00",true)]}]).deployedSince,"2026-12-13T10:00:00.000Z");
+ assert.equal(duration([a,{...b,direct_from:null}]).deployedSince,"2026-12-13T11:00:01.000Z");
+ assert.equal(duration([a,{...b,assigned_at:"2026-12-13T11:30:00Z"}]).deployedSince,"2026-12-13T11:30:00.000Z");
+ assert.equal(duration([{...a,card_kind:"area",title:"Bereitstellungsraum"},b]).deployedSince,"2026-12-13T11:00:01.000Z");
+ assert.equal(duration([a,{...b,card_kind:"area",title:"Reserve"}]),undefined);
+ assert.equal(duration([{...b,column_id:"erledigt"}]),undefined);
+ assert.equal(duration([{...b,assigned_at:"2026-12-01T10:00:00Z"}]).deployedSinceTruncated,true);
+ assert.equal(longestDeployment([{deployedSince:"2026-12-13T08:00:00Z"},{deployedSince:"2026-12-13T10:00:00Z"}]),"2026-12-13T08:00:00Z");
+ assert.equal(formatDeployment("2026-12-12T08:45:00Z",Date.parse(now)),"1 T 03:15");
+});
+
+test("Einsatzdauer berücksichtigt eine vor dem Siebentagesfenster begonnene Sperre",()=>{
+ const now="2026-12-13T12:00:00Z";
+ const row={unit_id:"U",incident_id:"A",assigned_at:"2026-12-01T00:00:00Z",released_at:null,card_kind:"incident",column_id:"in-bearbeitung"};
+ const blocked={recorded_at:"2026-12-05T10:00:00Z",snapshot:{available:false}};
+ const resumed={recorded_at:"2026-12-13T11:00:00Z",snapshot:{available:true}};
+ assert.deepEqual(deploymentDuration([{...row,availability_events:[blocked,resumed]}],now).get("U"),{deployedSince:"2026-12-13T11:00:00.000Z",deployedSinceTruncated:false});
+ assert.deepEqual(deploymentDuration([{...row,availability_events:[{...blocked,snapshot:{available:false,unavailable_until:"2026-12-13T10:00:00Z"}}]}],now).get("U"),{deployedSince:"2026-12-13T10:00:00.000Z",deployedSinceTruncated:false});
 });

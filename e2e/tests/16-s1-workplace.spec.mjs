@@ -17,7 +17,7 @@ async function login(browser,key,viewport={width:1920,height:1080}){
 }
 async function configure(admin,enabled){
   await admin.page.goto("/user-admin");
-  await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+  await admin.page.getByRole("button",{name:"Darstellung"}).click();
   await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
   const checkbox=admin.page.getByRole("group",{name:"S1 – Personal",exact:true}).getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});
   await expect(checkbox).toBeEnabled();
@@ -60,13 +60,14 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
       await expect(cardForm).toBeHidden();
     }
     await s1.page.goto("/");
-    await s1.page.getByRole("link",{name:"S1 – Personal",exact:true}).click();
+    await expect(s1.page.getByRole("navigation",{name:"Arbeitsansicht"})).toHaveCount(0);
+    await expect(s1.page).toHaveURL(/#\/arbeitsplatz\/S1$/);
     const forces=s1.page.getByRole("region",{name:"Kräfteverwaltung"});
     const tasks=s1.page.getByRole("region",{name:"S1-Aufgaben"});
     await expect(forces).toBeVisible();
     await expect(tasks).toBeVisible();
     const messages=s1.page.getByRole("region",{name:"Meldungen an S1"});
-    const details=s1.page.getByRole("region",{name:"Kräfte nach Abschnitt / Kachel"});
+    const details=s1.page.getByRole("region",{name:"Kräfte nach Zuordnung"});
     await expect(messages).toBeVisible();
     const mode=s1.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
     await expect(details.getByText(incident,{exact:true})).toHaveCount(0);
@@ -76,9 +77,9 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(details.getByText(incident,{exact:true})).toHaveCount(0);
     await forces.getByRole("button",{name:"+ Einheit",exact:true}).click();
     const form=s1.page.locator("form",{hasText:"Einheit anlegen"});
-    await form.getByRole("textbox").nth(0).fill(brigade);
-    await form.getByRole("textbox").nth(1).fill(unit);
-    await form.getByRole("spinbutton").fill("4");
+    await form.getByLabel("Feuerwehr",{exact:true}).fill(brigade);
+    await form.getByLabel("Fahrzeug (optional)",{exact:true}).fill(unit);
+    await form.getByLabel("Mannschaft",{exact:true}).fill("4");
     await form.getByRole("button",{name:"Anlegen",exact:true}).click();
     await forces.getByRole("searchbox",{name:"Kräfte suchen"}).fill(unit);
     const row=forces.getByRole("row").filter({hasText:unit});
@@ -99,7 +100,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const reserve=Object.values(board.columns).flatMap(c=>c.items).find(c=>c.content===area);
     expect(reserve.assignedVehicles).toHaveLength(1);
     // Drop outside genuine reserve targets: must not choose the nearest area.
-    await drag(s1.page,row.getByText(unit,{exact:true}),s1.page.getByRole("link",{name:"Gesamtansicht"}));
+    await drag(s1.page,row.getByText(unit,{exact:true}),s1.page.getByRole("button",{name:"Zur Einsatzübersicht"}));
     await expect(row.getByRole("button",{name:area,exact:true})).toBeVisible();
     const afterOutside=await (await s1.api.get("/api/board")).json();
     expect(Object.values(afterOutside.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles).toEqual(reserve.assignedVehicles);
@@ -215,15 +216,19 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await s1.page.setViewportSize({width:390,height:844});
     await expect(forces).toBeHidden();
     await s1.page.setViewportSize({width:1920,height:1080});
-    await s1.page.getByRole("link",{name:"Gesamtansicht"}).click();
+    await s1.page.getByRole("button",{name:"Zur Einsatzübersicht"}).click();
     await expect(forces).toBeHidden();
+    await s1.page.reload();
+    await expect(s1.page).toHaveURL(/#\/gesamt$/);
+    await s1.page.getByRole("link",{name:"Zum Arbeitsplatz S1 – Personal"}).click();
+    await expect(forces).toBeVisible();
     await viewer.page.goto("/#/arbeitsplatz/S1");
     await expect(viewer.page.getByRole("region",{name:"Kräfteverwaltung"})).toHaveCount(0);
     expect((await (await viewer.api.get("/api/workplaces")).json()).workplaces).toEqual([]);
     await configure(admin,false);
     await s1.page.goto("/#/arbeitsplatz/S1");
     await s1.page.reload();
-    await expect(s1.page.getByRole("link",{name:"S1 – Personal",exact:true})).toHaveCount(0);
+    await expect(s1.page.getByRole("link",{name:"Zum Arbeitsplatz S1 – Personal",exact:true})).toHaveCount(0);
     await expect(forces).toHaveCount(0);
   }finally{
     await configure(admin,false).catch(()=>{});
@@ -259,6 +264,8 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
     await lt.page.getByRole("button",{name:"Einsatz beenden",exact:true}).click();
     expect((await ended).ok()).toBe(true);
     await expect(s1.page.getByText("Stab inaktiv",{exact:true})).toBeVisible({timeout:20_000});
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
     admin.page.once("dialog",dialog=>dialog.accept());
     await admin.page.getByRole("button",{name:"Demomodus aktivieren",exact:true}).click();
     await expect(s1.page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
