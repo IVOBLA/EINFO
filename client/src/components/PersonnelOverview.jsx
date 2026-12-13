@@ -1,9 +1,9 @@
-import React,{useMemo,useState} from "react";
+import React,{useMemo,useState,useEffect} from "react";
 import {useDroppable} from "@dnd-kit/core";
 import {DraggableVehicle} from "./DraggableVehicle.jsx";
 import AssignedVehicleChip from "./AssignedVehicleChip.jsx";
 import {personnelArea} from "../../../server/utils/personnelAreas.mjs";
-import {PERSONNEL_LABELS} from "../utils/personnelOverview.js";
+import {PERSONNEL_LABELS,longestDeployment,formatDeployment} from "../utils/personnelOverview.js";
 
 function AreaTarget({card,disabled,onShowInfo}){
   const {setNodeRef,isOver}=useDroppable({id:"card:"+card.id,disabled,data:{type:"card",cardId:card.id}});
@@ -31,6 +31,8 @@ export function PersonnelSummary({overview}){
   </>;
 }
 export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,onAssign,BrigadeHandle}){
+  const [now,setNow]=useState(Date.now);
+  useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
   const [opened,setOpened]=useState(new Set());
   const {rows,cards,sums}=overview;
@@ -49,7 +51,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
       if(!groups.has(key))groups.set(key,[]);
       groups.get(key).push(row);
     }
-    return [...groups].sort(([a],[b])=>a.localeCompare(b,"de-AT"));
+    return [...groups].sort(([a,ar],[b,br])=>grouping==="duration"?(longestDeployment(ar)??"~").localeCompare(longestDeployment(br)??"~"):a.localeCompare(b,"de-AT"));
   },[rows,query,effectiveStatus,grouping,brigade]);
   const allBrigadeRows=useMemo(()=>{
     const map=new Map();
@@ -72,7 +74,7 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
       <select aria-label="Feuerwehr filtern" value={brigade} onChange={e=>setBrigade(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Feuerwehren</option>{brigades.map(b=><option key={b}>{b}</option>)}</select>
       <select aria-label="Verfügbarkeit filtern" value={effectiveStatus} onChange={e=>setStatus(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Zuordnungen</option>{displayedStates.map(id=><option key={id} value={id}>{PERSONNEL_LABELS[id]}</option>)}</select>
       <select aria-label="Kräfte gruppieren" value={grouping} onChange={e=>{setGrouping(e.target.value);setOpened(new Set());}} className="border rounded px-2 py-1">
-        <option value="brigade">Nach Feuerwehr</option><option value="section">Nach Einsatzabschnitt</option><option value="area">Nach Einsatzstelle / freiem Bereich</option>
+        <option value="brigade">Nach Feuerwehr</option><option value="duration">Nach Einsatzdauer</option><option value="section">Nach Einsatzabschnitt</option><option value="area">Nach Einsatzstelle / freiem Bereich</option>
       </select>
       {canManage&&<button type="button" className="btn-primary" onClick={onAdd}>+ Einheit</button>}
       <button type="button" className="header-btn" onClick={onPrint}>Einsatzübersicht PDF</button>
@@ -83,12 +85,12 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
     </div>
     <div className="flex-1 overflow-auto min-h-0">
       <table className="w-full text-sm text-left">
-        <thead className="sticky top-0 bg-slate-100 z-10"><tr>{["Feuerwehr","Einheit","Mannschaft","Zuordnung","Status","Verfügbar ab","Aktion"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead>
+        <thead className="sticky top-0 bg-slate-100 z-10"><tr>{["Feuerwehr","Einheit","Mannschaft","Zuordnung","Status","Verfügbar ab","Im Einsatz seit","Aktion"].map(x=><th key={x} className="p-2">{x}</th>)}</tr></thead>
         <tbody>
           {groups.map(([name,list])=><React.Fragment key={name}>
-            <tr className="bg-slate-100"><th colSpan={7} className="p-1">
-              <button type="button" aria-expanded={(opened.has(name)||!!query)} onClick={()=>setOpened(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{(opened.has(name)||!!query)?"▾":"▸"} {name} ({list.length})</button> · {list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)} Mann{list.some(r=>!Number.isFinite(r.vehicle.mannschaft))?" · Stärke unvollständig":""} · {Object.entries(list.reduce((acc,r)=>({...acc,[r.state]:(acc[r.state]??0)+1}),{})).map(([key,count])=>count+" "+PERSONNEL_LABELS[key]).join(" · ")}
-              {grouping==="brigade"&&<span className="ml-3 inline-flex gap-2 items-center">
+            <tr className="bg-slate-100"><th colSpan={8} className="p-1">
+              <button type="button" aria-expanded={(opened.has(name)||!!query)} onClick={()=>setOpened(old=>{const next=new Set(old);next.has(name)?next.delete(name):next.add(name);return next;})}>{(opened.has(name)||!!query)?"▾":"▸"} {name} ({list.length})</button> · {formatDeployment(longestDeployment(list),now)} · {list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)} Mann{list.some(r=>!Number.isFinite(r.vehicle.mannschaft))?" · Stärke unvollständig":""} · {Object.entries(list.reduce((acc,r)=>({...acc,[r.state]:(acc[r.state]??0)+1}),{})).map(([key,count])=>count+" "+PERSONNEL_LABELS[key]).join(" · ")}
+              {["brigade","duration"].includes(grouping)&&<span className="ml-3 inline-flex gap-2 items-center">
                 {assignmentSelect(allBrigadeRows.get(name)??[],name)}
                 <BrigadeHandle name={name} disabled={!canManage||!allBrigadeRows.get(name)?.every(r=>r.available&&(!r.card||personnelArea(r.card)))}/>
                 <label className="font-normal text-xs"><input type="checkbox" checked={list[0].groupAvailable} disabled={!canManage}
@@ -106,11 +108,12 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
                 <td className="p-1">{card?<button type="button" className="text-blue-700 underline" onClick={()=>onShowInfo(card)}>{card.content}</button>:"–"}</td>
                 <td className="p-1">{PERSONNEL_LABELS[state]}{card&&!available?" · nicht verfügbar":""}</td>
                 <td className="p-1">{!available&&v.unavailableUntil?new Date(v.unavailableUntil).toLocaleString("de-AT",{timeZone:"Europe/Vienna"}):"–"}</td>
+                <td className="p-1">{row.deployedSince?new Date(row.deployedSince).toLocaleTimeString("de-AT",{timeZone:"Europe/Vienna",hour:"2-digit",minute:"2-digit"})+" · "+formatDeployment(row.deployedSince,now):"–"}{v.deployedSinceTruncated?" (mind.)":""}</td>
                 <td className="p-1">{assignmentSelect([row])}{!card&&<label className="whitespace-nowrap"><input type="checkbox" checked={available} disabled={!canManage||!groupAvailable} onChange={e=>onAvailability(v,e.target.checked)}/> verfügbar</label>}</td>
               </tr>;
             })}
           </React.Fragment>)}
-          {!groups.length&&<tr><td colSpan={7} className="p-3 text-gray-500">Keine Einheiten gefunden.</td></tr>}
+          {!groups.length&&<tr><td colSpan={8} className="p-3 text-gray-500">Keine Einheiten gefunden.</td></tr>}
         </tbody>
       </table>
     </div>

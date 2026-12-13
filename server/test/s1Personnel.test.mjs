@@ -91,3 +91,22 @@ test("Personal-DnD prüft Ziele und Quellen unabhängig vom Rollenkürzel",()=>{
  assert.equal(check("card:I","card:R"),false);
  assert.equal(check("veh:U","col:neu"),false);
 });
+
+import {deploymentDuration} from "../utils/deploymentDuration.mjs";
+import {longestDeployment,formatDeployment} from "../../client/src/utils/personnelOverview.js";
+test("Einsatzdauer: durchgehende Zuweisung, Unterbrechung, Reserve, Abschluss und Zeitfenster",()=>{
+ const now="2026-12-13T12:00:00Z";
+ const row=(id,from,to,extra={})=>({unit_id:"U",incident_id:id,assigned_at:from,released_at:to,card_kind:"incident",column_id:"in-bearbeitung",...extra});
+ const a=row("A","2026-12-13T10:00:00Z","2026-12-13T11:00:00Z");
+ const b=row("B","2026-12-13T11:00:01Z",null,{direct_from:"A"});
+ const duration=rows=>deploymentDuration(rows,now).get("U");
+ assert.equal(duration([a,b]).deployedSince,a.assigned_at.replace("Z",".000Z"));
+ assert.equal(duration([a,{...b,direct_from:null}]).deployedSince,"2026-12-13T11:00:01.000Z");
+ assert.equal(duration([a,{...b,assigned_at:"2026-12-13T11:30:00Z"}]).deployedSince,"2026-12-13T11:30:00.000Z");
+ assert.equal(duration([{...a,card_kind:"area",title:"Bereitstellungsraum"},b]).deployedSince,"2026-12-13T11:00:01.000Z");
+ assert.equal(duration([a,{...b,card_kind:"area",title:"Reserve"}]),undefined);
+ assert.equal(duration([{...b,column_id:"erledigt"}]),undefined);
+ assert.equal(duration([{...b,assigned_at:"2026-12-01T10:00:00Z"}]).deployedSinceTruncated,true);
+ assert.equal(longestDeployment([{deployedSince:"2026-12-13T08:00:00Z"},{deployedSince:"2026-12-13T10:00:00Z"}]),"2026-12-13T08:00:00Z");
+ assert.equal(formatDeployment("2026-12-12T08:45:00Z",Date.parse(now)),"1 T 03:15");
+});

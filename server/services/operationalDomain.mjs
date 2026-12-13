@@ -61,7 +61,7 @@ function scopedRead(services,state,ensureOpen,client){
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
     resources,
-    resourceView:async({at=new Date()}={})=>projectOperationalResources(await resources.list({at}),await resources.groups({at})),
+    resourceView:async({at=new Date(),includeDeployment=false}={})=>projectOperationalResources(await resources.list({at,includeDeployment}),await resources.groups({at})),
     tasks,
     taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
     protocol,

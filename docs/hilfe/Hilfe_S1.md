@@ -29,3 +29,5 @@ Panels können ausgeblendet, wieder eingeblendet, maximiert und in der Höhe ver
 ## Bestandslücken
 
 Kein eigener Stabsdienstplan, keine Ablöse-, Anforderungs- oder Unterbringungsverwaltung, keine neue Personendatenverwaltung. Vorhandene Aufgaben und Meldungen dienen der Kommunikation. Die SKKM-Aufgaben bleiben auch bei fehlender Softwarefunktion bestehen (S. 41).
+
+Die Einsatzdauer wird in Echtzeit angezeigt (keine eigene Übungsuhr). Die längste Einsatzdauer je Feuerwehr unterstützt die Ablöseplanung. Die historische Zuordnung wird anhand der aktuellen Kachelbezeichnung ausgewertet. Das Zeitfenster reicht sieben Tage zurück.

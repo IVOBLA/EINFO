@@ -64,7 +64,7 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   router.post("/lagekarte/links",...write(requireBoardEdit,cardCommand(c=>links.link({...c,id:c.payload.incidentId})),true));
   router.patch("/lagekarte/links/:lid",...write(requireBoardEdit,cardCommand((c,req)=>links.updateGeometry({...c,lid:req.params.lid}))));
   router.delete("/lagekarte/links/:lid",...write(requireBoardEdit,cardCommand((c,req)=>links.unlink({...c,lid:req.params.lid}))));
-  router.get("/vehicles",...read(async r=>(await r.resourceView()).vehicles));
+  router.get("/vehicles",...read(async r=>(await r.resourceView({includeDeployment:true})).vehicles));
   router.get("/gps",...read(async r=>(await r.resources.list()).filter(v=>v.position_channel==="gps"&&v.latitude!=null&&v.longitude!=null)
     .map(v=>({realname:`${v.unit_label} ${v.organization_label}`,lat:v.latitude,lng:v.longitude}))));
   router.get("/groups/availability",...read(async r=>({availability:(await r.resourceView()).availability})));

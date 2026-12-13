@@ -3,6 +3,7 @@ export function projectOperationalVehicle(row){
   const available=row.effective_available??true;
   const untils=[row.unit_available===false?iso(row.unavailable_until):null,row.group_available===false?iso(row.group_unavailable_until):null].filter(Boolean).sort();
   return {id:row.unit_id,label:row.unit_label,ort:row.organization_label,mannschaft:row.crew??null,
+    deployedSince:row.deployedSince??null,deployedSinceTruncated:row.deployedSinceTruncated??false,
     available,groupAvailable:row.group_available??true,unavailableUntil:available?null:untils.at(-1)??null,
     ...(row.clone_of?{cloneOf:row.clone_of,isClone:true,clone:"clone"}:{}),
     ...(row.latitude!=null&&row.longitude!=null?{latitude:row.latitude,longitude:row.longitude,source:row.position_channel==="gps"?"gps":row.position_source}:{}),

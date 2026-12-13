@@ -1,3 +1,4 @@
+import {deploymentDuration} from "../utils/deploymentDuration.mjs";
 import {operationalActorId} from "../utils/operationalActorId.mjs";
 // AP4 domain boundary; the API and workers must use this boundary together
 // at cutover. No JSON mirrors and no new Core runtime grants in this step.
@@ -175,9 +176,9 @@ export function createOperationalResourceState({scenarios,transaction}){
       return {updated:rows.length};
     });
   }
-  async function list({scenarioId,at=new Date()}){
+  async function list({scenarioId,at=new Date(),includeDeployment=false}){
     text(scenarioId,"Ereignis-ID");const time=timestamp(at);
-    return transaction(async client=>(await client.query(`SELECT ${columns(unitColumns,"u")},
+    return transaction(async client=>{const units=(await client.query(`SELECT ${columns(unitColumns,"u")},
       (u.available OR u.unavailable_until <= $2) IS TRUE AS unit_available,
       (COALESCE(g.available,true) OR g.unavailable_until <= $2) IS TRUE AS group_available,
       COALESCE(g.alerted,false) AS group_alerted,
@@ -193,7 +194,26 @@ export function createOperationalResourceState({scenarios,transaction}){
       LEFT JOIN LATERAL (SELECT latitude,longitude,source FROM public.vehicle_positions p
         WHERE p.scenario_id=u.scenario_id AND p.unit_id=u.unit_id AND p.channel='override' AND recorded_at <= $2
         ORDER BY recorded_at DESC LIMIT 1) ov ON true
-      WHERE u.scenario_id=$1 AND u.retired_at IS NULL ORDER BY u.organization_label,u.unit_label,u.unit_id`,[scenarioId,time])).rows.map(row=>({...row,effective_available:row.unit_available&&row.group_available})));
+      WHERE u.scenario_id=$1 AND u.retired_at IS NULL ORDER BY u.organization_label,u.unit_label,u.unit_id`,[scenarioId,time])).rows.map(row=>({...row,effective_available:row.unit_available&&row.group_available}));
+      if(!includeDeployment)return units;
+      const history=(await client.query(`WITH events AS (
+        SELECT entity_id,recorded_at,action,snapshot FROM public.operational_audit
+        WHERE scenario_id=$1 AND entity_type='unit' AND action IN ('transfer','availability','group-availability')
+          AND recorded_at>=clock_timestamp()-interval '7 days'
+      )
+      SELECT a.unit_id,a.incident_id,a.assigned_at,a.released_at,
+        i.title,i.card_kind,i.column_id,i.archived_at,clock_timestamp() AS db_now,
+        (SELECT e.snapshot->>'from' FROM events e WHERE e.entity_id=a.unit_id AND e.action='transfer'
+          AND e.snapshot->>'to'=a.incident_id::text AND e.recorded_at>=a.assigned_at
+          AND e.recorded_at<=a.assigned_at+interval '60 seconds'
+          ORDER BY e.recorded_at LIMIT 1) AS direct_from,
+        (SELECT max(e.recorded_at) FROM events e WHERE e.entity_id=a.unit_id
+          AND e.action IN ('availability','group-availability') AND e.snapshot->>'available'='false') AS unavailable_at
+        FROM public.unit_assignments a JOIN public.incidents i ON i.scenario_id=a.scenario_id AND i.id=a.incident_id
+        WHERE a.scenario_id=$1 AND (a.released_at IS NULL OR a.released_at>=clock_timestamp()-interval '7 days')`,[scenarioId])).rows;
+      const durations=deploymentDuration(history,history[0]?.db_now??time);
+      return units.map(unit=>({...unit,...(unit.effective_available?durations.get(unit.unit_id):null)}));
+    });
   }
   async function groups({scenarioId,at=new Date()}){
     text(scenarioId,"Ereignis-ID");const time=timestamp(at);
