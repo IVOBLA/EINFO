@@ -212,7 +212,7 @@ export function createOperationalResourceState({scenarios,transaction}){
         FROM public.unit_assignments a JOIN public.incidents i ON i.scenario_id=a.scenario_id AND i.id=a.incident_id
         WHERE a.scenario_id=$1 AND (a.released_at IS NULL OR a.released_at>=clock_timestamp()-interval '7 days')`,[scenarioId])).rows;
       const durations=deploymentDuration(history,history[0]?.db_now??time);
-      return units.map(unit=>({...unit,...(unit.effective_available?durations.get(unit.unit_id):null)}));
+      return units.map(unit=>({...unit,deployedSince:null,deployedSinceTruncated:false,...(unit.effective_available?durations.get(unit.unit_id):null)}));
     });
   }
   async function groups({scenarioId,at=new Date()}){
