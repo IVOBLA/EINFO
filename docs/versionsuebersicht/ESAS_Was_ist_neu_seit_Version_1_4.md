@@ -444,3 +444,5 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 - 13.12.2026 – S1: Nach einem Speicherfehler kann die aktuelle Mannschaftsstärke geladen werden, ohne den eingegebenen Entwurf zu verwerfen.
 
 - 13.12.2026 – Arbeitsansichten: Kompaktes Zahnrad im Kopfbereich neben Lagekarte; Layout speichern nur bei geöffneter Konfiguration.
+
+- 13.12.2026 – S3: Im ETB-Panel offene Vorschläge mit aufklappbaren Details, Übernehmen und Verwerfen statt Kurzansicht vorhandener Einträge; bisherige Dialogschaltflächen bleiben erhalten.
