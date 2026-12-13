@@ -223,11 +223,12 @@ function EntryAttachments({row,scenarioId,canEdit,busy,onUpload}){
   </div>;
 }
 
-export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null}){
+export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null,embedded=false,onOpen}){
   const {state:demoState}=useDemoMode();
   const dialogRef=useRef(null);
   useEffect(()=>{
     const dialog=dialogRef.current;
+    if(!dialog)return;
     if(!dialog.open) dialog.showModal();
     return ()=>{if(dialog.open)dialog.close();};
   },[]);
@@ -343,6 +344,13 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     }catch(e){setError(e.message);}finally{setBusy(false);}
   };
   const close=()=>{if(!busy){dialogRef.current?.close();onClose?.();}};
+  if(embedded)return <div className="p-2 space-y-2">
+    <button className="header-btn" onClick={onOpen}>ETB öffnen</button>
+    {data?.canEdit&&<button className="header-btn" onClick={onOpen}>Eintrag anlegen</button>}
+    {error&&<p role="alert">{error}</p>}
+    {data?.entries?.slice(-5).reverse().map(row=><div key={row.id} className="border-b text-sm">{formatDateTime(row.event_time)} · {row.information}</div>)}
+    {data?.entries?.length===0&&<p>Keine ETB-Einträge vorhanden.</p>}
+  </div>;
   return <dialog ref={dialogRef} aria-labelledby="etb-dialog-title" aria-modal="true" onCancel={e=>{e.preventDefault();close();}}
     className="fixed inset-0 m-auto w-[98vw] h-[96dvh] max-w-none max-h-none open:flex flex-col overflow-y-auto rounded-xl bg-white text-gray-900 p-2 sm:p-3 shadow-2xl backdrop:bg-black/40 space-y-2 text-sm">
     <div className="flex shrink-0 items-center justify-between gap-2 pb-1">

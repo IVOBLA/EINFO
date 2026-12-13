@@ -2429,6 +2429,11 @@ if (route.startsWith("/protokoll")) {
 }
 
 
+  const tacticalTargets=personnel?.cards.filter(({card})=>!personnelArea(card)&&card.cardKind!=="area")??[];
+  const tacticalSelect=(rows,name)=>canEdit&&rows.length>0&&<select aria-label={"Zuweisen an "+name} value="" className="max-w-full border rounded text-xs" onChange={e=>{if(e.target.value)selectPersonnelTarget(rows,e.target.value,name);}}>
+    <option value="">Zuweisen an …</option>
+    {tacticalTargets.map(({card})=><option key={card.id} value={card.id}>{card.content}</option>)}
+  </select>;
   const boardContent = (
         <main className={`einsatz-main ${workplace?"":"watermark-layer"} grid grid-cols-1 md:[grid-template-columns:minmax(180px,220px)_repeat(3,minmax(0,1fr))] gap-2 min-h-0 flex-1 overflow-hidden pr-[var(--fab-safe-margin)]`}>
 
@@ -2465,6 +2470,7 @@ if (route.startsWith("/protokoll")) {
                   : true;
                 const isAlerted = groupAlerted.get(ort) === true;
                 const hasAssigned = assignedGroups.has(ort);
+                const brigadeRows=personnel?.rows.filter(r=>r.vehicle.ort===ort)??[];
                 const groupVisual = getGroupVisualClasses({
                   available: groupAvailable,
                   alerted: isAlerted,
@@ -2486,9 +2492,10 @@ if (route.startsWith("/protokoll")) {
                         <span
                           className={`text-xs font-semibold ${groupVisual.label}`}
                         >
-                          {ort}
+                          {ort}{workplace?.id==="S3"&&" · "+brigadeRows.length+" Einh. · "+brigadeRows.reduce((n,r)=>n+(r.vehicle.mannschaft??0),0)+" Mann"}
                         </span>
                       </button>
+                      {workplace?.id==="S3"&&tacticalSelect(brigadeRows,ort)}
                       <div className="flex items-center gap-2">
                         <label
                           className="flex items-center gap-1 text-[11px] text-gray-600"
@@ -2838,7 +2845,7 @@ if (route.startsWith("/protokoll")) {
         {workplace ? <WorkplaceLayout key={workplace.id} modules={workplace.modules} requiredModule={workplace.id==="S1"?"forces":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
-          etb:{...MODULE_CATALOG.etb,node:<button className="header-btn" onClick={()=>setWorkplaceEtb(true)}>ETB öffnen</button>},
+          etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded onOpen={()=>setWorkplaceEtb(true)}/>},
 
           forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} canManage={canManageWorkplacePersonnel}
             onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
