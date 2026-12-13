@@ -28,6 +28,9 @@ export default function AssignedVehicleChip({
     disabled: readonly,
   });
 
+  // A locked drag handle must not disable its independent remove action.
+  const dragAttributes = readonly && allowUnassign ? {} : attributes;
+
   const style = {
     width: pillWidthPx,
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
@@ -37,7 +40,7 @@ export default function AssignedVehicleChip({
     <div
       ref={setNodeRef}
       style={style}
-      {...attributes}
+      {...dragAttributes}
       {...listeners}
       className={`relative self-start border-2 rounded-2xl bg-white px-2 pr-9 py-1 shadow-sm
                   select-none ${readonly ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"}
@@ -47,7 +50,7 @@ export default function AssignedVehicleChip({
         ? "Einheit kann derzeit nicht verschoben werden"
         : onClone ? "Ziehen: auf andere Karte verschieben · Doppelklick: klonen" : "Ziehen: auf andere Karte verschieben"}
       onDoubleClick={() => { if (!readonly) onClone?.(vehicle.id, cardId); }}
-      aria-disabled={readonly}
+      aria-disabled={readonly && !allowUnassign}
     >
       {/* Proximity-Pulse (dezent) */}
       {near && (

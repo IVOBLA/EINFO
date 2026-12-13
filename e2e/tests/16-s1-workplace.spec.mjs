@@ -109,7 +109,9 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await groupAvailable.uncheck();
     await expect(row).toContainText("nicht verfügbar");
     await expect.poll(async()=> (await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit)?.groupAvailable).toBe(false);
-    await row.getByRole("button",{name:"Einheit entfernen",exact:true}).click();
+    const release=row.getByRole("button",{name:"Einheit entfernen",exact:true});
+    await expect(release).toBeEnabled();
+    await release.click();
     await expect(row).toContainText("Nicht verfügbar");
     await expect.poll(async()=>{
       const current=await (await s1.api.get("/api/board")).json();
