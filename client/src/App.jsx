@@ -2902,7 +2902,7 @@ if (route.startsWith("/protokoll")) {
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
           forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} durationThresholds={workspaceState?.durationThresholds} canManage={canManageWorkplacePersonnel} onCrewChange={workplace.id==="S1"&&canEditPersonnel({role:"S1"})?handleBrigadeCrew:undefined} onCrewRefresh={refreshBrigadeCrew} assignedBrigades={assignedBrigades} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}
-            onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
+            onAdd={openVehicleModal} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
             onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
             onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},
           sections:{...MODULE_CATALOG.sections,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,null,<ul className="space-y-2 p-2">

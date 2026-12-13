@@ -75,6 +75,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const forces=s1.page.getByRole("region",{name:"Kräfteverwaltung"});
     const tasks=s1.page.getByRole("region",{name:"S1-Aufgaben"});
     await expect(forces).toBeVisible();
+    await expect(forces.getByRole("button",{name:"Einsatzübersicht PDF",exact:true})).toHaveCount(0);
     await expect(tasks).toBeVisible();
     const messages=s1.page.getByRole("region",{name:"Meldungen an S1"});
     const details=s1.page.getByRole("region",{name:"Kräfte nach Zuordnung"});

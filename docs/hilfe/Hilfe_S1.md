@@ -28,7 +28,7 @@ Das S1-Aufgabenboard verwendet die bisherigen Aufgaben, Statusspalten, Fälligke
 
 ## Panels und Druck
 
-Panels können ausgeblendet, wieder eingeblendet, maximiert und in der Höhe verändert werden; Inhalte scrollen unabhängig. **Einsatzübersicht PDF** öffnet die bisherige Übersichts-Druckfunktion. Es gibt keinen gesonderten Personallage-Druck.
+Panels können ausgeblendet, wieder eingeblendet, maximiert und in der Höhe verändert werden; Inhalte scrollen unabhängig. Die Einsatzübersicht als PDF ist über die Gesamtansicht verfügbar. Es gibt keinen gesonderten Personallage-Druck.
 
 ## Bestandslücken
 
