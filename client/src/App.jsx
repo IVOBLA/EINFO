@@ -552,6 +552,10 @@ useEffect(()=>{
   }
 },[workspaceState,route,desktop,user?.role]);
 const workplace=desktop&&policyReady?workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user)):undefined;
+const workplaceKey=workplace?String(user?.id)+":"+workplace.id:null;
+const [layoutConfigKey,setLayoutConfigKey]=useState(null);
+const layoutConfigOpen=workplaceKey!==null&&layoutConfigKey===workplaceKey;
+useEffect(()=>{setLayoutConfigKey(null);},[workplaceKey]);
 const personnelWorkspace=!!workplace&&(workplace.modules.includes("forces")||workplace.modules.includes("sections"))&&!workplace.modules.includes("board");
 const canManageWorkplacePersonnel=policyReady&&(canEditPersonnel(user)||canEdit);
 
@@ -2832,6 +2836,15 @@ if (route.startsWith("/protokoll")) {
             Lagekarte
           </button>
 
+          {workplace&&<button type="button" className="header-btn !px-2 shrink-0" title="Arbeitsansicht konfigurieren"
+            aria-label="Arbeitsansicht konfigurieren" aria-expanded={layoutConfigOpen}
+            onClick={()=>setLayoutConfigKey(current=>current===workplaceKey?null:workplaceKey)}>
+            <svg aria-hidden="true" focusable="false" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M12 8a4 4 0 1 0 0 8 4 4 0 1 0 0-8z"/>
+              <path d="m9 3-.6 2.4-2 .9-2.2-1.1-2 3.5 2 1.6v2.4l-2 1.6 2 3.5 2.2-1.1 2 .9.6 2.4h4l.6-2.4 2-.9 2.2 1.1 2-3.5-2-1.6v-2.4l2-1.6-2-3.5-2.2 1.1-2-.9L13 3z"/>
+            </svg>
+          </button>}
+
           {/* Feuerwehr-Fetcher Control */}
           <FFFetchControl
             autoEnabled={autoEnabled}
@@ -2868,7 +2881,7 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={String(user?.id)+":"+workplace.id} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
+        {workplace ? <WorkplaceLayout key={workplaceKey} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:boardContent},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},

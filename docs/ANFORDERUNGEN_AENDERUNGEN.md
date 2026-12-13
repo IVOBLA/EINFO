@@ -591,3 +591,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026 – Arbeitsansichten: Persönliche Panelreihenfolge, Position links/rechts/gesamte Breite und verschiebbare Spaltentrennung für alle Arbeitsplätze; Standardlayout wiederherstellbar.
 
 - 13.12.2026 – S1: Nach einem Speicherfehler kann die aktuelle Mannschaftsstärke geladen werden, ohne den eingegebenen Entwurf zu verwerfen.
+
+- 13.12.2026 – Arbeitsansichten: Kompaktes Zahnrad im Kopfbereich neben Lagekarte; Layout speichern nur bei geöffneter Konfiguration.

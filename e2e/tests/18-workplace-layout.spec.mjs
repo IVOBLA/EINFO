@@ -67,7 +67,13 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     await session.page.goto("/#/arbeitsplatz/"+role);
     const main=session.page.getByRole("region",{name:role==="S1"?"Kräfteverwaltung":"Einsatzboard",exact:true});
     await expect(main).toBeVisible();
-    await session.page.getByRole("button",{name:"Arbeitsansicht konfigurieren"}).click();
+    const configButton=session.page.getByRole("button",{name:"Arbeitsansicht konfigurieren"});
+    await expect(configButton).toHaveText("");
+    await expect(configButton).toHaveAttribute("aria-expanded","false");
+    await expect(session.page.getByRole("button",{name:"Layout speichern",exact:true})).toHaveCount(0);
+    await expect(session.page.locator("header button[title='Lagekarte in neuem Tab öffnen'] + button")).toHaveAttribute("aria-label","Arbeitsansicht konfigurieren");
+    await configButton.click();
+    await expect(configButton).toHaveAttribute("aria-expanded","true");
     const title=role==="S1"?"Kräfteverwaltung":"Einsatzboard";
     await session.page.getByRole("combobox",{name:title+" Position"}).selectOption("right");
     await session.page.getByRole("combobox",{name:role+"-Aufgaben Position"}).selectOption("full");
@@ -76,6 +82,8 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     const saved=session.page.waitForResponse(r=>r.url().includes("/layout")&&r.request().method()==="PUT");
     await session.page.getByRole("button",{name:"Layout speichern",exact:true}).click();
     expect((await saved).ok()).toBe(true);
+    await expect(configButton).toHaveAttribute("aria-expanded","false");
+    await expect(session.page.getByRole("button",{name:"Layout speichern",exact:true})).toHaveCount(0);
     await session.page.reload();
     await session.page.getByRole("button",{name:"Arbeitsansicht konfigurieren"}).click();
     await expect(session.page.getByRole("combobox",{name:title+" Position"})).toHaveValue("right");
