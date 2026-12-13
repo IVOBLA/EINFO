@@ -96,7 +96,7 @@ import {
 } from "./utils/apiSchedule.mjs";
 
 
-import { hasBoardEditPermission, hasPersonnelEditPermission, hasPersonnelViewPermission } from "./utils/boardPermissions.mjs";
+import { hasBoardEditPermission, hasPersonnelEditPermission, hasPersonnelViewPermission, hasTileContactEditPermission } from "./utils/boardPermissions.mjs";
 
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 
@@ -1173,6 +1173,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
       requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,
       requireBoardEdit:(req,res,next)=>requireBoardEdit(req,res,next),
       requireFreeUnitsEdit:(req,res,next)=>requireFreeUnitsEdit(req,res,next),
+      requireTileContactEdit:(req,res,next)=>requireTileContactEdit(req,res,next),
       requireJournalPermission:requireJournalPermission(DATA_DIR),
       targetRoleOrSend,requireAufgabenEdit,userRoleFromReq,isPrimaryOnline:User_isAnyRoleOnline,
       canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
@@ -1721,6 +1722,13 @@ const boardPermission = (allowS1 = false) => async (req, res, next) => {
     console.error("[roles] Rollenrichtlinie nicht lesbar:", e.message);
     return res.status(503).json({ ok: false, error: "Rollenrichtlinie nicht verfügbar" });
   }
+};
+const requireTileContactEdit = async (req,res,next)=>{
+  if(!req.user)return User_requireAuth(req,res,next);
+  try{
+    if(await hasBoardEditPermission(req.user)||await hasTileContactEditPermission(req.user))return next();
+    return res.status(403).json({ok:false,error:"FORBIDDEN"});
+  }catch(e){return res.status(503).json({ok:false,error:"Rollenrichtlinie nicht verfügbar"});}
 };
 const requireBoardEdit = boardPermission();
 const requireFreeUnitsEdit = boardPermission(true);

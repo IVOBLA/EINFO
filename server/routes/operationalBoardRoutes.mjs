@@ -14,7 +14,7 @@ const contactIds=responsibles=>[...new Set(responsibles.filter(r=>r?.source==="c
 
 // Mounted at /api at the common Core cutover, before any legacy route.
 // Authorization and post-commit notification are supplied by server.js.
-export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdit,requireFreeUnitsEdit,onCommitted,
+export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdit,requireFreeUnitsEdit,requireTileContactEdit=requireBoardEdit,onCommitted,
   contacts={get:getContactById,visibility:contactVisibilityByIds}}){
   const router=protectAsyncHandlers(express.Router());
   const board=createOperationalBoardCommands({domain}),resources=createOperationalResourceCommands({domain});
@@ -76,8 +76,14 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   router.post("/cards/:id/assign",...write(requireFreeUnitsEdit,(c,req)=>board.assign({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true}),true));
   router.post("/cards/:id/assign-fire-brigade",...write(requireFreeUnitsEdit,(c,req)=>board.assign({...c,id:req.params.id,group:true,personnelOnly:req.s1ResourceOnly===true}),true));
   router.post("/cards/:id/unassign",...write(requireFreeUnitsEdit,(c,req)=>board.unassign({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true}),true));
-  router.patch("/cards/:id/personnel",...write(requireBoardEdit,(c,req)=>board.edit({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true,
+  router.patch("/cards/:id/personnel",...write(requireFreeUnitsEdit,(c,req)=>board.edit({...c,id:req.params.id,personnelOnly:req.s1ResourceOnly===true,
     payload:{manualPersonnel:c.payload.manualPersonnel??null}}),true));
+  router.patch("/cards/:id/responsible",...write(requireTileContactEdit,async(c,req)=>{
+    if(!Object.hasOwn(c.payload,"responsible"))throw httpFail("responsible erforderlich",400);
+    if(Object.keys(c.payload).some(k=>k!=="responsible"&&k!=="revision"))throw httpFail("Nur Verantwortlicher / Kontakt darf geändert werden",403);
+    const normalized=await withResponsible(c,req);
+    return board.edit({...normalized,id:req.params.id,contactOnly:true,payload:{responsible:normalized.payload.responsible}});
+  },true));
   router.patch("/cards/:id",...write(requireBoardEdit,cardCommand((c,req)=>board.edit({...c,id:req.params.id})),true));
   router.delete("/cards/erledigt",...write(requireBoardEdit,c=>board.archiveCompleted(c)));
   router.post("/vehicles",...write(requireFreeUnitsEdit,c=>resources.createExtra({...c,cloneSourceId:c.payload.cloneOf||null})));

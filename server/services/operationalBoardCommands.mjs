@@ -103,9 +103,11 @@ export function createOperationalBoardCommands({domain}){
       });
     }catch(error){throw mapLinkConflict(error);}
   }
-  async function edit({scope,actor,id,payload={},expectedRevision,personnelOnly=false}){
+  async function edit({scope,actor,id,payload={},expectedRevision,personnelOnly=false,contactOnly=false}){
     return domain.atomic({scope,board:true},async tx=>{
-      const row=await tx.incidents.get({id});
+      const row=await tx.incidents.get({id,...(contactOnly?{includeArchived:true}:{})});
+      if(contactOnly&&(row.archived_at||Object.keys(payload).some(k=>k!=="responsible"&&k!=="revision")))throw fail("Keine Berechtigung zur Änderung dieser Kachel",403);
+      if(contactOnly&&!has(payload,"responsible"))throw fail("responsible erforderlich");
       revision(row,expectedRevision);
       if(personnelOnly&&(Object.keys(payload).some(key=>key!=="manualPersonnel")||row.column_id==="erledigt"))
         throw fail("Keine Berechtigung zur Änderung dieser Kachel",403);
