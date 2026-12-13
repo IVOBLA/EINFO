@@ -365,6 +365,34 @@ export function createEtbService({withConfigClient,withTransaction}) {
       });
     },{scope,write:true});
   }
+  async function decideBatch(body,user,scope){
+    const expected=str(body?.scenarioId,200,"Ereignis-ID");
+    if(!expected||!Array.isArray(body?.sourceKeys)||!body.sourceKeys.length||body.sourceKeys.length>10000||body.decision!=="reject")throw fail("Ungültige Sammelentscheidung");
+    if(body.sourceKeys.some(key=>typeof key!=="string"))throw fail("Ungültige Quell-ID");
+    const keys=body.sourceKeys.map(key=>str(key,200,"Quell-ID"));
+    if(keys.some(key=>!key)||new Set(keys).size!==keys.length)throw fail("Ungültige oder doppelte Quell-ID");
+    if(!user?.id)throw fail("Nicht angemeldet",401);
+    const note=str(body.notes,9000,"Anmerkungen");
+    if(body.decision==="reject"&&!note)throw fail("Begründung für Verwerfen erforderlich");
+    return scoped(async()=>{
+      const context=await currentContext();
+      if(context.scenarioId!==expected)throw fail("Einsatz wurde gewechselt",409);
+      return transaction(async db=>{
+        const window=await requireActive(db,context);
+        const candidates=(await db.query(`SELECT source_key,status,payload FROM public.einfo_etb_candidates
+          WHERE scenario_id=$1 AND source_key=ANY($2::text[]) ORDER BY payload->>'eventTime',source_key FOR UPDATE`,[expected,keys])).rows;
+        if(candidates.length!==keys.length)throw fail("Mindestens ein Vorschlag wurde nicht gefunden",404);
+        for(const candidate of candidates){
+          if(candidate.status!=="pending")throw fail("Mindestens ein Vorschlag wurde bereits bearbeitet",409);
+          if(candidate.payload?.generation!==window.generation||!eventInActiveWindow(candidate.payload,window.demo?0:window.start))throw fail("Vorschlag gehört nicht zum aktiven Stabszeitraum",409);
+        }
+        await db.query(`UPDATE public.einfo_etb_candidates SET status='rejected',decided_at=clock_timestamp(),decided_by=$3,decision_note=$4,etb_nr=NULL,
+          payload=CASE WHEN payload ? 'regional' THEN payload-'regional'-'information' ELSE payload END
+          WHERE scenario_id=$1 AND source_key=ANY($2::text[])`,[expected,keys,String(user.id),note]);
+        return {ok:true,count:candidates.length};
+      });
+    },{scope,write:true});
+  }
   async function addRegional(body,user,scope,selection){
     const id=str(body?.requestId,100,"Vorgangs-ID");
     if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id)||!user?.id)throw fail("Ungültiger Übernahmeauftrag");
@@ -392,5 +420,5 @@ export function createEtbService({withConfigClient,withTransaction}) {
     });
   }
   const writable=()=>scoped(async()=>writableLocked(await currentContext()));
-  return {writable,list,add,edit,withAttachmentEntry,rules,saveRules,sync,syncLocked,proposals,decide,addRegional};
+  return {writable,list,add,edit,withAttachmentEntry,rules,saveRules,sync,syncLocked,proposals,decide,decideBatch,addRegional};
 }

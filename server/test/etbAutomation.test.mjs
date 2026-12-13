@@ -70,3 +70,25 @@ test("SQL-Quellvorschlag nach Ausfall erneut verarbeitet und nur einmal bestäti
   await assert.rejects(service.decide(decision,user,scope),{status:409});assert.equal(inserts,1);
   assert.equal((await service.proposals()).proposals.length,0);
 });
+
+test("ETB-Sammelverwerfen validiert sämtliche Vorschläge vor der gemeinsamen Änderung",async()=>{
+  let candidates=[],updates=0;
+  const {service,scope,start}=sqlEtbFixture({query(sql,args){
+    if(sql.includes("SELECT source_key,status,payload"))return {rows:candidates.filter(row=>args[1].includes(row.source_key))};
+    if(sql.includes("UPDATE public.einfo_etb_candidates")){
+      assert.deepEqual(args,[scope.id,["a","b"],"s3","Nicht relevant"]);
+      updates++;return {rowCount:2};
+    }
+  }});
+  candidates=["a","b"].map(source_key=>({source_key,status:"pending",payload:{generation:scope.generation,eventTime:new Date(Date.parse(start.request_payload.lifecycleStartedAt)+1).toISOString()}}));
+  const body={scenarioId:scope.id,sourceKeys:["a","b"],decision:"reject",notes:"Nicht relevant"},user={id:"s3"};
+  candidates[1].status="accepted";
+  await assert.rejects(service.decideBatch(body,user,scope),{status:409});
+  assert.equal(updates,0);
+  candidates[1].status="pending";
+  await assert.rejects(service.decideBatch({...body,sourceKeys:["a","a"]},user,scope));
+  await assert.rejects(service.decideBatch({...body,sourceKeys:["a","missing"]},user,scope),{status:404});
+  assert.equal(updates,0);
+  assert.deepEqual(await service.decideBatch(body,user,scope),{ok:true,count:2});
+  assert.equal(updates,1);
+});

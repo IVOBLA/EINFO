@@ -32,7 +32,7 @@ function RowToggle({expanded,onToggle,detailId,label,children}){
     <span className="truncate">{children}</span>
   </button>;
 }
-function Proposal({candidate,onDecision,busy,canEdit}){
+function Proposal({candidate,onDecision,busy,canEdit,selected,onSelect}){
   const informationId=useId();
   const event=candidate.payload;
   const [information,setInformation]=useState(event.information),[notes,setNotes]=useState("");
@@ -40,6 +40,7 @@ function Proposal({candidate,onDecision,busy,canEdit}){
   const toggle=()=>setExpanded(value=>!value);
   return <>
     <tr onClick={toggle} className="cursor-pointer border-t border-amber-100 bg-white hover:bg-amber-100/60">
+      {canEdit&&<td className="px-2 text-center" onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={"Vorschlag auswählen: "+event.information} checked={selected} disabled={busy} onChange={e=>onSelect(candidate.source_key,e.target.checked)}/></td>}
       <td className={summaryCell}>
         <RowToggle expanded={expanded} onToggle={toggle} detailId={detailId} label={"Vorschlagsdetails: "+information.replace(/\s+/g," ").slice(0,100)}>{formatDateTime(event.eventTime)}</RowToggle>
       </td>
@@ -53,7 +54,7 @@ function Proposal({candidate,onDecision,busy,canEdit}){
       </td>}
     </tr>
     {expanded&&<tr id={detailId} className="border-t border-amber-100 bg-amber-50">
-      <td colSpan={canEdit?4:3} className="px-3 py-2">
+      <td colSpan={canEdit?5:3} className="px-3 py-2">
         <div className="grid gap-2 md:grid-cols-[1fr_2fr_1fr]">
           <div className="min-w-0 break-words text-xs">
             <div className={detailLabel}>Quelle / Ereignis</div>
@@ -243,6 +244,13 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       information:p.information||"",notes:p.notes||"",eventTime:p.eventTime instanceof Date?p.eventTime:null};
   };
   const [proposals,setProposals]=useState([]),[proposalError,setProposalError]=useState(""),[automationStatus,setAutomationStatus]=useState(null);
+  const [selection,setSelection]=useState({scope:"",keys:[]});
+  const selectionScope=JSON.stringify([data?.context?.scenarioId,data?.scope??null]);
+  const selected=new Set(selection.scope===selectionScope?selection.keys:[]);
+  const selectedKeys=proposals.filter(candidate=>selected.has(candidate.source_key)).map(candidate=>candidate.source_key);
+  function selectProposal(key,checked){
+    setSelection({scope:selectionScope,keys:checked?[...new Set([...selectedKeys,key])]:selectedKeys.filter(value=>value!==key)});
+  }
   const [regional,setRegional]=useState(null),[regionalKey,setRegionalKey]=useState(""),[regionalNotes,setRegionalNotes]=useState("");
   const regionalRequest=useRef(null);
   const [form,setForm]=useState(()=>createForm()),[id,setId]=useState(requestId);
@@ -260,7 +268,10 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     const r=await fetch("/api/protokolle/etb/entries",{credentials:"include",cache:"no-store"});
     if(!r.ok)throw new Error("Einsatztagebuch konnte nicht geladen werden.");
     const j=await r.json();setData(j);
-    const same=list&&list.scenarioId===j.context.scenarioId;
+    const same=list&&list.scenarioId===j.context.scenarioId&&(!list.scope||!j.scope||(list.scope.id===j.scope.id&&list.scope.generation===j.scope.generation));
+    const scope=JSON.stringify([j.context.scenarioId,j.scope??null]);
+    const available=new Set(same&&j.canEdit?list.proposals.map(candidate=>candidate.source_key):[]);
+    setSelection(previous=>({scope,keys:previous.scope===scope?previous.keys.filter(key=>available.has(key)):[]}));
     setProposals(same?list.proposals:[]);
     setAutomationStatus(same?list.automationStatus:null);
     if(list&&!same)setProposalError("Einsatz wurde gewechselt. Bitte aktualisieren.");
@@ -296,6 +307,18 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       const j=await r.json();if(!r.ok)throw new Error(j.error||"Entscheidung fehlgeschlagen");
       await refresh();onSaved?.();
     }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  async function decideSelected(){
+    if(!data.canEdit||!selectedKeys.length||busy)return;
+    if(!window.confirm(selectedKeys.length+" ausgewählte Vorschläge wirklich verwerfen?"))return;
+    setBusy(true);setError("");
+    try{
+      const r=await fetch("/api/protokolle/etb/proposals/batch-decision",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",...scopeHeaders(data.scope)},body:JSON.stringify({scenarioId:data.context.scenarioId,sourceKeys:selectedKeys,decision:"reject",notes:"Nicht relevant"})});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||"Sammelentscheidung fehlgeschlagen");
+      setSelection({scope:selectionScope,keys:[]});
+      await refresh();onSaved?.();
+    }catch(e){setError(e.message);try{await refresh();}catch{}}
+    finally{setBusy(false);}
   }
   async function editEntry(row,patch){
     setBusy(true);setError("");
@@ -375,15 +398,20 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
         {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
         <div id="etb-proposals-content" hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
         {!proposals.length&&!proposalError&&<p className="px-2 py-1.5 text-xs text-slate-600">Keine offenen Vorschläge.</p>}
+        {data.canEdit&&proposals.length>0&&<div className="flex flex-wrap items-center gap-2 px-2 py-1 border-b border-amber-200">
+          <span aria-live="polite">{selectedKeys.length} von {proposals.length} ausgewählt</span>
+          <button type="button" className={compactButton+" border-red-300 bg-white text-red-800"} disabled={busy||!selectedKeys.length} onClick={decideSelected}>Ausgewählte verwerfen</button>
+        </div>}
         {proposals.length>0&&<div className="min-h-0 max-h-[52dvh] overflow-auto rounded-b-md">
           <table className="w-full table-fixed border-collapse text-xs" style={{minWidth:data.canEdit?760:480}} aria-labelledby="etb-proposals-title">
             <thead className="sticky top-0 z-10 bg-amber-50 text-xs text-amber-950"><tr>
+              {data.canEdit&&<th scope="col" className="w-9 text-center"><input type="checkbox" aria-label="Alle Vorschläge auswählen" title="Alle Vorschläge auswählen" checked={selectedKeys.length===proposals.length} ref={element=>{if(element)element.indeterminate=selectedKeys.length>0&&selectedKeys.length<proposals.length;}} disabled={busy} onChange={e=>setSelection({scope:selectionScope,keys:e.target.checked?proposals.map(candidate=>candidate.source_key):[]})}/></th>}
               <th scope="col" className="w-[155px] px-2 py-1 text-left">Datum/Uhrzeit</th>
               <th scope="col" className="w-[20%] px-2 py-1 text-left">Absender/Empfänger</th>
               <th scope="col" className="px-2 py-1 text-left">Information</th>
               {data.canEdit&&<th scope="col" className="w-[215px] px-2 py-1 text-left">Aktion</th>}
             </tr></thead>
-            <tbody>{proposals.map(candidate=><Proposal key={candidate.source_key} candidate={candidate} canEdit={data.canEdit} busy={busy} onDecision={decide}/>)}</tbody>
+            <tbody>{proposals.map(candidate=><Proposal key={candidate.source_key} candidate={candidate} canEdit={data.canEdit} busy={busy} onDecision={decide} selected={selected.has(candidate.source_key)} onSelect={selectProposal}/>)}</tbody>
           </table>
         </div>}
         </div>
