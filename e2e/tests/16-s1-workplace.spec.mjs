@@ -69,6 +69,10 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const messages=s1.page.getByRole("region",{name:"Meldungen an S1"});
     const details=s1.page.getByRole("region",{name:"Kräfte nach Zuordnung"});
     await expect(messages).toBeVisible();
+    const left=await forces.boundingBox(),right=await details.boundingBox();
+    expect(left.width).toBeLessThanOrEqual(1920/2);
+    expect(Math.abs(left.y-right.y)).toBeLessThan(2);
+    expect(right.x).toBeGreaterThan(left.x);
     const mode=s1.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
     await expect(details.getByText(incident,{exact:true})).toHaveCount(0);
     await mode.click();
@@ -81,8 +85,17 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await form.getByLabel("Fahrzeug (optional)",{exact:true}).fill(unit);
     await form.getByLabel("Mannschaft",{exact:true}).fill("4");
     await form.getByRole("button",{name:"Anlegen",exact:true}).click();
+    const group=forces.getByRole("row").filter({has:s1.page.getByRole("button",{name:"▸ "+brigade,exact:true})}).first();
+    await expect(forces.getByRole("columnheader")).toHaveCount(7);
+    await expect(forces.getByRole("columnheader",{name:"Aktion"})).toHaveCount(0);
+    await expect(forces.getByLabel(/^Zuweisen an/)).toHaveCount(0);
+    await expect(group.locator("th,td")).toHaveCount(7);
+    await expect(group.getByRole("button",{name:"▸ "+brigade,exact:true})).toBeVisible();
     await forces.getByRole("searchbox",{name:"Kräfte suchen"}).fill(unit);
     const row=forces.getByRole("row").filter({hasText:unit});
+    await expect(row.locator("td")).toHaveCount(7);
+    const aligned=await row.evaluate(el=>Array.from(el.cells).every((cell,i)=>Math.abs(cell.getBoundingClientRect().left-el.closest("table").tHead.rows[0].cells[i].getBoundingClientRect().left)<1));
+    expect(aligned).toBe(true);
     await expect(row).toContainText("Frei verfügbar");
     s1.page.once("dialog",dialog=>dialog.accept("30"));
     await row.getByRole("checkbox",{name:"verfügbar",exact:true}).uncheck();

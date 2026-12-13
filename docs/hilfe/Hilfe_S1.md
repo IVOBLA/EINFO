@@ -34,4 +34,4 @@ Kein eigener Stabsdienstplan, keine Ablöse-, Anforderungs- oder Unterbringungsv
 
 Die Einsatzdauer wird in Echtzeit angezeigt (keine eigene Übungsuhr). Die längste Einsatzdauer je Feuerwehr unterstützt die Ablöseplanung. Die historische Zuordnung wird anhand der aktuellen Kachelbezeichnung ausgewertet. Das Zeitfenster reicht sieben Tage zurück.
 
-Feuerwehren sind standardmässig zugeklappt. Eine Auswahl „Zuweisen an …“ ergänzt Drag-and-drop. Freie Reservebereiche werden von S2 angelegt. Kartenänderungen benötigen das Einsatzboard-Schreibrecht.
+Feuerwehren sind standardmässig zugeklappt. Gruppen- und Fahrzeugzeilen verwenden dieselben sieben Spalten; die Anzahl der Einheiten und Mannschaftssumme stehen in den jeweiligen Spalten. Ein Stern kennzeichnet eine unvollständige Mannschaftssumme. Verfügbarkeit wird in der Statusspalte geändert. Die Zuordnung erfolgt per Drag-and-drop auf die Kacheln rechts; das Entfernen einer zugeordneten Einheit erfolgt weiterhin über das X am Fahrzeug. Kräfteverwaltung und Kräfte nach Zuordnung stehen nebeneinander. Freie Reservebereiche werden von S2 angelegt. Kartenänderungen benötigen das Einsatzboard-Schreibrecht.

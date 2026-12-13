@@ -565,3 +565,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026 (AP1): Verständlicher Hinweis zu zugeordneter Mannschaft, manueller Kachelstärke und unbekannten Mannschaftsstärken; Berechnung unverändert.
 
 - 13.12.2026 (AP1): Direkte Personalzuordnung auf Reserve-/Bereitstellungsraum-Kacheln im Panel „Kräfte nach Zuordnung“, keine zusätzlichen Zielkacheln in der Kräfteverwaltung bei vorhandenem Zuordnungspanel. Taktische Rechte unverändert.
+
+- 13.12.2026 (AP1): Spaltentreue kompakte Kräfteverwaltung, halbe Arbeitsflächenbreite neben Zuordnungspanel, keine Aktionsspalte und kein Zuweisungs-Dropdown; Verfügbarkeit in Statusspalte, DnD und Lösen über Fahrzeug-X bleiben.

@@ -420,7 +420,7 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 * **Neu:** Konfigurierbare Desktop-Arbeitsansicht S1 mit Kräfteübersicht, Kräfte nach Zuordnung, bestehenden Aufgaben und Meldungen. Die Gesamtansicht bleibt erreichbar. Die Freischaltung erfolgt im Adminpanel unter Darstellung → Arbeitsansichten.
 * **Geändert:** S1 kann mit den bestehenden Zuordnungsaktionen freie Kräfte direkt per Drag-and-drop auf vorhandene Reserve-/Bereitstellungsraum-Kacheln im Panel „Kräfte nach Zuordnung“ ziehen. Taktische Einsatzzuweisungen bleiben unverändert berechtigt; die Personallage folgt SKKM S. 41, 12–13 und 43.
-* **Neu:** Einsatzdauer je Einheit und längste Einsatzdauer je Feuerwehr für die Ablöseplanung; ergänzende Auswahl „Zuweisen an …“ neben Drag-and-drop.
+* **Neu:** Einsatzdauer je Einheit und längste Einsatzdauer je Feuerwehr für die Ablöseplanung; kompakte, spaltentreue Kräfteverwaltung neben dem Zuordnungspanel; Zuordnung per Drag-and-drop.
 * **Behoben:** Fehlende Mannschaftsstärken werden im Arbeitsplatz nicht als bestätigte Null ausgegeben; Kartensummen folgen den bisherigen Board-Regeln.
 * **Geändert:** SKKM-Abgrenzung in bestehenden KI-Rollenbeschreibungen für S1: Unterbringung planen, Unterkünfte durch S4 bereitstellen (S. 41, 44). Keine neue Personalverwaltung.
 
