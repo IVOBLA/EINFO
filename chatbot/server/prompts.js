@@ -26,7 +26,26 @@ export function resolvePromptTemplate(templates,fileName,experimental=isExperime
   const alternative=fileName.replace(/\.txt$/,"_experimental.txt");
   const name=experimental&&Object.hasOwn(templates,alternative)?alternative:fileName;
   if(!Object.hasOwn(templates,name)||typeof templates[name]!=="string")throw new Error("Promptvorlage fehlt: "+name);
-  return templates[name].trim();
+  // Correct known legacy role descriptions in existing Config-DB templates, without replacing custom templates.
+  const s1Corrections = [
+  [
+    "S1: Personal und Innerer Dienst",
+    "S1: Personal (SKKM S. 41)"
+  ],
+  [
+    "S1: Personal/Verwaltung",
+    "S1: Personal – Kräfteübersicht, Anforderung/Bereitstellung, Reserve, Ablösen, Unterbringungsplanung, Stabsdienstplan (SKKM S. 41)"
+  ],
+  [
+    "S3: \"Reserveeinheit für Abschnitt Y vorpositionieren - Lage könnte eskalieren\"",
+    "S1: \"Reserve bilden und bereitstellen; Einsatz der Reserve durch EL (SKKM S. 12–13, 41)\""
+  ],
+  [
+    "- Spezifische Verpflegungsmengen und Ausgabeorte",
+    "- Unterbringung der Kräfte planen; Bereitstellung von Unterkünften und Verpflegung durch S4 (SKKM S. 41, 44)"
+  ]
+];
+  return s1Corrections.reduce((prompt,[from,to])=>prompt.replaceAll(from,to),templates[name].trim());
 }
 export async function loadPromptTemplate(fileName){
   return resolvePromptTemplate(await loadPromptTemplates(),fileName);

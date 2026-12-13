@@ -3,6 +3,7 @@
 // the caller; no JSON side effects or unverified scope changes here.
 import {randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
+import {personnelArea} from "../utils/personnelAreas.mjs";
 import {cardKind} from "../utils/boardResources.mjs";
 import {normalizeResponsibleInput} from "../utils/tileResponsible.mjs";
 import {prepareMapLink,mapLinkConflict} from "./operationalMapLinks.mjs";
@@ -102,10 +103,12 @@ export function createOperationalBoardCommands({domain}){
       });
     }catch(error){throw mapLinkConflict(error);}
   }
-  async function edit({scope,actor,id,payload={},expectedRevision}){
+  async function edit({scope,actor,id,payload={},expectedRevision,personnelOnly=false}){
     return domain.atomic({scope,board:true},async tx=>{
       const row=await tx.incidents.get({id});
       revision(row,expectedRevision);
+      if(personnelOnly&&(Object.keys(payload).some(key=>key!=="manualPersonnel")||row.column_id==="erledigt"))
+        throw fail("Keine Berechtigung zur Änderung dieser Kachel",403);
       const old=incidentInputFromRow(row),input={...old,details:{...old.details}};
       if(has(payload,"title")){input.title=text(payload.title);if(!input.title)throw fail("Titel darf nicht leer sein");}
       if(has(payload,"description"))input.description=text(payload.description);
@@ -145,13 +148,14 @@ export function createOperationalBoardCommands({domain}){
       return {ok:true,card:await tx.incidents.item({id}),from,to};
     });
   }
-  async function assign({scope,actor,id,payload={},group=false,expectedRevision}){
+  async function assign({scope,actor,id,payload={},group=false,expectedRevision,personnelOnly=false}){
     const unitId=text(payload.vehicleId),groupName=text(payload.groupName),expected=payload.expectedSources??{};
     if(group?!groupName:!unitId)throw fail("Ungültige Zuweisung");
     if(!expected||typeof expected!=="object"||Object.getPrototypeOf(expected)!==Object.prototype)throw fail("Ungültige Quellzuordnung");
     return domain.atomic({scope,board:true},async tx=>{
       const card=await tx.incidents.get({id});
       revision(card,expectedRevision);
+      if(personnelOnly&&!personnelArea(card))throw fail("Keine Berechtigung für taktische Zuordnung",403);
       if(card.column_id==="erledigt")throw fail("Erledigte Kachel kann keine Einheiten aufnehmen",409);
       const units=await tx.units.list();
       const selected=units.filter(u=>group?u.organization_label===groupName&&u.origin!=="clone":u.unit_id===unitId);
@@ -165,15 +169,24 @@ export function createOperationalBoardCommands({domain}){
           throw fail("Fahrzeugzuordnung wurde inzwischen geändert",409);
         sources.push([key,source]);
       }
+      if(personnelOnly){
+        // One batch read inside the locked Core transaction; never trust a
+        // client classification or allow removing tactically assigned units.
+        const areas=new Map((await tx.incidents.list()).map(row=>[row.id,row]));
+        if(sources.some(([,source])=>source!==null&&source!==id&&!personnelArea(areas.get(source))))
+          throw fail("Keine Berechtigung zum Abziehen eingesetzter Kräfte",403);
+      }
       const result=await tx.units.transfer({actor,unitIds:selected.map(u=>u.unit_id),targetId:id,expectedSources:Object.fromEntries(sources)});
       return {ok:true,card:await tx.incidents.item({id}),changedIds:[...new Set([id,...result.incidentIds])]};
     });
   }
-  async function unassign({scope,actor,id,payload={},expectedRevision}){
+  async function unassign({scope,actor,id,payload={},expectedRevision,personnelOnly=false}){
     const unitId=text(payload.vehicleId);
     if(!unitId)throw fail("Einheit fehlt");
     return domain.atomic({scope,board:true},async tx=>{
-      revision(await tx.incidents.get({id}),expectedRevision);
+      const card=await tx.incidents.get({id});
+      revision(card,expectedRevision);
+      if(personnelOnly&&!personnelArea(card))throw fail("Keine Berechtigung zum Abziehen eingesetzter Kräfte",403);
       const unit=(await tx.units.list()).find(u=>u.unit_id===unitId);
       if(!unit)throw fail("Einheit nicht gefunden",404);
       if(unit.incident_id!==id)throw fail("Einheitenzuordnung wurde bereits geändert",409);

@@ -147,3 +147,10 @@ PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte struktu
 - Lesemodell ergänzt um bestehendes Einsatzboard-Bearbeitungsrecht; Schreibrechte weiterhin über unveränderte Serverprüfung.
 - Ergänzende HTTP-, PostgreSQL-Restore- und Browser-Regressionstests für A07/A15/A17/A18; Original-Lagekarte A11/A12 bleibt unabhängig zu prüfen.
 - Hilfevideos 03 und 09 unverändert; späterer eigener Auftrag.
+
+### Arbeitsplatzgrundlage (Config v41, AP1 in Arbeit)
+Nur Darstellungseinstellungen in vorhandenen Config-Modultabellen; standardmäßig deaktiviert. Keine Änderung der Core- oder Geo-Schemata.
+
+### 13.12.2026 – AP1 S1 (in Prüfung)
+
+Config v41: Anzeige-Konfiguration der Arbeitsplätze im bestehenden Config-Modul; keine operative Migration. Gemeinsames Layout, vorhandene Stores und APIs, getrennte S1-Personalrechte und gemeinsame Board-Aggregation. Minimaler Fehlerfix GEO-Intent: Krankenhäuser werden nicht mehr als Ressourcensuche nach „Kran“ erkannt.

@@ -17,6 +17,8 @@ export default function AssignedVehicleChip({
   near = false, 
   distKm = null,
   readonly = false,
+  allowUnassign = !readonly,
+  showUnknownCrew = false,
 }) {
   const id = `ass:${cardId}:${vehicle.id}`;
 
@@ -25,6 +27,9 @@ export default function AssignedVehicleChip({
     data: { type: "assigned", vehicleId: vehicle.id, fromCardId: cardId },
     disabled: readonly,
   });
+
+  // A locked drag handle must not disable its independent remove action.
+  const dragAttributes = readonly && allowUnassign ? {} : attributes;
 
   const style = {
     width: pillWidthPx,
@@ -35,7 +40,7 @@ export default function AssignedVehicleChip({
     <div
       ref={setNodeRef}
       style={style}
-      {...attributes}
+      {...dragAttributes}
       {...listeners}
       className={`relative self-start border-2 rounded-2xl bg-white px-2 pr-9 py-1 shadow-sm
                   select-none ${readonly ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"}
@@ -43,9 +48,9 @@ export default function AssignedVehicleChip({
                   ${isDragging ? "opacity-50" : ""}`}
       title={readonly
         ? "Einheit kann derzeit nicht verschoben werden"
-        : "Ziehen: auf andere Karte verschieben · Doppelklick: klonen"}
+        : onClone ? "Ziehen: auf andere Karte verschieben · Doppelklick: klonen" : "Ziehen: auf andere Karte verschieben"}
       onDoubleClick={() => { if (!readonly) onClone?.(vehicle.id, cardId); }}
-      aria-disabled={readonly}
+      aria-disabled={readonly && !allowUnassign}
     >
       {/* Proximity-Pulse (dezent) */}
       {near && (
@@ -61,7 +66,7 @@ export default function AssignedVehicleChip({
       </div>
       {/* Zeile 2: Ort + 👥 */}
  <div className="text-[12px] text-gray-600 leading-4 truncate flex justify-between items-center">
-   <span>{vehicle.ort || "—"} · 👥 {vehicle.mannschaft ?? 0}</span>
+   <span>{vehicle.ort || "—"} · 👥 {vehicle.mannschaft ?? (showUnknownCrew ? "–" : 0)}</span>
    {near && Number.isFinite(Number(distKm)) && (
      <span className="absolute top-1 right-8 text-[11px] tabular-nums text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded whitespace-nowrap">
        {Number(distKm)} Km
@@ -70,7 +75,7 @@ export default function AssignedVehicleChip({
  </div>
 
       {/* X-Button – stoppt Drag-Events */}
-      {!readonly && (
+      {allowUnassign && (
       <button
         type="button"
         onMouseDown={(e) => e.stopPropagation()}

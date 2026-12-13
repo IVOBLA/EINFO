@@ -37,17 +37,18 @@ Rolle** ändern – auch für die Rolle Admin.
 | S2 | Lage und Information | Bearbeiten |
 | LtStb | Leiter des Stabes | Bearbeiten |
 | MS | Meldestelle | Nur Ansicht |
-| S1, S3, S4, S5, S6 | Stabsstellen | Nur Ansicht |
+| S1 | Personal (SKKM S. 41) | Einsatzboard: Nur Ansicht; gesondertes Personalrecht |
+| S3, S4, S5, S6 | Stabsstellen | Nur Ansicht |
 
 Mit der Berechtigung **Bearbeiten** können Sie Einsätze anlegen und verschieben, Fahrzeuge zuweisen, die
 Verfügbarkeit von Einheiten ändern, importieren und die erledigten Einsätze leeren. Mit **Nur Ansicht** sehen Sie
-alle Informationen, können aber nichts ändern.
+alle Informationen, können aber nichts ändern. S1 verfügt bei entsprechendem Personalrecht über die unten beschriebenen beschränkten Ressourcenaktionen; allgemeine Einsatzboard-Rechte bleiben davon getrennt.
 
 ### Aufgaben der Rollen am Einsatzboard
 
 * **S2 / LtStb** – legen Einsätze an und verwalten sie, weisen Fahrzeuge zu, ändern Verfügbarkeiten, importieren
   Daten und erstellen PDFs.
-* **S1 – Personal** – überwacht Personalstärke und Fahrzeugbesetzungen.
+* **S1 – Personal** – führt die Kräfteübersicht, fordert Kräfte an, stellt Kräfte und Reserven bereit, plant und führt Ablösen durch, plant Unterbringung und führt den Stabsdienstplan (SKKM S. 41). Vorhandene freie Reserve-/Bereitstellungsbereiche und Kartenstärken können mit Personalrecht bearbeitet werden; taktische Aufträge durch EL/S3 (S. 12–13, 43). Die aktivierbare Desktop-Arbeitsansicht und die bestehenden Softwarelücken sind in der **Hilfe – Arbeitsplatz S1 Personal** beschrieben.
 * **S3 – Einsatz** – beobachtet den Einsatzverlauf und bereitet operative Entscheidungen vor.
 * **S4 – Versorgung** – Überblick über eingesetzte Einheiten für die Logistikplanung.
 * **MS – Meldestelle** – beobachtet die Lage, um eingehende Meldungen richtig zuzuordnen.

@@ -31,7 +31,7 @@ Datenbanken Core, Config und Geo).
 | Bereich | Abschnitte |
 |---|---|
 | 🔑 Zugang & Benutzer | Master entsperren, Master-Key setzen, Rollen, Rechte pro Rolle, Sitzungseinstellungen, Benutzer |
-| 🚒 Einsatzdaten & Import | Import-Einstellungen, Einsatzparameter, Stammdaten (inkl. Kontakte verwalten), Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
+| 🚒 Einsatzdaten & Import | Import-Einstellungen, Einsatzparameter, Stammdaten (inkl. Kontakte verwalten), Stabsstellenspezifische Arbeitsansichten, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
@@ -209,7 +209,7 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
-| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. „personal“ gilt nur für S1 mit Einsatzboard-Zugriff: edit erlaubt Kräfteverwaltung, Kartenstärke und bestehende Reserve-/Bereitstellungszuordnungen (SKKM S. 41, 12–13); view/none sperren diese Schreibvorgänge, sofern kein allgemeines Einsatzboard-Schreibrecht besteht. Ohne explizite Einstellung gilt das bisherige S1-Personalrecht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Anzeige-Bildschirm | Kennzeichnet eine reine Anzeige-Rolle (z. B. Lagebildschirm). Benutzer dieser Rolle werden nicht nach Inaktivität abgemeldet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Nur für eigene Anzeige-Rollen mit reinen Leserechten verwenden, nicht für Stabsrollen; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; **Achtung:** Ein Anzeige-Bildschirm bleibt dauerhaft angemeldet – nur an gesicherten Plätzen einsetzen |
 
 ### Sitzungseinstellungen
@@ -276,7 +276,7 @@ Bedienelemente:
 
 ## Einsatzdaten & Import
 
-Abschnitte: Import-Einstellungen, Einsatzparameter, Stammdaten, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls.
+Abschnitte: Import-Einstellungen, Einsatzparameter, Arbeitsansichten, Stammdaten, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls.
 
 ### Import-Einstellungen
 
@@ -337,6 +337,35 @@ Bedienelemente:
 | Standard-Aufgabenfrist | Frist, die neue Aufgaben ohne eigene Fälligkeit erhalten. 0 = keine Standardfrist. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–10080 Minuten; Im Betrieb: Gilt nur für neu angelegte Aufgaben; bestehende Fälligkeiten bleiben unverändert |
 | Fetcher bei Inaktivität stoppen | Stoppt den Fetcher automatisch, wenn längere Zeit niemand im System arbeitet. Ausgeschaltet läuft der Fetcher dauerhaft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: 60 Minuten beim Einschalten |
 | Inaktivität bis Fetcher-Stopp | Zeit ohne Benutzeraktivität, nach der der Fetcher angehalten wird. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080 Minuten; Abhängig von: „Fetcher bei Inaktivität automatisch stoppen“ eingeschaltet |
+
+### Stabsstellenspezifische Arbeitsansichten
+
+**Zweck:** Konfiguriert die Anordnung vorhandener Module je implementiertem Arbeitsplatz.
+
+**Funktionsweise:** Die Konfiguration wird in der Config-Datenbank gespeichert. Nur vorhandene Rollen mit implementierter Arbeitsansicht werden angeboten.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs. Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen.
+
+**Auswirkungen:** Die Gesamtansicht und alle Daten bleiben erhalten; die Arbeitsansicht ist rein eine andere Darstellung. Keine Rechteänderung.
+
+**Betriebsabhängigkeiten:** Unabhängig vom Stabsstatus; nach erneutem Laden des Arbeitsplatzes wirksam. Die vorhandenen Betriebssperren bleiben aktiv.
+
+**Empfehlungen:** Nur für die tatsächlich genutzten Stabsrollen aktivieren.
+
+**Fehlerbehebung:** Wenn eine Rolle fehlt, Rollenbestand und implementierte Arbeitsplätze prüfen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Keine zusätzlichen Schreibrechte; die bestehende Rollenprüfung bleibt verbindlich.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Arbeitsansicht aktivieren | Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Deaktiviert; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul nach oben verschieben | Ändert die Reihenfolge der sichtbaren Arbeitsmodule. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Das Modul steht bereits an erster Stelle oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul ausblenden | Entfernt nur das Modul aus der Arbeitsansicht, keine Daten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Hauptmodul oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul hinzufügen | Zeigt das vorhandene Modul wieder an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 
 ### Fahrzeugstammdaten
 

@@ -1,0 +1,28 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {availableWorkplaces,validateWorkplaces,createWorkplaceStore} from "../services/configWorkplaces.mjs";
+
+const roles=[{id:"S1",apps:{einsatzboard:"view",aufgabenboard:"edit",protokoll:"none"}},{id:"S2",apps:{einsatzboard:"edit"}}];
+const config={roles:{S1:{enabled:true,modules:["forces","tasks","sections","messages"]}}};
+test("Anzeige bleibt auf vorhandene zugewiesene Rolle und deren App-Rechte beschränkt",()=>{
+  assert.deepEqual(availableWorkplaces(config,roles,{roles:["S2","S1"]}),[{id:"S1",label:"S1 – Personal",modules:["forces","tasks","sections"]}]);
+  assert.deepEqual(availableWorkplaces(config,roles,{role:"S2"}),[]);
+  assert.deepEqual(availableWorkplaces(config,[],{role:"S1"}),[]);
+  assert.deepEqual(availableWorkplaces({roles:{}},roles,{role:"S1"}),[]);
+  assert.deepEqual(availableWorkplaces(config,[{...roles[0],passiveDisplay:true}],{role:"S1"}),[]);
+});
+test("Unbekannte Module/Rollen und fehlendes Hauptmodul werden abgelehnt",()=>{
+  assert.deepEqual(validateWorkplaces(config,roles),config);
+  for(const entry of [{enabled:true,modules:["forces","forces"]},{enabled:true,modules:["forces","unknown"]},{enabled:true,modules:["tasks"]}]){
+    assert.throws(()=>validateWorkplaces({roles:{S1:entry}},roles),{status:400});
+  }
+  assert.throws(()=>validateWorkplaces({roles:{S2:config.roles.S1}},roles),{status:400});
+  assert.throws(()=>validateWorkplaces(config,[]),{status:400});
+});
+test("Deaktivierung liefert keine Ansicht; gespeicherte Einstellungen ohne bestehende Rolle werden nicht angeboten",async()=>{
+  let state=config;
+  const store=createWorkplaceStore({store:{get:async()=>state,update:async(fn)=>{state=fn(state);}},getRoles:async()=>roles});
+  await store.save({roles:{S1:{...config.roles.S1,enabled:false}}},"admin");
+  assert.deepEqual(await store.get({role:"S1"}),[]);
+  assert.deepEqual((await store.admin()).definitions.map(d=>d.id),["S1"]);
+});

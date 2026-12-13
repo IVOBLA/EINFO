@@ -23,7 +23,7 @@ bearbeiten. Der Administrator kann das im Adminpanel unter **Zugang & Benutzer �
 ### Rollenspezifische Aufgaben
 
 * **LtStb / LtStbStv** – wechseln zwischen allen Rollen-Boards und delegieren Aufgaben an andere Rollen.
-* **S1 – Personal** – Personalplanung, Schichteinteilung, Personalauswertungen.
+* **S1 – Personal** – Aufgaben zu Kräfteübersicht, Anforderung/Bereitstellung, Reserve, Ablöse, Unterbringungsplanung und Stabsdienstplan (SKKM S. 41). Keine eigene Personal- oder Dienstplanverwaltung. In der aktivierten S1-Desktop-Arbeitsansicht ist dasselbe Aufgabenboard für S1 eingebettet; der Rollenfilter bleibt fest auf S1.
 * **S2 – Lage** – Lagemeldungen und Informationsaufgaben; Lagemeldungen von S2 laufen als Laufband am Einsatzboard.
 * **S3 – Einsatz** – operative Aufträge, Koordination der Einsatzmaßnahmen, Einsatzbefehle.
 * **S4 – Versorgung** – Verpflegung, Material, Betriebsmittel.

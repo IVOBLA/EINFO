@@ -238,6 +238,7 @@ die(){ echo "$*" >&2; exit 1; }
 curl(){
   [[ "$*" == *'--resolve einsatztest.example.invalid:443:127.0.0.1 https://einsatztest.example.invalid/api/user/master/state' ]] || return 29
   [[ "$*" == *'--noproxy '* && "$*" != *' -k '* && "$*" != *'--insecure'* ]] || return 30
+  [[ "$*" == *'--retry 4 --retry-delay 1 --retry-max-time 15 --retry-connrefused'* ]] || return 31
   [[ "$VALID" == 1 ]] || return 60
   echo '{"hasMaster":true}'
 }

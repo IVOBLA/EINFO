@@ -29,6 +29,7 @@ import SessionPolicyAdminPanel from "../components/SessionPolicyAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import User_Contacts from "./User_Contacts.jsx";
 import ConfigCatalogAdminPanel from "../components/ConfigCatalogAdminPanel.jsx";
+import WorkplaceAdminPanel from "../components/WorkplaceAdminPanel.jsx";
 import OperationalPolicyAdminPanel from "../components/OperationalPolicyAdminPanel.jsx";
 import MailInboxAdminPanel from "../components/MailInboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
@@ -46,7 +47,7 @@ const ADMIN_AREAS = [
   { id: "zugang", icon: "🔑", label: "Zugang & Benutzer", sections: [
     ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["session-policy","Sitzungseinstellungen"], ["users", "Benutzer"]] },
   { id: "einsatz", icon: "🚒", label: "Einsatzdaten & Import", sections: [
-    ["import", "Import-Einstellungen"], ["operational-policy","Einsatzparameter"], ["catalogs","Stammdaten"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
+    ["import", "Import-Einstellungen"], ["operational-policy","Einsatzparameter"], ["workplaces","Arbeitsansichten"], ["catalogs","Stammdaten"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
   { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
   { id: "email", icon: "✉️", label: "E-Mail", sections: [
     ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["mail-rules","Auswerteregeln"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
@@ -554,7 +555,7 @@ export default function User_AdminPanel() {
 
   // Vereinheitlichte App-Liste: bekannte Apps + was in JSON vorhanden ist
   const allApps = useMemo(() => {
-    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle"]);
+    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle", "personal"]);
     for (const r of (roles || [])) {
       const apps = (typeof r === "object" && r?.apps) ? Object.keys(r.apps) : (Array.isArray(r?.capabilities) ? Object.keys(capsToApps(r.capabilities)) : []);
       apps.forEach(a => known.add(a));
@@ -985,7 +986,7 @@ export default function User_AdminPanel() {
     const normalized = (roles || []).map(toRoleObj);
     // Admin-Rolle erhalten; ihre Fachrechte bleiben frei einstellbar.
     if (!normalized.some(r => r.id === "Admin")) {
-      const adminApps = Object.fromEntries(allApps.map(a => [a, "edit"]));
+      const adminApps = Object.fromEntries(allApps.filter(a=>a!=="personal").map(a => [a, "edit"]));
       normalized.unshift({ id: "Admin", label: "Administrator", apps: adminApps });
     }
     try {
@@ -1857,15 +1858,15 @@ export default function User_AdminPanel() {
                           <tr key={rid} className="bg-white shadow-sm rounded">
                             <td className="px-2 py-1 font-medium">{rid}</td>
                             {allApps.map(app => {
-                              const cur = obj.apps?.[app] ?? (app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
+                              const cur = obj.apps?.[app] ?? (app === "personal" && rid.toUpperCase() === "S1" ? "edit" : app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
                               return (
                                 <td key={app} className="px-2 py-1">
                                   <select data-help="rights.level"
                                     value={cur}
                                     onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
-                                    title={app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
+                                    title={app === "personal" ? "Nur S1: Kräfteverwaltung und Bereitstellung/Reserve (SKKM S. 41), kein taktisches Board-Recht." : app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
                                     className="border rounded px-2 py-1"
-                                    disabled={locked || loading}
+                                    disabled={locked || loading || (app === "personal" && rid.toUpperCase() !== "S1")}
                                   >
                                     {APP_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
                                   </select>
@@ -2005,6 +2006,7 @@ export default function User_AdminPanel() {
           {area === "einsatz" && (
             <>
               <div id={sectionDomId("operational-policy")} className="scroll-mt-20"><OperationalPolicyAdminPanel /></div>
+              <div id={sectionDomId("workplaces")} className="scroll-mt-20"><WorkplaceAdminPanel locked={locked}/></div>
               <div id={sectionDomId("catalogs")} className="scroll-mt-20"><ConfigCatalogAdminPanel /><AdminSection helpId="contacts" title="Kontakte verwalten" description="Pflegt Kontakte und Kommunikationskanäle, die in der Kontaktliste und bei der Empfängerauswahl verwendet werden."><User_Contacts /></AdminSection></div>
               <AdminSection helpId="import" id={sectionDomId("import")} description="Legt fest, wie eingelesene Einsatzmeldungen automatisch verarbeitet und dem Einsatzboard zugeordnet werden." title="Import-Einstellungen">
                 <SaveSlot id="import" label="Import-Einstellungen" value={autoConfigDraft} setValue={setAutoConfigDraft} baseKey={autoConfig}

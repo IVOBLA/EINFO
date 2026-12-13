@@ -45,3 +45,6 @@ server/.deploy-runtime-identity.json*
 
 # Installed technical environment (may contain credentials), never Git code.
 /server/.env
+
+# Private temporary directory of the server test runner on persistent storage.
+/ei-test-*/

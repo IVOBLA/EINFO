@@ -96,7 +96,7 @@ import {
 } from "./utils/apiSchedule.mjs";
 
 
-import { hasBoardEditPermission } from "./utils/boardPermissions.mjs";
+import { hasBoardEditPermission, hasPersonnelEditPermission } from "./utils/boardPermissions.mjs";
 
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 
@@ -974,6 +974,20 @@ app.put("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(r
   catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
 });
 const llmTaskStore=createConfigModuleStore("llmTasks");
+import {workplaces} from "./services/configWorkplaces.mjs";
+app.get("/api/workplaces",User_requireAuth,async(req,res)=>{
+  try{res.set("Cache-Control","no-store").json({ok:true,workplaces:await workplaces.get(req.user)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
+});
+app.get("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(_req,res)=>{
+  try{res.json({ok:true,...await workplaces.admin()});}
+  catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
+});
+app.put("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
+  try{res.json({ok:true,...await workplaces.save(req.body,req.user?.id)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.status===400?err.message:"Arbeitsansichten nicht verfügbar"});}
+});
 app.get("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{res.json({ok:true,config:await operationalPolicy.get()});}
   catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
@@ -1689,12 +1703,12 @@ function findCardRef(board,cardId){
 
 
 // --- API: Basics ---
-// S1 darf wie in der UI freie Einheiten verwalten, aber keine Karten ändern.
+// S1-Personalrecht: beschränkte Ressourcenbefehle; taktische Kartenrechte unverändert.
 const boardPermission = (allowS1 = false) => async (req, res, next) => {
   if (!req.user) return User_requireAuth(req, res, next);
   try {
-    if ((allowS1 && User_hasRole(req.user, "S1")) ||
-        await hasBoardEditPermission(req.user)) return next();
+    if (await hasBoardEditPermission(req.user)) return next();
+    if (allowS1 && await hasPersonnelEditPermission(req.user)) { req.s1ResourceOnly=true; return next(); }
     return res.status(403).json({ ok: false, error: "FORBIDDEN" });
   } catch (e) {
     console.error("[roles] Rollenrichtlinie nicht lesbar:", e.message);

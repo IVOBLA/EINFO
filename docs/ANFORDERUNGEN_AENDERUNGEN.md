@@ -526,3 +526,19 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 * Native Popup-Inhalte, Sperren, Gruppen und sonstige Objektinformationen bleiben bei ESAS-Änderungen erhalten. Gesperrte Objekte dürfen bestätigte ESAS-Änderungen übernehmen, bleiben aber lokal gesperrt.
 * Schreibende Kontextmenüeinträge nur mit bestehendem Einsatzboard-Bearbeitungsrecht.
 * Hilfevideos 03 und 09 werden bewusst erst in einem eigenen Auftrag nachgezogen; A11/A12 und Lasttest-Freigabe bleiben dem Anwender vorbehalten.
+
+## 13.12.2026 – AP1 Arbeitsplatz S1 Personal (in Arbeit)
+
+- Gemeinsame, rollenbezogene Arbeitsplatzdarstellung; Config-Modul `workplaces`, Config-Schema 41 (nur Anzeigeeinstellungen). Standard deaktiviert; keine neuen Rollen bzw. operativen Tabellen. Adminpanel: Aktivierung, Modulauswahl und Reihenfolge, bestehende Speicherleiste.
+- Verbindlicher Bestands- und SKKM-Abgleich: [S1_bestand.md](arbeitsplaetze/S1_bestand.md). Maßgeblich SKKM S. 41 (Personallage, Kräfte, Reserve, Ablösen, Dienstplan), S. 43 (Einsatzplanung), S. 44 (Versorgung), S. 12–13 (Reserven); ÖBFV E-31 Abschnitt 6.5.
+- Keine Anpassung der Hilfevideos/Handbuchbilder; keine Umsetzung AP2–AP9, keine Lasttests ohne Freigabe.
+
+### AP1 S1 – Arbeitsplatz und SKKM-Abgleich (13.12.2026, in Prüfung)
+
+- S1-Desktopansicht mit vorhandenen Einheiten, Aufgaben und Meldungen; Gesamtansicht und mobile Ansicht bleiben vorhanden. Layout rein in Config-DB.
+- SKKM S. 41 / 12–13 / 43: bestehende Zuordnungsendpunkte gewährleisten getrennte Personalrechte für ausdrücklich benannte vorhandene freie Reserve-/Bereitstellungsbereiche; taktische Rechte werden nicht aus S1 abgeleitet. Bereitstellungsraum: SKKM nicht geregelt.
+- SKKM S. 41 / 44: KI-Rollenbeschreibung und bekannte bisher gespeicherte Promptformulierungen korrigiert (S1 Unterbringung planen, S4 Unterkünfte/Verpflegung bereitstellen).
+- Kräfteübersicht nutzt unverändert die direkten Board- und Abschnittsaggregationen; fehlende Stärke ist sichtbar. Keine neue operative Tabelle, Maske, Personendaten, Statuswerte oder eigene Verwaltung.
+- Bestandslücken und Quellen: docs/arbeitsplaetze/S1_bestand.md. Keine Videomedien geändert.
+
+- Erweiterter Auftrag: lokale Sicherungs-/Restore-Testfehler durch festplattenbasierten privaten Tempordner korrigiert, ohne Schutzregeln der produktiven Sicherung zu ändern. Echter GPG-Test bleibt in CI aktiv. Fullsetup: begrenzte HTTPS-Bereitschaftswiederholung nach nginx-Reload, keine Deaktivierung von TLS-Prüfungen oder HTTP-Fallback.

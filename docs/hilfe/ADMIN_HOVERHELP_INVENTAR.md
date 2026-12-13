@@ -5,15 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 531 |
-| davon mit Hoverhelp | 531 (100 %) |
-| Hilfetexte (Controls) | 538 |
-| Panels mit ausführlicher Hilfe | 65 |
+| Bedienelemente im Adminpanel | 535 |
+| davon mit Hoverhelp | 535 (100 %) |
+| Hilfetexte (Controls) | 542 |
+| Panels mit ausführlicher Hilfe | 66 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
+| `workplaces` | Stabsstellenspezifische Arbeitsansichten | 4 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
 | `roles` | Rollen | 3 |
@@ -505,6 +506,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/OperationalPolicyAdminPanel.jsx | input:number | dynamisch: ``operational-policy.${key}`` |
 | components/OperationalPolicyAdminPanel.jsx | input:checkbox | `operational-policy.fetcherIdle` |
 | components/OperationalPolicyAdminPanel.jsx | input:number | `operational-policy.fetcherIdleMinutes` |
+| components/WorkplaceAdminPanel.jsx | input:checkbox | `workplaces.enabled` |
+| components/WorkplaceAdminPanel.jsx | button:button | `workplaces.up` |
+| components/WorkplaceAdminPanel.jsx | button:button | `workplaces.remove` |
+| components/WorkplaceAdminPanel.jsx | button:button | `workplaces.add` |
 | components/PegelSettingsAdminPanel.jsx | textarea | dynamisch: ``pegelsettings.${k}`` |
 | components/PegelSettingsAdminPanel.jsx | input:checkbox | dynamisch: ``pegelsettings.${k}`` |
 | components/PegelSettingsAdminPanel.jsx | input | dynamisch: ``pegelsettings.${k}`` |

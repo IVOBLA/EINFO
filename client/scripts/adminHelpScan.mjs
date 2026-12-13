@@ -34,6 +34,7 @@ export const ADMIN_FILES = [
   "src/components/MailInboxAdminPanel.jsx",
   "src/components/MailRulesAdminPanel.jsx",
   "src/components/OperationalPolicyAdminPanel.jsx",
+  "src/components/WorkplaceAdminPanel.jsx",
   "src/components/PegelSettingsAdminPanel.jsx",
   "src/components/PegelSourceAdminPanel.jsx",
   "src/components/PrintCopiesAdminPanel.jsx",

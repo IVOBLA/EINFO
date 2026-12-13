@@ -42,6 +42,7 @@ async function fetchRolesOnce() {
         id: r.id,
         label: r.label || r.id,
         apps: r.apps || {},
+        passiveDisplay:r.passiveDisplay===true,
       });
     }
     ROLE_MAP = map;
@@ -109,4 +110,10 @@ export function getAllRoles() {
     label: role?.label || role?.id || id,
     apps: role?.apps ? { ...role.apps } : {},
   }));
+}
+
+export function canEditPersonnel(userLike){
+  const user=userLike??currentUser();
+  const role=ROLE_MAP?.get("S1");
+  return hasRole("S1",user)&&!!role&&!role.passiveDisplay&&["view","edit"].includes(role.apps?.einsatzboard)&&(role.apps?.personal??"edit")==="edit";
 }

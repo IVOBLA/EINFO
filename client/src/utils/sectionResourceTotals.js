@@ -59,3 +59,26 @@ export function sectionDirectPersonnel(value, sectionTotal) {
   }
   return total - children;
 }
+
+// Shared direct-column aggregation (previously App.totalsForColumn).
+// A manual card value replaces its assigned unit strengths; section totals
+// are NOT added to those direct values a second time.
+export function totalsForColumn(boardLike,colId,vehiclesById,cloneIds=new Set()){
+  const cards=boardLike?.columns?.[colId]?.items||[];
+  let areas=0,freeAreas=0,incidents=0,units=0,persons=0;
+  for(const card of cards){
+    if(card?.cardKind==="area")freeAreas++;
+    else if(card?.isArea)areas++;
+    else incidents++;
+    const done=colId==="erledigt";
+    const ids=(done?card?.everVehicles:card?.assignedVehicles)||[];
+    units+=ids.filter(id=>!cloneIds.has(String(id))).length;
+    const manual=done?card?.everPersonnel:card?.manualPersonnel;
+    if(Number.isFinite(manual))persons+=manual;
+    else if(!done)for(const id of ids){
+      const crew=vehiclesById.get(id)?.mannschaft;
+      if(Number.isFinite(crew))persons+=crew;
+    }
+  }
+  return {cards:cards.length,areas,freeAreas,incidents,units,persons};
+}

@@ -1275,7 +1275,7 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
       // Rollen-Beschreibungen
       const ROLE_DESCRIPTIONS = {
         "LTSTB": "Leiter Technischer Einsatzleitung - Gesamtverantwortung und strategische Führung",
-        "S1": "Stabsstelle 1 - Personal und Innerer Dienst",
+        "S1": "Stabsstelle 1 - Personal (SKKM S. 41)",
         "S2": "Stabsstelle 2 - Lage und Dokumentation",
         "S3": "Stabsstelle 3 - Einsatz und Taktik",
         "S4": "Stabsstelle 4 - Versorgung und Logistik",
