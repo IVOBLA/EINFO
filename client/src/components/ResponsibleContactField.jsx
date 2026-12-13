@@ -31,6 +31,9 @@ export default function ResponsibleContactField({ value, onChange, disabled = fa
   const abortRef = useRef(null);
   const current = value || null;
   const fromContact = current?.contactId != null;
+  // Stammkontakt, dessen Kontaktmöglichkeit für die eigene Rolle verborgen ist: keine Teiländerung
+  // (sonst würde die Zuordnung samt verborgener Kontaktmöglichkeit unbemerkt überschrieben).
+  const masked = Boolean(current && current.source === "contact" && current.contactId == null);
 
   useEffect(() => {
     const q = query.trim();
@@ -73,6 +76,26 @@ export default function ResponsibleContactField({ value, onChange, disabled = fa
     const ch = { type: "phone", value: "", label: "", ...(current?.channel || {}), ...patch };
     update({ channel: ch.value ? ch : (patch.value === "" ? null : ch) });
   };
+
+  if (masked) {
+    return (
+      <fieldset className="border rounded p-2 space-y-2" data-testid={`${idPrefix}-field`}>
+        <legend className="text-sm font-medium px-1">Verantwortlicher / Kontakt</legend>
+        <p className="text-sm">{current.name}{current.function ? ` (${current.function})` : ""}</p>
+        <p className="text-xs text-gray-600" data-testid={`${idPrefix}-masked`}>
+          Kontakt aus der Kontaktdatenbank; die Kontaktmöglichkeit ist für Ihre Rolle nicht freigegeben. Die Angabe kann
+          nur als Ganzes ersetzt oder entfernt werden.
+        </p>
+        <div className="flex gap-3 text-xs">
+          <button type="button" className="underline disabled:opacity-50" disabled={disabled}
+            title="Anderen Verantwortlichen erfassen – die bisherige Angabe wird beim Speichern ersetzt"
+            onClick={() => onChange?.({ name: "", function: "", channel: null })}>Durch anderen Verantwortlichen ersetzen</button>
+          <button type="button" className="underline text-red-700 disabled:opacity-50" disabled={disabled}
+            title="Verantwortlichen und Kontaktmöglichkeit entfernen" onClick={() => onChange?.(null)}>Angaben entfernen</button>
+        </div>
+      </fieldset>
+    );
+  }
 
   return (
     <fieldset className="border rounded p-2 space-y-2" data-testid={`${idPrefix}-field`}>

@@ -402,3 +402,44 @@ test("Umbenennung in ESAS während laufender Bearbeitung: Fläche bleibt sichtba
     await s2.close();
   }
 });
+
+test("Verborgener Stammkontakt kann nicht teilweise überschrieben werden (A22, Codex #1012)", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const admin = await asRole(browser, "ADMIN");
+  const ltstb = await asRole(browser, "LTSTB");
+  const s2 = await asRole(browser, "S2");
+  const title = uniq("Bereich verborgen");
+  try {
+    const contact = await admin.api.post("/api/contacts", { data: { display_name: "Nur für LtStb", role_function: "Leiter Bereitstellungsraum",
+      visible_roles: ["LTSTB"], channels: [{ type: "phone", value: "0664 777" }] } });
+    expect(contact.status(), await contact.text()).toBe(201);
+    const contactId = Number((await contact.json()).id);
+    const created = await ltstb.api.post("/api/cards", await operationalOptions(ltstb.api, { title, cardKind: "area",
+      responsible: { contactId, channel: { value: "0664 777" } } }));
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const card = (await created.json()).card;
+    // S2 sieht Name und Funktion, nicht die Kontaktmöglichkeit
+    const seen = (await boardCards(s2.api)).find((c) => c.id === card.id);
+    expect(seen.responsible).toMatchObject({ name: "Nur für LtStb", channel: null, channelHidden: true });
+    // Bearbeitungsdialog: verborgene Angabe gesperrt, Speichern anderer Felder lässt sie unverändert
+    const page = s2.page;
+    await page.goto("/");
+    const tile = page.locator("li").filter({ has: page.getByText(title, { exact: true }) });
+    await tile.hover();
+    await tile.getByTitle("Einsatz-Info").click();
+    await page.getByRole("button", { name: "Bearbeiten" }).click();
+    await expect(page.getByTestId("edit-responsible-masked")).toBeVisible();
+    await expect(page.getByTestId("edit-responsible-field").getByPlaceholder("z. B. Max Muster")).toHaveCount(0);
+    const titleInput = page.locator("form").filter({ has: page.getByTestId("edit-responsible-field") }).getByLabel("Titel");
+    await titleInput.fill(title + " neu");
+    await page.getByRole("button", { name: "Speichern" }).click();
+    await expect.poll(async () => (await boardCards(s2.api)).find((c) => c.id === card.id)?.content).toBe(title + " neu");
+    // Für die berechtigte Rolle ist die Kontaktzuordnung samt Kontaktmöglichkeit unverändert
+    const forLtStb = (await boardCards(ltstb.api)).find((c) => c.id === card.id);
+    expect(forLtStb.responsible).toMatchObject({ source: "contact", contactId, channel: { value: "0664 777" } });
+  } finally {
+    await admin.close();
+    await ltstb.close();
+    await s2.close();
+  }
+});
