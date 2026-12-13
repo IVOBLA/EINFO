@@ -143,6 +143,7 @@ PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte struktu
 
 - Geoman-Schnittgeometrie statt alter Koordinaten verwenden; Innenringe/Mehrfachflächen in der Karte erhalten.
 - Bestehende native Objekte für synchronisierte Beschriftung/Geometrie in-place ändern, damit Popup, Sperre und sonstige Optionen erhalten bleiben.
+- Benutzergruppen, ihre Mitglieder und Sichtbarkeit beim ergänzenden Original-Import bzw. Schnitt erhalten; native URL-Intervallimporte bleiben einmalig mit stabiler Gruppen-ID registriert. Auto-Export und Abgleich koordinieren den Originaldialog.
 - Lesemodell ergänzt um bestehendes Einsatzboard-Bearbeitungsrecht; Schreibrechte weiterhin über unveränderte Serverprüfung.
 - Ergänzende HTTP-, PostgreSQL-Restore- und Browser-Regressionstests für A07/A15/A17/A18; Original-Lagekarte A11/A12 bleibt unabhängig zu prüfen.
 - Hilfevideos 03 und 09 unverändert; späterer eigener Auftrag.

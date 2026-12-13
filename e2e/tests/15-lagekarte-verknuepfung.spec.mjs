@@ -496,6 +496,61 @@ test("Native Gruppen bleiben beim Materialisieren neuer ESAS-Verknüpfungen erha
     assertNativeGroups(await nativeSnapshot(page));
   } finally { await role.close(); }
 });
+test("Native Intervallimporte bleiben bei Gruppen-ID-Lücken genau einmal registriert", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const role = await asRole(browser, "S2");
+  try {
+    const page = role.page;
+    // Den nativen Minuten-Worker kontrolliert auslösen. Native Intervallverwaltung,
+    // Originalimport und tatsächlicher AJAX-Aufruf bleiben unverändert.
+    await page.addInitScript(() => {
+      const Worker = window.Worker;
+      window.__esasTestMinuteWorkers = [];
+      window.Worker = function (url, options) {
+        if (!String(url).includes("worker-timer.js")) return new Worker(url, options);
+        return { onmessage: null, postMessage(m) { if (m.type === "min") window.__esasTestMinuteWorkers.push(this); }, terminate() {} };
+      };
+    });
+    let requests = 0;
+    await page.route(/interval-test\.geojson/, async route => {
+      requests++;
+      await route.fulfill({ json: { type: "FeatureCollection", features: [] } });
+    });
+    await openLagekarte(page);
+    const fixture = groupedFixture();
+    fixture.groups.push({ name: "eg_2", g_name: "Intervall-Gruppe", disabled: false,
+      intervalOptions: { url: "https://example.invalid/interval-test.geojson", name: "Intervall-Gruppe", format: "GeoJSON", interval: 1, options: { color: "#123456", fillColor: "#123456" } } });
+    await nativeImport(page, JSON.stringify(fixture));
+    // Eine vorher gelöschte Benutzergruppe hinterlässt die native ID 1 als Lücke.
+    page.removeAllListeners("dialog");
+    page.on("dialog", d => /Gruppe (ESAS Gruppe verborgen|Intervall-Gruppe) löschen/.test(d.message()) ? d.accept() : d.dismiss());
+    await page.evaluate(() => document.getElementById("group_1").parentElement.querySelector(".group-delete").click());
+    await expect(page.locator("#group_1")).toHaveCount(0);
+    expect((await nativeSnapshot(page)).groups.map(g => g.name)).toEqual(["eg_0", "eg_2"]);
+    const lid = crypto.randomUUID();
+    const created = await role.api.post("/api/cards", await operationalOptions(role.api, { title: uniq("EA Intervallabgleich"), cardKind: "section",
+      mapLink: { lid, geometry: { type: "Polygon", coordinates: [[[14.20,46.78],[14.21,46.78],[14.21,46.79],[14.20,46.78]]] } } }));
+    expect(created.ok(), await created.text()).toBeTruthy();
+    await expect.poll(async () => (await polygons(page)).filter(p => p.lid === lid).length, {timeout: 40000}).toBe(1);
+    await page.waitForFunction(() => !window.__esasLinkState().busy);
+    const groups = (await nativeSnapshot(page)).groups;
+    expect(groups.map(g => g.name)).toEqual(["eg_0", "eg_2"]);
+    expect(groups.find(g => g.name === "eg_2").intervalOptions.url).toContain("interval-test.geojson");
+    expect(await page.evaluate(() => window.__esasTestMinuteWorkers.some(w => typeof w.onmessage === "function"))).toBe(true);
+    await page.clock.install();
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() => window.__esasTestMinuteWorkers.forEach(w => w.onmessage({data: 1})));
+    await expect.poll(() => requests).toBe(1);
+    await page.waitForTimeout(600);
+    expect(requests).toBe(1);
+    // Der ursprüngliche native Löschvorgang muss alle Abrufe dieser Gruppe beenden.
+    await page.evaluate(() => document.getElementById("group_2").parentElement.querySelector(".group-delete").click());
+    await page.clock.fastForward(61_000);
+    await page.evaluate(() => window.__esasTestMinuteWorkers.forEach(w => w.onmessage({data: 1})));
+    await page.waitForTimeout(600);
+    expect(requests).toBe(1);
+  } finally { await role.close(); }
+});
 test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup bei ESAS-Umbenennung", async ({ browser }) => {
   test.setTimeout(180_000);
   const a = await asRole(browser, "S2");
@@ -547,9 +602,24 @@ test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup be
     expect(await localGeometry(b.page)).toHaveLength(1);
     expect(await page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
     expect(await b.page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
+    expect(await page.evaluate(id => window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === id).getPopup()?.getContent(), lid)).toBe("Native Objektinformation");
     const snapshot = await nativeSnapshot(page);
     assertNativeGroups(snapshot);
     expect(snapshot.features.flatMap(c => c.features).find(f => f.properties.options.esasLink?.lid === lid).properties.options.g).toContain("eg_0");
+    await expect(page.locator("#groupModal")).not.toBeVisible();
+    // Zweiter Schnitt durch beide Ränder: Geoman erzeugt mehrere Teilflächen.
+    const stripe = await page.evaluate(() => [[46.759,14.2595],[46.771,14.2595],[46.771,14.2605],[46.759,14.2605]].map(x => window.map.latLngToContainerPoint(x)));
+    await page.evaluate(() => window.map.pm.enableDraw("Cut"));
+    for (const pt of stripe) { await page.mouse.click(box.x + pt.x, box.y + pt.y); await page.waitForTimeout(120); }
+    await page.evaluate(() => window.map.pm.Draw.Cut._finishShape());
+    await expect.poll(async () => (await geometry()).type, { timeout: 20000 }).toBe("MultiPolygon");
+    await expect.poll(async () => (await localGeometry(b.page))[0]?.type, { timeout: 40000 }).toBe("MultiPolygon");
+    expect(await localGeometry(page)).toHaveLength(1);
+    expect(await localGeometry(b.page)).toHaveLength(1);
+    expect((await geometry()).coordinates).toHaveLength(2);
+    expect(await page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
+    const split = await nativeSnapshot(page);
+    expect(split.features.flatMap(c => c.features).find(f => f.properties.options.esasLink?.lid === lid).properties.options.g).toContain("eg_0");
   } finally { await a.close(); await b.close(); }
 });
 

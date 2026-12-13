@@ -302,7 +302,8 @@ den Status oder die Kräfte einer Kachel; gewöhnliche Zeichnungen haben keinerl
 Mit dem nativen Schneidewerkzeug können Sie eine verknüpfte Fläche auch ausschneiden; Innenringe und
 getrennte Teilflächen werden als eine verknüpfte Geometrie abgeglichen. Der Schnitt ist keine Löschung.
 Popup-Inhalt, Gruppen und die native Sperre bleiben bei einer Umbenennung oder Grenzänderung aus ESAS
-erhalten. Die Sperre verhindert lokale Bearbeitung, nicht die Übernahme eines bestätigten ESAS-Stands.
+erhalten. Auch beim Schneiden oder automatischen Einblenden neu verknüpfter Flächen bleiben die
+bestehenden Benutzergruppen einschließlich ihrer Sichtbarkeit erhalten. Die Sperre verhindert lokale Bearbeitung, nicht die Übernahme eines bestätigten ESAS-Stands.
 Bei bereits beschrifteten Punkt-Symbolen wird die Beschriftung ebenfalls aktualisiert, ohne Symbol und Drehung
 zu ändern. Punkt-Symbole ohne vorhandene native Beschriftung erhalten derzeit nicht automatisch eine Beschriftung.
 Stabsstellen ohne Bearbeitungsrecht am Einsatzboard sehen die schreibenden ESAS-Kontextmenüeinträge nicht.
@@ -351,7 +352,8 @@ abweichende oder fremde Flächen werden zu gewöhnlichen Zeichnungen. Es wird da
 * **Auto-Export (5 min)** – sichert die Lagekarte alle 5 Minuten am Server (Format „Lagekarte“, über
   „Daten importieren“ wieder einlesbar). Läuft nur, solange die Lagekarte geöffnet und ESAS angemeldet ist. Die
   Sicherung enthält immer die Verknüpfungen, aber keine Momentaufnahme.
-* **Jetzt sichern** – sofortige Sicherung.
+* **Jetzt sichern** – sofortige Sicherung; läuft gerade der ESAS-Abgleich, wartet die Sicherung kurz
+  auf dessen Abschluss, damit sich die nativen Import- und Exportdialoge nicht überschneiden.
 * **Aktuelle Sicherung herunterladen** – lädt die zuletzt gesicherte Datei herunter.
 
 Eine ungültige oder unvollständige Datei überschreibt nie die vorhandene Sicherung; die jeweils vorherige

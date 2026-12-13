@@ -56,6 +56,7 @@
     known: new Map(),            // lid -> {rev, title} zuletzt in dieser Karte angewendet
     tracked: new WeakSet(),      // Layer, die dieser Adapter kennt (keine Fremd-/Importkopien)
     groupMembers: new Set(),     // verknüpfte Objekte auch in ausgeblendeten Benutzergruppen
+    cutNative: new WeakMap(),    // native Daten vor dem Entfernen durch Geoman
     pending: readPending(),      // lid -> {geometry, style, baseRev, seq} (nur das wird gespeichert)
     inflight: {},                // lid -> seq der gerade gesendeten Fassung (nie gespeichert)
     timers: {}, requests: {}, conflicts: {}, removed: {}, notices: [],
@@ -195,7 +196,7 @@
   // Nur gruppierte Zeichnungen werden zusammen mit den neuen Objekten nativ wieder
   // importiert; unbeteiligte ungruppierte Layer, Kartenansicht und WMS bleiben erhalten.
   function groupSnapshot() {
-    if (!document.querySelector("#container-gruop [id^=group_]")) return null;
+    if (!document.querySelector(".icon-eye[id^=group_]")) return null;
     if (!window.createSavePoint || !window.getLastSavePoint) throw new Error("Native Gruppensicherung nicht verfügbar");
     window.createSavePoint();
     var point = window.getLastSavePoint();
@@ -205,9 +206,26 @@
   }
   function groupedImport(features, snapshot) {
     var data = { type: "FeatureCollection", name: "map", features: [{ type: "FeatureCollection", name: "zeichnungen", features: features }] };
-    if (!snapshot || !snapshot.groups || !snapshot.groups.length) return { data: data };
+    if (!snapshot) return { data: data };
+    if (!snapshot.groups || !snapshot.groups.length) throw new Error("Native Gruppen fehlen im Savepoint");
     var groups = snapshot.groups, ids = new Set(groups.map(function (g) { return g.name; }));
     var next = new Map(), tokens = new Map(), replaced = new Map();
+    // Native Intervallaufträge bleiben in Modul 3924 erhalten, auch wenn Modul
+    // 7504 die Gruppen leert. Ihre numerischen Gruppen-IDs dürfen sich daher
+    // nicht verschieben; die bestehenden Aufträge dürfen nicht erneut angelegt werden.
+    var nativeGroups = new Map();
+    groups.forEach(function (g) {
+      var index = Number(String(g.name).replace(/^eg_/, ""));
+      if (!Number.isSafeInteger(index) || index < 0 || index > 10000 || nativeGroups.has(index)) throw new Error("Ungültige native Gruppen-ID");
+      nativeGroups.set(index, g);
+      next.set(g.name, index);
+    });
+    // Ein nicht vom nativen Savepoint erfasstes vorhandenes Gruppenobjekt
+    // (z. B. nicht zum Export freigegebene ODB-Gruppe) niemals durch Import zerstören.
+    document.querySelectorAll("[id^=group_] .icon-eye, .icon-eye[id^=group_]").forEach(function (el) {
+      var index = Number(el.id.replace(/^group_/, ""));
+      if (Number.isSafeInteger(index) && !nativeGroups.has(index)) throw new Error("Native Gruppe nicht im Savepoint verfügbar");
+    });
     features.forEach(function (f) { var lid = f.properties.options.esasLink && f.properties.options.esasLink.lid; if (lid) replaced.set(lid, f); });
     (snapshot.features || []).forEach(function (col) {
       var items = [];
@@ -227,12 +245,24 @@
       });
       if (items.length) data.features.push({ type: "FeatureCollection", name: col.name, features: items });
     });
-    groups.forEach(function (g, i) { next.set(g.name, i); });
     var disabled = groups.filter(function (g) { return g.disabled; }).map(function (g) { return next.get(g.name); });
     // Erst sichtbar importieren, damit auch die vollständigen Geometrien bisher
     // ausgeblendeter Gruppen wiederhergestellt werden können; danach nativ ausblenden.
-    data.groups = groups.map(function (g) { return Object.assign({}, g, { disabled: false }); });
-    return { data: data, tokens: tokens, disabled: disabled, ids: ids };
+    // Gelöschte ID-Lücken werden mit leeren, eindeutigen temporären Gruppen
+    // aufgefüllt und nach dem Import über die native Löschaktion entfernt.
+    var placeholders = [];
+    data.groups = Array.from({ length: Math.max.apply(null, Array.from(nativeGroups.keys())) + 1 }, function (_, id) {
+      var g = nativeGroups.get(id);
+      if (!g) {
+        var name = "ESAS-ID-Platzhalter-" + uuid();
+        placeholders.push({ id: id, name: name });
+        return { name: "eg_" + id, g_name: name, disabled: false };
+      }
+      var copy = Object.assign({}, g, { disabled: false });
+      delete copy.intervalOptions; // der native Auftrag existiert bereits unter dieser ID
+      return copy;
+    });
+    return { data: data, tokens: tokens, disabled: disabled, ids: ids, placeholders: placeholders };
   }
   function finishGroupedImport(grouped) {
     if (!grouped || !grouped.tokens) return;
@@ -244,10 +274,27 @@
       if (l.feature && l.feature.properties && l.feature.properties.options) delete l.feature.properties.options.__esasGroupRestore;
       if (lidOf(l)) { adopt(l, null); st.groupMembers.add(l); }
     });
+    // Nur eigens erzeugte, leere Platzhalter entfernen. Der native Handler
+    // fragt synchron nach; ausschließlich die exakte temporäre Gruppe bestätigen.
+    grouped.placeholders.forEach(function (p) {
+      var el = document.getElementById("group_" + p.id), row = el && el.parentElement;
+      var label = row && row.querySelector(".layer-text > span"), button = row && row.querySelector(".group-delete");
+      if (!label || label.textContent !== p.name || !button) return;
+      var confirm = window.confirm;
+      try {
+        window.confirm = function (message) { return String(message).includes(p.name) ? true : confirm.call(window, message); };
+        button.click();
+      } finally { window.confirm = confirm; }
+    });
     // Die native Sichtbarkeitsaktion aktualisiert sowohl Gruppenmodell als auch UI.
+    // Bei global ausgeblendeter Zeichnungsebene blockiert sie ansonsten die
+    // Gruppenaktion; das globale Sichtbarkeitsmerkmal nur synchron ausblenden.
     grouped.disabled.forEach(function (id) {
-      var el = document.getElementById("group_" + id);
-      if (el) el.click();
+      var el = document.getElementById("group_" + id), arr = window.arr_container;
+      var index = Array.isArray(arr) ? arr.indexOf("cate-all") : -1;
+      if (index >= 0) arr.splice(index, 1);
+      try { if (el) el.click(); }
+      finally { if (index >= 0) arr.splice(index, 0, "cate-all"); }
     });
     if (window.savePoint) window.savePoint();
   }
@@ -353,8 +400,10 @@
       // Vorher die vollständige Ergebnisgeometrie und die bestehenden Layer festhalten.
       var geometry = geometryOf(e.layer);
       if (!lidOf(layer) || !geometry || !/^(Polygon|MultiPolygon)$/.test(geometry.type)) return;
+      var saved = st.cutNative.get(layer) || {}, popup = layer.getPopup && layer.getPopup();
       layer.__esasCut = { geometry: geometry, before: new Set(allLayers()), group: groupOf(layer) || layer.__esasGroup || window.zeichnungen,
-        popup: layer.getPopup && layer.getPopup(), infoData: layer.infoData, groups: (layer.options.grouplayers || []).slice() };
+        popupContent: popup ? popup.getContent() : saved.popupContent, popupOptions: popup ? popup.options : saved.popupOptions,
+        infoData: layer.infoData || saved.infoData, groups: (saved.groups || layer.options.grouplayers || []).slice() };
       layer.__esasRemoving = true;
     });
     layer.on("remove", function () { setTimeout(function () { onLayerGone(layer); }, 0); });
@@ -470,6 +519,17 @@
       return true;
     });
   }
+  function rememberCutObjects() {
+    // Geoman entfernt das Original bereits vor pm:cut; native Entfernt-Handler
+    // können dabei das Popup lösen. Deshalb die nativen Eigenschaften beim
+    // Start des Schneidewerkzeugs festhalten.
+    st.cutNative = new WeakMap();
+    allLayers().filter(function (l) { return lidOf(l) && shapeOf(l) === "area"; }).forEach(function (l) {
+      var popup = l.getPopup && l.getPopup();
+      st.cutNative.set(l, { popupContent: popup && popup.getContent(), popupOptions: popup && Object.assign({}, popup.options),
+        infoData: l.infoData, groups: (l.options.grouplayers || []).slice() });
+    });
+  }
   function finishCut(e) {
     var original = e.originalLayer, cut = original && original.__esasCut;
     if (!cut) return;
@@ -494,7 +554,7 @@
       });
       original._pmTempLayer = false;
       original.infoData = cut.infoData;
-      if (cut.popup && !original.getPopup()) original.bindPopup(cut.popup);
+      if (cut.popupContent != null && !original.getPopup()) original.bindPopup(cut.popupContent, cut.popupOptions);
       original.__esasRemoving = false;
       setAreaGeometry(original, cut.geometry);
       if (cut.group && !cut.group.hasLayer(original)) cut.group.addLayer(original);
@@ -1066,6 +1126,8 @@
       var lid = lidOf(e.layer), link = lid && st.materializing[lid];
       if (link && link !== true && shapeOf(e.layer)) adopt(e.layer, link);
     });
+    map.on("pm:globalcutmodetoggled", function (e) { if (e.enabled) rememberCutObjects(); });
+    map.on("pm:drawstart", function (e) { if (e.shape === "Cut") rememberCutObjects(); });
     map.on("pm:cut", finishCut);
     allLayers().forEach(addMenu);
     // Nach dem Laden der lokal gespeicherten Zeichnungen (IndexedDB) erstmals abgleichen.

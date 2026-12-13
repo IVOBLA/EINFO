@@ -10,7 +10,9 @@ ohne den Inhalt der fehlenden Originaldatei zu rekonstruieren.
 - Schnitt verarbeitet die tatsächliche Geoman-Ergebnisgeometrie (einschließlich Innenring); native Teilflächen werden
   zu einer verknüpften Geometrie zusammengeführt; Wiedereinhängen erst nach Abschluss des Geoman-Ereignisses.
   Ein echter PostgreSQL-Playwright-Test mit zwei Browsern bestätigt Innenring, genau eine verknüpfte Fläche,
-  keinen Löschhinweis und Popup/Sperre bei der ESAS-Umbenennung.
+  keinen Löschhinweis und Popup/Sperre bei der ESAS-Umbenennung. Ein weiterer echter Zweibrowser-Test
+  bestätigt zudem einen Schnitt mit zwei getrennten Teilflächen als MultiPolygon sowie den Popup-Erhalt
+  direkt beim Schnitt.
 - Bereits beschriftete native Objekte werden unter Erhalt ihrer Eigenschaften direkt geändert. Fallback für native
   Neuerstellung über den Originalimport; Popup, Sperre und serialisierbare Optionen werden übernommen.
 - Schreibende Kontextmenüeinträge verwenden das bestehende serverseitige Einsatzboard-Bearbeitungsrecht.
@@ -26,8 +28,14 @@ ohne den Inhalt der fehlenden Originaldatei zu rekonstruieren.
   ihren gruppierten Objekten samt Sichtbarkeit, Popup und vollständiger Flächengeometrie wiederherstellen.
   Beim Schnitt Gruppenmitgliedschaft über native Gruppenaktion registrieren. Die beiden neuen
   PostgreSQL-Playwright-Regressionstests (sichtbare/ausgeblendete Gruppe, Schnitt) bestanden.
+- Native URL-Intervallimporte bleiben bei ergänzendem Import unter ihrer ursprünglichen Gruppen-ID
+  einmalig registriert; ID-Lücken vorübergehend mit eigenen leeren Platzhaltern auffüllen und diese nativ entfernen.
+  Browser-Test mit gelöschter Zwischen-Gruppe, einem Abruf und anschließender Löschung ohne weitere Abrufe bestanden.
+  Nicht durch den nativen Savepoint darstellbare Gruppen werden nicht automatisch durch einen Import zerstört.
+- Gesamter Lagekarte-Playwright-Lauf vor dem zusätzlichen Intervall-/MultiPolygon-Nachweis: 12/12 bestanden.
 - Dokumentgeneratoren für Hilfe/Versionsübersicht ausgeführt; Inventar- und Buildprüfung bestanden.
-- A11/A12: unabhängige Original-Lagekarte nicht geprüft, Prüfpaket für den Anwender bereitgestellt.
+- A11/A12: unabhängige Original-Lagekarte nicht geprüft. Aktualisiertes Prüfpaket aus tatsächlichem
+  PostgreSQL-Playwright-Originalexport mit und ohne esasLink für den Anwender bereitgestellt.
 - Punkt-Symbole mit vorhandener nativer Beschriftung: Beschriftung am Hilfsmarker ändern; Symbol und Drehung bleiben.
   Browser-Regressionstest bestanden. Bei Symbolen ohne native Beschriftung bleibt die Einschränkung bestehen.
 - Lasttests nur nach ausdrücklicher Freigabe. Hilfevideos 03/09 bleiben unverändert und werden später nachgezogen.
