@@ -549,3 +549,10 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 * Fehlerbild: PUT /api/user/roles liefert HTTP 400, wenn eine Stabsrolle (z. B. S2) oder eine Rolle mit edit als Anzeige-Rolle markiert wird. Die Servervalidierung bleibt unverändert.
 * Adminpanel verwendet dieselbe Rollenrichtlinie: Aktivieren von Anzeige ist für diese Rollen gesperrt; bei aktiver Anzeige kann edit nicht gewählt werden. Eigene Rollen mit view/none bleiben zulässig. Keine automatischen Änderungen an Rechten oder Rollen.
 * Bei abgelehnter Speicherung erscheint die konkrete serverseitige Validierungsursache statt roles_write_failed; Entwurf bleibt zur Korrektur erhalten.
+
+## AP3 – Arbeitsplatz S3 (Zwischenstand 13.12.2026)
+
+- Modulkatalog für vorhandene Komponenten, rollenbezogene Auswahl und Rechtefilter. S1-Konfiguration bleibt gültig.
+- SKKM S. 43: Einsatztagebuch bei S3 statt S2 in KI-Rollenbeschreibung; S3 plant auf Grundlage des EL-Entschlusses.
+- SKKM S. 41: Personalrecht standardmäßig S1, explizite Erweiterung auf weitere nicht-passive Rollen möglich; keine Ausweitung taktischer Rechte.
+- Abnahme und Dokumentationsbuild noch offen.

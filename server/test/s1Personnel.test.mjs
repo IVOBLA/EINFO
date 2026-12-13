@@ -66,3 +66,13 @@ test("Nicht verfügbare Einheiten in einer Reserve sind getrennt erkennbar",()=>
  assert.equal(overview.sums.reserve.availableUnits,1);
  assert.equal(overview.sums.reserve.availablePersons,3);
 });
+
+test("Personalrecht kann einer weiteren Rolle explizit gewährt und entzogen werden",async()=>{
+ const user={role:"S3"};
+ const policy={id:"S3",apps:{einsatzboard:"view",personal:"edit"}};
+ assert.equal(await hasPersonnelEditPermission(user,async()=>[policy]),true);
+ assert.equal(await hasPersonnelEditPermission(user,async()=>[{...policy,passiveDisplay:true}]),false);
+ assert.equal(await hasPersonnelEditPermission(user,async()=>[{...policy,apps:{einsatzboard:"view",personal:"none"}}]),false);
+ assert.equal(await hasPersonnelEditPermission({role:"S2",roles:["S3"]},async()=>[policy]),true);
+ assert.equal(await hasBoardEditPermission(user,async()=>[policy]),false);
+});

@@ -7,7 +7,7 @@
 const go = (href) => () => { window.location.href = href; };
 
 export const NAV_TARGETS = [
-  { key: "einsatz", label: "E", title: "Zur Einsatzübersicht", onClick: go("/") },
+  { key: "einsatz", label: "E", title: "Zur Einsatzübersicht", onClick: go("/#/gesamt") },
   { key: "aufgaben", label: "A", title: "Zum Aufgaben-Board", onClick: go("/aufgaben") },
   { key: "meldestelle", label: "M", title: "Zur Meldestelle", onClick: go("/#/protokoll") },
   { key: "kontakte", label: "K", title: "Zu Kontakte", onClick: go("/#/kontakte") },

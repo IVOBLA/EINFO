@@ -4,7 +4,7 @@ Version 2.1, Stand 12/2026. AP1 – in Prüfung.
 
 ## Arbeitsansicht öffnen
 
-Im Adminpanel unter Einsatzdaten & Import kann die S1-Arbeitsansicht für die vorhandene Rolle aktiviert und angeordnet werden. Nach erneuter Anmeldung bzw. Laden der Seite erscheint bei berechtigter Rolle S1 die Auswahl **S1 – Personal**. Über **Gesamtansicht** kehrt man jederzeit zum Einsatzboard zurück. Auf Mobilgeräten bleibt die bisherige Ansicht. Der Wechsel ändert keine Berechtigung.
+Im Adminpanel unter Einsatzdaten & Import kann die S1-Arbeitsansicht für die vorhandene Rolle aktiviert und angeordnet werden. Bei berechtigter Rolle S1 öffnet die Startadresse automatisch die aktivierte Arbeitsansicht; die Auswahl **S1 – Personal** ist auch über das rechte Menü erreichbar. Über **Gesamtansicht** kehrt man jederzeit zum Einsatzboard zurück. Auf Mobilgeräten bleibt die bisherige Ansicht. Der Wechsel ändert keine Berechtigung.
 
 ## Kräfte und Personallage
 

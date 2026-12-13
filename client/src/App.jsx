@@ -1,3 +1,4 @@
+import EinsatztagebuchPanel from "./pages/EinsatztagebuchPanel.jsx";
 import {createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -528,6 +529,7 @@ const route = hash.replace(/^#/, "");
 const [workplaces,setWorkplaces]=useState([]);
 const [desktop,setDesktop]=useState(()=>window.matchMedia("(min-width: 768px) and (pointer: fine)").matches);
 const [workplaceMessage,setWorkplaceMessage]=useState(null);
+const [workplaceEtb,setWorkplaceEtb]=useState(false);
 const {state:operationalStatus,statusError:operationalStatusError}=useDemoMode();
 useEffect(()=>{
   const media=window.matchMedia("(min-width: 768px) and (pointer: fine)");
@@ -538,12 +540,20 @@ useEffect(()=>{
 useEffect(()=>{
   let alive=true;
   fetch("/api/workplaces",{credentials:"include",cache:"no-store"}).then(r=>r.ok?r.json():null).then(data=>{
-    if(alive)setWorkplaces(Array.isArray(data?.workplaces)?data.workplaces:[]);
+    if(!alive)return;
+    const available=Array.isArray(data?.workplaces)?data.workplaces:[];
+    setWorkplaces(available);
+    if(window.location.pathname==="/"&&!window.location.search&&desktop&&route===""&&available.length){
+      const preferred=available.find(w=>w.id===String(user?.role??"").toUpperCase())??available[0];
+      window.location.hash="/arbeitsplatz/"+preferred.id;
+    }else if(route.startsWith("/arbeitsplatz/")&&(!desktop||!available.some(w=>route==="/arbeitsplatz/"+w.id))){
+      window.location.hash="/gesamt";
+    }
   }).catch(()=>{if(alive)setWorkplaces([]);});
   return()=>{alive=false;};
-},[user?.id, route]);
+},[user?.id, user?.role, route, desktop]);
 const workplace=desktop&&policyReady&&workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user));
-const isS1Workplace=workplace?.id==="S1";
+const isS1Workplace=workplace?.id==="S1"&&!workplace.modules.includes("board");
 
 
 // Parse search/role params from hash for protocol overview
@@ -1531,7 +1541,7 @@ try {
     [safeBoard, vehiclesById, cloneIdSet]
   );
 
-  const personnel=useMemo(()=>isS1Workplace?personnelOverview(safeBoard,vehicles,cloneIdSet,groupAvailability):null,[isS1Workplace,safeBoard,vehicles,cloneIdSet,groupAvailability]);
+  const personnel=useMemo(()=>workplace?personnelOverview(safeBoard,vehicles,cloneIdSet,groupAvailability):null,[workplace,safeBoard,vehicles,cloneIdSet,groupAvailability]);
 
   const [nearbyDistById, setNearbyDistById] = useState(new Map()); // unitId -> distanceKm|null
   const vehiclesByIdObj = useMemo(() => {
@@ -2188,6 +2198,7 @@ if (route.startsWith("/protokoll/edit/")) {
   const editParams = new URLSearchParams(routeQs);
   const returnToRaw = editParams.get("returnTo");
   const overviewHash = returnToRaw || "/protokoll";
+
   return (
     <div className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area">
 
@@ -2402,197 +2413,7 @@ if (route.startsWith("/protokoll")) {
 }
 
 
-  return (
-    <div
-  className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area"
->
-      <CornerHelpLogout
-        helpHref={isS1Workplace?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
-        helpTitle={isS1Workplace?"Hilfe – Arbeitsplatz S1 Personal":"Hilfe – Einsatzstellen-Übersicht"}
-        onAdd={canEdit ? openAddModal : undefined}
-        addTitle="Einsatz anlegen"
-        navButtons={getNavButtons(isS1Workplace?"workplace":"einsatz", hasRole("Admin", user))}
-      />
-      {!board && (
-        <div className="fixed inset-0 z-10 bg-black/10 backdrop-blur-sm flex items-center justify-center">
-          <div className="px-4 py-2 rounded-lg bg-white shadow">Lade…</div>
-        </div>
-      )}
-
-      <header className="einsatz-header">
-        <div className="flex flex-wrap items-center gap-4">
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
-            {simulationActive && <SimulationActiveIcon className="h-5 w-5" />}
-            <span>{isS1Workplace?"ESAS | S1 – Personal":"Einsatzstellen-Uebersicht"}</span>
-          </h1>
-          <div
-            title={`Quelle: ${importInfo.file || "list_filtered.json"}`}
-            className="sync-chip"
-          >
-            <span>
-              Zuletzt geladen: <b>{importInfo.lastLoadedIso
-                ? new Date(importInfo.lastLoadedIso).toLocaleTimeString("de-AT", { hour12: false })
-                : "\u2013"}</b>
-            </span>
-          </div>
-        </div>
-
-        {tickerText && (
-          <div className="flex-1 min-w-[200px] max-w-full sm:min-w-[260px] flex items-center self-center" style={{ height: "var(--ctl-h)" }}>
-            <div className="ticker-container w-full h-full flex items-center" aria-live="polite">
-              <marquee
-                className="ticker-content"
-                key={tickerText}
-                behavior="scroll"
-                direction="left"
-                scrollAmount={6}
-                onMouseEnter={(event) => {
-                  if (typeof event.target.stop === "function") {
-                    event.target.stop();
-                  }
-                }}
-                onMouseLeave={(event) => {
-                  if (typeof event.target.start === "function") {
-                    event.target.start();
-                  }
-                }}
-              >
-                <span>{tickerText}</span>
-              </marquee>
-            </div>
-          </div>
-        )}
-
-        <div className="toolbar flex flex-wrap items-center gap-2.5 justify-end w-full md:w-auto">
-          {desktop&&workplaces.length>0&&<nav aria-label="Arbeitsansicht" className="flex flex-wrap gap-1">
-            <a className="header-btn" href="#/gesamt" aria-current={!workplace?"page":undefined}>Gesamtansicht</a>
-            {workplaces.map(w=><a key={w.id} className="header-btn" href={"#/arbeitsplatz/"+w.id} aria-current={workplace?.id===w.id?"page":undefined}>{w.label}</a>)}
-          </nav>}
-          {isS1Workplace&&<span className="text-xs">{operationalStatusError||!operationalStatus?"Stabsstatus nicht verfügbar":operationalStatus.active?"Stab aktiv":"Stab inaktiv"}</span>}
-          <button
-            type="button"
-            role="switch"
-            aria-label="Ansicht Stab / BAWZ"
-            aria-checked={boardViewMode === "bawz"}
-            title="Stab: nur Abschnitte und freie Bereiche · BAWZ: alle Kacheln"
-            onClick={() => {
-              const nextMode = boardViewMode === "stab" ? "bawz" : "stab";
-              setBoardViewMode(nextMode);
-              saveBoardViewMode(nextMode);
-            }}
-            className="inline-flex shrink-0 items-center gap-2 rounded-xl border bg-white px-2.5 py-1.5 text-xs focus-visible:outline-blue-600"
-          >
-            <span className={boardViewMode === "stab" ? "font-bold text-blue-700" : "text-slate-500"}>Stab</span>
-            <span aria-hidden="true" className={`relative h-5 w-9 rounded-full transition-colors ${boardViewMode === "bawz" ? "bg-blue-600" : "bg-slate-400"}`}>
-              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${boardViewMode === "bawz" ? "translate-x-[18px]" : "translate-x-0.5"} left-0`} />
-            </span>
-            <span className={boardViewMode === "bawz" ? "font-bold text-blue-700" : "text-slate-500"}>BAWZ</span>
-          </button>
-          {!isS1Workplace&&<div className={`filter-group ${areaFilter ? "filter-group-active" : ""}`}>
-            <span className="filter-group-label">Abschnitt</span>
-            <select
-              id="areaFilter"
-              value={areaFilter}
-              onChange={(e) => setAreaFilter(e.target.value)}
-            >
-              <option value="">Alle anzeigen</option>
-              {areaOptions.map((opt) => (
-                <option key={opt.id} value={String(opt.id)}>
-                  {opt.label}
-                </option>
-              ))}
-            </select>
-          </div>}
-
-          {!isS1Workplace&&<input
-            id="boardSearch"
-            type="search"
-            className="search-input w-full sm:w-48 md:w-56 lg:w-64 max-w-full"
-            placeholder="Suche..."
-            value={searchTerm}
-            onChange={(e) => setSearchTerm(e.target.value)}
-            aria-label="Suche Einsaetze"
-          />}
-
-          {primaryRoleId ? (
-            <UnreadProtocolIndicator roleId={isS1Workplace?"S1":primaryRoleId} className="mr-1" />
-          ) : null}
-          {/* Wetter: Warnungen als Hinweis/Ton im Stab */}
-          <WeatherAlertIndicator className="mr-1" />
-          <button onClick={onPdf} className="header-btn">PDF</button>
-
-
-          <button
-            onClick={doManualImport}
-            disabled={readOnly || importBusy}
-            className="header-btn"
-            title="Import sofort ausfuehren"
-          >
-            {importBusy ? "Import..." : "Import"}
-          </button>
-
-          <button
-            onClick={openLagekarte}
-            className="header-btn"
-            title="Lagekarte in neuem Tab öffnen"
-          >
-            Lagekarte
-          </button>
-
-          {/* Feuerwehr-Fetcher Control */}
-          <FFFetchControl
-            autoEnabled={autoEnabled}
-            disabled={readOnly}
-            showTimer={false}
-            showLastLoaded={false}
-            onImportInfo={setImportInfo}
-          />
-
-          {demoMode && (
-            <button
-              onClick={onReset}
-              disabled={!policyReady || !hasRole("Admin") || loadingReset}
-              className="header-btn"
-              style={loadingReset ? { opacity: 0.5 } : {}}
-            >
-              {loadingReset ? "Reset..." : "Reset"}
-            </button>
-          )}
-        </div>
-      </header>
-
-<DndContext
-  sensors={sensors}
-  collisionDetection={(args) =>
-    (["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ||
-      (isS1Workplace && args?.active?.data?.current?.type === "assigned")) ? rectIntersection(args) : closestCenter(args)
-  }
-  onDragStart={(e) => {
-    dragBoardContext.current = safeBoard;
-    setActiveDrag({ type: e?.active?.data?.current?.type, id: e.active.id, data: e?.active?.data?.current });
-  }}
-  onDragOver={onDragOver}
-  onDragEnd={onDragEnd}
-  onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
->
-        {isS1Workplace&&personnel ? <WorkplaceLayout modules={workplace.modules} panels={{
-          forces:{title:"Kräfteverwaltung",height:520,ownScroll:true,node:<PersonnelOverview overview={personnel} canManage={canManageFreeUnits}
-            onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
-            onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
-            onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>},
-          sections:{title:"Kräfte nach Abschnitt / Kachel",height:520,node:<DndContext><ul className="space-y-2 p-2">
-            {personnel.cards.filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
-              editable={false} personnelEditable={canManageFreeUnits} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
-              areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
-              onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
-              editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}
-              onEditPersonnelStart={(c,disp)=>{setEditing({cardId:c.id,context:c});setEditingValue(disp);}}
-              onEditPersonnelSave={c=>handlePersonnelSave(c,colId)} onEditPersonnelCancel={()=>{setEditing(null);setEditingValue("");}}/>)}
-          </ul></DndContext>},
-          tasks:{title:"S1-Aufgaben",height:380,ownScroll:true,node:<AufgApp embeddedRole="S1" sharedBoard={board} sharedSimulation={simulationStatus} sharedOnlineRoles={onlineRoles}/>},
-          messages:{title:"Meldungen an S1",height:380,ownScroll:true,node:<ProtokollOverview protocolCanEdit={protocolCanEdit} protocolS3Blocked={protocolS3Blocked}
-            roleFilter={{scope:"role",roleId:"S1"}} onOpenEntry={setWorkplaceMessage}/>}
-        }}/> : (
+  const boardContent = (
         <main className="einsatz-main watermark-layer grid grid-cols-1 md:[grid-template-columns:minmax(180px,220px)_repeat(3,minmax(0,1fr))] gap-2 min-h-0 flex-1 overflow-hidden pr-[var(--fab-safe-margin)]">
 
 
@@ -2827,7 +2648,202 @@ if (route.startsWith("/protokoll")) {
            </div>
             );
           })}
-        </main>)}
+        </main>);
+  return (
+    <div
+  className="h-screen w-screen bg-gray-100 p-2 md:p-3 overflow-hidden flex flex-col min-h-0 floating-actions-safe-area"
+>
+      <CornerHelpLogout
+        helpHref={workplace?.id==="S3"?"/Hilfe_S3.pdf":isS1Workplace?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
+        helpTitle={workplace?"Hilfe – Arbeitsplatz "+workplace.label:"Hilfe – Einsatzstellen-Übersicht"}
+        onAdd={canEdit ? openAddModal : undefined}
+        addTitle="Einsatz anlegen"
+        navButtons={getNavButtons(workplace?"workplace":"einsatz", hasRole("Admin", user))}
+      />
+      {!board && (
+        <div className="fixed inset-0 z-10 bg-black/10 backdrop-blur-sm flex items-center justify-center">
+          <div className="px-4 py-2 rounded-lg bg-white shadow">Lade…</div>
+        </div>
+      )}
+
+      <header className="einsatz-header">
+        <div className="flex flex-wrap items-center gap-4">
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 flex items-center gap-2">
+            {simulationActive && <SimulationActiveIcon className="h-5 w-5" />}
+            <span>{workplace?"ESAS | "+workplace.label:"Einsatzstellen-Uebersicht"}</span>
+          </h1>
+          <div
+            title={`Quelle: ${importInfo.file || "list_filtered.json"}`}
+            className="sync-chip"
+          >
+            <span>
+              Zuletzt geladen: <b>{importInfo.lastLoadedIso
+                ? new Date(importInfo.lastLoadedIso).toLocaleTimeString("de-AT", { hour12: false })
+                : "\u2013"}</b>
+            </span>
+          </div>
+        </div>
+
+        {tickerText && (
+          <div className="flex-1 min-w-[200px] max-w-full sm:min-w-[260px] flex items-center self-center" style={{ height: "var(--ctl-h)" }}>
+            <div className="ticker-container w-full h-full flex items-center" aria-live="polite">
+              <marquee
+                className="ticker-content"
+                key={tickerText}
+                behavior="scroll"
+                direction="left"
+                scrollAmount={6}
+                onMouseEnter={(event) => {
+                  if (typeof event.target.stop === "function") {
+                    event.target.stop();
+                  }
+                }}
+                onMouseLeave={(event) => {
+                  if (typeof event.target.start === "function") {
+                    event.target.start();
+                  }
+                }}
+              >
+                <span>{tickerText}</span>
+              </marquee>
+            </div>
+          </div>
+        )}
+
+        <div className="toolbar flex flex-wrap items-center gap-2.5 justify-end w-full md:w-auto">
+          {desktop&&workplaces.length>0&&<nav aria-label="Arbeitsansicht" className="flex flex-wrap gap-1">
+            <a className="header-btn" href="#/gesamt" aria-current={!workplace?"page":undefined}>Gesamtansicht</a>
+            {workplaces.map(w=><a key={w.id} className="header-btn" href={"#/arbeitsplatz/"+w.id} aria-current={workplace?.id===w.id?"page":undefined}>{w.label}</a>)}
+          </nav>}
+          {isS1Workplace&&<span className="text-xs">{operationalStatusError||!operationalStatus?"Stabsstatus nicht verfügbar":operationalStatus.active?"Stab aktiv":"Stab inaktiv"}</span>}
+          <button
+            type="button"
+            role="switch"
+            aria-label="Ansicht Stab / BAWZ"
+            aria-checked={boardViewMode === "bawz"}
+            title="Stab: nur Abschnitte und freie Bereiche · BAWZ: alle Kacheln"
+            onClick={() => {
+              const nextMode = boardViewMode === "stab" ? "bawz" : "stab";
+              setBoardViewMode(nextMode);
+              saveBoardViewMode(nextMode);
+            }}
+            className="inline-flex shrink-0 items-center gap-2 rounded-xl border bg-white px-2.5 py-1.5 text-xs focus-visible:outline-blue-600"
+          >
+            <span className={boardViewMode === "stab" ? "font-bold text-blue-700" : "text-slate-500"}>Stab</span>
+            <span aria-hidden="true" className={`relative h-5 w-9 rounded-full transition-colors ${boardViewMode === "bawz" ? "bg-blue-600" : "bg-slate-400"}`}>
+              <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${boardViewMode === "bawz" ? "translate-x-[18px]" : "translate-x-0.5"} left-0`} />
+            </span>
+            <span className={boardViewMode === "bawz" ? "font-bold text-blue-700" : "text-slate-500"}>BAWZ</span>
+          </button>
+          {!isS1Workplace&&<div className={`filter-group ${areaFilter ? "filter-group-active" : ""}`}>
+            <span className="filter-group-label">Abschnitt</span>
+            <select
+              id="areaFilter"
+              value={areaFilter}
+              onChange={(e) => setAreaFilter(e.target.value)}
+            >
+              <option value="">Alle anzeigen</option>
+              {areaOptions.map((opt) => (
+                <option key={opt.id} value={String(opt.id)}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
+          </div>}
+
+          {!isS1Workplace&&<input
+            id="boardSearch"
+            type="search"
+            className="search-input w-full sm:w-48 md:w-56 lg:w-64 max-w-full"
+            placeholder="Suche..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            aria-label="Suche Einsaetze"
+          />}
+
+          {primaryRoleId ? (
+            <UnreadProtocolIndicator roleId={workplace?.id??primaryRoleId} className="mr-1" />
+          ) : null}
+          {/* Wetter: Warnungen als Hinweis/Ton im Stab */}
+          <WeatherAlertIndicator className="mr-1" />
+          <button onClick={onPdf} className="header-btn">PDF</button>
+
+
+          <button
+            onClick={doManualImport}
+            disabled={readOnly || importBusy}
+            className="header-btn"
+            title="Import sofort ausfuehren"
+          >
+            {importBusy ? "Import..." : "Import"}
+          </button>
+
+          <button
+            onClick={openLagekarte}
+            className="header-btn"
+            title="Lagekarte in neuem Tab öffnen"
+          >
+            Lagekarte
+          </button>
+
+          {/* Feuerwehr-Fetcher Control */}
+          <FFFetchControl
+            autoEnabled={autoEnabled}
+            disabled={readOnly}
+            showTimer={false}
+            showLastLoaded={false}
+            onImportInfo={setImportInfo}
+          />
+
+          {demoMode && (
+            <button
+              onClick={onReset}
+              disabled={!policyReady || !hasRole("Admin") || loadingReset}
+              className="header-btn"
+              style={loadingReset ? { opacity: 0.5 } : {}}
+            >
+              {loadingReset ? "Reset..." : "Reset"}
+            </button>
+          )}
+        </div>
+      </header>
+
+<DndContext
+  sensors={sensors}
+  collisionDetection={(args) =>
+    (["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ||
+      (isS1Workplace && args?.active?.data?.current?.type === "assigned")) ? rectIntersection(args) : closestCenter(args)
+  }
+  onDragStart={(e) => {
+    dragBoardContext.current = safeBoard;
+    setActiveDrag({ type: e?.active?.data?.current?.type, id: e.active.id, data: e?.active?.data?.current });
+  }}
+  onDragOver={onDragOver}
+  onDragEnd={onDragEnd}
+  onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
+>
+        {workplace ? <WorkplaceLayout modules={workplace.modules} panels={{
+          map:{title:"Karte",height:300,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
+          board:{title:"Einsatzboard",wide:true,height:Math.max(520,window.innerHeight-180),ownScroll:true,node:boardContent},
+          etb:{title:"Einsatztagebuch",height:300,node:<button className="header-btn" onClick={()=>setWorkplaceEtb(true)}>ETB öffnen</button>},
+
+          forces:{title:"Kräfteverwaltung",height:520,ownScroll:true,node:<PersonnelOverview overview={personnel} canManage={canManageFreeUnits}
+            onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
+            onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
+            onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>},
+          sections:{title:"Kräfte nach Abschnitt / Kachel",height:520,node:<DndContext><ul className="space-y-2 p-2">
+            {(personnel?.cards??[]).filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
+              editable={false} personnelEditable={canManageFreeUnits} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
+              areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
+              onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
+              editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}
+              onEditPersonnelStart={(c,disp)=>{setEditing({cardId:c.id,context:c});setEditingValue(disp);}}
+              onEditPersonnelSave={c=>handlePersonnelSave(c,colId)} onEditPersonnelCancel={()=>{setEditing(null);setEditingValue("");}}/>)}
+          </ul></DndContext>},
+          tasks:{title:workplace.id+"-Aufgaben",height:380,ownScroll:true,node:<AufgApp embeddedRole={workplace.id} sharedBoard={board} sharedSimulation={simulationStatus} sharedOnlineRoles={onlineRoles}/>},
+          messages:{title:"Meldungen an "+workplace.id,height:380,ownScroll:true,node:<ProtokollOverview protocolCanEdit={protocolCanEdit} protocolS3Blocked={protocolS3Blocked}
+            roleFilter={{scope:"role",roleId:workplace.id}} onOpenEntry={setWorkplaceMessage}/>}
+        }}/> : boardContent}
 
         <DragOverlay dropAnimation={{ duration: 180, easing: "ease-out" }}>
           {activeDrag?.type === "brigade" && <div className="bg-white border rounded-lg shadow p-2 font-semibold">👥 {activeDrag.data?.name}</div>}
@@ -2865,6 +2881,7 @@ if (route.startsWith("/protokoll")) {
         </DragOverlay>
       </DndContext>
 
+      {workplaceEtb&&<EinsatztagebuchPanel onClose={()=>setWorkplaceEtb(false)}/>}
       {workplaceMessage&&<TaskProtocolModal open mode="edit" editNr={workplaceMessage.nr} operationalInitialScope={workplaceMessage.operationalScope} onClose={()=>setWorkplaceMessage(null)}/>}
       {showVehModal && (
         <NewVehicleModal

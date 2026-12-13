@@ -13,14 +13,14 @@ export async function hasBoardEditPermission(user, getRoles=configRoles.get) {
   });
 }
 
-// S1's existing special personnel right is configurable independently of
-// the tactical board. Legacy S1 roles keep their personnel right unless
-// explicitly restricted; no unknown/passive role receives it.
+// Personnel permission is independent of the tactical board. Legacy S1
+// retains its default; explicit grants apply to other non-passive roles.
 export async function hasPersonnelEditPermission(user,getRoles=configRoles.get){
   const ids=new Set([user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf));
-  if(!ids.has("S1"))return false;
   const raw=await getRoles(),roles=Array.isArray(raw)?raw:raw?.roles;
-  const role=roles?.find(r=>idOf(r)==="S1"&&!r.passiveDisplay);
-  const apps=roleApps(role);
-  return !!role&&["view","edit"].includes(apps.einsatzboard)&&(apps.personal??"edit")==="edit";
+  return Array.isArray(roles)&&roles.some(role=>{
+    if(!ids.has(idOf(role))||role.passiveDisplay)return false;
+    const apps=roleApps(role);
+    return ["view","edit"].includes(apps.einsatzboard)&&(apps.personal??(idOf(role)==="S1"?"edit":"none"))==="edit";
+  });
 }

@@ -1,0 +1,12 @@
+# Arbeitsplatz S3 – Einsatz
+
+Version 2.1, Stand 12/2026. AP3 – in Prüfung.
+
+## Arbeitsansicht
+Im Adminpanel kann die Arbeitsansicht S3 aktiviert und aus vorhandenen Modulen zusammengestellt werden. Bei der Startadresse öffnet sie sich automatisch, sofern die Rolle berechtigt ist. Über **Gesamtansicht** oder **E** gelangen Sie zum bisherigen Einsatzboard.
+
+Das Einsatzboard verwendet die bisherigen Karten, Dialoge, Filter und Zuordnungen. Aufgaben und Meldungen werden nach Rolle angezeigt. Über **ETB öffnen** wird das vorhandene Einsatztagebuch aufgerufen, sofern das Protokolle-Recht vorliegt. Die Lagekarte wird im vorhandenen eigenen Fenster geöffnet.
+
+## Fachlicher Bezug
+S3 fasst die Sachgebietsbeiträge zur Gesamtlage zusammen, plant die Durchführung auf Grundlage des EL-Entschlusses, arbeitet Aufträge aus und dokumentiert den Einsatzablauf im Einsatztagebuch (SKKM S. 43). Die Vertretung des LtStb erfolgt im Rahmen der bestehenden Rechte (SKKM S. 39, 43).
+Bei Stabsende bleiben die bestehenden Betriebssperren wirksam. Die Arbeitsansicht erweitert keine Rechte.

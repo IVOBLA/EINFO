@@ -16,7 +16,7 @@ test("Unbekannte Module/Rollen und fehlendes Hauptmodul werden abgelehnt",()=>{
   for(const entry of [{enabled:true,modules:["forces","forces"]},{enabled:true,modules:["forces","unknown"]},{enabled:true,modules:["tasks"]}]){
     assert.throws(()=>validateWorkplaces({roles:{S1:entry}},roles),{status:400});
   }
-  assert.throws(()=>validateWorkplaces({roles:{S2:config.roles.S1}},roles),{status:400});
+  assert.throws(()=>validateWorkplaces({roles:{UNKNOWN:config.roles.S1}},roles),{status:400});
   assert.throws(()=>validateWorkplaces(config,[]),{status:400});
 });
 test("Deaktivierung liefert keine Ansicht; gespeicherte Einstellungen ohne bestehende Rolle werden nicht angeboten",async()=>{
@@ -24,5 +24,13 @@ test("Deaktivierung liefert keine Ansicht; gespeicherte Einstellungen ohne beste
   const store=createWorkplaceStore({store:{get:async()=>state,update:async(fn)=>{state=fn(state);}},getRoles:async()=>roles});
   await store.save({roles:{S1:{...config.roles.S1,enabled:false}}},"admin");
   assert.deepEqual(await store.get({role:"S1"}),[]);
-  assert.deepEqual((await store.admin()).definitions.map(d=>d.id),["S1"]);
+  assert.deepEqual((await store.admin()).definitions.map(d=>d.id),["S1","S2"]);
+});
+
+test("S3 und weitere Stabsrollen nutzen den Katalog ohne zusätzliche Rechte",()=>{
+ const all=[...roles,{id:"S3",apps:{einsatzboard:"edit",protokolle:"view"}}];
+ const value={roles:{S3:{enabled:true,modules:["board","tasks","etb"]},S2:{enabled:true,modules:["board"]}}};
+ assert.deepEqual(validateWorkplaces(value,all),value);
+ assert.deepEqual(availableWorkplaces(value,all,{role:"S3"})[0].modules,["board","etb"]);
+ assert.deepEqual(availableWorkplaces(value,all,{role:"S2"})[0].modules,["board"]);
 });

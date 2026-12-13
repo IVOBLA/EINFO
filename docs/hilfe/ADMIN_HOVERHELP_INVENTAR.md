@@ -5,20 +5,20 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 535 |
-| davon mit Hoverhelp | 535 (100 %) |
-| Hilfetexte (Controls) | 542 |
+| Bedienelemente im Adminpanel | 537 |
+| davon mit Hoverhelp | 537 (100 %) |
+| Hilfetexte (Controls) | 544 |
 | Panels mit ausführlicher Hilfe | 66 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `workplaces` | Stabsstellenspezifische Arbeitsansichten | 4 |
+| `workplaces` | Stabsstellenspezifische Arbeitsansichten | 5 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
 | `roles` | Rollen | 3 |
-| `rights` | Rechte pro Rolle | 2 |
+| `rights` | Rechte pro Rolle | 3 |
 | `session-policy` | Sitzungseinstellungen | 2 |
 | `users` | Benutzer | 10 |
 | `import` | Import-Einstellungen | 4 |
@@ -103,6 +103,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | pages/User_AdminPanel.jsx | button:button | `roles.remove` |
 | pages/User_AdminPanel.jsx | input | `roles.newName` |
 | pages/User_AdminPanel.jsx | button:button | `roles.add` |
+| pages/User_AdminPanel.jsx | button:button | `rights.resetSkkm` |
 | pages/User_AdminPanel.jsx | select | `rights.level` |
 | pages/User_AdminPanel.jsx | input:checkbox | `rights.passive` |
 | pages/User_AdminPanel.jsx | input | `users.newUsername` |
@@ -506,6 +507,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/OperationalPolicyAdminPanel.jsx | input:number | dynamisch: ``operational-policy.${key}`` |
 | components/OperationalPolicyAdminPanel.jsx | input:checkbox | `operational-policy.fetcherIdle` |
 | components/OperationalPolicyAdminPanel.jsx | input:number | `operational-policy.fetcherIdleMinutes` |
+| components/WorkplaceAdminPanel.jsx | button:button | `workplaces.reset` |
 | components/WorkplaceAdminPanel.jsx | input:checkbox | `workplaces.enabled` |
 | components/WorkplaceAdminPanel.jsx | button:button | `workplaces.up` |
 | components/WorkplaceAdminPanel.jsx | button:button | `workplaces.remove` |
