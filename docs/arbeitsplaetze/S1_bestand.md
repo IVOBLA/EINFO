@@ -1,7 +1,7 @@
 # AP1 – Bestandsinventar und SKKM-Abgleich
 
 Basis vor Änderung: main `77a419bb37eab268bf4ab1423a9691ba495b642a`, Core 29 / Config 40 / Geo 3; unabhängiger offener PR #1007 (KI-Modellbenchmark), nicht Teil von AP1.
-Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12.2006, insbesondere S. 12–13, 41, 43–44; ÖBFV Info E-31, Version 1.0, Abschnitt 6.5 (Schichtdienstfähigkeit), Teil C Stärkeübersicht. Die hochgeladenen PDFs stimmen bytegleich mit den Quellen unter chatbot/knowledge überein. Historischer Eingabenexport EINFO2 (23.10.2025) bestätigt Rollen, DnD und bestehende Dialoge; seine JSON-Architektur ist durch den SQL-Bestand überholt.
+Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12.2006, insbesondere S. 12–13, 41, 43–44; ÖBFV Info E-31, Version 1.0, S. 11, 22 Abschnitt 6.5 (Schichtdienstfähigkeit), S. 52 Stärkeübersicht. Die hochgeladenen PDFs stimmen bytegleich mit den Quellen unter chatbot/knowledge überein. Historischer Eingabenexport EINFO2 (23.10.2025) bestätigt Rollen, DnD und bestehende Dialoge; seine JSON-Architektur ist durch den SQL-Bestand überholt.
 
 ## Bestand
 
@@ -23,14 +23,14 @@ Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12
 
 | SKKM-Aufgabe | ESAS-Funktion | Rechte S1 | Bewertung | Quelle |
 |---|---|---|---|---|
-| Kräfteübersichten / Personallage | Einheiten, Karten, Abschnittssummen | lesend nach Rollenrichtlinie; freie Einheiten anlegen und Verfügbarkeit ändern | teilweise; Übersicht verteilt, nullable Mannschaft wird zu 0 projiziert | SKKM S. 41; E-31 Stärkeübersicht |
+| Kräfteübersichten / Personallage | Einheiten, Karten, Abschnittssummen | lesend nach Rollenrichtlinie; freie Einheiten anlegen und Verfügbarkeit ändern | teilweise; Übersicht verteilt, nullable Mannschaft wird zu 0 projiziert | SKKM S. 41; E-31 S. 52 |
 | Kräfte anfordern/bereitstellen | Aufgaben, Meldungen, freie Einheiten, Zuordnung | Aufgaben je Rolle; keine Zuordnung ohne allgemeines Board-Edit | Abweichung: Bereitstellen eingeschränkt; Anforderung über vorhandene Meldung/Aufgabe, keine eigene Anforderungsverwaltung | SKKM S. 41 |
 | Reserven bilden/bereitstellen | vorhandene frei benannte Bereiche und Zuordnungen | keine Zuordnung ohne Board-Edit | Abweichung; keine strukturierte Reserve-Kategorie, daher keine automatische Interpretation beliebiger Bereiche | SKKM S. 41, 12–13 |
-| Ablösen | Aufgaben und befristete Nichtverfügbarkeit | vorhandene Aufgabenrechte, Verfügbarkeit | teilweise; keine eigene Ablöseplanung | SKKM S. 41; E-31 Abs. 6.5 |
+| Ablösen | Aufgaben und befristete Nichtverfügbarkeit | vorhandene Aufgabenrechte, Verfügbarkeit | teilweise; keine eigene Ablöseplanung | SKKM S. 41; E-31 S. 22, Abs. 6.5 |
 | Unterbringung planen | Aufgaben/Meldungen | vorhandene Rechte | Lücke: keine eigene Unterbringungsplanung; Bereitstellung von Unterkünften S4, nicht S1 | SKKM S. 41, 44 |
-| Dienstplan Stab | Aufgaben/Meldungen | vorhandene Rechte | Lücke: kein Dienstplan; keine Ersatzmaske | SKKM S. 41; E-31 Abs. 6.5 |
+| Dienstplan Stab | Aufgaben/Meldungen | vorhandene Rechte | Lücke: kein Dienstplan; keine Ersatzmaske | SKKM S. 41; E-31 S. 22, Abs. 6.5 |
 | Einsatzplanung und Aufträge | Einsatzboard, Meldungen | allgemeines Board-Edit, nicht automatisch S1 | taktische Rechte nicht durch Arbeitsplatz erweitern | SKKM S. 43 |
-| Verpflegung | KI-Rollenbeschreibung | falsche Zuordnung S1 | Abweichung: Verpflegung gehört zur Versorgung, korrigieren | SKKM S. 44; E-31 Abs. 6.5 |
+| Verpflegung | KI-Rollenbeschreibung | falsche Zuordnung S1 | Abweichung: Verpflegung gehört zur Versorgung, korrigieren | SKKM S. 44; E-31 S. 22, Abs. 6.5 |
 
 ## Abgrenzung / Bestandslücken
 
@@ -40,3 +40,18 @@ Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12
 - Kein Dienstplan, keine Ablöseplanung, keine Unterbringungs- oder Anforderungsverwaltung, keine Personendaten.
 - „Bereitstellungsraum“: SKKM nicht geregelt (Begriff nicht vorhanden); nur bestehende frei benannte Karten. Keine neue Kategorie/Status.
 - S2-Einsatztagebuch bzw. strategische Führungszuordnung in KI-Beschreibungen: SKKM S. 43 bzw. Führungsfunktionen; außerhalb der S1-Korrektur in den zuständigen AP prüfen.
+
+
+## SKKM-Abgleich nach Umsetzung (noch in Prüfung)
+
+| SKKM-Aufgabe | Vorhandene ESAS-Funktion | Rechte S1 nach Änderung | Ergebnis | Quelle |
+|---|---|---|---|---|
+| Kräfteübersichten, Personallage | Kräftepanel, Karten-/Abschnittsstärken | lesen; mit Personalrecht bestehende Kartenstärke und freie Einheiten bearbeiten | implementiert; fehlende Stärken separat | SKKM S. 41, E-31 S. 52 |
+| Anfordern und Bereitstellen | Aufgaben, Meldungen, Einheit anlegen, bestehende freie Bereiche | Personalrecht für Bereitstellung, sonst Rollenrecht | implementiert; keine eigene Anforderungsverwaltung | SKKM S. 41 |
+| Reserve bilden und bereitstellen | vorhandene ausdrücklich benannte Reserve-Bereiche; Summe, DnD | Personalrecht erlaubt nur freie/Reserve-/Bereitstellungskräfte; Einsatz durch taktisches Recht | implementiert; keine neue Kategorie | SKKM S. 41, 12–13 |
+| Ablösen | Aufgaben und befristete Verfügbarkeit | vorhandenes Personal-/Aufgabenrecht | Bestandslücke eigene Ablöseplanung | SKKM S. 41; E-31 S. 22 |
+| Unterbringung planen | Aufgaben/Meldungen | vorhandene Rechte; korrigierte KI-Beschreibung | Bestandslücke eigene Planung; S4 stellt Unterkünfte bereit | SKKM S. 41, 44 |
+| Dienstplan Stab | Aufgaben/Meldungen | vorhandene Rechte | Bestandslücke eigener Dienstplan | SKKM S. 41 |
+| Taktische Aufträge | unveränderte Einsatzboard-Rechte | kein taktisches Recht allein durch S1-Personalrecht | getrennt; bestehende S2-Standardrechte im zuständigen AP prüfen | SKKM S. 43 |
+
+Prüfstand: vier gezielte S1-Tests erfolgreich; lokaler Gesamt-Serverlauf 826 erfolgreich, 20 übersprungen, 44 Fehler im Sicherungs-/GPG-Bereich identisch auf unverändertem main (Vergleich der betroffenen Testdateien: 21 erfolgreich, 44 Fehler). CI-Server/Installer/PostgreSQL-Restore des ersten Commits waren erfolgreich. Zwei bereits auf dem ersten Commit fehlschlagende GEO-Intent-Tests durch Minimalkorrektur der Teilzeichenfolge „kran“ in „Krankenhäuser“ behoben; keine neue Funktion. Chatbot 276/276. Playwright-Funktionsprüfung und Codex-Review offen; keine Lasttests.

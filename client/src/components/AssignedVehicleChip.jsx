@@ -44,7 +44,7 @@ export default function AssignedVehicleChip({
                   ${isDragging ? "opacity-50" : ""}`}
       title={readonly
         ? "Einheit kann derzeit nicht verschoben werden"
-        : "Ziehen: auf andere Karte verschieben · Doppelklick: klonen"}
+        : onClone ? "Ziehen: auf andere Karte verschieben · Doppelklick: klonen" : "Ziehen: auf andere Karte verschieben"}
       onDoubleClick={() => { if (!readonly) onClone?.(vehicle.id, cardId); }}
       aria-disabled={readonly}
     >

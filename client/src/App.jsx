@@ -2082,40 +2082,41 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
     }
   };
 
+  const handleUnassign = async (cardId, vehicleId, c) => {
+    await unassignVehicle(cardId, vehicleId, c);
+    if (!c.operationalScope) { try { await resetVehiclePosition(vehicleId); } catch {} }
+    const [nextBoard, nextVehicles] = await Promise.all([
+      fetchBoard(),
+      fetchVehicles(),
+    ]);
+    markLocalChange(cardId);
+    setBoard(nextBoard);
+    setVehicles(nextVehicles);
+    rememberBoardSnapshot(nextBoard);
+  };
+  const handlePersonnelSave = async (cardToSave,id) => {
+    const sectionTotal = sectionTotalsById.get(String(cardToSave.id));
+    let manualPersonnel;
+    try {
+      manualPersonnel = sectionTotal && id !== "erledigt"
+        ? sectionDirectPersonnel(editingValue, sectionTotal)
+        : editingValue === "" ? null : Number(editingValue);
+    } catch (error) {
+      alert(error.message);
+      return;
+    }
+    try {
+      await setCardPersonnel(cardToSave.id, manualPersonnel, editing?.context);
+      markLocalChange(cardToSave.id);
+      const nextBoard = await fetchBoard();
+      setBoard(nextBoard);
+      rememberBoardSnapshot(nextBoard);
+    } catch (error) { alert(error.message || "Mannschaftsstärke konnte nicht gespeichert werden."); } finally { setEditing(null); setEditingValue(""); }
+  };
+
   // === Lagekarte: Standarddialog im eigenen Fenster (Rückkanal über BroadcastChannel) ===
   // Die Lagekarte öffnet /?lagekarteRequest=<id>. Ergebnis (gespeichert, abgebrochen, Fehler) geht
   // genau einmal an diese Anfrage zurück; danach schließt sich das Dialogfenster.
-  const handleUnassign = async (cardId, vehicleId, c) => {
-                          await unassignVehicle(cardId, vehicleId, c);
-                          if (!c.operationalScope) { try { await resetVehiclePosition(vehicleId); } catch {} }
-                          const [nextBoard, nextVehicles] = await Promise.all([
-                            fetchBoard(),
-                            fetchVehicles(),
-                          ]);
-                          markLocalChange(cardId);
-                          setBoard(nextBoard);
-                          setVehicles(nextVehicles);
-                          rememberBoardSnapshot(nextBoard);
-                        };
-  const handlePersonnelSave = async (cardToSave,id) => {
-                          const sectionTotal = sectionTotalsById.get(String(cardToSave.id));
-                          let manualPersonnel;
-                          try {
-                            manualPersonnel = sectionTotal && id !== "erledigt"
-                              ? sectionDirectPersonnel(editingValue, sectionTotal)
-                              : editingValue === "" ? null : Number(editingValue);
-                          } catch (error) {
-                            alert(error.message);
-                            return;
-                          }
-                          try {
-                            await setCardPersonnel(cardToSave.id, manualPersonnel, editing?.context);
-                            markLocalChange(cardToSave.id);
-                            const nextBoard = await fetchBoard();
-                            setBoard(nextBoard);
-                            rememberBoardSnapshot(nextBoard);
-                          } finally { setEditing(null); setEditingValue(""); }
-                        };
   const lagekarteRequestId = useMemo(() => lagekarteRequestIdFromUrl(), []);
   const [lagekarteRequest, setLagekarteRequest] = useState(() => takeLagekarteRequest(lagekarteRequestId));
   const [lagekarteNotice, setLagekarteNotice] = useState(() => (lagekarteRequestId && !lagekarteRequest
@@ -2563,7 +2564,8 @@ if (route.startsWith("/protokoll")) {
 <DndContext
   sensors={sensors}
   collisionDetection={(args) =>
-    ["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ? rectIntersection(args) : closestCenter(args)
+    (["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ||
+      (isS1Workplace && args?.active?.data?.current?.type === "assigned")) ? rectIntersection(args) : closestCenter(args)
   }
   onDragStart={(e) => {
     dragBoardContext.current = safeBoard;

@@ -986,7 +986,7 @@ export default function User_AdminPanel() {
     const normalized = (roles || []).map(toRoleObj);
     // Admin-Rolle erhalten; ihre Fachrechte bleiben frei einstellbar.
     if (!normalized.some(r => r.id === "Admin")) {
-      const adminApps = Object.fromEntries(allApps.map(a => [a, "edit"]));
+      const adminApps = Object.fromEntries(allApps.filter(a=>a!=="personal").map(a => [a, "edit"]));
       normalized.unshift({ id: "Admin", label: "Administrator", apps: adminApps });
     }
     try {
@@ -1945,7 +1945,7 @@ export default function User_AdminPanel() {
                                     value={editForm.roles}
                                     onChange={(e)=>changeEdit("roles", Array.from(e.target.selectedOptions || []).map((opt) => String(opt.value || "").trim()).filter(Boolean))}
                                     className="border rounded px-2 py-1 w-full min-h-[4rem]"
-                                    disabled={locked || loading || (app === "personal" && rid.toUpperCase() !== "S1")}
+                                    disabled={locked || loading}
                                   >
                                     {roleIds.map((id) => (<option key={id} value={id}>{id}</option>))}
                                   </select>

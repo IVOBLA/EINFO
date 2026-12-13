@@ -150,3 +150,7 @@ PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte struktu
 
 ### Arbeitsplatzgrundlage (Config v41, AP1 in Arbeit)
 Nur Darstellungseinstellungen in vorhandenen Config-Modultabellen; standardmäßig deaktiviert. Keine Änderung der Core- oder Geo-Schemata.
+
+### 13.12.2026 – AP1 S1 (in Prüfung)
+
+Config v41: Anzeige-Konfiguration der Arbeitsplätze im bestehenden Config-Modul; keine operative Migration. Gemeinsames Layout, vorhandene Stores und APIs, getrennte S1-Personalrechte und gemeinsame Board-Aggregation. Minimaler Fehlerfix GEO-Intent: Krankenhäuser werden nicht mehr als Ressourcensuche nach „Kran“ erkannt.

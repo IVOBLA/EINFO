@@ -2959,3 +2959,8 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 - GET /api/workplaces: authentifiziert; liefert nur aktivierte, implementierte Ansichten der zugewiesenen Rollen mit Leserecht für das Hauptmodul.
 - GET /api/admin/workplaces: Admin; Konfiguration und registrierte Arbeitsplatzdefinitionen der bestehenden Rollen.
 - PUT /api/admin/workplaces: Admin, Master entsperrt; Anzeige-Konfiguration `{"roles":{"S1":{"enabled":true,"modules":["forces","sections","tasks","messages"]}}}`. Unbekannte Rollen/Module werden abgelehnt; keine Änderung von Rollenrechten.
+
+
+### S1-Personalrecht (SKKM S. 41, 12–13 und 43)
+
+Das bestehende Personalrecht ist über `apps.personal` (edit/view/none) der tatsächlichen Rolle S1 beschränkbar. Erfordert Einsatzboard-Lesezugriff; allgemeines Board-Edit bleibt unabhängig. Die vorhandenen Kartenendpunkte `assign`, `assign-fire-brigade`, `unassign`, `personnel` prüfen serverseitig innerhalb der Core-Transaktion: begrenzte Zuordnung freier Kräfte zu bzw. zwischen vorhandenen aktiven freien Bereichen mit Bezeichnung Reserve/Bereitstellungsraum, keine taktische Zuordnung oder Abziehen eingesetzter Kräfte. Personalzahl nur auf aktiven Karten. HTTP 403 bei unzulässigen Vorgängen. Keine neue operative Schnittstelle.

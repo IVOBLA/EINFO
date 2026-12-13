@@ -427,7 +427,7 @@ export function detectIntent(query) {
     "lkw", "kran", "radlader", "aggregate",
     "abbruch", "abbruchfirma", "transporter",
   ];
-  const providerMatch = providerKeywords.find(kw => lowerQuery.includes(kw));
+  const providerMatch = providerKeywords.find(kw => kw === "kran" ? /\bkr(?:an|ane|äne|aene)\b/u.test(lowerQuery) : lowerQuery.includes(kw));
   if (providerMatch) {
     return {
       type: IntentTypes.GEO_PROVIDER_SEARCH,

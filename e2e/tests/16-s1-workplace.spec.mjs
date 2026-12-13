@@ -1,0 +1,125 @@
+import {test,expect} from "@playwright/test";
+import {user} from "../support/credentials.mjs";
+import {BASE_URL,IGNORE_HTTPS,uniq,listAufgaben} from "../support/helpers.mjs";
+
+// All mutations, including login, config, cards and task/unit DnD, go through
+// the existing GUI. API requests below only observe persistence.
+async function login(browser,key,viewport={width:1920,height:1080}){
+  const context=await browser.newContext({baseURL:BASE_URL,ignoreHTTPSErrors:IGNORE_HTTPS,viewport,locale:"de-AT",timezoneId:"Europe/Vienna"});
+  await context.route(url=>url.origin!==new URL(BASE_URL).origin,route=>route.abort());
+  const page=await context.newPage(),u=user(key);
+  await page.goto("/user-login");
+  await page.locator('input[autocomplete="username"]').fill(u.username);
+  await page.locator('input[autocomplete="current-password"]').fill(u.password);
+  await page.getByRole("button",{name:"Login",exact:true}).click();
+  await expect(page).not.toHaveURL(/user-login/);
+  return {context,page,api:context.request};
+}
+async function configure(admin,enabled){
+  await admin.page.goto("/user-admin");
+  await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+  await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+  const checkbox=admin.page.getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});
+  await expect(checkbox).toBeEnabled();
+  if(await checkbox.isChecked()!==enabled){
+    await checkbox.setChecked(enabled);
+    const saved=admin.page.waitForResponse(r=>r.url().includes("/api/admin/workplaces")&&r.request().method()==="PUT");
+    await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+    expect((await saved).ok()).toBeTruthy();
+  }
+}
+async function drag(page,source,target,{cancel=false}={}){
+  await source.scrollIntoViewIfNeeded();
+  await target.scrollIntoViewIfNeeded();
+  const a=await source.boundingBox(),b=await target.boundingBox();
+  expect(a).toBeTruthy();expect(b).toBeTruthy();
+  await page.mouse.move(a.x+a.width/2,a.y+a.height/2);
+  await page.mouse.down();
+  await page.mouse.move(a.x+a.width/2+12,a.y+a.height/2,{steps:4});
+  await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:20});
+  if(cancel)await page.keyboard.press("Escape");
+  await page.mouse.up();
+}
+test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsauswahl @prio1",async({browser},testInfo)=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
+  test.setTimeout(180_000);
+  const admin=await login(browser,"ADMIN"),s1=await login(browser,"S1"),s2=await login(browser,"S2"),viewer=await login(browser,"VIEWER");
+  const area=uniq("Reserve AP1"),secondArea=uniq("Bereitstellungsraum AP1"),brigade=uniq("FF AP1"),unit=uniq("TLF AP1"),task=uniq("Ablösebedarf AP1");
+  try{
+    await configure(admin,true);
+    await s2.page.goto("/");
+    for(const title of [area,secondArea]){
+      await s2.page.getByTitle("Einsatz anlegen").click();
+      const cardForm=s2.page.locator("form",{hasText:"Einsatzkachel anlegen"});
+      await cardForm.getByLabel("Kachelart").selectOption("area");
+      await cardForm.getByLabel("Bezeichnung").fill(title);
+      const created=s2.page.waitForResponse(r=>new URL(r.url()).pathname==="/api/cards"&&r.request().method()==="POST");
+      await cardForm.getByRole("button",{name:"Anlegen",exact:true}).click();
+      expect((await created).ok()).toBeTruthy();
+      await expect(cardForm).toBeHidden();
+    }
+    await s1.page.goto("/");
+    await s1.page.getByRole("link",{name:"S1 – Personal"}).click();
+    const forces=s1.page.getByRole("region",{name:"Kräfteverwaltung"});
+    const tasks=s1.page.getByRole("region",{name:"S1-Aufgaben"});
+    await expect(forces).toBeVisible();
+    await expect(tasks).toBeVisible();
+    await expect(s1.page.getByRole("region",{name:"Meldungen an S1"})).toBeVisible();
+    await forces.getByRole("button",{name:"+ Einheit",exact:true}).click();
+    const form=s1.page.locator("form",{hasText:"Einheit anlegen"});
+    await form.getByRole("textbox").nth(0).fill(brigade);
+    await form.getByRole("textbox").nth(1).fill(unit);
+    await form.getByRole("spinbutton").fill("4");
+    await form.getByRole("button",{name:"Anlegen",exact:true}).click();
+    await forces.getByRole("searchbox",{name:"Kräfte suchen"}).fill(unit);
+    const row=forces.getByRole("row").filter({hasText:unit});
+    await expect(row).toContainText("Frei verfügbar");
+    await drag(s1.page,row.getByText(unit,{exact:true}),forces.getByRole("button",{name:area,exact:true}));
+    await expect(row).toContainText("Reserve");
+    const board=await (await s1.api.get("/api/board")).json();
+    const reserve=Object.values(board.columns).flatMap(c=>c.items).find(c=>c.content===area);
+    expect(reserve.assignedVehicles).toHaveLength(1);
+    // Drop outside genuine reserve targets: must not choose the nearest area.
+    await drag(s1.page,row.getByText(unit,{exact:true}),s1.page.getByRole("link",{name:"Gesamtansicht"}));
+    await expect(row.getByRole("button",{name:area,exact:true})).toBeVisible();
+    const afterOutside=await (await s1.api.get("/api/board")).json();
+    expect(Object.values(afterOutside.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles).toEqual(reserve.assignedVehicles);
+    await row.getByRole("button",{name:"Einheit entfernen"}).click();
+    await expect(row).toContainText("Frei verfügbar");
+    await tasks.getByRole("button",{name:"+ Neu",exact:true}).click();
+    const taskForm=s1.page.locator("form").filter({has:s1.page.getByRole("button",{name:"Anlegen",exact:true})});
+    await taskForm.locator("label",{hasText:"Titel"}).locator("input").fill(task);
+    await taskForm.getByRole("button",{name:"Anlegen",exact:true}).click();
+    const taskCard=tasks.locator(".sortable-card").filter({hasText:task});
+    await expect(taskCard).toBeVisible();
+    const target=tasks.locator('section[id="In Bearbeitung"]');
+    await drag(s1.page,taskCard,target,{cancel:true});
+    await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===task)?.status).toBe("Neu");
+    await drag(s1.page,taskCard,target);
+    await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===task)?.status).toBe("In Bearbeitung");
+    await forces.getByRole("button",{name:"Maximieren"}).click();
+    await expect(tasks).toBeHidden();
+    await forces.getByRole("button",{name:"Wiederherstellen"}).click();
+    await expect(tasks).toBeVisible();
+    await forces.getByRole("searchbox",{name:"Kräfte suchen"}).clear();
+    await testInfo.attach("S1-1920x1080",{body:await s1.page.screenshot(),contentType:"image/png"});
+    await s1.page.setViewportSize({width:1280,height:720});
+    await expect(forces).toBeVisible();
+    await s1.page.setViewportSize({width:390,height:844});
+    await expect(forces).toBeHidden();
+    await s1.page.setViewportSize({width:1920,height:1080});
+    await s1.page.getByRole("link",{name:"Gesamtansicht"}).click();
+    await expect(forces).toBeHidden();
+    await viewer.page.goto("/#/arbeitsplatz/S1");
+    await expect(viewer.page.getByRole("region",{name:"Kräfteverwaltung"})).toHaveCount(0);
+    expect((await (await viewer.api.get("/api/workplaces")).json()).workplaces).toEqual([]);
+    await configure(admin,false);
+    await s1.page.goto("/#/arbeitsplatz/S1");
+    await s1.page.reload();
+    await expect(s1.page.getByRole("link",{name:"S1 – Personal"})).toHaveCount(0);
+    await expect(forces).toHaveCount(0);
+  }finally{
+    await configure(admin,false).catch(()=>{});
+    await Promise.all([admin,s1,s2,viewer].map(s=>s.context.close()));
+  }
+});

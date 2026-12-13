@@ -31,7 +31,7 @@ Datenbanken Core, Config und Geo).
 | Bereich | Abschnitte |
 |---|---|
 | 🔑 Zugang & Benutzer | Master entsperren, Master-Key setzen, Rollen, Rechte pro Rolle, Sitzungseinstellungen, Benutzer |
-| 🚒 Einsatzdaten & Import | Import-Einstellungen, Einsatzparameter, Stammdaten (inkl. Kontakte verwalten), Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
+| 🚒 Einsatzdaten & Import | Import-Einstellungen, Einsatzparameter, Stammdaten (inkl. Kontakte verwalten), Stabsstellenspezifische Arbeitsansichten, Fetcher-Zugangsdaten, Zeitgesteuerte API-Calls |
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
@@ -209,7 +209,7 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
-| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. „personal“ gilt nur für S1 mit Einsatzboard-Zugriff: edit erlaubt Kräfteverwaltung, Kartenstärke und bestehende Reserve-/Bereitstellungszuordnungen (SKKM S. 41, 12–13); view/none sperren diese Schreibvorgänge, sofern kein allgemeines Einsatzboard-Schreibrecht besteht. Ohne explizite Einstellung gilt das bisherige S1-Personalrecht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Anzeige-Bildschirm | Kennzeichnet eine reine Anzeige-Rolle (z. B. Lagebildschirm). Benutzer dieser Rolle werden nicht nach Inaktivität abgemeldet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Nur für eigene Anzeige-Rollen mit reinen Leserechten verwenden, nicht für Stabsrollen; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; **Achtung:** Ein Anzeige-Bildschirm bleibt dauerhaft angemeldet – nur an gesicherten Plätzen einsetzen |
 
 ### Sitzungseinstellungen

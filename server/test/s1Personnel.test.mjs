@@ -1,0 +1,59 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {personnelArea} from "../utils/personnelAreas.mjs";
+import {hasPersonnelEditPermission,hasBoardEditPermission} from "../utils/boardPermissions.mjs";
+import {createOperationalBoardCommands} from "../services/operationalBoardCommands.mjs";
+import {personnelOverview} from "../../client/src/utils/personnelOverview.js";
+import {totalsForColumn} from "../../client/src/utils/sectionResourceTotals.js";
+
+const role={id:"S1",apps:{einsatzboard:"view"}};
+test("S1-Personalrecht ist kein taktisches Recht und explizit beschränkbar",async()=>{
+ const check=r=>hasPersonnelEditPermission({role:"S1"},async()=>[r]);
+ assert.equal(await check(role),true);
+ assert.equal(await check({...role,apps:{einsatzboard:"view",personal:"view"}}),false);
+ assert.equal(await check({...role,apps:{einsatzboard:"none"}}),false);
+ assert.equal(await check({...role,passiveDisplay:true}),false);
+ assert.equal(await hasPersonnelEditPermission({role:"S2"},async()=>[role]),false);
+ assert.equal(await hasBoardEditPermission({role:"S1"},async()=>[role]),false);
+});
+test("Nur ausdrücklich benannte aktive freie Bereiche",()=>{
+ assert.equal(personnelArea({cardKind:"area",content:"Reserve West"}),"reserve");
+ assert.equal(personnelArea({card_kind:"area",title:"Bereitstellungsraum A"}),"staging");
+ for(const c of [{cardKind:"incident",content:"Reserve"},{cardKind:"area",content:"Reservefahrzeug"},{cardKind:"area",content:"Reserve",archived:true},{card_kind:"area",title:"Reserve",column_id:"erledigt"}])assert.equal(personnelArea(c),null);
+});
+test("Aktive Board-Summe, Unterkarte, Klon, manuelle Stärke, fehlende Stärke und Reserveabgang",()=>{
+ const units=[{id:"A",mannschaft:3},{id:"B",mannschaft:4},{id:"C",mannschaft:2},{id:"D",mannschaft:null},{id:"E",mannschaft:0},{id:"F",mannschaft:5},{id:"X",mannschaft:0}];
+ const clones=new Set(["X"]);
+ const section={id:"S",cardKind:"section",isArea:true,assignedVehicles:["A"],manualPersonnel:6};
+ const child={id:"I",cardKind:"incident",areaCardId:"S",assignedVehicles:["B","X"]};
+ const reserve={id:"R",cardKind:"area",content:"Reserve",assignedVehicles:["C","D"]};
+ const board={columns:{neu:{items:[section,reserve]},"in-bearbeitung":{items:[child]},erledigt:{items:[{id:"H",everPersonnel:42,everVehicles:["F"]}]}}};
+ const before=personnelOverview(board,units,clones);
+ const lookup=new Map(units.map(u=>[u.id,u]));
+ assert.equal(before.boardPersons,totalsForColumn(board,"neu",lookup,clones).persons+totalsForColumn(board,"in-bearbeitung",lookup,clones).persons);
+ assert.equal(before.boardPersons,12);assert.equal(before.recorded,17);
+ assert.equal(before.sums.reserve.persons,2);assert.equal(before.sums.reserve.missing,1);
+ assert.equal(before.rows.length,6);assert.equal(before.sums.deployed.persons,10);
+ reserve.assignedVehicles=["D"];child.assignedVehicles.push("C");
+ const after=personnelOverview(board,units,clones);
+ assert.equal(after.sums.reserve.persons,0);assert.equal(after.sums.reserve.units,1);
+ assert.equal(after.sums.deployed.persons,12);assert.equal(after.recorded,before.recorded);
+});
+test("S1 darf bereitstellen, nicht taktisch zuweisen oder aus dem Einsatz abziehen",async()=>{
+ const cards=[{id:"R",card_kind:"area",title:"Reserve",column_id:"neu"},{id:"B",card_kind:"area",title:"Bereitstellungsraum",column_id:"neu"},{id:"I",card_kind:"incident",title:"Einsatz",column_id:"in-bearbeitung"}];
+ const units=[{unit_id:"U",incident_id:null},{unit_id:"V",incident_id:"I"}];
+ let calls=0;
+ const tx={incidents:{get:async({id})=>cards.find(c=>c.id===id),list:async()=>cards,item:async({id})=>cards.find(c=>c.id===id)},
+ units:{list:async()=>units,transfer:async({unitIds,targetId})=>{calls++;for(const u of units)if(unitIds.includes(u.unit_id))u.incident_id=targetId;return {incidentIds:[]};}}};
+ const commands=createOperationalBoardCommands({domain:{atomic:async(_opts,fn)=>fn(tx)}});
+ const args={personnelOnly:true,actor:"s1",scope:"test"};
+ await assert.rejects(commands.assign({...args,id:"I",payload:{vehicleId:"U"}}),{status:403});
+ await assert.rejects(commands.assign({...args,id:"R",payload:{vehicleId:"V",expectedSources:{V:"I"}}}),{status:403});
+ await assert.rejects(commands.unassign({...args,id:"I",payload:{vehicleId:"V"}}),{status:403});
+ assert.equal(calls,0);
+ await commands.assign({...args,id:"R",payload:{vehicleId:"U"}});
+ await commands.assign({...args,id:"B",payload:{vehicleId:"U",expectedSources:{U:"R"}}});
+ await commands.unassign({...args,id:"B",payload:{vehicleId:"U"}});
+ assert.equal(calls,3);
+ await assert.rejects(commands.edit({...args,id:"I",payload:{title:"Nicht erlaubt"}}),{status:403});
+});
