@@ -589,3 +589,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026 – S1: Gesamtmannschaft auch beim Klick außerhalb des Eingabefelds zuverlässig speichern, einschließlich abgefangener Fokuswechsel; Eingabe und Fehlermeldung bei fehlgeschlagenem Speichern erhalten.
 
 - 13.12.2026 – Arbeitsansichten: Persönliche Panelreihenfolge, Position links/rechts/gesamte Breite und verschiebbare Spaltentrennung für alle Arbeitsplätze; Standardlayout wiederherstellbar.
+
+- 13.12.2026 – S1: Nach einem Speicherfehler kann die aktuelle Mannschaftsstärke geladen werden, ohne den eingegebenen Entwurf zu verwerfen.

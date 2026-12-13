@@ -158,3 +158,5 @@ Config v41: Anzeige-Konfiguration der Arbeitsplätze im bestehenden Config-Modul
 - Core v30 (`core-030.sql`): optionale ursprüngliche Fahrzeug-Mannschaftsstärke zur Wiederherstellung nach operativer S1-Reduktion; Schema-Update erforderlich.
 
 - 13.12.2026 – Arbeitsansichten: Persönliche Panelreihenfolge, Position links/rechts/gesamte Breite und verschiebbare Spaltentrennung für alle Arbeitsplätze; Standardlayout wiederherstellbar.
+
+- 13.12.2026 – S1: Nach einem Speicherfehler kann die aktuelle Mannschaftsstärke geladen werden, ohne den eingegebenen Entwurf zu verwerfen.
