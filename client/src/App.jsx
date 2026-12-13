@@ -217,16 +217,19 @@ const readOnly = !canEdit;
       return { cancelled: true };
     }
     const trimmed = input.trim();
-    if (!trimmed) {
-      return { cancelled: false, untilMs: null, untilIso: null };
-    }
-    const durationMs = parseDurationToMs(trimmed);
-    if (!Number.isFinite(durationMs) || durationMs <= 0) {
+    const durationMs = trimmed ? parseDurationToMs(trimmed) : null;
+    if (trimmed && (!Number.isFinite(durationMs) || durationMs <= 0)) {
       window.alert("Ungültige Dauer. Bitte z.\u202fB. 30, 2h oder 1:30 eingeben.");
       return { cancelled: true };
     }
-    const untilMs = Date.now() + durationMs;
-    return { cancelled: false, untilMs, untilIso: new Date(untilMs).toISOString() };
+    const reason = window.prompt(`Bitte Grund der Nicht-Verfügbarkeit für ${label} angeben (Pflichtfeld).`, "");
+    if (reason === null) return { cancelled: true };
+    if (!reason.trim() || reason.trim().length > 500) {
+      window.alert("Bitte einen Grund angeben (max. 500 Zeichen).");
+      return { cancelled: true };
+    }
+    const untilMs = durationMs == null ? null : Date.now() + durationMs;
+    return { cancelled: false, reason: reason.trim(), untilMs, untilIso: untilMs == null ? null : new Date(untilMs).toISOString() };
   }, []);
 
   const refreshVehicles = useCallback(async () => {
@@ -1282,7 +1285,7 @@ try {
     const prevValue = vehicle.available !== false;
     if (prevValue === target) return;
 
-    let untilIso = null;
+    let untilIso = null, reason = null;
     if (!target) {
       const label = typeof vehicle.label === "string" && vehicle.label.trim()
         ? `Einheit ${vehicle.label.trim()}`
@@ -1292,6 +1295,7 @@ try {
         return;
       }
       untilIso = result.untilIso;
+      reason = result.reason;
     }
 
     const prevUntilIso = vehicleUnavailableUntilRef.current.get(idStr) || null;
@@ -1312,12 +1316,12 @@ try {
     setVehicles((prev) =>
       prev.map((item) =>
         String(item?.id ?? "") === idStr
-          ? { ...item, available: target, unavailableUntil: untilIso || null }
+          ? { ...item, available: target, unavailableUntil: untilIso || null, unavailableReason: reason }
           : item
       )
     );
     try {
-      const response = await updateVehicleAvailability(idStr, target, untilIso, vehicle);
+      const response = await updateVehicleAvailability(idStr, target, untilIso, vehicle, reason);
       if (target) {
         vehicleUnavailableUntilRef.current.delete(idStr);
         setVehicles((prev) =>
@@ -1357,7 +1361,7 @@ try {
       setVehicles((prev) =>
         prev.map((item) =>
           String(item?.id ?? "") === idStr
-            ? { ...item, available: prevValue, unavailableUntil: prevUntilIso || null }
+            ? { ...item, available: prevValue, unavailableUntil: prevUntilIso || null, unavailableReason: vehicle.unavailableReason }
             : item
         )
       );
@@ -1378,6 +1382,7 @@ try {
         if (idStr) {
           prevVehicleAvailability.set(idStr, {
             available: item?.available !== false,
+            unavailableReason: item.unavailableReason, groupUnavailableReason: item.groupUnavailableReason,
             unavailableUntil:
               typeof item?.unavailableUntil === "string" && item.unavailableUntil.trim()
                 ? item.unavailableUntil
@@ -1388,13 +1393,14 @@ try {
     }
     if (prevValue === target) return;
 
-    let untilIso = null;
+    let untilIso = null, reason = null;
     if (!target) {
       const result = askDuration(`Gruppe ${groupName}`);
       if (result.cancelled) {
         return;
       }
       untilIso = result.untilIso;
+      reason = result.reason;
     }
 
     const prevGroupUntil = groupUnavailableUntilRef.current.get(groupName) || null;
@@ -1447,6 +1453,7 @@ try {
           return {
             ...item,
             groupAvailable: true,
+            unavailableReason: null, groupUnavailableReason: null,
             available: prevAvailable,
             unavailableUntil: prevUntil,
           };
@@ -1454,6 +1461,7 @@ try {
         return {
           ...item,
           groupAvailable: false,
+          unavailableReason: reason, groupUnavailableReason: reason,
           available: false,
           unavailableUntil: untilIso || null,
         };
@@ -1461,7 +1469,7 @@ try {
     );
 
     try {
-      const response = await updateGroupAvailability(groupName, target, untilIso, vehicles.find(v => v.ort === groupName));
+      const response = await updateGroupAvailability(groupName, target, untilIso, vehicles.find(v => v.ort === groupName), reason);
       if (target) {
         groupUnavailableUntilRef.current.delete(groupName);
         return;
@@ -1521,6 +1529,7 @@ try {
           return {
             ...item,
             groupAvailable: prevValue,
+            unavailableReason: prevEntry?.unavailableReason, groupUnavailableReason: prevEntry?.groupUnavailableReason,
             available: prevValue ? prevAvailable : false,
             unavailableUntil: prevValue ? prevUntil : null,
           };
@@ -2542,7 +2551,7 @@ if (route.startsWith("/protokoll")) {
                       <div className="flex items-center gap-2">
                         <label
                           className="flex items-center gap-1 text-[11px] text-gray-600"
-                          title={groupAvailable ? "Gruppe verfügbar" : "Gruppe deaktiviert"}
+                          title={groupAvailable ? "Gruppe verfügbar" : (list.find(v=>v.groupUnavailableReason)?.groupUnavailableReason || "Gruppe deaktiviert")}
                         >
                           <span className="sr-only">Gruppe verfügbar</span>
                           <input
@@ -2556,6 +2565,7 @@ if (route.startsWith("/protokoll")) {
                       </div>
                     </div>
 
+                    {!groupAvailable && list.find(v=>v.groupUnavailableReason)?.groupUnavailableReason && <div className="px-2 pb-1 text-xs text-red-700 break-words">{list.find(v=>v.groupUnavailableReason).groupUnavailableReason}</div>}
                     {!collapsed && (
                       <div className="px-2 pb-2 grid grid-cols-1 gap-1.5">
                         {list.map((v) => {

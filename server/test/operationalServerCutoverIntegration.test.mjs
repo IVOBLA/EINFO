@@ -151,7 +151,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     await request(catalogUrl,{method:"PUT",body:catalogChange,expected:428});
     const savedCatalog=(await request(catalogUrl,{method:"PUT",body:catalogChange,scope})).result;
     assert.equal((await request("/api/vehicles")).result.find(v=>v.id===ciTemplate.id).mannschaft,3);
-    await request("/api/vehicles/"+ciTemplate.id+"/availability",{method:"PATCH",scope,body:{available:false}});
+    await request("/api/vehicles/"+ciTemplate.id+"/availability",{method:"PATCH",scope,body:{available:false,reason:"Wartung"}});
     const removal={revision:savedCatalog.revision,items:catalog.items};
     await request(catalogUrl,{method:"PUT",body:removal,scope,expected:409});
     assert.equal((await request(catalogUrl)).result.revision,savedCatalog.revision);

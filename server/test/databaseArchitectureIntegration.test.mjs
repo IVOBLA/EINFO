@@ -911,12 +911,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       for(const unitId of ["unit-1","unit-2"])await units.register({scope:active,unitId,actor,input:{label:unitId,organization:"CI",crew:5,status:"available"}});
       const resources=createOperationalResourceState({scenarios,transaction});
       const future="2026-12-04T15:00:00Z",now="2026-12-04T14:00:00Z";
-      const availabilityCommand={scope:active,actor,unitId:"unit-1",available:false,until:future};
+      const availabilityCommand={scope:active,actor,unitId:"unit-1",available:false,reason:"Wartung",until:future};
       await resources.setUnitAvailability(availabilityCommand);
       const getResources=at=>resources.list({scenarioId:active.id,at});
       assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").effective_available,false);
       assert.equal((await getResources(future)).find(r=>r.unit_id==="unit-1").effective_available,true);
-      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,alerted:true});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,reason:"Wartung",alerted:true});
       assert.ok((await getResources(future)).every(r=>!r.effective_available&&r.group_alerted));
       await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       assert.ok((await getResources(future)).every(r=>r.effective_available&&r.group_alerted));
@@ -927,8 +927,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").unit_available,false);
       await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       assert.ok((await getResources(now)).every(r=>r.unit_available));
-      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,until:future});
-      assert.ok((await getResources(now)).every(r=>!r.unit_available&&!r.group_available));
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,reason:"Wartung",until:future});
+      assert.ok((await getResources(now)).every(r=>!r.unit_available&&!r.group_available&&r.unavailable_reason==="Wartung"&&r.group_unavailable_reason==="Wartung"));
       assert.deepEqual((await resources.groups({scenarioId:active.id,at:now})).map(g=>[g.organization_label,g.available,g.unavailable_until.toISOString(),g.alerted]),[["CI",false,future.replace("Z",".000Z"),false]]);
       assert.ok((await resources.groups({scenarioId:active.id,at:future})).every(g=>g.available&&g.unavailable_until===null));
       const batchAlert={scope:active,actor,changes:[{organization:"CI",alerted:true}]};
@@ -976,10 +976,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(resources.recordPosition({...position,incidentId:randomUUID()}),{status:404});
       const targetCard=(await incidents.create({...incidentCreate,id:randomUUID(),input:{...incidentInput,title:"Ziel"}})).incident;
       const transfer={scope:active,actor,unitIds:["unit-1","unit-2"],targetId:targetCard.id,expectedSources:{"unit-1":null,"unit-2":null}};
-      await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:false});
+      await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:false,reason:"Wartung"});
       await assert.rejects(units.transfer(transfer),{status:409});
       await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:true});
-      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,reason:"Wartung"});
       await assert.rejects(units.transfer(transfer),{status:409});
       await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
@@ -1440,7 +1440,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const templates=[{id:"template-ci",label:"Template CI",ort:"CI",mannschaft:3}];
       assert.equal((await units.registerTemplates({scope:active,actor,templates})).length,1);
       assert.equal((await units.registerTemplates({scope:active,actor,templates})).length,0);
-      await resources.setUnitAvailability({scope:active,actor,unitId:"template-ci",available:false});
+      await resources.setUnitAvailability({scope:active,actor,unitId:"template-ci",available:false,reason:"Wartung"});
       assert.equal((await units.registerTemplates({scope:active,actor,templates:[{...templates[0],mannschaft:4}]})).length,1);
       const resourceView=await domain.snapshot((_state,read)=>read.resourceView());
       const journalRows=await domain.snapshot((_state,read)=>read.operationalJournalRows());

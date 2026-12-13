@@ -66,8 +66,9 @@ export async function fetchBoard(){ return j("GET","/api/board"); }
 export async function fetchVehicles(){ return j("GET","/api/vehicles"); }
 export async function fetchGroupAvailability(){ return j("GET", "/api/groups/availability"); }
 export async function fetchGroupAlerted(){ return j("GET", "/api/groups/alerted"); }
-export async function updateVehicleAvailability(id, available, until, context){
+export async function updateVehicleAvailability(id, available, until, context, reason){
   const body = { available };
+  if (available === false) body.reason = reason;
   if (available === false && typeof until !== "undefined" && until !== null && String(until).trim() !== "") {
     body.until = until;
   }
@@ -76,8 +77,9 @@ export async function updateVehicleAvailability(id, available, until, context){
 export async function updateBrigadeCrew(name,total,expectedTotal,context){
   return j("PATCH", `/api/groups/${encodeURIComponent(name)}/crew`,{total,expectedTotal},undefined,context);
 }
-export async function updateGroupAvailability(name, available, until, context){
+export async function updateGroupAvailability(name, available, until, context, reason){
   const body = { available };
+  if (available === false) body.reason = reason;
   if (available === false && typeof until !== "undefined" && until !== null && String(until).trim() !== "") {
     body.until = until;
   }

@@ -32,7 +32,7 @@ export function DraggableVehicle({ vehicle, pillWidthPx = 160, near = false, dis
                  ${isDraggable ? "cursor-grab active:cursor-grabbing" : "cursor-not-allowed"}
                  ${isDragging ? "opacity-50" : ""}
                  ${isDimmed ? "border-gray-200 bg-gray-100" : ""}`}
-      title={compact?(vehicle.label||vehicle.id)+(isDraggable?" – auf Zielkachel ziehen":" – derzeit nicht verschiebbar"):undefined}
+      title={isDimmed && vehicle.unavailableReason ? vehicle.unavailableReason : compact?(vehicle.label||vehicle.id)+(isDraggable?" – auf Zielkachel ziehen":" – derzeit nicht verschiebbar"):undefined}
       aria-disabled={!isDraggable}
     >
       {compact&&isDraggable&&<span aria-hidden="true" className="text-blue-700 text-base leading-none shrink-0">⠿</span>}
@@ -46,6 +46,7 @@ export function DraggableVehicle({ vehicle, pillWidthPx = 160, near = false, dis
       <div className={`text-[13px] font-semibold leading-5 truncate ${isDimmed ? "text-gray-500" : ""}`}>
         {vehicle.label || vehicle.id}
       </div>
+      {!compact&&isDimmed&&vehicle.unavailableReason&&<div className="text-xs text-red-700 break-words">{vehicle.unavailableReason}</div>}
       {!compact&&<div className={`text-[12px] leading-4 truncate flex justify-between items-center ${isDimmed ? "text-gray-400" : "text-gray-600"}`}>
         <span>{vehicle.ort || "—"} · 👥 {vehicle.mannschaft ?? (showUnknownCrew ? "–" : 0)}</span>
         {near && Number.isFinite(Number(distKm)) && (

@@ -2,12 +2,13 @@
 // supplied by the authorized caller, never by the submitted JSON body.
 import {randomUUID} from "node:crypto";
 import {projectOperationalVehicle} from "./operationalResourceProjection.mjs";
+import {normalizeAvailabilityReason} from "../utils/availabilityReason.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 function availability(payload,now){
   const available=payload.available!==false;
   const value=payload.until??payload.untilMs??payload.untilTimestamp;
   const ms=value==null||value===""?NaN:Number.isFinite(Number(value))?Number(value):Date.parse(value);
-  return {available,until:!available&&Number.isFinite(ms)&&ms>now?new Date(ms).toISOString():null};
+  return {available,reason:normalizeAvailabilityReason(available,payload.reason),until:!available&&Number.isFinite(ms)&&ms>now?new Date(ms).toISOString():null};
 }
 export function createOperationalResourceCommands({domain,clock=Date.now}){
   async function createExtra({scope,actor,payload={},cloneSourceId=null}){

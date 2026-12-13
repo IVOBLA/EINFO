@@ -153,6 +153,7 @@ export default function PersonnelOverview({overview,durationThresholds,canManage
             const assignments=[...new Set(list.map(r=>r.card?.content??"–"))];
             const stateCounts=Object.entries(list.reduce((acc,r)=>({...acc,[r.state]:(acc[r.state]??0)+1}),{}));
             const unavailableTimes=[...new Set(list.filter(r=>!r.available).map(r=>r.vehicle.unavailableUntil??null))];
+            const reasons=[...new Set(list.filter(r=>!r.available).map(r=>r.vehicle.unavailableReason).filter(Boolean))];
             const longest=longestDeployment(list);
             const missing=list.some(r=>!Number.isFinite(r.vehicle.mannschaft));
             return <React.Fragment key={name}>
@@ -163,7 +164,7 @@ export default function PersonnelOverview({overview,durationThresholds,canManage
               <td className="px-2 py-1 tabular-nums" title={missing?"Mannschaftsstärke unvollständig (nur bekannte Werte addiert)":undefined}>{onCrewChange&&isBrigade&&whole.length===list.length?<BrigadeCrewInput key={JSON.stringify(whole[0]?.vehicle?.operationalScope??null)} name={name} total={whole.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)} disabled={missing||whole.some(r=>r.card)||assignedBrigades?.has(name)} onChange={onCrewChange} onRefresh={onCrewRefresh}/>:<>{list.reduce((n,r)=>n+(Number.isFinite(r.vehicle.mannschaft)?r.vehicle.mannschaft:0),0)}{missing?"*":""}</>}</td>
               <td className="px-2 py-1 break-words">{assignments.join(" · ")}</td>
               <td className="px-2 py-1 break-words">{stateCounts.map(([key,count])=><div key={key} className="mb-0.5"><StatusTag state={key}>{count} {PERSONNEL_LABELS[key]}</StatusTag></div>)}{isBrigade&&<label className="flex items-start gap-1 font-normal"><input type="checkbox" className="mt-0.5 shrink-0" checked={list[0].groupAvailable} disabled={!canManage} onChange={e=>onGroupAvailability(name,e.target.checked)}/> Gruppe verfügbar</label>}</td>
-              <td className="px-2 py-1 break-words">{unavailableTimes.length===1&&unavailableTimes[0]?formatAvailability(unavailableTimes[0]):unavailableTimes.length>1?"Unterschiedlich":"–"}</td>
+              <td className="px-2 py-1 break-words">{unavailableTimes.length===1&&unavailableTimes[0]?formatAvailability(unavailableTimes[0]):unavailableTimes.length>1?"Unterschiedlich":"–"}{reasons.map(reason=><div key={reason} className="text-red-700 font-normal">{reason}</div>)}</td>
               <td className="px-2 py-1 tabular-nums"><DeploymentCell since={longest} now={now} thresholds={durationThresholds} truncated={list.some(r=>r.deployedSince===longest&&r.vehicle.deployedSinceTruncated)}/></td>
               <td className="px-2 py-1">{isBrigade?<BrigadeHandle name={name} count={whole.length} disabled={!canManage||!whole.length||!whole.every(r=>r.available&&(!r.card||personnelAssignmentTarget(r.card)))}/>:<span className="tabular-nums">{list.length}</span>}{isBrigade&&list.length!==whole.length&&<div className="text-[11px] font-normal text-slate-600">{list.length} angezeigt</div>}</td>
             </tr>
@@ -176,7 +177,7 @@ export default function PersonnelOverview({overview,durationThresholds,canManage
                 <td className="px-2 py-1 tabular-nums" title={Number.isFinite(v.mannschaft)?undefined:"Mannschaftsstärke fehlt"}>{format(v.mannschaft)}</td>
                 <td className="px-2 py-1 break-words">{card?<button type="button" className="text-blue-700 underline" onClick={()=>onShowInfo(card)}>{card.content}</button>:"–"}</td>
                 <td className="px-2 py-1 break-words"><StatusTag state={state}>{PERSONNEL_LABELS[state]}</StatusTag>{card&&!available&&<div className="text-red-700">nicht verfügbar</div>}{!card&&<label className="flex items-start gap-1"><input type="checkbox" className="mt-0.5 shrink-0" checked={available} disabled={!canManage||!groupAvailable} onChange={e=>onAvailability(v,e.target.checked)}/> verfügbar</label>}</td>
-                <td className="px-2 py-1 break-words">{!available&&v.unavailableUntil?formatAvailability(v.unavailableUntil):"–"}</td>
+                <td className="px-2 py-1 break-words">{!available&&v.unavailableUntil?formatAvailability(v.unavailableUntil):"–"}{!available&&v.unavailableReason&&<div className="text-red-700">{v.unavailableReason}</div>}</td>
                 <td className="px-2 py-1 break-words"><DeploymentCell since={row.deployedSince} now={now} thresholds={durationThresholds} truncated={v.deployedSinceTruncated}/></td>
                 <td className="px-2 py-1 break-words">{card?<AssignedVehicleChip cardId={card.id} vehicle={v} compact readonly={!manageAssigned||!available} allowUnassign={manageAssigned}
                   onUnassign={onUnassign} showUnknownCrew/>:<DraggableVehicle vehicle={v} compact editable={canManage} showUnknownCrew/>}</td>
