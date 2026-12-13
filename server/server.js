@@ -974,6 +974,20 @@ app.put("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(r
   catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
 });
 const llmTaskStore=createConfigModuleStore("llmTasks");
+import {workplaces} from "./services/configWorkplaces.mjs";
+app.get("/api/workplaces",User_requireAuth,async(req,res)=>{
+  try{res.json({ok:true,workplaces:await workplaces.get(req.user)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
+});
+app.get("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(_req,res)=>{
+  try{res.json({ok:true,...await workplaces.admin()});}
+  catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
+});
+app.put("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
+  try{res.json({ok:true,...await workplaces.save(req.body,req.user?.id)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.status===400?err.message:"Arbeitsansichten nicht verfügbar"});}
+});
 app.get("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{res.json({ok:true,config:await operationalPolicy.get()});}
   catch(err){res.status(err.status||503).json({ok:false,error:err.message});}

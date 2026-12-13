@@ -526,3 +526,9 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 * Native Popup-Inhalte, Sperren, Gruppen und sonstige Objektinformationen bleiben bei ESAS-Änderungen erhalten. Gesperrte Objekte dürfen bestätigte ESAS-Änderungen übernehmen, bleiben aber lokal gesperrt.
 * Schreibende Kontextmenüeinträge nur mit bestehendem Einsatzboard-Bearbeitungsrecht.
 * Hilfevideos 03 und 09 werden bewusst erst in einem eigenen Auftrag nachgezogen; A11/A12 und Lasttest-Freigabe bleiben dem Anwender vorbehalten.
+
+## 13.12.2026 – AP1 Arbeitsplatz S1 Personal (in Arbeit)
+
+- Gemeinsame, rollenbezogene Arbeitsplatzdarstellung; Config-Modul `workplaces`, Config-Schema 41 (nur Anzeigeeinstellungen). Standard deaktiviert; keine neuen Rollen bzw. operativen Tabellen. Adminpanel: Aktivierung, Modulauswahl und Reihenfolge, bestehende Speicherleiste.
+- Verbindlicher Bestands- und SKKM-Abgleich: [S1_bestand.md](arbeitsplaetze/S1_bestand.md). Maßgeblich SKKM S. 41 (Personallage, Kräfte, Reserve, Ablösen, Dienstplan), S. 43 (Einsatzplanung), S. 44 (Versorgung), S. 12–13 (Reserven); ÖBFV E-31 Abschnitt 6.5.
+- Keine Anpassung der Hilfevideos/Handbuchbilder; keine Umsetzung AP2–AP9, keine Lasttests ohne Freigabe.

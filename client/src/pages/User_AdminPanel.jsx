@@ -29,6 +29,7 @@ import SessionPolicyAdminPanel from "../components/SessionPolicyAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import User_Contacts from "./User_Contacts.jsx";
 import ConfigCatalogAdminPanel from "../components/ConfigCatalogAdminPanel.jsx";
+import WorkplaceAdminPanel from "../components/WorkplaceAdminPanel.jsx";
 import OperationalPolicyAdminPanel from "../components/OperationalPolicyAdminPanel.jsx";
 import MailInboxAdminPanel from "../components/MailInboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
@@ -46,7 +47,7 @@ const ADMIN_AREAS = [
   { id: "zugang", icon: "🔑", label: "Zugang & Benutzer", sections: [
     ["master-unlock", "Master entsperren"], ["master-setup", "Master-Key setzen"], ["roles", "Rollen"], ["rights", "Rechte pro Rolle"], ["session-policy","Sitzungseinstellungen"], ["users", "Benutzer"]] },
   { id: "einsatz", icon: "🚒", label: "Einsatzdaten & Import", sections: [
-    ["import", "Import-Einstellungen"], ["operational-policy","Einsatzparameter"], ["catalogs","Stammdaten"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
+    ["import", "Import-Einstellungen"], ["operational-policy","Einsatzparameter"], ["workplaces","Arbeitsansichten"], ["catalogs","Stammdaten"], ["fetcher", "Fetcher-Zugangsdaten"], ["apisched", "Zeitgesteuerte API-Calls"]] },
   { id: "protokoll", icon: "🖨️", label: "Protokoll & Druck", sections: [["printcopies", "Druckanzahl"], ["autoprint", "Auto-Druck"], ["etb-rules", "ETB-Regelwerk"]] },
   { id: "email", icon: "✉️", label: "E-Mail", sections: [
     ["mailboxes", "Postfächer je Stabsstelle"], ["mail-inbox","Automatische Mail-Auswertung"], ["mail-rules","Auswerteregeln"], ["smtp", "SMTP (Systemmails)"], ["mailsched", "Zeitgesteuerter Versand"]] },
@@ -2005,6 +2006,7 @@ export default function User_AdminPanel() {
           {area === "einsatz" && (
             <>
               <div id={sectionDomId("operational-policy")} className="scroll-mt-20"><OperationalPolicyAdminPanel /></div>
+              <div id={sectionDomId("workplaces")} className="scroll-mt-20"><WorkplaceAdminPanel locked={locked}/></div>
               <div id={sectionDomId("catalogs")} className="scroll-mt-20"><ConfigCatalogAdminPanel /><AdminSection helpId="contacts" title="Kontakte verwalten" description="Pflegt Kontakte und Kommunikationskanäle, die in der Kontaktliste und bei der Empfängerauswahl verwendet werden."><User_Contacts /></AdminSection></div>
               <AdminSection helpId="import" id={sectionDomId("import")} description="Legt fest, wie eingelesene Einsatzmeldungen automatisch verarbeitet und dem Einsatzboard zugeordnet werden." title="Import-Einstellungen">
                 <SaveSlot id="import" label="Import-Einstellungen" value={autoConfigDraft} setValue={setAutoConfigDraft} baseKey={autoConfig}

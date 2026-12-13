@@ -1,0 +1,42 @@
+# AP1 – Bestandsinventar und SKKM-Abgleich
+
+Basis vor Änderung: main `77a419bb37eab268bf4ab1423a9691ba495b642a`, Core 29 / Config 40 / Geo 3; unabhängiger offener PR #1007 (KI-Modellbenchmark), nicht Teil von AP1.
+Quellen: SKKM, *Richtlinie für das Führen im Katastropheneinsatz*, Stand 15.12.2006, insbesondere S. 12–13, 41, 43–44; ÖBFV Info E-31, Version 1.0, Abschnitt 6.5 (Schichtdienstfähigkeit), Teil C Stärkeübersicht. Die hochgeladenen PDFs stimmen bytegleich mit den Quellen unter chatbot/knowledge überein. Historischer Eingabenexport EINFO2 (23.10.2025) bestätigt Rollen, DnD und bestehende Dialoge; seine JSON-Architektur ist durch den SQL-Bestand überholt.
+
+## Bestand
+
+| Bereich | Komponente / Aktion | API / Mechanismus |
+|---|---|---|
+| Einheit anlegen | App.jsx: + Einheit, NewVehicleModal.jsx (Feuerwehr, Einheit, Mannschaft) | POST /api/vehicles; operationalResourceCommands.createExtra |
+| Verfügbarkeit | App.jsx: Checkbox je freier Einheit/Feuerwehr; bestehende Abfrage der Dauer, Ablaufzeit | PATCH /api/vehicles/:id/availability bzw. /groups/:name/availability; operationalResourceCommands |
+| Zuweisung | DraggableVehicle, BrigadeDragHandle, SortableCard, AssignedVehicleChip, App.onDragEnd | POST /api/cards/:id/assign, assign-fire-brigade, unassign; SQL-Transaktion/revision/Quellzuordnung |
+| Karten / Abschnitt / freier Bereich | AddIncidentModal, IncidentInfoModal, MapModal, SortableCard; Karteninfo, Position, Mannschaft direkt auf Karte | POST /api/cards, PATCH /api/cards/:id, PATCH /api/cards/:id/personnel |
+| Kräfte / Aggregation | App.totalsForColumn: aktive direkte Kartensummen (manuell vor Einheitensumme); Erledigt everVehicles/everPersonnel; Klone nicht als Fahrzeuge zählen. sectionResourceTotals: direkte und untergeordnete Kacheln gemeinsam, keine zweite Addition der Abschnittssumme. | GET /api/board, /api/vehicles, /api/groups/availability, /api/groups/alerted |
+| Aufgaben | AufgApp, AufgDroppableColumn, AufgSortableCard, AufgAddModal, AufgInfoModal, TaskProtocolModal; DnD über drei Statusspalten; Weiter-Aktion, Fälligkeit, Suche | /api/aufgaben?role=…, /reorder, /status, /edit; existierende Rollen-/Revisionsprüfung |
+| Meldungen | ProtokollOverview, ProtokollPage, filterProtocols, TaskProtocolModal; Status-/Druck-/Änderungsmarkierung, Lesen/Bearbeiten | useProtocolLive, protocolSnapshot; bestehende Rollenfilter, GET /api/protokoll und Schreibendpunkte |
+| Kontakte, Postfach, Ablage | CornerHelpLogout, navTargets, User_Contacts, MailboxPage, FilesPage | bestehende Navigation und Serverrechte |
+| Druck | App PDF (Einsatzübersicht), bestehende Meldungsdrucke | pdfExportUrl; kein eigener Personallage-Druck |
+| Aktualisierung | App: subscribeOperationalRefresh/createLiveRefresh und periodischer Fallback; AufgApp gleicher Mechanismus; Meldungsübersicht: geteilter protocolSnapshot-Store | keine zusätzliche operative Datenquelle |
+| Rollen | roleUtils, configRoles, boardPermissions, operationalPermissions; S1 als Sonderrecht für freie Einheiten, Aufgaben rollenbezogen nach App-Recht, keine Kartenbearbeitung ohne Board-Edit; passive Anzeige-Rollen nicht als Stabsrollen zulässig | Config-DB; authentifizierte Sitzung, Core-Scope, Master-/Betriebssperren |
+
+## SKKM-Abgleich (Ausgangsbestand)
+
+| SKKM-Aufgabe | ESAS-Funktion | Rechte S1 | Bewertung | Quelle |
+|---|---|---|---|---|
+| Kräfteübersichten / Personallage | Einheiten, Karten, Abschnittssummen | lesend nach Rollenrichtlinie; freie Einheiten anlegen und Verfügbarkeit ändern | teilweise; Übersicht verteilt, nullable Mannschaft wird zu 0 projiziert | SKKM S. 41; E-31 Stärkeübersicht |
+| Kräfte anfordern/bereitstellen | Aufgaben, Meldungen, freie Einheiten, Zuordnung | Aufgaben je Rolle; keine Zuordnung ohne allgemeines Board-Edit | Abweichung: Bereitstellen eingeschränkt; Anforderung über vorhandene Meldung/Aufgabe, keine eigene Anforderungsverwaltung | SKKM S. 41 |
+| Reserven bilden/bereitstellen | vorhandene frei benannte Bereiche und Zuordnungen | keine Zuordnung ohne Board-Edit | Abweichung; keine strukturierte Reserve-Kategorie, daher keine automatische Interpretation beliebiger Bereiche | SKKM S. 41, 12–13 |
+| Ablösen | Aufgaben und befristete Nichtverfügbarkeit | vorhandene Aufgabenrechte, Verfügbarkeit | teilweise; keine eigene Ablöseplanung | SKKM S. 41; E-31 Abs. 6.5 |
+| Unterbringung planen | Aufgaben/Meldungen | vorhandene Rechte | Lücke: keine eigene Unterbringungsplanung; Bereitstellung von Unterkünften S4, nicht S1 | SKKM S. 41, 44 |
+| Dienstplan Stab | Aufgaben/Meldungen | vorhandene Rechte | Lücke: kein Dienstplan; keine Ersatzmaske | SKKM S. 41; E-31 Abs. 6.5 |
+| Einsatzplanung und Aufträge | Einsatzboard, Meldungen | allgemeines Board-Edit, nicht automatisch S1 | taktische Rechte nicht durch Arbeitsplatz erweitern | SKKM S. 43 |
+| Verpflegung | KI-Rollenbeschreibung | falsche Zuordnung S1 | Abweichung: Verpflegung gehört zur Versorgung, korrigieren | SKKM S. 44; E-31 Abs. 6.5 |
+
+## Abgrenzung / Bestandslücken
+
+- Keine operative Bearbeitungsmaske für bereits registrierte einzelne Einheiten oder deren Mannschaftsstärke (Anlegen und Verfügbarkeit vorhanden; manuelle Kartenstärke separat vorhanden). Keine neue Maske.
+- Befristete Nichtverfügbarkeit und `unavailableUntil` existieren; kein neues Feld.
+- Kein eigenes Personallage-Druckformular. Vorhandenes Einsatzübersichts-PDF bleibt verfügbar.
+- Kein Dienstplan, keine Ablöseplanung, keine Unterbringungs- oder Anforderungsverwaltung, keine Personendaten.
+- „Bereitstellungsraum“: SKKM nicht geregelt (Begriff nicht vorhanden); nur bestehende frei benannte Karten. Keine neue Kategorie/Status.
+- S2-Einsatztagebuch bzw. strategische Führungszuordnung in KI-Beschreibungen: SKKM S. 43 bzw. Führungsfunktionen; außerhalb der S1-Korrektur in den zuständigen AP prüfen.

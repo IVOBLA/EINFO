@@ -24,6 +24,19 @@ const STAB_INDEPENDENT = "Gilt unverändert im Normalbetrieb, bei aktivem Stab u
 const SAVE_ERR = "Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.";
 
 const P = {
+  workplaces: {
+    title:"Stabsstellenspezifische Arbeitsansichten",
+    zweck:"Konfiguriert die Anordnung vorhandener Module je implementiertem Arbeitsplatz.",
+    funktion:"Die Konfiguration wird in der Config-Datenbank gespeichert. Nur vorhandene Rollen mit implementierter Arbeitsansicht werden angeboten.",
+    voraussetzungen:ADMIN_ONLY,
+    einrichtung:SAVE_FLOW+" Arbeitsansicht aktivieren, Module auswählen und in die gewünschte Reihenfolge bringen.",
+    auswirkungen:"Die Gesamtansicht und alle Daten bleiben erhalten; die Arbeitsansicht ist rein eine andere Darstellung. Keine Rechteänderung.",
+    betrieb:"Unabhängig vom Stabsstatus; nach erneutem Laden des Arbeitsplatzes wirksam. Die vorhandenen Betriebssperren bleiben aktiv.",
+    empfehlungen:"Nur für die tatsächlich genutzten Stabsrollen aktivieren.",
+    fehler:"Wenn eine Rolle fehlt, Rollenbestand und implementierte Arbeitsplätze prüfen. "+SAVE_ERR,
+    sicherheit:"Keine zusätzlichen Schreibrechte; die bestehende Rollenprüfung bleibt verbindlich."
+  },
+
   // ---------------------------------------------------------------- Zugang & Benutzer
   "master-unlock": {
     title: "Master entsperren",

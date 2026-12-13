@@ -2954,3 +2954,8 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 - Die Aktionen `memory.store`, `memory.correct`, `memory.forget` verwenden dieselbe Vorschlags-/Bestätigungs-API. Für systemweite Einträge sind Administratorrechte erforderlich.
 - `GET /api/admin/ai-memory?kind=role&q=...`, `POST /api/admin/ai-memory`, `PUT /api/admin/ai-memory/:id`, `GET /api/admin/ai-memory/:id/history`: Administrator und entsperrter Master; Änderungen revisionsgesichert.
 - Private Wissenseinträge werden nur vom Hauptserver anhand der authentifizierten Identität zusammengestellt; der interne Worker-Endpunkt stellt ausschließlich gemeinsame Einträge für die Lageanalyse bereit.
+
+### Arbeitsansichten (AP1)
+- GET /api/workplaces: authentifiziert; liefert nur aktivierte, implementierte Ansichten der zugewiesenen Rollen mit Leserecht für das Hauptmodul.
+- GET /api/admin/workplaces: Admin; Konfiguration und registrierte Arbeitsplatzdefinitionen der bestehenden Rollen.
+- PUT /api/admin/workplaces: Admin, Master entsperrt; Anzeige-Konfiguration `{"roles":{"S1":{"enabled":true,"modules":["forces","sections","tasks","messages"]}}}`. Unbekannte Rollen/Module werden abgelehnt; keine Änderung von Rollenrechten.
