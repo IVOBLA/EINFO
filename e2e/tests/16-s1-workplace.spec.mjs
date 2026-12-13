@@ -165,6 +165,48 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(tasks).toBeVisible();
     await forces.getByRole("searchbox",{name:"Kräfte suchen"}).clear();
     await testInfo.attach("S1-1920x1080",{body:await s1.page.screenshot(),contentType:"image/png"});
+    // Panel controls and genuine scrolling while dragging across an overflowing
+    // task column. A handful of normal GUI tasks is not a load test.
+    const originalHeight=(await tasks.boundingBox()).height;
+    await tasks.getByRole("button",{name:"S1-Aufgaben verkleinern"}).click();
+    await expect.poll(async()=> (await tasks.boundingBox()).height).toBeLessThan(originalHeight);
+    await tasks.getByRole("button",{name:"Ausblenden"}).click();
+    await expect(tasks).toBeHidden();
+    await s1.page.getByRole("button",{name:"S1-Aufgaben einblenden"}).click();
+    await expect(tasks).toBeVisible();
+    async function addTask(title){
+      await tasks.getByRole("button",{name:"+ Neu",exact:true}).click();
+      const modal=s1.page.locator("form").filter({has:s1.page.getByRole("button",{name:"Anlegen",exact:true})});
+      await modal.locator("label",{hasText:"Titel"}).locator("input").fill(title);
+      await modal.getByRole("button",{name:"Anlegen",exact:true}).click();
+      const card=tasks.locator(".sortable-card").filter({hasText:title});
+      await expect(card).toBeVisible();
+      return card;
+    }
+    for(let i=0;i<4;i++){
+      const filler=await addTask(uniq("Autoscroll AP1 "+i));
+      await filler.getByTitle("Status weiter").click();
+      await expect(target.locator(".sortable-card").filter({hasText:"Autoscroll AP1 "+i})).toHaveCount(1);
+    }
+    const scrollTitle=uniq("Autoscroll Quelle AP1"),scrollCard=await addTask(scrollTitle);
+    const scrollList=target.locator("ul");
+    await expect.poll(async()=>scrollList.evaluate(el=>el.scrollHeight>el.clientHeight)).toBe(true);
+    await scrollList.hover();
+    await s1.page.mouse.wheel(0,-1000);
+    await expect.poll(async()=>scrollList.evaluate(el=>el.scrollTop)).toBe(0);
+    await scrollCard.scrollIntoViewIfNeeded();
+    const sourceBox=await scrollCard.boundingBox(),listBox=await scrollList.boundingBox();
+    expect(sourceBox).toBeTruthy();expect(listBox).toBeTruthy();
+    await s1.page.mouse.move(sourceBox.x+sourceBox.width/2,sourceBox.y+sourceBox.height/2);
+    await s1.page.mouse.down();
+    try{
+      await s1.page.mouse.move(sourceBox.x+sourceBox.width/2+12,sourceBox.y+sourceBox.height/2,{steps:4});
+      await s1.page.mouse.move(listBox.x+listBox.width/2,listBox.y+listBox.height-12,{steps:20});
+      await expect.poll(async()=>scrollList.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
+    }finally{await s1.page.mouse.up();}
+    await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===scrollTitle)?.status).toBe("In Bearbeitung");
+    await tasks.getByRole("button",{name:"S1-Aufgaben vergrößern"}).click();
+    await expect.poll(async()=> (await tasks.boundingBox()).height).toBe(originalHeight);
     // Equivalent CSS viewports for desktop browser zoom 125 % and 150 %.
     await s1.page.setViewportSize({width:1536,height:864});
     await expect(forces).toBeVisible();
@@ -186,5 +228,57 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
   }finally{
     await configure(admin,false).catch(()=>{});
     await Promise.all([admin,s1,s2,viewer].map(s=>s.context.close()));
+  }
+});
+
+test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
+  test.setTimeout(180_000);
+  const admin=await login(browser,"ADMIN"),s1=await login(browser,"S1"),lt=await login(browser,"LTSTB");
+  const closeDemo=async page=>{
+    const picker=page.getByRole("dialog",{name:"Demomodus – Schulungsvideo auswählen"});
+    if(await picker.isVisible())await picker.getByRole("button",{name:"Schließen",exact:true}).click();
+  };
+  try{
+    await configure(admin,true);
+    await s1.page.goto("/#/arbeitsplatz/S1");
+    const forces=s1.page.getByRole("region",{name:"Kräfteverwaltung"}),tasks=s1.page.getByRole("region",{name:"S1-Aufgaben"});
+    await expect(forces).toBeVisible();
+    await expect(s1.page.getByText("Stab inaktiv",{exact:true})).toBeVisible();
+    await lt.page.goto("/#/protokoll");
+    await lt.page.getByText("Einsatztitel:",{exact:true}).click();
+    await lt.page.getByPlaceholder("Einsatztitel eingeben…").fill(uniq("Stabsprüfung AP1"));
+    const started=lt.page.waitForResponse(r=>r.url().endsWith("/api/protocol/stab/hochfahren")&&r.request().method()==="POST",{timeout:90_000});
+    await lt.page.getByRole("button",{name:"Stab hochfahren",exact:true}).click();
+    expect((await started).ok()).toBe(true);
+    await expect(s1.page.getByText("Stab aktiv",{exact:true})).toBeVisible({timeout:20_000});
+    await expect(forces.getByRole("button",{name:"+ Einheit",exact:true})).toBeEnabled();
+    await expect(tasks.getByRole("button",{name:"+ Neu",exact:true})).toBeEnabled();
+    lt.page.once("dialog",dialog=>dialog.accept());
+    const ended=lt.page.waitForResponse(r=>r.url().endsWith("/api/protocol/einsatz/beenden")&&r.request().method()==="POST",{timeout:90_000});
+    await lt.page.getByRole("button",{name:"Einsatz beenden",exact:true}).click();
+    expect((await ended).ok()).toBe(true);
+    await expect(s1.page.getByText("Stab inaktiv",{exact:true})).toBeVisible({timeout:20_000});
+    admin.page.once("dialog",dialog=>dialog.accept());
+    await admin.page.getByRole("button",{name:"Demomodus aktivieren",exact:true}).click();
+    await expect(s1.page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
+    await expect(s1.page.getByText("Stab inaktiv",{exact:true})).toBeVisible();
+    await closeDemo(s1.page);
+    await closeDemo(admin.page);
+    await expect(forces).toBeVisible();
+    await tasks.getByRole("button",{name:"+ Neu",exact:true}).click();
+    const title=uniq("Demo Personal AP1"),modal=s1.page.locator("form").filter({has:s1.page.getByRole("button",{name:"Anlegen",exact:true})});
+    await modal.locator("label",{hasText:"Titel"}).locator("input").fill(title);
+    await modal.getByRole("button",{name:"Anlegen",exact:true}).click();
+    await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).some(t=>t.title===title)).toBe(true);
+    await admin.page.getByRole("button",{name:"Demomodus deaktivieren",exact:true}).click();
+    await expect(s1.page.getByText("DEMOMODUS AKTIV",{exact:true})).toHaveCount(0,{timeout:20_000});
+    await expect(forces).toBeVisible();
+  }finally{
+    await closeDemo(admin.page).catch(()=>{});
+    const off=admin.page.getByRole("button",{name:"Demomodus deaktivieren",exact:true});
+    if(await off.isVisible().catch(()=>false))await off.click().catch(()=>{});
+    await configure(admin,false).catch(()=>{});
+    await Promise.all([admin,s1,lt].map(session=>session.context.close()));
   }
 });
