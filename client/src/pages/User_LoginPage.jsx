@@ -2,28 +2,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import { User_masterState } from "../utils/User_auth.js";
+import { resolveLoginTarget } from "../utils/workplaceLogin.mjs";
 import { buildAppUrl, resolveAppBaseUrl } from "../utils/http.js";
 
 const buildTargetUrl = (baseUrl, path) => {
   if (!path) return baseUrl;
   return buildAppUrl(path, baseUrl);
 };
-
-function isAdminPayload(payload) {
-  if (!payload || typeof payload !== "object") return false;
-  if (typeof payload.role === "string" && payload.role.toUpperCase() === "ADMIN") return true;
-  if (Array.isArray(payload.roles)) {
-    return payload.roles.some((r) => {
-      if (typeof r === "string") return r.toUpperCase() === "ADMIN";
-      if (r && typeof r === "object") {
-        const id = r.id ?? r.name ?? r.role ?? "";
-        return String(id).toUpperCase() === "ADMIN";
-      }
-      return false;
-    });
-  }
-  return false;
-}
 
 export default function User_LoginPage(){
   const { login } = useUserAuth();
@@ -46,8 +31,14 @@ export default function User_LoginPage(){
     setLoading(true);
     try{
       const payload = await login(u,p);
-      const isAdmin = isAdminPayload(payload);
-      const path = isAdmin ? "/user-admin" : "/aufgaben";
+      const path = await resolveLoginTarget(payload,{
+        desktop:window.matchMedia("(min-width: 768px) and (pointer: fine)").matches,
+        loadWorkplaces:async()=>{
+          const response=await fetch(buildTargetUrl(baseUrl,"/api/workplaces"),{credentials:"include",cache:"no-store",signal:AbortSignal.timeout(5000)});
+          if(!response.ok)throw Error("Arbeitsansichten nicht verfügbar");
+          return response.json();
+        }
+      });
       const url = baseUrl ? buildTargetUrl(baseUrl, path) : path;
       window.location.href = url;
     }

@@ -14,7 +14,8 @@ async function login(browser,key){
 test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
  test.setTimeout(180000);
- const admin=await login(browser,"ADMIN"),s6=await login(browser,"S6");
+ const admin=await login(browser,"ADMIN");
+ let s6;
  try{
   await admin.page.goto("/user-admin");
   await admin.page.getByRole("button",{name:"Zugang & Benutzer"}).click();
@@ -42,7 +43,8 @@ test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
   await form.getByLabel("Bezeichnung *",{exact:true}).fill(name);
   await form.getByRole("button",{name:"Anlegen",exact:true}).click();
   await expect(form).toBeHidden();
-  await s6.page.goto("/#/arbeitsplatz/S6");
+  s6=await login(browser,"S6");
+  await expect(s6.page).toHaveURL(/#\/arbeitsplatz\/S6$/);
   const board=s6.page.getByRole("region",{name:"Einsatzboard",exact:true});
   await expect(board).toBeVisible();
   for(const name of ["PDF","Import","Lagekarte"])await expect(s6.page.locator("header.einsatz-header").getByRole("button",{name,exact:true})).toHaveCount(0);
@@ -74,5 +76,5 @@ test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
   await expect(row).toHaveCount(0);
   await overview.getByRole("button",{name:/^Kontaktmöglichkeit fehlt/}).click();
   await expect(row).toContainText("Funkstelle AP6");
- }finally{await admin.context.close();await s6.context.close();}
+ }finally{await admin.context.close();await s6?.context.close();}
 });
