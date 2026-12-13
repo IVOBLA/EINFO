@@ -17,3 +17,7 @@ Meldungen und Aufgaben verwenden die vorhandenen rollenbezogenen Dialoge. Die be
 ## Persönliche Panelanordnung
 
 Zahnrad **Arbeitsansicht konfigurieren** rechts neben den Kopfbuttons öffnen. Panels links, rechts oder über die gesamte Breite anordnen; Reihenfolge per Ziehen oder Pfeiltasten ändern. Den senkrechten Spaltentrenner mit Maus oder Pfeiltasten verschieben. **Layout speichern** speichert persönlich; **Standardlayout wiederherstellen** setzt zurück.
+
+## Kontaktübersicht
+
+Das Panel **Kontaktübersicht** listet alle nicht archivierten Einsatzstellen, Abschnitte und freien Bereiche einschließlich erledigter Kacheln – unabhängig vom Stab/BAWZ-Filter. Es zeigt Verantwortlichen, Kontaktmöglichkeit und Status. Rot bedeutet kein Verantwortlicher/Kontakt, Gelb bedeutet fehlende Kontaktmöglichkeit oder fehlenden Stammkontakt, Grün bedeutet Kontakt vorhanden. Nicht freigegebene Kontaktmöglichkeiten werden gesondert angezeigt, ohne die verborgenen Angaben offenzulegen. Die Filter **Handlungsbedarf**, **Kontakt vorhanden** und **Kein Kontakt** sowie die Suche erleichtern die Bearbeitung. Mit Kontaktrecht führt **Kontakt erfassen** bzw. **Kontakt bearbeiten** in den bestehenden Dialog. Die Kachelbezeichnung öffnet die Einsatz-Info. Bestandskonfiguration: im Adminpanel unter Darstellung → Arbeitsansichten bei S6 **Kontaktübersicht hinzufügen** und speichern; bei neu aktivierten S6-Arbeitsansichten ist das Panel standardmäßig vorgesehen.

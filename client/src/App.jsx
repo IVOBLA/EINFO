@@ -1,5 +1,6 @@
 import {personnelDropAllowed} from "./utils/personnelDropPolicy.js";
 import {MODULE_CATALOG} from "../../server/utils/workplaceCatalog.mjs";
+import S6ContactOverview from "./components/S6ContactOverview.jsx";
 import EinsatztagebuchPanel from "./pages/EinsatztagebuchPanel.jsx";
 import {createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -2887,9 +2888,10 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={workplaceKey} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":"board"} panels={{
+        {workplace ? <WorkplaceLayout key={workplaceKey} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":workplace.id==="S6"?"contacts":"board"} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:boardContent},
+          contacts:{...MODULE_CATALOG.contacts,node:<S6ContactOverview board={board} canEdit={canEditContact} onEdit={onEditContact} onDetails={onShowInfo}/>},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
           forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} durationThresholds={workspaceState?.durationThresholds} canManage={canManageWorkplacePersonnel} onCrewChange={workplace.id==="S1"&&canEditPersonnel({role:"S1"})?handleBrigadeCrew:undefined} onCrewRefresh={refreshBrigadeCrew} assignedBrigades={assignedBrigades} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}

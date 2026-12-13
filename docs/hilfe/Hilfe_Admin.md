@@ -2379,3 +2379,5 @@ Protokolle; **⚙** führt zurück ins Adminpanel.
 ## Arbeitsplatz S6 – Kommunikation
 
 Unter Darstellung → Arbeitsansichten S6 aktivieren und Meldungen, Aufgaben, Einsatzboard bzw. weitere berechtigte Module wählen. Unter Zugang & Benutzer → Rollen kann **Kachel-Kontakt** unabhängig vom Einsatzboard auf Kein Zugriff oder Bearbeiten gestellt werden. Der SKKM-Standard S6 gewährt Kontakt-, Aufgaben- und Meldestellen-Bearbeitung, Einsatzboard nur Lesen, Personal und Protokolle keinen Zugriff. Gespeicherte Rechte werden nicht automatisch verändert. Anzeige-Rollen haben kein Schreibrecht. Die Kontaktsichtbarkeit bleibt unverändert.
+
+Die S6-Kontaktübersicht kann unter Darstellung → Arbeitsansichten als eigenes Panel hinzugefügt werden. Sie setzt Einsatzboard-Leserecht voraus; die Bearbeitung bleibt vom Kachel-Kontaktrecht abhängig.

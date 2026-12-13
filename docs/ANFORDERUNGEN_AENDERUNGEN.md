@@ -597,3 +597,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026 – S3: Im ETB-Panel offene Vorschläge mit aufklappbaren Details, Übernehmen und Verwerfen statt Kurzansicht vorhandener Einträge; bisherige Dialogschaltflächen bleiben erhalten.
 
 - AP6: S6-Arbeitsansicht und unabhängiges Kachel-Kontaktrecht; vorhandenen PR entsprechend Anwenderwunsch weiterverwenden.
+
+- S6: Kontaktübersicht inklusive fehlender Verantwortlicher/Kontaktmöglichkeit und getrenntem Status für nicht freigegebene Kontakte.

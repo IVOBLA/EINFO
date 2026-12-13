@@ -46,14 +46,23 @@ test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
   const board=s6.page.getByRole("region",{name:"Einsatzboard",exact:true});
   await expect(board).toBeVisible();
   await expect(s6.page.getByTitle("Einsatz anlegen")).toHaveCount(0);
+  const overview=s6.page.getByRole("region",{name:"Kontaktübersicht",exact:true});
+  await expect(overview).toBeVisible();
+  await overview.getByRole("button",{name:/^Kein Kontakt/}).click();
+  const row=overview.getByRole("row").filter({hasText:name});
+  await expect(row.getByText("Kein Kontakt",{exact:true})).toBeVisible();
   const card=board.locator("li").filter({has:s6.page.getByText(name,{exact:true})});
   await expect(card.getByTitle("Bearbeiten",{exact:true})).toHaveCount(0);
-  await card.getByRole("button",{name:"Verantwortlicher / Kontakt bearbeiten"}).click();
+  await row.getByRole("button",{name:"Kontakt erfassen"}).click();
   await expect(s6.page.getByLabel("Titel",{exact:true})).toBeDisabled();
   await s6.page.getByTestId("edit-responsible-field").getByLabel("Name",{exact:true}).fill("Funkstelle AP6");
   const saved=s6.page.waitForResponse(r=>r.url().endsWith("/responsible")&&r.request().method()==="PATCH");
   await s6.page.getByRole("button",{name:"Speichern",exact:true}).click();
   expect((await saved).ok()).toBe(true);
   await expect(s6.page.getByTestId("info-responsible")).toContainText("Funkstelle AP6");
+  await s6.page.getByRole("button",{name:"Schließen",exact:true}).click();
+  await expect(row).toHaveCount(0);
+  await overview.getByRole("button",{name:/^Kontaktmöglichkeit fehlt/}).click();
+  await expect(row).toContainText("Funkstelle AP6");
  }finally{await admin.context.close();await s6.context.close();}
 });

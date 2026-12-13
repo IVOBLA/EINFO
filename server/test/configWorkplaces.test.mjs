@@ -86,5 +86,12 @@ test("S6 is opt-in and modules are separately permission-filtered",async()=>{
  assert.deepEqual(availableWorkplaces(config,roles,{role:"S6"}),[{id:"S6",label:"S6 – Kommunikation",modules:["messages","tasks","board"]}]);
  assert.deepEqual(availableWorkplaces({roles:{}},roles,{role:"S6"}),[]);
  const store=createWorkplaceStore({store:{get:async()=>({roles:{}})},getRoles:async()=>roles});
- assert.deepEqual((await store.admin()).definitions[0].modules,["messages","tasks","board"]);
+ assert.deepEqual((await store.admin()).definitions[0].modules,["contacts","messages","tasks","board"]);
+});
+test("Kontaktübersicht ist nur mit S6 und Board-Leserecht verfügbar",()=>{
+ const roles=[{id:"S6",apps:{einsatzboard:"view"}},{id:"S1",apps:{einsatzboard:"edit"}}];
+ const value={roles:{S6:{enabled:true,modules:["contacts"]},S1:{enabled:true,modules:["contacts"]}}};
+ assert.deepEqual(availableWorkplaces(value,roles,{role:"S6"})[0].modules,["contacts"]);
+ assert.deepEqual(availableWorkplaces(value,roles,{role:"S1"}),[]);
+ assert.deepEqual(availableWorkplaces(value,[{id:"S6",apps:{kachelkontakt:"edit"}}],{role:"S6"}),[]);
 });
