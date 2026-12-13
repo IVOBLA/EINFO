@@ -94,11 +94,17 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await row.getByRole("checkbox",{name:"verfügbar",exact:true}).check();
     await expect(row).toContainText("Frei verfügbar");
     await expect.poll(async()=> (await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit)?.available).toBe(true);
-    await drag(s1.page,row.getByText(unit,{exact:true}),forces.getByRole("button",{name:area,exact:true}));
+    await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(section,{exact:true}));
+    await expect(row).toContainText("Frei verfügbar");
+    await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(area,{exact:true}));
     await expect(row).toContainText("Reserve");
     const board=await (await s1.api.get("/api/board")).json();
     const reserve=Object.values(board.columns).flatMap(c=>c.items).find(c=>c.content===area);
     expect(reserve.assignedVehicles).toHaveLength(1);
+    await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(secondArea,{exact:true}));
+    await expect(row).toContainText("Bereitstellungsraum");
+    await drag(s1.page,row.getByText(unit,{exact:true}),details.getByText(area,{exact:true}));
+    await expect(row).toContainText("Reserve");
     // Drop outside genuine reserve targets: must not choose the nearest area.
     await drag(s1.page,row.getByText(unit,{exact:true}),s1.page.getByRole("button",{name:"Zur Einsatzübersicht"}));
     await expect(row.getByRole("button",{name:area,exact:true})).toBeVisible();
@@ -122,7 +128,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(row).toContainText("Frei verfügbar");
     // A tactical assignment from the independently opened total view must
     // reduce the visible reserve immediately, and cannot grant S1 a tactical right.
-    await drag(s1.page,row.getByText(unit,{exact:true}),forces.getByRole("button",{name:area,exact:true}));
+    await drag(s1.page,forces.getByRole("button",{name:"Gesamte Feuerwehr "+brigade+" zuordnen"}),details.getByText(area,{exact:true}));
     await expect(row).toContainText("Reserve");
     const s2Reserve=s2.page.locator("li").filter({has:s2.page.getByText(area,{exact:true})});
     const deployed=s2.page.locator("li").filter({has:s2.page.getByText(section,{exact:true})});

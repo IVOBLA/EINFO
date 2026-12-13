@@ -563,3 +563,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 13.12.2026 (AP1/AP3): S1-Panel „Kräfte nach Zuordnung“ statt „Kräfte nach Abschnitt / Kachel“; historische PDF-Zuordnungen zeigen keine aktuelle Einsatzzeit einer späteren Zuweisung.
 
 - 13.12.2026 (AP1): Verständlicher Hinweis zu zugeordneter Mannschaft, manueller Kachelstärke und unbekannten Mannschaftsstärken; Berechnung unverändert.
+
+- 13.12.2026 (AP1): Direkte Personalzuordnung auf Reserve-/Bereitstellungsraum-Kacheln im Panel „Kräfte nach Zuordnung“, keine zusätzlichen Zielkacheln in der Kräfteverwaltung bei vorhandenem Zuordnungspanel. Taktische Rechte unverändert.

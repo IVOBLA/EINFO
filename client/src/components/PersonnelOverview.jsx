@@ -30,7 +30,7 @@ export function PersonnelSummary({overview}){
     <p className="text-xs text-slate-600">Derzeit zugeordnet: {overview.boardPersons} Personen. Wurde die Mannschaftsstärke in einer Kachel manuell eingetragen, zählt dieser Wert. Die Mannschaftsstärke der zugeordneten Fahrzeuge wird bei Abweichungen zusätzlich angezeigt. Fehlende Angaben bedeuten: Mannschaftsstärke unbekannt.</p>
   </>;
 }
-export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,onAssign,BrigadeHandle}){
+export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAvailability,onGroupAvailability,onUnassign,onShowInfo,onAssign,BrigadeHandle,directTargets=false}){
   const [now,setNow]=useState(Date.now);
   useEffect(()=>{const timer=setInterval(()=>setNow(Date.now()),60000);return()=>clearInterval(timer);},[]);
   const [query,setQuery]=useState(""),[status,setStatus]=useState(""),[grouping,setGrouping]=useState("brigade"),[brigade,setBrigade]=useState("");
@@ -80,8 +80,8 @@ export default function PersonnelOverview({overview,canManage,onAdd,onPrint,onAv
       <button type="button" className="header-btn" onClick={onPrint}>Einsatzübersicht PDF</button>
     </div>
     <div className="flex flex-wrap gap-2 items-start text-sm">
-      {areaTargets.length?areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
-        <span className="text-xs text-gray-500">Kein vorhandener freier Reservebereich. Anlage durch S2.</span>}
+      {areaTargets.length?directTargets?null:areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
+        <span className="text-xs text-gray-500">Im Einsatzboard wurde noch kein Reserve- oder Bereitstellungsraum angelegt.</span>}
     </div>
     <div className="flex-1 overflow-auto min-h-0">
       <table className="w-full text-sm text-left">

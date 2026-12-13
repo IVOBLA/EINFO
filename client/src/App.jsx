@@ -13,6 +13,7 @@ import {
   useDraggable,
   useSensors,
   rectIntersection,
+  pointerWithin,
   closestCenter,
   closestCorners,
 } from "@dnd-kit/core";
@@ -2832,8 +2833,8 @@ if (route.startsWith("/protokoll")) {
 <DndContext
   sensors={sensors}
   collisionDetection={(args) =>
-    (["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ||
-      (personnelWorkspace && args?.active?.data?.current?.type === "assigned")) ? rectIntersection(args) : closestCenter(args)
+    personnelWorkspace ? pointerWithin(args) :
+      ["vehicle", "brigade"].includes(args?.active?.data?.current?.type) ? rectIntersection(args) : closestCenter(args)
   }
   onDragStart={(e) => {
     dragBoardContext.current = safeBoard;
@@ -2848,19 +2849,19 @@ if (route.startsWith("/protokoll")) {
           board:{...MODULE_CATALOG.board,node:<>{personnel&&<div className="shrink-0 p-2"><PersonnelSummary overview={personnel}/></div>}{boardContent}</>},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
-          forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} canManage={canManageWorkplacePersonnel}
+          forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} canManage={canManageWorkplacePersonnel} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}
             onAdd={openVehicleModal} onPrint={onPdf} onAvailability={handleVehicleAvailabilityChange} onGroupAvailability={handleGroupAvailabilityChange}
             onUnassign={async(cardId,vehicleId)=>{try{await handleUnassign(cardId,vehicleId,getCardById(safeBoard,cardId));}catch(e){alert(e.message);}}}
             onShowInfo={onShowInfo} onAssign={selectPersonnelTarget} BrigadeHandle={BrigadeDragHandle}/>)},
-          sections:{...MODULE_CATALOG.sections,node:<DndContext><ul className="space-y-2 p-2">
+          sections:{...MODULE_CATALOG.sections,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,null,<ul className="space-y-2 p-2">
             {(personnel?.cards??[]).filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
-              editable={false} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
+              editable={false} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&!!personnelArea(card)} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
               areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
               onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
               editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}
               onEditPersonnelStart={canEdit?(c,disp)=>{setEditing({cardId:c.id,context:c});setEditingValue(disp);}:undefined}
               onEditPersonnelSave={c=>handlePersonnelSave(c,colId)} onEditPersonnelCancel={()=>{setEditing(null);setEditingValue("");}}/>)}
-          </ul></DndContext>},
+          </ul>)},
           tasks:{...MODULE_CATALOG.tasks,title:workplace.id+"-"+MODULE_CATALOG.tasks.title,node:<AufgApp embeddedRole={workplace.id} sharedBoard={board} sharedSimulation={simulationStatus} sharedOnlineRoles={onlineRoles}/>},
           messages:{...MODULE_CATALOG.messages,title:MODULE_CATALOG.messages.title+" an "+workplace.id,node:<ProtokollOverview protocolCanEdit={protocolCanEdit} protocolS3Blocked={protocolS3Blocked}
             roleFilter={{scope:"role",roleId:workplace.id}} onOpenEntry={setWorkplaceMessage}/>}
