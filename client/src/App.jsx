@@ -35,7 +35,7 @@ import AufgApp from "./pages/AufgApp.jsx";
 import TaskProtocolModal from "./components/TaskProtocolModal.jsx";
 import {useDemoMode} from "./components/DemoModeProvider.jsx";
 import {personnelOverview} from "./utils/personnelOverview.js";
-import {personnelArea} from "../../server/utils/personnelAreas.mjs";
+import {personnelArea,personnelAssignmentTarget} from "../../server/utils/personnelAreas.mjs";
 import ProtokollOverview from "./pages/ProtokollOverview.jsx";
 import ProtokollPage from "./pages/ProtokollPage.jsx";
 import ScanInboxPage, { ScanInboxButton } from "./components/scan/ScanInboxPage.jsx";
@@ -1803,7 +1803,7 @@ useEffect(() => {
 
   const onDragOver = (e) => {
     const over = e?.over; if (!over) { setOverColId(null); return; }
-    const oid = String(over.id || "");
+    const oid = String(over.id || "").replace(/^personnel-target:/,"card:");
     lastOverRef.current = oid;
     if (oid.startsWith("col:")) setOverColId(oid.slice(4));
     else if (oid.startsWith("card:")) {
@@ -1847,7 +1847,7 @@ useEffect(() => {
     lastOverRef.current = null;
     if (!active || !resolvedOver) return;
     const aid = String(active.id || "");
-    const oid = String(resolvedOver.id || "");
+    const oid = String(resolvedOver.id || "").replace(/^personnel-target:/,"card:");
     if(personnelOnly&&!personnelDropAllowed({activeId:aid,overId:oid,getCard:dragCard}))return;
 
     if (aid.startsWith("brigade:") && oid.startsWith("card:")) {
@@ -1866,7 +1866,7 @@ useEffect(() => {
         }
       }
       const conflicts = Object.keys(expectedSources).length;
-      if(personnelOnly&&Object.values(expectedSources).some(id=>!personnelArea(dragCard(id))))return;
+      if(personnelOnly&&Object.values(expectedSources).some(id=>!personnelAssignmentTarget(dragCard(id))))return;
       if (conflicts && !window.confirm(`${conflicts} Fahrzeug(e) von ${name} sind bereits anderweitig zugeordnet. Alle Fahrzeuge auf diese Kachel verschieben?`)) return;
       dragTimestampRef.current = Date.now();
       try {
@@ -2855,7 +2855,7 @@ if (route.startsWith("/protokoll")) {
             onShowInfo={onShowInfo} BrigadeHandle={BrigadeDragHandle}/>)},
           sections:{...MODULE_CATALOG.sections,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,null,<ul className="space-y-2 p-2">
             {(personnel?.cards??[]).filter(({card})=>selectDisplayedCards([card],boardViewMode).length>0).map(({card,colId})=><SortableCard key={card.id} card={card} colId={colId}
-              editable={false} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&!!personnelArea(card)} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
+              editable={false} personnelDropTarget={personnelWorkspace&&canManageWorkplacePersonnel&&personnelAssignmentTarget(card)} personnelPanel={personnelWorkspace} personnelEditable={canEdit} vehiclesById={vehiclesById} sectionTotals={sectionTotalsById.get(String(card.id))}
               areaOptions={areaOptions} areaLabelById={areaLabelById} areaColorById={areaColorById}
               onShowInfo={onShowInfo} onOpenMap={()=>setMapCtx({address:card.ort,card,board:safeBoard,vehiclesById:vehiclesByIdObj})}
               editing={editing} editingValue={editingValue} setEditingValue={setEditingValue}

@@ -48,7 +48,7 @@ alle Informationen, können aber nichts ändern. S1 verfügt bei entsprechendem 
 
 * **S2 / LtStb** – legen Einsätze an und verwalten sie, weisen Fahrzeuge zu, ändern Verfügbarkeiten, importieren
   Daten und erstellen PDFs.
-* **S1 – Personal** – führt die Kräfteübersicht, fordert Kräfte an, stellt Kräfte und Reserven bereit, plant und führt Ablösen durch, plant Unterbringung und führt den Stabsdienstplan (SKKM S. 41). Vorhandene freie Reserve-/Bereitstellungsbereiche und Kartenstärken können mit Personalrecht bearbeitet werden; taktische Aufträge durch EL/S3 (S. 12–13, 43). Die aktivierbare Desktop-Arbeitsansicht und die bestehenden Softwarelücken sind in der **Hilfe – Arbeitsplatz S1 Personal** beschrieben.
+* **S1 – Personal** – führt die Kräfteübersicht, fordert Kräfte an, stellt Kräfte und Reserven bereit, plant und führt Ablösen durch, plant Unterbringung und führt den Stabsdienstplan (SKKM S. 41). Zuordnungen zu aktiven Abschnitten und freien Bereichen (keine Einsatzstellen) sowie Kartenstärken können mit Personalrecht bearbeitet werden; taktische Aufträge durch EL/S3 (S. 12–13, 43). Die aktivierbare Desktop-Arbeitsansicht und die bestehenden Softwarelücken sind in der **Hilfe – Arbeitsplatz S1 Personal** beschrieben.
 * **S3 – Einsatz** – beobachtet den Einsatzverlauf und bereitet operative Entscheidungen vor.
 * **S4 – Versorgung** – Überblick über eingesetzte Einheiten für die Logistikplanung.
 * **MS – Meldestelle** – beobachtet die Lage, um eingehende Meldungen richtig zuzuordnen.

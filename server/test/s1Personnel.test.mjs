@@ -1,7 +1,7 @@
 import {personnelDropAllowed} from "../../client/src/utils/personnelDropPolicy.js";
 import test from "node:test";
 import assert from "node:assert/strict";
-import {personnelArea} from "../utils/personnelAreas.mjs";
+import {personnelArea,personnelAssignmentTarget} from "../utils/personnelAreas.mjs";
 import {hasPersonnelEditPermission,hasBoardEditPermission} from "../utils/boardPermissions.mjs";
 import {createOperationalBoardCommands} from "../services/operationalBoardCommands.mjs";
 import {personnelOverview} from "../../client/src/utils/personnelOverview.js";
@@ -41,8 +41,8 @@ test("Aktive Board-Summe, Unterkarte, Klon, manuelle Stärke, fehlende Stärke u
  assert.equal(after.sums.reserve.persons,0);assert.equal(after.sums.reserve.units,1);
  assert.equal(after.sums.deployed.persons,12);assert.equal(after.recorded,before.recorded);
 });
-test("S1 darf bereitstellen, nicht taktisch zuweisen oder aus dem Einsatz abziehen",async()=>{
- const cards=[{id:"R",card_kind:"area",title:"Reserve",column_id:"neu"},{id:"B",card_kind:"area",title:"Bereitstellungsraum",column_id:"neu"},{id:"I",card_kind:"incident",title:"Einsatz",column_id:"in-bearbeitung"}];
+test("S1 darf Abschnitte und freie Bereiche zuordnen, nicht Einsatzstellen",async()=>{
+ const cards=[{id:"R",card_kind:"area",title:"Reserve",column_id:"neu"},{id:"B",card_kind:"area",title:"Bereitstellungsraum",column_id:"neu"},{id:"S",card_kind:"section",title:"Abschnitt",column_id:"neu"},{id:"F",card_kind:"area",title:"Sammelplatz",column_id:"neu"},{id:"I",card_kind:"incident",title:"Einsatz",column_id:"in-bearbeitung"}];
  const units=[{unit_id:"U",incident_id:null},{unit_id:"V",incident_id:"I"}];
  let calls=0;
  const tx={incidents:{get:async({id})=>cards.find(c=>c.id===id),list:async()=>cards,item:async({id})=>cards.find(c=>c.id===id)},
@@ -55,8 +55,10 @@ test("S1 darf bereitstellen, nicht taktisch zuweisen oder aus dem Einsatz abzieh
  assert.equal(calls,0);
  await commands.assign({...args,id:"R",payload:{vehicleId:"U"}});
  await commands.assign({...args,id:"B",payload:{vehicleId:"U",expectedSources:{U:"R"}}});
- await commands.unassign({...args,id:"B",payload:{vehicleId:"U"}});
- assert.equal(calls,3);
+ await commands.assign({...args,id:"S",payload:{vehicleId:"U",expectedSources:{U:"B"}}});
+ await commands.assign({...args,id:"F",payload:{vehicleId:"U",expectedSources:{U:"S"}}});
+ await commands.unassign({...args,id:"F",payload:{vehicleId:"U"}});
+ assert.equal(calls,5);
  await assert.rejects(commands.edit({...args,id:"I",payload:{title:"Nicht erlaubt"}}),{status:403});
 });
 
@@ -80,7 +82,7 @@ test("Personalrecht kann einer weiteren Rolle explizit gewährt und entzogen wer
 });
 
 test("Personal-DnD prüft Ziele und Quellen unabhängig vom Rollenkürzel",()=>{
- const cards={R:{cardKind:"area",content:"Reserve West"},B:{cardKind:"area",content:"Bereitstellungsraum A"},I:{cardKind:"incident",content:"Einsatz"}};
+ const cards={R:{cardKind:"area",content:"Reserve West"},B:{cardKind:"area",content:"Bereitstellungsraum A"},S:{cardKind:"section",content:"Abschnitt"},F:{cardKind:"area",content:"Sammelplatz"},I:{cardKind:"incident",content:"Einsatz"}};
  const getCard=id=>cards[id];
  const check=(activeId,overId)=>personnelDropAllowed({activeId,overId,getCard});
  assert.equal(check("veh:U","card:R"),true);
@@ -88,6 +90,9 @@ test("Personal-DnD prüft Ziele und Quellen unabhängig vom Rollenkürzel",()=>{
  assert.equal(check("ass:R:U","card:B"),true);
  assert.equal(check("ass:I:U","card:B"),false);
  assert.equal(check("veh:U","card:I"),false);
+ assert.equal(check("veh:U","card:S"),true);
+ assert.equal(check("ass:S:U:panel","card:F"),true);
+ assert.equal(check("brigade:FF","card:F"),true);
  assert.equal(check("card:I","card:R"),false);
  assert.equal(check("veh:U","col:neu"),false);
 });
@@ -124,4 +129,10 @@ test("Einsatzdauer berücksichtigt eine vor dem Siebentagesfenster begonnene Spe
  const resumed={recorded_at:"2026-12-13T11:00:00Z",snapshot:{available:true}};
  assert.deepEqual(deploymentDuration([{...row,availability_events:[blocked,resumed]}],now).get("U"),{deployedSince:"2026-12-13T11:00:00.000Z",deployedSinceTruncated:false});
  assert.deepEqual(deploymentDuration([{...row,availability_events:[{...blocked,snapshot:{available:false,unavailable_until:"2026-12-13T10:00:00Z"}}]}],now).get("U"),{deployedSince:"2026-12-13T10:00:00.000Z",deployedSinceTruncated:false});
+});
+
+test("Zuordnungstypen bleiben unabhängig von Reserve-Klassifizierung",()=>{
+ assert.equal(personnelAssignmentTarget({cardKind:"section"}),true);
+ assert.equal(personnelAssignmentTarget({card_kind:"area",title:"Sammelplatz"}),true);
+ for(const c of [{cardKind:"incident"},{cardKind:"area",archived:true},{card_kind:"section",column_id:"erledigt"}])assert.equal(personnelAssignmentTarget(c),false);
 });
