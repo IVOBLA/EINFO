@@ -339,7 +339,6 @@ Bedienelemente:
 | Fetcher bei Inaktivität stoppen | Stoppt den Fetcher automatisch, wenn längere Zeit niemand im System arbeitet. Ausgeschaltet läuft der Fetcher dauerhaft. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: 60 Minuten beim Einschalten |
 | Inaktivität bis Fetcher-Stopp | Zeit ohne Benutzeraktivität, nach der der Fetcher angehalten wird. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–10080 Minuten; Abhängig von: „Fetcher bei Inaktivität automatisch stoppen“ eingeschaltet |
 
-
 ### Fahrzeugstammdaten
 
 **Zweck:** Vorlagen aller Fahrzeuge mit ID, Bezeichnung, Feuerwehr und Mannschaftsstärke.
@@ -1800,7 +1799,7 @@ Bedienelemente:
 
 ## Darstellung
 
-Abschnitte: Farben & Wasserzeichen.
+Abschnitte: Farben & Wasserzeichen, Arbeitsansichten.
 
 ### UI Theme (Farben & Wasserzeichen)
 
@@ -1840,7 +1839,7 @@ Bedienelemente:
 
 ### Stabsstellenspezifische Arbeitsansichten
 
-**Zweck:** Konfiguriert die Anordnung vorhandener Module je vorhandener Stabsrolle.
+**Zweck:** Konfiguriert unter Darstellung → Arbeitsansichten die Anordnung vorhandener Module je vorhandener Stabsrolle.
 
 **Funktionsweise:** Die Konfiguration wird in der Config-Datenbank gespeichert. Vorhandene nicht-passive Stabsrollen können Module aus dem Katalog auswählen.
 
@@ -1868,7 +1867,6 @@ Bedienelemente:
 | Modul nach oben verschieben | Ändert die Reihenfolge der sichtbaren Arbeitsmodule. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Das Modul steht bereits an erster Stelle oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Modul ausblenden | Entfernt nur das Modul aus der Arbeitsansicht, keine Daten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Hauptmodul oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 | Modul hinzufügen | Zeigt das vorhandene Modul wieder an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
-
 
 ## Sicherung & Wartung
 

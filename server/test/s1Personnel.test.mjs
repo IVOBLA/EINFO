@@ -116,3 +116,12 @@ test("Einsatzdauer: durchgehende Zuweisung, Unterbrechung, Reserve, Abschluss un
  assert.equal(longestDeployment([{deployedSince:"2026-12-13T08:00:00Z"},{deployedSince:"2026-12-13T10:00:00Z"}]),"2026-12-13T08:00:00Z");
  assert.equal(formatDeployment("2026-12-12T08:45:00Z",Date.parse(now)),"1 T 03:15");
 });
+
+test("Einsatzdauer berücksichtigt eine vor dem Siebentagesfenster begonnene Sperre",()=>{
+ const now="2026-12-13T12:00:00Z";
+ const row={unit_id:"U",incident_id:"A",assigned_at:"2026-12-01T00:00:00Z",released_at:null,card_kind:"incident",column_id:"in-bearbeitung"};
+ const blocked={recorded_at:"2026-12-05T10:00:00Z",snapshot:{available:false}};
+ const resumed={recorded_at:"2026-12-13T11:00:00Z",snapshot:{available:true}};
+ assert.deepEqual(deploymentDuration([{...row,availability_events:[blocked,resumed]}],now).get("U"),{deployedSince:"2026-12-13T11:00:00.000Z",deployedSinceTruncated:false});
+ assert.deepEqual(deploymentDuration([{...row,availability_events:[{...blocked,snapshot:{available:false,unavailable_until:"2026-12-13T10:00:00Z"}}]}],now).get("U"),{deployedSince:"2026-12-13T10:00:00.000Z",deployedSinceTruncated:false});
+});

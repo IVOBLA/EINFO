@@ -77,9 +77,9 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(details.getByText(incident,{exact:true})).toHaveCount(0);
     await forces.getByRole("button",{name:"+ Einheit",exact:true}).click();
     const form=s1.page.locator("form",{hasText:"Einheit anlegen"});
-    await form.getByRole("textbox").nth(0).fill(brigade);
-    await form.getByRole("textbox").nth(1).fill(unit);
-    await form.getByRole("spinbutton").fill("4");
+    await form.getByLabel("Feuerwehr",{exact:true}).fill(brigade);
+    await form.getByLabel("Fahrzeug (optional)",{exact:true}).fill(unit);
+    await form.getByLabel("Mannschaft",{exact:true}).fill("4");
     await form.getByRole("button",{name:"Anlegen",exact:true}).click();
     await forces.getByRole("searchbox",{name:"Kräfte suchen"}).fill(unit);
     const row=forces.getByRole("row").filter({hasText:unit});
@@ -264,6 +264,8 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
     await lt.page.getByRole("button",{name:"Einsatz beenden",exact:true}).click();
     expect((await ended).ok()).toBe(true);
     await expect(s1.page.getByText("Stab inaktiv",{exact:true})).toBeVisible({timeout:20_000});
+    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
     admin.page.once("dialog",dialog=>dialog.accept());
     await admin.page.getByRole("button",{name:"Demomodus aktivieren",exact:true}).click();
     await expect(s1.page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});

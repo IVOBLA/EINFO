@@ -205,6 +205,16 @@ export function createOperationalResourceState({scenarios,transaction}){
           SELECT entity_id,recorded_at,action,snapshot FROM public.operational_audit CROSS JOIN boundary b
           WHERE scenario_id=$1 AND entity_type='unit' AND action IN ('transfer','availability','group-availability')
             AND recorded_at>=b.db_now-interval '7 days'
+          UNION ALL
+          SELECT prior.entity_id,prior.recorded_at,prior.action,prior.snapshot
+          FROM (SELECT DISTINCT unit_id FROM history) h CROSS JOIN boundary b
+          JOIN LATERAL (
+            SELECT entity_id,recorded_at,action,snapshot FROM public.operational_audit
+            WHERE scenario_id=$1 AND entity_type='unit' AND entity_id=h.unit_id
+              AND action IN ('availability','group-availability')
+              AND recorded_at<b.db_now-interval '7 days'
+            ORDER BY recorded_at DESC,id DESC LIMIT 1
+          ) prior ON true
         )
         SELECT db_now,COALESCE((SELECT jsonb_agg(to_jsonb(h)) FROM history h),'[]'::jsonb) AS history,
           COALESCE((SELECT jsonb_agg(to_jsonb(e)) FROM events e),'[]'::jsonb) AS events FROM boundary`,[scenarioId])).rows[0];

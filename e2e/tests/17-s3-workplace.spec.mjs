@@ -76,12 +76,12 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
     await expect(cardForm).toBeHidden();
     await board.getByRole("button",{name:"+ Einheit",exact:true}).click();
     const form=s3.page.locator("form",{hasText:"Einheit anlegen"});
-    await form.getByRole("textbox").nth(0).fill(brigade);
-    await form.getByRole("textbox").nth(1).fill(unit);
-    await form.getByRole("spinbutton").fill("4");
+    await form.getByLabel("Ort",{exact:true}).fill(brigade);
+    await form.getByLabel("Name",{exact:true}).fill(unit);
+    await form.getByLabel("Mannschaft",{exact:true}).fill("4");
     await form.getByRole("button",{name:"Anlegen",exact:true}).click();
     await expect(form).toBeHidden();
-    const card=board.locator("li").filter({has:board.getByText(area,{exact:true})});
+    const card=board.locator("li").filter({has:s3.page.getByText(area,{exact:true})});
     await drag(s3.page,board.getByRole("button",{name:"Gesamte Feuerwehr "+brigade+" zuordnen"}),card.getByText(area,{exact:true}));
     await expect.poll(async()=>{
       const snapshot=await (await s3.api.get("/api/board")).json();

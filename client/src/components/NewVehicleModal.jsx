@@ -1,6 +1,7 @@
-import React, { useState } from "react";
+import React, { useState, useId } from "react";
 
 export default function NewVehicleModal({ onClose, onCreate, brigades=[], personnel=false }) {
+  const fieldId = useId();
   const [ort, setOrt] = useState("");
   const [label, setLabel] = useState("");
   const [mannschaft, setM] = useState(0);
@@ -34,24 +35,24 @@ export default function NewVehicleModal({ onClose, onCreate, brigades=[], person
 
         {personnel&&<datalist id="existing-brigades">{brigades.map(b=><option key={b} value={b}/>)}</datalist>}
         <div className="space-y-1">
-          <label className="text-sm">{personnel?"Feuerwehr":"Ort"}</label>
-          <input className="border rounded px-2 py-1 w-full" list={personnel?"existing-brigades":undefined} value={ort} onChange={e=>setOrt(e.target.value)} />
+          <label htmlFor={fieldId+"-ort"} className="text-sm">{personnel?"Feuerwehr":"Ort"}</label>
+          <input id={fieldId+"-ort"} className="border rounded px-2 py-1 w-full" list={personnel?"existing-brigades":undefined} value={ort} onChange={e=>setOrt(e.target.value)} />
         </div>
         {personnel?<>        <div className="space-y-1">
-          <label className="text-sm">Mannschaft</label>
-          <input type="number" min="0" className="border rounded px-2 py-1 w-24" value={mannschaft} onChange={e=>setM(e.target.value)} />
+          <label htmlFor={fieldId+"-personnel"} className="text-sm">Mannschaft</label>
+          <input id={fieldId+"-personnel"} type="number" min="0" className="border rounded px-2 py-1 w-24" value={mannschaft} onChange={e=>setM(e.target.value)} />
         </div>
         <div className="space-y-1">
-          <label className="text-sm">{personnel?"Fahrzeug (optional)":"Name"}</label>
-          <input className="border rounded px-2 py-1 w-full" value={label} onChange={e=>setLabel(e.target.value)} />
+          <label htmlFor={fieldId+"-label"} className="text-sm">{personnel?"Fahrzeug (optional)":"Name"}</label>
+          <input id={fieldId+"-label"} className="border rounded px-2 py-1 w-full" value={label} onChange={e=>setLabel(e.target.value)} />
         </div>
 </>:<>        <div className="space-y-1">
-          <label className="text-sm">{personnel?"Fahrzeug (optional)":"Name"}</label>
-          <input className="border rounded px-2 py-1 w-full" value={label} onChange={e=>setLabel(e.target.value)} />
+          <label htmlFor={fieldId+"-label"} className="text-sm">{personnel?"Fahrzeug (optional)":"Name"}</label>
+          <input id={fieldId+"-label"} className="border rounded px-2 py-1 w-full" value={label} onChange={e=>setLabel(e.target.value)} />
         </div>
         <div className="space-y-1">
-          <label className="text-sm">Mannschaft</label>
-          <input type="number" min="0" className="border rounded px-2 py-1 w-24" value={mannschaft} onChange={e=>setM(e.target.value)} />
+          <label htmlFor={fieldId+"-personnel"} className="text-sm">Mannschaft</label>
+          <input id={fieldId+"-personnel"} type="number" min="0" className="border rounded px-2 py-1 w-24" value={mannschaft} onChange={e=>setM(e.target.value)} />
         </div>
 </>}
         <div className="flex justify-end gap-2 pt-2">
