@@ -169,7 +169,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     // task column. A handful of normal GUI tasks is not a load test.
     const originalHeight=(await tasks.boundingBox()).height;
     await tasks.getByRole("button",{name:"S1-Aufgaben verkleinern"}).click();
-    await expect.poll(async()=> (await tasks.boundingBox()).height).toBeLessThan(originalHeight);
+    await expect.poll(async()=> (await tasks.boundingBox()).height).toBe(Math.max(300,originalHeight-100));
     await tasks.getByRole("button",{name:"Ausblenden"}).click();
     await expect(tasks).toBeHidden();
     await s1.page.getByRole("button",{name:"S1-Aufgaben einblenden"}).click();
@@ -206,7 +206,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     }finally{await s1.page.mouse.up();}
     await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===scrollTitle)?.status).toBe("In Bearbeitung");
     await tasks.getByRole("button",{name:"S1-Aufgaben vergrößern"}).click();
-    await expect.poll(async()=> (await tasks.boundingBox()).height).toBe(originalHeight);
+    await expect.poll(async()=> (await tasks.boundingBox()).height).toBe(Math.min(1200,Math.max(300,originalHeight-100)+100));
     // Equivalent CSS viewports for desktop browser zoom 125 % and 150 %.
     await s1.page.setViewportSize({width:1536,height:864});
     await expect(forces).toBeVisible();
