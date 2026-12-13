@@ -1,8 +1,6 @@
 // One authoritative role policy for all server-side authorization checks.
 import {randomUUID} from "node:crypto";
-import {roleApps} from "../utils/roleApps.mjs";
-import {canonicalRoleId} from "../utils/protocolTaskRules.mjs";
-const STAFF_ROLE_IDS=new Set(["ADMIN","LTSTB","LTSTBSTV","S1","S2","S3","S4","S5","S6","EL","MS"]);
+import {roleApps,passiveDisplayBlockReason} from "../utils/roleApps.mjs";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 import {cachedRequestData,invalidateRequestData} from "../utils/requestDataCache.mjs";
 const cacheKey="config.roles";
@@ -37,7 +35,7 @@ export function createConfigRoles({read=withConfigDbClient,transaction=configTra
       // Ohne Inaktivitäts-Abmeldung nur für reine Anzeige-Rollen: kein Admin, kein Schreibrecht.
       // Stabsrollen haben implizite Rechte (Bestätigen, Stab starten, Abschluss) und
       // bestimmen die Anwesenheit – sie dürfen keine Anzeige-Rolle sein.
-      if(passiveDisplay&&(STAFF_ROLE_IDS.has(canonicalRoleId(id))||Object.values(apps).some(level=>level==="edit")))
+      if(passiveDisplay&&passiveDisplayBlockReason({id,apps}))
         throw fail("Anzeige-Rolle "+id.trim()+" darf keine Stabsrolle sein und keine Schreibrechte haben",400);
       return {id:id.trim(),label,apps,passiveDisplay};
     });

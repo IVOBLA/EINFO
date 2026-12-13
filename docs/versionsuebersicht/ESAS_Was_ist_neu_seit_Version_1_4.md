@@ -422,3 +422,8 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 * **Geändert:** S1 kann mit den bestehenden Zuordnungsaktionen freie Kräfte in ausdrücklich benannte vorhandene Reserve-/Bereitstellungsbereiche überführen. Taktische Einsatzzuweisungen bleiben unverändert berechtigt; die Personallage folgt SKKM S. 41, 12–13 und 43.
 * **Behoben:** Fehlende Mannschaftsstärken werden im Arbeitsplatz nicht als bestätigte Null ausgegeben; Kartensummen folgen den bisherigen Board-Regeln.
 * **Geändert:** SKKM-Abgrenzung in bestehenden KI-Rollenbeschreibungen für S1: Unterbringung planen, Unterkünfte durch S4 bereitstellen (S. 41, 44). Keine neue Personalverwaltung.
+
+
+## Rollenverwaltung (13.12.2026)
+
+* **Behoben:** Unzulässige Kombinationen von Anzeige-Rolle und Stabsrolle oder Schreibrechten werden bereits im Adminpanel verhindert. Bei einer aktiven Anzeige-Rolle ist edit gesperrt. Speicherfehler zeigen die konkrete Ursache; ungespeicherte Eingaben bleiben erhalten.

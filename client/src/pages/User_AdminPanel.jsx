@@ -40,6 +40,7 @@ import LagekarteStartAdminPanel from "../components/LagekarteStartAdminPanel.jsx
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, setAdminSections, useAdminSaveState } from "../components/admin/AdminSave.jsx";
 import { AdminHelpLayer, AdminPanelHelp } from "../components/admin/AdminHelp.jsx";
+import { passiveDisplayBlockReason } from "../../../server/utils/roleApps.mjs";
 
 // Bereiche des Adminpanels (linke Navigationsleiste) mit ihren Abschnitten (Unterpunkte).
 // Reihenfolge der Abschnitte = Reihenfolge im Bereich.
@@ -573,6 +574,7 @@ export default function User_AdminPanel() {
       if (idx < 0) return prev;
       const obj = toRoleObj(list[idx]);
       const nextLevel = APP_LEVELS.includes(level) ? level : "none";
+      if (obj.passiveDisplay && nextLevel === "edit") return prev;
       const apps = { ...(obj.apps || {}) };
       apps[app] = nextLevel;
       list[idx] = { ...obj, apps };
@@ -586,7 +588,9 @@ export default function User_AdminPanel() {
       const list = Array.isArray(prev) ? prev.slice() : [];
       const idx = list.findIndex(x => (typeof x === "string" ? x : (x?.id ?? x?.label)) === roleId);
       if (idx < 0) return prev;
-      list[idx] = { ...toRoleObj(list[idx]), passiveDisplay: !!passiveDisplay };
+      const obj = toRoleObj(list[idx]);
+      if (passiveDisplay && passiveDisplayBlockReason(obj)) return prev;
+      list[idx] = { ...obj, passiveDisplay: !!passiveDisplay };
       return list;
     });
   };
@@ -995,7 +999,10 @@ export default function User_AdminPanel() {
       setRoles(saved.map(toRoleObj));
       setMsg("Rollen gespeichert.");
     } catch (ex) {
-      setErr(ex.message || "Fehler beim Speichern der Rollen");
+      const detail = ex.status >= 400 && ex.status < 500 && typeof ex.data?.detail === "string" ? ex.data.detail : "";
+      const message = detail || (ex.data?.error === "roles_write_failed" ? "Rollen & Rechte konnten nicht gespeichert werden." : ex.message || "Fehler beim Speichern der Rollen");
+      setErr(message);
+      throw new Error(message);
     }
   }
 
@@ -1840,7 +1847,7 @@ export default function User_AdminPanel() {
                 </div>
               </AdminSection>
               <AdminSection helpId="rights" id={sectionDomId("rights")} description="Legt pro Rolle fest, welche Anwendungen und Bereiche zugeteilte Benutzer sehen oder bearbeiten dürfen." title="Rechte pro Rolle">
-                <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten. „Anzeige“ kennzeichnet eine reine Anzeige-Rolle für Lagebildschirme: keine Abmeldung nach Inaktivität, nur Leserechte, keine Stabsrolle.</p>
+                <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten. „Anzeige“ kennzeichnet eine reine Anzeige-Rolle für Lagebildschirme: keine Abmeldung nach Inaktivität, nur Leserechte, keine Stabsrolle. Zum Aktivieren eine eigene Rolle anlegen und alle Schreibrechte auf view oder none stellen. Bei aktiver Anzeige ist edit gesperrt.</p>
                 <div className="mt-3 overflow-x-auto">
                   <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
                     <thead>
@@ -1854,6 +1861,7 @@ export default function User_AdminPanel() {
                       {roleIds.map((rid) => {
                         const role = (roles || []).find(x => (typeof x === "string" ? x : (x?.id ?? x?.label)) === rid);
                         const obj = toRoleObj(role);
+                        const passiveBlocked = passiveDisplayBlockReason(obj);
                         return (
                           <tr key={rid} className="bg-white shadow-sm rounded">
                             <td className="px-2 py-1 font-medium">{rid}</td>
@@ -1868,7 +1876,7 @@ export default function User_AdminPanel() {
                                     className="border rounded px-2 py-1"
                                     disabled={locked || loading || (app === "personal" && rid.toUpperCase() !== "S1")}
                                   >
-                                    {APP_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+                                    {APP_LEVELS.map(l => <option key={l} value={l} disabled={l === "edit" && obj.passiveDisplay}>{l}</option>)}
                                   </select>
                                 </td>
                               );
@@ -1877,7 +1885,8 @@ export default function User_AdminPanel() {
                               <input data-help="rights.passive" type="checkbox" aria-label={"Anzeige-Bildschirm " + rid}
                                 checked={obj.passiveDisplay === true}
                                 onChange={(e) => updateRolePassive(rid, e.target.checked)}
-                                disabled={locked || loading} />
+                                disabled={locked || loading || (!obj.passiveDisplay && !!passiveBlocked)}
+                                title={passiveBlocked || "Reine Anzeige-Rolle ohne automatische Abmeldung bei Inaktivität"} />
                             </td>
                           </tr>
                         );
