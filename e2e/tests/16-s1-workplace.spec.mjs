@@ -28,7 +28,7 @@ async function configure(admin,enabled){
     expect((await saved).ok()).toBeTruthy();
   }
 }
-async function drag(page,source,target,{cancel=false}={}){
+async function drag(page,source,target,{cancel=false,taskDrop=false}={}){
   await source.scrollIntoViewIfNeeded();
   await target.scrollIntoViewIfNeeded();
   const a=await source.boundingBox(),b=await target.boundingBox();
@@ -37,6 +37,7 @@ async function drag(page,source,target,{cancel=false}={}){
   await page.mouse.down();
   await page.mouse.move(a.x+a.width/2+12,a.y+a.height/2,{steps:4});
   await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:20});
+  if(taskDrop)await expect(target).toHaveClass(/ring-blue-300/);
   if(cancel)await page.keyboard.press("Escape");
   await page.mouse.up();
 }
@@ -44,14 +45,14 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
   test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
   test.setTimeout(180_000);
   const admin=await login(browser,"ADMIN"),s1=await login(browser,"S1"),s2=await login(browser,"S2"),viewer=await login(browser,"VIEWER");
-  const area=uniq("Reserve AP1"),secondArea=uniq("Bereitstellungsraum AP1"),brigade=uniq("FF AP1"),unit=uniq("TLF AP1"),task=uniq("Ablösebedarf AP1");
+  const area=uniq("Reserve AP1"),secondArea=uniq("Bereitstellungsraum AP1"),section=uniq("Abschnitt AP1"),brigade=uniq("FF AP1"),unit=uniq("TLF AP1"),task=uniq("Ablösebedarf AP1");
   try{
     await configure(admin,true);
     await s2.page.goto("/");
-    for(const title of [area,secondArea]){
+    for(const [title,kind] of [[area,"area"],[secondArea,"area"],[section,"section"]]){
       await s2.page.getByTitle("Einsatz anlegen").click();
       const cardForm=s2.page.locator("form",{hasText:"Einsatzkachel anlegen"});
-      await cardForm.getByLabel("Kachelart").selectOption("area");
+      await cardForm.getByLabel("Kachelart").selectOption(kind);
       await cardForm.getByLabel("Bezeichnung").fill(title);
       const created=s2.page.waitForResponse(r=>new URL(r.url()).pathname==="/api/cards"&&r.request().method()==="POST");
       await cardForm.getByRole("button",{name:"Anlegen",exact:true}).click();
@@ -96,6 +97,22 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     expect(Object.values(afterOutside.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles).toEqual(reserve.assignedVehicles);
     await row.getByRole("button",{name:"Einheit entfernen",exact:true}).click();
     await expect(row).toContainText("Frei verfügbar");
+    // A tactical assignment from the independently opened total view must
+    // reduce the visible reserve immediately, and cannot grant S1 a tactical right.
+    await drag(s1.page,row.getByText(unit,{exact:true}),forces.getByRole("button",{name:area,exact:true}));
+    await expect(row).toContainText("Reserve");
+    const s2Reserve=s2.page.locator("li").filter({has:s2.page.getByText(area,{exact:true})});
+    const deployed=s2.page.locator("li").filter({has:s2.page.getByText(section,{exact:true})});
+    const source=s2Reserve.getByText(unit,{exact:true});
+    await expect(s2Reserve).toContainText(brigade);
+    if(!await source.isVisible())await s2Reserve.getByTitle("Einheiten auf-/zuklappen",{exact:true}).click();
+    await drag(s2.page,source,deployed.getByText(section,{exact:true}));
+    await expect(row).toContainText("Im Einsatz");
+    await expect(row.getByRole("button",{name:"Einheit entfernen",exact:true})).toHaveCount(0);
+    await expect.poll(async()=>{
+      const current=await (await s1.api.get("/api/board")).json();
+      return Object.values(current.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles.length;
+    }).toBe(0);
     await tasks.getByRole("button",{name:"+ Neu",exact:true}).click();
     const taskForm=s1.page.locator("form").filter({has:s1.page.getByRole("button",{name:"Anlegen",exact:true})});
     await taskForm.locator("label",{hasText:"Titel"}).locator("input").fill(task);
@@ -103,9 +120,9 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const taskCard=tasks.locator(".sortable-card").filter({hasText:task});
     await expect(taskCard).toBeVisible();
     const target=tasks.locator('section[id="In Bearbeitung"]');
-    await drag(s1.page,taskCard,target,{cancel:true});
+    await drag(s1.page,taskCard,target,{cancel:true,taskDrop:true});
     await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===task)?.status).toBe("Neu");
-    await drag(s1.page,taskCard,target);
+    await drag(s1.page,taskCard,target,{taskDrop:true});
     await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===task)?.status).toBe("In Bearbeitung");
     await forces.getByRole("button",{name:"Maximieren"}).click();
     await expect(tasks).toBeHidden();

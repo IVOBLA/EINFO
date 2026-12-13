@@ -1136,7 +1136,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
             </AufgDroppableColumn>
           </div>
         </div>
-        <DragOverlay>
+        <DragOverlay dropAnimation={embeddedRole?null:undefined} style={embeddedRole?{pointerEvents:"none"}:undefined}>
           {draggingItem ? (
             <div className="drag-overlay rounded-2xl bg-white p-4 w-[300px]">
               <div className="text-[10px] text-slate-400 leading-4 font-medium mb-1">
