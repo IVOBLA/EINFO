@@ -46,7 +46,7 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
   const admin=await login(browser,"ADMIN"),s3=await login(browser,"S3"),viewer=await login(browser,"VIEWER");
   try{
     await admin.page.goto("/user-admin");
-    await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+    await admin.page.getByRole("button",{name:"Darstellung"}).click();
     await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
     const group=admin.page.getByRole("group",{name:"S3 – Einsatz"});
     const enabled=group.getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});

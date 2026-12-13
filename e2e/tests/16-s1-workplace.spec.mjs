@@ -17,7 +17,7 @@ async function login(browser,key,viewport={width:1920,height:1080}){
 }
 async function configure(admin,enabled){
   await admin.page.goto("/user-admin");
-  await admin.page.getByRole("button",{name:"Einsatzdaten & Import"}).click();
+  await admin.page.getByRole("button",{name:"Darstellung"}).click();
   await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
   const checkbox=admin.page.getByRole("group",{name:"S1 – Personal",exact:true}).getByRole("checkbox",{name:"Arbeitsansicht aktivieren"});
   await expect(checkbox).toBeEnabled();

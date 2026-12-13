@@ -3,7 +3,7 @@
 Version 2.1, Stand 12/2026. AP3 – in Prüfung.
 
 ## Arbeitsansicht
-Im Adminpanel kann die Arbeitsansicht S3 aktiviert und aus vorhandenen Modulen zusammengestellt werden. Bei der Startadresse öffnet sie sich automatisch, sofern die Rolle berechtigt ist. Über **E** im rechten Menü gelangen Sie zum bisherigen Einsatzboard.
+Im Adminpanel unter Darstellung → Arbeitsansichten kann die Arbeitsansicht S3 aktiviert und aus vorhandenen Modulen zusammengestellt werden. Bei der Startadresse öffnet sie sich automatisch, sofern die Rolle berechtigt ist. Über **E** im rechten Menü gelangen Sie zum bisherigen Einsatzboard.
 
 Über das rechte Menü wechseln Sie zwischen Arbeitsplatz und Gesamtansicht. Die Kräfteeinteilung zeigt die bisherigen Summen einschließlich Reserve und Bereitstellung. Das Einsatzboard verwendet die bisherigen Karten, Dialoge, Filter und Zuordnungen. Aufgaben und Meldungen werden nach Rolle angezeigt. Über **ETB öffnen** wird das vorhandene Einsatztagebuch aufgerufen, sofern das Protokolle-Recht vorliegt. Die Lagekarte wird im vorhandenen eigenen Fenster geöffnet.
 
