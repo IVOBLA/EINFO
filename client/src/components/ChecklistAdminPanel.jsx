@@ -81,21 +81,37 @@ export default function ChecklistAdminPanel(){
     {error&&<p role="alert" className="text-red-700">{error} <button type="button" data-help="checklists.reload" onClick={()=>{if(!dirty||window.confirm("Ungespeicherte Änderungen verwerfen?"))request(role).then(apply).catch(e=>setError(e.message));}}>Neu laden</button></p>}
     {value&&<div className="space-y-2">
       {!known&&<p className="text-amber-800">Katastrophenkategorie nicht mehr im Katalog – diese Einträge werden nicht ausgelöst.</p>}
-      {fields.map(({item,i})=><div key={item.id??"new-"+i} className="border rounded p-2 grid gap-2">
-        <label>Katastrophenkategorie zuordnen <select data-help="checklists.categoryAssign" className="border rounded p-1" value={item.incident_type} onChange={e=>edit(i,"incident_type",e.target.value)}>
-          {types.filter(t=>t===START||disasterCategories.includes(t)||t===item.incident_type).map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Katastrophenkategorie)":t+(disasterCategories.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
-        </select></label>
-        <label>Titel <input data-help="checklists.title" className="border rounded p-1 w-full" maxLength={200} value={item.title} onChange={e=>edit(i,"title",e.target.value)}/></label>
-        <label>Beschreibung <textarea data-help="checklists.description" className="border rounded p-1 w-full" maxLength={4000} value={item.description} onChange={e=>edit(i,"description",e.target.value)}/></label>
-        <div className="flex flex-wrap gap-3 items-end">
-          <label>Typ <input data-help="checklists.taskType" className="border rounded p-1" value={item.task_type} maxLength={200} onChange={e=>edit(i,"task_type",e.target.value)}/></label>
-          <label>Frist (Minuten) <input data-help="checklists.due" type="number" min={1} max={10080} className="border rounded p-1 w-24" value={item.due_minutes??""} onChange={e=>edit(i,"due_minutes",e.target.value===""?null:Number(e.target.value))}/></label>
-          <label>Wiederholung alle … Minuten <input data-help="checklists.repeat" type="number" min={15} max={1440} className="border rounded p-1 w-24" value={item.repeat_minutes??""} onChange={e=>edit(i,"repeat_minutes",e.target.value===""?null:Number(e.target.value))}/></label>
-          <label>Reihenfolge <input data-help="checklists.order" className="border rounded p-1 w-20" type="number" min={0} value={item.sort_order} onChange={e=>edit(i,"sort_order",Number(e.target.value))}/></label>
-          <label><input data-help="checklists.active" type="checkbox" checked={item.active} onChange={e=>edit(i,"active",e.target.checked)}/> Aktiv</label>
-          <button data-help="checklists.remove" type="button" className="rounded border px-2 py-1 text-red-700" onClick={()=>setValue(prev=>({...prev,items:prev.items.filter((_,index)=>index!==i)}))}>Entfernen</button>
-        </div>
-      </div>)}
+      <div className="overflow-x-auto border rounded">
+        <table aria-label="Checklisteneinträge" className="w-full min-w-[1100px] table-fixed text-sm">
+          <colgroup>
+            <col className="w-[165px]"/><col className="w-[180px]"/><col/>
+            <col className="w-[100px]"/><col className="w-[85px]"/><col className="w-[110px]"/>
+            <col className="w-[90px]"/><col className="w-[50px]"/><col className="w-[100px]"/>
+          </colgroup>
+          <thead className="bg-gray-100 text-left">
+            <tr>
+              {["Katastrophenkategorie","Titel","Beschreibung","Typ","Frist (Min.)","Wiederh. (Min.)","Reihenfolge","Aktiv","Aktion"].map(label=>
+                <th key={label} scope="col" className="px-1.5 py-2 font-semibold whitespace-nowrap">{label}</th>)}
+            </tr>
+          </thead>
+          <tbody>
+            {fields.map(({item,i})=><tr key={item.id??"new-"+i} className="border-t even:bg-gray-50">
+              <td className="p-1"><select aria-label="Katastrophenkategorie zuordnen" data-help="checklists.categoryAssign" className="border rounded p-1 w-full h-8" value={item.incident_type} onChange={e=>edit(i,"incident_type",e.target.value)}>
+                {types.filter(t=>t===START||disasterCategories.includes(t)||t===item.incident_type).map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Katastrophenkategorie)":t+(disasterCategories.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
+              </select></td>
+              <td className="p-1"><input aria-label="Titel" data-help="checklists.title" className="border rounded p-1 w-full h-8" maxLength={200} value={item.title} onChange={e=>edit(i,"title",e.target.value)}/></td>
+              <td className="p-1"><textarea aria-label="Beschreibung" data-help="checklists.description" rows={1} className="block border rounded p-1 w-full h-8 resize-none overflow-y-auto" maxLength={4000} value={item.description} onChange={e=>edit(i,"description",e.target.value)}/></td>
+              <td className="p-1"><input aria-label="Typ" data-help="checklists.taskType" className="border rounded p-1 w-full h-8" value={item.task_type} maxLength={200} onChange={e=>edit(i,"task_type",e.target.value)}/></td>
+              <td className="p-1"><input aria-label="Frist (Minuten)" data-help="checklists.due" type="number" min={1} max={10080} className="border rounded p-1 w-full h-8" value={item.due_minutes??""} onChange={e=>edit(i,"due_minutes",e.target.value===""?null:Number(e.target.value))}/></td>
+              <td className="p-1"><input aria-label="Wiederholung alle … Minuten" data-help="checklists.repeat" type="number" min={15} max={1440} className="border rounded p-1 w-full h-8" value={item.repeat_minutes??""} onChange={e=>edit(i,"repeat_minutes",e.target.value===""?null:Number(e.target.value))}/></td>
+              <td className="p-1"><input aria-label="Reihenfolge" data-help="checklists.order" type="number" min={0} className="border rounded p-1 w-full h-8" value={item.sort_order} onChange={e=>edit(i,"sort_order",Number(e.target.value))}/></td>
+              <td className="p-1 text-center"><input aria-label="Aktiv" data-help="checklists.active" type="checkbox" checked={item.active} onChange={e=>edit(i,"active",e.target.checked)}/></td>
+              <td className="p-1"><button data-help="checklists.remove" type="button" className="rounded border px-2 py-1 text-red-700 w-full h-8" onClick={()=>setValue(prev=>({...prev,items:prev.items.filter((_,index)=>index!==i)}))}>Entfernen</button></td>
+            </tr>)}
+            {fields.length===0&&<tr><td colSpan={9} className="px-2 py-3 text-gray-500">Keine Einträge für diese Auswahl.</td></tr>}
+          </tbody>
+        </table>
+      </div>
       <button data-help="checklists.add" type="button" className="rounded border px-2 py-1" disabled={!known||value.items.length>=2000} onClick={add}>Eintrag hinzufügen</button>
       <div className="mt-3 border rounded p-3 space-y-2">
         <h4 className="font-semibold">Import und Export – {role}</h4>

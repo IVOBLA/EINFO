@@ -109,6 +109,18 @@ test("Katastrophenkategorie und rollenbezogene Checklisten: Pflege, Gong, Ausgab
     await expect(admin.page.getByText("Checkliste importiert.",{exact:true})).toBeVisible();
     await type.selectOption("Hochwasser");
     await expect(admin.page.locator('[data-help="checklists.title"]')).toHaveCount(2);
+    const checklistTable=admin.page.getByRole("table",{name:"Checklisteneinträge"});
+    await expect(checklistTable.getByRole("columnheader")).toHaveCount(9);
+    const checklistRows=checklistTable.locator("tbody tr");
+    await expect(checklistRows).toHaveCount(2);
+    for(const row of await checklistRows.all()){
+      await expect(row.getByRole("cell")).toHaveCount(9);
+      await expect(row.locator("input,select,textarea,button")).toHaveCount(9);
+      const box=await row.boundingBox();
+      expect(box.height).toBeLessThanOrEqual(48);
+    }
+    await expect(checklistRows.first().getByRole("textbox",{name:"Titel",exact:true})).toHaveValue(once);
+    await expect(checklistRows.last().getByRole("textbox",{name:"Beschreibung",exact:true})).toHaveValue("Fiktive Lage; Pegel prüfen");
     const s6loaded=responseFor(admin.page,s6url,"GET");
     await role.selectOption("S6");
     expect((await s6loaded).ok()).toBe(true);
