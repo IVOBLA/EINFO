@@ -42,7 +42,7 @@ Rolle** ändern – auch für die Rolle Admin.
 
 Mit der Berechtigung **Bearbeiten** können Sie Einsätze anlegen und verschieben, Fahrzeuge zuweisen, die
 Verfügbarkeit von Einheiten ändern, importieren und die erledigten Einsätze leeren. Mit **Nur Ansicht** sehen Sie
-alle Informationen, können aber nichts ändern. S1 verfügt bei entsprechendem Personalrecht über die unten beschriebenen beschränkten Ressourcenaktionen; allgemeine Einsatzboard-Rechte bleiben davon getrennt.
+alle Informationen, können aber nichts ändern. S1 verfügt bei entsprechendem Personalrecht über die unten beschriebenen beschränkten Ressourcenaktionen; allgemeine Einsatzboard-Rechte bleiben davon getrennt. PDF-Ausgabe, manueller Import und Anlage von Einsatzkacheln werden bei fehlendem Einsatzboard-Bearbeitungsrecht ausgeblendet. In Arbeitsansichten erscheint die Kachelanlage nur bei sichtbarem Einsatzboard. Reset im Demomodus ist ausschließlich für Admin sichtbar. Ohne Recht zur Kartenstärken-Bearbeitung bleibt die Mannschaftszahl als reine Anzeige erhalten.
 
 ### Aufgaben der Rollen am Einsatzboard
 
@@ -58,7 +58,7 @@ alle Informationen, können aber nichts ändern. S1 verfügt bei entsprechendem 
 | Element | Bedeutung |
 |---|---|
 | Zuletzt geladen | Uhrzeit des letzten Imports bzw. Ladens (Maus darauf zeigt die Quelle). |
-| Stab / BAWZ | Umschalter der Ansicht: **Stab** zeigt nur Abschnitte und freie Bereiche, **BAWZ** alle Kacheln. Die Wahl bleibt im Browser gespeichert. Zähler, Suche, PDF, Import und Lagekarte bleiben in beiden Ansichten vollständig. |
+| Stab / BAWZ | Umschalter der Ansicht: **Stab** zeigt nur Abschnitte und freie Bereiche, **BAWZ** alle Kacheln. Die Wahl bleibt im Browser gespeichert. Zähler, Suche und Lagekarte bleiben in beiden Ansichten vollständig; PDF und Import bei entsprechendem Bearbeitungsrecht. |
 | Laufband | Aktuelle Lagemeldungen (aus den Aufgaben der Rolle S2), alle 30 Sekunden aktualisiert. Maus darauf hält es an. |
 | Abschnitt | Zeigt nur die Einsätze eines Abschnitts („Alle anzeigen“ = kein Filter). Ein aktiver Filter ist farbig hinterlegt. |
 | Suche | Durchsucht Titel, Typ, Ort und Notizen aller Einsatzkarten und die freien Einheiten. Nicht passende Karten werden ausgeblendet. |

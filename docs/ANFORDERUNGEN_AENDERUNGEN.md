@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Weitere Schaltflächen nach Berechtigung (PR #1032)
+
+- **Vorgabe:** Auch andere Schaltflächen auf die passenden Rechte prüfen.
+- **Umsetzung:** Einsatzboard (PDF, Import, Anlage, Reset, Kartenstärke), Meldestelle (Anlage, Speichern/Drucken, Erledigt, Einsatzführung), Aufgabenboard (Anlage, Status und Meldung aus Aufgabe), Dateiablage (Hochladen, Neu, Umbenennen, Freigabe, Löschen). Bestehende Rechte, Ausnahmen und reine Lesefunktionen bleiben erhalten.
+
 ## 14.12.2026 – Einsatz-Info: Schaltflächen nach Berechtigung
 
 - **Vorgabe:** Schaltflächen nur anzeigen, wenn der Benutzer das passende Recht besitzt.

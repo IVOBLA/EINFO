@@ -332,6 +332,8 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(forces).toBeVisible();
     await viewer.page.goto("/#/arbeitsplatz/S1");
     await expect(viewer.page.getByRole("region",{name:"Kräfteverwaltung"})).toHaveCount(0);
+    for(const name of ["PDF","Import","Reset"])await expect(viewer.page.locator("header.einsatz-header").getByRole("button",{name,exact:true})).toHaveCount(0);
+    await expect(viewer.page.getByRole("button",{name:"Einsatz anlegen",exact:true})).toHaveCount(0);
     expect((await (await viewer.api.get("/api/workplaces")).json()).workplaces).toEqual([]);
     await configure(admin,false);
     await s1.page.goto("/#/arbeitsplatz/S1");

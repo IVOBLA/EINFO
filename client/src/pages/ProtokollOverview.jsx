@@ -492,7 +492,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
               placeholder="Wetterlage beschreiben…"
             />
           </label>
-          <div className="flex gap-2 pt-1">
+          {canInteract&&<div className="flex gap-2 pt-1">
             <button
               className="px-3 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
               disabled={!canInteract || loadingAction}
@@ -509,8 +509,8 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
             >
               Einsatz beenden
             </button>
-          </div>
-          <div className="flex flex-wrap gap-2 pt-1">
+          </div>}
+          {canInteract&&<div className="flex flex-wrap gap-2 pt-1">
             <button
               className="px-3 py-1.5 text-sm rounded bg-gray-200 hover:bg-gray-300 disabled:opacity-50"
               disabled={!canInteract || bboxSaving}
@@ -527,7 +527,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
             >
               BBox löschen
             </button>
-          </div>
+          </div>}
           {formattedBbox && (
             <div className="text-xs text-gray-600">
               BBox: {formattedBbox.split(",").slice(0, 2).join(",")} → {formattedBbox.split(",").slice(2).join(",")}
