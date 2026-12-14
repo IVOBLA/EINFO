@@ -20,9 +20,9 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 | 14-kontakte | 81.5 s | 2.17 | 4.35 | 4% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
 | Meldestelle-Ausgang-LtStb-mit-computer | 135.4 s | 2.17 | 4.43 | 5% | 0 | 11 | 0.0 s | 1.00–1.02 | OK |
 | Meldestelle-Ausgang-LtStb-ohne-computer | 157.9 s | 2.20 | 4.38 | 5% | 0 | 15 | 0.0 s | 1.00–1.05 | OK |
-| Meldestelle-Eingang-LtStb-mit-computer | 232.1 s | 2.26 | 4.34 | 7% | 0 | 16 | 0.0 s | 1.00–1.05 | OK |
+| Meldestelle-Eingang-LtStb-mit-computer | 234.8 s | 2.29 | 4.37 | 6% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |
 | Meldestelle-Eingang-LtStb-ohne-computer | 218.9 s | 2.36 | 4.37 | 4% | 0 | 15 | 0.0 s | 1.00–1.04 | OK |
-| Stabsstelle-Ausgang-Direkt-Email-computer | 216.2 s | 2.12 | 4.38 | 5% | 0 | 13 | 0.0 s | 1.00–1.07 | OK |
+| Stabsstelle-Ausgang-Direkt-Email-computer | 217.0 s | 2.12 | 4.37 | 6% | 0 | 13 | 0.0 s | 1.00–1.04 | OK |
 | Stabsstelle-Ausgang-LtStb-mit-computer | 177.7 s | 2.41 | 4.33 | 5% | 0 | 13 | 0.0 s | 1.00–1.00 | OK |
 | Stabsstelle-Ausgang-LtStb-ohne-computer | 226.5 s | 2.34 | 4.35 | 4% | 0 | 20 | 0.0 s | 0.90–1.04 | OK |
 | 15-stabsuebung | 174.9 s | 2.26 | 4.31 | 6% | 0 | 12 | 0.0 s | 1.00–1.10 | OK |

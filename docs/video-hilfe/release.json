@@ -85,9 +85,9 @@
   "sha256": "ec7cc2d5edbef1f0141dc29d198ca28dccba603f44dcab4bd159069e09ebd408"
  },
  "Meldestelle-Eingang-LtStb-mit-computer": {
-  "commit": "bb54ad8",
-  "run": "49376890682",
-  "sha256": "00968929605bd88be30a91713d838a959833d8a293c646a5fb9e88941850f24a"
+  "commit": "b567721",
+  "run": "49380332163",
+  "sha256": "70072bbf586e15478c82ae18916fee8f9fe10aa9114ee8e07aeb99bff22197b9"
  },
  "Meldestelle-Eingang-LtStb-ohne-computer": {
   "commit": "bb54ad8",
@@ -95,9 +95,9 @@
   "sha256": "17b399f9f5fef20ca956d0b3412d333664c16a13219100c1cfe7510aa44576fe"
  },
  "Stabsstelle-Ausgang-Direkt-Email-computer": {
-  "commit": "bb54ad8",
-  "run": "49376890682",
-  "sha256": "af9ef497d20c9f9f120f1f22e0f41d17c82a93e45d2eeedd7f0e51711406c4db"
+  "commit": "b567721",
+  "run": "49380332163",
+  "sha256": "2294a61c768ff7ee312fea5bdff2ea9c6f58bc68f2d431cae787eac7b1880e37"
  },
  "Stabsstelle-Ausgang-LtStb-mit-computer": {
   "commit": "bb54ad8",
