@@ -279,6 +279,9 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
     () => onlineRoles.some((roleId) => roleId === "LTSTB" || roleId === "LTSTBSTV"),
     [onlineRoles]
   );
+  // Match the server's pre-existing read-only override for the primary leader
+  // or S3 when the leaders are offline. Foreign boards never gain edit rights.
+  const canReadForeignBoards = !embeddedRole && (PRIMARY_ROLE_SWITCH_IDS.includes(primaryRoleId) || (primaryRoleId === FALLBACK_SWITCH_ROLE_ID && !ltStbOnline));
   const hasMultipleRoles = userRoleIds.length > 1;
   const canSwitchRoles = useMemo(() => {
     if (embeddedRole) return false;
@@ -407,7 +410,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
       if (!alive) return;
       const opts = getAllRoles();
       const filtered = (opts || [])
-        .filter((opt) => userRoleIdSet.has(opt.id)&&(!embeddedRole||opt.id===embeddedRole))
+        .filter((opt) => (userRoleIdSet.has(opt.id)||canReadForeignBoards)&&(!embeddedRole||opt.id===embeddedRole))
         .filter((opt) => {
           const level = String(opt?.apps?.aufgabenboard || "").toLowerCase();
           return level === "edit" || level === "view";
@@ -421,7 +424,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
       setRoleOptions(sorted);
     })();
     return () => { alive = false; };
-  }, [user, userRoleIdSet,embeddedRole]);
+  }, [user, userRoleIdSet,embeddedRole,canReadForeignBoards]);
 
   useEffect(() => {
     if (prevPrimaryRoleRef.current !== primaryRoleId) {
@@ -444,9 +447,10 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
     const exists = roleOptions.some((opt) => opt.id === roleId);
     if (!exists) {
       roleSelectionManualRef.current = false;
-      setRoleId(roleOptions[0].id);
+      const preferred = embeddedRole || primaryRoleId;
+      setRoleId(roleOptions.find(opt => opt.id === preferred)?.id || roleOptions[0].id);
     }
-  }, [roleOptions, roleId]);
+  }, [roleOptions, roleId, primaryRoleId, embeddedRole]);
 
   const handleRoleChange = useCallback((event) => {
     if (!canSwitchRoles) {
@@ -647,6 +651,21 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
       throw e;
     }
   }, [updateItemOnServer, mapTaskItem, allowEdit, activeItem, roleId]);
+
+  const stopRepeat=async item=>{
+    if(item?.boardRole!==roleId||!sameOperationalScope(item,boardContext.current))throw Error("Rollenboard wurde gewechselt.");
+    const res=await fetch(`/api/aufgaben/${encodeURIComponent(item.id)}/stop-repeat${roleQuery(roleId)}`,{
+      method:"POST",credentials:"include",headers:{"Content-Type":"application/json",...roleHeaders(roleId),...operationalHeaders(item)},
+      body:JSON.stringify(withOperationalRevision({},item))
+    });
+    if(!res.ok)throw await responseError(res);
+    const data=attachOperationalScope(await res.json(),res.headers);
+    if(roleId===currentRole.current&&sameOperationalScope(item,boardContext.current)){
+      const updated=mapTaskItem({...data.item,operationalScope:data.operationalScope??item.operationalScope,boardRole:roleId});
+      setItems(prev=>prev.map(x=>x.id===updated.id?updated:x));
+      setActiveItem(prev=>prev?.id===updated.id?updated:prev);
+    }
+  };
 
   // ---- Persist-Helper: Reorder (DnD) & Status (Pfeil)
   async function persistReorder({ id, toStatus, beforeId, context }) {
@@ -1155,6 +1174,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
           onClose={() => setActiveItem(null)}
           onSave={saveItemDetails}
           canEdit={allowEdit}
+          onStopRepeat={allowEdit||hasRole("LTSTB",user)||hasRole("LTSTBSTV",user)?stopRepeat:undefined}
           roleId={roleId}
           incidentOptions={incidentIndex.options}
           incidentLookup={incidentIndex.map}

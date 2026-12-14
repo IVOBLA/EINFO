@@ -1,6 +1,7 @@
 import { attachOperationalScope, operationalHeaders, newLifecycleRequestId } from "../utils/operationalScope.js";
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
+import {hasRole} from "../auth/roleUtils.js";
 import BBoxPickerModal from "../components/BBoxPickerModal.jsx";
 import {
   getLastChangeInfo,
@@ -301,11 +302,15 @@ function SortHeader({ label, sortKey, sort, onSort, className = "", title }) {
 }
 
 // ---- Einsatz-Panel (collapsible) ------------------------------------------
-function EinsatzPanel({ canInteract, onProtocolReload }) {
+function EinsatzPanel({ canInteract, canReissue, onProtocolReload }) {
   const [open, setOpen] = useState(false);
   const [einsatztitel, setEinsatztitel] = useState("");
   const [dienststelle, setDienststelle] = useState("");
   const [ausgangslage, setAusgangslage] = useState("");
+  const [einsatzart,setEinsatzart]=useState("");
+  const [incidentTypes,setIncidentTypes]=useState(null);
+  const [typesError,setTypesError]=useState(false);
+  const [stabActive,setStabActive]=useState(false);
   const [wetter, setWetter] = useState("");
   const [bbox, setBbox] = useState(null);
   const [bboxModalOpen, setBboxModalOpen] = useState(false);
@@ -323,20 +328,33 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
       scenarioContext.current=cfg;startRequest.current=null;
       setEinsatztitel(cfg.einsatztitel ?? "");
       setDienststelle(cfg.dienststelle ?? cfg.stab ?? "");
-      setAusgangslage(cfg.ausgangslage || cfg.artDesEreignisses || "");
+      setAusgangslage(cfg.ausgangslage ?? "");
+      setEinsatzart(cfg.artDesEreignisses==="Unbekannt"?"":cfg.artDesEreignisses??"");
       setWetter(cfg.wetter ?? "");
       setBbox(cfg.bbox ?? null);
+      const status=await fetch("/api/operational/status",{credentials:"include"});
+      if(status.ok)setStabActive(!!(await status.json()).active);
     } catch { /* ignore */ }
   }, []);
 
   useEffect(() => { loadScenario(); }, [loadScenario]);
+  useEffect(()=>{
+    let live=true;
+    fetch("/api/types",{credentials:"include"}).then(async r=>{
+      if(!r.ok)throw Error("Einsatzarten nicht verfügbar");
+      const items=await r.json();if(!Array.isArray(items))throw Error("Einsatzarten nicht verfügbar");
+      if(live)setIncidentTypes(items);
+    }).catch(()=>{if(live)setTypesError(true);});
+    return ()=>{live=false;};
+  },[]);
 
   const doHochfahren = useCallback(async () => {
     setLoadingAction(true);
     setMessage(null);
     try {
       if(!scenarioContext.current)throw new Error("Arbeitsbereich noch nicht geladen.");
-      const payload={einsatztitel,ausgangslage,wetter,dienststelle};
+      if(!incidentTypes||incidentTypes.length&&!incidentTypes.includes(einsatzart))throw Error("Bitte Einsatzart auswählen.");
+      const payload={einsatztitel,einsatzart:incidentTypes.length?einsatzart:null,ausgangslage,wetter,dienststelle};
       const signature=JSON.stringify([scenarioContext.current.operationalScope,payload]);
       if(startRequest.current?.signature!==signature)startRequest.current={signature,id:newLifecycleRequestId()};
       const res = await fetch("/api/protocol/stab/hochfahren", {
@@ -354,14 +372,23 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
       }
       await loadScenario();
       onProtocolReload?.();
-      setMessage({ type: "ok", text: data.message || "Stab hochgefahren" });
+      setMessage({ type: data.checklistWarning?"err":"ok", text: data.checklistWarning || data.message || "Stab hochgefahren" });
     } catch (err) {
       setMessage({ type: "err", text: err.message });
     } finally {
       setLoadingAction(false);
     }
-  }, [einsatztitel, ausgangslage, wetter, dienststelle, loadScenario, onProtocolReload]);
+  }, [einsatztitel, einsatzart, incidentTypes, ausgangslage, wetter, dienststelle, loadScenario, onProtocolReload]);
 
+  const reissue=async()=>{
+    setLoadingAction(true);setMessage(null);
+    try{
+      const res=await fetch("/api/protocol/stab/checkliste",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",...operationalHeaders(scenarioContext.current)},body:"{}"});
+      const data=await res.json();if(!res.ok)throw Error(data.error||"Checkliste konnte nicht ausgegeben werden");
+      setMessage({type:"ok",text:`Checkliste ausgegeben: ${data.issued} neue Aufgaben.`});onProtocolReload?.();
+    }catch(error){setMessage({type:"err",text:error.message});}
+    finally{setLoadingAction(false);}
+  };
   const doBeenden = useCallback(async () => {
     if (!window.confirm("Einsatz wirklich beenden?")) return;
     setLoadingAction(true);
@@ -471,6 +498,16 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
             <input className="mt-1 w-full border rounded px-2 py-1 text-sm" value={dienststelle} onChange={e => setDienststelle(e.target.value)} disabled={!canInteract} placeholder="Bezeichnung des Stabes" />
           </label>
           <label className="block text-sm font-medium mt-2">
+            Einsatzart:
+            <select aria-label="Einsatzart" className="mt-1 w-full border rounded px-2 py-1 text-sm" required={!!incidentTypes?.length}
+              disabled={!canInteract||!incidentTypes} value={incidentTypes?.includes(einsatzart)?einsatzart:""} onChange={e=>setEinsatzart(e.target.value)}>
+              <option value="">{incidentTypes?.length===0?"Keine Einsatzart":"Bitte wählen"}</option>
+              {incidentTypes?.map(type=><option key={type} value={type}>{type}</option>)}
+            </select>
+          </label>
+          {incidentTypes?.length===0&&<p className="text-sm text-amber-800">Im Adminpanel unter Stammdaten → Einsatzarten anlegen.</p>}
+          {typesError&&<p className="text-sm text-red-700">Einsatzarten konnten nicht geladen werden.</p>}
+          <label className="block text-sm font-medium mt-2">
             Ausgangslage:
             <textarea
               className="mt-1 w-full border rounded px-2 py-1 text-sm min-h-[80px]"
@@ -495,7 +532,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
           {canInteract&&<div className="flex gap-2 pt-1">
             <button
               className="px-3 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-              disabled={!canInteract || loadingAction}
+              disabled={!canInteract || loadingAction || !incidentTypes || (incidentTypes.length>0&&!incidentTypes.includes(einsatzart))}
               title={disabledTitle}
               onClick={doHochfahren}
             >
@@ -510,6 +547,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
               Einsatz beenden
             </button>
           </div>}
+          {canReissue&&stabActive&&<button type="button" className="px-3 py-1.5 rounded border text-sm" disabled={loadingAction} onClick={reissue}>Checkliste erneut ausgeben</button>}
           {canInteract&&<div className="flex flex-wrap gap-2 pt-1">
             <button
               className="px-3 py-1.5 text-sm rounded bg-gray-200 hover:bg-gray-300 disabled:opacity-50"
@@ -856,7 +894,7 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
 return (
   <div className="p-3 md:p-4 h-full flex flex-col w-full protokoll-overview-wrapper">
     {/* Einsatz-Panel */}
-    <EinsatzPanel canInteract={canInteract} onProtocolReload={triggerReload} />
+    <EinsatzPanel canInteract={canInteract} canReissue={hasRole("LTSTB",user)||hasRole("ADMIN",user)} onProtocolReload={triggerReload} />
     {/* Filter-Toolbar: Offen / Alle */}
     <div className="flex items-center gap-2 mb-2">
       <button

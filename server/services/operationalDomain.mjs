@@ -221,6 +221,10 @@ export function createOperationalDomain({transaction,dataDir}){
             groups:()=>invoke(()=>{requireBoard({});return bound.resources.groups({scenarioId:expected.id});})}),
           tasks:Object.freeze({
             ...methods(bound.tasks,["create","ensureFromProtocol","get","exists","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
+            createChecklistBatch:args=>invoke(()=>{
+              if(!Array.isArray(args.tasks)||args.tasks.some(task=>!roles.includes(task.roleId)))throw fail("Rollenboard-Sperre nicht deklariert");
+              return bound.tasks.createChecklistBatch(adapt(args));
+            }),
             ensureFromProtocolBatch:args=>invoke(()=>{
               if(!Array.isArray(args.tasks)||args.tasks.some(task=>!roles.includes(task.roleId)))throw fail("Rollenboard-Sperre nicht deklariert");
               return bound.tasks.ensureFromProtocolBatch(adapt(args));

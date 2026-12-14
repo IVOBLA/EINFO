@@ -374,9 +374,9 @@ Bedienelemente:
 
 ### Einsatzarten
 
-**Zweck:** Auswahlliste der Einsatzarten beim Erfassen und Bearbeiten von Einsatzkarten.
+**Zweck:** Katalog für Einsatzkarten, Stabsbeginn, Szenario-Einsatzart und rollenbezogene Checklisten.
 
-**Funktionsweise:** Die Liste wird in den Einsatzdialogen angeboten; die ETB-Regeln können Einsatzarten mit Wetter-/Pegeldaten verknüpfen.
+**Funktionsweise:** Die Liste wird in den Einsatzdialogen und beim Stabsbeginn angeboten. Eine aktive Checkliste kann einer Katalog-Einsatzart zugeordnet werden; entfernte Katalogwerte bleiben in bestehenden Vorlagen gekennzeichnet und lösen keine Ausgabe mehr aus. Die ETB-Regeln können Einsatzarten mit Wetter-/Pegeldaten verknüpfen.
 
 **Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
@@ -400,6 +400,49 @@ Bedienelemente:
 | Eintrag entfernen | Entfernt den Eintrag aus der Liste. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Bereits verwendete Werte bleiben in bestehenden Einsätzen erhalten, stehen aber nicht mehr zur Auswahl |
 | Eintrag hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Neu laden | Lädt die Stammdaten erneut vom Server (nach Rückfrage, falls ungespeicherte Änderungen vorhanden sind). | – |
+
+### Checklisten
+
+**Zweck:** Pflegt die Aufgaben, die beim Stabsbeginn für ausgewählte Einsatzarten je Stabsrolle ausgegeben werden.
+
+**Funktionsweise:** Jeder aktive Eintrag ist eine eigene Aufgabe mit Typ, Frist und Status. Stabsbeginn gilt unabhängig von der Einsatzart; Wiederholungen entstehen beim Erledigen.
+
+**Voraussetzungen:** Administratorrechte. Einsatzarten müssen vorher im Katalog angelegt sein; keine Einträge für die Meldestelle.
+
+**Einrichtung:** Rolle und Einsatzart wählen, Eintrag hinzufügen, Titel und Frist erfassen und in der Bereichskopfleiste speichern. Leere Wiederholung bedeutet einmalig. CSV/JSON je Rolle exportieren oder importieren: Datei und Modus wählen, Probelauf prüfen, erst dann importieren; Ersetzen ausdrücklich bestätigen.
+
+**Auswirkungen:** Änderungen gelten für die nächste Ausgabe; vorhandene Aufgaben bleiben erhalten. Entfernte Einsatzarten sind gekennzeichnet und lösen keine neuen Aufgaben aus.
+
+**Betriebsabhängigkeiten:** Pflege ist auch ohne Stab möglich. Automatische Ausgabe und Wiederholung erfolgen ausschliesslich während eines aktiven Stabs.
+
+**Empfehlungen:** Kurze eindeutige Titel und realistische Fristen wählen; Wiederholungen nur für regelmässig nötige Kontrollaufgaben verwenden.
+
+**Fehlerbehebung:** Bei einem Konflikt neu laden und Änderungen erneut prüfen. Unbekannte Einsatzarten, doppelte Titel und ungültige Minutenwerte werden abgelehnt.
+
+**Sicherheit:** Keine personenbezogenen Daten oder Zugangsdaten in Vorlagen erfassen. Löschen und Speichern ändern die Konfiguration, nicht bestehende Aufgaben.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Rolle | Wählt das Aufgabenboard der Stabsrolle für diese Checkliste. | – |
+| Einsatzart | Wählt die Katalog-Einsatzart oder Stabsbeginn für jede Einsatzart. | – |
+| Titel | Titel der späteren Aufgabe, je Rolle und Einsatzart eindeutig. | Bereich: 1–200 Zeichen |
+| Beschreibung | Anweisung für die Ausführung der späteren Aufgabe. | Bereich: Maximal 4000 Zeichen |
+| Typ | Aufgabentyp für die Ausgabe auf dem Aufgabenboard. | Standard: Auftrag |
+| Frist | Minuten ab Stabsbeginn bis zur Erledigung; leer bedeutet Standardfrist. | Bereich: 1–10080 Minuten |
+| Wiederholung | Intervall für eine Folgeaufgabe nach Erledigung; leer bedeutet einmalig. | Bereich: 15–1440 Minuten |
+| Reihenfolge | Kleinere Zahlen werden bei der Ausgabe zuerst berücksichtigt. | – |
+| Aktiv | Nur aktive Einträge werden ausgegeben; Inaktivierung beendet die Wiederholungsserie. | – |
+| Eintrag hinzufügen | Fügt einen neuen Eintrag zur gewählten Rolle und Einsatzart hinzu. | – |
+| Entfernen | Entfernt die Vorlage nach Speichern; bereits ausgegebene Aufgaben bleiben. | – |
+| Exportformat | CSV für Excel oder JSON für maschinenlesbare Sicherung wählen. | – |
+| Exportieren | Exportiert alle gespeicherten Einträge der gewählten Rolle. | – |
+| Datei | CSV- oder JSON-Datei der Checkliste wählen. | Bereich: Maximal 1 MB und 2000 Zeilen |
+| Importmodus | Ergänzen aktualisiert übereinstimmende Titel; Ersetzen entfernt fehlende Einträge dieser Rolle. | Standard: Ergänzen; **Achtung:** Ersetzen erfordert Bestätigung |
+| Probelauf | Prüft alle Zeilen und zeigt Änderungen und Fehler, ohne zu speichern. | – |
+| Importieren | Übernimmt den fehlerfreien Probelauf in einer Transaktion für diese Rolle. | Deaktiviert, wenn kein gültiger Probelauf vorliegt oder ungespeicherte Änderungen vorhanden sind |
+| Neu laden | Lädt den gespeicherten Stand erneut; ungespeicherte Änderungen vorher prüfen. | – |
 
 ### Feuerwehr- und Gruppenstandorte
 
@@ -1482,7 +1525,7 @@ Bedienelemente:
 | Fallback Top-N | Anzahl Einsätze, wenn keiner kritisch ist (R5). | Bereich: 0–50 |
 | Min Score | Mindestbewertung für den Stabsfokus (R5). | Bereich: 0–1 |
 | Szenario bearbeiten | Bearbeitet Ereignisart, Gebiet und Wetter des Kontext-Fingerprints. | – |
-| Art des Ereignisses | Ereignisart (Hochwasser, Sturm …) für die Gewichtung. | – |
+| Art des Ereignisses | Katalog-Einsatzart für die KI-Gewichtung; bei einer Änderung im aktiven Einsatz werden fehlende Aufgaben der neuen Einsatzart ergänzt. Bisherige Aufgaben bleiben erhalten. | **Achtung:** Historische Werte ohne Katalogzuordnung nur bewusst ändern |
 | Geografischer Bereich | Einsatzgebiet, z. B. Bezirk Feldkirchen. | – |
 | Wetter | Optionale Wetterlage, z. B. Dauerregen. | – |
 | Gelernte Gewichte zurücksetzen | Verwirft alle aus Rückmeldungen gelernten Gewichte. | **Achtung:** Nicht rückgängig zu machen |

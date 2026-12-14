@@ -9,6 +9,36 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Filmauswahl im Demomodus bei Anmeldung
+
+- **Vorgabe:** Die Filmauswahl bei LtStb und S2 darf nicht durch den automatischen Wechsel zur Arbeitsansicht verschwinden.
+- **Umsetzung:** Die Zwischenroute `#/start` bietet die Filmauswahl noch nicht an. Erst am endgültigen Ziel wird sie einmal je Anmeldung geöffnet und als angeboten markiert. Bestehende Filmdateien und Berechtigungen bleiben unverändert.
+
+## 14.12.2026 – Checklisten importieren und exportieren
+
+- **Vorgabe:** Rollenbezogene CSV-/JSON-Übertragung, Pflicht-Probelauf, Ergänzen oder Ersetzen nur mit Bestätigung.
+- **Umsetzung:** Server validiert alle Zeilen und den Katalog, prüft Versionsstand des Probelaufs und schreibt transaktional mit Audit. Keine Änderung anderer Rollen oder des Einsatzartenkatalogs.
+
+## 14.12.2026 – Wiederkehrende Checklistenaufgaben
+
+- **Vorgabe:** Folgeaufgabe erst beim Erledigen mit Frist im bestehenden Takt; keine Zeitgeber und keine Doppelten.
+- **Umsetzung:** Statuswechsel und Folgeaufgabe in derselben Core-Transaktion, aktuell aktive Vorlage wird gelesen; Ende über Schaltfläche, Stabsende oder Löschen. Wiederaufnahme eines alten Durchgangs startet keine neue Serie.
+
+## 14.12.2026 – Ausgabe der Checklisten
+
+- **Vorgabe:** Jeder aktive Eintrag wird beim Stabsbeginn eine eigene Rollenaufgabe; keine doppelten Aufgaben, auch beim Wiederholen der Ausgabe.
+- **Umsetzung:** Gebündelte Core-Transaktion im neuen aktiven Scope, deterministische Auftrags-ID je Einsatz/Eintrag/Durchgang; Ausgabefehler hindert den Stabsbeginn nicht. LtStb/Admin können erneut ausgeben.
+
+## 14.12.2026 – Rollenbezogene Checklisten
+
+- **Vorgabe:** Checklisten je Einsatzart und Rolle im Adminpanel pflegen, je Eintrag eigene Aufgabe; Fristen, Aktivität und Wiederholungsintervall konfigurierbar.
+- **Umsetzung:** Config v42, transaktionale Speicherung und Audit der Vorlagen; keine Vorlagen vorgegeben. Katalogentfernung lässt bestehende Vorlagen stehen und kennzeichnet sie.
+
+## 14.12.2026 – Einsatzart beim Stabsbeginn
+
+- **Vorgabe:** Einsatzart aus dem bestehenden Katalog wählen; Ausgangslage bleibt Freitext.
+- **Umsetzung:** Einsatzart und Ausgangslage werden getrennt gespeichert. Katalogauswahl auch bei laufender Änderung der Art des Ereignisses; keine Migration alter Einsätze. Unverändert mitgesendete historische Werte und die Anzeige „Unbekannt“ überschreiben die gespeicherte Einsatzart nicht. Die ETB-Startmeldung enthält die Einsatzart.
+
 ## 14.12.2026 – Weitere Schaltflächen nach Berechtigung (PR #1032)
 
 - **Vorgabe:** Auch andere Schaltflächen auf die passenden Rechte prüfen.
@@ -46,9 +76,9 @@ Datenmodell).
 - **Vorgabe:** Alle kompakten Bereichs- und Abschnittskacheln zeigen Fzg., Mannschaft und zugeordnete Farbe; „Nur Ansicht“ entfällt. Such- und Filterleiste direkt über die Tabelle.
 - **Umsetzung:** Bestehende Summenregeln und Rahmenfarbe des Einsatzboards verwenden; Berechtigungen und Drag-and-drop unverändert, Anzeige unabhängig von Suchfiltern.
 
-## 14.12.2026 – S6: Einsatz-Info ausschließlich zur Kontaktpflege
+## 14.12.2026 – S6: Einsatz-Info und Kontaktpflege nach Berechtigung
 
-- In der S6-Arbeitsansicht und für Benutzer mit ausschließlich S6-Kontaktrecht sind nur Verantwortlicher und Kontaktmöglichkeit bearbeitbar; weitere Einsatz-Info-Aktionen entfallen. Mailversand der Einsatzkarte, Bildanforderung und serverseitiger Druck werden auch am API-Endpunkt für S6 ohne weitere taktische Rolle abgelehnt. Die Kontaktübersicht startet mit dem Filter **Handlungsbedarf**. Andere Arbeitsbereiche bleiben unverändert.
+- Für S6 ohne Einsatzboard-Schreibrecht sind nur Verantwortlicher und Kontaktmöglichkeit bearbeitbar; weitere Einsatz-Info-Aktionen entfallen. Mailversand der Einsatzkarte, Bildanforderung und serverseitiger Druck werden am API-Endpunkt für S6 ohne Board-Schreibrecht abgelehnt. S6 mit eigenem Board-Schreibrecht oder einer entsprechend berechtigten weiteren Rolle hat in Arbeits- und Gesamtansicht die regulären Kachelaktionen; die Kontaktübersicht und das Telefonsymbol bleiben auf die Kontaktpflege beschränkt. Die Kontaktübersicht startet mit dem Filter **Handlungsbedarf**. Andere Arbeitsbereiche bleiben unverändert.
 
 ## 13.12.2026 – Pflichtgrund bei Nicht-Verfügbarkeit (PR #1028)
 
@@ -651,3 +681,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - Arbeitsansichten: Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard, PDF/Import/Lagekarte in der Kopfzeile nur in der Gesamtansicht.
 
 - Arbeitsansichten: Nach der Anmeldung direkt zur aktivierten und berechtigten Arbeitsansicht der Stabsstelle wechseln. Bei verzögerter oder vorübergehend fehlgeschlagener Konfigurationsabfrage auf die bestätigte Rollenliste warten; bei mehreren Rollen deren zugewiesene Reihenfolge berücksichtigen. Breite Touch-Bildschirme wie Desktop behandeln.
+
+- 14.12.2026 – Meldungen: Auch Stabsrollen mit Protokoll-Leserecht können gespeicherte Meldungen einzeln drucken; kein neues Schreibrecht (Codex #1032).

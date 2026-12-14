@@ -61,7 +61,7 @@ export function validateAiAction(value){
 }
 // Permission is injected by the authenticated main-server route; this module
 // has no model or network access. The caller supplies verified role/actor/scope.
-export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,geo,now=()=>Date.now()}){
+export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,checklist,geo,now=()=>Date.now()}){
   const assertRole=(actor,role)=>{if(!actor.roles?.includes(role))throw fail("Keine Berechtigung für diese Rolle",403);};
   const guarded=async({scope,actor,role,extraRoles=[]},fn)=>{
     assertRole(actor,role);
@@ -117,7 +117,7 @@ export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,ge
       const record=await read.aiActions.get({scope,id:proposalId,actor});
       return record?.proposal?.role===role?record.proposal.taskRoles??[]:[];
     }):[];
-    return guarded({scope,actor,role,extraRoles},async tx=>{
+    return guarded({scope,actor,role,extraRoles},async (tx,state)=>{
       const record=await tx.aiActions.get({id:proposalId,actor});
       const p=record?.proposal;
       if(!p||p.role!==role)throw fail("Vorschlag nicht gefunden",404);
@@ -136,9 +136,9 @@ export function createAiActionCommands({domain,authorize,getDefaultDueMinutes,ge
       const {id:targetId,...payload}=parameters;
       // Reuse the established transaction-bound commands rather than duplicating
       // their business rules, numbering, revision checks or operational history.
-      const nested={atomic:(_options,callback)=>callback(tx)};
+      const nested={atomic:(_options,callback)=>callback(tx,state)};
       const board=createOperationalBoardCommands({domain:nested});
-      const tasks=createOperationalTaskCommands({domain:nested,getDefaultDueMinutes});
+      const tasks=createOperationalTaskCommands({domain:nested,getDefaultDueMinutes,checklist});
       const args={scope,actor,roleId:role,id:targetId,taskId:targetId,payload,expectedRevision:p.revision};
       let result;
       switch(action){

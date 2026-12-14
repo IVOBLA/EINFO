@@ -164,6 +164,7 @@ export default function FilteringRulesPanel({ locked = false }) {
   const [aiConfigMsg, setAiConfigMsg] = useState("");
   // Szenario-Konfiguration
   const [scenario, setScenario] = useState(null);
+  const [incidentTypes,setIncidentTypes]=useState(null);
   const [editingScenario, setEditingScenario] = useState(false);
   const [editedScenario, setEditedScenario] = useState({});
   const [savingScenario, setSavingScenario] = useState(false);
@@ -191,7 +192,7 @@ export default function FilteringRulesPanel({ locked = false }) {
   useAdminSave("filter-scenario", {
     label: "Szenario-Konfiguration", value: editedScenario, baseKey: scenario, enabled: !!scenario,
     dirty: editingScenario,
-    save: async () => { await putJson("/api/admin/filtering-rules/scenario", editedScenario); setScenario(editedScenario); setEditingScenario(false); setErr(""); await loadStatus(); },
+    save: async () => { const result=await putJson("/api/admin/filtering-rules/scenario", editedScenario); setScenario(editedScenario); setEditingScenario(false); setErr(result.checklistWarning||""); await loadStatus(); },
     reset: () => { setEditedScenario(scenario || {}); setEditingScenario(false); },
   });
 
@@ -201,6 +202,10 @@ export default function FilteringRulesPanel({ locked = false }) {
     loadRules();
     loadAiConfig();
     loadScenario();
+    fetch("/api/types",{credentials:"include"}).then(async r=>{
+      if(!r.ok)throw Error("Einsatzarten nicht verfügbar");
+      const items=await r.json();if(Array.isArray(items))setIncidentTypes(items);
+    }).catch(()=>setIncidentTypes(null));
   }, []);
 
   // NEU: AI-Analyse-Konfiguration laden
@@ -947,19 +952,15 @@ export default function FilteringRulesPanel({ locked = false }) {
             <div>
               <label className="block text-gray-600 mb-1">Art des Ereignisses:</label>
               <select data-help="filter.scenarioType"
+                disabled={!incidentTypes}
                 value={editedScenario.artDesEreignisses || ""}
                 onChange={(e) => setEditedScenario({...editedScenario, artDesEreignisses: e.target.value})}
                 className="w-full p-2 border rounded text-sm"
               >
-                <option value="">-- Bitte wählen --</option>
-                <option value="Hochwasser">Hochwasser</option>
-                <option value="Sturm">Sturm</option>
-                <option value="Schnee">Schnee/Winterdienst</option>
-                <option value="Brand">Brand/Waldbrand</option>
-                <option value="Mure">Mure/Hangrutschung</option>
-                <option value="Verkehrsunfall">Verkehrsunfall (groß)</option>
-                <option value="Technischer Einsatz">Technischer Einsatz</option>
-                <option value="Sonstiges">Sonstiges</option>
+                <option value="" disabled={incidentTypes?.length!==0}>{incidentTypes?.length===0?"Keine Einsatzart":"Bitte wählen"}</option>
+                {editedScenario.artDesEreignisses&&!incidentTypes?.includes(editedScenario.artDesEreignisses)&&
+                  <option value={editedScenario.artDesEreignisses} disabled>{editedScenario.artDesEreignisses} (bisheriger Wert)</option>}
+                {incidentTypes?.map(type=><option key={type} value={type}>{type}</option>)}
               </select>
             </div>
             <div>

@@ -143,6 +143,7 @@ function AufgSortableCard({
         {/* Titel + Action Buttons */}
         <div className="flex items-start justify-between gap-2">
           <h3 className="font-bold text-sm leading-snug text-slate-900 line-clamp-2">
+            {it.meta?.checklist?.repeatMinutes&&!it.meta.checklist.stopped&&<span className="mr-1" title={`wiederkehrend alle ${it.meta.checklist.repeatMinutes} min`}>↻</span>}
             {it.title || "Ohne Titel"}
           </h3>
           <div className="flex items-center gap-1 flex-shrink-0">

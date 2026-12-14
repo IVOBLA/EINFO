@@ -477,7 +477,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
 
  {/* Footer */}
             <div className="flex justify-end gap-2">
-              {!editable && contactEditable && !card.archived && !card.archivedAt && typeof onEditContact === "function" && (
+              {contactEditable && !card.archived && !card.archivedAt && typeof onEditContact === "function" && (
                 <button type="button" className="text-sm text-blue-700" title="Verantwortlicher / Kontakt bearbeiten" aria-label="Verantwortlicher / Kontakt bearbeiten"
                   onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onEditContact(card);}}>☎</button>
               )}

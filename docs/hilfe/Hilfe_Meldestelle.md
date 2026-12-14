@@ -27,7 +27,7 @@ Standardmäßig gelten folgende Rechte (änderbar im Adminpanel unter **Zugang &
 
 **Hinweis:** Solange LtStb oder LtStbStv angemeldet ist, hat S3 nur Leserechte und kann keine neuen Einträge anlegen.
 
-Die Plus-Schaltfläche und **+ Eintrag anlegen** erscheinen nur mit wirksamem Meldungsanlagerecht. Speichern und Drucken werden nur bei der jeweils bestehenden Berechtigung angezeigt; die Sonderregel für Meldungen aus eigenen Aufgaben bleibt erhalten. **Erledigt** bleibt der bearbeitungsberechtigten Meldestelle vorbehalten. Stab hochfahren, Einsatz beenden und Bereichsfestlegung erscheinen nur für die berechtigte Stabsführung.
+Die Plus-Schaltfläche und **+ Eintrag anlegen** erscheinen nur mit wirksamem Meldungsanlagerecht. Speichern wird nur bei wirksamem Schreibrecht angezeigt. Auch Rollen mit Protokoll-Leserecht können gespeicherte Meldungen mit **Drucken (1 Kopie)** ausgeben; die Sonderregeln für die Meldestelle und Meldungen aus eigenen Aufgaben bleiben erhalten. **Erledigt** bleibt der bearbeitungsberechtigten Meldestelle vorbehalten. Stab hochfahren, Einsatz beenden und Bereichsfestlegung erscheinen nur für die berechtigte Stabsführung.
 
 ### Aufgaben der Rollen in der Meldestelle
 
@@ -80,10 +80,12 @@ Wetterlage des laufenden Einsatzes. Ändern dürfen LtStb/LtStbStv (S3, wenn LtS
 
 | Schaltfläche | Funktion |
 |---|---|
-| Stab hochfahren | Beginnt einen neuen Einsatz: Der bisherige Arbeitsbereich wird geprüft archiviert und zurückgesetzt (Initialsetup), Nummernkreise beginnen bei 1, Reste einer früheren Simulation und manuell gesetzte Fahrzeugpositionen werden entfernt. Einsatztitel, **Dienststelle (Geschäftsbuch)**, Ausgangslage und Wetter werden übernommen; der Stabsbeginn wird automatisch ins Einsatztagebuch eingetragen. |
+| Stab hochfahren | Beginnt einen neuen Einsatz: Der bisherige Arbeitsbereich wird geprüft archiviert und zurückgesetzt (Initialsetup), Nummernkreise beginnen bei 1, Reste einer früheren Simulation und manuell gesetzte Fahrzeugpositionen werden entfernt. Einsatztitel, **Dienststelle (Geschäftsbuch)**, **Einsatzart** (Pflichtauswahl aus dem Katalog), Ausgangslage und Wetter werden getrennt übernommen; der Stabsbeginn wird mit Einsatzart automatisch ins Einsatztagebuch eingetragen. Ist der Katalog leer, ist „Keine Einsatzart“ möglich; im Adminpanel unter Stammdaten → Einsatzarten anlegen. |
 | Einsatz beenden | Beendet die Stabsarbeit (mit Sicherheitsabfrage); das Stabsende wird automatisch ins Einsatztagebuch eingetragen. |
 | Bereich auf Karte auswählen | Rechteck des Einsatzgebiets auf einer Karte aufziehen (für die KI-Auswertung). |
 | BBox löschen | Entfernt das gewählte Rechteck. |
+
+Beim Stabsbeginn werden aktive Checklisten der Einsatzart und „Stabsbeginn (jede Einsatzart)“ automatisch auf die Aufgabenboards aller zugeordneten Stabsrollen ausgegeben. Ein Ausgabefehler verhindert den Stabsbeginn nicht. LtStb und Admin können während des aktiven Stabs mit **Checkliste erneut ausgeben** fehlende Aufgaben nachholen; bereits vorhandene oder gelöschte Aufgaben werden nicht erneut angelegt.
 
 **Wichtig:** „Stab hochfahren“ setzt die Einsatzdaten zurück. Nur zu Beginn eines neuen Einsatzes verwenden.
 

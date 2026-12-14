@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {once} from "node:events";
 import express from "express";
+import {openRequestDataCache,cachedRequestData} from "../utils/requestDataCache.mjs";
 process.env.INCIDENT_UPLOAD_INVITE_SECRET="test-secret-not-for-deployment";
 const {createIncidentUploadsRoutes}=await import("../routes/incidentUploadsRoutes.js");
 const id="fa0a3db9-9226-4900-8fb0-2e45ddc3de5e";
@@ -25,7 +26,14 @@ test("incident invite and mobile upload are bound to the original scope and UUID
         }}});
     }
   };
-  const app=express();app.use(express.json());app.use(createIncidentUploadsRoutes({domain,requireAuth:(req,_res,next)=>{req.user={id:1,username:"test",role:req.get("x-test-role")||"S3"};next();}}));
+  let s6Level="view";
+  const app=express();
+  // Isolated HTTP tests use the same request-local role policy as the real routes.
+  app.use((req,res,next)=>openRequestDataCache(close=>{
+    res.once("finish",close);res.once("close",close);
+    cachedRequestData("config.roles",async()=>[{id:"S6",apps:{einsatzboard:s6Level,kachelkontakt:"edit"}}]).then(()=>next(),next);
+  }));
+  app.use(express.json());app.use(createIncidentUploadsRoutes({domain,requireAuth:(req,_res,next)=>{req.user={id:1,username:"test",role:req.get("x-test-role")||"S3"};next();}}));
   const server=app.listen(0,"127.0.0.1");await once(server,"listening");
   const url="http://127.0.0.1:"+server.address().port,base=url+"/api/incidents/"+id,
     headers={"X-EINFO-Operational-Scope":JSON.stringify(scope),"Content-Type":"application/json"};
@@ -35,7 +43,8 @@ test("incident invite and mobile upload are bound to the original scope and UUID
     assert.equal(audits.length,0);
     assert.equal((await post({revision:2})).status,409);
     assert.equal((await post({revision:3},{"Content-Type":"application/json"})).status,428);
-    const invite=await post({revision:3,ttlMinutes:10});
+    s6Level="edit";
+    const invite=await post({revision:3,ttlMinutes:10},{...headers,"x-test-role":"S6"});
     assert.equal(invite.status,200);
     const data=await invite.json();
     assert.equal(data.incidentId,"E-1");assert.equal(audits.length,1);

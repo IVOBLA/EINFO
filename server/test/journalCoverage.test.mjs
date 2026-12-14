@@ -45,6 +45,7 @@ const sqlWriterContracts={
   "server/services/configMailboxStore.mjs":{tables:["system_audit","mailbox_deletion_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/configIdentityStore.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/configModuleStore.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
+  "server/services/checklistRepository.mjs":{tables:["system_audit"],test:"server/test/checklistRepository.test.mjs"},
   "server/services/configCatalogAdmin.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/configCatalogs.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},
   "server/services/uiThemeDb.mjs":{tables:["system_audit"],test:"server/test/databaseArchitectureIntegration.test.mjs"},

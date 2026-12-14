@@ -375,6 +375,10 @@ export function migrationsForRole(role) {
     version:41, description:"Role workplace presentation settings",
     async up(client){await client.query(await readFile(new URL("./migrations/config-041.sql",import.meta.url),"utf8"));},
   });
+  if(role==="config") migrations.push({
+    version:42, description:"Role-specific incident checklists",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-042.sql",import.meta.url),"utf8"));},
+  });
   if(role==="geo") migrations.push({
     version:2, description:"Controlled confirmed local place writes",
     async up(client){await client.query(await readFile(new URL("./migrations/geo-002.sql",import.meta.url),"utf8"));},

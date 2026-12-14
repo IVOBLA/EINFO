@@ -15,6 +15,18 @@ praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
+* **Demomodus (behoben):** Die Filmauswahl bleibt nach der Anmeldung von LtStb und S2 sichtbar; sie erscheint erst nach dem automatischen Wechsel zur endgültigen Arbeitsansicht.
+
+* **Checklisten-Import/-Export:** CSV (Excel) oder JSON pro Rolle; Probelauf mit Zeilenergebnissen und ausdrücklich bestätigtem Ersetzen.
+
+* **Wiederkehrende Aufgaben (↻):** Folgeaufgabe mit neuer Frist beim Erledigen; Wiederholung gezielt beenden.
+
+* **Checklisten-Ausgabe:** Aufgaben automatisch beim Stabsbeginn und bei neuer Einsatzart auf die Rollenboards verteilen; fehlende Aufgaben können ohne Doppelte nachgeholt werden.
+
+* **Checklisten:** Administration der Aufgaben-Vorlagen je Einsatzart und Rolle mit Frist, Reihenfolge, Aktivität und Wiederholungsintervall.
+
+* **Stabsbeginn:** Einsatzart aus dem Katalog auswählen; Ausgangslage getrennt erfassen. Die Einsatzart wird im Einsatztagebuch beim Stabsbeginn geführt und für die KI-Gewichtung verwendet.
+
 * **Einsatzboard:** freie Bereiche als dritte Kachelart, ganze Feuerwehren per Drag & Drop zuordnen, Umschalter
   Stab/BAWZ, Kachelposition auf der Karte verschieben, Summen je Abschnitt
 * **Einsatzboard unabhängig vom Stab:** Board, Lagekarte und Import laufen auch nach „Einsatz beenden“ weiter
@@ -134,6 +146,7 @@ praktischer Auswirkung.
 * *Neu:* Schaltfläche **Ins ETB übernehmen** im Meldungsformular und in der Einsatz-Info übernimmt eine Meldung (über ihre GZ) bzw. eine Einsatzstelle gezielt ins Einsatztagebuch.
 
 ### Druck
+* *Behoben:* Auch Rollen mit Protokoll-Leserecht erhalten bei gespeicherten Meldungen **Drucken (1 Kopie)**, ohne Speichern zu dürfen.
 
 * *Neu:* Die Meldestelle ergänzt einen leeren **Kanal** bis „Erledigt“, auch nach Druck oder Bestätigung durch den
   LtStb; Stabsstellen erfassen den Kanal nicht.
@@ -465,7 +478,7 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 - Berechtigungsabhängige Schaltflächen auch in Einsatzboard, Meldestelle, Aufgabenboard und Dateiablage: nicht erlaubte Aktionen werden ausgeblendet, reine Anzeigen bleiben bestehen.
 - Einsatz-Info: Ausgabe- und Bildanforderungsschaltflächen nur mit Einsatzboard-Bearbeitungsrecht; ETB-Übernahme nur mit ETB-Bearbeitungsrecht.
-- S6: Die Einsatz-Info ist auf Kontaktpflege beschränkt; alle anderen Bearbeitungs- und Ausgabeaktionen entfallen dort. Die Kontaktübersicht startet mit **Handlungsbedarf**.
+- S6: Ohne Board-Schreibrecht ist die Einsatz-Info auf Kontaktpflege beschränkt. Mit erweitertem S6-Recht oder Personalunion mit Board-Schreibrecht stehen in Arbeits- und Gesamtansicht dieselben Kachelaktionen bereit. Telefonsymbol und Kontaktübersicht bleiben auf Kontaktpflege beschränkt. Die Kontaktübersicht startet mit **Handlungsbedarf**.
 - S6: Konfigurierbare Kontaktübersicht nicht archivierter Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung. Im Stabmodus nur Abschnitte und freie Bereiche, im BAWZ-Modus auch Einsatzstellen.
 
 - Aktive Arbeitsansichten öffnen sich am Desktop automatisch direkt nach der Anmeldung. Auch breite Touch-Bildschirme werden unterstützt. Bei vorübergehenden Verbindungsproblemen wird die Auswahl erneut geladen, statt auf eine falsche Ansicht zu wechseln.

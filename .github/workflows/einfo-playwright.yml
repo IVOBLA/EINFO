@@ -8,12 +8,12 @@ permissions:
   contents: read
 jobs:
   functional:
-    name: ${{ matrix.suite == 'regression' && 'functional' || matrix.suite == 'workplace-s1' && 'functional-s1' || matrix.suite == 'workplace-s3' && 'functional-s3' || 'functional-s6' }}
+    name: ${{ matrix.suite == 'regression' && 'functional' || matrix.suite == 'workplace-s1' && 'functional-s1' || matrix.suite == 'workplace-s3' && 'functional-s3' || matrix.suite == 'workplace-s6' && 'functional-s6' || matrix.suite == 'checklists' && 'functional-checklists' || 'functional-exercise-replay' }}
     runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
-        suite: [regression, workplace-s1, workplace-s3, workplace-s6]
+        suite: [regression, workplace-s1, workplace-s3, workplace-s6, checklists, exercise-replay]
     timeout-minutes: 90
     services:
       postgres:
@@ -71,10 +71,16 @@ jobs:
       - name: S6 workplace browser tests (isolated normal server, no load)
         if: matrix.suite == 'workplace-s6'
         run: cd e2e && npx playwright test tests/19-s6-workplace.spec.mjs
+      - name: Checklist browser tests (isolated normal server, no load)
+        if: matrix.suite == 'checklists'
+        run: cd e2e && npx playwright test tests/21-checklisten-einsatzart.spec.mjs
+      - name: Functional exercise replay 03b/03c (isolated normal server, realistic timing)
+        if: matrix.suite == 'exercise-replay'
+        run: cd e2e && npm run test:testlauf
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: ${{ matrix.suite == 'regression' && 'playwright-functional-core' || matrix.suite == 'workplace-s1' && 'playwright-functional-s1' || matrix.suite == 'workplace-s3' && 'playwright-functional-s3' || 'playwright-functional-s6' }}
+          name: ${{ matrix.suite == 'regression' && 'playwright-functional-core' || matrix.suite == 'workplace-s1' && 'playwright-functional-s1' || matrix.suite == 'workplace-s3' && 'playwright-functional-s3' || matrix.suite == 'workplace-s6' && 'playwright-functional-s6' || matrix.suite == 'checklists' && 'playwright-functional-checklists' || 'playwright-functional-exercise-replay' }}
           path: |
             e2e/test-results/
             e2e/ergebnis/

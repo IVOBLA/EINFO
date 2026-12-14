@@ -144,7 +144,7 @@ Ein Klick auf **?** öffnet die Einsatz-Info mit:
 * **Wetter an der Einsatzstelle** (aufklappbar, siehe Kapitel Wetter)
 * **Uploads** – Bilder und Dateien, die zu diesem Einsatz hochgeladen wurden (Klick öffnet die Datei)
 
-Für S6 ist die Einsatz-Info auf die Kontaktpflege beschränkt. Die übrigen Daten bleiben lesbar, aber nicht bearbeitbar; ETB-Übernahme, Mailversand der Einsatzkarte, Bildanforderung, Drucken und Lagekartenaktionen sind dort nicht verfügbar. Das persönliche Postfach und die Meldungs-/Aufgabenbearbeitung bleiben unverändert.
+Für S6 ohne Einsatzboard-Schreibrecht ist die Einsatz-Info auf die Kontaktpflege beschränkt. Mit einem erweiterten S6-Board-Schreibrecht oder einer weiteren Rolle mit Board-Schreibrecht stehen in Arbeits- und Gesamtansicht die gleichen Kachelaktionen zur Verfügung. Das Telefonsymbol und die S6-Kontaktübersicht bleiben immer auf Kontaktpflege beschränkt; dort entfallen ETB-Übernahme, Mailversand der Einsatzkarte, Bildanforderung, Drucken und Lagekartenaktionen. Das persönliche Postfach und die Meldungs-/Aufgabenbearbeitung bleiben unverändert.
 
 Außerhalb der Kontaktansicht erscheinen die Schaltflächen **Mail senden**, **Bearbeiten**, **Bild anfordern** und **Drucken** nur mit Bearbeitungsrecht für das Einsatzboard. **Bearbeiten** setzt zusätzlich eine bearbeitbare Kachel voraus. **Ins ETB übernehmen** erscheint nur mit eigener ETB-Bearbeitungsberechtigung. Die bestehenden Rechte werden dadurch nicht geändert.
 
@@ -398,7 +398,7 @@ entsprechender Hinweis.
 | Zustand | Einsatzboard |
 |---|---|
 | Normalbetrieb | Board, Lagekarte und Import voll nutzbar. |
-| Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
+| Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Die Einsatzart wird aus dem Katalog gewählt, die Ausgangslage bleibt ein eigener Text. Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
 | Beendeter Stab („Einsatz beenden“) | Board, Lagekarte und Import laufen **weiter**. Aufgaben bleiben bearbeitbar. Einsatztagebuch, Geschäftsbuch und Dateiablage sind gesperrt, bis ein Initialsetup oder ein neues „Stab hochfahren“ erfolgt. |
 
 **Board zurücksetzen** (nur Adminpanel) löscht alle Einsatzdaten des Boards endgültig. **🗑 Leeren** in der Spalte

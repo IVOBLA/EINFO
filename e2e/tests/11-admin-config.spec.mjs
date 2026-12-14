@@ -340,7 +340,11 @@ test("Anzeige-Rollen: unzulässige Kombinationen sind gesperrt, zulässige Rolle
     await page.unroute("**/api/user/roles");
     await save.click();
     await expect.poll(async()=> (await (await admin.api.get(url)).json()).roles.find(r=>r.id===name)?.passiveDisplay).toBe(true);
-    await page.reload();
+    // Die API kann bereits gespeichert haben, bevor der Toolbar-Entwurf bereinigt
+    // ist. Erst nach der GUI-Bestätigung neu laden (beforeunload-Schutz).
+    await expect(page.getByRole("toolbar",{name:"Speichern"}).getByText("Gespeichert (1 Abschnitt).",{exact:true})).toBeVisible();
+    await expect(save).toBeDisabled();
+    await page.reload({waitUntil:"domcontentloaded"});
     await page.getByRole("button",{name:"Alle aufklappen"}).click();
     await expect(page.getByRole("checkbox",{name:"Anzeige-Bildschirm "+name,exact:true})).toBeChecked();
     await page.getByRole("checkbox",{name:"Anzeige-Bildschirm "+name,exact:true}).uncheck();
