@@ -14,7 +14,7 @@ function requestId(value){
   if(typeof value!=="string"||!uuid.test(value))throw fail("Auftrags-ID ungültig");
   return value;
 }
-export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtbPolicy,loadIncidentTypes=async()=>[],defaultStab}){
+export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtbPolicy,loadIncidentTypes=async()=>[],checklist,defaultStab}){
   if(typeof loadTemplates!=="function"||typeof loadEtbPolicy!=="function")throw TypeError("Config lifecycle inputs required");
   async function status(){return projectStabStatus(await domain.lifecycle.read());}
   async function settings(){return projectScenarioSettings(await domain.lifecycle.read());}
@@ -27,15 +27,23 @@ export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtb
     if(typeof value!=="string"||!types.includes(value))throw fail("Unbekannte Einsatzart");
     return value;
   }
+  async function issueSafely(scope){
+    if(!checklist)return {};
+    try{return await checklist.issue({scope});}
+    catch{console.warn("[checklist] Ausgabe unvollständig");return {checklistWarning:"Checkliste konnte nicht vollständig ausgegeben werden – erneut ausgeben"};}
+  }
+  async function reissue({scope}){return {ok:true,...await checklist.issue({scope:expected(scope)})};}
   async function updateSettings({scope,patch,actor}){
+    let typeChanged=false;
     if(Object.hasOwn(patch??{},"artDesEreignisses")){
       // Unveränderte historische Freitextwerte dürfen bei anderen Änderungen erhalten bleiben.
       const current=await domain.lifecycle.read();
-      if(patch.artDesEreignisses!==(current.event_type??"Unbekannt"))
-        patch={...patch,artDesEreignisses:await validateEventType(patch.artDesEreignisses)};
+      if(patch.artDesEreignisses!==(current.event_type??"Unbekannt")){
+        patch={...patch,artDesEreignisses:await validateEventType(patch.artDesEreignisses)};typeChanged=true;
+      }
     }
     const state=await domain.lifecycle.updateSettings({scope:expected(scope),patch,actor});
-    return {success:true,message:"Szenario-Konfiguration aktualisiert",config:projectScenarioSettings(state)};
+    return {success:true,message:"Szenario-Konfiguration aktualisiert",config:projectScenarioSettings(state),...(typeChanged&&state.active?await issueSafely(scope):{})};
   }
   async function start({scope,requestKey,payload={},actor}){
     const id=requestId(requestKey),expectedScope=expected(scope,true),scenarioId="scenario_"+id;
@@ -53,7 +61,7 @@ export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtb
       requestId:id,expectedScope,newWorkspace:{id:scenarioId,title,stab},actor,templates,
       start:{generation:id,exercise:payload.exercise??false,eventType:einsatzart,initialSituation,weather:payload.wetter??null}
     });
-    return {ok:true,scenarioId,active:receipt.active,generation:receipt.new_generation,message:`Stab hochgefahren. scenarioId=${scenarioId}`};
+    return {ok:true,scenarioId,active:receipt.active,generation:receipt.new_generation,message:`Stab hochgefahren. scenarioId=${scenarioId}`,...(receipt.active?await issueSafely({id:scenarioId,generation:receipt.new_generation}):{})};
   }
   async function reset({scope,requestKey,actor}){
     const id=requestId(requestKey),expectedScope=expected(scope,true),scenarioId="normal_"+id;
@@ -67,5 +75,5 @@ export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtb
     const state=await domain.lifecycle.end({...verified,actor,etbPolicy});
     return {ok:true,...projectStabStatus(state)};
   }
-  return Object.freeze({status,settings,updateSettings,start,reset,end});
+  return Object.freeze({status,settings,updateSettings,start,reset,end,reissue});
 }

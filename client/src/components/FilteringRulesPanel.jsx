@@ -192,7 +192,7 @@ export default function FilteringRulesPanel({ locked = false }) {
   useAdminSave("filter-scenario", {
     label: "Szenario-Konfiguration", value: editedScenario, baseKey: scenario, enabled: !!scenario,
     dirty: editingScenario,
-    save: async () => { await putJson("/api/admin/filtering-rules/scenario", editedScenario); setScenario(editedScenario); setEditingScenario(false); setErr(""); await loadStatus(); },
+    save: async () => { const result=await putJson("/api/admin/filtering-rules/scenario", editedScenario); setScenario(editedScenario); setEditingScenario(false); setErr(result.checklistWarning||""); await loadStatus(); },
     reset: () => { setEditedScenario(scenario || {}); setEditingScenario(false); },
   });
 

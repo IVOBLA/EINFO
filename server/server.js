@@ -952,6 +952,8 @@ app.use("/api/admin/catalogs",User_requireAuth,createConfigCatalogRoutes({
   },
 }));
 import {createChecklistRoutes} from "./routes/checklistRoutes.mjs";
+import {checklistRepository} from "./services/checklistRepository.mjs";
+import {createOperationalChecklistCommands} from "./services/operationalChecklistCommands.mjs";
 app.use("/api/admin/checklists",User_requireAuth,createChecklistRoutes({requireAdmin:User_requireAdmin}));
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
@@ -1181,6 +1183,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
       canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
       canManageStab:async req=>(await stabRoleCheck(req)).ok,
     },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),loadIncidentTypes:()=>configCatalogs.incidentTypes(),
+    checklist:createOperationalChecklistCommands({domain:operationalDomain,repository:checklistRepository,getDefaultDueMinutes:getDefaultDueOffsetMinutes}),
     loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
   });
   app.put("/api/admin/demo-mode",User_requireAuth,User_requireAdmin,(_req,res,next)=>{

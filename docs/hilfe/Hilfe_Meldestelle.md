@@ -85,6 +85,8 @@ Wetterlage des laufenden Einsatzes. Ändern dürfen LtStb/LtStbStv (S3, wenn LtS
 | Bereich auf Karte auswählen | Rechteck des Einsatzgebiets auf einer Karte aufziehen (für die KI-Auswertung). |
 | BBox löschen | Entfernt das gewählte Rechteck. |
 
+Beim Stabsbeginn werden aktive Checklisten der Einsatzart und „Stabsbeginn (jede Einsatzart)“ automatisch auf die Aufgabenboards aller zugeordneten Stabsrollen ausgegeben. Ein Ausgabefehler verhindert den Stabsbeginn nicht. LtStb und Admin können während des aktiven Stabs mit **Checkliste erneut ausgeben** fehlende Aufgaben nachholen; bereits vorhandene oder gelöschte Aufgaben werden nicht erneut angelegt.
+
 **Wichtig:** „Stab hochfahren“ setzt die Einsatzdaten zurück. Nur zu Beginn eines neuen Einsatzes verwenden.
 
 ### Nach „Einsatz beenden“

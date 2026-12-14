@@ -2,6 +2,10 @@
 
 Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
+## Aufgaben aus Checklisten
+
+Beim Stabsbeginn erscheinen aktive Vorlagen der gewählten Einsatzart und der allgemeinen Checkliste „Stabsbeginn“ als einzelne Aufgaben auf dem jeweiligen Rollenboard, auch wenn die Rolle noch nicht angemeldet ist. Titel, Beschreibung, Typ und Frist stammen aus der Vorlage. Die normale Erledigungs- und Überfällig-Markierung gilt auch dafür. Bei Änderung der Einsatzart kommen fehlende Aufgaben hinzu; bestehende bleiben erhalten.
+
 ## Übersicht
 
 Das Aufgabenboard verwaltet Aufträge und Aufgaben, die einzelnen Rollen im Stab zugewiesen sind. Es ist als

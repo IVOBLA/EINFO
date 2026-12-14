@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Ausgabe der Checklisten
+
+- **Vorgabe:** Jeder aktive Eintrag wird beim Stabsbeginn eine eigene Rollenaufgabe; keine doppelten Aufgaben, auch beim Wiederholen der Ausgabe.
+- **Umsetzung:** Gebündelte Core-Transaktion im neuen aktiven Scope, deterministische Auftrags-ID je Einsatz/Eintrag/Durchgang; Ausgabefehler hindert den Stabsbeginn nicht. LtStb/Admin können erneut ausgeben.
+
 ## 14.12.2026 – Rollenbezogene Checklisten
 
 - **Vorgabe:** Checklisten je Einsatzart und Rolle im Adminpanel pflegen, je Eintrag eigene Aufgabe; Fristen, Aktivität und Wiederholungsintervall konfigurierbar.

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeChecklistItem,checklistRole,START_CHECKLIST} from "../services/checklistRepository.mjs";
+import {normalizeChecklistItem,checklistRole,START_CHECKLIST,createChecklistRepository} from "../services/checklistRepository.mjs";
 const types=["Hochwasser","Sturm"];
 test("checklist validates supported roles, catalog, bounds and default values",()=>{
   assert.equal(checklistRole("S4"),"S4");
@@ -11,4 +11,21 @@ test("checklist validates supported roles, catalog, bounds and default values",(
   for(const raw of [{title:""},{title:"x".repeat(201)},{title:"A",incident_type:"unbekannt"},{title:"A",repeat_minutes:14},{title:"A",repeat_minutes:1441},{title:"A",due_minutes:0},{title:"A",due_minutes:10081}])
     assert.throws(()=>normalizeChecklistItem(raw,types),{status:400});
   assert.equal(normalizeChecklistItem({title:"Alt",incident_type:"Alt"},types,{allowOrphan:true}).incident_type,"Alt");
+});
+
+test("transactional checklist update records role and count in system audit",async()=>{
+  let audit=null,items=[];
+  const client={query:async(sql,params)=>{
+    if(sql.startsWith("SELECT id::text"))return {rows:items};
+    if(sql.startsWith("SELECT name"))return {rows:[{name:"Hochwasser"}]};
+    if(sql.startsWith("INSERT INTO public.checklist_items")){items=[{id:"1",role_id:params[0],incident_type:params[1],title:params[2],description:params[3],task_type:params[4],due_minutes:params[5],repeat_minutes:params[6],sort_order:params[7],active:params[8]}];return {rows:[]};}
+    if(sql.includes("INSERT INTO public.system_audit"))audit={actor:params[0],data:JSON.parse(params[2])};
+    return {rows:[]};
+  }};
+  const repo=createChecklistRepository({read:fn=>fn(client),transaction:fn=>fn(client)});
+  const before=await repo.get("S4");
+  const saved=await repo.update("S4",{revision:before.revision,items:[{title:"Pegel",incident_type:"Hochwasser"}]},"admin");
+  assert.equal(saved.items[0].title,"Pegel");
+  assert.deepEqual(audit,{actor:"admin",data:{role:"S4",count:1}});
+  await assert.rejects(repo.update("S4",{revision:before.revision,items:[]},"admin"),{status:409});
 });

@@ -43,6 +43,7 @@ function checkRevision(row,revision){
 export function createOperationalTaskCommands({domain,getDefaultDueMinutes}){
   async function create({scope,roleId,roleLabel=roleId,payload={},actor}){
     const clientId=text(payload.clientId??payload.idempotencyKey).slice(0,80)||null;
+    if(clientId?.startsWith("checklist:"))throw fail("Reservierte Auftrags-ID");
     const minutes=payload.useDefaultDueAt===true?await getDefaultDueMinutes():null;
     if(minutes!==null&&(!Number.isFinite(minutes)||minutes<0))throw fail("Aufgabenfrist ungültig",503);
     return domain.atomic({scope,roleIds:[roleId]},async tx=>{
