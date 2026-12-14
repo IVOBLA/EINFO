@@ -438,7 +438,7 @@ Bedienelemente:
 
 **Voraussetzungen:** Administratorrechte. Katastrophenkategorien müssen vorher im Katalog angelegt sein; keine Einträge für die Meldestelle.
 
-**Einrichtung:** Rolle und Katastrophenkategorie wählen, Eintrag hinzufügen, Titel und Frist erfassen und in der Bereichskopfleiste speichern. Leere Wiederholung bedeutet einmalig. CSV/JSON je Rolle exportieren oder importieren: Datei und Modus wählen, Probelauf prüfen, erst dann importieren; Ersetzen ausdrücklich bestätigen.
+**Einrichtung:** Rolle und Katastrophenkategorie wählen. Jeder Checklisteneintrag steht in einer Tabellenzeile; alle Felder sind direkt bearbeitbar. Bei schmaler Anzeige horizontal scrollen. Mehrzeilige Beschreibungen bleiben im kompakten Textfeld vollständig bearbeitbar. Eintrag hinzufügen, Titel und Frist erfassen und in der Bereichskopfleiste speichern. Leere Wiederholung bedeutet einmalig. CSV/JSON je Rolle exportieren oder importieren: Datei und Modus wählen, Probelauf prüfen, erst dann importieren; Ersetzen ausdrücklich bestätigen.
 
 **Auswirkungen:** Änderungen gelten für die nächste Ausgabe; vorhandene Aufgaben bleiben erhalten. Entfernte Katastrophenkategorien sind gekennzeichnet und lösen keine neuen Aufgaben aus. Die Zuordnung kann je Eintrag geändert werden; bestehende Aufgaben bleiben erhalten.
 
