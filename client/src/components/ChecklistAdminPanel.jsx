@@ -5,7 +5,7 @@ const ROLES=["S1","S2","S3","S4","S5","S6","LTSTB","LTSTBSTV","EL"];
 async function request(role,method="GET",body){
   const res=await fetch("/api/admin/checklists/"+role,{method,credentials:"include",...(body?{headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
   const data=await res.json().catch(()=>({}));if(!res.ok||!data.ok)throw Error(data.error||"Checklisten nicht verfügbar");
-  return {items:data.items,revision:data.revision,incidentTypes:data.incidentTypes};
+  return {items:data.items,revision:data.revision,disasterCategories:data.disasterCategories};
 }
 async function transfer(role,path,body){
   const res=await fetch("/api/admin/checklists/"+role+"/"+path,{credentials:"include",...(body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{})});
@@ -22,13 +22,20 @@ export default function ChecklistAdminPanel(){
     request(role).then(data=>{if(live)apply(data);}).catch(e=>{if(live)setError(e.message);});
     return ()=>{live=false;};
   },[role]);
+  useEffect(()=>{
+    const refresh=()=>fetch("/api/disaster-categories",{credentials:"include"}).then(r=>r.ok?r.json():Promise.reject(Error("Katastrophenkategorien nicht verfügbar"))).then(items=>{
+      if(Array.isArray(items)){setValue(prev=>prev?{...prev,disasterCategories:items}:prev);setSaved(prev=>prev?{...prev,disasterCategories:items}:prev);setPreview(null);}
+    }).catch(e=>setError(e.message));
+    window.addEventListener("disaster-categories-changed",refresh);
+    return ()=>window.removeEventListener("disaster-categories-changed",refresh);
+  },[]);
   const dirty=JSON.stringify(value)!==JSON.stringify(saved);
   useAdminSave("checklists",{label:"Checklisten",value:value??undefined,baseKey:saved,setValue,enabled:!!value,save:async()=>{
     try{apply(await request(role,"PUT",value));}catch(e){setError(e.message);throw e;}
   }});
   const edit=(index,field,next)=>setValue(prev=>({...prev,items:prev.items.map((row,i)=>i===index?{...row,[field]:next}:row)}));
-  const types=[START,...(value?.incidentTypes??[]),...new Set((value?.items??[]).map(i=>i.incident_type).filter(x=>x!==START&&!value.incidentTypes.includes(x)))];
-  const known=incidentType===START||value?.incidentTypes.includes(incidentType);
+  const types=[START,...(value?.disasterCategories??[]),...new Set((value?.items??[]).map(i=>i.incident_type).filter(x=>x!==START&&!value.disasterCategories.includes(x)))];
+  const known=incidentType===START||value?.disasterCategories.includes(incidentType);
   const fields=(value?.items??[]).map((item,i)=>({item,i})).filter(x=>x.item.incident_type===incidentType).sort((a,b)=>a.item.sort_order-b.item.sort_order||a.i-b.i);
   const doExport=async()=>{
     setTransferBusy(true);setTransferMessage("");
@@ -54,25 +61,28 @@ export default function ChecklistAdminPanel(){
     setTransferBusy(true);setTransferMessage("");
     try{
       const data=await transfer(role,"import",{...await importBody(),token:preview.token,confirmReplace:mode==="replace"});
-      apply({items:data.items,revision:data.revision,incidentTypes:data.incidentTypes});setPreview(null);setTransferMessage("Checkliste importiert.");
+      apply({items:data.items,revision:data.revision,disasterCategories:data.disasterCategories});setPreview(null);setTransferMessage("Checkliste importiert.");
     }catch(e){setTransferMessage(e.message);setPreview(null);}finally{setTransferBusy(false);}
   };
   const add=()=>setValue(prev=>({...prev,items:[...prev.items,{incident_type:incidentType,title:"",description:"",task_type:"Auftrag",due_minutes:null,repeat_minutes:null,sort_order:fields.length?Math.min(2147483647,Math.max(...fields.map(x=>x.item.sort_order))+1):0,active:true}]}));
-  return <AdminSection helpId="checklists" title="Checklisten" description="Aufgaben je Einsatzart und Stabsrolle festlegen. Jede aktive Zeile wird beim Stabsbeginn zu einer eigenen Aufgabe.">
+  return <AdminSection helpId="checklists" title="Checklisten" description="Aufgaben je Katastrophenkategorie und Stabsrolle festlegen. Jede aktive Zeile wird beim Stabsbeginn zu einer eigenen Aufgabe.">
     <fieldset disabled={transferBusy} className="min-w-0">
     <div className="flex flex-wrap gap-3 mb-3">
       <label>Rolle <select data-help="checklists.role" className="border rounded p-1" disabled={transferBusy} value={role} onChange={e=>{
         if(!dirty||window.confirm("Ungespeicherte Änderungen verwerfen?")){setRole(e.target.value);setIncidentType(START);}
       }}>{ROLES.map(r=><option key={r}>{r}</option>)}</select></label>
-      <label>Einsatzart <select data-help="checklists.incidentType" className="border rounded p-1" value={incidentType} onChange={e=>setIncidentType(e.target.value)}>
-        {types.map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Einsatzart)":t+(value?.incidentTypes.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
+      <label>Katastrophenkategorie <select data-help="checklists.incidentType" className="border rounded p-1" value={incidentType} onChange={e=>setIncidentType(e.target.value)}>
+        {types.map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Katastrophenkategorie)":t+(value?.disasterCategories.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
       </select></label>
     </div>
     {!value&&!error&&<p>Lade …</p>}
     {error&&<p role="alert" className="text-red-700">{error} <button type="button" data-help="checklists.reload" onClick={()=>{if(!dirty||window.confirm("Ungespeicherte Änderungen verwerfen?"))request(role).then(apply).catch(e=>setError(e.message));}}>Neu laden</button></p>}
     {value&&<div className="space-y-2">
-      {!known&&<p className="text-amber-800">Einsatzart nicht mehr im Katalog – diese Einträge werden nicht ausgelöst.</p>}
+      {!known&&<p className="text-amber-800">Katastrophenkategorie nicht mehr im Katalog – diese Einträge werden nicht ausgelöst.</p>}
       {fields.map(({item,i})=><div key={item.id??"new-"+i} className="border rounded p-2 grid gap-2">
+        <label>Katastrophenkategorie zuordnen <select data-help="checklists.categoryAssign" className="border rounded p-1" value={item.incident_type} onChange={e=>edit(i,"incident_type",e.target.value)}>
+          {types.filter(t=>t===START||value.disasterCategories.includes(t)||t===item.incident_type).map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Katastrophenkategorie)":t+(value.disasterCategories.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
+        </select></label>
         <label>Titel <input data-help="checklists.title" className="border rounded p-1 w-full" maxLength={200} value={item.title} onChange={e=>edit(i,"title",e.target.value)}/></label>
         <label>Beschreibung <textarea data-help="checklists.description" className="border rounded p-1 w-full" maxLength={4000} value={item.description} onChange={e=>edit(i,"description",e.target.value)}/></label>
         <div className="flex flex-wrap gap-3 items-end">
@@ -101,7 +111,7 @@ export default function ChecklistAdminPanel(){
         {preview&&<div className="max-h-64 overflow-auto">
           <p>Probelauf: {preview.total} Zeilen, {preview.errors} Fehler{preview.removed?", "+preview.removed+" werden entfernt":""}.</p>
           {preview.tooMany&&<p className="text-red-700">Maximal 2000 Einträge je Rolle.</p>}
-          <table className="w-full text-sm"><thead><tr><th>Zeile</th><th>Titel</th><th>Einsatzart</th><th>Ergebnis</th></tr></thead><tbody>
+          <table className="w-full text-sm"><thead><tr><th>Zeile</th><th>Titel</th><th>Katastrophenkategorie</th><th>Ergebnis</th></tr></thead><tbody>
             {preview.rows.map(row=><tr key={row.row}><td>{row.row}</td><td>{row.title}</td><td>{row.incidentType===START?"Stabsbeginn":row.incidentType}</td><td>{row.status}{row.error?" – "+row.error:""}</td></tr>)}
           </tbody></table>
         </div>}

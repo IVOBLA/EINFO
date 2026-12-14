@@ -38,7 +38,7 @@ const grants = {
     ["SELECT, UPDATE", "public.mailbox_policy, public.session_policy"],
     ["SELECT", "public.module_defaults"],
     ["SELECT, INSERT, UPDATE", "public.module_settings, public.encrypted_module_secrets"],
-    ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.checklist_items, public.roles, public.role_app_permissions, public.group_locations, public.scenario_templates"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.disaster_categories, public.checklist_items, public.roles, public.role_app_permissions, public.group_locations, public.scenario_templates"],
   ],
   geo: [
     ["SELECT, INSERT, UPDATE", "einfo_local.web_places"],

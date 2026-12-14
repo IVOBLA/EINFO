@@ -19,8 +19,8 @@ function minutes(v,min,max,label){
 }
 export function normalizeChecklistItem(raw,types,{allowOrphan=false}={}){
   if(!raw||Array.isArray(raw)||typeof raw!=="object")throw fail("Ungültiger Eintrag");
-  const incident_type=str(raw.incident_type??START_CHECKLIST,500,"Einsatzart",{required:true});
-  if(incident_type!==START_CHECKLIST&&!types.includes(incident_type)&&!allowOrphan)throw fail("Einsatzart nicht im Katalog");
+  const incident_type=str(raw.incident_type??START_CHECKLIST,500,"Katastrophenkategorie",{required:true});
+  if(incident_type!==START_CHECKLIST&&!types.includes(incident_type)&&!allowOrphan)throw fail("Katastrophenkategorie nicht im Katalog");
   const sort_order=raw.sort_order??0;
   if(!Number.isSafeInteger(sort_order)||sort_order<0||sort_order>2147483647)throw fail("Reihenfolge ungültig");
   if(raw.active!==undefined&&typeof raw.active!=="boolean")throw fail("Aktiv ungültig");
@@ -29,9 +29,9 @@ export function normalizeChecklistItem(raw,types,{allowOrphan=false}={}){
     due_minutes:minutes(raw.due_minutes,1,10080,"Frist"),repeat_minutes:minutes(raw.repeat_minutes,15,1440,"Wiederholung"),
     sort_order,active:raw.active??true};
 }
-async function types(client){return (await client.query("SELECT name FROM public.incident_types ORDER BY sort_order,name")).rows.map(x=>x.name);}
+async function types(client){return (await client.query("SELECT name FROM public.disaster_categories ORDER BY sort_order,name")).rows.map(x=>x.name);}
 async function roleRows(client,role){return (await client.query("SELECT "+columns+" FROM public.checklist_items WHERE role_id=$1 ORDER BY incident_type,sort_order,id",[role])).rows;}
-function state(items,incidentTypes){return {items,incidentTypes,revision:revision(items)};}
+function state(items,disasterCategories){return {items,disasterCategories,incidentTypes:disasterCategories,revision:revision(items)};}
 const values=i=>[i.incident_type,i.title,i.description,i.task_type,i.due_minutes,i.repeat_minutes,i.sort_order,i.active];
 async function writeRows(client,role,items,current){
   // Delete only explicitly removed rows; retain IDs for every edited row.
@@ -55,7 +55,7 @@ export function planChecklistImport(parsed,current,catalog,mode){
     if(row.error)return {row:row.number,status:"Fehler",error:row.error};
     try{
       const item=normalizeChecklistItem(row.item,catalog),k=key(item);
-      if(seen.has(k))throw fail("Doppelter Titel je Einsatzart in Datei");
+      if(seen.has(k))throw fail("Doppelter Titel je Katastrophenkategorie in Datei");
       seen.add(k);
       const previous=old.get(k);
       const status=!previous?"neu":Object.keys(item).every(f=>item[f]===previous[f])?"unverändert":"ändert";
@@ -73,7 +73,7 @@ export function createChecklistRepository({read=withConfigDbClient,transaction=c
     if(!Array.isArray(input?.items)||input.items.length>2000)throw fail("Maximal 2000 Checklisteneinträge");
     if(!actor)throw fail("Benutzer-ID fehlt",401);
     return transaction(async client=>{
-      await client.query("SELECT pg_advisory_xact_lock(71362,1)");
+      await client.query("SELECT pg_advisory_xact_lock(71362,3)");
       await client.query("SELECT pg_advisory_xact_lock(71365,hashtext($1))",[role]);
       const current=await roleRows(client,role),catalog=await types(client);
       if(input.revision!==revision(current))throw fail("Checkliste wurde bereits geändert. Bitte neu laden.",409);
@@ -82,7 +82,7 @@ export function createChecklistRepository({read=withConfigDbClient,transaction=c
         const id=raw?.id==null?null:String(raw.id),previous=old.get(id);
         if(id&&(!previous||ids.has(id)))throw fail("Ungültige Eintrags-ID");
         const item=normalizeChecklistItem(raw,catalog,{allowOrphan:!!previous&&previous.incident_type===raw.incident_type});
-        if(seen.has(key(item)))throw fail("Doppelter Titel je Einsatzart");
+        if(seen.has(key(item)))throw fail("Doppelter Titel je Katastrophenkategorie");
         seen.add(key(item));if(id)ids.add(id);
         return {...item,id};
       });
@@ -117,7 +117,7 @@ export function createChecklistRepository({read=withConfigDbClient,transaction=c
     const {parsed,mode}=importInput(input);
     if(mode==="replace"&&input.confirmReplace!==true)throw fail("Ersetzen ausdrücklich bestätigen");
     return transaction(async client=>{
-      await client.query("SELECT pg_advisory_xact_lock(71362,1)");
+      await client.query("SELECT pg_advisory_xact_lock(71362,3)");
       await client.query("SELECT pg_advisory_xact_lock(71365,hashtext($1))",[role]);
       const current=await roleRows(client,role),catalog=await types(client);
       const {plan,token}=previewState(role,input,parsed,mode,current,catalog);
@@ -132,13 +132,13 @@ export function createChecklistRepository({read=withConfigDbClient,transaction=c
   }
   async function activeFor(incidentType){
     return read(async client=>(await client.query(`SELECT ${columns} FROM public.checklist_items c
-      WHERE active AND (incident_type=$1 OR (incident_type=$2 AND EXISTS(SELECT 1 FROM public.incident_types t WHERE t.name=c.incident_type)))
+      WHERE active AND (incident_type=$1 OR (incident_type=$2 AND EXISTS(SELECT 1 FROM public.disaster_categories t WHERE t.name=c.incident_type)))
       ORDER BY sort_order,id`,[START_CHECKLIST,incidentType??null])).rows);
   }
   async function activeItem(id,role){
     checklistRole(role);
     return read(async client=>(await client.query(`SELECT ${columns} FROM public.checklist_items c WHERE id=$1 AND role_id=$2 AND active
-      AND (incident_type=$3 OR EXISTS(SELECT 1 FROM public.incident_types t WHERE t.name=c.incident_type))`,[id,role,START_CHECKLIST])).rows[0]??null);
+      AND (incident_type=$3 OR EXISTS(SELECT 1 FROM public.disaster_categories t WHERE t.name=c.incident_type))`,[id,role,START_CHECKLIST])).rows[0]??null);
   }
   return Object.freeze({get,update,activeFor,activeItem,exportRole,preview,importRole});
 }

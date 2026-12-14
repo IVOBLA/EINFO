@@ -6,9 +6,9 @@ import {operationalRead,operationalWrite} from "./operationalHttp.mjs";
 
 export const lifecycleRequestHeader="X-EINFO-Lifecycle-Request";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
-export function createOperationalLifecycleRoutes({domain,requireAuth,requireAdmin,canManageStab,loadTemplates,loadEtbPolicy,loadIncidentTypes,checklist,defaultStab,onCommitted}){
+export function createOperationalLifecycleRoutes({domain,requireAuth,requireAdmin,canManageStab,loadTemplates,loadEtbPolicy,loadDisasterCategories,checklist,defaultStab,onCommitted}){
   const router=protectAsyncHandlers(express.Router());
-  const lifecycle=createOperationalLifecycleCommands({domain,loadTemplates,loadEtbPolicy,loadIncidentTypes,checklist,defaultStab});
+  const lifecycle=createOperationalLifecycleCommands({domain,loadTemplates,loadEtbPolicy,loadDisasterCategories,checklist,defaultStab});
   const manage=async(req,res,next)=>{
     if(!await canManageStab({user:req.user}))throw fail("Nur LtStB/LtStbStv oder S3 (wenn LtStB nicht online) erlaubt.",403);
     next();

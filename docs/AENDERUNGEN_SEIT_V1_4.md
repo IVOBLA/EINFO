@@ -10,6 +10,10 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 14.12.2026 – Katastrophenkategorien
+
+Config v43: eigener Katalog `public.disaster_categories`, Adminpflege, Leseschnittstelle und getrennte Validierung für Stabsbeginn und Checklistenvorlagen. Migration 42→43 erhält alle Einsatzboard-Typen, Vorlagen und historischen Szenarien. CSV-Export mit neuer Kopfzeile, alter Import kompatibel.
+
 ## Ergänzung 14.12.2026 – Checklisten
 
 Config v42 (Core v31, Geo v3): leere Tabelle `public.checklist_items`, Runtime- und Sequenzrechte, Prüfung im Restore-Pfad. Keine neue Datenbank oder Hintergrunddienste. Historische NULL-Einsatzarten bleiben bei unverändert mitgesendetem Anzeigewert „Unbekannt“ unverändert. Die Abnahme verwendet die echte Config-Migration 41→42 und Core-Transaktionen sowie die isolierte GUI-Spec 21 (`functional-checklists`). Die Filmauswahl im Demomodus wird erst am endgültigen Login-Ziel angeboten; Filmdateien bleiben unverändert.

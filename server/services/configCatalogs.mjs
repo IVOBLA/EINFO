@@ -21,6 +21,9 @@ export function createConfigCatalogs({read=withConfigDbClient,transaction=config
   async function incidentTypes(){
     return readCatalog("incidentTypes",client=>loadCatalogItems(client,"incidentTypes"));
   }
+  async function disasterCategories(){
+    return readCatalog("disasterCategories",client=>loadCatalogItems(client,"disasterCategories"));
+  }
   async function rememberIncidentType(value,actorId){
     const name=typeof value==="string"?value.trim():"";
     if(!name)return false;
@@ -47,6 +50,6 @@ export function createConfigCatalogs({read=withConfigDbClient,transaction=config
   async function weatherCategories(){
     return readCatalog("weatherCategories",client=>loadCatalogItems(client,"weatherCategories"));
   }
-  return Object.freeze({unitTemplates,incidentTypes,rememberIncidentType,weatherCategories,groupLocations});
+  return Object.freeze({unitTemplates,incidentTypes,disasterCategories,rememberIncidentType,weatherCategories,groupLocations});
 }
 export const configCatalogs=createConfigCatalogs();

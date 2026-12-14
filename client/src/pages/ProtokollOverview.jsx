@@ -307,8 +307,8 @@ function EinsatzPanel({ canInteract, canReissue, onProtocolReload }) {
   const [einsatztitel, setEinsatztitel] = useState("");
   const [dienststelle, setDienststelle] = useState("");
   const [ausgangslage, setAusgangslage] = useState("");
-  const [einsatzart,setEinsatzart]=useState("");
-  const [incidentTypes,setIncidentTypes]=useState(null);
+  const [katastrophenkategorie,setKatastrophenkategorie]=useState("");
+  const [disasterCategories,setDisasterCategories]=useState(null);
   const [typesError,setTypesError]=useState(false);
   const [stabActive,setStabActive]=useState(false);
   const [wetter, setWetter] = useState("");
@@ -329,7 +329,7 @@ function EinsatzPanel({ canInteract, canReissue, onProtocolReload }) {
       setEinsatztitel(cfg.einsatztitel ?? "");
       setDienststelle(cfg.dienststelle ?? cfg.stab ?? "");
       setAusgangslage(cfg.ausgangslage ?? "");
-      setEinsatzart(cfg.artDesEreignisses==="Unbekannt"?"":cfg.artDesEreignisses??"");
+      setKatastrophenkategorie(cfg.artDesEreignisses==="Unbekannt"?"":cfg.artDesEreignisses??"");
       setWetter(cfg.wetter ?? "");
       setBbox(cfg.bbox ?? null);
       const status=await fetch("/api/operational/status",{credentials:"include"});
@@ -340,10 +340,10 @@ function EinsatzPanel({ canInteract, canReissue, onProtocolReload }) {
   useEffect(() => { loadScenario(); }, [loadScenario]);
   useEffect(()=>{
     let live=true;
-    fetch("/api/types",{credentials:"include"}).then(async r=>{
-      if(!r.ok)throw Error("Einsatzarten nicht verfügbar");
-      const items=await r.json();if(!Array.isArray(items))throw Error("Einsatzarten nicht verfügbar");
-      if(live)setIncidentTypes(items);
+    fetch("/api/disaster-categories",{credentials:"include"}).then(async r=>{
+      if(!r.ok)throw Error("Katastrophenkategorien nicht verfügbar");
+      const items=await r.json();if(!Array.isArray(items))throw Error("Katastrophenkategorien nicht verfügbar");
+      if(live)setDisasterCategories(items);
     }).catch(()=>{if(live)setTypesError(true);});
     return ()=>{live=false;};
   },[]);
@@ -353,8 +353,8 @@ function EinsatzPanel({ canInteract, canReissue, onProtocolReload }) {
     setMessage(null);
     try {
       if(!scenarioContext.current)throw new Error("Arbeitsbereich noch nicht geladen.");
-      if(!incidentTypes||incidentTypes.length&&!incidentTypes.includes(einsatzart))throw Error("Bitte Einsatzart auswählen.");
-      const payload={einsatztitel,einsatzart:incidentTypes.length?einsatzart:null,ausgangslage,wetter,dienststelle};
+      if(!disasterCategories||disasterCategories.length&&!disasterCategories.includes(katastrophenkategorie))throw Error("Bitte Katastrophenkategorie auswählen.");
+      const payload={einsatztitel,katastrophenkategorie:disasterCategories.length?katastrophenkategorie:null,ausgangslage,wetter,dienststelle};
       const signature=JSON.stringify([scenarioContext.current.operationalScope,payload]);
       if(startRequest.current?.signature!==signature)startRequest.current={signature,id:newLifecycleRequestId()};
       const res = await fetch("/api/protocol/stab/hochfahren", {
@@ -378,7 +378,7 @@ function EinsatzPanel({ canInteract, canReissue, onProtocolReload }) {
     } finally {
       setLoadingAction(false);
     }
-  }, [einsatztitel, einsatzart, incidentTypes, ausgangslage, wetter, dienststelle, loadScenario, onProtocolReload]);
+  }, [einsatztitel, katastrophenkategorie, disasterCategories, ausgangslage, wetter, dienststelle, loadScenario, onProtocolReload]);
 
   const reissue=async()=>{
     setLoadingAction(true);setMessage(null);
@@ -498,15 +498,15 @@ function EinsatzPanel({ canInteract, canReissue, onProtocolReload }) {
             <input className="mt-1 w-full border rounded px-2 py-1 text-sm" value={dienststelle} onChange={e => setDienststelle(e.target.value)} disabled={!canInteract} placeholder="Bezeichnung des Stabes" />
           </label>
           <label className="block text-sm font-medium mt-2">
-            Einsatzart:
-            <select aria-label="Einsatzart" className="mt-1 w-full border rounded px-2 py-1 text-sm" required={!!incidentTypes?.length}
-              disabled={!canInteract||!incidentTypes} value={incidentTypes?.includes(einsatzart)?einsatzart:""} onChange={e=>setEinsatzart(e.target.value)}>
-              <option value="">{incidentTypes?.length===0?"Keine Einsatzart":"Bitte wählen"}</option>
-              {incidentTypes?.map(type=><option key={type} value={type}>{type}</option>)}
+            Katastrophenkategorie:
+            <select aria-label="Katastrophenkategorie" className="mt-1 w-full border rounded px-2 py-1 text-sm" required={!!disasterCategories?.length}
+              disabled={!canInteract||!disasterCategories} value={disasterCategories?.includes(katastrophenkategorie)?katastrophenkategorie:""} onChange={e=>setKatastrophenkategorie(e.target.value)}>
+              <option value="">{disasterCategories?.length===0?"Keine Katastrophenkategorie":"Bitte wählen"}</option>
+              {disasterCategories?.map(type=><option key={type} value={type}>{type}</option>)}
             </select>
           </label>
-          {incidentTypes?.length===0&&<p className="text-sm text-amber-800">Im Adminpanel unter Stammdaten → Einsatzarten anlegen.</p>}
-          {typesError&&<p className="text-sm text-red-700">Einsatzarten konnten nicht geladen werden.</p>}
+          {disasterCategories?.length===0&&<p className="text-sm text-amber-800">Im Adminpanel unter Stammdaten → Katastrophenkategorien anlegen.</p>}
+          {typesError&&<p className="text-sm text-red-700">Katastrophenkategorien konnten nicht geladen werden.</p>}
           <label className="block text-sm font-medium mt-2">
             Ausgangslage:
             <textarea
@@ -532,7 +532,7 @@ function EinsatzPanel({ canInteract, canReissue, onProtocolReload }) {
           {canInteract&&<div className="flex gap-2 pt-1">
             <button
               className="px-3 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-              disabled={!canInteract || loadingAction || !incidentTypes || (incidentTypes.length>0&&!incidentTypes.includes(einsatzart))}
+              disabled={!canInteract || loadingAction || !disasterCategories || (disasterCategories.length>0&&!disasterCategories.includes(katastrophenkategorie))}
               title={disabledTitle}
               onClick={doHochfahren}
             >

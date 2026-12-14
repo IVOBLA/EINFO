@@ -65,19 +65,25 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,42);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,43);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,31);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
         assert.ok(before.length>0);
         assert.equal((await owner.query("SELECT to_regclass('public.checklist_items') AS table_name")).rows[0].table_name,null);
-        await applyDatabaseMigrations(owner,{role:"config",installationId,migrations});
+        await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,42)});
         assert.deepEqual((await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows,before);
         assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,42);
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.checklist_items")).rows[0].n,0);
         await assert.rejects(owner.query("INSERT INTO public.checklist_items(incident_type,role_id,title) VALUES('__stabsbeginn__','MS','CI')"),{code:"23514"});
         await assert.rejects(owner.query("INSERT INTO public.checklist_items(incident_type,role_id,title,repeat_minutes) VALUES('__stabsbeginn__','S4','CI',1)"),{code:"23514"});
+        await owner.query("INSERT INTO public.checklist_items(incident_type,role_id,title) VALUES('Türöffnung','S4','Bestand')");
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations});
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,43);
+        assert.equal((await owner.query("SELECT title FROM public.checklist_items WHERE incident_type='Türöffnung'")).rows[0].title,"Bestand");
+        assert.deepEqual((await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows,before);
+        const cats=(await owner.query("SELECT name FROM public.disaster_categories")).rows.map(r=>r.name);
+        assert.ok(cats.includes("Hochwasser"));assert.ok(!cats.includes("Türöffnung"));
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_config");}
     env=await provisionDatabaseArchitecture({admin,connectOwner,host:adminConfig.host,port:adminConfig.port});
@@ -191,8 +197,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual((await configCatalogs.unitTemplates()).at(-1),addedVehicle);
       await configCatalogAdmin.update("unitTemplates",{...newerVehicles,items:baseVehicles.items},42);
       const baseTypes=await configCatalogAdmin.get("incidentTypes");
+      const baseCategories=await configCatalogAdmin.get("disasterCategories");
+      const updatedCats=await configCatalogAdmin.update("disasterCategories",{...baseCategories,items:[...baseCategories.items,"CI Katastrophenlage"]},42);
+      assert.deepEqual((await configCatalogAdmin.get("incidentTypes")).items,baseTypes.items);
+      assert.ok((await configCatalogs.disasterCategories()).includes("CI Katastrophenlage"));
+      await configCatalogAdmin.update("disasterCategories",{...updatedCats,items:baseCategories.items},42);
       const newer=await configCatalogAdmin.update("incidentTypes",{...baseTypes,items:[...baseTypes.items,"CI-Admin-Einsatz"]},42);
       assert.ok((await configCatalogs.incidentTypes()).includes("CI-Admin-Einsatz"));
+      assert.deepEqual(await configCatalogs.disasterCategories(),baseCategories.items);
       await assert.rejects(configCatalogAdmin.update("incidentTypes",baseTypes,42),{status:409});
       await configCatalogAdmin.update("incidentTypes",{...newer,items:baseTypes.items},42);
       const baseLocations=await configCatalogAdmin.get("groupLocations");
@@ -206,7 +218,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await contactRegistry.withConfigDbClient(async c=>{
         const audits=(await c.query("SELECT actor_id,action,metadata FROM public.system_audit WHERE action LIKE 'catalog.%'")).rows;
         assert.equal(audits.length,8);
-        for(const key of ["incidentTypes","groupLocations","weatherCategories","unitTemplates"])
+        for(const key of ["incidentTypes","disasterCategories","groupLocations","weatherCategories","unitTemplates"])
           assert.equal(audits.filter(a=>a.action==="catalog."+key+".update").length,2);
         assert.ok(audits.every(row=>row.actor_id==="42"&&Array.isArray(row.metadata.before)&&Array.isArray(row.metadata.after)));
       });
@@ -1595,7 +1607,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const saveCheck=async(role,items)=>checkRepo.update(role,{revision:(await readCheck(role)).revision,items},checkActor.id);
       const configBefore=Object.fromEntries(await Promise.all(["S4","S6","EL"].map(async role=>[role,await readCheck(role)])));
       assert.ok(Object.values(configBefore).every(v=>v.items.length===0));
-      const once={incident_type:"Brand",title:"CI Versorgung",description:"Fiktiv; Ä\nprüfen",task_type:"Auftrag",due_minutes:25,sort_order:2};
+      const once={incident_type:"Hochwasser",title:"CI Versorgung",description:"Fiktiv; Ä\nprüfen",task_type:"Auftrag",due_minutes:25,sort_order:2};
       const jsonInput=(items,mode="merge")=>({format:"json",mode,text:JSON.stringify({items})});
       const importCheck=async(role,input)=>checkRepo.importRole(role,{...input,token:(await checkRepo.preview(role,input)).token,confirmReplace:true},checkActor.id);
       const generic=await saveCheck("S6",[{incident_type:START_CHECKLIST,title:"CI Kontakt"}]);
@@ -1638,13 +1650,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       });
       // Core issuance/completion uses the actual runtime transaction and the
       // same repository used by the HTTP and confirmed AI commands.
-      const repeat={incident_type:"Brand",title:"CI Serie",due_minutes:60,repeat_minutes:30,sort_order:0};
+      const repeat={incident_type:"Hochwasser",title:"CI Serie",due_minutes:60,repeat_minutes:30,sort_order:0};
       const endRepeat={...repeat,title:"CI nach Stabsende",sort_order:1};
       const deleted={...repeat,title:"CI löschen",sort_order:2};
       const disabled={...repeat,title:"CI deaktivieren",sort_order:3};
       const orphan={...repeat,title:"CI verwaist",sort_order:4};
       const aiRepeat={...repeat,title:"CI KI Serie",sort_order:6};
-      const nextEvent={incident_type:"Verkehrsunfall",title:"CI andere Einsatzart",sort_order:5};
+      const nextEvent={incident_type:"Sturm und Unwetter",title:"CI andere Einsatzart",sort_order:5};
       const templates=await saveCheck("EL",[repeat,endRepeat,deleted,disabled,orphan,nextEvent,aiRepeat,{...repeat,title:"CI inaktiv",active:false}]);
       const templateId=title=>templates.items.find(i=>i.title===title).id;
       await registry.configTransaction(c=>c.query("UPDATE public.checklist_items SET incident_type='CI entfernte Einsatzart' WHERE id=$1",[templateId(orphan.title)]));
@@ -1652,16 +1664,16 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual(await checkRepo.activeFor("CI entfernte Einsatzart"),generic.items);
       const check=createOperationalChecklistCommands({domain:runtimeDomain,repository:checkRepo,getDefaultDueMinutes:async()=>15});
       const checkTasks=createOperationalTaskCommands({domain:runtimeDomain,checklist:check,getDefaultDueMinutes:async()=>15});
-      const lifecycleCheck=createOperationalLifecycleCommands({domain:runtimeDomain,checklist:check,loadTemplates:async()=>[],loadEtbPolicy:async()=>null,loadIncidentTypes:async()=>["Brand","Verkehrsunfall"]});
+      const lifecycleCheck=createOperationalLifecycleCommands({domain:runtimeDomain,checklist:check,loadTemplates:async()=>[],loadEtbPolicy:async()=>null,loadDisasterCategories:async()=>["Hochwasser","Sturm und Unwetter"]});
       const checklistRows=role=>runtimeDomain.snapshot(async(_state,read)=>(await read.taskBoards({roleIds:[role]}))[role].items.filter(i=>i.meta?.checklist));
       await assert.rejects(check.issue({scope:active}),{status:409});
       await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{ausgangslage:"CI Ausgangslage",artDesEreignisses:"Unbekannt"}});
       assert.equal((await runtimeDomain.lifecycle.read()).event_type,null);
       const etbBefore=(await registry.withCoreDbClient(c=>c.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[runtimeScope.id]))).rows[0].n;
-      const issued=await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Brand"}});
+      const issued=await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Hochwasser"}});
       assert.equal(issued.issued,7);
       assert.equal(issued.config.ausgangslage,"CI Ausgangslage");
-      assert.equal(issued.config.artDesEreignisses,"Brand");
+      assert.equal(issued.config.artDesEreignisses,"Hochwasser");
       const started=(await runtimeDomain.lifecycle.read()).started_at;
       const [onceTask]=await checklistRows("S4"),[genericTask]=await checklistRows("S6");
       assert.equal(onceTask.title,once.title);
@@ -1725,7 +1737,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await saveCheck("EL",configEL.items.map(i=>i.id===templateId(disabled.title)?{...i,active:false}:i));
       await change(await rowFor(disabled.title),"Erledigt");
       assert.equal(await rowFor(disabled.title,2),undefined);
-      const switched=await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Verkehrsunfall"}});
+      const switched=await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Sturm und Unwetter"}});
       assert.equal(switched.issued,1);
       assert.ok(await rowFor(nextEvent.title));
       assert.ok(await rowFor(repeat.title));

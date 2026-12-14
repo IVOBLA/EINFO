@@ -4,6 +4,7 @@ import {normalizeChecklistItem,checklistRole,START_CHECKLIST,createChecklistRepo
 const types=["Hochwasser","Sturm"];
 test("checklist validates supported roles, catalog, bounds and default values",()=>{
   assert.equal(checklistRole("S4"),"S4");
+  assert.throws(()=>normalizeChecklistItem({title:"Alt",incident_type:"Türöffnung"},types),{status:400});
   assert.throws(()=>checklistRole("MS"),{status:400});
   const item=normalizeChecklistItem({title:"Pegel prüfen",incident_type:"Hochwasser",repeat_minutes:60},types);
   assert.deepEqual(item,{incident_type:"Hochwasser",title:"Pegel prüfen",description:"",task_type:"Auftrag",due_minutes:null,repeat_minutes:60,sort_order:0,active:true});

@@ -398,7 +398,7 @@ entsprechender Hinweis.
 | Zustand | Einsatzboard |
 |---|---|
 | Normalbetrieb | Board, Lagekarte und Import voll nutzbar. |
-| Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Die Einsatzart wird aus dem Katalog gewählt, die Ausgangslage bleibt ein eigener Text. Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
+| Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Die Katastrophenkategorie wird aus dem eigenen Katalog im Adminpanel gewählt (getrennt von Einsatzarten des Einsatzboards); die Ausgangslage bleibt ein eigener Text. Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
 | Beendeter Stab („Einsatz beenden“) | Board, Lagekarte und Import laufen **weiter**. Aufgaben bleiben bearbeitbar. Einsatztagebuch, Geschäftsbuch und Dateiablage sind gesperrt, bis ein Initialsetup oder ein neues „Stab hochfahren“ erfolgt. |
 
 **Board zurücksetzen** (nur Adminpanel) löscht alle Einsatzdaten des Boards endgültig. **🗑 Leeren** in der Spalte

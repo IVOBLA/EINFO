@@ -80,12 +80,12 @@ Wetterlage des laufenden Einsatzes. Ändern dürfen LtStb/LtStbStv (S3, wenn LtS
 
 | Schaltfläche | Funktion |
 |---|---|
-| Stab hochfahren | Beginnt einen neuen Einsatz: Der bisherige Arbeitsbereich wird geprüft archiviert und zurückgesetzt (Initialsetup), Nummernkreise beginnen bei 1, Reste einer früheren Simulation und manuell gesetzte Fahrzeugpositionen werden entfernt. Einsatztitel, **Dienststelle (Geschäftsbuch)**, **Einsatzart** (Pflichtauswahl aus dem Katalog), Ausgangslage und Wetter werden getrennt übernommen; der Stabsbeginn wird mit Einsatzart automatisch ins Einsatztagebuch eingetragen. Ist der Katalog leer, ist „Keine Einsatzart“ möglich; im Adminpanel unter Stammdaten → Einsatzarten anlegen. |
+| Stab hochfahren | Beginnt einen neuen Einsatz: Der bisherige Arbeitsbereich wird geprüft archiviert und zurückgesetzt (Initialsetup), Nummernkreise beginnen bei 1, Reste einer früheren Simulation und manuell gesetzte Fahrzeugpositionen werden entfernt. Einsatztitel, **Dienststelle (Geschäftsbuch)**, **Katastrophenkategorie** (Pflichtauswahl aus dem Katalog), Ausgangslage und Wetter werden getrennt übernommen; der Stabsbeginn wird mit Katastrophenkategorie automatisch ins Einsatztagebuch eingetragen. Ist der Katalog leer, ist „Keine Katastrophenkategorie“ möglich; im Adminpanel unter Stammdaten → Katastrophenkategorien anlegen. |
 | Einsatz beenden | Beendet die Stabsarbeit (mit Sicherheitsabfrage); das Stabsende wird automatisch ins Einsatztagebuch eingetragen. |
 | Bereich auf Karte auswählen | Rechteck des Einsatzgebiets auf einer Karte aufziehen (für die KI-Auswertung). |
 | BBox löschen | Entfernt das gewählte Rechteck. |
 
-Beim Stabsbeginn werden aktive Checklisten der Einsatzart und „Stabsbeginn (jede Einsatzart)“ automatisch auf die Aufgabenboards aller zugeordneten Stabsrollen ausgegeben. Ein Ausgabefehler verhindert den Stabsbeginn nicht. LtStb und Admin können während des aktiven Stabs mit **Checkliste erneut ausgeben** fehlende Aufgaben nachholen; bereits vorhandene oder gelöschte Aufgaben werden nicht erneut angelegt.
+Beim Stabsbeginn werden aktive Checklisten der Katastrophenkategorie und „Stabsbeginn (jede Katastrophenkategorie)“ automatisch auf die Aufgabenboards aller zugeordneten Stabsrollen ausgegeben. Ein Ausgabefehler verhindert den Stabsbeginn nicht. LtStb und Admin können während des aktiven Stabs mit **Checkliste erneut ausgeben** fehlende Aufgaben nachholen; bereits vorhandene oder gelöschte Aufgaben werden nicht erneut angelegt.
 
 **Wichtig:** „Stab hochfahren“ setzt die Einsatzdaten zurück. Nur zu Beginn eines neuen Einsatzes verwenden.
 

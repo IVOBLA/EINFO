@@ -1183,7 +1183,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
       targetRoleOrSend,requireAufgabenEdit,userRoleFromReq,isPrimaryOnline:User_isAnyRoleOnline,
       canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
       canManageStab:async req=>(await stabRoleCheck(req)).ok,
-    },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),loadIncidentTypes:()=>configCatalogs.incidentTypes(),
+    },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),loadDisasterCategories:()=>configCatalogs.disasterCategories(),
     checklist,
     loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
   });
@@ -1745,6 +1745,14 @@ app.get("/api/types", async (_req,res)=>{
   catch(err) {
     await appendError("incident-type/read", err);
     res.status(err?.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ok:false,error:"incident_types_unavailable"});
+  }
+});
+
+app.get("/api/disaster-categories",User_requireAuth,async (_req,res)=>{
+  try { res.json(await configCatalogs.disasterCategories()); }
+  catch(err) {
+    await appendError("disaster-category/read",err);
+    res.status(err?.code==="EINFO_DATABASE_UNAVAILABLE"?503:500).json({ok:false,error:"disaster_categories_unavailable"});
   }
 });
 

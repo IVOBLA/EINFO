@@ -36,7 +36,7 @@ async function lifecycleEtb(client,{id,generation,kind,at,stab,title,eventType,a
   await client.query(`INSERT INTO public.einfo_etb
     (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender,event_time)
     VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14)`,
-    [kind==="start"?generation:randomUUID(),id,nr,kind==="start"?`Stabsarbeit aufgenommen${eventType?" – Einsatzart: "+eventType:""}`:"Stabsarbeit beendet",
+    [kind==="start"?generation:randomUUID(),id,nr,kind==="start"?`Stabsarbeit aufgenommen${eventType?" – Katastrophenkategorie: "+eventType:""}`:"Stabsarbeit beendet",
       stab,title,...actor,roles,randomUUID(),JSON.stringify(payload),kind,sender,kind==="start"?at:null]);
 }
 async function state(client,lock=" FOR SHARE"){

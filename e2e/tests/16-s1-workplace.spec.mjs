@@ -366,8 +366,8 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
     await lt.page.goto("/#/protokoll");
     await lt.page.getByText("Einsatztitel:",{exact:true}).click();
     await lt.page.getByPlaceholder("Einsatztitel eingeben…").fill(uniq("Stabsprüfung AP1"));
-    const types=await (await lt.api.get("/api/types")).json();
-    if(types.length)await lt.page.getByLabel("Einsatzart",{exact:true}).selectOption(types[0]);
+    const types=await (await lt.api.get("/api/disaster-categories")).json();
+    if(types.length)await lt.page.getByLabel("Katastrophenkategorie",{exact:true}).selectOption(types[0]);
     const started=lt.page.waitForResponse(r=>r.url().endsWith("/api/protocol/stab/hochfahren")&&r.request().method()==="POST",{timeout:90_000});
     await lt.page.getByRole("button",{name:"Stab hochfahren",exact:true}).click();
     expect((await started).ok()).toBe(true);
