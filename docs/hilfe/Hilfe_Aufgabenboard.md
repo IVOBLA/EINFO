@@ -110,6 +110,10 @@ Mit **Anlegen** erscheint die Aufgabe in der Spalte „Neu“.
 * Verknüpfter Einsatz (Name und Status)
 * Frist
 
+### Aufgabenkachel ein- und ausklappen
+
+Mit **Aufgabenkachel einklappen** (Pfeil nach oben) wird eine einzelne Karte auf Titel und Aktionsschaltflächen reduziert. Zeitstempel, Typ, Notiz, Verknüpfungen und Frist sind dann ausgeblendet; die rote Hervorhebung bei Überfälligkeit bleibt sichtbar. **Aufgabenkachel ausklappen** (Pfeil nach unten) zeigt die Details wieder. Detaildialog, Statuswechsel und Drag & Drop bleiben in beiden Ansichten bedienbar. Die Ansicht ist rein lokal und bleibt beim Aktualisieren des Boards und beim Statuswechsel erhalten; nach einem Neuladen der Seite sind die Karten wieder ausgeklappt. Dies gilt auch in Arbeitsansichten, bei reinem Leserecht und unabhängig vom Stabstatus.
+
 ### Frist und Fälligkeit
 
 | Anzeige | Bedeutung |
