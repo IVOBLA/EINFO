@@ -118,6 +118,8 @@ test("S6: Kontaktpflege und erweiterte Board-Rechte in beiden Ansichten @prio1",
     const workBoard=p.getByRole("region",{name:"Einsatzboard",exact:true});
     if(route.includes("arbeitsplatz"))await workBoard.getByRole("button",{name:"Maximieren",exact:true}).click();
     const card=(route.includes("arbeitsplatz")?workBoard:p).locator("li").filter({has:p.getByText(name,{exact:true})});
+    await card.hover(); // Kachel-Details und Aktionsleiste einblenden.
+    await expect(card.getByTitle("Einsatz-Info")).toHaveCSS("pointer-events","auto");
     await card.getByTitle("Einsatz-Info").click();
     const modal=p.getByRole("dialog",{name:"Einsatz-Info"});
     for(const action of ["Bearbeiten","Mail senden","Bild anfordern","Drucken"])
@@ -126,6 +128,8 @@ test("S6: Kontaktpflege und erweiterte Board-Rechte in beiden Ansichten @prio1",
     await expect(p.getByLabel("Titel",{exact:true})).toBeEditable();
     await expect(p.getByLabel("Notiz",{exact:true})).toBeEditable();
     await modal.getByRole("button",{name:"Schließen",exact:true}).click();
+    await card.hover(); // Nach Schließen des Dialogs erneut einblenden.
+    await expect(card.getByTitle("Verantwortlicher / Kontakt bearbeiten")).toHaveCSS("pointer-events","auto");
     await card.getByTitle("Verantwortlicher / Kontakt bearbeiten").click();
     await expect(p.getByLabel("Titel",{exact:true})).toBeDisabled();
     await expect(p.getByLabel("Notiz",{exact:true})).toBeDisabled();
