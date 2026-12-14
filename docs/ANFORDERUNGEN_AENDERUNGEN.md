@@ -651,3 +651,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - Arbeitsansichten: Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard, PDF/Import/Lagekarte in der Kopfzeile nur in der Gesamtansicht.
 
 - Arbeitsansichten: Nach der Anmeldung direkt zur aktivierten und berechtigten Arbeitsansicht der Stabsstelle wechseln. Bei verzögerter oder vorübergehend fehlgeschlagener Konfigurationsabfrage auf die bestätigte Rollenliste warten; bei mehreren Rollen deren zugewiesene Reihenfolge berücksichtigen. Breite Touch-Bildschirme wie Desktop behandeln.
+
+- 14.12.2026 – Meldungen: Auch Stabsrollen mit Protokoll-Leserecht können gespeicherte Meldungen einzeln drucken; kein neues Schreibrecht (Codex #1032).

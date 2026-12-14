@@ -27,7 +27,7 @@ Standardmäßig gelten folgende Rechte (änderbar im Adminpanel unter **Zugang &
 
 **Hinweis:** Solange LtStb oder LtStbStv angemeldet ist, hat S3 nur Leserechte und kann keine neuen Einträge anlegen.
 
-Die Plus-Schaltfläche und **+ Eintrag anlegen** erscheinen nur mit wirksamem Meldungsanlagerecht. Speichern und Drucken werden nur bei der jeweils bestehenden Berechtigung angezeigt; die Sonderregel für Meldungen aus eigenen Aufgaben bleibt erhalten. **Erledigt** bleibt der bearbeitungsberechtigten Meldestelle vorbehalten. Stab hochfahren, Einsatz beenden und Bereichsfestlegung erscheinen nur für die berechtigte Stabsführung.
+Die Plus-Schaltfläche und **+ Eintrag anlegen** erscheinen nur mit wirksamem Meldungsanlagerecht. Speichern wird nur bei wirksamem Schreibrecht angezeigt. Auch Rollen mit Protokoll-Leserecht können gespeicherte Meldungen mit **Drucken (1 Kopie)** ausgeben; die Sonderregeln für die Meldestelle und Meldungen aus eigenen Aufgaben bleiben erhalten. **Erledigt** bleibt der bearbeitungsberechtigten Meldestelle vorbehalten. Stab hochfahren, Einsatz beenden und Bereichsfestlegung erscheinen nur für die berechtigte Stabsführung.
 
 ### Aufgaben der Rollen in der Meldestelle
 

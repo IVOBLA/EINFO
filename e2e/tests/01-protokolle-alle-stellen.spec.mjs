@@ -258,3 +258,50 @@ test("Neuanlage aus Scan: klare Felder ohne Vorschlag, Teilvorschlag nach Übern
     await expect(ms.page.getByText("99999",{exact:true})).toHaveCount(0);
   } finally { await ms.close(); }
 });
+
+test("Lesende Stabsstelle: gespeicherte Meldung einzeln drucken, nicht speichern @prio1", async ({ browser }) => {
+  const admin = await asRole(browser, "ADMIN");
+  let s1, ms, right, previous;
+  const saveRoles = async () => {
+    const saved = admin.page.waitForResponse(r => r.url().endsWith("/api/user/roles") && r.request().method() === "PUT");
+    await admin.page.getByRole("toolbar", { name: "Speichern" }).getByRole("button", { name: "Speichern", exact: true }).click();
+    expect((await saved).ok()).toBe(true);
+  };
+  try {
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button", { name: "Zugang & Benutzer" }).click();
+    await admin.page.getByRole("button", { name: "Alle aufklappen" }).click();
+    const row = admin.page.getByRole("row").filter({ has: admin.page.getByRole("cell", { name: "S1", exact: true }) });
+    const headers = await row.locator("xpath=ancestor::table").getByRole("columnheader").allTextContents();
+    const index = headers.findIndex(h => h.trim().toLowerCase() === "protokoll");
+    expect(index).toBeGreaterThan(0);
+    right = row.getByRole("cell").nth(index).locator("select");
+    previous = await right.inputValue();
+    if (previous !== "view") { await right.selectOption("view"); await saveRoles(); }
+    ms = await asRole(browser, "MS");
+    const entry = await createProtocolUI(ms.page, { information: uniq("Lesender Einzeldruck"), ergehtAn: ["S1"] });
+    expect(entry.ok).toBe(true);
+    expect(entry.nr).toBeGreaterThan(0);
+    await ms.close(); ms = null;
+    s1 = await asRole(browser, "S1");
+    // PDF-Erzeugung real ausführen, nur die Anzeige/den Druckdialog abfangen.
+    await s1.page.route("**/api/**/print/file/**", route => route.fulfill({ contentType: "text/html", body: "<html><body>Testdruck</body></html>" }));
+    await s1.page.addInitScript(() => { window.print = () => {}; window.open = () => null; });
+    await s1.page.goto("/#/protokoll/edit/" + entry.nr);
+    await expect(s1.page.locator('textarea[name="information"]')).toHaveValue(entry.information);
+    await expect(s1.page.getByRole("button", { name: /^Speichern/ })).toHaveCount(0);
+    const print = s1.page.getByRole("button", { name: "Drucken (1 Kopie)", exact: true });
+    await expect(print).toBeEnabled();
+    const printed = s1.page.waitForResponse(r => r.url().endsWith("/api/protocol/" + entry.nr + "/print-single") && r.request().method() === "POST");
+    await print.click();
+    const response = await printed;
+    expect(response.ok()).toBe(true);
+    expect(await response.json()).toMatchObject({ ok: true, fileUrl: expect.any(String) });
+  } finally {
+    try {
+      await s1?.close();
+      await ms?.close();
+      if (right && previous && previous !== "view") { await right.selectOption(previous); await saveRoles(); }
+    } finally { await admin.close(); }
+  }
+});

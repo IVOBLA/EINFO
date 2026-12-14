@@ -2024,7 +2024,7 @@ const toastPrintStarted = (how, text) => {
             <button type="button" onClick={handleCancel} className="header-btn !bg-gradient-to-br !from-slate-500 !to-slate-600" title="Maske schließen und zur Übersicht wechseln (ESC)">Abbrechen</button>
             {effectiveCanEdit && !s3BlockedByLtStb && <><button type="button" onClick={handleSaveNew} disabled={saving || !canSave} className="header-btn disabled:opacity-60" title="Speichern und neue Maske (Strg+Shift+S oder Strg+Enter)">Speichern/Neu</button>
             <button type="button" onClick={handleSaveClose} disabled={saving || !canSave} className="header-btn disabled:opacity-60" title="Speichern und schließen (Strg+S)">{saving ? "Speichern…" : "Speichern"}</button></>}
-            {(effectiveCanEdit || canPrintAsTaskCreator)&&<button
+            {(effectiveCanEdit || canPrintAsTaskCreator || (isEditMode && nr != null && !isMeldestelle)) && <button
               type="button"
               onClick={isMeldestelle && msPrintMode !== "single" ? handlePrint : handlePrintSingle}
               disabled={printDisabled}

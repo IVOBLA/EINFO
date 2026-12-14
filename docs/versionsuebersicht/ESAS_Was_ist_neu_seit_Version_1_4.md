@@ -134,6 +134,7 @@ praktischer Auswirkung.
 * *Neu:* Schaltfläche **Ins ETB übernehmen** im Meldungsformular und in der Einsatz-Info übernimmt eine Meldung (über ihre GZ) bzw. eine Einsatzstelle gezielt ins Einsatztagebuch.
 
 ### Druck
+* *Behoben:* Auch Rollen mit Protokoll-Leserecht erhalten bei gespeicherten Meldungen **Drucken (1 Kopie)**, ohne Speichern zu dürfen.
 
 * *Neu:* Die Meldestelle ergänzt einen leeren **Kanal** bis „Erledigt“, auch nach Druck oder Bestätigung durch den
   LtStb; Stabsstellen erfassen den Kanal nicht.
