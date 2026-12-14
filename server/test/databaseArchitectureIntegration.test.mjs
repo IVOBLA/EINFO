@@ -217,7 +217,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await configCatalogAdmin.update("weatherCategories",{...newerWeather,items:baseWeather.items},42);
       await contactRegistry.withConfigDbClient(async c=>{
         const audits=(await c.query("SELECT actor_id,action,metadata FROM public.system_audit WHERE action LIKE 'catalog.%'")).rows;
-        assert.equal(audits.length,8);
+        assert.equal(audits.length,10);
         for(const key of ["incidentTypes","disasterCategories","groupLocations","weatherCategories","unitTemplates"])
           assert.equal(audits.filter(a=>a.action==="catalog."+key+".update").length,2);
         assert.ok(audits.every(row=>row.actor_id==="42"&&Array.isArray(row.metadata.before)&&Array.isArray(row.metadata.after)));
