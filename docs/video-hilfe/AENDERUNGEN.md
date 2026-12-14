@@ -195,3 +195,5 @@ Auf Wunsch des Anwenders entfernt bzw. geändert (in allen Meldewegfilmen, in de
 - Die Erklärung zur Spalte Druck, zum grünen/roten Kreis um die Nummer und zum gelben Stern entfällt.
 - „Erledigt ist kein Versandbefehl: Die Übermittlung … Kanal.“ entfällt.
 - „Eigene Änderungen werden normalerweise nicht gelb markiert.“ entfällt.
+
+Neu freigegeben aus Lauf 49376890682: alle 7 Meldewegfilme. Zusätzlich ergänzt: Bei einer nicht farbig hinterlegten Zeile sagt der Text „Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.“, damit die 5 s lange Kurzinfo nicht ohne Sprechertext steht (Tempo-Prüfung). Tempo-Tabelle 22/22 OK.

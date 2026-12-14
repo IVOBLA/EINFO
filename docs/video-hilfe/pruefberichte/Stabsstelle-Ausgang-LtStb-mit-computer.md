@@ -1,13 +1,13 @@
 # Prüfbericht – Stabsstelle – Ausgang mit Computer
 
 * Datei: `videos/meldewege/Stabsstelle-Ausgang-LtStb-mit-computer.mp4` (Untertitel `Stabsstelle-Ausgang-LtStb-mit-computer.vtt`)
-* SHA256: `8aea8890c237fab244df711ee7f3ab657c519e48c05995353009a5d9a21b1fbf`
-* Produktion: Commit `9cc92e2`, Lauf [49370029368](https://github.com/IVOBLA/EINFO/actions/runs/49370029368)
-* Laufzeit: 2:57 · Lautheit -16.1 LUFS · 127 Wörter/min · 49 Untertitelzeilen
+* SHA256: `c562dfda96ff18c0f0db74b94d5b5178795442c69be7c146a3803bd9f2d948ed`
+* Produktion: Commit `bb54ad8`, Lauf [49376890682](https://github.com/IVOBLA/EINFO/actions/runs/49376890682)
+* Laufzeit: 2:57 · Lautheit -16.3 LUFS · 127 Wörter/min · 49 Untertitelzeilen
 * Zuständigkeit: S2 erstellt; Leiter des Stabes ergänzt das Sachgebiet und bestätigt in ESAS
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
 * Lernziel: Ausgang ohne Kanal und Sachgebiet erfassen und die Ergänzung und digitale Bestätigung durch den Leiter nachvollziehen. Telefonate und direkte Abklärungen (z. B. Funk) mit Stellen außerhalb des Stabes erfasst die Stabsstelle selbst als Eingang („direkt kommuniziert“, ohne Bestätigung durch den Leiter).
-* Vorschaubild: `Stabsstelle-Ausgang-LtStb-mit-computer.jpg` bei 79.94 s
+* Vorschaubild: `Stabsstelle-Ausgang-LtStb-mit-computer.jpg` bei 79.97 s
 
 ## Technische Prüfung (automatisch)
 

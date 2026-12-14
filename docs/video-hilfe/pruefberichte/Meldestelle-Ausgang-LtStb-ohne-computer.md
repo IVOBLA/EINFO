@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – Ausgang ohne Computer
 
 * Datei: `videos/meldewege/Meldestelle-Ausgang-LtStb-ohne-computer.mp4` (Untertitel `Meldestelle-Ausgang-LtStb-ohne-computer.vtt`)
-* SHA256: `4591dd70b323a656a3c75ef4895c7f5de426165cf449f11972e9a7eeb6f9ede2`
-* Produktion: Commit `fe4c297`, Lauf [49023757007](https://github.com/IVOBLA/EINFO/actions/runs/49023757007)
-* Laufzeit: 2:41 · Lautheit -15.9 LUFS · 115 Wörter/min · 42 Untertitelzeilen
+* SHA256: `ec7cc2d5edbef1f0141dc29d198ca28dccba603f44dcab4bd159069e09ebd408`
+* Produktion: Commit `bb54ad8`, Lauf [49376890682](https://github.com/IVOBLA/EINFO/actions/runs/49376890682)
+* Laufzeit: 2:37 · Lautheit -16.1 LUFS · 113 Wörter/min · 41 Untertitelzeilen
 * Zuständigkeit: Meldestelle (Übermittlung und Abschluss)
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
 * Lernziel: Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen.
-* Vorschaubild: `Meldestelle-Ausgang-LtStb-ohne-computer.jpg` bei 31.07 s
+* Vorschaubild: `Meldestelle-Ausgang-LtStb-ohne-computer.jpg` bei 31.0 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldest
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,38 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,04, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,38 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,05 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
 **Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)

@@ -75,38 +75,38 @@
   "sha256": "c14778b92e2eb1b7dd8430f8bf22b0888e93c986cd47ab391aea0e6c839a388b"
  },
  "Meldestelle-Ausgang-LtStb-mit-computer": {
-  "commit": "fe4c297",
-  "run": "49023757007",
-  "sha256": "36bb4c2507194f486889ece9db9f24d4f8868815e06d719694819cfad250c795"
+  "commit": "bb54ad8",
+  "run": "49376890682",
+  "sha256": "9fcd797495a4d925da0b5d94ff1419e284a2429f108cbb0fc2ae97daa8c7c799"
  },
  "Meldestelle-Ausgang-LtStb-ohne-computer": {
-  "commit": "fe4c297",
-  "run": "49023757007",
-  "sha256": "4591dd70b323a656a3c75ef4895c7f5de426165cf449f11972e9a7eeb6f9ede2"
+  "commit": "bb54ad8",
+  "run": "49376890682",
+  "sha256": "ec7cc2d5edbef1f0141dc29d198ca28dccba603f44dcab4bd159069e09ebd408"
  },
  "Meldestelle-Eingang-LtStb-mit-computer": {
-  "commit": "fe4c297",
-  "run": "49023757007",
-  "sha256": "deb91edca721a0fb4d47ee5773c7824503184f1e44a3ca2d972ee083e504ae1b"
+  "commit": "bb54ad8",
+  "run": "49376890682",
+  "sha256": "00968929605bd88be30a91713d838a959833d8a293c646a5fb9e88941850f24a"
  },
  "Meldestelle-Eingang-LtStb-ohne-computer": {
-  "commit": "fe4c297",
-  "run": "49023757007",
-  "sha256": "7c21f810f6d7d9af12b9231ce4dfdd3857a93cf5776fe56c6d32752ec4c98c5c"
+  "commit": "bb54ad8",
+  "run": "49376890682",
+  "sha256": "17b399f9f5fef20ca956d0b3412d333664c16a13219100c1cfe7510aa44576fe"
  },
  "Stabsstelle-Ausgang-Direkt-Email-computer": {
-  "commit": "fe4c297",
-  "run": "49023757007",
-  "sha256": "227f684e28c2dbb6dd79d8eef03c5208f323b1fe7cbc0a6893751496eb5888c6"
+  "commit": "bb54ad8",
+  "run": "49376890682",
+  "sha256": "af9ef497d20c9f9f120f1f22e0f41d17c82a93e45d2eeedd7f0e51711406c4db"
  },
  "Stabsstelle-Ausgang-LtStb-mit-computer": {
-  "commit": "9cc92e2",
-  "run": "49370029368",
-  "sha256": "8aea8890c237fab244df711ee7f3ab657c519e48c05995353009a5d9a21b1fbf"
+  "commit": "bb54ad8",
+  "run": "49376890682",
+  "sha256": "c562dfda96ff18c0f0db74b94d5b5178795442c69be7c146a3803bd9f2d948ed"
  },
  "Stabsstelle-Ausgang-LtStb-ohne-computer": {
-  "commit": "fe4c297",
-  "run": "49023757007",
-  "sha256": "534f33421019062bd5b2fdf66cb3687bbe9fdb0a0aa5e9baad10cf36ede524e7"
+  "commit": "bb54ad8",
+  "run": "49376890682",
+  "sha256": "27687c7325dfdbfea1c79675d6d2ac29e7fee2bb2cf0482bea60c354cca015d2"
  }
 }

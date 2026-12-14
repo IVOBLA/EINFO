@@ -18,13 +18,13 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 | 12-postfach | 99.9 s | 2.35 | 4.35 | 5% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
 | 13-dateiablage | 90.7 s | 2.34 | 4.36 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
 | 14-kontakte | 81.5 s | 2.17 | 4.35 | 4% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
-| Meldestelle-Ausgang-LtStb-mit-computer | 164.7 s | 2.21 | 4.38 | 5% | 0 | 11 | 0.0 s | 1.00–1.05 | OK |
-| Meldestelle-Ausgang-LtStb-ohne-computer | 161.9 s | 2.24 | 4.38 | 5% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |
-| Meldestelle-Eingang-LtStb-mit-computer | 246.4 s | 2.34 | 4.37 | 6% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |
-| Meldestelle-Eingang-LtStb-ohne-computer | 221.5 s | 2.35 | 4.35 | 5% | 0 | 15 | 0.0 s | 1.00–1.05 | OK |
-| Stabsstelle-Ausgang-Direkt-Email-computer | 219.3 s | 2.13 | 4.35 | 8% | 0 | 13 | 0.0 s | 1.00–1.05 | OK |
-| Stabsstelle-Ausgang-LtStb-mit-computer | 177.6 s | 2.40 | 4.33 | 5% | 0 | 13 | 0.0 s | 1.00–1.00 | OK |
-| Stabsstelle-Ausgang-LtStb-ohne-computer | 230.8 s | 2.35 | 4.34 | 6% | 0 | 21 | 0.0 s | 0.90–1.04 | OK |
+| Meldestelle-Ausgang-LtStb-mit-computer | 135.4 s | 2.17 | 4.43 | 5% | 0 | 11 | 0.0 s | 1.00–1.02 | OK |
+| Meldestelle-Ausgang-LtStb-ohne-computer | 157.9 s | 2.20 | 4.38 | 5% | 0 | 15 | 0.0 s | 1.00–1.05 | OK |
+| Meldestelle-Eingang-LtStb-mit-computer | 232.1 s | 2.26 | 4.34 | 7% | 0 | 16 | 0.0 s | 1.00–1.05 | OK |
+| Meldestelle-Eingang-LtStb-ohne-computer | 218.9 s | 2.36 | 4.37 | 4% | 0 | 15 | 0.0 s | 1.00–1.04 | OK |
+| Stabsstelle-Ausgang-Direkt-Email-computer | 216.2 s | 2.12 | 4.38 | 5% | 0 | 13 | 0.0 s | 1.00–1.07 | OK |
+| Stabsstelle-Ausgang-LtStb-mit-computer | 177.7 s | 2.41 | 4.33 | 5% | 0 | 13 | 0.0 s | 1.00–1.00 | OK |
+| Stabsstelle-Ausgang-LtStb-ohne-computer | 226.5 s | 2.34 | 4.35 | 4% | 0 | 20 | 0.0 s | 0.90–1.04 | OK |
 | 15-stabsuebung | 174.9 s | 2.26 | 4.31 | 6% | 0 | 12 | 0.0 s | 1.00–1.10 | OK |
 
 ## 01-anmeldung
