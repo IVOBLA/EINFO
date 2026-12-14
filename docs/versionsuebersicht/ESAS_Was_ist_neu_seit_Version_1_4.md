@@ -453,6 +453,8 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 - 13.12.2026 – S3: Im ETB-Panel offene Vorschläge mit aufklappbaren Details, Übernehmen und Verwerfen statt Kurzansicht vorhandener Einträge; bisherige Dialogschaltflächen bleiben erhalten.
 
+- 14.12.2026 – Arbeitsansichten: Stab/BAWZ-Umschalter nur bei sichtbarem Einsatzboard, Abschnittskacheln oder Kontaktübersicht. Manuell eingestellte Panelhöhen werden mit **Layout speichern** persönlich gespeichert und beim Öffnen wiederhergestellt.
+
 ## Arbeitsplatz S5 – Öffentlichkeitsarbeit (14.12.2026)
 
 * **Neu:** Bestehendes S5-E-Mail-Postfach direkt als auswählbares Arbeitsansichtsmodul; keine zusätzlichen Mailrechte oder Social-Media-Anbindung.

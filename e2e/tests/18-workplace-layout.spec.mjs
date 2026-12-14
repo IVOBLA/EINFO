@@ -74,15 +74,30 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     await expect(session.page.getByRole("button",{name:"Layout speichern",exact:true})).toHaveCount(0);
     for(const name of ["PDF","Import","Lagekarte"])await expect(session.page.locator("header.einsatz-header").getByRole("button",{name,exact:true})).toHaveCount(0);
     if(role==="S3"){
+      const modeSwitch=session.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
+      await expect(modeSwitch).toBeVisible();
       await expect(session.page.locator("#areaFilter")).toBeVisible();
       await main.getByRole("button",{name:"Ausblenden",exact:true}).click();
+      await expect(modeSwitch).toHaveCount(0);
       await expect(session.page.locator("#areaFilter,#boardSearch")).toHaveCount(0);
       await session.page.getByRole("button",{name:"Einsatzboard einblenden",exact:true}).click();
       await expect(session.page.locator("#areaFilter")).toBeVisible();
       await expect(session.page.locator("#boardSearch")).toBeVisible();
+      await expect(modeSwitch).toBeVisible();
     }else{
       await expect(session.page.locator("#areaFilter,#boardSearch")).toHaveCount(0);
     }
+    const modeSwitch=session.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
+    await expect(modeSwitch).toBeVisible();
+    const tasks=session.page.getByRole("region",{name:role+"-Aufgaben",exact:true});
+    await tasks.getByRole("button",{name:"Maximieren",exact:true}).click();
+    await expect(modeSwitch).toHaveCount(0);
+    await tasks.getByRole("button",{name:"Wiederherstellen",exact:true}).click();
+    await expect(modeSwitch).toBeVisible();
+    const heightHandle=main.getByRole("separator",{name:/Höhe ändern$/});
+    await heightHandle.press("Home");
+    const savedHeight=Number(await heightHandle.getAttribute("aria-valuemin"));
+    await expect(heightHandle).toHaveAttribute("aria-valuenow",String(savedHeight));
     await configButton.click();
     await expect(configButton).toHaveAttribute("aria-expanded","true");
     const title=role==="S1"?"Kräfteverwaltung":"Einsatzboard";
@@ -96,6 +111,7 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     await expect(configButton).toHaveAttribute("aria-expanded","false");
     await expect(session.page.getByRole("button",{name:"Layout speichern",exact:true})).toHaveCount(0);
     await session.page.reload();
+    await expect(main.getByRole("separator",{name:/Höhe ändern$/})).toHaveAttribute("aria-valuenow",String(savedHeight));
     await session.page.getByRole("button",{name:"Arbeitsansicht konfigurieren"}).click();
     await expect(session.page.getByRole("combobox",{name:title+" Position"})).toHaveValue("right");
     await expect(session.page.getByRole("combobox",{name:role+"-Aufgaben Position"})).toHaveValue("full");

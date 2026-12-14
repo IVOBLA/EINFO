@@ -1,15 +1,16 @@
 import React,{useState,useRef,useLayoutEffect,createContext} from "react";
-import {clampSplit,defaultLayout,reconcileLayout,layoutCells} from "../../../server/utils/workplaceLayout.mjs";
+import {clampSplit,defaultLayout,reconcileLayout,layoutCells,MAX_PANEL_HEIGHT} from "../../../server/utils/workplaceLayout.mjs";
 
+import {boardViewModeApplies} from "../utils/boardViewMode.js";
 export const VisibleWorkplacePanels=createContext(null);
 const PANEL_BUTTON="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded bg-sky-700 text-white hover:bg-sky-800 focus-visible:ring-2 focus-visible:ring-sky-500";
 
 // Stable section keys preserve mounted modules, dialogs and operational DnD.
-export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,preferredModule,configuring,onCloseConfiguration,onBoardVisibilityChange}){
+export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,preferredModule,configuring,onCloseConfiguration,onPanelVisibilityChange}){
   const defaults=defaultLayout(modules.filter(id=>panels[id]),preferredModule,panels);
   const [layout,setLayout]=useState(()=>reconcileLayout(savedLayout,defaults));
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
-  const [hidden,setHidden]=useState([]),[maximizedId,setMaximized]=useState(null),[sizes,setSizes]=useState({});
+  const [hidden,setHidden]=useState([]),[maximizedId,setMaximized]=useState(null);
   const gridRef=useRef(null),dragId=useRef(null),resizeRef=useRef(null);
   const [splitWidth,setSplitWidth]=useState(0),[gridHeight,setGridHeight]=useState(0);
   useLayoutEffect(()=>{const grid=gridRef.current;if(!grid)return;const measure=()=>{setSplitWidth(Math.max(0,grid.clientWidth-parseFloat(getComputedStyle(grid).paddingRight)-8));setGridHeight(grid.clientHeight);};measure();const observer=new ResizeObserver(measure);observer.observe(grid);return ()=>observer.disconnect();},[]);
@@ -18,10 +19,11 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
   const maximized=shown.includes(maximizedId)?maximizedId:null;
   const visiblePanels=shown.filter(id=>!maximized||id===maximized);
   const boardVisible=visiblePanels.includes("board");
-  useLayoutEffect(()=>{onBoardVisibilityChange?.(boardVisible);},[boardVisible,onBoardVisibilityChange]);
+  const modeVisible=boardViewModeApplies(visiblePanels);
+  useLayoutEffect(()=>{onPanelVisibilityChange?.(boardVisible,modeVisible);},[boardVisible,modeVisible,onPanelVisibilityChange]);
   const cells=layoutCells(items.filter(x=>visiblePanels.includes(x.id)));
   const rows=[...new Set(cells.filter(x=>x.position!=="full").map(x=>x.row))];
-  const changePosition=(id,position)=>setLayout({...current,items:items.map(x=>x.id===id?{id,position}:x)});
+  const changePosition=(id,position)=>setLayout({...current,items:items.map(x=>x.id===id?{...x,position}:x)});
   function move(id,target){
     if(id===target)return;
     const from=items.findIndex(x=>x.id===id),to=items.findIndex(x=>x.id===target);
@@ -39,7 +41,7 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
   const moveSplit=e=>{const grid=gridRef.current;if(!grid)return;const rect=grid.getBoundingClientRect();const width=grid.clientWidth-parseFloat(getComputedStyle(grid).paddingRight)-8;if(width>0)setLayout({...current,split:clampSplit((e.clientX-rect.left)/width*100)});};
   function setPanelHeight(id,height,min,max){
     const value=Math.round(Math.max(min,Math.min(max,height)));
-    setSizes(old=>old[id]===value?old:{...old,[id]:value});
+    setLayout(old=>{const next=reconcileLayout(old,defaults);return {...next,items:next.items.map(item=>item.id===id?{...item,height:value}:item)};});
   }
   function startPanelResize(e,id,min){
     if(e.button!==0)return;
@@ -47,7 +49,7 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
     if(!Number.isFinite(height))return;
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    resizeRef.current={id,pointerId:e.pointerId,startY:e.clientY,height,min,max:Math.max(1200,height)};
+    resizeRef.current={id,pointerId:e.pointerId,startY:e.clientY,height,min,max:Math.min(MAX_PANEL_HEIGHT,Math.max(1200,height))};
   }
   function movePanelResize(e,id){
     const drag=resizeRef.current;
@@ -59,7 +61,7 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
     e.preventDefault();
     const height=e.currentTarget.closest("section")?.getBoundingClientRect().height;
     if(!Number.isFinite(height))return;
-    const max=Math.max(1200,height);
+    const max=Math.min(MAX_PANEL_HEIGHT,Math.max(1200,height));
     setPanelHeight(id,e.key==="Home"?min:e.key==="End"?max:height+(e.key==="ArrowUp"?-50:50),min,max);
   }
   return <VisibleWorkplacePanels.Provider value={visiblePanels}><div className="flex flex-col flex-1 min-h-0 gap-2">
@@ -92,12 +94,12 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
         const panel=panels[id],main=id===preferredModule,max=maximized===id,visible=visiblePanels.includes(id);
         const cell=cells.find(x=>x.id===id);
         const pairedMain=preferredModule==="forces"&&id==="sections"&&shown.includes("forces")&&items.find(x=>x.id==="forces")?.position!=="full"&&cell?.position!=="full";
-        const tall=main||pairedMain,sizeKey=id;
+        const tall=main||pairedMain,savedHeight=items.find(item=>item.id===id)?.height;
         const minHeight=panel.minHeight??300,defaultHeight=tall?Math.max(gridHeight,panel.height??350):panel.height??350;
-        const panelHeight=sizes[sizeKey]??defaultHeight;
+        const panelHeight=savedHeight??defaultHeight;
         // Do not create a separate stacking context for each panel: embedded modals must cover the splitter.
         return <section key={id} aria-label={panel.title} hidden={!visible} className={visible?"flex flex-col min-w-0 min-h-0 overflow-hidden bg-white rounded-xl shadow border":""}
-          style={{zIndex:"auto",gridColumn:max||cell?.position==="full"?"1 / -1":cell?.position==="right"?2:1,gridRow:max?1:cell?.row,height:max?"100%":sizes[sizeKey]??(tall?"max(100cqh, "+(panel.height??350)+"px)":panel.height??350)}}>
+          style={{zIndex:"auto",gridColumn:max||cell?.position==="full"?"1 / -1":cell?.position==="right"?2:1,gridRow:max?1:cell?.row,height:max?"100%":savedHeight??(tall?"max(100cqh, "+(panel.height??350)+"px)":panel.height??350)}}>
           <div className="flex items-center flex-wrap gap-1 p-1.5 border-b shrink-0 rounded-t-xl bg-slate-100 text-slate-900">
             <h2 className="font-semibold flex-1">{panel.title}</h2>
             <button type="button" className={PANEL_BUTTON} aria-label={max?"Wiederherstellen":"Maximieren"} title={max?"Wiederherstellen":"Maximieren"} onClick={()=>setMaximized(max?null:id)}>
@@ -109,7 +111,7 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
           </div>
           <div className={panel.ownScroll?"flex-1 min-h-0 flex flex-col overflow-auto":"flex-1 min-h-0 overflow-auto"}>{panel.node}</div>
           {!max&&visible&&<div role="separator" aria-label={panel.title+" Höhe ändern"} aria-orientation="horizontal"
-            aria-valuemin={minHeight} aria-valuemax={Math.max(1200,panelHeight)} aria-valuenow={Math.round(panelHeight)} tabIndex={0}
+            aria-valuemin={minHeight} aria-valuemax={Math.min(MAX_PANEL_HEIGHT,Math.max(1200,panelHeight))} aria-valuenow={Math.round(panelHeight)} tabIndex={0}
             title="Panelhöhe durch Ziehen oder Pfeiltasten ändern"
             className="h-2 shrink-0 flex items-center justify-center cursor-row-resize touch-none bg-slate-100 hover:bg-sky-200 focus:bg-sky-200"
             onPointerDown={e=>startPanelResize(e,id,minHeight)} onPointerMove={e=>movePanelResize(e,id)}
