@@ -690,3 +690,5 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - 14.12.2026 – Meldungen: Auch Stabsrollen mit Protokoll-Leserecht können gespeicherte Meldungen einzeln drucken; kein neues Schreibrecht (Codex #1032).
 
 - 14.12.2026 – Checklistenpflege: Eine Tabellenzeile pro Eintrag mit gemeinsamen Spaltenüberschriften; alle vorhandenen Felder direkt bearbeitbar, bei schmaler Anzeige horizontal scrollen. Keine Änderungen an Auswahl, Speicherlogik, Import/Export oder Aufgabenausgabe.
+
+- 14.12.2026 – Aufgabenboard: Aufgabenkacheln einzeln ein-/ausklappbar, eingeklappt nur Titel und Aktionsschaltflächen. Lokaler Ansichtszustand bleibt beim Statuswechsel und bei Board-Aktualisierung erhalten; keine Änderung von Aufgaben, Berechtigungen oder Drag & Drop.

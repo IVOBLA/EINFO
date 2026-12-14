@@ -194,7 +194,35 @@ test("Katastrophenkategorie und rollenbezogene Checklisten: Pflege, Gong, Ausgab
     expect(Date.parse(originalS6[0].dueAt)).toBe(Date.parse(state.startedAt)+20*60_000);
     await expect(card(s4.page,series,"Neu").getByText("Kontrolle",{exact:true})).toBeVisible();
 
+    // Jede Karte unabhängig einklappbar; Titel, Aktionen und Detaildialog bleiben erreichbar.
+    const expandedCard=card(s4.page,series,"Neu");
+    const collapse=expandedCard.getByRole("button",{name:"Aufgabenkachel einklappen"});
+    await expect(collapse).toHaveAttribute("aria-expanded","true");
+    await collapse.click();
+    const expand=expandedCard.getByRole("button",{name:"Aufgabenkachel ausklappen"});
+    await expect(expand).toHaveAttribute("aria-expanded","false");
+    await expect(expandedCard.locator("h3")).toHaveText(series);
+    await expect(expandedCard.locator("h3")).toBeVisible();
+    await expect(expandedCard.getByText("Kontrolle",{exact:true})).toBeHidden();
+    await expect(expandedCard.getByText("Fiktive Lage; Pegel prüfen",{exact:true})).toBeHidden();
+    await expect(expandedCard.locator(".card-due")).toBeHidden();
+    await expect(expandedCard.getByTitle("Status weiter",{exact:true})).toBeVisible();
+    await expect(expandedCard.getByRole("button",{name:"Meldung aus Aufgabe erstellen"})).toBeVisible();
+    await expect(card(s4.page,once,"Neu").getByText("Auftrag",{exact:true})).toBeVisible();
+    await expect(s4.page.getByRole("heading",{name:"Aufgabe",exact:true})).toBeHidden();
+    await expandedCard.locator("h3").click();
+    await expect(s4.page.getByRole("heading",{name:"Aufgabe",exact:true})).toBeVisible();
+    await s4.page.getByRole("heading",{name:"Aufgabe",exact:true}).locator("..").getByTitle("Schließen",{exact:true}).click();
+    await expand.click();
+    await expect(expandedCard.getByText("Kontrolle",{exact:true})).toBeVisible();
+    await expect(expandedCard.getByText("Fiktive Lage; Pegel prüfen",{exact:true})).toBeVisible();
+    await expect(expandedCard.locator(".card-due")).toBeVisible();
+    await collapse.click();
     await advance(s4.page,series,"Neu","In Bearbeitung");
+    const moved=card(s4.page,series,"In Bearbeitung");
+    await expect(moved.getByRole("button",{name:"Aufgabenkachel ausklappen"})).toBeVisible();
+    await moved.getByRole("button",{name:"Aufgabenkachel ausklappen"}).click();
+    await expect(moved.getByText("Kontrolle",{exact:true})).toBeVisible();
     await advance(s4.page,series,"In Bearbeitung","Erledigt");
     const successorCard=card(s4.page,series,"Neu");
     await expect(successorCard).toBeVisible({timeout:45_000});

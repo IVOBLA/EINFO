@@ -104,6 +104,8 @@ praktischer Auswirkung.
 
 ## 4. Aufgabenboard
 
+* *Neu:* Aufgabenkacheln einzeln ein- und ausklappen. Eingeklappt bleiben Titel und Aktionsschaltflächen sichtbar; Statuswechsel, Verschieben und Detailansicht bleiben bedienbar.
+
 * *Behoben:* Der Dialog „Aufgabe anlegen“ verliert keine Eingaben mehr, wenn die Seite langsam lädt.
 * *Behoben:* Gleichzeitige Änderungen mehrerer Stellen am Aufgabenboard gehen nicht mehr verloren.
 * *Geändert:* Das Ziehen einer Aufgabe nach **Erledigt** gilt wie eine Statusänderung als Abschluss (auch für das
