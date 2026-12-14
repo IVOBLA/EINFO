@@ -177,3 +177,10 @@ Freigegeben aus Lauf 49023757004 (Themen) und 49023757007 (Meldewege): alle 22 F
 
 Nachtrag: 15-stabsuebung lag in Szene 2 knapp an der Stille-Grenze (je nach Piper-Lauf 2,35 bzw. 2,6 s). Der Sprechertext erklärt das Ausfüllen
 jetzt vollständig; 15 neu freigegeben aus Lauf 49026866911 (Commit `c4519c2`).
+
+### Korrektur 14.12.2026: Kanal beim Eingang durch eine Stabsstelle
+
+Im Film `Stabsstelle-Ausgang-LtStb-mit-computer` (Szene „S2 trägt die Gegenstelle im Feld Von ein …“) hieß es fälschlich, S2 lasse den Kanal leer und die
+Meldestelle ergänze ihn. Bei einem Eingang, den eine Stabsstelle selbst erfasst, setzt die Stabsstelle den Kanal selbst (z. B. Telefon, Funk).
+Der Film zeigt jetzt die Eingabe „Telefon“ im Feld Kanal, der Sprechertext sagt es, und die Aufnahme prüft den gespeicherten Kanal. Die Hilfe der Meldestelle
+und die Versionsübersicht sind angepasst. Die Software bleibt unverändert, ein leer gebliebener Kanal kann weiterhin von der Meldestelle ergänzt werden.

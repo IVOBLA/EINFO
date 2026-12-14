@@ -864,7 +864,8 @@ export default function ProtokollPage({
   const informationLocked = fieldsLocked && !canEditOriginal("informationAddition");
   const anvonLocked = fieldsLocked && !canEditOriginal("anvon");
   // Die Meldestelle vervollständigt den Kanal bis „Erledigt“, auch nach Druck oder Bestätigung
-  // (Stabsstellen erfassen den Kanal nicht). Ausnahme: per E-Mail direkt kommunizierte Meldungen.
+  // (Stabsstellen erfassen den Kanal bei Ausgängen nicht; bei ihrem eigenen Eingang tragen sie ihn selbst ein).
+  // Ausnahme: per E-Mail direkt kommunizierte Meldungen.
   const msChannelEditable = msMayCompleteChannel({
     isEditMode, isMeldestelle, serverItem,
     directCommunication: !!directCommunicationText(serverItem) && serverItem?.directCommunication?.via !== "eingang",

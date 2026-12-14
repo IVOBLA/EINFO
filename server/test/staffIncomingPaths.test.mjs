@@ -43,13 +43,15 @@ test("Eingang aus einer Aufgabe (Aufgabenboard) erhält den Vermerk wie das Form
     async createIntake(command) { created = command; return {entry: {id: "x", gz: 9, details: {zu: ""}}, replayed: false}; }},
   tasks: {get: async () => ({responsible_id: "S2"}), linkFromProtocol: async () => {}}})};
   const intake = createOperationalProtocolIntake({domain, getDefaultDueMinutes: async () => 30});
-  const payload = {datum: "2026-12-10", zeit: "15:30", uebermittlungsart: {ein: true}, anvon: "Von: Bauhof Musterort",
+  const payload = {datum: "2026-12-10", zeit: "15:30", uebermittlungsart: {ein: true, kanalNr: "Telefon"}, anvon: "Von: Bauhof Musterort",
     infoTyp: "Info", information: "Rückruf Bauhof", massnahmen: [], ergehtAn: [], meta: {}};
   await intake.create({scope, payload, actor: {id: 3, label: "S2"}, actorRole: "S2", requestKey: randomUUID(),
     originTask: {taskId, roleId: "S2"},
     staffDirectCommunication: input => staffIncomingCommunication(input, ["S2"], {now: at, by: "S2"})});
   assert.equal(created.input.details.directCommunication.text, "Durch S2 direkt kommuniziert 10.12.2026 15:30");
   assert.equal(created.input.details.directCommunication.via, "eingang");
+  // Die Stabsstelle setzt den Kanal bei ihrem eigenen Eingang selbst; er wird nicht verworfen.
+  assert.match(JSON.stringify(created.input), /Telefon/);
 });
 
 test("Ausgang einer Stabsstelle bleibt bestätigungspflichtig (kein Vermerk)", () => {
