@@ -9,6 +9,16 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Arbeitsansichten: Panelhöhen speichern
+
+- **Vorgabe:** Manuelle Panelgrößenänderungen müssen gespeichert werden.
+- **Umsetzung:** Panelhöhen werden im persönlichen Layout über **Layout speichern** mitgespeichert; Standardlayout wiederherstellen entfernt die individuellen Höhen. Vorhandene Layouts bleiben kompatibel.
+
+## 14.12.2026 – Arbeitsansichten: Stab/BAWZ-Umschalter
+
+- **Vorgabe:** Den Umschalter nur anzeigen, wenn er in der aktuellen Ansicht sinnvoll ist.
+- **Umsetzung:** Nur in der Gesamtansicht oder bei sichtbarem Einsatzboard, Abschnittskacheln oder S6-Kontaktübersicht; beim Ausblenden bzw. Maximieren anderer Panels dynamisch anpassen; gespeicherte Wahl unverändert.
+
 ## 14.12.2026 – S5: E-Mail-Postfach in der Arbeitsansicht (PR #1030)
 
 - **Vorgabe:** In S5 ausschließlich den Zugriff auf das bestehende E-Mail-Postfach ergänzen; keine Social-Media-Integration.

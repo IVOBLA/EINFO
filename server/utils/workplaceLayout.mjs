@@ -1,4 +1,7 @@
 // Layout is presentation only; the server's allowed module list is authoritative.
+import {MODULE_CATALOG} from "./workplaceCatalog.mjs";
+export const MAX_PANEL_HEIGHT=10000;
+export const validPanelHeight=(id,height)=>Number.isInteger(height)&&height>=(MODULE_CATALOG[id]?.minHeight??300)&&height<=MAX_PANEL_HEIGHT;
 export const clampSplit=value=>Math.max(30,Math.min(75,value));
 export function defaultLayout(modules,preferred,panels){
   const paired=preferred==="forces"&&modules.includes("forces")&&modules.includes("sections");
@@ -16,7 +19,8 @@ export function reconcileLayout(saved,defaults){
   const items=[];
   for(const item of saved.items??[]){
     if(allowed.has(item.id)&&!seen.has(item.id)&&["left","right","full"].includes(item.position)){
-      items.push(item);seen.add(item.id);
+      const {id,position,height}=item;
+      items.push({id,position,...(validPanelHeight(id,height)?{height}:{})});seen.add(id);
     }
   }
   return {split:Number.isFinite(saved.split)?clampSplit(saved.split):defaults.split,

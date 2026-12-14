@@ -30,7 +30,7 @@ import DroppableColumn from "./components/DroppableColumn.jsx";
 import IncidentInfoModal from "./components/IncidentInfoModal";
 import { initSound, playGong } from "./sound";
 import { userIdentifiers, isCreatedByUser } from "./utils/soundRules.js";
-import { readBoardViewMode, saveBoardViewMode, selectDisplayedCards } from "./utils/boardViewMode.js";
+import { readBoardViewMode, saveBoardViewMode, selectDisplayedCards, boardViewModeApplies } from "./utils/boardViewMode.js";
 import WorkplaceLayout from "./components/WorkplaceLayout.jsx";
 import PersonnelOverview from "./components/PersonnelOverview.jsx";
 import AufgApp from "./pages/AufgApp.jsx";
@@ -567,11 +567,13 @@ const workplace=desktop&&policyReady?workplaces.find(w=>route==="/arbeitsplatz/"
 const incidentContactOnly=infoContactOnly||isS6ContactOnly(user,workplace?.id);
 const workplaceKey=workplace?String(user?.id)+":"+workplace.id:null;
 const [layoutConfigKey,setLayoutConfigKey]=useState(null);
-const [workplaceBoardVisibility,setWorkplaceBoardVisibility]=useState(null);
-const reportWorkplaceBoardVisibility=useCallback(visible=>{
-  setWorkplaceBoardVisibility(old=>old?.key===workplaceKey&&old.visible===visible?old:{key:workplaceKey,visible});
+const [workplacePanelVisibility,setWorkplacePanelVisibility]=useState(null);
+const reportWorkplacePanelVisibility=useCallback((boardVisible,modeVisible)=>{
+  setWorkplacePanelVisibility(old=>old?.key===workplaceKey&&old.boardVisible===boardVisible&&old.modeVisible===modeVisible?old:{key:workplaceKey,boardVisible,modeVisible});
 },[workplaceKey]);
-const showBoardFilters=!workplace||(workplace.modules.includes("board")&&(workplaceBoardVisibility?.key!==workplaceKey||workplaceBoardVisibility.visible));
+const currentPanelVisibility=workplacePanelVisibility?.key===workplaceKey?workplacePanelVisibility:null;
+const showBoardFilters=!workplace||(currentPanelVisibility?.boardVisible??workplace.modules.includes("board"));
+const showBoardViewMode=!workplace||(currentPanelVisibility?.modeVisible??boardViewModeApplies(workplace.modules));
 const layoutConfigOpen=workplaceKey!==null&&layoutConfigKey===workplaceKey;
 useEffect(()=>{setLayoutConfigKey(null);},[workplaceKey]);
 const personnelWorkspace=!!workplace&&(workplace.modules.includes("forces")||workplace.modules.includes("sections"))&&!workplace.modules.includes("board");
@@ -2796,7 +2798,7 @@ if (route.startsWith("/protokoll")) {
         <div className="toolbar flex flex-wrap items-center gap-2.5 justify-end w-full md:w-auto">
 
           {personnelWorkspace&&<span className="text-xs">{operationalStatusError||!operationalStatus?"Stabsstatus nicht verfügbar":operationalStatus.active?"Stab aktiv":"Stab inaktiv"}</span>}
-          <button
+          {showBoardViewMode&&<button
             type="button"
             role="switch"
             aria-label="Ansicht Stab / BAWZ"
@@ -2814,7 +2816,7 @@ if (route.startsWith("/protokoll")) {
               <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform ${boardViewMode === "bawz" ? "translate-x-[18px]" : "translate-x-0.5"} left-0`} />
             </span>
             <span className={boardViewMode === "bawz" ? "font-bold text-blue-700" : "text-slate-500"}>BAWZ</span>
-          </button>
+          </button>}
           {showBoardFilters&&<div className={`filter-group ${areaFilter ? "filter-group-active" : ""}`}>
             <span className="filter-group-label">Abschnitt</span>
             <select
@@ -2913,7 +2915,7 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={workplaceKey} onBoardVisibilityChange={reportWorkplaceBoardVisibility} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={preferredWorkplaceModule(workplace.id)} panels={{
+        {workplace ? <WorkplaceLayout key={workplaceKey} onPanelVisibilityChange={reportWorkplacePanelVisibility} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={preferredWorkplaceModule(workplace.id)} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:boardContent},
           mailbox:{...MODULE_CATALOG.mailbox,node:<MailboxPage fixedRole="S5"/>},
