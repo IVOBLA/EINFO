@@ -104,7 +104,7 @@ praktischer Auswirkung.
 
 ## 4. Aufgabenboard
 
-* *Neu:* Aufgabenkacheln einzeln ein- und ausklappen. Eingeklappt bleiben Titel und Aktionsschaltflächen sichtbar; Statuswechsel, Verschieben und Detailansicht bleiben bedienbar.
+* *Neu:* Aufgabenkacheln standardmäßig kompakt (Titel und Aktionsschaltflächen); beim Überfahren mit der Maus vorübergehend ausklappen, mit Pfeil dauerhaft ein- und ausklappen. Statuswechsel, Verschieben und Detailansicht bleiben bedienbar.
 
 * *Behoben:* Der Dialog „Aufgabe anlegen“ verliert keine Eingaben mehr, wenn die Seite langsam lädt.
 * *Behoben:* Gleichzeitige Änderungen mehrerer Stellen am Aufgabenboard gehen nicht mehr verloren.

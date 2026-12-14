@@ -232,10 +232,10 @@ function nextStatus(s) {
 
 export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimulation=null,sharedOnlineRoles=null}={}) {
   const [items, setItems] = useState([]);
-  // Lokale Ansicht pro Aufgabe, unabhängig von Spalte und Live-Aktualisierung.
-  const [collapsedTaskIds, setCollapsedTaskIds] = useState(() => new Set());
+  // Nur manuell aufgeklappte Aufgaben merken; alle anderen sind standardmäßig kompakt.
+  const [expandedTaskIds, setExpandedTaskIds] = useState(() => new Set());
   const toggleTaskCollapsed = useCallback((id) => {
-    setCollapsedTaskIds((prev) => {
+    setExpandedTaskIds((prev) => {
       const next = new Set(prev);
       if (next.has(String(id))) next.delete(String(id));
       else next.add(String(id));
@@ -1112,7 +1112,8 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
                   onCreateProtocol={allowEdit ? handleCreateProtocol : undefined}
                   onOpenProtocol={handleOpenProtocol}
                   tick={dueTick}
-                  collapsed={collapsedTaskIds.has(String(it.id))}
+                  collapsed={!expandedTaskIds.has(String(it.id))}
+                  dragging={!!draggingItem}
                   onToggleCollapsed={toggleTaskCollapsed}
                 />
               ))}
@@ -1138,7 +1139,8 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
                   onCreateProtocol={allowEdit ? handleCreateProtocol : undefined}
                   onOpenProtocol={handleOpenProtocol}
                   tick={dueTick}
-                  collapsed={collapsedTaskIds.has(String(it.id))}
+                  collapsed={!expandedTaskIds.has(String(it.id))}
+                  dragging={!!draggingItem}
                   onToggleCollapsed={toggleTaskCollapsed}
                 />
               ))}
@@ -1164,7 +1166,8 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
                   onCreateProtocol={allowEdit ? handleCreateProtocol : undefined}
                   onOpenProtocol={handleOpenProtocol}
                   tick={dueTick}
-                  collapsed={collapsedTaskIds.has(String(it.id))}
+                  collapsed={!expandedTaskIds.has(String(it.id))}
+                  dragging={!!draggingItem}
                   onToggleCollapsed={toggleTaskCollapsed}
                 />
               ))}
@@ -1174,11 +1177,11 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
         <DragOverlay dropAnimation={embeddedRole?null:undefined} style={embeddedRole?{pointerEvents:"none"}:undefined}>
           {draggingItem ? (
             <div className="drag-overlay rounded-2xl bg-white p-4 w-[300px]">
-              {!collapsedTaskIds.has(String(draggingItem.id)) && <div className="text-[10px] text-slate-400 leading-4 font-medium mb-1">
+              {expandedTaskIds.has(String(draggingItem.id)) && <div className="text-[10px] text-slate-400 leading-4 font-medium mb-1">
                 {draggingItem.createdAt ? new Date(draggingItem.createdAt).toLocaleString("de-AT", { timeZone: "Europe/Vienna", hour12: false }) : "\u2013"}
               </div>}
               <div className="font-bold text-sm text-slate-900 truncate">{draggingItem.title}</div>
-              {!collapsedTaskIds.has(String(draggingItem.id)) && draggingItem.type && <span className="card-type-badge">{draggingItem.type}</span>}
+              {expandedTaskIds.has(String(draggingItem.id)) && draggingItem.type && <span className="card-type-badge">{draggingItem.type}</span>}
             </div>
           ) : null}
         </DragOverlay>
