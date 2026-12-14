@@ -21,11 +21,11 @@ praktischer Auswirkung.
 
 * **Wiederkehrende Aufgaben (↻):** Folgeaufgabe mit neuer Frist beim Erledigen; Wiederholung gezielt beenden.
 
-* **Checklisten-Ausgabe:** Aufgaben automatisch beim Stabsbeginn und bei neuer Einsatzart auf die Rollenboards verteilen; fehlende Aufgaben können ohne Doppelte nachgeholt werden.
+* **Checklisten-Ausgabe:** Aufgaben automatisch beim Stabsbeginn und bei neuer Katastrophenkategorie auf die Rollenboards verteilen; fehlende Aufgaben können ohne Doppelte nachgeholt werden.
 
-* **Checklisten:** Administration der Aufgaben-Vorlagen je Einsatzart und Rolle mit Frist, Reihenfolge, Aktivität und Wiederholungsintervall.
+* **Checklisten:** Administration der Aufgaben-Vorlagen je Katastrophenkategorie und Rolle mit Frist, Reihenfolge, Aktivität und Wiederholungsintervall.
 
-* **Stabsbeginn:** Einsatzart aus dem Katalog auswählen; Ausgangslage getrennt erfassen. Die Einsatzart wird im Einsatztagebuch beim Stabsbeginn geführt und für die KI-Gewichtung verwendet.
+* **Stabsbeginn:** Katastrophenkategorie aus eigenem Katalog im Adminpanel auswählen, getrennt von Einsatzboard-Einsatzarten; Ausgangslage separat erfassen. Kategorie im Einsatztagebuch und als KI-Lagekontext. Bestehende Checklisten können einer neuen Kategorie zugeordnet werden.
 
 * **Einsatzboard:** freie Bereiche als dritte Kachelart, ganze Feuerwehren per Drag & Drop zuordnen, Umschalter
   Stab/BAWZ, Kachelposition auf der Karte verschieben, Summen je Abschnitt

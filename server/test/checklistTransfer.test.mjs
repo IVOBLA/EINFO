@@ -8,6 +8,7 @@ test("CSV BOM and JSON roundtrip incl umlauts, quotes, semicolon and multiline",
     if(format==="csv")assert.equal(text.charCodeAt(0),0xfeff);
     assert.deepEqual(parseChecklist(text,format),[{number:1,item}]);
   }
+  assert.deepEqual(parseChecklist(exportChecklist([item],"csv").replace("Katastrophenkategorie","Einsatzart"),"csv"),[{number:1,item}]);
   assert.equal(parseChecklist(JSON.stringify({items:[{Einsatzart:"Stabsbeginn",Titel:"Test",Aktiv:"nein"}]}),"json")[0].item.incident_type,"__stabsbeginn__");
 });
 test("reject malformed headers, quotes, format, size and too many rows",()=>{

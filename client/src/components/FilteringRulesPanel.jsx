@@ -164,7 +164,7 @@ export default function FilteringRulesPanel({ locked = false }) {
   const [aiConfigMsg, setAiConfigMsg] = useState("");
   // Szenario-Konfiguration
   const [scenario, setScenario] = useState(null);
-  const [incidentTypes,setIncidentTypes]=useState(null);
+  const [disasterCategories,setDisasterCategories]=useState(null);
   const [editingScenario, setEditingScenario] = useState(false);
   const [editedScenario, setEditedScenario] = useState({});
   const [savingScenario, setSavingScenario] = useState(false);
@@ -202,10 +202,10 @@ export default function FilteringRulesPanel({ locked = false }) {
     loadRules();
     loadAiConfig();
     loadScenario();
-    fetch("/api/types",{credentials:"include"}).then(async r=>{
-      if(!r.ok)throw Error("Einsatzarten nicht verfügbar");
-      const items=await r.json();if(Array.isArray(items))setIncidentTypes(items);
-    }).catch(()=>setIncidentTypes(null));
+    fetch("/api/disaster-categories",{credentials:"include"}).then(async r=>{
+      if(!r.ok)throw Error("Katastrophenkategorien nicht verfügbar");
+      const items=await r.json();if(Array.isArray(items))setDisasterCategories(items);
+    }).catch(()=>setDisasterCategories(null));
   }, []);
 
   // NEU: AI-Analyse-Konfiguration laden
@@ -950,17 +950,17 @@ export default function FilteringRulesPanel({ locked = false }) {
         {editingScenario ? (
           <div className="grid gap-3 text-sm">
             <div>
-              <label className="block text-gray-600 mb-1">Art des Ereignisses:</label>
+              <label className="block text-gray-600 mb-1">Katastrophenkategorie:</label>
               <select data-help="filter.scenarioType"
-                disabled={!incidentTypes}
+                disabled={!disasterCategories}
                 value={editedScenario.artDesEreignisses || ""}
                 onChange={(e) => setEditedScenario({...editedScenario, artDesEreignisses: e.target.value})}
                 className="w-full p-2 border rounded text-sm"
               >
-                <option value="" disabled={incidentTypes?.length!==0}>{incidentTypes?.length===0?"Keine Einsatzart":"Bitte wählen"}</option>
-                {editedScenario.artDesEreignisses&&!incidentTypes?.includes(editedScenario.artDesEreignisses)&&
+                <option value="" disabled={disasterCategories?.length!==0}>{disasterCategories?.length===0?"Keine Katastrophenkategorie":"Bitte wählen"}</option>
+                {editedScenario.artDesEreignisses&&!disasterCategories?.includes(editedScenario.artDesEreignisses)&&
                   <option value={editedScenario.artDesEreignisses} disabled>{editedScenario.artDesEreignisses} (bisheriger Wert)</option>}
-                {incidentTypes?.map(type=><option key={type} value={type}>{type}</option>)}
+                {disasterCategories?.map(type=><option key={type} value={type}>{type}</option>)}
               </select>
             </div>
             <div>
@@ -987,7 +987,7 @@ export default function FilteringRulesPanel({ locked = false }) {
         ) : (
           <div className="grid gap-2 text-sm">
             <div>
-              <span className="text-gray-600">Art des Ereignisses:</span>{" "}
+              <span className="text-gray-600">Katastrophenkategorie:</span>{" "}
               <strong>{scenario?.artDesEreignisses || "Nicht definiert"}</strong>
             </div>
             <div>

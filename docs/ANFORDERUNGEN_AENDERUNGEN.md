@@ -14,6 +14,11 @@ Datenmodell).
 - **Vorgabe:** Die Filmauswahl bei LtStb und S2 darf nicht durch den automatischen Wechsel zur Arbeitsansicht verschwinden.
 - **Umsetzung:** Die Zwischenroute `#/start` bietet die Filmauswahl noch nicht an. Erst am endgültigen Ziel wird sie einmal je Anmeldung geöffnet und als angeboten markiert. Bestehende Filmdateien und Berechtigungen bleiben unverändert.
 
+## 14.12.2026 – Katastrophenkategorien vom Einsatzboard trennen
+
+- **Vorgabe:** Stabsbeginn und Checklisten verwenden einen eigenen, administrierbaren Katalog breiter Katastrophenkategorien, keine Alarmstichwörter des Einsatzboards.
+- **Umsetzung:** Config v43, getrennte Kataloge; historische Szenarien und Checklistenvorlagen bleiben unverändert. Nicht mehr zugeordnete Vorlagen bleiben sichtbar und können neu zugeordnet werden. Die allgemeinen Stabsbeginn-Vorlagen bleiben unverändert wirksam.
+
 ## 14.12.2026 – Checklisten importieren und exportieren
 
 - **Vorgabe:** Rollenbezogene CSV-/JSON-Übertragung, Pflicht-Probelauf, Ergänzen oder Ersetzen nur mit Bestätigung.

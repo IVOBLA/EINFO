@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 558 |
-| davon mit Hoverhelp | 558 (100 %) |
-| Hilfetexte (Controls) | 566 |
-| Panels mit ausführlicher Hilfe | 67 |
+| Bedienelemente im Adminpanel | 559 |
+| davon mit Hoverhelp | 559 (100 %) |
+| Hilfetexte (Controls) | 567 |
+| Panels mit ausführlicher Hilfe | 68 |
 
 ## Panels
 
@@ -24,8 +24,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `import` | Import-Einstellungen | 4 |
 | `operational-policy` | Einsatzparameter | 6 |
 | `catalog-unitTemplates` | Fahrzeugstammdaten | 7 |
-| `checklists` | Checklisten | 18 |
+| `checklists` | Checklisten | 19 |
 | `catalog-incidentTypes` | Einsatzarten | 4 |
+| `catalog-disasterCategories` | Katastrophenkategorien | 4 |
 | `catalog-groupLocations` | Feuerwehr- und Gruppenstandorte | 6 |
 | `catalog-weatherCategories` | Wetter-Einsatzkategorien | 4 |
 | `contacts` | Kontakte verwalten | 17 |
@@ -361,6 +362,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/ChecklistAdminPanel.jsx | select | `checklists.role` |
 | components/ChecklistAdminPanel.jsx | select | `checklists.incidentType` |
 | components/ChecklistAdminPanel.jsx | button:button | `checklists.reload` |
+| components/ChecklistAdminPanel.jsx | select | `checklists.categoryAssign` |
 | components/ChecklistAdminPanel.jsx | input | `checklists.title` |
 | components/ChecklistAdminPanel.jsx | textarea | `checklists.description` |
 | components/ChecklistAdminPanel.jsx | input | `checklists.taskType` |

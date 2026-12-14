@@ -6,7 +6,7 @@ import {loadCatalogItems as load} from "./configCatalogRepository.mjs";
 import {cachedRequestData,invalidateRequestData} from "../utils/requestDataCache.mjs";
 const invalid=(message,status=400)=>Object.assign(Error(message),{status});
 const unavailable=cause=>Object.assign(Error("Stammdaten nicht verfügbar"),{cause,status:503,code:"EINFO_DATABASE_UNAVAILABLE"});
-const names=new Set(["incidentTypes","groupLocations","weatherCategories","unitTemplates"]);
+const names=new Set(["incidentTypes","disasterCategories","groupLocations","weatherCategories","unitTemplates"]);
 const revision=items=>createHash("sha256").update(JSON.stringify(items)).digest("hex");
 function name(value,max=500){
   if(typeof value!=="string"||!value.trim()||value.trim().length>max||/[\u0000-\u001f\u007f]/.test(value))throw invalid("Bezeichnung ungültig");
@@ -31,6 +31,7 @@ export function validateCatalogItems(key,value){
       throw invalid("Ungültiger Gruppenstandort (Breite -90 bis 90, Länge -180 bis 180)");
     return {name:name(item.name),lat:item.lat,lon:item.lon};
   });
+  if(key==="disasterCategories"&&items.some(v=>["__stabsbeginn__","unbekannt","stabsbeginn"].includes(v.toLowerCase())))throw invalid("Reservierte Katastrophenkategorie");
   const keys=items.map(item=>(typeof item==="string"?item:key==="unitTemplates"?item.id:item.name).toLowerCase());
   if(new Set(keys).size!==keys.length)throw invalid("Doppelte Bezeichnung");
   return items;
@@ -49,6 +50,7 @@ export function createConfigCatalogAdmin({read=withConfigDbClient,transaction=co
     if(typeof actor!=="string"||!actor.trim()||actor.length>200)throw invalid("Benutzer-ID fehlt",401);
     try{const result=await transaction(async client=>{
       if(key==="incidentTypes")await client.query("SELECT pg_advisory_xact_lock(71362,1)");
+      else if(key==="disasterCategories")await client.query("SELECT pg_advisory_xact_lock(71362,3)");
       else if(key==="groupLocations")await client.query("SELECT pg_advisory_xact_lock(71362,2)");
       else await client.query("SELECT pg_advisory_xact_lock(71363,hashtext($1))",[key]);
       const current=await load(client,key);
@@ -62,6 +64,10 @@ export function createConfigCatalogAdmin({read=withConfigDbClient,transaction=co
       }else if(key==="incidentTypes"){
         await client.query("DELETE FROM public.incident_types");
         await client.query(`INSERT INTO public.incident_types(name,sort_order)
+          SELECT name,(position-1)::integer FROM unnest($1::text[]) WITH ORDINALITY AS x(name,position)`,[next]);
+      }else if(key==="disasterCategories"){
+        await client.query("DELETE FROM public.disaster_categories");
+        await client.query(`INSERT INTO public.disaster_categories(name,sort_order)
           SELECT name,(position-1)::integer FROM unnest($1::text[]) WITH ORDINALITY AS x(name,position)`,[next]);
       }else if(key==="groupLocations"){
         await client.query("DELETE FROM public.group_locations");

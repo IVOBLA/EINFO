@@ -14,17 +14,17 @@ function requestId(value){
   if(typeof value!=="string"||!uuid.test(value))throw fail("Auftrags-ID ungültig");
   return value;
 }
-export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtbPolicy,loadIncidentTypes=async()=>[],checklist,defaultStab}){
+export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtbPolicy,loadDisasterCategories=async()=>[],checklist,defaultStab}){
   if(typeof loadTemplates!=="function"||typeof loadEtbPolicy!=="function")throw TypeError("Config lifecycle inputs required");
   async function status(){return projectStabStatus(await domain.lifecycle.read());}
   async function settings(){return projectScenarioSettings(await domain.lifecycle.read());}
   async function validateEventType(value){
-    const types=await loadIncidentTypes();
+    const types=await loadDisasterCategories();
     if(value==null||value===""){
-      if(types.length)throw fail("Einsatzart auswählen");
+      if(types.length)throw fail("Katastrophenkategorie auswählen");
       return null;
     }
-    if(typeof value!=="string"||!types.includes(value))throw fail("Unbekannte Einsatzart");
+    if(typeof value!=="string"||!types.includes(value))throw fail("Unbekannte Katastrophenkategorie");
     return value;
   }
   async function issueSafely(scope){
@@ -60,11 +60,13 @@ export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtb
     const stab=payload.dienststelle?.trim()||defaultStab;
     const initialSituation=payload.ausgangslage??"";
     // Alt-API-Aufrufer ohne neues Feld bleiben kompatibel; die GUI sendet es immer.
-    const einsatzart=Object.hasOwn(payload,"einsatzart")?await validateEventType(payload.einsatzart):null;
+    if(Object.hasOwn(payload,"katastrophenkategorie")&&Object.hasOwn(payload,"einsatzart")&&payload.katastrophenkategorie!==payload.einsatzart)throw fail("Widersprüchliche Katastrophenkategorie");
+    const hasCategory=Object.hasOwn(payload,"katastrophenkategorie")||Object.hasOwn(payload,"einsatzart");
+    const category=hasCategory?await validateEventType(Object.hasOwn(payload,"katastrophenkategorie")?payload.katastrophenkategorie:payload.einsatzart):null;
     const templates=await loadTemplates();
     const receipt=await domain.initialSetup.resetAndStart({
       requestId:id,expectedScope,newWorkspace:{id:scenarioId,title,stab},actor,templates,
-      start:{generation:id,exercise:payload.exercise??false,eventType:einsatzart,initialSituation,weather:payload.wetter??null}
+      start:{generation:id,exercise:payload.exercise??false,eventType:category,initialSituation,weather:payload.wetter??null}
     });
     return {ok:true,scenarioId,active:receipt.active,generation:receipt.new_generation,message:`Stab hochgefahren. scenarioId=${scenarioId}`,...(receipt.active?await issueSafely({id:scenarioId,generation:receipt.new_generation}):{})};
   }

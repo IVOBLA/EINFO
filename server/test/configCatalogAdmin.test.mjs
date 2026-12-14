@@ -4,6 +4,8 @@ import {createConfigCatalogAdmin,validateCatalogItems} from "../services/configC
 
 test("catalog validation normalizes names and rejects invalid, duplicate or unknown data",()=>{
   assert.deepEqual(validateCatalogItems("incidentTypes",[" Brand ","Hilfe"]),["Brand","Hilfe"]);
+  assert.deepEqual(validateCatalogItems("disasterCategories",[" Hochwasser ","Blackout"]),["Hochwasser","Blackout"]);
+  assert.throws(()=>validateCatalogItems("disasterCategories",["__stabsbeginn__"]),{status:400});
   assert.deepEqual(validateCatalogItems("groupLocations",[{name:" FF ",lat:46.7,lon:14.1}]),[{name:"FF",lat:46.7,lon:14.1}]);
   for(const [key,items] of [["incidentTypes",["Brand"," brand "]],["weatherCategories",[""]],["groupLocations",[{name:"FF",lat:91,lon:14}]],["groupLocations",[{name:"FF",lat:"46",lon:14}]]])
     assert.throws(()=>validateCatalogItems(key,items),{status:400});

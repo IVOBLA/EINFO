@@ -1,6 +1,6 @@
 import {parseCsv} from "./contactsTransfer.js";
 const fail=message=>Object.assign(Error(message),{status:400});
-export const CHECKLIST_HEADERS=["Einsatzart","Titel","Beschreibung","Typ","Frist_Minuten","Wiederholung_Minuten","Reihenfolge","Aktiv"];
+export const CHECKLIST_HEADERS=["Katastrophenkategorie","Titel","Beschreibung","Typ","Frist_Minuten","Wiederholung_Minuten","Reihenfolge","Aktiv"];
 const fields=["incident_type","title","description","task_type","due_minutes","repeat_minutes","sort_order","active"];
 const START="__stabsbeginn__";
 const formula=/^[=+\-@\t\r]/;
@@ -18,7 +18,7 @@ function n(v){if(v==null||v==="")return null;if(typeof v==="number")return v;if(
 function active(v){if(v===undefined||v===null||v==="")return true;if(typeof v==="boolean")return v;return /^(ja|true|1)$/i.test(v)?true:/^(nein|false|0)$/i.test(v)?false:v;}
 function from(raw){
   if(!raw||Array.isArray(raw)||typeof raw!=="object")throw fail("Ungültiger Eintrag");
-  const incident=raw.incident_type??raw.Einsatzart??"";
+  const incident=raw.incident_type??raw.Katastrophenkategorie??raw.Einsatzart??"";
   return {incident_type:typeof incident==="string"&&(!incident.trim()||incident.trim()==="Stabsbeginn")?START:incident,
     title:raw.title??raw.Titel,description:raw.description??raw.Beschreibung??"",task_type:raw.task_type??raw.Typ??"Auftrag",
     due_minutes:n(raw.due_minutes??raw.Frist_Minuten),repeat_minutes:n(raw.repeat_minutes??raw.Wiederholung_Minuten),
@@ -39,7 +39,7 @@ export function parseChecklist(text,format){
     }
     if(quoted)throw fail("CSV: nicht geschlossenes Anführungszeichen");
     const [header,...data]=parseCsv(text);
-    if(!header||header.length!==CHECKLIST_HEADERS.length||header.some((v,i)=>v.trim()!==CHECKLIST_HEADERS[i]))throw fail("CSV-Kopfzeile ungültig");
+    if(!header||header.length!==CHECKLIST_HEADERS.length||header.some((v,i)=>v.trim()!==CHECKLIST_HEADERS[i]&&!(i===0&&v.trim()==="Einsatzart")))throw fail("CSV-Kopfzeile ungültig");
     rows=data.map(row=>row.length===fields.length?Object.fromEntries(fields.map((f,i)=>[f,unescape(row[i])])):null);
   }else throw fail("Unbekanntes Dateiformat");
   if(rows.length>2000)throw fail("Maximal 2000 Zeilen");

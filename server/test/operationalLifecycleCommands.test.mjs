@@ -9,7 +9,7 @@ function fixture({incidentTypes=["Hochwasser","Sturm"],checklist,eventType=null}
   const domain={lifecycle:{read:async()=>state,updateSettings:async cmd=>{calls.push(cmd);return state;},end:async cmd=>{calls.push(cmd);return state;}},
     initialSetup:{resetAndStart:async cmd=>{calls.push(cmd);return {active:true,new_generation:cmd.start.generation};},
       reset:async cmd=>{calls.push(cmd);return {archive_name:"archive.zip",replayed:false};}}};
-  const service=createOperationalLifecycleCommands({domain,defaultStab:"CI",loadTemplates:async()=>templates,loadEtbPolicy:async()=>etbPolicy,loadIncidentTypes:async()=>incidentTypes,checklist});
+  const service=createOperationalLifecycleCommands({domain,defaultStab:"CI",loadTemplates:async()=>templates,loadEtbPolicy:async()=>etbPolicy,loadDisasterCategories:async()=>incidentTypes,checklist});
   return {service,calls,templates,etbPolicy};
 }
 test("lifecycle status and settings use only the current SQL state",async()=>{
@@ -22,12 +22,14 @@ test("lifecycle status and settings use only the current SQL state",async()=>{
 });
 test("start retries derive identical IDs from the request and atomically supply installed templates",async()=>{
   const {service,calls,templates}=fixture(),requestKey=randomUUID();
-  const command={scope,actor,requestKey,payload:{einsatztitel:"Lage",einsatzart:"Hochwasser",ausgangslage:"Test",wetter:"Regen"}};
+  const command={scope,actor,requestKey,payload:{einsatztitel:"Lage",katastrophenkategorie:"Hochwasser",ausgangslage:"Test",wetter:"Regen"}};
   const first=await service.start(command),second=await service.start(command);
   assert.deepEqual(first,second);assert.deepEqual(calls[0],calls[1]);
   assert.equal(calls[0].start.eventType,"Hochwasser");
   assert.equal(calls[0].start.initialSituation,"Test");
   await assert.rejects(service.start({...command,payload:{einsatzart:"Unbekannt"}}),{status:400});
+  await assert.rejects(service.start({...command,payload:{katastrophenkategorie:"Türöffnung"}}),{status:400});
+  await assert.rejects(service.start({...command,payload:{katastrophenkategorie:"Hochwasser",einsatzart:"Sturm"}}),{status:400});
   await assert.rejects(service.start({...command,payload:{einsatzart:null}}),{status:400});
   assert.equal(first.generation,requestKey);assert.deepEqual(calls[0].templates,templates);
   assert.equal(calls[0].newWorkspace.stab,"CI");

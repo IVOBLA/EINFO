@@ -7,6 +7,7 @@ export async function readUnitTemplates(client,{chatbot=false}={}){
 export async function loadCatalogItems(client,key){
   if(key==="unitTemplates")return readUnitTemplates(client);
   if(key==="incidentTypes")return (await client.query("SELECT name FROM public.incident_types ORDER BY sort_order,name")).rows.map(row=>row.name);
+  if(key==="disasterCategories")return (await client.query("SELECT name FROM public.disaster_categories ORDER BY sort_order,name")).rows.map(row=>row.name);
   if(key==="groupLocations")return (await client.query("SELECT name,lat,lon FROM public.group_locations ORDER BY name")).rows;
   if(key!=="weatherCategories")throw Error("Unbekannter Stammdatenkatalog");
   const row=(await client.query(`SELECT COALESCE(s.settings,d.settings) AS settings FROM public.module_defaults d

@@ -61,7 +61,7 @@ async function advance(page,title,from,to){
   await expect(page.getByRole("button",{name:"Aktualisieren",exact:true})).toBeEnabled();
 }
 
-test("Einsatzart und rollenbezogene Checklisten: Pflege, Gong, Ausgabe, Serie und Stopp @prio1",async({browser})=>{
+test("Katastrophenkategorie und rollenbezogene Checklisten: Pflege, Gong, Ausgabe, Serie und Stopp @prio1",async({browser})=>{
   test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_CORE_SQL!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte SQL-Testdatenbanken");
   test.setTimeout(240_000);
   const sessions=[];
@@ -70,17 +70,20 @@ test("Einsatzart und rollenbezogene Checklisten: Pflege, Gong, Ausgabe, Serie un
   const admin=await log("ADMIN");
   try{
     await openAdmin(admin.page);
-    const catalogUrl="/api/admin/catalogs/incidentTypes";
+    const catalogUrl="/api/admin/catalogs/disasterCategories";
+    const boardCatalog=await (await admin.context.request.get("/api/admin/catalogs/incidentTypes")).json();
     const original=await (await admin.context.request.get(catalogUrl)).json();
     if(!original.items.includes("Hochwasser")){
-      await admin.page.getByRole("button",{name:"Eintrag hinzufügen – Einsatzarten",exact:true}).click();
-      await admin.page.getByRole("textbox",{name:"Einsatzarten "+(original.items.length+1),exact:true}).fill("Hochwasser");
+      await admin.page.getByRole("button",{name:"Eintrag hinzufügen – Katastrophenkategorien",exact:true}).click();
+      await admin.page.getByRole("textbox",{name:"Katastrophenkategorien "+(original.items.length+1),exact:true}).fill("Hochwasser");
       const saved=responseFor(admin.page,catalogUrl,"PUT");
       await save(admin.page).click();
       expect((await saved).ok()).toBe(true);
       await expect.poll(async()=> (await (await admin.context.request.get(catalogUrl)).json()).items.includes("Hochwasser")).toBe(true);
       await openAdmin(admin.page); // checklist panel must use the newly saved catalog
     }
+    expect((await (await admin.context.request.get("/api/admin/catalogs/incidentTypes")).json()).items).toEqual(boardCatalog.items);
+    expect(original.items).not.toContain("Türöffnung");
     const role=admin.page.locator('[data-help="checklists.role"]');
     const type=admin.page.locator('[data-help="checklists.incidentType"]');
     const s4url="/api/admin/checklists/S4",s6url="/api/admin/checklists/S6";
@@ -90,7 +93,7 @@ test("Einsatzart und rollenbezogene Checklisten: Pflege, Gong, Ausgabe, Serie un
     await expect(type.locator('option[value="Hochwasser"]')).toHaveCount(1);
     const before=await (await admin.context.request.get(s4url)).json();
     const csv=[
-      "Einsatzart;Titel;Beschreibung;Typ;Frist_Minuten;Wiederholung_Minuten;Reihenfolge;Aktiv",
+      "Katastrophenkategorie;Titel;Beschreibung;Typ;Frist_Minuten;Wiederholung_Minuten;Reihenfolge;Aktiv",
       `Hochwasser;${once};Fiktiver Versorgungsbedarf;Auftrag;25;;0;ja`,
       `Hochwasser;${series};"Fiktive Lage; Pegel prüfen";Kontrolle;60;30;1;ja`
     ].join("\r\n");
@@ -114,6 +117,30 @@ test("Einsatzart und rollenbezogene Checklisten: Pflege, Gong, Ausgabe, Serie un
     await admin.page.locator('[data-help="checklists.title"]').last().fill(generic);
     await admin.page.locator('[data-help="checklists.due"]').last().fill("20");
     await admin.page.locator('[data-help="checklists.repeat"]').last().fill("30");
+    // Codex regression: a successful catalog save must not mark a failed
+    // checklist draft as saved when the catalog options refresh.
+    const toolbar=admin.page.getByRole("toolbar",{name:"Speichern"});
+    await expect(toolbar.getByText(/Ungespeichert:.*Checklisten/)).toBeVisible();
+    const category=uniq("CI Katastrophenkategorie");
+    const catalogBefore=await (await admin.context.request.get(catalogUrl)).json();
+    await admin.page.getByRole("button",{name:"Eintrag hinzufügen – Katastrophenkategorien",exact:true}).click();
+    await admin.page.getByRole("textbox",{name:"Katastrophenkategorien "+(catalogBefore.items.length+1),exact:true}).fill(category);
+    await expect(toolbar.getByText(/Ungespeichert:.*Checklisten.*Katastrophenkategorien/)).toBeVisible();
+    const failChecklist=route=>route.request().method()==="PUT"
+      ?route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"CI Speichern fehlgeschlagen"})})
+      :route.continue();
+    await admin.page.route("**"+s6url,failChecklist);
+    const failed=responseFor(admin.page,s6url,"PUT");
+    const categorySaved=responseFor(admin.page,catalogUrl,"PUT");
+    await save(admin.page).click();
+    expect((await failed).status()).toBe(503);
+    expect((await categorySaved).ok()).toBe(true);
+    await expect(type.getByRole("option",{name:category,exact:true})).toHaveCount(1);
+    await expect(toolbar.getByText(/Nicht gespeichert.*Checklisten/)).toBeVisible();
+    await expect(admin.page.locator('[data-help="checklists.title"]').last()).toHaveValue(generic);
+    await expect(save(admin.page)).toBeEnabled();
+    expect((await (await admin.context.request.get(s6url)).json()).items.some(i=>i.title===generic)).toBe(false);
+    await admin.page.unroute("**"+s6url,failChecklist);
     const s6saved=responseFor(admin.page,s6url,"PUT");
     await save(admin.page).click();
     expect((await s6saved).ok()).toBe(true);
@@ -127,7 +154,7 @@ test("Einsatzart und rollenbezogene Checklisten: Pflege, Gong, Ausgabe, Serie un
     await lt.page.goto("/#/protokoll");
     await lt.page.getByText("Einsatztitel:",{exact:true}).click();
     await lt.page.getByPlaceholder("Einsatztitel eingeben…").fill(uniq("CI Hochwasser"));
-    await lt.page.getByLabel("Einsatzart",{exact:true}).selectOption("Hochwasser");
+    await lt.page.getByLabel("Katastrophenkategorie",{exact:true}).selectOption("Hochwasser");
     await lt.page.getByPlaceholder("Ausgangslage beschreiben…").fill("Fiktive Ausgangslage des GUI-Tests");
     const start=responseFor(lt.page,"/api/protocol/stab/hochfahren","POST");
     await lt.page.getByRole("button",{name:"Stab hochfahren",exact:true}).click();
