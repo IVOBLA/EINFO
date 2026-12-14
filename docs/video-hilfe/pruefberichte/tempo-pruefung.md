@@ -11,7 +11,7 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 | 05-meldestelle | 82.4 s | 2.35 | 4.32 | 4% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
 | 06-scan | 130.9 s | 2.18 | 4.39 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
 | 07-sprache | 62.6 s | 2.31 | 4.38 | 5% | 0 | 3 | 0.0 s | 1.00–1.00 | OK |
-| 08-aufgaben | 82.5 s | 2.24 | 4.31 | 6% | 0 | 7 | 0.0 s | 1.00–1.00 | OK |
+| 08-aufgaben | 84.8 s | 2.25 | 4.34 | 5% | 0 | 7 | 0.0 s | 1.00–1.00 | OK |
 | 09-lagekarte | 87.9 s | 2.14 | 4.33 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
 | 10-wetter-pegel | 105.2 s | 2.13 | 4.34 | 4% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
 | 11-protokolle | 102.0 s | 2.08 | 4.36 | 5% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |

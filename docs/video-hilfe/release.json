@@ -35,9 +35,9 @@
   "sha256": "b9036737a8d604cc61d422cca9bfd4eddc1ba8ba26d7a269becfddfbfab96d41"
  },
  "08-aufgaben": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "b3684245083778905d2079042163e9d81aa30c0da3fe0fcf256618931f28fe02"
+  "commit": "8a6f5f3",
+  "run": "49397129983",
+  "sha256": "74197bf2d79db411d5b23def2c452cfdbdde590af723848158ba1672ac259dff"
  },
  "09-lagekarte": {
   "commit": "fe4c297",
