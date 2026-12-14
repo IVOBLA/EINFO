@@ -64,6 +64,7 @@ test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
   await expect(s6.page.getByTitle("Einsatz anlegen")).toHaveCount(0);
   const overview=s6.page.getByRole("region",{name:"Kontaktübersicht",exact:true});
   await expect(overview).toBeVisible();
+  await expect(overview.getByRole("button",{name:/^Handlungsbedarf/})).toHaveAttribute("aria-pressed","true");
   await overview.getByRole("button",{name:"Maximieren",exact:true}).click();
   await expect(s6.page.locator("#areaFilter,#boardSearch")).toHaveCount(0);
   await overview.getByRole("button",{name:"Wiederherstellen",exact:true}).click();
@@ -73,7 +74,12 @@ test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
   await expect(row.getByText("Kein Kontakt",{exact:true})).toBeVisible();
   const card=board.locator("li").filter({has:s6.page.getByText(name,{exact:true})});
   await expect(card.getByTitle("Bearbeiten",{exact:true})).toHaveCount(0);
-  await row.getByRole("button",{name:"Kontakt erfassen"}).click();
+  await row.getByRole("button",{name:new RegExp(name)}).click();
+  const info=s6.page.getByRole("dialog",{name:"Einsatz-Info"});
+  await expect(info).toBeVisible();
+  for(const action of ["Ins ETB übernehmen","Mail senden","Bild anfordern","Drucken","Bearbeiten","In Lagekarte zeigen"])
+   await expect(info.getByRole("button",{name:action,exact:true})).toHaveCount(0);
+  await info.getByRole("button",{name:"Kontakt erfassen",exact:true}).click();
   await expect(s6.page.getByLabel("Titel",{exact:true})).toBeDisabled();
   await s6.page.getByTestId("edit-responsible-field").getByLabel("Name",{exact:true}).fill("Funkstelle AP6");
   const saved=s6.page.waitForResponse(r=>r.url().endsWith("/responsible")&&r.request().method()==="PATCH");

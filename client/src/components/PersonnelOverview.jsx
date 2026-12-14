@@ -33,6 +33,7 @@ export function PersonnelSummary({overview}){
     <div className="grid gap-1 [grid-template-columns:repeat(auto-fit,minmax(110px,1fr))] text-xs">
       <div className="rounded border border-sky-300 bg-white p-2"><strong>Erfasste Mannschaft</strong><div className="text-xl">{overview.recorded}</div><span>Board + freie Kräfte</span></div>
       <div className="rounded border border-sky-300 bg-white p-2"><strong>Erfasste Fzg.</strong><div className="text-xl">{rows.length}</div><span>{overview.missing} ohne Stärke</span></div>
+      <div className="rounded border border-sky-300 bg-sky-100 p-2"><strong>Aktuell Beteiligt</strong><div className="text-xl">{overview.recorded}</div><span>Summe aller Status</span></div>
       {displayedStates.map(key=>{const v=sums[key];return <div key={key} className={"rounded border p-2 "+(STATUS_TONE[key]??"bg-white")}>
         <strong>{PERSONNEL_LABELS[key]}</strong><div className="text-xl">{v.persons}</div><span>{v.units} Einheiten (Fzg.){v.unitPersons!==v.persons?" · Einheitenstärke "+v.unitPersons:""}{v.missing>0?" · "+v.missing+" Stärke fehlt":""}</span>
         {(key==="reserve"||key==="staging")&&v.availableUnits!==v.units&&<div>Davon verfügbar: {v.availableUnits} Einheiten (Fzg.) · {v.availablePersons} bekannte Kräfte</div>}

@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – S6: Einsatz-Info ausschließlich zur Kontaktpflege
+
+- In der S6-Arbeitsansicht und für Benutzer mit ausschließlich S6-Kontaktrecht sind nur Verantwortlicher und Kontaktmöglichkeit bearbeitbar; weitere Einsatz-Info-Aktionen entfallen. Mailversand der Einsatzkarte, Bildanforderung und serverseitiger Druck werden auch am API-Endpunkt für S6 ohne weitere taktische Rolle abgelehnt. Die Kontaktübersicht startet mit dem Filter **Handlungsbedarf**. Andere Arbeitsbereiche bleiben unverändert.
+
 ## 13.12.2026 – Pflichtgrund bei Nicht-Verfügbarkeit (PR #1028)
 
 - **Vorgabe:** Beim Nicht-Verfügbar-Stellen einer Gruppe oder Einheit muss ein Grund erfasst werden, unabhängig von der optionalen Dauer.

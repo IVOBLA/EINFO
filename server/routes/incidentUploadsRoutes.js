@@ -1,4 +1,5 @@
 import express from "express";
+import {requireIncidentActionPermission} from "../utils/boardPermissions.mjs";
 import crypto from "node:crypto";
 import path from "node:path";
 import fsSync from "node:fs";
@@ -196,7 +197,7 @@ async function readIncident(req,fn){
     return fn(read,scope);
   });
 }
-router.post("/api/incidents/:incidentId/upload-invite", requireAuth, async (req, res) => {
+router.post("/api/incidents/:incidentId/upload-invite", requireAuth, requireIncidentActionPermission, async (req, res) => {
   try {
     const incidentId = sanitizeIncidentId(req.params.incidentId);
     if (!incidentId) {

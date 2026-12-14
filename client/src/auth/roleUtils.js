@@ -127,3 +127,11 @@ export function canEditPersonnel(userLike){
   const user=userLike??currentUser();
   return Array.from(ROLE_MAP?.entries()??[]).some(([id,role])=>hasRole(id,user)&&!role.passiveDisplay&&(role.apps?.personal??(id==="S1"&&["view","edit"].includes(role.apps?.einsatzboard)?"edit":"none"))==="edit");
 }
+
+
+// In the S6 workplace the incident dialog is contact-only, regardless of
+// additional roles. Outside it, separately authorized tactical roles retain access.
+export function isS6ContactOnly(userLike,workplaceId){
+  const u=userLike??currentUser();
+  return workplaceId==="S6" || (hasRole("S6",u)&&!userRoleIds(u).some(id=>id!=="S6"&&canEditAppForRole("einsatzboard",id,u)));
+}

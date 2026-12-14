@@ -25,12 +25,14 @@ test("incident invite and mobile upload are bound to the original scope and UUID
         }}});
     }
   };
-  const app=express();app.use(express.json());app.use(createIncidentUploadsRoutes({domain,requireAuth:(req,_res,next)=>{req.user={id:1,username:"test"};next();}}));
+  const app=express();app.use(express.json());app.use(createIncidentUploadsRoutes({domain,requireAuth:(req,_res,next)=>{req.user={id:1,username:"test",role:req.get("x-test-role")||"S3"};next();}}));
   const server=app.listen(0,"127.0.0.1");await once(server,"listening");
   const url="http://127.0.0.1:"+server.address().port,base=url+"/api/incidents/"+id,
     headers={"X-EINFO-Operational-Scope":JSON.stringify(scope),"Content-Type":"application/json"};
   try{
     const post=(body,h=headers)=>fetch(base+"/upload-invite",{method:"POST",headers:h,body:JSON.stringify(body)});
+    assert.equal((await post({revision:3},{...headers,"x-test-role":"S6"})).status,403);
+    assert.equal(audits.length,0);
     assert.equal((await post({revision:2})).status,409);
     assert.equal((await post({revision:3},{"Content-Type":"application/json"})).status,428);
     const invite=await post({revision:3,ttlMinutes:10});

@@ -4,7 +4,7 @@ import {CHANNEL_LABELS} from "./ResponsibleContactField.jsx";
 
 const statusClass={missing:"bg-red-100 text-red-800",incomplete:"bg-amber-100 text-amber-900",present:"bg-green-100 text-green-800",hidden:"bg-slate-100 text-slate-700",stale:"bg-amber-100 text-amber-900"};
 export default function S6ContactOverview({board,boardViewMode,canEdit,onEdit,onDetails}){
-  const [filter,setFilter]=useState("all"),[query,setQuery]=useState("");
+  const [filter,setFilter]=useState("open"),[query,setQuery]=useState("");
   const rows=contactRows(board,boardViewMode),visible=filterContactRows(rows,filter,query);
   const count=key=>filterContactRows(rows,key,"").length;
   return <div className="flex flex-col h-full min-h-0 p-2 gap-2">

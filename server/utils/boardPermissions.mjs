@@ -39,3 +39,18 @@ export async function hasTileContactEditPermission(user,getRoles=configRoles.get
   if(!Array.isArray(roles))throw new Error("Ungültige Rollenrichtlinie");
   return roles.some(role=>ids.has(idOf(role))&&!role.passiveDisplay&&roleApps(role).kachelkontakt==="edit");
 }
+
+
+// S6 may maintain contact details, but not initiate incident print/mail or
+// upload invitations. Independently assigned tactical roles retain their rights.
+export async function hasIncidentActionPermission(user,getRoles=configRoles.get){
+  const ids=[user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf).filter(Boolean);
+  if(!ids.includes("S6"))return true;
+  return hasBoardEditPermission({roles:ids.filter(id=>id!=="S6")},getRoles);
+}
+export async function requireIncidentActionPermission(req,res,next){
+  try{
+    if(await hasIncidentActionPermission(req.user))return next();
+    return res.status(403).json({ok:false,error:"Nur Kontaktbearbeitung zulässig"});
+  }catch{return res.status(503).json({ok:false,error:"Rollenrichtlinie nicht verfügbar"});}
+}

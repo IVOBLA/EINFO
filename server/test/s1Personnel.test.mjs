@@ -41,6 +41,23 @@ test("Aktive Board-Summe, Unterkarte, Klon, manuelle Stärke, fehlende Stärke u
  assert.equal(after.sums.reserve.persons,0);assert.equal(after.sums.reserve.units,1);
  assert.equal(after.sums.deployed.persons,12);assert.equal(after.recorded,before.recorded);
 });
+test("Aktuell Beteiligt entspricht der Summe aller sechs Statusgruppen",()=>{
+ const units=[{id:"A",mannschaft:3},{id:"B",mannschaft:4},{id:"C",mannschaft:5},{id:"D",mannschaft:6},{id:"E",mannschaft:7},{id:"F",mannschaft:8,available:false},{id:"G",mannschaft:null}];
+ const board={columns:{neu:{items:[
+  {id:"I",cardKind:"incident",assignedVehicles:["A"],manualPersonnel:9},
+  {id:"R",cardKind:"area",content:"Reserve West",assignedVehicles:["B"]},
+  {id:"B",cardKind:"area",content:"Bereitstellungsraum",assignedVehicles:["C"]},
+  {id:"S",cardKind:"area",content:"Sammelplatz",assignedVehicles:["D"]}
+ ]},"in-bearbeitung":{items:[]},erledigt:{items:[{id:"H",everPersonnel:42}]} }};
+ const overview=personnelOverview(board,units,new Set());
+ assert.deepEqual(Object.fromEntries(Object.entries(overview.sums).map(([key,value])=>[key,value.persons])),
+  {deployed:9,free:7,staging:5,reserve:4,unavailable:8,otherArea:6});
+ assert.equal(overview.recorded,39);
+ assert.equal(overview.recorded,Object.values(overview.sums).reduce((sum,value)=>sum+value.persons,0));
+ assert.equal(overview.missing,1);
+ board.columns.neu.items[0].manualPersonnel=10;
+ assert.equal(personnelOverview(board,units,new Set()).recorded,40);
+});
 test("S1 darf Abschnitte und freie Bereiche zuordnen, nicht Einsatzstellen",async()=>{
  const cards=[{id:"R",card_kind:"area",title:"Reserve",column_id:"neu"},{id:"B",card_kind:"area",title:"Bereitstellungsraum",column_id:"neu"},{id:"S",card_kind:"section",title:"Abschnitt",column_id:"neu"},{id:"F",card_kind:"area",title:"Sammelplatz",column_id:"neu"},{id:"I",card_kind:"incident",title:"Einsatz",column_id:"in-bearbeitung"}];
  const units=[{unit_id:"U",incident_id:null},{unit_id:"V",incident_id:"I"}];
