@@ -23,7 +23,7 @@ praktischer Auswirkung.
 
 * **Checklisten-Ausgabe:** Aufgaben automatisch beim Stabsbeginn und bei neuer Katastrophenkategorie auf die Rollenboards verteilen; fehlende Aufgaben können ohne Doppelte nachgeholt werden.
 
-* **Checklisten:** Administration der Aufgaben-Vorlagen je Katastrophenkategorie und Rolle mit Frist, Reihenfolge, Aktivität und Wiederholungsintervall.
+* **Checklisten:** Administration der Aufgaben-Vorlagen je Katastrophenkategorie und Rolle mit Frist, Reihenfolge, Aktivität und Wiederholungsintervall. Kompakte Pflege im Adminpanel: eine direkt bearbeitbare Tabellenzeile je Eintrag mit gemeinsamen Spaltenüberschriften.
 
 * **Stabsbeginn:** Katastrophenkategorie aus eigenem Katalog im Adminpanel auswählen, getrennt von Einsatzboard-Einsatzarten; Ausgangslage separat erfassen. Kategorie im Einsatztagebuch und als KI-Lagekontext. Bestehende Checklisten können einer neuen Kategorie zugeordnet werden.
 
