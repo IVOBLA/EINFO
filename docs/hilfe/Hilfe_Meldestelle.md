@@ -27,6 +27,8 @@ Standardmäßig gelten folgende Rechte (änderbar im Adminpanel unter **Zugang &
 
 **Hinweis:** Solange LtStb oder LtStbStv angemeldet ist, hat S3 nur Leserechte und kann keine neuen Einträge anlegen.
 
+Die Plus-Schaltfläche und **+ Eintrag anlegen** erscheinen nur mit wirksamem Meldungsanlagerecht. Speichern und Drucken werden nur bei der jeweils bestehenden Berechtigung angezeigt; die Sonderregel für Meldungen aus eigenen Aufgaben bleibt erhalten. **Erledigt** bleibt der bearbeitungsberechtigten Meldestelle vorbehalten. Stab hochfahren, Einsatz beenden und Bereichsfestlegung erscheinen nur für die berechtigte Stabsführung.
+
 ### Aufgaben der Rollen in der Meldestelle
 
 * **MS – Meldestelle** – führt das Protokoll: erfasst alle ein- und ausgehenden Meldungen, leitet sie an die
@@ -48,7 +50,7 @@ die zuletzt geladenen Einträge bleiben sichtbar.
 | Element | Bedeutung |
 |---|---|
 | Suche | Sucht in Nr., Datum, Zeit, Von, Meldetext, Meldungstyp, Kanal, Richtung, Empfängern, Rolle und Maßnahmen. |
-| + Eintrag anlegen | Neuen Eintrag anlegen (ausgegraut ohne Berechtigung bzw. für S3, solange LtStb angemeldet ist). |
+| + Eintrag anlegen | Neuen Eintrag anlegen (nur sichtbar mit Berechtigung; für S3 nur ohne angemeldeten LtStb/LtStbStv). |
 | Scan-Eingang | Nur Meldestelle, nur wenn der Meldezettel-Scan eingeschaltet ist: eingelesene Meldezettel (Zahl = noch nicht übernommene Seiten, ⟳ = Scan läuft). Siehe „Meldezettel einscannen“. |
 
 Die Protokolleinträge als Datei (Geschäftsbuch, Meldungshistorie, jeweils CSV und Excel) gibt es auf dem Schirm

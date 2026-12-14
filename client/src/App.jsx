@@ -2282,7 +2282,7 @@ if (route.startsWith("/protokoll/edit/")) {
       <CornerHelpLogout
         helpHref="/Hilfe_Meldestelle.pdf"
         helpTitle="Hilfe – Meldestelle/Protokoll"
-        onAdd={() => { window.location.hash = "/protokoll/neu"; }}
+        onAdd={protocolCanEdit && !protocolS3Blocked ? () => { window.location.hash = "/protokoll/neu"; } : undefined}
         addTitle="Neuen Eintrag anlegen"
         navButtons={getNavButtons("meldestelle", hasRole("Admin", user))}
       />
@@ -2315,7 +2315,7 @@ if (route.startsWith("/protokoll/neu")) {
       <CornerHelpLogout
         helpHref="/Hilfe_Meldestelle.pdf"
         helpTitle="Hilfe – Meldestelle/Protokoll"
-        onAdd={() => { window.location.hash = "/protokoll/neu"; }}
+        onAdd={protocolCanEdit && !protocolS3Blocked ? () => { window.location.hash = "/protokoll/neu"; } : undefined}
         addTitle="Neuen Eintrag anlegen"
         navButtons={getNavButtons("meldestelle", hasRole("Admin", user))}
       />
@@ -2434,7 +2434,7 @@ if (route.startsWith("/protokoll")) {
       <CornerHelpLogout
         helpHref="/Hilfe_Meldestelle.pdf"
         helpTitle="Hilfe – Meldestelle/Protokoll"
-        onAdd={() => { window.location.hash = "/protokoll/neu"; }}
+        onAdd={protocolCanEdit && !protocolS3Blocked ? () => { window.location.hash = "/protokoll/neu"; } : undefined}
         addTitle="Neuen Eintrag anlegen"
         navButtons={getNavButtons("meldestelle", hasRole("Admin", user))}
       />
@@ -2455,7 +2455,7 @@ if (route.startsWith("/protokoll")) {
   />
   <div className="flex items-center gap-2">
     <ScanInboxButton />
-    <button
+    {protocolCanEdit && !protocolS3Blocked && <button
       onClick={() => {
         if (!protocolCanEdit || protocolS3Blocked) return;
         const currentHash = window.location.hash.replace(/^#/, "");
@@ -2477,7 +2477,7 @@ if (route.startsWith("/protokoll")) {
       }
     >
       + Eintrag anlegen
-    </button>
+    </button>}
   </div>
 </div>
 
@@ -2741,7 +2741,7 @@ if (route.startsWith("/protokoll")) {
       <CornerHelpLogout
         helpHref={workplace?.id==="S6"?"/Hilfe_S6.pdf":workplace?.id==="S3"?"/Hilfe_S3.pdf":workplace?.id==="S1"?"/Hilfe_S1.pdf":"/Hilfe.pdf"}
         helpTitle={workplace?"Hilfe – Arbeitsplatz "+workplace.label:"Hilfe – Einsatzstellen-Übersicht"}
-        onAdd={canEdit ? openAddModal : undefined}
+        onAdd={canEdit && showBoardFilters ? openAddModal : undefined}
         addTitle="Einsatz anlegen"
         navButtons={getNavButtons(workplace?"workplace":"einsatz", hasRole("Admin", user))}
       />
@@ -2849,17 +2849,17 @@ if (route.startsWith("/protokoll")) {
           {/* Wetter: Warnungen als Hinweis/Ton im Stab */}
           <WeatherAlertIndicator className="mr-1" />
           {!workplace&&<>
-          <button onClick={onPdf} className="header-btn">PDF</button>
+          {canEdit&&<button onClick={onPdf} className="header-btn">PDF</button>}
 
 
-          <button
+          {canEdit&&<button
             onClick={doManualImport}
             disabled={readOnly || importBusy}
             className="header-btn"
             title="Import sofort ausfuehren"
           >
             {importBusy ? "Import..." : "Import"}
-          </button>
+          </button>}
 
           <button
             onClick={openLagekarte}
@@ -2888,7 +2888,7 @@ if (route.startsWith("/protokoll")) {
             onImportInfo={setImportInfo}
           />
 
-          {demoMode && (
+          {demoMode && policyReady && hasRole("Admin",user) && (
             <button
               onClick={onReset}
               disabled={!policyReady || !hasRole("Admin") || loadingReset}

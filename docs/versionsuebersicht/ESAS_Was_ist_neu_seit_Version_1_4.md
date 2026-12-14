@@ -463,6 +463,8 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen Arbeitsansicht kombinieren. Das gesonderte Kontaktrecht ermöglicht die Pflege von Verantwortlichen und Kontaktmöglichkeiten ohne taktische Änderungen.
 
+- Berechtigungsabhängige Schaltflächen auch in Einsatzboard, Meldestelle, Aufgabenboard und Dateiablage: nicht erlaubte Aktionen werden ausgeblendet, reine Anzeigen bleiben bestehen.
+- Einsatz-Info: Ausgabe- und Bildanforderungsschaltflächen nur mit Einsatzboard-Bearbeitungsrecht; ETB-Übernahme nur mit ETB-Bearbeitungsrecht.
 - S6: Die Einsatz-Info ist auf Kontaktpflege beschränkt; alle anderen Bearbeitungs- und Ausgabeaktionen entfallen dort. Die Kontaktübersicht startet mit **Handlungsbedarf**.
 - S6: Konfigurierbare Kontaktübersicht nicht archivierter Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung. Im Stabmodus nur Abschnitte und freie Bereiche, im BAWZ-Modus auch Einsatzstellen.
 

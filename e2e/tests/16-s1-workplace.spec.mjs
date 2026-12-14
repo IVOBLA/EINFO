@@ -75,6 +75,15 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
       expect((await created).ok()).toBeTruthy();
       await expect(cardForm).toBeHidden();
     }
+    // The centrally configured board edit right controls incident output actions;
+    // ETB continues to use its separate access endpoint.
+    const actionNames=["Mail senden","Bild anfordern","Drucken","Bearbeiten"];
+    const editorCard=s2.page.locator("li").filter({has:s2.page.getByText(area,{exact:true})});
+    await editorCard.hover();
+    await editorCard.getByTitle("Einsatz-Info",{exact:true}).click();
+    const editorInfo=s2.page.getByRole("dialog",{name:"Einsatz-Info",exact:true});
+    for(const name of actionNames)await expect(editorInfo.getByRole("button",{name,exact:true})).toBeVisible();
+    await editorInfo.getByRole("button",{name:"Schließen",exact:true}).click();
     await s1.page.goto("/");
     await expect(s1.page.getByRole("navigation",{name:"Arbeitsansicht"})).toHaveCount(0);
     await expect(s1.page).toHaveURL(/#\/arbeitsplatz\/S1$/);
@@ -86,6 +95,17 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const messages=s1.page.getByRole("region",{name:"Meldungen an S1"});
     const details=s1.page.getByRole("region",{name:"Kräfte nach Zuordnung"});
     await expect(messages).toBeVisible();
+    const readOnlyCard=details.locator("li").filter({has:s1.page.getByText(area,{exact:true})});
+    await readOnlyCard.hover();
+    const etbAccess=s1.page.waitForResponse(r=>new URL(r.url()).pathname==="/api/protokolle/etb/access");
+    await readOnlyCard.getByTitle("Einsatz-Info",{exact:true}).click();
+    const readOnlyInfo=s1.page.getByRole("dialog",{name:"Einsatz-Info",exact:true});
+    await expect(readOnlyInfo).toBeVisible();
+    for(const name of actionNames)await expect(readOnlyInfo.getByRole("button",{name,exact:true})).toHaveCount(0);
+    const etbResponse=await etbAccess;
+    const mayTransfer=etbResponse.ok()&&(await etbResponse.json()).canEdit===true;
+    await expect(readOnlyInfo.getByRole("button",{name:"Ins ETB übernehmen",exact:true})).toHaveCount(mayTransfer?1:0);
+    await readOnlyInfo.getByRole("button",{name:"Schließen",exact:true}).click();
     const left=await forces.boundingBox(),right=await details.boundingBox();
     expect(left.width).toBeGreaterThan(right.width*1.8);
     const splitter=s1.page.getByRole("separator",{name:"Spaltenbreite ändern"});
@@ -312,6 +332,8 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await expect(forces).toBeVisible();
     await viewer.page.goto("/#/arbeitsplatz/S1");
     await expect(viewer.page.getByRole("region",{name:"Kräfteverwaltung"})).toHaveCount(0);
+    for(const name of ["PDF","Import","Reset"])await expect(viewer.page.locator("header.einsatz-header").getByRole("button",{name,exact:true})).toHaveCount(0);
+    await expect(viewer.page.getByRole("button",{name:"Einsatz anlegen",exact:true})).toHaveCount(0);
     expect((await (await viewer.api.get("/api/workplaces")).json()).workplaces).toEqual([]);
     await configure(admin,false);
     await s1.page.goto("/#/arbeitsplatz/S1");

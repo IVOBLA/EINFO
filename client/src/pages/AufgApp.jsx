@@ -962,7 +962,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
       {!embeddedRole&&<CornerHelpLogout
         helpHref="/Hilfe_Aufgabenboard.pdf"
         helpTitle="Hilfe – Aufgabenboard"
-        onAdd={handleAddOpen}
+        onAdd={allowEdit ? handleAddOpen : undefined}
         addDisabled={!canCreate}
         addTitle={allowEdit ? "Aufgabe anlegen" : "Keine Berechtigung"}
         navButtons={getNavButtons("aufgaben", hasRole("Admin", user))}
@@ -1010,14 +1010,14 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
             {!embeddedRole&&<UnreadProtocolIndicator roleId={roleId} />}
             {/* Wetter: Warnungen als Hinweis/Ton im Stab */}
             {!embeddedRole&&<WeatherAlertIndicator />}
-            <button
+            {allowEdit && <button
               onClick={handleAddOpen}
               className="btn-primary disabled:opacity-50 disabled:cursor-not-allowed"
               disabled={!canCreate}
               title={!allowEdit ? "Keine Berechtigung (Aufgabenboard)" : !canCreate ? "Aufgabenboard wird geladen" : undefined}
             >
               + Neu
-            </button>
+            </button>}
             {allowEdit && (
               <AufgAddModal
                 open={addOpen}
@@ -1076,11 +1076,11 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
                 <AufgSortableCard
                   key={it.id}
                   item={it}
-                  onAdvance={advance}
+                  onAdvance={allowEdit ? advance : undefined}
                   onShowInfo={handleShowInfo}
                   isNew={freshIds.has(String(it.id))}
                   incidentLookup={incidentIndex.map}
-                  onCreateProtocol={handleCreateProtocol}
+                  onCreateProtocol={allowEdit ? handleCreateProtocol : undefined}
                   onOpenProtocol={handleOpenProtocol}
                   tick={dueTick}
                 />
@@ -1100,11 +1100,11 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
                 <AufgSortableCard
                   key={it.id}
                   item={it}
-                  onAdvance={advance}
+                  onAdvance={allowEdit ? advance : undefined}
                   onShowInfo={handleShowInfo}
                   isNew={freshIds.has(String(it.id))}
                   incidentLookup={incidentIndex.map}
-                  onCreateProtocol={handleCreateProtocol}
+                  onCreateProtocol={allowEdit ? handleCreateProtocol : undefined}
                   onOpenProtocol={handleOpenProtocol}
                   tick={dueTick}
                 />
@@ -1124,11 +1124,11 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
                 <AufgSortableCard
                   key={it.id}
                   item={it}
-                  onAdvance={advance}
+                  onAdvance={allowEdit ? advance : undefined}
                   onShowInfo={handleShowInfo}
                   isNew={freshIds.has(String(it.id))}
                   incidentLookup={incidentIndex.map}
-                  onCreateProtocol={handleCreateProtocol}
+                  onCreateProtocol={allowEdit ? handleCreateProtocol : undefined}
                   onOpenProtocol={handleOpenProtocol}
                   tick={dueTick}
                 />
@@ -1160,7 +1160,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
           incidentLookup={incidentIndex.map}
           protocolOptions={protocolOptions}
           protocolLookup={protocolLookup}
-          onCreateProtocol={handleCreateProtocol}
+          onCreateProtocol={allowEdit ? handleCreateProtocol : undefined}
           onOpenProtocol={handleOpenProtocol}
           onDelete={allowEdit ? handleDeleteTask : undefined}
         />

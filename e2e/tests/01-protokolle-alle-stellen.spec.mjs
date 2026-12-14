@@ -50,7 +50,7 @@ test("S3-Regel: Solange LtStb angemeldet ist, ist das Anlegen für S3 in der Obe
   await lt.page.goto("/#/protokoll");
   const s3 = await asRole(browser, "S3");
   await s3.page.goto("/#/protokoll");
-  await expect(s3.page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeDisabled({ timeout: 15_000 });
+  await expect(s3.page.getByRole("button", { name: "+ Eintrag anlegen" })).toHaveCount(0, { timeout: 15_000 });
   await lt.close(); // LtStb abgemeldet → S3 darf wieder (Seite pollt den Online-Status)
   await s3.page.reload();
   await expect(s3.page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeEnabled({ timeout: 15_000 });
@@ -115,7 +115,7 @@ test("Nur-Lesen-Benutzer darf nichts anlegen (API 403, Button gesperrt) @prio1",
   const r = await createProtocolApi(s.api, { information: uniq("viewer") });
   expect(r.status).toBe(403);
   await s.page.goto("/#/protokoll");
-  await expect(s.page.getByRole("button", { name: "+ Eintrag anlegen" })).toBeDisabled();
+  await expect(s.page.getByRole("button", { name: "+ Eintrag anlegen" })).toHaveCount(0);
   await s.close();
 });
 

@@ -319,7 +319,7 @@ useEffect(() => () => {
               )}
             </button>
 
-            <button
+            {personnelEditable && typeof onEditPersonnelStart === "function" ? <button
               type="button"
 className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
               title={sectionTotals ? "Mannschaft des Abschnitts inkl. zugeordneter Kacheln – Gesamtstärke bearbeiten" : "Personalzahl bearbeiten"}
@@ -330,7 +330,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
               }}
             >
               👥 {sectionTotals?.persons ?? persons}
-            </button>
+            </button> : <span className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`} title="Mannschaftsstärke">👥 {sectionTotals?.persons ?? persons}</span>}
 
             {editable && onAdvance && (
               <button

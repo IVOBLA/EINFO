@@ -146,7 +146,7 @@ function AufgSortableCard({
             {it.title || "Ohne Titel"}
           </h3>
           <div className="flex items-center gap-1 flex-shrink-0">
-            <button
+            {onCreateProtocol&&<button
               className="card-action-btn bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700"
               onClick={(e) => {
                 e.stopPropagation();
@@ -161,8 +161,8 @@ function AufgSortableCard({
     className="w-4 h-4"
     draggable={false}
   />
-            </button>
-            <button
+            </button>}
+            {onAdvance&&<button
               className={`card-action-btn ${disableAdvance ? "bg-slate-100 text-slate-300" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -172,7 +172,7 @@ function AufgSortableCard({
               title="Status weiter"
             >
               &#x279C;
-            </button>
+            </button>}
           </div>
         </div>
 

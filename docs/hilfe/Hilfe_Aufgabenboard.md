@@ -20,6 +20,8 @@ Jede Rolle (z. B. S1, S3, S4) hat ein eigenes Aufgabenboard. Die Aufgaben einer 
 Standardmäßig dürfen alle Stabsrollen (Admin, LtStb, LtStbStv, MS, S1 bis S6) auf ihrem Board Aufgaben anlegen und
 bearbeiten. Der Administrator kann das im Adminpanel unter **Zugang & Benutzer → Rechte pro Rolle** ändern.
 
+Ohne Bearbeitungsrecht für das ausgewählte eigene Board werden **+ Neu**, die Anlage über das Plus-Symbol, **Status weiter** und **Meldung aus Aufgabe erstellen** nicht angezeigt. Aufgaben und verknüpfte Meldungen bleiben lesbar; die Berechtigung anderer Rollen wird nicht auf ein fremdes Board übertragen.
+
 ### Rollenspezifische Aufgaben
 
 * **LtStb / LtStbStv** – wechseln zwischen allen Rollen-Boards und delegieren Aufgaben an andere Rollen.

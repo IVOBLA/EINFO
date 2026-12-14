@@ -355,8 +355,8 @@ export default function FilesPage() {
         <div className="flex w-full flex-wrap items-center gap-2.5 md:ml-auto md:w-auto md:justify-end">
           <input className="search-input w-full max-w-full sm:w-64 md:w-72" placeholder="Suche Name / Von…" value={query}
             onChange={(e) => setQuery(e.target.value)} aria-label="Im Ordner suchen" />
-          <button type="button" className="btn-primary" disabled={!canWriteHere || busy} title={canWriteHere ? "Dateien hochladen" : "Nur Leserecht in diesem Ordner"}
-            onClick={() => input.current?.click()}>{busy ? "Lade hoch …" : "+ Hochladen"}</button>
+          {canWriteHere&&<button type="button" className="btn-primary" disabled={busy} title={canWriteHere ? "Dateien hochladen" : "Nur Leserecht in diesem Ordner"}
+            onClick={() => input.current?.click()}>{busy ? "Lade hoch …" : "+ Hochladen"}</button>}
           <button type="button" className="btn-secondary" onClick={load}>Aktualisieren</button>
         </div>
       </header>
@@ -386,7 +386,7 @@ export default function FilesPage() {
       {/* Befehlsleiste */}
       <div className="flex flex-wrap items-center gap-0.5 border-b px-2 py-1">
         <div className="relative">
-          <button type="button" disabled={!canWriteHere || busy} title={canWriteHere ? "Neu" : "Nur Leserecht in diesem Ordner"}
+          {canWriteHere&&<><button type="button" disabled={busy} title={canWriteHere ? "Neu" : "Nur Leserecht in diesem Ordner"}
             onClick={(e) => { e.stopPropagation(); setMenu(menu === "neu" ? null : "neu"); }}
             className="flex h-8 items-center gap-1.5 rounded px-2 text-sm text-gray-800 hover:bg-gray-200 disabled:text-gray-300">
             <span className="text-lg leading-none" aria-hidden="true">⊕</span> {busy ? "Lade hoch …" : "Neu"} <span className="text-[10px]">▾</span>
@@ -400,16 +400,16 @@ export default function FilesPage() {
                 <span className="w-[22px] text-center">⤒</span> Dateien hochladen …
               </button>
             </div>
-          )}
+          )}</>}
           <input ref={input} type="file" multiple hidden onChange={(e) => { const f = e.target.files; uploadFiles(f); e.target.value = ""; }} />
         </div>
         <span className="mx-1 h-5 w-px bg-gray-200" />
         <CmdBtn title="Öffnen" onClick={() => sel && openEntry(selected.kind, sel.name)} disabled={!sel}>📂</CmdBtn>
         <CmdBtn title="Herunterladen" onClick={() => { if (selFile) window.location.href = hrefOf(selFile.name); }} disabled={!selFile}>⤓</CmdBtn>
         <CmdBtn title="Als E-Mail-Anhang versenden" onClick={() => { if(selFile) window.location.hash = "/postfach?attach=" + encodeURIComponent(join(dir,selFile.name)); }} disabled={!selFile}>✉</CmdBtn>
-        <CmdBtn title="Umbenennen" onClick={() => sel && rename(sel.name)} disabled={!canRename}>✎</CmdBtn>
-        <CmdBtn title="Freigabe" onClick={() => selFolder && setEditAccess({ name: selFolder.name, access: selFolder.access || null })} disabled={!selFolder?.canManage}>🔒</CmdBtn>
-        <CmdBtn title="Löschen" onClick={() => sel && remove(sel.name, !!selFolder)} disabled={!canRename}>🗑</CmdBtn>
+        {(sel?canRename:canWriteHere)&&<CmdBtn title="Umbenennen" onClick={() => sel && rename(sel.name)} disabled={!canRename}>✎</CmdBtn>}
+        {(sel?selFolder?.canManage:canWriteHere)&&<CmdBtn title="Freigabe" onClick={() => selFolder && setEditAccess({ name: selFolder.name, access: selFolder.access || null })} disabled={!selFolder?.canManage}>🔒</CmdBtn>}
+        {(sel?canRename:canWriteHere)&&<CmdBtn title="Löschen" onClick={() => sel && remove(sel.name, !!selFolder)} disabled={!canRename}>🗑</CmdBtn>}
         <span className="mx-1 h-5 w-px bg-gray-200" />
         <div className="relative">
           <button type="button" onClick={(e) => { e.stopPropagation(); setMenu(menu === "sort" ? null : "sort"); }}

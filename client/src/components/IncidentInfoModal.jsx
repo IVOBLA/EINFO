@@ -50,6 +50,7 @@ export default function IncidentInfoModal({
 }) {
   if (!open) return null;
 
+  const canUseIncidentActions = canEdit && !contactOnly;
   const isEditableCard = useMemo(
     () => info?.isEditable !== false,
     [info?.isEditable]
@@ -142,7 +143,7 @@ export default function IncidentInfoModal({
   }, [contactOnly, open, info?.humanId,info?.id,info?.operationalScope]);
 
   useEffect(() => {
-    if (!uploadQrOpen) {
+    if (!canUseIncidentActions || !uploadQrOpen) {
       setSmsPhone("");
       setUploadInvite(null);
       setUploadInviteError("");
@@ -179,7 +180,7 @@ export default function IncidentInfoModal({
     };
     loadInvite();
     return () => { cancelled = true; };
-  }, [uploadQrOpen, info?.humanId,info?.id,info?.operationalScope,info?.revision,ttlMinutes]);
+  }, [canUseIncidentActions, uploadQrOpen, info?.humanId,info?.id,info?.operationalScope,info?.revision,ttlMinutes]);
 
   const normalizedPhone = useMemo(() => {
     const raw = String(smsPhone || "").trim();
@@ -256,7 +257,7 @@ export default function IncidentInfoModal({
   };
 
   const handlePrint = async () => {
-    if (printing) return;
+    if (!canUseIncidentActions || printing) return;
 
     const title = info?.content || "";
     const type = info?.typ || info?.type || "";
@@ -499,14 +500,14 @@ type="button"
           <div className="flex flex-wrap items-center gap-2">
             {!contactOnly && <>
             {info?.id&&<EtbTransferButton reference={{incidentId:String(info.id),label:"Einsatzstelle "+(info.humanId||info.id),prefill:incidentEtbPrefill(info)}} />}
-            <button
+            {canUseIncidentActions && <button
               type="button"
               className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
               onClick={() => sendMail(info)}
               disabled={mailBusy || !info}
             >
               {mailBusy ? "Sende…" : "Mail senden"}
-            </button>
+            </button>}
             {canEdit && isEditableCard  && !editing && (
               <button
                 type="button"
@@ -516,22 +517,22 @@ type="button"
                 Bearbeiten
               </button>
             )}
-            <button
+            {canUseIncidentActions && <button
               type="button"
               className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
               onClick={() => setUploadQrOpen(true)}
               disabled={!info?.humanId}
             >
               Bild anfordern
-            </button>
-            <button
+            </button>}
+            {canUseIncidentActions && <button
               type="button"
               className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
               onClick={handlePrint}
               disabled={printing}
             >
               {printing ? "Drucken…" : "Drucken"}
-            </button>
+            </button>}
             </>}
             {contactOnly && canEditContact && !editing && <button type="button" className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50" onClick={startEdit}>{info.responsible?"Kontakt bearbeiten":"Kontakt erfassen"}</button>}
             <button
@@ -667,7 +668,7 @@ type="button"
         )}
         </div>
       </div>
-      {!contactOnly && uploadQrOpen && (
+      {canUseIncidentActions && uploadQrOpen && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setUploadQrOpen(false)} />
           <div className="relative z-[131] w-[min(92vw,420px)] rounded-xl bg-white p-4 shadow-xl">
