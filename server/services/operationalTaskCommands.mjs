@@ -40,7 +40,7 @@ function currentInput(row){
 function checkRevision(row,revision){
   if(revision!=null&&row.revision!==revision)throw fail("Aufgabe wurde bereits geändert",409);
 }
-export function createOperationalTaskCommands({domain,getDefaultDueMinutes}){
+export function createOperationalTaskCommands({domain,getDefaultDueMinutes,checklist}){
   async function create({scope,roleId,roleLabel=roleId,payload={},actor}){
     const clientId=text(payload.clientId??payload.idempotencyKey).slice(0,80)||null;
     if(clientId?.startsWith("checklist:"))throw fail("Reservierte Auftrags-ID");
@@ -97,19 +97,50 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes}){
       return {ok:true,item:await tx.tasks.item({roleId,taskId})};
     });
   }
+  function stopMetadata(row){
+    const details=row.details??{},c=details.meta?.checklist;
+    return {...details,meta:{...details.meta,checklist:{...c,stopped:true}}};
+  }
+  async function followup(tx,state,scope,roleId,row,next){
+    if(row.status!=="Erledigt"&&next==="Erledigt"&&checklist)
+      await checklist.complete({tx,state,scope,roleId,row});
+  }
   async function changeStatus({scope,roleId,taskId,actor,toStatus,expectedRevision}){
-    return domain.atomic({scope,roleIds:[roleId]},async tx=>{
+    return domain.atomic({scope,roleIds:[roleId]},async (tx,state)=>{
       const row=await tx.tasks.get({roleId,taskId});
       checkRevision(row,expectedRevision);
-      await tx.tasks.revise({roleId,taskId,actor,expectedRevision:row.revision,input:{...currentInput(row),status:status(toStatus)}});
+      const next=status(toStatus),input={...currentInput(row),status:next};
+      // A reopened historical occurrence remains a task, but cannot become a
+      // second active repeating occurrence while its successor already exists.
+      if(row.status==="Erledigt"&&next!=="Erledigt"&&row.details?.meta?.checklist?.repeatMinutes)
+        input.details=stopMetadata(row);
+      await tx.tasks.revise({roleId,taskId,actor,expectedRevision:row.revision,input});
+      await followup(tx,state,scope,roleId,row,next);
       return {ok:true};
     });
   }
   async function reorder({scope,roleId,taskId,actor,toStatus,beforeId=null,expectedRevision}){
-    return domain.atomic({scope,roleIds:[roleId]},async tx=>{
-      const revision=expectedRevision??(await tx.tasks.get({roleId,taskId})).revision;
-      await tx.tasks.reorder({roleId,taskId,actor,expectedRevision:revision,toStatus:status(toStatus),beforeId});
+    return domain.atomic({scope,roleIds:[roleId]},async (tx,state)=>{
+      const row=await tx.tasks.get({roleId,taskId});
+      checkRevision(row,expectedRevision);
+      const next=status(toStatus);
+      await tx.tasks.reorder({roleId,taskId,actor,expectedRevision:row.revision,toStatus:next,beforeId});
+      if(row.status==="Erledigt"&&next!=="Erledigt"&&row.details?.meta?.checklist?.repeatMinutes){
+        const moved=await tx.tasks.get({roleId,taskId});
+        await tx.tasks.revise({roleId,taskId,actor,expectedRevision:moved.revision,input:{...currentInput(moved),details:stopMetadata(moved)}});
+      }
+      await followup(tx,state,scope,roleId,row,next);
       return {ok:true};
+    });
+  }
+  async function stopRepeat({scope,roleId,taskId,actor,expectedRevision}){
+    return domain.atomic({scope,roleIds:[roleId]},async tx=>{
+      const row=await tx.tasks.get({roleId,taskId});
+      checkRevision(row,expectedRevision);
+      const c=row.details?.meta?.checklist;
+      if(row.status==="Erledigt"||!c?.repeatMinutes)throw fail("Keine laufende Wiederholungsaufgabe",409);
+      if(!c.stopped)await tx.tasks.revise({roleId,taskId,actor,expectedRevision:row.revision,input:{...currentInput(row),details:stopMetadata(row)}});
+      return {ok:true,item:await tx.tasks.item({roleId,taskId})};
     });
   }
   async function remove({scope,roleId,taskId,actor,expectedRevision}){
@@ -121,5 +152,5 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes}){
       return {ok:true};
     });
   }
-  return Object.freeze({create,ensure,edit,changeStatus,reorder,remove});
+  return Object.freeze({create,ensure,edit,changeStatus,reorder,remove,stopRepeat});
 }

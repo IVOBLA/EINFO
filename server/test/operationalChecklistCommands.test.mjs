@@ -22,3 +22,18 @@ test("issues one task per role, deadline from start, stable keys, active scope o
   current={...state,active:false};
   await assert.rejects(service.issue({scope}),{status:409});
 });
+
+test("completion creates one future occurrence using the latest active template",async()=>{
+  let template={...entries[0],repeat_minutes:120},calls=[];
+  const now=Date.now(),dueAt=new Date(now+60000).toISOString();
+  const service=createOperationalChecklistCommands({domain:{},repository:{activeItem:async()=>template},getDefaultDueMinutes:async()=>15});
+  const tx={tasks:{createChecklistBatch:async ({tasks})=>{calls.push(tasks[0]);return 1;}}};
+  const row={title:"old",due_at:dueAt,details:{meta:{checklist:{itemId:"1",repeatMinutes:60,series:1,stopped:false}}}};
+  await service.complete({tx,state,scope,roleId:"S4",row});
+  assert.equal(calls[0].input.dueAt,new Date(Date.parse(dueAt)+120*60000).toISOString());
+  assert.equal(calls[0].input.details.meta.checklist.series,2);
+  assert.equal(calls[0].input.details.meta.checklist.repeatMinutes,120);
+  await service.complete({tx,state:{active:false},scope,roleId:"S4",row});
+  template=null;await service.complete({tx,state,scope,roleId:"S4",row});
+  assert.equal(calls.length,1);
+});

@@ -15,6 +15,8 @@ praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
+* **Wiederkehrende Aufgaben (↻):** Folgeaufgabe mit neuer Frist beim Erledigen; Wiederholung gezielt beenden.
+
 * **Checklisten-Ausgabe:** Aufgaben automatisch beim Stabsbeginn und bei neuer Einsatzart auf die Rollenboards verteilen; fehlende Aufgaben können ohne Doppelte nachgeholt werden.
 
 * **Checklisten:** Administration der Aufgaben-Vorlagen je Einsatzart und Rolle mit Frist, Reihenfolge, Aktivität und Wiederholungsintervall.

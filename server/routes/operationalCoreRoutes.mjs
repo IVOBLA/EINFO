@@ -82,7 +82,7 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     requireBoardEdit:permissions.requireBoardEdit,requireFreeUnitsEdit:permissions.requireFreeUnitsEdit,requireTileContactEdit:permissions.requireTileContactEdit,onCommitted}));
   router.use("/aufgaben",createOperationalTaskRoutes({domain,requireAuth:permissions.requireAuth,
     targetRoleOrSend:permissions.targetRoleOrSend,requireAufgabenEdit:permissions.requireAufgabenEdit,
-    userRoleFromReq:permissions.userRoleFromReq,isPrimaryOnline:permissions.isPrimaryOnline,getDefaultDueMinutes,onCommitted}));
+    userRoleFromReq:permissions.userRoleFromReq,isPrimaryOnline:permissions.isPrimaryOnline,getDefaultDueMinutes,checklist,onCommitted}));
   router.use(createOperationalLifecycleRoutes({domain,requireAuth:permissions.requireAuth,requireAdmin:permissions.requireAdmin,
     canManageStab:permissions.canManageStab,loadTemplates,loadEtbPolicy,loadIncidentTypes,checklist,defaultStab,onCommitted}));
   router.use("/protocol",createOperationalProtocolRoutes({domain,requireAuth:permissions.requireAuth,

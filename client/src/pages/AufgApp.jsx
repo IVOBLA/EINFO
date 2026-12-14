@@ -652,6 +652,21 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
     }
   }, [updateItemOnServer, mapTaskItem, allowEdit, activeItem, roleId]);
 
+  const stopRepeat=async item=>{
+    if(item?.boardRole!==roleId||!sameOperationalScope(item,boardContext.current))throw Error("Rollenboard wurde gewechselt.");
+    const res=await fetch(`/api/aufgaben/${encodeURIComponent(item.id)}/stop-repeat${roleQuery(roleId)}`,{
+      method:"POST",credentials:"include",headers:{"Content-Type":"application/json",...roleHeaders(roleId),...operationalHeaders(item)},
+      body:JSON.stringify(withOperationalRevision({},item))
+    });
+    if(!res.ok)throw await responseError(res);
+    const data=attachOperationalScope(await res.json(),res.headers);
+    if(roleId===currentRole.current&&sameOperationalScope(item,boardContext.current)){
+      const updated=mapTaskItem({...data.item,operationalScope:data.operationalScope??item.operationalScope,boardRole:roleId});
+      setItems(prev=>prev.map(x=>x.id===updated.id?updated:x));
+      setActiveItem(prev=>prev?.id===updated.id?updated:prev);
+    }
+  };
+
   // ---- Persist-Helper: Reorder (DnD) & Status (Pfeil)
   async function persistReorder({ id, toStatus, beforeId, context }) {
     if(context?.boardRole!==roleId)return false;
@@ -1159,6 +1174,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
           onClose={() => setActiveItem(null)}
           onSave={saveItemDetails}
           canEdit={allowEdit}
+          onStopRepeat={allowEdit||hasRole("LTSTB",user)||hasRole("LTSTBSTV",user)?stopRepeat:undefined}
           roleId={roleId}
           incidentOptions={incidentIndex.options}
           incidentLookup={incidentIndex.map}

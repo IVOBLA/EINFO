@@ -33,5 +33,17 @@ export function createOperationalChecklistCommands({domain,repository,getDefault
       return {issued};
     });
   }
-  return Object.freeze({issue});
+  async function complete({tx,state,scope,roleId,row}){
+    const c=row.details?.meta?.checklist;
+    if(!state?.active||!c?.repeatMinutes||c.stopped)return 0;
+    const item=await repository.activeItem(c.itemId,roleId);
+    if(!item?.repeat_minutes)return 0;
+    const series=c.series+1;
+    if(!Number.isSafeInteger(series)||series<2)throw fail("Ungültige Checklistennummer",409);
+    const base=Math.max(Date.parse(row.due_at)||0,Date.now());
+    const next=checklistTask(scope,item,base,0,series,new Date(base+item.repeat_minutes*60000).toISOString());
+    next.input.incidentId=row.incident_id??null;
+    return tx.tasks.createChecklistBatch({actor:SYSTEM_CHECKLIST,tasks:[next]});
+  }
+  return Object.freeze({issue,complete});
 }

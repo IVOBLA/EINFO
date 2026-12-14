@@ -6,6 +6,8 @@ Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
 Beim Stabsbeginn erscheinen aktive Vorlagen der gewählten Einsatzart und der allgemeinen Checkliste „Stabsbeginn“ als einzelne Aufgaben auf dem jeweiligen Rollenboard, auch wenn die Rolle noch nicht angemeldet ist. Titel, Beschreibung, Typ und Frist stammen aus der Vorlage. Die normale Erledigungs- und Überfällig-Markierung gilt auch dafür. Bei Änderung der Einsatzart kommen fehlende Aufgaben hinzu; bestehende bleiben erhalten.
 
+**Wiederkehrende Aufgaben (↻):** Die Karte zeigt das Intervall an. Erst beim Erledigen entsteht die Folgeaufgabe mit einer neuen Frist (bisherige Frist oder Erledigungszeit, je nachdem was später liegt, plus Intervall). **Wiederholung beenden** erscheint für Schreibberechtigte der Rolle sowie LtStb/LtStbStv in der offenen Aufgabe; die Aufgabe selbst bleibt bestehen. Mit Stabsende, Löschen der offenen Aufgabe, Inaktivierung oder Entfernen der Vorlage endet die Serie. Das Zurücksetzen erledigter Aufgaben startet keine zweite Serie.
+
 ## Übersicht
 
 Das Aufgabenboard verwaltet Aufträge und Aufgaben, die einzelnen Rollen im Stab zugewiesen sind. Es ist als

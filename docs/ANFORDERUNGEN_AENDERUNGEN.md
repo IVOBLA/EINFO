@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Wiederkehrende Checklistenaufgaben
+
+- **Vorgabe:** Folgeaufgabe erst beim Erledigen mit Frist im bestehenden Takt; keine Zeitgeber und keine Doppelten.
+- **Umsetzung:** Statuswechsel und Folgeaufgabe in derselben Core-Transaktion, aktuell aktive Vorlage wird gelesen; Ende über Schaltfläche, Stabsende oder Löschen. Wiederaufnahme eines alten Durchgangs startet keine neue Serie.
+
 ## 14.12.2026 – Ausgabe der Checklisten
 
 - **Vorgabe:** Jeder aktive Eintrag wird beim Stabsbeginn eine eigene Rollenaufgabe; keine doppelten Aufgaben, auch beim Wiederholen der Ausgabe.

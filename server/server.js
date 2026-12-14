@@ -1172,6 +1172,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
   });
   attachPrintRoutes(app,"/api/protocol",{domain:operationalDomain});
   attachIncidentPrintRoutes(app,"/api/incidents",{domain:operationalDomain});
+  const checklist=createOperationalChecklistCommands({domain:operationalDomain,repository:checklistRepository,getDefaultDueMinutes:getDefaultDueOffsetMinutes});
   const {router}=createOperationalCoreRoutes({
     domain:operationalDomain,permissions:{
       requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,
@@ -1183,14 +1184,14 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
       canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
       canManageStab:async req=>(await stabRoleCheck(req)).ok,
     },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),loadIncidentTypes:()=>configCatalogs.incidentTypes(),
-    checklist:createOperationalChecklistCommands({domain:operationalDomain,repository:checklistRepository,getDefaultDueMinutes:getDefaultDueOffsetMinutes}),
+    checklist,
     loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
   });
   app.put("/api/admin/demo-mode",User_requireAuth,User_requireAdmin,(_req,res,next)=>{
     if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
     next();
   });
-  app.use("/api",createAiActionRoutes({domain:operationalDomain,requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,onCommitted:onCoreCommitted,getDefaultDueMinutes:getDefaultDueOffsetMinutes}));
+  app.use("/api",createAiActionRoutes({domain:operationalDomain,requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,onCommitted:onCoreCommitted,getDefaultDueMinutes:getDefaultDueOffsetMinutes,checklist}));
   app.use("/api",router);
   // Do not let an unmatched command reach a legacy board/task/protocol
   // handler. Protocol print routes above have their own SQL implementation.

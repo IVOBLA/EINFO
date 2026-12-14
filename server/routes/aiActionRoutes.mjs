@@ -49,7 +49,7 @@ async function planWithModel({question,actions,catalog}){
   if(!response.ok)throw fail("KI konnte keinen Änderungsvorschlag erstellen",502);
   return response.json();
 }
-export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitted,getDefaultDueMinutes,
+export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitted,getDefaultDueMinutes,checklist,
   store=createConfigModuleStore("aiActions"),loadRoles=configRoles.get,isUnlocked=User_isUnlocked,plan=planWithModel,memory=createAiMemoryRepository({transaction:coreTransaction}),feedback=createAiFeedbackRepository({transaction:coreTransaction}),learningStore=createConfigModuleStore("aiMemoryLearning"),geo=aiGeoKnowledge}){
   const router=protectAsyncHandlers(express.Router());
   const selected=(req,actor)=>{
@@ -71,7 +71,7 @@ export function createAiActionRoutes({domain,requireAuth,requireAdmin,onCommitte
     if(action==="memory.store"&&parameters.scope==="system"&&role!=="ADMIN")throw fail("Systemwissen ist Administratoren vorbehalten",403);
     if(parameters?.typ&&!(await configCatalogs.incidentTypes()).includes(parameters.typ))throw fail("Einsatztyp nicht in den Stammdaten vorhanden");
   };
-  const commands=createAiActionCommands({domain,authorize,getDefaultDueMinutes,geo});
+  const commands=createAiActionCommands({domain,authorize,getDefaultDueMinutes,checklist,geo});
   router.get("/admin/ai-actions",requireAuth,requireAdmin,async(_req,res)=>{
     const [policy,roles]=await Promise.all([store.get(),loadRoles()]);
     res.json({policy,roles:roles.map(r=>({id:roleKey(r),label:r.label??r.id})),actions:AI_ACTIONS});
