@@ -38,7 +38,12 @@ export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtb
     if(Object.hasOwn(patch??{},"artDesEreignisses")){
       // Unveränderte historische Freitextwerte dürfen bei anderen Änderungen erhalten bleiben.
       const current=await domain.lifecycle.read();
-      if(patch.artDesEreignisses!==(current.event_type??"Unbekannt")){
+      if(patch.artDesEreignisses===current.event_type||patch.artDesEreignisses===(current.event_type??"Unbekannt")){
+        // "Unbekannt" ist nur die Projektion eines fehlenden Wertes, kein Katalogeintrag.
+        // Ein unverändert mitgesendetes Feld darf weder NULL noch historischen Freitext überschreiben.
+        const {artDesEreignisses:unchanged,...rest}=patch;
+        patch=rest;
+      }else{
         patch={...patch,artDesEreignisses:await validateEventType(patch.artDesEreignisses)};typeChanged=true;
       }
     }
