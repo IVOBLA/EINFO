@@ -19,7 +19,7 @@ async function login(browser,key){
  await expect(page).not.toHaveURL(/user-login/);
  return {context,page};
 }
-test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
+test("S6: Kontaktpflege und erweiterte Board-Rechte in beiden Ansichten @prio1",async({browser})=>{
  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
  test.setTimeout(180000);
  const admin=await login(browser,"ADMIN");
@@ -90,5 +90,54 @@ test("S6: Kontaktpflege ohne taktische Bearbeitung @prio1",async({browser})=>{
   await expect(row).toHaveCount(0);
   await overview.getByRole("button",{name:/^Kontaktmöglichkeit fehlt/}).click();
   await expect(row).toContainText("Funkstelle AP6");
+  // Temporär S6 selbst erweitern; ausschliesslich über das Adminpanel.
+  await s6.context.close(); s6=null;
+  await admin.page.goto("/user-admin");
+  await admin.page.getByRole("button",{name:"Zugang & Benutzer"}).click();
+  await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+  const headers=await role.locator("xpath=ancestor::table").getByRole("columnheader").allTextContents();
+  const index=headers.findIndex(h=>h.trim().toLowerCase()==="einsatzboard");
+  expect(index).toBeGreaterThan(0);
+  const right=role.getByRole("cell").nth(index).locator("select");
+  const saveRole=async()=>{
+   const saved=admin.page.waitForResponse(r=>r.url().endsWith("/api/user/roles")&&r.request().method()==="PUT");
+   await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
+   expect((await saved).ok()).toBe(true);
+  };
+  await expect(right).toHaveValue("view");
+  try{
+   await right.selectOption("edit");
+   await saveRole();
+   s6=await login(browser,"S6");
+   await expect(s6.page).toHaveURL(/#\/arbeitsplatz\/S6$/);
+   const p=s6.page;
+   for(const route of ["/#/arbeitsplatz/S6","/#/gesamt"]){
+    await p.goto(route);
+    const card=p.locator("li").filter({has:p.getByText(name,{exact:true})});
+    await card.getByTitle("Einsatz-Info").click();
+    const modal=p.getByRole("dialog",{name:"Einsatz-Info"});
+    for(const action of ["Bearbeiten","Mail senden","Bild anfordern","Drucken"])
+     await expect(modal.getByRole("button",{name:action,exact:true})).toBeVisible();
+    await modal.getByRole("button",{name:"Bearbeiten",exact:true}).click();
+    await expect(p.getByLabel("Titel",{exact:true})).toBeEditable();
+    await expect(p.getByLabel("Notiz",{exact:true})).toBeEditable();
+    await modal.getByRole("button",{name:"Schließen",exact:true}).click();
+    await card.getByTitle("Verantwortlicher / Kontakt bearbeiten").click();
+    await expect(p.getByLabel("Titel",{exact:true})).toBeDisabled();
+    await expect(p.getByLabel("Notiz",{exact:true})).toBeDisabled();
+    await modal.getByRole("button",{name:"Schließen",exact:true}).click();
+   }
+   await p.goto("/#/arbeitsplatz/S6");
+   const contacts=p.getByRole("region",{name:"Kontaktübersicht",exact:true});
+   await contacts.getByRole("button",{name:/^Alle Bereiche/}).click();
+   await contacts.getByRole("row").filter({hasText:name}).getByRole("button",{name:new RegExp(name)}).click();
+   const modal=p.getByRole("dialog",{name:"Einsatz-Info"});
+   for(const action of ["Bearbeiten","Ins ETB übernehmen","Mail senden","Bild anfordern","Drucken","In Lagekarte zeigen"])
+    await expect(modal.getByRole("button",{name:action,exact:true})).toHaveCount(0);
+   await expect(modal.getByRole("button",{name:"Kontakt bearbeiten",exact:true})).toBeVisible();
+  }finally{
+   await s6?.context.close();s6=null;
+   await right.selectOption("view");await saveRole();
+  }
  }finally{await admin.context.close();await s6?.context.close();}
 });

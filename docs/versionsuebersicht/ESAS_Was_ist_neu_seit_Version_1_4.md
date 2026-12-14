@@ -466,7 +466,7 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 - Berechtigungsabhängige Schaltflächen auch in Einsatzboard, Meldestelle, Aufgabenboard und Dateiablage: nicht erlaubte Aktionen werden ausgeblendet, reine Anzeigen bleiben bestehen.
 - Einsatz-Info: Ausgabe- und Bildanforderungsschaltflächen nur mit Einsatzboard-Bearbeitungsrecht; ETB-Übernahme nur mit ETB-Bearbeitungsrecht.
-- S6: Die Einsatz-Info ist auf Kontaktpflege beschränkt; alle anderen Bearbeitungs- und Ausgabeaktionen entfallen dort. Die Kontaktübersicht startet mit **Handlungsbedarf**.
+- S6: Ohne Board-Schreibrecht ist die Einsatz-Info auf Kontaktpflege beschränkt. Mit erweitertem S6-Recht oder Personalunion mit Board-Schreibrecht stehen in Arbeits- und Gesamtansicht dieselben Kachelaktionen bereit. Telefonsymbol und Kontaktübersicht bleiben auf Kontaktpflege beschränkt. Die Kontaktübersicht startet mit **Handlungsbedarf**.
 - S6: Konfigurierbare Kontaktübersicht nicht archivierter Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung. Im Stabmodus nur Abschnitte und freie Bereiche, im BAWZ-Modus auch Einsatzstellen.
 
 - Aktive Arbeitsansichten öffnen sich am Desktop automatisch direkt nach der Anmeldung. Auch breite Touch-Bildschirme werden unterstützt. Bei vorübergehenden Verbindungsproblemen wird die Auswahl erneut geladen, statt auf eine falsche Ansicht zu wechseln.

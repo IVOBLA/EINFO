@@ -46,9 +46,9 @@ Datenmodell).
 - **Vorgabe:** Alle kompakten Bereichs- und Abschnittskacheln zeigen Fzg., Mannschaft und zugeordnete Farbe; „Nur Ansicht“ entfällt. Such- und Filterleiste direkt über die Tabelle.
 - **Umsetzung:** Bestehende Summenregeln und Rahmenfarbe des Einsatzboards verwenden; Berechtigungen und Drag-and-drop unverändert, Anzeige unabhängig von Suchfiltern.
 
-## 14.12.2026 – S6: Einsatz-Info ausschließlich zur Kontaktpflege
+## 14.12.2026 – S6: Einsatz-Info und Kontaktpflege nach Berechtigung
 
-- In der S6-Arbeitsansicht und für Benutzer mit ausschließlich S6-Kontaktrecht sind nur Verantwortlicher und Kontaktmöglichkeit bearbeitbar; weitere Einsatz-Info-Aktionen entfallen. Mailversand der Einsatzkarte, Bildanforderung und serverseitiger Druck werden auch am API-Endpunkt für S6 ohne weitere taktische Rolle abgelehnt. Die Kontaktübersicht startet mit dem Filter **Handlungsbedarf**. Andere Arbeitsbereiche bleiben unverändert.
+- Für S6 ohne Einsatzboard-Schreibrecht sind nur Verantwortlicher und Kontaktmöglichkeit bearbeitbar; weitere Einsatz-Info-Aktionen entfallen. Mailversand der Einsatzkarte, Bildanforderung und serverseitiger Druck werden am API-Endpunkt für S6 ohne Board-Schreibrecht abgelehnt. S6 mit eigenem Board-Schreibrecht oder einer entsprechend berechtigten weiteren Rolle hat in Arbeits- und Gesamtansicht die regulären Kachelaktionen; die Kontaktübersicht und das Telefonsymbol bleiben auf die Kontaktpflege beschränkt. Die Kontaktübersicht startet mit dem Filter **Handlungsbedarf**. Andere Arbeitsbereiche bleiben unverändert.
 
 ## 13.12.2026 – Pflichtgrund bei Nicht-Verfügbarkeit (PR #1028)
 
@@ -653,3 +653,4 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - Arbeitsansichten: Nach der Anmeldung direkt zur aktivierten und berechtigten Arbeitsansicht der Stabsstelle wechseln. Bei verzögerter oder vorübergehend fehlgeschlagener Konfigurationsabfrage auf die bestätigte Rollenliste warten; bei mehreren Rollen deren zugewiesene Reihenfolge berücksichtigen. Breite Touch-Bildschirme wie Desktop behandeln.
 
 - 14.12.2026 – Meldungen: Auch Stabsrollen mit Protokoll-Leserecht können gespeicherte Meldungen einzeln drucken; kein neues Schreibrecht (Codex #1032).
+

@@ -509,6 +509,7 @@ const readOnly = !canEdit;
   const [infoForceEdit, setInfoForceEdit] = useState(false);
   const [infoContactOnly, setInfoContactOnly] = useState(false);
   const onEditContact = useCallback((card) => { setInfoCard(card); setInfoContactOnly(true); setInfoForceEdit(true); setInfoOpen(true); }, []);
+  const onShowContactInfo = useCallback((card) => { setInfoCard(card); setInfoContactOnly(true); setInfoForceEdit(false); setInfoOpen(true); }, []);
   const onShowInfo = useCallback((card) => { setInfoCard(card); setInfoContactOnly(false); setInfoForceEdit(false); setInfoOpen(true); }, []);
   const tickerRequestRef = useRef(null);
   const [tickerMessages, setTickerMessages] = useState([]);
@@ -2673,7 +2674,7 @@ if (route.startsWith("/protokoll")) {
                     strategy={verticalListSortingStrategy}
                   >
                     {displayedCards.map((c) => (
-                      <SortableCard editable={canEdit} contactEditable={!canEdit && canEditContact} onEditContact={onEditContact}
+                      <SortableCard editable={canEdit} contactEditable={canEditContact} onEditContact={onEditContact}
                         key={c.id}
                         card={c}
                         colId={id}
@@ -2919,7 +2920,7 @@ if (route.startsWith("/protokoll")) {
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:boardContent},
           mailbox:{...MODULE_CATALOG.mailbox,node:<MailboxPage fixedRole="S5"/>},
-          contacts:{...MODULE_CATALOG.contacts,node:<S6ContactOverview board={board} boardViewMode={boardViewMode} canEdit={canEditContact} onEdit={onEditContact} onDetails={onShowInfo}/>},
+          contacts:{...MODULE_CATALOG.contacts,node:<S6ContactOverview board={board} boardViewMode={boardViewMode} canEdit={canEditContact} onEdit={onEditContact} onDetails={onShowContactInfo}/>},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
           forces:{...MODULE_CATALOG.forces,node:React.createElement(personnelWorkspace?React.Fragment:DndContext,personnelWorkspace?null:{sensors,collisionDetection:rectIntersection,onDragStart:()=>{dragBoardContext.current=safeBoard;},onDragEnd:e=>onDragEnd(e,true),onDragCancel:()=>{dragBoardContext.current=null;lastOverRef.current=null;}},<PersonnelOverview overview={personnel} durationThresholds={workspaceState?.durationThresholds} canManage={canManageWorkplacePersonnel} onCrewChange={workplace.id==="S1"&&canEditPersonnel({role:"S1"})?handleBrigadeCrew:undefined} onCrewRefresh={refreshBrigadeCrew} assignedBrigades={assignedBrigades} directTargets={personnelWorkspace&&workplace.modules.includes("sections")}

@@ -41,12 +41,12 @@ export async function hasTileContactEditPermission(user,getRoles=configRoles.get
 }
 
 
-// S6 may maintain contact details, but not initiate incident print/mail or
-// upload invitations. Independently assigned tactical roles retain their rights.
+// S6 without board edit only maintains contacts. Any assigned board-edit role,
+// including S6 itself, enables the existing incident actions.
 export async function hasIncidentActionPermission(user,getRoles=configRoles.get){
   const ids=[user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf).filter(Boolean);
   if(!ids.includes("S6"))return true;
-  return hasBoardEditPermission({roles:ids.filter(id=>id!=="S6")},getRoles);
+  return hasBoardEditPermission(user,getRoles);
 }
 export async function requireIncidentActionPermission(req,res,next){
   try{

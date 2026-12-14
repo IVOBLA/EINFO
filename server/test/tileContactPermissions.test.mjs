@@ -14,10 +14,14 @@ test("contact right is explicit and independent of tactical editing",async()=>{
  assert.equal(skkmRights("S6").einsatzboard[0],"view");
 });
 
-test("S6 incident actions are denied independently of contact permission",async()=>{
- const get=async()=>[{id:"S6",apps:{kachelkontakt:"edit",einsatzboard:"edit"}},{id:"S3",apps:{einsatzboard:"edit"}},{id:"S1",apps:{einsatzboard:"view"}}];
+test("S6 incident actions require board edit from any assigned role",async()=>{
+ let s6Level="view";
+ const get=async()=>[{id:"S6",apps:{kachelkontakt:"edit",einsatzboard:s6Level}},{id:"S3",apps:{einsatzboard:"edit"}},{id:"S1",apps:{einsatzboard:"view"}}];
  assert.equal(await hasIncidentActionPermission({role:"S6"},get),false);
  assert.equal(await hasIncidentActionPermission({roles:["S6","S1"]},get),false);
  assert.equal(await hasIncidentActionPermission({roles:["S6","S3"]},get),true);
  assert.equal(await hasIncidentActionPermission({role:"S1"},get),true);
+ s6Level="edit";
+ assert.equal(await hasIncidentActionPermission({role:"S6"},get),true);
+ assert.equal(await hasIncidentActionPermission({roles:["S6","S1"]},get),true);
 });
