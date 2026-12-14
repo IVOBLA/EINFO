@@ -37,3 +37,21 @@ test("completion creates one future occurrence using the latest active template"
   template=null;await service.complete({tx,state,scope,roleId:"S4",row});
   assert.equal(calls.length,1);
 });
+
+test("overdue repeats use current time and stopped or nonrepeating rows do not continue",async()=>{
+  const dueAt="2000-01-01T00:00:00.000Z",made=[];
+  let activeReads=0;
+  const service=createOperationalChecklistCommands({domain:{},repository:{activeItem:async()=>{activeReads++;return entries[0];}},getDefaultDueMinutes:async()=>15});
+  const tx={tasks:{createChecklistBatch:async ({tasks})=>{made.push(tasks[0]);return 1;}}};
+  const row={due_at:dueAt,details:{meta:{checklist:{itemId:"1",repeatMinutes:60,series:1,stopped:false}}}};
+  const before=Date.now();
+  await service.complete({tx,state,scope,roleId:"S4",row});
+  const after=Date.now();
+  assert.ok(Date.parse(made[0].input.dueAt)>=before+3600000);
+  assert.ok(Date.parse(made[0].input.dueAt)<=after+3600000);
+  for(const meta of [{...row.details.meta.checklist,stopped:true},{...row.details.meta.checklist,repeatMinutes:null}]){
+    assert.equal(await service.complete({tx,state,scope,roleId:"S4",row:{...row,details:{meta:{checklist:meta}}}}),0);
+  }
+  assert.equal(activeReads,1);
+  assert.equal(made.length,1);
+});
