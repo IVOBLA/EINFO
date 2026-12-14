@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Rollenbezogene Checklisten
+
+- **Vorgabe:** Checklisten je Einsatzart und Rolle im Adminpanel pflegen, je Eintrag eigene Aufgabe; Fristen, Aktivität und Wiederholungsintervall konfigurierbar.
+- **Umsetzung:** Config v42, transaktionale Speicherung und Audit der Vorlagen; keine Vorlagen vorgegeben. Katalogentfernung lässt bestehende Vorlagen stehen und kennzeichnet sie.
+
 ## 14.12.2026 – Einsatzart beim Stabsbeginn
 
 - **Vorgabe:** Einsatzart aus dem bestehenden Katalog wählen; Ausgangslage bleibt Freitext.

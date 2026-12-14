@@ -15,6 +15,8 @@ praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
+* **Checklisten:** Administration der Aufgaben-Vorlagen je Einsatzart und Rolle mit Frist, Reihenfolge, Aktivität und Wiederholungsintervall.
+
 * **Stabsbeginn:** Einsatzart aus dem Katalog auswählen; Ausgangslage getrennt erfassen. Die Einsatzart wird im Einsatztagebuch beim Stabsbeginn geführt und für die KI-Gewichtung verwendet.
 
 * **Einsatzboard:** freie Bereiche als dritte Kachelart, ganze Feuerwehren per Drag & Drop zuordnen, Umschalter

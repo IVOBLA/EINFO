@@ -10,6 +10,10 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 14.12.2026 – Checklisten
+
+Config v42 (Core v31, Geo v3): leere Tabelle `public.checklist_items`, Runtime- und Sequenzrechte, Prüfung im Restore-Pfad. Keine neue Datenbank oder Hintergrunddienste.
+
 ## Zuordnung der Änderungen
 
 | Bereich (Kapitel) | Pull Requests | Betroffene Anleitung |

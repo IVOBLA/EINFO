@@ -401,6 +401,43 @@ Bedienelemente:
 | Eintrag hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Neu laden | Lädt die Stammdaten erneut vom Server (nach Rückfrage, falls ungespeicherte Änderungen vorhanden sind). | – |
 
+### Checklisten
+
+**Zweck:** Pflegt die Aufgaben, die beim Stabsbeginn für ausgewählte Einsatzarten je Stabsrolle ausgegeben werden.
+
+**Funktionsweise:** Jeder aktive Eintrag ist eine eigene Aufgabe mit Typ, Frist und Status. Stabsbeginn gilt unabhängig von der Einsatzart; Wiederholungen entstehen beim Erledigen.
+
+**Voraussetzungen:** Administratorrechte. Einsatzarten müssen vorher im Katalog angelegt sein; keine Einträge für die Meldestelle.
+
+**Einrichtung:** Rolle und Einsatzart wählen, Eintrag hinzufügen, Titel und Frist erfassen und in der Bereichskopfleiste speichern. Leere Wiederholung bedeutet einmalig.
+
+**Auswirkungen:** Änderungen gelten für die nächste Ausgabe; vorhandene Aufgaben bleiben erhalten. Entfernte Einsatzarten sind gekennzeichnet und lösen keine neuen Aufgaben aus.
+
+**Betriebsabhängigkeiten:** Pflege ist auch ohne Stab möglich. Automatische Ausgabe und Wiederholung erfolgen ausschliesslich während eines aktiven Stabs.
+
+**Empfehlungen:** Kurze eindeutige Titel und realistische Fristen wählen; Wiederholungen nur für regelmässig nötige Kontrollaufgaben verwenden.
+
+**Fehlerbehebung:** Bei einem Konflikt neu laden und Änderungen erneut prüfen. Unbekannte Einsatzarten, doppelte Titel und ungültige Minutenwerte werden abgelehnt.
+
+**Sicherheit:** Keine personenbezogenen Daten oder Zugangsdaten in Vorlagen erfassen. Löschen und Speichern ändern die Konfiguration, nicht bestehende Aufgaben.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Rolle | Wählt das Aufgabenboard der Stabsrolle für diese Checkliste. | – |
+| Einsatzart | Wählt die Katalog-Einsatzart oder Stabsbeginn für jede Einsatzart. | – |
+| Titel | Titel der späteren Aufgabe, je Rolle und Einsatzart eindeutig. | Bereich: 1–200 Zeichen |
+| Beschreibung | Anweisung für die Ausführung der späteren Aufgabe. | Bereich: Maximal 4000 Zeichen |
+| Typ | Aufgabentyp für die Ausgabe auf dem Aufgabenboard. | Standard: Auftrag |
+| Frist | Minuten ab Stabsbeginn bis zur Erledigung; leer bedeutet Standardfrist. | Bereich: 1–10080 Minuten |
+| Wiederholung | Intervall für eine Folgeaufgabe nach Erledigung; leer bedeutet einmalig. | Bereich: 15–1440 Minuten |
+| Reihenfolge | Kleinere Zahlen werden bei der Ausgabe zuerst berücksichtigt. | – |
+| Aktiv | Nur aktive Einträge werden ausgegeben; Inaktivierung beendet die Wiederholungsserie. | – |
+| Eintrag hinzufügen | Fügt einen neuen Eintrag zur gewählten Rolle und Einsatzart hinzu. | – |
+| Entfernen | Entfernt die Vorlage nach Speichern; bereits ausgegebene Aufgaben bleiben. | – |
+| Neu laden | Lädt den gespeicherten Stand erneut; ungespeicherte Änderungen vorher prüfen. | – |
+
 ### Feuerwehr- und Gruppenstandorte
 
 **Zweck:** Koordinaten der Feuerwehrhäuser und Gruppen.

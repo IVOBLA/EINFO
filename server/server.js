@@ -951,6 +951,8 @@ app.use("/api/admin/catalogs",User_requireAuth,createConfigCatalogRoutes({
     update:(key,input,actor,req)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):updateCoreUnitTemplates(input,actor,req),
   },
 }));
+import {createChecklistRoutes} from "./routes/checklistRoutes.mjs";
+app.use("/api/admin/checklists",User_requireAuth,createChecklistRoutes({requireAdmin:User_requireAdmin}));
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
