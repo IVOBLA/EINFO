@@ -279,6 +279,9 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
     () => onlineRoles.some((roleId) => roleId === "LTSTB" || roleId === "LTSTBSTV"),
     [onlineRoles]
   );
+  // Match the server's pre-existing read-only override for the primary leader
+  // or S3 when the leaders are offline. Foreign boards never gain edit rights.
+  const canReadForeignBoards = !embeddedRole && (PRIMARY_ROLE_SWITCH_IDS.includes(primaryRoleId) || (primaryRoleId === FALLBACK_SWITCH_ROLE_ID && !ltStbOnline));
   const hasMultipleRoles = userRoleIds.length > 1;
   const canSwitchRoles = useMemo(() => {
     if (embeddedRole) return false;
@@ -407,7 +410,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
       if (!alive) return;
       const opts = getAllRoles();
       const filtered = (opts || [])
-        .filter((opt) => userRoleIdSet.has(opt.id)&&(!embeddedRole||opt.id===embeddedRole))
+        .filter((opt) => (userRoleIdSet.has(opt.id)||canReadForeignBoards)&&(!embeddedRole||opt.id===embeddedRole))
         .filter((opt) => {
           const level = String(opt?.apps?.aufgabenboard || "").toLowerCase();
           return level === "edit" || level === "view";
@@ -421,7 +424,7 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
       setRoleOptions(sorted);
     })();
     return () => { alive = false; };
-  }, [user, userRoleIdSet,embeddedRole]);
+  }, [user, userRoleIdSet,embeddedRole,canReadForeignBoards]);
 
   useEffect(() => {
     if (prevPrimaryRoleRef.current !== primaryRoleId) {

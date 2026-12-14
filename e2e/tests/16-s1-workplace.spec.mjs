@@ -31,6 +31,9 @@ async function configure(admin,enabled){
 async function drag(page,source,target,{cancel=false,taskDrop=false}={}){
   await source.scrollIntoViewIfNeeded();
   await target.scrollIntoViewIfNeeded();
+  // Wait for the real source to be stable and reachable after a previous
+  // drop animation (or mode switch); do not start a drag on a moving overlay.
+  await source.click({trial:true});
   const a=await source.boundingBox(),b=await target.boundingBox();
   expect(a).toBeTruthy();expect(b).toBeTruthy();
   await page.mouse.move(a.x+a.width/2,a.y+a.height/2);

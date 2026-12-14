@@ -113,7 +113,11 @@ test("S6: Kontaktpflege und erweiterte Board-Rechte in beiden Ansichten @prio1",
    const p=s6.page;
    for(const route of ["/#/arbeitsplatz/S6","/#/gesamt"]){
     await p.goto(route);
-    const card=p.locator("li").filter({has:p.getByText(name,{exact:true})});
+    // The full board can be below or clipped by other work panels. Use its
+    // normal maximize action before clicking the card, not a forced click.
+    const workBoard=p.getByRole("region",{name:"Einsatzboard",exact:true});
+    if(route.includes("arbeitsplatz"))await workBoard.getByRole("button",{name:"Maximieren",exact:true}).click();
+    const card=(route.includes("arbeitsplatz")?workBoard:p).locator("li").filter({has:p.getByText(name,{exact:true})});
     await card.getByTitle("Einsatz-Info").click();
     const modal=p.getByRole("dialog",{name:"Einsatz-Info"});
     for(const action of ["Bearbeiten","Mail senden","Bild anfordern","Drucken"])
@@ -126,6 +130,7 @@ test("S6: Kontaktpflege und erweiterte Board-Rechte in beiden Ansichten @prio1",
     await expect(p.getByLabel("Titel",{exact:true})).toBeDisabled();
     await expect(p.getByLabel("Notiz",{exact:true})).toBeDisabled();
     await modal.getByRole("button",{name:"Schließen",exact:true}).click();
+    if(route.includes("arbeitsplatz"))await workBoard.getByRole("button",{name:"Wiederherstellen",exact:true}).click();
    }
    await p.goto("/#/arbeitsplatz/S6");
    const contacts=p.getByRole("region",{name:"Kontaktübersicht",exact:true});

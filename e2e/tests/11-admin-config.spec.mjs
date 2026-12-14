@@ -340,7 +340,7 @@ test("Anzeige-Rollen: unzulässige Kombinationen sind gesperrt, zulässige Rolle
     await page.unroute("**/api/user/roles");
     await save.click();
     await expect.poll(async()=> (await (await admin.api.get(url)).json()).roles.find(r=>r.id===name)?.passiveDisplay).toBe(true);
-    await page.reload();
+    await page.reload({waitUntil:"domcontentloaded"});
     await page.getByRole("button",{name:"Alle aufklappen"}).click();
     await expect(page.getByRole("checkbox",{name:"Anzeige-Bildschirm "+name,exact:true})).toBeChecked();
     await page.getByRole("checkbox",{name:"Anzeige-Bildschirm "+name,exact:true}).uncheck();
