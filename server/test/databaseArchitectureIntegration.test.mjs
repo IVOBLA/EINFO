@@ -1670,6 +1670,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{ausgangslage:"CI Ausgangslage",artDesEreignisses:"Unbekannt"}});
       assert.equal((await runtimeDomain.lifecycle.read()).event_type,null);
       const etbBefore=(await registry.withCoreDbClient(c=>c.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[runtimeScope.id]))).rows[0].n;
+      await assert.rejects(lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Brand"}}),{status:400});
       const issued=await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Hochwasser"}});
       assert.equal(issued.issued,7);
       assert.equal(issued.config.ausgangslage,"CI Ausgangslage");
@@ -1741,7 +1742,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(switched.issued,1);
       assert.ok(await rowFor(nextEvent.title));
       assert.ok(await rowFor(repeat.title));
-      assert.equal((await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Brand"}})).issued,0);
+      assert.equal((await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Hochwasser"}})).issued,0);
       assert.equal(await rowFor(deleted.title),undefined);
       assert.equal((await registry.withCoreDbClient(c=>c.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[runtimeScope.id]))).rows[0].n,etbBefore);
       const checkAfterEnd=await rowFor(endRepeat.title);
