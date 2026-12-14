@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – S5: E-Mail-Postfach in der Arbeitsansicht (PR #1030)
+
+- **Vorgabe:** In S5 ausschließlich den Zugriff auf das bestehende E-Mail-Postfach ergänzen; keine Social-Media-Integration.
+- **Umsetzung:** Rollenbezogenes, auswählbares Postfach-Panel nur für S5; vorhandene E-Mail-Funktionen, Zugriffsrechte und separater Postfachzugang bleiben erhalten.
+
 ## 14.12.2026 – Arbeitsansichten: kompakte Panelsteuerung (PR #1030)
 
 - **Vorgabe:** Steuerung platzsparend; Panelhöhe per Ziehen am unteren Rand statt Plus/Minus verändern. Maximieren/Wiederherstellen und Ausblenden als kleine Symbolschaltflächen mit Hover-Hinweis.

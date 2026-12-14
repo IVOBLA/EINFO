@@ -8,5 +8,8 @@ export const MODULE_CATALOG=Object.freeze({
   sections:Object.freeze({title:"Kräfte nach Zuordnung",app:"einsatzboard",height:520,minHeight:300}),
   tasks:Object.freeze({title:"Aufgaben",app:"aufgabenboard",height:380,minHeight:300,ownScroll:true}),
   messages:Object.freeze({title:"Meldungen",app:"protokoll",height:380,minHeight:300,ownScroll:true}),
+  mailbox:Object.freeze({title:"Postfach (E-Mail)",app:"postfach",height:520,minHeight:300,ownScroll:true,wide:true}),
   etb:Object.freeze({title:"Einsatztagebuch",app:"protokolle",height:300,minHeight:300}),
 });
+
+export function preferredWorkplaceModule(id){return id==="S1"?"forces":id==="S6"?"contacts":id==="S5"?"mailbox":"board";}

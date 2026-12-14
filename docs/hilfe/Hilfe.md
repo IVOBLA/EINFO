@@ -460,4 +460,6 @@ In Arbeitsansichten erscheinen Abschnittsfilter und globale Suche nur bei sichtb
 
 ## Anmeldung und Startansicht
 
+**S5 – Öffentlichkeitsarbeit:** Das Modul **Postfach (E-Mail)** bindet das bereits eingerichtete S5-Postfach direkt in die Arbeitsansicht ein. Die Freischaltung und Modulauswahl erfolgen im Adminpanel unter **Darstellung → Arbeitsansichten**. E-Mail-Berechtigungen und das separate Postfach bleiben unverändert; weitere Postfächer werden im S5-Panel nicht angezeigt.
+
 Nach erfolgreicher Anmeldung am Desktop öffnet ESAS automatisch die aktivierte, für die zugewiesene Stabsstelle freigegebene Arbeitsansicht. Bei mehreren Arbeitsansichten hat die primäre Stabsrolle Vorrang, danach gilt die Reihenfolge der zugewiesenen Rollen. Die freigegebenen Ansichten werden vor dem Wechsel geladen; bei einer vorübergehenden Verbindungsstörung wird die Abfrage wiederholt. Geräte mit breitem Bildschirm und Touch-Bedienung unterstützen die Arbeitsansichten ebenfalls. Ohne verfügbare Arbeitsansicht oder auf Mobilgeräten bleibt der bisherige Einstieg in das Aufgabenboard; die primäre Administratorrolle startet weiterhin im Adminpanel. Die Gesamtansicht bleibt über das rechte Menü erreichbar und wird nicht erneut automatisch umgeleitet.

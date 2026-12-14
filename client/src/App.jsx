@@ -1,5 +1,5 @@
 import {personnelDropAllowed} from "./utils/personnelDropPolicy.js";
-import {MODULE_CATALOG} from "../../server/utils/workplaceCatalog.mjs";
+import {MODULE_CATALOG,preferredWorkplaceModule} from "../../server/utils/workplaceCatalog.mjs";
 import {preferredWorkplace,loginTarget,WORKPLACE_MEDIA_QUERY} from "./utils/workplaceLogin.mjs";
 import S6ContactOverview from "./components/S6ContactOverview.jsx";
 import EinsatztagebuchPanel from "./pages/EinsatztagebuchPanel.jsx";
@@ -2913,9 +2913,10 @@ if (route.startsWith("/protokoll")) {
   onDragEnd={onDragEnd}
   onDragCancel={()=>{setOverColId(null);setActiveDrag(null);dragBoardContext.current=null;lastOverRef.current=null;}}
 >
-        {workplace ? <WorkplaceLayout key={workplaceKey} onBoardVisibilityChange={reportWorkplaceBoardVisibility} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={workplace.id==="S1"?"forces":workplace.id==="S6"?"contacts":"board"} panels={{
+        {workplace ? <WorkplaceLayout key={workplaceKey} onBoardVisibilityChange={reportWorkplaceBoardVisibility} configuring={layoutConfigOpen} onCloseConfiguration={()=>setLayoutConfigKey(current=>current===workplaceKey?null:current)} workplaceId={workplace.id} savedLayout={workplace.layout} modules={workplace.modules} preferredModule={preferredWorkplaceModule(workplace.id)} panels={{
           map:{...MODULE_CATALOG.map,node:<button className="header-btn" onClick={openLagekarte}>Lagekarte öffnen</button>},
           board:{...MODULE_CATALOG.board,node:boardContent},
+          mailbox:{...MODULE_CATALOG.mailbox,node:<MailboxPage fixedRole="S5"/>},
           contacts:{...MODULE_CATALOG.contacts,node:<S6ContactOverview board={board} boardViewMode={boardViewMode} canEdit={canEditContact} onEdit={onEditContact} onDetails={onShowInfo}/>},
           etb:{...MODULE_CATALOG.etb,node:<EinsatztagebuchPanel embedded refreshRevision={workplaceEtbRevision} onOpen={()=>setWorkplaceEtb(true)}/>},
 
