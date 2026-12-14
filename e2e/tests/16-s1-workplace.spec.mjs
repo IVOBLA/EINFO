@@ -387,6 +387,38 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
     await expect(s1.page.getByText("Stab inaktiv",{exact:true})).toBeVisible();
     await closeDemo(s1.page);
     await closeDemo(admin.page);
+    // LtStb und S2 ohne sofort feststehenden Arbeitsplatz wechseln von
+    // #/start zum endgültigen Ziel. Bei aktivem Demo-Status während dieses
+    // Zwischenzustands darf die Auswahl nicht verloren gehen.
+    for(const key of ["LTSTB","S2"]){
+      const ctx=await browser.newContext({baseURL:BASE_URL,ignoreHTTPSErrors:IGNORE_HTTPS,viewport:{width:1920,height:1080}});
+      const page=await ctx.newPage(),u=user(key);
+      let release;
+      const workplaceGate=new Promise(resolve=>{release=resolve;});
+      await page.route("**/api/workplaces",async route=>{await workplaceGate;await route.continue();});
+      try{
+        await page.goto("/user-login");
+        await page.locator('input[autocomplete="username"]').fill(u.username);
+        await page.locator('input[autocomplete="current-password"]').fill(u.password);
+        await page.getByRole("button",{name:"Login",exact:true}).click();
+        await expect(page).toHaveURL(new RegExp("#/start$"));
+        await expect(page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
+        const picker=page.getByRole("dialog",{name:"Demomodus – Schulungsvideo auswählen"});
+        await expect(picker).toHaveCount(0);
+        expect(await page.evaluate(()=>sessionStorage.getItem("einfo.demoVideos.offered"))).toBeNull();
+        release();
+        await expect(page).not.toHaveURL(new RegExp("#/start$"));
+        await expect(picker).toBeVisible({timeout:20_000});
+        // Another confirmed status poll must not close the selection.
+        await page.waitForResponse(r=>new URL(r.url()).pathname==="/api/operational/status"&&r.ok(),{timeout:20_000});
+        await expect(picker).toBeVisible();
+        await picker.getByRole("button",{name:"Schließen",exact:true}).click();
+        await expect(picker).toHaveCount(0);
+        await page.reload({waitUntil:"domcontentloaded"});
+        await expect(page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
+        await expect(picker).toHaveCount(0);
+      }finally{release();await ctx.close();}
+    }
     await expect(forces).toBeVisible();
     await tasks.getByRole("button",{name:"+ Neu",exact:true}).click();
     const title=uniq("Demo Personal AP1"),modal=s1.page.locator("form").filter({has:s1.page.getByRole("button",{name:"Anlegen",exact:true})});

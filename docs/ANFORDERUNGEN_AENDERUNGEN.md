@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Filmauswahl im Demomodus bei Anmeldung
+
+- **Vorgabe:** Die Filmauswahl bei LtStb und S2 darf nicht durch den automatischen Wechsel zur Arbeitsansicht verschwinden.
+- **Umsetzung:** Die Zwischenroute `#/start` bietet die Filmauswahl noch nicht an. Erst am endgültigen Ziel wird sie einmal je Anmeldung geöffnet und als angeboten markiert. Bestehende Filmdateien und Berechtigungen bleiben unverändert.
+
 ## 14.12.2026 – Checklisten importieren und exportieren
 
 - **Vorgabe:** Rollenbezogene CSV-/JSON-Übertragung, Pflicht-Probelauf, Ergänzen oder Ersetzen nur mit Bestätigung.
