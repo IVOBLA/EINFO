@@ -184,3 +184,5 @@ Im Film `Stabsstelle-Ausgang-LtStb-mit-computer` (Szene „S2 trägt die Gegenst
 Meldestelle ergänze ihn. Bei einem Eingang, den eine Stabsstelle selbst erfasst, setzt die Stabsstelle den Kanal selbst (z. B. Telefon, Funk).
 Der Film zeigt jetzt die Eingabe „Telefon“ im Feld Kanal, der Sprechertext sagt es, und die Aufnahme prüft den gespeicherten Kanal. Die Hilfe der Meldestelle
 und die Versionsübersicht sind angepasst. Die Software bleibt unverändert, ein leer gebliebener Kanal kann weiterhin von der Meldestelle ergänzt werden.
+
+Neu freigegeben: `Stabsstelle-Ausgang-LtStb-mit-computer` (Lauf 49370029368, 2:57); Tempo-Prüfung ohne Abweichung, Standbilder zeigen „Telefon“ im Feld Kanal und in der Übersicht.
