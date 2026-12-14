@@ -161,7 +161,7 @@ async function overview(s,n,phase){
  if(phase==='changed-digital')await expect(row).toHaveClass(/bg-(yellow|red)-50/);
  const priority=classes.includes('bg-red-50');
  const colour=priority?'hellrot bei Priorität':'gelb';
- const prefix=highlighted?'Diese Meldung ist '+colour+' hinterlegt: Sie wurde vom Leiter des Stabes vervollständigt und bestätigt, der aktuelle Stand wurde noch nicht geöffnet.':'Diese Zeile ist derzeit nicht farbig hinterlegt.';
+ const prefix=highlighted?'Diese Meldung ist '+colour+' hinterlegt: Sie wurde vom Leiter des Stabes vervollständigt und bestätigt, der aktuelle Stand wurde noch nicht geöffnet.':'Diese Zeile ist derzeit nicht farbig hinterlegt. Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.';
  const count=(await row.locator('td').nth(2).innerText()).trim();
  let explanation=(phase==='new'?'Ein Ausdruck ist weder Bestätigung noch Erledigung. ':'');
  const singlePrinted=((await entry(s,n)).history||[]).some(h=>h?.action==='print_single_non_ms');
