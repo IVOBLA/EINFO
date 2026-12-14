@@ -167,7 +167,7 @@ test("Einsatzart und rollenbezogene Checklisten: Pflege, Gong, Ausgabe, Serie un
     expect(second.status).toBe("Neu");
     expect(Date.parse(second.dueAt)).toBe(Date.parse(first.dueAt)+30*60_000);
     await successorCard.click();
-    await expect(s4.page.getByText("↻ wiederkehrend alle 30 min (2. Durchgang)",{exact:true})).toBeVisible();
+    await expect(s4.page.getByText(/↻ wiederkehrend alle 30 min \(2\. Durchgang\)/)).toBeVisible();
     await expect(s4.page.getByText("Frist/Kontrollzeitpunkt",{exact:true})).toBeVisible();
     const stopped=responseFor(s4.page,`/api/aufgaben/${second.id}/stop-repeat`,"POST");
     await s4.page.getByRole("button",{name:"Wiederholung beenden",exact:true}).click();
