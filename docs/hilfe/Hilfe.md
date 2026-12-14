@@ -146,7 +146,7 @@ Ein Klick auf **?** öffnet die Einsatz-Info mit:
 
 Für S6 ist die Einsatz-Info auf die Kontaktpflege beschränkt. Die übrigen Daten bleiben lesbar, aber nicht bearbeitbar; ETB-Übernahme, Mailversand der Einsatzkarte, Bildanforderung, Drucken und Lagekartenaktionen sind dort nicht verfügbar. Das persönliche Postfach und die Meldungs-/Aufgabenbearbeitung bleiben unverändert.
 
-Für andere berechtigte Rollen stehen oben in der Einsatz-Info die Schaltflächen:
+Außerhalb der Kontaktansicht erscheinen die Schaltflächen **Mail senden**, **Bearbeiten**, **Bild anfordern** und **Drucken** nur mit Bearbeitungsrecht für das Einsatzboard. **Bearbeiten** setzt zusätzlich eine bearbeitbare Kachel voraus. **Ins ETB übernehmen** erscheint nur mit eigener ETB-Bearbeitungsberechtigung. Die bestehenden Rechte werden dadurch nicht geändert.
 
 | Schaltfläche | Funktion |
 |---|---|

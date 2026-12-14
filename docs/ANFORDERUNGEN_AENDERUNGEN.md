@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Einsatz-Info: Schaltflächen nach Berechtigung
+
+- **Vorgabe:** Schaltflächen nur anzeigen, wenn der Benutzer das passende Recht besitzt.
+- **Umsetzung:** Mail senden, Bild anfordern und Drucken nur mit Einsatzboard-Bearbeitungsrecht; Bearbeiten bleibt an dasselbe Recht und die Bearbeitbarkeit der Kachel gebunden. ETB-Übernahme weiterhin separat über die ETB-Zugriffsprüfung; S6-Kontaktmodus unverändert. Keine Änderung der Rollen- oder API-Freigaben.
+
 ## 14.12.2026 – Arbeitsansichten: Panelhöhen speichern
 
 - **Vorgabe:** Manuelle Panelgrößenänderungen müssen gespeichert werden.
