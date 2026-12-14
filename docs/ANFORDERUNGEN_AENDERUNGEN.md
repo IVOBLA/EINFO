@@ -691,4 +691,4 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 
 - 14.12.2026 – Checklistenpflege: Eine Tabellenzeile pro Eintrag mit gemeinsamen Spaltenüberschriften; alle vorhandenen Felder direkt bearbeitbar, bei schmaler Anzeige horizontal scrollen. Keine Änderungen an Auswahl, Speicherlogik, Import/Export oder Aufgabenausgabe.
 
-- 14.12.2026 – Aufgabenboard: Aufgabenkacheln einzeln ein-/ausklappbar, eingeklappt nur Titel und Aktionsschaltflächen. Lokaler Ansichtszustand bleibt beim Statuswechsel und bei Board-Aktualisierung erhalten; keine Änderung von Aufgaben, Berechtigungen oder Drag & Drop.
+- 14.12.2026 – Aufgabenboard: Aufgabenkacheln standardmäßig eingeklappt (Titel und Aktionsschaltflächen), bei Mouseover vorübergehend ausgeklappt; Pfeil ermöglicht dauerhaftes Ein-/Ausklappen. Kopfaktionen bleiben auf derselben Position, Mausvorschau während Drag & Drop ausgesetzt. Lokaler manueller Ansichtszustand bleibt beim Statuswechsel und bei Board-Aktualisierung erhalten; keine Änderung von Aufgaben, Berechtigungen oder Drag & Drop.

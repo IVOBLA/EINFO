@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import CollapsibleNote from "./CollapsibleNote";
@@ -20,10 +20,13 @@ function AufgSortableCard({
   onCreateProtocol,
   onOpenProtocol,
   tick, // zentraler Timer-Tick vom Parent (statt eigenem setInterval)
-  collapsed = false,
+  collapsed = true,
   onToggleCollapsed,
+  dragging = false,
 }) {
   const it = item || {};
+  const [hovered, setHovered] = useState(false);
+  const detailsVisible = !collapsed || (hovered && !dragging);
 
   const {
     attributes,
@@ -108,8 +111,7 @@ function AufgSortableCard({
       ref={setNodeRef}
       style={style}
       className={[
-        "sortable-card relative rounded-xl border cursor-pointer",
-        collapsed ? "px-3.5 py-2" : "p-3.5",
+        "sortable-card relative rounded-xl border cursor-pointer px-3.5 py-2",
         accentClass,
         isDone ? "opacity-75" : "",
         isOverdue && !isDone ? "bg-red-50 border-red-200" : "bg-slate-50",
@@ -117,6 +119,10 @@ function AufgSortableCard({
       ].filter(Boolean).join(" ")}
       {...attributes}
       {...listeners}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse" && !dragging) setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
       onClick={() => (onClick ? onClick(it) : onShowInfo?.(it))}
       role="button"
       tabIndex={0}
@@ -135,25 +141,17 @@ function AufgSortableCard({
         </>
       )}
       <div className="relative z-10">
-        {/* Zeitstempel-Zeile */}
-        {!collapsed && <div className="flex items-center justify-between text-[10px] text-slate-400 leading-4 mb-1.5 font-medium">
-          <span>{formatTimestamp(it.createdAt)}</span>
-          {it.updatedAt && it.updatedAt !== it.createdAt && (
-            <span>akt. {formatTimestamp(it.updatedAt)}</span>
-          )}
-        </div>}
-
         {/* Titel + Action Buttons */}
-        <div className={`flex ${collapsed ? "items-center" : "items-start"} justify-between gap-2`}>
+        <div className="flex items-center justify-between gap-2">
           <h3 className="min-w-0 font-bold text-sm leading-snug text-slate-900 line-clamp-2 break-words">
-            {!collapsed&&it.meta?.checklist?.repeatMinutes&&!it.meta.checklist.stopped&&<span className="mr-1" title={`wiederkehrend alle ${it.meta.checklist.repeatMinutes} min`}>↻</span>}
             {it.title || "Ohne Titel"}
           </h3>
           <div className="flex items-center gap-1 flex-shrink-0">
             <button
               type="button"
               className="card-action-btn bg-slate-100 text-slate-600 hover:bg-slate-200"
-              aria-expanded={!collapsed}
+              aria-expanded={detailsVisible}
+              aria-pressed={!collapsed}
               aria-label={collapsed ? "Aufgabenkachel ausklappen" : "Aufgabenkachel einklappen"}
               title={collapsed ? "Aufgabenkachel ausklappen" : "Aufgabenkachel einklappen"}
               onPointerDown={(e) => e.stopPropagation()}
@@ -162,6 +160,8 @@ function AufgSortableCard({
               onKeyDown={(e) => e.stopPropagation()}
               onClick={(e) => {
                 e.stopPropagation();
+                // Beim manuellen Einklappen nicht sofort durch den noch ruhenden Mauszeiger erneut öffnen.
+                setHovered(false);
                 onToggleCollapsed?.(it.id);
               }}
             >
@@ -199,11 +199,20 @@ function AufgSortableCard({
           </div>
         </div>
 
-        {!collapsed && <>
-        {/* Typ-Badge */}
-        {it.type && (
-          <div className="mt-1.5">
-            <span className="card-type-badge">{it.type}</span>
+        {detailsVisible && <>
+        {/* Zeitstempel-Zeile */}
+        <div className="flex items-center justify-between text-[10px] text-slate-400 leading-4 mt-1.5 font-medium">
+          <span>{formatTimestamp(it.createdAt)}</span>
+          {it.updatedAt && it.updatedAt !== it.createdAt && (
+            <span>akt. {formatTimestamp(it.updatedAt)}</span>
+          )}
+        </div>
+
+        {/* Typ und wiederkehrende Aufgabe */}
+        {(it.type || (it.meta?.checklist?.repeatMinutes && !it.meta.checklist.stopped)) && (
+          <div className="mt-1.5 flex items-center gap-1">
+            {it.meta?.checklist?.repeatMinutes && !it.meta.checklist.stopped && <span title={`wiederkehrend alle ${it.meta.checklist.repeatMinutes} min`}>↻</span>}
+            {it.type && <span className="card-type-badge">{it.type}</span>}
           </div>
         )}
 
