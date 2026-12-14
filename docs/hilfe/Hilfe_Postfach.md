@@ -10,6 +10,8 @@ können mit einem Klick als Eingang oder Ausgang ins Protokoll übernommen werde
 
 Das Postfach öffnen Sie über den Button **@** rechts unten oder direkt über die Adresse `/#/postfach`.
 
+In der aktivierten S5-Arbeitsansicht kann das Modul **Postfach (E-Mail)** direkt verwendet werden. Es zeigt ausschließlich das eingerichtete S5-Postfach; die Rollenauswahl entfällt. Die vorhandenen E-Mail-Funktionen und Berechtigungen bleiben gleich. Die Modulauswahl erfolgt unter **Darstellung → Arbeitsansichten**.
+
 Die E-Mails bleiben am Mailserver der Stabsstelle gespeichert. ESAS holt sie von dort ab, markiert sie am
 Mailserver aber **nicht** als gelesen – andere E-Mail-Programme, die dasselbe Konto verwenden, sehen die
 Nachrichten weiterhin als neu.

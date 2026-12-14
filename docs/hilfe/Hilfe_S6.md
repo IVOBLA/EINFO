@@ -16,6 +16,8 @@ Meldungen und Aufgaben verwenden die vorhandenen rollenbezogenen Dialoge. Die be
 
 ## Persönliche Panelanordnung
 
+Die Höhe eines Panels lässt sich am unteren Ziehgriff mit der Maus oder den Pfeiltasten ↑ und ↓ verändern; Pos1/Ende wählen die kleinste bzw. größte Höhe. Die kleinen Symbolschaltflächen **Maximieren**/**Wiederherstellen** und **Ausblenden** haben einen Hover-Hinweis. Bei geöffneten Dialogen bleibt der senkrechte Spaltentrenner hinter dem Dialog.
+
 Zahnrad **Arbeitsansicht konfigurieren** im Kopfbereich öffnen. Panels links, rechts oder über die gesamte Breite anordnen; Reihenfolge per Ziehen oder Pfeiltasten ändern. Den senkrechten Spaltentrenner mit Maus oder Pfeiltasten verschieben. **Layout speichern** speichert persönlich; **Standardlayout wiederherstellen** setzt zurück.
 
 ## Kontaktübersicht

@@ -34,14 +34,33 @@ test("Aktive Board-Summe, Unterkarte, Klon, manuelle Stärke, fehlende Stärke u
  const lookup=new Map(units.map(u=>[u.id,u]));
  assert.equal(before.boardPersons,totalsForColumn(board,"neu",lookup,clones).persons+totalsForColumn(board,"in-bearbeitung",lookup,clones).persons);
  assert.equal(before.boardPersons,12);assert.equal(before.recorded,17);
+ assert.deepEqual(before.areaTotals.get("S"),{vehicles:2,persons:10});
+ assert.deepEqual(before.areaTotals.get("R"),{vehicles:2,persons:2});
+ assert.equal(before.areaTotals.has("I"),false);
+ assert.equal(before.areaTotals.has("H"),false);
  assert.equal(before.sums.reserve.persons,2);assert.equal(before.sums.reserve.missing,1);
  assert.equal(before.rows.length,6);assert.equal(before.sums.deployed.persons,10);
  reserve.assignedVehicles=["D"];child.assignedVehicles.push("C");
  const after=personnelOverview(board,units,clones);
  assert.equal(after.sums.reserve.persons,0);assert.equal(after.sums.reserve.units,1);
  assert.equal(after.sums.deployed.persons,12);assert.equal(after.recorded,before.recorded);
+ assert.deepEqual(after.areaTotals.get("S"),{vehicles:3,persons:12});
+ assert.deepEqual(after.areaTotals.get("R"),{vehicles:1,persons:0});
 });
-test("Aktuell Beteiligt entspricht der Summe aller sechs Statusgruppen",()=>{
+test("Alle freien Bereiche zeigen direkte Fzg. und Mannschaft, auch leere Bereiche und manuelle Stärke",()=>{
+ const units=[{id:"A",mannschaft:3},{id:"B",mannschaft:4},{id:"X",mannschaft:0}];
+ const board={columns:{neu:{items:[
+  {id:"V",cardKind:"area",content:"Versorgungsstelle",assignedVehicles:["A","X"],manualPersonnel:9},
+  {id:"F",cardKind:"area",content:"Verpflegungsstelle",assignedVehicles:["B"]},
+  {id:"R",cardKind:"area",content:"Reserve West"},
+  {id:"B",cardKind:"area",content:"Bereitstellungsraum",archived:true}
+ ]},"in-bearbeitung":{items:[]},erledigt:{items:[{id:"H",cardKind:"area",everPersonnel:42}]} }};
+ const overview=personnelOverview(board,units,new Set(["X"]));
+ assert.deepEqual(Object.fromEntries(overview.areaTotals),{
+  V:{vehicles:1,persons:9},F:{vehicles:1,persons:4},R:{vehicles:0,persons:0}
+ });
+});
+test("Aktuell Beteiligt umfasst Einsatz, Bereitstellungsraum, Reserve und Sonstige, nicht freie oder unverfügbare Kräfte",()=>{
  const units=[{id:"A",mannschaft:3},{id:"B",mannschaft:4},{id:"C",mannschaft:5},{id:"D",mannschaft:6},{id:"E",mannschaft:7},{id:"F",mannschaft:8,available:false},{id:"G",mannschaft:null}];
  const board={columns:{neu:{items:[
   {id:"I",cardKind:"incident",assignedVehicles:["A"],manualPersonnel:9},
@@ -53,10 +72,20 @@ test("Aktuell Beteiligt entspricht der Summe aller sechs Statusgruppen",()=>{
  assert.deepEqual(Object.fromEntries(Object.entries(overview.sums).map(([key,value])=>[key,value.persons])),
   {deployed:9,free:7,staging:5,reserve:4,unavailable:8,otherArea:6});
  assert.equal(overview.recorded,39);
+ assert.equal(overview.boardPersons,24);
+ const participating=["deployed","staging","reserve","otherArea"];
+ assert.equal(overview.boardPersons,participating.reduce((sum,key)=>sum+overview.sums[key].persons,0));
+ assert.equal(participating.reduce((sum,key)=>sum+overview.sums[key].units,0),4);
  assert.equal(overview.recorded,Object.values(overview.sums).reduce((sum,value)=>sum+value.persons,0));
  assert.equal(overview.missing,1);
  board.columns.neu.items[0].manualPersonnel=10;
- assert.equal(personnelOverview(board,units,new Set()).recorded,40);
+ const changed=personnelOverview(board,units,new Set());
+ assert.equal(changed.recorded,40);
+ assert.equal(changed.boardPersons,25);
+ units[4].available=false;
+ const unavailable=personnelOverview(board,units,new Set());
+ assert.equal(unavailable.boardPersons,25);
+ assert.equal(unavailable.recorded,40);
 });
 test("S1 darf Abschnitte und freie Bereiche zuordnen, nicht Einsatzstellen",async()=>{
  const cards=[{id:"R",card_kind:"area",title:"Reserve",column_id:"neu"},{id:"B",card_kind:"area",title:"Bereitstellungsraum",column_id:"neu"},{id:"S",card_kind:"section",title:"Abschnitt",column_id:"neu"},{id:"F",card_kind:"area",title:"Sammelplatz",column_id:"neu"},{id:"I",card_kind:"incident",title:"Einsatz",column_id:"in-bearbeitung"}];

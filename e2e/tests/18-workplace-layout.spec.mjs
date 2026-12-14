@@ -109,10 +109,13 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
      await info.attach(role+"-"+w+"-"+zoom+"-boxes",{body:JSON.stringify(boxes),contentType:"application/json"});
      const panels=session.page.locator("section[aria-label]:visible");
      for(const panel of await panels.all()){
-      const plus=panel.getByRole("button",{name:/vergrößern$/});if(await plus.count()){await plus.click();await nonOverlapping(session.page);}
+      const handle=panel.getByRole("separator",{name:/Höhe ändern$/});
+      if(await handle.count()){const old=(await panel.boundingBox()).height;await handle.press("ArrowDown");await expect.poll(async()=> (await panel.boundingBox()).height).toBe(Math.round(Math.min(Math.max(1200,old),old+50)));await nonOverlapping(session.page);}
+      for(const name of ["Maximieren","Ausblenden"]){const button=panel.getByRole("button",{name,exact:true});const box=await button.boundingBox();expect(box.width).toBeLessThanOrEqual(28);expect(box.height).toBeLessThanOrEqual(28);}
      }
      await main.getByRole("button",{name:"Maximieren",exact:true}).click();
      await expect(panels).toHaveCount(1);
+     await expect(main.getByRole("separator",{name:/Höhe ändern$/})).toHaveCount(0);
      await main.getByRole("button",{name:"Wiederherstellen",exact:true}).click();
      await info.attach(role+"-"+w+"-"+zoom,{body:await session.page.screenshot(),contentType:"image/png"});
     }

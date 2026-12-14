@@ -1,5 +1,5 @@
-import {personnelArea} from "../../../server/utils/personnelAreas.mjs";
-import {totalsForColumn} from "./sectionResourceTotals.js";
+import {personnelArea,personnelAssignmentTarget} from "../../../server/utils/personnelAreas.mjs";
+import {sectionResourceTotals,totalsForColumn} from "./sectionResourceTotals.js";
 
 export const PERSONNEL_LABELS=Object.freeze({
   deployed:"Im Einsatz",free:"Frei verfügbar",staging:"Bereitstellungsraum",reserve:"Reserve",unavailable:"Nicht verfügbar",otherArea:"Sonstige"
@@ -33,9 +33,21 @@ export function personnelOverview(board,vehicles,cloneIds,groupAvailability=new 
   for(const key of Object.keys(sums)){
     sums[key].persons=key==="free"||key==="unavailable"?sums[key].unitPersons:sumCards(cards.filter(({card})=>cardState(card)===key));
   }
+  // Miniature area targets use the same direct/section totals as the board.
+  const sectionTotals=sectionResourceTotals(board,vehiclesById,cloneIds);
+  const areaTotals=new Map();
+  for(const {card,colId} of cards){
+    if(!personnelAssignmentTarget(card))continue;
+    const id=String(card.id),sectionTotal=sectionTotals.get(id);
+    if(sectionTotal)areaTotals.set(id,{vehicles:sectionTotal.vehicles,persons:sectionTotal.persons});
+    else{
+      const direct=totalsForColumn({columns:{[colId]:{items:[card]}}},colId,vehiclesById,cloneIds);
+      areaTotals.set(id,{vehicles:direct.units,persons:direct.persons});
+    }
+  }
   const boardPersons=sumCards(cards);
   const missing=Object.values(sums).reduce((n,s)=>n+s.missing,0);
-  return {rows, cards, sums,boardPersons,missing,recorded:boardPersons+sums.free.persons+sums.unavailable.persons};
+  return {rows, cards, sums,areaTotals,boardPersons,missing,recorded:boardPersons+sums.free.persons+sums.unavailable.persons};
 }
 
 export function longestDeployment(rows){return rows.map(r=>r.deployedSince).filter(Boolean).sort()[0]??null;}

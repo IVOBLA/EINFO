@@ -452,10 +452,14 @@ Ist der Demomodus aktiv, öffnet sich nach dem Anmelden das Fenster **Demomodus 
 
 ## Persönliche Panelanordnung
 
+Die Höhe eines Panels lässt sich am unteren Ziehgriff mit der Maus oder den Pfeiltasten ↑ und ↓ verändern; Pos1/Ende wählen die kleinste bzw. größte Höhe. Die kleinen Symbolschaltflächen **Maximieren**/**Wiederherstellen** und **Ausblenden** haben einen Hover-Hinweis. Bei geöffneten Dialogen bleibt der senkrechte Spaltentrenner hinter dem Dialog.
+
 Mit dem Zahnrad **Arbeitsansicht konfigurieren** im Kopfbereich lässt sich jedes freigegebene Panel links, rechts oder über die gesamte Breite anordnen. Die Reihenfolge wird durch Ziehen der Panelbezeichnungen oder mit ↑ und ↓ geändert. Der senkrechte Spaltentrenner kann mit Maus oder Pfeiltasten in allen Arbeitsansichten verschoben werden, sofern ein Panel in einer Spalte angeordnet ist. Nur im geöffneten Konfigurationsbereich erscheint **Layout speichern**; diese Schaltfläche speichert Anordnung und Spaltenbreite persönlich für diese Arbeitsansicht; **Standardlayout wiederherstellen** setzt sie zurück. Die Darstellung ändert keine Berechtigungen oder Einsatzdaten, auch bei beendetem Stab.
 
 In Arbeitsansichten erscheinen Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard. PDF, Import und Lagekarte entfallen in der Kopfzeile der Arbeitsansichten; in der Gesamtansicht bleiben sie verfügbar. Ein freigegebenes Kartenpanel bleibt nutzbar.
 
 ## Anmeldung und Startansicht
+
+**S5 – Öffentlichkeitsarbeit:** Das Modul **Postfach (E-Mail)** bindet das bereits eingerichtete S5-Postfach direkt in die Arbeitsansicht ein. Die Freischaltung und Modulauswahl erfolgen im Adminpanel unter **Darstellung → Arbeitsansichten**. E-Mail-Berechtigungen und das separate Postfach bleiben unverändert; weitere Postfächer werden im S5-Panel nicht angezeigt.
 
 Nach erfolgreicher Anmeldung am Desktop öffnet ESAS automatisch die aktivierte, für die zugewiesene Stabsstelle freigegebene Arbeitsansicht. Bei mehreren Arbeitsansichten hat die primäre Stabsrolle Vorrang, danach gilt die Reihenfolge der zugewiesenen Rollen. Die freigegebenen Ansichten werden vor dem Wechsel geladen; bei einer vorübergehenden Verbindungsstörung wird die Abfrage wiederholt. Geräte mit breitem Bildschirm und Touch-Bedienung unterstützen die Arbeitsansichten ebenfalls. Ohne verfügbare Arbeitsansicht oder auf Mobilgeräten bleibt der bisherige Einstieg in das Aufgabenboard; die primäre Administratorrolle startet weiterhin im Adminpanel. Die Gesamtansicht bleibt über das rechte Menü erreichbar und wird nicht erneut automatisch umgeleitet.

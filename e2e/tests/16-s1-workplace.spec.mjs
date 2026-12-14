@@ -37,6 +37,12 @@ async function drag(page,source,target,{cancel=false,taskDrop=false}={}){
   await page.mouse.down();
   await page.mouse.move(a.x+a.width/2+12,a.y+a.height/2,{steps:4});
   await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:20});
+  // Cards may change height on hover and auto-scroll may move targets during a drag.
+  // Aim again at the actual, current target (rather than the pre-drag coordinates).
+  for(let i=0;i<2;i++){
+    const current=await target.boundingBox();expect(current).toBeTruthy();
+    await page.mouse.move(current.x+current.width/2,current.y+current.height/2,{steps:4});
+  }
   if(taskDrop)await expect(target).toHaveClass(/ring-blue-300/);
   if(cancel)await page.keyboard.press("Escape");
   await page.mouse.up();
@@ -200,6 +206,21 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     await taskForm.getByRole("button",{name:"Anlegen",exact:true}).click();
     const taskCard=tasks.locator(".sortable-card").filter({hasText:task});
     await expect(taskCard).toBeVisible();
+    await taskCard.getByText(task,{exact:true}).click();
+    const taskModal=s1.page.getByRole("button",{name:"Bearbeiten",exact:true}).locator("xpath=ancestor::div[contains(@class,'fixed')][1]");
+    await expect(taskModal).toBeVisible();
+    // A visible split handle must be covered by the modal, never intercept a click.
+    const covered=await taskModal.evaluate(modal=>{
+      const rect=modal.getBoundingClientRect();
+      const handles=[...document.querySelectorAll("[data-workplace-splitter]")];
+      const hits=handles.map(handle=>handle.getBoundingClientRect()).filter(r=>r.width>0&&r.height>0)
+        .map(r=>({x:r.left+r.width/2,y:(Math.max(r.top,rect.top,0)+Math.min(r.bottom,rect.bottom,innerHeight))/2,top:Math.max(r.top,rect.top,0),bottom:Math.min(r.bottom,rect.bottom,innerHeight)}))
+        .filter(p=>p.top<p.bottom&&p.x>=rect.left&&p.x<rect.right&&p.x>=0&&p.x<innerWidth);
+      return {count:hits.length,covered:hits.every(({x,y})=>modal.contains(document.elementFromPoint(x,y)))};
+    });
+    expect(covered.count).toBeGreaterThan(0);expect(covered.covered).toBe(true);
+    await taskModal.getByTitle("Schließen",{exact:true}).click();
+    await expect(taskModal).toHaveCount(0);
     const target=tasks.locator('section[id="In Bearbeitung"]');
     await drag(s1.page,taskCard,target,{cancel:true,taskDrop:true});
     await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===task)?.status).toBe("Neu");
@@ -227,7 +248,13 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     // Panel controls and genuine scrolling while dragging across an overflowing
     // task column. A handful of normal GUI tasks is not a load test.
     const originalHeight=(await tasks.boundingBox()).height;
-    await tasks.getByRole("button",{name:"S1-Aufgaben verkleinern"}).click();
+    const heightHandle=tasks.getByRole("separator",{name:"S1-Aufgaben Höhe ändern"});
+    await heightHandle.scrollIntoViewIfNeeded();
+    const handleBox=await heightHandle.boundingBox();
+    await s1.page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y+handleBox.height/2);
+    await s1.page.mouse.down();
+    await s1.page.mouse.move(handleBox.x+handleBox.width/2,handleBox.y+handleBox.height/2-100,{steps:10});
+    await s1.page.mouse.up();
     await expect.poll(async()=> (await tasks.boundingBox()).height).toBe(Math.max(300,originalHeight-100));
     await tasks.getByRole("button",{name:"Ausblenden"}).click();
     await expect(tasks).toBeHidden();
@@ -264,7 +291,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
       await expect.poll(async()=>scrollList.evaluate(el=>el.scrollTop)).toBeGreaterThan(0);
     }finally{await s1.page.mouse.up();}
     await expect.poll(async()=> (await listAufgaben(s1.api,"S1")).find(t=>t.title===scrollTitle)?.status).toBe("In Bearbeitung");
-    await tasks.getByRole("button",{name:"S1-Aufgaben vergrößern"}).click();
+    await heightHandle.press("ArrowDown");await heightHandle.press("ArrowDown");
     await expect.poll(async()=> (await tasks.boundingBox()).height).toBe(Math.min(1200,Math.max(300,originalHeight-100)+100));
     // Equivalent CSS viewports for desktop browser zoom 125 % and 150 %.
     await s1.page.setViewportSize({width:1536,height:864});

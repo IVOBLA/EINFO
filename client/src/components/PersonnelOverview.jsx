@@ -6,11 +6,13 @@ import {VisibleWorkplacePanels} from "./WorkplaceLayout.jsx";
 import {personnelArea,personnelAssignmentTarget} from "../../../server/utils/personnelAreas.mjs";
 import {PERSONNEL_LABELS,longestDeployment,formatDeployment,comparePersonnelValues,personnelSortValue,personnelGroupSortValue,durationTone} from "../utils/personnelOverview.js";
 
-function AreaTarget({card,disabled,onShowInfo}){
+function AreaTarget({card,totals,disabled,onShowInfo}){
   const {setNodeRef,isOver}=useDroppable({id:"personnel-target:"+card.id,disabled,data:{type:"card",cardId:card.id}});
-  return <div ref={setNodeRef} className={"rounded border p-2 "+(isOver?"ring-2 ring-blue-500 bg-blue-50":"bg-slate-50")}>
+  const color=typeof card.areaColor==="string"&&card.areaColor?card.areaColor:undefined;
+  return <div ref={setNodeRef} className={"rounded border p-2 "+(isOver?"ring-2 ring-blue-500 bg-blue-50":"bg-slate-50")} style={color?{borderColor:color,borderWidth:"2px"}:undefined}>
     <button className="font-semibold underline" type="button" onClick={()=>onShowInfo(card)}>{card.content}</button>
-    <p className="text-xs">{disabled?"Nur Ansicht":"Freie Kräfte hier ablegen"}</p>
+    <p className="text-xs tabular-nums">{totals.vehicles} Fzg. · Mannschaft: {totals.persons}</p>
+    {!disabled&&<p className="text-xs">Freie Kräfte hier ablegen</p>}
   </div>;
 }
 const formatAvailability=value=>new Date(value).toLocaleString("de-AT",{timeZone:"Europe/Vienna",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
@@ -28,16 +30,20 @@ const format=(n)=>Number.isFinite(n)?String(n):"–";
 export function PersonnelSummary({overview}){
   const {rows,cards,sums}=overview;
   const hasStagingArea=cards.some(({card})=>personnelArea(card)==="staging");
-  const displayedStates=Object.keys(PERSONNEL_LABELS).filter(key=>key!=="staging"||hasStagingArea);
+  const participatingStates=["deployed","staging","reserve","otherArea"];
+  const displayedStates=[...participatingStates,"unavailable"].filter(key=>key!=="staging"||hasStagingArea);
+  const participatingUnits=participatingStates.reduce((n,key)=>n+sums[key].units,0);
+  const renderStatus=key=>{const v=sums[key];return <div key={key} className={"rounded border p-2 "+(STATUS_TONE[key]??"bg-white")}>
+    <strong>{PERSONNEL_LABELS[key]}</strong><div className="text-xl">{v.persons}</div><span>{v.units} Einheiten (Fzg.){v.unitPersons!==v.persons?" · Einheitenstärke "+v.unitPersons:""}{v.missing>0?" · "+v.missing+" Stärke fehlt":""}</span>
+    {(key==="reserve"||key==="staging")&&v.availableUnits!==v.units&&<div>Davon verfügbar: {v.availableUnits} Einheiten (Fzg.) · {v.availablePersons} bekannte Kräfte</div>}
+  </div>;};
   return <section aria-label="Kräfteübersicht" className="rounded-lg border border-sky-300 bg-sky-50 p-2 shrink-0 space-y-2">
     <div className="grid gap-1 [grid-template-columns:repeat(auto-fit,minmax(110px,1fr))] text-xs">
       <div className="rounded border border-sky-300 bg-white p-2"><strong>Erfasste Mannschaft</strong><div className="text-xl">{overview.recorded}</div><span>Board + freie Kräfte</span></div>
       <div className="rounded border border-sky-300 bg-white p-2"><strong>Erfasste Fzg.</strong><div className="text-xl">{rows.length}</div><span>{overview.missing} ohne Stärke</span></div>
-      <div className="rounded border border-sky-300 bg-sky-100 p-2"><strong>Aktuell Beteiligt</strong><div className="text-xl">{overview.recorded}</div><span>Summe aller Status</span></div>
-      {displayedStates.map(key=>{const v=sums[key];return <div key={key} className={"rounded border p-2 "+(STATUS_TONE[key]??"bg-white")}>
-        <strong>{PERSONNEL_LABELS[key]}</strong><div className="text-xl">{v.persons}</div><span>{v.units} Einheiten (Fzg.){v.unitPersons!==v.persons?" · Einheitenstärke "+v.unitPersons:""}{v.missing>0?" · "+v.missing+" Stärke fehlt":""}</span>
-        {(key==="reserve"||key==="staging")&&v.availableUnits!==v.units&&<div>Davon verfügbar: {v.availableUnits} Einheiten (Fzg.) · {v.availablePersons} bekannte Kräfte</div>}
-      </div>;})}
+      {renderStatus("free")}
+      <div className="rounded border border-sky-300 bg-sky-100 p-2"><strong>Aktuell Beteiligt</strong><div className="text-xl">{overview.boardPersons}</div><span>{participatingUnits} Einheiten (Fzg.)</span></div>
+      {displayedStates.map(renderStatus)}
     </div>
     <p className="text-xs text-slate-600">Derzeit zugeordnet: {overview.boardPersons} Personen. Wurde die Mannschaftsstärke in einer Kachel manuell eingetragen, zählt dieser Wert. Die Mannschaftsstärke der zugeordneten Fahrzeuge wird bei Abweichungen zusätzlich angezeigt. Fehlende Angaben bedeuten: Mannschaftsstärke unbekannt.</p>
   </section>;
@@ -129,6 +135,11 @@ export default function PersonnelOverview({overview,durationThresholds,canManage
   },[rows]);
   return <div className="flex flex-col gap-2 min-h-0 flex-1 p-2">
     <PersonnelSummary overview={overview}/>
+    <div className="flex flex-wrap gap-2 items-start text-sm">
+      {areaTargets.length?showDirectTargets?null:areaTargets.map(({card})=><AreaTarget key={card.id} card={card} totals={overview.areaTotals.get(String(card.id))} disabled={!canManage} onShowInfo={onShowInfo}/>):
+        <span className="text-xs text-gray-500">Im Einsatzboard wurde noch kein Abschnitt oder freier Bereich angelegt.</span>}
+    </div>
+    <div className="flex flex-wrap gap-2 text-xs"><span>Einsatzdauer:</span><span className="rounded px-1 bg-emerald-100 text-emerald-900">Unter {durationThresholds?.warningMinutes??240} min</span><span className="rounded px-1 bg-amber-100 text-amber-950">Ab {durationThresholds?.warningMinutes??240} min</span><span className="rounded px-1 bg-red-100 text-red-900">Ab {durationThresholds?.criticalMinutes??480} min</span></div>
     <div className="flex flex-wrap gap-2 items-center">
       <input type="search" value={query} onChange={e=>setQuery(e.target.value)} aria-label="Kräfte suchen" placeholder="Suche Einheit / Feuerwehr / Zuordnung" className="border rounded px-2 py-1 min-w-48"/>
       <select aria-label="Feuerwehr filtern" value={brigade} onChange={e=>setBrigade(e.target.value)} className="border rounded px-2 py-1"><option value="">Alle Feuerwehren</option>{brigades.map(b=><option key={b}>{b}</option>)}</select>
@@ -138,11 +149,6 @@ export default function PersonnelOverview({overview,durationThresholds,canManage
       </select>
       {canManage&&<button type="button" className="btn-primary" onClick={onAdd}>+ Einheit</button>}
     </div>
-    <div className="flex flex-wrap gap-2 items-start text-sm">
-      {areaTargets.length?showDirectTargets?null:areaTargets.map(({card})=><AreaTarget key={card.id} card={card} disabled={!canManage} onShowInfo={onShowInfo}/>):
-        <span className="text-xs text-gray-500">Im Einsatzboard wurde noch kein Abschnitt oder freier Bereich angelegt.</span>}
-    </div>
-    <div className="flex flex-wrap gap-2 text-xs"><span>Einsatzdauer:</span><span className="rounded px-1 bg-emerald-100 text-emerald-900">Unter {durationThresholds?.warningMinutes??240} min</span><span className="rounded px-1 bg-amber-100 text-amber-950">Ab {durationThresholds?.warningMinutes??240} min</span><span className="rounded px-1 bg-red-100 text-red-900">Ab {durationThresholds?.criticalMinutes??480} min</span></div>
     <div className="flex-1 overflow-auto min-h-0">
       <table className="w-full table-fixed text-xs text-left">
         <colgroup>{[19,10,19,17,11,10,14].map((width,i)=><col key={i} style={{width:width+"%"}}/>)}</colgroup>

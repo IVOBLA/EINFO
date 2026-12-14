@@ -95,3 +95,19 @@ test("Kontaktübersicht ist nur mit S6 und Board-Leserecht verfügbar",()=>{
  assert.deepEqual(availableWorkplaces(value,roles,{role:"S1"}),[]);
  assert.deepEqual(availableWorkplaces(value,[{id:"S6",apps:{kachelkontakt:"edit"}}],{role:"S6"}),[]);
 });
+
+test("S5: eigenes bestehendes Postfach ohne neue App-Rechte; andere Rollen bekommen kein Postfach-Panel",async()=>{
+ const roles=[{id:"S5",apps:{}},{id:"S6",apps:{postfach:"edit"}},{id:"S1",apps:{postfach:"view"}}];
+ const value={roles:{S5:{enabled:true,modules:["mailbox","board"]},S6:{enabled:true,modules:["mailbox"]},S1:{enabled:true,modules:["mailbox"]}}};
+ assert.deepEqual(validateWorkplaces(value,roles),value);
+ assert.deepEqual(availableWorkplaces(value,roles,{role:"S5"}),[{id:"S5",label:"S5 – Öffentlichkeitsarbeit",modules:["mailbox"]}]);
+ assert.deepEqual(availableWorkplaces(value,roles,{role:"S6"}),[]);
+ assert.deepEqual(availableWorkplaces(value,roles,{role:"S1"}),[]);
+ assert.deepEqual(availableWorkplaces(value,roles,{role:"S6",roles:["S5"]})[0].modules,["mailbox"]);
+ assert.deepEqual(availableWorkplaces(value,[{...roles[0],passiveDisplay:true}],{role:"S5"}),[]);
+ const store=createWorkplaceStore({store:{get:async()=>value},getRoles:async()=>roles});
+ const definitions=(await store.admin()).definitions;
+ assert.deepEqual(definitions.find(d=>d.id==="S5").modules,["mailbox"]);
+ assert.equal(definitions.find(d=>d.id==="S5").catalog.find(m=>m.id==="mailbox").allowed,true);
+ assert.equal(definitions.find(d=>d.id==="S6").catalog.find(m=>m.id==="mailbox").allowed,false);
+});

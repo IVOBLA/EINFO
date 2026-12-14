@@ -2,6 +2,7 @@ import React,{useState,useRef,useLayoutEffect,createContext} from "react";
 import {clampSplit,defaultLayout,reconcileLayout,layoutCells} from "../../../server/utils/workplaceLayout.mjs";
 
 export const VisibleWorkplacePanels=createContext(null);
+const PANEL_BUTTON="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded bg-sky-700 text-white hover:bg-sky-800 focus-visible:ring-2 focus-visible:ring-sky-500";
 
 // Stable section keys preserve mounted modules, dialogs and operational DnD.
 export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,preferredModule,configuring,onCloseConfiguration,onBoardVisibilityChange}){
@@ -9,9 +10,9 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
   const [layout,setLayout]=useState(()=>reconcileLayout(savedLayout,defaults));
   const [busy,setBusy]=useState(false),[error,setError]=useState("");
   const [hidden,setHidden]=useState([]),[maximizedId,setMaximized]=useState(null),[sizes,setSizes]=useState({});
-  const gridRef=useRef(null),dragId=useRef(null);
-  const [splitWidth,setSplitWidth]=useState(0);
-  useLayoutEffect(()=>{const grid=gridRef.current;if(!grid)return;const measure=()=>setSplitWidth(Math.max(0,grid.clientWidth-parseFloat(getComputedStyle(grid).paddingRight)-8));measure();const observer=new ResizeObserver(measure);observer.observe(grid);return ()=>observer.disconnect();},[]);
+  const gridRef=useRef(null),dragId=useRef(null),resizeRef=useRef(null);
+  const [splitWidth,setSplitWidth]=useState(0),[gridHeight,setGridHeight]=useState(0);
+  useLayoutEffect(()=>{const grid=gridRef.current;if(!grid)return;const measure=()=>{setSplitWidth(Math.max(0,grid.clientWidth-parseFloat(getComputedStyle(grid).paddingRight)-8));setGridHeight(grid.clientHeight);};measure();const observer=new ResizeObserver(measure);observer.observe(grid);return ()=>observer.disconnect();},[]);
   const current=reconcileLayout(layout,defaults),{split,items}=current;
   const active=items.map(x=>x.id),shown=active.filter(id=>!hidden.includes(id));
   const maximized=shown.includes(maximizedId)?maximizedId:null;
@@ -36,6 +37,31 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
     }catch(e){setError(e.message||"Layout konnte nicht gespeichert werden");}finally{setBusy(false);}
   }
   const moveSplit=e=>{const grid=gridRef.current;if(!grid)return;const rect=grid.getBoundingClientRect();const width=grid.clientWidth-parseFloat(getComputedStyle(grid).paddingRight)-8;if(width>0)setLayout({...current,split:clampSplit((e.clientX-rect.left)/width*100)});};
+  function setPanelHeight(id,height,min,max){
+    const value=Math.round(Math.max(min,Math.min(max,height)));
+    setSizes(old=>old[id]===value?old:{...old,[id]:value});
+  }
+  function startPanelResize(e,id,min){
+    if(e.button!==0)return;
+    const height=e.currentTarget.closest("section")?.getBoundingClientRect().height;
+    if(!Number.isFinite(height))return;
+    e.preventDefault();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    resizeRef.current={id,pointerId:e.pointerId,startY:e.clientY,height,min,max:Math.max(1200,height)};
+  }
+  function movePanelResize(e,id){
+    const drag=resizeRef.current;
+    if(drag?.id===id&&drag.pointerId===e.pointerId&&e.currentTarget.hasPointerCapture(e.pointerId))
+      setPanelHeight(id,drag.height+e.clientY-drag.startY,drag.min,drag.max);
+  }
+  function keyPanelResize(e,id,min){
+    if(!["ArrowUp","ArrowDown","Home","End"].includes(e.key))return;
+    e.preventDefault();
+    const height=e.currentTarget.closest("section")?.getBoundingClientRect().height;
+    if(!Number.isFinite(height))return;
+    const max=Math.max(1200,height);
+    setPanelHeight(id,e.key==="Home"?min:e.key==="End"?max:height+(e.key==="ArrowUp"?-50:50),min,max);
+  }
   return <VisibleWorkplacePanels.Provider value={visiblePanels}><div className="flex flex-col flex-1 min-h-0 gap-2">
     {active.some(id=>hidden.includes(id))&&<div className="flex gap-2 items-center flex-wrap">
       {active.filter(id=>hidden.includes(id)).map(id=><button key={id} type="button" className="header-btn" onClick={()=>setHidden(old=>old.filter(x=>x!==id))}>{panels[id].title} einblenden</button>)}
@@ -67,20 +93,34 @@ export default function WorkplaceLayout({workplaceId,savedLayout,modules,panels,
         const cell=cells.find(x=>x.id===id);
         const pairedMain=preferredModule==="forces"&&id==="sections"&&shown.includes("forces")&&items.find(x=>x.id==="forces")?.position!=="full"&&cell?.position!=="full";
         const tall=main||pairedMain,sizeKey=id;
+        const minHeight=panel.minHeight??300,defaultHeight=tall?Math.max(gridHeight,panel.height??350):panel.height??350;
+        const panelHeight=sizes[sizeKey]??defaultHeight;
+        // Do not create a separate stacking context for each panel: embedded modals must cover the splitter.
         return <section key={id} aria-label={panel.title} hidden={!visible} className={visible?"flex flex-col min-w-0 min-h-0 overflow-hidden bg-white rounded-xl shadow border":""}
-          style={{gridColumn:max||cell?.position==="full"?"1 / -1":cell?.position==="right"?2:1,gridRow:max?1:cell?.row,height:max?"100%":tall?"calc(max(100cqh, "+(panel.height??350)+"px) + "+(sizes[sizeKey]??0)+"px)":sizes[sizeKey]??panel.height??350}}>
-          <div className="flex items-center flex-wrap gap-2 p-2 border-b shrink-0 rounded-t-xl bg-slate-100 text-slate-900">
+          style={{zIndex:"auto",gridColumn:max||cell?.position==="full"?"1 / -1":cell?.position==="right"?2:1,gridRow:max?1:cell?.row,height:max?"100%":sizes[sizeKey]??(tall?"max(100cqh, "+(panel.height??350)+"px)":panel.height??350)}}>
+          <div className="flex items-center flex-wrap gap-1 p-1.5 border-b shrink-0 rounded-t-xl bg-slate-100 text-slate-900">
             <h2 className="font-semibold flex-1">{panel.title}</h2>
-            {!max&&<button type="button" className="header-btn" onClick={()=>setSizes(old=>({...old,[sizeKey]:tall?Math.max(0,(old[sizeKey]??0)-100):Math.max(panel.minHeight??300,(old[sizeKey]??panel.height??350)-100)}))} aria-label={panel.title+" verkleinern"}>−</button>}
-            {!max&&<button type="button" className="header-btn" onClick={()=>setSizes(old=>({...old,[sizeKey]:tall?Math.min(1200,(old[sizeKey]??0)+100):Math.min(1200,(old[sizeKey]??panel.height??350)+100)}))} aria-label={panel.title+" vergrößern"}>+</button>}
-            <button type="button" className="header-btn" onClick={()=>setMaximized(max?null:id)}>{max?"Wiederherstellen":"Maximieren"}</button>
-            <button type="button" className="header-btn" onClick={()=>{setHidden(old=>[...old,id]);if(max)setMaximized(null);}}>Ausblenden</button>
+            <button type="button" className={PANEL_BUTTON} aria-label={max?"Wiederherstellen":"Maximieren"} title={max?"Wiederherstellen":"Maximieren"} onClick={()=>setMaximized(max?null:id)}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">{max?<path d="M8 3v5H3m13-5v5h5M8 21v-5H3m13 5v-5h5"/>:<path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5"/>}</svg>
+            </button>
+            <button type="button" className={PANEL_BUTTON} aria-label="Ausblenden" title="Ausblenden" onClick={()=>{setHidden(old=>[...old,id]);if(max)setMaximized(null);}}>
+              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 3l18 18M10.6 10.6a2 2 0 0 0 2.8 2.8M9.9 5.2A10.9 10.9 0 0 1 12 5c5.5 0 9 7 9 7a15.7 15.7 0 0 1-2.4 3.3M6.2 6.2A17 17 0 0 0 3 12s3.5 7 9 7a9.5 9.5 0 0 0 4.1-1"/></svg>
+            </button>
           </div>
           <div className={panel.ownScroll?"flex-1 min-h-0 flex flex-col overflow-auto":"flex-1 min-h-0 overflow-auto"}>{panel.node}</div>
+          {!max&&visible&&<div role="separator" aria-label={panel.title+" Höhe ändern"} aria-orientation="horizontal"
+            aria-valuemin={minHeight} aria-valuemax={Math.max(1200,panelHeight)} aria-valuenow={Math.round(panelHeight)} tabIndex={0}
+            title="Panelhöhe durch Ziehen oder Pfeiltasten ändern"
+            className="h-2 shrink-0 flex items-center justify-center cursor-row-resize touch-none bg-slate-100 hover:bg-sky-200 focus:bg-sky-200"
+            onPointerDown={e=>startPanelResize(e,id,minHeight)} onPointerMove={e=>movePanelResize(e,id)}
+            onLostPointerCapture={()=>{if(resizeRef.current?.id===id)resizeRef.current=null;}}
+            onKeyDown={e=>keyPanelResize(e,id,minHeight)}>
+            <span aria-hidden="true" className="w-10 h-0.5 rounded bg-slate-400 pointer-events-none"/>
+          </div>}
         </section>;
       })}
       {!maximized&&rows.map((row,index)=><div key={"split-"+row} style={{gridRow:row,gridColumn:"1 / -1"}} className="relative pointer-events-none z-30">
-        <div role={index===0?"separator":undefined} aria-label={index===0?"Spaltenbreite ändern":undefined} aria-orientation={index===0?"vertical":undefined}
+        <div data-workplace-splitter role={index===0?"separator":undefined} aria-label={index===0?"Spaltenbreite ändern":undefined} aria-orientation={index===0?"vertical":undefined}
           aria-valuemin={index===0?30:undefined} aria-valuemax={index===0?75:undefined} aria-valuenow={index===0?Math.round(split):undefined} tabIndex={index===0?0:-1}
           className="absolute top-0 bottom-0 w-2 cursor-col-resize touch-none pointer-events-auto bg-slate-300 hover:bg-sky-500 focus:bg-sky-500"
           style={{left:splitWidth*split/100}}

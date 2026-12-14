@@ -15,3 +15,8 @@ export function mailDeletionPrompt({all,folder,role,count}){
   const question=all?`Alle ${quantity} im Ordner „${name}“ der Rolle „${role}“ löschen?`:`${quantity} aus der Auswahl löschen?`;
   return question+(folder==="inbox"?"\nDer Löschvorgang wird auch am Mailserver ausgeführt.":"")+"\nProtokolleinträge und separat abgelegte Anhänge bleiben erhalten.";
 }
+
+// In an embedded workplace, do not expose other mailboxes authorized for the user.
+export function visibleMailboxes(mailboxes,fixedRole){
+  return fixedRole?mailboxes.filter(b=>String(b.role).toUpperCase()===fixedRole.toUpperCase()):mailboxes;
+}

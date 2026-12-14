@@ -427,6 +427,8 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 * **Geändert:** S1 kann mit den bestehenden Zuordnungsaktionen freie Kräfte direkt per Drag-and-drop auf aktive Abschnitts- und freie Bereichskacheln im Panel „Kräfte nach Zuordnung“ (keine Einsatzstellen) ziehen. Taktische Einsatzzuweisungen bleiben unverändert berechtigt; die Personallage folgt SKKM S. 41, 12–13 und 43.
 * **Neu:** Gesamtmannschaft je Feuerwehr direkt in S1 ändern, solange keine Einheit einer Kachel zugeordnet ist. Zusatzmannschaft wird automatisch angelegt oder angepasst; bei Unterschreiten der ursprünglichen Fahrzeugstärke werden die Abzüge auf Fahrzeuge verteilt.
 * **Neu:** Einsatzdauer je Einheit und längste Einsatzdauer je Feuerwehr für die Ablöseplanung; kompakte, farblich gegliederte Kräfteverwaltung mit Ziehbereichen rechts neben dem Zuordnungspanel mit verschiebbarem Spaltentrenner; Zuordnung per Drag-and-drop; farblich abgesetzte Summen (übrige freie Bereiche unter „Sonstige“), konfigurierbare gelbe/rote Einsatzzeit-Grenzwerte und auf-/absteigende Sortierung über alle Spaltenüberschriften.
+* **Geändert:** Alle Arbeitsansichten: Panelhöhe am unteren Rand mit der Maus oder Pfeiltasten ändern; kleine Symbolschaltflächen für Maximieren/Wiederherstellen und Ausblenden. Der senkrechte Spaltentrenner liegt nicht mehr über geöffneten Dialogen.
+* **Geändert:** S1 zeigt „Aktuell Beteiligt“ als Summe der Kräfte und Fahrzeuge im Einsatz, Bereitstellungsraum, in der Reserve und unter Sonstige. Frei verfügbare und nicht verfügbare freie Kräfte werden nicht mitgezählt. Kompakte Bereichskacheln zeigen Fahrzeuganzahl, Mannschaftsstärke und die zugeordnete Rahmenfarbe. Such- und Filterleiste steht direkt über der Tabelle; Nicht verfügbar steht ganz rechts.
 * **Behoben:** Die S1-Gesamtmannschaft wird auch beim Klick außerhalb des Feldes gespeichert; fehlgeschlagene Eingaben bleiben zur Korrektur sichtbar.
 * **Behoben:** Fehlende Mannschaftsstärken werden im Arbeitsplatz nicht als bestätigte Null ausgegeben; Kartensummen folgen den bisherigen Board-Regeln.
 * **Geändert:** SKKM-Abgrenzung in bestehenden KI-Rollenbeschreibungen für S1: Unterbringung planen, Unterkünfte durch S4 bereitstellen (S. 41, 44). Keine neue Personalverwaltung.
@@ -450,6 +452,10 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 - 13.12.2026 – Arbeitsansichten: Kompaktes Zahnrad im Kopfbereich; Layout speichern nur bei geöffneter Konfiguration. Abschnittsfilter und Suche nur bei sichtbarem Einsatzboard; PDF, Import und Lagekarte bleiben in der Gesamtansicht.
 
 - 13.12.2026 – S3: Im ETB-Panel offene Vorschläge mit aufklappbaren Details, Übernehmen und Verwerfen statt Kurzansicht vorhandener Einträge; bisherige Dialogschaltflächen bleiben erhalten.
+
+## Arbeitsplatz S5 – Öffentlichkeitsarbeit (14.12.2026)
+
+* **Neu:** Bestehendes S5-E-Mail-Postfach direkt als auswählbares Arbeitsansichtsmodul; keine zusätzlichen Mailrechte oder Social-Media-Anbindung.
 
 ## Arbeitsplatz S6 – Kommunikation
 
