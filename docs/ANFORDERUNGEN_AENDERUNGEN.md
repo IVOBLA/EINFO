@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – S1: Kräfteübersicht und Bereichskacheln (PR #1030)
+
+- **Vorgabe:** „Aktuell Beteiligt“ summiert nur Im Einsatz, Bereitstellungsraum, Reserve und Sonstige (Mannschaft und Fahrzeuge). Frei verfügbar neben Erfasste Fzg.; Nicht verfügbar ganz rechts.
+- **Vorgabe:** Alle kompakten Bereichs- und Abschnittskacheln zeigen Fzg., Mannschaft und zugeordnete Farbe; „Nur Ansicht“ entfällt. Such- und Filterleiste direkt über die Tabelle.
+- **Umsetzung:** Bestehende Summenregeln und Rahmenfarbe des Einsatzboards verwenden; Berechtigungen und Drag-and-drop unverändert, Anzeige unabhängig von Suchfiltern.
+
 ## 14.12.2026 – S6: Einsatz-Info ausschließlich zur Kontaktpflege
 
 - In der S6-Arbeitsansicht und für Benutzer mit ausschließlich S6-Kontaktrecht sind nur Verantwortlicher und Kontaktmöglichkeit bearbeitbar; weitere Einsatz-Info-Aktionen entfallen. Mailversand der Einsatzkarte, Bildanforderung und serverseitiger Druck werden auch am API-Endpunkt für S6 ohne weitere taktische Rolle abgelehnt. Die Kontaktübersicht startet mit dem Filter **Handlungsbedarf**. Andere Arbeitsbereiche bleiben unverändert.

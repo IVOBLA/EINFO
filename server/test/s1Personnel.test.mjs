@@ -34,12 +34,31 @@ test("Aktive Board-Summe, Unterkarte, Klon, manuelle Stärke, fehlende Stärke u
  const lookup=new Map(units.map(u=>[u.id,u]));
  assert.equal(before.boardPersons,totalsForColumn(board,"neu",lookup,clones).persons+totalsForColumn(board,"in-bearbeitung",lookup,clones).persons);
  assert.equal(before.boardPersons,12);assert.equal(before.recorded,17);
+ assert.deepEqual(before.areaTotals.get("S"),{vehicles:2,persons:10});
+ assert.deepEqual(before.areaTotals.get("R"),{vehicles:2,persons:2});
+ assert.equal(before.areaTotals.has("I"),false);
+ assert.equal(before.areaTotals.has("H"),false);
  assert.equal(before.sums.reserve.persons,2);assert.equal(before.sums.reserve.missing,1);
  assert.equal(before.rows.length,6);assert.equal(before.sums.deployed.persons,10);
  reserve.assignedVehicles=["D"];child.assignedVehicles.push("C");
  const after=personnelOverview(board,units,clones);
  assert.equal(after.sums.reserve.persons,0);assert.equal(after.sums.reserve.units,1);
  assert.equal(after.sums.deployed.persons,12);assert.equal(after.recorded,before.recorded);
+ assert.deepEqual(after.areaTotals.get("S"),{vehicles:3,persons:12});
+ assert.deepEqual(after.areaTotals.get("R"),{vehicles:1,persons:0});
+});
+test("Alle freien Bereiche zeigen direkte Fzg. und Mannschaft, auch leere Bereiche und manuelle Stärke",()=>{
+ const units=[{id:"A",mannschaft:3},{id:"B",mannschaft:4},{id:"X",mannschaft:0}];
+ const board={columns:{neu:{items:[
+  {id:"V",cardKind:"area",content:"Versorgungsstelle",assignedVehicles:["A","X"],manualPersonnel:9},
+  {id:"F",cardKind:"area",content:"Verpflegungsstelle",assignedVehicles:["B"]},
+  {id:"R",cardKind:"area",content:"Reserve West"},
+  {id:"B",cardKind:"area",content:"Bereitstellungsraum",archived:true}
+ ]},"in-bearbeitung":{items:[]},erledigt:{items:[{id:"H",cardKind:"area",everPersonnel:42}]} }};
+ const overview=personnelOverview(board,units,new Set(["X"]));
+ assert.deepEqual(Object.fromEntries(overview.areaTotals),{
+  V:{vehicles:1,persons:9},F:{vehicles:1,persons:4},R:{vehicles:0,persons:0}
+ });
 });
 test("Aktuell Beteiligt umfasst Einsatz, Bereitstellungsraum, Reserve und Sonstige, nicht freie oder unverfügbare Kräfte",()=>{
  const units=[{id:"A",mannschaft:3},{id:"B",mannschaft:4},{id:"C",mannschaft:5},{id:"D",mannschaft:6},{id:"E",mannschaft:7},{id:"F",mannschaft:8,available:false},{id:"G",mannschaft:null}];
