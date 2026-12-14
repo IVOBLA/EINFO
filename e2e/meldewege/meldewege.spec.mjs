@@ -161,7 +161,10 @@ async function overview(s,n,phase){
  if(phase==='changed-digital')await expect(row).toHaveClass(/bg-(yellow|red)-50/);
  const priority=classes.includes('bg-red-50');
  const colour=priority?'hellrot bei Priorität':'gelb';
- const prefix=highlighted?'Diese Meldung ist '+colour+' hinterlegt: Sie wurde vom Leiter des Stabes vervollständigt und bestätigt, der aktuelle Stand wurde noch nicht geöffnet.':'Diese Zeile ist derzeit nicht farbig hinterlegt. Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.';
+ // Der Satz muss zum Bild passen: Nur wenn der Leiter des Stabes die Meldung tatsächlich bestätigt hat, heißt es
+ // „vervollständigt und bestätigt“; sonst (neu angelegt durch Meldestelle oder per E-Mail direkt kommuniziert) bleibt es allgemein.
+ const byLeader=highlighted&&!!(await entry(s,n)).otherRecipientConfirmation?.confirmed;
+ const prefix=highlighted?'Diese Meldung ist '+colour+' hinterlegt: '+(byLeader?'Sie wurde vom Leiter des Stabes vervollständigt und bestätigt, der aktuelle Stand wurde noch nicht geöffnet.':'Sie wurde von jemand anderem neu angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.'):'Diese Zeile ist derzeit nicht farbig hinterlegt. Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.';
  const count=(await row.locator('td').nth(2).innerText()).trim();
  let explanation=(phase==='new'?'Ein Ausdruck ist weder Bestätigung noch Erledigung. ':'');
  const singlePrinted=((await entry(s,n)).history||[]).some(h=>h?.action==='print_single_non_ms');
