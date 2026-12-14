@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 13.12.2026 – Pflichtgrund bei Nicht-Verfügbarkeit (PR #1028)
+
+- **Vorgabe:** Beim Nicht-Verfügbar-Stellen einer Gruppe oder Einheit muss ein Grund erfasst werden, unabhängig von der optionalen Dauer.
+- **Umsetzung:** Pflichtfeld mit maximal 500 Zeichen, serverseitig geprüft; bei Abbruch oder leerer Eingabe bleibt der Status unverändert. Grund wird gespeichert und in der Kräfteverwaltung sowie im Einsatzboard angezeigt. Nach Wiederverfügbarkeit wird er nicht mehr als aktueller Grund angezeigt; die Historie bleibt erhalten.
+
 ## 11.12.2026 – KI-Chat und lagebezogene Handlungsvorschläge (PR #1006)
 
 - Explizite Geo-Listen und POI-Zählungen anhand des angefragten Gebiets, mit tatsächlicher Gesamtzahl und Seiten zu je 500 Einträgen; keine Kürzung durch das Sprachmodell.

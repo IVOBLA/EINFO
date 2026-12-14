@@ -211,6 +211,7 @@ kurz pulsieren; die zugehörigen Gruppen klappen automatisch auf.
 * **Einzelnes Fahrzeug** – Verfügbarkeits-Schalter neben dem Fahrzeug. Optional mit Dauer, z. B. „30“ für 30 Minuten
   oder „2h“ für 2 Stunden; danach ist das Fahrzeug automatisch wieder verfügbar.
 * **Ganzer Standort** – Schalter neben dem Gruppennamen; alle Fahrzeuge des Standorts werden nicht verfügbar.
+* Für beide Schalter gilt: Nach der optionalen Dauer ist der Grund der Nicht-Verfügbarkeit verpflichtend anzugeben (maximal 500 Zeichen). Ohne Grund oder bei Abbruch bleibt die Verfügbarkeit unverändert. Der Grund wird bei der Gruppe bzw. Einheit angezeigt. Nach Wiederverfügbarkeit entfällt die Anzeige.
 
 ### Neues Fahrzeug anlegen
 

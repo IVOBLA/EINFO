@@ -590,14 +590,14 @@ Fügt ein neues Fahrzeug hinzu (unterstützt Klonen).
 ```
 
 #### PATCH `/api/vehicles/:id/availability`
-Setzt die Fahrzeugverfügbarkeit/Abwesenheit.
+Setzt die Fahrzeugverfügbarkeit. Bei `available: false` ist `reason` (1–500 Zeichen nach Trimmen) Pflicht, `until` optional. Bei `available: true` wird der aktuelle Grund gelöscht. Fehlender Grund: HTTP 400.
 
 **Request Body:**
 ```json
 {
-  "status": "verfügbar|abwesend|im_einsatz",
+  "available": false,
   "until": "ISO-8601 timestamp",
-  "reason": "Wartung, Schulung, etc."
+  "reason": "Wartung"
 }
 ```
 
@@ -698,14 +698,14 @@ Gibt den Alarmierungsstatus der Gruppen zurück.
 ```
 
 #### PATCH `/api/groups/:name/availability`
-Setzt die gruppenweite Verfügbarkeit.
+Setzt die gruppenweite Verfügbarkeit einschließlich der zugehörigen Einheiten; dieselben Pflichtfeldregeln wie bei der Einheitenverfügbarkeit gelten.
 
 **Request Body:**
 ```json
 {
-  "status": "verfügbar|abwesend",
+  "available": false,
   "until": "ISO-8601 timestamp",
-  "reason": "string"
+  "reason": "Übung"
 }
 ```
 

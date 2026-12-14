@@ -44,6 +44,10 @@ praktischer Auswirkung.
   gezählt.
 * *Behoben:* Eine Kachel ohne Titel wird nicht mehr stillschweigend verworfen; ESAS weist auf das fehlende Feld hin.
 
+### Nicht-Verfügbarkeit von Gruppen und Einheiten
+
+* *Geändert:* Beim Deaktivieren einer Gruppe oder Einheit ist ein Grund verpflichtend anzugeben (maximal 500 Zeichen). Die Dauer bleibt optional. Der Grund wird im Einsatzboard und in der S1-Kräfteverwaltung angezeigt, solange die Nicht-Verfügbarkeit besteht.
+
 ### Verantwortlicher je Kachel
 
 * *Neu (in Prüfung):* Für Einsatzstellen, Abschnitte und freie Bereiche kann der aktuell Verantwortliche mit
