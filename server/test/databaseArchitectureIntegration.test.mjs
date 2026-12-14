@@ -1667,8 +1667,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(onceTask.title,once.title);
       assert.equal(onceTask.type,"Auftrag");
       assert.equal(onceTask.status,"Neu");
-      assert.equal(Date.parse(onceTask.dueAt),Date.parse(started)+25*60000);
-      assert.equal(Date.parse(genericTask.dueAt),Date.parse(started)+15*60000);
+      assert.equal(Date.parse(onceTask.dueAt),new Date(started).getTime()+25*60000);
+      assert.equal(Date.parse(genericTask.dueAt),new Date(started).getTime()+15*60000);
       assert.equal(genericTask.createdBy,"Checkliste");
       assert.deepEqual((await checklistRows("EL")).map(i=>i.title),[repeat.title,endRepeat.title,deleted.title,disabled.title,aiRepeat.title]);
       assert.deepEqual(await check.issue({scope:runtimeScope}),{issued:0});
