@@ -6,4 +6,4 @@
 | Karten | taktische Zuordnung, Anlegen, Ändern | Board edit | nicht mit nur personal | einsatzboard edit | 42–43 | s1Personnel; HTTP-Prüfung offen |
 | Aufgaben | Anlegen, Bearbeiten, Status | AufgApp | eingebettetes AufgApp | aufgabenboard edit | 41 | 16 |
 | Meldungen | Öffnen, Bearbeiten | Protokoll | vorhandener Dialog | protokoll edit | 41 | 16 |
-| Kräfte | Einsatzdauer | offen | offen | personal view | 41 | H |
+| Kräfte | Einsatzdauer | Zuordnungshistorie als Datenbasis | vorhanden (Kräfteverwaltung) | personal view | 41 | deploymentDuration |

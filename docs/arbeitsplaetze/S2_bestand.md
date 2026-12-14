@@ -7,7 +7,7 @@ Quellen: SKKM 15.12.2006 S. 41–43, ÖBFV E-31 S. 11 (Aufteilung der Übersicht
 |---|---|---|
 | Neuinstallation S2 | server/db/seeds/User_roles.json, server/db/seedData.mjs | einsatzboard, aufgabenboard, protokoll jeweils edit; bereits vorhanden |
 | Config-DB | server/services/configRoles.mjs: load/save, roles und role_app_permissions | Gespeicherte Rechte massgeblich, keine automatische Änderung; konkrete produktive Konfiguration nicht abgefragt |
-| Admin-SKKM-Standard | client/src/pages/User_AdminPanel.jsx: skkmRights | S2 fehlt; vorhandene Seed-Rechte bei Standard ergänzen |
+| Admin-SKKM-Standard | server/utils/roleApps.mjs: skkmRights (im Adminpanel verwendet) | umgesetzt: einsatzboard, aufgabenboard und protokoll jeweils edit |
 | Einsatzstellen, Abschnitte, freie Bereiche | server/routes/operationalBoardRoutes.mjs: POST /cards, PATCH /cards/:id, POST /cards/:id/move, DELETE /cards/erledigt | requireBoardEdit, server/server.js boardPermission; S2 edit erlaubt, S1 ohne Board-edit abgewiesen |
 | Lagekarte | operationalBoardRoutes.mjs /lagekarte/links; server/server.js /api/lagekarte | bestehende Authentifizierung und Board-Rechte; Integration unverändert |
 | Aufgaben | server/routes/operationalTaskRoutes.mjs, operationalPermissions.mjs | edit gemäss Konfiguration und Rollenprüfung |
