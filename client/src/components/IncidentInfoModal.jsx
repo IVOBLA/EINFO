@@ -120,7 +120,7 @@ export default function IncidentInfoModal({
 
   useEffect(() => {
     const incidentId = String((info?.operationalScope?info.id:info?.humanId) || "").trim();
-    if (!open || !incidentId) {
+    if (contactOnly || !open || !incidentId) {
       setUploads([]);
       setUploadsLoading(false);
       return;
@@ -139,7 +139,7 @@ export default function IncidentInfoModal({
       }
     };
     loadUploads();
-  }, [open, info?.humanId,info?.id,info?.operationalScope]);
+  }, [contactOnly, open, info?.humanId,info?.id,info?.operationalScope]);
 
   useEffect(() => {
     if (!uploadQrOpen) {
@@ -242,7 +242,7 @@ export default function IncidentInfoModal({
   };
 
   const startEdit = () => {
-    if (!canEdit || !isEditableCard) return;
+    if (contactOnly ? !canEditContact : !canEdit || !isEditableCard) return;
     setForm(initForm(info));
     setError("");
     setEditing(true);
@@ -493,7 +493,7 @@ type="button"
     <>
       <div className="fixed inset-0 z-[100] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/40" onClick={close} />
-      <div className="relative z-[101] w-[min(92vw,640px)] rounded-xl bg-white shadow-xl p-4 md:p-6">
+      <div role="dialog" aria-modal="true" aria-label="Einsatz-Info" className="relative z-[101] w-[min(92vw,640px)] rounded-xl bg-white shadow-xl p-4 md:p-6">
         <div className="flex items-center justify-between mb-3 gap-2">
           <h2 className="text-lg md:text-xl font-bold">Einsatz-Info</h2>
           <div className="flex flex-wrap items-center gap-2">
@@ -533,6 +533,7 @@ type="button"
               {printing ? "Drucken…" : "Drucken"}
             </button>
             </>}
+            {contactOnly && canEditContact && !editing && <button type="button" className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50" onClick={startEdit}>{info.responsible?"Kontakt bearbeiten":"Kontakt erfassen"}</button>}
             <button
               className="h-8 w-8 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center"
               onClick={close}
@@ -583,9 +584,9 @@ type="button"
                   <span title="Mit einer Zeichnung der Lagekarte verknüpft; die Grenze wird automatisch abgeglichen">
                     verknüpft ({info.mapLink.geometryType === "Point" ? "Punkt" : "Fläche"})
                   </span>
-                  {onShowInLagekarte && <button type="button" className="text-xs px-2 py-0.5 rounded border hover:bg-gray-50"
+                  {!contactOnly && onShowInLagekarte && <button type="button" className="text-xs px-2 py-0.5 rounded border hover:bg-gray-50"
                     title="Verknüpfte Zeichnung in der Lagekarte anzeigen" onClick={() => onShowInLagekarte(info)}>In Lagekarte zeigen</button>}
-                  {onUnlinkMap && canEdit && <button type="button" className="text-xs px-2 py-0.5 rounded border text-red-700 hover:bg-red-50"
+                  {!contactOnly && onUnlinkMap && canEdit && <button type="button" className="text-xs px-2 py-0.5 rounded border text-red-700 hover:bg-red-50"
                     title="Nur die Verknüpfung aufheben – Kachel, Kräfte und Zeichnung bleiben bestehen"
                     onClick={() => { if (window.confirm("Sind Sie sicher? Die Verknüpfung mit der Lagekarte wird aufgehoben. Kachel, Kräfte und Zeichnung bleiben bestehen.")) onUnlinkMap(info); }}>
                     Verknüpfung aufheben</button>}
@@ -608,8 +609,8 @@ type="button"
                 }
               />
               {/* Wetter an der Einsatzstelle (eigene Komponente) */}
-              <IncidentWeather lat={info?.latitude ?? info?.lat} lng={info?.longitude ?? info?.lng} />
-              <div className="py-2">
+              {!contactOnly && <IncidentWeather lat={info?.latitude ?? info?.lat} lng={info?.longitude ?? info?.lng} />}
+              {!contactOnly && <div className="py-2">
                 <div className="text-gray-600 mb-2">Uploads</div>
                 {uploadsLoading ? (
                   <div className="text-sm text-gray-500">Lade Uploads…</div>
@@ -636,7 +637,7 @@ type="button"
                     ))}
                   </div>
                 )}
-              </div>
+              </div>}
               {(!info.isArea || info.cardKind === "area") && info.areaColor && (
                 <Row
                   label="Farbe"
@@ -666,7 +667,7 @@ type="button"
         )}
         </div>
       </div>
-      {uploadQrOpen && (
+      {!contactOnly && uploadQrOpen && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setUploadQrOpen(false)} />
           <div className="relative z-[131] w-[min(92vw,420px)] rounded-xl bg-white p-4 shadow-xl">

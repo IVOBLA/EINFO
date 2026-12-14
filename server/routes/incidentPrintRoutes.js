@@ -1,4 +1,5 @@
 import express from "express";
+import {requireIncidentActionPermission} from "../utils/boardPermissions.mjs";
 import path from "path";
 import { fileURLToPath } from "url";
 import puppeteer from "puppeteer";
@@ -76,6 +77,7 @@ async function checked(context,work){
 }
 router.post(
   "/:incidentId/print",
+  requireIncidentActionPermission,
   express.json({ limit: BODY_LIMIT }),
   async (req, res) => {
     try {
@@ -107,6 +109,7 @@ router.post(
 
 router.post(
   "/:incidentId/mail",
+  requireIncidentActionPermission,
   express.json({ limit: BODY_LIMIT }),
   async (req, res) => {
     try {

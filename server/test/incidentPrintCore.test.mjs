@@ -19,14 +19,16 @@ test("Core incident PDF and mail validate scope and displayed revision before re
     }}});
   }};
   const app=express();
-  app.use(createIncidentPrintRouter({domain,pdfDir:dir,requireAuth:(_req,_res,next)=>next(),
+  app.use(createIncidentPrintRouter({domain,pdfDir:dir,requireAuth:(req,_res,next)=>{req.user={role:req.get("x-test-role")||"S3"};next();},
     mailConfigured:async()=>true,render:async()=>{renders++;if(changeDuringRender)revision++;return Buffer.from("PDF");},
     deliver:async mail=>{deliveries++;assert.equal(mail.attachments[0].filename,"E-1.pdf");return {messageId:"test"};}}));
   const server=app.listen(0,"127.0.0.1");await new Promise(resolve=>server.once("listening",resolve));
   const request=(action,opts={})=>fetch(`http://127.0.0.1:${server.address().port}/${id}/${action}`,{
-    method:"POST",headers:{"Content-Type":"application/json",...(opts.scope===null?{}:{"X-EINFO-Operational-Scope":JSON.stringify(opts.scope||scope)})},
+    method:"POST",headers:{"Content-Type":"application/json","x-test-role":opts.role||"S3",...(opts.scope===null?{}:{"X-EINFO-Operational-Scope":JSON.stringify(opts.scope||scope)})},
     body:JSON.stringify({html:"<p>Report</p>",to:"test@example.invalid",revision:opts.revision??3})});
   try{
+    assert.equal((await request("print",{role:"S6"})).status,403);
+    assert.equal((await request("mail",{role:"S6"})).status,403);
     assert.equal((await request("print",{scope:null})).status,428);
     assert.equal((await request("mail",{scope:{id:"old",generation:null}})).status,409);
     assert.equal((await request("mail",{revision:2})).status,409);

@@ -52,7 +52,7 @@ import useSimulationStatus from "./hooks/useSimulationStatus.js";
 
 // Start/Stop + Import (Icon & Button)
 import FFFetchControl from "./components/FFFetchControl.jsx";
-import { initRolePolicy, canEditApp, canEditPersonnel, canEditTileContact, hasRole } from "./auth/roleUtils";
+import { initRolePolicy, canEditApp, canEditPersonnel, canEditTileContact, isS6ContactOnly, hasRole } from "./auth/roleUtils";
 import StatusPage from "./StatusPage.jsx";
 import CornerHelpLogout from "./components/CornerHelpLogout.jsx";
 import SimulationActiveIcon from "./components/SimulationActiveIcon.jsx";
@@ -564,6 +564,7 @@ useEffect(()=>{
   }
 },[workspaceState,route,desktop,user]);
 const workplace=desktop&&policyReady?workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user)):undefined;
+const incidentContactOnly=infoContactOnly||isS6ContactOnly(user,workplace?.id);
 const workplaceKey=workplace?String(user?.id)+":"+workplace.id:null;
 const [layoutConfigKey,setLayoutConfigKey]=useState(null);
 const [workplaceBoardVisibility,setWorkplaceBoardVisibility]=useState(null);
@@ -2153,8 +2154,8 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
 
   const handleSaveIncident = async (cardId, payload) => {
     try {
-      if (infoContactOnly && !canEditContact) throw Error("Keine Kontakt-Bearbeitungsberechtigung");
-      const res = infoContactOnly ? await updateCardResponsible(cardId, payload.responsible, infoCard) : await updateCard(cardId, payload, infoCard);
+      if (incidentContactOnly && !canEditContact) throw Error("Keine Kontakt-Bearbeitungsberechtigung");
+      const res = incidentContactOnly ? await updateCardResponsible(cardId, payload.responsible, infoCard) : await updateCard(cardId, payload, infoCard);
       syncBoardAndInfo(res?.card, res?.board);
       return res;
     } catch (err) {
@@ -3021,12 +3022,12 @@ if (route.startsWith("/protokoll")) {
         open={infoOpen}
         info={infoCard || {}}
         onClose={() => { setInfoOpen(false); setInfoCard(null); setInfoForceEdit(false); if (lagekarteRequest?.op === "open") finishLagekarte({ ok: true, op: "open" }); }}
-        canEdit={canEdit}
-        contactOnly={infoContactOnly}
+        canEdit={canEdit && !incidentContactOnly}
+        contactOnly={incidentContactOnly}
         canEditContact={canEditContact}
         onSave={handleSaveIncident}
-        onShowInLagekarte={lagekarteRequest || infoContactOnly ? undefined : onShowInLagekarte}
-        onUnlinkMap={infoContactOnly ? undefined : onUnlinkMap}
+        onShowInLagekarte={lagekarteRequest || incidentContactOnly ? undefined : onShowInLagekarte}
+        onUnlinkMap={incidentContactOnly ? undefined : onUnlinkMap}
         titleSuggestion={lagekarteRequest?.op === "open" ? lagekarteRequest.titleSuggestion || "" : ""}
         areaOptions={areaOptions}
         areaLabelById={areaLabelById}

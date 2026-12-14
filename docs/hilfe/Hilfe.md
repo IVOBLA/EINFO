@@ -144,7 +144,9 @@ Ein Klick auf **?** öffnet die Einsatz-Info mit:
 * **Wetter an der Einsatzstelle** (aufklappbar, siehe Kapitel Wetter)
 * **Uploads** – Bilder und Dateien, die zu diesem Einsatz hochgeladen wurden (Klick öffnet die Datei)
 
-Oben in der Einsatz-Info stehen die Schaltflächen:
+Für S6 ist die Einsatz-Info auf die Kontaktpflege beschränkt. Die übrigen Daten bleiben lesbar, aber nicht bearbeitbar; ETB-Übernahme, Mailversand der Einsatzkarte, Bildanforderung, Drucken und Lagekartenaktionen sind dort nicht verfügbar. Das persönliche Postfach und die Meldungs-/Aufgabenbearbeitung bleiben unverändert.
+
+Für andere berechtigte Rollen stehen oben in der Einsatz-Info die Schaltflächen:
 
 | Schaltfläche | Funktion |
 |---|---|
