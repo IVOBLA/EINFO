@@ -37,7 +37,7 @@ Datenmodell).
 ## 14.12.2026 – Einsatzart beim Stabsbeginn
 
 - **Vorgabe:** Einsatzart aus dem bestehenden Katalog wählen; Ausgangslage bleibt Freitext.
-- **Umsetzung:** Einsatzart und Ausgangslage werden getrennt gespeichert. Katalogauswahl auch bei laufender Änderung der Art des Ereignisses; keine Migration alter Einsätze. Die ETB-Startmeldung enthält die Einsatzart.
+- **Umsetzung:** Einsatzart und Ausgangslage werden getrennt gespeichert. Katalogauswahl auch bei laufender Änderung der Art des Ereignisses; keine Migration alter Einsätze. Unverändert mitgesendete historische Werte und die Anzeige „Unbekannt“ überschreiben die gespeicherte Einsatzart nicht. Die ETB-Startmeldung enthält die Einsatzart.
 
 ## 14.12.2026 – Weitere Schaltflächen nach Berechtigung (PR #1032)
 

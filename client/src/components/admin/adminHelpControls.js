@@ -409,7 +409,7 @@ const C = {
   "filter.r5Fallback": { title: "Fallback Top-N", text: "Anzahl Einsätze, wenn keiner kritisch ist (R5).", range: "0–50" },
   "filter.r5Min": { title: "Min Score", text: "Mindestbewertung für den Stabsfokus (R5).", range: "0–1" },
   "filter.scenarioEdit": { title: "Szenario bearbeiten", text: "Bearbeitet Ereignisart, Gebiet und Wetter des Kontext-Fingerprints." },
-  "filter.scenarioType": { title: "Art des Ereignisses", text: "Ereignisart (Hochwasser, Sturm …) für die Gewichtung." },
+  "filter.scenarioType": { title: "Art des Ereignisses", text: "Katalog-Einsatzart für die KI-Gewichtung; bei einer Änderung im aktiven Einsatz werden fehlende Aufgaben der neuen Einsatzart ergänzt. Bisherige Aufgaben bleiben erhalten.",warn:"Historische Werte ohne Katalogzuordnung nur bewusst ändern." },
   "filter.scenarioArea": { title: "Geografischer Bereich", text: "Einsatzgebiet, z. B. Bezirk Feldkirchen." },
   "filter.scenarioWeather": { title: "Wetter", text: "Optionale Wetterlage, z. B. Dauerregen." },
   "filter.resetLearned": { title: "Gelernte Gewichte zurücksetzen", text: "Verwirft alle aus Rückmeldungen gelernten Gewichte.", warn: "Nicht rückgängig zu machen." },

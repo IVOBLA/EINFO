@@ -164,8 +164,8 @@ const P = {
   },
   "catalog-incidentTypes": {
     title: "Einsatzarten",
-    zweck: "Auswahlliste der Einsatzarten beim Erfassen und Bearbeiten von Einsatzkarten.",
-    funktion: "Die Liste wird in den Einsatzdialogen angeboten; die ETB-Regeln können Einsatzarten mit Wetter-/Pegeldaten verknüpfen.",
+    zweck: "Katalog für Einsatzkarten, Stabsbeginn, Szenario-Einsatzart und rollenbezogene Checklisten.",
+    funktion: "Die Liste wird in den Einsatzdialogen und beim Stabsbeginn angeboten. Eine aktive Checkliste kann einer Katalog-Einsatzart zugeordnet werden; entfernte Katalogwerte bleiben in bestehenden Vorlagen gekennzeichnet und lösen keine Ausgabe mehr aus. Die ETB-Regeln können Einsatzarten mit Wetter-/Pegeldaten verknüpfen.",
     voraussetzungen: ADMIN_ONLY,
     einrichtung: SAVE_FLOW,
     auswirkungen: "Entfernte Arten bleiben in bestehenden Einsätzen erhalten, sind aber nicht mehr wählbar.",

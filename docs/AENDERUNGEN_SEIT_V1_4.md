@@ -12,7 +12,7 @@ sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
 ## Ergänzung 14.12.2026 – Checklisten
 
-Config v42 (Core v31, Geo v3): leere Tabelle `public.checklist_items`, Runtime- und Sequenzrechte, Prüfung im Restore-Pfad. Keine neue Datenbank oder Hintergrunddienste.
+Config v42 (Core v31, Geo v3): leere Tabelle `public.checklist_items`, Runtime- und Sequenzrechte, Prüfung im Restore-Pfad. Keine neue Datenbank oder Hintergrunddienste. Historische NULL-Einsatzarten bleiben bei unverändert mitgesendetem Anzeigewert „Unbekannt“ unverändert. Die Abnahme verwendet die echte Config-Migration 41→42 und Core-Transaktionen sowie die isolierte GUI-Spec 21 (`functional-checklists`). Die Filmauswahl im Demomodus wird erst am endgültigen Login-Ziel angeboten; Filmdateien bleiben unverändert.
 
 ## Zuordnung der Änderungen
 

@@ -374,9 +374,9 @@ Bedienelemente:
 
 ### Einsatzarten
 
-**Zweck:** Auswahlliste der Einsatzarten beim Erfassen und Bearbeiten von Einsatzkarten.
+**Zweck:** Katalog für Einsatzkarten, Stabsbeginn, Szenario-Einsatzart und rollenbezogene Checklisten.
 
-**Funktionsweise:** Die Liste wird in den Einsatzdialogen angeboten; die ETB-Regeln können Einsatzarten mit Wetter-/Pegeldaten verknüpfen.
+**Funktionsweise:** Die Liste wird in den Einsatzdialogen und beim Stabsbeginn angeboten. Eine aktive Checkliste kann einer Katalog-Einsatzart zugeordnet werden; entfernte Katalogwerte bleiben in bestehenden Vorlagen gekennzeichnet und lösen keine Ausgabe mehr aus. Die ETB-Regeln können Einsatzarten mit Wetter-/Pegeldaten verknüpfen.
 
 **Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
@@ -1525,7 +1525,7 @@ Bedienelemente:
 | Fallback Top-N | Anzahl Einsätze, wenn keiner kritisch ist (R5). | Bereich: 0–50 |
 | Min Score | Mindestbewertung für den Stabsfokus (R5). | Bereich: 0–1 |
 | Szenario bearbeiten | Bearbeitet Ereignisart, Gebiet und Wetter des Kontext-Fingerprints. | – |
-| Art des Ereignisses | Ereignisart (Hochwasser, Sturm …) für die Gewichtung. | – |
+| Art des Ereignisses | Katalog-Einsatzart für die KI-Gewichtung; bei einer Änderung im aktiven Einsatz werden fehlende Aufgaben der neuen Einsatzart ergänzt. Bisherige Aufgaben bleiben erhalten. | **Achtung:** Historische Werte ohne Katalogzuordnung nur bewusst ändern |
 | Geografischer Bereich | Einsatzgebiet, z. B. Bezirk Feldkirchen. | – |
 | Wetter | Optionale Wetterlage, z. B. Dauerregen. | – |
 | Gelernte Gewichte zurücksetzen | Verwirft alle aus Rückmeldungen gelernten Gewichte. | **Achtung:** Nicht rückgängig zu machen |

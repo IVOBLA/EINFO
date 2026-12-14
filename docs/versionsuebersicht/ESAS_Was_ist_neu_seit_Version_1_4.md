@@ -15,6 +15,8 @@ praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
+* **Demomodus (behoben):** Die Filmauswahl bleibt nach der Anmeldung von LtStb und S2 sichtbar; sie erscheint erst nach dem automatischen Wechsel zur endgültigen Arbeitsansicht.
+
 * **Checklisten-Import/-Export:** CSV (Excel) oder JSON pro Rolle; Probelauf mit Zeilenergebnissen und ausdrücklich bestätigtem Ersetzen.
 
 * **Wiederkehrende Aufgaben (↻):** Folgeaufgabe mit neuer Frist beim Erledigen; Wiederholung gezielt beenden.
