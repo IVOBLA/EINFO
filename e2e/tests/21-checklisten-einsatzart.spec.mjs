@@ -117,6 +117,30 @@ test("Katastrophenkategorie und rollenbezogene Checklisten: Pflege, Gong, Ausgab
     await admin.page.locator('[data-help="checklists.title"]').last().fill(generic);
     await admin.page.locator('[data-help="checklists.due"]').last().fill("20");
     await admin.page.locator('[data-help="checklists.repeat"]').last().fill("30");
+    // Codex regression: a successful catalog save must not mark a failed
+    // checklist draft as saved when the catalog options refresh.
+    const toolbar=admin.page.getByRole("toolbar",{name:"Speichern"});
+    await expect(toolbar.getByText(/Ungespeichert:.*Checklisten/)).toBeVisible();
+    const category=uniq("CI Katastrophenkategorie");
+    const catalogBefore=await (await admin.context.request.get(catalogUrl)).json();
+    await admin.page.getByRole("button",{name:"Eintrag hinzufügen – Katastrophenkategorien",exact:true}).click();
+    await admin.page.getByRole("textbox",{name:"Katastrophenkategorien "+(catalogBefore.items.length+1),exact:true}).fill(category);
+    await expect(toolbar.getByText(/Ungespeichert:.*Checklisten.*Katastrophenkategorien/)).toBeVisible();
+    const failChecklist=route=>route.request().method()==="PUT"
+      ?route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({error:"CI Speichern fehlgeschlagen"})})
+      :route.continue();
+    await admin.page.route("**"+s6url,failChecklist);
+    const failed=responseFor(admin.page,s6url,"PUT");
+    const categorySaved=responseFor(admin.page,catalogUrl,"PUT");
+    await save(admin.page).click();
+    expect((await failed).status()).toBe(503);
+    expect((await categorySaved).ok()).toBe(true);
+    await expect(type.getByRole("option",{name:category,exact:true})).toHaveCount(1);
+    await expect(toolbar.getByText(/Nicht gespeichert.*Checklisten/)).toBeVisible();
+    await expect(admin.page.locator('[data-help="checklists.title"]').last()).toHaveValue(generic);
+    await expect(save(admin.page)).toBeEnabled();
+    expect((await (await admin.context.request.get(s6url)).json()).items.some(i=>i.title===generic)).toBe(false);
+    await admin.page.unroute("**"+s6url,failChecklist);
     const s6saved=responseFor(admin.page,s6url,"PUT");
     await save(admin.page).click();
     expect((await s6saved).ok()).toBe(true);

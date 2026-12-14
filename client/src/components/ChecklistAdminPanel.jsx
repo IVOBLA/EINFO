@@ -14,9 +14,11 @@ async function transfer(role,path,body){
 }
 export default function ChecklistAdminPanel(){
   const [role,setRole]=useState("S1"),[incidentType,setIncidentType]=useState(START),[value,setValue]=useState(null),[saved,setSaved]=useState(null),[error,setError]=useState("");
+  const [disasterCategories,setDisasterCategories]=useState([]);
   const [format,setFormat]=useState("csv"),[file,setFile]=useState(null),[mode,setMode]=useState("merge"),[preview,setPreview]=useState(null),[transferBusy,setTransferBusy]=useState(false),[transferMessage,setTransferMessage]=useState("");
   useEffect(()=>{setPreview(null);setTransferMessage("");},[role,file,mode]);
-  const apply=data=>{setValue(data);setSaved(data);setError("");};
+  // Katalogoptionen sind kein Teil des speicherbaren Checklistenentwurfs.
+  const apply=({disasterCategories,...draft})=>{setDisasterCategories(disasterCategories??[]);setValue(draft);setSaved(draft);setError("");};
   useEffect(()=>{
     let live=true;setValue(null);setSaved(null);setError("");
     request(role).then(data=>{if(live)apply(data);}).catch(e=>{if(live)setError(e.message);});
@@ -24,7 +26,7 @@ export default function ChecklistAdminPanel(){
   },[role]);
   useEffect(()=>{
     const refresh=()=>fetch("/api/disaster-categories",{credentials:"include"}).then(r=>r.ok?r.json():Promise.reject(Error("Katastrophenkategorien nicht verfügbar"))).then(items=>{
-      if(Array.isArray(items)){setValue(prev=>prev?{...prev,disasterCategories:items}:prev);setSaved(prev=>prev?{...prev,disasterCategories:items}:prev);setPreview(null);}
+      if(Array.isArray(items)){setDisasterCategories(items);setPreview(null);}
     }).catch(e=>setError(e.message));
     window.addEventListener("disaster-categories-changed",refresh);
     return ()=>window.removeEventListener("disaster-categories-changed",refresh);
@@ -34,8 +36,8 @@ export default function ChecklistAdminPanel(){
     try{apply(await request(role,"PUT",value));}catch(e){setError(e.message);throw e;}
   }});
   const edit=(index,field,next)=>setValue(prev=>({...prev,items:prev.items.map((row,i)=>i===index?{...row,[field]:next}:row)}));
-  const types=[START,...(value?.disasterCategories??[]),...new Set((value?.items??[]).map(i=>i.incident_type).filter(x=>x!==START&&!value.disasterCategories.includes(x)))];
-  const known=incidentType===START||value?.disasterCategories.includes(incidentType);
+  const types=[START,...disasterCategories,...new Set((value?.items??[]).map(i=>i.incident_type).filter(x=>x!==START&&!disasterCategories.includes(x)))];
+  const known=incidentType===START||disasterCategories.includes(incidentType);
   const fields=(value?.items??[]).map((item,i)=>({item,i})).filter(x=>x.item.incident_type===incidentType).sort((a,b)=>a.item.sort_order-b.item.sort_order||a.i-b.i);
   const doExport=async()=>{
     setTransferBusy(true);setTransferMessage("");
@@ -72,7 +74,7 @@ export default function ChecklistAdminPanel(){
         if(!dirty||window.confirm("Ungespeicherte Änderungen verwerfen?")){setRole(e.target.value);setIncidentType(START);}
       }}>{ROLES.map(r=><option key={r}>{r}</option>)}</select></label>
       <label>Katastrophenkategorie <select data-help="checklists.incidentType" className="border rounded p-1" value={incidentType} onChange={e=>setIncidentType(e.target.value)}>
-        {types.map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Katastrophenkategorie)":t+(value?.disasterCategories.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
+        {types.map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Katastrophenkategorie)":t+(disasterCategories.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
       </select></label>
     </div>
     {!value&&!error&&<p>Lade …</p>}
@@ -81,7 +83,7 @@ export default function ChecklistAdminPanel(){
       {!known&&<p className="text-amber-800">Katastrophenkategorie nicht mehr im Katalog – diese Einträge werden nicht ausgelöst.</p>}
       {fields.map(({item,i})=><div key={item.id??"new-"+i} className="border rounded p-2 grid gap-2">
         <label>Katastrophenkategorie zuordnen <select data-help="checklists.categoryAssign" className="border rounded p-1" value={item.incident_type} onChange={e=>edit(i,"incident_type",e.target.value)}>
-          {types.filter(t=>t===START||value.disasterCategories.includes(t)||t===item.incident_type).map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Katastrophenkategorie)":t+(value.disasterCategories.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
+          {types.filter(t=>t===START||disasterCategories.includes(t)||t===item.incident_type).map(t=><option key={t} value={t}>{t===START?"Stabsbeginn (jede Katastrophenkategorie)":t+(disasterCategories.includes(t)?"":" – nicht mehr im Katalog")}</option>)}
         </select></label>
         <label>Titel <input data-help="checklists.title" className="border rounded p-1 w-full" maxLength={200} value={item.title} onChange={e=>edit(i,"title",e.target.value)}/></label>
         <label>Beschreibung <textarea data-help="checklists.description" className="border rounded p-1 w-full" maxLength={4000} value={item.description} onChange={e=>edit(i,"description",e.target.value)}/></label>
