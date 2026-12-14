@@ -15,6 +15,8 @@ praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
+* **Checklisten-Import/-Export:** CSV (Excel) oder JSON pro Rolle; Probelauf mit Zeilenergebnissen und ausdrücklich bestätigtem Ersetzen.
+
 * **Wiederkehrende Aufgaben (↻):** Folgeaufgabe mit neuer Frist beim Erledigen; Wiederholung gezielt beenden.
 
 * **Checklisten-Ausgabe:** Aufgaben automatisch beim Stabsbeginn und bei neuer Einsatzart auf die Rollenboards verteilen; fehlende Aufgaben können ohne Doppelte nachgeholt werden.

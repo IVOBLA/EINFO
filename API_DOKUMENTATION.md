@@ -2974,3 +2974,13 @@ Das bestehende Personalrecht ist über `apps.personal` (edit/view/none) der tats
 
 ### PATCH /api/cards/:id/responsible
 Kontaktänderung für nicht archivierte Kacheln aller Arten und Status. Authentifizierung, operativer Scope und Pflichtrevision wie bei PATCH /api/cards/:id. Berechtigt: Board-Schreibrecht oder explizites Kachel-Kontakt-Schreibrecht. Body: `{"revision":3,"responsible":{"name":"Kontakt","channel":{"type":"radio","value":"Funk 1"}}}`; null entfernt den Kontakt. Weitere Felder 403, fehlender responsible 400, fehlende Revision 428, Konflikt 409, archiviert 403. Stammdatenkontakte unterliegen der vorhandenen Sichtbarkeit. Historie und Benachrichtigung wie bei Kacheländerungen.
+
+
+## Einsatzart und rollenbezogene Checklisten (Config v42)
+
+- `POST /api/protocol/stab/hochfahren`: JSON-Feld `einsatzart` (Katalogwert, bei leerem Katalog `null`). Unbekannter Wert: 400. `ausgangslage` bleibt ein separates Feld; bestehende API-Aufrufe ohne das neue Feld werden als ohne Einsatzart behandelt. GUI verlangt die Auswahl bei nicht leerem Katalog. Die Antwort kann `checklistWarning` enthalten, der Stabsstart ist dann dennoch erfolgt.
+- `PUT /api/admin/filtering-rules/scenario`: `artDesEreignisses` aus demselben Katalog; Änderung bei aktivem Stab gibt fehlende Aufgaben aus. Unveränderte historische Werte dürfen erhalten bleiben.
+- `POST /api/protocol/stab/checkliste`: LtStb/Admin, aktiver Scope (`X-EINFO-Operational-Scope`), keine Nutzdaten, Ergebnis `{ok:true,issued:n}`.
+- `POST /api/aufgaben/:id/stop-repeat?role=S4`: aktive Wiederholung der offenen Aufgabe beenden, Scope und `revision` erforderlich. Schreibrecht für dieses Rollenboard oder LtStb/LtStbStv; sonst 403. Die Aufgabe bleibt bestehen.
+- Nur Admin: `GET /api/admin/checklists/:role` liefert `items, incidentTypes, revision`; `PUT` mit `items, revision` speichert rollenbezogen transaktional. Einträge: `id` (falls vorhanden), `incident_type`, `title`, `description`, `task_type`, `due_minutes`, `repeat_minutes`, `sort_order`, `active`. `__stabsbeginn__` gilt für jede Einsatzart.
+- `GET /api/admin/checklists/:role/export?format=csv|json`: `{ok:true,text}`, CSV mit BOM und Semikolon. `POST /api/admin/checklists/:role/preview`: `{text,format,mode}` (merge/replace), Zeilenstatus und Probelauf-Token. `POST /api/admin/checklists/:role/import`: identische Daten plus Token, bei replace `confirmReplace:true`. Veralteter Probelauf: 409; Fehler: keine Änderung. Maximal 1 MB/2000 Zeilen, Rolle aus URL.

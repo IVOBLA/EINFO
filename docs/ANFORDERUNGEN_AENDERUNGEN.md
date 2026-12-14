@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Checklisten importieren und exportieren
+
+- **Vorgabe:** Rollenbezogene CSV-/JSON-Übertragung, Pflicht-Probelauf, Ergänzen oder Ersetzen nur mit Bestätigung.
+- **Umsetzung:** Server validiert alle Zeilen und den Katalog, prüft Versionsstand des Probelaufs und schreibt transaktional mit Audit. Keine Änderung anderer Rollen oder des Einsatzartenkatalogs.
+
 ## 14.12.2026 – Wiederkehrende Checklistenaufgaben
 
 - **Vorgabe:** Folgeaufgabe erst beim Erledigen mit Frist im bestehenden Takt; keine Zeitgeber und keine Doppelten.

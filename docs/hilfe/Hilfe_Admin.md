@@ -409,7 +409,7 @@ Bedienelemente:
 
 **Voraussetzungen:** Administratorrechte. Einsatzarten müssen vorher im Katalog angelegt sein; keine Einträge für die Meldestelle.
 
-**Einrichtung:** Rolle und Einsatzart wählen, Eintrag hinzufügen, Titel und Frist erfassen und in der Bereichskopfleiste speichern. Leere Wiederholung bedeutet einmalig.
+**Einrichtung:** Rolle und Einsatzart wählen, Eintrag hinzufügen, Titel und Frist erfassen und in der Bereichskopfleiste speichern. Leere Wiederholung bedeutet einmalig. CSV/JSON je Rolle exportieren oder importieren: Datei und Modus wählen, Probelauf prüfen, erst dann importieren; Ersetzen ausdrücklich bestätigen.
 
 **Auswirkungen:** Änderungen gelten für die nächste Ausgabe; vorhandene Aufgaben bleiben erhalten. Entfernte Einsatzarten sind gekennzeichnet und lösen keine neuen Aufgaben aus.
 
@@ -436,6 +436,12 @@ Bedienelemente:
 | Aktiv | Nur aktive Einträge werden ausgegeben; Inaktivierung beendet die Wiederholungsserie. | – |
 | Eintrag hinzufügen | Fügt einen neuen Eintrag zur gewählten Rolle und Einsatzart hinzu. | – |
 | Entfernen | Entfernt die Vorlage nach Speichern; bereits ausgegebene Aufgaben bleiben. | – |
+| Exportformat | CSV für Excel oder JSON für maschinenlesbare Sicherung wählen. | – |
+| Exportieren | Exportiert alle gespeicherten Einträge der gewählten Rolle. | – |
+| Datei | CSV- oder JSON-Datei der Checkliste wählen. | Bereich: Maximal 1 MB und 2000 Zeilen |
+| Importmodus | Ergänzen aktualisiert übereinstimmende Titel; Ersetzen entfernt fehlende Einträge dieser Rolle. | Standard: Ergänzen; **Achtung:** Ersetzen erfordert Bestätigung |
+| Probelauf | Prüft alle Zeilen und zeigt Änderungen und Fehler, ohne zu speichern. | – |
+| Importieren | Übernimmt den fehlerfreien Probelauf in einer Transaktion für diese Rolle. | Deaktiviert, wenn kein gültiger Probelauf vorliegt oder ungespeicherte Änderungen vorhanden sind |
 | Neu laden | Lädt den gespeicherten Stand erneut; ungespeicherte Änderungen vorher prüfen. | – |
 
 ### Feuerwehr- und Gruppenstandorte

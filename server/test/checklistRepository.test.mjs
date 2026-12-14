@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {normalizeChecklistItem,checklistRole,START_CHECKLIST,createChecklistRepository} from "../services/checklistRepository.mjs";
+import {normalizeChecklistItem,checklistRole,START_CHECKLIST,createChecklistRepository,planChecklistImport} from "../services/checklistRepository.mjs";
 const types=["Hochwasser","Sturm"];
 test("checklist validates supported roles, catalog, bounds and default values",()=>{
   assert.equal(checklistRole("S4"),"S4");
@@ -28,4 +28,16 @@ test("transactional checklist update records role and count in system audit",asy
   assert.equal(saved.items[0].title,"Pegel");
   assert.deepEqual(audit,{actor:"admin",data:{role:"S4",count:1}});
   await assert.rejects(repo.update("S4",{revision:before.revision,items:[]},"admin"),{status:409});
+});
+
+test("import preview plans merge/replace, validates file duplicates and keeps IDs",()=>{
+  const existing=[{...normalizeChecklistItem({title:"Pegel",incident_type:"Hochwasser"},types),id:"1",role_id:"S4"},
+    {...normalizeChecklistItem({title:"Alt"},types),id:"2",role_id:"S4"}];
+  const parsed=[{number:1,item:{title:"Pegel",incident_type:"Hochwasser",repeat_minutes:60}}];
+  let p=planChecklistImport(parsed,existing,types,"merge");
+  assert.equal(p.rows[0].status,"ändert");assert.equal(p.result.length,2);assert.equal(p.result.find(i=>i.id==="1").repeat_minutes,60);
+  p=planChecklistImport(parsed,existing,types,"replace");
+  assert.equal(p.result.length,1);assert.equal(p.removed,1);
+  p=planChecklistImport([...parsed,{...parsed[0],number:2}],existing,types,"merge");
+  assert.equal(p.errors,1);assert.equal(p.rows[1].status,"Fehler");
 });

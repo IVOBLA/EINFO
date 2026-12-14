@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 552 |
-| davon mit Hoverhelp | 552 (100 %) |
-| Hilfetexte (Controls) | 560 |
+| Bedienelemente im Adminpanel | 558 |
+| davon mit Hoverhelp | 558 (100 %) |
+| Hilfetexte (Controls) | 566 |
 | Panels mit ausführlicher Hilfe | 67 |
 
 ## Panels
@@ -24,7 +24,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `import` | Import-Einstellungen | 4 |
 | `operational-policy` | Einsatzparameter | 6 |
 | `catalog-unitTemplates` | Fahrzeugstammdaten | 7 |
-| `checklists` | Checklisten | 12 |
+| `checklists` | Checklisten | 18 |
 | `catalog-incidentTypes` | Einsatzarten | 4 |
 | `catalog-groupLocations` | Feuerwehr- und Gruppenstandorte | 6 |
 | `catalog-weatherCategories` | Wetter-Einsatzkategorien | 4 |
@@ -370,6 +370,12 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/ChecklistAdminPanel.jsx | input:checkbox | `checklists.active` |
 | components/ChecklistAdminPanel.jsx | button:button | `checklists.remove` |
 | components/ChecklistAdminPanel.jsx | button:button | `checklists.add` |
+| components/ChecklistAdminPanel.jsx | select | `checklists.exportFormat` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.export` |
+| components/ChecklistAdminPanel.jsx | input:file | `checklists.importFile` |
+| components/ChecklistAdminPanel.jsx | select | `checklists.importMode` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.preview` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.import` |
 | components/EtbRulesAdminPanel.jsx | select | `etb-rules.mode` |
 | components/EtbRulesAdminPanel.jsx | button:button | `etb-rules.save` |
 | components/EtbRulesAdminPanel.jsx | button:button | `etb-rules.reload` |

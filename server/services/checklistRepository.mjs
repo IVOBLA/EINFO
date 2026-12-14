@@ -1,5 +1,6 @@
 import {createHash,randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
+import {parseChecklist,exportChecklist} from "./checklistTransfer.mjs";
 export const START_CHECKLIST="__stabsbeginn__";
 export const CHECKLIST_ROLES=Object.freeze(["S1","S2","S3","S4","S5","S6","LTSTB","LTSTBSTV","EL"]);
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
@@ -47,6 +48,24 @@ async function writeRows(client,role,items,current){
       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9)`,[role,...values(item)]);
   }
 }
+export function planChecklistImport(parsed,current,catalog,mode){
+  if(!["merge","replace"].includes(mode))throw fail("Importmodus ungültig");
+  const old=new Map(current.map(i=>[key(i),i])),seen=new Set(),next=mode==="merge"?new Map(old):new Map();
+  const rows=parsed.map(row=>{
+    if(row.error)return {row:row.number,status:"Fehler",error:row.error};
+    try{
+      const item=normalizeChecklistItem(row.item,catalog),k=key(item);
+      if(seen.has(k))throw fail("Doppelter Titel je Einsatzart in Datei");
+      seen.add(k);
+      const previous=old.get(k);
+      const status=!previous?"neu":Object.keys(item).every(f=>item[f]===previous[f])?"unverändert":"ändert";
+      next.set(k,{...item,id:previous?.id??null});
+      return {row:row.number,title:item.title,incidentType:item.incident_type,status};
+    }catch(error){return {row:row.number,status:"Fehler",error:error.message};}
+  });
+  const errors=rows.filter(r=>r.status==="Fehler").length;
+  return {rows,errors,total:rows.length,result:[...next.values()],removed:mode==="replace"?current.filter(i=>!next.has(key(i))).length:0};
+}
 export function createChecklistRepository({read=withConfigDbClient,transaction=configTransaction}={}){
   async function get(role){checklistRole(role);return read(async client=>state(await roleRows(client,role),await types(client)));}
   async function update(role,input,actor){
@@ -74,6 +93,43 @@ export function createChecklistRepository({read=withConfigDbClient,transaction=c
       return state(saved,catalog);
     });
   }
+  async function exportRole(role,format){checklistRole(role);return {text:exportChecklist((await get(role)).items,format)};}
+  function importInput(input){
+    const mode=input?.mode??"merge";
+    if(!["merge","replace"].includes(mode))throw fail("Importmodus ungültig");
+    return {parsed:parseChecklist(input?.text,input?.format),mode};
+  }
+  function previewState(role,input,parsed,mode,current,catalog){
+    const plan=planChecklistImport(parsed,current,catalog,mode);
+    const token=createHash("sha256").update(JSON.stringify([role,mode,input.format,input.text,revision(current),catalog])).digest("hex");
+    return {plan,token};
+  }
+  async function preview(role,input){
+    checklistRole(role);const {parsed,mode}=importInput(input);
+    return read(async client=>{
+      const {plan,token}=previewState(role,input,parsed,mode,await roleRows(client,role),await types(client));
+      const {result,...visible}=plan;
+      return {...visible,token,tooMany:result.length>2000};
+    });
+  }
+  async function importRole(role,input,actor){
+    checklistRole(role);if(!actor)throw fail("Benutzer-ID fehlt",401);
+    const {parsed,mode}=importInput(input);
+    if(mode==="replace"&&input.confirmReplace!==true)throw fail("Ersetzen ausdrücklich bestätigen");
+    return transaction(async client=>{
+      await client.query("SELECT pg_advisory_xact_lock(71362,1)");
+      await client.query("SELECT pg_advisory_xact_lock(71365,hashtext($1))",[role]);
+      const current=await roleRows(client,role),catalog=await types(client);
+      const {plan,token}=previewState(role,input,parsed,mode,current,catalog);
+      if(input.token!==token)throw fail("Probelauf fehlt oder ist veraltet",409);
+      if(plan.errors||plan.result.length>2000)throw fail("Import enthält Fehler oder zu viele Einträge");
+      await writeRows(client,role,plan.result,current);
+      const saved=await roleRows(client,role);
+      await client.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
+        VALUES($1,'checklist.import','config','completed',$2,$3::jsonb)`,[String(actor),randomUUID(),JSON.stringify({role,mode,count:plan.total,removed:plan.removed})]);
+      return state(saved,catalog);
+    });
+  }
   async function activeFor(incidentType){
     return read(async client=>(await client.query(`SELECT ${columns} FROM public.checklist_items c
       WHERE active AND (incident_type=$1 OR (incident_type=$2 AND EXISTS(SELECT 1 FROM public.incident_types t WHERE t.name=c.incident_type)))
@@ -84,6 +140,6 @@ export function createChecklistRepository({read=withConfigDbClient,transaction=c
     return read(async client=>(await client.query(`SELECT ${columns} FROM public.checklist_items c WHERE id=$1 AND role_id=$2 AND active
       AND (incident_type=$3 OR EXISTS(SELECT 1 FROM public.incident_types t WHERE t.name=c.incident_type))`,[id,role,START_CHECKLIST])).rows[0]??null);
   }
-  return Object.freeze({get,update,activeFor,activeItem});
+  return Object.freeze({get,update,activeFor,activeItem,exportRole,preview,importRole});
 }
 export const checklistRepository=createChecklistRepository();

@@ -1,0 +1,3 @@
+﻿Einsatzart;Titel;Beschreibung;Typ;Frist_Minuten;Wiederholung_Minuten;Reihenfolge;Aktiv
+Stabsbeginn;Versorgungslage erfassen;Versorgungsbedarf der Einheiten abfragen;Auftrag;30;;0;ja
+Hochwasser;Pegelstand prüfen;Lage anhand der verfügbaren Messwerte kontrollieren;Auftrag;60;60;1;ja
