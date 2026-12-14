@@ -44,6 +44,10 @@ praktischer Auswirkung.
   gezählt.
 * *Behoben:* Eine Kachel ohne Titel wird nicht mehr stillschweigend verworfen; ESAS weist auf das fehlende Feld hin.
 
+### Nicht-Verfügbarkeit von Gruppen und Einheiten
+
+* *Geändert:* Beim Deaktivieren einer Gruppe oder Einheit ist ein Grund verpflichtend anzugeben (maximal 500 Zeichen). Die Dauer bleibt optional. Der Grund wird im Einsatzboard und in der S1-Kräfteverwaltung angezeigt, solange die Nicht-Verfügbarkeit besteht.
+
 ### Verantwortlicher je Kachel
 
 * *Neu (in Prüfung):* Für Einsatzstellen, Abschnitte und freie Bereiche kann der aktuell Verantwortliche mit
@@ -453,4 +457,4 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 - S6: Konfigurierbare Kontaktübersicht nicht archivierter Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung. Im Stabmodus nur Abschnitte und freie Bereiche, im BAWZ-Modus auch Einsatzstellen.
 
-- Aktive Arbeitsansichten öffnen sich am Desktop automatisch direkt nach der Anmeldung.
+- Aktive Arbeitsansichten öffnen sich am Desktop automatisch direkt nach der Anmeldung. Auch breite Touch-Bildschirme werden unterstützt. Bei vorübergehenden Verbindungsproblemen wird die Auswahl erneut geladen, statt auf eine falsche Ansicht zu wechseln.

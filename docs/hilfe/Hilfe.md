@@ -211,6 +211,7 @@ kurz pulsieren; die zugehörigen Gruppen klappen automatisch auf.
 * **Einzelnes Fahrzeug** – Verfügbarkeits-Schalter neben dem Fahrzeug. Optional mit Dauer, z. B. „30“ für 30 Minuten
   oder „2h“ für 2 Stunden; danach ist das Fahrzeug automatisch wieder verfügbar.
 * **Ganzer Standort** – Schalter neben dem Gruppennamen; alle Fahrzeuge des Standorts werden nicht verfügbar.
+* Für beide Schalter gilt: Nach der optionalen Dauer ist der Grund der Nicht-Verfügbarkeit verpflichtend anzugeben (maximal 500 Zeichen). Ohne Grund oder bei Abbruch bleibt die Verfügbarkeit unverändert. Der Grund wird bei der Gruppe bzw. Einheit angezeigt. Nach Wiederverfügbarkeit entfällt die Anzeige.
 
 ### Neues Fahrzeug anlegen
 
@@ -455,4 +456,4 @@ In Arbeitsansichten erscheinen Abschnittsfilter und globale Suche nur bei sichtb
 
 ## Anmeldung und Startansicht
 
-Nach erfolgreicher Anmeldung am Desktop öffnet ESAS automatisch die aktivierte, für die zugewiesene Stabsstelle freigegebene Arbeitsansicht. Bei mehreren Arbeitsansichten hat die primäre Stabsrolle Vorrang. Ohne verfügbare Arbeitsansicht oder auf Mobilgeräten bleibt der bisherige Einstieg in das Aufgabenboard; die primäre Administratorrolle startet weiterhin im Adminpanel. Die Gesamtansicht bleibt über das rechte Menü erreichbar und wird nicht erneut automatisch umgeleitet.
+Nach erfolgreicher Anmeldung am Desktop öffnet ESAS automatisch die aktivierte, für die zugewiesene Stabsstelle freigegebene Arbeitsansicht. Bei mehreren Arbeitsansichten hat die primäre Stabsrolle Vorrang, danach gilt die Reihenfolge der zugewiesenen Rollen. Die freigegebenen Ansichten werden vor dem Wechsel geladen; bei einer vorübergehenden Verbindungsstörung wird die Abfrage wiederholt. Geräte mit breitem Bildschirm und Touch-Bedienung unterstützen die Arbeitsansichten ebenfalls. Ohne verfügbare Arbeitsansicht oder auf Mobilgeräten bleibt der bisherige Einstieg in das Aufgabenboard; die primäre Administratorrolle startet weiterhin im Adminpanel. Die Gesamtansicht bleibt über das rechte Menü erreichbar und wird nicht erneut automatisch umgeleitet.

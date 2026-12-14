@@ -7,6 +7,7 @@ import {operationalActorId} from "../utils/operationalActorId.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {unitColumns,unitFields,columns,appendOperationalAudit} from "./operationalRepository.mjs";
 import {lockOperationalBoard} from "./operationalBoardLock.mjs";
+import {normalizeAvailabilityReason} from "../utils/availabilityReason.mjs";
 const fail=(message,status=400)=>Object.assign(new Error(message),{status});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 function text(value,label,max=200){
@@ -20,9 +21,9 @@ function timestamp(value){
   if(!Number.isFinite(ms))throw fail("Zeitpunkt ungültig");
   return new Date(ms);
 }
-function availability(available,until){
+function availability(available,until,reason){
   if(typeof available!=="boolean"||available&&until!=null)throw fail("Verfügbarkeit ungültig");
-  return {available,unavailable_until:until==null?null:timestamp(until)};
+  return {available,unavailable_reason:normalizeAvailabilityReason(available,reason),unavailable_until:until==null?null:timestamp(until)};
 }
 const audit=(client,scope,entity,id,action,actor,snapshot)=>appendOperationalAudit(client,scope.id,entity,actor,[{entity_id:id,action,snapshot}]);
 async function requireUnit(client,scope,id){
@@ -52,44 +53,44 @@ export function createOperationalResourceState({scenarios,transaction}){
       return {ok:true,total};
     });
   }
-  async function setUnitAvailability({scope,unitId,available,until=null,actor}){
-    text(unitId,"Einheiten-ID");const next=availability(available,until),by=identity(actor);
+  async function setUnitAvailability({scope,unitId,available,until=null,reason,actor}){
+    text(unitId,"Einheiten-ID");const next=availability(available,until,reason),by=identity(actor);
     return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       const old=await requireUnit(client,scope.id,unitId);
-      if(old.available===next.available&&isDeepStrictEqual(old.unavailable_until,next.unavailable_until))return old;
-      const row=(await client.query(`UPDATE public.unit_status SET available=$3,unavailable_until=$4,
-        changed_at=clock_timestamp() WHERE scenario_id=$1 AND unit_id=$2 RETURNING ${unitFields}`,[scope.id,unitId,next.available,next.unavailable_until])).rows[0];
-      await audit(client,scope,"unit",unitId,"availability",by,{available:row.available,unavailable_until:row.unavailable_until});
+      if(old.available===next.available&&isDeepStrictEqual(old.unavailable_until,next.unavailable_until)&&old.unavailable_reason===next.unavailable_reason)return old;
+      const row=(await client.query(`UPDATE public.unit_status SET available=$3,unavailable_until=$4,unavailable_reason=$5,
+        changed_at=clock_timestamp() WHERE scenario_id=$1 AND unit_id=$2 RETURNING ${unitFields}`,[scope.id,unitId,next.available,next.unavailable_until,next.unavailable_reason])).rows[0];
+      await audit(client,scope,"unit",unitId,"availability",by,{available:row.available,unavailable_until:row.unavailable_until,unavailable_reason:row.unavailable_reason});
       return row;
     });
   }
-  async function setGroupStatus({scope,organization,available,until,alerted,actor}){
+  async function setGroupStatus({scope,organization,available,until,reason,alerted,actor}){
     text(organization,"Organisation",1000);const by=identity(actor);
     if(available===undefined&&until!==undefined||alerted!==undefined&&typeof alerted!=="boolean"||available===undefined&&alerted===undefined)throw fail("Gruppenstatus ungültig");
-    const next=available===undefined?null:availability(available,until??null);
+    const next=available===undefined?null:availability(available,until??null,reason);
     return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
       if(!(await client.query("SELECT 1 FROM public.unit_status WHERE scenario_id=$1 AND organization_label=$2 AND retired_at IS NULL LIMIT 1",[scope.id,organization])).rowCount)throw fail("Organisation nicht gefunden",404);
-      const old=(await client.query("SELECT scenario_id,organization_label,available,unavailable_until,alerted,changed_at FROM public.group_status WHERE scenario_id=$1 AND organization_label=$2",[scope.id,organization])).rows[0]??{available:true,unavailable_until:null,alerted:false};
-      const merged={available:next?.available??old.available,unavailable_until:next?next.unavailable_until:old.unavailable_until,alerted:alerted??old.alerted};
+      const old=(await client.query("SELECT scenario_id,organization_label,available,unavailable_until,unavailable_reason,alerted,changed_at FROM public.group_status WHERE scenario_id=$1 AND organization_label=$2",[scope.id,organization])).rows[0]??{available:true,unavailable_until:null,unavailable_reason:null,alerted:false};
+      const merged={available:next?.available??old.available,unavailable_until:next?next.unavailable_until:old.unavailable_until,unavailable_reason:next?next.unavailable_reason:old.unavailable_reason,alerted:alerted??old.alerted};
       const groupChanged=!Object.keys(merged).every(k=>isDeepStrictEqual(merged[k],old[k]));
       // The existing group command explicitly sets every member's availability,
       // even when the group flag itself is unchanged. An alert-only command
       // must never alter a member's independent availability.
       if(next){
-        const members=(await client.query(`UPDATE public.unit_status SET available=$3,unavailable_until=$4,changed_at=clock_timestamp()
+        const members=(await client.query(`UPDATE public.unit_status SET available=$3,unavailable_until=$4,unavailable_reason=$5,changed_at=clock_timestamp()
           WHERE scenario_id=$1 AND organization_label=$2 AND retired_at IS NULL
-          AND (available IS DISTINCT FROM $3 OR unavailable_until IS DISTINCT FROM $4)
-          RETURNING unit_id,available,unavailable_until`,[scope.id,organization,next.available,next.unavailable_until])).rows;
+          AND (available IS DISTINCT FROM $3 OR unavailable_until IS DISTINCT FROM $4 OR unavailable_reason IS DISTINCT FROM $5)
+          RETURNING unit_id,available,unavailable_until,unavailable_reason`,[scope.id,organization,next.available,next.unavailable_until,next.unavailable_reason])).rows;
         await appendOperationalAudit(client,scope.id,"unit",by,members.map(member=>({entity_id:member.unit_id,action:"group-availability",
-          snapshot:{organization,available:member.available,unavailable_until:member.unavailable_until}})));
+          snapshot:{organization,available:member.available,unavailable_until:member.unavailable_until,unavailable_reason:member.unavailable_reason}})));
       }
       if(!groupChanged)return old;
-      const row=(await client.query(`INSERT INTO public.group_status(scenario_id,organization_label,available,unavailable_until,alerted)
-        VALUES($1,$2,$3,$4,$5) ON CONFLICT(scenario_id,organization_label) DO UPDATE SET available=EXCLUDED.available,
-        unavailable_until=EXCLUDED.unavailable_until,alerted=EXCLUDED.alerted,changed_at=clock_timestamp() RETURNING scenario_id,organization_label,available,unavailable_until,alerted,changed_at`,
-        [scope.id,organization,merged.available,merged.unavailable_until,merged.alerted])).rows[0];
+      const row=(await client.query(`INSERT INTO public.group_status(scenario_id,organization_label,available,unavailable_until,unavailable_reason,alerted)
+        VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(scenario_id,organization_label) DO UPDATE SET available=EXCLUDED.available,
+        unavailable_until=EXCLUDED.unavailable_until,unavailable_reason=EXCLUDED.unavailable_reason,alerted=EXCLUDED.alerted,changed_at=clock_timestamp() RETURNING scenario_id,organization_label,available,unavailable_until,unavailable_reason,alerted,changed_at`,
+        [scope.id,organization,merged.available,merged.unavailable_until,merged.unavailable_reason,merged.alerted])).rows[0];
       await audit(client,scope,"group",organization,"status",by,merged);
       return row;
     });
@@ -204,7 +205,7 @@ export function createOperationalResourceState({scenarios,transaction}){
       (u.available OR u.unavailable_until <= $2) IS TRUE AS unit_available,
       (COALESCE(g.available,true) OR g.unavailable_until <= $2) IS TRUE AS group_available,
       COALESCE(g.alerted,false) AS group_alerted,
-      g.unavailable_until AS group_unavailable_until,
+      g.unavailable_until AS group_unavailable_until,g.unavailable_reason AS group_unavailable_reason,
       CASE WHEN gps.latitude IS NOT NULL THEN gps.latitude ELSE ov.latitude END AS latitude,
       CASE WHEN gps.longitude IS NOT NULL THEN gps.longitude ELSE ov.longitude END AS longitude,
       CASE WHEN gps.latitude IS NOT NULL THEN gps.source WHEN ov.latitude IS NOT NULL THEN ov.source END AS position_source,
@@ -258,7 +259,7 @@ export function createOperationalResourceState({scenarios,transaction}){
     return transaction(async client=>(await client.query(`SELECT names.organization_label,
       (COALESCE(g.available,true) OR g.unavailable_until <= $2) IS TRUE AS available,
       CASE WHEN NOT g.available AND (g.unavailable_until IS NULL OR g.unavailable_until > $2)
-        THEN g.unavailable_until END AS unavailable_until,
+        THEN g.unavailable_until END AS unavailable_until,g.unavailable_reason,
       COALESCE(g.alerted,false) AS alerted
       FROM (SELECT organization_label FROM public.unit_status WHERE scenario_id=$1 AND retired_at IS NULL
         UNION SELECT organization_label FROM public.group_status WHERE scenario_id=$1) names

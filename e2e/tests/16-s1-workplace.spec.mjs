@@ -120,12 +120,12 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     const aligned=await row.evaluate(el=>Array.from(el.cells).every((cell,i)=>Math.abs(cell.getBoundingClientRect().left-el.closest("table").tHead.rows[0].cells[i].getBoundingClientRect().left)<1));
     expect(aligned).toBe(true);
     await expect(row).toContainText("Frei verfügbar");
-    s1.page.once("dialog",dialog=>dialog.accept("30"));
+    s1.page.once("dialog",dialog=>{s1.page.once("dialog",reason=>reason.accept("Wartung"));return dialog.accept("30");});
     await row.getByRole("checkbox",{name:"verfügbar",exact:true}).uncheck();
     await expect(row).toContainText("Nicht verfügbar");
     await expect.poll(async()=>{
       const v=(await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit);
-      return v?.available===false&&Boolean(v.unavailableUntil);
+      return v?.available===false&&Boolean(v.unavailableUntil)&&v.unavailableReason==="Wartung";
     }).toBe(true);
     await row.getByRole("checkbox",{name:"verfügbar",exact:true}).check();
     await expect(row).toContainText("Frei verfügbar");
@@ -163,7 +163,7 @@ test("S1 Desktop: vorhandene Dialoge, Bereitstellung, Aufgaben-DnD, Ansichtsausw
     expect(Object.values(afterOutside.columns).flatMap(c=>c.items).find(c=>c.id===reserve.id).assignedVehicles).toEqual(reserve.assignedVehicles);
     // An unavailable reserve can be released without falsely making it available.
     const groupAvailable=forces.getByRole("checkbox",{name:"Gruppe verfügbar",exact:true});
-    s1.page.once("dialog",dialog=>dialog.accept("30"));
+    s1.page.once("dialog",dialog=>{s1.page.once("dialog",reason=>reason.accept("Wartung"));return dialog.accept("30");});
     await groupAvailable.uncheck();
     await expect(row).toContainText("nicht verfügbar");
     await expect.poll(async()=> (await (await s1.api.get("/api/vehicles")).json()).find(v=>v.label===unit)?.groupAvailable).toBe(false);

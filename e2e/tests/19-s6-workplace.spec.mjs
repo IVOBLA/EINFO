@@ -4,6 +4,14 @@ import {BASE_URL,IGNORE_HTTPS,uniq} from "../support/helpers.mjs";
 async function login(browser,key){
  const context=await browser.newContext({baseURL:BASE_URL,ignoreHTTPSErrors:IGNORE_HTTPS,viewport:{width:1920,height:1080}});
  const page=await context.newPage(),u=user(key);
+ if(key==="S6"){
+  // A transient error on the first authorized snapshot must not choose the wrong page.
+  let attempts=0;
+  await page.route("**/api/workplaces",async route=>{
+   if(++attempts===1)return route.fulfill({status:503,body:"Unavailable"});
+   return route.continue();
+  });
+ }
  await page.goto("/user-login");
  await page.locator('input[autocomplete="username"]').fill(u.username);
  await page.locator('input[autocomplete="current-password"]').fill(u.password);
