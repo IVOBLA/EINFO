@@ -447,9 +447,10 @@ export default function AufgApp({embeddedRole=null,sharedBoard=null,sharedSimula
     const exists = roleOptions.some((opt) => opt.id === roleId);
     if (!exists) {
       roleSelectionManualRef.current = false;
-      setRoleId(roleOptions[0].id);
+      const preferred = embeddedRole || primaryRoleId;
+      setRoleId(roleOptions.find(opt => opt.id === preferred)?.id || roleOptions[0].id);
     }
-  }, [roleOptions, roleId]);
+  }, [roleOptions, roleId, primaryRoleId, embeddedRole]);
 
   const handleRoleChange = useCallback((event) => {
     if (!canSwitchRoles) {
