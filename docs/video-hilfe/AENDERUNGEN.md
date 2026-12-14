@@ -186,3 +186,12 @@ Der Film zeigt jetzt die Eingabe „Telefon“ im Feld Kanal, der Sprechertext s
 und die Versionsübersicht sind angepasst. Die Software bleibt unverändert, ein leer gebliebener Kanal kann weiterhin von der Meldestelle ergänzt werden.
 
 Neu freigegeben: `Stabsstelle-Ausgang-LtStb-mit-computer` (Lauf 49370029368, 2:57); Tempo-Prüfung ohne Abweichung, Standbilder zeigen „Telefon“ im Feld Kanal und in der Übersicht.
+
+### Korrektur 14.12.2026: Sprechertexte der Meldewege gekürzt
+
+Auf Wunsch des Anwenders entfernt bzw. geändert (in allen Meldewegfilmen, in denen der Satz vorkam):
+- „Ein Ausgang entsteht immer bei einer Stabsstelle.“ in Meldestelle, Ausgang (mit Computer).
+- „Sie wurde von jemand anderem neu angelegt oder geändert …“ lautet jetzt „Sie wurde vom Leiter des Stabes vervollständigt und bestätigt, der aktuelle Stand wurde noch nicht geöffnet.“
+- Die Erklärung zur Spalte Druck, zum grünen/roten Kreis um die Nummer und zum gelben Stern entfällt.
+- „Erledigt ist kein Versandbefehl: Die Übermittlung … Kanal.“ entfällt.
+- „Eigene Änderungen werden normalerweise nicht gelb markiert.“ entfällt.
