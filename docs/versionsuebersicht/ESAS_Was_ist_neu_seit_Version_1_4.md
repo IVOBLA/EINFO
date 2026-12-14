@@ -457,4 +457,4 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 - S6: Konfigurierbare Kontaktübersicht nicht archivierter Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung. Im Stabmodus nur Abschnitte und freie Bereiche, im BAWZ-Modus auch Einsatzstellen.
 
-- Aktive Arbeitsansichten öffnen sich am Desktop automatisch direkt nach der Anmeldung.
+- Aktive Arbeitsansichten öffnen sich am Desktop automatisch direkt nach der Anmeldung. Auch breite Touch-Bildschirme werden unterstützt. Bei vorübergehenden Verbindungsproblemen wird die Auswahl erneut geladen, statt auf eine falsche Ansicht zu wechseln.

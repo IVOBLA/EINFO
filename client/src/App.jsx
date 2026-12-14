@@ -1,6 +1,6 @@
 import {personnelDropAllowed} from "./utils/personnelDropPolicy.js";
 import {MODULE_CATALOG} from "../../server/utils/workplaceCatalog.mjs";
-import {preferredWorkplace} from "./utils/workplaceLogin.mjs";
+import {preferredWorkplace,loginTarget,WORKPLACE_MEDIA_QUERY} from "./utils/workplaceLogin.mjs";
 import S6ContactOverview from "./components/S6ContactOverview.jsx";
 import EinsatztagebuchPanel from "./pages/EinsatztagebuchPanel.jsx";
 import {createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
@@ -540,26 +540,29 @@ useEffect(() => {
 }, []);
 const route = hash.replace(/^#/, "");
 const workplaces=workspaceState?.workplaces??[];
-const [desktop,setDesktop]=useState(()=>window.matchMedia("(min-width: 768px) and (pointer: fine)").matches);
+const [desktop,setDesktop]=useState(()=>window.matchMedia(WORKPLACE_MEDIA_QUERY).matches);
 const [workplaceMessage,setWorkplaceMessage]=useState(null);
 const [workplaceEtb,setWorkplaceEtb]=useState(false);
 const [workplaceEtbRevision,setWorkplaceEtbRevision]=useState(0);
 const {state:operationalStatus,statusError:operationalStatusError}=useDemoMode();
 useEffect(()=>{
-  const media=window.matchMedia("(min-width: 768px) and (pointer: fine)");
+  const media=window.matchMedia(WORKPLACE_MEDIA_QUERY);
   const change=()=>setDesktop(media.matches);
   media.addEventListener("change",change);
   return()=>media.removeEventListener("change",change);
 },[]);
 useEffect(()=>{
   if(!workspaceState?.ready)return;
-  if(window.location.pathname==="/"&&!window.location.search&&desktop&&route===""&&workplaces.length){
+  if(route==="/start"){
+    const target=loginTarget(user,workplaces,desktop);
+    window.location.replace(target);
+  }else if(window.location.pathname==="/"&&!window.location.search&&desktop&&route===""&&workplaces.length){
     const preferred=preferredWorkplace(user,workplaces);
-    window.location.hash="/arbeitsplatz/"+preferred.id;
+    if(preferred)window.location.hash="/arbeitsplatz/"+preferred.id;
   }else if(route.startsWith("/arbeitsplatz/")&&(!desktop||!workplaces.some(w=>route==="/arbeitsplatz/"+w.id))){
     window.location.hash="/gesamt";
   }
-},[workspaceState,route,desktop,user?.role]);
+},[workspaceState,route,desktop,user]);
 const workplace=desktop&&policyReady?workplaces.find(w=>route==="/arbeitsplatz/"+w.id&&hasRole(w.id,user)):undefined;
 const workplaceKey=workplace?String(user?.id)+":"+workplace.id:null;
 const [layoutConfigKey,setLayoutConfigKey]=useState(null);
@@ -2255,6 +2258,9 @@ const handleAreaChange = useCallback(async (card, rawAreaId) => {
 
 
 
+
+// Do not display another workplace while the authenticated start routing is pending.
+if(route==="/start"||(route.startsWith("/arbeitsplatz/")&&(!workspaceState?.ready||!policyReady)))return <div role="status" className="p-6">Arbeitsansicht wird geladen …</div>;
 
 // Edit: #/protokoll/edit/:nr
 if (route.startsWith("/protokoll/edit/")) {

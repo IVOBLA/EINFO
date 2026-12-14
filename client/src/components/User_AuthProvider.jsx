@@ -218,15 +218,23 @@ export default function User_AuthProvider({ children }) {
   // The existing physical socket carries config invalidation, never permissions.
   useEffect(()=>{
     setWorkspaceState({ready:false,workplaces:[]});
-    if(!user||["/status","/user-admin","/user-firststart"].includes(window.location.pathname))return;
-    let active=true,lease=null;
+    if(!user||["/status","/user-admin","/user-firststart","/user-login"].includes(window.location.pathname))return;
+    let active=true,lease=null,retryTimer=null;
     const controller=new AbortController();
     const refresh=createLiveRefresh(async()=>{
       try{
-        const r=await fetch("/api/workplaces",{credentials:"include",cache:"no-store",signal:controller.signal});
-        const data=r.ok?await r.json():null;
-        if(active)setWorkspaceState({ready:true,workplaces:Array.isArray(data?.workplaces)?data.workplaces:[],durationThresholds:data?.durationThresholds});
-      }catch{if(active)setWorkspaceState({ready:true,workplaces:[]});}
+        const r=await fetch("/api/workplaces",{credentials:"include",cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
+        if(!r.ok)throw Error("Arbeitsansichten nicht verfügbar");
+        const data=await r.json();
+        if(!Array.isArray(data?.workplaces))throw Error("Ungültige Arbeitsansichten");
+        if(active){
+          clearTimeout(retryTimer);retryTimer=null;
+          setWorkspaceState({ready:true,workplaces:data.workplaces,durationThresholds:data.durationThresholds});
+        }
+      }catch{
+        // Keep the last confirmed permissions/layout, never redirect on a network failure.
+        if(active&&!retryTimer)retryTimer=setTimeout(()=>{retryTimer=null;refresh.request();},2000);
+      }
     });
     refresh.request();
     acquireLiveSocket().then(socket=>{
@@ -239,7 +247,7 @@ export default function User_AuthProvider({ children }) {
     }).catch(()=>{});
     window.addEventListener("focus",refresh.request);
     window.addEventListener("hashchange",refresh.request);
-    return()=>{active=false;controller.abort();refresh.close();lease?.disconnect();window.removeEventListener("focus",refresh.request);window.removeEventListener("hashchange",refresh.request);};
+    return()=>{active=false;controller.abort();clearTimeout(retryTimer);refresh.close();lease?.disconnect();window.removeEventListener("focus",refresh.request);window.removeEventListener("hashchange",refresh.request);};
   },[user]);
 
   const login = useCallback(async (username, password) => {

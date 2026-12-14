@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import { User_masterState } from "../utils/User_auth.js";
-import { resolveLoginTarget } from "../utils/workplaceLogin.mjs";
+import { loginEntry, WORKPLACE_MEDIA_QUERY } from "../utils/workplaceLogin.mjs";
 import { buildAppUrl, resolveAppBaseUrl } from "../utils/http.js";
 
 const buildTargetUrl = (baseUrl, path) => {
@@ -31,14 +31,7 @@ export default function User_LoginPage(){
     setLoading(true);
     try{
       const payload = await login(u,p);
-      const path = await resolveLoginTarget(payload,{
-        desktop:window.matchMedia("(min-width: 768px) and (pointer: fine)").matches,
-        loadWorkplaces:async()=>{
-          const response=await fetch(buildTargetUrl(baseUrl,"/api/workplaces"),{credentials:"include",cache:"no-store",signal:AbortSignal.timeout(5000)});
-          if(!response.ok)throw Error("Arbeitsansichten nicht verfügbar");
-          return response.json();
-        }
-      });
+      const path = loginEntry(payload,window.matchMedia(WORKPLACE_MEDIA_QUERY).matches);
       const url = baseUrl ? buildTargetUrl(baseUrl, path) : path;
       window.location.href = url;
     }

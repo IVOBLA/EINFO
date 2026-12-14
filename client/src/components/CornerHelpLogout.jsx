@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from "react";
 import { useUserAuth } from "./User_AuthProvider.jsx";
+import {WORKPLACE_MEDIA_QUERY} from "../utils/workplaceLogin.mjs";
 import User_LogoffButton from "./User_LogoffButton.jsx";
 
 export default function CornerHelpLogout({
@@ -22,10 +23,10 @@ export default function CornerHelpLogout({
   const { user,workspaceState } = useUserAuth() || {};
   const [journalAccess, setJournalAccess] = useState(false);
   const workplaces=workspaceState?.workplaces??[];
-  const [desktop,setDesktop]=useState(()=>window.matchMedia("(min-width: 768px) and (pointer: fine)").matches);
+  const [desktop,setDesktop]=useState(()=>window.matchMedia(WORKPLACE_MEDIA_QUERY).matches);
   const [hash,setHash]=useState(window.location.hash);
   useEffect(()=>{
-    const media=window.matchMedia("(min-width: 768px) and (pointer: fine)");
+    const media=window.matchMedia(WORKPLACE_MEDIA_QUERY);
     const change=()=>setDesktop(media.matches);
     const routeChange=()=>setHash(window.location.hash);
     media.addEventListener("change",change);
