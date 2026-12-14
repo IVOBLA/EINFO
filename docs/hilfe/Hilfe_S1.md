@@ -42,6 +42,8 @@ Feuerwehren sind standardmässig zugeklappt. Gruppen- und Fahrzeugzeilen sind fa
 
 ## Persönliche Panelanordnung
 
+Die Höhe eines Panels lässt sich am unteren Ziehgriff mit der Maus oder den Pfeiltasten ↑ und ↓ verändern; Pos1/Ende wählen die kleinste bzw. größte Höhe. Die kleinen Symbolschaltflächen **Maximieren**/**Wiederherstellen** und **Ausblenden** haben einen Hover-Hinweis. Bei geöffneten Dialogen bleibt der senkrechte Spaltentrenner hinter dem Dialog.
+
 Mit dem Zahnrad **Arbeitsansicht konfigurieren** im Kopfbereich lässt sich jedes freigegebene Panel links, rechts oder über die gesamte Breite anordnen. Die Reihenfolge wird durch Ziehen der Panelbezeichnungen oder mit ↑ und ↓ geändert. Der senkrechte Spaltentrenner kann mit Maus oder Pfeiltasten in allen Arbeitsansichten verschoben werden, sofern ein Panel in einer Spalte angeordnet ist. Nur im geöffneten Konfigurationsbereich erscheint **Layout speichern**; diese Schaltfläche speichert Anordnung und Spaltenbreite persönlich für diese Arbeitsansicht; **Standardlayout wiederherstellen** setzt sie zurück. Die Darstellung ändert keine Berechtigungen oder Einsatzdaten, auch bei beendetem Stab.
 
 In Arbeitsansichten erscheinen Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard. PDF, Import und Lagekarte entfallen in der Kopfzeile der Arbeitsansichten; in der Gesamtansicht bleiben sie verfügbar. Ein freigegebenes Kartenpanel bleibt nutzbar.

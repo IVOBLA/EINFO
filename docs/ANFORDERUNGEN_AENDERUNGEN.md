@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Arbeitsansichten: kompakte Panelsteuerung (PR #1030)
+
+- **Vorgabe:** Steuerung platzsparend; Panelhöhe per Ziehen am unteren Rand statt Plus/Minus verändern. Maximieren/Wiederherstellen und Ausblenden als kleine Symbolschaltflächen mit Hover-Hinweis.
+- **Vorgabe:** Der Spaltentrenner darf nicht über geöffneten Dialogen erscheinen.
+- **Umsetzung:** Höhen-Ziehgriff mit Maus- und Tastaturbedienung; bestehende Panelanordnung, Berechtigungen und Drag-and-drop erhalten.
+
 ## 14.12.2026 – S1: Kräfteübersicht und Bereichskacheln (PR #1030)
 
 - **Vorgabe:** „Aktuell Beteiligt“ summiert nur Im Einsatz, Bereitstellungsraum, Reserve und Sonstige (Mannschaft und Fahrzeuge). Frei verfügbar neben Erfasste Fzg.; Nicht verfügbar ganz rechts.
