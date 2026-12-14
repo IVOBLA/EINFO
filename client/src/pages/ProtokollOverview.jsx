@@ -306,6 +306,9 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
   const [einsatztitel, setEinsatztitel] = useState("");
   const [dienststelle, setDienststelle] = useState("");
   const [ausgangslage, setAusgangslage] = useState("");
+  const [einsatzart,setEinsatzart]=useState("");
+  const [incidentTypes,setIncidentTypes]=useState(null);
+  const [typesError,setTypesError]=useState(false);
   const [wetter, setWetter] = useState("");
   const [bbox, setBbox] = useState(null);
   const [bboxModalOpen, setBboxModalOpen] = useState(false);
@@ -323,20 +326,31 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
       scenarioContext.current=cfg;startRequest.current=null;
       setEinsatztitel(cfg.einsatztitel ?? "");
       setDienststelle(cfg.dienststelle ?? cfg.stab ?? "");
-      setAusgangslage(cfg.ausgangslage || cfg.artDesEreignisses || "");
+      setAusgangslage(cfg.ausgangslage ?? "");
+      setEinsatzart(cfg.artDesEreignisses==="Unbekannt"?"":cfg.artDesEreignisses??"");
       setWetter(cfg.wetter ?? "");
       setBbox(cfg.bbox ?? null);
     } catch { /* ignore */ }
   }, []);
 
   useEffect(() => { loadScenario(); }, [loadScenario]);
+  useEffect(()=>{
+    let live=true;
+    fetch("/api/types",{credentials:"include"}).then(async r=>{
+      if(!r.ok)throw Error("Einsatzarten nicht verfügbar");
+      const items=await r.json();if(!Array.isArray(items))throw Error("Einsatzarten nicht verfügbar");
+      if(live)setIncidentTypes(items);
+    }).catch(()=>{if(live)setTypesError(true);});
+    return ()=>{live=false;};
+  },[]);
 
   const doHochfahren = useCallback(async () => {
     setLoadingAction(true);
     setMessage(null);
     try {
       if(!scenarioContext.current)throw new Error("Arbeitsbereich noch nicht geladen.");
-      const payload={einsatztitel,ausgangslage,wetter,dienststelle};
+      if(!incidentTypes||incidentTypes.length&&!incidentTypes.includes(einsatzart))throw Error("Bitte Einsatzart auswählen.");
+      const payload={einsatztitel,einsatzart:incidentTypes.length?einsatzart:null,ausgangslage,wetter,dienststelle};
       const signature=JSON.stringify([scenarioContext.current.operationalScope,payload]);
       if(startRequest.current?.signature!==signature)startRequest.current={signature,id:newLifecycleRequestId()};
       const res = await fetch("/api/protocol/stab/hochfahren", {
@@ -360,7 +374,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
     } finally {
       setLoadingAction(false);
     }
-  }, [einsatztitel, ausgangslage, wetter, dienststelle, loadScenario, onProtocolReload]);
+  }, [einsatztitel, einsatzart, incidentTypes, ausgangslage, wetter, dienststelle, loadScenario, onProtocolReload]);
 
   const doBeenden = useCallback(async () => {
     if (!window.confirm("Einsatz wirklich beenden?")) return;
@@ -471,6 +485,16 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
             <input className="mt-1 w-full border rounded px-2 py-1 text-sm" value={dienststelle} onChange={e => setDienststelle(e.target.value)} disabled={!canInteract} placeholder="Bezeichnung des Stabes" />
           </label>
           <label className="block text-sm font-medium mt-2">
+            Einsatzart:
+            <select className="mt-1 w-full border rounded px-2 py-1 text-sm" required={!!incidentTypes?.length}
+              disabled={!canInteract||!incidentTypes} value={incidentTypes?.includes(einsatzart)?einsatzart:""} onChange={e=>setEinsatzart(e.target.value)}>
+              <option value="">{incidentTypes?.length===0?"Keine Einsatzart":"Bitte wählen"}</option>
+              {incidentTypes?.map(type=><option key={type} value={type}>{type}</option>)}
+            </select>
+          </label>
+          {incidentTypes?.length===0&&<p className="text-sm text-amber-800">Im Adminpanel unter Stammdaten → Einsatzarten anlegen.</p>}
+          {typesError&&<p className="text-sm text-red-700">Einsatzarten konnten nicht geladen werden.</p>}
+          <label className="block text-sm font-medium mt-2">
             Ausgangslage:
             <textarea
               className="mt-1 w-full border rounded px-2 py-1 text-sm min-h-[80px]"
@@ -495,7 +519,7 @@ function EinsatzPanel({ canInteract, onProtocolReload }) {
           {canInteract&&<div className="flex gap-2 pt-1">
             <button
               className="px-3 py-1.5 text-sm rounded bg-blue-600 text-white hover:bg-blue-700 disabled:opacity-50"
-              disabled={!canInteract || loadingAction}
+              disabled={!canInteract || loadingAction || !incidentTypes || (incidentTypes.length>0&&!incidentTypes.includes(einsatzart))}
               title={disabledTitle}
               onClick={doHochfahren}
             >

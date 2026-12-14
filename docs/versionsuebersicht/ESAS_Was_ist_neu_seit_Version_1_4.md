@@ -15,6 +15,8 @@ praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
+* **Stabsbeginn:** Einsatzart aus dem Katalog auswählen; Ausgangslage getrennt erfassen. Die Einsatzart wird im Einsatztagebuch beim Stabsbeginn geführt und für die KI-Gewichtung verwendet.
+
 * **Einsatzboard:** freie Bereiche als dritte Kachelart, ganze Feuerwehren per Drag & Drop zuordnen, Umschalter
   Stab/BAWZ, Kachelposition auf der Karte verschieben, Summen je Abschnitt
 * **Einsatzboard unabhängig vom Stab:** Board, Lagekarte und Import laufen auch nach „Einsatz beenden“ weiter

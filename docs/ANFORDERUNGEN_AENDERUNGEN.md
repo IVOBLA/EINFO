@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Einsatzart beim Stabsbeginn
+
+- **Vorgabe:** Einsatzart aus dem bestehenden Katalog wählen; Ausgangslage bleibt Freitext.
+- **Umsetzung:** Einsatzart und Ausgangslage werden getrennt gespeichert. Katalogauswahl auch bei laufender Änderung der Art des Ereignisses; keine Migration alter Einsätze. Die ETB-Startmeldung enthält die Einsatzart.
+
 ## 14.12.2026 – Weitere Schaltflächen nach Berechtigung (PR #1032)
 
 - **Vorgabe:** Auch andere Schaltflächen auf die passenden Rechte prüfen.
@@ -653,4 +658,3 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 - Arbeitsansichten: Nach der Anmeldung direkt zur aktivierten und berechtigten Arbeitsansicht der Stabsstelle wechseln. Bei verzögerter oder vorübergehend fehlgeschlagener Konfigurationsabfrage auf die bestätigte Rollenliste warten; bei mehreren Rollen deren zugewiesene Reihenfolge berücksichtigen. Breite Touch-Bildschirme wie Desktop behandeln.
 
 - 14.12.2026 – Meldungen: Auch Stabsrollen mit Protokoll-Leserecht können gespeicherte Meldungen einzeln drucken; kein neues Schreibrecht (Codex #1032).
-

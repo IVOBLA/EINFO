@@ -391,7 +391,7 @@ export async function loadCurrentEinfoData() {
     aufgaben: Object.entries(snapshot.taskBoards).flatMap(([role, b]) => b.items.map((item) => ({ ...item, _role: role }))),
     activeRoles: snapshot.roles.active, loadedAt: Date.now(), disaster: { type: s.artDesEreignisses || "unknown",
       phase: currentDisasterContext?.currentPhase || "initial", start_time: currentDisasterContext?.startTime || null,
-      scenario: s.scenarioId, geographic_area: s.geografischerBereich, ausgangslage: s.ausgangslage || s.artDesEreignisses || "", wetter: s.wetter || "" } };
+      scenario: s.scenarioId, geographic_area: s.geografischerBereich, ausgangslage: s.ausgangslage || "", wetter: s.wetter || "" } };
 
 }
 

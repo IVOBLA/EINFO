@@ -14,11 +14,26 @@ function requestId(value){
   if(typeof value!=="string"||!uuid.test(value))throw fail("Auftrags-ID ungültig");
   return value;
 }
-export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtbPolicy,defaultStab}){
+export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtbPolicy,loadIncidentTypes=async()=>[],defaultStab}){
   if(typeof loadTemplates!=="function"||typeof loadEtbPolicy!=="function")throw TypeError("Config lifecycle inputs required");
   async function status(){return projectStabStatus(await domain.lifecycle.read());}
   async function settings(){return projectScenarioSettings(await domain.lifecycle.read());}
+  async function validateEventType(value){
+    const types=await loadIncidentTypes();
+    if(value==null||value===""){
+      if(types.length)throw fail("Einsatzart auswählen");
+      return null;
+    }
+    if(typeof value!=="string"||!types.includes(value))throw fail("Unbekannte Einsatzart");
+    return value;
+  }
   async function updateSettings({scope,patch,actor}){
+    if(Object.hasOwn(patch??{},"artDesEreignisses")){
+      // Unveränderte historische Freitextwerte dürfen bei anderen Änderungen erhalten bleiben.
+      const current=await domain.lifecycle.read();
+      if(patch.artDesEreignisses!==(current.event_type??"Unbekannt"))
+        patch={...patch,artDesEreignisses:await validateEventType(patch.artDesEreignisses)};
+    }
     const state=await domain.lifecycle.updateSettings({scope:expected(scope),patch,actor});
     return {success:true,message:"Szenario-Konfiguration aktualisiert",config:projectScenarioSettings(state)};
   }
@@ -31,10 +46,12 @@ export function createOperationalLifecycleCommands({domain,loadTemplates,loadEtb
     const title=payload.einsatztitel?.trim()||"Stabsarbeit";
     const stab=payload.dienststelle?.trim()||defaultStab;
     const initialSituation=payload.ausgangslage??"";
+    // Alt-API-Aufrufer ohne neues Feld bleiben kompatibel; die GUI sendet es immer.
+    const einsatzart=Object.hasOwn(payload,"einsatzart")?await validateEventType(payload.einsatzart):null;
     const templates=await loadTemplates();
     const receipt=await domain.initialSetup.resetAndStart({
       requestId:id,expectedScope,newWorkspace:{id:scenarioId,title,stab},actor,templates,
-      start:{generation:id,exercise:payload.exercise??false,eventType:initialSituation,initialSituation,weather:payload.wetter??null}
+      start:{generation:id,exercise:payload.exercise??false,eventType:einsatzart,initialSituation,weather:payload.wetter??null}
     });
     return {ok:true,scenarioId,active:receipt.active,generation:receipt.new_generation,message:`Stab hochgefahren. scenarioId=${scenarioId}`};
   }

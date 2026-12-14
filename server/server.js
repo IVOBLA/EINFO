@@ -1178,7 +1178,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
       targetRoleOrSend,requireAufgabenEdit,userRoleFromReq,isPrimaryOnline:User_isAnyRoleOnline,
       canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
       canManageStab:async req=>(await stabRoleCheck(req)).ok,
-    },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),
+    },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),loadIncidentTypes:()=>configCatalogs.incidentTypes(),
     loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
   });
   app.put("/api/admin/demo-mode",User_requireAuth,User_requireAdmin,(_req,res,next)=>{
