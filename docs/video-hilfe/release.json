@@ -100,13 +100,13 @@
   "sha256": "2294a61c768ff7ee312fea5bdff2ea9c6f58bc68f2d431cae787eac7b1880e37"
  },
  "Stabsstelle-Ausgang-LtStb-mit-computer": {
-  "commit": "bb54ad8",
-  "run": "49376890682",
-  "sha256": "c562dfda96ff18c0f0db74b94d5b5178795442c69be7c146a3803bd9f2d948ed"
+  "commit": "a5628c7",
+  "run": "49386105479",
+  "sha256": "b120c9496cb0da3d54a2191f8b106a659a6cc3ca12f7bf2e26174188a92dca48"
  },
  "Stabsstelle-Ausgang-LtStb-ohne-computer": {
-  "commit": "bb54ad8",
-  "run": "49376890682",
-  "sha256": "27687c7325dfdbfea1c79675d6d2ac29e7fee2bb2cf0482bea60c354cca015d2"
+  "commit": "a5628c7",
+  "run": "49386105479",
+  "sha256": "5f078c9496857f95b29e51cc3ead6bc8542dde8504e118182b5b73508daaaa77"
  }
 }

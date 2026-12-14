@@ -199,3 +199,5 @@ Auf Wunsch des Anwenders entfernt bzw. geändert (in allen Meldewegfilmen, in de
 Neu freigegeben aus Lauf 49376890682: alle 7 Meldewegfilme. Zusätzlich ergänzt: Bei einer nicht farbig hinterlegten Zeile sagt der Text „Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.“, damit die 5 s lange Kurzinfo nicht ohne Sprechertext steht (Tempo-Prüfung). Tempo-Tabelle 22/22 OK.
 
 - 2026-12-14: Hinweis zur gelb hinterlegten Zeile jetzt passend zum gezeigten Ablauf (Leiter hat vervollständigt/bestätigt nur dort, wo das gezeigt wird). Neu freigegeben: Meldestelle-Eingang-LtStb-mit-computer, Stabsstelle-Ausgang-Direkt-Email-computer.
+
+- 2026-12-14: Satz „Ein Ausgang entsteht immer bei einer Stabsstelle“ aus Stabsstelle-Ausgang-LtStb-mit/ohne-computer entfernt; beide Filme neu freigegeben.

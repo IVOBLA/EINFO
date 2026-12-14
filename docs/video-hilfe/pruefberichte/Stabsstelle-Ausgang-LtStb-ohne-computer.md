@@ -1,13 +1,13 @@
 # Prüfbericht – Stabsstelle – Ausgang ohne Computer
 
 * Datei: `videos/meldewege/Stabsstelle-Ausgang-LtStb-ohne-computer.mp4` (Untertitel `Stabsstelle-Ausgang-LtStb-ohne-computer.vtt`)
-* SHA256: `27687c7325dfdbfea1c79675d6d2ac29e7fee2bb2cf0482bea60c354cca015d2`
-* Produktion: Commit `bb54ad8`, Lauf [49376890682](https://github.com/IVOBLA/EINFO/actions/runs/49376890682)
-* Laufzeit: 3:46 · Lautheit -16.0 LUFS · 120 Wörter/min · 63 Untertitelzeilen
+* SHA256: `5f078c9496857f95b29e51cc3ead6bc8542dde8504e118182b5b73508daaaa77`
+* Produktion: Commit `a5628c7`, Lauf [49386105479](https://github.com/IVOBLA/EINFO/actions/runs/49386105479)
+* Laufzeit: 3:42 · Lautheit -16.0 LUFS · 119 Wörter/min · 62 Untertitelzeilen
 * Zuständigkeit: S2 erstellt; Leiter des Stabes kontrolliert am Ausdruck; Meldestelle vervollständigt und übermittelt
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
 * Lernziel: Ausgang ohne Kanal erfassen, am Ausdruck abzeichnen lassen, an die Meldestelle übergeben; Meldestelle vervollständigt, übermittelt, erledigt und teilt aus.
-* Vorschaubild: `Stabsstelle-Ausgang-LtStb-ohne-computer.jpg` bei 101.93 s
+* Vorschaubild: `Stabsstelle-Ausgang-LtStb-ohne-computer.jpg` bei 99.95 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (S2 erst
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,35 Silben/s, größte Abweichung eines Satzes 4 %, Bildstreckung 0,90–1,04 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,34 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 0,90–1,04 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
 **Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
