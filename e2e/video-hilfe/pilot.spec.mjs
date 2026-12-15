@@ -197,6 +197,30 @@ async function assignVehicle(api, card, label, mannschaft, ort = "FF Feldkirchen
   const a = await api.post("/api/cards/" + card.id + "/assign", await cardOptions(api, card.id, { vehicleId:id }));
   expect(a.ok(), await a.text()).toBe(true);
 }
+
+// S1-Arbeitsansicht für die Aufnahme einschalten (Admin-Konfiguration, wie im Adminpanel unter Darstellung).
+async function enableWorkplace(browser, role, modules) {
+  const admin = await asRole(browser, "ADMIN");
+  try {
+    const cur = await admin.api.get("/api/admin/workplaces");
+    expect(cur.ok(), await cur.text()).toBe(true);
+    const cfg = await cur.json();
+    const body = { roles:{ ...(cfg.roles||{}), [role]:{ enabled:true, modules } } };
+    if (cfg.durationThresholds) body.durationThresholds = cfg.durationThresholds;
+    const put = await admin.api.put("/api/admin/workplaces", { data: body });
+    expect(put.ok(), await put.text()).toBe(true);
+  } finally { await admin.close(); }
+}
+async function dragTo(page, source, target) {
+  await source.scrollIntoViewIfNeeded(); await target.scrollIntoViewIfNeeded();
+  await source.hover(); await wait(BEFORE_ACTION_MS);
+  const a = await source.boundingBox(), b = await target.boundingBox();
+  await page.mouse.move(a.x+a.width/2, a.y+a.height/2); await page.mouse.down();
+  await page.mouse.move(a.x+a.width/2+12, a.y+a.height/2, {steps:4});
+  await page.mouse.move(b.x+b.width/2, b.y+b.height/2, {steps:25});
+  for (let i=0;i<2;i++) { const c = await target.boundingBox(); await page.mouse.move(c.x+c.width/2, c.y+c.height/2, {steps:4}); }
+  await page.mouse.up(); await wait(AFTER_ACTION_MS);
+}
 const tile = (page, title) => page.locator("li").filter({has:page.getByText(title,{exact:true})});
 const board = async (page) => {
   await page.goto("/");
@@ -392,29 +416,31 @@ test("03 – Einsatzstellen und Abschnitte", async ({browser},ti) => {
       await click(page.getByRole("button",{name:"Anlegen",exact:true}));
       await expect(page.getByText("Abschnitt Süd",{exact:true})).toBeVisible();
     });
-    await step("Freie Bereiche eignen sich zum Beispiel für einen Bereitstellungsraum oder ein Materiallager. Wählen Sie den Abschnitt, dem der Bereich zugeordnet wird.",async()=>{
+    await step("Freie Bereiche legt S2 an, zum Beispiel einen Bereitstellungsraum für Kräfte, die noch keinen Einsatz haben, oder eine Reserve. Wählen Sie die Bereichsart und den Abschnitt, dem der Bereich zugeordnet wird.",async()=>{
       await click(page.getByRole("button",{name:"Einsatz anlegen"}));
       await select(page.getByLabel("Kachelart"), "area");
-      await fill(page.getByPlaceholder("z. B. Bereitstellungsraum"),"Materiallager Feuerwehrhaus");
+      await select(page.getByLabel("Bereichsart"), "Bereitstellungsraum");
+      await fill(page.getByPlaceholder("z. B. Bereitstellungsraum"),"Bereitstellungsraum Bauhof");
       const modal=page.locator("form").filter({has:page.getByRole("heading",{name:"Einsatzkachel anlegen"})});
       const sectionSelect=modal.locator("select").filter({has:page.locator('option', {hasText:"— Abschnitt auswählen —"})});
       const sectionOption=sectionSelect.locator("option").filter({hasText:"Abschnitt Süd"});
       await expect(sectionOption).toHaveCount(1);
       await select(sectionSelect, await sectionOption.getAttribute("value"));
     });
-    await step("Die Zuordnung wird beim Anlegen gespeichert. Die Kachel erscheint in der Spalte Neu. S2 sieht die neue Gliederung sofort im Lagebild, S1 kann die Stärke je Abschnitt führen.",async()=>{
+    await step("Die Zuordnung wird beim Anlegen gespeichert. Die Kachel erscheint in der Spalte Neu. S2 sieht die neue Gliederung sofort im Lagebild. S1 weist dem Bereitstellungsraum später Einheiten zu.",async()=>{
       await click(page.getByRole("button",{name:"Anlegen",exact:true}));
-      await expect(page.getByText("Materiallager Feuerwehrhaus",{exact:true})).toBeVisible();
+      await expect(page.getByText("Bereitstellungsraum Bauhof",{exact:true})).toBeVisible();
     });
     await step("Mit dem Pfeil weiter verschieben Sie die Kachel in die nächste Spalte. Die Statusänderung dokumentiert den Bearbeitungsfortschritt.",async()=>{
-      const k=tile(page,"Materiallager Feuerwehrhaus"); await k.hover();
+      const k=tile(page,"Bereitstellungsraum Bauhof"); await k.hover();
       await click(k.getByTitle("weiter"));
-      await expect(page.getByText("Materiallager Feuerwehrhaus",{exact:true})).toBeVisible();
+      await expect(page.getByText("Bereitstellungsraum Bauhof",{exact:true})).toBeVisible();
     });
   });
 });
 
 test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
+  await enableWorkplace(browser,"S1",["forces","sections","tasks","messages"]);
   await record(browser,ti,"04-kraefte",async(page,api,step)=>{
     await loginAs(api,"S2");
     const sec=await createCard(api,"Abschnitt West","section");
@@ -423,6 +449,9 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
     expect(link.ok(),await link.text()).toBe(true);
     await assignVehicle(api, sec, "KDO Steuerberg", 2, "FF Steuerberg");
     await assignVehicle(api, area, "TLF Steuerberg", 6, "FF Steuerberg");
+    await createCard(api,"Bereitstellungsraum Bauhof","area");
+    const freeUnit = await api.post("/api/vehicles", await operationalOptions(api, { ort:"FF Feldkirchen", label:"TLF Feldkirchen", mannschaft:6 }));
+    expect(freeUnit.ok(), await freeUnit.text()).toBe(true);
     await step("Links sind die Feuerwehren mit ihren Fahrzeugen gruppiert. S3 disponiert ganze Feuerwehren oder einzelne Fahrzeuge zu den Einsatzkacheln. Hier sind zwei Fahrzeuge bereits zugeordnet.",async()=>{
       await board(page); await expect(page.getByText("Abschnitt West",{exact:true})).toBeVisible();
     });
@@ -439,6 +468,19 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
     await step("Speichern übernimmt die neue Gesamtstärke. Die zugeordneten Fahrzeuge bleiben unverändert.",async()=>{
       await click(k.getByRole("button",{name:"Speichern"}));
       await expect(k.getByTitle(/Mannschaft des Abschnitts/)).toContainText("10");
+    });
+    await logoutRecorded(api); await loginAs(api,"S1");
+    const forces = page.getByRole("region",{name:"Kräfteverwaltung"});
+    const details = page.getByRole("region",{name:"Kräfte nach Zuordnung"});
+    await step("Zum Bereitstellen von Kräften arbeitet S1 in seiner Arbeitsansicht. Links stehen die Feuerwehren mit ihren Einheiten, rechts die Räume. Meldet S4, dass eine Einheit im Bereitstellungsraum eingetroffen ist, verschiebt S1 sie dorthin.",async()=>{
+      await page.goto("/#/arbeitsplatz/S1");
+      await expect(forces).toBeVisible(); await expect(details).toBeVisible();
+      await fill(forces.getByRole("searchbox",{name:"Kräfte suchen"}),"TLF Feldkirchen");
+    });
+    await step("Ziehen Sie die Einheit auf den Bereitstellungsraum. Die Zuordnung der Einheit zeigt danach den Raum.",async()=>{
+      const row = forces.getByRole("row").filter({hasText:"TLF Feldkirchen"});
+      await dragTo(page,row.getByText("TLF Feldkirchen",{exact:true}),details.getByText("Bereitstellungsraum Bauhof",{exact:true}));
+      await expect(row).toContainText("Bereitstellungsraum");
     });
   });
 });
@@ -786,6 +828,8 @@ test("13 – Dateiablage",async({browser},ti)=>{
 
 test("14 – Kontakte",async({browser},ti)=>{
   await seedContacts(browser);
+  const s2 = await asRole(browser,"S2");
+  try { await createCard(s2.api,"Abschnitt Süd","section"); } finally { await s2.close(); }
   await record(browser,ti,"14-kontakte",async(page,api,step)=>{
     await loginAs(api,"S6");
     await step("Die allgemeinen Kontakte pflegt S6. Die Übersicht zeigt Name, Funktion, Organisation und Kontaktkanäle, hier zum Beispiel Bauhof, Bezirkshauptmannschaft, Landeswarnzentrale und Rotes Kreuz.",async()=>{
@@ -809,6 +853,19 @@ test("14 – Kontakte",async({browser},ti)=>{
     });
     await step("Nur aktiv blendet nicht mehr gültige Kontakte aus. Beim Schreiben einer E-Mail schlägt ESAS diese Kontakte als Empfänger vor.",async()=>{
       await page.getByLabel("Nur aktiv").hover();
+    });
+    await step("Auf allen Kacheln pflegt S6 auch den Verantwortlichen mit Kontakt. Das Telefonsymbol auf der Kachel öffnet nur diesen Block; alles andere an der Kachel bleibt für S6 gesperrt.",async()=>{
+      await board(page);
+      const k = tile(page,"Abschnitt Süd"); await k.hover();
+      await click(k.getByTitle("Verantwortlicher / Kontakt bearbeiten"));
+    });
+    await step("Suchen Sie den Ansprechpartner in den Kontakten und wählen Sie ihn aus. Name, Funktion und Kontaktmöglichkeit werden übernommen.",async()=>{
+      await fill(page.getByLabel("Verantwortlichen in der Kontaktdatenbank suchen"),"Bauhof");
+      await click(page.getByRole("option").filter({hasText:"Bauhof Feldkirchen"}).first());
+    });
+    await step("Speichern übernimmt den Verantwortlichen auf die Kachel, sodass ihn alle Stabsstellen dort sehen.",async()=>{
+      await click(page.getByRole("button",{name:/Speichern/}).last());
+      await expect(page.getByText(/Bauhof Feldkirchen/).first()).toBeVisible();
     });
   });
 });
