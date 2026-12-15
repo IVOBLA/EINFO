@@ -323,8 +323,14 @@ export async function klappeAufgabenAuf(page) {
 export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = () => sleep(150) } = {}) {
   const reihe = ["Neu", "In Bearbeitung", "Erledigt"];
   const spalte = () => page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id", { timeout: 2_000 }).catch(() => null);
-  // Steht der Text nur in der (eingeklappten) Beschreibung, erst alle Kacheln aufklappen.
-  if ((await aufgabenKarte(page, text).count()) === 0) await klappeAufgabenAuf(page);
+  const boardZustand = () => page.locator("section.droppable-column").evaluateAll((els) => els.map((el) => `${el.id}: ${[...el.querySelectorAll(".sortable-card h3")].map((h) => h.textContent.trim().slice(0, 40)).join(" | ")}`)).catch(() => []);
+  // Die Karte muss vorhanden sein (Board lädt asynchron). Steht der Text nur in der eingeklappten
+  // Beschreibung, werden alle Kacheln aufgeklappt. Fehlt sie danach, ist das ein Fehler und kein stilles Überspringen.
+  const gefunden = await expect(aufgabenKarte(page, text)).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
+  if (!gefunden) {
+    await klappeAufgabenAuf(page);
+    await expect(aufgabenKarte(page, text), `Aufgabenkarte „${text}" nicht im Board; Board: ${(await boardZustand()).join(" || ")}`).toBeVisible({ timeout: 20_000 });
+  }
   for (let guard = 0; guard < 3; guard += 1) {
     const aktuell = await spalte();
     if (!aktuell || reihe.indexOf(aktuell) >= reihe.indexOf(bisStatus)) return aktuell;
@@ -334,7 +340,7 @@ export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = (
       await expect.poll(spalte, { timeout: 45_000 }).not.toBe(aktuell);
     } catch (e) {
       // Aussagekräftige Diagnose: Spalten und Kartentitel zum Zeitpunkt des Fehlers
-      const spalten = await page.locator("section.droppable-column").evaluateAll((els) => els.map((el) => `${el.id}: ${[...el.querySelectorAll(".sortable-card h3")].map((h) => h.textContent.trim().slice(0, 40)).join(" | ")}`)).catch(() => []);
+      const spalten = await boardZustand();
       throw new Error(`Aufgabe „${text}" blieb in „${aktuell}" nach „Status weiter" (Versuch ${guard + 1}); Board: ${spalten.join(" || ")}; ${e.message}`);
     }
   }
