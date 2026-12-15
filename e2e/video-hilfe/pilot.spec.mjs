@@ -211,6 +211,17 @@ async function enableWorkplace(browser, role, modules) {
     expect(put.ok(), await put.text()).toBe(true);
   } finally { await admin.close(); }
 }
+// Standardrecht der Rolle im Adminpanel ergänzen (SKKM-Standard: S1 Personal, S6 Kachel-Kontakt).
+async function grantRoleApps(browser, role, apps) {
+  const admin = await asRole(browser, "ADMIN");
+  try {
+    const cur = await admin.api.get("/api/user/roles");
+    expect(cur.ok(), await cur.text()).toBe(true);
+    const roles = ((await cur.json()).roles || []).map(r => r.id === role ? { ...r, apps:{ ...(r.apps||{}), ...apps } } : r);
+    const put = await admin.api.put("/api/user/roles", { data:{ roles } });
+    expect(put.ok(), await put.text()).toBe(true);
+  } finally { await admin.close(); }
+}
 async function dragTo(page, source, target) {
   await source.scrollIntoViewIfNeeded(); await target.scrollIntoViewIfNeeded();
   await source.hover(); await wait(BEFORE_ACTION_MS);
@@ -429,17 +440,18 @@ test("03 – Einsatzstellen und Abschnitte", async ({browser},ti) => {
     });
     await step("Die Zuordnung wird beim Anlegen gespeichert. Die Kachel erscheint in der Spalte Neu. S2 sieht die neue Gliederung sofort im Lagebild. S1 weist dem Bereitstellungsraum später Einheiten zu.",async()=>{
       await click(page.getByRole("button",{name:"Anlegen",exact:true}));
-      await expect(page.getByText("Bereitstellungsraum Bauhof",{exact:true})).toBeVisible();
+      await expect(page.getByText("Bereitstellungsraum Bauhof",{exact:true}).first()).toBeVisible();
     });
     await step("Mit dem Pfeil weiter verschieben Sie die Kachel in die nächste Spalte. Die Statusänderung dokumentiert den Bearbeitungsfortschritt.",async()=>{
-      const k=tile(page,"Bereitstellungsraum Bauhof"); await k.hover();
+      const k=tile(page,"Bereitstellungsraum Bauhof").first(); await k.hover();
       await click(k.getByTitle("weiter"));
-      await expect(page.getByText("Bereitstellungsraum Bauhof",{exact:true})).toBeVisible();
+      await expect(page.getByText("Bereitstellungsraum Bauhof",{exact:true}).first()).toBeVisible();
     });
   });
 });
 
 test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
+  await grantRoleApps(browser,"S1",{personal:"edit"});
   await enableWorkplace(browser,"S1",["forces","sections","tasks","messages"]);
   await record(browser,ti,"04-kraefte",async(page,api,step)=>{
     await loginAs(api,"S2");
@@ -473,13 +485,13 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
     const forces = page.getByRole("region",{name:"Kräfteverwaltung"});
     const details = page.getByRole("region",{name:"Kräfte nach Zuordnung"});
     await step("Zum Bereitstellen von Kräften arbeitet S1 in seiner Arbeitsansicht. Links stehen die Feuerwehren mit ihren Einheiten, rechts die Räume. Meldet S4, dass eine Einheit im Bereitstellungsraum eingetroffen ist, verschiebt S1 sie dorthin.",async()=>{
-      await page.goto("/#/arbeitsplatz/S1");
+      await page.goto("/#/arbeitsplatz/S1"); await page.reload();
       await expect(forces).toBeVisible(); await expect(details).toBeVisible();
       await fill(forces.getByRole("searchbox",{name:"Kräfte suchen"}),"TLF Feldkirchen");
     });
     await step("Ziehen Sie die Einheit auf den Bereitstellungsraum. Die Zuordnung der Einheit zeigt danach den Raum.",async()=>{
       const row = forces.getByRole("row").filter({hasText:"TLF Feldkirchen"});
-      await dragTo(page,row.getByText("TLF Feldkirchen",{exact:true}),details.getByText("Bereitstellungsraum Bauhof",{exact:true}));
+      await dragTo(page,row.getByText("TLF Feldkirchen",{exact:true}),details.getByText("Bereitstellungsraum Bauhof",{exact:true}).first());
       await expect(row).toContainText("Bereitstellungsraum");
     });
   });
@@ -828,6 +840,7 @@ test("13 – Dateiablage",async({browser},ti)=>{
 
 test("14 – Kontakte",async({browser},ti)=>{
   await seedContacts(browser);
+  await grantRoleApps(browser,"S6",{kachelkontakt:"edit"});
   const s2 = await asRole(browser,"S2");
   try { await createCard(s2.api,"Abschnitt Süd","section"); } finally { await s2.close(); }
   await record(browser,ti,"14-kontakte",async(page,api,step)=>{
