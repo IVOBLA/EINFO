@@ -203,3 +203,5 @@ Neu freigegeben aus Lauf 49376890682: alle 7 Meldewegfilme. Zusätzlich ergänzt
 - 2026-12-14: Satz „Ein Ausgang entsteht immer bei einer Stabsstelle“ aus Stabsstelle-Ausgang-LtStb-mit/ohne-computer entfernt; beide Filme neu freigegeben.
 
 - 2026-12-14: 08-aufgaben: Szene „Plus Neu“ um einen Satz verlängert (keine Stille ≥ 2,5 s); Film neu freigegeben.
+
+- 2026-12-15: Aufgaben aus den Arbeitsbereichen in die Themenfilme aufgenommen (keine eigenen Arbeitsbereich-Filme): 03-abschnitte (S2 legt Bereitstellungsraum an), 04-kraefte (S1 weist die Einheit dem Bereitstellungsraum zu, S4 meldet das Eintreffen im Sprechtext), 14-kontakte (S6 pflegt Verantwortlicher/Kontakt auf der Kachel). Neu freigegeben.
