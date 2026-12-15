@@ -1,65 +1,86 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:05.208
+00:00:00.450 --> 00:00:05.167
 Mit Fahrzeugen und Mannschaft arbeiten S1 – Personal und S3 – Einsatz.
 
-00:00:05.558 --> 00:00:09.757
+00:00:05.517 --> 00:00:09.731
 S1 führt die Stärkeübersicht: wie viele Kräfte zu welchem Zeitpunkt im
 
-00:00:09.757 --> 00:00:11.916
+00:00:09.731 --> 00:00:11.898
 Einsatz stehen und welche frei sind.
 
-00:00:12.266 --> 00:00:15.971
+00:00:12.248 --> 00:00:15.952
 S3 teilt die Kräfte den Einsatzstellen und Abschnitten zu;
 
-00:00:15.971 --> 00:00:19.740
+00:00:15.952 --> 00:00:19.719
 Kräfteeinteilung und Stärkeübersicht müssen übereinstimmen.
 
-00:00:20.090 --> 00:00:24.823
+00:00:20.069 --> 00:00:24.904
 Im Video bedient S2 das Board, weil ESAS die Bearbeitung standardmäßig
 
-00:00:24.823 --> 00:00:25.634
+00:00:24.904 --> 00:00:25.733
 S2 freigibt.
 
-00:00:26.783 --> 00:00:29.479
+00:00:26.850 --> 00:00:29.710
 In dieser Sequenz arbeitet S2 – Lage.
 
-00:00:29.829 --> 00:00:32.966
+00:00:30.060 --> 00:00:33.343
 Links sind die Feuerwehren mit ihren Fahrzeugen gruppiert.
 
-00:00:33.316 --> 00:00:37.765
+00:00:33.693 --> 00:00:38.124
 S3 disponiert ganze Feuerwehren oder einzelne Fahrzeuge zu den
 
-00:00:37.765 --> 00:00:38.842
+00:00:38.124 --> 00:00:39.196
 Einsatzkacheln.
 
-00:00:39.192 --> 00:00:41.822
+00:00:39.546 --> 00:00:42.027
 Hier sind zwei Fahrzeuge bereits zugeordnet.
 
-00:00:42.983 --> 00:00:47.454
+00:00:43.183 --> 00:00:47.563
 Die Abschnittskachel summiert die direkt zugewiesenen Kräfte und die
 
-00:00:47.454 --> 00:00:49.623
+00:00:47.563 --> 00:00:49.689
 Kräfte der zugeordneten Bereiche.
 
-00:00:49.973 --> 00:00:53.283
+00:00:50.039 --> 00:00:53.459
 Die Gesamtzähler zählen dasselbe Fahrzeug nicht doppelt.
 
-00:00:53.633 --> 00:00:56.755
+00:00:53.809 --> 00:00:57.124
 Aus diesen Zahlen führt S1 die Stärkenübersicht.
 
-00:00:57.917 --> 00:01:02.508
+00:00:58.250 --> 00:01:02.771
 Klicken Sie auf die Mannschaftszahl, um eine gemeldete Gesamtstärke zu
 
-00:01:02.508 --> 00:01:03.296
+00:01:02.771 --> 00:01:03.546
 korrigieren.
 
-00:01:03.646 --> 00:01:05.938
+00:01:03.896 --> 00:01:06.158
 Hier erhöhen wir sie von acht auf zehn.
 
-00:01:07.050 --> 00:01:09.506
+00:01:07.317 --> 00:01:09.883
 Speichern übernimmt die neue Gesamtstärke.
 
-00:01:09.856 --> 00:01:13.169
+00:01:10.233 --> 00:01:13.445
 Die zugeordneten Fahrzeuge bleiben unverändert.
+
+00:01:14.584 --> 00:01:17.643
+In dieser Sequenz arbeitet S1 – Personal.
+
+00:01:17.993 --> 00:01:22.604
+Zum Bereitstellen von Kräften arbeitet S1 in seiner Arbeitsansicht.
+
+00:01:22.954 --> 00:01:27.033
+Links stehen die Feuerwehren mit ihren Einheiten, rechts die Räume.
+
+00:01:27.383 --> 00:01:32.071
+Meldet S4, dass eine Einheit im Bereitstellungsraum eingetroffen ist,
+
+00:01:32.071 --> 00:01:33.838
+verschiebt S1 sie dorthin.
+
+00:01:34.984 --> 00:01:38.048
+Ziehen Sie die Einheit auf den Bereitstellungsraum.
+
+00:01:38.398 --> 00:01:41.092
+Die Zuordnung der Einheit zeigt danach den Raum.
 

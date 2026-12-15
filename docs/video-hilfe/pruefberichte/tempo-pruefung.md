@@ -6,8 +6,8 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
 | 01-anmeldung | 64.3 s | 2.24 | 4.37 | 4% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
 | 02-einsatzstellen | 86.0 s | 2.20 | 4.32 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
-| 03-abschnitte | 85.1 s | 2.39 | 4.38 | 5% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
-| 04-kraefte | 73.9 s | 2.27 | 4.37 | 4% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
+| 03-abschnitte | 90.3 s | 2.36 | 4.34 | 5% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
+| 04-kraefte | 101.8 s | 2.27 | 4.30 | 5% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
 | 05-meldestelle | 82.4 s | 2.35 | 4.32 | 4% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
 | 06-scan | 130.9 s | 2.18 | 4.39 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
 | 07-sprache | 62.6 s | 2.31 | 4.38 | 5% | 0 | 3 | 0.0 s | 1.00–1.00 | OK |
@@ -17,7 +17,7 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 | 11-protokolle | 102.0 s | 2.08 | 4.36 | 5% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
 | 12-postfach | 99.9 s | 2.35 | 4.35 | 5% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
 | 13-dateiablage | 90.7 s | 2.34 | 4.36 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
-| 14-kontakte | 81.5 s | 2.17 | 4.35 | 4% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
+| 14-kontakte | 111.0 s | 2.21 | 4.36 | 4% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
 | Meldestelle-Ausgang-LtStb-mit-computer | 135.4 s | 2.17 | 4.43 | 5% | 0 | 11 | 0.0 s | 1.00–1.02 | OK |
 | Meldestelle-Ausgang-LtStb-ohne-computer | 157.9 s | 2.20 | 4.38 | 5% | 0 | 15 | 0.0 s | 1.00–1.05 | OK |
 | Meldestelle-Eingang-LtStb-mit-computer | 234.8 s | 2.29 | 4.37 | 6% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |

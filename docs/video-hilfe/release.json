@@ -10,14 +10,14 @@
   "sha256": "89e125127ab37a505279b9158fcfee36fc46a0d701438fd578bb0d9254dd4ad8"
  },
  "03-abschnitte": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "af27ef102f82889136c9e0305a4994c8423851191f89ceb493cd564c15872206"
+  "commit": "7bb66f9",
+  "run": "49490702496",
+  "sha256": "1bfe3e3a9d6e9db7d40051cfb35c30d4b27c5a939c14a756fdf564763ddaca1e"
  },
  "04-kraefte": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "1751d92653731b5895eebd58a6dcd5db0c807cb96fd4b6e1729a56a26d4af7ab"
+  "commit": "7bb66f9",
+  "run": "49490702496",
+  "sha256": "16470fba3504d5af9e5fd6905ab7e6b5817afd68dd1bacf58c985d31a2838ada"
  },
  "05-meldestelle": {
   "commit": "fe4c297",
@@ -65,9 +65,9 @@
   "sha256": "670887b1a023fda954401e5360d9195f8823abf02dd8725d1d77acea566dee40"
  },
  "14-kontakte": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "5acf4a7633d789ca8dfdf37efa62020bea3702bc2bba20b8a03910e4c96d5701"
+  "commit": "7bb66f9",
+  "run": "49490702496",
+  "sha256": "a8ccc519d5f2cc72074ecc375db8f9c3383ec9db4314c966ab6e386885f9252e"
  },
  "15-stabsuebung": {
   "commit": "c4519c2",
