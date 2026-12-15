@@ -431,7 +431,7 @@ test("03 – Einsatzstellen und Abschnitte", async ({browser},ti) => {
       await click(page.getByRole("button",{name:"Einsatz anlegen"}));
       await select(page.getByLabel("Kachelart"), "area");
       await select(page.getByLabel("Bereichsart"), "Bereitstellungsraum");
-      await fill(page.getByPlaceholder("z. B. Bereitstellungsraum"),"Bereitstellungsraum Bauhof");
+      await fill(page.getByPlaceholder("z. B. Bereitstellungsraum"),"Bereitstellungsraum Feuerwehrhaus");
       const modal=page.locator("form").filter({has:page.getByRole("heading",{name:"Einsatzkachel anlegen"})});
       const sectionSelect=modal.locator("select").filter({has:page.locator('option', {hasText:"— Abschnitt auswählen —"})});
       const sectionOption=sectionSelect.locator("option").filter({hasText:"Abschnitt Süd"});
@@ -440,12 +440,12 @@ test("03 – Einsatzstellen und Abschnitte", async ({browser},ti) => {
     });
     await step("Die Zuordnung wird beim Anlegen gespeichert. Die Kachel erscheint in der Spalte Neu. S2 sieht die neue Gliederung sofort im Lagebild. S1 weist dem Bereitstellungsraum später Einheiten zu.",async()=>{
       await click(page.getByRole("button",{name:"Anlegen",exact:true}));
-      await expect(page.getByText("Bereitstellungsraum Bauhof",{exact:true}).first()).toBeVisible();
+      await expect(page.getByText("Bereitstellungsraum Feuerwehrhaus",{exact:true}).first()).toBeVisible();
     });
     await step("Mit dem Pfeil weiter verschieben Sie die Kachel in die nächste Spalte. Die Statusänderung dokumentiert den Bearbeitungsfortschritt.",async()=>{
-      const k=tile(page,"Bereitstellungsraum Bauhof").first(); await k.hover();
+      const k=tile(page,"Bereitstellungsraum Feuerwehrhaus").first(); await k.hover();
       await click(k.getByTitle("weiter"));
-      await expect(page.getByText("Bereitstellungsraum Bauhof",{exact:true}).first()).toBeVisible();
+      await expect(page.getByText("Bereitstellungsraum Feuerwehrhaus",{exact:true}).first()).toBeVisible();
     });
   });
 });
