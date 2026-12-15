@@ -94,7 +94,7 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
     await taskForm.locator("label",{hasText:"Titel"}).locator("input").fill(task);
     await taskForm.getByRole("button",{name:"Anlegen",exact:true}).click();
     const taskCard=tasks.locator(".sortable-card").filter({hasText:task});
-    await drag(s3.page,taskCard,tasks.locator('section[id="In Bearbeitung"]'));
+    await drag(s3.page,taskCard.locator("h3"),tasks.locator('section[id="In Bearbeitung"]'));
     await expect.poll(async()=> (await listAufgaben(s3.api,"S3")).find(t=>t.title===task)?.status).toBe("In Bearbeitung");
     await s3.page.getByRole("button",{name:"ETB öffnen",exact:true}).click();
     await expect(s3.page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"})).toBeVisible();
