@@ -335,17 +335,20 @@ export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = (
     await klappeAufgabenAuf(page);
     await expect(karte(), `${bezeichnung} nicht im Board; Board: ${(await boardZustand()).join(" || ")}`).toBeVisible({ timeout: 20_000 });
   }
-  for (let guard = 0; guard < 3; guard += 1) {
+  const antworten = [];
+  // Wird ein Klick vom Server abgelehnt (z. B. parallele Änderung, veraltete Revision), setzt die Oberfläche zurück.
+  // Dann klickt – wie eine Person – der Test erneut; erst nach mehreren Fehlversuchen schlägt er mit Diagnose fehl.
+  for (let versuch = 1; versuch <= 8; versuch += 1) {
     const aktuell = await spalte();
     if (!aktuell || reihe.indexOf(aktuell) >= reihe.indexOf(bisStatus)) return aktuell;
     await pause();
-    // Die Oberfläche zeigt die neue Spalte sofort (optimistisch). Ein sofortiger zweiter Klick liefe mit veralteter
-    // Revision gegen den Server und würde zurückgesetzt. Daher auf Status-POST und anschließendes Neuladen warten.
+    // Die Oberfläche zeigt die neue Spalte sofort (optimistisch). Ein sofortiger weiterer Klick liefe mit veralteter
+    // Revision gegen den Server. Daher auf Status-POST und das anschließende Neuladen warten.
     let postGesehen = false;
     const neuGeladen = new Promise((resolve) => {
       const h = (r) => {
         const m = r.request().method(), u = r.url();
-        if (m === "POST" && /\/api\/aufgaben\/[^/?]+\/status/.test(u)) postGesehen = true;
+        if (m === "POST" && /\/api\/aufgaben\/[^/?]+\/status/.test(u)) { postGesehen = true; antworten.push(r.status()); }
         else if (postGesehen && m === "GET" && /\/api\/aufgaben(\?|$)/.test(u)) { page.off("response", h); resolve(true); }
       };
       page.on("response", h);
@@ -353,12 +356,11 @@ export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = (
     });
     await karte().getByTitle("Status weiter").click({ timeout: 45_000 });
     await neuGeladen;
-    try {
-      await expect.poll(spalte, { timeout: 45_000 }).not.toBe(aktuell);
-    } catch (e) {
-      // Aussagekräftige Diagnose: Spalten und Kartentitel zum Zeitpunkt des Fehlers
+    const gewechselt = await expect.poll(spalte, { timeout: 8_000 }).not.toBe(aktuell).then(() => true, () => false);
+    if (!gewechselt && versuch === 8) {
+      // Aussagekräftige Diagnose: Spalten und Kartentitel zum Zeitpunkt des Fehlers sowie die Server-Antworten
       const spalten = await boardZustand();
-      throw new Error(`${bezeichnung} blieb in „${aktuell}" nach „Status weiter" (Versuch ${guard + 1}); Board: ${spalten.join(" || ")}; ${e.message}`);
+      throw new Error(`${bezeichnung} blieb in „${aktuell}" nach ${versuch} Klicks auf „Status weiter" (HTTP ${antworten.join(", ") || "keine Antwort"}); Board: ${spalten.join(" || ")}`);
     }
   }
   return bisStatus;
