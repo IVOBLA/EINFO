@@ -204,7 +204,7 @@ async function enableWorkplace(browser, role, modules) {
   try {
     const cur = await admin.api.get("/api/admin/workplaces");
     expect(cur.ok(), await cur.text()).toBe(true);
-    const cfg = await cur.json();
+    const cfg = (await cur.json()).config || {};
     const body = { roles:{ ...(cfg.roles||{}), [role]:{ enabled:true, modules } } };
     if (cfg.durationThresholds) body.durationThresholds = cfg.durationThresholds;
     const put = await admin.api.put("/api/admin/workplaces", { data: body });
