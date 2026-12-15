@@ -307,15 +307,36 @@ export async function neueAufgabeUI(page, { title, type = "", desc = "" }) {
   }
 }
 
+/**
+ * Aufgabenkacheln sind standardmäßig kompakt: dann ist nur der Titel im DOM, die Beschreibung
+ * (z. B. die Lauf-Markierung „[RUN#n]" bei automatisch erzeugten Aufgaben) erst nach dem Ausklappen.
+ * Klappt alle eingeklappten Kacheln einzeln auf, damit Text in der Beschreibung auffindbar ist.
+ */
+export async function klappeAufgabenAuf(page) {
+  const knopf = page.getByTitle("Aufgabenkachel ausklappen", { exact: true });
+  for (let guard = 0; guard < 300 && (await knopf.count()) > 0; guard += 1) {
+    await knopf.first().click({ timeout: 10_000 }).catch(() => {});
+  }
+}
+
 /** Status einer Aufgabe mit „Status weiter" bis zum Zielstatus schalten (Neu → In Bearbeitung → Erledigt). */
 export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = () => sleep(150) } = {}) {
   const reihe = ["Neu", "In Bearbeitung", "Erledigt"];
+  const spalte = () => page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id", { timeout: 2_000 }).catch(() => null);
+  // Steht der Text nur in der (eingeklappten) Beschreibung, erst alle Kacheln aufklappen.
+  if ((await aufgabenKarte(page, text).count()) === 0) await klappeAufgabenAuf(page);
   for (let guard = 0; guard < 3; guard += 1) {
-    const aktuell = await page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id").catch(() => null);
+    const aktuell = await spalte();
     if (!aktuell || reihe.indexOf(aktuell) >= reihe.indexOf(bisStatus)) return aktuell;
     await pause();
     await aufgabenKarte(page, text).getByTitle("Status weiter").click({ timeout: 45_000 });
-    await expect.poll(() => page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id"), { timeout: 45_000 }).not.toBe(aktuell);
+    try {
+      await expect.poll(spalte, { timeout: 45_000 }).not.toBe(aktuell);
+    } catch (e) {
+      // Aussagekräftige Diagnose: Spalten und Kartentitel zum Zeitpunkt des Fehlers
+      const spalten = await page.locator("section.droppable-column").evaluateAll((els) => els.map((el) => `${el.id}: ${[...el.querySelectorAll(".sortable-card h3")].map((h) => h.textContent.trim().slice(0, 40)).join(" | ")}`)).catch(() => []);
+      throw new Error(`Aufgabe „${text}" blieb in „${aktuell}" nach „Status weiter" (Versuch ${guard + 1}); Board: ${spalten.join(" || ")}; ${e.message}`);
+    }
   }
   return bisStatus;
 }
