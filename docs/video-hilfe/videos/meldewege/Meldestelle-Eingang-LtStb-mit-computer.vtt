@@ -1,200 +1,194 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:04.289
+00:00:00.450 --> 00:00:04.277
 Für eingehende Meldungen ist die Meldestelle zuständig.
 
-00:00:04.639 --> 00:00:09.114
+00:00:04.627 --> 00:00:09.029
 Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach
 
-00:00:09.114 --> 00:00:11.681
+00:00:09.029 --> 00:00:11.553
 verteilt die Meldestelle die Ausdrucke.
 
-00:00:12.783 --> 00:00:17.494
+00:00:12.717 --> 00:00:17.073
 Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als
 
-00:00:17.494 --> 00:00:18.083
+00:00:17.073 --> 00:00:17.617
 Eingang.
 
-00:00:18.433 --> 00:00:22.735
+00:00:17.967 --> 00:00:22.117
 Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ
 
-00:00:22.735 --> 00:00:24.886
+00:00:22.117 --> 00:00:24.192
 Info und bei der Richtung Eingang.
 
-00:00:26.050 --> 00:00:28.954
+00:00:25.317 --> 00:00:28.179
 Im Feld Von geben Sie die meldende Stelle an.
 
-00:00:29.304 --> 00:00:33.580
+00:00:28.529 --> 00:00:33.043
 Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel
 
-00:00:33.580 --> 00:00:34.712
+00:00:33.043 --> 00:00:34.238
 Funk oder Telefon.
 
-00:00:35.062 --> 00:00:39.735
+00:00:34.588 --> 00:00:39.286
 Unter Information oder Auftrag halten Sie die Nachricht vollständig und
 
-00:00:39.735 --> 00:00:40.722
+00:00:39.286 --> 00:00:40.278
 eindeutig fest.
 
-00:00:41.072 --> 00:00:45.775
+00:00:40.628 --> 00:00:45.344
 Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf
 
-00:00:45.775 --> 00:00:47.278
+00:00:45.344 --> 00:00:46.850
 später nachvollziehbar.
 
-00:00:48.384 --> 00:00:52.185
+00:00:47.984 --> 00:00:51.735
 Unter Ergeht an markieren Sie immer den Leiter des Stabes.
 
-00:00:52.535 --> 00:00:57.640
+00:00:52.085 --> 00:00:56.840
 Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter
 
-00:00:57.640 --> 00:01:00.476
+00:00:56.840 --> 00:00:59.482
 legt die weiteren Empfänger selbst fest.
 
-00:01:00.826 --> 00:01:04.117
+00:00:59.832 --> 00:01:03.000
 Er kontrolliert die Zuordnung und passt sie bei Bedarf an.
 
-00:01:05.251 --> 00:01:08.385
+00:01:04.117 --> 00:01:07.157
 Mit Speichern wird die Meldung im Geschäftsbuch erfasst.
 
-00:01:08.735 --> 00:01:11.717
+00:01:07.507 --> 00:01:10.511
 ESAS vergibt die laufende Protokollnummer.
 
-00:01:12.851 --> 00:01:17.293
+00:01:11.651 --> 00:01:16.064
 Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die
 
-00:01:17.293 --> 00:01:19.353
+00:01:16.064 --> 00:01:18.110
 markierten Sachgebiete sichtbar.
 
-00:01:19.703 --> 00:01:22.243
+00:01:18.460 --> 00:01:21.012
 Ein Papiertransport ist nicht erforderlich.
 
-00:01:23.384 --> 00:01:26.698
+00:01:22.118 --> 00:01:25.337
 In dieser Sequenz arbeitet der Leiter des Stabes.
 
-00:01:27.048 --> 00:01:31.108
+00:01:25.687 --> 00:01:29.786
 Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu
 
-00:01:31.108 --> 00:01:35.470
+00:01:29.786 --> 00:01:34.189
 angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.
 
-00:01:36.584 --> 00:01:38.745
-Die Spalte Druck zeigt 0 Ausdrucke.
-
-00:01:39.095 --> 00:01:42.447
+00:01:35.318 --> 00:01:38.767
 Ein Ausdruck ist weder Bestätigung noch Erledigung.
 
-00:01:44.117 --> 00:01:47.070
+00:01:39.117 --> 00:01:44.129
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:01:44.129 --> 00:01:46.896
+abrufen; sie erscheinen als Kurzinfo.
+
+00:01:48.051 --> 00:01:50.964
 Öffnen Sie die Meldung durch Anklicken der Zeile.
 
-00:01:47.420 --> 00:01:50.150
+00:01:51.314 --> 00:01:54.226
 Dadurch wird die Meldung als gesehen markiert.
 
-00:01:51.251 --> 00:01:55.869
+00:01:55.384 --> 00:02:00.084
 Der Leiter des Stabes öffnet die Meldung in ESAS, kontrolliert Inhalt
 
-00:01:55.869 --> 00:01:59.618
+00:02:00.084 --> 00:02:03.898
 und Ergeht an und ergänzt S3 als zuständiges Sachgebiet.
 
-00:01:59.968 --> 00:02:02.659
+00:02:04.248 --> 00:02:07.049
 Er ergänzt eine noch offene Maßnahme.
 
-00:02:03.784 --> 00:02:08.367
+00:02:08.184 --> 00:02:12.715
 Am Formularende wählt der berechtigte Leiter bestätigt und speichert.
 
-00:02:08.717 --> 00:02:11.212
+00:02:13.065 --> 00:02:15.715
 ESAS hält Rolle, Benutzer und Zeit fest.
 
-00:02:11.562 --> 00:02:16.092
+00:02:16.065 --> 00:02:20.704
 S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet
 
-00:02:16.092 --> 00:02:16.411
+00:02:20.704 --> 00:02:21.031
 sind.
 
-00:02:17.517 --> 00:02:20.425
+00:02:22.184 --> 00:02:25.146
 In dieser Sequenz arbeitet die Meldestelle.
 
-00:02:20.775 --> 00:02:24.888
-Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu
+00:02:25.496 --> 00:02:29.372
+Diese Meldung ist gelb hinterlegt: Sie wurde vom Leiter des Stabes
 
-00:02:24.888 --> 00:02:29.307
-angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.
+00:02:29.372 --> 00:02:33.248
+vervollständigt und bestätigt, der aktuelle Stand wurde noch nicht
 
-00:02:30.451 --> 00:02:32.603
-Die Spalte Druck zeigt 0 Ausdrucke.
+00:02:33.248 --> 00:02:33.777
+geöffnet.
 
-00:02:32.953 --> 00:02:37.492
-Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung.
+00:02:34.918 --> 00:02:39.619
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
 
-00:02:37.842 --> 00:02:42.983
-Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen.
+00:02:39.619 --> 00:02:42.216
+abrufen; sie erscheinen als Kurzinfo.
 
-00:02:43.333 --> 00:02:47.459
-Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen
-
-00:02:47.459 --> 00:02:48.397
-Stellvertreter.
-
-00:02:49.518 --> 00:02:53.328
+00:02:43.318 --> 00:02:47.129
 Die Meldestelle kontrolliert Empfänger und Vollständigkeit des
 
-00:02:53.328 --> 00:02:54.742
+00:02:47.129 --> 00:02:48.542
 gespeicherten Eintrags.
 
-00:02:55.851 --> 00:03:00.055
+00:02:49.651 --> 00:02:53.866
 Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt.
 
-00:03:00.405 --> 00:03:03.160
+00:02:54.216 --> 00:02:57.095
 Der Eintrag wird gespeichert und abgeschlossen.
 
-00:03:04.318 --> 00:03:07.985
+00:02:58.251 --> 00:03:01.882
 Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr
 
-00:03:07.985 --> 00:03:09.049
+00:03:01.882 --> 00:03:02.936
 bearbeitet werden.
 
-00:03:10.185 --> 00:03:14.828
+00:03:04.051 --> 00:03:08.732
 Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt
 
-00:03:14.828 --> 00:03:16.353
+00:03:08.732 --> 00:03:10.270
 und ein Archivexemplar.
 
-00:03:16.703 --> 00:03:20.751
+00:03:10.620 --> 00:03:14.657
 Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die
 
-00:03:20.751 --> 00:03:21.596
+00:03:14.657 --> 00:03:15.500
 Empfänger aus.
 
-00:03:21.946 --> 00:03:24.820
+00:03:15.850 --> 00:03:18.752
 Das Archivexemplar bleibt bei der Meldestelle.
 
-00:03:25.985 --> 00:03:29.063
+00:03:19.918 --> 00:03:23.084
 Im Filter Offen fehlen erledigte Meldungen.
 
-00:03:29.413 --> 00:03:33.977
+00:03:23.434 --> 00:03:28.080
 Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen.
 
-00:03:35.118 --> 00:03:38.010
+00:03:29.185 --> 00:03:32.139
 Diese Zeile ist derzeit nicht farbig hinterlegt.
 
-00:03:38.360 --> 00:03:42.311
-Eigene Änderungen werden normalerweise nicht gelb markiert.
+00:03:32.489 --> 00:03:35.684
+Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.
 
-00:03:43.452 --> 00:03:45.630
-Die Spalte Druck zeigt 5 Ausdrucke.
-
-00:03:45.980 --> 00:03:50.592
-Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung.
-
-00:03:50.942 --> 00:03:55.907
-Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen.
-
-00:03:56.257 --> 00:04:00.225
+00:03:36.785 --> 00:03:40.852
 Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt.
 
-00:04:00.575 --> 00:04:05.082
+00:03:41.202 --> 00:03:45.699
 Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene
 
-00:04:05.082 --> 00:04:05.717
+00:03:45.699 --> 00:03:46.332
 Meldungen.
+
+00:03:46.682 --> 00:03:51.410
+Über der Protokollnummer können Sie zusätzliche Statusinformationen
+
+00:03:51.410 --> 00:03:54.021
+abrufen; sie erscheinen als Kurzinfo.
 

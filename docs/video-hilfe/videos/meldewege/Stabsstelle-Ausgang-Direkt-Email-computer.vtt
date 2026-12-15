@@ -1,191 +1,185 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:05.600
+00:00:00.450 --> 00:00:05.684
 Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren, hier S6 –
 
-00:00:05.600 --> 00:00:06.602
+00:00:05.684 --> 00:00:06.702
 Kommunikation.
 
-00:00:06.952 --> 00:00:11.419
+00:00:07.052 --> 00:00:11.422
 Die Meldestelle schließt den so entstandenen Protokolleintrag ab und
 
-00:00:11.419 --> 00:00:12.930
+00:00:11.422 --> 00:00:12.900
 verteilt die Ausdrucke.
 
-00:00:14.050 --> 00:00:17.609
+00:00:14.050 --> 00:00:17.633
 In dieser Sequenz arbeitet S6 – Kommunikation.
 
-00:00:17.959 --> 00:00:21.824
+00:00:17.983 --> 00:00:22.052
 Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue
 
-00:00:21.824 --> 00:00:22.240
+00:00:22.052 --> 00:00:22.490
 E-Mail.
 
-00:00:23.383 --> 00:00:26.253
+00:00:23.650 --> 00:00:26.576
 Empfänger, Betreff und Meldungstext ausfüllen.
 
-00:00:26.603 --> 00:00:30.054
+00:00:26.926 --> 00:00:30.477
 Prüfen Sie besonders Empfängeradresse und Nachricht.
 
-00:00:30.404 --> 00:00:34.487
+00:00:30.827 --> 00:00:34.843
 Aktivieren Sie Ins Protokoll, Ausgang, damit der Versand zugleich
 
-00:00:34.487 --> 00:00:35.617
+00:00:34.843 --> 00:00:35.955
 dokumentiert wird.
 
-00:00:35.967 --> 00:00:40.442
+00:00:36.305 --> 00:00:40.953
 ESAS zeigt den Hinweis direkt kommuniziert und erklärt, warum keine
 
-00:00:40.442 --> 00:00:43.180
+00:00:40.953 --> 00:00:43.797
 zusätzliche Bestätigung erforderlich ist.
 
-00:00:44.317 --> 00:00:48.647
+00:00:44.917 --> 00:00:49.418
 Senden versendet die E-Mail und legt gleichzeitig den Protokollausgang
 
-00:00:48.647 --> 00:00:48.833
+00:00:49.418 --> 00:00:49.611
 an.
 
-00:00:49.984 --> 00:00:51.898
+00:00:50.717 --> 00:00:52.521
 Die E-Mail wurde versendet.
 
-00:00:52.248 --> 00:00:57.739
+00:00:52.871 --> 00:00:58.245
 Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation.
 
-00:00:58.851 --> 00:01:01.790
+00:00:59.384 --> 00:01:02.248
 In dieser Sequenz arbeitet die Meldestelle.
 
-00:01:02.140 --> 00:01:06.275
+00:01:02.598 --> 00:01:06.739
 Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu
 
-00:01:06.275 --> 00:01:10.719
+00:01:06.739 --> 00:01:11.188
 angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.
 
-00:01:11.069 --> 00:01:15.805
+00:01:11.538 --> 00:01:16.209
 Gelb steht für neue oder geänderte Meldungen, hellrot für priorisierte
 
-00:01:15.805 --> 00:01:17.226
+00:01:16.209 --> 00:01:17.611
 ungesehene Meldungen.
 
-00:01:17.576 --> 00:01:20.769
+00:01:17.961 --> 00:01:21.257
 Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.
 
-00:01:21.918 --> 00:01:23.989
-Die Spalte Druck zeigt 0 Ausdrucke.
-
-00:01:24.339 --> 00:01:27.660
+00:01:22.384 --> 00:01:25.703
 Ein Ausdruck ist weder Bestätigung noch Erledigung.
 
-00:01:28.010 --> 00:01:32.382
+00:01:26.053 --> 00:01:30.273
 Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus
 
-00:01:32.382 --> 00:01:33.522
+00:01:30.273 --> 00:01:31.374
 dem Stabspostfach.
 
-00:01:33.872 --> 00:01:38.871
+00:01:31.724 --> 00:01:36.385
 Über der Protokollnummer können Sie zusätzliche Statusinformationen
 
-00:01:38.871 --> 00:01:39.468
-abrufen.
+00:01:36.385 --> 00:01:38.959
+abrufen; sie erscheinen als Kurzinfo.
 
-00:01:40.585 --> 00:01:43.646
+00:01:40.117 --> 00:01:42.972
 Öffnen Sie die Meldung durch Anklicken der Zeile.
 
-00:01:43.996 --> 00:01:48.355
+00:01:43.322 --> 00:01:47.790
 Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem
 
-00:01:48.355 --> 00:01:50.407
+00:01:47.790 --> 00:01:49.892
 Browser als gesehen gespeichert.
 
-00:01:50.757 --> 00:01:55.147
+00:01:50.242 --> 00:01:54.629
 Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie
 
-00:01:55.147 --> 00:01:56.150
+00:01:54.629 --> 00:01:55.632
 erneut auslösen.
 
-00:01:57.252 --> 00:02:00.301
+00:01:56.784 --> 00:01:59.670
 Die Meldestelle bearbeitet den Eintrag fertig.
 
-00:02:00.651 --> 00:02:05.709
+00:02:00.020 --> 00:02:05.247
 ESAS hat beim Senden den Kanal E-Mail und unter Ergeht an den Leiter des
 
-00:02:05.709 --> 00:02:07.887
+00:02:05.247 --> 00:02:07.498
 Stabes automatisch eingetragen.
 
-00:02:08.237 --> 00:02:10.245
+00:02:07.848 --> 00:02:09.866
 Sie kontrolliert diese Angaben.
 
-00:02:11.385 --> 00:02:15.836
+00:02:10.984 --> 00:02:15.425
 Der Vermerk direkt kommuniziert zeigt an, dass dieser Ausgang bereits
 
-00:02:15.836 --> 00:02:18.158
+00:02:15.425 --> 00:02:17.741
 über das Postfach übermittelt wurde.
 
-00:02:18.508 --> 00:02:23.174
+00:02:18.091 --> 00:02:22.828
 Deshalb ist keine zusätzliche Bestätigung durch den Leiter erforderlich.
 
-00:02:23.524 --> 00:02:27.616
+00:02:23.178 --> 00:02:27.184
 Vergleichen Sie Empfänger und Nachricht mit dem gespeicherten Eintrag.
 
-00:02:28.718 --> 00:02:30.922
+00:02:28.318 --> 00:02:30.572
 Nur die Meldestelle wählt Erledigt.
 
-00:02:31.272 --> 00:02:34.109
+00:02:30.922 --> 00:02:33.735
 Der Eintrag wird gespeichert und abgeschlossen.
 
-00:02:35.252 --> 00:02:38.994
+00:02:34.851 --> 00:02:38.473
 Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr
 
-00:02:38.994 --> 00:02:40.080
+00:02:38.473 --> 00:02:39.525
 bearbeitet werden.
 
-00:02:41.185 --> 00:02:45.844
+00:02:40.651 --> 00:02:45.248
 Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt
 
-00:02:45.844 --> 00:02:47.374
+00:02:45.248 --> 00:02:46.759
 und ein Archivexemplar.
 
-00:02:47.724 --> 00:02:51.869
+00:02:47.109 --> 00:02:51.288
 Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die
 
-00:02:51.869 --> 00:02:52.735
+00:02:51.288 --> 00:02:52.161
 Empfänger aus.
 
-00:02:53.085 --> 00:02:56.005
+00:02:52.511 --> 00:02:55.418
 Das Archivexemplar bleibt bei der Meldestelle.
 
-00:02:57.118 --> 00:03:00.346
+00:02:56.584 --> 00:02:59.758
 Im Filter Offen fehlen erledigte Meldungen.
 
-00:03:00.696 --> 00:03:05.259
+00:03:00.108 --> 00:03:04.578
 Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen.
 
-00:03:06.385 --> 00:03:09.349
+00:03:05.718 --> 00:03:08.624
 Diese Zeile ist derzeit nicht farbig hinterlegt.
 
-00:03:09.699 --> 00:03:13.740
-Eigene Änderungen werden normalerweise nicht gelb markiert.
+00:03:08.974 --> 00:03:12.310
+Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.
 
-00:03:14.852 --> 00:03:17.094
-Die Spalte Druck zeigt 3 Ausdrucke.
-
-00:03:17.444 --> 00:03:21.507
+00:03:13.451 --> 00:03:17.749
 Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus
 
-00:03:21.507 --> 00:03:22.567
+00:03:17.749 --> 00:03:18.870
 dem Stabspostfach.
 
-00:03:22.917 --> 00:03:26.862
+00:03:19.220 --> 00:03:23.252
 Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt.
 
-00:03:27.212 --> 00:03:31.749
+00:03:23.602 --> 00:03:28.050
 Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene
 
-00:03:31.749 --> 00:03:32.388
+00:03:28.050 --> 00:03:28.676
 Meldungen.
 
-00:03:32.738 --> 00:03:37.947
+00:03:29.026 --> 00:03:33.685
 Über der Protokollnummer können Sie zusätzliche Statusinformationen
 
-00:03:37.947 --> 00:03:38.569
-abrufen.
+00:03:33.685 --> 00:03:36.258
+abrufen; sie erscheinen als Kurzinfo.
 

@@ -63,7 +63,7 @@ const RECIPIENTS={MS:['LtStb','S2','S4'],S2:['LtStb']};
 async function create(s,isOut,tag){const rec=RECIPIENTS[s.role];
  const p=s.page;const inField=p.locator('textarea[name="information"]');const msg='ÜBUNG '+tag+': '+(isOut?'Materialtransport zum Bereitstellungsraum anfordern.':'Wasserstand steigt, Sandsäcke werden benötigt.');
  await p.goto('/#/protokoll');await expect(byText(p,'+ Eintrag anlegen')).toBeEnabled({timeout:20000});
- await step(s, isOut?'Ein Ausgang entsteht immer bei einer Stabsstelle. Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang. Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Richtung Ausgang.':'Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang. Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Richtung Eingang.',async()=>{await click(byText(p,'+ Eintrag anlegen'));await expect(byText(p,'Speichern')).toBeEnabled({timeout:20000});await check(p.locator('input[name="infoTyp"][value="Information"]'));await check(p.locator('input[name="richtung"][value="'+(isOut?'aus':'ein')+'"]'));});
+ await step(s, isOut?'Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang. Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Richtung Ausgang.':'Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang. Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Richtung Eingang.',async()=>{await click(byText(p,'+ Eintrag anlegen'));await expect(byText(p,'Speichern')).toBeEnabled({timeout:20000});await check(p.locator('input[name="infoTyp"][value="Information"]'));await check(p.locator('input[name="richtung"][value="'+(isOut?'aus':'ein')+'"]'));});
  await step(s,isOut?'Im Feld Von trägt S2 sich als Absender ein. Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der Übermittlung. Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. Prüfen Sie Datum und Uhrzeit.':'Im Feld Von geben Sie die meldende Stelle an. Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollziehbar.',async()=>{await fill(p.locator('input[name="anvonName"]'),isOut?'S2':'FF Musterort');if(!isOut)await fill(p.locator('input[name="kanalNr"]'),'Funk');await fill((await inField.count())?inField:p.locator('[contenteditable="true"]').first(),msg)});
  await step(s,isOut?'Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel der Bauhof Musterort. Unter Ergeht an markiert S2 den Leiter des Stabes. Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter. Die internen Empfänger ersetzen nicht die externe Übermittlung.':'Unter Ergeht an markieren Sie immer den Leiter des Stabes. Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter legt die weiteren Empfänger selbst fest. Er kontrolliert die Zuordnung und passt sie bei Bedarf an.',async()=>{for(const r of rec) await check(p.locator('input[name="ergehtAn"][value="'+r+'"]'));if(isOut)await fill(p.locator('input[name="ergehtAnText"]'),'Bauhof Musterort')});
  let nr;
@@ -75,11 +75,11 @@ async function create(s,isOut,tag){const rec=RECIPIENTS[s.role];
 async function staffIncoming(s){const p=s.page;const msg='ÜBUNG 04: Telefonat mit dem Bauhof Musterort – Material steht ab 14 Uhr bereit.';let nr;
  await p.goto('/#/protokoll');await expect(byText(p,'+ Eintrag anlegen')).toBeEnabled({timeout:20000});
  await step(s,'Wichtig: Alle Telefonate und direkten Abklärungen, zum Beispiel über Funk, die eine Stabsstelle mit Stellen außerhalb des Stabes führt, erfasst die Stabsstelle selbst als Eingang in ESAS. Das gilt für alle Stabsstellen außer dem Leiter des Stabes und der Meldestelle.',async()=>{await click(byText(p,'+ Eintrag anlegen'));await expect(byText(p,'Speichern')).toBeEnabled({timeout:20000});await check(p.locator('input[name="infoTyp"][value="Information"]'));await check(p.locator('input[name="richtung"][value="ein"]'))});
- await step(s,'S2 trägt die Gegenstelle im Feld Von ein und hält das Ergebnis des Gesprächs unter Information fest. Unter Ergeht an markiert S2 den Leiter des Stabes. Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle. Dann speichert S2.',async()=>{
-  await fill(p.locator('input[name="anvonName"]'),'Bauhof Musterort');await fill(p.locator('textarea[name="information"]'),msg);await check(p.locator('input[name="ergehtAn"][value="LtStb"]'));
+ await step(s,'S2 trägt die Gegenstelle im Feld Von ein und im Feld Kanal den Weg des Gesprächs, hier Telefon. Das Ergebnis hält S2 unter Information fest. Unter Ergeht an markiert S2 den Leiter des Stabes. Bei diesem Eingang setzt die Stabsstelle den Kanal selbst. Dann speichert S2.',async()=>{
+  await fill(p.locator('input[name="anvonName"]'),'Bauhof Musterort');await fill(p.locator('input[name="kanalNr"]'),'Telefon');await fill(p.locator('textarea[name="information"]'),msg);await check(p.locator('input[name="ergehtAn"][value="LtStb"]'));
   const post=p.waitForResponse(r=>r.url().endsWith('/api/protocol')&&r.request().method()==='POST');await click(byText(p,'Speichern'));const r=await post;const j=await r.json();if(!r.ok())throw Error('save '+r.status()+' '+JSON.stringify(j));nr=j.nr;await expect(p).toHaveURL(/#\/protokoll\/?$/);
   if(!nr)nr=(await list(s)).find(x=>x.information===msg)?.nr;if(!nr)throw Error('no nr');
-  const x=await entry(s,nr);if(x.directCommunication?.role!=='S2'||x.directCommunication?.via!=='eingang')throw Error('direkt kommuniziert fehlt '+JSON.stringify(x.directCommunication))});
+  const x=await entry(s,nr);if(x.directCommunication?.role!=='S2'||x.directCommunication?.via!=='eingang')throw Error('direkt kommuniziert fehlt '+JSON.stringify(x.directCommunication));if(x.uebermittlungsart?.kanalNr!=='Telefon')throw Error('Kanal von S2 fehlt '+JSON.stringify(x.uebermittlungsart))});
  await open(s,nr);
  await step(s,'Unten im Formular steht Durch S2 direkt kommuniziert mit Datum und Uhrzeit. Eine Bestätigung durch den Leiter des Stabes ist hier nicht nötig, genauso wie bei einer direkt aus dem Postfach versendeten E-Mail.',async()=>{
   const t=p.getByText(/Durch S2 direkt kommuniziert/).first();await expect(t).toBeVisible({timeout:15000});await t.scrollIntoViewIfNeeded();
@@ -161,23 +161,26 @@ async function overview(s,n,phase){
  if(phase==='changed-digital')await expect(row).toHaveClass(/bg-(yellow|red)-50/);
  const priority=classes.includes('bg-red-50');
  const colour=priority?'hellrot bei Priorität':'gelb';
- const prefix=highlighted?'Diese Meldung ist '+colour+' hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.':'Diese Zeile ist derzeit nicht farbig hinterlegt. Eigene Änderungen werden normalerweise nicht gelb markiert.';
+ // Der Satz muss zum Bild passen: Nur wenn der Leiter des Stabes die Meldung tatsächlich bestätigt hat, heißt es
+ // „vervollständigt und bestätigt“; sonst (neu angelegt durch Meldestelle oder per E-Mail direkt kommuniziert) bleibt es allgemein.
+ const byLeader=highlighted&&!!(await entry(s,n)).otherRecipientConfirmation?.confirmed;
+ const prefix=highlighted?'Diese Meldung ist '+colour+' hinterlegt: '+(byLeader?'Sie wurde vom Leiter des Stabes vervollständigt und bestätigt, der aktuelle Stand wurde noch nicht geöffnet.':'Sie wurde von jemand anderem neu angelegt oder geändert und der aktuelle Stand wurde noch nicht geöffnet.'):'Diese Zeile ist derzeit nicht farbig hinterlegt. Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.';
  const count=(await row.locator('td').nth(2).innerText()).trim();
- let explanation='Die Spalte Druck zeigt '+count+' Ausdrucke. '+(phase==='new'?'Ein Ausdruck ist weder Bestätigung noch Erledigung. ':'');
+ let explanation=(phase==='new'?'Ein Ausdruck ist weder Bestätigung noch Erledigung. ':'');
  const singlePrinted=((await entry(s,n)).history||[]).some(h=>h?.action==='print_single_non_ms');
- if(count==='0'&&singlePrinted)explanation+='Die Spalte zählt nur die Ausdrucke für die Verteilung; der Einzeldruck zur Vorlage beim Leiter wird nicht mitgezählt. ';
+ if(count==='0'&&singlePrinted)explanation+='Die Spalte Druck zählt nur die Ausdrucke für die Verteilung; der Einzeldruck zur Vorlage beim Leiter wird nicht mitgezählt. ';
  if(status.includes('Bestätigung ausstehend'))explanation+='Die graue Darstellung bedeutet, dass eine erforderliche Bestätigung noch aussteht. ';
- if(status.includes('Bestätigt durch')){const color=status.includes('Offene Aufgaben')?'red':'emerald';await expect(nr).toHaveClass(new RegExp('border-'+color+'-500'));explanation+='Der '+(color==='red'?'rote':'grüne')+' Kreis um die Nummer kennzeichnet die digitale Bestätigung. Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. ';}
+ if(status.includes('Bestätigt durch')){const color=status.includes('Offene Aufgaben')?'red':'emerald';await expect(nr).toHaveClass(new RegExp('border-'+color+'-500'));}
  if(status.includes('Offene Aufgaben'))explanation+='';
  if(/direkt kommuniziert/i.test(status))explanation+='Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. ';
  const star=row.getByTitle('Durch LtStb bestätigt',{exact:true});
  const done=row.getByTitle('Durch Meldestelle erledigt',{exact:true});
- if(await star.count())explanation+='Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. ';
+ 
  if(phase==='done'){await expect(done).toBeVisible();explanation+='Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. '; }
  await step(s,phase==='new'?prefix+' Gelb steht für neue oder geänderte Meldungen, hellrot für priorisierte ungesehene Meldungen. Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.':prefix,async()=>{
   await row.scrollIntoViewIfNeeded();await captureTooltip(row,/Geändert|geändert/);
  });
- await step(s,explanation+' Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen.',async()=>{
+ await step(s,(explanation+'Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen; sie erscheinen als Kurzinfo.').trim(),async()=>{
   await captureTooltip(nr,/gedruckt/);
  });
  if(phase.startsWith('handover')){
@@ -200,7 +203,7 @@ async function finalize(s,n,isOut,manual,direct=false,afterCheck=null){await ope
  }else{
  await step(s,isOut&&!direct?'Der digital bestätigte Ausgang wird ohne zusätzliche manuelle Abzeichnungsbestätigung mit Erledigt abgeschlossen.':direct?'Nur die Meldestelle wählt Erledigt. Der Eintrag wird gespeichert und abgeschlossen.':'Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt. Der Eintrag wird gespeichert und abgeschlossen.',async()=>{await click(byText(p,'Erledigt'));await expect.poll(async()=> (await entry(s,n)).DuMeBest,{timeout:30000}).toBe(true);await expect(p).toHaveURL(/#\/protokoll\/?$/,{timeout:30000})})
  }
- await step(s,isOut&&!direct?'Die Meldung ist im Protokoll abgeschlossen. Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getrennt über den vorgesehenen Kanal.':'Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden.',async()=>{await open(s,n);await expect(byText(p,'Erledigt')).toBeDisabled();await expect(byText(p,'Drucken')).toBeEnabled();await byText(p,'Drucken').hover();await wait(600)});
+ await step(s,isOut&&!direct?'Die Meldung ist im Protokoll abgeschlossen.':'Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden.',async()=>{await open(s,n);await expect(byText(p,'Erledigt')).toBeDisabled();await expect(byText(p,'Drucken')).toBeEnabled();await byText(p,'Drucken').hover();await wait(600)});
 }
 async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{recursive:true});cues=[];let n;
  const as=async(r,fn)=>{const x=await role(r);try{return await fn(x)}finally{await close(x)}};
@@ -230,7 +233,7 @@ async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{re
    await finalize(m,n,true,true,false,async()=>after('transmit'));after('distribute');await overview(m,n,'done')});
  }else if(label==='Meldestelle-Ausgang-LtStb-mit-computer'){
   await unrecorded(async()=>{await as('S2',async a=>{n=await create(a,true,'06')});await as('LTSTB',async l=>{await digital(l,n,true,false,'S4')})});
-  await as('MS',async m=>{await msSees(m,n,'Ein Ausgang entsteht immer bei einer Stabsstelle. S2 hat diese Meldung in ESAS erfasst, der Leiter des Stabes hat das Sachgebiet S4 ergänzt und digital bestätigt. Die Meldestelle übernimmt nun Übermittlung und Abschluss.');
+  await as('MS',async m=>{await msSees(m,n,'S2 hat diese Meldung in ESAS erfasst, der Leiter des Stabes hat das Sachgebiet S4 ergänzt und digital bestätigt. Die Meldestelle übernimmt nun Übermittlung und Abschluss.');
    await overview(m,n,'changed-digital');
    await finalize(m,n,true,false,false,async()=>{await completeChannel(m,n,'Die Meldestelle ergänzt den Kanal, über den sie den Ausgang übermittelt: Telefon. Nach der Bestätigung durch den Leiter ist nur noch dieses Feld änderbar; alle anderen Angaben bleiben gesperrt.');after('transmit')});
    after('distribute');await overview(m,n,'done')});

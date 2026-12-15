@@ -172,7 +172,7 @@ praktischer Auswirkung.
   (mit Datum/Uhrzeit) statt einer LtStb-Bestätigung.
 * Erfasst eine Stabsstelle (S1–S6) selbst einen Eingang – etwa ein Telefonat oder eine Funk-Abklärung mit einer
   Stelle außerhalb des Stabes –, steht ebenfalls „Durch <Stelle> direkt kommuniziert“ (mit Datum/Uhrzeit); eine
-  Bestätigung durch den LtStb ist nicht nötig. Den Kanal ergänzt weiterhin die Meldestelle.
+  Bestätigung durch den LtStb ist nicht nötig. Den Kanal (z. B. Telefon oder Funk) trägt die Stabsstelle bei diesem Eingang selbst ein; nur ein leer gebliebener Kanal wird von der Meldestelle ergänzt.
 
 ### Meldezettel einscannen
 

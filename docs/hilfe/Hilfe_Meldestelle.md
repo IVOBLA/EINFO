@@ -241,7 +241,8 @@ Meldestelle – mit Stellen außerhalb des Stabes führt, erfasst die Stabsstell
 Erfasst eine Stabsstelle (S1 bis S6) einen Eingang, gilt er wie eine aus dem Postfach versendete E-Mail als
 **„Durch \<Rolle\> direkt kommuniziert“** mit Datum und Uhrzeit des Speicherns. Eine Bestätigung durch den LtStb ist
 nicht nötig; der Vermerk steht unten im Formular, am Ausdruck und beim Darüberfahren über die Protokollnummer.
-Den leeren Kanal ergänzt wie gewohnt die Meldestelle. Erfassen Meldestelle oder Leiter des Stabes einen Eingang, gilt
+Den **Kanal** (z. B. Telefon oder Funk) trägt die Stabsstelle bei diesem Eingang selbst ein. Bleibt er leer, kann ihn die
+Meldestelle bis „Erledigt“ ergänzen. Erfassen Meldestelle oder Leiter des Stabes einen Eingang, gilt
 weiterhin der normale Ablauf.
 
 ## Meldezettel einscannen
@@ -357,10 +358,10 @@ hinterlegt; Maus darauf zeigt den Grund).
 
 Empfänger, Maßnahmen und Rückmeldung bleiben bis zum Abschluss änderbar.
 
-**Kanal ergänzen:** Stabsstellen erfassen den Kanal nicht. Ist er leer, ergänzt ihn die Meldestelle bis „Erledigt“ –
+**Kanal ergänzen:** Stabsstellen erfassen den Kanal bei Ausgängen nicht; bei einem von ihnen erfassten Eingang tragen sie ihn selbst ein. Ist er leer, ergänzt ihn die Meldestelle bis „Erledigt“ –
 auch nach einem Druck oder einer Bestätigung durch den LtStb; in diesem Fall ist nur das Feld **Kanal** änderbar.
 Ein bereits eingetragener Kanal und per E-Mail direkt kommunizierte Meldungen bleiben unverändert; bei einem von einer
-Stabsstelle erfassten Eingang ergänzt die Meldestelle den Kanal.
+Stabsstelle erfassten Eingang ergänzt die Meldestelle nur einen leer gebliebenen Kanal.
 
 ## Erledigt – Abschluss durch die Meldestelle
 

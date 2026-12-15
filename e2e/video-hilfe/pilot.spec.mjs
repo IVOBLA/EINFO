@@ -577,7 +577,7 @@ test("08 – Aufgabenübersicht",async({browser},ti)=>{
     await step("In der Aufgabenübersicht führt jede Stabsstelle ihre eigenen Aufträge. Die Spalten Neu, In Bearbeitung und Erledigt zeigen den Fortschritt. Der Status soll immer der tatsächlichen Arbeit entsprechen.",async()=>{
       await page.goto("/aufgaben"); await page.reload(); await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
     });
-    await step("Plus Neu öffnet einen Auftrag. Tragen Sie einen kurzen Titel, den Typ und eine aussagekräftige Notiz mit Rückmeldezeit ein.",async()=>{
+    await step("Plus Neu öffnet einen Auftrag. Tragen Sie einen kurzen Titel, den Typ und eine aussagekräftige Notiz mit Rückmeldezeit ein. Der Titel erscheint später auf der Aufgabenkarte.",async()=>{
       await click(page.getByRole("button",{name:"+ Neu",exact:true}));
       const form=page.locator("form").filter({has:page.getByRole("button",{name:"Anlegen",exact:true})});
       await fill(form.locator("label",{hasText:"Titel"}).locator("input"),title);
