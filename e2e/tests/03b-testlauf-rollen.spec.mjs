@@ -190,12 +190,15 @@ for (const person of PERSONEN_LISTE) {
         const ansicht = ansichten[i % ansichten.length];
         await obsPage.goto(ansicht, { waitUntil: "domcontentloaded" }).catch(() => {});
         if (ansicht !== "/#/protokoll") continue;
+        // Offene Meldungen VOR dem Neuladen zählen: eine erst während der Wartezeit angelegte Meldung darf die Übersicht nicht „leer" erscheinen lassen.
+        const offenVorher = (await listProtocols(s.api)).filter((x) => !x.DuMeBest).map((x) => x.nr);
         await obsPage.reload({ waitUntil: "domcontentloaded" }).catch(() => {});
         // Seite braucht nach dem Neuladen etwas (viele Browser + Server unter Last): bis zu 8 s auf die erste Zeile warten
         const zeilen = () => obsPage.locator("table tbody tr").filter({ hasNotText: "— keine Einträge —" }).count().catch(() => 0);
         let rows = 0;
         for (let k = 0; k < 27 && rows === 0 && !stop.value; k += 1) { rows = await zeilen(); if (!rows) await sleep(300); }
-        const api = (await listProtocols(s.api)).filter((x) => !x.DuMeBest).length;
+        const offenNachher = new Set((await listProtocols(s.api)).filter((x) => !x.DuMeBest).map((x) => x.nr));
+        const api = offenVorher.filter((nr) => offenNachher.has(nr)).length; // von Anfang bis Ende der Wartezeit offen
         if (rows > 0) armed = true;
         if (armed && rows === 0 && api > 0 && !stop.value) s.problems.push(`Übersicht blieb 8 s leer obwohl ${api} offene Meldungen existieren`);
       }
