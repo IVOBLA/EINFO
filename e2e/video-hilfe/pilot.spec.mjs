@@ -486,6 +486,8 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
     const details = page.getByRole("region",{name:"Kräfte nach Zuordnung"});
     await step("Zum Bereitstellen von Kräften arbeitet S1 in seiner Arbeitsansicht. Links stehen die Feuerwehren mit ihren Einheiten, rechts die Räume. Meldet S4, dass eine Einheit im Bereitstellungsraum eingetroffen ist, verschiebt S1 sie dorthin.",async()=>{
       await page.goto("/#/arbeitsplatz/S1"); await page.reload();
+      await wait(2500);
+      console.log("DIAG-S1 url="+page.url()+" workplaces="+JSON.stringify(await (await api.get("/api/workplaces")).json())+" roles="+JSON.stringify(((await (await api.get("/api/user/roles")).json()).roles||[]).filter(r=>r.id==="S1"))+" me="+JSON.stringify(await (await api.get("/api/user/me")).text()).slice(0,300)+" body="+JSON.stringify((await page.locator("body").innerText()).slice(0,400)));
       await expect(forces).toBeVisible(); await expect(details).toBeVisible();
       await fill(forces.getByRole("searchbox",{name:"Kräfte suchen"}),"TLF Feldkirchen");
     });
