@@ -320,28 +320,45 @@ export async function klappeAufgabenAuf(page) {
 }
 
 /** Status einer Aufgabe mit „Status weiter" bis zum Zielstatus schalten (Neu → In Bearbeitung → Erledigt). */
-export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = () => sleep(150) } = {}) {
+export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = () => sleep(150), taskId = null } = {}) {
   const reihe = ["Neu", "In Bearbeitung", "Erledigt"];
-  const spalte = () => page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id", { timeout: 2_000 }).catch(() => null);
+  // Mit taskId wird die Karte über das Attribut data-task-id gefunden (unabhängig vom Text, auch bei kompakter Kachel).
+  const kartenBasis = taskId ? page.locator(`.sortable-card[data-task-id="${taskId}"]`) : page.locator(".sortable-card", { hasText: text });
+  const karte = () => kartenBasis.first();
+  const bezeichnung = taskId ? `Aufgabe ${taskId}` : `Aufgabenkarte „${text}"`;
+  const spalte = () => page.locator("section.droppable-column", { has: kartenBasis }).first().getAttribute("id", { timeout: 2_000 }).catch(() => null);
   const boardZustand = () => page.locator("section.droppable-column").evaluateAll((els) => els.map((el) => `${el.id}: ${[...el.querySelectorAll(".sortable-card h3")].map((h) => h.textContent.trim().slice(0, 40)).join(" | ")}`)).catch(() => []);
   // Die Karte muss vorhanden sein (Board lädt asynchron). Steht der Text nur in der eingeklappten
   // Beschreibung, werden alle Kacheln aufgeklappt. Fehlt sie danach, ist das ein Fehler und kein stilles Überspringen.
-  const gefunden = await expect(aufgabenKarte(page, text)).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
+  const gefunden = await expect(karte()).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
   if (!gefunden) {
     await klappeAufgabenAuf(page);
-    await expect(aufgabenKarte(page, text), `Aufgabenkarte „${text}" nicht im Board; Board: ${(await boardZustand()).join(" || ")}`).toBeVisible({ timeout: 20_000 });
+    await expect(karte(), `${bezeichnung} nicht im Board; Board: ${(await boardZustand()).join(" || ")}`).toBeVisible({ timeout: 20_000 });
   }
   for (let guard = 0; guard < 3; guard += 1) {
     const aktuell = await spalte();
     if (!aktuell || reihe.indexOf(aktuell) >= reihe.indexOf(bisStatus)) return aktuell;
     await pause();
-    await aufgabenKarte(page, text).getByTitle("Status weiter").click({ timeout: 45_000 });
+    // Die Oberfläche zeigt die neue Spalte sofort (optimistisch). Ein sofortiger zweiter Klick liefe mit veralteter
+    // Revision gegen den Server und würde zurückgesetzt. Daher auf Status-POST und anschließendes Neuladen warten.
+    let postGesehen = false;
+    const neuGeladen = new Promise((resolve) => {
+      const h = (r) => {
+        const m = r.request().method(), u = r.url();
+        if (m === "POST" && /\/api\/aufgaben\/[^/?]+\/status/.test(u)) postGesehen = true;
+        else if (postGesehen && m === "GET" && /\/api\/aufgaben(\?|$)/.test(u)) { page.off("response", h); resolve(true); }
+      };
+      page.on("response", h);
+      setTimeout(() => { page.off("response", h); resolve(false); }, 20_000);
+    });
+    await karte().getByTitle("Status weiter").click({ timeout: 45_000 });
+    await neuGeladen;
     try {
       await expect.poll(spalte, { timeout: 45_000 }).not.toBe(aktuell);
     } catch (e) {
       // Aussagekräftige Diagnose: Spalten und Kartentitel zum Zeitpunkt des Fehlers
       const spalten = await boardZustand();
-      throw new Error(`Aufgabe „${text}" blieb in „${aktuell}" nach „Status weiter" (Versuch ${guard + 1}); Board: ${spalten.join(" || ")}; ${e.message}`);
+      throw new Error(`${bezeichnung} blieb in „${aktuell}" nach „Status weiter" (Versuch ${guard + 1}); Board: ${spalten.join(" || ")}; ${e.message}`);
     }
   }
   return bisStatus;

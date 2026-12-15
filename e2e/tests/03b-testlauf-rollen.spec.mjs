@@ -166,7 +166,7 @@ for (const person of PERSONEN_LISTE) {
           await track(`Auto-Aufgabe zu Meldung ${n} erledigen`, "Auto-Aufgaben", async () => {
             await pause();
             await aufgPage.goto("/aufgaben");
-            await aufgabeWeiterschaltenUI(aufgPage, mark(n), "Erledigt", { pause });
+            await aufgabeWeiterschaltenUI(aufgPage, mark(n), "Erledigt", { pause, taskId: t.id });
             // A click, missing card, or repeated status must not count as success.
             // Read the actual task by stable ID and verify its final stored status.
             await expect.poll(async ()=>(await listAufgaben(s.api,key)).find(x=>x.id===t.id)?.status,
