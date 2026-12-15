@@ -277,7 +277,10 @@ export const aufgabenKarte = (page, text) => page.locator(".sortable-card", { ha
 /** Neue Aufgabe im Aufgabenboard anlegen („+"-Knopf, Dialog, Anlegen). */
 export async function neueAufgabeUI(page, { title, type = "", desc = "" }) {
   await page.goto("/aufgaben");
-  await page.getByTitle("Aufgabe anlegen").click();
+  // Der Knopf bleibt nach dem Laden deaktiviert, bis Rolle und Konfiguration eingetroffen sind (unter Last mehrere Sekunden).
+  const anlegen = page.getByTitle("Aufgabe anlegen");
+  await expect(anlegen).toBeEnabled({ timeout: 45_000 });
+  await anlegen.click();
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Anlegen", exact: true }) });
   // Der Dialog setzt sich zurück, wenn die Konfiguration (/api/aufgaben/config) erst nach dem Tippen eintrifft (behoben im Client,
   // aber ältere Stände auf dem Zielsystem tun es noch) → Eingaben prüfen und notfalls erneut eintragen, sonst blockiert „Pflichtfeld" das Anlegen
