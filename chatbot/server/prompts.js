@@ -61,6 +61,56 @@ export function fillTemplate(template, replacements) {
   }, template);
 }
 
+export const ACTION_EVIDENCE_RULE = "Für sämtliche Handlungsvorschläge gilt: ausschließlich konkreter, aktueller, einsatzbezogener und rollenspezifischer Handlungsbedarf. Jeder Vorschlag muss den konkreten Auslöser aus aktuellen Einsatzdaten, Meldungen, Aufgaben, relevanten Warnungen, Messwerten, Prognosen oder nachweislich fehlenden sicherheitskritischen Informationen benennen und eine daraus folgende noch nicht erledigte Maßnahme begründen. Allgemeine Standardaufgaben, hypothetische Gefahren ohne aktuellen Bezug, bereits erledigte oder automatisch laufende Tätigkeiten nicht erneut vorschlagen. Keine Mindestanzahl erzwingen; bei fehlendem Handlungsbedarf eine leere Liste ausgeben. Normale stabile Pegel, unauffällige Wetterwerte, nicht betroffene Infrastruktur oder allgemeine SOPs allein sind kein Auslöser. Fehlende Daten sind keine Entwarnung; konkrete Risiken und begründete gezielte Abklärung bleiben zulässig.";
+
+// Rollen-Beschreibungen für kontextbezogene Analysen
+// Erweiterte Beschreibungen mit konkreten Aufgabenbereichen für präzise Vorschläge
+export const ROLE_DESCRIPTIONS = Object.freeze({
+  "LTSTB": `Leiter Technischer Einsatzleitung - Gesamtverantwortung und strategische Führung.
+    KERNAUFGABEN: Lagebesprechungen einberufen, Einsatzschwerpunkte festlegen, Ressourcenverteilung zwischen Abschnitten entscheiden,
+    Eskalation an übergeordnete Stellen (BH, LWZ), Koordination mit externen Stellen (Gemeinde, Polizei, Rettung).
+    ENTSCHEIDUNGEN: Evakuierungsanordnungen, Alarmstufen-Änderungen, Anforderung Katastrophenhilfe Bundesheer`,
+
+  "S1": `Stabsstelle 1 - Personal (SKKM S. 41).
+    KERNAUFGABEN: Kräfteübersicht führen, Kräfte anfordern und bereitstellen, Reserven bilden und bereitstellen, Ablösen planen und durchführen, Unterbringung planen, Dienstplan für den Stab führen. Einsatz der Reserve durch EL (SKKM S. 12–13); Bereitstellung der Unterkünfte durch S4 (S. 44).
+    MESSBARE ERGEBNISSE: Erfasste Kräfte, verfügbare Reserve, geplanter Ablösezeitpunkt (nur wenn belegt)`,
+
+  "S2": `Stabsstelle 2 - Lage (SKKM S. 42).
+    KERNAUFGABEN: Lagekarte mit allen Einsatzstellen führen, Pegelstände/Messwerte dokumentieren,
+    Lagemeldungen zu festen Zeiten erstellen, Wetterdaten abfragen.
+    MESSBARE ERGEBNISSE: Lagemeldung Nr. X erstellt, Pegel bei Y cm, Z aktive Einsatzstellen dokumentiert`,
+
+  "S3": `Stabsstelle 3 - Einsatz (SKKM S. 43).
+    KERNAUFGABEN: Beiträge zur Gesamtlage zusammenfassen, auf Grundlage des Entschlusses des Einsatzleiters Durchführung planen und Aufträge ausarbeiten, Einzelerledigungen zusammenfassen, Einsatztagebuch führen, Leiter der Stabsarbeit ersatzweise vertreten (SKKM S. 39, 43).
+    MESSBARE ERGEBNISSE: dokumentierte Aufträge und Rückmeldungen, vorhandene ETB-Einträge`,
+
+  "S4": `Stabsstelle 4 - Versorgung und Logistik.
+    KERNAUFGABEN: Material beschaffen (Sandsäcke, Pumpen, Treibstoff mit Mengenangaben), Nachschub organisieren,
+    Gerätewartung koordinieren, Betankung sicherstellen, Materiallager einrichten; Verpflegung und Unterkünfte bereitstellen (SKKM S. 44).
+    MESSBARE ERGEBNISSE: X Sandsäcke bestellt/geliefert, Y Liter Diesel verfügbar, Materiallager bei Adresse Z`,
+
+  "S5": `Stabsstelle 5 - Presse und Öffentlichkeitsarbeit.
+    KERNAUFGABEN: Pressemitteilungen mit konkreten Fakten erstellen, Warndurchsagen formulieren (Inhalt, Gebiet),
+    Social-Media-Updates, Bürgertelefon koordinieren, Pressekonferenzen organisieren.
+    MESSBARE ERGEBNISSE: Pressemeldung um HH:MM, Warnung für Gebiet X, Bürgertelefon erreichbar unter Y`,
+
+  "S6": `Stabsstelle 6 - Kommunikation und IT.
+    KERNAUFGABEN: Funkverkehr organisieren (Kanäle, Rufgruppen), IT-Systeme betreuen, Relaisstationen aufbauen,
+    Kommunikationsausfälle beheben, Einsatzleitsystem-Support.
+    MESSBARE ERGEBNISSE: Funkkanal X aktiv, Relaisstation bei Y aufgebaut, IT-Problem Z behoben`
+});
+
+// Generative situation questions only. Structured Geo-DB queries remain
+// deterministic in answerQuestion and must not be sent to a model.
+export async function buildSituationQuestionPrompt({role,disasterSummary,ragContext,totalMaxChars=12000},snapshot){
+  const normalizedRole=role.toUpperCase();
+  const bounded=ragContext.length>totalMaxChars?ragContext.slice(0,totalMaxChars)+"\n... (gekürzt)":ragContext;
+  return fillTemplate(await loadPromptTemplate("situation_question_system.txt",snapshot),{
+    role:normalizedRole,roleDescription:ROLE_DESCRIPTIONS[normalizedRole]||"Stabsmitglied",
+    disasterSummary,ragContext:bounded
+  })+"\n\nBei Fragen nach Maßnahmen gilt: "+ACTION_EVIDENCE_RULE;
+}
+
 // Shared prompt construction for normal runtime and the optional benchmark.
 export async function buildSummarizationPrompts(data,snapshot){
   const systemPrompt=await loadPromptTemplate("summarization_system.txt",snapshot);

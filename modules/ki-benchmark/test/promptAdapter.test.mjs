@@ -49,7 +49,7 @@ test("chat reuses real history message composition and refuses unavailable produ
   assert.deepEqual(result.messages.map(m=>m.role),["system","user","assistant","user"]);
   assert.equal(result.messages[1].content,"Vorher");
   assert.equal(f.events[1].args[0],"Lage?");
-  for(const task of ["rag","analysis","situation-question"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
+  for(const task of ["rag","analysis"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
   await assert.rejects(f.prepare({fixture:{task:"summarization"},model,lease}),/Zusammenfassungspfad/);
   const missing=setup({context:{}});await assert.rejects(missing.prepare({fixture:{task:"operations"},model,lease}),/Operationskontext/);
 });
@@ -88,4 +88,41 @@ test("summarization reuses current production formatting, templates and override
   await assert.rejects(prepare(args),/Zusammenfassungskontext/);
   ctx.summaryInput=summaryInput;overrides.maxTokens=0;
   await assert.rejects(prepare(args),/Zusammenfassungsparameter/);
+});
+
+test("generative situation questions share the real role descriptions, evidence rule, context cap and history",async()=>{
+  const [promptBuilders,{readFile}]=await Promise.all([
+    import("../../../chatbot/server/prompts.js"),import("node:fs/promises")]);
+  const templates=JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+  const ctx={route:"generative",role:"s2",question:"Ist Entwarnung möglich?",disasterSummary:"Wetterdaten fehlen",
+    ragContext:"Bestätigte Quelle: Pegel unbekannt. NICHT ÜBERNOMMEN",history:[{question:"Was ist bekannt?",answer:"Unbestätigt"}]};
+  const task={numCtx:4096,maxTokens:100,temperature:.1,rag:{totalMaxChars:34}};
+  const prepare=createProductionPromptPreparer({promptBuilders,loadTemplates:async()=>templates,
+    loadTaskConfig:async()=>task,resolveContext:async()=>ctx,seed:77,numBatch:256});
+  const args={fixture:{task:"situation-question"},model,lease};
+  const first=await prepare(args);
+  const expected=promptBuilders.fillTemplate(
+    promptBuilders.resolvePromptTemplate(templates,"situation_question_system.txt",false),{
+      role:"S2",roleDescription:promptBuilders.ROLE_DESCRIPTIONS.S2,disasterSummary:ctx.disasterSummary,
+      ragContext:ctx.ragContext.slice(0,34)+"\n... (gekürzt)"
+    })+"\n\nBei Fragen nach Maßnahmen gilt: "+promptBuilders.ACTION_EVIDENCE_RULE;
+  assert.ok(first.messages[0].content.startsWith(expected));
+  assert.match(first.messages[0].content,/Fehlende Daten sind keine Entwarnung/);
+  assert.match(first.messages[0].content,/Stabsstelle 2 - Lage/);
+  assert.doesNotMatch(first.messages[0].content,/NICHT ÜBERNOMMEN/);
+  assert.match(first.messages[0].content,/Frühere Antworten sind keine verifizierten Quellen/);
+  assert.deepEqual(first.messages.slice(1),[{role:"user",content:"Was ist bekannt?"},{role:"assistant",content:"Unbestätigt"},{role:"user",content:ctx.question}]);
+  assert.equal(first.format,undefined);
+  assert.equal(first.options.seed,77);
+  assert.deepEqual(await prepare(args),first);
+  ctx.route="geo_count";
+  await assert.rejects(prepare(args),/Situationsfragekontext/);
+  ctx.route=undefined;
+  await assert.rejects(prepare(args),/Situationsfragekontext/);
+  ctx.route="generative";ctx.role="S9";
+  await assert.rejects(prepare(args),/Situationsfragekontext/);
+  ctx.role="S2";ctx.ragContext=undefined;
+  await assert.rejects(prepare(args),/Situationsfragekontext/);
+  ctx.ragContext="";task.rag.totalMaxChars=-1;
+  await assert.rejects(prepare(args),/RAG-Kontextlimit/);
 });

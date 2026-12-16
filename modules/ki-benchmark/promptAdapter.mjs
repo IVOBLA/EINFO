@@ -24,7 +24,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
   }
   return async function prepareCase({fixture,model,lease,signal}){
     signal?.throwIfAborted();await lease.assertExclusive();
-    if(!["start","operations","chat","summarization"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
+    if(!["start","operations","chat","summarization","situation-question"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
     const context=await resolveContext({fixture,model,lease,signal});
     if(!context||typeof context!=="object")throw Error("Produktiver Fallkontext fehlt");
     const task=await loadTaskConfig(fixture.task);
@@ -68,6 +68,24 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       const data=await buildSummaryData(input,context.asOfMs);
       const prompts=await promptBuilders.buildSummarizationPrompts(data,snap);
       messages=buildChatMessages(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),undefined,task.numCtx);
+    }else if(fixture.task==="situation-question"){
+      if(typeof promptBuilders.buildSituationQuestionPrompt!=="function")
+        throw Error("Produktiver Situationsfrage-Promptpfad nicht angebunden");
+      // Only a context provider that has explicitly resolved the generative
+      // branch may use this adapter. Direct Geo-DB responses need a separate
+      // execution path and must not be reduced to model guesses.
+      if(context.route!=="generative"||typeof context.role!=="string"||
+        !Object.hasOwn(promptBuilders.ROLE_DESCRIPTIONS??{},context.role.toUpperCase())||
+        !["disasterSummary","ragContext"].every(key=>typeof context[key]==="string"))
+        throw Error("Autorisierter generativer Situationsfragekontext fehlt");
+      const question=required(context.question,"Situationsfrage");
+      const totalMaxChars=task.rag?.totalMaxChars??12000;
+      if(!Number.isSafeInteger(totalMaxChars)||totalMaxChars<0)
+        throw Error("Ungültiges produktives RAG-Kontextlimit");
+      const system=await promptBuilders.buildSituationQuestionPrompt({
+        role:context.role,disasterSummary:context.disasterSummary,ragContext:context.ragContext,totalMaxChars
+      },snap);
+      messages=buildChatMessages(required(system,"Systemprompt"),question,context.history,task.numCtx);
     }else{
       const question=required(context.question,"Chatfrage");
       if(!["knowledgeContext","disasterContext","learnedResponses"].every(key=>typeof context[key]==="string"))throw Error("Produktiver Chatkontext fehlt");

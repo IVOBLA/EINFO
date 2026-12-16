@@ -18,7 +18,7 @@ import { logDebug, logError, logInfo } from "./logger.js";
 import { getFilteredDisasterContextSummary, getCachedLLMSummary } from "./disaster_context.js";
 import { callLLMForChat } from "./llm_client.js";
 
-import { loadPromptTemplate, fillTemplate } from "./prompts.js";
+import { loadPromptTemplate, fillTemplate, ROLE_DESCRIPTIONS, ACTION_EVIDENCE_RULE, buildSituationQuestionPrompt } from "./prompts.js";
 import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
 import { filterSuggestionsForRole, initSuggestionFilter, getExcludeContextForPrompt, feedbackLearningContext } from "./suggestion_filter.js";
@@ -40,7 +40,6 @@ const __dirname = path.dirname(__filename);
 // Pfade für Analyse-Storage
 const ANALYSIS_DIR = path.resolve(__dirname, "../../server/data/situation_analysis");
 
-const ACTION_EVIDENCE_RULE = "Für sämtliche Handlungsvorschläge gilt: ausschließlich konkreter, aktueller, einsatzbezogener und rollenspezifischer Handlungsbedarf. Jeder Vorschlag muss den konkreten Auslöser aus aktuellen Einsatzdaten, Meldungen, Aufgaben, relevanten Warnungen, Messwerten, Prognosen oder nachweislich fehlenden sicherheitskritischen Informationen benennen und eine daraus folgende noch nicht erledigte Maßnahme begründen. Allgemeine Standardaufgaben, hypothetische Gefahren ohne aktuellen Bezug, bereits erledigte oder automatisch laufende Tätigkeiten nicht erneut vorschlagen. Keine Mindestanzahl erzwingen; bei fehlendem Handlungsbedarf eine leere Liste ausgeben. Normale stabile Pegel, unauffällige Wetterwerte, nicht betroffene Infrastruktur oder allgemeine SOPs allein sind kein Auslöser. Fehlende Daten sind keine Entwarnung; konkrete Risiken und begründete gezielte Abklärung bleiben zulässig.";
 const AI_ANALYSIS_DEFAULT_INTERVAL_MINUTES = 5;
 const AI_ANALYSIS_MIN_INTERVAL_MINUTES = 1;
 
@@ -54,43 +53,6 @@ async function readScenarioBbox() {
   return Array.isArray(scenario?.bbox) && scenario.bbox.length === 4 && scenario.bbox.every(Number.isFinite) ? scenario.bbox : null;
 
 }
-
-// Rollen-Beschreibungen für kontextbezogene Analysen
-// Erweiterte Beschreibungen mit konkreten Aufgabenbereichen für präzise Vorschläge
-const ROLE_DESCRIPTIONS = {
-  "LTSTB": `Leiter Technischer Einsatzleitung - Gesamtverantwortung und strategische Führung.
-    KERNAUFGABEN: Lagebesprechungen einberufen, Einsatzschwerpunkte festlegen, Ressourcenverteilung zwischen Abschnitten entscheiden,
-    Eskalation an übergeordnete Stellen (BH, LWZ), Koordination mit externen Stellen (Gemeinde, Polizei, Rettung).
-    ENTSCHEIDUNGEN: Evakuierungsanordnungen, Alarmstufen-Änderungen, Anforderung Katastrophenhilfe Bundesheer`,
-
-  "S1": `Stabsstelle 1 - Personal (SKKM S. 41).
-    KERNAUFGABEN: Kräfteübersicht führen, Kräfte anfordern und bereitstellen, Reserven bilden und bereitstellen, Ablösen planen und durchführen, Unterbringung planen, Dienstplan für den Stab führen. Einsatz der Reserve durch EL (SKKM S. 12–13); Bereitstellung der Unterkünfte durch S4 (S. 44).
-    MESSBARE ERGEBNISSE: Erfasste Kräfte, verfügbare Reserve, geplanter Ablösezeitpunkt (nur wenn belegt)`,
-
-  "S2": `Stabsstelle 2 - Lage (SKKM S. 42).
-    KERNAUFGABEN: Lagekarte mit allen Einsatzstellen führen, Pegelstände/Messwerte dokumentieren,
-    Lagemeldungen zu festen Zeiten erstellen, Wetterdaten abfragen.
-    MESSBARE ERGEBNISSE: Lagemeldung Nr. X erstellt, Pegel bei Y cm, Z aktive Einsatzstellen dokumentiert`,
-
-  "S3": `Stabsstelle 3 - Einsatz (SKKM S. 43).
-    KERNAUFGABEN: Beiträge zur Gesamtlage zusammenfassen, auf Grundlage des Entschlusses des Einsatzleiters Durchführung planen und Aufträge ausarbeiten, Einzelerledigungen zusammenfassen, Einsatztagebuch führen, Leiter der Stabsarbeit ersatzweise vertreten (SKKM S. 39, 43).
-    MESSBARE ERGEBNISSE: dokumentierte Aufträge und Rückmeldungen, vorhandene ETB-Einträge`,
-
-  "S4": `Stabsstelle 4 - Versorgung und Logistik.
-    KERNAUFGABEN: Material beschaffen (Sandsäcke, Pumpen, Treibstoff mit Mengenangaben), Nachschub organisieren,
-    Gerätewartung koordinieren, Betankung sicherstellen, Materiallager einrichten; Verpflegung und Unterkünfte bereitstellen (SKKM S. 44).
-    MESSBARE ERGEBNISSE: X Sandsäcke bestellt/geliefert, Y Liter Diesel verfügbar, Materiallager bei Adresse Z`,
-
-  "S5": `Stabsstelle 5 - Presse und Öffentlichkeitsarbeit.
-    KERNAUFGABEN: Pressemitteilungen mit konkreten Fakten erstellen, Warndurchsagen formulieren (Inhalt, Gebiet),
-    Social-Media-Updates, Bürgertelefon koordinieren, Pressekonferenzen organisieren.
-    MESSBARE ERGEBNISSE: Pressemeldung um HH:MM, Warnung für Gebiet X, Bürgertelefon erreichbar unter Y`,
-
-  "S6": `Stabsstelle 6 - Kommunikation und IT.
-    KERNAUFGABEN: Funkverkehr organisieren (Kanäle, Rufgruppen), IT-Systeme betreuen, Relaisstationen aufbauen,
-    Kommunikationsausfälle beheben, Einsatzleitsystem-Support.
-    MESSBARE ERGEBNISSE: Funkkanal X aktiv, Relaisstation bei Y aufgebaut, IT-Problem Z behoben`
-};
 
 // In-Memory Cache
 let regionalCacheKey = null;
@@ -1040,19 +1002,11 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   const curated=await formatCuratedMemory(options?.curatedMemory,retrievalQuery);
   if(curated)ragContextSection=curated+"\n\n"+ragContextSection;
 
-  // Truncate combined context to totalMaxChars safety cap
-  const totalMaxChars = rag.totalMaxChars ?? 12000;
-  if (ragContextSection.length > totalMaxChars) {
-    ragContextSection = ragContextSection.slice(0, totalMaxChars) + "\n... (gekürzt)";
-  }
-
-  // System-Prompt aus Template generieren
-  const systemPrompt = fillTemplate(await loadPromptTemplate("situation_question_system.txt"), {
-    role: normalizedRole,
-    roleDescription: ROLE_DESCRIPTIONS[normalizedRole] || "Stabsmitglied",
-    disasterSummary,
-    ragContext: ragContextSection
-  }) + "\n\nBei Fragen nach Maßnahmen gilt: " + ACTION_EVIDENCE_RULE;
+  // The generative branch shares its prompt and context cap with the benchmark.
+  const systemPrompt = await buildSituationQuestionPrompt({
+    role: normalizedRole, disasterSummary, ragContext: ragContextSection,
+    totalMaxChars: rag.totalMaxChars ?? 12000
+  });
 
   try {
     let answer;
