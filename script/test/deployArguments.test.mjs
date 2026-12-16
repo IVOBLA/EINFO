@@ -17,6 +17,10 @@ function fixture(t) {
   fs.copyFileSync(deploy, path.join(script, 'deploy.sh'));
   fs.copyFileSync(runtime, path.join(script, 'deployRuntimeData.sh'));
   fs.writeFileSync(path.join(script, 'fullinstall.sh'), '#!/bin/bash\nprintf "%s\\n" "$@"\n');
+  const moduleDir=path.join(root,'modules','ki-benchmark');
+  fs.mkdirSync(moduleDir,{recursive:true});
+  fs.writeFileSync(path.join(moduleDir,'install.sh'),'#!/bin/bash\nprintf "benchmark:%s\\n" "$@"\n');
+
   const config = path.join(root, 'deploy.conf');
   fs.writeFileSync(config, 'GIT_BRANCH=from-config\nSERVICE_NAME=custom-service\nPORT=4050\n');
   const env = { ...process.env, HOME: root, CONFIG_FILE: config, GIT_BRANCH: 'from-env' };
@@ -63,7 +67,7 @@ test('historic help lists all preserved update arguments and the new entry point
     const result = run(alias);
     assert.equal(result.status, 0, result.stderr);
     for (const param of ['-h, --help','-r, --repo','-b, --branch','-s, --skip-git','-n, --skip-build',
-      '-c, --chatbot','--hydro','--skip-hydro','-x, --setup-nginx','-d, --dry-run','--fullsetup']) {
+      '-c, --chatbot','--hydro','--skip-hydro','-x, --setup-nginx','-d, --dry-run','--fullsetup','--mit-benchmark','--ohne-benchmark']) {
       assert.ok(result.stdout.includes(param), param);
     }
   }
@@ -273,4 +277,45 @@ ${branch}`],{encoding:'utf8',env:{...process.env,ONLY_HYDRO:'true',APP_DIR:root,
   assert.equal(successful.status,0,successful.stderr);
   assert.equal(successful.stdout.trim(),'set|AT-6|Steiermark|bbox-fixture');
   const failed=run('FEHLER');assert.notEqual(failed.status,0);assert.equal(failed.stdout,'');
+});
+
+test('benchmark deploy flags use only the offline module lifecycle, with non-mutating dry run', {skip:!canRun}, t=>{
+  const run=fixture(t);
+  for(const [flag,action] of [['--mit-benchmark','install'],['--ohne-benchmark','remove']]){
+    const real=run(flag);
+    assert.equal(real.status,0,real.stderr);assert.equal(real.stdout.trim(),'benchmark:'+action);
+    for(const args of [[flag,'--dry-run'],['-d',flag]]){
+      const dry=run(...args);
+      assert.equal(dry.status,0,dry.stderr);assert.match(dry.stdout,new RegExp('DRY-RUN: KI-Benchmark '+action));
+      assert.doesNotMatch(dry.stdout,/benchmark:/);
+    }
+    const full=run('--fullsetup','--ohne-ki',flag);
+    assert.equal(full.status,0,full.stderr);assert.deepEqual(full.stdout.trim().split('\n'),['--ohne-ki',flag]);
+  }
+  for(const args of [['--mit-benchmark','--ohne-benchmark'],['--mit-benchmark','--skip-git'],['--skip-git','--ohne-benchmark']]){
+    const result=run(...args);assert.notEqual(result.status,0);assert.doesNotMatch(result.stdout,/benchmark:/);
+  }
+});
+
+test('fullsetup accepts explicit module choices but refuses conflicting, recovery and only-mode combinations', {skip:!canRun}, ()=>{
+  const installer=path.join(path.dirname(deploy),'fullinstall.sh');
+  const help=spawnSync('bash',[installer,'--help'],{encoding:'utf8'});
+  assert.equal(help.status,0,help.stderr);assert.match(help.stdout,/--mit-benchmark/);assert.match(help.stdout,/--ohne-benchmark/);
+  for(const args of [['--mit-benchmark','--ohne-benchmark'],['--mit-benchmark','--nur-hydro'],['--ohne-benchmark','--recovery-package','fixture.tar']]){
+    const result=spawnSync('bash',[installer,...args],{encoding:'utf8'});
+    assert.notEqual(result.status,0);assert.match(result.stderr,/Benchmark/);
+  }
+  const source=fs.readFileSync(installer,'utf8');
+  const serviceStep=source.match(/  systemctl daemon-reload\n  if \[\[ -n "\$BENCHMARK_ACTION" \]\]; then[\s\S]*?  verify_core_services/)?.[0];
+  assert.ok(serviceStep);
+  for(const [action,success,expected] of [
+    ['',true,['daemon-reload','enable --now kanban-server','enable --now kanban-wms','verify']],
+    ['install',true,['daemon-reload','benchmark install','enable --now kanban-server','enable --now kanban-wms','verify']],
+    ['remove',true,['daemon-reload','benchmark remove','enable --now kanban-server','enable --now kanban-wms','verify']],
+    ['remove',false,['daemon-reload','benchmark remove']]]){
+    const program='set -euo pipefail\nsystemctl(){ printf "%s\\n" "$*"; }\nbash(){ printf "benchmark %s\\n" "$2"; [[ "$SUCCESS" == true ]]; }\nverify_core_services(){ echo verify; }\ndie(){ exit 19; }\n'+serviceStep;
+    const result=spawnSync('bash',['-c',program],{encoding:'utf8',env:{...process.env,BENCHMARK_ACTION:action,RECOVERY_PACKAGE:'',APP_DIR:'/fixture',SUCCESS:String(success)}});
+    assert.equal(result.status===0,success,result.stderr);
+    assert.deepEqual(result.stdout.trim().split('\n'),expected);
+  }
 });

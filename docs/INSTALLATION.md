@@ -1163,11 +1163,25 @@ Das reguläre Deployment ergänzt fehlende Bezirksgrenzen einer vorhandenen OSM-
 
 ## Optionales KI-Modellbenchmark – Entwicklungsstand (noch nicht freigegeben)
 
-Das Zusatzmodul ist standardmäßig nicht aktiv und gehört **nicht** zum regulären Fullsetup. Ein ESAS ohne das Modul bleibt unverändert lauffähig. Im Prüfstand kann das optionale Administrations-API mit der Umgebungsvariable `EINFO_KI_BENCHMARK=1` des ESAS-Hauptservers eingebunden werden; ohne den Wert `1` wird die Route nicht eingebunden. Die Admin-Navigation zeigt den Abschnitt nur, wenn der Status vom Server eine vorhandene Installation bestätigt.
+Das Zusatzmodul ist standardmäßig nicht aktiv und wird beim regulären Fullsetup ohne ausdrückliche Moduloption nicht installiert; bei Bestandsinstallationen bleibt der Modulstatus ohne Option unverändert. Ein ESAS ohne das Modul bleibt unverändert lauffähig. Im Prüfstand kann das optionale Administrations-API mit der Umgebungsvariable `EINFO_KI_BENCHMARK=1` des ESAS-Hauptservers eingebunden werden; ohne den Wert `1` wird die Route nicht eingebunden. Die Admin-Navigation zeigt den Abschnitt nur, wenn der Status vom Server eine vorhandene Installation bestätigt.
 
-Diese Variable **installiert keine Datenbankobjekte**. Zusätzlich ist der privilegierte SQL-Lifecycle aus `modules/ki-benchmark/lifecycle.mjs` für die vorhandenen Core- und Config-Datenbanken erforderlich. Er darf nur unter der Deployment-Sperre mit nachgewiesenem Stillstand aufgerufen werden. Der reguläre Installer bleibt unverändert. Der separate Prüfstands-Installer stellt den SQL-Lifecycle und den optionalen systemd-Dropin bereit. Die Installation legt ausschließlich modul-eigene Tabellen an, gewährt den vorhandenen Runtime-Rollen begrenzte Rechte und belässt den Aktivierungswert auf `false`. Wiederholte Installation repariert fehlende Runtime-Grants. Die Deinstallation verweigert sich bei aktiver Wartung oder laufendem bzw. Recovery-markiertem Benchmark und entfernt nur die Modul-Tabellen. Geo, bestehende Datenbankversionen und die produktive KI-Konfiguration bleiben unverändert.
+Diese Variable **installiert keine Datenbankobjekte**. Zusätzlich ist der privilegierte SQL-Lifecycle aus `modules/ki-benchmark/lifecycle.mjs` für die vorhandenen Core- und Config-Datenbanken erforderlich. Er darf nur unter der Deployment-Sperre mit nachgewiesenem Stillstand aufgerufen werden. Der separate Prüfstands-Installer stellt den SQL-Lifecycle und den optionalen systemd-Dropin bereit; sowohl der separate Deploy-Aufruf als auch die ausdrückliche Fullsetup-Option verwenden ihn. Die Installation legt ausschließlich modul-eigene Tabellen an, gewährt den vorhandenen Runtime-Rollen begrenzte Rechte und belässt den Aktivierungswert auf `false`. Wiederholte Installation repariert fehlende Runtime-Grants. Die Deinstallation verweigert sich bei aktiver Wartung oder laufendem bzw. Recovery-markiertem Benchmark und entfernt nur die Modul-Tabellen. Geo, bestehende Datenbankversionen und die produktive KI-Konfiguration bleiben unverändert.
 
 Der aktuelle Prüfstand bietet ausschließlich den Katalog, eigene Testfälle und Revisionen, Scan-Freigaben, Laufübersichten und Ergebnisexporte. Administratorrechte sind obligatorisch, für Änderungen muss der Master-Key entsperrt sein. Die normale ESAS-Wartungssperre gilt auch für das Modul. Es gibt noch **keine freigegebene Benchmark-Ausführung oder vollständige Dienstintegration**; daher nicht auf dem produktiven Stabsserver aktivieren. Benötigte reale OCR-Testbilder sind unabhängig fachlich und datenschutzrechtlich zu prüfen.
+
+### Separate Deploy-Optionen und Fullsetup im Prüfstand
+
+Für die nachträgliche Installation oder Entfernung ohne ESAS-Neuinstallation dienen ausschließlich bei inaktivem Stab und gestoppten ESAS-Diensten die eigenständigen Aufrufe:
+
+```bash
+sudo bash script/deploy.sh --mit-benchmark
+# Achtung: löscht Modul-Tabellen samt eigenen Fällen und Messergebnissen:
+sudo bash script/deploy.sh --ohne-benchmark
+# Vorab nur geplante Aktion anzeigen:
+bash script/deploy.sh --mit-benchmark --dry-run
+```
+
+Diese Aufrufe sind absichtlich keine Git-Updates und nicht mit anderen Update-Optionen kombinierbar (ausgenommen `--dry-run`). Sie erwerben ihre eigenen Deployment-/DB-Sperren und starten oder stoppen keine Dienste. Für eine vollständige Neuinstallation auf einem isolierten Prüfstand kann `script/deploy.sh --fullsetup --mit-benchmark` (bzw. `--ohne-benchmark`, jeweils mit den sonst erforderlichen Fullsetup-Optionen) verwendet werden: Die ausdrückliche Modulaktion wird vor dem normalen Dienststart durchgeführt. Aktive bzw. unklare Dienste, aktive Stabszustände bei vorhandener Installation, widersprüchliche Moduloptionen und Kombinationen mit Nachrüst-/Recovery-Modi werden abgelehnt. Keine dieser Optionen gibt die Benchmark-Ausführung frei. Eine Entfernung löscht sämtliche modul-eigenen Daten; zuvor benötigte Ergebnisse exportieren. Keine Änderung der drei bestehenden Datenbanken außer den modul-eigenen Tabellen und Rechten.
 
 ### Separater Prüfstands-Installer
 
