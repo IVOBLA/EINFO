@@ -385,11 +385,15 @@ export async function erledigeProtokollUI(page, nr, { versuche = 10 } = {}) {
     const frei = await expect(knopf).toBeEnabled({ timeout: 8_000 }).then(() => true, () => false);
     if (frei) {
       await knopf.click({ timeout: 15_000 }).catch(() => {});
-      // Der Bestätigungsdialog (Meldung vom Leiter des Stabes manuell abgezeichnet) erscheint erst nach
-      // Speichern und Finalisieren. isVisible() wartet nicht, daher explizit auf den Dialog warten.
+      // Der Bestätigungsdialog (Meldung vom Leiter des Stabes manuell abgezeichnet) erscheint erst nach Speichern und
+      // Finalisieren. isVisible() wartet nicht. Daher bis zu 10 s abwechselnd prüfen, ob der Dialog da ist oder die Meldung
+      // schon ohne Dialog abgeschlossen wurde (dann nicht unnötig weiter warten).
       const ok = page.getByRole("button", { name: "Ok", exact: true });
-      const dialogSichtbar = await ok.waitFor({ state: "visible", timeout: 10_000 }).then(() => true, () => false);
-      if (dialogSichtbar) await ok.click().catch(() => {});
+      for (let t = 0; t < 40; t += 1) {
+        if (await ok.isVisible().catch(() => false)) { await ok.click().catch(() => {}); break; }
+        if (t % 4 === 3 && (await erledigt().catch(() => false))) break;
+        await sleep(250);
+      }
       const fertig = await expect.poll(erledigt, { timeout: 20_000 }).toBe(true).then(() => true, () => false);
       if (fertig) {
         // Nach dem Abschließen druckt die Maske und wechselt DANACH selbst zur Übersicht → abwarten, sonst reißt sie die nächste Maske weg
