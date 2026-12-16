@@ -15,7 +15,8 @@ import re
 import subprocess
 import tempfile
 import wave
-from person_scenes import SCENES, ROUTES, INTRO, DURATION as ANIMATION_DURATION, render as animation, render_route, render_intro
+from person_scenes import SCENES, ROUTES, INTRO, ROLE_LABEL, RENDER_SECONDS, DURATION as ANIMATION_DURATION, render as animation, render_route, render_intro, intro_roles_label
+from speech import sentences, spoken_text, spoken_syllables, TARGET_SPS
 
 FPS=15
 RATE=24000
@@ -29,15 +30,23 @@ def duration(path):
 def probe(path):
     return json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(path)]))['streams']
 
-# One constant rate for all scenes and sentences. Extend the picture if needed,
-# never accelerate or slow individual subtitle chunks.
+# Einheitliche Sprechrate: Piper spricht kurze Sätze und Abkürzungen trotz fester
+# length-scale merklich langsamer (Messung 11.12.2026: ±20–30 % je Satz). Jeder Satz
+# wird daher nach der Synthese gemessen und bei Abweichung über RATE_TOLERANCE mit
+# angepasster length-scale neu synthetisiert (Piper-eigene Dauersteuerung, kein atempo).
 LENGTH_SCALE = 1.40
+LENGTH_SCALE_RANGE = (1.0, 2.0)
+RATE_TOLERANCE = 0.05
+MIN_SYLLABLES_FOR_RATE = 6
 SENTENCE_PAUSE = 0.35
-
-def sentences(text):
-    protected = re.sub(r'\b(?:z\.\s*B\.|d\.\s*h\.|u\.\s*a\.|bzw\.|Nr\.|ca\.|usw\.)', lambda m: m[0].replace('.', '\uE000'), text, flags=re.I)
-    protected = re.sub(r'(?<=\d)\.(?=\d)', '\uE000', protected)
-    return [s.replace('\uE000', '.').strip() for s in re.split(r'(?<=[.!?])\s+', protected.strip()) if s.strip()]
+# Stummer Nachlauf nach dem letzten Wort einer Szene.
+TAIL = 0.65
+# Bildstreckung höchstens ±10 % (Auftrag 2.2).
+MAX_STRETCH = 0.10
+# Natürliche Bewegungsdauer der Personenanimationen (Sekunden auf der Animationsuhr).
+# Animationen ohne Eintrag sind Daueranimationen (Arbeiten am Computer) und laufen in Originalgeschwindigkeit.
+MOTION_SECONDS = {'to_leader': 16.2, 'back_to_desk': 16.2, 'deliver_ms': 16.2, 'distribute': 15.2}
+MIN_SECONDS = {'intro': 6.0, 'digital': 8.5, 'mail': 8.5, 'phone': 8.5}
 
 def chunks(text):
     result=[]
@@ -51,8 +60,20 @@ def chunks(text):
 
 LEAD_SILENCE=0.45
 
+def synthesize(sentence,model,raw,normalized,scale):
+    run('piper','--model',str(model),'--length-scale',str(scale),'--output-file',str(raw),input=(spoken_text(sentence)+'\n').encode())
+    run('ffmpeg','-v','error','-y','-i',str(raw),'-af','silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB:start_silence=0.08,areverse,silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB:start_silence=0.12,areverse','-ar',str(RATE),'-ac','1',str(normalized))
+    with wave.open(str(normalized),'rb') as clip:
+        return clip.getnframes()/RATE
+
+def calibrated_scale(scale,seconds,syllables):
+    """length-scale, mit der der Satz die Zielrate TARGET_SPS erreicht (Dauer ~ length-scale)."""
+    rate=syllables/max(seconds,1e-3)
+    lo,hi=LENGTH_SCALE_RANGE
+    return round(min(hi,max(lo,scale*rate/TARGET_SPS)),3)
+
 def voice(text,model,folder):
-    captions=[]; dest=folder/'spoken.wav';count=0
+    captions=[]; dest=folder/'spoken.wav';count=0;rates=[]
     phrases=sentences(text)
     with wave.open(str(dest),'wb') as audio:
         audio.setparams((1,2,RATE,0,'NONE','not compressed'))
@@ -60,10 +81,15 @@ def voice(text,model,folder):
         lead=round(LEAD_SILENCE*RATE);audio.writeframes(b'\0\0'*lead);count+=lead
         for i,sentence in enumerate(phrases):
             raw=folder/f'raw-{i}.wav'; normalized=folder/f'normalized-{i}.wav'
-            spoken=re.sub(r'\bSKKM\b','S K K M',sentence)
-            spoken=re.sub(r'\bLtStb\b','Leiter des Stabes',spoken,flags=re.I)
-            run('piper','--model',str(model),'--length-scale',str(LENGTH_SCALE),'--output-file',str(raw),input=(spoken+'\n').encode())
-            run('ffmpeg','-v','error','-y','-i',str(raw),'-af','silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB:start_silence=0.08,areverse,silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB:start_silence=0.12,areverse','-ar',str(RATE),'-ac','1',str(normalized))
+            syl=spoken_syllables(sentence);scale=LENGTH_SCALE
+            seconds=synthesize(sentence,model,raw,normalized,scale)
+            # Höchstens zwei Korrekturen; sehr kurze Sätze sind zu ungenau messbar.
+            for _ in range(2):
+                if syl<MIN_SYLLABLES_FOR_RATE or abs(syl/seconds/TARGET_SPS-1)<=RATE_TOLERANCE:break
+                new=calibrated_scale(scale,seconds,syl)
+                if new==scale:break
+                scale=new;seconds=synthesize(sentence,model,raw,normalized,scale)
+            rates.append({'satz':sentence,'silben':syl,'sekunden':round(seconds,3),'lengthScale':scale,'silbenProSekunde':round(syl/max(seconds,1e-3),2)})
             with wave.open(str(normalized),'rb') as clip:
                 start=count/RATE;n=clip.getnframes();audio.writeframes(clip.readframes(n));count+=n
             # Caption subdivision is display-only, after sentence synthesis.
@@ -77,6 +103,7 @@ def voice(text,model,folder):
                 pause=round(SENTENCE_PAUSE*RATE)
                 audio.writeframes(b'\0\0'*pause);count+=pause
         if not captions:raise ValueError('Kein Sprechertext')
+    voice.rates=rates
     return dest,captions,count/RATE
 
 def stamp(sec):
@@ -209,46 +236,53 @@ def shorten_repetition(stem,text):
     text=text.replace(' Sie müssen diese nicht selbst eingeben. Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text muss dort mit der neuen Nummer erscheinen.','')
     return text
 
-def animation_length(length,spoken,text,meta):
-    animation_kind=meta.get('animationKind')
-    mode=meta.get('animationMode')
-    if mode in ('to_leader','back_to_desk','deliver_ms'):
-        # Die vollständige Bewegung (Aufstehen, Gehen, Übergabe, Hinsetzen) endet bei 16 s.
-        return min(length,max(16.2,spoken+0.65))
-    if mode=='phone':
-        return min(length,max(8.5,spoken+0.65))
-    if mode=='intro':
-        return min(length,max(6.0,spoken+0.8))
-    if mode=='distribute':
-        # Das Austeilen endet nach etwa 15 s; danach keine stehende Restanimation.
-        return min(length,max(15.2,spoken+0.65))
-    if animation_kind in ('digital','mail'):
-        minimum=8.5
-    elif animation_kind=='paper' and not text.startswith('Zur Kontrolle:'):
-        minimum=15.4
-    elif text.startswith('Zur Kontrolle:'):
-        minimum=7
+def animation_plan(spoken,meta):
+    """Länge und Streckfaktor einer Personenanimation.
+
+    Rückgabe (Quellsekunden, Streckfaktor, Bildlänge). Streckfaktor 1 = Originaltempo;
+    >1 langsamer, <1 schneller; immer innerhalb ±MAX_STRETCH. Ist der Sprechertext
+    länger als die Bewegung, läuft die Animation in ihrer Ruhephase weiter (Personen
+    arbeiten am Computer) statt eines eingefrorenen Bildes; ist er kürzer, endet das Bild
+    mit der Bewegung (statische Prüfung: Text deckt die Bewegung ab, test_pacing)."""
+    mode=meta.get('animationMode') or meta.get('animationKind')
+    target=spoken+TAIL
+    natural=MOTION_SECONDS.get(mode)
+    if natural:
+        speed=min(1+MAX_STRETCH,max(1-MAX_STRETCH,target/natural))
+        visual=max(target,natural*speed)
     else:
-        return length
-    return min(length,max(minimum,spoken+0.65))
+        speed=1.0
+        visual=max(target,MIN_SECONDS.get(mode,6.0))
+    source=visual/speed
+    if source>RENDER_SECONDS:
+        raise ValueError(f'Sprechertext zu lang für die Animation ({spoken:.1f} s): {mode}')
+    return round(source,3),round(speed,4),round(visual,3)
+
+def animation_length(length,spoken,text,meta):
+    """Bildlänge einer Animation (Kompatibilität; siehe animation_plan)."""
+    return animation_plan(spoken,meta)[2]
 
 def encode(source,start,length,text,kind,model,folder,meta=None):
-    folder.mkdir(); audio,caps,spoken=voice(text,model,folder)
-    if kind=='original':length=visual_limit(source,start,length,spoken,meta or {})
-    animation_speed=animation_length(length,spoken,text,meta or {})/length if kind=='animation' else 1
-    visual_length=length*animation_speed
-    total=math.ceil(max(visual_length,spoken+0.65)*FPS)/FPS
+    folder.mkdir(); audio,caps,spoken=voice(text,model,folder);rates=getattr(voice,'rates',[])
+    if kind=='animation':
+        length,speed,visual_length=animation_plan(spoken,meta or {})
+    else:
+        length=visual_limit(source,start,length,spoken,meta or {});speed=1.0;visual_length=length
+    total=math.ceil(max(visual_length,spoken+TAIL)*FPS)/FPS
+    frozen=max(0.0,total-visual_length)
     roles=role_spans(meta or {},start,total) if kind=='original' else [(0,total,meta['animationRoles'])] if meta and meta.get('animationRoles') else []
     subs=folder/'captions.ass';ass_file(subs,caps,roles)
     # The workprint is already 1920x1080 with a fixed 1728x972 UI area.
     # The animation is separately reduced to exactly the same area, leaving
-    # the identical 108 px caption strip. Never scale or accelerate the UI.
+    # the identical 108 px caption strip. The UI is never scaled or accelerated;
+    # animations at most ±10 % (animation_plan).
     geo='scale=1728:972,pad=1920:1080:96:0:color=0x10243a,' if kind=='animation' else ''
-    vf=f'trim=duration={length},setpts=(PTS-STARTPTS)*{animation_speed},{geo}setsar=1,fps={FPS},tpad=stop_mode=clone:stop_duration={total-visual_length+1},ass={subs}'
+    vf=f'trim=duration={length},setpts=(PTS-STARTPTS)*{speed},{geo}setsar=1,fps={FPS},tpad=stop_mode=clone:stop_duration={frozen+1},ass={subs}'
     out=folder/'part.mp4'
     run('ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),'-i',str(audio),'-map','0:v:0','-map','1:a:0','-sn','-vf',vf,'-af','apad','-t',str(total),'-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-threads','2','-filter_threads','1','-c:a','aac','-ar',str(RATE),'-ac','1',str(out))
     actual=duration(out)
-    return out,actual,caps,roles
+    pacing={'spoken':round(spoken,3),'lead':LEAD_SILENCE,'visualSpeed':speed,'frozenSpeech':round(frozen,3),'sentences':rates}
+    return out,actual,caps,roles,pacing
 
 def route_scenes(stem,originals,make):
     """Meldewegfilm: Bedienszenen in Aufnahmereihenfolge; nach jeder mit after markierten
@@ -269,9 +303,8 @@ def route_scenes(stem,originals,make):
     return out
 
 def intro_scene(stem,make):
-    role,kind,title,speech=INTRO[stem]
-    names={'S1':'S1 – Personal','S2':'S2 – Lage','S3':'S3 – Einsatz','S4':'S4 – Versorgung','S6':'S6 – Kommunikation','LtStb':'Leiter des Stabes'}
-    return (make(),0,ANIMATION_DURATION,speech,{'animationKind':kind,'animationMode':'intro','animationRoles':'Zuständig: '+names.get(role,role)},'animation')
+    roles,kind,title,speech=INTRO[stem]
+    return (make(),0,ANIMATION_DURATION,speech,{'animationKind':kind,'animationMode':'intro','animationRoles':'Zuständig: '+intro_roles_label(roles)},'animation')
 
 def ordered_scenes(stem,spec,originals,intro,closing=None):
     """Themenfilm: Anfangsanimation mit der laut SKKM zuständigen Stelle, danach die Bedienung (keine Schlussanimation)."""
@@ -291,9 +324,9 @@ def candidate(source,dest,model):
             scenes=ordered_scenes(stem,spec,scene_list(source),intro)
         for i,(src,start,length,text,meta,kind) in enumerate(scenes):
             if kind=='original':text=shorten_repetition(stem,text)
-            part,seconds,caps,roles=encode(src,start,length,text,kind,model,root/str(i),meta);parts.append(part)
+            part,seconds,caps,roles,pacing=encode(src,start,length,text,kind,model,root/str(i),meta);parts.append(part)
             for a,b,txt in caps:vtt += [f'{stamp(offset+a)} --> {stamp(offset+b)}',txt,'']
-            audit.append({'kind':kind,'start':offset,'end':offset+seconds,'speech':text,'sourceStart':start,'sourceDuration':length,'sourceMetadata':meta,'roleSpans':roles})
+            audit.append({'kind':kind,'start':offset,'end':offset+seconds,'speech':text,'sourceStart':start,'sourceDuration':length,'sourceMetadata':meta,'roleSpans':roles,**pacing})
             offset+=seconds
         concat=root/'parts.txt';concat.write_text(''.join(f"file '{p}'\n" for p in parts))
         run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',str(concat),'-c','copy','-movflags','+faststart',str(result))

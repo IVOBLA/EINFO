@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import AssignedVehicleChip from "./AssignedVehicleChip";
+import { responsibleSummary } from "./ResponsibleContactField.jsx";
 
 const ensureAreaHumanId = (value) => {
   const raw = String(value || "");
@@ -24,11 +25,16 @@ export const SortableCard = React.memo(function SortableCard(props) {
 	areaColorById = new Map(),
     onAreaChange,
     onEditCard,
+    contactEditable = false,
+    onEditContact,
     nearIds, nearUntilMs,
     distById,
     pulse,
     // NEW: role-gating
     editable = true,
+    personnelEditable = editable,
+    personnelDropTarget = false,
+    personnelPanel = false,
   } = props;
 
   // Start: in-bearbeitung = offen, erledigt = zu, neu = egal
@@ -52,10 +58,10 @@ useEffect(() => () => {
 
 
   // DnD – Hook wird IMMER aufgerufen (React-Regeln), aber per `disabled` deaktiviert
-  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging, isOver } = useSortable({
     id: `card:${card.id}`,
     data: { type: "card", cardId: card.id },
-    disabled: !editable,
+    disabled: {draggable: !editable, droppable: !editable && !personnelDropTarget},
   });
 
   const resolvedAreaColor = useMemo(() => {
@@ -140,7 +146,7 @@ useEffect(() => () => {
   };
 
   const startEditPersonnel = () => {
-    if (!editable) return;
+    if (!personnelEditable) return;
     if (typeof onEditPersonnelStart === "function") {
       onEditPersonnelStart(card, sectionTotals && colId !== "erledigt" ? sectionTotals.persons : persons);
     }
@@ -180,7 +186,7 @@ useEffect(() => () => {
     if (!canSelectArea) return;
     onAreaChange(card, value);
   };
- const showDetails = hovered || chipsOpen;
+ const showDetails = hovered || chipsOpen || (!editable && personnelEditable && editing?.cardId === card.id);
   const handleMouseEnter = () => {
     if (hoverTimerRef.current) clearTimeout(hoverTimerRef.current);
     hoverTimerRef.current = setTimeout(() => {
@@ -226,7 +232,7 @@ useEffect(() => () => {
       tabIndex={0}
       className={`relative rounded-lg shadow border border-slate-200 transition mx-1 focus:outline-none ${
         cardBackgroundClass
-      } ${
+      } ${personnelDropTarget&&isOver?"ring-2 ring-blue-500":""} ${
         pulse && colId === "neu" ? "ring-2 ring-red-400/60" : ""
       }`}
       onMouseEnter={handleMouseEnter}
@@ -264,7 +270,15 @@ useEffect(() => () => {
             Abschnitt
           </div>
         )}
-            <div className="font-semibold text-sm leading-5 truncate">{card.content}</div>
+            <div className="font-semibold text-sm leading-5 truncate">
+              {card.mapLink && <span className="mr-1 text-sky-700" title="Mit einer Zeichnung der Lagekarte verknüpft" aria-label="mit Lagekarte verknüpft">◈</span>}
+              {card.content}
+            </div>
+            {card.responsible?.name && (
+              <div className="text-[11px] text-gray-700 truncate" data-testid="card-responsible" title={`Verantwortlich: ${responsibleSummary(card.responsible)}${card.responsible.contactMissing ? " (Kontakt nicht mehr in der Kontaktdatenbank)" : ""}`}>
+                👤 {responsibleSummary(card.responsible)}{card.responsible.contactMissing ? " ⚠" : ""}
+              </div>
+            )}
             {colId !== "erledigt" && assigned.length > 0 && <div className="text-xs text-gray-600">{[...new Set(assigned.map(v => v.ort).filter(Boolean))].map(ort => `${ort} (${assigned.filter(v => v.ort === ort).length})`).join(" · ")}</div>}
             {!!card.ort && (
               <button
@@ -305,7 +319,7 @@ useEffect(() => () => {
               )}
             </button>
 
-            <button
+            {personnelEditable && typeof onEditPersonnelStart === "function" ? <button
               type="button"
 className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
               title={sectionTotals ? "Mannschaft des Abschnitts inkl. zugeordneter Kacheln – Gesamtstärke bearbeiten" : "Personalzahl bearbeiten"}
@@ -316,7 +330,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
               }}
             >
               👥 {sectionTotals?.persons ?? persons}
-            </button>
+            </button> : <span className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`} title="Mannschaftsstärke">👥 {sectionTotals?.persons ?? persons}</span>}
 
             {editable && onAdvance && (
               <button
@@ -364,7 +378,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                 {assigned.map((v) => {
                   const vehicleAvailable = v?.available !== false;
                   const groupAvailable = v?.groupAvailable !== false;
-                  const readonlyChip = !editable || !vehicleAvailable || !groupAvailable;
+                  const readonlyChip = (!editable && !personnelDropTarget) || !vehicleAvailable || !groupAvailable;
                   return (
                     <AssignedVehicleChip
                       key={`ass-${card.id}-${v.id}`}
@@ -375,6 +389,8 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                       onClone={onClone}
                       near={!!nearIds && pulseActive && nearIds.has(String(v.id))}
                       readonly={readonlyChip}
+                      dragInstance={personnelPanel?"panel":""}
+                      allowUnassign={!personnelPanel&&!readonlyChip}
                       distKm={distById?.get(String(v.id)) ?? null}
                     />
                   );
@@ -386,7 +402,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                 {assigned.map((v) => {
                   const vehicleAvailable = v?.available !== false;
                   const groupAvailable = v?.groupAvailable !== false;
-                  const readonlyChip = !editable || !vehicleAvailable || !groupAvailable;
+                  const readonlyChip = (!editable && !personnelDropTarget) || !vehicleAvailable || !groupAvailable;
                   return (
                     <AssignedVehicleChip
                       key={`ass-${card.id}-${v.id}`}
@@ -397,6 +413,8 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
                       onClone={onClone}
                       near={!!nearIds && pulseActive && nearIds.has(String(v.id))}
                       readonly={readonlyChip}
+                      dragInstance={personnelPanel?"panel":""}
+                      allowUnassign={!personnelPanel&&!readonlyChip}
                       distKm={distById?.get(String(v.id)) ?? null}
                     />
                   );
@@ -426,7 +444,7 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
       </div>
     )}
     {/* Inline-Edit Personen */}
-            {editable && editing?.cardId === card.id && (
+            {personnelEditable && editing?.cardId === card.id && (
               <div className="flex items-center gap-2">
                 <input
                   type="number"
@@ -459,6 +477,10 @@ className={`px-2 py-1 rounded text-[12px] border ${buttonBackgroundClass}`}
 
  {/* Footer */}
             <div className="flex justify-end gap-2">
+              {contactEditable && !card.archived && !card.archivedAt && typeof onEditContact === "function" && (
+                <button type="button" className="text-sm text-blue-700" title="Verantwortlicher / Kontakt bearbeiten" aria-label="Verantwortlicher / Kontakt bearbeiten"
+                  onPointerDown={e=>e.stopPropagation()} onClick={e=>{e.stopPropagation();onEditContact(card);}}>☎</button>
+              )}
               {editable && isEditableCard  && typeof onEditCard === "function" && (
                 <button
                   type="button"

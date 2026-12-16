@@ -1,11 +1,13 @@
-# Prüfbericht – Meldestelle – Ausgang digital
+# Prüfbericht – Meldestelle – Ausgang mit Computer
 
 * Datei: `videos/meldewege/Meldestelle-Ausgang-LtStb-mit-computer.mp4` (Untertitel `Meldestelle-Ausgang-LtStb-mit-computer.vtt`)
-* SHA256: `ce757c756e3602508719966c2d2ea0f077cf21f4bfd33c2237e955b62b60c1ed`
-* Produktion: Commit `13497cb`, Lauf [48560469592](https://github.com/IVOBLA/EINFO/actions/runs/48560469592)
-* Laufzeit: 2:20 · Lautheit -15.8 LUFS · 126 Wörter/min · 39 Untertitelzeilen
+* SHA256: `9fcd797495a4d925da0b5d94ff1419e284a2429f108cbb0fc2ae97daa8c7c799`
+* Produktion: Commit `bb54ad8`, Lauf [49376890682](https://github.com/IVOBLA/EINFO/actions/runs/49376890682)
+* Laufzeit: 2:15 · Lautheit -16.0 LUFS · 112 Wörter/min · 37 Untertitelzeilen
 * Zuständigkeit: Meldestelle (Kanal ergänzen, Übermittlung, Abschluss, Austeilen)
+* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
 * Lernziel: Digital bestätigten Ausgang erkennen, den Kanal ergänzen, übermitteln, erledigen und die Ausdrucke austeilen.
+* Vorschaubild: `Meldestelle-Ausgang-LtStb-mit-computer.jpg` bei 101.58 s
 
 ## Technische Prüfung (automatisch)
 
@@ -19,15 +21,15 @@
 ## Rollen und Animationen (Szenenprotokoll)
 
 * Angemeldete Rollen in Reihenfolge: Meldestelle
-* Personenanimationen: Meldestelle → externer Empfänger; Meldestelle → Leiter des Stabes · S4
-* Szenen: 12
+* Personenanimationen: Zuständig: Meldestelle; Meldestelle → externer Empfänger; Meldestelle → Leiter des Stabes · S4
+* Szenen: 13
 
 ## Fachliche Prüfung
 
-Ausgang von S2, vom Leiter um S4 ergänzt und digital bestätigt (Vorbereitung unaufgezeichnet); Meldestelle erkennt gelb, Stern und Kreis, ergänzt nur den Kanal (übrige Felder gesperrt), übermittelt, erledigt und teilt aus. Keine erfundenen Funktionen; Statusanzeigen anhand der aufgezeichneten Oberfläche erklärt.
+Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle (Kanal ergänzen, Übermittlung, Abschluss, Austeilen)). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
 
 ## Audiovisuelle Prüfung
 
-Ganze Sätze, gleichmäßiges Sprechtempo, konstante Lautheit; Sprechpausen höchstens rund 7 s und nur während der Personenanimation. Bildgröße konstant, Untertitel und Rollenanzeige im unteren Band, Rollenwechsel synchron zur Anmeldung, keine schwarzen Bilder.
+Tempo-Prüfung bestanden: Sprechrate im Mittel 4,43 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,02 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
 
-**Status: freigegeben** (Sichtprüfung anhand von Standbildern je Szene, Szenenprotokoll mit Rollen und Audioanalyse (Pausen, Lautheit, Sprechtempo); die Hörprüfung der Stimmqualität erfolgt durch den Anwender)
+**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)

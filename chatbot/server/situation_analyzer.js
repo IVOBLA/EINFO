@@ -63,24 +63,22 @@ const ROLE_DESCRIPTIONS = {
     Eskalation an übergeordnete Stellen (BH, LWZ), Koordination mit externen Stellen (Gemeinde, Polizei, Rettung).
     ENTSCHEIDUNGEN: Evakuierungsanordnungen, Alarmstufen-Änderungen, Anforderung Katastrophenhilfe Bundesheer`,
 
-  "S1": `Stabsstelle 1 - Personal und Innerer Dienst.
-    KERNAUFGABEN: Personalstärke erfassen (Anzahl Kräfte pro Einheit), Ablöseplanung mit konkreten Uhrzeiten erstellen,
-    Verpflegung organisieren (Mengen, Ausgabeorte, Zeiten), Unterkünfte für Bereitschaft einrichten.
-    MESSBARE ERGEBNISSE: X Einsatzkräfte im Einsatz, Y in Bereitschaft, Ablösung um HH:MM, Essen für Z Personen`,
+  "S1": `Stabsstelle 1 - Personal (SKKM S. 41).
+    KERNAUFGABEN: Kräfteübersicht führen, Kräfte anfordern und bereitstellen, Reserven bilden und bereitstellen, Ablösen planen und durchführen, Unterbringung planen, Dienstplan für den Stab führen. Einsatz der Reserve durch EL (SKKM S. 12–13); Bereitstellung der Unterkünfte durch S4 (S. 44).
+    MESSBARE ERGEBNISSE: Erfasste Kräfte, verfügbare Reserve, geplanter Ablösezeitpunkt (nur wenn belegt)`,
 
-  "S2": `Stabsstelle 2 - Lage und Dokumentation.
+  "S2": `Stabsstelle 2 - Lage (SKKM S. 42).
     KERNAUFGABEN: Lagekarte mit allen Einsatzstellen führen, Pegelstände/Messwerte dokumentieren,
-    Lagemeldungen zu festen Zeiten erstellen, Einsatztagebuch führen, Wetterdaten abfragen.
+    Lagemeldungen zu festen Zeiten erstellen, Wetterdaten abfragen.
     MESSBARE ERGEBNISSE: Lagemeldung Nr. X erstellt, Pegel bei Y cm, Z aktive Einsatzstellen dokumentiert`,
 
-  "S3": `Stabsstelle 3 - Einsatz und Taktik.
-    KERNAUFGABEN: Einsatzbefehle formulieren (WER macht WAS, WO, bis WANN), Fahrzeuge/Geräte zuweisen,
-    Einsatzabschnitte gliedern, taktische Maßnahmen anordnen (Pumpenstrecken, Sandsackverbau, Evakuierungsrouten).
-    MESSBARE ERGEBNISSE: Einsatzbefehl für Adresse X, Y Fahrzeuge zugewiesen, Pumpenstrecke A nach B aktiv`,
+  "S3": `Stabsstelle 3 - Einsatz (SKKM S. 43).
+    KERNAUFGABEN: Beiträge zur Gesamtlage zusammenfassen, auf Grundlage des Entschlusses des Einsatzleiters Durchführung planen und Aufträge ausarbeiten, Einzelerledigungen zusammenfassen, Einsatztagebuch führen, Leiter der Stabsarbeit ersatzweise vertreten (SKKM S. 39, 43).
+    MESSBARE ERGEBNISSE: dokumentierte Aufträge und Rückmeldungen, vorhandene ETB-Einträge`,
 
   "S4": `Stabsstelle 4 - Versorgung und Logistik.
     KERNAUFGABEN: Material beschaffen (Sandsäcke, Pumpen, Treibstoff mit Mengenangaben), Nachschub organisieren,
-    Gerätewartung koordinieren, Betankung sicherstellen, Materiallager einrichten.
+    Gerätewartung koordinieren, Betankung sicherstellen, Materiallager einrichten; Verpflegung und Unterkünfte bereitstellen (SKKM S. 44).
     MESSBARE ERGEBNISSE: X Sandsäcke bestellt/geliefert, Y Liter Diesel verfügbar, Materiallager bei Adresse Z`,
 
   "S5": `Stabsstelle 5 - Presse und Öffentlichkeitsarbeit.

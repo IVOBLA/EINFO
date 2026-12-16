@@ -5,6 +5,7 @@ import { useIncidentMail } from "../hooks/useIncidentMail";
 import { normalizeLatLng, openIncidentPrintWindow } from "../utils/incidentPrint";
 import {operationalHeaders,withOperationalRevision} from "../utils/operationalScope.js";
 import IncidentWeather from "./IncidentWeather.jsx"; // Wetter an der Einsatzstelle
+import ResponsibleContactField, { responsibleSummary, responsiblePayload } from "./ResponsibleContactField.jsx";
 const DEFAULT_AREA_COLOR = "#2563eb";
 function formatAreaLabel(card = {}) {
   const idPart = card?.humanId ? String(card.humanId) : "";
@@ -25,6 +26,7 @@ function initForm(info = {}) {
     areaColor: info?.isArea
       ? info?.areaColor || DEFAULT_AREA_COLOR
       : info?.areaColor || "",
+    responsible: info?.responsible || null,
   };
 }
 
@@ -33,14 +35,22 @@ export default function IncidentInfoModal({
   onClose,
   info = {},
   canEdit = false,
+  contactOnly = false,
+  canEditContact = false,
   onSave,
   areaOptions = [],
   areaLabelById = new Map(),
   forceEdit = false,
   types = [],
+  // Lagekarte-Verknüpfung: in der Lagekarte anzeigen / Verknüpfung aufheben (Zeichnung und Kachel bleiben)
+  onShowInLagekarte,
+  onUnlinkMap,
+  // Vorschlag aus der Lagekarte für die Bezeichnung (Übernahme nur durch Speichern im Standarddialog)
+  titleSuggestion = "",
 }) {
   if (!open) return null;
 
+  const canUseIncidentActions = canEdit && !contactOnly;
   const isEditableCard = useMemo(
     () => info?.isEditable !== false,
     [info?.isEditable]
@@ -93,15 +103,17 @@ export default function IncidentInfoModal({
   }, [info, areaLabelById, areaOptions]);
 
   useEffect(() => {
-    setForm(initForm(info));
+    const next = initForm(info);
+    if (titleSuggestion && forceEdit) next.title = titleSuggestion;
+    setForm(next);
     setError("");
     setBusy(false);
-    if (forceEdit && canEdit && isEditableCard) {
+    if (forceEdit && (contactOnly ? canEditContact : canEdit && isEditableCard)) {
       setEditing(true);
     } else {
       setEditing(false);
     }
-  }, [info, forceEdit, canEdit, isEditableCard, open]);
+  }, [info, forceEdit, canEdit, contactOnly, canEditContact, isEditableCard, open, titleSuggestion]);
 
   useEffect(() => {
     resetMailFeedback();
@@ -109,7 +121,7 @@ export default function IncidentInfoModal({
 
   useEffect(() => {
     const incidentId = String((info?.operationalScope?info.id:info?.humanId) || "").trim();
-    if (!open || !incidentId) {
+    if (contactOnly || !open || !incidentId) {
       setUploads([]);
       setUploadsLoading(false);
       return;
@@ -128,10 +140,10 @@ export default function IncidentInfoModal({
       }
     };
     loadUploads();
-  }, [open, info?.humanId,info?.id,info?.operationalScope]);
+  }, [contactOnly, open, info?.humanId,info?.id,info?.operationalScope]);
 
   useEffect(() => {
-    if (!uploadQrOpen) {
+    if (!canUseIncidentActions || !uploadQrOpen) {
       setSmsPhone("");
       setUploadInvite(null);
       setUploadInviteError("");
@@ -168,7 +180,7 @@ export default function IncidentInfoModal({
     };
     loadInvite();
     return () => { cancelled = true; };
-  }, [uploadQrOpen, info?.humanId,info?.id,info?.operationalScope,info?.revision,ttlMinutes]);
+  }, [canUseIncidentActions, uploadQrOpen, info?.humanId,info?.id,info?.operationalScope,info?.revision,ttlMinutes]);
 
   const normalizedPhone = useMemo(() => {
     const raw = String(smsPhone || "").trim();
@@ -231,7 +243,7 @@ export default function IncidentInfoModal({
   };
 
   const startEdit = () => {
-    if (!canEdit || !isEditableCard) return;
+    if (contactOnly ? !canEditContact : !canEdit || !isEditableCard) return;
     setForm(initForm(info));
     setError("");
     setEditing(true);
@@ -245,7 +257,7 @@ export default function IncidentInfoModal({
   };
 
   const handlePrint = async () => {
-    if (printing) return;
+    if (!canUseIncidentActions || printing) return;
 
     const title = info?.content || "";
     const type = info?.typ || info?.type || "";
@@ -290,6 +302,16 @@ export default function IncidentInfoModal({
       setEditing(false);
       return;
     }
+    if (contactOnly) {
+      if (!canEditContact) { setError("Keine Kontakt-Bearbeitungsberechtigung"); return; }
+      const responsible = responsiblePayload(form.responsible);
+      if (JSON.stringify(responsible) === JSON.stringify(responsiblePayload(initForm(info).responsible))) { setEditing(false); return; }
+      setBusy(true); setError("");
+      try { await onSave(info.id,{responsible}); setEditing(false); }
+      catch (err) { setError(err?.message || "Speichern fehlgeschlagen."); }
+      finally { setBusy(false); }
+      return;
+    }
     const nextTitle = (form.title || "").trim();
     if (!nextTitle) {
       setError("Titel darf nicht leer sein.");
@@ -307,6 +329,9 @@ export default function IncidentInfoModal({
         isArea: !!form.isArea,
         areaCardId: form.cardKind === "section" ? null : form.areaCardId || null,
         areaColor: form.isArea ? form.areaColor || DEFAULT_AREA_COLOR : undefined,
+        // Nur bei tatsächlicher Änderung senden (ein verborgener Kontakt bleibt sonst unverändert).
+        ...(JSON.stringify(responsiblePayload(form.responsible)) !== JSON.stringify(responsiblePayload(initForm(info).responsible))
+          ? { responsible: responsiblePayload(form.responsible) } : {}),
       });
       setEditing(false);
     } catch (err) {
@@ -329,8 +354,12 @@ export default function IncidentInfoModal({
     return (
       <form onSubmit={handleSave} className="space-y-3">
         <div className="grid grid-cols-1 gap-2">
+          <fieldset disabled={contactOnly || busy} className="grid grid-cols-1 gap-2">
           <label className="text-sm font-medium text-gray-700">
             Titel
+            {titleSuggestion && forceEdit && form.title === titleSuggestion && titleSuggestion !== info?.content && (
+              <span className="block text-xs text-sky-800">Vorschlag aus der Lagekarte – wird erst mit „Speichern“ übernommen (bisher: {info?.content || "—"})</span>
+            )}
             <input
               className="mt-1 w-full border rounded px-2 py-1"
               value={form.title}
@@ -433,6 +462,8 @@ export default function IncidentInfoModal({
               />
             </div>
           )}
+          </fieldset>
+          <ResponsibleContactField value={form.responsible} onChange={(r) => setForm((prev) => ({ ...prev, responsible: r }))} disabled={busy || (contactOnly && !canEditContact)} idPrefix="edit-responsible" />
         </div>
 
         
@@ -463,19 +494,20 @@ type="button"
     <>
       <div className="fixed inset-0 z-[100] flex items-center justify-center">
       <div className="absolute inset-0 bg-black/40" onClick={close} />
-      <div className="relative z-[101] w-[min(92vw,640px)] rounded-xl bg-white shadow-xl p-4 md:p-6">
+      <div role="dialog" aria-modal="true" aria-label="Einsatz-Info" className="relative z-[101] w-[min(92vw,640px)] rounded-xl bg-white shadow-xl p-4 md:p-6">
         <div className="flex items-center justify-between mb-3 gap-2">
           <h2 className="text-lg md:text-xl font-bold">Einsatz-Info</h2>
           <div className="flex flex-wrap items-center gap-2">
+            {!contactOnly && <>
             {info?.id&&<EtbTransferButton reference={{incidentId:String(info.id),label:"Einsatzstelle "+(info.humanId||info.id),prefill:incidentEtbPrefill(info)}} />}
-            <button
+            {canUseIncidentActions && <button
               type="button"
               className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
               onClick={() => sendMail(info)}
               disabled={mailBusy || !info}
             >
               {mailBusy ? "Sende…" : "Mail senden"}
-            </button>
+            </button>}
             {canEdit && isEditableCard  && !editing && (
               <button
                 type="button"
@@ -485,22 +517,24 @@ type="button"
                 Bearbeiten
               </button>
             )}
-            <button
+            {canUseIncidentActions && <button
               type="button"
               className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
               onClick={() => setUploadQrOpen(true)}
               disabled={!info?.humanId}
             >
               Bild anfordern
-            </button>
-            <button
+            </button>}
+            {canUseIncidentActions && <button
               type="button"
               className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50 disabled:opacity-60"
               onClick={handlePrint}
               disabled={printing}
             >
               {printing ? "Drucken…" : "Drucken"}
-            </button>
+            </button>}
+            </>}
+            {contactOnly && canEditContact && !editing && <button type="button" className="px-3 py-1.5 rounded border bg-white text-sm hover:bg-gray-50" onClick={startEdit}>{info.responsible?"Kontakt bearbeiten":"Kontakt erfassen"}</button>}
             <button
               className="h-8 w-8 rounded-full bg-gray-200 hover:bg-gray-300 flex items-center justify-center"
               onClick={close}
@@ -540,6 +574,24 @@ type="button"
               <Row label="Notiz" value={info.description} />
               <Row label="Adresse" value={info.additionalAddressInfo || info.ort} />
               <Row label="Location" value={locationCombined} />
+              <Row label="Verantwortlich" value={info.responsible ? (
+                <span data-testid="info-responsible">
+                  {responsibleSummary(info.responsible)}
+                  {info.responsible.channelHidden && <span className="block text-xs text-gray-500">Kontaktmöglichkeit für Ihre Rolle nicht freigegeben</span>}
+                  {info.responsible.contactMissing && <span className="block text-xs text-amber-700">Kontakt nicht mehr in der Kontaktdatenbank – Angaben bitte prüfen</span>}
+                </span>) : "—"} />
+              <Row label="Lagekarte" value={info.mapLink ? (
+                <span className="inline-flex flex-wrap items-center gap-2" data-testid="info-maplink">
+                  <span title="Mit einer Zeichnung der Lagekarte verknüpft; die Grenze wird automatisch abgeglichen">
+                    verknüpft ({info.mapLink.geometryType === "Point" ? "Punkt" : "Fläche"})
+                  </span>
+                  {!contactOnly && onShowInLagekarte && <button type="button" className="text-xs px-2 py-0.5 rounded border hover:bg-gray-50"
+                    title="Verknüpfte Zeichnung in der Lagekarte anzeigen" onClick={() => onShowInLagekarte(info)}>In Lagekarte zeigen</button>}
+                  {!contactOnly && onUnlinkMap && canEdit && <button type="button" className="text-xs px-2 py-0.5 rounded border text-red-700 hover:bg-red-50"
+                    title="Nur die Verknüpfung aufheben – Kachel, Kräfte und Zeichnung bleiben bestehen"
+                    onClick={() => { if (window.confirm("Sind Sie sicher? Die Verknüpfung mit der Lagekarte wird aufgehoben. Kachel, Kräfte und Zeichnung bleiben bestehen.")) onUnlinkMap(info); }}>
+                    Verknüpfung aufheben</button>}
+                </span>) : "nicht verknüpft"} />
               <Row
                 label="Abschnitt"
                 value={
@@ -558,8 +610,8 @@ type="button"
                 }
               />
               {/* Wetter an der Einsatzstelle (eigene Komponente) */}
-              <IncidentWeather lat={info?.latitude ?? info?.lat} lng={info?.longitude ?? info?.lng} />
-              <div className="py-2">
+              {!contactOnly && <IncidentWeather lat={info?.latitude ?? info?.lat} lng={info?.longitude ?? info?.lng} />}
+              {!contactOnly && <div className="py-2">
                 <div className="text-gray-600 mb-2">Uploads</div>
                 {uploadsLoading ? (
                   <div className="text-sm text-gray-500">Lade Uploads…</div>
@@ -586,7 +638,7 @@ type="button"
                     ))}
                   </div>
                 )}
-              </div>
+              </div>}
               {(!info.isArea || info.cardKind === "area") && info.areaColor && (
                 <Row
                   label="Farbe"
@@ -616,7 +668,7 @@ type="button"
         )}
         </div>
       </div>
-      {uploadQrOpen && (
+      {canUseIncidentActions && uploadQrOpen && (
         <div className="fixed inset-0 z-[130] flex items-center justify-center">
           <div className="absolute inset-0 bg-black/50" onClick={() => setUploadQrOpen(false)} />
           <div className="relative z-[131] w-[min(92vw,420px)] rounded-xl bg-white p-4 shadow-xl">

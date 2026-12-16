@@ -24,7 +24,7 @@ function rolesOf(actor){
   if(!Array.isArray(actor?.roles)||actor.roles.length===0||actor.roles.length>32)throw fail("Stabsrolle fehlt");
   return [...new Set(actor.roles.map(role=>required(role,"Stabsrolle",200)))];
 }
-async function lifecycleEtb(client,{id,generation,kind,at,stab,title,actor,roles}){
+async function lifecycleEtb(client,{id,generation,kind,at,stab,title,eventType,actor,roles}){
   // Same advisory lock as the existing ETB writer. Lock order is state
   // before ETB; the ETB service follows the same order.
   await client.query("SELECT pg_advisory_xact_lock(71356, 31)");
@@ -36,7 +36,7 @@ async function lifecycleEtb(client,{id,generation,kind,at,stab,title,actor,roles
   await client.query(`INSERT INTO public.einfo_etb
     (id,scenario_id,nr,direction,address,information,notes,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,lifecycle_key,sender,event_time)
     VALUES($1,$2,$3,'intern',$13,$4,'',$5,$6,$7,$8,$9,$10,$11::jsonb,$12,$13,$14)`,
-    [kind==="start"?generation:randomUUID(),id,nr,kind==="start"?"Stabsarbeit aufgenommen":"Stabsarbeit beendet",
+    [kind==="start"?generation:randomUUID(),id,nr,kind==="start"?`Stabsarbeit aufgenommen${eventType?" – Katastrophenkategorie: "+eventType:""}`:"Stabsarbeit beendet",
       stab,title,...actor,roles,randomUUID(),JSON.stringify(payload),kind,sender,kind==="start"?at:null]);
 }
 async function state(client,lock=" FOR SHARE"){
@@ -78,7 +78,7 @@ export async function insertOperationalStart(client,command,{prepared=false}={})
   if(created.rowCount!==1)throw fail("Vorbereiteter Arbeitsbereich fehlt",409);
   if(!prepared)await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[id]);
   await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=true,generation=$2,changed_at=clock_timestamp() WHERE singleton",[id,generation]);
-  await lifecycleEtb(client,{id,generation,kind:"start",at:created.rows[0].started_at,stab,title,actor:identity,roles});
+  await lifecycleEtb(client,{id,generation,kind:"start",at:created.rows[0].started_at,stab,title,eventType,actor:identity,roles});
   await audit(client,id,identity,"start",generation,{...data,actorRoles:roles});
   return state(client);
 }

@@ -194,6 +194,49 @@ export function createOperationalTasks({scenarios,transaction}){
       return commands.map(c=>({task:byId.get(byRole.get(c.role_id)),replayed:!created.has(byRole.get(c.role_id))}));
     });
   }
+  // Checklist commands use the same immutable clientId in initial task history.
+  // Removed tasks are still receipts: a manual retry may never resurrect them.
+  async function createChecklistBatch({scope,actor,tasks}){
+    if(actor?.id!=="system:checklist"||!Array.isArray(tasks)||tasks.length>18000)throw fail("Checklistenbatch ungültig");
+    if(!tasks.length)return 0;
+    const by=actorInfo(actor),commands=tasks.map(({taskId,roleId,input},position)=>{
+      id(taskId);text(roleId,"Rollen-ID",{max:200});const d=normalize(input);
+      if(d.status!=="Neu"||d.responsible_id!==roleId||d.protocol_id||d.protocol_ids.length||!d.details.meta?.checklist||
+        typeof d.details.clientId!=="string"||!d.details.clientId.startsWith("checklist:")||d.details.clientId.length>80)
+        throw fail("Checklistenaufgabe ungültig");
+      return {id:taskId,role_id:roleId,position,...d};
+    });
+    const keys=commands.map(c=>c.details.clientId);
+    if(new Set(keys).size!==keys.length)throw fail("Doppelte Checklistenaufgabe");
+    const roles=[...new Set(commands.map(c=>c.role_id))].sort();
+    return scenarios.withActive(scope,async({client})=>{
+      await lockOperationalTaskBoards(client,scope.id,roles);
+      const existing=(await client.query(`SELECT h.snapshot->'details'->>'clientId' AS client_id,h.actor_id
+        FROM public.tasks t JOIN public.task_history h ON h.task_id=t.id AND h.revision=0
+        WHERE t.scenario_id=$1 AND t.role_id=ANY($2::text[]) AND h.snapshot->'details'->>'clientId'=ANY($3::text[])`,[scope.id,roles,keys])).rows;
+      if(existing.some(row=>row.actor_id!==by[0]))throw fail("Checklisten-Auftrags-ID bereits belegt",409);
+      const found=new Set(existing.map(row=>row.client_id));
+      const missing=commands.filter(c=>!found.has(c.details.clientId));
+      if(!missing.length)return 0;
+      const ids=missing.map(c=>c.id).sort();
+      await client.query(`SELECT pg_advisory_xact_lock(hashtextextended(lock_key,71361))
+        FROM unnest($1::text[]) WITH ORDINALITY AS locks(lock_key,ordinal) ORDER BY ordinal`,[ids]);
+      await client.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,description,status,responsible_id,responsible_label,priority,due_at,protocol_id,incident_id,details,sort_order)
+        SELECT c.id,$1,c.role_id,c.role_label,c.title,c.description,c.status,c.responsible_id,c.responsible_label,c.priority,c.due_at,c.protocol_id,c.incident_id,c.details,
+          COALESCE(positions.minimum,1)-COUNT(*) OVER(PARTITION BY c.role_id)+ROW_NUMBER() OVER(PARTITION BY c.role_id ORDER BY c.position)-1
+        FROM jsonb_to_recordset($2::jsonb) AS c(id uuid,role_id text,role_label text,title text,description text,status text,responsible_id text,responsible_label text,priority text,due_at timestamptz,protocol_id uuid,incident_id uuid,details jsonb,position integer)
+        LEFT JOIN (SELECT role_id,MIN(sort_order) AS minimum FROM public.tasks
+          WHERE scenario_id=$1 AND role_id=ANY($3::text[]) AND status='Neu' AND deleted_at IS NULL GROUP BY role_id) positions USING(role_id)`,
+        [scope.id,JSON.stringify(missing),roles]);
+      const rows=(await client.query(`SELECT ${columns(taskColumns,"t")},ARRAY[]::uuid[] AS protocol_ids
+        FROM public.tasks t WHERE scenario_id=$1 AND id=ANY($2::uuid[])`,[scope.id,ids])).rows.map(rowValue);
+      if(rows.length!==missing.length)throw fail("Checklistenbatch unvollständig",503);
+      await client.query(`INSERT INTO public.task_history(task_id,revision,action,actor_id,actor_label,snapshot)
+        SELECT (snapshot->>'id')::uuid,(snapshot->>'revision')::bigint,'create',$1,$2,snapshot FROM jsonb_array_elements($3::jsonb) AS entries(snapshot)`,
+        [...by,JSON.stringify(rows)]);
+      return rows.length;
+    });
+  }
   async function exists({scope,taskId,roleId}){
     id(taskId);text(roleId,"Rollen-ID",{max:200});
     return scenarios.withBoard(scope,async({client,scenario})=>{
@@ -344,5 +387,5 @@ export function createOperationalTasks({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,ensureFromProtocol,ensureFromProtocolBatch,get,exists,findByClientId,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
+  return Object.freeze({create,ensureFromProtocol,ensureFromProtocolBatch,createChecklistBatch,get,exists,findByClientId,linkFromProtocol,revise:args=>change(args),remove:args=>change(args,true),list,listByRoles,history,reorder});
 }

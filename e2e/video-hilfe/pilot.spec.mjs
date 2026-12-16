@@ -7,7 +7,7 @@ import { execFileSync } from "node:child_process";
 import { asRole, operationalOptions, cardOptions, listAufgaben, aufgabenKarte } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
 import { BASE_URL, expectInOverview, listProtocols } from "../support/helpers.mjs";
-import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, wait, stepHold, captionCues } from "./pacing.mjs";
+import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, TYPE_DELAY_MS, wait, stepHold, captionCues, estimatedSpeechMs } from "./pacing.mjs";
 
 // Start the fictitious workspace before recording (no administrator or lifecycle setup
 // in the footage). This uses the same regular lifecycle entry point as functional acceptance.
@@ -83,8 +83,19 @@ async function record(browser, testInfo, id, action) {
   let success = false;
   const step = async (text, fn, hold = 0) => {
     const wav = path.join(dir, "cue-" + cues.length + ".wav");
-    execFileSync("espeak-ng", ["-v", "de", "-s", String(SPEECH_WPM), "-w", wav, text]);
-    const seconds = Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
+    // espeak-Arbeitskopie (nur Ton der Rohaufnahme, render.py). Die Szene hält nach der Dauer der
+    // fertigen Piper-Stimme (estimatedSpeechMs); ist espeak langsamer, wird die Arbeitskopie schneller
+    // neu gesprochen, damit sie nicht in die nächste Szene ragt („Überlappende Sprecherabschnitte“).
+    const speechMs = estimatedSpeechMs(text);
+    const espeak = wpm => {
+      execFileSync("espeak-ng", ["-v", "de", "-s", String(wpm), "-w", wav, text]);
+      return Number(execFileSync("ffprobe", ["-v","error","-show_entries","format=duration","-of","csv=p=0",wav], {encoding:"utf8"}));
+    };
+    let wpm = SPEECH_WPM, seconds = espeak(wpm);
+    for (let i = 0; i < 3 && seconds * 1000 > speechMs && wpm < 400; i++) {
+      wpm = Math.min(400, Math.ceil(wpm * seconds * 1000 / speechMs * 1.05));
+      seconds = espeak(wpm);
+    }
     if (!Number.isFinite(seconds) || seconds <= 0) throw new Error("Ungültige Sprecheraufnahme");
     // First scene establishes the visible page; subsequent narration introduces
     // the action shortly before it happens. Keep the result visible until the narration and reading pause finish.
@@ -103,7 +114,10 @@ async function record(browser, testInfo, id, action) {
       await fn();
     }
     const actionEnd = performance.now() - started;
-    await wait(stepHold(seconds * 1000, performance.now() - started - start, hold));
+    // Haltezeit nach der Dauer der fertigen Piper-Stimme (nicht der espeak-Arbeitskopie):
+    // sonst stehen Bild und Ton im Film unterschiedlich lang (Auftrag 2.2).
+    // Sicherheitshalber nie kürzer als die Arbeitskopie.
+    await wait(stepHold(Math.max(speechMs, seconds * 1000), performance.now() - started - start, hold));
     const endRole = recordedRole(api);
     cues.push({ captureStart, actionEnd, start, end: start + seconds * 1000, sceneEnd: performance.now() - started, text, wav: path.basename(wav), startUrl, endUrl: page.url(), startRole, endRole, roleEvents:roleEvents.filter(e=>e.ms>=eventStart) });
   };
@@ -182,6 +196,41 @@ async function assignVehicle(api, card, label, mannschaft, ort = "FF Feldkirchen
   const id = (await r.json()).vehicle.id;
   const a = await api.post("/api/cards/" + card.id + "/assign", await cardOptions(api, card.id, { vehicleId:id }));
   expect(a.ok(), await a.text()).toBe(true);
+}
+
+// S1-Arbeitsansicht für die Aufnahme einschalten (Admin-Konfiguration, wie im Adminpanel unter Darstellung).
+async function enableWorkplace(browser, role, modules) {
+  const admin = await asRole(browser, "ADMIN");
+  try {
+    const cur = await admin.api.get("/api/admin/workplaces");
+    expect(cur.ok(), await cur.text()).toBe(true);
+    const cfg = (await cur.json()).config || {};
+    const body = { roles:{ ...(cfg.roles||{}), [role]:{ enabled:true, modules } } };
+    if (cfg.durationThresholds) body.durationThresholds = cfg.durationThresholds;
+    const put = await admin.api.put("/api/admin/workplaces", { data: body });
+    expect(put.ok(), await put.text()).toBe(true);
+  } finally { await admin.close(); }
+}
+// Standardrecht der Rolle im Adminpanel ergänzen (SKKM-Standard: S1 Personal, S6 Kachel-Kontakt).
+async function grantRoleApps(browser, role, apps) {
+  const admin = await asRole(browser, "ADMIN");
+  try {
+    const cur = await admin.api.get("/api/user/roles");
+    expect(cur.ok(), await cur.text()).toBe(true);
+    const roles = ((await cur.json()).roles || []).map(r => r.id === role ? { ...r, apps:{ ...(r.apps||{}), ...apps } } : r);
+    const put = await admin.api.put("/api/user/roles", { data:{ roles } });
+    expect(put.ok(), await put.text()).toBe(true);
+  } finally { await admin.close(); }
+}
+async function dragTo(page, source, target) {
+  await source.scrollIntoViewIfNeeded(); await target.scrollIntoViewIfNeeded();
+  await source.hover(); await wait(BEFORE_ACTION_MS);
+  const a = await source.boundingBox(), b = await target.boundingBox();
+  await page.mouse.move(a.x+a.width/2, a.y+a.height/2); await page.mouse.down();
+  await page.mouse.move(a.x+a.width/2+12, a.y+a.height/2, {steps:4});
+  await page.mouse.move(b.x+b.width/2, b.y+b.height/2, {steps:25});
+  for (let i=0;i<2;i++) { const c = await target.boundingBox(); await page.mouse.move(c.x+c.width/2, c.y+c.height/2, {steps:4}); }
+  await page.mouse.up(); await wait(AFTER_ACTION_MS);
 }
 const tile = (page, title) => page.locator("li").filter({has:page.getByText(title,{exact:true})});
 const board = async (page) => {
@@ -378,29 +427,32 @@ test("03 – Einsatzstellen und Abschnitte", async ({browser},ti) => {
       await click(page.getByRole("button",{name:"Anlegen",exact:true}));
       await expect(page.getByText("Abschnitt Süd",{exact:true})).toBeVisible();
     });
-    await step("Freie Bereiche eignen sich zum Beispiel für einen Bereitstellungsraum oder ein Materiallager. Wählen Sie den Abschnitt, dem der Bereich zugeordnet wird.",async()=>{
+    await step("Freie Bereiche legt S2 an, zum Beispiel einen Bereitstellungsraum für Kräfte, die noch keinen Einsatz haben, oder eine Reserve. Wählen Sie die Bereichsart und den Abschnitt, dem der Bereich zugeordnet wird.",async()=>{
       await click(page.getByRole("button",{name:"Einsatz anlegen"}));
       await select(page.getByLabel("Kachelart"), "area");
-      await fill(page.getByPlaceholder("z. B. Bereitstellungsraum"),"Materiallager Feuerwehrhaus");
+      await select(page.getByLabel("Bereichsart"), "Bereitstellungsraum");
+      await fill(page.getByPlaceholder("z. B. Bereitstellungsraum"),"Bereitstellungsraum Feuerwehrhaus");
       const modal=page.locator("form").filter({has:page.getByRole("heading",{name:"Einsatzkachel anlegen"})});
       const sectionSelect=modal.locator("select").filter({has:page.locator('option', {hasText:"— Abschnitt auswählen —"})});
       const sectionOption=sectionSelect.locator("option").filter({hasText:"Abschnitt Süd"});
       await expect(sectionOption).toHaveCount(1);
       await select(sectionSelect, await sectionOption.getAttribute("value"));
     });
-    await step("Die Zuordnung wird beim Anlegen gespeichert. Die Kachel erscheint in der Spalte Neu. S2 sieht die neue Gliederung sofort im Lagebild, S1 kann die Stärke je Abschnitt führen.",async()=>{
+    await step("Die Zuordnung wird beim Anlegen gespeichert. Die Kachel erscheint in der Spalte Neu. S2 sieht die neue Gliederung sofort im Lagebild. S1 weist dem Bereitstellungsraum später Einheiten zu.",async()=>{
       await click(page.getByRole("button",{name:"Anlegen",exact:true}));
-      await expect(page.getByText("Materiallager Feuerwehrhaus",{exact:true})).toBeVisible();
+      await expect(page.getByText("Bereitstellungsraum Feuerwehrhaus",{exact:true}).first()).toBeVisible();
     });
     await step("Mit dem Pfeil weiter verschieben Sie die Kachel in die nächste Spalte. Die Statusänderung dokumentiert den Bearbeitungsfortschritt.",async()=>{
-      const k=tile(page,"Materiallager Feuerwehrhaus"); await k.hover();
+      const k=tile(page,"Bereitstellungsraum Feuerwehrhaus").first(); await k.hover();
       await click(k.getByTitle("weiter"));
-      await expect(page.getByText("Materiallager Feuerwehrhaus",{exact:true})).toBeVisible();
+      await expect(page.getByText("Bereitstellungsraum Feuerwehrhaus",{exact:true}).first()).toBeVisible();
     });
   });
 });
 
 test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
+  await grantRoleApps(browser,"S1",{personal:"edit"});
+  await enableWorkplace(browser,"S1",["forces","sections","tasks","messages"]);
   await record(browser,ti,"04-kraefte",async(page,api,step)=>{
     await loginAs(api,"S2");
     const sec=await createCard(api,"Abschnitt West","section");
@@ -409,6 +461,9 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
     expect(link.ok(),await link.text()).toBe(true);
     await assignVehicle(api, sec, "KDO Steuerberg", 2, "FF Steuerberg");
     await assignVehicle(api, area, "TLF Steuerberg", 6, "FF Steuerberg");
+    await createCard(api,"Bereitstellungsraum Bauhof","area");
+    const freeUnit = await api.post("/api/vehicles", await operationalOptions(api, { ort:"FF Feldkirchen", label:"TLF Feldkirchen", mannschaft:6 }));
+    expect(freeUnit.ok(), await freeUnit.text()).toBe(true);
     await step("Links sind die Feuerwehren mit ihren Fahrzeugen gruppiert. S3 disponiert ganze Feuerwehren oder einzelne Fahrzeuge zu den Einsatzkacheln. Hier sind zwei Fahrzeuge bereits zugeordnet.",async()=>{
       await board(page); await expect(page.getByText("Abschnitt West",{exact:true})).toBeVisible();
     });
@@ -426,6 +481,19 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
       await click(k.getByRole("button",{name:"Speichern"}));
       await expect(k.getByTitle(/Mannschaft des Abschnitts/)).toContainText("10");
     });
+    await logoutRecorded(api); await loginAs(api,"S1");
+    const forces = page.getByRole("region",{name:"Kräfteverwaltung"});
+    const details = page.getByRole("region",{name:"Kräfte nach Zuordnung"});
+    await step("Zum Bereitstellen von Kräften arbeitet S1 in seiner Arbeitsansicht. Links stehen die Feuerwehren mit ihren Einheiten, rechts die Räume. Meldet S4, dass eine Einheit im Bereitstellungsraum eingetroffen ist, verschiebt S1 sie dorthin.",async()=>{
+      await page.goto("/");
+      await expect(forces).toBeVisible(); await expect(details).toBeVisible();
+      await fill(forces.getByRole("searchbox",{name:"Kräfte suchen"}),"TLF Feldkirchen");
+    });
+    await step("Ziehen Sie die Einheit auf den Bereitstellungsraum. Die Zuordnung der Einheit zeigt danach den Raum.",async()=>{
+      const row = forces.getByRole("row").filter({hasText:"TLF Feldkirchen"});
+      await dragTo(page,row.getByText("TLF Feldkirchen",{exact:true}),details.getByText("Bereitstellungsraum Bauhof",{exact:true}).first());
+      await expect(row).toContainText("Bereitstellungsraum");
+    });
   });
 });
 
@@ -440,7 +508,7 @@ test("05 – Neue eingehende Meldung", async ({ browser }, testInfo) => {
       await click(page.getByRole("button", { name: "+ Eintrag anlegen" }));
       await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
     });
-    await step("Erfassen Sie Infotyp, Von, Kanal und die Richtung Eingang. Prüfen Sie Datum und Uhrzeit.", async () => {
+    await step("Wählen Sie beim Typ Info. Im Feld Von tragen Sie die meldende Stelle ein, im Feld Kanal den Übermittlungsweg, zum Beispiel Funk. Wählen Sie die Richtung Eingang und prüfen Sie Datum und Uhrzeit.", async () => {
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'), "FF Feldkirchen");
       await fill(page.locator('input[name="kanalNr"]'), "Funk");
@@ -563,7 +631,7 @@ test("08 – Aufgabenübersicht",async({browser},ti)=>{
     await step("In der Aufgabenübersicht führt jede Stabsstelle ihre eigenen Aufträge. Die Spalten Neu, In Bearbeitung und Erledigt zeigen den Fortschritt. Der Status soll immer der tatsächlichen Arbeit entsprechen.",async()=>{
       await page.goto("/aufgaben"); await page.reload(); await expect(page.getByRole("heading",{name:"Aufgaben"})).toBeVisible();
     });
-    await step("Plus Neu öffnet einen Auftrag. Tragen Sie einen kurzen Titel, den Typ und eine aussagekräftige Notiz mit Rückmeldezeit ein.",async()=>{
+    await step("Plus Neu öffnet einen Auftrag. Tragen Sie einen kurzen Titel, den Typ und eine aussagekräftige Notiz mit Rückmeldezeit ein. Der Titel erscheint später auf der Aufgabenkarte.",async()=>{
       await click(page.getByRole("button",{name:"+ Neu",exact:true}));
       const form=page.locator("form").filter({has:page.getByRole("button",{name:"Anlegen",exact:true})});
       await fill(form.locator("label",{hasText:"Titel"}).locator("input"),title);
@@ -704,7 +772,7 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
     });
     await step("Im Feld An tippen Sie den Namen des Empfängers. ESAS schlägt passende Kontakte vor; mit Enter übernehmen Sie den Vorschlag. Die allgemeinen Kontakte pflegt S6.",async()=>{
       const to=page.getByPlaceholder(/Name oder Adresse tippen/);
-      await click(to); await to.pressSequentially("Bauhof",{delay:90});
+      await click(to); await to.pressSequentially("Bauhof",{delay:TYPE_DELAY_MS});
       // Nur der Kontaktvorschlag („Name <Adresse>“), nicht die Nachricht des Bauhofs in der Liste.
       await expect(page.getByRole("button",{name:/Bauhof Feldkirchen <bauhof@/})).toBeVisible();
       await wait(700); await to.press("Enter");
@@ -713,7 +781,7 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
     await step("Tragen Sie einen eindeutigen Betreff und den Text der Nachricht ein. Der Betreff erscheint beim Empfänger in der Nachrichtenliste. Der Text beschreibt das Anliegen so vollständig, dass keine Rückfrage nötig ist.",async()=>{
       await fill(page.getByLabel("Betreff"),"Sandsäcke für die Bachgasse");
       const editor=page.locator('[contenteditable="true"]').last();
-      await click(editor); await editor.pressSequentially("Bitte 200 Sandsäcke bis 15 Uhr zur Bachgasse liefern. Lageplan im Anhang.",{delay:25});
+      await click(editor); await editor.pressSequentially("Bitte 200 Sandsäcke bis 15 Uhr zur Bachgasse liefern. Lageplan im Anhang.",{delay:TYPE_DELAY_MS});
     });
     await step("Anhänge fügen Sie unter Anhänge hinzu: Vom PC wählt Dateien vom eigenen Rechner, Aus Dateiablage nimmt Dokumente aus der gemeinsamen Ablage. Erlaubt sind bis zu zehn Dateien mit zusammen fünfzehn Megabyte.",async()=>{
       const chooser=page.waitForEvent("filechooser");
@@ -772,6 +840,9 @@ test("13 – Dateiablage",async({browser},ti)=>{
 
 test("14 – Kontakte",async({browser},ti)=>{
   await seedContacts(browser);
+  await grantRoleApps(browser,"S6",{kachelkontakt:"edit"});
+  const s2 = await asRole(browser,"S2");
+  try { await createCard(s2.api,"Abschnitt Süd","section"); } finally { await s2.close(); }
   await record(browser,ti,"14-kontakte",async(page,api,step)=>{
     await loginAs(api,"S6");
     await step("Die allgemeinen Kontakte pflegt S6. Die Übersicht zeigt Name, Funktion, Organisation und Kontaktkanäle, hier zum Beispiel Bauhof, Bezirkshauptmannschaft, Landeswarnzentrale und Rotes Kreuz.",async()=>{
@@ -796,6 +867,19 @@ test("14 – Kontakte",async({browser},ti)=>{
     await step("Nur aktiv blendet nicht mehr gültige Kontakte aus. Beim Schreiben einer E-Mail schlägt ESAS diese Kontakte als Empfänger vor.",async()=>{
       await page.getByLabel("Nur aktiv").hover();
     });
+    await step("Auf allen Kacheln pflegt S6 auch den Verantwortlichen mit Kontakt. Das Telefonsymbol auf der Kachel öffnet nur diesen Block; alles andere an der Kachel bleibt für S6 gesperrt.",async()=>{
+      await board(page);
+      const k = tile(page,"Abschnitt Süd"); await k.hover();
+      await click(k.getByTitle("Verantwortlicher / Kontakt bearbeiten"));
+    });
+    await step("Suchen Sie den Ansprechpartner in den Kontakten und wählen Sie ihn aus. Name, Funktion und Kontaktmöglichkeit werden übernommen.",async()=>{
+      await fill(page.getByLabel("Verantwortlichen in der Kontaktdatenbank suchen"),"Bauhof");
+      await click(page.getByRole("option").filter({hasText:"Bauhof Feldkirchen"}).first());
+    });
+    await step("Speichern übernimmt den Verantwortlichen auf die Kachel, sodass ihn alle Stabsstellen dort sehen.",async()=>{
+      await click(page.getByRole("button",{name:/Speichern/}).last());
+      await expect(page.getByText(/Bauhof Feldkirchen/).first()).toBeVisible();
+    });
   });
 });
 
@@ -805,7 +889,7 @@ test("15 – Durchgängige Stabsarbeit",async({browser},ti)=>{
     const auftrag="Sandsäcke und Tauchpumpe zur Bachgasse";
     await loginAs(api,"MS");
     await formStart(page);
-    await step("Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. Sie erfasst Infotyp, Absender, Kanal, Richtung Eingang und den Meldungstext und markiert unter Ergeht an den Leiter des Stabes sowie S2 und S4.",async()=>{
+    await step("Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. Sie wählt beim Typ Info und erfasst Absender, Kanal, die Richtung Eingang und den Meldungstext. Unter Ergeht an markiert sie den Leiter des Stabes sowie die betroffenen Sachgebiete S2 und S4.",async()=>{
       await check(page.locator('input[name="infoTyp"][value="Information"]'));
       await fill(page.locator('input[name="anvonName"]'),"FF Feldkirchen");
       await fill(page.locator('input[name="kanalNr"]'),"Funk");

@@ -59,6 +59,33 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.protocol_entries")).rows[0].n,0);
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_core");}
+    // Upgrade the genuine v41 Config schema, not a mock or fresh v42 seed.
+    await admin.query("CREATE DATABASE einfo_config TEMPLATE template0");
+    try{
+      const owner=await connectOwner("einfo_config");
+      try{
+        const installationId=randomUUID(),migrations=migrationsForRole("config");
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,43);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.core,32);
+        await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
+        const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
+        assert.ok(before.length>0);
+        assert.equal((await owner.query("SELECT to_regclass('public.checklist_items') AS table_name")).rows[0].table_name,null);
+        await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,42)});
+        assert.deepEqual((await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows,before);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,42);
+        assert.equal((await owner.query("SELECT count(*)::int AS n FROM public.checklist_items")).rows[0].n,0);
+        await assert.rejects(owner.query("INSERT INTO public.checklist_items(incident_type,role_id,title) VALUES('__stabsbeginn__','MS','CI')"),{code:"23514"});
+        await assert.rejects(owner.query("INSERT INTO public.checklist_items(incident_type,role_id,title,repeat_minutes) VALUES('__stabsbeginn__','S4','CI',1)"),{code:"23514"});
+        await owner.query("INSERT INTO public.checklist_items(incident_type,role_id,title) VALUES('Türöffnung','S4','Bestand')");
+        await applyDatabaseMigrations(owner,{role:"config",installationId,migrations});
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,43);
+        assert.equal((await owner.query("SELECT title FROM public.checklist_items WHERE incident_type='Türöffnung'")).rows[0].title,"Bestand");
+        assert.deepEqual((await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows,before);
+        const cats=(await owner.query("SELECT name FROM public.disaster_categories")).rows.map(r=>r.name);
+        assert.ok(cats.includes("Hochwasser"));assert.ok(!cats.includes("Türöffnung"));
+      }finally{await owner.end();}
+    }finally{await admin.query("DROP DATABASE einfo_config");}
     env=await provisionDatabaseArchitecture({admin,connectOwner,host:adminConfig.host,port:adminConfig.port});
     const preSecretBootstrap={...env};
     delete preSecretBootstrap.EINFO_DB_CONFIG_SECRET_KEY;
@@ -170,8 +197,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual((await configCatalogs.unitTemplates()).at(-1),addedVehicle);
       await configCatalogAdmin.update("unitTemplates",{...newerVehicles,items:baseVehicles.items},42);
       const baseTypes=await configCatalogAdmin.get("incidentTypes");
+      const baseCategories=await configCatalogAdmin.get("disasterCategories");
+      const updatedCats=await configCatalogAdmin.update("disasterCategories",{...baseCategories,items:[...baseCategories.items,"CI Katastrophenlage"]},42);
+      assert.deepEqual((await configCatalogAdmin.get("incidentTypes")).items,baseTypes.items);
+      assert.ok((await configCatalogs.disasterCategories()).includes("CI Katastrophenlage"));
+      await configCatalogAdmin.update("disasterCategories",{...updatedCats,items:baseCategories.items},42);
       const newer=await configCatalogAdmin.update("incidentTypes",{...baseTypes,items:[...baseTypes.items,"CI-Admin-Einsatz"]},42);
       assert.ok((await configCatalogs.incidentTypes()).includes("CI-Admin-Einsatz"));
+      assert.deepEqual(await configCatalogs.disasterCategories(),baseCategories.items);
       await assert.rejects(configCatalogAdmin.update("incidentTypes",baseTypes,42),{status:409});
       await configCatalogAdmin.update("incidentTypes",{...newer,items:baseTypes.items},42);
       const baseLocations=await configCatalogAdmin.get("groupLocations");
@@ -184,8 +217,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await configCatalogAdmin.update("weatherCategories",{...newerWeather,items:baseWeather.items},42);
       await contactRegistry.withConfigDbClient(async c=>{
         const audits=(await c.query("SELECT actor_id,action,metadata FROM public.system_audit WHERE action LIKE 'catalog.%'")).rows;
-        assert.equal(audits.length,8);
-        for(const key of ["incidentTypes","groupLocations","weatherCategories","unitTemplates"])
+        assert.equal(audits.length,10);
+        for(const key of ["incidentTypes","disasterCategories","groupLocations","weatherCategories","unitTemplates"])
           assert.equal(audits.filter(a=>a.action==="catalog."+key+".update").length,2);
         assert.ok(audits.every(row=>row.actor_id==="42"&&Array.isArray(row.metadata.before)&&Array.isArray(row.metadata.after)));
       });
@@ -911,12 +944,12 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       for(const unitId of ["unit-1","unit-2"])await units.register({scope:active,unitId,actor,input:{label:unitId,organization:"CI",crew:5,status:"available"}});
       const resources=createOperationalResourceState({scenarios,transaction});
       const future="2026-12-04T15:00:00Z",now="2026-12-04T14:00:00Z";
-      const availabilityCommand={scope:active,actor,unitId:"unit-1",available:false,until:future};
+      const availabilityCommand={scope:active,actor,unitId:"unit-1",available:false,reason:"Wartung",until:future};
       await resources.setUnitAvailability(availabilityCommand);
       const getResources=at=>resources.list({scenarioId:active.id,at});
       assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").effective_available,false);
       assert.equal((await getResources(future)).find(r=>r.unit_id==="unit-1").effective_available,true);
-      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,alerted:true});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,reason:"Wartung",alerted:true});
       assert.ok((await getResources(future)).every(r=>!r.effective_available&&r.group_alerted));
       await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       assert.ok((await getResources(future)).every(r=>r.effective_available&&r.group_alerted));
@@ -927,8 +960,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await getResources(now)).find(r=>r.unit_id==="unit-1").unit_available,false);
       await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       assert.ok((await getResources(now)).every(r=>r.unit_available));
-      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,until:future});
-      assert.ok((await getResources(now)).every(r=>!r.unit_available&&!r.group_available));
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,reason:"Wartung",until:future});
+      assert.ok((await getResources(now)).every(r=>!r.unit_available&&!r.group_available&&r.unavailable_reason==="Wartung"&&r.group_unavailable_reason==="Wartung"));
       assert.deepEqual((await resources.groups({scenarioId:active.id,at:now})).map(g=>[g.organization_label,g.available,g.unavailable_until.toISOString(),g.alerted]),[["CI",false,future.replace("Z",".000Z"),false]]);
       assert.ok((await resources.groups({scenarioId:active.id,at:future})).every(g=>g.available&&g.unavailable_until===null));
       const batchAlert={scope:active,actor,changes:[{organization:"CI",alerted:true}]};
@@ -976,10 +1009,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await assert.rejects(resources.recordPosition({...position,incidentId:randomUUID()}),{status:404});
       const targetCard=(await incidents.create({...incidentCreate,id:randomUUID(),input:{...incidentInput,title:"Ziel"}})).incident;
       const transfer={scope:active,actor,unitIds:["unit-1","unit-2"],targetId:targetCard.id,expectedSources:{"unit-1":null,"unit-2":null}};
-      await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:false});
+      await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:false,reason:"Wartung"});
       await assert.rejects(units.transfer(transfer),{status:409});
       await resources.setUnitAvailability({scope:active,actor,unitId:"unit-1",available:true});
-      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false});
+      await resources.setGroupStatus({scope:active,actor,organization:"CI",available:false,reason:"Wartung"});
       await assert.rejects(units.transfer(transfer),{status:409});
       await resources.setGroupStatus({scope:active,actor,organization:"CI",available:true});
       assert.ok((await units.list({scenarioId:active.id})).every(x=>x.incident_id===null));
@@ -1440,7 +1473,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const templates=[{id:"template-ci",label:"Template CI",ort:"CI",mannschaft:3}];
       assert.equal((await units.registerTemplates({scope:active,actor,templates})).length,1);
       assert.equal((await units.registerTemplates({scope:active,actor,templates})).length,0);
-      await resources.setUnitAvailability({scope:active,actor,unitId:"template-ci",available:false});
+      await resources.setUnitAvailability({scope:active,actor,unitId:"template-ci",available:false,reason:"Wartung"});
       assert.equal((await units.registerTemplates({scope:active,actor,templates:[{...templates[0],mannschaft:4}]})).length,1);
       const resourceView=await domain.snapshot((_state,read)=>read.resourceView());
       const journalRows=await domain.snapshot((_state,read)=>read.operationalJournalRows());
@@ -1561,6 +1594,167 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await Promise.all([read.board(),read.protocolEntries(),read.resourceView(),read.taskBoards({roleIds:["S3"]})]);
       });
       const runtimeScope={id:nextStart.id,generation:nextStart.generation};
+      let finishChecklistChecks;
+      {
+      // Checklist templates use only the disposable Config database. Test the
+      // real runtime grants, role isolation, token and transaction boundaries.
+      const {createChecklistRepository,START_CHECKLIST}=await import("../services/checklistRepository.mjs");
+      const {createOperationalChecklistCommands}=await import("../services/operationalChecklistCommands.mjs");
+      const {createOperationalLifecycleCommands}=await import("../services/operationalLifecycleCommands.mjs");
+      const checkRepo=createChecklistRepository({read:registry.withConfigDbClient,transaction:registry.configTransaction});
+      const checkActor={id:"ci-checklist",label:"CI Checklisten",roles:["LTSTB"]};
+      const readCheck=role=>checkRepo.get(role);
+      const saveCheck=async(role,items)=>checkRepo.update(role,{revision:(await readCheck(role)).revision,items},checkActor.id);
+      const configBefore=Object.fromEntries(await Promise.all(["S4","S6","EL"].map(async role=>[role,await readCheck(role)])));
+      assert.ok(Object.values(configBefore).every(v=>v.items.length===0));
+      const once={incident_type:"Hochwasser",title:"CI Versorgung",description:"Fiktiv; Ä\nprüfen",task_type:"Auftrag",due_minutes:25,sort_order:2};
+      const jsonInput=(items,mode="merge")=>({format:"json",mode,text:JSON.stringify({items})});
+      const importCheck=async(role,input)=>checkRepo.importRole(role,{...input,token:(await checkRepo.preview(role,input)).token,confirmReplace:true},checkActor.id);
+      const generic=await saveCheck("S6",[{incident_type:START_CHECKLIST,title:"CI Kontakt"}]);
+      const firstImport=jsonInput([{...once,role_id:"S6"}]);
+      const firstPreview=await checkRepo.preview("S4",firstImport);
+      assert.equal(firstPreview.rows[0].status,"neu");
+      assert.deepEqual(await readCheck("S4"),configBefore.S4);
+      const firstSave=await checkRepo.importRole("S4",{...firstImport,token:firstPreview.token},checkActor.id);
+      assert.equal(firstSave.items[0].role_id,"S4");
+      assert.deepEqual(await readCheck("S6"),generic);
+      await assert.rejects(checkRepo.importRole("S4",{...firstImport,token:firstPreview.token},checkActor.id),{status:409});
+      const edited=await importCheck("S4",jsonInput([{...once,due_minutes:55},{title:"CI zusätzlicher Eintrag"}]));
+      assert.equal(edited.items.find(i=>i.title===once.title).id,firstSave.items[0].id);
+      assert.equal(edited.items.find(i=>i.title===once.title).due_minutes,55);
+      const csv=(await checkRepo.exportRole("S4","csv")).text;
+      assert.equal(csv.charCodeAt(0),0xfeff);
+      const csvInput={text:csv,format:"csv",mode:"merge"};
+      assert.ok((await checkRepo.preview("S4",csvInput)).rows.every(r=>r.status==="unverändert"));
+      const invalid=jsonInput([once,{...once,title:"CI Fehler",repeat_minutes:1}]);
+      const bad=await checkRepo.preview("S4",invalid);
+      assert.equal(bad.errors,1);
+      await assert.rejects(checkRepo.importRole("S4",{...invalid,token:bad.token},checkActor.id),{status:400});
+      assert.deepEqual(await readCheck("S4"),edited);
+      const replace=jsonInput([once],"replace"),replacePreview=await checkRepo.preview("S4",replace);
+      assert.equal(replacePreview.removed,1);
+      await assert.rejects(checkRepo.importRole("S4",{...replace,token:replacePreview.token},checkActor.id),{status:400});
+      const brokenRepo=createChecklistRepository({read:registry.withConfigDbClient,transaction:fn=>registry.configTransaction(async client=>{
+        await fn(client);throw Error("injected checklist import rollback");
+      })});
+      await assert.rejects(brokenRepo.importRole("S4",{...replace,token:replacePreview.token,confirmReplace:true},checkActor.id),/injected checklist import rollback/);
+      assert.deepEqual(await readCheck("S4"),edited);
+      const replaced=await checkRepo.importRole("S4",{...replace,token:replacePreview.token,confirmReplace:true},checkActor.id);
+      assert.equal(replaced.items.length,1);
+      assert.deepEqual(await readCheck("S6"),generic);
+      await assert.rejects(readCheck("MS"),{status:400});
+      await registry.withConfigDbClient(async c=>{
+        const audit=(await c.query("SELECT action,metadata FROM public.system_audit WHERE actor_id=$1 AND action LIKE 'checklist.%'",[checkActor.id])).rows;
+        assert.equal(audit.filter(a=>a.action==="checklist.import").length,3);
+        assert.ok(audit.every(a=>!JSON.stringify(a.metadata).includes(once.description)&&["S4","S6"].includes(a.metadata.role)));
+      });
+      // Core issuance/completion uses the actual runtime transaction and the
+      // same repository used by the HTTP and confirmed AI commands.
+      const repeat={incident_type:"Hochwasser",title:"CI Serie",due_minutes:60,repeat_minutes:30,sort_order:0};
+      const endRepeat={...repeat,title:"CI nach Stabsende",sort_order:1};
+      const deleted={...repeat,title:"CI löschen",sort_order:2};
+      const disabled={...repeat,title:"CI deaktivieren",sort_order:3};
+      const orphan={...repeat,title:"CI verwaist",sort_order:4};
+      const aiRepeat={...repeat,title:"CI KI Serie",sort_order:6};
+      const nextEvent={incident_type:"Sturm und Unwetter",title:"CI andere Einsatzart",sort_order:5};
+      const templates=await saveCheck("EL",[repeat,endRepeat,deleted,disabled,orphan,nextEvent,aiRepeat,{...repeat,title:"CI inaktiv",active:false}]);
+      const templateId=title=>templates.items.find(i=>i.title===title).id;
+      await registry.configTransaction(c=>c.query("UPDATE public.checklist_items SET incident_type='CI entfernte Einsatzart' WHERE id=$1",[templateId(orphan.title)]));
+      assert.ok((await readCheck("EL")).items.some(i=>i.incident_type==="CI entfernte Einsatzart"));
+      assert.deepEqual(await checkRepo.activeFor("CI entfernte Einsatzart"),generic.items);
+      const check=createOperationalChecklistCommands({domain:runtimeDomain,repository:checkRepo,getDefaultDueMinutes:async()=>15});
+      const checkTasks=createOperationalTaskCommands({domain:runtimeDomain,checklist:check,getDefaultDueMinutes:async()=>15});
+      const lifecycleCheck=createOperationalLifecycleCommands({domain:runtimeDomain,checklist:check,loadTemplates:async()=>[],loadEtbPolicy:async()=>null,loadDisasterCategories:async()=>["Hochwasser","Sturm und Unwetter"]});
+      const checklistRows=role=>runtimeDomain.snapshot(async(_state,read)=>(await read.taskBoards({roleIds:[role]}))[role].items.filter(i=>i.meta?.checklist));
+      await assert.rejects(check.issue({scope:active}),{status:409});
+      await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{ausgangslage:"CI Ausgangslage",artDesEreignisses:"Unbekannt"}});
+      assert.equal((await runtimeDomain.lifecycle.read()).event_type,null);
+      const etbBefore=(await registry.withCoreDbClient(c=>c.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[runtimeScope.id]))).rows[0].n;
+      await assert.rejects(lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Brand"}}),{status:400});
+      const issued=await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Hochwasser"}});
+      assert.equal(issued.issued,7);
+      assert.equal(issued.config.ausgangslage,"CI Ausgangslage");
+      assert.equal(issued.config.artDesEreignisses,"Hochwasser");
+      const started=(await runtimeDomain.lifecycle.read()).started_at;
+      const [onceTask]=await checklistRows("S4"),[genericTask]=await checklistRows("S6");
+      assert.equal(onceTask.title,once.title);
+      assert.equal(onceTask.type,"Auftrag");
+      assert.equal(onceTask.status,"Neu");
+      assert.equal(Date.parse(onceTask.dueAt),new Date(started).getTime()+25*60000);
+      assert.equal(Date.parse(genericTask.dueAt),new Date(started).getTime()+15*60000);
+      assert.equal(genericTask.createdBy,"Checkliste");
+      assert.deepEqual((await checklistRows("EL")).map(i=>i.title),[repeat.title,endRepeat.title,deleted.title,disabled.title,aiRepeat.title]);
+      assert.deepEqual(await check.issue({scope:runtimeScope}),{issued:0});
+      await assert.rejects(checkTasks.create({scope:runtimeScope,roleId:"EL",actor:checkActor,payload:{title:"CI gefälscht",clientId:"checklist:fake"}}),{status:400});
+      const rowFor=async(title,series=1)=>(await checklistRows("EL")).find(i=>i.title===title&&i.meta.checklist.series===series);
+      const first=await rowFor(repeat.title);
+      const change=(task,toStatus,service=checkTasks)=>service.changeStatus({scope:runtimeScope,roleId:"EL",taskId:task.id,expectedRevision:task.revision,actor:checkActor,toStatus});
+      const rollbackDomain=createOperationalDomain({dataDir:payloadDir,transaction:fn=>registry.coreTransaction(async c=>{
+        await fn(c);throw Error("injected checklist completion rollback");
+      })});
+      const brokenTasks=createOperationalTaskCommands({domain:rollbackDomain,checklist:check,getDefaultDueMinutes:async()=>15});
+      await assert.rejects(change(first,"Erledigt",brokenTasks),/injected checklist completion rollback/);
+      assert.equal((await rowFor(repeat.title)).status,"Neu");
+      assert.equal(await rowFor(repeat.title,2),undefined);
+      const requests=await Promise.allSettled([change(first,"Erledigt"),change(first,"Erledigt")]);
+      assert.equal(requests.filter(r=>r.status==="fulfilled").length,1);
+      assert.equal(requests.find(r=>r.status==="rejected").reason.status,409);
+      const successor=await rowFor(repeat.title,2);
+      assert.equal(successor.status,"Neu");
+      assert.equal(Date.parse(successor.dueAt),Date.parse(first.dueAt)+30*60000);
+      assert.equal(successor.meta.checklist.repeatMinutes,30);
+      const historical=await rowFor(repeat.title);
+      await change(historical,"In Bearbeitung");
+      assert.equal((await rowFor(repeat.title)).meta.checklist.stopped,true);
+      await change(await rowFor(repeat.title),"Erledigt");
+      assert.equal((await rowFor(repeat.title,2)).id,successor.id);
+      await checkTasks.stopRepeat({scope:runtimeScope,roleId:"EL",taskId:successor.id,actor:checkActor,expectedRevision:successor.revision});
+      const stopped=await rowFor(repeat.title,2);
+      assert.equal(stopped.meta.checklist.stopped,true);
+      await checkTasks.reorder({scope:runtimeScope,roleId:"EL",taskId:stopped.id,actor:checkActor,expectedRevision:stopped.revision,toStatus:"Erledigt"});
+      assert.equal(await rowFor(repeat.title,3),undefined);
+      const aiFirst=await rowFor(aiRepeat.title);
+      await checkTasks.reorder({scope:runtimeScope,roleId:"EL",taskId:aiFirst.id,actor:checkActor,expectedRevision:aiFirst.revision,toStatus:"Erledigt"});
+      const aiSecond=await rowFor(aiRepeat.title,2);
+      assert.ok(aiSecond);
+      const {createAiActionCommands}=await import("../services/aiActionCommands.mjs");
+      const checkAi=createAiActionCommands({domain:runtimeDomain,checklist:check,authorize:async()=>{},getDefaultDueMinutes:async()=>15});
+      const aiArgs={scope:runtimeScope,actor:{...checkActor,roles:["EL"]},role:"EL"};
+      const proposal=await checkAi.prepare({...aiArgs,input:{action:"task.status",parameters:{id:aiSecond.id,status:"Erledigt"}}});
+      assert.equal((await checkAi.resolve({...aiArgs,id:proposal.id,confirm:true})).status,"confirmed");
+      assert.ok((await checkAi.resolve({...aiArgs,id:proposal.id,confirm:true})).replayed);
+      const aiThird=await rowFor(aiRepeat.title,3);
+      assert.ok(aiThird);
+      assert.equal(await rowFor(aiRepeat.title,4),undefined);
+      await checkTasks.stopRepeat({scope:runtimeScope,roleId:"EL",taskId:aiThird.id,actor:checkActor,expectedRevision:aiThird.revision});
+      const history=(await registry.withCoreDbClient(c=>c.query("SELECT action,actor_id,snapshot FROM public.task_history WHERE task_id=$1 ORDER BY revision",[first.id]))).rows;
+      assert.equal(history[0].actor_id,"system:checklist");
+      assert.equal(history[0].snapshot.details.meta.checklist.series,1);
+      assert.equal(history.at(-1).snapshot.details.meta.checklist.stopped,true);
+      const deleteTask=await rowFor(deleted.title);
+      await checkTasks.remove({scope:runtimeScope,roleId:"EL",taskId:deleteTask.id,actor:checkActor,expectedRevision:deleteTask.revision});
+      assert.equal(await rowFor(deleted.title),undefined);
+      const configEL=await readCheck("EL");
+      await saveCheck("EL",configEL.items.map(i=>i.id===templateId(disabled.title)?{...i,active:false}:i));
+      await change(await rowFor(disabled.title),"Erledigt");
+      assert.equal(await rowFor(disabled.title,2),undefined);
+      const switched=await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Sturm und Unwetter"}});
+      assert.equal(switched.issued,1);
+      assert.ok(await rowFor(nextEvent.title));
+      assert.ok(await rowFor(repeat.title));
+      assert.equal((await lifecycleCheck.updateSettings({scope:runtimeScope,actor:checkActor,patch:{artDesEreignisses:"Hochwasser"}})).issued,0);
+      assert.equal(await rowFor(deleted.title),undefined);
+      assert.equal((await registry.withCoreDbClient(c=>c.query("SELECT count(*)::int AS n FROM public.einfo_etb WHERE scenario_id=$1",[runtimeScope.id]))).rows[0].n,etbBefore);
+      const checkAfterEnd=await rowFor(endRepeat.title);
+      finishChecklistChecks=async()=>{
+        await assert.rejects(check.issue({scope:runtimeScope}),{status:409});
+        await change(checkAfterEnd,"Erledigt");
+        assert.equal(await rowFor(endRepeat.title,2),undefined);
+        for(const role of ["S4","S6","EL"])await saveCheck(role,configBefore[role].items);
+      };
+      }
+
+
       const runtimeCard=randomUUID();
       await assert.rejects(runtimeDomain.atomic({scope:runtimeScope,board:true},async tx=>{
         assert.ok(Array.isArray(await tx.incidents.list()));
@@ -1647,6 +1841,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(!(await feedback.forAnalysis({scope:{id:otherScenario},eventType:"CI-event",learning:false})).some(r=>r.suggestion_id===rating.suggestionId));
       assert.ok((await feedback.forAnalysis({scope:{id:otherScenario},eventType:"CI-event",learning:true})).some(r=>r.suggestion_id===rating.suggestionId));
       await scenarios.end(nextStart);
+      await finishChecklistChecks();
+
       await assert.rejects(chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps}),{status:409});
       // Vorgabe 06.12.2026: Board nach Stabsende weiter schreibbar, Journale/Aufgaben/Ablage nicht.
       assert.equal(await runtimeDomain.atomic({scope:runtimeScope,board:true},async tx=>(await tx.incidents.list()).length>0),true);

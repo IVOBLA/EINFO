@@ -9,6 +9,7 @@
 2. [Haupt-Server API (Port 4040)](#haupt-server-api-port-4040)
    - [Authentifizierung & Benutzerverwaltung](#authentifizierung--benutzerverwaltung)
    - [Einsatz-Board (Incident Management)](#einsatz-board-incident-management)
+   - [Lagekarte-Verknüpfung und Verantwortliche](#lagekarte-verknüpfung-und-verantwortliche)
    - [Fahrzeugverwaltung](#fahrzeugverwaltung)
    - [Gruppen & Geografische Daten](#gruppen--geografische-daten)
    - [Protokoll/Lageberichte](#protokolllageberichte)
@@ -423,6 +424,125 @@ Setzt das gesamte Board auf den Anfangszustand zurück.
 }
 ```
 
+### Lagekarte-Verknüpfung und Verantwortliche
+
+Gilt für alle drei Kachelarten (`cardKind`: `incident` = Einsatzstelle, `section` = Einsatzabschnitt,
+`area` = freier Bereich). Alle Routen verlangen eine angemeldete Sitzung; ändernde Routen zusätzlich
+das Recht „Einsatzboard bearbeiten“ (gleiche Prüfung wie `POST /api/cards`, inkl. Rollen, Master-Lock,
+Demomodus) und den Kopf `X-EINFO-Operational-Scope` (Arbeitsbereich aus einer vorherigen Leseantwort;
+fehlt er: `428`). Fachliche Felder (Bezeichnung, Status, Kräfte) bleiben in ESAS führend.
+
+**Kachelfelder in allen Kachelantworten** (`GET /api/board`, Antworten von `POST /api/cards`,
+`PATCH /api/cards/:id`, `/move`, `/assign`, `/unassign`, `/personnel` usw.):
+
+```json
+{
+  "mapLink": { "lid": "uuid", "mapRevision": 3, "geometryType": "Polygon" },
+  "responsible": {
+    "source": "contact",
+    "contactId": 7,
+    "name": "Eva Leitner",
+    "function": "Leiter Bereitstellungsraum",
+    "channel": { "type": "radio", "value": "Florian Feldkirchen 1", "label": "" }
+  }
+}
+```
+
+- `mapLink` ist `null`, wenn keine Zeichnung verknüpft ist. Die Geometrie selbst steht nur im
+  Lesemodell der Lagekarte (schlanke Board-Antwort).
+- `responsible` ist `null` oder enthält `source` `contact` (aus der Kontaktdatenbank) bzw. `manual`.
+  Kanaltypen: `phone`, `mobile`, `email`, `radio`, `fax`, `other`. Die Anzeige wird je Leser maskiert:
+  Ist der Stammkontakt für die Rollen des Lesers nicht sichtbar oder die Kontaktdatenbank nicht
+  erreichbar, fehlen `contactId` und `channel`, stattdessen `"channelHidden": true`. Ist der
+  Stammkontakt gelöscht, bleibt die einsatzbezogene Angabe mit `"contactMissing": true`.
+
+#### POST `/api/cards` – Zusatzfelder
+
+```json
+{
+  "title": "EA Nord",
+  "cardKind": "section",
+  "areaColor": "#c62828",
+  "responsible": { "contactId": 7, "channel": { "value": "Florian Feldkirchen 1" } },
+  "mapLink": {
+    "lid": "0b6c3d0e-1111-4222-8333-944455556666",
+    "geometry": { "type": "Polygon", "coordinates": [[[14.08,46.72],[14.10,46.72],[14.10,46.73],[14.08,46.72]]] },
+    "style": { "color": "#c62828", "weight": 4, "fillOpacity": 0.2, "dashArray": "8,6" }
+  }
+}
+```
+
+- `responsible`: `null`/leer = keine Angabe. Mit `contactId` muss der Kontakt für den Bearbeiter
+  sichtbar sein (`404` sonst) und ein angegebener Kanal zum Kontakt gehören (`400`); Name/Funktion
+  werden aus dem Stammsatz ergänzt. Manuell: `{ "name", "function", "channel": { "type", "value" } }`.
+  Kontaktdatenbank nicht erreichbar: `503`.
+- `mapLink.lid`: zufällige UUID v4 der Zeichnung (nie die Kachel-ID). Die Kachel-ID wird daraus
+  abgeleitet – eine Wiederholung derselben Anfrage liefert dieselbe Kachel (`replay`), eine andere
+  Kachel mit derselben `lid` ergibt `409`.
+- `mapLink.geometry`: GeoJSON in EPSG:4326 (`[Länge, Breite]`), `Point`, `Polygon` oder
+  `MultiPolygon`; Abschnitte brauchen eine Fläche. Geprüft werden Koordinatenbereich, geschlossene
+  Ringe (offene werden geschlossen), mindestens drei verschiedene Eckpunkte, Fläche > 0, kein
+  Selbstschnitt, höchstens 5 000 Eckpunkte gesamt. Fehler: `400` mit deutschem Text, keine Anlage.
+- `mapLink.style`: nur `color`, `fillColor`, `weight`, `opacity`, `fillOpacity`, `dashArray`.
+- Ohne `latitude`/`longitude`/`location` wird die Kachelposition aus einem Punkt innerhalb der
+  Fläche abgeleitet; vorhandene Koordinaten oder Adressen werden nie überschrieben.
+
+#### PATCH `/api/cards/:id` – Zusatzfeld `responsible`
+
+`{ "revision": 4, "responsible": { … } }` setzt, wechselt oder (mit `null`) entfernt den
+Verantwortlichen. Revision und Historie wie bei allen Kachelfeldern (Historienaktion `responsible`).
+Ein ausdrücklich gesetztes `latitude`/`longitude`/`location` beendet die Ableitung der Position aus
+der verknüpften Fläche.
+
+#### GET `/api/lagekarte/links`
+Lesemodell der Lagekarte: alle aktiven verknüpften Kacheln des Arbeitsbereichs (archivierte nicht).
+Das Feld `canEdit` gibt das bestehende Einsatzboard-Bearbeitungsrecht der Anmeldung an (bei nicht verfügbarer
+Rollenrichtlinie vorsichtshalber `false`). Die schreibenden Routen prüfen dieses Recht weiterhin serverseitig.
+
+```json
+{
+  "canEdit": true,
+  "links": [{
+    "lid": "uuid", "incidentId": "uuid", "humanId": "B-3", "cardKind": "section",
+    "title": "EA Nord", "column": "in-bearbeitung", "color": "#c62828",
+    "mapRevision": 3, "revision": 12, "hash": "sha256",
+    "geometry": { "type": "Polygon", "coordinates": [] },
+    "style": { "color": "#c62828" },
+    "responsible": { "source": "manual", "name": "Max Muster", "function": "AL", "channel": null }
+  }]
+}
+```
+
+#### POST `/api/lagekarte/links`
+Bestehende Kachel mit einer bereits gezeichneten Geometrie verknüpfen (keine Neuanlage).
+Body: `{ "incidentId", "revision", "lid", "geometry", "style" }` – `revision` ist Pflicht (`428`),
+veraltet: `409`. Kachel bereits mit anderer Zeichnung verknüpft oder `lid` bereits vergeben: `409`.
+Gleiche Anfrage erneut: `replayed: true`. Status, Kräfte und Bezeichnung bleiben unverändert; eine
+Position wird nur ergänzt, wenn die Kachel weder Koordinaten noch Adresse hat.
+
+#### PATCH `/api/lagekarte/links/:lid`
+Grenze einer verknüpften Zeichnung aktualisieren. Body: `{ "mapRevision", "geometry", "style"? }`.
+`mapRevision` (eigene Geometrierevision, unabhängig von der Kachelrevision) ist Pflicht (`428`);
+weicht sie ab: `409` (keine stille Überschreibung). Unveränderte Geometrie: `unchanged: true`,
+keine neue Revision. Kachel archiviert oder nicht verknüpft: `404`. Antwort:
+`{ ok, card, link: { lid, incidentId, mapRevision, hash } }`. Historienaktion `map-geometry`;
+Einsatzstatus und ETB werden durch Zeichenvorgänge nicht verändert.
+
+#### DELETE `/api/lagekarte/links/:lid`
+Verknüpfung aufheben. Kachel, Kräfte und Zeichnung bleiben bestehen. Ohne Verknüpfung:
+`{ ok: true, unlinked: false }` (wiederholbar).
+
+#### GET `/api/lagekarte/start` – Zusatzfeld `linkMetadata`
+`true` (Standard): Verknüpfungs-IDs (`options.esasLink`) werden in Lagekarte-Dateien mitgespeichert.
+`false`: beim Export aus der Lagekarte weggelassen. Einstellung über
+`PUT /api/lagekarte/start/admin` mit `{ "start": { …, "linkMetadata": false } }` (nur Admin).
+
+#### POST `/api/lagekarte/export` – Prüfung
+Format „Lagekarte“ (`ext=json`): angenommen wird nur eine FeatureCollection `name: "map"`, deren
+`features` Ebenen-FeatureCollections mit gültigen Objekten sind; sonst `422`, die vorhandene
+Sicherung bleibt. Gespeichert wird atomar (`lagekarte_aktuell.<ext>`), die bisherige Datei bleibt als
+`lagekarte_vorher.<ext>`.
+
 ---
 
 ### Fahrzeugverwaltung
@@ -470,14 +590,14 @@ Fügt ein neues Fahrzeug hinzu (unterstützt Klonen).
 ```
 
 #### PATCH `/api/vehicles/:id/availability`
-Setzt die Fahrzeugverfügbarkeit/Abwesenheit.
+Setzt die Fahrzeugverfügbarkeit. Bei `available: false` ist `reason` (1–500 Zeichen nach Trimmen) Pflicht, `until` optional. Bei `available: true` wird der aktuelle Grund gelöscht. Fehlender Grund: HTTP 400.
 
 **Request Body:**
 ```json
 {
-  "status": "verfügbar|abwesend|im_einsatz",
+  "available": false,
   "until": "ISO-8601 timestamp",
-  "reason": "Wartung, Schulung, etc."
+  "reason": "Wartung"
 }
 ```
 
@@ -578,14 +698,14 @@ Gibt den Alarmierungsstatus der Gruppen zurück.
 ```
 
 #### PATCH `/api/groups/:name/availability`
-Setzt die gruppenweite Verfügbarkeit.
+Setzt die gruppenweite Verfügbarkeit einschließlich der zugehörigen Einheiten; dieselben Pflichtfeldregeln wie bei der Einheitenverfügbarkeit gelten.
 
 **Request Body:**
 ```json
 {
-  "status": "verfügbar|abwesend",
+  "available": false,
   "until": "ISO-8601 timestamp",
-  "reason": "string"
+  "reason": "Übung"
 }
 ```
 
@@ -2834,6 +2954,38 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 - Die Aktionen `memory.store`, `memory.correct`, `memory.forget` verwenden dieselbe Vorschlags-/Bestätigungs-API. Für systemweite Einträge sind Administratorrechte erforderlich.
 - `GET /api/admin/ai-memory?kind=role&q=...`, `POST /api/admin/ai-memory`, `PUT /api/admin/ai-memory/:id`, `GET /api/admin/ai-memory/:id/history`: Administrator und entsperrter Master; Änderungen revisionsgesichert.
 - Private Wissenseinträge werden nur vom Hauptserver anhand der authentifizierten Identität zusammengestellt; der interne Worker-Endpunkt stellt ausschließlich gemeinsame Einträge für die Lageanalyse bereit.
+
+### Arbeitsansichten (AP1)
+- GET /api/workplaces: authentifiziert; liefert nur aktivierte, implementierte Ansichten der zugewiesenen Rollen mit Leserecht für mindestens ein ausgewähltes Modul.
+- PUT /api/workplaces/:id/layout: authentifiziert, ausschließlich eigene freigegebene Arbeitsansicht; Body `{"layout":{"split":60,"items":[{"id":"board","position":"full"}]}}` (alle freigegebenen Module genau einmal; Position left/right/full, Spaltenanteil 30–75). `{"layout":null}` stellt den Standard wieder her. GET /api/workplaces enthält bei gespeicherter persönlicher Anordnung das Feld layout je Ansicht. Keine Änderung von Einsatzdaten, Modul- oder Rollenrechten.
+- GET /api/admin/workplaces: Admin; Konfiguration und registrierte Arbeitsplatzdefinitionen der bestehenden Rollen.
+- PUT /api/admin/workplaces: Admin, Master entsperrt; Anzeige-Konfiguration `{"roles":{"S1":{"enabled":true,"modules":["forces","sections","tasks","messages"]}}}`. Unbekannte Rollen/Module werden abgelehnt; keine Änderung von Rollenrechten.
+
+
+### S1-Personalrecht (SKKM S. 41, 12–13 und 43)
+
+Das bestehende Personalrecht ist über `apps.personal` (edit/view/none) der tatsächlichen Rolle S1 beschränkbar. Erfordert Einsatzboard-Lesezugriff; allgemeines Board-Edit bleibt unabhängig. Die vorhandenen Kartenendpunkte `assign`, `assign-fire-brigade`, `unassign`, `personnel` prüfen serverseitig innerhalb der Core-Transaktion: begrenzte Zuordnung freier Kräfte zu bzw. zwischen vorhandenen aktiven freien Bereichen mit Bezeichnung Reserve/Bereitstellungsraum, keine taktische Zuordnung oder Abziehen eingesetzter Kräfte. Personalzahl nur auf aktiven Karten. HTTP 403 bei unzulässigen Vorgängen. Keine neue operative Schnittstelle.
+
+- PATCH /api/groups/:name/crew: S1 mit Personal-Schreibrecht und aktivierter S1-Kräfteverwaltung, operativer Scope-Header. JSON `{"total":31,"expectedTotal":21}` (nichtnegative ganze Zahlen); atomare Anpassung der Mannschaftsstärken und ggf. Anlage einer Zusatzmannschaft. HTTP 409 bei Zuordnung einer Einheit, fehlender Stärke oder abweichender bisheriger Summe; HTTP 403 ohne Berechtigung.
+
+### ETB-Vorschläge gesammelt verwerfen
+
+`POST /api/protokolle/etb/proposals/batch-decision` benötigt die bestehende ETB-Schreibberechtigung und den aktuellen operativen Scope. JSON: `scenarioId`, `sourceKeys` (eindeutige Quell-IDs), `decision: "reject"`, `notes` (Begründung). Alle Vorschläge müssen offen sein und zum aktiven Stabszeitraum gehören. Die Entscheidung erfolgt atomar; Antwort: `{ok:true,count:...}`. Bei Konflikten bleibt die gesamte Auswahl unverändert.
+
+### PATCH /api/cards/:id/responsible
+Kontaktänderung für nicht archivierte Kacheln aller Arten und Status. Authentifizierung, operativer Scope und Pflichtrevision wie bei PATCH /api/cards/:id. Berechtigt: Board-Schreibrecht oder explizites Kachel-Kontakt-Schreibrecht. Body: `{"revision":3,"responsible":{"name":"Kontakt","channel":{"type":"radio","value":"Funk 1"}}}`; null entfernt den Kontakt. Weitere Felder 403, fehlender responsible 400, fehlende Revision 428, Konflikt 409, archiviert 403. Stammdatenkontakte unterliegen der vorhandenen Sichtbarkeit. Historie und Benachrichtigung wie bei Kacheländerungen.
+
+
+## Katastrophenkategorie und rollenbezogene Checklisten (Config v43)
+
+- `GET /api/disaster-categories`: angemeldete Benutzer; Liste der Katastrophenkategorien. Adminpflege `GET/PUT /api/admin/catalogs/disasterCategories` wie die übrigen Stammdaten mit `items, revision`, unabhängig von `/api/types` und `incidentTypes` des Einsatzboards.
+
+- `POST /api/protocol/stab/hochfahren`: JSON-Feld `katastrophenkategorie` (Wert des getrennten Katalogs; Alt-Feld `einsatzart` bleibt als Alias kompatibel, bei leerem Katalog `null`). Unbekannter Wert: 400. `ausgangslage` bleibt ein separates Feld; bestehende API-Aufrufe ohne das neue Feld werden als ohne Katastrophenkategorie behandelt. GUI verlangt die Auswahl bei nicht leerem Katalog. Die Antwort kann `checklistWarning` enthalten, der Stabsstart ist dann dennoch erfolgt.
+- `PUT /api/admin/filtering-rules/scenario`: `artDesEreignisses` aus demselben Katalog; Änderung bei aktivem Stab gibt fehlende Aufgaben aus. Unverändert mitgesendete historische Werte und der Anzeigewert „Unbekannt“ bei NULL führen zu keiner impliziten Änderung. Ein tatsächlich geänderter Wert wird gegen den Katalog validiert.
+- `POST /api/protocol/stab/checkliste`: LtStb/Admin, aktiver Scope (`X-EINFO-Operational-Scope`), keine Nutzdaten, Ergebnis `{ok:true,issued:n}`.
+- `POST /api/aufgaben/:id/stop-repeat?role=S4`: aktive Wiederholung der offenen Aufgabe beenden, Scope und `revision` erforderlich. Schreibrecht für dieses Rollenboard oder LtStb/LtStbStv; sonst 403. Die Aufgabe bleibt bestehen.
+- Nur Admin: `GET /api/admin/checklists/:role` liefert `items, disasterCategories, revision` (`incidentTypes` bleibt kompatibler Alias für die Katastrophenkategorien); `PUT` mit `items, revision` speichert rollenbezogen transaktional. Einträge: `id` (falls vorhanden), `incident_type`, `title`, `description`, `task_type`, `due_minutes`, `repeat_minutes`, `sort_order`, `active`. `__stabsbeginn__` gilt für jede Katastrophenkategorie.
+- `GET /api/admin/checklists/:role/export?format=csv|json`: `{ok:true,text}`, CSV mit BOM und Semikolon; alte Kopfzeile `Einsatzart` wird weiterhin importiert. `POST /api/admin/checklists/:role/preview`: `{text,format,mode}` (merge/replace), Zeilenstatus und Probelauf-Token. `POST /api/admin/checklists/:role/import`: identische Daten plus Token, bei replace `confirmReplace:true`. Veralteter Probelauf: 409; Fehler: keine Änderung. Maximal 1 MB/2000 Zeilen, Rolle aus URL; unterstützte Rollen S1–S6, LTSTB, LTSTBSTV, EL (nicht MS). UTF-8-CSV mit optionalem BOM und Kopfzeile `Katastrophenkategorie;Titel;Beschreibung;Typ;Frist_Minuten;Wiederholung_Minuten;Reihenfolge;Aktiv`, gequotete Semikolon-/Zeilenumbruchfelder werden unterstützt. JSON: Array oder Objekt `items`, dieselben Feldnamen wie bei der Rollenpflege. Titel 1–200, Beschreibung maximal 4000 Zeichen; Frist 1–10080 Minuten (leer: Standardfrist), Wiederholung 15–1440 Minuten (leer: einmalig). `Stabsbeginn` im CSV entspricht `__stabsbeginn__`. Ergänzen aktualisiert anhand Katastrophenkategorie und Titel, ohne andere Einträge zu entfernen. Ersetzen betrifft ausschliesslich die gewählte Rolle.
 
 ## Optionales KI-Modellbenchmark-API (SQL, Entwicklungsstand)
 

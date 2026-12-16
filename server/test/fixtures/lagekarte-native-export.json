@@ -1,0 +1,88 @@
+{
+    "type": "FeatureCollection",
+    "name": "map",
+    "features": [
+        {
+            "type": "FeatureCollection",
+            "name": "zeichnungen",
+            "features": [
+                {
+                    "type": "Feature",
+                    "properties": {
+                        "options": {
+                            "fill": true,
+                            "stroke": true,
+                            "color": "#c62828",
+                            "weight": 4,
+                            "dashArray": "8,6",
+                            "fillColor": "#ef9a9a",
+                            "fillOpacity": 0.25,
+                            "esasLink": {
+                                "v": 1,
+                                "lid": "0b6c3d0e-1111-4222-8333-944455556666"
+                            }
+                        },
+                        "infoData": {
+                            "label": "EA Nord",
+                            "bezeichnung": "Einsatzabschnitt Nord",
+                            "textColor": "#000",
+                            "bgColor": "#fff",
+                            "mannschaft": [],
+                            "mannschaftAnz": 0
+                        },
+                        "type": "polygon"
+                    },
+                    "geometry": {
+                        "type": "Polygon",
+                        "coordinates": [
+                            [
+                                [
+                                    14.08,
+                                    46.72
+                                ],
+                                [
+                                    14.1,
+                                    46.73
+                                ],
+                                [
+                                    14.11,
+                                    46.715
+                                ],
+                                [
+                                    14.08,
+                                    46.72
+                                ]
+                            ]
+                        ]
+                    }
+                }
+            ]
+        }
+    ],
+    "groups": [],
+    "notes": "",
+    "view": [
+        "46.722501",
+        "14.095000"
+    ],
+    "zoom": 15,
+    "colors": [],
+    "wmslayers": [],
+    "messages": [],
+    "history": [
+        {
+            "name": "Einsatzbeginn",
+            "timestamp": 1797107571,
+            "sp": {
+                "data": {
+                    "type": "FeatureCollection",
+                    "name": "map",
+                    "features": [],
+                    "groups": [],
+                    "notes": ""
+                },
+                "timestamp": 1797107571
+            }
+        }
+    ]
+}

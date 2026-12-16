@@ -13,7 +13,7 @@ import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import RichTextEditor from "../components/RichTextEditor.jsx";
 import { contactsList } from "../api";
-import {mailDeletionPrompt,toggleMailSelection} from "../utils/mailboxSelection.mjs";
+import {mailDeletionPrompt,toggleMailSelection,visibleMailboxes} from "../utils/mailboxSelection.mjs";
 
 const INFOTYPES = [["Information", "Info"], ["Auftrag", "Auftrag"], ["Lagemeldung", "Lage"]];
 
@@ -361,10 +361,10 @@ function Compose({ box, draft, onClose, onSent }) {
   );
 }
 
-export default function MailboxPage() {
+export default function MailboxPage({fixedRole=null}={}) {
   const {user,authEpoch}=useUserAuth()||{};
   const [boxes, setBoxes] = useState(null);
-  const [role, setRole] = useState(() => { try { return localStorage.getItem("einfo.mailbox.role") || ""; } catch { return ""; } });
+  const [role, setRole] = useState(() => { if(fixedRole)return ""; try { return localStorage.getItem("einfo.mailbox.role") || ""; } catch { return ""; } });
   const [folder, setFolder] = useState("inbox");
   const [list, setList] = useState({ items: [], folderIds: [], unread: 0 });
   const [selection,setSelection]=useState(()=>new Set());
@@ -373,7 +373,7 @@ export default function MailboxPage() {
   const openSeq=useRef(0);
   const [sel, setSel] = useState(null);       // ausgewählte Nachricht (voll)
   const [compose, setCompose] = useState(null);
-  const pendingAttachment=useRef(new URLSearchParams(window.location.hash.split("?")[1] || "").get("attach"));
+  const pendingAttachment=useRef(fixedRole?null:new URLSearchParams(window.location.hash.split("?")[1] || "").get("attach"));
   const [msg, setMsg] = useState("");
   const [err, setErr] = useState("");
   const [loading, setLoading] = useState(false);
@@ -401,10 +401,11 @@ export default function MailboxPage() {
   const loadBoxes = useCallback(async () => {
     try {
       const d = await api("/api/mailbox");
-      setBoxes(d.mailboxes);
-      if (!d.mailboxes.some((b) => b.role === roleRef.current)) setRole(d.mailboxes.find((b) => b.own)?.role || d.mailboxes[0]?.role || "");
+      const allowed=visibleMailboxes(d.mailboxes,fixedRole);
+      setBoxes(allowed);
+      if (!allowed.some((b) => b.role === roleRef.current)) setRole(allowed.find((b) => b.own)?.role || allowed[0]?.role || "");
     } catch (e) { setErr(e.message); setBoxes([]); }
-  }, []);
+  }, [fixedRole]);
 
   const listSeqRef = useRef(0);               // laufende Nummer der Listen-Anfragen
   const loadList = useCallback(async () => {
@@ -430,12 +431,12 @@ export default function MailboxPage() {
     return () => clearTimeout(t);
   }, [query]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    try { if (role) localStorage.setItem("einfo.mailbox.role", role); } catch { /* privat */ }
+    try { if (role&&!fixedRole) localStorage.setItem("einfo.mailbox.role", role); } catch { /* privat */ }
     openSeq.current++;
     selectionAnchor.current=null;
     setSelection(new Set());
     setSel(null); setCompose(null); loadList();
-  }, [role, folder, loadList]);
+  }, [role, folder, loadList, fixedRole]);
 
   useEffect(()=>{
     if(!pendingAttachment.current || !boxes?.length)return;
@@ -558,14 +559,14 @@ export default function MailboxPage() {
       {/* Kopfbereich wie Aufgabenboard (aufg-header) */}
       <header className="aufg-header !mb-0">
         <div className="flex flex-wrap items-center gap-4">
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900">Postfach</h1>
-          <label className="flex items-center gap-2">
+          {!fixedRole&&<h1 className="text-xl font-extrabold tracking-tight text-slate-900">Postfach</h1>}
+          {fixedRole?<span className="text-sm font-semibold" title={box?.address||""}>{box?.displayName||fixedRole}</span>:<label className="flex items-center gap-2">
             <span className="text-xs font-medium text-slate-500">Rolle</span>
             <select className="rounded-lg border bg-white px-2 py-1.5 text-sm" value={role} onChange={(e) => setRole(e.target.value)}
               title={box?.address || ""} aria-label="Postfach der Rolle">
               {boxes.map((b) => <option key={b.role} value={b.role}>{b.displayName || b.role}</option>)}
             </select>
-          </label>
+          </label>}
           <div className="inline-flex overflow-hidden rounded-lg border text-sm" role="tablist" aria-label="Ordner">
             <button type="button" role="tab" aria-selected={folder === "inbox"} className={`px-3 py-1.5 ${folder === "inbox" ? "bg-slate-800 text-white" : "bg-white hover:bg-slate-50"}`} onClick={() => setFolder("inbox")}>
               Eingang{list.unread ? ` (${list.unread})` : ""}

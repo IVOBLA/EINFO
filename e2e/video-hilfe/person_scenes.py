@@ -12,6 +12,9 @@ from PIL import Image, ImageDraw, ImageFont
 W,H=1920,1080
 FPS=15
 DURATION=18
+# Gerenderte Länge: länger als jede Bewegung, damit der Schnitt das Bild nie strecken muss,
+# um einen längeren Sprechertext abzudecken (Auftrag 2.2: Streckfaktor höchstens ±10 %).
+RENDER_SECONDS=36
 FONT='/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf'
 BOLD='/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'
 # (scene, role on left/right, context object, factual action, result)
@@ -175,7 +178,7 @@ def printer(d,x,y,printing):
 
 def staff(d,x,ground,role,phase=0,walking=False,seated=0,direction=1,reach=0,paper=False,phone=False):
     """Frontal, friendly staff characters in the established ESAS office style."""
-    palette={'Meldestelle':('#128b8c','#9a4e3a','#edb78f'),'LtStb':('#244966','#9a9c9b','#e3b18e'),'S2':('#3e6994','#43382f','#d4a17d'),'S4':('#527d6c','#6a503b','#ebba99'),'S6':('#347c97','#684a35','#e4b18e')}
+    palette={'Meldestelle':('#128b8c','#9a4e3a','#edb78f'),'S1':('#8a5a8f','#3d2f28','#e8b48f'),'S3':('#b5643a','#2f2a26','#d9a27e'),'LtStb':('#244966','#9a9c9b','#e3b18e'),'S2':('#3e6994','#43382f','#d4a17d'),'S4':('#527d6c','#6a503b','#ebba99'),'S6':('#347c97','#684a35','#e4b18e')}
     shirt,hair,skin=palette.get(role,('#3b7996','#554033','#e4b18e'))
     navy='#23394e'; dark='#172b3b'; face='#80553d'
     bob=abs(math.sin(phase*math.tau))*8 if walking else 0
@@ -341,7 +344,7 @@ ROUTES={
  # Themenfilm 15: durchgängige Stabsarbeit (Eingang digital, Auftrag, Verteilung, Lage, Aufgaben, ETB)
  '15-stabsuebung':{
   'digital':('digital',('Meldestelle','LtStb'),'Eingang elektronisch vorlegen','Die gespeicherte Meldung ist sofort für den Leiter des Stabes sichtbar. Er öffnet sie an seinem Arbeitsplatz, ein Papiertransport ist nicht erforderlich.','Meldestelle → Leiter des Stabes'),
-  'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an den Leiter des Stabes, S2, S3 und S4 aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
+  'distribute':('distribute',('Meldestelle',('Leiter des Stabes', 'S2', 'S3', 'S4')),'Ausdrucke austeilen','Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein eigenes Blatt. Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an den Leiter des Stabes, S2, S3 und S4 aus. Das Archivexemplar bleibt bei der Meldestelle.','Meldestelle → '+' · '.join(['Leiter des Stabes', 'S2', 'S3', 'S4'])),},
 }
 
 def _office(d,title):
@@ -449,62 +452,84 @@ def render_route(out,stem,name):
     target=out/f'{stem}-{name}.mp4'
     cmd=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',str(target)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
-        for i in range(DURATION*FPS):p.stdin.write(route_still(stem,name,i/FPS).tobytes())
+        for i in range(RENDER_SECONDS*FPS):p.stdin.write(route_still(stem,name,i/FPS).tobytes())
         p.stdin.close()
         if p.wait()!=0:raise RuntimeError(target)
     return target
 
-# Anfangsanimation je Video: die laut SKKM zuständige Stabsstelle am Computer, mit dem Sprechertext zur Zuständigkeit.
-# (Video -> (Rolle, Symbol, Titel, Sprechertext))
+# Anfangsanimation je Video: alle laut SKKM-Richtlinie bzw. ÖBFV-Behelf E-31 zuständigen Stellen am Computer,
+# mit dem Sprechertext zur Zuständigkeit. Der erste Satz nennt alle zuständigen Stellen.
+# (Video -> (Rollen, Symbol, Titel, Sprechertext)); Quellen je Video in docs/video-hilfe/katalog.json (zustaendigkeit_quelle).
 INTRO={
- '01-anmeldung':('S4','login','Anmeldung und Navigation','Jede Stabsfunktion meldet sich persönlich an und arbeitet nur in ihrer eigenen Rolle. Laut SKKM ist jedem Mitglied des Stabes ein Sachgebiet mit klarer Zuständigkeit zugewiesen. Benutzer und Rechte richtet der Administrator ein.'),
- '02-einsatzstellen':('S3','map','Einsatzstellenübersicht','Laut SKKM führt S3 – Einsatz die Einsatzstellen und ihren Bearbeitungsstand. S2 – Lage stellt daraus das Lagebild dar, S1 – Personal führt die Stärkenübersicht der eingesetzten Kräfte. In ESAS bearbeitet standardmäßig S2 das Board; die Rechte kann der Administrator anpassen.'),
- '03-abschnitte':('S3','map','Einsatzstellen und Abschnitte','Laut SKKM gliedert S3 – Einsatz den Einsatzraum in Abschnitte und Einsatzstellen. S2 – Lage übernimmt diese Gliederung in das Lagebild, S1 – Personal führt die Stärke je Abschnitt. Die Eingabe im Board erfolgt mit den eingestellten Rechten, standardmäßig durch S2.'),
- '04-kraefte':('S1','truck','Fahrzeuge und Mannschaft','Laut SKKM führt S1 – Personal die Stärkenübersicht: welche Kräfte wo und mit welcher Tätigkeit eingesetzt sind. S3 – Einsatz disponiert die Kräfte zu den Einsatzstellen, S2 – Lage zeigt sie im Lagebild. Im Board arbeitet standardmäßig S2.'),
- '05-meldestelle':('Meldestelle','digital','Meldestelle – eingehende Meldung','Laut ÖBFV-Behelf E-31 nimmt die Meldestelle alle eingehenden Meldungen entgegen, erfasst sie im Geschäftsbuch und leitet sie über den Leiter des Stabes an die zuständigen Sachgebiete weiter.'),
- '06-scan':('Meldestelle','scan','Meldezettel scannen','Für eingescannte Meldezettel ist die Meldestelle zuständig. Sie liest die Zettel ein, prüft die erkannten Angaben gegen das Original und erfasst sie im Geschäftsbuch.'),
- '07-sprache':('Meldestelle','mic','Spracheingabe','Für diktierte Texte ist die jeweils erfassende Stelle verantwortlich: bei Meldungen die Meldestelle, im Einsatztagebuch S3 – Einsatz. Sie prüft den erkannten Text vor dem Speichern.'),
- '08-aufgaben':('S4','checklist','Aufgabenübersicht','Laut SKKM erteilen der Leiter des Stabes und S3 – Einsatz Aufträge. Jedes Sachgebiet führt seine Aufträge in der eigenen Aufgabenübersicht und meldet die Erledigung zurück. S3 kontrolliert die Durchführung.'),
- '09-lagekarte':('S2','map','Karte und Einsatzposition','Laut SKKM führt S2 – Lage die Lagekarte und damit das gemeinsame Lagebild des Stabes. S2 prüft die Positionen der Einsatzstellen und hält die Karte aktuell.'),
- '10-wetter-pegel':('S2','water','Wetterinformationen und Pegel','Laut SKKM beschafft S2 – Lage Wetter- und Pegelinformationen und beurteilt sie für das Lagebild. Die Dokumentation im Einsatztagebuch übernimmt S3 – Einsatz.'),
- '11-protokolle':('S3','books','Geschäftsbuch und Einsatztagebuch','Laut ÖBFV-Behelf E-31 führt die Meldestelle das Geschäftsbuch und S3 – Einsatz das Einsatztagebuch. Das Recht zum Bearbeiten der Protokolle vergibt der Administrator.'),
- '12-postfach':('S4','mail','E-Mail-Postfach','Jede Stabsstelle hat ein eigenes Postfach und ist für ihre E-Mails selbst verantwortlich. Laut SKKM sorgt S6 – Kommunikation für die Kommunikationsverbindungen und die Richtigkeit der Kontakte.'),
- '13-dateiablage':('S3','folder','Dateiablage','Jede Stabsstelle kann in der Dateiablage Ordner anlegen und Dokumente ablegen. Sie ist für ihre eigenen Unterlagen und deren Freigabe verantwortlich.'),
- '14-kontakte':('S6','phone','Kontakte','Laut SKKM ist S6 – Kommunikation für die Kommunikationsverbindungen des Stabes zuständig und pflegt die allgemeinen Kontakte. Die übrigen Stabsstellen nutzen sie für ihre Arbeit.'),
- '15-stabsuebung':('LtStb','checklist','Durchgängige Stabsübung','Laut SKKM arbeiten Meldestelle, Leiter des Stabes und Sachgebiete im Führungsverfahren zusammen: Meldungen werden erfasst, kontrolliert und verteilt, Aufträge erteilt, das Lagebild geführt und alles im Einsatztagebuch dokumentiert.'),
- 'Meldestelle-Eingang-LtStb-ohne-computer':('Meldestelle','paper','Meldestelle – Eingang Papier','Laut ÖBFV-Behelf E-31 erfasst die Meldestelle jede eingehende Meldung, legt sie dem Leiter des Stabes zur Kontrolle vor und verteilt sie danach an die zuständigen Sachgebiete.'),
- 'Meldestelle-Eingang-LtStb-mit-computer':('Meldestelle','digital','Meldestelle – Eingang digital','Die Meldestelle erfasst eingehende Meldungen. Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach verteilt die Meldestelle die Ausdrucke.'),
- 'Stabsstelle-Ausgang-LtStb-ohne-computer':('S2','paper','Stabsstelle – Ausgang Papier','Ein Ausgang entsteht immer bei einer Stabsstelle. Der Leiter des Stabes kontrolliert und zeichnet ab; die Meldestelle vervollständigt, übermittelt und verteilt.'),
- 'Stabsstelle-Ausgang-LtStb-mit-computer':('S2','digital','Stabsstelle – Ausgang digital','Ein Ausgang entsteht immer bei einer Stabsstelle. Der Leiter des Stabes kontrolliert und bestätigt ihn; das betroffene Sachgebiet ergänzt nur er.'),
- 'Meldestelle-Ausgang-LtStb-ohne-computer':('Meldestelle','paper','Meldestelle – Ausgang Papier','Für die Übermittlung eines abgezeichneten Ausgangs nach außen, seinen Abschluss und das Verteilen der Ausdrucke ist die Meldestelle zuständig.'),
- 'Meldestelle-Ausgang-LtStb-mit-computer':('Meldestelle','digital','Meldestelle – Ausgang digital','Für die Übermittlung eines bestätigten Ausgangs, das Ergänzen des Kanals, den Abschluss und das Verteilen der Ausdrucke ist die Meldestelle zuständig.'),
- 'Stabsstelle-Ausgang-Direkt-Email-computer':('S6','mail','Stabspostfach – direkt kommuniziert','Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren. Die Meldestelle schließt den so entstandenen Protokolleintrag ab und verteilt die Ausdrucke.'),
+ '01-anmeldung':(('Alle',),'login','Anmeldung und Navigation','Die Anmeldung betrifft alle Stabsfunktionen. Jede Stabsfunktion meldet sich persönlich an und arbeitet nur in ihrer eigenen Rolle. Benutzer und Rechte richtet der Administrator ein.'),
+ '02-einsatzstellen':(('S2','S3'),'map','Einsatzstellenübersicht','Mit der Einsatzstellenübersicht arbeiten S2 – Lage und S3 – Einsatz. S2 bezeichnet jede Gefahren-, Schadens- und Einsatzstelle eindeutig und hält ihren Stand mit Uhrzeit und Änderungen aktuell. S3 stellt die laufenden Einsätze dar und teilt den Einsatzstellen die Kräfte zu. So steht es im ÖBFV-Behelf E-31 und in der SKKM-Richtlinie. Im Video bedient S2 die Übersicht.'),
+ '03-abschnitte':(('S2','S3'),'map','Einsatzstellen und Abschnitte','Mit Einsatzstellen und Abschnitten arbeiten S2 – Lage und S3 – Einsatz. S2 führt in der Einsatzstellenübersicht den Stand je Einsatzstelle und je Abschnitt. S3 plant die Durchführung und teilt die Kräfte den Abschnitten und Einsatzstellen zu; die Bezeichnungen müssen mit der Einsatzstellenübersicht übereinstimmen. Im Video bedient S2 das Board.'),
+ '04-kraefte':(('S1','S3'),'truck','Fahrzeuge und Mannschaft','Mit Fahrzeugen und Mannschaft arbeiten S1 – Personal und S3 – Einsatz. S1 führt die Stärkeübersicht: wie viele Kräfte zu welchem Zeitpunkt im Einsatz stehen und welche frei sind. S3 teilt die Kräfte den Einsatzstellen und Abschnitten zu; Kräfteeinteilung und Stärkeübersicht müssen übereinstimmen. Im Video bedient S2 das Board, weil ESAS die Bearbeitung standardmäßig S2 freigibt.'),
+ '05-meldestelle':(('Meldestelle',),'digital','Meldestelle – eingehende Meldung','Für eingehende Meldungen ist die Meldestelle zuständig. Laut ÖBFV-Behelf E-31 nimmt sie alle eingehenden Informationen entgegen, trägt sie ins Geschäftsbuch ein, legt sie dem Leiter des Stabes vor und verteilt sie danach an die Sachgebiete.'),
+ '06-scan':(('Meldestelle',),'scan','Meldezettel scannen','Für eingescannte Meldezettel ist die Meldestelle zuständig. Laut ÖBFV-Behelf E-31 verschriftlicht sie eingehende Informationen; sie prüft die erkannten Angaben gegen das Original und erfasst sie im Geschäftsbuch.'),
+ '07-sprache':(('Meldestelle',),'mic','Spracheingabe','Für diktierte Meldungen ist die Meldestelle zuständig, weil sie eingehende Informationen verschriftlicht. Sie prüft den erkannten Text vor dem Speichern.'),
+ '08-aufgaben':(('Alle',),'checklist','Aufgabenübersicht','Die Aufgabenübersicht nutzen alle Sachgebiete für ihre eigenen Aufträge. Laut SKKM-Richtlinie ist S3 – Einsatz für die Aufträge federführend. Jedes Sachgebiet führt seine Aufträge in der eigenen Übersicht und meldet die Erledigung zurück.'),
+ '09-lagekarte':(('S2',),'map','Karte und Einsatzposition','Für die Lagekarte ist S2 – Lage zuständig. Laut SKKM-Richtlinie führt S2 die Lagekarte, in der Gefahren und Schäden verortet werden, und hält sie aktuell.'),
+ '10-wetter-pegel':(('S2',),'water','Wetterinformationen und Pegel','Für Wetterinformationen ist S2 – Lage zuständig. Laut SKKM-Richtlinie ist die Wetterlage Teil der allgemeinen Lage, die S2 beurteilt. Pegelstände nennt die Richtlinie nicht ausdrücklich; sie fließen hier als Teil der Lage ein.'),
+ '11-protokolle':(('Meldestelle','S3'),'books','Geschäftsbuch und Einsatztagebuch','Mit den Protokollen arbeiten die Meldestelle und S3 – Einsatz. Die Meldestelle führt das Geschäftsbuch: jeder Ein- und Ausgang erhält eine Geschäftszahl mit Uhrzeit und Absender. S3 führt das Einsatztagebuch mit Entscheidungen, Aufträgen und Lagemeldungen; für den einzelnen Eintrag ist das federführende Sachgebiet verantwortlich. Im Video bedient der Leiter des Stabes die Ansicht.'),
+ '12-postfach':(('Alle',),'mail','E-Mail-Postfach','Das Postfach nutzen alle Stabsstellen; jede ist für ihre eigenen E-Mails verantwortlich. Laut SKKM-Richtlinie organisiert S6 – Kommunikation die Kommunikation des Stabes.'),
+ '13-dateiablage':(('Alle',),'folder','Dateiablage','Die Dateiablage nutzen alle Stabsstellen. Jede legt dort ihre eigenen Unterlagen ab und ist für sie verantwortlich.'),
+ '14-kontakte':(('S6',),'phone','Kontakte','Für die Kontakte ist S6 – Kommunikation zuständig. Laut ÖBFV-Behelf E-31 führt S6 das Kommunikationsverzeichnis; die übrigen Stabsstellen nutzen es für ihre Arbeit.'),
+ '15-stabsuebung':(('Alle',),'checklist','Durchgängige Stabsübung','Die Stabsübung betrifft alle Stabsfunktionen. Laut SKKM-Richtlinie leitet der Leiter des Stabes die Stabsarbeit; Meldestelle und Sachgebiete erfassen Meldungen, verteilen sie, erteilen Aufträge, führen das Lagebild und dokumentieren im Einsatztagebuch.'),
+ 'Meldestelle-Eingang-LtStb-ohne-computer':(('Meldestelle',),'paper','Meldestelle – Eingang ohne Computer','Für eingehende Meldungen ist die Meldestelle zuständig. Laut ÖBFV-Behelf E-31 erfasst sie jede eingehende Meldung, legt sie dem Leiter des Stabes zur Kontrolle vor und verteilt sie danach an die Sachgebiete.'),
+ 'Meldestelle-Eingang-LtStb-mit-computer':(('Meldestelle',),'digital','Meldestelle – Eingang mit Computer','Für eingehende Meldungen ist die Meldestelle zuständig. Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach verteilt die Meldestelle die Ausdrucke.'),
+ 'Stabsstelle-Ausgang-LtStb-ohne-computer':(('S2',),'paper','Stabsstelle – Ausgang ohne Computer','Hier erfasst S2 – Lage den Ausgang. Der Leiter des Stabes kontrolliert und zeichnet ab; die Meldestelle vervollständigt, übermittelt und verteilt.'),
+ 'Stabsstelle-Ausgang-LtStb-mit-computer':(('S2',),'digital','Stabsstelle – Ausgang mit Computer','Hier erfasst S2 – Lage den Ausgang. Der Leiter des Stabes kontrolliert und bestätigt ihn; das betroffene Sachgebiet ergänzt nur er.'),
+ 'Meldestelle-Ausgang-LtStb-ohne-computer':(('Meldestelle',),'paper','Meldestelle – Ausgang ohne Computer','Für die Übermittlung eines abgezeichneten Ausgangs nach außen ist die Meldestelle zuständig. Laut ÖBFV-Behelf E-31 fertigt sie genehmigte Ausgänge ab, trägt sie ins Geschäftsbuch ein und verteilt die Ausdrucke.'),
+ 'Meldestelle-Ausgang-LtStb-mit-computer':(('Meldestelle',),'digital','Meldestelle – Ausgang mit Computer','Für die Übermittlung eines bestätigten Ausgangs ist die Meldestelle zuständig. Sie ergänzt den Kanal, übermittelt, schließt ab und verteilt die Ausdrucke.'),
+ 'Stabsstelle-Ausgang-Direkt-Email-computer':(('S6',),'mail','Stabsstelle – Ausgang per E-Mail','Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren, hier S6 – Kommunikation. Die Meldestelle schließt den so entstandenen Protokolleintrag ab und verteilt die Ausdrucke.'),
 }
-ROLE_LABEL={'S1':'S1 – Personal','S2':'S2 – Lage','S3':'S3 – Einsatz','S4':'S4 – Versorgung','S5':'S5 – Öffentlichkeitsarbeit','S6':'S6 – Kommunikation','LtStb':'Leiter des Stabes','Meldestelle':'Meldestelle'}
+ROLE_LABEL={'S1':'S1 – Personal','S2':'S2 – Lage','S3':'S3 – Einsatz','S4':'S4 – Versorgung','S5':'S5 – Öffentlichkeitsarbeit','S6':'S6 – Kommunikation','LtStb':'Leiter des Stabes','Meldestelle':'Meldestelle','Alle':'alle Stabsfunktionen'}
+
+def intro_roles_label(roles):
+    names=[ROLE_LABEL.get(r,r) for r in roles]
+    return names[0] if len(names)==1 else ', '.join(names[:-1])+' und '+names[-1]
 
 def intro_frame(stem,t):
-    role,kind,title,_speech=INTRO[stem]
+    """Anfangsanimation: je zuständiger Stelle eine Person am Computer mit Rollenbezeichnung."""
+    roles,kind,title,_speech=INTRO[stem]
     im=Image.new('RGB',(W,H),'#f5f6f3');d=ImageDraw.Draw(im)
     d.rectangle((0,0,W,136),fill='#17364b')
     text(d,(48,44),title,47,'#ffffff',True,'lm')
-    text(d,(48,99),'ESAS-HILFEVIDEO  ·  Zuständigkeit nach SKKM',27,'#badce6',False,'lm')
+    text(d,(48,99),'ESAS-HILFEVIDEO  ·  Zuständigkeit nach SKKM-Richtlinie und ÖBFV-Behelf E-31',27,'#badce6',False,'lm')
     rect(d,(58,188,340,445),'#d4e6ec','#bed0d5',4,15)
     d.rectangle((78,207,320,425),fill='#e8f4f6')
     d.line((199,208,199,425),fill='#b2cdd8',width=7);d.line((78,316,320,316),fill='#b2cdd8',width=7)
     d.rectangle((0,765,W,1080),fill='#dce4e8');d.rectangle((0,752,W,765),fill='#b8c8cf')
     ground=905
-    desk(d,930,710,ROLE_LABEL.get(role,role),True,t>1.5)
-    staff(d,650,ground,role,t,seated=1,direction=1,reach=.7+.18*math.sin(t*7))
-    obj(d,1400,560,kind,1.1)
+    people=['S1','S2','S3','S6'] if roles==('Alle',) else list(roles)
+    n=len(people)
+    if n==1:
+        desk(d,930,710,ROLE_LABEL.get(people[0],people[0]),True,t>1.5)
+        staff(d,650,ground,people[0],t,seated=1,direction=1,reach=.7+.18*math.sin(t*7))
+        obj(d,1400,560,kind,1.1)
+    else:
+        # Arbeitsplätze gleichmäßig verteilt; jede Person arbeitet am eigenen Computer (phasenversetzt).
+        span=1380 if n>2 else 1000
+        xs=[960-span//2+round(i*span/(n-1)) for i in range(n)]
+        half=min(200,span//(2*(n-1))-50)
+        for i,(x,role) in enumerate(zip(xs,people)):
+            desk(d,x+60,710,'',True,t>1.5+i*.6,half=half)
+            staff(d,x-95,ground,role,t+i*.4,seated=1,direction=1,reach=.7+.18*math.sin(t*7+i*1.7))
+            # Namensschild über dem Arbeitsplatz: gut lesbar, von keiner Figur verdeckt.
+            label=ROLE_LABEL.get(role,role);w=24*len(label)//1+40
+            rect(d,(x-w//2,470,x+w//2,522),'#17364b',r=12)
+            text(d,(x,496),label,30,'#ffffff',True)
+        if n==2: obj(d,960,330,kind,.9)
     rect(d,(52,979,1868,1051),'#edf3f4',r=20)
-    text(d,(80,1015),'Zuständig: '+ROLE_LABEL.get(role,role),35,'#17364b',True,'lm')
+    text(d,(80,1015),'Zuständig: '+intro_roles_label(roles),35,'#17364b',True,'lm')
     return im
 
 def render_intro(out,stem):
     target=out/f'{stem}-intro.mp4'
     cmd=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',str(target)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
-        for i in range(DURATION*FPS):p.stdin.write(intro_frame(stem,i/FPS).tobytes())
+        for i in range(RENDER_SECONDS*FPS):p.stdin.write(intro_frame(stem,i/FPS).tobytes())
         p.stdin.close()
         if p.wait()!=0:raise RuntimeError(target)
     return target
@@ -514,7 +539,7 @@ def render(out,stem,spec,review=False):
     header='ANIMIERTER MELDEWEG' if stem in ROUTES else 'ANIMIERTE SZENE'
     cmd=['ffmpeg','-hide_banner','-loglevel','error','-y','-f','rawvideo','-pix_fmt','rgb24','-s',f'{W}x{H}','-r',str(FPS),'-i','-','-an','-c:v','libx264','-preset','veryfast','-crf','22','-pix_fmt','yuv420p','-threads','2','-movflags','+faststart',str(target)]
     with subprocess.Popen(cmd,stdin=subprocess.PIPE) as p:
-        for i in range(DURATION*FPS):p.stdin.write(frame(spec,i/FPS,review,header).tobytes())
+        for i in range(RENDER_SECONDS*FPS):p.stdin.write(frame(spec,i/FPS,review,header).tobytes())
         p.stdin.close()
         if p.wait()!=0:raise RuntimeError(stem)
     return target

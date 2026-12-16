@@ -14,15 +14,20 @@ export function resetDemoVideoOffer(){
   try{sessionStorage.removeItem(DEMO_VIDEO_OFFERED_KEY);}catch{}
 }
 
+// Ohne Vorschaubild (ältere Installationen): Standbild aus dem Video nach der Anfangsanimation.
+const FALLBACK_PREVIEW_S=20;
+
 function Preview({video,onSelect}){
   const ref=useRef(null);
-  // Nur Metadaten laden; "#t=3" zeigt ein Standbild nach 3 s als Vorschau.
-  // Beim Darüberfahren läuft die Vorschau stumm an.
+  // Vorschaubild = vom Server geliefertes Poster aus der ersten Bedienszene (kein weißes Bild).
+  // Beim Darüberfahren läuft die Vorschau stumm an; erst dann wird das Video geladen.
+  const start=video.poster?0:FALLBACK_PREVIEW_S;
   return <button type="button" onClick={()=>onSelect(video)}
     onMouseEnter={()=>{ref.current?.play?.().catch(()=>{});}}
-    onMouseLeave={()=>{const v=ref.current;if(v){v.pause();v.currentTime=3;}}}
+    onMouseLeave={()=>{const v=ref.current;if(v){v.pause();v.currentTime=start;}}}
     className="text-left rounded-lg border border-gray-200 bg-white hover:border-blue-500 hover:shadow focus:outline-none focus:ring-2 focus:ring-blue-500 overflow-hidden">
-    <video ref={ref} src={`${video.video}#t=3`} preload="metadata" muted playsInline
+    <video ref={ref} src={video.poster?video.video:`${video.video}#t=${FALLBACK_PREVIEW_S}`} poster={video.poster||undefined}
+      preload={video.poster?"none":"metadata"} muted playsInline
       className="w-full aspect-video bg-black object-cover pointer-events-none"/>
     <div className="px-2 py-1.5 text-sm font-medium text-gray-800">{video.title}</div>
   </button>;

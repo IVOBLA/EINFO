@@ -32,7 +32,7 @@ function RowToggle({expanded,onToggle,detailId,label,children}){
     <span className="truncate">{children}</span>
   </button>;
 }
-function Proposal({candidate,onDecision,busy,canEdit}){
+function Proposal({candidate,onDecision,busy,canEdit,selected,onSelect,rejectLabel="Nicht relevant"}){
   const informationId=useId();
   const event=candidate.payload;
   const [information,setInformation]=useState(event.information),[notes,setNotes]=useState("");
@@ -40,6 +40,7 @@ function Proposal({candidate,onDecision,busy,canEdit}){
   const toggle=()=>setExpanded(value=>!value);
   return <>
     <tr onClick={toggle} className="cursor-pointer border-t border-amber-100 bg-white hover:bg-amber-100/60">
+      {canEdit&&<td className="px-2 text-center" onClick={e=>e.stopPropagation()}><input type="checkbox" aria-label={"Vorschlag auswählen: "+event.information} checked={selected} disabled={busy} onChange={e=>onSelect(candidate.source_key,e.target.checked)}/></td>}
       <td className={summaryCell}>
         <RowToggle expanded={expanded} onToggle={toggle} detailId={detailId} label={"Vorschlagsdetails: "+information.replace(/\s+/g," ").slice(0,100)}>{formatDateTime(event.eventTime)}</RowToggle>
       </td>
@@ -48,12 +49,12 @@ function Proposal({candidate,onDecision,busy,canEdit}){
       {canEdit&&<td className="px-2 py-0.5 whitespace-nowrap" onClick={e=>e.stopPropagation()}>
         <div className="flex items-center gap-1">
           <button type="button" className={compactButton+" border-blue-700 bg-blue-700 text-white"} disabled={busy||!information.trim()} onClick={()=>onDecision(candidate,"accept",information,notes)}>Übernehmen</button>
-          <button type="button" className={compactButton+" border-slate-300 bg-white text-slate-700"} disabled={busy} onClick={()=>onDecision(candidate,"reject",information,notes.trim()||"Nicht relevant")}>Nicht relevant</button>
+          <button type="button" className={compactButton+" border-slate-300 bg-white text-slate-700"} disabled={busy} onClick={()=>onDecision(candidate,"reject",information,notes.trim()||"Nicht relevant")}>{rejectLabel}</button>
         </div>
       </td>}
     </tr>
     {expanded&&<tr id={detailId} className="border-t border-amber-100 bg-amber-50">
-      <td colSpan={canEdit?4:3} className="px-3 py-2">
+      <td colSpan={canEdit?5:3} className="px-3 py-2">
         <div className="grid gap-2 md:grid-cols-[1fr_2fr_1fr]">
           <div className="min-w-0 break-words text-xs">
             <div className={detailLabel}>Quelle / Ereignis</div>
@@ -223,11 +224,12 @@ function EntryAttachments({row,scenarioId,canEdit,busy,onUpload}){
   </div>;
 }
 
-export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null}){
+export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=null,embedded=false,onOpen,refreshRevision=0}){
   const {state:demoState}=useDemoMode();
   const dialogRef=useRef(null);
   useEffect(()=>{
     const dialog=dialogRef.current;
+    if(!dialog)return;
     if(!dialog.open) dialog.showModal();
     return ()=>{if(dialog.open)dialog.close();};
   },[]);
@@ -242,11 +244,19 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       information:p.information||"",notes:p.notes||"",eventTime:p.eventTime instanceof Date?p.eventTime:null};
   };
   const [proposals,setProposals]=useState([]),[proposalError,setProposalError]=useState(""),[automationStatus,setAutomationStatus]=useState(null);
+  const [selection,setSelection]=useState({scope:"",keys:[]});
+  const selectionScope=JSON.stringify([data?.context?.scenarioId,data?.scope??null]);
+  const selected=new Set(selection.scope===selectionScope?selection.keys:[]);
+  const selectedKeys=proposals.filter(candidate=>selected.has(candidate.source_key)).map(candidate=>candidate.source_key);
+  function selectProposal(key,checked){
+    setSelection({scope:selectionScope,keys:checked?[...new Set([...selectedKeys,key])]:selectedKeys.filter(value=>value!==key)});
+  }
   const [regional,setRegional]=useState(null),[regionalKey,setRegionalKey]=useState(""),[regionalNotes,setRegionalNotes]=useState("");
   const regionalRequest=useRef(null);
   const [form,setForm]=useState(()=>createForm()),[id,setId]=useState(requestId);
   const [newFiles,setNewFiles]=useState([]),[pendingUpload,setPendingUpload]=useState(null);
-  const [proposalsOpen,setProposalsOpen]=useState(false),[entriesOpen,setEntriesOpen]=useState(false);
+  const [proposalsOpen,setProposalsOpen]=useState(embedded),[entriesOpen,setEntriesOpen]=useState(false);
+  const proposalsTitleId=useId(),proposalsContentId=useId();
   const refresh=async()=>{
     // Synchronize the source events first; automatic ETB entries produced
     // by that request must already be visible in the subsequent table load.
@@ -259,12 +269,15 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     const r=await fetch("/api/protokolle/etb/entries",{credentials:"include",cache:"no-store"});
     if(!r.ok)throw new Error("Einsatztagebuch konnte nicht geladen werden.");
     const j=await r.json();setData(j);
-    const same=list&&list.scenarioId===j.context.scenarioId;
+    const same=list&&list.scenarioId===j.context.scenarioId&&(!list.scope||!j.scope||(list.scope.id===j.scope.id&&list.scope.generation===j.scope.generation));
+    const scope=JSON.stringify([j.context.scenarioId,j.scope??null]);
+    const available=new Set(same&&j.canEdit?list.proposals.map(candidate=>candidate.source_key):[]);
+    setSelection(previous=>({scope,keys:previous.scope===scope?previous.keys.filter(key=>available.has(key)):[]}));
     setProposals(same?list.proposals:[]);
     setAutomationStatus(same?list.automationStatus:null);
     if(list&&!same)setProposalError("Einsatz wurde gewechselt. Bitte aktualisieren.");
   };
-  useEffect(()=>{refresh().catch(e=>setError(e.message));},[demoState?.demoMode]);
+  useEffect(()=>{refresh().catch(e=>setError(e.message));},[demoState?.demoMode,refreshRevision]);
   async function loadRegional(){
     setBusy(true);setError("");setRegionalKey("");regionalRequest.current=null;
     try{
@@ -295,6 +308,18 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
       const j=await r.json();if(!r.ok)throw new Error(j.error||"Entscheidung fehlgeschlagen");
       await refresh();onSaved?.();
     }catch(e){setError(e.message);}finally{setBusy(false);}
+  }
+  async function decideSelected(){
+    if(!data.canEdit||!selectedKeys.length||busy)return;
+    if(!window.confirm(selectedKeys.length+" ausgewählte Vorschläge wirklich verwerfen?"))return;
+    setBusy(true);setError("");
+    try{
+      const r=await fetch("/api/protokolle/etb/proposals/batch-decision",{method:"POST",credentials:"include",headers:{"Content-Type":"application/json",...scopeHeaders(data.scope)},body:JSON.stringify({scenarioId:data.context.scenarioId,sourceKeys:selectedKeys,decision:"reject",notes:"Nicht relevant"})});
+      const j=await r.json();if(!r.ok)throw new Error(j.error||"Sammelentscheidung fehlgeschlagen");
+      setSelection({scope:selectionScope,keys:[]});
+      await refresh();onSaved?.();
+    }catch(e){setError(e.message);try{await refresh();}catch{}}
+    finally{setBusy(false);}
   }
   async function editEntry(row,patch){
     setBusy(true);setError("");
@@ -343,6 +368,49 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     }catch(e){setError(e.message);}finally{setBusy(false);}
   };
   const close=()=>{if(!busy){dialogRef.current?.close();onClose?.();}};
+  // The workplace and the full ETB dialog deliberately use the same
+  // proposal table, edit details, permissions and decision handlers.
+  const proposalSection=data?.context?.scenarioId?(
+    <section aria-labelledby={proposalsTitleId} className={"rounded-md border border-amber-200 bg-amber-50 "+(proposalsOpen&&proposals.length?"flex shrink-0 flex-col min-h-0":"shrink-0")}>
+        <div className="flex shrink-0 flex-wrap gap-2 items-center justify-between rounded-t-md bg-amber-100 px-2 py-1.5">
+          <h3 id={proposalsTitleId} className="flex-1 font-semibold text-amber-950"><button type="button" aria-expanded={proposalsOpen} aria-controls={proposalsContentId} onClick={()=>setProposalsOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{proposalsOpen?"▾":"▸"}</span>Offene Übernahmevorschläge ({proposals.length})</button></h3>
+          <button type="button" disabled={busy} className={compactButton+" border-amber-300 bg-white"} onClick={()=>refresh().catch(e=>setError(e.message))}>Aktualisieren</button>
+        </div>
+        {proposalError&&<p role="alert" className="px-2 py-1 text-red-700">{proposalError}</p>}
+        {automationStatus==="start-pending"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stabsstart noch nicht abgeschlossen. Bitte Stab hochfahren fortsetzen.</p>}
+        {automationStatus==="inactive"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stab ist nicht hochgefahren: Einsatztagebuch und Vorschläge sind schreibgeschützt.</p>}
+        {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
+        <div id={proposalsContentId} hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
+        {!proposals.length&&!proposalError&&<p className="px-2 py-1.5 text-xs text-slate-600">Keine offenen Vorschläge.</p>}
+        {data.canEdit&&proposals.length>0&&<div className="flex flex-wrap items-center gap-2 px-2 py-1 border-b border-amber-200">
+          <span aria-live="polite">{selectedKeys.length} von {proposals.length} ausgewählt</span>
+          <button type="button" className={compactButton+" border-red-300 bg-white text-red-800"} disabled={busy||!selectedKeys.length} onClick={decideSelected}>Ausgewählte verwerfen</button>
+        </div>}
+        {proposals.length>0&&<div className="min-h-0 max-h-[52dvh] overflow-auto rounded-b-md">
+          <table className="w-full table-fixed border-collapse text-xs" style={{minWidth:data.canEdit?760:480}} aria-labelledby={proposalsTitleId}>
+            <thead className="sticky top-0 z-10 bg-amber-50 text-xs text-amber-950"><tr>
+              {data.canEdit&&<th scope="col" className="w-9 text-center"><input type="checkbox" aria-label="Alle Vorschläge auswählen" title="Alle Vorschläge auswählen" checked={selectedKeys.length===proposals.length} ref={element=>{if(element)element.indeterminate=selectedKeys.length>0&&selectedKeys.length<proposals.length;}} disabled={busy} onChange={e=>setSelection({scope:selectionScope,keys:e.target.checked?proposals.map(candidate=>candidate.source_key):[]})}/></th>}
+              <th scope="col" className="w-[155px] px-2 py-1 text-left">Datum/Uhrzeit</th>
+              <th scope="col" className="w-[20%] px-2 py-1 text-left">Absender/Empfänger</th>
+              <th scope="col" className="px-2 py-1 text-left">Information</th>
+              {data.canEdit&&<th scope="col" className="w-[215px] px-2 py-1 text-left">Aktion</th>}
+            </tr></thead>
+            <tbody>{proposals.map(candidate=><Proposal key={JSON.stringify([selectionScope,candidate.source_key])} candidate={candidate} rejectLabel={embedded?"Verwerfen":"Nicht relevant"} canEdit={data.canEdit} busy={busy} onDecision={decide} selected={selected.has(candidate.source_key)} onSelect={selectProposal}/>)}</tbody>
+          </table>
+        </div>}
+        </div>
+      </section>
+  ):null;
+  if(embedded)return <div className="p-2 space-y-2 text-sm">
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className="header-btn" onClick={onOpen}>ETB öffnen</button>
+      {data?.canEdit&&<button type="button" className="header-btn" onClick={onOpen}>Eintrag anlegen</button>}
+    </div>
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {!data&&!error&&<p role="status">Einsatztagebuch wird geladen …</p>}
+    {data&&!data.context.scenarioId&&<p>Zum Erfassen zuerst einen Einsatz eröffnen.</p>}
+    {proposalSection}
+  </div>;
   return <dialog ref={dialogRef} aria-labelledby="etb-dialog-title" aria-modal="true" onCancel={e=>{e.preventDefault();close();}}
     className="fixed inset-0 m-auto w-[98vw] h-[96dvh] max-w-none max-h-none open:flex flex-col overflow-y-auto rounded-xl bg-white text-gray-900 p-2 sm:p-3 shadow-2xl backdrop:bg-black/40 space-y-2 text-sm">
     <div className="flex shrink-0 items-center justify-between gap-2 pb-1">
@@ -356,30 +424,7 @@ export default function EinsatztagebuchPanel({onSaved,onClose,initialReference=n
     {!data&&!error&&<p role="status">Einsatztagebuch wird geladen …</p>}
     {data&&!data.context.scenarioId&&<p>Zum Erfassen zuerst einen Einsatz eröffnen.</p>}
     {data?.context?.scenarioId&&<>
-      <section aria-labelledby="etb-proposals-title" className={"rounded-md border border-amber-200 bg-amber-50 "+(proposalsOpen&&proposals.length?"flex shrink-0 flex-col min-h-0":"shrink-0")}>
-        <div className="flex shrink-0 flex-wrap gap-2 items-center justify-between rounded-t-md bg-amber-100 px-2 py-1.5">
-          <h3 id="etb-proposals-title" className="flex-1 font-semibold text-amber-950"><button type="button" aria-expanded={proposalsOpen} aria-controls="etb-proposals-content" onClick={()=>setProposalsOpen(value=>!value)} className="w-full text-left"><span aria-hidden="true" className="mr-1">{proposalsOpen?"▾":"▸"}</span>Offene Übernahmevorschläge ({proposals.length})</button></h3>
-          <button type="button" disabled={busy} className={compactButton+" border-amber-300 bg-white"} onClick={()=>refresh().catch(e=>setError(e.message))}>Aktualisieren</button>
-        </div>
-        {proposalError&&<p role="alert" className="px-2 py-1 text-red-700">{proposalError}</p>}
-        {automationStatus==="start-pending"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stabsstart noch nicht abgeschlossen. Bitte Stab hochfahren fortsetzen.</p>}
-        {automationStatus==="inactive"&&<p role="status" className="px-2 py-1 text-xs text-amber-800">Stab ist nicht hochgefahren: Einsatztagebuch und Vorschläge sind schreibgeschützt.</p>}
-        {automationStatus==="ended"&&<p role="status" className="px-2 py-1 text-xs text-slate-600">Einsatz beendet: Es werden keine neuen Vorschläge erzeugt.</p>}
-        <div id="etb-proposals-content" hidden={!proposalsOpen} className={proposalsOpen&&proposals.length?"flex min-h-0 flex-1 flex-col":""}>
-        {!proposals.length&&!proposalError&&<p className="px-2 py-1.5 text-xs text-slate-600">Keine offenen Vorschläge.</p>}
-        {proposals.length>0&&<div className="min-h-0 max-h-[52dvh] overflow-auto rounded-b-md">
-          <table className="w-full table-fixed border-collapse text-xs" style={{minWidth:data.canEdit?760:480}} aria-labelledby="etb-proposals-title">
-            <thead className="sticky top-0 z-10 bg-amber-50 text-xs text-amber-950"><tr>
-              <th scope="col" className="w-[155px] px-2 py-1 text-left">Datum/Uhrzeit</th>
-              <th scope="col" className="w-[20%] px-2 py-1 text-left">Absender/Empfänger</th>
-              <th scope="col" className="px-2 py-1 text-left">Information</th>
-              {data.canEdit&&<th scope="col" className="w-[215px] px-2 py-1 text-left">Aktion</th>}
-            </tr></thead>
-            <tbody>{proposals.map(candidate=><Proposal key={candidate.source_key} candidate={candidate} canEdit={data.canEdit} busy={busy} onDecision={decide}/>)}</tbody>
-          </table>
-        </div>}
-        </div>
-      </section>
+      {proposalSection}
       {data.canEdit&&<section aria-label="Wetter- und Pegellage übernehmen" className="shrink-0 rounded border p-2 space-y-2">
         <button type="button" className={compactButton+" border-slate-400"} disabled={busy} onClick={loadRegional}>Aktuelle Wetter- und Pegeldaten laden</button>
         {regional?.length===0&&<p>Keine aktuellen Wetter- oder Pegeldaten verfügbar.</p>}

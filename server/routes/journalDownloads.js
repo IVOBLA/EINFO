@@ -56,6 +56,12 @@ export default function journalDownloadsRouter({ dataDir, getFiles, domain, etb,
       res.json(await etb.decide(req.body,req.user,writeScope(req)));
     }catch(error){if(!error.status)console.error("[etb decision]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Entscheidung konnte nicht gespeichert werden"});}
   });
+  router.post("/etb/proposals/batch-decision", async (req,res)=>{
+    try{
+      if(!(await hasJournalEditPermission(req.user)))return res.status(403).json({error:"Keine ETB-Schreibberechtigung"});
+      res.json(await etb.decideBatch(req.body,req.user,writeScope(req)));
+    }catch(error){if(!error.status)console.error("[etb batch decision]",error);res.status(error.status||503).json({error:error.status?error.message:"ETB-Sammelentscheidung konnte nicht gespeichert werden"});}
+  });
   if(regionalEtb) {
     router.get("/etb/regional",async(req,res)=>{
       try{

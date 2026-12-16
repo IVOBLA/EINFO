@@ -439,7 +439,7 @@ export function detectIntent(query) {
   // Otherwise "Krankenhäuser" is misrouted as a search for a Kran.
   const providerWords = queryWords(query);
   const providerAliases = {
-    kräne: "kran", kraene: "kran", autokran: "kran", autokräne: "kran", mobilkran: "kran", mobilkräne: "kran",
+    krane: "kran", kräne: "kran", kraene: "kran", autokran: "kran", autokräne: "kran", autokraene: "kran", mobilkran: "kran", mobilkräne: "kran", mobilkraene: "kran",
     minibagger: "bagger", radbagger: "bagger", kettenbagger: "bagger", baggerfirma: "bagger",
     baufirmen: "baufirma", bauunternehmen: "baufirma",
     busse: "bus", reisebusse: "reisebus", transportunternehmen: "transporte",

@@ -1,8 +1,7 @@
--- Generic durable exclusive maintenance guard. No dependency on optional modules.
-CREATE TABLE public.exclusive_maintenance (
- singleton boolean PRIMARY KEY DEFAULT true CHECK(singleton),
- operation_id uuid NOT NULL UNIQUE,
- purpose text NOT NULL CHECK(length(purpose) BETWEEN 1 AND 100),
- actor_id text NOT NULL CHECK(length(actor_id) BETWEEN 1 AND 200),
- started_at timestamptz NOT NULL DEFAULT clock_timestamp()
-);
+-- Lagekarte-Verknüpfung (Arbeitsauftrag 12.12.2026): Die Verknüpfung einer Kachel mit einem nativen
+-- Zeichenobjekt der Lagekarte liegt in incidents.details.mapLink (lid, GeoJSON EPSG:4326, Stil, rev).
+-- Damit gelten Revision, Historie, Archiv, Sicherung, Board-Reset und Initialsetup der Kachel unverändert.
+-- Eine Verknüpfungs-ID gehört höchstens zu einer Kachel (verhindert Doppelanlagen bei Mehrfachklick,
+-- Netzwiederholung oder zwei Browsern) und ist schnell auffindbar.
+CREATE UNIQUE INDEX incidents_map_link_lid_idx ON public.incidents ((details->'mapLink'->>'lid'))
+  WHERE details ? 'mapLink';

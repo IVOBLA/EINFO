@@ -17,13 +17,14 @@ function normalizeRoles(value) {
   return [...set];
 }
 
-export default function useOnlineRoles({ pollIntervalMs = DEFAULT_POLL_INTERVAL_MS } = {}) {
+export default function useOnlineRoles({ pollIntervalMs = DEFAULT_POLL_INTERVAL_MS, enabled = true } = {}) {
   const [roles, setRoles] = useState([]);
   const [error, setError] = useState(null);
   const timerRef = useRef(null);
   const activeRef = useRef(true);
 
   useEffect(() => {
+    if(!enabled)return;
     activeRef.current = true;
     const load = async () => {
       try {
@@ -51,7 +52,7 @@ export default function useOnlineRoles({ pollIntervalMs = DEFAULT_POLL_INTERVAL_
         timerRef.current = null;
       }
     };
-  }, [pollIntervalMs]);
+  }, [pollIntervalMs,enabled]);
 
   const roleSet = useMemo(() => new Set(roles), [roles]);
 

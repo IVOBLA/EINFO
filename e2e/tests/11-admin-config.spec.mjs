@@ -302,3 +302,57 @@ test("Mail-Auswerteregeln lassen sich vor der zentralen Speicherung prüfen",asy
     }finally{await admin.close();}
   }
 });
+
+test("Anzeige-Rollen: unzulässige Kombinationen sind gesperrt, zulässige Rollen speicherbar",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),url="/api/user/roles",name="LAGE-TV-CI-"+Date.now();
+  const page=admin.page;
+  try{
+    await page.goto("/user-admin");
+    await page.getByRole("button",{name:"Zugang & Benutzer"}).click();
+    await page.getByRole("button",{name:"Alle aufklappen"}).click();
+    await expect(page.getByRole("checkbox",{name:"Anzeige-Bildschirm S2",exact:true})).toBeDisabled();
+    await expect(page.getByRole("checkbox",{name:"Anzeige-Bildschirm Admin",exact:true})).toBeDisabled();
+    await page.getByPlaceholder("Rolle hinzufügen").fill(name);
+    await page.getByPlaceholder("Rolle hinzufügen").press("Enter");
+    const row=page.getByRole("row").filter({has:page.getByRole("cell",{name,exact:true})});
+    const board=row.locator("select").first();
+    const display=row.getByRole("checkbox",{name:"Anzeige-Bildschirm "+name,exact:true});
+    await board.selectOption("edit");
+    await expect(display).toBeDisabled();
+    await board.selectOption("view");
+    await expect(display).toBeEnabled();
+    await display.check();
+    await expect(board.locator("option[value=edit]")).toBeDisabled();
+    await expect(board).toHaveValue("view");
+    // A server-side validation failure (e.g. stale draft) must keep the draft
+    // and display the concrete reason, rather than a technical error code.
+    const save=page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true});
+    const detail="Anzeige-Rolle darf keine Schreibrechte haben";
+    await page.route("**/api/user/roles",async route=>{
+      if(route.request().method()==="PUT")await route.fulfill({status:400,json:{error:"roles_write_failed",detail}});
+      else await route.continue();
+    });
+    await save.click();
+    await expect(page.getByText("Nicht gespeichert – Rollen & Rechte: "+detail,{exact:true})).toBeVisible();
+    await expect(save).toBeEnabled();
+    await expect(display).toBeChecked();
+    await page.unroute("**/api/user/roles");
+    await save.click();
+    await expect.poll(async()=> (await (await admin.api.get(url)).json()).roles.find(r=>r.id===name)?.passiveDisplay).toBe(true);
+    // Die API kann bereits gespeichert haben, bevor der Toolbar-Entwurf bereinigt
+    // ist. Erst nach der GUI-Bestätigung neu laden (beforeunload-Schutz).
+    await expect(page.getByRole("toolbar",{name:"Speichern"}).getByText("Gespeichert (1 Abschnitt).",{exact:true})).toBeVisible();
+    await expect(save).toBeDisabled();
+    await page.reload({waitUntil:"domcontentloaded"});
+    await page.getByRole("button",{name:"Alle aufklappen"}).click();
+    await expect(page.getByRole("checkbox",{name:"Anzeige-Bildschirm "+name,exact:true})).toBeChecked();
+    await page.getByRole("checkbox",{name:"Anzeige-Bildschirm "+name,exact:true}).uncheck();
+    await expect(page.getByRole("row").filter({has:page.getByRole("cell",{name,exact:true})}).locator("select").first().locator("option[value=edit]")).toBeEnabled();
+    await page.locator("#admin-sec-roles span.inline-flex").filter({hasText:name}).getByTitle("Rolle entfernen").click();
+    await save.click();
+    await expect.poll(async()=> (await (await admin.api.get(url)).json()).roles.some(r=>r.id===name)).toBe(false);
+  }finally{
+    await admin.close();
+  }
+});

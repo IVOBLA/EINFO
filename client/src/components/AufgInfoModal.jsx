@@ -108,6 +108,7 @@ export default function AufgInfoModal({
   onCreateProtocol,
   onOpenProtocol,
   onDelete,
+  onStopRepeat,
 }) {
   const it = item || null;
   const originProtocolId = useMemo(() => normalizeProtocolId(it?.originProtocolNr), [it?.originProtocolNr]);
@@ -116,6 +117,9 @@ export default function AufgInfoModal({
     ...(Array.isArray(it?.meta?.fixedProtocolNrs) ? it.meta.fixedProtocolNrs : []),
   ]), [originProtocolId, it?.meta?.fixedProtocolNrs]);
   const [edit, setEdit] = useState(false);
+  const [repeatBusy,setRepeatBusy]=useState(false),[repeatError,setRepeatError]=useState("");
+  useEffect(()=>{setRepeatError("");},[it?.id]);
+  const repeating=it?.meta?.checklist;
   const [form, setForm] = useState({
     title: "",
     type: "",
@@ -567,6 +571,15 @@ export default function AufgInfoModal({
             <div>
               <div className="text-xs text-gray-600">Titel</div>
               <div className="font-medium break-words">{it.title || "—"}</div>
+              {repeating?.repeatMinutes&&<div className="mt-1 text-sm">
+                {repeating.stopped?"Wiederholung beendet":`↻ wiederkehrend alle ${repeating.repeatMinutes} min (${repeating.series}. Durchgang)`}
+                {onStopRepeat&&!repeating.stopped&&it.status!=="Erledigt"&&
+                  <button type="button" className="ml-2 border rounded px-2 py-1 text-red-700" disabled={repeatBusy} onClick={async()=>{
+                    setRepeatBusy(true);setRepeatError("");
+                    try{await onStopRepeat(it);}catch(e){setRepeatError(e.message);}finally{setRepeatBusy(false);}
+                  }}>Wiederholung beenden</button>}
+                {repeatError&&<p role="alert" className="text-red-700">{repeatError}</p>}
+              </div>}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>

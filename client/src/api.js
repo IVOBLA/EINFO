@@ -66,15 +66,20 @@ export async function fetchBoard(){ return j("GET","/api/board"); }
 export async function fetchVehicles(){ return j("GET","/api/vehicles"); }
 export async function fetchGroupAvailability(){ return j("GET", "/api/groups/availability"); }
 export async function fetchGroupAlerted(){ return j("GET", "/api/groups/alerted"); }
-export async function updateVehicleAvailability(id, available, until, context){
+export async function updateVehicleAvailability(id, available, until, context, reason){
   const body = { available };
+  if (available === false) body.reason = reason;
   if (available === false && typeof until !== "undefined" && until !== null && String(until).trim() !== "") {
     body.until = until;
   }
   return j("PATCH", `/api/vehicles/${encodeURIComponent(id)}/availability`, body, undefined, context);
 }
-export async function updateGroupAvailability(name, available, until, context){
+export async function updateBrigadeCrew(name,total,expectedTotal,context){
+  return j("PATCH", `/api/groups/${encodeURIComponent(name)}/crew`,{total,expectedTotal},undefined,context);
+}
+export async function updateGroupAvailability(name, available, until, context, reason){
   const body = { available };
+  if (available === false) body.reason = reason;
   if (available === false && typeof until !== "undefined" && until !== null && String(until).trim() !== "") {
     body.until = until;
   }
@@ -134,8 +139,20 @@ export async function createCard(title,columnId="neu",toIndex=0,ort="",typ="",ex
   return j("POST","/api/cards", payload, undefined, context);
 }
 
+// Lagekarte-Verknüpfung: bestehende Kachel mit einer gezeichneten Geometrie verknüpfen bzw. aufheben.
+export async function linkLagekarteObject({ incidentId, revision, lid, geometry, style }, context){
+  return j("POST", "/api/lagekarte/links", { incidentId, revision, lid, geometry, style }, undefined, context);
+}
+export async function unlinkLagekarteObject(lid, context){
+  return j("DELETE", `/api/lagekarte/links/${encodeURIComponent(lid)}`, undefined, undefined, context);
+}
+
 export async function updateCard(cardId, updates, context){
   return j("PATCH", `/api/cards/${encodeURIComponent(cardId)}`, withOperationalRevision(updates, context), undefined, context);
+}
+
+export async function updateCardResponsible(cardId, responsible, context){
+  return j("PATCH", `/api/cards/${encodeURIComponent(cardId)}/responsible`, withOperationalRevision({responsible}, context), undefined, context);
 }
 
 export async function transitionCard({cardId,from,to,toIndex=0}, context){

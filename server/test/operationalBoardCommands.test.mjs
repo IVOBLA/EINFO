@@ -6,9 +6,9 @@ const scope={id:"workspace",generation:null},actor={id:1,label:"CI"},id=randomUU
 const row={id,title:"Alt",column_id:"neu",sort_order:0,incident_type:"T1",address:"Altstraße",latitude:46.6,longitude:14.3,
   description:"Text",notes:"",details:{ort:"FF",updated:null},card_kind:"incident",area_card_id:null,manual_personnel:null,
   section_color:null,independent_area_color:null,revision:3};
-function fixture({units=[]}={}){
+function fixture({units=[],card=row}={}){
   const calls=[];
-  const tx={incidents:{create:async command=>calls.push(["create",command]),get:async()=>row,
+  const tx={incidents:{create:async command=>calls.push(["create",command]),get:async()=>card,
     revise:async command=>calls.push(["revise",command]),move:async command=>calls.push(["move",command]),
     item:async command=>({id:command.id}),archive:async command=>{calls.push(["archive",command]);return {count:1};}},
     units:{list:async()=>units,transfer:async cmd=>{calls.push(["transfer",cmd]);return {incidentIds:[cmd.targetId].filter(Boolean)};}}};
@@ -64,4 +64,25 @@ test("unassignment cannot release a vehicle from a different card",async()=>{
   await assert.rejects(service.unassign({scope,actor,id,payload:{vehicleId:"two"}}),{status:409});
   await service.unassign({scope,actor,id,payload:{vehicleId:"one"}});
   assert.deepEqual(calls.at(-1),["transfer",{actor,unitIds:["one"],targetId:null,expectedSources:{one:id}}]);
+});
+
+test("contact-only updates all active card kinds, including completed, without tactical changes",async()=>{
+ for(const card_kind of ["incident","section","area"]){
+  const card={...row,card_kind,column_id:"erledigt",incident_type:card_kind==="incident"?"T1":null};
+  const {service,calls}=fixture({card});
+  const base={scope,actor,id,contactOnly:true,expectedRevision:3};
+  await assert.rejects(service.edit({...base,payload:{responsible:null,title:"forged"}}),{status:403});
+  await assert.rejects(service.edit({...base,payload:{}}),{status:400});
+  await assert.rejects(service.edit({...base,expectedRevision:2,payload:{responsible:null}}),{status:409});
+  await service.edit({...base,payload:{responsible:{name:"Kontakt",channel:{type:"radio",value:"Funk 1"}}}});
+  const revised=calls.find(c=>c[0]==="revise")[1];
+  assert.equal(revised.historyAction,"responsible");
+  assert.equal(revised.input.title,"Alt");
+  assert.equal(revised.input.cardKind,card_kind);
+  assert.equal(revised.input.columnId,"erledigt");
+  assert.equal(revised.input.details.responsible.channel.value,"Funk 1");
+ }
+ const {service,calls}=fixture({card:{...row,archived_at:new Date()}});
+ await assert.rejects(service.edit({scope,actor,id,contactOnly:true,expectedRevision:3,payload:{responsible:null}}),{status:403});
+ assert.ok(!calls.some(c=>c[0]==="revise"));
 });

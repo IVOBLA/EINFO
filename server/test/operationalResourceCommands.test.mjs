@@ -18,7 +18,13 @@ test("resource commands verify scope and transform legacy request values",async(
     setUnitAvailability:async args=>calls.push(args),recordPosition:async args=>calls.push(args),
   }});}};
   const service=createOperationalResourceCommands({domain,clock:()=>Date.parse("2026-12-04T12:00:00Z")});
-  await service.unitAvailability({scope,actor,unitId:"U",payload:{available:false,until:"2026-12-04T13:00:00Z"}});
+  await service.unitAvailability({scope,actor,unitId:"U",payload:{available:false,reason:" Wartung ",until:"2026-12-04T13:00:00Z"}});
+  assert.equal(calls[0].reason,"Wartung");
+  for(const reason of [undefined,"","  "]){
+    await assert.rejects(service.unitAvailability({scope,actor,unitId:"U",payload:{available:false,reason}}),{status:400});
+    await assert.rejects(service.groupAvailability({scope,actor,organization:"FF",payload:{available:false,reason}}),{status:400});
+  }
+  assert.equal(calls.length,1);
   assert.equal(calls[0].until,"2026-12-04T13:00:00.000Z");
   await service.position({scope,actor,unitId:"U",clear:true});
   assert.equal(calls[1].lat,null);assert.equal(calls[1].lon,null);

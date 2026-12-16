@@ -864,7 +864,8 @@ export default function ProtokollPage({
   const informationLocked = fieldsLocked && !canEditOriginal("informationAddition");
   const anvonLocked = fieldsLocked && !canEditOriginal("anvon");
   // Die Meldestelle vervollständigt den Kanal bis „Erledigt“, auch nach Druck oder Bestätigung
-  // (Stabsstellen erfassen den Kanal nicht). Ausnahme: per E-Mail direkt kommunizierte Meldungen.
+  // (Stabsstellen erfassen den Kanal bei Ausgängen nicht; bei ihrem eigenen Eingang tragen sie ihn selbst ein).
+  // Ausnahme: per E-Mail direkt kommunizierte Meldungen.
   const msChannelEditable = msMayCompleteChannel({
     isEditMode, isMeldestelle, serverItem,
     directCommunication: !!directCommunicationText(serverItem) && serverItem?.directCommunication?.via !== "eingang",
@@ -2022,9 +2023,9 @@ const toastPrintStarted = (how, text) => {
           </div>
           <div className="flex gap-2 flex-wrap">
             <button type="button" onClick={handleCancel} className="header-btn !bg-gradient-to-br !from-slate-500 !to-slate-600" title="Maske schließen und zur Übersicht wechseln (ESC)">Abbrechen</button>
-            <button type="button" onClick={handleSaveNew} disabled={saving || !canSave} className="header-btn disabled:opacity-60" title="Speichern und neue Maske (Strg+Shift+S oder Strg+Enter)">Speichern/Neu</button>
-            <button type="button" onClick={handleSaveClose} disabled={saving || !canSave} className="header-btn disabled:opacity-60" title="Speichern und schließen (Strg+S)">{saving ? "Speichern…" : "Speichern"}</button>
-            <button
+            {effectiveCanEdit && !s3BlockedByLtStb && <><button type="button" onClick={handleSaveNew} disabled={saving || !canSave} className="header-btn disabled:opacity-60" title="Speichern und neue Maske (Strg+Shift+S oder Strg+Enter)">Speichern/Neu</button>
+            <button type="button" onClick={handleSaveClose} disabled={saving || !canSave} className="header-btn disabled:opacity-60" title="Speichern und schließen (Strg+S)">{saving ? "Speichern…" : "Speichern"}</button></>}
+            {(effectiveCanEdit || canPrintAsTaskCreator || (isEditMode && nr != null && !isMeldestelle)) && <button
               type="button"
               onClick={isMeldestelle && msPrintMode !== "single" ? handlePrint : handlePrintSingle}
               disabled={printDisabled}
@@ -2034,7 +2035,7 @@ const toastPrintStarted = (how, text) => {
               {printing && printingKind === "data"
                 ? "Drucken…"
                 : isMeldestelle && msPrintMode !== "single" ? "Drucken" : "Drucken (1 Kopie)"}
-            </button>
+            </button>}
             {serverItem?.id && serverItem?.nr > 0 && <EtbTransferButton className="header-btn" reference={{gz:serverItem.nr,gzId:serverItem.id,label:"GZ "+serverItem.nr,prefill:protocolEtbPrefill(form)}} />}
             {isAdmin && (
               <button
@@ -2047,7 +2048,7 @@ const toastPrintStarted = (how, text) => {
                 {printing && printingKind === "blank" ? "Drucken…" : "Leer drucken"}
               </button>
             )}
-            {isMeldestelle && (
+            {isMeldestelle && canEdit && (
               <button
                 type="button"
                 onClick={handleErledigt}

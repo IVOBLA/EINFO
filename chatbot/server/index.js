@@ -1275,7 +1275,7 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
       // Rollen-Beschreibungen
       const ROLE_DESCRIPTIONS = {
         "LTSTB": "Leiter Technischer Einsatzleitung - Gesamtverantwortung und strategische Führung",
-        "S1": "Stabsstelle 1 - Personal und Innerer Dienst",
+        "S1": "Stabsstelle 1 - Personal (SKKM S. 41)",
         "S2": "Stabsstelle 2 - Lage und Dokumentation",
         "S3": "Stabsstelle 3 - Einsatz und Taktik",
         "S4": "Stabsstelle 4 - Versorgung und Logistik",
@@ -1378,7 +1378,7 @@ ${ragResult.context}`;
 
       // Rollen-Beschreibung für Test (S2 als Default)
       const testRole = "S2";
-      const roleDescription = "Stabsstelle 2 - Lage und Dokumentation. KERNAUFGABEN: Lagekarte mit allen Einsatzstellen führen, Pegelstände/Messwerte dokumentieren, Lagemeldungen zu festen Zeiten erstellen, Einsatztagebuch führen, Wetterdaten abfragen.";
+      const roleDescription = "Stabsstelle 2 - Lage (SKKM S. 42). KERNAUFGABEN: Lagekarte mit allen Einsatzstellen führen, Pegelstände/Messwerte dokumentieren, Lagemeldungen zu festen Zeiten erstellen, Wetterdaten abfragen.";
 
       // Prüfe ob LLM-Summarization aktiviert ist (wie bei Analysis)
       const analysisConfig = await getAnalysisConfig();

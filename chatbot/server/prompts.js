@@ -26,7 +26,30 @@ export function resolvePromptTemplate(templates,fileName,experimental=isExperime
   const alternative=fileName.replace(/\.txt$/,"_experimental.txt");
   const name=experimental&&Object.hasOwn(templates,alternative)?alternative:fileName;
   if(!Object.hasOwn(templates,name)||typeof templates[name]!=="string")throw new Error("Promptvorlage fehlt: "+name);
-  return templates[name].trim();
+  // Correct known legacy role descriptions in existing Config-DB templates, without replacing custom templates.
+  const roleCorrections = [
+  [
+    "S1: Personal und Innerer Dienst",
+    "S1: Personal (SKKM S. 41)"
+  ],
+  [
+    "S1: Personal/Verwaltung",
+    "S1: Personal – Kräfteübersicht, Anforderung/Bereitstellung, Reserve, Ablösen, Unterbringungsplanung, Stabsdienstplan (SKKM S. 41)"
+  ],
+  [
+    "S3: \"Reserveeinheit für Abschnitt Y vorpositionieren - Lage könnte eskalieren\"",
+    "S1: \"Reserve bilden und bereitstellen; Einsatz der Reserve durch EL (SKKM S. 12–13, 41)\""
+  ],
+  [
+    "- Spezifische Verpflegungsmengen und Ausgabeorte",
+    "- Unterbringung der Kräfte planen; Bereitstellung von Unterkünften und Verpflegung durch S4 (SKKM S. 41, 44)"
+  ],
+  ["S3: Einsatz und Einsatzplanung","S3: Einsatzplanung und Auftragsausarbeitung auf Grundlage des EL-Entschlusses, Einsatztagebuch (SKKM S. 43)"],
+  ["S3: Einsatz/Taktik","S3: Einsatzplanung und Auftragsausarbeitung, Einsatztagebuch und Stellvertretung LtStb (SKKM S. 39, 43)"],
+  ["- Exakte Einsatzbefehle mit Adressen und Aufträgen","- Konkrete Aufträge mit Adressen auf Grundlage des EL-Entschlusses ausarbeiten; wesentliche Ereignisse im Einsatztagebuch dokumentieren (SKKM S. 43)"],
+  ["S3: Einsatzmittel-Koordination","S3: Kräfteeinteilung (ÖBFV E-31 S. 11) und Einsatzplanung auf Grundlage des EL-Entschlusses (SKKM S. 43)"]
+];
+  return roleCorrections.reduce((prompt,[from,to])=>prompt.replaceAll(from,to),templates[name].trim());
 }
 export async function loadPromptTemplate(fileName,snapshot){
   return resolvePromptTemplate(snapshot?.templates??await loadPromptTemplates(),fileName,snapshot?.experimental);

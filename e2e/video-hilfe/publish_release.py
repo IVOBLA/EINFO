@@ -21,6 +21,8 @@ import subprocess
 import zipfile
 from pathlib import Path
 
+from make_posters import make_poster
+
 ROOT = Path(__file__).resolve().parents[2]
 DOCS = ROOT / "docs" / "video-hilfe"
 VIDEOS = DOCS / "videos"
@@ -108,7 +110,8 @@ def main():
     REPORTS.mkdir(parents=True, exist_ok=True)
     groups = {"themen": (VIDEOS, a.themes_run), "meldewege": (VIDEOS / "meldewege", a.meldewege_run)}
     rows = {"themen": [], "meldewege": []}
-    for group, entries in catalog.items():
+    for group in ("themen", "meldewege"):
+        entries = catalog[group]
         target, run_id = groups[group]
         for e in entries:
             name = e["datei"]
@@ -116,6 +119,8 @@ def main():
                 kept = target / (name + ".mp4")
                 if not kept.exists() or name not in release:
                     raise SystemExit(f"Unverändertes Video ohne Herkunftsnachweis: {name}")
+                if not kept.with_suffix(".jpg").exists():
+                    make_poster(kept)
                 rows[group].append((e, float(probe(kept)["format"]["duration"]), name, target.relative_to(DOCS)))
                 continue
             src = found.get(name)
@@ -130,13 +135,20 @@ def main():
             roles, animations, scenes = scene_summary(src)
             for ext in (".mp4", ".vtt"):
                 shutil.copyfile(src.with_suffix(ext), target / (name + ext))
+            # Nachkontrolle: im Repository liegt wirklich der geprüfte Kandidat (Auftrag 2.6/3).
+            copied = target / (name + ".mp4")
+            if sha(copied) != sha(src) or abs(float(probe(copied)["format"]["duration"]) - values["Dauer"]) > 0.01:
+                raise SystemExit(f"Übernommene Datei weicht vom Kandidaten ab: {name}")
+            # Vorschaubild für den Demomodus aus der ersten Bedienszene (kein weißes Bild).
+            poster = make_poster(src, target / (name + ".jpg"))
             rel = target.relative_to(DOCS)
             report = [f"# Prüfbericht – {e['titel']}", "",
                       f"* Datei: `{rel}/{name}.mp4` (Untertitel `{name}.vtt`)",
                       f"* SHA256: `{sha(src)}`",
                       f"* Produktion: Commit `{a.commit}`, Lauf [{run_id}](https://github.com/IVOBLA/EINFO/actions/runs/{run_id})",
                       f"* Laufzeit: {mmss(values['Dauer'])} · Lautheit {values['Lautheit']} LUFS · {values['Wörter pro Minute']} Wörter/min · {values['Untertitelzeilen']} Untertitelzeilen",
-                      f"* Zuständigkeit: {e['zustaendig']}", f"* Lernziel: {e['lernziel']}", "",
+                      f"* Zuständigkeit: {e['zustaendig']}", f"* Quelle der Zuständigkeit: {e.get('zustaendigkeit_quelle', 'nicht angegeben')}",
+                      f"* Lernziel: {e['lernziel']}", f"* Vorschaubild: `{name}.jpg` bei {poster['zeit']} s", "",
                       "## Technische Prüfung (automatisch)", ""]
             report += [f"- [x] {k}" for k in result]
             report += ["", "## Rollen und Animationen (Szenenprotokoll)", "",
@@ -150,7 +162,7 @@ def main():
             release[name] = {"commit": a.commit, "run": run_id, "sha256": sha(src)}
             rows[group].append((e, values["Dauer"], name, rel))
     for group, (target, run_id) in groups.items():
-        sums = "".join(f"{sha(f)}  {f.name}\n" for f in sorted(target.glob("*.mp4")) + sorted(target.glob("*.vtt")))
+        sums = "".join(f"{sha(f)}  {f.name}\n" for f in sorted(target.glob("*.mp4")) + sorted(target.glob("*.vtt")) + sorted(target.glob("*.jpg")))
         (target / "SHA256SUMS").write_text(sums, encoding="utf-8")
     def table(group):
         out = ["| Nr. | Titel | Zuständigkeit | Lernziel | Laufzeit | Datei | Prüfbericht |", "|---|---|---|---|---:|---|---|"]

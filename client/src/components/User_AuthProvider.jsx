@@ -6,7 +6,8 @@ import React, {
   useRef,
   useState,
 } from "react";
-import { resetLiveSockets } from "../utils/liveSocket.js";
+import { resetLiveSockets,acquireLiveSocket,createLiveRefresh } from "../utils/liveSocket.js";
+import {refreshRolePolicy} from "../auth/roleUtils.js";
 import { resetProtocolLiveStore } from "../utils/protocolSnapshot.js";
 import { User_me, User_login, User_logout } from "../utils/User_auth";
 import { resetDemoVideoOffer } from "./DemoVideoPicker.jsx";
@@ -62,6 +63,7 @@ function normalizeSessionInfo(raw) {
 
 export default function User_AuthProvider({ children }) {
   const [user, setUser] = useState(null);
+  const [workspaceState,setWorkspaceState]=useState({ready:false,workplaces:[]});
   const [authEpoch, setAuthEpoch] = useState(0);
   const [sessionInfo, setSessionInfo] = useState(null);
   const [ready, setReady] = useState(false);
@@ -75,6 +77,7 @@ export default function User_AuthProvider({ children }) {
   const applyAuthPayload = useCallback((payload) => {
     authVersionRef.current += 1;
     resetProtocolLiveStore();
+    setWorkspaceState({ready:false,workplaces:[]});
     resetLiveSockets();
     setAuthEpoch(authVersionRef.current);
     if (payload && typeof payload === "object") {
@@ -211,6 +214,42 @@ export default function User_AuthProvider({ children }) {
     return () => { cancelled = true; };
   }, [user]);
 
+  // One authenticated snapshot for the main routing and all corner menus.
+  // The existing physical socket carries config invalidation, never permissions.
+  useEffect(()=>{
+    setWorkspaceState({ready:false,workplaces:[]});
+    if(!user||["/status","/user-admin","/user-firststart","/user-login"].includes(window.location.pathname))return;
+    let active=true,lease=null,retryTimer=null;
+    const controller=new AbortController();
+    const refresh=createLiveRefresh(async()=>{
+      try{
+        const r=await fetch("/api/workplaces",{credentials:"include",cache:"no-store",signal:AbortSignal.any([controller.signal,AbortSignal.timeout(10000)])});
+        if(!r.ok)throw Error("Arbeitsansichten nicht verfügbar");
+        const data=await r.json();
+        if(!Array.isArray(data?.workplaces))throw Error("Ungültige Arbeitsansichten");
+        if(active){
+          clearTimeout(retryTimer);retryTimer=null;
+          setWorkspaceState({ready:true,workplaces:data.workplaces,durationThresholds:data.durationThresholds});
+        }
+      }catch{
+        // Keep the last confirmed permissions/layout, never redirect on a network failure.
+        if(active&&!retryTimer)retryTimer=setTimeout(()=>{retryTimer=null;refresh.request();},2000);
+      }
+    });
+    refresh.request();
+    acquireLiveSocket().then(socket=>{
+      if(!active){socket.disconnect();return;}
+      lease=socket;
+      socket.on("workplaces:changed",refresh.request);
+      socket.on("roles:changed",()=>{refreshRolePolicy().finally(refresh.request);});
+      socket.on("connect",refresh.request);
+      socket.connect();
+    }).catch(()=>{});
+    window.addEventListener("focus",refresh.request);
+    window.addEventListener("hashchange",refresh.request);
+    return()=>{active=false;controller.abort();clearTimeout(retryTimer);refresh.close();lease?.disconnect();window.removeEventListener("focus",refresh.request);window.removeEventListener("hashchange",refresh.request);};
+  },[user]);
+
   const login = useCallback(async (username, password) => {
     const payload = await User_login(username, password);
     // Neue Anmeldung: im Demomodus die Videoauswahl wieder anbieten.
@@ -293,7 +332,7 @@ export default function User_AuthProvider({ children }) {
   }, [user, sessionInfo, markActivity, logout]);
 
   return (
-    <Ctx.Provider value={{ user, ready, login, logout, session: sessionInfo, authEpoch }}>
+    <Ctx.Provider value={{ user, ready, login, logout, session: sessionInfo, authEpoch, workspaceState }}>
       {children}
     </Ctx.Provider>
   );

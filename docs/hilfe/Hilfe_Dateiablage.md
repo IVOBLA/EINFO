@@ -15,6 +15,8 @@ Die Dateien liegen am ESAS-Server und sind Teil der automatischen Sicherung. Än
 
 ## Rechte
 
+Die Schaltflächen für Hochladen und Neu fehlen bei reinem Leserecht. Umbenennen, Freigabe und Löschen werden nur eingeblendet, wenn das jeweilige Recht für den ausgewählten Eintrag besteht; lesbare Dateien können weiterhin geöffnet und heruntergeladen werden.
+
 ### Rechtestufen
 
 Für jeden Ordner gilt je Rolle eine von drei Stufen:
@@ -44,8 +46,8 @@ Für jeden Ordner gilt je Rolle eine von drei Stufen:
 | Freigabe eines Ordners ändern | Benutzer, der den Ordner angelegt hat, sowie LtStb, LtStbStv und Admin. |
 
 Ihr eigenes Recht im aktuellen Ordner zeigt das Symbol **ⓘ** rechts in der Adressleiste, wenn Sie mit der
-Maus darauf zeigen. Haben Sie nur Leserecht, steht dort „👁 ⓘ“ und die Buttons zum Hochladen und für
-„Neu“ sind ausgegraut.
+Maus darauf zeigen. Haben Sie nur Leserecht, steht dort „👁 ⓘ“ und die Schaltflächen zum Hochladen und für
+„Neu“ werden ausgeblendet.
 
 ## Aufbau der Seite
 

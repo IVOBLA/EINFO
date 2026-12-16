@@ -1,4 +1,4 @@
-import React, { useMemo } from "react";
+import React, { useMemo, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import CollapsibleNote from "./CollapsibleNote";
@@ -20,8 +20,13 @@ function AufgSortableCard({
   onCreateProtocol,
   onOpenProtocol,
   tick, // zentraler Timer-Tick vom Parent (statt eigenem setInterval)
+  collapsed = true,
+  onToggleCollapsed,
+  dragging = false,
 }) {
   const it = item || {};
+  const [hovered, setHovered] = useState(false);
+  const detailsVisible = !collapsed || (hovered && !dragging);
 
   const {
     attributes,
@@ -105,8 +110,9 @@ function AufgSortableCard({
     <div
       ref={setNodeRef}
       style={style}
+      data-task-id={it.id}
       className={[
-        "sortable-card relative rounded-xl border p-3.5 cursor-pointer",
+        "sortable-card relative rounded-xl border cursor-pointer px-3.5 py-2",
         accentClass,
         isDone ? "opacity-75" : "",
         isOverdue && !isDone ? "bg-red-50 border-red-200" : "bg-slate-50",
@@ -114,6 +120,10 @@ function AufgSortableCard({
       ].filter(Boolean).join(" ")}
       {...attributes}
       {...listeners}
+      onPointerEnter={(e) => {
+        if (e.pointerType === "mouse" && !dragging) setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
       onClick={() => (onClick ? onClick(it) : onShowInfo?.(it))}
       role="button"
       tabIndex={0}
@@ -132,21 +142,35 @@ function AufgSortableCard({
         </>
       )}
       <div className="relative z-10">
-        {/* Zeitstempel-Zeile */}
-        <div className="flex items-center justify-between text-[10px] text-slate-400 leading-4 mb-1.5 font-medium">
-          <span>{formatTimestamp(it.createdAt)}</span>
-          {it.updatedAt && it.updatedAt !== it.createdAt && (
-            <span>akt. {formatTimestamp(it.updatedAt)}</span>
-          )}
-        </div>
-
         {/* Titel + Action Buttons */}
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-bold text-sm leading-snug text-slate-900 line-clamp-2">
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="min-w-0 font-bold text-sm leading-snug text-slate-900 line-clamp-2 break-words">
             {it.title || "Ohne Titel"}
           </h3>
           <div className="flex items-center gap-1 flex-shrink-0">
             <button
+              type="button"
+              className="card-action-btn bg-slate-100 text-slate-600 hover:bg-slate-200"
+              aria-expanded={detailsVisible}
+              aria-pressed={!collapsed}
+              aria-label={collapsed ? "Aufgabenkachel ausklappen" : "Aufgabenkachel einklappen"}
+              title={collapsed ? "Aufgabenkachel ausklappen" : "Aufgabenkachel einklappen"}
+              onPointerDown={(e) => e.stopPropagation()}
+              onMouseDown={(e) => e.stopPropagation()}
+              onTouchStart={(e) => e.stopPropagation()}
+              onKeyDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                // Beim manuellen Einklappen nicht sofort durch den noch ruhenden Mauszeiger erneut öffnen.
+                setHovered(false);
+                onToggleCollapsed?.(it.id);
+              }}
+            >
+              <svg aria-hidden="true" className="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2}>
+                <path strokeLinecap="round" strokeLinejoin="round" d={collapsed ? "m6 9 6 6 6-6" : "m6 15 6-6 6 6"} />
+              </svg>
+            </button>
+            {onCreateProtocol&&<button
               className="card-action-btn bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-700"
               onClick={(e) => {
                 e.stopPropagation();
@@ -161,8 +185,8 @@ function AufgSortableCard({
     className="w-4 h-4"
     draggable={false}
   />
-            </button>
-            <button
+            </button>}
+            {onAdvance&&<button
               className={`card-action-btn ${disableAdvance ? "bg-slate-100 text-slate-300" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100"}`}
               onClick={(e) => {
                 e.stopPropagation();
@@ -172,14 +196,24 @@ function AufgSortableCard({
               title="Status weiter"
             >
               &#x279C;
-            </button>
+            </button>}
           </div>
         </div>
 
-        {/* Typ-Badge */}
-        {it.type && (
-          <div className="mt-1.5">
-            <span className="card-type-badge">{it.type}</span>
+        {detailsVisible && <>
+        {/* Zeitstempel-Zeile */}
+        <div className="flex items-center justify-between text-[10px] text-slate-400 leading-4 mt-1.5 font-medium">
+          <span>{formatTimestamp(it.createdAt)}</span>
+          {it.updatedAt && it.updatedAt !== it.createdAt && (
+            <span>akt. {formatTimestamp(it.updatedAt)}</span>
+          )}
+        </div>
+
+        {/* Typ und wiederkehrende Aufgabe */}
+        {(it.type || (it.meta?.checklist?.repeatMinutes && !it.meta.checklist.stopped)) && (
+          <div className="mt-1.5 flex items-center gap-1">
+            {it.meta?.checklist?.repeatMinutes && !it.meta.checklist.stopped && <span title={`wiederkehrend alle ${it.meta.checklist.repeatMinutes} min`}>↻</span>}
+            {it.type && <span className="card-type-badge">{it.type}</span>}
           </div>
         )}
 
@@ -243,6 +277,7 @@ Status: ${incidentStatusLabel}`
             )}
           </div>
         )}
+        </>}
       </div>
     </div>
   );

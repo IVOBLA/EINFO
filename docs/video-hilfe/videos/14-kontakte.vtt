@@ -1,65 +1,89 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.611
+00:00:00.450 --> 00:00:04.073
+Für die Kontakte ist S6 – Kommunikation zuständig.
+
+00:00:04.423 --> 00:00:09.481
+Laut ÖBFV-Behelf E-31 führt S6 das Kommunikationsverzeichnis; die
+
+00:00:09.481 --> 00:00:13.138
+übrigen Stabsstellen nutzen es für ihre Arbeit.
+
+00:00:14.250 --> 00:00:17.834
 In dieser Sequenz arbeitet S6 – Kommunikation.
 
-00:00:03.961 --> 00:00:07.690
-Kontakte enthält die für Ihre Rolle sichtbaren Ansprechpartner.
+00:00:18.184 --> 00:00:20.705
+Die allgemeinen Kontakte pflegt S6.
 
-00:00:08.040 --> 00:00:11.957
-Sie können nach Namen suchen sowie nach Funktion und Organisation
+00:00:21.055 --> 00:00:25.543
+Die Übersicht zeigt Name, Funktion, Organisation und Kontaktkanäle, hier
 
-00:00:11.957 --> 00:00:12.439
-filtern.
+00:00:25.543 --> 00:00:29.721
+zum Beispiel Bauhof, Bezirkshauptmannschaft, Landeswarnzentrale und
 
-00:00:12.789 --> 00:00:16.968
-Kontrollieren Sie vor einer Kontaktaufnahme die Organisation und den
+00:00:29.721 --> 00:00:30.469
+Rotes Kreuz.
 
-00:00:16.968 --> 00:00:18.136
-vorgesehenen Kanal.
+00:00:31.583 --> 00:00:36.087
+Mit der Suche und den Filtern nach Funktion und Organisation finden Sie
 
-00:00:18.486 --> 00:00:22.433
-Gleichlautende Namen können zu unterschiedlichen Stellen gehören.
+00:00:36.087 --> 00:00:37.483
+Ansprechpartner rasch.
 
-00:00:22.783 --> 00:00:25.715
-S6 unterstützt die Kommunikationsorganisation.
+00:00:37.833 --> 00:00:42.626
+Gleichlautende Namen können zu unterschiedlichen Stellen gehören; prüfen
 
-00:00:26.065 --> 00:00:29.959
-Die jeweiligen berechtigten Stabsstellen prüfen und pflegen ihre
+00:00:42.626 --> 00:00:44.423
+Sie daher die Organisation.
 
-00:00:29.959 --> 00:00:33.184
-Kontakte entsprechend der vereinbarten Zuständigkeit.
+00:00:45.583 --> 00:00:48.080
+Mit Plus Neu legt S6 einen Kontakt an.
 
-00:00:33.867 --> 00:00:38.113
-Mit Plus Neu können berechtigte Benutzer einen Kontakt anlegen.
+00:00:48.430 --> 00:00:52.182
+Erfassen Sie Anzeigename, Funktion und Organisation.
 
-00:00:38.463 --> 00:00:43.428
-Erfassen Sie Anzeigename, Funktion, Organisation und die benötigten
+00:00:52.532 --> 00:00:57.270
+Funktion und Organisation wählen Sie aus der Liste oder tragen über
 
-00:00:43.428 --> 00:00:44.466
-Kontaktkanäle.
+00:00:57.270 --> 00:01:00.311
+Anderen Wert eingeben einen neuen Wert ein.
 
-00:00:44.816 --> 00:00:47.475
-Wir verwenden eine fiktive Übungsstelle.
+00:01:01.450 --> 00:01:05.557
+Prüfen Sie Sichtbarkeit und Kontaktkanäle sorgfältig, denn alle
 
-00:00:48.134 --> 00:00:52.275
-Sichtbarkeit und Kontaktkanäle sind bewusst zu prüfen.
+00:01:05.557 --> 00:01:08.555
+Stabsstellen verlassen sich auf diese Angaben.
 
-00:00:52.625 --> 00:00:56.030
-Unbestätigte Angaben nicht als verifiziert ausgeben.
+00:01:08.905 --> 00:01:11.618
+Speichern übernimmt den Kontakt in die Liste.
 
-00:00:56.380 --> 00:00:59.227
-Speichern übernimmt den Übungskontakt in die Liste.
+00:01:12.784 --> 00:01:16.053
+Nur aktiv blendet nicht mehr gültige Kontakte aus.
 
-00:00:59.934 --> 00:01:03.240
-Nur aktiv blendet inaktive Kontakte aus.
+00:01:16.403 --> 00:01:20.835
+Beim Schreiben einer E-Mail schlägt ESAS diese Kontakte als Empfänger
 
-00:01:03.590 --> 00:01:07.887
-In der E-Mail-Erstellung können vorhandene Kontakte als Empfänger
+00:01:20.835 --> 00:01:21.091
+vor.
 
-00:01:07.887 --> 00:01:08.878
-gewählt werden.
+00:01:22.251 --> 00:01:26.440
+Auf allen Kacheln pflegt S6 auch den Verantwortlichen mit Kontakt.
 
-00:01:09.534 --> 00:01:12.571
-Zur Kontrolle: Kommunikationsweg sicherstellen.
+00:01:26.790 --> 00:01:31.340
+Das Telefonsymbol auf der Kachel öffnet nur diesen Block; alles andere
+
+00:01:31.340 --> 00:01:33.745
+an der Kachel bleibt für S6 gesperrt.
+
+00:01:34.851 --> 00:01:39.186
+Suchen Sie den Ansprechpartner in den Kontakten und wählen Sie ihn aus.
+
+00:01:39.536 --> 00:01:43.247
+Name, Funktion und Kontaktmöglichkeit werden übernommen.
+
+00:01:44.384 --> 00:01:48.792
+Speichern übernimmt den Verantwortlichen auf die Kachel, sodass ihn alle
+
+00:01:48.792 --> 00:01:50.261
+Stabsstellen dort sehen.
 

@@ -30,6 +30,7 @@ import SessionPolicyAdminPanel from "../components/SessionPolicyAdminPanel.jsx";
 import MailboxAdminPanel from "../components/MailboxAdminPanel.jsx";
 import User_Contacts from "./User_Contacts.jsx";
 import ConfigCatalogAdminPanel from "../components/ConfigCatalogAdminPanel.jsx";
+import WorkplaceAdminPanel from "../components/WorkplaceAdminPanel.jsx";
 import OperationalPolicyAdminPanel from "../components/OperationalPolicyAdminPanel.jsx";
 import MailInboxAdminPanel from "../components/MailInboxAdminPanel.jsx";
 import WeatherAdminPanel from "../components/WeatherAdminPanel.jsx"; // Wetter: Gebiet
@@ -40,6 +41,7 @@ import LagekarteStartAdminPanel from "../components/LagekarteStartAdminPanel.jsx
 import { applyUiTheme, fetchUiTheme, saveUiTheme, DEFAULT_THEME } from "../utils/uiTheme";
 import { AdminBusyGuard, AdminSaveProvider, AdminSaveToolbar, AdminSection, SaveSlot, setAdminSections, useAdminSaveState } from "../components/admin/AdminSave.jsx";
 import { AdminHelpLayer, AdminPanelHelp } from "../components/admin/AdminHelp.jsx";
+import { passiveDisplayBlockReason, skkmRights } from "../../../server/utils/roleApps.mjs";
 
 // Bereiche des Adminpanels (linke Navigationsleiste) mit ihren Abschnitten (Unterpunkte).
 // Reihenfolge der Abschnitte = Reihenfolge im Bereich.
@@ -56,7 +58,7 @@ const ADMIN_AREAS = [
     ["ki-benchmark", "KI-Modellbenchmark"], ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["ai-actions","KI-Aktionen"], ["ai-memory","KI-Gedächtnis"], ["ai-geo-memory","Geografisches KI-Gedächtnis"], ["ai-feedback","Lernen aus Rückmeldungen"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
     ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"]] },
   { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"], ["pegelsettings","Pegel-Einstellungen"] /* Pegel */, ["dji", "DJI Live"]] },
-  { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"]] },
+  { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"], ["workplaces","Arbeitsansichten"]] },
   { id: "wartung", icon: "🛠️", label: "Sicherung & Wartung", sections: [["backup", "Sicherung"], ["maintenance", "Wartung / Initialsetup"], ["reset", "Board-Reset"]] },
 ];
 const AREA_STORAGE_KEY = "einfo.admin.area";
@@ -563,7 +565,7 @@ export default function User_AdminPanel() {
 
   // Vereinheitlichte App-Liste: bekannte Apps + was in JSON vorhanden ist
   const allApps = useMemo(() => {
-    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle"]);
+    const known = new Set(["einsatzboard", "aufgabenboard", "protokoll", "protokolle", "personal", "kachelkontakt"]);
     for (const r of (roles || [])) {
       const apps = (typeof r === "object" && r?.apps) ? Object.keys(r.apps) : (Array.isArray(r?.capabilities) ? Object.keys(capsToApps(r.capabilities)) : []);
       apps.forEach(a => known.add(a));
@@ -571,6 +573,12 @@ export default function User_AdminPanel() {
     return Array.from(known);
   }, [roles]);
 
+  // Nur eindeutig aus der SKKM ableitbare fachliche Standards; sonst bestehende Rechte beibehalten.
+  const resetSkkmRights = rid => setRoles(prev=>prev.map(raw=>{
+    const obj=toRoleObj(raw);
+    if(obj.id!==rid||obj.passiveDisplay)return raw;
+    return {...obj,apps:{...obj.apps,...Object.fromEntries(Object.entries(skkmRights(rid)).map(([app,[level]])=>[app,level]))}};
+  }));
   const APP_LEVELS = ["none", "view", "edit"];
 
   // Role-App-Level updaten (im State)
@@ -581,6 +589,7 @@ export default function User_AdminPanel() {
       if (idx < 0) return prev;
       const obj = toRoleObj(list[idx]);
       const nextLevel = APP_LEVELS.includes(level) ? level : "none";
+      if (obj.passiveDisplay && nextLevel === "edit") return prev;
       const apps = { ...(obj.apps || {}) };
       apps[app] = nextLevel;
       list[idx] = { ...obj, apps };
@@ -594,7 +603,9 @@ export default function User_AdminPanel() {
       const list = Array.isArray(prev) ? prev.slice() : [];
       const idx = list.findIndex(x => (typeof x === "string" ? x : (x?.id ?? x?.label)) === roleId);
       if (idx < 0) return prev;
-      list[idx] = { ...toRoleObj(list[idx]), passiveDisplay: !!passiveDisplay };
+      const obj = toRoleObj(list[idx]);
+      if (passiveDisplay && passiveDisplayBlockReason(obj)) return prev;
+      list[idx] = { ...obj, passiveDisplay: !!passiveDisplay };
       return list;
     });
   };
@@ -994,7 +1005,7 @@ export default function User_AdminPanel() {
     const normalized = (roles || []).map(toRoleObj);
     // Admin-Rolle erhalten; ihre Fachrechte bleiben frei einstellbar.
     if (!normalized.some(r => r.id === "Admin")) {
-      const adminApps = Object.fromEntries(allApps.map(a => [a, "edit"]));
+      const adminApps = Object.fromEntries(allApps.filter(a=>a!=="personal"&&a!=="kachelkontakt").map(a => [a, "edit"]));
       normalized.unshift({ id: "Admin", label: "Administrator", apps: adminApps });
     }
     try {
@@ -1003,7 +1014,10 @@ export default function User_AdminPanel() {
       setRoles(saved.map(toRoleObj));
       setMsg("Rollen gespeichert.");
     } catch (ex) {
-      setErr(ex.message || "Fehler beim Speichern der Rollen");
+      const detail = ex.status >= 400 && ex.status < 500 && typeof ex.data?.detail === "string" ? ex.data.detail : "";
+      const message = detail || (ex.data?.error === "roles_write_failed" ? "Rollen & Rechte konnten nicht gespeichert werden." : ex.message || "Fehler beim Speichern der Rollen");
+      setErr(message);
+      throw new Error(message);
     }
   }
 
@@ -1023,7 +1037,7 @@ export default function User_AdminPanel() {
       const ids = new Set(roleIds);
       if (ids.has(n)) return arr;
       // neu direkt als Objekt mit leerer apps-Map
-      return [...(arr || []), { id: n, label: n, apps: {} }];
+      return [...(arr || []), { id: n, label: n, apps: Object.fromEntries(Object.entries(skkmRights(n)).map(([app,[level]])=>[app,level])) }];
     });
   }
 
@@ -1848,36 +1862,40 @@ export default function User_AdminPanel() {
                 </div>
               </AdminSection>
               <AdminSection helpId="rights" id={sectionDomId("rights")} description="Legt pro Rolle fest, welche Anwendungen und Bereiche zugeteilte Benutzer sehen oder bearbeiten dürfen." title="Rechte pro Rolle">
-                <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten. „Anzeige“ kennzeichnet eine reine Anzeige-Rolle für Lagebildschirme: keine Abmeldung nach Inaktivität, nur Leserechte, keine Stabsrolle.</p>
+                <p className="text-xs text-gray-500">Die Fachrechte der Rolle Admin sind einstellbar. Der Zugang zum Adminpanel bleibt erhalten. „Anzeige“ kennzeichnet eine reine Anzeige-Rolle für Lagebildschirme: keine Abmeldung nach Inaktivität, nur Leserechte, keine Stabsrolle. Zum Aktivieren eine eigene Rolle anlegen und alle Schreibrechte auf view oder none stellen. Bei aktiver Anzeige ist edit gesperrt.</p>
                 <div className="mt-3 overflow-x-auto">
                   <table className="min-w-[720px] w-full text-sm border-separate border-spacing-y-2">
                     <thead>
                       <tr className="text-left text-xs text-gray-500">
                         <th className="px-2">Rolle</th>
-                        {allApps.map(app => (<th key={app} className="px-2 capitalize">{app}</th>))}
+                        {allApps.map(app => (<th key={app} className="px-2 capitalize">{app==="kachelkontakt"?"Kachel-Kontakt":app}</th>))}
                         <th className="px-2" title="Anzeige-Bildschirm: keine automatische Abmeldung bei Inaktivität. Nur für eigene Anzeige-Rollen mit reinen Leserechten (keine Stabsrolle).">Anzeige</th>
+                        <th className="px-2">SKKM-Standard</th>
                       </tr>
                     </thead>
                     <tbody>
                       {roleIds.map((rid) => {
                         const role = (roles || []).find(x => (typeof x === "string" ? x : (x?.id ?? x?.label)) === rid);
                         const obj = toRoleObj(role);
+                        const passiveBlocked = passiveDisplayBlockReason(obj);
                         return (
                           <tr key={rid} className="bg-white shadow-sm rounded">
                             <td className="px-2 py-1 font-medium">{rid}</td>
                             {allApps.map(app => {
-                              const cur = obj.apps?.[app] ?? (app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
+                              const standard=skkmRights(rid)[app];
+                              const cur = app==="kachelkontakt"?(obj.apps?.[app]==="edit"?"edit":"none"):obj.apps?.[app] ?? (app === "personal" && rid.toUpperCase() === "S1" ? "edit" : app === "protokolle" && rid.toUpperCase() === "ADMIN" ? "view" : "none");
                               return (
                                 <td key={app} className="px-2 py-1">
-                                  <select data-help="rights.level"
+                                  <select data-help={app==="kachelkontakt"?"rights.tileContact":"rights.level"}
                                     value={cur}
                                     onChange={(e)=>updateRoleApp(rid, app, e.target.value)}
-                                    title={app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
+                                    title={app==="kachelkontakt"?"Verantwortlicher/Kontakt auf allen Kacheln ändern, sonst nichts (SKKM S. 46). Taktische Änderungen brauchen Einsatzboard-Schreibrecht.":app === "personal" ? "SKKM-Standard S1; erweiterbar: Kräfteverwaltung und Bereitstellung/Reserve (SKKM S. 41), kein taktisches Board-Recht." : app === "protokolle" ? "Zugriff auf alle angezeigten CSV-Journale; view und edit erlauben Downloads." : undefined}
                                     className="border rounded px-2 py-1"
                                     disabled={locked || loading}
                                   >
-                                    {APP_LEVELS.map(l => <option key={l} value={l}>{l}</option>)}
+                                    {(app==="kachelkontakt"?["none","edit"]:APP_LEVELS).map(l => <option key={l} value={l} disabled={l === "edit" && obj.passiveDisplay}>{app==="kachelkontakt"?(l==="edit"?"bearbeiten":"kein Zugriff"):l}</option>)}
                                   </select>
+                                  {standard&&cur!==standard[0]&&<span className="block text-xs font-medium text-amber-700" title={"SKKM-Standard: "+standard[0]+", Quelle S. "+standard[1]}>{APP_LEVELS.indexOf(cur)>APP_LEVELS.indexOf(standard[0])?"erweitert":"verringert"}</span>}
                                 </td>
                               );
                             })}
@@ -1885,8 +1903,10 @@ export default function User_AdminPanel() {
                               <input data-help="rights.passive" type="checkbox" aria-label={"Anzeige-Bildschirm " + rid}
                                 checked={obj.passiveDisplay === true}
                                 onChange={(e) => updateRolePassive(rid, e.target.checked)}
-                                disabled={locked || loading} />
+                                disabled={locked || loading || (!obj.passiveDisplay && !!passiveBlocked)}
+                                title={passiveBlocked || "Reine Anzeige-Rolle ohne automatische Abmeldung bei Inaktivität"} />
                             </td>
+                            <td className="px-2 py-1">{!obj.passiveDisplay&&<button type="button" className="block text-xs underline" data-help="rights.resetSkkm" disabled={locked||loading} onClick={()=>resetSkkmRights(rid)}>Auf SKKM-Standard zurücksetzen</button>}</td>
                           </tr>
                         );
                       })}
@@ -3977,6 +3997,7 @@ export default function User_AdminPanel() {
                   {!themeDraft && !loading && <div className="text-sm text-gray-500">Theme konnte nicht geladen werden.</div>}
                 </div>
               </AdminSection>
+              <div id={sectionDomId("workplaces")} className="scroll-mt-20"><WorkplaceAdminPanel locked={locked}/></div>
             </>
           )}
 

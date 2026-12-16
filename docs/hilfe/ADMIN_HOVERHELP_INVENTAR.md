@@ -5,26 +5,29 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 551 |
-| davon mit Hoverhelp | 551 (100 %) |
-| Hilfetexte (Controls) | 558 |
-| Panels mit ausführlicher Hilfe | 66 |
+| Bedienelemente im Adminpanel | 580 |
+| davon mit Hoverhelp | 580 (100 %) |
+| Hilfetexte (Controls) | 588 |
+| Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
 | `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 21 |
+| `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
 | `roles` | Rollen | 3 |
-| `rights` | Rechte pro Rolle | 2 |
+| `rights` | Rechte pro Rolle | 4 |
 | `session-policy` | Sitzungseinstellungen | 2 |
 | `users` | Benutzer | 10 |
 | `import` | Import-Einstellungen | 4 |
 | `operational-policy` | Einsatzparameter | 6 |
 | `catalog-unitTemplates` | Fahrzeugstammdaten | 7 |
+| `checklists` | Checklisten | 19 |
 | `catalog-incidentTypes` | Einsatzarten | 4 |
+| `catalog-disasterCategories` | Katastrophenkategorien | 4 |
 | `catalog-groupLocations` | Feuerwehr- und Gruppenstandorte | 6 |
 | `catalog-weatherCategories` | Wetter-Einsatzkategorien | 4 |
 | `contacts` | Kontakte verwalten | 17 |
@@ -57,7 +60,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `websearch` | Websuche | 1 |
 | `assetproxy` | Asset-Proxy & Lagekarte | 7 |
 | `postgis` | PostGIS (Geo-Datenbank) | 30 |
-| `lagekartestart` | Lagekarte – Startansicht | 3 |
+| `lagekartestart` | Lagekarte – Startansicht | 4 |
 | `weatherarea` | Wetter-Gebiet | 10 |
 | `weathersettings` | Wetter-Einstellungen | 21 |
 | `pegelsource` | Pegel – Datenquelle | 2 |
@@ -103,8 +106,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | pages/User_AdminPanel.jsx | button:button | `roles.remove` |
 | pages/User_AdminPanel.jsx | input | `roles.newName` |
 | pages/User_AdminPanel.jsx | button:button | `roles.add` |
-| pages/User_AdminPanel.jsx | select | `rights.level` |
+| pages/User_AdminPanel.jsx | select | dynamisch: `app==="kachelkontakt"?"rights.tileContact":"rights.level"` |
 | pages/User_AdminPanel.jsx | input:checkbox | `rights.passive` |
+| pages/User_AdminPanel.jsx | button:button | `rights.resetSkkm` |
 | pages/User_AdminPanel.jsx | input | `users.newUsername` |
 | pages/User_AdminPanel.jsx | input | `users.newPassword` |
 | pages/User_AdminPanel.jsx | input | `users.newDisplayName` |
@@ -377,6 +381,25 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/ConfigCatalogAdminPanel.jsx | button:button | `catalog.remove` |
 | components/ConfigCatalogAdminPanel.jsx | button:button | `catalog.add` |
 | components/ConfigCatalogAdminPanel.jsx | button:button | `catalog.reload` |
+| components/ChecklistAdminPanel.jsx | select | `checklists.role` |
+| components/ChecklistAdminPanel.jsx | select | `checklists.incidentType` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.reload` |
+| components/ChecklistAdminPanel.jsx | select | `checklists.categoryAssign` |
+| components/ChecklistAdminPanel.jsx | input | `checklists.title` |
+| components/ChecklistAdminPanel.jsx | textarea | `checklists.description` |
+| components/ChecklistAdminPanel.jsx | input | `checklists.taskType` |
+| components/ChecklistAdminPanel.jsx | input:number | `checklists.due` |
+| components/ChecklistAdminPanel.jsx | input:number | `checklists.repeat` |
+| components/ChecklistAdminPanel.jsx | input:number | `checklists.order` |
+| components/ChecklistAdminPanel.jsx | input:checkbox | `checklists.active` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.remove` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.add` |
+| components/ChecklistAdminPanel.jsx | select | `checklists.exportFormat` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.export` |
+| components/ChecklistAdminPanel.jsx | input:file | `checklists.importFile` |
+| components/ChecklistAdminPanel.jsx | select | `checklists.importMode` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.preview` |
+| components/ChecklistAdminPanel.jsx | button:button | `checklists.import` |
 | components/EtbRulesAdminPanel.jsx | select | `etb-rules.mode` |
 | components/EtbRulesAdminPanel.jsx | button:button | `etb-rules.save` |
 | components/EtbRulesAdminPanel.jsx | button:button | `etb-rules.reload` |
@@ -422,6 +445,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LagekarteStartAdminPanel.jsx | input:radio | `lagekartestart.mode` |
 | components/LagekarteStartAdminPanel.jsx | input | `lagekartestart.bbox` |
 | components/LagekarteStartAdminPanel.jsx | input:number | `lagekartestart.maxZoom` |
+| components/LagekarteStartAdminPanel.jsx | input:checkbox | `lagekartestart.linkMetadata` |
 | components/LLMModelManager.jsx | button:button | `llm.gpuRefresh` |
 | components/LLMModelManager.jsx | select | `llm.gpuInterval` |
 | components/LLMModelManager.jsx | select | `llm.gpuRange` |
@@ -526,6 +550,14 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/OperationalPolicyAdminPanel.jsx | input:number | dynamisch: ``operational-policy.${key}`` |
 | components/OperationalPolicyAdminPanel.jsx | input:checkbox | `operational-policy.fetcherIdle` |
 | components/OperationalPolicyAdminPanel.jsx | input:number | `operational-policy.fetcherIdleMinutes` |
+| components/WorkplaceAdminPanel.jsx | input:number | `workplaces.durationWarning` |
+| components/WorkplaceAdminPanel.jsx | input:number | `workplaces.durationCritical` |
+| components/WorkplaceAdminPanel.jsx | summary | `workplaces.roleSection` |
+| components/WorkplaceAdminPanel.jsx | button:button | `workplaces.reset` |
+| components/WorkplaceAdminPanel.jsx | input:checkbox | `workplaces.enabled` |
+| components/WorkplaceAdminPanel.jsx | button:button | `workplaces.up` |
+| components/WorkplaceAdminPanel.jsx | input:checkbox | `workplaces.remove` |
+| components/WorkplaceAdminPanel.jsx | input:checkbox | `workplaces.add` |
 | components/PegelSettingsAdminPanel.jsx | textarea | dynamisch: ``pegelsettings.${k}`` |
 | components/PegelSettingsAdminPanel.jsx | input:checkbox | dynamisch: ``pegelsettings.${k}`` |
 | components/PegelSettingsAdminPanel.jsx | input | dynamisch: ``pegelsettings.${k}`` |

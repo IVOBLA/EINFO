@@ -18,7 +18,7 @@ import {createOperationalLifecycleRoutes} from "./operationalLifecycleRoutes.mjs
 // all Core HTTP routes. Keep this router unmounted until the remaining Core
 // consumers (Meldestelle, lifecycle, ETB, workers) are switched together;
 // mounting a subset over the old JSON writers would split authority.
-export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,getEditScan,onChatbotCommitted=onCommitted}){
+export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,loadDisasterCategories,checklist,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,getEditScan,onChatbotCommitted=onCommitted}){
   const router=protectAsyncHandlers(express.Router());
   const fetcher=createOperationalFetcher({domain});
   const worker=(req,res,next)=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)?
@@ -79,12 +79,12 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
       return {ok:true,count:Number(counts?.incidents??0),deleted:counts};
     }),{onCommitted}));
   router.use(createOperationalBoardRoutes({domain,requireAuth:permissions.requireAuth,
-    requireBoardEdit:permissions.requireBoardEdit,requireFreeUnitsEdit:permissions.requireFreeUnitsEdit,onCommitted}));
+    requireBoardEdit:permissions.requireBoardEdit,requireFreeUnitsEdit:permissions.requireFreeUnitsEdit,requireTileContactEdit:permissions.requireTileContactEdit,onCommitted}));
   router.use("/aufgaben",createOperationalTaskRoutes({domain,requireAuth:permissions.requireAuth,
     targetRoleOrSend:permissions.targetRoleOrSend,requireAufgabenEdit:permissions.requireAufgabenEdit,
-    userRoleFromReq:permissions.userRoleFromReq,isPrimaryOnline:permissions.isPrimaryOnline,getDefaultDueMinutes,onCommitted}));
+    userRoleFromReq:permissions.userRoleFromReq,isPrimaryOnline:permissions.isPrimaryOnline,getDefaultDueMinutes,checklist,onCommitted}));
   router.use(createOperationalLifecycleRoutes({domain,requireAuth:permissions.requireAuth,requireAdmin:permissions.requireAdmin,
-    canManageStab:permissions.canManageStab,loadTemplates,loadEtbPolicy,defaultStab,onCommitted}));
+    canManageStab:permissions.canManageStab,loadTemplates,loadEtbPolicy,loadDisasterCategories,checklist,defaultStab,onCommitted}));
   router.use("/protocol",createOperationalProtocolRoutes({domain,requireAuth:permissions.requireAuth,
     requireJournalPermission:permissions.requireJournalPermission,canEditProtocol:permissions.canEditProtocol,
     canEditTaskBoard:permissions.canEditTaskBoard,isPrimaryOnline:permissions.isPrimaryOnline,getDefaultDueMinutes,getEditScan,onCommitted}));

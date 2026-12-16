@@ -26,7 +26,7 @@ const MIN_CONTROL = 15;   // Zeichen je Control-Beschreibung
 export const REQUIRED_PANELS = {
   "Benutzer, Rollen und Berechtigungen": ["users", "roles", "rights"],
   "Einsatzparameter": ["operational-policy"],
-  "Stammdaten": ["catalog-unitTemplates", "catalog-incidentTypes", "catalog-groupLocations", "catalog-weatherCategories"],
+  "Stammdaten": ["catalog-unitTemplates", "catalog-incidentTypes", "catalog-disasterCategories", "checklists", "catalog-groupLocations", "catalog-weatherCategories"],
   "Fetcher und Import": ["fetcher", "import"],
   "Protokoll und Druck": ["printcopies", "autoprint"],
   "ETB-Regelwerk": ["etb-rules"],

@@ -97,3 +97,15 @@ test("every supported migration is ordered and has a contiguous version",()=>{
     assert.deepEqual(chain.map(m=>m.version),Array.from({length:chain.length},(_,i)=>i+1),role);
   }
 });
+
+test("exclusive maintenance is added after existing Lagekarte and resource migrations",async()=>{
+  const migrations=migrationsForRole("core");
+  const sql=new Map();
+  for(const version of [29,30,31,32]){
+    await migrations.find(m=>m.version===version).up({query:async value=>sql.set(version,value)});
+  }
+  assert.match(sql.get(29),/CREATE UNIQUE INDEX incidents_map_link_lid_idx/);
+  assert.match(sql.get(32),/CREATE TABLE public\.exclusive_maintenance/);
+  for(const version of [29,30,31])assert.doesNotMatch(sql.get(version),/exclusive_maintenance/);
+  assert.doesNotMatch(sql.get(32),/DROP|TRUNCATE|DELETE FROM/);
+});

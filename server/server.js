@@ -71,7 +71,7 @@ import createWeatherRoutes from "./routes/weatherRoutes.js"; // Wetter (GeoSpher
 import createPegelRoutes from "./routes/pegelRoutes.js"; // Pegel (BMLUK/eHYD) – eigenes Modul server/services/pegel/
 import createLagekarteStartRoutes from "./routes/lagekarteStartRoutes.js"; // Lagekarte: Startansicht
 import { loadWmsBoardFeatures } from "./utils/wmsBoardFeatures.mjs";
-import { validateLagekarteExport } from "./utils/lagekarteExport.mjs";
+import { validateLagekarteExport, storeLagekarteExport } from "./utils/lagekarteExport.mjs";
 import { isMailConfigured, sendMail } from "./utils/mailClient.mjs";
 import { getMailInboxConfig, evaluateConfiguredInbox } from "./utils/mailEvaluator.mjs";
 
@@ -96,7 +96,7 @@ import {
 } from "./utils/apiSchedule.mjs";
 
 
-import { hasBoardEditPermission } from "./utils/boardPermissions.mjs";
+import { hasBoardEditPermission, hasPersonnelEditPermission, hasPersonnelViewPermission, hasTileContactEditPermission } from "./utils/boardPermissions.mjs";
 
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 
@@ -913,7 +913,7 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
   }
 }
 
-// Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle Lesender Status bleibt für alle
+// Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
 const requireChatbotWriteAdmin = (req, res, next) =>
   ["GET", "HEAD", "OPTIONS"].includes(req.method) ? next() : User_requireAdmin(req, res, next);
@@ -971,6 +971,10 @@ app.use("/api/admin/catalogs",User_requireAuth,createConfigCatalogRoutes({
     update:(key,input,actor,req)=>key!=="unitTemplates"?adminCatalogService.update(key,input,actor):updateCoreUnitTemplates(input,actor,req),
   },
 }));
+import {createChecklistRoutes} from "./routes/checklistRoutes.mjs";
+import {checklistRepository} from "./services/checklistRepository.mjs";
+import {createOperationalChecklistCommands} from "./services/operationalChecklistCommands.mjs";
+app.use("/api/admin/checklists",User_requireAuth,createChecklistRoutes({requireAdmin:User_requireAdmin}));
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
@@ -980,6 +984,8 @@ import {createDemoVideoRoutes} from "./routes/demoVideoRoutes.mjs";
 app.use("/api",createDemoVideoRoutes({
   requireAuth:User_requireAuth,
   videoDir:process.env.EINFO_VIDEO_DIR||path.join(__dirname,"..","docs","video-hilfe","videos"),
+  // Gruppen, Überschriften und Kartentitel des Auswahlfensters (Feld "gruppe" je Video).
+  catalogPath:process.env.EINFO_VIDEO_CATALOG||path.join(__dirname,"..","docs","video-hilfe","katalog.json"),
 }));
 import {applyGlobalModelOverride, applyTaskUpdates, applyLlmServers, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
 import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";
@@ -992,6 +998,27 @@ app.put("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(r
   catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
 });
 const llmTaskStore=createConfigModuleStore("llmTasks");
+import {workplaces} from "./services/configWorkplaces.mjs";
+app.get("/api/workplaces",User_requireAuth,async(req,res)=>{
+  try{res.set("Cache-Control","no-store").json({ok:true,...await workplaces.snapshot(req.user)});}
+  catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
+});
+app.put("/api/workplaces/:id/layout",User_requireAuth,async(req,res)=>{
+  try{await workplaces.saveLayout(req.user,req.params.id,req.body?.layout);res.json({ok:true});}
+  catch(err){res.status(err.status||503).json({ok:false,error:err.status===400?err.message:"Layout konnte nicht gespeichert werden"});}
+});
+app.get("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(_req,res)=>{
+  try{res.json({ok:true,...await workplaces.admin()});}
+  catch(err){res.status(err.status||503).json({ok:false,error:"Arbeitsansichten nicht verfügbar"});}
+});
+app.put("/api/admin/workplaces",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
+  try{const result=await workplaces.save(req.body,req.user?.id);
+    res.json({ok:true,...result});
+    emitPrivateSocketEvents([["workplaces:changed",{}]],()=>true);
+  }
+  catch(err){res.status(err.status||503).json({ok:false,error:err.status===400?err.message:"Arbeitsansichten nicht verfügbar"});}
+});
 app.get("/api/admin/operational-policy",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{res.json({ok:true,config:await operationalPolicy.get()});}
   catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
@@ -1165,23 +1192,26 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
   });
   attachPrintRoutes(app,"/api/protocol",{domain:operationalDomain});
   attachIncidentPrintRoutes(app,"/api/incidents",{domain:operationalDomain});
+  const checklist=createOperationalChecklistCommands({domain:operationalDomain,repository:checklistRepository,getDefaultDueMinutes:getDefaultDueOffsetMinutes});
   const {router}=createOperationalCoreRoutes({
     domain:operationalDomain,permissions:{
       requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,
       requireBoardEdit:(req,res,next)=>requireBoardEdit(req,res,next),
       requireFreeUnitsEdit:(req,res,next)=>requireFreeUnitsEdit(req,res,next),
+      requireTileContactEdit:(req,res,next)=>requireTileContactEdit(req,res,next),
       requireJournalPermission:requireJournalPermission(DATA_DIR),
       targetRoleOrSend,requireAufgabenEdit,userRoleFromReq,isPrimaryOnline:User_isAnyRoleOnline,
       canEditProtocol:userHasProtocolEditPermission,canEditTaskBoard:userHasAufgabenboardEditPermission,
       canManageStab:async req=>(await stabRoleCheck(req)).ok,
-    },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),
+    },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),loadDisasterCategories:()=>configCatalogs.disasterCategories(),
+    checklist,
     loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
   });
   app.put("/api/admin/demo-mode",User_requireAuth,User_requireAdmin,(_req,res,next)=>{
     if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});
     next();
   });
-  app.use("/api",createAiActionRoutes({domain:operationalDomain,requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,onCommitted:onCoreCommitted,getDefaultDueMinutes:getDefaultDueOffsetMinutes}));
+  app.use("/api",createAiActionRoutes({domain:operationalDomain,requireAuth:User_requireAuth,requireAdmin:User_requireAdmin,onCommitted:onCoreCommitted,getDefaultDueMinutes:getDefaultDueOffsetMinutes,checklist}));
   app.use("/api",router);
   // Do not let an unmatched command reach a legacy board/task/protocol
   // handler. Protocol print routes above have their own SQL implementation.
@@ -1241,7 +1271,7 @@ function triggerRegionalEtb(){
 }
 setInterval(triggerRegionalEtb,30000).unref();
 
-app.use("/api/user", userRolesRouter({ dataDir: DATA_DIR }));
+app.use("/api/user", userRolesRouter({ onChanged:()=>emitPrivateSocketEvents([["roles:changed",{}]],()=>true) }));
 
 app.use("/api/user", User_createRouter({
   dataDir: DATA_DIR,
@@ -1707,17 +1737,24 @@ function findCardRef(board,cardId){
 
 
 // --- API: Basics ---
-// S1 darf wie in der UI freie Einheiten verwalten, aber keine Karten ändern.
+// S1-Personalrecht: beschränkte Ressourcenbefehle; taktische Kartenrechte unverändert.
 const boardPermission = (allowS1 = false) => async (req, res, next) => {
   if (!req.user) return User_requireAuth(req, res, next);
   try {
-    if ((allowS1 && User_hasRole(req.user, "S1")) ||
-        await hasBoardEditPermission(req.user)) return next();
+    if (await hasBoardEditPermission(req.user)) return next();
+    if (allowS1 && await hasPersonnelEditPermission(req.user)) { req.s1ResourceOnly=true; return next(); }
     return res.status(403).json({ ok: false, error: "FORBIDDEN" });
   } catch (e) {
     console.error("[roles] Rollenrichtlinie nicht lesbar:", e.message);
     return res.status(503).json({ ok: false, error: "Rollenrichtlinie nicht verfügbar" });
   }
+};
+const requireTileContactEdit = async (req,res,next)=>{
+  if(!req.user)return User_requireAuth(req,res,next);
+  try{
+    if(await hasBoardEditPermission(req.user)||await hasTileContactEditPermission(req.user))return next();
+    return res.status(403).json({ok:false,error:"FORBIDDEN"});
+  }catch(e){return res.status(503).json({ok:false,error:"Rollenrichtlinie nicht verfügbar"});}
 };
 const requireBoardEdit = boardPermission();
 const requireFreeUnitsEdit = boardPermission(true);
@@ -1728,6 +1765,14 @@ app.get("/api/types", async (_req,res)=>{
   catch(err) {
     await appendError("incident-type/read", err);
     res.status(err?.code === "EINFO_DATABASE_UNAVAILABLE" ? 503 : 500).json({ok:false,error:"incident_types_unavailable"});
+  }
+});
+
+app.get("/api/disaster-categories",User_requireAuth,async (_req,res)=>{
+  try { res.json(await configCatalogs.disasterCategories()); }
+  catch(err) {
+    await appendError("disaster-category/read",err);
+    res.status(err?.code==="EINFO_DATABASE_UNAVAILABLE"?503:500).json({ok:false,error:"disaster_categories_unavailable"});
   }
 });
 
@@ -2731,7 +2776,8 @@ app.post("/api/ff/stop", (_req,res)=>{
 // =                                PDF                               =
 // ===================================================================
 app.get("/api/export/pdf", async (_req,res)=>{
-  const snapshot=await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView()).vehicles}));
+  const includeDeployment=await hasPersonnelViewPermission(_req.user);
+  const snapshot=await operationalDomain.snapshot(async(_s,r)=>({board:await r.board(),vehicles:(await r.resourceView({includeDeployment})).vehicles}));
   const board=snapshot.board;
   const vmap=vehiclesByIdMap(snapshot.vehicles);
 
@@ -2755,7 +2801,7 @@ app.get("/api/export/pdf", async (_req,res)=>{
     const ids = k==="erledigt" ? (c.everVehicles||[]) : (c.assignedVehicles||[]);
     if(ids.length){
       const labelStore = c.everVehicleLabels || {};
-      const entries = ids.map(id => formatVehicleDisplayById(id, vmap, labelStore));
+      const entries = ids.map(id => {const since=k==="erledigt"?null:vmap.get(id)?.deployedSince;return formatVehicleDisplayById(id,vmap,labelStore)+(since?" (Im Einsatz seit "+new Date(since).toLocaleString("de-AT",{timeZone:"Europe/Vienna"})+")":"");});
       doc.moveDown(0.1);
       doc.text(`Einheiten: ${entries.join(", ")}`,{width:w});
     }
@@ -2858,10 +2904,8 @@ app.post("/api/lagekarte/export", express.raw({ type: "*/*", limit: "25mb" }), a
       console.warn(`[Lagekarte] Export abgelehnt: ${check.error}`);
       return res.status(422).json({ ok: false, error: check.error });
     }
-    const dir = path.join(DATA_DIR, "lage_export");
-    await fs.mkdir(dir, { recursive: true });
-    const fileName = `lagekarte_aktuell.${ext}`;
-    await fs.writeFile(path.join(dir, fileName), buf); // überschreibt die vorhandene Datei
+    // Atomar schreiben; die bisherige Sicherung bleibt als lagekarte_vorher.<ext> erhalten.
+    const fileName = await storeLagekarteExport(path.join(DATA_DIR, "lage_export"), ext, buf);
     console.log(`[Lagekarte] Export überschrieben: ${fileName} (${buf.length} B)`);
     res.json({ ok: true, file: fileName, bytes: buf.length });
   } catch (err) {
@@ -2877,7 +2921,8 @@ app.get("/api/lagekarte/export", async (req, res) => {
     const dir = path.join(DATA_DIR, "lage_export");
     let files;
     try { files = await fs.readdir(dir); } catch { files = []; }
-    const matches = files.filter((f) => f.startsWith("lagekarte_aktuell."));
+    // Nur fertige Sicherungen (keine .tmp-Dateien eines laufenden atomaren Schreibvorgangs)
+    const matches = files.filter((f) => /^lagekarte_aktuell\.[a-z0-9]{1,8}$/.test(f));
     if (!matches.length) return res.status(404).json({ ok: false, error: "Noch kein Export vorhanden" });
     let newest = null, newestMs = -1;
     for (const f of matches) {

@@ -9,7 +9,7 @@ const templates={
   "operations_user_prompt_experimental.txt":"experimental {{scenarioControl}} {{taskSection}}",
 };
 vi.mock("../server/database_registry.js",()=>({chatbotDatabaseRegistry:{configPool:{query:async()=>({rows:[{settings:templates}]})}}}));
-import {buildUserPrompt} from "../server/prompts.js";
+import {buildUserPrompt,resolvePromptTemplate} from "../server/prompts.js";
 import {setExperimentalExecution} from "../server/experimental_szenariopack/config/config_loader.js";
 
 describe("operations prompt follows the current exercise engine",()=>{
@@ -29,4 +29,13 @@ describe("operations prompt follows the current exercise engine",()=>{
     setExperimentalExecution(false);
     expect(await buildUserPrompt(args)).not.toContain("EXPERIMENTAL_CONTROL");
   });
+});
+
+it("korrigiert bekannte S3-Alttexte ohne benutzerdefinierte Zusätze zu ersetzen",()=>{
+ const old="S3: Einsatz/Taktik\nEigene Vorgabe";
+ const output=resolvePromptTemplate({"test.txt":old},"test.txt",false);
+ expect(output).toContain("Einsatztagebuch");
+ expect(output).toContain("SKKM S. 39, 43");
+ expect(output).toContain("Eigene Vorgabe");
+ expect(output).not.toContain("Einsatz/Taktik");
 });

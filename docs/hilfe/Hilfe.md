@@ -37,17 +37,18 @@ Rolle** ändern – auch für die Rolle Admin.
 | S2 | Lage und Information | Bearbeiten |
 | LtStb | Leiter des Stabes | Bearbeiten |
 | MS | Meldestelle | Nur Ansicht |
-| S1, S3, S4, S5, S6 | Stabsstellen | Nur Ansicht |
+| S1 | Personal (SKKM S. 41) | Einsatzboard: Nur Ansicht; gesondertes Personalrecht |
+| S3, S4, S5, S6 | Stabsstellen | Nur Ansicht |
 
 Mit der Berechtigung **Bearbeiten** können Sie Einsätze anlegen und verschieben, Fahrzeuge zuweisen, die
 Verfügbarkeit von Einheiten ändern, importieren und die erledigten Einsätze leeren. Mit **Nur Ansicht** sehen Sie
-alle Informationen, können aber nichts ändern.
+alle Informationen, können aber nichts ändern. S1 verfügt bei entsprechendem Personalrecht über die unten beschriebenen beschränkten Ressourcenaktionen; allgemeine Einsatzboard-Rechte bleiben davon getrennt. PDF-Ausgabe, manueller Import und Anlage von Einsatzkacheln werden bei fehlendem Einsatzboard-Bearbeitungsrecht ausgeblendet. In Arbeitsansichten erscheint die Kachelanlage nur bei sichtbarem Einsatzboard. Reset im Demomodus ist ausschließlich für Admin sichtbar. Ohne Recht zur Kartenstärken-Bearbeitung bleibt die Mannschaftszahl als reine Anzeige erhalten.
 
 ### Aufgaben der Rollen am Einsatzboard
 
 * **S2 / LtStb** – legen Einsätze an und verwalten sie, weisen Fahrzeuge zu, ändern Verfügbarkeiten, importieren
   Daten und erstellen PDFs.
-* **S1 – Personal** – überwacht Personalstärke und Fahrzeugbesetzungen.
+* **S1 – Personal** – führt die Kräfteübersicht, fordert Kräfte an, stellt Kräfte und Reserven bereit, plant und führt Ablösen durch, plant Unterbringung und führt den Stabsdienstplan (SKKM S. 41). Zuordnungen zu aktiven Abschnitten und freien Bereichen (keine Einsatzstellen) sowie Kartenstärken können mit Personalrecht bearbeitet werden; taktische Aufträge durch EL/S3 (S. 12–13, 43). Die aktivierbare Desktop-Arbeitsansicht und die bestehenden Softwarelücken sind in der **Hilfe – Arbeitsplatz S1 Personal** beschrieben.
 * **S3 – Einsatz** – beobachtet den Einsatzverlauf und bereitet operative Entscheidungen vor.
 * **S4 – Versorgung** – Überblick über eingesetzte Einheiten für die Logistikplanung.
 * **MS – Meldestelle** – beobachtet die Lage, um eingehende Meldungen richtig zuzuordnen.
@@ -57,7 +58,7 @@ alle Informationen, können aber nichts ändern.
 | Element | Bedeutung |
 |---|---|
 | Zuletzt geladen | Uhrzeit des letzten Imports bzw. Ladens (Maus darauf zeigt die Quelle). |
-| Stab / BAWZ | Umschalter der Ansicht: **Stab** zeigt nur Abschnitte und freie Bereiche, **BAWZ** alle Kacheln. Die Wahl bleibt im Browser gespeichert. Zähler, Suche, PDF, Import und Lagekarte bleiben in beiden Ansichten vollständig. |
+| Stab / BAWZ | Umschalter der Ansicht: **Stab** zeigt nur Abschnitte und freie Bereiche, **BAWZ** alle Kacheln. Die Wahl bleibt im Browser gespeichert. Zähler, Suche und Lagekarte bleiben in beiden Ansichten vollständig; PDF und Import bei entsprechendem Bearbeitungsrecht. |
 | Laufband | Aktuelle Lagemeldungen (aus den Aufgaben der Rolle S2), alle 30 Sekunden aktualisiert. Maus darauf hält es an. |
 | Abschnitt | Zeigt nur die Einsätze eines Abschnitts („Alle anzeigen“ = kein Filter). Ein aktiver Filter ist farbig hinterlegt. |
 | Suche | Durchsucht Titel, Typ, Ort und Notizen aller Einsatzkarten und die freien Einheiten. Nicht passende Karten werden ausgeblendet. |
@@ -81,7 +82,7 @@ Sie nach dem Öffnen daher einmal irgendwo in die Seite.
 
 Klicken Sie auf den **+**-Button rechts unten. Es öffnet sich das Formular **Einsatzkachel anlegen**:
 
-* **Kachelart** – Einsatz, Abschnitt oder Freier Bereich.
+* **Kachelart** – Einsatz, Abschnitt oder Freier Bereich. Bei Freier Bereich kann unter **Bereichsart** eine häufige Bezeichnung (z. B. Bereitstellungsraum, Reserve, Sammelplatz) gewählt oder eine eigene eingegeben werden. Die übernommene Bezeichnung bleibt frei bearbeitbar.
 * **Typ** – Einsatzart aus der Auswahlliste (nur bei Einsätzen; die Liste pflegt der Administrator).
 * **Titel** – kurze Beschreibung; bei Einsätzen vom Typ vorbelegt, bei freien Bereichen z. B. „Bereitstellungsraum“.
   Ohne Titel wird nicht gespeichert – ESAS markiert das Feld.
@@ -90,8 +91,27 @@ Klicken Sie auf den **+**-Button rechts unten. Es öffnet sich das Formular **Ei
 * **Notiz** – optionale zusätzliche Informationen.
 * **Abschnitt** – Einsätze und freie Bereiche können einem vorhandenen Abschnitt zugeordnet werden.
 * **Abschnitts- bzw. Bereichsfarbe** – Farbe von Abschnitten und freien Bereichen.
+* **Verantwortlicher / Kontakt** (optional, für alle drei Kachelarten) – siehe unten.
 
 Mit **Anlegen** wird die Kachel erstellt, mit **Drucken** zusätzlich gleich ausgedruckt.
+
+### Verantwortlicher und Kontaktmöglichkeit
+
+Jede Kachel kann den aktuell Verantwortlichen tragen, z. B. Einsatzleiter vor Ort, Abschnittsleiter oder Leiter
+Bereitstellungsraum. Die Angabe ist freiwillig; bestehende Kacheln bleiben ohne Eintrag gültig.
+
+* **In Kontakten suchen** – ab zwei Zeichen werden passende Kontakte aus der ESAS-Kontaktdatenbank angezeigt. Nach
+  der Auswahl werden Name und Funktion übernommen; unter **Erreichbar über** wählen Sie die passende dienstliche
+  Kontaktmöglichkeit (Telefon, Funkrufname, E-Mail usw.). Es wird kein neuer Kontakt angelegt.
+* **Manuell** – ist die Person nicht in den Kontakten, tragen Sie Name, Funktion, Art und Kontaktmöglichkeit direkt
+  ein. Diese Angaben gelten nur für diesen Einsatz.
+* **Angaben entfernen** – löscht Verantwortlichen und Kontaktmöglichkeit der Kachel. Name, Funktion und
+  Kontaktmöglichkeit lassen sich auch einzeln ändern.
+
+Die Kachel zeigt den Verantwortlichen kompakt unter dem Titel (👤), die Einsatz-Info vollständig. Ist ein Kontakt
+in der Kontaktdatenbank für Ihre Rolle nicht freigegeben, sehen Sie Name und Funktion, aber nicht die
+Kontaktmöglichkeit („nicht freigegeben“). Wurde der Kontakt in der Kontaktdatenbank gelöscht, bleiben die Angaben
+der Kachel erhalten und sind mit „Kontakt nicht mehr in der Kontaktdatenbank“ gekennzeichnet (⚠).
 
 ### Abschnitte: Fahrzeuge und Mannschaft
 
@@ -117,10 +137,16 @@ Ein Klick auf **?** öffnet die Einsatz-Info mit:
 
 * Titel, Typ, Einsatz-ID, Alarmzeit, alarmierte Einheiten, Notiz
 * Adresse, Koordinaten und Abschnitt
+* **Verantwortlich** – Verantwortlicher und Kontaktmöglichkeit (siehe oben)
+* **Lagekarte** – ob die Kachel mit einer Zeichnung der Lagekarte verknüpft ist (Kachel mit ◈). **In Lagekarte
+  zeigen** springt in einer geöffneten Lagekarte zur Fläche (sonst wird die Lagekarte geöffnet); **Verknüpfung
+  aufheben** löst nur die Verbindung – Kachel, Kräfte und Zeichnung bleiben bestehen.
 * **Wetter an der Einsatzstelle** (aufklappbar, siehe Kapitel Wetter)
 * **Uploads** – Bilder und Dateien, die zu diesem Einsatz hochgeladen wurden (Klick öffnet die Datei)
 
-Oben in der Einsatz-Info stehen die Schaltflächen:
+Für S6 ohne Einsatzboard-Schreibrecht ist die Einsatz-Info auf die Kontaktpflege beschränkt. Mit einem erweiterten S6-Board-Schreibrecht oder einer weiteren Rolle mit Board-Schreibrecht stehen in Arbeits- und Gesamtansicht die gleichen Kachelaktionen zur Verfügung. Das Telefonsymbol und die S6-Kontaktübersicht bleiben immer auf Kontaktpflege beschränkt; dort entfallen ETB-Übernahme, Mailversand der Einsatzkarte, Bildanforderung, Drucken und Lagekartenaktionen. Das persönliche Postfach und die Meldungs-/Aufgabenbearbeitung bleiben unverändert.
+
+Außerhalb der Kontaktansicht erscheinen die Schaltflächen **Mail senden**, **Bearbeiten**, **Bild anfordern** und **Drucken** nur mit Bearbeitungsrecht für das Einsatzboard. **Bearbeiten** setzt zusätzlich eine bearbeitbare Kachel voraus. **Ins ETB übernehmen** erscheint nur mit eigener ETB-Bearbeitungsberechtigung. Die bestehenden Rechte werden dadurch nicht geändert.
 
 | Schaltfläche | Funktion |
 |---|---|
@@ -187,6 +213,7 @@ kurz pulsieren; die zugehörigen Gruppen klappen automatisch auf.
 * **Einzelnes Fahrzeug** – Verfügbarkeits-Schalter neben dem Fahrzeug. Optional mit Dauer, z. B. „30“ für 30 Minuten
   oder „2h“ für 2 Stunden; danach ist das Fahrzeug automatisch wieder verfügbar.
 * **Ganzer Standort** – Schalter neben dem Gruppennamen; alle Fahrzeuge des Standorts werden nicht verfügbar.
+* Für beide Schalter gilt: Nach der optionalen Dauer ist der Grund der Nicht-Verfügbarkeit verpflichtend anzugeben (maximal 500 Zeichen). Ohne Grund oder bei Abbruch bleibt die Verfügbarkeit unverändert. Der Grund wird bei der Gruppe bzw. Einheit angezeigt. Nach Wiederverfügbarkeit entfällt die Anzeige.
 
 ### Neues Fahrzeug anlegen
 
@@ -241,7 +268,7 @@ im Adminpanel unter **Karte & Geodaten → Lagekarte-Startansicht** fest.
 
 | Ebene | Inhalt |
 |---|---|
-| Einsätze | Einsatzstellen, Abschnitte und freie Bereiche aus dem Einsatzboard (rot, alle 30 Sekunden aktualisiert). Maus darauf zeigt Titel und Details. |
+| Einsätze | Einsatzstellen, Abschnitte und freie Bereiche aus dem Einsatzboard (rot, alle 30 Sekunden aktualisiert). Maus darauf zeigt Titel und Details. Mit einer Zeichnung verknüpfte Kacheln erscheinen zusätzlich als Fläche (siehe unten). |
 | Fahrzeuge | Fahrzeugpositionen (blau; GPS bzw. von Hand gesetzt). Fahrzeuge ohne Position werden nicht gezeigt. Maus darauf zeigt Details. |
 | Einzugsgebiete | Teilgebiete der Gewässer (ab mittlerer Zoomstufe). Klick auf ein Teilgebiet zeigt das gesamte oberliegende Einzugsgebiet. Mit **Gewässer suchen** (z. B. „Tiebel“) springen Sie zu einem Gewässer. |
 | Wetterwarnungen | Gemeinden mit Wetterwarnung, Farbe nach Stufe; Klick zeigt Text, Auswirkungen und Empfehlungen. |
@@ -252,12 +279,89 @@ im Adminpanel unter **Karte & Geodaten → Lagekarte-Startansicht** fest.
 Alle Pegel- und Wetterwerte sind **Messwerte bzw. Prognosen der Wetterdienste – keine Abflussprognose**. Offizielle
 Hochwasserwarnungen kommen vom Hydrographischen Dienst des Landes.
 
+### Zeichnungen mit dem Einsatzboard verknüpfen
+
+Gezeichnet wird wie gewohnt mit den Werkzeugen der Lagekarte. Eine Zeichnung wird nur dann zu einer ESAS-Kachel,
+wenn Sie das ausdrücklich wählen. Klicken Sie dazu mit der **rechten Maustaste** auf die Fläche bzw. das Symbol;
+im Kontextmenü der Lagekarte stehen zusätzlich die ESAS-Einträge:
+
+| Eintrag | Wirkung |
+|---|---|
+| ESAS: Als Einsatzabschnitt übernehmen | Nur für Flächen. Öffnet in einem eigenen Fenster den gewohnten Dialog **Einsatzkachel anlegen**, vorbefüllt mit Kachelart und Beschriftung. Erst mit **Anlegen** entsteht die Kachel; die Fläche bleibt als Zeichnung bestehen und ist danach verknüpft. |
+| ESAS: Als Einsatzstelle übernehmen / Als freien Bereich übernehmen | Ebenso für Flächen oder Symbole (Punkte). |
+| ESAS: Mit bestehender Kachel verknüpfen … | Auswahl einer vorhandenen, noch nicht verknüpften Kachel. Es wird nichts neu angelegt; Status, Kräfte und Bezeichnung der Kachel bleiben. |
+| ESAS: Kachel öffnen | Öffnet die Einsatz-Info der verknüpften Kachel (mit Verantwortlichem, Bearbeiten usw.). |
+| ESAS: Bezeichnung in ESAS übernehmen … | Erscheint, wenn die Beschriftung in der Karte von der Kachel abweicht. Öffnet die Bearbeitung der Kachel mit der Beschriftung als Vorschlag – übernommen wird erst mit **Speichern**. |
+| ESAS: Verknüpfung aufheben | Löst nur die Verbindung (Sicherheitsabfrage). Kachel, Kräfte und Zeichnung bleiben. |
+
+Wird der Dialog abgebrochen oder geschlossen, bleibt die Zeichnung eine gewöhnliche Zeichnung – es entsteht keine
+Kachel. Kreise und Linien können nicht übernommen werden. Blockiert der Browser das ESAS-Fenster, erlauben Sie
+Pop-ups für die Lagekarte.
+
+**Abgleich:** Die Bezeichnung führt ESAS – eine Umbenennung der Kachel ändert die Beschriftung der Fläche in allen
+geöffneten Lagekarten. Verschieben Sie die Grenze einer verknüpften Fläche, übernimmt ESAS die neue Fläche
+automatisch; die Position der Kachel folgt der Fläche nur, solange sie nicht von Hand gesetzt wurde. Verknüpfte
+Flächen erscheinen in allen geöffneten Lagekarten (auch bei anderen Stabsstellen). Zeichenvorgänge ändern nie
+den Status oder die Kräfte einer Kachel; gewöhnliche Zeichnungen haben keinerlei Auswirkung auf ESAS.
+Mit dem nativen Schneidewerkzeug können Sie eine verknüpfte Fläche auch ausschneiden; Innenringe und
+getrennte Teilflächen werden als eine verknüpfte Geometrie abgeglichen. Der Schnitt ist keine Löschung.
+Popup-Inhalt, Gruppen und die native Sperre bleiben bei einer Umbenennung oder Grenzänderung aus ESAS
+erhalten. Auch beim Schneiden oder automatischen Einblenden neu verknüpfter Flächen bleiben die
+bestehenden Benutzergruppen einschließlich ihrer Sichtbarkeit erhalten. Die Sperre verhindert lokale Bearbeitung, nicht die Übernahme eines bestätigten ESAS-Stands.
+Bei bereits beschrifteten Punkt-Symbolen wird die Beschriftung ebenfalls aktualisiert, ohne Symbol und Drehung
+zu ändern. Punkt-Symbole ohne vorhandene native Beschriftung erhalten derzeit nicht automatisch eine Beschriftung.
+Stabsstellen ohne Bearbeitungsrecht am Einsatzboard sehen die schreibenden ESAS-Kontextmenüeinträge nicht.
+
+**Maus auf einer verknüpften Fläche** zeigt Bezeichnung, Kachelart, Verantwortlichen und – sofern für Ihre Rolle
+freigegeben – die Kontaktmöglichkeit.
+
+**Im ESAS-Bedienfeld** steht die Anzahl verknüpfter Objekte und der Zustand der Verbindung:
+
+* **Synchronisierung unterbrochen / Änderung(en) ausstehend** – ESAS ist gerade nicht erreichbar. Sie können normal
+  weiterzeichnen; Grenzänderungen werden gesendet, sobald die Verbindung wieder besteht.
+* **Konflikt** – jemand anderer hat dieselbe Fläche inzwischen geändert. Wählen Sie **ESAS-Stand laden** (Ihre
+  Änderung wird verworfen) oder **Meinen Stand senden** (Ihre Fläche ersetzt die andere). Nichts wird still
+  überschrieben.
+* **Zeichnung entfernt** – Sie haben eine verknüpfte Zeichnung gelöscht. Die ESAS-Kachel und ihre Kräfte bleiben;
+  wählen Sie **Verknüpfung aufheben** oder **Zeichnung wiederherstellen**.
+* Wird eine verknüpfte Kachel archiviert, gelöscht oder im Einsatzboard von der Lagekarte gelöst, bleibt die
+  Zeichnung als gewöhnliche Zeichnung erhalten.
+* **Anzeige wartet, bis der Dialog der Lagekarte geschlossen ist** – ESAS fügt Flächen nie ein, während ein Dialog
+  der Lagekarte offen ist oder gerade gezeichnet bzw. bearbeitet wird.
+
+### Export und Weitergabe
+
+Verknüpfte Flächen sind gewöhnliche Lagekarte-Zeichnungen. Eine mit **Daten exportieren** (Format „Lagekarte“)
+gespeicherte Datei ist für die Weitergabe an lagekarte.info ohne ESAS, ohne ESAS-Konto und ohne Verbindung
+zu ESAS vorgesehen. Der unabhängige Nachweis mit der unveränderten Original-Lagekarte ist noch offen (A11/A12). Ob die Datei zusätzlich eine Verknüpfungskennung enthält, legt der
+Administrator fest (Adminpanel → Lagekarte – Startansicht); sie enthält nie Kachel-IDs, Benutzer- oder
+Kontaktdaten.
+
+**ESAS-Ebenen in Export aufnehmen** (ESAS-Bedienfeld) legt beim nächsten Export zusätzlich eine Momentaufnahme als
+eigenständige Kartenobjekte (Kreise mit Beschriftung) in die Datei:
+
+* **Einsatzstellen** und **Abschnitte/Bereiche** – Kacheln mit Position, die nicht schon als verknüpfte Fläche
+  enthalten sind (keine Doppelobjekte).
+* **Fahrzeuge** – aktuelle Fahrzeugpositionen.
+* **Verantwortliche/Kontakte** – nur wenn ausdrücklich angehakt: Verantwortlicher und freigegebene
+  Kontaktmöglichkeit als Objektinformation (Klick auf das Objekt).
+
+Die Momentaufnahme wird nur in die Datei geschrieben; die Karte selbst bleibt unverändert. Wird eine exportierte
+Datei wieder eingelesen, bleiben gewöhnliche Zeichnungen gewöhnliche Zeichnungen. Eine Verknüpfung wird nur
+wiederhergestellt, wenn sie eindeutig zur eigenen ESAS-Kachel gehört und die Fläche unverändert ist; Kopien,
+abweichende oder fremde Flächen werden zu gewöhnlichen Zeichnungen. Es wird dabei nie eine Kachel angelegt.
+
 ### Sicherung der Lagekarte
 
 * **Auto-Export (5 min)** – sichert die Lagekarte alle 5 Minuten am Server (Format „Lagekarte“, über
-  „Daten importieren“ wieder einlesbar). Läuft nur, solange die Lagekarte geöffnet und ESAS angemeldet ist.
-* **Jetzt sichern** – sofortige Sicherung.
+  „Daten importieren“ wieder einlesbar). Läuft nur, solange die Lagekarte geöffnet und ESAS angemeldet ist. Die
+  Sicherung enthält immer die Verknüpfungen, aber keine Momentaufnahme.
+* **Jetzt sichern** – sofortige Sicherung; läuft gerade der ESAS-Abgleich, wartet die Sicherung kurz
+  auf dessen Abschluss, damit sich die nativen Import- und Exportdialoge nicht überschneiden.
 * **Aktuelle Sicherung herunterladen** – lädt die zuletzt gesicherte Datei herunter.
+
+Eine ungültige oder unvollständige Datei überschreibt nie die vorhandene Sicherung; die jeweils vorherige
+Sicherung bleibt zusätzlich erhalten.
 
 ## Wetter
 
@@ -294,7 +398,7 @@ entsprechender Hinweis.
 | Zustand | Einsatzboard |
 |---|---|
 | Normalbetrieb | Board, Lagekarte und Import voll nutzbar. |
-| Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
+| Aktiver Stab („Stab hochfahren“ in der Meldestelle) | Die Katastrophenkategorie wird aus dem eigenen Katalog im Adminpanel gewählt (getrennt von Einsatzarten des Einsatzboards); die Ausgangslage bleibt ein eigener Text. Wie Normalbetrieb; Ereignisse am Board können zusätzlich Vorschläge für das Einsatztagebuch erzeugen. |
 | Beendeter Stab („Einsatz beenden“) | Board, Lagekarte und Import laufen **weiter**. Aufgaben bleiben bearbeitbar. Einsatztagebuch, Geschäftsbuch und Dateiablage sind gesperrt, bis ein Initialsetup oder ein neues „Stab hochfahren“ erfolgt. |
 
 **Board zurücksetzen** (nur Adminpanel) löscht alle Einsatzdaten des Boards endgültig. **🗑 Leeren** in der Spalte
@@ -344,4 +448,18 @@ Mehrere Zusätze werden mit `&` verbunden, z. B. `/status?font=1.5&abschnitt=Nor
 Bei sichtbarem Hinweis **DEMOMODUS AKTIV** sind die arbeitsbezogenen Stabstatus-Sperren aufgehoben.
 Der Admin aktiviert oder deaktiviert diesen Modus unter Import-Einstellungen auch ohne eingerichteten Arbeitsbereich. Master-Lock und laufende Änderungen sperren den Wechsel. Alle Änderungen werden im aktuellen Datenbestand gespeichert. Die Rollenrechte und der echte Stabstatus bleiben unverändert.
 
-Ist der Demomodus aktiv, öffnet sich nach dem Anmelden das Fenster **Demomodus – Schulungsvideo auswählen**. Es zeigt alle vorhandenen Schulungsvideos mit einer kleinen Vorschau, gegliedert in **Meldewege der Meldestelle** (zuerst) und **Einführung**. Beim Darüberfahren läuft die Vorschau ohne Ton an; ein Klick spielt das Video mit Ton und Untertiteln ab. **Zurück zur Auswahl** führt zur Übersicht zurück. Wer kein Video sehen möchte, schließt das Fenster mit **✕**, der Taste Esc oder einem Klick neben das Fenster. Das Fenster erscheint je Anmeldung und Browser-Tab nur einmal, also nicht erneut beim Neuladen der Seite, und nicht auf der Statusseite (passive Anzeige).
+Ist der Demomodus aktiv, öffnet sich nach dem Anmelden das Fenster **Demomodus – Schulungsvideo auswählen**. Es zeigt alle vorhandenen Schulungsvideos mit einem Vorschaubild aus der ersten Bedienszene, in dieser Reihenfolge gegliedert: **Meldeweg, wenn der Leiter des Stabes mit Computer arbeitet** (Meldestelle: Eingang · Stabsstelle: Ausgang · Meldestelle: Ausgang), **Meldeweg, wenn der Leiter des Stabes ohne Computer arbeitet** (dieselben drei Filme), **Direkte Kommunikation durch Stabsstelle** (Stabsstelle: Ausgang per E-Mail) und danach **Einführung** (15 Themen). Beim Darüberfahren läuft die Vorschau ohne Ton an; ein Klick spielt das Video mit Ton und Untertiteln ab. **Zurück zur Auswahl** führt zur Übersicht zurück. Wer kein Video sehen möchte, schließt das Fenster mit **✕**, der Taste Esc oder einem Klick neben das Fenster. Das Fenster erscheint je Anmeldung und Browser-Tab nur einmal, also nicht erneut beim Neuladen der Seite, und nicht auf der Statusseite (passive Anzeige).
+
+## Persönliche Panelanordnung
+
+Die Höhe eines Panels lässt sich am unteren Ziehgriff mit der Maus oder den Pfeiltasten ↑ und ↓ verändern; Pos1/Ende wählen die kleinste bzw. größte Höhe. Die kleinen Symbolschaltflächen **Maximieren**/**Wiederherstellen** und **Ausblenden** haben einen Hover-Hinweis. Bei geöffneten Dialogen bleibt der senkrechte Spaltentrenner hinter dem Dialog.
+
+Mit dem Zahnrad **Arbeitsansicht konfigurieren** im Kopfbereich lässt sich jedes freigegebene Panel links, rechts oder über die gesamte Breite anordnen. Die Reihenfolge wird durch Ziehen der Panelbezeichnungen oder mit ↑ und ↓ geändert. Der senkrechte Spaltentrenner kann mit Maus oder Pfeiltasten in allen Arbeitsansichten verschoben werden, sofern ein Panel in einer Spalte angeordnet ist. Nur im geöffneten Konfigurationsbereich erscheint **Layout speichern**; diese Schaltfläche speichert Anordnung, Spaltenbreite und manuell eingestellte Panelhöhen persönlich für diese Arbeitsansicht; **Standardlayout wiederherstellen** setzt sie zurück. Die Darstellung ändert keine Berechtigungen oder Einsatzdaten, auch bei beendetem Stab.
+
+In Arbeitsansichten erscheinen Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard. Der Umschalter **Stab / BAWZ** erscheint nur, wenn das Einsatzboard, die Abschnittskacheln oder die S6-Kontaktübersicht sichtbar sind. Wird ein anderes Panel maximiert oder werden alle betroffenen Panels ausgeblendet, verschwindet auch der Umschalter; die gespeicherte Wahl bleibt erhalten. PDF, Import und Lagekarte entfallen in der Kopfzeile der Arbeitsansichten; in der Gesamtansicht bleiben sie verfügbar. Ein freigegebenes Kartenpanel bleibt nutzbar.
+
+## Anmeldung und Startansicht
+
+**S5 – Öffentlichkeitsarbeit:** Das Modul **Postfach (E-Mail)** bindet das bereits eingerichtete S5-Postfach direkt in die Arbeitsansicht ein. Die Freischaltung und Modulauswahl erfolgen im Adminpanel unter **Darstellung → Arbeitsansichten**. E-Mail-Berechtigungen und das separate Postfach bleiben unverändert; weitere Postfächer werden im S5-Panel nicht angezeigt.
+
+Nach erfolgreicher Anmeldung am Desktop öffnet ESAS automatisch die aktivierte, für die zugewiesene Stabsstelle freigegebene Arbeitsansicht. Bei mehreren Arbeitsansichten hat die primäre Stabsrolle Vorrang, danach gilt die Reihenfolge der zugewiesenen Rollen. Die freigegebenen Ansichten werden vor dem Wechsel geladen; bei einer vorübergehenden Verbindungsstörung wird die Abfrage wiederholt. Geräte mit breitem Bildschirm und Touch-Bedienung unterstützen die Arbeitsansichten ebenfalls. Ohne verfügbare Arbeitsansicht oder auf Mobilgeräten bleibt der bisherige Einstieg in das Aufgabenboard; die primäre Administratorrolle startet weiterhin im Adminpanel. Die Gesamtansicht bleibt über das rechte Menü erreichbar und wird nicht erneut automatisch umgeleitet.

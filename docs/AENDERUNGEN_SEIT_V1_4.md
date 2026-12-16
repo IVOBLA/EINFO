@@ -10,6 +10,14 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 14.12.2026 – Katastrophenkategorien
+
+Config v43: eigener Katalog `public.disaster_categories`, Adminpflege, Leseschnittstelle und getrennte Validierung für Stabsbeginn und Checklistenvorlagen. Migration 42→43 erhält alle Einsatzboard-Typen, Vorlagen und historischen Szenarien. CSV-Export mit neuer Kopfzeile, alter Import kompatibel.
+
+## Ergänzung 14.12.2026 – Checklisten
+
+Config v42 (Core v31, Geo v3): leere Tabelle `public.checklist_items`, Runtime- und Sequenzrechte, Prüfung im Restore-Pfad. Keine neue Datenbank oder Hintergrunddienste. Historische NULL-Einsatzarten bleiben bei unverändert mitgesendetem Anzeigewert „Unbekannt“ unverändert. Die Abnahme verwendet die echte Config-Migration 41→42 und Core-Transaktionen sowie die isolierte GUI-Spec 21 (`functional-checklists`). Die Filmauswahl im Demomodus wird erst am endgültigen Login-Ziel angeboten; Filmdateien bleiben unverändert.
+
 ## Zuordnung der Änderungen
 
 | Bereich (Kapitel) | Pull Requests | Betroffene Anleitung |
@@ -119,7 +127,57 @@ Core v28 archiviert abgeschlossene KI-Gesprächsbeiträge mit Einsatz-, Benutzer
 
 PostGIS-POI-Listen und Zählungen liefern echte Gesamtzahlen, paginierte strukturierte Antworten und explizite Bezirksfilter. Bezirksgrenzen werden beim Geo-Import aus administrativen Grenzen übernommen. Fehlende Grenzen dürfen nicht durch die Einsatz-BBOX ersetzt werden. Rollenwissen wird über den vorhandenen Vorschlags- und Bestätigungsdienst gespeichert.
 
+## 12.12.2026 – PR #1012 Lagekarte ↔ Einsatzboard (in Prüfung)
+
+- Core v29 (`core-029.sql`): eindeutiger Index auf `incidents.details->'mapLink'->>'lid'`. Verknüpfung
+  (`details.mapLink`: lid, GeoJSON EPSG:4326, Hash, Stil, Geometrierevision) und Verantwortlicher
+  (`details.responsible`: Momentaufnahme plus stabile Kontakt-ID aus Config) liegen in der bestehenden Kachel;
+  Revision, Historie (`map-link`, `map-geometry`, `map-unlink`, `responsible`), Archiv, Sicherung, Board-Reset und
+  Initialsetup gelten unverändert. Keine PostGIS-Extension in Core (Core bleibt ohne Geo lauffähig). Update per
+  regulärer Migration, keine Datenübernahme nötig; bestehende Kacheln und Kartendaten bleiben unverändert. Ältere
+  Stände starten nicht gegen Core 29 – Rollback nur mit Rücksicherung der vor dem Update erstellten Core-Sicherung.
+- Neue Routen `GET/POST /api/lagekarte/links`, `PATCH/DELETE /api/lagekarte/links/:lid`; `POST /api/cards` mit
+  `mapLink`/`responsible`; Kontaktsichtbarkeit je Leser in einer Config-Abfrage (keine N+1), Maskierung in allen
+  Kachelantworten. Geometrieprüfung ohne neue Abhängigkeit, Eckpunktbudget vor der Selbstschnittprüfung.
+- Lagekarte-Sicherung: Strukturprüfung des nativen Formats, atomares Schreiben, `lagekarte_vorher.<ext>`.
+- Lagekarte-Adapter `server/public/esas/lagekarte-esas-link.js` (Asset-Proxy-Injektion, keine Änderung an
+  `main.js`); Rückkanal Board-Dialog per `localStorage`-Übergabe und `BroadcastChannel`; Echtzeit per Socket.IO.
+- Tests: Unit, PostgreSQL-Integration über `server.js` (CI-Job postgres-restore), Playwright
+  `15-lagekarte-verknuepfung.spec.mjs` gegen die gecachte Lagekarte offline, Werkzeug
+  `e2e/tools/lagekarte-native-roundtrip.mjs`.
+
+
+### 13.12.2026 – Ergänzende Abnahme zu PR #1012
+
+- Geoman-Schnittgeometrie statt alter Koordinaten verwenden; Innenringe/Mehrfachflächen in der Karte erhalten.
+- Bestehende native Objekte für synchronisierte Beschriftung/Geometrie in-place ändern, damit Popup, Sperre und sonstige Optionen erhalten bleiben.
+- Benutzergruppen, ihre Mitglieder und Sichtbarkeit beim ergänzenden Original-Import bzw. Schnitt erhalten; native URL-Intervallimporte bleiben einmalig mit stabiler Gruppen-ID registriert. Auto-Export und Abgleich koordinieren den Originaldialog.
+- Lesemodell ergänzt um bestehendes Einsatzboard-Bearbeitungsrecht; Schreibrechte weiterhin über unveränderte Serverprüfung.
+- Ergänzende HTTP-, PostgreSQL-Restore- und Browser-Regressionstests für A07/A15/A17/A18; Original-Lagekarte A11/A12 bleibt unabhängig zu prüfen.
+- Hilfevideos 03 und 09 unverändert; späterer eigener Auftrag.
+
+### Arbeitsplatzgrundlage (Config v41, AP1 in Arbeit)
+Nur Darstellungseinstellungen in vorhandenen Config-Modultabellen; standardmäßig deaktiviert. Keine Änderung der Core- oder Geo-Schemata.
+
+### 13.12.2026 – AP1 S1 (in Prüfung)
+
+Config v41: Anzeige-Konfiguration der Arbeitsplätze im bestehenden Config-Modul; keine operative Migration. Gemeinsames Layout, vorhandene Stores und APIs, getrennte S1-Personalrechte und gemeinsame Board-Aggregation. Minimaler Fehlerfix GEO-Intent: Krankenhäuser werden nicht mehr als Ressourcensuche nach „Kran“ erkannt.
+
+- Core v31 (`core-031.sql`, PR #1028): Gründe für die Nicht-Verfügbarkeit von Gruppen und Einheiten einschließlich serverseitiger Pflichtfeldprüfung; Schema-Update erforderlich.
+
+- Core v30 (`core-030.sql`): optionale ursprüngliche Fahrzeug-Mannschaftsstärke zur Wiederherstellung nach operativer S1-Reduktion; Schema-Update erforderlich.
+
+- 13.12.2026 – Arbeitsansichten: Persönliche Panelreihenfolge, Position links/rechts/gesamte Breite und verschiebbare Spaltentrennung für alle Arbeitsplätze; Standardlayout wiederherstellbar.
+
+- 13.12.2026 – S1: Nach einem Speicherfehler kann die aktuelle Mannschaftsstärke geladen werden, ohne den eingegebenen Entwurf zu verwerfen.
+
+- 13.12.2026 – Arbeitsansichten: Kompaktes Zahnrad im Kopfbereich neben Lagekarte; Layout speichern nur bei geöffneter Konfiguration.
+
+- 13.12.2026 – S3: Im ETB-Panel offene Vorschläge mit aufklappbaren Details, Übernehmen und Verwerfen statt Kurzansicht vorhandener Einträge; bisherige Dialogschaltflächen bleiben erhalten.
+
 ### 12.12.2026 – optionaler KI-Modellbenchmark (PR #1007, in Prüfung)
+
+- Abgleich mit main (16.12.2026): Die generische Wartungsverriegelung wird als Core v32 (`core-032.sql`) nach den bereits freigegebenen Migrationen zur Lagekarte, Mannschaftsstärke und Nicht-Verfügbarkeit installiert. Keine bestehende Migrationsnummer wird überschrieben.
 
 Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemaversionen, explizite eingeschränkte Runtime-Grants, bestätigter Rollback-only-Simulationsprüfpfad, Testfallkatalog und optionale Admin-API mit revisionssicherer Fallverwaltung und Rohdaten-freien CSV/JSON-Exporten. Admin-Navigation nur bei erreichbarem Modul. Laufzeit-, Installer- und Zielsystemabnahme sind offen.
 

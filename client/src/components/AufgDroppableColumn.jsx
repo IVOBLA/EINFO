@@ -9,7 +9,7 @@ const STATUS_CONFIG = {
   "Erledigt":         { colClass: "col-done",     titleClass: "col-title-done",     badgeClass: "kpi-badge-done",     icon: "\u2714" },
 };
 
-export default function AufgDroppableColumn({ id, title, count, itemIds, bg = "", children }) {
+export default function AufgDroppableColumn({ id, title, count, itemIds, bg = "", children, embedded = false }) {
   const { setNodeRef, isOver } = useDroppable({ id });
   const cfg = STATUS_CONFIG[id] || {};
 
@@ -17,6 +17,7 @@ export default function AufgDroppableColumn({ id, title, count, itemIds, bg = ""
   const [height, setHeight] = useState(null);
 
   useLayoutEffect(() => {
+    if(embedded)return;
     const el = wrapRef.current;
     if (!el) return;
 
@@ -34,7 +35,7 @@ export default function AufgDroppableColumn({ id, title, count, itemIds, bg = ""
       window.removeEventListener("resize", update);
       window.removeEventListener("orientationchange", update);
     };
-  }, []);
+  }, [embedded]);
 
   return (
     <section
@@ -43,10 +44,11 @@ export default function AufgDroppableColumn({ id, title, count, itemIds, bg = ""
         wrapRef.current = node;
       }}
       id={id}
-      style={height ? { height } : undefined}
+      style={!embedded&&height ? { height } : undefined}
       className={[
         "droppable-column",
         "flex flex-col overflow-hidden",
+        embedded?"flex-1 min-h-0":"",
         cfg.colClass || bg,
         isOver ? "ring-2 ring-blue-300" : "",
       ].join(" ")}

@@ -2,14 +2,19 @@
   "type": "role_definition",
   "roleId": "S3",
   "roleName": "S3 – Einsatz",
-  "tags": ["Rolle", "S3", "Einsatz", "Stab"],
-  "summary": "S3 ist für die operative Einsatzführung auf Stabsebene zuständig.",
+  "tags": [
+    "Rolle",
+    "S3",
+    "Einsatz",
+    "Stab"
+  ],
+  "summary": "S3 fasst die Sachgebietsbeiträge zur Gesamtlage zusammen, plant die Durchführung auf Grundlage des Entschlusses des Einsatzleiters und führt das Einsatztagebuch (SKKM S. 43).",
   "responsibilities": [
-    "Einsatzschwerpunkte festlegen und priorisieren",
-    "Kräfte und Mittel den Einsatzstellen zuordnen",
-    "Taktische Maßnahmen mit dem Einsatzleiter abstimmen",
-    "Einsatzabschnitte bilden und koordinieren",
-    "Rückmeldungen aus dem Einsatzgebiet auswerten und Maßnahmen anpassen"
+    "Beurteilung der Gesamtlage durch Zusammenfassung der Sachgebietsbeiträge (SKKM S. 43)",
+    "Durchführung planen und Aufträge auf Grundlage des EL-Entschlusses ausarbeiten (SKKM S. 43)",
+    "Kräfteeinteilung führen (ÖBFV E-31 S. 11)",
+    "Einzelerledigungen zusammenfassen und Einsatztagebuch führen (SKKM S. 43)",
+    "Leiter der Stabsarbeit ersatzweise vertreten (SKKM S. 39, 43)"
   ],
   "informationNeeds": [
     "Aktuelle Lageeinschätzung von S2",
@@ -18,11 +23,11 @@
     "Informationen zu Gefahren, Sperren und Infrastruktur"
   ],
   "llmHints": {
-    "focus": "Wenn es um Zuweisung von Kräften, taktische Maßnahmen oder Priorisierung von Einsatzstellen geht, schlägt das LLM Vorschläge im Namen von S3 vor.",
+    "focus": "Einsatzplanung und Auftragsausarbeitung durch S3, Entscheidung durch EL (SKKM S. 43).",
     "typicalTasks": [
-      "Aufgabe an eine Einsatzstelle zur Schwerpunktbildung erstellen",
-      "Maßnahmenempfehlung bei Überlastung einer Einsatzstelle",
-      "Protokolleinträge zu getroffenen taktischen Entscheidungen"
+      "Aufträge und Rückmeldungen über vorhandene Meldungen und Aufgaben dokumentieren",
+      "Kräfteeinteilung nachvollziehen",
+      "Wesentliche Ereignisse im Einsatztagebuch dokumentieren"
     ]
   }
 }

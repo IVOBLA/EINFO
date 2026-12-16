@@ -25,9 +25,9 @@ export function taskProtocolOptions(entries,task,role){
 }
 // Existing /api/aufgaben contracts; role selection and permission policy
 // are injected from the application's shared role checks, not body roles.
-export function createOperationalTaskRoutes({domain,requireAuth,targetRoleOrSend,requireAufgabenEdit,userRoleFromReq,isPrimaryOnline,getDefaultDueMinutes,onCommitted}){
+export function createOperationalTaskRoutes({domain,requireAuth,targetRoleOrSend,requireAufgabenEdit,userRoleFromReq,isPrimaryOnline,getDefaultDueMinutes,checklist,onCommitted}){
   const router=protectAsyncHandlers(express.Router());
-  const tasks=createOperationalTaskCommands({domain,getDefaultDueMinutes});
+  const tasks=createOperationalTaskCommands({domain,getDefaultDueMinutes,checklist});
   const select=async(req,res,next)=>{
     const role=await targetRoleOrSend(req,res);
     if(role){req.operationalTaskRole=role;return next();}
@@ -149,6 +149,16 @@ export function createOperationalTaskRoutes({domain,requireAuth,targetRoleOrSend
     if(roleKey(req.params.role)!==roleKey(c.roleId))throw fail("Rollenboard stimmt nicht überein",403);
     return tasks.remove({...c,taskId:req.params.id});
   },true));
+  router.post("/:id/stop-repeat",requireAuth,async(req,res,next)=>{
+    const actor=actorOf(req),leader=actor.roles.some(role=>["LTSTB","LTSTBSTV"].includes(role));
+    if(leader){
+      const role=roleKey(req.query.role??req.body?.role??userRoleFromReq(req));
+      if(!["S1","S2","S3","S4","S5","S6","LTSTB","LTSTBSTV","EL"].includes(role))throw fail("Ungültige Stabsrolle");
+      req.operationalTaskRole=role;return next();
+    }
+    const role=await targetRoleOrSend(req,res);
+    if(role&&await requireAufgabenEdit(req,res,role)){req.operationalTaskRole=role;next();}
+  },operationalWrite((c,req)=>tasks.stopRepeat({...c,roleId:req.operationalTaskRole,taskId:req.params.id}),{onCommitted,requireRevision:true,echoScope:true}));
   router.post("/:id/edit",...write((c,req)=>tasks.edit({...c,taskId:req.params.id}),true));
   router.post("/:id/status",...write((c,req)=>{
     const toStatus=c.payload.status??c.payload.toStatus??c.payload.columnId??c.payload.to;

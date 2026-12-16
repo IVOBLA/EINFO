@@ -1,65 +1,80 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:03.275
+00:00:00.450 --> 00:00:03.186
+Die Dateiablage nutzen alle Stabsstellen.
+
+00:00:03.536 --> 00:00:07.430
+Jede legt dort ihre eigenen Unterlagen ab und ist für sie
+
+00:00:07.430 --> 00:00:08.454
+verantwortlich.
+
+00:00:09.583 --> 00:00:12.477
 In dieser Sequenz arbeitet S3 – Einsatz.
 
-00:00:03.625 --> 00:00:08.002
+00:00:12.827 --> 00:00:17.244
 Die Dateiablage ist der gemeinsame Arbeitsbereich für Dokumente.
 
-00:00:08.352 --> 00:00:12.255
-Rechts sehen Sie den Ordnerinhalt, links können Sie nach Stabsstelle
+00:00:17.594 --> 00:00:21.894
+Jede Stabsstelle kann hier Ordner anlegen und Dateien ablegen.
 
-00:00:12.255 --> 00:00:12.714
-filtern.
+00:00:22.244 --> 00:00:26.215
+Links filtern Sie nach Stabsstelle, rechts sehen Sie den Ordnerinhalt.
 
-00:00:13.064 --> 00:00:16.895
-Die Zugriffsrechte bestimmen, was Sie lesen oder ändern dürfen.
+00:00:27.317 --> 00:00:31.645
+Für einen neuen Ordner wählen Sie in der Befehlsleiste Neu und dann
 
-00:00:17.245 --> 00:00:20.223
-Wählen Sie vor dem Hochladen den vorgesehenen Ordner.
+00:00:31.645 --> 00:00:32.097
+Ordner.
 
-00:00:20.573 --> 00:00:24.671
-Ein aussagekräftiger Dateiname hilft den anderen Sachgebieten, die
+00:00:33.250 --> 00:00:36.472
+Geben Sie einen aussagekräftigen Namen ein.
 
-00:00:24.671 --> 00:00:26.783
-richtige Unterlage wiederzufinden.
+00:00:36.822 --> 00:00:40.834
+Darunter legen Sie fest, welche Stabsstellen lesen oder schreiben
 
-00:00:27.133 --> 00:00:32.168
-Die geordnete Dokumentation unterstützt die Stabsarbeit nach E-31.
+00:00:40.834 --> 00:00:41.266
+dürfen.
 
-00:00:32.518 --> 00:00:37.505
-Jede zuständige Stabsstelle legt ihre Unterlagen nachvollziehbar ab; S3
+00:00:41.616 --> 00:00:45.158
+Die eigene Stabsstelle behält immer Lesen und Schreiben.
 
-00:00:37.505 --> 00:00:40.736
-zeigt hier die Ablage eines eigenen Dokuments.
+00:00:45.508 --> 00:00:47.291
+Anlegen erstellt den Ordner.
 
-00:00:41.400 --> 00:00:44.863
-Plus Hochladen lädt Dateien in den geöffneten Ordner.
+00:00:48.450 --> 00:00:50.441
+Ein Klick auf den Ordner öffnet ihn.
 
-00:00:45.213 --> 00:00:47.862
-Ziehen und Ablegen ist ebenfalls möglich.
+00:00:50.791 --> 00:00:53.330
+Der Pfad oben zeigt, wo Sie sich befinden.
 
-00:00:48.212 --> 00:00:52.922
-Wählen Sie zuerst den richtigen Ordner; Anhänge aus dem ETB finden Sie
+00:00:54.450 --> 00:00:59.166
+Mit Neu und Dateien hochladen wählen Sie eine oder mehrere Dateien von
 
-00:00:52.922 --> 00:00:54.739
-im vorgesehenen ETB-Ordner.
+00:00:59.166 --> 00:01:00.110
+Ihrem Rechner.
 
-00:00:55.400 --> 00:01:00.368
-Die Befehlsleiste enthält Öffnen, Herunterladen, als E-Mail-Anhang
+00:01:00.460 --> 00:01:04.048
+Ziehen und Ablegen in das Fenster ist ebenfalls möglich.
 
-00:01:00.368 --> 00:01:03.680
+00:01:04.398 --> 00:01:06.976
+Die Dateien landen im geöffneten Ordner.
+
+00:01:08.117 --> 00:01:11.097
+Klicken Sie auf die Datei, um sie auszuwählen.
+
+00:01:11.447 --> 00:01:16.342
+Die Befehlsleiste bietet dann Öffnen, Herunterladen, als E-Mail-Anhang
+
+00:01:16.342 --> 00:01:19.419
 versenden, Umbenennen, Freigabe und Löschen.
 
-00:01:04.030 --> 00:01:06.755
+00:01:19.769 --> 00:01:22.261
 Nicht erlaubte Aktionen sind ausgegraut.
 
-00:01:07.467 --> 00:01:11.671
-Mit der Suche nach Namen finden Sie Dokumente im aktuellen Ordner.
+00:01:23.384 --> 00:01:27.317
+Mit der Suche finden Sie Dokumente im aktuellen Ordner.
 
-00:01:12.021 --> 00:01:14.485
+00:01:27.667 --> 00:01:29.977
 Aktualisieren lädt den Inhalt neu.
-
-00:01:15.200 --> 00:01:18.488
-Zur Kontrolle: Berechtigte Ablage sicherstellen.
 

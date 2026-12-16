@@ -12,3 +12,45 @@ export async function hasBoardEditPermission(user, getRoles=configRoles.get) {
     return roleApps(role).einsatzboard === "edit";
   });
 }
+
+// Personnel permission is independent of the tactical board. Legacy S1
+// retains its default; explicit grants apply to other non-passive roles.
+export async function hasPersonnelEditPermission(user,getRoles=configRoles.get){
+  const ids=new Set([user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf));
+  const raw=await getRoles(),roles=Array.isArray(raw)?raw:raw?.roles;
+  return Array.isArray(roles)&&roles.some(role=>{
+    if(!ids.has(idOf(role))||role.passiveDisplay)return false;
+    const apps=roleApps(role);
+    return (apps.personal??(idOf(role)==="S1"&&["view","edit"].includes(apps.einsatzboard)?"edit":"none"))==="edit";
+  });
+}
+
+export async function hasPersonnelViewPermission(user,getRoles=configRoles.get){
+  const ids=new Set([user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf));
+  const raw=await getRoles(),roles=Array.isArray(raw)?raw:raw?.roles;
+  return Array.isArray(roles)&&roles.some(role=>ids.has(idOf(role))&&["einsatzboard","personal"].some(app=>["view","edit"].includes(roleApps(role)[app])));
+}
+
+// Independent, explicit contact-only permission. Passive display roles never write.
+export async function hasTileContactEditPermission(user,getRoles=configRoles.get){
+  const ids=new Set([user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf).filter(Boolean));
+  if(!ids.size)return false;
+  const raw=await getRoles(),roles=Array.isArray(raw)?raw:raw?.roles;
+  if(!Array.isArray(roles))throw new Error("Ungültige Rollenrichtlinie");
+  return roles.some(role=>ids.has(idOf(role))&&!role.passiveDisplay&&roleApps(role).kachelkontakt==="edit");
+}
+
+
+// S6 without board edit only maintains contacts. Any assigned board-edit role,
+// including S6 itself, enables the existing incident actions.
+export async function hasIncidentActionPermission(user,getRoles=configRoles.get){
+  const ids=[user?.role,...(Array.isArray(user?.roles)?user.roles:[])].map(idOf).filter(Boolean);
+  if(!ids.includes("S6"))return true;
+  return hasBoardEditPermission(user,getRoles);
+}
+export async function requireIncidentActionPermission(req,res,next){
+  try{
+    if(await hasIncidentActionPermission(req.user))return next();
+    return res.status(403).json({ok:false,error:"Nur Kontaktbearbeitung zulässig"});
+  }catch{return res.status(503).json({ok:false,error:"Rollenrichtlinie nicht verfügbar"});}
+}

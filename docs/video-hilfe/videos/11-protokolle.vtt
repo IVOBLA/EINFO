@@ -1,74 +1,89 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:02.876
-In dieser Sequenz arbeitet der Leiter des Stabes.
+00:00:00.450 --> 00:00:04.804
+Mit den Protokollen arbeiten die Meldestelle und S3 – Einsatz.
 
-00:00:03.226 --> 00:00:07.525
-Protokolle stellt Geschäftsbuch, Einsatztagebuch und Journale für
+00:00:05.154 --> 00:00:09.428
+Die Meldestelle führt das Geschäftsbuch: jeder Ein- und Ausgang erhält
 
-00:00:07.525 --> 00:00:09.642
-berechtigte Stabsstellen bereit.
+00:00:09.428 --> 00:00:12.114
+eine Geschäftszahl mit Uhrzeit und Absender.
 
-00:00:09.992 --> 00:00:13.513
-Die Liste zeigt Status und Zeitraum der Dateien.
+00:00:12.464 --> 00:00:16.588
+S3 führt das Einsatztagebuch mit Entscheidungen, Aufträgen und
 
-00:00:13.863 --> 00:00:16.653
-Das Geschäftsbuch dokumentiert den Meldeverkehr.
+00:00:16.588 --> 00:00:20.712
+Lagemeldungen; für den einzelnen Eintrag ist das federführende
 
-00:00:17.003 --> 00:00:21.567
-Im Einsatztagebuch werden wichtige Ereignisse, Lageentwicklungen,
+00:00:20.712 --> 00:00:22.442
+Sachgebiet verantwortlich.
 
-00:00:21.567 --> 00:00:24.516
-Entscheidungen und Maßnahmen festgehalten.
+00:00:22.792 --> 00:00:25.940
+Im Video bedient der Leiter des Stabes die Ansicht.
 
-00:00:24.866 --> 00:00:26.614
-Verwechseln Sie diese Zwecke nicht.
+00:00:27.050 --> 00:00:29.883
+In dieser Sequenz arbeitet S3 – Einsatz.
 
-00:00:26.964 --> 00:00:32.649
-Der ÖBFV-Behelf E-31 unterscheidet Geschäftsbuch und Einsatztagebuch.
+00:00:30.233 --> 00:00:34.787
+Unter Protokolle stehen Geschäftsbuch, Einsatztagebuch und Journale
 
-00:00:32.999 --> 00:00:37.025
-Die Meldestelle dokumentiert den Meldeverkehr; wichtige Ereignisse und
+00:00:34.787 --> 00:00:35.262
+bereit.
 
-00:00:37.025 --> 00:00:41.051
-Entscheidungen werden durch die nach Stabsorganisation zuständigen und
+00:00:35.612 --> 00:00:39.920
+Das Geschäftsbuch führt die Meldestelle, es dokumentiert den gesamten
 
-00:00:41.051 --> 00:00:44.272
-berechtigten Funktionen im Einsatztagebuch festgehalten.
+00:00:39.920 --> 00:00:40.732
+Meldeverkehr.
 
-00:00:44.933 --> 00:00:49.015
-Die Schaltflächen CSV und Excel dienen zum Herunterladen.
+00:00:41.082 --> 00:00:43.248
+Das Einsatztagebuch führt S3.
 
-00:00:49.365 --> 00:00:53.987
-Geschäftsbuch und Meldungshistorie dokumentieren Meldungen und deren
+00:00:44.383 --> 00:00:48.900
+Mit CSV und Excel laden Sie Geschäftsbuch und Meldungshistorie herunter,
 
-00:00:53.987 --> 00:00:55.210
-Weiterbearbeitung.
+00:00:48.900 --> 00:00:51.096
+zum Beispiel für die Nachbereitung.
 
-00:00:55.867 --> 00:01:00.320
-ETB öffnen zeigt die Einträge und Übernahmevorschläge.
+00:00:52.250 --> 00:00:57.559
+ETB öffnen zeigt die vorhandenen Einträge und Übernahmevorschläge, etwa
 
-00:01:00.670 --> 00:01:03.102
-Einträge sind zeitlich nachvollziehbar.
+00:00:57.559 --> 00:01:00.100
+aus Meldungen oder Einsatzstellen.
 
-00:01:03.452 --> 00:01:07.690
-Nur berechtigte Rollen können bei laufendem Stab neue Einträge
+00:01:00.450 --> 00:01:03.742
+S3 prüft die Vorschläge und übernimmt die wichtigen.
 
-00:01:07.690 --> 00:01:08.374
-speichern.
+00:01:04.850 --> 00:01:09.214
+Wichtige Ereignisse, Lageentwicklungen, Entscheidungen und Maßnahmen
 
-00:01:09.067 --> 00:01:11.476
-Klappen Sie Vorhandene Einträge auf.
+00:01:09.214 --> 00:01:11.139
+schreibt S3 als neuen Eintrag.
 
-00:01:11.826 --> 00:01:16.257
-Bei einer Übernahme aus der Meldestelle oder Einsatzstelle werden
+00:01:11.489 --> 00:01:14.676
+Bei intern setzt ESAS den Absender automatisch.
 
-00:01:16.257 --> 00:01:17.552
-Angaben vorbefüllt.
+00:01:15.026 --> 00:01:18.151
+Unter Anmerkungen hält S3 die Gründe fest.
 
-00:01:17.902 --> 00:01:22.427
-Prüfen und ergänzen Sie Information, Anmerkungen und Anhänge.
+00:01:19.317 --> 00:01:23.541
+ETB-Eintrag speichern übernimmt den Eintrag mit Nummer, Zeit und
 
-00:01:23.134 --> 00:01:26.836
-Zur Kontrolle: Geschäftsbuch und ETB unterscheiden.
+00:01:23.541 --> 00:01:24.201
+Verfasser.
+
+00:01:24.551 --> 00:01:28.352
+Einträge werden nicht gelöscht; eine Korrektur verweist auf die
+
+00:01:28.352 --> 00:01:29.619
+ursprüngliche Nummer.
+
+00:01:30.784 --> 00:01:35.398
+Unter Vorhandene Einträge sehen Sie alle Einträge in zeitlicher
+
+00:01:35.398 --> 00:01:36.277
+Reihenfolge.
+
+00:01:36.627 --> 00:01:41.238
+Anhänge werden in der Dateiablage im ETB-Ordner gespeichert.
 

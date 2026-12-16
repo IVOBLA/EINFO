@@ -133,12 +133,26 @@ export function createOperationalIncidents({scenarios,transaction}){
       return {incident:row,replayed:false};
     });
   }
-  async function revise({scope,id,expectedRevision,input,actor}){
+  // Eigene Historienaktionen für Lagekarte-Verknüpfung und Verantwortliche: sie sind kein
+  // Statuswechsel und erzeugen daher keine ETB-Regelereignisse.
+  const REVISE_ACTIONS=new Set(["map-link","map-geometry","map-unlink","responsible"]);
+  async function revise({scope,id,expectedRevision,input,actor,historyAction=null}){
     checkId(id); const d=normalize(input),by=identity(actor);
     if(!Number.isSafeInteger(expectedRevision)||expectedRevision<0||expectedRevision>=Number.MAX_SAFE_INTEGER)throw fail("Einsatzstellenrevision ungültig");
+    if(historyAction!==null&&!REVISE_ACTIONS.has(historyAction))throw fail("Historienaktion ungültig");
     return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
-      return reviseLocked(client,{scope,id,expectedRevision,d,by});
+      return reviseLocked(client,{scope,id,expectedRevision,d,by,historyAction});
+    });
+  }
+  // Kachel zu einer Lagekarte-Verknüpfungs-ID (nur aktive Kacheln des Arbeitsbereichs).
+  async function findByMapLink({scope,lid}){
+    if(typeof lid!=="string"||!uuid.test(lid))throw fail("Verknüpfungs-ID ungültig");
+    return scenarios.withBoard(scope,async({client})=>{
+      await lockOperationalBoard(client,scope.id);
+      const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND archived_at IS NULL
+        AND details->'mapLink'->>'lid'=$2`,[scope.id,lid])).rows[0];
+      return row?rowValue(row):null;
     });
   }
   async function reviseLocked(client,{scope,id,expectedRevision,d,by,historyAction=null}){
@@ -237,11 +251,11 @@ export function createOperationalIncidents({scenarios,transaction}){
       return {counts};
     });
   }
-  async function get({scope,id}){
+  async function get({scope,id,includeArchived=false}){
     checkId(id);
     return scenarios.withBoard(scope,async({client})=>{
       await lockOperationalBoard(client,scope.id);
-      const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND archived_at IS NULL`,[scope.id,id])).rows[0];
+      const row=(await client.query(`SELECT ${incidentFields} FROM public.incidents WHERE scenario_id=$1 AND id=$2 AND (archived_at IS NULL OR $3::boolean)`,[scope.id,id,includeArchived])).rows[0];
       if(!row)throw fail("Einsatzstelle nicht gefunden",404);
       return rowValue(row);
     });
@@ -317,5 +331,5 @@ export function createOperationalIncidents({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,get,revise,move,list,history,archive,purge});
+  return Object.freeze({create,get,revise,findByMapLink,move,list,history,archive,purge});
 }

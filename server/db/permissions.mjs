@@ -39,7 +39,7 @@ const grants = {
     ["SELECT, UPDATE", "public.mailbox_policy, public.session_policy"],
     ["SELECT", "public.module_defaults"],
     ["SELECT, INSERT, UPDATE", "public.module_settings, public.encrypted_module_secrets"],
-    ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.roles, public.role_app_permissions, public.group_locations, public.scenario_templates"],
+    ["SELECT, INSERT, UPDATE, DELETE", "public.unit_templates, public.incident_types, public.disaster_categories, public.checklist_items, public.roles, public.role_app_permissions, public.group_locations, public.scenario_templates"],
   ],
   geo: [
     ["SELECT, INSERT, UPDATE", "einfo_local.web_places"],
@@ -76,7 +76,7 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
       GRANT USAGE, SELECT ON SEQUENCE einfo_local.web_places_id_seq TO ${target}`);
   } else if (role === "config" && !chatbot) {
     await client.query(`GRANT USAGE, SELECT ON SEQUENCE public.contacts_id_seq,
-      public.contact_channels_id_seq, public.contact_field_options_id_seq, public.users_id_seq TO ${target}`);
+      public.contact_channels_id_seq, public.contact_field_options_id_seq, public.users_id_seq, public.checklist_items_id_seq TO ${target}`);
   }
   if (chatbot && role === "config") {
     await client.query(`REVOKE ALL ON TABLE public.einfo_chatbot_config FROM ${target};

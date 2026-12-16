@@ -1007,7 +1007,9 @@ reconcile_upstream() {
 verify_https_domain() {
   local domain="$1"
   [[ ${#domain} -le 253 && "$domain" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || return 1
-  curl -fsS --noproxy '*' --max-time 15 --resolve "$domain:443:127.0.0.1" "https://$domain/api/user/master/state" |
+  # nginx reload is asynchronous; allow a brief listener/upstream startup.
+  # curl still verifies the CA and hostname and never retries invalid certificates.
+  curl -fsS --noproxy '*' --max-time 15 --retry 4 --retry-delay 1 --retry-max-time 15 --retry-connrefused --resolve "$domain:443:127.0.0.1" "https://$domain/api/user/master/state" |
     jq -e '.hasMaster | type == "boolean"' >/dev/null
 }
 

@@ -2,6 +2,12 @@
 
 Benutzerhandbuch für das Stabspersonal. Version 2.1, Stand 12/2026.
 
+## Aufgaben aus Checklisten
+
+Beim Stabsbeginn erscheinen aktive Vorlagen der gewählten Katastrophenkategorie und der allgemeinen Checkliste „Stabsbeginn“ als einzelne Aufgaben auf dem jeweiligen Rollenboard, auch wenn die Rolle noch nicht angemeldet ist. Titel, Beschreibung, Typ und Frist stammen aus der Vorlage. Die normale Erledigungs- und Überfällig-Markierung gilt auch dafür. Bei Änderung der Katastrophenkategorie kommen fehlende Aufgaben hinzu; bestehende bleiben erhalten.
+
+**Wiederkehrende Aufgaben (↻):** Die Karte zeigt das Intervall an. Erst beim Erledigen entsteht die Folgeaufgabe mit einer neuen Frist (bisherige Frist oder Erledigungszeit, je nachdem was später liegt, plus Intervall). **Wiederholung beenden** erscheint für Schreibberechtigte der Rolle sowie LtStb/LtStbStv in der offenen Aufgabe; die Aufgabe selbst bleibt bestehen. Mit Stabsende, Löschen der offenen Aufgabe, Inaktivierung oder Entfernen der Vorlage endet die Serie. Das Zurücksetzen erledigter Aufgaben startet keine zweite Serie.
+
 ## Übersicht
 
 Das Aufgabenboard verwaltet Aufträge und Aufgaben, die einzelnen Rollen im Stab zugewiesen sind. Es ist als
@@ -20,10 +26,12 @@ Jede Rolle (z. B. S1, S3, S4) hat ein eigenes Aufgabenboard. Die Aufgaben einer 
 Standardmäßig dürfen alle Stabsrollen (Admin, LtStb, LtStbStv, MS, S1 bis S6) auf ihrem Board Aufgaben anlegen und
 bearbeiten. Der Administrator kann das im Adminpanel unter **Zugang & Benutzer → Rechte pro Rolle** ändern.
 
+Ohne Bearbeitungsrecht für das ausgewählte eigene Board werden **+ Neu**, die Anlage über das Plus-Symbol, **Status weiter** und **Meldung aus Aufgabe erstellen** nicht angezeigt. Aufgaben und verknüpfte Meldungen bleiben lesbar; die Berechtigung anderer Rollen wird nicht auf ein fremdes Board übertragen.
+
 ### Rollenspezifische Aufgaben
 
 * **LtStb / LtStbStv** – wechseln zwischen allen Rollen-Boards und delegieren Aufgaben an andere Rollen.
-* **S1 – Personal** – Personalplanung, Schichteinteilung, Personalauswertungen.
+* **S1 – Personal** – Aufgaben zu Kräfteübersicht, Anforderung/Bereitstellung, Reserve, Ablöse, Unterbringungsplanung und Stabsdienstplan (SKKM S. 41). Keine eigene Personal- oder Dienstplanverwaltung. In der aktivierten S1-Desktop-Arbeitsansicht ist dasselbe Aufgabenboard für S1 eingebettet; der Rollenfilter bleibt fest auf S1.
 * **S2 – Lage** – Lagemeldungen und Informationsaufgaben; Lagemeldungen von S2 laufen als Laufband am Einsatzboard.
 * **S3 – Einsatz** – operative Aufträge, Koordination der Einsatzmaßnahmen, Einsatzbefehle.
 * **S4 – Versorgung** – Verpflegung, Material, Betriebsmittel.
@@ -101,6 +109,10 @@ Mit **Anlegen** erscheint die Aufgabe in der Spalte „Neu“.
 * Verknüpfte Meldungen (Klick öffnet den Protokolleintrag)
 * Verknüpfter Einsatz (Name und Status)
 * Frist
+
+### Aufgabenkachel ein- und ausklappen
+
+Aufgabenkacheln sind standardmäßig eingeklappt und zeigen nur Titel und Aktionsschaltflächen. Beim Überfahren mit der Maus werden Zeitstempel, Typ, Notiz, Verknüpfungen und Frist vorübergehend eingeblendet. Beim Verlassen der Karte wird sie wieder kompakt. Mit **Aufgabenkachel ausklappen** (Pfeil nach unten) bleibt die Karte dauerhaft ausgeklappt, bis **Aufgabenkachel einklappen** (Pfeil nach oben) angeklickt wird. Auf Touch-Geräten und per Tastatur wird der Pfeil verwendet. Die Kopfaktionen bleiben an derselben Stelle, die rote Hervorhebung bei Überfälligkeit bleibt sichtbar. Detaildialog, Statuswechsel und Drag & Drop bleiben in beiden Ansichten bedienbar; während des Ziehens ist die Mausvorschau ausgesetzt. Die manuell gewählte Ansicht ist rein lokal und bleibt beim Aktualisieren des Boards und beim Statuswechsel erhalten; nach einem Neuladen der Seite sind die Karten wieder eingeklappt. Dies gilt auch in Arbeitsansichten, bei reinem Leserecht und unabhängig vom Stabstatus.
 
 ### Frist und Fälligkeit
 

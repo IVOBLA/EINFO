@@ -1,62 +1,53 @@
 WEBVTT
 
-00:00:00.000 --> 00:00:05.013
-Spracheingabe ist bei freigeschalteter Funktion im Meldetext und im
+00:00:00.450 --> 00:00:04.631
+Für diktierte Meldungen ist die Meldestelle zuständig, weil sie
 
-00:00:05.013 --> 00:00:06.809
-Einsatztagebuch möglich.
+00:00:04.631 --> 00:00:07.352
+eingehende Informationen verschriftlicht.
 
-00:00:07.159 --> 00:00:09.844
-Diese Übung verwendet ein simuliertes Diktat.
+00:00:07.702 --> 00:00:10.270
+Sie prüft den erkannten Text vor dem Speichern.
 
-00:00:10.194 --> 00:00:14.884
-Für die Stabsarbeit nach SKKM ist die verlässliche Dokumentation
+00:00:11.383 --> 00:00:14.286
+In dieser Sequenz arbeitet die Meldestelle.
 
-00:00:14.884 --> 00:00:15.690
-wesentlich.
+00:00:14.636 --> 00:00:19.350
+Die Spracheingabe steht bei freigeschalteter Funktion im Meldetext und
 
-00:00:16.040 --> 00:00:20.370
-Die jeweils erfassende Stabsstelle ist für die Kontrolle des diktierten
+00:00:19.350 --> 00:00:21.572
+im Einsatztagebuch zur Verfügung.
 
-00:00:20.370 --> 00:00:23.664
-Inhalts zuständig, in diesem Beispiel die Meldestelle.
+00:00:21.922 --> 00:00:24.710
+Die Schaltfläche Sprechen steht neben dem Textfeld.
 
-00:00:24.333 --> 00:00:27.592
-Setzen Sie den Cursor an die gewünschte Textposition.
+00:00:25.850 --> 00:00:30.169
+Setzen Sie den Cursor an die gewünschte Stelle und wählen Sie Sprechen.
 
-00:00:27.942 --> 00:00:29.873
-Mit Sprechen beginnt die Eingabe.
+00:00:30.519 --> 00:00:33.859
+Der Browser benötigt dafür die Mikrofonfreigabe.
 
-00:00:30.223 --> 00:00:33.823
-In der Praxis benötigt der Browser Mikrofonfreigabe.
+00:00:34.209 --> 00:00:36.789
+Sprechen Sie deutlich und in ganzen Sätzen.
 
-00:00:34.173 --> 00:00:36.971
-Diktieren ersetzt nicht die fachliche Kontrolle.
+00:00:37.917 --> 00:00:40.182
+Kontrollieren Sie den erkannten Text.
 
-00:00:37.321 --> 00:00:41.242
-Besonders Ortsnamen, Zahlen und Uhrzeiten müssen Sie vor dem Speichern
+00:00:40.532 --> 00:00:44.476
+Ortsnamen, Zahlen und Uhrzeiten vergleichen Sie besonders genau.
 
-00:00:41.242 --> 00:00:43.539
-mit der gesprochenen Meldung vergleichen.
+00:00:44.826 --> 00:00:49.087
+Mit Stopp beenden Sie die Aufnahme und korrigieren Fehler direkt im
 
-00:00:44.200 --> 00:00:48.799
-Kontrollieren Sie den erkannten Text, den Pegel und die Statusmeldung.
-
-00:00:49.149 --> 00:00:53.856
-Mit Stopp beenden Sie die Aufnahme; korrigieren Sie Fehler direkt im
-
-00:00:53.856 --> 00:00:54.478
+00:00:49.087 --> 00:00:49.659
 Textfeld.
 
-00:00:55.134 --> 00:00:59.465
-Je nach Freigabe lassen sich auch Audiodateien transkribieren.
+00:00:50.784 --> 00:00:54.453
+Je nach Freigabe lassen sich auch Audiodateien umschreiben.
 
-00:00:59.815 --> 00:01:04.494
-Das Ergebnis muss geprüft und bewusst übernommen oder verworfen werden.
+00:00:54.803 --> 00:00:59.308
+Das Ergebnis prüfen Sie und übernehmen oder verwerfen es bewusst.
 
-00:01:04.844 --> 00:01:07.675
-Gespeichert wird wie bei einer normalen Meldung.
-
-00:01:08.334 --> 00:01:11.551
-Zur Kontrolle: Transkription fachlich prüfen.
+00:00:59.658 --> 00:01:01.905
+Gespeichert wird wie bei jeder Meldung.
 

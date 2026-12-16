@@ -27,6 +27,8 @@ Standardmäßig gelten folgende Rechte (änderbar im Adminpanel unter **Zugang &
 
 **Hinweis:** Solange LtStb oder LtStbStv angemeldet ist, hat S3 nur Leserechte und kann keine neuen Einträge anlegen.
 
+Die Plus-Schaltfläche und **+ Eintrag anlegen** erscheinen nur mit wirksamem Meldungsanlagerecht. Speichern wird nur bei wirksamem Schreibrecht angezeigt. Auch Rollen mit Protokoll-Leserecht können gespeicherte Meldungen mit **Drucken (1 Kopie)** ausgeben; die Sonderregeln für die Meldestelle und Meldungen aus eigenen Aufgaben bleiben erhalten. **Erledigt** bleibt der bearbeitungsberechtigten Meldestelle vorbehalten. Stab hochfahren, Einsatz beenden und Bereichsfestlegung erscheinen nur für die berechtigte Stabsführung.
+
 ### Aufgaben der Rollen in der Meldestelle
 
 * **MS – Meldestelle** – führt das Protokoll: erfasst alle ein- und ausgehenden Meldungen, leitet sie an die
@@ -48,7 +50,7 @@ die zuletzt geladenen Einträge bleiben sichtbar.
 | Element | Bedeutung |
 |---|---|
 | Suche | Sucht in Nr., Datum, Zeit, Von, Meldetext, Meldungstyp, Kanal, Richtung, Empfängern, Rolle und Maßnahmen. |
-| + Eintrag anlegen | Neuen Eintrag anlegen (ausgegraut ohne Berechtigung bzw. für S3, solange LtStb angemeldet ist). |
+| + Eintrag anlegen | Neuen Eintrag anlegen (nur sichtbar mit Berechtigung; für S3 nur ohne angemeldeten LtStb/LtStbStv). |
 | Scan-Eingang | Nur Meldestelle, nur wenn der Meldezettel-Scan eingeschaltet ist: eingelesene Meldezettel (Zahl = noch nicht übernommene Seiten, ⟳ = Scan läuft). Siehe „Meldezettel einscannen“. |
 
 Die Protokolleinträge als Datei (Geschäftsbuch, Meldungshistorie, jeweils CSV und Excel) gibt es auf dem Schirm
@@ -78,10 +80,12 @@ Wetterlage des laufenden Einsatzes. Ändern dürfen LtStb/LtStbStv (S3, wenn LtS
 
 | Schaltfläche | Funktion |
 |---|---|
-| Stab hochfahren | Beginnt einen neuen Einsatz: Der bisherige Arbeitsbereich wird geprüft archiviert und zurückgesetzt (Initialsetup), Nummernkreise beginnen bei 1, Reste einer früheren Simulation und manuell gesetzte Fahrzeugpositionen werden entfernt. Einsatztitel, **Dienststelle (Geschäftsbuch)**, Ausgangslage und Wetter werden übernommen; der Stabsbeginn wird automatisch ins Einsatztagebuch eingetragen. |
+| Stab hochfahren | Beginnt einen neuen Einsatz: Der bisherige Arbeitsbereich wird geprüft archiviert und zurückgesetzt (Initialsetup), Nummernkreise beginnen bei 1, Reste einer früheren Simulation und manuell gesetzte Fahrzeugpositionen werden entfernt. Einsatztitel, **Dienststelle (Geschäftsbuch)**, **Katastrophenkategorie** (Pflichtauswahl aus dem Katalog), Ausgangslage und Wetter werden getrennt übernommen; der Stabsbeginn wird mit Katastrophenkategorie automatisch ins Einsatztagebuch eingetragen. Ist der Katalog leer, ist „Keine Katastrophenkategorie“ möglich; im Adminpanel unter Stammdaten → Katastrophenkategorien anlegen. |
 | Einsatz beenden | Beendet die Stabsarbeit (mit Sicherheitsabfrage); das Stabsende wird automatisch ins Einsatztagebuch eingetragen. |
 | Bereich auf Karte auswählen | Rechteck des Einsatzgebiets auf einer Karte aufziehen (für die KI-Auswertung). |
 | BBox löschen | Entfernt das gewählte Rechteck. |
+
+Beim Stabsbeginn werden aktive Checklisten der Katastrophenkategorie und „Stabsbeginn (jede Katastrophenkategorie)“ automatisch auf die Aufgabenboards aller zugeordneten Stabsrollen ausgegeben. Ein Ausgabefehler verhindert den Stabsbeginn nicht. LtStb und Admin können während des aktiven Stabs mit **Checkliste erneut ausgeben** fehlende Aufgaben nachholen; bereits vorhandene oder gelöschte Aufgaben werden nicht erneut angelegt.
 
 **Wichtig:** „Stab hochfahren“ setzt die Einsatzdaten zurück. Nur zu Beginn eines neuen Einsatzes verwenden.
 
@@ -237,7 +241,8 @@ Meldestelle – mit Stellen außerhalb des Stabes führt, erfasst die Stabsstell
 Erfasst eine Stabsstelle (S1 bis S6) einen Eingang, gilt er wie eine aus dem Postfach versendete E-Mail als
 **„Durch \<Rolle\> direkt kommuniziert“** mit Datum und Uhrzeit des Speicherns. Eine Bestätigung durch den LtStb ist
 nicht nötig; der Vermerk steht unten im Formular, am Ausdruck und beim Darüberfahren über die Protokollnummer.
-Den leeren Kanal ergänzt wie gewohnt die Meldestelle. Erfassen Meldestelle oder Leiter des Stabes einen Eingang, gilt
+Den **Kanal** (z. B. Telefon oder Funk) trägt die Stabsstelle bei diesem Eingang selbst ein. Bleibt er leer, kann ihn die
+Meldestelle bis „Erledigt“ ergänzen. Erfassen Meldestelle oder Leiter des Stabes einen Eingang, gilt
 weiterhin der normale Ablauf.
 
 ## Meldezettel einscannen
@@ -353,10 +358,10 @@ hinterlegt; Maus darauf zeigt den Grund).
 
 Empfänger, Maßnahmen und Rückmeldung bleiben bis zum Abschluss änderbar.
 
-**Kanal ergänzen:** Stabsstellen erfassen den Kanal nicht. Ist er leer, ergänzt ihn die Meldestelle bis „Erledigt“ –
+**Kanal ergänzen:** Stabsstellen erfassen den Kanal bei Ausgängen nicht; bei einem von ihnen erfassten Eingang tragen sie ihn selbst ein. Ist er leer, ergänzt ihn die Meldestelle bis „Erledigt“ –
 auch nach einem Druck oder einer Bestätigung durch den LtStb; in diesem Fall ist nur das Feld **Kanal** änderbar.
 Ein bereits eingetragener Kanal und per E-Mail direkt kommunizierte Meldungen bleiben unverändert; bei einem von einer
-Stabsstelle erfassten Eingang ergänzt die Meldestelle den Kanal.
+Stabsstelle erfassten Eingang ergänzt die Meldestelle nur einen leer gebliebenen Kanal.
 
 ## Erledigt – Abschluss durch die Meldestelle
 
@@ -463,3 +468,5 @@ Der Button der gerade geöffneten Seite wird ausgeblendet.
 
 ## Meldung über den KI-Chat vorbereiten
 Bei entsprechender Rollen- und KI-Aktionsfreigabe kann eine Meldung im Aufgabenboard über „Änderung vorbereiten“ erstellt werden. Datum, Uhrzeit, Richtung, Absender/Empfänger, Meldungsart, Information und Empfänger prüfen. Folgeaufgaben werden angezeigt. Erst die Bestätigung legt die Meldung mit automatisch vergebener Geschäftszahl an. Eine mögliche Doppelerfassung wird nicht automatisch bestätigt. Die gewöhnliche Bearbeitung, Bestätigung und Weiterleitung in der Meldestelle bleiben unverändert.
+
+Die Arbeitsansicht S6 zeigt Meldungen an S6 über dieselben bestehenden Meldewege und Berechtigungen.

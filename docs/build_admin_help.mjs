@@ -22,7 +22,7 @@ const END = "<!-- END: ADMIN-PANELHILFE -->";
 
 // Navigationspunkt -> Panel-Hilfen in Anzeigereihenfolge (Unterabschnitte eines Navigationspunkts)
 const SECTION_PANELS = {
-  catalogs: ["catalog-unitTemplates", "catalog-incidentTypes", "catalog-groupLocations", "catalog-weatherCategories", "contacts"],
+  catalogs: ["catalog-unitTemplates", "catalog-incidentTypes", "catalog-disasterCategories", "checklists", "catalog-groupLocations", "catalog-weatherCategories", "contacts"],
   llm: ["llm", "chatbot-behavior"],
   textinput: ["textinput", "thesaurus"],
   backup: ["backup", "backup-schedules", "backup-intervals", "backup-disaster", "backup-bootstrap", "backup-external",

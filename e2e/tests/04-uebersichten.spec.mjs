@@ -226,3 +226,26 @@ test.describe("Aufgaben-Board jeder Stelle", () => {
     await Promise.all(stellen.map((s) => s.close()));
   });
 });
+
+// A leader may inspect another role's board without gaining write controls on it.
+test("Fremdes Aufgabenboard: Schreibaktionen nicht eingeblendet @prio1", async ({browser})=>{
+  const s1=await asRole(browser,"S1"),lt=await asRole(browser,"LTSTB");
+  try{
+    const title=uniq("Nur-Ansicht Aufgabe");
+    const r=await s1.api.post("/api/aufgaben",await operationalOptions(s1.api,{title,type:"Auftrag",desc:"Lesetest",responsible:"S1",role:"S1"}));
+    expect(r.ok(),await r.text()).toBe(true);
+    await lt.page.goto("/aufgaben");
+    const roleSelect=lt.page.getByRole("combobox",{name:"Rolle auswaehlen"});
+    // Die Seite setzt die Rolle nach dem ersten Laden teils zurück: Auswahl wiederholen, bis sie hält.
+    await expect(async()=>{
+      await roleSelect.selectOption("S1");
+      await expect(roleSelect).toHaveValue("S1",{timeout:1500});
+    }).toPass({timeout:20000});
+    const card=lt.page.locator(".sortable-card",{hasText:title});
+    await expect(card).toBeVisible();
+    await expect(lt.page.getByRole("button",{name:"+ Neu",exact:true})).toHaveCount(0);
+    await expect(lt.page.getByTitle("Aufgabe anlegen",{exact:true})).toHaveCount(0);
+    await expect(card.getByTitle("Status weiter",{exact:true})).toHaveCount(0);
+    await expect(card.getByRole("button",{name:"Meldung aus Aufgabe erstellen",exact:true})).toHaveCount(0);
+  }finally{await lt.close();await s1.close();}
+});

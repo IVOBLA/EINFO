@@ -37,7 +37,7 @@ Datenbanken Core, Config und Geo).
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
 | 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
-| 🎨 Darstellung | Farben & Wasserzeichen |
+| 🎨 Darstellung | Farben & Wasserzeichen, Arbeitsansichten |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
 
 ### Hilfe im Adminpanel (Hoverhelp)
@@ -193,7 +193,7 @@ Bedienelemente:
 
 **Voraussetzungen:** Rollen sind angelegt. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Je Zelle die Stufe wählen. „Anzeige“ nur für Rollen mit ausschließlich Leserechten setzen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+**Einrichtung:** Je Zelle die Stufe wählen. „Anzeige“ nur bei eigenen Rollen ohne Schreibrechte aktivieren. Stabsrollen und Admin sind dafür gesperrt. Bei aktiver Anzeige ist edit deaktiviert; zuerst Anzeige abwählen, wenn Schreibrechte benötigt werden. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
 **Auswirkungen:** Geänderte Rechte gelten beim nächsten Laden der Benutzerrechte (spätestens nach Neuanmeldung). Fehlende Rechte blenden Menüpunkte aus bzw. sperren Schaltflächen.
 
@@ -201,7 +201,7 @@ Bedienelemente:
 
 **Empfehlungen:** Nach dem Minimalprinzip vergeben: Stabsstellen edit nur für ihre Arbeitsbereiche; Meldestelle edit im Protokoll; Anzeige-Rollen nur view.
 
-**Fehlerbehebung:** Benutzer sieht eine Funktion nicht: Stufe der Rolle prüfen und Benutzer neu anmelden lassen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+**Fehlerbehebung:** Benutzer sieht eine Funktion nicht: Stufe der Rolle prüfen und Benutzer neu anmelden lassen. Die Rollenverwaltung zeigt bei abgelehnten Änderungen die konkrete Validierungsursache; der Entwurf bleibt erhalten. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
 
 **Sicherheit:** Die Fachrechte des Admin sind einstellbar, der Zugang zum Adminpanel bleibt immer erhalten. Anzeige-Rollen werden nicht automatisch abgemeldet.
 
@@ -209,8 +209,10 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
-| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
-| Anzeige-Bildschirm | Kennzeichnet eine reine Anzeige-Rolle (z. B. Lagebildschirm). Benutzer dieser Rolle werden nicht nach Inaktivität abgemeldet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Nur für eigene Anzeige-Rollen mit reinen Leserechten verwenden, nicht für Stabsrollen; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; **Achtung:** Ein Anzeige-Bildschirm bleibt dauerhaft angemeldet – nur an gesicherten Plätzen einsetzen |
+| Auf SKKM-Standard zurücksetzen | Setzt nur eindeutig definierte fachliche Standardrechte zurück. Andere Rechte bleiben erhalten. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Kachel-Kontakt | Bearbeiten erlaubt ausschließlich Verantwortlichen und Kontakt auf allen nicht archivierten Kacheln (SKKM S. 46). Kein Zugriff sperrt dieses Sonderrecht; taktisches Board-Schreibrecht bleibt unabhängig. S6-Standard: bearbeiten. Sichtbarkeit der Stammkontakte bleibt unverändert. Personalunion: S2 mit Board-Schreibrecht und S6 mit Kontaktrecht behält die bestehenden S2-Rechte. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt nach Aktualisierung der Rollenrechte; Anzeige-Rollen haben kein Schreibrecht; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Zugriffsstufe je Anwendung | Legt für Rolle und Anwendung (Einsatzboard, Aufgabenboard, Protokoll, Protokolle/Journale, Postfach …) die Stufe fest: none = kein Zugriff, view = nur lesen, edit = lesen und bearbeiten. Bei „protokolle“ erlauben view und edit die CSV-/Excel-Downloads der Journale. „personal“ gilt standardmäßig für S1 und kann für weitere nicht-passive Rollen mit Einsatzboard-Zugriff erweitert werden: edit erlaubt Kräfteverwaltung, Kartenstärke und Zuordnungen zu aktiven Abschnitten und freien Bereichen (keine Einsatzstellen; SKKM S. 41, 12–13); view/none sperren diese Schreibvorgänge, sofern kein allgemeines Einsatzboard-Schreibrecht besteht. Ohne explizite Einstellung gilt das bisherige S1-Personalrecht. Bei aktivierter Anzeige-Rolle ist edit nicht auswählbar. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Wirkt bei der nächsten Anmeldung bzw. beim nächsten Abruf der Benutzerrechte; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Anzeige-Bildschirm | Kennzeichnet eine reine Anzeige-Rolle (z. B. Lagebildschirm). Benutzer dieser Rolle werden nicht nach Inaktivität abgemeldet. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Abhängig von: Nur für eigene Anzeige-Rollen mit reinen Leserechten verwenden, nicht für Stabsrollen; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird; außerdem ist das Aktivieren bei Stabsrollen, Admin oder vorhandenen Schreibrechten gesperrt. Zum Ändern auf edit zuerst Anzeige deaktivieren; **Achtung:** Ein Anzeige-Bildschirm bleibt dauerhaft angemeldet – nur an gesicherten Plätzen einsetzen |
 
 ### Sitzungseinstellungen
 
@@ -372,9 +374,9 @@ Bedienelemente:
 
 ### Einsatzarten
 
-**Zweck:** Auswahlliste der Einsatzarten beim Erfassen und Bearbeiten von Einsatzkarten.
+**Zweck:** Katalog für die Einsatzkarten im Einsatzboard; keine Auswahl für den Stabsbeginn.
 
-**Funktionsweise:** Die Liste wird in den Einsatzdialogen angeboten; die ETB-Regeln können Einsatzarten mit Wetter-/Pegeldaten verknüpfen.
+**Funktionsweise:** Die Liste wird in den Einsatzdialogen des Einsatzboards angeboten. Regionale ETB-Regeln können die Einsatzkarten-Typen weiterhin mit Wetter- und Pegeldaten verknüpfen. Katastrophenkategorien und Checklisten sind ein eigener Katalog.
 
 **Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
@@ -398,6 +400,79 @@ Bedienelemente:
 | Eintrag entfernen | Entfernt den Eintrag aus der Liste. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Bereits verwendete Werte bleiben in bestehenden Einsätzen erhalten, stehen aber nicht mehr zur Auswahl |
 | Eintrag hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Neu laden | Lädt die Stammdaten erneut vom Server (nach Rückfrage, falls ungespeicherte Änderungen vorhanden sind). | – |
+
+### Katastrophenkategorien
+
+**Zweck:** Eigenständiger Katalog für Stabsbeginn, Lagebeurteilung und rollenbezogene Checklisten; unabhängig von den Einsatzkarten-Typen.
+
+**Funktionsweise:** Beim Stabsbeginn und in der Szenario-Konfiguration wird aus diesem Katalog gewählt. Die Kategorie bestimmt die Checklisten-Ausgabe und wird der KI als Lagekontext übergeben.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Eintrag hinzufügen, eindeutige Kategorie eintragen und speichern. Die vordefinierten Kategorien sind änderbare Vorschläge für den Stab, keine verbindliche Klassifikation.
+
+**Auswirkungen:** Entfernte Kategorien bleiben in historischen Szenarien und Vorlagen erhalten. Nicht mehr zugeordnete Vorlagen lösen keine Aufgaben aus und können in der Checklistenpflege neu zugeordnet werden.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
+
+**Empfehlungen:** Breite Lagekategorien wie Hochwasser, Blackout oder Wald- und Flächenbrand verwenden; keine einzelnen Alarmstichwörter des Einsatzboards.
+
+**Fehlerbehebung:** Bei einem Versionskonflikt neu laden und erneut speichern. Ist der Katalog leer, kann der Stab ohne Kategorie beginnen; nur allgemeine Checklisten werden dann ausgegeben.
+
+**Sicherheit:** Keine personenbezogenen Angaben oder Zugangsdaten erfassen. Änderungen wirken nicht auf vorhandene Einsatzkarten oder deren Typen.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Bezeichnung | Name des Eintrags (Einsatzart, Standort bzw. Stichwort). | – |
+| Eintrag entfernen | Entfernt den Eintrag aus der Liste. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | **Achtung:** Bereits verwendete Werte bleiben in bestehenden Einsätzen erhalten, stehen aber nicht mehr zur Auswahl |
+| Eintrag hinzufügen | Fügt eine leere Zeile hinzu. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
+| Neu laden | Lädt die Stammdaten erneut vom Server (nach Rückfrage, falls ungespeicherte Änderungen vorhanden sind). | – |
+
+### Checklisten
+
+**Zweck:** Pflegt die Aufgaben, die beim Stabsbeginn für ausgewählte Katastrophenkategorien je Stabsrolle ausgegeben werden.
+
+**Funktionsweise:** Jeder aktive Eintrag ist eine eigene Aufgabe mit Typ, Frist und Status. Stabsbeginn gilt unabhängig von der Katastrophenkategorie; Wiederholungen entstehen beim Erledigen.
+
+**Voraussetzungen:** Administratorrechte. Katastrophenkategorien müssen vorher im Katalog angelegt sein; keine Einträge für die Meldestelle.
+
+**Einrichtung:** Rolle und Katastrophenkategorie wählen. Jeder Checklisteneintrag steht in einer Tabellenzeile; alle Felder sind direkt bearbeitbar. Bei schmaler Anzeige horizontal scrollen. Mehrzeilige Beschreibungen bleiben im kompakten Textfeld vollständig bearbeitbar. Eintrag hinzufügen, Titel und Frist erfassen und in der Bereichskopfleiste speichern. Leere Wiederholung bedeutet einmalig. CSV/JSON je Rolle exportieren oder importieren: Datei und Modus wählen, Probelauf prüfen, erst dann importieren; Ersetzen ausdrücklich bestätigen.
+
+**Auswirkungen:** Änderungen gelten für die nächste Ausgabe; vorhandene Aufgaben bleiben erhalten. Entfernte Katastrophenkategorien sind gekennzeichnet und lösen keine neuen Aufgaben aus. Die Zuordnung kann je Eintrag geändert werden; bestehende Aufgaben bleiben erhalten.
+
+**Betriebsabhängigkeiten:** Pflege ist auch ohne Stab möglich. Automatische Ausgabe und Wiederholung erfolgen ausschliesslich während eines aktiven Stabs.
+
+**Empfehlungen:** Kurze eindeutige Titel und realistische Fristen wählen; Wiederholungen nur für regelmässig nötige Kontrollaufgaben verwenden.
+
+**Fehlerbehebung:** Bei einem Konflikt neu laden und Änderungen erneut prüfen. Unbekannte Katastrophenkategorien, doppelte Titel und ungültige Minutenwerte werden abgelehnt.
+
+**Sicherheit:** Keine personenbezogenen Daten oder Zugangsdaten in Vorlagen erfassen. Löschen und Speichern ändern die Konfiguration, nicht bestehende Aufgaben.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Rolle | Wählt das Aufgabenboard der Stabsrolle für diese Checkliste. | – |
+| Katastrophenkategorie | Wählt die Katastrophenkategorie oder Stabsbeginn für jede Kategorie. | – |
+| Katastrophenkategorie zuordnen | Ordnet einen vorhandenen Eintrag einer gültigen Katastrophenkategorie oder dem allgemeinen Stabsbeginn zu. Nach der Änderung erscheint er unter der neuen Kategorie. | **Achtung:** Bestehende Aufgaben werden nicht geändert |
+| Titel | Titel der späteren Aufgabe, je Rolle und Katastrophenkategorie eindeutig. | Bereich: 1–200 Zeichen |
+| Beschreibung | Anweisung für die Ausführung der späteren Aufgabe. | Bereich: Maximal 4000 Zeichen |
+| Typ | Aufgabentyp für die Ausgabe auf dem Aufgabenboard. | Standard: Auftrag |
+| Frist | Minuten ab Stabsbeginn bis zur Erledigung; leer bedeutet Standardfrist. | Bereich: 1–10080 Minuten |
+| Wiederholung | Intervall für eine Folgeaufgabe nach Erledigung; leer bedeutet einmalig. | Bereich: 15–1440 Minuten |
+| Reihenfolge | Kleinere Zahlen werden bei der Ausgabe zuerst berücksichtigt. | – |
+| Aktiv | Nur aktive Einträge werden ausgegeben; Inaktivierung beendet die Wiederholungsserie. | – |
+| Eintrag hinzufügen | Fügt einen neuen Eintrag zur gewählten Rolle und Katastrophenkategorie hinzu. | – |
+| Entfernen | Entfernt die Vorlage nach Speichern; bereits ausgegebene Aufgaben bleiben. | – |
+| Exportformat | CSV für Excel oder JSON für maschinenlesbare Sicherung wählen. | – |
+| Exportieren | Exportiert alle gespeicherten Einträge der gewählten Rolle. | – |
+| Datei | CSV- oder JSON-Datei der Checkliste wählen. | Bereich: Maximal 1 MB und 2000 Zeilen |
+| Importmodus | Ergänzen aktualisiert übereinstimmende Titel; Ersetzen entfernt fehlende Einträge dieser Rolle. | Standard: Ergänzen; **Achtung:** Ersetzen erfordert Bestätigung |
+| Probelauf | Prüft alle Zeilen und zeigt Änderungen und Fehler, ohne zu speichern. | – |
+| Importieren | Übernimmt den fehlerfreien Probelauf in einer Transaktion für diese Rolle. | Deaktiviert, wenn kein gültiger Probelauf vorliegt oder ungespeicherte Änderungen vorhanden sind |
+| Neu laden | Lädt den gespeicherten Stand erneut; ungespeicherte Änderungen vorher prüfen. | – |
 
 ### Feuerwehr- und Gruppenstandorte
 
@@ -1526,7 +1601,7 @@ Bedienelemente:
 | Fallback Top-N | Anzahl Einsätze, wenn keiner kritisch ist (R5). | Bereich: 0–50 |
 | Min Score | Mindestbewertung für den Stabsfokus (R5). | Bereich: 0–1 |
 | Szenario bearbeiten | Bearbeitet Ereignisart, Gebiet und Wetter des Kontext-Fingerprints. | – |
-| Art des Ereignisses | Ereignisart (Hochwasser, Sturm …) für die Gewichtung. | – |
+| Katastrophenkategorie | Eigenständige Katastrophenkategorie für die KI-Gewichtung; bei einer Änderung im aktiven Stab werden fehlende Aufgaben der neuen Kategorie ergänzt. Bisherige Aufgaben bleiben erhalten. | **Achtung:** Historische Werte ohne Katalogzuordnung nur bewusst ändern |
 | Geografischer Bereich | Einsatzgebiet, z. B. Bezirk Feldkirchen. | – |
 | Wetter | Optionale Wetterlage, z. B. Dauerregen. | – |
 | Gelernte Gewichte zurücksetzen | Verwirft alle aus Rückmeldungen gelernten Gewichte. | **Achtung:** Nicht rückgängig zu machen |
@@ -1653,15 +1728,15 @@ Bedienelemente:
 
 ### Lagekarte – Startansicht
 
-**Zweck:** Bestimmt den Kartenausschnitt, den die Lagekarte beim Öffnen zeigt, wenn noch keine Ansicht gewählt ist.
+**Zweck:** Bestimmt den Kartenausschnitt, den die Lagekarte beim Öffnen zeigt, wenn noch keine Ansicht gewählt ist, und ob Lagekarte-Dateien die Verknüpfung mit dem Einsatzboard mitspeichern.
 
-**Funktionsweise:** Die Lagekarte springt beim Öffnen automatisch auf das Einsatzgebiet bzw. auf das eingestellte Rechteck; die Zoomstufe wird begrenzt.
+**Funktionsweise:** Die Lagekarte springt beim Öffnen automatisch auf das Einsatzgebiet bzw. auf das eingestellte Rechteck; die Zoomstufe wird begrenzt. Mit „Verknüpfung … mitspeichern“ erhält jede verknüpfte Zeichnung beim Export eine zufällige Kennung, an der ESAS sie beim Wiedereinlesen erkennt.
 
 **Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
-**Einrichtung:** Modus wählen, ggf. Rechteck und maximale Zoomstufe eintragen. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
+**Einrichtung:** Modus wählen, ggf. Rechteck und maximale Zoomstufe eintragen; Verknüpfung mitspeichern ein- oder ausschalten. Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs.
 
-**Auswirkungen:** Gilt beim nächsten Öffnen der Lagekarte.
+**Auswirkungen:** Gilt beim nächsten Öffnen der Lagekarte. Ausgeschaltete Verknüpfung: exportierte Dateien enthalten nur gewöhnliche Zeichnungen; die automatische Sicherung behält die Verknüpfung immer.
 
 **Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
 
@@ -1669,7 +1744,7 @@ Bedienelemente:
 
 **Fehlerbehebung:** Karte springt falsch: Reihenfolge West/Süd/Ost/Nord prüfen.
 
-**Sicherheit:** Keine besonderen Risiken. Änderungen sind über den Speichern-Verlauf des Bereichs nachvollziehbar und mit „Abbrechen“ vor dem Speichern verwerfbar.
+**Sicherheit:** Die Verknüpfungskennung enthält keine Kachel-ID, keine Benutzer- und keine Kontaktdaten. Keine besonderen Risiken. Änderungen sind über den Speichern-Verlauf des Bereichs nachvollziehbar und mit „Abbrechen“ vor dem Speichern verwerfbar.
 
 Bedienelemente:
 
@@ -1678,6 +1753,7 @@ Bedienelemente:
 | Startansicht | Wie die Lagekarte beim Öffnen positioniert wird (z. B. automatisch auf das Einsatzgebiet). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Rechteck-Koordinate | Grenze des Startausschnitts (West/Süd/Ost/Nord, Dezimalgrad). | – |
 | Maximale Zoomstufe | Wie weit beim Einpassen höchstens herangezoomt wird. | Bereich: 5–19 |
+| Verknüpfung in Lagekarte-Dateien mitspeichern | Speichert beim Export aus der Lagekarte je verknüpfter Zeichnung eine zufällige Kennung (keine Kachel-ID, keine Benutzerdaten). Damit erkennt ESAS die Fläche beim Wiedereinlesen derselben Datei wieder. Aus: exportierte Dateien enthalten keine Verknüpfung; nach dem Wiedereinlesen sind die Flächen gewöhnliche Zeichnungen. Die Darstellung in einer fremden Lagekarte ohne ESAS hängt nie davon ab. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Ein; Im Betrieb: Gilt beim nächsten Öffnen der Lagekarte. Die automatische Sicherung (5 min) behält die Verknüpfung immer |
 
 ### Wetter-Gebiet
 
@@ -1843,7 +1919,7 @@ Bedienelemente:
 
 ## Darstellung
 
-Abschnitte: Farben & Wasserzeichen.
+Abschnitte: Farben & Wasserzeichen, Arbeitsansichten.
 
 ### UI Theme (Farben & Wasserzeichen)
 
@@ -1880,6 +1956,39 @@ Bedienelemente:
 | Graustufen | Zeigt das Wasserzeichen in Graustufen. | – |
 | Auf Standard setzen | Setzt Farben und Wasserzeichen auf die Standardwerte (Entwurf). Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | – |
 | Vorschau | Wendet den Entwurf nur in diesem Browser an, ohne zu speichern. | – |
+
+### Stabsstellenspezifische Arbeitsansichten
+
+**Zweck:** Konfiguriert unter Darstellung → Arbeitsansichten die Anordnung vorhandener Module je vorhandener Stabsrolle.
+
+**Funktionsweise:** Die Konfiguration wird in der Config-Datenbank gespeichert. Vorhandene nicht-passive Stabsrollen können Module aus dem Katalog auswählen.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
+
+**Einrichtung:** Werte ändern und mit „Speichern“ in der Kopfleiste des Bereichs übernehmen. „Abbrechen“ verwirft alle ungespeicherten Änderungen des Bereichs. Arbeitsansicht aktivieren, Alle Module einzeln auswählen oder abwählen, auch die Standard-Hauptmodule, und in die gewünschte Reihenfolge bringen. Ohne berechtigtes Modul bleibt die Gesamtansicht aktiv. Einsatzzeit-Grenzwerte in Minuten festlegen (Gelb und Rot); Rot muss höher als Gelb sein. Die Farben sind reine Anzeige und keine verbindlichen Ablösezeiten.
+
+**Auswirkungen:** Die Gesamtansicht und alle Daten bleiben erhalten; die Arbeitsansicht ist rein eine andere Darstellung. Keine Rechteänderung.
+
+**Betriebsabhängigkeiten:** Unabhängig vom Stabsstatus; nach erneutem Laden des Arbeitsplatzes wirksam. Die vorhandenen Betriebssperren bleiben aktiv.
+
+**Empfehlungen:** Nur für die tatsächlich genutzten Stabsrollen aktivieren.
+
+**Fehlerbehebung:** Wenn eine Rolle fehlt, Rollenbestand und Berechtigungen prüfen. Erscheint beim Speichern ein Fehler, nennt die Fußzeile den Abschnitt und die Ursache (z. B. ungültiger Wert, fehlende Berechtigung, Master-Lock). Wert korrigieren und erneut speichern; bei Serverfehlern unter „Wartung“ die Logfiles herunterladen.
+
+**Sicherheit:** Keine zusätzlichen Schreibrechte; die bestehende Rollenprüfung bleibt verbindlich.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Stabsrolle auf- oder zuklappen | Öffnet oder schließt die Konfiguration dieser Stabsrolle. Die Auswahl der Module bleibt erhalten. | – |
+| Auf SKKM-Standard zurücksetzen | Stellt die Standard-Modulauswahl und Reihenfolge der Rolle wieder her. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Arbeitsansicht aktivieren | Erlaubt der zugewiesenen, berechtigten Rolle die Auswahl der Arbeitsansicht. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: Deaktiviert; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul nach oben verschieben | Ändert die Reihenfolge der sichtbaren Arbeitsmodule. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn Das Modul steht bereits an erster Stelle oder der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul ausblenden | Entfernt jedes Modul aus der Arbeitsansicht, auch das bisherige Hauptmodul; keine Daten. Ohne berechtigtes Modul wird die Gesamtansicht angezeigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Gelb ab – Einsatzzeit | Ab dieser ununterbrochenen Einsatzdauer in Minuten wird die Zeit in der Kräfteverwaltung gelb dargestellt. Nur Anzeige, keine automatische Ablöse. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: 240 Minuten; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Rot ab – Einsatzzeit | Ab dieser ununterbrochenen Einsatzdauer wird die Zeit rot dargestellt. Muss größer als die gelbe Grenze sein; maximal 10.080 Minuten. Nur Anzeige. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: 480 Minuten; Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
+| Modul hinzufügen | Zeigt das vorhandene Modul wieder an. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Deaktiviert, wenn der Master-Lock aktiv ist (zuerst „Master entsperren“) oder gerade gespeichert wird |
 
 ## Sicherung & Wartung
 
@@ -2385,3 +2494,9 @@ unbekanntem Master-Key kann diesen nicht ersetzen. Einzelheiten stehen im Instal
 Rechts unten öffnet **i** diese Hilfe; der rote Button meldet ab. Mit den Buttons **E**, **A**, **M**, **K**, **@**,
 **D** und **P** wechseln Sie zu Einsatzboard, Aufgabenboard, Meldestelle, Kontakte, Postfach, Dateiablage und
 Protokolle; **⚙** führt zurück ins Adminpanel.
+
+## Arbeitsplatz S6 – Kommunikation
+
+Unter Darstellung → Arbeitsansichten S6 aktivieren und Meldungen, Aufgaben, Einsatzboard bzw. weitere berechtigte Module wählen. Unter Zugang & Benutzer → Rollen kann **Kachel-Kontakt** unabhängig vom Einsatzboard auf Kein Zugriff oder Bearbeiten gestellt werden. Der SKKM-Standard S6 gewährt Kontakt-, Aufgaben- und Meldestellen-Bearbeitung, Einsatzboard nur Lesen, Personal und Protokolle keinen Zugriff. Gespeicherte Rechte werden nicht automatisch verändert. Anzeige-Rollen haben kein Schreibrecht. Die Kontaktsichtbarkeit bleibt unverändert.
+
+Die S6-Kontaktübersicht kann unter Darstellung → Arbeitsansichten als eigenes Panel hinzugefügt werden. Sie setzt Einsatzboard-Leserecht voraus; die Bearbeitung bleibt vom Kachel-Kontaktrecht abhängig.

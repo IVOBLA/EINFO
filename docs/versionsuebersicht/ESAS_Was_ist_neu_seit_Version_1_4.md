@@ -15,9 +15,23 @@ praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
+* **Demomodus (behoben):** Die Filmauswahl bleibt nach der Anmeldung von LtStb und S2 sichtbar; sie erscheint erst nach dem automatischen Wechsel zur endgültigen Arbeitsansicht.
+
+* **Checklisten-Import/-Export:** CSV (Excel) oder JSON pro Rolle; Probelauf mit Zeilenergebnissen und ausdrücklich bestätigtem Ersetzen.
+
+* **Wiederkehrende Aufgaben (↻):** Folgeaufgabe mit neuer Frist beim Erledigen; Wiederholung gezielt beenden.
+
+* **Checklisten-Ausgabe:** Aufgaben automatisch beim Stabsbeginn und bei neuer Katastrophenkategorie auf die Rollenboards verteilen; fehlende Aufgaben können ohne Doppelte nachgeholt werden.
+
+* **Checklisten:** Administration der Aufgaben-Vorlagen je Katastrophenkategorie und Rolle mit Frist, Reihenfolge, Aktivität und Wiederholungsintervall. Kompakte Pflege im Adminpanel: eine direkt bearbeitbare Tabellenzeile je Eintrag mit gemeinsamen Spaltenüberschriften.
+
+* **Stabsbeginn:** Katastrophenkategorie aus eigenem Katalog im Adminpanel auswählen, getrennt von Einsatzboard-Einsatzarten; Ausgangslage separat erfassen. Kategorie im Einsatztagebuch und als KI-Lagekontext. Bestehende Checklisten können einer neuen Kategorie zugeordnet werden.
+
 * **Einsatzboard:** freie Bereiche als dritte Kachelart, ganze Feuerwehren per Drag & Drop zuordnen, Umschalter
   Stab/BAWZ, Kachelposition auf der Karte verschieben, Summen je Abschnitt
 * **Einsatzboard unabhängig vom Stab:** Board, Lagekarte und Import laufen auch nach „Einsatz beenden“ weiter
+* **Lagekarte ↔ Einsatzboard (in Prüfung):** Zeichnungen gezielt als Abschnitt, Einsatzstelle oder Bereich
+  übernehmen, laufender Abgleich, Verantwortliche je Kachel
 * **Protokoll:** sortierbare Übersicht, keine doppelten Meldungen, Korrektur durch die Meldestelle bis zum
   Mehrkopien-Druck, Betreff und automatische Anmerkungen für das Geschäftsbuch, interne Meldungen, handschriftliche
   Meldezettel einscannen
@@ -36,11 +50,21 @@ praktischer Auswirkung.
 ### Drei Kachelarten
 
 * *Neu:* Beim Anlegen (**+**) wählen Sie die **Kachelart**: **Einsatz**, **Abschnitt** oder **Freier Bereich**.
-  Freie Bereiche (z. B. Bereitstellungsraum) haben eine frei wählbare Bezeichnung, Farbe, Standort und Notiz und
+  Freie Bereiche (z. B. Bereitstellungsraum) haben eine frei wählbare Bezeichnung, Farbe, Standort und Notiz. Beim Anlegen kann die Bereichsart aus zwölf gängigen Vorschlägen (u. a. Bereitstellungsraum, Reserve, Sammelplatz) gewählt oder eine eigene Bezeichnung eingegeben werden; die Bezeichnung bleibt editierbar. Freie Bereiche
   können einem Abschnitt zugeordnet werden.
 * Freie Bereiche werden in Statusseite, Lagekarte und A4-Ausdruck gekennzeichnet und im Spaltenkopf eigens
   gezählt.
 * *Behoben:* Eine Kachel ohne Titel wird nicht mehr stillschweigend verworfen; ESAS weist auf das fehlende Feld hin.
+
+### Nicht-Verfügbarkeit von Gruppen und Einheiten
+
+* *Geändert:* Beim Deaktivieren einer Gruppe oder Einheit ist ein Grund verpflichtend anzugeben (maximal 500 Zeichen). Die Dauer bleibt optional. Der Grund wird im Einsatzboard und in der S1-Kräfteverwaltung angezeigt, solange die Nicht-Verfügbarkeit besteht.
+
+### Verantwortlicher je Kachel
+
+* *Neu (in Prüfung):* Für Einsatzstellen, Abschnitte und freie Bereiche kann der aktuell Verantwortliche mit
+  Funktion und Kontaktmöglichkeit erfasst werden – aus der Kontaktdatenbank oder von Hand. Anzeige auf der Kachel,
+  in der Einsatz-Info und in der Lagekarte; nicht freigegebene Kontaktmöglichkeiten bleiben verborgen.
 
 ### Ansicht Stab / BAWZ
 
@@ -79,6 +103,8 @@ praktischer Auswirkung.
   bleiben unverändert.
 
 ## 4. Aufgabenboard
+
+* *Neu:* Aufgabenkacheln standardmäßig kompakt (Titel und Aktionsschaltflächen); beim Überfahren mit der Maus vorübergehend ausklappen, mit Pfeil dauerhaft ein- und ausklappen. Statuswechsel, Verschieben und Detailansicht bleiben bedienbar.
 
 * *Behoben:* Der Dialog „Aufgabe anlegen“ verliert keine Eingaben mehr, wenn die Seite langsam lädt.
 * *Behoben:* Gleichzeitige Änderungen mehrerer Stellen am Aufgabenboard gehen nicht mehr verloren.
@@ -122,6 +148,7 @@ praktischer Auswirkung.
 * *Neu:* Schaltfläche **Ins ETB übernehmen** im Meldungsformular und in der Einsatz-Info übernimmt eine Meldung (über ihre GZ) bzw. eine Einsatzstelle gezielt ins Einsatztagebuch.
 
 ### Druck
+* *Behoben:* Auch Rollen mit Protokoll-Leserecht erhalten bei gespeicherten Meldungen **Drucken (1 Kopie)**, ohne Speichern zu dürfen.
 
 * *Neu:* Die Meldestelle ergänzt einen leeren **Kanal** bis „Erledigt“, auch nach Druck oder Bestätigung durch den
   LtStb; Stabsstellen erfassen den Kanal nicht.
@@ -145,7 +172,7 @@ praktischer Auswirkung.
   (mit Datum/Uhrzeit) statt einer LtStb-Bestätigung.
 * Erfasst eine Stabsstelle (S1–S6) selbst einen Eingang – etwa ein Telefonat oder eine Funk-Abklärung mit einer
   Stelle außerhalb des Stabes –, steht ebenfalls „Durch <Stelle> direkt kommuniziert“ (mit Datum/Uhrzeit); eine
-  Bestätigung durch den LtStb ist nicht nötig. Den Kanal ergänzt weiterhin die Meldestelle.
+  Bestätigung durch den LtStb ist nicht nötig. Den Kanal (z. B. Telefon oder Funk) trägt die Stabsstelle bei diesem Eingang selbst ein; nur ein leer gebliebener Kanal wird von der Meldestelle ergänzt.
 
 ### Meldezettel einscannen
 
@@ -204,6 +231,19 @@ praktischer Auswirkung.
 * *Neu:* Automatische Sicherung alle 5 Minuten im Format „Lagekarte“ ohne sichtbaren Export-Dialog, Download der
   letzten Sicherung, Ebene **Einzugsgebiete** mit Gewässerzuordnung.
 * *Behoben:* Einsatz- und Fahrzeugmarkierungen lagen in der Lagekarte rund 21 km zu weit südlich.
+* *Neu (in Prüfung):* Gezeichnete Flächen und Symbole können per Rechtsklick gezielt als **Einsatzabschnitt**,
+  **Einsatzstelle** oder **freier Bereich** übernommen oder mit einer bestehenden Kachel verknüpft werden – über
+  den gewohnten Dialog des Einsatzboards. Gewöhnliche Zeichnungen bleiben unberührt.
+* *Neu (in Prüfung):* Verknüpfte Flächen werden abgeglichen: Umbenennung in ESAS ändert die Beschriftung,
+  Grenzänderungen in der Karte gehen an ESAS, verknüpfte Flächen erscheinen in allen geöffneten Lagekarten.
+  Gleichzeitige Änderungen werden als Konflikt angezeigt, bei ESAS-Ausfall bleiben Änderungen ausstehend.
+  Schnitte an verknüpften Flächen werden abgeglichen; Popup, Benutzergruppen und Sperre bleiben bei ESAS-Änderungen erhalten.
+  Nur Stabsstellen mit Bearbeitungsrecht sehen die schreibenden ESAS-Kontextmenüeinträge.
+* *Neu (in Prüfung):* Exportierte Lagekarte-Dateien enthalten verknüpfte Flächen als normale Zeichnungen und sind
+  ohne ESAS weiter verwendbar; optional mit einer Momentaufnahme von Einsatzstellen, Abschnitten und Fahrzeugen,
+  Verantwortliche nur bei ausdrücklicher Auswahl.
+* *Geändert:* Eine ungültige oder unvollständige Datei ersetzt die automatische Sicherung nicht mehr; die
+  vorherige Sicherung bleibt zusätzlich erhalten.
 
 ## 8. Wetterwarnungen und Pegeldaten
 
@@ -217,6 +257,7 @@ praktischer Auswirkung.
   KI.
 * *Neu:* Datenquellen für Wetter und Pegel sind umschaltbar (anderes Bundesland, anderer Dienst); Standard ist
   Kärnten. Ein Ausfall des Nowcasts wird erkannt und für 3 h aus der Prognose ersetzt.
+* *Neu:* ETB-Vorschläge einzeln oder gesammelt auswählen und nach Bestätigung gemeinsam verwerfen.
 * *Neu:* Wetter- und Pegellage erzeugen während des aktiven Stabs ETB-Vorschläge nach einstellbaren Regeln
   (Adminpanel → ETB-Regelwerk). Verwendete Schwellwerte und Einheiten werden angezeigt, Pegel sind aus
   einer Liste wählbar; Standardregeln mit Hysterese können wiederhergestellt werden. Pegelvorschläge
@@ -381,6 +422,8 @@ praktischer Auswirkung.
 Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 * Die fachliche Gesamtabnahme des aktuellen Stands ist noch offen.
+* Lagekarte ↔ Einsatzboard: der Nachweis, dass exportierte Dateien in der unveränderten Original-Lagekarte auf
+  einem Rechner ohne ESAS vollständig dargestellt und bearbeitet werden, steht noch aus.
 * KI, Simulation und experimentelle Szenariopakete sind nicht für den Einsatzbetrieb freigegeben.
 
 ## Stabsunabhängiger Demomodus
@@ -392,6 +435,55 @@ Diese Punkte sind **nicht** als freigegebene Funktionen zu verstehen:
 
 - Geo-Listen im KI-Chat zeigen die tatsächliche Trefferzahl und erlauben weitere Ergebnisse per Seitenangabe. Bezirksfragen werden von Einsatzbereichsfragen unterschieden.
 - Explizite Vorgaben für Handlungsvorschläge können nach Bestätigung als Rollenwissen gespeichert werden. Handlungsvorschläge richten sich ausschließlich nach aktuellem, rollenspezifischem Handlungsbedarf; ohne Bedarf bleibt die Liste leer.
+
+## Arbeitsplatz S1 Personal (in Prüfung, 13.12.2026)
+
+* **Neu:** Konfigurierbare Desktop-Arbeitsansicht S1 mit Kräfteübersicht, Kräfte nach Zuordnung, bestehenden Aufgaben und Meldungen. Die Gesamtansicht bleibt erreichbar. Die Freischaltung erfolgt im Adminpanel unter Darstellung → Arbeitsansichten.
+* **Geändert:** S1 kann mit den bestehenden Zuordnungsaktionen freie Kräfte direkt per Drag-and-drop auf aktive Abschnitts- und freie Bereichskacheln im Panel „Kräfte nach Zuordnung“ (keine Einsatzstellen) ziehen. Taktische Einsatzzuweisungen bleiben unverändert berechtigt; die Personallage folgt SKKM S. 41, 12–13 und 43.
+* **Neu:** Gesamtmannschaft je Feuerwehr direkt in S1 ändern, solange keine Einheit einer Kachel zugeordnet ist. Zusatzmannschaft wird automatisch angelegt oder angepasst; bei Unterschreiten der ursprünglichen Fahrzeugstärke werden die Abzüge auf Fahrzeuge verteilt.
+* **Neu:** Einsatzdauer je Einheit und längste Einsatzdauer je Feuerwehr für die Ablöseplanung; kompakte, farblich gegliederte Kräfteverwaltung mit Ziehbereichen rechts neben dem Zuordnungspanel mit verschiebbarem Spaltentrenner; Zuordnung per Drag-and-drop; farblich abgesetzte Summen (übrige freie Bereiche unter „Sonstige“), konfigurierbare gelbe/rote Einsatzzeit-Grenzwerte und auf-/absteigende Sortierung über alle Spaltenüberschriften.
+* **Geändert:** Alle Arbeitsansichten: Panelhöhe am unteren Rand mit der Maus oder Pfeiltasten ändern; kleine Symbolschaltflächen für Maximieren/Wiederherstellen und Ausblenden. Der senkrechte Spaltentrenner liegt nicht mehr über geöffneten Dialogen.
+* **Geändert:** S1 zeigt „Aktuell Beteiligt“ als Summe der Kräfte und Fahrzeuge im Einsatz, Bereitstellungsraum, in der Reserve und unter Sonstige. Frei verfügbare und nicht verfügbare freie Kräfte werden nicht mitgezählt. Kompakte Bereichskacheln zeigen Fahrzeuganzahl, Mannschaftsstärke und die zugeordnete Rahmenfarbe. Such- und Filterleiste steht direkt über der Tabelle; Nicht verfügbar steht ganz rechts.
+* **Behoben:** Die S1-Gesamtmannschaft wird auch beim Klick außerhalb des Feldes gespeichert; fehlgeschlagene Eingaben bleiben zur Korrektur sichtbar.
+* **Behoben:** Fehlende Mannschaftsstärken werden im Arbeitsplatz nicht als bestätigte Null ausgegeben; Kartensummen folgen den bisherigen Board-Regeln.
+* **Geändert:** SKKM-Abgrenzung in bestehenden KI-Rollenbeschreibungen für S1: Unterbringung planen, Unterkünfte durch S4 bereitstellen (S. 41, 44). Keine neue Personalverwaltung.
+
+
+## Rollenverwaltung (13.12.2026)
+
+* **Behoben:** Unzulässige Kombinationen von Anzeige-Rolle und Stabsrolle oder Schreibrechten werden bereits im Adminpanel verhindert. Bei einer aktiven Anzeige-Rolle ist edit gesperrt. Speicherfehler zeigen die konkrete Ursache; ungespeicherte Eingaben bleiben erhalten.
+
+## Arbeitsplatz S3 Einsatz und allgemeine Arbeitsansichten (in Prüfung, 13.12.2026)
+
+* **Neu:** Vorhandene Stabsrollen können ihre Desktop-Arbeitsansicht aus dem Modulkatalog zusammenstellen; das Adminpanel zeigt fehlende Modulrechte an. Jedes Modul einschließlich des Hauptmoduls ist einzeln abwählbar; ohne berechtigtes Modul bleibt die Gesamtansicht verfügbar.
+* **Neu:** S3 arbeitet mit Einsatzboard, Kräfteeinteilung, Aufgaben, Meldungen, Lagekarte und Einsatztagebuch ohne zusätzliche operative Datensätze. Die Kräfteübersicht erscheint ausschließlich im Modul Kräfteverwaltung, nicht zusätzlich im Einsatzboard. Eine Auswahl „Zuweisen an …“ ergänzt Drag-and-drop für Feuerwehren.
+* **Geändert:** Aktivierte und berechtigte Arbeitsansichten werden an der Startadresse automatisch geöffnet und sind über das Menü erreichbar.
+* **Geändert:** Eindeutig definierte SKKM-Standardrechte können im bestehenden Rollenpanel erweitert, verringert und zurückgesetzt werden. Abweichungen sind sichtbar. Das Einsatztagebuch ist fachlich S3 zugeordnet (SKKM S. 43).
+
+- 13.12.2026 – Arbeitsansichten: Persönliche Panelreihenfolge, Position links/rechts/gesamte Breite und verschiebbare Spaltentrennung für alle Arbeitsplätze; Standardlayout wiederherstellbar.
+
+- 13.12.2026 – S1: Nach einem Speicherfehler kann die aktuelle Mannschaftsstärke geladen werden, ohne den eingegebenen Entwurf zu verwerfen.
+
+- 13.12.2026 – Arbeitsansichten: Kompaktes Zahnrad im Kopfbereich; Layout speichern nur bei geöffneter Konfiguration. Abschnittsfilter und Suche nur bei sichtbarem Einsatzboard; PDF, Import und Lagekarte bleiben in der Gesamtansicht.
+
+- 13.12.2026 – S3: Im ETB-Panel offene Vorschläge mit aufklappbaren Details, Übernehmen und Verwerfen statt Kurzansicht vorhandener Einträge; bisherige Dialogschaltflächen bleiben erhalten.
+
+- 14.12.2026 – Arbeitsansichten: Stab/BAWZ-Umschalter nur bei sichtbarem Einsatzboard, Abschnittskacheln oder Kontaktübersicht. Manuell eingestellte Panelhöhen werden mit **Layout speichern** persönlich gespeichert und beim Öffnen wiederhergestellt.
+
+## Arbeitsplatz S5 – Öffentlichkeitsarbeit (14.12.2026)
+
+* **Neu:** Bestehendes S5-E-Mail-Postfach direkt als auswählbares Arbeitsansichtsmodul; keine zusätzlichen Mailrechte oder Social-Media-Anbindung.
+
+## Arbeitsplatz S6 – Kommunikation
+
+S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen Arbeitsansicht kombinieren. Das gesonderte Kontaktrecht ermöglicht die Pflege von Verantwortlichen und Kontaktmöglichkeiten ohne taktische Änderungen.
+
+- Berechtigungsabhängige Schaltflächen auch in Einsatzboard, Meldestelle, Aufgabenboard und Dateiablage: nicht erlaubte Aktionen werden ausgeblendet, reine Anzeigen bleiben bestehen.
+- Einsatz-Info: Ausgabe- und Bildanforderungsschaltflächen nur mit Einsatzboard-Bearbeitungsrecht; ETB-Übernahme nur mit ETB-Bearbeitungsrecht.
+- S6: Ohne Board-Schreibrecht ist die Einsatz-Info auf Kontaktpflege beschränkt. Mit erweitertem S6-Recht oder Personalunion mit Board-Schreibrecht stehen in Arbeits- und Gesamtansicht dieselben Kachelaktionen bereit. Telefonsymbol und Kontaktübersicht bleiben auf Kontaktpflege beschränkt. Die Kontaktübersicht startet mit **Handlungsbedarf**.
+- S6: Konfigurierbare Kontaktübersicht nicht archivierter Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung. Im Stabmodus nur Abschnitte und freie Bereiche, im BAWZ-Modus auch Einsatzstellen.
+
+- Aktive Arbeitsansichten öffnen sich am Desktop automatisch direkt nach der Anmeldung. Auch breite Touch-Bildschirme werden unterstützt. Bei vorübergehenden Verbindungsproblemen wird die Auswahl erneut geladen, statt auf eine falsche Ansicht zu wechseln.
 
 - Geografische Infrastrukturfragen erkennen Krankenhäuser, Polizeiinspektionen und Feuerwehrhäuser ohne Verwechslung mit Ortsnamen. Die Simulation verwirft formatwidrige Modellantworten vor Übernahme.
 

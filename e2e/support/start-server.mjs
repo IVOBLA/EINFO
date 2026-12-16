@@ -59,6 +59,10 @@ for (const name of fs.readdirSync(SERVER)) {
   fs.cpSync(path.join(SERVER, name), path.join(srv, name), { recursive: true });
 }
 linkDir(DIST, path.join(srv, "dist"));
+// Lagekarte (lagekarte.info) offline aus dem Repo-Cache bereitstellen – der Asset-Proxy liest
+// server/data/assetcache relativ zum Server-Root; Betriebsdaten werden dabei nicht kopiert.
+const lagekarteCache = path.join(SERVER, "data", "assetcache", "www.lagekarte.info");
+if (fs.existsSync(lagekarteCache)) fs.cpSync(lagekarteCache, path.join(srv, "data", "assetcache", "www.lagekarte.info"), { recursive: true });
 if (fs.existsSync(path.join(SERVER, "node_modules"))) linkDir(path.join(SERVER, "node_modules"), path.join(srv, "node_modules"));
 
 // Refuse external/custom data locations before touching the configured data directory.

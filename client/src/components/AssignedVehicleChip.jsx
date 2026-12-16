@@ -17,8 +17,12 @@ export default function AssignedVehicleChip({
   near = false, 
   distKm = null,
   readonly = false,
+  allowUnassign = !readonly,
+  showUnknownCrew = false,
+  compact = false,
+  dragInstance = "",
 }) {
-  const id = `ass:${cardId}:${vehicle.id}`;
+  const id = `ass:${cardId}:${vehicle.id}${dragInstance?":"+dragInstance:""}`;
 
   const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
     id,
@@ -26,8 +30,11 @@ export default function AssignedVehicleChip({
     disabled: readonly,
   });
 
+  // A locked drag handle must not disable its independent remove action.
+  const dragAttributes = readonly && allowUnassign ? {} : attributes;
+
   const style = {
-    width: pillWidthPx,
+    width: compact ? "100%" : pillWidthPx,
     transform: transform ? `translate3d(${transform.x}px, ${transform.y}px, 0)` : undefined,
   };
 
@@ -35,18 +42,19 @@ export default function AssignedVehicleChip({
     <div
       ref={setNodeRef}
       style={style}
-      {...attributes}
+      {...dragAttributes}
       {...listeners}
-      className={`relative self-start border-2 rounded-2xl bg-white px-2 pr-9 py-1 shadow-sm
+      className={`relative self-start border-2 ${compact?(!readonly?"rounded-md bg-blue-50 hover:bg-blue-100":"rounded-md bg-slate-100"):"rounded-2xl bg-white"} ${compact?(allowUnassign?"px-1 pr-6 py-1 min-h-8 flex items-center gap-1":"px-1 py-1 min-h-8 flex items-center gap-1"):"px-2 pr-9 py-1"} shadow-sm
                   select-none ${readonly ? "cursor-not-allowed" : "cursor-grab active:cursor-grabbing"}
-                  ${near ? "border-emerald-500 ring-2 ring-emerald-300" : "border-red-300"}
+                  ${near ? "border-emerald-500 ring-2 ring-emerald-300" : compact?(readonly?"border-slate-300":"border-blue-500"):"border-red-300"}
                   ${isDragging ? "opacity-50" : ""}`}
-      title={readonly
+      title={(compact?(vehicle.label||vehicle.id)+" – ":"")+(readonly
         ? "Einheit kann derzeit nicht verschoben werden"
-        : "Ziehen: auf andere Karte verschieben · Doppelklick: klonen"}
+        : onClone ? "Ziehen: auf andere Karte verschieben · Doppelklick: klonen" : "Ziehen: auf andere Karte verschieben")}
       onDoubleClick={() => { if (!readonly) onClone?.(vehicle.id, cardId); }}
-      aria-disabled={readonly}
+      aria-disabled={readonly && !allowUnassign}
     >
+      {compact&&!readonly&&<span aria-hidden="true" className="text-blue-700 text-base leading-none shrink-0">⠿</span>}
       {/* Proximity-Pulse (dezent) */}
       {near && (
         <span
@@ -60,17 +68,17 @@ export default function AssignedVehicleChip({
         {vehicle.label || vehicle.id}
       </div>
       {/* Zeile 2: Ort + 👥 */}
- <div className="text-[12px] text-gray-600 leading-4 truncate flex justify-between items-center">
-   <span>{vehicle.ort || "—"} · 👥 {vehicle.mannschaft ?? 0}</span>
+ {!compact&&<div className="text-[12px] text-gray-600 leading-4 truncate flex justify-between items-center">
+   <span>{vehicle.ort || "—"} · 👥 {vehicle.mannschaft ?? (showUnknownCrew ? "–" : 0)}</span>
    {near && Number.isFinite(Number(distKm)) && (
      <span className="absolute top-1 right-8 text-[11px] tabular-nums text-gray-800 bg-gray-100 px-1.5 py-0.5 rounded whitespace-nowrap">
        {Number(distKm)} Km
      </span>
    )}
- </div>
+ </div>}
 
       {/* X-Button – stoppt Drag-Events */}
-      {!readonly && (
+      {allowUnassign && (
       <button
         type="button"
         onMouseDown={(e) => e.stopPropagation()}
@@ -80,7 +88,7 @@ export default function AssignedVehicleChip({
           onUnassign?.(cardId, vehicle.id);
         }}
         title="Einheit entfernen"
-        className="absolute right-2 top-1/2 -translate-y-1/2 h-6 w-6 rounded-full bg-red-600 text-white shadow flex items-center justify-center"
+        className={`absolute top-1/2 -translate-y-1/2 rounded-full bg-red-600 text-white shadow flex items-center justify-center ${compact?"right-0.5 h-4 w-4":"right-2 h-6 w-6"}`}
         aria-label="Einheit entfernen"
       >
         <svg viewBox="0 0 12 12" width="12" height="12" aria-hidden="true">

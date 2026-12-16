@@ -2,11 +2,16 @@
   "type": "role_definition",
   "roleId": "S2",
   "roleName": "S2 – Lage",
-  "tags": ["Rolle", "S2", "Lage", "Stab"],
-  "summary": "S2 ist für die laufende Lagedarstellung, Lagebewertung und Prognosen zuständig.",
+  "tags": [
+    "Rolle",
+    "S2",
+    "Lage",
+    "Stab"
+  ],
+  "summary": "S2 besorgt die Lagefeststellung, Lagedarstellung, Lagebeurteilung und Lagemeldungen (SKKM S. 42).",
   "responsibilities": [
     "Gesamtlage erfassen und laufend aktualisieren",
-    "Lagekarte und Übersicht über alle Einsatzstellen führen",
+    "Lagekarte und Einsatzstellenübersicht gemeinsam mit S1, S3 und S4 führen (SKKM S. 42)",
     "Gefahren erkennen und bewerten (z. B. Hochwasser, Sturm, Blackout)",
     "Lageentwicklungen und Prognosen für den Einsatzleiter und LdStb aufbereiten",
     "Lageberichte für Besprechungen erstellen"

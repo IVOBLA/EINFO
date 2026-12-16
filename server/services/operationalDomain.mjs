@@ -61,7 +61,7 @@ function scopedRead(services,state,ensureOpen,client){
     board:async(args={})=>projectOperationalBoard(await incidents.list(args)),
     units:readers("units",services.units,["list"]),
     resources,
-    resourceView:async({at=new Date()}={})=>projectOperationalResources(await resources.list({at}),await resources.groups({at})),
+    resourceView:async({at=new Date(),includeDeployment=false}={})=>projectOperationalResources(await resources.list({at,includeDeployment}),await resources.groups({at})),
     tasks,
     taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
     protocol,
@@ -205,7 +205,7 @@ export function createOperationalDomain({transaction,dataDir}){
           aiConversation:methods(bound.aiConversation,["store"],adapt,invoke),
           aiFeedback:methods(bound.aiFeedback,["store"],adapt,invoke),
           incidents:Object.freeze({
-            ...methods(bound.incidents,["create","get","revise","move","archive","purge"],requireBoard,invoke),
+            ...methods(bound.incidents,["create","get","revise","findByMapLink","move","archive","purge"],requireBoard,invoke),
             list:(args={})=>invoke(()=>{requireBoard({});return bound.incidents.list({...args,scenarioId:expected.id});}),
             item:async({id})=>invoke(async()=>{
               requireBoard({});
@@ -216,11 +216,15 @@ export function createOperationalDomain({transaction,dataDir}){
           }),
           units:Object.freeze({...methods(bound.units,["register","registerTemplates","transfer"],requireBoard,invoke),
             list:()=>invoke(()=>{requireBoard({});return bound.units.list({scenarioId:expected.id});})}),
-          resources:Object.freeze({...methods(bound.resources,["setUnitAvailability","setGroupStatus","setGroupAlerts","recordPosition","recordGpsBatch","acceptFeedSnapshot"],requireBoard,invoke),
+          resources:Object.freeze({...methods(bound.resources,["setBrigadeCrew","setUnitAvailability","setGroupStatus","setGroupAlerts","recordPosition","recordGpsBatch","acceptFeedSnapshot"],requireBoard,invoke),
             list:()=>invoke(()=>{requireBoard({});return bound.resources.list({scenarioId:expected.id});}),
             groups:()=>invoke(()=>{requireBoard({});return bound.resources.groups({scenarioId:expected.id});})}),
           tasks:Object.freeze({
             ...methods(bound.tasks,["create","ensureFromProtocol","get","exists","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
+            createChecklistBatch:args=>invoke(()=>{
+              if(!Array.isArray(args.tasks)||args.tasks.some(task=>!roles.includes(task.roleId)))throw fail("Rollenboard-Sperre nicht deklariert");
+              return bound.tasks.createChecklistBatch(adapt(args));
+            }),
             ensureFromProtocolBatch:args=>invoke(()=>{
               if(!Array.isArray(args.tasks)||args.tasks.some(task=>!roles.includes(task.roleId)))throw fail("Rollenboard-Sperre nicht deklariert");
               return bound.tasks.ensureFromProtocolBatch(adapt(args));

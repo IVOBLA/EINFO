@@ -9,6 +9,87 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 14.12.2026 – Filmauswahl im Demomodus bei Anmeldung
+
+- **Vorgabe:** Die Filmauswahl bei LtStb und S2 darf nicht durch den automatischen Wechsel zur Arbeitsansicht verschwinden.
+- **Umsetzung:** Die Zwischenroute `#/start` bietet die Filmauswahl noch nicht an. Erst am endgültigen Ziel wird sie einmal je Anmeldung geöffnet und als angeboten markiert. Bestehende Filmdateien und Berechtigungen bleiben unverändert.
+
+## 14.12.2026 – Katastrophenkategorien vom Einsatzboard trennen
+
+- **Vorgabe:** Stabsbeginn und Checklisten verwenden einen eigenen, administrierbaren Katalog breiter Katastrophenkategorien, keine Alarmstichwörter des Einsatzboards.
+- **Umsetzung:** Config v43, getrennte Kataloge; historische Szenarien und Checklistenvorlagen bleiben unverändert. Nicht mehr zugeordnete Vorlagen bleiben sichtbar und können neu zugeordnet werden. Die allgemeinen Stabsbeginn-Vorlagen bleiben unverändert wirksam.
+
+## 14.12.2026 – Checklisten importieren und exportieren
+
+- **Vorgabe:** Rollenbezogene CSV-/JSON-Übertragung, Pflicht-Probelauf, Ergänzen oder Ersetzen nur mit Bestätigung.
+- **Umsetzung:** Server validiert alle Zeilen und den Katalog, prüft Versionsstand des Probelaufs und schreibt transaktional mit Audit. Keine Änderung anderer Rollen oder des Einsatzartenkatalogs.
+
+## 14.12.2026 – Wiederkehrende Checklistenaufgaben
+
+- **Vorgabe:** Folgeaufgabe erst beim Erledigen mit Frist im bestehenden Takt; keine Zeitgeber und keine Doppelten.
+- **Umsetzung:** Statuswechsel und Folgeaufgabe in derselben Core-Transaktion, aktuell aktive Vorlage wird gelesen; Ende über Schaltfläche, Stabsende oder Löschen. Wiederaufnahme eines alten Durchgangs startet keine neue Serie.
+
+## 14.12.2026 – Ausgabe der Checklisten
+
+- **Vorgabe:** Jeder aktive Eintrag wird beim Stabsbeginn eine eigene Rollenaufgabe; keine doppelten Aufgaben, auch beim Wiederholen der Ausgabe.
+- **Umsetzung:** Gebündelte Core-Transaktion im neuen aktiven Scope, deterministische Auftrags-ID je Einsatz/Eintrag/Durchgang; Ausgabefehler hindert den Stabsbeginn nicht. LtStb/Admin können erneut ausgeben.
+
+## 14.12.2026 – Rollenbezogene Checklisten
+
+- **Vorgabe:** Checklisten je Einsatzart und Rolle im Adminpanel pflegen, je Eintrag eigene Aufgabe; Fristen, Aktivität und Wiederholungsintervall konfigurierbar.
+- **Umsetzung:** Config v42, transaktionale Speicherung und Audit der Vorlagen; keine Vorlagen vorgegeben. Katalogentfernung lässt bestehende Vorlagen stehen und kennzeichnet sie.
+
+## 14.12.2026 – Einsatzart beim Stabsbeginn
+
+- **Vorgabe:** Einsatzart aus dem bestehenden Katalog wählen; Ausgangslage bleibt Freitext.
+- **Umsetzung:** Einsatzart und Ausgangslage werden getrennt gespeichert. Katalogauswahl auch bei laufender Änderung der Art des Ereignisses; keine Migration alter Einsätze. Unverändert mitgesendete historische Werte und die Anzeige „Unbekannt“ überschreiben die gespeicherte Einsatzart nicht. Die ETB-Startmeldung enthält die Einsatzart.
+
+## 14.12.2026 – Weitere Schaltflächen nach Berechtigung (PR #1032)
+
+- **Vorgabe:** Auch andere Schaltflächen auf die passenden Rechte prüfen.
+- **Umsetzung:** Einsatzboard (PDF, Import, Anlage, Reset, Kartenstärke), Meldestelle (Anlage, Speichern/Drucken, Erledigt, Einsatzführung), Aufgabenboard (Anlage, Status und Meldung aus Aufgabe), Dateiablage (Hochladen, Neu, Umbenennen, Freigabe, Löschen). Bestehende Rechte, Ausnahmen und reine Lesefunktionen bleiben erhalten.
+
+## 14.12.2026 – Einsatz-Info: Schaltflächen nach Berechtigung
+
+- **Vorgabe:** Schaltflächen nur anzeigen, wenn der Benutzer das passende Recht besitzt.
+- **Umsetzung:** Mail senden, Bild anfordern und Drucken nur mit Einsatzboard-Bearbeitungsrecht; Bearbeiten bleibt an dasselbe Recht und die Bearbeitbarkeit der Kachel gebunden. ETB-Übernahme weiterhin separat über die ETB-Zugriffsprüfung; S6-Kontaktmodus unverändert. Keine Änderung der Rollen- oder API-Freigaben.
+
+## 14.12.2026 – Arbeitsansichten: Panelhöhen speichern
+
+- **Vorgabe:** Manuelle Panelgrößenänderungen müssen gespeichert werden.
+- **Umsetzung:** Panelhöhen werden im persönlichen Layout über **Layout speichern** mitgespeichert; Standardlayout wiederherstellen entfernt die individuellen Höhen. Vorhandene Layouts bleiben kompatibel.
+
+## 14.12.2026 – Arbeitsansichten: Stab/BAWZ-Umschalter
+
+- **Vorgabe:** Den Umschalter nur anzeigen, wenn er in der aktuellen Ansicht sinnvoll ist.
+- **Umsetzung:** Nur in der Gesamtansicht oder bei sichtbarem Einsatzboard, Abschnittskacheln oder S6-Kontaktübersicht; beim Ausblenden bzw. Maximieren anderer Panels dynamisch anpassen; gespeicherte Wahl unverändert.
+
+## 14.12.2026 – S5: E-Mail-Postfach in der Arbeitsansicht (PR #1030)
+
+- **Vorgabe:** In S5 ausschließlich den Zugriff auf das bestehende E-Mail-Postfach ergänzen; keine Social-Media-Integration.
+- **Umsetzung:** Rollenbezogenes, auswählbares Postfach-Panel nur für S5; vorhandene E-Mail-Funktionen, Zugriffsrechte und separater Postfachzugang bleiben erhalten.
+
+## 14.12.2026 – Arbeitsansichten: kompakte Panelsteuerung (PR #1030)
+
+- **Vorgabe:** Steuerung platzsparend; Panelhöhe per Ziehen am unteren Rand statt Plus/Minus verändern. Maximieren/Wiederherstellen und Ausblenden als kleine Symbolschaltflächen mit Hover-Hinweis.
+- **Vorgabe:** Der Spaltentrenner darf nicht über geöffneten Dialogen erscheinen.
+- **Umsetzung:** Höhen-Ziehgriff mit Maus- und Tastaturbedienung; bestehende Panelanordnung, Berechtigungen und Drag-and-drop erhalten.
+
+## 14.12.2026 – S1: Kräfteübersicht und Bereichskacheln (PR #1030)
+
+- **Vorgabe:** „Aktuell Beteiligt“ summiert nur Im Einsatz, Bereitstellungsraum, Reserve und Sonstige (Mannschaft und Fahrzeuge). Frei verfügbar neben Erfasste Fzg.; Nicht verfügbar ganz rechts.
+- **Vorgabe:** Alle kompakten Bereichs- und Abschnittskacheln zeigen Fzg., Mannschaft und zugeordnete Farbe; „Nur Ansicht“ entfällt. Such- und Filterleiste direkt über die Tabelle.
+- **Umsetzung:** Bestehende Summenregeln und Rahmenfarbe des Einsatzboards verwenden; Berechtigungen und Drag-and-drop unverändert, Anzeige unabhängig von Suchfiltern.
+
+## 14.12.2026 – S6: Einsatz-Info und Kontaktpflege nach Berechtigung
+
+- Für S6 ohne Einsatzboard-Schreibrecht sind nur Verantwortlicher und Kontaktmöglichkeit bearbeitbar; weitere Einsatz-Info-Aktionen entfallen. Mailversand der Einsatzkarte, Bildanforderung und serverseitiger Druck werden am API-Endpunkt für S6 ohne Board-Schreibrecht abgelehnt. S6 mit eigenem Board-Schreibrecht oder einer entsprechend berechtigten weiteren Rolle hat in Arbeits- und Gesamtansicht die regulären Kachelaktionen; die Kontaktübersicht und das Telefonsymbol bleiben auf die Kontaktpflege beschränkt. Die Kontaktübersicht startet mit dem Filter **Handlungsbedarf**. Andere Arbeitsbereiche bleiben unverändert.
+
+## 13.12.2026 – Pflichtgrund bei Nicht-Verfügbarkeit (PR #1028)
+
+- **Vorgabe:** Beim Nicht-Verfügbar-Stellen einer Gruppe oder Einheit muss ein Grund erfasst werden, unabhängig von der optionalen Dauer.
+- **Umsetzung:** Pflichtfeld mit maximal 500 Zeichen, serverseitig geprüft; bei Abbruch oder leerer Eingabe bleibt der Status unverändert. Grund wird gespeichert und in der Kräfteverwaltung sowie im Einsatzboard angezeigt. Nach Wiederverfügbarkeit wird er nicht mehr als aktueller Grund angezeigt; die Historie bleibt erhalten.
+
 ## 12.12.2026 – Exklusive KI-Benchmark-Wartung (PR #1007, in Arbeit)
 
 - Ein persistierter exklusiver Wartungsmarker verhindert den normalen Serverstart sowie die Freigabe eines rückgesicherten Core-Datenbestands. Ein Datenbank-Lesefehler darf die Sperre nicht umgehen.
@@ -510,6 +591,124 @@ Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-
 - Reine Gebietswechsel im Chat übernehmen die letzte Objektkategorie. Eindeutige abgekürzte Gemeindenamen werden aufgelöst, exakte Namen haben Vorrang.
 
 - Strukturierte GEO-Abfragen werden direkt aus dem aktuellen PostGIS-Ergebnis beantwortet, ohne generative Nachbearbeitung. Fehler und nicht verifizierte Ergebnisse dürfen nicht in freie Antworten übergehen; Folgefragen nach weiteren Treffern übernehmen die letzte Abfragekategorie.
+
+### 12.12.2026 – Hilfevideos: SKKM-Zuständigkeit, Tempo, Demomodus-Gliederung
+
+* Anforderung: Themenvideos nennen am Anfang die laut SKKM-Richtlinie bzw. ÖBFV-Behelf E-31 zuständige(n) Stelle(n), mit Quelle im Katalog; 02–04 zeigen alle beteiligten Stabsstellen.
+* Anforderung: gleichmäßiges Tempo – Bild höchstens ±10 % gestreckt, Sprechrate je Satz höchstens ±10 % vom Videomittel, keine Stille ≥ 2,5 s; automatische Prüfung in den Video-Workflows.
+* Anforderung: Auswahlfenster im Demomodus mit drei Meldeweg-Reihen („mit Computer“, „ohne Computer“, „Direkte Kommunikation durch Stabsstelle“), danach Einführung; Vorschaubild aus der ersten Bedienszene.
+* Verifikation „Eingang durch Stabsstelle“: Formular, Aufgabe, Scan, Spracheingabe und KI-Aktion setzen den Vermerk serverseitig; mehrere Rollen: erste Stabsstelle der Anmeldung, bei Beteiligung von MS/LtStb/EL kein Vermerk; Ausdruck zeigt den Vermerk statt der Unterschriftslinie (Test `server/test/staffIncomingPaths.test.mjs`).
+
+### 12.12.2026 – Bidirektionale Integration von lagekarte.info (PR #1012)
+
+* Entscheidung (Anwender, 12.12.2026): Geometrien in Core als validiertes GeoJSON (EPSG:4326) statt PostGIS-Typ,
+  weil Core ohne Geo-Datenbank/PostGIS lauffähig bleiben muss (Abweichung von AP4 des Arbeitsauftrags).
+* Entscheidung: Verknüpfung in Lagekarte-Dateien nur als zufällige Kennung `options.esasLink = {v:1, lid}`,
+  im Adminpanel abschaltbar (Standard: ein); nie Kachel-ID, Benutzer- oder Kontaktdaten.
+* Entscheidung: Verknüpfte Flächen werden in allen geöffneten Lagekarten angezeigt; unverknüpfte Zeichnungen bleiben
+  wie bisher je Browser.
+* Entscheidung: Eine Beschriftungsänderung in der Karte ändert die ESAS-Bezeichnung nur über den Standarddialog.
+* Entscheidung: Übernehmbar sind Polygone/Rechtecke (Fläche) und Symbole (Punkt), nicht Kreise und Linien.
+* Umsetzung: Verknüpfung und Verantwortlicher als Teil der bestehenden Kachel (`incidents.details`), damit
+  Revision, Historie, Archiv und Sicherung ohne Sondertabellen gelten.
+* Offen: Abnahme A11/A12 mit der unveränderten Original-Lagekarte auf einem unabhängigen Rechner (Anwender).
+
+
+### 13.12.2026 – Abschluss Lagekarte ↔ Einsatzboard (#1012)
+
+* Verknüpfte Flächen müssen auch nach einem Schnitt (Innenring oder getrennte Teilflächen) als eine Geometrie synchronisiert werden; kein Löschhinweis.
+* Native Popup-Inhalte, Sperren, Gruppen und sonstige Objektinformationen bleiben bei ESAS-Änderungen erhalten. Gesperrte Objekte dürfen bestätigte ESAS-Änderungen übernehmen, bleiben aber lokal gesperrt.
+* Schreibende Kontextmenüeinträge nur mit bestehendem Einsatzboard-Bearbeitungsrecht.
+* Hilfevideos 03 und 09 werden bewusst erst in einem eigenen Auftrag nachgezogen; A11/A12 und Lasttest-Freigabe bleiben dem Anwender vorbehalten.
+
+## 13.12.2026 – AP1 Arbeitsplatz S1 Personal (in Arbeit)
+
+- Gemeinsame, rollenbezogene Arbeitsplatzdarstellung; Config-Modul `workplaces`, Config-Schema 41 (nur Anzeigeeinstellungen). Standard deaktiviert; keine neuen Rollen bzw. operativen Tabellen. Adminpanel: Aktivierung, Modulauswahl und Reihenfolge, bestehende Speicherleiste.
+- Verbindlicher Bestands- und SKKM-Abgleich: [S1_bestand.md](arbeitsplaetze/S1_bestand.md). Maßgeblich SKKM S. 41 (Personallage, Kräfte, Reserve, Ablösen, Dienstplan), S. 43 (Einsatzplanung), S. 44 (Versorgung), S. 12–13 (Reserven); ÖBFV E-31 Abschnitt 6.5.
+- Keine Anpassung der Hilfevideos/Handbuchbilder; keine Umsetzung AP2–AP9, keine Lasttests ohne Freigabe.
+
+### AP1 S1 – Arbeitsplatz und SKKM-Abgleich (13.12.2026, in Prüfung)
+
+- S1-Desktopansicht mit vorhandenen Einheiten, Aufgaben und Meldungen; Gesamtansicht und mobile Ansicht bleiben vorhanden. Layout rein in Config-DB.
+- SKKM S. 41 / 12–13 / 43: bestehende Zuordnungsendpunkte gewährleisten getrennte Personalrechte für ausdrücklich benannte vorhandene freie Reserve-/Bereitstellungsbereiche; taktische Rechte werden nicht aus S1 abgeleitet. Bereitstellungsraum: SKKM nicht geregelt.
+- SKKM S. 41 / 44: KI-Rollenbeschreibung und bekannte bisher gespeicherte Promptformulierungen korrigiert (S1 Unterbringung planen, S4 Unterkünfte/Verpflegung bereitstellen).
+- Kräfteübersicht nutzt unverändert die direkten Board- und Abschnittsaggregationen; fehlende Stärke ist sichtbar. Keine neue operative Tabelle, Maske, Personendaten, Statuswerte oder eigene Verwaltung.
+- Bestandslücken und Quellen: docs/arbeitsplaetze/S1_bestand.md. Keine Videomedien geändert.
+
+- Erweiterter Auftrag: lokale Sicherungs-/Restore-Testfehler durch festplattenbasierten privaten Tempordner korrigiert, ohne Schutzregeln der produktiven Sicherung zu ändern. Echter GPG-Test bleibt in CI aktiv. Fullsetup: begrenzte HTTPS-Bereitschaftswiederholung nach nginx-Reload, keine Deaktivierung von TLS-Prüfungen oder HTTP-Fallback.
+
+
+## 13.12.2026 – Rollenverwaltung: Anzeige-Rollen und verständliche Speicherfehler
+
+* Fehlerbild: PUT /api/user/roles liefert HTTP 400, wenn eine Stabsrolle (z. B. S2) oder eine Rolle mit edit als Anzeige-Rolle markiert wird. Die Servervalidierung bleibt unverändert.
+* Adminpanel verwendet dieselbe Rollenrichtlinie: Aktivieren von Anzeige ist für diese Rollen gesperrt; bei aktiver Anzeige kann edit nicht gewählt werden. Eigene Rollen mit view/none bleiben zulässig. Keine automatischen Änderungen an Rechten oder Rollen.
+* Bei abgelehnter Speicherung erscheint die konkrete serverseitige Validierungsursache statt roles_write_failed; Entwurf bleibt zur Korrektur erhalten.
+
+## AP3 – Arbeitsplatz S3 (Zwischenstand 13.12.2026)
+
+- Modulkatalog für vorhandene Komponenten, rollenbezogene Auswahl und Rechtefilter. S1-Konfiguration bleibt gültig.
+- SKKM S. 43: Einsatztagebuch bei S3 statt S2 in KI-Rollenbeschreibung; S3 plant auf Grundlage des EL-Entschlusses.
+- SKKM S. 41: Personalrecht standardmäßig S1, explizite Erweiterung auf weitere nicht-passive Rollen möglich; keine Ausweitung taktischer Rechte.
+- Abnahme und Dokumentationsbuild noch offen.
+
+### 13.12.2026 – AP1/AP3 Korrektur (in Prüfung)
+Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfiguration unter Darstellung. Hauptmodule S1/S3 und Nebenmodule im eigenen Raster. Feuerwehrzentrierte Auswahl, SKKM-S2-Standardanzeige und Einsatzdauer aus vorhandener Zuordnungshistorie; vollständige GUI-/SQL-Abnahme ausständig.
+
+- 13.12.2026 (AP1/AP3): S1-Panel „Kräfte nach Zuordnung“ statt „Kräfte nach Abschnitt / Kachel“; historische PDF-Zuordnungen zeigen keine aktuelle Einsatzzeit einer späteren Zuweisung.
+
+- 13.12.2026 (AP1): Verständlicher Hinweis zu zugeordneter Mannschaft, manueller Kachelstärke und unbekannten Mannschaftsstärken; Berechnung unverändert.
+
+- 13.12.2026 (AP1): Direkte Personalzuordnung auf Reserve-/Bereitstellungsraum-Kacheln im Panel „Kräfte nach Zuordnung“, keine zusätzlichen Zielkacheln in der Kräfteverwaltung bei vorhandenem Zuordnungspanel. Taktische Rechte unverändert.
+
+- 13.12.2026 (AP1): Spaltentreue kompakte Kräfteverwaltung, halbe Arbeitsflächenbreite neben Zuordnungspanel, keine Aktionsspalte und kein Zuweisungs-Dropdown; Verfügbarkeit in Statusspalte, DnD und Lösen über Fahrzeug-X bleiben.
+
+- 13.12.2026 (AP1): Verschiebbarer Spaltentrenner (2/3 links, 1/3 rechts); direkte Zuweisung und Verschiebung zwischen aktiven Abschnitten und freien Bereichen, keine Einsatzstellen. Ersatz-Ziele bei ausgeblendetem Zuordnungspanel; eindeutige Drag-IDs.
+
+- 13.12.2026 (AP1): Übersichtliche Farbgestaltung der S1-Kräftetabelle; Spalte „Einheiten (Fzg.)“ ganz rechts mit prominentem Ziehbereich für Feuerwehr und einzelne Fahrzeuge.
+
+- 13.12.2026 (AP1): Zusammenfassung farblich abgegrenzt; Einsatzzeit-Grenzwerte im Adminpanel unter Darstellung/Arbeitsansichten (Minuten, Gelb/Rot) in Config gespeichert, farbliche Darstellung der Dauer; Sortierung aller sieben Spalten in beide Richtungen.
+
+- 13.12.2026: Freie Bereiche im Anlegedialog aus zwölf gängigen Bereichsarten auswählen oder frei benennen; Bezeichnung bleibt editierbar, bestehende Kachelarten unverändert.
+
+- 13.12.2026 (AP1): Übrige freie Bereiche in der Kräfteverwaltung als „Sonstige“ bezeichnen; Kachelart und Zuordnungslogik unverändert.
+
+- 13.12.2026: Alle Module aller Arbeitsansichten einzeln aktivierbar/deaktivierbar, auch Standard-Hauptmodule. Ohne berechtigtes Modul Rückfall auf Gesamtansicht; Rollenrechte unverändert.
+
+- 13.12.2026: Kräfteübersicht ausschließlich im Modul Kräfteverwaltung anzeigen; keine fest eingebettete Übersicht im Einsatzboard einer Arbeitsansicht.
+
+- 13.12.2026 (AP1): Gesamtmannschaft je Feuerwehr direkt in der S1-Gruppenzeile bearbeiten, ausschließlich ohne Kachelzuordnung; Zusatzmannschaft automatisch anpassen, unter Standard gleichmäßiger Abzug und Wiederherstellung ursprünglicher Stärken. Atomare Berechtigungs- und Zuordnungsprüfung.
+
+- 13.12.2026 – ETB: Offene Vorschläge einzeln oder vollständig markieren und nach Bestätigung atomar gesammelt verwerfen; bestehende Einträge und Schreibrechte bleiben unverändert.
+
+- 13.12.2026 – S1: Gesamtmannschaft auch beim Klick außerhalb des Eingabefelds zuverlässig speichern, einschließlich abgefangener Fokuswechsel; Eingabe und Fehlermeldung bei fehlgeschlagenem Speichern erhalten.
+
+- 13.12.2026 – Arbeitsansichten: Persönliche Panelreihenfolge, Position links/rechts/gesamte Breite und verschiebbare Spaltentrennung für alle Arbeitsplätze; Standardlayout wiederherstellbar.
+
+- 13.12.2026 – S1: Nach einem Speicherfehler kann die aktuelle Mannschaftsstärke geladen werden, ohne den eingegebenen Entwurf zu verwerfen.
+
+- 13.12.2026 – Arbeitsansichten: Kompaktes Zahnrad im Kopfbereich neben Lagekarte; Layout speichern nur bei geöffneter Konfiguration.
+
+- 13.12.2026 – S3: Im ETB-Panel offene Vorschläge mit aufklappbaren Details, Übernehmen und Verwerfen statt Kurzansicht vorhandener Einträge; bisherige Dialogschaltflächen bleiben erhalten.
+
+- AP6: S6-Arbeitsansicht und unabhängiges Kachel-Kontaktrecht; vorhandenen PR entsprechend Anwenderwunsch weiterverwenden.
+
+- S6: Kontaktübersicht inklusive fehlender Verantwortlicher/Kontaktmöglichkeit und getrenntem Status für nicht freigegebene Kontakte.
+
+- S6: Kontaktübersicht berücksichtigt den Stab/BAWZ-Umschalter einschließlich sämtlicher Filterzähler.
+
+- Arbeitsansichten: Abschnittsfilter und globale Suche nur bei sichtbarem Einsatzboard, PDF/Import/Lagekarte in der Kopfzeile nur in der Gesamtansicht.
+
+- Arbeitsansichten: Nach der Anmeldung direkt zur aktivierten und berechtigten Arbeitsansicht der Stabsstelle wechseln. Bei verzögerter oder vorübergehend fehlgeschlagener Konfigurationsabfrage auf die bestätigte Rollenliste warten; bei mehreren Rollen deren zugewiesene Reihenfolge berücksichtigen. Breite Touch-Bildschirme wie Desktop behandeln.
+
+- 14.12.2026 – Meldungen: Auch Stabsrollen mit Protokoll-Leserecht können gespeicherte Meldungen einzeln drucken; kein neues Schreibrecht (Codex #1032).
+
+- 14.12.2026 – Checklistenpflege: Eine Tabellenzeile pro Eintrag mit gemeinsamen Spaltenüberschriften; alle vorhandenen Felder direkt bearbeitbar, bei schmaler Anzeige horizontal scrollen. Keine Änderungen an Auswahl, Speicherlogik, Import/Export oder Aufgabenausgabe.
+
+- 14.12.2026 – Aufgabenboard: Aufgabenkacheln standardmäßig eingeklappt (Titel und Aktionsschaltflächen), bei Mouseover vorübergehend ausgeklappt; Pfeil ermöglicht dauerhaftes Ein-/Ausklappen. Kopfaktionen bleiben auf derselben Position, Mausvorschau während Drag & Drop ausgesetzt. Lokaler manueller Ansichtszustand bleibt beim Statuswechsel und bei Board-Aktualisierung erhalten; keine Änderung von Aufgaben, Berechtigungen oder Drag & Drop.
+
+## 14.12.2026 – Kanal beim Eingang durch eine Stabsstelle
+Telefonate und direkte Abklärungen (z. B. Funk) einer Stabsstelle (außer LtStb und MS) mit Stellen außerhalb des Stabes erfasst die Stabsstelle als Eingang
+und trägt den **Kanal selbst** ein. Die Meldestelle ergänzt nur einen leer gebliebenen Kanal. Hilfe, Versionsübersicht und Film „Stabsstelle: Ausgang“ (mit Computer) entsprechend korrigiert.
 
 
 ### 12.12.2026 – optionaler KI-Modellbenchmark (PR #1007, in Arbeit)

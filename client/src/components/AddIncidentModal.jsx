@@ -2,19 +2,26 @@ import React, { useEffect, useRef, useState } from "react";
 import { usePlacesAutocomplete } from "../hooks/usePlacesAutocomplete";
 import { geocodeAddress, normalizeLatLng, openIncidentPrintWindow } from "../utils/incidentPrint";
 import { resolveNewCardTitle } from "../utils/newCardTitle.js";
+import ResponsibleContactField, { responsiblePayload } from "./ResponsibleContactField.jsx";
 
-export default function AddIncidentModal({ onClose, onCreate, types, areaOptions = [] }) {
+const AREA_PRESETS = ["Bereitstellungsraum", "Reserve", "Sammelplatz", "Einsatzleitung", "Stabsstelle", "Versorgungsstelle", "Verpflegungsstelle", "Betreuungsstelle", "Patientenablage", "Hubschrauberlandeplatz", "Materiallager", "Ablösepunkt"];
+const KIND_LABELS = { incident: "Einsatz", section: "Abschnitt", area: "Freier Bereich" };
+
+// prefill (Anlage aus der Lagekarte): { title, cardKind, allowedKinds, areaColor, mapLink: { lid, geometry, style } }
+export default function AddIncidentModal({ onClose, onCreate, types, areaOptions = [], prefill = null }) {
   const DEFAULT_AREA_COLOR = "#2563eb";
-  const [title, setTitle] = useState("");
+  const allowedKinds = Array.isArray(prefill?.allowedKinds) && prefill.allowedKinds.length ? prefill.allowedKinds : ["incident", "section", "area"];
+  const [title, setTitle] = useState(prefill?.title || "");
+  const [responsible, setResponsible] = useState(null);
   const [typ, setTyp] = useState("");
   const [busy, setBusy] = useState(false);
   const [submitError, setSubmitError] = useState("");
   const [titleInvalid, setTitleInvalid] = useState(false);
   const titleRef = useRef(null);
-  const [cardKind, setCardKind] = useState("incident");
+  const [cardKind, setCardKind] = useState(allowedKinds.includes(prefill?.cardKind) ? prefill.cardKind : allowedKinds[0]);
   const isArea = cardKind !== "incident";
   const [areaCardId, setAreaCardId] = useState("");
-  const [areaColor, setAreaColor] = useState(DEFAULT_AREA_COLOR);
+  const [areaColor, setAreaColor] = useState(/^#[0-9a-f]{6}$/i.test(prefill?.areaColor || "") ? prefill.areaColor : DEFAULT_AREA_COLOR);
   const [notes, setNotes] = useState("");
   const [printing, setPrinting] = useState(false);
 
@@ -99,6 +106,8 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
         coordinates: coords,
         location: locationLabel,
         description: cleanNotes,
+        responsible: responsiblePayload(responsible),
+        ...(prefill?.mapLink ? { mapLink: prefill.mapLink } : {}),
       });
       setTitle("");
       setOrtQuery("");
@@ -107,6 +116,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
       setAreaCardId("");
       setAreaColor(DEFAULT_AREA_COLOR);
       setNotes("");
+      setResponsible(null);
       placeDetailsRef.current = null;
       resetSession();
       clearPredictions();
@@ -185,15 +195,20 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
     <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-3">
       <form onSubmit={submit} className="bg-white rounded-xl shadow-lg w-[520px] max-w-full p-4 space-y-3">
         <h3 className="text-lg font-semibold">Einsatzkachel anlegen</h3>
+        {prefill?.mapLink && (
+          <p className="text-sm bg-sky-50 border border-sky-200 text-sky-900 rounded px-2 py-1" data-testid="lagekarte-prefill"
+            title="Die Zeichnung bleibt in der Lagekarte bestehen und wird nach dem Speichern mit dieser Kachel verknüpft.">
+            Geometrie aus der Lagekarte übernommen ({prefill.mapLink.geometry?.type === "Point" ? "Punkt" : "Fläche"}).
+            Ohne Ortsangabe wird die Position aus der Zeichnung abgeleitet.
+          </p>
+        )}
 
         {/* ⬇️ Reihenfolge: Typ → Titel → Ort */}
         <div className="grid grid-cols-1 gap-2">
           <label className="text-sm font-medium">Kachelart
             <select className="border rounded px-2 py-1 w-full" value={cardKind} disabled={busy}
               onChange={e => { setCardKind(e.target.value); setTitleInvalid(false); setSubmitError(""); if (e.target.value !== "incident") setTyp(""); if (e.target.value === "area") setAreaColor("#9333ea"); }}>
-              <option value="incident">Einsatz</option>
-              <option value="section">Abschnitt</option>
-              <option value="area">Freier Bereich</option>
+              {allowedKinds.map((k) => <option key={k} value={k}>{KIND_LABELS[k]}</option>)}
             </select>
           </label>
           {/* Typ */}
@@ -208,6 +223,26 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
               <option key={t} value={t}>{t}</option>
             ))}
           </select>}
+
+          {cardKind === "area" && (
+            <label className="text-sm font-medium">
+              Bereichsart
+              <select
+                className="border rounded px-2 py-1 w-full"
+                value={AREA_PRESETS.includes(title) ? title : ""}
+                disabled={busy}
+                onChange={(e) => {
+                  setTitle(e.target.value);
+                  setTitleInvalid(false);
+                  setSubmitError("");
+                  titleRef.current?.focus();
+                }}
+              >
+                <option value="">Eigene Bezeichnung eingeben</option>
+                {AREA_PRESETS.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
+          )}
 
           {/* Titel */}
           <label className="text-sm font-medium">
@@ -302,6 +337,7 @@ export default function AddIncidentModal({ onClose, onCreate, types, areaOptions
           {cardKind !== "section" && areaOptions.length === 0 && (
             <p className="text-xs text-gray-500">Noch keine Abschnitte vorhanden.</p>
           )}
+          <ResponsibleContactField value={responsible} onChange={setResponsible} disabled={busy} idPrefix="create-responsible" />
         </div>
 
         <div className="flex items-center justify-between gap-2 pt-1">

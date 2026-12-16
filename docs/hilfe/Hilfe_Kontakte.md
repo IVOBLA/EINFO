@@ -8,7 +8,10 @@ Kontakte ist das zentrale Adressbuch des Stabs: Ansprechpersonen mit Telefonnumm
 Organisationen. Für jeden Kontakt lässt sich festlegen, welche Rollen ihn sehen.
 
 Sie erreichen die Kontakte über den Button **K** rechts unten oder die Adresse `/#/kontakte`. Kontakte mit E-Mail-Adresse
-stehen auch im Postfach als Empfänger zur Auswahl (Button „Kontakte“ beim Schreiben).
+stehen auch im Postfach als Empfänger zur Auswahl (Button „Kontakte“ beim Schreiben). Im Einsatzboard können Kontakte als
+**Verantwortlicher** einer Einsatzstelle, eines Abschnitts oder eines freien Bereichs gewählt werden; dabei wird die
+passende Kontaktmöglichkeit übernommen. Wer einen Kontakt nicht sehen darf („Sichtbar für“), sieht auf der Kachel nur
+Name und Funktion, nicht die Kontaktmöglichkeit.
 
 ## Berechtigungen
 
@@ -111,7 +114,9 @@ Deaktivierte Kontakte werden nicht gelöscht und lassen sich jederzeit wieder ak
 
 **Löschen** (nur Admin) entfernt den Kontakt nach einer Sicherheitsabfrage.
 
-**Wichtig:** Löschen ist endgültig; alle Daten einschließlich der Kanäle werden entfernt.
+**Wichtig:** Löschen ist endgültig; alle Daten einschließlich der Kanäle werden entfernt. Kacheln, die den Kontakt als
+Verantwortlichen führen, bleiben unverändert; ihre Angaben sind danach als „Kontakt nicht mehr in der
+Kontaktdatenbank“ gekennzeichnet.
 
 ## Import (nur Admin)
 

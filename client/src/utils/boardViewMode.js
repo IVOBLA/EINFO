@@ -24,3 +24,8 @@ export function selectDisplayedCards(items, mode) {
     (card?.cardKind == null && card?.isArea === true)
   );
 }
+
+// Only these panels use the Stab/BAWZ card filter.
+export function boardViewModeApplies(panels) {
+  return panels.some(id => ["board", "sections", "contacts"].includes(id));
+}

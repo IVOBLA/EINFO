@@ -166,8 +166,11 @@ export function protocolRows(items) {
         const m = s.massnahmen?.[i] || {};
         return [m.massnahme, m.verantwortlich, x(m.done)];
       }).flat();
+      // Eingänge durch eine Stabsstelle (Telefon, Funk …) tragen in der Anlagezeile den Vermerk „Durch <Stelle> direkt kommuniziert …".
+      const direct = event.action === "create" && s.directCommunication?.role
+        ? (String(s.directCommunication.text || "").trim() || `Durch ${s.directCommunication.role} direkt kommuniziert`) : "";
       const confirmation = event.changes?.some(c => String(c.path).startsWith("otherRecipientConfirmation")) &&
-        s.otherRecipientConfirmation?.confirmed ? event.by : "";
+        s.otherRecipientConfirmation?.confirmed ? event.by : direct;
       return strings([dateFormat.format(new Date(event.ts)), event.action, item.nr, s.zu,
         x(Number(s.printCount) > 0 || event.action==="print"), s.datum, s.zeit, event.action === "create" ? (s.createdBy ?? item.createdBy) : event.by,
         x(u.ein), x(u.aus), u.kanalNr ?? u.kanal ?? u.art, s.anvon, x(s.prioritaet), s.information,

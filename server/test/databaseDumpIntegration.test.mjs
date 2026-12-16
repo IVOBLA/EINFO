@@ -31,6 +31,22 @@ test("real custom dumps from separately provisioned read-only accounts",{
     for(let i=0;;i++){
       try{await checkBackupPressure(dir);break;}catch(e){if(i>=90)throw e;await sleep(2000);}
     }
+    // A real dump may itself temporarily raise the runner's I/O pressure.
+    // Retry only an explicit resource-pressure deferral, then require a real
+    // completed dump and all existing manifest/restore assertions.
+    const realDump=async(target,kind="manual")=>{
+      for(let attempt=0;;attempt++){
+        const initial=await jobs.start(target,kind);
+        assert.equal(initial.status,"running");
+        for(let i=0;i<300&&reserved;i++)await sleep(100);
+        assert.equal(reserved,false);
+        const done=await jobs.read(initial.id);
+        const pressure=done.status==="deferred"&&/^Sicherung verschoben: (Datenträgerlast|CPU-Last|Operative Lastspitze)$/.test(done.reason??"");
+        if(!pressure||attempt>=5)return done;
+        console.warn("CI: "+target+" wegen Ressourcenlast verschoben; erneuter echter Dump");
+        await sleep(5000);
+      }
+    };
     const dumps={};
     const fixture=new pg.Client({host:process.env.EINFO_DB_HOST,port:Number(process.env.EINFO_DB_PORT),database:"einfo_geo",user:"einfo_restore_ci",password:"einfo_restore_ci_only"});
     const fixtureFileId=randomUUID(),fixturePayloadId=randomUUID(),fixtureBytes=Buffer.from("CI immutable referenced bytes");
@@ -86,12 +102,12 @@ test("real custom dumps from separately provisioned read-only accounts",{
         await c.query("INSERT INTO ai_memory.feedback(scenario_id,event_type,suggestion_id,analysis_id,actor_id,role_id,helpful,title,description) VALUES('ci-active','Unwetter',$1,'ci-analysis','CI','S3',true,'CI Erfahrung','CI dauerhaftes Feedback')",[feedbackId]);
       });
       await setStabStatus(dir,true,{scenarioId:"ci-active"});
-      const reduced=await jobs.wait((await jobs.start("core","scheduled-internal")).id);
+      const reduced=await realDump("core","scheduled-internal");
       assert.equal(reduced.status,"completed");
       assert.equal(reduced.manifest.mailAttachments,"excluded");
       dumps.reduced={file:path.join(dir,"backups","database",reduced.id,"database.dump"),bytes:reduced.manifest.bytes};
       await fs.writeFile(path.join(dir,"conf","stab_status.json"),"invalid status");
-      const unknown=await jobs.wait((await jobs.start("core","scheduled-internal")).id);
+      const unknown=await realDump("core","scheduled-internal");
       assert.equal(unknown.status,"completed");
       assert.equal(unknown.manifest.mailAttachments,"excluded");
       await setStabStatus(dir,false);
@@ -114,11 +130,7 @@ test("real custom dumps from separately provisioned read-only accounts",{
         await assert.rejects(client.query("UPDATE einfo_meta.database_identity SET schema_version=2"));
         await assert.rejects(client.query("CREATE TABLE public.backup_cannot_write(id int)"));
       }finally{await client.end();}
-      const initial=await jobs.start(target);
-      assert.equal(initial.status,"running");
-      for(let i=0;i<300&&reserved;i++)await sleep(100);
-      assert.equal(reserved,false);
-      const done=await jobs.read(initial.id);
+      const done=await realDump(target);
       assert.equal(done.status,"completed",`Backup ${target}: ${done.status} ${done.reason||""}`);
       assert.equal(done.manifest.target,target);
       if(target==="core")assert.equal(done.manifest.mailAttachments,"included");

@@ -210,6 +210,23 @@ export async function getContactById(id, { roleIds = [] } = {}) {
 }
 
 /**
+ * Sichtbarkeit mehrerer Kontakte für die Rollen eines Lesers in EINER Abfrage (keine N+1),
+ * z. B. für Verantwortliche auf Einsatzboard-Kacheln.
+ * @returns {Promise<Map<number,"full"|"none"|"missing">>}
+ */
+export async function contactVisibilityByIds(ids, { roleIds = [] } = {}) {
+  const wanted = [...new Set((Array.isArray(ids) ? ids : []).filter((id) => Number.isSafeInteger(id) && id > 0))];
+  const result = new Map(wanted.map((id) => [id, "missing"]));
+  if (!wanted.length) return result;
+  const { rows } = await configPool.query(
+    "SELECT id, visible_roles FROM contacts WHERE id = ANY($1::bigint[])",
+    [wanted]
+  );
+  for (const row of rows) result.set(Number(row.id), resolveVisibilityForRoles(mapContactRow(row), roleIds));
+  return result;
+}
+
+/**
  * "Sichtbar für" aus der Eingabe ermitteln.
  * - leer -> für alle sichtbar
  * - eingeschränkt -> die Rollen des anlegenden/bearbeitenden Benutzers (außer ADMIN) werden

@@ -1,6 +1,7 @@
 // client/src/auth/roleUtils.js
 let ROLE_MAP = null;
 let INIT_P;
+let POLICY_REVISION=0;
 
 function currentUser() {
   try {
@@ -24,7 +25,8 @@ async function fetchRolesOnce() {
   if (ROLE_MAP) return ROLE_MAP;
   if (INIT_P)   return INIT_P;
 
-  INIT_P = (async () => {
+  const revision=POLICY_REVISION;
+  const pending=(async () => {
     async function get(url) {
       const r = await fetch(url, { cache: "no-store" });
       if (!r.ok) throw new Error(String(r.status));
@@ -42,13 +44,14 @@ async function fetchRolesOnce() {
         id: r.id,
         label: r.label || r.id,
         apps: r.apps || {},
+        passiveDisplay:r.passiveDisplay===true,
       });
     }
-    ROLE_MAP = map;
+    if(revision===POLICY_REVISION)ROLE_MAP = map;
     return map;
-  })().finally(()=>{INIT_P=null;});
-
-  return INIT_P;
+  })().finally(()=>{if(INIT_P===pending)INIT_P=null;});
+  INIT_P=pending;
+  return pending;
 }
 
 function userRoleIds(u) {
@@ -69,6 +72,10 @@ function userRoleIds(u) {
 
 // Public API
 export async function initRolePolicy() { await fetchRolesOnce(); }
+export async function refreshRolePolicy(){
+  POLICY_REVISION++; ROLE_MAP=null; INIT_P=null;
+  await fetchRolesOnce();
+}
 
 export function canEditApp(appId, userLike) {
   const u = userLike ?? currentUser();
@@ -109,4 +116,22 @@ export function getAllRoles() {
     label: role?.label || role?.id || id,
     apps: role?.apps ? { ...role.apps } : {},
   }));
+}
+
+export function canEditTileContact(userLike){
+  const user=userLike??currentUser();
+  return Array.from(ROLE_MAP?.entries()??[]).some(([id,role])=>hasRole(id,user)&&!role.passiveDisplay&&role.apps?.kachelkontakt==="edit");
+}
+
+export function canEditPersonnel(userLike){
+  const user=userLike??currentUser();
+  return Array.from(ROLE_MAP?.entries()??[]).some(([id,role])=>hasRole(id,user)&&!role.passiveDisplay&&(role.apps?.personal??(id==="S1"&&["view","edit"].includes(role.apps?.einsatzboard)?"edit":"none"))==="edit");
+}
+
+
+// Kontakt-only nur, solange keine eigene Rolle (auch S6 selbst) Board-Schreibrecht hat.
+export function isS6ContactOnly(userLike,_workplaceId){
+  const u=userLike??currentUser();
+  if(!hasRole("S6",u))return false;
+  return !userRoleIds(u).some(id=>canEditAppForRole("einsatzboard",id,u));
 }
