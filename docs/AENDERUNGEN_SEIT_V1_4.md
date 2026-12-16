@@ -192,3 +192,5 @@ Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemavers
 - Ergebnisvergleich und Export: Wiederholungsnummer und Ollama-Version bleiben erhalten; eigene Fallrevisionen werden pro Testfall abgeglichen, nicht pauschal pro Modellgruppe. Abweichende oder fehlende Revisionen verhindern den Vergleich. Aggregierte Auswertungen trennen unterschiedliche Ollama-Versionen.
 
 - Testplan speichert freigegebene Scan-Referenzen ohne Bildkopien pro Modell/Wiederholung; Auflösung der exakten Config-Revision mit erneuter Hashprüfung. Lineare Schnelltest-Auswahl, eindeutige Modellidentitäten und 10.000-Schritte-Limit.
+
+- 16.12.2026: Benchmark-Auswertung und Export erweitern die Reproduzierbarkeit: Stichprobenumfang, getrennte gemessene Zeit-/Token-Quantile, beobachtete Residenzwerte (keine Hardware-Spitzen), gewichtete OCR-Zählungen und RAG-Metriken pro K. Unbekannte Werte bleiben unbekannt. Gemeinsames Simulations-K.-o.-Kriterium mit Rückrollnachweis; keine automatische Parameterübernahme.

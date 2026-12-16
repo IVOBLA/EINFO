@@ -43,3 +43,44 @@ test('summary does not mix server, profile, catalog or prompt identities',()=>{
   assert.equal(groups[0].failures,1);
   assert.equal(summarizeResults([{task:'chat',modelDigest:'sha'}])[0].comparisonIdentityComplete,false);
 });
+
+test('aggregate measured timings and residency snapshots without inventing missing hardware or timings',()=>{
+  const base={task:'scan',modelDigest:'sha',serverId:'nuc',profileId:'p1',catalogVersion:'v1',promptVersion:'p1',ollamaVersion:'0.15'};
+  const [g]=summarizeResults([
+    {...base,durationMs:20,loadMs:0,generationMs:10,tokensPerSecond:100,outputTokens:1,residentVramBytes:100,warmModel:true,
+      evaluation:{completed:true,ocr:{charErrors:1,wordErrors:1,referenceCharacters:10,referenceWords:5,exact:false,falseFill:false,omitted:false}}},
+    {...base,durationMs:30,loadMs:5,generationMs:20,tokensPerSecond:50,outputTokens:1,residentVramBytes:200,warmModel:false,
+      evaluation:{completed:true,ocr:{charErrors:2,wordErrors:1,referenceCharacters:0,referenceWords:0,exact:false,falseFill:true,omitted:false}}},
+    {...base,durationMs:null,loadMs:null,generationMs:null,tokensPerSecond:null,residentVramBytes:null}
+  ]);
+  assert.deepEqual(g.timings.loadMs,{count:2,p50:0,p95:5});
+  assert.deepEqual(g.timings.ttftMs,{count:0,p50:null,p95:null});
+  assert.deepEqual(g.throughput.tokensPerSecond,{count:2,p50:50,p95:100});
+  assert.deepEqual(g.residencySnapshots.residentVramBytes,{count:2,maxObserved:200});
+  assert.deepEqual(g.residencySnapshots.residentModelBytes,{count:0,maxObserved:null});
+  assert.deepEqual(g.warmModel,{count:2,rate:.5});
+  assert.deepEqual(g.ocr.cer,{count:2,errors:3,reference:10,rate:.3});
+  assert.deepEqual(g.ocr.wer,{count:2,errors:2,reference:5,rate:.4});
+  assert.deepEqual(g.ocr.falseFill,{count:2,rate:.5});
+  assert.equal(g.failureRate,1/3);
+  assert.deepEqual(g.schemaRecovered,{count:0,rate:null});
+});
+
+test('retrieval summaries separate K and exclude unknown scores; schema recovery has explicit coverage',()=>{
+  const base={task:'rag'};
+  const make=(k,expectedIds,rankedIds)=>({...base,evaluation:evaluateCase({task:'rag',k,expectedIds},{raw:'',done:true,rankedIds})});
+  const [g]=summarizeResults([
+    make(2,['a','b'],['x','a']),make(2,['a'],['a']),make(2,[],['a']),make(1,['a'],['x','a']),
+    {...base,evaluation:{completed:true,retrieval:{recallAtK:1,reciprocalRank:1}}},
+  ]);
+  assert.deepEqual(g.retrieval,[{k:1,recallAtK:{count:1,mean:0},reciprocalRank:{count:1,mean:0}},
+    {k:2,recallAtK:{count:2,mean:.75},reciprocalRank:{count:2,mean:.75}}]);
+  const [sim]=summarizeResults([
+    {task:'operations',evaluation:{firstSchemaValid:false,finalSchemaValid:true}},
+    {task:'operations',evaluation:{firstSchemaValid:true,finalSchemaValid:true}},
+    {task:'operations',evaluation:{firstSchemaValid:false}}
+  ]);
+  assert.deepEqual(sim.schemaRecovered,{count:2,rate:.5});
+  const [blank]=summarizeResults([{task:'scan',evaluation:{ocr:{charErrors:1,referenceCharacters:0}}}]);
+  assert.deepEqual(blank.ocr.cer,{count:1,errors:1,reference:0,rate:null});
+});

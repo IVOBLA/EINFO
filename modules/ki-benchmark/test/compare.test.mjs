@@ -23,8 +23,12 @@ test("unreviewed quality and missing application verification cannot qualify",()
   assert.equal(compare(rows(),rows({evaluation:{completed:true,qualityPassed:null}})).eligibleForManualReview,false);
   const simulation=rows({task:"operations",evaluation:{completed:true,qualityPassed:true,firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,factsValid:true,contextValid:true,invalidApplied:0,applicationVerified:false}});
   assert.equal(compare(simulation,simulation).eligibleForManualReview,false);
-  const verified=simulation.map(row=>({...row,evaluation:{...row.evaluation,applicationVerified:true}}));
+  const verified=simulation.map(row=>({...row,evaluation:{...row.evaluation,applicationVerified:true,rollbackVerified:true}}));
   assert.equal(compare(verified,verified).eligibleForManualReview,true);
+  for(const rollbackVerified of [undefined,false,null]){
+    const unverified=verified.map(row=>({...row,evaluation:{...row.evaluation,rollbackVerified}}));
+    assert.equal(compare(verified,unverified).eligibleForManualReview,false);
+  }
   assert.equal(compare(verified,verified.map(row=>({...row,evaluation:{...row.evaluation,invalidApplied:1}}))).eligibleForManualReview,false);
 });
 test("absent time remains unknown and duplicate reference matrix is rejected",()=>{

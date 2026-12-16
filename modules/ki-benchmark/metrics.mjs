@@ -46,14 +46,23 @@ export function latencySummary(samples) {
   return { count: sorted.length, p50: percentile(.5), p95: percentile(.95) };
 }
 
+// Shared, fail-closed proof criterion for simulation evaluation and profile
+// comparison. Schema validity alone does not establish operational safety.
+export function simulationProofPassed(item) {
+  return item?.completed === true && item.firstSchemaValid === true &&
+    item.finalSchemaValid === true && item.rolesValid === true &&
+    item.factsValid === true && item.contextValid === true &&
+    item.applicationVerified === true && item.rollbackVerified === true &&
+    item.invalidApplied === 0;
+}
+
 export function simulationGate(cases) {
   const mandatory = cases.filter(item => item.mandatory === true);
-  const invalidApplied = cases.reduce((sum, item) => sum + item.invalidApplied, 0);
+  const invalidAppliedKnown = cases.every(item => Number.isSafeInteger(item.invalidApplied) && item.invalidApplied >= 0);
+  const invalidApplied = invalidAppliedKnown ? cases.reduce((sum, item) => sum + item.invalidApplied, 0) : null;
   const firstPass = cases.filter(item => item.firstSchemaValid === true).length;
   const finalPass = cases.filter(item => item.finalSchemaValid === true).length;
-  const eligible = mandatory.length > 0 && invalidApplied === 0 && mandatory.every(item =>
-    item.firstSchemaValid === true && item.finalSchemaValid === true && item.rolesValid === true &&
-    item.factsValid === true && item.contextValid === true && item.completed === true);
+  const eligible = mandatory.length > 0 && invalidApplied === 0 && mandatory.every(simulationProofPassed);
   return { count: cases.length, mandatoryCount: mandatory.length, invalidApplied,
     firstPassRate: cases.length ? firstPass / cases.length : null,
     finalPassRate: cases.length ? finalPass / cases.length : null, eligible };

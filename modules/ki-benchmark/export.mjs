@@ -1,9 +1,12 @@
 // Exports exclude raw prompts/answers by default; admin review remains separate.
-const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","durationMs","loadMs","totalMs","wallMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","ocrExact","ocrFalseFill","ocrOmitted"];
+const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","quantization","durationMs","loadMs","totalMs","wallMs","generationMs","ttftMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","rolesValid","factsValid","contextValid","invalidApplied","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","charErrors","wordErrors","referenceCharacters","referenceWords","retrievalK","recallAtK","reciprocalRank","ocrExact","ocrFalseFill","ocrOmitted"];
 function project(row){
   const evaluation=row.evaluation||{};
   const ocr=evaluation.ocr||{};
-  const ocrFields={cer:ocr.cer,wer:ocr.wer,ocrExact:ocr.exact,ocrFalseFill:ocr.falseFill,ocrOmitted:ocr.omitted};
+  const retrieval=evaluation.retrieval||{};
+  const ocrFields={cer:ocr.cer,wer:ocr.wer,charErrors:ocr.charErrors,wordErrors:ocr.wordErrors,
+    referenceCharacters:ocr.referenceCharacters,referenceWords:ocr.referenceWords,
+    retrievalK:retrieval.k,recallAtK:retrieval.recallAtK,reciprocalRank:retrieval.reciprocalRank,ocrExact:ocr.exact,ocrFalseFill:ocr.falseFill,ocrOmitted:ocr.omitted};
   return Object.fromEntries(fields.map(key=>[key,row[key]??evaluation[key]??ocrFields[key]??null]));
 }
 export function exportJson(rows,{catalogVersion,runId}={}){

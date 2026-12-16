@@ -489,5 +489,5 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 ## Optionaler KI-Modellbenchmark – noch nicht freigegeben
 
-* Ein bedingt sichtbarer Administrationsbereich für den KI-Modellbenchmark stellt Standardfälle, eigene Testfälle und deren Revisionen, die Freigabe manuell geprüfter Scan-Referenzen sowie vorhandene Ergebnisexporte bereit. Produktive Modellparameter werden nicht automatisch übernommen.
+* Ein bedingt sichtbarer Administrationsbereich für den KI-Modellbenchmark stellt Standardfälle, eigene Testfälle und deren Revisionen, die Freigabe manuell geprüfter Scan-Referenzen sowie vorhandene Ergebnisexporte bereit. Produktive Modellparameter werden nicht automatisch übernommen. Ergebnisexporte enthalten vorhandene Laufzeit-, Token-, OCR- und Retrieval-Messwerte sowie Nachweise zur Simulationsanwendung und Rückrollung; nicht gemessene Werte bleiben unbekannt.
 * Die Ausführung von Modellbenchmarks und die fachliche Gesamtabnahme sind noch offen. Das Zusatzmodul ist keine Voraussetzung für ESAS.

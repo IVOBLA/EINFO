@@ -44,3 +44,18 @@ test("CSV and JSON preserve each repetition and Ollama version",()=>{
  assert.ok(!exportCsv(rows).includes("secret"));
  assert.equal(JSON.parse(exportJson([{caseId:"legacy"}])).results[0].repetition,null);
 });
+
+test("scalar export preserves reproducible error counts, timings, retrieval K and simulation proof",()=>{
+ const row={caseId:"test",generationMs:0,ttftMs:null,quantization:"Q4",evaluation:{
+   rolesValid:true,factsValid:false,contextValid:true,invalidApplied:0,rollbackVerified:false,
+   ocr:{charErrors:1,wordErrors:1,referenceCharacters:10,referenceWords:2},
+   retrieval:{k:5,recallAtK:0,reciprocalRank:0}}};
+ const [header,line]=exportCsv([row]).trim().split("\r\n").map(line=>line.split(";"));
+ const result=JSON.parse(exportJson([row])).results[0];
+ for(const [key,value] of Object.entries({generationMs:0,ttftMs:null,quantization:"Q4",rolesValid:true,factsValid:false,
+   contextValid:true,invalidApplied:0,rollbackVerified:false,charErrors:1,wordErrors:1,referenceCharacters:10,
+   referenceWords:2,retrievalK:5,recallAtK:0,reciprocalRank:0})){
+    assert.equal(result[key],value);
+    assert.equal(line[header.indexOf('"'+key+'"')],'"'+(value??'')+'"');
+ }
+});

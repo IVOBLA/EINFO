@@ -1,6 +1,6 @@
 // Compare checkpoints against an independently supplied test matrix. Missing,
 // duplicate or unexpected checkpoints are never interpreted as successful tests.
-import {latencySummary} from "./metrics.mjs";
+import {latencySummary,simulationProofPassed} from "./metrics.mjs";
 const identityFields=["task","modelDigest","serverId","profileId","promptVersion","ollamaVersion"];
 const commonFields=["task","promptVersion"];
 const validRevision=value=>typeof value==="string"&&!!value.trim();
@@ -35,9 +35,7 @@ function summarize(rows,expected){
   const simulation=["start","operations"].includes(first.task);
   const passed=row=>{
     const e=row.evaluation;
-    return e?.completed===true&&e.qualityPassed===true&&(!simulation||
-      e.firstSchemaValid===true&&e.finalSchemaValid===true&&e.rolesValid===true&&
-      e.factsValid===true&&e.contextValid===true&&e.applicationVerified===true&&e.invalidApplied===0);
+    return e?.completed===true&&e.qualityPassed===true&&(!simulation||simulationProofPassed(e));
   };
   // Retain the old scalar for uniform catalogs; a mixed catalog has no
   // single truthful revision. Each case retains its own immutable revision.

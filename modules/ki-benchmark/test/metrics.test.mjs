@@ -19,10 +19,17 @@ test('Perzentile: fehlende Messungen nicht als Nullzeit ausgeben', () => {
   assert.throws(() => latencySummary([NaN]));
 });
 test('Simulation: Reparaturen und Rollenverletzungen sind K.-o.-Kriterien', () => {
-  const good = {mandatory:true, invalidApplied:0, firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,factsValid:true,contextValid:true,completed:true};
+  const good = {mandatory:true, invalidApplied:0, firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,factsValid:true,contextValid:true,completed:true,applicationVerified:true,rollbackVerified:true};
   assert.equal(simulationGate([good]).eligible,true);
   assert.equal(simulationGate([{...good, firstSchemaValid:false}]).eligible,false);
   assert.equal(simulationGate([good,{...good, mandatory:false,invalidApplied:1}]).eligible,false);
   assert.equal(simulationGate([]).eligible,false);
   assert.equal(simulationGate([{...good, rolesValid:false}]).eligible,false);
+  for(const field of ['applicationVerified','rollbackVerified','invalidApplied']){
+    assert.equal(simulationGate([{...good,[field]:undefined}]).eligible,false);
+  }
+  assert.equal(simulationGate([{...good,rollbackVerified:false}]).eligible,false);
+  const unknown=simulationGate([good,{...good,mandatory:false,invalidApplied:undefined}]);
+  assert.equal(unknown.invalidApplied,null);
+  assert.equal(unknown.eligible,false);
 });
