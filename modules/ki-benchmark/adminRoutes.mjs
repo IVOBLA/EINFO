@@ -3,7 +3,7 @@
 // exclusive admission/control path can run outside its own tracked request.
 import {createCustomCaseService} from "./customCases.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
-import {exportCsv,exportJson} from "./export.mjs";
+import {exportCsv,exportJson,exportPdf} from "./export.mjs";
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const reject=(status,message)=>Object.assign(Error(message),{status});
@@ -54,15 +54,20 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
   router.get("/runs",handle(async({res})=>res.json({runs:await repository.listRuns()})));
   router.get("/runs/:id/export/:format",handle(async({req,res})=>{
     const {id,format}=req.params;
-    if(!uuid.test(id)||!["json","csv"].includes(format))throw reject(400,"Ungültiger Export");
+    if(!uuid.test(id)||!["json","csv","pdf"].includes(format))throw reject(400,"Ungültiger Export");
     const run=await repository.runSummary(id);
     if(!run)throw reject(404,"Benchmarklauf nicht vorhanden");
     if(run.status==="running")throw reject(409,"Benchmarklauf läuft");
     if(run.nextIndex>10000)throw reject(413,"Ergebnisexport überschreitet das Limit");
     const rows=(await repository.results(id)).map(row=>row.result);
+    if(rows.length>10000)throw reject(413,"Ergebnisexport überschreitet das Limit");
+    const meta={runId:id,catalogVersion:run.catalog_version,status:run.status,nextIndex:run.nextIndex,total:run.total};
+    // Generate before setting download headers so validation errors remain
+    // normal JSON error responses, not corrupt attachments.
+    const data=format==="pdf"?await exportPdf(rows,meta):
+      format==="csv"?exportCsv(rows):exportJson(rows,meta);
     res.set("Content-Disposition","attachment; filename=ki-benchmark-"+id+"."+format);
-    if(format==="csv")res.type("text/csv").send(exportCsv(rows));
-    else res.type("application/json").send(exportJson(rows,{runId:id,catalogVersion:run.catalog_version}));
+    res.type(format==="pdf"?"application/pdf":format==="csv"?"text/csv":"application/json").send(data);
   }));
   return router;
 }

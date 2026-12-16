@@ -77,3 +77,19 @@ test("run exports omit raw output and neutralize spreadsheet formulas",async()=>
   const running=setup({repositoryOverrides:{runSummary:async()=>({status:"running",nextIndex:1})}});
   assert.equal((await running.invoke("get","/runs/:id/export/:format",{params:{id,format:"csv"}})).status,409);
 });
+
+test("PDF export is admin-only, bounded, and unavailable while running",async()=>{
+  const {invoke}=setup({unlocked:false});
+  const params={id,format:"pdf"};
+  assert.equal((await invoke("get","/runs/:id/export/:format",{params,user:null})).status,401);
+  assert.equal((await invoke("get","/runs/:id/export/:format",{params,user:{id:5,role:"S1"}})).status,403);
+  const pdf=await invoke("get","/runs/:id/export/:format",{params});
+  assert.equal(pdf.status,200);assert.equal(pdf.type,"application/pdf");
+  assert.equal(pdf.headers["Cache-Control"],"no-store");
+  assert.match(pdf.headers["Content-Disposition"],/\.pdf$/);assert.equal(pdf.data.subarray(0,5).toString(),"%PDF-");
+  const running=setup({repositoryOverrides:{runSummary:async()=>({status:"running",nextIndex:1})}});
+  assert.equal((await running.invoke("get","/runs/:id/export/:format",{params})).status,409);
+  const oversize=setup({repositoryOverrides:{results:async()=>Array.from({length:251},(_,i)=>({result:{modelDigest:String(i)}}))}});
+  const rejected=await oversize.invoke("get","/runs/:id/export/:format",{params});
+  assert.equal(rejected.status,413);assert.equal(rejected.headers["Content-Disposition"],undefined);
+});

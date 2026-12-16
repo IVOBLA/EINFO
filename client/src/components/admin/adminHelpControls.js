@@ -41,6 +41,7 @@ const C = {
   "ki-benchmark.cancel": {title:"Entwurf verwerfen",text:"Leert die lokale Testfalleingabe. Bereits gespeicherte Fälle und frühere Revisionen bleiben unverändert."},
   "ki-benchmark.csv": {title:"CSV exportieren",text:"Lädt die vorhandenen skalaren Messwerte und Qualitätskennzeichen für die Tabellenanalyse herunter. Rohantworten und Prompts sind nicht enthalten."},
   "ki-benchmark.json": {title:"JSON exportieren",text:"Lädt die vorhandenen skalaren Messwerte, Lauf-ID und Katalogversion im maschinenlesbaren Format herunter; Rohantworten bleiben ausgeschlossen."},
+  "ki-benchmark.pdf": {title:"PDF-Ergebnisbericht",text:"Lädt einen lesbaren Bericht des gespeicherten Laufs mit Vergleichsgruppen, Stichprobenumfängen, Zeit-/Token-Quantilen und vorhandenen Qualitätswerten. Keine Rohantworten, keine Modellfreigabe. Nicht gemessene Werte bleiben unbekannt; Residenzwerte sind keine Hardware-Spitzen.",range:"Maximal 250 Vergleichsgruppen; für größere Läufe oder vollständige Einzelwerte CSV/JSON verwenden.",disabled:"Bei einem laufenden Benchmark nicht verfügbar."},
 
   // ------------------------------------------------------------------ Rahmen des Adminpanels
   "admin.navToggle": { title: "Navigation ein-/ausklappen", text: "Blendet die linke Navigationsleiste auf schmale Symbole ein oder wieder aus. Mehr Platz für breite Tabellen.", runtime: "Nur Darstellung, der Zustand wird im Browser gemerkt." },

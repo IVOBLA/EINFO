@@ -25,3 +25,71 @@ export function exportCsv(rows){
   }).join("\r\n")+"\r\n";
 }
 
+
+// PDF is a readable, bounded aggregate report; JSON/CSV contain the full
+// per-result identity and measurements. Do not select or recommend a model
+// from this report alone. No raw case material is sent to PDFKit.
+const reportNumber=value=>Number.isFinite(value)?value.toLocaleString("de-AT",{maximumFractionDigits:2}):"nicht gemessen";
+const reportRate=value=>Number.isFinite(value)?reportNumber(value*100)+" %":"nicht bewertet";
+const reportText=value=>{
+  if(typeof value!=="string"||!value.trim())return "unbekannt";
+  const clean=value.replace(/[\x00-\x1f\x7f]/g," ");
+  return clean.length>160?clean.slice(0,157)+"...":clean;
+};
+const distribution=(label,m,unit="ms")=>`${label}: p50 ${reportNumber(m.p50)}, p95 ${reportNumber(m.p95)} (${unit}; n=${m.count})`;
+const rateLine=(label,m)=>`${label}: ${reportRate(m.rate)} (n=${m.count})`;
+const errorLine=(label,m)=>`${label}: ${reportRate(m.rate)} (Fehler: ${m.errors??"unbekannt"}, Referenz: ${m.reference??"unbekannt"}; n=${m.count})`;
+
+export function benchmarkReportSections(groups,{runId,catalogVersion,status,nextIndex,total}={}){
+  if(groups.length>250)throw Object.assign(Error("PDF-Bericht enthält mehr als 250 Vergleichsgruppen; bitte CSV oder JSON verwenden."),{status:413});
+  const header={title:"ESAS KI-Modellbenchmark – Ergebnisbericht",lines:[
+    "Lauf-ID: "+reportText(runId),"Katalog: "+reportText(catalogVersion),"Laufstatus: "+reportText(status),
+    `Fortschritt: ${reportNumber(nextIndex)} / ${reportNumber(total)}`,
+    `Gespeicherte Ergebnisse: ${groups.reduce((sum,g)=>sum+g.count,0)}; Vergleichsgruppen: ${groups.length}`,
+    "Ausschließlich gespeicherte Messwerte; keine neuen Modellaufrufe und keine automatische Modellfreigabe.",
+    "n = Anzahl verfügbarer Messungen bzw. bewerteter Ergebnisse. Nicht gemessene Werte bleiben unbekannt.",
+    "Ollama-Residenzwerte sind Momentaufnahmen; keine RAM-/VRAM-/CPU-/GPU-Spitzenmessung.",
+    "Schema-Erholung bedeutet zuerst ungültig und abschließend gültig, nicht Anzahl der Reparaturversuche.",
+    "Vollständige Einzelwerte und Identitäten (auch bei gekürzten Bezeichnungen) in CSV/JSON. Keine Rohprompts, Rohantworten oder Scans."
+  ]};
+  const sections=groups.map((g,index)=>({title:`Vergleichsgruppe ${index+1} / ${groups.length}`,lines:[
+    "Aufgabenart: "+reportText(g.task),"Modellname(n): "+reportText(g.modelNames.join(", ")),"Modell-Digest: "+reportText(g.modelDigest),"Server: "+reportText(g.serverId),
+    "Profil: "+reportText(g.profileId),"Fallrevision: "+reportText(g.catalogVersion),"Promptrevision: "+reportText(g.promptVersion),
+    "Ollama-Version: "+reportText(g.ollamaVersion),`Vergleichsidentität vollständig: ${g.comparisonIdentityComplete?"ja":"nein"}`,
+    `Ergebnisse: ${g.count}; fehlgeschlagen: ${g.failures} (${reportRate(g.failureRate)}); fachliche Prüfung ausstehend: ${g.pendingReview}`,
+    distribution("Laufzeit",g.latency),distribution("Laden",g.timings.loadMs),distribution("Gesamtzeit",g.timings.totalMs),
+    distribution("Wandzeit",g.timings.wallMs),distribution("Generierung",g.timings.generationMs),distribution("TTFT",g.timings.ttftMs),
+    distribution("Prompt-Token",g.throughput.promptTokens,"Token"),distribution("Antwort-Token",g.throughput.outputTokens,"Token"),
+    distribution("Tokenrate",g.throughput.tokensPerSecond,"Token/s"),
+    rateLine("Modell bereits geladen",g.warmModel),
+    ...[["Modellresidenz (Byte)","residentModelBytes"],["VRAM-Residenz (Byte)","residentVramBytes"],["Kontextlänge","residentContextLength"]]
+      .map(([label,key])=>`${label}: beobachtetes Maximum ${reportNumber(g.residencySnapshots[key].maxObserved)} (n=${g.residencySnapshots[key].count})`),
+    rateLine("Erstschema gültig",g.firstSchemaPass),rateLine("Endschema gültig",g.finalSchemaPass),rateLine("Schema-Erholung",g.schemaRecovered),
+    ...(g.simulationProof?[`Vollständiger Simulationsnachweis (inkl. Rückrollung): ${g.simulationProof.passed} / ${g.simulationProof.count} Ergebnisse; keine Freigabe`]:[]),
+    errorLine("OCR CER",g.ocr.cer),errorLine("OCR WER",g.ocr.wer),rateLine("OCR exakt",g.ocr.exact),rateLine("OCR Falschbefüllung",g.ocr.falseFill),rateLine("OCR Auslassung",g.ocr.omitted),
+    ...(g.retrieval.length?g.retrieval.map(r=>`Retrieval K=${r.k}: Recall ${reportRate(r.recallAtK.mean)} (n=${r.recallAtK.count}); MRR ${reportNumber(r.reciprocalRank.mean)} (n=${r.reciprocalRank.count})`):
+      ["Retrieval: nicht bewertet"])
+  ]}));
+  return [header,...sections];
+}
+
+export async function exportPdf(rows,meta){
+  const [{default:PDFDocument},{summarizeResults}]=await Promise.all([import("pdfkit"),import("./evaluate.mjs")]);
+  const sections=benchmarkReportSections(summarizeResults(rows),meta);
+  const doc=new PDFDocument({size:"A4",margin:42,autoFirstPage:false,info:{Title:"ESAS KI-Modellbenchmark – Ergebnisbericht",Author:"ESAS"}});
+  return new Promise((resolve,reject)=>{
+    const chunks=[];
+    doc.on("data",chunk=>chunks.push(chunk));
+    doc.once("error",reject);
+    doc.once("end",()=>resolve(Buffer.concat(chunks)));
+    try{
+      for(const section of sections){
+        doc.addPage();
+        doc.font("Helvetica-Bold").fontSize(17).fillColor("#172739").text(section.title);
+        doc.moveDown(.6);
+        for(const line of section.lines)doc.font("Helvetica").fontSize(10).fillColor("#202020").text(line,{lineGap:2});
+      }
+      doc.end();
+    }catch(error){doc.destroy(error);}
+  });
+}

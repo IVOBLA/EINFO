@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 580 |
-| davon mit Hoverhelp | 580 (100 %) |
-| Hilfetexte (Controls) | 588 |
+| Bedienelemente im Adminpanel | 581 |
+| davon mit Hoverhelp | 581 (100 %) |
+| Hilfetexte (Controls) | 589 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 21 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 22 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -339,6 +339,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.cancel` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.csv` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.json` |
+| components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.pdf` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.enabled` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.role` |
 | components/AiActionsAdminPanel.jsx | button:button | `ai-actions.history` |

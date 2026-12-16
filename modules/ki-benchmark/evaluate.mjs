@@ -1,4 +1,4 @@
-import {ocrMetrics,retrievalMetrics,latencySummary} from "./metrics.mjs";
+import {ocrMetrics,retrievalMetrics,latencySummary,simulationProofPassed} from "./metrics.mjs";
 import {validateSimulationResponse} from "../../chatbot/server/simulation_contract.js";
 const normalize=text=>String(text).normalize("NFC").toLocaleLowerCase("de-AT");
 export function evaluateCase(fixture,response){
@@ -77,7 +77,11 @@ export function summarizeResults(results){
       reciprocalRank:mean(numeric(metrics.map(m=>m.reciprocalRank)).filter(n=>n<=1))}));
     const schemaKnown=rows.filter(r=>typeof r.evaluation?.firstSchemaValid==="boolean"&&typeof r.evaluation?.finalSchemaValid==="boolean");
     const failures=rows.filter(r=>r.evaluation?.completed!==true||r.evaluation?.finalSchemaValid===false||r.evaluation?.qualityPassed===false).length;
-    return {...group,count:rows.length,comparisonIdentityComplete:identityFields.every(field=>group[field]!==null),
+    return {...group,count:rows.length,
+      modelNames:[...new Set(rows.map(r=>r.modelName).filter(name=>typeof name==="string"&&name.trim()))].sort(),
+      simulationProof:group.task==="start"||group.task==="operations"?
+        {count:rows.length,passed:rows.filter(r=>simulationProofPassed(r.evaluation)).length}:null,
+      comparisonIdentityComplete:identityFields.every(field=>group[field]!==null),
       latency:latencySummary(measured("durationMs")),
       timings:summarizeFields(["loadMs","totalMs","wallMs","generationMs","ttftMs"]),
       throughput:summarizeFields(["promptTokens","outputTokens","tokensPerSecond"]),

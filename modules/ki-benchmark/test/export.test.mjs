@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {exportCsv,exportJson} from '../export.mjs';
+import {exportCsv,exportJson,exportPdf,benchmarkReportSections} from '../export.mjs';
 test('exports omit raw operational data and prevent formula injection',()=>{
  const rows=[{caseId:'=1+1',task:'chat',raw:'secret operational data',evaluation:{completed:true}}];
  assert.ok(exportCsv(rows).includes("'=1+1"));assert.ok(!exportCsv(rows).includes('secret'));
@@ -58,4 +58,29 @@ test("scalar export preserves reproducible error counts, timings, retrieval K an
     assert.equal(result[key],value);
     assert.equal(line[header.indexOf('"'+key+'"')],'"'+(value??'')+'"');
  }
+});
+
+
+test("PDF reports group aggregates, coverage and unknown measurements without raw material",async()=>{
+ const {summarizeResults}=await import("../evaluate.mjs");
+ const base={task:"operations",modelName:"test-model",modelDigest:"digest",serverId:"test-server",profileId:"baseline",
+  catalogVersion:"r1",promptVersion:"p1",ollamaVersion:"fixture",raw:"SENSITIVE RAW",prompt:"SENSITIVE PROMPT",reference:"SENSITIVE REF",
+  evaluation:{completed:true,firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,factsValid:true,contextValid:true,applicationVerified:true,rollbackVerified:true,invalidApplied:0}};
+ const rows=[{...base,durationMs:0},{...base,modelName:"second-name",durationMs:20,evaluation:{...base.evaluation,rollbackVerified:false}}];
+ const meta={runId:"test",catalogVersion:"r1",status:"completed",nextIndex:2,total:2};
+ const sections=benchmarkReportSections(summarizeResults(rows),meta);
+ const content=JSON.stringify(sections);
+ assert.match(content,/Gespeicherte Ergebnisse: 2; Vergleichsgruppen: 1/);
+ assert.match(content,/Modellname\(n\): second-name, test-model/);
+ assert.match(content,/Laufzeit: p50 0, p95 20 \(ms; n=2\)/);
+ assert.match(content,/TTFT: p50 nicht gemessen, p95 nicht gemessen \(ms; n=0\)/);
+ assert.match(content,/Vollständiger Simulationsnachweis \(inkl\. Rückrollung\): 1 \/ 2/);
+ assert.doesNotMatch(content,/SENSITIVE/);
+ const pdf=await exportPdf(rows,meta);
+ assert.ok(Buffer.isBuffer(pdf));assert.equal(pdf.subarray(0,5).toString(),"%PDF-");
+ assert.match(pdf.subarray(-30).toString(),/%%EOF/);
+ const empty=await exportPdf([],meta);
+ assert.equal(empty.subarray(0,5).toString(),"%PDF-");
+ const tooMany=Array.from({length:251},(_,i)=>({...base,modelDigest:String(i)}));
+ await assert.rejects(exportPdf(tooMany,meta),error=>error.status===413);
 });

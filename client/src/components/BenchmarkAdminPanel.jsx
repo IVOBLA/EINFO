@@ -109,7 +109,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       <h3 className="font-medium">Läufe und Ergebnisexport</h3>
       {!runs.length&&<p className="text-gray-500">Keine gespeicherten Läufe.</p>}
       {runs.map(run=><div key={run.id} className="flex flex-wrap gap-2 items-center rounded border p-2"><span className="flex-1">{run.id} – {run.status} ({run.nextIndex}/{run.total})</span>
-        {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a></>}
+        {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
       </div>)}
     </div>
   </AdminSection>;
