@@ -61,6 +61,17 @@ export function fillTemplate(template, replacements) {
   }, template);
 }
 
+// Shared prompt construction for normal runtime and the optional benchmark.
+export async function buildSummarizationPrompts(data,snapshot){
+  const systemPrompt=await loadPromptTemplate("summarization_system.txt",snapshot);
+  const userPrompt=fillTemplate(await loadPromptTemplate("summarization_user.txt",snapshot),{
+    boardData:data.boardData,protocolData:data.protocolData,tasksData:data.tasksData,
+    activeIncidents:String(data.activeIncidents),criticalIncidents:String(data.criticalIncidents),
+    totalPersonnel:String(data.totalPersonnel),protocolCount:String(data.protocolCount),openTasks:String(data.openTasks)
+  });
+  return {systemPrompt,userPrompt};
+}
+
 /**
  * System-Prompt:
  * - Rollenlogik (activeRoles)

@@ -6,7 +6,7 @@ import {buildModelRequestOptions,buildSimulationRequest} from "../../chatbot/ser
 import {buildChatMessages} from "../../chatbot/server/chat_history.js";
 
 const required=(value,label)=>{if(typeof value!=="string"||!value.trim())throw Error(label+" fehlt");return value;};
-export function createProductionPromptPreparer({promptBuilders,loadTemplates,loadTaskConfig,resolveContext,seed=12345,numBatch=512}){
+export function createProductionPromptPreparer({promptBuilders,loadTemplates,loadTaskConfig,resolveContext,buildSummaryData,loadSummaryOverrides,seed=12345,numBatch=512}){
   if(![loadTemplates,loadTaskConfig,resolveContext].every(fn=>typeof fn==="function")||
      !["buildStartPrompts","buildSystemPrompt","buildUserPrompt","buildSystemPromptChat","buildUserPromptChat"].every(key=>typeof promptBuilders?.[key]==="function")||
      !Number.isSafeInteger(seed)||seed<0||!Number.isSafeInteger(numBatch)||numBatch<1)
@@ -24,13 +24,25 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
   }
   return async function prepareCase({fixture,model,lease,signal}){
     signal?.throwIfAborted();await lease.assertExclusive();
-    if(!["start","operations","chat"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
+    if(!["start","operations","chat","summarization"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
     const context=await resolveContext({fixture,model,lease,signal});
     if(!context||typeof context!=="object")throw Error("Produktiver Fallkontext fehlt");
     const task=await loadTaskConfig(fixture.task);
     if(!task||!Number.isSafeInteger(task.numCtx)||task.numCtx<1||!Number.isSafeInteger(task.maxTokens)||task.maxTokens<1)
       throw Error("Produktive Task-Konfiguration fehlt");
-    const options=buildModelRequestOptions(task,{seed},numBatch);
+    let options=buildModelRequestOptions(task,{seed},numBatch);
+    if(fixture.task==="summarization"){
+      if(typeof buildSummaryData!=="function"||typeof loadSummaryOverrides!=="function"||typeof promptBuilders.buildSummarizationPrompts!=="function")
+        throw Error("Produktiver Zusammenfassungspfad nicht angebunden");
+      const overrides=await loadSummaryOverrides();
+      if(!overrides||typeof overrides!=="object")throw Error("Produktive Zusammenfassungsparameter fehlen");
+      if(overrides.temperature!=null&&(!Number.isFinite(overrides.temperature)||overrides.temperature<0)||
+         overrides.maxTokens!=null&&(!Number.isSafeInteger(overrides.maxTokens)||overrides.maxTokens<1))
+        throw Error("Ungültige produktive Zusammenfassungsparameter");
+      // The selected benchmark model is independent of the production
+      // override model; effective generation parameters are otherwise shared.
+      options=buildModelRequestOptions(task,{temperature:overrides.temperature,maxTokens:overrides.maxTokens,seed},numBatch);
+    }
     const phase=fixture.context?.phase??(fixture.task==="start"?"start":"operations");
     if(fixture.task==="start"&&phase!=="start"||fixture.task==="operations"&&!["operations","experimental"].includes(phase))
       throw Error("Unzulässige Simulationsphase");
@@ -48,6 +60,14 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       const system=await promptBuilders.buildSystemPrompt(snap);
       const user=await promptBuilders.buildUserPrompt({...context,snapshot:snap});
       ({messages,format}=buildSimulationRequest(required(system,"Systemprompt"),required(user,"Benutzerprompt"),phase));
+    }else if(fixture.task==="summarization"){
+      const input=context.summaryInput;
+      if(!input||!["board","protokoll","aufgaben"].every(key=>Array.isArray(input[key]))||
+        !Number.isSafeInteger(context.asOfMs)||context.asOfMs<0)
+        throw Error("Isolierter Zusammenfassungskontext mit Fallzeitpunkt fehlt");
+      const data=await buildSummaryData(input,context.asOfMs);
+      const prompts=await promptBuilders.buildSummarizationPrompts(data,snap);
+      messages=buildChatMessages(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),undefined,task.numCtx);
     }else{
       const question=required(context.question,"Chatfrage");
       if(!["knowledgeContext","disasterContext","learnedResponses"].every(key=>typeof context[key]==="string"))throw Error("Produktiver Chatkontext fehlt");
@@ -64,7 +84,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
 // Load actual production modules only when the optional benchmark is wired.
 // Importing a test helper does not initialize production database pools.
 export async function createConfiguredProductionPromptPreparer({resolveContext,seed}){
-  const [promptBuilders,config]=await Promise.all([import("../../chatbot/server/prompts.js"),import("../../chatbot/server/config.js")]);
+  const [promptBuilders,config,disaster]=await Promise.all([import("../../chatbot/server/prompts.js"),import("../../chatbot/server/config.js"),import("../../chatbot/server/disaster_context.js")]);
   return createProductionPromptPreparer({promptBuilders,loadTemplates:promptBuilders.loadPromptTemplates,
-    loadTaskConfig:config.getModelForTask,resolveContext,seed,numBatch:config.CONFIG.llmNumBatch||512});
+    loadTaskConfig:config.getModelForTask,resolveContext,buildSummaryData:disaster.buildSummarizationPromptData,loadSummaryOverrides:disaster.readSummarizationOverrides,seed,numBatch:config.CONFIG.llmNumBatch||512});
 }

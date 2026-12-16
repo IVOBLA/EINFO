@@ -65,3 +65,25 @@ test("distinct custom revisions match by case and repetition, not by group",()=>
   const unknown=candidate.map(row=>({...row,catalogVersion:undefined}));
   assert.equal(compareProfiles({expectedCases:keys,baseline:unknown,candidate:unknown}).comparable,false);
 });
+
+test("mixed OCR prompt revisions compare per case, including repeated checkpoints",()=>{
+  const matrix=[{caseId:"date",repetition:0,promptVersion:"date-v1"},
+    {caseId:"information",repetition:0,promptVersion:"info-v1"},{caseId:"date",repetition:1,promptVersion:"date-v1"}];
+  const baseline=matrix.map(item=>({...base,task:"scan",...item}));
+  const candidate=baseline.map(row=>({...row,profileId:"optimized",durationMs:10})).reverse();
+  const result=compareProfiles({expectedCases:matrix,baseline,candidate});
+  assert.equal(result.comparable,true);assert.equal(result.baseline.promptVersion,null);
+  assert.equal(result.eligibleForManualReview,true);assert.equal(result.latencyDeltaMs,-10);
+  const keys=matrix.map(({caseId,repetition})=>({caseId,repetition}));
+  const mismatch=candidate.map(row=>row.caseId==="information"?{...row,promptVersion:"info-v2"}:row);
+  for(const expectedCases of [matrix,keys]){
+    const rejected=compareProfiles({expectedCases,baseline,candidate:mismatch});
+    assert.equal(rejected.comparable,false);assert.equal(rejected.eligibleForManualReview,false);
+    assert.deepEqual(rejected.revisionMismatches,['["information",0]']);
+    assert.equal(rejected.latencyDeltaMs,null);
+  }
+  assert.equal(compareProfiles({expectedCases:matrix,baseline:mismatch,candidate:mismatch}).comparable,false);
+  const changedRepeat=candidate.map(row=>row.caseId==="date"&&row.repetition===1?{...row,promptVersion:"date-v2"}:row);
+  assert.equal(compareProfiles({expectedCases:keys,baseline:changedRepeat,candidate:changedRepeat}).comparable,false);
+  assert.equal(compareProfiles({expectedCases:keys,baseline,candidate:candidate.map(row=>({...row,promptVersion:null}))}).comparable,false);
+});

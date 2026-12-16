@@ -49,6 +49,43 @@ test("chat reuses real history message composition and refuses unavailable produ
   assert.deepEqual(result.messages.map(m=>m.role),["system","user","assistant","user"]);
   assert.equal(result.messages[1].content,"Vorher");
   assert.equal(f.events[1].args[0],"Lage?");
-  for(const task of ["rag","summarization","analysis","situation-question"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
+  for(const task of ["rag","analysis","situation-question"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
+  await assert.rejects(f.prepare({fixture:{task:"summarization"},model,lease}),/Zusammenfassungspfad/);
   const missing=setup({context:{}});await assert.rejects(missing.prepare({fixture:{task:"operations"},model,lease}),/Operationskontext/);
+});
+
+test("summarization reuses current production formatting, templates and overrides on isolated snapshot",async()=>{
+  const [{buildSummarizationPromptData},promptBuilders,{readFile}]=await Promise.all([
+    import("../../../chatbot/server/disaster_context.js"),import("../../../chatbot/server/prompts.js"),import("node:fs/promises")]);
+  const templates=JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+  const asOfMs=Date.UTC(2026,11,11,10,0);
+  const summaryInput={
+    board:[{column:"in-bearbeitung",type:"Hochwasser",location:"Testort",content:"2 Personen eingeschlossen",timestamp:asOfMs-30*60000,personnel:7},
+      {column:"erledigt",type:"Abgeschlossen",location:"Anderer Testort",content:"Bereits erledigt"}],
+    protokoll:[{infoTyp:"Lagemeldung",datum:"11.12.2026",zeit:"09:30",information:"13 Personen evakuiert",massnahmen:[{massnahme:"Unterkunft geklärt"}]}],
+    aufgaben:[{status:"offen",_role:"S1",title:"Ablöse koordinieren"},{status:"erledigt",_role:"S3",title:"Nicht erneut vorschlagen"}]
+  };
+  const ctx={summaryInput,asOfMs};
+  const task={numCtx:4096,maxTokens:100,temperature:.1};
+  const overrides={temperature:0,maxTokens:300,model:"productive-model"};
+  const prepare=createProductionPromptPreparer({promptBuilders,loadTemplates:async()=>templates,loadTaskConfig:async()=>task,
+    resolveContext:async()=>ctx,buildSummaryData:buildSummarizationPromptData,loadSummaryOverrides:async()=>overrides,seed:77,numBatch:256});
+  const args={fixture:{task:"summarization"},model,lease};
+  const first=await prepare(args);
+  const data=buildSummarizationPromptData(summaryInput,asOfMs);
+  const expected=await promptBuilders.buildSummarizationPrompts(data,{templates,experimental:false});
+  assert.deepEqual(first.messages,[{role:"system",content:expected.systemPrompt},{role:"user",content:expected.userPrompt}]);
+  assert.match(first.messages[1].content,/30 Min/);
+  assert.match(first.messages[1].content,/13 Personen evakuiert/);
+  assert.match(first.messages[1].content,/Ablöse koordinieren/);
+  assert.doesNotMatch(first.messages[1].content,/Nicht erneut vorschlagen|Anderer Testort/);
+  assert.equal(first.options.temperature,0);assert.equal(first.options.num_predict,300);assert.equal(first.options.seed,77);
+  assert.equal(first.format,undefined);assert.equal(task.maxTokens,100);assert.equal(model.name,"test");
+  assert.deepEqual(await prepare(args),first);
+  ctx.asOfMs=undefined;
+  await assert.rejects(prepare(args),/Fallzeitpunkt/);
+  ctx.asOfMs=asOfMs;ctx.summaryInput={board:[]};
+  await assert.rejects(prepare(args),/Zusammenfassungskontext/);
+  ctx.summaryInput=summaryInput;overrides.maxTokens=0;
+  await assert.rejects(prepare(args),/Zusammenfassungsparameter/);
 });

@@ -194,3 +194,6 @@ Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemavers
 - Testplan speichert freigegebene Scan-Referenzen ohne Bildkopien pro Modell/Wiederholung; Auflösung der exakten Config-Revision mit erneuter Hashprüfung. Lineare Schnelltest-Auswahl, eindeutige Modellidentitäten und 10.000-Schritte-Limit.
 
 - 16.12.2026: Benchmark-Auswertung und Export erweitern die Reproduzierbarkeit: Stichprobenumfang, getrennte gemessene Zeit-/Token-Quantile, beobachtete Residenzwerte (keine Hardware-Spitzen), gewichtete OCR-Zählungen und RAG-Metriken pro K. Unbekannte Werte bleiben unbekannt. Gemeinsames Simulations-K.-o.-Kriterium mit Rückrollnachweis; keine automatische Parameterübernahme.
+
+- 16.12.2026: Gemeinsame, zeitparametrisierte Zusammenfassungs-Aufbereitung und Promptbuilder in Produktion und Benchmark. Benchmark verlangt expliziten isolierten Snapshot plus Fallzeitpunkt, verwendet wirksame Sampling-/Tokenparameter der Zusammenfassungs-Konfiguration und ändert kein produktives Modell. Die produktive Zusammenfassung verwendet weiterhin ihre normalen Datenleser, Nachbearbeitung und Fallbacks.
+- Codex-Finding (16.12.2026): Profilvergleich akzeptiert konsistente feldspezifische OCR-Promptrevisionen und prüft Revisionen fallweise gegenüber Testmatrix und Baseline.
