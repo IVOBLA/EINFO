@@ -111,6 +111,26 @@ export async function buildSituationQuestionPrompt({role,disasterSummary,ragCont
   })+"\n\nBei Fragen nach Maßnahmen gilt: "+ACTION_EVIDENCE_RULE;
 }
 
+// Keep the evidence augmentation identical before any memory lookup or
+// prompt construction, including the separated role-owned context call.
+export function buildAnalysisEvidenceSummary({disasterSummary,weatherBrief,pegelBrief}){
+  let summary=disasterSummary||"";
+  if(weatherBrief)summary+="\n\n"+weatherBrief;
+  if(pegelBrief)summary+="\n\n"+pegelBrief;
+  return summary+"\n\n"+ACTION_EVIDENCE_RULE;
+}
+
+export async function buildSituationAnalysisPrompts({roles,disasterSummary,excludeContext,ragContext,isolated=false},snapshot){
+  const rolesDescription=roles.map(role=>`- ${role}: ${ROLE_DESCRIPTIONS[role]}`).join("\n");
+  const priority=isolated?"VERBINDLICHE VORRANGREGEL: ":"VERBINDLICHE VORRANGREGEL (überschreibt Mindestanzahlen und Beispielvorgaben): ";
+  const systemPrompt=fillTemplate(await loadPromptTemplate("situation_analysis_system.txt",snapshot),{rolesDescription})
+    +"\n\n"+priority+ACTION_EVIDENCE_RULE;
+  const userPrompt=fillTemplate(await loadPromptTemplate("situation_analysis_user.txt",snapshot),{
+    disasterSummary,excludeContext:isolated?excludeContext:(excludeContext||""),ragContext:ragContext||""
+  });
+  return {systemPrompt,userPrompt};
+}
+
 // Shared prompt construction for normal runtime and the optional benchmark.
 export async function buildSummarizationPrompts(data,snapshot){
   const systemPrompt=await loadPromptTemplate("summarization_system.txt",snapshot);

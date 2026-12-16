@@ -24,7 +24,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
   }
   return async function prepareCase({fixture,model,lease,signal}){
     signal?.throwIfAborted();await lease.assertExclusive();
-    if(!["start","operations","chat","summarization","situation-question"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
+    if(!["start","operations","chat","summarization","situation-question","analysis"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
     const context=await resolveContext({fixture,model,lease,signal});
     if(!context||typeof context!=="object")throw Error("Produktiver Fallkontext fehlt");
     const task=await loadTaskConfig(fixture.task);
@@ -68,6 +68,25 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       const data=await buildSummaryData(input,context.asOfMs);
       const prompts=await promptBuilders.buildSummarizationPrompts(data,snap);
       messages=buildChatMessages(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),undefined,task.numCtx);
+    }else if(fixture.task==="analysis"){
+      if(typeof promptBuilders.buildSituationAnalysisPrompts!=="function"||typeof promptBuilders.buildAnalysisEvidenceSummary!=="function")
+        throw Error("Produktiver Analyse-Promptpfad nicht angebunden");
+      const roles=Object.keys(promptBuilders.ROLE_DESCRIPTIONS??{});
+      const isolated=context.analysisScope==="isolated";
+      // Match the real multi-role/single-role branches, not an arbitrary
+      // ad-hoc role subset. The provider owns visibility and must supply
+      // the complete, scoped context without live lookup or side effects.
+      if(!Array.isArray(context.roles)||!roles.length||
+        (isolated?context.roles.length!==1||!roles.includes(context.roles[0]):
+          context.analysisScope!=="shared"||context.roles.length!==roles.length||roles.some((role,index)=>context.roles[index]!==role))||
+        !["disasterSummary","weatherBrief","pegelBrief","excludeContext","ragContext"].every(key=>typeof context[key]==="string"))
+        throw Error("Autorisierter Analysekontext fehlt");
+      const disasterSummary=promptBuilders.buildAnalysisEvidenceSummary(context);
+      const prompts=await promptBuilders.buildSituationAnalysisPrompts({
+        roles:context.roles,disasterSummary,excludeContext:context.excludeContext,ragContext:context.ragContext,isolated
+      },snap);
+      messages=buildChatMessages(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),undefined,task.numCtx);
+      format="json"; // callLLMForChat's production analysis path
     }else if(fixture.task==="situation-question"){
       if(typeof promptBuilders.buildSituationQuestionPrompt!=="function")
         throw Error("Produktiver Situationsfrage-Promptpfad nicht angebunden");

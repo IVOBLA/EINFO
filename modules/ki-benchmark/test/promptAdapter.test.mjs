@@ -49,7 +49,7 @@ test("chat reuses real history message composition and refuses unavailable produ
   assert.deepEqual(result.messages.map(m=>m.role),["system","user","assistant","user"]);
   assert.equal(result.messages[1].content,"Vorher");
   assert.equal(f.events[1].args[0],"Lage?");
-  for(const task of ["rag","analysis"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
+  for(const task of ["rag"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
   await assert.rejects(f.prepare({fixture:{task:"summarization"},model,lease}),/Zusammenfassungspfad/);
   const missing=setup({context:{}});await assert.rejects(missing.prepare({fixture:{task:"operations"},model,lease}),/Operationskontext/);
 });
@@ -125,4 +125,40 @@ test("generative situation questions share the real role descriptions, evidence 
   await assert.rejects(prepare(args),/Situationsfragekontext/);
   ctx.ragContext="";task.rag.totalMaxChars=-1;
   await assert.rejects(prepare(args),/RAG-Kontextlimit/);
+});
+
+test("analysis uses the production shared and isolated role prompt, evidence summary and JSON format",async()=>{
+  const [promptBuilders,{readFile}]=await Promise.all([
+    import("../../../chatbot/server/prompts.js"),import("node:fs/promises")]);
+  const templates=JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+  const roles=Object.keys(promptBuilders.ROLE_DESCRIPTIONS);
+  const ctx={analysisScope:"shared",roles:[...roles],disasterSummary:"Testlage: Hochwasser",weatherBrief:"Wetterwarnung im Bereich",
+    pegelBrief:"Pegel steigt im Bereich",excludeContext:"Ablöse bereits koordiniert",ragContext:"Gemeinsame Quelle"};
+  const task={numCtx:4096,maxTokens:100,temperature:.1};
+  const prepare=createProductionPromptPreparer({promptBuilders,loadTemplates:async()=>templates,
+    loadTaskConfig:async()=>task,resolveContext:async()=>ctx,seed:77,numBatch:256});
+  const args={fixture:{task:"analysis"},model,lease};
+  const evidence=promptBuilders.ACTION_EVIDENCE_RULE;
+  const summary=ctx.disasterSummary+"\n\n"+ctx.weatherBrief+"\n\n"+ctx.pegelBrief+"\n\n"+evidence;
+  const expected=(isolated)=>[
+    {role:"system",content:promptBuilders.fillTemplate(
+      promptBuilders.resolvePromptTemplate(templates,"situation_analysis_system.txt",false),
+      {rolesDescription:ctx.roles.map(role=>`- ${role}: ${promptBuilders.ROLE_DESCRIPTIONS[role]}`).join("\n")})
+      +"\n\n"+(isolated?"VERBINDLICHE VORRANGREGEL: ":"VERBINDLICHE VORRANGREGEL (überschreibt Mindestanzahlen und Beispielvorgaben): ")+evidence},
+    {role:"user",content:promptBuilders.fillTemplate(
+      promptBuilders.resolvePromptTemplate(templates,"situation_analysis_user.txt",false),
+      {disasterSummary:summary,excludeContext:ctx.excludeContext,ragContext:ctx.ragContext})}
+  ];
+  const first=await prepare(args);
+  assert.deepEqual(first.messages,expected(false));assert.equal(first.format,"json");assert.equal(first.options.seed,77);
+  assert.match(first.messages[1].content,/Pegel steigt im Bereich/);
+  assert.match(first.messages[1].content,/Ablöse bereits koordiniert/);
+  ctx.roles=["S2"];
+  await assert.rejects(prepare(args),/Analysekontext/);
+  ctx.analysisScope="isolated";ctx.ragContext="Rollenwissen S2";
+  const isolated=await prepare(args);assert.deepEqual(isolated.messages,expected(true));assert.equal(isolated.format,"json");
+  assert.doesNotMatch(first.messages[1].content,/Rollenwissen S2/);
+  ctx.roles=["S2","S3"];await assert.rejects(prepare(args),/Analysekontext/);
+  ctx.roles=["S9"];await assert.rejects(prepare(args),/Analysekontext/);
+  ctx.roles=["S2"];ctx.pegelBrief=undefined;await assert.rejects(prepare(args),/Analysekontext/);
 });

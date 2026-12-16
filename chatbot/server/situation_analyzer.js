@@ -18,7 +18,7 @@ import { logDebug, logError, logInfo } from "./logger.js";
 import { getFilteredDisasterContextSummary, getCachedLLMSummary } from "./disaster_context.js";
 import { callLLMForChat } from "./llm_client.js";
 
-import { loadPromptTemplate, fillTemplate, ROLE_DESCRIPTIONS, ACTION_EVIDENCE_RULE, buildSituationQuestionPrompt } from "./prompts.js";
+import { ROLE_DESCRIPTIONS, buildSituationQuestionPrompt, buildAnalysisEvidenceSummary, buildSituationAnalysisPrompts } from "./prompts.js";
 import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
 import { filterSuggestionsForRole, initSuggestionFilter, getExcludeContextForPrompt, feedbackLearningContext } from "./suggestion_filter.js";
@@ -399,33 +399,22 @@ ${ragResult.context}`;
 
     const feedbackScope=await initSuggestionFilter();
 
-    // Rollen-Beschreibungen für Prompt
-    const rolesDescription = roles.map(r => `- ${r}: ${ROLE_DESCRIPTIONS[r]}`).join("\n");
-
     // Exclude-Kontext: Existierende Tasks + abgelehnte Vorschläge (kompakt)
     // Damit das LLM weiß, was es NICHT vorschlagen soll
     const excludeContext = await getExcludeContextForPrompt(roles);
 
     // Wetter (GeoSphere): Warnungen + überschrittene Schwellwerte an die Lagezusammenfassung anhängen
     const weatherBrief = await getWeatherBrief({ purpose: "situation", readSummary:async()=>regional?.weather }).catch(() => "");
-    if (weatherBrief) disasterSummary = `${disasterSummary || ""}\n\n${weatherBrief}`;
     // Pegel: erhöhte Wasserführung / starker Anstieg an die Lagezusammenfassung anhängen
     const pegelBrief = await getPegelBrief({ purpose: "situation", readSummary:async()=>regional?.pegel }).catch(() => "");
-    if (pegelBrief) disasterSummary = `${disasterSummary || ""}\n\n${pegelBrief}`;
-    disasterSummary = `${disasterSummary || ""}\n\n${ACTION_EVIDENCE_RULE}`;
+    disasterSummary = buildAnalysisEvidenceSummary({disasterSummary,weatherBrief,pegelBrief});
 
     const curated=await formatCuratedMemory(await readSharedCuratedMemory(disasterSummary),disasterSummary);
     if(curated)ragContext=curated+"\n\n"+ragContext;
 
     // LLM-Prompts aus Templates generieren
-    const systemPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"), {
-      rolesDescription
-    }) + "\n\nVERBINDLICHE VORRANGREGEL (überschreibt Mindestanzahlen und Beispielvorgaben): " + ACTION_EVIDENCE_RULE;
-
-    const userPrompt = fillTemplate(await loadPromptTemplate("situation_analysis_user.txt"), {
-      disasterSummary,
-      excludeContext: excludeContext || "", // Leer wenn keine Ausschlüsse
-      ragContext: ragContext || "" // RAG Knowledge-Base Kontext (wenn aktiviert)
+    const {systemPrompt,userPrompt}=await buildSituationAnalysisPrompts({
+      roles,disasterSummary,excludeContext,ragContext
     });
 
     let llmResponse;
@@ -595,9 +584,9 @@ ${ragResult.context}`;
       const roleExperience=feedbackLearningContext(role);
       if(!isolated&&!roleExperience)continue;
       try{
-        const isolatedSystem=fillTemplate(await loadPromptTemplate("situation_analysis_system.txt"),{rolesDescription:`- ${role}: ${ROLE_DESCRIPTIONS[role]}`})+"\n\nVERBINDLICHE VORRANGREGEL: "+ACTION_EVIDENCE_RULE;
-        const isolatedUser=fillTemplate(await loadPromptTemplate("situation_analysis_user.txt"),{disasterSummary,
-          excludeContext:await getExcludeContextForPrompt([role]),ragContext:[isolated,roleExperience,ragContext].filter(Boolean).join("\n\n")});
+        const {systemPrompt:isolatedSystem,userPrompt:isolatedUser}=await buildSituationAnalysisPrompts({
+          roles:[role],disasterSummary,isolated:true,excludeContext:await getExcludeContextForPrompt([role]),
+          ragContext:[isolated,roleExperience,ragContext].filter(Boolean).join("\n\n")});
         const raw=await callLLMForChat(isolatedSystem,isolatedUser,{taskType:"analysis"});
         const match=String(raw).match(/\{[\s\S]*\}/);
         if(!match)continue;
