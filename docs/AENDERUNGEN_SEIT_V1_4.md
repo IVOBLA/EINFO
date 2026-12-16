@@ -197,3 +197,4 @@ Getrennte Modul-Tabellen in Core/Config ohne Änderung der regulären Schemavers
 
 - 16.12.2026: Gemeinsame, zeitparametrisierte Zusammenfassungs-Aufbereitung und Promptbuilder in Produktion und Benchmark. Benchmark verlangt expliziten isolierten Snapshot plus Fallzeitpunkt, verwendet wirksame Sampling-/Tokenparameter der Zusammenfassungs-Konfiguration und ändert kein produktives Modell. Die produktive Zusammenfassung verwendet weiterhin ihre normalen Datenleser, Nachbearbeitung und Fallbacks.
 - Codex-Finding (16.12.2026): Profilvergleich akzeptiert konsistente feldspezifische OCR-Promptrevisionen und prüft Revisionen fallweise gegenüber Testmatrix und Baseline.
+- Wartungssperre: lokale Lease-Instanzen sind auch bei derselben Lauf-ID voneinander isoliert; parallele Freigaben und noch laufende Markerprüfungen blockieren eine weitere Freigabe. Regressionen für Resume, überlappende Freigabe und verspätete Bestätigung nach Recovery.

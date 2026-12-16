@@ -87,3 +87,79 @@ test('startup checks fail closed on persisted maintenance or uncertain database 
   }
   await assert.rejects(assertNoPersistedMaintenance({read:async()=>{throw Error('offline')}}),/offline/);
 });
+
+test('stale lease cannot assert, release or poison a resumed run with the same ID',async()=>{
+  const f=fixture(),request={id:'same',purpose:'test',actor:'admin'};
+  const old=await f.service.acquire(request);
+  await old.release();
+  const current=await f.service.acquire(request);
+  await assert.rejects(old.assertExclusive(),/verloren/);
+  assert.throws(()=>old.requireRecovery(),/stimmt nicht überein/);
+  await assert.rejects(old.release(),/Wiederherstellung/);
+  assert.equal(f.service.status().recoveryRequired,false);
+  assert.equal((await f.repository.read()).id,'same');
+  assert.equal(f.closed(),true);
+  await current.assertExclusive();
+  await current.release();
+  assert.equal(f.closed(),false);
+});
+
+test('overlapping release requests cannot remove or poison a later lease',async()=>{
+  const f=fixture(),request={id:'same',purpose:'test',actor:'admin'};
+  const lease=await f.service.acquire(request);
+  const release=f.repository.release;
+  let begin,finish,count=0;
+  const started=new Promise(resolve=>{begin=resolve});
+  const pending=new Promise(resolve=>{finish=resolve});
+  f.repository.release=async id=>{count++;begin();await pending;await release(id);};
+  const first=lease.release();
+  await started;
+  await assert.rejects(lease.release(),/bereits geprüft oder freigegeben/);
+  await assert.rejects(lease.assertExclusive(),/verloren/);
+  assert.throws(()=>lease.requireRecovery(),/stimmt nicht überein/);
+  assert.equal(count,1);
+  assert.equal(f.service.status().recoveryRequired,false);
+  assert.equal(f.closed(),true);
+  finish();await first;
+  f.repository.release=release;
+  const next=await f.service.acquire(request);
+  await next.assertExclusive();await next.release();
+});
+
+test('a pending assertion blocks release until the durable marker read is finished',async()=>{
+  const f=fixture(),lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  const read=f.repository.read;
+  let begin,finish;
+  const started=new Promise(resolve=>{begin=resolve});
+  const pending=new Promise(resolve=>{finish=resolve});
+  f.repository.read=async()=>{begin();await pending;return read();};
+  const check=lease.assertExclusive();
+  await started;
+  await assert.rejects(lease.release(),/bereits geprüft oder freigegeben/);
+  assert.equal(f.closed(),true);
+  finish();await check;
+  f.repository.read=read;
+  await lease.release();
+  assert.equal(f.closed(),false);
+});
+
+test('late assertion after recovery cannot mark a resumed lease as recovery-required',async()=>{
+  const f=fixture(),request={id:'same',purpose:'test',actor:'admin'};
+  const old=await f.service.acquire(request);
+  const read=f.repository.read;
+  let begin,finish;
+  const started=new Promise(resolve=>{begin=resolve});
+  const pending=new Promise(resolve=>{finish=resolve});
+  f.repository.read=async()=>{begin();await pending;return read();};
+  const check=old.assertExclusive();
+  await started;
+  old.requireRecovery();
+  f.repository.read=read;
+  await f.service.recover({actor:'admin'});
+  const next=await f.service.acquire(request);
+  finish();
+  await assert.rejects(check,/verloren/);
+  assert.equal(f.service.status().recoveryRequired,false);
+  assert.equal(f.closed(),true);
+  await next.assertExclusive();await next.release();
+});
