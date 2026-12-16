@@ -110,6 +110,7 @@ function AufgSortableCard({
     <div
       ref={setNodeRef}
       style={style}
+      data-task-id={it.id}
       className={[
         "sortable-card relative rounded-xl border cursor-pointer px-3.5 py-2",
         accentClass,

@@ -200,7 +200,7 @@ test("Katastrophenkategorie und rollenbezogene Checklisten: Pflege, Gong, Ausgab
     await expect(expand).toHaveAttribute("aria-expanded","false");
     await expect(taskCard.locator("h3")).toHaveText(series);
     await expect(taskCard.getByText("Kontrolle",{exact:true})).toBeHidden();
-    await expect(taskCard.getByText("Fiktive Lage; Pegel prüfen",{exact:true})).toBeHidden();
+    await expect(taskCard.getByText("Fiktive Lage; Pegel prüfen")).toBeHidden();
     await expect(taskCard.locator(".card-due")).toBeHidden();
     await expect(taskCard.getByTitle("Status weiter",{exact:true})).toBeVisible();
     await expect(taskCard.getByRole("button",{name:"Meldung aus Aufgabe erstellen"})).toBeVisible();
@@ -208,7 +208,7 @@ test("Katastrophenkategorie und rollenbezogene Checklisten: Pflege, Gong, Ausgab
     await taskCard.locator("h3").hover();
     await expect(expand).toHaveAttribute("aria-expanded","true");
     await expect(taskCard.getByText("Kontrolle",{exact:true})).toBeVisible();
-    await expect(taskCard.getByText("Fiktive Lage; Pegel prüfen",{exact:true})).toBeVisible();
+    await expect(taskCard.getByText("Fiktive Lage; Pegel prüfen")).toBeVisible();
     await expect(taskCard.locator(".card-due")).toBeVisible();
     const duringHover=await taskCard.getByTitle("Status weiter",{exact:true}).boundingBox();
     expect(Math.abs(beforeHover.y-duringHover.y)).toBeLessThan(2);

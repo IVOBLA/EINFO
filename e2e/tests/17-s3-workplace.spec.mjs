@@ -18,12 +18,19 @@ async function login(browser,key,viewport={width:1920,height:1080}){
 async function drag(page,source,target){
   await source.scrollIntoViewIfNeeded();
   await target.scrollIntoViewIfNeeded();
+  // Kompakte Aufgabenkachel: erst darüberfahren (Vorschau klappt auf), dann Position erneut lesen.
+  await source.hover();
+  await source.click({trial:true});
   const a=await source.boundingBox(),b=await target.boundingBox();
   expect(a).toBeTruthy();expect(b).toBeTruthy();
   await page.mouse.move(a.x+a.width/2,a.y+a.height/2);
   await page.mouse.down();
   await page.mouse.move(a.x+a.width/2+12,a.y+a.height/2,{steps:4});
   await page.mouse.move(b.x+b.width/2,b.y+b.height/2,{steps:20});
+  for(let i=0;i<2;i++){
+    const current=await target.boundingBox();expect(current).toBeTruthy();
+    await page.mouse.move(current.x+current.width/2,current.y+current.height/2,{steps:4});
+  }
   await page.mouse.up();
 }
 async function configureBoardRight(admin,level){
@@ -94,7 +101,7 @@ test("S3: Arbeitsplatz aktivieren, öffnen, Gesamtansicht und direkter Zugriff @
     await taskForm.locator("label",{hasText:"Titel"}).locator("input").fill(task);
     await taskForm.getByRole("button",{name:"Anlegen",exact:true}).click();
     const taskCard=tasks.locator(".sortable-card").filter({hasText:task});
-    await drag(s3.page,taskCard,tasks.locator('section[id="In Bearbeitung"]'));
+    await drag(s3.page,taskCard.locator("h3"),tasks.locator('section[id="In Bearbeitung"]'));
     await expect.poll(async()=> (await listAufgaben(s3.api,"S3")).find(t=>t.title===task)?.status).toBe("In Bearbeitung");
     await s3.page.getByRole("button",{name:"ETB öffnen",exact:true}).click();
     await expect(s3.page.getByRole("dialog",{name:"Einsatztagebuch – Einträge"})).toBeVisible();

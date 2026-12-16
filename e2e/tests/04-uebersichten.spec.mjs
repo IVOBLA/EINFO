@@ -235,7 +235,12 @@ test("Fremdes Aufgabenboard: Schreibaktionen nicht eingeblendet @prio1", async (
     const r=await s1.api.post("/api/aufgaben",await operationalOptions(s1.api,{title,type:"Auftrag",desc:"Lesetest",responsible:"S1",role:"S1"}));
     expect(r.ok(),await r.text()).toBe(true);
     await lt.page.goto("/aufgaben");
-    await lt.page.getByRole("combobox",{name:"Rolle auswaehlen"}).selectOption("S1");
+    const roleSelect=lt.page.getByRole("combobox",{name:"Rolle auswaehlen"});
+    // Die Seite setzt die Rolle nach dem ersten Laden teils zurück: Auswahl wiederholen, bis sie hält.
+    await expect(async()=>{
+      await roleSelect.selectOption("S1");
+      await expect(roleSelect).toHaveValue("S1",{timeout:1500});
+    }).toPass({timeout:20000});
     const card=lt.page.locator(".sortable-card",{hasText:title});
     await expect(card).toBeVisible();
     await expect(lt.page.getByRole("button",{name:"+ Neu",exact:true})).toHaveCount(0);

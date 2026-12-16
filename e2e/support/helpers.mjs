@@ -277,7 +277,10 @@ export const aufgabenKarte = (page, text) => page.locator(".sortable-card", { ha
 /** Neue Aufgabe im Aufgabenboard anlegen („+"-Knopf, Dialog, Anlegen). */
 export async function neueAufgabeUI(page, { title, type = "", desc = "" }) {
   await page.goto("/aufgaben");
-  await page.getByTitle("Aufgabe anlegen").click();
+  // Der Knopf bleibt nach dem Laden deaktiviert, bis Rolle und Konfiguration eingetroffen sind (unter Last mehrere Sekunden).
+  const anlegen = page.getByTitle("Aufgabe anlegen");
+  await expect(anlegen).toBeEnabled({ timeout: 45_000 });
+  await anlegen.click();
   const form = page.locator("form").filter({ has: page.getByRole("button", { name: "Anlegen", exact: true }) });
   // Der Dialog setzt sich zurück, wenn die Konfiguration (/api/aufgaben/config) erst nach dem Tippen eintrifft (behoben im Client,
   // aber ältere Stände auf dem Zielsystem tun es noch) → Eingaben prüfen und notfalls erneut eintragen, sonst blockiert „Pflichtfeld" das Anlegen
@@ -307,15 +310,61 @@ export async function neueAufgabeUI(page, { title, type = "", desc = "" }) {
   }
 }
 
+/**
+ * Aufgabenkacheln sind standardmäßig kompakt: dann ist nur der Titel im DOM, die Beschreibung
+ * (z. B. die Lauf-Markierung „[RUN#n]" bei automatisch erzeugten Aufgaben) erst nach dem Ausklappen.
+ * Klappt alle eingeklappten Kacheln einzeln auf, damit Text in der Beschreibung auffindbar ist.
+ */
+export async function klappeAufgabenAuf(page) {
+  const knopf = page.getByTitle("Aufgabenkachel ausklappen", { exact: true });
+  for (let guard = 0; guard < 300 && (await knopf.count()) > 0; guard += 1) {
+    await knopf.first().click({ timeout: 10_000 }).catch(() => {});
+  }
+}
+
 /** Status einer Aufgabe mit „Status weiter" bis zum Zielstatus schalten (Neu → In Bearbeitung → Erledigt). */
-export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = () => sleep(150) } = {}) {
+export async function aufgabeWeiterschaltenUI(page, text, bisStatus, { pause = () => sleep(150), taskId = null } = {}) {
   const reihe = ["Neu", "In Bearbeitung", "Erledigt"];
-  for (let guard = 0; guard < 3; guard += 1) {
-    const aktuell = await page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id").catch(() => null);
+  // Mit taskId wird die Karte über das Attribut data-task-id gefunden (unabhängig vom Text, auch bei kompakter Kachel).
+  const kartenBasis = taskId ? page.locator(`.sortable-card[data-task-id="${taskId}"]`) : page.locator(".sortable-card", { hasText: text });
+  const karte = () => kartenBasis.first();
+  const bezeichnung = taskId ? `Aufgabe ${taskId}` : `Aufgabenkarte „${text}"`;
+  const spalte = () => page.locator("section.droppable-column", { has: kartenBasis }).first().getAttribute("id", { timeout: 2_000 }).catch(() => null);
+  const boardZustand = () => page.locator("section.droppable-column").evaluateAll((els) => els.map((el) => `${el.id}: ${[...el.querySelectorAll(".sortable-card h3")].map((h) => h.textContent.trim().slice(0, 40)).join(" | ")}`)).catch(() => []);
+  // Die Karte muss vorhanden sein (Board lädt asynchron). Steht der Text nur in der eingeklappten
+  // Beschreibung, werden alle Kacheln aufgeklappt. Fehlt sie danach, ist das ein Fehler und kein stilles Überspringen.
+  const gefunden = await expect(karte()).toBeVisible({ timeout: 10_000 }).then(() => true, () => false);
+  if (!gefunden) {
+    await klappeAufgabenAuf(page);
+    await expect(karte(), `${bezeichnung} nicht im Board; Board: ${(await boardZustand()).join(" || ")}`).toBeVisible({ timeout: 20_000 });
+  }
+  const antworten = [];
+  // Wird ein Klick vom Server abgelehnt (z. B. parallele Änderung, veraltete Revision), setzt die Oberfläche zurück.
+  // Dann klickt – wie eine Person – der Test erneut; erst nach mehreren Fehlversuchen schlägt er mit Diagnose fehl.
+  for (let versuch = 1; versuch <= 8; versuch += 1) {
+    const aktuell = await spalte();
     if (!aktuell || reihe.indexOf(aktuell) >= reihe.indexOf(bisStatus)) return aktuell;
     await pause();
-    await aufgabenKarte(page, text).getByTitle("Status weiter").click({ timeout: 45_000 });
-    await expect.poll(() => page.locator("section.droppable-column", { has: page.locator(".sortable-card", { hasText: text }) }).first().getAttribute("id"), { timeout: 45_000 }).not.toBe(aktuell);
+    // Die Oberfläche zeigt die neue Spalte sofort (optimistisch). Ein sofortiger weiterer Klick liefe mit veralteter
+    // Revision gegen den Server. Daher auf Status-POST und das anschließende Neuladen warten.
+    let postGesehen = false;
+    const neuGeladen = new Promise((resolve) => {
+      const h = (r) => {
+        const m = r.request().method(), u = r.url();
+        if (m === "POST" && /\/api\/aufgaben\/[^/?]+\/status/.test(u)) { postGesehen = true; antworten.push(r.status()); }
+        else if (postGesehen && m === "GET" && /\/api\/aufgaben(\?|$)/.test(u)) { page.off("response", h); resolve(true); }
+      };
+      page.on("response", h);
+      setTimeout(() => { page.off("response", h); resolve(false); }, 20_000);
+    });
+    await karte().getByTitle("Status weiter").click({ timeout: 45_000 });
+    await neuGeladen;
+    const gewechselt = await expect.poll(spalte, { timeout: 8_000 }).not.toBe(aktuell).then(() => true, () => false);
+    if (!gewechselt && versuch === 8) {
+      // Aussagekräftige Diagnose: Spalten und Kartentitel zum Zeitpunkt des Fehlers sowie die Server-Antworten
+      const spalten = await boardZustand();
+      throw new Error(`${bezeichnung} blieb in „${aktuell}" nach ${versuch} Klicks auf „Status weiter" (HTTP ${antworten.join(", ") || "keine Antwort"}); Board: ${spalten.join(" || ")}`);
+    }
   }
   return bisStatus;
 }
@@ -336,8 +385,15 @@ export async function erledigeProtokollUI(page, nr, { versuche = 10 } = {}) {
     const frei = await expect(knopf).toBeEnabled({ timeout: 8_000 }).then(() => true, () => false);
     if (frei) {
       await knopf.click({ timeout: 15_000 }).catch(() => {});
+      // Der Bestätigungsdialog (Meldung vom Leiter des Stabes manuell abgezeichnet) erscheint erst nach Speichern und
+      // Finalisieren. isVisible() wartet nicht. Daher bis zu 10 s abwechselnd prüfen, ob der Dialog da ist oder die Meldung
+      // schon ohne Dialog abgeschlossen wurde (dann nicht unnötig weiter warten).
       const ok = page.getByRole("button", { name: "Ok", exact: true });
-      if (await ok.isVisible({ timeout: 2_500 }).catch(() => false)) await ok.click().catch(() => {});
+      for (let t = 0; t < 40; t += 1) {
+        if (await ok.isVisible().catch(() => false)) { await ok.click().catch(() => {}); break; }
+        if (t % 4 === 3 && (await erledigt().catch(() => false))) break;
+        await sleep(250);
+      }
       const fertig = await expect.poll(erledigt, { timeout: 20_000 }).toBe(true).then(() => true, () => false);
       if (fertig) {
         // Nach dem Abschließen druckt die Maske und wechselt DANACH selbst zur Übersicht → abwarten, sonst reißt sie die nächste Maske weg
