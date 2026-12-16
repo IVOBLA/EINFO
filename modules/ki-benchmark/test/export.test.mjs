@@ -32,3 +32,15 @@ test('OCR quality metrics export scalars without exposing reference or field con
  assert.equal(results[0].cer,0);assert.equal(results[0].wer,0);assert.equal(results[0].ocrExact,true);assert.equal(results[0].ocrFalseFill,false);assert.equal(results[0].ocrOmitted,false);assert.equal(results[0].scanAttempts,2);assert.equal(results[1].cer,null);
  assert.ok(exportCsv(rows).includes('"ocrFalseFill"'));assert.ok(!exportCsv(rows).includes('secret'));assert.ok(!exportJson(rows).includes('secret'));
 });
+
+test("CSV and JSON preserve each repetition and Ollama version",()=>{
+ const rows=[0,1].map(repetition=>({caseId:"same",repetition,ollamaVersion:"0.15.1",raw:"secret"}));
+ const json=JSON.parse(exportJson(rows)).results;
+ assert.deepEqual(json.map(({caseId,repetition,ollamaVersion})=>({caseId,repetition,ollamaVersion})),
+   rows.map(({caseId,repetition,ollamaVersion})=>({caseId,repetition,ollamaVersion})));
+ const [header,...lines]=exportCsv(rows).trim().split("\r\n").map(line=>line.split(";"));
+ assert.deepEqual(lines.map(line=>line[header.indexOf('"repetition"')]),['"0"','"1"']);
+ assert.ok(lines.every(line=>line[header.indexOf('"ollamaVersion"')]==='"0.15.1"'));
+ assert.ok(!exportCsv(rows).includes("secret"));
+ assert.equal(JSON.parse(exportJson([{caseId:"legacy"}])).results[0].repetition,null);
+});

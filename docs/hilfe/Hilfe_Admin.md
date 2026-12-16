@@ -1041,7 +1041,7 @@ Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, 
 
 **Betriebsabhängigkeiten:** Die Katalogverwaltung und Exporte laufen über die normale ESAS-Wartungssperre. Es werden keine Modelle gestartet. Während einer exklusiven Wartung werden diese Anfragen nicht zugelassen.
 
-**Empfehlungen:** Fachlich eindeutige Testaufträge anlegen, Referenzfakten unabhängig prüfen und keinen synthetischen Scan als realen Scan freigeben. Messwerte nur bei vergleichbarer Testmatrix bewerten.
+**Empfehlungen:** Fachlich eindeutige Testaufträge anlegen, Referenzfakten unabhängig prüfen und keinen synthetischen Scan als realen Scan freigeben. Messwerte nur bei vergleichbarer Testmatrix bewerten. CSV und JSON enthalten die Wiederholungsnummer, die Fallrevision und die gemeldete Ollama-Version je Ergebnis; fehlen historische Angaben, bleiben diese leer. Unterschiedliche Revisionen desselben Falls sind nicht vergleichbar.
 
 **Fehlerbehebung:** Bei fehlender Modulerreichbarkeit ist der Navigationspunkt ausgeblendet. Erscheint eine Meldung zu Master-Lock, Versionskonflikt oder Scan-Freigabe, Voraussetzungen prüfen und Katalog neu laden.
 

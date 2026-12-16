@@ -32,10 +32,10 @@ test('even complete JSON marked truncated is invalid for simulation',()=>{
   assert.equal(result.applicationVerified,false);
 });
 test('summary does not mix server, profile, catalog or prompt identities',()=>{
-  const base={task:'operations',modelDigest:'sha',serverId:'nuc',profileId:'base',catalogVersion:'v1',promptVersion:'p1',durationMs:10,evaluation:{completed:true,firstSchemaValid:true,finalSchemaValid:true,qualityPassed:null}};
-  const variants=['serverId','profileId','catalogVersion','promptVersion'].map(key=>({...base,[key]:'different'}));
+  const base={task:'operations',modelDigest:'sha',serverId:'nuc',profileId:'base',catalogVersion:'v1',promptVersion:'p1',ollamaVersion:'0.15',durationMs:10,evaluation:{completed:true,firstSchemaValid:true,finalSchemaValid:true,qualityPassed:null}};
+  const variants=['serverId','profileId','catalogVersion','promptVersion','ollamaVersion'].map(key=>({...base,[key]:'different'}));
   const groups=summarizeResults([base,{...base,durationMs:null,evaluation:{completed:true,firstSchemaValid:false,finalSchemaValid:true,qualityPassed:false}},...variants]);
-  assert.equal(groups.length,5);
+  assert.equal(groups.length,6);
   assert.equal(groups[0].comparisonIdentityComplete,true);
   assert.deepEqual(groups[0].firstSchemaPass,{count:2,rate:.5});
   assert.deepEqual(groups[0].finalSchemaPass,{count:2,rate:1});

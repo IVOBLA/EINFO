@@ -2849,4 +2849,6 @@ Basis: `/api/admin/ki-benchmark`. Die Routen werden nur bei `EINFO_KI_BENCHMARK=
 | GET | `/runs` | Bis zu 100 letzte Läufe mit Status und Fortschritt, ohne Rohantworten |
 | GET | `/runs/:id/export/json` bzw. `/runs/:id/export/csv` | Export vorhandener skalarer Messwerte (maximal 10.000 Ergebnisse, kein laufender Benchmark) |
 
+CSV und JSON enthalten je Ergebnis die Testfall-ID (`caseId`), die nullbasierte Wiederholung (`repetition`), die exakte Fallrevision (`catalogVersion`) und die gemeldete Ollama-Version (`ollamaVersion`). Fehlende historische Werte bleiben leer bzw. null. Rohprompts, Rohantworten und Referenzbilder bleiben ausgeschlossen.
+
 Fall-Definition: `task`, `prompt`, `criterion`, optional `group`, `mandatory`, `expectedFacts` (Textliste) und `context` (JSON-Objekt). Für `task: "scan"` sind zusätzlich `image` (PNG/JPEG in Base64, UI maximal 7 MiB), `reference` (manuell verglichener Solltext), `confirmRealScan`, `confirmPrivacy` und `confirmReference` (alle explizit true) nötig. Der Server bindet die Freigabe und die Prüfsummen von Bild und Solltext an die authentifizierte Admin-Identität. Der Standardkatalog und produktive KI-Parameter werden dadurch nicht geändert.

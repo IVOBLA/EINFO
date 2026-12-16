@@ -1,5 +1,5 @@
 // Exports exclude raw prompts/answers by default; admin review remains separate.
-const fields=["caseId","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","durationMs","loadMs","totalMs","wallMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","ocrExact","ocrFalseFill","ocrOmitted"];
+const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","durationMs","loadMs","totalMs","wallMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","ocrExact","ocrFalseFill","ocrOmitted"];
 function project(row){
   const evaluation=row.evaluation||{};
   const ocr=evaluation.ocr||{};

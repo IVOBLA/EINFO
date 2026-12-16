@@ -31,3 +31,33 @@ test("absent time remains unknown and duplicate reference matrix is rejected",()
   assert.equal(compare(rows(),rows({durationMs:null})).latencyDeltaMs,null);
   assert.throws(()=>compareProfiles({expectedCases:[expectedCases[0],expectedCases[0]],baseline:rows(),candidate:rows()}));
 });
+
+test("distinct custom revisions match by case and repetition, not by group",()=>{
+  const matrix=[{caseId:"a",repetition:0,catalogVersion:"custom-a"},
+    {caseId:"b",repetition:0,catalogVersion:"custom-b"},
+    {caseId:"a",repetition:1,catalogVersion:"custom-a"}];
+  const baseline=matrix.map(item=>({...base,...item}));
+  const candidate=baseline.map(row=>({...row,profileId:"candidate",durationMs:10})).reverse();
+  const result=compareProfiles({expectedCases:matrix,baseline,candidate});
+  assert.equal(result.comparable,true);
+  assert.equal(result.baseline.catalogVersion,null);
+  assert.equal(result.eligibleForManualReview,true);
+  assert.equal(result.latencyDeltaMs,-10);
+  // Older callers without revisions in the expected matrix remain supported.
+  const keys=matrix.map(({caseId,repetition})=>({caseId,repetition}));
+  assert.equal(compareProfiles({expectedCases:keys,baseline,candidate}).comparable,true);
+  const revised=candidate.map(row=>row.caseId==="b"?{...row,catalogVersion:"custom-b-new"}:row);
+  for(const expectedCases of [matrix,keys]){
+    const mismatch=compareProfiles({expectedCases,baseline,candidate:revised});
+    assert.equal(mismatch.comparable,false);
+    assert.deepEqual(mismatch.revisionMismatches,['["b",0]']);
+    assert.equal(mismatch.eligibleForManualReview,false);
+    assert.equal(mismatch.latencyDeltaMs,null);
+  }
+  // Both profiles may agree yet still violate the declared matrix.
+  assert.equal(compareProfiles({expectedCases:matrix,baseline:revised,candidate:revised}).comparable,false);
+  const inconsistent=candidate.map(row=>row.caseId==="a"&&row.repetition===1?{...row,catalogVersion:"another"}:row);
+  assert.equal(compareProfiles({expectedCases:keys,baseline:inconsistent,candidate:inconsistent}).comparable,false);
+  const unknown=candidate.map(row=>({...row,catalogVersion:undefined}));
+  assert.equal(compareProfiles({expectedCases:keys,baseline:unknown,candidate:unknown}).comparable,false);
+});

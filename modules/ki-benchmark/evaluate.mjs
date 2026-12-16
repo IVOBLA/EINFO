@@ -27,7 +27,7 @@ export function evaluateCase(fixture,response){
   if(fixture.task==="rag"&&Array.isArray(fixture.expectedIds)&&Array.isArray(response.rankedIds))output.retrieval=retrievalMetrics(fixture.expectedIds,response.rankedIds,fixture.k??10);
   return output;
 }
-const identityFields=["task","modelDigest","serverId","profileId","catalogVersion","promptVersion"];
+const identityFields=["task","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion"];
 export function summarizeResults(results){
   const groups=new Map();
   for(const result of results){
