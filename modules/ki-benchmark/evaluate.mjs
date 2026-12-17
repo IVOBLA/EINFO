@@ -76,7 +76,10 @@ export function summarizeResults(results){
       recallAtK:mean(numeric(metrics.map(m=>m.recallAtK)).filter(n=>n<=1)),
       reciprocalRank:mean(numeric(metrics.map(m=>m.reciprocalRank)).filter(n=>n<=1))}));
     const schemaKnown=rows.filter(r=>typeof r.evaluation?.firstSchemaValid==="boolean"&&typeof r.evaluation?.finalSchemaValid==="boolean");
-    const failures=rows.filter(r=>r.evaluation?.completed!==true||r.evaluation?.finalSchemaValid===false||r.evaluation?.qualityPassed===false).length;
+    // An explicitly rejected application is a failure even if its JSON was valid.
+    // Missing application proof alone does not establish a confirmed failure.
+    const failures=rows.filter(r=>r.evaluation?.completed!==true||r.evaluation?.finalSchemaValid===false||
+      r.evaluation?.qualityPassed===false||r.evaluation?.applicationRejected===true).length;
     return {...group,count:rows.length,
       modelNames:[...new Set(rows.map(r=>r.modelName).filter(name=>typeof name==="string"&&name.trim()))].sort(),
       simulationProof:group.task==="start"||group.task==="operations"?

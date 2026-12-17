@@ -84,3 +84,19 @@ test('retrieval summaries separate K and exclude unknown scores; schema recovery
   const [blank]=summarizeResults([{task:'scan',evaluation:{ocr:{charErrors:1,referenceCharacters:0}}}]);
   assert.deepEqual(blank.ocr.cer,{count:1,errors:1,reference:0,rate:null});
 });
+
+test('summary counts explicitly rejected simulation applications as failures but not missing proof',()=>{
+  const base={task:'operations'};
+  const evaluation={completed:true,firstSchemaValid:true,finalSchemaValid:true,qualityPassed:null,manualReviewRequired:true,applicationVerified:false};
+  const [g]=summarizeResults([
+    {...base,evaluation:{...evaluation,applicationRejected:true}},
+    {...base,evaluation:{...evaluation}},
+    {...base,evaluation:{...evaluation,applicationRejected:false}},
+    {...base,evaluation:{...evaluation,applicationRejected:true,qualityPassed:false}},
+  ]);
+  assert.equal(g.failures,2);
+  assert.equal(g.failureRate,.5);
+  assert.equal(g.pendingReview,3);
+  assert.deepEqual(g.finalSchemaPass,{count:4,rate:1});
+  assert.deepEqual(g.simulationProof,{count:4,passed:0});
+});
