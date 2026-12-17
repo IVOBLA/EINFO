@@ -84,3 +84,19 @@ test("PDF reports group aggregates, coverage and unknown measurements without ra
  const tooMany=Array.from({length:251},(_,i)=>({...base,modelDigest:String(i)}));
  await assert.rejects(exportPdf(tooMany,meta),error=>error.status===413);
 });
+
+test('exports distinguish rejected applications from missing proof and reproduce report failures',async()=>{
+ const {summarizeResults}=await import('../evaluate.mjs');
+ const base={task:'operations',evaluation:{completed:true,firstSchemaValid:true,finalSchemaValid:true,qualityPassed:null,applicationVerified:false}};
+ const rows=[
+   {...base,caseId:'rejected',evaluation:{...base.evaluation,applicationRejected:true}},
+   {...base,caseId:'unknown'},
+   {...base,caseId:'not-rejected',evaluation:{...base.evaluation,applicationRejected:false}},
+ ];
+ const json=JSON.parse(exportJson(rows)).results;
+ assert.deepEqual(json.map(row=>row.applicationRejected),[true,null,false]);
+ const [header,...lines]=exportCsv(rows).trim().split('\r\n').map(line=>line.split(';'));
+ assert.deepEqual(lines.map(line=>line[header.indexOf('"applicationRejected"')]),['"true"','""','"false"']);
+ const report=benchmarkReportSections(summarizeResults(rows));
+ assert.match(JSON.stringify(report),/fehlgeschlagen: 1 \(33,33 %\)/);
+});

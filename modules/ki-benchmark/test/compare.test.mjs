@@ -25,6 +25,7 @@ test("unreviewed quality and missing application verification cannot qualify",()
   assert.equal(compare(simulation,simulation).eligibleForManualReview,false);
   const verified=simulation.map(row=>({...row,evaluation:{...row.evaluation,applicationVerified:true,rollbackVerified:true}}));
   assert.equal(compare(verified,verified).eligibleForManualReview,true);
+  assert.equal(compare(verified,verified.map(row=>({...row,evaluation:{...row.evaluation,applicationRejected:true}}))).eligibleForManualReview,false);
   for(const rollbackVerified of [undefined,false,null]){
     const unverified=verified.map(row=>({...row,evaluation:{...row.evaluation,rollbackVerified}}));
     assert.equal(compare(verified,unverified).eligibleForManualReview,false);

@@ -21,6 +21,8 @@ test('Perzentile: fehlende Messungen nicht als Nullzeit ausgeben', () => {
 test('Simulation: Reparaturen und Rollenverletzungen sind K.-o.-Kriterien', () => {
   const good = {mandatory:true, invalidApplied:0, firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,factsValid:true,contextValid:true,completed:true,applicationVerified:true,rollbackVerified:true};
   assert.equal(simulationGate([good]).eligible,true);
+  assert.equal(simulationGate([{...good,applicationRejected:true}]).eligible,false);
+  assert.equal(simulationGate([{...good,applicationRejected:false}]).eligible,true);
   assert.equal(simulationGate([{...good, firstSchemaValid:false}]).eligible,false);
   assert.equal(simulationGate([good,{...good, mandatory:false,invalidApplied:1}]).eligible,false);
   assert.equal(simulationGate([]).eligible,false);

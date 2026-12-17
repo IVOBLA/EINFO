@@ -52,6 +52,7 @@ export function simulationProofPassed(item) {
   return item?.completed === true && item.firstSchemaValid === true &&
     item.finalSchemaValid === true && item.rolesValid === true &&
     item.factsValid === true && item.contextValid === true &&
+    item.applicationRejected !== true &&
     item.applicationVerified === true && item.rollbackVerified === true &&
     item.invalidApplied === 0;
 }
