@@ -45,3 +45,8 @@ test('Simulation: Reparaturen und Rollenverletzungen sind K.-o.-Kriterien', () =
   assert.equal(unknown.invalidApplied,null);
   assert.equal(unknown.eligible,false);
 });
+
+test('RAG: lückenhafte ID-Listen werden abgelehnt', () => {
+  assert.throws(() => retrievalMetrics(Array(1), [], 1), TypeError);
+  assert.throws(() => retrievalMetrics([], Array(1), 1), TypeError);
+});

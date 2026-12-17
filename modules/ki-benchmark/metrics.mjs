@@ -31,7 +31,7 @@ export function ocrMetrics(reference, actual) {
 
 export function retrievalMetrics(expectedIds, rankedIds, k) {
   if (!Number.isSafeInteger(k) || k < 1) throw new RangeError('Ungültiges K');
-  const validIds=ids=>Array.isArray(ids)&&ids.every(id=>typeof id==='string'&&id.trim());
+  const validIds=ids=>Array.isArray(ids)&&Array.from(ids).every(id=>typeof id==='string'&&id.trim());
   if(!validIds(expectedIds)||!validIds(rankedIds)||new Set(expectedIds).size!==expectedIds.length)
     throw new TypeError('Ungültige Retrieval-Referenz oder Treffer-ID');
   const expected = new Set(expectedIds);
