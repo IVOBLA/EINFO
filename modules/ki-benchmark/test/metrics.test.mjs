@@ -50,3 +50,8 @@ test('RAG: lückenhafte ID-Listen werden abgelehnt', () => {
   assert.throws(() => retrievalMetrics(Array(1), [], 1), TypeError);
   assert.throws(() => retrievalMetrics([], Array(1), 1), TypeError);
 });
+
+test('Perzentile: lückenhafte Messwertlisten werden abgelehnt', () => {
+  assert.throws(() => latencySummary(Array(1)), RangeError);
+  assert.throws(() => latencySummary([1,,3]), RangeError);
+});

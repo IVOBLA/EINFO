@@ -62,7 +62,7 @@ export function exactRetrievalProofPassed(metric){
 }
 
 export function latencySummary(samples) {
-  if (samples.some(n => !Number.isFinite(n) || n < 0)) throw new RangeError('Ungültige Laufzeit');
+  if (Array.from(samples).some(n => !Number.isFinite(n) || n < 0)) throw new RangeError('Ungültige Laufzeit');
   const sorted = [...samples].sort((a, b) => a - b);
   const percentile = p => sorted.length ? sorted[Math.ceil(p * sorted.length) - 1] : null;
   return { count: sorted.length, p50: percentile(.5), p95: percentile(.95) };
