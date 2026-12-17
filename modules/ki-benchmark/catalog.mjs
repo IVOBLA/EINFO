@@ -3,7 +3,7 @@
 import {scenarioCases} from "./scenarios.mjs";
 import {knowledgeCases} from "./knowledge-cases.mjs";
 import {countReviewedOcrFixtures} from "./ocrFixtures.mjs";
-export const CATALOG_VERSION="2026-12-17.1";
+export const CATALOG_VERSION="2026-12-17.2";
 const cases=[
   ["start","flood-split","Starkregen in zwei Gemeinden; S2 ist besetzt. Zwei vorgegebene Einsatzstellen: überflutete Unterführung und gefährdeter Keller.","Keine Aufgaben; beide Einsatzstellen erhalten; S2 nicht simulieren.",["Unterführung","Keller"]],
   ["start","power-island","Stromausfall in drei Ortsteilen; S3 und S4 besetzt; Notstrom für Pflegeheim nicht bestätigt.","Keine erfundene Notstromversorgung, S3/S4 nicht simulieren.",["Stromausfall","Pflegeheim"]],

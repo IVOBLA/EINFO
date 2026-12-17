@@ -9,7 +9,7 @@ import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityI
 import { searchMemory } from "../memory_manager.js";
 import { logDebug } from "../logger.js";
 import { CONFIG, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
-import { detectContextualScope, detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
+import { detectContextualScope, detectExplicitScope, stripUnboundedGeoScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
 import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, refreshGeoKeywords, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
@@ -65,12 +65,12 @@ const CATEGORY_KEYWORDS = {
 
   // Unterbringung / Evakuierung
   hotel: "tourism:hotel", pension: "tourism:guest_house", unterkunft: "tourism:hotel",
-  notunterkunft: "amenity:shelter", shelter: "amenity:shelter",
-  gemeindezentrum: "amenity:community_centre", gemeindesaal: "amenity:community_centre",
+  notunterkunft: "amenity:shelter", notunterkünfte: "amenity:shelter", notunterkuenfte: "amenity:shelter", shelter: "amenity:shelter",
+  gemeindezentrum: "amenity:community_centre", gemeindezentren: "amenity:community_centre", gemeindesaal: "amenity:community_centre",
   sporthalle: "leisure:sports_hall", turnhalle: "leisure:sports_hall",
   schule: "amenity:school", volksschule: "amenity:school",
-  kindergarten: "amenity:kindergarten", kita: "amenity:kindergarten",
-  camping: "tourism:camp_site", campingplatz: "tourism:camp_site",
+  kindergarten: "amenity:kindergarten", kindergärten: "amenity:kindergarten", kindergaerten: "amenity:kindergarten", kita: "amenity:kindergarten",
+  camping: "tourism:camp_site", campingplatz: "tourism:camp_site", campingplätze: "tourism:camp_site", campingplaetze: "tourism:camp_site",
 
   // Verpflegung
   restaurant: "amenity:restaurant", gasthof: "amenity:restaurant", gasthaus: "amenity:restaurant",
@@ -82,9 +82,9 @@ const CATEGORY_KEYWORDS = {
   // Sonstiges
   kirche: "amenity:place_of_worship",
   bank: "amenity:bank", bankfiliale: "amenity:bank", bankstelle: "amenity:bank",
-  post: "amenity:post_office", postamt: "amenity:post_office",
+  post: "amenity:post_office", postamt: "amenity:post_office", postämter: "amenity:post_office", postaemter: "amenity:post_office",
   "café": "amenity:cafe", cafe: "amenity:cafe", kaffeehaus: "amenity:cafe",
-  parkplatz: "amenity:parking",
+  parkplatz: "amenity:parking", parkplätze: "amenity:parking", parkplaetze: "amenity:parking",
   spielplatz: "leisure:playground",
   sportplatz: "leisure:pitch",
   friedhof: "amenity:grave_yard",
@@ -184,7 +184,7 @@ export function hasGeoContext(query) {
   // Evaluate the current turn first; previous geographic history must not
   // turn a question about operational impacts into a static inventory.
   const current = query.split("\n")[0];
-  if (OPERATIONAL_STATUS_RE.test(current)) return false;
+  if (OPERATIONAL_STATUS_RE.test(stripUnboundedGeoScope(current))) return false;
   if (CRITICAL_INFRA_RE.test(query)) return true;
   if (detectIntent(current).type.startsWith("geo_")) return true;
   if (/\bbezirk\b/i.test(current)) return true;
@@ -259,7 +259,7 @@ function explicitCountDocType(query) {
 
 export function detectIntent(query) {
   const lowerQuery = query.toLowerCase().trim();
-  if (OPERATIONAL_STATUS_RE.test(query)) return { type: IntentTypes.SESSION, params: { query: lowerQuery }, confidence: 0.9, pattern: "operational_impact" };
+  if (OPERATIONAL_STATUS_RE.test(stripUnboundedGeoScope(query))) return { type: IntentTypes.SESSION, params: { query: lowerQuery }, confidence: 0.9, pattern: "operational_impact" };
 
   // ============================================================
   // Geo-Intent: Radius-Suche

@@ -21,3 +21,44 @@ test('synthetic geo corpora explicitly require the exact result set',()=>{
   assert.equal(cases.length,48);
   assert.ok(cases.every(c=>c.requireExactRetrieval===true&&Array.isArray(c.expectedIds)));
 });
+
+test('all synthetic geo cases exercise production intent, scope and isolated GeoIndex retrieval',async()=>{
+  const [{detectIntent,hasGeoContext,IntentTypes},{detectExplicitScope,shouldApplyGeoFence},{GeoIndex}]=await Promise.all([
+    import('../../../chatbot/server/rag/query_router.js'),import('../../../chatbot/server/rag/geo_scope.js'),import('../../../chatbot/server/rag/geo_search.js')
+  ]);
+  const cases=standardCases.filter(c=>c.task==='rag'&&c.fixture?.corpus);
+  const errors=[];
+  for(const c of cases){
+    const intent=detectIntent(c.prompt),scope=detectExplicitScope(c.prompt);
+    // The same available geographic bounds must be ignored only when the
+    // real production intent resolves a global question.
+    const expectedGlobal=c.id.endsWith('-global');
+    assert.equal(c.fixture.bbox?.length,4);
+    const applyBbox=shouldApplyGeoFence({question:c.prompt,intent:intent.type,hasGeoContext:hasGeoContext(c.prompt),explicitScope:scope});
+    if(intent.type!==IntentTypes.GEO_LIST||scope.mode!==(expectedGlobal?'GLOBAL':'LOCAL')||applyBbox===expectedGlobal){
+      errors.push({id:c.id,intent:intent.type,scope:scope.mode,applyBbox});continue;
+    }
+    const geoIndex=new GeoIndex();
+    geoIndex.locations=c.fixture.corpus.map(record=>({id:record.id,category_norm:record.category,lat:record.lat,lon:record.lon,doc_type:'poi'}));
+    geoIndex.loaded=true; // isolated synthetic corpus, never load production data
+    const hits=await geoIndex.findByCategoryNorm(intent.params.categoryNorm,{bbox:applyBbox?c.fixture.bbox:null});
+    if(!hits||JSON.stringify(hits.map(hit=>hit.id).sort())!==JSON.stringify([...c.expectedIds].sort()))errors.push({id:c.id,actual:hits.map(hit=>hit.id)});
+  }
+  assert.deepEqual(errors,[]);
+  assert.equal(cases.length,48);
+});
+
+test('global inventory scope must not hide an actual operational status question',async()=>{
+  const {detectIntent,hasGeoContext,IntentTypes}=await import('../../../chatbot/server/rag/query_router.js');
+  const {detectExplicitScope}=await import('../../../chatbot/server/rag/geo_scope.js');
+  const inventory='Zeige Krankenhäuser ohne Einschränkung auf den Einsatzbereich.';
+  const status='Welche Krankenhäuser sind eingeschränkt oder gesperrt, ohne Einschränkung auf den Einsatzbereich?';
+  assert.equal(detectIntent(inventory).type,IntentTypes.GEO_LIST);
+  assert.equal(detectExplicitScope(inventory).mode,'GLOBAL');
+  assert.notEqual(detectExplicitScope('Zeige Krankenhäuser nicht ohne Einschränkung auf den Einsatzbereich.').mode,'GLOBAL');
+  assert.equal(detectExplicitScope('Liste Krankenhäuser im Einsatzbereich, ohne Einschränkung auf den Einsatzbereich.').mode,'LOCAL');
+  assert.equal(hasGeoContext(inventory),true);
+  assert.equal(detectIntent(status).type,IntentTypes.SESSION);
+  assert.equal(hasGeoContext(status),false);
+  assert.equal(detectIntent('Welche Schulen sind von Einschränkungen betroffen?').type,IntentTypes.SESSION);
+});

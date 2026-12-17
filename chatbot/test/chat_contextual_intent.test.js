@@ -260,3 +260,25 @@ describe("Ressourcensuche ohne Teilwortkollision", () => {
     expect(intent.params.searchTerm).toBe(expected);
   });
 });
+
+describe("Explizit unbegrenzte geografische Bestandsabfrage", () => {
+  it("unterscheidet geografische Einschränkung von betrieblichen Einschränkungen", async () => {
+    const {detectExplicitScope,shouldApplyGeoFence}=await import("../server/rag/geo_scope.js");
+    const query="Zeige Krankenhäuser ohne Einschränkung auf den Einsatzbereich.";
+    const intent=detectIntent(query),explicitScope=detectExplicitScope(query);
+    expect(intent.type).toBe(IntentTypes.GEO_LIST);
+    expect(explicitScope.mode).toBe("GLOBAL");
+    expect(shouldApplyGeoFence({question:query,intent:intent.type,hasGeoContext:hasGeoContext(query),explicitScope})).toBe(false);
+    expect(detectIntent("Welche Krankenhäuser sind eingeschränkt oder gesperrt?").type).toBe(IntentTypes.SESSION);
+    expect(detectIntent("Welche Krankenhäuser sind eingeschränkt, ohne Einschränkung auf den Einsatzbereich?").type).toBe(IntentTypes.SESSION);
+  });
+  it("erkennt unregelmäßige Plurale als vollständige POI-Begriffe", () => {
+    for(const [name,norm] of [
+      ["Notunterkünfte","amenity:shelter"],["Gemeindezentren","amenity:community_centre"],
+      ["Kindergärten","amenity:kindergarten"],["Campingplätze","tourism:camp_site"],
+      ["Postämter","amenity:post_office"],["Parkplätze","amenity:parking"]
+    ]){
+      expect(detectIntent("Liste "+name+" im Einsatzbereich.")).toMatchObject({type:IntentTypes.GEO_LIST,params:{categoryNorm:norm}});
+    }
+  });
+});
