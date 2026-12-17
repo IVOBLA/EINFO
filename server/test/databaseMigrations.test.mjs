@@ -106,6 +106,7 @@ test("exclusive maintenance is added after existing Lagekarte and resource migra
   }
   assert.match(sql.get(29),/CREATE UNIQUE INDEX incidents_map_link_lid_idx/);
   assert.match(sql.get(32),/CREATE TABLE public\.exclusive_maintenance/);
+  assert.match(sql.get(32),/lease_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid\(\)/);
   for(const version of [29,30,31])assert.doesNotMatch(sql.get(version),/exclusive_maintenance/);
   assert.doesNotMatch(sql.get(32),/DROP|TRUNCATE|DELETE FROM/);
 });

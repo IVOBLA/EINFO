@@ -1,6 +1,10 @@
 // Generic exclusive maintenance coordination; no optional-module imports.
 // Persistence and authentication belong to the caller's Core service.
+import {randomUUID} from "node:crypto";
 const conflict=message=>Object.assign(Error(message),{status:409});
+// The operation ID is resumable. A new durable generation is required even
+// when another process acquires the same operation ID.
+const sameMarker=(a,b)=>typeof a?.leaseId==="string"&&a.leaseId.length>0&&a.id===b?.id&&a.leaseId===b?.leaseId;
 export function createExclusiveMaintenance({gate,repository,checkPreconditions,verifyRecovery}){
   let active=null;
   // A run ID may be reused on resume; a process-local lease instance must
@@ -10,7 +14,7 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
   function clear(){active=null;owner=null;gate.leave();}
   async function restore(){
     const marker=await repository.read();
-    if(!marker)return false;
+    if(marker===null)return false;
     await gate.enter();
     active={...marker,recoveryRequired:true};
     owner=null;
@@ -18,24 +22,27 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
   }
   async function acquire({id,purpose,actor}){
     if(active)throw conflict("Exklusive Wartung bereits aktiv");
+    const leaseId=randomUUID();
+    const requested={id,purpose,actor,leaseId};
     await gate.enter();
     let persisted=false;
     try{
       await checkPreconditions({purpose,actor});
-      const marker=await repository.acquire({id,purpose,actor});
+      const marker=await repository.acquire(requested);
       persisted=true;
+      if(!sameMarker(requested,marker))throw conflict("Wartungsverriegelung nicht eindeutig bestätigt");
       active=marker;
       const token=Symbol();
       owner=token;
       let releasing=false,checks=0;
-      const owns=()=>owner===token&&active?.id===id;
+      const owns=()=>owner===token&&sameMarker(requested,active);
       return Object.freeze({
         async assertExclusive(){
           if(!owns()||releasing)throw conflict("Exklusive Betriebsverriegelung verloren");
           checks++;
           try {
             const current=await repository.read();
-            if(!owns()||releasing||current?.id!==id||active.recoveryRequired)
+            if(!owns()||releasing||!sameMarker(requested,current)||active.recoveryRequired)
               throw conflict("Exklusive Betriebsverriegelung verloren");
           } catch(error) {
             if(owns())active={...active,recoveryRequired:true};
@@ -50,7 +57,7 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
           if(!owns()||active.recoveryRequired)throw conflict("Wiederherstellung erforderlich");
           if(releasing||checks)throw conflict("Wartungsverriegelung wird bereits geprüft oder freigegeben");
           releasing=true;
-          try { await repository.release(id); }
+          try { await repository.release(id,leaseId); }
           catch(error) { if(owns())active={...active,recoveryRequired:true};throw error; }
           finally{releasing=false;}
           clear();
@@ -62,9 +69,11 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
       owner=null;
       try{
         const marker=await repository.read();
-        if(marker||persisted){active={...(marker||{id,purpose}),recoveryRequired:true};}
+        // Never adopt another process's marker after a failed acquisition.
+        // A restart can explicitly restore its durable identity for recovery.
+        if(marker!==null||persisted){active={...requested,recoveryRequired:true};}
         else gate.leave();
-      }catch{active={id,purpose,recoveryRequired:true};}
+      }catch{active={...requested,recoveryRequired:true};}
       throw error;
     }
   }
@@ -72,14 +81,13 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
     if(recovering)throw conflict("Wiederherstellung läuft bereits");
     if(!active?.recoveryRequired)throw conflict("Keine Wiederherstellung erforderlich");
     const marker=active;
-    const id=marker.id;
     recovering=true;
     try{
       await verifyRecovery({marker,actor});
       const current=await repository.read();
-      if(active!==marker||current&&current.id!==id)
+      if(active!==marker||(current!==null&&!sameMarker(marker,current)))
         throw conflict("Andere Wartungsverriegelung aktiv");
-      if(current)await repository.release(id);
+      if(current!==null)await repository.release(marker.id,marker.leaseId);
       clear();
     }finally{
       recovering=false;

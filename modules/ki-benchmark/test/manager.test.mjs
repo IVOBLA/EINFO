@@ -11,7 +11,7 @@ function fixture({enabled=true,execute,readState=async()=>idle,finishError=false
   let marker=null,state={id,status:'queued',nextIndex:0,plan:[{index:0},{index:1}]};
   const authorize=async actor=>actor==='admin';
   const maintenance=createOperationalMaintenance({gate,authorize:({actor})=>authorize(actor),readState,verifyRecovery:async()=>true,
-    repository:{read:async()=>marker,acquire:async value=>marker=value,release:async()=>{events.push('release');marker=null;}}});
+    repository:{read:async()=>marker,acquire:async value=>marker=value,release:async(id,leaseId)=>{assert.equal(marker.id,id);assert.equal(marker.leaseId,leaseId);events.push('release');marker=null;}}});
   const repository={settings:async()=>({enabled}),load:async()=>structuredClone(state),start:async()=>{state.status='running';},
     checkpoint:async(_,index)=>{assert.equal(index,state.nextIndex);state.nextIndex++;events.push('checkpoint:'+index);},
     finish:async(_,status)=>{if(finishError)throw Error('db failure');state.status=status;events.push(status);},markRecovery:async()=>{}};

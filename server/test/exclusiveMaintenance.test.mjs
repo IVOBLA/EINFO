@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {createExclusiveMaintenance} from '../utils/exclusiveMaintenance.mjs';
 function fixture({marker=null,precondition=async()=>{},verify=async()=>{}}={}){
   let closed=false;
+  if(marker)marker={...marker,leaseId:marker.leaseId??randomUUID()};
   const gate={enter:async()=>{if(closed)throw Error('locked');closed=true;},leave:()=>{closed=false;}};
-  const repository={read:async()=>marker,acquire:async m=>{if(marker)throw Error('exists');marker=m;return m},release:async id=>{if(marker?.id!==id)throw Error('wrong id');marker=null;}};
+  const repository={read:async()=>marker,acquire:async m=>{if(marker)throw Error('exists');marker=m;return m},release:async(id,leaseId)=>{if(marker?.id!==id||marker.leaseId!==leaseId)throw Error('wrong marker');marker=null;}};
   return {gate,repository,closed:()=>closed,service:createExclusiveMaintenance({gate,repository,checkPreconditions:precondition,verifyRecovery:verify})};
 }
 test('checks preconditions while gate is closed; normal release clears persistent marker',async()=>{
@@ -27,11 +29,17 @@ import {createExclusiveMaintenanceRepository} from '../services/exclusiveMainten
 test('database repository uses a singleton and parameterized conditional release',async()=>{
   const calls=[];
   const repository=createExclusiveMaintenanceRepository({transaction:async fn=>fn({query:async(sql,params)=>{calls.push({sql,params});return {rows:[{id:'run'}],rowCount:1}}})});
-  await repository.acquire({id:'run',purpose:'test',actor:'admin'});
-  await repository.release('run');
+  const leaseId=randomUUID();
+  await repository.acquire({id:'run',purpose:'test',actor:'admin',leaseId});
+  await repository.release('run',leaseId);
+  await assert.rejects(repository.release('run'),/kennung/);
+  await assert.rejects(repository.acquire({id:'run',purpose:'test',actor:'admin'}),/kennung/);
   assert.match(calls[0].sql,/ON CONFLICT\(singleton\) DO NOTHING/);
-  assert.deepEqual(calls[0].params,['run','test','admin']);
-  assert.match(calls[1].sql,/operation_id=\$1::uuid/);
+  assert.deepEqual(calls[0].params,['run','test','admin',leaseId]);
+  assert.match(calls[0].sql,/lease_id::text AS "leaseId"/);
+  assert.match(calls[1].sql,/operation_id=\$1::uuid AND lease_id=\$2::uuid/);
+  assert.deepEqual(calls[1].params,['run',leaseId]);
+  assert.equal(calls.length,2);
 });
 test('failed release is uncertain and requires recovery',async()=>{
   const f=fixture();
@@ -111,7 +119,7 @@ test('overlapping release requests cannot remove or poison a later lease',async(
   let begin,finish,count=0;
   const started=new Promise(resolve=>{begin=resolve});
   const pending=new Promise(resolve=>{finish=resolve});
-  f.repository.release=async id=>{count++;begin();await pending;await release(id);};
+  f.repository.release=async(id,leaseId)=>{count++;begin();await pending;await release(id,leaseId);};
   const first=lease.release();
   await started;
   await assert.rejects(lease.release(),/bereits geprüft oder freigegeben/);
@@ -161,5 +169,103 @@ test('late assertion after recovery cannot mark a resumed lease as recovery-requ
   await assert.rejects(check,/verloren/);
   assert.equal(f.service.status().recoveryRequired,false);
   assert.equal(f.closed(),true);
+  await next.assertExclusive();await next.release();
+});
+
+// Separate local gates model two workers sharing the same durable singleton.
+// Replacing a marker here simulates independently verified recovery; it is
+// deliberately not a production marker-removal API.
+function twoWorkers(){
+  let marker=null;
+  const repository={
+    read:async()=>marker?{...marker}:null,
+    acquire:async request=>{
+      if(marker)throw Error('exists');
+      marker={...request};
+      return {...marker};
+    },
+    release:async(id,leaseId)=>{
+      if(marker?.id!==id||marker.leaseId!==leaseId)throw Error('wrong marker');
+      marker=null;
+    }
+  };
+  const worker=()=>{
+    let closed=false;
+    const gate={enter:async()=>{if(closed)throw Error('locked');closed=true;},leave:()=>{closed=false;}};
+    return {closed:()=>closed,service:createExclusiveMaintenance({gate,repository,checkPreconditions:async()=>{},verifyRecovery:async()=>{}})};
+  };
+  return {repository,first:worker(),second:worker(),replace:async()=>{
+    const old=await repository.read();
+    await repository.release(old.id,old.leaseId);
+  }};
+}
+
+test('a different worker resuming the same run invalidates the old durable lease',async()=>{
+  const f=twoWorkers(),request={id:'same',purpose:'test',actor:'admin'};
+  const old=await f.first.service.acquire(request);
+  await f.replace();
+  const next=await f.second.service.acquire(request);
+  await assert.rejects(old.assertExclusive(),/verloren/);
+  assert.equal(f.first.closed(),true);
+  assert.equal(f.first.service.status().recoveryRequired,true);
+  await next.assertExclusive();await next.release();
+});
+
+test('a stale worker cannot release the new durable marker with the same run ID',async()=>{
+  const f=twoWorkers(),request={id:'same',purpose:'test',actor:'admin'};
+  const old=await f.first.service.acquire(request);
+  await f.replace();
+  const next=await f.second.service.acquire(request),marker=await f.repository.read();
+  await assert.rejects(old.release());
+  assert.deepEqual(await f.repository.read(),marker);
+  assert.equal(f.first.closed(),true);
+  assert.equal(f.second.closed(),true);
+  await next.assertExclusive();await next.release();
+});
+
+test('stale recovery cannot clear another worker marker for the same run ID',async()=>{
+  const f=twoWorkers(),request={id:'same',purpose:'test',actor:'admin'};
+  const old=await f.first.service.acquire(request);
+  old.requireRecovery();
+  await f.replace();
+  const next=await f.second.service.acquire(request),marker=await f.repository.read();
+  await assert.rejects(f.first.service.recover({actor:'admin'}),/Andere Wartungsverriegelung/);
+  assert.deepEqual(await f.repository.read(),marker);
+  assert.equal(f.first.closed(),true);
+  await next.assertExclusive();await next.release();
+});
+
+test('failed acquisition does not adopt a different worker generation for recovery',async()=>{
+  const f=twoWorkers(),request={id:'same',purpose:'test',actor:'admin'};
+  const first=await f.first.service.acquire(request);
+  const marker=await f.repository.read();
+  await assert.rejects(f.second.service.acquire(request),/exists/);
+  assert.equal(f.second.closed(),true);
+  await assert.rejects(f.second.service.recover({actor:'admin'}),/Andere Wartungsverriegelung/);
+  assert.deepEqual(await f.repository.read(),marker);
+  await first.assertExclusive();await first.release();
+  // Verified recovery can now clear the failed acquisition's own local gate.
+  await f.second.service.recover({actor:'admin'});
+  assert.equal(f.second.closed(),false);
+});
+
+test('marker replacement between recovery read and conditional delete is fail-closed',async()=>{
+  const f=twoWorkers(),request={id:'same',purpose:'test',actor:'admin'};
+  const first=await f.first.service.acquire(request);
+  first.requireRecovery();
+  const release=f.repository.release;
+  let entered,continueRelease;
+  const waiting=new Promise(resolve=>{entered=resolve;});
+  const pending=new Promise(resolve=>{continueRelease=resolve;});
+  f.repository.release=async(id,leaseId)=>{entered();await pending;await release(id,leaseId);};
+  const recovery=f.first.service.recover({actor:'admin'});
+  await waiting;
+  f.repository.release=release;
+  await f.replace();
+  const next=await f.second.service.acquire(request),marker=await f.repository.read();
+  continueRelease();
+  await assert.rejects(recovery,/wrong marker/);
+  assert.deepEqual(await f.repository.read(),marker);
+  assert.equal(f.first.closed(),true);
   await next.assertExclusive();await next.release();
 });

@@ -17,6 +17,7 @@ import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap
 import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
 import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
+import {createExclusiveMaintenanceRepository} from "../services/exclusiveMaintenanceRepository.mjs";
 import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
@@ -77,6 +78,24 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         const configPrivileges=await benchmarkRegistry.withConfigDbClient(async client=>(await client.query(
           "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_settings','UPDATE') AS may_enable,has_table_privilege(current_user,'public.ki_benchmark_custom_cases','DELETE') AS may_delete")).rows[0]);
         assert.deepEqual(configPrivileges,{actor:"einfo_config_runtime",may_enable:false,may_delete:false});
+        // Distinct verified runtime pools share the durable maintenance row.
+        // A resumed operation must not authorize its old generation to delete it.
+        const otherRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core"],loadTargets:()=>readDatabaseBootstrap(env,["core"])});
+        try{
+          const previous=createExclusiveMaintenanceRepository({transaction:benchmarkRegistry.coreTransaction});
+          const resumed=createExclusiveMaintenanceRepository({transaction:otherRegistry.coreTransaction});
+          const request={id:randomUUID(),purpose:"ki-benchmark",actor:"ci"};
+          const oldId=randomUUID(),newId=randomUUID();
+          assert.equal((await previous.acquire({...request,leaseId:oldId})).leaseId,oldId);
+          await assert.rejects(resumed.acquire({...request,leaseId:newId}),{status:409});
+          await previous.release(request.id,oldId);
+          assert.equal((await resumed.acquire({...request,leaseId:newId})).leaseId,newId);
+          await assert.rejects(previous.release(request.id,oldId),{status:409});
+          assert.equal((await previous.read()).leaseId,newId);
+          assert.equal((await resumed.read()).id,request.id);
+          await resumed.release(request.id,newId);
+          assert.equal(await previous.read(),null);
+        }finally{await otherRegistry.pauseAndDrain();}
       }finally{await benchmarkRegistry.pauseAndDrain();}
       const markerId=randomUUID();
       await lifecycleCore.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);

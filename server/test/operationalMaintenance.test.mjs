@@ -1,15 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {randomUUID} from 'node:crypto';
 import {createRestoreGate} from '../utils/restoreGate.mjs';
 import {createOperationalMaintenance} from '../services/operationalMaintenance.mjs';
 const idle=Object.freeze({staffActive:false,masterUnlocked:true,simulationActive:false,scanActive:false,otherOperationActive:false,externalWritersActive:false});
 function fixture({state=idle,marker=null,authorize=async({actor})=>actor==='admin',verifyRecovery=async()=>true}={}){
   const gate=createRestoreGate();
   let writes=0;
+  if(marker)marker={...marker,leaseId:marker.leaseId??randomUUID()};
   const repository={
     read:async()=>marker,
     acquire:async data=>{assert.equal(gate.active,true);assert.equal(gate.inflight,0);writes++;return marker=data;},
-    release:async id=>{assert.equal(marker.id,id);marker=null;}
+    release:async(id,leaseId)=>{assert.equal(marker.id,id);assert.equal(marker.leaseId,leaseId);marker=null;}
   };
   const service=createOperationalMaintenance({gate,repository,authorize,verifyRecovery,
     readState:async()=>{assert.equal(gate.active,true);assert.equal(gate.inflight,0);return state;}});
