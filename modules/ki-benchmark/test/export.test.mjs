@@ -100,3 +100,24 @@ test('exports distinguish rejected applications from missing proof and reproduce
  const report=benchmarkReportSections(summarizeResults(rows));
  assert.match(JSON.stringify(report),/fehlgeschlagen: 1 \(33,33 %\)/);
 });
+
+test('retrieval exports preserve full-list defects and top-K precision without exposing IDs',async()=>{
+ const {evaluateCase,summarizeResults}=await import('../evaluate.mjs');
+ const row={task:'rag',evaluation:evaluateCase({task:'rag',requireExactRetrieval:true,k:1,expectedIds:['id-secret']},{done:true,rankedIds:['id-secret','outside-secret','id-secret']})};
+ const fields={precisionAtK:1,retrievalExpectedCount:1,retrievalReturnedCount:3,retrievalMatchingCount:1,retrievalMissingCount:0,
+   retrievalUnexpectedCount:1,retrievalDuplicateCount:1,retrievalExactSet:false,retrievalExactRequired:true};
+ const json=JSON.parse(exportJson([row])).results[0];
+ const [header,line]=exportCsv([row]).trim().split('\r\n').map(l=>l.split(';'));
+ for(const [key,value] of Object.entries(fields)){
+  assert.equal(json[key],value);
+  assert.equal(line[header.indexOf('"'+key+'"')],'"'+value+'"');
+ }
+ assert.equal(JSON.parse(exportJson([{task:'rag'}])).results[0].retrievalUnexpectedCount,null);
+ assert.doesNotMatch(exportJson([row]),/id-secret|outside-secret/);
+ assert.doesNotMatch(exportCsv([row]),/id-secret|outside-secret/);
+ const report=JSON.stringify(benchmarkReportSections(summarizeResults([row])));
+ assert.match(report,/Präzision 100 %/);
+ assert.match(report,/Zusätzliche Treffer: 1/);
+ assert.match(report,/Doppelte Treffer: 1/);
+ assert.match(report,/fehlgeschlagen: 1 \(100 %\)/);
+});

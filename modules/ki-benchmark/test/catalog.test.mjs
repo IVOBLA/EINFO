@@ -15,3 +15,9 @@ test('catalog coverage reports missing requirements explicitly',()=>{
   assert.equal(counts.scan.required,50);
   assert.ok(Object.values(counts).some(row=>row.provided<row.required));
 });
+
+test('synthetic geo corpora explicitly require the exact result set',()=>{
+  const cases=standardCases.filter(c=>c.task==='rag'&&c.fixture?.corpus);
+  assert.equal(cases.length,48);
+  assert.ok(cases.every(c=>c.requireExactRetrieval===true&&Array.isArray(c.expectedIds)));
+});

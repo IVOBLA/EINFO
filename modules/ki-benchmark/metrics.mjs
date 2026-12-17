@@ -31,12 +31,34 @@ export function ocrMetrics(reference, actual) {
 
 export function retrievalMetrics(expectedIds, rankedIds, k) {
   if (!Number.isSafeInteger(k) || k < 1) throw new RangeError('Ungültiges K');
+  const validIds=ids=>Array.isArray(ids)&&ids.every(id=>typeof id==='string'&&id.trim());
+  if(!validIds(expectedIds)||!validIds(rankedIds)||new Set(expectedIds).size!==expectedIds.length)
+    throw new TypeError('Ungültige Retrieval-Referenz oder Treffer-ID');
   const expected = new Set(expectedIds);
   const ranked = rankedIds.slice(0, k);
   const retrieved = new Set(ranked.filter(id => expected.has(id)));
   const first = ranked.findIndex(id => expected.has(id));
+  // Ranking metrics describe top K; exact-set assessment describes the whole
+  // result list, so extra hits beyond K or duplicate IDs cannot be hidden.
+  const allReturned=new Set(rankedIds);
+  const matchingCount=[...allReturned].filter(id=>expected.has(id)).length;
+  const missingCount=expected.size-matchingCount;
+  const unexpectedCount=allReturned.size-matchingCount;
+  const duplicateCount=rankedIds.length-allReturned.size;
   return { recallAtK: expected.size ? retrieved.size / expected.size : null,
-    reciprocalRank: expected.size ? (first < 0 ? 0 : 1 / (first + 1)) : null };
+    reciprocalRank: expected.size ? (first < 0 ? 0 : 1 / (first + 1)) : null,
+    precisionAtK:ranked.length?retrieved.size/ranked.length:null,
+    expectedCount:expected.size,returnedCount:rankedIds.length,matchingCount,
+    missingCount,unexpectedCount,duplicateCount,exactSet:missingCount===0&&unexpectedCount===0&&duplicateCount===0 };
+}
+
+// A stored exact-match flag is not sufficient if its count evidence is
+// missing or contradicts it. This proof is deliberately independent of K.
+export function exactRetrievalProofPassed(metric){
+  return metric?.exactSet===true&&
+    ["expectedCount","returnedCount","matchingCount"].every(key=>Number.isSafeInteger(metric[key])&&metric[key]>=0)&&
+    metric.expectedCount===metric.matchingCount&&metric.returnedCount===metric.matchingCount&&
+    metric.missingCount===0&&metric.unexpectedCount===0&&metric.duplicateCount===0;
 }
 
 export function latencySummary(samples) {

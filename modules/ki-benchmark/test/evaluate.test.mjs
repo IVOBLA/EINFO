@@ -73,8 +73,11 @@ test('retrieval summaries separate K and exclude unknown scores; schema recovery
     make(2,['a','b'],['x','a']),make(2,['a'],['a']),make(2,[],['a']),make(1,['a'],['x','a']),
     {...base,evaluation:{completed:true,retrieval:{recallAtK:1,reciprocalRank:1}}},
   ]);
-  assert.deepEqual(g.retrieval,[{k:1,recallAtK:{count:1,mean:0},reciprocalRank:{count:1,mean:0}},
+  assert.deepEqual(g.retrieval.map(({k,recallAtK,reciprocalRank})=>({k,recallAtK,reciprocalRank})),[{k:1,recallAtK:{count:1,mean:0},reciprocalRank:{count:1,mean:0}},
     {k:2,recallAtK:{count:2,mean:.75},reciprocalRank:{count:2,mean:.75}}]);
+  assert.deepEqual(g.retrieval[1].precisionAtK,{count:3,mean:.5});
+  assert.deepEqual(g.retrieval[1].exactSet,{count:3,rate:1/3});
+  assert.deepEqual(g.retrieval[1].unexpectedCount,{count:3,total:2});
   const [sim]=summarizeResults([
     {task:'operations',evaluation:{firstSchemaValid:false,finalSchemaValid:true}},
     {task:'operations',evaluation:{firstSchemaValid:true,finalSchemaValid:true}},
@@ -99,4 +102,17 @@ test('summary counts explicitly rejected simulation applications as failures but
   assert.equal(g.pendingReview,3);
   assert.deepEqual(g.finalSchemaPass,{count:4,rate:1});
   assert.deepEqual(g.simulationProof,{count:4,passed:0});
+});
+
+test('exact retrieval criteria reject false positives even outside K, without declaring unknown proof a failure',()=>{
+  const base={task:'rag',expectedIds:['in'],requireExactRetrieval:true,k:1};
+  const item=(rankedIds)=>({task:'rag',evaluation:evaluateCase(base,{done:true,rankedIds})});
+  const rows=[item(['in','out']),item(['in']),item(undefined),{task:'rag',evaluation:evaluateCase({...base,requireExactRetrieval:false},{done:true,rankedIds:['in','out']})}];
+  assert.equal(rows[0].evaluation.retrieval.recallAtK,1);
+  assert.equal(rows[0].evaluation.retrieval.exactSet,false);
+  assert.equal(rows[0].evaluation.retrievalExactRequired,true);
+  assert.equal(rows[2].evaluation.retrievalExactRequired,true);
+  assert.equal(rows[2].evaluation.retrieval,undefined);
+  assert.equal(rows[1].evaluation.qualityPassed,null);
+  assert.equal(summarizeResults(rows)[0].failures,1);
 });

@@ -88,3 +88,14 @@ test("mixed OCR prompt revisions compare per case, including repeated checkpoint
   assert.equal(compareProfiles({expectedCases:keys,baseline:changedRepeat,candidate:changedRepeat}).comparable,false);
   assert.equal(compareProfiles({expectedCases:keys,baseline,candidate:candidate.map(row=>({...row,promptVersion:null}))}).comparable,false);
 });
+
+test("exact retrieval requirement is shared by both profiles and independently supplied matrix",async()=>{
+  const {retrievalMetrics}=await import("../metrics.mjs");
+  const good=rows({task:"rag",evaluation:{completed:true,qualityPassed:true,retrievalExactRequired:true,retrieval:retrievalMetrics(["a"],["a"],1)}});
+  const bad=good.map(row=>({...row,evaluation:{...row.evaluation,retrieval:retrievalMetrics(["a"],["a","outside"],1)}}));
+  const unknown=rows({task:"rag"});
+  const contradicted=good.map(row=>({...row,evaluation:{...row.evaluation,retrieval:{...row.evaluation.retrieval,unexpectedCount:1}}}));
+  assert.equal(compare(good,good).eligibleForManualReview,true);
+  for(const candidate of [bad,unknown,contradicted])assert.equal(compare(good,candidate).eligibleForManualReview,false);
+  assert.equal(compareProfiles({expectedCases:expectedCases.map(item=>({...item,requireExactRetrieval:true})),baseline:unknown,candidate:unknown}).eligibleForManualReview,false);
+});

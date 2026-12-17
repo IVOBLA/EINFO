@@ -24,9 +24,12 @@ export function evaluateCase(fixture,response){
     output.applicationVerified=false; // no proof of production atomic application
   }
   if(fixture.task==="scan"&&typeof fixture.reference==="string")output.ocr=ocrMetrics(fixture.reference,raw);
-  if(fixture.task==="rag"&&Array.isArray(fixture.expectedIds)&&Array.isArray(response.rankedIds)){
-    const k=fixture.k??10;
-    output.retrieval={k,...retrievalMetrics(fixture.expectedIds,response.rankedIds,k)};
+  if(fixture.task==="rag"){
+    output.retrievalExactRequired=fixture.requireExactRetrieval===true;
+    if(Array.isArray(fixture.expectedIds)&&Array.isArray(response.rankedIds)){
+      const k=fixture.k??10;
+      output.retrieval={k,...retrievalMetrics(fixture.expectedIds,response.rankedIds,k)};
+    }
   }
   return output;
 }
@@ -72,14 +75,22 @@ export function summarizeResults(results){
       if(!retrievalGroups.has(metric.k))retrievalGroups.set(metric.k,[]);
       retrievalGroups.get(metric.k).push(metric);
     }
+    const sumCounts=(metrics,field)=>{
+      const known=metrics.map(m=>m[field]).filter(n=>Number.isSafeInteger(n)&&n>=0);
+      return {count:known.length,total:known.length?known.reduce((sum,n)=>sum+n,0):null};
+    };
     const retrieval=[...retrievalGroups].sort(([a],[b])=>a-b).map(([k,metrics])=>({k,
       recallAtK:mean(numeric(metrics.map(m=>m.recallAtK)).filter(n=>n<=1)),
-      reciprocalRank:mean(numeric(metrics.map(m=>m.reciprocalRank)).filter(n=>n<=1))}));
+      reciprocalRank:mean(numeric(metrics.map(m=>m.reciprocalRank)).filter(n=>n<=1)),
+      precisionAtK:mean(numeric(metrics.map(m=>m.precisionAtK)).filter(n=>n<=1)),
+      exactSet:rateOn(metrics.filter(m=>typeof m.exactSet==="boolean"),m=>m.exactSet),
+      ...Object.fromEntries(["expectedCount","returnedCount","matchingCount","missingCount","unexpectedCount","duplicateCount"].map(field=>[field,sumCounts(metrics,field)]))}));
     const schemaKnown=rows.filter(r=>typeof r.evaluation?.firstSchemaValid==="boolean"&&typeof r.evaluation?.finalSchemaValid==="boolean");
     // An explicitly rejected application is a failure even if its JSON was valid.
     // Missing application proof alone does not establish a confirmed failure.
     const failures=rows.filter(r=>r.evaluation?.completed!==true||r.evaluation?.finalSchemaValid===false||
-      r.evaluation?.qualityPassed===false||r.evaluation?.applicationRejected===true).length;
+      r.evaluation?.qualityPassed===false||r.evaluation?.applicationRejected===true||
+      (r.evaluation?.retrievalExactRequired===true&&r.evaluation?.retrieval?.exactSet===false)).length;
     return {...group,count:rows.length,
       modelNames:[...new Set(rows.map(r=>r.modelName).filter(name=>typeof name==="string"&&name.trim()))].sort(),
       simulationProof:group.task==="start"||group.task==="operations"?

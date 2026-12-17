@@ -10,7 +10,17 @@ test('OCR: Unicode, Leerfelder und Auslassungen', () => {
   assert.equal(ocrMetrics('Meldung', '').omitted, true);
 });
 test('RAG: keine doppelte Trefferzählung, Rang und fehlende Referenz', () => {
-  assert.deepEqual(retrievalMetrics(['a','b'], ['x','a','a'], 3), { recallAtK: .5, reciprocalRank: .5 });
+  assert.deepEqual(retrievalMetrics(['a','b'], ['x','a','a'], 3), { recallAtK: .5, reciprocalRank: .5,
+    precisionAtK:1/3, expectedCount:2, returnedCount:3, matchingCount:1, missingCount:1, unexpectedCount:1, duplicateCount:1, exactSet:false });
+  const falsePositive=retrievalMetrics(['a'],['a','outside'],1);
+  assert.equal(falsePositive.recallAtK,1);assert.equal(falsePositive.precisionAtK,1);
+  assert.equal(falsePositive.exactSet,false);assert.equal(falsePositive.unexpectedCount,1);
+  assert.equal(retrievalMetrics(['a'],['a','a'],2).exactSet,false);
+  assert.equal(retrievalMetrics(['a','b'],['b','a'],1).exactSet,true);
+  assert.equal(retrievalMetrics([],[],2).exactSet,true);
+  assert.equal(retrievalMetrics([],['x'],2).exactSet,false);
+  assert.equal(retrievalMetrics(['a'],[],2).precisionAtK,null);
+  assert.throws(()=>retrievalMetrics(['a','a'],['a'],1));
   assert.equal(retrievalMetrics([], ['a'], 1).recallAtK, null);
 });
 test('Perzentile: fehlende Messungen nicht als Nullzeit ausgeben', () => {

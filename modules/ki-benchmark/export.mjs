@@ -1,12 +1,16 @@
 // Exports exclude raw prompts/answers by default; admin review remains separate.
-const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","quantization","durationMs","loadMs","totalMs","wallMs","generationMs","ttftMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationRejected","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","rolesValid","factsValid","contextValid","invalidApplied","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","charErrors","wordErrors","referenceCharacters","referenceWords","retrievalK","recallAtK","reciprocalRank","ocrExact","ocrFalseFill","ocrOmitted"];
+const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","quantization","durationMs","loadMs","totalMs","wallMs","generationMs","ttftMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationRejected","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","rolesValid","factsValid","contextValid","invalidApplied","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","charErrors","wordErrors","referenceCharacters","referenceWords","retrievalK","recallAtK","reciprocalRank","precisionAtK","retrievalExpectedCount","retrievalReturnedCount","retrievalMatchingCount","retrievalMissingCount","retrievalUnexpectedCount","retrievalDuplicateCount","retrievalExactSet","retrievalExactRequired","ocrExact","ocrFalseFill","ocrOmitted"];
 function project(row){
   const evaluation=row.evaluation||{};
   const ocr=evaluation.ocr||{};
   const retrieval=evaluation.retrieval||{};
   const ocrFields={cer:ocr.cer,wer:ocr.wer,charErrors:ocr.charErrors,wordErrors:ocr.wordErrors,
     referenceCharacters:ocr.referenceCharacters,referenceWords:ocr.referenceWords,
-    retrievalK:retrieval.k,recallAtK:retrieval.recallAtK,reciprocalRank:retrieval.reciprocalRank,ocrExact:ocr.exact,ocrFalseFill:ocr.falseFill,ocrOmitted:ocr.omitted};
+    retrievalK:retrieval.k,recallAtK:retrieval.recallAtK,reciprocalRank:retrieval.reciprocalRank,precisionAtK:retrieval.precisionAtK,
+    retrievalExpectedCount:retrieval.expectedCount,retrievalReturnedCount:retrieval.returnedCount,
+    retrievalMatchingCount:retrieval.matchingCount,retrievalMissingCount:retrieval.missingCount,
+    retrievalUnexpectedCount:retrieval.unexpectedCount,retrievalDuplicateCount:retrieval.duplicateCount,
+    retrievalExactSet:retrieval.exactSet,ocrExact:ocr.exact,ocrFalseFill:ocr.falseFill,ocrOmitted:ocr.omitted};
   return Object.fromEntries(fields.map(key=>[key,row[key]??evaluation[key]??ocrFields[key]??null]));
 }
 export function exportJson(rows,{catalogVersion,runId}={}){
@@ -67,7 +71,12 @@ export function benchmarkReportSections(groups,{runId,catalogVersion,status,next
     rateLine("Erstschema gültig",g.firstSchemaPass),rateLine("Endschema gültig",g.finalSchemaPass),rateLine("Schema-Erholung",g.schemaRecovered),
     ...(g.simulationProof?[`Vollständiger Simulationsnachweis (inkl. Rückrollung): ${g.simulationProof.passed} / ${g.simulationProof.count} Ergebnisse; keine Freigabe`]:[]),
     errorLine("OCR CER",g.ocr.cer),errorLine("OCR WER",g.ocr.wer),rateLine("OCR exakt",g.ocr.exact),rateLine("OCR Falschbefüllung",g.ocr.falseFill),rateLine("OCR Auslassung",g.ocr.omitted),
-    ...(g.retrieval.length?g.retrieval.map(r=>`Retrieval K=${r.k}: Recall ${reportRate(r.recallAtK.mean)} (n=${r.recallAtK.count}); MRR ${reportNumber(r.reciprocalRank.mean)} (n=${r.reciprocalRank.count})`):
+    ...(g.retrieval.length?g.retrieval.flatMap(r=>[
+      `Retrieval K=${r.k}: Recall ${reportRate(r.recallAtK.mean)} (n=${r.recallAtK.count}); Präzision ${reportRate(r.precisionAtK.mean)} (n=${r.precisionAtK.count}); MRR ${reportNumber(r.reciprocalRank.mean)} (n=${r.reciprocalRank.count})`,
+      rateLine("Exakte Treffermenge (gesamte Liste)",r.exactSet),
+      ...[["Fehlende Treffer","missingCount"],["Zusätzliche Treffer","unexpectedCount"],["Doppelte Treffer","duplicateCount"]]
+        .map(([label,key])=>`${label}: ${r[key].total??"unbekannt"} (n=${r[key].count})`)
+    ]):
       ["Retrieval: nicht bewertet"])
   ]}));
   return [header,...sections];
