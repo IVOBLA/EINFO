@@ -97,6 +97,12 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           assert.equal(await previous.read(),null);
         }finally{await otherRegistry.pauseAndDrain();}
       }finally{await benchmarkRegistry.pauseAndDrain();}
+      // Pool.end() closes client sockets; PostgreSQL may still be removing
+      // their backend entries. Wait for the real offline guard, never bypass it.
+      const idleDeadline=Date.now()+5000;
+      while(!await deps.verifyStopped()&&Date.now()<idleDeadline)
+        await new Promise(resolve=>setTimeout(resolve,50));
+      assert.equal(await deps.verifyStopped(),true,"Runtime-Pools müssen vor der Wartungsprüfung vollständig beendet sein");
       const markerId=randomUUID();
       await lifecycleCore.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
       await assert.rejects(changeBenchmarkInstallation({...deps,action:"remove"}),/Wartung/);
