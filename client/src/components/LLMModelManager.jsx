@@ -1391,6 +1391,25 @@ export default function LLMModelManager({ chatbotReady = true }) {
                     </div>
                   </div>
 
+                  {/* Denkmodus */}
+                  <div className="pt-3 border-t space-y-1">
+                    <label className="flex items-center gap-2 text-sm">
+                      <input data-help="llm.think"
+                        type="checkbox"
+                        className="h-4 w-4"
+                        checked={draft.think ?? false}
+                        onChange={(e) => updateTaskDraft(task.key, "think", e.target.checked)}
+                      />
+                      <span>Denkmodus (Modell überlegt vor der Antwort)</span>
+                    </label>
+                    {draft.think && (
+                      <div className="text-xs text-amber-700">
+                        Der Denktext zählt zu Max Tokens und verlängert die Antwortzeit: Max Tokens und Timeout erhöhen.
+                        Für Start, Operations, Analysis und Scan nicht empfohlen.
+                      </div>
+                    )}
+                  </div>
+
                   {/* Geo/BBOX Filter */}
                   <div className="pt-3 border-t space-y-3">
                     <div className="font-medium text-sm">Geo / BBOX Filter</div>
@@ -1916,6 +1935,12 @@ export default function LLMModelManager({ chatbotReady = true }) {
                                 {testResult.modelParams.timeout
                                   ? `${(testResult.modelParams.timeout / 1000).toFixed(0)}s`
                                   : "–"}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-gray-600">Denkmodus</div>
+                              <div className="font-bold text-indigo-900">
+                                {testResult.modelParams.think ? "ein" : "aus"}
                               </div>
                             </div>
                           </div>

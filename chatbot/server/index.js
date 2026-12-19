@@ -31,6 +31,7 @@ import {
   checkConfiguredModels,
   getModelForTask
 } from "./llm_client.js";
+import { applyThink } from "./model_runtime.js";
 import {
   CONFIG,
   getTaskConfig,
@@ -1526,6 +1527,7 @@ ${ragResult.context}`;
       { role: "user", content: userPrompt }
     ]
   };
+  await applyThink(rawRequest, taskConfig.think, taskConfig.baseUrl);
 
   // Bei previewOnly: Nur Prompts zurückgeben ohne LLM-Aufruf
   if (previewOnly) {
@@ -1688,7 +1690,8 @@ ${ragResult.context}`;
         topP: taskConfig.topP,
         topK: taskConfig.topK,
         repeatPenalty: taskConfig.repeatPenalty,
-        timeout: taskConfig.timeout
+        timeout: taskConfig.timeout,
+        think: rawRequest.think
       },
       metrics,
       stats,

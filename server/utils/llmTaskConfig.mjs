@@ -201,7 +201,10 @@ function mergeTaskGeoConfig(baseGeo, overrideGeo) {
 }
 
 /**
- * Standardwerte zur Normalisierung der SQL-Task-Konfiguration
+ * Standardwerte zur Normalisierung der SQL-Task-Konfiguration.
+ * Dazu kommt je Aufgabe "think" (Denkmodus, Adminpanel): nur ein gespeichertes true schaltet ihn ein,
+ * siehe normalizeTaskConfig. Ohne ausdrückliche Angabe würde Ollama denkfähige Modelle (gemma4, qwen3 …)
+ * vor jeder Antwort überlegen lassen.
  */
 const DEFAULT_TASK_CONFIG = {
   globalModelOverride: null,
@@ -362,6 +365,7 @@ export function normalizeTaskConfig(parsed){
   for(const [key,baseTask] of Object.entries(DEFAULT_TASK_CONFIG.tasks)){
     const task=parsed.tasks[key]||{};
     tasks[key]={...baseTask,...task,
+      think:task.think===true,
       server:pickServer(task.server),
       geo:mergeTaskGeoConfig(baseTask.geo,task.geo),
       rag:mergeTaskRagConfig(getDefaultRagForTask(key),task.rag)};
@@ -424,6 +428,10 @@ export function applyTaskUpdates(raw,taskType,updates){
     if(key==="server"){
       if(value!==LOCAL_LLM_SERVER_ID&&!config.servers.some(s=>s.id===value))throw bad("Unbekannter Server: "+value);
       next.server=value;continue;
+    }
+    if(key==="think"){
+      if(typeof value!=="boolean")throw bad("Ungültiger Task-Parameter: think");
+      next.think=value;continue;
     }
     if(!Object.hasOwn(numbers,key))throw bad("Unbekannter Task-Parameter: "+key);
     if(value===null&&key==="numGpu"){next[key]=null;continue;}

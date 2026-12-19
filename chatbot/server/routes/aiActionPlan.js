@@ -27,7 +27,7 @@ export function createAiActionPlanHandler({callModel,token=()=>process.env.EINFO
     if(typeof question!=="string"||!question.trim()||question.length>3000||!Array.isArray(actions)||!catalog)
       return res.status(400).json({error:"Ungültige Eingabe"});
     try{
-      const answer=await callModel(systemPrompt,JSON.stringify({question,actions,catalog}),{taskType:"situation-question",stream:false});
+      const answer=await callModel(systemPrompt,JSON.stringify({question,actions,catalog}),{taskType:"situation-question",stream:false,think:false});
       const result=JSON.parse(String(answer).trim().replace(/^\x60\x60\x60(?:json)?\s*/i,"").replace(/\s*\x60\x60\x60$/,""));
       return res.json(result);
     }catch{
