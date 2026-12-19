@@ -41,7 +41,7 @@ viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Ha
 | Einsatz | Mindestens | Profil | Chat-Modell / Simulation | Download |
 |---|---|---|---|---|
 | **Ohne KI** | 2 Kerne, 4 GB RAM (8 GB mit Geo-Import), 20 GB Platte (30 GB mit Geo) | – | – | – |
-| Referenz: NVIDIA ≥ 8 GB VRAM | 32 GB RAM, 100 GB Platte | `gpu` | `gemma4:26b` / `qwen2.5:14b` | ~40 GB |
+| Referenz: NVIDIA ≥ 8 GB VRAM | 32 GB RAM, 100 GB Platte | `gpu` | `gemma4:26b` für beides, dazu `qwen3-vl:8b` für den Meldezettel-Scan | ~27 GB |
 | NVIDIA mit wenig VRAM | 16 GB RAM, 60 GB Platte | `gpu-klein` | `gemma4:12b` / `qwen2.5:7b` | ~25 GB |
 | **Ohne GPU**, viel RAM | 32 GB RAM, 60 GB Platte | `cpu` | `gemma4:26b` / `qwen2.5:7b` | ~25 GB |
 | **Ohne GPU** | 16 GB RAM, 50 GB Platte | `cpu-klein` | `gemma4:e4b` / `qwen2.5:7b` | ~16 GB |
@@ -49,6 +49,9 @@ viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Ha
 
 * `gemma4:26b` ist ein MoE-Modell: Pro Wort rechnet nur ein kleiner Teil der Parameter. Deshalb ist es auch ohne GPU
   noch nutzbar, braucht aber ~18 GB RAM.
+* Im Profil `gpu` übernimmt ein Modell alle Textaufgaben (Chat, Lageanalyse, Simulation). Zwei große Modelle passen
+  nicht gleichzeitig in 8 GB VRAM und 32 GB RAM; Ollama müsste sie bei jedem Aufgabenwechsel neu laden.
+* Für die Wissenssuche laden alle Profile zusätzlich `bge-m3` (1,2 GB, mehrsprachig).
 * Ohne GPU läuft die KI auf der CPU. Antworten dauern dann eher Minuten als Sekunden. Das Skript verlängert die
   Zeitlimits automatisch (×3, 10–30 min). Die **Simulation** ist auf der CPU nur eingeschränkt übungstauglich, der
   **Chat** funktioniert.
@@ -165,8 +168,8 @@ Hat der Server nur eine öffentliche Adresse, bleibt der Port gesperrt. HTTPS l�
 | `--ddclient-config DATEI` | Root-geschützte Konfigurationsdatei (0600), erforderlich bei nichtinteraktivem DDNS |
 | `--lan CIDR[,CIDR]` | ohne Domain: nur diese Netze dürfen Port 4040 erreichen (Standard: private Netze der Schnittstellen) |
 | `--ki-profil NAME` | `gpu`, `gpu-klein`, `cpu`, `cpu-klein`, `minimal` oder `auto` (Standard: nach Hardware, siehe Abschnitt 1) |
-| `--chat-model NAME` | Chat-Modell des Profils überschreiben, z. B. `gemma4:12b` |
-| `--sim-model NAME` | Basismodell für Simulation/Lageanalyse überschreiben, z. B. `qwen2.5:7b` |
+| `--chat-model NAME` | Chat-Modell des Profils überschreiben, z. B. `gemma4:12b`. Im Profil `gpu` gilt es auch für Simulation und Lageanalyse. |
+| `--sim-model NAME` | Eigenes Basismodell für Simulation/Lageanalyse, z. B. `qwen2.5:7b` |
 | `--nur-modelle` | bestehende Installation: nur KI-Profil/Modelle neu wählen (Abschnitt 7) |
 | `--token-file DATEI` | GitHub-Token aus einer Datei lesen (erste Zeile). **Empfohlen**, siehe 3.1 |
 | `--token TOKEN` | GitHub-Token als Option. **Nicht empfohlen:** Der Token steht dann in der Prozessliste. Besser `--token-file`. |
@@ -209,7 +212,7 @@ sudo bash /tmp/einfo/script/deploy.sh --fullsetup --token-file /tmp/gh_token -y 
 | Systempakete, Node.js 22, nginx, PostgreSQL | 5–10 min |
 | Repository, `npm ci`, Client-Build | 5–10 min |
 | OSM-Import + Einzugsgebiete (mit Geo) | 10–20 min |
-| NVIDIA-Treiber (nur mit NVIDIA-GPU), Ollama, Modelle (11–40 GB je Profil) | 15–60 min |
+| NVIDIA-Treiber (nur mit NVIDIA-GPU), Ollama, Modelle (11–27 GB je Profil) | 15–60 min |
 | RAG-Index (mit KI) | 5–15 min |
 
 Am Ende zeigt das Skript eine Zusammenfassung mit dem **tatsächlichen** Stand von Geo-Daten und Einzugsgebieten. Es meldet Erfolg erst, wenn Config über den Master-Status und der WMS über eine echte SQL-gestützte GetMap-PNG-Antwort erreichbar sind.
@@ -249,6 +252,7 @@ Der Installer setzt die ausdrücklich gewählten Betriebsoptionen in `server/.en
 | `/home/bfkdo/ESAS` | Programm (Git-Checkout) |
 | `/home/bfkdo/ESAS/server/.env` | Server-Konfiguration (Vorlage `script/dot.env.linux`) |
 | `/home/bfkdo/ESAS/server/data/` | Referenzierte Datei-Payloads, Archive, Sicherungen, technische Daten und statische Ressourcen; keine operative JSON-Autorität |
+| `/home/bfkdo/ESAS/chatbot/data/knowledge_index/` | Am Gerät aufgebauter RAG-Index (nur mit KI) |
 | `/etc/einfo/database/bootstrap.json` | Geschützte Installationsidentität und Zugangsdaten (root:root, 0600) |
 | `/etc/einfo/database/runtime.env`, `import.env`, `wms.env` | Getrennte geschützte Dienstumgebungen für SQL-Runtime, Geo-Import und WMS-Token |
 | Config-Datenbank, Modul `webSearch` | Websuche des Chats, standardmäßig aus |
@@ -284,10 +288,11 @@ Der Installer setzt die ausdrücklich gewählten Betriebsoptionen in `server/.en
 2. **Funktion prüfen** (Abschnitt 6).
 3. **Nur mit KI:**
    * Admin-Panel → **Chatbot starten**. Der Chatbot startet nach einem Neustart des Servers **nicht** von selbst.
-   * Admin-Panel → **LLM-Modelle**: Dort stehen die Modelle des gewählten KI-Profils (Chat und Situationsfragen:
-     Chat-Modell; Simulation: `einfo-balanced`/`einfo-analysis` auf Basis des Profil-Modells). „Num GPU“ **leer**
-     lassen, dann verteilt Ollama selbst auf GPU und RAM (ohne GPU: CPU). Änderungen landen in
-     der Config-Datenbank und überstehen dadurch Updates.
+   * Admin-Panel → **KI-Modell-Verwaltung**: Dort stehen die Modelle des gewählten KI-Profils (Chat und
+     Situationsfragen: Chat-Modell; Simulation und Lageanalyse: im Profil `gpu` ebenfalls das Chat-Modell, sonst
+     `einfo-balanced`/`einfo-analysis` auf Basis des Profil-Modells). „Num GPU“ **leer** lassen, dann verteilt Ollama
+     selbst auf GPU und RAM (ohne GPU: CPU). Der **Denkmodus** ist je Aufgabe einschaltbar und standardmäßig aus.
+     Änderungen landen in der Config-Datenbank und überstehen dadurch Updates.
 4. **Optional – Websuche im Chat** (Abschnitt 8.1).
 5. **Datensicherung einrichten** (Abschnitt 10).
 
@@ -315,7 +320,7 @@ Mit KI:
 
 ```bash
 nvidia-smi                      # nur mit NVIDIA-GPU: Treiber geladen?
-ollama list                     # Chat-Modell des Profils, mxbai-embed-large, einfo-balanced, einfo-analysis
+ollama list                     # Chat-Modell des Profils, bge-m3; außer im Profil gpu auch einfo-balanced, einfo-analysis
 ollama ps                       # nach einer Chat-Frage: Spalte PROCESSOR zeigt GPU- bzw. CPU-Anteil
 systemctl status ollama --no-pager
 ```
@@ -372,16 +377,51 @@ Ist nginx bereits eingerichtet, ändert ein erneuter Lauf weder Firewall noch Ze
 cd /home/bfkdo/ESAS
 sudo bash script/fullinstall.sh --nur-modelle                          # Profil neu wählen (mit Empfehlung)
 sudo bash script/fullinstall.sh --nur-modelle -y --ki-profil cpu       # direkt ein Profil
-sudo bash script/fullinstall.sh --nur-modelle --chat-model gemma4:12b  # nur das Chat-Modell tauschen
+sudo bash script/fullinstall.sh --nur-modelle --chat-model gemma4:12b  # anderes Chat-Modell (im Profil gpu für alle Textaufgaben)
 ```
 
-`--nur-modelle` lädt die Modelle des Profils, baut `einfo-balanced`/`einfo-analysis` auf dem neuen Basismodell neu,
-passt die Ollama-Einstellungen (gleichzeitig geladene Modelle) und die LLM-Aufgabenparameter in Config an (Modelle, GPU-Layer,
-Zeitlimits) und startet den Server neu. Danach den Chatbot im Admin-Panel neu starten. Nicht mehr benötigte Modelle
-entfernst du mit `ollama rm <name>`.
+`--nur-modelle` erledigt in einem Lauf:
 
-Einzelne Modelle lassen sich auch im Admin-Panel unter **LLM-Modelle** pro Aufgabe einstellen. Das Modell muss dafür
-mit `ollama pull <name>` geladen sein.
+1. Ollama installieren oder aktualisieren, wenn die Version älter als 0.40.21 ist.
+2. Ollama-Einstellungen des Profils schreiben (`/etc/systemd/system/ollama.service.d/einfo.conf`) und Ollama neu starten.
+   Im Profil `gpu` bleibt das Modell dauerhaft geladen (`OLLAMA_KEEP_ALIVE=-1`), und der Kontextspeicher wird auf 8 Bit
+   verkleinert (`OLLAMA_KV_CACHE_TYPE=q8_0`), damit mehr Modellschichten auf die Grafikkarte passen.
+3. Modelle laden. Mit eigenem Simulationsmodell werden `einfo-balanced`/`einfo-analysis` darauf neu gebaut.
+4. Modelle und modellabhängige Werte **aller lokalen Aufgaben** auf das Profil setzen: Temperature, Max Tokens, Timeout,
+   Num GPU, Context Size, Top P, Top K, Repeat Penalty. Eigene Änderungen daran werden überschrieben. Unverändert bleiben
+   RAG- und Geo-Einstellungen, Denkmodus und alle Aufgaben, die auf einem anderen Ollama-Server laufen. Die Aufgabe
+   „Scan“ bekommt nur im Profil `gpu` ein anderes Modell.
+5. Embedding-Modell `bge-m3` in `server/.env` eintragen und den RAG-Index damit neu aufbauen (einige Minuten).
+6. Server neu starten. Danach den Chatbot im Admin-Panel neu starten.
+
+Werte des Profils `gpu` (Referenz-NUC). Context Size, Num GPU und Modell sind überall gleich, weil Ollama das Modell bei
+jeder Abweichung neu lädt:
+
+| Aufgabe | Temperature | Max Tokens | Timeout |
+|---|---|---|---|
+| Start, Operations | 0,05 | 4000 | 600 s |
+| Analysis | 0,2 | 4000 | 400 s |
+| Chat | 0,4 | 2048 | 240 s |
+| Situation-Question | 0,3 | 2048 | 240 s |
+| Summarization | 0,3 | 1500 | 240 s |
+| Default | 0,1 | 2048 | 240 s |
+
+Für alle Textaufgaben: Num GPU leer, Context Size 16384, Top P 0,95, Top K 64, Repeat Penalty 1.
+
+Nicht mehr benötigte Modelle entfernst du mit `ollama rm <name>`. Nach dem Wechsel auf das Profil `gpu` sind das
+`einfo-balanced`, `einfo-analysis`, `qwen2.5:14b`, `llama3.1:8b`, `mxbai-embed-large` und `qwen2.5vl:7b` – außer du hast
+sie im Admin-Panel noch eingetragen (z. B. `llama3.1:8b` im Hybrid-Filter für die LLM-Zusammenfassung).
+
+Einzelne Modelle lassen sich auch im Admin-Panel unter **KI-Modell-Verwaltung** pro Aufgabe einstellen. Das Modell muss
+dafür mit `ollama pull <name>` geladen sein.
+
+### Denkmodus
+
+Modelle wie `gemma4`, `qwen3` und `qwen3-vl` können vor der Antwort überlegen. Das kostet Zeit, und der Denktext zählt zu
+„Max Tokens“. ESAS schaltet ihn deshalb bei jeder Anfrage ausdrücklich aus. Im Admin-Panel unter **KI-Modell-Verwaltung**
+lässt er sich je Aufgabe mit **Denkmodus** einschalten; dann „Max Tokens“ und „Timeout“ erhöhen und mit „Modell testen“
+prüfen. Für Start, Operations, Analysis und Scan ist er nicht empfohlen. Kennt das Modell keinen Denkmodus, läuft die
+Anfrage unverändert ohne ihn.
 
 ### Ollama auf einem zweiten KI-Rechner (je Aufgabe wählbar)
 
@@ -404,12 +444,13 @@ sudo ufw allow from 192.168.1.10 to any port 11434 proto tcp
 sudo ufw deny 11434/tcp
 ```
 
-Modelle für den KI-Rechner vom Stabsserver aus anlegen (inkl. `einfo-balanced`/`einfo-analysis`):
+Modelle für den KI-Rechner vom Stabsserver aus laden – jeweils das Modell, das bei der Aufgabe eingetragen ist:
 
 ```bash
-cd /home/bfkdo/ESAS
-OLLAMA_URL=http://192.168.1.20:11434 bash chatbot/setup_kanban_models.sh
-OLLAMA_HOST=http://192.168.1.20:11434 ollama pull mxbai-embed-large   # nur wenn die Embeddings dorthin sollen
+OLLAMA_HOST=http://192.168.1.20:11434 ollama pull gemma4:26b
+OLLAMA_HOST=http://192.168.1.20:11434 ollama pull bge-m3              # nur wenn die Embeddings dorthin sollen
+# nur mit eigenem Simulationsmodell (einfo-balanced/einfo-analysis):
+OLLAMA_URL=http://192.168.1.20:11434 bash /home/bfkdo/ESAS/chatbot/setup_kanban_models.sh
 ```
 
 Danach im Admin-Panel den Server anlegen, **Speichern**, **Verbindung testen** und die Aufgaben zuordnen.
@@ -422,8 +463,8 @@ Hinweise:
 * Anfragen an den KI-Rechner enthalten Einsatzdaten und laufen unverschlüsselt über `http`. Den Rechner daher nur im
   eigenen, geschützten Netz betreiben. Eine Adresse mit `https://` (z. B. über einen Reverse Proxy vor Ollama) wird
   ebenfalls angenommen; Benutzername/Passwort in der Adresse sind nicht erlaubt.
-* Für die Embeddings muss auf dem gewählten Server dasselbe Embedding-Modell (`LLM_EMBED_MODEL`, Standard
-  `mxbai-embed-large`) installiert sein, sonst passt der vorhandene RAG-Index nicht.
+* Für die Embeddings muss auf dem gewählten Server das Embedding-Modell aus `server/.env` (`LLM_EMBED_MODEL`)
+  installiert sein, sonst passt der vorhandene RAG-Index nicht.
 * Der System-Status (GPU/CPU/RAM) im Admin-Panel zeigt weiterhin nur den Stabsserver.
 
 ## 8. Optionale Funktionen
@@ -638,7 +679,8 @@ noch FTP noch ein Mailserver, KI wird nicht benötigt.
 * Gemessene Feldpositionen je Ausdruck liegen unter `scan/layouts/` (60 Tage), noch nicht übernommene Scans unter
   `scan/inbox/` (7 Tage). Übernommene Scans liegen in der Dateiablage (Ordner „Meldezettel-Scans“).
 * **Handschrift mit KI** (optional): braucht ein Vision-Modell auf dem Ollama-Server der KI-Aufgabe „Scan“
-  (Adminpanel → KI-Modell-Verwaltung), Standard `qwen2.5vl:7b` (ca. 6 GB):
+  (Adminpanel → KI-Modell-Verwaltung). Das KI-Profil `gpu` lädt `qwen3-vl:8b` (ca. 6 GB) und trägt es ein. Bei den
+  anderen Profilen ist `qwen2.5vl:7b` eingetragen und selbst zu laden:
 
   ```bash
   ollama pull qwen2.5vl:7b                                      # lokal
@@ -672,8 +714,14 @@ cd ~/ESAS && bash script/deploy.sh
 * `deploy.sh` startet `kanban-server` und `kanban-wms` neu. Mit der polkit-Regel (legt `fullinstall.sh` an; auf
   bestehenden Systemen einmalig `sudo bash ~/ESAS/script/install_polkit_rule.sh`) ohne Passwort. Ohne Regel
   startet `deploy.sh` über `sudo` neu (fragt höchstens einmal im Terminal – keine polkit-Abfrage mit Zeitablauf mehr).
-* Nach einem Update mit neuen Wissensdateien den RAG-Index neu bauen: `cd ~/kanban/chatbot && npm run build-index`.
-  Die Webinhalte aus `chatbot/knowledge/web/` kommen dabei wieder in den Index.
+* Nach einem Update mit neuen Wissensdateien den RAG-Index neu bauen: Admin-Panel → **Knowledge-Basis (RAG)** →
+  **Ingest starten**, oder `cd ~/ESAS/chatbot && npm run build-index` (nutzt immer den lokalen Ollama). Nicht während der
+  Stabsarbeit: Das Embedding-Modell belegt einige Minuten die Grafikkarte.
+  * Der Index liegt in `chatbot/data/knowledge_index/` und bleibt bei Updates erhalten. Der mit ESAS ausgelieferte Index
+    (`chatbot/knowledge_index/`, gebaut mit `mxbai-embed-large`) gilt nur, solange kein eigener aufgebaut wurde.
+  * Webinhalte aus `chatbot/knowledge/web/` und im Index gespeicherte bestätigte Antworten bleiben beim Neuaufbau erhalten.
+  * Adressen, POI und Gebäude aus `chatbot/knowledge/Adressen/` kommen nicht in den Index; sie liefert PostGIS.
+  * Schlägt der Aufbau fehl, bleibt der bisherige Index in Verwendung.
 * Abgelaufener GitHub-Token: `GIT_REPO_URL` in `~/deploy.conf` ersetzen. Der Token steht nur dort (Rechte 600).
   `deploy.sh` legt ihn nicht in `.git/config` ab und entfernt ihn dort, falls ihn ein älteres Deployment
   hinterlassen hat.
@@ -799,6 +847,8 @@ Hinweis: Benutzer, Master-Verifier, Fetcher-Zugangsdaten und Sitzungen liegen in
 | KI zu langsam oder Zeitüberschreitungen (ohne GPU) | kleineres Profil: `sudo bash script/fullinstall.sh --nur-modelle --ki-profil cpu-klein` |
 | Ollama bricht ab / „out of memory“ | Profil zu groß für den RAM: kleineres Profil wählen (Abschnitt 7) |
 | Chat antwortet nicht / Zeitüberschreitung | Admin-Panel: Chatbot starten; `ollama list` prüfen; das erste Laden von `gemma4:26b` dauert bis zu 1 min |
+| Chat findet Dokumente nicht, Hinweis „Der Index wurde mit … aufgebaut“ im Admin-Panel | Embedding-Modell gewechselt, Index noch alt: Admin-Panel → Knowledge-Basis (RAG) → **Ingest starten** (Abschnitt 9) |
+| „im Denkmodus keine Antwort geliefert“ | „Max Tokens“ der Aufgabe erhöhen oder Denkmodus ausschalten (Abschnitt 7) |
 | KI-Aufgabe auf zweitem KI-Rechner meldet Fehler / „invalid_model“ | Admin-Panel → KI-Modell-Verwaltung → Ollama-Server → **Verbindung testen**; am KI-Rechner `OLLAMA_HOST`, Firewall (`ufw status`) und `OLLAMA_HOST=<adresse> ollama list` prüfen (Abschnitt 7) |
 | Kontakte: Fehler beim Laden | Geschützte Config-SQL-Anbindung und `systemctl status postgresql kanban-server` prüfen |
 | Lagekarte ohne Einsätze/Fahrzeuge | `systemctl status kanban-wms` |
@@ -877,12 +927,13 @@ SMTP-Host und keine Zugangsdaten. Auch Postfach-/Inbound-Regeln und deren Anmeld
 | `WEB_SEARCH_ENABLED` | leer | `0` schaltet die Websuche des Chats hart ab (Abschnitt 8.1) |
 | `OLLAMA_API_KEY` | leer | geschützter Provider-Schlüssel für die Websuche (nicht in DB-Einstellungen) |
 | `LLM_BASE_URL` | `http://127.0.0.1:11434` | Ollama-Adresse |
-| `LLM_EMBED_MODEL` | `mxbai-embed-large` | Modell für den RAG-Index |
+| `LLM_EMBED_MODEL` | `bge-m3` durch den Installer, sonst `mxbai-embed-large` | Modell für Wissenssuche und RAG-Index. Nach einer Änderung den Index neu aufbauen (Abschnitt 9) |
+| `LLM_EMBED_NUM_GPU` | `0` durch den Installer, sonst leer | Schichten des Embedding-Modells auf der GPU. `0` = CPU, damit der Grafikspeicher dem Chat-Modell bleibt; der Index-Aufbau nutzt trotzdem die GPU. Leer = Ollama entscheidet |
 | `LLM_CHAT_TIMEOUT_MS`, `LLM_SIM_TIMEOUT_MS` | | Zeitlimits; besser über das KI-Profil bzw. Admin-Panel einstellen |
 | `RAG_TOP_K`, `RAG_SCORE_THRESHOLD` | | Anzahl und Mindestähnlichkeit der RAG-Treffer |
 
 Modelle, GPU-Layer und Zeitlimits je Aufgabe werden in der Config-Datenbank gespeichert
-(Admin-Panel → LLM-Modelle bzw. `--nur-modelle`). Der Chatbot liest die aktuelle Konfiguration ausschließlich über eine lesende SQL-Sicht. LLM-Aufgabenparameter und Promptvorlagen lassen sich auch bei gestopptem Chatbot im Admin-Panel bearbeiten.
+(Admin-Panel → KI-Modell-Verwaltung bzw. `--nur-modelle`). Der Chatbot liest die aktuelle Konfiguration ausschließlich über eine lesende SQL-Sicht. LLM-Aufgabenparameter und Promptvorlagen lassen sich auch bei gestopptem Chatbot im Admin-Panel bearbeiten.
 
 ### 12.6 Google-Places-Schlüssel (Adresssuche im Client)
 

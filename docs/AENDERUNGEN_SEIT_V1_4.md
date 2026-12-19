@@ -10,6 +10,20 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 19.12.2026 – KI-Modelle, Denkmodus und Wissensindex
+
+Keine Migration; neues Feld `think` je Aufgabe im bestehenden Config-Modul `llmTasks` (fehlt = aus).
+
+- Denkmodus: Jede Ollama-Anfrage enthält `think` ausdrücklich. `true` nur bei Einstellung im Adminpanel und wenn `/api/show` die Fähigkeit `thinking` meldet. Hilfsanfragen (Websuche-Entscheidung, Adressnamen, JSON-Reparatur, Änderungsvorschläge, NLU) laufen immer ohne. Denktext ohne Antwort ergibt eine eigene Fehlermeldung ohne Wiederholung.
+- Hilfsanfragen verwenden `num_ctx`, `num_batch` und `num_gpu` der zugehörigen Aufgabe; abweichende Werte lösten ein Neuladen des Modells aus.
+- KI-Profil `gpu`: ein Modell für alle Textaufgaben mit gleichen Ladeoptionen (`server/utils/llmProfiles.mjs`), Ollama ab 0.40.21, `OLLAMA_KEEP_ALIVE=-1`, `OLLAMA_KV_CACHE_TYPE=q8_0`. `setup_kanban_models.sh` findet sein Verzeichnis selbst (bisher fest `/home/bfkdo/kanban`).
+- Embeddings: `bge-m3` durch den Installer, Endpunkt `/api/embed` (kürzt zu lange Texte; `/api/embeddings` lehnt sie in aktuellen Ollama-Versionen ab). `LLM_EMBED_MODEL` hat Vorrang vor `CHATBOT_PROFILE`; bisher überschrieb das Standardprofil den Wert.
+- *Behoben:* Der Index-Neuaufbau brach mit „Invalid string length“ ab und hinterließ ein unbrauchbares Dateipaar, seit die Adressdateien in `chatbot/knowledge/Adressen/` liegen (rund 47.000 von 50.000 Abschnitten, die meisten Adressen doppelt). Geo-Datensätze kommen nur noch in den Index, wenn eine Aufgabe `geoSource` `rag` oder `both` verwendet. Wortgleiche Dokumentabschnitte zählen einmal. Ergebnis: rund 2.500 Abschnitte statt 1.207 im ausgelieferten Index.
+- Index am Gerät in `chatbot/data/knowledge_index/` statt in den versionierten Dateien, mit Angabe des Embedding-Modells. Passt es nicht zur Einstellung, ist die Vektorsuche aus, und das Adminpanel weist darauf hin. Ein fehlgeschlagener Aufbau lässt den bisherigen Index stehen; bestätigte Antworten werden übernommen.
+- *Behoben:* Das Timeout der Aufgabe gilt auch über 300 s. Bisher brach `fetch` jede Anfrage ohne Streaming nach 300 s ab (`UND_ERR_HEADERS_TIMEOUT`); betroffen waren Start und Operations der Simulation, der Simulations-Worker beim Warten auf den Schritt und der Scan (`server/utils/longWaitDispatcher.mjs`).
+
+Auf dem Referenz-NUC noch nicht gemessen.
+
 ## Ergänzung 14.12.2026 – Katastrophenkategorien
 
 Config v43: eigener Katalog `public.disaster_categories`, Adminpflege, Leseschnittstelle und getrennte Validierung für Stabsbeginn und Checklistenvorlagen. Migration 42→43 erhält alle Einsatzboard-Typen, Vorlagen und historischen Szenarien. CSV-Export mit neuer Kopfzeile, alter Import kompatibel.

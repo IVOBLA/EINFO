@@ -412,6 +412,14 @@ praktischer Auswirkung.
 * *Neu:* Je KI-Aufgabe (Chat, Lageanalyse, Simulation, Zusammenfassung …) und für die Wissensbasis ist im
   Adminpanel wählbar, auf welchem Rechner die KI läuft. So kann z. B. die Lageanalyse auf einen zweiten KI-Rechner
   ausweichen, damit der Chat im Einsatz die Grafikkarte des Stabsservers für sich hat.
+* *Neu:* **Denkmodus** je KI-Aufgabe im Adminpanel: Ein dafür geeignetes Modell überlegt vor der Antwort. Das dauert
+  länger und ist standardmäßig aus.
+* *Behoben:* Die Wissensbasis lässt sich wieder vollständig neu aufbauen. Danach findet der Chatbot auch später
+  hinzugefügte Unterlagen, z. B. das SKKM-Skriptum 2025, den SKKM-Leitfaden für das Risikomanagement, das ÖBFV-Heft 122
+  sowie das Kärntner Katastrophenhilfe- und Feuerwehrgesetz. Passt der Suchindex nicht zum eingestellten Modell, weist
+  das Adminpanel darauf hin.
+* *Behoben:* Braucht die KI für einen Simulationsschritt länger als fünf Minuten, bricht er nicht mehr vorzeitig ab. Es
+  gilt das im Adminpanel eingestellte Timeout.
 
 * *Neu:* Bei expliziter Freigabe im Adminpanel kann der KI-Chat Änderungen am Einsatz- und Aufgabenboard vorbereiten. Sie werden erst nach Prüfung der Vorschau und ausdrücklicher Bestätigung durchgeführt.
 
