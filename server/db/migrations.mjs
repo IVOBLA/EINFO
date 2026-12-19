@@ -1,3 +1,4 @@
+import {protectedTables} from "./maintenanceTables.mjs";
 import {createHash} from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { DATABASE_SCHEMA_VERSIONS, assertDatabaseRole } from "./registry.mjs";
@@ -396,7 +397,17 @@ export function migrationsForRole(role) {
     version:role==="config"?44:4,description:"Generic exclusive maintenance write barrier",
     async up(client){await client.query(await readFile(new URL("./migrations/maintenance-peers-001.sql",import.meta.url),"utf8"));},
   });
+  if(role==="geo") migrations.push({version:5,description:"Exclusive maintenance blocks new reference imports",async up(client){await client.query(await readFile(new URL("./migrations/geo-005.sql",import.meta.url),"utf8"));}});
   if(role==="core") migrations.push({version:32,description:"Generic exclusive maintenance guard",async up(client){await client.query(await readFile(new URL("./migrations/core-032.sql",import.meta.url),"utf8"));}});
+  migrations.push({version:({core:33,config:45,geo:6})[role],description:"Verified operational maintenance rollback",
+    async up(client){
+      const sql=await readFile(new URL("./migrations/maintenance-integrity-001.sql",import.meta.url),"utf8");
+      const names=protectedTables[role].map(name=>{
+        if(!/^[a-z_]+\.[a-z_]+$/.test(name))throw Error("Ungültige Wartungstabelle");
+        return "'"+name+"'";
+      });
+      await client.query(sql.replace("__PROTECTED_TABLES__",names.join(",")));
+    }});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

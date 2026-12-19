@@ -3,15 +3,16 @@
 import pg from "pg";
 import {readDatabaseBootstrap,verifyDatabaseIdentity} from "../db/registry.mjs";
 import {changeBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
-import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
-let core,config;
+import {inspectRecovery,recoverBenchmark} from "../../modules/ki-benchmark/recovery.mjs";
+import {verifyNoDatabaseSessions,verifyReleasedDatabases} from "../../modules/ki-benchmark/installerGate.mjs";
+let core,config,geo;
 try{
   const action=process.argv[2];
-  if(!["install","remove"].includes(action))throw Error("Ungültige Modulaktion");
+  if(!["install","remove","inspect","recover"].includes(action))throw Error("Ungültige Modulaktion");
   let input="";
   for await(const chunk of process.stdin){input+=chunk;if(input.length>32768)throw Error("Bootstrap zu groß");}
-  const targets=readDatabaseBootstrap(JSON.parse(input),["core","config"]);
-  for(const role of ["core","config"]){
+  const targets=readDatabaseBootstrap(JSON.parse(input),["core","config","geo"]);
+  for(const role of ["core","config","geo"]){
     const t=targets[role];
     if(t.host!=="127.0.0.1"||t.port!==5432||t.sslMode!=="disabled"||t.user!=="einfo_"+role+"_runtime")throw Error("Modul unterstützt nur eindeutig lokale Installation");
   }
@@ -22,12 +23,23 @@ try{
   };
   core=await connect(targets.core);
   config=await connect(targets.config);
-  const verified=()=>verifyNoDatabaseSessions({core,config});
-  const result=await changeBenchmarkInstallation({core,config,action,verifyStopped:verified});
-  if(!await verified())throw Error("Datenbanksitzungen während Moduländerung erkannt");
-  if(result.current.partial||result.current.installed!==(action==="install"))throw Error("Modulzustand nicht bestätigt");
-  process.stdout.write(JSON.stringify(result.current)+"\n");
+  geo=await connect(targets.geo);
+  const clients={core,config,geo};
+  const verified=()=>verifyNoDatabaseSessions(clients);
+  if(action==="inspect"){
+    process.stdout.write(JSON.stringify(await inspectRecovery(clients))+"\n");
+  }else if(action==="recover"){
+    const [runId,leaseId,...approved]=process.argv.slice(3);
+    const result=await recoverBenchmark({...clients,runId,leaseId,approved});
+    process.stdout.write(JSON.stringify(result)+"\n");
+  }else{
+    await verifyReleasedDatabases(clients);
+    const result=await changeBenchmarkInstallation({core,config,action,verifyStopped:verified});
+    if(!await verified())throw Error("Datenbanksitzungen während Moduländerung erkannt");
+    if(result.current.partial||result.current.installed!==(action==="install"))throw Error("Modulzustand nicht bestätigt");
+    process.stdout.write(JSON.stringify(result.current)+"\n");
+  }
 }catch{
-  console.error("KI-Benchmark: SQL-Lifecycle verweigert oder fehlgeschlagen. Datenbankidentität, Stillstand, Wartungsmarker und Modulstatus prüfen.");
+  console.error("KI-Benchmark: SQL-Lifecycle verweigert oder fehlgeschlagen. Datenbankidentität, Stillstand, Wartungsmarker, Prüfsummen, Modellbelegung und Modulstatus prüfen.");
   process.exitCode=1;
-}finally{await config?.end();await core?.end();}
+}finally{await geo?.end();await config?.end();await core?.end();}

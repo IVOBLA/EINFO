@@ -1,3 +1,4 @@
+import {tables,protectedTables} from "./maintenanceTables.mjs";
 import {ARCHITECTURE_VERSION,assertDatabaseRole} from "./registry.mjs";
 import {migrationsForRole} from "./migrations.mjs";
 const literal=v=>"'"+String(v).replaceAll("'","''")+"'";
@@ -6,11 +7,6 @@ export function databaseLoginNames(role){
   assertDatabaseRole(role);
   return ["einfo_"+role+"_runtime","einfo_"+role+"_backup",...(role==="geo"?["einfo_geo_chatbot","einfo_geo_importer"]:role==="config"?["einfo_config_chatbot"]:[])];
 }
-const tables={
-  core:["ai_memory.conversations","ai_memory.feedback","ai_memory.knowledge","ai_memory.history","public.weather_warning_receipts","public.mailbox_deletion_audit","public.mailbox_state","public.mailbox_messages","public.mailbox_receipts","public.mailbox_attachments","public.mail_inbox_messages","public.mail_inbox_payloads","public.mail_filed_payloads","public.einfo_etb","public.einfo_etb_candidates","public.scenarios","public.scenario_state","public.scenario_sequences","public.staff_assignments","public.board_columns","public.incidents","public.incident_sections","public.incident_assignments","public.protocol_entries","public.protocol_edit_locks","public.protocol_actions","public.protocol_recipients","public.protocol_history","public.protocol_print_history","public.business_journal","public.tasks","public.task_history","public.task_protocol_links","public.unit_status","public.unit_assignments","public.vehicle_positions","public.group_status","public.operational_audit","public.incident_history","public.attachment_references","public.attachment_backup_pins","public.attachment_backup_sets","public.initialsetup_history","public.manual_archive_history","public.archived_scope_ids"],
-  config:["public.chatbot_geo_keywords","public.chatbot_behavior_config","public.chatbot_unit_templates","public.chatbot_experimental_scenarios","public.chatbot_prompt_templates","public.chatbot_llm_tasks","public.chatbot_scenario_templates","public.chatbot_weather_policy","public.chatbot_pegel_policy","public.chatbot_web_config","public.chatbot_analysis_config","public.chatbot_postgis_options","public.contacts","public.contact_channels","public.contact_field_options","public.einfo_chatbot_config","public.einfo_etb_rules","public.unit_templates","public.incident_types","public.disaster_categories","public.checklist_items","public.roles","public.role_app_permissions","public.group_locations","public.module_defaults","einfo_meta.seed_manifest","public.user_master","public.users","public.user_roles","public.user_sessions","public.module_settings","public.encrypted_module_secrets","public.scenario_templates","public.system_audit","public.file_metadata","public.mailboxes","public.mailbox_policy","public.session_policy"],
-  geo:["einfo_local.ai_knowledge","einfo_local.ai_knowledge_receipts","einfo_local.web_places","public.spatial_ref_sys"],
-};
 // SQL appended within the existing isolated psql session after the dump's
 // transaction commits, still before any database rename. ON_ERROR_STOP makes
 // absent/incompatible markers or incomplete schema a failed restore.
@@ -21,7 +17,10 @@ export function restoredSchemaValidation(target){
   const missing=requiredObjects.map(t=>"pg_catalog.to_regclass("+literal(t)+") IS NULL");
   // Views are guarded through their base tables. Imported reference layers
   // are separate from the local Geo records maintained by ESAS.
-  const guarded=tables[role].filter(t=>t!=="public.business_journal"&&!t.startsWith("public.chatbot_")&&t!=="public.spatial_ref_sys");
+  const guarded=protectedTables[role];
+  missing.push("NOT EXISTS (SELECT 1 FROM einfo_meta.maintenance_gate WHERE singleton AND baseline IS NULL)",
+    "pg_catalog.to_regprocedure('einfo_meta.protected_fingerprint()') IS NULL",
+    "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='einfo_meta.maintenance_gate'::regclass AND tgname='verify_maintenance_change' AND tgenabled IN ('O','A') AND tgtype=19 AND tgfoid=to_regprocedure('einfo_meta.verify_maintenance_change()'))");
   missing.push(`EXISTS (SELECT 1 FROM unnest(ARRAY[${guarded.map(literal).join(",")}]) AS expected(rel)
         WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(expected.rel)
           AND tgname='guard_operational_write' AND tgenabled IN ('O','A') AND tgtype=62
@@ -45,6 +44,7 @@ export function restoredSchemaValidation(target){
   }
   if(role==="geo")missing.push("pg_catalog.to_regprocedure('einfo_local.write_ai_knowledge(uuid,text,uuid,text,text,jsonb,integer)') IS NULL");
   if(role==="geo")missing.push("pg_catalog.to_regprocedure('einfo_local.confirm_web_place(text,text,text,text,text,text,text,double precision,double precision,text,text,text,text)') IS NULL");
+  if(role==="geo")missing.push("NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='einfo_meta.maintenance_gate'::regclass AND tgname='guard_import_connection' AND tgenabled IN ('O','A') AND tgtype=19 AND tgfoid=to_regprocedure('einfo_meta.guard_import_connection()'))");
   const checks=missing.join(" OR ");
   const marker=`(SELECT count(*) FROM einfo_meta.database_identity)=1 AND EXISTS(
     SELECT 1 FROM einfo_meta.database_identity WHERE singleton=true AND logical_role=${literal(role)}

@@ -65,8 +65,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,44);
-        assert.equal(DATABASE_SCHEMA_VERSIONS.core,32);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,45);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
         assert.ok(before.length>0);
@@ -79,7 +79,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await assert.rejects(owner.query("INSERT INTO public.checklist_items(incident_type,role_id,title,repeat_minutes) VALUES('__stabsbeginn__','S4','CI',1)"),{code:"23514"});
         await owner.query("INSERT INTO public.checklist_items(incident_type,role_id,title) VALUES('Türöffnung','S4','Bestand')");
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations});
-        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,44);
+        assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,DATABASE_SCHEMA_VERSIONS.config);
         assert.equal((await owner.query("SELECT title FROM public.checklist_items WHERE incident_type='Türöffnung'")).rows[0].title,"Bestand");
         assert.deepEqual((await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows,before);
         const cats=(await owner.query("SELECT name FROM public.disaster_categories")).rows.map(r=>r.name);

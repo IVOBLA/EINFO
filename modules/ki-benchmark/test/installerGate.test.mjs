@@ -14,3 +14,16 @@ test("missing or duplicate owner PIDs fail closed without querying",async()=>{
 test("database failure is propagated",async()=>{
   await assert.rejects(verifyNoDatabaseSessions({core:{processID:12,query:async()=>{throw Error("unavailable");}},config:{processID:14}}),/unavailable/);
 });
+
+test("offline guard includes Geo, prepared transactions and a fresh session snapshot",async()=>{
+  const core={processID:12,query:async(sql,params)=>{
+    assert.match(sql,/pg_prepared_xacts/);
+    assert.match(sql,/pg_stat_clear_snapshot/);
+    assert.deepEqual(params,[["einfo_core","einfo_config","einfo_geo"],[12,14,16]]);
+    return {rows:[{idle:true}]};
+  }};
+  const config={processID:14};
+  assert.equal(await verifyNoDatabaseSessions({core,config,geo:{processID:16}}),true);
+  assert.equal(await verifyNoDatabaseSessions({core,config,geo:{processID:14}}),false);
+  assert.equal(await verifyNoDatabaseSessions({core,config,geo:null}),false);
+});

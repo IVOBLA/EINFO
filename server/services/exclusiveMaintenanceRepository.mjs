@@ -14,6 +14,13 @@ export function createExclusiveMaintenanceRepository({transaction,configTransact
       return rows.length===1&&rows[0].held===leaseId;
     })));
     if(verified.some(ok=>ok!==true))throw conflict("Wartungsverriegelung in Config oder Geo stimmt nicht überein");
+    if(coordinated&&leaseId!==null){
+      // Check after the ACL transaction committed. Previously connected
+      // importers must drain before any worker is allowed to start.
+      const {rows}=await geoTransaction(c=>c.query(
+        "SELECT NOT has_database_privilege('einfo_geo_importer',current_database(),'CONNECT') AND NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND usename='einfo_geo_importer') AS idle"));
+      if(rows.length!==1||rows[0].idle!==true)throw conflict("Geo-Import aktiv oder Status unbekannt");
+    }
   };
   async function changePeer(peer,leaseId,acquire,allowIdle=false){
     return peer(async client=>{
@@ -77,8 +84,6 @@ export function createExclusiveMaintenanceRepository({transaction,configTransact
           }
         }
         await checkPeers(leaseId);
-        const {rows}=await geoTransaction(c=>c.query("SELECT NOT EXISTS(SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND usename='einfo_geo_importer') AS idle"));
-        if(rows.length!==1||rows[0].idle!==true)throw conflict("Geo-Import aktiv oder Status unbekannt");
       });
       return marker;
     }catch(error){

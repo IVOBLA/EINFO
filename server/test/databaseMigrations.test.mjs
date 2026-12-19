@@ -143,3 +143,26 @@ test("Config and Geo bar concurrent writes and reserve control only for the serv
     }
   }
 });
+
+test("Geo admission and release change exactly the designated importer's connection grant",async()=>{
+  let sql;
+  await migrationsForRole("geo").find(m=>m.version===5).up({query:async text=>{sql=text;}});
+  assert.match(sql,/BEFORE UPDATE OF lease_id ON einfo_meta\.maintenance_gate/);
+  assert.match(sql,/REVOKE CONNECT ON DATABASE einfo_geo FROM einfo_geo_importer/);
+  assert.match(sql,/GRANT CONNECT ON DATABASE einfo_geo TO einfo_geo_importer/);
+  assert.match(sql,/a\.grantor=d\.datdba/);
+  assert.doesNotMatch(sql,/ALTER ROLE|pg_terminate_backend/);
+});
+
+test("maintenance integrity checks the complete fixed table inventory and never exposes a hash function",async()=>{
+  for(const [role,count] of [["core",44],["config",26],["geo",3]]){
+    let sql;
+    await migrationsForRole(role).at(-1).up({query:async text=>{sql=text;}});
+    const names=sql.match(/FOREACH target IN ARRAY ARRAY\[(.*?)\]/)[1].split(",");
+    assert.equal(new Set(names).size,count);
+    assert.doesNotMatch(sql,/__PROTECTED_TABLES__|ki_benchmark_/);
+    assert.match(sql,/REVOKE ALL ON FUNCTION einfo_meta.protected_fingerprint\(\) FROM PUBLIC/);
+    assert.match(sql,/OLD.baseline IS DISTINCT FROM einfo_meta.protected_fingerprint\(\)/);
+    assert.match(sql,/BEFORE UPDATE OF lease_id/);
+  }
+});

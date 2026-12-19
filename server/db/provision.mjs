@@ -61,6 +61,9 @@ function scramVerifier(password) {
 async function grantImporter(client, account) {
   const importer = id(account.name);
   const readers = accounts.filter(a=>a.role==="geo" && !a.importer && !a.backup).map(a=>id(a.name)).join(", ");
+  // Hold the shared gate until the surrounding grant transaction commits.
+  if((await client.query("SELECT einfo_meta.maintenance_idle() AS idle")).rows[0]?.idle!==true)
+    throw Error("Geo-Wartung aktiv, Importberechtigungen unverändert");
   await client.query(`GRANT CONNECT ON DATABASE einfo_geo TO ${importer};
     GRANT USAGE ON SCHEMA einfo_meta TO ${importer};
     GRANT SELECT ON TABLE einfo_meta.database_identity TO ${importer};

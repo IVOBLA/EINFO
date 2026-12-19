@@ -1,12 +1,19 @@
 #!/usr/bin/env bash
-# Optional admin/catalog installation only. Does not start or stop services.
+# Optional offline installation, inspection and verified recovery. No service starts.
 set -euo pipefail
 set +x
 umask 077
 die(){ echo "KI-Benchmark: $*" >&2; exit 1; }
 [[ $EUID == 0 ]] || die "Root-Rechte erforderlich."
-[[ $# == 1 && ( "$1" == install || "$1" == remove ) ]] || die "Aufruf: install.sh install|remove"
-action="$1"
+action="${1:-}"
+case "$action" in
+  install|remove|inspect) [[ $# == 1 ]] || die "Unerwartete Argumente." ;;
+  recover) [[ $# -ge 3 && $# -le 24 ]] || die "recover LAUF-ID ERWERBS-ID [OLLAMA-URL ...]" ;;
+  *) die "Aufruf: install.sh install|remove|inspect|recover" ;;
+esac
+if [[ "$action" == remove ]]; then
+  echo "Entfernung löscht Benchmarkläufe, Ergebnisse, eigene Fälle und Moduleinstellungen. Gewünschte Exporte vorher im Adminpanel sichern." >&2
+fi
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd -P)"
 private=/etc/einfo/database
 bootstrap="$private/bootstrap.json"
@@ -33,15 +40,25 @@ flock -n 9 || die "Datenbankinstallation läuft."
 [[ "$(systemctl show -p LoadState --value kanban-server.service)" == loaded &&
    "$(systemctl show -p WorkingDirectory --value kanban-server.service)" == "$root/server" ]] || die "ESAS-Serverdienst nicht eindeutig zuordenbar."
 check_stopped(){
-  local name load state pid
+  local name load state pid control group
   for name in kanban-server.service kanban-wms.service chatbot.service; do
     load="$(systemctl show -p LoadState --value "$name" 2>/dev/null)" || [[ "$load" == not-found ]] || return 1
     [[ "$load" == not-found ]] && continue
     [[ "$load" == loaded || "$load" == masked ]] || return 1
     state="$(systemctl show -p ActiveState --value "$name")" || return 1
     pid="$(systemctl show -p MainPID --value "$name")" || return 1
-    [[ ( "$state" == inactive || "$state" == failed ) && "$pid" == 0 ]] || return 1
+    control="$(systemctl show -p ControlPID --value "$name")" || return 1
+    [[ ( "$state" == inactive || "$state" == failed ) && "$pid" == 0 && "$control" == 0 ]] || return 1
+    group="$(systemctl show -p ControlGroup --value "$name")" || return 1
+    if [[ -n "$group" && -d "/sys/fs/cgroup$group" ]]; then
+      grep -qx 'populated 0' "/sys/fs/cgroup$group/cgroup.events" || return 1
+    fi
   done
+  # An orphaned child can survive a failed service. Treat an unavailable
+  # process inventory as unknown, never as proof of a clean shutdown.
+  local rc=0
+  pgrep -f -- '(^|/)ki-benchmark/workerProcess[.]mjs([[:space:]]|$)' >/dev/null || rc=$?
+  [[ $rc == 1 ]] || return 1
   bash "$root/script/checkDeployStab.sh"
 }
 check_stopped || die "Stabsstatus oder Stillstand der Dienste nicht bestätigt."
@@ -63,9 +80,13 @@ trap 'rm -rf -- "$stage"; if [[ -n "$tmp" ]]; then rm -f -- "$tmp"; fi' EXIT
 chown -R root:postgres "$stage"
 chmod -R u=rwX,g=rX,o= "$stage"
 check_stopped || die "Dienst- oder Stabsstatus hat sich geändert."
-runuser -u postgres -- env -i PATH=/usr/bin:/bin "$node" "$stage/server/scripts/kiBenchmarkLifecycle.mjs" "$action" <"$bootstrap" ||
+runuser -u postgres -- env -i PATH=/usr/bin:/bin "$node" "$stage/server/scripts/kiBenchmarkLifecycle.mjs" "$@" <"$bootstrap" ||
   die "SQL-Lifecycle fehlgeschlagen; vorhandene Dienstkonfiguration bleibt unverändert."
 check_stopped || die "Dienst- oder Stabsstatus hat sich geändert; Modulstatus prüfen."
+if [[ "$action" == inspect || "$action" == recover ]]; then
+  echo "KI-Benchmark: Prüfung $action abgeschlossen. Dienstkonfiguration unverändert, Dienste bleiben gestoppt."
+  exit 0
+fi
 if [[ "$action" == install ]]; then
   install -d -o root -g root -m 755 "$dropin"
   tmp="$(mktemp "$dropin/.einfo-ki-benchmark.XXXXXXXX")"

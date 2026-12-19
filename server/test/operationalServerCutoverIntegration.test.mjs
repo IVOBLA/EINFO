@@ -25,6 +25,7 @@ import {createBenchmarkProcessAdapter} from "../../modules/ki-benchmark/processA
 import {createExclusiveMaintenanceRepository} from "../services/exclusiveMaintenanceRepository.mjs";
 import {createExclusiveMaintenance} from "../utils/exclusiveMaintenance.mjs";
 import {createRestoreGate} from "../utils/restoreGate.mjs";
+import {inspectRecovery,recoverBenchmark} from "../../modules/ki-benchmark/recovery.mjs";
 import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
@@ -77,6 +78,74 @@ async function checkCoreWriteBarrier(first,second,owner){
   await guard.release(request.id,request.leaseId);
   await second.coreRollbackTransaction(async client=>assert.equal((await client.query(write)).rowCount,1));
   assert.equal(await original(),before);
+}
+
+async function checkOfflineRecovery({core,config,geo,connect}){
+  const runId=randomUUID(),leaseId=randomUUID();
+  let busy=true,queries=0;
+  const server=createHttpServer((req,res)=>{
+    queries++;
+    if(req.url!=="/api/ps"||req.method!=="GET"){res.writeHead(400);res.end();return;}
+    res.setHeader("Content-Type","application/json");
+    res.end(JSON.stringify({models:busy?[{name:"ci",digest:"ci"}]:[]}));
+  });
+  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+  const url="http://127.0.0.1:"+server.address().port;
+  const serverFingerprint=createHash("sha256").update(url).digest("hex");
+  const args={core,config,geo,runId,leaseId,approved:[url]};
+  try{
+    await core.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1,'running',$2::jsonb,'ci','ci')",
+      [runId,JSON.stringify([{model:{serverFingerprint}}])]);
+    await core.query("INSERT INTO public.exclusive_maintenance(operation_id,lease_id,purpose,actor_id) VALUES($1,$2,'ki-benchmark','ci')",[runId,leaseId]);
+    for(const db of [config,geo])
+      assert.equal((await db.query("SELECT einfo_meta.switch_maintenance_lease($1,true) AS ok",[leaseId])).rows[0].ok,true);
+    const check=async()=>{
+      assert.deepEqual(await inspectRecovery(args),{runId,leaseId,status:"running",nextIndex:0,total:1,serverFingerprints:[serverFingerprint]});
+    };
+    await check();
+    await assert.rejects(recoverBenchmark({...args,leaseId:randomUUID()}),/generation/);
+    const other=await connect("einfo_geo");
+    try{await assert.rejects(recoverBenchmark(args),/SQL-Sitzung/);}
+    finally{await other.end();}
+    const deadline=Date.now()+5000;
+    while(!await verifyNoDatabaseSessions(args)&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25));
+    await assert.rejects(recoverBenchmark({...args,approved:[]}),/Server nicht bestätigt/);
+    assert.equal(queries,0);
+    await assert.rejects(recoverBenchmark(args),/Modell/);
+    assert.equal(queries,1);
+    busy=false;
+    // Simulate out-of-band corruption in this disposable database only.
+    const original=(await core.query("SELECT changed_at::text AS stamp FROM public.scenario_state WHERE singleton")).rows[0].stamp;
+    async function setStamp(value){
+      await core.query("BEGIN");
+      try{
+        await core.query("ALTER TABLE public.scenario_state DISABLE TRIGGER guard_operational_write");
+        await core.query("UPDATE public.scenario_state SET changed_at=$1::timestamptz WHERE singleton",[value]);
+        await core.query("ALTER TABLE public.scenario_state ENABLE TRIGGER guard_operational_write");
+        await core.query("COMMIT");
+      }catch(error){await core.query("ROLLBACK");throw error;}
+    }
+    await setStamp("2001-01-01T00:00:00Z");
+    await assert.rejects(core.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[runId]),/Datenstand/);
+    await assert.rejects(recoverBenchmark(args),/Integrität/);
+    await check();
+    assert.equal(queries,1);
+    await setStamp(original);
+    // A previous attempt already released Geo, with a matching proof.
+    assert.equal((await geo.query("SELECT einfo_meta.switch_maintenance_lease($1,false) AS ok",[leaseId])).rows[0].ok,true);
+    assert.deepEqual(await recoverBenchmark(args),{runId,status:"aborted",recovered:true,nextIndex:0});
+    assert.equal(queries,2);
+    assert.deepEqual(await inspectRecovery(args),{marker:null});
+    await assert.rejects(recoverBenchmark(args),/generation/);
+    assert.equal((await core.query("SELECT status FROM public.ki_benchmark_runs WHERE id=$1",[runId])).rows[0].status,"aborted");
+    for(const db of [core,config,geo]){
+      const {rows}=await db.query("SELECT verified_lease::text AS verified,lease_id,baseline FROM einfo_meta.maintenance_gate WHERE singleton");
+      assert.deepEqual(rows,[{verified:leaseId,lease_id:null,baseline:null}]);
+    }
+  }finally{
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
+  }
 }
 
 // Kill a real Core process in the middle of a fenced mutation. This checks
@@ -295,9 +364,13 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
             await bot.connect();
             await coordinated.acquire(peerRequest);
             await assert.rejects(bot.query("SELECT einfo_local.confirm_web_place('CI','Test','','','','','Test',46.7,14.1,'','','','ci')"),{code:"55P03"});
-            await importer.connect();
-            assert.equal((await importer.query("SELECT einfo_meta.maintenance_idle() AS idle")).rows[0].idle,false);
+            // Direct imports cannot bypass shell/psql preflight via a fresh
+            // connection. An existing importer separately blocks admission.
+            const denied=geoClient("IMPORT");
+            try{await assert.rejects(denied.connect(),{code:"42501"});}
+            finally{await denied.end();}
             await coordinated.release(peerRequest.id,peerRequest.leaseId);
+            await importer.connect();
             assert.equal((await importer.query("SELECT einfo_meta.maintenance_idle() AS idle")).rows[0].idle,true);
             await assert.rejects(coordinated.acquire({...peerRequest,leaseId:randomUUID()}),/Geo-Import/);
             assert.equal(await coordinated.read(),null);
@@ -436,6 +509,13 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       while(!await deps.verifyStopped()&&Date.now()<idleDeadline)
         await new Promise(resolve=>setTimeout(resolve,50));
       assert.equal(await deps.verifyStopped(),true,"Runtime-Pools müssen vor der Wartungsprüfung vollständig beendet sein");
+      const lifecycleGeo=await connect("einfo_geo");
+      try{
+        const offline={core:lifecycleCore,config:lifecycleConfig,geo:lifecycleGeo,connect};
+        const deadline=Date.now()+5000;
+        while(!await verifyNoDatabaseSessions(offline)&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+        await checkOfflineRecovery(offline);
+      }finally{await lifecycleGeo.end();}
       const markerId=randomUUID();
       await lifecycleCore.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
       await assert.rejects(changeBenchmarkInstallation({...deps,action:"remove"}),/Wartung/);
