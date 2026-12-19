@@ -317,8 +317,7 @@ async function buildIndex() {
   } catch (err) {
     throw new Error(`Embedding-Modell ${CONFIG.llmEmbedModel} antwortet nicht (${err.message}) – bestehender Index bleibt unverändert`);
   }
-  const previous = await readPreviousIndex();
-  const includeGeo = GEO_SETTING ? GEO_SETTING === "1" : previous.geo;
+  const includeGeo = GEO_SETTING ? GEO_SETTING === "1" : (await readPreviousIndex()).geo;
   logInfo("Adressen, POI und Gebäude", { imIndex: includeGeo, quelle: GEO_SETTING ? "Einstellung der KI-Aufgaben" : "wie bisheriger Index" });
   const maxElements = CONFIG.rag.indexMaxElements;
 
@@ -334,6 +333,7 @@ async function buildIndex() {
 
   let curId = 0;
   let failed = 0;
+  let failedInARow = 0;
 
   // Abschnitte einer Quelle paketweise (8 parallel) einbetten und aufnehmen. Wortgleiche Dokumentabschnitte nur
   // einmal: Einige Dokumente liegen doppelt vor und würden sonst zwei Trefferplätze belegen.
@@ -352,11 +352,17 @@ async function buildIndex() {
       const embeddings = await embedTextBatch(batch.map((entry) => entry.text), BATCH_SIZE, EMBED_OPTIONS);
       batch.forEach((entry, j) => {
         const vector = toIndexVector(embeddings[j]);
-        if (!vector.some((value) => value !== 0)) failed++; // Platzhalter nach fehlgeschlagenem Embedding
+        const valid = vector.some((value) => value !== 0); // sonst Platzhalter nach fehlgeschlagenem Embedding
+        if (!valid) failed++;
+        failedInARow = valid ? 0 : failedInARow + 1;
         meta.chunks.push({ id: curId, ...entry, fileName });
         vectors.push(vector);
         curId++;
       });
+      // Einzelne Ausfälle hinnehmen, aber nicht bei jedem weiteren Abschnitt auf einen ausgefallenen Server warten
+      if (failedInARow >= 3 * BATCH_SIZE) {
+        throw new Error(`Embedding-Server antwortet nicht mehr (${failedInARow} Abschnitte in Folge) – bestehender Index bleibt unverändert`);
+      }
     }
   }
 
@@ -424,8 +430,10 @@ async function buildIndex() {
     if (streetStatsChunks.length) await addChunks("generated:street_stats", streetStatsChunks);
   }
 
+  // Erst jetzt lesen: Der Aufbau dauert Minuten, inzwischen bestätigte Antworten sollen nicht verloren gehen
+  const { userEntries } = await readPreviousIndex();
   for (const source of USER_SOURCES) {
-    const entries = previous.userEntries.filter((entry) => entry.fileName === source);
+    const entries = userEntries.filter((entry) => entry.fileName === source);
     if (entries.length) await addChunks(source, entries);
   }
   if (USE_GPU_FOR_BUILD) await unloadEmbeddingModel();
@@ -443,13 +451,12 @@ async function buildIndex() {
     logWarn("Ingest-Report konnte nicht geschrieben werden", { error: String(err) });
   }
 
-  if (entityIndex.size) {
-    try {
-      const entityPayload = Object.fromEntries(entityIndex.entries());
-      await fsPromises.writeFile(entityIndexPath, JSON.stringify(entityPayload, null, 2), "utf8");
-    } catch (err) {
-      logWarn("Entity-Index konnte nicht geschrieben werden", { error: String(err) });
-    }
+  // Auch leer schreiben, sonst gälte weiter der Namensindex eines früheren Aufbaus mit Adressdaten
+  try {
+    const entityPayload = Object.fromEntries(entityIndex.entries());
+    await fsPromises.writeFile(entityIndexPath, JSON.stringify(entityPayload, null, 2), "utf8");
+  } catch (err) {
+    logWarn("Entity-Index konnte nicht geschrieben werden", { error: String(err) });
   }
 
   logInfo("Vector-Index (JS) gebaut", {

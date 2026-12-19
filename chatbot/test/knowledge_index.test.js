@@ -121,7 +121,19 @@ describe("Vektor-Index", () => {
     expect(await geoTypesAfterBuild(undefined)).toEqual([]);
     expect(await geoTypesAfterBuild("1")).toEqual(geo);
     expect(await geoTypesAfterBuild(undefined)).toEqual(geo); // npm run build-index entfernt sie nicht stillschweigend
+    expect(Object.keys(read(dirs.knowledgeIndexLocalDir, "entity_index.json"))).not.toHaveLength(0);
     expect(await geoTypesAfterBuild("0")).toEqual([]);
+    expect(read(dirs.knowledgeIndexLocalDir, "entity_index.json")).toEqual({});
+  });
+
+  it("übernimmt auch Antworten, die während des Aufbaus bestätigt werden", async () => {
+    knowledge();
+    fetchMock.mockImplementation(async (_url, init) => {
+      if (init.body.includes("Stabsarbeit")) write(dirs.knowledgeIndexLocalDir, { dim: 3, embedModel: "bge-m3", chunks: [chunk("qa_9", "Frage: Neu\nAntwort: Ja", "verified_answers")] }, [[1, 0, 0]]);
+      return new Response(JSON.stringify({ embeddings: [[1, 0, 0]] }));
+    });
+    await (await import("../server/rag/index_builder.js")).buildIndex();
+    expect(read(dirs.knowledgeIndexLocalDir, "meta.json").chunks.map((entry) => entry.text)).toEqual(["Stabsarbeit nach SKKM", "Frage: Neu\nAntwort: Ja"]);
   });
 
   it("überspringt JSONL-Zeilen ohne Objekt, statt den Aufbau abzubrechen", async () => {
@@ -142,6 +154,12 @@ describe("Vektor-Index", () => {
     vi.resetModules();
     fetchMock.mockImplementation(async () => calls++ ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ embeddings: [[1, 0, 0]] })));
     await expect((await import("../server/rag/index_builder.js")).buildIndex()).rejects.toThrow(/1 von 1 Abschnitten ohne Vektor/);
+    // Bei vielen Abschnitten nicht erst am Ende abbrechen
+    fs.writeFileSync(path.join(dirs.knowledgeDir, "a.md"), Array.from({ length: 4000 }, (_, i) => `Satz ${i}.`).join(" "));
+    calls = 0;
+    vi.resetModules();
+    await expect((await import("../server/rag/index_builder.js")).buildIndex()).rejects.toThrow(/antwortet nicht mehr \(24 Abschnitte in Folge\)/);
+    expect(calls).toBe(25);
     expect(read(dirs.knowledgeIndexLocalDir, "meta.json").chunks).toEqual([chunk(0, "Bisher")]);
   });
 });
