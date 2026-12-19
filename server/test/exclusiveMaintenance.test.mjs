@@ -365,3 +365,30 @@ test('overlapping transaction fences and lost lock queries fail closed',async()=
   assert.equal(f.service.status().recoveryRequired,true);
   assert.equal(f.closed(),true);
 });
+
+test('only rollback probes use the restricted permission on the same client and generation',async()=>{
+  const f=fixture(),lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  const marker=await f.repository.read(),client={},calls=[];
+  f.repository.lockMarker=async()=>{calls.push('marker');return true;};
+  await assert.rejects(lease.withTransactionFence(fn=>fn(client),()=>assert.fail('unprotected write'),{rollbackOnly:true}),/nicht konfiguriert/);
+  f.repository.lockProbe=async(c,id,leaseId)=>{
+    assert.equal(c,client);
+    assert.equal(id,marker.id);
+    assert.equal(leaseId,marker.leaseId);
+    calls.push('probe');
+    return true;
+  };
+  await lease.withTransactionFence(fn=>fn(client),()=>calls.push('checkpoint'));
+  await lease.withTransactionFence(fn=>fn(client),()=>calls.push('write'),{rollbackOnly:true});
+  assert.deepEqual(calls,['marker','checkpoint','probe','write']);
+  await lease.release();
+});
+
+test('refused probe permission never falls back to a normal marker lock',async()=>{
+  const f=fixture(),lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  f.repository.lockMarker=async()=>assert.fail('unexpected fallback');
+  f.repository.lockProbe=async()=>false;
+  await assert.rejects(lease.withTransactionFence(fn=>fn({}),()=>assert.fail('unprotected write'),{rollbackOnly:true}),/verloren/);
+  assert.equal(f.service.status().recoveryRequired,true);
+  await assert.rejects(lease.release(),/Wiederherstellung/);
+});

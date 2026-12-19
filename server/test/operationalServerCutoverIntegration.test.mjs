@@ -31,6 +31,54 @@ import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
 import {payloadValidationQueries,verifyPayloadRows} from "../services/restorePayloadValidation.mjs";
 
+// Exercise independent, unprivileged sessions. The second session does not
+// share the first process's restore gate or maintenance state.
+async function checkCoreWriteBarrier(first,second,owner){
+  const guard=createExclusiveMaintenanceRepository({transaction:first.coreTransaction});
+  const request={id:randomUUID(),leaseId:randomUUID(),actor:"ci",purpose:"ki-benchmark"};
+  const write="UPDATE public.scenario_state SET changed_at=changed_at WHERE singleton";
+  const original=async()=> (await owner.query("SELECT changed_at::text AS stamp FROM public.scenario_state WHERE singleton")).rows[0].stamp;
+  const before=await original();
+  await second.coreRollbackTransaction(async client=>{
+    assert.equal((await client.query(write)).rowCount,1);
+    // Admission cannot overtake an earlier writer, even in another process.
+    await assert.rejects(guard.acquire(request),{code:"55P03"});
+    assert.equal(await guard.read(),null);
+  });
+  await assert.rejects(second.coreTransaction(async client=>{
+    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+    assert.equal((await client.query("SELECT active FROM public.scenario_state WHERE singleton")).rows[0].active,false);
+    await guard.acquire(request);
+    await client.query(write);
+  }),{code:"40001"});
+  assert.equal((await guard.read()).leaseId,request.leaseId);
+  await assert.rejects(second.coreTransaction(client=>client.query(write)),{code:"55P03"});
+  await assert.rejects(second.coreTransaction(client=>client.query("DELETE FROM public.protocol_actions WHERE false")),{code:"55P03"});
+  await assert.rejects(second.coreTransaction(client=>client.query("UPDATE ai_memory.knowledge SET content=content WHERE false")),{code:"55P03"});
+  await assert.rejects(second.coreTransaction(client=>client.query("UPDATE einfo_meta.maintenance_gate SET lease_id=NULL")),{code:"42501"});
+  await assert.rejects(first.coreTransaction(async client=>{
+    assert.equal(await guard.lockProbe(client,request.id,randomUUID()),false);
+    assert.equal(await guard.lockMarker(client,request.id,request.leaseId),true);
+    await client.query(write);
+  }),{code:"55P03"});
+  // Even a programming error using a committing transaction for a probe
+  // cannot persist a change. The independent writer stays excluded.
+  await assert.rejects(first.coreTransaction(async client=>{
+    assert.equal(await guard.lockProbe(client,request.id,request.leaseId),true);
+    assert.equal((await client.query("UPDATE public.scenario_state SET changed_at=changed_at+interval '1 day' WHERE singleton")).rowCount,1);
+    await assert.rejects(second.coreTransaction(other=>other.query(write)),{code:"55P03"});
+  }),{code:"23514",message:/zurückgerollt/});
+  assert.equal(await original(),before);
+  await first.coreRollbackTransaction(async client=>{
+    assert.equal(await guard.lockProbe(client,request.id,request.leaseId),true);
+    assert.equal((await client.query(write)).rowCount,1);
+  });
+  await assert.rejects(second.coreTransaction(client=>client.query(write)),{code:"55P03"});
+  await guard.release(request.id,request.leaseId);
+  await second.coreRollbackTransaction(async client=>assert.equal((await client.query(write)).rowCount,1));
+  assert.equal(await original(),before);
+}
+
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
   skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:300000
 },async()=>{
@@ -100,6 +148,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         // A resumed operation must not authorize its old generation to delete it.
         const otherRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core"],loadTargets:()=>readDatabaseBootstrap(env,["core"])});
         try{
+          await checkCoreWriteBarrier(benchmarkRegistry,otherRegistry,lifecycleCore);
           const previous=createExclusiveMaintenanceRepository({transaction:benchmarkRegistry.coreTransaction});
           const resumed=createExclusiveMaintenanceRepository({transaction:otherRegistry.coreTransaction});
           const newRunGuard=createExclusiveMaintenance({gate:createRestoreGate(),repository:resumed,
@@ -773,6 +822,13 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           for(const sql of payloadValidationQueries(role))refs.push(...(await restored.query(sql)).rows);
           await verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs});
           if(role==="core"){
+            // Verify that an otherwise intact restored schema with a disabled
+            // operational barrier is rejected before the target swap.
+            await restored.query("BEGIN");
+            try{
+              await restored.query("ALTER TABLE public.scenario_state DISABLE TRIGGER guard_operational_write");
+              await assert.rejects(restored.query(restoredSchemaValidation({role,installationId:env.EINFO_DB_INSTALLATION_ID})),/Inkompatibler EINFO-Dump/);
+            }finally{await restored.query("ROLLBACK");}
             const restoredTile=(await restored.query("SELECT details FROM public.incidents WHERE id=$1",[restoreTile.id])).rows[0];
             assert.deepEqual(restoredTile?.details.mapLink,tileDetails.mapLink);
             assert.deepEqual(restoredTile?.details.responsible,tileDetails.responsible);

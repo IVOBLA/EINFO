@@ -28,7 +28,12 @@ export function createExclusiveMaintenanceRepository({transaction}){
     const {rows}=await client.query("SELECT public.lock_exclusive_maintenance($1::uuid,$2::uuid) AS locked",[id,leaseId]);
     return rows.length===1&&rows[0].locked===true;
   };
-  return Object.freeze({read,acquire,release,lockMarker});
+  const lockProbe=async(client,id,leaseId)=>{
+    requireLeaseId(leaseId);
+    const {rows}=await client.query("SELECT public.begin_maintenance_probe($1::uuid,$2::uuid) AS locked",[id,leaseId]);
+    return rows.length===1&&rows[0].locked===true;
+  };
+  return Object.freeze({read,acquire,release,lockMarker,lockProbe});
 }
 
 // Startup and restored-target checks cannot clear a marker. Until verified

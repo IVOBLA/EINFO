@@ -56,8 +56,9 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
         },
         // A separate read is a point-in-time proof only. For a Core command,
         // lock the durable generation on the very same transaction client.
-        async withTransactionFence(transaction,work){
-          if(typeof transaction!=="function"||typeof work!=="function"||typeof repository.lockMarker!=="function")
+        async withTransactionFence(transaction,work,{rollbackOnly=false}={}){
+          const lock=rollbackOnly===true?repository.lockProbe:repository.lockMarker;
+          if(typeof transaction!=="function"||typeof work!=="function"||typeof lock!=="function")
             throw TypeError("Transaktionsprüfung der Wartungsverriegelung nicht konfiguriert");
           assertHeld();
           if(fencedTransactions)throw conflict("Exklusive Transaktionsprüfung läuft bereits");
@@ -69,7 +70,7 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
               invoked=true;
               assertHeld();
               try{
-                if(await repository.lockMarker(client,id,leaseId)!==true)
+                if(await lock(client,id,leaseId)!==true)
                   throw conflict("Exklusive Betriebsverriegelung verloren");
                 assertHeld();
               }catch(error){

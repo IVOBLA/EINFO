@@ -20,6 +20,21 @@ export function restoredSchemaValidation(target){
   const requiredObjects=role==="core"?[...tables[role],"public.protocol_request_unique","public.protocol_action_position","public.protocol_recipient_position","public.task_protocol_reverse_idx","public.incidents_area_idx","public.incidents_visible_board_idx","public.tasks_board_order_idx","public.unit_assignment_incident_active_idx","public.unit_assignment_incident_history_idx"]:tables[role];
   const missing=requiredObjects.map(t=>"pg_catalog.to_regclass("+literal(t)+") IS NULL");
   if(role==="core"){
+    // Validate the write barrier before a restored Core can replace live data.
+    // The journal is a view over the guarded tables.
+    const guarded=tables.core.filter(t=>t!=="public.business_journal");
+    missing.push(
+      "pg_catalog.to_regprocedure('public.lock_exclusive_maintenance(uuid,uuid)') IS NULL",
+      "pg_catalog.to_regprocedure('public.begin_maintenance_probe(uuid,uuid)') IS NULL",
+      "EXISTS (SELECT 1 FROM public.exclusive_maintenance)",
+      "NOT EXISTS (SELECT 1 FROM einfo_meta.maintenance_gate WHERE singleton AND lease_id IS NULL AND probe_xid IS NULL)",
+      `EXISTS (SELECT 1 FROM unnest(ARRAY[${guarded.map(literal).join(",")}]) AS expected(rel)
+        WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(expected.rel)
+          AND tgname='guard_operational_write' AND tgenabled IN ('O','A') AND tgtype=62
+          AND tgfoid=to_regprocedure('einfo_meta.guard_operational_write()')))`,
+      "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='public.exclusive_maintenance'::regclass AND tgname='switch_maintenance_gate' AND tgenabled IN ('O','A') AND tgtype=13 AND tgfoid=to_regprocedure('einfo_meta.switch_maintenance_gate()'))",
+      "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='einfo_meta.maintenance_gate'::regclass AND tgname='reject_probe_commit' AND tgenabled IN ('O','A') AND tgtype=17 AND tgdeferrable AND tginitdeferred AND tgfoid=to_regprocedure('einfo_meta.reject_probe_commit()'))"
+    );
     for(const [table,column] of [["public.scenario_state","demo_started_at"],["public.unit_status","crew_standard"],["public.unit_status","origin"],["public.unit_status","clone_of"],["public.unit_status","retired_at"],["public.protocol_edit_locks","expires_at"],["public.unit_status","available"],["public.unit_status","unavailable_until"],["public.vehicle_positions","channel"],["public.vehicle_positions","incident_id"],["public.incidents","archived_at"],["public.incidents","section_color"],["public.incidents","closed_personnel"],["public.incidents","card_kind"],["public.incidents","area_card_id"],["public.incidents","manual_personnel"],["public.incidents","area_parent_kind"],["public.scenarios","details"],["public.tasks","sort_order"],["public.tasks","details"],["public.tasks","deleted_at"],["public.protocol_print_history","printed_revision"],["public.protocol_print_history","file_name"],["public.protocol_entries","request_key"],["public.protocol_entries","request_digest"],["public.protocol_actions","position"],["public.protocol_recipients","position"]])
       missing.push("NOT EXISTS(SELECT 1 FROM pg_catalog.pg_attribute WHERE attrelid=pg_catalog.to_regclass("+literal(table)+") AND attname="+literal(column)+" AND attnum>0 AND NOT attisdropped)");
   }

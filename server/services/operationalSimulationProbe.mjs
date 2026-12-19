@@ -18,7 +18,7 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ge
         const domain=createOperationalDomain({transaction:work=>work(client),dataDir});
         const chatbot=createOperationalChatbot({domain,getOnlineRoles});
         return chatbot.applyValidated({scope,context,raw,phase,lease:{assertExclusive:assertHeld}});
-      });
+      },{rollbackOnly:true});
       await lease.assertExclusive();
       return {applicationVerified:true,rollbackVerified:true,applied};
     }catch(error){

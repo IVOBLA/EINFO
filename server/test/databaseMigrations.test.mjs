@@ -34,12 +34,13 @@ test("only role-specific DML and marker-read rights are granted", async () => {
     assert.match(all,/GRANT SELECT ON einfo_meta\.database_identity/);
     assert.doesNotMatch(all,/GRANT (?:ALL|CREATE|TRUNCATE)|GRANT .*UPDATE.*einfo_meta/);
     if (role!=="core") assert.doesNotMatch(all,/GRANT .*public\.einfo_etb_candidates/);
-    if(role!=="core")assert.doesNotMatch(all,/lock_exclusive_maintenance/);
+    if(role!=="core")assert.doesNotMatch(all,/lock_exclusive_maintenance|begin_maintenance_probe/);
     if(role==="core"){
       assert.match(all,/GRANT SELECT, UPDATE ON TABLE public\.scenario_state/);
       assert.match(all,/GRANT SELECT, INSERT ON TABLE public\.incident_history/);
       assert.match(all,/GRANT UPDATE\(state\) ON TABLE public\.attachment_references/);
       assert.match(all,/GRANT EXECUTE ON FUNCTION public\.lock_operational_archive/);
+      assert.match(all,/public\.begin_maintenance_probe\(uuid,uuid\)/);
       assert.match(all,/public\.lock_exclusive_maintenance\(uuid,uuid\) TO "runtime_core"/);
       assert.doesNotMatch(all,/GRANT [^\n;]*UPDATE[^\n;]*public\.exclusive_maintenance/);
       assert.doesNotMatch(all,/GRANT [^\n]*(?:DELETE|UPDATE)[^\n]*public\.(?:operational_audit|incident_history|task_history|protocol_history|protocol_print_history)/);
@@ -115,5 +116,10 @@ test("exclusive maintenance is added after existing Lagekarte and resource migra
   assert.match(sql.get(32),/operation_id=expected_operation AND lease_id=expected_lease\s+FOR KEY SHARE/);
   assert.match(sql.get(32),/REVOKE ALL ON FUNCTION public\.lock_exclusive_maintenance\(uuid,uuid\) FROM PUBLIC/);
   for(const version of [29,30,31])assert.doesNotMatch(sql.get(version),/exclusive_maintenance/);
-  assert.doesNotMatch(sql.get(32),/DROP|TRUNCATE|DELETE FROM/);
+  assert.match(sql.get(32),/BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON/);
+  assert.doesNotMatch(sql.get(32),/DROP|TRUNCATE(?! ON %s FOR EACH STATEMENT)|DELETE FROM/);
+  assert.match(sql.get(32),/FOR SHARE NOWAIT/);
+  assert.match(sql.get(32),/FOR UPDATE NOWAIT/);
+  assert.match(sql.get(32),/DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN \(NEW.probe_xid IS NOT NULL\)/);
+  assert.match(sql.get(32),/REVOKE ALL ON FUNCTION public\.begin_maintenance_probe\(uuid,uuid\) FROM PUBLIC/);
 });
