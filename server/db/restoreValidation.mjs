@@ -19,19 +19,24 @@ export function restoredSchemaValidation(target){
   const expected=versions.map(v=>"("+v.version+","+literal(v.description)+")").join(",");
   const requiredObjects=role==="core"?[...tables[role],"public.protocol_request_unique","public.protocol_action_position","public.protocol_recipient_position","public.task_protocol_reverse_idx","public.incidents_area_idx","public.incidents_visible_board_idx","public.tasks_board_order_idx","public.unit_assignment_incident_active_idx","public.unit_assignment_incident_history_idx"]:tables[role];
   const missing=requiredObjects.map(t=>"pg_catalog.to_regclass("+literal(t)+") IS NULL");
+  // Views are guarded through their base tables. Imported reference layers
+  // are separate from the local Geo records maintained by ESAS.
+  const guarded=tables[role].filter(t=>t!=="public.business_journal"&&!t.startsWith("public.chatbot_")&&t!=="public.spatial_ref_sys");
+  missing.push(`EXISTS (SELECT 1 FROM unnest(ARRAY[${guarded.map(literal).join(",")}]) AS expected(rel)
+        WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(expected.rel)
+          AND tgname='guard_operational_write' AND tgenabled IN ('O','A') AND tgtype=62
+          AND tgfoid=to_regprocedure('einfo_meta.guard_operational_write()')))`);
+  if(role!=="core"){
+    missing.push("pg_catalog.to_regprocedure('einfo_meta.switch_maintenance_lease(uuid,boolean)') IS NULL",
+      "pg_catalog.to_regprocedure('einfo_meta.maintenance_idle()') IS NULL",
+      "NOT EXISTS (SELECT 1 FROM einfo_meta.maintenance_gate WHERE singleton AND lease_id IS NULL)");
+  }
   if(role==="core"){
-    // Validate the write barrier before a restored Core can replace live data.
-    // The journal is a view over the guarded tables.
-    const guarded=tables.core.filter(t=>t!=="public.business_journal");
     missing.push(
       "pg_catalog.to_regprocedure('public.lock_exclusive_maintenance(uuid,uuid)') IS NULL",
       "pg_catalog.to_regprocedure('public.begin_maintenance_probe(uuid,uuid)') IS NULL",
       "EXISTS (SELECT 1 FROM public.exclusive_maintenance)",
       "NOT EXISTS (SELECT 1 FROM einfo_meta.maintenance_gate WHERE singleton AND lease_id IS NULL AND probe_xid IS NULL)",
-      `EXISTS (SELECT 1 FROM unnest(ARRAY[${guarded.map(literal).join(",")}]) AS expected(rel)
-        WHERE NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid=to_regclass(expected.rel)
-          AND tgname='guard_operational_write' AND tgenabled IN ('O','A') AND tgtype=62
-          AND tgfoid=to_regprocedure('einfo_meta.guard_operational_write()')))`,
       "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='public.exclusive_maintenance'::regclass AND tgname='switch_maintenance_gate' AND tgenabled IN ('O','A') AND tgtype=13 AND tgfoid=to_regprocedure('einfo_meta.switch_maintenance_gate()'))",
       "NOT EXISTS (SELECT 1 FROM pg_catalog.pg_trigger WHERE tgrelid='einfo_meta.maintenance_gate'::regclass AND tgname='reject_probe_commit' AND tgenabled IN ('O','A') AND tgtype=17 AND tgdeferrable AND tginitdeferred AND tgfoid=to_regprocedure('einfo_meta.reject_probe_commit()'))"
     );

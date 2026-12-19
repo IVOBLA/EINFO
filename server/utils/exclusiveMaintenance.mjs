@@ -31,6 +31,16 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
       const marker=await repository.acquire(requested);
       persisted=true;
       if(!sameMarker(requested,marker))throw conflict("Wartungsverriegelung nicht eindeutig bestätigt");
+      if(repository.checkPeers){
+        try{
+          await checkPreconditions({purpose,actor});
+          await repository.checkPeers(leaseId);
+        }catch(error){
+          await repository.release(id,leaseId);
+          persisted=false;
+          throw error;
+        }
+      }
       active=marker;
       const token=Symbol();
       owner=token;
@@ -47,6 +57,7 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
           checks++;
           try {
             const current=await repository.read();
+            await repository.checkPeers?.(leaseId);
             if(!owns()||releasing||!sameMarker(requested,current)||active.recoveryRequired)
               throw conflict("Exklusive Betriebsverriegelung verloren");
           } catch(error) {
@@ -120,7 +131,7 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
         // Never adopt another process's marker after a failed acquisition.
         // A restart can explicitly restore its durable identity for recovery.
         if(marker!==null||persisted){active={...requested,recoveryRequired:true};}
-        else gate.leave();
+        else {await repository.checkPeers?.(null);gate.leave();}
       }catch{active={...requested,recoveryRequired:true};}
       throw error;
     }
@@ -136,7 +147,8 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
       const current=await repository.read();
       if(active!==marker||(current!==null&&!sameMarker(marker,current)))
         throw conflict("Andere Wartungsverriegelung aktiv");
-      if(current!==null)await repository.release(marker.id,marker.leaseId);
+      if(current!==null)await repository.release(marker.id,marker.leaseId,{recovery:true});
+      await repository.checkPeers?.(null);
       clear();
     }finally{
       recovering=false;

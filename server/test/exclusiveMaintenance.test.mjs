@@ -392,3 +392,34 @@ test('refused probe permission never falls back to a normal marker lock',async()
   assert.equal(f.service.status().recoveryRequired,true);
   await assert.rejects(lease.release(),/Wiederherstellung/);
 });
+
+test('a coordinated admission rechecks authoritative state after closing all writer gates',async()=>{
+  let checks=0;
+  const f=fixture({precondition:async()=>{if(++checks===2)throw Error('Stab inzwischen aktiv');}});
+  f.repository.checkPeers=async id=>assert.equal(id,null);
+  await assert.rejects(f.service.acquire({id:'run',purpose:'test',actor:'admin'}),/inzwischen aktiv/);
+  assert.equal(checks,2);
+  assert.equal(await f.repository.read(),null);
+  assert.equal(f.closed(),false);
+});
+
+test('loss of a peer barrier prevents release and refuses startup even without a Core marker',async()=>{
+  const f=fixture();
+  let granted=true;
+  f.repository.checkPeers=async leaseId=>{
+    if(!granted)throw Error('Geo unbekannt');
+    assert.equal(leaseId,(await f.repository.read()).leaseId);
+  };
+  const lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  await lease.assertExclusive();
+  granted=false;
+  await assert.rejects(lease.assertExclusive(),/Geo unbekannt/);
+  await assert.rejects(lease.release(),/Wiederherstellung/);
+  assert.equal(f.closed(),true);
+  await assert.rejects(assertNoPersistedMaintenance({read:async()=>null,checkPeers:f.repository.checkPeers}),/Geo unbekannt/);
+});
+
+test('coordinated repository never silently accepts a single companion database',()=>{
+  for(const key of ['configTransaction','geoTransaction'])
+    assert.throws(()=>createExclusiveMaintenanceRepository({transaction:()=>{},[key]:()=>{}}),/gemeinsam/);
+});

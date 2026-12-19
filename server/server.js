@@ -47,7 +47,7 @@ import {downloadJournal} from "./utils/journalDownloads.mjs";
 import { subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
 
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withCoreDbClient, withConfigDbClient, coreTransaction, configTransaction, onConfigTableChanged } from "./db/runtime.mjs";
+import { withCoreDbClient, withConfigDbClient, coreTransaction, configTransaction, geoTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
 import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
@@ -141,7 +141,10 @@ const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-reco
 let databaseRecoveryRequired = false;
 try { await fs.access(databaseRecoveryFile); databaseRecoveryRequired = true; }
 catch (e) { if (e.code !== "ENOENT") databaseRecoveryRequired = true; }
-const exclusiveMaintenanceRepository=createExclusiveMaintenanceRepository({transaction:coreTransaction});
+const exclusiveMaintenanceRepository=createExclusiveMaintenanceRepository({
+  transaction:coreTransaction,
+  ...(process.env.EINFO_KI_BENCHMARK==="1"?{configTransaction,geoTransaction}:{})
+});
 if (databaseRecoveryRequired) await restoreGate.enter();
 else await assertNoPersistedMaintenance(exclusiveMaintenanceRepository);
 async function databaseJournal(record) {

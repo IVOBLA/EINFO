@@ -392,6 +392,10 @@ export function migrationsForRole(role) {
   if(role==="core") migrations.push({version:29,description:"Unique Lagekarte link id per incident",async up(client){await client.query(await readFile(new URL("./migrations/core-029.sql",import.meta.url),"utf8"));}});
   if(role==="core") migrations.push({version:30,description:"Original operational unit crew strength",async up(client){await client.query(await readFile(new URL("./migrations/core-030.sql",import.meta.url),"utf8"));}});
   if(role==="core") migrations.push({version:31,description:"Resource unavailability reason",async up(client){await client.query(await readFile(new URL("./migrations/core-031.sql",import.meta.url),"utf8"));}});
+  if(role==="config"||role==="geo") migrations.push({
+    version:role==="config"?44:4,description:"Generic exclusive maintenance write barrier",
+    async up(client){await client.query(await readFile(new URL("./migrations/maintenance-peers-001.sql",import.meta.url),"utf8"));},
+  });
   if(role==="core") migrations.push({version:32,description:"Generic exclusive maintenance guard",async up(client){await client.query(await readFile(new URL("./migrations/core-032.sql",import.meta.url),"utf8"));}});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;

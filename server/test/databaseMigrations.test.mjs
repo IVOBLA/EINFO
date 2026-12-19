@@ -123,3 +123,23 @@ test("exclusive maintenance is added after existing Lagekarte and resource migra
   assert.match(sql.get(32),/DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN \(NEW.probe_xid IS NOT NULL\)/);
   assert.match(sql.get(32),/REVOKE ALL ON FUNCTION public\.begin_maintenance_probe\(uuid,uuid\) FROM PUBLIC/);
 });
+
+test("Config and Geo bar concurrent writes and reserve control only for the server role",async()=>{
+  for(const [role,version] of [["config",44],["geo",4]]){
+    const migration=migrationsForRole(role).find(item=>item.version===version);
+    let ddl;
+    await migration.up({query:async sql=>{ddl=sql;}});
+    assert.match(ddl,/FOR UPDATE NOWAIT/);
+    assert.match(ddl,/FOR SHARE NOWAIT/);
+    assert.match(ddl,/REVOKE ALL ON FUNCTION einfo_meta\.switch_maintenance_lease\(uuid,boolean\) FROM PUBLIC/);
+    for(const chatbot of [true,false]){
+      const calls=[];
+      const client={query:async sql=>{
+        calls.push(sql);
+        return {rows:[{database:"einfo_"+role,rolcanlogin:true,rolsuper:false,rolcreatedb:false,rolcreaterole:false,rolreplication:false,rolbypassrls:false,has_membership:false,owns_database:false}]};
+      }};
+      await grantRuntimePrivileges(client,{role,user:"runtime_"+role,chatbot});
+      assert.equal(calls.join(" ").includes("switch_maintenance_lease"),!chatbot);
+    }
+  }
+});

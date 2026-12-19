@@ -64,6 +64,7 @@ async function grantImporter(client, account) {
   await client.query(`GRANT CONNECT ON DATABASE einfo_geo TO ${importer};
     GRANT USAGE ON SCHEMA einfo_meta TO ${importer};
     GRANT SELECT ON TABLE einfo_meta.database_identity TO ${importer};
+    GRANT EXECUTE ON FUNCTION einfo_meta.maintenance_idle() TO ${importer};
     GRANT USAGE, CREATE ON SCHEMA public, einfo TO ${importer};
     GRANT SELECT ON public.spatial_ref_sys TO ${importer};
     GRANT USAGE ON SCHEMA public, einfo TO ${readers};

@@ -79,6 +79,69 @@ async function checkCoreWriteBarrier(first,second,owner){
   assert.equal(await original(),before);
 }
 
+async function checkPeerBarriers(registry,independent){
+  const {coreTransaction:transaction,configTransaction,geoTransaction}=registry;
+  const repo=createExclusiveMaintenanceRepository({transaction,configTransaction,geoTransaction});
+  const gate=createRestoreGate();
+  let checks=0;
+  const guard=createExclusiveMaintenance({gate,repository:repo,checkPreconditions:async()=>{checks++;},
+    verifyRecovery:async()=>assert.fail("no recovery expected")});
+  const request={id:randomUUID(),actor:"ci",purpose:"ki-benchmark"};
+  const configWrite=client=>client.query("DELETE FROM public.user_sessions WHERE false");
+  const geoWrite=client=>client.query("UPDATE einfo_local.web_places SET name=name WHERE false");
+  // An uncommitted second-DB writer must undo the first reservations too.
+  for(const [tx,write] of [[independent.configTransaction,configWrite],[independent.geoTransaction,geoWrite]]){
+    await tx(async client=>{
+      await write(client);
+      await assert.rejects(guard.acquire(request),{code:"55P03"});
+      assert.equal(gate.active,false);
+      assert.equal(await repo.read(),null);
+      await repo.checkPeers(null);
+    });
+  }
+  checks=0;
+  const lease=await guard.acquire(request);
+  assert.equal(checks,2);
+  await lease.assertExclusive();
+  await assert.rejects(independent.configTransaction(configWrite),{code:"55P03"});
+  await assert.rejects(independent.geoTransaction(geoWrite),{code:"55P03"});
+  for(const tx of [independent.configTransaction,independent.geoTransaction]){
+    await assert.rejects(tx(client=>client.query("UPDATE einfo_meta.maintenance_gate SET lease_id=NULL")),{code:"42501"});
+    await tx(async client=>{
+      assert.equal((await client.query("SELECT einfo_meta.switch_maintenance_lease($1,false) AS released",[randomUUID()])).rows[0].released,false);
+    });
+  }
+  await lease.assertExclusive();
+  await lease.release();
+  await repo.checkPeers(null);
+  await independent.configTransaction(configWrite);
+  await independent.geoTransaction(geoWrite);
+  // Lose the Config connection after Geo was released. The Core DELETE
+  // must roll back. Restart recovery can finish only the exact generation.
+  let failConfig=false,verified=false;
+  const unreliable=createExclusiveMaintenanceRepository({transaction,geoTransaction,
+    configTransaction:fn=>{if(failConfig)throw Error("ci-config-offline");return configTransaction(fn);}});
+  const worker=createExclusiveMaintenance({gate:createRestoreGate(),repository:unreliable,
+    checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("old process")});
+  const old=await worker.acquire(request);
+  const marker=await repo.read();
+  failConfig=true;
+  await assert.rejects(old.release(),/ci-config-offline/);
+  assert.equal((await repo.read()).leaseId,marker.leaseId);
+  await assert.rejects(independent.configTransaction(configWrite),{code:"55P03"});
+  await assert.rejects(independent.coreTransaction(c=>c.query("UPDATE public.scenario_state SET active=false WHERE false")),{code:"55P03"});
+  const restarted=createExclusiveMaintenance({gate:createRestoreGate(),repository:repo,
+    checkPreconditions:async()=>{},verifyRecovery:async()=>{if(!verified)throw Error("unverified");}});
+  assert.equal(await restarted.restore(),true);
+  await assert.rejects(restarted.recover({actor:"ci"}),/unverified/);
+  assert.equal((await repo.read()).leaseId,marker.leaseId);
+  verified=true;
+  await restarted.recover({actor:"ci"});
+  assert.equal(await repo.read(),null);
+  await repo.checkPeers(null);
+  return repo;
+}
+
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
   skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:300000
 },async()=>{
@@ -110,7 +173,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         assert.deepEqual(installed.current,{installed:true,partial:false});
       }
       // Real runtime credentials, not the privileged installation account.
-      const benchmarkRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core","config"],loadTargets:()=>readDatabaseBootstrap(env,["core","config"])});
+      const benchmarkRegistry=createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>readDatabaseBootstrap(env)});
       try{
         const repo=createBenchmarkRepository(benchmarkRegistry);
         assert.equal(await repo.isInstalled(),true);
@@ -146,8 +209,26 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         assert.deepEqual(configPrivileges,{actor:"einfo_config_runtime",may_enable:false,may_delete:false});
         // Distinct verified runtime pools share the durable maintenance row.
         // A resumed operation must not authorize its old generation to delete it.
-        const otherRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core"],loadTargets:()=>readDatabaseBootstrap(env,["core"])});
+        const otherRegistry=createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>readDatabaseBootstrap(env)});
+        let coordinated;
         try{
+          coordinated=await checkPeerBarriers(benchmarkRegistry,otherRegistry);
+          const geoClient=prefix=>new pg.Client({...cfg,database:"einfo_geo",
+            user:env["EINFO_DB_"+prefix+"_USER"],password:env["EINFO_DB_"+prefix+"_PASSWORD"]});
+          const bot=geoClient("CHATBOT_GEO"),importer=geoClient("IMPORT");
+          const peerRequest={id:randomUUID(),actor:"ci",purpose:"ki-benchmark",leaseId:randomUUID()};
+          try{
+            await bot.connect();
+            await coordinated.acquire(peerRequest);
+            await assert.rejects(bot.query("SELECT einfo_local.confirm_web_place('CI','Test','','','','','Test',46.7,14.1,'','','','ci')"),{code:"55P03"});
+            await importer.connect();
+            assert.equal((await importer.query("SELECT einfo_meta.maintenance_idle() AS idle")).rows[0].idle,false);
+            await coordinated.release(peerRequest.id,peerRequest.leaseId);
+            assert.equal((await importer.query("SELECT einfo_meta.maintenance_idle() AS idle")).rows[0].idle,true);
+            await assert.rejects(coordinated.acquire({...peerRequest,leaseId:randomUUID()}),/Geo-Import/);
+            assert.equal(await coordinated.read(),null);
+            await coordinated.checkPeers(null);
+          }finally{await bot.end();await importer.end();}
           await checkCoreWriteBarrier(benchmarkRegistry,otherRegistry,lifecycleCore);
           const previous=createExclusiveMaintenanceRepository({transaction:benchmarkRegistry.coreTransaction});
           const resumed=createExclusiveMaintenanceRepository({transaction:otherRegistry.coreTransaction});
@@ -214,6 +295,9 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
               case "/api/chat":
                 if(!gate.active||body?.model!==modelName)throw Error("Ungesicherter Modellaufruf");
                 if(body.keep_alive===0){unloads++;loaded=false;return respond({done:true});}
+                const marker=await coordinated.read();
+                if(!marker?.leaseId)throw Error("Fehlender Core-Marker");
+                await coordinated.checkPeers(marker.leaseId);
                 generations++;gatedGenerations++;loaded=true;
                 return respond({message:{content:"Synthetische CI-Antwort"},done:true,eval_count:10,eval_duration:500000000});
               default:res.statusCode=404;res.end();
@@ -226,7 +310,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           const actor="ci-admin",authorize=async value=>value===actor;
           const planner=createConfiguredRunPlanner({repository:repo,authorize,executionTasks:["chat"],
             loadConfiguration:async()=>({tasks:{chat:{model:"ci-model",server:"local",timeout:10000}}}),localBaseUrl});
-          const maintenance=createExclusiveMaintenance({gate,repository:runGuardRepo,
+          const maintenance=createExclusiveMaintenance({gate,repository:coordinated,
             checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
           const manager=createBenchmarkManager({repository:repo,maintenance,planner,authorize,
             createAdapter:async()=>createBenchmarkProcessAdapter({
