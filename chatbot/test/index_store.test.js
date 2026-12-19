@@ -1,0 +1,115 @@
+// Vektor-Index: Ablage außerhalb des Repositorys, Schutz vor gemischten Embedding-Modellen, sicherer Neuaufbau
+import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from "vitest";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+
+const root = fs.mkdtempSync(path.join(os.tmpdir(), "einfo-index-"));
+const dirs = { knowledgeDir: path.join(root, "knowledge"), knowledgeIndexDir: path.join(root, "shipped"), knowledgeIndexLocalDir: path.join(root, "local") };
+let embedModel;
+vi.mock("../server/config.js", async (importOriginal) => {
+  const actual = await importOriginal();
+  const CONFIG = { ...actual.CONFIG, ...dirs, llmEmbedNumGpu: 0, get llmEmbedModel() { return embedModel; } };
+  return { ...actual, CONFIG, getEmbeddingBaseUrl: async () => "http://ollama" };
+});
+
+const write = (dir, meta, vectors) => {
+  fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, "meta.json"), JSON.stringify(meta));
+  fs.writeFileSync(path.join(dir, "embeddings.json"), JSON.stringify({ dim: 3, vectors }));
+};
+const read = (dir, name) => JSON.parse(fs.readFileSync(path.join(dir, name), "utf8"));
+const chunk = (id, text, fileName = "doku.md") => ({ id, text, fileName });
+
+describe("Vektor-Index", () => {
+  let fetchMock;
+  const requests = (endpoint) => fetchMock.mock.calls.filter(([url]) => url === `http://ollama${endpoint}`).map(([, init]) => JSON.parse(init.body));
+  beforeEach(() => {
+    vi.resetModules();
+    embedModel = "bge-m3";
+    fs.rmSync(root, { recursive: true, force: true });
+    fetchMock = vi.fn(async () => new Response(JSON.stringify({ embeddings: [[1, 0, 0]] })));
+    vi.stubGlobal("fetch", fetchMock);
+  });
+  afterEach(() => vi.unstubAllGlobals());
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  it("sucht bei fremdem Embedding-Modell nur nach Stichworten und mischt keine Vektoren", async () => {
+    write(dirs.knowledgeIndexDir, { dim: 3, chunks: [chunk(0, "Die Sandsäcke liegen im Depot"), chunk(1, "Etwas anderes")] }, [[1, 0, 0], [1, 0, 0]]);
+    const { getKnowledgeContextWithSources, getKnowledgeContextVector, addToVectorRAG } = await import("../server/rag/rag_vector.js");
+    const result = await getKnowledgeContextWithSources("sandsäcke depot", { topK: 2, threshold: 0 });
+    expect(result.sources.map((source) => source.structured)).toEqual([true]);
+    expect(await getKnowledgeContextVector("sandsäcke depot", { topK: 2, threshold: 0 })).toContain("im Depot");
+    expect(await addToVectorRAG("Neu", { id: "x" })).toMatchObject({ success: false, error: expect.stringMatching(/anderen Embedding-Modell.*neu aufbauen/) });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("nutzt den ausgelieferten Index, schreibt Ergänzungen aber nur in den lokalen", async () => {
+    embedModel = "mxbai-embed-large:latest"; // Modell des ausgelieferten Index (ohne Angabe in meta.json)
+    write(dirs.knowledgeIndexDir, { dim: 3, chunks: [chunk(0, "Ausgeliefert")] }, [[1, 0, 0]]);
+    const { getKnowledgeContextWithSources, addToVectorRAG } = await import("../server/rag/rag_vector.js");
+    expect((await getKnowledgeContextWithSources("zzqq", { threshold: 0.9 })).sources).toHaveLength(1);
+    expect(requests("/api/embed")[0]).toEqual({ model: embedModel, input: "zzqq", options: { num_gpu: 0 } });
+    expect(await addToVectorRAG("Bestätigt", { fileName: "verified_answers", id: "qa_1" })).toMatchObject({ success: true });
+    expect(read(dirs.knowledgeIndexDir, "meta.json").chunks).toHaveLength(1);
+    expect(read(dirs.knowledgeIndexLocalDir, "meta.json")).toMatchObject({ embedModel: "mxbai-embed-large", chunks: [{ id: 0 }, { id: "qa_1" }] });
+    expect((await getKnowledgeContextWithSources("zzqq", { threshold: 0.9 })).sources).toHaveLength(2);
+  });
+
+  it("legt ohne vorhandenen Index mit der ersten bestätigten Antwort einen an", async () => {
+    const { addToVectorRAG } = await import("../server/rag/rag_vector.js");
+    expect(await addToVectorRAG("Bestätigt", { fileName: "verified_answers", id: "qa_1" })).toMatchObject({ success: true });
+    expect(read(dirs.knowledgeIndexLocalDir, "meta.json")).toMatchObject({ embedModel: "bge-m3", chunks: [{ id: "qa_1" }] });
+  });
+
+  const osm = { source: "OSM", osm_type: "node", osm_id: 7, name: "Depot", category: "amenity:x", street: "Gasse", housenumber: "1", postcode: "9560", place: "Feldkirchen", address: "Gasse 1, 9560 Feldkirchen", lat: 46.7, lon: 14.1, content: "Depot Gasse 1" };
+  function knowledge() {
+    const geo = path.join(dirs.knowledgeDir, "Adressen", "gemeinden");
+    fs.mkdirSync(geo, { recursive: true });
+    fs.writeFileSync(path.join(dirs.knowledgeDir, "a.md"), "Stabsarbeit nach SKKM");
+    fs.writeFileSync(path.join(dirs.knowledgeDir, "b.md"), "Stabsarbeit nach SKKM"); // Dublette
+    fs.writeFileSync(path.join(geo, "gemeinde_x.jsonl"), JSON.stringify({ ...osm, doc_type: "addresses" }) + "\n");
+    fs.writeFileSync(path.join(dirs.knowledgeDir, "Adressen", "karnten_addresses.jsonl"), JSON.stringify(osm) + "\n");
+  }
+
+  it("Neuaufbau: lokaler Index mit Modellangabe, bestätigte Antworten bleiben, Adressen nur aus PostGIS", async () => {
+    knowledge();
+    write(dirs.knowledgeIndexDir, { dim: 3, chunks: [chunk(0, "Alt"), { ...chunk("qa_1", "Frage: A\nAntwort: B", "verified_answers"), addedAt: 5 }, chunk("correction_1", "Korrektur", "user_corrections")] }, [[1, 0, 0], [1, 0, 0], [1, 0, 0]]);
+    const { buildIndex } = await import("../server/rag/index_builder.js");
+    await buildIndex();
+    const meta = read(dirs.knowledgeIndexLocalDir, "meta.json"), embeddings = read(dirs.knowledgeIndexLocalDir, "embeddings.json");
+    expect(meta.embedModel).toBe("bge-m3");
+    expect(meta.generation).toBe(embeddings.generation);
+    expect(embeddings.vectors).toHaveLength(meta.chunks.length);
+    expect(meta.chunks.map((entry) => entry.text).sort()).toEqual(["Frage: A\nAntwort: B", "Korrektur", "Stabsarbeit nach SKKM"]);
+    expect(meta.chunks.find((entry) => entry.id === "qa_1")).toMatchObject({ fileName: "verified_answers", addedAt: 5 });
+    expect(read(dirs.knowledgeIndexDir, "meta.json").chunks).toHaveLength(3); // ausgelieferter Index unberührt
+    // Aufbau auf der GPU, danach Grafikspeicher freigeben
+    expect(requests("/api/embed").every((body) => body.options.num_gpu === 99)).toBe(true);
+    expect(requests("/api/generate")).toEqual([{ model: "bge-m3", keep_alive: 0 }]);
+  });
+
+  it("nimmt Adressen nur auf ausdrückliche Einstellung auf, dann einmal und mit Typ", async () => {
+    knowledge();
+    vi.stubEnv("EINFO_INGEST_GEO", "1");
+    try {
+      const { buildIndex } = await import("../server/rag/index_builder.js");
+      await buildIndex();
+    } finally { vi.unstubAllEnvs(); }
+    const types = read(dirs.knowledgeIndexLocalDir, "meta.json").chunks.map((entry) => entry.meta?.doc_type).filter(Boolean);
+    expect(types.sort()).toEqual(["address", "street_stats"]);
+  });
+
+  it("lässt den bisherigen Index stehen, wenn das Embedding-Modell nicht antwortet oder ausfällt", async () => {
+    knowledge();
+    write(dirs.knowledgeIndexLocalDir, { dim: 3, embedModel: "bge-m3", chunks: [chunk(0, "Bisher")] }, [[1, 0, 0]]);
+    const { buildIndex } = await import("../server/rag/index_builder.js");
+    fetchMock.mockImplementation(async () => new Response("{}", { status: 404 }));
+    await expect(buildIndex()).rejects.toThrow(/bge-m3 antwortet nicht.*bleibt unverändert/);
+    let calls = 0; // erste Anfrage klappt, danach fällt Ollama aus
+    vi.resetModules();
+    fetchMock.mockImplementation(async () => calls++ ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ embeddings: [[1, 0, 0]] })));
+    await expect((await import("../server/rag/index_builder.js")).buildIndex()).rejects.toThrow(/1 von 1 Abschnitten ohne Vektor/);
+    expect(read(dirs.knowledgeIndexLocalDir, "meta.json").chunks).toEqual([chunk(0, "Bisher")]);
+  });
+});

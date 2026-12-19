@@ -14,10 +14,11 @@ import { fileURLToPath } from "url";
 import pdfParse from "pdf-parse";
 import readline from "readline";
 import crypto from "crypto";
-import { CONFIG } from "../config.js";
+import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES, getEmbeddingBaseUrl } from "../config.js";
 import { logInfo, logError, logWarn } from "../logger.js";
 import { chunkText } from "./chunk.js";
-import { embedTextBatch } from "./embedding.js";
+import { embedText, embedTextBatch } from "./embedding.js";
+import { activeIndexPaths, toIndexVector, writeIndexFiles } from "./index_store.js";
 import { buildChunkMetadata } from "./jsonl_utils.js";
 import { validateAndNormalizeJsonlRecord } from "./jsonl_schema_validator.js";
 import {
@@ -34,13 +35,13 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 const knowledgeDir = path.resolve(__dirname, CONFIG.knowledgeDir);
-const indexDir = path.resolve(__dirname, CONFIG.knowledgeIndexDir);
-if (!fs.existsSync(indexDir)) fs.mkdirSync(indexDir, { recursive: true });
-
-const metaPath = path.join(indexDir, "meta.json");
-const embeddingsPath = path.join(indexDir, "embeddings.json");
-const ingestReportPath = path.join(__dirname, "ingest_report.json");
-const entityIndexPath = path.join(__dirname, "entity_index.json");
+// Adressen, POI und Gebäude (rund 24.000 Datensätze) liefert PostGIS. In den Index kommen sie nur, wenn eine Aufgabe
+// sie laut Einstellung „geoSource“ dort sucht (setzt der Server, siehe chatbotIngestEnvironment.mjs).
+const INCLUDE_GEO = process.env.EINFO_INGEST_GEO === "1";
+// Für Abfragen rechnet das Embedding-Modell je nach Einstellung auf der CPU (LLM_EMBED_NUM_GPU=0), damit der
+// Grafikspeicher dem Chat-Modell bleibt. Für den Aufbau darf es kurz auf die GPU, sonst dauert er ein Vielfaches.
+const USE_GPU_FOR_BUILD = CONFIG.llmEmbedNumGpu === 0;
+const EMBED_OPTIONS = { timeoutMs: 120000, ...(USE_GPU_FOR_BUILD ? { numGpu: 99 } : {}) };
 
 async function loadFiles() {
   if (!fs.existsSync(knowledgeDir)) {
@@ -180,6 +181,10 @@ async function extractJsonlChunks(
       continue;
     }
 
+    // Die landesweiten OSM-Dateien (karnten_addresses/_pois/_buildings.jsonl) tragen keinen doc_type. Ohne ihn
+    // zählten ihre Datensätze als allgemeines Wissen und stünden doppelt neben denen aus gemeinden/.
+    parsed.doc_type ??= /_(addresses|pois|buildings)\.jsonl$/.exec(fileName)?.[1];
+
     const hasDocId = Boolean(parsed.doc_id);
     const result = validateAndNormalizeJsonlRecord(parsed, {
       filePath: fileName,
@@ -208,6 +213,7 @@ async function extractJsonlChunks(
     }
 
     const record = result.record;
+    if (!INCLUDE_GEO && GEO_RAG_EXCLUDE_DOC_TYPES.includes(record.doc_type)) continue;
     if (seenKeys) {
       const dedupeKey = buildDedupeKey(record, { preferDocId: hasDocId });
       if (seenKeys.has(dedupeKey)) {
@@ -261,6 +267,37 @@ function buildFallbackId(fileName, index) {
   return `file:${fileName}:chunk:${hash}`;
 }
 
+// Bestätigte Antworten und Korrekturen (/api/situation/question/feedback) stehen nur im Index, nicht in knowledge/.
+// Ohne Übernahme gingen sie bei jedem Neuaufbau verloren.
+const USER_SOURCES = ["verified_answers", "user_corrections"];
+
+async function loadUserEntries() {
+  const { metaPath } = activeIndexPaths(CONFIG);
+  if (!fs.existsSync(metaPath)) return [];
+  try {
+    const { chunks } = JSON.parse(await fsPromises.readFile(metaPath, "utf8"));
+    return chunks.filter((chunk) => USER_SOURCES.includes(chunk.fileName) && chunk.text);
+  } catch (err) {
+    // Der Neuaufbau ist auch der Weg, einen beschädigten Index zu reparieren
+    logWarn("Bestätigte Antworten aus dem bisherigen Index nicht lesbar", { metaPath, error: String(err) });
+    return [];
+  }
+}
+
+// Grafikspeicher sofort freigeben; Ollama behält das Modell sonst geladen und das Chat-Modell bekäme weniger Platz
+async function unloadEmbeddingModel() {
+  try {
+    await fetch(`${await getEmbeddingBaseUrl()}/api/generate`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ model: CONFIG.llmEmbedModel, keep_alive: 0 }),
+      signal: AbortSignal.timeout(15000)
+    });
+  } catch (err) {
+    logWarn("Embedding-Modell nicht entladen", { error: String(err) });
+  }
+}
+
 async function buildIndex() {
   const files = await loadFiles();
   if (!files.length) {
@@ -270,11 +307,20 @@ async function buildIndex() {
 
   logInfo("Knowledge-Files gefunden", { count: files.length });
 
-  const dim = CONFIG.rag.dim;
+  // Zuerst prüfen, ob das Embedding-Modell antwortet. Fehlt es am Ollama-Server, entstünde sonst ein Index aus
+  // Null-Vektoren, der den brauchbaren ersetzt.
+  let dim;
+  try {
+    dim = (await embedText("Feuerwehr Einsatzstab", EMBED_OPTIONS)).length;
+  } catch (err) {
+    throw new Error(`Embedding-Modell ${CONFIG.llmEmbedModel} antwortet nicht (${err.message}) – bestehender Index bleibt unverändert`);
+  }
+  const userEntries = await loadUserEntries();
   const maxElements = CONFIG.rag.indexMaxElements;
 
   const meta = {
     dim,
+    embedModel: CONFIG.llmEmbedModel,
     files: [],
     chunks: [] // { id, fileName, text }
   };
@@ -282,6 +328,33 @@ async function buildIndex() {
   const vectors = []; // Array von Float32Array / Arrays
 
   let curId = 0;
+  let failed = 0;
+
+  // Abschnitte einer Quelle paketweise (8 parallel) einbetten und aufnehmen. Wortgleiche Dokumentabschnitte nur
+  // einmal: Einige Dokumente liegen doppelt vor und würden sonst zwei Trefferplätze belegen.
+  const BATCH_SIZE = 8;
+  const seenTexts = new Set();
+  async function addChunks(fileName, chunks) {
+    const entries = chunks.filter(({ text, meta: info }) => info?.doc_type || (!seenTexts.has(text) && seenTexts.add(text)));
+    meta.files.push({ name: fileName, chunks: entries.length });
+    for (let i = 0; i < entries.length; i += BATCH_SIZE) {
+      if (curId >= maxElements) {
+        logInfo("MaxElements erreicht, breche ab", { maxElements });
+        return;
+      }
+      const batch = entries.slice(i, i + Math.min(BATCH_SIZE, maxElements - curId));
+      logInfo("Embedde Batch", { file: fileName, batch: `${i + 1}-${i + batch.length}/${entries.length}` });
+      const embeddings = await embedTextBatch(batch.map((entry) => entry.text), BATCH_SIZE, EMBED_OPTIONS);
+      batch.forEach((entry, j) => {
+        const vector = toIndexVector(embeddings[j]);
+        if (!vector.some((value) => value !== 0)) failed++; // Platzhalter nach fehlgeschlagenem Embedding
+        meta.chunks.push({ id: curId, ...entry, fileName });
+        vectors.push(vector);
+        curId++;
+      });
+    }
+  }
+
   const report = createIngestReport();
   const seenKeys = new Set();
   const streetStats = new Map();
@@ -318,54 +391,7 @@ async function buildIndex() {
       }));
     }
 
-    if (!chunksWithMeta.length) continue;
-    meta.files.push({ name: file.name, chunks: chunksWithMeta.length });
-
-    // Performance-Optimierung: Batch-Embeddings statt einzeln
-    const BATCH_SIZE = 8; // 8 Chunks parallel embedden
-
-    for (let i = 0; i < chunksWithMeta.length; i += BATCH_SIZE) {
-      if (curId >= maxElements) {
-        logInfo("MaxElements erreicht, breche ab", { maxElements });
-        break;
-      }
-
-      const batch = chunksWithMeta.slice(i, Math.min(i + BATCH_SIZE, chunksWithMeta.length));
-      const batchTexts = batch.map((entry) => entry.text);
-
-      try {
-        logInfo("Embedde Batch", {
-          file: file.name,
-          batch: `${i + 1}-${i + batch.length}/${chunksWithMeta.length}`
-        });
-
-        const embeddings = await embedTextBatch(batchTexts, BATCH_SIZE);
-
-        for (let j = 0; j < embeddings.length; j++) {
-          if (curId >= maxElements) break;
-
-          const emb = embeddings[j];
-          const ch = batch[j];
-
-          meta.chunks.push({
-            id: curId,
-            fileName: file.name,
-            text: ch.text,
-            meta: ch.meta
-          });
-
-          // Für JSON speichern wir einfach als Array von Numbers
-          vectors.push(Array.from(emb));
-          curId++;
-        }
-      } catch (err) {
-        logError("Fehler beim Batch-Embedding", {
-          file: file.name,
-          batch: `${i + 1}-${i + batch.length}`,
-          error: String(err)
-        });
-      }
-    }
+    if (chunksWithMeta.length) await addChunks(file.name, chunksWithMeta);
   }
 
   const streetStatsRecords = buildStreetStatsRecords(streetStats);
@@ -389,60 +415,21 @@ async function buildIndex() {
       });
     }
 
-    if (streetStatsChunks.length) {
-      meta.files.push({ name: "generated:street_stats", chunks: streetStatsChunks.length });
-      const BATCH_SIZE = 8;
-      for (let i = 0; i < streetStatsChunks.length; i += BATCH_SIZE) {
-        if (curId >= maxElements) {
-          logInfo("MaxElements erreicht, breche ab", { maxElements });
-          break;
-        }
-
-        const batch = streetStatsChunks.slice(i, Math.min(i + BATCH_SIZE, streetStatsChunks.length));
-        const batchTexts = batch.map((entry) => entry.text);
-
-        try {
-          logInfo("Embedde Street-Stats Batch", {
-            batch: `${i + 1}-${i + batch.length}/${streetStatsChunks.length}`
-          });
-
-          const embeddings = await embedTextBatch(batchTexts, BATCH_SIZE);
-
-          for (let j = 0; j < embeddings.length; j++) {
-            if (curId >= maxElements) break;
-            const emb = embeddings[j];
-            const ch = batch[j];
-
-            meta.chunks.push({
-              id: curId,
-              fileName: "generated:street_stats",
-              text: ch.text,
-              meta: ch.meta
-            });
-
-            vectors.push(Array.from(emb));
-            curId++;
-          }
-        } catch (err) {
-          logError("Fehler beim Street-Stats-Embedding", { error: String(err) });
-        }
-      }
-    }
+    if (streetStatsChunks.length) await addChunks("generated:street_stats", streetStatsChunks);
   }
 
-  await fsPromises.writeFile(metaPath, JSON.stringify(meta, null, 2), "utf8");
-  await fsPromises.writeFile(
-    embeddingsPath,
-    JSON.stringify(
-      {
-        dim,
-        vectors
-      },
-      null,
-      0
-    ),
-    "utf8"
-  );
+  for (const source of USER_SOURCES) {
+    const entries = userEntries.filter((entry) => entry.fileName === source);
+    if (entries.length) await addChunks(source, entries);
+  }
+  if (USE_GPU_FOR_BUILD) await unloadEmbeddingModel();
+
+  if (failed > meta.chunks.length * 0.05) {
+    throw new Error(`${failed} von ${meta.chunks.length} Abschnitten ohne Vektor – bestehender Index bleibt unverändert`);
+  }
+  if (failed) logWarn("Abschnitte ohne Vektor, nur über Stichworte auffindbar", { failed });
+
+  const { metaPath, embeddingsPath, entityIndexPath, ingestReportPath } = await writeIndexFiles(CONFIG, meta, vectors);
 
   try {
     await fsPromises.writeFile(ingestReportPath, JSON.stringify(report, null, 2), "utf8");
@@ -461,6 +448,7 @@ async function buildIndex() {
 
   logInfo("Vector-Index (JS) gebaut", {
     dim,
+    embedModel: meta.embedModel,
     elements: curId,
     metaPath,
     embeddingsPath

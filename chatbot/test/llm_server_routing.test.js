@@ -1,6 +1,7 @@
 // Ollama-Server je Aufgabe: Anfragen gehen an den im Adminpanel gewählten Server.
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { applyLlmServers } from "../../server/utils/llmTaskConfig.mjs";
+import { longWaitDispatcher } from "../../server/utils/longWaitDispatcher.mjs";
 
 const seed = {
   tasks: {
@@ -30,8 +31,8 @@ describe("Ollama-Server je Aufgabe", () => {
       taskServers: { analysis: "ki-2" }
     });
     fetchMock = vi.fn(async (url) => {
-      if (String(url).endsWith("/api/embeddings")) {
-        return new Response(JSON.stringify({ embedding: [0.1, 0.2] }), { status: 200 });
+      if (String(url).endsWith("/api/embed")) {
+        return new Response(JSON.stringify({ embeddings: [[0.1, 0.2]] }), { status: 200 });
       }
       return new Response(JSON.stringify({ message: { content: "{\"ok\":true}" } }), { status: 200 });
     });
@@ -58,6 +59,14 @@ describe("Ollama-Server je Aufgabe", () => {
     expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${REMOTE}/api/chat`);
     await callLLMForChat("System", "Frage", { taskType: "chat", stream: false });
     expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${CONFIG.llmBaseUrl}/api/chat`);
+  });
+
+  it("wartet auf die Antwort bis zum Timeout der Aufgabe, nicht nur 300 s", async () => {
+    const { callLLMForChat } = await import("../server/llm_client.js");
+    await callLLMForChat("System", "Frage", { taskType: "analysis", stream: false });
+    const [, init] = fetchMock.mock.calls.at(-1);
+    expect(init.dispatcher).toBe(longWaitDispatcher());
+    expect(init.signal).toBeInstanceOf(AbortSignal);
   });
 
   it("übergibt die vorherigen Fragen und Antworten tatsächlich an Ollama", async () => {
@@ -103,7 +112,9 @@ describe("Ollama-Server je Aufgabe", () => {
     resetEmbeddingBaseUrlCache();
     const { embedText } = await import("../server/rag/embedding.js");
     await embedText("Hochwasser an der Tiebel " + Date.now());
-    expect(String(fetchMock.mock.calls.at(-1)[0])).toBe(`${REMOTE}/api/embeddings`);
+    const [url, init] = fetchMock.mock.calls.at(-1);
+    expect(String(url)).toBe(`${REMOTE}/api/embed`);
+    expect(JSON.parse(init.body)).toMatchObject({ model: "mxbai-embed-large", input: expect.stringContaining("Tiebel") });
   });
 
   it("Index-Builder (ohne Config-DB) verwendet den vom Hauptserver übergebenen Embedding-Server", async () => {

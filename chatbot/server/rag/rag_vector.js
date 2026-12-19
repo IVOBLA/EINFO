@@ -10,6 +10,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { CONFIG } from "../config.js";
 import { embedText } from "./embedding.js";
+import { activeIndexPaths, indexEmbedModel, indexFitsModel, writeIndexFiles } from "./index_store.js";
 import { logDebug, logError } from "../logger.js";
 import { normalizeStreet } from "./jsonl_utils.js";
 import { findMunicipalityInQuery, getMunicipalityIndex } from "./geo_search.js";
@@ -17,10 +18,6 @@ import { findMunicipalityInQuery, getMunicipalityIndex } from "./geo_search.js";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const indexDir = path.resolve(__dirname, CONFIG.knowledgeIndexDir);
-const metaPath = path.join(indexDir, "meta.json");
-const embeddingsPath = path.join(indexDir, "embeddings.json");
-const entityIndexPath = path.join(__dirname, "entity_index.json");
 // Corrected source documents are authoritative even for an installed index
 // built before AP3. Existing vectors remain search aids until normal reindexing.
 const correctedRoleFiles=new Set(["rollen_S2_Lage.json","rollen_S3_Einsatz.json"]);
@@ -39,6 +36,7 @@ export function currentKnowledgeChunkText(chunk){
 
 let meta = null;
 let vectors = null; // Array<Array<number>>
+let loadedMetaPath = null; // aus welchem Verzeichnis (lokal aufgebaut oder ausgeliefert)
 let lastMetaMtimeMs = 0;
 let lastEmbeddingsMtimeMs = 0;
 let entityIndex = null;
@@ -49,9 +47,16 @@ let indexWriting = false;
 // true, wenn das zuletzt gelesene Datei-Paar nicht zusammenpasst (z.B. Absturz zwischen
 // den beiden Renames). Schreiber verweigern dann, um den Mischzustand nicht zu verfestigen.
 let indexInconsistent = false;
+// Bis zum Neuaufbau liefert die Suche dann nur strukturierte Treffer (Stichworte, Straßen, Namen).
+const INDEX_MODEL_MISMATCH = "Vector-Index wurde mit einem anderen Embedding-Modell aufgebaut – bitte Index neu aufbauen " +
+  "(Adminpanel → Knowledge-Basis (RAG) → „Ingest starten“ oder npm run build-index)";
+
+// Ohne Vektoren passt der Index zu jedem Modell
+const emptyMeta = () => ({ dim: CONFIG.rag.dim, embedModel: CONFIG.llmEmbedModel, chunks: [] });
 
 async function ensureLoaded() {
   if (indexWriting && meta && vectors) return;
+  const { metaPath, embeddingsPath } = activeIndexPaths(CONFIG);
   const metaExists = fs.existsSync(metaPath);
   const embExists = fs.existsSync(embeddingsPath);
   if (!metaExists || !embExists) {
@@ -59,7 +64,7 @@ async function ensureLoaded() {
       metaPath,
       embeddingsPath
     });
-    meta = { dim: CONFIG.rag.dim, chunks: [] };
+    meta = emptyMeta();
     vectors = [];
     lastMetaMtimeMs = 0;
     lastEmbeddingsMtimeMs = 0;
@@ -74,6 +79,7 @@ async function ensureLoaded() {
   if (
     meta &&
     vectors &&
+    loadedMetaPath === metaPath &&
     lastMetaMtimeMs === metaStat.mtimeMs &&
     lastEmbeddingsMtimeMs === embStat.mtimeMs
   ) {
@@ -94,7 +100,7 @@ async function ensureLoaded() {
     }
 
     // Beide Dateien müssen zur selben Generation gehören (von writeIndexFiles gesetzt).
-    // Ohne Generation (z.B. frisch von index_builder.js) zählt nur die Längengleichheit.
+    // Ohne Generation (ausgelieferter Index) zählt nur die Längengleichheit.
     const genMismatch = (newMeta.generation || embData.generation) && newMeta.generation !== embData.generation;
     const lenMismatch = !Array.isArray(newMeta.chunks) || newMeta.chunks.length !== embData.vectors.length;
     if (genMismatch || lenMismatch) {
@@ -114,16 +120,21 @@ async function ensureLoaded() {
     meta = newMeta;
     vectors = embData.vectors;
     indexInconsistent = false;
+    loadedMetaPath = metaPath;
     lastMetaMtimeMs = metaStat.mtimeMs;
     lastEmbeddingsMtimeMs = embStat.mtimeMs;
 
     logDebug("Vector-Index (JS) geladen", {
       elements: meta.chunks.length,
-      dim: meta.dim
+      dim: meta.dim,
+      embedModel: indexEmbedModel(meta)
     });
+    if (!indexFitsModel(meta, CONFIG.llmEmbedModel)) {
+      logError("Vektorsuche aus: " + INDEX_MODEL_MISMATCH, { index: indexEmbedModel(meta), eingestellt: CONFIG.llmEmbedModel });
+    }
   } catch (error) {
     logError("Fehler beim Laden des Vector-Index", { error: String(error) });
-    meta = { dim: CONFIG.rag.dim, chunks: [] };
+    meta = emptyMeta();
     vectors = [];
     lastMetaMtimeMs = 0;
     lastEmbeddingsMtimeMs = 0;
@@ -131,6 +142,7 @@ async function ensureLoaded() {
 }
 
 async function ensureEntityIndexLoaded() {
+  const { entityIndexPath } = activeIndexPaths(CONFIG);
   if (!fs.existsSync(entityIndexPath)) {
     entityIndex = null;
     lastEntityMtimeMs = 0;
@@ -243,7 +255,7 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
   // Embedding-Fehler (Ollama nicht erreichbar, Modell nicht geladen) dürfen den Chat nicht
   // abbrechen – wie in getKnowledgeContextVector: ohne Vektorsuche weiter, nur strukturierte Treffer.
   let queryEmbedding = null;
-  if (structured.matches.length < topK) {
+  if (structured.matches.length < topK && indexFitsModel(meta, CONFIG.llmEmbedModel)) {
     try {
       queryEmbedding = await embedText(query);
     } catch (error) {
@@ -337,7 +349,7 @@ export async function getKnowledgeContextVector(query, options = {}) {
   const structuredIndexSet = new Set(structuredIndices);
 
   let sims = [];
-  if (structured.matches.length < k) {
+  if (structured.matches.length < k && indexFitsModel(meta, CONFIG.llmEmbedModel)) {
     try {
       qEmb = await embedText(query);
     } catch (error) {
@@ -713,22 +725,12 @@ function withIndexLock(fn) {
   return run;
 }
 
-async function writeFileAtomic(target, content) {
-  const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
-  await fsPromises.writeFile(tmp, content, "utf8");
-  await fsPromises.rename(tmp, target);
-}
-
-async function writeIndexFiles() {
-  // Beide Dateien tragen dieselbe Generation -> Leser (auch andere Prozesse) erkennen
-  // ein halb veröffentlichtes Paar und verwerfen es (siehe ensureLoaded).
-  const generation = `${Date.now()}_${process.pid}_${Math.random().toString(36).slice(2, 8)}`;
-  meta.generation = generation;
+async function saveIndex() {
   indexWriting = true;
   try {
-    await writeFileAtomic(embeddingsPath, JSON.stringify({ dim: meta.dim, generation, vectors }, null, 2));
-    await writeFileAtomic(metaPath, JSON.stringify(meta, null, 2));
+    const { metaPath, embeddingsPath } = await writeIndexFiles(CONFIG, meta, vectors);
     const [metaStat, embStat] = await Promise.all([fsPromises.stat(metaPath), fsPromises.stat(embeddingsPath)]);
+    loadedMetaPath = metaPath;
     lastMetaMtimeMs = metaStat.mtimeMs;
     lastEmbeddingsMtimeMs = embStat.mtimeMs;
   } finally {
@@ -740,6 +742,8 @@ function assertIndexWritable() {
   if (indexInconsistent) {
     throw new Error("Vector-Index inkonsistent (meta/embeddings) – bitte Index neu aufbauen (npm run build-index)");
   }
+  // Nie Vektoren zweier Modelle in einem Index mischen
+  if (!indexFitsModel(meta, CONFIG.llmEmbedModel)) throw new Error(INDEX_MODEL_MISMATCH);
 }
 
 // ============================================================
@@ -809,15 +813,7 @@ async function addToVectorRAGUnlocked(text, { fileName = "user_feedback", id = n
     vectors.push(Array.from(embedding));
 
     // Persistieren
-    await writeIndexFiles();
-
-    // Cache-Zeiten aktualisieren
-    const [metaStat, embStat] = await Promise.all([
-      fsPromises.stat(metaPath),
-      fsPromises.stat(embeddingsPath)
-    ]);
-    lastMetaMtimeMs = metaStat.mtimeMs;
-    lastEmbeddingsMtimeMs = embStat.mtimeMs;
+    await saveIndex();
 
     logDebug("Vector-RAG: Eintrag hinzugefügt", {
       id: entryId,
@@ -874,15 +870,7 @@ async function addManyToVectorRAGUnlocked(entries, { fileName = "user_feedback" 
       added++;
     }
 
-    if (added > 0) {
-      await writeIndexFiles();
-      const [metaStat, embStat] = await Promise.all([
-        fsPromises.stat(metaPath),
-        fsPromises.stat(embeddingsPath)
-      ]);
-      lastMetaMtimeMs = metaStat.mtimeMs;
-      lastEmbeddingsMtimeMs = embStat.mtimeMs;
-    }
+    if (added > 0) await saveIndex();
 
     logDebug("Vector-RAG: Einträge hinzugefügt", { fileName, added, duplicates, failed, totalChunks: meta.chunks.length });
     return { success: failed === 0, added, duplicates, failed };
@@ -921,15 +909,7 @@ async function removeFromVectorRAGUnlocked(id) {
     vectors.splice(index, 1);
 
     // Persistieren
-    await writeIndexFiles();
-
-    // Cache-Zeiten aktualisieren
-    const [metaStat, embStat] = await Promise.all([
-      fsPromises.stat(metaPath),
-      fsPromises.stat(embeddingsPath)
-    ]);
-    lastMetaMtimeMs = metaStat.mtimeMs;
-    lastEmbeddingsMtimeMs = embStat.mtimeMs;
+    await saveIndex();
 
     logDebug("Vector-RAG: Eintrag entfernt", { id });
 

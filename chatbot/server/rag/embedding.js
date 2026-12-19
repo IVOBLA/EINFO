@@ -27,7 +27,11 @@ function fetchWithTimeout(url, options, timeoutMs) {
   });
 }
 
-export async function embedText(text) {
+/**
+ * @param {string} text
+ * @param {object} [options] - Abweichungen für den Index-Aufbau: numGpu (Schichten auf der GPU), timeoutMs
+ */
+export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs } = {}) {
   // Limitiere Text-Länge um Timeouts zu vermeiden
   const normalized = text.trim().slice(0, 2000);
   
@@ -39,22 +43,24 @@ export async function embedText(text) {
 
   const body = {
     model: CONFIG.llmEmbedModel,
-    prompt: normalized
+    input: normalized,
+    ...(Number.isFinite(numGpu) ? { options: { num_gpu: numGpu } } : {})
   };
 
   // Embedding-Server laut Adminpanel (Standard: lokaler Ollama). Index und Anfragen müssen dasselbe
-  // Embedding-Modell verwenden – der Server darf wechseln, das Modell (LLM_EMBED_MODEL) nicht.
+  // Embedding-Modell verwenden – der Server darf wechseln, das Modell (LLM_EMBED_MODEL) nur mit neuem Index.
+  // /api/embed kürzt Texte über der Modellgrenze (mxbai: 512 Tokens); das ältere /api/embeddings lehnt sie ab.
   const baseUrl = await getEmbeddingBaseUrl();
   let resp;
   try {
     resp = await fetchWithTimeout(
-      `${baseUrl}/api/embeddings`,
+      `${baseUrl}/api/embed`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       },
-      CONFIG.llmEmbedTimeoutMs || CONFIG.llmRequestTimeoutMs
+      timeoutMs || CONFIG.llmRequestTimeoutMs
     );
   } catch (error) {
     logError("Embedding-HTTP-Fehler", { error: String(error), baseUrl });
@@ -72,7 +78,7 @@ export async function embedText(text) {
   }
 
   const json = await resp.json();
-  const vec = json.embedding || json.data?.[0]?.embedding;
+  const vec = json.embeddings?.[0];
   
   if (!Array.isArray(vec)) {
     logError("Ungültige Embedding-Antwort", { json });
@@ -97,9 +103,10 @@ export async function embedText(text) {
  * Batch-Embedding für mehrere Texte
  * @param {string[]} texts - Array von Texten
  * @param {number} batchSize - Parallele Anfragen (default: 4)
+ * @param {object} [options] - siehe embedText
  * @returns {Promise<Float32Array[]>}
  */
-export async function embedTextBatch(texts, batchSize = 4) {
+export async function embedTextBatch(texts, batchSize = 4, options = {}) {
   const results = [];
   
   for (let i = 0; i < texts.length; i += batchSize) {
@@ -107,7 +114,7 @@ export async function embedTextBatch(texts, batchSize = 4) {
     
     const embeddings = await Promise.all(
       batch.map(text => 
-        embedText(text).catch(err => {
+        embedText(text, options).catch(err => {
           logError("Batch-Embedding-Fehler", { error: String(err) });
           return new Float32Array(CONFIG.rag.dim);
         })
