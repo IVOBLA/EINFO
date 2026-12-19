@@ -8,3 +8,17 @@ CREATE TABLE public.exclusive_maintenance (
  actor_id text NOT NULL CHECK(length(actor_id) BETWEEN 1 AND 200),
  started_at timestamptz NOT NULL DEFAULT clock_timestamp()
 );
+
+
+-- Hold the exact current lease row until the calling Core transaction ends.
+-- No UPDATE privilege on the marker is needed by the runtime role.
+CREATE FUNCTION public.lock_exclusive_maintenance(expected_operation uuid, expected_lease uuid)
+RETURNS boolean LANGUAGE plpgsql SECURITY DEFINER SET search_path=pg_catalog AS $$
+BEGIN
+  PERFORM 1 FROM public.exclusive_maintenance
+    WHERE singleton AND operation_id=expected_operation AND lease_id=expected_lease
+    FOR KEY SHARE;
+  RETURN FOUND;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.lock_exclusive_maintenance(uuid,uuid) FROM PUBLIC;

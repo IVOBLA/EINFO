@@ -18,6 +18,8 @@ import {createOperationalSimulationProbe} from "../services/operationalSimulatio
 import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
 import {createExclusiveMaintenanceRepository} from "../services/exclusiveMaintenanceRepository.mjs";
+import {createExclusiveMaintenance} from "../utils/exclusiveMaintenance.mjs";
+import {createRestoreGate} from "../utils/restoreGate.mjs";
 import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
@@ -196,10 +198,11 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const scope=JSON.parse(first.headers.get(scopeHeader));
     assert.match(scope.id,/^normal_/);assert.equal(scope.generation,null);
     assert.deepEqual(first.result.columns.neu.items,[]);
-    // Exercise production repositories with a real rollback-only Core
-    // transaction; the lease here is a disposable integration fixture, not
-    // the as-yet-unwired production benchmark admission.
-    const probeRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core"],loadTargets:()=>readDatabaseBootstrap(env,["core"])});
+    // Exercise production repositories and the actual durable lease in a
+    // disposable rollback-only Core transaction. A single-slot pool proves
+    // strict checks inside it cannot require a second Core connection.
+    const probeRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core"],
+      loadTargets:()=>readDatabaseBootstrap({...env,EINFO_DB_CORE_POOL_MAX:"1"},["core"])});
     const probeDb=await connect("einfo_core");
     try{
       const snapshot=async()=>({
@@ -207,14 +210,45 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         numbers:(await probeDb.query("SELECT next_gz,next_incident FROM public.scenario_sequences WHERE scenario_id=$1",[scope.id])).rows
       });
       const before=await snapshot();
-      const probe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>[]});
-      const result=await probe({scope,context:{scope,stepId:"ci-probe",capturedAt:new Date().toISOString(),incidents:{},protocol:{}},
+      const guardRepo=createExclusiveMaintenanceRepository({transaction:probeRegistry.coreTransaction});
+      const maintenance=createExclusiveMaintenance({gate:createRestoreGate(),repository:guardRepo,
+        checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
+      const markerId=randomUUID(),lease=await maintenance.acquire({id:markerId,purpose:"ki-benchmark",actor:"ci"});
+      const marker=await guardRepo.read();
+      const rights=await probeRegistry.withCoreDbClient(async client=>(await client.query(
+        "SELECT has_table_privilege(current_user,'public.exclusive_maintenance','UPDATE') AS may_update, has_function_privilege(current_user,'public.lock_exclusive_maintenance(uuid,uuid)','EXECUTE') AS may_lock")).rows[0]);
+      assert.deepEqual(rights,{may_update:false,may_lock:true});
+      // Exact generation is required even for the restricted lock function.
+      await probeRegistry.coreRollbackTransaction(async client=>{
+        assert.equal(await guardRepo.lockMarker(client,markerId,randomUUID()),false);
+        assert.equal(await guardRepo.lockMarker(client,randomUUID(),marker.leaseId),false);
+      });
+      let blockedDeletes=0;
+      const probe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>{
+        // A separate PostgreSQL session tries to delete the actual row while
+        // the application probe holds it. The bounded lock timeout is a
+        // deterministic contention regression, not a load test.
+        await probeDb.query("SET lock_timeout='150ms'");
+        try{
+          await assert.rejects(probeDb.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]),{code:"55P03"});
+          blockedDeletes++;
+        }finally{await probeDb.query("RESET lock_timeout");}
+        return [];
+      }});
+      const args={scope,context:{scope,stepId:"ci-probe",capturedAt:new Date().toISOString(),incidents:{},protocol:{}},
         raw:JSON.stringify({operations:{board:{createIncidentSites:[{content:"Rollback Probe",status:"open",ort:"Test",typ:"T1"}],updateIncidentSites:[]},
           protokoll:{create:[{information:"Nur CI",infoTyp:"Info",anvon:"POL",richtung:"ein",ergehtAn:["S3"]}]}}}),
-        phase:"operations",lease:{assertExclusive:async()=>{},requireRecovery:()=>assert.fail("unexpected recovery")}});
+        phase:"operations"};
+      // A point-in-time assertion alone is no longer sufficient.
+      await assert.rejects(probe({...args,lease:{assertExclusive:async()=>{},requireRecovery:()=>{}}}),/Betriebsverriegelung|Wartungsverriegelung/);
+      const result=await probe({...args,lease});
+      assert.equal(blockedDeletes,1);
       assert.equal(result.applicationVerified,true);assert.equal(result.rollbackVerified,true);
       assert.equal(result.applied.board.appliedCount,1);assert.equal(result.applied.protokoll.appliedCount,1);
       assert.deepEqual(await snapshot(),before);
+      assert.equal((await guardRepo.read()).leaseId,marker.leaseId);
+      await lease.release();
+      assert.equal(await guardRepo.read(),null);
       assert.equal((await request("/api/protocol")).result.items.length,0);
     }finally{await probeDb.end();await probeRegistry.pauseAndDrain();}
 

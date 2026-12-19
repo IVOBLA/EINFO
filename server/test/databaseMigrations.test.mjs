@@ -34,11 +34,14 @@ test("only role-specific DML and marker-read rights are granted", async () => {
     assert.match(all,/GRANT SELECT ON einfo_meta\.database_identity/);
     assert.doesNotMatch(all,/GRANT (?:ALL|CREATE|TRUNCATE)|GRANT .*UPDATE.*einfo_meta/);
     if (role!=="core") assert.doesNotMatch(all,/GRANT .*public\.einfo_etb_candidates/);
+    if(role!=="core")assert.doesNotMatch(all,/lock_exclusive_maintenance/);
     if(role==="core"){
       assert.match(all,/GRANT SELECT, UPDATE ON TABLE public\.scenario_state/);
       assert.match(all,/GRANT SELECT, INSERT ON TABLE public\.incident_history/);
       assert.match(all,/GRANT UPDATE\(state\) ON TABLE public\.attachment_references/);
       assert.match(all,/GRANT EXECUTE ON FUNCTION public\.lock_operational_archive/);
+      assert.match(all,/public\.lock_exclusive_maintenance\(uuid,uuid\) TO "runtime_core"/);
+      assert.doesNotMatch(all,/GRANT [^\n;]*UPDATE[^\n;]*public\.exclusive_maintenance/);
       assert.doesNotMatch(all,/GRANT [^\n]*(?:DELETE|UPDATE)[^\n]*public\.(?:operational_audit|incident_history|task_history|protocol_history|protocol_print_history)/);
     }
     if (role!=="config") assert.doesNotMatch(all,/GRANT .*public\.contacts/);
@@ -107,6 +110,10 @@ test("exclusive maintenance is added after existing Lagekarte and resource migra
   assert.match(sql.get(29),/CREATE UNIQUE INDEX incidents_map_link_lid_idx/);
   assert.match(sql.get(32),/CREATE TABLE public\.exclusive_maintenance/);
   assert.match(sql.get(32),/lease_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid\(\)/);
+  assert.match(sql.get(32),/CREATE FUNCTION public\.lock_exclusive_maintenance\(expected_operation uuid, expected_lease uuid\)/);
+  assert.match(sql.get(32),/SECURITY DEFINER SET search_path=pg_catalog/);
+  assert.match(sql.get(32),/operation_id=expected_operation AND lease_id=expected_lease\s+FOR KEY SHARE/);
+  assert.match(sql.get(32),/REVOKE ALL ON FUNCTION public\.lock_exclusive_maintenance\(uuid,uuid\) FROM PUBLIC/);
   for(const version of [29,30,31])assert.doesNotMatch(sql.get(version),/exclusive_maintenance/);
   assert.doesNotMatch(sql.get(32),/DROP|TRUNCATE|DELETE FROM/);
 });

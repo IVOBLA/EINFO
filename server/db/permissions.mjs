@@ -94,7 +94,8 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
   if(role==="core")await client.query(`GRANT USAGE ON SCHEMA ai_memory TO ${target};
     GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
     public.reset_archived_operational_workspace(text,uuid,text,text,text,uuid,text,text,text,text,bigint,jsonb,text,uuid),
-    public.purge_operational_board(text,uuid) TO ${target}`);
+    public.purge_operational_board(text,uuid),
+    public.lock_exclusive_maintenance(uuid,uuid) TO ${target}`);
   for (const [privileges, tables] of grants[role]) {
     await client.query(`GRANT ${privileges} ON TABLE ${tables} TO ${target}`);
   }

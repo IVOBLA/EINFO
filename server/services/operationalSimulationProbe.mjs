@@ -7,14 +7,18 @@ import {createOperationalChatbot} from "./operationalChatbot.mjs";
 export function createOperationalSimulationProbe({rollbackTransaction,dataDir,getOnlineRoles}){
   if(typeof rollbackTransaction!=="function"||typeof getOnlineRoles!=="function")
     throw TypeError("Core-Rollback-Prüfung nicht konfiguriert");
-  const domain=createOperationalDomain({transaction:rollbackTransaction,dataDir});
-  const chatbot=createOperationalChatbot({domain,getOnlineRoles});
   return async function probe({scope,context,raw,phase,lease}){
-    if(typeof lease?.assertExclusive!=="function"||typeof lease?.requireRecovery!=="function")
+    if(typeof lease?.assertExclusive!=="function"||typeof lease?.requireRecovery!=="function"||typeof lease?.withTransactionFence!=="function")
       throw TypeError("Exklusive Core-Wartungsverriegelung erforderlich");
     await lease.assertExclusive();
     try{
-      const applied=await chatbot.applyValidated({scope,context,raw,phase,lease});
+      const applied=await lease.withTransactionFence(rollbackTransaction,async(client,assertHeld)=>{
+        // Every nested command reuses the already fenced rollback client.
+        // Strict checks inside that transaction never borrow a second pool slot.
+        const domain=createOperationalDomain({transaction:work=>work(client),dataDir});
+        const chatbot=createOperationalChatbot({domain,getOnlineRoles});
+        return chatbot.applyValidated({scope,context,raw,phase,lease:{assertExclusive:assertHeld}});
+      });
       await lease.assertExclusive();
       return {applicationVerified:true,rollbackVerified:true,applied};
     }catch(error){

@@ -269,3 +269,99 @@ test('marker replacement between recovery read and conditional delete is fail-cl
   assert.equal(f.first.closed(),true);
   await next.assertExclusive();await next.release();
 });
+
+test('transaction fence pins the exact marker on the transaction client before work',async()=>{
+  const f=fixture(),lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  const marker=await f.repository.read(),client={},events=[];
+  f.repository.lockMarker=async(c,id,leaseId)=>{
+    assert.equal(c,client);assert.equal(id,marker.id);assert.equal(leaseId,marker.leaseId);
+    events.push('row-locked');return true;
+  };
+  let savedCheck;
+  const result=await lease.withTransactionFence(async work=>{
+    events.push('begin');
+    const value=await work(client);
+    events.push('rollback');
+    return value;
+  },async(c,assertHeld)=>{
+    assert.equal(c,client);await assertHeld();savedCheck=assertHeld;events.push('work');return 'proof';
+  });
+  assert.equal(result,'proof');
+  assert.deepEqual(events,['begin','row-locked','work','rollback']);
+  await assert.rejects(async()=>savedCheck(),/verloren/);
+  await lease.release();
+});
+
+test('missing or replaced marker never enters transaction work and requires recovery',async()=>{
+  const f=fixture(),lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  f.repository.lockMarker=async()=>false;
+  await assert.rejects(lease.withTransactionFence(fn=>fn({}),()=>assert.fail('work without marker')),/verloren/);
+  assert.equal(f.service.status().recoveryRequired,true);
+  assert.equal(f.closed(),true);
+  await assert.rejects(lease.release(),/Wiederherstellung/);
+});
+
+test('release and local recovery stay blocked until the entire rollback transaction settles',async()=>{
+  const f=fixture(),lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  f.repository.lockMarker=async()=>true;
+  let entered,finish;
+  const began=new Promise(resolve=>{entered=resolve;});
+  const pending=new Promise(resolve=>{finish=resolve;});
+  const probe=lease.withTransactionFence(async work=>{
+    const value=await work({});
+    entered();
+    await pending; // rollback may still be pending after the application callback returned
+    return value;
+  },async()=>42);
+  await began;
+  await assert.rejects(lease.release(),/bereits geprüft oder freigegeben/);
+  lease.requireRecovery();
+  await assert.rejects(f.service.recover({actor:'admin'}),/Transaktionsprüfung/);
+  assert.equal(f.closed(),true);
+  finish();
+  await assert.rejects(probe,/verloren/);
+  await f.service.recover({actor:'admin'});
+  assert.equal(f.closed(),false);
+});
+
+test('a known transactional domain rejection does not poison the marker; unconfirmed rollback does',async()=>{
+  const f=fixture(),lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  f.repository.lockMarker=async()=>true;
+  await assert.rejects(lease.withTransactionFence(fn=>fn({}),()=>{throw Object.assign(Error('stale operation'),{status:409});}),/stale operation/);
+  assert.equal(f.service.status().recoveryRequired,false);
+  await assert.rejects(lease.withTransactionFence(async fn=>{
+    await fn({});
+    throw Object.assign(Error('rollback unknown'),{code:'EINFO_ROLLBACK_UNCONFIRMED'});
+  },async()=>{}),{code:'EINFO_ROLLBACK_UNCONFIRMED'});
+  assert.equal(f.service.status().recoveryRequired,true);
+  assert.equal(f.closed(),true);
+});
+
+test('transaction marker lock query requires the expected generation and a positive boolean proof',async()=>{
+  const calls=[],leaseId=randomUUID(),id=randomUUID();
+  const client={query:async(sql,params)=>{calls.push({sql,params});return {rows:[{locked:true}]};}};
+  const repository=createExclusiveMaintenanceRepository({transaction:()=>assert.fail('must reuse transaction client')});
+  assert.equal(await repository.lockMarker(client,id,leaseId),true);
+  assert.match(calls[0].sql,/public\.lock_exclusive_maintenance\(\$1::uuid,\$2::uuid\)/);
+  assert.deepEqual(calls[0].params,[id,leaseId]);
+  for(const rows of [[],[{locked:false}],[{locked:'true'}],[{locked:true},{locked:true}]]){
+    assert.equal(await repository.lockMarker({query:async()=>({rows})},id,leaseId),false);
+  }
+  await assert.rejects(repository.lockMarker(client,id,undefined),/kennung/);
+});
+
+test('overlapping transaction fences and lost lock queries fail closed',async()=>{
+  const f=fixture(),lease=await f.service.acquire({id:'run',purpose:'test',actor:'admin'});
+  let entered,finish;
+  const started=new Promise(resolve=>{entered=resolve;});
+  const pending=new Promise(resolve=>{finish=resolve;});
+  f.repository.lockMarker=async()=>{entered();await pending;return true;};
+  const first=lease.withTransactionFence(fn=>fn({}),async()=>1);
+  await started;
+  await assert.rejects(lease.withTransactionFence(fn=>fn({}),()=>assert.fail('second work')),/läuft bereits/);
+  finish();assert.equal(await first,1);
+  f.repository.lockMarker=async()=>{throw Error('SQL connection lost');};
+  await assert.rejects(lease.withTransactionFence(fn=>fn({}),()=>assert.fail('work without SQL proof')),/SQL connection lost/);
+  assert.equal(f.service.status().recoveryRequired,true);
+  assert.equal(f.closed(),true);
+});

@@ -10,7 +10,7 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
   // A run ID may be reused on resume; a process-local lease instance must
   // never inherit authority from a later acquisition of the same run ID.
   let owner=null;
-  let recovering=false;
+  let recovering=false,fencedTransactions=0;
   function clear(){active=null;owner=null;gate.leave();}
   async function restore(){
     const marker=await repository.read();
@@ -36,6 +36,10 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
       owner=token;
       let releasing=false,checks=0;
       const owns=()=>owner===token&&sameMarker(requested,active);
+      const assertHeld=()=>{
+        if(!owns()||releasing||active.recoveryRequired)
+          throw conflict("Exklusive Betriebsverriegelung verloren");
+      };
       return Object.freeze({
         async assertExclusive(){
           if(!owns()||releasing)throw conflict("Exklusive Betriebsverriegelung verloren");
@@ -48,6 +52,48 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
             if(owns())active={...active,recoveryRequired:true};
             throw error;
           }finally{checks--;}
+        },
+        // A separate read is a point-in-time proof only. For a Core command,
+        // lock the durable generation on the very same transaction client.
+        async withTransactionFence(transaction,work){
+          if(typeof transaction!=="function"||typeof work!=="function"||typeof repository.lockMarker!=="function")
+            throw TypeError("Transaktionsprüfung der Wartungsverriegelung nicht konfiguriert");
+          assertHeld();
+          if(fencedTransactions)throw conflict("Exklusive Transaktionsprüfung läuft bereits");
+          fencedTransactions++;checks++;
+          let invoked=false;
+          try{
+            const value=await transaction(async client=>{
+              if(invoked)throw conflict("Transaktionsprüfung mehrfach aufgerufen");
+              invoked=true;
+              assertHeld();
+              try{
+                if(await repository.lockMarker(client,id,leaseId)!==true)
+                  throw conflict("Exklusive Betriebsverriegelung verloren");
+                assertHeld();
+              }catch(error){
+                if(owns())active={...active,recoveryRequired:true};
+                throw error;
+              }
+              let valid=true;
+              const assertTransactionHeld=()=>{
+                if(!valid)throw conflict("Exklusive Betriebsverriegelung verloren");
+                assertHeld();
+              };
+              try{
+                const result=await work(client,assertTransactionHeld);
+                assertTransactionHeld();
+                return result;
+              }finally{valid=false;}
+            });
+            if(!invoked)throw conflict("Transaktionsprüfung nicht ausgeführt");
+            assertHeld(); // the transaction, including rollback, has settled
+            return value;
+          }catch(error){
+            if(error?.code==="EINFO_ROLLBACK_UNCONFIRMED"&&owns())
+              active={...active,recoveryRequired:true};
+            throw error;
+          }finally{fencedTransactions--;checks--;}
         },
         requireRecovery(){
           if(!owns()||releasing)throw conflict("Wartungsverriegelung stimmt nicht überein");
@@ -79,6 +125,7 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
   }
   async function recover({actor}){
     if(recovering)throw conflict("Wiederherstellung läuft bereits");
+    if(fencedTransactions)throw conflict("Exklusive Transaktionsprüfung läuft noch");
     if(!active?.recoveryRequired)throw conflict("Keine Wiederherstellung erforderlich");
     const marker=active;
     recovering=true;

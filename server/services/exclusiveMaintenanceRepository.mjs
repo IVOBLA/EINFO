@@ -21,7 +21,14 @@ export function createExclusiveMaintenanceRepository({transaction}){
       if(rowCount!==1)throw conflict("Wartungsverriegelung stimmt nicht überein");
     });
   };
-  return Object.freeze({read,acquire,release});
+  // This is deliberately not a new transaction: the row lock must outlive
+  // the application callback and remain held until its Core rollback.
+  const lockMarker=async(client,id,leaseId)=>{
+    requireLeaseId(leaseId);
+    const {rows}=await client.query("SELECT public.lock_exclusive_maintenance($1::uuid,$2::uuid) AS locked",[id,leaseId]);
+    return rows.length===1&&rows[0].locked===true;
+  };
+  return Object.freeze({read,acquire,release,lockMarker});
 }
 
 // Startup and restored-target checks cannot clear a marker. Until verified
