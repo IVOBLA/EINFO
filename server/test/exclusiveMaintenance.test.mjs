@@ -423,3 +423,14 @@ test('coordinated repository never silently accepts a single companion database'
   for(const key of ['configTransaction','geoTransaction'])
     assert.throws(()=>createExclusiveMaintenanceRepository({transaction:()=>{},[key]:()=>{}}),/gemeinsam/);
 });
+
+test('restart refuses an orphaned peer without taking ownership or silently declaring recovery complete',async()=>{
+  const f=fixture();
+  let idle=false;
+  f.repository.checkPeers=async id=>{assert.equal(id,null);if(!idle)throw Error('Geo gesperrt');};
+  await assert.rejects(f.service.restore(),/Geo gesperrt/);
+  assert.equal(f.service.status(),null);
+  await assert.rejects(f.service.recover({actor:'admin'}),/Keine Wiederherstellung/);
+  idle=true;
+  assert.equal(await f.service.restore(),false);
+});

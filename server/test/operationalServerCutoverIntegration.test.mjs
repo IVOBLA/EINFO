@@ -5,7 +5,7 @@ import {createEtbService} from "../utils/einsatztagebuch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
-import {spawn,execFileSync} from "node:child_process";
+import {fork,spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import net from "node:net";
 import {createServer as createHttpServer} from "node:http";
@@ -79,6 +79,68 @@ async function checkCoreWriteBarrier(first,second,owner){
   assert.equal(await original(),before);
 }
 
+// Kill a real Core process in the middle of a fenced mutation. This checks
+// database rollback and restart handling, not a production recovery policy.
+async function checkProbeCrash(env,repo,independent){
+  const readStamp=()=>independent.coreTransaction(async c=>
+    (await c.query("SELECT changed_at::text AS changed FROM public.scenario_state WHERE singleton")).rows[0].changed);
+  const before=await readStamp(),id=randomUUID();
+  const runtime=Object.fromEntries(Object.entries(env).filter(([key])=>
+    /^EINFO_DB_(HOST|PORT|INSTALLATION_ID|(CORE|CONFIG|GEO)_(USER|PASSWORD))$/.test(key)));
+  const child=fork(fileURLToPath(new URL("../test-support/maintenanceProbeCrash.mjs",import.meta.url)),[id],{
+    env:{...runtime,EINFO_DB_INTEGRATION:"1"},execArgv:[],stdio:["ignore","ignore","inherit","ipc"]
+  });
+  const closed=once(child,"close");
+  let timer;
+  try{
+    const [msg]=await Promise.race([
+      once(child,"message"),
+      closed.then(()=>{throw Error("Prüfprozess vor Schreibprobe beendet");}),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Zeitlimit der Schreibprobe")),15000);})
+    ]);
+    assert.ok(Number.isInteger(msg.pid));
+    assert.notEqual(msg.changed,before);
+    assert.equal(await readStamp(),before);
+    const marker=await repo.read();
+    assert.equal(marker.id,id);
+    await repo.checkPeers(marker.leaseId);
+    assert.equal(child.kill("SIGKILL"),true);
+    assert.deepEqual(await closed,[null,"SIGKILL"]);
+    const alive=()=>independent.coreTransaction(async c=>
+      (await c.query("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1) AS active",[msg.pid])).rows[0].active);
+    const deadline=Date.now()+5000;
+    while(await alive()&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+    assert.equal(await alive(),false);
+    assert.equal(await readStamp(),before);
+    assert.equal((await repo.read()).leaseId,marker.leaseId);
+    await repo.checkPeers(marker.leaseId);
+    const writes=[
+      [independent.coreTransaction,"UPDATE public.scenario_state SET active=false WHERE false"],
+      [independent.configTransaction,"DELETE FROM public.user_sessions WHERE false"],
+      [independent.geoTransaction,"UPDATE einfo_local.web_places SET name=name WHERE false"]
+    ];
+    for(const [tx,sql] of writes)await assert.rejects(tx(c=>c.query(sql)),{code:"55P03"});
+    const restarted=createExclusiveMaintenance({gate:createRestoreGate(),repository:repo,
+      checkPreconditions:async()=>assert.fail(),verifyRecovery:async({marker:current,actor})=>{
+        if(actor!=="ci"||current.leaseId!==marker.leaseId||await alive()||await readStamp()!==before)
+          throw Error("Wiederherstellung ungeprüft");
+        await repo.checkPeers(current.leaseId);
+      }});
+    assert.equal(await restarted.restore(),true);
+    await assert.rejects(restarted.recover({actor:"unknown"}),/ungeprüft/);
+    assert.equal((await repo.read()).leaseId,marker.leaseId);
+    await restarted.recover({actor:"ci"});
+    assert.equal(await repo.read(),null);
+    await repo.checkPeers(null);
+    for(const [tx,sql] of writes)await tx(c=>c.query(sql));
+    assert.equal(await readStamp(),before);
+  }finally{
+    clearTimeout(timer);
+    if(child.exitCode===null&&child.signalCode===null)child.kill("SIGKILL");
+    await closed;
+  }
+}
+
 async function checkPeerBarriers(registry,independent){
   const {coreTransaction:transaction,configTransaction,geoTransaction}=registry;
   const repo=createExclusiveMaintenanceRepository({transaction,configTransaction,geoTransaction});
@@ -139,6 +201,17 @@ async function checkPeerBarriers(registry,independent){
   await restarted.recover({actor:"ci"});
   assert.equal(await repo.read(),null);
   await repo.checkPeers(null);
+  // Neither orphan can prove a Core generation. Only the test that
+  // created it knows the ID and may remove it after the refusal.
+  for(const tx of [independent.configTransaction,independent.geoTransaction]){
+    const id=randomUUID();
+    const change=enable=>tx(c=>c.query("SELECT einfo_meta.switch_maintenance_lease($1,$2) AS changed",[id,enable]));
+    assert.equal((await change(true)).rows[0].changed,true);
+    await assert.rejects(restarted.restore(),/stimmt nicht/);
+    await assert.rejects(restarted.recover({actor:"ci"}),/Keine Wiederherstellung/);
+    assert.equal((await change(false)).rows[0].changed,true);
+    assert.equal(await restarted.restore(),false);
+  }
   return repo;
 }
 
@@ -213,6 +286,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         let coordinated;
         try{
           coordinated=await checkPeerBarriers(benchmarkRegistry,otherRegistry);
+          await checkProbeCrash(env,coordinated,otherRegistry);
           const geoClient=prefix=>new pg.Client({...cfg,database:"einfo_geo",
             user:env["EINFO_DB_"+prefix+"_USER"],password:env["EINFO_DB_"+prefix+"_PASSWORD"]});
           const bot=geoClient("CHATBOT_GEO"),importer=geoClient("IMPORT");

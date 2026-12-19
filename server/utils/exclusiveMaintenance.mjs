@@ -14,7 +14,12 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
   function clear(){active=null;owner=null;gate.leave();}
   async function restore(){
     const marker=await repository.read();
-    if(marker===null)return false;
+    if(marker===null){
+      // A detached peer has no trustworthy Core generation for recovery.
+      // Refuse the clean restart without inventing a marker or clearing it.
+      await repository.checkPeers?.(null);
+      return false;
+    }
     await gate.enter();
     active={...marker,recoveryRequired:true};
     owner=null;
