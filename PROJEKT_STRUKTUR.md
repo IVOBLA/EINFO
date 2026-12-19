@@ -86,10 +86,10 @@ chatbot/
 │   ├── rollen_S5_Kommunikation.json # Rolle: S5
 │   └── rollen_S6_IT_Meldestelle.json # Rolle: S6
 │
-├── knowledge_index/           # 🗂️ GENERIERTER INDEX (nicht editieren!)
-│   ├── meta.json              # Chunk-Metadaten (alle 22 Dateien)
-│   ├── embeddings.json        # Vektoren (ca. 320 Chunks)
-│   └── index.json             # Legacy (leer)
+├── knowledge_index/           # 🗂️ AUSGELIEFERTER INDEX (nicht editieren!)
+│   ├── meta.json              # Chunk-Metadaten
+│   └── embeddings.json        # Vektoren (mxbai-embed-large)
+├── data/knowledge_index/      # 🗂️ AM GERÄT AUFGEBAUTER INDEX (Vorrang, nicht im Repository)
 │
 ├── logs/                      # 📊 LOG-DATEIEN
 │   ├── chatbot.log            # Allgemeine Logs
@@ -121,6 +121,7 @@ const base = {
   // Knowledge & Index (relativ zu chatbot/server/rag/)
   knowledgeDir: "../../knowledge",
   knowledgeIndexDir: "../../knowledge_index",
+  knowledgeIndexLocalDir: "../../data/knowledge_index",
 
   // ...
 };
@@ -144,7 +145,7 @@ const base = {
 
   // Models
   llmChatModel: process.env.LLM_CHAT_MODEL || "llama3.1:8b",
-  llmEmbedModel: process.env.LLM_EMBED_MODEL || "mxbai-embed-large",
+  llmEmbedModel: process.env.LLM_EMBED_MODEL || "mxbai-embed-large", // Installer: bge-m3
 
   // Timeouts
   llmChatTimeoutMs: 60000,      // 1 Min für Chat
@@ -176,7 +177,7 @@ export CHATBOT_DEBUG=1
 ```javascript
 const base = {
   rag: {
-    dim: 1024,                     // Embedding-Dimension (mxbai-embed-large)
+    dim: 1024,                     // Embedding-Dimension (mxbai-embed-large, bge-m3)
     indexMaxElements: 50000,       // Max. Chunks im Index
     topK: 5,                       // Top-K Chunks für Context
     maxContextChars: 2500,         // Max. Zeichen für LLM-Prompt
@@ -187,7 +188,7 @@ const base = {
 ```
 
 **Was bedeutet das?**
-- `dim: 1024` → mxbai-embed-large erzeugt 1024-dimensionale Vektoren
+- `dim: 1024` → mxbai-embed-large und bge-m3 erzeugen 1024-dimensionale Vektoren
 - `topK: 5` → Es werden die 5 ähnlichsten Chunks gesucht
 - `scoreThreshold: 0.35` → Nur Chunks mit Similarity > 0.35 werden verwendet
 
@@ -413,14 +414,14 @@ npm start
 ```bash
 cd /home/user/EINFO/chatbot
 
-# Vollständiger Rebuild (5-10 Min)
+# Vollständiger Rebuild (Embedding-Modell aus server/.env, lokaler Ollama)
 npm run build-index
 
 # Überprüfe Status
-ls -lh knowledge_index/
+ls -lh data/knowledge_index/
 # Sollte zeigen:
-# - meta.json (~50 KB, 320 Chunks)
-# - embeddings.json (~80 MB, Vektoren)
+# - meta.json (~3 MB, rund 2.500 Chunks)
+# - embeddings.json (~25 MB, Vektoren)
 ```
 
 ### Chatbot Worker (Simulation)
@@ -590,17 +591,17 @@ export function chunkText(text, maxChunkSize = 1000, overlap = 200) {
 **3. Embeddings** (`embedding.js`):
 ```javascript
 export async function embedText(text) {
-  const response = await fetch(`${CONFIG.llmBaseUrl}/api/embeddings`, {
+  const response = await fetch(`${baseUrl}/api/embed`, {  // Server laut Adminpanel
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      model: CONFIG.llmEmbedModel,  // mxbai-embed-large
-      prompt: text
+      model: CONFIG.llmEmbedModel,  // LLM_EMBED_MODEL
+      input: text
     })
   });
 
   const data = await response.json();
-  return new Float32Array(data.embedding);  // [1024 Zahlen]
+  return new Float32Array(data.embeddings[0]);  // [1024 Zahlen]
 }
 ```
 
@@ -799,8 +800,7 @@ llmBaseUrl: "http://192.168.1.50:11434",
 | Datei/Ordner | Zweck | Bei Verlust |
 |--------------|-------|-------------|
 | `chatbot/knowledge/` | Source of Truth | Knowledge fehlt! |
-| `chatbot/knowledge_index/meta.json` | Chunk-Mapping | Index neu bauen |
-| `chatbot/knowledge_index/embeddings.json` | Vektoren | Index neu bauen |
+| `chatbot/data/knowledge_index/` | Index inkl. bestätigter Antworten | Index neu bauen; bestätigte Antworten fehlen dann |
 | `chatbot/server/config.js` | Konfiguration | System funktioniert nicht |
 | `chatbot/server/prompt_templates/` | Prompts | LLM generiert Müll |
 | `server/data/` | Datenbank | Alle Daten weg! |
@@ -809,7 +809,7 @@ llmBaseUrl: "http://192.168.1.50:11434",
 
 | Datei/Ordner | Regenerieren mit |
 |--------------|------------------|
-| `chatbot/knowledge_index/` | `npm run build-index` |
+| `chatbot/data/knowledge_index/` | `npm run build-index` |
 | `chatbot/logs/` | Starte Server neu |
 | `chatbot/node_modules/` | `npm install` |
 
@@ -826,10 +826,9 @@ chatbot/knowledge/
   *.txt                      2-6 KB je
   *.json                    1-24 KB je
 
-chatbot/knowledge_index/
-  meta.json                     50 KB  (320 Chunks)
-  embeddings.json            80000 KB  (320 × 1024 × 4 bytes)
-  index.json                     1 KB  (leer, legacy)
+chatbot/data/knowledge_index/
+  meta.json                   3000 KB  (rund 2.500 Chunks)
+  embeddings.json            25000 KB  (rund 2.500 × 1024 Werte)
 
 chatbot/logs/
   chatbot.log                 5-50 KB pro Tag
@@ -885,7 +884,7 @@ ollama serve
 ### Q: Chatbot findet bestimmte Infos nicht
 
 **A:** Mehrere Möglichkeiten:
-1. **File nicht im Index?** → Check `knowledge_index/meta.json`
+1. **File nicht im Index?** → Check `data/knowledge_index/meta.json`
 2. **Similarity zu niedrig?** → `scoreThreshold` reduzieren (0.30)
 3. **Zu wenig Context?** → `topK` erhöhen (8)
 
@@ -952,7 +951,7 @@ npm start
 - [ ] Models geladen:
   ```bash
   ollama pull llama3.1:8b
-  ollama pull mxbai-embed-large
+  ollama pull mxbai-embed-large   # bzw. das Modell aus LLM_EMBED_MODEL
   ```
 - [ ] Chatbot-Dependencies:
   ```bash
@@ -976,7 +975,7 @@ npm start
 
 1. **Logs prüfen:** `chatbot/logs/chatbot.log`
 2. **Ollama läuft?** `curl http://localhost:11434/api/tags`
-3. **Index vollständig?** `cat chatbot/knowledge_index/meta.json | grep chunks`
+3. **Index vollständig?** `cat chatbot/data/knowledge_index/meta.json | grep chunks`
 4. **Config korrekt?** `chatbot/server/config.js` Zeile 13-14
 5. **Debug-Modus:** `CHATBOT_DEBUG=1 npm start`
 

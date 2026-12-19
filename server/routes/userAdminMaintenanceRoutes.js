@@ -20,6 +20,7 @@ import {
   stopAll,
   syncAiAnalysisLoop,
   runIngest,
+  knowledgeIndexStatus,
   listKnowledgeFiles,
   saveKnowledgeFile,
   deleteKnowledgeFile,
@@ -292,7 +293,7 @@ export default function createAdminMaintenanceRoutes({ baseDir, domain }) {
   router.get("/knowledge/files", async (_req, res) => {
     try {
       const files = await listKnowledgeFiles();
-      res.json({ ok: true, files, knowledgeDir: KNOWLEDGE_DIR });
+      res.json({ ok: true, files, knowledgeDir: KNOWLEDGE_DIR, index: await knowledgeIndexStatus() });
     } catch (err) {
       console.error("Knowledge list error:", err);
       res.status(500).json({ ok: false, error: err.message });

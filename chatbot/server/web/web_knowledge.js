@@ -129,10 +129,9 @@ export async function commitWebKnowledge(questionId, { confirmedBy = "unknown" }
 
   let addresses = 0;
   try {
-    const taskCfg = await getTaskConfig("situation-question");
-    const model = taskCfg?.model || null;
-    // Namenszuordnung auf demselben Ollama-Server wie die Lagefrage (dort ist das Modell installiert)
-    const res = await saveAddressesFromWebResults(durable, { confirmedBy, model, baseUrl: taskCfg?.baseUrl || null });
+    // Namenszuordnung mit Modell und Ollama-Server der Lagefrage (dort ist das Modell bereits geladen)
+    const taskConfig = await getTaskConfig("situation-question");
+    const res = await saveAddressesFromWebResults(durable, { confirmedBy, taskConfig });
     addresses = res.saved;
   } catch (err) {
     logError("Web: Adress-Übernahme fehlgeschlagen", { error: String(err) });

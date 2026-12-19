@@ -9,7 +9,7 @@ import os from "node:os";
 let indexDir;
 vi.mock("../server/config.js",async(importOriginal)=>{
   const actual=await importOriginal();
-  return {...actual,CONFIG:{...actual.CONFIG,knowledgeIndexDir:indexDir}};
+  return {...actual,CONFIG:{...actual.CONFIG,knowledgeIndexDir:indexDir,knowledgeIndexLocalDir:indexDir}};
 });
 vi.mock("../server/rag/embedding.js", () => ({
   embedText: vi.fn(async () => Float32Array.from([0.1, 0.2, 0.3])),
