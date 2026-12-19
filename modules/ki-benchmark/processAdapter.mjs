@@ -28,7 +28,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     ![startupTimeoutMs,cancelTimeoutMs,shutdownTimeoutMs,cleanupTimeoutMs].every(value=>Number.isSafeInteger(value)&&value>0))
     throw TypeError("Benchmark-Worker nicht vollständig konfiguriert");
   let child=null,current=null,dead=null,stopping=false,finished=false,shutdownWait=null,used=false;
-  let ready=false,readyWait=null,exited=false,exitWait=null,inFlight=false;
+  let ready=false,readyWait=null,exited=false,exitWait=null,inFlight=false,cleanupTask=null;
   const failChild=message=>{
     dead??=used?failure(message):Error(message);
     readyWait?.reject(dead);
@@ -125,19 +125,37 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     }finally{readyWait=null;}
     if(dead)throw dead;
   }
-  async function stopUnused(){
-    // No command was ever dispatched; terminate an idle/startup-failed child.
-    // If termination cannot be confirmed, fail closed nevertheless.
-    if(!child||exited){finished=true;return;}
+  // Termination is independent of model state. An exit never certifies unload.
+  async function forceExit(){
+    if(!child||exited)return;
     stopping=true;
     try{
       await new Promise((resolve,reject)=>{
-        const timer=setTimeout(()=>reject(failure("Unbenutzter Benchmark-Worker nicht beendet")),shutdownTimeoutMs);
+        const error=failure("Beendigung des Benchmark-Workers nicht bestätigt");
+        const timer=setTimeout(()=>reject(error),shutdownTimeoutMs);
         exitWait=()=>{clearTimeout(timer);resolve();};
-        try{child.kill("SIGKILL");}catch{clearTimeout(timer);reject(failure("Unbenutzter Benchmark-Worker nicht beendet"));}
+        try{child.kill("SIGKILL");}catch{clearTimeout(timer);reject(error);}
+      });
+    }finally{exitWait=null;}
+  }
+  async function cleanupWorker(lease){
+    if(!used){await forceExit();finished=true;return;}
+    try{
+      if(dead)throw dead;
+      const result=await command("cleanup",{lease,timeout:cleanupTimeoutMs});
+      if(result?.clean!==true)throw failure("Modellbereinigung nicht bestätigt");
+      stopping=true;
+      await new Promise((resolve,reject)=>{
+        const timer=setTimeout(()=>reject(failure("Beendigung des Benchmark-Workers nicht bestätigt")),shutdownTimeoutMs);
+        shutdownWait={resolve:()=>{clearTimeout(timer);resolve();},reject:error=>{clearTimeout(timer);reject(error);}};
+        try{send({type:"shutdown"});}catch(error){shutdownWait.reject(error);}
       });
       finished=true;
-    }finally{exitWait=null;}
+    }catch(error){
+      dead??=failure("Modellbereinigung nicht bestätigt – "+String(error?.message??"Workerfehler").slice(0,2000));
+      await forceExit();
+      throw dead;
+    }finally{shutdownWait=null;}
   }
   async function command(kind,{item,lease,signal,timeout}){
     if(inFlight||finished)throw failure("Benchmark-Worker nicht bereit");
@@ -177,6 +195,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
   }
   return Object.freeze({
     async execute(item,{lease,signal}){
+      if(cleanupTask)throw failure("Benchmark-Worker nicht bereit");
       if(!item?.fixture||!item?.model)throw Error("Benchmark-Testschritt fehlt");
       if(["start","operations"].includes(item.fixture.task)&&typeof applySimulationProbe!=="function")
         throw Error("Core-Anwendungsnachweis nicht angebunden");
@@ -191,21 +210,12 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     },
     async cleanup({lease}){
       if(finished)return;
+      if(cleanupTask)return cleanupTask;
       if(inFlight)throw failure("Benchmark-Worker nicht bereit");
-      if(!used)return stopUnused();
-      if(dead)throw dead;
-      const result=await command("cleanup",{lease,timeout:cleanupTimeoutMs});
-      if(result?.clean!==true)throw failure("Modellbereinigung nicht bestätigt");
-      // Successful model unload alone does not prove process termination.
-      stopping=true;
-      try{
-        await new Promise((resolve,reject)=>{
-          const timer=setTimeout(()=>stopUnconfirmed("Beendigung des Benchmark-Workers nicht bestätigt"),shutdownTimeoutMs);
-          shutdownWait={resolve:()=>{clearTimeout(timer);resolve();},reject:error=>{clearTimeout(timer);reject(error);}};
-          try{send({type:"shutdown"});}catch{stopUnconfirmed("Beendigung des Benchmark-Workers nicht bestätigt");}
-        });
-        finished=true;
-      }finally{shutdownWait=null;}
+      // Repeated cleanup after a failed unload must never succeed merely
+      // because the process is gone. Retry termination if still unconfirmed.
+      cleanupTask=cleanupWorker(lease);
+      try{await cleanupTask;}finally{if(!exited&&!finished)cleanupTask=null;}
     }
   });
 }

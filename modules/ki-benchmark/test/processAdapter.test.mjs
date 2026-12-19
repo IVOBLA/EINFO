@@ -4,11 +4,12 @@ import {createServer} from "node:http";
 import {fork} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
+import {executeBenchmark} from "../runner.mjs";
 import {createBenchmarkProcessAdapter} from "../processAdapter.mjs";
 
 const raw=JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[]}}});
 const name="local:test",digest="a".repeat(64),version="test-version";
-async function fixture(t,{hang=false,spawnWorker,applySimulationProbe,reply=raw}={}){
+async function fixture(t,{hang=false,unloadError=false,spawnWorker,applySimulationProbe,reply=raw}={}){
   const events=[],requests=[];
   let loaded=false,enteredResolve;
   const entered=new Promise(resolve=>{enteredResolve=resolve;});
@@ -22,7 +23,7 @@ async function fixture(t,{hang=false,spawnWorker,applySimulationProbe,reply=raw}
     if(req.url==="/api/tags")return respond({models:[{name,digest,details:{quantization_level:"Q4"}}]});
     if(req.url==="/api/show")return respond({capabilities:["completion"]});
     if(req.url==="/api/ps")return respond({models:loaded?[{name,digest,size:200,size_vram:100,context_length:4096}]:[]});
-    if(req.url==="/api/chat"&&body.keep_alive===0){events.push("unload");loaded=false;return respond({done:true});}
+    if(req.url==="/api/chat"&&body.keep_alive===0){events.push("unload");if(unloadError){res.statusCode=500;return respond({error:"unload failed"});}loaded=false;return respond({done:true});}
     if(req.url==="/api/chat"){
       events.push("generate");loaded=true;enteredResolve();
       if(hang)return;
@@ -150,4 +151,48 @@ test("incomplete Core rollback proof remains an explicitly uncertain result acro
   await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
   await f.adapter.cleanup({lease:f.lease});
   assert.deepEqual(f.events,["generate","unload"]);
+});
+
+function captureWorker(t){
+  const state={child:null,exited:false};
+  state.spawnWorker=()=>{
+    const child=fork(fileURLToPath(new URL("../workerProcess.mjs",import.meta.url)),[],{
+      env:{PATH:process.env.PATH},execArgv:[],stdio:["ignore","ignore","ignore","ipc"],serialization:"advanced"});
+    state.child=child;
+    child.once("exit",()=>{state.exited=true;});
+    t.after(()=>{if(!state.exited)child.kill("SIGKILL");});
+    return child;
+  };
+  return state;
+}
+test("HTTP 500 on unload terminates worker before runner records recovery, including cleanup retry",async t=>{
+  const worker=captureWorker(t);
+  const f=await fixture(t,{spawnWorker:worker.spawnWorker,unloadError:true});
+  const events=[];
+  const lease={...f.lease,release:async()=>events.push("release"),requireRecovery:()=>events.push("hold")};
+  // Keep the exact Core lease identity used by the provider.
+  Object.assign(f.lease,lease);
+  const repository={
+    load:async()=>({plan:[f.item],nextIndex:0,status:"queued"}),start:async()=>{},
+    checkpoint:async()=>events.push("save"),finish:async()=>events.push("finish"),
+    markRecovery:async()=>events.push(worker.exited?"recovery":"leaked")
+  };
+  await assert.rejects(executeBenchmark({runId:"ci",repository,guard:{acquire:async()=>f.lease},adapter:f.adapter}),/HTTP 500/);
+  assert.deepEqual(events,["save","recovery","hold"]);
+  assert.equal(worker.exited,true);
+  assert.equal(worker.child.connected,false);
+  assert.equal(f.loaded(),true);
+  await assert.rejects(f.adapter.cleanup({lease:f.lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  assert.deepEqual(f.events,["generate","core-probe","unload"]);
+});
+
+test("lease failure before cleanup dispatch terminates child without unfenced unload",async t=>{
+  const worker=captureWorker(t);
+  const f=await fixture(t,{spawnWorker:worker.spawnWorker});
+  await f.adapter.execute(f.item,{lease:f.lease});
+  f.lease.assertExclusive=async()=>{throw Error("Lease verloren");};
+  await assert.rejects(f.adapter.cleanup({lease:f.lease}),/Lease verloren/);
+  assert.equal(worker.exited,true);
+  assert.deepEqual(f.events,["generate","core-probe"]);
+  await assert.rejects(f.adapter.cleanup({lease:f.lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
 });
