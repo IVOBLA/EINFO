@@ -77,7 +77,10 @@ KI_PROFIL="auto"                # auto | gpu | gpu-klein | cpu | cpu-klein | min
 CHAT_MODEL=""
 SIM_MODEL=""
 SUMMARY_MODEL=""
-EMBED_MODEL="mxbai-embed-large"
+SCAN_MODEL=""
+EMBED_MODEL="bge-m3"            # mehrsprachig; der mitgelieferte RAG-Index (mxbai-embed-large, Englisch) wird neu aufgebaut
+# Ab dieser Version geprüft: Aufteilung von MoE-Modellen auf GPU und RAM, Denkmodus aus trotz JSON-Ausgabe (gemma4)
+OLLAMA_MIN_VERSION="0.40.21"
 ONLY_MODELS=false               # --nur-modelle: nur KI-Profil/Modelle neu wählen
 WITH_WHISPER=""                 # "1" | "0" | "" (fragen) – Spracheingabe (whisper.cpp), unabhängig von der KI
 WHISPER_MODEL="small"
@@ -124,9 +127,10 @@ Optionen:
   --token TOKEN            GitHub-Token direkt (nicht empfohlen: steht in der Prozessliste)
   --ki-profil NAME         auto (Standard) | gpu | gpu-klein | cpu | cpu-klein | minimal
                            auto = nach erkannter Hardware; ohne Angabe wird interaktiv gefragt
-  --chat-model NAME        Chat-Modell des Profils überschreiben (z. B. gemma4:12b)
-  --sim-model NAME         Basismodell für Simulation/Lageanalyse überschreiben (z. B. qwen2.5:7b)
-  --nur-modelle            nur KI-Profil/Modelle neu wählen (bestehende Installation)
+  --chat-model NAME        Chat-Modell des Profils überschreiben (z. B. gemma4:12b); im Profil gpu für alle Textaufgaben
+  --sim-model NAME         eigenes Basismodell für Simulation/Lageanalyse (z. B. qwen2.5:7b)
+  --nur-modelle            nur KI-Profil/Modelle neu wählen (bestehende Installation); aktualisiert bei Bedarf
+                           Ollama, setzt die Werte der KI-Aufgaben auf das Profil und baut den RAG-Index neu auf
   --mit-whisper | --ohne-whisper   Spracheingabe (whisper.cpp, CPU) installieren oder nicht
   --whisper-model NAME     ein Whisper-Modell laden (bestehender Parameter)
   --whisper-models LISTE   Modelle durch Leerzeichen oder Komma getrennt; all = alle Modelle
@@ -350,12 +354,15 @@ recommend_profile() {
   else echo minimal; fi
 }
 
-# Setzt CHAT/SIM/SUMMARY-Modell, Mindest-RAM, Download-Größe und Ollama-Parallelität je Profil.
+# Setzt CHAT/SIM/SUMMARY/SCAN-Modell, Mindest-RAM, Download-Größe und Ollama-Parallelität je Profil.
 # Gemma 4 26B ist ein MoE-Modell (nur ~4B Parameter je Token aktiv) und läuft deshalb auch
-# ohne GPU noch brauchbar, braucht aber ~18 GB RAM.
+# ohne GPU noch brauchbar, braucht aber ~18 GB RAM. Im Profil gpu übernimmt es alle Textaufgaben: Zwei große
+# Modelle passen nicht gleichzeitig in 8 GB VRAM + 32 GB RAM und würden sich bei jedem Aufgabenwechsel verdrängen.
 ki_profile_models() {
+  P_SCAN=""                     # leer = kein Vision-Modell laden, Aufgabe „Scan“ unverändert lassen
   case "$1" in
-    gpu)       P_CHAT="gemma4:26b"; P_SIM="qwen2.5:14b"; P_SUMMARY="llama3.1:8b"; P_MIN_RAM=30; P_DL=40; P_LOADED=2
+    gpu)       P_CHAT="gemma4:26b"; P_SIM="gemma4:26b";  P_SUMMARY="";            P_MIN_RAM=30; P_DL=27; P_LOADED=2
+               P_SCAN="qwen3-vl:8b"
                P_DESC="NVIDIA ≥ 8 GB VRAM, ≥ 32 GB RAM (Referenz-NUC)" ;;
     gpu-klein) P_CHAT="gemma4:12b"; P_SIM="qwen2.5:7b";  P_SUMMARY="llama3.1:8b"; P_MIN_RAM=15; P_DL=25; P_LOADED=1
                P_DESC="NVIDIA mit wenig VRAM oder 16–31 GB RAM" ;;
@@ -397,8 +404,11 @@ choose_ki_profile() {
   fi
   ki_profile_models "$KI_PROFIL" || die "Unbekanntes KI-Profil: $KI_PROFIL (gpu | gpu-klein | cpu | cpu-klein | minimal)"
   CHAT_MODEL="${CHAT_MODEL:-$P_CHAT}"
+  # Profil mit einem gemeinsamen Modell: --chat-model gilt dann auch für Simulation und Lageanalyse
+  if [[ "$P_SIM" == "$P_CHAT" ]]; then P_SIM="$CHAT_MODEL"; fi
   SIM_MODEL="${SIM_MODEL:-$P_SIM}"
   SUMMARY_MODEL="$P_SUMMARY"
+  SCAN_MODEL="$P_SCAN"
   OLLAMA_LOADED="$P_LOADED"
   if [[ "$KI_PROFIL" == gpu* && -z "$GPU_NAME" ]]; then
     warn "Profil $KI_PROFIL gewählt, aber keine NVIDIA-GPU erkannt – die Modelle laufen auf der CPU und sind dafür zu groß/langsam."
@@ -845,6 +855,33 @@ check_hydro_status() {
 }
 
 # ------------------------------------------------------------- 6. KI --
+ollama_outdated() {
+  local version
+  version="$(ollama --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+){2}' | head -n 1 || true)"
+  [[ -n "$version" && "$(printf '%s\n' "$OLLAMA_MIN_VERSION" "$version" | sort -V | head -n 1)" != "$OLLAMA_MIN_VERSION" ]]
+}
+
+# Ollama nur lokal erreichbar; Chat- und Embedding-Modell dürfen gleichzeitig geladen sein
+ollama_service_config() {
+  cat <<EOF
+[Service]
+Environment=OLLAMA_HOST=127.0.0.1:11434
+Environment=OLLAMA_MAX_LOADED_MODELS=${OLLAMA_LOADED}
+Environment=OLLAMA_NUM_PARALLEL=1
+EOF
+  if [[ "$KI_PROFIL" == gpu && "$SIM_MODEL" == "$CHAT_MODEL" ]]; then
+    # Ein Modell für alle Textaufgaben: dauerhaft geladen lassen. Der Kontext in q8_0 braucht halb so viel VRAM,
+    # dadurch passen mehr Modellschichten auf die GPU (setzt Flash Attention voraus).
+    cat <<EOF
+Environment=OLLAMA_KEEP_ALIVE=-1
+Environment=OLLAMA_FLASH_ATTENTION=1
+Environment=OLLAMA_KV_CACHE_TYPE=q8_0
+EOF
+  else
+    echo "Environment=OLLAMA_KEEP_ALIVE=30m"
+  fi
+}
+
 setup_ai() {
   if lspci 2>/dev/null | grep -qi nvidia; then
     if ! command -v nvidia-smi >/dev/null; then
@@ -860,16 +897,12 @@ setup_ai() {
   if ! command -v ollama >/dev/null; then
     info "Ollama installieren ..."
     curl -fsSL https://ollama.com/install.sh | sh
+  elif ollama_outdated; then
+    info "Ollama aktualisieren (mindestens ${OLLAMA_MIN_VERSION} nötig) ..."
+    curl -fsSL https://ollama.com/install.sh | sh || warn "Ollama-Update fehlgeschlagen – KI-Modelle laufen eventuell langsamer oder gar nicht"
   fi
-  # Ollama nur lokal erreichbar; Chat- und Simulationsmodell dürfen gleichzeitig geladen sein
   mkdir -p /etc/systemd/system/ollama.service.d
-  cat > /etc/systemd/system/ollama.service.d/einfo.conf <<EOF
-[Service]
-Environment=OLLAMA_HOST=127.0.0.1:11434
-Environment=OLLAMA_MAX_LOADED_MODELS=${OLLAMA_LOADED}
-Environment=OLLAMA_NUM_PARALLEL=1
-Environment=OLLAMA_KEEP_ALIVE=30m
-EOF
+  ollama_service_config > /etc/systemd/system/ollama.service.d/einfo.conf
   systemctl daemon-reload
   systemctl enable --now ollama
   systemctl restart ollama          # neue Profil-Einstellungen übernehmen
@@ -878,9 +911,18 @@ EOF
   info "Modelle laden (Profil $KI_PROFIL, ca. ${P_DL} GB) ..."
   ollama pull "$EMBED_MODEL"
   ollama pull "$CHAT_MODEL"
-  # Simulationsmodelle einfo-balanced / einfo-analysis auf Basis des Profil-Modells
-  SIM_BASE_MODEL="$SIM_MODEL" SUMMARY_MODEL="$SUMMARY_MODEL" \
-    bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
+  if [[ "$SIM_MODEL" != "$CHAT_MODEL" || -n "$RECOVERY_PACKAGE" ]]; then
+    # Simulationsmodelle einfo-balanced / einfo-analysis auf Basis des Profil-Modells. Bei einer Notfall-
+    # wiederherstellung immer: Die wiederhergestellte Konfiguration kann sie noch verwenden.
+    SIM_BASE_MODEL="$SIM_MODEL" SUMMARY_MODEL="$SUMMARY_MODEL" \
+      bash "$APP_DIR/chatbot/setup_kanban_models.sh" || warn "setup_kanban_models.sh fehlgeschlagen – Simulation prüfen"
+  elif [[ -n "$SUMMARY_MODEL" ]]; then
+    ollama pull "$SUMMARY_MODEL"
+  fi
+  if [[ -n "$SCAN_MODEL" ]] && ! ollama pull "$SCAN_MODEL"; then
+    warn "Vision-Modell $SCAN_MODEL nicht geladen – Aufgabe „Scan“ bleibt unverändert"
+    SCAN_MODEL=""
+  fi
 
   # Apply profile using the restricted application identity and systemd's
   # root-owned runtime environment; never place database secrets in arguments.
@@ -888,12 +930,16 @@ EOF
     systemd-run --quiet --wait --collect --pipe \
       --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
       --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
-      /usr/bin/node "$APP_DIR/server/scripts/applyLlmProfile.mjs" "$KI_PROFIL" "$CHAT_MODEL" "${SUMMARY_MODEL:-$CHAT_MODEL}"
+      /usr/bin/node "$APP_DIR/server/scripts/applyLlmProfile.mjs" "$KI_PROFIL" "$CHAT_MODEL" "${SUMMARY_MODEL:-$CHAT_MODEL}" "$SIM_MODEL" "$SCAN_MODEL"
     ok "Config-Datenbank: KI-Profil $KI_PROFIL, Chat-Modell $CHAT_MODEL"
   fi
 
-  info "RAG-Index aufbauen ..."
-  as_app "cd '$APP_DIR/chatbot' && npm run build-index" || warn "RAG-Index konnte nicht gebaut werden"
+  # Embeddings auf der CPU rechnen: kurze Texte, und der Grafikspeicher bleibt dem Chat-Modell
+  set_env LLM_EMBED_MODEL "$EMBED_MODEL"
+  set_env LLM_EMBED_NUM_GPU 0
+  info "RAG-Index mit $EMBED_MODEL aufbauen (einige Minuten) ..."
+  as_app "cd '$APP_DIR/chatbot' && npm run build-index" ||
+    warn "RAG-Index nicht aufgebaut – Wissenssuche nur über Stichworte. Nachholen: Adminpanel → Knowledge-Basis (RAG) → „Ingest starten“"
 }
 
 # ------------------------------------------------------- 7. systemd --

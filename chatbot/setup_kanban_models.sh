@@ -6,7 +6,7 @@
 
 set -e
 
-PROJECT_DIR="/home/bfkdo/kanban/chatbot"
+PROJECT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 MODELFILE_DIR="$PROJECT_DIR/modelfiles"
 
 # Basismodelle – passend zur Hardware wählbar (script/fullinstall.sh setzt sie je KI-Profil):
@@ -177,7 +177,8 @@ fi
 # ============================================================
 echo ""
 echo -e "${YELLOW}Teste einfo-balanced...${NC}"
-RESPONSE=$(ollama run einfo-balanced "Was ist 2+2? Antworte nur mit der Zahl." 2>&1 | head -1)
+# --think=false: denkfähige Basismodelle (gemma4, qwen3) würden sonst zuerst ihren Denktext ausgeben
+RESPONSE=$(ollama run --think=false einfo-balanced "Was ist 2+2? Antworte nur mit der Zahl." 2>&1 | head -1)
 if [ -n "$RESPONSE" ]; then
     echo -e "${GREEN}✅ Test erfolgreich${NC}"
     echo "   Antwort: $RESPONSE"
@@ -187,7 +188,7 @@ fi
 
 echo ""
 echo -e "${YELLOW}Teste einfo-analysis (JSON-Ausgabe)...${NC}"
-RESPONSE=$(ollama run einfo-analysis 'Antworte nur mit JSON: {"test": "ok"}' 2>&1 | head -1)
+RESPONSE=$(ollama run --think=false einfo-analysis 'Antworte nur mit JSON: {"test": "ok"}' 2>&1 | head -1)
 if echo "$RESPONSE" | grep -q "test"; then
     echo -e "${GREEN}✅ Test erfolgreich${NC}"
     echo "   Antwort: $RESPONSE"
