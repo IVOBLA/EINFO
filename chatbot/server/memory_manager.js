@@ -4,7 +4,9 @@ import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
+import { CONFIG } from "./config.js";
 import { embedText } from "./rag/embedding.js";
+import { indexFitsModel } from "../../server/utils/knowledgeIndex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -45,7 +47,8 @@ export async function initMemoryStore() {
         return null;
       }
     })
-    .filter(Boolean);
+    // Nach einem Wechsel des Embedding-Modells sind ältere Vektoren nicht mehr vergleichbar
+    .filter((item) => item && indexFitsModel(item, CONFIG.llmEmbedModel));
 }
 
 export async function clearMemory() {
@@ -70,6 +73,7 @@ export async function addMemory({ text, meta }) {
     id: Date.now().toString(),
     text,
     meta,
+    embedModel: CONFIG.llmEmbedModel,
     embedding
   };
 

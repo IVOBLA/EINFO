@@ -88,6 +88,8 @@ const LEARNED_EMBEDDINGS_FILE = path.resolve(FEEDBACK_DIR, "learned_embeddings.j
 let learnedResponses = [];
 let learnedEmbeddings = [];
 let cacheLoaded = false;
+// Vektoren stammen noch vom vorherigen Embedding-Modell: weder vergleichen noch speichern
+let reembedPending = false;
 
 /**
  * Initialisiert das Feedback-System
@@ -114,7 +116,8 @@ async function initFeedbackSystem() {
 
     // Nach einem Wechsel des Embedding-Modells sind die gespeicherten Vektoren mit neuen Fragen nicht vergleichbar.
     // Schlägt das Einbetten fehl, bleibt cacheLoaded false und die nächste Anfrage versucht es erneut.
-    if (learnedResponses.length && !indexFitsModel(data, CONFIG.llmEmbedModel)) await reembedLearnedResponses();
+    reembedPending = learnedResponses.length > 0 && !indexFitsModel(data, CONFIG.llmEmbedModel);
+    if (reembedPending) await reembedLearnedResponses();
 
     cacheLoaded = true;
     logInfo("LLM Feedback System initialisiert", {
@@ -132,6 +135,7 @@ async function reembedLearnedResponses() {
   for (const learned of learnedResponses) embeddings.push(await embedText(learned.question));
   learnedResponses.forEach((learned, i) => { learned.questionEmbedding = Array.from(embeddings[i]); });
   learnedEmbeddings = embeddings;
+  reembedPending = false;
   await saveLearnedResponses();
   logInfo("Gelernte Antworten für neues Embedding-Modell eingebettet", { count: embeddings.length, embedModel: CONFIG.llmEmbedModel });
 }
@@ -224,6 +228,7 @@ async function addToLearnedResponses(feedback) {
   if (!cacheLoaded) {
     await initFeedbackSystem();
   }
+  if (reembedPending) return; // Die Bewertung selbst ist gespeichert (feedback_*.json)
 
   try {
     // Prüfe ob ähnliche Antwort bereits existiert
@@ -329,7 +334,7 @@ export async function findSimilarLearnedResponses(question, { topK = 3, minScore
     await initFeedbackSystem();
   }
 
-  if (learnedResponses.length === 0) {
+  if (reembedPending || learnedResponses.length === 0) {
     return [];
   }
 
