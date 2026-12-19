@@ -333,6 +333,54 @@ if [[ "$optional" == 0 ]]; then
 fi
 sudo systemctl stop kanban-wms kanban-server
 sudo bash script/checkDeployStab.sh
+if [[ "$optional" == 0 ]]; then
+  # Optional addon acceptance on the real disposable installed host. No
+  # models or load test; normal application data and bootstrap stay intact.
+  benchmark=/home/bfkdo/ESAS/modules/ki-benchmark/install.sh
+  sudo bash /home/bfkdo/ESAS/script/deploy.sh --mit-benchmark
+  sudo bash "$benchmark" install
+  sudo systemctl start kanban-server kanban-wms
+  for i in $(seq 1 60); do
+    if curl -fsS "$base/api/user/master/state" 2>/dev/null | jq -e '.hasMaster == true' >/dev/null; then break; fi
+    sleep 2
+  done
+  curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
+  restore_login
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.installed == true and .enabled == false and .executionAvailable == false'
+  curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"password":"CI-fullsetup-master-123"}' "$base/api/user/master/unlock" | jq -e '.ok == true'
+  curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"task":"chat","prompt":"CI Modulprüfung","criterion":"CI Antwort"}' "$base/api/admin/ki-benchmark/cases" | jq -e '.id and .version'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.standard|length)==340 and (.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs" | jq -e '.runs == []'
+  if sudo bash /home/bfkdo/ESAS/script/deploy.sh --ohne-benchmark; then echo "Removal accepted while server active" >&2; exit 1; fi
+  sudo systemctl stop kanban-wms kanban-server
+  # Crash between reserving the databases and starting the first worker.
+  # The queue stays intact, no Ollama endpoint or operational edit is needed.
+  run_id="$(cat /proc/sys/kernel/random/uuid)"
+  lease_id="$(cat /proc/sys/kernel/random/uuid)"
+  sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_core -v run="$run_id" -v lease="$lease_id" <<'SQL'
+INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by)
+  VALUES(:'run','queued','[{"index":0}]'::jsonb,'ci','ci');
+INSERT INTO public.exclusive_maintenance(operation_id,lease_id,purpose,actor_id)
+  VALUES(:'run',:'lease','ki-benchmark','ci');
+SQL
+  for db in einfo_config einfo_geo; do
+    [[ "$(sudo -u postgres psql -X -Atv ON_ERROR_STOP=1 -d "$db" -c "SELECT einfo_meta.switch_maintenance_lease('$lease_id',true)")" == t ]]
+  done
+  sudo bash "$benchmark" inspect | grep -F "$lease_id"
+  if sudo bash "$benchmark" remove; then echo "Removal during maintenance accepted" >&2; exit 1; fi
+  if sudo bash "$benchmark" recover "$run_id" "$run_id"; then echo "Wrong generation accepted" >&2; exit 1; fi
+  sudo bash "$benchmark" recover "$run_id" "$lease_id" | grep -F '"recovered":true'
+  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT status FROM public.ki_benchmark_runs WHERE id='$run_id'")" == queued ]]
+  [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c "SELECT has_database_privilege('einfo_geo_importer',current_database(),'CONNECT')")" == t ]]
+  sudo bash /home/bfkdo/ESAS/script/deploy.sh --ohne-benchmark
+  sudo bash "$benchmark" remove
+  sudo test ! -e /etc/systemd/system/kanban-server.service.d/50-einfo-ki-benchmark.conf
+  for db in einfo_core einfo_config; do
+    [[ "$(sudo -u postgres psql -X -Atd "$db" -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND relname LIKE 'ki_benchmark_%'")" == 0 ]]
+  done
+  [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
+  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+fi
 sudo systemctl start kanban-server kanban-wms
 rm -f "$tmp/map.png"
 for i in $(seq 1 60); do
@@ -342,6 +390,11 @@ for i in $(seq 1 60); do
 done
 curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
 [[ "$(od -An -tx1 -N8 "$tmp/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]
+
+if [[ "$optional" == 0 ]]; then
+  restore_login
+  [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/api/admin/ki-benchmark")" == 404 ]]
+fi
 
 # Test the ordinary update path as the actual application user. A synthetic
 # child commit has exactly the tested tree, but forces a real Git update.
@@ -398,3 +451,4 @@ if [[ "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
   sudo test -s /home/bfkdo/whisper.cpp/models/ggml-base.bin
   ! sudo systemctl is-active --quiet ollama
 fi
+

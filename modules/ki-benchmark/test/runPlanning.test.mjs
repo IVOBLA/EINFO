@@ -1,0 +1,154 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
+import {createConfiguredRunPlanner} from "../runPlanning.mjs";
+import {createBenchmarkManager} from "../manager.mjs";
+import {createProductionPromptPreparer} from "../promptAdapter.mjs";
+import {normalizeTaskConfig,selectTaskConfig} from "../../../server/utils/llmTaskConfig.mjs";
+import {standardCases,CATALOG_VERSION} from "../catalog.mjs";
+const hash=value=>createHash("sha256").update(value).digest("hex");
+const local="http://127.0.0.1:11434",remote="http://ollama.example:11434";
+function setup(options={}){
+  const configuration={tasks:{
+    chat:{model:"base",server:"local",timeout:12000},analysis:{model:"base",server:"local"},
+    operations:{model:"base",server:"local"},scan:{model:"vision",server:"local"},
+    summarization:{model:"base",server:"local"}
+  },servers:[{id:"remote",label:"Remote",baseUrl:remote}]};
+  const calls=[],created=[];
+  let enabled=true,admin=true,descriptions=options.descriptions??{};
+  const catalog={local:[{name:"base:latest",digest:hash("base")},{name:"vision:latest",digest:hash("vision")}],
+    remote:[{name:"candidate:latest",digest:hash("candidate")}]};
+  const repository={settings:async()=>({enabled}),listCustomCases:async()=>options.customCases??[],
+    create:async data=>created.push(structuredClone(data))};
+  const authorize=async actor=>actor==="admin"&&admin;
+  const createClient=url=>{
+    calls.push(["client",url]);
+    assert.ok([local,remote].includes(url));
+    const key=url===local?"local":"remote";
+    return {serverFingerprint:hash(url),inventory:async()=>{
+      calls.push(["inventory",key]);
+      return options.inventory?options.inventory(key,catalog[key],calls):{version:"test-version",models:structuredClone(catalog[key])};
+    },describeModel:async name=>{
+      calls.push(["describe",key,name]);
+      return descriptions[name]??{capabilities:["completion","vision","thinking"],thinkingValues:[true,false]};
+    }};
+  };
+  const planner=createConfiguredRunPlanner({repository,authorize,loadConfiguration:async()=>configuration,
+    localBaseUrl:local,executionTasks:["chat","analysis","operations","scan","summarization"],
+    loadSummaryOverrides:async()=>({model:"base",temperature:0,maxTokens:400,timeout:5000}),
+    createClient,...options.dependencies});
+  return {planner,repository,authorize,configuration,calls,created,catalog,setEnabled:v=>enabled=v,setAdmin:v=>admin=v};
+}
+const quick={tasks:["chat"],mode:"quick",candidates:[{task:"chat",serverId:"remote",name:"candidate"}]};
+const prepare=(f,request=quick,actor="admin")=>f.planner.prepare({actor,request});
+test("planner always includes actual baseline and installed candidate using server-local identities",async()=>{
+  const f=setup(),result=await prepare(f);
+  assert.equal(result.status,"queued");assert.equal(result.total,20);
+  assert.equal(result.catalogVersion,CATALOG_VERSION);
+  const {plan,actor,id}=f.created[0];
+  assert.equal(result.runId,id);assert.equal(actor,"admin");
+  assert.equal(plan[0].model.name,"base:latest");assert.equal(plan[0].model.digest,hash("base"));
+  assert.equal(plan[10].model.name,"candidate:latest");assert.equal(plan[10].model.serverFingerprint,hash(remote));
+  assert.equal(plan[0].model.baseline,true);assert.equal(plan[10].model.baseline,false);
+  assert.equal(plan[0].model.ollamaVersion,"test-version");assert.equal(plan[0].model.timeoutMs,12000);
+  assert.equal(plan[0].model.profile.id,plan[10].model.profile.id);
+  assert.equal(plan[0].model.taskConfigId,plan[10].model.taskConfigId);
+  assert.deepEqual(plan.slice(0,10).map(p=>p.fixture.id),plan.slice(10).map(p=>p.fixture.id));
+  assert.ok(plan.every(p=>!Object.hasOwn(p.model,"baseUrl")&&!Object.hasOwn(p.fixture,"image")));
+  assert.deepEqual(f.calls.filter(c=>c[0]==="inventory"),[["inventory","local"],["inventory","remote"],["inventory","local"],["inventory","remote"]]);
+  assert.equal(f.configuration.tasks.chat.model,"base");
+});
+test("permissions, disabled module, unsupported paths and caller-supplied identity rejected before model access",async()=>{
+  const f=setup();
+  await assert.rejects(prepare(f,quick,"user"),{status:403});
+  f.setEnabled(false);await assert.rejects(prepare(f),/nicht aktiviert/);f.setEnabled(true);
+  await assert.rejects(prepare(f,{...quick,tasks:["rag"],candidates:[]}),/Ausführungspfad/);
+  await assert.rejects(prepare(f,{...quick,candidates:[{...quick.candidates[0],digest:"fake"}]}),/Modellauswahl/);
+  await assert.rejects(prepare(f,{...quick,candidates:[{...quick.candidates[0],baseUrl:"http://untrusted"}]}),/Modellauswahl/);
+  await assert.rejects(prepare(f,{tasks:["scan"],mode:"quick"}),/Standard-Scanbestand fehlt/);
+  await assert.rejects(prepare(f,{tasks:["operations"],mode:"long"}),/zusammenhängende/);
+  assert.deepEqual(f.calls,[]);assert.deepEqual(f.created,[]);
+});
+test("missing baseline, unknown configured server, duplicate model tag and capability rejection never persist a run",async()=>{
+  const absent=setup();absent.catalog.local=[];
+  await assert.rejects(prepare(absent),/nicht eindeutig/);assert.equal(absent.created.length,0);
+  const unknown=setup();
+  await assert.rejects(prepare(unknown,{...quick,candidates:[{task:"chat",serverId:"unknown",name:"candidate"}]}),/Unbekannter/);
+  assert.equal(unknown.created.length,0);
+  const duplicate=setup();duplicate.catalog.local.push({name:"base",digest:hash("other")});
+  await assert.rejects(prepare(duplicate),/nicht eindeutig/);assert.equal(duplicate.created.length,0);
+  const incompatible=setup({descriptions:{"candidate:latest":{capabilities:["embedding"],thinkingValues:null}}});
+  await assert.rejects(prepare(incompatible),/Modellfähigkeit/);assert.equal(incompatible.created.length,0);
+});
+test("replaced installed digest or version after capability inspection is not accepted",async()=>{
+  for(const field of ["digest","version"]){
+    const f=setup({inventory:(key,models,calls)=>{
+      const second=calls.filter(c=>c[0]==="inventory"&&c[1]===key).length>1;
+      return {version:second&&field==="version"?"changed":"test-version",
+        models:structuredClone(models).map(v=>({...v,digest:second&&field==="digest"?hash("changed"):v.digest}))};
+    }});
+    await assert.rejects(prepare(f),/während Planung geändert/);assert.equal(f.created.length,0);
+  }
+});
+test("same model across tasks is planned separately, and parameter variants are verified on actual model descriptions",async()=>{
+  const f=setup();
+  const result=await prepare(f,{tasks:["chat","analysis"],mode:"quick"});
+  assert.equal(result.total,20);
+  assert.equal(new Set(f.created[0].plan.map(p=>p.model.profile.id)).size,2);
+  assert.equal(f.calls.filter(c=>c[0]==="describe").length,1);
+  const g=setup();
+  const profiled=await prepare(g,{tasks:["operations"],mode:"quick",profileChoices:{temperature:[.02],contexts:[],baselineThink:false,thinking:[true]}});
+  assert.equal(profiled.total,30);
+  assert.equal(new Set(g.created[0].plan.map(p=>p.model.profile.id)).size,3);
+  const old=setup({descriptions:{"base:latest":{capabilities:["completion","thinking"],thinkingValues:null}}});
+  await assert.rejects(prepare(old,{tasks:["operations"],profileChoices:{temperature:[],contexts:[],baselineThink:false}}),/Thinking-Modus/);
+  assert.equal(old.created.length,0);
+});
+test("custom cases use enabled immutable revision and batch metadata, without pretending to be standard coverage",async()=>{
+  const id="00000000-0000-4000-8000-000000000001";
+  const fixture={id,task:"chat",version:"custom-"+hash("definition"),prompt:"Eigene Frage",expectedFacts:[]};
+  const f=setup({customCases:[{id,enabled:true,definition:fixture}]});
+  const result=await prepare(f,{tasks:["chat"],includeStandard:false,customCaseIds:[id]});
+  assert.equal(result.total,1);assert.deepEqual(f.created[0].plan[0].fixture,fixture);
+  await assert.rejects(prepare(f,{tasks:["chat"],mode:"quick",includeStandard:false,customCaseIds:[id]}),/Zu wenige/);
+  const disabled=setup({customCases:[{id,enabled:false,definition:fixture}]});
+  await assert.rejects(prepare(disabled,{tasks:["chat"],includeStandard:false,customCaseIds:[id]}),/deaktiviert/);
+  assert.equal(disabled.created.length,0);
+});
+test("prepared run uses actual shared prompt options and rejects later Geo/RAG configuration drift",async()=>{
+  const f=setup();await prepare(f,{tasks:["chat"],mode:"quick"});
+  const item=f.created[0].plan[0];
+  const preparer=createProductionPromptPreparer({
+    promptBuilders:{buildStartPrompts(){},buildSystemPrompt(){},buildUserPrompt(){},
+      buildSystemPromptChat:async()=>"system",buildUserPromptChat:async()=>"question"},
+    loadTemplates:async()=>({a:"b"}),loadTaskConfig:async task=>selectTaskConfig(normalizeTaskConfig(f.configuration),task),
+    resolveContext:async()=>({question:"Lage?",knowledgeContext:"K",disasterContext:"D",learnedResponses:"L"})
+  });
+  const lease={assertExclusive:async()=>{}};
+  const prepared=await preparer({fixture:item.fixture,model:item.model,lease});
+  assert.deepEqual(JSON.parse(JSON.stringify(prepared.options)),JSON.parse(JSON.stringify(item.model.profile.options)));
+  f.configuration.tasks.chat.rag={knowledgeTopK:50};
+  await assert.rejects(preparer({fixture:item.fixture,model:item.model,lease}),/Aufgaben-Konfiguration wurde seit der Planung geändert/);
+});
+test("rechecking admin/module state before persistence prevents queued write after authorization change",async()=>{
+  const f=setup({inventory:(key,models,calls)=>{
+    if(calls.filter(c=>c[0]==="inventory").length===2)f.setAdmin(false);
+    return {version:"test-version",models};
+  }});
+  await assert.rejects(prepare(f,{tasks:["chat"],mode:"quick"}),{status:403});
+  assert.equal(f.created.length,0);
+});
+test("manager prepares a persisted run without acquiring maintenance and rejects a concurrent start",async()=>{
+  const f=setup();
+  let planningReady,release,acquired=0;
+  const ready=new Promise(resolve=>planningReady=resolve),pending=new Promise(resolve=>release=resolve);
+  const planner={prepare:async args=>{planningReady();await pending;return f.planner.prepare(args);}};
+  const manager=createBenchmarkManager({repository:f.repository,authorize:f.authorize,planner,
+    maintenance:{acquire:async()=>{acquired++;throw Error("unexpected");},status:()=>null},createAdapter:async()=>({})});
+  const preparing=manager.prepare({actor:"admin",request:{tasks:["chat"],mode:"quick"}});
+  await ready;
+  await assert.rejects(manager.start({actor:"admin",runId:"00000000-0000-4000-8000-000000000001"}),/Laufplanung bereits aktiv/);
+  await assert.rejects(manager.prepare({actor:"admin",request:quick}),/Laufplanung bereits aktiv/);
+  release();assert.equal((await preparing).status,"queued");
+  assert.equal(acquired,0);assert.equal(f.created.length,1);
+});

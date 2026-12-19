@@ -12,7 +12,7 @@ import { fileURLToPath } from "url";
 
 import { logDebug, logError, logInfo } from "./logger.js";
 
-import { loadPromptTemplate, fillTemplate } from "./prompts.js";
+import { buildSummarizationPrompts } from "./prompts.js";
 import { normalizeRole, isStabsstelle, isMeldestelle } from "./field_mapper.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -106,7 +106,7 @@ let lastLLMSummaryCache = {
   timestamp: null
 };
 
-async function readSummarizationOverrides(){
+export async function readSummarizationOverrides(){
   const {llmSummarization:{model,temperature,maxTokens,timeout}}=await readAiAnalysisConfig();
   return {model,temperature,maxTokens,timeout};
 }
@@ -1133,9 +1133,13 @@ export function getLastContextFingerprint() {
 // ============================================
 
 export async function getSummarizationPromptData() {
-  const einfoData = await loadCurrentEinfoData();
+  return buildSummarizationPromptData(await loadCurrentEinfoData());
+}
 
-  const boardData = formatBoardForPrompt(einfoData.board);
+// Accept an explicit snapshot and clock without reading or changing the
+// runtime state. The benchmark supplies isolated data and a fixed timestamp.
+export function buildSummarizationPromptData(einfoData,now=Date.now()) {
+  const boardData = formatBoardForPrompt(einfoData.board,now);
   const protocolData = formatProtocolForPrompt(einfoData.protokoll);
   const tasksData = formatTasksForPrompt(einfoData.aufgaben);
 
@@ -1185,35 +1189,9 @@ export async function getLLMSummarizedContext({ maxLength = 2000 } = {}) {
   const startTime = Date.now();
 
   try {
-    // Templates laden
-    const summarizationSystemTemplate=await loadPromptTemplate("summarization_system.txt");
-    const summarizationUserTemplate=await loadPromptTemplate("summarization_user.txt");
-
-    const {
-      boardData,
-      protocolData,
-      tasksData,
-      activeIncidents,
-      criticalIncidents,
-      totalPersonnel,
-      boardCount,
-      tasksCount,
-      protocolCount,
-      openTasks
-    } = await getSummarizationPromptData();
-
-    // Prompts erstellen
-    const systemPrompt = summarizationSystemTemplate;
-    const userPrompt = fillTemplate(summarizationUserTemplate, {
-      boardData,
-      protocolData,
-      tasksData,
-      activeIncidents: String(activeIncidents),
-      criticalIncidents: String(criticalIncidents),
-      totalPersonnel: String(totalPersonnel),
-      protocolCount: String(protocolCount),
-      openTasks: String(openTasks)
-    });
+    const promptData = await getSummarizationPromptData();
+    const {boardCount,protocolCount,tasksCount}=promptData;
+    const {systemPrompt,userPrompt}=await buildSummarizationPrompts(promptData);
 
     // LLM aufrufen (dynamischer Import um zirkuläre Abhängigkeit zu vermeiden)
     const { callLLMForChat } = await import("./llm_client.js");
@@ -1331,7 +1309,7 @@ export async function getCachedLLMSummary({ maxLength = 1500 } = {}) {
  * - Gruppierung nach Status (Status nur einmal als Überschrift)
  * - Timestamp für Beurteilung der Einsatzdauer
  */
-function formatBoardForPrompt(board) {
+function formatBoardForPrompt(board,now=Date.now()) {
   if (!board || board.length === 0) {
     return "(Keine aktiven Einsätze)";
   }
@@ -1365,7 +1343,6 @@ function formatBoardForPrompt(board) {
   // Hilfsfunktion für Einsatzdauer
   const formatDuration = (timestamp) => {
     if (!timestamp) return "";
-    const now = Date.now();
     const start = typeof timestamp === "number" ? timestamp : Date.parse(timestamp);
     if (isNaN(start)) return "";
     const durationMin = Math.floor((now - start) / 60000);

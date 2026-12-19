@@ -1,0 +1,84 @@
+// Optional HTTP surface. Every request stays in the normal Core auth and
+// maintenance gate. Execution endpoints must not be added here until the
+// exclusive admission/control path can run outside its own tracked request.
+import {compareRun} from "./runComparison.mjs";
+import {createCustomCaseService} from "./customCases.mjs";
+import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
+import {exportCsv,exportJson,exportPdf} from "./export.mjs";
+
+const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
+const reject=(status,message)=>Object.assign(Error(message),{status});
+export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocked}){
+  if(typeof hasAdmin!=="function"||typeof isUnlocked!=="function")throw TypeError("Adminprüfung fehlt");
+  // No request body or route parameter can substitute for the session actor.
+  function actor(req){
+    if(!req.user)throw reject(401,"Nicht angemeldet");
+    if(hasAdmin(req.user)!==true)throw reject(403,"Administratorrechte erforderlich");
+    if(req.user.id===null||req.user.id===undefined||!String(req.user.id).trim())throw reject(403,"Benutzeridentität fehlt");
+    return String(req.user.id);
+  }
+  function handle(fn,{write=false}={}){
+    return async(req,res,next)=>{
+      try{
+        const id=actor(req);
+        if(write&&isUnlocked()!==true)throw reject(423,"Master-Lock aktiv");
+        res.set("Cache-Control","no-store");
+        // An explicitly configured but uninstalled module is not a Core error.
+        if(await repository.isInstalled()!==true)throw reject(503,"Benchmark-Modul nicht vollständig installiert");
+        const settings=await repository.settings();
+        if(!settings)throw reject(503,"Benchmark-Modul nicht installiert");
+        const cases=createCustomCaseService({repository,authorize:async candidate=>candidate===id&&hasAdmin(req.user)===true});
+        await fn({req,res,id,settings,cases});
+      }catch(error){
+        if(error?.code==="42P01")return next(reject(503,"Benchmark-Modul nicht installiert"));
+        return next(error);
+      }
+    };
+  }
+  router.get("/",handle(async({res,settings})=>res.json({
+    installed:true,enabled:settings.enabled===true,executionAvailable:false,catalogVersion:CATALOG_VERSION
+  })));
+  router.get("/catalog",handle(async({res,id,cases})=>res.json({
+    version:CATALOG_VERSION,standard:standardCases,coverage:catalogCoverage(),
+    custom:await cases.list(id)
+  })));
+  router.post("/cases",handle(async({req,res,id,cases})=>{
+    res.status(201).json(await cases.add({actor:id,input:req.body}));
+  },{write:true}));
+  router.put("/cases/:id",handle(async({req,res,id,cases})=>{
+    res.status(201).json(await cases.edit({actor:id,id:req.params.id,expectedVersion:req.body?.expectedVersion,input:req.body?.definition}));
+  },{write:true}));
+  router.patch("/cases/:id/enabled",handle(async({req,res,id,cases})=>{
+    await cases.setEnabled({actor:id,id:req.params.id,expectedVersion:req.body?.expectedVersion,enabled:req.body?.enabled});
+    res.json({ok:true});
+  },{write:true}));
+  router.get("/runs",handle(async({res})=>res.json({runs:await repository.listRuns()})));
+  router.get("/runs/:id/comparison",handle(async({req,res})=>{
+    const {id}=req.params;
+    if(!uuid.test(id))throw reject(400,"Ungültige Lauf-ID");
+    const run=await repository.load(id);
+    if(!run)throw reject(404,"Benchmarklauf nicht vorhanden");
+    if(!["completed","paused","aborted","failed"].includes(run.status))throw reject(409,"Lauf nicht auswertbar");
+    if(!Array.isArray(run.plan)||run.plan.length>10000)throw reject(413,"Ergebnisvergleich überschreitet das Limit");
+    const rows=await repository.comparisonRows(id);
+    res.json({runId:id,status:run.status,groups:compareRun(run,rows)});
+  }));
+  router.get("/runs/:id/export/:format",handle(async({req,res})=>{
+    const {id,format}=req.params;
+    if(!uuid.test(id)||!["json","csv","pdf"].includes(format))throw reject(400,"Ungültiger Export");
+    const run=await repository.runSummary(id);
+    if(!run)throw reject(404,"Benchmarklauf nicht vorhanden");
+    if(run.status==="running")throw reject(409,"Benchmarklauf läuft");
+    if(run.nextIndex>10000)throw reject(413,"Ergebnisexport überschreitet das Limit");
+    const rows=(await repository.results(id)).map(row=>row.result);
+    if(rows.length>10000)throw reject(413,"Ergebnisexport überschreitet das Limit");
+    const meta={runId:id,catalogVersion:run.catalog_version,status:run.status,nextIndex:run.nextIndex,total:run.total};
+    // Generate before setting download headers so validation errors remain
+    // normal JSON error responses, not corrupt attachments.
+    const data=format==="pdf"?await exportPdf(rows,meta):
+      format==="csv"?exportCsv(rows):exportJson(rows,meta);
+    res.set("Content-Disposition","attachment; filename=ki-benchmark-"+id+"."+format);
+    res.type(format==="pdf"?"application/pdf":format==="csv"?"text/csv":"application/json").send(data);
+  }));
+  return router;
+}

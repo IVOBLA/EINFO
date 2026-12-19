@@ -2,6 +2,7 @@ import express from "express";
 import { createHash, timingSafeEqual } from "crypto";
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import {identityStore,User_getRoles,User_setRoles} from "./User_store.mjs";
+import {sweepExpiredSessions} from "./utils/sessionSweep.mjs";
 
 function readCookie(req, name){
   const h = req.headers.cookie || "";
@@ -72,16 +73,17 @@ function sessionRecord(row,user,token){
 }
 // Read the administrative policy each cycle; no environment/file fallback.
 let cleanupTimer,cleanupGeneration=0;
+let runSessionSweep=fn=>fn();
+export function User_configureSessionSweepGate(runBackground){
+  if(typeof runBackground!=="function")throw TypeError("Sitzungsbereinigung benötigt eine Wartungssperre");
+  runSessionSweep=runBackground;
+}
 function scheduleSessionSweep(delay,generation=cleanupGeneration){
   clearTimeout(cleanupTimer);
   cleanupTimer=setTimeout(()=>sweepSessions(generation),delay);cleanupTimer.unref?.();
 }
 async function sweepSessions(generation){
-  let delay=60000;
-  try{
-    delay=(await identityStore.getSessionPolicy()).sweepSeconds*1000;
-    await notifySessionsDestroyed((await identityStore.pruneExpiredSessions()).map(row=>({userId:Number(row.user_id),digest:row.token_digest})));
-  }catch{/* database maintenance or not yet provisioned */}
+  const delay=await sweepExpiredSessions({identity:identityStore,notify:notifySessionsDestroyed,runBackground:runSessionSweep});
   if(generation===cleanupGeneration)scheduleSessionSweep(delay,generation);
 }
 scheduleSessionSweep(60000);

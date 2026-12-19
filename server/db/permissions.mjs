@@ -11,6 +11,7 @@ function identifier(value) {
 
 const grants = {
   core: [
+    ["SELECT, INSERT, DELETE", "public.exclusive_maintenance"],
     ["SELECT, INSERT, UPDATE", "ai_memory.knowledge, ai_memory.feedback"],
     ["SELECT, INSERT", "ai_memory.history, ai_memory.conversations"],
     ["SELECT, INSERT, UPDATE, DELETE", "public.weather_warning_receipts"],
@@ -90,10 +91,14 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
     return;
   }
   if(role==="geo")await client.query(`GRANT SELECT ON einfo_local.ai_knowledge, einfo_local.ai_knowledge_receipts TO ${target}; GRANT EXECUTE ON FUNCTION einfo_local.write_ai_knowledge(uuid,text,uuid,text,text,jsonb,integer) TO ${target}`);
+  if(role==="config"||role==="geo")await client.query(`GRANT SELECT ON einfo_meta.maintenance_gate TO ${target};
+    GRANT EXECUTE ON FUNCTION einfo_meta.switch_maintenance_lease(uuid,boolean) TO ${target}`);
   if(role==="core")await client.query(`GRANT USAGE ON SCHEMA ai_memory TO ${target};
     GRANT EXECUTE ON FUNCTION public.lock_operational_archive(text,uuid),
     public.reset_archived_operational_workspace(text,uuid,text,text,text,uuid,text,text,text,text,bigint,jsonb,text,uuid),
-    public.purge_operational_board(text,uuid) TO ${target}`);
+    public.purge_operational_board(text,uuid),
+    public.begin_maintenance_probe(uuid,uuid),
+    public.lock_exclusive_maintenance(uuid,uuid) TO ${target}`);
   for (const [privileges, tables] of grants[role]) {
     await client.query(`GRANT ${privileges} ON TABLE ${tables} TO ${target}`);
   }

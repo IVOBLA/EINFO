@@ -474,6 +474,7 @@ export async function stepSimulation(options = {}) {
 
   const llmInput = {
     roles: { active: activeRoles },
+    validationContext: {protocolNumbers:new Set(protokoll.map(item=>Number(item.nr))),taskIds:new Set(taskDeltaSummary.map(item=>String(item.id)))},
     compressedBoard,
     compressedAufgaben,
     compressedProtokoll,
@@ -526,7 +527,8 @@ export async function stepSimulation(options = {}) {
       const llmResult = await callLLMForOps({
         llmInput,
         memorySnippets,
-        scenario: scenarioTemplate
+        scenario: scenarioTemplate,
+        simulationPhase: "experimental"
       });
       llmResponse = llmResult.parsed || null;
       llmModel = llmResult.model || null;

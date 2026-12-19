@@ -53,3 +53,55 @@ test("completed follow-up is marked answered without reopening it; stale or answ
     }
   }
 });
+
+const lease={assertExclusive:async()=>{}};
+const rawResponse=(create=[],update=[],messages=[])=>JSON.stringify({operations:{board:{createIncidentSites:create,updateIncidentSites:update},protokoll:{create:messages}}});
+const newIncident={content:"Überflutung",ort:"Testort",typ:"T1",status:"open"};
+test("strict application rejects the entire raw response before writes on stale incident or invalid schema",async()=>{
+  const domain={atomic:async(options,fn)=>fn({incidents:{list:async()=>[{id:"incident",revision:4}],create:()=>assert.fail("partial write")},protocol:{list:async()=>[]}}, {})};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
+  const args={scope,context:{...context,incidents:{incident:3}},phase:"operations",lease};
+  await assert.rejects(service.applyValidated({...args,raw:rawResponse([newIncident],[{incidentId:"incident",changes:{status:"erledigt"}}])}),/veraltet/);
+  await assert.rejects(service.applyValidated({...args,raw:"{}"}),/Ungültige KI-Antwort/);
+  await assert.rejects(service.applyValidated({...args,raw:rawResponse([{...newIncident,assignedVehicles:["invented"]}])}),/nicht sicher anwendbar/);
+});
+test("strict application rechecks lease and rolls back a later runtime conflict",async()=>{
+  let committed=[],attempted=0;
+  const domain={atomic:async(options,fn)=>{
+    const staged=[];
+    const result=await fn({incidents:{
+      list:async()=>[{id:"incident",revision:4}],
+      create:async args=>{attempted++;staged.push(args.input);return {replayed:false}},
+      get:async()=>({id:"incident",revision:5})
+    },protocol:{list:async()=>[]}}, {});
+    committed=staged;return result;
+  }};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
+  const args={scope,context:{...context,incidents:{incident:4}},phase:"operations",lease};
+  await assert.rejects(service.applyValidated({...args,raw:rawResponse([newIncident],[{incidentId:"incident",changes:{status:"erledigt"}}])}),/veraltet/);
+  assert.equal(attempted,1);assert.deepEqual(committed,[]);
+});
+test("strict valid creation retains supported fields and requires an exclusive lease",async()=>{
+  const writes=[];
+  const domain={atomic:async(options,fn)=>fn({incidents:{list:async()=>[],create:async args=>{writes.push(args.input);return {replayed:false}}},protocol:{list:async()=>[]}}, {})};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
+  const raw=rawResponse([{...newIncident,status:"active",latitude:46.7,longitude:14.1}]);
+  await assert.rejects(service.applyValidated({scope,context,phase:"operations",raw}),/Wartungsverriegelung/);
+  assert.equal((await service.applyValidated({scope,context,phase:"operations",raw,lease})).board.appliedCount,1);
+  assert.equal(writes[0].incidentType,"T1");assert.equal(writes[0].columnId,"in-bearbeitung");assert.equal(writes[0].latitude,46.7);
+});
+
+test("strict application rejects unknown recipient before any writes",async()=>{
+  const domain={atomic:async(options,fn)=>fn({incidents:{list:async()=>[],create:()=>assert.fail("partial write")},protocol:{list:async()=>[]}}, {})};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
+  const raw=rawResponse([newIncident],[],[{information:"Sperre",infoTyp:"Info",anvon:"POL",richtung:"ein",ergehtAn:["nicht-vorhanden"]}]);
+  await assert.rejects(service.applyValidated({scope,context,phase:"operations",raw,lease}),/Empfängerrolle/);
+});
+test("strict application does not commit staged changes if lease is lost",async()=>{
+  let commits=0,checks=0,writes=0;
+  const domain={atomic:async(options,fn)=>{const result=await fn({incidents:{list:async()=>[],create:async()=>{writes++;return {replayed:false}}},protocol:{list:async()=>[]}},{});commits++;return result;}};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
+  await assert.rejects(service.applyValidated({scope,context,phase:"operations",raw:rawResponse([newIncident]),
+    lease:{assertExclusive:async()=>{if(++checks===3)throw Error("lease lost");}}}),/lease lost/);
+  assert.equal(writes,1);assert.equal(commits,0);
+});

@@ -5,6 +5,7 @@
 // Das Ergebnis ist nur ein Vorschlag im Formular; die Meldestelle prüft und speichert selbst.
 // Läuft im Hauptserver (nicht im Chatbot-Prozess) und unabhängig davon, ob der Chatbot gestartet ist.
 // Immer nur ein Zettel gleichzeitig, damit das Vision-Modell nicht mit sich selbst um die GPU konkurriert.
+import { createHash } from "node:crypto";
 import { JobQueue } from "../../utils/jobQueue.js";
 import { decodeImage, encodePng, inkMask, paperLevel, resizeGray } from "./imageOps.mjs";
 
@@ -153,6 +154,14 @@ const SYSTEM_PROMPT = [
   "Auch sehr helle oder teilweise leserliche Handschrift ablesen. Unleserliche Stellen markierst du mit [?]. Nur bei tatsächlich leerem Feld antworte mit LEER.",
 ].join(" ");
 
+// Benchmark identity follows the actual production prompt for this field.
+export function scanPromptVersion(key){
+  return "scan-"+createHash("sha256").update(JSON.stringify([SYSTEM_PROMPT,`Feld: ${hintFor(key)} Was steht im Bild?`])).digest("hex");
+}
+export function isScanBenchmarkField(key){
+  return typeof key==="string"&&(Object.hasOwn(FIELD_HINTS,key)||/^m[0-4]\.(massnahme|verantwortlich)$/.test(key));
+}
+
 /** Antwort des Modells bereinigen und bei Datum/Uhrzeit vereinheitlichen */
 export function cleanTranscription(key, raw) {
   let text = String(raw ?? "").replace(/\r/g, "").trim();
@@ -189,7 +198,7 @@ const modelKey = (value) => {
   return name.lastIndexOf(":") > name.lastIndexOf("/") ? name : `${name}:latest`;
 };
 
-export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, logger = console, report = () => {}, queue = new JobQueue({ concurrency: 1, maxQueue: 50 }) }) {
+export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, logger = console, report = () => {}, exclusiveModelOnly = false, queue = new JobQueue({ concurrency: 1, maxQueue: 50 }) }) {
   let lastUse = null; // { baseUrl, model } – zum Entladen nach dem letzten Zettel
 
   async function unload(baseUrl, model) {
@@ -210,10 +219,15 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
   async function freeVram(baseUrl, model) {
     try {
       const res = await fetchFn(`${baseUrl}/api/ps`, { signal: AbortSignal.timeout(10000) });
-      if (!res.ok) return;
+      if (!res.ok) {
+        if(exclusiveModelOnly)throw Error("Ollama-Speicherstatus nicht verfügbar");
+        return;
+      }
       const data = await res.json().catch(() => ({}));
+      if(exclusiveModelOnly&&(!Array.isArray(data.models)||data.models.some(m=>!m||typeof(m.name||m.model)!=="string"||!(m.name||m.model).trim())))throw Error("Ollama-Speicherstatus nicht verfügbar");
       const others = (Array.isArray(data.models) ? data.models : [])
         .map((m) => m.name || m.model).filter((name) => name && modelKey(name) !== modelKey(model));
+      if(exclusiveModelOnly&&others.length)throw Error("Andere Modelle auf dem Benchmark-Server geladen");
       for (const name of others) {
         try {
           await unload(baseUrl, name);
@@ -223,6 +237,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
         }
       }
     } catch (err) {
+      if(exclusiveModelOnly)throw err;
       logger.warn?.("[scan-ki]", "Geladene Modelle nicht abfragbar", err?.message || err);
     }
   }

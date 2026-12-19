@@ -28,6 +28,33 @@ if [[ "${1:-}" == --fullsetup ]]; then
     exec bash "$installer_dir/fullinstall.sh" "${installer_args[@]}"
 fi
 
+# Optional module lifecycle is a distinct, offline action. It must own the
+# normal deployment lock itself; avoid recursively entering that same lock.
+# No Git update, service management, or other deployment flags are implicit.
+if [[ "${1:-}" == --mit-benchmark || "${1:-}" == --ohne-benchmark ||
+      ( ( "${1:-}" == --dry-run || "${1:-}" == -d ) &&
+        ( "${2:-}" == --mit-benchmark || "${2:-}" == --ohne-benchmark ) ) ]]; then
+    benchmark_action=""
+    benchmark_dry_run=false
+    while (( $# )); do
+        case "$1" in
+            --mit-benchmark|--ohne-benchmark)
+                [[ -z "$benchmark_action" ]] || { echo "Nur eine Benchmark-Installationsoption zulässig." >&2; exit 1; }
+                if [[ "$1" == --mit-benchmark ]]; then benchmark_action=install; else benchmark_action=remove; fi ;;
+            --dry-run|-d) benchmark_dry_run=true ;;
+            *) echo "Benchmark-Moduländerung separat ausführen (optional --dry-run)." >&2; exit 1 ;;
+        esac
+        shift
+    done
+    module_dir="$(cd "$(dirname "$0")/../modules/ki-benchmark" && pwd -P)"
+    [[ -f "$module_dir/install.sh" ]] || { echo "Benchmark-Installer fehlt." >&2; exit 1; }
+    if $benchmark_dry_run; then
+        printf 'DRY-RUN: KI-Benchmark %s; Stab und Dienste müssen gestoppt sein. Keine Änderungen.\n' "$benchmark_action"
+        exit 0
+    fi
+    exec bash "$module_dir/install.sh" "$benchmark_action"
+fi
+
 RED='\033[0;31m'
 GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
@@ -207,6 +234,9 @@ Aktuelles Projektverzeichnis: $PROJECT_DIR
 Optionen:
     --fullsetup [OPTIONEN]  Vollständige Ubuntu-Neuinstallation (als erster Parameter, mit sudo);
                            Installationsoptionen: deploy.sh --fullsetup --help
+    --mit-benchmark     Optionalen Benchmark-Katalog offline installieren (eigener Aufruf mit sudo)
+    --ohne-benchmark    Modul-Tabellen und eigenen Admin-Dropin offline entfernen (eigener Aufruf mit sudo)
+                        Beide Optionen nur separat oder mit --dry-run; keine Modellfreigabe.
     -h, --help          Diese Hilfe anzeigen
     -r, --repo URL      Git Repository URL (für frische Installation)
     -b, --branch NAME   Git-Branch (Standard: main)

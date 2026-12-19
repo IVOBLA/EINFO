@@ -5,19 +5,284 @@ import {createEtbService} from "../utils/einsatztagebuch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {randomUUID,createHash} from "node:crypto";
-import {spawn,execFileSync} from "node:child_process";
+import {fork,spawn,execFileSync} from "node:child_process";
 import {once} from "node:events";
 import net from "node:net";
+import {createServer as createHttpServer} from "node:http";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {provisionDatabaseArchitecture} from "../db/provision.mjs";
-import {DATABASE_ROLES,databaseName} from "../db/registry.mjs";
+import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap} from "../db/registry.mjs";
+import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
+import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
+import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
+import {createConfiguredRunPlanner} from "../../modules/ki-benchmark/runPlanning.mjs";
+import {createBenchmarkManager} from "../../modules/ki-benchmark/manager.mjs";
+import {compareRun} from "../../modules/ki-benchmark/runComparison.mjs";
+import {createBenchmarkProcessAdapter} from "../../modules/ki-benchmark/processAdapter.mjs";
+import {createExclusiveMaintenanceRepository} from "../services/exclusiveMaintenanceRepository.mjs";
+import {createExclusiveMaintenance} from "../utils/exclusiveMaintenance.mjs";
+import {createRestoreGate} from "../utils/restoreGate.mjs";
+import {inspectRecovery,recoverBenchmark} from "../../modules/ki-benchmark/recovery.mjs";
+import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
 import {payloadValidationQueries,verifyPayloadRows} from "../services/restorePayloadValidation.mjs";
+
+// Exercise independent, unprivileged sessions. The second session does not
+// share the first process's restore gate or maintenance state.
+async function checkCoreWriteBarrier(first,second,owner){
+  const guard=createExclusiveMaintenanceRepository({transaction:first.coreTransaction});
+  const request={id:randomUUID(),leaseId:randomUUID(),actor:"ci",purpose:"ki-benchmark"};
+  const write="UPDATE public.scenario_state SET changed_at=changed_at WHERE singleton";
+  const original=async()=> (await owner.query("SELECT changed_at::text AS stamp FROM public.scenario_state WHERE singleton")).rows[0].stamp;
+  const before=await original();
+  await second.coreRollbackTransaction(async client=>{
+    assert.equal((await client.query(write)).rowCount,1);
+    // Admission cannot overtake an earlier writer, even in another process.
+    await assert.rejects(guard.acquire(request),{code:"55P03"});
+    assert.equal(await guard.read(),null);
+  });
+  await assert.rejects(second.coreTransaction(async client=>{
+    await client.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+    assert.equal((await client.query("SELECT active FROM public.scenario_state WHERE singleton")).rows[0].active,false);
+    await guard.acquire(request);
+    await client.query(write);
+  }),{code:"40001"});
+  assert.equal((await guard.read()).leaseId,request.leaseId);
+  await assert.rejects(second.coreTransaction(client=>client.query(write)),{code:"55P03"});
+  await assert.rejects(second.coreTransaction(client=>client.query("DELETE FROM public.protocol_actions WHERE false")),{code:"55P03"});
+  await assert.rejects(second.coreTransaction(client=>client.query("UPDATE ai_memory.knowledge SET content=content WHERE false")),{code:"55P03"});
+  await assert.rejects(second.coreTransaction(client=>client.query("UPDATE einfo_meta.maintenance_gate SET lease_id=NULL")),{code:"42501"});
+  await assert.rejects(first.coreTransaction(async client=>{
+    assert.equal(await guard.lockProbe(client,request.id,randomUUID()),false);
+    assert.equal(await guard.lockMarker(client,request.id,request.leaseId),true);
+    await client.query(write);
+  }),{code:"55P03"});
+  // Even a programming error using a committing transaction for a probe
+  // cannot persist a change. The independent writer stays excluded.
+  await assert.rejects(first.coreTransaction(async client=>{
+    assert.equal(await guard.lockProbe(client,request.id,request.leaseId),true);
+    assert.equal((await client.query("UPDATE public.scenario_state SET changed_at=changed_at+interval '1 day' WHERE singleton")).rowCount,1);
+    await assert.rejects(second.coreTransaction(other=>other.query(write)),{code:"55P03"});
+  }),{code:"23514",message:/zurückgerollt/});
+  assert.equal(await original(),before);
+  await first.coreRollbackTransaction(async client=>{
+    assert.equal(await guard.lockProbe(client,request.id,request.leaseId),true);
+    assert.equal((await client.query(write)).rowCount,1);
+  });
+  await assert.rejects(second.coreTransaction(client=>client.query(write)),{code:"55P03"});
+  await guard.release(request.id,request.leaseId);
+  await second.coreRollbackTransaction(async client=>assert.equal((await client.query(write)).rowCount,1));
+  assert.equal(await original(),before);
+}
+
+async function checkOfflineRecovery({core,config,geo,connect}){
+  const runId=randomUUID(),leaseId=randomUUID();
+  let busy=true,queries=0;
+  const server=createHttpServer((req,res)=>{
+    queries++;
+    if(req.url!=="/api/ps"||req.method!=="GET"){res.writeHead(400);res.end();return;}
+    res.setHeader("Content-Type","application/json");
+    res.end(JSON.stringify({models:busy?[{name:"ci",digest:"ci"}]:[]}));
+  });
+  await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+  const url="http://127.0.0.1:"+server.address().port;
+  const serverFingerprint=createHash("sha256").update(url).digest("hex");
+  const args={core,config,geo,runId,leaseId,approved:[url]};
+  try{
+    await core.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1,'running',$2::jsonb,'ci','ci')",
+      [runId,JSON.stringify([{model:{serverFingerprint}}])]);
+    await core.query("INSERT INTO public.exclusive_maintenance(operation_id,lease_id,purpose,actor_id) VALUES($1,$2,'ki-benchmark','ci')",[runId,leaseId]);
+    for(const db of [config,geo])
+      assert.equal((await db.query("SELECT einfo_meta.switch_maintenance_lease($1,true) AS ok",[leaseId])).rows[0].ok,true);
+    const check=async()=>{
+      assert.deepEqual(await inspectRecovery(args),{runId,leaseId,status:"running",nextIndex:0,total:1,serverFingerprints:[serverFingerprint]});
+    };
+    await check();
+    await assert.rejects(recoverBenchmark({...args,leaseId:randomUUID()}),/generation/);
+    const other=await connect("einfo_geo");
+    try{await assert.rejects(recoverBenchmark(args),/SQL-Sitzung/);}
+    finally{await other.end();}
+    const deadline=Date.now()+5000;
+    while(!await verifyNoDatabaseSessions(args)&&Date.now()<deadline)await new Promise(r=>setTimeout(r,25));
+    await assert.rejects(recoverBenchmark({...args,approved:[]}),/Server nicht bestätigt/);
+    assert.equal(queries,0);
+    await assert.rejects(recoverBenchmark(args),/Modell/);
+    assert.equal(queries,1);
+    busy=false;
+    // Simulate out-of-band corruption in this disposable database only.
+    const original=(await core.query("SELECT changed_at::text AS stamp FROM public.scenario_state WHERE singleton")).rows[0].stamp;
+    async function setStamp(value){
+      await core.query("BEGIN");
+      try{
+        await core.query("ALTER TABLE public.scenario_state DISABLE TRIGGER guard_operational_write");
+        await core.query("UPDATE public.scenario_state SET changed_at=$1::timestamptz WHERE singleton",[value]);
+        await core.query("ALTER TABLE public.scenario_state ENABLE TRIGGER guard_operational_write");
+        await core.query("COMMIT");
+      }catch(error){await core.query("ROLLBACK");throw error;}
+    }
+    await setStamp("2001-01-01T00:00:00Z");
+    await assert.rejects(core.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[runId]),/Datenstand/);
+    await assert.rejects(recoverBenchmark(args),/Integrität/);
+    await check();
+    assert.equal(queries,1);
+    await setStamp(original);
+    // A previous attempt already released Geo, with a matching proof.
+    assert.equal((await geo.query("SELECT einfo_meta.switch_maintenance_lease($1,false) AS ok",[leaseId])).rows[0].ok,true);
+    assert.deepEqual(await recoverBenchmark(args),{runId,status:"aborted",recovered:true,nextIndex:0});
+    assert.equal(queries,2);
+    assert.deepEqual(await inspectRecovery(args),{marker:null});
+    await assert.rejects(recoverBenchmark(args),/generation/);
+    assert.equal((await core.query("SELECT status FROM public.ki_benchmark_runs WHERE id=$1",[runId])).rows[0].status,"aborted");
+    for(const db of [core,config,geo]){
+      const {rows}=await db.query("SELECT verified_lease::text AS verified,lease_id,baseline FROM einfo_meta.maintenance_gate WHERE singleton");
+      assert.deepEqual(rows,[{verified:leaseId,lease_id:null,baseline:null}]);
+    }
+  }finally{
+    server.closeAllConnections();
+    await new Promise(resolve=>server.close(resolve));
+  }
+}
+
+// Kill a real Core process in the middle of a fenced mutation. This checks
+// database rollback and restart handling, not a production recovery policy.
+async function checkProbeCrash(env,repo,independent){
+  const readStamp=()=>independent.coreTransaction(async c=>
+    (await c.query("SELECT changed_at::text AS changed FROM public.scenario_state WHERE singleton")).rows[0].changed);
+  const before=await readStamp(),id=randomUUID();
+  const runtime=Object.fromEntries(Object.entries(env).filter(([key])=>
+    /^EINFO_DB_(HOST|PORT|INSTALLATION_ID|(CORE|CONFIG|GEO)_(USER|PASSWORD))$/.test(key)));
+  const child=fork(fileURLToPath(new URL("../test-support/maintenanceProbeCrash.mjs",import.meta.url)),[id],{
+    env:{...runtime,EINFO_DB_INTEGRATION:"1"},execArgv:[],stdio:["ignore","ignore","inherit","ipc"]
+  });
+  const closed=once(child,"close");
+  let timer;
+  try{
+    const [msg]=await Promise.race([
+      once(child,"message"),
+      closed.then(()=>{throw Error("Prüfprozess vor Schreibprobe beendet");}),
+      new Promise((_,reject)=>{timer=setTimeout(()=>reject(Error("Zeitlimit der Schreibprobe")),15000);})
+    ]);
+    assert.ok(Number.isInteger(msg.pid));
+    assert.notEqual(msg.changed,before);
+    assert.equal(await readStamp(),before);
+    const marker=await repo.read();
+    assert.equal(marker.id,id);
+    await repo.checkPeers(marker.leaseId);
+    assert.equal(child.kill("SIGKILL"),true);
+    assert.deepEqual(await closed,[null,"SIGKILL"]);
+    const alive=()=>independent.coreTransaction(async c=>
+      (await c.query("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=$1) AS active",[msg.pid])).rows[0].active);
+    const deadline=Date.now()+5000;
+    while(await alive()&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+    assert.equal(await alive(),false);
+    assert.equal(await readStamp(),before);
+    assert.equal((await repo.read()).leaseId,marker.leaseId);
+    await repo.checkPeers(marker.leaseId);
+    const writes=[
+      [independent.coreTransaction,"UPDATE public.scenario_state SET active=false WHERE false"],
+      [independent.configTransaction,"DELETE FROM public.user_sessions WHERE false"],
+      [independent.geoTransaction,"UPDATE einfo_local.web_places SET name=name WHERE false"]
+    ];
+    for(const [tx,sql] of writes)await assert.rejects(tx(c=>c.query(sql)),{code:"55P03"});
+    const restarted=createExclusiveMaintenance({gate:createRestoreGate(),repository:repo,
+      checkPreconditions:async()=>assert.fail(),verifyRecovery:async({marker:current,actor})=>{
+        if(actor!=="ci"||current.leaseId!==marker.leaseId||await alive()||await readStamp()!==before)
+          throw Error("Wiederherstellung ungeprüft");
+        await repo.checkPeers(current.leaseId);
+      }});
+    assert.equal(await restarted.restore(),true);
+    await assert.rejects(restarted.recover({actor:"unknown"}),/ungeprüft/);
+    assert.equal((await repo.read()).leaseId,marker.leaseId);
+    await restarted.recover({actor:"ci"});
+    assert.equal(await repo.read(),null);
+    await repo.checkPeers(null);
+    for(const [tx,sql] of writes)await tx(c=>c.query(sql));
+    assert.equal(await readStamp(),before);
+  }finally{
+    clearTimeout(timer);
+    if(child.exitCode===null&&child.signalCode===null)child.kill("SIGKILL");
+    await closed;
+  }
+}
+
+async function checkPeerBarriers(registry,independent){
+  const {coreTransaction:transaction,configTransaction,geoTransaction}=registry;
+  const repo=createExclusiveMaintenanceRepository({transaction,configTransaction,geoTransaction});
+  const gate=createRestoreGate();
+  let checks=0;
+  const guard=createExclusiveMaintenance({gate,repository:repo,checkPreconditions:async()=>{checks++;},
+    verifyRecovery:async()=>assert.fail("no recovery expected")});
+  const request={id:randomUUID(),actor:"ci",purpose:"ki-benchmark"};
+  const configWrite=client=>client.query("DELETE FROM public.user_sessions WHERE false");
+  const geoWrite=client=>client.query("UPDATE einfo_local.web_places SET name=name WHERE false");
+  // An uncommitted second-DB writer must undo the first reservations too.
+  for(const [tx,write] of [[independent.configTransaction,configWrite],[independent.geoTransaction,geoWrite]]){
+    await tx(async client=>{
+      await write(client);
+      await assert.rejects(guard.acquire(request),{code:"55P03"});
+      assert.equal(gate.active,false);
+      assert.equal(await repo.read(),null);
+      await repo.checkPeers(null);
+    });
+  }
+  checks=0;
+  const lease=await guard.acquire(request);
+  assert.equal(checks,2);
+  await lease.assertExclusive();
+  await assert.rejects(independent.configTransaction(configWrite),{code:"55P03"});
+  await assert.rejects(independent.geoTransaction(geoWrite),{code:"55P03"});
+  for(const tx of [independent.configTransaction,independent.geoTransaction]){
+    await assert.rejects(tx(client=>client.query("UPDATE einfo_meta.maintenance_gate SET lease_id=NULL")),{code:"42501"});
+    await tx(async client=>{
+      assert.equal((await client.query("SELECT einfo_meta.switch_maintenance_lease($1,false) AS released",[randomUUID()])).rows[0].released,false);
+    });
+  }
+  await lease.assertExclusive();
+  await lease.release();
+  await repo.checkPeers(null);
+  await independent.configTransaction(configWrite);
+  await independent.geoTransaction(geoWrite);
+  // Lose the Config connection after Geo was released. The Core DELETE
+  // must roll back. Restart recovery can finish only the exact generation.
+  let failConfig=false,verified=false;
+  const unreliable=createExclusiveMaintenanceRepository({transaction,geoTransaction,
+    configTransaction:fn=>{if(failConfig)throw Error("ci-config-offline");return configTransaction(fn);}});
+  const worker=createExclusiveMaintenance({gate:createRestoreGate(),repository:unreliable,
+    checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("old process")});
+  const old=await worker.acquire(request);
+  const marker=await repo.read();
+  failConfig=true;
+  await assert.rejects(old.release(),/ci-config-offline/);
+  assert.equal((await repo.read()).leaseId,marker.leaseId);
+  await assert.rejects(independent.configTransaction(configWrite),{code:"55P03"});
+  await assert.rejects(independent.coreTransaction(c=>c.query("UPDATE public.scenario_state SET active=false WHERE false")),{code:"55P03"});
+  const restarted=createExclusiveMaintenance({gate:createRestoreGate(),repository:repo,
+    checkPreconditions:async()=>{},verifyRecovery:async()=>{if(!verified)throw Error("unverified");}});
+  assert.equal(await restarted.restore(),true);
+  await assert.rejects(restarted.recover({actor:"ci"}),/unverified/);
+  assert.equal((await repo.read()).leaseId,marker.leaseId);
+  verified=true;
+  await restarted.recover({actor:"ci"});
+  assert.equal(await repo.read(),null);
+  await repo.checkPeers(null);
+  // Neither orphan can prove a Core generation. Only the test that
+  // created it knows the ID and may remove it after the refusal.
+  for(const tx of [independent.configTransaction,independent.geoTransaction]){
+    const id=randomUUID();
+    const change=enable=>tx(c=>c.query("SELECT einfo_meta.switch_maintenance_lease($1,$2) AS changed",[id,enable]));
+    assert.equal((await change(true)).rows[0].changed,true);
+    await assert.rejects(restarted.restore(),/stimmt nicht/);
+    await assert.rejects(restarted.recover({actor:"ci"}),/Keine Wiederherstellung/);
+    assert.equal((await change(false)).rows[0].changed,true);
+    assert.equal(await restarted.restore(),false);
+  }
+  return repo;
+}
 
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
   skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:300000
@@ -33,6 +298,239 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
   let env,child,logs="";
   try{
     env=await provisionDatabaseArchitecture({admin,connectOwner:connect,host:cfg.host,port:cfg.port});
+    // Optional SQL lifecycle on the disposable original Core/Config databases,
+    // before normal application startup. No optional tables are needed by Core.
+    const lifecycleCore=await connect("einfo_core"),lifecycleConfig=await connect("einfo_config");
+    try{
+      const deps={core:lifecycleCore,config:lifecycleConfig,verifyStopped:()=>verifyNoDatabaseSessions({core:lifecycleCore,config:lifecycleConfig})};
+      const otherConnection=await connect("einfo_core");
+      try{
+        assert.equal(await deps.verifyStopped(),false);
+        await assert.rejects(changeBenchmarkInstallation({...deps,action:"install"}),/nicht bestätigt/);
+      }finally{await otherConnection.end();}
+      assert.equal(await deps.verifyStopped(),true);
+      assert.deepEqual(await inspectBenchmarkInstallation(deps),{installed:false,partial:false});
+      for(let attempt=0;attempt<2;attempt++){
+        const installed=await changeBenchmarkInstallation({...deps,action:"install"});
+        assert.deepEqual(installed.current,{installed:true,partial:false});
+      }
+      // Real runtime credentials, not the privileged installation account.
+      const benchmarkRegistry=createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>readDatabaseBootstrap(env)});
+      try{
+        const repo=createBenchmarkRepository(benchmarkRegistry);
+        assert.equal(await repo.isInstalled(),true);
+        assert.equal((await repo.settings()).enabled,false);
+        const runId=randomUUID(),caseId=randomUUID();
+        await repo.insertCustomCase({id:caseId,definition:{version:"ci",task:"chat"}});
+        assert.equal((await repo.listCustomCases())[0].id,caseId);
+        await repo.setCustomCaseEnabled({id:caseId,expectedVersion:"ci",enabled:false});
+        assert.equal((await repo.loadCustomCase(caseId)).enabled,false);
+        await repo.create({id:runId,plan:[{index:0},{index:1}],catalogVersion:"ci",actor:"ci"});
+        const runGuardRepo=createExclusiveMaintenanceRepository({transaction:benchmarkRegistry.coreTransaction});
+        const runGuard=createExclusiveMaintenance({gate:createRestoreGate(),repository:runGuardRepo,
+          checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
+        const runRequest={id:runId,purpose:"ki-benchmark",actor:"ci"};
+        const oldRunLease=await runGuard.acquire(runRequest);
+        await assert.rejects(async()=>repo.start(runId),/Wartungsverriegelung/);
+        await repo.start(runId,oldRunLease);
+        await repo.checkpoint(runId,0,{caseId:"ci",evaluation:{qualityPassed:false}},oldRunLease);
+        await repo.finish(runId,"paused",oldRunLease);
+        assert.equal((await repo.listRuns())[0].id,runId);
+        assert.equal((await repo.runSummary(runId)).status,"paused");
+        assert.equal((await repo.results(runId))[0].result.caseId,"ci");
+        await oldRunLease.assertExclusive();
+        // Simulate an independently verified release after the old runner's
+        // point-in-time proof, then reacquire the same paused run below.
+        const oldRunMarker=await runGuardRepo.read();
+        await runGuardRepo.release(runId,oldRunMarker.leaseId);
+        const privileges=await benchmarkRegistry.withCoreDbClient(async client=>(await client.query(
+          "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_runs','DELETE') AS may_delete,has_table_privilege(current_user,'public.ki_benchmark_runs','TRUNCATE') AS may_truncate")).rows[0]);
+        assert.deepEqual(privileges,{actor:"einfo_core_runtime",may_delete:false,may_truncate:false});
+        const configPrivileges=await benchmarkRegistry.withConfigDbClient(async client=>(await client.query(
+          "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_settings','UPDATE') AS may_enable,has_table_privilege(current_user,'public.ki_benchmark_custom_cases','DELETE') AS may_delete")).rows[0]);
+        assert.deepEqual(configPrivileges,{actor:"einfo_config_runtime",may_enable:false,may_delete:false});
+        // Distinct verified runtime pools share the durable maintenance row.
+        // A resumed operation must not authorize its old generation to delete it.
+        const otherRegistry=createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>readDatabaseBootstrap(env)});
+        let coordinated;
+        try{
+          coordinated=await checkPeerBarriers(benchmarkRegistry,otherRegistry);
+          await checkProbeCrash(env,coordinated,otherRegistry);
+          const geoClient=prefix=>new pg.Client({...cfg,database:"einfo_geo",
+            user:env["EINFO_DB_"+prefix+"_USER"],password:env["EINFO_DB_"+prefix+"_PASSWORD"]});
+          const bot=geoClient("CHATBOT_GEO"),importer=geoClient("IMPORT");
+          const peerRequest={id:randomUUID(),actor:"ci",purpose:"ki-benchmark",leaseId:randomUUID()};
+          try{
+            await bot.connect();
+            await coordinated.acquire(peerRequest);
+            await assert.rejects(bot.query("SELECT einfo_local.confirm_web_place('CI','Test','','','','','Test',46.7,14.1,'','','','ci')"),{code:"55P03"});
+            // Direct imports cannot bypass shell/psql preflight via a fresh
+            // connection. An existing importer separately blocks admission.
+            const denied=geoClient("IMPORT");
+            try{await assert.rejects(denied.connect(),{code:"42501"});}
+            finally{await denied.end();}
+            await coordinated.release(peerRequest.id,peerRequest.leaseId);
+            await importer.connect();
+            assert.equal((await importer.query("SELECT einfo_meta.maintenance_idle() AS idle")).rows[0].idle,true);
+            await assert.rejects(coordinated.acquire({...peerRequest,leaseId:randomUUID()}),/Geo-Import/);
+            assert.equal(await coordinated.read(),null);
+            await coordinated.checkPeers(null);
+          }finally{await bot.end();await importer.end();}
+          await checkCoreWriteBarrier(benchmarkRegistry,otherRegistry,lifecycleCore);
+          const previous=createExclusiveMaintenanceRepository({transaction:benchmarkRegistry.coreTransaction});
+          const resumed=createExclusiveMaintenanceRepository({transaction:otherRegistry.coreTransaction});
+          const newRunGuard=createExclusiveMaintenance({gate:createRestoreGate(),repository:resumed,
+            checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
+          const newRunLease=await newRunGuard.acquire(runRequest);
+          let lockedCommits=0;
+          const resumedRepo=createBenchmarkRepository({...otherRegistry,coreTransaction:fn=>otherRegistry.coreTransaction(async client=>{
+            const result=await fn(client);
+            // After the mutation, before COMMIT, an independent database
+            // session must still be unable to release the durable marker.
+            await lifecycleCore.query("SET lock_timeout='150ms'");
+            try{
+              await assert.rejects(lifecycleCore.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[runId]),{code:"55P03"});
+              lockedCommits++;
+            }finally{await lifecycleCore.query("RESET lock_timeout");}
+            return result;
+          })});
+          await resumedRepo.start(runId,newRunLease);
+          // The old worker had the correct resumable ID and index; only the
+          // generation fence now prevents it from mutating the new run.
+          await assert.rejects(repo.checkpoint(runId,1,{caseId:"stale"},oldRunLease),/Betriebsverriegelung verloren/);
+          await assert.rejects(repo.finish(runId,"failed",oldRunLease),/Betriebsverriegelung verloren/);
+          await assert.rejects(repo.markRecovery(runId,"stale worker",oldRunLease),/Betriebsverriegelung verloren/);
+          assert.equal(runGuard.status().recoveryRequired,true);
+          assert.equal((await repo.runSummary(runId)).status,"running");
+          assert.equal((await repo.runSummary(runId)).nextIndex,1);
+          await resumedRepo.checkpoint(runId,1,{caseId:"resumed"},newRunLease);
+          await resumedRepo.finish(runId,"completed",newRunLease);
+          assert.equal(lockedCommits,3);
+          assert.equal((await repo.runSummary(runId)).status,"completed");
+          assert.deepEqual((await repo.results(runId)).map(row=>row.result.caseId),["ci","resumed"]);
+          await newRunLease.release();
+          const request={id:randomUUID(),purpose:"ki-benchmark",actor:"ci"};
+          const oldId=randomUUID(),newId=randomUUID();
+          assert.equal((await previous.acquire({...request,leaseId:oldId})).leaseId,oldId);
+          await assert.rejects(resumed.acquire({...request,leaseId:newId}),{status:409});
+          await previous.release(request.id,oldId);
+          assert.equal((await resumed.acquire({...request,leaseId:newId})).leaseId,newId);
+          await assert.rejects(previous.release(request.id,oldId),{status:409});
+          assert.equal((await previous.read()).leaseId,newId);
+          assert.equal((await resumed.read()).id,request.id);
+          await resumed.release(request.id,newId);
+          assert.equal(await previous.read(),null);
+        }finally{await otherRegistry.pauseAndDrain();}
+        // Full queued-plan/manager/real child-process/runner lifecycle against
+        // real runtime repositories. An isolated HTTP Ollama fixture is not a
+        // model-quality measurement; no operational records are written.
+        await lifecycleConfig.query("UPDATE public.ki_benchmark_settings SET enabled=true WHERE singleton");
+        const gate=createRestoreGate();
+        const modelName="ci-model:latest",modelDigest="a".repeat(64),version="ci-mock";
+        let loaded=false,generations=0,unloads=0,gatedGenerations=0;
+        const modelServer=createHttpServer(async(req,res)=>{
+          try{
+            const chunks=[];
+            for await(const chunk of req)chunks.push(chunk);
+            const body=chunks.length?JSON.parse(Buffer.concat(chunks).toString()):null;
+            const respond=data=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
+            switch(req.url){
+              case "/api/version":return respond({version});
+              case "/api/tags":return respond({models:[{name:modelName,digest:modelDigest}]});
+              case "/api/show":return respond({capabilities:["completion"]});
+              case "/api/ps":return respond({models:loaded?[{name:modelName,digest:modelDigest,size:100,size_vram:50}]:[]});
+              case "/api/chat":
+                if(!gate.active||body?.model!==modelName)throw Error("Ungesicherter Modellaufruf");
+                if(body.keep_alive===0){unloads++;loaded=false;return respond({done:true});}
+                const marker=await coordinated.read();
+                if(!marker?.leaseId)throw Error("Fehlender Core-Marker");
+                await coordinated.checkPeers(marker.leaseId);
+                generations++;gatedGenerations++;loaded=true;
+                return respond({message:{content:"Synthetische CI-Antwort"},done:true,eval_count:10,eval_duration:500000000});
+              default:res.statusCode=404;res.end();
+            }
+          }catch(error){res.statusCode=500;res.end(String(error.message));}
+        });
+        try{
+          await new Promise((resolve,reject)=>{modelServer.once("error",reject);modelServer.listen(0,"127.0.0.1",resolve);});
+          const localBaseUrl="http://127.0.0.1:"+modelServer.address().port;
+          const actor="ci-admin",authorize=async value=>value===actor;
+          const planner=createConfiguredRunPlanner({repository:repo,authorize,executionTasks:["chat"],
+            loadConfiguration:async()=>({tasks:{chat:{model:"ci-model",server:"local",timeout:10000}}}),localBaseUrl});
+          const maintenance=createExclusiveMaintenance({gate,repository:coordinated,
+            checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
+          const manager=createBenchmarkManager({repository:repo,maintenance,planner,authorize,
+            createAdapter:async()=>createBenchmarkProcessAdapter({
+              resolveServerUrl:async serverId=>{assert.equal(serverId,"local");return localBaseUrl;},
+              prepareCase:async({fixture,model,lease})=>{
+                await lease.assertExclusive();
+                assert.equal(gate.active,true);
+                return {messages:[{role:"user",content:fixture.prompt}],options:model.profile.options,
+                  profileId:model.profile.label,promptVersion:"ci-mock-prompt"};
+              }
+            })});
+          const planned=await manager.prepare({actor,request:{tasks:["chat"],mode:"quick"}});
+          assert.equal(planned.total,10);
+          assert.equal((await repo.runSummary(planned.runId)).status,"queued");
+          assert.equal(await runGuardRepo.read(),null);
+          assert.equal(generations,0);
+          await manager.start({actor,runId:planned.runId});
+          const settled=await manager.settle();
+          assert.equal(settled.phase,"completed",settled.error??"");
+          const result=await repo.runSummary(planned.runId);
+          assert.equal(result.status,"completed");assert.equal(result.nextIndex,10);
+          const stored=await repo.results(planned.runId);
+          assert.equal(stored.length,10);
+          assert.equal(new Set(stored.map(row=>row.result.caseId)).size,10);
+          assert.ok(stored.every(row=>row.result.ollamaVersion===version&&row.result.modelDigest===modelDigest&&row.result.promptVersion==="ci-mock-prompt"));
+          assert.deepEqual(stored.map(row=>row.result.warmModel),[false,...Array(9).fill(true)]);
+          const comparisonRows=await repo.comparisonRows(planned.runId);
+          assert.equal(comparisonRows.length,10);
+          assert.ok(comparisonRows.every(row=>!Object.hasOwn(row.result,"raw")&&!Object.hasOwn(row.result.evaluation,"factMatches")));
+          const [comparison]=compareRun(await repo.load(planned.runId),comparisonRows);
+          assert.equal(comparison.reference,true);
+          assert.equal(comparison.recorded,10);
+          assert.equal(comparison.mandatoryOpen,10);
+          assert.equal(comparison.reviewEligible,false);
+          assert.equal(comparison.comparable,true);
+          assert.ok(comparison.resource.hostRamBytes>=0&&comparison.resource.hostRamBytes!==null);
+          assert.equal(generations,10);assert.equal(gatedGenerations,10);
+          assert.equal(unloads,1);assert.equal(loaded,false);
+          assert.equal(await runGuardRepo.read(),null);assert.equal(gate.active,false);
+        }finally{
+          modelServer.closeAllConnections();
+          if(modelServer.listening)await new Promise(resolve=>modelServer.close(resolve));
+          await lifecycleConfig.query("UPDATE public.ki_benchmark_settings SET enabled=false WHERE singleton");
+        }
+      }finally{await benchmarkRegistry.pauseAndDrain();}
+      // Pool.end() closes client sockets; PostgreSQL may still be removing
+      // their backend entries. Wait for the real offline guard, never bypass it.
+      const idleDeadline=Date.now()+5000;
+      while(!await deps.verifyStopped()&&Date.now()<idleDeadline)
+        await new Promise(resolve=>setTimeout(resolve,50));
+      assert.equal(await deps.verifyStopped(),true,"Runtime-Pools müssen vor der Wartungsprüfung vollständig beendet sein");
+      const lifecycleGeo=await connect("einfo_geo");
+      try{
+        const offline={core:lifecycleCore,config:lifecycleConfig,geo:lifecycleGeo,connect};
+        const deadline=Date.now()+5000;
+        while(!await verifyNoDatabaseSessions(offline)&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
+        await checkOfflineRecovery(offline);
+      }finally{await lifecycleGeo.end();}
+      const markerId=randomUUID();
+      await lifecycleCore.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
+      await assert.rejects(changeBenchmarkInstallation({...deps,action:"remove"}),/Wartung/);
+      await lifecycleCore.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]);
+      await lifecycleCore.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1,'completed','[]'::jsonb,'ci','ci')",[randomUUID()]);
+      for(let attempt=0;attempt<2;attempt++){
+        const removed=await changeBenchmarkInstallation({...deps,action:"remove"});
+        assert.deepEqual(removed.current,{installed:false,partial:false});
+      }
+      const leftovers=await Promise.all([lifecycleCore,lifecycleConfig].map(db=>db.query(
+        "SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND relname LIKE 'ki_benchmark_%'")));
+      assert.deepEqual(leftovers.map(result=>result.rows),[[],[]]);
+      assert.equal((await lifecycleCore.query("SELECT count(*)::int AS n FROM public.exclusive_maintenance")).rows[0].n,0);
+    }finally{await lifecycleCore.end();await lifecycleConfig.end();}
+
     // Keep external weather/river network latency out of the coordinated restore test.
     const weatherDb=await connect("einfo_config");
     try{await weatherDb.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('weather',1,'{\"enabled\":false}'::jsonb,'ci-fixture'),('pegel',1,'{\"enabled\":false}'::jsonb,'ci-fixture') ON CONFLICT(module) DO UPDATE SET settings=EXCLUDED.settings,revision=module_settings.revision+1");}
@@ -57,10 +555,30 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       const prefix="EINFO_DB_RESTORE_"+role.toUpperCase()+"_";
       return Object.entries({USER:cfg.user,PASSWORD:cfg.password,HOST:cfg.host,PORT:String(cfg.port),DATABASE:databaseName(role)}).map(([key,value])=>[prefix+key,value]);
     }));
-    child=spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:{
+    const serverEnv={
       ...process.env,...env,...restoreOperators,NODE_ENV:"production",CHATBOT_AUTOSTART:"0",DATA_DIR:data,PORT:String(port),BACKUP_AUTO:"off",
       EINFO_INTERNAL_SERVICE_TOKEN:"isolated-cutover-token",KANBAN_COOKIE_SECURE:"0",KANBAN_LOG_DIR:path.join(root,"test-logs")
-    },stdio:["ignore","pipe","pipe"]});
+    };
+    const startServer=()=>spawn(process.execPath,[path.join(server,"server.js")],{cwd:server,env:serverEnv,stdio:["ignore","pipe","pipe"]});
+    // A previous process may have crashed while holding exclusive maintenance.
+    // The disposable fixture must fail startup without changing that marker.
+    const markerId=randomUUID(),guardDb=await connect("einfo_core");
+    try{
+      await guardDb.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);
+      child=startServer();
+      let recoveryLogs="";
+      child.stdout.on("data",chunk=>{recoveryLogs=(recoveryLogs+chunk).slice(-30000);});
+      child.stderr.on("data",chunk=>{recoveryLogs=(recoveryLogs+chunk).slice(-30000);});
+      const deadline=setTimeout(()=>child.kill("SIGKILL"),15000);
+      let exitCode;
+      try{[exitCode]=await once(child,"close");}finally{clearTimeout(deadline);}
+      assert.equal(exitCode,1,recoveryLogs);
+      assert.match(recoveryLogs,/EINFO_MAINTENANCE_RECOVERY_REQUIRED|Exklusive Wartung: geprüfte Wiederherstellung erforderlich/);
+      assert.equal((await guardDb.query("SELECT operation_id::text AS id FROM public.exclusive_maintenance")).rows[0].id,markerId);
+      // Fixture-only cleanup; never a production recovery procedure.
+      await guardDb.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]);
+    }finally{await guardDb.end();}
+    child=startServer();
     child.stdout.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     child.stderr.on("data",chunk=>{logs=(logs+chunk).slice(-30000);});
     const base="http://127.0.0.1:"+port;
@@ -91,6 +609,60 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     const scope=JSON.parse(first.headers.get(scopeHeader));
     assert.match(scope.id,/^normal_/);assert.equal(scope.generation,null);
     assert.deepEqual(first.result.columns.neu.items,[]);
+    // Exercise production repositories and the actual durable lease in a
+    // disposable rollback-only Core transaction. A single-slot pool proves
+    // strict checks inside it cannot require a second Core connection.
+    const probeRegistry=createDatabaseRegistry({Pool:pg.Pool,roles:["core"],
+      loadTargets:()=>readDatabaseBootstrap({...env,EINFO_DB_CORE_POOL_MAX:"1"},["core"])});
+    const probeDb=await connect("einfo_core");
+    try{
+      const snapshot=async()=>({
+        incidents:(await probeDb.query("SELECT id,revision FROM public.incidents WHERE scenario_id=$1 ORDER BY id",[scope.id])).rows,
+        numbers:(await probeDb.query("SELECT next_gz,next_incident FROM public.scenario_sequences WHERE scenario_id=$1",[scope.id])).rows
+      });
+      const before=await snapshot();
+      const guardRepo=createExclusiveMaintenanceRepository({transaction:probeRegistry.coreTransaction});
+      const maintenance=createExclusiveMaintenance({gate:createRestoreGate(),repository:guardRepo,
+        checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
+      const markerId=randomUUID(),lease=await maintenance.acquire({id:markerId,purpose:"ki-benchmark",actor:"ci"});
+      const marker=await guardRepo.read();
+      const rights=await probeRegistry.withCoreDbClient(async client=>(await client.query(
+        "SELECT has_table_privilege(current_user,'public.exclusive_maintenance','UPDATE') AS may_update, has_function_privilege(current_user,'public.lock_exclusive_maintenance(uuid,uuid)','EXECUTE') AS may_lock")).rows[0]);
+      assert.deepEqual(rights,{may_update:false,may_lock:true});
+      // Exact generation is required even for the restricted lock function.
+      await probeRegistry.coreRollbackTransaction(async client=>{
+        assert.equal(await guardRepo.lockMarker(client,markerId,randomUUID()),false);
+        assert.equal(await guardRepo.lockMarker(client,randomUUID(),marker.leaseId),false);
+      });
+      let blockedDeletes=0;
+      const probe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>{
+        // A separate PostgreSQL session tries to delete the actual row while
+        // the application probe holds it. The bounded lock timeout is a
+        // deterministic contention regression, not a load test.
+        await probeDb.query("SET lock_timeout='150ms'");
+        try{
+          await assert.rejects(probeDb.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]),{code:"55P03"});
+          blockedDeletes++;
+        }finally{await probeDb.query("RESET lock_timeout");}
+        return [];
+      }});
+      const args={scope,context:{scope,stepId:"ci-probe",capturedAt:new Date().toISOString(),incidents:{},protocol:{}},
+        raw:JSON.stringify({operations:{board:{createIncidentSites:[{content:"Rollback Probe",status:"open",ort:"Test",typ:"T1"}],updateIncidentSites:[]},
+          protokoll:{create:[{information:"Nur CI",infoTyp:"Info",anvon:"POL",richtung:"ein",ergehtAn:["S3"]}]}}}),
+        phase:"operations"};
+      // A point-in-time assertion alone is no longer sufficient.
+      await assert.rejects(probe({...args,lease:{assertExclusive:async()=>{},requireRecovery:()=>{}}}),/Betriebsverriegelung|Wartungsverriegelung/);
+      const result=await probe({...args,lease});
+      assert.equal(blockedDeletes,1);
+      assert.equal(result.applicationVerified,true);assert.equal(result.rollbackVerified,true);
+      assert.equal(result.applied.board.appliedCount,1);assert.equal(result.applied.protokoll.appliedCount,1);
+      assert.deepEqual(await snapshot(),before);
+      assert.equal((await guardRepo.read()).leaseId,marker.leaseId);
+      await lease.release();
+      assert.equal(await guardRepo.read(),null);
+      assert.equal((await request("/api/protocol")).result.items.length,0);
+    }finally{await probeDb.end();await probeRegistry.pauseAndDrain();}
+
     await request("/api/cards",{method:"POST",body:{title:"Test"},expected:428});
     const created=(await request("/api/cards",{method:"POST",body:{title:"SQL-Einsatz",latitude:46.6,longitude:14.2},scope})).result.card;
     assert.equal(created.content,"SQL-Einsatz");
@@ -488,6 +1060,13 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           for(const sql of payloadValidationQueries(role))refs.push(...(await restored.query(sql)).rows);
           await verifyPayloadRows({dataDir:verified.filesRoot,role,rows:refs});
           if(role==="core"){
+            // Verify that an otherwise intact restored schema with a disabled
+            // operational barrier is rejected before the target swap.
+            await restored.query("BEGIN");
+            try{
+              await restored.query("ALTER TABLE public.scenario_state DISABLE TRIGGER guard_operational_write");
+              await assert.rejects(restored.query(restoredSchemaValidation({role,installationId:env.EINFO_DB_INSTALLATION_ID})),/Inkompatibler EINFO-Dump/);
+            }finally{await restored.query("ROLLBACK");}
             const restoredTile=(await restored.query("SELECT details FROM public.incidents WHERE id=$1",[restoreTile.id])).rows[0];
             assert.deepEqual(restoredTile?.details.mapLink,tileDetails.mapLink);
             assert.deepEqual(restoredTile?.details.responsible,tileDetails.responsible);

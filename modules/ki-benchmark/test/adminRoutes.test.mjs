@@ -1,0 +1,142 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {createBenchmarkAdminRoutes} from "../adminRoutes.mjs";
+
+function setup({unlocked=true,installed=true,repositoryOverrides={}}={}){
+  const handlers=new Map(),calls=[];
+  const router=Object.fromEntries(["get","post","put","patch"].map(method=>[method,(path,fn)=>handlers.set(method+":"+path,fn)]));
+  const repository={
+    isInstalled:async()=>installed,
+    settings:async()=>{calls.push("settings");return installed?{enabled:false}:null;},
+    listCustomCases:async()=>[],
+    insertCustomCase:async record=>calls.push(record),
+    replaceCustomCase:async record=>calls.push(record),
+    setCustomCaseEnabled:async record=>calls.push(record),
+    listRuns:async()=>[{id:"fixture",status:"paused"}],
+    runSummary:async()=>({status:"completed",nextIndex:1,catalog_version:"fixture"}),
+    results:async()=>[{result:{caseId:"test",raw:"SENSITIVE RAW",modelName:"=formula",evaluation:{qualityPassed:false}}}],
+    ...repositoryOverrides
+  };
+  createBenchmarkAdminRoutes({router,repository,hasAdmin:user=>user.role==="Admin",isUnlocked:()=>unlocked});
+  async function invoke(method,path,{user={id:17,role:"Admin"},body,params={}}={}){
+    const headers={},out={status:200,headers};
+    const res={set(k,v){headers[k]=v;return this;},status(n){out.status=n;return this;},json(v){out.data=v;return this;},type(v){out.type=v;return this;},send(v){out.data=v;return this;}};
+    await handlers.get(method+":"+path)({user,body,params},res,error=>{out.error=error;out.status=error.status;});
+    return out;
+  }
+  return {invoke,calls,handlers};
+}
+const fixture={task:"chat",prompt:"Test",criterion:"Antwort",expectedFacts:[]};
+const id="00000000-0000-4000-8000-000000000001";
+test("anonymous/non-admin requests cannot query or mutate benchmark data",async()=>{
+  const {invoke,calls}=setup();
+  assert.equal((await invoke("get","/",{user:null})).status,401);
+  assert.equal((await invoke("post","/cases",{user:{id:5,role:"S1"},body:fixture})).status,403);
+  assert.deepEqual(calls,[]);
+});
+test("master lock prevents writes; optional absence is reported without exposing secrets",async()=>{
+  const locked=setup({unlocked:false});
+  assert.equal((await locked.invoke("post","/cases",{body:fixture})).status,423);
+  assert.deepEqual(locked.calls,[]);
+  const missing=setup({installed:false});
+  assert.equal((await missing.invoke("get","/")).status,503);
+  const undefinedTable=setup({repositoryOverrides:{settings:async()=>{throw Object.assign(Error("sensitive"),{code:"42P01"});}}});
+  const out=await undefinedTable.invoke("get","/");
+  assert.equal(out.status,503);assert.doesNotMatch(out.error.message,/sensitive/);
+});
+test("catalog and status are available without enabling runtime execution",async()=>{
+  const {invoke,handlers}=setup();
+  const status=await invoke("get","/");
+  assert.equal(status.data.executionAvailable,false);assert.equal(status.data.enabled,false);
+  assert.equal(status.headers["Cache-Control"],"no-store");
+  const catalog=await invoke("get","/catalog");
+  assert.equal(catalog.data.standard.length,340);
+  assert.equal(catalog.data.coverage.find(item=>item.task==="scan").provided,0);
+  assert.equal(handlers.has("post:/runs/:id/start"),false);
+});
+test("custom case revision and author come from the server session",async()=>{
+  const {invoke,calls}=setup();
+  const created=await invoke("post","/cases",{body:{...fixture,createdBy:"spoof",actor:"spoof"}});
+  assert.equal(created.status,201);
+  assert.equal(calls[1].definition.createdBy,"17");
+  const edited=await invoke("put","/cases/:id",{params:{id},body:{expectedVersion:"old",definition:fixture}});
+  assert.equal(edited.status,201);
+  assert.equal(calls[3].id,id);
+  assert.equal(calls[3].definition.previousId,id);
+  const toggled=await invoke("patch","/cases/:id/enabled",{params:{id},body:{expectedVersion:"old",enabled:false}});
+  assert.equal(toggled.status,200);assert.equal(calls[5].enabled,false);
+});
+test("run exports omit raw output and neutralize spreadsheet formulas",async()=>{
+  const {invoke}=setup();
+  const json=await invoke("get","/runs/:id/export/:format",{params:{id,format:"json"}});
+  assert.equal(json.status,200);assert.doesNotMatch(json.data,/SENSITIVE RAW/);
+  assert.equal(JSON.parse(json.data).results[0].qualityPassed,false);
+  const csv=await invoke("get","/runs/:id/export/:format",{params:{id,format:"csv"}});
+  assert.match(csv.data,/'=formula/);assert.doesNotMatch(csv.data,/SENSITIVE RAW/);
+  assert.equal((await invoke("get","/runs/:id/export/:format",{params:{id,format:"html"}})).status,400);
+  const running=setup({repositoryOverrides:{runSummary:async()=>({status:"running",nextIndex:1})}});
+  assert.equal((await running.invoke("get","/runs/:id/export/:format",{params:{id,format:"csv"}})).status,409);
+});
+
+test("PDF export is admin-only, bounded, and unavailable while running",async()=>{
+  const {invoke}=setup({unlocked:false});
+  const params={id,format:"pdf"};
+  assert.equal((await invoke("get","/runs/:id/export/:format",{params,user:null})).status,401);
+  assert.equal((await invoke("get","/runs/:id/export/:format",{params,user:{id:5,role:"S1"}})).status,403);
+  const pdf=await invoke("get","/runs/:id/export/:format",{params});
+  assert.equal(pdf.status,200);assert.equal(pdf.type,"application/pdf");
+  assert.equal(pdf.headers["Cache-Control"],"no-store");
+  assert.match(pdf.headers["Content-Disposition"],/\.pdf$/);assert.equal(pdf.data.subarray(0,5).toString(),"%PDF-");
+  const running=setup({repositoryOverrides:{runSummary:async()=>({status:"running",nextIndex:1})}});
+  assert.equal((await running.invoke("get","/runs/:id/export/:format",{params})).status,409);
+  const oversize=setup({repositoryOverrides:{results:async()=>Array.from({length:251},(_,i)=>({result:{modelDigest:String(i)}}))}});
+  const rejected=await oversize.invoke("get","/runs/:id/export/:format",{params});
+  assert.equal(rejected.status,413);assert.equal(rejected.headers["Content-Disposition"],undefined);
+});
+
+function sampleComparison(){
+  const plan=[0,1].map(index=>({index,repetition:0,fixture:{id:"c",task:"chat",version:"v1",mandatory:true,prompt:"SECRET"},
+    model:{serverId:"local",name:"model"+index,digest:"hash"+index,baseline:index===0,ollamaVersion:"v2",profile:{id:"p",baselineId:"p",label:"baseline"}}}));
+  const rows=plan.map(({model,index})=>({case_index:index,result:{caseId:"c",task:"chat",modelDigest:model.digest,modelName:model.name,
+    profileId:"p",promptVersion:"prompt",catalogVersion:"v1",ollamaVersion:"v2",repetition:0,serverId:"local",durationMs:index?80:100,
+    raw:"SECRET",sequenceCheckpoint:{context:"SECRET"},evaluation:{completed:true,qualityPassed:true,factMatches:[{fact:"SECRET"}]}}}));
+  const run={plan,nextIndex:2,status:"completed"};
+  const request=setup({unlocked:false,repositoryOverrides:{load:async()=>run,comparisonRows:async()=>rows}});
+  return {run,rows,read:(options={})=>request.invoke("get","/runs/:id/comparison",{params:{id},...options})};
+}
+test("historical comparison is admin-only and exports aggregates without case text",async()=>{
+  const {read}=sampleComparison();
+  assert.equal((await read({user:null})).status,401);
+  assert.equal((await read({user:{id:"s1",role:"S1"}})).status,403);
+  assert.equal((await read({params:{id:"wrong"}})).status,400);
+  const out=await read();
+  assert.equal(out.status,200);assert.equal(out.headers["Cache-Control"],"no-store");
+  assert.doesNotMatch(JSON.stringify(out.data),/SECRET/);
+  const [basis,candidate]=out.data.groups;
+  assert.equal(basis.reference,true);assert.equal(candidate.reference,false);
+  assert.equal(candidate.deltaMs,-20);assert.equal(candidate.reviewEligible,true);
+  assert.equal(candidate.automaticAdoption,false);assert.equal(candidate.quality.valid,1);
+});
+test("no release for missing review, incomplete plans, mandatory failure or inconsistent prompt",async()=>{
+  const {read,rows,run}=sampleComparison();
+  const candidate=async()=>(await read()).data.groups[1];
+  rows[1].result.evaluation.qualityPassed=null;
+  assert.equal((await candidate()).mandatoryOpen,1);assert.equal((await candidate()).reviewEligible,false);
+  rows[1].result.evaluation.qualityPassed=false;
+  assert.equal((await candidate()).mandatoryFailed,1);assert.equal((await candidate()).failures,1);
+  rows[1].result.evaluation.qualityPassed=true;
+  rows[1].result.promptVersion="different";
+  assert.equal((await candidate()).comparable,false);assert.equal((await candidate()).deltaMs,null);
+  rows[1].result.promptVersion="prompt";
+  run.status="running";assert.equal((await read()).status,409);
+  run.status="recovery";assert.equal((await read()).status,409);
+  run.status="paused";rows.pop();run.nextIndex=1;
+  assert.equal((await candidate()).mandatoryOpen,1);assert.equal((await candidate()).recorded,0);
+  assert.equal((await candidate()).reviewEligible,false);
+  run.status="completed";assert.equal((await read()).status,409);
+});
+test("wrong result identity and oversize histories cannot be compared",async()=>{
+  const {read,rows,run}=sampleComparison();
+  rows[1].result.modelDigest="wrong";assert.equal((await read()).status,409);
+  run.plan=Array(10001).fill({});assert.equal((await read()).status,413);
+});

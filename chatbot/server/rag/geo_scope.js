@@ -27,6 +27,15 @@ const LOCAL_PATTERNS = [
   /im umkreis/i,
 ];
 
+// This explicit geographic scope must not be interpreted by the router as
+// an operational restriction (e.g. a hospital being impaired).
+const UNBOUNDED_SCOPE_RE = /\bohne\s+(?:eine\s+)?(?:(?:geografische|räumliche)\s+)?einschr(?:ä|ae)nkung(?:en)?\s+auf\s+(?:(?:den|das)\s+)?einsatz(?:bereich|gebiet|raum)\b/i;
+
+export function stripUnboundedGeoScope(question) {
+  return question.replace(new RegExp(UNBOUNDED_SCOPE_RE.source, "gi"), (match, offset, input) =>
+    /(?:^|\s)(?:nicht|keinesfalls)\s*$/i.test(input.slice(0,offset)) ? match : " ");
+}
+
 const GLOBAL_PATTERNS = [
   /österreichweit/i,
   /oesterreichweit/i,
@@ -54,12 +63,15 @@ export function detectExplicitScope(question) {
   }
 
   const lower = question.toLowerCase();
+  const scopeText=stripUnboundedGeoScope(lower);
 
   for (const pattern of LOCAL_PATTERNS) {
-    if (pattern.test(lower)) {
+    if (pattern.test(scopeText)) {
       return { mode: "LOCAL", reason: `local_keyword: ${pattern.source}` };
     }
   }
+
+  if(scopeText!==lower) return { mode: "GLOBAL", reason: "explicit_unbounded_scope" };
 
   for (const pattern of GLOBAL_PATTERNS) {
     if (pattern.test(lower)) {

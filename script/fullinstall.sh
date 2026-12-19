@@ -60,6 +60,7 @@ LAN_CIDRS=""          # ohne Domain: Netze, die Port APP_PORT erreichen dürfen 
 NODE_MAJOR="22"                 # Node 20 ist seit 04/2026 End-of-Life
 NODE_MIN_MINOR="13"             # pdfjs-dist (PDF im Meldezettel-Scan) verlangt Node >= 22.13
 APP_PORT="4040"
+BENCHMARK_ACTION=""             # leer = unverändert, install/remove = optionaler Katalog
 WITH_AI=""                      # "1" | "0" | "" (fragen)
 WITH_GEO=""                     # "1" | "0" | "" (= wie WITH_AI)
 WITH_HYDRO="1"
@@ -101,6 +102,9 @@ usage() {
   cat <<EOF
 Optionen:
   --mit-ki | --ohne-ki     KI-Komponenten installieren oder nicht
+  --mit-benchmark          Optionalen Benchmark-Katalog vor Dienststart installieren (nur Prüfstand)
+  --ohne-benchmark         Modul-Tabellen/Dropin vor Dienststart vollständig entfernen
+                           Ohne Option bleibt der Modulstatus unverändert; keine Benchmark-Ausführung.
   --mit-geo | --ohne-geo   PostGIS + OSM-Adressen/POI (Standard: wie KI-Auswahl)
   --install-dir PFAD       Installationsverzeichnis (neu: /home/bfkdo/ESAS; Nachrüstung: vorhandener Checkout)
   --bundesland AT-1..AT-9  OSM-/Hydro-Region (Standard: AT-2 Kärnten)
@@ -140,6 +144,10 @@ EOF
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --mit-benchmark|--ohne-benchmark)
+      [[ -z "$BENCHMARK_ACTION" ]] || die "Nur eine Benchmark-Installationsoption zulässig."
+      if [[ "$1" == --mit-benchmark ]]; then BENCHMARK_ACTION=install; else BENCHMARK_ACTION=remove; fi
+      shift ;;
     --mit-ki)      WITH_AI=1; shift ;;
     --ohne-ki)     WITH_AI=0; shift ;;
     --mit-geo)     WITH_GEO=1; shift ;;
@@ -180,7 +188,24 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+if [[ -n "$BENCHMARK_ACTION" ]] && { $ONLY_HYDRO || $ONLY_MODELS || $ONLY_WHISPER || $ONLY_RESTORE_OPERATOR || [[ -n "$RECOVERY_PACKAGE" || -n "$RECOVERY_BOOTSTRAP" || -n "$RECOVERY_SHA256" ]]; }; then
+  die "Benchmark-Lifecycle nicht mit Nachrüst-/Recovery-Modus kombinieren; separat offline ausführen."
+fi
 [[ $EUID -eq 0 ]] || die "Bitte als root ausführen: sudo bash $0 ..."
+if [[ -n "$BENCHMARK_ACTION" ]]; then
+  # Reject a live or transitional installation before fullsetup can change
+  # anything. The privileged optional installer checks again under its locks.
+  for unit in kanban-server.service kanban-wms.service chatbot.service; do
+    load="$(systemctl show -p LoadState --value "$unit" 2>/dev/null)" || [[ "$load" == not-found ]] ||
+      die "Dienststatus für Benchmark-Lifecycle nicht bestätigt."
+    [[ "$load" == not-found ]] && continue
+    [[ "$load" == loaded || "$load" == masked ]] || die "Dienststatus für Benchmark-Lifecycle nicht bestätigt."
+    state="$(systemctl show -p ActiveState --value "$unit")" || die "Dienststatus nicht bestätigt."
+    pid="$(systemctl show -p MainPID --value "$unit")" || die "Dienststatus nicht bestätigt."
+    [[ ( "$state" == inactive || "$state" == failed ) && "$pid" == 0 ]] ||
+      die "Benchmark-Lifecycle erfordert zuvor gestoppte ESAS-Dienste."
+  done
+fi
 [[ "$REPO_URL" != *://*@* ]] || die "Repository-URL ohne Zugangsdaten verwenden; Token per --token-file übergeben."
 # Fullsetup always uses ESAS. Existing-installation operations must not guess
 # between two checkouts or require a directory rename.
@@ -225,6 +250,9 @@ resolve_install_dir() {
   fi
 }
 resolve_install_dir
+if [[ -n "$BENCHMARK_ACTION" && -e /etc/einfo/database/bootstrap.json ]]; then
+  bash "$APP_DIR/script/checkDeployStab.sh" || die "Stabsstatus für Benchmark-Lifecycle aktiv oder unbekannt."
+fi
 
 recovery_phase() {
   local phase="$1" temp
@@ -948,6 +976,10 @@ NoNewPrivileges=yes
 WantedBy=multi-user.target
 EOF
   systemctl daemon-reload
+  if [[ -n "$BENCHMARK_ACTION" ]]; then
+    bash "$APP_DIR/modules/ki-benchmark/install.sh" "$BENCHMARK_ACTION" ||
+      die "Optionaler Benchmark-Lifecycle fehlgeschlagen; ESAS-Dienste bleiben gestoppt."
+  fi
   if [[ -n "$RECOVERY_PACKAGE" ]]; then
     systemctl start kanban-server kanban-wms
   else

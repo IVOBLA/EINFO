@@ -1,7 +1,8 @@
 // Simulations use the same scoped operational domain as human operators.
 // The LLM result is an untrusted proposal, not a write-capable snapshot.
 import {createHash} from "node:crypto";
-import {calculateRoles,isAllowedOperation,normalizeRole} from "../utils/simulationRolePolicy.mjs";
+import {validateSimulationResponse} from "../utils/simulationContract.mjs";
+import {calculateRoles,isAllowedOperation,normalizeRole,isStabsstelle,isExterneStelle,isMeldestelle} from "../utils/simulationRolePolicy.mjs";
 import {incidentInputFromRow} from "./operationalBoardCommands.mjs";
 import {protocolInputFromRow} from "./operationalProtocolCommands.mjs";
 import {projectOperationalProtocolRow} from "./operationalProtocolProjection.mjs";
@@ -32,34 +33,77 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
     const [board,taskBoards,protocol]=await Promise.all([read.board(),read.taskBoards({roleIds:[...roleState.active,...roleState.missing]}),read.protocolEntries()]);
     return {roles:roleState,board,taskBoards,protocol,scenario:projectScenarioSettings(state),scope:{id:state.scenario_id,generation:state.generation}};
   }
-  async function apply({scope,context,operations}){
+  async function applyInternal({scope,context,operations},strict=null){
     if(typeof getOnlineRoles!=="function")throw fail("Simulationsrollen nicht verfügbar",503);
     if(!context||context.scope?.id!==scope.id||context.scope?.generation!==scope.generation||typeof context.stepId!=="string"||!/^[-\w:.]{1,100}$/.test(context.stepId)||typeof context.capturedAt!=="string"||
       !Number.isFinite(Date.parse(context.capturedAt))||!context.incidents||!context.protocol)throw fail("Simulationskontext fehlt");
     const key=JSON.stringify([scope.id,scope.generation,context.stepId]);
-    const create=operations?.board?.createIncidentSites??[],update=operations?.board?.updateIncidentSites??[],messages=operations?.protokoll?.create??[];
+    let create=operations?.board?.createIncidentSites??[],update=operations?.board?.updateIncidentSites??[],messages=operations?.protokoll?.create??[];
     if([create,update,messages].some(v=>!Array.isArray(v)||v.length>500))throw fail("Simulationsoperationen ungültig");
     const roleState=calculateRoles(await getOnlineRoles()),active=roleState.active,allowedRoles=[...active,...roleState.missing];
     return domain.atomic({scope,board:true},async(tx,state)=>{
       const created=[],updated=[],published=[];
       const rows=await tx.incidents.list(),byId=new Map(rows.map(r=>[r.id,r]));
+      let entries;
+      if(strict){
+        await strict.lease.assertExclusive();
+        entries=(await tx.protocol.list()).map(row=>projectOperationalProtocolRow(row,state));
+        const validation=validateSimulationResponse(strict.raw,strict.phase,{
+          activeRoles:active,incidentIds:new Set(byId.keys()),protocolNumbers:new Set(entries.map(row=>row.nr))
+        });
+        if(!validation.valid)throw fail("Ungültige KI-Antwort: "+validation.error);
+        const verified=validation.parsed.operations;
+        create=verified.board?.createIncidentSites??[];
+        update=verified.board?.updateIncidentSites??[];
+        messages=verified.protokoll.create;
+        const seen=new Set(),supported=new Set(["content","status","ort","typ","description","latitude","longitude"]);
+        for(const [kind,items] of [["create",create],["update",update]]){
+          for(const op of items){
+            const fields=kind==="create"?op:op.changes;
+            if(Object.keys(fields).some(field=>!supported.has(field)))
+              throw fail("KI-Einsatzstellenfeld nicht sicher anwendbar");
+            if(Object.hasOwn(fields,"latitude")!==Object.hasOwn(fields,"longitude"))
+              throw fail("KI-Koordinatenpaar unvollständig");
+            if(Object.hasOwn(fields,"content")&&!text(fields.content))throw fail("KI-Einsatzstellentitel fehlt");
+            if(kind==="update"){
+              if(seen.has(op.incidentId)||context.incidents[op.incidentId]!==byId.get(op.incidentId)?.revision)
+                throw fail("KI-Einsatzstellenbezug veraltet oder doppelt",409);
+              seen.add(op.incidentId);
+            }
+          }
+        }
+        for(const op of messages){
+          if(!text(op.information)||!isAllowedOperation(op,active,{allowedRoles,allowExternal:true,operationType:"protokoll.create"}))
+            throw fail("KI-Meldung nicht sicher anwendbar");
+          if((op.ergehtAn??[]).some(value=>{const role=normalizeRole(value);return !isStabsstelle(role)&&!isExterneStelle(role)&&!isMeldestelle(role);}))
+            throw fail("KI-Meldung enthält unbekannte Empfängerrolle");
+          const target=responseTarget(entries,op);
+          if(target&&!target.rueckmeldung1&&context.protocol[target.id]!==target.revision)
+            throw fail("KI-Meldungsbezug veraltet",409);
+        }
+      }
       for(const [index,op] of create.entries()){
-        if(!isAllowedOperation(op,active,{allowedRoles,operationType:"board.create"}))continue;
+        if(!isAllowedOperation(op,active,{allowedRoles,operationType:"board.create"})){if(strict)throw fail("KI-Operation nicht zulässig",409);continue;}
         const id=uuid(key+":incident:"+index),at=new Date(context.capturedAt).toISOString();
         const result=await tx.incidents.create({id,actor,input:{title:text(op.content)||"Einsatzstelle (KI)",columnId:"neu",sortOrder:2147483647,
-          incidentType:text(op.description)||null,description:text(op.description),details:{ort:text(op.ort),timestamp:at,updated:at}}});
+          incidentType:strict?text(op.typ)||null:text(op.description)||null,description:text(op.description),details:{ort:text(op.ort),timestamp:at,updated:at},
+          ...(strict?{columnId:({open:"neu",active:"in-bearbeitung",closed:"erledigt"})[op.status],latitude:op.latitude??null,longitude:op.longitude??null}: {})}});
         if(!result.replayed)created.push(op);
       }
       for(const op of update){
-        if(!isAllowedOperation(op,active,{allowedRoles,operationType:"board.update"}))continue;
+        if(!isAllowedOperation(op,active,{allowedRoles,operationType:"board.update"})){if(strict)throw fail("KI-Operation nicht zulässig",409);continue;}
         const old=byId.get(op.incidentId);
-        if(!old||context.incidents[old.id]!==old.revision)continue;
+        if(!old||context.incidents[old.id]!==old.revision){if(strict)throw fail("KI-Einsatzstellenbezug veraltet",409);continue;}
         const row=await tx.incidents.get({id:old.id});
-        if(row.revision!==old.revision)continue;
+        if(row.revision!==old.revision){if(strict)throw fail("KI-Einsatzstellenbezug veraltet",409);continue;}
         const changes=op.changes??{},input=incidentInputFromRow(row);
         if(text(changes.content))input.title=text(changes.content);
         if(typeof changes.description==="string")input.description=changes.description;
         if(typeof changes.ort==="string")input.details={...input.details,ort:changes.ort};
+        if(strict){
+          if(Object.hasOwn(changes,"typ"))input.incidentType=text(changes.typ)||null;
+          if(Object.hasOwn(changes,"latitude")){input.latitude=changes.latitude;input.longitude=changes.longitude;}
+        }
         input.details={...input.details,updated:new Date(context.capturedAt).toISOString()};
         let revised=await tx.incidents.revise({id:row.id,actor,expectedRevision:row.revision,input});
         const target=changes.status;
@@ -67,28 +111,40 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
           await tx.incidents.move({id:row.id,actor,expectedRevision:revised.revision,fromColumnId:row.column_id,toColumnId:target,toIndex:2147483647});
         updated.push(op);
       }
-      const entries=(await tx.protocol.list()).map(row=>projectOperationalProtocolRow(row,state));
+      entries??=(await tx.protocol.list()).map(row=>projectOperationalProtocolRow(row,state));
       for(const [index,op] of messages.entries()){
-        if(!isAllowedOperation(op,active,{allowedRoles,allowExternal:true,operationType:"protokoll.create"})||!text(op.information))continue;
+        if(!isAllowedOperation(op,active,{allowedRoles,allowExternal:true,operationType:"protokoll.create"})||!text(op.information)){if(strict)throw fail("KI-Meldung nicht zulässig",409);continue;}
         const recipients=roles(op.ergehtAn);
         const requestKey="sim:"+createHash("sha256").update(key+":protocol:"+index).digest("hex");
-        const result=await tx.protocol.create({actor,requestKey,input:{eventAt:new Date(context.capturedAt).toISOString(),direction:"ein",channel:"CHATBOT",
+        const result=await tx.protocol.create({actor,requestKey,input:{eventAt:new Date(context.capturedAt).toISOString(),direction:strict?op.richtung:"ein",channel:"CHATBOT",
           messageType:text(op.infoTyp)||"Info",sender:sender(op),content:text(op.information),status:"open",
           recipients:recipients.map(r=>({id:r,label:r})),actions:Array.from({length:5},(_,i)=>({action:"",responsibility:i===0?recipients[0]??null:null,status:"open"})),
           details:{betreff:subjectFromInformation(op.information),ergehtAnText:recipients.join(", "),rueckmeldung1:"",meta:{createdByRole:"LTSTB"}}}});
         if(result.replayed)continue;
         published.push(op);
         const target=responseTarget(entries,op);
-        if(!target||target.rueckmeldung1||context.protocol[target.id]!==target.revision)continue;
+        if(!target||target.rueckmeldung1)continue;
+        if(context.protocol[target.id]!==target.revision){if(strict)throw fail("KI-Meldungsbezug veraltet",409);continue;}
         const row=await tx.protocol.getLocked({nr:target.nr});
-        if(row.revision!==target.revision)continue;
+        if(row.revision!==target.revision){if(strict)throw fail("KI-Meldungsbezug veraltet",409);continue;}
         const input=protocolInputFromRow(row);
         await tx.protocol.revise({id:row.id,actor,expectedRevision:row.revision,input:{...input,details:{...input.details,rueckmeldung1:"answered"}}});
         target.rueckmeldung1="answered";
       }
+      if(strict)await strict.lease.assertExclusive();
       return {board:{appliedCount:created.length+updated.length,appliedOps:{createIncidentSites:created,updateIncidentSites:updated}},
         aufgaben:{appliedCount:0,appliedOps:{create:[],update:[]}},protokoll:{appliedCount:published.length,appliedOps:{create:published}}};
     });
   }
-  return Object.freeze({read,apply});
+  // Internal-only benchmark path. Existing trigger/LLM merged production
+  // operations keep their current behavior until the raw-response boundary
+  // is wired separately. Strict use requires the exclusive Core lease.
+  const apply=args=>applyInternal(args);
+  async function applyValidated({scope,context,raw,phase,lease}){
+    if(!["start","operations"].includes(phase)||typeof raw!=="string"||raw.length>2*1024*1024||typeof lease?.assertExclusive!=="function")
+      throw fail("Strikte KI-Anwendung benötigt Phase, Rohantwort und exklusive Wartungsverriegelung");
+    await lease.assertExclusive();
+    return applyInternal({scope,context,operations:null},{raw,phase,lease});
+  }
+  return Object.freeze({read,apply,applyValidated});
 }

@@ -1,0 +1,122 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createOllamaAdapter} from '../ollama.mjs';
+import {candidateProfiles,profileFingerprint,resolvePlannedProfile} from '../profiles.mjs';
+test('Ollama measures returned counters and reports unsupported resources as null',async()=>{
+  let body;
+  const adapter=createOllamaAdapter({baseUrl:'http://localhost:11434',fetchImpl:async(_,opts)=>{
+    body=JSON.parse(opts.body);
+    return {ok:true,json:async()=>({message:{content:'{}'},done:true,eval_duration:2e9,eval_count:10,load_duration:1e9})};
+  }});
+  const result=await adapter.generate({model:'test',messages:[],format:{type:'object'},think:false});
+  assert.equal(result.tokensPerSecond,5);assert.equal(result.loadMs,1000);assert.equal(result.vram,null);assert.equal(body.think,false);
+  assert.deepEqual(body.format,{type:'object'});
+});
+test('parameter sweep varies only one dimension without changing baseline',()=>{
+  const base={temperature:.02,num_ctx:12288,top_p:.92};
+  const profiles=candidateProfiles('operations',base);
+  assert.equal(profiles[0].options.temperature,.02);
+  assert.ok(profiles.slice(1).every(p=>Object.keys(base).filter(k=>base[k]!==p.options[k]).length===1));
+  assert.deepEqual(base,{temperature:.02,num_ctx:12288,top_p:.92});
+});
+
+test('stable profile fingerprints include actual parameters, task and thinking',()=>{
+  const base={temperature:.02,num_ctx:12288,top_p:.92};
+  assert.equal(profileFingerprint('operations',base,false),profileFingerprint('operations',{top_p:.92,num_ctx:12288,temperature:.02},false));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('operations',{...base,temperature:.1},false));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('operations',base,true));
+  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('chat',base,false));
+});
+test('explicit hardware and sampling variants are one-factor and bounded',()=>{
+  const baseline={temperature:.02,num_ctx:12288,num_gpu:-1,num_predict:4000,top_p:.92,top_k:50,repeat_penalty:1.15};
+  const profiles=candidateProfiles('operations',baseline,{baselineThink:false,temperature:[],contexts:[],gpuLayers:[-1,10],maxTokens:[2000],topP:[.8],topK:[30],repeatPenalty:[1.1],thinking:[false,true]});
+  assert.equal(profiles.length,7);
+  for(const profile of profiles.slice(1)){
+    const changes=Object.keys(baseline).filter(k=>baseline[k]!==profile.options[k]).length+Number(profile.think!==false);
+    assert.equal(changes,1);
+  }
+  assert.equal(new Set(profiles.map(profile=>profile.id)).size,profiles.length);
+  assert.throws(()=>candidateProfiles('operations',baseline,{gpuLayers:[-2]}),/Ungültige/);
+  assert.throws(()=>candidateProfiles('operations',baseline,{topP:[2]}),/Ungültige/);
+});
+
+test("Ollama resident allocation is sampled from /api/ps and exact digest, never inferred",async()=>{
+  let models=[{name:"test",digest:"sha",size:5000,size_vram:3000,context_length:8192}];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,opts)=>{
+    assert.equal(url.pathname,"/api/ps");assert.equal(opts.method,"GET");
+    return {ok:true,json:async()=>({models})};
+  }});
+  assert.deepEqual(await adapter.modelResidency("test","sha"),{loaded:true,residentModelBytes:5000,residentVramBytes:3000,residentContextLength:8192});
+  await assert.rejects(adapter.modelResidency("test","changed"),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});
+  models=[];assert.deepEqual(await adapter.modelResidency("test","sha"),{loaded:false,residentModelBytes:null,residentVramBytes:null,residentContextLength:null});
+});
+
+test("exclusive model proof rejects other models, malformed status and incomplete unload",async()=>{
+  let models=[];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,opts)=>{
+    assert.equal(url.pathname,"/api/ps");assert.equal(opts.redirect,"error");
+    return {ok:true,json:async()=>({models})};
+  }});
+  assert.equal(await adapter.assertExclusiveModel("test","sha"),false);
+  models=[{model:"test",digest:"sha"}];assert.equal(await adapter.assertExclusiveModel("test","sha"),true);
+  await assert.rejects(adapter.assertExclusiveModel("test","sha",undefined,{unloaded:true}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  models.push({name:"foreign",digest:"f"});await assert.rejects(adapter.assertExclusiveModel("test","sha"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  models=[{name:"test"}];await assert.rejects(adapter.assertExclusiveModel("test","sha"),/Speicherstatus/);
+  models=[];assert.equal(await adapter.assertExclusiveModel("test","sha",undefined,{unloaded:true}),false);
+});
+
+test("planned profile verifies baseline and one-factor identity without changing fixed options",()=>{
+  const base={temperature:.02,num_ctx:12288,num_predict:4000,seed:77,stop:["end"],num_gpu:undefined};
+  const profiles=candidateProfiles("operations",base,{temperature:[.1],contexts:[],baselineThink:false,thinking:[true]});
+  const [baseline,variant,thinking]=JSON.parse(JSON.stringify(profiles));
+  assert.equal(resolvePlannedProfile("operations",base,variant).options.temperature,.1);
+  assert.equal(resolvePlannedProfile("operations",base,thinking).think,true);
+  assert.equal(resolvePlannedProfile("operations",base,baseline).options.seed,77);
+  assert.equal(base.temperature,.02);
+  assert.throws(()=>resolvePlannedProfile("operations",{...base,num_predict:2000},variant),/seit der Planung geändert/);
+  assert.throws(()=>resolvePlannedProfile("chat",base,variant),/Parameterprofil/);
+  const tampered={...variant,options:{...variant.options,seed:88}};
+  assert.throws(()=>resolvePlannedProfile("operations",base,tampered),/Parameterprofil/);
+  tampered.id=profileFingerprint("operations",tampered.options,tampered.think);
+  assert.throws(()=>resolvePlannedProfile("operations",base,tampered),/mehr als eine Dimension/);
+  const other={...baseline,options:{...baseline.options,seed:88}};
+  other.id=profileFingerprint("operations",other.options,other.think);
+  assert.throws(()=>resolvePlannedProfile("operations",base,other),/Unzulässige Änderung/);
+  const invalid={...baseline,options:{...baseline.options,num_ctx:-1}};
+  invalid.id=profileFingerprint("operations",invalid.options,invalid.think);
+  assert.throws(()=>resolvePlannedProfile("operations",base,invalid),/Unzulässige Änderung/);
+});
+
+test("Ollama model descriptions and inventory require actual advertised capabilities",async()=>{
+  const requests=[];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,options)=>{
+    requests.push([url.pathname,options.method,options.body,options.redirect]);
+    const response=url.pathname==="/api/show"?{capabilities:["completion","vision","thinking"],thinking:{values:[true,false]}}:
+      url.pathname==="/api/version"?{version:"test"}:{models:[{name:"model",digest:"sha"}]};
+    return {ok:true,json:async()=>response};
+  }});
+  assert.deepEqual(await adapter.describeModel("model"),{capabilities:["completion","vision","thinking"],thinkingValues:[true,false]});
+  assert.equal((await adapter.inventory()).version,"test");
+  assert.deepEqual(requests[0],["/api/show","POST",JSON.stringify({model:"model"}),"error"]);
+  assert.match(adapter.serverFingerprint,/^[a-f0-9]{64}$/);
+  const old=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async()=>({ok:true,json:async()=>({})})});
+  await assert.rejects(old.describeModel("model"),/Modellfähigkeiten nicht bestätigt/);
+  await assert.rejects(old.inventory(),/Modellinventar/);
+});
+
+test("local benchmark rejects Ollama Cloud endpoints, cloud tags and remote aliases",async()=>{
+  assert.throws(()=>createOllamaAdapter({baseUrl:"https://ollama.com"}),/Cloud/);
+  const calls=[];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,options)=>{
+    calls.push(url.pathname);
+    const data=url.pathname==="/api/version"?{version:"test"}:url.pathname==="/api/tags"?{models:[
+      {name:"local:latest",digest:"one"},{name:"model:cloud",digest:"two"},
+      {name:"alias",digest:"three",remote_host:"https://ollama.com"}
+    ]}:{capabilities:["completion"],remote_model:"external"};
+    return {ok:true,json:async()=>data};
+  }});
+  assert.deepEqual((await adapter.inventory()).models.map(model=>model.name),["local:latest"]);
+  await assert.rejects(adapter.describeModel("alias"),/Remote-Ollama/);
+  await assert.rejects(adapter.generate({model:"model:cloud",messages:[]}),/Remote-Ollama/);
+  assert.equal(calls.includes("/api/chat"),false);
+});
