@@ -10,7 +10,7 @@ export async function parseWithLlm(text,config) {
     const response = await callLLMForChat(
       llmConfig.system_prompt,
       String(text || ""),
-      { ...llmConfig.options }
+      { ...llmConfig.options, think: false }
     );
     const parsed = extractJsonObject(response);
     return normalizeNluResult(parsed);

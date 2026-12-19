@@ -184,7 +184,12 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
           // Scan/retrieval have independent options; no false chat profile.
           variants.push(model);
         }else{
-          const choices=profileChoices??{temperature:[],contexts:[]};
+          // Match applyThink in the production chatbot. A client cannot
+          // select a different setting and mark it as the reference.
+          const baselineThink=taskConfig.think===true&&details.capabilities.includes("thinking");
+          if(profileChoices?.baselineThink!==undefined&&profileChoices.baselineThink!==baselineThink)
+            throw bad("Thinking-Modus der produktiven Basis darf nicht überschrieben werden");
+          const choices={...(profileChoices??{temperature:[],contexts:[]}),baselineThink};
           for(const profile of candidateProfiles(task,effectiveOptions,choices)){
             try{assertBenchmarkModelCapabilities(task,details,profile.think);}
             catch(error){throw conflict(error.message+": "+installed.name);}

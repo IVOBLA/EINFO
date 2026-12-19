@@ -1,4 +1,5 @@
 // Local/configured Ollama adapter; never downloads models or changes task configuration.
+import {longWaitDispatcher} from "../../server/utils/longWaitDispatcher.mjs";
 import {performance} from "node:perf_hooks";
 import {createHash} from "node:crypto";
 export const isRemoteOllamaModel=(name,metadata={})=>Boolean(metadata?.remote_model||metadata?.remote_host||
@@ -7,8 +8,11 @@ export function assertBenchmarkModelCapabilities(task,details,think){
   const wanted=task==="rag"?["embedding"]:task==="scan"?["completion","vision"]:["completion"];
   if(!Array.isArray(details?.capabilities)||wanted.some(capability=>!details.capabilities.includes(capability)))
     throw Error("Modellfähigkeit für "+task+" nicht bestätigt");
-  if(think!==undefined&&(!details.capabilities.includes("thinking")||
-    !Array.isArray(details.thinkingValues)||!details.thinkingValues.includes(think)))
+  // Like ESAS, send false even to completion-only models. Some versions
+  // advertise thinking without a list of supported values.
+  if(think!==undefined&&(typeof think!=="boolean"||
+    (think===true&&!details.capabilities.includes("thinking"))||
+    (details.capabilities.includes("thinking")&&Array.isArray(details.thinkingValues)&&!details.thinkingValues.includes(think))))
     throw Error("Gewählter Thinking-Modus nicht bestätigt");
 }
 export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
@@ -20,7 +24,7 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
   async function request(path,body,signal,limit=timeoutMs){
     const timeout=AbortSignal.timeout(limit);
     const response=await fetchImpl(url(path),{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:undefined,
-      body:body?JSON.stringify(body):undefined,redirect:"error",signal:signal?AbortSignal.any([signal,timeout]):timeout});
+      body:body?JSON.stringify(body):undefined,redirect:"error",dispatcher:longWaitDispatcher(),signal:signal?AbortSignal.any([signal,timeout]):timeout});
     if(!response.ok)throw Error("Ollama HTTP "+response.status);
     return response.json();
   }
@@ -74,6 +78,8 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
       if(think!==undefined)body.think=think;
       const start=performance.now(),response=await request("/api/chat",body,signal,timeout);
       if(response.error||typeof response.message?.content!=="string")throw Error("Ungültige Ollama-Antwort");
+      if(response.message.thinking&&!response.message.content.trim())
+        throw Error("Modell hat im Denkmodus keine Antwort geliefert");
       const ms=n=>Number.isFinite(n)&&n>=0?n/1e6:null;
       const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
       const generationMs=ms(response.eval_duration),outputTokens=count(response.eval_count);

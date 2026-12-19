@@ -120,3 +120,24 @@ test("local benchmark rejects Ollama Cloud endpoints, cloud tags and remote alia
   await assert.rejects(adapter.generate({model:"model:cloud",messages:[]}),/Remote-Ollama/);
   assert.equal(calls.includes("/api/chat"),false);
 });
+
+test("production thinking toggles only the code fence and rejects forged stop sequences",()=>{
+  const options={temperature:.1,stop:["```","end"]};
+  for(const baselineThink of [false,true]){
+    const [base,other]=candidateProfiles("chat",options,{temperature:[],contexts:[],baselineThink,thinking:[!baselineThink]});
+    for(const profile of [base,other]){
+      const prepared=resolvePlannedProfile("chat",options,profile);
+      assert.deepEqual(prepared.options.stop,profile.think?["end"]:["```","end"]);
+    }
+    const altered=structuredClone(other);
+    altered.options.stop=[];
+    altered.id=profileFingerprint("chat",altered.options,altered.think);
+    assert.throws(()=>resolvePlannedProfile("chat",options,altered),/Dimension/);
+    assert.deepEqual(options.stop,["```","end"]);
+  }
+});
+test("thinking-only output is never a successful benchmark answer",async()=>{
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async()=>({
+    ok:true,json:async()=>({message:{content:" ",thinking:"internal"},done:true})})});
+  await assert.rejects(adapter.generate({model:"ci",messages:[],think:true}),/keine Antwort/);
+});

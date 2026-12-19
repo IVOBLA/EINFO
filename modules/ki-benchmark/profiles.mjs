@@ -1,4 +1,5 @@
 // Profiles are test candidates only; never write production task settings.
+import {optionsForThinking} from "../../server/utils/llmTaskConfig.mjs";
 import {createHash} from "node:crypto";
 function canonical(value){
   if(value===null||typeof value==="string"||typeof value==="boolean")return value;
@@ -27,9 +28,10 @@ export function candidateProfiles(task,baseline,choices={}){
   const base=structuredClone(baseline);
   const think=choices.baselineThink;
   if(think!==undefined&&typeof think!=="boolean")throw TypeError("Ungültiger Thinking-Modus");
-  const baselineId=profileFingerprint(task,base,think);
+  const baselineId=profileFingerprint(task,optionsForThinking(base,think),think);
   const variants=[],seen=new Set();
   const add=(label,options,mode)=>{
+    options=optionsForThinking(options,mode);
     const id=profileFingerprint(task,options,mode);
     if(seen.has(id))return;
     seen.add(id);
@@ -69,11 +71,14 @@ export function validatePlannedProfile(task,profile){
 }
 export function resolvePlannedProfile(task,baseline,profile){
   validatePlannedProfile(task,profile);
-  if(profileFingerprint(task,baseline,profile.baselineThink)!==profile.baselineId)
+  if(profileFingerprint(task,optionsForThinking(baseline,profile.baselineThink),profile.baselineThink)!==profile.baselineId)
     throw Error("Produktives Basisprofil wurde seit der Planung geändert");
   // Only an explicitly supported one-factor change is allowed. Seed, stop
   // sequences, batch size and any future production parameters stay fixed.
-  const source=canonical(baseline),target=canonical(profile.options);
+  // Removing the production stop word is a consequence of the mode.
+  // Compare against the exact options for the requested mode, so any
+  // additional stop word edits still fail the one-factor check.
+  const source=canonical(optionsForThinking(baseline,profile.think)),target=canonical(profile.options);
   const keys=new Set([...Object.keys(source),...Object.keys(target)]);
   const changed=[...keys].filter(k=>JSON.stringify(source[k])!==JSON.stringify(target[k]));
   const thinkChanged=profile.think!==profile.baselineThink;

@@ -412,6 +412,14 @@ praktischer Auswirkung.
 * *Neu:* Je KI-Aufgabe (Chat, Lageanalyse, Simulation, Zusammenfassung …) und für die Wissensbasis ist im
   Adminpanel wählbar, auf welchem Rechner die KI läuft. So kann z. B. die Lageanalyse auf einen zweiten KI-Rechner
   ausweichen, damit der Chat im Einsatz die Grafikkarte des Stabsservers für sich hat.
+* *Neu:* **Denkmodus** je KI-Aufgabe im Adminpanel: Ein dafür geeignetes Modell überlegt vor der Antwort. Das dauert
+  länger und ist standardmäßig aus.
+* *Behoben:* Die Wissensbasis lässt sich wieder vollständig neu aufbauen. Danach findet der Chatbot auch später
+  hinzugefügte Unterlagen, z. B. das SKKM-Skriptum 2025, den SKKM-Leitfaden für das Risikomanagement, das ÖBFV-Heft 122
+  sowie das Kärntner Katastrophenhilfe- und Feuerwehrgesetz. Passt der Suchindex nicht zum eingestellten Modell, weist
+  das Adminpanel darauf hin.
+* *Behoben:* Braucht die KI für einen Simulationsschritt länger als fünf Minuten, bricht er nicht mehr vorzeitig ab. Es
+  gilt das im Adminpanel eingestellte Timeout.
 
 * *Neu:* Bei expliziter Freigabe im Adminpanel kann der KI-Chat Änderungen am Einsatz- und Aufgabenboard vorbereiten. Sie werden erst nach Prüfung der Vorschau und ausdrücklicher Bestätigung durchgeführt.
 
@@ -490,4 +498,5 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 ## Optionaler KI-Modellbenchmark – noch nicht freigegeben
 
 * Ein bedingt sichtbarer Administrationsbereich für den KI-Modellbenchmark stellt Standardfälle, eigene Testfälle und deren Revisionen, die Freigabe manuell geprüfter Scan-Referenzen sowie vorhandene Ergebnisexporte bereit. Produktive Modellparameter werden nicht automatisch übernommen. Ergebnisexporte enthalten vorhandene Laufzeit-, Token-, OCR- und Retrieval-Messwerte sowie Nachweise zur Simulationsanwendung und Rückrollung; nicht gemessene Werte bleiben unbekannt. Zusätzlich gibt es einen lesbaren PDF-Ergebnisbericht mit Stichprobenumfängen, Zeit- und Token-Quantilen und Qualitätskennzeichen je Vergleichsgruppe. Er enthält keine Modell-Rohantworten und stellt keine Modellfreigabe dar. Bei lokalen Messungen zeigen die Exporte auch die höchste beobachtete CPU- und GPU-Auslastung sowie die belegten RAM- und VRAM-Werte des gesamten Rechners. Die Anzahl der Stichproben hilft bei der Einordnung. Für entfernte Server bleiben diese Angaben leer. Mit „Ergebnisse vergleichen“ sehen Administratoren für jede Aufgabenart die Formatquoten, offenen und gescheiterten Pflichtprüfungen, Laufzeiten und Systemwerte der getesteten Modelle. „Versionen“ zeigt die genauen Modell-, Profil- und Testrevisionen.
+* Die Admin-Hilfe beschreibt den geprüften Wiederanlauf nach einem Prozessabbruch. Die Referenzmessung berücksichtigt den gespeicherten Denkmodus der jeweiligen Aufgabe.
 * Die Ausführung von Modellbenchmarks und die fachliche Gesamtabnahme sind noch offen. Das Zusatzmodul ist keine Voraussetzung für ESAS.

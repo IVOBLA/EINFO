@@ -7,6 +7,7 @@
 // Immer nur ein Zettel gleichzeitig, damit das Vision-Modell nicht mit sich selbst um die GPU konkurriert.
 import { createHash } from "node:crypto";
 import { JobQueue } from "../../utils/jobQueue.js";
+import { longWaitDispatcher } from "../../utils/longWaitDispatcher.mjs";
 import { decodeImage, encodePng, inkMask, paperLevel, resizeGray } from "./imageOps.mjs";
 
 const MAX_TEXT = 2000;
@@ -242,7 +243,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     }
   }
 
-  async function transcribeField({ baseUrl, task, key, png, noThinking, strategy, deadline }) {
+  async function transcribeField({ baseUrl, task, key, png, think, strategy, deadline }) {
     const controller = new AbortController();
     const remaining = deadline - Date.now();
     if (remaining <= 0) throw new Error("Zeitüberschreitung des Vision-Modells");
@@ -252,13 +253,14 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     const timer = setTimeout(() => controller.abort(), remaining);
     try {
       const res = await fetchFn(`${baseUrl}/api/chat`, {
-        method: "POST", signal: controller.signal,
+        method: "POST", signal: controller.signal, dispatcher: longWaitDispatcher(),
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           model: task.model, stream: false,
           // Denkende Modelle (z. B. qwen3-vl) überlegen sonst vor jeder Antwort ausführlich – beim bloßen Ablesen
           // eines Feldes unnötig, kostet Minuten und verbraucht die Max-Tokens, bevor überhaupt Text kommt.
-          ...(noThinking ? { think: false } : {}),
+          // Deshalb aus, solange der Denkmodus der Aufgabe „Scan“ nicht im Adminpanel eingeschaltet ist.
+          ...(think === undefined ? {} : { think }),
           options: {
             temperature: task.temperature ?? 0, num_ctx: task.numCtx, num_predict: task.maxTokens,
             top_p: task.topP, top_k: task.topK, repeat_penalty: task.repeatPenalty,
@@ -272,6 +274,9 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data?.error || `Ollama HTTP ${res.status}`);
+      if (think && data?.message?.thinking && !String(data.message.content || "").trim()) {
+        throw new Error("Denkmodus ohne Antwort – Max Tokens der Aufgabe „Scan“ erhöhen oder Denkmodus ausschalten");
+      }
       const text = cleanTranscription(key, data?.message?.content);
       tokens = data?.eval_count;
       outcome = data?.done_reason === "length" ? "truncated"
@@ -340,7 +345,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     const context = `Ollama ${task.server || "local"} (${baseUrl}), Modell ${task.model}`;
     const startedAt = Date.now();
     logger.info?.("[scan-ki]", "Start", context, "Felder:", keys.length);
-    let noThinking = false;
+    let think; // nur denkfähige Modelle bekommen die Angabe
     if (keys.length) {
       try {
         const res = await fetchFn(`${baseUrl}/api/tags`, { signal: AbortSignal.timeout(10000) });
@@ -360,7 +365,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
         if (Array.isArray(details.capabilities) && !details.capabilities.includes("vision")) {
           throw new Error("Modell unterstützt keine Bilder (Vision). Bitte ein Vision-Modell für Scan auswählen.");
         }
-        noThinking = Array.isArray(details.capabilities) && details.capabilities.includes("thinking");
+        if (Array.isArray(details.capabilities) && details.capabilities.includes("thinking")) think = task.think === true;
       } catch (err) {
         const error = `${context}: ${err?.message || String(err)}`;
         logger.warn?.("[scan-ki]", "Vorprüfung fehlgeschlagen", error);
@@ -374,7 +379,7 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
       // vor jedem Feld: zwischenzeitlich (z. B. von der Lageanalyse) nachgeladene Modelle wieder entladen
       await freeVram(baseUrl, task.model);
       try {
-        const text = await recognizeField({ baseUrl, task, key, png: await readCrop(key), noThinking });
+        const text = await recognizeField({ baseUrl, task, key, png: await readCrop(key), think });
         suggestions[key] = { text };
       } catch (err) {
         failed++; lastError = `${context}: ${err?.message || String(err)}`;

@@ -1682,7 +1682,25 @@ ohne Zugangsdaten, Query oder Anker; höchstens 20 Server. `embeddingServer` und
 
 **Response:** `{ "ok": true, "servers": [...], "embedding": { "server": "local" }, "taskServers": { "chat": "local", ... } }`
 
-`GET /api/admin/llm-tasks` liefert zusätzlich `servers`, `embedding.server` und je Aufgabe `server`.
+`GET /api/admin/llm-tasks` liefert zusätzlich `servers`, `embedding.server` und je Aufgabe `server` und `think`.
+
+#### POST `/api/llm/task-config` (Admin)
+Ändert Modell und Einstellungen einer KI-Aufgabe (Config-Modul `llmTasks`). Nur angegebene Felder werden geändert;
+unbekannte Felder oder ungültige Werte → 400.
+
+**Request:**
+```json
+{
+  "taskType": "situation-question",
+  "updates": { "model": "gemma4:26b", "maxTokens": 4096, "think": true }
+}
+```
+Felder: `model`, `server`, `temperature`, `maxTokens`, `timeout` (ms), `numGpu` (`null` = Ollama entscheidet), `numCtx`,
+`topP`, `topK`, `repeatPenalty`, `think`, `geo`, `rag`. `think` (Boolean, Standard `false`) ist der Denkmodus: Der Chatbot
+schickt ihn bei jeder Anfrage ausdrücklich an Ollama; `true` nur, wenn das Modell laut Ollama (`/api/show`) die Fähigkeit
+`thinking` hat.
+
+**Response:** `{ "ok": true, "taskConfig": { ... } }`
 
 #### GET `/api/llm/models`
 Listet verfügbare LLM-Modelle auf. Optional `?server=<id>`: Modelle eines im Adminpanel gespeicherten Ollama-Servers
@@ -2515,7 +2533,8 @@ LLM_BASE_URL=http://127.0.0.1:11434
 
 # Modell-Namen
 LLM_CHAT_MODEL=llama3.1:8b
-LLM_EMBED_MODEL=mxbai-embed-large
+LLM_EMBED_MODEL=mxbai-embed-large   # der Installer trägt bge-m3 ein; nach einer Änderung Index neu aufbauen
+LLM_EMBED_NUM_GPU=                  # 0 = Embeddings auf der CPU, leer = Ollama entscheidet
 LLM_MODEL_FAST=llama3.1:8b
 LLM_MODEL_BALANCED=einfo-balanced
 
@@ -2654,7 +2673,13 @@ Speicherort: `/home/user/EINFO/chatbot/knowledge/`
 
 - **rollen_*.json**: Rollenspezifisches Wissen (S1-S6, LtStb, Einsatzleiter)
 - **rag_*_hazards.json**: Gefahrenspezifische RAG-Daten (Hochwasser, Sturm, Muren, Schnee, Unfälle)
-- **knowledge_index/**: Vorberechnete Embeddings
+- **knowledge_index/**: Ausgelieferter Index (gebaut mit `mxbai-embed-large`)
+- **data/knowledge_index/**: Am Gerät aufgebauter Index; hat Vorrang und bleibt bei Updates erhalten. `meta.json` nennt
+  in `embedModel` das verwendete Modell. Passt es nicht zu `LLM_EMBED_MODEL`, sucht der Chatbot nur über Stichworte, bis
+  der Index neu aufgebaut ist
+
+`GET /api/user/admin/knowledge/files` (Admin) liefert neben `files` auch
+`index: { builtWith, embedModel, fits }` (`null` ohne lesbaren Index).
 
 ---
 

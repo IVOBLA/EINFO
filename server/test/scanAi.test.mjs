@@ -9,6 +9,7 @@ import { createScanService } from "../services/scan/scanService.mjs";
 import { createScanInbox, cropName } from "../services/scan/scanInbox.mjs";
 import { normalizeScanConfig } from "../utils/scanConfig.mjs";
 import { applyLlmServers, normalizeTaskConfig, selectTaskConfig } from "../utils/llmTaskConfig.mjs";
+import { longWaitDispatcher } from "../utils/longWaitDispatcher.mjs";
 
 test("Antworten des Modells werden bereinigt und Datum/Uhrzeit vereinheitlicht", () => {
   assert.equal(cleanTranscription("datum", "8.12.26"), "08.12.2026");
@@ -196,6 +197,26 @@ test("Denkendes Vision-Modell: think=false; große Ausschnitte werden für die K
   assert.equal(bodies[0].think, false);
   const sent = decodeImage(Buffer.from(bodies[0].messages[1].images[0], "base64"));
   assert.ok(Math.max(sent.w, sent.h) <= AI_MAX_IMAGE_PX);
+});
+test("Denkmodus der Aufgabe „Scan“: nur bei denkfähigem Modell, aufgebrauchte Max Tokens werden gemeldet", async () => {
+  let capabilities = ["vision", "thinking"], message = { content: "S2" };
+  const bodies = [], dispatchers = [];
+  const fetchFn = async (url, opts) => {
+    if (url.endsWith("/api/tags")) return { ok: true, json: async () => ({ models: [{ name: "vision:test" }] }) };
+    if (url.endsWith("/api/show")) return { ok: true, json: async () => ({ capabilities }) };
+    if (url.endsWith("/api/chat")) { bodies.push(JSON.parse(opts.body)); dispatchers.push(opts.dispatcher); }
+    return { ok: true, json: async () => ({ message }) };
+  };
+  const ai = createScanAi({ loadTaskConfig: async () => ({ model: "vision:test", timeout: 5000, think: true }), localBaseUrl: "http://ki:11434", fetchFn });
+  const read = () => ai.transcribe({ keys: ["anvon"], readCrop: async () => Buffer.from("BILD") });
+  assert.equal((await read()).suggestions.anvon.text, "S2");
+  assert.equal(bodies.at(-1).think, true);
+  assert.equal(dispatchers.at(-1), longWaitDispatcher(), "Timeout der Aufgabe gilt auch über 300 s");
+  capabilities = ["vision"];
+  await read();
+  assert.equal("think" in bodies.at(-1), false, "Modell ohne Denkmodus");
+  capabilities = ["vision", "thinking"]; message = { content: "", thinking: "Ich sehe …" };
+  assert.match((await read()).error, /Denkmodus ohne Antwort.*Max Tokens/);
 });
 test("Grafikspeicher: andere Modelle vor jedem Feld entladen, Scan-Modell nach dem letzten Zettel", async () => {
   const unloaded = [], order = [];

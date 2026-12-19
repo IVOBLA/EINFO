@@ -9,6 +9,7 @@ import { fileURLToPath } from "url";
 import { chatbotDatabaseEnvironment } from "./db/workerEnvironment.mjs";
 import { chatbotIngestEnvironment } from "./utils/chatbotIngestEnvironment.mjs";
 import { createConfigModuleStore } from "./services/configModuleStore.mjs";
+import { SHIPPED_INDEX_MODEL, activeIndexPaths, indexEmbedModel, indexFitsModel } from "./utils/knowledgeIndex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -165,7 +166,6 @@ export async function chatbotServerStart() {
       CUDA_VISIBLE_DEVICES: process.env.CUDA_VISIBLE_DEVICES || "0",
       LLM_BASE_URL: process.env.LLM_BASE_URL || "http://127.0.0.1:11434",
       LLM_CHAT_MODEL: process.env.LLM_CHAT_MODEL || "llama3.1:8b",
-      LLM_EMBED_MODEL: process.env.LLM_EMBED_MODEL || "mxbai-embed-large",
       LLM_CHAT_TIMEOUT_MS: process.env.LLM_CHAT_TIMEOUT_MS || "60000",
       LLM_SIM_TIMEOUT_MS: process.env.LLM_SIM_TIMEOUT_MS || "300000",
       LLM_EMBED_TIMEOUT_MS: process.env.LLM_EMBED_TIMEOUT_MS || "30000",
@@ -476,6 +476,21 @@ export async function runIngest() {
       reject(err);
     });
   });
+}
+
+/** Passt der Index zum eingestellten Embedding-Modell? Sonst ist die Vektorsuche aus. null = kein lesbarer Index */
+export async function knowledgeIndexStatus() {
+  const { metaPath } = activeIndexPaths({
+    knowledgeIndexDir: path.join(CHATBOT_DIR, "knowledge_index"),
+    knowledgeIndexLocalDir: path.join(CHATBOT_DIR, "data", "knowledge_index"),
+  });
+  try {
+    const meta = JSON.parse(await fsp.readFile(metaPath, "utf8"));
+    const embedModel = process.env.LLM_EMBED_MODEL || SHIPPED_INDEX_MODEL;
+    return { builtWith: indexEmbedModel(meta), embedModel, fits: indexFitsModel(meta, embedModel) };
+  } catch {
+    return null;
+  }
 }
 
 // ===================== KNOWLEDGE FILES =====================

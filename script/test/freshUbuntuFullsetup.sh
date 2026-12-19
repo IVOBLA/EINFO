@@ -270,9 +270,10 @@ if [[ "$optional" == 1 || "$optional" == ki-whisper ]]; then
   sudo systemctl is-active --quiet ollama
   curl -fsS "$base/api/chatbot/available" | jq -e '.aiEnabled == true'
   ollama list | awk 'NR > 1 {print $1}' | grep -Fx 'qwen2.5:0.5b'
-  ollama list | awk 'NR > 1 {print $1}' | grep -Fx 'einfo-balanced:latest'
-  ollama list | awk 'NR > 1 {print $1}' | grep -Fx 'einfo-analysis:latest'
-  curl -fsS -b "$tmp/cookies" "$base/api/admin/llm-tasks" | jq -e '.tasks.chat.model == "qwen2.5:0.5b"'
+  ollama list | awk 'NR > 1 {print $1}' | grep -Fx 'bge-m3:latest'
+  # Chat- und Simulationsmodell sind gleich: Die Simulation läuft direkt darauf, ohne einfo-balanced/einfo-analysis.
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/llm-tasks" | jq -e '.tasks.chat.model == "qwen2.5:0.5b" and .tasks.operations.model == "qwen2.5:0.5b"'
+  sudo test -s /home/bfkdo/ESAS/chatbot/data/knowledge_index/embeddings.json
 fi
 if [[ "$optional" == 1 || "$optional" == ki-whisper || "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
   sudo test -x /home/bfkdo/whisper.cpp/build/bin/whisper-server

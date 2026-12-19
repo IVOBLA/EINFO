@@ -459,6 +459,7 @@ export default function User_AdminPanel() {
   // Knowledge State
   const [knowledgeFiles, setKnowledgeFiles] = useState([]);
   const [knowledgeLoading, setKnowledgeLoading] = useState(false);
+  const [knowledgeIndex, setKnowledgeIndex] = useState(null);
   const [ingestRunning, setIngestRunning] = useState(false);
   const [uploadingFiles, setUploadingFiles] = useState(false);
 
@@ -833,6 +834,7 @@ export default function User_AdminPanel() {
         if (kfRes.ok) {
           const kfData = await kfRes.json();
           if (kfData.ok !== false) setKnowledgeFiles(kfData.files || []);
+          setKnowledgeIndex(kfData.index || null);
         }
       } catch (_) {/* optional */}
       // UI-Theme laden
@@ -3112,6 +3114,14 @@ export default function User_AdminPanel() {
                     </div>
                   </div>
 
+                  {/* Index passt nicht zum eingestellten Embedding-Modell */}
+                  {knowledgeIndex?.fits === false && (
+                    <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
+                      Der Index wurde mit „{knowledgeIndex.builtWith}“ aufgebaut, eingestellt ist „{knowledgeIndex.embedModel}“.
+                      Bis zum Neuaufbau mit „Ingest starten“ findet der Chatbot Wissen nur über Stichworte.
+                    </div>
+                  )}
+
                   {/* Ingest starten */}
                   <div className="flex items-center gap-2">
                     <button data-help="knowledge.ingest"
@@ -3125,6 +3135,7 @@ export default function User_AdminPanel() {
                           const js = await res.json();
                           if (!res.ok || js.error) throw new Error(js.error || "Ingest fehlgeschlagen");
                           setMsg("Knowledge-Index erfolgreich aktualisiert.");
+                          setKnowledgeIndex(null);
                         } catch (ex) {
                           setErr(ex.message || "Ingest fehlgeschlagen");
                         } finally {
@@ -3144,6 +3155,7 @@ export default function User_AdminPanel() {
                           const res = await fetch("/api/user/admin/knowledge/files", { credentials: "include" });
                           const js = await res.json();
                           if (js.ok !== false) setKnowledgeFiles(js.files || []);
+                          setKnowledgeIndex(js.index || null);
                         } catch {}
                         setKnowledgeLoading(false);
                       }}

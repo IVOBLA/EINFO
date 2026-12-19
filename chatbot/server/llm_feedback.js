@@ -10,6 +10,7 @@ import { fileURLToPath } from "url";
 import { CONFIG } from "./config.js";
 import { logDebug, logError, logInfo } from "./logger.js";
 import { embedText } from "./rag/embedding.js";
+import { indexFitsModel } from "../../server/utils/knowledgeIndex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -87,6 +88,8 @@ const LEARNED_EMBEDDINGS_FILE = path.resolve(FEEDBACK_DIR, "learned_embeddings.j
 let learnedResponses = [];
 let learnedEmbeddings = [];
 let cacheLoaded = false;
+// Vektoren stammen noch vom vorherigen Embedding-Modell: weder vergleichen noch speichern
+let reembedPending = false;
 
 /**
  * Initialisiert das Feedback-System
@@ -104,13 +107,17 @@ async function initFeedbackSystem() {
     }
 
     // Lade Embeddings
+    let data = {};
     if (fs.existsSync(LEARNED_EMBEDDINGS_FILE)) {
       const raw = await fsPromises.readFile(LEARNED_EMBEDDINGS_FILE, "utf8");
-      const data = JSON.parse(raw);
-      learnedEmbeddings = data.vectors || [];
-    } else {
-      learnedEmbeddings = [];
+      data = JSON.parse(raw);
     }
+    learnedEmbeddings = data.vectors || [];
+
+    // Nach einem Wechsel des Embedding-Modells sind die gespeicherten Vektoren mit neuen Fragen nicht vergleichbar.
+    // Schlägt das Einbetten fehl, bleibt cacheLoaded false und die nächste Anfrage versucht es erneut.
+    reembedPending = learnedResponses.length > 0 && !indexFitsModel(data, CONFIG.llmEmbedModel);
+    if (reembedPending) await reembedLearnedResponses();
 
     cacheLoaded = true;
     logInfo("LLM Feedback System initialisiert", {
@@ -121,6 +128,16 @@ async function initFeedbackSystem() {
       error: String(err)
     });
   }
+}
+
+async function reembedLearnedResponses() {
+  const embeddings = [];
+  for (const learned of learnedResponses) embeddings.push(await embedText(learned.question));
+  learnedResponses.forEach((learned, i) => { learned.questionEmbedding = Array.from(embeddings[i]); });
+  learnedEmbeddings = embeddings;
+  reembedPending = false;
+  await saveLearnedResponses();
+  logInfo("Gelernte Antworten für neues Embedding-Modell eingebettet", { count: embeddings.length, embedModel: CONFIG.llmEmbedModel });
 }
 
 /**
@@ -211,6 +228,7 @@ async function addToLearnedResponses(feedback) {
   if (!cacheLoaded) {
     await initFeedbackSystem();
   }
+  if (reembedPending) return; // Die Bewertung selbst ist gespeichert (feedback_*.json)
 
   try {
     // Prüfe ob ähnliche Antwort bereits existiert
@@ -292,6 +310,7 @@ async function saveLearnedResponses() {
       LEARNED_EMBEDDINGS_FILE,
       JSON.stringify({
         dim: CONFIG.rag.dim,
+        embedModel: CONFIG.llmEmbedModel,
         vectors: learnedEmbeddings.map(v => Array.from(v))
       }, null, 2),
       "utf8"
@@ -315,7 +334,7 @@ export async function findSimilarLearnedResponses(question, { topK = 3, minScore
     await initFeedbackSystem();
   }
 
-  if (learnedResponses.length === 0) {
+  if (reembedPending || learnedResponses.length === 0) {
     return [];
   }
 

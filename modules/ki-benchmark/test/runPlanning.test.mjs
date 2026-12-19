@@ -101,7 +101,7 @@ test("same model across tasks is planned separately, and parameter variants are 
   assert.equal(profiled.total,30);
   assert.equal(new Set(g.created[0].plan.map(p=>p.model.profile.id)).size,3);
   const old=setup({descriptions:{"base:latest":{capabilities:["completion","thinking"],thinkingValues:null}}});
-  await assert.rejects(prepare(old,{tasks:["operations"],profileChoices:{temperature:[],contexts:[],baselineThink:false}}),/Thinking-Modus/);
+  await assert.rejects(prepare(old,{tasks:["operations"],profileChoices:{temperature:[],contexts:[],baselineThink:true}}),/Thinking-Modus/);
   assert.equal(old.created.length,0);
 });
 test("custom cases use enabled immutable revision and batch metadata, without pretending to be standard coverage",async()=>{
@@ -151,4 +151,28 @@ test("manager prepares a persisted run without acquiring maintenance and rejects
   await assert.rejects(manager.prepare({actor:"admin",request:quick}),/Laufplanung bereits aktiv/);
   release();assert.equal((await preparing).status,"queued");
   assert.equal(acquired,0);assert.equal(f.created.length,1);
+});
+
+test("the configured thinking mode and stop words follow each actual model, including a non-thinking candidate",async()=>{
+  const f=setup({descriptions:{
+    "base:latest":{capabilities:["completion","thinking"],thinkingValues:null},
+    "candidate:latest":{capabilities:["completion"],thinkingValues:null}
+  }});
+  f.configuration.tasks.chat.think=true;
+  await prepare(f);
+  const {plan}=f.created[0];
+  const base=plan[0].model.profile,other=plan[10].model.profile;
+  assert.equal(base.think,true);
+  assert.equal(base.options.stop.includes("```"),false);
+  assert.equal(other.think,false);
+  assert.equal(other.options.stop.includes("```"),true);
+  assert.notEqual(base.id,other.id);
+  assert.equal(f.configuration.tasks.chat.think,true);
+  const off=setup();
+  await prepare(off,{tasks:["chat"],mode:"quick"});
+  assert.equal(off.created[0].plan[0].model.profile.think,false);
+  await assert.rejects(prepare(f,{tasks:["chat"],profileChoices:{baselineThink:false}}),/produktiven Basis/);
+  const unsupported=setup({descriptions:{"base:latest":{capabilities:["completion"]}}});
+  await assert.rejects(prepare(unsupported,{tasks:["chat"],profileChoices:{thinking:[true]}}),/Thinking-Modus/);
+  assert.equal(unsupported.created.length,0);
 });
