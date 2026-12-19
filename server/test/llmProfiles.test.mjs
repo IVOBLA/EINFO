@@ -121,8 +121,8 @@ test("Adminpanel erkennt einen Index, der nicht zum eingestellten Embedding-Mode
   }
 });
 
-test("Installer: Embedding-Modell und Index-Aufbau gehören zusammen",()=>{
+test("Installer: Embedding-Modell und Index-Aufbau gehören zusammen, Einstellungen aus der Config-Datenbank",()=>{
   const setup=installer.match(/^setup_ai\(\) \{\n[\s\S]*?^\}/m)?.[0];
-  const order=['ollama pull "$EMBED_MODEL"','set_env LLM_EMBED_MODEL "$EMBED_MODEL"',"npm run build-index"].map(text=>setup.indexOf(text));
+  const order=['ollama pull "$EMBED_MODEL"','set_env LLM_EMBED_MODEL "$EMBED_MODEL"',"app_db_script buildKnowledgeIndex.mjs"].map(text=>setup.indexOf(text));
   assert.ok(order.every(index=>index>0)&&order[0]<order[1]&&order[1]<order[2],String(order));
 });

@@ -36,8 +36,9 @@ const __dirname = path.dirname(__filename);
 
 const knowledgeDir = path.resolve(__dirname, CONFIG.knowledgeDir);
 // Adressen, POI und Gebäude (rund 24.000 Datensätze) liefert PostGIS. In den Index kommen sie nur, wenn eine Aufgabe
-// sie laut Einstellung „geoSource“ dort sucht (setzt der Server, siehe chatbotIngestEnvironment.mjs).
-const INCLUDE_GEO = process.env.EINFO_INGEST_GEO === "1";
+// sie laut Einstellung „geoSource“ dort sucht. Das übergibt der Server (chatbotIngestEnvironment.mjs: "1" oder "0").
+// Ohne Angabe (npm run build-index) bleibt es wie im bisherigen Index.
+const GEO_SETTING = process.env.EINFO_INGEST_GEO;
 // Für Abfragen rechnet das Embedding-Modell je nach Einstellung auf der CPU (LLM_EMBED_NUM_GPU=0), damit der
 // Grafikspeicher dem Chat-Modell bleibt. Für den Aufbau darf es kurz auf die GPU, sonst dauert er ein Vielfaches.
 const USE_GPU_FOR_BUILD = CONFIG.llmEmbedNumGpu === 0;
@@ -148,7 +149,7 @@ async function extractVideoText(file) {
 async function extractJsonlChunks(
   filePath,
   fileName,
-  { sidecar = false, report, seenKeys, streetStats, entityIndex } = {}
+  { sidecar = false, includeGeo = false, report, seenKeys, streetStats, entityIndex } = {}
 ) {
   const chunks = [];
   const stream = fs.createReadStream(filePath, { encoding: "utf8" });
@@ -213,7 +214,7 @@ async function extractJsonlChunks(
     }
 
     const record = result.record;
-    if (!INCLUDE_GEO && GEO_RAG_EXCLUDE_DOC_TYPES.includes(record.doc_type)) continue;
+    if (!includeGeo && GEO_RAG_EXCLUDE_DOC_TYPES.includes(record.doc_type)) continue;
     if (seenKeys) {
       const dedupeKey = buildDedupeKey(record, { preferDocId: hasDocId });
       if (seenKeys.has(dedupeKey)) {
@@ -271,16 +272,16 @@ function buildFallbackId(fileName, index) {
 // Ohne Übernahme gingen sie bei jedem Neuaufbau verloren.
 const USER_SOURCES = ["verified_answers", "user_corrections"];
 
-async function loadUserEntries() {
+async function readPreviousIndex() {
   const { metaPath } = activeIndexPaths(CONFIG);
-  if (!fs.existsSync(metaPath)) return [];
+  if (!fs.existsSync(metaPath)) return { userEntries: [], geo: false };
   try {
-    const { chunks } = JSON.parse(await fsPromises.readFile(metaPath, "utf8"));
-    return chunks.filter((chunk) => USER_SOURCES.includes(chunk.fileName) && chunk.text);
+    const { chunks, geo } = JSON.parse(await fsPromises.readFile(metaPath, "utf8"));
+    return { userEntries: chunks.filter((chunk) => USER_SOURCES.includes(chunk.fileName) && chunk.text), geo: geo === true };
   } catch (err) {
     // Der Neuaufbau ist auch der Weg, einen beschädigten Index zu reparieren
-    logWarn("Bestätigte Antworten aus dem bisherigen Index nicht lesbar", { metaPath, error: String(err) });
-    return [];
+    logWarn("Bisheriger Index nicht lesbar, bestätigte Antworten daraus fehlen", { metaPath, error: String(err) });
+    return { userEntries: [], geo: false };
   }
 }
 
@@ -315,12 +316,15 @@ async function buildIndex() {
   } catch (err) {
     throw new Error(`Embedding-Modell ${CONFIG.llmEmbedModel} antwortet nicht (${err.message}) – bestehender Index bleibt unverändert`);
   }
-  const userEntries = await loadUserEntries();
+  const previous = await readPreviousIndex();
+  const includeGeo = GEO_SETTING ? GEO_SETTING === "1" : previous.geo;
+  logInfo("Adressen, POI und Gebäude", { imIndex: includeGeo, quelle: GEO_SETTING ? "Einstellung der KI-Aufgaben" : "wie bisheriger Index" });
   const maxElements = CONFIG.rag.indexMaxElements;
 
   const meta = {
     dim,
     embedModel: CONFIG.llmEmbedModel,
+    geo: includeGeo,
     files: [],
     chunks: [] // { id, fileName, text }
   };
@@ -365,6 +369,7 @@ async function buildIndex() {
     let chunksWithMeta = [];
     if (file.ext === ".jsonl") {
       chunksWithMeta = await extractJsonlChunks(file.path, file.name, {
+        includeGeo,
         report,
         seenKeys,
         streetStats,
@@ -419,7 +424,7 @@ async function buildIndex() {
   }
 
   for (const source of USER_SOURCES) {
-    const entries = userEntries.filter((entry) => entry.fileName === source);
+    const entries = previous.userEntries.filter((entry) => entry.fileName === source);
     if (entries.length) await addChunks(source, entries);
   }
   if (USE_GPU_FOR_BUILD) await unloadEmbeddingModel();

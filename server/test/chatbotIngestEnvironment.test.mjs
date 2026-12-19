@@ -9,7 +9,8 @@ const settings={tasks:{},servers:[{id:"remote",label:"KI extern",baseUrl:"http:/
   embedding:{server:"remote"}};
 test("Ingest verwendet externen Embedding-Server ohne DB-Zugangsdaten",async()=>{
   const env=chatbotIngestEnvironment(settings,source);
-  assert.deepEqual(env,{LLM_BASE_URL:source.LLM_BASE_URL,PATH:source.PATH,EINFO_INGEST_EMBED_BASE_URL:"http://192.168.10.20:11434"});
+  assert.deepEqual(env,{LLM_BASE_URL:source.LLM_BASE_URL,PATH:source.PATH,EINFO_INGEST_GEO:"0",
+    EINFO_INGEST_EMBED_BASE_URL:"http://192.168.10.20:11434"});
   const previous=process.env.EINFO_INGEST_EMBED_BASE_URL;
   try{
     process.env.EINFO_INGEST_EMBED_BASE_URL=env.EINFO_INGEST_EMBED_BASE_URL;
@@ -25,7 +26,7 @@ test("Lokale Auswahl überschreibt veraltete Ingest-URL und braucht keinen Confi
   assert.equal(chatbotIngestEnvironment(local,{}).EINFO_INGEST_EMBED_BASE_URL,"http://127.0.0.1:11434");
 });
 test("Adressdaten kommen nur in den Index, wenn eine Aufgabe sie aus dem RAG liest",()=>{
-  assert.equal("EINFO_INGEST_GEO" in chatbotIngestEnvironment(settings,source),false);
+  assert.equal(chatbotIngestEnvironment(settings,source).EINFO_INGEST_GEO,"0");
   const fromRag={...settings,tasks:{chat:{geo:{geoSource:"both"}}}};
   assert.equal(chatbotIngestEnvironment(fromRag,source).EINFO_INGEST_GEO,"1");
 });

@@ -89,15 +89,19 @@ describe("Vektor-Index", () => {
     expect(requests("/api/generate")).toEqual([{ model: "bge-m3", keep_alive: 0 }]);
   });
 
-  it("nimmt Adressen nur auf ausdrückliche Einstellung auf, dann einmal und mit Typ", async () => {
+  it("nimmt Adressen laut Einstellung der KI-Aufgaben auf, einmal und mit Typ; ohne Angabe wie im bisherigen Index", async () => {
     knowledge();
-    vi.stubEnv("EINFO_INGEST_GEO", "1");
-    try {
-      const { buildIndex } = await import("../server/rag/index_builder.js");
-      await buildIndex();
-    } finally { vi.unstubAllEnvs(); }
-    const types = read(dirs.knowledgeIndexLocalDir, "meta.json").chunks.map((entry) => entry.meta?.doc_type).filter(Boolean);
-    expect(types.sort()).toEqual(["address", "street_stats"]);
+    const geoTypesAfterBuild = async (setting) => {
+      vi.resetModules();
+      vi.stubEnv("EINFO_INGEST_GEO", setting);
+      try { await (await import("../server/rag/index_builder.js")).buildIndex(); } finally { vi.unstubAllEnvs(); }
+      return read(dirs.knowledgeIndexLocalDir, "meta.json").chunks.map((entry) => entry.meta?.doc_type).filter(Boolean).sort();
+    };
+    const geo = ["address", "street_stats"];
+    expect(await geoTypesAfterBuild(undefined)).toEqual([]);
+    expect(await geoTypesAfterBuild("1")).toEqual(geo);
+    expect(await geoTypesAfterBuild(undefined)).toEqual(geo); // npm run build-index entfernt sie nicht stillschweigend
+    expect(await geoTypesAfterBuild("0")).toEqual([]);
   });
 
   it("lässt den bisherigen Index stehen, wenn das Embedding-Modell nicht antwortet oder ausfällt", async () => {

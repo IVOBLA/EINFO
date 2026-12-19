@@ -481,12 +481,15 @@ if [[ "$WITH_WHISPER" == 1 ]]; then
     fi
   fi
 fi
-geo_region_config() {
+# Skript aus server/scripts mit Datenbankzugang ausführen: eingeschränkter Anwendungsbenutzer, Zugangsdaten nur aus der
+# root-eigenen Laufzeitumgebung, nie als Argument.
+app_db_script() {
   systemd-run --quiet --wait --collect --pipe \
     --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
     --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
-    /usr/bin/node "$APP_DIR/server/scripts/geoRegionConfig.mjs" "$@"
+    /usr/bin/node "$APP_DIR/server/scripts/$1" "${@:2}"
 }
+geo_region_config() { app_db_script geoRegionConfig.mjs "$@"; }
 if ! $ONLY_MODELS && ! $ONLY_WHISPER && ! $ONLY_RESTORE_OPERATOR && [[ -z "$BUNDESLAND" && -f "$APP_DIR/server/scripts/geoRegionConfig.mjs" && -s /etc/einfo/database/runtime.env ]]; then
   BUNDESLAND="$(geo_region_config get)" || die "Gespeicherte Importregion konnte nicht gelesen werden."
 fi
@@ -924,13 +927,9 @@ setup_ai() {
     SCAN_MODEL=""
   fi
 
-  # Apply profile using the restricted application identity and systemd's
-  # root-owned runtime environment; never place database secrets in arguments.
+  # Wiederhergestellte Konfiguration behält ihre Modelle
   if [[ -z "$RECOVERY_PACKAGE" ]]; then
-    systemd-run --quiet --wait --collect --pipe \
-      --property="User=$APP_USER" --property="WorkingDirectory=$APP_DIR/server" \
-      --property="EnvironmentFile=/etc/einfo/database/runtime.env" \
-      /usr/bin/node "$APP_DIR/server/scripts/applyLlmProfile.mjs" "$KI_PROFIL" "$CHAT_MODEL" "${SUMMARY_MODEL:-$CHAT_MODEL}" "$SIM_MODEL" "$SCAN_MODEL"
+    app_db_script applyLlmProfile.mjs "$KI_PROFIL" "$CHAT_MODEL" "${SUMMARY_MODEL:-$CHAT_MODEL}" "$SIM_MODEL" "$SCAN_MODEL"
     ok "Config-Datenbank: KI-Profil $KI_PROFIL, Chat-Modell $CHAT_MODEL"
   fi
 
@@ -938,7 +937,7 @@ setup_ai() {
   set_env LLM_EMBED_MODEL "$EMBED_MODEL"
   set_env LLM_EMBED_NUM_GPU 0
   info "RAG-Index mit $EMBED_MODEL aufbauen (einige Minuten) ..."
-  as_app "cd '$APP_DIR/chatbot' && npm run build-index" ||
+  app_db_script buildKnowledgeIndex.mjs ||
     warn "RAG-Index nicht aufgebaut – Wissenssuche nur über Stichworte. Nachholen: Adminpanel → Knowledge-Basis (RAG) → „Ingest starten“"
 }
 
