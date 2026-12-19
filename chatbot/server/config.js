@@ -5,7 +5,7 @@ import {chatbotDatabaseRegistry} from "./database_registry.js";
 import {currentChatbotBehavior} from "./chatbot_behavior_db.js";
 const profileName = process.env.CHATBOT_PROFILE || "default";
 
-import {SHIPPED_INDEX_MODEL} from "./rag/index_store.js";
+import {SHIPPED_INDEX_MODEL} from "../../server/utils/knowledgeIndex.mjs";
 import {normalizeTaskConfig,selectTaskConfig,getDefaultRagForTask,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID} from "../../server/utils/llmTaskConfig.mjs";
 export {normalizeTaskConfig,applyGlobalModelOverride,applyTaskUpdates,applyLlmServers,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID,selectTaskConfig,GEO_RAG_EXCLUDE_DOC_TYPES,
   normalizeGeoConfig,mergeTaskGeoConfig,normalizeRagConfig,mergeTaskRagConfig,getDefaultRagForTask,DEFAULT_RAG_CONFIG,DEFAULT_RAG_BY_TASK} from "../../server/utils/llmTaskConfig.mjs";
@@ -21,7 +21,7 @@ async function readTaskConfig(){
 const base = {
   dataDir: "../../server/data",
 
-  // Verzeichnisse für Knowledge & Index (relativ zu chatbot/server/rag/), Index siehe rag/index_store.js
+  // Verzeichnisse für Knowledge & Index (relativ zu chatbot/server/rag/), Index siehe server/utils/knowledgeIndex.mjs
   knowledgeDir: "../../knowledge",
   knowledgeIndexDir: "../../knowledge_index",
   knowledgeIndexLocalDir: "../../data/knowledge_index",

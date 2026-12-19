@@ -10,7 +10,7 @@ import path from "path";
 import { fileURLToPath } from "url";
 import { CONFIG } from "../config.js";
 import { embedText } from "./embedding.js";
-import { activeIndexPaths, indexEmbedModel, indexFitsModel, writeIndexFiles } from "./index_store.js";
+import { activeIndexPaths, indexEmbedModel, indexFitsModel, writeIndexFiles } from "../../../server/utils/knowledgeIndex.mjs";
 import { logDebug, logError } from "../logger.js";
 import { normalizeStreet } from "./jsonl_utils.js";
 import { findMunicipalityInQuery, getMunicipalityIndex } from "./geo_search.js";

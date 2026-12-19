@@ -1,6 +1,6 @@
-// chatbot/server/rag/index_store.js
 // Ablage des Vektor-Index (meta.json + embeddings.json, dazu entity_index.json und ingest_report.json) –
-// gemeinsam für Aufbau, Suche und Adminpanel.
+// gemeinsam für Aufbau und Suche im Chatbot und für das Adminpanel im Hauptserver. Liegt deshalb hier: Der Hauptserver
+// muss ohne den Chatbot-Ordner starten können.
 //
 //   knowledgeIndexLocalDir  am Gerät aufgebauter Index. Liegt außerhalb des Repositorys und übersteht Updates.
 //   knowledgeIndexDir       mit ESAS ausgelieferter Index. Gilt nur, solange kein eigener aufgebaut wurde.
@@ -10,10 +10,11 @@ import fsPromises from "fs/promises";
 import path from "path";
 import { fileURLToPath } from "url";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+// Verzeichnisse in chatbot/server/config.js sind relativ zu chatbot/server/rag/ angegeben
+const RAG_DIR = fileURLToPath(new URL("../../chatbot/server/rag/", import.meta.url));
 
 function indexPaths(dir) {
-  const file = (name) => path.resolve(__dirname, dir, name);
+  const file = (name) => path.resolve(RAG_DIR, dir, name);
   return {
     metaPath: file("meta.json"), embeddingsPath: file("embeddings.json"),
     entityIndexPath: file("entity_index.json"), ingestReportPath: file("ingest_report.json")

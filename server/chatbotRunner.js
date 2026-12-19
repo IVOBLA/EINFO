@@ -9,7 +9,7 @@ import { fileURLToPath } from "url";
 import { chatbotDatabaseEnvironment } from "./db/workerEnvironment.mjs";
 import { chatbotIngestEnvironment } from "./utils/chatbotIngestEnvironment.mjs";
 import { createConfigModuleStore } from "./services/configModuleStore.mjs";
-import { SHIPPED_INDEX_MODEL, activeIndexPaths, indexEmbedModel, indexFitsModel } from "../chatbot/server/rag/index_store.js";
+import { SHIPPED_INDEX_MODEL, activeIndexPaths, indexEmbedModel, indexFitsModel } from "./utils/knowledgeIndex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

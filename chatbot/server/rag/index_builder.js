@@ -18,7 +18,7 @@ import { CONFIG, GEO_RAG_EXCLUDE_DOC_TYPES, getEmbeddingBaseUrl } from "../confi
 import { logInfo, logError, logWarn } from "../logger.js";
 import { chunkText } from "./chunk.js";
 import { embedText, embedTextBatch } from "./embedding.js";
-import { activeIndexPaths, toIndexVector, writeIndexFiles } from "./index_store.js";
+import { activeIndexPaths, toIndexVector, writeIndexFiles } from "../../../server/utils/knowledgeIndex.mjs";
 import { buildChunkMetadata } from "./jsonl_utils.js";
 import { validateAndNormalizeJsonlRecord } from "./jsonl_schema_validator.js";
 import {

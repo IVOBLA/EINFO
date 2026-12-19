@@ -10,7 +10,7 @@ import { fileURLToPath } from "url";
 import { CONFIG } from "./config.js";
 import { logDebug, logError, logInfo } from "./logger.js";
 import { embedText } from "./rag/embedding.js";
-import { indexFitsModel } from "./rag/index_store.js";
+import { indexFitsModel } from "../../server/utils/knowledgeIndex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
