@@ -9,6 +9,7 @@
 
 import { CONFIG, getTaskConfig } from "../config.js";
 import { logDebug, logInfo } from "../logger.js";
+import { runnerOptions } from "../model_runtime.js";
 import { getWebConfig, DEFAULT_WEB_CONFIG, isZeitgebunden } from "./web_config.js";
 
 const OLLAMA_CLOUD = "https://ollama.com/api";
@@ -169,8 +170,9 @@ async function llmDecideQueries(question, knowledgeHint, cfg) {
   const body = {
     model: taskCfg.model,
     stream: false,
+    think: false, // kurze Entscheidung; der Denkmodus der Aufgabe gilt erst für die Antwort selbst
     tools: [SEARCH_TOOL],
-    options: { temperature: 0, num_ctx: 4096, num_predict: 200 },
+    options: { ...runnerOptions(taskCfg), temperature: 0, num_predict: 200 },
     messages: [
       {
         role: "system",

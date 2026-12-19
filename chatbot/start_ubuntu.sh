@@ -8,7 +8,11 @@ export CUDA_VISIBLE_DEVICES=0
 # Lokaler Ollama ("Lokal" im Adminpanel). Weitere Ollama-Server je Aufgabe im Adminpanel einstellen.
 export LLM_BASE_URL="${LLM_BASE_URL:-http://127.0.0.1:11434}"
 export LLM_CHAT_MODEL=llama3.1:8b
-export LLM_EMBED_MODEL=mxbai-embed-large
+# Embedding wie am Server eingestellt (server/.env): Index und Abfragen brauchen dasselbe Modell
+server_setting() { sed -n "s/^$1=//p" "$(dirname "$0")/../server/.env" 2>/dev/null | tail -n 1 | tr -d "\"'\r"; }
+export LLM_EMBED_MODEL="${LLM_EMBED_MODEL:-$(server_setting LLM_EMBED_MODEL)}"
+export LLM_EMBED_MODEL="${LLM_EMBED_MODEL:-mxbai-embed-large}"
+export LLM_EMBED_NUM_GPU="${LLM_EMBED_NUM_GPU:-$(server_setting LLM_EMBED_NUM_GPU)}"
 
 export LLM_CHAT_TIMEOUT_MS=60000
 export LLM_SIM_TIMEOUT_MS=300000

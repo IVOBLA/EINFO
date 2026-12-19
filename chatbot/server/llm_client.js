@@ -24,6 +24,8 @@ import { storeLlmExchange } from "./audit_trail.js";
 import { getFilteredDisasterContextSummary } from "./disaster_context.js";
 import { getLearnedResponsesContext } from "./llm_feedback.js";
 import { yieldGpuToScan } from "./scan_gpu_priority.js"; // GPU-Vorrang für den Meldezettel-Scan
+import { applyThink } from "./model_runtime.js"; // Denkmodus je Aufgabe (Adminpanel)
+import { longWaitDispatcher } from "../../server/utils/longWaitDispatcher.mjs"; // Timeout der Aufgabe statt 300 s
 import { getWeatherBrief } from "./weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
 import { getPegelBrief } from "./pegel/pegel_context.js"; // Pegel (BMLUK/eHYD) – eigenes Modul
 
@@ -40,7 +42,7 @@ const RETRY_CONFIG = {
 function fetchWithTimeout(url, options, timeoutMs) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
-  const finalOptions = { ...options, signal: controller.signal };
+  const finalOptions = { ...options, signal: controller.signal, dispatcher: longWaitDispatcher() };
 
   return fetch(url, finalOptions).finally(() => {
     clearTimeout(id);
@@ -334,6 +336,7 @@ export async function callLLMForOps({
     options: buildModelOptions(taskConfig),  // Alle Werte aus Task-Config
     messages
   };
+  await applyThink(body, taskConfig.think, taskConfig.baseUrl);
 
   const { parsed, rawText, exchangeId } = await doLLMCallWithRetry(body, "ops", null, {
     returnFullResponse: true,
@@ -388,6 +391,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
       options: buildModelOptions(taskConfig, overrides),  // overrides nur für Spezialfälle
       messages: buildChatMessages(systemPrompt, userPrompt, overrides.history, overrides.numCtx ?? taskConfig.numCtx)
     };
+    await applyThink(body, overrides.think ?? taskConfig.think, taskConfig.baseUrl);
 
     // JSON-Format für analysis erzwingen
     if (requireJsonFormat) {
@@ -483,6 +487,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     options: buildModelOptions(taskConfig),  // Alle Werte aus Task-Config
     messages: buildChatMessages(systemPrompt, userPrompt, history, taskConfig.numCtx)
   };
+  await applyThink(body, taskConfig.think, taskConfig.baseUrl);
 
   const answer = await doLLMCallWithRetry(body, "chat", onToken, {
     timeoutMs: taskConfig.timeout,
@@ -541,6 +546,7 @@ function parseStreamBuffer(buffer, processPayload) {
 async function requestJsonRepairFromLLM({
   invalidJson,
   model,
+  options,
   phaseLabel,
   messageCount,
   baseUrl
@@ -548,11 +554,15 @@ async function requestJsonRepairFromLLM({
   const repairBody = {
     model,
     stream: false,
+    think: false,
     format: "json",
     options: {
       temperature: 0,
       seed: CONFIG.defaultSeed,
-      num_ctx: CONFIG.llmNumCtx || 4096,
+      // wie in der ursprünglichen Anfrage, sonst lädt Ollama das Modell für die Reparatur neu
+      num_ctx: options.num_ctx,
+      num_batch: options.num_batch,
+      num_gpu: options.num_gpu,
       num_predict: 4000
     },
     messages: [
@@ -740,6 +750,12 @@ async function doLLMCallWithRetry(body, phaseLabel, onToken, options = {}, maxRe
   throw lastError;
 }
 
+// Nur Denktext, keine Antwort: die Max Tokens waren vor der Antwort aufgebraucht. Ein neuer Versuch oder eine
+// JSON-Reparatur würde genauso enden – daher klare Meldung statt leerer Antwort (kein Wiederholungsfall).
+const THINKING_WITHOUT_ANSWER =
+  "Das Modell hat im Denkmodus keine Antwort geliefert, meist weil die Max Tokens dafür nicht reichen. " +
+  "Max Tokens der Aufgabe erhöhen oder den Denkmodus ausschalten (Adminpanel → KI-Modell-Verwaltung).";
+
 async function doLLMCall(body, phaseLabel, onToken, options = {}) {
   // JSON-Format nur für Ops/Simulation/Analysis, NICHT für Chat oder Situation-Question
   // Situation-Question erwartet Text-Antworten, nicht JSON
@@ -870,10 +886,12 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
     let rawStream = "";
     let completed = false;
     let streamError = null;
+    let thinking = false;
 
     const processPayload = (json) => {
       if (json?.error) streamError = String(json.error);
       if (json?.done === true) completed = true;
+      if (json?.message?.thinking) thinking = true; // Denktext nie ausgeben, nur die Antwort
       const token = extractTokenFromStreamPayload(json);
       if (token) {
         content += token;
@@ -908,6 +926,13 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
         tracker.parsedResponse = null;
       }
       throw new Error(streamError ? `LLM-Streamfehler: ${streamError}` : "LLM-Antwort unvollständig (kein done-Ereignis)");
+    }
+    if (thinking && !content.trim()) {
+      if (tracker) {
+        tracker.rawResponse = rawStream;
+        tracker.parsedResponse = null;
+      }
+      throw new Error(THINKING_WITHOUT_ANSWER);
     }
 
     logLLMExchange({
@@ -946,6 +971,10 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
       throw new Error(`LLM-Fehler: ${ollamaResponse.error}`);
     }
     const content = ollamaResponse?.message?.content;
+    if (ollamaResponse?.message?.thinking && !String(content || "").trim()) {
+      if (tracker) tracker.rawResponse = rawText;
+      throw new Error(THINKING_WITHOUT_ANSWER);
+    }
 
     if (content && typeof content === "string") {
       // CHAT-MODUS: Text direkt zurückgeben, KEIN JSON-Parsing!
@@ -963,6 +992,7 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
     const { parsed: repaired } = await requestJsonRepairFromLLM({
       invalidJson: rawText,
       model: body.model,
+      options: body.options,
       phaseLabel,
       messageCount,
       baseUrl: options.baseUrl

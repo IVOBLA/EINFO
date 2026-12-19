@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 559 |
-| davon mit Hoverhelp | 559 (100 %) |
-| Hilfetexte (Controls) | 567 |
+| Bedienelemente im Adminpanel | 560 |
+| davon mit Hoverhelp | 560 (100 %) |
+| Hilfetexte (Controls) | 568 |
 | Panels mit ausführlicher Hilfe | 68 |
 
 ## Panels
@@ -52,7 +52,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
-| `llm` | KI-Modell-Verwaltung | 63 |
+| `llm` | KI-Modell-Verwaltung | 64 |
 | `scenario-templates` | Szenariovorlagen | 6 |
 | `knowledge` | Wissensbasis (RAG) | 5 |
 | `filter` | Hybrid-Filter | 31 |
@@ -447,6 +447,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | input:number | `llm.topP` |
 | components/LLMModelManager.jsx | input:number | `llm.topK` |
 | components/LLMModelManager.jsx | input:number | `llm.repeatPenalty` |
+| components/LLMModelManager.jsx | input:checkbox | `llm.think` |
 | components/LLMModelManager.jsx | input:checkbox | `llm.bboxEnabled` |
 | components/LLMModelManager.jsx | select | `llm.bboxMode` |
 | components/LLMModelManager.jsx | input:checkbox | `llm.bboxDocType` |

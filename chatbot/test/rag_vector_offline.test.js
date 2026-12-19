@@ -8,7 +8,7 @@ import os from "node:os";
 let indexDir;
 vi.mock("../server/config.js",async(importOriginal)=>{
   const actual=await importOriginal();
-  return {...actual,CONFIG:{...actual.CONFIG,knowledgeIndexDir:indexDir}};
+  return {...actual,CONFIG:{...actual.CONFIG,knowledgeIndexDir:indexDir,knowledgeIndexLocalDir:indexDir}};
 });
 beforeAll(()=>{
   indexDir=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-rag-reader-"));

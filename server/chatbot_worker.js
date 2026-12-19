@@ -2,6 +2,7 @@ import {createOperationalWorkerLink} from "./utils/operationalFetcherLink.mjs";
 import { readEinfoInputs } from "../chatbot/server/einfo_io.js";
 import {fetchWorkerConfig} from "./utils/workerConfig.mjs";
 import {createWorkerConfigLoop} from "./utils/workerConfigLoop.mjs";
+import { longWaitDispatcher } from "./utils/longWaitDispatcher.mjs";
 
 // server/chatbot_worker.js
 
@@ -554,7 +555,9 @@ async function runOnce() {
       const res = await fetch(CHATBOT_STEP_URL, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source: "worker", memorySnippets })
+        body: JSON.stringify({ source: "worker", memorySnippets }),
+        // Ein Schritt darf so lange dauern, wie es das Timeout der Aufgabe erlaubt – sonst ginge sein Ergebnis verloren
+        dispatcher: longWaitDispatcher()
       });
 
       if (!res.ok) {

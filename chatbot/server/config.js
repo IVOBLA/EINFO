@@ -5,6 +5,7 @@ import {chatbotDatabaseRegistry} from "./database_registry.js";
 import {currentChatbotBehavior} from "./chatbot_behavior_db.js";
 const profileName = process.env.CHATBOT_PROFILE || "default";
 
+import {SHIPPED_INDEX_MODEL} from "../../server/utils/knowledgeIndex.mjs";
 import {normalizeTaskConfig,selectTaskConfig,getDefaultRagForTask,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID} from "../../server/utils/llmTaskConfig.mjs";
 export {normalizeTaskConfig,applyGlobalModelOverride,applyTaskUpdates,applyLlmServers,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID,selectTaskConfig,GEO_RAG_EXCLUDE_DOC_TYPES,
   normalizeGeoConfig,mergeTaskGeoConfig,normalizeRagConfig,mergeTaskRagConfig,getDefaultRagForTask,DEFAULT_RAG_CONFIG,DEFAULT_RAG_BY_TASK} from "../../server/utils/llmTaskConfig.mjs";
@@ -20,16 +21,20 @@ async function readTaskConfig(){
 const base = {
   dataDir: "../../server/data",
 
-  // Verzeichnisse für Knowledge & Index (relativ zu chatbot/server/rag/)
+  // Verzeichnisse für Knowledge & Index (relativ zu chatbot/server/rag/), Index siehe server/utils/knowledgeIndex.mjs
   knowledgeDir: "../../knowledge",
   knowledgeIndexDir: "../../knowledge_index",
+  knowledgeIndexLocalDir: "../../data/knowledge_index",
 
   // HTTP/LLM Basis
   llmBaseUrl: process.env.LLM_BASE_URL || "http://127.0.0.1:11434",
   
   // Legacy-Modell-Config (für Abwärtskompatibilität)
   llmChatModel: process.env.LLM_CHAT_MODEL || "llama3.1:8b",
-  llmEmbedModel: process.env.LLM_EMBED_MODEL || "mxbai-embed-large",
+  // Bei einem anderen Modell als dem des ausgelieferten Index muss der Index neu aufgebaut werden.
+  llmEmbedModel: process.env.LLM_EMBED_MODEL || SHIPPED_INDEX_MODEL,
+  // Schichten des Embedding-Modells auf der GPU; 0 = CPU, leer = Ollama entscheidet
+  llmEmbedNumGpu: process.env.LLM_EMBED_NUM_GPU ? Number(process.env.LLM_EMBED_NUM_GPU) : null,
 
   // ============================================================
   // Task-basierte LLM-Konfiguration (aus Config geladen)
@@ -192,7 +197,6 @@ const profiles = {
   },
   llama_8b_gpu: {
     llmChatModel: "llama3.1:8b",
-    llmEmbedModel: "mxbai-embed-large",
     defaultTemperature: 0.25,
     rag: {
       topK: 5,
@@ -202,7 +206,7 @@ const profiles = {
   },
   mixtral_gpu: {
     llmChatModel: "mixtral_einfo",
-    llmEmbedModel: "nomic-embed-text",
+    llmEmbedModel: process.env.LLM_EMBED_MODEL || "nomic-embed-text",
     rag: {
       dim: 768,
       topK: 8

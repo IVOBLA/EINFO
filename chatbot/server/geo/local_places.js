@@ -9,6 +9,7 @@
 
 import { CONFIG } from "../config.js";
 import { logDebug, logError, logInfo } from "../logger.js";
+import { runnerOptions } from "../model_runtime.js";
 import { getGeoPool, resetLocalPlacesCache } from "./postgis_geo.js";
 import { getWebConfig } from "../web/web_config.js";
 
@@ -64,12 +65,13 @@ export function extractAddressCandidates(text, { maxResults = 15 } = {}) {
 // ------------------------------------------------------------
 // Namen zu Adressen per LLM bestimmen (optional, robust gegen Fehler)
 // ------------------------------------------------------------
-async function nameAddressesWithLLM(candidates, model, baseUrl = null) {
-  if (!candidates.length || !model) return candidates;
+async function nameAddressesWithLLM(candidates, taskConfig) {
+  if (!candidates.length || !taskConfig?.model) return candidates;
   const list = candidates.map((c, i) => `${i}: ${c.street} ${c.housenumber}, ${c.postcode} ${c.city}\n   Text: ${c.snippet.replace(/\s+/g, " ")}`).join("\n");
   const body = {
-    model,
+    model: taskConfig.model,
     stream: false,
+    think: false,
     format: {
       type: "object",
       properties: {
@@ -84,7 +86,7 @@ async function nameAddressesWithLLM(candidates, model, baseUrl = null) {
       },
       required: ["items"]
     },
-    options: { temperature: 0, num_ctx: 4096, num_predict: 600 },
+    options: { ...runnerOptions(taskConfig), temperature: 0, num_predict: 600 },
     messages: [
       {
         role: "system",
@@ -95,7 +97,7 @@ async function nameAddressesWithLLM(candidates, model, baseUrl = null) {
     ]
   };
   try {
-    const res = await fetch(`${baseUrl || CONFIG.llmBaseUrl}/api/chat`, {
+    const res = await fetch(`${taskConfig.baseUrl || CONFIG.llmBaseUrl}/api/chat`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
@@ -171,10 +173,10 @@ async function geocodeFromNominatim(c, geoCfg) {
 /**
  * Speichert Adressen aus bestätigten Webergebnissen in einfo_local.web_places.
  * @param {Array<{content:string,url:string,title:string}>} results
- * @param {object} meta - { confirmedBy, model }
+ * @param {object} meta - { confirmedBy, taskConfig } (taskConfig: Aufgabe, deren Modell die Adressen benennt)
  * @returns {Promise<{saved:number, skipped:number}>}
  */
-export async function saveAddressesFromWebResults(results, { confirmedBy = null, model = null, baseUrl = null } = {}) {
+export async function saveAddressesFromWebResults(results, { confirmedBy = null, taskConfig = null } = {}) {
   if (typeof confirmedBy !== "string" || !confirmedBy.trim() || confirmedBy === "unknown") return { saved: 0, skipped: 0, reason: "confirmation_required" };
   const p = getGeoPool();
   if (!p) return { saved: 0, skipped: 0, reason: "postgis_not_configured" };
@@ -187,7 +189,7 @@ export async function saveAddressesFromWebResults(results, { confirmedBy = null,
   for (const r of results) {
     let candidates = extractAddressCandidates(r.content);
     if (!candidates.length) continue;
-    candidates = await nameAddressesWithLLM(candidates, model, baseUrl);
+    candidates = await nameAddressesWithLLM(candidates, taskConfig);
 
     for (const c of candidates) {
       const geo = (await geocodeFromOsm(p, c)) || (await geocodeFromNominatim(c, geoCfg));

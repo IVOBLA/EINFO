@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 19.12.2026 – KI-Modelle, Einstellungen und Denkmodus
+
+- **Vorgabe:** Die empfohlenen Modelle und Einstellungen für den Referenz-NUC umsetzen. Der Denkmodus der Modelle ist über das Adminpanel optional.
+- **Grund:** Simulation und Lageanalyse verwendeten ein zweites großes Modell, das mit dem Chat-Modell um 8 GB VRAM konkurrierte. Denkfähige Modelle überlegten ungefragt vor jeder Antwort. Das Modell der Wissenssuche war auf Englisch ausgelegt.
+- **Umsetzung:** KI-Profil `gpu`: `gemma4:26b` für alle Textaufgaben, `qwen3-vl:8b` für den Scan; alle Profile: `bge-m3` für die Wissenssuche. Denkmodus je KI-Aufgabe, Standard aus. Ein Update ändert Modelle und Werte bestehender Installationen nicht; umgestellt wird mit `fullinstall.sh --nur-modelle`. Adressen, POI und Gebäude bleiben außerhalb des Wissensindex (PostGIS).
+
 ## 14.12.2026 – Filmauswahl im Demomodus bei Anmeldung
 
 - **Vorgabe:** Die Filmauswahl bei LtStb und S2 darf nicht durch den automatischen Wechsel zur Arbeitsansicht verschwinden.

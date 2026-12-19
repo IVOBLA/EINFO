@@ -13,6 +13,16 @@ test("LLM admin task overrides preserve unrelated tasks, defaults and partial RA
   assert.equal(selectTaskConfig(applyGlobalModelOverride(changed,"global:latest"),"chat").model,"global:latest");
   assert.equal(selectTaskConfig(applyGlobalModelOverride(changed,null),"chat").model,"new:latest");
 });
+test("Denkmodus: Standard aus, je Aufgabe einstellbar, nur true/false",()=>{
+  for(const task of Object.values(normalizeTaskConfig(seed).tasks))assert.equal(task.think,false);
+  const changed=applyTaskUpdates(seed,"chat",{think:true});
+  assert.equal(selectTaskConfig(changed,"chat").think,true);
+  assert.equal(selectTaskConfig(changed,"analysis").think,false);
+  assert.equal(applyTaskUpdates(changed,"chat",{temperature:0.2}).tasks.chat.think,true);
+  for(const think of ["true",1,null])assert.throws(()=>applyTaskUpdates(seed,"chat",{think}),{status:400});
+  // händisch geänderte DB-Werte schalten ihn nicht versehentlich ein
+  assert.equal(normalizeTaskConfig({tasks:{chat:{think:"ja"}}}).tasks.chat.think,false);
+});
 test("LLM task validation rejects invalid inputs and direct chatbot writes",async()=>{
   for(const updates of [{timeout:-1},{numCtx:0},{model:""},{foo:1}])
     assert.throws(()=>applyTaskUpdates(seed,"chat",updates),{status:400});
