@@ -67,13 +67,24 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         assert.equal((await repo.listCustomCases())[0].id,caseId);
         await repo.setCustomCaseEnabled({id:caseId,expectedVersion:"ci",enabled:false});
         assert.equal((await repo.loadCustomCase(caseId)).enabled,false);
-        await repo.create({id:runId,plan:[{index:0}],catalogVersion:"ci",actor:"ci"});
-        await repo.start(runId);
-        await repo.checkpoint(runId,0,{caseId:"ci",evaluation:{qualityPassed:false}});
-        await repo.finish(runId,"completed");
+        await repo.create({id:runId,plan:[{index:0},{index:1}],catalogVersion:"ci",actor:"ci"});
+        const runGuardRepo=createExclusiveMaintenanceRepository({transaction:benchmarkRegistry.coreTransaction});
+        const runGuard=createExclusiveMaintenance({gate:createRestoreGate(),repository:runGuardRepo,
+          checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
+        const runRequest={id:runId,purpose:"ki-benchmark",actor:"ci"};
+        const oldRunLease=await runGuard.acquire(runRequest);
+        await assert.rejects(async()=>repo.start(runId),/Wartungsverriegelung/);
+        await repo.start(runId,oldRunLease);
+        await repo.checkpoint(runId,0,{caseId:"ci",evaluation:{qualityPassed:false}},oldRunLease);
+        await repo.finish(runId,"paused",oldRunLease);
         assert.equal((await repo.listRuns())[0].id,runId);
-        assert.equal((await repo.runSummary(runId)).status,"completed");
+        assert.equal((await repo.runSummary(runId)).status,"paused");
         assert.equal((await repo.results(runId))[0].result.caseId,"ci");
+        await oldRunLease.assertExclusive();
+        // Simulate an independently verified release after the old runner's
+        // point-in-time proof, then reacquire the same paused run below.
+        const oldRunMarker=await runGuardRepo.read();
+        await runGuardRepo.release(runId,oldRunMarker.leaseId);
         const privileges=await benchmarkRegistry.withCoreDbClient(async client=>(await client.query(
           "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_runs','DELETE') AS may_delete,has_table_privilege(current_user,'public.ki_benchmark_runs','TRUNCATE') AS may_truncate")).rows[0]);
         assert.deepEqual(privileges,{actor:"einfo_core_runtime",may_delete:false,may_truncate:false});
@@ -86,6 +97,36 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         try{
           const previous=createExclusiveMaintenanceRepository({transaction:benchmarkRegistry.coreTransaction});
           const resumed=createExclusiveMaintenanceRepository({transaction:otherRegistry.coreTransaction});
+          const newRunGuard=createExclusiveMaintenance({gate:createRestoreGate(),repository:resumed,
+            checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
+          const newRunLease=await newRunGuard.acquire(runRequest);
+          let lockedCommits=0;
+          const resumedRepo=createBenchmarkRepository({...otherRegistry,coreTransaction:fn=>otherRegistry.coreTransaction(async client=>{
+            const result=await fn(client);
+            // After the mutation, before COMMIT, an independent database
+            // session must still be unable to release the durable marker.
+            await lifecycleCore.query("SET lock_timeout='150ms'");
+            try{
+              await assert.rejects(lifecycleCore.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[runId]),{code:"55P03"});
+              lockedCommits++;
+            }finally{await lifecycleCore.query("RESET lock_timeout");}
+            return result;
+          })});
+          await resumedRepo.start(runId,newRunLease);
+          // The old worker had the correct resumable ID and index; only the
+          // generation fence now prevents it from mutating the new run.
+          await assert.rejects(repo.checkpoint(runId,1,{caseId:"stale"},oldRunLease),/Betriebsverriegelung verloren/);
+          await assert.rejects(repo.finish(runId,"failed",oldRunLease),/Betriebsverriegelung verloren/);
+          await assert.rejects(repo.markRecovery(runId,"stale worker",oldRunLease),/Betriebsverriegelung verloren/);
+          assert.equal(runGuard.status().recoveryRequired,true);
+          assert.equal((await repo.runSummary(runId)).status,"running");
+          assert.equal((await repo.runSummary(runId)).nextIndex,1);
+          await resumedRepo.checkpoint(runId,1,{caseId:"resumed"},newRunLease);
+          await resumedRepo.finish(runId,"completed",newRunLease);
+          assert.equal(lockedCommits,3);
+          assert.equal((await repo.runSummary(runId)).status,"completed");
+          assert.deepEqual((await repo.results(runId)).map(row=>row.result.caseId),["ci","resumed"]);
+          await newRunLease.release();
           const request={id:randomUUID(),purpose:"ki-benchmark",actor:"ci"};
           const oldId=randomUUID(),newId=randomUUID();
           assert.equal((await previous.acquire({...request,leaseId:oldId})).leaseId,oldId);

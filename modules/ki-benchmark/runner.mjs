@@ -100,7 +100,7 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
     validateSequencePlan(run.plan,adapter,repository);
     startAttempted=true;
     try{
-      await repository.start(runId);
+      await repository.start(runId,lease);
     }catch(error){
       // Only a confirmed no-op from the repository permits normal release.
       startRejected=error?.code==="BENCHMARK_START_REJECTED";
@@ -120,14 +120,14 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       const item=run.plan[index],started=performance.now();
       const result=item.sequence?await executeSequenceStep(item,{adapter,repository,runId,signal,lease}):await adapter.execute(item,{signal,lease});
       await lease.assertExclusive();
-      await repository.checkpoint(runId,index,{...result,durationMs:performance.now()-started});
+      await repository.checkpoint(runId,index,{...result,durationMs:performance.now()-started},lease);
     }
     if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
     await adapter.cleanup({lease});
     clean=true;
     if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
     const status=nextIndex===run.plan.length?"completed":"paused";
-    await repository.finish(runId,status);
+    await repository.finish(runId,status,lease);
     finalStatusSaved=true;
     return {status,nextIndex};
   }catch(error){
@@ -138,22 +138,26 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       finalStatusSaved=clean;
       throw error;
     }
+    let recoveryReason=error;
     try{
       if(!clean)await adapter.cleanup({lease});
       clean=true;
-      if(startedRun){
-        // Successful model cleanup is not proof of Core rollback. Preserve
-        // the durable maintenance marker even if the run could be stopped.
-        if(["EINFO_ROLLBACK_UNCONFIRMED","BENCHMARK_APPLICATION_UNCONFIRMED","BENCHMARK_MODEL_UNCONFIRMED"].includes(error?.code)){
-          await repository.markRecovery(runId,String(error));
-        }else{
-          await repository.finish(runId,signal?.aborted?"aborted":"failed");
-          finalStatusSaved=true;
-        }
+      // Model cleanup is not proof of Core rollback/application. An
+      // uncertain result must keep the durable maintenance marker.
+      if(!["EINFO_ROLLBACK_UNCONFIRMED","BENCHMARK_APPLICATION_UNCONFIRMED","BENCHMARK_MODEL_UNCONFIRMED"].includes(error?.code)){
+        await repository.finish(runId,signal?.aborted?"aborted":"failed",lease);
+        finalStatusSaved=true;
       }
     }catch(cleanupError){
       clean=false;
-      await repository.markRecovery(runId,String(cleanupError));
+      recoveryReason=cleanupError;
+    }
+    if(!finalStatusSaved){
+      // A stale or recovery-required lease must never mutate a replacement
+      // run. If this fenced update fails, the marker (not a status string)
+      // remains authoritative and recovery is still required.
+      try{await repository.markRecovery(runId,String(recoveryReason),lease);}
+      catch{/* Preserve the original failure; finally retains the gate. */}
     }
     throw error;
   }finally{

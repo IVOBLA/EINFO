@@ -8,20 +8,27 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   const create=({id,plan,catalogVersion,actor})=>coreTransaction(async client=>{
     await client.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1::uuid,'queued',$2::jsonb,$3,$4)",[id,JSON.stringify(plan),catalogVersion,actor]);
   });
-  const start=async id=>{
-    const applied=await coreTransaction(async client=>{
+  // Execution state belongs to the exact durable lease generation, not just
+  // a resumable run ID. Lock the marker inside each mutation's transaction.
+  const fenced=(id,lease,work)=>{
+    if(lease?.operationId!==id||typeof lease?.withTransactionFence!=="function")
+      throw fail("Passende Wartungsverriegelung für Benchmarklauf erforderlich");
+    return lease.withTransactionFence(coreTransaction,work);
+  };
+  const start=async (id,lease)=>{
+    const applied=await fenced(id,lease,async client=>{
       const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status='running',updated_at=clock_timestamp() WHERE id=$1::uuid AND status IN ('queued','paused')",[id]);
       return rowCount===1;
     });
     // Report a confirmed no-op only after the transaction has returned.
     if(!applied)throw Object.assign(fail("Benchmarklauf nicht startbar"),{code:"BENCHMARK_START_REJECTED"});
   };
-  const checkpoint=(id,index,result)=>coreTransaction(async client=>{
+  const checkpoint=(id,index,result,lease)=>fenced(id,lease,async client=>{
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET next_index=next_index+1,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='running' AND next_index=$2 AND next_index<jsonb_array_length(plan)",[id,index]);
     if(rowCount!==1)throw fail("Benchmark-Checkpoint stimmt nicht überein");
     await client.query("INSERT INTO public.ki_benchmark_results(run_id,case_index,result) VALUES($1::uuid,$2,$3::jsonb)",[id,index,JSON.stringify(result)]);
   });
-  const finish=(id,status)=>coreTransaction(async client=>{
+  const finish=(id,status,lease)=>fenced(id,lease,async client=>{
     if(!["completed","paused","aborted","failed","recovery"].includes(status))throw Error("Ungültiger Laufstatus");
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status=$2,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='running' AND ($2<>'completed' OR next_index=jsonb_array_length(plan))",[id,status]);
     if(rowCount!==1)throw fail("Benchmarklauf nicht abschließbar");
@@ -60,6 +67,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2",[id,expectedVersion,enabled]);
     if(rowCount!==1)throw fail("Testfall-Version nicht vorhanden");
   });
-  return Object.freeze({isInstalled,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id)=>finish(id,"recovery"),results,checkpointAt,settings});
+  return Object.freeze({isInstalled,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings});
 }
 

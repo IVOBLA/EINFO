@@ -206,3 +206,32 @@ test("duplicate models and oversized plans rejected, quick selection linear",()=
   const large=Array.from({length:101},(_,i)=>({id:"case-"+i,task:"chat"}));
   assert.throws(()=>buildExecutionPlan({cases:large,models:[model],repetitions:100}),/10000/);
 });
+
+test('runner binds start, checkpoint and terminal status to the acquired lease',async()=>{
+  const events=[];
+  const lease={assertExclusive:async()=>{},release:async()=>events.push('release')};
+  const expectLease=(actual,name)=>{assert.equal(actual,lease);events.push(name);};
+  await executeBenchmark({
+    runId:'a',
+    repository:{load:async()=>({plan:[{}],nextIndex:0,status:'queued'}),
+      start:async(_,owner)=>expectLease(owner,'start'),
+      checkpoint:async(_id,_index,_result,owner)=>expectLease(owner,'checkpoint'),
+      finish:async(_id,_status,owner)=>expectLease(owner,'finish')},
+    guard:{acquire:async()=>lease},
+    adapter:{execute:async()=>({}),cleanup:async()=>{}}
+  });
+  assert.deepEqual(events,['start','checkpoint','finish','release']);
+});
+test('runner cannot mark a replacement run as recovery using an old lease',async()=>{
+  const events=[];
+  const lease={assertExclusive:async()=>{},requireRecovery:()=>events.push('recovery'),release:async()=>events.push('release')};
+  await assert.rejects(executeBenchmark({
+    runId:'a',
+    repository:{load:async()=>({plan:[{}],nextIndex:0,status:'queued'}),
+      start:async(_,owner)=>assert.equal(owner,lease),
+      markRecovery:async(_id,_reason,owner)=>{assert.equal(owner,lease);events.push('mark');}},
+    guard:{acquire:async()=>lease},
+    adapter:{execute:async()=>{throw Object.assign(Error('unknown rollback'),{code:'EINFO_ROLLBACK_UNCONFIRMED'});},cleanup:async()=>{}}
+  }),/unknown rollback/);
+  assert.deepEqual(events,['mark','recovery']);
+});

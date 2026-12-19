@@ -41,6 +41,7 @@ export function createExclusiveMaintenance({gate,repository,checkPreconditions,v
           throw conflict("Exklusive Betriebsverriegelung verloren");
       };
       return Object.freeze({
+        operationId:id,
         async assertExclusive(){
           if(!owns()||releasing)throw conflict("Exklusive Betriebsverriegelung verloren");
           checks++;
