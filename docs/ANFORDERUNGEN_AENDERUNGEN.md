@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 19.12.2026 – Exklusive Wartung bei laufenden Scan-Aufträgen
+
+- **Vorgabe:** Die Wartung darf nicht gleichzeitig mit einem Scan oder einer KI-Auswertung schreiben.
+- **Umsetzung:** Die Eintrittssperre umfasst einen gesamten Scan-Auftrag mit allen Seiten, der Handschrifterkennung und dem abschließenden Entladeversuch. Auch die manuell wiederholte Auswertung bleibt bis zum Abschluss registriert. Neue Aufträge werden während der Wartung abgewiesen. Die Sperre gilt ebenso für die Rücksicherung ohne installiertes Benchmark-Modul.
+
 ## 19.12.2026 – Modellbenchmark nach der Umstellung der KI-Einstellungen
 
 - **Referenzmessung:** Die Laufplanung berücksichtigt den gespeicherten Denkmodus je Aufgabe und die Fähigkeiten des jeweiligen Modells. Die Auswahl der Testvarianten darf die Referenz nicht umdefinieren. Bei aktivem Denkmodus entfallen dieselben Stoppzeichen wie in ESAS. Eine Antwort mit bloßem Denktext gilt als Fehler.

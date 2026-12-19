@@ -442,6 +442,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
               case "/api/chat":
                 if(!gate.active||body?.model!==modelName)throw Error("Ungesicherter Modellaufruf");
                 if(body.keep_alive===0){unloads++;loaded=false;return respond({done:true});}
+                assert.equal(body.think,false,"Referenz ohne Denkmodus muss ihn explizit deaktivieren");
                 const marker=await coordinated.read();
                 if(!marker?.leaseId)throw Error("Fehlender Core-Marker");
                 await coordinated.checkPeers(marker.leaseId);
@@ -465,7 +466,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
               prepareCase:async({fixture,model,lease})=>{
                 await lease.assertExclusive();
                 assert.equal(gate.active,true);
-                return {messages:[{role:"user",content:fixture.prompt}],options:model.profile.options,
+                return {messages:[{role:"user",content:fixture.prompt}],options:model.profile.options,think:model.profile.think,
                   profileId:model.profile.label,promptVersion:"ci-mock-prompt"};
               }
             })});

@@ -3182,6 +3182,7 @@ const scanAi = createScanAi({
   localBaseUrl: (process.env.LLM_BASE_URL || "http://127.0.0.1:11434").replace(/\/+$/, ""),
 });
 const scanService = createScanService({
+  beginScan: () => restoreGate.begin("scan"),
   configStore: scanConfigStore,
   inbox: createScanInbox({ dir: path.join(SCAN_DIR, "inbox") }),
   layoutStore: scanLayoutStore(),
