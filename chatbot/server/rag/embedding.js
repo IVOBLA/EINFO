@@ -1,7 +1,7 @@
 // chatbot/server/rag/embedding.js
 
 import { CONFIG, getEmbeddingBaseUrl } from "../config.js";
-import { logDebug, logError } from "../logger.js";
+import { logDebug, logError, logInfo } from "../logger.js";
 
 const embeddingCache = new Map();
 
@@ -27,23 +27,11 @@ function fetchWithTimeout(url, options, timeoutMs) {
   });
 }
 
-/**
- * @param {string} text
- * @param {object} [options] - Abweichungen für den Index-Aufbau: numGpu (Schichten auf der GPU), timeoutMs
- */
-export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs } = {}) {
-  // Limitiere Text-Länge um Timeouts zu vermeiden
-  const normalized = text.trim().slice(0, 2000);
-  
-  if (CONFIG.embeddingCacheSize > 0 && embeddingCache.has(normalized)) {
-    const cached = embeddingCache.get(normalized);
-    logDebug("Embedding aus Cache", { dim: cached.length });
-    return cached;
-  }
-
+/** Eine Anfrage an den Embedding-Server. null = kein brauchbarer Vektor für diesen Text */
+async function requestEmbedding(text, { numGpu, timeoutMs }) {
   const body = {
     model: CONFIG.llmEmbedModel,
-    input: normalized,
+    input: text,
     ...(Number.isFinite(numGpu) ? { options: { num_gpu: numGpu } } : {})
   };
 
@@ -69,6 +57,7 @@ export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutM
 
   if (!resp.ok) {
     const t = await resp.text().catch(() => "");
+    if (/\bNaN\b/.test(t)) return null;
     logError("Embedding-HTTP-Fehler", {
       status: resp.status,
       statusText: resp.statusText,
@@ -94,9 +83,51 @@ export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutM
   }
   
   const arr = Float32Array.from(vec);
-  rememberEmbedding(normalized, arr);
-  logDebug("Embedding erzeugt", { dim: arr.length });
-  return arr;
+  return arr.some((value) => value !== 0) && arr.every(Number.isFinite) ? arr : null;
+}
+
+// bge-m3 liefert in Ollama für einzelne Texte keinen brauchbaren Vektor: Ältere Versionen melden NaN als Fehler,
+// neuere können stattdessen lauter Nullen zurückgeben (ollama/ollama#13572, #15582). Auslöser ist der genaue Wortlaut.
+// Deshalb den Text in Hälften einbetten und die Vektoren mitteln, sonst wäre er über die Vektorsuche nicht auffindbar.
+const MAX_SPLITS = 3;
+
+async function embedInParts(text, options, splits = 0) {
+  const vector = await requestEmbedding(text, options);
+  const words = text.split(/\s+/);
+  if (vector || splits === MAX_SPLITS || words.length < 4) return vector;
+
+  const middle = Math.ceil(words.length / 2);
+  const parts = [];
+  for (const half of [words.slice(0, middle), words.slice(middle)]) {
+    const part = await embedInParts(half.join(" "), options, splits + 1);
+    if (part) parts.push(part);
+  }
+  if (!parts.length) return null;
+  if (splits === 0) logInfo("Embedding aus Textteilen gemittelt, Ollama lieferte für den ganzen Text keinen gültigen Vektor");
+  const sum = parts[0].map((_, i) => parts.reduce((total, part) => total + part[i], 0));
+  const length = Math.hypot(...sum) || 1;
+  return sum.map((value) => value / length);
+}
+
+/**
+ * @param {string} text
+ * @param {object} [options] - Abweichungen für den Index-Aufbau: numGpu (Schichten auf der GPU), timeoutMs
+ */
+export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs } = {}) {
+  // Limitiere Text-Länge um Timeouts zu vermeiden
+  const normalized = text.trim().slice(0, 2000);
+
+  if (CONFIG.embeddingCacheSize > 0 && embeddingCache.has(normalized)) {
+    const cached = embeddingCache.get(normalized);
+    logDebug("Embedding aus Cache", { dim: cached.length });
+    return cached;
+  }
+
+  const vector = await embedInParts(normalized, { numGpu, timeoutMs });
+  if (!vector) throw new Error(`Embedding-Modell ${CONFIG.llmEmbedModel} liefert für diesen Text keinen gültigen Vektor`);
+  rememberEmbedding(normalized, vector);
+  logDebug("Embedding erzeugt", { dim: vector.length });
+  return vector;
 }
 
 /**

@@ -56,6 +56,26 @@ describe("Vektor-Index", () => {
     expect((await getKnowledgeContextWithSources("zzqq", { threshold: 0.9 })).sources).toHaveLength(2);
   });
 
+  it.each([
+    ["lauter Nullen", () => new Response(JSON.stringify({ embeddings: [[0, 0, 0]] }))],
+    ["NaN-Fehler", () => new Response('{"error":"failed to encode response: json: unsupported value: NaN"}', { status: 500 })]
+  ])("bettet einen Text in Hälften ein, wenn Ollama für den ganzen keinen gültigen Vektor liefert (%s)", async (_, invalid) => {
+    fetchMock.mockImplementation(async (_url, init) => {
+      const { input } = JSON.parse(init.body);
+      if (input.includes("Geschichte") && input.includes("Technik")) return invalid();
+      return new Response(JSON.stringify({ embeddings: [input.includes("Geschichte") ? [1, 0, 0] : [0, 1, 0]] }));
+    });
+    const { embedText, embedTextBatch } = await import("../server/rag/embedding.js");
+    const vector = await embedText("Titel: Geschichte der Feuerwehr -- Thema: Technik");
+    expect(requests("/api/embed").map((body) => body.input)).toEqual(
+      ["Titel: Geschichte der Feuerwehr -- Thema: Technik", "Titel: Geschichte der Feuerwehr", "-- Thema: Technik"]);
+    expect(Array.from(vector, (value) => Math.round(value * 1000) / 1000)).toEqual([0.707, 0.707, 0]);
+    // Liefert auch kein Teil einen Vektor, gilt der Text als nicht einbettbar
+    fetchMock.mockImplementation(async () => invalid());
+    await expect(embedText("Lage an den Stab melden")).rejects.toThrow(/keinen gültigen Vektor/);
+    expect(Array.from((await embedTextBatch(["Lage"]))[0]).every((value) => value === 0)).toBe(true);
+  });
+
   it("legt ohne vorhandenen Index mit der ersten bestätigten Antwort einen an", async () => {
     const { addToVectorRAG } = await import("../server/rag/rag_vector.js");
     expect(await addToVectorRAG("Bestätigt", { fileName: "verified_answers", id: "qa_1" })).toMatchObject({ success: true });
