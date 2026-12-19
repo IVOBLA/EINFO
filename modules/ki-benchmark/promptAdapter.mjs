@@ -4,7 +4,7 @@
 import {createHash} from "node:crypto";
 import {buildModelRequestOptions,buildSimulationRequest} from "../../chatbot/server/model_request.js";
 import {buildChatMessages} from "../../chatbot/server/chat_history.js";
-import {resolvePlannedProfile} from "./profiles.mjs";
+import {resolvePlannedProfile,taskConfigurationFingerprint} from "./profiles.mjs";
 
 const required=(value,label)=>{if(typeof value!=="string"||!value.trim())throw Error(label+" fehlt");return value;};
 export function createProductionPromptPreparer({promptBuilders,loadTemplates,loadTaskConfig,resolveContext,buildSummaryData,loadSummaryOverrides,seed=12345,numBatch=512}){
@@ -31,7 +31,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
     const task=await loadTaskConfig(fixture.task);
     if(!task||!Number.isSafeInteger(task.numCtx)||task.numCtx<1||!Number.isSafeInteger(task.maxTokens)||task.maxTokens<1)
       throw Error("Produktive Task-Konfiguration fehlt");
-    let options=buildModelRequestOptions(task,{seed},numBatch);
+    let options=buildModelRequestOptions(task,{seed},numBatch),summaryConfig=null;
     if(fixture.task==="summarization"){
       if(typeof buildSummaryData!=="function"||typeof loadSummaryOverrides!=="function"||typeof promptBuilders.buildSummarizationPrompts!=="function")
         throw Error("Produktiver Zusammenfassungspfad nicht angebunden");
@@ -43,7 +43,10 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       // The selected benchmark model is independent of the production
       // override model; effective generation parameters are otherwise shared.
       options=buildModelRequestOptions(task,{temperature:overrides.temperature,maxTokens:overrides.maxTokens,seed},numBatch);
+      summaryConfig={model:overrides.model,temperature:overrides.temperature,maxTokens:overrides.maxTokens,timeout:overrides.timeout};
     }
+    if(model?.taskConfigId!==undefined&&taskConfigurationFingerprint(fixture.task,task,summaryConfig)!==model.taskConfigId)
+      throw Error("Produktive Aufgaben-Konfiguration wurde seit der Planung geändert");
     const profile=model?.profile===undefined?null:resolvePlannedProfile(fixture.task,options,model.profile);
     if(profile)options=profile.options;
     const phase=fixture.context?.phase??(fixture.task==="start"?"start":"operations");

@@ -5,10 +5,10 @@ const conflict=message=>Object.assign(Error(message),{status:409});
 const rejected=()=>Object.assign(Error("Administratorrechte erforderlich"),{status:403});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createBenchmarkManager({repository,maintenance,createAdapter,authorize}){
+export function createBenchmarkManager({repository,maintenance,createAdapter,authorize,planner}){
   if(typeof authorize!=="function"||typeof createAdapter!=="function"||typeof maintenance?.acquire!=="function"||typeof maintenance?.status!=="function")
     throw TypeError("Benchmark-Manager nicht vollständig konfiguriert");
-  let active=null,last=null;
+  let active=null,last=null,preparing=false;
   const requireAdmin=async actor=>{if(await authorize(actor)!==true)throw rejected();};
   const publicStatus=job=>job?{runId:job.runId,phase:job.phase,nextIndex:job.nextIndex,error:job.error??null}:null;
   const guardFor=job=>({
@@ -26,11 +26,19 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
       }
     }
   });
+  async function prepare({actor,request,signal}){
+    await requireAdmin(actor);
+    if(typeof planner?.prepare!=="function")throw conflict("Benchmark-Laufplanung nicht verfügbar");
+    if(active||preparing)throw conflict("Benchmarklauf oder Laufplanung bereits aktiv");
+    preparing=true;
+    try{return await planner.prepare({actor,request,signal});}
+    finally{preparing=false;}
+  }
   async function start({runId,actor}){
     await requireAdmin(actor);
     if(typeof runId!=="string"||!uuid.test(runId))throw TypeError("Ungültige Benchmarklauf-ID");
     if((await repository.settings())?.enabled!==true)throw conflict("Benchmark-Modul nicht aktiviert");
-    if(active)throw conflict("Benchmarklauf bereits aktiv");
+    if(active||preparing)throw conflict("Benchmarklauf oder Laufplanung bereits aktiv");
     const job={runId,actor,phase:"starting",nextIndex:null,controller:new AbortController(),pause:false,error:null};
     active=job;
     // Do not await execution in the HTTP request. The job remains owned until
@@ -75,7 +83,7 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
     return publicStatus(job);
   }
   return Object.freeze({
-    start,
+    prepare,start,
     pause:args=>control({...args,action:"pause"}),
     abort:args=>control({...args,action:"abort"}),
     async status(actor){await requireAdmin(actor);return {active:publicStatus(active),last:last?{...last}:null};},

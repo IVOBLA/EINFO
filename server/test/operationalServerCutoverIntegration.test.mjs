@@ -17,6 +17,8 @@ import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap
 import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
 import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
+import {createConfiguredRunPlanner} from "../../modules/ki-benchmark/runPlanning.mjs";
+import {createBenchmarkManager} from "../../modules/ki-benchmark/manager.mjs";
 import {createExclusiveMaintenanceRepository} from "../services/exclusiveMaintenanceRepository.mjs";
 import {createExclusiveMaintenance} from "../utils/exclusiveMaintenance.mjs";
 import {createRestoreGate} from "../utils/restoreGate.mjs";
@@ -139,6 +141,45 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           await resumed.release(request.id,newId);
           assert.equal(await previous.read(),null);
         }finally{await otherRegistry.pauseAndDrain();}
+        // Full queued-plan/manager/runner lifecycle against real runtime
+        // repositories. Ollama is deliberately mocked, not a model-quality
+        // measurement; no operational records are written.
+        await lifecycleConfig.query("UPDATE public.ki_benchmark_settings SET enabled=true WHERE singleton");
+        try{
+          const actor="ci-admin",authorize=async value=>value===actor;
+          const planner=createConfiguredRunPlanner({repository:repo,authorize,executionTasks:["chat"],
+            loadConfiguration:async()=>({tasks:{chat:{model:"ci-model",server:"local"}}}),
+            localBaseUrl:"http://127.0.0.1:11434",createClient:()=>({
+              serverFingerprint:createHash("sha256").update("ci-server").digest("hex"),
+              inventory:async()=>({version:"ci-mock",models:[{name:"ci-model:latest",digest:"a".repeat(64)}]}),
+              describeModel:async()=>({capabilities:["completion"],thinkingValues:null})
+            })});
+          const gate=createRestoreGate();
+          const maintenance=createExclusiveMaintenance({gate,repository:runGuardRepo,
+            checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
+          const manager=createBenchmarkManager({repository:repo,maintenance,planner,authorize,
+            createAdapter:async()=>({
+              execute:async(item,{lease})=>{
+                await lease.assertExclusive();
+                assert.equal(gate.active,true);
+                return {caseId:item.fixture.id,modelDigest:item.model.digest,evaluation:{qualityPassed:null},mock:true};
+              },
+              cleanup:async({lease})=>lease.assertExclusive()
+            })});
+          const planned=await manager.prepare({actor,request:{tasks:["chat"],mode:"quick"}});
+          assert.equal(planned.total,10);
+          assert.equal((await repo.runSummary(planned.runId)).status,"queued");
+          assert.equal(await runGuardRepo.read(),null);
+          await manager.start({actor,runId:planned.runId});
+          assert.equal((await manager.settle()).phase,"completed");
+          const result=await repo.runSummary(planned.runId);
+          assert.equal(result.status,"completed");assert.equal(result.nextIndex,10);
+          const stored=await repo.results(planned.runId);
+          assert.equal(stored.length,10);
+          assert.equal(new Set(stored.map(row=>row.result.caseId)).size,10);
+          assert.ok(stored.every(row=>row.result.mock===true&&row.result.modelDigest==="a".repeat(64)));
+          assert.equal(await runGuardRepo.read(),null);assert.equal(gate.active,false);
+        }finally{await lifecycleConfig.query("UPDATE public.ki_benchmark_settings SET enabled=false WHERE singleton");}
       }finally{await benchmarkRegistry.pauseAndDrain();}
       // Pool.end() closes client sockets; PostgreSQL may still be removing
       // their backend entries. Wait for the real offline guard, never bypass it.

@@ -90,3 +90,10 @@ export function resolvePlannedProfile(task,baseline,profile){
     throw Error("Ungültige Thinking-Variante");
   return {options:structuredClone(profile.options),think:profile.think,label:profile.label};
 }
+
+// Include the full effective production task configuration, not just model
+// options. Changes to RAG, Geo, timeout or baseline selection invalidate a
+// previously queued plan rather than silently changing the tested inputs.
+export function taskConfigurationFingerprint(task,config,overrides=null){
+  return profileFingerprint("task-config:"+task,{config,overrides});
+}

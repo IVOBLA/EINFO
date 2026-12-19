@@ -4,7 +4,7 @@
 import {performance} from "node:perf_hooks";
 import {createScanAi,isScanBenchmarkField,scanPromptVersion} from "../../server/services/scan/scanAi.mjs";
 import {verifyReviewedOcrFixture} from "./ocrFixtures.mjs";
-import {profileFingerprint} from "./profiles.mjs";
+import {profileFingerprint,taskConfigurationFingerprint} from "./profiles.mjs";
 
 export function createProductionScanBenchmark({loadScan,loadTaskConfig,resolveServerUrl,fetchImpl=fetch}){
   if(![loadScan,loadTaskConfig,resolveServerUrl].every(fn=>typeof fn==="function"))throw TypeError("Produktiver Scan-Adapter nicht vollständig konfiguriert");
@@ -20,7 +20,10 @@ export function createProductionScanBenchmark({loadScan,loadTaskConfig,resolveSe
       throw Error("Konfigurierter OCR-Server ungültig");
     const baseUrl=base.origin;
     if(serverUrl!==undefined&&serverUrl!==baseUrl)throw Error("OCR-Server stimmt nicht mit Modelladapter überein");
-    const task={...await loadTaskConfig("scan"),model:model.name,server:model.serverId,baseUrl};
+    const config=await loadTaskConfig("scan");
+    if(model.taskConfigId!==undefined&&taskConfigurationFingerprint("scan",config)!==model.taskConfigId)
+      throw Error("Produktive OCR-Konfiguration wurde seit der Planung geändert");
+    const task={...config,model:model.name,server:model.serverId,baseUrl};
     if(!Number.isFinite(task.timeout)||task.timeout<=0)throw Error("Produktive OCR-Konfiguration fehlt");
     const samples=[];
     let profile=null;

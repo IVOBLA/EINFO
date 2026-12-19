@@ -4,6 +4,7 @@
 import {evaluateCase} from "./evaluate.mjs";
 import {profileFingerprint,validatePlannedProfile} from "./profiles.mjs";
 import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
+import {isRemoteOllamaModel,assertBenchmarkModelCapabilities} from "./ollama.mjs";
 
 const requiredText=(value,label)=>{
   if(typeof value!=="string"||!value.trim())throw Error(label+" fehlt");
@@ -14,12 +15,22 @@ const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b
 export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan}){
   if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
   let loaded=null;
-  const clients=new Map();
   async function verify({model,client},signal,lease){
     await lease.assertExclusive();
+    if(model.serverFingerprint!==undefined&&client.serverFingerprint!==model.serverFingerprint)
+      throw Error("Konfigurierter Ollama-Server wurde seit der Planung geändert");
     const inventory=await client.inventory(signal);
+    if(model.ollamaVersion!==undefined&&inventory.version!==model.ollamaVersion)
+      throw Error("Ollama-Version stimmt nicht mit dem Testplan überein");
     const matches=inventory.models?.filter(item=>item.name===model.name)??[];
     if(matches.length!==1||matches[0].digest!==model.digest)throw Error("Modell-Digest stimmt nicht mit dem Testplan überein");
+    if(isRemoteOllamaModel(model.name,matches[0]))throw Error("Remote-Ollama-Modell nicht zugelassen");
+    // Previously validated metadata cannot authorise a newly remote alias.
+    // The production adapter supports /api/show; require it for planned runs.
+    if(model.serverFingerprint!==undefined){
+      if(typeof client.describeModel!=="function")throw Error("Modellfähigkeiten nicht bestätigt");
+      assertBenchmarkModelCapabilities(model.task,await client.describeModel(model.name,signal),model.think);
+    }
     return {version:requiredText(inventory.version,"Ollama-Version"),model:matches[0]};
   }
   async function residency(target,signal,lease){
@@ -77,11 +88,13 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       // but never reports confirmed application without the actual probe.
       if(simulation&&phase!=="experimental"&&applySimulationProbe&&(!prepared.applicationContext?.scope||!prepared.applicationContext?.context))
         throw Error("Core-Anwendungskontext für Simulationsprüfung fehlt");
-      const client=clients.get(model.serverId)??await resolveServer(model.serverId);
+      // Resolve from the current authoritative configuration for every
+      // case, rather than silently using an obsolete cached server address.
+      const client=await resolveServer(model.serverId);
       if(!client||!["inventory","generate","unload","assertExclusiveModel"].every(key=>typeof client[key]==="function"))throw Error("Konfigurierter Ollama-Server nicht verfügbar");
-      clients.set(model.serverId,client);
       if(loaded&&!sameModel(loaded.model,model))await unload(lease,signal);
-      const target={model:{name:model.name,digest:model.digest,serverId:model.serverId,profileId:model.profile?.id??null},client};
+      const target={model:{name:model.name,digest:model.digest,serverId:model.serverId,profileId:model.profile?.id??null,
+        serverFingerprint:model.serverFingerprint,ollamaVersion:model.ollamaVersion,task:fixture.task,think:model.profile?.think},client};
       const identity=await verify(target,signal,lease);
       try{await client.assertExclusiveModel(model.name,model.digest,signal);}
       catch(error){
@@ -98,7 +111,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       // the model; cleanup must then unload it under the same exclusive lease.
       loaded=target;
       const response=scan?await executeScan(item,{lease,signal,serverUrl:client.baseUrl}):
-        await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal});
+        await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal,timeout:model.timeoutMs});
       const promptVersion=requiredText(scan?response?.promptVersion:prepared.promptVersion,"Promptversion");
       const profileLabel=requiredText(scan?response?.profileLabel:prepared.profileId,"Parameterprofil");
       const profileId=scan?requiredText(response?.profileId,"Parameterprofil-Digest"):profileFingerprint(fixture.task,prepared.options,prepared.think);

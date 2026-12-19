@@ -86,3 +86,37 @@ test("planned profile verifies baseline and one-factor identity without changing
   invalid.id=profileFingerprint("operations",invalid.options,invalid.think);
   assert.throws(()=>resolvePlannedProfile("operations",base,invalid),/Unzulässige Änderung/);
 });
+
+test("Ollama model descriptions and inventory require actual advertised capabilities",async()=>{
+  const requests=[];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,options)=>{
+    requests.push([url.pathname,options.method,options.body,options.redirect]);
+    const response=url.pathname==="/api/show"?{capabilities:["completion","vision","thinking"],thinking:{values:[true,false]}}:
+      url.pathname==="/api/version"?{version:"test"}:{models:[{name:"model",digest:"sha"}]};
+    return {ok:true,json:async()=>response};
+  }});
+  assert.deepEqual(await adapter.describeModel("model"),{capabilities:["completion","vision","thinking"],thinkingValues:[true,false]});
+  assert.equal((await adapter.inventory()).version,"test");
+  assert.deepEqual(requests[0],["/api/show","POST",JSON.stringify({model:"model"}),"error"]);
+  assert.match(adapter.serverFingerprint,/^[a-f0-9]{64}$/);
+  const old=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async()=>({ok:true,json:async()=>({})})});
+  await assert.rejects(old.describeModel("model"),/Modellfähigkeiten nicht bestätigt/);
+  await assert.rejects(old.inventory(),/Modellinventar/);
+});
+
+test("local benchmark rejects Ollama Cloud endpoints, cloud tags and remote aliases",async()=>{
+  assert.throws(()=>createOllamaAdapter({baseUrl:"https://ollama.com"}),/Cloud/);
+  const calls=[];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,options)=>{
+    calls.push(url.pathname);
+    const data=url.pathname==="/api/version"?{version:"test"}:url.pathname==="/api/tags"?{models:[
+      {name:"local:latest",digest:"one"},{name:"model:cloud",digest:"two"},
+      {name:"alias",digest:"three",remote_host:"https://ollama.com"}
+    ]}:{capabilities:["completion"],remote_model:"external"};
+    return {ok:true,json:async()=>data};
+  }});
+  assert.deepEqual((await adapter.inventory()).models.map(model=>model.name),["local:latest"]);
+  await assert.rejects(adapter.describeModel("alias"),/Remote-Ollama/);
+  await assert.rejects(adapter.generate({model:"model:cloud",messages:[]}),/Remote-Ollama/);
+  assert.equal(calls.includes("/api/chat"),false);
+});

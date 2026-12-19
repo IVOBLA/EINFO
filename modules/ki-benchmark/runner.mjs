@@ -15,7 +15,7 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
     const count=counts.get(item.task)??0;counts.set(item.task,count+1);return count<10;
   }):cases;
   if(mode==="long"&&(selected.length<100||selected.some(c=>c.task!=="operations")))throw new Error("Langzeittest benötigt mindestens 100 Simulationsschritte");
-  const plan=[],modelIdentities=new Set(),modelProfileModes=new Map(),profileBaselines=new Map();
+  const plan=[],modelIdentities=new Set(),modelProfileModes=new Map(),profileBaselines=new Map(),implicitTasks=new Set();
   for(const model of models){
     if(!model||!["digest","serverId","name"].every(key=>typeof model[key]==="string"&&model[key].trim()))
       throw new Error("Modellidentität unvollständig");
@@ -30,14 +30,22 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
         throw Error("Parameterprofile benötigen dieselbe Basiskonfiguration");
       profileBaselines.set(baselineKey,model.profile.baselineId);
     }
-    if(modelProfileModes.has(physicalIdentity)&&modelProfileModes.get(physicalIdentity)!==profiled)
-      throw Error("Implizites Basisprofil und explizite Parameterprofile dürfen nicht gemischt werden");
-    modelProfileModes.set(physicalIdentity,profiled);
-    const identity=JSON.stringify([physicalIdentity,model.profile?.id??null]);
-    if(modelIdentities.has(identity))throw Error("Doppelte Modellidentität im Testplan");
-    modelIdentities.add(identity);
     if(model.tasks!==undefined&&(!Array.isArray(model.tasks)||model.tasks.some(task=>typeof task!=="string"||!task.trim())))
       throw Error("Ungültige Modell-Aufgabenarten");
+    const modelTasks=model.tasks??[...new Set(selected.map(fixture=>fixture.task))];
+    for(const task of modelTasks){
+      const key=JSON.stringify([physicalIdentity,task]);
+      if(modelProfileModes.has(key)&&modelProfileModes.get(key)!==profiled)
+        throw Error("Implizites Basisprofil und explizite Parameterprofile dürfen je Aufgabenart nicht gemischt werden");
+      modelProfileModes.set(key,profiled);
+      if(!profiled){
+        if(implicitTasks.has(key))throw Error("Doppelte Modellidentität im Testplan");
+        implicitTasks.add(key);
+      }
+    }
+    const identity=JSON.stringify([physicalIdentity,model.profile?.id??null,profiled?null:[...modelTasks].sort()]);
+    if(modelIdentities.has(identity))throw Error("Doppelte Modellidentität im Testplan");
+    modelIdentities.add(identity);
     const compatible=selected.filter(fixture=>!model.tasks||model.tasks.includes(fixture.task));
     if(mode==="long"&&compatible.length<100)throw Error("Modell unterstützt keine vollständige Langtestsequenz");
     if(plan.length+compatible.length*repetitions>10000)throw Error("Benchmarklauf überschreitet 10000 Testschritte");

@@ -144,3 +144,21 @@ test("profile changes unload the same physical model and verify the actual optio
   await assert.rejects(ignored.adapter.execute(second,{lease:ignored.lease}),/nicht mit dem Testplan/);
   assert.deepEqual(ignored.events,[]);
 });
+
+test("planned server identity and Ollama version must still match before any generation",async()=>{
+  const f=fixture();
+  f.a.serverFingerprint="origin-a";
+  f.a.describeModel=async()=>({capabilities:["completion"]});
+  const item={...f.item,model:{...f.item.model,serverFingerprint:"origin-a",ollamaVersion:"test",timeoutMs:12345}};
+  const generate=f.a.generate;
+  let timeout;
+  f.a.generate=async args=>{timeout=args.timeout;return generate(args);};
+  await f.adapter.execute(item,{lease:f.lease});
+  assert.equal(timeout,12345);
+  f.a.serverFingerprint="origin-b";
+  await assert.rejects(f.adapter.execute(item,{lease:f.lease}),/Server wurde seit der Planung geändert/);
+  f.a.serverFingerprint="origin-a";
+  f.a.inventory=async()=>({version:"changed",models:[{name:"model",digest:"sha1"}]});
+  await assert.rejects(f.adapter.execute(item,{lease:f.lease}),/Ollama-Version stimmt nicht/);
+  assert.deepEqual(f.events,["generate:a:model"]);
+});

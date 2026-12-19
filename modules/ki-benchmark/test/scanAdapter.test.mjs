@@ -84,3 +84,10 @@ test("configured OCR server must equal the adapter server used for cleanup",asyn
   await assert.rejects(f.executeScan(f.item,{lease:f.lease,serverUrl:"http://other.test:11434"}),/Server stimmt nicht/);
   assert.deepEqual(f.calls,[]);
 });
+
+test("OCR plan rejects changed source task configuration before network inference",async()=>{
+  const f=setup();
+  f.item.model.taskConfigId=hash("different-config");
+  await assert.rejects(f.executeScan(f.item,{lease:f.lease}),/OCR-Konfiguration wurde seit der Planung geändert/);
+  assert.deepEqual(f.calls,[]);
+});
