@@ -20,6 +20,7 @@ const BACKUP_LOCK = "der Master-Lock aktiv ist, eine andere Sicherungs- oder Rü
 
 const C = {
   // Optionales KI-Benchmark-Zusatzmodul
+  "llm.benchmarkSwitch": {title:"Benchmark aktivieren oder deaktivieren",text:"Sperrt oder öffnet den Katalog und die Ergebnisse für alle Administratoren. Gespeicherte Fälle und Ergebnisse bleiben erhalten. Nicht gespeicherte Entwürfe vor dem Deaktivieren sichern. Dieser Schalter startet keinen Modelllauf und ändert die produktiven Modelle nicht.",disabled:"der Master-Key gesperrt, die Prüfung noch offen oder eine Änderung in Arbeit ist"},
   "ki-benchmark.refresh": {title:"Aktualisieren",text:"Lädt Status, Testfallkatalog und die gespeicherten Benchmarkläufe neu vom Server. Startet keine Modelle."},
   "ki-benchmark.filter": {title:"Aufgabenart filtern",text:"Filtert Standard- und eigene Fälle nach ausgewählter Aufgabenart, ohne Testdaten zu verändern."},
   "ki-benchmark.standard": {title:"Standardfälle anzeigen",text:"Klappt den unveränderlichen Standardkatalog mit Testaufträgen und Prüfkriterien auf oder zu."},

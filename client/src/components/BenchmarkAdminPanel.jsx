@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {AdminSection} from "./admin/AdminSave.jsx";
-import {benchmarkCaseCanSave} from "./benchmarkCaseDraft.js";
+import {benchmarkCaseCanSave,benchmarkAdminState} from "./benchmarkCaseDraft.js";
 
 const API="/api/admin/ki-benchmark";
 const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Wissenssuche"};
@@ -11,8 +11,33 @@ async function call(path="",method="GET",body,signal){
   if(!res.ok||!data)throw Error(data?.error||`Benchmark nicht verfügbar (HTTP ${res.status})`);
   return data;
 }
-export async function benchmarkAvailable(signal){
-  try{return (await call("","GET",undefined,signal)).installed===true;}catch{return false;}
+export function BenchmarkModuleSwitch({state,locked,onChange}){
+  const [saving,setSaving]=useState(false),[error,setError]=useState("");
+  const {visible,configurable,unavailable,legacy}=benchmarkAdminState(state);
+  if(unavailable)return <p role="status">KI-Modellbenchmark derzeit nicht verfügbar. Die Modellverwaltung bleibt nutzbar.</p>;
+  if(legacy)return <p role="status">Zum Deaktivieren des KI-Modellbenchmarks zuerst die Modulrechte mit --mit-benchmark aktualisieren.</p>;
+  if(!configurable)return null;
+  async function change(){
+    if(locked||saving)return;
+    if(visible&&!window.confirm("KI-Modellbenchmark deaktivieren? Nicht gespeicherte Entwürfe gehen verloren. Gespeicherte Testfälle und Ergebnisse bleiben erhalten."))return;
+    setSaving(true);setError("");
+    try{
+      const data=await call("/disabled","PUT",{disabled:visible});
+      if(data.disabled!==visible)throw Error("Modulstatus nicht bestätigt. Adminpanel neu laden.");
+      onChange(data.disabled?"disabled":"available");
+    }catch(e){setError(e.message);}
+    finally{setSaving(false);}
+  }
+  return <div className="mb-3 rounded border p-3">
+    <div className="flex flex-wrap items-center justify-between gap-2">
+      <strong>KI-Modellbenchmark · {visible?"verfügbar":"deaktiviert"}</strong>
+      <button type="button" className={button} data-help="llm.benchmarkSwitch" disabled={locked||saving} onClick={change}>
+        {visible?"Benchmark deaktivieren":"Benchmark aktivieren"}
+      </button>
+    </div>
+    <p className="text-sm">Der Schalter steuert den Zugriff auf Katalog und Ergebnisse. Modellläufe bleiben gesperrt.</p>
+    {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
+  </div>;
 }
 const field="w-full rounded border px-2 py-1";
 const button="rounded border bg-white px-2 py-1 disabled:opacity-50";

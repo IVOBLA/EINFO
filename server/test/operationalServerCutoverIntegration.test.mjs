@@ -349,6 +349,18 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         const configPrivileges=await benchmarkRegistry.withConfigDbClient(async client=>(await client.query(
           "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_settings','UPDATE') AS may_enable,has_table_privilege(current_user,'public.ki_benchmark_custom_cases','DELETE') AS may_delete")).rows[0]);
         assert.deepEqual(configPrivileges,{actor:"einfo_config_runtime",may_enable:false,may_delete:false});
+        // A runtime administrator controls module access, never the separate
+        // execution privilege. Disabling must also fence stale case writes.
+        await assert.rejects(benchmarkRegistry.configTransaction(c=>c.query(
+          "UPDATE public.ki_benchmark_settings SET enabled=true WHERE singleton")),{code:"42501"});
+        assert.equal((await repo.settings()).configurable,true);
+        await repo.setModuleDisabled({actor:"ci-admin",disabled:true});
+        assert.equal((await repo.settings()).disabled,true);
+        await assert.rejects(repo.insertCustomCase({id:randomUUID(),definition:{}}),/deaktiviert/);
+        await assert.rejects(repo.setModuleDisabled({actor:"ci-admin",disabled:true}),/bereits geändert/);
+        await repo.setModuleDisabled({actor:"ci-admin",disabled:false});
+        assert.equal((await repo.settings()).enabled,false);
+        assert.equal((await repo.settings()).settings.moduleChangedBy,"ci-admin");
         // Distinct verified runtime pools share the durable maintenance row.
         // A resumed operation must not authorize its old generation to delete it.
         const otherRegistry=createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>readDatabaseBootstrap(env)});

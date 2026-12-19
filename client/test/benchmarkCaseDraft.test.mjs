@@ -12,3 +12,13 @@ test("image and every confirmation remain mandatory, even for empty fields",()=>
   assert.equal(benchmarkCaseCanSave(draft,{disabled:true}),false);
   assert.equal(benchmarkCaseCanSave({...draft,task:"chat",image:"",confirmReference:false}),true);
 });
+
+test("Nur bekannte verfügbare Module öffnen den Katalog, deaktivierte bleiben umschaltbar",async()=>{
+  const {benchmarkAdminState}=await import("../src/components/benchmarkCaseDraft.js");
+  for(const value of [undefined,null,"","unknown","unavailable","disabled"])assert.equal(benchmarkAdminState(value).visible,false);
+  assert.equal(benchmarkAdminState("disabled").configurable,true);
+  assert.equal(benchmarkAdminState("unavailable").configurable,false);
+  assert.equal(benchmarkAdminState("available").visible,true);
+  assert.equal(benchmarkAdminState("legacy").visible,true);
+  assert.equal(benchmarkAdminState("legacy").configurable,false);
+});

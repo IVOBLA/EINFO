@@ -1108,7 +1108,7 @@ Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, 
 
 **Funktionsweise:** Der Abschnitt erscheint nur bei einem serverseitig verfügbaren Zusatzmodul. Standardfälle bleiben unverändert. Administratoren erfassen eigene Fälle, erstellen neue Revisionen und exportieren Laufmesswerte.
 
-**Voraussetzungen:** Das optionale Modul muss eingerichtet sein. Es ist ausschließlich für Administratoren sichtbar; für Änderungen muss der Master-Key entsperrt sein. Der Ausführungsdienst ist in diesem Entwicklungsstand noch nicht freigegeben.
+**Voraussetzungen:** Das optionale Modul muss eingerichtet sein. Unter KI-Modell-Verwaltung muss der Zugriff auf den Benchmark aktiviert sein. Es ist ausschließlich für Administratoren sichtbar; für Änderungen muss der Master-Key entsperrt sein. Der Ausführungsdienst ist in diesem Entwicklungsstand noch nicht freigegeben.
 
 **Einrichtung:** Aufgabenart auswählen, Testauftrag, Prüfkriterium und Referenzdaten erfassen. Bei OCR ein echtes PNG- oder JPEG-Scanbild bis 7 MiB auswählen, den Solltext manuell prüfen und alle drei Bestätigungen setzen. Bei tatsächlich leeren Feldern den Solltext leer lassen und ebenso bestätigen; damit lässt sich Falschbefüllung messen. Testfall direkt speichern.
 
@@ -1381,7 +1381,7 @@ Bedienelemente:
 
 **Einrichtung:** Weitere Ollama-Rechner unter „Ollama-Server“ anlegen, speichern und mit „Verbindung testen“ prüfen. Dann Aufgabe aufklappen, Server und Modell wählen, Werte ändern, testen, speichern.
 
-**Auswirkungen:** Wirkt auf alle künftigen KI-Anfragen der Aufgabe.
+**Auswirkungen:** Modelländerungen wirken auf künftige KI-Anfragen der Aufgabe. Beim installierten Zusatzmodul sperrt „Benchmark deaktivieren“ den Zugriff auf Katalog und Ergebnisse für alle Administratoren. Gespeicherte Daten bleiben erhalten. „Benchmark aktivieren“ gibt den Zugriff wieder frei. Beide Aktionen erfordern einen entsperrten Master-Key und starten keinen Modelllauf. Für die vollständige Entfernung ist die separate Deinstallation gemäß Installationshandbuch nötig.
 
 **Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit.
 
@@ -1395,6 +1395,7 @@ Bedienelemente:
 
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
+| Benchmark aktivieren oder deaktivieren | Sperrt oder öffnet den Katalog und die Ergebnisse für alle Administratoren. Gespeicherte Fälle und Ergebnisse bleiben erhalten. Nicht gespeicherte Entwürfe vor dem Deaktivieren sichern. Dieser Schalter startet keinen Modelllauf und ändert die produktiven Modelle nicht. | Deaktiviert, wenn der Master-Key gesperrt, die Prüfung noch offen oder eine Änderung in Arbeit ist |
 | System-Status aktualisieren | Liest GPU-/CPU-Auslastung und geladene Modelle neu ein. | – |
 | Aktualisierungsintervall | Wie oft die Auslastungsgrafik aktualisiert wird. | – |
 | Zeitraum | Angezeigter Zeitraum der Auslastungsgrafik. | – |

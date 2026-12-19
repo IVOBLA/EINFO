@@ -38,7 +38,9 @@ test("single sequence checkpoint is scoped by run ID and index",async()=>{
 
 test("custom edits atomically retain immutable prior definition and reject stale/disabled version",async()=>{
   const calls=[];let rowCount=1,transactions=0;
-  const repo=createBenchmarkRepository({configTransaction:async fn=>{transactions++;return fn({query:async(sql,params)=>{calls.push({sql,params});return {rowCount,rows:[]}}})}});
+  const repo=createBenchmarkRepository({configTransaction:async fn=>{transactions++;return fn({query:async(sql,params)=>{if(sql.includes("pg_advisory_xact_lock_shared"))return {};
+    if(sql.includes("has_column_privilege"))return {rows:[{settings:{}}]};
+    calls.push({sql,params});return {rowCount,rows:[]}}})}});
   await repo.replaceCustomCase({id:"old",expectedVersion:"v1",nextId:"new",definition:{version:"v2"}});
   assert.equal(transactions,1);assert.match(calls[0].sql,/SET enabled=false/);assert.match(calls[1].sql,/INSERT INTO/);
   rowCount=0;await assert.rejects(repo.replaceCustomCase({id:"old",expectedVersion:"v1",nextId:"new",definition:{version:"v2"}}),/geändert/);
@@ -102,4 +104,13 @@ test('a replaced durable generation cannot write any run-state transition',async
     assert.equal(locks,2);
     await resumedLease.release();
   }
+});
+
+test("deactivation masks execution without modifying the separate runtime grant",async()=>{
+  const db={query:async sql=>{
+    assert.match(sql,/SELECT enabled,settings/);
+    return {rows:[{enabled:true,settings:{moduleDisabled:true}}]};
+  }};
+  const repo=createBenchmarkRepository({configTransaction:fn=>fn(db)});
+  assert.equal((await repo.settings()).enabled,false);
 });

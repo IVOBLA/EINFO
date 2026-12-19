@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 584 |
-| davon mit Hoverhelp | 584 (100 %) |
-| Hilfetexte (Controls) | 592 |
+| Bedienelemente im Adminpanel | 585 |
+| davon mit Hoverhelp | 585 (100 %) |
+| Hilfetexte (Controls) | 593 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
@@ -53,7 +53,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
-| `llm` | KI-Modell-Verwaltung | 64 |
+| `llm` | KI-Modell-Verwaltung | 65 |
 | `scenario-templates` | Szenariovorlagen | 6 |
 | `knowledge` | Wissensbasis (RAG) | 5 |
 | `filter` | Hybrid-Filter | 31 |
@@ -318,6 +318,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BackupPanel.jsx | input:file | `backup-restore.pcFile` |
 | components/BackupPanel.jsx | button:button | `backup-restore.pcUpload` |
 | components/ChatbotBehaviorAdminPanel.jsx | input:number | dynamisch: ``chatbot-behavior.${key}`` |
+| components/BenchmarkAdminPanel.jsx | button:button | `llm.benchmarkSwitch` |
 | components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.identity` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.refresh` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.filter` |

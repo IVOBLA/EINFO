@@ -8,6 +8,23 @@ import {exportCsv,exportJson,exportPdf} from "./export.mjs";
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const reject=(status,message)=>Object.assign(Error(message),{status});
+// Piggyback on an existing admin-only request. No probe from a normal ESAS
+// client to an absent endpoint. Optional failure leaves worker config usable.
+export function benchmarkDiscovery(repository){
+  return async (_req,res,next)=>{
+    let state="unavailable";
+    try{
+      if(await repository.isInstalled()){
+        const settings=await repository.settings();
+        if(settings)state=settings.disabled?"disabled":settings.configurable?"available":"legacy";
+      }
+    }catch{/* No operational setting or error detail is exposed. */}
+    res.set("Cache-Control","no-store");
+    res.set("X-ESAS-KI-Benchmark",state);
+    next();
+  };
+}
+
 export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocked}){
   if(typeof hasAdmin!=="function"||typeof isUnlocked!=="function")throw TypeError("Adminprüfung fehlt");
   // No request body or route parameter can substitute for the session actor.
@@ -17,7 +34,7 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     if(req.user.id===null||req.user.id===undefined||!String(req.user.id).trim())throw reject(403,"Benutzeridentität fehlt");
     return String(req.user.id);
   }
-  function handle(fn,{write=false}={}){
+  function handle(fn,{write=false,management=false}={}){
     return async(req,res,next)=>{
       try{
         const id=actor(req);
@@ -27,6 +44,7 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
         if(await repository.isInstalled()!==true)throw reject(503,"Benchmark-Modul nicht vollständig installiert");
         const settings=await repository.settings();
         if(!settings)throw reject(503,"Benchmark-Modul nicht installiert");
+        if(!management&&settings.disabled===true)throw reject(409,"Benchmark-Modul deaktiviert");
         const cases=createCustomCaseService({repository,authorize:async candidate=>candidate===id&&hasAdmin(req.user)===true});
         await fn({req,res,id,settings,cases});
       }catch(error){
@@ -36,8 +54,14 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     };
   }
   router.get("/",handle(async({res,settings})=>res.json({
-    installed:true,enabled:settings.enabled===true,executionAvailable:false,catalogVersion:CATALOG_VERSION
-  })));
+    installed:true,disabled:settings.disabled===true,enabled:settings.enabled===true,executionAvailable:false,catalogVersion:CATALOG_VERSION
+  }),{management:true}));
+  router.put("/disabled",handle(async({req,res,id})=>{
+    if(typeof req.body?.disabled!=="boolean"||Object.keys(req.body).length!==1)
+      throw reject(400,"Modulstatus muss eindeutig angegeben werden");
+    const result=await repository.setModuleDisabled({disabled:req.body.disabled,actor:id});
+    res.json({...result,executionAvailable:false});
+  },{management:true,write:true}));
   router.get("/catalog",handle(async({res,id,cases})=>res.json({
     version:CATALOG_VERSION,standard:standardCases,coverage:catalogCoverage(),
     custom:await cases.list(id)

@@ -16,7 +16,8 @@ import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel
 import ExperimentalScenarioAdminPanel from "../components/ExperimentalScenarioAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import ChatbotBehaviorAdminPanel from "../components/ChatbotBehaviorAdminPanel.jsx";
-import BenchmarkAdminPanel, {benchmarkAvailable} from "../components/BenchmarkAdminPanel.jsx";
+import BenchmarkAdminPanel, {BenchmarkModuleSwitch} from "../components/BenchmarkAdminPanel.jsx";
+import {benchmarkAdminState} from "../components/benchmarkCaseDraft.js";
 import WebSearchAdminPanel from "../components/WebSearchAdminPanel.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
@@ -309,13 +310,8 @@ function AddUrlOverride({ onAdd, disabled }) {
 
 export default function User_AdminPanel() {
   const { user } = useUserAuth();
-  const [hasBenchmark,setHasBenchmark]=useState(false);
-  useEffect(()=>{
-    const controller=new AbortController();
-    setHasBenchmark(false);
-    if(userHasAdminRole(user))benchmarkAvailable(controller.signal).then(available=>{if(!controller.signal.aborted)setHasBenchmark(available);});
-    return ()=>controller.abort();
-  },[user?.id,userHasAdminRole(user)]);
+  const [benchmarkState,setBenchmarkState]=useState(null);
+  const hasBenchmark=userHasAdminRole(user)&&benchmarkAdminState(benchmarkState).visible;
   const adminAreas=useMemo(()=>ADMIN_AREAS.map(a=>a.id==="ki"&&!hasBenchmark?{...a,sections:a.sections.filter(([sid])=>sid!=="ki-benchmark")}:a),[hasBenchmark]);
   const {state:demoState,statusError:demoStatusError,applyStatus:applyDemoStatus}=useDemoMode();
   const [savingDemoMode,setSavingDemoMode]=useState(false);
@@ -813,6 +809,7 @@ export default function User_AdminPanel() {
       // Worker-Config laden
       try {
         const wcRes = await fetch("/api/user/admin/worker/config", { credentials: "include", cache: "no-store" });
+        setBenchmarkState(wcRes.ok?wcRes.headers.get("X-ESAS-KI-Benchmark"):null);
         if (wcRes.ok) {
           const wcData = await wcRes.json();
           if (wcData.ok !== false && wcData.config) {
@@ -3046,6 +3043,7 @@ export default function User_AdminPanel() {
               </AdminSection>
               <AdminSection helpId="llm" id={sectionDomId("llm")} description="Ordnet KI-Aufgaben Modelle und Vorlagen zu und bestimmt damit, welche Konfiguration der Chatbot für die jeweilige Aufgabe verwendet." title="KI-Modell-Verwaltung">
                 <div className="mt-3">
+                  <BenchmarkModuleSwitch state={benchmarkState} locked={locked||loading||demoMasterLocked!==false} onChange={setBenchmarkState} />
                   <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
                   <ChatbotBehaviorAdminPanel locked={locked} />
                 </div>

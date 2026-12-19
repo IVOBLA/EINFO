@@ -13,6 +13,7 @@ const runtimeGrants=Object.freeze({
   ],
   config:[
     "GRANT SELECT ON TABLE public.ki_benchmark_config_version, public.ki_benchmark_settings TO einfo_config_runtime",
+    "GRANT UPDATE (settings) ON TABLE public.ki_benchmark_settings TO einfo_config_runtime",
     "GRANT SELECT, INSERT, UPDATE ON TABLE public.ki_benchmark_custom_cases TO einfo_config_runtime"
   ]
 });

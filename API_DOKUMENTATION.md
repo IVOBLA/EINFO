@@ -3014,11 +3014,14 @@ Kontaktänderung für nicht archivierte Kacheln aller Arten und Status. Authenti
 
 ## Optionales KI-Modellbenchmark-API (SQL, Entwicklungsstand)
 
-Basis: `/api/admin/ki-benchmark`. Die Routen werden nur bei `EINFO_KI_BENCHMARK=1` eingebunden. Die optionale SQL-Installation in Core und Config ist separat nötig; siehe `docs/INSTALLATION.md`. Alle Anfragen erfordern eine gültige Sitzung mit Admin-Rolle, Schreibzugriffe zusätzlich einen entsperrten Master-Key. Der Server übernimmt die Benutzer-ID ausschließlich aus der Sitzung. Die normale Wartungssperre bleibt wirksam; Antworten sind nicht cachebar. Fehlende Modul-Tabellen ergeben HTTP 503. Eine Start-, Aktivierungs-, Pause- oder Abbruch-Route ist in diesem Stand nicht freigegeben.
+Basis: `/api/admin/ki-benchmark`. Die Routen werden nur bei `EINFO_KI_BENCHMARK=1` eingebunden. Die optionale SQL-Installation in Core und Config ist separat nötig; siehe `docs/INSTALLATION.md`. Alle Anfragen erfordern eine gültige Sitzung mit Admin-Rolle, Schreibzugriffe zusätzlich einen entsperrten Master-Key. Der Server übernimmt die Benutzer-ID ausschließlich aus der Sitzung. Die normale Wartungssperre bleibt wirksam; Antworten sind nicht cachebar. Fehlende Modul-Tabellen ergeben HTTP 503. Der Schalter steuert allein die Verfügbarkeit des Moduls. Für die Ausführungsberechtigung, den Start, die Pause und den Abbruch von Modellläufen gibt es keine freigegebene Route.
+
+Bei der bestehenden Admin-Anfrage `GET /api/user/admin/worker/config` zeigt der optionale Antwortheader `X-ESAS-KI-Benchmark` den Zustand `available`, `disabled`, `legacy` (bisherige Modulrechte) oder `unavailable`. Ohne Modul fehlt der Header. Der Client fragt in diesem Fall keinen Benchmark-Endpunkt ab. Im deaktivierten Zustand sind nur Status und Modulwechsel zulässig. Übrige Modulrouten liefern HTTP 409. Ein veralteter Wechsel auf den bereits gesetzten Zustand ergibt ebenfalls 409. Die getrennte Ausführungsberechtigung `enabled` ist für die Anwendung schreibgeschützt.
 
 | Methode | Pfad relativ zur Basis | Funktion |
 |---|---|---|
-| GET | `/` | Installationsstatus, Aktivierungszustand, `executionAvailable: false`, Katalogversion |
+| GET | `/` | Installationsstatus, `disabled`, wirksames `enabled`, `executionAvailable: false`, Katalogversion |
+| PUT | `/disabled` | Nur `{"disabled":true}` zum Deaktivieren oder `{"disabled":false}` zum Reaktivieren. Benutzerkennung aus der Sitzung. Gespeicherte Testfälle und Ergebnisse bleiben erhalten. |
 | GET | `/catalog` | Unveränderliche Standardfälle, Standard-Mindestabdeckung, eigene Fälle und Revisionen (ohne Bildbytes) |
 | POST | `/cases` | Eigenen Fall anlegen; 201 mit ID und Version |
 | PUT | `/cases/:id` | Neue Revision, Body `{expectedVersion, definition}`; bisherige aktive Revision wird deaktiviert |

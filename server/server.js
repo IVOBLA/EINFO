@@ -904,11 +904,13 @@ app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restor
 // normal installation. A missing addon must not prevent ESAS from starting.
 if(process.env.EINFO_KI_BENCHMARK==="1"){
   try{
-    const [{createBenchmarkAdminRoutes},{createBenchmarkRepository}]=await Promise.all([
+    const [{createBenchmarkAdminRoutes,benchmarkDiscovery},{createBenchmarkRepository}]=await Promise.all([
       import("../modules/ki-benchmark/adminRoutes.mjs"),import("../modules/ki-benchmark/repository.mjs")
     ]);
+    const repository=createBenchmarkRepository({coreTransaction,configTransaction});
+    app.get("/api/user/admin/worker/config",User_requireAdmin,benchmarkDiscovery(repository));
     app.use("/api/admin/ki-benchmark",User_requireAdmin,createBenchmarkAdminRoutes({
-      router:express.Router(),repository:createBenchmarkRepository({coreTransaction,configTransaction}),
+      router:express.Router(),repository,
       hasAdmin:user=>User_hasRole(user,"Admin"),isUnlocked:User_isUnlocked
     }));
   }catch(error){

@@ -352,6 +352,20 @@ if [[ "$optional" == 0 ]]; then
   curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"task":"chat","prompt":"CI Modulprüfung","criterion":"CI Antwort"}' "$base/api/admin/ki-benchmark/cases" | jq -e '.id and .version'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.standard|length)==340 and (.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs" | jq -e '.runs == []'
+  # The regular worker config response advertises the module, so clients need
+  # no optional endpoint probe. Toggling it must retain cases and deny execution.
+  module_header(){
+    curl -fsS -b "$tmp/cookies" -D "$tmp/worker-headers" "$base/api/user/admin/worker/config" | jq -e '.ok == true'
+    tr -d '\r' <"$tmp/worker-headers" | grep -iq "^X-ESAS-KI-Benchmark: $1$"
+  }
+  module_header available
+  curl -fsS -b "$tmp/cookies" -X PUT -H 'Content-Type: application/json' -d '{"disabled":true}' "$base/api/admin/ki-benchmark/disabled" | jq -e '.disabled == true and .executionAvailable == false'
+  module_header disabled
+  [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/api/admin/ki-benchmark/catalog")" == 409 ]]
+  curl -fsS -b "$tmp/cookies" -X PUT -H 'Content-Type: application/json' -d '{"disabled":false}' "$base/api/admin/ki-benchmark/disabled" | jq -e '.disabled == false and .executionAvailable == false'
+  module_header available
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
+
   if sudo bash /home/bfkdo/ESAS/script/deploy.sh --ohne-benchmark; then echo "Removal accepted while server active" >&2; exit 1; fi
   sudo systemctl stop kanban-wms kanban-server
   # Crash between reserving the databases and starting the first worker.
@@ -395,6 +409,8 @@ curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
 if [[ "$optional" == 0 ]]; then
   restore_login
   [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/api/admin/ki-benchmark")" == 404 ]]
+  curl -fsS -b "$tmp/cookies" -D "$tmp/worker-headers" "$base/api/user/admin/worker/config" | jq -e '.ok == true'
+  if grep -iq '^X-ESAS-KI-Benchmark:' "$tmp/worker-headers"; then echo "Unexpected benchmark header after removal" >&2; exit 1; fi
 fi
 
 # Test the ordinary update path as the actual application user. A synthetic

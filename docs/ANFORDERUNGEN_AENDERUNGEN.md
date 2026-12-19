@@ -9,6 +9,11 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 19.12.2026 – KI-Modellbenchmark separat deaktivieren
+
+- **Vorgabe:** Administrative Deaktivierung und vollständige Deinstallation sind getrennte Vorgänge. Ohne Zusatzmodul sollen keine Modulaufrufe stattfinden.
+- **Umsetzung:** Die bestehende Admin-Antwort zur Worker-Konfiguration meldet den verfügbaren Modulstatus. Administratoren können bei entsperrtem Master-Key den Katalog und die Ergebnisse deaktivieren und wieder freigeben. Die Einstellung und die letzte Änderung werden in Config gespeichert. Die Ausführungsberechtigung und die produktiven Modelle bleiben unverändert.
+
 ## 19.12.2026 – Exklusive Wartung bei laufenden Scan-Aufträgen
 
 - **Vorgabe:** Die Wartung darf nicht gleichzeitig mit einem Scan oder einer KI-Auswertung schreiben.

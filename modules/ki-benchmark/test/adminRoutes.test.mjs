@@ -140,3 +140,44 @@ test("wrong result identity and oversize histories cannot be compared",async()=>
   rows[1].result.modelDigest="wrong";assert.equal((await read()).status,409);
   run.plan=Array(10001).fill({});assert.equal((await read()).status,413);
 });
+
+test("Modulwechsel ist nur mit Admin-Sitzung und offenem Master-Key möglich",async()=>{
+  const changes=[];
+  let disabled=false;
+  const repositoryOverrides={
+    settings:async()=>({disabled,enabled:false}),
+    setModuleDisabled:async args=>{changes.push(args);disabled=args.disabled;return {disabled};}
+  };
+  const {invoke}=setup({repositoryOverrides});
+  const body={disabled:true};
+  assert.equal((await invoke("put","/disabled",{body,user:null})).status,401);
+  assert.equal((await invoke("put","/disabled",{body,user:{role:"S1",id:"u"}})).status,403);
+  assert.equal((await setup({unlocked:false,repositoryOverrides}).invoke("put","/disabled",{body})).status,423);
+  for(const invalid of [null,{}, {disabled:"false"},{disabled:true,actor:"foreign"},{disabled:true,enabled:true}])
+    assert.equal((await invoke("put","/disabled",{body:invalid})).status,400);
+  assert.deepEqual(changes,[]);
+  assert.deepEqual((await invoke("put","/disabled",{body})).data,{disabled:true,executionAvailable:false});
+  assert.deepEqual(changes,[{disabled:true,actor:"17"}]);
+  assert.equal((await invoke("get","/")).data.disabled,true);
+  for(const [method,path] of [["get","/catalog"],["get","/runs"],["post","/cases"],["put","/cases/:id"],
+    ["patch","/cases/:id/enabled"],["get","/runs/:id/comparison"],["get","/runs/:id/export/:format"]]){
+    assert.equal((await invoke(method,path)).status,409);
+  }
+  assert.deepEqual((await invoke("put","/disabled",{body:{disabled:false}})).data,{disabled:false,executionAvailable:false});
+  assert.equal((await invoke("get","/catalog")).data.standard.length,340);
+});
+
+test("Modulerkennung lässt die reguläre Admin-Antwort bei Ausfällen weiterlaufen",async()=>{
+  const {benchmarkDiscovery}=await import("../adminRoutes.mjs");
+  for(const [settings,expected] of [[{configurable:true},"available"],[{disabled:true,configurable:true},"disabled"],
+      [{configurable:false},"legacy"],[null,"unavailable"],[new Error("private"),"unavailable"]]){
+    let count=0;
+    const headers={};
+    const discovery=benchmarkDiscovery({isInstalled:async()=>true,settings:async()=>{
+      if(settings instanceof Error)throw settings;return settings;
+    }});
+    await discovery({},{set(key,value){headers[key]=value;}},()=>count++);
+    assert.equal(count,1);
+    assert.deepEqual(headers,{"Cache-Control":"no-store","X-ESAS-KI-Benchmark":expected});
+  }
+});

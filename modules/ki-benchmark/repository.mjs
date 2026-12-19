@@ -56,23 +56,54 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     ]);
     return [core,config].every(rows=>rows.length===1&&rows[0].version===1);
   };
-  const settings=()=>configTransaction(async client=>(await client.query("SELECT enabled,settings FROM public.ki_benchmark_settings WHERE singleton")).rows[0]??null);
+  // The execution grant is a separate, read-only column. Disabling the
+  // addon masks that grant for the planner and for admission under the lease.
+  const readSettings=async client=>{
+    const row=(await client.query(`SELECT enabled,settings,
+      has_column_privilege(current_user,'public.ki_benchmark_settings','settings','UPDATE') AS configurable
+      FROM public.ki_benchmark_settings WHERE singleton`)).rows[0];
+    if(!row)return null;
+    const value=row.settings?.moduleDisabled;
+    if(value!==undefined&&typeof value!=="boolean")throw fail("Ungültiger Benchmark-Modulstatus");
+    return {...row,disabled:value===true,enabled:row.enabled===true&&value!==true};
+  };
+  const settings=()=>configTransaction(readSettings);
+  // Serialize the switch with case revisions in this Config database, even
+  // on older installations that have SELECT-only settings permissions.
+  const catalogWrite=work=>configTransaction(async client=>{
+    await client.query("SELECT pg_advisory_xact_lock_shared('public.ki_benchmark_settings'::regclass::oid::bigint)");
+    if((await readSettings(client))?.disabled!==false)throw fail("Benchmark-Modul deaktiviert");
+    return work(client);
+  });
+  const setModuleDisabled=({disabled,actor})=>configTransaction(async client=>{
+    if(typeof disabled!=="boolean"||typeof actor!=="string"||!actor.trim())throw fail("Ungültiger Modulwechsel");
+    await client.query("SELECT pg_advisory_xact_lock('public.ki_benchmark_settings'::regclass::oid::bigint)");
+    const current=await readSettings(client);
+    if(!current?.configurable)throw fail("Modulrechte im Prüfstand mit --mit-benchmark aktualisieren");
+    if(current.disabled===disabled)throw fail("Modulstatus wurde bereits geändert. Adminpanel neu laden.");
+    const {rowCount}=await client.query(`UPDATE public.ki_benchmark_settings
+      SET settings=settings || jsonb_build_object('moduleDisabled',$1::boolean,
+          'moduleChangedBy',$2::text,'moduleChangedAt',clock_timestamp())
+      WHERE singleton AND COALESCE(settings->'moduleDisabled','false'::jsonb)=to_jsonb(NOT $1::boolean)`,[disabled,actor]);
+    if(rowCount!==1)throw fail("Modulstatus wurde geändert. Adminpanel neu laden.");
+    return {disabled};
+  });
   const listCustomCases=()=>configTransaction(async client=>(await client.query(
     "SELECT id,enabled,definition-'image' AS definition,updated_at FROM public.ki_benchmark_custom_cases ORDER BY updated_at DESC,id")).rows);
   const loadCustomCase=id=>configTransaction(async client=>(await client.query(
     "SELECT id,enabled,definition FROM public.ki_benchmark_custom_cases WHERE id=$1::uuid",[id])).rows[0]??null);
-  const insertCustomCase=({id,definition})=>configTransaction(async client=>{
+  const insertCustomCase=({id,definition})=>catalogWrite(async client=>{
     await client.query("INSERT INTO public.ki_benchmark_custom_cases(id,definition) VALUES($1::uuid,$2::jsonb)",[id,JSON.stringify(definition)]);
   });
-  const replaceCustomCase=({id,expectedVersion,nextId,definition})=>configTransaction(async client=>{
+  const replaceCustomCase=({id,expectedVersion,nextId,definition})=>catalogWrite(async client=>{
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=false,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2 AND enabled",[id,expectedVersion]);
     if(rowCount!==1)throw fail("Testfall wurde geändert oder deaktiviert");
     await client.query("INSERT INTO public.ki_benchmark_custom_cases(id,definition) VALUES($1::uuid,$2::jsonb)",[nextId,JSON.stringify(definition)]);
   });
-  const setCustomCaseEnabled=({id,expectedVersion,enabled})=>configTransaction(async client=>{
+  const setCustomCaseEnabled=({id,expectedVersion,enabled})=>catalogWrite(async client=>{
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2",[id,expectedVersion,enabled]);
     if(rowCount!==1)throw fail("Testfall-Version nicht vorhanden");
   });
-  return Object.freeze({isInstalled,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings});
+  return Object.freeze({isInstalled,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,setModuleDisabled});
 }
 
