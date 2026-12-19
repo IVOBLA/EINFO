@@ -1,6 +1,7 @@
 // Child entrypoint. No database or production settings imports. The model
 // adapter operates on one immutable command at a time; the authenticated
 // parent supplies context, SQL proof and lease assertions over inherited IPC.
+import {measureLocalRequest} from "./hostSamples.mjs";
 import {randomUUID} from "node:crypto";
 import {createConfiguredModelAdapter} from "./modelAdapter.mjs";
 import {createOllamaAdapter} from "./ollama.mjs";
@@ -24,6 +25,7 @@ function rpc(method,fields={}){
 function makeAdapter(features){
   const resolveServerUrl=serverId=>rpc("resolveServer",{serverId});
   return createConfiguredModelAdapter({
+    measureRequest:measureLocalRequest,
     resolveServer:async serverId=>createOllamaAdapter({baseUrl:await resolveServerUrl(serverId)}),
     prepareCase:()=>rpc("prepareCase"),
     ...(features.probe?{applySimulationProbe:({phase,raw})=>rpc("applyProbe",{phase,raw})}:{}),

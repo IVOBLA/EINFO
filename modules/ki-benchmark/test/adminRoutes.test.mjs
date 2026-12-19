@@ -93,3 +93,50 @@ test("PDF export is admin-only, bounded, and unavailable while running",async()=
   const rejected=await oversize.invoke("get","/runs/:id/export/:format",{params});
   assert.equal(rejected.status,413);assert.equal(rejected.headers["Content-Disposition"],undefined);
 });
+
+function sampleComparison(){
+  const plan=[0,1].map(index=>({index,repetition:0,fixture:{id:"c",task:"chat",version:"v1",mandatory:true,prompt:"SECRET"},
+    model:{serverId:"local",name:"model"+index,digest:"hash"+index,baseline:index===0,ollamaVersion:"v2",profile:{id:"p",baselineId:"p",label:"baseline"}}}));
+  const rows=plan.map(({model,index})=>({case_index:index,result:{caseId:"c",task:"chat",modelDigest:model.digest,modelName:model.name,
+    profileId:"p",promptVersion:"prompt",catalogVersion:"v1",ollamaVersion:"v2",repetition:0,serverId:"local",durationMs:index?80:100,
+    raw:"SECRET",sequenceCheckpoint:{context:"SECRET"},evaluation:{completed:true,qualityPassed:true,factMatches:[{fact:"SECRET"}]}}}));
+  const run={plan,nextIndex:2,status:"completed"};
+  const request=setup({unlocked:false,repositoryOverrides:{load:async()=>run,comparisonRows:async()=>rows}});
+  return {run,rows,read:(options={})=>request.invoke("get","/runs/:id/comparison",{params:{id},...options})};
+}
+test("historical comparison is admin-only and exports aggregates without case text",async()=>{
+  const {read}=sampleComparison();
+  assert.equal((await read({user:null})).status,401);
+  assert.equal((await read({user:{id:"s1",role:"S1"}})).status,403);
+  assert.equal((await read({params:{id:"wrong"}})).status,400);
+  const out=await read();
+  assert.equal(out.status,200);assert.equal(out.headers["Cache-Control"],"no-store");
+  assert.doesNotMatch(JSON.stringify(out.data),/SECRET/);
+  const [basis,candidate]=out.data.groups;
+  assert.equal(basis.reference,true);assert.equal(candidate.reference,false);
+  assert.equal(candidate.deltaMs,-20);assert.equal(candidate.reviewEligible,true);
+  assert.equal(candidate.automaticAdoption,false);assert.equal(candidate.quality.valid,1);
+});
+test("no release for missing review, incomplete plans, mandatory failure or inconsistent prompt",async()=>{
+  const {read,rows,run}=sampleComparison();
+  const candidate=async()=>(await read()).data.groups[1];
+  rows[1].result.evaluation.qualityPassed=null;
+  assert.equal((await candidate()).mandatoryOpen,1);assert.equal((await candidate()).reviewEligible,false);
+  rows[1].result.evaluation.qualityPassed=false;
+  assert.equal((await candidate()).mandatoryFailed,1);assert.equal((await candidate()).failures,1);
+  rows[1].result.evaluation.qualityPassed=true;
+  rows[1].result.promptVersion="different";
+  assert.equal((await candidate()).comparable,false);assert.equal((await candidate()).deltaMs,null);
+  rows[1].result.promptVersion="prompt";
+  run.status="running";assert.equal((await read()).status,409);
+  run.status="recovery";assert.equal((await read()).status,409);
+  run.status="paused";rows.pop();run.nextIndex=1;
+  assert.equal((await candidate()).mandatoryOpen,1);assert.equal((await candidate()).recorded,0);
+  assert.equal((await candidate()).reviewEligible,false);
+  run.status="completed";assert.equal((await read()).status,409);
+});
+test("wrong result identity and oversize histories cannot be compared",async()=>{
+  const {read,rows,run}=sampleComparison();
+  rows[1].result.modelDigest="wrong";assert.equal((await read()).status,409);
+  run.plan=Array(10001).fill({});assert.equal((await read()).status,413);
+});

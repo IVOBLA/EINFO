@@ -20,6 +20,7 @@ import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../mo
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
 import {createConfiguredRunPlanner} from "../../modules/ki-benchmark/runPlanning.mjs";
 import {createBenchmarkManager} from "../../modules/ki-benchmark/manager.mjs";
+import {compareRun} from "../../modules/ki-benchmark/runComparison.mjs";
 import {createBenchmarkProcessAdapter} from "../../modules/ki-benchmark/processAdapter.mjs";
 import {createExclusiveMaintenanceRepository} from "../services/exclusiveMaintenanceRepository.mjs";
 import {createExclusiveMaintenance} from "../utils/exclusiveMaintenance.mjs";
@@ -203,6 +204,16 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           assert.equal(new Set(stored.map(row=>row.result.caseId)).size,10);
           assert.ok(stored.every(row=>row.result.ollamaVersion===version&&row.result.modelDigest===modelDigest&&row.result.promptVersion==="ci-mock-prompt"));
           assert.deepEqual(stored.map(row=>row.result.warmModel),[false,...Array(9).fill(true)]);
+          const comparisonRows=await repo.comparisonRows(planned.runId);
+          assert.equal(comparisonRows.length,10);
+          assert.ok(comparisonRows.every(row=>!Object.hasOwn(row.result,"raw")&&!Object.hasOwn(row.result.evaluation,"factMatches")));
+          const [comparison]=compareRun(await repo.load(planned.runId),comparisonRows);
+          assert.equal(comparison.reference,true);
+          assert.equal(comparison.recorded,10);
+          assert.equal(comparison.mandatoryOpen,10);
+          assert.equal(comparison.reviewEligible,false);
+          assert.equal(comparison.comparable,true);
+          assert.ok(comparison.resource.hostRamBytes>=0&&comparison.resource.hostRamBytes!==null);
           assert.equal(generations,10);assert.equal(gatedGenerations,10);
           assert.equal(unloads,1);assert.equal(loaded,false);
           assert.equal(await runGuardRepo.read(),null);assert.equal(gate.active,false);

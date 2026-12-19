@@ -1,5 +1,6 @@
 // Exports exclude raw prompts/answers by default; admin review remains separate.
-const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","quantization","durationMs","loadMs","totalMs","wallMs","generationMs","ttftMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationRejected","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","rolesValid","factsValid","contextValid","invalidApplied","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","charErrors","wordErrors","referenceCharacters","referenceWords","retrievalK","recallAtK","reciprocalRank","precisionAtK","retrievalExpectedCount","retrievalReturnedCount","retrievalMatchingCount","retrievalMissingCount","retrievalUnexpectedCount","retrievalDuplicateCount","retrievalExactSet","retrievalExactRequired","ocrExact","ocrFalseFill","ocrOmitted"];
+const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","quantization","durationMs","loadMs","totalMs","wallMs","generationMs","ttftMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationRejected","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","rolesValid","factsValid","contextValid","invalidApplied","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","charErrors","wordErrors","referenceCharacters","referenceWords","retrievalK","recallAtK","reciprocalRank","precisionAtK","retrievalExpectedCount","retrievalReturnedCount","retrievalMatchingCount","retrievalMissingCount","retrievalUnexpectedCount","retrievalDuplicateCount","retrievalExactSet","retrievalExactRequired","ocrExact","ocrFalseFill","ocrOmitted",
+  ...["hostCpuPercent","hostRamBytes","hostGpuPercent","hostVramBytes"].flatMap(key=>[key+"Max",key+"Samples"])];
 function project(row){
   const evaluation=row.evaluation||{};
   const ocr=evaluation.ocr||{};
@@ -52,7 +53,8 @@ export function benchmarkReportSections(groups,{runId,catalogVersion,status,next
     `Gespeicherte Ergebnisse: ${groups.reduce((sum,g)=>sum+g.count,0)}; Vergleichsgruppen: ${groups.length}`,
     "Ausschließlich gespeicherte Messwerte; keine neuen Modellaufrufe und keine automatische Modellfreigabe.",
     "n = Anzahl verfügbarer Messungen bzw. bewerteter Ergebnisse. Nicht gemessene Werte bleiben unbekannt.",
-    "Ollama-Residenzwerte sind Momentaufnahmen; keine RAM-/VRAM-/CPU-/GPU-Spitzenmessung.",
+    "Ollama-Residenzwerte sind Momentaufnahmen. Lokale Systemwerte umfassen alle Prozesse. Kurze Spitzen können zwischen den Stichproben liegen.",
+    "GPU zeigt die höchste Auslastung einer Karte, VRAM den gleichzeitig belegten Speicher aller erfassten NVIDIA-Karten.",
     "Schema-Erholung bedeutet zuerst ungültig und abschließend gültig, nicht Anzahl der Reparaturversuche.",
     "Vollständige Einzelwerte und Identitäten (auch bei gekürzten Bezeichnungen) in CSV/JSON. Keine Rohprompts, Rohantworten oder Scans."
   ]};
@@ -68,6 +70,11 @@ export function benchmarkReportSections(groups,{runId,catalogVersion,status,next
     rateLine("Modell bereits geladen",g.warmModel),
     ...[["Modellresidenz (Byte)","residentModelBytes"],["VRAM-Residenz (Byte)","residentVramBytes"],["Kontextlänge","residentContextLength"]]
       .map(([label,key])=>`${label}: beobachtetes Maximum ${reportNumber(g.residencySnapshots[key].maxObserved)} (n=${g.residencySnapshots[key].count})`),
+    ...[["CPU (%)","hostCpuPercent"],["RAM (Byte)","hostRamBytes"],["GPU (%)","hostGpuPercent"],["VRAM (Byte)","hostVramBytes"]]
+      .map(([label,key])=>{
+        const sample=g.hostSamples?.[key];
+        return "System "+label+" – beobachtetes Maximum "+reportNumber(sample?.maxObserved)+" ("+(sample?.samples??0)+" Stichproben, n="+(sample?.count??0)+")";
+      }),
     rateLine("Erstschema gültig",g.firstSchemaPass),rateLine("Endschema gültig",g.finalSchemaPass),rateLine("Schema-Erholung",g.schemaRecovered),
     ...(g.simulationProof?[`Vollständiger Simulationsnachweis (inkl. Rückrollung): ${g.simulationProof.passed} / ${g.simulationProof.count} Ergebnisse; keine Freigabe`]:[]),
     errorLine("OCR CER",g.ocr.cer),errorLine("OCR WER",g.ocr.wer),rateLine("OCR exakt",g.ocr.exact),rateLine("OCR Falschbefüllung",g.ocr.falseFill),rateLine("OCR Auslassung",g.ocr.omitted),

@@ -65,6 +65,10 @@ test("actual child process uses production model adapter; authoritative Core con
   assert.equal(result.evaluation.rollbackVerified,true);
   assert.equal(result.warmModel,false);
   assert.equal(result.residentVramBytes,100);
+  if(process.platform==="linux"){
+    assert.ok(result.hostRamBytesSamples>=2);
+    assert.ok(result.hostRamBytesMax>=0);
+  }
   assert.equal(result.promptVersion,"p1");
   assert.equal(result.modelDigest,digest);
   assert.ok(f.assertions()>10);

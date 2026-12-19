@@ -113,7 +113,7 @@ async function executeSequenceStep(item,{adapter,repository,runId,signal,lease})
   return {...next.result,sequenceCheckpoint:{...sequence,context}};
 }
 
-export async function executeBenchmark({runId,repository,guard,adapter,signal,pauseRequested=()=>false}){
+export async function executeBenchmark({runId,repository,guard,adapter,signal,pauseRequested=()=>false,onProgress=()=>{}}){
   if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
   const lease=await guard.acquire(runId);
   let clean=false, startedRun=false, finalStatusSaved=false, startAttempted=false, startRejected=false;
@@ -132,6 +132,18 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
     }
     startedRun=true;
     let nextIndex=run.nextIndex;
+    // Use only measured, durable completions in this invocation. Time spent
+    // paused or in a previous process must never inflate the estimate.
+    let measuredMs=0,samples=0;
+    function progress(index,item){
+      const remaining=run.plan.length-index;
+      onProgress({nextIndex:index,total:run.plan.length,
+        currentCaseId:item?.fixture?.id??null,currentTask:item?.fixture?.task??null,
+        currentModel:item?.model?.name??null,currentServerId:item?.model?.serverId??null,
+        estimatedRemainingMs:remaining===0?0:samples?Math.round(measuredMs/samples*remaining):null,
+        timingSamples:samples});
+    }
+    progress(nextIndex,null);
     for(;nextIndex<run.plan.length;nextIndex++){
       const index=nextIndex;
       if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
@@ -142,9 +154,13 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
       await lease.assertExclusive();
       const item=run.plan[index],started=performance.now();
+      progress(index,item);
       const result=item.sequence?await executeSequenceStep(item,{adapter,repository,runId,signal,lease}):await adapter.execute(item,{signal,lease});
       await lease.assertExclusive();
       await repository.checkpoint(runId,index,{...result,durationMs:performance.now()-started},lease);
+      measuredMs+=performance.now()-started;
+      samples++;
+      progress(index+1,null);
     }
     if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
     await adapter.cleanup({lease});

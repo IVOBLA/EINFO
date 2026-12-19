@@ -12,7 +12,7 @@ const requiredText=(value,label)=>{
 };
 const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b.digest&&a?.profileId===(b.profile?.id??null);
 
-export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan}){
+export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan,measureRequest=(_target,request)=>request()}){
   if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
   let loaded=null;
   async function verify({model,client},signal,lease){
@@ -110,8 +110,11 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       // Record before the request because even a failed generation may load
       // the model; cleanup must then unload it under the same exclusive lease.
       loaded=target;
-      const response=scan?await executeScan(item,{lease,signal,serverUrl:client.baseUrl}):
-        await client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal,timeout:model.timeoutMs});
+      const response=await measureRequest({serverId:model.serverId,baseUrl:client.baseUrl},async()=>{
+        signal?.throwIfAborted();await lease.assertExclusive();signal?.throwIfAborted();
+        return scan?executeScan(item,{lease,signal,serverUrl:client.baseUrl}):
+        client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal,timeout:model.timeoutMs});
+      });
       const promptVersion=requiredText(scan?response?.promptVersion:prepared.promptVersion,"Promptversion");
       const profileLabel=requiredText(scan?response?.profileLabel:prepared.profileId,"Parameterprofil");
       const profileId=scan?requiredText(response?.profileId,"Parameterprofil-Digest"):profileFingerprint(fixture.task,prepared.options,prepared.think);

@@ -71,3 +71,42 @@ test('uncertain final status is exposed as recovery and keeps the Core gate clos
   assert.equal(f.maintenance.status().recoveryRequired,true);
   assert.equal(f.gate.active,true);
 });
+
+test("administrator progress counts only committed cases and projects no raw content",async()=>{
+  let begin,release;
+  const started=new Promise(resolve=>begin=resolve),pending=new Promise(resolve=>release=resolve);
+  const f=fixture({execute:async item=>{
+    if(item.index===0){
+      const status=(await f.manager.status("admin")).active;
+      assert.equal(status.nextIndex,0);assert.equal(status.estimatedRemainingMs,null);
+      return {raw:"vertraulich"};
+    }
+    begin();await pending;return {};
+  }});
+  f.state.plan=f.state.plan.map(({index})=>({index,fixture:{id:"case-"+index,task:"chat",prompt:"vertraulich"},
+    model:{name:"local:test",serverId:"local"}}));
+  await f.manager.start({runId:id,actor:"admin"});
+  await started;
+  const {active}=await f.manager.status("admin");
+  assert.equal(active.total,2);assert.equal(active.nextIndex,1);assert.equal(active.timingSamples,1);
+  assert.equal(active.currentCaseId,"case-1");assert.equal(active.currentModel,"local:test");
+  assert.equal(active.currentTask,"chat");assert.equal(active.currentServerId,"local");
+  assert.ok(Number.isFinite(active.estimatedRemainingMs)&&active.estimatedRemainingMs>=0);
+  assert.doesNotMatch(JSON.stringify(active),/vertraulich/);
+  release();
+  const result=await f.manager.settle();
+  assert.equal(result.estimatedRemainingMs,0);assert.equal(result.nextIndex,2);assert.equal(result.timingSamples,2);
+  assert.equal(result.currentCaseId,null);assert.equal(result.currentModel,null);
+});
+test("resume starts from persisted checkpoint with no stale timing sample",async()=>{
+  const f=fixture({execute:async()=>{
+    const {active}=await f.manager.status("admin");
+    assert.equal(active.nextIndex,1);assert.equal(active.total,2);
+    assert.equal(active.estimatedRemainingMs,null);assert.equal(active.timingSamples,0);
+    return {};
+  }});
+  f.state.status="paused";f.state.nextIndex=1;
+  await f.manager.start({runId:id,actor:"admin"});
+  const status=await f.manager.settle();
+  assert.equal(status.phase,"completed");assert.equal(status.timingSamples,1);
+});

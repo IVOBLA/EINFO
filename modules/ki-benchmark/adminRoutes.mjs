@@ -1,6 +1,7 @@
 // Optional HTTP surface. Every request stays in the normal Core auth and
 // maintenance gate. Execution endpoints must not be added here until the
 // exclusive admission/control path can run outside its own tracked request.
+import {compareRun} from "./runComparison.mjs";
 import {createCustomCaseService} from "./customCases.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
 import {exportCsv,exportJson,exportPdf} from "./export.mjs";
@@ -52,6 +53,16 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     res.json({ok:true});
   },{write:true}));
   router.get("/runs",handle(async({res})=>res.json({runs:await repository.listRuns()})));
+  router.get("/runs/:id/comparison",handle(async({req,res})=>{
+    const {id}=req.params;
+    if(!uuid.test(id))throw reject(400,"Ungültige Lauf-ID");
+    const run=await repository.load(id);
+    if(!run)throw reject(404,"Benchmarklauf nicht vorhanden");
+    if(!["completed","paused","aborted","failed"].includes(run.status))throw reject(409,"Lauf nicht auswertbar");
+    if(!Array.isArray(run.plan)||run.plan.length>10000)throw reject(413,"Ergebnisvergleich überschreitet das Limit");
+    const rows=await repository.comparisonRows(id);
+    res.json({runId:id,status:run.status,groups:compareRun(run,rows)});
+  }));
   router.get("/runs/:id/export/:format",handle(async({req,res})=>{
     const {id,format}=req.params;
     if(!uuid.test(id)||!["json","csv","pdf"].includes(format))throw reject(400,"Ungültiger Export");

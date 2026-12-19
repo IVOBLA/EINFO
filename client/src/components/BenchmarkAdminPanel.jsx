@@ -16,7 +16,42 @@ export async function benchmarkAvailable(signal){
 }
 const field="w-full rounded border px-2 py-1";
 const button="rounded border bg-white px-2 py-1 disabled:opacity-50";
+const number=(n,unit="")=>Number.isFinite(n)?n.toLocaleString("de-AT",{maximumFractionDigits:2})+unit:"–";
+const rate=metric=>metric.count?number(100*metric.valid/metric.count," %")+" ("+metric.valid+"/"+metric.count+")":"–";
+const mib=value=>Number.isFinite(value)?number(value/1048576," MiB"):"–";
+function RunComparison({groups}){
+  if(!groups.length)return <p>Keine Testfälle im Laufplan.</p>;
+  const tasks=[...new Set(groups.map(g=>g.task))];
+  return <div className="w-full min-w-0 space-y-3">
+    {tasks.map(task=><div key={task} className="overflow-x-auto">
+      <table className="w-full text-left text-xs tabular-nums">
+        <caption className="py-2 text-left text-sm font-medium">{TASKS[task]||task}</caption>
+        <thead className="border-y bg-gray-50"><tr>{["Modell und Profil","Fälle","Format erst / final","Fachlich bestanden","Pflichtfälle","Laufzeit p50 / p95","Systemmaximum","Vergleich zur Basis"].map(label=><th key={label} scope="col" className="px-2 py-2">{label}</th>)}</tr></thead>
+        <tbody>{groups.filter(g=>g.task===task).map((g,index)=><tr key={index} className="border-b align-top">
+          <th scope="row" className="min-w-40 px-2 py-2 font-normal"><strong className="break-all">{g.modelName}</strong>
+            <div className="break-all">{g.serverId} · {g.profileLabel||"Standardprofil"}</div>
+            <details className="max-w-60 break-all"><summary data-help="ki-benchmark.identity" className="cursor-pointer underline">Versionen</summary>
+              <p>Digest {g.digest}</p><p>Ollama {g.versions.join(", ")||"–"}</p><p>Profil {g.profiles.join(", ")||g.profileId||"–"}</p>
+              <p>Fallrevisionen {g.revisions.join(", ")||"–"}</p><p>Prompts {g.prompts.join(", ")||"–"}</p>
+            </details>
+          </th>
+          <td className="whitespace-nowrap px-2 py-2">{g.recorded} / {g.planned}<div className={g.failures?"font-semibold text-red-700":""}>{g.failures} Fehler</div></td>
+          <td className="whitespace-nowrap px-2 py-2">{rate(g.first)}<div>{rate(g.final)}</div></td>
+          <td className="whitespace-nowrap px-2 py-2">{rate(g.quality)}<div>{g.recorded-g.quality.count} offen</div></td>
+          <td className="whitespace-nowrap px-2 py-2">{g.mandatory?<><div className={g.mandatoryFailed?"font-semibold text-red-700":""}>{g.mandatoryFailed} gescheitert</div><div>{g.mandatoryOpen} offen</div></>:"–"}</td>
+          <td className="whitespace-nowrap px-2 py-2">{number(g.latency.p50," ms")}<div>{number(g.latency.p95," ms")}</div></td>
+          <td className="whitespace-nowrap px-2 py-2">CPU {number(g.resource.hostCpuPercent," %")} · GPU {number(g.resource.hostGpuPercent," %")}<div>RAM {mib(g.resource.hostRamBytes)} · VRAM {mib(g.resource.hostVramBytes)}</div></td>
+          <td className="min-w-36 px-2 py-2">{g.reference?"Basis":!g.comparable?"Nicht vergleichbar":g.deltaMs==null?"Messung unvollständig":(g.deltaMs>0?"+":"")+number(g.deltaMs," ms p50")}
+            <div>{g.reviewEligible?"Manuelle Prüfung möglich":"Keine Empfehlung"}</div></td>
+        </tr>)}</tbody>
+      </table>
+    </div>)}
+    <p className="text-xs text-gray-600">Ein Strich bedeutet, dass kein Messwert vorliegt. Die Systemwerte umfassen alle Prozesse. Eine negative Zeitdifferenz bedeutet eine kürzere mittlere Laufzeit (Median). Die Modellkonfiguration bleibt unverändert.</p>
+  </div>;
+}
+
 export default function BenchmarkAdminPanel({id,locked=false}){
+  const [comparison,setComparison]=useState(null);
   const [catalog,setCatalog]=useState(null),[runs,setRuns]=useState([]),[status,setStatus]=useState(null);
   const [draft,setDraft]=useState(empty),[editing,setEditing]=useState(null),[filter,setFilter]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const inputRef=useRef(null),requestRef=useRef(null),busyRef=useRef(false),imageGeneration=useRef(0);
@@ -24,7 +59,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
   async function reload(signal){
     const [a,b,c]=await Promise.all([call("","GET",undefined,signal),call("/catalog","GET",undefined,signal),call("/runs","GET",undefined,signal)]);
     if(signal?.aborted)return;
-    setStatus(a);setCatalog(b);setRuns(c.runs);
+    setStatus(a);setCatalog(b);setRuns(c.runs);setComparison(null);
   }
   useEffect(()=>{
     const controller=new AbortController();requestRef.current=controller;
@@ -36,6 +71,17 @@ export default function BenchmarkAdminPanel({id,locked=false}){
     try{await fn();await reload(requestRef.current?.signal);}
     catch(e){setError(e.message);}
     finally{busyRef.current=false;setBusy(false);}
+  }
+  async function compare(id){
+    if(busyRef.current)return;
+    if(comparison?.runId===id){setComparison(null);return;}
+    busyRef.current=true;setBusy(true);setError("");setComparison(null);
+    const signal=requestRef.current?.signal;
+    try{
+      const data=await call("/runs/"+encodeURIComponent(id)+"/comparison","GET",undefined,signal);
+      if(!signal?.aborted&&data.runId===id)setComparison(data);
+    }catch(error){if(!signal?.aborted)setError(error.message);}
+    finally{busyRef.current=false;if(!signal?.aborted)setBusy(false);}
   }
   function reset(){
     imageGeneration.current++;setEditing(null);setDraft(empty());if(inputRef.current)inputRef.current.value="";
@@ -108,8 +154,10 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       </>}
       <h3 className="font-medium">Läufe und Ergebnisexport</h3>
       {!runs.length&&<p className="text-gray-500">Keine gespeicherten Läufe.</p>}
-      {runs.map(run=><div key={run.id} className="flex flex-wrap gap-2 items-center rounded border p-2"><span className="flex-1">{run.id} – {run.status} ({run.nextIndex}/{run.total})</span>
+      {runs.map(run=><div key={run.id} className="flex min-w-0 flex-wrap gap-2 items-center rounded border p-2"><span className="flex-1 break-all">{run.id} – {run.status} ({run.nextIndex}/{run.total})</span>
+        {["completed","paused","aborted","failed"].includes(run.status)&&<button data-help="ki-benchmark.comparison" type="button" className={button} disabled={busy} aria-expanded={comparison?.runId===run.id} onClick={()=>compare(run.id)}>{comparison?.runId===run.id?"Vergleich schließen":"Ergebnisse vergleichen"}</button>}
         {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
+        {comparison?.runId===run.id&&<RunComparison groups={comparison.groups}/>}
       </div>)}
     </div>
   </AdminSection>;

@@ -100,6 +100,12 @@ export function summarizeResults(results){
       timings:summarizeFields(["loadMs","totalMs","wallMs","generationMs","ttftMs"]),
       throughput:summarizeFields(["promptTokens","outputTokens","tokensPerSecond"]),
       // Ollama /api/ps samples are residency snapshots, not peak device usage.
+      hostSamples:Object.fromEntries(["hostCpuPercent","hostRamBytes","hostGpuPercent","hostVramBytes"].map(field=>{
+        const valid=rows.filter(row=>Number.isSafeInteger(row[field+"Samples"])&&row[field+"Samples"]>0&&
+          Number.isFinite(row[field+"Max"])&&row[field+"Max"]>=0&&(!field.endsWith("Percent")||row[field+"Max"]<=100));
+        return [field,{count:valid.length,samples:valid.reduce((sum,row)=>sum+row[field+"Samples"],0),
+          maxObserved:valid.length?Math.max(...valid.map(row=>row[field+"Max"])):null}];
+      })),
       residencySnapshots:Object.fromEntries(["residentModelBytes","residentVramBytes","residentContextLength"].map(field=>[field,snapshot(field)])),
       warmModel:rateOn(rows.filter(r=>typeof r.warmModel==="boolean"),r=>r.warmModel),
       ocr:{cer:weightedOcr("charErrors","referenceCharacters"),wer:weightedOcr("wordErrors","referenceWords"),

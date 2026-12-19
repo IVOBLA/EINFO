@@ -10,7 +10,10 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
     throw TypeError("Benchmark-Manager nicht vollständig konfiguriert");
   let active=null,last=null,preparing=false;
   const requireAdmin=async actor=>{if(await authorize(actor)!==true)throw rejected();};
-  const publicStatus=job=>job?{runId:job.runId,phase:job.phase,nextIndex:job.nextIndex,error:job.error??null}:null;
+  const publicStatus=job=>job?{runId:job.runId,phase:job.phase,nextIndex:job.nextIndex,error:job.error??null,
+    total:job.total??null,currentCaseId:job.currentCaseId??null,currentTask:job.currentTask??null,
+    currentModel:job.currentModel??null,currentServerId:job.currentServerId??null,
+    estimatedRemainingMs:job.estimatedRemainingMs??null,timingSamples:job.timingSamples??0}:null;
   const guardFor=job=>({
     async acquire(runId){
       const lease=await maintenance.acquire({id:runId,purpose:"ki-benchmark",actor:job.actor});
@@ -48,9 +51,13 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
         const adapter=await createAdapter({runId});
         const result=await executeBenchmark({
           runId,repository,guard:guardFor(job),adapter,signal:job.controller.signal,
+          onProgress:progress=>{
+            Object.assign(job,progress);
+            if(progress.nextIndex===progress.total&&!job.controller.signal.aborted)job.phase="cleaning";
+          },
           pauseRequested:({nextIndex})=>{
             job.nextIndex=nextIndex;
-            job.phase=job.pause?"pausing":"running";
+            job.phase=job.controller.signal.aborted?"aborting":job.pause?"pausing":"running";
             return job.pause;
           }
         });
@@ -62,6 +69,8 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
         job.phase=held?.id===runId?"recovery":job.controller.signal.aborted?"aborted":"failed";
         job.error=String(error?.message??"Benchmarklauf fehlgeschlagen");
       }finally{
+        job.currentCaseId=job.currentModel=job.currentServerId=job.currentTask=null;
+        if(!["completed","paused"].includes(job.phase))job.estimatedRemainingMs=null;
         last=publicStatus(job);
         if(active===job)active=null;
       }
@@ -74,6 +83,7 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
     await requireAdmin(actor);
     if(!job||job!==active||job.runId!==runId)throw conflict("Benchmarklauf nicht aktiv");
     if(action==="pause"){
+      if(job.phase==="cleaning")throw conflict("Bereinigung bereits aktiv");
       if(job.controller.signal.aborted)throw conflict("Abbruch läuft bereits");
       job.pause=true;job.phase="pausing";
     }else if(action==="abort"){

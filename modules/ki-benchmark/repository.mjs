@@ -38,6 +38,12 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     return rows[0]?.result??null;
   });
   const results=id=>coreTransaction(async client=>(await client.query("SELECT case_index,result,recorded_at FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id])).rows);
+  // Omit raw answers and large context checkpoints before transfer.
+  const comparisonRows=id=>coreTransaction(async client=>(await client.query(
+    `SELECT case_index,
+      (result - ARRAY['raw','sequenceCheckpoint','prompt','messages','reference','image','rankedIds','evaluation']::text[]) ||
+      jsonb_build_object('evaluation', CASE WHEN jsonb_typeof(result->'evaluation')='object' THEN (result->'evaluation') - ARRAY['factMatches','validationError','applicationError']::text[] END) AS result
+      FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index LIMIT 10001`,[id])).rows);
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   const listRuns=()=>coreTransaction(async client=>(await client.query(
     "SELECT "+runFields+" FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100")).rows);
@@ -67,6 +73,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2",[id,expectedVersion,enabled]);
     if(rowCount!==1)throw fail("Testfall-Version nicht vorhanden");
   });
-  return Object.freeze({isInstalled,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings});
+  return Object.freeze({isInstalled,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings});
 }
 

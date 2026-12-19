@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 581 |
-| davon mit Hoverhelp | 581 (100 %) |
-| Hilfetexte (Controls) | 589 |
+| Bedienelemente im Adminpanel | 583 |
+| davon mit Hoverhelp | 583 (100 %) |
+| Hilfetexte (Controls) | 591 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 22 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 24 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -318,6 +318,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BackupPanel.jsx | input:file | `backup-restore.pcFile` |
 | components/BackupPanel.jsx | button:button | `backup-restore.pcUpload` |
 | components/ChatbotBehaviorAdminPanel.jsx | input:number | dynamisch: ``chatbot-behavior.${key}`` |
+| components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.identity` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.refresh` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.filter` |
 | components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.standard` |
@@ -337,6 +338,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | input:checkbox | `ki-benchmark.confirmReference` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.save` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.cancel` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.comparison` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.csv` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.json` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.pdf` |
