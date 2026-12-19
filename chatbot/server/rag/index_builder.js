@@ -184,9 +184,10 @@ async function extractJsonlChunks(
 
     // Die landesweiten OSM-Dateien (karnten_addresses/_pois/_buildings.jsonl) tragen keinen doc_type. Ohne ihn
     // zählten ihre Datensätze als allgemeines Wissen und stünden doppelt neben denen aus gemeinden/.
-    parsed.doc_type ??= /_(addresses|pois|buildings)\.jsonl$/.exec(fileName)?.[1];
+    // Zeilen ohne Objekt (42, "Text", null) verwirft die Prüfung danach.
+    if (parsed && typeof parsed === "object") parsed.doc_type ??= /_(addresses|pois|buildings)\.jsonl$/.exec(fileName)?.[1];
 
-    const hasDocId = Boolean(parsed.doc_id);
+    const hasDocId = Boolean(parsed?.doc_id);
     const result = validateAndNormalizeJsonlRecord(parsed, {
       filePath: fileName,
       lineNo: lineNumber

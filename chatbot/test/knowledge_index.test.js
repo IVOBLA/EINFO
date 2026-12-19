@@ -124,6 +124,14 @@ describe("Vektor-Index", () => {
     expect(await geoTypesAfterBuild("0")).toEqual([]);
   });
 
+  it("überspringt JSONL-Zeilen ohne Objekt, statt den Aufbau abzubrechen", async () => {
+    knowledge();
+    fs.writeFileSync(path.join(dirs.knowledgeDir, "wissen.jsonl"), ['42', 'true', '"Text"', 'null', '[]', '{kaputt',
+      JSON.stringify({ doc_type: "doc", title: "Pumpen", content: "Pumpe mit 800 l/min" })].join("\n"));
+    await (await import("../server/rag/index_builder.js")).buildIndex();
+    expect(read(dirs.knowledgeIndexLocalDir, "meta.json").chunks.map((entry) => entry.fileName).sort()).toEqual(["a.md", "wissen.jsonl"]);
+  });
+
   it("lässt den bisherigen Index stehen, wenn das Embedding-Modell nicht antwortet oder ausfällt", async () => {
     knowledge();
     write(dirs.knowledgeIndexLocalDir, { dim: 3, embedModel: "bge-m3", chunks: [chunk(0, "Bisher")] }, [[1, 0, 0]]);
