@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createProductionPromptPreparer} from "../promptAdapter.mjs";
 import {buildSimulationRequest,buildModelRequestOptions} from "../../../chatbot/server/model_request.js";
 import {simulationSchema} from "../../../chatbot/server/simulation_contract.js";
+import {candidateProfiles} from "../profiles.mjs";
 
 const lease={assertExclusive:async()=>{}},model={name:"test",digest:"sha",serverId:"local"};
 function setup({context,templates={start:"v1",chat:"v2"}}={}){
@@ -161,4 +162,22 @@ test("analysis uses the production shared and isolated role prompt, evidence sum
   ctx.roles=["S2","S3"];await assert.rejects(prepare(args),/Analysekontext/);
   ctx.roles=["S9"];await assert.rejects(prepare(args),/Analysekontext/);
   ctx.roles=["S2"];ctx.pegelBrief=undefined;await assert.rejects(prepare(args),/Analysekontext/);
+});
+
+test("selected profile changes only generation options and uses its context budget, rejecting baseline drift",async()=>{
+  const history=[{question:"Q".repeat(200),answer:"A".repeat(200)}];
+  const f=setup({context:{question:"Lage?",knowledgeContext:"K",disasterContext:"D",learnedResponses:"L",history}});
+  const baseline=buildModelRequestOptions(f.task,{seed:77},256);
+  const [base,small,thinking]=candidateProfiles("chat",baseline,{temperature:[],contexts:[128],baselineThink:false,thinking:[true]});
+  const prepare=profile=>f.prepare({fixture:{task:"chat"},model:{...model,profile},lease});
+  const full=await prepare(base);
+  const compact=await prepare(small);
+  assert.equal(full.options.num_ctx,4096);assert.equal(compact.options.num_ctx,128);
+  assert.equal(full.messages[1].content.length,200);assert.equal(compact.messages[1].content.length,64);
+  assert.equal(compact.messages[2].content.length,64);
+  assert.equal(compact.options.seed,77);assert.equal(compact.think,false);
+  assert.equal((await prepare(thinking)).think,true);
+  assert.equal(f.task.numCtx,4096);
+  f.task.numCtx=8192;
+  await assert.rejects(prepare(small),/seit der Planung geändert/);
 });

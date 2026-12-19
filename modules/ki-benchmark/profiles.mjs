@@ -27,12 +27,14 @@ export function candidateProfiles(task,baseline,choices={}){
   const base=structuredClone(baseline);
   const think=choices.baselineThink;
   if(think!==undefined&&typeof think!=="boolean")throw TypeError("Ungültiger Thinking-Modus");
+  const baselineId=profileFingerprint(task,base,think);
   const variants=[],seen=new Set();
   const add=(label,options,mode)=>{
     const id=profileFingerprint(task,options,mode);
     if(seen.has(id))return;
     seen.add(id);
-    variants.push({id,label,options:structuredClone(options),...(mode!==undefined?{think:mode}:{})});
+    variants.push({id,label,task,baselineId,options:structuredClone(options),
+      ...(think!==undefined?{baselineThink:think}:{}),...(mode!==undefined?{think:mode}:{})});
   };
   add("baseline",base,think);
   const defaults={temperature:task==="operations"||task==="start"?[0,0.02,0.1,0.2]:[0,0.1,0.2],contexts:[4096,8192,12288,16384]};
@@ -48,4 +50,43 @@ export function candidateProfiles(task,baseline,choices={}){
   if(!Array.isArray(thinking)||thinking.length>2||thinking.some(value=>typeof value!=="boolean"))throw RangeError("Ungültige Thinking-Varianten");
   for(const value of thinking)if(value!==think)add("thinking-"+value,base,value);
   return variants;
+}
+
+// Only generative production prompt tasks currently consume these profiles.
+// Scan and retrieval have different execution contracts; don't pretend that
+// options intended for /api/chat are applied to them.
+const profileTasks=new Set(["start","operations","chat","analysis","summarization","situation-question"]);
+const digest=/^[a-f0-9]{64}$/;
+export function validatePlannedProfile(task,profile){
+  if(!profileTasks.has(task)||!profile||profile.task!==task||
+    typeof profile.label!=="string"||!profile.label.trim()||profile.label.length>120||
+    typeof profile.baselineId!=="string"||!digest.test(profile.baselineId)||
+    (profile.baselineThink!==undefined&&typeof profile.baselineThink!=="boolean")||
+    (profile.think!==undefined&&typeof profile.think!=="boolean")||
+    profile.id!==profileFingerprint(task,profile.options,profile.think))
+    throw Error("Ungültiges oder nicht unterstütztes Benchmark-Parameterprofil");
+  return profile;
+}
+export function resolvePlannedProfile(task,baseline,profile){
+  validatePlannedProfile(task,profile);
+  if(profileFingerprint(task,baseline,profile.baselineThink)!==profile.baselineId)
+    throw Error("Produktives Basisprofil wurde seit der Planung geändert");
+  // Only an explicitly supported one-factor change is allowed. Seed, stop
+  // sequences, batch size and any future production parameters stay fixed.
+  const source=canonical(baseline),target=canonical(profile.options);
+  const keys=new Set([...Object.keys(source),...Object.keys(target)]);
+  const changed=[...keys].filter(k=>JSON.stringify(source[k])!==JSON.stringify(target[k]));
+  const thinkChanged=profile.think!==profile.baselineThink;
+  if(changed.length+Number(thinkChanged)>1)
+    throw Error("Parameterprofil verändert mehr als eine Dimension");
+  for(const key of changed){
+    const rule=Object.values(dimensions).find(value=>value.key===key);
+    const value=target[key];
+    if(!rule||!Number.isFinite(value)||value<rule.min||value>rule.max||
+      rule.integer&&!Number.isSafeInteger(value))
+      throw Error("Unzulässige Änderung im Benchmark-Parameterprofil");
+  }
+  if(thinkChanged&&typeof profile.think!=="boolean")
+    throw Error("Ungültige Thinking-Variante");
+  return {options:structuredClone(profile.options),think:profile.think,label:profile.label};
 }

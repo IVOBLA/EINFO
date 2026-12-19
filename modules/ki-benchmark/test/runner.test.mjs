@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import {buildExecutionPlan,executeBenchmark} from '../runner.mjs';
+import {candidateProfiles} from '../profiles.mjs';
 const model={name:'mock',digest:'abc',serverId:'local',tasks:['chat']};
 const cases=Array.from({length:12},(_,i)=>({id:'c'+i,task:'chat'}));
 test('quick plan does not duplicate cases and preserves model identity',()=>{
@@ -234,4 +235,30 @@ test('runner cannot mark a replacement run as recovery using an old lease',async
     adapter:{execute:async()=>{throw Object.assign(Error('unknown rollback'),{code:'EINFO_ROLLBACK_UNCONFIRMED'});},cleanup:async()=>{}}
   }),/unknown rollback/);
   assert.deepEqual(events,['mark','recovery']);
+});
+
+test("explicit parameter profiles create distinct sequential case matrices for the same model",()=>{
+  const [base,variant]=candidateProfiles("chat",{temperature:.02,num_ctx:4096},{temperature:[.1],contexts:[]});
+  const a={...model,profile:base},b={...model,profile:variant};
+  const plan=buildExecutionPlan({cases:cases.slice(0,2),models:[a,b],repetitions:2});
+  assert.equal(plan.length,8);
+  assert.deepEqual(plan.map(item=>item.model.profile.id),[...Array(4).fill(base.id),...Array(4).fill(variant.id)]);
+  assert.deepEqual(plan.slice(0,4).map(item=>item.fixture.id),plan.slice(4).map(item=>item.fixture.id));
+  assert.throws(()=>buildExecutionPlan({cases,models:[a,a]}),/Doppelte Modellidentität/);
+  assert.throws(()=>buildExecutionPlan({cases,models:[model,a]}),/nicht gemischt/);
+  assert.throws(()=>buildExecutionPlan({cases,models:[{...a,tasks:["chat","analysis"]}]}),/genau einer/);
+  const different=candidateProfiles("chat",{temperature:.02,num_ctx:8192},{temperature:[],contexts:[]})[0];
+  assert.throws(()=>buildExecutionPlan({cases,models:[a,{...b,profile:different}]}),/dieselbe Basiskonfiguration/);
+  const [scan]=candidateProfiles("scan",{temperature:0},{temperature:[],contexts:[]});
+  assert.throws(()=>buildExecutionPlan({cases,models:[{...model,tasks:["scan"],profile:scan}]}),/nicht unterstütztes/);
+});
+test("long simulation parameter profiles each retain their own closed 100-step sequence",()=>{
+  const profiles=candidateProfiles("operations",{temperature:.02,num_ctx:4096},{temperature:[.1],contexts:[]});
+  const plan=buildExecutionPlan({cases:Array.from({length:100},(_,i)=>({id:"ops-"+i,task:"operations"})),
+    models:profiles.map(profile=>({...model,tasks:["operations"],profile})),mode:"long"});
+  assert.equal(plan.length,200);
+  assert.deepEqual(plan[99].sequence,{startIndex:0,step:99,total:100});
+  assert.deepEqual(plan[100].sequence,{startIndex:100,step:0,total:100});
+  assert.equal(plan[99].model.profile.id,profiles[0].id);
+  assert.equal(plan[100].model.profile.id,profiles[1].id);
 });

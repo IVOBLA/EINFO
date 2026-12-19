@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createConfiguredModelAdapter} from '../modelAdapter.mjs';
+import {candidateProfiles} from '../profiles.mjs';
 function fixture({digest='sha1',prepare,applySimulationProbe}={}){
   const events=[];
   const makeClient=(server,name,hash)=>({
@@ -123,4 +124,23 @@ test("model exclusivity is mandatory before generation; unload must be proved",a
   await f.adapter.execute(f.item,{lease:f.lease});
   await assert.rejects(f.adapter.cleanup({lease:f.lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
   assert.deepEqual(f.events,["generate:a:model","unload:a:model"]);
+});
+
+test("profile changes unload the same physical model and verify the actual options before inference",async()=>{
+  const [baseline,variant]=candidateProfiles("operations",{temperature:.02},{temperature:[.1],contexts:[],baselineThink:false});
+  const f=fixture({prepare:async({model})=>({messages:[{role:"system",content:"ESAS"}],options:model.profile.options,
+    think:model.profile.think,profileId:model.profile.label,promptVersion:"p1"})});
+  const first={...f.item,model:{...f.item.model,profile:baseline}};
+  const second={...f.item,model:{...f.item.model,profile:variant}};
+  const requests=[];
+  const generate=f.a.generate;
+  f.a.generate=async args=>{requests.push(args);return generate(args);};
+  assert.equal((await f.adapter.execute(first,{lease:f.lease})).profileId,baseline.id);
+  assert.equal((await f.adapter.execute(second,{lease:f.lease})).profileId,variant.id);
+  await f.adapter.cleanup({lease:f.lease});
+  assert.deepEqual(f.events,["generate:a:model","unload:a:model","generate:a:model","unload:a:model"]);
+  assert.deepEqual(requests.map(args=>[args.options.temperature,args.think]),[[.02,false],[.1,false]]);
+  const ignored=fixture();
+  await assert.rejects(ignored.adapter.execute(second,{lease:ignored.lease}),/nicht mit dem Testplan/);
+  assert.deepEqual(ignored.events,[]);
 });

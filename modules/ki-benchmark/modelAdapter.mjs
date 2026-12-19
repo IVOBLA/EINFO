@@ -2,14 +2,14 @@
 // server resolver and a production-path fixture preparer. No generic prompt
 // fallback, model download, or production setting mutation is permitted.
 import {evaluateCase} from "./evaluate.mjs";
-import {profileFingerprint} from "./profiles.mjs";
+import {profileFingerprint,validatePlannedProfile} from "./profiles.mjs";
 import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
 
 const requiredText=(value,label)=>{
   if(typeof value!=="string"||!value.trim())throw Error(label+" fehlt");
   return value;
 };
-const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b.digest;
+const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b.digest&&a?.profileId===(b.profile?.id??null);
 
 export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan}){
   if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
@@ -53,6 +53,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       requiredText(model?.name,"Modellname");
       requiredText(model?.digest,"Modell-Digest");
       requiredText(model?.serverId,"Ollama-Server-ID");
+      if(model.profile!==undefined)validatePlannedProfile(fixture.task,model.profile);
       if(fixture.task==="rag")throw Error("RAG benötigt den produktiven Retrieval-Adapter");
       if(fixture.task==="scan"&&(fixture.fixtureType!=="image"||typeof fixture.reference!=="string"))
         throw Error("Scan benötigt eine freigegebene Bildreferenz");
@@ -64,6 +65,8 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       if(!scan){
         requiredText(prepared.promptVersion,"Promptversion");
         requiredText(prepared.profileId,"Parameterprofil");
+        if(model.profile&&profileFingerprint(fixture.task,prepared.options,prepared.think)!==model.profile.id)
+          throw Error("Ausgeführtes Parameterprofil stimmt nicht mit dem Testplan überein");
       }
       let format=prepared?.format;
       const simulation=fixture.task==="start"||fixture.task==="operations";
@@ -78,7 +81,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       if(!client||!["inventory","generate","unload","assertExclusiveModel"].every(key=>typeof client[key]==="function"))throw Error("Konfigurierter Ollama-Server nicht verfügbar");
       clients.set(model.serverId,client);
       if(loaded&&!sameModel(loaded.model,model))await unload(lease,signal);
-      const target={model:{name:model.name,digest:model.digest,serverId:model.serverId},client};
+      const target={model:{name:model.name,digest:model.digest,serverId:model.serverId,profileId:model.profile?.id??null},client};
       const identity=await verify(target,signal,lease);
       try{await client.assertExclusiveModel(model.name,model.digest,signal);}
       catch(error){

@@ -4,6 +4,7 @@
 import {createHash} from "node:crypto";
 import {buildModelRequestOptions,buildSimulationRequest} from "../../chatbot/server/model_request.js";
 import {buildChatMessages} from "../../chatbot/server/chat_history.js";
+import {resolvePlannedProfile} from "./profiles.mjs";
 
 const required=(value,label)=>{if(typeof value!=="string"||!value.trim())throw Error(label+" fehlt");return value;};
 export function createProductionPromptPreparer({promptBuilders,loadTemplates,loadTaskConfig,resolveContext,buildSummaryData,loadSummaryOverrides,seed=12345,numBatch=512}){
@@ -43,6 +44,8 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       // override model; effective generation parameters are otherwise shared.
       options=buildModelRequestOptions(task,{temperature:overrides.temperature,maxTokens:overrides.maxTokens,seed},numBatch);
     }
+    const profile=model?.profile===undefined?null:resolvePlannedProfile(fixture.task,options,model.profile);
+    if(profile)options=profile.options;
     const phase=fixture.context?.phase??(fixture.task==="start"?"start":"operations");
     if(fixture.task==="start"&&phase!=="start"||fixture.task==="operations"&&!["operations","experimental"].includes(phase))
       throw Error("Unzulässige Simulationsphase");
@@ -67,7 +70,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
         throw Error("Isolierter Zusammenfassungskontext mit Fallzeitpunkt fehlt");
       const data=await buildSummaryData(input,context.asOfMs);
       const prompts=await promptBuilders.buildSummarizationPrompts(data,snap);
-      messages=buildChatMessages(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),undefined,task.numCtx);
+      messages=buildChatMessages(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),undefined,options.num_ctx);
     }else if(fixture.task==="analysis"){
       if(typeof promptBuilders.buildSituationAnalysisPrompts!=="function"||typeof promptBuilders.buildAnalysisEvidenceSummary!=="function")
         throw Error("Produktiver Analyse-Promptpfad nicht angebunden");
@@ -85,7 +88,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       const prompts=await promptBuilders.buildSituationAnalysisPrompts({
         roles:context.roles,disasterSummary,excludeContext:context.excludeContext,ragContext:context.ragContext,isolated
       },snap);
-      messages=buildChatMessages(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),undefined,task.numCtx);
+      messages=buildChatMessages(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),undefined,options.num_ctx);
       format="json"; // callLLMForChat's production analysis path
     }else if(fixture.task==="situation-question"){
       if(typeof promptBuilders.buildSituationQuestionPrompt!=="function")
@@ -104,16 +107,17 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       const system=await promptBuilders.buildSituationQuestionPrompt({
         role:context.role,disasterSummary:context.disasterSummary,ragContext:context.ragContext,totalMaxChars
       },snap);
-      messages=buildChatMessages(required(system,"Systemprompt"),question,context.history,task.numCtx);
+      messages=buildChatMessages(required(system,"Systemprompt"),question,context.history,options.num_ctx);
     }else{
       const question=required(context.question,"Chatfrage");
       if(!["knowledgeContext","disasterContext","learnedResponses"].every(key=>typeof context[key]==="string"))throw Error("Produktiver Chatkontext fehlt");
       const system=await promptBuilders.buildSystemPromptChat(snap);
       const user=await promptBuilders.buildUserPromptChat(question,context.knowledgeContext,context.disasterContext,context.learnedResponses,snap);
-      messages=buildChatMessages(required(system,"Systemprompt"),required(user,"Benutzerprompt"),context.history,task.numCtx);
+      messages=buildChatMessages(required(system,"Systemprompt"),required(user,"Benutzerprompt"),context.history,options.num_ctx);
     }
     signal?.throwIfAborted();await lease.assertExclusive();
-    return {messages,format,options,profileId:"production-baseline-fixed-seed",promptVersion:version,
+    return {messages,format,options,profileId:profile?.label??"production-baseline-fixed-seed",promptVersion:version,
+      ...(profile?.think!==undefined?{think:profile.think}:{}),
       ...(context.applicationContext?{applicationContext:context.applicationContext}:{})};
   };
 }

@@ -2,6 +2,7 @@
 // must provide durable exclusive execution and atomic result checkpoints.
 import { performance } from "node:perf_hooks";
 import {verifyReviewedOcrReference} from "./ocrFixtures.mjs";
+import {validatePlannedProfile} from "./profiles.mjs";
 
 export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
   if(!["quick","full","long"].includes(mode)||!Number.isSafeInteger(repetitions)||repetitions<1||repetitions>100)
@@ -14,11 +15,25 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
     const count=counts.get(item.task)??0;counts.set(item.task,count+1);return count<10;
   }):cases;
   if(mode==="long"&&(selected.length<100||selected.some(c=>c.task!=="operations")))throw new Error("Langzeittest benötigt mindestens 100 Simulationsschritte");
-  const plan=[],modelIdentities=new Set();
+  const plan=[],modelIdentities=new Set(),modelProfileModes=new Map(),profileBaselines=new Map();
   for(const model of models){
     if(!model||!["digest","serverId","name"].every(key=>typeof model[key]==="string"&&model[key].trim()))
       throw new Error("Modellidentität unvollständig");
-    const identity=JSON.stringify([model.serverId,model.name,model.digest]);
+    const physicalIdentity=JSON.stringify([model.serverId,model.name,model.digest]);
+    const profiled=model.profile!==undefined;
+    if(profiled){
+      validatePlannedProfile(model.profile?.task,model.profile);
+      if(!Array.isArray(model.tasks)||model.tasks.length!==1||model.tasks[0]!==model.profile.task)
+        throw Error("Parameterprofil muss genau einer kompatiblen Aufgabenart zugeordnet sein");
+      const baselineKey=JSON.stringify([physicalIdentity,model.profile.task]);
+      if(profileBaselines.has(baselineKey)&&profileBaselines.get(baselineKey)!==model.profile.baselineId)
+        throw Error("Parameterprofile benötigen dieselbe Basiskonfiguration");
+      profileBaselines.set(baselineKey,model.profile.baselineId);
+    }
+    if(modelProfileModes.has(physicalIdentity)&&modelProfileModes.get(physicalIdentity)!==profiled)
+      throw Error("Implizites Basisprofil und explizite Parameterprofile dürfen nicht gemischt werden");
+    modelProfileModes.set(physicalIdentity,profiled);
+    const identity=JSON.stringify([physicalIdentity,model.profile?.id??null]);
     if(modelIdentities.has(identity))throw Error("Doppelte Modellidentität im Testplan");
     modelIdentities.add(identity);
     if(model.tasks!==undefined&&(!Array.isArray(model.tasks)||model.tasks.some(task=>typeof task!=="string"||!task.trim())))
@@ -57,7 +72,8 @@ function validateSequencePlan(plan,adapter,repository){
       const item=plan[startIndex+step],sequence=item.sequence;
       if(item.index!==startIndex+step||item.fixture?.task!=="operations"||
         sequence?.startIndex!==startIndex||sequence.step!==step||sequence.total!==total||
-        item.repetition!==first.repetition||["name","digest","serverId"].some(k=>item.model?.[k]!==first.model?.[k]))
+        item.repetition!==first.repetition||["name","digest","serverId"].some(k=>item.model?.[k]!==first.model?.[k])||
+        item.model?.profile?.id!==first.model?.profile?.id)
         throw Error("Inkonsistente Langzeittest-Sequenz");
     }
     startIndex+=total;

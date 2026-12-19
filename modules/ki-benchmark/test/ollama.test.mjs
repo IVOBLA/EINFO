@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createOllamaAdapter} from '../ollama.mjs';
-import {candidateProfiles,profileFingerprint} from '../profiles.mjs';
+import {candidateProfiles,profileFingerprint,resolvePlannedProfile} from '../profiles.mjs';
 test('Ollama measures returned counters and reports unsupported resources as null',async()=>{
   let body;
   const adapter=createOllamaAdapter({baseUrl:'http://localhost:11434',fetchImpl:async(_,opts)=>{
@@ -63,4 +63,26 @@ test("exclusive model proof rejects other models, malformed status and incomplet
   models.push({name:"foreign",digest:"f"});await assert.rejects(adapter.assertExclusiveModel("test","sha"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
   models=[{name:"test"}];await assert.rejects(adapter.assertExclusiveModel("test","sha"),/Speicherstatus/);
   models=[];assert.equal(await adapter.assertExclusiveModel("test","sha",undefined,{unloaded:true}),false);
+});
+
+test("planned profile verifies baseline and one-factor identity without changing fixed options",()=>{
+  const base={temperature:.02,num_ctx:12288,num_predict:4000,seed:77,stop:["end"],num_gpu:undefined};
+  const profiles=candidateProfiles("operations",base,{temperature:[.1],contexts:[],baselineThink:false,thinking:[true]});
+  const [baseline,variant,thinking]=JSON.parse(JSON.stringify(profiles));
+  assert.equal(resolvePlannedProfile("operations",base,variant).options.temperature,.1);
+  assert.equal(resolvePlannedProfile("operations",base,thinking).think,true);
+  assert.equal(resolvePlannedProfile("operations",base,baseline).options.seed,77);
+  assert.equal(base.temperature,.02);
+  assert.throws(()=>resolvePlannedProfile("operations",{...base,num_predict:2000},variant),/seit der Planung geändert/);
+  assert.throws(()=>resolvePlannedProfile("chat",base,variant),/Parameterprofil/);
+  const tampered={...variant,options:{...variant.options,seed:88}};
+  assert.throws(()=>resolvePlannedProfile("operations",base,tampered),/Parameterprofil/);
+  tampered.id=profileFingerprint("operations",tampered.options,tampered.think);
+  assert.throws(()=>resolvePlannedProfile("operations",base,tampered),/mehr als eine Dimension/);
+  const other={...baseline,options:{...baseline.options,seed:88}};
+  other.id=profileFingerprint("operations",other.options,other.think);
+  assert.throws(()=>resolvePlannedProfile("operations",base,other),/Unzulässige Änderung/);
+  const invalid={...baseline,options:{...baseline.options,num_ctx:-1}};
+  invalid.id=profileFingerprint("operations",invalid.options,invalid.think);
+  assert.throws(()=>resolvePlannedProfile("operations",base,invalid),/Unzulässige Änderung/);
 });
