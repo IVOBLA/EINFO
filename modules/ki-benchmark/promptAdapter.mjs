@@ -2,6 +2,8 @@
 // Context is supplied by the authoritative case/context provider; no generic
 // substitute for a missing production path, no audit writes, no model call.
 import {createHash} from "node:crypto";
+import {snapshotSequenceContext} from "./runner.mjs";
+import {sequenceValidationContext} from "./evaluate.mjs";
 import {buildModelRequestOptions,buildSimulationRequest} from "../../chatbot/server/model_request.js";
 import {buildChatMessages} from "../../chatbot/server/chat_history.js";
 import {resolvePlannedProfile,taskConfigurationFingerprint} from "./profiles.mjs";
@@ -23,10 +25,10 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
     }
     return {templates,experimental};
   }
-  return async function prepareCase({fixture,model,lease,signal}){
+  return async function prepareCase({fixture,model,lease,signal,coreSnapshot}){
     signal?.throwIfAborted();await lease.assertExclusive();
     if(!["start","operations","chat","summarization","situation-question","analysis"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
-    const context=await resolveContext({fixture,model,lease,signal});
+    const context=await resolveContext({fixture,model,lease,signal,...(coreSnapshot===undefined?{}:{coreSnapshot})});
     if(!context||typeof context!=="object")throw Error("Produktiver Fallkontext fehlt");
     const task=await loadTaskConfig(fixture.task);
     if(!task||!Number.isSafeInteger(task.numCtx)||task.numCtx<1||!Number.isSafeInteger(task.maxTokens)||task.maxTokens<1)
@@ -131,4 +133,76 @@ export async function createConfiguredProductionPromptPreparer({resolveContext,s
   const [promptBuilders,config,disaster]=await Promise.all([import("../../chatbot/server/prompts.js"),import("../../chatbot/server/config.js"),import("../../chatbot/server/disaster_context.js")]);
   return createProductionPromptPreparer({promptBuilders,loadTemplates:promptBuilders.loadPromptTemplates,
     loadTaskConfig:config.getModelForTask,resolveContext,buildSummaryData:disaster.buildSummarizationPromptData,loadSummaryOverrides:disaster.readSummarizationOverrides,seed,numBatch:config.CONFIG.llmNumBatch||512});
+}
+
+// Adapter composition for the real fenced Core replay service. A caller
+// must provide the authorized scope, immutable test time and production
+// prompt/context resolver. No model or SQL access is granted to the worker.
+export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,resolveStepTime}){
+  if(typeof probe!=="function"||typeof probe.captureSequence!=="function"||typeof probe.applySequence!=="function"||
+     ![preparePrompt,resolveScope,resolveStepTime].every(fn=>typeof fn==="function"))
+    throw TypeError("Core-Langzeitprovider nicht vollständig konfiguriert");
+  const hash=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
+  const scopeEqual=(a,b)=>a?.id===b?.id&&a?.generation===b?.generation;
+  const invalid=message=>Object.assign(Error(message),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+  const stepId=(runId,item)=>`benchmark:${runId}:${item.sequence.startIndex}:${item.sequence.step}`;
+  function binding(lease,item){
+    const runId=lease?.operationId,seq=item?.sequence;
+    if(typeof runId!=="string"||!/^[-\w]{1,60}$/.test(runId)||item?.fixture?.task!=="operations"||
+       item.fixture.context?.phase==="experimental"||!Number.isSafeInteger(seq?.step)||seq.step<0||
+       !Number.isSafeInteger(seq.startIndex)||seq.startIndex<0||item.index!==seq.startIndex+seq.step)
+      throw invalid("Langzeitschritt ist nicht an den bestätigten Lauf gebunden");
+    return runId;
+  }
+  async function prepareSequenceCase({item,fixture,model,lease,signal,previousContext}){
+    const runId=binding(lease,item);
+    signal?.throwIfAborted();await lease.assertExclusive();
+    const scope=await resolveScope({item,lease,signal});
+    if(typeof scope?.id!=="string"||!scope.id||!(scope.generation===null||typeof scope.generation==="string"))
+      throw invalid("Autoritativer Simulationsarbeitsbereich fehlt");
+    const prior=previousContext===null?null:snapshotSequenceContext(previousContext);
+    if(item.sequence.step===0?prior!==null:(!prior||prior.version!==1||prior.runId!==runId||
+      prior.startIndex!==item.sequence.startIndex||prior.lastPreparedStep!==item.sequence.step-1||
+      !scopeEqual(prior.scope,scope)||!hash(prior.baselineDigest)||!hash(prior.stateDigest)||
+      !Array.isArray(prior.history)||prior.history.length>item.sequence.step))
+      throw invalid("Gespeicherter Simulationsverlauf passt nicht zum Lauf");
+    const history=prior?.history??[];
+    const captured=await probe.captureSequence({scope,history,baselineDigest:prior?.baselineDigest,lease});
+    if(captured?.rollbackVerified!==true||!scopeEqual(captured.snapshot?.scope,scope)||
+      !hash(captured.baselineDigest)||!hash(captured.stateDigest)||
+      prior&&(prior.baselineDigest!==captured.baselineDigest||prior.stateDigest!==captured.stateDigest))
+      throw invalid("Wiederaufgenommener Core-Kontext nicht bestätigt");
+    const validationContext=sequenceValidationContext(captured.snapshot.validationContext);
+    const time=await resolveStepTime({fixture,item,lease,signal});
+    if(!Number.isSafeInteger(time)||time<0)throw invalid("Unveränderlicher Fallzeitpunkt fehlt");
+    const capturedAt=new Date(time).toISOString();
+    const id=stepId(runId,item);
+    const state=snapshotSequenceContext({version:1,runId,startIndex:item.sequence.startIndex,lastPreparedStep:item.sequence.step,
+      scope,baselineDigest:captured.baselineDigest,stateDigest:captured.stateDigest,history});
+    // The production prompt resolver may add task, knowledge and scenario
+    // projections. It receives the actual snapshot, not invented references.
+    const prompt=await preparePrompt({fixture,model,lease,signal,coreSnapshot:structuredClone(captured.snapshot)});
+    signal?.throwIfAborted();await lease.assertExclusive();
+    return {...prompt,sequenceContext:state,validationContext,applicationContext:{scope,context:{scope,stepId:id,capturedAt},
+      sequence:{history,baselineDigest:state.baselineDigest,expectedStateDigest:state.stateDigest,
+        expectedActiveRoles:validationContext.activeRoles,stepId:id,capturedAt}}};
+  }
+  async function applySimulationProbe({scope,context,sequence,phase,raw,lease}){
+    if(sequence===undefined)return probe({scope,context,phase,raw,lease});
+    if(phase!=="operations"||sequence.stepId!==context?.stepId||sequence.capturedAt!==context?.capturedAt||
+       !scopeEqual(scope,context.scope))
+      throw invalid("Unzulässige Langzeitanwendung");
+    return probe.applySequence({...sequence,scope,raw,lease});
+  }
+  async function advanceSequenceContext({item,context,proof,lease,signal}){
+    const runId=binding(lease,item),accepted=proof?.acceptedStep;
+    signal?.throwIfAborted();await lease.assertExclusive();
+    if(context.runId!==runId||context.lastPreparedStep!==item.sequence.step||
+      proof?.applicationVerified!==true||proof?.rollbackVerified!==true||
+      !scopeEqual(proof.snapshot?.scope,context.scope)||proof.baselineDigest!==context.baselineDigest||
+      !hash(proof.stateDigest)||accepted?.stepId!==stepId(runId,item)||accepted.stateDigest!==proof.stateDigest)
+      throw invalid("Fortgeschriebener Core-Kontext nicht bestätigt");
+    return snapshotSequenceContext({...context,stateDigest:proof.stateDigest,history:[...context.history,accepted]});
+  }
+  return Object.freeze({prepareSequenceCase,applySimulationProbe,advanceSequenceContext});
 }

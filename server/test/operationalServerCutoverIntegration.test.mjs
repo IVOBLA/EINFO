@@ -22,6 +22,7 @@ import {createConfiguredRunPlanner} from "../../modules/ki-benchmark/runPlanning
 import {createBenchmarkManager} from "../../modules/ki-benchmark/manager.mjs";
 import {compareRun} from "../../modules/ki-benchmark/runComparison.mjs";
 import {createBenchmarkProcessAdapter} from "../../modules/ki-benchmark/processAdapter.mjs";
+import {createCoreSequenceProvider} from "../../modules/ki-benchmark/promptAdapter.mjs";
 import {createExclusiveMaintenanceRepository} from "../services/exclusiveMaintenanceRepository.mjs";
 import {createExclusiveMaintenance} from "../utils/exclusiveMaintenance.mjs";
 import {createRestoreGate} from "../utils/restoreGate.mjs";
@@ -631,6 +632,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
     try{
       const snapshot=async()=>({
         incidents:(await probeDb.query("SELECT id,revision FROM public.incidents WHERE scenario_id=$1 ORDER BY id",[scope.id])).rows,
+        protocol:(await probeDb.query("SELECT id,gz,revision FROM public.protocol_entries WHERE scenario_id=$1 ORDER BY id",[scope.id])).rows,
         numbers:(await probeDb.query("SELECT next_gz,next_incident FROM public.scenario_sequences WHERE scenario_id=$1",[scope.id])).rows
       });
       const before=await snapshot();
@@ -686,6 +688,85 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.deepEqual(await snapshot(),before);
       assert.deepEqual(await probe.capture({scope,lease}),initial);
       assert.equal(blockedDeletes,3);
+      // A new transaction recreates the accepted first step, with the same
+      // incident ID/GZ but a fresh SQL-generated protocol UUID. The next
+      // actual strict application must use the reconstructed revisions.
+      const baseSequence=await probe.captureSequence({scope,lease});
+      const firstStep=await probe.applySequence({scope,lease,history:[],baselineDigest:baseSequence.baselineDigest,
+        expectedStateDigest:baseSequence.stateDigest,expectedActiveRoles:baseSequence.snapshot.roles.active,
+        stepId:"ci-sequence-1",capturedAt:"2026-12-20T10:01:00Z",raw:args.raw});
+      const restored=await probe.captureSequence({scope,lease,history:[firstStep.acceptedStep],baselineDigest:firstStep.baselineDigest});
+      assert.equal(restored.stateDigest,firstStep.stateDigest);
+      const refId=restored.snapshot.validationContext.incidentIds[0],refNr=restored.snapshot.validationContext.protocolNumbers[0];
+      assert.equal(refId,firstStep.snapshot.validationContext.incidentIds[0]);
+      assert.equal(refNr,firstStep.snapshot.validationContext.protocolNumbers[0]);
+      assert.notEqual(restored.snapshot.protocol[0].id,firstStep.snapshot.protocol[0].id);
+      const secondStep=await probe.applySequence({scope,lease,history:[firstStep.acceptedStep],baselineDigest:restored.baselineDigest,
+        expectedStateDigest:restored.stateDigest,expectedActiveRoles:restored.snapshot.roles.active,
+        stepId:"ci-sequence-2",capturedAt:"2026-12-20T10:02:00Z",
+        raw:JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[{incidentId:refId,changes:{status:"erledigt"}}]},
+          protokoll:{create:[{information:"Antwort",infoTyp:"Info",anvon:"POL",richtung:"ein",bezugNr:refNr}]}}})});
+      assert.equal(secondStep.snapshot.board.columns.erledigt.items[0].id,refId);
+      assert.equal(secondStep.snapshot.protocol.length,2);
+      const resumed=await probe.captureSequence({scope,lease,history:[firstStep.acceptedStep,secondStep.acceptedStep],baselineDigest:restored.baselineDigest});
+      assert.equal(resumed.stateDigest,secondStep.stateDigest);
+      await assert.rejects(probe.captureSequence({scope,lease,history:[{...firstStep.acceptedStep,stateDigest:"0".repeat(64)}],
+        baselineDigest:restored.baselineDigest}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+      await assert.rejects(probe.captureSequence({scope,lease,history:[firstStep.acceptedStep],
+        baselineDigest:"0".repeat(64)}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+      assert.deepEqual(await snapshot(),before);
+      assert.deepEqual(await probe.capture({scope,lease}),initial);
+      // Actual separate transport processes + the real replay service. This
+      // is a two-step functional mock-model test, not a 100-step load test.
+      const workerProbe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>[]});
+      const name="ci-sequence",digest="a".repeat(64),version="ci-version";
+      let loaded=false,generations=0;
+      const mock=createHttpServer(async(req,res)=>{
+        const chunks=[];for await(const chunk of req)chunks.push(chunk);
+        const body=chunks.length?JSON.parse(Buffer.concat(chunks).toString()):null;
+        const respond=data=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
+        if(req.url==="/api/version")return respond({version});
+        if(req.url==="/api/tags")return respond({models:[{name,digest,details:{quantization_level:"Q4"}}]});
+        if(req.url==="/api/show")return respond({capabilities:["completion"]});
+        if(req.url==="/api/ps")return respond({models:loaded?[{name,digest,size:200,size_vram:100,context_length:4096}]:[]});
+        if(req.url==="/api/chat"&&body.keep_alive===0){loaded=false;return respond({done:true});}
+        if(req.url==="/api/chat"){
+          loaded=true;generations++;
+          const ctx=JSON.parse(body.messages[0].content);
+          const operations=ctx.incidentIds.length?
+            {board:{createIncidentSites:[],updateIncidentSites:[{incidentId:ctx.incidentIds[0],changes:{status:"erledigt"}}]},
+              protokoll:{create:[{information:"Antwort",infoTyp:"Info",anvon:"POL",richtung:"ein",bezugNr:ctx.protocolNumbers[0]}]}}:
+            {board:{createIncidentSites:[{content:"Worker Langzeit",status:"open",ort:"Test",typ:"T1"}],updateIncidentSites:[]},
+              protokoll:{create:[{information:"Frage",infoTyp:"Info",anvon:"POL",richtung:"ein"}]}};
+          return respond({message:{content:JSON.stringify({operations})},done:true,eval_duration:500000000,eval_count:10});
+        }
+        res.statusCode=404;res.end();
+      });
+      await new Promise(resolve=>mock.listen(0,"127.0.0.1",resolve));
+      let adapter;
+      try{
+        const url="http://127.0.0.1:"+mock.address().port;
+        const model={name,digest,serverId:"local",serverFingerprint:createHash("sha256").update(url).digest("hex"),ollamaVersion:version,timeoutMs:10000};
+        const provider=createCoreSequenceProvider({probe:workerProbe,resolveScope:async()=>scope,
+          resolveStepTime:async({item})=>Date.UTC(2026,11,20,10,item.sequence.step),
+          preparePrompt:async({coreSnapshot})=>({messages:[{role:"system",content:JSON.stringify(coreSnapshot.validationContext)}],
+            options:{temperature:.02},promptVersion:"ci",profileId:"baseline"})});
+        const make=()=>createBenchmarkProcessAdapter({prepareCase:async()=>assert.fail("unerwarteter Einzelprompt"),resolveServerUrl:async()=>url,...provider});
+        const item=step=>({index:step,sequence:{startIndex:0,step,total:100},fixture:{id:"seq-"+step,version:"v1",task:"operations",context:{phase:"operations"}},model});
+        adapter=make();
+        const a=await adapter.executeSequenceStep(item(0),{lease,previousContext:null});
+        assert.equal(a.result.evaluation.applicationVerified,true);assert.equal(a.context.history.length,1);
+        await adapter.cleanup({lease});
+        adapter=make();
+        const b=await adapter.executeSequenceStep(item(1),{lease,previousContext:structuredClone(a.context)});
+        assert.equal(b.result.evaluation.applicationVerified,true);assert.equal(b.context.history.length,2);
+        await adapter.cleanup({lease});adapter=null;
+        assert.equal(generations,2);assert.equal(loaded,false);
+        assert.deepEqual(await snapshot(),before);
+      }finally{
+        try{await adapter?.cleanup({lease});}
+        finally{mock.closeAllConnections();await new Promise(resolve=>mock.close(resolve));}
+      }
       assert.equal((await guardRepo.read()).leaseId,marker.leaseId);
       await lease.release();
       assert.equal(await guardRepo.read(),null);

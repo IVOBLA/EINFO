@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createProductionPromptPreparer} from "../promptAdapter.mjs";
+import {createProductionPromptPreparer,createCoreSequenceProvider} from "../promptAdapter.mjs";
 import {buildSimulationRequest,buildModelRequestOptions} from "../../../chatbot/server/model_request.js";
 import {simulationSchema} from "../../../chatbot/server/simulation_contract.js";
 import {candidateProfiles} from "../profiles.mjs";
@@ -180,4 +180,38 @@ test("selected profile changes only generation options and uses its context budg
   assert.equal(f.task.numCtx,4096);
   f.task.numCtx=8192;
   await assert.rejects(prepare(small),/seit der Planung geändert/);
+});
+
+test("Core sequence provider binds persistent state to run, scope, step, and confirmed proof",async()=>{
+  const scope={id:"test-scope",generation:null},runLease={...lease,operationId:"run-1"};
+  const initialDigest="a".repeat(64),state0="b".repeat(64),state1="c".repeat(64);
+  const seen=[];
+  const snap=(history)=>({scope,validationContext:{activeRoles:[],incidentIds:history.length?["created"]:[],protocolNumbers:history.length?[17]:[],taskIds:[]}});
+  const probe=Object.assign(async()=>assert.fail("single path"),{
+    captureSequence:async({history,baselineDigest})=>{
+      seen.push({history,baselineDigest});return {rollbackVerified:true,snapshot:snap(history),baselineDigest:initialDigest,stateDigest:history.length?state1:state0};
+    },
+    applySequence:async({scope,expectedStateDigest,stepId,capturedAt})=>{
+      assert.equal(scope.id,"test-scope");assert.equal(expectedStateDigest,state0);
+      const acceptedStep={stepId,capturedAt,activeRoles:[],stateDigest:state1,raw:"{\"operations\":{}}"};
+      return {applicationVerified:true,rollbackVerified:true,acceptedStep,snapshot:snap([acceptedStep]),baselineDigest:initialDigest,stateDigest:state1};
+    }
+  });
+  const provider=createCoreSequenceProvider({probe,resolveScope:async()=>scope,
+    resolveStepTime:async({item})=>Date.UTC(2026,11,20,10,item.sequence.step),
+    preparePrompt:async({coreSnapshot})=>({messages:[{role:"system",content:JSON.stringify(coreSnapshot.validationContext)}],options:{temperature:.02},promptVersion:"p",profileId:"p"})
+  });
+  const item=step=>({index:step,sequence:{startIndex:0,step,total:100},fixture:{task:"operations",context:{phase:"operations"}}});
+  const p=await provider.prepareSequenceCase({item:item(0),fixture:item(0).fixture,model,lease:runLease,previousContext:null});
+  const proof=await provider.applySimulationProbe({...p.applicationContext,phase:"operations",raw:"test",lease:runLease});
+  const next=await provider.advanceSequenceContext({item:item(0),context:p.sequenceContext,proof,lease:runLease});
+  const second=await provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:runLease,previousContext:next});
+  assert.deepEqual(second.validationContext.incidentIds,["created"]);
+  assert.deepEqual(second.validationContext.protocolNumbers,[17]);
+  assert.match(second.messages[0].content,/created/);
+  assert.deepEqual(seen[1].history,[proof.acceptedStep]);
+  assert.equal(second.applicationContext.sequence.expectedStateDigest,state1);
+  await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:{...runLease,operationId:"different"},previousContext:next}),/passt nicht/);
+  await assert.rejects(provider.advanceSequenceContext({item:item(0),context:p.sequenceContext,proof:{...proof,rollbackVerified:false},lease:runLease}),/nicht bestätigt/);
+  await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:runLease,previousContext:{...next,stateDigest:"d".repeat(64)}}),/nicht bestätigt/);
 });
