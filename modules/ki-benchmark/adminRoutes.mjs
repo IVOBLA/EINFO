@@ -94,8 +94,13 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     if(!run)throw reject(404,"Benchmarklauf nicht vorhanden");
     if(run.status==="running")throw reject(409,"Benchmarklauf läuft");
     if(run.nextIndex>10000)throw reject(413,"Ergebnisexport überschreitet das Limit");
-    const rows=(await repository.results(id)).map(row=>row.result);
-    if(rows.length>10000)throw reject(413,"Ergebnisexport überschreitet das Limit");
+    // Avoid loading raw responses and growing replay histories for exports.
+    const stored=await repository.comparisonRows(id);
+    if(stored.length>10000)throw reject(413,"Ergebnisexport überschreitet das Limit");
+    if(stored.length!==run.nextIndex||stored.some((row,index)=>row?.case_index!==index||!row.result)||
+       run.nextIndex>run.total||(run.status==="completed"&&run.nextIndex!==run.total))
+      throw reject(409,"Ergebnisse und gespeicherter Fortschritt stimmen nicht überein");
+    const rows=stored.map(row=>row.result);
     const meta={runId:id,catalogVersion:run.catalog_version,status:run.status,nextIndex:run.nextIndex,total:run.total};
     // Generate before setting download headers so validation errors remain
     // normal JSON error responses, not corrupt attachments.

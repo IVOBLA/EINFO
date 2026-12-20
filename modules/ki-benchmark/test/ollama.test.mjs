@@ -141,3 +141,32 @@ test("thinking-only output is never a successful benchmark answer",async()=>{
     ok:true,json:async()=>({message:{content:" ",thinking:"internal"},done:true})})});
   await assert.rejects(adapter.generate({model:"ci",messages:[],think:true}),/keine Antwort/);
 });
+
+function streaming(chunks){
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(_url,options)=>{
+    assert.equal(JSON.parse(options.body).stream,true);
+    return new Response(new ReadableStream({start(controller){
+      for(const chunk of chunks)controller.enqueue(Buffer.from(chunk));
+      controller.close();
+    }}),{headers:{"Content-Type":"application/x-ndjson; charset=utf-8"}});
+  }});
+  return adapter.generate({model:"test",messages:[]});
+}
+test("TTFT uses the first nonempty answer fragment, preserves split UTF-8 and terminal metrics",async()=>{
+  const bytes=Buffer.from('{"message":{"content":"Brücke"},"done":false}\r\n');
+  const split=bytes.indexOf("ü")+1;
+  const r=await streaming(['{"message":{"thinking":"PRIVATE","content":""},"done":false}\n',
+    bytes.subarray(0,split),bytes.subarray(split),'{"message":{"content":" Nord"},"done":true,"eval_count":3,"eval_duration":1000000000}']);
+  assert.equal(r.raw,"Brücke Nord");assert.equal(r.tokensPerSecond,3);
+  assert.ok(Number.isFinite(r.ttftMs)&&r.ttftMs>=0&&r.ttftMs<=r.wallMs);
+  assert.ok(!JSON.stringify(r).includes("PRIVATE"));
+});
+test("no TTFT without an intermediate content event and no completion from partial streams",async()=>{
+  const end='{"message":{"content":"{}"},"done":true}\n';
+  assert.equal((await streaming([end])).ttftMs,null);
+  for(const body of ['{"message":{"content":"{}"},"done":false}\n',end+end,'{"error":"PRIVATE"}\n',
+    '{"message":{"content":73},"done":true}',"invalid",Buffer.from([255]),'{"message":{"thinking":"x"},"done":false}\n{"message":{"content":""},"done":true}'])
+    await assert.rejects(streaming([body]),/Ollama|Denkmodus/);
+  const cut=await streaming(['{"message":{"content":"{}"},"done":false}\n{"done":true,"done_reason":"length"}']);
+  assert.equal(cut.doneReason,"length");
+});

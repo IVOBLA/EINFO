@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Interner Übungsmanager, Antwortbeginn und begrenzte Exporte
+
+Der interne Manager verbindet die konfigurierte Planung mit der exklusiven Aufnahme, der Hochwasserübung und dem separaten Worker. Er prüft die gespeicherte Übungsfolge vor dem Start unter der Sperre. Ein Neustart verwendet den bestätigten Fortschritt. Der Dienst und das Adminpanel dürfen noch keine Ausführung freigeben. Im Integrationstest sind Modellserver, Core-Probe und Datenhaltung simuliert.
+
+Die Zeit bis zum ersten sichtbaren Antwortteil (TTFT) beginnt beim Absenden der Modellanfrage. Interne Denktexte zählen nicht. Ohne Zwischenantwort bleibt der Wert unbekannt. Unvollständige Datenströme und doppelte Enden werden abgewiesen. PDF-, JSON- und CSV-Exporte verwenden die reduzierte Datenbankabfrage des Vergleichs ohne Rohantworten und gespeicherte Simulationsverläufe. Bei Lücken oder unpassendem Fortschritt wird keine Datei ausgegeben.
+
 ## 20.12.2026 – Zusammenhängende Hochwasserübung für den KI-Modellbenchmark
 
 Der Langzeittest plant je Modell, Profil und Wiederholung 100 aufeinanderfolgende Schritte im Abstand von fünf simulierten Minuten. Die fiktive Übung umfasst zehn Orte mit je fünf Lageänderungen und fünf Rückfragen. Sie zählt getrennt vom Standardkatalog. Der interne Übungsadapter verwendet die ESAS-Operationsvorlagen, den aktuellen Zeittrigger und die komprimierten Core-Projektionen von Einsatzstellen und Protokoll. Die Geschäftszahl bleibt über die Rückrollung hinweg als Bezug erhalten. Referenzantworten und spätere Meldungen gelangen nicht in die Eingabe. Bei geänderten Vorlagen, aktiven Rollen oder Kontextgrenzen verweigert der Adapter die Fortsetzung.

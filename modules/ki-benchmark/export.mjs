@@ -55,6 +55,7 @@ export function benchmarkReportSections(groups,{runId,catalogVersion,status,next
     "n = Anzahl verfügbarer Messungen bzw. bewerteter Ergebnisse. Nicht gemessene Werte bleiben unbekannt.",
     "Ollama-Residenzwerte sind Momentaufnahmen. Lokale Systemwerte umfassen alle Prozesse. Kurze Spitzen können zwischen den Stichproben liegen.",
     "GPU zeigt die höchste Auslastung einer Karte, VRAM den gleichzeitig belegten Speicher aller erfassten NVIDIA-Karten.",
+    "TTFT misst die Zeit bis zum ersten sichtbaren Antwortteil im Datenstrom. Bei reinen Gesamtantworten bleibt der Wert offen.",
     "Schema-Erholung bedeutet zuerst ungültig und abschließend gültig, nicht Anzahl der Reparaturversuche.",
     "Vollständige Einzelwerte und Identitäten (auch bei gekürzten Bezeichnungen) in CSV/JSON. Keine Rohprompts, Rohantworten oder Scans."
   ]};

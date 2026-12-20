@@ -15,18 +15,61 @@ export function assertBenchmarkModelCapabilities(task,details,think){
     (details.capabilities.includes("thinking")&&Array.isArray(details.thinkingValues)&&!details.thinkingValues.includes(think))))
     throw Error("Gewählter Thinking-Modus nicht bestätigt");
 }
+// Measure from dispatch until the first visible content event. A single
+// buffered final response cannot establish time to first token. Never
+// retain reasoning or include malformed model data in an exception.
+async function readGeneration(response,start){
+  const media=response.headers?.get("content-type")?.split(";")[0].trim().toLowerCase();
+  if(!["application/x-ndjson","application/ndjson"].includes(media))
+    return {answer:await response.json(),ttftMs:null};
+  const decoder=new TextDecoder("utf-8",{fatal:true});
+  const invalid=()=>Error("Ungültiger oder unvollständiger Ollama-Datenstrom");
+  let pending="",bytes=0,ttftMs=null,terminal=null,thinking=false;
+  const fragments=[];
+  function consume(line){
+    if(!line.trim())return;
+    if(terminal)throw invalid();
+    let part;
+    try{part=JSON.parse(line);}catch{throw invalid();}
+    if(typeof part?.done!=="boolean"||part.error||(!part.done&&!part.message))throw invalid();
+    const message=part.message;
+    if(message!==undefined&&(!message||typeof message!=="object"||Array.isArray(message)||
+       message.content!==undefined&&typeof message.content!=="string"||
+       message.thinking!==undefined&&typeof message.thinking!=="string"))throw invalid();
+    if(message?.thinking)thinking=true;
+    if(message?.content){
+      if(!part.done&&ttftMs===null)ttftMs=performance.now()-start;
+      fragments.push(message.content);
+    }
+    if(part.done)terminal=part;
+  }
+  function decode(chunk){
+    try{return decoder.decode(chunk,{stream:chunk!==undefined});}catch{throw invalid();}
+  }
+  for await(const chunk of response.body){
+    bytes+=chunk.byteLength;
+    if(bytes>16*1024*1024)throw invalid();
+    const lines=(pending+decode(chunk)).split("\n");
+    pending=lines.pop();
+    if(pending.length>2*1024*1024)throw invalid();
+    for(const line of lines)consume(line);
+  }
+  consume(pending+decode());
+  if(!terminal||!fragments.length&&!thinking)throw invalid();
+  return {ttftMs,answer:{...terminal,message:{content:fragments.join(""),thinking}}};
+}
 export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
   const root=new URL(baseUrl);
   if(!["http:","https:"].includes(root.protocol)||root.username||root.password||root.search||root.hash||root.pathname!=="/")throw Error("Ungültige Ollama-Adresse");
   const hostname=root.hostname.replace(/\.$/,"");
   if(hostname==="ollama.com"||hostname.endsWith(".ollama.com"))throw Error("Ollama-Cloud ist für den lokalen Benchmark nicht zugelassen");
   const url=path=>new URL(path,root);
-  async function request(path,body,signal,limit=timeoutMs){
+  async function request(path,body,signal,limit=timeoutMs,start){
     const timeout=AbortSignal.timeout(limit);
     const response=await fetchImpl(url(path),{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:undefined,
       body:body?JSON.stringify(body):undefined,redirect:"error",dispatcher:longWaitDispatcher(),signal:signal?AbortSignal.any([signal,timeout]):timeout});
     if(!response.ok)throw Error("Ollama HTTP "+response.status);
-    return response.json();
+    return body?.stream===true?readGeneration(response,start):response.json();
   }
   async function residentModels(signal){
     const response=await request("/api/ps",null,signal,Math.min(timeoutMs,5000));
@@ -73,10 +116,10 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
     async generate({model,messages,format,options={},think,signal,timeout=timeoutMs}){
       if(isRemoteOllamaModel(model))throw Error("Remote-Ollama-Modell nicht zugelassen");
       if(!Number.isSafeInteger(timeout)||timeout<1||timeout>3600000)throw Error("Ungültiges Modell-Zeitlimit");
-      const body={model,messages,stream:false,options,keep_alive:"5m"};
+      const body={model,messages,stream:true,options,keep_alive:"5m"};
       if(format!==undefined)body.format=format;
       if(think!==undefined)body.think=think;
-      const start=performance.now(),response=await request("/api/chat",body,signal,timeout);
+      const start=performance.now(),{answer:response,ttftMs}=await request("/api/chat",body,signal,timeout,start);
       if(response.error||typeof response.message?.content!=="string")throw Error("Ungültige Ollama-Antwort");
       if(response.message.thinking&&!response.message.content.trim())
         throw Error("Modell hat im Denkmodus keine Antwort geliefert");
@@ -87,7 +130,7 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
         loadMs:ms(response.load_duration),totalMs:ms(response.total_duration),wallMs:performance.now()-start,
         promptTokens:count(response.prompt_eval_count),outputTokens,generationMs,
         tokensPerSecond:generationMs>0&&outputTokens!==null?outputTokens/(generationMs/1000):null,
-        ttftMs:null,cpu:null,gpu:null,ram:null,vram:null};
+        ttftMs,cpu:null,gpu:null,ram:null,vram:null};
     },
     async unload(model,signal){await request("/api/chat",{model,messages:[],stream:false,keep_alive:0},signal);}
   };

@@ -11,7 +11,7 @@ import {createBenchmarkProcessAdapter} from "../processAdapter.mjs";
 const raw=JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[]}}});
 const name="local:test",digest="a".repeat(64),version="test-version";
 const emptyValidation=()=>({activeRoles:[],incidentIds:[],protocolNumbers:[],taskIds:[]});
-async function fixture(t,{hang=false,unloadError=false,spawnWorker,applySimulationProbe,prepareSequenceCase,advanceSequenceContext,reply=raw}={}){
+async function fixture(t,{hang=false,streamReply=false,unloadError=false,spawnWorker,applySimulationProbe,prepareSequenceCase,advanceSequenceContext,reply=raw}={}){
   const events=[],requests=[];
   let loaded=false,enteredResolve;
   const entered=new Promise(resolve=>{enteredResolve=resolve;});
@@ -29,6 +29,11 @@ async function fixture(t,{hang=false,unloadError=false,spawnWorker,applySimulati
     if(req.url==="/api/chat"){
       events.push("generate");loaded=true;enteredResolve();
       if(hang)return;
+      if(streamReply){
+        res.setHeader("Content-Type","application/x-ndjson");
+        res.write(JSON.stringify({message:{content:raw.slice(0,5)},done:false})+"\n");
+        return res.end(JSON.stringify({message:{content:raw.slice(5)},done:true,eval_count:10})+"\n");
+      }
       return respond({message:{content:typeof reply==="function"?reply(body):reply},done:true,eval_duration:500000000,eval_count:10});
     }
     res.statusCode=404;res.end();
@@ -493,4 +498,80 @@ test("Hochwasserübung über 100 echte Worker-Aufträge mit ESAS-Vorlagen und Ne
     assert.equal(rows[i].sequenceCheckpoint.context.history.length,i+1);
   }
   assert.equal(f.loaded(),false);
+});
+
+test("Worker measures streamed content over HTTP before complete Core application",async t=>{
+  const f=await fixture(t,{streamReply:true});
+  try{
+    const result=await f.adapter.execute(f.item,{lease:f.lease});
+    assert.equal(result.raw,raw);
+    assert.ok(Number.isFinite(result.ttftMs)&&result.ttftMs>=0&&result.ttftMs<=result.wallMs);
+    assert.equal(result.evaluation.rollbackVerified,true);
+  }finally{await f.adapter.cleanup({lease:f.lease});}
+  assert.deepEqual(f.events,["generate","core-probe","unload"]);
+});
+
+test("Übungsmanager verbindet konfigurierte Planung, Sperre, Worker, Pause und Fortsetzung",async t=>{
+  const {createExerciseManager}=await import("../exerciseManager.mjs");
+  const {defaultChatbotBehavior}=await import("../../../server/utils/chatbotBehaviorConfig.mjs");
+  const {readFile}=await import("node:fs/promises");
+  const f=await fixture(t,{streamReply:true});
+  const scope={id:"test",generation:"one"},snapshot={scope,roles:{active:[]},validationContext:emptyValidation(),
+    board:{columns:{}},protocol:[]},baselineDigest="b".repeat(64),stateDigest="c".repeat(64);
+  let held=false,releases=0,run,manager;
+  const rows=[];
+  const probe=Object.assign(()=>assert.fail(),{
+    captureSequence:async()=>({rollbackVerified:true,snapshot,baselineDigest,stateDigest}),
+    applySequence:async({stepId,capturedAt,raw,history})=>{
+      assert.equal(held,true);assert.equal(history.length,rows.length);
+      return {applicationVerified:true,rollbackVerified:true,snapshot,baselineDigest,stateDigest,
+        acceptedStep:{stepId,capturedAt,raw,activeRoles:[],stateDigest}};
+    }
+  });
+  const repository={settings:async()=>({enabled:true}),listCustomCases:async()=>[],
+    create:async data=>{run={...data,status:"queued",nextIndex:0};},
+    load:async()=>{assert.equal(held,true);return structuredClone(run);},
+    start:async()=>{run.status="running";},finish:async(_,status)=>{run.status=status;},
+    checkpointAt:async(_,index)=>structuredClone(rows[index]),
+    checkpoint:async(runId,index,result)=>{
+      assert.equal(held,true);assert.equal(index,rows.length);rows.push(structuredClone(result));run.nextIndex++;
+      if(index===24)await manager.pause({actor:"admin",runId});
+    },markRecovery:async()=>{run.status="recovery";}};
+  const maintenance={status:()=>held?{id:run.id}:null,acquire:async({id})=>{
+    assert.equal(held,false);held=true;
+    return {operationId:id,assertExclusive:async()=>assert.equal(held,true),
+      release:async()=>{assert.equal(f.loaded(),false);held=false;releases++;},requireRecovery:()=>{}};
+  }};
+  const make=()=>createExerciseManager({repository,maintenance,authorize:async a=>a==="admin",
+    loadConfiguration:async()=>({tasks:{operations:{model:name,server:"local",timeout:10000}}}),
+    localBaseUrl:f.baseUrl,probe,resolveScope:async()=>scope,
+    loadTemplates:async()=>JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url))),
+    readBehavior:async()=>({rows:[{settings:defaultChatbotBehavior}]})});
+  manager=make();
+  const request={mode:"long",tasks:["operations"]};
+  await assert.rejects(manager.prepare({actor:"user",request}),{status:403});
+  await assert.rejects(manager.prepare({actor:"admin",request:{...request,mode:"full"}}),{status:409});
+  assert.equal(f.requests.length,0);
+  const {runId,total}=await manager.prepare({actor:"admin",request});
+  assert.equal(total,100);
+  const control={actor:"admin",runId};
+  const original=run.plan[99].fixture.prompt;
+  run.plan[99].fixture.prompt="verändert";
+  await manager.start(control);
+  assert.equal((await manager.settle()).phase,"failed");assert.equal(run.status,"queued");
+  assert.equal(f.events.length,0);run.plan[99].fixture.prompt=original;
+  const fingerprint=run.plan[99].model.serverFingerprint;
+  delete run.plan[99].model.serverFingerprint;
+  await manager.start(control);
+  assert.equal((await manager.settle()).phase,"failed");assert.equal(run.status,"queued");
+  assert.equal(f.events.length,0);run.plan[99].model.serverFingerprint=fingerprint;
+  for(const phase of ["paused","completed"]){
+    manager=make();await manager.start(control);
+    const status=await manager.settle();
+    assert.equal(status.phase,phase,status.error);assert.equal(held,false);
+    assert.equal(run.nextIndex,phase==="paused"?25:100);
+  }
+  assert.equal(releases,4);assert.equal(rows.length,100);
+  assert.ok(rows.every(row=>row.evaluation.rollbackVerified&&Number.isFinite(row.ttftMs)));
+  assert.equal(f.events.filter(value=>value==="unload").length,2);
 });

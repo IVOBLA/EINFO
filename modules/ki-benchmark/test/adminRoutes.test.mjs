@@ -13,8 +13,9 @@ function setup({unlocked=true,installed=true,repositoryOverrides={}}={}){
     replaceCustomCase:async record=>calls.push(record),
     setCustomCaseEnabled:async record=>calls.push(record),
     listRuns:async()=>[{id:"fixture",status:"paused"}],
-    runSummary:async()=>({status:"completed",nextIndex:1,catalog_version:"fixture"}),
-    results:async()=>[{result:{caseId:"test",raw:"SENSITIVE RAW",modelName:"=formula",evaluation:{qualityPassed:false}}}],
+    runSummary:async()=>({status:"completed",nextIndex:1,total:1,catalog_version:"fixture"}),
+    results:async()=>assert.fail("Rohdaten für Export geladen"),
+    comparisonRows:async()=>[{case_index:0,result:{caseId:"test",raw:"SENSITIVE RAW",modelName:"=formula",evaluation:{qualityPassed:false}}}],
     ...repositoryOverrides
   };
   createBenchmarkAdminRoutes({router,repository,hasAdmin:user=>user.role==="Admin",isUnlocked:()=>unlocked});
@@ -89,7 +90,8 @@ test("PDF export is admin-only, bounded, and unavailable while running",async()=
   assert.match(pdf.headers["Content-Disposition"],/\.pdf$/);assert.equal(pdf.data.subarray(0,5).toString(),"%PDF-");
   const running=setup({repositoryOverrides:{runSummary:async()=>({status:"running",nextIndex:1})}});
   assert.equal((await running.invoke("get","/runs/:id/export/:format",{params})).status,409);
-  const oversize=setup({repositoryOverrides:{results:async()=>Array.from({length:251},(_,i)=>({result:{modelDigest:String(i)}}))}});
+  const oversize=setup({repositoryOverrides:{runSummary:async()=>({status:"completed",nextIndex:251,total:251}),
+    comparisonRows:async()=>Array.from({length:251},(_,i)=>({case_index:i,result:{modelDigest:String(i)}}))}});
   const rejected=await oversize.invoke("get","/runs/:id/export/:format",{params});
   assert.equal(rejected.status,413);assert.equal(rejected.headers["Content-Disposition"],undefined);
 });
@@ -179,5 +181,16 @@ test("Modulerkennung lässt die reguläre Admin-Antwort bei Ausfällen weiterlau
     await discovery({},{set(key,value){headers[key]=value;}},()=>count++);
     assert.equal(count,1);
     assert.deepEqual(headers,{"Cache-Control":"no-store","X-ESAS-KI-Benchmark":expected});
+  }
+});
+
+test("exports reject missing or reordered checkpoints before sending a file",async()=>{
+  for(const rows of [[],[{case_index:1,result:{}}],[{case_index:0,result:{}},{case_index:1,result:{}}]]){
+    const {invoke}=setup({repositoryOverrides:{comparisonRows:async()=>rows}});
+    for(const format of ["json","csv","pdf"]){
+      const response=await invoke("get","/runs/:id/export/:format",{params:{id,format}});
+      assert.equal(response.status,409);
+      assert.equal(response.headers["Content-Disposition"],undefined);
+    }
   }
 });
