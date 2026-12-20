@@ -4,6 +4,7 @@ import {createServer} from "node:http";
 import {fork} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {createHash} from "node:crypto";
+import {EventEmitter} from "node:events";
 import {executeBenchmark} from "../runner.mjs";
 import {createBenchmarkProcessAdapter} from "../processAdapter.mjs";
 
@@ -308,4 +309,42 @@ test("fehlgeschlagene Fortschreibung kann nicht als bestätigter Langzeit-Checkp
   });
   await assert.rejects(f.adapter.executeSequenceStep(sequenceItem(f.item,0),{lease:f.lease,previousContext:null}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
   await f.adapter.cleanup({lease:f.lease});
+});
+
+test("vorzeitige Worker-Erfolgsmeldung bei offener Core-Anfrage erzwingt Recovery",async t=>{
+  let child,job,release,entered;
+  const waiting=new Promise(resolve=>{entered=resolve;});
+  const pending=new Promise(resolve=>{release=resolve;});
+  const outgoing=[];
+  const adapter=createBenchmarkProcessAdapter({
+    prepareCase:async()=>({messages:[]}),
+    resolveServerUrl:async()=>{entered();return pending;},
+    spawnWorker(){
+      child=new EventEmitter();
+      child.connected=true;
+      child.send=(message,callback)=>{
+        outgoing.push(message);callback?.();
+        if(message.type==="command"&&message.kind==="execute"){
+          job=message;
+          queueMicrotask(()=>child.emit("message",{type:"rpc",id:job.id,rpcId:"pending-core",method:"resolveServer",serverId:"local"}));
+        }
+      };
+      child.kill=()=>{child.connected=false;queueMicrotask(()=>child.emit("exit",null,"SIGKILL"));};
+      queueMicrotask(()=>child.emit("message",{type:"ready"}));
+      return child;
+    }
+  });
+  t.after(()=>release("http://127.0.0.1:1234"));
+  const lease={assertExclusive:async()=>{}};
+  const item={fixture:{task:"chat"},model:{serverId:"local",timeoutMs:1000}};
+  const run=adapter.execute(item,{lease});
+  const rejected=assert.rejects(run,{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  await waiting;
+  child.emit("message",{type:"result",id:job.id,value:{evaluation:{passed:true}}});
+  await rejected;
+  await assert.rejects(adapter.cleanup({lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  release("http://127.0.0.1:1234");
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(outgoing.some(message=>message.type==="rpcResult"),false);
+  await assert.rejects(adapter.cleanup({lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
 });

@@ -51,6 +51,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
   }
   async function serveRpc(command,message){
     const {lease,item,signal}=command;
+    let reply;
     try{
       if(current!==command||command.rpcIds.has(message.rpcId)||command.rpcIds.size>=4096||typeof message.rpcId!=="string"||message.rpcId.length>64)
         throw Error("Ungültige Benchmark-Worker-Anfrage");
@@ -120,10 +121,15 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       }
       signal?.throwIfAborted();
       await lease.assertExclusive();
-      if(current===command)send({type:"rpcResult",id:command.id,rpcId:message.rpcId,value});
+      reply={value};
     }catch(error){
-      if(current===command){try{send({type:"rpcResult",id:command.id,rpcId:message.rpcId,error:errorData(error)});}
-      catch{stopUnconfirmed("Benchmark-Worker-Kommunikation unterbrochen");}}
+      reply={error:errorData(error)};
+    }finally{
+      command.rpcPending--;
+    }
+    if(current===command){
+      try{send({type:"rpcResult",id:command.id,rpcId:message.rpcId,...reply});}
+      catch{stopUnconfirmed("Benchmark-Worker-Kommunikation unterbrochen");}
     }
   }
   async function ensureWorker(){
@@ -135,8 +141,17 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       if(message?.type==="ready"&&!ready&&!used){ready=true;readyWait?.resolve();return;}
       const command=current;
       if(!command||message?.id!==command.id)return;
-      if(message.type==="rpc")void serveRpc(command,message);
-      else if(message.type==="result"){
+      if(message.type==="rpc"){
+        command.rpcPending++;
+        void serveRpc(command,message);
+      }else if(message.type==="result"){
+        // A child result cannot certify completion while a Core provider
+        // (potentially the rollback probe) is still running. Neither a
+        // successful exit nor a later provider response can repair this.
+        if(command.rpcPending!==0){
+          stopUnconfirmed("Benchmark-Worker meldet Abschluss bei offener Core-Anfrage");
+          return;
+        }
         if(message.error)command.settle(toError(message.error));
         else command.settle(null,message.value);
       }else stopUnconfirmed("Ungültige Benchmark-Worker-Antwort");
@@ -197,7 +212,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     signal?.throwIfAborted();await lease.assertExclusive();signal?.throwIfAborted();
     await ensureWorker();signal?.throwIfAborted();
     return await new Promise((resolve,reject)=>{
-      const job={id:randomUUID(),item,lease,signal,sequence,previousContext,rpcIds:new Set(),prepared:null,prepareUsed:false,probeUsed:false,proof:null,sequenceContext:null,sequenceNext:null};
+      const job={id:randomUUID(),item,lease,signal,sequence,previousContext,rpcIds:new Set(),rpcPending:0,prepared:null,prepareUsed:false,probeUsed:false,proof:null,sequenceContext:null,sequenceNext:null};
       let cancelTimer,cancelled=false;
       const timer=setTimeout(()=>stopUnconfirmed("Zeitlimit des Benchmark-Workers überschritten"),timeout);
       const cancel=()=>{
