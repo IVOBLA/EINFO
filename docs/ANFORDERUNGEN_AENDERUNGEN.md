@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Steuerung der isolierten Hochwasserübung
+
+Die optionale Admin-API verbindet Planung, Start und Fortsetzung mit der exklusiven Wartung. Eine Sitzung kann während der eigenen Wartung nur Status, Pause und Abbruch ohne Verlängerung der Sitzung nutzen. Bei fehlender Freigabe, aktiver Stabsarbeit, Demo, fehlendem Nachweis zum Prozessstillstand oder laufenden Sicherungen darf keine Modellübung beginnen. Die zusätzliche SQL-Freigabe bleibt ausgeschaltet.
+
+Lokal liefen 100 Schritte mit vorgegebenen Modellantworten, Pause nach 25 Schritten und Fortsetzung mit einem neuen Manager. Die Prüfung verwendete PostgreSQL mit dem vollständigen Core-Schema sowie vereinfachten Config- und Geo-Tabellen mit den echten Wartungstriggern. Schreibversuche in beiden Datenbanken scheiterten während der Übung. Die Geo-Importrolle verlor währenddessen das Verbindungsrecht. Nach der Übung waren alle drei Sperren frei und die Nummernkreise unverändert. Die Abnahme mit vollständigen Zielschemata und realen Modellen steht aus.
+
 ## 20.12.2026 – Getrennte Prüfung der 21 experimentellen Katalogfälle
 
 Für die unabhängigen ScenarioPack-Fälle stehen ausschließlich Protokolloperationen zur Verfügung. Die Fälle enthalten keine offenen Bezugsnummern und keine Aufgabenänderungen. Die Prüfung verwirft deshalb unbelegte Effekte, unbekannte Bezüge, Meldungen aktiver Rollen und Antworten außerhalb des vorgegebenen Meldungsrahmens. Die reguläre Simulation und die isolierten Fälle verwenden dieselbe Szenario-Steuerung für ScenarioPack. Ein interner Adapter erzeugt die experimentellen Eingaben mit den ESAS-Vorlagen. Ein unvollständig konfigurierter Prüfpfad kann keinen Modellaufruf auslösen. Der bestehende Einzelaufruf ohne Aufgabenabfrage übergibt wieder ausschließlich den Arbeitsbereich und die Boardsperre.

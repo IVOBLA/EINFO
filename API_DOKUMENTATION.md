@@ -3014,13 +3014,22 @@ Kontaktänderung für nicht archivierte Kacheln aller Arten und Status. Authenti
 
 ## Optionales KI-Modellbenchmark-API (SQL, Entwicklungsstand)
 
-Basis: `/api/admin/ki-benchmark`. Die Routen werden nur bei `EINFO_KI_BENCHMARK=1` eingebunden. Die optionale SQL-Installation in Core und Config ist separat nötig; siehe `docs/INSTALLATION.md`. Alle Anfragen erfordern eine gültige Sitzung mit Admin-Rolle, Schreibzugriffe zusätzlich einen entsperrten Master-Key. Der Server übernimmt die Benutzer-ID ausschließlich aus der Sitzung. Die normale Wartungssperre bleibt wirksam; Antworten sind nicht cachebar. Fehlende Modul-Tabellen ergeben HTTP 503. Der Schalter steuert allein die Verfügbarkeit des Moduls. Für die Ausführungsberechtigung, den Start, die Pause und den Abbruch von Modellläufen gibt es keine freigegebene Route.
+Basis: `/api/admin/ki-benchmark`. Die Routen werden nur bei `EINFO_KI_BENCHMARK=1` eingebunden. Die optionale SQL-Installation in Core und Config ist separat nötig; siehe `docs/INSTALLATION.md`. Alle Anfragen erfordern eine gültige Sitzung mit Admin-Rolle, Schreibzugriffe zusätzlich einen entsperrten Master-Key. Der Server übernimmt die Benutzer-ID ausschließlich aus der Sitzung. Die normale Wartungssperre bleibt wirksam; Antworten sind nicht cachebar. Fehlende Modul-Tabellen ergeben HTTP 503. Der Schalter steuert allein die Verfügbarkeit des Moduls. Die Anwendung kann die separate Ausführungsberechtigung weder setzen noch erweitern. Die Installation lässt sie ausgeschaltet.
+
+Der optionale Übungsdienst unterstützt ausschließlich die lange Hochwasserübung. Bei fehlender Freigabe bleiben die Steuerbefehle gesperrt. Vor der Aufnahme prüft der Dienst den geplanten, inaktiven Arbeitsbereich ohne Demo. Nach dem Warten auf laufende Anfragen und nach dem Setzen der Datenbanksperren prüft er die Sitzung, den Master-Lock, den Arbeitsbereich, Fetcher, Chatbot, Worker, Scan-Warteschlange und Sicherungen erneut. Externe Schreiber müssen nachweislich gestoppt sein. Eine fehlende explizite Bestätigung über `EINFO_EXTERNAL_WRITERS=0` sperrt die Aufnahme. Die Variable allein beweist keinen Prozessstillstand.
+
+Während der eigenen Wartung sind nur die exakten Steuerpfade für Status, Pause und Abbruch über eine gültige Admin-Sitzung erreichbar. Diese Zugriffe verlängern die Sitzung nicht. Eine Rücksicherung öffnet keine dieser Ausnahmen. Bei unklarer Rücknahme bleibt die Wartung gesperrt.
 
 Bei der bestehenden Admin-Anfrage `GET /api/user/admin/worker/config` zeigt der optionale Antwortheader `X-ESAS-KI-Benchmark` den Zustand `available`, `disabled`, `legacy` (bisherige Modulrechte) oder `unavailable`. Ohne Modul fehlt der Header. Der Client fragt in diesem Fall keinen Benchmark-Endpunkt ab. Im deaktivierten Zustand sind nur Status und Modulwechsel zulässig. Übrige Modulrouten liefern HTTP 409. Ein veralteter Wechsel auf den bereits gesetzten Zustand ergibt ebenfalls 409. Die getrennte Ausführungsberechtigung `enabled` ist für die Anwendung schreibgeschützt.
 
 | Methode | Pfad relativ zur Basis | Funktion |
 |---|---|---|
-| GET | `/` | Installationsstatus, `disabled`, wirksames `enabled`, `executionAvailable: false`, Katalogversion |
+| GET | `/` | Installationsstatus, `disabled`, wirksames `enabled`, `executionAvailable` (Dienst geladen und SQL-Freigabe wirksam), Katalogversion |
+| GET | `/execution` | Aktueller und letzter Lauf des Prozesses, Wartungsstatus |
+| POST | `/prepare` | Mit `{"mode":"long","tasks":["operations"]}` einen Lauf planen. Antwort enthält die Lauf-ID. |
+| POST | `/runs/:id/start` | Geplanten oder pausierten Lauf anfordern. HTTP 202 bestätigt nur die Annahme. Der Status zeigt den Ausgang der Sperrprüfung. |
+| POST | `/runs/:id/pause` | Pause an der nächsten Fallgrenze anfordern |
+| POST | `/runs/:id/abort` | Kontrollierten Abbruch anfordern. Bereinigung und Freigabe im Status prüfen. |
 | PUT | `/disabled` | Nur `{"disabled":true}` zum Deaktivieren oder `{"disabled":false}` zum Reaktivieren. Benutzerkennung aus der Sitzung. Gespeicherte Testfälle und Ergebnisse bleiben erhalten. |
 | GET | `/catalog` | Unveränderliche Standardfälle, Standard-Mindestabdeckung, eigene Fälle und Revisionen (ohne Bildbytes) |
 | POST | `/cases` | Eigenen Fall anlegen; 201 mit ID und Version |

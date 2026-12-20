@@ -1,6 +1,6 @@
 // Optional HTTP surface. Every request stays in the normal Core auth and
-// maintenance gate. Execution endpoints must not be added here until the
-// exclusive admission/control path can run outside its own tracked request.
+// maintenance gate. Only the dedicated runtime handles control requests
+// while its own exclusive lease is active.
 import {compareRun} from "./runComparison.mjs";
 import {createCustomCaseService} from "./customCases.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
@@ -25,7 +25,7 @@ export function benchmarkDiscovery(repository){
   };
 }
 
-export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocked}){
+export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocked,runtime}){
   if(typeof hasAdmin!=="function"||typeof isUnlocked!=="function")throw TypeError("Adminprüfung fehlt");
   // No request body or route parameter can substitute for the session actor.
   function actor(req){
@@ -53,8 +53,14 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
       }
     };
   }
+  if(runtime){
+    router.get("/execution",(req,res)=>runtime.handle(req,res,"status"));
+    router.post("/prepare",(req,res)=>runtime.handle(req,res,"prepare"));
+    for(const action of ["start","pause","abort"])
+      router.post("/runs/:id/"+action,(req,res)=>runtime.handle(req,res,action,req.params.id));
+  }
   router.get("/",handle(async({res,settings})=>res.json({
-    installed:true,disabled:settings.disabled===true,enabled:settings.enabled===true,executionAvailable:false,catalogVersion:CATALOG_VERSION
+    installed:true,disabled:settings.disabled===true,enabled:settings.enabled===true,executionAvailable:!!runtime&&settings.enabled===true,catalogVersion:CATALOG_VERSION
   }),{management:true}));
   router.put("/disabled",handle(async({req,res,id})=>{
     if(typeof req.body?.disabled!=="boolean"||Object.keys(req.body).length!==1)

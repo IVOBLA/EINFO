@@ -47,7 +47,7 @@ import {downloadJournal} from "./utils/journalDownloads.mjs";
 import { subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
 
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withCoreDbClient, withConfigDbClient, coreTransaction, configTransaction, geoTransaction, onConfigTableChanged } from "./db/runtime.mjs";
+import { withCoreDbClient, withConfigDbClient, coreTransaction, coreRollbackTransaction, configTransaction, geoTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
 import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
@@ -874,6 +874,15 @@ app.use(backupPressure.middleware);
 app.get("/api/internal/backup-status",handleCoreBackupStatus);
 
 
+// A running exercise can be stopped without opening other endpoints or
+// touching Config sessions. This branch is never used for restore.
+let exerciseRuntime=null;
+const readOnlyExerciseSession=User_authMiddleware({readOnlySession:true});
+app.use((req,res,next)=>{
+  if(!exerciseRuntime?.maintenanceControl(req.method,req.path))return next();
+  return readOnlyExerciseSession(req,res,()=>User_requireAdmin(req,res,()=>exerciseRuntime.dispatchControl(req,res)));
+});
+
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
 // Auch Auth-Aufrufe können Sitzungen verändern und müssen vor dem Freeze ablaufen.
 // Nur explizite Diagnosen, Restore-Steuerung und vorhandene Statusstreams bleiben ausgenommen.
@@ -908,9 +917,24 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
       import("../modules/ki-benchmark/adminRoutes.mjs"),import("../modules/ki-benchmark/repository.mjs")
     ]);
     const repository=createBenchmarkRepository({coreTransaction,configTransaction});
+    // A missing execution component must not disable catalog and export.
+    try{
+      const {createExerciseRuntime}=await import("../modules/ki-benchmark/exerciseRuntime.mjs");
+      const templates=createConfigModuleStore("promptTemplates");
+      exerciseRuntime=createExerciseRuntime({repository,gate:restoreGate,markers:exclusiveMaintenanceRepository,
+        hasAdmin:user=>User_hasRole(user,"Admin"),readSession:User_readSession,isUnlocked:User_isUnlocked,
+        readWorkspace:()=>operationalDomain.lifecycle.read(),processes:()=>({fetcher:ffStatus(),...chatbotStatus()}),
+        scanStats:()=>scanAi.stats(),backupIdle:()=>backupService.idleForMaintenance(),
+        externalWritersStopped:()=>process.env.EINFO_EXTERNAL_WRITERS==="0",
+        rollbackTransaction:coreRollbackTransaction,dataDir:DATA_DIR,getOnlineRoles:User_onlineRoleIds,
+        loadConfiguration:()=>llmTaskStore.get(),loadTemplates:()=>templates.get(),
+        readBehavior:async()=>({rows:[{settings:await chatbotBehavior.get()}]}),
+        localBaseUrl:(process.env.LLM_BASE_URL||"http://127.0.0.1:11434").replace(/\/+$/,"")
+      });
+    }catch(error){console.warn("[ki-benchmark] Übungsdienst nicht verfügbar:",error?.code||error?.name);}
     app.get("/api/user/admin/worker/config",User_requireAdmin,benchmarkDiscovery(repository));
     app.use("/api/admin/ki-benchmark",User_requireAdmin,createBenchmarkAdminRoutes({
-      router:express.Router(),repository,
+      router:express.Router(),repository,runtime:exerciseRuntime,
       hasAdmin:user=>User_hasRole(user,"Admin"),isUnlocked:User_isUnlocked
     }));
   }catch(error){
