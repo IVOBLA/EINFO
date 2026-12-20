@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Lokale NUC-Nachweise zur Hochwasserübung
+
+Der JSON-Export enthält Laufstatus, Fortschritt und Gesamtumfang. Die Offline-Prüfung in [NUC.md](../modules/ki-benchmark/NUC.md) erfasst auf Wunsch das lokale Hardwareinventar und prüft je Wiederholung 100 geordnete Simulationsschritte mit Versionsbindung und technischen Nachweisen. Sie trennt Messwerte von unbestätigter Herkunft und fachlicher Freigabe. Die NUC-Abnahme und die übrigen Aufgabenarten bleiben gesondert nachzuweisen.
+
 ## 20.12.2026 – Fremde Datenbankverbindungen bei der Übungsaufnahme
 
 Die ausdrückliche Bestätigung zum Stillstand externer Schreiber reicht allein nicht aus. Vor und nach dem Erwerb der Datenbanksperren vergleicht der Dienst die PostgreSQL-Verbindungen je Datenbank mit den eigenen Verbindungen des geprüften Pools. Fremde Sitzungen verhindern den Start auch bei gleichem Anwendungsnamen. Der Vergleich erteilt keine zusätzlichen Rechte und beendet keine fremde Verbindung. Er ist eine Momentaufnahme. Die Datenbanksperren bleiben für später aufgebaute Verbindungen maßgeblich. Eine Prüfung aller externen Prozesse außerhalb der Datenbanken bleibt erforderlich.

@@ -14,8 +14,8 @@ function project(row){
     retrievalExactSet:retrieval.exactSet,ocrExact:ocr.exact,ocrFalseFill:ocr.falseFill,ocrOmitted:ocr.omitted};
   return Object.fromEntries(fields.map(key=>[key,row[key]??evaluation[key]??ocrFields[key]??null]));
 }
-export function exportJson(rows,{catalogVersion,runId}={}){
-  return JSON.stringify({formatVersion:2,catalogVersion,runId,results:rows.map(project)},null,2)+"\n";
+export function exportJson(rows,{catalogVersion,runId,status,nextIndex,total}={}){
+  return JSON.stringify({formatVersion:2,catalogVersion,runId,status,nextIndex,total,results:rows.map(project)},null,2)+"\n";
 }
 function cell(value){
   if(value===null||value===undefined)return '""';

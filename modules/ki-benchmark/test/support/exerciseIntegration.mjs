@@ -3,6 +3,8 @@
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
+import {exerciseEvidence} from "../../targetEvidence.mjs";
+import {exportJson} from "../../export.mjs";
 import {createExerciseRuntime} from "../../exerciseRuntime.mjs";
 import {createRestoreGate} from "../../../../server/utils/restoreGate.mjs";
 import {createOperationalScenarios} from "../../../../server/services/operationalScenarios.mjs";
@@ -104,6 +106,11 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     assert.equal(unloads,2);
     const rows=await repository.comparisonRows(runId);
     assert.equal(rows.length,100);
+    const summary=await repository.runSummary(runId);
+    const report=exerciseEvidence(JSON.parse(exportJson(rows.map(row=>row.result),
+      {runId,catalogVersion:summary.catalog_version,status:summary.status,total:summary.total,nextIndex:summary.nextIndex})));
+    assert.deepEqual(report.groups[0].failed,[]);
+    assert.equal(report.modelApproval,false);
     assert.ok(rows.every(({result:r})=>r.evaluation.rollbackVerified&&Number.isFinite(r.ttftMs)&&
       !Object.hasOwn(r,"raw")&&!Object.hasOwn(r,"sequenceCheckpoint")));
     await core.query(`BEGIN;
