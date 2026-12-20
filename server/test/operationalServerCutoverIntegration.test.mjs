@@ -20,6 +20,7 @@ import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../mo
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
 import {createConfiguredRunPlanner} from "../../modules/ki-benchmark/runPlanning.mjs";
 import {createBenchmarkManager} from "../../modules/ki-benchmark/manager.mjs";
+import {checkExercise} from "../../modules/ki-benchmark/test/support/exerciseIntegration.mjs";
 import {compareRun} from "../../modules/ki-benchmark/runComparison.mjs";
 import {createBenchmarkProcessAdapter} from "../../modules/ki-benchmark/processAdapter.mjs";
 import {createCoreSequenceProvider} from "../../modules/ki-benchmark/promptAdapter.mjs";
@@ -286,7 +287,7 @@ async function checkPeerBarriers(registry,independent){
 }
 
 test("normal server startup uses one SQL Core authority and rejects legacy paths",{
-  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:300000
+  skip:process.env.EINFO_DB_INTEGRATION!=="1",timeout:process.env.EINFO_CI_FULL_PACKAGE==="1"?480000:300000
 },async()=>{
   assert.equal(process.env.PGHOST,"127.0.0.1");
   assert.equal(process.env.PGUSER,"einfo_ci");
@@ -511,6 +512,9 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           assert.equal(generations,10);assert.equal(gatedGenerations,10);
           assert.equal(unloads,1);assert.equal(loaded,false);
           assert.equal(await runGuardRepo.read(),null);assert.equal(gate.active,false);
+          if(process.env.EINFO_CI_FULL_PACKAGE==="1"){
+            await checkExercise({core:lifecycleCore,registry:benchmarkRegistry,repository:repo,markers:coordinated,dataDir:root});
+          }
         }finally{
           modelServer.closeAllConnections();
           if(modelServer.listening)await new Promise(resolve=>modelServer.close(resolve));

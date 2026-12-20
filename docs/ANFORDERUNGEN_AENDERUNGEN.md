@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Langübung in der PostgreSQL-Integrationsprüfung
+
+Die Prüfung des vollständigen Systempakets enthält vor der Deinstallation eine Übung mit 100 vorgegebenen Modellantworten. Sie verlangt eine Pause bei Schritt 25, die Fortsetzung mit einem neuen Übungsdienst, die Abweisung von Schreibversuchen in Config und Geo und den Nachweis der Rücknahme nach jedem Schritt. Nach beiden Teilstrecken prüft sie die Nummernkreise, Einsatz- und Meldungsanzahl sowie die Freigabe aller drei Sperren. Die Prüfung misst keine Modellqualität.
+
 ## 20.12.2026 – Steuerung der isolierten Hochwasserübung
 
 Die optionale Admin-API verbindet Planung, Start und Fortsetzung mit der exklusiven Wartung. Eine Sitzung kann während der eigenen Wartung nur Status, Pause und Abbruch ohne Verlängerung der Sitzung nutzen. Bei fehlender Freigabe, aktiver Stabsarbeit, Demo, fehlendem Nachweis zum Prozessstillstand oder laufenden Sicherungen darf keine Modellübung beginnen. Die zusätzliche SQL-Freigabe bleibt ausgeschaltet.

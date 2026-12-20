@@ -1,0 +1,115 @@
+// Only called by the disposable PostgreSQL integration test. No connection
+// discovery, no installation and no execution grant in this fixture.
+import assert from "node:assert/strict";
+import {createServer} from "node:http";
+import {readFile} from "node:fs/promises";
+import {createExerciseRuntime} from "../../exerciseRuntime.mjs";
+import {createRestoreGate} from "../../../../server/utils/restoreGate.mjs";
+import {createOperationalScenarios} from "../../../../server/services/operationalScenarios.mjs";
+import {defaultChatbotBehavior} from "../../../../server/utils/chatbotBehaviorConfig.mjs";
+
+export async function checkExercise({core,registry,repository,markers,dataDir}){
+  const gate=createRestoreGate();
+  const idle={running:false,starting:false,stopping:false,onceRunning:false};
+  const name="ci:exercise",digest="b".repeat(64);
+  const templates=JSON.parse(await readFile(new URL("../../../../server/db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+  const state=async()=> (await core.query(`SELECT next_gz,next_incident,
+    (SELECT count(*) FROM public.incidents) AS incidents,
+    (SELECT count(*) FROM public.protocol_entries) AS messages
+    FROM public.scenario_sequences WHERE scenario_id='ci_exercise'`)).rows;
+  let runtime,runId,loaded=false,count=0,unloads=0,failure;
+  const control=async action=>{
+    const req={sessionId:"ci",user:{id:5},body:action==="prepare"?{mode:"long",tasks:["operations"]}:{}};
+    const res={set(){},status(code){this.code=code;return this;},json(data){
+      assert.equal(this.code,action==="start"?202:200,data.error);return data;
+    }};
+    if(action==="status"||action==="pause"){
+      req.method=action==="status"?"GET":"POST";
+      req.path="/api/admin/ki-benchmark/"+(action==="status"?"execution":"runs/"+runId+"/pause");
+      return runtime.dispatchControl(req,res);
+    }
+    return runtime.handle(req,res,action,runId);
+  };
+  const server=createServer(async(req,res)=>{
+    try{
+      const chunks=[];
+      for await(const part of req)chunks.push(part);
+      const body=chunks.length?JSON.parse(Buffer.concat(chunks).toString()):null;
+      const send=data=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
+      if(req.url==="/api/version")return send({version:"ci-exercise"});
+      if(req.url==="/api/tags")return send({models:[{name,digest}]});
+      if(req.url==="/api/show")return send({capabilities:["completion"]});
+      if(req.url==="/api/ps")return send({models:loaded?[{name,digest,size:200,size_vram:100,context_length:4096}]:[]});
+      assert.equal(req.url,"/api/chat");
+      assert.equal(gate.active,true);
+      assert.equal(body.model,name);
+      if(body.keep_alive===0){unloads++;loaded=false;return send({done:true});}
+      count++;loaded=true;
+      if(count===25){
+        const marker=await markers.read();
+        assert.equal(marker.id,runId);
+        await markers.checkPeers(marker.leaseId);
+        assert.equal((await control("status")).active.runId,runId);
+        await assert.rejects(registry.configTransaction(c=>c.query("DELETE FROM public.user_sessions WHERE false")),{code:"55P03"});
+        await assert.rejects(registry.geoTransaction(c=>c.query("UPDATE einfo_local.web_places SET name=name WHERE false")),{code:"55P03"});
+        assert.equal((await control("pause")).phase,"pausing");
+      }
+      if(count>1)assert.ok(body.messages.some(m=>m.role==="user"&&m.content.includes("Probe Nord")));
+      const raw=JSON.stringify({operations:{
+        board:{createIncidentSites:count===1?[{content:"Probe Nord",status:"open",ort:"Test",typ:"T1"}]:[],updateIncidentSites:[]},
+        protokoll:{create:count===1||count===100?[{information:"Probe Nord "+count,infoTyp:"Info",anvon:"POL",richtung:"ein"}]:[]}
+      }});
+      res.setHeader("Content-Type","application/x-ndjson");
+      res.write(JSON.stringify({message:{content:raw.slice(0,4)},done:false})+"\n");
+      res.end(JSON.stringify({message:{content:raw.slice(4)},done:true,eval_count:10})+"\n");
+    }catch(error){failure??=error;res.statusCode=500;res.end();}
+  });
+  const create=()=>createExerciseRuntime({
+    repository,gate,markers,dataDir,readSession:async token=>token==="ci"?{user:{id:5}}:null,
+    hasAdmin:user=>user.id===5,isUnlocked:()=>true,
+    readWorkspace:createOperationalScenarios({transaction:registry.coreTransaction}).read,
+    processes:()=>({fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
+    backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,
+    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:{operations:{model:name,server:"local",timeout:60000}}}),
+    localBaseUrl:"http://127.0.0.1:"+server.address().port,loadTemplates:async()=>templates,
+    readBehavior:async()=>({rows:[{settings:defaultChatbotBehavior}]})
+  });
+  assert.equal((await core.query("SELECT scenario_id FROM public.scenario_state WHERE singleton")).rows[0].scenario_id,null);
+  await core.query(`BEGIN;
+    INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES('ci_exercise','Test','Test',false,'planned');
+    INSERT INTO public.scenario_sequences(scenario_id) VALUES('ci_exercise');
+    UPDATE public.scenario_state SET scenario_id='ci_exercise' WHERE singleton;
+    COMMIT`);
+  try{
+    await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
+    const before=await state();
+    runtime=create();
+    ({runId}=await control("prepare"));
+    for(const phase of ["paused","completed"]){
+      runtime=create();
+      const finish=gate.begin();
+      try{await control("start");}finally{finish();}
+      const result=await runtime.settle();
+      if(failure)throw failure;
+      assert.equal(result.phase,phase,result.error??"");
+      assert.equal(count,phase==="paused"?25:100);
+      assert.equal(await markers.read(),null);
+      await markers.checkPeers(null);
+      assert.equal(gate.active,false);
+      assert.deepEqual(await state(),before);
+    }
+    assert.equal(unloads,2);
+    const rows=await repository.comparisonRows(runId);
+    assert.equal(rows.length,100);
+    assert.ok(rows.every(({result:r})=>r.evaluation.rollbackVerified&&Number.isFinite(r.ttftMs)&&
+      !Object.hasOwn(r,"raw")&&!Object.hasOwn(r,"sequenceCheckpoint")));
+    await core.query(`BEGIN;
+      UPDATE public.scenario_state SET scenario_id=NULL WHERE singleton AND scenario_id='ci_exercise';
+      DELETE FROM public.scenario_sequences WHERE scenario_id='ci_exercise';
+      DELETE FROM public.scenarios WHERE id='ci_exercise';
+      COMMIT`);
+  }finally{
+    server.closeAllConnections();
+    if(server.listening)await new Promise(resolve=>server.close(resolve));
+  }
+}
