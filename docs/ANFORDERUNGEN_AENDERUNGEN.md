@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Lesender Zugriff auf den KI-Modellbenchmark bei Master-Lock
+
+- **Umsetzung der bestehenden Vorgabe:** Die Modulerkennung über die lesende Worker-Konfiguration erfolgt unabhängig von der entsperrungspflichtigen Rollenabfrage. Bei aktivem Master-Lock bleiben Katalog, Laufhistorie und Ergebnisexporte für Administratoren erreichbar. Änderungen und der Modulschalter bleiben bis zur bestätigten Entsperrung gesperrt. Kein Start eines Modelllaufs und keine Änderung der Serverberechtigungen.
+
 ## 19.12.2026 – KI-Modellbenchmark separat deaktivieren
 
 - **Vorgabe:** Administrative Deaktivierung und vollständige Deinstallation sind getrennte Vorgänge. Ohne Zusatzmodul sollen keine Modulaufrufe stattfinden.

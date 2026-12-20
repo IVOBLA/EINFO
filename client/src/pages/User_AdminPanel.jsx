@@ -740,10 +740,37 @@ export default function User_AdminPanel() {
     }
   }
 
+  // Die Worker-Konfiguration und Modulerkennung sind unabhängig von /roles
+  // lesbar, auch wenn der Master-Key noch gesperrt ist.
+  const workerConfigRequest = useRef(null);
+  async function loadWorkerConfig(signal) {
+    try {
+      const wcRes = await fetch("/api/user/admin/worker/config", {
+        credentials: "include", cache: "no-store", signal
+      });
+      if (signal.aborted) return;
+      setBenchmarkState(wcRes.ok ? wcRes.headers.get("X-ESAS-KI-Benchmark") : null);
+      if (!wcRes.ok) return;
+      const wcData = await wcRes.json();
+      if (signal.aborted || wcData.ok === false || !wcData.config) return;
+      setWorkerConfig(wcData.config);
+      setWorkerConfigDraft({
+        intervalSec: String((wcData.config.intervalMs || 30000) / 1000),
+        enabled: wcData.config.enabled !== false
+      });
+    } catch (_) {
+      if (!signal.aborted) setBenchmarkState(null);
+    }
+  }
+
   // ---- Laden wie gehabt ----
   async function refresh() {
+    workerConfigRequest.current?.abort();
+    const controller = new AbortController();
+    workerConfigRequest.current = controller;
     setLoading(true);
     setErr("");
+    const workerLoad = loadWorkerConfig(controller.signal);
     try {
       const r = await get("/roles");  // { roles: [...] }
       setRoles(r.roles || []);
@@ -805,21 +832,6 @@ export default function User_AdminPanel() {
       try {
         await loadMailSchedules();
         await loadApiSchedules();
-      } catch (_) {/* optional */}
-      // Worker-Config laden
-      try {
-        const wcRes = await fetch("/api/user/admin/worker/config", { credentials: "include", cache: "no-store" });
-        setBenchmarkState(wcRes.ok?wcRes.headers.get("X-ESAS-KI-Benchmark"):null);
-        if (wcRes.ok) {
-          const wcData = await wcRes.json();
-          if (wcData.ok !== false && wcData.config) {
-            setWorkerConfig(wcData.config);
-            setWorkerConfigDraft({
-              intervalSec: String((wcData.config.intervalMs || 30000) / 1000),
-              enabled: wcData.config.enabled !== false
-            });
-          }
-        }
       } catch (_) {/* optional */}
       // Chatbot-Status laden
       try {
@@ -895,10 +907,14 @@ export default function User_AdminPanel() {
       if (e.status === 423) setLocked(true);
       else setErr(e.message || "Fehler beim Laden");
     } finally {
-      setLoading(false);
+      await workerLoad;
+      if (!controller.signal.aborted) setLoading(false);
     }
   }
-  useEffect(() => { void refresh(); }, []);
+  useEffect(() => {
+    void refresh();
+    return () => workerConfigRequest.current?.abort();
+  }, []);
 
   // Auto-refresh für Chatbot/Worker Status (alle 5 Sekunden)
   useEffect(() => {
@@ -2824,7 +2840,7 @@ export default function User_AdminPanel() {
 
           {area === "ki" && (
             <>
-              {hasBenchmark&&<BenchmarkAdminPanel id={sectionDomId("ki-benchmark")} locked={locked}/>}
+              {hasBenchmark&&<BenchmarkAdminPanel id={sectionDomId("ki-benchmark")} locked={locked||loading||demoMasterLocked!==false}/>}
               <AdminSection helpId="chatbot" id={sectionDomId("chatbot")} description="Konfiguriert die Verbindung zwischen EINFO und dem Chatbot-Worker, damit Arbeitsaufträge an den vorgesehenen Dienst gehen." title="Chatbot & Worker">
                 <div className="mt-3 space-y-3 text-sm">
                   <div className="flex items-center gap-4">
