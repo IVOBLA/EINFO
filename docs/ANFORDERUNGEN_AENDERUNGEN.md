@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Dynamische Referenzen in Langzeitschritten
+
+- **Umsetzung (AP4):** Der Core-Kontextprovider muss je Langzeitschritt einen separaten typgeprüften Validierungssnapshot (aktive Rollen, Einsatzstellen-IDs, Protokollnummern, Aufgaben-IDs) bereitstellen. Dieser ersetzt die statischen Referenzlisten für die Vorvalidierung im Worker; der Testfall und die autoritative Core-Rückrollprüfung bleiben unverändert. Ohne gültigen Snapshot findet keine Inferenz statt. Revisions- und Anwendungsmetadaten verbleiben im Core. Der fortlaufende Provider selbst und die Zielsystemabnahme bleiben offen.
+
 ## 20.12.2026 – Abschlussnachweis bei offenen Core-Anfragen
 
 - **Umsetzung (AP1/AP4):** Der Core zählt pro Worker-Auftrag noch laufende IPC-Anfragen. Eine vorzeitige Erfolgsmeldung oder Fehlermeldung bei offener Core-Anfrage führt zu unbestätigtem Modellzustand, Prozessbeendigung und Recovery statt zu einem Checkpoint oder einer Freigabe. Späte Provider-Antworten werden nicht mehr an den beendeten Auftrag weitergegeben. Der bestehende Wartungsmarker schützt weiterhin vor unbestätigten Rückroll- bzw. Bereinigungszuständen.

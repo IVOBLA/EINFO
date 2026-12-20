@@ -6,6 +6,7 @@ import {fork} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {randomUUID} from "node:crypto";
 import {snapshotSequenceContext} from "./runner.mjs";
+import {sequenceValidationContext} from "./evaluate.mjs";
 
 const failure=message=>Object.assign(Error(message),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
 function defaultWorker(){
@@ -79,8 +80,9 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
           }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal});
           // Scope, persistent context and transaction/probe metadata stay in
           // Core. The child needs only a presence indication for the probe.
-          const {applicationContext,sequenceContext,...prompt}=command.prepared;
-          value={...prompt,...(applicationContext?.scope&&applicationContext?.context?{applicationContext:{scope:{},context:{}}}:{})};break;
+          const {applicationContext,sequenceContext,validationContext,...prompt}=command.prepared;
+          value={...prompt,...(command.sequence?{validationContext:sequenceValidationContext(validationContext)}:{}),
+            ...(applicationContext?.scope&&applicationContext?.context?{applicationContext:{scope:{},context:{}}}:{})};break;
         case "applyProbe":{
           const phase=item?.fixture?.context?.phase??(item?.fixture?.task==="start"?"start":"operations");
           if(!item||!["start","operations"].includes(item.fixture.task)||phase==="experimental"||message.phase!==phase||

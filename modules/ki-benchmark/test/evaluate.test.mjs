@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateCase,summarizeResults} from '../evaluate.mjs';
+import {evaluateCase,summarizeResults,sequenceValidationContext} from '../evaluate.mjs';
 test('matching words is not evidence of full professional correctness',()=>{
   const result=evaluateCase({task:'chat',expectedFacts:['S3']},{raw:'S3',done:true});
   assert.equal(result.lexicalFactCoverage,1);
@@ -115,4 +115,15 @@ test('exact retrieval criteria reject false positives even outside K, without de
   assert.equal(rows[2].evaluation.retrieval,undefined);
   assert.equal(rows[1].evaluation.qualityPassed,null);
   assert.equal(summarizeResults(rows)[0].failures,1);
+});
+
+test("Langzeit-Validierungssnapshot is an isolated minimal projection",()=>{
+  const input={activeRoles:["S1"],incidentIds:["new","new"],protocolNumbers:[17],taskIds:[],privateMarker:"CORE_ONLY"};
+  const snapshot=sequenceValidationContext(input);
+  assert.deepEqual(snapshot,{activeRoles:["S1"],incidentIds:["new"],protocolNumbers:[17],taskIds:[]});
+  input.incidentIds.push("later");
+  assert.deepEqual(snapshot.incidentIds,["new"]);
+  assert.throws(()=>sequenceValidationContext({...input,activeRoles:[null]}),/activeRoles/);
+  assert.throws(()=>sequenceValidationContext({...input,incidentIds:new Array(1)}),/incidentIds/);
+  assert.throws(()=>sequenceValidationContext({...input,protocolNumbers:[0]}),/protocolNumbers/);
 });

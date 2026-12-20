@@ -1,6 +1,22 @@
 import {ocrMetrics,retrievalMetrics,latencySummary,simulationProofPassed} from "./metrics.mjs";
 import {validateSimulationResponse} from "../../chatbot/server/simulation_contract.js";
 const normalize=text=>String(text).normalize("NFC").toLocaleLowerCase("de-AT");
+// Only the primitive fields consumed by the shared contract cross IPC.
+// Revision maps, scope, prompt/DB metadata and full snapshots stay in Core.
+export function sequenceValidationContext(value){
+  const validText=v=>typeof v==="string"&&v.length>0&&v.length<=128&&v.trim()===v;
+  const checks={activeRoles:validText,incidentIds:validText,protocolNumbers:v=>Number.isSafeInteger(v)&&v>0,taskIds:validText};
+  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Langzeit-Validierungskontext fehlt");
+  const result={};
+  for(const [key,valid] of Object.entries(checks)){
+    const entries=value[key];
+    if(!Array.isArray(entries)||!Array.from(entries).every(valid))
+      throw Error("Ungültiger Langzeit-Validierungskontext: "+key);
+    result[key]=[...new Set(entries)];
+  }
+  if(Buffer.byteLength(JSON.stringify(result))>1024*1024)throw Error("Langzeit-Validierungskontext überschreitet 1 MiB");
+  return result;
+}
 export function evaluateCase(fixture,response){
   const raw=typeof response.raw==="string"?response.raw:"";
   const expected=fixture.expectedFacts||[];

@@ -1,7 +1,7 @@
 // Optional model execution. The caller supplies an authoritative configured
 // server resolver and a production-path fixture preparer. No generic prompt
 // fallback, model download, or production setting mutation is permitted.
-import {evaluateCase} from "./evaluate.mjs";
+import {evaluateCase,sequenceValidationContext} from "./evaluate.mjs";
 import {profileFingerprint,validatePlannedProfile} from "./profiles.mjs";
 import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
 import {isRemoteOllamaModel,assertBenchmarkModelCapabilities} from "./ollama.mjs";
@@ -83,6 +83,9 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       const simulation=fixture.task==="start"||fixture.task==="operations";
       const phase=simulation?(fixture.context?.phase??(fixture.task==="start"?"start":"operations")):null;
       if(simulation)format=simulationSchema(phase);
+      // The persisted fixture remains immutable. For a sequence, replace
+      // static reference lists with the current authoritative Core snapshot.
+      const evaluationFixture=item.sequence?{...fixture,context:{phase,...sequenceValidationContext(prepared?.validationContext)}}:fixture;
       // A production application probe has its own authoritative scope and
       // revision context. A generic model call may still measure schema only,
       // but never reports confirmed application without the actual probe.
@@ -123,7 +126,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       await lease.assertExclusive();
       await client.assertExclusiveModel(model.name,model.digest,signal);
       const afterResidency=await residency(target,signal,lease);
-      const evaluation=evaluateCase(fixture,response);
+      const evaluation=evaluateCase(evaluationFixture,response);
       if(simulation&&phase!=="experimental"&&typeof applySimulationProbe==="function"&&evaluation.finalSchemaValid===true){
         signal?.throwIfAborted();
         await lease.assertExclusive();
