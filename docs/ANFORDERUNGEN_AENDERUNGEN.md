@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Zusammenhängende Hochwasserübung für den KI-Modellbenchmark
+
+Der Langzeittest plant je Modell, Profil und Wiederholung 100 aufeinanderfolgende Schritte im Abstand von fünf simulierten Minuten. Die fiktive Übung umfasst zehn Orte mit je fünf Lageänderungen und fünf Rückfragen. Sie zählt getrennt vom Standardkatalog. Der interne Übungsadapter verwendet die ESAS-Operationsvorlagen, den aktuellen Zeittrigger und die komprimierten Core-Projektionen von Einsatzstellen und Protokoll. Die Geschäftszahl bleibt über die Rückrollung hinweg als Bezug erhalten. Referenzantworten und spätere Meldungen gelangen nicht in die Eingabe. Bei geänderten Vorlagen, aktiven Rollen oder Kontextgrenzen verweigert der Adapter die Fortsetzung.
+
+Der Test mit zwei Worker-Prozessen simuliert Core und Modellserver. Er prüft die Unterbrechung nach 50 Schritten, die Wiederaufnahme und beide Entladungen. Aufgaben, externe Wissensquellen, die Freigabe über das Adminpanel und der Nachweis mit einem realen Modell auf dem Zielgerät sind noch offen.
+
 ## 20.12.2026 – Vergleichsbasis über Modell- und Profilwechsel
 
 - **Umsetzung (AP4):** Eine neue Langzeit-Modell-/Profil-/Wiederholungssequenz muss den ersten bestätigten Checkpoint des gesamten Laufs als Vergleichsbasis verwenden, auch nach Pause oder Prozessneustart. Der Core prüft die ursprüngliche Ausgangskennung erneut; kein Übernehmen des Operationsverlaufs eines anderen Modells. Fehlende, unpassende oder veränderte Basis verhindert einen neuen Vergleich. Die fachliche Prompt-/Kataloganbindung und Zielsystemabnahme bleiben offen.

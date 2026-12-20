@@ -440,3 +440,57 @@ test("neue Modellsequenz erhält die ursprüngliche Vergleichsbasis nur im Core"
   assert.doesNotMatch(JSON.stringify(f.requests),/CORE_BASELINE_PRIVATE/);
   await f.adapter.cleanup({lease:f.lease});
 });
+
+test("Hochwasserübung über 100 echte Worker-Aufträge mit ESAS-Vorlagen und Neustart nach 50",async t=>{
+  const {createExerciseProvider}=await import("../exerciseProvider.mjs");
+  const {loadExerciseCases,exerciseTime}=await import("../longExercise.mjs");
+  const {defaultChatbotBehavior}=await import("../../../server/utils/chatbotBehaviorConfig.mjs");
+  const {readFile}=await import("node:fs/promises");
+  const templates=JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url)));
+  const cases=loadExerciseCases(),scope={id:"test",generation:"test"},baselineDigest="b".repeat(64);
+  const stateDigest=i=>createHash("sha256").update(String(i)).digest("hex");
+  const snapshot=i=>({scope,roles:{active:["S2"]},validationContext:{...emptyValidation(),activeRoles:["S2"],protocolNumbers:i?[i]:[]},
+    board:{columns:{neu:{items:[{id:"i1",content:"Übungsgebiet"}]}}},
+    protocol:i?[{id:"PRIVATE_UUID",nr:i,information:"Stand "+i}]:[]});
+  const probe=Object.assign(()=>assert.fail(),{
+    captureSequence:async({history})=>({rollbackVerified:true,snapshot:snapshot(history.length),baselineDigest,stateDigest:stateDigest(history.length)}),
+    applySequence:async({history,stepId,capturedAt,raw:answer})=>{
+      const i=history.length;
+      assert.equal(answer,raw);assert.equal(Date.parse(capturedAt),Date.parse("2026-06-01T06:00:00Z")+i*300000);
+      return {applicationVerified:true,rollbackVerified:true,snapshot:snapshot(i+1),baselineDigest,stateDigest:stateDigest(i+1),
+        acceptedStep:{stepId,capturedAt,raw:answer,activeRoles:["S2"],stateDigest:stateDigest(i+1)}};
+    }
+  });
+  const provider=(limit=defaultChatbotBehavior.promptMaxProtocol)=>createExerciseProvider({probe,resolveScope:async()=>scope,loadTemplates:async()=>templates,
+    loadTaskConfig:async()=>({numCtx:4096,maxTokens:500,temperature:.1}),
+    readBehavior:async()=>({rows:[{settings:{...defaultChatbotBehavior,promptMaxProtocol:limit}}]})});
+  const f=await fixture(t,provider());
+  const plan=cases.map((fixture,i)=>({...sequenceItem(f.item,i),fixture}));
+  assert.throws(()=>exerciseTime({item:plan[1],fixture:cases[0]}),/Übungsschritt/);
+  const state={plan,status:"queued",nextIndex:0},rows=[];
+  const repository={load:async()=>state,start:async()=>{state.status="running";},
+    checkpoint:async(_id,index,result)=>{assert.equal(index,rows.length);rows.push(structuredClone(result));state.nextIndex++;},
+    checkpointAt:async(_id,i)=>structuredClone(rows[i]),finish:async(_id,status)=>{state.status=status;},
+    markRecovery:async()=>assert.fail("unerwartete Recovery")};
+  Object.assign(f.lease,{operationId:"exercise",release:async()=>{},requireRecovery:()=>{}});
+  const common={runId:"exercise",repository,guard:{acquire:async()=>f.lease}};
+  assert.deepEqual(await executeBenchmark({...common,adapter:f.adapter,pauseRequested:({nextIndex})=>nextIndex===50}),
+    {status:"paused",nextIndex:50});
+  assert.equal(f.events.filter(value=>value==="unload").length,1);
+  await assert.rejects(provider(1).prepareSequenceCase({item:plan[50],fixture:cases[50],model:f.item.model,
+    lease:f.lease,previousContext:rows[49].sequenceCheckpoint.context}),/Kontextgrenzen/);
+  const adapter=createBenchmarkProcessAdapter({...provider(),resolveServerUrl:async()=>f.baseUrl,prepareCase:async()=>assert.fail()});
+  assert.deepEqual(await executeBenchmark({...common,adapter}),{status:"completed",nextIndex:100});
+  const chats=f.requests.filter(r=>r.path==="/api/chat"&&r.body.messages?.length);
+  assert.equal(chats.length,100);
+  assert.equal(f.events.filter(value=>value==="unload").length,2);
+  for(const [i,{body}] of chats.entries()){
+    const user=body.messages.find(m=>m.role==="user").content;
+    assert.ok(user.includes(cases[i].prompt));
+    assert.ok(!user.includes(cases[(i+1)%100].prompt));
+    assert.ok(!user.includes("PRIVATE_UUID")&&!user.includes(cases[i].criterion));
+    if(i)assert.ok(user.includes('"id":'+i+',"information":"Stand '+i+'"'));
+    assert.equal(rows[i].sequenceCheckpoint.context.history.length,i+1);
+  }
+  assert.equal(f.loaded(),false);
+});

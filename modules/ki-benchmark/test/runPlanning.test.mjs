@@ -66,7 +66,7 @@ test("permissions, disabled module, unsupported paths and caller-supplied identi
   await assert.rejects(prepare(f,{...quick,candidates:[{...quick.candidates[0],digest:"fake"}]}),/Modellauswahl/);
   await assert.rejects(prepare(f,{...quick,candidates:[{...quick.candidates[0],baseUrl:"http://untrusted"}]}),/Modellauswahl/);
   await assert.rejects(prepare(f,{tasks:["scan"],mode:"quick"}),/Standard-Scanbestand fehlt/);
-  await assert.rejects(prepare(f,{tasks:["operations"],mode:"long"}),/zusammenhängende/);
+  await assert.rejects(prepare(setup({dependencies:{loadLongCases:null}}),{tasks:["operations"],mode:"long"}),/zusammenhängende/);
   assert.deepEqual(f.calls,[]);assert.deepEqual(f.created,[]);
 });
 test("missing baseline, unknown configured server, duplicate model tag and capability rejection never persist a run",async()=>{
@@ -175,4 +175,18 @@ test("the configured thinking mode and stop words follow each actual model, incl
   const unsupported=setup({descriptions:{"base:latest":{capabilities:["completion"]}}});
   await assert.rejects(prepare(unsupported,{tasks:["chat"],profileChoices:{thinking:[true]}}),/Thinking-Modus/);
   assert.equal(unsupported.created.length,0);
+});
+
+test("Hochwasserübung plant dieselben 100 Schritte je Modell und Wiederholung",async()=>{
+  const f=setup();
+  const result=await prepare(f,{tasks:["operations"],mode:"long",repetitions:2,
+    candidates:[{task:"operations",serverId:"remote",name:"candidate"}]});
+  assert.equal(result.total,400);
+  const {plan}=f.created[0];
+  const cases=plan.slice(0,100).map(row=>row.fixture);
+  assert.equal(new Set(cases.map(row=>row.prompt)).size,100);
+  for(const [index,row] of plan.entries()){
+    assert.deepEqual(row.sequence,{step:index%100,startIndex:index-index%100,total:100});
+    assert.deepEqual(row.fixture,cases[index%100]);
+  }
 });

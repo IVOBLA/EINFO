@@ -1,6 +1,6 @@
 // SQL-backed read model for the chatbot and simulation.
 import {createOperationalWorkerLink} from "../../server/utils/operationalFetcherLink.mjs";
-function flattenBoard(boardRaw) {
+export function flattenBoard(boardRaw) {
   if (!boardRaw || typeof boardRaw !== "object") return [];
 
   const cols = boardRaw.columns || {};

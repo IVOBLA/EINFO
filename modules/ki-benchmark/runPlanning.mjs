@@ -1,3 +1,4 @@
+import {loadExerciseCases} from "./longExercise.mjs";
 // Build and persist an administrator-selected run from authoritative ESAS
 // configuration and installed Ollama models. Planning is read-only except
 // for the optional Core queue entry; it does not acquire a lease or load a
@@ -26,7 +27,7 @@ const requiredByTask=Object.fromEntries(catalogCoverage().map(row=>[row.task,row
 const MAX_PLAN_BYTES=32*1024*1024;
 
 export function createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
-  executionTasks,loadSummaryOverrides,loadEmbeddingConfig,loadStandardScans,loadLongCases,
+  executionTasks,loadSummaryOverrides,loadEmbeddingConfig,loadStandardScans,loadLongCases=loadExerciseCases,
   createClient=baseUrl=>createOllamaAdapter({baseUrl}),seed=12345,numBatch=512}){
   if(typeof repository?.create!=="function"||typeof repository?.settings!=="function"||
     typeof repository?.listCustomCases!=="function"||typeof authorize!=="function"||
