@@ -9,7 +9,7 @@ import {createBenchmarkProcessAdapter} from "../processAdapter.mjs";
 
 const raw=JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[]}}});
 const name="local:test",digest="a".repeat(64),version="test-version";
-async function fixture(t,{hang=false,unloadError=false,spawnWorker,applySimulationProbe,reply=raw}={}){
+async function fixture(t,{hang=false,unloadError=false,spawnWorker,applySimulationProbe,prepareSequenceCase,advanceSequenceContext,reply=raw}={}){
   const events=[],requests=[];
   let loaded=false,enteredResolve;
   const entered=new Promise(resolve=>{enteredResolve=resolve;});
@@ -52,9 +52,10 @@ async function fixture(t,{hang=false,unloadError=false,spawnWorker,applySimulati
       events.push("core-probe");
       return {applicationVerified:true,rollbackVerified:true};
     }),
+    ...(prepareSequenceCase?{prepareSequenceCase,advanceSequenceContext}:{}),
     ...(spawnWorker?{spawnWorker}:{}),cancelTimeoutMs:3000,startupTimeoutMs:10000,shutdownTimeoutMs:5000
   });
-  return {adapter,lease,item,requests,events,entered,assertions:()=>assertions,loaded:()=>loaded};
+  return {adapter,lease,item,baseUrl,requests,events,entered,assertions:()=>assertions,loaded:()=>loaded};
 }
 
 test("actual child process uses production model adapter; authoritative Core context stays in parent",async t=>{
@@ -199,4 +200,112 @@ test("lease failure before cleanup dispatch terminates child without unfenced un
   assert.equal(worker.exited,true);
   assert.deepEqual(f.events,["generate","core-probe"]);
   await assert.rejects(f.adapter.cleanup({lease:f.lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+});
+
+function sequenceItem(item,step){
+  return {...item,index:step,sequence:{startIndex:0,step,total:100},fixture:{...item.fixture,id:"seq-"+step}};
+}
+test("Langzeitkontext wird im Core fortgeschrieben und nach Worker-Neustart wiederverwendet",async t=>{
+  const seen=[],advanced=[];
+  const opts={
+    prepareSequenceCase:async({item,previousContext})=>{
+      seen.push(previousContext);
+      const sequenceContext=previousContext??{confirmed:[],privateMarker:"CORE_ONLY"};
+      return {messages:[{role:"system",content:"Bestätigte Schritte: "+sequenceContext.confirmed.join(",")}],
+        options:{temperature:.02},promptVersion:"p1",profileId:"baseline",
+        sequenceContext,applicationContext:{scope:{id:"scope"},context:{step:item.sequence.step}}};
+    },
+    applySimulationProbe:async({context})=>({applicationVerified:true,rollbackVerified:true,
+      applied:{board:{appliedCount:1,appliedOps:{createIncidentSites:[{canonicalId:"incident-"+context.step}]}},protokoll:{appliedCount:0}}}),
+    advanceSequenceContext:async({context,proof})=>{
+      const id=proof.applied.board.appliedOps.createIncidentSites[0].canonicalId;
+      advanced.push(id);
+      return {...context,confirmed:[...context.confirmed,id]};
+    }
+  };
+  const f=await fixture(t,opts);
+  const state={plan:Array.from({length:100},(_,step)=>sequenceItem(f.item,step)),status:"queued",nextIndex:0};
+  const rows=new Map();
+  const repository={
+    load:async()=>state,start:async()=>{state.status="running";},
+    checkpoint:async(_id,index,result)=>{rows.set(index,structuredClone(result));state.nextIndex=index+1;},
+    checkpointAt:async(_id,index)=>structuredClone(rows.get(index)),
+    finish:async(_id,status)=>{state.status=status;},
+    markRecovery:async()=>assert.fail("unerwartete Recovery")
+  };
+  Object.assign(f.lease,{release:async()=>{},requireRecovery:()=>assert.fail("unerwartete Recovery")});
+  assert.deepEqual(await executeBenchmark({runId:"seq",repository,guard:{acquire:async()=>f.lease},
+    adapter:f.adapter,pauseRequested:({nextIndex})=>nextIndex===1}),{status:"paused",nextIndex:1});
+  const a=rows.get(0);
+  assert.deepEqual(a.sequenceCheckpoint.context.confirmed,["incident-0"]);
+  assert.equal(a.evaluation.applicationVerified,true);
+  // Restart the worker with identical configured server and persisted plan.
+  const adapter2=createBenchmarkProcessAdapter({
+    prepareCase:async()=>assert.fail("Einzelprompt unerwartet"),...opts,
+    resolveServerUrl:async()=>f.baseUrl
+  });
+  assert.deepEqual(await executeBenchmark({runId:"seq",repository,guard:{acquire:async()=>f.lease},
+    adapter:adapter2,pauseRequested:({nextIndex})=>nextIndex===2}),{status:"paused",nextIndex:2});
+  const b=rows.get(1);
+  assert.deepEqual(b.sequenceCheckpoint.context.confirmed,["incident-0","incident-1"]);
+  assert.deepEqual(seen,[null,a.sequenceCheckpoint.context]);
+  assert.deepEqual(advanced,["incident-0","incident-1"]);
+  const prompt=f.requests.filter(r=>r.path==="/api/chat"&&r.body.keep_alive!==0).at(-1).body;
+  assert.equal(prompt.messages[0].content,"Bestätigte Schritte: incident-0");
+  assert.doesNotMatch(JSON.stringify(prompt),/CORE_ONLY/);
+  assert.deepEqual(a.sequenceCheckpoint.context.confirmed,["incident-0"]);
+});
+
+test("Schemafehler verändert den fortlaufenden Kontext nicht",async t=>{
+  let advanced=0,probes=0;
+  const baseline={confirmed:["existing"]};
+  const f=await fixture(t,{
+    reply:"abgeschnittenes JSON",
+    prepareSequenceCase:async()=>({messages:[{role:"system",content:"Test"}],options:{temperature:.02},promptVersion:"p1",
+      profileId:"baseline",sequenceContext:baseline,applicationContext:{scope:{id:"s"},context:{step:0}}}),
+    advanceSequenceContext:async()=>{advanced++;throw Error("unexpected");},
+    applySimulationProbe:async()=>{probes++;throw Error("unexpected");}
+  });
+  const a=await f.adapter.executeSequenceStep(sequenceItem(f.item,0),{lease:f.lease,previousContext:null});
+  assert.equal(a.result.evaluation.finalSchemaValid,false);
+  assert.deepEqual(a.context,baseline);
+  assert.equal(advanced,0);assert.equal(probes,0);
+  await f.adapter.cleanup({lease:f.lease});
+});
+
+test("Langzeitschritte ohne vollständigen Core-Kontextpfad werden nicht als Einzelprompts ausgeführt",async t=>{
+  const f=await fixture(t);
+  try{
+    assert.equal(f.adapter.executeSequenceStep,undefined);
+    await assert.rejects(f.adapter.execute(sequenceItem(f.item,0),{lease:f.lease}),/persistenten Kontextadapter/);
+    assert.deepEqual(f.requests,[]);
+    assert.throws(()=>createBenchmarkProcessAdapter({prepareCase:async()=>{},resolveServerUrl:async()=>{},prepareSequenceCase:async()=>{}}),/nicht vollständig/);
+  }finally{await f.adapter.cleanup({lease:f.lease});}
+});
+
+test("fachlich abgewiesene Langzeitoperationen verändern den autoritativen Kontext nicht",async t=>{
+  let advanced=0;
+  const before={confirmed:["existing"]};
+  const f=await fixture(t,{
+    prepareSequenceCase:async()=>({messages:[{role:"system",content:"Test"}],options:{temperature:.02},promptVersion:"p1",
+      profileId:"baseline",sequenceContext:before,applicationContext:{scope:{id:"s"},context:{step:0}}}),
+    advanceSequenceContext:async()=>{advanced++;throw Error("unexpected");},
+    applySimulationProbe:async()=>{throw Object.assign(Error("Rollenprüfung"),{status:409});}
+  });
+  const a=await f.adapter.executeSequenceStep(sequenceItem(f.item,1),{lease:f.lease,previousContext:before});
+  assert.equal(a.result.evaluation.applicationRejected,true);
+  assert.deepEqual(a.context,before);
+  assert.equal(advanced,0);
+  await f.adapter.cleanup({lease:f.lease});
+});
+
+test("fehlgeschlagene Fortschreibung kann nicht als bestätigter Langzeit-Checkpoint zurückkehren",async t=>{
+  const f=await fixture(t,{
+    prepareSequenceCase:async()=>({messages:[{role:"system",content:"Test"}],options:{temperature:.02},promptVersion:"p1",
+      profileId:"baseline",sequenceContext:{confirmed:[]},applicationContext:{scope:{id:"s"},context:{step:0}}}),
+    applySimulationProbe:async()=>({applicationVerified:true,rollbackVerified:true}),
+    advanceSequenceContext:async()=>{throw Error("Snapshot fehlgeschlagen");}
+  });
+  await assert.rejects(f.adapter.executeSequenceStep(sequenceItem(f.item,0),{lease:f.lease,previousContext:null}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+  await f.adapter.cleanup({lease:f.lease});
 });

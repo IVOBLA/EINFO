@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Fortlaufender Simulationskontext im separaten Benchmark-Worker
+
+- **Umsetzung (AP4, in Arbeit):** Der Worker-Transport bietet Langzeitschritte nur bei vollständig konfiguriertem Core-seitigem Kontext- und Fortschreibungsprovider an. Ein neuer Worker erhält über den Runner den zuvor gespeicherten Kontext; die Anwendung und der Rollback werden vom Core bestätigt. Der unveränderte Kontext wird bei Schemafehlern oder fachlich abgewiesenen Operationen weitergeführt. Nur bestätigte kanonische Anwendungsoperationen dürfen den isolierten Kontext fortschreiben. Die Fortschreibung ist Teil des zeitlich begrenzten Worker-Auftrags und ein fehlender Nachweis führt zur Recovery. Keine Freigabe des produktiven Ausführungswegs: Der fachliche Provider und die reale 100-Schritte-Abnahme bleiben offen.
+
 ## 20.12.2026 – Lesender Zugriff auf den KI-Modellbenchmark bei Master-Lock
 
 - **Umsetzung der bestehenden Vorgabe:** Die Modulerkennung über die lesende Worker-Konfiguration erfolgt unabhängig von der entsperrungspflichtigen Rollenabfrage. Bei aktivem Master-Lock bleiben Katalog, Laufhistorie und Ergebnisexporte für Administratoren erreichbar. Änderungen und der Modulschalter bleiben bis zur bestätigten Entsperrung gesperrt. Kein Start eines Modelllaufs und keine Änderung der Serverberechtigungen.

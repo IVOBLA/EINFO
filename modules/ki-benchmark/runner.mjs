@@ -87,7 +87,7 @@ function validateSequencePlan(plan,adapter,repository){
     startIndex+=total;
   }
 }
-function snapshotContext(value){
+export function snapshotSequenceContext(value){
   if(!value||typeof value!=="object"||Array.isArray(value))
     throw Error("Persistenter Simulationskontext fehlt");
   const encoded=JSON.stringify(value);
@@ -102,12 +102,12 @@ async function executeSequenceStep(item,{adapter,repository,runId,signal,lease})
     const checkpoint=previous?.sequenceCheckpoint;
     if(!checkpoint||checkpoint.startIndex!==sequence.startIndex||checkpoint.step!==sequence.step-1||checkpoint.total!==sequence.total)
       throw Error("Vorheriger Simulationskontext fehlt oder ist inkonsistent");
-    previousContext=snapshotContext(checkpoint.context);
+    previousContext=snapshotSequenceContext(checkpoint.context);
   }
   signal?.throwIfAborted();
   await lease.assertExclusive();
   const next=await adapter.executeSequenceStep(item,{signal,lease,previousContext});
-  const context=snapshotContext(next?.context);
+  const context=snapshotSequenceContext(next?.context);
   if(!next.result||typeof next.result!=="object"||Array.isArray(next.result))
     throw Error("Ungültiges Langzeittest-Ergebnis");
   return {...next.result,sequenceCheckpoint:{...sequence,context}};
