@@ -105,3 +105,60 @@ test("strict application does not commit staged changes if lease is lost",async(
     lease:{assertExclusive:async()=>{if(++checks===3)throw Error("lease lost");}}}),/lease lost/);
   assert.equal(writes,1);assert.equal(commits,0);
 });
+
+test("strict capture derives the validation context and revisions from the same authoritative rows",async()=>{
+  const state={scenario_id:scope.id,generation:scope.generation,title:"Test"};
+  const board=[{id:"actual-incident",human_id:1,revision:3,column_id:"neu",card_kind:"incident",title:"Test",
+    details:{},assigned_unit_ids:[],ever_unit_ids:[]}];
+  const protocol=[{id:"actual-message",gz:17,revision:4,scenario_id:scope.id,event_at:"2026-12-04T11:25:00Z",
+    sender:"S3",message_type:"Info",direction:"aus",channel:"Funk",content:"Lage?",details:{},recipients:[],actions:[]}];
+  const domain={atomic:async(options,fn)=>{
+    assert.deepEqual(options,{scope,board:true});return fn({incidents:{list:async()=>board},protocol:{list:async()=>protocol}},state);
+  }};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>["S2"]});
+  await assert.rejects(service.captureValidatedContext({scope}),/Wartungsverriegelung/);
+  const snapshot=await service.captureValidatedContext({scope,lease});
+  assert.deepEqual(snapshot.scope,scope);
+  assert.deepEqual(snapshot.validationContext,{activeRoles:["S2"],incidentIds:["actual-incident"],protocolNumbers:[17],taskIds:[]});
+  assert.deepEqual(snapshot.revisions,{incidents:{"actual-incident":3},protocol:{"actual-message":4}});
+  assert.equal(snapshot.board.columns.neu.items[0].id,"actual-incident");
+  assert.equal(snapshot.protocol[0].nr,17);
+});
+
+test("strict application snapshot is taken after writes inside the same atomic scope",async()=>{
+  const state={scenario_id:scope.id,generation:scope.generation,title:"Test"};
+  let atomics=0,committing=false;
+  const incidents=[],messages=[];
+  const domain={atomic:async(options,fn)=>{
+    assert.deepEqual(options,{scope,board:true});assert.equal(++atomics,1);
+    const result=await fn({
+      incidents:{list:async()=>{assert.equal(committing,false);return incidents;},
+        create:async({id,input})=>{incidents.push({id,human_id:1,revision:1,column_id:input.columnId,card_kind:"incident",title:input.title,
+          details:input.details,assigned_unit_ids:[],ever_unit_ids:[]});return {replayed:false};}},
+      protocol:{list:async()=>{assert.equal(committing,false);return messages;},
+        create:async({input})=>{messages.push({id:"generated-message",gz:19,revision:1,scenario_id:scope.id,event_at:input.eventAt,
+          sender:input.sender,message_type:input.messageType,direction:input.direction,channel:input.channel,content:input.content,details:input.details,
+          recipients:input.recipients,actions:input.actions});return {replayed:false};}}
+    },state);
+    committing=true;return result;
+  }};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
+  const result=await service.applyValidated({scope,context,phase:"operations",lease,includeSnapshot:true,
+    raw:rawResponse([newIncident],[],[{information:"Antwort",infoTyp:"Info",anvon:"POL",richtung:"ein"}])});
+  assert.equal(result.board.appliedCount,1);assert.equal(result.protokoll.appliedCount,1);
+  assert.match(result.snapshot.validationContext.incidentIds[0],/^[a-f0-9-]{36}$/);
+  assert.notEqual(result.snapshot.validationContext.incidentIds[0],newIncident.content);
+  assert.deepEqual(result.snapshot.validationContext.protocolNumbers,[19]);
+  assert.equal(result.snapshot.revisions.protocol["generated-message"],1);
+  assert.equal(result.snapshot.board.columns.neu.items[0].content,newIncident.content);
+  assert.equal(result.snapshot.protocol[0].information,"Antwort");
+});
+
+test("strict capture loses authorization before publishing a snapshot",async()=>{
+  let checks=0;
+  const domain={atomic:async(_options,fn)=>fn({
+    incidents:{list:async()=>[]},protocol:{list:async()=>[]}
+  },{scenario_id:scope.id,generation:null})};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
+  await assert.rejects(service.captureValidatedContext({scope,lease:{assertExclusive:async()=>{if(++checks===3)throw Error("Lease verloren");}}}),/Lease verloren/);
+});

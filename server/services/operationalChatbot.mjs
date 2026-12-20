@@ -5,6 +5,7 @@ import {validateSimulationResponse} from "../utils/simulationContract.mjs";
 import {calculateRoles,isAllowedOperation,normalizeRole,isStabsstelle,isExterneStelle,isMeldestelle} from "../utils/simulationRolePolicy.mjs";
 import {incidentInputFromRow} from "./operationalBoardCommands.mjs";
 import {protocolInputFromRow} from "./operationalProtocolCommands.mjs";
+import {projectOperationalBoard} from "./operationalBoardProjection.mjs";
 import {projectOperationalProtocolRow} from "./operationalProtocolProjection.mjs";
 import {projectScenarioSettings} from "./operationalScenarioProjection.mjs";
 import {subjectFromInformation} from "../utils/geschaeftsbuch.mjs";
@@ -32,6 +33,32 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
     const roleState=calculateRoles(await getOnlineRoles());
     const [board,taskBoards,protocol]=await Promise.all([read.board(),read.taskBoards({roleIds:[...roleState.active,...roleState.missing]}),read.protocolEntries()]);
     return {roles:roleState,board,taskBoards,protocol,scenario:projectScenarioSettings(state),scope:{id:state.scenario_id,generation:state.generation}};
+  }
+  // The benchmark needs the actual state in the fenced transaction, not
+  // identities guessed from a model response. This uses the same Core read
+  // projections as the chatbot, without a nested transaction or external I/O.
+  async function captureWithin(tx,state,roleState,lease){
+    await lease.assertExclusive();
+    const rows=await tx.incidents.list();
+    const protocol=(await tx.protocol.list()).map(row=>projectOperationalProtocolRow(row,state));
+    const board=projectOperationalBoard(rows);
+    const revisions={
+      incidents:Object.fromEntries(rows.map(row=>[row.id,row.revision])),
+      protocol:Object.fromEntries(protocol.map(row=>[row.id,row.revision]))
+    };
+    const validationContext={
+      activeRoles:[...roleState.active],incidentIds:rows.map(row=>row.id),
+      protocolNumbers:protocol.map(row=>row.nr),taskIds:[] // strict normal phases cannot apply task effects
+    };
+    await lease.assertExclusive();
+    return {scope:{id:state.scenario_id,generation:state.generation},roles:roleState,board,protocol,revisions,validationContext};
+  }
+  async function captureValidatedContext({scope,lease}){
+    if(typeof lease?.assertExclusive!=="function"||typeof getOnlineRoles!=="function")
+      throw fail("Strikter Simulationskontext benötigt exklusive Wartungsverriegelung");
+    await lease.assertExclusive();
+    const roleState=calculateRoles(await getOnlineRoles());
+    return domain.atomic({scope,board:true},(tx,state)=>captureWithin(tx,state,roleState,lease));
   }
   async function applyInternal({scope,context,operations},strict=null){
     if(typeof getOnlineRoles!=="function")throw fail("Simulationsrollen nicht verfügbar",503);
@@ -132,19 +159,21 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
         target.rueckmeldung1="answered";
       }
       if(strict)await strict.lease.assertExclusive();
-      return {board:{appliedCount:created.length+updated.length,appliedOps:{createIncidentSites:created,updateIncidentSites:updated}},
+      const result={board:{appliedCount:created.length+updated.length,appliedOps:{createIncidentSites:created,updateIncidentSites:updated}},
         aufgaben:{appliedCount:0,appliedOps:{create:[],update:[]}},protokoll:{appliedCount:published.length,appliedOps:{create:published}}};
+      if(strict?.includeSnapshot)result.snapshot=await captureWithin(tx,state,roleState,strict.lease);
+      return result;
     });
   }
   // Internal-only benchmark path. Existing trigger/LLM merged production
   // operations keep their current behavior until the raw-response boundary
   // is wired separately. Strict use requires the exclusive Core lease.
   const apply=args=>applyInternal(args);
-  async function applyValidated({scope,context,raw,phase,lease}){
-    if(!["start","operations"].includes(phase)||typeof raw!=="string"||raw.length>2*1024*1024||typeof lease?.assertExclusive!=="function")
+  async function applyValidated({scope,context,raw,phase,lease,includeSnapshot=false}){
+    if(!["start","operations"].includes(phase)||typeof raw!=="string"||raw.length>2*1024*1024||typeof lease?.assertExclusive!=="function"||typeof includeSnapshot!=="boolean")
       throw fail("Strikte KI-Anwendung benötigt Phase, Rohantwort und exklusive Wartungsverriegelung");
     await lease.assertExclusive();
-    return applyInternal({scope,context,operations:null},{raw,phase,lease});
+    return applyInternal({scope,context,operations:null},{raw,phase,lease,includeSnapshot});
   }
-  return Object.freeze({read,apply,applyValidated});
+  return Object.freeze({read,apply,applyValidated,captureValidatedContext});
 }

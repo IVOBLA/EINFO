@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Autoritative Core-Kontextaufnahme für Simulationsproben
+
+- **Umsetzung (AP3/AP4, in Arbeit):** Der strikt validierte Core-Simulationsdienst kann den aktuellen Einsatzstellen- und Meldungsstand und dessen tatsächliche Kennungen/Revisionen im selben exklusiv verriegelten SQL-Transaktionsbereich erfassen. Eine optionale Post-Anwendungsaufnahme liefert die nach den Core-Kommandos tatsächlich vergebenen IDs und Geschäftsnummern, nicht aus Modelltext abgeleitete Werte. Die Rollback-Probe gibt den Snapshot ausschließlich nach bestätigter Rückrollung aus; bestehende Aufrufer bleiben unverändert. Der Modell-Worker erhält bei Einzel- und Langzeitschritten ausschließlich die Bestätigungen und Zählwerte, nicht den Core-Snapshot oder die kanonischen Operationsdaten. Kein neuer HTTP-Pfad, keine Freigabe des produktiven Modelllaufs. Reproduzierbare Wiederaufnahme des Zustands in Folgeschritten und Zielsystemabnahme bleiben offen.
+
 ## 20.12.2026 – Dynamische Referenzen in Langzeitschritten
 
 - **Umsetzung (AP4):** Der Core-Kontextprovider muss je Langzeitschritt einen separaten typgeprüften Validierungssnapshot (aktive Rollen, Einsatzstellen-IDs, Protokollnummern, Aufgaben-IDs) bereitstellen. Dieser ersetzt die statischen Referenzlisten für die Vorvalidierung im Worker; der Testfall und die autoritative Core-Rückrollprüfung bleiben unverändert. Ohne gültigen Snapshot findet keine Inferenz statt. Revisions- und Anwendungsmetadaten verbleiben im Core. Der fortlaufende Provider selbst und die Zielsystemabnahme bleiben offen.

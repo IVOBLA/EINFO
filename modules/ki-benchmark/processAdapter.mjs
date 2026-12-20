@@ -106,11 +106,14 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
             }catch(cause){
               throw Object.assign(Error("Langzeit-Fortschreibung nicht bestätigt",{cause}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
             }
-            value={applicationVerified:true,rollbackVerified:true,applied:{
-              board:{appliedCount:value.applied?.board?.appliedCount??null},
-              protokoll:{appliedCount:value.applied?.protokoll?.appliedCount??null}
-            }};
           }
+          // Even a single-case provider may return a private snapshot with
+          // canonical DB identities/revisions. Never forward the full proof
+          // to the child, including on an unconfirmed application.
+          value={applicationVerified:value?.applicationVerified===true,rollbackVerified:value?.rollbackVerified===true,applied:{
+            board:{appliedCount:value?.applied?.board?.appliedCount??null},
+            protokoll:{appliedCount:value?.applied?.protokoll?.appliedCount??null}
+          }};
           break;
         }
         case "loadScan":

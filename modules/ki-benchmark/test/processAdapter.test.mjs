@@ -400,3 +400,23 @@ test("Fehlender oder ungültiger dynamischer Validierungssnapshot verhindert Inf
     await f.adapter.cleanup({lease:f.lease});
   }
 });
+
+test("Core-Snapshots und kanonische Operationsdaten bleiben auch bei Einzelprompts im Elternprozess",async t=>{
+  const worker=captureWorker(t),sent=[];
+  const f=await fixture(t,{
+    spawnWorker:()=>{
+      const child=worker.spawnWorker();
+      const send=child.send.bind(child);
+      child.send=(message,...args)=>{sent.push(structuredClone(message));return send(message,...args);};
+      return child;
+    },
+    applySimulationProbe:async()=>({applicationVerified:true,rollbackVerified:true,
+      applied:{board:{appliedCount:1,appliedOps:{createIncidentSites:[{canonicalId:"CORE_PRIVATE"}]}},protokoll:{appliedCount:2}},
+      snapshot:{revisions:{incidents:{"CORE_PRIVATE":2}}}})
+  });
+  const result=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(result.evaluation.applicationVerified,true);
+  assert.deepEqual(result.evaluation.appliedCounts,{board:1,protocol:2});
+  assert.doesNotMatch(JSON.stringify(sent),/CORE_PRIVATE/);
+  await f.adapter.cleanup({lease:f.lease});
+});
