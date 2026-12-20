@@ -581,3 +581,47 @@ test("Übungsmanager verbindet konfigurierte Planung, Sperre, Worker, Pause und 
   assert.ok(rows.every(row=>row.evaluation.rollbackVerified&&Number.isFinite(row.ttftMs)));
   assert.equal(f.events.filter(value=>value==="unload").length,2);
 });
+
+test("ScenarioPack prüft alle Standardfälle getrennt und übergibt nur vollständige Protokollantworten",async t=>{
+  const {createExperimentalProvider}=await import("../experimentalProvider.mjs");
+  const {standardCases}=await import("../catalog.mjs");
+  const {readFile}=await import("node:fs/promises");
+  const cases=standardCases.filter(f=>f.context?.phase==="experimental");
+  assert.equal(cases.length,21);
+  const scope={id:"PRIVATE_SCOPE",generation:null};
+  const entry={information:"Übung",infoTyp:"Info",anvon:"POL",richtung:"ein"};
+  const response=(entries,other={})=>JSON.stringify({operations:{protokoll:{create:entries}},...other});
+  let answer=response([entry]),calls=0;
+  const f=await fixture(t,{reply:()=>answer});
+  f.lease.operationId="test";
+  const probe=Object.assign(async({phase,context,raw})=>{
+    assert.equal(phase,"experimental");assert.equal(context.protocolLimit,1);
+    assert.deepEqual(context.activeRoles,["S4"]);assert.equal(raw,response([entry]));
+    calls++;return {applicationVerified:true,rollbackVerified:true};
+  },{capture:async()=>({rollbackVerified:true,snapshot:{scope,roles:{active:["S4"]},protocol:[{information:"PRIVATE_RAW"}]}})});
+  const experimentalProvider=createExperimentalProvider({probe,resolveScope:async()=>scope,
+    loadLimits:async()=>({min:1,max:1}),loadTaskConfig:async()=>({numCtx:4096,maxTokens:400,temperature:.1}),
+    loadTemplates:async()=>JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url)))});
+  const adapter=createBenchmarkProcessAdapter({experimentalProvider,resolveServerUrl:async()=>f.baseUrl,
+    prepareCase:async()=>assert.fail("falscher Promptpfad")});
+  try{
+    const item={...f.item,index:0,fixture:cases[1]};
+    await assert.rejects(f.adapter.execute(item,{lease:f.lease}),/Experimenteller/);
+    for(const [index,fixture] of cases.entries()){
+      const result=await adapter.execute({...item,index,fixture},{lease:f.lease});
+      assert.equal(result.simulationPhase,"experimental");
+      assert.equal(result.evaluation.applicationVerified,true);
+      const chat=f.requests.findLast(r=>r.path==="/api/chat").body;
+      assert.match(chat.messages[1].content,/WORLD_NOW:/);
+      assert.ok(chat.messages[1].content.includes(fixture.prompt));
+      assert.doesNotMatch(JSON.stringify(chat),/PRIVATE_/);
+      assert.equal(chat.format.properties.operations.properties.board,undefined);
+    }
+    for(answer of [raw,response([{...entry,anvon:"S4"}]),response([{...entry,anvon:"S1"}]),
+      response([{...entry,bezugNr:1}]),response([entry],{user_effects:[{}]}),response([]),response([entry,entry])]){
+      const result=await adapter.execute(item,{lease:f.lease});
+      assert.equal(result.evaluation.applicationVerified,false);
+    }
+    assert.equal(calls,21);
+  }finally{await adapter.cleanup({lease:f.lease});}
+});

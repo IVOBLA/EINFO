@@ -99,3 +99,19 @@ test("exact retrieval requirement is shared by both profiles and independently s
   for(const candidate of [bad,unknown,contradicted])assert.equal(compare(good,candidate).eligibleForManualReview,false);
   assert.equal(compareProfiles({expectedCases:expectedCases.map(item=>({...item,requireExactRetrieval:true})),baseline:unknown,candidate:unknown}).eligibleForManualReview,false);
 });
+
+test("normale Operationsfälle und ScenarioPack dürfen keine gemeinsame Freigabe erhalten",async()=>{
+  const {compareRun}=await import("../runComparison.mjs");
+  const ordinary=rows({task:"operations",simulationPhase:"operations"});
+  const experimental=rows({task:"operations",simulationPhase:"experimental"});
+  assert.equal(compare(ordinary,experimental).comparable,false);
+  assert.equal(compare(ordinary,[ordinary[0],experimental[1]]).comparable,false);
+  const plan=[ordinary[0],experimental[1]].map((r,index)=>({index,repetition:0,
+    fixture:{id:r.caseId,version:r.catalogVersion,task:r.task,context:{phase:r.simulationPhase}},
+    model:{name:"model",digest:r.modelDigest,serverId:r.serverId,baseline:true}}));
+  const results=[ordinary[0],experimental[1]].map((r,case_index)=>({case_index,result:{...r,modelName:"model"}}));
+  const run={plan,status:"completed",nextIndex:2};
+  assert.deepEqual(compareRun(run,results).map(g=>[g.simulationPhase,g.recorded]),[["operations",1],["experimental",1]]);
+  results[1].result.simulationPhase="operations";
+  assert.throws(()=>compareRun(run,results),/konsistent/);
+});

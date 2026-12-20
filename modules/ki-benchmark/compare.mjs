@@ -17,6 +17,7 @@ function summarize(rows,expected,exactRequired){
   if(!Array.isArray(rows)||!rows.length)throw Error("Keine Vergleichsergebnisse");
   const first=rows[0];
   let consistent=rows.every(row=>validIdentity(row)&&identityFields.every(field=>row[field]===first[field]));
+  consistent&&=rows.every(row=>(row.simulationPhase??null)===(first.simulationPhase??null));
   const found=new Map(),duplicates=[],unexpected=[],revisionMismatches=new Set();
   const revisions=Object.fromEntries(revisionFields.map(field=>[field,new Map()]));
   for(const row of rows){
@@ -74,7 +75,8 @@ export function compareProfiles({expectedCases,baseline,candidate}){
     revisionFields.some(field=>leftGroup.found.get(id)[field]!==rightGroup.found.get(id)[field]));
   // A candidate may differ by model, profile or server, but must be evaluated
   // on the same task, catalog and production prompt revision.
-  const comparable=left.complete&&right.complete&&!revisionMismatches.length&&left.task===right.task;
+  const comparable=left.complete&&right.complete&&!revisionMismatches.length&&left.task===right.task&&
+    (baseline[0].simulationPhase??null)===(candidate[0].simulationPhase??null);
   const measured=left.latency.count===expected.size&&right.latency.count===expected.size;
   const latencyDeltaMs=comparable&&measured?right.latency.p50-left.latency.p50:null;
   return {expectedCount:expected.size,comparable,revisionMismatches,baseline:left,candidate:right,latencyDeltaMs,

@@ -15,15 +15,18 @@ export function compareRun(run,stored){
     if(item?.index!==index||![f?.task,f?.id,f?.version,m?.serverId,m?.name,m?.digest].every(text)||
       !Number.isSafeInteger(repetition)||repetition<0||m.profile&&!text(m.profile.id))throw invalid();
     const reference=m.baseline===true&&(!m.profile||m.profile.id===m.profile.baselineId);
-    const key=JSON.stringify([f.task,m.serverId,m.name,m.digest,m.profile?.id??null]);
+    const simulationPhase=f.task==="operations"?(f.context?.phase??"operations"):f.task==="start"?"start":null;
+    if(f.task==="operations"&&!["operations","experimental"].includes(simulationPhase))throw invalid();
+    const referenceKey=JSON.stringify([f.task,simulationPhase]);
+    const key=JSON.stringify([referenceKey,m.serverId,m.name,m.digest,m.profile?.id??null]);
     if(!groups.has(key)){
       if(groups.size>=128)throw Object.assign(Error("Zu viele Vergleichsgruppen"),{status:413});
-      const group={task:f.task,modelName:m.name,serverId:m.serverId,digest:m.digest,profileId:m.profile?.id??null,
+      const group={task:f.task,simulationPhase,referenceKey,modelName:m.name,serverId:m.serverId,digest:m.digest,profileId:m.profile?.id??null,
         profileLabel:text(m.profile?.label)?m.profile.label:null,reference,expected:[],rows:[],mandatory:0,mandatoryFailed:0,mandatoryOpen:0};
       groups.set(key,group);
       if(reference){
-        if(references.has(f.task))throw invalid();
-        references.set(f.task,group);
+        if(references.has(referenceKey))throw invalid();
+        references.set(referenceKey,group);
       }
     }
     const group=groups.get(key);
@@ -35,6 +38,7 @@ export function compareRun(run,stored){
     if(case_index!==index||r?.caseId!==f.id||r.task!==f.task||r.repetition!==repetition||
       r.modelDigest!==m.digest||r.serverId!==m.serverId||r.modelName!==m.name||
       m.profile&&r.profileId!==m.profile.id||m.ollamaVersion&&r.ollamaVersion!==m.ollamaVersion)throw invalid();
+    if(r.simulationPhase!=null&&r.simulationPhase!==simulationPhase)throw invalid();
     group.rows.push(r);
     const e=r.evaluation;
     if(f.mandatory){
@@ -48,8 +52,8 @@ export function compareRun(run,stored){
     }
   }
   return [...groups.values()].map(group=>{
-    const {expected,rows,...publicFields}=group;
-    const base=references.get(group.task);
+    const {expected,rows,referenceKey,...publicFields}=group;
+    const base=references.get(referenceKey);
     let comparison=null;
     if(base?.rows.length&&rows.length&&run.status==="completed"&&rows.every((r,i)=>r.catalogVersion===expected[i].catalogVersion)){
       comparison=compareProfiles({expectedCases:base.expected,baseline:base.rows,candidate:rows});

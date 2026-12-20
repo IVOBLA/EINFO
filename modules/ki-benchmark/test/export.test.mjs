@@ -121,3 +121,13 @@ test('retrieval exports preserve full-list defects and top-K precision without e
  assert.match(report,/Doppelte Treffer: 1/);
  assert.match(report,/fehlgeschlagen: 1 \(100 %\)/);
 });
+
+test("ScenarioPack ist in Einzelwerten und PDF-Gruppen unterscheidbar",async()=>{
+ const {summarizeResults}=await import("../evaluate.mjs");
+ const rows=["operations","experimental"].map(simulationPhase=>({task:"operations",simulationPhase}));
+ assert.deepEqual(JSON.parse(exportJson(rows)).results.map(r=>r.simulationPhase),["operations","experimental"]);
+ assert.match(exportCsv(rows),/"experimental"/);
+ const groups=summarizeResults(rows);
+ assert.equal(groups.length,2);
+ assert.match(JSON.stringify(benchmarkReportSections(groups)),/ScenarioPack/);
+});

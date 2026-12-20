@@ -162,3 +162,23 @@ test("strict capture loses authorization before publishing a snapshot",async()=>
   const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
   await assert.rejects(service.captureValidatedContext({scope,lease:{assertExclusive:async()=>{if(++checks===3)throw Error("Lease verloren");}}}),/Lease verloren/);
 });
+
+test("isolierte ScenarioPack-Probe prüft aktuelle Rollen und vollständiges Meldungslimit vor dem Schreiben",async()=>{
+  let writes=0;
+  const domain={atomic:async(options,fn)=>fn({incidents:{list:async()=>[]},protocol:{
+    list:async()=>[],create:async()=>{writes++;return {replayed:false};}
+  }},{scenario_id:scope.id,generation:null})};
+  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>["S4"]});
+  const entry={information:"Übung",infoTyp:"Info",anvon:"POL",richtung:"ein"};
+  const apply=(create,patch={},other={})=>service.applyValidated({scope,lease,phase:"experimental",
+    context:{...context,activeRoles:["S4"],protocolMin:1,protocolLimit:1,...patch},
+    raw:JSON.stringify({operations:{protokoll:{create}},...other})});
+  await assert.rejects(apply([entry],{activeRoles:[]}),{status:409});
+  await assert.rejects(apply([entry,entry]),{status:409});
+  await assert.rejects(apply([]),{status:409});
+  await assert.rejects(apply([entry],{}, {user_effects:[{}]}),{status:400});
+  await assert.rejects(apply([{...entry,anvon:"S4"}]),{status:400});
+  assert.equal(writes,0);
+  assert.equal((await apply([entry])).protokoll.appliedCount,1);
+  assert.equal(writes,1);
+});

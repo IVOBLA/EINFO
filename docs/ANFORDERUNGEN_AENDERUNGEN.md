@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Getrennte Prüfung der 21 experimentellen Katalogfälle
+
+Für die unabhängigen ScenarioPack-Fälle stehen ausschließlich Protokolloperationen zur Verfügung. Die Fälle enthalten keine offenen Bezugsnummern und keine Aufgabenänderungen. Die Prüfung verwirft deshalb unbelegte Effekte, unbekannte Bezüge, Meldungen aktiver Rollen und Antworten außerhalb des vorgegebenen Meldungsrahmens. Die reguläre Simulation und die isolierten Fälle verwenden dieselbe Szenario-Steuerung für ScenarioPack. Ein interner Adapter erzeugt die experimentellen Eingaben mit den ESAS-Vorlagen. Ein unvollständig konfigurierter Prüfpfad kann keinen Modellaufruf auslösen. Der bestehende Einzelaufruf ohne Aufgabenabfrage übergibt wieder ausschließlich den Arbeitsbereich und die Boardsperre.
+
+Die Vergleichstabelle trennt die beiden Betriebsarten. Neue Simulationsergebnisse enthalten die Phase auch in CSV und JSON. Lokal wurden 21 Fälle mit separatem Worker, vorgegebenen Modellantworten und der realen PostgreSQL-Core-Anwendung geprüft. Jede einzelne Meldung wurde nach der Anwendung zurückgerollt. Eine vollständige Simulation mit Weltfortschreibung oder echten Modellen wurde damit nicht nachgewiesen. Die produktive Ausführung bleibt gesperrt.
+
 ## 20.12.2026 – Aufgaben als Lesekontext der Hochwasserübung
 
 Die Hochwasserübung liest die Aufgabenboards aktiver Rollen gemeinsam in der gesicherten Core-Transaktion. Der ESAS-Komprimierer filtert die offenen Aufgaben. Aufgabenkennungen, Anlagen und personenbezogene Metadaten werden nicht als eigene Felder in den Modellkontext aufgenommen. Die KI kann damit keine Aufgaben anlegen, bearbeiten oder abschließen. Ein geänderter Aufgabenstand verhindert die Fortsetzung mit der alten Vergleichsbasis.

@@ -55,6 +55,7 @@ export function summarizeResults(results){
   for(const result of results){
     const identity=Object.fromEntries(identityFields.map(field=>[field,
       typeof result[field]==="string"&&result[field].trim()?result[field]:null]));
+    identity.simulationPhase=result.simulationPhase??null;
     const key=JSON.stringify(identity);
     const group=groups.get(key)||{...identity,rows:[]};
     group.rows.push(result);groups.set(key,group);

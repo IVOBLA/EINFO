@@ -1106,7 +1106,7 @@ Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, 
 
 **Zweck:** Verwaltet die Referenzfälle, den Testkatalog und vorhandene Messergebnisse zur fachlichen und technischen Bewertung von KI-Modellen in ESAS.
 
-**Funktionsweise:** Der Abschnitt erscheint nur bei einem serverseitig verfügbaren Zusatzmodul. Standardfälle bleiben unverändert. Administratoren erfassen eigene Fälle, erstellen neue Revisionen und exportieren Laufmesswerte.
+**Funktionsweise:** Der Abschnitt erscheint nur bei einem serverseitig verfügbaren Zusatzmodul. Standardfälle bleiben unverändert. Administratoren erfassen eigene Fälle, erstellen neue Revisionen und exportieren Laufmesswerte. Im Vergleich erscheinen normale Simulationsschritte und ScenarioPack (experimentell) in getrennten Tabellen. Die Spalte simulationPhase in CSV und JSON kennzeichnet die Phase neuer Simulationsergebnisse. Im PDF bezeichnet TTFT die Zeit bis zum ersten sichtbaren Antwortteil. Bei einer einzigen Gesamtantwort bleibt der Wert offen. Stimmen die gespeicherten Schritte und der Fortschritt nicht überein, bricht der Export ab.
 
 **Voraussetzungen:** Das optionale Modul muss eingerichtet sein. Unter KI-Modell-Verwaltung muss der Zugriff auf den Benchmark aktiviert sein. Es ist ausschließlich für Administratoren sichtbar; für Änderungen muss der Master-Key entsperrt sein. Der Ausführungsdienst ist in diesem Entwicklungsstand noch nicht freigegeben.
 

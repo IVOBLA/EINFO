@@ -25,7 +25,7 @@ const errorData=error=>({message:String(error?.message??"Benchmark-Worker fehlge
   ...(typeof error?.code==="string"?{code:error.code}:{}),...(Number.isSafeInteger(error?.status)?{status:error.status}:{})});
 
 export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,applySimulationProbe,loadScan,loadTaskConfig,
-  prepareSequenceCase,advanceSequenceContext,
+  prepareSequenceCase,advanceSequenceContext,experimentalProvider,
   spawnWorker=defaultWorker,startupTimeoutMs=10000,cancelTimeoutMs=10000,shutdownTimeoutMs=5000,cleanupTimeoutMs=60000}){
   if(typeof prepareCase!=="function"||typeof resolveServerUrl!=="function"||typeof spawnWorker!=="function"||
     ![startupTimeoutMs,cancelTimeoutMs,shutdownTimeoutMs,cleanupTimeoutMs].every(value=>Number.isSafeInteger(value)&&value>0))
@@ -78,20 +78,23 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
             command.sequenceContext=snapshotSequenceContext(command.prepared?.sequenceContext);
             if(!command.prepared?.applicationContext?.scope||!command.prepared?.applicationContext?.context)
               throw Error("Autoritativer Langzeit-Anwendungskontext fehlt");
+          }else if(item.fixture.context?.phase==="experimental"){
+            command.prepared=await experimentalProvider.prepare({item,lease,signal});
           }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal});
           // Scope, persistent context and transaction/probe metadata stay in
           // Core. The child needs only a presence indication for the probe.
           const {applicationContext,sequenceContext,validationContext,...prompt}=command.prepared;
-          value={...prompt,...(command.sequence?{validationContext:sequenceValidationContext(validationContext)}:{}),
+          value={...prompt,...(command.sequence||item.fixture.context?.phase==="experimental"?{validationContext:sequenceValidationContext(validationContext)}:{}),
             ...(applicationContext?.scope&&applicationContext?.context?{applicationContext:{scope:{},context:{}}}:{})};break;
         case "applyProbe":{
           const phase=item?.fixture?.context?.phase??(item?.fixture?.task==="start"?"start":"operations");
-          if(!item||!["start","operations"].includes(item.fixture.task)||phase==="experimental"||message.phase!==phase||
+          const apply=phase==="experimental"?experimentalProvider?.apply:applySimulationProbe;
+          if(!item||!["start","operations"].includes(item.fixture.task)||message.phase!==phase||
             !command.prepared?.applicationContext?.scope||!command.prepared?.applicationContext?.context||command.probeUsed||typeof message.raw!=="string"||
-            Buffer.byteLength(message.raw)>2*1024*1024||typeof applySimulationProbe!=="function")
+            Buffer.byteLength(message.raw)>2*1024*1024||typeof apply!=="function")
             throw Error("Ungültiger Core-Anwendungsauftrag");
           command.probeUsed=true;
-          value=await applySimulationProbe({...command.prepared.applicationContext,phase,raw:message.raw,lease});
+          value=await apply({...command.prepared.applicationContext,phase,raw:message.raw,lease});
           if(command.sequence&&value?.applicationVerified===true&&value?.rollbackVerified===true){
             // Keep canonical applied operations exclusively in Core; the
             // worker receives counts/verification as before, not authority to
@@ -239,7 +242,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       try{
         used=true;
         send({type:"command",id:job.id,kind,item,features:{
-          probe:typeof applySimulationProbe==="function",scan:typeof loadScan==="function"&&typeof loadTaskConfig==="function"
+          probe:typeof experimentalProvider?.apply==="function"||typeof applySimulationProbe==="function",scan:typeof loadScan==="function"&&typeof loadTaskConfig==="function"
         }});
         if(signal?.aborted)cancel();
       }catch{stopUnconfirmed("Benchmark-Worker-Auftrag nicht bestätigt");}
@@ -249,9 +252,12 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
   function validateItem(item){
       if(cleanupTask)throw failure("Benchmark-Worker nicht bereit");
       if(!item?.fixture||!item?.model)throw Error("Benchmark-Testschritt fehlt");
-      if(["start","operations"].includes(item.fixture.task)&&typeof applySimulationProbe!=="function")
+      if(item.fixture.context?.phase==="experimental"){
+        if(item.fixture.task!=="operations"||typeof experimentalProvider?.prepare!=="function"||typeof experimentalProvider?.apply!=="function")
+          throw Error("Experimenteller Simulationskontext nicht angebunden");
+      }else if(["start","operations"].includes(item.fixture.task)&&typeof applySimulationProbe!=="function")
         throw Error("Core-Anwendungsnachweis nicht angebunden");
-      if(item.fixture.context?.phase==="experimental")throw Error("Experimenteller Simulationskontext nicht angebunden");
+
       if(item.fixture.task==="rag")throw Error("Produktiver Retrieval-Worker nicht angebunden");
       if(item.fixture.task==="scan"&&(typeof loadScan!=="function"||typeof loadTaskConfig!=="function"))
         throw Error("Produktiver OCR-Worker nicht angebunden");

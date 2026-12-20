@@ -46,13 +46,14 @@ const rate=metric=>metric.count?number(100*metric.valid/metric.count," %")+" ("+
 const mib=value=>Number.isFinite(value)?number(value/1048576," MiB"):"–";
 function RunComparison({groups}){
   if(!groups.length)return <p>Keine Testfälle im Laufplan.</p>;
-  const tasks=[...new Set(groups.map(g=>g.task))];
+  const taskLabel=g=>g.simulationPhase==="experimental"?"ScenarioPack (experimentell)":g.task;
+  const tasks=[...new Set(groups.map(taskLabel))];
   return <div className="w-full min-w-0 space-y-3">
     {tasks.map(task=><div key={task} className="overflow-x-auto">
       <table className="w-full text-left text-xs tabular-nums">
         <caption className="py-2 text-left text-sm font-medium">{TASKS[task]||task}</caption>
         <thead className="border-y bg-gray-50"><tr>{["Modell und Profil","Fälle","Format erst / final","Fachlich bestanden","Pflichtfälle","Laufzeit p50 / p95","Systemmaximum","Vergleich zur Basis"].map(label=><th key={label} scope="col" className="px-2 py-2">{label}</th>)}</tr></thead>
-        <tbody>{groups.filter(g=>g.task===task).map((g,index)=><tr key={index} className="border-b align-top">
+        <tbody>{groups.filter(g=>taskLabel(g)===task).map((g,index)=><tr key={index} className="border-b align-top">
           <th scope="row" className="min-w-40 px-2 py-2 font-normal"><strong className="break-all">{g.modelName}</strong>
             <div className="break-all">{g.serverId} · {g.profileLabel||"Standardprofil"}</div>
             <details className="max-w-60 break-all"><summary data-help="ki-benchmark.identity" className="cursor-pointer underline">Versionen</summary>

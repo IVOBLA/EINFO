@@ -1,6 +1,6 @@
 // Exports exclude raw prompts/answers by default; admin review remains separate.
 const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","quantization","durationMs","loadMs","totalMs","wallMs","generationMs","ttftMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationRejected","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","rolesValid","factsValid","contextValid","invalidApplied","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","charErrors","wordErrors","referenceCharacters","referenceWords","retrievalK","recallAtK","reciprocalRank","precisionAtK","retrievalExpectedCount","retrievalReturnedCount","retrievalMatchingCount","retrievalMissingCount","retrievalUnexpectedCount","retrievalDuplicateCount","retrievalExactSet","retrievalExactRequired","ocrExact","ocrFalseFill","ocrOmitted",
-  ...["hostCpuPercent","hostRamBytes","hostGpuPercent","hostVramBytes"].flatMap(key=>[key+"Max",key+"Samples"])];
+  ...["hostCpuPercent","hostRamBytes","hostGpuPercent","hostVramBytes"].flatMap(key=>[key+"Max",key+"Samples"]),"simulationPhase"];
 function project(row){
   const evaluation=row.evaluation||{};
   const ocr=evaluation.ocr||{};
@@ -60,7 +60,7 @@ export function benchmarkReportSections(groups,{runId,catalogVersion,status,next
     "Vollständige Einzelwerte und Identitäten (auch bei gekürzten Bezeichnungen) in CSV/JSON. Keine Rohprompts, Rohantworten oder Scans."
   ]};
   const sections=groups.map((g,index)=>({title:`Vergleichsgruppe ${index+1} / ${groups.length}`,lines:[
-    "Aufgabenart: "+reportText(g.task),"Modellname(n): "+reportText(g.modelNames.join(", ")),"Modell-Digest: "+reportText(g.modelDigest),"Server: "+reportText(g.serverId),
+    "Aufgabenart: "+reportText(g.task)+(g.simulationPhase==="experimental"?" (ScenarioPack)":""),"Modellname(n): "+reportText(g.modelNames.join(", ")),"Modell-Digest: "+reportText(g.modelDigest),"Server: "+reportText(g.serverId),
     "Profil: "+reportText(g.profileId),"Fallrevision: "+reportText(g.catalogVersion),"Promptrevision: "+reportText(g.promptVersion),
     "Ollama-Version: "+reportText(g.ollamaVersion),`Vergleichsidentität vollständig: ${g.comparisonIdentityComplete?"ja":"nein"}`,
     `Ergebnisse: ${g.count}; fehlgeschlagen: ${g.failures} (${reportRate(g.failureRate)}); fachliche Prüfung ausstehend: ${g.pendingReview}`,

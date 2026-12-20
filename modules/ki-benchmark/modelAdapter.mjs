@@ -85,11 +85,11 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       if(simulation)format=simulationSchema(phase);
       // The persisted fixture remains immutable. For a sequence, replace
       // static reference lists with the current authoritative Core snapshot.
-      const evaluationFixture=item.sequence?{...fixture,context:{phase,...sequenceValidationContext(prepared?.validationContext)}}:fixture;
+      const evaluationFixture=item.sequence||phase==="experimental"?{...fixture,context:{phase,...sequenceValidationContext(prepared?.validationContext)}}:fixture;
       // A production application probe has its own authoritative scope and
       // revision context. A generic model call may still measure schema only,
       // but never reports confirmed application without the actual probe.
-      if(simulation&&phase!=="experimental"&&applySimulationProbe&&(!prepared.applicationContext?.scope||!prepared.applicationContext?.context))
+      if(simulation&&applySimulationProbe&&(!prepared.applicationContext?.scope||!prepared.applicationContext?.context))
         throw Error("Core-Anwendungskontext für Simulationsprüfung fehlt");
       // Resolve from the current authoritative configuration for every
       // case, rather than silently using an obsolete cached server address.
@@ -127,7 +127,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       await client.assertExclusiveModel(model.name,model.digest,signal);
       const afterResidency=await residency(target,signal,lease);
       const evaluation=evaluateCase(evaluationFixture,response);
-      if(simulation&&phase!=="experimental"&&typeof applySimulationProbe==="function"&&evaluation.finalSchemaValid===true){
+      if(simulation&&typeof applySimulationProbe==="function"&&evaluation.finalSchemaValid===true){
         signal?.throwIfAborted();
         await lease.assertExclusive();
         try{
@@ -148,7 +148,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
           evaluation.applicationRejected=true;
         }
       }
-      return {...response,warmModel:beforeResidency?.loaded??null,residentModelBytes:afterResidency?.residentModelBytes??null,
+      return {...response,...(simulation?{simulationPhase:phase}:{}),warmModel:beforeResidency?.loaded??null,residentModelBytes:afterResidency?.residentModelBytes??null,
         residentVramBytes:afterResidency?.residentVramBytes??null,residentContextLength:afterResidency?.residentContextLength??null,caseId:fixture.id,task:fixture.task,modelName:model.name,modelDigest:model.digest,serverId:model.serverId,
         profileId,profileLabel,catalogVersion:fixture.version,promptVersion,ollamaVersion:identity.version,
         quantization:identity.model.quantization??null,repetition:item.repetition??0,
