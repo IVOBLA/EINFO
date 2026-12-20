@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Aufgaben als Lesekontext der Hochwasserübung
+
+Die Hochwasserübung liest die Aufgabenboards aktiver Rollen gemeinsam in der gesicherten Core-Transaktion. Der ESAS-Komprimierer filtert die offenen Aufgaben. Aufgabenkennungen, Anlagen und personenbezogene Metadaten werden nicht als eigene Felder in den Modellkontext aufgenommen. Die KI kann damit keine Aufgaben anlegen, bearbeiten oder abschließen. Ein geänderter Aufgabenstand verhindert die Fortsetzung mit der alten Vergleichsbasis.
+
+Lokaler Funktionsnachweis mit PostgreSQL 16.6, allen 33 Core-Migrationen, eingeschränkten Laufzeitrollen und einer Core-Verbindung im Pool. Der Manager speicherte mit simuliertem Ollama 100 Ergebnisse, pausierte nach Schritt 25 und setzte mit einem neuen Manager fort. Die operative Anzahl von Einsatzstellen und Protokolleinträgen sowie beide Nummernkreise blieben unverändert. Geprüft wurden auch die wiederholte SQL-Entfernung und die deaktivierte Neuinstallation ohne alte Läufe. Für Config kamen nur die Modultabellen zum Einsatz. Die Prüfung umfasst weder das vollständige Drei-Datenbank-System noch die Modellqualität oder die Hardwareabnahme.
+
 ## 20.12.2026 – Interner Übungsmanager, Antwortbeginn und begrenzte Exporte
 
 Der interne Manager verbindet die konfigurierte Planung mit der exklusiven Aufnahme, der Hochwasserübung und dem separaten Worker. Er prüft die gespeicherte Übungsfolge vor dem Start unter der Sperre. Ein Neustart verwendet den bestätigten Fortschritt. Der Dienst und das Adminpanel dürfen noch keine Ausführung freigeben. Im Integrationstest sind Modellserver, Core-Probe und Datenhaltung simuliert.

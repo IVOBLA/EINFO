@@ -82,8 +82,12 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ge
   // revisions and must reproduce its canonical state digest.
   async function restoreSequence({scope,history,baselineDigest},chatbot,held,createChatbot){
     checkHistory(history,baselineDigest);
-    let snapshot=await chatbot.captureValidatedContext({scope,lease:held});
-    const baseline=fingerprint(snapshot);
+    // Read the immutable task context once per transaction, not once for
+    // every replayed operation. Bind it to the baseline on both probes.
+    const initial=await chatbot.captureValidatedContext({scope,lease:held,includeTasks:true});
+    const {readOnlyTasks,...original}=initial;
+    let snapshot=original;
+    const baseline=fingerprint(initial);
     if(baselineDigest!==undefined&&baseline!==baselineDigest)throw mismatch("Ausgangsdaten der Simulationsfolge haben sich geändert");
     for(const entry of history){
       await held.assertExclusive();
@@ -104,7 +108,7 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ge
     }
     // Get currently authoritative roles, not the last historical role state.
     if(history.length)snapshot=await chatbot.captureValidatedContext({scope,lease:held});
-    return {snapshot,baselineDigest:baseline,stateDigest:fingerprint(snapshot,{replayed:true})};
+    return {snapshot:{...snapshot,readOnlyTasks},baselineDigest:baseline,stateDigest:fingerprint(snapshot,{replayed:true})};
   }
   async function captureSequence({scope,history=[],baselineDigest,lease}){
     checkHistory(history,baselineDigest);

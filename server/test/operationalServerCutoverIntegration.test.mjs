@@ -780,6 +780,30 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await lease.release();
       assert.equal(await guardRepo.read(),null);
       assert.equal((await request("/api/protocol")).result.items.length,0);
+      // Exercise context reads only the active roles in one bounded query.
+      // A changed task must invalidate the old baseline before replay.
+      const taskIds=[randomUUID(),randomUUID()];
+      await probeDb.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,status,responsible_id)
+        VALUES ($1,$3,'S4','S4','Versorgung prüfen','Neu','S4'),($2,$3,'S3','S3','Andere Rolle','Neu','S3')`,
+        [...taskIds,scope.id]);
+      const taskProbe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,
+        dataDir:data,getOnlineRoles:async()=>["S4"]});
+      const captureTasks=async baselineDigest=>{
+        const taskLease=await maintenance.acquire({id:randomUUID(),purpose:"ki-benchmark",actor:"ci"});
+        try{return await taskProbe.captureSequence({scope,lease:taskLease,baselineDigest});}
+        finally{await taskLease.release();}
+      };
+      try{
+        const firstCapture=await captureTasks();
+        assert.deepEqual(firstCapture.snapshot.readOnlyTasks.map(t=>t.title),["Versorgung prüfen"]);
+        assert.deepEqual(firstCapture.snapshot.validationContext.taskIds,[]);
+        assert.equal(Object.hasOwn(firstCapture.snapshot.readOnlyTasks[0],"id"),false);
+        await probeDb.query("UPDATE public.tasks SET title=$2 WHERE id=$1",[taskIds[0],"Neue Anforderung"]);
+        await assert.rejects(captureTasks(firstCapture.baselineDigest),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+        assert.equal((await captureTasks()).snapshot.readOnlyTasks[0].title,"Neue Anforderung");
+      }finally{
+        await probeDb.query("DELETE FROM public.tasks WHERE id=ANY($1::uuid[])",[taskIds]);
+      }
     }finally{await probeDb.end();await probeRegistry.pauseAndDrain();}
 
     await request("/api/cards",{method:"POST",body:{title:"Test"},expected:428});

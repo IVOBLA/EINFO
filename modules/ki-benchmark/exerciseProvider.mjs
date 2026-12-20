@@ -4,7 +4,7 @@
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {flattenBoard} from "../../chatbot/server/einfo_io.js";
-import {compressBoard,compressProtokoll} from "../../chatbot/server/simulation_compression.js";
+import {compressBoard,compressProtokoll,compressAufgaben} from "../../chatbot/server/simulation_compression.js";
 import * as promptBuilders from "../../chatbot/server/prompts.js";
 import {CONFIG,getModelForTask} from "../../chatbot/server/config.js";
 import {runWithChatbotBehavior} from "../../chatbot/server/chatbot_behavior_db.js";
@@ -12,7 +12,7 @@ import {exerciseTime,exerciseScenario} from "./longExercise.mjs";
 import {createCoreSequenceProvider,createProductionPromptPreparer} from "./promptAdapter.mjs";
 
 function resolveContext({fixture,coreSnapshot:s}){
-  if(!s?.board?.columns||!Array.isArray(s.protocol)||!Array.isArray(s.roles?.active)||
+  if(!s?.board?.columns||!Array.isArray(s.readOnlyTasks)||!Array.isArray(s.protocol)||!Array.isArray(s.roles?.active)||
      !isDeepStrictEqual(s.roles.active,s.validationContext.activeRoles))
     throw Error("Unvollständiger oder widersprüchlicher Übungsstand");
   // A replay allocates new SQL UUIDs. The public reference for the model
@@ -23,7 +23,7 @@ function resolveContext({fixture,coreSnapshot:s}){
   });
   return {llmInput:{roles:s.roles,firstStep:false,elapsedMinutes:fixture.context.elapsedMinutes},
     scenario:exerciseScenario(fixture),compressedBoard:compressBoard(flattenBoard(s.board)),
-    compressedProtokoll:compressProtokoll(protocol),compressedAufgaben:"[]",
+    compressedProtokoll:compressProtokoll(protocol),compressedAufgaben:compressAufgaben(s.readOnlyTasks,s.roles.active),
     knowledgeContext:"",disasterContext:"",learnedResponses:"",memorySnippets:[]};
 }
 export function createExerciseProvider({probe,resolveScope,loadTemplates=promptBuilders.loadPromptTemplates,
@@ -35,9 +35,9 @@ export function createExerciseProvider({probe,resolveScope,loadTemplates=promptB
     const result=await core.prepareSequenceCase(args);
     if(!result.messages.some(m=>m.role==="user"&&m.content.includes(args.fixture.prompt)))
       throw Error("Operationsvorlage enthält die aktuelle Übungsmeldung nicht");
-    const {maxBoardItems,maxProtokollItems}=CONFIG.prompt;
+    const {maxBoardItems,maxProtokollItems,maxAufgabenItems}=CONFIG.prompt;
     const exerciseDigest=createHash("sha256").update(JSON.stringify([
-      args.fixture.version,result.promptVersion,result.validationContext.activeRoles,maxBoardItems,maxProtokollItems
+      args.fixture.version,result.promptVersion,result.validationContext.activeRoles,maxBoardItems,maxProtokollItems,maxAufgabenItems
     ])).digest("hex");
     const previous=args.previousContext??args.referenceContext;
     if(previous&&previous.exerciseDigest!==exerciseDigest)

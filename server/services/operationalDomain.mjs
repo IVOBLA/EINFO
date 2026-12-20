@@ -220,6 +220,11 @@ export function createOperationalDomain({transaction,dataDir}){
             list:()=>invoke(()=>{requireBoard({});return bound.resources.list({scenarioId:expected.id});}),
             groups:()=>invoke(()=>{requireBoard({});return bound.resources.groups({scenarioId:expected.id});})}),
           tasks:Object.freeze({
+            // One read for the declared, already locked roles only. No
+            // caller-provided scenario or additional roles are accepted.
+            boards:()=>invoke(async()=>projectOperationalTaskBoards(
+              await bound.tasks.listByRoles({scenarioId:expected.id,roleIds:roles}),roles,expected.id)),
+
             ...methods(bound.tasks,["create","ensureFromProtocol","get","exists","findByClientId","linkFromProtocol","revise","remove","reorder"],requireRole,invoke),
             createChecklistBatch:args=>invoke(()=>{
               if(!Array.isArray(args.tasks)||args.tasks.some(task=>!roles.includes(task.roleId)))throw fail("Rollenboard-Sperre nicht deklariert");

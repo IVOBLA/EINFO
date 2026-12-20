@@ -53,12 +53,25 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
     await lease.assertExclusive();
     return {scope:{id:state.scenario_id,generation:state.generation},roles:roleState,board,protocol,revisions,validationContext};
   }
-  async function captureValidatedContext({scope,lease}){
+  async function captureValidatedContext({scope,lease,includeTasks=false}){
     if(typeof lease?.assertExclusive!=="function"||typeof getOnlineRoles!=="function")
       throw fail("Strikter Simulationskontext benötigt exklusive Wartungsverriegelung");
     await lease.assertExclusive();
     const roleState=calculateRoles(await getOnlineRoles());
-    return domain.atomic({scope,board:true},(tx,state)=>captureWithin(tx,state,roleState,lease));
+    const roleIds=includeTasks?roleState.active:[];
+    return domain.atomic({scope,board:true,roleIds},async(tx,state)=>{
+      const snapshot=await captureWithin(tx,state,roleState,lease);
+      if(includeTasks){
+        const boards=await tx.tasks.boards();
+        // Keep task write identities, links to attachments and user metadata
+        // out of the model projection. Task commands remain forbidden.
+        snapshot.readOnlyTasks=roleIds.flatMap(role=>boards[role].items.map(
+          ({title,desc,status,responsible,originProtocolNr,relatedIncidentId})=>
+            ({title,desc,status,responsible,originProtocolNr,relatedIncidentId})));
+        await lease.assertExclusive();
+      }
+      return snapshot;
+    });
   }
   async function applyInternal({scope,context,operations},strict=null){
     if(typeof getOnlineRoles!=="function")throw fail("Simulationsrollen nicht verfügbar",503);

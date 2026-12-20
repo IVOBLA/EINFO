@@ -454,7 +454,11 @@ test("Hochwasserübung über 100 echte Worker-Aufträge mit ESAS-Vorlagen und Ne
   const templates=JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url)));
   const cases=loadExerciseCases(),scope={id:"test",generation:"test"},baselineDigest="b".repeat(64);
   const stateDigest=i=>createHash("sha256").update(String(i)).digest("hex");
-  const snapshot=i=>({scope,roles:{active:["S2"]},validationContext:{...emptyValidation(),activeRoles:["S2"],protocolNumbers:i?[i]:[]},
+  const snapshot=i=>({scope,readOnlyTasks:[
+      {responsible:"S2",status:"Neu",title:"Lagebild prüfen",id:"PRIVATE_TASK_ID"},
+      {responsible:"S3",status:"Neu",title:"PRIVATE_INACTIVE"},
+      {responsible:"S2",status:"Erledigt",title:"PRIVATE_DONE"}
+    ],roles:{active:["S2"]},validationContext:{...emptyValidation(),activeRoles:["S2"],protocolNumbers:i?[i]:[]},
     board:{columns:{neu:{items:[{id:"i1",content:"Übungsgebiet"}]}}},
     protocol:i?[{id:"PRIVATE_UUID",nr:i,information:"Stand "+i}]:[]});
   const probe=Object.assign(()=>assert.fail(),{
@@ -492,6 +496,8 @@ test("Hochwasserübung über 100 echte Worker-Aufträge mit ESAS-Vorlagen und Ne
   for(const [i,{body}] of chats.entries()){
     const user=body.messages.find(m=>m.role==="user").content;
     assert.ok(user.includes(cases[i].prompt));
+    assert.ok(user.includes("Lagebild prüfen"));
+    assert.doesNotMatch(user,/PRIVATE_/);
     assert.ok(!user.includes(cases[(i+1)%100].prompt));
     assert.ok(!user.includes("PRIVATE_UUID")&&!user.includes(cases[i].criterion));
     if(i)assert.ok(user.includes('"id":'+i+',"information":"Stand '+i+'"'));
@@ -516,7 +522,7 @@ test("Übungsmanager verbindet konfigurierte Planung, Sperre, Worker, Pause und 
   const {defaultChatbotBehavior}=await import("../../../server/utils/chatbotBehaviorConfig.mjs");
   const {readFile}=await import("node:fs/promises");
   const f=await fixture(t,{streamReply:true});
-  const scope={id:"test",generation:"one"},snapshot={scope,roles:{active:[]},validationContext:emptyValidation(),
+  const scope={id:"test",generation:"one"},snapshot={scope,readOnlyTasks:[],roles:{active:[]},validationContext:emptyValidation(),
     board:{columns:{}},protocol:[]},baselineDigest="b".repeat(64),stateDigest="c".repeat(64);
   let held=false,releases=0,run,manager;
   const rows=[];
