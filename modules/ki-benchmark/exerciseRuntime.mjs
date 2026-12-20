@@ -48,7 +48,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
         simulationActive:!stopped(p?.chatbot)||!stopped(p?.worker),
         scanActive:scan?.waiting!==0||scan?.running!==0,
         otherOperationActive:backupIdle()!==true,
-        externalWritersActive:!stopped(p?.fetcher)||p.fetcher.onceRunning!==false||externalWritersStopped()!==true};
+        externalWritersActive:!stopped(p?.fetcher)||p.fetcher.onceRunning!==false||(await externalWritersStopped())!==true};
     },
     verifyRecovery:async()=>false
   });

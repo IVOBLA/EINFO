@@ -47,7 +47,7 @@ import {downloadJournal} from "./utils/journalDownloads.mjs";
 import { subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
 
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withCoreDbClient, withConfigDbClient, coreTransaction, coreRollbackTransaction, configTransaction, geoTransaction, onConfigTableChanged } from "./db/runtime.mjs";
+import { databaseRegistry, withCoreDbClient, withConfigDbClient, coreTransaction, coreRollbackTransaction, configTransaction, geoTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
 import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
@@ -925,7 +925,7 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
         hasAdmin:user=>User_hasRole(user,"Admin"),readSession:User_readSession,isUnlocked:User_isUnlocked,
         readWorkspace:()=>operationalDomain.lifecycle.read(),processes:()=>({fetcher:ffStatus(),...chatbotStatus()}),
         scanStats:()=>scanAi.stats(),backupIdle:()=>backupService.idleForMaintenance(),
-        externalWritersStopped:()=>process.env.EINFO_EXTERNAL_WRITERS==="0",
+        externalWritersStopped:()=>process.env.EINFO_EXTERNAL_WRITERS==="0"&&databaseRegistry.noForeignSessions(),
         rollbackTransaction:coreRollbackTransaction,dataDir:DATA_DIR,getOnlineRoles:User_onlineRoleIds,
         loadConfiguration:()=>llmTaskStore.get(),loadTemplates:()=>templates.get(),
         readBehavior:async()=>({rows:[{settings:await chatbotBehavior.get()}]}),

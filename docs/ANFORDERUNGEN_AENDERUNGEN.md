@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Fremde Datenbankverbindungen bei der Übungsaufnahme
+
+Die ausdrückliche Bestätigung zum Stillstand externer Schreiber reicht allein nicht aus. Vor und nach dem Erwerb der Datenbanksperren vergleicht der Dienst die PostgreSQL-Verbindungen je Datenbank mit den eigenen Verbindungen des geprüften Pools. Fremde Sitzungen verhindern den Start auch bei gleichem Anwendungsnamen. Der Vergleich erteilt keine zusätzlichen Rechte und beendet keine fremde Verbindung. Er ist eine Momentaufnahme. Die Datenbanksperren bleiben für später aufgebaute Verbindungen maßgeblich. Eine Prüfung aller externen Prozesse außerhalb der Datenbanken bleibt erforderlich.
+
 ## 20.12.2026 – Hochwasserübung im Adminpanel
 
 Nur wenn Dienst und Ausführungsfreigabe verfügbar sind, zeigt der Benchmark die getrennte Planung und Laufsteuerung. Das konfigurierte Modell kann mit einem weiteren installierten Modell verglichen werden. Eine Wiederholung enthält 100 Schritte je Modell. Während der Übung zeigt die Ansicht die laufende Prüfung und bietet Pause und kontrollierten Abbruch an. Die serverseitige Prüfung des vollständigen Plans bleibt verbindlich. Der Schalter im Adminpanel erteilt keine Ausführungsfreigabe.

@@ -21,7 +21,7 @@ function setup(){
     readSession:async token=>token==="valid"?{user:{id:5,admin:state.admin}}:null,
     hasAdmin:user=>user.admin,isUnlocked:()=>state.unlocked,readWorkspace:async()=>state.workspace,
     processes:()=>state.processes,scanStats:()=>state.scan,backupIdle:()=>state.idle,
-    externalWritersStopped:()=>state.external,rollbackTransaction:assert.fail,dataDir:".",getOnlineRoles:assert.fail,
+    externalWritersStopped:async()=>state.external,rollbackTransaction:assert.fail,dataDir:".",getOnlineRoles:assert.fail,
     loadConfiguration:assert.fail,loadTemplates:assert.fail,readBehavior:assert.fail,localBaseUrl:"http://localhost:11434"});
   const call=(action,extra={},runId=id)=>{
     const req={sessionId:"valid",user:{id:5},...extra};

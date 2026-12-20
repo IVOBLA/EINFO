@@ -300,6 +300,27 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
   let env,child,logs="";
   try{
     env=await provisionDatabaseArchitecture({admin,connectOwner:connect,host:cfg.host,port:cfg.port});
+    // Independent clients can choose the same application name as the server.
+    // Only the registry's own pool connections may pass the admission snapshot.
+    const sessionRegistry=createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>readDatabaseBootstrap(env)});
+    try{
+      async function waitForIdle(){
+        const deadline=Date.now()+5000;
+        while(!await sessionRegistry.noForeignSessions()){
+          if(Date.now()>deadline)assert.fail("Fremde SQL-Sitzungen nach Testende");
+          await new Promise(resolve=>setTimeout(resolve,30));
+        }
+      }
+      await waitForIdle();
+      for(const role of DATABASE_ROLES){
+        const peer=await connect(databaseName(role));
+        try{
+          await peer.query("SELECT set_config('application_name',$1,false)",["einfo-"+role]);
+          assert.equal(await sessionRegistry.noForeignSessions(),false,role);
+        }finally{await peer.end();}
+        await waitForIdle();
+      }
+    }finally{await sessionRegistry.pauseAndDrain();}
     // Optional SQL lifecycle on the disposable original Core/Config databases,
     // before normal application startup. No optional tables are needed by Core.
     const lifecycleCore=await connect("einfo_core"),lifecycleConfig=await connect("einfo_config");
