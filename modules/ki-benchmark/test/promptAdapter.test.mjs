@@ -215,3 +215,24 @@ test("Core sequence provider binds persistent state to run, scope, step, and con
   await assert.rejects(provider.advanceSequenceContext({item:item(0),context:p.sequenceContext,proof:{...proof,rollbackVerified:false},lease:runLease}),/nicht bestätigt/);
   await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:runLease,previousContext:{...next,stateDigest:"d".repeat(64)}}),/nicht bestätigt/);
 });
+
+test("new comparison sequence uses original baseline without replaying another model history",async()=>{
+  const scope={id:"test-scope",generation:null},runLease={...lease,operationId:"run-1"};
+  const expected="a".repeat(64),state="b".repeat(64),calls=[];
+  let baseline=expected;
+  const probe=Object.assign(async()=>assert.fail("single path"),{
+    captureSequence:async args=>{calls.push(args);return {rollbackVerified:true,snapshot:{scope,validationContext:{activeRoles:[],incidentIds:[],protocolNumbers:[],taskIds:[]}},baselineDigest:baseline,stateDigest:state};},
+    applySequence:async()=>assert.fail("no apply")
+  });
+  const provider=createCoreSequenceProvider({probe,resolveScope:async()=>scope,resolveStepTime:async()=>Date.UTC(2026,11,20),
+    preparePrompt:async()=>({messages:[{role:"system",content:"test"}]})});
+  const fixture={task:"operations",context:{phase:"operations"}},item={index:100,sequence:{startIndex:100,step:0,total:100},fixture};
+  const referenceContext={version:1,runId:"run-1",startIndex:0,lastPreparedStep:0,scope,baselineDigest:expected,stateDigest:state,history:[{private:"previous-model"}]};
+  const args={item,fixture,model,lease:runLease,previousContext:null,referenceContext};
+  const prepared=await provider.prepareSequenceCase(args);
+  assert.deepEqual(calls[0].history,[]);assert.equal(calls[0].baselineDigest,expected);
+  assert.deepEqual(prepared.sequenceContext.history,[]);
+  baseline="c".repeat(64);
+  await assert.rejects(provider.prepareSequenceCase(args),/nicht bestätigt/);
+  await assert.rejects(provider.prepareSequenceCase({...args,referenceContext:null}),/vergleichsbasis/i);
+});

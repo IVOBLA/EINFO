@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Vergleichsbasis über Modell- und Profilwechsel
+
+- **Umsetzung (AP4):** Eine neue Langzeit-Modell-/Profil-/Wiederholungssequenz muss den ersten bestätigten Checkpoint des gesamten Laufs als Vergleichsbasis verwenden, auch nach Pause oder Prozessneustart. Der Core prüft die ursprüngliche Ausgangskennung erneut; kein Übernehmen des Operationsverlaufs eines anderen Modells. Fehlende, unpassende oder veränderte Basis verhindert einen neuen Vergleich. Die fachliche Prompt-/Kataloganbindung und Zielsystemabnahme bleiben offen.
+
 ## 20.12.2026 – Wiederaufnahme bestätigter normaler Simulationsschritte
 
 - **Umsetzung (AP3/AP4, in Arbeit):** Ein Core-seitiger Sequenzprovider rekonstruiert zuvor bestätigte Operations-Schritte in derselben exklusiv verriegelten Rollback-Transaktion über die produktive Schema-/Rollenprüfung und die SQL-Fachkommandos. Die unveränderte Ausgangslage und der kanonische fachliche Zustand werden per Digest gebunden; dynamische Revisionskarten werden aus dem rekonstruierten Zustand ermittelt, insbesondere wenn SQL Protokoll-UUIDs neu vergibt. Frühere bestätigte Rollen werden je Wiedergabeschritt berücksichtigt; aktuelle Rollen werden vor und nach Anwendung geprüft. Unbestätigte oder abweichende Wiedergaben führen nicht zu einem Checkpoint. Der optionale Kontextprovider bindet Lauf, Sequenz, Fach-Scope und eingefrorenen Schrittzeitpunkt; der Promptresolver erhält den realen Core-Snapshot und nur bestätigte Operationen werden dem Verlauf hinzugefügt. Die vollständige fachliche Prompt-/Kataloganbindung, UI-Laufsteuerung und 100-Schritte-Zielsystemabnahme bleiben offen.

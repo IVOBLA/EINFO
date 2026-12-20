@@ -73,7 +73,8 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
           command.prepareUsed=true;
           if(command.sequence){
             command.prepared=await prepareSequenceCase({item,fixture:item.fixture,model:item.model,lease,signal,
-              previousContext:command.previousContext===null?null:snapshotSequenceContext(command.previousContext)});
+              previousContext:command.previousContext===null?null:snapshotSequenceContext(command.previousContext),
+              referenceContext:command.referenceContext===null?null:snapshotSequenceContext(command.referenceContext)});
             command.sequenceContext=snapshotSequenceContext(command.prepared?.sequenceContext);
             if(!command.prepared?.applicationContext?.scope||!command.prepared?.applicationContext?.context)
               throw Error("Autoritativer Langzeit-Anwendungskontext fehlt");
@@ -209,7 +210,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       throw dead;
     }finally{shutdownWait=null;}
   }
-  async function command(kind,{item,lease,signal,timeout,sequence=false,previousContext=null}){
+  async function command(kind,{item,lease,signal,timeout,sequence=false,previousContext=null,referenceContext=null}){
     if(inFlight||finished)throw failure("Benchmark-Worker nicht bereit");
     if(typeof lease?.assertExclusive!=="function")throw Error("Exklusive Wartungsverriegelung erforderlich");
     inFlight=true;
@@ -217,7 +218,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     signal?.throwIfAborted();await lease.assertExclusive();signal?.throwIfAborted();
     await ensureWorker();signal?.throwIfAborted();
     return await new Promise((resolve,reject)=>{
-      const job={id:randomUUID(),item,lease,signal,sequence,previousContext,rpcIds:new Set(),rpcPending:0,prepared:null,prepareUsed:false,probeUsed:false,proof:null,sequenceContext:null,sequenceNext:null};
+      const job={id:randomUUID(),item,lease,signal,sequence,previousContext,referenceContext,rpcIds:new Set(),rpcPending:0,prepared:null,prepareUsed:false,probeUsed:false,proof:null,sequenceContext:null,sequenceNext:null};
       let cancelTimer,cancelled=false;
       const timer=setTimeout(()=>stopUnconfirmed("Zeitlimit des Benchmark-Workers überschritten"),timeout);
       const cancel=()=>{
@@ -258,19 +259,21 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       if(!Number.isSafeInteger(modelTimeout)||modelTimeout<1||modelTimeout>3600000)throw Error("Ungültiges Modell-Zeitlimit");
       return 3*modelTimeout+60000;
   }
-  async function executeSequenceStep(item,{lease,signal,previousContext}){
+  async function executeSequenceStep(item,{lease,signal,previousContext,referenceContext=null}){
     if(sequenceBusy||inFlight||cleanupTask||finished)throw failure("Benchmark-Worker nicht bereit");
     const sequence=item?.sequence;
     if(item?.fixture?.task!=="operations"||item.fixture.context?.phase==="experimental"||
       !Number.isSafeInteger(sequence?.step)||sequence.step<0||!Number.isSafeInteger(sequence.total)||sequence.total<100||
       sequence.step>=sequence.total||!Number.isSafeInteger(sequence.startIndex)||sequence.startIndex<0||
-      item.index!==sequence.startIndex+sequence.step||(sequence.step===0?previousContext!==null:previousContext===null))
+      item.index!==sequence.startIndex+sequence.step||(sequence.step===0?previousContext!==null:previousContext===null)||
+      ((sequence.step===0&&sequence.startIndex>0)!==(referenceContext!==null)))
       throw Error("Ungültiger Langzeit-Simulationsschritt");
     const previous=previousContext===null?null:snapshotSequenceContext(previousContext);
+    const reference=referenceContext===null?null:snapshotSequenceContext(referenceContext);
     const timeout=validateItem(item);
     sequenceBusy=true;
     try{
-      const {result,context,proof}=await command("execute",{item,lease,signal,timeout,sequence:true,previousContext:previous});
+      const {result,context,proof}=await command("execute",{item,lease,signal,timeout,sequence:true,previousContext:previous,referenceContext:reference});
       signal?.throwIfAborted();await lease.assertExclusive();
       // A rejected/invalid response stays in the unchanged authoritative
       // context. Only an acknowledged Core probe may advance model effects.

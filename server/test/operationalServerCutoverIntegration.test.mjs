@@ -717,7 +717,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.deepEqual(await snapshot(),before);
       assert.deepEqual(await probe.capture({scope,lease}),initial);
       // Actual separate transport processes + the real replay service. This
-      // is a two-step functional mock-model test, not a 100-step load test.
+      // is a bounded functional mock-model test, not a 100-step load test.
       const workerProbe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>[]});
       const name="ci-sequence",digest="a".repeat(64),version="ci-version";
       let loaded=false,generations=0;
@@ -761,7 +761,16 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         const b=await adapter.executeSequenceStep(item(1),{lease,previousContext:structuredClone(a.context)});
         assert.equal(b.result.evaluation.applicationVerified,true);assert.equal(b.context.history.length,2);
         await adapter.cleanup({lease});adapter=null;
-        assert.equal(generations,2);assert.equal(loaded,false);
+        assert.equal(generations,2);
+        // A separate model/profile sequence resets history but must bind to
+        // the first checkpoint's original comparison baseline.
+        adapter=make();
+        const c=await adapter.executeSequenceStep({...item(0),index:100,sequence:{startIndex:100,step:0,total:100}},
+          {lease,previousContext:null,referenceContext:structuredClone(a.context)});
+        assert.equal(c.result.evaluation.applicationVerified,true);
+        assert.equal(c.context.history.length,1);assert.equal(c.context.baselineDigest,a.context.baselineDigest);
+        await adapter.cleanup({lease});adapter=null;
+        assert.equal(generations,3);assert.equal(loaded,false);
         assert.deepEqual(await snapshot(),before);
       }finally{
         try{await adapter?.cleanup({lease});}

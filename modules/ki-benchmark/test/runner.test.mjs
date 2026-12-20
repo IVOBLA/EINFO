@@ -262,3 +262,21 @@ test("long simulation parameter profiles each retain their own closed 100-step s
   assert.equal(plan[99].model.profile.id,profiles[0].id);
   assert.equal(plan[100].model.profile.id,profiles[1].id);
 });
+
+test("next model sequence obtains the original checkpoint even after pause at sequence boundary",async()=>{
+  const plan=buildExecutionPlan({cases:Array.from({length:100},(_,i)=>({id:"long-"+i,task:"operations"})),
+    models:[{...model,tasks:["operations"]},{...model,name:"another",digest:"other",tasks:["operations"]}],mode:"long"});
+  const f=sequenceFixture(plan),baseline={baselineDigest:"original",runId:"a"};
+  f.repository.load=async()=>({plan,nextIndex:100,status:"paused"});
+  f.results.set(0,{sequenceCheckpoint:{startIndex:0,step:0,total:100,context:baseline}});
+  let calls=0;
+  const adapter={executeSequenceStep:async(item,{previousContext,referenceContext})=>{
+    calls++;assert.equal(item.index,100);assert.equal(previousContext,null);assert.deepEqual(referenceContext,baseline);
+    return {result:{},context:{baselineDigest:referenceContext.baselineDigest}};
+  },cleanup:async()=>{}};
+  await executeBenchmark({runId:"a",...f,adapter,pauseRequested:({nextIndex})=>nextIndex===101});
+  assert.equal(calls,1);
+  f.results.delete(0);
+  await assert.rejects(executeBenchmark({runId:"a",...f,adapter}),/Ursprünglicher Simulationsvergleichskontext/);
+  assert.equal(calls,1);
+});

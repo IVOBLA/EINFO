@@ -154,7 +154,7 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
       throw invalid("Langzeitschritt ist nicht an den bestätigten Lauf gebunden");
     return runId;
   }
-  async function prepareSequenceCase({item,fixture,model,lease,signal,previousContext}){
+  async function prepareSequenceCase({item,fixture,model,lease,signal,previousContext,referenceContext=null}){
     const runId=binding(lease,item);
     signal?.throwIfAborted();await lease.assertExclusive();
     const scope=await resolveScope({item,lease,signal});
@@ -166,11 +166,18 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
       !scopeEqual(prior.scope,scope)||!hash(prior.baselineDigest)||!hash(prior.stateDigest)||
       !Array.isArray(prior.history)||prior.history.length>item.sequence.step))
       throw invalid("Gespeicherter Simulationsverlauf passt nicht zum Lauf");
+    const reference=referenceContext===null?null:snapshotSequenceContext(referenceContext);
+    const needsReference=item.sequence.step===0&&item.sequence.startIndex>0;
+    if(needsReference?(!reference||reference.version!==1||reference.runId!==runId||reference.startIndex!==0||
+      reference.lastPreparedStep!==0||!scopeEqual(reference.scope,scope)||!hash(reference.baselineDigest)):reference!==null)
+      throw invalid("Ursprüngliche Simulationsvergleichsbasis fehlt oder ist inkonsistent");
     const history=prior?.history??[];
-    const captured=await probe.captureSequence({scope,history,baselineDigest:prior?.baselineDigest,lease});
+    const expectedBaseline=prior?.baselineDigest??reference?.baselineDigest;
+    const captured=await probe.captureSequence({scope,history,baselineDigest:expectedBaseline,lease});
     if(captured?.rollbackVerified!==true||!scopeEqual(captured.snapshot?.scope,scope)||
       !hash(captured.baselineDigest)||!hash(captured.stateDigest)||
-      prior&&(prior.baselineDigest!==captured.baselineDigest||prior.stateDigest!==captured.stateDigest))
+      expectedBaseline!==undefined&&expectedBaseline!==captured.baselineDigest||
+      prior&&prior.stateDigest!==captured.stateDigest)
       throw invalid("Wiederaufgenommener Core-Kontext nicht bestätigt");
     const validationContext=sequenceValidationContext(captured.snapshot.validationContext);
     const time=await resolveStepTime({fixture,item,lease,signal});

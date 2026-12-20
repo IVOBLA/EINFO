@@ -420,3 +420,23 @@ test("Core-Snapshots und kanonische Operationsdaten bleiben auch bei Einzelpromp
   assert.doesNotMatch(JSON.stringify(sent),/CORE_PRIVATE/);
   await f.adapter.cleanup({lease:f.lease});
 });
+
+test("neue Modellsequenz erhält die ursprüngliche Vergleichsbasis nur im Core",async t=>{
+  const referenceContext={baselineDigest:"original",privateMarker:"CORE_BASELINE_PRIVATE"};
+  const f=await fixture(t,{
+    prepareSequenceCase:async({referenceContext:ref,previousContext})=>{
+      assert.equal(previousContext,null);assert.deepEqual(ref,referenceContext);
+      return {messages:[{role:"system",content:"Test"}],options:{temperature:.02},promptVersion:"p1",profileId:"baseline",
+        sequenceContext:{baselineDigest:ref.baselineDigest},validationContext:emptyValidation(),applicationContext:{scope:{id:"s"},context:{step:0}}};
+    },
+    applySimulationProbe:async()=>({applicationVerified:true,rollbackVerified:true}),
+    advanceSequenceContext:async({context})=>context
+  });
+  const item={...sequenceItem(f.item,0),index:100,sequence:{startIndex:100,step:0,total:100}};
+  await assert.rejects(f.adapter.executeSequenceStep(item,{lease:f.lease,previousContext:null}),/Ungültiger Langzeit-Simulationsschritt/);
+  assert.deepEqual(f.requests,[]);
+  const a=await f.adapter.executeSequenceStep(item,{lease:f.lease,previousContext:null,referenceContext});
+  assert.equal(a.context.baselineDigest,"original");
+  assert.doesNotMatch(JSON.stringify(f.requests),/CORE_BASELINE_PRIVATE/);
+  await f.adapter.cleanup({lease:f.lease});
+});

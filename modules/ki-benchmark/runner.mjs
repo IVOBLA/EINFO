@@ -94,9 +94,17 @@ export function snapshotSequenceContext(value){
   if(Buffer.byteLength(encoded)>1024*1024)throw Error("Simulationskontext überschreitet 1 MiB");
   return JSON.parse(encoded);
 }
-async function executeSequenceStep(item,{adapter,repository,runId,signal,lease}){
+async function executeSequenceStep(item,{adapter,repository,runId,signal,lease,firstSequenceTotal}){
   const sequence=item.sequence;
-  let previousContext=null;
+  let previousContext=null,referenceContext=null;
+  if(sequence.step===0&&sequence.startIndex>0){
+    // All model/profile/repetition sequences in one run must use the
+    // original baseline, even if a pause allowed intervening ESAS changes.
+    const first=(await repository.checkpointAt(runId,0))?.sequenceCheckpoint;
+    if(!first||first.startIndex!==0||first.step!==0||first.total!==firstSequenceTotal)
+      throw Error("Ursprünglicher Simulationsvergleichskontext fehlt oder ist inkonsistent");
+    referenceContext=snapshotSequenceContext(first.context);
+  }
   if(sequence.step>0){
     const previous=await repository.checkpointAt(runId,item.index-1);
     const checkpoint=previous?.sequenceCheckpoint;
@@ -106,7 +114,7 @@ async function executeSequenceStep(item,{adapter,repository,runId,signal,lease})
   }
   signal?.throwIfAborted();
   await lease.assertExclusive();
-  const next=await adapter.executeSequenceStep(item,{signal,lease,previousContext});
+  const next=await adapter.executeSequenceStep(item,{signal,lease,previousContext,referenceContext});
   const context=snapshotSequenceContext(next?.context);
   if(!next.result||typeof next.result!=="object"||Array.isArray(next.result))
     throw Error("Ungültiges Langzeittest-Ergebnis");
@@ -155,7 +163,7 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       await lease.assertExclusive();
       const item=run.plan[index],started=performance.now();
       progress(index,item);
-      const result=item.sequence?await executeSequenceStep(item,{adapter,repository,runId,signal,lease}):await adapter.execute(item,{signal,lease});
+      const result=item.sequence?await executeSequenceStep(item,{adapter,repository,runId,signal,lease,firstSequenceTotal:run.plan[0].sequence.total}):await adapter.execute(item,{signal,lease});
       await lease.assertExclusive();
       await repository.checkpoint(runId,index,{...result,durationMs:performance.now()-started},lease);
       measuredMs+=performance.now()-started;
