@@ -35,7 +35,7 @@ export function BenchmarkModuleSwitch({state,locked,onChange}){
         {visible?"Benchmark deaktivieren":"Benchmark aktivieren"}
       </button>
     </div>
-    <p className="text-sm">Der Schalter steuert den Zugriff auf Katalog und Ergebnisse. Modellläufe bleiben gesperrt.</p>
+    <p className="text-sm">Der Schalter steuert den Zugriff auf Katalog und Ergebnisse. Die Ausführungsfreigabe ist davon unabhängig.</p>
     {error&&<p role="alert" className="text-sm text-red-700">{error}</p>}
   </div>;
 }
@@ -76,7 +76,100 @@ function RunComparison({groups}){
   </div>;
 }
 
+const phases={starting:"Startprüfung",accepted:"Start angefordert",running:"Läuft",pausing:"Pause angefordert",paused:"Pausiert",
+  aborting:"Abbruch angefordert",aborted:"Abgebrochen",cleaning:"Bereinigung",completed:"Abgeschlossen",failed:"Fehlgeschlagen",recovery:"Wiederherstellung erforderlich"};
+export function ExerciseControls({runs,locked,busy,reload,onActive}){
+  const [live,setLive]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState("");
+  const [server,setServer]=useState("local"),[model,setModel]=useState(""),[repetitions,setRepetitions]=useState("1");
+  const [revision,setRevision]=useState(0);
+  const controller=useRef(null),previous=useRef(false),sending=useRef(false);
+  useEffect(()=>{
+    const request=new AbortController();
+    controller.current=request;
+    return ()=>request.abort();
+  },[]);
+  useEffect(()=>{
+    let timer;
+    const poll=new AbortController();
+    async function read(){
+      try{
+        const data=await call("/execution","GET",undefined,poll.signal);
+        if(poll.signal.aborted)return;
+        setLive(data);
+        if(previous.current)setError("");
+        const running=!!(data.active||data.maintenance);
+        onActive(running);
+        const refresh=previous.current&&!running;
+        previous.current=running;
+        if(refresh)await reload(poll.signal);
+        if(running&&!poll.signal.aborted)timer=setTimeout(read,2500);
+      }catch(e){
+        if(poll.signal.aborted)return;
+        setLive(null);setError(e.message);
+        if(previous.current)timer=setTimeout(read,5000);
+      }
+    }
+    read();
+    return ()=>{poll.abort();clearTimeout(timer);};
+  },[revision,runs]);
+  const active=live?.active,job=active||live?.last;
+  const blocked=locked||busy||pending||!live||!!active||!!live.maintenance;
+  async function send(action,id){
+    if(sending.current||!controller.current||controller.current.signal.aborted)return;
+    if(action==="start"&&!window.confirm("Übung "+id+" starten oder fortsetzen? Während der Übung ist der Stabsbetrieb gesperrt."))return;
+    if(action==="abort"&&!window.confirm("Übung kontrolliert abbrechen? Ein abgebrochener Lauf kann nicht fortgesetzt werden."))return;
+    const signal=controller.current.signal;
+    sending.current=true;setPending(true);setError("");
+    try{
+      if(action==="prepare"){
+        const candidates=model.trim()?[{task:"operations",serverId:server.trim(),name:model.trim()}]:[];
+        await call("/prepare","POST",{mode:"long",tasks:["operations"],repetitions:Number(repetitions),candidates},signal);
+        await reload(signal);
+      }else{
+        await call("/runs/"+encodeURIComponent(id)+"/"+action,"POST",undefined,signal);
+        previous.current=true;onActive(true);setLive(null);
+      }
+    }catch(e){if(!signal.aborted)setError(e.message);}
+    finally{sending.current=false;setPending(false);setRevision(n=>n+1);}
+  }
+  return <section className="space-y-2 rounded border p-3">
+    <h3 className="font-semibold">Hochwasserübung · 100 Schritte je Modell und Wiederholung</h3>
+    <p>Nur bei heruntergefahrenem Stab ohne Demo. Vor dem Start externe Schreiber, Fetcher, Chatbot und Worker stoppen. Scan und Sicherung müssen abgeschlossen sein.</p>
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {!live&&<p role="status">Laufstatus wird geprüft. Bei Verbindungsfehlern den Status erneut abrufen.</p>}
+    {job&&<div role="status" className="break-all">
+      <strong>{phases[job.phase]||job.phase}</strong> · {job.runId}
+      {!!job.total&&<div><progress max={job.total} value={job.nextIndex??0}/> {job.nextIndex??0} / {job.total}
+        {job.currentModel&&<span> · {job.currentModel} auf {job.currentServerId} · {job.currentCaseId}</span>}
+        {active&&Number.isFinite(job.estimatedRemainingMs)&&<span> · ca. {Math.ceil(job.estimatedRemainingMs/60000)} min verbleibend</span>}</div>}
+      {job.error&&<p>{job.error}</p>}
+    </div>}
+    {live?.maintenance?.recoveryRequired&&<p role="alert">Sperre bleibt bestehen. Systemadministration muss die Wiederherstellung prüfen.</p>}
+    <div className="flex flex-wrap gap-2">
+      <button type="button" className={button} data-help="ki-benchmark.poll" disabled={pending} onClick={()=>{setError("");setRevision(n=>n+1);}}>Laufstatus abrufen</button>
+      {active&&<>
+        <button type="button" className={button} data-help="ki-benchmark.pause" disabled={pending||["pausing","aborting","cleaning"].includes(active.phase)} onClick={()=>send("pause",active.runId)}>Pausieren</button>
+        <button type="button" className={button} data-help="ki-benchmark.abort" disabled={pending||active.phase==="aborting"} onClick={()=>send("abort",active.runId)}>Abbrechen</button>
+      </>}
+    </div>
+    {!active&&!live?.maintenance&&<>
+      <p>Das konfigurierte Modell für Simulationsschritte wird immer geprüft. Optional ein weiteres installiertes Modell angeben.</p>
+      <div className="flex flex-wrap items-end gap-2">
+        <label>Vergleichsmodell<input className={field} data-help="ki-benchmark.model" disabled={blocked} maxLength={200} value={model} onChange={e=>setModel(e.target.value)}/></label>
+        <label>Server-ID<input className={field} data-help="ki-benchmark.server" disabled={blocked||!model.trim()} value={server} onChange={e=>setServer(e.target.value)}/></label>
+        <label>Wiederholungen<input className={field} data-help="ki-benchmark.repetitions" type="number" min="1" max={model.trim()?50:100} disabled={blocked} value={repetitions} onChange={e=>setRepetitions(e.target.value)}/></label>
+        <button type="button" className={button} data-help="ki-benchmark.prepare" disabled={blocked||!!model.trim()&&!server.trim()||!Number.isInteger(Number(repetitions))||Number(repetitions)<1||Number(repetitions)>(model.trim()?50:100)} onClick={()=>send("prepare")}>Lauf planen</button>
+      </div>
+      {runs.filter(r=>r.exercise===true&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
+        <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
+        <span className="break-all">{r.id} · {r.nextIndex}/{r.total}</span>
+      </div>)}
+    </>}
+  </section>;
+}
+
 export default function BenchmarkAdminPanel({id,locked=false}){
+  const [running,setRunning]=useState(false);
   const [comparison,setComparison]=useState(null);
   const [catalog,setCatalog]=useState(null),[runs,setRuns]=useState([]),[status,setStatus]=useState(null);
   const [draft,setDraft]=useState(empty),[editing,setEditing]=useState(null),[filter,setFilter]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -138,11 +231,12 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       reset();
     });
   }
-  const disabled=locked||busy,scan=draft.task==="scan",canSave=benchmarkCaseCanSave(draft,{disabled});
+  const disabled=locked||busy||running,scan=draft.task==="scan",canSave=benchmarkCaseCanSave(draft,{disabled});
   return <AdminSection helpId="ki-benchmark" id={id} title="KI-Modellbenchmark (Zusatzmodul)" description="Katalog und geprüfte Referenzen pflegen, Laufhistorie einsehen und Messwerte exportieren. Keine Änderung der produktiven KI-Konfiguration.">
     <div className="space-y-4 text-sm">
       {error&&<p role="alert" className="text-red-700">{error}</p>}
-      <p className="rounded border bg-amber-50 p-2">{status?.executionAvailable?"Ausführungsdienst verfügbar.":"Die Benchmark-Ausführung ist noch nicht freigegeben. Es werden hier keine Modelle gestartet."}</p>
+      {status?.executionAvailable?<ExerciseControls runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist noch nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
+      {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
       {catalog&&<>
         <h3 className="font-medium">Standardkatalog • {catalog.version}</h3>
@@ -185,6 +279,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
         {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
         {comparison?.runId===run.id&&<RunComparison groups={comparison.groups}/>}
       </div>)}
+      </>}
     </div>
   </AdminSection>;
 }

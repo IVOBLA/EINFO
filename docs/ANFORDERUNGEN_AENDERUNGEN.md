@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 20.12.2026 – Hochwasserübung im Adminpanel
+
+Nur wenn Dienst und Ausführungsfreigabe verfügbar sind, zeigt der Benchmark die getrennte Planung und Laufsteuerung. Das konfigurierte Modell kann mit einem weiteren installierten Modell verglichen werden. Eine Wiederholung enthält 100 Schritte je Modell. Während der Übung zeigt die Ansicht die laufende Prüfung und bietet Pause und kontrollierten Abbruch an. Die serverseitige Prüfung des vollständigen Plans bleibt verbindlich. Der Schalter im Adminpanel erteilt keine Ausführungsfreigabe.
+
 ## 20.12.2026 – Langübung in der PostgreSQL-Integrationsprüfung
 
 Die Prüfung des vollständigen Systempakets enthält vor der Deinstallation eine Übung mit 100 vorgegebenen Modellantworten. Sie verlangt eine Pause bei Schritt 25, die Fortsetzung mit einem neuen Übungsdienst, die Abweisung von Schreibversuchen in Config und Geo und den Nachweis der Rücknahme nach jedem Schritt. Nach beiden Teilstrecken prüft sie die Nummernkreise, Einsatz- und Meldungsanzahl sowie die Freigabe aller drei Sperren. Die Prüfung misst keine Modellqualität.

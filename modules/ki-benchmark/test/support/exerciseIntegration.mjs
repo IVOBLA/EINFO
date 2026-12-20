@@ -85,6 +85,8 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     const before=await state();
     runtime=create();
     ({runId}=await control("prepare"));
+    const resumable=async()=> (await repository.listRuns()).find(row=>row.id===runId)?.exercise;
+    assert.equal(await resumable(),true);
     for(const phase of ["paused","completed"]){
       runtime=create();
       const finish=gate.begin();
@@ -92,6 +94,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       const result=await runtime.settle();
       if(failure)throw failure;
       assert.equal(result.phase,phase,result.error??"");
+      assert.equal(await resumable(),phase==="paused");
       assert.equal(count,phase==="paused"?25:100);
       assert.equal(await markers.read(),null);
       await markers.checkPeers(null);
