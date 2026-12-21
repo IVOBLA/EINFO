@@ -1,3 +1,4 @@
+import {operationalChildren} from "./utils/operationalChildren.mjs";
 // server/ffRunner.js
 import { spawn } from "child_process";
 import path from "path";
@@ -82,6 +83,9 @@ function prepareChildEnv({ pollIntervalMs, runOnce = false, coreFetcher = false,
 }
 
 export async function ffStart(opts = {}) {
+  return operationalChildren.prepare(()=>ffStartPrepared(opts));
+}
+async function ffStartPrepared(opts) {
   if (starting || onceRunning) throw new Error("Start läuft bereits…");
   if (stopping) throw new Error("Stop läuft noch – bitte kurz warten.");
   if (childIsAlive()) throw new Error("Fetcher läuft bereits.");
@@ -97,7 +101,7 @@ export async function ffStart(opts = {}) {
     const childEnv = prepareChildEnv({ pollIntervalMs, coreFetcher });
 
     // ⚠️ KEINE Credentials in ENV! Wir geben sie über stdin (Pipe) weiter.
-    child = spawn(process.execPath, [script], {
+    child = operationalChildren.start(process.execPath, [script], {
       env: childEnv,
       cwd: __dirname,
       stdio: ["pipe", "inherit", "inherit"], // stdin-Pipe
@@ -171,6 +175,9 @@ export async function ffStop() {
 }
 
 export async function ffRunOnce(opts = {}) {
+  return operationalChildren.prepare(()=>ffRunOncePrepared(opts));
+}
+async function ffRunOncePrepared(opts) {
   if (starting || onceRunning) throw new Error("Start läuft bereits…");
   if (stopping) throw new Error("Stop läuft noch – bitte kurz warten.");
   if (childIsAlive()) throw new Error("Fetcher läuft bereits.");
@@ -194,7 +201,7 @@ export async function ffRunOnce(opts = {}) {
     };
 
     let coreResult;
-    const once = spawn(process.execPath, [script], {
+    const once = operationalChildren.start(process.execPath, [script], {
       env: childEnv,
       cwd: __dirname,
       stdio: coreFetcher?["pipe", "inherit", "inherit","ipc"]:["pipe", "inherit", "inherit"],

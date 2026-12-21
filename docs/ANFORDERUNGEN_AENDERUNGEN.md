@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – Hintergrundprozesse vor Wartung vollständig abwarten
+
+Der Server erfasst die Vorbereitung von einmaligen und dauerhaften Fetcher-Aufträgen und der RAG-Indexierung. Gestartete Fetcher, Chatbot, Worker und Indexaufbau bleiben bis zur Abschlussmeldung des jeweiligen Prozesses erfasst. Eine bereits gesendete Stoppanforderung reicht nicht als Stillstandsnachweis. Die gemeinsame Wartungssperre verhindert neue Starts auch nach asynchroner Vorbereitung. Die Prüfung umfasst die vom aktuellen Serverprozess gestarteten Kinder. Unabhängige Dienste müssen weiterhin gesondert geprüft werden.
+
 ## 21.12.2026 – ScenarioPack getrennt prüfen
 
 Der Modus ScenarioPack verwendet die 21 unabhängigen Protokollfälle des Katalogs mit jeweils genau einer Meldung. Die Übung ändert weder die reale Szenariosteuerung noch Aufgaben oder Einsatzboard. Jede erlaubte Meldung wird innerhalb der zurückgerollten Core-Probe geprüft. Die Ergebnisse werden von der 100-Schritte-Folge getrennt ausgewertet. Das ist kein Nachweis eines durchgängigen experimentellen Szenarioverlaufs.

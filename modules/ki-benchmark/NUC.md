@@ -6,6 +6,10 @@ Die Installation lässt die Ausführung gesperrt. Dieses Paket erteilt keine Fre
 
 Die Übung prüft Simulationsschritte im normalen Modus. Sie ersetzt weder die Prüfung der experimentellen Simulation noch die Abnahme von Chat, Lageanalyse, Zusammenfassungen, Wissenssuche und Scan. Keine Lasttests auf dem Stabsserver.
 
+## Laufende Prozesse prüfen
+
+Vor Beginn den Fetcher einschließlich Einzelabrufen, Chatbot, Worker und den Aufbau des Wissensindex vollständig beenden. ESAS verfolgt eigene gestartete Prozesse bis zum Schließen. Nach einem Serverneustart sind verwaiste Prozesse sowie weitere Instanzen und eigenständige Dienste separat auf dem Zielgerät zu prüfen. Bei unklarer Zuordnung keine Freigabe erteilen. Eine bereits versandte Stoppanforderung bestätigt noch keinen Stillstand.
+
 ## Vorbereitung und Herkunft
 
 1. Freigegebenes Wartungsfenster, verantwortliche Personen, Datum, PR, tatsächlich eingesetzten Commit, ESAS-Version und den geplanten Modellserver dokumentieren. Eine Bearbeitung oder Aktualisierung zwischen Beginn und Abschluss macht einen neuen Vergleich erforderlich.

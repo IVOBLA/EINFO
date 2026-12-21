@@ -79,7 +79,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     repository,gate,markers,dataDir,readSession:async token=>token==="ci"?{user:{id:5}}:null,
     hasAdmin:user=>user.id===5,isUnlocked:()=>true,
     readWorkspace:createOperationalScenarios({transaction:registry.coreTransaction}).read,
-    processes:()=>({fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
+    processes:()=>({children:idle,fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
     backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,
     getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["operations","chat","summarization"].map(task=>[task,{model:name,server:"local",timeout:60000}]))}),
     loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:60000}),

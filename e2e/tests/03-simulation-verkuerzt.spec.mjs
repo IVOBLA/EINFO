@@ -114,7 +114,11 @@ test("Verkürzter Simulationsverlauf: alle Stellen parallel, unsynchron @prio1",
   async function arbeiteAufgaben(s, key, erwartet) {
     const gesehen = new Set();
     await waitFor(async () => {
-      const items = (await (await s.api.get(`/api/aufgaben?role=${key}`)).json()).items.filter((t) => t.meta?.protoNr && mine(allCache).some((p) => p.nr === t.meta.protoNr));
+      // Nur den lesenden Poll bei ECONNRESET einmal wiederholen. Die
+      // Statuswechsel im selben Durchgang dürfen nie wiederholt werden.
+      const response = await s.api.get(`/api/aufgaben?role=${key}`, { maxRetries: 1 });
+      expect(response.ok(), `${key}: Aufgaben laden (HTTP ${response.status()})`).toBeTruthy();
+      const items = (await response.json()).items.filter((t) => t.meta?.protoNr && mine(allCache).some((p) => p.nr === t.meta.protoNr));
       for (const t of items) {
         if (gesehen.has(t.id)) continue;
         gesehen.add(t.id);

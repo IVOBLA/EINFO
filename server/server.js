@@ -100,6 +100,7 @@ import { hasBoardEditPermission, hasPersonnelEditPermission, hasPersonnelViewPer
 
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 
+import {operationalChildren} from "./utils/operationalChildren.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { openRequestDataCache, invalidateRequestData } from "./utils/requestDataCache.mjs";
 import { trackRestoreResponse,createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
@@ -132,6 +133,8 @@ app.use(technicalHttpErrors("server"));
 const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
 }});
+operationalChildren.configure(restoreGate);
+const operationalProcesses=()=>({fetcher:ffStatus(),...chatbotStatus(),children:operationalChildren.status()});
 User_configureSessionSweepGate(fn=>restoreGate.run(fn,"session-cleanup"));
 const maintenanceDiagnostics = createMaintenanceDiagnostics();
 let maintenanceCoreStatus=null;
@@ -923,7 +926,7 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
       const templates=createConfigModuleStore("promptTemplates");
       exerciseRuntime=createExerciseRuntime({repository,gate:restoreGate,markers:exclusiveMaintenanceRepository,
         hasAdmin:user=>User_hasRole(user,"Admin"),readSession:User_readSession,isUnlocked:User_isUnlocked,
-        readWorkspace:()=>operationalDomain.lifecycle.read(),processes:()=>({fetcher:ffStatus(),...chatbotStatus()}),
+        readWorkspace:()=>operationalDomain.lifecycle.read(),processes:operationalProcesses,
         scanStats:()=>scanAi.stats(),backupIdle:()=>backupService.idleForMaintenance(),
         externalWritersStopped:()=>process.env.EINFO_EXTERNAL_WRITERS==="0"&&databaseRegistry.noForeignSessions(),
         rollbackTransaction:coreRollbackTransaction,dataDir:DATA_DIR,getOnlineRoles:User_onlineRoleIds,
@@ -3073,7 +3076,7 @@ const databaseQuiesce = {
   async enter() {
     await restoreGate.enter(15000);
     try {
-      assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
+      assertRestoreProcessesStopped(operationalProcesses());
       if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
       {
         const status=projectStabStatus(await operationalDomain.lifecycle.read());
@@ -3135,7 +3138,7 @@ const backupService = createBackupService({
     enter: async () => {
       await restoreGate.enter(15000);
       try {
-        assertRestoreProcessesStopped({ fetcher:ffStatus(), ...chatbotStatus() });
+        assertRestoreProcessesStopped(operationalProcesses());
         if (process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber müssen vor Rücksicherung gestoppt und EINFO_EXTERNAL_WRITERS für das Wartungsfenster deaktiviert werden"),{status:409});
         await maintenanceDiagnostics.capture();
       } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }

@@ -12,7 +12,7 @@ function setup(){
   let marker=null;
   const state={enabled:true,admin:true,unlocked:true,idle:true,external:true,installed:true,
     workspace:{scenario_id:"test",generation:null,status:"planned",active:false,demo_started_at:null},
-    processes:{fetcher:off,worker:off,chatbot:off},scan:{waiting:0,running:0},locks:0,releases:0};
+    processes:{children:off,fetcher:off,worker:off,chatbot:off},scan:{waiting:0,running:0},locks:0,releases:0};
   const runtime=createExerciseRuntime({gate,
     repository:{isInstalled:async()=>state.installed,settings:async()=>({enabled:state.enabled}),
       create:assert.fail,listCustomCases:assert.fail,load:async()=>{throw Error("PRIVATE");}},
@@ -51,7 +51,7 @@ test("live administrator, installation, grant, scope and master lock precede exe
 });
 test("drain rechecks session, workspace, processes, backup and scanner before SQL admission",async()=>{
   for(const change of [s=>s.admin=false,s=>s.workspace.active=true,s=>s.idle=false,s=>s.external=undefined,
-    s=>s.scan.waiting=1,s=>s.scan.running=1,s=>s.unlocked=false,s=>s.processes.worker=null,
+    s=>s.scan.waiting=1,s=>s.scan.running=1,s=>s.unlocked=false,s=>s.processes.worker=null,s=>s.processes.children=null,s=>s.processes.children={...off,running:true},
     s=>s.processes.chatbot={...off,starting:true},s=>s.processes.fetcher={...off,onceRunning:true}]){
     const {state,gate,runtime,call}=setup();
     const finish=gate.begin();

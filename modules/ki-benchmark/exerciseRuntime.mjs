@@ -48,7 +48,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       return {staffActive:false,masterUnlocked:isUnlocked()===true,
         simulationActive:!stopped(p?.chatbot)||!stopped(p?.worker),
         scanActive:scan?.waiting!==0||scan?.running!==0,
-        otherOperationActive:backupIdle()!==true,
+        otherOperationActive:backupIdle()!==true||!stopped(p?.children),
         externalWritersActive:!stopped(p?.fetcher)||p.fetcher.onceRunning!==false||(await externalWritersStopped())!==true};
     },
     verifyRecovery:async()=>false
@@ -74,8 +74,9 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       if(action==="profile"){
         const assertAllowed=()=>{
           if(isUnlocked()!==true)throw deny(423,"Master-Lock aktiv");
-          if(gate.active||!stopped(processes()?.chatbot)||!stopped(processes()?.worker)||!backupIdle())
-            throw deny(409,"Wartung, Chatbot, Worker oder Sicherung aktiv");
+          const p=processes();
+          if(gate.active||!stopped(p?.chatbot)||!stopped(p?.worker)||!stopped(p?.children)||backupIdle()!==true)
+            throw deny(409,"Wartung, Hintergrundprozess oder Sicherung aktiv");
         };
         assertAllowed();
         await workspace();
