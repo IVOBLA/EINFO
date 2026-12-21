@@ -22,7 +22,11 @@ export function templateDigest(templates){
 // sets or custom requests can be substituted on resume.
 export function validateTextPlan(plan){
   const task=plan[0]?.fixture?.task,standard=cases.get(task),mode=plan[0]?.textMode;
-  if(!standard||!["quick","full"].includes(mode)||!sha.test(plan[0].templateDigest))reject();
+  if(!standard||!["quick","full"].includes(mode))reject();
+  validateStandardBlocks(plan,task,mode,standard);
+}
+export function validateStandardBlocks(plan,task,mode,standard){
+  if(!sha.test(plan[0]?.templateDigest))reject();
   const expected=mode==="quick"?standard.slice(0,10):standard;
   if(!expected.length||plan.length%expected.length)reject();
   let model,repetition;

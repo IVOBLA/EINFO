@@ -6,6 +6,7 @@ import {createBenchmarkManager} from "./manager.mjs";
 import {createConfiguredRunPlanner} from "./runPlanning.mjs";
 import {createBenchmarkProcessAdapter} from "./processAdapter.mjs";
 import {createExerciseProvider} from "./exerciseProvider.mjs";
+import {createExperimentalProvider,validateExperimentalPlan} from "./experimentalProvider.mjs";
 import {createTextProvider,textTasks,templateDigest,validateTextPlan} from "./textProvider.mjs";
 import {prepareRetry,validateRetry} from "./retryPlan.mjs";
 import {exerciseTime} from "./longExercise.mjs";
@@ -16,19 +17,23 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
   resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides}){
   const planner=createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
     executionTasks:["operations"],numBatch:CONFIG.llmNumBatch||512});
-  const textPlanner=textMode=>createConfiguredRunPlanner({repository:{...repository,async create(data){
+  const standardPlanner=textMode=>createConfiguredRunPlanner({repository:{...repository,async create(data){
     const digest=templateDigest(await loadTemplates());
     const task=data.plan[0]?.fixture?.task;
-    if(!textTasks.includes(task))throw Error("Textaufgabe fehlt");
+    if(textMode==="experimental"?task!=="operations":!textTasks.includes(task))reject();
     const plan=JSON.parse(JSON.stringify(data.plan.map(item=>({...item,templateDigest:digest,textMode}))));
-    validateTextPlan(plan);
+    if(textMode==="experimental")validateExperimentalPlan(plan);else validateTextPlan(plan);
     return repository.create({...data,plan});
-  }},authorize,loadConfiguration,localBaseUrl,executionTasks:textTasks,loadSummaryOverrides,numBatch:CONFIG.llmNumBatch||512});
-  const reject=()=>{throw Object.assign(Error("Nur vollständige Hochwasserübungen und unterstützte Standard-Textläufe sind zulässig"),{status:409});};
+  }},authorize,loadConfiguration,localBaseUrl,experimentalOnly:textMode==="experimental",executionTasks:textMode==="experimental"?["operations"]:textTasks,loadSummaryOverrides,numBatch:CONFIG.llmNumBatch||512});
+  const reject=()=>{throw Object.assign(Error("Nur vollständige Hochwasserübungen, ScenarioPack und unterstützte Standard-Textläufe sind zulässig"),{status:409});};
   // Validate the actual plan under the runner's lease, including resume.
   // Never start or change the status of an unrelated queued job.
   function validateOriginal(run){
     if(!Array.isArray(run?.plan)||!run.plan.length||run.plan.length>10000)reject();
+    if(run.plan[0]?.textMode==="experimental"){
+      validateExperimentalPlan(run.plan);
+      return run;
+    }
     if(textTasks.includes(run.plan[0]?.fixture?.task)){
       validateTextPlan(run.plan);
       return run;
@@ -59,7 +64,8 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       const request=args.request;
       if(request?.retryOf!==undefined)return prepareRetry({repository,authorize,actor:args.actor,request,validateOriginal});
       if(["full","quick"].includes(request?.mode)&&request.tasks?.length===1&&textTasks.includes(request.tasks[0])&&
-        request.includeStandard!==false&&request.customCaseIds===undefined)return textPlanner(request.mode).prepare(args);
+        request.includeStandard!==false&&request.customCaseIds===undefined)return standardPlanner(request.mode).prepare(args);
+      if(request?.mode==="experimental")return standardPlanner("experimental").prepare({...args,request:{...request,mode:"full"}});
       if(request?.mode!=="long")reject();
       return planner.prepare(args);
     }},
@@ -70,7 +76,10 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
       const prepareCase=createTextProvider({loadTemplates,loadSummaryOverrides,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
-      return createBenchmarkProcessAdapter({...provider,prepareCase,resolveServerUrl:async serverId=>{
+      // Fixed independent protocol exercises, never the active scenario pack.
+      const experimentalProvider=typeof probe.capture==="function"&&createExperimentalProvider({probe,resolveScope,loadTemplates,
+        loadLimits:async()=>({min:1,max:1}),loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
+      return createBenchmarkProcessAdapter({...provider,experimentalProvider,prepareCase,resolveServerUrl:async serverId=>{
         if(serverId==="local")return localBaseUrl;
         const url=resolveLlmServerUrl(await snapshot(),serverId);
         if(!url)throw Error("Konfigurierter Modellserver fehlt");

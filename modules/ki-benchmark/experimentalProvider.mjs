@@ -2,6 +2,7 @@
 // question, external context or write to the live ScenarioPack engine.
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
+import {validateStandardBlocks,templateDigest} from "./textProvider.mjs";
 import {standardCases} from "./catalog.mjs";
 import {createProductionPromptPreparer} from "./promptAdapter.mjs";
 import {validateSimulationResponse} from "../../chatbot/server/simulation_contract.js";
@@ -10,6 +11,11 @@ import * as promptBuilders from "../../chatbot/server/prompts.js";
 import {getModelForTask,CONFIG} from "../../chatbot/server/config.js";
 
 const cases=new Map(standardCases.filter(f=>f.context?.phase==="experimental").map(f=>[f.id,f]));
+export function validateExperimentalPlan(plan){
+  if(!plan?.length||plan[0].fixture?.task!=="operations"||plan[0].textMode!=="experimental")
+    throw Object.assign(Error("ScenarioPack-Prüfgruppe fehlt"),{status:409});
+  validateStandardBlocks(plan,"operations","experimental",JSON.parse(JSON.stringify([...cases.values()])));
+}
 export function createExperimentalProvider({probe,resolveScope,loadLimits,loadTemplates=promptBuilders.loadPromptTemplates,
   loadTaskConfig=getModelForTask}){
   if(![probe,probe?.capture,resolveScope,loadLimits].every(fn=>typeof fn==="function"))
@@ -32,10 +38,13 @@ export function createExperimentalProvider({probe,resolveScope,loadLimits,loadTe
     const validationContext={activeRoles,incidentIds:[],protocolNumbers:[],taskIds:[]};
     const scenarioControl=buildScenarioControl({worldNow:{lage:fixture.prompt},worldDelta:{},forecast:[],
       activeEffects:[],taskDeltaSummary:[],budgets:{},llmProtokollMin:min,llmProtokollMax:max});
+    if(item.templateDigest!==undefined&&item.templateDigest!==templateDigest(await loadTemplates()))
+      throw Error("ScenarioPack-Vorlagen geändert");
     const prompt=await preparePrompt({fixture,model:item.model,lease,signal,coreSnapshot:{
       llmInput:{roles:{active:activeRoles},firstStep:false,elapsedMinutes:0,scenarioControl,
         llmProtokollMin:min,llmProtokollMax:max},compressedBoard:"[]",compressedAufgaben:"[]",compressedProtokoll:"[]",
       memorySnippets:[],knowledgeContext:"",disasterContext:"",learnedResponses:""}});
+    if(item.templateDigest!==undefined&&prompt.promptVersion!==item.templateDigest)throw Error("ScenarioPack-Vorlagen geändert");
     if(!prompt.messages.some(m=>m.role==="user"&&m.content.includes(scenarioControl)))
       throw Error("Experimentelle Vorlage enthält keine vollständige Szenario-Steuerung");
     const promptVersion=createHash("sha256").update(JSON.stringify([prompt.promptVersion,"experimental",activeRoles,min,max])).digest("hex");

@@ -190,3 +190,20 @@ test("Hochwasserübung plant dieselben 100 Schritte je Modell und Wiederholung",
     assert.deepEqual(row.fixture,cases[index%100]);
   }
 });
+test("experimental group rejects mixed tasks, partial blocks, altered limits or reassigned fixtures",async()=>{
+  const {validateExperimentalPlan}=await import("../experimentalProvider.mjs");
+  const f=setup({dependencies:{experimentalOnly:true}});
+  const request={mode:"full",tasks:["operations"],repetitions:2};
+  for(const partial of [{mode:"quick"},{tasks:["chat"]},{tasks:["operations","chat"]},{includeStandard:false},{max:2}])
+    await assert.rejects(prepare(f,{...request,...partial}));
+  assert.equal((await prepare(f,request)).total,42);
+  const plan=JSON.parse(JSON.stringify(f.created[0].plan)).map(item=>({...item,textMode:"experimental",templateDigest:hash("templates")}));
+  validateExperimentalPlan(plan);
+  assert.throws(()=>validateExperimentalPlan(plan.slice(1)));
+  for(const mutate of [i=>i.fixture.context.phase="operations",i=>i.fixture.context.max=2,i=>i.textMode="full",
+    i=>i.fixture.prompt="replacement",i=>i.templateDigest=hash("changed"),i=>i.repetition=0]){
+    const copy=structuredClone(plan);
+    mutate(copy.at(-1));
+    assert.throws(()=>validateExperimentalPlan(copy));
+  }
+});

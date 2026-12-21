@@ -46,6 +46,11 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(gate.active,true);
       assert.equal(body.model,name);
       if(body.keep_alive===0){unloads++;loaded=false;return send({done:true});}
+      if(textTask==="experimental"){
+        loaded=true;
+        const content=JSON.stringify({operations:{protokoll:{create:[{information:"Brücke Nord",infoTyp:"Info",anvon:"POL",richtung:"ein"}]}}});
+        return send({message:{content},done:true,eval_count:10});
+      }
       if(textTask){
         loaded=true;
         return send({message:{content:"Synthetische Antwort"},done:true,eval_count:10});
@@ -137,8 +142,21 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       await markers.checkPeers(null);
       assert.deepEqual(await state(),before);
     }
+    textTask="experimental";
+    runtime=create();
+    ({runId}=await control("prepare",{mode:"experimental",tasks:["operations"]}));
+    assert.equal((await repository.listRuns()).find(r=>r.id===runId).textRun,"operations/experimental");
+    await control("start");
+    const pack=await runtime.settle();
+    if(failure)throw failure;
+    assert.equal(pack.phase,"completed",pack.error??"");
+    const results=await repository.comparisonRows(runId);
+    assert.equal(results.length,21);
+    assert.ok(results.every(({result:r})=>r.simulationPhase==="experimental"&&r.evaluation.applicationVerified&&r.evaluation.rollbackVerified));
+    assert.deepEqual(await state(),before);
+    assert.equal(await markers.read(),null);
     textTask=null;
-    assert.equal(unloads,4);
+    assert.equal(unloads,5);
     runtime=create();
     ({runId}=await control("prepare"));
     const resumable=async()=> (await repository.listRuns()).find(row=>row.id===runId)?.exercise;
@@ -157,7 +175,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(gate.active,false);
       assert.deepEqual(await state(),before);
     }
-    assert.equal(unloads,6);
+    assert.equal(unloads,7);
     const rows=await repository.comparisonRows(runId);
     assert.equal(rows.length,100);
     const summary=await repository.runSummary(runId);

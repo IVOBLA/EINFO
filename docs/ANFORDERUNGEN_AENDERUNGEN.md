@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – ScenarioPack getrennt prüfen
+
+Der Modus ScenarioPack verwendet die 21 unabhängigen Protokollfälle des Katalogs mit jeweils genau einer Meldung. Die Übung ändert weder die reale Szenariosteuerung noch Aufgaben oder Einsatzboard. Jede erlaubte Meldung wird innerhalb der zurückgerollten Core-Probe geprüft. Die Ergebnisse werden von der 100-Schritte-Folge getrennt ausgewertet. Das ist kein Nachweis eines durchgängigen experimentellen Szenarioverlaufs.
+
 ## 21.12.2026 – Modellprofil bestätigen und zurücknehmen
 
 Für Stabschat und Zusammenfassung kann ein Administrator nach vollständiger Fachprüfung den schnellsten geeigneten Kandidaten mit niedrigerem Median prüfen. Kurztests und Fehlerwiederholungen sind ausgeschlossen. Vor der Bestätigung sind die Zielhardware und die Modellversion zu prüfen. ESAS prüft Inventar, Fachrevisionen und Einstellungen erneut. Änderung, Sicherung und Audit erfolgen in einer Config-Transaktion. Der Rückfall stellt die vorherigen Aufgabenwerte wieder her und bricht bei nachträglicher Bearbeitung ab. Das Entfernen des Zusatzmoduls entfernt dessen Sicherung, die ausdrücklich übernommenen ESAS-Werte bleiben bestehen.

@@ -106,7 +106,9 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   const listRuns=()=>coreTransaction(async client=>(await client.query(
     `SELECT ${runFields},plan #>> '{0,retryOf}' AS "retryOf",
       CASE WHEN status IN ('queued','paused') THEN COALESCE(plan #>> '{0,fixture,id}'='hochwasser-001' AND plan #>> '{0,sequence,total}'='100',false) ELSE false END AS exercise,
-      CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full')
+      CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='experimental'
+        AND plan #>> '{0,fixture,context,phase}'='experimental' THEN 'operations/experimental'
+        WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full')
         AND plan #>> '{0,fixture,task}' IN ('chat','summarization')
         THEN (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}') END AS "textRun"
       FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100`)).rows);

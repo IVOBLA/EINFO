@@ -120,6 +120,7 @@ const phases={starting:"Startprüfung",accepted:"Start angefordert",running:"Lä
   aborting:"Abbruch angefordert",aborted:"Abgebrochen",cleaning:"Bereinigung",completed:"Abgeschlossen",failed:"Fehlgeschlagen",recovery:"Wiederherstellung erforderlich"};
 const runModes={
   "operations/long":"Hochwasserübung · 100 Schritte",
+  "operations/experimental":"ScenarioPack · 21 unabhängige Protokollfälle",
   "chat/quick":"Stabschat · Kurztest mit 10 Fällen",
   "chat/full":"Stabschat · alle Standardfälle",
   "summarization/quick":"Zusammenfassung · Kurztest mit 10 Fällen",
@@ -132,7 +133,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]})
   const [sweep,setSweep]=useState("baseline");
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [server,setServer]=useState("local"),[model,setModel]=useState(""),[repetitions,setRepetitions]=useState("1");
-  const steps=mode==="long"?100:mode==="quick"?10:(coverage.find(c=>c.task===task)?.provided??0);
+  const steps=mode==="experimental"?21:mode==="long"?100:mode==="quick"?10:(coverage.find(c=>c.task===task)?.provided??0);
   const maxSteps=steps*maxVariants*(model.trim()?2:1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
   const [revision,setRevision]=useState(0);
@@ -223,7 +224,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]})
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
       {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
-        <span className="break-all">{r.retryOf?"Fehlerwiederholung · "+(r.exercise?"Hochwasserübung":TASKS[r.textRun.split("/")[0]]):runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
+        <span className="break-all">{r.retryOf?"Fehlerwiederholung · "+(r.exercise?"Hochwasserübung":r.textRun==="operations/experimental"?"ScenarioPack":TASKS[r.textRun.split("/")[0]]):runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
       </div>)}
     </>}
   </section>;
