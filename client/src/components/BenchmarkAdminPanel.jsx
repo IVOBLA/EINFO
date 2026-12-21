@@ -125,16 +125,30 @@ const runModes={
   "chat/quick":"Stabschat · Kurztest mit 10 Fällen",
   "chat/full":"Stabschat · alle Standardfälle",
   "summarization/quick":"Zusammenfassung · Kurztest mit 10 Fällen",
-  "summarization/full":"Zusammenfassung · alle Standardfälle"
+  "summarization/full":"Zusammenfassung · alle Standardfälle",
+  "analysis/quick":"Lageanalyse · Kurztest mit 10 Fällen",
+  "analysis/full":"Lageanalyse · alle Standardfälle",
+  "situation-question/quick":"Lagefragen · Kurztest mit 10 Fällen",
+  "situation-question/full":"Lagefragen · alle Standardfälle",
+  "start/quick":"Simulationsstart · Kurztest mit 10 Fällen",
+  "start/full":"Simulationsstart · alle Standardfälle",
+  "operations/quick":"Einzelne Simulationsschritte · Kurztest mit 10 Fällen",
+  "operations/full":"Einzelne Simulationsschritte · alle Standardfälle",
+  "chat/custom":"Stabschat · aktive eigene Fälle",
+  "summarization/custom":"Zusammenfassung · aktive eigene Fälle",
+  "analysis/custom":"Lageanalyse · aktive eigene Fälle",
+  "situation-question/custom":"Lagefragen · aktive eigene Fälle"
 };
-export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]}){
+export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],customCounts={}}){
   const [live,setLive]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState("");
   const [selection,setSelection]=useState("operations/long");
   const [task,mode]=selection.split("/");
   const [sweep,setSweep]=useState("baseline");
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [inventory,setInventory]=useState(null),[models,setModels]=useState([]),[repetitions,setRepetitions]=useState("1");
-  const steps=mode==="experimental"?21:mode==="long"?100:mode==="quick"?10:(coverage.find(c=>c.task===task)?.provided??0);
+  // Single standard steps exclude the 21 separate ScenarioPack cases.
+  const steps=mode==="experimental"?21:mode==="long"?100:mode==="quick"?10:mode==="custom"?(customCounts[task]??0):
+    Math.max(0,(coverage.find(c=>c.task===task)?.provided??0)-(task==="operations"?21:0));
   const maxSteps=steps*maxVariants*(models.length+1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
   const [revision,setRevision]=useState(0);
@@ -409,7 +423,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       {error&&<p role="alert" className="text-red-700">{error}</p>}
       {status?.rollbackTasks?.map(task=><ProfileControl key={task} selection={{task,rollback:true}} disabled={disabled} reload={reload}/>)}
       {status?.execution&&<p className="rounded border p-2" data-testid="ki-benchmark-grant">Ausführungsfreigabe: <b>{status.execution.granted?"freigegeben":"gesperrt"}</b>{status.execution.lastChange?<> – letzte Änderung {new Date(status.execution.lastChange.changedAt).toLocaleString("de-AT")} durch {status.execution.lastChange.user} auf {status.execution.lastChange.host} ({status.execution.lastChange.enabled?"freigegeben":"gesperrt"})</>:" – noch keine protokollierte Änderung"}. Änderung nur am Server mit <code>install.sh enable</code> bzw. <code>disable</code>.</p>}
-      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
+      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} customCounts={Object.fromEntries(Object.keys(TASKS).map(t=>[t,(catalog?.custom??[]).filter(c=>c.enabled&&c.definition?.task===t).length]))} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
       {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
       {catalog&&<>

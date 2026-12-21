@@ -64,6 +64,45 @@ async function installFictionalBase(client,base){
   await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[base.scope.id]);
   await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=false,generation=NULL,demo_started_at=NULL WHERE singleton",[base.scope.id]);
 }
+// Optional catalog-derived fictional additions for one standard case (3.5):
+// online roles, open incident sites and an open outgoing query with a fixed
+// business number. Created deterministically inside the same transaction.
+const seedText=(v,max=500)=>typeof v==="string"&&!!v.trim()&&v.length<=max&&!v.includes("\0");
+export function checkFictionalSeed(seed){
+  if(seed===undefined||seed===null)return null;
+  const keys=["onlineRoles","incidents","protocol"];
+  if(typeof seed!=="object"||Array.isArray(seed)||Object.keys(seed).some(k=>!keys.includes(k))||
+     !keys.every(k=>Array.isArray(seed[k])&&seed[k].length<=10)||
+     seed.onlineRoles.some(r=>!seedText(r,20))||
+     seed.incidents.some(i=>!seedText(i?.key,40)||!seedText(i?.title,200))||
+     seed.protocol.some(p=>!Number.isSafeInteger(p?.nr)||p.nr<1||p.nr>1000||!seedText(p.sender,40)||!seedText(p.recipient,40)||!seedText(p.content))||
+     seed.protocol.some((p,i)=>i&&p.nr<=seed.protocol[i-1].nr))
+    throw TypeError("Ungültige fiktive Fallvorgabe");
+  return seed;
+}
+const seedActor={id:"system:benchmark",label:"KI-Benchmark (fiktiv)"};
+async function installSeed(client,domain,base,seed){
+  if(!seed)return;
+  await domain.atomic({scope:base.scope,board:true},async tx=>{
+    for(const incident of seed.incidents){
+      const id=uuid(base.version+":incident:"+incident.key);
+      await tx.incidents.create({id,actor:seedActor,input:{title:incident.title,columnId:"neu",sortOrder:0,incidentType:null,
+        description:"",details:{ort:"",timestamp:"2026-06-01T06:00:00.000Z",updated:"2026-06-01T06:00:00.000Z"}}});
+    }
+  });
+  for(const entry of seed.protocol){
+    await client.query("UPDATE public.scenario_sequences SET next_gz=$2 WHERE scenario_id=$1 AND next_gz<=$2",[base.scope.id,entry.nr]);
+    await domain.atomic({scope:base.scope,board:true},tx=>tx.protocol.create({actor:seedActor,requestKey:"benchmark-seed:"+entry.nr,input:{
+      eventAt:"2026-06-01T06:00:00.000Z",direction:"aus",channel:"Telefon",messageType:"Rückfrage",sender:entry.sender,
+      content:entry.content,status:"open",recipients:[{id:entry.recipient,label:entry.recipient}],
+      actions:Array.from({length:5},(_,i)=>({action:"",responsibility:i===0?entry.sender:null,status:"open"})),
+      details:{betreff:entry.content.slice(0,80),ergehtAnText:entry.recipient,rueckmeldung1:"",meta:{createdByRole:entry.sender}}}}));
+  }
+}
+function uuid(seed){
+  const h=createHash("sha256").update(seed).digest("hex");
+  return h.slice(0,8)+"-"+h.slice(8,12)+"-4"+h.slice(13,16)+"-8"+h.slice(17,20)+"-"+h.slice(20,32);
+}
 export function createOperationalSimulationProbe({rollbackTransaction,dataDir,base}){
   if(typeof rollbackTransaction!=="function")throw TypeError("Core-Rollback-Prüfung nicht konfiguriert");
   checkFictionalBase(base);
@@ -74,15 +113,18 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ba
   };
   // Proof that the model starts without operational data: empty board,
   // protocol and tasks in the fixed workspace with fixed online roles.
-  async function proveBase(chatbot,held){
+  async function proveBase(chatbot,held,seed=null){
     const initial=await chatbot.captureValidatedContext({scope:base.scope,lease:held,includeTasks:true});
     const items=Object.values(initial.board?.columns??{}).flatMap(column=>column.items??[]);
-    if(items.length||initial.protocol.length||initial.readOnlyTasks.length||
-       JSON.stringify(initial.roles.active)!==JSON.stringify([...base.onlineRoles].sort()))
-      throw mismatch("Fiktiver Ausgangszustand nicht leer");
-    return {initial,base:{version:base.version,digest:digest({version:base.version,state:fingerprint(initial),roles:initial.roles})}};
+    const roles=[...new Set(seed?.onlineRoles??base.onlineRoles)].sort();
+    if(items.length!==(seed?.incidents.length??0)||initial.protocol.length!==(seed?.protocol.length??0)||initial.readOnlyTasks.length||
+       JSON.stringify(initial.roles.active)!==JSON.stringify(roles))
+      throw mismatch("Fiktiver Ausgangszustand nicht wie vorgegeben");
+    // Replayed fingerprint: independent of SQL-generated UUIDs/timestamps.
+    return {initial,base:{version:base.version,digest:digest({version:base.version,seed,
+      state:fingerprint(initial,{replayed:true}),roles:initial.roles})}};
   }
-  async function fenced(lease,work){
+  async function fenced(lease,work,seed=null){
     if(typeof lease?.assertExclusive!=="function"||typeof lease?.requireRecovery!=="function"||typeof lease?.withTransactionFence!=="function")
       throw TypeError("Exklusive Core-Wartungsverriegelung erforderlich");
     await lease.assertExclusive();
@@ -92,8 +134,9 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ba
         // Every nested command reuses the already fenced rollback client.
         // Strict checks inside that transaction never borrow a second pool slot.
         const domain=createOperationalDomain({transaction:work=>work(client),dataDir});
+        await installSeed(client,domain,base,seed);
         const createChatbot=roles=>createOperationalChatbot({domain,getOnlineRoles:roles});
-        const chatbot=createChatbot(async()=>[...base.onlineRoles]);
+        const chatbot=createChatbot(async()=>[...(seed?.onlineRoles??base.onlineRoles)]);
         return work(chatbot,{assertExclusive:assertHeld},createChatbot);
       },{rollbackOnly:true});
       await lease.assertExclusive();
@@ -103,22 +146,29 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ba
       throw error;
     }
   };
-  async function probe({scope,context,raw,phase,lease,includeSnapshot=false}){
+  async function probe({scope,context,raw,phase,lease,includeSnapshot=false,seed,baseDigest}){
     scopeOf(scope);
+    const fixed=checkFictionalSeed(seed);
+    if(fixed&&!hashPattern.test(baseDigest??""))throw mismatch("Fiktiver Fallausgangszustand nicht gebunden");
     const {snapshot,proof,...applied}=await fenced(lease,async(chatbot,held)=>{
-      const proof=(await proveBase(chatbot,held)).base;
-      return {...await chatbot.applyValidated({scope,context,raw,phase,lease:held,includeSnapshot}),proof};
-    });
+      const {initial,base:proof}=await proveBase(chatbot,held,fixed);
+      if(baseDigest!==undefined&&proof.digest!==baseDigest)throw mismatch("Fiktiver Ausgangszustand hat sich geändert");
+      // Seeded rows get fresh SQL UUIDs per transaction: bind the strict
+      // revision check to the identities of this very transaction.
+      const bound=fixed?{...context,...initial.revisions}:context;
+      return {...await chatbot.applyValidated({scope,context:bound,raw,phase,lease:held,includeSnapshot}),proof};
+    },fixed);
     return {applicationVerified:true,rollbackVerified:true,applied,base:proof,...(snapshot?{snapshot}:{})};
   }
   // Existing callers keep the callable interface. Context capture is only
   // available after a checked rollback and never returns a transaction handle.
-  async function capture({scope,lease}){
+  async function capture({scope,lease,seed}){
     scopeOf(scope);
+    const fixed=checkFictionalSeed(seed);
     const {snapshot,proof}=await fenced(lease,async(chatbot,held)=>{
-      const {initial:{readOnlyTasks,...snapshot},base:proof}=await proveBase(chatbot,held);
+      const {initial:{readOnlyTasks,...snapshot},base:proof}=await proveBase(chatbot,held,fixed);
       return {snapshot,proof};
-    });
+    },fixed);
     return {rollbackVerified:true,snapshot,base:proof};
   }
   // Rebuild only prior confirmed normal-phase operations in the very same

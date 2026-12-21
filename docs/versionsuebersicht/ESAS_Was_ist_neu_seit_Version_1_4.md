@@ -513,4 +513,6 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Die Admin-Hilfe beschreibt den geprüften Wiederanlauf nach einem Prozessabbruch. Die Referenzmessung berücksichtigt den gespeicherten Denkmodus der jeweiligen Aufgabe.
 * Die Ergebnistabelle trennt normale Simulationsschritte von „ScenarioPack (experimentell)“. Bei neuen Simulationsergebnissen enthalten CSV und JSON die Phase. Der PDF-Bericht erklärt, wann die Zeit bis zum ersten sichtbaren Antwortteil messbar ist.
 * Die Ausführung von Modellbenchmarks gibt die Systemadministration nur im Wartungsfenster am Server frei und sperrt sie danach wieder. Jede Freigabe und Sperre wird mit Zeitpunkt, Systembenutzer und Rechner protokolliert. Das Adminpanel zeigt Status und letzte Änderung nur an.
+* Hochwasserübung, ScenarioPack, Simulationsstart und einzelne Simulationsschritte beginnen in einem festen, fiktiven Ausgangszustand. Einsätze, Meldungen und Aufgaben des Arbeitsbereichs gelangen nicht in das Modell. Für diese Läufe ist ein Prüfpaket verfügbar.
+* Zusätzlich lassen sich Lageanalyse, Lagefragen, Simulationsstart und einzelne Simulationsschritte als Kurztest oder mit allen Standardfällen sowie die aktiven eigenen Fälle einer Textaufgabe ausführen.
 * Offen: echte Messung am Zielrechner und fachliche Gesamtabnahme. Das Zusatzmodul ist keine Voraussetzung für ESAS.

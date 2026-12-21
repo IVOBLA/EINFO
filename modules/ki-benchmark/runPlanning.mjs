@@ -27,7 +27,7 @@ const requiredByTask=Object.fromEntries(catalogCoverage().map(row=>[row.task,row
 const MAX_PLAN_BYTES=32*1024*1024;
 
 export function createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
-  executionTasks,experimentalOnly=false,loadSummaryOverrides,loadEmbeddingConfig,loadStandardScans,loadLongCases=loadExerciseCases,
+  executionTasks,experimentalOnly=false,standardSimulationOnly=false,loadSummaryOverrides,loadEmbeddingConfig,loadStandardScans,loadLongCases=loadExerciseCases,
   createClient=baseUrl=>createOllamaAdapter({baseUrl}),seed=12345,numBatch=512}){
   if(typeof repository?.create!=="function"||typeof repository?.settings!=="function"||
     typeof repository?.listCustomCases!=="function"||typeof authorize!=="function"||
@@ -96,6 +96,8 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
       cases=cases.filter(f=>f.context?.phase==="experimental");
       if(cases.length<21)throw conflict("ScenarioPack unvollständig");
     }
+    // Single standard start/step cases exclude the separate ScenarioPack group.
+    if(standardSimulationOnly)cases=cases.filter(f=>f.context?.phase!=="experimental");
     if(customCaseIds.length){
       const rows=await repository.listCustomCases();
       const indexed=new Map(rows.map(row=>[row.id,row]));

@@ -25,7 +25,7 @@ const errorData=error=>({message:String(error?.message??"Benchmark-Worker fehlge
   ...(typeof error?.code==="string"?{code:error.code}:{}),...(Number.isSafeInteger(error?.status)?{status:error.status}:{})});
 
 export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,applySimulationProbe,loadScan,loadTaskConfig,
-  prepareSequenceCase,advanceSequenceContext,experimentalProvider,
+  prepareSequenceCase,advanceSequenceContext,experimentalProvider,standardSimulationProvider,
   spawnWorker=defaultWorker,startupTimeoutMs=10000,cancelTimeoutMs=10000,shutdownTimeoutMs=5000,cleanupTimeoutMs=60000}){
   if(typeof prepareCase!=="function"||typeof resolveServerUrl!=="function"||typeof spawnWorker!=="function"||
     ![startupTimeoutMs,cancelTimeoutMs,shutdownTimeoutMs,cleanupTimeoutMs].every(value=>Number.isSafeInteger(value)&&value>0))
@@ -34,6 +34,11 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
   if((prepareSequenceCase!==undefined||advanceSequenceContext!==undefined)&&!sequenceAvailable)
     throw TypeError("Langzeitkontext-Anbindung nicht vollständig konfiguriert");
   let sequenceBusy=false;
+  if(standardSimulationProvider!==undefined&&!["prepare","apply"].every(key=>typeof standardSimulationProvider?.[key]==="function"))
+    throw TypeError("Simulations-Standardpfad nicht vollständig konfiguriert");
+  // Single standard start/step cases with the fictional seeded base (3.5).
+  const standardSimulation=item=>standardSimulationProvider!==undefined&&item?.sequence===undefined&&
+    ["start","operations"].includes(item?.fixture?.task)&&item.fixture.context?.phase!=="experimental";
   let child=null,current=null,dead=null,stopping=false,finished=false,shutdownWait=null,used=false;
   let ready=false,readyWait=null,exited=false,exitWait=null,inFlight=false,cleanupTask=null;
   const failChild=message=>{
@@ -80,15 +85,17 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
               throw Error("Autoritativer Langzeit-Anwendungskontext fehlt");
           }else if(item.fixture.context?.phase==="experimental"){
             command.prepared=await experimentalProvider.prepare({item,lease,signal});
+          }else if(standardSimulation(item)){
+            command.prepared=await standardSimulationProvider.prepare({item,lease,signal});
           }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal,templateDigest:item.templateDigest});
           // Scope, persistent context and transaction/probe metadata stay in
           // Core. The child needs only a presence indication for the probe.
           const {applicationContext,sequenceContext,validationContext,fictionalBase,...prompt}=command.prepared;
-          value={...prompt,...(command.sequence||item.fixture.context?.phase==="experimental"?{validationContext:sequenceValidationContext(validationContext)}:{}),
+          value={...prompt,...(command.sequence||item.fixture.context?.phase==="experimental"||standardSimulation(item)?{validationContext:sequenceValidationContext(validationContext)}:{}),
             ...(applicationContext?.scope&&applicationContext?.context?{applicationContext:{scope:{},context:{}}}:{})};break;
         case "applyProbe":{
           const phase=item?.fixture?.context?.phase??(item?.fixture?.task==="start"?"start":"operations");
-          const apply=phase==="experimental"?experimentalProvider?.apply:applySimulationProbe;
+          const apply=phase==="experimental"?experimentalProvider?.apply:standardSimulation(item)?standardSimulationProvider.apply:applySimulationProbe;
           if(!item||!["start","operations"].includes(item.fixture.task)||message.phase!==phase||
             !command.prepared?.applicationContext?.scope||!command.prepared?.applicationContext?.context||command.probeUsed||typeof message.raw!=="string"||
             Buffer.byteLength(message.raw)>2*1024*1024||typeof apply!=="function")
@@ -250,7 +257,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       try{
         used=true;
         send({type:"command",id:job.id,kind,item,features:{
-          probe:typeof experimentalProvider?.apply==="function"||typeof applySimulationProbe==="function",scan:typeof loadScan==="function"&&typeof loadTaskConfig==="function"
+          probe:typeof experimentalProvider?.apply==="function"||typeof applySimulationProbe==="function"||typeof standardSimulationProvider?.apply==="function",scan:typeof loadScan==="function"&&typeof loadTaskConfig==="function"
         }});
         if(signal?.aborted)cancel();
       }catch{stopUnconfirmed("Benchmark-Worker-Auftrag nicht bestätigt");}
@@ -263,7 +270,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       if(item.fixture.context?.phase==="experimental"){
         if(item.fixture.task!=="operations"||typeof experimentalProvider?.prepare!=="function"||typeof experimentalProvider?.apply!=="function")
           throw Error("Experimenteller Simulationskontext nicht angebunden");
-      }else if(["start","operations"].includes(item.fixture.task)&&typeof applySimulationProbe!=="function")
+      }else if(["start","operations"].includes(item.fixture.task)&&typeof applySimulationProbe!=="function"&&!standardSimulation(item))
         throw Error("Core-Anwendungsnachweis nicht angebunden");
 
       if(item.fixture.task==="rag")throw Error("Produktiver Retrieval-Worker nicht angebunden");

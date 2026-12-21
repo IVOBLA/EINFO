@@ -1,4 +1,5 @@
-// Fixed standard cases use the ESAS chat and summarization builders. Reference
+// Fixed standard cases use the ESAS chat, summarization, situation question
+// and analysis builders. Reference
 // facts and scoring criteria never enter the prompt or the live chat history.
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
@@ -9,7 +10,7 @@ import {buildSummarizationPromptData} from "../../chatbot/server/disaster_contex
 import * as promptBuilders from "../../chatbot/server/prompts.js";
 import {CONFIG} from "../../chatbot/server/config.js";
 
-export const textTasks=Object.freeze(["chat","summarization"]);
+export const textTasks=Object.freeze(["chat","summarization","situation-question","analysis"]);
 const cases=new Map(textTasks.map(task=>[task,JSON.parse(JSON.stringify(standardCases.filter(c=>c.task===task)))]));
 const reject=()=>{throw Object.assign(Error("Unvollständiger oder veränderter Standard-Textlauf"),{status:409});};
 const sha=/^[a-f0-9]{64}$/;
@@ -49,9 +50,22 @@ export function validateStandardBlocks(plan,task,mode,standard){
     if(repetition>=100||item.repetition!==repetition||!isDeepStrictEqual(model,item.model))reject();
   }
 }
+const FICTIONAL_SITUATION="Fiktive Übungslage, Stand 01.06.2026 06:00. Keine weiteren Lagedaten verfügbar.";
+// Custom text cases (3.5): immutable admin revisions, verified against the
+// Config catalog when a run is loaded. Only the case text enters the prompt.
+export function isCustomTextCase(fixture){
+  return textTasks.includes(fixture?.task)&&typeof fixture.version==="string"&&fixture.version.startsWith("custom-")&&
+    (fixture.context===undefined||isDeepStrictEqual(fixture.context,{}))&&typeof fixture.prompt==="string"&&!!fixture.prompt.trim();
+}
 function resolveContext({fixture}){
-  if(!cases.get(fixture.task)?.some(c=>c.id===fixture.id&&isDeepStrictEqual(c,fixture)))reject();
+  if(!cases.get(fixture.task)?.some(c=>c.id===fixture.id&&isDeepStrictEqual(c,fixture))&&!isCustomTextCase(fixture))reject();
   if(fixture.task==="chat")return {question:fixture.prompt,knowledgeContext:"",disasterContext:"",learnedResponses:"",history:[]};
+  // 3.5: isolated fictional context. No workspace lookup, weather, gauges,
+  // knowledge index, chat history or learned answers: only the catalog text.
+  if(fixture.task==="situation-question")return {route:"generative",role:"LTSTB",question:fixture.prompt,
+    disasterSummary:FICTIONAL_SITUATION,ragContext:"",history:[]};
+  if(fixture.task==="analysis")return {analysisScope:"shared",roles:Object.keys(promptBuilders.ROLE_DESCRIPTIONS),
+    disasterSummary:FICTIONAL_SITUATION+"\n"+fixture.prompt,weatherBrief:"",pegelBrief:"",excludeContext:"",ragContext:""};
   return {asOfMs:Date.UTC(2026,5,1,6),summaryInput:{board:[],aufgaben:[],protokoll:[
     {infoTyp:"Lagemeldung",datum:"01.06.2026",zeit:"06:00",information:fixture.prompt,massnahmen:[]}
   ]}};
@@ -65,4 +79,27 @@ export function createTextProvider({loadTaskConfig,loadTemplates,loadSummaryOver
       !result.messages.some(m=>m.role==="user"&&m.content.includes(args.fixture.prompt)))reject();
     return result;
   };
+}
+
+// Structural check of a stored custom text run; content is verified against
+// the stored immutable revisions by verifyCustomTextPlan before execution.
+export function validateCustomTextPlan(plan){
+  const task=plan[0]?.fixture?.task;
+  if(!textTasks.includes(task)||!plan.length||!sha.test(plan[0]?.templateDigest))reject();
+  for(const [index,item] of plan.entries()){
+    if(item?.index!==index||item.textMode!=="custom"||item.sequence!==undefined||item.templateDigest!==plan[0].templateDigest||
+      item.fixture?.task!==task||!isCustomTextCase(item.fixture)||!Number.isSafeInteger(item.repetition)||item.repetition<0||
+      !isDeepStrictEqual(item.model?.tasks,[task])||!sha.test(item.model?.serverFingerprint??"")||!sha.test(item.model?.taskConfigId??"")||
+      !item.model.ollamaVersion||!item.model.name||!item.model.serverId||!item.model.digest)reject();
+    validatePlannedProfile(task,item.model.profile);
+  }
+}
+export async function verifyCustomTextPlan(plan,repository){
+  const ids=[...new Set(plan.filter(item=>item?.fixture?.version?.startsWith?.("custom-")).map(item=>item.fixture.id))];
+  for(const id of ids){
+    const row=await repository.loadCustomCase(id);
+    const {image,...stored}=row?.definition??{};
+    if(!row||plan.some(item=>item.fixture.id===id&&!isDeepStrictEqual(item.fixture,stored)))
+      throw Object.assign(Error("Eigener Testfall wurde geändert oder entfernt"),{status:409});
+  }
 }

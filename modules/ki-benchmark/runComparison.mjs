@@ -86,7 +86,7 @@ export function compareRun(run,stored){
     }
     const gate=run.plan[0]?.textMode==="full"?
       !group.reference&&run.plan.every(i=>i.retryOf===undefined)&&!!comparison&&qualifies(group,base,comparison):
-      !group.reference&&run.plan[0]?.textMode!=="quick"&&run.plan[0]?.retryOf===undefined&&comparison?.eligibleForManualReview===true&&group.mandatoryOpen===0&&group.mandatoryFailed===0&&
+      !group.reference&&!["quick","custom"].includes(run.plan[0]?.textMode)&&run.plan[0]?.retryOf===undefined&&comparison?.eligibleForManualReview===true&&group.mandatoryOpen===0&&group.mandatoryFailed===0&&
       base?.mandatoryOpen===0&&base?.mandatoryFailed===0&&comparison.latencyDeltaMs!==null;
     return {...publicFields,...quality(rows),planned:expected.length,recorded:rows.length,
       versions:variants(rows.map(r=>r.ollamaVersion)),prompts:variants(rows.map(r=>r.promptVersion)),

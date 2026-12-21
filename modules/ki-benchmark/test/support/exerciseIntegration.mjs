@@ -54,6 +54,20 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
         const content=JSON.stringify({operations:{protokoll:{create:[{information:"Brücke Nord",infoTyp:"Info",anvon:"POL",richtung:"ein"}]}}});
         return send({message:{content},done:true,eval_count:10});
       }
+      if(textTask==="start"){
+        loaded=true;
+        const content=JSON.stringify({operations:{board:{createIncidentSites:[{content:"Fiktive Initialeinsatzstelle",status:"open",ort:"Fiktiv",typ:"T1"}]},protokoll:{create:[]}}});
+        return send({message:{content},done:true,eval_count:10});
+      }
+      if(textTask==="operations"){
+        loaded=true;
+        // A reply to the seeded open query no. 17 only exists in the fictional base.
+        const bezug=body.messages.some(m=>m.role==="user"&&m.content.includes("Rückfrage Nr. 17"));
+        const content=JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[
+          bezug?{information:"Lage bestätigt",infoTyp:"Rueckmeldung",anvon:"POL",richtung:"ein",bezugNr:17}:
+            {information:"Keine Änderung",infoTyp:"Info",anvon:"POL",richtung:"ein"}]}}});
+        return send({message:{content},done:true,eval_count:10});
+      }
       if(textTask){
         loaded=true;
         return send({message:{content:"Synthetische Antwort"},done:true,eval_count:10});
@@ -84,7 +98,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     readWorkspace:createOperationalScenarios({transaction:registry.coreTransaction}).read,
     processes:()=>({children:idle,fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
     backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,
-    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["operations","chat","summarization"].map(task=>[task,{model:name,server:"local",timeout:60000}]))}),
+    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["start","operations","chat","summarization"].map(task=>[task,{model:name,server:"local",timeout:60000}]))}),
     loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:10000}),
     localBaseUrl:"http://127.0.0.1:"+server.address().port,loadTemplates:async()=>templates,
     readBehavior:async()=>({rows:[{settings:defaultChatbotBehavior}]})
@@ -189,10 +203,31 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     assert.equal(packPacket.cases.length,21);
     assert.ok(results.every(({result:r})=>r.baseVersion===FICTIONAL_BASE.version&&r.baseDigest===packPacket.base.digest));
     experimentalBase=packPacket.base;
+    // 3.5: single standard start/step cases in the seeded fictional base.
+    for(textTask of ["start","operations"]){
+      runtime=create();
+      ({runId}=await control("prepare"));
+      assert.equal((await repository.listRuns()).find(r=>r.id===runId).textRun,textTask+"/quick");
+      await control("start");
+      const standard=await runtime.settle();
+      if(failure)throw failure;
+      assert.equal(standard.phase,"completed",standard.error??"");
+      const saved=await repository.comparisonRows(runId);
+      assert.equal(saved.length,10);
+      assert.ok(saved.every(({result:r})=>r.baseVersion===FICTIONAL_BASE.version&&/^[a-f0-9]{64}$/.test(r.baseDigest)&&
+        r.evaluation.rollbackVerified===true));
+      const answered=saved.filter(({result:r})=>r.evaluation.applicationVerified===true);
+      assert.equal(answered.length,10,JSON.stringify(saved.map(({result:r})=>[r.caseId,r.evaluation.applicationError])));
+      const standardPacket=await repository.exportReviews(runId);
+      assert.equal(standardPacket.cases.length,10);
+      assert.ok(standardPacket.cases.every(c=>c.base.version===FICTIONAL_BASE.version));
+      assert.deepEqual(await state(),before);
+      assert.equal(await markers.read(),null);
+    }
     assert.deepEqual(await state(),before);
     assert.equal(await markers.read(),null);
     textTask=null;
-    assert.equal(unloads,5);
+    assert.equal(unloads,7);
     runtime=create();
     ({runId}=await control("prepare"));
     const resumable=async()=> (await repository.listRuns()).find(row=>row.id===runId)?.exercise;
@@ -211,7 +246,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(gate.active,false);
       assert.deepEqual(await state(),before);
     }
-    assert.equal(unloads,7);
+    assert.equal(unloads,9);
     const rows=await repository.comparisonRows(runId);
     assert.equal(rows.length,100);
     const exercisePacket=await repository.exportReviews(runId);

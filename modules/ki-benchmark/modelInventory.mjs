@@ -12,7 +12,7 @@ export const inventoryId=(client,version,m)=>createHash("sha256").update(JSON.st
 export async function inspectModels({request,loadConfiguration,loadSummaryOverrides,localBaseUrl,
   createClient=baseUrl=>createOllamaAdapter({baseUrl,timeoutMs:8000})}){
   const {task,serverId,offset=0}=request??{};
-  if(!["chat","summarization","operations"].includes(task)||!Number.isSafeInteger(offset)||offset<0||
+  if(!["chat","summarization","situation-question","analysis","start","operations"].includes(task)||!Number.isSafeInteger(offset)||offset<0||
     offset%20||Object.keys(request).some(k=>!["task","serverId","offset"].includes(k)))throw invalid();
   const config=normalizeTaskConfig(await loadConfiguration());
   const current=selectTaskConfig(config,task);

@@ -903,3 +903,18 @@ Der Stab muss weiterhin inaktiv sein. Version und Prüfsumme des Ausgangszustand
 exportiert. Ergebnisse mit abweichender Version oder Prüfsumme gelten im Vergleich und im Offline-Nachweis nicht als
 vergleichbar. Das Prüfpaket ist damit auch für Hochwasserübung und ScenarioPack verfügbar; ohne Nachweis des
 Ausgangszustands bleibt es gesperrt.
+
+## 21.12.2026 – KI-Modellbenchmark: weitere Laufgruppen (Arbeitsauftrag 3.5)
+
+- **Lageanalyse** (62 Fälle) und **Lagefragen** (42 Fälle) sind als Kurztest (10 Fälle) und mit allen Standardfällen
+  ausführbar. Sie verwenden die produktiven Promptbuilder (globale Lageanalyse aller Stabsstellen, generative Lagefrage
+  als LtStb) mit einem isolierten fiktiven Kontext: nur der Falltext, keine Wetter-, Pegel-, Wissens-, Verlaufs- oder
+  Einsatzdaten.
+- **Simulationsstart** (22 Fälle) und **einzelne Simulationsschritte** (82 Fälle, ohne die 21 ScenarioPack-Fälle) sind
+  als Kurztest und vollständig ausführbar. Jeder Fall wird über die Core-Rückrollprobe im fiktiven Ausgangszustand
+  angewendet. Die im Falltext genannten Zusätze (besetzte Stabsstellen, Einsatzstelle i1, offene Rückfrage Nr. 17) legt
+  ESAS fiktiv in derselben Transaktion an; Version und Prüfsumme gelten je Fall.
+- **Eigene Testfälle** der Textaufgaben (Stabschat, Zusammenfassung, Lageanalyse, Lagefragen) sind als Lauf „aktive
+  eigene Fälle“ ausführbar. Der Lauf ist an die gespeicherten unveränderlichen Revisionen gebunden. Eigene Fälle können
+  Echtdaten enthalten: kein Prüfpaket, keine Profilübernahme, Bewertung nur in der Fachprüfung. Eigene Fälle mit
+  Testkontext sowie eigene Simulations-, Scan- und Wissensfälle bleiben nicht ausführbar.

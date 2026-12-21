@@ -85,7 +85,10 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       if(simulation)format=simulationSchema(phase);
       // The persisted fixture remains immutable. For a sequence, replace
       // static reference lists with the current authoritative Core snapshot.
-      const evaluationFixture=item.sequence||phase==="experimental"?{...fixture,context:{phase,...sequenceValidationContext(prepared?.validationContext)}}:fixture;
+      // Standard start/step cases in the fictional base (3.5) are also
+      // evaluated against the authoritative Core identities (e.g. incident i1).
+      const coreContext=item.sequence||phase==="experimental"||(simulation&&prepared?.validationContext!==undefined);
+      const evaluationFixture=coreContext?{...fixture,context:{phase,...sequenceValidationContext(prepared?.validationContext)}}:fixture;
       // A production application probe has its own authoritative scope and
       // revision context. A generic model call may still measure schema only,
       // but never reports confirmed application without the actual probe.

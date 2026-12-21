@@ -51,5 +51,26 @@ test("Prüfpaket für Hochwasserübung und ScenarioPack nur mit nachgewiesenem f
   // A start case without Core probe base stays excluded.
   const start=standardCases.find(f=>f.task==="start");
   const {run,rows}=make([start],"start",false);
+  delete rows[0].result.baseDigest;
   assert.throws(()=>reviewPackage(run,rows),/Fiktiver Ausgangszustand nicht nachgewiesen/);
+});
+
+test("Prüfpaket für Simulationsstart und Einzelschritte mit Ausgangszustand je Fall",async()=>{
+  const {standardCases}=await import("../catalog.mjs");
+  const {FICTIONAL_BASE}=await import("../fictionalBase.mjs");
+  const model={name:"m",digest:"1".repeat(64),serverId:"local",profile:{id:"2".repeat(64)}};
+  for(const task of ["start","operations"]){
+    const fixtures=standardCases.filter(f=>f.task===task&&f.context?.phase!=="experimental").slice(0,10);
+    const plan=fixtures.map((fixture,index)=>({index,fixture,model,repetition:0}));
+    const rows=plan.map(({fixture:f,index})=>({case_index:index,result:{caseId:f.id,task:f.task,catalogVersion:f.version,
+      modelDigest:model.digest,modelName:model.name,profileId:model.profile.id,serverId:"local",repetition:0,raw:"{}",
+      simulationPhase:task==="start"?"start":"operations",baseVersion:FICTIONAL_BASE.version,baseDigest:String(index%10).repeat(64),
+      evaluation:{completed:true}}}));
+    const run={id:"r",status:"completed",nextIndex:plan.length,plan,catalog_version:"c"};
+    const packet=reviewPackage(run,rows);
+    assert.equal(packet.base,undefined);
+    assert.ok(packet.cases.every((c,i)=>c.base.digest===rows[i].result.baseDigest));
+    rows[3].result.baseVersion="leer-alt";
+    assert.throws(()=>reviewPackage(run,rows),/Fiktiver Ausgangszustand nicht nachgewiesen/);
+  }
 });

@@ -558,7 +558,7 @@ test("Übungsmanager verbindet konfigurierte Planung, Sperre, Worker, Pause und 
   manager=make();
   const request={mode:"long",tasks:["operations"]};
   await assert.rejects(manager.prepare({actor:"user",request}),{status:403});
-  await assert.rejects(manager.prepare({actor:"admin",request:{...request,mode:"full"}}),{status:409});
+  await assert.rejects(manager.prepare({actor:"admin",request:{...request,mode:"full",tasks:["start","operations"]}}),{status:409});
   assert.equal(f.requests.length,0);
   const {runId,total}=await manager.prepare({actor:"admin",request});
   assert.equal(total,100);
@@ -629,7 +629,7 @@ test("ScenarioPack prüft alle Standardfälle getrennt und übergibt nur vollst�
   }finally{await adapter.cleanup({lease:f.lease});}
 });
 
-test("Stabschat und Zusammenfassungen verwenden vollständige Standardfälle und ESAS-Parameter ohne Core-Schreibprobe",async t=>{
+test("Stabschat, Zusammenfassung, Lagefragen und Lageanalyse verwenden vollständige Standardfälle und ESAS-Parameter ohne Core-Schreibprobe",async t=>{
   const {createExerciseManager}=await import("../exerciseManager.mjs");
   const {readFile}=await import("node:fs/promises");
   const {standardCases}=await import("../catalog.mjs");
@@ -649,14 +649,15 @@ test("Stabschat und Zusammenfassungen verwenden vollständige Standardfälle und
       release:async()=>{assert.equal(f.loaded(),false);held=false;},requireRecovery:assert.fail};
   }};
   const manager=createExerciseManager({repository,maintenance,authorize:async a=>a==="admin",
-    loadConfiguration:async()=>({tasks:{chat:{model:name,server:"local",timeout:10000},summarization:{model:name,server:"local",timeout:10000}}}),
+    loadConfiguration:async()=>({tasks:Object.fromEntries(["chat","summarization","situation-question","analysis"].map(task=>[task,{model:name,server:"local",timeout:10000}]))}),
     localBaseUrl:f.baseUrl,probe,resolveScope:assert.fail,loadTemplates:async()=>templates,readBehavior:assert.fail,
     loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:10000})});
   const actor="admin";
   for(const request of [{tasks:["chat"],mode:"long"},{tasks:["chat","summarization"],mode:"full"},
     {tasks:["chat"],mode:"quick",customCaseIds:["id"]},{tasks:["summarization"],mode:"full",includeStandard:false}])
     await assert.rejects(manager.prepare({actor,request}));
-  for(const [task,mode] of [["chat","full"],["summarization","full"],["chat","quick"],["summarization","quick"]]){
+  for(const [task,mode] of [["chat","full"],["summarization","full"],["chat","quick"],["summarization","quick"],
+    ["situation-question","full"],["situation-question","quick"],["analysis","full"],["analysis","quick"]]){
     rows=[];
     const expected=standardCases.filter(c=>c.task===task).slice(0,mode==="quick"?10:Infinity);
     const {runId,total}=await manager.prepare({actor,request:{mode,tasks:[task]}});
@@ -676,8 +677,56 @@ test("Stabschat und Zusammenfassungen verwenden vollständige Standardfälle und
     prompts.forEach(({body},i)=>{
       assert.ok(body.messages.some(m=>m.role==="user"&&m.content.includes(expected[i].prompt)));
       if(task==="summarization"){assert.equal(body.options.num_predict,312);assert.equal(body.options.temperature,0);}
+      // 3.5: isolated fictional context; criteria and reference facts stay out.
+      const prompt=JSON.stringify(body.messages);
+      assert.ok(!prompt.includes(expected[i].criterion));
+      if(task==="analysis")assert.equal(body.format,"json");
+      if(["analysis","situation-question"].includes(task))assert.ok(prompt.includes("Fiktive Übungslage"));
       assert.equal(rows[i].evaluation.manualReviewRequired,true);
       assert.equal(rows[i].evaluation.qualityPassed,null);
     });
   }
+});
+
+test("Eigene Textfälle sind als eigener Lauf ausführbar und an die gespeicherte Revision gebunden",async t=>{
+  const {createExerciseManager}=await import("../exerciseManager.mjs");
+  const {createCustomCaseService}=await import("../customCases.mjs");
+  const {readFile}=await import("node:fs/promises");
+  const {reviewPackage}=await import("../reviewPackage.mjs");
+  const f=await fixture(t,{reply:"Synthetische Antwort"});
+  const templates=JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url)));
+  const stored=new Map();
+  const service=createCustomCaseService({authorize:async()=>true,repository:{insertCustomCase:async({id,definition})=>{stored.set(id,{id,enabled:true,definition});}}});
+  for(const task of ["analysis","chat"])
+    await service.add({actor:"admin",input:{task,prompt:"Eigener Fall "+task+": Pegel 3,1 m bestätigt.",criterion:"Pegel nennen",expectedFacts:["3,1"]}});
+  let run,held=false,rows=[];
+  const repository={settings:async()=>({enabled:true}),listCustomCases:async()=>[...stored.values()].map(r=>structuredClone(r)),
+    loadCustomCase:async id=>structuredClone(stored.get(id)??null),
+    create:async data=>{run=JSON.parse(JSON.stringify({...data,status:"queued",nextIndex:0}));},
+    load:async()=>{assert.equal(held,true);return structuredClone(run);},
+    start:async()=>{run.status="running";},finish:async(_,status)=>{run.status=status;},
+    checkpoint:async(_,index,result)=>{assert.equal(index,rows.length);rows.push(result);run.nextIndex++;},markRecovery:assert.fail};
+  const maintenance={status:()=>held?{id:run.id}:null,acquire:async({id})=>{held=true;
+    return {operationId:id,assertExclusive:async()=>assert.equal(held,true),release:async()=>{held=false;},requireRecovery:assert.fail};}};
+  const manager=createExerciseManager({repository,maintenance,authorize:async a=>a==="admin",
+    loadConfiguration:async()=>({tasks:Object.fromEntries(["chat","analysis"].map(task=>[task,{model:name,server:"local",timeout:10000}]))}),
+    localBaseUrl:f.baseUrl,probe:Object.assign(assert.fail,{captureSequence:assert.fail,applySequence:assert.fail}),resolveScope:assert.fail,
+    loadTemplates:async()=>templates,readBehavior:assert.fail,loadSummaryOverrides:assert.fail});
+  await assert.rejects(manager.prepare({actor:"admin",request:{mode:"custom",tasks:["chat"],customCaseIds:["x"]}}),{status:409});
+  await assert.rejects(manager.prepare({actor:"admin",request:{mode:"custom",tasks:["summarization"]}}),/Keine aktiven eigenen/);
+  const {runId,total}=await manager.prepare({actor:"admin",request:{mode:"custom",tasks:["analysis"]}});
+  assert.equal(total,1);assert.equal(run.plan[0].textMode,"custom");
+  // A changed stored revision blocks the start of the queued run.
+  const [id]=[...stored.keys()];
+  stored.get(id).definition.prompt="verändert";
+  await manager.start({runId,actor:"admin"});
+  assert.equal((await manager.settle()).phase,"failed");
+  stored.get(id).definition.prompt=run.plan[0].fixture.prompt;
+  await manager.start({runId,actor:"admin"});
+  const result=await manager.settle();
+  assert.equal(result.phase,"completed",result.error??"");
+  const chat=f.requests.findLast(r=>r.path==="/api/chat"&&r.body.keep_alive!==0).body;
+  assert.ok(JSON.stringify(chat.messages).includes("Eigener Fall analysis"));
+  assert.equal(rows[0].evaluation.manualReviewRequired,true);
+  assert.throws(()=>reviewPackage({...run,status:"completed",nextIndex:1},[{case_index:0,result:rows[0]}]),/Eigene Testfälle/);
 });
