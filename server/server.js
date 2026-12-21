@@ -15,6 +15,7 @@ import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
 import {monitorBackupPressure,handleCoreBackupStatus,configureCoreBackupStatus} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
+import { HTTP_HEADERS_TIMEOUT_MS, HTTP_KEEP_ALIVE_TIMEOUT_MS } from "./utils/httpServerTimeouts.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
 
 import express from "express";
@@ -163,8 +164,12 @@ const uploadTimeoutMs = Number(process.env.EINFO_HTTP_REQUEST_TIMEOUT_MS ?? 3600
 const httpServer = http.createServer({
   requestTimeout: Number.isSafeInteger(uploadTimeoutMs) && uploadTimeoutMs >= 300000
     ? uploadTimeoutMs : 3600000,
-  headersTimeout: 60000,
+  headersTimeout: HTTP_HEADERS_TIMEOUT_MS,
 }, app);
+// Node schließt ungenutzte Keep-Alive-Verbindungen standardmäßig nach 5 s.
+// Ein Client, der eine solche Verbindung genau dann wiederverwendet, erhält
+// ECONNRESET (z. B. Playwright im Langlauf). Länger als übliche Client-Pausen.
+httpServer.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS;
 const io = new SocketIOServer(httpServer, {
   path: "/socket.io",
   cors: { origin: corsOrigin, credentials: true },
