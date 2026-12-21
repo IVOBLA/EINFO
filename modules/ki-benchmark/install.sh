@@ -7,15 +7,20 @@ die(){ echo "KI-Benchmark: $*" >&2; exit 1; }
 [[ $EUID == 0 ]] || die "Root-Rechte erforderlich."
 action="${1:-}"
 case "$action" in
-  install|remove|inspect|enable|disable) [[ $# == 1 ]] || die "Unerwartete Argumente." ;;
+  install|remove|inspect|enable|disable|preflight) [[ $# == 1 ]] || die "Unerwartete Argumente." ;;
   recover) [[ $# -ge 3 && $# -le 24 ]] || die "recover LAUF-ID ERWERBS-ID [OLLAMA-URL ...]" ;;
-  *) die "Aufruf: install.sh install|remove|inspect|recover|enable|disable" ;;
+  *) die "Aufruf: install.sh install|remove|inspect|recover|enable|disable|preflight" ;;
 esac
 # disable only withdraws the execution grant. It must work in every state,
 # also during a deployment, with running services or an open maintenance.
+# preflight only reads and reports; it never waits for or changes anything.
 lenient=0
-[[ "$action" == disable ]] && lenient=1
-soft(){ if [[ $lenient == 1 ]]; then echo "KI-Benchmark: Hinweis: $* Sperre wird trotzdem gesetzt." >&2; else die "$*"; fi; }
+[[ "$action" == disable || "$action" == preflight ]] && lenient=1
+soft(){
+  if [[ $lenient == 0 ]]; then die "$*"; fi
+  if [[ "$action" == disable ]]; then echo "KI-Benchmark: Hinweis: $* Sperre wird trotzdem gesetzt." >&2
+  else echo "KI-Benchmark: Hinweis: $*" >&2; fi
+}
 # Recorded with every grant change: the real system user behind sudo and host.
 operator="${SUDO_USER:-$(id -un)}"
 host="$(hostname -s 2>/dev/null || hostname)"
@@ -93,6 +98,23 @@ chmod -R u=rwX,g=rX,o= "$stage"
 [[ $lenient == 1 ]] || check_stopped || die "Dienst- oder Stabsstatus hat sich geändert."
 args=("$@")
 [[ "$action" == enable || "$action" == disable ]] && args=("$action" "$operator" "$host")
+if [[ "$action" == preflight ]]; then
+  # Only root can read the environment of the running ESAS server process.
+  pid="$(systemctl show -p MainPID --value kanban-server.service 2>/dev/null || echo 0)"
+  envvar(){
+    [[ "$pid" =~ ^[1-9][0-9]*$ && -r "/proc/$pid/environ" ]] || return 0
+    tr '\0' '\n' <"/proc/$pid/environ" | sed -n "s/^$1=//p" | tail -n 1 | tr -cd 'A-Za-z0-9:/._-' | head -c 200
+  }
+  args=(preflight "$pid" "$(envvar EINFO_KI_BENCHMARK)" "$(envvar EINFO_EXTERNAL_WRITERS)" "$(envvar LLM_BASE_URL)" "$root")
+  rc=0
+  runuser -u postgres -- env -i PATH=/usr/bin:/bin "$node" "$stage/server/scripts/kiBenchmarkLifecycle.mjs" "${args[@]}" <"$bootstrap" || rc=$?
+  case $rc in
+    0) echo "KI-Benchmark: Vorprüfung bestanden. Es wurde nichts geändert." >&2 ;;
+    2) echo "KI-Benchmark: Vorprüfung nicht bestanden. Punkte mit Status \"fehler\" oder \"unbekannt\" vor dem Start beheben. Es wurde nichts geändert." >&2 ;;
+    *) die "Vorprüfung fehlgeschlagen. Es wurde nichts geändert." ;;
+  esac
+  exit "$rc"
+fi
 runuser -u postgres -- env -i PATH=/usr/bin:/bin "$node" "$stage/server/scripts/kiBenchmarkLifecycle.mjs" "${args[@]}" <"$bootstrap" ||
   die "SQL-Lifecycle fehlgeschlagen; vorhandene Dienstkonfiguration bleibt unverändert."
 if [[ "$action" == disable ]]; then

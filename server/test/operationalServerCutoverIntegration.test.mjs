@@ -31,6 +31,7 @@ import {createRestoreGate} from "../utils/restoreGate.mjs";
 import {inspectRecovery,recoverBenchmark} from "../../modules/ki-benchmark/recovery.mjs";
 import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
 import {changeExecutionGrant,readExecutionGrant} from "../../modules/ki-benchmark/executionGrant.mjs";
+import {sqlChecks} from "../../modules/ki-benchmark/preflight.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
@@ -580,6 +581,13 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         const deadline=Date.now()+5000;
         while(!await verifyNoDatabaseSessions(offline)&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,25));
         await checkOfflineRecovery(offline);
+        // 3.7: the read-only preflight works on the real schema.
+        const preflight=Object.fromEntries((await sqlChecks(offline)).map(c=>[c.id,c.status]));
+        assert.equal(preflight["module-installed"],"ok");
+        assert.equal(preflight["execution-grant"],"fehler");
+        assert.equal(preflight["no-maintenance"],"ok");
+        assert.equal(preflight["released-databases"],"ok");
+        assert.ok(["ok","hinweis"].includes(preflight["session-idle"]));
       }finally{await lifecycleGeo.end();}
       const markerId=randomUUID();
       await lifecycleCore.query("INSERT INTO public.exclusive_maintenance(operation_id,purpose,actor_id) VALUES($1,'ki-benchmark','ci')",[markerId]);

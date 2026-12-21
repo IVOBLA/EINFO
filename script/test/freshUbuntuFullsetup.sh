@@ -353,6 +353,16 @@ if [[ "$optional" == 0 ]]; then
   curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
   restore_login
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.installed == true and .enabled == false and .executionAvailable == false'
+  # Read-only preflight (3.7): reports while the server runs and changes
+  # nothing; not ready without grant and without EINFO_EXTERNAL_WRITERS=0.
+  preflight_rc=0
+  sudo bash "$benchmark" preflight >"$tmp/preflight.json" || preflight_rc=$?
+  [[ $preflight_rc == 2 ]]
+  jq -e '.ready == false and ([.checks[]|select(.id=="kanban-server")][0].status=="ok") and
+    ([.checks[]|select(.id=="execution-grant")][0].status=="fehler") and
+    ([.checks[]|select(.id=="external-writers")][0].status=="fehler") and
+    ([.checks[]|select(.id=="staff-inactive")][0].status=="ok")' "$tmp/preflight.json"
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.installed == true and .enabled == false'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.execution.granted == false and .execution.lastChange.enabled == false and (.execution.lastChange.user|length) > 0'
   if sudo bash "$benchmark" enable; then echo "Execution grant accepted while server active" >&2; exit 1; fi
   sudo bash "$benchmark" disable | grep -F '"enabled":false'

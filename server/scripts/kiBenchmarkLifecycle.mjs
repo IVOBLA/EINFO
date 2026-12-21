@@ -6,10 +6,11 @@ import {changeBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.
 import {inspectRecovery,recoverBenchmark} from "../../modules/ki-benchmark/recovery.mjs";
 import {verifyNoDatabaseSessions,verifyReleasedDatabases} from "../../modules/ki-benchmark/installerGate.mjs";
 import {changeExecutionGrant,readExecutionGrant} from "../../modules/ki-benchmark/executionGrant.mjs";
+import {hostChecks,sqlChecks,report} from "../../modules/ki-benchmark/preflight.mjs";
 let core,config,geo;
 try{
   const action=process.argv[2];
-  if(!["install","remove","inspect","recover","enable","disable"].includes(action))throw Error("Ungültige Modulaktion");
+  if(!["install","remove","inspect","recover","enable","disable","preflight"].includes(action))throw Error("Ungültige Modulaktion");
   let input="";
   for await(const chunk of process.stdin){input+=chunk;if(input.length>32768)throw Error("Bootstrap zu groß");}
   const targets=readDatabaseBootstrap(JSON.parse(input),["core","config","geo"]);
@@ -27,7 +28,14 @@ try{
   geo=await connect(targets.geo);
   const clients={core,config,geo};
   const verified=()=>verifyNoDatabaseSessions(clients);
-  if(action==="inspect"){
+  if(action==="preflight"){
+    // Read-only measurement-window check (3.7). Facts about the running
+    // server process are read by root in install.sh and passed as arguments.
+    const [mainPid,benchmarkFlag,externalWriters,llmBaseUrl,installDir]=process.argv.slice(3);
+    const result=report([...await hostChecks({facts:{mainPid,benchmarkFlag,externalWriters,llmBaseUrl},installDir}),...await sqlChecks(clients)]);
+    process.stdout.write(JSON.stringify(result,null,2)+"\n");
+    if(!result.ready)process.exitCode=2;
+  }else if(action==="inspect"){
     // Read-only: recovery marker plus the execution grant and its last change.
     const execution=await readExecutionGrant(config);
     let recovery;
