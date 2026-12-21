@@ -43,7 +43,8 @@ nichts Sichtbares.
 sudo bash script/deploy.sh --mit-benchmark
 ```
 
-Die Installation lässt die Ausführung gesperrt. Die Freigabe folgt in Schritt 4, weil sie gestoppte Dienste verlangt.
+Die Installation lässt die Ausführung gesperrt. Laufende Dienste (`kanban-server`, `kanban-wms`, `chatbot`) stoppt
+sie selbst und startet sie nach Erfolg wieder; bei einem Fehler bleiben sie gestoppt.
 
 ### 4. Messfenster vorbereiten
 
@@ -61,13 +62,11 @@ Die Installation lässt die Ausführung gesperrt. Die Freigabe folgt in Schritt 
      sudo tee /etc/systemd/system/kanban-server.service.d/60-messfenster.conf >/dev/null
    ```
 
-4. Ausführung freigeben. Die Freigabe verlangt gestoppte Dienste, daher in dieser Reihenfolge:
+4. Ausführung freigeben. `enable` stoppt laufende Dienste selbst, gibt frei und startet sie danach wieder; dabei
+   wird auch die Ergänzung aus Schritt 3 wirksam:
 
    ```bash
-   sudo systemctl stop kanban-wms kanban-server
    sudo bash modules/ki-benchmark/install.sh enable
-   sudo systemctl daemon-reload
-   sudo systemctl start kanban-server kanban-wms
    ```
 
 5. Geladene Modelle entladen. Seit `OLLAMA_KEEP_ALIVE=-1` bleiben Modelle dauerhaft geladen; der Benchmark bricht

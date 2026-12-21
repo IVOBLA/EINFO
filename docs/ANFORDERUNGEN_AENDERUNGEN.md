@@ -927,3 +927,10 @@ System, auf dem schon ein Stab lief, nicht startbar (aufgefallen am Testsystem).
 fiktiven Ausgangszustand verwenden, genügt jetzt: kein Stab aktiv und Demomodus aus. Normalbetrieb und Arbeitsbereich
 eines beendeten Stabs sind beide zulässig (Ausführung, Profilübernahme und Vorprüfung). Die Vorprüfung meldet den
 Whisper-Prozess der Spracherkennung nur noch als Hinweis, nicht als blockierenden Serverprozess.
+
+## 21.12.2026 – Installation ohne manuelle Dienststeuerung und ohne halb aktualisierten Stand
+
+`install.sh install|remove|enable` (bzw. `deploy.sh --mit-benchmark|--ohne-benchmark`) stoppen laufende ESAS-Dienste
+selbst und starten sie nach Erfolg wieder; ein aktiver Stab blockiert weiterhin. `deploy.sh` bricht ein Code-Update als
+root oder bei fremd besessenen Dateien vor jeder Änderung mit Anleitung ab (Anlass: Testsystem, abgebrochenes Update
+nach früherem Aufruf mit `sudo`).

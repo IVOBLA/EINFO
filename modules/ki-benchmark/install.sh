@@ -1,9 +1,20 @@
 #!/usr/bin/env bash
-# Optional offline installation, inspection and verified recovery. No service starts.
+# Optional offline installation, inspection and verified recovery. install,
+# remove and enable stop running ESAS services themselves (inactive Stab only)
+# and start exactly those again after success; other actions start nothing.
 set -euo pipefail
 set +x
 umask 077
-die(){ echo "KI-Benchmark: $*" >&2; exit 1; }
+# Units stopped by this script for install/remove/enable (started again only
+# after success). On any failure they stay stopped for a checked restart.
+restart=()
+die(){
+  echo "KI-Benchmark: $*" >&2
+  if ((${#restart[@]})); then
+    echo "KI-Benchmark: Gestoppte Dienste bleiben vorsorglich gestoppt. Nach Prüfung: sudo systemctl start ${restart[*]}" >&2
+  fi
+  exit 1
+}
 [[ $EUID == 0 ]] || die "Root-Rechte erforderlich."
 action="${1:-}"
 case "$action" in
@@ -77,6 +88,25 @@ check_stopped(){
   [[ $rc == 1 ]] || return 1
   bash "$root/script/checkDeployStab.sh"
 }
+# install, remove and enable need stopped services. Running ones are stopped
+# here (only with inactive Stab) and started again after success, so the
+# documented manual stop/start sequence is no longer necessary.
+if [[ "$action" == install || "$action" == remove || "$action" == enable ]]; then
+  bash "$root/script/checkDeployStab.sh" || die "Stab aktiv oder Stabsstatus unbekannt; nichts geändert."
+  for unit in kanban-server.service kanban-wms.service chatbot.service; do
+    if [[ "$(systemctl show -p ActiveState --value "$unit" 2>/dev/null)" =~ ^(active|activating|reloading)$ ]]; then restart+=("$unit"); fi
+  done
+  if ((${#restart[@]})); then
+    echo "KI-Benchmark: Stoppe ${restart[*]} für die Moduländerung; Start nach Erfolg automatisch." >&2
+    systemctl stop "${restart[@]}" || die "Dienste konnten nicht gestoppt werden."
+  fi
+fi
+started_again(){
+  ((${#restart[@]})) || return 0
+  systemctl daemon-reload
+  systemctl start "${restart[@]}" || { echo "KI-Benchmark: Start fehlgeschlagen: ${restart[*]} – systemctl status prüfen." >&2; return 1; }
+  echo "KI-Benchmark: Dienste wieder gestartet: ${restart[*]}"
+}
 [[ $lenient == 1 ]] || check_stopped || die "Stabsstatus oder Stillstand der Dienste nicht bestätigt."
 dropin=/etc/systemd/system/kanban-server.service.d
 flag="$dropin/50-einfo-ki-benchmark.conf"
@@ -124,7 +154,8 @@ fi
 check_stopped || die "Dienst- oder Stabsstatus hat sich geändert; Modulstatus prüfen."
 if [[ "$action" == enable ]]; then
   echo "KI-Benchmark: Ausführung freigegeben (protokolliert für $operator auf $host). Nach dem Messfenster mit disable wieder sperren."
-  exit 0
+  started_again
+  exit
 fi
 if [[ "$action" == inspect || "$action" == recover ]]; then
   echo "KI-Benchmark: Prüfung $action abgeschlossen. Dienstkonfiguration unverändert, Dienste bleiben gestoppt."
@@ -141,4 +172,9 @@ else
   rm -f -- "$flag"
 fi
 systemctl daemon-reload
+if ((${#restart[@]})); then
+  echo "KI-Benchmark: SQL-Lifecycle und Admin-Dropin $action erfolgreich. Benchmark-Ausführung nicht freigegeben."
+  started_again
+  exit
+fi
 echo "KI-Benchmark: SQL-Lifecycle und Admin-Dropin $action erfolgreich. Dienste bleiben gestoppt; Benchmark-Ausführung nicht freigegeben."
