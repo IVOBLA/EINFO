@@ -184,3 +184,21 @@ test("fremde Modelle werden einmal je Server vor dem ersten eigenen Aufruf entla
   await assert.rejects(g.adapter.execute(g.item,{lease:g.lease}),{code:"BENCHMARK_MODEL_NOT_EXCLUSIVE"});
   assert.deepEqual(g.events,[]);
 });
+
+test("ein anfangs leerer Server gilt ebenfalls als geprüft: A→B→A mit fremdem Modell bricht ab (Codex)",async()=>{
+  const f=fixture();
+  const resident={a:[],b:[]};
+  let unloads=0;
+  for(const [name,client] of [["a",f.a],["b",f.b]]){
+    client.serverFingerprint=name;
+    client.assertExclusiveModel=async(_m,_d,_s,{unloaded=false}={})=>{
+      if(!unloaded&&resident[name].length)throw Object.assign(Error("Fremdes Modell"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+    };
+    client.unloadAll=async()=>{unloads++;resident[name]=[];};
+  }
+  await f.adapter.execute(f.item,{lease:f.lease});
+  await f.adapter.execute({...f.item,model:{name:"second",digest:"sha2",serverId:"b"}},{lease:f.lease});
+  resident.a=["fremd"];
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_MODEL_NOT_EXCLUSIVE"});
+  assert.equal(unloads,0);
+});

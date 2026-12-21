@@ -516,6 +516,5 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Hochwasserübung, ScenarioPack, Simulationsstart und einzelne Simulationsschritte beginnen in einem festen, fiktiven Ausgangszustand. Einsätze, Meldungen und Aufgaben des Arbeitsbereichs gelangen nicht in das Modell. Für diese Läufe ist ein Prüfpaket verfügbar.
 * Zusätzlich lassen sich Lageanalyse, Lagefragen, Simulationsstart und einzelne Simulationsschritte als Kurztest oder mit allen Standardfällen sowie die aktiven eigenen Fälle einer Textaufgabe ausführen.
 * Der Benchmark lässt sich auch nach einem beendeten Stab ausführen, ohne Initialsetup. Ein aktiver Stab oder ein eingeschalteter Demomodus verhindert den Start weiterhin.
-* Beim Start eines Benchmarklaufs stoppt ESAS Fetcher, Chatbot und Worker selbst und startet sie nach dem Lauf wieder; geladene Modelle auf dem Modellserver werden vorher entladen. Nach der Installation ist für den Benchmark keine Konsole mehr nötig.
-* Die Installation des Zusatzmoduls stoppt laufende ESAS-Dienste selbst und startet sie danach wieder.
+* Beim Start eines Benchmarklaufs stoppt ESAS Fetcher, Chatbot und Worker selbst und startet sie nach dem Lauf wieder; geladene Modelle auf dem Modellserver werden vorher entladen.
 * Offen: echte Messung am Zielrechner und fachliche Gesamtabnahme. Das Zusatzmodul ist keine Voraussetzung für ESAS.

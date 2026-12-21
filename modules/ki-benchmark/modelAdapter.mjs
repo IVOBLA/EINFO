@@ -107,9 +107,11 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
         serverFingerprint:model.serverFingerprint,ollamaVersion:model.ollamaVersion,task:fixture.task,think:model.profile?.think},client};
       const identity=await verify(target,signal,lease);
       try{
+        // Every server counts as initialized after its first check, also when it
+        // was already empty, so a later return (A→B→A) never unloads silently.
+        const key=client.serverFingerprint??model.serverId;
         try{await client.assertExclusiveModel(model.name,model.digest,signal);}
         catch(error){
-          const key=client.serverFingerprint??model.serverId;
           if(loaded||cleared.has(key)||error?.code!=="BENCHMARK_MODEL_UNCONFIRMED"||typeof client.unloadAll!=="function")throw error;
           cleared.add(key);
           await lease.assertExclusive();
@@ -117,6 +119,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
           await lease.assertExclusive();
           await client.assertExclusiveModel(model.name,model.digest,signal);
         }
+        cleared.add(key);
       }catch(error){
         // No generation has been dispatched for this target. A foreign
         // pre-existing model is a confirmed rejection, not an uncertain write.
