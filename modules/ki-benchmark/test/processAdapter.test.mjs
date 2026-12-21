@@ -462,11 +462,11 @@ test("Hochwasserübung über 100 echte Worker-Aufträge mit ESAS-Vorlagen und Ne
     board:{columns:{neu:{items:[{id:"i1",content:"Übungsgebiet"}]}}},
     protocol:i?[{id:"PRIVATE_UUID",nr:i,information:"Stand "+i}]:[]});
   const probe=Object.assign(()=>assert.fail(),{
-    captureSequence:async({history})=>({rollbackVerified:true,snapshot:snapshot(history.length),baselineDigest,stateDigest:stateDigest(history.length)}),
+    captureSequence:async({history})=>({rollbackVerified:true,snapshot:snapshot(history.length),baselineDigest,stateDigest:stateDigest(history.length),base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}}),
     applySequence:async({history,stepId,capturedAt,raw:answer})=>{
       const i=history.length;
       assert.equal(answer,raw);assert.equal(Date.parse(capturedAt),Date.parse("2026-06-01T06:00:00Z")+i*300000);
-      return {applicationVerified:true,rollbackVerified:true,snapshot:snapshot(i+1),baselineDigest,stateDigest:stateDigest(i+1),
+      return {applicationVerified:true,rollbackVerified:true,snapshot:snapshot(i+1),baselineDigest,stateDigest:stateDigest(i+1),base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)},
         acceptedStep:{stepId,capturedAt,raw:answer,activeRoles:["S2"],stateDigest:stateDigest(i+1)}};
     }
   });
@@ -502,6 +502,8 @@ test("Hochwasserübung über 100 echte Worker-Aufträge mit ESAS-Vorlagen und Ne
     assert.ok(!user.includes("PRIVATE_UUID")&&!user.includes(cases[i].criterion));
     if(i)assert.ok(user.includes('"id":'+i+',"information":"Stand '+i+'"'));
     assert.equal(rows[i].sequenceCheckpoint.context.history.length,i+1);
+    // Core attests the fictional starting state of every step (3.3).
+    assert.equal(rows[i].baseVersion,"leer-2026-12-21.1");assert.equal(rows[i].baseDigest,"f".repeat(64));
   }
   assert.equal(f.loaded(),false);
 });
@@ -527,10 +529,10 @@ test("Übungsmanager verbindet konfigurierte Planung, Sperre, Worker, Pause und 
   let held=false,releases=0,run,manager;
   const rows=[];
   const probe=Object.assign(()=>assert.fail(),{
-    captureSequence:async()=>({rollbackVerified:true,snapshot,baselineDigest,stateDigest}),
+    captureSequence:async()=>({rollbackVerified:true,snapshot,baselineDigest,stateDigest,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}}),
     applySequence:async({stepId,capturedAt,raw,history})=>{
       assert.equal(held,true);assert.equal(history.length,rows.length);
-      return {applicationVerified:true,rollbackVerified:true,snapshot,baselineDigest,stateDigest,
+      return {applicationVerified:true,rollbackVerified:true,snapshot,baselineDigest,stateDigest,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)},
         acceptedStep:{stepId,capturedAt,raw,activeRoles:[],stateDigest}};
     }
   });
@@ -597,8 +599,8 @@ test("ScenarioPack prüft alle Standardfälle getrennt und übergibt nur vollst�
   const probe=Object.assign(async({phase,context,raw})=>{
     assert.equal(phase,"experimental");assert.equal(context.protocolLimit,1);
     assert.deepEqual(context.activeRoles,["S4"]);assert.equal(raw,response([entry]));
-    calls++;return {applicationVerified:true,rollbackVerified:true};
-  },{capture:async()=>({rollbackVerified:true,snapshot:{scope,roles:{active:["S4"]},protocol:[{information:"PRIVATE_RAW"}]}})});
+    calls++;return {applicationVerified:true,rollbackVerified:true,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};
+  },{capture:async()=>({rollbackVerified:true,snapshot:{scope,roles:{active:["S4"]},protocol:[{information:"PRIVATE_RAW"}]},base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}})});
   const experimentalProvider=createExperimentalProvider({probe,resolveScope:async()=>scope,
     loadLimits:async()=>({min:1,max:1}),loadTaskConfig:async()=>({numCtx:4096,maxTokens:400,temperature:.1}),
     loadTemplates:async()=>JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url)))});
@@ -611,6 +613,7 @@ test("ScenarioPack prüft alle Standardfälle getrennt und übergibt nur vollst�
       const result=await adapter.execute({...item,index,fixture},{lease:f.lease});
       assert.equal(result.simulationPhase,"experimental");
       assert.equal(result.evaluation.applicationVerified,true);
+      assert.deepEqual([result.baseVersion,result.baseDigest],["leer-2026-12-21.1","f".repeat(64)]);
       const chat=f.requests.findLast(r=>r.path==="/api/chat").body;
       assert.match(chat.messages[1].content,/WORLD_NOW:/);
       assert.ok(chat.messages[1].content.includes(fixture.prompt));

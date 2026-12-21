@@ -9,6 +9,7 @@ import {createExerciseRuntime} from "../../exerciseRuntime.mjs";
 import {createRestoreGate} from "../../../../server/utils/restoreGate.mjs";
 import {createOperationalScenarios} from "../../../../server/services/operationalScenarios.mjs";
 import {defaultChatbotBehavior} from "../../../../server/utils/chatbotBehaviorConfig.mjs";
+import {FICTIONAL_BASE} from "../../fictionalBase.mjs";
 
 export async function checkExercise({core,registry,repository,markers,dataDir}){
   const gate=createRestoreGate();
@@ -44,6 +45,8 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       if(req.url==="/api/ps")return send({models:loaded?[{name,digest,size:200,size_vram:100,context_length:4096}]:[]});
       assert.equal(req.url,"/api/chat");
       assert.equal(gate.active,true);
+      // 3.3: actual workspace data never reaches a model request.
+      assert.doesNotMatch(JSON.stringify(body),/ECHTDATEN/);
       assert.equal(body.model,name);
       if(body.keep_alive===0){unloads++;loaded=false;return send({done:true});}
       if(textTask==="experimental"){
@@ -91,7 +94,12 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES('ci_exercise','Test','Test',false,'planned');
     INSERT INTO public.scenario_sequences(scenario_id) VALUES('ci_exercise');
     UPDATE public.scenario_state SET scenario_id='ci_exercise' WHERE singleton;
+    INSERT INTO public.incidents(id,scenario_id,human_id,title,column_id,sort_order)
+      VALUES('11111111-2222-4333-8444-555555555555','ci_exercise',1,'ECHTDATEN Einsatz','neu',0);
+    INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,status,responsible_id)
+      VALUES('11111111-2222-4333-8444-666666666666','ci_exercise','S4','S4','ECHTDATEN Aufgabe','Neu','S4');
     COMMIT`);
+  let experimentalBase;
   try{
     await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
     const before=await state();
@@ -175,6 +183,12 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     const results=await repository.comparisonRows(runId);
     assert.equal(results.length,21);
     assert.ok(results.every(({result:r})=>r.simulationPhase==="experimental"&&r.evaluation.applicationVerified&&r.evaluation.rollbackVerified));
+    // Review package only with the Core proof of the fictional base.
+    const packPacket=await repository.exportReviews(runId);
+    assert.equal(packPacket.base.version,FICTIONAL_BASE.version);
+    assert.equal(packPacket.cases.length,21);
+    assert.ok(results.every(({result:r})=>r.baseVersion===FICTIONAL_BASE.version&&r.baseDigest===packPacket.base.digest));
+    experimentalBase=packPacket.base;
     assert.deepEqual(await state(),before);
     assert.equal(await markers.read(),null);
     textTask=null;
@@ -200,6 +214,10 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     assert.equal(unloads,7);
     const rows=await repository.comparisonRows(runId);
     assert.equal(rows.length,100);
+    const exercisePacket=await repository.exportReviews(runId);
+    assert.deepEqual(exercisePacket.base,experimentalBase);
+    assert.equal(exercisePacket.cases.length,100);
+    assert.doesNotMatch(JSON.stringify(exercisePacket),/ECHTDATEN/);
     const summary=await repository.runSummary(runId);
     const report=exerciseEvidence(JSON.parse(exportJson(rows.map(row=>row.result),
       {runId,catalogVersion:summary.catalog_version,status:summary.status,total:summary.total,nextIndex:summary.nextIndex})));
@@ -208,6 +226,8 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     assert.ok(rows.every(({result:r})=>r.evaluation.rollbackVerified&&Number.isFinite(r.ttftMs)&&
       !Object.hasOwn(r,"raw")&&!Object.hasOwn(r,"sequenceCheckpoint")));
     await core.query(`BEGIN;
+      DELETE FROM public.tasks WHERE scenario_id='ci_exercise';
+      DELETE FROM public.incidents WHERE scenario_id='ci_exercise';
       UPDATE public.scenario_state SET scenario_id=NULL WHERE singleton AND scenario_id='ci_exercise';
       DELETE FROM public.scenario_sequences WHERE scenario_id='ci_exercise';
       DELETE FROM public.scenarios WHERE id='ci_exercise';

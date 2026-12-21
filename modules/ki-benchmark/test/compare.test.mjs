@@ -115,3 +115,14 @@ test("normale Operationsfälle und ScenarioPack dürfen keine gemeinsame Freigab
   results[1].result.simulationPhase="operations";
   assert.throws(()=>compareRun(run,results),/konsistent/);
 });
+test("Simulationsergebnisse sind nur bei gleichem fiktivem Ausgangszustand vergleichbar",()=>{
+  const proof={baseVersion:"leer-2026-12-21.1",baseDigest:"f".repeat(64)};
+  assert.equal(compare(rows(proof),rows({...proof,profileId:"candidate"})).comparable,true);
+  for(const patch of [{baseDigest:"e".repeat(64)},{baseVersion:"leer-alt"},{baseVersion:undefined,baseDigest:undefined}]){
+    const result=compare(rows(proof),rows({...proof,...patch,profileId:"candidate"}));
+    assert.equal(result.comparable,false);assert.equal(result.baseMismatches.length,2);
+  }
+  // A base change inside one profile is never a uniform measurement.
+  const mixed=rows(proof);mixed[1]={...mixed[1],baseDigest:"e".repeat(64)};
+  assert.equal(compare(rows(proof),mixed).candidate.consistent,false);
+});

@@ -37,7 +37,8 @@ export function createExerciseProvider({probe,resolveScope,loadTemplates=promptB
       throw Error("Operationsvorlage enthält die aktuelle Übungsmeldung nicht");
     const {maxBoardItems,maxProtokollItems,maxAufgabenItems}=CONFIG.prompt;
     const exerciseDigest=createHash("sha256").update(JSON.stringify([
-      args.fixture.version,result.promptVersion,result.validationContext.activeRoles,maxBoardItems,maxProtokollItems,maxAufgabenItems
+      args.fixture.version,result.promptVersion,result.validationContext.activeRoles,maxBoardItems,maxProtokollItems,maxAufgabenItems,
+      result.fictionalBase.version,result.fictionalBase.digest
     ])).digest("hex");
     const previous=args.previousContext??args.referenceContext;
     if(previous&&previous.exerciseDigest!==exerciseDigest)

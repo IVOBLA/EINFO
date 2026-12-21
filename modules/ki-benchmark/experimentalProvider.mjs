@@ -28,9 +28,10 @@ export function createExperimentalProvider({probe,resolveScope,loadLimits,loadTe
        !lease?.operationId||item.sequence!==undefined)throw Error("Ungültiger experimenteller Katalogfall");
     await lease.assertExclusive();
     const scope=await resolveScope({item,lease,signal});
-    const {snapshot,rollbackVerified}=await probe.capture({scope,lease});
-    if(rollbackVerified!==true||!isDeepStrictEqual(scope,snapshot?.scope)||!Array.isArray(snapshot?.roles?.active))
-      throw Error("Experimenteller Core-Kontext nicht bestätigt");
+    const {snapshot,rollbackVerified,base}=await probe.capture({scope,lease});
+    if(rollbackVerified!==true||!isDeepStrictEqual(scope,snapshot?.scope)||!Array.isArray(snapshot?.roles?.active)||
+      typeof base?.version!=="string"||!/^[a-f0-9]{64}$/.test(base?.digest??""))
+      throw Error("Experimenteller Core-Kontext oder fiktiver Ausgangszustand nicht bestätigt");
     const {min,max}=await loadLimits({fixture,lease,signal});
     if(!Number.isSafeInteger(min)||!Number.isSafeInteger(max)||min<0||max<min||max>500)
       throw Error("Ungültiges ScenarioPack-Meldungslimit");
@@ -47,18 +48,23 @@ export function createExperimentalProvider({probe,resolveScope,loadLimits,loadTe
     if(item.templateDigest!==undefined&&prompt.promptVersion!==item.templateDigest)throw Error("ScenarioPack-Vorlagen geändert");
     if(!prompt.messages.some(m=>m.role==="user"&&m.content.includes(scenarioControl)))
       throw Error("Experimentelle Vorlage enthält keine vollständige Szenario-Steuerung");
-    const promptVersion=createHash("sha256").update(JSON.stringify([prompt.promptVersion,"experimental",activeRoles,min,max])).digest("hex");
-    return {...prompt,promptVersion,validationContext,applicationContext:{scope,validationContext,min,context:{
+    const promptVersion=createHash("sha256").update(JSON.stringify([prompt.promptVersion,"experimental",activeRoles,min,max,
+      base.version,base.digest])).digest("hex");
+    const fictionalBase={version:base.version,digest:base.digest};
+    return {...prompt,promptVersion,validationContext,fictionalBase,applicationContext:{scope,validationContext,min,fictionalBase,context:{
       scope,stepId:"experimental:"+lease.operationId+":"+item.index,capturedAt:"2026-06-01T06:00:00.000Z",
       incidents:{},protocol:{},activeRoles:snapshot.roles.active,protocolMin:min,protocolLimit:max}}};
   }
-  async function apply({scope,validationContext,min,context,phase,raw,lease}){
+  async function apply({scope,validationContext,min,fictionalBase,context,phase,raw,lease}){
     const validated=validateSimulationResponse(raw,"experimental",{activeRoles:validationContext.activeRoles,
       protocolNumbers:new Set(),taskIds:new Set()});
     const count=validated.parsed?.operations.protokoll.create.length;
     if(phase!=="experimental"||!validated.valid||count<min||count>context.protocolLimit)
       throw Object.assign(Error("Experimentelle Meldungen außerhalb des erlaubten Rahmens"),{status:409});
-    return probe({scope,context,raw,phase,lease});
+    const proof=await probe({scope,context,raw,phase,lease});
+    if(proof?.base?.version!==fictionalBase?.version||proof?.base?.digest!==fictionalBase?.digest)
+      throw Object.assign(Error("Fiktiver Ausgangszustand während der Prüfung verändert"),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+    return proof;
   }
   return Object.freeze({prepare,apply});
 }

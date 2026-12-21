@@ -5,7 +5,7 @@ import {loadExerciseCases} from "../longExercise.mjs";
 import {exportJson} from "../export.mjs";
 const input=()=>JSON.parse(exportJson(loadExerciseCases().map((c,i)=>({
   caseId:c.id,catalogVersion:c.version,simulationPhase:"operations",task:"operations",raw:"PRIVATE",
-  serverId:"local",modelName:"fixture",modelDigest:"a".repeat(64),profileId:"b".repeat(64),promptVersion:"c".repeat(64),
+  serverId:"local",modelName:"fixture",modelDigest:"a".repeat(64),profileId:"b".repeat(64),promptVersion:"c".repeat(64),baseVersion:"leer-2026-12-21.1",baseDigest:"d".repeat(64),
   ollamaVersion:"fixture",repetition:0,durationMs:i,ttftMs:i?null:0,
   evaluation:{completed:true,firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,
     invalidApplied:0,applicationVerified:true,rollbackVerified:true}})),
@@ -21,7 +21,7 @@ test("offline report keeps unknown metrics separate and never approves models",(
 });
 test("no incomplete, repeated, mixed or reordered sequences",()=>{
   for(const mutate of [x=>x.status="aborted",x=>delete x.status,x=>x.nextIndex--,x=>x.results.pop(),
-    x=>x.results.reverse(),x=>x.results[20].modelDigest="c".repeat(64),x=>x.results[5].repetition=1,
+    x=>x.results.reverse(),x=>x.results[20].modelDigest="c".repeat(64),x=>x.results[30].baseDigest="e".repeat(64),x=>{for(const r of x.results)delete r.baseDigest;},x=>x.results[5].repetition=1,
     x=>{x.results.push(...x.results);x.total=x.nextIndex=200;}]){
     const data=input();mutate(data);assert.throws(()=>exerciseEvidence(data));
   }

@@ -16,6 +16,7 @@ import {fileURLToPath} from "node:url";
 import {provisionDatabaseArchitecture} from "../db/provision.mjs";
 import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap} from "../db/registry.mjs";
 import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
+import {FICTIONAL_BASE} from "../../modules/ki-benchmark/fictionalBase.mjs";
 import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
 import {createConfiguredRunPlanner} from "../../modules/ki-benchmark/runPlanning.mjs";
@@ -700,30 +701,39 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         assert.equal(await guardRepo.lockMarker(client,randomUUID(),marker.leaseId),false);
       });
       let blockedDeletes=0;
-      const probe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>{
-        // A separate PostgreSQL session tries to delete the actual row while
-        // the application probe holds it. The bounded lock timeout is a
-        // deterministic contention regression, not a load test.
+      // A separate PostgreSQL session tries to delete the actual row while
+      // the application probe holds it. The bounded lock timeout is a
+      // deterministic contention regression, not a load test.
+      const contended=work=>probeRegistry.coreRollbackTransaction(async client=>{
+        const value=await work(client);
         await probeDb.query("SET lock_timeout='150ms'");
         try{
           await assert.rejects(probeDb.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]),{code:"55P03"});
           blockedDeletes++;
         }finally{await probeDb.query("RESET lock_timeout");}
-        return [];
-      }});
-      const args={scope,context:{scope,stepId:"ci-probe",capturedAt:new Date().toISOString(),incidents:{},protocol:{}},
+        return value;
+      });
+      // 3.3: every probe starts in the fixed fictional workspace, never in
+      // the actual one. The actual scope is rejected outright.
+      const realScope=scope,fictional={...FICTIONAL_BASE.scope};
+      const probe=createOperationalSimulationProbe({rollbackTransaction:contended,dataDir:data,base:FICTIONAL_BASE});
+      await assert.rejects(probe.capture({scope:realScope,lease}),{status:409});
+      {
+      const args={scope:fictional,context:{scope:fictional,stepId:"ci-probe",capturedAt:new Date().toISOString(),incidents:{},protocol:{}},
         raw:JSON.stringify({operations:{board:{createIncidentSites:[{content:"Rollback Probe",status:"open",ort:"Test",typ:"T1"}],updateIncidentSites:[]},
           protokoll:{create:[{information:"Nur CI",infoTyp:"Info",anvon:"POL",richtung:"ein",ergehtAn:["S3"]}]}}}),
         phase:"operations"};
       // A point-in-time assertion alone is no longer sufficient.
       await assert.rejects(probe({...args,lease:{assertExclusive:async()=>{},requireRecovery:()=>{}}}),/Betriebsverriegelung|Wartungsverriegelung/);
-      await assert.rejects(probe.capture({scope,lease:{assertExclusive:async()=>{},requireRecovery:()=>{}}}),/Betriebsverriegelung|Wartungsverriegelung/);
-      const initial=await probe.capture({scope,lease});
+      await assert.rejects(probe.capture({scope:fictional,lease:{assertExclusive:async()=>{},requireRecovery:()=>{}}}),/Betriebsverriegelung|Wartungsverriegelung/);
+      const initial=await probe.capture({scope:fictional,lease});
       assert.equal(initial.rollbackVerified,true);
-      assert.deepEqual(initial.snapshot.scope,scope);
+      assert.deepEqual(initial.snapshot.scope,fictional);
+      assert.equal(initial.base.version,FICTIONAL_BASE.version);assert.match(initial.base.digest,/^[a-f0-9]{64}$/);
       const result=await probe({...args,lease,includeSnapshot:true});
       assert.equal(blockedDeletes,2);
       assert.equal(result.applicationVerified,true);assert.equal(result.rollbackVerified,true);
+      assert.deepEqual(result.base,initial.base);
       assert.equal(result.applied.board.appliedCount,1);assert.equal(result.applied.protokoll.appliedCount,1);
       const created=result.snapshot.board.columns.neu.items.find(card=>card.content==="Rollback Probe");
       assert.ok(created?.id);
@@ -736,39 +746,40 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.ok(!initial.snapshot.validationContext.incidentIds.includes(created.id));
       assert.ok(!initial.snapshot.validationContext.protocolNumbers.includes(message.nr));
       assert.deepEqual(await snapshot(),before);
-      assert.deepEqual(await probe.capture({scope,lease}),initial);
+      assert.deepEqual(await probe.capture({scope:fictional,lease}),initial);
       assert.equal(blockedDeletes,3);
       // A new transaction recreates the accepted first step, with the same
       // incident ID/GZ but a fresh SQL-generated protocol UUID. The next
       // actual strict application must use the reconstructed revisions.
-      const baseSequence=await probe.captureSequence({scope,lease});
-      const firstStep=await probe.applySequence({scope,lease,history:[],baselineDigest:baseSequence.baselineDigest,
+      const baseSequence=await probe.captureSequence({scope:fictional,lease});
+      const firstStep=await probe.applySequence({scope:fictional,lease,history:[],baselineDigest:baseSequence.baselineDigest,
         expectedStateDigest:baseSequence.stateDigest,expectedActiveRoles:baseSequence.snapshot.roles.active,
         stepId:"ci-sequence-1",capturedAt:"2026-12-20T10:01:00Z",raw:args.raw});
-      const restored=await probe.captureSequence({scope,lease,history:[firstStep.acceptedStep],baselineDigest:firstStep.baselineDigest});
+      const restored=await probe.captureSequence({scope:fictional,lease,history:[firstStep.acceptedStep],baselineDigest:firstStep.baselineDigest});
       assert.equal(restored.stateDigest,firstStep.stateDigest);
       const refId=restored.snapshot.validationContext.incidentIds[0],refNr=restored.snapshot.validationContext.protocolNumbers[0];
       assert.equal(refId,firstStep.snapshot.validationContext.incidentIds[0]);
       assert.equal(refNr,firstStep.snapshot.validationContext.protocolNumbers[0]);
       assert.notEqual(restored.snapshot.protocol[0].id,firstStep.snapshot.protocol[0].id);
-      const secondStep=await probe.applySequence({scope,lease,history:[firstStep.acceptedStep],baselineDigest:restored.baselineDigest,
+      const secondStep=await probe.applySequence({scope:fictional,lease,history:[firstStep.acceptedStep],baselineDigest:restored.baselineDigest,
         expectedStateDigest:restored.stateDigest,expectedActiveRoles:restored.snapshot.roles.active,
         stepId:"ci-sequence-2",capturedAt:"2026-12-20T10:02:00Z",
         raw:JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[{incidentId:refId,changes:{status:"erledigt"}}]},
           protokoll:{create:[{information:"Antwort",infoTyp:"Info",anvon:"POL",richtung:"ein",bezugNr:refNr}]}}})});
       assert.equal(secondStep.snapshot.board.columns.erledigt.items[0].id,refId);
       assert.equal(secondStep.snapshot.protocol.length,2);
-      const resumed=await probe.captureSequence({scope,lease,history:[firstStep.acceptedStep,secondStep.acceptedStep],baselineDigest:restored.baselineDigest});
+      const resumed=await probe.captureSequence({scope:fictional,lease,history:[firstStep.acceptedStep,secondStep.acceptedStep],baselineDigest:restored.baselineDigest});
       assert.equal(resumed.stateDigest,secondStep.stateDigest);
-      await assert.rejects(probe.captureSequence({scope,lease,history:[{...firstStep.acceptedStep,stateDigest:"0".repeat(64)}],
+      await assert.rejects(probe.captureSequence({scope:fictional,lease,history:[{...firstStep.acceptedStep,stateDigest:"0".repeat(64)}],
         baselineDigest:restored.baselineDigest}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
-      await assert.rejects(probe.captureSequence({scope,lease,history:[firstStep.acceptedStep],
+      await assert.rejects(probe.captureSequence({scope:fictional,lease,history:[firstStep.acceptedStep],
         baselineDigest:"0".repeat(64)}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
       assert.deepEqual(await snapshot(),before);
-      assert.deepEqual(await probe.capture({scope,lease}),initial);
+      assert.deepEqual(await probe.capture({scope:fictional,lease}),initial);
+      }
       // Actual separate transport processes + the real replay service. This
       // is a bounded functional mock-model test, not a 100-step load test.
-      const workerProbe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,getOnlineRoles:async()=>[]});
+      const workerProbe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,base:FICTIONAL_BASE});
       const name="ci-sequence",digest="a".repeat(64),version="ci-version";
       let loaded=false,generations=0;
       const mock=createHttpServer(async(req,res)=>{
@@ -797,7 +808,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       try{
         const url="http://127.0.0.1:"+mock.address().port;
         const model={name,digest,serverId:"local",serverFingerprint:createHash("sha256").update(url).digest("hex"),ollamaVersion:version,timeoutMs:10000};
-        const provider=createCoreSequenceProvider({probe:workerProbe,resolveScope:async()=>scope,
+        const provider=createCoreSequenceProvider({probe:workerProbe,resolveScope:async()=>({...FICTIONAL_BASE.scope}),
           resolveStepTime:async({item})=>Date.UTC(2026,11,20,10,item.sequence.step),
           preparePrompt:async({coreSnapshot})=>({messages:[{role:"system",content:JSON.stringify(coreSnapshot.validationContext)}],
             options:{temperature:.02},promptVersion:"ci",profileId:"baseline"})});
@@ -830,29 +841,40 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       await lease.release();
       assert.equal(await guardRepo.read(),null);
       assert.equal((await request("/api/protocol")).result.items.length,0);
-      // Exercise context reads only the active roles in one bounded query.
-      // A changed task must invalidate the old baseline before replay.
+      // 3.3: actual tasks, incidents and protocol entries of the workspace
+      // never enter the benchmark context, and changing them does not alter
+      // the fixed fictional baseline. The actual rows stay untouched.
       const taskIds=[randomUUID(),randomUUID()];
       await probeDb.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,status,responsible_id)
-        VALUES ($1,$3,'S4','S4','Versorgung prüfen','Neu','S4'),($2,$3,'S3','S3','Andere Rolle','Neu','S3')`,
+        VALUES ($1,$3,'S4','S4','ECHTDATEN Versorgung prüfen','Neu','S4'),($2,$3,'S3','S3','ECHTDATEN Andere Rolle','Neu','S3')`,
         [...taskIds,scope.id]);
+      const realIncident=randomUUID();
+      await probeDb.query(`INSERT INTO public.incidents(id,scenario_id,human_id,title,column_id,sort_order)
+        VALUES($1,$2,999999,'ECHTDATEN Einsatz','neu',0)`,[realIncident,scope.id]);
       const taskProbe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,
-        dataDir:data,getOnlineRoles:async()=>["S4"]});
+        dataDir:data,base:FICTIONAL_BASE});
       const captureTasks=async baselineDigest=>{
         const taskLease=await maintenance.acquire({id:randomUUID(),purpose:"ki-benchmark",actor:"ci"});
-        try{return await taskProbe.captureSequence({scope,lease:taskLease,baselineDigest});}
+        try{return await taskProbe.captureSequence({scope:{...FICTIONAL_BASE.scope},lease:taskLease,baselineDigest});}
         finally{await taskLease.release();}
       };
       try{
         const firstCapture=await captureTasks();
-        assert.deepEqual(firstCapture.snapshot.readOnlyTasks.map(t=>t.title),["Versorgung prüfen"]);
-        assert.deepEqual(firstCapture.snapshot.validationContext.taskIds,[]);
-        assert.equal(Object.hasOwn(firstCapture.snapshot.readOnlyTasks[0],"id"),false);
-        await probeDb.query("UPDATE public.tasks SET title=$2 WHERE id=$1",[taskIds[0],"Neue Anforderung"]);
-        await assert.rejects(captureTasks(firstCapture.baselineDigest),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
-        assert.equal((await captureTasks()).snapshot.readOnlyTasks[0].title,"Neue Anforderung");
+        assert.deepEqual(firstCapture.snapshot.readOnlyTasks,[]);
+        assert.deepEqual(firstCapture.snapshot.protocol,[]);
+        assert.deepEqual(firstCapture.snapshot.validationContext.incidentIds,[]);
+        assert.deepEqual(firstCapture.snapshot.roles.active,[]);
+        assert.doesNotMatch(JSON.stringify(firstCapture),/ECHTDATEN/);
+        await probeDb.query("UPDATE public.tasks SET title=$2 WHERE id=$1",[taskIds[0],"ECHTDATEN Neue Anforderung"]);
+        const second=await captureTasks(firstCapture.baselineDigest);
+        assert.equal(second.baselineDigest,firstCapture.baselineDigest);
+        assert.deepEqual(second.base,firstCapture.base);
+        assert.equal((await probeDb.query("SELECT title FROM public.tasks WHERE id=$1",[taskIds[0]])).rows[0].title,"ECHTDATEN Neue Anforderung");
+        assert.equal((await probeDb.query("SELECT scenario_id FROM public.scenario_state WHERE singleton")).rows[0].scenario_id,scope.id);
+        assert.equal((await probeDb.query("SELECT count(*)::int AS n FROM public.scenarios WHERE id=$1",[FICTIONAL_BASE.scope.id])).rows[0].n,0);
       }finally{
         await probeDb.query("DELETE FROM public.tasks WHERE id=ANY($1::uuid[])",[taskIds]);
+        await probeDb.query("DELETE FROM public.incidents WHERE id=$1",[realIncident]);
       }
     }finally{await probeDb.end();await probeRegistry.pauseAndDrain();}
 

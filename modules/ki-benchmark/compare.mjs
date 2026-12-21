@@ -12,11 +12,14 @@ const key=(caseId,repetition)=>{
   return JSON.stringify([caseId,repetition]);
 };
 const identity=row=>Object.fromEntries(identityFields.map(field=>[field,row[field]]));
+// Fictional starting state (3.3). Text cases have none; simulation cases
+// with a Core proof are only comparable with exactly the same base.
+const baseOf=row=>JSON.stringify([row.baseVersion??null,row.baseDigest??null]);
 const validIdentity=row=>identityFields.every(field=>typeof row[field]==="string"&&row[field].trim());
 function summarize(rows,expected,exactRequired){
   if(!Array.isArray(rows)||!rows.length)throw Error("Keine Vergleichsergebnisse");
   const first=rows[0];
-  let consistent=rows.every(row=>validIdentity(row)&&identityFields.every(field=>row[field]===first[field]));
+  let consistent=rows.every(row=>validIdentity(row)&&identityFields.every(field=>row[field]===first[field])&&baseOf(row)===baseOf(first));
   consistent&&=rows.every(row=>(row.simulationPhase??null)===(first.simulationPhase??null));
   const found=new Map(),duplicates=[],unexpected=[],revisionMismatches=new Set();
   const revisions=Object.fromEntries(revisionFields.map(field=>[field,new Map()]));
@@ -73,13 +76,15 @@ export function compareProfiles({expectedCases,baseline,candidate}){
   const left=leftGroup.summary,right=rightGroup.summary;
   const revisionMismatches=[...expected.keys()].filter(id=>leftGroup.found.has(id)&&rightGroup.found.has(id)&&
     revisionFields.some(field=>leftGroup.found.get(id)[field]!==rightGroup.found.get(id)[field]));
+  const baseMismatches=[...expected.keys()].filter(id=>leftGroup.found.has(id)&&rightGroup.found.has(id)&&
+    baseOf(leftGroup.found.get(id))!==baseOf(rightGroup.found.get(id)));
   // A candidate may differ by model, profile or server, but must be evaluated
   // on the same task, catalog and production prompt revision.
-  const comparable=left.complete&&right.complete&&!revisionMismatches.length&&left.task===right.task&&
+  const comparable=left.complete&&right.complete&&!revisionMismatches.length&&!baseMismatches.length&&left.task===right.task&&
     (baseline[0].simulationPhase??null)===(candidate[0].simulationPhase??null);
   const measured=left.latency.count===expected.size&&right.latency.count===expected.size;
   const latencyDeltaMs=comparable&&measured?right.latency.p50-left.latency.p50:null;
-  return {expectedCount:expected.size,comparable,revisionMismatches,baseline:left,candidate:right,latencyDeltaMs,
+  return {expectedCount:expected.size,comparable,revisionMismatches,baseMismatches,baseline:left,candidate:right,latencyDeltaMs,
     eligibleForManualReview:comparable&&left.qualityGatePassed&&right.qualityGatePassed,
     automaticAdoption:false};
 }

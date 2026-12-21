@@ -42,20 +42,58 @@ function checkHistory(history,baselineDigest){
   }
   return ids;
 }
-export function createOperationalSimulationProbe({rollbackTransaction,dataDir,getOnlineRoles}){
-  if(typeof rollbackTransaction!=="function"||typeof getOnlineRoles!=="function")
-    throw TypeError("Core-Rollback-Prüfung nicht konfiguriert");
+// Fixed, versioned starting state without operational data. It exists only
+// inside the rolled-back probe transaction: the actual workspace, incidents,
+// protocol, tasks, online sessions and number sequences are never read into a
+// model context and never changed. See 3.3 of the benchmark work order.
+export function checkFictionalBase(base){
+  if(!base||typeof base.version!=="string"||!/^[-\w.]{1,80}$/.test(base.version)||
+     typeof base.scope?.id!=="string"||!/^[-\w]{1,80}$/.test(base.scope.id)||base.scope.generation!==null||
+     typeof base.title!=="string"||!base.title.trim()||typeof base.stab!=="string"||!base.stab.trim()||
+     !Array.isArray(base.onlineRoles)||base.onlineRoles.some(role=>typeof role!=="string"))
+    throw TypeError("Fiktiver Ausgangszustand nicht konfiguriert");
+  return base;
+}
+async function installFictionalBase(client,base){
+  // Same lock order as the lifecycle commands: singleton state first.
+  const {rows}=await client.query("SELECT active FROM public.scenario_state WHERE singleton FOR UPDATE");
+  if(rows.length!==1||rows[0].active!==false)
+    throw Object.assign(Error("Für den fiktiven Ausgangszustand muss der Stab inaktiv sein"),{status:409});
+  await client.query("INSERT INTO public.scenarios(id,title,stab,exercise,status) VALUES($1,$2,$3,false,'planned')",
+    [base.scope.id,base.title,base.stab]);
+  await client.query("INSERT INTO public.scenario_sequences(scenario_id) VALUES($1)",[base.scope.id]);
+  await client.query("UPDATE public.scenario_state SET scenario_id=$1,active=false,generation=NULL,demo_started_at=NULL WHERE singleton",[base.scope.id]);
+}
+export function createOperationalSimulationProbe({rollbackTransaction,dataDir,base}){
+  if(typeof rollbackTransaction!=="function")throw TypeError("Core-Rollback-Prüfung nicht konfiguriert");
+  checkFictionalBase(base);
+  const scopeOf=scope=>{
+    if(scope?.id!==base.scope.id||scope?.generation!==null)
+      throw Object.assign(Error("Benchmark-Probe nur im fiktiven Ausgangszustand zulässig"),{status:409});
+    return scope;
+  };
+  // Proof that the model starts without operational data: empty board,
+  // protocol and tasks in the fixed workspace with fixed online roles.
+  async function proveBase(chatbot,held){
+    const initial=await chatbot.captureValidatedContext({scope:base.scope,lease:held,includeTasks:true});
+    const items=Object.values(initial.board?.columns??{}).flatMap(column=>column.items??[]);
+    if(items.length||initial.protocol.length||initial.readOnlyTasks.length||
+       JSON.stringify(initial.roles.active)!==JSON.stringify([...base.onlineRoles].sort()))
+      throw mismatch("Fiktiver Ausgangszustand nicht leer");
+    return {initial,base:{version:base.version,digest:digest({version:base.version,state:fingerprint(initial),roles:initial.roles})}};
+  }
   async function fenced(lease,work){
     if(typeof lease?.assertExclusive!=="function"||typeof lease?.requireRecovery!=="function"||typeof lease?.withTransactionFence!=="function")
       throw TypeError("Exklusive Core-Wartungsverriegelung erforderlich");
     await lease.assertExclusive();
     try{
       const result=await lease.withTransactionFence(rollbackTransaction,async(client,assertHeld)=>{
+        await installFictionalBase(client,base);
         // Every nested command reuses the already fenced rollback client.
         // Strict checks inside that transaction never borrow a second pool slot.
         const domain=createOperationalDomain({transaction:work=>work(client),dataDir});
         const createChatbot=roles=>createOperationalChatbot({domain,getOnlineRoles:roles});
-        const chatbot=createChatbot(getOnlineRoles);
+        const chatbot=createChatbot(async()=>[...base.onlineRoles]);
         return work(chatbot,{assertExclusive:assertHeld},createChatbot);
       },{rollbackOnly:true});
       await lease.assertExclusive();
@@ -66,15 +104,22 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ge
     }
   };
   async function probe({scope,context,raw,phase,lease,includeSnapshot=false}){
-    const {snapshot,...applied}=await fenced(lease,(chatbot,held)=>
-      chatbot.applyValidated({scope,context,raw,phase,lease:held,includeSnapshot}));
-    return {applicationVerified:true,rollbackVerified:true,applied,...(snapshot?{snapshot}:{})};
+    scopeOf(scope);
+    const {snapshot,proof,...applied}=await fenced(lease,async(chatbot,held)=>{
+      const proof=(await proveBase(chatbot,held)).base;
+      return {...await chatbot.applyValidated({scope,context,raw,phase,lease:held,includeSnapshot}),proof};
+    });
+    return {applicationVerified:true,rollbackVerified:true,applied,base:proof,...(snapshot?{snapshot}:{})};
   }
   // Existing callers keep the callable interface. Context capture is only
   // available after a checked rollback and never returns a transaction handle.
   async function capture({scope,lease}){
-    const snapshot=await fenced(lease,(chatbot,held)=>chatbot.captureValidatedContext({scope,lease:held}));
-    return {rollbackVerified:true,snapshot};
+    scopeOf(scope);
+    const {snapshot,proof}=await fenced(lease,async(chatbot,held)=>{
+      const {initial:{readOnlyTasks,...snapshot},base:proof}=await proveBase(chatbot,held);
+      return {snapshot,proof};
+    });
+    return {rollbackVerified:true,snapshot,base:proof};
   }
   // Rebuild only prior confirmed normal-phase operations in the very same
   // rollback transaction. A checkpoint is not a new source of SQL authority.
@@ -82,9 +127,10 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ge
   // revisions and must reproduce its canonical state digest.
   async function restoreSequence({scope,history,baselineDigest},chatbot,held,createChatbot){
     checkHistory(history,baselineDigest);
+    scopeOf(scope);
     // Read the immutable task context once per transaction, not once for
     // every replayed operation. Bind it to the baseline on both probes.
-    const initial=await chatbot.captureValidatedContext({scope,lease:held,includeTasks:true});
+    const {initial,base:proof}=await proveBase(chatbot,held);
     const {readOnlyTasks,...original}=initial;
     let snapshot=original;
     const baseline=fingerprint(initial);
@@ -108,7 +154,7 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ge
     }
     // Get currently authoritative roles, not the last historical role state.
     if(history.length)snapshot=await chatbot.captureValidatedContext({scope,lease:held});
-    return {snapshot:{...snapshot,readOnlyTasks},baselineDigest:baseline,stateDigest:fingerprint(snapshot,{replayed:true})};
+    return {snapshot:{...snapshot,readOnlyTasks},baselineDigest:baseline,stateDigest:fingerprint(snapshot,{replayed:true}),base:proof};
   }
   async function captureSequence({scope,history=[],baselineDigest,lease}){
     checkHistory(history,baselineDigest);
@@ -135,7 +181,7 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ge
       // bound by the digest, and revision maps are reconstructed on replay.
       const acceptedStep={...step,activeRoles:snapshot.roles.active,stateDigest,
         raw:JSON.stringify({operations:{board:applied.board.appliedOps,protokoll:applied.protokoll.appliedOps}})};
-      return {snapshot,applied,baselineDigest,stateDigest,acceptedStep};
+      return {snapshot,applied,baselineDigest,stateDigest,acceptedStep,base:before.base};
     });
     return {applicationVerified:true,rollbackVerified:true,...result};
   }

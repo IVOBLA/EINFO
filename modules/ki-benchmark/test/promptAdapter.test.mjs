@@ -189,12 +189,12 @@ test("Core sequence provider binds persistent state to run, scope, step, and con
   const snap=(history)=>({scope,validationContext:{activeRoles:[],incidentIds:history.length?["created"]:[],protocolNumbers:history.length?[17]:[],taskIds:[]}});
   const probe=Object.assign(async()=>assert.fail("single path"),{
     captureSequence:async({history,baselineDigest})=>{
-      seen.push({history,baselineDigest});return {rollbackVerified:true,snapshot:snap(history),baselineDigest:initialDigest,stateDigest:history.length?state1:state0};
+      seen.push({history,baselineDigest});return {rollbackVerified:true,snapshot:snap(history),baselineDigest:initialDigest,stateDigest:history.length?state1:state0,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};
     },
     applySequence:async({scope,expectedStateDigest,stepId,capturedAt})=>{
       assert.equal(scope.id,"test-scope");assert.equal(expectedStateDigest,state0);
       const acceptedStep={stepId,capturedAt,activeRoles:[],stateDigest:state1,raw:"{\"operations\":{}}"};
-      return {applicationVerified:true,rollbackVerified:true,acceptedStep,snapshot:snap([acceptedStep]),baselineDigest:initialDigest,stateDigest:state1};
+      return {applicationVerified:true,rollbackVerified:true,acceptedStep,snapshot:snap([acceptedStep]),baselineDigest:initialDigest,stateDigest:state1,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};
     }
   });
   const provider=createCoreSequenceProvider({probe,resolveScope:async()=>scope,
@@ -214,6 +214,10 @@ test("Core sequence provider binds persistent state to run, scope, step, and con
   await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:{...runLease,operationId:"different"},previousContext:next}),/passt nicht/);
   await assert.rejects(provider.advanceSequenceContext({item:item(0),context:p.sequenceContext,proof:{...proof,rollbackVerified:false},lease:runLease}),/nicht bestätigt/);
   await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:runLease,previousContext:{...next,stateDigest:"d".repeat(64)}}),/nicht bestätigt/);
+  // The fictional starting state is part of the persistent sequence identity.
+  assert.deepEqual(p.fictionalBase,{version:"leer-2026-12-21.1",digest:"f".repeat(64)});
+  await assert.rejects(provider.advanceSequenceContext({item:item(0),context:p.sequenceContext,proof:{...proof,base:{...proof.base,digest:"e".repeat(64)}},lease:runLease}),/nicht bestätigt/);
+  await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:runLease,previousContext:{...next,base:{...next.base,version:"leer-alt"}}}),/Ausgangszustand/);
 });
 
 test("new comparison sequence uses original baseline without replaying another model history",async()=>{
@@ -221,13 +225,13 @@ test("new comparison sequence uses original baseline without replaying another m
   const expected="a".repeat(64),state="b".repeat(64),calls=[];
   let baseline=expected;
   const probe=Object.assign(async()=>assert.fail("single path"),{
-    captureSequence:async args=>{calls.push(args);return {rollbackVerified:true,snapshot:{scope,validationContext:{activeRoles:[],incidentIds:[],protocolNumbers:[],taskIds:[]}},baselineDigest:baseline,stateDigest:state};},
+    captureSequence:async args=>{calls.push(args);return {rollbackVerified:true,snapshot:{scope,validationContext:{activeRoles:[],incidentIds:[],protocolNumbers:[],taskIds:[]}},baselineDigest:baseline,stateDigest:state,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};},
     applySequence:async()=>assert.fail("no apply")
   });
   const provider=createCoreSequenceProvider({probe,resolveScope:async()=>scope,resolveStepTime:async()=>Date.UTC(2026,11,20),
     preparePrompt:async()=>({messages:[{role:"system",content:"test"}]})});
   const fixture={task:"operations",context:{phase:"operations"}},item={index:100,sequence:{startIndex:100,step:0,total:100},fixture};
-  const referenceContext={version:1,runId:"run-1",startIndex:0,lastPreparedStep:0,scope,baselineDigest:expected,stateDigest:state,history:[{private:"previous-model"}]};
+  const referenceContext={version:1,runId:"run-1",startIndex:0,lastPreparedStep:0,scope,baselineDigest:expected,stateDigest:state,history:[{private:"previous-model"}],base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};
   const args={item,fixture,model,lease:runLease,previousContext:null,referenceContext};
   const prepared=await provider.prepareSequenceCase(args);
   assert.deepEqual(calls[0].history,[]);assert.equal(calls[0].baselineDigest,expected);
@@ -235,4 +239,6 @@ test("new comparison sequence uses original baseline without replaying another m
   baseline="c".repeat(64);
   await assert.rejects(provider.prepareSequenceCase(args),/nicht bestätigt/);
   await assert.rejects(provider.prepareSequenceCase({...args,referenceContext:null}),/vergleichsbasis/i);
+  baseline=expected;
+  await assert.rejects(provider.prepareSequenceCase({...args,referenceContext:{...referenceContext,base:{version:"leer-alt",digest:"f".repeat(64)}}}),/Ausgangszustand/);
 });

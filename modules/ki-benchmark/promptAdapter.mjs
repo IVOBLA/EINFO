@@ -174,23 +174,27 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
     const history=prior?.history??[];
     const expectedBaseline=prior?.baselineDigest??reference?.baselineDigest;
     const captured=await probe.captureSequence({scope,history,baselineDigest:expectedBaseline,lease});
+    const base=captured?.base,expectedBase=prior?.base??reference?.base;
     if(captured?.rollbackVerified!==true||!scopeEqual(captured.snapshot?.scope,scope)||
       !hash(captured.baselineDigest)||!hash(captured.stateDigest)||
       expectedBaseline!==undefined&&expectedBaseline!==captured.baselineDigest||
-      prior&&prior.stateDigest!==captured.stateDigest)
-      throw invalid("Wiederaufgenommener Core-Kontext nicht bestätigt");
+      prior&&prior.stateDigest!==captured.stateDigest||
+      typeof base?.version!=="string"||!hash(base.digest)||
+      expectedBase!==undefined&&(expectedBase?.version!==base.version||expectedBase?.digest!==base.digest))
+      throw invalid("Wiederaufgenommener Core-Kontext oder fiktiver Ausgangszustand nicht bestätigt");
     const validationContext=sequenceValidationContext(captured.snapshot.validationContext);
     const time=await resolveStepTime({fixture,item,lease,signal});
     if(!Number.isSafeInteger(time)||time<0)throw invalid("Unveränderlicher Fallzeitpunkt fehlt");
     const capturedAt=new Date(time).toISOString();
     const id=stepId(runId,item);
     const state=snapshotSequenceContext({version:1,runId,startIndex:item.sequence.startIndex,lastPreparedStep:item.sequence.step,
-      scope,baselineDigest:captured.baselineDigest,stateDigest:captured.stateDigest,history});
+      scope,baselineDigest:captured.baselineDigest,stateDigest:captured.stateDigest,history,
+      base:{version:base.version,digest:base.digest}});
     // The production prompt resolver may add task, knowledge and scenario
     // projections. It receives the actual snapshot, not invented references.
     const prompt=await preparePrompt({fixture,model,lease,signal,coreSnapshot:structuredClone(captured.snapshot)});
     signal?.throwIfAborted();await lease.assertExclusive();
-    return {...prompt,sequenceContext:state,validationContext,applicationContext:{scope,context:{scope,stepId:id,capturedAt},
+    return {...prompt,sequenceContext:state,validationContext,fictionalBase:state.base,applicationContext:{scope,context:{scope,stepId:id,capturedAt},
       sequence:{history,baselineDigest:state.baselineDigest,expectedStateDigest:state.stateDigest,
         expectedActiveRoles:validationContext.activeRoles,stepId:id,capturedAt}}};
   }
@@ -207,7 +211,8 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
     if(context.runId!==runId||context.lastPreparedStep!==item.sequence.step||
       proof?.applicationVerified!==true||proof?.rollbackVerified!==true||
       !scopeEqual(proof.snapshot?.scope,context.scope)||proof.baselineDigest!==context.baselineDigest||
-      !hash(proof.stateDigest)||accepted?.stepId!==stepId(runId,item)||accepted.stateDigest!==proof.stateDigest)
+      !hash(proof.stateDigest)||accepted?.stepId!==stepId(runId,item)||accepted.stateDigest!==proof.stateDigest||
+      proof.base?.version!==context.base?.version||proof.base?.digest!==context.base?.digest)
       throw invalid("Fortgeschriebener Core-Kontext nicht bestätigt");
     return snapshotSequenceContext({...context,stateDigest:proof.stateDigest,history:[...context.history,accepted]});
   }

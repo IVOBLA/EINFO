@@ -9,7 +9,7 @@ import {latencySummary} from "./metrics.mjs";
 const hash=/^[a-f0-9]{64}$/i;
 const validText=v=>typeof v==="string"&&v.trim().length>0&&v.length<=256&&!/[\x00-\x1f]/.test(v);
 function check(ok,message){if(!ok)throw Error(message);}
-const identity=["serverId","modelName","modelDigest","profileId","promptVersion","ollamaVersion","catalogVersion","quantization"];
+const identity=["serverId","modelName","modelDigest","profileId","promptVersion","baseVersion","baseDigest","ollamaVersion","catalogVersion","quantization"];
 const required=["completed","firstSchemaValid","finalSchemaValid","rolesValid","applicationVerified","rollbackVerified"];
 const metrics=["durationMs","ttftMs","loadMs","tokensPerSecond","hostCpuPercentMax","hostRamBytesMax","hostGpuPercentMax","hostVramBytesMax"];
 export function exerciseEvidence(input){
@@ -23,7 +23,7 @@ export function exerciseEvidence(input){
   for(let offset=0;offset<total;offset+=cases.length){
     const rows=results.slice(offset,offset+cases.length),r=rows[0];
     check(r&&identity.slice(0,-1).every(k=>validText(r[k]))&&hash.test(r.modelDigest)&&hash.test(r.profileId)&&
-      hash.test(r.promptVersion)&&(r.quantization==null||validText(r.quantization)),"Modell- oder Versionsnachweis fehlt");
+      hash.test(r.promptVersion)&&hash.test(r.baseDigest)&&(r.quantization==null||validText(r.quantization)),"Modell-, Versions- oder Ausgangszustandsnachweis fehlt");
     const key=JSON.stringify([r.serverId,r.modelName,r.profileId]);
     const prior=seen.get(key);
     check(r.repetition===(prior?.repetition??-1)+1,"Wiederholung doppelt oder lückenhaft");

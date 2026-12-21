@@ -891,3 +891,15 @@ und trägt den **Kanal selbst** ein. Die Meldestelle ergänzt nur einen leer geb
 ## 21.12.2026 – KI-Modellbenchmark und Fachprüfung
 
 Für Stabschat und Zusammenfassung entscheidet die fachliche Qualität. 0 bedeutet falsch (auch erfundene Fakten oder falsche Zuständigkeit nach SKKM), 1 teilweise richtig mit wesentlichen Lücken, 2 richtig mit kleinen Lücken und 3 richtig und vollständig. Ein höherer Mittelwert oder mehr Dreier genügt, wenn kein Fall mit mindestens 2 Referenzpunkten auf 0 fällt und der Kandidat jedes Zeitlimit einhält. Nur bei gleicher Qualität entscheidet der niedrigere Median. Fehler der Referenz sind zulässig. Kurztests und Fehlerwiederholungen bleiben ausgeschlossen. Menschen und Claude können bewerten. Die Profilübernahme bestätigt immer ein Administrator nach der Vorschau.
+
+## 21.12.2026 – KI-Modellbenchmark: fester fiktiver Ausgangszustand (Arbeitsauftrag 3.3)
+
+Hochwasserübung und ScenarioPack dürfen den Arbeitsbereich des Normalbetriebs nicht mehr als Ausgangslage verwenden.
+Jeder Prüfschritt beginnt innerhalb der Rückroll-Transaktion in einem festen, versionierten fiktiven Arbeitsbereich
+(Version `leer-2026-12-21.1`): keine Einsatzstellen, kein Protokoll, keine Aufgaben, keine angemeldeten Stabsstellen
+(alle Stabsstellen werden simuliert), eigener Nummernkreis ab 1. Einsätze, Meldungen, Aufgaben und Anmeldungen des
+echten Arbeitsbereichs gelangen weder in den Modellkontext noch in Rohantworten oder Prüfpakete und bleiben unverändert.
+Der Stab muss weiterhin inaktiv sein. Version und Prüfsumme des Ausgangszustands werden je Ergebnis gespeichert und
+exportiert. Ergebnisse mit abweichender Version oder Prüfsumme gelten im Vergleich und im Offline-Nachweis nicht als
+vergleichbar. Das Prüfpaket ist damit auch für Hochwasserübung und ScenarioPack verfügbar; ohne Nachweis des
+Ausgangszustands bleibt es gesperrt.

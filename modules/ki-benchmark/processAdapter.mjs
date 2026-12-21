@@ -83,7 +83,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
           }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal,templateDigest:item.templateDigest});
           // Scope, persistent context and transaction/probe metadata stay in
           // Core. The child needs only a presence indication for the probe.
-          const {applicationContext,sequenceContext,validationContext,...prompt}=command.prepared;
+          const {applicationContext,sequenceContext,validationContext,fictionalBase,...prompt}=command.prepared;
           value={...prompt,...(command.sequence||item.fixture.context?.phase==="experimental"?{validationContext:sequenceValidationContext(validationContext)}:{}),
             ...(applicationContext?.scope&&applicationContext?.context?{applicationContext:{scope:{},context:{}}}:{})};break;
         case "applyProbe":{
@@ -235,7 +235,15 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
         if(current!==job)return;
         current=null;clearTimeout(timer);clearTimeout(cancelTimer);
         signal?.removeEventListener("abort",cancel);
-        if(error)reject(error);else resolve(sequence?{result:value,context:job.proof?job.sequenceNext:job.sequenceContext,proof:job.proof}:value);
+        if(error)return reject(error);
+        // The worker cannot certify the starting state. Only the Core-side
+        // probe proof of the fictional base is stored with the result.
+        let result=value;
+        if(result&&typeof result==="object"&&!Array.isArray(result)){
+          const {baseVersion,baseDigest,...rest}=result,base=job.prepared?.fictionalBase;
+          result={...rest,...(base?{baseVersion:base.version,baseDigest:base.digest}:{})};
+        }
+        resolve(sequence?{result,context:job.proof?job.sequenceNext:job.sequenceContext,proof:job.proof}:result);
       };
       current=job;
       signal?.addEventListener("abort",cancel,{once:true});

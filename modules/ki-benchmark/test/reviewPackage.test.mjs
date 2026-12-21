@@ -20,3 +20,36 @@ test("Prüfpaket bindet alle Antworten und lässt interne Felder weg",async()=>{
   run.plan[0].fixture.prompt="verändert";
   assert.throws(()=>reviewPackage(run,rows));
 });
+
+test("Prüfpaket für Hochwasserübung und ScenarioPack nur mit nachgewiesenem fiktivem Ausgangszustand",async()=>{
+  const {standardCases}=await import("../catalog.mjs");
+  const {loadExerciseCases}=await import("../longExercise.mjs");
+  const {FICTIONAL_BASE}=await import("../fictionalBase.mjs");
+  const model={name:"m",digest:"1".repeat(64),serverId:"local",profile:{id:"2".repeat(64)}};
+  const base={version:FICTIONAL_BASE.version,digest:"f".repeat(64)};
+  const make=(fixtures,phase,sequence)=>{
+    const plan=fixtures.map((fixture,index)=>({index,fixture,model,repetition:0,
+      ...(sequence?{sequence:{startIndex:0,step:index,total:fixtures.length}}:{})}));
+    const rows=plan.map(({fixture:f,index})=>({case_index:index,result:{caseId:f.id,task:f.task,catalogVersion:f.version,
+      modelDigest:model.digest,modelName:model.name,profileId:model.profile.id,serverId:"local",repetition:0,
+      raw:"{\"operations\":{}}",simulationPhase:phase,promptVersion:"p",baseVersion:base.version,baseDigest:base.digest,
+      evaluation:{completed:true,applicationVerified:true,rollbackVerified:true}}}));
+    return {run:{id:"r",status:"completed",nextIndex:plan.length,plan,catalog_version:"c"},rows};
+  };
+  for(const [fixtures,phase,sequence] of [[standardCases.filter(f=>f.context?.phase==="experimental"),"experimental",false],
+    [loadExerciseCases(),"operations",true]]){
+    const {run,rows}=make(fixtures,phase,sequence);
+    const packet=reviewPackage(run,rows);
+    assert.deepEqual(packet.base,base);
+    assert.equal(packet.cases.length,fixtures.length);
+    // Missing, foreign or mixed starting states are refused with the reason.
+    for(const patch of [{baseDigest:undefined},{baseVersion:"leer-alt"},{baseDigest:"e".repeat(64)}]){
+      const changed=structuredClone(rows);Object.assign(changed.at(-1).result,patch);
+      assert.throws(()=>reviewPackage(run,changed),/Fiktiver Ausgangszustand nicht nachgewiesen/);
+    }
+  }
+  // A start case without Core probe base stays excluded.
+  const start=standardCases.find(f=>f.task==="start");
+  const {run,rows}=make([start],"start",false);
+  assert.throws(()=>reviewPackage(run,rows),/Fiktiver Ausgangszustand nicht nachgewiesen/);
+});

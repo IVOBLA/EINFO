@@ -6,6 +6,7 @@ import {AsyncLocalStorage} from "node:async_hooks";
 import {createOperationalMaintenance} from "../../server/services/operationalMaintenance.mjs";
 import {createOperationalSimulationProbe} from "../../server/services/operationalSimulationProbe.mjs";
 import {createExerciseManager} from "./exerciseManager.mjs";
+import {FICTIONAL_BASE} from "./fictionalBase.mjs";
 
 const deny=(status,message)=>Object.assign(Error(message),{status});
 const stopped=p=>p?.running===false&&p.starting===false&&p.stopping===false;
@@ -58,9 +59,12 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     try{return await admission.acquire(input);}
     finally{const session=sessions.getStore();if(session)session.token=null;}
   }};
-  const probe=createOperationalSimulationProbe({rollbackTransaction,dataDir,getOnlineRoles});
+  // Online roles of the actual system never enter the probe; the fixed
+  // fictional base defines them. The actual workspace must still be inactive.
+  const probe=createOperationalSimulationProbe({rollbackTransaction,dataDir,base:FICTIONAL_BASE});
+  const resolveScope=async()=>{await workspace();return {...FICTIONAL_BASE.scope};};
   const manager=createExerciseManager({repository,maintenance,authorize,loadConfiguration,localBaseUrl,
-    resolveScope:workspace,probe,loadTemplates,readBehavior,loadSummaryOverrides});
+    resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides});
   // During drain, the start request itself can still be counted. Only
   // status/pause/abort may use the live, non-touching session reader.
   function maintenanceControl(method,path){
