@@ -6,6 +6,22 @@ import {latencySummary,simulationProofPassed,exactRetrievalProofPassed} from "./
 const invalid=()=>Object.assign(Error("Laufplan und Ergebnisse sind nicht konsistent"),{status:409});
 const text=value=>typeof value==="string"&&value.trim()!==""&&value.length<=512;
 const variants=rows=>[...new Set(rows.filter(text))];
+function quality(rows){
+  const scores=rows.map(r=>r.evaluation?.score);
+  const complete=scores.length>0&&scores.every(s=>Number.isInteger(s)&&s>=0&&s<=3);
+  return {meanScore:complete?scores.reduce((a,b)=>a+b,0)/scores.length:null,
+    fullScores:scores.filter(s=>s===3).length,reviewerKinds:variants(rows.map(r=>r.evaluation?.reviewerKind))};
+}
+function qualifies(group,base,comparison){
+  const a=quality(group.rows),b=quality(base.rows);
+  if(a.meanScore===null||b.meanScore===null||!comparison.comparable)return false;
+  const key=r=>JSON.stringify([r.caseId,r.repetition]);
+  const reference=new Map(base.rows.map(r=>[key(r),r.evaluation.score]));
+  if(group.rows.some((r,i)=>r.evaluation.completed!==true||!Number.isFinite(r.durationMs)||r.durationMs<0||
+    !(r.durationMs<=group.expected[i].timeoutMs)||(r.evaluation.score===0&&reference.get(key(r))>=2)))return false;
+  return a.meanScore>b.meanScore||a.fullScores>b.fullScores||
+    (a.meanScore===b.meanScore&&a.fullScores===b.fullScores&&comparison.latencyDeltaMs<0);
+}
 export function compareRun(run,stored){
   if(!Array.isArray(run.plan)||!Array.isArray(stored)||run.nextIndex!==stored.length||stored.length>run.plan.length||
      (run.status==="completed"&&run.nextIndex!==run.plan.length))throw invalid();
@@ -31,7 +47,7 @@ export function compareRun(run,stored){
     }
     const group=groups.get(key);
     if(group.reference!==reference)throw invalid();
-    group.expected.push({caseId:f.id,catalogVersion:f.version,repetition,requireExactRetrieval:f.requireExactRetrieval===true});
+    group.expected.push({timeoutMs:m.timeoutMs,caseId:f.id,catalogVersion:f.version,repetition,requireExactRetrieval:f.requireExactRetrieval===true});
     if(f.mandatory)group.mandatory++;
     if(index>=stored.length){if(f.mandatory)group.mandatoryOpen++;continue;}
     const {case_index,result:r}=stored[index]??{};
@@ -68,9 +84,11 @@ export function compareRun(run,stored){
       const maxima=stats.map(s=>s.hostSamples[key].maxObserved).filter(Number.isFinite);
       resource[key]=maxima.length?Math.max(...maxima):null;
     }
-    const gate=!group.reference&&run.plan[0]?.textMode!=="quick"&&run.plan[0]?.retryOf===undefined&&comparison?.eligibleForManualReview===true&&group.mandatoryOpen===0&&group.mandatoryFailed===0&&
+    const gate=run.plan[0]?.textMode==="full"?
+      !group.reference&&run.plan.every(i=>i.retryOf===undefined)&&!!comparison&&qualifies(group,base,comparison):
+      !group.reference&&run.plan[0]?.textMode!=="quick"&&run.plan[0]?.retryOf===undefined&&comparison?.eligibleForManualReview===true&&group.mandatoryOpen===0&&group.mandatoryFailed===0&&
       base?.mandatoryOpen===0&&base?.mandatoryFailed===0&&comparison.latencyDeltaMs!==null;
-    return {...publicFields,planned:expected.length,recorded:rows.length,
+    return {...publicFields,...quality(rows),planned:expected.length,recorded:rows.length,
       versions:variants(rows.map(r=>r.ollamaVersion)),prompts:variants(rows.map(r=>r.promptVersion)),
       revisions:variants(rows.map(r=>r.catalogVersion)),profiles:variants(rows.map(r=>r.profileId)),
       latency:latencySummary(rows.map(r=>r.durationMs).filter(n=>Number.isFinite(n)&&n>=0)),

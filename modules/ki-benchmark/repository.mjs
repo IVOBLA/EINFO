@@ -1,3 +1,4 @@
+import {reviewPackage,validateReviews} from "./reviewPackage.mjs";
 // SQL repository for module-owned objects in existing Core and Config DBs.
 import {createHash,randomUUID} from "node:crypto";
 import {readExecutionGrant} from "./executionGrant.mjs";
@@ -43,26 +44,27 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   });
   const results=id=>coreTransaction(async client=>(await client.query("SELECT case_index,result,recorded_at FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id])).rows);
   // Omit raw answers and large context checkpoints before transfer.
-  const reviewAvailable=async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows[0]?.version===2;
+  const reviewAvailable=async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows[0]?.version===3;
   const comparisonRows=id=>coreTransaction(client=>readRows(client,id));
   const readRows=async(client,id)=>{
     const reviews=await reviewAvailable(client);
     const join=reviews?`LEFT JOIN (
-      SELECT DISTINCT ON (case_index) case_index,revision,facts_valid,context_valid
+      SELECT DISTINCT ON (case_index) case_index,revision,facts_valid,context_valid,score,reviewer_kind
       FROM public.ki_benchmark_reviews WHERE run_id=$1::uuid ORDER BY case_index,revision DESC
     ) latest USING(case_index)`:"";
     const {rows}=await client.query(`SELECT case_index,
-      ${reviews?"latest.revision,latest.facts_valid,latest.context_valid,":""}
+      ${reviews?"latest.revision,latest.facts_valid,latest.context_valid,latest.score,latest.reviewer_kind,":""}
       (result - ARRAY['raw','sequenceCheckpoint','prompt','messages','reference','image','rankedIds','evaluation']::text[]) ||
       jsonb_build_object('evaluation', CASE WHEN jsonb_typeof(result->'evaluation')='object' THEN (result->'evaluation') - ARRAY['factMatches','validationError','applicationError']::text[] END) AS result
       FROM public.ki_benchmark_results ${join} WHERE run_id=$1::uuid ORDER BY case_index LIMIT 10001`,[id]);
-    return rows.map(({case_index,result,revision,facts_valid,context_valid})=>{
+    return rows.map(({case_index,result,revision,facts_valid,context_valid,score,reviewer_kind})=>{
       const e=result?.evaluation;
       if(e&&typeof facts_valid==="boolean"&&typeof context_valid==="boolean"){
         e.factsValid=e.factsValid!==false&&facts_valid;
         e.contextValid=e.contextValid!==false&&context_valid;
         e.qualityPassed=e.qualityPassed!==false&&e.factsValid&&e.contextValid;
         e.manualReviewRequired=false;
+        e.score=score;e.reviewerKind=reviewer_kind;
       }
       return {case_index,result,reviewRevision:revision??null};
     });
@@ -75,9 +77,9 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       b.result ->> 'caseId' AS "caseId",b.result ->> 'catalogVersion' AS version,
       b.result ->> 'task' AS task,b.result ->> 'serverId' AS server,
       (b.result -> 'evaluation') - 'factMatches' AS evaluation,
-      v.revision,v.actor_id AS actor,v.recorded_at AS "reviewedAt",v.facts_valid AS "factsValid",v.context_valid AS "contextValid",v.note
+      v.revision,v.actor_id AS actor,v.recorded_at AS "reviewedAt",v.facts_valid AS "factsValid",v.context_valid AS "contextValid",v.note,v.score,v.reviewer_kind AS "reviewerKind",v.reviewer_label AS "reviewerLabel"
       FROM public.ki_benchmark_runs r JOIN public.ki_benchmark_results b ON b.run_id=r.id
-      LEFT JOIN LATERAL (SELECT revision,actor_id,recorded_at,facts_valid,context_valid,note FROM public.ki_benchmark_reviews
+      LEFT JOIN LATERAL (SELECT revision,actor_id,recorded_at,facts_valid,context_valid,note,score,reviewer_kind,reviewer_label FROM public.ki_benchmark_reviews
         WHERE run_id=b.run_id AND case_index=b.case_index ORDER BY revision DESC LIMIT 1) v ON true
       WHERE r.id=$1::uuid AND b.case_index=$2::int AND r.status='completed' AND r.next_index=jsonb_array_length(r.plan)`,[id,index]);
     const row=rows[0];
@@ -85,12 +87,12 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       typeof row.answer!=="string"||!row.evaluation)throw fail("Kein eindeutig zuordenbares Ergebnis");
     return row;
   });
-  const recordReview=({id,index,actor,revision,factsValid,contextValid,note})=>coreTransaction(async client=>{
+  const recordReview=({id,index,actor,revision,factsValid,contextValid,note,score})=>coreTransaction(async client=>{
     if(!await reviewAvailable(client))throw fail("Modulaktualisierung erforderlich");
     await lockReviews(client,id);
     const {rows}=await client.query(`INSERT INTO public.ki_benchmark_reviews
-      (run_id,case_index,revision,actor_id,facts_valid,context_valid,note)
-      SELECT r.id,b.case_index,$3::int+1,$4,$5,$6,$7
+      (run_id,case_index,revision,actor_id,facts_valid,context_valid,note,score)
+      SELECT r.id,b.case_index,$3::int+1,$4,$5,$6,$7,$8
       FROM public.ki_benchmark_runs r JOIN public.ki_benchmark_results b ON b.run_id=r.id
       WHERE r.id=$1::uuid AND b.case_index=$2::int AND r.status='completed' AND r.next_index=jsonb_array_length(r.plan)
         AND b.result->>'caseId'=r.plan->$2::int->'fixture'->>'id'
@@ -99,9 +101,28 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
         AND jsonb_typeof(b.result->'raw')='string' AND jsonb_typeof(b.result->'evaluation')='object'
         AND $3::int=COALESCE((SELECT max(v.revision) FROM public.ki_benchmark_reviews v
           WHERE v.run_id=r.id AND v.case_index=b.case_index),0)
-      ON CONFLICT DO NOTHING RETURNING revision`,[id,index,revision,actor,factsValid,contextValid,note]);
+      ON CONFLICT DO NOTHING RETURNING revision`,[id,index,revision,actor,factsValid,contextValid,note,score]);
     if(rows.length!==1)throw fail("Ergebnis fehlt oder Fachprüfung wurde inzwischen geändert");
     return rows[0];
+  });
+  const packageFor=async(client,id)=>{
+    if(!await reviewAvailable(client))throw fail("Modulaktualisierung erforderlich");
+    const run=await readRun(client,id);
+    const {rows}=await client.query("SELECT case_index,result FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id]);
+    return reviewPackage(run,rows);
+  };
+  const exportReviews=id=>coreTransaction(client=>packageFor(client,id));
+  const importReviews=({id,actor,body})=>coreTransaction(async client=>{
+    await lockReviews(client,id);
+    const reviews=validateReviews(await packageFor(client,id),body);
+    const {rowCount}=await client.query(`INSERT INTO public.ki_benchmark_reviews
+      (run_id,case_index,revision,actor_id,facts_valid,context_valid,note,score,reviewer_kind,reviewer_label)
+      SELECT $1::uuid,x.idx,1+COALESCE((SELECT max(v.revision) FROM public.ki_benchmark_reviews v
+        WHERE v.run_id=$1::uuid AND v.case_index=x.idx),0),$2,x.facts,x.context,x.note,x.score,'ki','Claude (KI-Fachprüfung)'
+      FROM jsonb_to_recordset($3::jsonb) AS x(idx int,facts boolean,context boolean,note text,score smallint)`,
+      [id,actor,JSON.stringify(reviews)]);
+    if(rowCount!==reviews.length)throw fail("Unvollständige Fachprüfung");
+    return {imported:rowCount};
   });
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   const listRuns=()=>coreTransaction(async client=>(await client.query(
@@ -120,7 +141,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       coreTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows),
       configTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_config_version WHERE singleton")).rows)
     ]);
-    return core.length===1&&[1,2].includes(core[0].version)&&config.length===1&&[1,2].includes(config[0].version);
+    return core.length===1&&[1,2,3].includes(core[0].version)&&config.length===1&&[1,2].includes(config[0].version);
   };
   // The execution grant is a separate, read-only column. Disabling the
   // addon masks that grant for the planner and for admission under the lease.
@@ -213,6 +234,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       return {saved:true,task};
     });
   });
-  return Object.freeze({profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,executionStatus,setModuleDisabled});
+  return Object.freeze({importReviews,exportReviews,profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,executionStatus,setModuleDisabled});
 }
 

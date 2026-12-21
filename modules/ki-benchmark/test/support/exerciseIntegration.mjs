@@ -117,7 +117,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       const detail=await repository.reviewDetail(runId,0);
       assert.equal(detail.answer,"Synthetische Antwort");
       assert.equal(detail.revision,null);
-      const review={id:runId,index:0,actor:"ci-review",revision:0,factsValid:true,contextValid:false,note:"CI-intern"};
+      const review={id:runId,index:0,actor:"ci-review",score:1,revision:0,factsValid:true,contextValid:false,note:"CI-intern"};
       assert.deepEqual(await repository.recordReview(review),{revision:1});
       await assert.rejects(repository.recordReview(review),{status:409});
       assert.equal((await repository.comparisonRows(runId))[0].result.evaluation.qualityPassed,false);
@@ -143,6 +143,22 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(reviewed[1].result.evaluation.qualityPassed,null);
       assert.doesNotMatch(JSON.stringify(reviewed),/CI-intern|ci-review|Synthetische Antwort/);
       assert.equal((await repository.checkpointAt(runId,0)).evaluation.qualityPassed,null);
+      const packet=await repository.exportReviews(runId);
+      const body={runId,packageSha256:packet.packageSha256,cases:packet.cases.map(({index,answerSha256})=>({
+        index,answerSha256,factsValid:true,contextValid:true,score:3,note:"CI-Bewertung"}))};
+      const submit=()=>repository.importReviews({actor:"ci-admin",id:runId,body});
+      body.cases.at(-1).answerSha256="abweichend";
+      await assert.rejects(submit(),{status:409});
+      assert.equal((await repository.reviewDetail(runId,0)).revision,2);
+      body.cases.at(-1).answerSha256=packet.cases.at(-1).answerSha256;
+      for(const revision of [3,4]){
+        assert.equal((await submit()).imported,packet.cases.length);
+        const imported=await repository.reviewDetail(runId,0);
+        assert.equal(imported.revision,revision);
+        assert.equal(imported.actor,"ci-admin");
+        assert.equal(imported.reviewerKind,"ki");
+        assert.equal(imported.score,3);
+      }
       await assert.rejects(registry.coreTransaction(c=>c.query("DELETE FROM public.ki_benchmark_reviews WHERE false")),{code:"42501"});
       assert.equal(await markers.read(),null);
       await markers.checkPeers(null);

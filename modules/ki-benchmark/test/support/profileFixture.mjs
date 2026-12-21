@@ -20,7 +20,7 @@ export async function makeFixture(task="chat"){
     return {case_index:index,reviewRevision:1,result:{task,caseId:f.id,catalogVersion:f.version,serverId:m.serverId,
       repetition:0,modelName:m.name,modelDigest:m.digest,ollamaVersion:m.ollamaVersion,profileId:m.profile.id,
       durationMs:(m.baseline?100:80)+(m.profile.options.temperature?10:0),promptVersion:item.templateDigest,
-      evaluation:{completed:true,factsValid:true,contextValid:true,qualityPassed:true,manualReviewRequired:false}}};
+      evaluation:{score:2,reviewerKind:"mensch",completed:true,factsValid:true,contextValid:true,qualityPassed:true,manualReviewRequired:false}}};
   });
   return {data,run,rows,client};
 }

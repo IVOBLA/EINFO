@@ -203,7 +203,7 @@ test("Fachpr체fung sch체tzt Rohantworten, pr체ft Eingaben und 체bernimmt den Pr�
     recordReview:async input=>{saved.push(input);return {revision:1};}
   };
   const {invoke}=setup({repositoryOverrides});
-  const body={revision:0,factsValid:true,contextValid:false,note:"  Beleg fehlt  "};
+  const body={revision:0,score:1,factsValid:true,contextValid:false,note:"  Beleg fehlt  "};
   for(const method of ["get","post"]){
     assert.equal((await invoke(method,path,{user:null,params,body})).status,401);
     assert.equal((await invoke(method,path,{user:{id:5,role:"S1"},params,body})).status,403);
@@ -214,8 +214,20 @@ test("Fachpr체fung sch체tzt Rohantworten, pr체ft Eingaben und 체bernimmt den Pr�
   assert.equal(detail.headers["Cache-Control"],"no-store");
   assert.equal(detail.data.revision,0);assert.equal(detail.data.answer,"Rohantwort");
   assert.doesNotMatch(JSON.stringify(detail.data),/PRIVATE|secret/);
-  for(const patch of [{actor:"fake"},{revision:"0"},{note:" "},{factsValid:"true"},{contextValid:null},{note:"x".repeat(1001)}])
+  for(const patch of [{score:-1},{score:4},{score:"2"},{actor:"fake"},{revision:"0"},{note:" "},{factsValid:"true"},{contextValid:null},{note:"x".repeat(1001)}])
     assert.equal((await invoke("post",path,{params,body:{...body,...patch}})).status,400);
   assert.equal((await invoke("post",path,{params,body})).status,201);
   assert.deepEqual(saved,[{...body,actor:"17",id,index:0,note:"Beleg fehlt"}]);
+});
+test("Pr체fpaket und Import sind nur f체r entsperrte Administratoren verf체gbar",async()=>{
+  const path="/runs/:id/review-package",params={id},repositoryOverrides={
+    exportReviews:async()=>({runId:id}),importReviews:async input=>({actor:input.actor})};
+  const {invoke}=setup({repositoryOverrides});
+  for(const method of ["get","post"]){
+    assert.equal((await invoke(method,path,{user:null,params})).status,401);
+    assert.equal((await invoke(method,path,{user:{id:5,role:"S1"},params})).status,403);
+    assert.equal((await setup({unlocked:false,repositoryOverrides}).invoke(method,path,{params})).status,423);
+  }
+  assert.equal((await invoke("get",path,{params})).data.runId,id);
+  assert.equal((await invoke("post",path,{params,body:{actor:"fake"}})).data.actor,"17");
 });

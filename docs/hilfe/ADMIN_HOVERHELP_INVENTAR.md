@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 609 |
-| davon mit Hoverhelp | 609 (100 %) |
-| Hilfetexte (Controls) | 617 |
+| Bedienelemente im Adminpanel | 612 |
+| davon mit Hoverhelp | 612 (100 %) |
+| Hilfetexte (Controls) | 620 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 48 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 51 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -338,6 +338,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.start` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.prevReview` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.nextReview` |
+| components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.reviewScore` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.reviewFacts` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.reviewContext` |
 | components/BenchmarkAdminPanel.jsx | textarea | `ki-benchmark.reviewNote` |
@@ -366,6 +367,8 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.csv` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.json` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.pdf` |
+| components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.reviewPackage` |
+| components/BenchmarkAdminPanel.jsx | input:file | `ki-benchmark.importReviews` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.review` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.enabled` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.role` |

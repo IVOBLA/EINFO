@@ -362,7 +362,8 @@ if [[ "$optional" == 0 ]]; then
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs" | jq -e '.runs == []'
   # An installed module may expose completed synthetic results, but never
   # grant itself model execution. Verify the actual reverse proxy and session.
-  [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/api/admin/ki-benchmark/execution")" == 409 ]]
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/execution" | jq -e '.active == null and has("maintenance")'
+  [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' "$base/api/admin/ki-benchmark/prepare")" == 409 ]]
   review_id=7f52f063-7999-4247-a37a-bf103740c164
   sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_core -v run="$review_id" <<'SQL'
 INSERT INTO public.ki_benchmark_runs(id,status,plan,next_index,catalog_version,created_by)
@@ -371,12 +372,12 @@ INSERT INTO public.ki_benchmark_results(run_id,case_index,result)
 VALUES(:'run',0,'{"caseId":"fixture","task":"chat","catalogVersion":"ci","modelName":"fixture","raw":"PRIVATE_CI_ANSWER","evaluation":{"completed":true,"qualityPassed":null}}');
 SQL
   review_url="$base/api/admin/ki-benchmark/runs/$review_id/reviews/0"
-  review_body='{"revision":0,"factsValid":true,"contextValid":false,"note":"PRIVATE_CI_NOTE"}'
+  review_body='{"revision":0,"score":1,"factsValid":true,"contextValid":false,"note":"PRIVATE_CI_NOTE"}'
   curl -fsS -b "$tmp/cookies" "$review_url" | jq -e '.answer=="PRIVATE_CI_ANSWER" and .revision==0'
   curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d "$review_body" "$review_url" | jq -e '.revision==1'
   [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$review_body" "$review_url")" == 409 ]]
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs/$review_id/export/json" |
-    jq -e '.results[0].qualityPassed==false and (tostring|contains("PRIVATE_CI_")|not)'
+    jq -e '.results[0].reviewerKind=="mensch" and .results[0].score==1 and .results[0].qualityPassed==false and (tostring|contains("PRIVATE_CI_")|not)'
   # The regular worker config response advertises the module, so clients need
   # no optional endpoint probe. Toggling it must retain cases and deny execution.
   module_header(){

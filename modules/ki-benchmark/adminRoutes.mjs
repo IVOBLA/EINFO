@@ -90,6 +90,17 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     res.json({ok:true});
   },{write:true}));
   router.get("/runs",handle(async({res})=>res.json({runs:await repository.listRuns()})));
+  router.get("/runs/:id/review-package",handle(async({req,res})=>{
+    if(!uuid.test(req.params.id))throw reject(400,"Ungültige Lauf-ID");
+    if(isUnlocked()!==true)throw reject(423,"Master-Lock aktiv");
+    const packet=await repository.exportReviews(req.params.id);
+    res.set("Content-Disposition",'attachment; filename="Fachpruefung-'+req.params.id+'.json"');
+    res.json(packet);
+  }));
+  router.post("/runs/:id/review-package",handle(async({req,res,id:actor})=>{
+    if(!uuid.test(req.params.id))throw reject(400,"Ungültige Lauf-ID");
+    res.status(201).json(await repository.importReviews({id:req.params.id,actor,body:req.body}));
+  },{write:true}));
   function reviewKey({id,index}){
     if(!uuid.test(id)||!/^([0-9]|[1-9][0-9]{1,3})$/.test(index))throw reject(400,"Ungültige Lauf-ID oder Fallnummer");
     return {id,index:Number(index)};
@@ -104,16 +115,17 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
       model:row.model,server:row.server,prompt,criterion,expectedFacts,reference,answer:row.answer,
       completed:row.evaluation.completed===true,firstSchemaValid:row.evaluation.firstSchemaValid,
       finalSchemaValid:row.evaluation.finalSchemaValid,rollbackVerified:row.evaluation.rollbackVerified,
-      revision:row.revision??0,factsValid:row.factsValid,contextValid:row.contextValid,note:row.note,reviewedAt:row.reviewedAt,actor:row.actor});
+      revision:row.revision??0,factsValid:row.factsValid,contextValid:row.contextValid,note:row.note,reviewedAt:row.reviewedAt,score:row.score,reviewerLabel:row.reviewerLabel,reviewerKind:row.reviewerKind,actor:row.actor});
   }));
   router.post("/runs/:id/reviews/:index",handle(async({req,res,id:actor})=>{
     const key=reviewKey(req.params),body=req.body;
-    if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length!==4||
+    if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length!==5||
+      !Number.isInteger(body.score)||body.score<0||body.score>3||
       !Number.isSafeInteger(body.revision)||body.revision<0||body.revision>=2147483647||
       typeof body.factsValid!=="boolean"||typeof body.contextValid!=="boolean"||
       typeof body.note!=="string"||!body.note.trim()||body.note.length>1000||body.note.includes("\0"))
       throw reject(400,"Revision, Faktenprüfung, Kontextprüfung und Begründung erforderlich");
-    res.status(201).json(await repository.recordReview({...key,actor,revision:body.revision,
+    res.status(201).json(await repository.recordReview({...key,actor,score:body.score,revision:body.revision,
       factsValid:body.factsValid,contextValid:body.contextValid,note:body.note.trim()}));
   },{write:true}));
   router.get("/runs/:id/comparison",handle(async({req,res})=>{

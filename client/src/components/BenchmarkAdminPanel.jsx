@@ -71,7 +71,7 @@ export function ProfileControl({selection,disabled,reload}){
     {preview&&<div className="min-w-72 rounded border bg-gray-50 p-2">
       <strong>{TASKS[task]} · {rollback?"Rückfall":"Profilübernahme"}</strong>
       <p className="break-all">Lauf {preview.runId}</p>
-      {!rollback&&<p>Vollständig fachlich geprüft. Kürzester Median im Vergleich, {number(-preview.deltaMs," ms")} schneller als die Basis. Vorherige Einstellungen werden gesichert.</p>}
+      {!rollback&&<p>Vollständig fachlich geprüft. Qualitätskriterien erfüllt. Zeitdifferenz zur Basis (Median) {number(preview.deltaMs," ms")}. Vorherige Einstellungen werden gesichert.</p>}
       <table className="w-full text-left"><thead><tr><th>Parameter</th><th>Aktuell</th><th>Danach</th></tr></thead>
         <tbody>{Object.entries(profileLabels).map(([k,label])=><tr key={k} className={preview.before[k]!==preview.after[k]?"font-bold":""}>
           <td>{label}</td><td className="break-all">{showSetting(preview.before[k])}</td><td className="break-all">{showSetting(preview.after[k])}</td>
@@ -105,9 +105,10 @@ function RunComparison({groups,runId,disabled,status,reload}){
           <td className="whitespace-nowrap px-2 py-2">{number(g.latency.p50," ms")}<div>{number(g.latency.p95," ms")}</div></td>
           <td className="whitespace-nowrap px-2 py-2">CPU {number(g.resource.hostCpuPercent," %")} · GPU {number(g.resource.hostGpuPercent," %")}<div>RAM {mib(g.resource.hostRamBytes)} · VRAM {mib(g.resource.hostVramBytes)}</div></td>
           <td className="min-w-36 px-2 py-2">{g.reference?"Basis":!g.comparable?"Nicht vergleichbar":g.deltaMs==null?"Messung unvollständig":(g.deltaMs>0?"+":"")+number(g.deltaMs," ms p50")}
+            <div>Ø {number(g.meanScore)} · {g.fullScores} vollständig · {g.reviewerKinds?.join(", ")||"offen"}</div>
             <div>{g.reviewEligible?"Manuelle Prüfung möglich":"Keine Empfehlung"}</div>
-            {status?.executionAvailable&&["chat","summarization"].includes(g.task)&&g.reviewEligible&&g.deltaMs<0&&
-              !groups.some(other=>other.reviewEligible&&other.deltaMs<g.deltaMs)&&!status.rollbackTasks?.includes(g.task)&&
+            {status?.executionAvailable&&["chat","summarization"].includes(g.task)&&g.reviewEligible&&
+              !groups.some(other=>other.reviewEligible&&other.meanScore===g.meanScore&&other.fullScores===g.fullScores&&other.deltaMs!=null&&other.deltaMs<g.deltaMs)&&!status.rollbackTasks?.includes(g.task)&&
               <ProfileControl key={runId+g.profileId+g.modelName} selection={{runId,index:groups.indexOf(g),task:g.task,rollback:false}} disabled={disabled} reload={reload}/>}</td>
         </tr>)}</tbody>
       </table>
@@ -266,17 +267,19 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]})
 
 export function CaseReview({run,locked,onSaved}){
   const [index,setIndex]=useState(0),[detail,setDetail]=useState(null),[error,setError]=useState("");
+  const [score,setScore]=useState("");
   const [facts,setFacts]=useState(""),[context,setContext]=useState(""),[note,setNote]=useState("");
   const [saving,setSaving]=useState(false),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false);
   const savingRef=useRef(false);
   const url="/runs/"+encodeURIComponent(run.id)+"/reviews/"+index;
   useEffect(()=>{
     const request=new AbortController();
-    setDetail(null);setError("");setDirty(false);setFacts("");setContext("");setNote("");
+    setDetail(null);setError("");setDirty(false);setScore("");setFacts("");setContext("");setNote("");
     if(!locked)call(url,"GET",undefined,request.signal).then(data=>{
       if(request.signal.aborted)return;
       if(data.id!==run.id||data.index!==index||data.total!==run.total)throw Error("Falsche Fallzuordnung");
       setDetail(data);
+      setScore(String(data.score??""));
       setFacts(data.factsValid==null?"":String(data.factsValid));
       setContext(data.contextValid==null?"":String(data.contextValid));
       setNote(data.note??"");
@@ -285,7 +288,7 @@ export function CaseReview({run,locked,onSaved}){
   },[url,revision,locked,run.id,index,run.total]);
   if(locked)return null;
   const current=detail?.index===index&&detail?.id===run.id?detail:null;
-  const canSave=current&&dirty&&facts&&context&&note.trim()&&!saving;
+  const canSave=current&&dirty&&score!==""&&facts&&context&&note.trim()&&!saving;
   function change(next){
     if(!savingRef.current&&(!dirty||window.confirm("Ungespeicherte Bewertung verwerfen?")))setIndex(next);
   }
@@ -293,7 +296,7 @@ export function CaseReview({run,locked,onSaved}){
     if(!canSave||savingRef.current)return;
     savingRef.current=true;setSaving(true);setError("");
     try{
-      const data=await call(url,"POST",{revision:current.revision,factsValid:facts==="true",contextValid:context==="true",note:note.trim()});
+      const data=await call(url,"POST",{revision:current.revision,score:Number(score),factsValid:facts==="true",contextValid:context==="true",note:note.trim()});
       if(data.revision!==current.revision+1)throw Error("Revision nicht bestätigt");
       setDirty(false);setRevision(n=>n+1);onSaved();
     }catch(e){setError(e.message);}
@@ -321,8 +324,12 @@ export function CaseReview({run,locked,onSaved}){
       </div>
       {!current.completed&&<p className="text-red-700">Antwort unvollständig. Die Fachprüfung hebt technische Fehler nicht auf.</p>}
       {["start","operations"].includes(current.task)&&<p>Erstes Format / finales Format / Rücknahme · {[current.firstSchemaValid,current.finalSchemaValid,current.rollbackVerified].map(v=>v===true?"bestätigt":v===false?"fehlgeschlagen":"offen").join(" / ")}</p>}
-      <p role="status">{current.revision?"Revision "+current.revision+" · "+current.actor+" · "+new Date(current.reviewedAt).toLocaleString("de-AT"):"Noch nicht fachlich geprüft"}</p>
+      <p role="status">{current.revision?"Revision "+current.revision+" · "+current.reviewerLabel+" · Admin "+current.actor+" · "+new Date(current.reviewedAt).toLocaleString("de-AT"):"Noch nicht fachlich geprüft"}</p>
       <div className="grid gap-2 md:grid-cols-2">
+        <label>Fachliche Qualität<select className={field} data-help="ki-benchmark.reviewScore" disabled={saving} value={score} onChange={e=>{setScore(e.target.value);setDirty(true);}}>
+          <option value="">Bitte bewerten</option><option value="0">0 – falsch</option><option value="1">1 – wesentliche Lücken</option>
+          <option value="2">2 – kleine Lücken</option><option value="3">3 – vollständig richtig</option>
+        </select></label>
         <label>Fakten vollständig und korrekt<select className={field} data-help="ki-benchmark.reviewFacts" disabled={saving} value={facts} onChange={e=>{setFacts(e.target.value);setDirty(true);}}><option value="">Bitte prüfen</option><option value="true">Ja</option><option value="false">Nein</option></select></label>
         <label>Kontext und Prüfkriterium erfüllt<select className={field} data-help="ki-benchmark.reviewContext" disabled={saving} value={context} onChange={e=>{setContext(e.target.value);setDirty(true);}}><option value="">Bitte prüfen</option><option value="true">Ja</option><option value="false">Nein</option></select></label>
       </div>
@@ -445,6 +452,17 @@ export default function BenchmarkAdminPanel({id,locked=false}){
         {status?.executionAvailable&&!run.retryOf&&["completed","failed"].includes(run.status)&&<button type="button" className={button} data-help="ki-benchmark.retry" disabled={disabled} onClick={()=>operate(()=>call("/prepare","POST",{retryOf:run.id}))}>Fehlerwiederholung planen</button>}
         {["completed","paused","aborted","failed"].includes(run.status)&&<button data-help="ki-benchmark.comparison" type="button" className={button} disabled={busy} aria-expanded={comparison?.runId===run.id} onClick={()=>compare(run.id)}>{comparison?.runId===run.id?"Vergleich schließen":"Ergebnisse vergleichen"}</button>}
         {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
+        {run.status==="completed"&&run.total>0&&!locked&&<>
+          <a data-help="ki-benchmark.reviewPackage" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/review-package"} download>Prüfpaket</a>
+          <label>Bewertungen importieren <input data-help="ki-benchmark.importReviews" type="file" accept=".json" disabled={busy||review===run.id}
+            onChange={e=>{
+              const file=e.target.files?.[0];e.target.value="";
+              if(file)operate(async()=>{
+                const result=await call("/runs/"+encodeURIComponent(run.id)+"/review-package","POST",JSON.parse(await file.text()));
+                window.alert(result.imported+" Bewertungen als neue Revisionen gespeichert.");
+              });
+            }}/></label>
+        </>}
         {run.status==="completed"&&run.total>0&&!locked&&<button type="button" data-help="ki-benchmark.review" className={button} disabled={busy} aria-expanded={review===run.id} onClick={()=>setReview(review===run.id?null:run.id)}>{review===run.id?"Fachprüfung schließen":"Fachprüfung"}</button>}
         {review===run.id&&!locked&&run.status==="completed"&&<CaseReview run={run} locked={locked} onSaved={()=>setComparison(null)}/>}
         {comparison?.runId===run.id&&<RunComparison groups={comparison.groups} runId={run.id} status={status} disabled={disabled} reload={reload}/>}

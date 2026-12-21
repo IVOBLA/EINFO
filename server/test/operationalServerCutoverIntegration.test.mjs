@@ -334,8 +334,12 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       }finally{await otherConnection.end();}
       assert.equal(await deps.verifyStopped(),true);
       assert.deepEqual(await inspectBenchmarkInstallation(deps),{installed:false,partial:false});
+      for(const revision of ["001","002"])
+        await lifecycleCore.query(await fs.readFile(new URL("../../modules/ki-benchmark/migrations/core-"+revision+".sql",import.meta.url),"utf8"));
+      assert.equal((await lifecycleCore.query("SELECT version FROM ki_benchmark_core_version")).rows[0].version,2);
       for(let attempt=0;attempt<2;attempt++){
         const installed=await changeBenchmarkInstallation({...deps,action:"install"});
+        assert.equal((await lifecycleCore.query("SELECT version FROM ki_benchmark_core_version")).rows[0].version,3);
         assert.deepEqual(installed.current,{installed:true,partial:false});
       }
       // Offline execution grant (install.sh enable/disable): stop-checked

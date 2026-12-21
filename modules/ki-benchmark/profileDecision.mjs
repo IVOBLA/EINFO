@@ -17,14 +17,15 @@ export function selectWinner(run,rows,index){
      run.plan.some(item=>item.retryOf!==undefined))throw conflict("Aktueller vollständiger Standardlauf erforderlich");
   validateTextPlan(run.plan);
   const groups=compareRun(run,rows),group=groups[index];
-  if(!group?.reviewEligible||group.deltaMs>=0||groups.some(g=>g.reviewEligible&&g.deltaMs<group.deltaMs))
-    throw conflict("Kein fachlich bestätigter Zeitvorteil für dieses Profil");
+  if(!group?.reviewEligible||groups.some(g=>g.reviewEligible&&g.meanScore===group.meanScore&&
+    g.fullScores===group.fullScores&&g.deltaMs!=null&&g.deltaMs<group.deltaMs))
+    throw conflict("Qualitätskriterien für dieses Profil nicht erfüllt");
   const matches=g=>run.plan.filter(i=>i.model.name===g.modelName&&i.model.serverId===g.serverId&&i.model.profile.id===g.profileId);
   const candidates=matches(group),references=matches(groups.find(g=>g.reference));
   for(const item of [...candidates,...references]){
     const r=rows[item.index].result;
     if(r.promptVersion!==item.templateDigest||r.evaluation?.manualReviewRequired!==false||
-       r.evaluation.factsValid!==true||r.evaluation.contextValid!==true||rows[item.index].reviewRevision<1||!Number.isSafeInteger(rows[item.index].reviewRevision))
+       !Number.isInteger(r.evaluation.score)||rows[item.index].reviewRevision<1||!Number.isSafeInteger(rows[item.index].reviewRevision))
       throw conflict("Vollständige Fachprüfung und identische Vorlagen erforderlich");
   }
   return {runId:run.id,task:group.task,model:candidates[0].model,reference:references[0].model,

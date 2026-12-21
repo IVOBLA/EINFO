@@ -130,6 +130,7 @@ export function summarizeResults(results){
       retrieval,
       schemaRecovered:rateOn(schemaKnown,r=>r.evaluation.firstSchemaValid===false&&r.evaluation.finalSchemaValid===true),
       firstSchemaPass:rate("firstSchemaValid"),finalSchemaPass:rate("finalSchemaValid"),
+      reviewerKinds:[...new Set(rows.map(r=>r.evaluation?.reviewerKind).filter(Boolean))],
       pendingReview:rows.filter(r=>r.evaluation?.manualReviewRequired&&r.evaluation?.qualityPassed==null).length,
       failures,failureRate:rows.length?failures/rows.length:null};
   });
