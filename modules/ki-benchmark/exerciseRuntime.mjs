@@ -1,5 +1,6 @@
 // Service boundary for the isolated long exercise. The existing SQL grant
 // remains mandatory. This module cannot enable it or clear recovery markers.
+import {changeProfile} from "./profileDecision.mjs";
 import {AsyncLocalStorage} from "node:async_hooks";
 import {createOperationalMaintenance} from "../../server/services/operationalMaintenance.mjs";
 import {createOperationalSimulationProbe} from "../../server/services/operationalSimulationProbe.mjs";
@@ -70,6 +71,19 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     let handedOff=false;
     try{return await sessions.run(credentials,async()=>{
       if(!await authorize(actor))throw deny(403,"Administratorrechte erforderlich");
+      if(action==="profile"){
+        const assertAllowed=()=>{
+          if(isUnlocked()!==true)throw deny(423,"Master-Lock aktiv");
+          if(gate.active||!stopped(processes()?.chatbot)||!stopped(processes()?.worker)||!backupIdle())
+            throw deny(409,"Wartung, Chatbot, Worker oder Sicherung aktiv");
+        };
+        assertAllowed();
+        await workspace();
+        if(!await repository.isInstalled())throw deny(409,"Modul nicht installiert");
+        const settings=await repository.settings();
+        if(!settings||settings.disabled||request?.rollback!==true&&settings.enabled!==true)throw deny(409,"Profilwechsel nicht verfügbar");
+        return changeProfile({repository,actor,request,localBaseUrl,loadConfiguration,assertAllowed,authorize});
+      }
       if(!ownsGate){
         if(gate.active)throw deny(409,"Andere Wartung aktiv");
         if(!await repository.isInstalled()||(await repository.settings())?.enabled!==true)

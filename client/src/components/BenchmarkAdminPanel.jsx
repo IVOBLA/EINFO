@@ -44,7 +44,44 @@ const button="rounded border bg-white px-2 py-1 disabled:opacity-50";
 const number=(n,unit="")=>Number.isFinite(n)?n.toLocaleString("de-AT",{maximumFractionDigits:2})+unit:"–";
 const rate=metric=>metric.count?number(100*metric.valid/metric.count," %")+" ("+metric.valid+"/"+metric.count+")":"–";
 const mib=value=>Number.isFinite(value)?number(value/1048576," MiB"):"–";
-function RunComparison({groups}){
+const profileLabels={model:"Modell",server:"Server",think:"Thinking",temperature:"Temperatur",numCtx:"Kontext",numGpu:"GPU-Layer",maxTokens:"Max. Tokens",topP:"Top P",topK:"Top K",repeatPenalty:"Repeat Penalty"};
+const showSetting=value=>value==null?"Auto":typeof value==="boolean"?(value?"Ein":"Aus"):String(value);
+export function ProfileControl({selection,disabled,reload}){
+  const [preview,setPreview]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const {rollback,task}=selection;
+  async function submit(confirm){
+    if(busy||disabled)return;
+    if(confirm&&!window.confirm(rollback?"Gesicherte Einstellungen für "+TASKS[task]+" wiederherstellen?":
+      "Ich habe die Fachprüfung, den Einsatz auf der Zielhardware und die Modellversion geprüft. Profil für "+TASKS[task]+" produktiv übernehmen?"))return;
+    setBusy(true);setError("");
+    try{
+      const data=await call("/profile","POST",confirm?{...selection,confirmed:true,confirmation:preview.confirmation}:selection);
+      if(!confirm){setPreview(data);return;}
+      if(!data.saved)throw Error("Speicherung nicht bestätigt");
+      setPreview(null);
+      window.alert("Einstellungen für "+TASKS[task]+" gespeichert. Bereits geöffnete Modellformulare vor dem Bearbeiten neu laden.");
+      await reload();
+    }catch(e){setPreview(null);setError(e.message);}
+    finally{setBusy(false);}
+  }
+  return <div className="my-2 space-y-2">
+    <button type="button" className={button} data-help="ki-benchmark.previewProfile" disabled={disabled||busy} onClick={()=>preview?setPreview(null):submit(false)}>
+      {preview?"Vorschau schließen":rollback?"Rückfall prüfen · "+TASKS[task]:"Profil prüfen"}</button>
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {preview&&<div className="min-w-72 rounded border bg-gray-50 p-2">
+      <strong>{TASKS[task]} · {rollback?"Rückfall":"Profilübernahme"}</strong>
+      <p className="break-all">Lauf {preview.runId}</p>
+      {!rollback&&<p>Vollständig fachlich geprüft. Kürzester Median im Vergleich, {number(-preview.deltaMs," ms")} schneller als die Basis. Vorherige Einstellungen werden gesichert.</p>}
+      <table className="w-full text-left"><thead><tr><th>Parameter</th><th>Aktuell</th><th>Danach</th></tr></thead>
+        <tbody>{Object.entries(profileLabels).map(([k,label])=><tr key={k} className={preview.before[k]!==preview.after[k]?"font-bold":""}>
+          <td>{label}</td><td className="break-all">{showSetting(preview.before[k])}</td><td className="break-all">{showSetting(preview.after[k])}</td>
+        </tr>)}</tbody></table>
+      <button type="button" className={button} data-help="ki-benchmark.confirmProfile" disabled={disabled||busy} onClick={()=>submit(true)}>
+        {rollback?"Gesicherte Einstellungen wiederherstellen":"Profil produktiv übernehmen"}</button>
+    </div>}
+  </div>;
+}
+function RunComparison({groups,runId,disabled,status,reload}){
   if(!groups.length)return <p>Keine Testfälle im Laufplan.</p>;
   const taskLabel=g=>g.simulationPhase==="experimental"?"ScenarioPack (experimentell)":g.task;
   const tasks=[...new Set(groups.map(taskLabel))];
@@ -68,7 +105,10 @@ function RunComparison({groups}){
           <td className="whitespace-nowrap px-2 py-2">{number(g.latency.p50," ms")}<div>{number(g.latency.p95," ms")}</div></td>
           <td className="whitespace-nowrap px-2 py-2">CPU {number(g.resource.hostCpuPercent," %")} · GPU {number(g.resource.hostGpuPercent," %")}<div>RAM {mib(g.resource.hostRamBytes)} · VRAM {mib(g.resource.hostVramBytes)}</div></td>
           <td className="min-w-36 px-2 py-2">{g.reference?"Basis":!g.comparable?"Nicht vergleichbar":g.deltaMs==null?"Messung unvollständig":(g.deltaMs>0?"+":"")+number(g.deltaMs," ms p50")}
-            <div>{g.reviewEligible?"Manuelle Prüfung möglich":"Keine Empfehlung"}</div></td>
+            <div>{g.reviewEligible?"Manuelle Prüfung möglich":"Keine Empfehlung"}</div>
+            {status?.executionAvailable&&["chat","summarization"].includes(g.task)&&g.reviewEligible&&g.deltaMs<0&&
+              !groups.some(other=>other.reviewEligible&&other.deltaMs<g.deltaMs)&&!status.rollbackTasks?.includes(g.task)&&
+              <ProfileControl key={runId+g.profileId+g.modelName} selection={{runId,index:groups.indexOf(g),task:g.task,rollback:false}} disabled={disabled} reload={reload}/>}</td>
         </tr>)}</tbody>
       </table>
     </div>)}
@@ -322,9 +362,10 @@ export default function BenchmarkAdminPanel({id,locked=false}){
     });
   }
   const disabled=locked||busy||running,scan=draft.task==="scan",canSave=benchmarkCaseCanSave(draft,{disabled});
-  return <AdminSection helpId="ki-benchmark" id={id} title="KI-Modellbenchmark (Zusatzmodul)" description="Katalog und geprüfte Referenzen pflegen, Laufhistorie einsehen und Messwerte exportieren. Keine Änderung der produktiven KI-Konfiguration.">
+  return <AdminSection helpId="ki-benchmark" id={id} title="KI-Modellbenchmark (Zusatzmodul)" description="Katalog und geprüfte Referenzen pflegen, Laufhistorie einsehen und Messwerte exportieren. Eine Profilübernahme erfordert eine gesonderte Bestätigung.">
     <div className="space-y-4 text-sm">
       {error&&<p role="alert" className="text-red-700">{error}</p>}
+      {status?.rollbackTasks?.map(task=><ProfileControl key={task} selection={{task,rollback:true}} disabled={disabled} reload={reload}/>)}
       {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist noch nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
       {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
@@ -370,7 +411,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
         {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
         {run.status==="completed"&&run.total>0&&!locked&&<button type="button" data-help="ki-benchmark.review" className={button} disabled={busy} aria-expanded={review===run.id} onClick={()=>setReview(review===run.id?null:run.id)}>{review===run.id?"Fachprüfung schließen":"Fachprüfung"}</button>}
         {review===run.id&&!locked&&run.status==="completed"&&<CaseReview run={run} locked={locked} onSaved={()=>setComparison(null)}/>}
-        {comparison?.runId===run.id&&<RunComparison groups={comparison.groups}/>}
+        {comparison?.runId===run.id&&<RunComparison groups={comparison.groups} runId={run.id} status={status} disabled={disabled} reload={reload}/>}
       </div>)}
       </>}
     </div>

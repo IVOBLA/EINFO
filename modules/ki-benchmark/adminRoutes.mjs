@@ -54,13 +54,14 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     };
   }
   if(runtime){
+    router.post("/profile",(req,res)=>runtime.handle(req,res,"profile"));
     router.get("/execution",(req,res)=>runtime.handle(req,res,"status"));
     router.post("/prepare",(req,res)=>runtime.handle(req,res,"prepare"));
     for(const action of ["start","pause","abort"])
       router.post("/runs/:id/"+action,(req,res)=>runtime.handle(req,res,action,req.params.id));
   }
   router.get("/",handle(async({res,settings})=>res.json({
-    installed:true,disabled:settings.disabled===true,enabled:settings.enabled===true,executionAvailable:!!runtime&&settings.enabled===true,catalogVersion:CATALOG_VERSION
+    installed:true,rollbackTasks:runtime?["chat","summarization"].filter(t=>settings.settings?.profileBackups?.[t]):[],disabled:settings.disabled===true,enabled:settings.enabled===true,executionAvailable:!!runtime&&settings.enabled===true,catalogVersion:CATALOG_VERSION
   }),{management:true}));
   router.put("/disabled",handle(async({req,res,id})=>{
     if(typeof req.body?.disabled!=="boolean"||Object.keys(req.body).length!==1)

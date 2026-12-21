@@ -503,6 +503,7 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 * Für abgeschlossene Läufe können Administratoren die Modellantwort je Fall mit dem Prüfkriterium vergleichen und eine begründete Bewertung speichern. Vergleiche und Exporte berücksichtigen die jüngste Revision. Rohantworten, Prüferkennung und Begründung bleiben intern.
 
+* Für Stabschat und Zusammenfassung zeigt „Profil prüfen“ nach einem vollständig fachlich bestätigten Vergleich mit Zeitvorteil die bisherigen und neuen Werte. Erst die Bestätigung ändert die Einstellungen. „Rückfall prüfen“ bietet den gesicherten Stand an, solange die Aufgabe unverändert ist und das Modul installiert bleibt.
 * Nur bei gesonderter Ausführungsfreigabe zeigt das Adminpanel die Hochwasserübung sowie Kurztests und vollständige Standardläufe für Stabschat und Zusammenfassungen. Planung und Start sind getrennt. Die Steuerung zeigt Fortschritt und Restzeit und unterstützt Pause, Fortsetzung und kontrollierten Abbruch. Die Installation lässt die Ausführung gesperrt.
 
 * Unter „KI-Modell-Verwaltung“ können Administratoren mit „Benchmark deaktivieren“ den Zugriff auf Katalog und Ergebnisse sperren. „Benchmark aktivieren“ öffnet ihn wieder. Gespeicherte Daten bleiben erhalten. Die Schalter erscheinen nur bei entsprechend eingerichtetem Zusatzmodul.

@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – Modellprofil bestätigen und zurücknehmen
+
+Für Stabschat und Zusammenfassung kann ein Administrator nach vollständiger Fachprüfung den schnellsten geeigneten Kandidaten mit niedrigerem Median prüfen. Kurztests und Fehlerwiederholungen sind ausgeschlossen. Vor der Bestätigung sind die Zielhardware und die Modellversion zu prüfen. ESAS prüft Inventar, Fachrevisionen und Einstellungen erneut. Änderung, Sicherung und Audit erfolgen in einer Config-Transaktion. Der Rückfall stellt die vorherigen Aufgabenwerte wieder her und bricht bei nachträglicher Bearbeitung ab. Das Entfernen des Zusatzmoduls entfernt dessen Sicherung, die ausdrücklich übernommenen ESAS-Werte bleiben bestehen.
+
 ## 21.12.2026 – Fehlgeschlagene Benchmarkfälle wiederholen
 
 Die Wiederholung erhält eine eigene Lauf-ID mit Verweis auf den ursprünglichen Lauf und die ursprünglichen Indizes. Bei unabhängigen Textaufgaben werden die betroffenen Fälle erneut geplant, bei zusammenhängenden Übungen jede betroffene Folge einmal vollständig. Bei einem fehlgeschlagenen Lauf wird auch der erste nicht gespeicherte Schritt berücksichtigt. Abgebrochene Läufe und ungeklärte Wiederherstellungen sind ausgeschlossen. Vor Start und Fortsetzung prüft der Dienst den Plan erneut gegen die ursprünglichen Fälle und Bewertungen. Wiederholungen dienen der Fehlerkontrolle und können keine Empfehlung zur Modellübernahme begründen.

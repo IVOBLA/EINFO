@@ -1,10 +1,13 @@
 // SQL repository for module-owned objects in existing Core and Config DBs.
+import {createHash,randomUUID} from "node:crypto";
+const lockReviews=(client,id)=>client.query("SELECT pg_advisory_xact_lock(71364,hashtext($1))",[id]);
 const fail=message=>Object.assign(Error(message),{status:409});
 export function createBenchmarkRepository({coreTransaction,configTransaction}){
-  const load=id=>coreTransaction(async client=>{
+  const load=id=>coreTransaction(client=>readRun(client,id));
+  const readRun=async(client,id)=>{
     const {rows}=await client.query("SELECT id,status,plan,next_index AS \"nextIndex\",catalog_version FROM public.ki_benchmark_runs WHERE id=$1::uuid",[id]);
     return rows[0]??null;
-  });
+  };
   const create=({id,plan,catalogVersion,actor})=>coreTransaction(async client=>{
     await client.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1::uuid,'queued',$2::jsonb,$3,$4)",[id,JSON.stringify(plan),catalogVersion,actor]);
   });
@@ -40,18 +43,19 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   const results=id=>coreTransaction(async client=>(await client.query("SELECT case_index,result,recorded_at FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id])).rows);
   // Omit raw answers and large context checkpoints before transfer.
   const reviewAvailable=async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows[0]?.version===2;
-  const comparisonRows=id=>coreTransaction(async client=>{
+  const comparisonRows=id=>coreTransaction(client=>readRows(client,id));
+  const readRows=async(client,id)=>{
     const reviews=await reviewAvailable(client);
     const join=reviews?`LEFT JOIN (
-      SELECT DISTINCT ON (case_index) case_index,facts_valid,context_valid
+      SELECT DISTINCT ON (case_index) case_index,revision,facts_valid,context_valid
       FROM public.ki_benchmark_reviews WHERE run_id=$1::uuid ORDER BY case_index,revision DESC
     ) latest USING(case_index)`:"";
     const {rows}=await client.query(`SELECT case_index,
-      ${reviews?"latest.facts_valid,latest.context_valid,":""}
+      ${reviews?"latest.revision,latest.facts_valid,latest.context_valid,":""}
       (result - ARRAY['raw','sequenceCheckpoint','prompt','messages','reference','image','rankedIds','evaluation']::text[]) ||
       jsonb_build_object('evaluation', CASE WHEN jsonb_typeof(result->'evaluation')='object' THEN (result->'evaluation') - ARRAY['factMatches','validationError','applicationError']::text[] END) AS result
       FROM public.ki_benchmark_results ${join} WHERE run_id=$1::uuid ORDER BY case_index LIMIT 10001`,[id]);
-    return rows.map(({case_index,result,facts_valid,context_valid})=>{
+    return rows.map(({case_index,result,revision,facts_valid,context_valid})=>{
       const e=result?.evaluation;
       if(e&&typeof facts_valid==="boolean"&&typeof context_valid==="boolean"){
         e.factsValid=e.factsValid!==false&&facts_valid;
@@ -59,9 +63,9 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
         e.qualityPassed=e.qualityPassed!==false&&e.factsValid&&e.contextValid;
         e.manualReviewRequired=false;
       }
-      return {case_index,result};
+      return {case_index,result,reviewRevision:revision??null};
     });
-  });
+  };
   const reviewDetail=(id,index)=>coreTransaction(async client=>{
     if(!await reviewAvailable(client))throw fail("Fachprüfung erfordert Modulaktualisierung mit --mit-benchmark");
     const {rows}=await client.query(`SELECT r.status,r.next_index AS total,
@@ -82,6 +86,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   });
   const recordReview=({id,index,actor,revision,factsValid,contextValid,note})=>coreTransaction(async client=>{
     if(!await reviewAvailable(client))throw fail("Modulaktualisierung erforderlich");
+    await lockReviews(client,id);
     const {rows}=await client.query(`INSERT INTO public.ki_benchmark_reviews
       (run_id,case_index,revision,actor_id,facts_valid,context_valid,note)
       SELECT r.id,b.case_index,$3::int+1,$4,$5,$6,$7
@@ -162,6 +167,47 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2",[id,expectedVersion,enabled]);
     if(rowCount!==1)throw fail("Testfall-Version nicht vorhanden");
   });
-  return Object.freeze({isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,setModuleDisabled});
+  // Keep the Core scenario and review revision stable through Config commit.
+  // Never perform Ollama I/O while either database lock is held.
+  const profileTransaction=({id,actor,task,confirmation,assertAllowed,decide})=>coreTransaction(async core=>{
+    const state=await core.query(`SELECT s.scenario_id FROM public.scenario_state s
+      JOIN public.scenarios p ON p.id=s.scenario_id WHERE s.singleton AND NOT s.active AND s.generation IS NULL
+      AND s.demo_started_at IS NULL AND p.status='planned' FOR SHARE OF s`);
+    if(state.rowCount!==1)throw fail("Inaktiver Arbeitsbereich erforderlich");
+    let run,rows;
+    if(id){
+      await lockReviews(core,id);
+      run=await readRun(core,id);
+      rows=await readRows(core,id);
+    }
+    return configTransaction(async client=>{
+      await client.query("SELECT pg_advisory_xact_lock('public.ki_benchmark_settings'::regclass::oid::bigint)");
+      const settings=await readSettings(client);
+      if(!settings?.configurable||settings.disabled||id&&!settings.enabled)throw fail("Profilwechsel nicht verfügbar");
+      const backups=settings.settings.profileBackups??{};
+      const modules=["llmTasks",...(task==="summarization"?["aiAnalysis"]:[]),...(id?["promptTemplates"]:[])].sort();
+      for(const module of modules)await client.query("SELECT pg_advisory_xact_lock(71363,hashtext($1))",[module]);
+      const data=Object.fromEntries((await client.query(`SELECT d.module,COALESCE(s.settings,d.settings) AS settings
+        FROM public.module_defaults d LEFT JOIN public.module_settings s ON s.module=d.module
+        WHERE d.module=ANY($1::text[])`,[modules])).rows.map(r=>[r.module,r.settings]));
+      const {next,backup,preview}=decide({run,rows,data,backup:backups[task]});
+      assertAllowed();
+      preview.confirmation=createHash("sha256").update(JSON.stringify([actor,settings.settings.profileGeneration??null,preview.confirmation])).digest("hex");
+      if(confirmation===undefined)return preview;
+      if(confirmation!==preview.confirmation)throw fail("Vorschau veraltet. Erneut prüfen.");
+      const {createConfigModuleStore}=await import("../../server/services/configModuleStore.mjs");
+      for(const [module,value] of Object.entries(next))
+        await createConfigModuleStore(module,{transaction:work=>work(client)}).update(()=>value,actor);
+      if(backup)backups[task]=backup;else delete backups[task];
+      const saved=await client.query(`UPDATE public.ki_benchmark_settings SET settings=settings || jsonb_build_object('profileBackups',$1::jsonb,'profileGeneration',$2::text) WHERE singleton`,[JSON.stringify(backups),randomUUID()]);
+      if(saved.rowCount!==1)throw fail("Profilsicherung fehlgeschlagen");
+      await client.query(`INSERT INTO public.system_audit(actor_id,action,target_role,result,correlation_id,metadata)
+        VALUES($1,$2,'config','completed',$3,$4::jsonb)`,[actor,id?"kiBenchmark.adopt":"kiBenchmark.rollback",randomUUID(),
+          JSON.stringify({task,runId:preview.runId,confirmation})]);
+      assertAllowed();
+      return {saved:true,task};
+    });
+  });
+  return Object.freeze({profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,setModuleDisabled});
 }
 

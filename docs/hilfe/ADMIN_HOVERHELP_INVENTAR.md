@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 603 |
-| davon mit Hoverhelp | 603 (100 %) |
-| Hilfetexte (Controls) | 611 |
+| Bedienelemente im Adminpanel | 605 |
+| davon mit Hoverhelp | 605 (100 %) |
+| Hilfetexte (Controls) | 613 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 42 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 44 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -319,6 +319,8 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BackupPanel.jsx | button:button | `backup-restore.pcUpload` |
 | components/ChatbotBehaviorAdminPanel.jsx | input:number | dynamisch: ``chatbot-behavior.${key}`` |
 | components/BenchmarkAdminPanel.jsx | button:button | `llm.benchmarkSwitch` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.previewProfile` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.confirmProfile` |
 | components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.identity` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.poll` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.pause` |

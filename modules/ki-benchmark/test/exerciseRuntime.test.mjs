@@ -95,3 +95,12 @@ test("maintenance session reader never touches the session or renews a cookie",a
   await User_authMiddleware({identity,readOnlySession:true})(req,{setHeader:assert.fail},()=>next++);
   assert.equal(next,1);assert.equal(req.sessionId,token);assert.equal(req.user.id,5);
 });
+test("profile changes require live admin, unlocked idle system and installed addon",async()=>{
+  for(const [change,code] of [[s=>s.admin=false,403],[s=>s.unlocked=false,423],[s=>s.workspace.active=true,409],
+    [s=>s.processes.worker=null,409],[s=>s.idle=false,409],[s=>s.installed=false,409],[s=>s.enabled=false,409]]){
+    const {state,call}=setup();
+    change(state);
+    assert.equal((await call("profile",{body:{task:"chat",runId:id,index:1,rollback:false}})).code,code);
+    assert.equal(state.locks,0);
+  }
+});
