@@ -397,3 +397,100 @@ test("Scan-Dienst: volle Warteschlange weist kompletten Upload vor dem Einlesen 
   } finally { release(); await Promise.all(jobs); }
   assert.equal((await upload()).item.status, "error", "Platz wird nach Abschluss wieder freigegeben");
 });
+
+test("Wartung wartet nach HTTP-Ende auf Scanner, späte KI-Aufträge und Modellfreigabe", { timeout: 5000 }, async () => {
+  const { createRestoreGate } = await import("../utils/restoreGate.mjs");
+  const gate = createRestoreGate();
+  const deferred = () => {
+    let resolve;
+    const promise = new Promise(done => { resolve = done; });
+    return { promise, resolve };
+  };
+  const page = deferred(), queued = deferred(), read = deferred(), recognized = deferred(), unload = deferred();
+  const scope = { id: "s1", generation: 1 }, actor = { id: "u", label: "MS" };
+  let item, entered = false, calls = 0;
+  const service = createScanService({
+    beginScan: () => gate.begin("scan"),
+    configStore: { load: async () => ({ enabled: true, escl: { url: "http://scanner" }, ai: { enabled: true } }) },
+    getScope: async () => scope,
+    inbox: {
+      create: async data => item = { ...data, id: "page" },
+      get: async () => item,
+      update: async (_, change) => item = change(item),
+    },
+    clientFactory: () => ({ scan: async ({ onPage }) => {
+      calls++;
+      await page.promise;
+      await onPage(Buffer.from("PAGE"));
+    } }),
+    recognize: async () => ({ payload: { kind: "blank" }, layout: {}, fields: fields({}) }),
+    ai: {
+      enqueue: async work => {
+        queued.resolve();
+        await read.promise;
+        await work();
+        recognized.resolve();
+        await unload.promise;
+      },
+      transcribe: async () => ({ model: "fixture", suggestions: {}, failed: 0 }),
+    },
+  });
+  assert.equal((await service.startScan({ actor })).started, true);
+  assert.equal(gate.inflight, 1);
+  const entering = gate.enter(3000).then(() => { entered = true; });
+  await assert.rejects(service.startScan({ actor }), { status: 503 });
+  await assert.rejects(service.upload(Buffer.from("PAGE"), { actor }), { status: 503 });
+  await assert.rejects(service.processPage(Buffer.from("PAGE"), { actor }), { status: 503 });
+  await assert.rejects(service.retryAi("page"), { status: 503 });
+  assert.equal(calls, 1);
+  page.resolve();
+  await queued.promise;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(item.ai.status, "queued");
+  assert.equal(entered, false);
+  read.resolve();
+  await recognized.promise;
+  assert.equal(item.ai.status, "done");
+  assert.equal(entered, false);
+  assert.equal(gate.inflight, 1);
+  unload.resolve();
+  await entering;
+  assert.equal(gate.inflight, 0);
+  assert.equal(gate.active, true);
+  gate.leave();
+});
+
+test("Scan-Wiederholung gibt Wartung erst nach gespeichertem Warteschlangenfehler frei", async () => {
+  const { createRestoreGate } = await import("../utils/restoreGate.mjs");
+  const gate = createRestoreGate();
+  const scope = { id: "s1", generation: 1 };
+  let item = { id: "p", scope, status: "ready", handwritten: ["datum"], fields: { datum: { crop: "date" } } };
+  let failWrite = true, save;
+  const writing = new Promise(resolve => { save = resolve; });
+  const service = createScanService({
+    beginScan: () => gate.begin("scan"),
+    getScope: async () => scope,
+    configStore: { load: async () => ({ ai: { enabled: true } }) },
+    inbox: {
+      get: async () => item,
+      update: async (_, change) => {
+        if (failWrite) throw Error("Schreibfehler");
+        const next = change(item);
+        if (next.ai.status === "error") await writing;
+        item = next;
+      },
+    },
+    ai: { enqueue: () => Promise.reject(Error("Warteschlange voll")) },
+  });
+  await assert.rejects(service.retryAi("p"), /Schreibfehler/);
+  assert.equal(gate.inflight, 0);
+  failWrite = false;
+  await service.retryAi("p");
+  await assert.rejects(gate.enter(15), /scan: 1/);
+  assert.equal(gate.inflight, 1);
+  save();
+  await gate.enter(1000);
+  assert.equal(item.ai.error, "Warteschlange voll");
+  assert.equal(gate.inflight, 0);
+  gate.leave();
+});

@@ -355,6 +355,13 @@ function sanitizeLlmServers(list){
   return out;
 }
 
+// Shared by the production chatbot and the optional benchmark. A model
+// can use code fences in its reasoning before any visible answer exists.
+export function optionsForThinking(options,think){
+  if(think!==true||!Array.isArray(options?.stop))return options;
+  return {...options,stop:options.stop.filter(word=>word!=="```")};
+}
+
 export function normalizeTaskConfig(parsed){
   if(!parsed||typeof parsed!=="object"||!parsed.tasks||typeof parsed.tasks!=="object")
     throw Object.assign(Error("LLM-Konfiguration nicht verfügbar"),{status:503});

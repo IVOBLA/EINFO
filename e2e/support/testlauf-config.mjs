@@ -16,6 +16,10 @@ export function testlaufConfig(base) {
     ...base,
     testIgnore: undefined,
     fullyParallel: true,
+    // Neun parallele Browser über die gesamte Übung. Die laufende Aufnahme
+    // der DOM-Bäume und Bildschirmbilder belastet den gemeinsamen CI-Runner.
+    // Aktionsspur und abschließende Fehlerbilder bleiben erhalten.
+    ...(process.env.CI ? {use:{...base.use,trace:{mode:"retain-on-failure",screenshots:false,snapshots:false}}} : {}),
     workers: PERSONEN_LISTE.length,
     timeout: LAUF_TIMEOUT_MS, // aus Spielzeit + Wartephasen abgeleitet (support/laufzeit.mjs)
     projects: [

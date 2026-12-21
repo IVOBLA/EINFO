@@ -1,6 +1,7 @@
 // chatbot/server/model_runtime.js
 // Gemeinsame Angaben für alle Ollama-Anfragen: Denkmodus und die Optionen, von denen das geladene Modell abhängt.
 
+import {optionsForThinking} from "../../server/utils/llmTaskConfig.mjs";
 import { CONFIG } from "./config.js";
 import { logError, logInfo } from "./logger.js";
 
@@ -57,5 +58,5 @@ async function supportsThinking(model, baseUrl) {
 export async function applyThink(body, requested, baseUrl) {
   body.think = requested === true && await supportsThinking(body.model, baseUrl || CONFIG.llmBaseUrl);
   // Codeblöcke kommen im Denktext vor: Als Stoppwort würden sie die Antwort abbrechen, bevor sie beginnt
-  if (body.think && Array.isArray(body.options?.stop)) body.options.stop = body.options.stop.filter((word) => word !== "```");
+  if (body.options) body.options=optionsForThinking(body.options,body.think);
 }

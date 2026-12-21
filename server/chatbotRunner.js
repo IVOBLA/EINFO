@@ -1,3 +1,4 @@
+import {operationalChildren} from "./utils/operationalChildren.mjs";
 // server/chatbotRunner.js
 // Runner für Chatbot-Server und Worker (ähnlich wie ffRunner.js)
 
@@ -181,7 +182,7 @@ export async function chatbotServerStart() {
       CHATBOT_HOST: process.env.CHATBOT_HOST || "127.0.0.1",
     };
 
-    chatbotProcess = spawn(process.execPath, [CHATBOT_SERVER_SCRIPT], {
+    chatbotProcess = operationalChildren.start(process.execPath, [CHATBOT_SERVER_SCRIPT], {
       env: childEnv,
       cwd: path.join(CHATBOT_DIR, "server"),
       stdio: ["ignore", "inherit", "inherit"],
@@ -273,7 +274,7 @@ export async function workerStart() {
     const childEnv = chatbotDatabaseEnvironment(process.env, { geoAccess: false });
     childEnv.EINFO_CORE_CHATBOT=operationalCore?"1":"0";
 
-    workerProcess = spawn(process.execPath, [WORKER_SCRIPT], {
+    workerProcess = operationalChildren.start(process.execPath, [WORKER_SCRIPT], {
       env: childEnv,
       cwd: __dirname,
       stdio: ["ignore", "inherit", "inherit"],
@@ -427,6 +428,9 @@ export async function stopAll() {
 // Adminpanel gewählten Embedding-Server daher hier auflösen und übergeben – sonst würde der Index still mit dem
 // lokalen Ollama gebaut (fehlt dort das Embedding-Modell, entstünden Null-Vektoren im Index).
 export async function runIngest() {
+  return operationalChildren.prepare(()=>runIngestPrepared());
+}
+async function runIngestPrepared() {
   let ingestEnv;
   try {
     ingestEnv = chatbotIngestEnvironment(await createConfigModuleStore("llmTasks").get());
@@ -439,7 +443,7 @@ export async function runIngest() {
     console.log("[INGEST] Starte Knowledge-Indexierung (RAG index_builder)…",
       embedBaseUrl ? `Embedding-Server: ${embedBaseUrl}` : "Embedding-Server: lokal");
 
-    const ingestProcess = spawn(process.execPath, [INGEST_SCRIPT], {
+    const ingestProcess = operationalChildren.start(process.execPath, [INGEST_SCRIPT], {
       cwd: path.join(CHATBOT_DIR, "server", "rag"),
       env: ingestEnv,
       stdio: ["ignore", "pipe", "pipe"],

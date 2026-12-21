@@ -492,3 +492,27 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 - S6: Konfigurierbare Kontaktübersicht nicht archivierter Kacheln mit Kontaktstatus, Filter, Suche und direkter Kontaktbearbeitung. Im Stabmodus nur Abschnitte und freie Bereiche, im BAWZ-Modus auch Einsatzstellen.
 
 - Aktive Arbeitsansichten öffnen sich am Desktop automatisch direkt nach der Anmeldung. Auch breite Touch-Bildschirme werden unterstützt. Bei vorübergehenden Verbindungsproblemen wird die Auswahl erneut geladen, statt auf eine falsche Ansicht zu wechseln.
+
+- Geografische Infrastrukturfragen erkennen Krankenhäuser, Polizeiinspektionen und Feuerwehrhäuser ohne Verwechslung mit Ortsnamen. Die Simulation verwirft formatwidrige Modellantworten vor Übernahme.
+
+## Optionaler KI-Modellbenchmark – noch nicht freigegeben
+
+* Fehlgeschlagene Fälle lassen sich unter einer neuen Lauf-ID wiederholen. Zusammenhängende Übungen behalten ihre vollständige Schrittfolge. Die ursprünglichen Ergebnisse bleiben erhalten.
+
+* Die Laufplanung kann bei jedem Modell einen Parameter gegenüber dem Basisprofil variieren. Die Anzeige schätzt die maximale Schrittzahl vor der Planung. Die GPU-Automatik lässt die Layerzahl offen.
+
+* Für abgeschlossene Läufe können Administratoren die Modellantwort je Fall mit dem Prüfkriterium vergleichen und eine begründete Bewertung speichern. Vergleiche und Exporte berücksichtigen die jüngste Revision. Rohantworten, Prüferkennung und Begründung bleiben intern.
+
+* „Server abrufen“ zeigt Basismodell und Zeitlimit. Über „Modellserver“ lassen sich geeignete installierte Vergleichsmodelle auf mehreren Servern auswählen. Die Planung prüft, ob die ausgewählten Versionen noch vorhanden sind.
+* „Prüfpaket“ und „Bewertungen importieren“ ermöglichen eine Fachprüfung durch Claude. Die Bewertung reicht von 0 bis 3 Punkten. Bei gleicher Qualität entscheidet die Laufzeit.
+* Für Stabschat und Zusammenfassung zeigt „Profil prüfen“ nach einem vollständigen Qualitätsvergleich die bisherigen und neuen Werte. Erst die Bestätigung ändert die Einstellungen. „Rückfall prüfen“ bietet den gesicherten Stand an, solange die Aufgabe unverändert ist und das Modul installiert bleibt.
+* Nur bei gesonderter Ausführungsfreigabe zeigt das Adminpanel die Hochwasserübung, 21 getrennte ScenarioPack-Fälle mit je einer zulässigen Protokollmeldung sowie Kurztests und vollständige Standardläufe für Stabschat und Zusammenfassungen. Planung und Start sind getrennt. Die Steuerung zeigt Fortschritt und Restzeit und unterstützt Pause, Fortsetzung und kontrollierten Abbruch. Die Installation lässt die Ausführung gesperrt.
+
+* Unter „KI-Modell-Verwaltung“ können Administratoren mit „Benchmark deaktivieren“ den Zugriff auf Katalog und Ergebnisse sperren. „Benchmark aktivieren“ öffnet ihn wieder. Gespeicherte Daten bleiben erhalten. Die Schalter erscheinen nur bei entsprechend eingerichtetem Zusatzmodul.
+* Ein bedingt sichtbarer Administrationsbereich für den KI-Modellbenchmark stellt Standardfälle, eigene Testfälle und deren Revisionen, die Freigabe manuell geprüfter Scan-Referenzen sowie vorhandene Ergebnisexporte bereit. Produktive Modellparameter werden nicht automatisch übernommen. Ergebnisexporte enthalten vorhandene Laufzeit-, Token-, OCR- und Retrieval-Messwerte sowie Nachweise zur Simulationsanwendung und Rückrollung; nicht gemessene Werte bleiben unbekannt. Zusätzlich gibt es einen lesbaren PDF-Ergebnisbericht mit Stichprobenumfängen, Zeit- und Token-Quantilen und Qualitätskennzeichen je Vergleichsgruppe. Er enthält keine Modell-Rohantworten und stellt keine Modellfreigabe dar. Bei lokalen Messungen zeigen die Exporte auch die höchste beobachtete CPU- und GPU-Auslastung sowie die belegten RAM- und VRAM-Werte des gesamten Rechners. Die Anzahl der Stichproben hilft bei der Einordnung. Für entfernte Server bleiben diese Angaben leer. Mit „Ergebnisse vergleichen“ sehen Administratoren für jede Aufgabenart die Formatquoten, offenen und gescheiterten Pflichtprüfungen, Laufzeiten und Systemwerte der getesteten Modelle. „Versionen“ zeigt die genauen Modell-, Profil- und Testrevisionen.
+* Die Admin-Hilfe beschreibt den geprüften Wiederanlauf nach einem Prozessabbruch. Die Referenzmessung berücksichtigt den gespeicherten Denkmodus der jeweiligen Aufgabe.
+* Die Ergebnistabelle trennt normale Simulationsschritte von „ScenarioPack (experimentell)“. Bei neuen Simulationsergebnissen enthalten CSV und JSON die Phase. Der PDF-Bericht erklärt, wann die Zeit bis zum ersten sichtbaren Antwortteil messbar ist.
+* Die Ausführung von Modellbenchmarks gibt die Systemadministration nur im Wartungsfenster am Server frei und sperrt sie danach wieder. Jede Freigabe und Sperre wird mit Zeitpunkt, Systembenutzer und Rechner protokolliert. Das Adminpanel zeigt Status und letzte Änderung nur an.
+* Hochwasserübung, ScenarioPack, Simulationsstart und einzelne Simulationsschritte beginnen in einem festen, fiktiven Ausgangszustand. Einsätze, Meldungen und Aufgaben des Arbeitsbereichs gelangen nicht in das Modell. Für diese Läufe ist ein Prüfpaket verfügbar.
+* Zusätzlich lassen sich Lageanalyse, Lagefragen, Simulationsstart und einzelne Simulationsschritte als Kurztest oder mit allen Standardfällen sowie die aktiven eigenen Fälle einer Textaufgabe ausführen.
+* Offen: echte Messung am Zielrechner und fachliche Gesamtabnahme. Das Zusatzmodul ist keine Voraussetzung für ESAS.

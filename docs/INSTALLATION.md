@@ -1211,3 +1211,66 @@ beschreibt Testkonten, Arbeitsbereiche, Freigabe und Backup-Matrix.
 ### Bezirksgrenzen bei Bestandsinstallationen
 
 Das reguläre Deployment ergänzt fehlende Bezirksgrenzen einer vorhandenen OSM-Installation separat. Vorhandene Gemeinden, POIs und bestätigte Adressen werden dabei nicht neu importiert. Ohne OSM-Installation entfällt der Schritt. Ist keine lokale Importquelle vorhanden, wird für die Bezirksgrenzen der Österreich-Extrakt von Geofabrik verwendet. Ein fehlgeschlagener Import wird protokolliert und beim nächsten Deployment erneut versucht. Ein manueller, identitätsgeprüfter Wiederholungsversuch ist mit `sudo bash script/databaseSetup.sh geo districts` möglich.
+
+## Optionales KI-Modellbenchmark
+
+Das Zusatzmodul ist standardmäßig nicht aktiv und wird beim regulären Fullsetup ohne ausdrückliche Moduloption nicht installiert; bei Bestandsinstallationen bleibt der Modulstatus ohne Option unverändert. Ein ESAS ohne das Modul bleibt unverändert lauffähig. Im Prüfstand kann das optionale Administrations-API mit der Umgebungsvariable `EINFO_KI_BENCHMARK=1` des ESAS-Hauptservers eingebunden werden; ohne den Wert `1` wird die Route nicht eingebunden. Die Admin-Navigation zeigt den Abschnitt nur, wenn der Status vom Server eine vorhandene Installation bestätigt.
+
+Diese Variable **installiert keine Datenbankobjekte**. Zusätzlich ist der privilegierte SQL-Lifecycle aus `modules/ki-benchmark/lifecycle.mjs` für die vorhandenen Core- und Config-Datenbanken erforderlich. Er darf nur unter der Deployment-Sperre mit nachgewiesenem Stillstand aufgerufen werden. Der separate Prüfstands-Installer stellt den SQL-Lifecycle und den optionalen systemd-Dropin bereit; sowohl der separate Deploy-Aufruf als auch die ausdrückliche Fullsetup-Option verwenden ihn. Die Installation legt ausschließlich modul-eigene Tabellen an, gewährt den vorhandenen Runtime-Rollen begrenzte Rechte und belässt den Aktivierungswert auf `false`. Wiederholte Installation repariert fehlende Runtime-Grants. Die Deinstallation verweigert sich bei aktiver Wartung oder laufendem bzw. Recovery-markiertem Benchmark und entfernt nur die Modul-Tabellen. Geo, bestehende Datenbankversionen und die produktive KI-Konfiguration bleiben unverändert.
+
+Im Adminpanel unter **KI-Modell-Verwaltung** lässt sich der Zugriff auf den KI-Modellbenchmark mit **Benchmark deaktivieren** für alle Administratoren sperren und mit **Benchmark aktivieren** wieder öffnen. Dafür muss der Master-Key entsperrt sein. Vorher ungespeicherte Eingaben sichern. Der Schalter erhält Katalog und Ergebnisse und gibt keine Modellläufe frei. Deaktivierte Module bleiben nach einem Update oder einer erneuten Installation deaktiviert. Ohne installiertes Modul gibt es keinen Schalter.
+
+Bei einem älteren Prüfstand ohne Schaltberechtigung die unten beschriebene Installation mit `--mit-benchmark` bei gestoppten Diensten erneut durchführen. Die Config-Laufzeitrolle erhält ausschließlich für die Spalte `settings` der Modultabelle ein zusätzliches Änderungsrecht. Das getrennte Ausführungsrecht `enabled` bleibt schreibgeschützt. Für eine endgültige Entfernung vorab benötigte Ergebnisse exportieren und `--ohne-benchmark` verwenden.
+
+Das Modul bietet Katalog, eigene Testfälle und Revisionen, Scan-Freigaben, Laufsteuerung (Hochwasserübung, ScenarioPack, Stabschat, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte und aktive eigene Textfälle), Fachprüfung mit Punkten 0–3, Prüfpaket mit Bewertungsimport, Vergleich, Profilübernahme für Stabschat und Zusammenfassung sowie Ergebnisexporte. Administratorrechte sind obligatorisch, für Änderungen muss der Master-Key entsperrt sein. Die normale ESAS-Wartungssperre gilt auch für das Modul. Simulationen beginnen in einem festen fiktiven Ausgangszustand in einer zurückgerollten Transaktion; echte Einsätze, Meldungen und Aufgaben gelangen nicht in das Modell. Wissenssuche und Meldezettel-Scan sind noch nicht ausführbar.
+
+**Auf dem produktiven Stabsserver nur im angekündigten Wartungsfenster ausführen:** Während eines Laufs ist ESAS für alle Benutzer gesperrt (HTTP 503) und der Fetcher übernimmt keine Einsätze. Die Ausführung bleibt außerhalb des Fensters mit `install.sh disable` gesperrt. Ablauf, Vorbedingungen und Vorprüfung (`sudo bash modules/ki-benchmark/install.sh preflight`) beschreibt `modules/ki-benchmark/NUC.md`. Benötigte reale OCR-Testbilder sind unabhängig fachlich und datenschutzrechtlich zu prüfen und gehören nie in das Repository.
+
+### Separate Deploy-Optionen und Fullsetup im Prüfstand
+
+Für die nachträgliche Installation oder Entfernung ohne ESAS-Neuinstallation dienen ausschließlich bei inaktivem Stab und gestoppten ESAS-Diensten die eigenständigen Aufrufe:
+
+```bash
+sudo bash script/deploy.sh --mit-benchmark
+# Achtung: löscht Modul-Tabellen samt eigenen Fällen und Messergebnissen:
+sudo bash script/deploy.sh --ohne-benchmark
+# Vorab nur geplante Aktion anzeigen:
+bash script/deploy.sh --mit-benchmark --dry-run
+```
+
+Diese Aufrufe sind absichtlich keine Git-Updates und nicht mit anderen Update-Optionen kombinierbar (ausgenommen `--dry-run`). Sie erwerben ihre eigenen Deployment-/DB-Sperren und starten oder stoppen keine Dienste. Für eine vollständige Neuinstallation auf einem isolierten Prüfstand kann `script/deploy.sh --fullsetup --mit-benchmark` (bzw. `--ohne-benchmark`, jeweils mit den sonst erforderlichen Fullsetup-Optionen) verwendet werden: Die ausdrückliche Modulaktion wird vor dem normalen Dienststart durchgeführt. Aktive bzw. unklare Dienste, aktive Stabszustände bei vorhandener Installation, widersprüchliche Moduloptionen und Kombinationen mit Nachrüst-/Recovery-Modi werden abgelehnt. Keine dieser Optionen gibt die Benchmark-Ausführung frei. Eine Entfernung löscht sämtliche modul-eigenen Daten; zuvor benötigte Ergebnisse exportieren. Keine Änderung der drei bestehenden Datenbanken außer den modul-eigenen Tabellen und Rechten.
+
+### Separater Prüfstands-Installer
+
+Unter einem leeren Testsystem mit vollständig provisioniertem ESAS, lokalem PostgreSQL, inaktivem Stab und nachweislich gestoppten verwalteten Diensten wird aus dem installierten Git-Arbeitsverzeichnis aufgerufen:
+
+```bash
+sudo bash modules/ki-benchmark/install.sh install
+# Vollständige Entfernung der Modul-Tabellen und des eigenen Admin-Dropins:
+sudo bash modules/ki-benchmark/install.sh remove
+```
+
+Der separate Installer erwirbt die vorhandene Deployment- und Datenbanksetup-Sperre, prüft die tatsächliche ESAS-Installationsidentität, den inaktiven Stab und den Stillstand der Standarddienste `kanban-server`, `kanban-wms` und `chatbot`. Weitere Sitzungen oder vorbereitete Transaktionen in Core, Config oder Geo verhindern die Moduländerung. Die Datenbankaktion läuft über PostgreSQL-Peer-Authentifizierung, ohne Passwörter in der Kommandozeile. Nach bestätigter SQL-Aktion wird ausschließlich der modul-eigene Dropin `50-einfo-ki-benchmark.conf` angelegt bzw. entfernt. Dienste werden vom Skript weder gestoppt noch gestartet; es erfolgt kein Modelllauf. Ein bestehender Wartungs-/Recovery-Marker verhindert die Änderung. Auch nach einer Teilinstallation wird nichts automatisch an regulären ESAS-Tabellen verändert. Bei einem Fehler bleiben die Dienste gestoppt; Ursache beheben und den Modul-Lifecycle erneut prüfen.
+
+### Ausführungsfreigabe (enable/disable)
+
+Die Installation lässt die Ausführung immer gesperrt. Modelle laufen erst, wenn die Systemadministration die Ausführung am Server ausdrücklich freigibt. Es gibt dafür keinen Weg über HTTP oder das Adminpanel, und der Wert darf nicht von Hand in SQL geändert werden.
+
+```bash
+# Freigeben – nur im Wartungsfenster, gleiche Vorbedingungen wie install:
+sudo bash modules/ki-benchmark/install.sh enable
+# Sperren – jederzeit möglich, auch bei laufenden Diensten oder unklarem Zustand:
+sudo bash modules/ki-benchmark/install.sh disable
+# Status und letzte Änderung lesend anzeigen:
+sudo bash modules/ki-benchmark/install.sh inspect
+# Lesende Vorprüfung für das Messfenster (JSON, Rückgabewert 0 = bereit, 2 = nicht bereit):
+sudo bash modules/ki-benchmark/install.sh preflight
+```
+
+`enable` verlangt dieselben Vorbedingungen wie `install`: Deployment-Sperre, gestoppte Dienste `kanban-server`, `kanban-wms` und `chatbot`, inaktiver Stab, keine fremden Datenbanksitzungen und keine offene Wartung. Das Modul muss mit dem aktuellen Stand installiert sein (Config-Modulrevision 2); ältere Installationen zuerst mit `install` aktualisieren. `disable` setzt die Sperre auch während eines Deployments, bei laufenden Diensten, offener Wartung oder einer Teilinstallation und verändert keine Laufdaten. Jede Änderung wird mit Zeitpunkt, Systembenutzer (bei `sudo` der aufrufende Benutzer) und Rechnername in der modul-eigenen Config-Tabelle `ki_benchmark_execution_log` protokolliert. Diese Tabelle gehört nicht zu den Wartungsprüfsummen; die Laufzeitrolle darf sie nur lesen. `inspect` und das Adminpanel (Zeile „Ausführungsfreigabe“) zeigen Status und letzte Änderung nur an. Weil `enable` gestoppte Dienste verlangt, im Messfenster zuerst `kanban-server` und `kanban-wms` stoppen, dann freigeben und danach die Dienste wieder starten. `preflight` ändert nichts und prüft bei laufendem Server unter anderem Kindprozesse (Fetcher, Chatbot, Worker, Sicherung), `EINFO_EXTERNAL_WRITERS=0` und den Modulschalter im laufenden Server, Freigabe, Stabsstatus, offene Wartung, fremde Datenbanksitzungen und geladene Ollama-Modelle (mit Entladebefehl). Die Freigabe wird bei Ausführung und Laufplanung jedes Mal erneut geprüft; nach `disable` lässt sich kein neuer Lauf planen oder starten.
+
+### Geprüfter Wiederanlauf nach einem Prozessabbruch
+
+Lassen Sie den Stab heruntergefahren. Server, WMS und Chatbot müssen gestoppt sein. Prüfen Sie im Installationsverzeichnis mit `sudo bash modules/ki-benchmark/install.sh inspect` die Lauf-ID und die Erwerbskennung. Für abgebrochene Modellläufe müssen alle betroffenen Ollama-Server erreichbar sein und einen leeren Modellspeicher melden.
+
+Die Systemadministration führt die Wiederherstellung gemäß `modules/ki-benchmark/RECOVERY.md` mit `sudo bash modules/ki-benchmark/install.sh recover LAUF-ID ERWERBS-ID` und den dort beschriebenen Serveradressen aus. Erst nach erfolgreichem Abschluss und erneuter Prüfung mit `inspect` dürfen die Dienste starten. Bei abweichendem Datenstand oder ungeklärter Modellbelegung bleibt die Sperre bestehen. Löschen Sie keine Sperrzeile von Hand.

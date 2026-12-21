@@ -34,11 +34,15 @@ test("only role-specific DML and marker-read rights are granted", async () => {
     assert.match(all,/GRANT SELECT ON einfo_meta\.database_identity/);
     assert.doesNotMatch(all,/GRANT (?:ALL|CREATE|TRUNCATE)|GRANT .*UPDATE.*einfo_meta/);
     if (role!=="core") assert.doesNotMatch(all,/GRANT .*public\.einfo_etb_candidates/);
+    if(role!=="core")assert.doesNotMatch(all,/lock_exclusive_maintenance|begin_maintenance_probe/);
     if(role==="core"){
       assert.match(all,/GRANT SELECT, UPDATE ON TABLE public\.scenario_state/);
       assert.match(all,/GRANT SELECT, INSERT ON TABLE public\.incident_history/);
       assert.match(all,/GRANT UPDATE\(state\) ON TABLE public\.attachment_references/);
       assert.match(all,/GRANT EXECUTE ON FUNCTION public\.lock_operational_archive/);
+      assert.match(all,/public\.begin_maintenance_probe\(uuid,uuid\)/);
+      assert.match(all,/public\.lock_exclusive_maintenance\(uuid,uuid\) TO "runtime_core"/);
+      assert.doesNotMatch(all,/GRANT [^\n;]*UPDATE[^\n;]*public\.exclusive_maintenance/);
       assert.doesNotMatch(all,/GRANT [^\n]*(?:DELETE|UPDATE)[^\n]*public\.(?:operational_audit|incident_history|task_history|protocol_history|protocol_print_history)/);
     }
     if (role!=="config") assert.doesNotMatch(all,/GRANT .*public\.contacts/);
@@ -95,5 +99,70 @@ test("every supported migration is ordered and has a contiguous version",()=>{
   for(const role of ["core","config","geo"]){
     const chain=migrationsForRole(role);
     assert.deepEqual(chain.map(m=>m.version),Array.from({length:chain.length},(_,i)=>i+1),role);
+  }
+});
+
+test("exclusive maintenance is added after existing Lagekarte and resource migrations",async()=>{
+  const migrations=migrationsForRole("core");
+  const sql=new Map();
+  for(const version of [29,30,31,32]){
+    await migrations.find(m=>m.version===version).up({query:async value=>sql.set(version,value)});
+  }
+  assert.match(sql.get(29),/CREATE UNIQUE INDEX incidents_map_link_lid_idx/);
+  assert.match(sql.get(32),/CREATE TABLE public\.exclusive_maintenance/);
+  assert.match(sql.get(32),/lease_id uuid NOT NULL UNIQUE DEFAULT gen_random_uuid\(\)/);
+  assert.match(sql.get(32),/CREATE FUNCTION public\.lock_exclusive_maintenance\(expected_operation uuid, expected_lease uuid\)/);
+  assert.match(sql.get(32),/SECURITY DEFINER SET search_path=pg_catalog/);
+  assert.match(sql.get(32),/operation_id=expected_operation AND lease_id=expected_lease\s+FOR KEY SHARE/);
+  assert.match(sql.get(32),/REVOKE ALL ON FUNCTION public\.lock_exclusive_maintenance\(uuid,uuid\) FROM PUBLIC/);
+  for(const version of [29,30,31])assert.doesNotMatch(sql.get(version),/exclusive_maintenance/);
+  assert.match(sql.get(32),/BEFORE INSERT OR UPDATE OR DELETE OR TRUNCATE ON/);
+  assert.doesNotMatch(sql.get(32),/DROP|TRUNCATE(?! ON %s FOR EACH STATEMENT)|DELETE FROM/);
+  assert.match(sql.get(32),/FOR SHARE NOWAIT/);
+  assert.match(sql.get(32),/FOR UPDATE NOWAIT/);
+  assert.match(sql.get(32),/DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN \(NEW.probe_xid IS NOT NULL\)/);
+  assert.match(sql.get(32),/REVOKE ALL ON FUNCTION public\.begin_maintenance_probe\(uuid,uuid\) FROM PUBLIC/);
+});
+
+test("Config and Geo bar concurrent writes and reserve control only for the server role",async()=>{
+  for(const [role,version] of [["config",44],["geo",4]]){
+    const migration=migrationsForRole(role).find(item=>item.version===version);
+    let ddl;
+    await migration.up({query:async sql=>{ddl=sql;}});
+    assert.match(ddl,/FOR UPDATE NOWAIT/);
+    assert.match(ddl,/FOR SHARE NOWAIT/);
+    assert.match(ddl,/REVOKE ALL ON FUNCTION einfo_meta\.switch_maintenance_lease\(uuid,boolean\) FROM PUBLIC/);
+    for(const chatbot of [true,false]){
+      const calls=[];
+      const client={query:async sql=>{
+        calls.push(sql);
+        return {rows:[{database:"einfo_"+role,rolcanlogin:true,rolsuper:false,rolcreatedb:false,rolcreaterole:false,rolreplication:false,rolbypassrls:false,has_membership:false,owns_database:false}]};
+      }};
+      await grantRuntimePrivileges(client,{role,user:"runtime_"+role,chatbot});
+      assert.equal(calls.join(" ").includes("switch_maintenance_lease"),!chatbot);
+    }
+  }
+});
+
+test("Geo admission and release change exactly the designated importer's connection grant",async()=>{
+  let sql;
+  await migrationsForRole("geo").find(m=>m.version===5).up({query:async text=>{sql=text;}});
+  assert.match(sql,/BEFORE UPDATE OF lease_id ON einfo_meta\.maintenance_gate/);
+  assert.match(sql,/REVOKE CONNECT ON DATABASE einfo_geo FROM einfo_geo_importer/);
+  assert.match(sql,/GRANT CONNECT ON DATABASE einfo_geo TO einfo_geo_importer/);
+  assert.match(sql,/a\.grantor=d\.datdba/);
+  assert.doesNotMatch(sql,/ALTER ROLE|pg_terminate_backend/);
+});
+
+test("maintenance integrity checks the complete fixed table inventory and never exposes a hash function",async()=>{
+  for(const [role,count] of [["core",44],["config",26],["geo",3]]){
+    let sql;
+    await migrationsForRole(role).at(-1).up({query:async text=>{sql=text;}});
+    const names=sql.match(/FOREACH target IN ARRAY ARRAY\[(.*?)\]/)[1].split(",");
+    assert.equal(new Set(names).size,count);
+    assert.doesNotMatch(sql,/__PROTECTED_TABLES__|ki_benchmark_/);
+    assert.match(sql,/REVOKE ALL ON FUNCTION einfo_meta.protected_fingerprint\(\) FROM PUBLIC/);
+    assert.match(sql,/OLD.baseline IS DISTINCT FROM einfo_meta.protected_fingerprint\(\)/);
+    assert.match(sql,/BEFORE UPDATE OF lease_id/);
   }
 });

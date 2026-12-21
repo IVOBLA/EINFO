@@ -1182,6 +1182,7 @@ export function createBackupService({ dataDir, onRestored, quiesce = null, maint
   }
 
   return {
+    idleForMaintenance:()=>!busy&&!externalBusy&&!activeManual&&!localTickRunning&&!externalTickRunning&&status.externalJob?.status!=="running",
     loadConfig, loadAutomationPolicy, saveConfig, listBackups, createBackup,queueManualBackup, restoreBackup, restoreUpload, deleteBackup, deleteExternal,
     openDownload, testExternal, externalIdentity, configureExternalGpg, inspectExternalHost:credentials.inspectHost, confirmExternalHost:credentials.confirmHost, sendExternal, runExternalNow, queueManualExternal, getState, start, stop, reserveDatabaseOperation,stageFileArchive,
   };

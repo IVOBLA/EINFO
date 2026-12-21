@@ -33,6 +33,7 @@ test("Geo import only proceeds with dedicated identity verification", async () =
     assert.match(sql,/logical_role='geo'/);
     assert.ok(sql.includes("schema_version="+DATABASE_SCHEMA_VERSIONS.geo));
     const direct=await fs.readFile(new URL("../../feldkirchen-adressen/postgis_pipeline/geo_target.sql",import.meta.url),"utf8");
+    for(const entry of [sql,direct])assert.match(entry,/einfo_meta\.maintenance_idle\(\)/);
     assert.ok(direct.includes("schema_version="+DATABASE_SCHEMA_VERSIONS.geo));
     assert.match(sql,/installation_id=:'expected'::uuid/);
     assert.doesNotMatch(sql,/secret-test|CREATE|DROP|ALTER/);

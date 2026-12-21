@@ -9,7 +9,7 @@ import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityI
 import { searchMemory } from "../memory_manager.js";
 import { logDebug } from "../logger.js";
 import { CONFIG, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
-import { detectContextualScope, detectExplicitScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
+import { detectContextualScope, detectExplicitScope, stripUnboundedGeoScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
 import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, refreshGeoKeywords, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
@@ -57,7 +57,7 @@ const CATEGORY_KEYWORDS = {
   arzt: "amenity:doctors", ärzte: "amenity:doctors", aerzte: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
   zahnarzt: "amenity:dentist",
   apotheke: "amenity:pharmacy", pharmacy: "amenity:pharmacy",
-  polizei: "amenity:police", polizeidienststelle: "amenity:police", polizeistation: "amenity:police",
+  polizei: "amenity:police", polizeidienststelle: "amenity:police", polizeistation: "amenity:police", polizeiinspektion: "amenity:police",
   feuerwehr: "amenity:fire_station", feuerwehrhaus: "amenity:fire_station", feuerwehrhäuser: "amenity:fire_station", feuerwehrhaeuser: "amenity:fire_station", feuerwehrstation: "amenity:fire_station", feuerwache: "amenity:fire_station",
   tankstelle: "amenity:fuel",
   pflegeheim: "amenity:social_facility", altenheim: "amenity:social_facility",
@@ -65,12 +65,12 @@ const CATEGORY_KEYWORDS = {
 
   // Unterbringung / Evakuierung
   hotel: "tourism:hotel", pension: "tourism:guest_house", unterkunft: "tourism:hotel",
-  notunterkunft: "amenity:shelter", shelter: "amenity:shelter",
-  gemeindezentrum: "amenity:community_centre", gemeindesaal: "amenity:community_centre",
+  notunterkunft: "amenity:shelter", notunterkünfte: "amenity:shelter", notunterkuenfte: "amenity:shelter", shelter: "amenity:shelter",
+  gemeindezentrum: "amenity:community_centre", gemeindezentren: "amenity:community_centre", gemeindesaal: "amenity:community_centre",
   sporthalle: "leisure:sports_hall", turnhalle: "leisure:sports_hall",
   schule: "amenity:school", volksschule: "amenity:school",
-  kindergarten: "amenity:kindergarten", kita: "amenity:kindergarten",
-  camping: "tourism:camp_site", campingplatz: "tourism:camp_site",
+  kindergarten: "amenity:kindergarten", kindergärten: "amenity:kindergarten", kindergaerten: "amenity:kindergarten", kita: "amenity:kindergarten",
+  camping: "tourism:camp_site", campingplatz: "tourism:camp_site", campingplätze: "tourism:camp_site", campingplaetze: "tourism:camp_site",
 
   // Verpflegung
   restaurant: "amenity:restaurant", gasthof: "amenity:restaurant", gasthaus: "amenity:restaurant",
@@ -82,9 +82,9 @@ const CATEGORY_KEYWORDS = {
   // Sonstiges
   kirche: "amenity:place_of_worship",
   bank: "amenity:bank", bankfiliale: "amenity:bank", bankstelle: "amenity:bank",
-  post: "amenity:post_office", postamt: "amenity:post_office",
+  post: "amenity:post_office", postamt: "amenity:post_office", postämter: "amenity:post_office", postaemter: "amenity:post_office",
   "café": "amenity:cafe", cafe: "amenity:cafe", kaffeehaus: "amenity:cafe",
-  parkplatz: "amenity:parking",
+  parkplatz: "amenity:parking", parkplätze: "amenity:parking", parkplaetze: "amenity:parking",
   spielplatz: "leisure:playground",
   sportplatz: "leisure:pitch",
   friedhof: "amenity:grave_yard",
@@ -95,11 +95,19 @@ const CATEGORY_KEYWORDS = {
   wasserwerk: "man_made:water_works",
 };
 
+function queryWords(query) {
+  return new Set(query.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []);
+}
+
+function hasKeyword(words, keyword) {
+  return ["", "e", "en", "n", "er", "ern", "s", "es", "in", "innen"].some(suffix => words.has(keyword + suffix));
+}
+
 function extractCategoryFromQuery(query) {
-  const words = new Set(query.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []);
+  const words = queryWords(query);
   for (const [keyword, categoryNorm] of Object.entries(CATEGORY_KEYWORDS)) {
     // Match complete words and common German inflections, never substrings of place names.
-    if (["", "e", "en", "n", "er", "ern", "s", "es", "in", "innen"].some(suffix => words.has(keyword + suffix))) {
+    if (hasKeyword(words, keyword)) {
       return { keyword, categoryNorm };
     }
   }
@@ -176,7 +184,7 @@ export function hasGeoContext(query) {
   // Evaluate the current turn first; previous geographic history must not
   // turn a question about operational impacts into a static inventory.
   const current = query.split("\n")[0];
-  if (OPERATIONAL_STATUS_RE.test(current)) return false;
+  if (OPERATIONAL_STATUS_RE.test(stripUnboundedGeoScope(current))) return false;
   if (CRITICAL_INFRA_RE.test(query)) return true;
   if (detectIntent(current).type.startsWith("geo_")) return true;
   if (/\bbezirk\b/i.test(current)) return true;
@@ -251,7 +259,7 @@ function explicitCountDocType(query) {
 
 export function detectIntent(query) {
   const lowerQuery = query.toLowerCase().trim();
-  if (OPERATIONAL_STATUS_RE.test(query)) return { type: IntentTypes.SESSION, params: { query: lowerQuery }, confidence: 0.9, pattern: "operational_impact" };
+  if (OPERATIONAL_STATUS_RE.test(stripUnboundedGeoScope(query))) return { type: IntentTypes.SESSION, params: { query: lowerQuery }, confidence: 0.9, pattern: "operational_impact" };
 
   // ============================================================
   // Geo-Intent: Radius-Suche
@@ -427,7 +435,18 @@ export function detectIntent(query) {
     "lkw", "kran", "radlader", "aggregate",
     "abbruch", "abbruchfirma", "transporter",
   ];
-  const providerMatch = providerKeywords.find(kw => kw === "kran" ? /\bkr(?:an|ane|äne|aene)\b/u.test(lowerQuery) : lowerQuery.includes(kw));
+  // As with category keywords, match words rather than arbitrary fragments.
+  // Otherwise "Krankenhäuser" is misrouted as a search for a Kran.
+  const providerWords = queryWords(query);
+  const providerAliases = {
+    krane: "kran", kräne: "kran", kraene: "kran", autokran: "kran", autokräne: "kran", autokraene: "kran", mobilkran: "kran", mobilkräne: "kran", mobilkraene: "kran",
+    minibagger: "bagger", radbagger: "bagger", kettenbagger: "bagger", baggerfirma: "bagger",
+    baufirmen: "baufirma", bauunternehmen: "baufirma",
+    busse: "bus", reisebusse: "reisebus", transportunternehmen: "transporte",
+    notstromaggregat: "aggregate", stromaggregat: "aggregate", abbruchunternehmen: "abbruchfirma",
+  };
+  const providerMatch = Object.entries(providerAliases).find(([alias]) => hasKeyword(providerWords, alias))?.[1]
+    ?? providerKeywords.find(kw => hasKeyword(providerWords, kw));
   if (providerMatch) {
     return {
       type: IntentTypes.GEO_PROVIDER_SEARCH,

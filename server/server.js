@@ -15,6 +15,7 @@ import { publishDeployRuntimeIdentity } from "./utils/deployRuntimeGuard.mjs";
 import {createDatabaseAudit} from "./services/databaseAudit.mjs";
 import {monitorBackupPressure,handleCoreBackupStatus,configureCoreBackupStatus} from "./services/backupPressure.mjs";
 import "./utils/loadEnv.mjs";
+import { HTTP_HEADERS_TIMEOUT_MS, HTTP_KEEP_ALIVE_TIMEOUT_MS } from "./utils/httpServerTimeouts.mjs";
 import { installTechnicalConsole, technicalHttpErrors, technicalLog } from "./utils/technicalLogger.mjs";
 
 import express from "express";
@@ -47,7 +48,7 @@ import {downloadJournal} from "./utils/journalDownloads.mjs";
 import { subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
 
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { withCoreDbClient, withConfigDbClient, coreTransaction, onConfigTableChanged } from "./db/runtime.mjs";
+import { databaseRegistry, withCoreDbClient, withConfigDbClient, coreTransaction, coreRollbackTransaction, configTransaction, geoTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
 import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
@@ -100,16 +101,18 @@ import { hasBoardEditPermission, hasPersonnelEditPermission, hasPersonnelViewPer
 
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 
+import {operationalChildren} from "./utils/operationalChildren.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { openRequestDataCache, invalidateRequestData } from "./utils/requestDataCache.mjs";
 import { trackRestoreResponse,createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
 import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
+import {createExclusiveMaintenanceRepository,assertNoPersistedMaintenance} from "./services/exclusiveMaintenanceRepository.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
 import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapScheduleFetch } from "./utils/realtimeSecurity.mjs";
 
 // 🔐 Neues User-Management
 import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics, User_configureSessionSweepGate } from "./User_auth.mjs";
 import { User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
@@ -131,6 +134,9 @@ app.use(technicalHttpErrors("server"));
 const restoreGate = createRestoreGate({onDrainTimeout:blockers=>{
   for(const op of blockers) technicalLog("restore","drain-timeout",{phase:"maintenance",tag:op.label,count:op.count,durationMs:op.durationMs});
 }});
+operationalChildren.configure(restoreGate);
+const operationalProcesses=()=>({fetcher:ffStatus(),...chatbotStatus(),children:operationalChildren.status()});
+User_configureSessionSweepGate(fn=>restoreGate.run(fn,"session-cleanup"));
 const maintenanceDiagnostics = createMaintenanceDiagnostics();
 let maintenanceCoreStatus=null;
 // Persist a recovery marker before any database connection/name change. A
@@ -139,7 +145,12 @@ const databaseRecoveryFile = path.join(DATA_ROOT, "conf", "postgres-restore-reco
 let databaseRecoveryRequired = false;
 try { await fs.access(databaseRecoveryFile); databaseRecoveryRequired = true; }
 catch (e) { if (e.code !== "ENOENT") databaseRecoveryRequired = true; }
+const exclusiveMaintenanceRepository=createExclusiveMaintenanceRepository({
+  transaction:coreTransaction,
+  ...(process.env.EINFO_KI_BENCHMARK==="1"?{configTransaction,geoTransaction}:{})
+});
 if (databaseRecoveryRequired) await restoreGate.enter();
+else await assertNoPersistedMaintenance(exclusiveMaintenanceRepository);
 async function databaseJournal(record) {
   if(record)maintenanceCoreStatus=null;
   await writeRestoreJournal(databaseRecoveryFile, record);
@@ -153,8 +164,12 @@ const uploadTimeoutMs = Number(process.env.EINFO_HTTP_REQUEST_TIMEOUT_MS ?? 3600
 const httpServer = http.createServer({
   requestTimeout: Number.isSafeInteger(uploadTimeoutMs) && uploadTimeoutMs >= 300000
     ? uploadTimeoutMs : 3600000,
-  headersTimeout: 60000,
+  headersTimeout: HTTP_HEADERS_TIMEOUT_MS,
 }, app);
+// Node schließt ungenutzte Keep-Alive-Verbindungen standardmäßig nach 5 s.
+// Ein Client, der eine solche Verbindung genau dann wiederverwendet, erhält
+// ECONNRESET (z. B. Playwright im Langlauf). Länger als übliche Client-Pausen.
+httpServer.keepAliveTimeout = HTTP_KEEP_ALIVE_TIMEOUT_MS;
 const io = new SocketIOServer(httpServer, {
   path: "/socket.io",
   cors: { origin: corsOrigin, credentials: true },
@@ -867,6 +882,15 @@ app.use(backupPressure.middleware);
 app.get("/api/internal/backup-status",handleCoreBackupStatus);
 
 
+// A running exercise can be stopped without opening other endpoints or
+// touching Config sessions. This branch is never used for restore.
+let exerciseRuntime=null;
+const readOnlyExerciseSession=User_authMiddleware({readOnlySession:true});
+app.use((req,res,next)=>{
+  if(!exerciseRuntime?.maintenanceControl(req.method,req.path))return next();
+  return readOnlyExerciseSession(req,res,()=>User_requireAdmin(req,res,()=>exerciseRuntime.dispatchControl(req,res)));
+});
+
 // Wartungssperre für die Rücksicherung: schreibende API-Aufrufe zählen und während der Rücksicherung mit 503 abweisen.
 // Auch Auth-Aufrufe können Sitzungen verändern und müssen vor dem Freeze ablaufen.
 // Nur explizite Diagnosen, Restore-Steuerung und vorhandene Statusstreams bleiben ausgenommen.
@@ -892,6 +916,40 @@ app.use((req, res, next) => {
 
 app.use((_req,res,next)=>openRequestDataCache(close=>{res.once("finish",close);res.once("close",close);next();}));
 app.use(User_authMiddleware({secureCookies:SECURE_COOKIES,maintenance:()=>restoreGate.active,diagnosticPath:req=>isRestoreDiagnostic(req.method,req.path),diagnostics:maintenanceDiagnostics}));
+
+// Optional benchmark administration. Core never imports the addon on a
+// normal installation. A missing addon must not prevent ESAS from starting.
+if(process.env.EINFO_KI_BENCHMARK==="1"){
+  try{
+    const [{createBenchmarkAdminRoutes,benchmarkDiscovery},{createBenchmarkRepository}]=await Promise.all([
+      import("../modules/ki-benchmark/adminRoutes.mjs"),import("../modules/ki-benchmark/repository.mjs")
+    ]);
+    const repository=createBenchmarkRepository({coreTransaction,configTransaction});
+    // A missing execution component must not disable catalog and export.
+    try{
+      const {createExerciseRuntime}=await import("../modules/ki-benchmark/exerciseRuntime.mjs");
+      const templates=createConfigModuleStore("promptTemplates");
+      exerciseRuntime=createExerciseRuntime({repository,gate:restoreGate,markers:exclusiveMaintenanceRepository,
+        hasAdmin:user=>User_hasRole(user,"Admin"),readSession:User_readSession,isUnlocked:User_isUnlocked,
+        readWorkspace:()=>operationalDomain.lifecycle.read(),processes:operationalProcesses,
+        scanStats:()=>scanAi.stats(),backupIdle:()=>backupService.idleForMaintenance(),
+        externalWritersStopped:()=>process.env.EINFO_EXTERNAL_WRITERS==="0"&&databaseRegistry.noForeignSessions(),
+        rollbackTransaction:coreRollbackTransaction,dataDir:DATA_DIR,getOnlineRoles:User_onlineRoleIds,
+        loadConfiguration:()=>llmTaskStore.get(),loadTemplates:()=>templates.get(),
+        loadSummaryOverrides:async()=>(await aiAnalysisConfigStore.get()).llmSummarization,
+        readBehavior:async()=>({rows:[{settings:await chatbotBehavior.get()}]}),
+        localBaseUrl:(process.env.LLM_BASE_URL||"http://127.0.0.1:11434").replace(/\/+$/,"")
+      });
+    }catch(error){console.warn("[ki-benchmark] Übungsdienst nicht verfügbar:",error?.code||error?.name);}
+    app.get("/api/user/admin/worker/config",User_requireAdmin,benchmarkDiscovery(repository));
+    app.use("/api/admin/ki-benchmark",User_requireAdmin,createBenchmarkAdminRoutes({
+      router:express.Router(),repository,runtime:exerciseRuntime,
+      hasAdmin:user=>User_hasRole(user,"Admin"),isUnlocked:User_isUnlocked
+    }));
+  }catch(error){
+    console.warn("[ki-benchmark] Optionales Administrationsmodul nicht verfügbar:",error?.code||error?.name);
+  }
+}
 
 // Proxy erst NACH Sitzung und Restore-Gate. Lesender Status bleibt für alle
 // angemeldeten Rollen verfügbar; Modell-/Simulationsänderungen nur Admin.
@@ -3023,7 +3081,7 @@ const databaseQuiesce = {
   async enter() {
     await restoreGate.enter(15000);
     try {
-      assertRestoreProcessesStopped({fetcher:ffStatus(), ...chatbotStatus()});
+      assertRestoreProcessesStopped(operationalProcesses());
       if(process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber vor Rücksicherung stoppen."),{status:409});
       {
         const status=projectStabStatus(await operationalDomain.lifecycle.read());
@@ -3048,6 +3106,7 @@ const databaseQuiesce = {
       // from already-revoked or absent sessions; Config restore invalidates
       // every session. Reopen verified pools with the gate still closed.
       await resumePostgresPools();
+      await assertNoPersistedMaintenance(exclusiveMaintenanceRepository);
       await operationalDomain.clearRestoredProtocolLocks();
     }
     if(role==="config"){
@@ -3066,6 +3125,7 @@ const databaseQuiesce = {
   },
   async leave(beforeRelease) {
     await resumePostgresPools();
+    await assertNoPersistedMaintenance(exclusiveMaintenanceRepository);
     maintenanceCoreStatus=null;
     invalidateVehiclesCache();markCoreTemplatesDirty();
     await mailboxService.reload({force:true});maintenanceDiagnostics.clear();
@@ -3083,7 +3143,7 @@ const backupService = createBackupService({
     enter: async () => {
       await restoreGate.enter(15000);
       try {
-        assertRestoreProcessesStopped({ fetcher:ffStatus(), ...chatbotStatus() });
+        assertRestoreProcessesStopped(operationalProcesses());
         if (process.env.EINFO_EXTERNAL_WRITERS === "1") throw Object.assign(new Error("Externe Schreiber müssen vor Rücksicherung gestoppt und EINFO_EXTERNAL_WRITERS für das Wartungsfenster deaktiviert werden"),{status:409});
         await maintenanceDiagnostics.capture();
       } catch(e) { maintenanceDiagnostics.clear(); restoreGate.leave(); throw e; }
@@ -3157,6 +3217,7 @@ const scanAi = createScanAi({
   localBaseUrl: (process.env.LLM_BASE_URL || "http://127.0.0.1:11434").replace(/\/+$/, ""),
 });
 const scanService = createScanService({
+  beginScan: () => restoreGate.begin("scan"),
   configStore: scanConfigStore,
   inbox: createScanInbox({ dir: path.join(SCAN_DIR, "inbox") }),
   layoutStore: scanLayoutStore(),

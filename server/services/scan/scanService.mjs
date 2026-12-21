@@ -21,11 +21,27 @@ const sameScope = (a, b) => !!a && !!b && a.id === b.id && a.generation === b.ge
 export function createScanService({
   configStore, inbox, layoutStore, getScope, readEntry, measureBlank, files = null,
   emit = () => {}, ai = null, clientFactory = createEsclClient, recognize = recognizeInWorker, logger = console,
-  pdfPages = pdfPagesInWorker, previewImage = previewInWorker,
+  pdfPages = pdfPagesInWorker, previewImage = previewInWorker, beginScan = () => () => {},
 }) {
   let job = null;          // laufender Scan (nur einer gleichzeitig – ein Scanner)
   let lastJob = null;      // Ergebnis des letzten Scans (Anzeige im Scan-Eingang)
   let blankLayout = null;  // neu vermessenes Leerformular (Zwischenspeicher)
+
+  // The HTTP response can finish before the scanner delivers its last page.
+  // Keep the original admission through all child work, including OCR queued
+  // by a later page while the gate is draining and the final model unload.
+  const admitted = (operation) => async (...args) => {
+    const release = beginScan();
+    if (!release) throw fail("Wartung aktiv – Scan kann nicht gestartet werden", 503);
+    let pending = 1;
+    const finish = () => { if (--pending === 0) release(); };
+    const track = (promise) => {
+      pending++;
+      promise.then(finish, finish);
+    };
+    try { return await operation(track, ...args); }
+    finally { finish(); }
+  };
 
   // Reserve a slot for the entire upload/scan, not each PDF page. This avoids
   // rejecting a multi-page job after some pages have already been stored.
@@ -41,7 +57,7 @@ export function createScanService({
   // ---- Handschrift mit KI (optional, Aufgabe „scan“) ----------------------------------------------------------
   const aiActive = new Set(); // Scans, deren KI-Auswertung in diesem Prozess wartet oder läuft
 
-  async function runAi(id) {
+  async function runAi(track, id) {
     if (!ai || aiActive.has(id)) return false;
     const item = await inbox.get(id);
     const allKeys = (item?.handwritten || []).filter((k) => TEXT_FIELD_ORDER.includes(k) && item.fields?.[k]?.crop);
@@ -52,10 +68,16 @@ export function createScanService({
     const keys = allKeys.filter(k => !Object.hasOwn(retained, k));
     const retainedCount = Object.keys(retained).length;
     if (!item || item.status !== "ready" || !keys.length) return false;
+    if (aiActive.has(id)) return false;
     aiActive.add(id);
-    await inbox.update(id, (it) => ({ ...it, ai: { status: "queued", queuedAt: Date.now(), total: allKeys.length, done: retainedCount, suggestions: retained } }));
+    try {
+      await inbox.update(id, (it) => ({ ...it, ai: { status: "queued", queuedAt: Date.now(), total: allKeys.length, done: retainedCount, suggestions: retained } }));
+    } catch (error) {
+      aiActive.delete(id);
+      throw error;
+    }
     changed();
-    ai.enqueue(async () => {
+    track(Promise.resolve().then(() => ai.enqueue(async () => {
       try {
         if (!(await inbox.get(id))) return; // inzwischen verworfen oder übernommen
         await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "running", startedAt: Date.now() } }));
@@ -77,11 +99,11 @@ export function createScanService({
         aiActive.delete(id);
         changed();
       }
-    }).catch(async (err) => {
-      aiActive.delete(id);
+    })).catch(async (err) => {
       await inbox.update(id, (it) => ({ ...it, ai: { ...it.ai, status: "error", error: err?.message || String(err) } })).catch(() => {});
+      aiActive.delete(id);
       changed();
-    });
+    }));
     return true;
   }
 
@@ -115,7 +137,7 @@ export function createScanService({
   }
 
   /** Eine Seite auswerten und im Scan-Eingang ablegen (auch bei Fehlern, mit Vorschau und Begründung) */
-  async function processPage(buffer, { actor, origin }) {
+  async function processPage(track, buffer, { actor, origin }) {
     const scope = await getScope();
     if (!scope) throw fail("Arbeitsbereich noch nicht eingerichtet", 503);
     const base = { createdBy: { id: actor.id, label: actor.label }, scope, origin };
@@ -142,7 +164,7 @@ export function createScanService({
         ...base, status: "ready", kind: rec.payload.kind, nr: rec.payload.nr, sheetId: rec.payload.sheetId,
         entryId: entry ? String(entry.id) : null, recipient: rec.layout.recipient || "", rotation: rec.rotation, prefill, handwritten, warnings, fields,
       }, images);
-      if (handwritten.length && await aiEnabled()) await runAi(item.id);
+      if (handwritten.length && await aiEnabled()) await runAi(track, item.id);
       return item;
     } catch (err) {
       if (err?.code === "SCAN_BUSY") throw err;
@@ -162,7 +184,7 @@ export function createScanService({
   }
 
   /** Scan am Netzwerkscanner starten – läuft im Hintergrund, Seiten erscheinen nacheinander im Scan-Eingang */
-  async function startScan({ actor, source }) {
+  async function startScan(track, { actor, source }) {
     const cfg = await configStore.load();
     if (!cfg.enabled) throw fail("Meldezettel-Scan ist nicht aktiviert", 409);
     if (!cfg.escl.url) throw fail("Kein Netzwerkscanner eingerichtet – bitte Dateien hochladen", 409);
@@ -173,13 +195,13 @@ export function createScanService({
     const release = reserveJob();
     job = current;
     changed();
-    (async () => {
+    track((async () => {
       try {
         await client.scan({
           source: src, resolution: cfg.escl.resolution, colorMode: cfg.escl.colorMode, timeoutSeconds: cfg.escl.timeoutSeconds,
           onPage: async (buf) => {
             for (const page of isPdf(buf) ? await pdfPages(buf) : [buf]) {
-              current.pages++; await processPage(page, { actor, origin: "scanner" }); changed();
+              current.pages++; await processPage(track, page, { actor, origin: "scanner" }); changed();
             }
           },
         });
@@ -193,7 +215,7 @@ export function createScanService({
         release();
         changed();
       }
-    })();
+    })());
     return { ok: true, started: true, source: src };
   }
 
@@ -202,7 +224,7 @@ export function createScanService({
    * Ein PDF wird Seite für Seite eingelesen (je Seite ein Eintrag im Scan-Eingang).
    * @returns {{item, items}} item = erste Seite (bisherige Antwort), items = alle Seiten
    */
-  async function upload(buffer, { actor }) {
+  async function upload(track, buffer, { actor }) {
     const cfg = await configStore.load();
     if (!cfg.enabled) throw fail("Meldezettel-Scan ist nicht aktiviert", 409);
     const release = reserveJob();
@@ -210,7 +232,7 @@ export function createScanService({
       const pages = isPdf(buffer) ? await pdfPages(buffer) : [buffer];
       if (!pages.length) throw fail("PDF enthält keine Seite", 422);
       const items = [];
-      for (const page of pages) items.push(await processPage(page, { actor, origin: "upload" }));
+      for (const page of pages) items.push(await processPage(track, page, { actor, origin: "upload" }));
       changed();
       return { item: items[0], items };
     } finally { release(); }
@@ -245,11 +267,11 @@ export function createScanService({
   }
 
   /** KI-Auswertung (erneut) starten – z. B. nach Neustart oder wenn der KI-Rechner nicht erreichbar war */
-  async function retryAi(id) {
+  async function retryAi(track, id) {
     const item = await get(id);
     if (!(await aiEnabled())) throw fail("Handschrift mit KI ist nicht aktiviert", 409);
     if (item.status !== "ready") throw fail("Scan kann nicht ausgewertet werden");
-    if (!(await runAi(id))) throw fail(aiActive.has(id) ? "KI-Auswertung läuft bereits" : "Keine Handschrift zum Auswerten", 409);
+    if (!(await runAi(track, id))) throw fail(aiActive.has(id) ? "KI-Auswertung läuft bereits" : "Keine Handschrift zum Auswerten", 409);
     return { ok: true };
   }
 
@@ -309,5 +331,8 @@ export function createScanService({
     return { ok: true, durationMs: Date.now() - startedAt, capabilities, status };
   }
 
-  return Object.freeze({ config, startScan, upload, processPage, list, get, entryForEdit, image, discard, complete, testScanner, retryAi, inbox });
+  return Object.freeze({
+    config, startScan: admitted(startScan), upload: admitted(upload), processPage: admitted(processPage),
+    list, get, entryForEdit, image, discard, complete, testScanner, retryAi: admitted(retryAi), inbox,
+  });
 }

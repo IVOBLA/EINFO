@@ -2,6 +2,7 @@ import express from "express";
 import { createHash, timingSafeEqual } from "crypto";
 import { protectAsyncHandlers } from "./utils/asyncRoute.mjs";
 import {identityStore,User_getRoles,User_setRoles} from "./User_store.mjs";
+import {sweepExpiredSessions} from "./utils/sessionSweep.mjs";
 
 function readCookie(req, name){
   const h = req.headers.cookie || "";
@@ -72,16 +73,17 @@ function sessionRecord(row,user,token){
 }
 // Read the administrative policy each cycle; no environment/file fallback.
 let cleanupTimer,cleanupGeneration=0;
+let runSessionSweep=fn=>fn();
+export function User_configureSessionSweepGate(runBackground){
+  if(typeof runBackground!=="function")throw TypeError("Sitzungsbereinigung benötigt eine Wartungssperre");
+  runSessionSweep=runBackground;
+}
 function scheduleSessionSweep(delay,generation=cleanupGeneration){
   clearTimeout(cleanupTimer);
   cleanupTimer=setTimeout(()=>sweepSessions(generation),delay);cleanupTimer.unref?.();
 }
 async function sweepSessions(generation){
-  let delay=60000;
-  try{
-    delay=(await identityStore.getSessionPolicy()).sweepSeconds*1000;
-    await notifySessionsDestroyed((await identityStore.pruneExpiredSessions()).map(row=>({userId:Number(row.user_id),digest:row.token_digest})));
-  }catch{/* database maintenance or not yet provisioned */}
+  const delay=await sweepExpiredSessions({identity:identityStore,notify:notifySessionsDestroyed,runBackground:runSessionSweep});
   if(generation===cleanupGeneration)scheduleSessionSweep(delay,generation);
 }
 scheduleSessionSweep(60000);
@@ -157,11 +159,11 @@ export function User_authMiddleware(options = {}){
       return res.status(503).json({error:"MAINTENANCE"});
     }
     try{
-      const hit=maintenance ? options.diagnostics?.read(sid) : await identity.touchSession(sid);
+      const hit=maintenance ? options.diagnostics?.read(sid) : options.readOnlySession===true?await identity.readSession(sid):await identity.touchSession(sid);
       if(!hit)return next();
       const session=sessionRecord(hit.session,hit.user,sid);
       req.user=hit.user;req.session=session;req.sessionId=sid;req.sessionInfo=sessionExpiryInfo(session);
-      if(!maintenance&&res&&typeof res.setHeader==="function"&&!res.headersSent)
+      if(!maintenance&&options.readOnlySession!==true&&res&&typeof res.setHeader==="function"&&!res.headersSent)
         setSessionCookie(res,sid,{secure:secureCookies,maxAgeSeconds:Math.max(1,Math.ceil((session.expiresAt-Date.now())/1000))});
       return next();
     }catch(err){

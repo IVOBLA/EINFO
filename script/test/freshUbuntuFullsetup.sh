@@ -334,6 +334,104 @@ if [[ "$optional" == 0 ]]; then
 fi
 sudo systemctl stop kanban-wms kanban-server
 sudo bash script/checkDeployStab.sh
+if [[ "$optional" == 0 ]]; then
+  # Optional addon acceptance on the real disposable installed host. No
+  # models or load test; normal application data and bootstrap stay intact.
+  benchmark=/home/bfkdo/ESAS/modules/ki-benchmark/install.sh
+  sudo bash /home/bfkdo/ESAS/script/deploy.sh --mit-benchmark
+  sudo bash "$benchmark" install
+  # Offline execution grant: enable only with stopped services, disable always;
+  # both logged in Config and shown read-only by inspect and the admin panel.
+  sudo bash "$benchmark" enable | grep -F '"enabled":true'
+  sudo bash "$benchmark" inspect | grep -F '"execution":{"installed":true,"enabled":true'
+  sudo bash "$benchmark" disable | grep -F '"enabled":false'
+  sudo systemctl start kanban-server kanban-wms
+  for i in $(seq 1 60); do
+    if curl -fsS "$base/api/user/master/state" 2>/dev/null | jq -e '.hasMaster == true' >/dev/null; then break; fi
+    sleep 2
+  done
+  curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
+  restore_login
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.installed == true and .enabled == false and .executionAvailable == false'
+  # Read-only preflight (3.7): reports while the server runs and changes
+  # nothing; not ready without grant and without EINFO_EXTERNAL_WRITERS=0.
+  preflight_rc=0
+  sudo bash "$benchmark" preflight >"$tmp/preflight.json" || preflight_rc=$?
+  [[ $preflight_rc == 2 ]]
+  jq -e '.ready == false and ([.checks[]|select(.id=="kanban-server")][0].status=="ok") and
+    ([.checks[]|select(.id=="execution-grant")][0].status=="fehler") and
+    ([.checks[]|select(.id=="external-writers")][0].status=="fehler") and
+    ([.checks[]|select(.id=="staff-inactive")][0].status=="ok")' "$tmp/preflight.json"
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.installed == true and .enabled == false'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.execution.granted == false and .execution.lastChange.enabled == false and (.execution.lastChange.user|length) > 0'
+  if sudo bash "$benchmark" enable; then echo "Execution grant accepted while server active" >&2; exit 1; fi
+  sudo bash "$benchmark" disable | grep -F '"enabled":false'
+  curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"password":"CI-fullsetup-master-123"}' "$base/api/user/master/unlock" | jq -e '.ok == true'
+  curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"task":"chat","prompt":"CI Modulprüfung","criterion":"CI Antwort"}' "$base/api/admin/ki-benchmark/cases" | jq -e '.id and .version'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.standard|length)==340 and (.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs" | jq -e '.runs == []'
+  # An installed module may expose completed synthetic results, but never
+  # grant itself model execution. Verify the actual reverse proxy and session.
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/execution" | jq -e '.active == null and has("maintenance")'
+  [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d '{}' "$base/api/admin/ki-benchmark/prepare")" == 409 ]]
+  review_id=7f52f063-7999-4247-a37a-bf103740c164
+  sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_core -v run="$review_id" <<'SQL'
+INSERT INTO public.ki_benchmark_runs(id,status,plan,next_index,catalog_version,created_by)
+VALUES(:'run','completed','[{"fixture":{"id":"fixture","task":"chat","version":"ci","prompt":"Frage","criterion":"Beleg"}}]',1,'ci','CI');
+INSERT INTO public.ki_benchmark_results(run_id,case_index,result)
+VALUES(:'run',0,'{"caseId":"fixture","task":"chat","catalogVersion":"ci","modelName":"fixture","raw":"PRIVATE_CI_ANSWER","evaluation":{"completed":true,"qualityPassed":null}}');
+SQL
+  review_url="$base/api/admin/ki-benchmark/runs/$review_id/reviews/0"
+  review_body='{"revision":0,"score":1,"factsValid":true,"contextValid":false,"note":"PRIVATE_CI_NOTE"}'
+  curl -fsS -b "$tmp/cookies" "$review_url" | jq -e '.answer=="PRIVATE_CI_ANSWER" and .revision==0'
+  curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d "$review_body" "$review_url" | jq -e '.revision==1'
+  [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$review_body" "$review_url")" == 409 ]]
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs/$review_id/export/json" |
+    jq -e '.results[0].reviewerKind=="mensch" and .results[0].score==1 and .results[0].qualityPassed==false and (tostring|contains("PRIVATE_CI_")|not)'
+  # The regular worker config response advertises the module, so clients need
+  # no optional endpoint probe. Toggling it must retain cases and deny execution.
+  module_header(){
+    curl -fsS -b "$tmp/cookies" -D "$tmp/worker-headers" "$base/api/user/admin/worker/config" | jq -e '.ok == true'
+    tr -d '\r' <"$tmp/worker-headers" | grep -iq "^X-ESAS-KI-Benchmark: $1$"
+  }
+  module_header available
+  curl -fsS -b "$tmp/cookies" -X PUT -H 'Content-Type: application/json' -d '{"disabled":true}' "$base/api/admin/ki-benchmark/disabled" | jq -e '.disabled == true and .executionAvailable == false'
+  module_header disabled
+  [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/api/admin/ki-benchmark/catalog")" == 409 ]]
+  curl -fsS -b "$tmp/cookies" -X PUT -H 'Content-Type: application/json' -d '{"disabled":false}' "$base/api/admin/ki-benchmark/disabled" | jq -e '.disabled == false and .executionAvailable == false'
+  module_header available
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
+
+  if sudo bash /home/bfkdo/ESAS/script/deploy.sh --ohne-benchmark; then echo "Removal accepted while server active" >&2; exit 1; fi
+  sudo systemctl stop kanban-wms kanban-server
+  # Crash between reserving the databases and starting the first worker.
+  # The queue stays intact, no Ollama endpoint or operational edit is needed.
+  run_id="$(cat /proc/sys/kernel/random/uuid)"
+  lease_id="$(cat /proc/sys/kernel/random/uuid)"
+  sudo -u postgres psql -X -v ON_ERROR_STOP=1 -d einfo_core -v run="$run_id" -v lease="$lease_id" <<'SQL'
+INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by)
+  VALUES(:'run','queued','[{"index":0}]'::jsonb,'ci','ci');
+INSERT INTO public.exclusive_maintenance(operation_id,lease_id,purpose,actor_id)
+  VALUES(:'run',:'lease','ki-benchmark','ci');
+SQL
+  for db in einfo_config einfo_geo; do
+    [[ "$(sudo -u postgres psql -X -Atv ON_ERROR_STOP=1 -d "$db" -c "SELECT einfo_meta.switch_maintenance_lease('$lease_id',true)")" == t ]]
+  done
+  sudo bash "$benchmark" inspect | grep -F "$lease_id"
+  if sudo bash "$benchmark" remove; then echo "Removal during maintenance accepted" >&2; exit 1; fi
+  if sudo bash "$benchmark" recover "$run_id" "$run_id"; then echo "Wrong generation accepted" >&2; exit 1; fi
+  sudo bash "$benchmark" recover "$run_id" "$lease_id" | grep -F '"recovered":true'
+  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT status FROM public.ki_benchmark_runs WHERE id='$run_id'")" == queued ]]
+  [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c "SELECT has_database_privilege('einfo_geo_importer',current_database(),'CONNECT')")" == t ]]
+  sudo bash /home/bfkdo/ESAS/script/deploy.sh --ohne-benchmark
+  sudo bash "$benchmark" remove
+  sudo test ! -e /etc/systemd/system/kanban-server.service.d/50-einfo-ki-benchmark.conf
+  for db in einfo_core einfo_config; do
+    [[ "$(sudo -u postgres psql -X -Atd "$db" -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND relname LIKE 'ki_benchmark_%'")" == 0 ]]
+  done
+  [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
+  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
+fi
 sudo systemctl start kanban-server kanban-wms
 rm -f "$tmp/map.png"
 for i in $(seq 1 60); do
@@ -343,6 +441,13 @@ for i in $(seq 1 60); do
 done
 curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
 [[ "$(od -An -tx1 -N8 "$tmp/map.png" | tr -d ' \n')" == 89504e470d0a1a0a ]]
+
+if [[ "$optional" == 0 ]]; then
+  restore_login
+  [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' "$base/api/admin/ki-benchmark")" == 404 ]]
+  curl -fsS -b "$tmp/cookies" -D "$tmp/worker-headers" "$base/api/user/admin/worker/config" | jq -e '.ok == true'
+  if grep -iq '^X-ESAS-KI-Benchmark:' "$tmp/worker-headers"; then echo "Unexpected benchmark header after removal" >&2; exit 1; fi
+fi
 
 # Test the ordinary update path as the actual application user. A synthetic
 # child commit has exactly the tested tree, but forces a real Git update.
@@ -399,3 +504,4 @@ if [[ "$optional" == no-ki-full || "$optional" == no-ki-whisper ]]; then
   sudo test -s /home/bfkdo/whisper.cpp/models/ggml-base.bin
   ! sudo systemctl is-active --quiet ollama
 fi
+

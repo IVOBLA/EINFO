@@ -20,6 +20,7 @@ export const ADMIN_FILES = [
   "src/components/admin/AdminSave.jsx",
   "src/components/BackupPanel.jsx",
   "src/components/ChatbotBehaviorAdminPanel.jsx",
+  "src/components/BenchmarkAdminPanel.jsx",
   "src/components/AiActionsAdminPanel.jsx",
   "src/components/AiMemoryAdminPanel.jsx",
   "src/components/AiFeedbackAdminPanel.jsx",
@@ -171,3 +172,4 @@ export function readAdminAreas() {
   }
   return areas;
 }
+

@@ -1,0 +1,164 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {createConfiguredModelAdapter} from '../modelAdapter.mjs';
+import {candidateProfiles} from '../profiles.mjs';
+function fixture({digest='sha1',prepare,applySimulationProbe}={}){
+  const events=[];
+  const makeClient=(server,name,hash)=>({
+    assertExclusiveModel:async()=>true,
+    inventory:async()=>({version:'test',models:[{name,digest:hash,quantization:'Q4'}]}),
+    generate:async args=>{events.push('generate:'+server+':'+args.model);return {raw:JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[]}}}),done:true};},
+    unload:async name=>events.push('unload:'+server+':'+name)
+  });
+  const a=makeClient('a','model',digest),b=makeClient('b','second','sha2');
+  const adapter=createConfiguredModelAdapter({resolveServer:async id=>({a,b})[id],
+    applySimulationProbe,prepareCase:prepare??(async()=>({messages:[{role:'system',content:'ESAS-Test'}],options:{temperature:.02},profileId:'baseline',promptVersion:'p1'}))});
+  const lease={assertExclusive:async()=>{}};
+  const item={fixture:{id:'operations-1',task:'operations',version:'v1'},model:{name:'model',digest:'sha1',serverId:'a'},repetition:0};
+  return {events,adapter,lease,item,a,b};
+}
+test('checks selected digest and produces comparable evaluation identity',async()=>{
+  const f=fixture();
+  const result=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(result.modelDigest,'sha1');assert.equal(result.catalogVersion,'v1');
+  assert.match(result.profileId,/^[0-9a-f]{64}$/);assert.equal(result.profileLabel,'baseline');assert.equal(result.promptVersion,'p1');
+  assert.equal(result.ollamaVersion,'test');assert.equal(result.quantization,'Q4');
+  assert.equal(result.evaluation.finalSchemaValid,true);
+  await f.adapter.cleanup({lease:f.lease});
+  assert.deepEqual(f.events,['generate:a:model','unload:a:model']);
+});
+test('wrong model digest never invokes generation or unload',async()=>{
+  const f=fixture({digest:'changed'});
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/Modell-Digest/);
+  await f.adapter.cleanup({lease:f.lease});
+  assert.deepEqual(f.events,[]);
+});
+test('model switches unload previous model before next generation',async()=>{
+  const f=fixture();
+  await f.adapter.execute(f.item,{lease:f.lease});
+  await f.adapter.execute({...f.item,model:{name:'second',digest:'sha2',serverId:'b'}},{lease:f.lease});
+  await f.adapter.cleanup({lease:f.lease});
+  assert.deepEqual(f.events,['generate:a:model','unload:a:model','generate:b:second','unload:b:second']);
+});
+test('a failed generation is also cleaned up under the lease',async()=>{
+  const f=fixture();
+  f.a.generate=async()=>{f.events.push('generation failed');throw Error('timeout');};
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/timeout/);
+  await f.adapter.cleanup({lease:f.lease});
+  assert.deepEqual(f.events,['generation failed','unload:a:model']);
+});
+test('no fabricated OCR, RAG, or prompt fallback',async()=>{
+  const f=fixture({prepare:async()=>({messages:[],options:{},profileId:'baseline',promptVersion:'p1'})});
+  await assert.rejects(f.adapter.execute({...f.item,fixture:{...f.item.fixture,task:'scan'}},{lease:f.lease}),/Bildreferenz/);
+  await assert.rejects(f.adapter.execute({...f.item,fixture:{...f.item.fixture,task:'rag'}},{lease:f.lease}),/Retrieval-Adapter/);
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/Testinput/);
+  assert.deepEqual(f.events,[]);
+});
+test('simulation uses the production structured contract and rejects any lost lease',async()=>{
+  const f=fixture();
+  let body;
+  f.a.generate=async args=>{body=args;return {raw:'{}',done:true};};
+  const r=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(body.format.additionalProperties,false);
+  assert.equal(r.evaluation.finalSchemaValid,false);
+  await assert.rejects(f.adapter.cleanup({lease:{assertExclusive:async()=>{throw Error('lease lost');}}}),/lease lost/);
+  assert.deepEqual(f.events,[]);
+});
+
+const preparedCase=async()=>({messages:[{role:"system",content:"ESAS"}],options:{},profileId:"p",promptVersion:"p1",applicationContext:{scope:{id:"scope",generation:null},context:{stepId:"step"}}});
+test("only complete validated responses reach the rollback-only Core probe",async()=>{
+  let calls=0;
+  const f=fixture({prepare:preparedCase,applySimulationProbe:async args=>{
+    calls++;assert.equal(args.phase,"operations");assert.equal(args.scope.id,"scope");
+    return {applicationVerified:true,rollbackVerified:true,applied:{board:{appliedCount:0},protokoll:{appliedCount:0}}};
+  }});
+  const result=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(result.evaluation.applicationVerified,true);
+  assert.equal(result.evaluation.rollbackVerified,true);
+  f.a.generate=async()=>({raw:"{}",done:true});
+  assert.equal((await f.adapter.execute(f.item,{lease:f.lease})).evaluation.applicationVerified,false);
+  assert.equal(calls,1);
+});
+test("known application rejection is recorded but unconfirmed rollback aborts",async()=>{
+  const domainError=Object.assign(Error("stale"),{status:409});
+  let error=domainError;
+  const f=fixture({prepare:preparedCase,applySimulationProbe:async()=>{throw error;}});
+  const r=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(r.evaluation.applicationVerified,false);
+  assert.equal(r.evaluation.applicationError,"stale");
+  error=Object.assign(Error("unknown rollback"),{code:"EINFO_ROLLBACK_UNCONFIRMED",status:503});
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"EINFO_ROLLBACK_UNCONFIRMED"});
+});
+test("no application proof can be acquired without the authoritative scope",async()=>{
+  const f=fixture({applySimulationProbe:async()=>assert.fail("unexpected probe")});
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/Anwendungskontext/);
+  assert.deepEqual(f.events,[]);
+});
+
+test("adapter reports measured loaded allocation and cold/warm status, not GPU utilization",async()=>{
+  const f=fixture();let calls=0;
+  f.a.modelResidency=async()=>++calls===1?{loaded:false}:{loaded:true,residentModelBytes:600,residentVramBytes:400,residentContextLength:4096};
+  const r=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(r.warmModel,false);assert.equal(r.residentVramBytes,400);assert.equal(r.residentContextLength,4096);
+  f.a.modelResidency=async()=>{throw Error("unavailable");};
+  const unavailable=await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(unavailable.warmModel,null);assert.equal(unavailable.residentVramBytes,null);
+  f.a.modelResidency=async()=>{throw Object.assign(Error("digest mismatch"),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});};
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_MODEL_RESIDENCY_MISMATCH"});
+});
+
+test("unknown application proof failures are explicitly marked as recovery failures",async()=>{
+  for(const applySimulationProbe of [async()=>({applicationVerified:true,rollbackVerified:false}),async()=>{throw Error("transport lost");}]){
+    const f=fixture({prepare:preparedCase,applySimulationProbe});
+    await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+  }
+});
+test("model exclusivity is mandatory before generation; unload must be proved",async()=>{
+  const f=fixture();
+  f.a.assertExclusiveModel=async()=>{throw Error("other model loaded");};
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/other model loaded/);
+  assert.deepEqual(f.events,[]);
+  f.a.assertExclusiveModel=async(_name,_digest,_signal,{unloaded=false}={})=>{
+    if(unloaded)throw Object.assign(Error("model remains loaded"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  };
+  await f.adapter.execute(f.item,{lease:f.lease});
+  await assert.rejects(f.adapter.cleanup({lease:f.lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  assert.deepEqual(f.events,["generate:a:model","unload:a:model"]);
+});
+
+test("profile changes unload the same physical model and verify the actual options before inference",async()=>{
+  const [baseline,variant]=candidateProfiles("operations",{temperature:.02},{temperature:[.1],contexts:[],baselineThink:false});
+  const f=fixture({prepare:async({model})=>({messages:[{role:"system",content:"ESAS"}],options:model.profile.options,
+    think:model.profile.think,profileId:model.profile.label,promptVersion:"p1"})});
+  const first={...f.item,model:{...f.item.model,profile:baseline}};
+  const second={...f.item,model:{...f.item.model,profile:variant}};
+  const requests=[];
+  const generate=f.a.generate;
+  f.a.generate=async args=>{requests.push(args);return generate(args);};
+  assert.equal((await f.adapter.execute(first,{lease:f.lease})).profileId,baseline.id);
+  assert.equal((await f.adapter.execute(second,{lease:f.lease})).profileId,variant.id);
+  await f.adapter.cleanup({lease:f.lease});
+  assert.deepEqual(f.events,["generate:a:model","unload:a:model","generate:a:model","unload:a:model"]);
+  assert.deepEqual(requests.map(args=>[args.options.temperature,args.think]),[[.02,false],[.1,false]]);
+  const ignored=fixture();
+  await assert.rejects(ignored.adapter.execute(second,{lease:ignored.lease}),/nicht mit dem Testplan/);
+  assert.deepEqual(ignored.events,[]);
+});
+
+test("planned server identity and Ollama version must still match before any generation",async()=>{
+  const f=fixture();
+  f.a.serverFingerprint="origin-a";
+  f.a.describeModel=async()=>({capabilities:["completion"]});
+  const item={...f.item,model:{...f.item.model,serverFingerprint:"origin-a",ollamaVersion:"test",timeoutMs:12345}};
+  const generate=f.a.generate;
+  let timeout;
+  f.a.generate=async args=>{timeout=args.timeout;return generate(args);};
+  await f.adapter.execute(item,{lease:f.lease});
+  assert.equal(timeout,12345);
+  f.a.serverFingerprint="origin-b";
+  await assert.rejects(f.adapter.execute(item,{lease:f.lease}),/Server wurde seit der Planung geändert/);
+  f.a.serverFingerprint="origin-a";
+  f.a.inventory=async()=>({version:"changed",models:[{name:"model",digest:"sha1"}]});
+  await assert.rejects(f.adapter.execute(item,{lease:f.lease}),/Ollama-Version stimmt nicht/);
+  assert.deepEqual(f.events,["generate:a:model"]);
+});

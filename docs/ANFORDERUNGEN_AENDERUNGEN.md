@@ -9,6 +9,133 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – Installierte Vergleichsmodelle auswählen
+
+Das Adminpanel fragt verfügbare Modellserver und die wirksame Basiskonfiguration der gewählten Aufgabe ab. Es prüft je Seite bis zu 20 installierte Namen auf Identität und Fähigkeiten. Bis zu 32 Vergleichsmodelle können über mehrere Server vorgemerkt werden. Ein Wechsel der Modellversion, der Serveradresse oder des Ollama-Stands zwischen Auswahl und Planung verwirft die betroffene Auswahl mit Hinweis. Keine Modellinstallation oder Inferenz durch die Abfrage.
+
+## 21.12.2026 – Hintergrundprozesse vor Wartung vollständig abwarten
+
+Der Server erfasst die Vorbereitung von einmaligen und dauerhaften Fetcher-Aufträgen und der RAG-Indexierung. Gestartete Fetcher, Chatbot, Worker und Indexaufbau bleiben bis zur Abschlussmeldung des jeweiligen Prozesses erfasst. Eine bereits gesendete Stoppanforderung reicht nicht als Stillstandsnachweis. Die gemeinsame Wartungssperre verhindert neue Starts auch nach asynchroner Vorbereitung. Die Prüfung umfasst die vom aktuellen Serverprozess gestarteten Kinder. Unabhängige Dienste müssen weiterhin gesondert geprüft werden.
+
+## 21.12.2026 – ScenarioPack getrennt prüfen
+
+Der Modus ScenarioPack verwendet die 21 unabhängigen Protokollfälle des Katalogs mit jeweils genau einer Meldung. Die Übung ändert weder die reale Szenariosteuerung noch Aufgaben oder Einsatzboard. Jede erlaubte Meldung wird innerhalb der zurückgerollten Core-Probe geprüft. Die Ergebnisse werden von der 100-Schritte-Folge getrennt ausgewertet. Das ist kein Nachweis eines durchgängigen experimentellen Szenarioverlaufs.
+
+## 21.12.2026 – Modellprofil bestätigen und zurücknehmen
+
+Für Stabschat und Zusammenfassung kann ein Administrator nach vollständiger Fachprüfung den schnellsten geeigneten Kandidaten mit niedrigerem Median prüfen. Kurztests und Fehlerwiederholungen sind ausgeschlossen. Vor der Bestätigung sind die Zielhardware und die Modellversion zu prüfen. ESAS prüft Inventar, Fachrevisionen und Einstellungen erneut. Änderung, Sicherung und Audit erfolgen in einer Config-Transaktion. Der Rückfall stellt die vorherigen Aufgabenwerte wieder her und bricht bei nachträglicher Bearbeitung ab. Das Entfernen des Zusatzmoduls entfernt dessen Sicherung, die ausdrücklich übernommenen ESAS-Werte bleiben bestehen.
+
+## 21.12.2026 – Fehlgeschlagene Benchmarkfälle wiederholen
+
+Die Wiederholung erhält eine eigene Lauf-ID mit Verweis auf den ursprünglichen Lauf und die ursprünglichen Indizes. Bei unabhängigen Textaufgaben werden die betroffenen Fälle erneut geplant, bei zusammenhängenden Übungen jede betroffene Folge einmal vollständig. Bei einem fehlgeschlagenen Lauf wird auch der erste nicht gespeicherte Schritt berücksichtigt. Abgebrochene Läufe und ungeklärte Wiederherstellungen sind ausgeschlossen. Vor Start und Fortsetzung prüft der Dienst den Plan erneut gegen die ursprünglichen Fälle und Bewertungen. Wiederholungen dienen der Fehlerkontrolle und können keine Empfehlung zur Modellübernahme begründen.
+
+## 21.12.2026 – Parametervergleich im Adminpanel
+
+Für freigegebene Prüfungen lässt sich die Basis gezielt mit Varianten eines einzelnen Parameters vergleichen. Zur Auswahl stehen Temperatur, Kontextgröße, GPU-Layer, Denkmodus, Antwortlimit, Top P, Top K und Wiederholungsstrafe. Identische Varianten entfallen. Die GPU-Automatik lässt num_gpu im Modellaufruf aus. Andere Modellparameter, RAG und geografische Einstellungen bleiben unverändert. Die Laufplanung übernimmt keine produktiven Parameter.
+
+## 21.12.2026 – HTTPS-Prüfung beim Fullsetup und Fachprüfung nach Installation
+
+Im Ubuntu-Test war der HTTPS-Port nach der Einrichtung trotz erfolgreicher nginx-Konfigurationsprüfung nicht erreichbar. Nur wenn der Verbindungsaufbau nach dem Deployment mit curl-Code 7 scheitert, prüft das Fullsetup die Konfiguration und den aktiven nginx-Dienst und lädt einmal neu. Anschließend muss derselbe HTTPS-Aufruf samt Zertifikats-, Hostnamen- und Antwortprüfung erfolgreich sein. Bei Zertifikatsfehlern oder unpassenden Antworten gibt es keinen zusätzlichen Reload. Die Prüfung bestehender Domains bleibt unverändert.
+
+Der Ubuntu-Test prüft über den installierten Proxy die gesperrte Ausführung, eine synthetische Fachbewertung, den Revisionskonflikt und den Export ohne Rohantwort und Begründung.
+
+## 21.12.2026 – Fachprüfung im optionalen Benchmark
+
+Mit dem Modulupdate über --mit-benchmark wird ausschließlich das optionale Core-Schema auf Revision 2 angehoben. Die neue Tabelle ki_benchmark_reviews speichert je abgeschlossenem Fall Faktenprüfung, Kontextprüfung, Begründung, Prüfer und Zeitpunkt. Der Laufzeitdienst darf Bewertungen lesen und anfügen. Unveränderte Originalmessungen bleiben erhalten. Die jüngste Revision fließt ohne Rohantwort, Prüferkennung oder Begründung in den Vergleich und Export ein. Technische Ausschlusskriterien bleiben verbindlich. Die Moduldeinstallation entfernt alle Revisionen vor den zugehörigen Ergebnissen. Vor einer Entfernung gewünschte Ergebnisberichte gesondert sichern. Vorhandene Installationen auf Revision 1 können ihre bisherigen Messwerte bis zum Modulupdate weiterhin lesen.
+
+## 21.12.2026 – Kurztests und vollständige Standardläufe für Stabschat und Zusammenfassungen
+
+Das Adminpanel bietet bei gesonderter Ausführungsfreigabe die Auswahl von Aufgabe und Umfang an. Die Textläufe verwenden die vorhandenen ESAS-Vorlagen. Bei Zusammenfassungen formatiert ESAS den Falltext als isolierte Lagemeldung und verwendet die konfigurierten Zusammenfassungsparameter. Für den Stabschat bleibt der Verlauf leer. Die Referenzfakten dienen ausschließlich der Auswertung. Geänderte Vorlagen und abweichende Fallfolgen verhindern die weitere Ausführung. Die technische Prüfung mit vorgegebenen Antworten ersetzt keine fachliche Abnahme.
+
+## 20.12.2026 – Lokale NUC-Nachweise zur Hochwasserübung
+
+Der JSON-Export enthält Laufstatus, Fortschritt und Gesamtumfang. Die Offline-Prüfung in [NUC.md](../modules/ki-benchmark/NUC.md) erfasst auf Wunsch das lokale Hardwareinventar und prüft je Wiederholung 100 geordnete Simulationsschritte mit Versionsbindung und technischen Nachweisen. Sie trennt Messwerte von unbestätigter Herkunft und fachlicher Freigabe. Die NUC-Abnahme und die übrigen Aufgabenarten bleiben gesondert nachzuweisen.
+
+## 20.12.2026 – Fremde Datenbankverbindungen bei der Übungsaufnahme
+
+Die ausdrückliche Bestätigung zum Stillstand externer Schreiber reicht allein nicht aus. Vor und nach dem Erwerb der Datenbanksperren vergleicht der Dienst die PostgreSQL-Verbindungen je Datenbank mit den eigenen Verbindungen des geprüften Pools. Fremde Sitzungen verhindern den Start auch bei gleichem Anwendungsnamen. Der Vergleich erteilt keine zusätzlichen Rechte und beendet keine fremde Verbindung. Er ist eine Momentaufnahme. Die Datenbanksperren bleiben für später aufgebaute Verbindungen maßgeblich. Eine Prüfung aller externen Prozesse außerhalb der Datenbanken bleibt erforderlich.
+
+## 20.12.2026 – Hochwasserübung im Adminpanel
+
+Nur wenn Dienst und Ausführungsfreigabe verfügbar sind, zeigt der Benchmark die getrennte Planung und Laufsteuerung. Das konfigurierte Modell kann mit einem weiteren installierten Modell verglichen werden. Eine Wiederholung enthält 100 Schritte je Modell. Während der Übung zeigt die Ansicht die laufende Prüfung und bietet Pause und kontrollierten Abbruch an. Die serverseitige Prüfung des vollständigen Plans bleibt verbindlich. Der Schalter im Adminpanel erteilt keine Ausführungsfreigabe.
+
+## 20.12.2026 – Langübung in der PostgreSQL-Integrationsprüfung
+
+Die Prüfung des vollständigen Systempakets enthält vor der Deinstallation eine Übung mit 100 vorgegebenen Modellantworten. Sie verlangt eine Pause bei Schritt 25, die Fortsetzung mit einem neuen Übungsdienst, die Abweisung von Schreibversuchen in Config und Geo und den Nachweis der Rücknahme nach jedem Schritt. Nach beiden Teilstrecken prüft sie die Nummernkreise, Einsatz- und Meldungsanzahl sowie die Freigabe aller drei Sperren. Die Prüfung misst keine Modellqualität.
+
+## 20.12.2026 – Steuerung der isolierten Hochwasserübung
+
+Die optionale Admin-API verbindet Planung, Start und Fortsetzung mit der exklusiven Wartung. Eine Sitzung kann während der eigenen Wartung nur Status, Pause und Abbruch ohne Verlängerung der Sitzung nutzen. Bei fehlender Freigabe, aktiver Stabsarbeit, Demo, fehlendem Nachweis zum Prozessstillstand oder laufenden Sicherungen darf keine Modellübung beginnen. Die zusätzliche SQL-Freigabe bleibt ausgeschaltet.
+
+Lokal liefen 100 Schritte mit vorgegebenen Modellantworten, Pause nach 25 Schritten und Fortsetzung mit einem neuen Manager. Die Prüfung verwendete PostgreSQL mit dem vollständigen Core-Schema sowie vereinfachten Config- und Geo-Tabellen mit den echten Wartungstriggern. Schreibversuche in beiden Datenbanken scheiterten während der Übung. Die Geo-Importrolle verlor währenddessen das Verbindungsrecht. Nach der Übung waren alle drei Sperren frei und die Nummernkreise unverändert. Die Abnahme mit vollständigen Zielschemata und realen Modellen steht aus.
+
+## 20.12.2026 – Getrennte Prüfung der 21 experimentellen Katalogfälle
+
+Für die unabhängigen ScenarioPack-Fälle stehen ausschließlich Protokolloperationen zur Verfügung. Die Fälle enthalten keine offenen Bezugsnummern und keine Aufgabenänderungen. Die Prüfung verwirft deshalb unbelegte Effekte, unbekannte Bezüge, Meldungen aktiver Rollen und Antworten außerhalb des vorgegebenen Meldungsrahmens. Die reguläre Simulation und die isolierten Fälle verwenden dieselbe Szenario-Steuerung für ScenarioPack. Ein interner Adapter erzeugt die experimentellen Eingaben mit den ESAS-Vorlagen. Ein unvollständig konfigurierter Prüfpfad kann keinen Modellaufruf auslösen. Der bestehende Einzelaufruf ohne Aufgabenabfrage übergibt wieder ausschließlich den Arbeitsbereich und die Boardsperre.
+
+Die Vergleichstabelle trennt die beiden Betriebsarten. Neue Simulationsergebnisse enthalten die Phase auch in CSV und JSON. Lokal wurden 21 Fälle mit separatem Worker, vorgegebenen Modellantworten und der realen PostgreSQL-Core-Anwendung geprüft. Jede einzelne Meldung wurde nach der Anwendung zurückgerollt. Eine vollständige Simulation mit Weltfortschreibung oder echten Modellen wurde damit nicht nachgewiesen. Die produktive Ausführung bleibt gesperrt.
+
+## 20.12.2026 – Aufgaben als Lesekontext der Hochwasserübung
+
+Die Hochwasserübung liest die Aufgabenboards aktiver Rollen gemeinsam in der gesicherten Core-Transaktion. Der ESAS-Komprimierer filtert die offenen Aufgaben. Aufgabenkennungen, Anlagen und personenbezogene Metadaten werden nicht als eigene Felder in den Modellkontext aufgenommen. Die KI kann damit keine Aufgaben anlegen, bearbeiten oder abschließen. Ein geänderter Aufgabenstand verhindert die Fortsetzung mit der alten Vergleichsbasis.
+
+Lokaler Funktionsnachweis mit PostgreSQL 16.6, allen 33 Core-Migrationen, eingeschränkten Laufzeitrollen und einer Core-Verbindung im Pool. Der Manager speicherte mit simuliertem Ollama 100 Ergebnisse, pausierte nach Schritt 25 und setzte mit einem neuen Manager fort. Die operative Anzahl von Einsatzstellen und Protokolleinträgen sowie beide Nummernkreise blieben unverändert. Geprüft wurden auch die wiederholte SQL-Entfernung und die deaktivierte Neuinstallation ohne alte Läufe. Für Config kamen nur die Modultabellen zum Einsatz. Die Prüfung umfasst weder das vollständige Drei-Datenbank-System noch die Modellqualität oder die Hardwareabnahme.
+
+## 20.12.2026 – Interner Übungsmanager, Antwortbeginn und begrenzte Exporte
+
+Der interne Manager verbindet die konfigurierte Planung mit der exklusiven Aufnahme, der Hochwasserübung und dem separaten Worker. Er prüft die gespeicherte Übungsfolge vor dem Start unter der Sperre. Ein Neustart verwendet den bestätigten Fortschritt. Der Dienst und das Adminpanel dürfen noch keine Ausführung freigeben. Im Integrationstest sind Modellserver, Core-Probe und Datenhaltung simuliert.
+
+Die Zeit bis zum ersten sichtbaren Antwortteil (TTFT) beginnt beim Absenden der Modellanfrage. Interne Denktexte zählen nicht. Ohne Zwischenantwort bleibt der Wert unbekannt. Unvollständige Datenströme und doppelte Enden werden abgewiesen. PDF-, JSON- und CSV-Exporte verwenden die reduzierte Datenbankabfrage des Vergleichs ohne Rohantworten und gespeicherte Simulationsverläufe. Bei Lücken oder unpassendem Fortschritt wird keine Datei ausgegeben.
+
+## 20.12.2026 – Zusammenhängende Hochwasserübung für den KI-Modellbenchmark
+
+Der Langzeittest plant je Modell, Profil und Wiederholung 100 aufeinanderfolgende Schritte im Abstand von fünf simulierten Minuten. Die fiktive Übung umfasst zehn Orte mit je fünf Lageänderungen und fünf Rückfragen. Sie zählt getrennt vom Standardkatalog. Der interne Übungsadapter verwendet die ESAS-Operationsvorlagen, den aktuellen Zeittrigger und die komprimierten Core-Projektionen von Einsatzstellen und Protokoll. Die Geschäftszahl bleibt über die Rückrollung hinweg als Bezug erhalten. Referenzantworten und spätere Meldungen gelangen nicht in die Eingabe. Bei geänderten Vorlagen, aktiven Rollen oder Kontextgrenzen verweigert der Adapter die Fortsetzung.
+
+Der Test mit zwei Worker-Prozessen simuliert Core und Modellserver. Er prüft die Unterbrechung nach 50 Schritten, die Wiederaufnahme und beide Entladungen. Aufgaben, externe Wissensquellen, die Freigabe über das Adminpanel und der Nachweis mit einem realen Modell auf dem Zielgerät sind noch offen.
+
+## 20.12.2026 – Vergleichsbasis über Modell- und Profilwechsel
+
+- **Umsetzung (AP4):** Eine neue Langzeit-Modell-/Profil-/Wiederholungssequenz muss den ersten bestätigten Checkpoint des gesamten Laufs als Vergleichsbasis verwenden, auch nach Pause oder Prozessneustart. Der Core prüft die ursprüngliche Ausgangskennung erneut; kein Übernehmen des Operationsverlaufs eines anderen Modells. Fehlende, unpassende oder veränderte Basis verhindert einen neuen Vergleich. Die fachliche Prompt-/Kataloganbindung und Zielsystemabnahme bleiben offen.
+
+## 20.12.2026 – Wiederaufnahme bestätigter normaler Simulationsschritte
+
+- **Umsetzung (AP3/AP4, in Arbeit):** Ein Core-seitiger Sequenzprovider rekonstruiert zuvor bestätigte Operations-Schritte in derselben exklusiv verriegelten Rollback-Transaktion über die produktive Schema-/Rollenprüfung und die SQL-Fachkommandos. Die unveränderte Ausgangslage und der kanonische fachliche Zustand werden per Digest gebunden; dynamische Revisionskarten werden aus dem rekonstruierten Zustand ermittelt, insbesondere wenn SQL Protokoll-UUIDs neu vergibt. Frühere bestätigte Rollen werden je Wiedergabeschritt berücksichtigt; aktuelle Rollen werden vor und nach Anwendung geprüft. Unbestätigte oder abweichende Wiedergaben führen nicht zu einem Checkpoint. Der optionale Kontextprovider bindet Lauf, Sequenz, Fach-Scope und eingefrorenen Schrittzeitpunkt; der Promptresolver erhält den realen Core-Snapshot und nur bestätigte Operationen werden dem Verlauf hinzugefügt. Die vollständige fachliche Prompt-/Kataloganbindung, UI-Laufsteuerung und 100-Schritte-Zielsystemabnahme bleiben offen.
+
+## 20.12.2026 – Autoritative Core-Kontextaufnahme für Simulationsproben
+
+- **Umsetzung (AP3/AP4, in Arbeit):** Der strikt validierte Core-Simulationsdienst kann den aktuellen Einsatzstellen- und Meldungsstand und dessen tatsächliche Kennungen/Revisionen im selben exklusiv verriegelten SQL-Transaktionsbereich erfassen. Eine optionale Post-Anwendungsaufnahme liefert die nach den Core-Kommandos tatsächlich vergebenen IDs und Geschäftsnummern, nicht aus Modelltext abgeleitete Werte. Die Rollback-Probe gibt den Snapshot ausschließlich nach bestätigter Rückrollung aus; bestehende Aufrufer bleiben unverändert. Der Modell-Worker erhält bei Einzel- und Langzeitschritten ausschließlich die Bestätigungen und Zählwerte, nicht den Core-Snapshot oder die kanonischen Operationsdaten. Kein neuer HTTP-Pfad, keine Freigabe des produktiven Modelllaufs. Reproduzierbare Wiederaufnahme des Zustands in Folgeschritten und Zielsystemabnahme bleiben offen.
+
+## 20.12.2026 – Dynamische Referenzen in Langzeitschritten
+
+- **Umsetzung (AP4):** Der Core-Kontextprovider muss je Langzeitschritt einen separaten typgeprüften Validierungssnapshot (aktive Rollen, Einsatzstellen-IDs, Protokollnummern, Aufgaben-IDs) bereitstellen. Dieser ersetzt die statischen Referenzlisten für die Vorvalidierung im Worker; der Testfall und die autoritative Core-Rückrollprüfung bleiben unverändert. Ohne gültigen Snapshot findet keine Inferenz statt. Revisions- und Anwendungsmetadaten verbleiben im Core. Der fortlaufende Provider selbst und die Zielsystemabnahme bleiben offen.
+
+## 20.12.2026 – Abschlussnachweis bei offenen Core-Anfragen
+
+- **Umsetzung (AP1/AP4):** Der Core zählt pro Worker-Auftrag noch laufende IPC-Anfragen. Eine vorzeitige Erfolgsmeldung oder Fehlermeldung bei offener Core-Anfrage führt zu unbestätigtem Modellzustand, Prozessbeendigung und Recovery statt zu einem Checkpoint oder einer Freigabe. Späte Provider-Antworten werden nicht mehr an den beendeten Auftrag weitergegeben. Der bestehende Wartungsmarker schützt weiterhin vor unbestätigten Rückroll- bzw. Bereinigungszuständen.
+
+## 20.12.2026 – Fortlaufender Simulationskontext im separaten Benchmark-Worker
+
+- **Umsetzung (AP4, in Arbeit):** Der Worker-Transport bietet Langzeitschritte nur bei vollständig konfiguriertem Core-seitigem Kontext- und Fortschreibungsprovider an. Ein neuer Worker erhält über den Runner den zuvor gespeicherten Kontext; die Anwendung und der Rollback werden vom Core bestätigt. Der unveränderte Kontext wird bei Schemafehlern oder fachlich abgewiesenen Operationen weitergeführt. Nur bestätigte kanonische Anwendungsoperationen dürfen den isolierten Kontext fortschreiben. Die Fortschreibung ist Teil des zeitlich begrenzten Worker-Auftrags und ein fehlender Nachweis führt zur Recovery. Keine Freigabe des produktiven Ausführungswegs: Der fachliche Provider und die reale 100-Schritte-Abnahme bleiben offen.
+
+## 20.12.2026 – Lesender Zugriff auf den KI-Modellbenchmark bei Master-Lock
+
+- **Umsetzung der bestehenden Vorgabe:** Die Modulerkennung über die lesende Worker-Konfiguration erfolgt unabhängig von der entsperrungspflichtigen Rollenabfrage. Bei aktivem Master-Lock bleiben Katalog, Laufhistorie und Ergebnisexporte für Administratoren erreichbar. Änderungen und der Modulschalter bleiben bis zur bestätigten Entsperrung gesperrt. Kein Start eines Modelllaufs und keine Änderung der Serverberechtigungen.
+
+## 19.12.2026 – KI-Modellbenchmark separat deaktivieren
+
+- **Vorgabe:** Administrative Deaktivierung und vollständige Deinstallation sind getrennte Vorgänge. Ohne Zusatzmodul sollen keine Modulaufrufe stattfinden.
+- **Umsetzung:** Die bestehende Admin-Antwort zur Worker-Konfiguration meldet den verfügbaren Modulstatus. Administratoren können bei entsperrtem Master-Key den Katalog und die Ergebnisse deaktivieren und wieder freigeben. Die Einstellung und die letzte Änderung werden in Config gespeichert. Die Ausführungsberechtigung und die produktiven Modelle bleiben unverändert.
+
+## 19.12.2026 – Exklusive Wartung bei laufenden Scan-Aufträgen
+
+- **Vorgabe:** Die Wartung darf nicht gleichzeitig mit einem Scan oder einer KI-Auswertung schreiben.
+- **Umsetzung:** Die Eintrittssperre umfasst einen gesamten Scan-Auftrag mit allen Seiten, der Handschrifterkennung und dem abschließenden Entladeversuch. Auch die manuell wiederholte Auswertung bleibt bis zum Abschluss registriert. Neue Aufträge werden während der Wartung abgewiesen. Die Sperre gilt ebenso für die Rücksicherung ohne installiertes Benchmark-Modul.
+
+## 19.12.2026 – Modellbenchmark nach der Umstellung der KI-Einstellungen
+
+- **Referenzmessung:** Die Laufplanung berücksichtigt den gespeicherten Denkmodus je Aufgabe und die Fähigkeiten des jeweiligen Modells. Die Auswahl der Testvarianten darf die Referenz nicht umdefinieren. Bei aktivem Denkmodus entfallen dieselben Stoppzeichen wie in ESAS. Eine Antwort mit bloßem Denktext gilt als Fehler.
+- **Betrieb:** Das optionale Modul ändert keine produktiven KI-Einstellungen. Die Admin-Hilfe beschreibt die Prüfung und den Wiederanlauf nach einem Abbruch im Wartungsmodus.
+
 ## 19.12.2026 – KI-Modelle, Einstellungen und Denkmodus
 
 - **Vorgabe:** Die empfohlenen Modelle und Einstellungen für den Referenz-NUC umsetzen. Der Denkmodus der Modelle ist über das Adminpanel optional.
@@ -95,6 +222,12 @@ Datenmodell).
 
 - **Vorgabe:** Beim Nicht-Verfügbar-Stellen einer Gruppe oder Einheit muss ein Grund erfasst werden, unabhängig von der optionalen Dauer.
 - **Umsetzung:** Pflichtfeld mit maximal 500 Zeichen, serverseitig geprüft; bei Abbruch oder leerer Eingabe bleibt der Status unverändert. Grund wird gespeichert und in der Kräfteverwaltung sowie im Einsatzboard angezeigt. Nach Wiederverfügbarkeit wird er nicht mehr als aktueller Grund angezeigt; die Historie bleibt erhalten.
+
+## 12.12.2026 – Exklusive KI-Benchmark-Wartung (PR #1007, in Arbeit)
+
+- Ein persistierter exklusiver Wartungsmarker verhindert den normalen Serverstart sowie die Freigabe eines rückgesicherten Core-Datenbestands. Ein Datenbank-Lesefehler darf die Sperre nicht umgehen.
+- Der Marker wird nicht automatisch gelöscht. Die administrative, nachgewiesene Wiederherstellung und der Benchmark-Start im Server sind noch nicht angebunden.
+- Ohne Wartungsmarker bleibt der reguläre Serverstart unabhängig vom optionalen Benchmark-Modul möglich.
 
 ## 11.12.2026 – KI-Chat und lagebezogene Handlungsvorschläge (PR #1006)
 
@@ -566,10 +699,17 @@ die Kopfzeile dieselbe Beschreibung als Tooltip.
 - Geografische KI-Pegel-Zusammenfassung ohne globale Messstellenzahlen in Fehlertexten; lokale Ortskandidaten zusätzlich aus der regulären POI-View.
 - Erweiterte technische Berechtigungsmatrix und Sicherungsbeschreibung.
 
+- KI-Modellbenchmark (in Arbeit, 11.12.2026): isolierte, noch nicht installierbare Auswertungsbibliothek für OCR, RAG, Laufzeit und Simulations-Pflichtkriterien. Keine Änderung des ESAS-Laufzeitverhaltens.
+
+- 11.12.2026: Striktes Ausgabeformat der Simulation: getrennte Start-, Operations- und Experimental-Verträge; keine LLM-Aufgabenoperationen; ungültige Antworten werden vor Übernahme abgewiesen, begrenzt neu angefordert und geprüft. Geografische Kategorien berücksichtigen Mehrzahl und bekannte zusammengesetzte Begriffe ohne Ortsnamen-Kollision.
 
 ## 11.12.2026 – Bezirksgrenzen im Bestandsupdate (PR #1008)
 
 Reguläre Updates sollen fehlende Bezirksgrenzen ergänzen, ohne vorhandene Geo-Daten oder bestätigte Adressen zu löschen oder eine Neuinstallation zu verlangen.
+
+- 11.12.2026: Core v29 – allgemeine persistente Wartungsverriegelung als Grundlage für exklusive Wartungsarbeiten (noch nicht im HTTP-Lebenszyklus eingebunden); bedingte Freigabe und geprüfte Recovery-Schnittstelle. Simulationsstatusänderungen verwenden die bestehenden Board-Spalten-IDs.
+
+- 11.12.2026: Benchmark-Ausführungsfehler mit unklarem Laufstatus kennzeichnen die gehaltene Core-Wartungsverriegelung auch im laufenden Prozess als wiederherstellungsbedürftig; keine automatische Freigabe.
 
 
 ### 11.12.2026 – Automatische GEO-Abfragen
@@ -702,3 +842,79 @@ Arbeitsansichten über das rechte Menü statt doppelte Header-Navigation; Konfig
 ## 14.12.2026 – Kanal beim Eingang durch eine Stabsstelle
 Telefonate und direkte Abklärungen (z. B. Funk) einer Stabsstelle (außer LtStb und MS) mit Stellen außerhalb des Stabes erfasst die Stabsstelle als Eingang
 und trägt den **Kanal selbst** ein. Die Meldestelle ergänzt nur einen leer gebliebenen Kanal. Hilfe, Versionsübersicht und Film „Stabsstelle: Ausgang“ (mit Computer) entsprechend korrigiert.
+
+
+### 12.12.2026 – optionaler KI-Modellbenchmark (PR #1007, in Arbeit)
+
+- Das Zusatzmodul muss unabhängig installierbar und entfernbar sein; ohne Modul bleiben ESAS und vorhandene KI-Funktionen unabhängig lauffähig.
+- Die Admin-Oberfläche zeigt den Abschnitt nur bei nachgewiesener Modulverfügbarkeit. Administratoren können eigene Testfälle und unveränderliche Revisionen verwalten, echte datenschutzgeprüfte Scans mit unabhängigem Solltext freigeben, gespeicherte Läufe einsehen und skalare Messwerte exportieren.
+- Benchmark-Läufe müssen die operative Datenintegrität durch exklusiven Betrieb und bestätigte Rückrollung gewährleisten. Keine automatische Übernahme von Modellparametern. Die eigentliche Laufzeitausführung ist noch nicht freigegeben; 50 validierte Standard-OCR-Fälle, sichere Prozessanbindung und Zielsystemabnahme bleiben offen.
+
+- Der optionale Prüfstands-Installer muss dieselben Deployment-/Datenbanksetup-Sperren verwenden, einen inaktiven Stab sowie Stillstand und getrennte Datenbankidentitäten bestätigen. Die Admin-Oberfläche bleibt ohne Modul ausgeblendet. Keine automatischen Dienststarts oder Modellläufe.
+
+- Freigegebene OCR-Feldausschnitte müssen den produktiven Scan-Prompt, die Bildaufbereitung, Wiederholungen und Textbereinigung verwenden. Keine Ersatzprompts; unveränderte Modellidentität und ausschließliche Modellnutzung sind Voraussetzung. Der skalare Export enthält CER, WER, exakte Übereinstimmung, Falschbefüllung, Auslassung und Versuchszahl. Vollständige Meldezettel erfordern weiterhin die Anbindung der Blattaufbereitung.
+
+- Ein unbestätigter Core-Rollback bzw. Anwendungsnachweis oder eine unbestätigte Modellbereinigung muss in Recovery verbleiben, auch wenn Modell-Cleanup technisch erfolgreich war. Vor und nach Modellaufrufen muss der konfigurierte Ollama-Server die exklusive Modellidentität bestätigen; nach Entladen muss der Modellspeicher leer sein. Keine HTTP-Weiterleitungen und kein abweichender OCR-Server.
+
+- Start-, Operations- und Chat-Benchmark-Prompts nutzen die bestehenden Produktions-Promptbuilder und dieselbe Modellparameter-/JSON-Vertragskonstruktion. Die Vorlagen werden je Adapter-Instanz unveränderlich gelesen und ihr Digest dokumentiert; feste Benchmark-Seeds ändern keine Produktionsparameter. Fehlender autoritativer Fallkontext bzw. ein nicht angebundener Aufgabenpfad führt zur Ablehnung. Die fallweise Kontextversorgung und Laufzeitverdrahtung bleiben offen.
+
+- Die OCR-Referenzverwaltung erlaubt bewusst bestätigte leere Solltexte zum Messen von Falschbefüllungen leerer Felder. Bildnachweis, Echtheit, Datenschutz und unabhängige Bestätigung bleiben obligatorisch.
+
+- Scan-Bilder bleiben einmalig in der unveränderlichen Config-Fallrevision bzw. im freigegebenen Standardkorpus; im Core-Testplan werden nur Revisions-ID, Freigabe und Hashes gespeichert. Beim Laden sind Originalbytes und Solltext erneut gegen die geplante Version zu prüfen. Testpläne werden auf 10.000 Schritte begrenzt und doppelte Modellidentitäten bzw. unvollständige Langtestsequenzen vor Ausführung abgewiesen.
+
+- 16.12.2026: Die Auswertungsbibliothek weist die Stichprobenzahl für Zeit-, Token- und Residenzmesswerte aus; ungemessene Werte sind unbekannt. Corpus-CER/WER werden anhand verfügbarer Fehlerzählungen und Referenzlängen gewichtet, einschließlich Falschbefüllung leerer Referenzen; ohne Nenner bleibt die Rate unbekannt. Retrieval-Auswertung nach K getrennt. Schema-Erholung (zuerst ungültig, abschließend gültig) ist nicht mit der Anzahl tatsächlich durchgeführter Reparaturen gleichzusetzen. Der Simulationsvergleich verlangt bestätigte Core-Anwendung und Rückrollung; unbekannte Nachweise sperren die Empfehlung. Keine Modellfreigabe durch diese Bibliotheksänderung.
+
+- 16.12.2026: Zusammenfassungs-Benchmark verwendet dieselbe Board-/Protokoll-/Aufgaben-Aufbereitung und dieselben konfigurierten Promptvorlagen wie die produktive KI-Lagezusammenfassung. Für reproduzierbare Einsatzdauer wird der Fallzeitpunkt vorgegeben; kein Rückgriff auf aktuelle Einsatzdaten bei fehlendem Fallkontext. Die produktiven temperatur- und tokenbezogenen Zusammenfassungsparameter werden berücksichtigt, das Testmodell bleibt unabhängig gewählt. Vollständige Bereitstellung des isolierten Fallkontexts, produktiver Antwort-/Fallbackpfad und Laufzeitverdrahtung bleiben offen.
+- 16.12.2026: OCR-Promptrevisionen sind feldabhängig. Profilvergleiche prüfen Katalog- und Promptrevision je Fall und Wiederholung gegen den Referenzplan bzw. die Baseline; gemischte, dabei übereinstimmende Revisionen sind zulässig, unbekannte oder abweichende Revisionen nicht.
+- 16.12.2026: Die generische exklusive Wartungskoordination muss jede lokale Lease-Instanz unabhängig von einer beim Resume wiederverwendeten Lauf-ID eindeutig prüfen. Veraltete Prüfungen, Freigaben oder Recovery-Anforderungen dürfen keine spätere Lease beeinflussen. Überlappende Freigaben und Freigabe während noch laufender Markerprüfung werden abgewiesen. Die prozessübergreifende Laufzeitabsicherung bleibt separat nachzuweisen.
+
+- 16.12.2026: Die expliziten Deploy-Aufrufe `--mit-benchmark` und `--ohne-benchmark` verwenden den eigenen Offline-Modulinstaller mit unveränderten Sperren; separat vom normalen Update, optional mit Dry-Run. Fullsetup unterstützt die ausdrücklichen Optionen vor Dienststart und verweigert widersprüchliche, Nachrüst- oder Recovery-Kombinationen sowie nicht gestoppte Dienste. Standardinstallation bleibt ohne Modul; vorhandener Modulstatus bleibt ohne Option unverändert. Keine Freigabe für Modellläufe.
+- 16.12.2026: Für generative Situationsfragen verwendet der Benchmark dieselbe produktive Rollenbeschreibung, Vorlagenauflösung, RAG-Kontextbegrenzung und Handlungsregel wie die normale Lagefrage einschließlich der Gesprächshistorie. Ausschließlich ein explizit als generativ klassifizierter, autoritativer isolierter Fallkontext wird akzeptiert; direkte Geo-Datenbankabfragen dürfen nicht an ein Modell umgelenkt werden. Keine automatische Kontextversorgung, Web-/RAG-Suche oder Antwortübernahme durch den Benchmark.
+- 16.12.2026: Die gemeinsame Analyse-Promptkonstruktion berücksichtigt die produktive globale bzw. einzelne rollenbezogene Analyse, die vorhandene Handlungsregel und die Wetter-/Pegelzusammenfassung. Benchmark verlangt expliziten isolierten und rollengerecht bereitgestellten Kontext einschließlich Ausschlüssen und RAG-Text; die produktive JSON-Ausgabe wird angefordert. Keine Analyse-Speicherung, kein Feedback und keine Übernahme vorgeschlagener Aufgaben durch diesen Adapter.
+- 16.12.2026: Administrativer PDF-Ergebnisexport für gespeicherte nicht laufende Benchmarkläufe. Gruppierte nachvollziehbare Auswertung mit Laufstatus, Messabdeckung, Quantilen und Qualitätsnachweisen ohne Rohmaterial oder ungemessene Hardware-Spitzen. Maximal 10.000 Ergebnisse und 250 Vergleichsgruppen je PDF; vollständige Einzelwerte über vorhandene CSV/JSON-Exporte. Keine automatische Modellfreigabe.
+- 17.12.2026: Die 48 synthetischen Geo-Retrieval-Fälle im Katalog `2026-12-17.1` verlangen die exakte Treffermenge. Recall und MRR allein sind kein Nachweis: Präzision im Top-K und fehlende, zusätzliche oder doppelte Treffer in der gesamten Liste werden separat gemessen. Ausdrückliche Fehlmengen zählen als Fehler; unbekannte oder widersprüchliche Nachweise erfüllen den Profilvergleich nicht. CSV/JSON und PDF enthalten skalare Kennzahlen und Abdeckung, keine Treffer-IDs; keine Änderung produktiver Modelle oder Freigabe zur Ausführung.
+- 17.12.2026: Die 48 synthetischen Geo-Retrieval-Fälle im Katalog `2026-12-17.2` verwenden identische verfügbare BBOX-Daten für lokale und globale Anfragen. Die produktive Intent-/Kategorie-/Scope-Logik und echte GeoIndex-Kategoriesuche werden mit isoliertem synthetischem Korpus geprüft: 30 zuvor falsch geroutete Fälle korrigiert (explizit unbegrenzte geografische Bestandsabfrage und sechs unregelmäßige Kategorie-Pluralformen). Tatsächliche betriebliche Einschränkungen bleiben Statusfragen; negierte oder widersprüchliche räumliche Angaben schalten die BBOX nicht automatisch ab. Keine produktive Datenbankabfrage, Modellaufrufe oder Laufzeitfreigabe. PostGIS-/semantische Retrieval- und sichere Laufzeitintegration weiterhin offen.
+- 17.12.2026: Die nicht freigegebene Core-Wartungsverriegelung erhält bereits in der neuen Core-v32-Migration eine gesonderte, je Erwerb erzeugte UUID. Bei Prüfung, normaler Freigabe und verifizierter Wiederherstellung muss die persistente Generation zusätzlich zur wiederverwendbaren Lauf-ID übereinstimmen. Eine fehlgeschlagene Aufnahme darf keine fremde Generation zur Wiederherstellung übernehmen; der atomare SQL-Delete muss beide Kennungen prüfen. Veraltete Prozesse bleiben bei einem Konflikt gesperrt. Das ist noch kein vollständiger Nachweis der Prozess- und Schreibzugriffsabschottung oder eine Ausführungsfreigabe.
+- 19.12.2026: Die interne Core-Simulationsanwendungsprüfung muss die exakte persistente Lauf- und Erwerbskennung auf demselben SQL-Client wie ihre Rollback-Transaktion halten. Eine punktuelle Markerprüfung genügt nicht. Die restriktive, transaktionsgebundene PostgreSQL-Funktion hält die Markerzeile bis zum Transaktionsende; fehlende oder falsche Generation, unbestätigter Rollback und konkurrierende lokale Freigabe/Recovery führen nicht zu einem positiven Anwendungsnachweis. Keine zusätzlichen UPDATE-Rechte auf dem Marker, kein zweiter Core-Poolslot für strikte Prüfungen innerhalb der Transaktion. Vollständige Worker-/Schreibzugriffsabschottung und Ausführungsfreigabe bleiben offen.
+- 19.12.2026: Die Ausführungszustände des optionalen Benchmarks (Start, atomarer Checkpoint mit Ergebnis, Abschluss/Pause/Abbruch/Fehler und Recovery-Kennzeichnung) verlangen das zur Lauf-ID passende Lease. Jede Änderung hält die exakte persistente Wartungsgeneration in derselben Core-Transaktion bis zum Commit. Ein veralteter Worker darf bei Wiederaufnahme derselben Lauf-ID weder Ergebnisse noch Status des neuen Workers verändern; fehlgeschlagene Recovery-Kennzeichnung ersetzt nicht den persistenten Wartungsmarker. Keine produktive Ausführungsfreigabe.
+- 19.12.2026: Für generative Benchmark-Aufgaben sind explizite, taskbezogene Einzelfaktor-Parameterprofile auch für dieselbe Modell-/Server-/Digest-Identität ausführbar zu planen. Profil-Digest, identische Basiskennung und zulässige Änderung werden geprüft; Änderungen der wirksamen Basiskonfiguration seit der Planung werden abgelehnt. Die tatsächlichen Optionen einschließlich Thinking und Kontextbudget müssen dem ausgewählten Profil entsprechen; beim Wechsel wird das bisherige Modell nachweislich entladen, auch bei gleicher Modellidentität. Langzeittestsequenzen bleiben pro Profil getrennt. Scan-/Retrieval-Profile erfordern eigene Adapter und werden hier nicht als ausgeführt gewertet. Keine produktive Modelländerung oder Laufzeitfreigabe.
+- 19.12.2026: Die interne Laufplanung des optionalen Benchmarks muss je gewählter Aufgabe die tatsächlich konfigurierte produktive Basis und ausdrücklich ausgewählte installierte Kandidaten aus autorisierten Serverkennungen ermitteln. Keine vom Request vorgegebenen Hashes, Adressen, Prompts oder Fremdprofile. Installierter Digest, Serverkennung/-fingerprint, Ollama-Version, Aufgaben-/Thinking-Fähigkeiten, Zeitlimit und wirksame Konfigurations-/Profilrevision werden geprüft; Remote-/Cloud-Modellkennungen und -Metadaten abgelehnt. Auswahl und Konfigurationsdrift vor tatsächlicher Inferenz erneut prüfen. Kein stilles Weglassen fehlender Standardkorpora oder inaktiver eigener Fallrevisionen; ein Langzeittest benötigt eine bereitgestellte zusammenhängende Sequenz. Planung speichert ausschließlich die optionale Core-Warteschlange, löst keine Inferenz und keine Wartungssperre aus; Manager serialisiert Planung und Laufstart. Fehlende Ausführungspfade, produktiver Worker, UI-Steuerung und stabsweite Abschottung bleiben bis zum Nachweis gesperrt.
+- 19.12.2026: Die optionale Ausführung erhält einen erst beim autorisierten Testschritt gestarteten separaten Node-Kindprozess mit begrenzter Umgebungsweitergabe (keine DB-Konfiguration/-Kennwörter) und interner IPC-Schnittstelle. Core behält die autoritative Wartungsgeneration, serverseitige Konfiguration, Prompt-/Scanbereitstellung und Rollback-Prüfung; keine DB-Schnittstelle und keine Anwendungsmetadaten im Worker. IPC-Aufträge sind an Laufzeitauftrag, ausgewählten Server und genau einen Core-Anwendungsnachweis gebunden. Startbestätigung, kontrollierter Abbruch, Zeitlimits und bestätigtes Entladen samt Prozessende sind erforderlich. Bei Prozessverlust nach Auftragsversand oder unbestätigter Bereinigung kein Freigabenachweis; der Runner hält den persistenten Wartungsmarker zur Recovery. Fehlgeschlagener Start ohne Auftragsversand benötigt keine Modell-Recovery, sobald Prozessende bestätigt ist. Das ist eine logische Prozessgrenze, noch keine OS-/Netzwerk-Sandbox (gleiche Dienst-UID); produktiver Service-/Admin-Anschluss, Experimental-, RAG- und Langzeitausführung bleiben bis zu vollständiger Anbindung und Prüfung gesperrt.
+- 19.12.2026 – AP1/AP4, PR #1007. Auch bei abgelehnter Modellentladung oder bei Verlust des Wartungsrechts muss der Elternprozess den Worker beenden und auf dessen bestätigtes Ende warten. Die fehlende Entladebestätigung bleibt bei erneuter Bereinigung ein Recovery-Grund. Kein erneuter Modellzugriff ohne gültige Sperre.
+- 19.12.2026 – AP4/AP5. Fortschritt und Testfallanzeige des Managers verwenden die bestätigten Checkpoints. Die Restzeitprognose ergibt sich aus der mittleren Dauer seit Start bzw. Fortsetzung einschließlich Speichervorgang und der verbleibenden Anzahl. Vor der ersten Messung bleibt die Prognose offen. Während der Bereinigung wird kein weiterer Fall angezeigt. Der Worker erfasst lokale CPU-, RAM-, GPU- und VRAM-Systemstichproben ausschließlich für die lokale Loopback-Verbindung. Zeitliche Abdeckung und Herkunft der beobachteten Maxima müssen nachvollziehbar sein. Fehlende Sensoren und historische Lücken ergeben keine Nullmessungen. Die Ausführungsfreigabe bleibt offen.
+- 19.12.2026 – AP5/AP7. Administratoren sollen bei gespeicherten Läufen je Aufgabe Modell, Profil und Versionsangaben mit der zugehörigen Basis vergleichen können. Nur passende Testfälle und Wiederholungen mit übereinstimmenden Revisionen sind vergleichbar. Teilstände, offene Fachbewertung und nicht bestandene Pflichtprüfungen müssen sichtbar bleiben. Die Vergleichstabelle darf keine Rohdaten offenlegen oder Einstellungen ändern.
+- 19.12.2026 – AP1/AP3/AP8. Die exklusive Wartung muss auch operative Schreibzugriffe aus unabhängigen Core-Sitzungen ausschließen. Bei laufenden Schreibern oder aktivem bzw. unklarem Stabsstatus verweigert PostgreSQL die Aufnahme. Für eine Simulationsprobe gelten die genaue Lauf- und Erwerbskennung und eine zwingende Rückrollung in derselben Transaktion. Auch ein irrtümlicher Commit darf keine Probedaten speichern. Eine Rücksicherung mit fehlender oder deaktivierter Schreibsperre darf das bisherige Core-Ziel nicht ersetzen. Die Absicherung von Config und Geo sowie die administrative Wiederherstellung bleiben offen.
+- 19.12.2026 – AP1/AP8. Bei koordinierter Wartung muss ESAS zuerst die Wiederherstellungskennung in Core festschreiben, anschließend Config und lokale Geo-Daten gegen Änderungen sperren und die Zulässigkeit des Starts erneut prüfen. Alle drei Datenbanken müssen dieselbe Erwerbskennung bestätigen. Bei abgewiesenem Start sind eigene Teilsperren zurückzunehmen. Bei nicht bestätigter Freigabe bleibt der Core-Marker für eine geprüfte Wiederherstellung erhalten. Chatbot und Geo-Import dürfen die Sperren nicht schalten. Der Server prüft beim Start mit aktiviertem Zusatzmodul auch die beiden weiteren Sperren.
+- 19.12.2026 – AP1/AP8. Bei einem Abbruch des Core-Prozesses mitten in einer Schreibprobe muss der ursprüngliche Datenstand nach Ende der Datenbanksitzung erhalten bleiben. Die drei Sperren müssen die Beendigung des Prozesses überstehen. Fehlt der Core-Marker, darf die Neustartprüfung keine Freigabe melden, solange der Zustand von Config und Geo unklar ist. Verwaiste Teilsperren dürfen nicht automatisch entfernt werden.
+- 19.12.2026 – AP1/AP8/AP9. Auch direkt gestartete Geo-Importe müssen während eines exklusiven Laufs ausgeschlossen bleiben. Vor Freigabe sind die geschützten Daten mit dem Stand bei Sperraufnahme zu vergleichen. Nach einem Prozessverlust darf nur eine überprüfte Wiederherstellung die passende Generation freigeben. Dienststillstand, Datenbanksitzungen einschließlich vorbereiteter Transaktionen, Modellbelegung und Checkpoints sind zu prüfen. Bei Unklarheit sind Freigabe und Deinstallation gesperrt.
+
+## 21.12.2026 – KI-Modellbenchmark und Fachprüfung
+
+Für Stabschat und Zusammenfassung entscheidet die fachliche Qualität. 0 bedeutet falsch (auch erfundene Fakten oder falsche Zuständigkeit nach SKKM), 1 teilweise richtig mit wesentlichen Lücken, 2 richtig mit kleinen Lücken und 3 richtig und vollständig. Ein höherer Mittelwert oder mehr Dreier genügt, wenn kein Fall mit mindestens 2 Referenzpunkten auf 0 fällt und der Kandidat jedes Zeitlimit einhält. Nur bei gleicher Qualität entscheidet der niedrigere Median. Fehler der Referenz sind zulässig. Kurztests und Fehlerwiederholungen bleiben ausgeschlossen. Menschen und Claude können bewerten. Die Profilübernahme bestätigt immer ein Administrator nach der Vorschau.
+
+## 21.12.2026 – KI-Modellbenchmark: fester fiktiver Ausgangszustand (Arbeitsauftrag 3.3)
+
+Hochwasserübung und ScenarioPack dürfen den Arbeitsbereich des Normalbetriebs nicht mehr als Ausgangslage verwenden.
+Jeder Prüfschritt beginnt innerhalb der Rückroll-Transaktion in einem festen, versionierten fiktiven Arbeitsbereich
+(Version `leer-2026-12-21.1`): keine Einsatzstellen, kein Protokoll, keine Aufgaben, keine angemeldeten Stabsstellen
+(alle Stabsstellen werden simuliert), eigener Nummernkreis ab 1. Einsätze, Meldungen, Aufgaben und Anmeldungen des
+echten Arbeitsbereichs gelangen weder in den Modellkontext noch in Rohantworten oder Prüfpakete und bleiben unverändert.
+Der Stab muss weiterhin inaktiv sein. Version und Prüfsumme des Ausgangszustands werden je Ergebnis gespeichert und
+exportiert. Ergebnisse mit abweichender Version oder Prüfsumme gelten im Vergleich und im Offline-Nachweis nicht als
+vergleichbar. Das Prüfpaket ist damit auch für Hochwasserübung und ScenarioPack verfügbar; ohne Nachweis des
+Ausgangszustands bleibt es gesperrt.
+
+## 21.12.2026 – KI-Modellbenchmark: weitere Laufgruppen (Arbeitsauftrag 3.5)
+
+- **Lageanalyse** (62 Fälle) und **Lagefragen** (42 Fälle) sind als Kurztest (10 Fälle) und mit allen Standardfällen
+  ausführbar. Sie verwenden die produktiven Promptbuilder (globale Lageanalyse aller Stabsstellen, generative Lagefrage
+  als LtStb) mit einem isolierten fiktiven Kontext: nur der Falltext, keine Wetter-, Pegel-, Wissens-, Verlaufs- oder
+  Einsatzdaten.
+- **Simulationsstart** (22 Fälle) und **einzelne Simulationsschritte** (82 Fälle, ohne die 21 ScenarioPack-Fälle) sind
+  als Kurztest und vollständig ausführbar. Jeder Fall wird über die Core-Rückrollprobe im fiktiven Ausgangszustand
+  angewendet. Die im Falltext genannten Zusätze (besetzte Stabsstellen, Einsatzstelle i1, offene Rückfrage Nr. 17) legt
+  ESAS fiktiv in derselben Transaktion an; Version und Prüfsumme gelten je Fall.
+- **Eigene Testfälle** der Textaufgaben (Stabschat, Zusammenfassung, Lageanalyse, Lagefragen) sind als Lauf „aktive
+  eigene Fälle“ ausführbar. Der Lauf ist an die gespeicherten unveränderlichen Revisionen gebunden. Eigene Fälle können
+  Echtdaten enthalten: kein Prüfpaket, keine Profilübernahme, Bewertung nur in der Fachprüfung. Eigene Fälle mit
+  Testkontext sowie eigene Simulations-, Scan- und Wissensfälle bleiben nicht ausführbar.

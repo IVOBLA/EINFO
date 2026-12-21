@@ -6,7 +6,7 @@ export const DATABASE_ROLES = Object.freeze(["core", "geo", "config"]);
 export const ARCHITECTURE_VERSION = 1;
 // Exact role-specific supported versions. Backup and restore operators must
 // verify the same version as the application, not a global constant.
-export const DATABASE_SCHEMA_VERSIONS = Object.freeze({core:31, config:43, geo:3});
+export const DATABASE_SCHEMA_VERSIONS = Object.freeze({core:33, config:45, geo:6});
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ROLE_NAME = /^[a-z_][a-z0-9_]{0,62}$/;
 
@@ -98,9 +98,17 @@ export async function verifyDatabaseIdentity(client, target, { minSchemaVersion 
 }
 
 /** Transaction helper. A failed rollback must discard the physical connection. */
-async function runTransaction(client, fn, discard) {
+async function runTransaction(client, fn, discard, rollbackOnly=false) {
   try { await client.query("BEGIN"); }
   catch (error) { discard(); throw error; }
+  if(rollbackOnly){
+    let result, failure, failed=false;
+    try{result=await fn(client);}catch(error){failed=true;failure=error;}
+    try{await client.query("ROLLBACK");}
+    catch(error){discard();throw Object.assign(Error("Core-Rollback nicht bestätigt",{cause:error}),{code:"EINFO_ROLLBACK_UNCONFIRMED",status:503});}
+    if(failed)throw failure;
+    return result;
+  }
   try {
     const result = await fn(client);
     await client.query("COMMIT");
@@ -158,8 +166,12 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
     });
     // pg emits errors on idle clients; avoid leaking secrets or crashing the worker.
     pool.on("error", () => {if(role==="config"&&onConfigCacheInvalidation)onConfigCacheInvalidation?.();});
-    if(role==="config"&&onConfigCacheInvalidation)pool.on("remove",()=>onConfigCacheInvalidation?.());
-    entry = { pool, target, key };
+    const clients=new Set();
+    pool.on("remove",client=>{
+      clients.delete(client);
+      if(role==="config")onConfigCacheInvalidation?.();
+    });
+    entry = { pool, target, key, clients };
     active.set(role, entry);
     return entry;
   }
@@ -177,6 +189,7 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
       if (paused || generation !== epoch || active.get(role) !== entry) {
         throw fail("Datenbankverbindung wurde während der Anforderung gewechselt");
       }
+      entry.clients.add(client);
       const schemaVersion = schemaVersions[role] ?? DATABASE_SCHEMA_VERSIONS[role];
       try {
         await verifyDatabaseIdentity(client, entry.target, {
@@ -205,7 +218,7 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
     let discard = false;
     try {
       return transactional
-        ? await runTransaction(client, fn, () => { discard = true; })
+        ? await runTransaction(client, fn, () => { discard = true; }, transactional==="rollback")
         : await fn(client);
     } finally { client.release(discard); }
   }
@@ -239,6 +252,28 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
     paused = false;
   }
 
+  // Admission snapshot only. The persistent SQL barriers remain responsible
+  // for writes by connections that arrive after this check. Pool membership
+  // comes from the actual clients, never from a caller-selected application_name.
+  async function noForeignSessions(){
+    if(paused||draining.size||!DATABASE_ROLES.every(role=>allowed.has(role)))return false;
+    const epoch=generation;
+    const checks=await Promise.all(DATABASE_ROLES.map(role=>withClient(role,async client=>{
+      const entry=active.get(role);
+      if(!entry?.clients.has(client))return false;
+      const ids=[...entry.clients].map(c=>c.processID);
+      if(!ids.length||ids.some(id=>!Number.isSafeInteger(id)||id<=0))return false;
+      // Other roles can have masked backend_type. Treat unknown as busy.
+      const {rows}=await client.query(`SELECT pg_backend_pid() AS own,
+        NOT EXISTS (SELECT 1 FROM pg_catalog.pg_stat_activity
+          WHERE datname=current_database() AND NOT (pid=ANY($1::int[]))
+          AND (backend_type IS NULL OR backend_type NOT IN ('autovacuum worker','parallel worker'))) AS idle`,[ids]);
+      return rows.length===1&&rows[0].own===client.processID&&rows[0].idle===true&&
+        entry===active.get(role)&&entry.clients.has(client);
+    })));
+    return !paused&&!draining.size&&epoch===generation&&checks.every(ok=>ok===true);
+  }
+
   return Object.freeze({
     corePool: facade("core"),
     geoPool: facade("geo"),
@@ -247,8 +282,9 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
     withGeoDbClient: fn => withClient("geo", fn),
     withConfigDbClient: fn => withClient("config", fn),
     coreTransaction: fn => withClient("core", fn, true),
+    coreRollbackTransaction: fn => withClient("core", fn, "rollback"),
     geoTransaction: fn => withClient("geo", fn, true),
     configTransaction: fn => withClient("config", fn, true),
-    pauseAndDrain, resume,
+    pauseAndDrain, resume, noForeignSessions,
   });
 }
