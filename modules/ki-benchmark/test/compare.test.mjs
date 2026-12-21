@@ -141,3 +141,27 @@ test("Simulationsvergleich ohne Ausgangszustandsnachweis ist gesperrt, Textvergl
   assert.equal(historical.comparable,false);assert.equal(historical.eligibleForManualReview,false);
   assert.equal(compare(rows(),rows({profileId:"c"})).comparable,true);
 });
+test("Vollständiger Simulations-Standardlauf: höhere Punktzahl ersetzt keinen technischen Anwendungsnachweis",async()=>{
+  const {compareRun}=await import("../runComparison.mjs");
+  const proof={baseVersion:"leer-2026-12-21.1",baseDigest:"f".repeat(64)};
+  const ok={completed:true,firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,factsValid:true,contextValid:true,
+    applicationVerified:true,rollbackVerified:true,invalidApplied:0,qualityPassed:true};
+  const models=[{name:"base",digest:"1".repeat(64),serverId:"nuc",baseline:true,timeoutMs:1000},
+    {name:"cand",digest:"2".repeat(64),serverId:"nuc",timeoutMs:1000}];
+  const plan=[],results=[];
+  for(const model of models)for(const caseId of ["a","b"]){
+    const index=plan.length;
+    plan.push({index,repetition:0,textMode:"full",fixture:{id:caseId,version:"v1",task:"operations",context:{phase:"operations"},mandatory:true},model});
+    results.push({case_index:index,result:{...base,...proof,task:"operations",simulationPhase:"operations",caseId,repetition:0,
+      modelName:model.name,modelDigest:model.digest,serverId:"nuc",profileId:"baseline",durationMs:100,
+      evaluation:{...ok,score:model.baseline?2:3}}});
+  }
+  const run={plan,status:"completed",nextIndex:4};
+  const candidate=()=>compareRun(run,results).find(g=>g.modelName==="cand");
+  assert.equal(candidate().reviewEligible,true);
+  results[3].result.evaluation={...results[3].result.evaluation,applicationRejected:true,applicationVerified:false};
+  assert.equal(candidate().reviewEligible,false);
+  results[3].result.evaluation={...ok,score:3};
+  results[0].result.evaluation={...results[0].result.evaluation,rollbackVerified:false};
+  assert.equal(candidate().reviewEligible,false);
+});

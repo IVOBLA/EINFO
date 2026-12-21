@@ -12,7 +12,14 @@ function quality(rows){
   return {meanScore:complete?scores.reduce((a,b)=>a+b,0)/scores.length:null,
     fullScores:scores.filter(s=>s===3).length,reviewerKinds:variants(rows.map(r=>r.evaluation?.reviewerKind))};
 }
+// Technical simulation proofs (without the manual facts/context verdict,
+// which the score covers). A better score never hides a rejected or
+// unverified Core application (3.5, Codex review).
+const technical=e=>e?.completed===true&&e.firstSchemaValid===true&&e.finalSchemaValid===true&&e.rolesValid===true&&
+  e.applicationRejected!==true&&e.applicationVerified===true&&e.rollbackVerified===true&&e.invalidApplied===0;
 function qualifies(group,base,comparison){
+  if(["start","operations"].includes(group.task)&&
+    ![...group.rows,...base.rows].every(r=>technical(r.evaluation)))return false;
   const a=quality(group.rows),b=quality(base.rows);
   if(a.meanScore===null||b.meanScore===null||!comparison.comparable)return false;
   const key=r=>JSON.stringify([r.caseId,r.repetition]);
