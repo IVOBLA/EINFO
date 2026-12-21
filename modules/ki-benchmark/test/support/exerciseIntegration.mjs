@@ -19,9 +19,9 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     (SELECT count(*) FROM public.incidents) AS incidents,
     (SELECT count(*) FROM public.protocol_entries) AS messages
     FROM public.scenario_sequences WHERE scenario_id='ci_exercise'`)).rows;
-  let runtime,runId,loaded=false,count=0,unloads=0,failure;
+  let runtime,runId,textTask,loaded=false,count=0,unloads=0,failure;
   const control=async action=>{
-    const req={sessionId:"ci",user:{id:5},body:action==="prepare"?{mode:"long",tasks:["operations"]}:{}};
+    const req={sessionId:"ci",user:{id:5},body:action==="prepare"?(textTask?{mode:"quick",tasks:[textTask]}:{mode:"long",tasks:["operations"]}):{}};
     const res={set(){},status(code){this.code=code;return this;},json(data){
       assert.equal(this.code,action==="start"?202:200,data.error);return data;
     }};
@@ -46,6 +46,10 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(gate.active,true);
       assert.equal(body.model,name);
       if(body.keep_alive===0){unloads++;loaded=false;return send({done:true});}
+      if(textTask){
+        loaded=true;
+        return send({message:{content:"Synthetische Antwort"},done:true,eval_count:10});
+      }
       count++;loaded=true;
       if(count===25){
         const marker=await markers.read();
@@ -72,7 +76,8 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     readWorkspace:createOperationalScenarios({transaction:registry.coreTransaction}).read,
     processes:()=>({fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
     backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,
-    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:{operations:{model:name,server:"local",timeout:60000}}}),
+    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["operations","chat","summarization"].map(task=>[task,{model:name,server:"local",timeout:60000}]))}),
+    loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:60000}),
     localBaseUrl:"http://127.0.0.1:"+server.address().port,loadTemplates:async()=>templates,
     readBehavior:async()=>({rows:[{settings:defaultChatbotBehavior}]})
   });
@@ -85,6 +90,25 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
   try{
     await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
     const before=await state();
+    for(textTask of ["chat","summarization"]){
+      runtime=create();
+      ({runId}=await control("prepare"));
+      const queued=(await repository.listRuns()).find(r=>r.id===runId);
+      assert.equal(queued.textRun,textTask+"/quick");
+      assert.equal(queued.exercise,false);
+      await control("start");
+      const result=await runtime.settle();
+      if(failure)throw failure;
+      assert.equal(result.phase,"completed",result.error??"");
+      const saved=await repository.comparisonRows(runId);
+      assert.equal(saved.length,10);
+      assert.ok(saved.every(row=>row.result.task===textTask&&row.result.evaluation.manualReviewRequired===true));
+      assert.equal(await markers.read(),null);
+      await markers.checkPeers(null);
+      assert.deepEqual(await state(),before);
+    }
+    textTask=null;
+    assert.equal(unloads,2);
     runtime=create();
     ({runId}=await control("prepare"));
     const resumable=async()=> (await repository.listRuns()).find(row=>row.id===runId)?.exercise;
@@ -103,7 +127,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(gate.active,false);
       assert.deepEqual(await state(),before);
     }
-    assert.equal(unloads,2);
+    assert.equal(unloads,4);
     const rows=await repository.comparisonRows(runId);
     assert.equal(rows.length,100);
     const summary=await repository.runSummary(runId);

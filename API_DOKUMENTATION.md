@@ -3016,7 +3016,7 @@ Kontaktänderung für nicht archivierte Kacheln aller Arten und Status. Authenti
 
 Basis: `/api/admin/ki-benchmark`. Die Routen werden nur bei `EINFO_KI_BENCHMARK=1` eingebunden. Die optionale SQL-Installation in Core und Config ist separat nötig; siehe `docs/INSTALLATION.md`. Alle Anfragen erfordern eine gültige Sitzung mit Admin-Rolle, Schreibzugriffe zusätzlich einen entsperrten Master-Key. Der Server übernimmt die Benutzer-ID ausschließlich aus der Sitzung. Die normale Wartungssperre bleibt wirksam; Antworten sind nicht cachebar. Fehlende Modul-Tabellen ergeben HTTP 503. Der Schalter steuert allein die Verfügbarkeit des Moduls. Die Anwendung kann die separate Ausführungsberechtigung weder setzen noch erweitern. Die Installation lässt sie ausgeschaltet.
 
-Der optionale Übungsdienst unterstützt ausschließlich die lange Hochwasserübung. Bei fehlender Freigabe bleiben die Steuerbefehle gesperrt. Vor der Aufnahme prüft der Dienst den geplanten, inaktiven Arbeitsbereich ohne Demo. Nach dem Warten auf laufende Anfragen und nach dem Setzen der Datenbanksperren prüft er die Sitzung, den Master-Lock, den Arbeitsbereich, Fetcher, Chatbot, Worker, Scan-Warteschlange und Sicherungen erneut. Externe Schreiber müssen nachweislich gestoppt sein. Eine fehlende explizite Bestätigung über `EINFO_EXTERNAL_WRITERS=0` sperrt die Aufnahme. Die Variable allein beweist keinen Prozessstillstand. Der Dienst prüft zusätzlich in Core, Config und Geo auf fremde Verbindungen. Auch ein zweiter Client mit gleichem Anwendungsnamen sperrt die Aufnahme. Der Dienst beendet keine fremden Sitzungen.
+Der optionale Übungsdienst unterstützt die lange Hochwasserübung und Standardläufe für Stabschat und Zusammenfassung. Bei fehlender Freigabe bleiben die Steuerbefehle gesperrt. Vor der Aufnahme prüft der Dienst den geplanten, inaktiven Arbeitsbereich ohne Demo. Nach dem Warten auf laufende Anfragen und nach dem Setzen der Datenbanksperren prüft er die Sitzung, den Master-Lock, den Arbeitsbereich, Fetcher, Chatbot, Worker, Scan-Warteschlange und Sicherungen erneut. Externe Schreiber müssen nachweislich gestoppt sein. Eine fehlende explizite Bestätigung über `EINFO_EXTERNAL_WRITERS=0` sperrt die Aufnahme. Die Variable allein beweist keinen Prozessstillstand. Der Dienst prüft zusätzlich in Core, Config und Geo auf fremde Verbindungen. Auch ein zweiter Client mit gleichem Anwendungsnamen sperrt die Aufnahme. Der Dienst beendet keine fremden Sitzungen.
 
 Während der eigenen Wartung sind nur die exakten Steuerpfade für Status, Pause und Abbruch über eine gültige Admin-Sitzung erreichbar. Diese Zugriffe verlängern die Sitzung nicht. Eine Rücksicherung öffnet keine dieser Ausnahmen. Bei unklarer Rücknahme bleibt die Wartung gesperrt.
 
@@ -3026,7 +3026,7 @@ Bei der bestehenden Admin-Anfrage `GET /api/user/admin/worker/config` zeigt der 
 |---|---|---|
 | GET | `/` | Installationsstatus, `disabled`, wirksames `enabled`, `executionAvailable` (Dienst geladen und SQL-Freigabe wirksam), Katalogversion |
 | GET | `/execution` | Aktueller und letzter Lauf des Prozesses, Wartungsstatus |
-| POST | `/prepare` | Mit `{"mode":"long","tasks":["operations"]}` einen Lauf planen. Antwort enthält die Lauf-ID. |
+| POST | `/prepare` | Mit `{"mode":"long","tasks":["operations"]}` die Hochwasserübung planen. Für Standardtexte genau eine Aufgabe (`chat` oder `summarization`) mit `mode` gleich `quick` oder `full` wählen. Die Antwort enthält die Lauf-ID. |
 | POST | `/runs/:id/start` | Geplanten oder pausierten Lauf anfordern. HTTP 202 bestätigt nur die Annahme. Der Status zeigt den Ausgang der Sperrprüfung. |
 | POST | `/runs/:id/pause` | Pause an der nächsten Fallgrenze anfordern |
 | POST | `/runs/:id/abort` | Kontrollierten Abbruch anfordern. Bereinigung und Freigabe im Status prüfen. |
@@ -3035,7 +3035,7 @@ Bei der bestehenden Admin-Anfrage `GET /api/user/admin/worker/config` zeigt der 
 | POST | `/cases` | Eigenen Fall anlegen; 201 mit ID und Version |
 | PUT | `/cases/:id` | Neue Revision, Body `{expectedVersion, definition}`; bisherige aktive Revision wird deaktiviert |
 | PATCH | `/cases/:id/enabled` | Aktivierung eines eigenen Falls über `{expectedVersion, enabled}` |
-| GET | `/runs` | Bis zu 100 letzte Läufe mit Status und Fortschritt, ohne Rohantworten |
+| GET | `/runs` | Bis zu 100 letzte Läufe mit Status und Fortschritt, ohne Rohantworten. Bei geplanten oder pausierten Läufen kennzeichnet `exercise` eine Hochwasserübung und `textRun` den Textmodus, etwa `chat/quick` |
 | GET | `/runs/:id/comparison` | Vergleich gespeicherter Ergebnisse innerhalb eines Laufs je Aufgabe, Modell, Server und Profil. Nur für Administratoren, auch bei aktivem Master-Lock lesbar. Keine Rohdaten. Maximal 10.000 Schritte und 128 Gruppen. |
 | GET | `/runs/:id/export/json` bzw. `/runs/:id/export/csv` | Export vorhandener skalarer Messwerte (maximal 10.000 Ergebnisse, kein laufender Benchmark) |
 | GET | `/runs/:id/export/pdf` | Lesbarer PDF-Ergebnisbericht mit aggregierten Gruppen, Stichprobenumfängen und Qualitätskennzeichen (maximal 10.000 Ergebnisse und 250 Vergleichsgruppen; kein laufender Benchmark) |

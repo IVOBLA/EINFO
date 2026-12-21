@@ -80,7 +80,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
               throw Error("Autoritativer Langzeit-Anwendungskontext fehlt");
           }else if(item.fixture.context?.phase==="experimental"){
             command.prepared=await experimentalProvider.prepare({item,lease,signal});
-          }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal});
+          }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal,templateDigest:item.templateDigest});
           // Scope, persistent context and transaction/probe metadata stay in
           // Core. The child needs only a presence indication for the probe.
           const {applicationContext,sequenceContext,validationContext,...prompt}=command.prepared;

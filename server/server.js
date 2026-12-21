@@ -928,6 +928,7 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
         externalWritersStopped:()=>process.env.EINFO_EXTERNAL_WRITERS==="0"&&databaseRegistry.noForeignSessions(),
         rollbackTransaction:coreRollbackTransaction,dataDir:DATA_DIR,getOnlineRoles:User_onlineRoleIds,
         loadConfiguration:()=>llmTaskStore.get(),loadTemplates:()=>templates.get(),
+        loadSummaryOverrides:async()=>(await aiAnalysisConfigStore.get()).llmSummarization,
         readBehavior:async()=>({rows:[{settings:await chatbotBehavior.get()}]}),
         localBaseUrl:(process.env.LLM_BASE_URL||"http://127.0.0.1:11434").replace(/\/+$/,"")
       });

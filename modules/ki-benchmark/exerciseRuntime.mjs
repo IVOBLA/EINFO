@@ -13,7 +13,7 @@ const validId=new RegExp("^"+idPattern+"$");
 const execution="/api/admin/ki-benchmark/execution";
 export function createExerciseRuntime({repository,gate,markers,readSession,hasAdmin,isUnlocked,readWorkspace,
   processes,scanStats,backupIdle,externalWritersStopped,rollbackTransaction,dataDir,getOnlineRoles,
-  loadConfiguration,localBaseUrl,loadTemplates,readBehavior}){
+  loadConfiguration,localBaseUrl,loadTemplates,readBehavior,loadSummaryOverrides}){
   if(typeof markers?.checkPeers!=="function"||![readSession,hasAdmin,isUnlocked,readWorkspace,processes,
     scanStats,backupIdle,externalWritersStopped,loadTemplates,readBehavior].every(fn=>typeof fn==="function"))
     throw TypeError("Übungsdienst nicht vollständig konfiguriert");
@@ -58,7 +58,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
   }};
   const probe=createOperationalSimulationProbe({rollbackTransaction,dataDir,getOnlineRoles});
   const manager=createExerciseManager({repository,maintenance,authorize,loadConfiguration,localBaseUrl,
-    resolveScope:workspace,probe,loadTemplates,readBehavior});
+    resolveScope:workspace,probe,loadTemplates,readBehavior,loadSummaryOverrides});
   // During drain, the start request itself can still be counted. Only
   // status/pause/abort may use the live, non-touching session reader.
   function maintenanceControl(method,path){

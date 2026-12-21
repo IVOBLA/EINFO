@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – Kurztests und vollständige Standardläufe für Stabschat und Zusammenfassungen
+
+Das Adminpanel bietet bei gesonderter Ausführungsfreigabe die Auswahl von Aufgabe und Umfang an. Die Textläufe verwenden die vorhandenen ESAS-Vorlagen. Bei Zusammenfassungen formatiert ESAS den Falltext als isolierte Lagemeldung und verwendet die konfigurierten Zusammenfassungsparameter. Für den Stabschat bleibt der Verlauf leer. Die Referenzfakten dienen ausschließlich der Auswertung. Geänderte Vorlagen und abweichende Fallfolgen verhindern die weitere Ausführung. Die technische Prüfung mit vorgegebenen Antworten ersetzt keine fachliche Abnahme.
+
 ## 20.12.2026 – Lokale NUC-Nachweise zur Hochwasserübung
 
 Der JSON-Export enthält Laufstatus, Fortschritt und Gesamtumfang. Die Offline-Prüfung in [NUC.md](../modules/ki-benchmark/NUC.md) erfasst auf Wunsch das lokale Hardwareinventar und prüft je Wiederholung 100 geordnete Simulationsschritte mit Versionsbindung und technischen Nachweisen. Sie trennt Messwerte von unbestätigter Herkunft und fachlicher Freigabe. Die NUC-Abnahme und die übrigen Aufgabenarten bleiben gesondert nachzuweisen.

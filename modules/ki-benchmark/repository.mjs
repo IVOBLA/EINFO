@@ -46,7 +46,12 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index LIMIT 10001`,[id])).rows);
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   const listRuns=()=>coreTransaction(async client=>(await client.query(
-    "SELECT "+runFields+",CASE WHEN status IN ('queued','paused') THEN COALESCE(plan #>> '{0,fixture,id}'='hochwasser-001' AND plan #>> '{0,sequence,total}'='100',false) ELSE false END AS exercise FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100")).rows);
+    `SELECT ${runFields},
+      CASE WHEN status IN ('queued','paused') THEN COALESCE(plan #>> '{0,fixture,id}'='hochwasser-001' AND plan #>> '{0,sequence,total}'='100',false) ELSE false END AS exercise,
+      CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full')
+        AND plan #>> '{0,fixture,task}' IN ('chat','summarization')
+        THEN (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}') END AS "textRun"
+      FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100`)).rows);
   const runSummary=id=>coreTransaction(async client=>(await client.query(
     "SELECT "+runFields+" FROM public.ki_benchmark_runs WHERE id=$1::uuid",[id])).rows[0]??null);
   const isInstalled=async()=>{

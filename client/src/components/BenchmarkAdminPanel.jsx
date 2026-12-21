@@ -78,8 +78,17 @@ function RunComparison({groups}){
 
 const phases={starting:"Startprüfung",accepted:"Start angefordert",running:"Läuft",pausing:"Pause angefordert",paused:"Pausiert",
   aborting:"Abbruch angefordert",aborted:"Abgebrochen",cleaning:"Bereinigung",completed:"Abgeschlossen",failed:"Fehlgeschlagen",recovery:"Wiederherstellung erforderlich"};
+const runModes={
+  "operations/long":"Hochwasserübung · 100 Schritte",
+  "chat/quick":"Stabschat · Kurztest mit 10 Fällen",
+  "chat/full":"Stabschat · alle Standardfälle",
+  "summarization/quick":"Zusammenfassung · Kurztest mit 10 Fällen",
+  "summarization/full":"Zusammenfassung · alle Standardfälle"
+};
 export function ExerciseControls({runs,locked,busy,reload,onActive}){
   const [live,setLive]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState("");
+  const [selection,setSelection]=useState("operations/long");
+  const [task,mode]=selection.split("/");
   const [server,setServer]=useState("local"),[model,setModel]=useState(""),[repetitions,setRepetitions]=useState("1");
   const [revision,setRevision]=useState(0);
   const controller=useRef(null),previous=useRef(false),sending=useRef(false);
@@ -116,14 +125,14 @@ export function ExerciseControls({runs,locked,busy,reload,onActive}){
   const blocked=locked||busy||pending||!live||!!active||!!live.maintenance;
   async function send(action,id){
     if(sending.current||!controller.current||controller.current.signal.aborted)return;
-    if(action==="start"&&!window.confirm("Übung "+id+" starten oder fortsetzen? Während der Übung ist der Stabsbetrieb gesperrt."))return;
-    if(action==="abort"&&!window.confirm("Übung kontrolliert abbrechen? Ein abgebrochener Lauf kann nicht fortgesetzt werden."))return;
+    if(action==="start"&&!window.confirm("Lauf "+id+" starten oder fortsetzen? Während des Laufs ist der Stabsbetrieb gesperrt."))return;
+    if(action==="abort"&&!window.confirm("Lauf kontrolliert abbrechen? Ein abgebrochener Lauf kann nicht fortgesetzt werden."))return;
     const signal=controller.current.signal;
     sending.current=true;setPending(true);setError("");
     try{
       if(action==="prepare"){
-        const candidates=model.trim()?[{task:"operations",serverId:server.trim(),name:model.trim()}]:[];
-        await call("/prepare","POST",{mode:"long",tasks:["operations"],repetitions:Number(repetitions),candidates},signal);
+        const candidates=model.trim()?[{task,serverId:server.trim(),name:model.trim()}]:[];
+        await call("/prepare","POST",{mode,tasks:[task],repetitions:Number(repetitions),candidates},signal);
         await reload(signal);
       }else{
         await call("/runs/"+encodeURIComponent(id)+"/"+action,"POST",undefined,signal);
@@ -133,7 +142,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive}){
     finally{sending.current=false;setPending(false);setRevision(n=>n+1);}
   }
   return <section className="space-y-2 rounded border p-3">
-    <h3 className="font-semibold">Hochwasserübung · 100 Schritte je Modell und Wiederholung</h3>
+    <h3 className="font-semibold">Modellläufe planen und steuern</h3>
     <p>Nur bei heruntergefahrenem Stab ohne Demo. Vor dem Start externe Schreiber, Fetcher, Chatbot und Worker stoppen. Scan und Sicherung müssen abgeschlossen sein.</p>
     {error&&<p role="alert" className="text-red-700">{error}</p>}
     {!live&&<p role="status">Laufstatus wird geprüft. Bei Verbindungsfehlern den Status erneut abrufen.</p>}
@@ -153,16 +162,19 @@ export function ExerciseControls({runs,locked,busy,reload,onActive}){
       </>}
     </div>
     {!active&&!live?.maintenance&&<>
-      <p>Das konfigurierte Modell für Simulationsschritte wird immer geprüft. Optional ein weiteres installiertes Modell angeben.</p>
+      <p>Das konfigurierte Modell der ausgewählten Aufgabe wird immer geprüft. Optional ein weiteres installiertes Modell angeben.</p>
       <div className="flex flex-wrap items-end gap-2">
+        <label>Aufgabe und Umfang<select className={field} data-help="ki-benchmark.mode" disabled={blocked} value={selection} onChange={e=>{setSelection(e.target.value);setModel("");setServer("local");}}>
+          {Object.entries(runModes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </select></label>
         <label>Vergleichsmodell<input className={field} data-help="ki-benchmark.model" disabled={blocked} maxLength={200} value={model} onChange={e=>setModel(e.target.value)}/></label>
         <label>Server-ID<input className={field} data-help="ki-benchmark.server" disabled={blocked||!model.trim()} value={server} onChange={e=>setServer(e.target.value)}/></label>
         <label>Wiederholungen<input className={field} data-help="ki-benchmark.repetitions" type="number" min="1" max={model.trim()?50:100} disabled={blocked} value={repetitions} onChange={e=>setRepetitions(e.target.value)}/></label>
         <button type="button" className={button} data-help="ki-benchmark.prepare" disabled={blocked||!!model.trim()&&!server.trim()||!Number.isInteger(Number(repetitions))||Number(repetitions)<1||Number(repetitions)>(model.trim()?50:100)} onClick={()=>send("prepare")}>Lauf planen</button>
       </div>
-      {runs.filter(r=>r.exercise===true&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
+      {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
-        <span className="break-all">{r.id} · {r.nextIndex}/{r.total}</span>
+        <span className="break-all">{runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
       </div>)}
     </>}
   </section>;

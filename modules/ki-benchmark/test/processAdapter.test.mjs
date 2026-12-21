@@ -625,3 +625,56 @@ test("ScenarioPack pr체ft alle Standardf채lle getrennt und 체bergibt nur vollst�
     assert.equal(calls,21);
   }finally{await adapter.cleanup({lease:f.lease});}
 });
+
+test("Stabschat und Zusammenfassungen verwenden vollst채ndige Standardf채lle und ESAS-Parameter ohne Core-Schreibprobe",async t=>{
+  const {createExerciseManager}=await import("../exerciseManager.mjs");
+  const {readFile}=await import("node:fs/promises");
+  const {standardCases}=await import("../catalog.mjs");
+  const f=await fixture(t,{reply:"Synthetische Antwort"});
+  const templates=JSON.parse(await readFile(new URL("../../../server/db/seeds/prompt-templates.json",import.meta.url)));
+  const probe=Object.assign(assert.fail,{captureSequence:assert.fail,applySequence:assert.fail});
+  let run,held=false,rows=[];
+  const repository={settings:async()=>({enabled:true}),listCustomCases:assert.fail,
+    create:async data=>{run=JSON.parse(JSON.stringify({...data,status:"queued",nextIndex:0}));},
+    load:async()=>{assert.equal(held,true);return structuredClone(run);},
+    start:async()=>{run.status="running";},finish:async(_,status)=>{run.status=status;},
+    checkpoint:async(_,index,result)=>{assert.equal(held,true);assert.equal(index,rows.length);rows.push(result);run.nextIndex++;},
+    markRecovery:assert.fail};
+  const maintenance={status:()=>held?{id:run.id}:null,acquire:async({id})=>{
+    assert.equal(held,false);held=true;
+    return {operationId:id,assertExclusive:async()=>assert.equal(held,true),
+      release:async()=>{assert.equal(f.loaded(),false);held=false;},requireRecovery:assert.fail};
+  }};
+  const manager=createExerciseManager({repository,maintenance,authorize:async a=>a==="admin",
+    loadConfiguration:async()=>({tasks:{chat:{model:name,server:"local",timeout:10000},summarization:{model:name,server:"local",timeout:10000}}}),
+    localBaseUrl:f.baseUrl,probe,resolveScope:assert.fail,loadTemplates:async()=>templates,readBehavior:assert.fail,
+    loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:10000})});
+  const actor="admin";
+  for(const request of [{tasks:["chat"],mode:"long"},{tasks:["chat","summarization"],mode:"full"},
+    {tasks:["chat"],mode:"quick",customCaseIds:["id"]},{tasks:["summarization"],mode:"full",includeStandard:false}])
+    await assert.rejects(manager.prepare({actor,request}));
+  for(const [task,mode] of [["chat","full"],["summarization","full"],["chat","quick"],["summarization","quick"]]){
+    rows=[];
+    const expected=standardCases.filter(c=>c.task===task).slice(0,mode==="quick"?10:Infinity);
+    const {runId,total}=await manager.prepare({actor,request:{mode,tasks:[task]}});
+    assert.equal(total,expected.length);
+    const old=run.plan.at(-1).fixture.prompt;
+    run.plan.at(-1).fixture.prompt="ver채ndert";
+    await manager.start({runId,actor});
+    assert.equal((await manager.settle()).phase,"failed");assert.equal(run.status,"queued");
+    run.plan.at(-1).fixture.prompt=old;
+    const before=f.requests.length;
+    await manager.start({runId,actor});
+    const result=await manager.settle();
+    assert.equal(result.phase,"completed",result.error??"");
+    const prompts=f.requests.slice(before).filter(r=>r.path==="/api/chat"&&r.body.keep_alive!==0);
+    assert.equal(prompts.length,expected.length);
+    assert.deepEqual(rows.map(row=>row.caseId),expected.map(c=>c.id));
+    prompts.forEach(({body},i)=>{
+      assert.ok(body.messages.some(m=>m.role==="user"&&m.content.includes(expected[i].prompt)));
+      if(task==="summarization"){assert.equal(body.options.num_predict,312);assert.equal(body.options.temperature,0);}
+      assert.equal(rows[i].evaluation.manualReviewRequired,true);
+      assert.equal(rows[i].evaluation.qualityPassed,null);
+    });
+  }
+});
