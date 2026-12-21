@@ -98,14 +98,37 @@ export function applyIncomingFieldsToCard(target, incoming) {
   return changed;
 }
 
+// Der Einsatz-Feed liefert österreichische Wandzeit ohne Zonenangabe
+// ("21.12.2026 08:29:23"). Sie muss immer als Europe/Vienna gelesen werden –
+// unabhängig davon, in welcher Zeitzone der Node-Prozess läuft (systemd/Ubuntu
+// läuft oft in UTC, dann wäre die Alarmzeit sonst um 1 h bzw. 2 h verschoben).
+const FEED_TIME_ZONE = "Europe/Vienna";
+const viennaParts = new Intl.DateTimeFormat("en-US", {
+  timeZone: FEED_TIME_ZONE, hourCycle: "h23",
+  year: "numeric", month: "2-digit", day: "2-digit",
+  hour: "2-digit", minute: "2-digit", second: "2-digit",
+});
+function viennaOffsetMs(utcMs) {
+  const p = Object.fromEntries(viennaParts.formatToParts(new Date(utcMs)).map(x => [x.type, x.value]));
+  const asUtc = Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second);
+  return asUtc - Math.floor(utcMs / 1000) * 1000;
+}
+export function viennaWallClockToISO(yyyy, mm, dd, HH, MM, SS = 0) {
+  const wall = Date.UTC(+yyyy, +mm - 1, +dd, +HH, +MM, +SS);
+  if (!Number.isFinite(wall)) return null;
+  // Zweimal rechnen, damit auch Zeiten direkt an der Sommer-/Winterzeit-Umstellung stimmen.
+  let utc = wall - viennaOffsetMs(wall);
+  utc = wall - viennaOffsetMs(utc);
+  const d = new Date(utc);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
 export function parseAT(ts) {
   if (!ts) return null;
-  const m = String(ts).match(/^(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/);
+  const m = String(ts).trim().match(/^(\d{2})\.(\d{2})\.(\d{4})\s+(\d{2}):(\d{2})(?::(\d{2}))?$/);
   if (!m) return null;
   const [_, dd, mm, yyyy, HH, MM, SS="00"] = m;
-  const iso = `${yyyy}-${mm}-${dd}T${HH}:${MM}:${SS}`;
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  return viennaWallClockToISO(yyyy, mm, dd, HH, MM, SS);
 }
 
 export function normalizeUpdatedField(value) {

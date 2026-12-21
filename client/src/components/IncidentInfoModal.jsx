@@ -73,7 +73,7 @@ export default function IncidentInfoModal({
 
   const alarmzeitSource = info?.timestamp;
   const alarmzeit = alarmzeitSource
-    ? new Date(alarmzeitSource).toLocaleString("de-AT", { hour12: false })
+    ? new Date(alarmzeitSource).toLocaleString("de-AT", { timeZone: "Europe/Vienna", hour12: false })
     : "—";
 
   const locationCombined = useMemo(() => {

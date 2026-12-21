@@ -88,7 +88,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       }
       if(!ownsGate){
         if(gate.active)throw deny(409,"Andere Wartung aktiv");
-        if(!await repository.isInstalled()||(await repository.settings())?.enabled!==true)
+        if(!await repository.isInstalled()||(action!=="status"&&(await repository.settings())?.enabled!==true))
           throw deny(409,"Ausführung nicht freigegeben");
       }
       if(action==="status"){

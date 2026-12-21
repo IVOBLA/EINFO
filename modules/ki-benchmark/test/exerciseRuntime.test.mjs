@@ -76,6 +76,7 @@ test("only exact controls during own maintenance, no release of foreign gates",a
     assert.equal(gate.active,true);
     for(const [method,path] of [["GET",status+"/"],["POST",status],["GET",run+"pause"],["POST",run+"start"],["POST",run+"abort/"],["POST",base+"/prepare"]])
       assert.equal(runtime.maintenanceControl(method,path),false);
+    state.enabled=false;
     assert.equal((await call("control",{method:"GET",path:status})).data.active.runId,id);
     assert.equal((await call("control",{method:"POST",path:run+"abort",sessionId:"expired"})).code,403);
     for(const [action,phase] of [["pause","pausing"],["abort","aborting"]])
@@ -84,7 +85,11 @@ test("only exact controls during own maintenance, no release of foreign gates",a
   await runtime.settle();
   assert.equal(state.locks,state.releases);
   assert.equal(gate.active,false);
-  assert.doesNotMatch(JSON.stringify((await call("status")).data),/PRIVATE/);
+  const finalStatus=await call("status");
+  assert.equal(finalStatus.code,200);
+  assert.ok(!finalStatus.data.active);
+  assert.doesNotMatch(JSON.stringify(finalStatus.data),/PRIVATE/);
+  assert.equal((await call("start")).code,409);
 });
 test("maintenance session reader never touches the session or renews a cookie",async()=>{
   const token="a".repeat(48),req={headers:{cookie:"User_sid="+token}};
