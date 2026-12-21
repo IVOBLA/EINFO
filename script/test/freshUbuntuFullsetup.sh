@@ -340,6 +340,11 @@ if [[ "$optional" == 0 ]]; then
   benchmark=/home/bfkdo/ESAS/modules/ki-benchmark/install.sh
   sudo bash /home/bfkdo/ESAS/script/deploy.sh --mit-benchmark
   sudo bash "$benchmark" install
+  # Offline execution grant: enable only with stopped services, disable always;
+  # both logged in Config and shown read-only by inspect and the admin panel.
+  sudo bash "$benchmark" enable | grep -F '"enabled":true'
+  sudo bash "$benchmark" inspect | grep -F '"execution":{"installed":true,"enabled":true'
+  sudo bash "$benchmark" disable | grep -F '"enabled":false'
   sudo systemctl start kanban-server kanban-wms
   for i in $(seq 1 60); do
     if curl -fsS "$base/api/user/master/state" 2>/dev/null | jq -e '.hasMaster == true' >/dev/null; then break; fi
@@ -348,6 +353,9 @@ if [[ "$optional" == 0 ]]; then
   curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
   restore_login
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.installed == true and .enabled == false and .executionAvailable == false'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.execution.granted == false and .execution.lastChange.enabled == false and (.execution.lastChange.user|length) > 0'
+  if sudo bash "$benchmark" enable; then echo "Execution grant accepted while server active" >&2; exit 1; fi
+  sudo bash "$benchmark" disable | grep -F '"enabled":false'
   curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"password":"CI-fullsetup-master-123"}' "$base/api/user/master/unlock" | jq -e '.ok == true'
   curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"task":"chat","prompt":"CI Modulprüfung","criterion":"CI Antwort"}' "$base/api/admin/ki-benchmark/cases" | jq -e '.id and .version'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.standard|length)==340 and (.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'

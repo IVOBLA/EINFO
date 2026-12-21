@@ -1250,6 +1250,21 @@ sudo bash modules/ki-benchmark/install.sh remove
 
 Der separate Installer erwirbt die vorhandene Deployment- und Datenbanksetup-Sperre, prüft die tatsächliche ESAS-Installationsidentität, den inaktiven Stab und den Stillstand der Standarddienste `kanban-server`, `kanban-wms` und `chatbot`. Weitere Sitzungen oder vorbereitete Transaktionen in Core, Config oder Geo verhindern die Moduländerung. Die Datenbankaktion läuft über PostgreSQL-Peer-Authentifizierung, ohne Passwörter in der Kommandozeile. Nach bestätigter SQL-Aktion wird ausschließlich der modul-eigene Dropin `50-einfo-ki-benchmark.conf` angelegt bzw. entfernt. Dienste werden vom Skript weder gestoppt noch gestartet; es erfolgt kein Modelllauf. Ein bestehender Wartungs-/Recovery-Marker verhindert die Änderung. Auch nach einer Teilinstallation wird nichts automatisch an regulären ESAS-Tabellen verändert. Bei einem Fehler bleiben die Dienste gestoppt; Ursache beheben und den Modul-Lifecycle erneut prüfen.
 
+### Ausführungsfreigabe (enable/disable)
+
+Die Installation lässt die Ausführung immer gesperrt. Modelle laufen erst, wenn die Systemadministration die Ausführung am Server ausdrücklich freigibt. Es gibt dafür keinen Weg über HTTP oder das Adminpanel, und der Wert darf nicht von Hand in SQL geändert werden.
+
+```bash
+# Freigeben – nur im Wartungsfenster, gleiche Vorbedingungen wie install:
+sudo bash modules/ki-benchmark/install.sh enable
+# Sperren – jederzeit möglich, auch bei laufenden Diensten oder unklarem Zustand:
+sudo bash modules/ki-benchmark/install.sh disable
+# Status und letzte Änderung lesend anzeigen:
+sudo bash modules/ki-benchmark/install.sh inspect
+```
+
+`enable` verlangt dieselben Vorbedingungen wie `install`: Deployment-Sperre, gestoppte Dienste `kanban-server`, `kanban-wms` und `chatbot`, inaktiver Stab, keine fremden Datenbanksitzungen und keine offene Wartung. Das Modul muss mit dem aktuellen Stand installiert sein (Config-Modulrevision 2); ältere Installationen zuerst mit `install` aktualisieren. `disable` setzt die Sperre auch während eines Deployments, bei laufenden Diensten, offener Wartung oder einer Teilinstallation und verändert keine Laufdaten. Jede Änderung wird mit Zeitpunkt, Systembenutzer (bei `sudo` der aufrufende Benutzer) und Rechnername in der modul-eigenen Config-Tabelle `ki_benchmark_execution_log` protokolliert. Diese Tabelle gehört nicht zu den Wartungsprüfsummen; die Laufzeitrolle darf sie nur lesen. `inspect` und das Adminpanel (Zeile „Ausführungsfreigabe“) zeigen Status und letzte Änderung nur an. Die Freigabe wird bei Ausführung und Laufplanung jedes Mal erneut geprüft; nach `disable` lässt sich kein neuer Lauf planen oder starten.
+
 ### Geprüfter Wiederanlauf nach einem Prozessabbruch
 
 Lassen Sie den Stab heruntergefahren. Server, WMS und Chatbot müssen gestoppt sein. Prüfen Sie im Installationsverzeichnis mit `sudo bash modules/ki-benchmark/install.sh inspect` die Lauf-ID und die Erwerbskennung. Für abgebrochene Modellläufe müssen alle betroffenen Ollama-Server erreichbar sein und einen leeren Modellspeicher melden.

@@ -2,7 +2,7 @@
 
 ## Geltungsbereich
 
-Die Installation lässt die Ausführung gesperrt. Dieses Paket erteilt keine Freigabe und ändert weder SQL-Berechtigungen noch Modellparameter. Die Offline-Prüfung benötigt nur Node.js 22 und die Dateien `targetEvidence.mjs`, `metrics.mjs` und `longExercise.mjs` aus demselben Stand. Für die eigentliche Übung ist das vollständige optionale ESAS-Modul erforderlich. Die nachfolgenden Laufschritte gelten erst nach Freigabe der isolierten Ausführung. Fehlt diese, den Befund „Ausführung gesperrt“ dokumentieren und keine SQL-Einstellungen manipulieren.
+Die Installation lässt die Ausführung gesperrt. Dieses Paket erteilt keine Freigabe und ändert weder SQL-Berechtigungen noch Modellparameter. Die Offline-Prüfung benötigt nur Node.js 22 und die Dateien `targetEvidence.mjs`, `metrics.mjs` und `longExercise.mjs` aus demselben Stand. Für die eigentliche Übung ist das vollständige optionale ESAS-Modul erforderlich. Die nachfolgenden Laufschritte gelten erst nach Freigabe der Ausführung mit `sudo bash modules/ki-benchmark/install.sh enable` im Wartungsfenster. Nach dem Messfenster wird sie mit `sudo bash modules/ki-benchmark/install.sh disable` wieder gesperrt. Beide Befehle protokollieren Zeitpunkt, Systembenutzer und Rechner. Keine SQL-Einstellungen von Hand ändern.
 
 Die Übung prüft Simulationsschritte im normalen Modus. Sie ersetzt weder die Prüfung der experimentellen Simulation noch die Abnahme von Chat, Lageanalyse, Zusammenfassungen, Wissenssuche und Scan. Keine Lasttests auf dem Stabsserver.
 

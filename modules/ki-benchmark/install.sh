@@ -7,10 +7,21 @@ die(){ echo "KI-Benchmark: $*" >&2; exit 1; }
 [[ $EUID == 0 ]] || die "Root-Rechte erforderlich."
 action="${1:-}"
 case "$action" in
-  install|remove|inspect) [[ $# == 1 ]] || die "Unerwartete Argumente." ;;
+  install|remove|inspect|enable|disable) [[ $# == 1 ]] || die "Unerwartete Argumente." ;;
   recover) [[ $# -ge 3 && $# -le 24 ]] || die "recover LAUF-ID ERWERBS-ID [OLLAMA-URL ...]" ;;
-  *) die "Aufruf: install.sh install|remove|inspect|recover" ;;
+  *) die "Aufruf: install.sh install|remove|inspect|recover|enable|disable" ;;
 esac
+# disable only withdraws the execution grant. It must work in every state,
+# also during a deployment, with running services or an open maintenance.
+lenient=0
+[[ "$action" == disable ]] && lenient=1
+soft(){ if [[ $lenient == 1 ]]; then echo "KI-Benchmark: Hinweis: $* Sperre wird trotzdem gesetzt." >&2; else die "$*"; fi; }
+# Recorded with every grant change: the real system user behind sudo and host.
+operator="${SUDO_USER:-$(id -un)}"
+host="$(hostname -s 2>/dev/null || hostname)"
+if [[ "$action" == enable || "$action" == disable ]]; then
+  [[ "$operator" =~ ^[A-Za-z0-9_][A-Za-z0-9_.@-]{0,63}$ && "$host" =~ ^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$ ]] || die "Systembenutzer oder Rechnername nicht eindeutig."
+fi
 if [[ "$action" == remove ]]; then
   echo "Entfernung löscht Benchmarkläufe, Ergebnisse, eigene Fälle und Moduleinstellungen. Gewünschte Exporte vorher im Adminpanel sichern." >&2
 fi
@@ -29,16 +40,16 @@ if [[ ! -e "$lock" ]]; then
 fi
 [[ -f "$lock" && ! -L "$lock" ]] || die "Unsichere Deployment-Sperre."
 exec 8>>"$lock"
-flock -n 8 || die "EINFO-Deployment läuft."
+flock -n 8 || soft "EINFO-Deployment läuft."
 [[ -d "$private" && ! -L /etc/einfo && ! -L "$private" &&
    "$(stat -c '%u:%a' "$private")" == 0:700 && -f "$bootstrap" && ! -L "$bootstrap" &&
    "$(stat -c '%u:%a' "$bootstrap")" == 0:600 && ! -L "$private/setup.lock" ]] || die "Geschützter Bootstrap fehlt."
 exec 9>"$private/setup.lock"
-flock -n 9 || die "Datenbankinstallation läuft."
+flock -n 9 || soft "Datenbankinstallation läuft."
 # The regular installer manages these canonical units. Refuse alternate or
 # unverified working directories rather than operate against another install.
 [[ "$(systemctl show -p LoadState --value kanban-server.service)" == loaded &&
-   "$(systemctl show -p WorkingDirectory --value kanban-server.service)" == "$root/server" ]] || die "ESAS-Serverdienst nicht eindeutig zuordenbar."
+   "$(systemctl show -p WorkingDirectory --value kanban-server.service)" == "$root/server" ]] || soft "ESAS-Serverdienst nicht eindeutig zuordenbar."
 check_stopped(){
   local name load state pid control group
   for name in kanban-server.service kanban-wms.service chatbot.service; do
@@ -61,15 +72,15 @@ check_stopped(){
   [[ $rc == 1 ]] || return 1
   bash "$root/script/checkDeployStab.sh"
 }
-check_stopped || die "Stabsstatus oder Stillstand der Dienste nicht bestätigt."
+[[ $lenient == 1 ]] || check_stopped || die "Stabsstatus oder Stillstand der Dienste nicht bestätigt."
 dropin=/etc/systemd/system/kanban-server.service.d
 flag="$dropin/50-einfo-ki-benchmark.conf"
-[[ ! -L "$dropin" && ! -L "$flag" ]] || die "Unsicherer Modul-Dropin-Pfad."
-if [[ -d "$dropin" ]]; then
+[[ ! -L "$dropin" && ! -L "$flag" ]] || soft "Unsicherer Modul-Dropin-Pfad."
+if [[ $lenient == 0 && -d "$dropin" ]]; then
   [[ "$(stat -c '%u' "$dropin")" == 0 && ! "$(stat -c '%a' "$dropin")" =~ [2367][0-7]$ && ! "$(stat -c '%a' "$dropin")" =~ [2367]$ ]] || die "Ungeschützter Dropin-Pfad."
 fi
 expected=$'[Service]\nEnvironment=EINFO_KI_BENCHMARK=1'
-if [[ -e "$flag" ]]; then
+if [[ $lenient == 0 && -e "$flag" ]]; then
   [[ -f "$flag" && "$(stat -c '%u' "$flag")" == 0 && "$(cat "$flag")" == "$expected" ]] || die "Fremder Modul-Dropin; kein Überschreiben oder Entfernen."
 fi
 node="$(command -v node)"
@@ -79,10 +90,20 @@ trap 'rm -rf -- "$stage"; if [[ -n "$tmp" ]]; then rm -f -- "$tmp"; fi' EXIT
 "$node" "$root/server/scripts/stageDatabaseInstaller.mjs" "$stage" --ki-benchmark
 chown -R root:postgres "$stage"
 chmod -R u=rwX,g=rX,o= "$stage"
-check_stopped || die "Dienst- oder Stabsstatus hat sich geändert."
-runuser -u postgres -- env -i PATH=/usr/bin:/bin "$node" "$stage/server/scripts/kiBenchmarkLifecycle.mjs" "$@" <"$bootstrap" ||
+[[ $lenient == 1 ]] || check_stopped || die "Dienst- oder Stabsstatus hat sich geändert."
+args=("$@")
+[[ "$action" == enable || "$action" == disable ]] && args=("$action" "$operator" "$host")
+runuser -u postgres -- env -i PATH=/usr/bin:/bin "$node" "$stage/server/scripts/kiBenchmarkLifecycle.mjs" "${args[@]}" <"$bootstrap" ||
   die "SQL-Lifecycle fehlgeschlagen; vorhandene Dienstkonfiguration bleibt unverändert."
+if [[ "$action" == disable ]]; then
+  echo "KI-Benchmark: Ausführung gesperrt (protokolliert für $operator auf $host). Dienstkonfiguration unverändert."
+  exit 0
+fi
 check_stopped || die "Dienst- oder Stabsstatus hat sich geändert; Modulstatus prüfen."
+if [[ "$action" == enable ]]; then
+  echo "KI-Benchmark: Ausführung freigegeben (protokolliert für $operator auf $host). Nach dem Messfenster mit disable wieder sperren."
+  exit 0
+fi
 if [[ "$action" == inspect || "$action" == recover ]]; then
   echo "KI-Benchmark: Prüfung $action abgeschlossen. Dienstkonfiguration unverändert, Dienste bleiben gestoppt."
   exit 0

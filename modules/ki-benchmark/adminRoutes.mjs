@@ -61,9 +61,14 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     for(const action of ["start","pause","abort"])
       router.post("/runs/:id/"+action,(req,res)=>runtime.handle(req,res,action,req.params.id));
   }
-  router.get("/",handle(async({res,settings})=>res.json({
-    installed:true,rollbackTasks:runtime?["chat","summarization"].filter(t=>settings.settings?.profileBackups?.[t]):[],disabled:settings.disabled===true,enabled:settings.enabled===true,executionAvailable:!!runtime&&settings.enabled===true,catalogVersion:CATALOG_VERSION
-  }),{management:true}));
+  router.get("/",handle(async({res,settings})=>{
+    // Display only. The grant is set exclusively by install.sh enable/disable.
+    const grant=typeof repository.executionStatus==="function"?await repository.executionStatus():null;
+    res.json({
+      installed:true,rollbackTasks:runtime?["chat","summarization"].filter(t=>settings.settings?.profileBackups?.[t]):[],disabled:settings.disabled===true,enabled:settings.enabled===true,executionAvailable:!!runtime&&settings.enabled===true,catalogVersion:CATALOG_VERSION,
+      execution:{granted:grant?.enabled===true,lastChange:grant?.lastChange??null}
+    });
+  },{management:true}));
   router.put("/disabled",handle(async({req,res,id})=>{
     if(typeof req.body?.disabled!=="boolean"||Object.keys(req.body).length!==1)
       throw reject(400,"Modulstatus muss eindeutig angegeben werden");

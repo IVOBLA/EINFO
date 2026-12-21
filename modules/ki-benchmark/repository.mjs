@@ -1,5 +1,6 @@
 // SQL repository for module-owned objects in existing Core and Config DBs.
 import {createHash,randomUUID} from "node:crypto";
+import {readExecutionGrant} from "./executionGrant.mjs";
 const lockReviews=(client,id)=>client.query("SELECT pg_advisory_xact_lock(71364,hashtext($1))",[id]);
 const fail=message=>Object.assign(Error(message),{status:409});
 export function createBenchmarkRepository({coreTransaction,configTransaction}){
@@ -119,7 +120,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       coreTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows),
       configTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_config_version WHERE singleton")).rows)
     ]);
-    return core.length===1&&[1,2].includes(core[0].version)&&config.length===1&&config[0].version===1;
+    return core.length===1&&[1,2].includes(core[0].version)&&config.length===1&&[1,2].includes(config[0].version);
   };
   // The execution grant is a separate, read-only column. Disabling the
   // addon masks that grant for the planner and for admission under the lease.
@@ -133,6 +134,8 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     return {...row,disabled:value===true,enabled:row.enabled===true&&value!==true};
   };
   const settings=()=>configTransaction(readSettings);
+  // Read-only execution grant and its last logged change (install.sh).
+  const executionStatus=()=>configTransaction(readExecutionGrant);
   // Serialize the switch with case revisions in this Config database, even
   // on older installations that have SELECT-only settings permissions.
   const catalogWrite=work=>configTransaction(async client=>{
@@ -210,6 +213,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       return {saved:true,task};
     });
   });
-  return Object.freeze({profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,setModuleDisabled});
+  return Object.freeze({profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,executionStatus,setModuleDisabled});
 }
 

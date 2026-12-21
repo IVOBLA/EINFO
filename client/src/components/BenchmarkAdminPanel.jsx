@@ -401,7 +401,8 @@ export default function BenchmarkAdminPanel({id,locked=false}){
     <div className="space-y-4 text-sm">
       {error&&<p role="alert" className="text-red-700">{error}</p>}
       {status?.rollbackTasks?.map(task=><ProfileControl key={task} selection={{task,rollback:true}} disabled={disabled} reload={reload}/>)}
-      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist noch nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
+      {status?.execution&&<p className="rounded border p-2" data-testid="ki-benchmark-grant">Ausführungsfreigabe: <b>{status.execution.granted?"freigegeben":"gesperrt"}</b>{status.execution.lastChange?<> – letzte Änderung {new Date(status.execution.lastChange.changedAt).toLocaleString("de-AT")} durch {status.execution.lastChange.user} auf {status.execution.lastChange.host} ({status.execution.lastChange.enabled?"freigegeben":"gesperrt"})</>:" – noch keine protokollierte Änderung"}. Änderung nur am Server mit <code>install.sh enable</code> bzw. <code>disable</code>.</p>}
+      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
       {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
       {catalog&&<>

@@ -1,7 +1,7 @@
 import {readFile} from "node:fs/promises";
 const owned=Object.freeze({
   core:["ki_benchmark_core_version","ki_benchmark_runs","ki_benchmark_results","ki_benchmark_reviews"],
-  config:["ki_benchmark_config_version","ki_benchmark_settings","ki_benchmark_custom_cases"]
+  config:["ki_benchmark_config_version","ki_benchmark_settings","ki_benchmark_custom_cases","ki_benchmark_execution_log"]
 });
 // Only fixed, separately provisioned application roles receive explicit
 // least-privilege rights. No public grants, DDL, DELETE, or chatbot privileges.
@@ -15,7 +15,9 @@ const runtimeGrants=Object.freeze({
   config:[
     "GRANT SELECT ON TABLE public.ki_benchmark_config_version, public.ki_benchmark_settings TO einfo_config_runtime",
     "GRANT UPDATE (settings) ON TABLE public.ki_benchmark_settings TO einfo_config_runtime",
-    "GRANT SELECT, INSERT, UPDATE ON TABLE public.ki_benchmark_custom_cases TO einfo_config_runtime"
+    "GRANT SELECT, INSERT, UPDATE ON TABLE public.ki_benchmark_custom_cases TO einfo_config_runtime",
+    // Read-only: the execution grant and its log are changed only offline.
+    "GRANT SELECT ON TABLE public.ki_benchmark_execution_log TO einfo_config_runtime"
   ]
 });
 const conflict=message=>Object.assign(Error(message),{status:409});
@@ -30,8 +32,8 @@ async function inspect(client,role){
   const table=role==="core"?"public.ki_benchmark_core_version":"public.ki_benchmark_config_version";
   const {rows}=await client.query("SELECT version FROM "+table+" WHERE singleton");
   const revision=rows[0]?.version;
-  if(rows.length!==1||!(revision===1||role==="core"&&revision===2))throw conflict("Unbekannte Modul-Schemaversion");
-  const expected=role==="core"&&revision===1?owned.core.slice(0,3):owned[role];
+  if(rows.length!==1||!(revision===1||revision===2))throw conflict("Unbekannte Modul-Schemaversion");
+  const expected=revision===1?owned[role].slice(0,3):owned[role];
   if(tables.size!==expected.length||expected.some(name=>!tables.has(name)))throw conflict("Unvollständige modul-eigene SQL-Installation");
   return revision;
 }
@@ -64,11 +66,12 @@ export async function changeBenchmarkInstallation({core,config,action,verifyStop
     if(action==="remove"&&!installed)continue;
     const filename=role+(action==="remove"?"-remove":"")+"-001.sql";
     await transact(client,async()=>{
-      if(role==="core"&&action==="remove"&&installed===2)
-        await client.query(await readFile(new URL("./migrations/core-remove-002.sql",import.meta.url),"utf8"));
+      // Newer revisions are removed first, then revision 1 objects.
+      if(action==="remove"&&installed===2)
+        await client.query(await readFile(new URL("./migrations/"+role+"-remove-002.sql",import.meta.url),"utf8"));
       if(!installed||action==="remove")await client.query(await readFile(new URL("./migrations/"+filename,import.meta.url),"utf8"));
-      if(role==="core"&&action==="install"&&installed!==2)
-        await client.query(await readFile(new URL("./migrations/core-002.sql",import.meta.url),"utf8"));
+      if(action==="install"&&installed!==2)
+        await client.query(await readFile(new URL("./migrations/"+role+"-002.sql",import.meta.url),"utf8"));
       // Reapply grants also for an existing installation (upgrade/repair).
       if(action==="install")for(const sql of runtimeGrants[role])await client.query(sql);
     });

@@ -1108,7 +1108,7 @@ Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, 
 
 **Funktionsweise:** Der Abschnitt erscheint nur bei einem serverseitig verfügbaren Zusatzmodul. Standardfälle bleiben unverändert. Administratoren erfassen eigene Fälle, erstellen neue Revisionen und exportieren Laufmesswerte. Im Vergleich erscheinen normale Simulationsschritte und ScenarioPack (experimentell) in getrennten Tabellen. Die Spalte simulationPhase in CSV und JSON kennzeichnet die Phase neuer Simulationsergebnisse. Im PDF bezeichnet TTFT die Zeit bis zum ersten sichtbaren Antwortteil. Bei einer einzigen Gesamtantwort bleibt der Wert offen. Stimmen die gespeicherten Schritte und der Fortschritt nicht überein, bricht der Export ab.
 
-**Voraussetzungen:** Das optionale Modul muss eingerichtet sein. Unter KI-Modell-Verwaltung muss der Zugriff auf den Benchmark aktiviert sein. Es ist ausschließlich für Administratoren sichtbar; für Änderungen muss der Master-Key entsperrt sein. Der Ausführungsdienst ist in diesem Entwicklungsstand noch nicht freigegeben.
+**Voraussetzungen:** Das optionale Modul muss eingerichtet sein. Unter KI-Modell-Verwaltung muss der Zugriff auf den Benchmark aktiviert sein. Es ist ausschließlich für Administratoren sichtbar; für Änderungen muss der Master-Key entsperrt sein. Modelle laufen nur nach der Ausführungsfreigabe. Diese setzt die Systemadministration im Wartungsfenster am Server mit sudo bash modules/ki-benchmark/install.sh enable und nimmt sie danach mit disable zurück. Die Zeile „Ausführungsfreigabe“ zeigt den Status sowie Zeitpunkt, Systembenutzer und Rechner der letzten Änderung nur an.
 
 **Einrichtung:** Aufgabenart auswählen, Testauftrag, Prüfkriterium und Referenzdaten erfassen. Bei OCR ein echtes PNG- oder JPEG-Scanbild bis 7 MiB auswählen, den Solltext manuell prüfen und alle drei Bestätigungen setzen. Bei tatsächlich leeren Feldern den Solltext leer lassen und ebenso bestätigen; damit lässt sich Falschbefüllung messen. Testfall direkt speichern.
 
@@ -1120,7 +1120,7 @@ Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, 
 
 **Fehlerbehebung:** Bei fehlender Modulerreichbarkeit ist der Navigationspunkt ausgeblendet. Erscheint eine Meldung zu Master-Lock, Versionskonflikt oder Scan-Freigabe, Voraussetzungen prüfen und Katalog neu laden. Nach einem Prozessabbruch bleiben die Dienste gestoppt und der Stab heruntergefahren. Die Systemadministration prüft den Vorgang im Installationsverzeichnis mit sudo bash modules/ki-benchmark/install.sh inspect. Die Anleitung in modules/ki-benchmark/RECOVERY.md beschreibt die Prüfung von Lauf-ID, Erwerbskennung, Datenstand und Modellbelegung sowie die Freigabe mit recover. Bei unklarem Prüfergebnis bleibt die Sperre bestehen. Keine Sperrzeile von Hand löschen.
 
-**Sicherheit:** Keine vertraulichen Einsatzdaten als Testreferenzen hochladen. Standard-Exporte enthalten keine Modell-Rohantworten. Die separate Ausführungsfreigabe kann hier nicht gesetzt werden. Status, Pause und Abbruch verlängern während der Übung die Sitzung nicht.
+**Sicherheit:** Keine vertraulichen Einsatzdaten als Testreferenzen hochladen. Standard-Exporte enthalten keine Modell-Rohantworten. Die separate Ausführungsfreigabe kann hier nicht gesetzt werden; es gibt keinen HTTP-Weg zur Freigabe. Jede Freigabe und Sperre wird in der Config-Datenbank protokolliert. Status, Pause und Abbruch verlängern während der Übung die Sitzung nicht.
 
 Bedienelemente:
 

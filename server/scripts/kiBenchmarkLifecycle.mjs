@@ -5,10 +5,11 @@ import {readDatabaseBootstrap,verifyDatabaseIdentity} from "../db/registry.mjs";
 import {changeBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {inspectRecovery,recoverBenchmark} from "../../modules/ki-benchmark/recovery.mjs";
 import {verifyNoDatabaseSessions,verifyReleasedDatabases} from "../../modules/ki-benchmark/installerGate.mjs";
+import {changeExecutionGrant,readExecutionGrant} from "../../modules/ki-benchmark/executionGrant.mjs";
 let core,config,geo;
 try{
   const action=process.argv[2];
-  if(!["install","remove","inspect","recover"].includes(action))throw Error("Ungültige Modulaktion");
+  if(!["install","remove","inspect","recover","enable","disable"].includes(action))throw Error("Ungültige Modulaktion");
   let input="";
   for await(const chunk of process.stdin){input+=chunk;if(input.length>32768)throw Error("Bootstrap zu groß");}
   const targets=readDatabaseBootstrap(JSON.parse(input),["core","config","geo"]);
@@ -27,7 +28,18 @@ try{
   const clients={core,config,geo};
   const verified=()=>verifyNoDatabaseSessions(clients);
   if(action==="inspect"){
-    process.stdout.write(JSON.stringify(await inspectRecovery(clients))+"\n");
+    // Read-only: recovery marker plus the execution grant and its last change.
+    const execution=await readExecutionGrant(config);
+    let recovery;
+    try{recovery=await inspectRecovery(clients);}
+    catch(error){process.stdout.write(JSON.stringify({execution})+"\n");throw error;}
+    process.stdout.write(JSON.stringify({...recovery,execution})+"\n");
+  }else if(action==="enable"||action==="disable"){
+    const [user,host]=process.argv.slice(3);
+    const enabled=action==="enable";
+    if(enabled)await verifyReleasedDatabases(clients);
+    const result=await changeExecutionGrant({core,config,enabled,operator:{user,host},verifyStopped:verified});
+    process.stdout.write(JSON.stringify({...result,execution:await readExecutionGrant(config)})+"\n");
   }else if(action==="recover"){
     const [runId,leaseId,...approved]=process.argv.slice(3);
     const result=await recoverBenchmark({...clients,runId,leaseId,approved});

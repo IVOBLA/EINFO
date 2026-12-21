@@ -29,6 +29,7 @@ import {createExclusiveMaintenance} from "../utils/exclusiveMaintenance.mjs";
 import {createRestoreGate} from "../utils/restoreGate.mjs";
 import {inspectRecovery,recoverBenchmark} from "../../modules/ki-benchmark/recovery.mjs";
 import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
+import {changeExecutionGrant,readExecutionGrant} from "../../modules/ki-benchmark/executionGrant.mjs";
 import {scopeHeader} from "../routes/operationalHttp.mjs";
 import {stageVerifiedSystemPackage} from "../services/systemPackagePreflight.mjs";
 import {restoredSchemaValidation} from "../db/restoreValidation.mjs";
@@ -337,6 +338,22 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         const installed=await changeBenchmarkInstallation({...deps,action:"install"});
         assert.deepEqual(installed.current,{installed:true,partial:false});
       }
+      // Offline execution grant (install.sh enable/disable): stop-checked
+      // enable, always-possible disable, each logged with user and host.
+      const operator={user:"ci-admin",host:"ci-host"};
+      const grantPeer=await connect("einfo_core");
+      try{
+        await assert.rejects(changeExecutionGrant({...deps,enabled:true,operator}),/Stillstand/);
+        assert.equal((await changeExecutionGrant({...deps,enabled:false,operator})).enabled,false);
+      }finally{await grantPeer.end();}
+      while(!await deps.verifyStopped())await new Promise(resolve=>setTimeout(resolve,25));
+      assert.deepEqual(await changeExecutionGrant({...deps,enabled:true,operator}),{installed:true,enabled:true,previous:false,changed:true,logged:true});
+      const granted=await readExecutionGrant(lifecycleConfig);
+      assert.equal(granted.enabled,true);
+      assert.deepEqual({...granted.lastChange,changedAt:undefined},{enabled:true,changedAt:undefined,user:"ci-admin",host:"ci-host"});
+      await changeExecutionGrant({...deps,enabled:false,operator});
+      assert.deepEqual((await lifecycleConfig.query("SELECT enabled,previous,system_user_name FROM public.ki_benchmark_execution_log ORDER BY id")).rows,
+        [{enabled:false,previous:false,system_user_name:"ci-admin"},{enabled:true,previous:false,system_user_name:"ci-admin"},{enabled:false,previous:true,system_user_name:"ci-admin"}]);
       // Real runtime credentials, not the privileged installation account.
       const benchmarkRegistry=createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>readDatabaseBootstrap(env)});
       try{
@@ -372,6 +389,10 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         const configPrivileges=await benchmarkRegistry.withConfigDbClient(async client=>(await client.query(
           "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_settings','UPDATE') AS may_enable,has_table_privilege(current_user,'public.ki_benchmark_custom_cases','DELETE') AS may_delete")).rows[0]);
         assert.deepEqual(configPrivileges,{actor:"einfo_config_runtime",may_enable:false,may_delete:false});
+        // The runtime reads the grant log but can never write or forge it.
+        assert.deepEqual((await repo.executionStatus()).lastChange?.enabled,false);
+        await assert.rejects(benchmarkRegistry.configTransaction(c=>c.query(
+          "INSERT INTO public.ki_benchmark_execution_log(enabled,previous,system_user_name,host_name) VALUES(true,false,'x','y')")),{code:"42501"});
         // A runtime administrator controls module access, never the separate
         // execution privilege. Disabling must also fence stale case writes.
         await assert.rejects(benchmarkRegistry.configTransaction(c=>c.query(
