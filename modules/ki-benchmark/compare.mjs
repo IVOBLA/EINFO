@@ -20,19 +20,23 @@ const validIdentity=row=>identityFields.every(field=>typeof row[field]==="string
 function summarize(rows,expected,exactRequired){
   if(!Array.isArray(rows)||!rows.length)throw Error("Keine Vergleichsergebnisse");
   const first=rows[0];
-  let consistent=rows.every(row=>validIdentity(row)&&identityFields.every(field=>row[field]===first[field])&&baseOf(row)===baseOf(first));
+  let consistent=rows.every(row=>validIdentity(row)&&identityFields.every(field=>row[field]===first[field]));
   consistent&&=rows.every(row=>(row.simulationPhase??null)===(first.simulationPhase??null));
   // Simulation results without a proven fictional base (e.g. historical runs
   // on the actual workspace) are never comparable (3.3, Codex review).
   if(["start","operations"].includes(first.task))
     consistent&&=rows.every(row=>validBaseProof({version:row.baseVersion,digest:row.baseDigest}));
-  const found=new Map(),duplicates=[],unexpected=[],revisionMismatches=new Set();
+  const found=new Map(),duplicates=[],unexpected=[],revisionMismatches=new Set(),caseBases=new Map();
   const revisions=Object.fromEntries(revisionFields.map(field=>[field,new Map()]));
   for(const row of rows){
     const id=key(row.caseId,row.repetition);
     if(found.has(id))duplicates.push(id);
     found.set(id,row);
     if(!expected.has(id))unexpected.push(id);
+    // Standard start/step cases have their own seeded base per case; the
+    // base must stay identical for the same case (all repetitions).
+    if(caseBases.has(row.caseId)&&caseBases.get(row.caseId)!==baseOf(row))consistent=false;
+    caseBases.set(row.caseId,baseOf(row));
     for(const field of revisionFields){
       const revision=row[field],expectedRevision=expected.get(id)?.[field],caseVersions=revisions[field];
       if(!validRevision(revision)||

@@ -122,9 +122,15 @@ test("Simulationsergebnisse sind nur bei gleichem fiktivem Ausgangszustand vergl
     const result=compare(rows(proof),rows({...proof,...patch,profileId:"candidate"}));
     assert.equal(result.comparable,false);assert.equal(result.baseMismatches.length,2);
   }
-  // A base change inside one profile is never a uniform measurement.
-  const mixed=rows(proof);mixed[1]={...mixed[1],baseDigest:"e".repeat(64)};
-  assert.equal(compare(rows(proof),mixed).candidate.consistent,false);
+  // Different cases may have different seeded bases (standard start/steps),
+  // but the same case must keep its base across repetitions.
+  const perCase=rows(proof);perCase[1]={...perCase[1],baseDigest:"e".repeat(64)};
+  const same=compare(perCase,perCase.map(r=>({...r,profileId:"candidate"})));
+  assert.equal(same.comparable,true);assert.deepEqual(same.baseMismatches,[]);
+  const repeated=[{caseId:"a",repetition:0},{caseId:"a",repetition:1}];
+  const rep=patch=>repeated.map((item,i)=>({...base,...proof,...item,...(i?patch:{})}));
+  const drift=compareProfiles({expectedCases:repeated,baseline:rep(),candidate:rep({baseDigest:"e".repeat(64)})});
+  assert.equal(drift.candidate.consistent,false);assert.equal(drift.comparable,false);
 });
 test("Simulationsvergleich ohne Ausgangszustandsnachweis ist gesperrt, Textvergleich bleibt möglich",()=>{
   const sim=patch=>rows({task:"operations",evaluation:{completed:true,qualityPassed:true,firstSchemaValid:true,finalSchemaValid:true,
