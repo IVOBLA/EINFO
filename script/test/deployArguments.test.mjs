@@ -319,3 +319,41 @@ test('fullsetup accepts explicit module choices but refuses conflicting, recover
     assert.deepEqual(result.stdout.trim().split('\n'),expected);
   }
 });
+
+test('fresh deployment retries only a refused HTTPS listener, once, with a checked nginx reload', {skip:!canRun||spawnSync('jq',['--version']).status!==0},()=>{
+  const source=fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
+  assert.match(source,/verify_https_domain "\$DOMAIN" after-deploy \|\| die/);
+  const fn=source.match(/^verify_https_domain\(\) \{\n[\s\S]*?^\}/m)[0];
+  const check=(first,second='ok',mode='after-deploy',syntax=0)=>spawnSync('bash',['-c',`set -euo pipefail
+${fn}
+warn(){ :; }
+nginx(){ [[ "$*" == '-t' ]] && return "$SYNTAX"; return 1; }
+systemctl(){
+  if [[ "$*" == "is-active --quiet nginx" ]]; then return 0; fi
+  [[ "$*" == "reload nginx" ]] || return 1
+  echo reload >&2
+  FIRST="$SECOND"
+}
+curl(){
+  echo check >&2
+  [[ "$*" == *'--resolve einfo.example.invalid:443:127.0.0.1 https://einfo.example.invalid/api/user/master/state' && "$*" != *'--insecure'* && "$*" != *' -k '* ]] || return 29
+  case "$FIRST" in
+    ok) echo '{"hasMaster":false}';;
+    malformed) echo '{"hasMaster":42}';;
+    *) return "$FIRST";;
+  esac
+}
+verify_https_domain einfo.example.invalid "$MODE"
+`],{env:{...process.env,FIRST:first,SECOND:second,MODE:mode,SYNTAX:String(syntax)},encoding:'utf8'});
+  const retry=check('7');
+  assert.equal(retry.status,0,retry.stderr);
+  assert.equal(retry.stderr,'check\nreload\ncheck\n');
+  for(const reason of ['60','22','malformed','7']){
+    const failed=check('7',reason);
+    assert.notEqual(failed.status,0);
+    assert.equal(failed.stderr,'check\nreload\ncheck\n');
+  }
+  for(const failed of [check('60'),check('22'),check('malformed'),check('7','ok',''),check('7','ok','after-deploy',1)]){
+    assert.notEqual(failed.status,0);assert.equal(failed.stderr,'check\n');
+  }
+});

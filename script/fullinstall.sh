@@ -1086,8 +1086,21 @@ verify_https_domain() {
   [[ ${#domain} -le 253 && "$domain" =~ ^([a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z0-9]([a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$ ]] || return 1
   # nginx reload is asynchronous; allow a brief listener/upstream startup.
   # curl still verifies the CA and hostname and never retries invalid certificates.
-  curl -fsS --noproxy '*' --max-time 15 --retry 4 --retry-delay 1 --retry-max-time 15 --retry-connrefused --resolve "$domain:443:127.0.0.1" "https://$domain/api/user/master/state" |
-    jq -e '.hasMaster | type == "boolean"' >/dev/null
+  local attempt curl_status
+  for attempt in 1 2; do
+    if curl -fsS --noproxy '*' --max-time 15 --retry 4 --retry-delay 1 --retry-max-time 15 --retry-connrefused --resolve "$domain:443:127.0.0.1" "https://$domain/api/user/master/state" |
+        jq -e '.hasMaster | type == "boolean"' >/dev/null; then
+      return 0
+    else
+      curl_status="${PIPESTATUS[0]}"
+    fi
+    # Only the fresh deployment path can retry a refused TCP connection.
+    # A reload signal does not guarantee that the new worker is listening.
+    [[ "${2:-}" == after-deploy && "$attempt" == 1 && "$curl_status" == 7 ]] || return 1
+    warn "HTTPS-Port nach Deployment nicht erreichbar. Prüfe nginx und lade die Konfiguration einmal neu."
+    nginx -t && systemctl is-active --quiet nginx && systemctl reload nginx || return 1
+  done
+  return 1
 }
 
 # Return an actually verified configured hostname (also for historical
@@ -1273,7 +1286,7 @@ setup_web() {
   # HTTP is ready; don't race that restart with the first HTTPS request.
   verify_core_services
   # Verify the local proxy with TLS/hostname validation even if public NAT loopback is absent.
-  verify_https_domain "$DOMAIN" || die "HTTPS-Proxy oder Zertifikat nicht funktionsfähig."
+  verify_https_domain "$DOMAIN" after-deploy || die "HTTPS-Proxy oder Zertifikat nicht funktionsfähig."
 }
 
 # systemd Type=simple reports "active" before database connection / HTTP

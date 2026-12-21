@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – HTTPS-Prüfung beim Fullsetup und Fachprüfung nach Installation
+
+Im Ubuntu-Test war der HTTPS-Port nach der Einrichtung trotz erfolgreicher nginx-Konfigurationsprüfung nicht erreichbar. Nur wenn der Verbindungsaufbau nach dem Deployment mit curl-Code 7 scheitert, prüft das Fullsetup die Konfiguration und den aktiven nginx-Dienst und lädt einmal neu. Anschließend muss derselbe HTTPS-Aufruf samt Zertifikats-, Hostnamen- und Antwortprüfung erfolgreich sein. Bei Zertifikatsfehlern oder unpassenden Antworten gibt es keinen zusätzlichen Reload. Die Prüfung bestehender Domains bleibt unverändert.
+
+Der Ubuntu-Test prüft über den installierten Proxy die gesperrte Ausführung, eine synthetische Fachbewertung, den Revisionskonflikt und den Export ohne Rohantwort und Begründung.
+
 ## 21.12.2026 – Fachprüfung im optionalen Benchmark
 
 Mit dem Modulupdate über --mit-benchmark wird ausschließlich das optionale Core-Schema auf Revision 2 angehoben. Die neue Tabelle ki_benchmark_reviews speichert je abgeschlossenem Fall Faktenprüfung, Kontextprüfung, Begründung, Prüfer und Zeitpunkt. Der Laufzeitdienst darf Bewertungen lesen und anfügen. Unveränderte Originalmessungen bleiben erhalten. Die jüngste Revision fließt ohne Rohantwort, Prüferkennung oder Begründung in den Vergleich und Export ein. Technische Ausschlusskriterien bleiben verbindlich. Die Moduldeinstallation entfernt alle Revisionen vor den zugehörigen Ergebnissen. Vor einer Entfernung gewünschte Ergebnisberichte gesondert sichern. Vorhandene Installationen auf Revision 1 können ihre bisherigen Messwerte bis zum Modulupdate weiterhin lesen.
