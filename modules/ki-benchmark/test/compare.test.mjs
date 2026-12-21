@@ -21,7 +21,7 @@ test("missing, duplicate, unexpected, or inconsistent checkpoints cannot qualify
 });
 test("unreviewed quality and missing application verification cannot qualify",()=>{
   assert.equal(compare(rows(),rows({evaluation:{completed:true,qualityPassed:null}})).eligibleForManualReview,false);
-  const simulation=rows({task:"operations",evaluation:{completed:true,qualityPassed:true,firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,factsValid:true,contextValid:true,invalidApplied:0,applicationVerified:false}});
+  const simulation=rows({task:"operations",baseVersion:"leer-2026-12-21.1",baseDigest:"f".repeat(64),evaluation:{completed:true,qualityPassed:true,firstSchemaValid:true,finalSchemaValid:true,rolesValid:true,factsValid:true,contextValid:true,invalidApplied:0,applicationVerified:false}});
   assert.equal(compare(simulation,simulation).eligibleForManualReview,false);
   const verified=simulation.map(row=>({...row,evaluation:{...row.evaluation,applicationVerified:true,rollbackVerified:true}}));
   assert.equal(compare(verified,verified).eligibleForManualReview,true);
@@ -125,4 +125,13 @@ test("Simulationsergebnisse sind nur bei gleichem fiktivem Ausgangszustand vergl
   // A base change inside one profile is never a uniform measurement.
   const mixed=rows(proof);mixed[1]={...mixed[1],baseDigest:"e".repeat(64)};
   assert.equal(compare(rows(proof),mixed).candidate.consistent,false);
+});
+test("Simulationsvergleich ohne Ausgangszustandsnachweis ist gesperrt, Textvergleich bleibt möglich",()=>{
+  const sim=patch=>rows({task:"operations",evaluation:{completed:true,qualityPassed:true,firstSchemaValid:true,finalSchemaValid:true,
+    rolesValid:true,factsValid:true,contextValid:true,invalidApplied:0,applicationVerified:true,rollbackVerified:true},...patch});
+  const proof={baseVersion:"leer-2026-12-21.1",baseDigest:"f".repeat(64)};
+  assert.equal(compare(sim(proof),sim({...proof,profileId:"c"})).comparable,true);
+  const historical=compare(sim(),sim({profileId:"c"}));
+  assert.equal(historical.comparable,false);assert.equal(historical.eligibleForManualReview,false);
+  assert.equal(compare(rows(),rows({profileId:"c"})).comparable,true);
 });

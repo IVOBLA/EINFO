@@ -1,6 +1,7 @@
 // Compare checkpoints against an independently supplied test matrix. Missing,
 // duplicate or unexpected checkpoints are never interpreted as successful tests.
 import {latencySummary,simulationProofPassed,exactRetrievalProofPassed} from "./metrics.mjs";
+import {validBaseProof} from "./fictionalBase.mjs";
 const identityFields=["task","modelDigest","serverId","profileId","ollamaVersion"];
 // OCR uses field-specific prompt versions. Both kinds of revisions belong to
 // the case identity rather than the run-wide model/server identity.
@@ -21,6 +22,10 @@ function summarize(rows,expected,exactRequired){
   const first=rows[0];
   let consistent=rows.every(row=>validIdentity(row)&&identityFields.every(field=>row[field]===first[field])&&baseOf(row)===baseOf(first));
   consistent&&=rows.every(row=>(row.simulationPhase??null)===(first.simulationPhase??null));
+  // Simulation results without a proven fictional base (e.g. historical runs
+  // on the actual workspace) are never comparable (3.3, Codex review).
+  if(["start","operations"].includes(first.task))
+    consistent&&=rows.every(row=>validBaseProof({version:row.baseVersion,digest:row.baseDigest}));
   const found=new Map(),duplicates=[],unexpected=[],revisionMismatches=new Set();
   const revisions=Object.fromEntries(revisionFields.map(field=>[field,new Map()]));
   for(const row of rows){
