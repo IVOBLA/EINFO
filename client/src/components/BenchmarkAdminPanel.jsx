@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import {AdminSection} from "./admin/AdminSave.jsx";
-import {benchmarkCaseCanSave,benchmarkAdminState} from "./benchmarkCaseDraft.js";
+import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
 
 const API="/api/admin/ki-benchmark";
 const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Wissenssuche"};
@@ -85,11 +85,16 @@ const runModes={
   "summarization/quick":"Zusammenfassung · Kurztest mit 10 Fällen",
   "summarization/full":"Zusammenfassung · alle Standardfälle"
 };
-export function ExerciseControls({runs,locked,busy,reload,onActive}){
+export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]}){
   const [live,setLive]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState("");
   const [selection,setSelection]=useState("operations/long");
   const [task,mode]=selection.split("/");
+  const [sweep,setSweep]=useState("baseline");
+  const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [server,setServer]=useState("local"),[model,setModel]=useState(""),[repetitions,setRepetitions]=useState("1");
+  const steps=mode==="long"?100:mode==="quick"?10:(coverage.find(c=>c.task===task)?.provided??0);
+  const maxSteps=steps*maxVariants*(model.trim()?2:1);
+  const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
   const [revision,setRevision]=useState(0);
   const controller=useRef(null),previous=useRef(false),sending=useRef(false);
   useEffect(()=>{
@@ -132,7 +137,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive}){
     try{
       if(action==="prepare"){
         const candidates=model.trim()?[{task,serverId:server.trim(),name:model.trim()}]:[];
-        await call("/prepare","POST",{mode,tasks:[task],repetitions:Number(repetitions),candidates},signal);
+        await call("/prepare","POST",{mode,tasks:[task],repetitions:Number(repetitions),candidates,...benchmarkSweep(sweep)},signal);
         await reload(signal);
       }else{
         await call("/runs/"+encodeURIComponent(id)+"/"+action,"POST",undefined,signal);
@@ -164,14 +169,18 @@ export function ExerciseControls({runs,locked,busy,reload,onActive}){
     {!active&&!live?.maintenance&&<>
       <p>Das konfigurierte Modell der ausgewählten Aufgabe wird immer geprüft. Optional ein weiteres installiertes Modell angeben.</p>
       <div className="flex flex-wrap items-end gap-2">
-        <label>Aufgabe und Umfang<select className={field} data-help="ki-benchmark.mode" disabled={blocked} value={selection} onChange={e=>{setSelection(e.target.value);setModel("");setServer("local");}}>
+        <label>Aufgabe und Umfang<select className={field} data-help="ki-benchmark.mode" disabled={blocked} value={selection} onChange={e=>{setSelection(e.target.value);setModel("");setServer("local");setSweep("baseline");}}>
           {Object.entries(runModes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+        </select></label>
+        <label>Parametervergleich<select className={field} data-help="ki-benchmark.sweep" disabled={blocked} value={sweep} onChange={e=>setSweep(e.target.value)}>
+          {Object.entries(benchmarkSweeps).map(([key,[label]])=><option key={key} value={key}>{label}</option>)}
         </select></label>
         <label>Vergleichsmodell<input className={field} data-help="ki-benchmark.model" disabled={blocked} maxLength={200} value={model} onChange={e=>setModel(e.target.value)}/></label>
         <label>Server-ID<input className={field} data-help="ki-benchmark.server" disabled={blocked||!model.trim()} value={server} onChange={e=>setServer(e.target.value)}/></label>
-        <label>Wiederholungen<input className={field} data-help="ki-benchmark.repetitions" type="number" min="1" max={model.trim()?50:100} disabled={blocked} value={repetitions} onChange={e=>setRepetitions(e.target.value)}/></label>
-        <button type="button" className={button} data-help="ki-benchmark.prepare" disabled={blocked||!!model.trim()&&!server.trim()||!Number.isInteger(Number(repetitions))||Number(repetitions)<1||Number(repetitions)>(model.trim()?50:100)} onClick={()=>send("prepare")}>Lauf planen</button>
+        <label>Wiederholungen<input className={field} data-help="ki-benchmark.repetitions" type="number" min="1" max={maxRepetitions} disabled={blocked} value={repetitions} onChange={e=>setRepetitions(e.target.value)}/></label>
+        <button type="button" className={button} data-help="ki-benchmark.prepare" disabled={blocked||!!model.trim()&&!server.trim()||!Number.isInteger(Number(repetitions))||Number(repetitions)<1||Number(repetitions)>maxRepetitions} onClick={()=>send("prepare")}>Lauf planen</button>
       </div>
+      <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
       {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
         <span className="break-all">{runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
@@ -316,7 +325,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
   return <AdminSection helpId="ki-benchmark" id={id} title="KI-Modellbenchmark (Zusatzmodul)" description="Katalog und geprüfte Referenzen pflegen, Laufhistorie einsehen und Messwerte exportieren. Keine Änderung der produktiven KI-Konfiguration.">
     <div className="space-y-4 text-sm">
       {error&&<p role="alert" className="text-red-700">{error}</p>}
-      {status?.executionAvailable?<ExerciseControls runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist noch nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
+      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist noch nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
       {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
       {catalog&&<>

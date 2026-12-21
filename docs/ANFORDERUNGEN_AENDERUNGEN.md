@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – Parametervergleich im Adminpanel
+
+Für freigegebene Prüfungen lässt sich die Basis gezielt mit Varianten eines einzelnen Parameters vergleichen. Zur Auswahl stehen Temperatur, Kontextgröße, GPU-Layer, Denkmodus, Antwortlimit, Top P, Top K und Wiederholungsstrafe. Identische Varianten entfallen. Die GPU-Automatik lässt num_gpu im Modellaufruf aus. Andere Modellparameter, RAG und geografische Einstellungen bleiben unverändert. Die Laufplanung übernimmt keine produktiven Parameter.
+
 ## 21.12.2026 – HTTPS-Prüfung beim Fullsetup und Fachprüfung nach Installation
 
 Im Ubuntu-Test war der HTTPS-Port nach der Einrichtung trotz erfolgreicher nginx-Konfigurationsprüfung nicht erreichbar. Nur wenn der Verbindungsaufbau nach dem Deployment mit curl-Code 7 scheitert, prüft das Fullsetup die Konfiguration und den aktiven nginx-Dienst und lädt einmal neu. Anschließend muss derselbe HTTPS-Aufruf samt Zertifikats-, Hostnamen- und Antwortprüfung erfolgreich sein. Bei Zertifikatsfehlern oder unpassenden Antworten gibt es keinen zusätzlichen Reload. Die Prüfung bestehender Domains bleibt unverändert.

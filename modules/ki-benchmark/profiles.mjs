@@ -44,6 +44,12 @@ export function candidateProfiles(task,baseline,choices={}){
     const values=choices[name]??defaults[name]??[];
     if(!Array.isArray(values)||values.length>20)throw RangeError("Zu viele oder ungültige Parametervarianten: "+name);
     for(const value of values){
+      if(name==="gpuLayers"&&value===null){
+        const automatic={...base};
+        delete automatic.num_gpu;
+        add("num_gpu-auto",automatic,think);
+        continue;
+      }
       if(!Number.isFinite(value)||value<rule.min||value>rule.max||rule.integer&&!Number.isSafeInteger(value))throw RangeError("Ungültige Parametervariante: "+name);
       if(value!==base[rule.key])add(rule.key+"-"+value,{...base,[rule.key]:value},think);
     }
@@ -87,6 +93,7 @@ export function resolvePlannedProfile(task,baseline,profile){
   for(const key of changed){
     const rule=Object.values(dimensions).find(value=>value.key===key);
     const value=target[key];
+    if(key==="num_gpu"&&!Object.hasOwn(target,key)&&Number.isSafeInteger(source[key]))continue;
     if(!rule||!Number.isFinite(value)||value<rule.min||value>rule.max||
       rule.integer&&!Number.isSafeInteger(value))
       throw Error("Unzulässige Änderung im Benchmark-Parameterprofil");

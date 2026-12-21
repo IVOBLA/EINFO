@@ -22,3 +22,14 @@ test("Nur bekannte verfügbare Module öffnen den Katalog, deaktivierte bleiben 
   assert.equal(benchmarkAdminState("legacy").visible,true);
   assert.equal(benchmarkAdminState("legacy").configurable,false);
 });
+test("Die Auswahl erzeugt nur die beabsichtigte Parameterreihe und lässt das produktive Modell unberührt",async()=>{
+  const {benchmarkSweeps,benchmarkSweep}=await import("../src/components/benchmarkCaseDraft.js");
+  assert.deepEqual(benchmarkSweep("baseline"),{});
+  for(const key of Object.keys(benchmarkSweeps).filter(k=>k!=="baseline")){
+    const {profileChoices}=benchmarkSweep(key);
+    assert.deepEqual(Object.keys(profileChoices).filter(k=>profileChoices[k].length),[key]);
+    assert.ok(Array.isArray(profileChoices.temperature)&&Array.isArray(profileChoices.contexts));
+  }
+  assert.deepEqual(benchmarkSweep("gpuLayers").profileChoices.gpuLayers,[null,10,20,30]);
+  assert.throws(()=>benchmarkSweep("__proto__"));
+});

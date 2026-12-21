@@ -170,3 +170,19 @@ test("no TTFT without an intermediate content event and no completion from parti
   const cut=await streaming(['{"message":{"content":"{}"},"done":false}\n{"done":true,"done_reason":"length"}']);
   assert.equal(cut.doneReason,"length");
 });
+
+test("GPU-Automatik lässt die Layerzahl aus und bleibt genau eine Profiländerung",()=>{
+  const base={num_gpu:20,temperature:.02,num_ctx:12288};
+  const choices={temperature:[],contexts:[],gpuLayers:[null,10,20,null],baselineThink:false};
+  const profiles=candidateProfiles("operations",base,choices);
+  assert.equal(profiles.length,3);
+  const automatic=JSON.parse(JSON.stringify(profiles[1]));
+  const result=resolvePlannedProfile("operations",base,automatic);
+  assert.equal(Object.hasOwn(result.options,"num_gpu"),false);
+  assert.equal(base.num_gpu,20);
+  assert.equal(candidateProfiles("operations",result.options,choices).length,3);
+  assert.throws(()=>candidateProfiles("operations",base,{temperature:[null]}));
+  const other={...automatic,options:{...automatic.options,temperature:0}};
+  other.id=profileFingerprint("operations",other.options,other.think);
+  assert.throws(()=>resolvePlannedProfile("operations",base,other),/mehr als eine Dimension/);
+});

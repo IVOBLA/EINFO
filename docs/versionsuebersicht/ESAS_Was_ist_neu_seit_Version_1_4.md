@@ -497,6 +497,8 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 ## Optionaler KI-Modellbenchmark – noch nicht freigegeben
 
+* Die Laufplanung kann bei jedem Modell einen Parameter gegenüber dem Basisprofil variieren. Die Anzeige schätzt die maximale Schrittzahl vor der Planung. Die GPU-Automatik lässt die Layerzahl offen.
+
 * Für abgeschlossene Läufe können Administratoren die Modellantwort je Fall mit dem Prüfkriterium vergleichen und eine begründete Bewertung speichern. Vergleiche und Exporte berücksichtigen die jüngste Revision. Rohantworten, Prüferkennung und Begründung bleiben intern.
 
 * Nur bei gesonderter Ausführungsfreigabe zeigt das Adminpanel die Hochwasserübung sowie Kurztests und vollständige Standardläufe für Stabschat und Zusammenfassungen. Planung und Start sind getrennt. Die Steuerung zeigt Fortschritt und Restzeit und unterstützt Pause, Fortsetzung und kontrollierten Abbruch. Die Installation lässt die Ausführung gesperrt.
