@@ -165,7 +165,7 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       progress(index,item);
       const result=item.sequence?await executeSequenceStep(item,{adapter,repository,runId,signal,lease,firstSequenceTotal:run.plan[0].sequence.total}):await adapter.execute(item,{signal,lease});
       await lease.assertExclusive();
-      await repository.checkpoint(runId,index,{...result,durationMs:performance.now()-started},lease);
+      await repository.checkpoint(runId,index,{...result,...(item.retryOf?{retryOf:item.retryOf,originalIndex:item.originalIndex}:{}),durationMs:performance.now()-started},lease);
       measuredMs+=performance.now()-started;
       samples++;
       progress(index+1,null);

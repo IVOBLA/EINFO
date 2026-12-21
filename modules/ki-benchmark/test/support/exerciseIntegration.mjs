@@ -20,8 +20,8 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     (SELECT count(*) FROM public.protocol_entries) AS messages
     FROM public.scenario_sequences WHERE scenario_id='ci_exercise'`)).rows;
   let runtime,runId,textTask,loaded=false,count=0,unloads=0,failure;
-  const control=async action=>{
-    const req={sessionId:"ci",user:{id:5},body:action==="prepare"?(textTask?{mode:"quick",tasks:[textTask]}:{mode:"long",tasks:["operations"]}):{}};
+  const control=async (action,body)=>{
+    const req={sessionId:"ci",user:{id:5},body:body??(action==="prepare"?(textTask?{mode:"quick",tasks:[textTask]}:{mode:"long",tasks:["operations"]}):{})};
     const res={set(){},status(code){this.code=code;return this;},json(data){
       assert.equal(this.code,action==="start"?202:200,data.error);return data;
     }};
@@ -110,6 +110,19 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.deepEqual(await repository.recordReview(review),{revision:1});
       await assert.rejects(repository.recordReview(review),{status:409});
       assert.equal((await repository.comparisonRows(runId))[0].result.evaluation.qualityPassed,false);
+      const retry=await control("prepare",{retryOf:runId});
+      assert.equal(retry.total,1);
+      const original=runId;
+      runId=retry.runId;
+      await control("start");
+      const repeated=await runtime.settle();
+      assert.equal(repeated.phase,"completed",repeated.error??"");
+      const repeatedRows=await repository.comparisonRows(runId);
+      assert.equal(repeatedRows.length,1);
+      assert.equal(repeatedRows[0].result.retryOf,original);
+      assert.equal(repeatedRows[0].result.originalIndex,0);
+      assert.equal((await repository.listRuns()).find(r=>r.id===runId).retryOf,original);
+      runId=original;
       await repository.recordReview({...review,revision:1,contextValid:true});
       const latest=await repository.reviewDetail(runId,0);
       assert.equal(latest.revision,2);
@@ -125,7 +138,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.deepEqual(await state(),before);
     }
     textTask=null;
-    assert.equal(unloads,2);
+    assert.equal(unloads,4);
     runtime=create();
     ({runId}=await control("prepare"));
     const resumable=async()=> (await repository.listRuns()).find(row=>row.id===runId)?.exercise;
@@ -144,7 +157,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(gate.active,false);
       assert.deepEqual(await state(),before);
     }
-    assert.equal(unloads,4);
+    assert.equal(unloads,6);
     const rows=await repository.comparisonRows(runId);
     assert.equal(rows.length,100);
     const summary=await repository.runSummary(runId);

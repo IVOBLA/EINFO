@@ -7,6 +7,7 @@ import {createConfiguredRunPlanner} from "./runPlanning.mjs";
 import {createBenchmarkProcessAdapter} from "./processAdapter.mjs";
 import {createExerciseProvider} from "./exerciseProvider.mjs";
 import {createTextProvider,textTasks,templateDigest,validateTextPlan} from "./textProvider.mjs";
+import {prepareRetry,validateRetry} from "./retryPlan.mjs";
 import {exerciseTime} from "./longExercise.mjs";
 import {normalizeTaskConfig,selectTaskConfig,resolveLlmServerUrl} from "../../server/utils/llmTaskConfig.mjs";
 import {CONFIG} from "../../chatbot/server/config.js";
@@ -26,8 +27,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
   const reject=()=>{throw Object.assign(Error("Nur vollständige Hochwasserübungen und unterstützte Standard-Textläufe sind zulässig"),{status:409});};
   // Validate the actual plan under the runner's lease, including resume.
   // Never start or change the status of an unrelated queued job.
-  const guardedRepository={...repository,async load(id){
-    const run=await repository.load(id);
+  function validateOriginal(run){
     if(!Array.isArray(run?.plan)||!run.plan.length||run.plan.length>10000)reject();
     if(textTasks.includes(run.plan[0]?.fixture?.task)){
       validateTextPlan(run.plan);
@@ -35,7 +35,8 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     }
     if(run.plan.length%100)reject();
     for(const [index,item] of run.plan.entries()){
-      if(!item?.sequence||!item.model?.profile?.id||!item.model.taskConfigId)reject();
+      if(!item?.sequence||!item.model?.profile?.id||!item.model.taskConfigId||item.index!==index||
+        item.sequence.startIndex!==index-index%100||item.sequence.step!==index%100)reject();
       if(index%100===0){
         if(!/^[a-f0-9]{64}$/i.test(item.model.serverFingerprint??"")||!item.model.ollamaVersion||
            !/^[a-f0-9]{64}$/i.test(item.model.taskConfigId))reject();
@@ -44,10 +45,19 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       exerciseTime({item,fixture:item.fixture});
     }
     return run;
+  }
+  const guardedRepository={...repository,async load(id){
+    const run=await repository.load(id);
+    if(run?.plan?.[0]?.retryOf!==undefined){
+      await validateRetry(repository,run.plan,validateOriginal);
+      return run;
+    }
+    return validateOriginal(run);
   }};
   return createBenchmarkManager({repository:guardedRepository,maintenance,authorize,
     planner:{prepare(args){
       const request=args.request;
+      if(request?.retryOf!==undefined)return prepareRetry({repository,authorize,actor:args.actor,request,validateOriginal});
       if(["full","quick"].includes(request?.mode)&&request.tasks?.length===1&&textTasks.includes(request.tasks[0])&&
         request.includeStandard!==false&&request.customCaseIds===undefined)return textPlanner(request.mode).prepare(args);
       if(request?.mode!=="long")reject();

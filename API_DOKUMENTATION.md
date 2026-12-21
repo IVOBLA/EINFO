@@ -3027,6 +3027,7 @@ Bei der bestehenden Admin-Anfrage `GET /api/user/admin/worker/config` zeigt der 
 | GET | `/` | Installationsstatus, `disabled`, wirksames `enabled`, `executionAvailable` (Dienst geladen und SQL-Freigabe wirksam), Katalogversion |
 | GET | `/execution` | Aktueller und letzter Lauf des Prozesses, Wartungsstatus |
 | POST | `/prepare` | Mit `{"mode":"long","tasks":["operations"]}` die Hochwasserübung planen. Für Standardtexte genau eine Aufgabe (`chat` oder `summarization`) mit `mode` gleich `quick` oder `full` wählen. Die Antwort enthält die Lauf-ID. Für einen reinen GPU-Vergleich kann `profileChoices` den Wert `{"temperature":[],"contexts":[],"gpuLayers":[null,10,20,30]}` enthalten. Dabei steht `null` für die automatische Auswahl durch Ollama. |
+| POST | `/prepare` | Alternativ ausschließlich `{"retryOf":"UUID-des-Ursprungslaufs"}` für die Fehlerwiederholung übergeben. Neue Lauf-ID, separater Start. Die JSON- und CSV-Ergebnisse enthalten `retryOf` und `originalIndex` (ab 0). |
 | POST | `/runs/:id/start` | Geplanten oder pausierten Lauf anfordern. HTTP 202 bestätigt nur die Annahme. Der Status zeigt den Ausgang der Sperrprüfung. |
 | POST | `/runs/:id/pause` | Pause an der nächsten Fallgrenze anfordern |
 | POST | `/runs/:id/abort` | Kontrollierten Abbruch anfordern. Bereinigung und Freigabe im Status prüfen. |

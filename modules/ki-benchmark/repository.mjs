@@ -99,7 +99,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   });
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   const listRuns=()=>coreTransaction(async client=>(await client.query(
-    `SELECT ${runFields},
+    `SELECT ${runFields},plan #>> '{0,retryOf}' AS "retryOf",
       CASE WHEN status IN ('queued','paused') THEN COALESCE(plan #>> '{0,fixture,id}'='hochwasser-001' AND plan #>> '{0,sequence,total}'='100',false) ELSE false END AS exercise,
       CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full')
         AND plan #>> '{0,fixture,task}' IN ('chat','summarization')

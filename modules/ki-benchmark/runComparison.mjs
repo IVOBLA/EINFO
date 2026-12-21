@@ -68,7 +68,7 @@ export function compareRun(run,stored){
       const maxima=stats.map(s=>s.hostSamples[key].maxObserved).filter(Number.isFinite);
       resource[key]=maxima.length?Math.max(...maxima):null;
     }
-    const gate=comparison?.eligibleForManualReview===true&&group.mandatoryOpen===0&&group.mandatoryFailed===0&&
+    const gate=run.plan[0]?.retryOf===undefined&&comparison?.eligibleForManualReview===true&&group.mandatoryOpen===0&&group.mandatoryFailed===0&&
       base?.mandatoryOpen===0&&base?.mandatoryFailed===0&&comparison.latencyDeltaMs!==null;
     return {...publicFields,planned:expected.length,recorded:rows.length,
       versions:variants(rows.map(r=>r.ollamaVersion)),prompts:variants(rows.map(r=>r.promptVersion)),

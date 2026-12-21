@@ -31,7 +31,7 @@ export function exerciseEvidence(input){
     seen.set(key,r);
     const failed=[];
     for(const [i,row] of rows.entries()){
-      check(row?.caseId===cases[i].id&&row.catalogVersion===cases[i].version&&row.task==="operations"&&
+      check(row?.retryOf==null&&row?.caseId===cases[i].id&&row.catalogVersion===cases[i].version&&row.task==="operations"&&
         row.simulationPhase==="operations"&&row.repetition===r.repetition&&identity.every(k=>row[k]===r[k]),
         "Abweichende Übung, Reihenfolge oder Identität bei Schritt "+(offset+i+1));
       const missing=required.filter(k=>row[k]!==true);

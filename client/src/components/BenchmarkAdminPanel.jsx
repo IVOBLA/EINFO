@@ -183,7 +183,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]})
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
       {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
-        <span className="break-all">{runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
+        <span className="break-all">{r.retryOf?"Fehlerwiederholung · "+(r.exercise?"Hochwasserübung":TASKS[r.textRun.split("/")[0]]):runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
       </div>)}
     </>}
   </section>;
@@ -364,7 +364,8 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       </>}
       <h3 className="font-medium">Läufe und Ergebnisexport</h3>
       {!runs.length&&<p className="text-gray-500">Keine gespeicherten Läufe.</p>}
-      {runs.map(run=><div key={run.id} className="flex min-w-0 flex-wrap gap-2 items-center rounded border p-2"><span className="flex-1 break-all">{run.id} – {run.status} ({run.nextIndex}/{run.total})</span>
+      {runs.map(run=><div key={run.id} className="flex min-w-0 flex-wrap gap-2 items-center rounded border p-2"><span className="flex-1 break-all">{run.id} – {run.status} ({run.nextIndex}/{run.total}){run.retryOf&&<span className="block text-xs">Fehlerwiederholung zu {run.retryOf}</span>}</span>
+        {status?.executionAvailable&&!run.retryOf&&["completed","failed"].includes(run.status)&&<button type="button" className={button} data-help="ki-benchmark.retry" disabled={disabled} onClick={()=>operate(()=>call("/prepare","POST",{retryOf:run.id}))}>Fehlerwiederholung planen</button>}
         {["completed","paused","aborted","failed"].includes(run.status)&&<button data-help="ki-benchmark.comparison" type="button" className={button} disabled={busy} aria-expanded={comparison?.runId===run.id} onClick={()=>compare(run.id)}>{comparison?.runId===run.id?"Vergleich schließen":"Ergebnisse vergleichen"}</button>}
         {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
         {run.status==="completed"&&run.total>0&&!locked&&<button type="button" data-help="ki-benchmark.review" className={button} disabled={busy} aria-expanded={review===run.id} onClick={()=>setReview(review===run.id?null:run.id)}>{review===run.id?"Fachprüfung schließen":"Fachprüfung"}</button>}

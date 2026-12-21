@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – Fehlgeschlagene Benchmarkfälle wiederholen
+
+Die Wiederholung erhält eine eigene Lauf-ID mit Verweis auf den ursprünglichen Lauf und die ursprünglichen Indizes. Bei unabhängigen Textaufgaben werden die betroffenen Fälle erneut geplant, bei zusammenhängenden Übungen jede betroffene Folge einmal vollständig. Bei einem fehlgeschlagenen Lauf wird auch der erste nicht gespeicherte Schritt berücksichtigt. Abgebrochene Läufe und ungeklärte Wiederherstellungen sind ausgeschlossen. Vor Start und Fortsetzung prüft der Dienst den Plan erneut gegen die ursprünglichen Fälle und Bewertungen. Wiederholungen dienen der Fehlerkontrolle und können keine Empfehlung zur Modellübernahme begründen.
+
 ## 21.12.2026 – Parametervergleich im Adminpanel
 
 Für freigegebene Prüfungen lässt sich die Basis gezielt mit Varianten eines einzelnen Parameters vergleichen. Zur Auswahl stehen Temperatur, Kontextgröße, GPU-Layer, Denkmodus, Antwortlimit, Top P, Top K und Wiederholungsstrafe. Identische Varianten entfallen. Die GPU-Automatik lässt num_gpu im Modellaufruf aus. Andere Modellparameter, RAG und geografische Einstellungen bleiben unverändert. Die Laufplanung übernimmt keine produktiven Parameter.

@@ -1,6 +1,6 @@
 // Exports exclude raw prompts/answers by default; admin review remains separate.
 const fields=["caseId","repetition","task","modelName","modelDigest","serverId","profileId","catalogVersion","promptVersion","ollamaVersion","quantization","durationMs","loadMs","totalMs","wallMs","generationMs","ttftMs","promptTokens","outputTokens","tokensPerSecond","warmModel","residentModelBytes","residentVramBytes","residentContextLength","applicationRejected","applicationVerified","rollbackVerified","completed","firstSchemaValid","finalSchemaValid","rolesValid","factsValid","contextValid","invalidApplied","manualReviewRequired","qualityPassed","scanAttempts","scanField","cer","wer","charErrors","wordErrors","referenceCharacters","referenceWords","retrievalK","recallAtK","reciprocalRank","precisionAtK","retrievalExpectedCount","retrievalReturnedCount","retrievalMatchingCount","retrievalMissingCount","retrievalUnexpectedCount","retrievalDuplicateCount","retrievalExactSet","retrievalExactRequired","ocrExact","ocrFalseFill","ocrOmitted",
-  ...["hostCpuPercent","hostRamBytes","hostGpuPercent","hostVramBytes"].flatMap(key=>[key+"Max",key+"Samples"]),"simulationPhase"];
+  ...["hostCpuPercent","hostRamBytes","hostGpuPercent","hostVramBytes"].flatMap(key=>[key+"Max",key+"Samples"]),"simulationPhase","retryOf","originalIndex"];
 function project(row){
   const evaluation=row.evaluation||{};
   const ocr=evaluation.ocr||{};
