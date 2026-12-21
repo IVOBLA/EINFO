@@ -1,5 +1,6 @@
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
+import {validateCustomTextPlan} from "./textProvider.mjs";
 import {standardCases} from "./catalog.mjs";
 import {loadExerciseCases} from "./longExercise.mjs";
 import {validBaseProof} from "./fictionalBase.mjs";
@@ -10,12 +11,29 @@ const reject=message=>{throw Object.assign(Error(message),{status:409});};
 const standard=new Map(standardCases.map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
 const exercise=new Map(loadExerciseCases().map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
 const noBase="Fiktiver Ausgangszustand nicht nachgewiesen. Kein Prüfpaket für diesen Lauf.";
+function exerciseEvidence(runId,sequence,result){
+  const {modelContextSha256,sequenceCheckpoint,evaluation}=result;
+  if(typeof modelContextSha256!=="string"||!(/^[a-f0-9]{64}$/).test(modelContextSha256))
+    reject("Prüfsumme des Übungskontexts fehlt");
+  // A rejected step retains the previous history. Only export Core's
+  // canonical operations for this exact step, never the model proposal.
+  const last=sequenceCheckpoint?.context?.history?.at(-1);
+  const current=last?.stepId===`benchmark:${runId}:${sequence.startIndex}:${sequence.step}`;
+  if(!current){
+    if(evaluation.applicationVerified)reject("Bestätigte Übungsoperationen fehlen");
+    return {modelContextSha256,appliedOperations:null};
+  }
+  let operations;
+  try{operations=JSON.parse(last.raw).operations;}catch{}
+  if(!operations?.board||!operations?.protokoll)reject("Ungültige Übungsoperationen");
+  return {modelContextSha256,appliedOperations:{board:operations.board,protokoll:operations.protokoll}};
+}
 export function reviewPackage(run,rows){
   if(run?.status!=="completed"||!run.nextIndex||run.nextIndex!==run.plan.length||rows.length!==run.nextIndex)
     reject("Vollständig abgeschlossener Lauf erforderlich");
-  // Admin-entered cases are not proven fictional; review them in ESAS only.
-  if(run.plan.some(item=>item?.textMode==="custom"||item?.fixture?.version?.startsWith?.("custom-")))
-    reject("Eigene Testfälle können Echtdaten enthalten. Kein Prüfpaket für diesen Lauf; bitte in der Fachprüfung bewerten.");
+  // Only a homogeneous, revision-bound text plan without external context.
+  const custom=run.plan.some(item=>item?.textMode==="custom"||item?.fixture?.version?.startsWith?.("custom-"));
+  if(custom)validateCustomTextPlan(run.plan);
   const bases=new Set();
   const cases=run.plan.map(({fixture:f,model:m,index,repetition,templateDigest,sequence},i)=>{
     const {case_index,result:r}=rows[i];
@@ -25,7 +43,7 @@ export function reviewPackage(run,rows){
     // Text cases carry their complete fictional context in the catalog.
     // Hochwasserübung and ScenarioPack need the Core proof of the fixed,
     // empty starting state (3.3); all cases of a run share one base.
-    const text=["chat","summarization","situation-question","analysis"].includes(f.task)&&isDeepStrictEqual(standard.get(f.id),f);
+    const text=custom||["chat","summarization","situation-question","analysis"].includes(f.task)&&isDeepStrictEqual(standard.get(f.id),f);
     // Standard start/step cases (3.5) add catalog-defined fictional rows,
     // so each case has its own proven base digest.
     const single=!sequence&&isStandardSimulationCase(f)&&r.simulationPhase===(f.task==="start"?"start":"operations");
@@ -43,6 +61,7 @@ export function reviewPackage(run,rows){
       model:m.name,modelDigest:m.digest,profileId:m.profile.id,serverId:m.serverId,
       input:f.prompt,criterion:f.criterion,expectedFacts:f.expectedFacts??[],reference:f.reference??null,
       answer:r.raw,answerSha256:hash(r.raw),...(proof?{base:proof}:{}),
+      ...(sequence?exerciseEvidence(run.id,sequence,r):{}),
       technical:{completed,firstSchemaValid,finalSchemaValid,applicationVerified,applicationRejected,rollbackVerified}};
   });
   const shared=[...bases][0];

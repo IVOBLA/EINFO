@@ -4,7 +4,7 @@
 // passed to the child environment. The child has no SQL client interface.
 import {fork} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {randomUUID} from "node:crypto";
+import {createHash,randomUUID} from "node:crypto";
 import {snapshotSequenceContext} from "./runner.mjs";
 import {sequenceValidationContext} from "./evaluate.mjs";
 
@@ -247,7 +247,10 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
         // probe proof of the fictional base is stored with the result.
         let result=value;
         if(result&&typeof result==="object"&&!Array.isArray(result)){
-          const {baseVersion,baseDigest,...rest}=result,base=job.prepared?.fictionalBase;
+          const {baseVersion,baseDigest,modelContextSha256,...rest}=result,base=job.prepared?.fictionalBase;
+          // Hash the actual messages in Core, never a worker-supplied digest.
+          if(sequence&&Array.isArray(job.prepared?.messages))
+            rest.modelContextSha256=createHash("sha256").update(JSON.stringify(job.prepared.messages)).digest("hex");
           result={...rest,...(base?{baseVersion:base.version,baseDigest:base.digest}:{})};
         }
         resolve(sequence?{result,context:job.proof?job.sequenceNext:job.sequenceContext,proof:job.proof}:result);

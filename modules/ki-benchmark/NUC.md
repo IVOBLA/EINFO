@@ -108,7 +108,13 @@ Im Adminpanel unter KI-Modell-Verwaltung → Modellbenchmark mit entsperrtem Mas
 „Server abrufen“, Kandidaten unter „Modellserver“ markieren, „Lauf planen“ und „Starten“. Die Ansicht bis zum Abschluss
 geöffnet lassen. „Pausieren“ hält an der nächsten Fallgrenze; dieselbe Lauf-ID später mit „Fortsetzen“ weiterführen.
 
-Nach jedem Lauf sichern: PDF, CSV, JSON und das Prüfpaket. Das Prüfpaket im Claude-Projekt „EINFO“ hochladen; die
+Bei der Hochwasserübung enthält das Prüfpaket je Schritt die von Core bestätigten Operationen
+(`appliedOperations`, ohne Bestätigung `null`). Vom vollständigen Nachrichtenverlauf wird nur die SHA-256-Prüfsumme
+(`modelContextSha256`) ausgegeben. Fehlt diese bei einem älteren Übungslauf, ist kein Prüfpaket möglich.
+Auch eigene Textfälle müssen vollständig fiktiv sein. Eingabe, Sollfakten und Modellantwort werden exportiert.
+
+Nach jedem Lauf PDF, CSV, JSON und das Prüfpaket sichern.
+Das Prüfpaket im Claude-Projekt „EINFO“ hochladen und die
 Bewertungsdatei von Claude unter „Bewertungen importieren“ einlesen. Eine Profilübernahme ist eine gesonderte
 Bestätigung im Adminpanel.
 

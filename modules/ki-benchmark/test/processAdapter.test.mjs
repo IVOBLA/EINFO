@@ -502,6 +502,7 @@ test("Hochwasserübung über 100 echte Worker-Aufträge mit ESAS-Vorlagen und Ne
     assert.ok(!user.includes("PRIVATE_UUID")&&!user.includes(cases[i].criterion));
     if(i)assert.ok(user.includes('"id":'+i+',"information":"Stand '+i+'"'));
     assert.equal(rows[i].sequenceCheckpoint.context.history.length,i+1);
+    assert.equal(rows[i].modelContextSha256,createHash("sha256").update(JSON.stringify(body.messages)).digest("hex"));
     // Core attests the fictional starting state of every step (3.3).
     assert.equal(rows[i].baseVersion,"leer-2026-12-21.1");assert.equal(rows[i].baseDigest,"f".repeat(64));
   }
@@ -731,5 +732,12 @@ test("Eigene Textfälle sind als eigener Lauf ausführbar und an die gespeichert
   const chat=f.requests.findLast(r=>r.path==="/api/chat"&&r.body.keep_alive!==0).body;
   assert.ok(JSON.stringify(chat.messages).includes("Eigener Fall analysis"));
   assert.equal(rows[0].evaluation.manualReviewRequired,true);
-  assert.throws(()=>reviewPackage({...run,status:"completed",nextIndex:1},[{case_index:0,result:rows[0]}]),/Eigene Testfälle/);
+  const packet=()=>reviewPackage({...run,status:"completed",nextIndex:1},[{case_index:0,result:rows[0]}]);
+  const [entry]=packet().cases;
+  assert.equal(entry.input,run.plan[0].fixture.prompt);
+  assert.equal(entry.version,run.plan[0].fixture.version);
+  assert.deepEqual(entry.expectedFacts,["3,1"]);
+  assert.equal(Object.hasOwn(entry,"createdBy"),false);
+  run.plan[0].fixture.context={activeRoles:["S3"]};
+  assert.throws(packet);
 });

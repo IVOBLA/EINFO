@@ -33,6 +33,9 @@ test("Prüfpaket für Hochwasserübung und ScenarioPack nur mit nachgewiesenem f
     const rows=plan.map(({fixture:f,index})=>({case_index:index,result:{caseId:f.id,task:f.task,catalogVersion:f.version,
       modelDigest:model.digest,modelName:model.name,profileId:model.profile.id,serverId:"local",repetition:0,
       raw:"{\"operations\":{}}",simulationPhase:phase,promptVersion:"p",baseVersion:base.version,baseDigest:base.digest,
+      ...(sequence?{modelContextSha256:"a".repeat(64),sequenceCheckpoint:{context:{private:"INTERN",history:[{
+        stepId:`benchmark:r:0:${index}`,raw:JSON.stringify({operations:{board:{},protokoll:{create:[{nr:index+1}]}}})
+      }]}}}:{}),
       evaluation:{completed:true,applicationVerified:true,rollbackVerified:true}}}));
     return {run:{id:"r",status:"completed",nextIndex:plan.length,plan,catalog_version:"c"},rows};
   };
@@ -42,6 +45,18 @@ test("Prüfpaket für Hochwasserübung und ScenarioPack nur mit nachgewiesenem f
     const packet=reviewPackage(run,rows);
     assert.deepEqual(packet.base,base);
     assert.equal(packet.cases.length,fixtures.length);
+    if(sequence){
+      assert.doesNotMatch(JSON.stringify(packet),/INTERN|sequenceCheckpoint/);
+      assert.equal(packet.cases[1].modelContextSha256,"a".repeat(64));
+      assert.deepEqual(packet.cases[1].appliedOperations,{board:{},protokoll:{create:[{nr:2}]}});
+      const changed=structuredClone(rows);
+      changed[1].result.sequenceCheckpoint=changed[0].result.sequenceCheckpoint;
+      assert.throws(()=>reviewPackage(run,changed),/Übungsoperationen fehlen/);
+      changed[1].result.evaluation.applicationVerified=false;
+      assert.equal(reviewPackage(run,changed).cases[1].appliedOperations,null);
+      delete changed[1].result.modelContextSha256;
+      assert.throws(()=>reviewPackage(run,changed),/Übungskontexts/);
+    }
     // Missing, foreign or mixed starting states are refused with the reason.
     for(const patch of [{baseDigest:undefined},{baseVersion:"leer-alt"},{baseDigest:"e".repeat(64)}]){
       const changed=structuredClone(rows);Object.assign(changed.at(-1).result,patch);

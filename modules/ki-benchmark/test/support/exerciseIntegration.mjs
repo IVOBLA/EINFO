@@ -252,6 +252,8 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     const exercisePacket=await repository.exportReviews(runId);
     assert.deepEqual(exercisePacket.base,experimentalBase);
     assert.equal(exercisePacket.cases.length,100);
+    assert.ok(exercisePacket.cases.every(c=>c.appliedOperations?.board&&c.appliedOperations.protokoll&&
+      /^[a-f0-9]{64}$/.test(c.modelContextSha256)));
     assert.doesNotMatch(JSON.stringify(exercisePacket),/ECHTDATEN/);
     const summary=await repository.runSummary(runId);
     const report=exerciseEvidence(JSON.parse(exportJson(rows.map(row=>row.result),
