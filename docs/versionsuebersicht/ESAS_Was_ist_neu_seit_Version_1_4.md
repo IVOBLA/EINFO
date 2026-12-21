@@ -515,4 +515,6 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Die Ausführung von Modellbenchmarks gibt die Systemadministration nur im Wartungsfenster am Server frei und sperrt sie danach wieder. Jede Freigabe und Sperre wird mit Zeitpunkt, Systembenutzer und Rechner protokolliert. Das Adminpanel zeigt Status und letzte Änderung nur an.
 * Hochwasserübung, ScenarioPack, Simulationsstart und einzelne Simulationsschritte beginnen in einem festen, fiktiven Ausgangszustand. Einsätze, Meldungen und Aufgaben des Arbeitsbereichs gelangen nicht in das Modell. Für diese Läufe ist ein Prüfpaket verfügbar.
 * Zusätzlich lassen sich Lageanalyse, Lagefragen, Simulationsstart und einzelne Simulationsschritte als Kurztest oder mit allen Standardfällen sowie die aktiven eigenen Fälle einer Textaufgabe ausführen.
+* Der Benchmark lässt sich auch nach einem beendeten Stab ausführen, ohne Initialsetup. Ein aktiver Stab oder ein eingeschalteter Demomodus verhindert den Start weiterhin.
+* Installation und Freigabe des Zusatzmoduls stoppen laufende ESAS-Dienste selbst und starten sie danach wieder.
 * Offen: echte Messung am Zielrechner und fachliche Gesamtabnahme. Das Zusatzmodul ist keine Voraussetzung für ESAS.

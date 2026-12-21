@@ -214,7 +214,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   }
   return <section className="space-y-2 rounded border p-3">
     <h3 className="font-semibold">Modellläufe planen und steuern</h3>
-    <p>Nur bei heruntergefahrenem Stab ohne Demo. Vor dem Start externe Schreiber, Fetcher, Chatbot und Worker stoppen. Scan und Sicherung müssen abgeschlossen sein.</p>
+    <p>Nur ohne aktiven Stab (Normalbetrieb oder beendeter Stab) und ohne Demomodus. Vor dem Start externe Schreiber, Fetcher, Chatbot und Worker stoppen. Scan und Sicherung müssen abgeschlossen sein.</p>
     {error&&<p role="alert" className="text-red-700">{error}</p>}
     {!live&&<p role="status">Laufstatus wird geprüft. Bei Verbindungsfehlern den Status erneut abrufen.</p>}
     {job&&<div role="status" className="break-all">
