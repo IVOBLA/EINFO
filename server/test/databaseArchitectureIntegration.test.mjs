@@ -86,6 +86,40 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         assert.ok(cats.includes("Hochwasser"));assert.ok(!cats.includes("Türöffnung"));
       }finally{await owner.end();}
     }finally{await admin.query("DROP DATABASE einfo_config");}
+    // 3.9: the first update after the merge raises an existing Geo v3 stock
+    // with an import role to v6. Existing places must stay and the new
+    // maintenance barrier must revoke and restore the importer connection.
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM pg_roles WHERE rolname='einfo_geo_importer'")).rows[0].n,0);
+    await admin.query("CREATE ROLE einfo_geo_importer LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS");
+    try{
+      await admin.query("CREATE DATABASE einfo_geo TEMPLATE template0");
+      try{
+        // As provisioned: no PUBLIC connect right, only the explicit importer grant.
+        await admin.query("REVOKE CONNECT, TEMPORARY ON DATABASE einfo_geo FROM PUBLIC");
+        const owner=await connectOwner("einfo_geo");
+        try{
+          const installationId=randomUUID(),migrations=migrationsForRole("geo");
+          assert.equal(DATABASE_SCHEMA_VERSIONS.geo,6);
+          await applyDatabaseMigrations(owner,{role:"geo",installationId,migrations:migrations.slice(0,3)});
+          assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,3);
+          await owner.query("GRANT CONNECT ON DATABASE einfo_geo TO einfo_geo_importer");
+          await owner.query(`INSERT INTO einfo_local.web_places(street,lat,lon,geom)
+            VALUES('CI Bestandsstraße',46.72,14.09,public.ST_SetSRID(public.ST_MakePoint(14.09,46.72),4326))`);
+          const before=(await owner.query("SELECT street,lat,lon FROM einfo_local.web_places ORDER BY street")).rows;
+          await applyDatabaseMigrations(owner,{role:"geo",installationId,migrations});
+          assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,DATABASE_SCHEMA_VERSIONS.geo);
+          assert.deepEqual((await owner.query("SELECT street,lat,lon FROM einfo_local.web_places ORDER BY street")).rows,before);
+          const connect=async()=>(await owner.query("SELECT has_database_privilege('einfo_geo_importer','einfo_geo','CONNECT') AS ok")).rows[0].ok;
+          assert.equal(await connect(),true);
+          const lease=randomUUID();
+          assert.equal((await owner.query("SELECT einfo_meta.switch_maintenance_lease($1,true) AS ok",[lease])).rows[0].ok,true);
+          assert.equal(await connect(),false);
+          assert.equal((await owner.query("SELECT einfo_meta.switch_maintenance_lease($1,false) AS ok",[lease])).rows[0].ok,true);
+          assert.equal(await connect(),true);
+          assert.deepEqual((await owner.query("SELECT street,lat,lon FROM einfo_local.web_places ORDER BY street")).rows,before);
+        }finally{await owner.end();}
+      }finally{await admin.query("DROP DATABASE einfo_geo");}
+    }finally{await admin.query("DROP ROLE einfo_geo_importer");}
     env=await provisionDatabaseArchitecture({admin,connectOwner,host:adminConfig.host,port:adminConfig.port});
     const preSecretBootstrap={...env};
     delete preSecretBootstrap.EINFO_DB_CONFIG_SECRET_KEY;
