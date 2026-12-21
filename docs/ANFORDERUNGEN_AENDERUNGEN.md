@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – Fachprüfung im optionalen Benchmark
+
+Mit dem Modulupdate über --mit-benchmark wird ausschließlich das optionale Core-Schema auf Revision 2 angehoben. Die neue Tabelle ki_benchmark_reviews speichert je abgeschlossenem Fall Faktenprüfung, Kontextprüfung, Begründung, Prüfer und Zeitpunkt. Der Laufzeitdienst darf Bewertungen lesen und anfügen. Unveränderte Originalmessungen bleiben erhalten. Die jüngste Revision fließt ohne Rohantwort, Prüferkennung oder Begründung in den Vergleich und Export ein. Technische Ausschlusskriterien bleiben verbindlich. Die Moduldeinstallation entfernt alle Revisionen vor den zugehörigen Ergebnissen. Vor einer Entfernung gewünschte Ergebnisberichte gesondert sichern. Vorhandene Installationen auf Revision 1 können ihre bisherigen Messwerte bis zum Modulupdate weiterhin lesen.
+
 ## 21.12.2026 – Kurztests und vollständige Standardläufe für Stabschat und Zusammenfassungen
 
 Das Adminpanel bietet bei gesonderter Ausführungsfreigabe die Auswahl von Aufgabe und Umfang an. Die Textläufe verwenden die vorhandenen ESAS-Vorlagen. Bei Zusammenfassungen formatiert ESAS den Falltext als isolierte Lagemeldung und verwendet die konfigurierten Zusammenfassungsparameter. Für den Stabschat bleibt der Verlauf leer. Die Referenzfakten dienen ausschließlich der Auswertung. Geänderte Vorlagen und abweichende Fallfolgen verhindern die weitere Ausführung. Die technische Prüfung mit vorgegebenen Antworten ersetzt keine fachliche Abnahme.

@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 594 |
-| davon mit Hoverhelp | 594 (100 %) |
-| Hilfetexte (Controls) | 602 |
+| Bedienelemente im Adminpanel | 601 |
+| davon mit Hoverhelp | 601 (100 %) |
+| Hilfetexte (Controls) | 609 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 33 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 40 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -329,6 +329,12 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | input:number | `ki-benchmark.repetitions` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.prepare` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.start` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.prevReview` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.nextReview` |
+| components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.reviewFacts` |
+| components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.reviewContext` |
+| components/BenchmarkAdminPanel.jsx | textarea | `ki-benchmark.reviewNote` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.saveReview` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.refresh` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.filter` |
 | components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.standard` |
@@ -352,6 +358,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.csv` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.json` |
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.pdf` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.review` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.enabled` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.role` |
 | components/AiActionsAdminPanel.jsx | button:button | `ai-actions.history` |

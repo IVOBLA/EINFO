@@ -180,8 +180,77 @@ export function ExerciseControls({runs,locked,busy,reload,onActive}){
   </section>;
 }
 
+export function CaseReview({run,locked,onSaved}){
+  const [index,setIndex]=useState(0),[detail,setDetail]=useState(null),[error,setError]=useState("");
+  const [facts,setFacts]=useState(""),[context,setContext]=useState(""),[note,setNote]=useState("");
+  const [saving,setSaving]=useState(false),[revision,setRevision]=useState(0),[dirty,setDirty]=useState(false);
+  const savingRef=useRef(false);
+  const url="/runs/"+encodeURIComponent(run.id)+"/reviews/"+index;
+  useEffect(()=>{
+    const request=new AbortController();
+    setDetail(null);setError("");setDirty(false);setFacts("");setContext("");setNote("");
+    if(!locked)call(url,"GET",undefined,request.signal).then(data=>{
+      if(request.signal.aborted)return;
+      if(data.id!==run.id||data.index!==index||data.total!==run.total)throw Error("Falsche Fallzuordnung");
+      setDetail(data);
+      setFacts(data.factsValid==null?"":String(data.factsValid));
+      setContext(data.contextValid==null?"":String(data.contextValid));
+      setNote(data.note??"");
+    }).catch(e=>{if(!request.signal.aborted)setError(e.message);});
+    return ()=>request.abort();
+  },[url,revision,locked,run.id,index,run.total]);
+  if(locked)return null;
+  const current=detail?.index===index&&detail?.id===run.id?detail:null;
+  const canSave=current&&dirty&&facts&&context&&note.trim()&&!saving;
+  function change(next){
+    if(!savingRef.current&&(!dirty||window.confirm("Ungespeicherte Bewertung verwerfen?")))setIndex(next);
+  }
+  async function save(){
+    if(!canSave||savingRef.current)return;
+    savingRef.current=true;setSaving(true);setError("");
+    try{
+      const data=await call(url,"POST",{revision:current.revision,factsValid:facts==="true",contextValid:context==="true",note:note.trim()});
+      if(data.revision!==current.revision+1)throw Error("Revision nicht bestätigt");
+      setDirty(false);setRevision(n=>n+1);onSaved();
+    }catch(e){setError(e.message);}
+    finally{savingRef.current=false;setSaving(false);}
+  }
+  return <section className="w-full min-w-0 space-y-3 rounded border bg-gray-50 p-3">
+    <div className="flex flex-wrap items-center gap-2">
+      <button type="button" className={button} data-help="ki-benchmark.prevReview" disabled={!index||saving} onClick={()=>change(index-1)}>Zurück</button>
+      <strong>Fall {index+1} von {run.total}</strong>
+      <button type="button" className={button} data-help="ki-benchmark.nextReview" disabled={index+1>=run.total||saving} onClick={()=>change(index+1)}>Weiter</button>
+    </div>
+    {error&&<p role="alert" className="text-red-700">{error}</p>}
+    {!current&&!error&&<p role="status">Lade Fall …</p>}
+    {current&&<>
+      <p className="break-all">{current.caseId} · {current.model} auf {current.server} · {current.version}</p>
+      <div className="grid gap-3 md:grid-cols-2">
+        <div className="min-w-0 space-y-2 break-words"><strong>Auftrag</strong><p className="whitespace-pre-wrap">{current.prompt}</p>
+          <strong>Prüfkriterium</strong><p>{current.criterion}</p>
+          {!!current.expectedFacts?.length&&<p>Referenzfakten · {current.expectedFacts.join(" · ")}</p>}
+          {current.reference!=null&&<p className="whitespace-pre-wrap">Solltext · {current.reference||"(leer)"}</p>}
+        </div>
+        <div className="min-w-0"><strong>Modellantwort · vertraulich</strong>
+          <pre className="max-h-80 overflow-auto whitespace-pre-wrap break-words rounded bg-white p-2 text-xs">{current.answer||"(leer)"}</pre>
+        </div>
+      </div>
+      {!current.completed&&<p className="text-red-700">Antwort unvollständig. Die Fachprüfung hebt technische Fehler nicht auf.</p>}
+      {["start","operations"].includes(current.task)&&<p>Erstes Format / finales Format / Rücknahme · {[current.firstSchemaValid,current.finalSchemaValid,current.rollbackVerified].map(v=>v===true?"bestätigt":v===false?"fehlgeschlagen":"offen").join(" / ")}</p>}
+      <p role="status">{current.revision?"Revision "+current.revision+" · "+current.actor+" · "+new Date(current.reviewedAt).toLocaleString("de-AT"):"Noch nicht fachlich geprüft"}</p>
+      <div className="grid gap-2 md:grid-cols-2">
+        <label>Fakten vollständig und korrekt<select className={field} data-help="ki-benchmark.reviewFacts" disabled={saving} value={facts} onChange={e=>{setFacts(e.target.value);setDirty(true);}}><option value="">Bitte prüfen</option><option value="true">Ja</option><option value="false">Nein</option></select></label>
+        <label>Kontext und Prüfkriterium erfüllt<select className={field} data-help="ki-benchmark.reviewContext" disabled={saving} value={context} onChange={e=>{setContext(e.target.value);setDirty(true);}}><option value="">Bitte prüfen</option><option value="true">Ja</option><option value="false">Nein</option></select></label>
+      </div>
+      <label className="block">Begründung<textarea className={field} data-help="ki-benchmark.reviewNote" maxLength={1000} disabled={saving} value={note} onChange={e=>{setNote(e.target.value);setDirty(true);}}/></label>
+      <button type="button" className={button} data-help="ki-benchmark.saveReview" disabled={!canSave} onClick={save}>Fachprüfung speichern</button>
+    </>}
+  </section>;
+}
+
 export default function BenchmarkAdminPanel({id,locked=false}){
   const [running,setRunning]=useState(false);
+  const [review,setReview]=useState(null);
   const [comparison,setComparison]=useState(null);
   const [catalog,setCatalog]=useState(null),[runs,setRuns]=useState([]),[status,setStatus]=useState(null);
   const [draft,setDraft]=useState(empty),[editing,setEditing]=useState(null),[filter,setFilter]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -289,6 +358,8 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       {runs.map(run=><div key={run.id} className="flex min-w-0 flex-wrap gap-2 items-center rounded border p-2"><span className="flex-1 break-all">{run.id} – {run.status} ({run.nextIndex}/{run.total})</span>
         {["completed","paused","aborted","failed"].includes(run.status)&&<button data-help="ki-benchmark.comparison" type="button" className={button} disabled={busy} aria-expanded={comparison?.runId===run.id} onClick={()=>compare(run.id)}>{comparison?.runId===run.id?"Vergleich schließen":"Ergebnisse vergleichen"}</button>}
         {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
+        {run.status==="completed"&&run.total>0&&!locked&&<button type="button" data-help="ki-benchmark.review" className={button} disabled={busy} aria-expanded={review===run.id} onClick={()=>setReview(review===run.id?null:run.id)}>{review===run.id?"Fachprüfung schließen":"Fachprüfung"}</button>}
+        {review===run.id&&!locked&&run.status==="completed"&&<CaseReview run={run} locked={locked} onSaved={()=>setComparison(null)}/>}
         {comparison?.runId===run.id&&<RunComparison groups={comparison.groups}/>}
       </div>)}
       </>}

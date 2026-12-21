@@ -29,7 +29,7 @@ test('removal refuses running or recovery-marked benchmarks before DDL',async()=
   const core={query:async(sql,params)=>{
     statements.push(sql);
     if(sql.includes('exclusive_maintenance'))return {rows:[]};
-    if(sql.includes('pg_class'))return {rows:params[0].map(relname=>({relname}))};
+    if(sql.includes('pg_class'))return {rows:params[0].filter(name=>name!=="ki_benchmark_reviews").map(relname=>({relname}))};
     if(sql.includes('SELECT version'))return {rows:[{version:1}]};
     if(sql.includes('SELECT EXISTS'))return {rows:[{active:true}]};
     throw Error('Unexpected SQL '+sql);

@@ -83,6 +83,32 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     res.json({ok:true});
   },{write:true}));
   router.get("/runs",handle(async({res})=>res.json({runs:await repository.listRuns()})));
+  function reviewKey({id,index}){
+    if(!uuid.test(id)||!/^([0-9]|[1-9][0-9]{1,3})$/.test(index))throw reject(400,"Ungültige Lauf-ID oder Fallnummer");
+    return {id,index:Number(index)};
+  }
+  // Raw model output is sensitive. Never reuse this response for export.
+  router.get("/runs/:id/reviews/:index",handle(async({req,res})=>{
+    if(isUnlocked()!==true)throw reject(423,"Master-Lock aktiv");
+    const {id,index}=reviewKey(req.params);
+    const row=await repository.reviewDetail(id,index);
+    const {prompt,criterion,expectedFacts,reference}=row.fixture;
+    res.json({id,index,total:row.total,task:row.task,caseId:row.caseId,version:row.version,
+      model:row.model,server:row.server,prompt,criterion,expectedFacts,reference,answer:row.answer,
+      completed:row.evaluation.completed===true,firstSchemaValid:row.evaluation.firstSchemaValid,
+      finalSchemaValid:row.evaluation.finalSchemaValid,rollbackVerified:row.evaluation.rollbackVerified,
+      revision:row.revision??0,factsValid:row.factsValid,contextValid:row.contextValid,note:row.note,reviewedAt:row.reviewedAt,actor:row.actor});
+  }));
+  router.post("/runs/:id/reviews/:index",handle(async({req,res,id:actor})=>{
+    const key=reviewKey(req.params),body=req.body;
+    if(!body||typeof body!=="object"||Array.isArray(body)||Object.keys(body).length!==4||
+      !Number.isSafeInteger(body.revision)||body.revision<0||body.revision>=2147483647||
+      typeof body.factsValid!=="boolean"||typeof body.contextValid!=="boolean"||
+      typeof body.note!=="string"||!body.note.trim()||body.note.length>1000||body.note.includes("\0"))
+      throw reject(400,"Revision, Faktenprüfung, Kontextprüfung und Begründung erforderlich");
+    res.status(201).json(await repository.recordReview({...key,actor,revision:body.revision,
+      factsValid:body.factsValid,contextValid:body.contextValid,note:body.note.trim()}));
+  },{write:true}));
   router.get("/runs/:id/comparison",handle(async({req,res})=>{
     const {id}=req.params;
     if(!uuid.test(id))throw reject(400,"Ungültige Lauf-ID");

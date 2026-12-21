@@ -1,6 +1,6 @@
 import {readFile} from "node:fs/promises";
 const owned=Object.freeze({
-  core:["ki_benchmark_core_version","ki_benchmark_runs","ki_benchmark_results"],
+  core:["ki_benchmark_core_version","ki_benchmark_runs","ki_benchmark_results","ki_benchmark_reviews"],
   config:["ki_benchmark_config_version","ki_benchmark_settings","ki_benchmark_custom_cases"]
 });
 // Only fixed, separately provisioned application roles receive explicit
@@ -9,7 +9,8 @@ const runtimeGrants=Object.freeze({
   core:[
     "GRANT SELECT ON TABLE public.ki_benchmark_core_version TO einfo_core_runtime",
     "GRANT SELECT, INSERT, UPDATE ON TABLE public.ki_benchmark_runs TO einfo_core_runtime",
-    "GRANT SELECT, INSERT ON TABLE public.ki_benchmark_results TO einfo_core_runtime"
+    "GRANT SELECT, INSERT ON TABLE public.ki_benchmark_results TO einfo_core_runtime",
+    "GRANT SELECT, INSERT ON TABLE public.ki_benchmark_reviews TO einfo_core_runtime"
   ],
   config:[
     "GRANT SELECT ON TABLE public.ki_benchmark_config_version, public.ki_benchmark_settings TO einfo_config_runtime",
@@ -25,15 +26,18 @@ async function existing(client,role){
 async function inspect(client,role){
   const tables=await existing(client,role);
   if(!tables.size)return false;
-  if(tables.size!==owned[role].length)throw conflict("Unvollständige modul-eigene SQL-Installation");
+  if(!tables.has(owned[role][0]))throw conflict("Unvollständige modul-eigene SQL-Installation");
   const table=role==="core"?"public.ki_benchmark_core_version":"public.ki_benchmark_config_version";
   const {rows}=await client.query("SELECT version FROM "+table+" WHERE singleton");
-  if(rows.length!==1||rows[0].version!==1)throw conflict("Unbekannte Modul-Schemaversion");
-  return true;
+  const revision=rows[0]?.version;
+  if(rows.length!==1||!(revision===1||role==="core"&&revision===2))throw conflict("Unbekannte Modul-Schemaversion");
+  const expected=role==="core"&&revision===1?owned.core.slice(0,3):owned[role];
+  if(tables.size!==expected.length||expected.some(name=>!tables.has(name)))throw conflict("Unvollständige modul-eigene SQL-Installation");
+  return revision;
 }
 export async function inspectBenchmarkInstallation({core,config}){
   const [a,b]=await Promise.all([inspect(core,"core"),inspect(config,"config")]);
-  return {installed:a&&b,partial:a!==b};
+  return {installed:!!a&&!!b,partial:!!a!==!!b};
 }
 async function transact(client,work){
   await client.query("BEGIN");
@@ -60,7 +64,11 @@ export async function changeBenchmarkInstallation({core,config,action,verifyStop
     if(action==="remove"&&!installed)continue;
     const filename=role+(action==="remove"?"-remove":"")+"-001.sql";
     await transact(client,async()=>{
+      if(role==="core"&&action==="remove"&&installed===2)
+        await client.query(await readFile(new URL("./migrations/core-remove-002.sql",import.meta.url),"utf8"));
       if(!installed||action==="remove")await client.query(await readFile(new URL("./migrations/"+filename,import.meta.url),"utf8"));
+      if(role==="core"&&action==="install"&&installed!==2)
+        await client.query(await readFile(new URL("./migrations/core-002.sql",import.meta.url),"utf8"));
       // Reapply grants also for an existing installation (upgrade/repair).
       if(action==="install")for(const sql of runtimeGrants[role])await client.query(sql);
     });

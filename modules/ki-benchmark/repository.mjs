@@ -39,11 +39,64 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   });
   const results=id=>coreTransaction(async client=>(await client.query("SELECT case_index,result,recorded_at FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id])).rows);
   // Omit raw answers and large context checkpoints before transfer.
-  const comparisonRows=id=>coreTransaction(async client=>(await client.query(
-    `SELECT case_index,
+  const reviewAvailable=async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows[0]?.version===2;
+  const comparisonRows=id=>coreTransaction(async client=>{
+    const reviews=await reviewAvailable(client);
+    const join=reviews?`LEFT JOIN (
+      SELECT DISTINCT ON (case_index) case_index,facts_valid,context_valid
+      FROM public.ki_benchmark_reviews WHERE run_id=$1::uuid ORDER BY case_index,revision DESC
+    ) latest USING(case_index)`:"";
+    const {rows}=await client.query(`SELECT case_index,
+      ${reviews?"latest.facts_valid,latest.context_valid,":""}
       (result - ARRAY['raw','sequenceCheckpoint','prompt','messages','reference','image','rankedIds','evaluation']::text[]) ||
       jsonb_build_object('evaluation', CASE WHEN jsonb_typeof(result->'evaluation')='object' THEN (result->'evaluation') - ARRAY['factMatches','validationError','applicationError']::text[] END) AS result
-      FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index LIMIT 10001`,[id])).rows);
+      FROM public.ki_benchmark_results ${join} WHERE run_id=$1::uuid ORDER BY case_index LIMIT 10001`,[id]);
+    return rows.map(({case_index,result,facts_valid,context_valid})=>{
+      const e=result?.evaluation;
+      if(e&&typeof facts_valid==="boolean"&&typeof context_valid==="boolean"){
+        e.factsValid=e.factsValid!==false&&facts_valid;
+        e.contextValid=e.contextValid!==false&&context_valid;
+        e.qualityPassed=e.qualityPassed!==false&&e.factsValid&&e.contextValid;
+        e.manualReviewRequired=false;
+      }
+      return {case_index,result};
+    });
+  });
+  const reviewDetail=(id,index)=>coreTransaction(async client=>{
+    if(!await reviewAvailable(client))throw fail("Fachprüfung erfordert Modulaktualisierung mit --mit-benchmark");
+    const {rows}=await client.query(`SELECT r.status,r.next_index AS total,
+      (r.plan -> $2::int -> 'fixture') - ARRAY['image','context']::text[] AS fixture,
+      b.result ->> 'raw' AS answer,b.result ->> 'modelName' AS model,
+      b.result ->> 'caseId' AS "caseId",b.result ->> 'catalogVersion' AS version,
+      b.result ->> 'task' AS task,b.result ->> 'serverId' AS server,
+      (b.result -> 'evaluation') - 'factMatches' AS evaluation,
+      v.revision,v.actor_id AS actor,v.recorded_at AS "reviewedAt",v.facts_valid AS "factsValid",v.context_valid AS "contextValid",v.note
+      FROM public.ki_benchmark_runs r JOIN public.ki_benchmark_results b ON b.run_id=r.id
+      LEFT JOIN LATERAL (SELECT revision,actor_id,recorded_at,facts_valid,context_valid,note FROM public.ki_benchmark_reviews
+        WHERE run_id=b.run_id AND case_index=b.case_index ORDER BY revision DESC LIMIT 1) v ON true
+      WHERE r.id=$1::uuid AND b.case_index=$2::int AND r.status='completed' AND r.next_index=jsonb_array_length(r.plan)`,[id,index]);
+    const row=rows[0];
+    if(!row||!row.fixture||row.fixture.id!==row.caseId||row.fixture.version!==row.version||row.fixture.task!==row.task||
+      typeof row.answer!=="string"||!row.evaluation)throw fail("Kein eindeutig zuordenbares Ergebnis");
+    return row;
+  });
+  const recordReview=({id,index,actor,revision,factsValid,contextValid,note})=>coreTransaction(async client=>{
+    if(!await reviewAvailable(client))throw fail("Modulaktualisierung erforderlich");
+    const {rows}=await client.query(`INSERT INTO public.ki_benchmark_reviews
+      (run_id,case_index,revision,actor_id,facts_valid,context_valid,note)
+      SELECT r.id,b.case_index,$3::int+1,$4,$5,$6,$7
+      FROM public.ki_benchmark_runs r JOIN public.ki_benchmark_results b ON b.run_id=r.id
+      WHERE r.id=$1::uuid AND b.case_index=$2::int AND r.status='completed' AND r.next_index=jsonb_array_length(r.plan)
+        AND b.result->>'caseId'=r.plan->$2::int->'fixture'->>'id'
+        AND b.result->>'catalogVersion'=r.plan->$2::int->'fixture'->>'version'
+        AND b.result->>'task'=r.plan->$2::int->'fixture'->>'task'
+        AND jsonb_typeof(b.result->'raw')='string' AND jsonb_typeof(b.result->'evaluation')='object'
+        AND $3::int=COALESCE((SELECT max(v.revision) FROM public.ki_benchmark_reviews v
+          WHERE v.run_id=r.id AND v.case_index=b.case_index),0)
+      ON CONFLICT DO NOTHING RETURNING revision`,[id,index,revision,actor,factsValid,contextValid,note]);
+    if(rows.length!==1)throw fail("Ergebnis fehlt oder Fachprüfung wurde inzwischen geändert");
+    return rows[0];
+  });
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   const listRuns=()=>coreTransaction(async client=>(await client.query(
     `SELECT ${runFields},
@@ -59,7 +112,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       coreTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows),
       configTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_config_version WHERE singleton")).rows)
     ]);
-    return [core,config].every(rows=>rows.length===1&&rows[0].version===1);
+    return core.length===1&&[1,2].includes(core[0].version)&&config.length===1&&config[0].version===1;
   };
   // The execution grant is a separate, read-only column. Disabling the
   // addon masks that grant for the planner and for admission under the lease.
@@ -109,6 +162,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2",[id,expectedVersion,enabled]);
     if(rowCount!==1)throw fail("Testfall-Version nicht vorhanden");
   });
-  return Object.freeze({isInstalled,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,setModuleDisabled});
+  return Object.freeze({isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,setModuleDisabled});
 }
 

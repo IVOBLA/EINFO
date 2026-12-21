@@ -497,6 +497,8 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 ## Optionaler KI-Modellbenchmark – noch nicht freigegeben
 
+* Für abgeschlossene Läufe können Administratoren die Modellantwort je Fall mit dem Prüfkriterium vergleichen und eine begründete Bewertung speichern. Vergleiche und Exporte berücksichtigen die jüngste Revision. Rohantworten, Prüferkennung und Begründung bleiben intern.
+
 * Nur bei gesonderter Ausführungsfreigabe zeigt das Adminpanel die Hochwasserübung sowie Kurztests und vollständige Standardläufe für Stabschat und Zusammenfassungen. Planung und Start sind getrennt. Die Steuerung zeigt Fortschritt und Restzeit und unterstützt Pause, Fortsetzung und kontrollierten Abbruch. Die Installation lässt die Ausführung gesperrt.
 
 * Unter „KI-Modell-Verwaltung“ können Administratoren mit „Benchmark deaktivieren“ den Zugriff auf Katalog und Ergebnisse sperren. „Benchmark aktivieren“ öffnet ihn wieder. Gespeicherte Daten bleiben erhalten. Die Schalter erscheinen nur bei entsprechend eingerichtetem Zusatzmodul.

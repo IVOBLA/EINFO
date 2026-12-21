@@ -194,3 +194,28 @@ test("exports reject missing or reordered checkpoints before sending a file",asy
     }
   }
 });
+
+test("Fachprüfung schützt Rohantworten, prüft Eingaben und übernimmt den Prüfer nur aus der Sitzung",async()=>{
+  const path="/runs/:id/reviews/:index",params={id,index:"0"},saved=[];
+  const repositoryOverrides={
+    reviewDetail:async()=>({fixture:{prompt:"Frage",criterion:"Beleg",context:{secret:true},image:"PRIVATE"},
+      evaluation:{completed:true},answer:"Rohantwort",sequenceCheckpoint:"PRIVATE",revision:null}),
+    recordReview:async input=>{saved.push(input);return {revision:1};}
+  };
+  const {invoke}=setup({repositoryOverrides});
+  const body={revision:0,factsValid:true,contextValid:false,note:"  Beleg fehlt  "};
+  for(const method of ["get","post"]){
+    assert.equal((await invoke(method,path,{user:null,params,body})).status,401);
+    assert.equal((await invoke(method,path,{user:{id:5,role:"S1"},params,body})).status,403);
+    assert.equal((await setup({unlocked:false,repositoryOverrides}).invoke(method,path,{params,body})).status,423);
+    for(const index of ["00","-1","1.5","10000"])assert.equal((await invoke(method,path,{params:{id,index},body})).status,400);
+  }
+  const detail=await invoke("get",path,{params});
+  assert.equal(detail.headers["Cache-Control"],"no-store");
+  assert.equal(detail.data.revision,0);assert.equal(detail.data.answer,"Rohantwort");
+  assert.doesNotMatch(JSON.stringify(detail.data),/PRIVATE|secret/);
+  for(const patch of [{actor:"fake"},{revision:"0"},{note:" "},{factsValid:"true"},{contextValid:null},{note:"x".repeat(1001)}])
+    assert.equal((await invoke("post",path,{params,body:{...body,...patch}})).status,400);
+  assert.equal((await invoke("post",path,{params,body})).status,201);
+  assert.deepEqual(saved,[{...body,actor:"17",id,index:0,note:"Beleg fehlt"}]);
+});

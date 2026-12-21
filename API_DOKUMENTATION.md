@@ -3036,6 +3036,8 @@ Bei der bestehenden Admin-Anfrage `GET /api/user/admin/worker/config` zeigt der 
 | PUT | `/cases/:id` | Neue Revision, Body `{expectedVersion, definition}`; bisherige aktive Revision wird deaktiviert |
 | PATCH | `/cases/:id/enabled` | Aktivierung eines eigenen Falls über `{expectedVersion, enabled}` |
 | GET | `/runs` | Bis zu 100 letzte Läufe mit Status und Fortschritt, ohne Rohantworten. Bei geplanten oder pausierten Läufen kennzeichnet `exercise` eine Hochwasserübung und `textRun` den Textmodus, etwa `chat/quick` |
+| GET | `/runs/:id/reviews/:index` | Nur mit entsperrtem Master-Key und Modul-Core ab Version 2. Genau ein Fall eines abgeschlossenen Laufs mit vertraulicher Rohantwort und letzter Fachprüfung. Index ab 0. |
+| POST | `/runs/:id/reviews/:index` | Neue Revision mit `revision` (zuletzt gelesener Stand, initial 0), `factsValid` und `contextValid` als Wahrheitswerten sowie `note` mit 1 bis 1.000 Zeichen. HTTP 201 mit neuer Revision, 409 bei Konflikt. |
 | GET | `/runs/:id/comparison` | Vergleich gespeicherter Ergebnisse innerhalb eines Laufs je Aufgabe, Modell, Server und Profil. Nur für Administratoren, auch bei aktivem Master-Lock lesbar. Keine Rohdaten. Maximal 10.000 Schritte und 128 Gruppen. |
 | GET | `/runs/:id/export/json` bzw. `/runs/:id/export/csv` | Export vorhandener skalarer Messwerte (maximal 10.000 Ergebnisse, kein laufender Benchmark) |
 | GET | `/runs/:id/export/pdf` | Lesbarer PDF-Ergebnisbericht mit aggregierten Gruppen, Stichprobenumfängen und Qualitätskennzeichen (maximal 10.000 Ergebnisse und 250 Vergleichsgruppen; kein laufender Benchmark) |
