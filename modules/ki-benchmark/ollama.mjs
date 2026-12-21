@@ -132,6 +132,19 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
         tokensPerSecond:generationMs>0&&outputTokens!==null?outputTokens/(generationMs/1000):null,
         ttftMs,cpu:null,gpu:null,ram:null,vram:null};
     },
-    async unload(model,signal){await request("/api/chat",{model,messages:[],stream:false,keep_alive:0},signal);}
+    async unload(model,signal){await request("/api/chat",{model,messages:[],stream:false,keep_alive:0},signal);},
+    // Before the first request of a run on this server: unload every resident
+    // model (for example the production chatbot models with keep_alive -1).
+    // /api/generate with keep_alive 0 and no prompt also unloads embedding
+    // models. Returns the number unloaded; throws if the server is not empty.
+    async unloadAll(signal){
+      const models=await residentModels(signal);
+      for(const item of models)await request("/api/generate",{model:item.name||item.model,keep_alive:0,stream:false},signal,30000);
+      for(let attempt=0;attempt<20;attempt++){
+        if(!(await residentModels(signal)).length)return models.length;
+        await new Promise(resolve=>setTimeout(resolve,500));
+      }
+      throw Object.assign(Error("Geladene Modelle konnten nicht entladen werden"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+    }
   };
 }

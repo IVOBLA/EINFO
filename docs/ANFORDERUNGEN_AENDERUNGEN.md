@@ -934,3 +934,18 @@ Whisper-Prozess der Spracherkennung nur noch als Hinweis, nicht als blockierende
 selbst und starten sie nach Erfolg wieder; ein aktiver Stab blockiert weiterhin. `deploy.sh` bricht ein Code-Update als
 root oder bei fremd besessenen Dateien vor jeder Änderung mit Anleitung ab (Anlass: Testsystem, abgebrochenes Update
 nach früherem Aufruf mit `sudo`).
+
+## 21.12.2026 – KI-Modellbenchmark: Bedienung nach der Installation ohne Konsole
+
+Anforderung des Anwenders: Nach der Installation (`deploy.sh`, `sudo deploy.sh --mit-benchmark`) darf für den
+Benchmark nichts mehr in der Konsole nötig sein. Entscheidungen (21.12.2026):
+
+- **Ausführungsfreigabe im Adminpanel** („Ausführung freigeben“/„Ausführung sperren“). Absicherung: nur
+  Administratoren, Freigeben zusätzlich nur mit entsperrtem Master-Key und Bestätigung; Sperren immer. Protokoll mit
+  ESAS-Benutzer und Zeit. Die bisherige Vorgabe „Freigabe nur offline, kein HTTP-Weg“ entfällt; die Laufzeitrolle
+  erhält dennoch kein direktes Schreibrecht, sondern nur eine protokollierende Datenbankfunktion.
+- **Fetcher, Chatbot und Worker** stoppt der Laufstart selbst und startet sie danach wieder.
+- **Geladene Ollama-Modelle** werden vor dem Lauf einmal je Server entladen, statt mit „Fremdes Modell“ abzubrechen.
+- **Externe Schreiber**: Bestätigung im Startdialog statt `EINFO_EXTERNAL_WRITERS=0`.
+- Die Vorprüfung bleibt ein optionaler Konsolenbefehl (nicht ins Adminpanel übernommen).
+

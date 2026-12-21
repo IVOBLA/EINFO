@@ -141,7 +141,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       coreTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows),
       configTransaction(async client=>(await client.query("SELECT version FROM public.ki_benchmark_config_version WHERE singleton")).rows)
     ]);
-    return core.length===1&&[1,2,3].includes(core[0].version)&&config.length===1&&[1,2].includes(config[0].version);
+    return core.length===1&&[1,2,3].includes(core[0].version)&&config.length===1&&[1,2,3].includes(config[0].version);
   };
   // The execution grant is a separate, read-only column. Disabling the
   // addon masks that grant for the planner and for admission under the lease.
@@ -155,8 +155,20 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     return {...row,disabled:value===true,enabled:row.enabled===true&&value!==true};
   };
   const settings=()=>configTransaction(readSettings);
-  // Read-only execution grant and its last logged change (install.sh).
+  // Execution grant and its last logged change (install.sh or admin panel).
   const executionStatus=()=>configTransaction(readExecutionGrant);
+  // Admin panel (Config revision 3): only through the logging SECURITY DEFINER
+  // function; the runtime role has no direct write right on grant or log.
+  const setExecutionGrant=({enabled,esasUser,systemUser,host})=>configTransaction(async client=>{
+    if(typeof enabled!=="boolean"||typeof esasUser!=="string"||!esasUser.trim()||esasUser.length>200||/[\u0000-\u001f\u007f]/.test(esasUser))
+      throw fail("Ungültige Freigabeaktion");
+    const version=(await client.query("SELECT version FROM public.ki_benchmark_config_version WHERE singleton")).rows[0]?.version;
+    if(version!==3)throw fail("Modul zuerst mit deploy.sh --mit-benchmark aktualisieren");
+    const row=(await client.query("SELECT previous,enabled FROM public.ki_benchmark_set_execution($1,$2,$3,$4)",
+      [enabled,esasUser.trim(),systemUser,host])).rows[0];
+    if(!row||row.enabled!==enabled)throw fail("Freigabe nicht bestätigt");
+    return {enabled,previous:row.previous===true,changed:row.previous!==enabled};
+  });
   // Serialize the switch with case revisions in this Config database, even
   // on older installations that have SELECT-only settings permissions.
   const catalogWrite=work=>configTransaction(async client=>{
@@ -234,6 +246,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       return {saved:true,task};
     });
   });
-  return Object.freeze({importReviews,exportReviews,profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,executionStatus,setModuleDisabled});
+  return Object.freeze({importReviews,exportReviews,profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,executionStatus,setExecutionGrant,setModuleDisabled});
 }
 

@@ -24,15 +24,21 @@ test("Vorprüfung meldet Dienste, Kindprozesse, Umgebung und geladene Modelle oh
     statfsImpl:async()=>({bavail:10,bsize:1024**3}),installDir:"/home/bfkdo/ESAS"}));
   assert.equal(checks["kanban-server"].status,"ok");
   assert.equal(checks.chatbot.status,"ok");
-  assert.equal(checks["server-children"].status,"fehler");assert.equal(checks["server-children"].detail,"456 node");
-  assert.equal(checks["external-writers"].status,"fehler");
+  // Stopped automatically by the run start: information only.
+  assert.equal(checks["server-children"].status,"hinweis");assert.equal(checks["server-children"].detail,"456 node");
+  // Confirmed in the start dialog; only an explicit declaration "1" blocks.
+  assert.equal(checks["external-writers"].status,"ok");
   assert.equal(checks["module-flag"].status,"ok");
-  assert.equal(checks["models-unloaded"].status,"fehler");
+  assert.equal(checks["models-unloaded"].status,"hinweis");
   assert.match(checks["models-unloaded"].detail[0].entladen,/keep_alive":0/);
   assert.equal(checks["disk-install"].status,"ok");
   // Only read commands: systemctl show, pgrep, nvidia-smi.
   assert.ok(calls.every(([file,...args])=>file==="systemctl"?args[0]==="show":["pgrep","nvidia-smi"].includes(file)));
-  assert.equal(report(Object.values(checks)).ready,false);
+  assert.equal(report(Object.values(checks)).ready,true);
+  const declared=byId(await hostChecks({facts:{mainPid:"123",benchmarkFlag:"1",externalWriters:"1"},exec,fetchImpl,
+    statfsImpl:async()=>({bavail:10,bsize:1024**3}),installDir:"/home/bfkdo/ESAS"}));
+  assert.equal(declared["external-writers"].status,"fehler");
+  assert.equal(report(Object.values(declared)).ready,false);
   // Whisper (Spracherkennung) is only a hint, not a blocking server child.
   const whisperOnly=byId(await hostChecks({facts:{mainPid:"123"},fetchImpl,statfsImpl:async()=>({bavail:10,bsize:1024**3}),
     exec:async(file,args)=>file==="pgrep"&&args.includes("-P")?"714341 whisper-server":file==="pgrep"?"714341":exec(file,args)}));

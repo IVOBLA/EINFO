@@ -35,15 +35,18 @@ export async function hostChecks({facts,exec=run,fetchImpl=fetch,statfsImpl=stat
   // Whisper (Spracherkennung) is reported separately as a hint below; ESAS
   // itself does not block a run because of it.
   const children=listed===null?null:listed.split("\n").filter(line=>line.trim()&&!/whisper/i.test(line)).join("\n");
-  checks.push(check("server-children","Keine Fetcher-, Chatbot-, Worker-, Sicherungs- oder Indexprozesse des Servers",
-    children===null?(Number.isSafeInteger(pid)&&pid>0?true:null):children==="",children||"keine"));
+  // Fetcher, chatbot and worker are stopped by the run start itself and started
+  // again afterwards; listed here only as information.
+  checks.push(check("server-children","Fetcher-, Chatbot- oder Workerprozesse des Servers (werden beim Laufstart automatisch gestoppt)",
+    children===null?(Number.isSafeInteger(pid)&&pid>0?true:null):children==="",children||"keine",{required:false}));
   const orphan=await exec("pgrep",["-f","--","ki-benchmark/workerProcess[.]mjs"]);
   checks.push(check("benchmark-worker","Kein verwaister Benchmark-Worker",orphan===null||orphan==="",orphan||"keiner"));
   const whisper=await exec("pgrep",["-f","-i","whisper"]);
   checks.push(check("whisper","Whisper-Worker gestoppt (belegt sonst GPU-Speicher)",!whisper,whisper?"läuft":"gestoppt",{required:false}));
   checks.push(check("module-flag","Modulschalter EINFO_KI_BENCHMARK=1 im laufenden Server",facts.benchmarkFlag==="1",facts.benchmarkFlag||"nicht gesetzt"));
-  checks.push(check("external-writers","EINFO_EXTERNAL_WRITERS=0 im laufenden Server",facts.externalWriters==="0",
-    facts.externalWriters||"nicht gesetzt – ohne diesen Wert verweigert ESAS den Start"));
+  // Confirmed in the start dialog; only the declaration "1" blocks a run.
+  checks.push(check("external-writers","Keine externen Schreiber erklärt (EINFO_EXTERNAL_WRITERS nicht 1; Bestätigung im Startdialog)",
+    facts.externalWriters!=="1",facts.externalWriters||"nicht gesetzt"));
   // Ollama: loaded models make the exclusivity check fail ("Fremdes oder
   // abweichendes Modell"); since #1042 OLLAMA_KEEP_ALIVE=-1 keeps them loaded.
   const base=(facts.llmBaseUrl||"http://127.0.0.1:11434").replace(/\/+$/,"");
@@ -52,7 +55,7 @@ export async function hostChecks({facts,exec=run,fetchImpl=fetch,statfsImpl=stat
   checks.push(check("ollama","Ollama erreichbar",!!version?.version,version?.version??"nicht erreichbar: "+base));
   const loaded=Array.isArray(ps?.models)?ps.models.map(m=>({name:String(m.name),vramBytes:Number(m.size_vram)||0,
     entladen:"curl -s "+base+"/api/generate -d '"+JSON.stringify({model:String(m.name),keep_alive:0})+"'"})):null;
-  checks.push(check("models-unloaded","Keine Modelle geladen",loaded===null?null:loaded.length===0,loaded??"unbekannt"));
+  checks.push(check("models-unloaded","Keine Modelle geladen (werden beim Laufstart automatisch entladen)",loaded===null?null:loaded.length===0,loaded??"unbekannt",{required:false}));
   checks.push(check("models-installed","Installierte Modelle mit Digest (Kandidaten)",Array.isArray(tags?.models)?true:null,
     Array.isArray(tags?.models)?tags.models.map(m=>({name:String(m.name),digest:String(m.digest)})):"unbekannt",{required:false}));
   const gpu=await exec("nvidia-smi",["--query-gpu=name,memory.total,memory.used,driver_version","--format=csv,noheader"]);
@@ -70,7 +73,7 @@ export async function sqlChecks({core,config,geo}){
   const installation=await inspectBenchmarkInstallation({core,config});
   checks.push(check("module-installed","Benchmarkmodul vollständig installiert",installation.installed===true&&!installation.partial,installation));
   const grant=await readExecutionGrant(config);
-  checks.push(check("execution-grant","Ausführung freigegeben (install.sh enable)",grant.enabled===true,grant));
+  checks.push(check("execution-grant","Ausführung freigegeben (Adminpanel oder install.sh enable)",grant.enabled===true,grant));
   const state=(await core.query(`SELECT s.active,s.generation IS NULL AS no_generation,s.demo_started_at IS NULL AS no_demo,c.status
     FROM public.scenario_state s LEFT JOIN public.scenarios c ON c.id=s.scenario_id WHERE s.singleton`)).rows[0];
   checks.push(check("staff-inactive","Kein Stab aktiv (Normalbetrieb oder Stab beendet), kein Demomodus",

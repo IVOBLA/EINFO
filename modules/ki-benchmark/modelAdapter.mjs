@@ -15,6 +15,10 @@ const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b
 export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan,measureRequest=(_target,request)=>request()}){
   if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
   let loaded=null;
+  // Servers whose resident models were unloaded at the start of this run. Only
+  // once per server and before any own request: a model loaded later by someone
+  // else still aborts the run as a foreign model (concurrent use).
+  const cleared=new Set();
   async function verify({model,client},signal,lease){
     await lease.assertExclusive();
     if(model.serverFingerprint!==undefined&&client.serverFingerprint!==model.serverFingerprint)
@@ -102,8 +106,18 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       const target={model:{name:model.name,digest:model.digest,serverId:model.serverId,profileId:model.profile?.id??null,
         serverFingerprint:model.serverFingerprint,ollamaVersion:model.ollamaVersion,task:fixture.task,think:model.profile?.think},client};
       const identity=await verify(target,signal,lease);
-      try{await client.assertExclusiveModel(model.name,model.digest,signal);}
-      catch(error){
+      try{
+        try{await client.assertExclusiveModel(model.name,model.digest,signal);}
+        catch(error){
+          const key=client.serverFingerprint??model.serverId;
+          if(loaded||cleared.has(key)||error?.code!=="BENCHMARK_MODEL_UNCONFIRMED"||typeof client.unloadAll!=="function")throw error;
+          cleared.add(key);
+          await lease.assertExclusive();
+          await client.unloadAll(signal);
+          await lease.assertExclusive();
+          await client.assertExclusiveModel(model.name,model.digest,signal);
+        }
+      }catch(error){
         // No generation has been dispatched for this target. A foreign
         // pre-existing model is a confirmed rejection, not an uncertain write.
         if(!loaded&&error?.code==="BENCHMARK_MODEL_UNCONFIRMED")

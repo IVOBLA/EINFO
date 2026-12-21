@@ -153,7 +153,7 @@ if [[ "$action" == disable ]]; then
 fi
 check_stopped || die "Dienst- oder Stabsstatus hat sich geändert; Modulstatus prüfen."
 if [[ "$action" == enable ]]; then
-  echo "KI-Benchmark: Ausführung freigegeben (protokolliert für $operator auf $host). Nach dem Messfenster mit disable wieder sperren."
+  echo "KI-Benchmark: Ausführung freigegeben (protokolliert für $operator auf $host). Nach dem Messfenster im Adminpanel oder mit disable wieder sperren."
   started_again
   exit
 fi

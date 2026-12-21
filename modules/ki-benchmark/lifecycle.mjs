@@ -16,8 +16,10 @@ const runtimeGrants=Object.freeze({
     "GRANT SELECT ON TABLE public.ki_benchmark_config_version, public.ki_benchmark_settings TO einfo_config_runtime",
     "GRANT UPDATE (settings) ON TABLE public.ki_benchmark_settings TO einfo_config_runtime",
     "GRANT SELECT, INSERT, UPDATE ON TABLE public.ki_benchmark_custom_cases TO einfo_config_runtime",
-    // Read-only: the execution grant and its log are changed only offline.
-    "GRANT SELECT ON TABLE public.ki_benchmark_execution_log TO einfo_config_runtime"
+    // No direct write right on the grant or its log. The admin panel may only
+    // call the logging SECURITY DEFINER function of revision 3.
+    "GRANT SELECT ON TABLE public.ki_benchmark_execution_log TO einfo_config_runtime",
+    "GRANT EXECUTE ON FUNCTION public.ki_benchmark_set_execution(boolean,text,text,text) TO einfo_config_runtime"
   ]
 });
 const conflict=message=>Object.assign(Error(message),{status:409});
@@ -32,7 +34,7 @@ async function inspect(client,role){
   const table=role==="core"?"public.ki_benchmark_core_version":"public.ki_benchmark_config_version";
   const {rows}=await client.query("SELECT version FROM "+table+" WHERE singleton");
   const revision=rows[0]?.version;
-  if(rows.length!==1||!(revision===1||revision===2||(role==="core"&&revision===3)))throw conflict("Unbekannte Modul-Schemaversion");
+  if(rows.length!==1||![1,2,3].includes(revision))throw conflict("Unbekannte Modul-Schemaversion");
   const expected=revision===1?owned[role].slice(0,3):owned[role];
   if(tables.size!==expected.length||expected.some(name=>!tables.has(name)))throw conflict("Unvollständige modul-eigene SQL-Installation");
   return revision;
@@ -68,14 +70,14 @@ export async function changeBenchmarkInstallation({core,config,action,verifyStop
     await transact(client,async()=>{
       // Newer revisions are removed first, then revision 1 objects.
       if(action==="remove"&&installed===3)
-        await client.query(await readFile(new URL("./migrations/core-remove-003.sql",import.meta.url),"utf8"));
+        await client.query(await readFile(new URL("./migrations/"+role+"-remove-003.sql",import.meta.url),"utf8"));
       if(action==="remove"&&installed>=2)
         await client.query(await readFile(new URL("./migrations/"+role+"-remove-002.sql",import.meta.url),"utf8"));
       if(!installed||action==="remove")await client.query(await readFile(new URL("./migrations/"+filename,import.meta.url),"utf8"));
       if(action==="install"&&installed<2)
         await client.query(await readFile(new URL("./migrations/"+role+"-002.sql",import.meta.url),"utf8"));
-      if(action==="install"&&role==="core"&&installed<3)
-        await client.query(await readFile(new URL("./migrations/core-003.sql",import.meta.url),"utf8"));
+      if(action==="install"&&installed<3)
+        await client.query(await readFile(new URL("./migrations/"+role+"-003.sql",import.meta.url),"utf8"));
       // Reapply grants also for an existing installation (upgrade/repair).
       if(action==="install")for(const sql of runtimeGrants[role])await client.query(sql);
     });

@@ -162,3 +162,25 @@ test("planned server identity and Ollama version must still match before any gen
   await assert.rejects(f.adapter.execute(item,{lease:f.lease}),/Ollama-Version stimmt nicht/);
   assert.deepEqual(f.events,["generate:a:model"]);
 });
+
+test("fremde Modelle werden einmal je Server vor dem ersten eigenen Aufruf entladen, später geladene brechen ab",async()=>{
+  const f=fixture();
+  let resident=["gemma4:26b","bge-m3"],unloads=0;
+  const foreign=()=>{if(resident.length)throw Object.assign(Error("Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});};
+  f.a.serverFingerprint="nuc";
+  f.a.assertExclusiveModel=async()=>foreign();
+  f.a.unloadAll=async()=>{unloads++;resident=[];};
+  await f.adapter.execute(f.item,{lease:f.lease});
+  assert.equal(unloads,1);
+  assert.deepEqual(f.events,["generate:a:model"]);
+  // Someone loads a model during the run: no second automatic unload.
+  resident=["gemma4:26b"];
+  await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+  assert.equal(unloads,1);
+  // A failed unload keeps the confirmed "not exclusive" rejection.
+  const g=fixture();
+  g.a.assertExclusiveModel=async()=>{throw Object.assign(Error("Fremdes Modell"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});};
+  g.a.unloadAll=async()=>{throw Object.assign(Error("Geladene Modelle konnten nicht entladen werden"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});};
+  await assert.rejects(g.adapter.execute(g.item,{lease:g.lease}),{code:"BENCHMARK_MODEL_NOT_EXCLUSIVE"});
+  assert.deepEqual(g.events,[]);
+});
