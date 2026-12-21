@@ -167,7 +167,7 @@ function buildIncidentHtml(card) {
   const typ = card?.cardKind === "area" ? "Freier Bereich" : card?.isArea ? "Abschnitt" : card?.typ || card?.type || "—";
   const alarmzeitSource = card?.createdAt || card?.timestamp;
   const alarmzeit = alarmzeitSource
-    ? new Date(alarmzeitSource).toLocaleString("de-AT", { hour12: false })
+    ? new Date(alarmzeitSource).toLocaleString("de-AT", { timeZone: "Europe/Vienna", hour12: false })
     : "—";
   const alerted = card?.alerted ?? "—";
   const desc = card?.description ?? "—";

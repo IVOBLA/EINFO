@@ -10,6 +10,10 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 21.12.2026 – Alarmzeit aus dem Einsatz-Feed
+
+- *Behoben:* Die Alarmzeit importierter Einsätze war um 1 h (Sommerzeit 2 h) zu spät. Der Feed liefert Ortszeit ohne Zonenangabe; `parseAT` (`server/utils/fetcherInput.mjs`) las sie in der Zeitzone des Server-Prozesses, auf dem NUC also als UTC. Die Zeit gilt jetzt unabhängig von `TZ` immer als Europe/Vienna, auch an den Umstellungstagen; das betrifft ebenso das Feld `updated`. Einsatz-Info und Kartenpopup zeigen die Alarmzeit fest in Europe/Vienna an. Bereits gespeicherte Einsätze werden nicht nachträglich korrigiert.
+
 ## Ergänzung 19.12.2026 – KI-Modelle, Denkmodus und Wissensindex (#1042)
 
 Keine Migration; neues Feld `think` je Aufgabe im bestehenden Config-Modul `llmTasks` (fehlt = aus).
