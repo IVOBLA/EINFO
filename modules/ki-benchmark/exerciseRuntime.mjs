@@ -29,9 +29,12 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
   }
   async function workspace(){
     const state=await readWorkspace();
-    if(!state?.scenario_id||state.active!==false||state.status!=="planned"||state.generation!==null||state.demo_started_at!=null)
-      throw deny(409,"Für die Übung muss ein inaktiver Arbeitsbereich ohne Demomodus vorliegen");
-    return {id:state.scenario_id,generation:null};
+    // The benchmark never uses the actual workspace (fixed fictional base,
+    // 3.3). It only requires that no Stab runs: a prepared normal workspace
+    // ("planned") or the workspace of an ended Stab ("ended") both qualify.
+    if(!state?.scenario_id||state.active!==false||!["planned","ended"].includes(state.status)||state.demo_started_at!=null)
+      throw deny(409,"Für die Übung darf kein Stab aktiv und kein Demomodus eingeschaltet sein");
+    return {id:state.scenario_id,generation:state.generation??null};
   }
   let ownsGate=false;
   const admission=createOperationalMaintenance({

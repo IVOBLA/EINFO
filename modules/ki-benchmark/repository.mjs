@@ -197,8 +197,8 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   // Never perform Ollama I/O while either database lock is held.
   const profileTransaction=({id,actor,task,confirmation,assertAllowed,decide})=>coreTransaction(async core=>{
     const state=await core.query(`SELECT s.scenario_id FROM public.scenario_state s
-      JOIN public.scenarios p ON p.id=s.scenario_id WHERE s.singleton AND NOT s.active AND s.generation IS NULL
-      AND s.demo_started_at IS NULL AND p.status='planned' FOR SHARE OF s`);
+      JOIN public.scenarios p ON p.id=s.scenario_id WHERE s.singleton AND NOT s.active
+      AND s.demo_started_at IS NULL AND p.status IN ('planned','ended') FOR SHARE OF s`);
     if(state.rowCount!==1)throw fail("Inaktiver Arbeitsbereich erforderlich");
     let run,rows;
     if(id){

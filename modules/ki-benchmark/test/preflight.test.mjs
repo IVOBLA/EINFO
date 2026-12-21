@@ -33,9 +33,15 @@ test("Vorprüfung meldet Dienste, Kindprozesse, Umgebung und geladene Modelle oh
   // Only read commands: systemctl show, pgrep, nvidia-smi.
   assert.ok(calls.every(([file,...args])=>file==="systemctl"?args[0]==="show":["pgrep","nvidia-smi"].includes(file)));
   assert.equal(report(Object.values(checks)).ready,false);
+  // Whisper (Spracherkennung) is only a hint, not a blocking server child.
+  const whisperOnly=byId(await hostChecks({facts:{mainPid:"123"},fetchImpl,statfsImpl:async()=>({bavail:10,bsize:1024**3}),
+    exec:async(file,args)=>file==="pgrep"&&args.includes("-P")?"714341 whisper-server":file==="pgrep"?"714341":exec(file,args)}));
+  assert.equal(whisperOnly["server-children"].status,"ok");
+  assert.equal(whisperOnly.whisper.status,"hinweis");
 });
 
 test("Vorprüfung liest SQL-Zustand ausschließlich lesend",async()=>{
+  let workspaceStatus="ended";
   const statements=[];
   const client=(pid,answers)=>({processID:pid,query:async(sql,params)=>{
     statements.push(sql);
@@ -43,12 +49,16 @@ test("Vorprüfung liest SQL-Zustand ausschließlich lesend",async()=>{
     return {rows:[]};
   }});
   const common=[[/to_regclass/,[{present:true}]],[/maintenance_gate/,[{idle:true}]]];
-  const core=client(1,[...common,[/ki_benchmark_core_version/,[{version:3}]],[/scenario_state/,[{active:false,no_generation:true,no_demo:true,status:"planned"}]],
+  const core=client(1,[...common,[/ki_benchmark_core_version/,[{version:3}]],[/scenario_state/,()=>[{active:false,no_generation:false,no_demo:true,status:workspaceStatus}]],
     [/exclusive_maintenance/,[{n:0}]],[/pg_stat_activity/,[{datname:"einfo_core",usename:"einfo_core_runtime",n:3},{datname:"einfo_geo",usename:"einfo_geo_importer",n:1}]]]);
   const config=client(2,[...common,[/ki_benchmark_config_version/,[{version:2}]],[/ki_benchmark_settings/,[{enabled:true}]],[/session_policy/,[{idle_minutes:15}]]]);
   const geo=client(3,common);
   const checks=byId(await sqlChecks({core,config,geo}));
+  // Workspace of an ended Stab is fine; an active Stab is not.
   assert.equal(checks["staff-inactive"].status,"ok");
+  workspaceStatus="active";
+  assert.equal(byId(await sqlChecks({core,config,geo}))["staff-inactive"].status,"fehler");
+  workspaceStatus="ended";
   assert.equal(checks["no-maintenance"].status,"ok");
   assert.equal(checks["foreign-sessions"].status,"fehler");
   assert.equal(checks["session-idle"].status,"hinweis");

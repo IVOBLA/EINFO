@@ -47,7 +47,8 @@ Die Installation lässt die Ausführung gesperrt. Die Freigabe folgt in Schritt 
 
 ### 4. Messfenster vorbereiten
 
-1. Stab und Demomodus beenden. Der Arbeitsbereich muss vorbereitet (Normalbetrieb) bleiben.
+1. Stab beenden (oder keiner aktiv) und den Demomodus des Fetchers ausschalten. Normalbetrieb und der Arbeitsbereich
+   eines beendeten Stabs sind beide zulässig; der Benchmark verwendet ohnehin nur den fiktiven Ausgangszustand.
 2. Im Adminpanel Fetcher (einschließlich Einzelabrufen), Chatbot und Worker stoppen. Sicherung, Scan, Druck und
    Indexaufbau müssen abgeschlossen sein. Den Whisper-Worker stoppen, er belegt sonst GPU-Speicher.
 3. `EINFO_EXTERNAL_WRITERS=0` für den Server setzen. Ohne diesen Wert verweigert ESAS den Start. Steht die Variable

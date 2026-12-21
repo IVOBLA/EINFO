@@ -918,3 +918,12 @@ Ausgangszustands bleibt es gesperrt.
   eigene Fälle“ ausführbar. Der Lauf ist an die gespeicherten unveränderlichen Revisionen gebunden. Eigene Fälle können
   Echtdaten enthalten: kein Prüfpaket, keine Profilübernahme, Bewertung nur in der Fachprüfung. Eigene Fälle mit
   Testkontext sowie eigene Simulations-, Scan- und Wissensfälle bleiben nicht ausführbar.
+
+## 21.12.2026 – KI-Modellbenchmark: auch nach beendetem Stab ausführbar
+
+Der Benchmark verlangte bisher einen vorbereiteten Normalbetrieb (`planned`). Nach einem beendeten Stab bleibt der
+Arbeitsbereich aber im Zustand `ended`, bis ein Initialsetup ausgeführt wird. Damit war der Benchmark auf jedem
+System, auf dem schon ein Stab lief, nicht startbar (aufgefallen am Testsystem). Weil Simulationen seit 3.3 nur den
+fiktiven Ausgangszustand verwenden, genügt jetzt: kein Stab aktiv und Demomodus aus. Normalbetrieb und Arbeitsbereich
+eines beendeten Stabs sind beide zulässig (Ausführung, Profilübernahme und Vorprüfung). Die Vorprüfung meldet den
+Whisper-Prozess der Spracherkennung nur noch als Hinweis, nicht als blockierenden Serverprozess.

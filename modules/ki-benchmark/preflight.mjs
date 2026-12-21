@@ -31,7 +31,10 @@ export async function hostChecks({facts,exec=run,fetchImpl=fetch,statfsImpl=stat
   // Fetcher, Chatbot, Worker, Sicherung und Indexaufbau laufen als
   // Kindprozesse des Servers. Während der Messung darf keiner laufen.
   const pid=Number(facts.mainPid);
-  const children=Number.isSafeInteger(pid)&&pid>0?await exec("pgrep",["-l","-P",String(pid)]):null;
+  const listed=Number.isSafeInteger(pid)&&pid>0?await exec("pgrep",["-l","-P",String(pid)]):null;
+  // Whisper (Spracherkennung) is reported separately as a hint below; ESAS
+  // itself does not block a run because of it.
+  const children=listed===null?null:listed.split("\n").filter(line=>line.trim()&&!/whisper/i.test(line)).join("\n");
   checks.push(check("server-children","Keine Fetcher-, Chatbot-, Worker-, Sicherungs- oder Indexprozesse des Servers",
     children===null?(Number.isSafeInteger(pid)&&pid>0?true:null):children==="",children||"keine"));
   const orphan=await exec("pgrep",["-f","--","ki-benchmark/workerProcess[.]mjs"]);
@@ -70,8 +73,8 @@ export async function sqlChecks({core,config,geo}){
   checks.push(check("execution-grant","Ausführung freigegeben (install.sh enable)",grant.enabled===true,grant));
   const state=(await core.query(`SELECT s.active,s.generation IS NULL AS no_generation,s.demo_started_at IS NULL AS no_demo,c.status
     FROM public.scenario_state s LEFT JOIN public.scenarios c ON c.id=s.scenario_id WHERE s.singleton`)).rows[0];
-  checks.push(check("staff-inactive","Stab inaktiv, Arbeitsbereich vorbereitet (planned), kein Demomodus",
-    state?.active===false&&state.no_generation===true&&state.no_demo===true&&state.status==="planned",
+  checks.push(check("staff-inactive","Kein Stab aktiv (Normalbetrieb oder Stab beendet), kein Demomodus",
+    state?.active===false&&state.no_demo===true&&["planned","ended"].includes(state.status),
     {active:state?.active??null,status:state?.status??null,demo:state?state.no_demo===false:null}));
   const marker=(await core.query("SELECT count(*)::int AS n FROM public.exclusive_maintenance")).rows[0].n;
   checks.push(check("no-maintenance","Keine offene exklusive Wartung oder Wiederherstellung",marker===0,marker?"offen – install.sh inspect":"keine"));
