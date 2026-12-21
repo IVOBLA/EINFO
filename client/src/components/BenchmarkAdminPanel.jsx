@@ -132,9 +132,9 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]})
   const [task,mode]=selection.split("/");
   const [sweep,setSweep]=useState("baseline");
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
-  const [server,setServer]=useState("local"),[model,setModel]=useState(""),[repetitions,setRepetitions]=useState("1");
+  const [inventory,setInventory]=useState(null),[models,setModels]=useState([]),[repetitions,setRepetitions]=useState("1");
   const steps=mode==="experimental"?21:mode==="long"?100:mode==="quick"?10:(coverage.find(c=>c.task===task)?.provided??0);
-  const maxSteps=steps*maxVariants*(model.trim()?2:1);
+  const maxSteps=steps*maxVariants*(models.length+1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
   const [revision,setRevision]=useState(0);
   const controller=useRef(null),previous=useRef(false),sending=useRef(false);
@@ -169,6 +169,16 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]})
   },[revision,runs]);
   const active=live?.active,job=active||live?.last;
   const blocked=locked||busy||pending||!live||!!active||!!live.maintenance;
+  async function inspect(serverId,offset=0){
+    if(sending.current||blocked)return;
+    const signal=controller.current.signal;
+    sending.current=true;setPending(true);setError("");
+    try{
+      const data=await call("/models","POST",serverId?{task,serverId,offset}:{task},signal);
+      if(!signal.aborted)setInventory(data);
+    }catch(e){if(!signal.aborted)setError(e.message);}
+    finally{sending.current=false;setPending(false);}
+  }
   async function send(action,id){
     if(sending.current||!controller.current||controller.current.signal.aborted)return;
     if(action==="start"&&!window.confirm("Lauf "+id+" starten oder fortsetzen? Während des Laufs ist der Stabsbetrieb gesperrt."))return;
@@ -177,7 +187,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]})
     sending.current=true;setPending(true);setError("");
     try{
       if(action==="prepare"){
-        const candidates=model.trim()?[{task,serverId:server.trim(),name:model.trim()}]:[];
+        const candidates=models;
         await call("/prepare","POST",{mode,tasks:[task],repetitions:Number(repetitions),candidates,...benchmarkSweep(sweep)},signal);
         await reload(signal);
       }else{
@@ -208,19 +218,43 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[]})
       </>}
     </div>
     {!active&&!live?.maintenance&&<>
-      <p>Das konfigurierte Modell der ausgewählten Aufgabe wird immer geprüft. Optional ein weiteres installiertes Modell angeben.</p>
+      <p>Das konfigurierte Modell der ausgewählten Aufgabe wird immer geprüft. Für weitere Modelle „Server abrufen“ wählen. Bis zu 32 Vergleichsmodelle und 128 Modell- und Parameterkombinationen sind möglich.</p>
       <div className="flex flex-wrap items-end gap-2">
-        <label>Aufgabe und Umfang<select className={field} data-help="ki-benchmark.mode" disabled={blocked} value={selection} onChange={e=>{setSelection(e.target.value);setModel("");setServer("local");setSweep("baseline");}}>
+        <label>Aufgabe und Umfang<select className={field} data-help="ki-benchmark.mode" disabled={blocked} value={selection} onChange={e=>{setSelection(e.target.value);setModels([]);setInventory(null);setSweep("baseline");}}>
           {Object.entries(runModes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
         </select></label>
         <label>Parametervergleich<select className={field} data-help="ki-benchmark.sweep" disabled={blocked} value={sweep} onChange={e=>setSweep(e.target.value)}>
           {Object.entries(benchmarkSweeps).map(([key,[label]])=><option key={key} value={key}>{label}</option>)}
         </select></label>
-        <label>Vergleichsmodell<input className={field} data-help="ki-benchmark.model" disabled={blocked} maxLength={200} value={model} onChange={e=>setModel(e.target.value)}/></label>
-        <label>Server-ID<input className={field} data-help="ki-benchmark.server" disabled={blocked||!model.trim()} value={server} onChange={e=>setServer(e.target.value)}/></label>
+        <button type="button" className={button} data-help="ki-benchmark.servers" disabled={blocked} onClick={()=>inspect()}>Server abrufen</button>
+        {inventory&&<>
+          <label>Modellserver<select className={field} data-help="ki-benchmark.server" disabled={blocked} value={inventory.serverId||""} onChange={e=>inspect(e.target.value)}>
+            <option value="" disabled>Server auswählen</option>
+            {inventory.servers.map(s=><option key={s.id} value={s.id}>{s.label} · {s.id}</option>)}
+          </select></label>
+          {inventory.serverId&&<button type="button" className={button} data-help="ki-benchmark.refreshModels" disabled={blocked} onClick={()=>inspect(inventory.serverId)}>Modelle aktualisieren</button>}
+        </>}
         <label>Wiederholungen<input className={field} data-help="ki-benchmark.repetitions" type="number" min="1" max={maxRepetitions} disabled={blocked} value={repetitions} onChange={e=>setRepetitions(e.target.value)}/></label>
-        <button type="button" className={button} data-help="ki-benchmark.prepare" disabled={blocked||!!model.trim()&&!server.trim()||!Number.isInteger(Number(repetitions))||Number(repetitions)<1||Number(repetitions)>maxRepetitions} onClick={()=>send("prepare")}>Lauf planen</button>
+        <button type="button" className={button} data-help="ki-benchmark.prepare" disabled={blocked||maxVariants*(models.length+1)>128||!Number.isInteger(Number(repetitions))||Number(repetitions)<1||Number(repetitions)>maxRepetitions} onClick={()=>send("prepare")}>Lauf planen</button>
       </div>
+      {inventory&&<div className="space-y-2 rounded border p-2">
+        <p>Basis · {inventory.baseline.name} auf {inventory.baseline.serverId} · Zeitlimit {number(inventory.baseline.timeoutMs/1000," s")}</p>
+        {inventory.serverId&&<>
+          <p>Ollama {inventory.version} · {inventory.excluded} ausgeschlossen oder nicht prüfbar · {models.length} ausgewählt</p>
+          {!inventory.models.length&&<p>Keine geeigneten Vergleichsmodelle auf dieser Seite.</p>}
+          {inventory.models.map(m=>{
+            const checked=models.some(c=>c.serverId===inventory.serverId&&c.name===m.name);
+            const base=inventory.serverId===inventory.baseline.serverId&&[inventory.baseline.name,inventory.baseline.name+":latest"].includes(m.name);
+            return <label key={m.inventoryId} className="flex items-start gap-2">
+              <input type="checkbox" className="mt-1" data-help="ki-benchmark.model" checked={checked||base} disabled={blocked||base||!checked&&models.length>=32}
+                onChange={e=>setModels(e.target.checked?[...models,{task,serverId:inventory.serverId,name:m.name,inventoryId:m.inventoryId}]:models.filter(c=>c.serverId!==inventory.serverId||c.name!==m.name))}/>
+              <span className="break-all">{m.name}{base?" (Basis)":""} · {m.quantization||"–"} · {mib(m.size)} · {m.thinking?"Thinking möglich":"Thinking nicht bestätigt"} · {m.digest.slice(0,12)}</span>
+            </label>;
+          })}
+          {inventory.nextOffset!=null&&<button type="button" className={button} data-help="ki-benchmark.nextModels" disabled={blocked} onClick={()=>inspect(inventory.serverId,inventory.nextOffset)}>Weitere Modelle prüfen</button>}
+        </>}
+      </div>}
+      {models.length>0&&<div className="flex flex-wrap gap-2">{models.map(m=><button type="button" className={button} data-help="ki-benchmark.removeModel" disabled={blocked} key={m.serverId+m.inventoryId} onClick={()=>setModels(models.filter(c=>c!==m))}>{m.name} · {m.serverId} entfernen</button>)}</div>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
       {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>

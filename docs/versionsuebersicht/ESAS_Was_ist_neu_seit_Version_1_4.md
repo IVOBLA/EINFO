@@ -503,6 +503,7 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 
 * Für abgeschlossene Läufe können Administratoren die Modellantwort je Fall mit dem Prüfkriterium vergleichen und eine begründete Bewertung speichern. Vergleiche und Exporte berücksichtigen die jüngste Revision. Rohantworten, Prüferkennung und Begründung bleiben intern.
 
+* „Server abrufen“ zeigt Basismodell und Zeitlimit. Über „Modellserver“ lassen sich geeignete installierte Vergleichsmodelle auf mehreren Servern auswählen. Die Planung prüft, ob die ausgewählten Versionen noch vorhanden sind.
 * Für Stabschat und Zusammenfassung zeigt „Profil prüfen“ nach einem vollständig fachlich bestätigten Vergleich mit Zeitvorteil die bisherigen und neuen Werte. Erst die Bestätigung ändert die Einstellungen. „Rückfall prüfen“ bietet den gesicherten Stand an, solange die Aufgabe unverändert ist und das Modul installiert bleibt.
 * Nur bei gesonderter Ausführungsfreigabe zeigt das Adminpanel die Hochwasserübung, 21 getrennte ScenarioPack-Fälle mit je einer zulässigen Protokollmeldung sowie Kurztests und vollständige Standardläufe für Stabschat und Zusammenfassungen. Planung und Start sind getrennt. Die Steuerung zeigt Fortschritt und Restzeit und unterstützt Pause, Fortsetzung und kontrollierten Abbruch. Die Installation lässt die Ausführung gesperrt.
 

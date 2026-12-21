@@ -207,3 +207,44 @@ test("experimental group rejects mixed tasks, partial blocks, altered limits or 
     assert.throws(()=>validateExperimentalPlan(copy));
   }
 });
+test("configured inventory exposes only suitable installed models and binds selection to the observed version",async()=>{
+  const {inspectModels}=await import("../modelInventory.mjs");
+  const f=setup(),seen=[];
+  const data={loadConfiguration:async()=>f.configuration,localBaseUrl:local,
+    loadSummaryOverrides:async()=>({model:"summary",timeout:45000}),
+    createClient:url=>{
+      assert.equal(url,remote);
+      return {serverFingerprint:hash(url),inventory:async()=>({version:"test-version",models:[
+        ...f.catalog.remote,...["remote-cloud","embedding","unknown","bad","same","same:latest"].map(name=>({name,digest:name==="bad"?"":hash(name)}))]}),
+        describeModel:async name=>{
+          seen.push(name);
+          if(name==="unknown")throw Error("private");
+          return {capabilities:[name==="embedding"?"embedding":"completion"]};
+        }};
+    }};
+  const servers=await inspectModels({...data,request:{task:"summarization"}});
+  assert.equal(servers.baseline.name,"summary");assert.equal(servers.baseline.timeoutMs,45000);
+  assert.doesNotMatch(JSON.stringify(servers),/http/);
+  const request={task:"chat",serverId:"remote"};
+  for(const extra of [{url:local},{serverId:"missing"},{task:"scan"},{offset:-1},{offset:1}])
+    await assert.rejects(inspectModels({...data,request:{...request,...extra}}),{status:400});
+  const inventory=await inspectModels({...data,request});
+  assert.deepEqual(seen,["candidate:latest","embedding","unknown"]);
+  assert.equal(inventory.excluded,6);assert.equal(inventory.models.length,1);
+  const {name,inventoryId}=inventory.models[0];
+  const selection={...quick,candidates:[{...request,name,inventoryId}]};
+  await prepare(f,selection);
+  f.catalog.remote[0].digest=hash("replaced");
+  await assert.rejects(prepare(f,selection),/Modellliste aktualisieren/);
+  assert.equal(f.created.length,1);
+});
+test("inventory checks only the requested page, without reading inference data",async()=>{
+  const {inspectModels}=await import("../modelInventory.mjs");
+  const f=setup(),seen=[];
+  const page=await inspectModels({request:{task:"operations",serverId:"local",offset:20},
+    loadConfiguration:async()=>f.configuration,localBaseUrl:local,createClient:()=>({
+      serverFingerprint:hash(local),inventory:async()=>({version:"v",models:Array.from({length:42},(_,i)=>({name:"m"+i,digest:hash(""+i)}))}),
+      describeModel:async name=>{seen.push(name);return {capabilities:["completion"]};}})});
+  assert.equal(page.nextOffset,40);assert.equal(seen.length,20);
+  assert.equal(seen[0],"m20");assert.equal(seen.at(-1),"m39");
+});

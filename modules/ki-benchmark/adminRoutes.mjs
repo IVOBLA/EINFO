@@ -54,6 +54,7 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     };
   }
   if(runtime){
+    router.post("/models",(req,res)=>runtime.handle(req,res,"models"));
     router.post("/profile",(req,res)=>runtime.handle(req,res,"profile"));
     router.get("/execution",(req,res)=>runtime.handle(req,res,"status"));
     router.post("/prepare",(req,res)=>runtime.handle(req,res,"prepare"));

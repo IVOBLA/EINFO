@@ -1,5 +1,6 @@
 // Service boundary for the isolated long exercise. The existing SQL grant
 // remains mandatory. This module cannot enable it or clear recovery markers.
+import {inspectModels} from "./modelInventory.mjs";
 import {changeProfile} from "./profileDecision.mjs";
 import {AsyncLocalStorage} from "node:async_hooks";
 import {createOperationalMaintenance} from "../../server/services/operationalMaintenance.mjs";
@@ -94,6 +95,14 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
         const {active,last}=await manager.status(actor);
         if(last?.error)last.error=last.phase==="recovery"?"Wiederherstellung erforderlich":"Übung nicht abgeschlossen";
         return {active,last,maintenance:admission.status()};
+      }
+      if(action==="models"){
+        if(gate.active)throw deny(409,"Wartung aktiv");
+        if(isUnlocked()!==true)throw deny(423,"Master-Lock aktiv");
+        await workspace();
+        const result=await inspectModels({request,loadConfiguration,loadSummaryOverrides,localBaseUrl});
+        if(!await authorize(actor)||isUnlocked()!==true)throw deny(403,"Freigabe nicht mehr gültig");
+        return result;
       }
       if(action!=="prepare"&&(typeof runId!=="string"||!validId.test(runId)))throw deny(400,"Ungültige Lauf-ID");
       if(action==="pause"||action==="abort")return manager[action]({actor,runId});

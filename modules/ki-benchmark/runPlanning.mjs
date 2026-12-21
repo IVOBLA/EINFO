@@ -20,7 +20,7 @@ const conflict=message=>Object.assign(Error(message),{status:409});
 const digest=/^[a-f0-9]{64}$/i;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const text=value=>typeof value==="string"&&value.trim().length>0;
-const modelKey=name=>name.lastIndexOf(":")>name.lastIndexOf("/")?name:name+":latest";
+import {modelKey,inventoryId} from "./modelInventory.mjs";
 const plain=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const requireUnique=(values,message)=>{if(new Set(values).size!==values.length)throw bad(message);};
 const requiredByTask=Object.fromEntries(catalogCoverage().map(row=>[row.task,row.required]));
@@ -63,8 +63,8 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
       selectedTasks.length!==1||["scan","rag"].includes(selectedTasks[0])))
       throw bad("Parameteroptimierung benötigt genau eine generative Aufgabenart");
     for(const entry of candidates){
-      if(!plain(entry)||Object.keys(entry).some(key=>!["task","serverId","name"].includes(key))||
-        !selectedTasks.includes(entry.task)||!text(entry.serverId)||!text(entry.name)||entry.name.length>200)
+      if(!plain(entry)||Object.keys(entry).some(key=>!["task","serverId","name","inventoryId"].includes(key))||
+        (entry.inventoryId!==undefined&&(typeof entry.inventoryId!=="string"||!digest.test(entry.inventoryId)))||!selectedTasks.includes(entry.task)||!text(entry.serverId)||!text(entry.name)||entry.name.length>200)
         throw bad("Modellauswahl benötigt Aufgabenart, konfigurierte Server-ID und installierten Modellnamen");
     }
 
@@ -176,6 +176,8 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
         if(!digest.test(installed.digest))throw conflict("Installierter Modell-Digest nicht bestätigt");
         if(isRemoteOllamaModel(installed.name,installed))throw conflict("Remote-Ollama-Modell nicht zugelassen");
         const key=JSON.stringify([selection.serverId,installed.name,installed.digest]);
+        if(selection.inventoryId!==undefined&&selection.inventoryId!==inventoryId(clients.get(selection.serverId),inv.version,installed))
+          throw conflict("Installiertes Modell oder Server geändert. Modellliste aktualisieren.");
         const taskKey=JSON.stringify([task,key]);
         if(seenSelections.has(taskKey))continue; // same explicitly selected baseline, never duplicate measurement
         seenSelections.add(taskKey);

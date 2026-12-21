@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 605 |
-| davon mit Hoverhelp | 605 (100 %) |
-| Hilfetexte (Controls) | 613 |
+| Bedienelemente im Adminpanel | 609 |
+| davon mit Hoverhelp | 609 (100 %) |
+| Hilfetexte (Controls) | 617 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 44 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 48 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -327,10 +327,14 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.abort` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.mode` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.sweep` |
-| components/BenchmarkAdminPanel.jsx | input | `ki-benchmark.model` |
-| components/BenchmarkAdminPanel.jsx | input | `ki-benchmark.server` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.servers` |
+| components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.server` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.refreshModels` |
 | components/BenchmarkAdminPanel.jsx | input:number | `ki-benchmark.repetitions` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.prepare` |
+| components/BenchmarkAdminPanel.jsx | input:checkbox | `ki-benchmark.model` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.nextModels` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.removeModel` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.start` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.prevReview` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.nextReview` |

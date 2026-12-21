@@ -82,7 +82,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     processes:()=>({children:idle,fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
     backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,
     getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["operations","chat","summarization"].map(task=>[task,{model:name,server:"local",timeout:60000}]))}),
-    loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:60000}),
+    loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:10000}),
     localBaseUrl:"http://127.0.0.1:"+server.address().port,loadTemplates:async()=>templates,
     readBehavior:async()=>({rows:[{settings:defaultChatbotBehavior}]})
   });
@@ -97,6 +97,12 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     const before=await state();
     for(textTask of ["chat","summarization"]){
       runtime=create();
+      const inventory=await control("models",{task:textTask,serverId:"local"});
+      assert.equal(inventory.models.length,1);
+      assert.equal(inventory.models[0].digest,digest);
+      assert.equal(inventory.baseline.name,name);
+      assert.equal(inventory.baseline.timeoutMs,textTask==="chat"?60000:10000);
+      assert.equal(loaded,false);
       ({runId}=await control("prepare"));
       const queued=(await repository.listRuns()).find(r=>r.id===runId);
       assert.equal(queued.textRun,textTask+"/quick");

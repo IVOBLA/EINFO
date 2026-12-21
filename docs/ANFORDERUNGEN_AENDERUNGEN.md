@@ -9,6 +9,10 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 21.12.2026 – Installierte Vergleichsmodelle auswählen
+
+Das Adminpanel fragt verfügbare Modellserver und die wirksame Basiskonfiguration der gewählten Aufgabe ab. Es prüft je Seite bis zu 20 installierte Namen auf Identität und Fähigkeiten. Bis zu 32 Vergleichsmodelle können über mehrere Server vorgemerkt werden. Ein Wechsel der Modellversion, der Serveradresse oder des Ollama-Stands zwischen Auswahl und Planung verwirft die betroffene Auswahl mit Hinweis. Keine Modellinstallation oder Inferenz durch die Abfrage.
+
 ## 21.12.2026 – Hintergrundprozesse vor Wartung vollständig abwarten
 
 Der Server erfasst die Vorbereitung von einmaligen und dauerhaften Fetcher-Aufträgen und der RAG-Indexierung. Gestartete Fetcher, Chatbot, Worker und Indexaufbau bleiben bis zur Abschlussmeldung des jeweiligen Prozesses erfasst. Eine bereits gesendete Stoppanforderung reicht nicht als Stillstandsnachweis. Die gemeinsame Wartungssperre verhindert neue Starts auch nach asynchroner Vorbereitung. Die Prüfung umfasst die vom aktuellen Serverprozess gestarteten Kinder. Unabhängige Dienste müssen weiterhin gesondert geprüft werden.
