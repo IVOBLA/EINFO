@@ -7,7 +7,7 @@ import {createConfiguredRunPlanner} from "./runPlanning.mjs";
 import {createBenchmarkProcessAdapter} from "./processAdapter.mjs";
 import {createExerciseProvider} from "./exerciseProvider.mjs";
 import {createExperimentalProvider,validateExperimentalPlan} from "./experimentalProvider.mjs";
-import {createTextProvider,textTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan} from "./textProvider.mjs";
+import {createTextProvider,textTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan,isCustomTextCase} from "./textProvider.mjs";
 import {createStandardSimulationProvider,simulationTasks,validateStandardSimulationPlan} from "./standardSimulation.mjs";
 import {prepareRetry,validateRetry} from "./retryPlan.mjs";
 import {exerciseTime} from "./longExercise.mjs";
@@ -93,8 +93,11 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
         const {mode,...rest}=request;
         if(rest.tasks?.length!==1||!textTasks.includes(rest.tasks[0])||rest.customCaseIds!==undefined||rest.includeStandard!==undefined)reject();
         return (async()=>{
-          const ids=(await repository.listCustomCases()).filter(row=>row.enabled===true&&row.definition?.task===rest.tasks[0]).map(row=>row.id);
-          if(!ids.length)throw Object.assign(Error("Keine aktiven eigenen Testfälle für diese Aufgabe"),{status:409});
+          // A test context is only defined for simulation/scan cases; text
+          // tasks run without one, so such cases are left out (Codex review).
+          const ids=(await repository.listCustomCases()).filter(row=>row.enabled===true&&row.definition?.task===rest.tasks[0]&&
+            isCustomTextCase(row.definition)).map(row=>row.id);
+          if(!ids.length)throw Object.assign(Error("Keine aktiven eigenen Testfälle ohne Testkontext für diese Aufgabe"),{status:409});
           return customPlanner.prepare({...args,request:{...rest,mode:"full",includeStandard:false,customCaseIds:ids}});
         })();
       }

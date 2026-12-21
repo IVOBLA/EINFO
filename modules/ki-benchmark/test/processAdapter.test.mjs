@@ -699,6 +699,8 @@ test("Eigene Textfälle sind als eigener Lauf ausführbar und an die gespeichert
   const service=createCustomCaseService({authorize:async()=>true,repository:{insertCustomCase:async({id,definition})=>{stored.set(id,{id,enabled:true,definition});}}});
   for(const task of ["analysis","chat"])
     await service.add({actor:"admin",input:{task,prompt:"Eigener Fall "+task+": Pegel 3,1 m bestätigt.",criterion:"Pegel nennen",expectedFacts:["3,1"]}});
+  // A stored case with test context does not block the group; it is left out.
+  await service.add({actor:"admin",input:{task:"analysis",prompt:"Mit Kontext",criterion:"x",context:{activeRoles:["S3"]}}});
   let run,held=false,rows=[];
   const repository={settings:async()=>({enabled:true}),listCustomCases:async()=>[...stored.values()].map(r=>structuredClone(r)),
     loadCustomCase:async id=>structuredClone(stored.get(id)??null),
@@ -717,6 +719,7 @@ test("Eigene Textfälle sind als eigener Lauf ausführbar und an die gespeichert
   const {runId,total}=await manager.prepare({actor:"admin",request:{mode:"custom",tasks:["analysis"]}});
   assert.equal(total,1);assert.equal(run.plan[0].textMode,"custom");
   // A changed stored revision blocks the start of the queued run.
+  assert.ok(run.plan.every(item=>item.fixture.prompt!=="Mit Kontext"));
   const [id]=[...stored.keys()];
   stored.get(id).definition.prompt="verändert";
   await manager.start({runId,actor:"admin"});
