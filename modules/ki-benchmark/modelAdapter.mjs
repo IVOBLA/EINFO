@@ -47,17 +47,24 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       return null; // older servers may lack this endpoint
     }
   }
-  async function unload(lease,signal){
+  async function unload(lease,signal,{final=false}={}){
     if(!loaded)return;
     const previous=loaded;
     await verify(previous,signal,lease);
     await lease.assertExclusive();
-    await previous.client.assertExclusiveModel(previous.model.name,previous.model.digest,signal);
+    const companion=previous.companion;
+    await previous.client.assertExclusiveModel(previous.model.name,previous.model.digest,signal,{companion});
     await lease.assertExclusive();
     await previous.client.unload(previous.model.name,signal);
     await lease.assertExclusive();
-    await previous.client.assertExclusiveModel(previous.model.name,previous.model.digest,signal,{unloaded:true});
+    await previous.client.assertExclusiveModel(previous.model.name,previous.model.digest,signal,{unloaded:true,companion});
     loaded=null;
+    // The run ends with an empty server. Only the confirmed embedding model
+    // can still be resident here; it stays during a switch between models.
+    if(final&&companion){
+      await lease.assertExclusive();
+      await previous.client.unloadAll(signal);
+    }
   }
   return Object.freeze({
     async execute(item,{lease,signal}){
@@ -69,7 +76,6 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       requiredText(model?.digest,"Modell-Digest");
       requiredText(model?.serverId,"Ollama-Server-ID");
       if(model.profile!==undefined)validatePlannedProfile(fixture.task,model.profile);
-      if(fixture.task==="rag")throw Error("RAG benötigt den produktiven Retrieval-Adapter");
       if(fixture.task==="scan"&&(fixture.fixtureType!=="image"||typeof fixture.reference!=="string"))
         throw Error("Scan benötigt eine freigegebene Bildreferenz");
       const scan=fixture.task==="scan";
@@ -105,19 +111,24 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       if(loaded&&!sameModel(loaded.model,model))await unload(lease,signal);
       const target={model:{name:model.name,digest:model.digest,serverId:model.serverId,profileId:model.profile?.id??null,
         serverFingerprint:model.serverFingerprint,ollamaVersion:model.ollamaVersion,task:fixture.task,think:model.profile?.think},client};
+      // Exemption only on the server that the fingerprint names.
+      const embedding=item.knowledge?.embedding;
+      if(embedding&&embedding.serverFingerprint===client.serverFingerprint&&typeof client.unloadAll==="function")
+        target.companion={name:embedding.name,digest:embedding.digest};
+      const exclusive={companion:target.companion};
       const identity=await verify(target,signal,lease);
       try{
         // Every server counts as initialized after its first check, also when it
         // was already empty, so a later return (A→B→A) never unloads silently.
         const key=client.serverFingerprint??model.serverId;
-        try{await client.assertExclusiveModel(model.name,model.digest,signal);}
+        try{await client.assertExclusiveModel(model.name,model.digest,signal,exclusive);}
         catch(error){
           if(loaded||cleared.has(key)||error?.code!=="BENCHMARK_MODEL_UNCONFIRMED"||typeof client.unloadAll!=="function")throw error;
           cleared.add(key);
           await lease.assertExclusive();
           await client.unloadAll(signal);
           await lease.assertExclusive();
-          await client.assertExclusiveModel(model.name,model.digest,signal);
+          await client.assertExclusiveModel(model.name,model.digest,signal,exclusive);
         }
         cleared.add(key);
       }catch(error){
@@ -144,7 +155,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       const after=await verify(target,signal,lease);
       if(after.version!==identity.version)throw Error("Ollama-Version während Test geändert");
       await lease.assertExclusive();
-      await client.assertExclusiveModel(model.name,model.digest,signal);
+      await client.assertExclusiveModel(model.name,model.digest,signal,exclusive);
       const afterResidency=await residency(target,signal,lease);
       const evaluation=evaluateCase(evaluationFixture,response);
       if(simulation&&typeof applySimulationProbe==="function"&&evaluation.finalSchemaValid===true){
@@ -176,7 +187,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
     },
     async cleanup({lease}){
       // Never reuse an already aborted generation signal for cleanup.
-      await unload(lease,undefined);
+      await unload(lease,undefined,{final:true});
     }
   });
 }

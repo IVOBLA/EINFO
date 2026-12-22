@@ -17,7 +17,7 @@ export async function buildRetryPlan(repository,sourceId,validateOriginal){
   for(const [index,row] of rows.entries()){
     const item=source.plan[index],r=row.result,e=r?.evaluation;
     if(row.case_index!==index||r?.caseId!==item.fixture.id||r.task!==item.fixture.task||
-       r.catalogVersion!==item.fixture.version||r.repetition!==item.repetition||r.profileId!==item.model.profile.id||
+       r.catalogVersion!==item.fixture.version||r.repetition!==item.repetition||(item.model.profile?r.profileId!==item.model.profile.id:typeof r.profileId!=="string")||
        r.modelName!==item.model.name||r.modelDigest!==item.model.digest||r.serverId!==item.model.serverId||
        r.ollamaVersion!==item.model.ollamaVersion)reject("Ergebnis passt nicht zum Ursprungslauf");
     if(e?.completed!==true||e.firstSchemaValid===false||e.finalSchemaValid===false||e.applicationRejected===true||

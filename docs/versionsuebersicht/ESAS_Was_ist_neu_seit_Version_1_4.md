@@ -404,6 +404,7 @@ praktischer Auswirkung.
   mehr (bei den Handlungsvorschlägen bleiben sie). Die runden Schaltflächen am rechten Rand verdecken das Panel nicht
   mehr.
 
+* *Geändert:* Der Chat nennt Quellen, Paragraphen und Seitenzahlen nur noch, wenn sie in der Wissensbasis gefunden wurden. Andernfalls schreibt er „keine Fundstelle in der Wissensbasis“. Selbst angepasste Chat-Vorlagen bleiben unverändert; das Adminpanel weist auf die fehlende Regel hin.
 * *Neu:* Besseres Sprachmodell für den Chat, optionale Websuche mit vorrangigen Quellen (nur Chat, nicht
   Simulation); hilfreiche Webinhalte können in die Wissensbasis übernommen werden.
 * *Geändert:* Adressen kommen ausschließlich aus der lokalen Geodatenbank (nicht aus der Wissensbasis).
@@ -517,4 +518,9 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Zusätzlich lassen sich Lageanalyse, Lagefragen, Simulationsstart und einzelne Simulationsschritte als Kurztest oder mit allen Standardfällen sowie die aktiven eigenen Fälle einer Textaufgabe ausführen.
 * Der Benchmark lässt sich auch nach einem beendeten Stab ausführen, ohne Initialsetup. Ein aktiver Stab oder ein eingeschalteter Demomodus verhindert den Start weiterhin.
 * Beim Start eines Benchmarklaufs stoppt ESAS Fetcher, Chatbot und Worker selbst und startet sie nach dem Lauf wieder; geladene Modelle auf dem Modellserver werden vorher entladen.
+* Der Stabschat lässt sich zusätzlich mit der eigenen Wissensbasis messen („Stabschat · mit Wissensbasis“). Das Modell erhält dabei dieselben Fundstellen wie im Betrieb. Das Prüfpaket zeigt je Frage die gefundenen Abschnitte und ist als vertraulich gekennzeichnet. Hat sich die Wissensbasis geändert, zeigt der Vergleich „nicht vergleichbar – Wissensbasis geändert“.
+* Die Referenzantworten der 40 Stabschat-Fragen sind anhand der hinterlegten Fachunterlagen geprüft und nennen die maßgebliche Quelle.
+* Die „Geo-Suche“ (bisher „Wissenssuche“) ist als Kurztest und mit allen 50 Fällen ausführbar. Sie prüft Orts- und Einrichtungsfragen mit einem fiktiven Bestand.
+* Das ScenarioPack lässt sich zusätzlich als durchgehender Verlauf prüfen: Pegel, Dammstatus und Meldungen entwickeln sich über 36 Takte weiter.
+* Ausgefüllte Meldezettel lassen sich als ZIP-Datei im Adminpanel importieren. Der neue Lauf „Meldezettel-Scan“ zeigt je Bildmodell, wie viele Zeichen, Wörter und Felder richtig gelesen wurden.
 * Offen: echte Messung am Zielrechner und fachliche Gesamtabnahme. Das Zusatzmodul ist keine Voraussetzung für ESAS.

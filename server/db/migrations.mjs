@@ -408,6 +408,8 @@ export function migrationsForRole(role) {
       });
       await client.query(sql.replace("__PROTECTED_TABLES__",names.join(",")));
     }});
+  if(role==="config") migrations.push({version:46,description:"Chat prompt names sources only for actual knowledge hits",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-046.sql",import.meta.url),"utf8"));}});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

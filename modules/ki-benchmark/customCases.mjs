@@ -59,5 +59,26 @@ export function createCustomCaseService({repository,authorize}){
     if(!validId(id)||typeof expectedVersion!=="string"||typeof enabled!=="boolean")throw fail("Testfall-Version oder Status ungültig");
     await repository.setCustomCaseEnabled({id,expectedVersion,enabled});
   }
-  return Object.freeze({add,edit,setEnabled,async list(actor){await admin(actor);return repository.listCustomCases();}});
+  // Whole Meldezettel sheets: every crop passes the same checks as a single
+  // scan case. A repeated import of the same crop corrects its reference as a
+  // new revision; an unchanged one is kept. All changes in one transaction.
+  async function importScans({actor,cases,confirmed}){
+    await admin(actor);
+    if(confirmed!==true)throw fail("Bestätigung von echten Scans, Datenschutz und Solltexten erforderlich");
+    if(!Array.isArray(cases)||!cases.length||cases.length>500||cases.some(c=>c?.task!=="scan"))throw fail("Keine Scan-Referenzen");
+    const active=new Map((await repository.listCustomCases()).filter(row=>row.enabled&&row.definition?.task==="scan")
+      .map(row=>[row.definition.review?.imageSha256,row]));
+    const insert=[],replace=[];
+    let unchanged=0;
+    for(const input of cases){
+      const id=randomUUID(),previous=active.get(hash(Buffer.from(String(input.image),"base64")));
+      if(previous&&previous.definition.reference===input.reference&&previous.definition.context?.fieldKey===input.context?.fieldKey&&
+        previous.definition.context?.scanFormat===input.context?.scanFormat){unchanged++;continue;}
+      insert.push({id,definition:definition({...input,confirmRealScan:true,confirmPrivacy:true,confirmReference:true},actor,id,previous?.id)});
+      if(previous)replace.push({id:previous.id,expectedVersion:previous.definition.version});
+    }
+    if(insert.length)await repository.importCustomCases({insert,replace});
+    return {imported:insert.length-replace.length,revised:replace.length,unchanged};
+  }
+  return Object.freeze({add,importScans,edit,setEnabled,async list(actor){await admin(actor);return repository.listCustomCases();}});
 }

@@ -949,3 +949,33 @@ Benchmark nichts mehr in der Konsole nötig sein. Entscheidungen (21.12.2026):
 - **Externe Schreiber**: Bestätigung im Startdialog statt `EINFO_EXTERNAL_WRITERS=0`.
 - Die Vorprüfung bleibt ein optionaler Konsolenbefehl (nicht ins Adminpanel übernommen).
 
+
+## 22.12.2026 – KI-Modellbenchmark: Messung mit echter Wissensbasis
+
+Entscheidungen des Anwenders vom 22.12.2026:
+
+- **Echtdaten der Wissensbasis dürfen verwendet werden.** Der Stabschat wird zusätzlich mit dem Wissensindex des Geräts
+  gemessen. Gefundene Textstellen dürfen in Modellkontext, Rohantwort, Prüfpaket und in die Fachprüfung durch Claude.
+  Die Freigabe gilt nur für die Wissensbasis. Übung, ScenarioPack und Simulation bleiben im fiktiven Ausgangszustand;
+  Einsatzdaten, echte Meldezettel und Wissensbasis-Auszüge kommen nicht in Repository, Tests, CI-Artefakte oder Logs.
+- **Adressdaten sind aus der Wissensbasis entfernt** (`chatbot/knowledge` enthält nur noch 33 Fachdateien). Adressen
+  kommen ausschließlich aus der Geodatenbank. Die Dateien werden nicht wiederhergestellt.
+
+Daraus folgt: Vergleiche gelten nur bei gleichem Stand der Wissensbasis (Fingerabdruck). Nach einer Indexierung ist ein
+neuer Lauf nötig. Bewertungsgrundlage der 40 Stabschat-Fragen sind die Unterlagen in `chatbot/knowledge`; zu sieben
+Fragen gibt es dort keine Fundstelle, sie werden nach allgemeiner Stabspraxis beurteilt.
+
+## 22.12.2026 – Chat: keine Quellen ohne Fundstellen
+
+Anlass: Im ersten Kurztest ohne Wissensbasis nannten 7 von 10 Antworten erfundene Quellen, weil die Vorlage Zitate und
+Quellen auch dann verlangte, wenn die Suche nichts fand. Vorgabe: Quellen, Zitate, Paragraphen und Seitenzahlen nur,
+wenn sie in den Fundstellen wörtlich vorkommen, sonst „keine Fundstelle in der Wissensbasis“. Das Update ändert nur die
+unveränderte Standardvorlage; vom Anwender angepasste Vorlagen bleiben bestehen und das Adminpanel zeigt einen Hinweis.
+Messvergleiche zwischen Vorlagenversionen sind reine Information, keine Grundlage einer Übernahme.
+
+## 22.12.2026 – KI-Modellbenchmark: echte Meldezettel
+
+Das Lesen von Handschrift wird mit echten, vom Anwender gelieferten Meldezetteln gemessen. Vorgaben: Import ganzer
+Blätter im Adminpanel ohne Konsolenschritt, mindestens 50 geprüfte Feldreferenzen, leere Felder zählen mit. Echte Scans
+kommen nie ins Repository, in Tests oder CI-Artefakte und verlassen ESAS auch nicht als Prüfpaket; die Tests verwenden
+ausschließlich fiktive Blätter.

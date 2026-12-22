@@ -50,7 +50,7 @@ test("chat reuses real history message composition and refuses unavailable produ
   assert.deepEqual(result.messages.map(m=>m.role),["system","user","assistant","user"]);
   assert.equal(result.messages[1].content,"Vorher");
   assert.equal(f.events[1].args[0],"Lage?");
-  for(const task of ["rag"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
+  for(const task of ["scan"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
   await assert.rejects(f.prepare({fixture:{task:"summarization"},model,lease}),/Zusammenfassungspfad/);
   const missing=setup({context:{}});await assert.rejects(missing.prepare({fixture:{task:"operations"},model,lease}),/Operationskontext/);
 });

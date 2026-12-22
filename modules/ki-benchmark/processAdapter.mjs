@@ -5,7 +5,8 @@
 import {fork} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {createHash,randomUUID} from "node:crypto";
-import {snapshotSequenceContext} from "./runner.mjs";
+import {snapshotSequenceContext,sequenceMinimum} from "./runner.mjs";
+import {isPackCourse} from "./packCourse.mjs";
 import {sequenceValidationContext} from "./evaluate.mjs";
 
 const failure=message=>Object.assign(Error(message),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
@@ -25,7 +26,7 @@ const errorData=error=>({message:String(error?.message??"Benchmark-Worker fehlge
   ...(typeof error?.code==="string"?{code:error.code}:{}),...(Number.isSafeInteger(error?.status)?{status:error.status}:{})});
 
 export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,applySimulationProbe,loadScan,loadTaskConfig,
-  prepareSequenceCase,advanceSequenceContext,experimentalProvider,standardSimulationProvider,
+  prepareSequenceCase,advanceSequenceContext,experimentalProvider,standardSimulationProvider,verifyCompleted,
   spawnWorker=defaultWorker,startupTimeoutMs=10000,cancelTimeoutMs=10000,shutdownTimeoutMs=5000,cleanupTimeoutMs=60000}){
   if(typeof prepareCase!=="function"||typeof resolveServerUrl!=="function"||typeof spawnWorker!=="function"||
     ![startupTimeoutMs,cancelTimeoutMs,shutdownTimeoutMs,cleanupTimeoutMs].every(value=>Number.isSafeInteger(value)&&value>0))
@@ -87,15 +88,16 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
             command.prepared=await experimentalProvider.prepare({item,lease,signal});
           }else if(standardSimulation(item)){
             command.prepared=await standardSimulationProvider.prepare({item,lease,signal});
-          }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal,templateDigest:item.templateDigest});
+          }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal,templateDigest:item.templateDigest,
+            ...(item.knowledge!==undefined?{knowledge:item.knowledge}:{})});
           // Scope, persistent context and transaction/probe metadata stay in
           // Core. The child needs only a presence indication for the probe.
-          const {applicationContext,sequenceContext,validationContext,fictionalBase,...prompt}=command.prepared;
+          const {applicationContext,sequenceContext,validationContext,fictionalBase,knowledge,geo,...prompt}=command.prepared;
           value={...prompt,...(command.sequence||item.fixture.context?.phase==="experimental"||standardSimulation(item)?{validationContext:sequenceValidationContext(validationContext)}:{}),
             ...(applicationContext?.scope&&applicationContext?.context?{applicationContext:{scope:{},context:{}}}:{})};break;
         case "applyProbe":{
           const phase=item?.fixture?.context?.phase??(item?.fixture?.task==="start"?"start":"operations");
-          const apply=phase==="experimental"?experimentalProvider?.apply:standardSimulation(item)?standardSimulationProvider.apply:applySimulationProbe;
+          const apply=command.sequence?applySimulationProbe:phase==="experimental"?experimentalProvider?.apply:standardSimulation(item)?standardSimulationProvider.apply:applySimulationProbe;
           if(!item||!["start","operations"].includes(item.fixture.task)||message.phase!==phase||
             !command.prepared?.applicationContext?.scope||!command.prepared?.applicationContext?.context||command.probeUsed||typeof message.raw!=="string"||
             Buffer.byteLength(message.raw)>2*1024*1024||typeof apply!=="function")
@@ -247,11 +249,15 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
         // probe proof of the fictional base is stored with the result.
         let result=value;
         if(result&&typeof result==="object"&&!Array.isArray(result)){
-          const {baseVersion,baseDigest,modelContextSha256,...rest}=result,base=job.prepared?.fictionalBase;
+          const {baseVersion,baseDigest,modelContextSha256,knowledge:_claimed,knowledgeDigest:_digest,...rest}=result,base=job.prepared?.fictionalBase;
+          const found=job.prepared?.knowledge,geo=job.prepared?.geo;
+          // Hits are proven by Core; the worker only delivers the answer.
+          if(geo&&rest.evaluation)rest.evaluation={...rest.evaluation,retrievalExactRequired:item.fixture.requireExactRetrieval===true,retrieval:geo.retrieval};
           // Hash the actual messages in Core, never a worker-supplied digest.
           if(sequence&&Array.isArray(job.prepared?.messages))
             rest.modelContextSha256=createHash("sha256").update(JSON.stringify(job.prepared.messages)).digest("hex");
-          result={...rest,...(base?{baseVersion:base.version,baseDigest:base.digest}:{})};
+          result={...rest,...(base?{baseVersion:base.version,baseDigest:base.digest}:{}),
+            ...(found?{knowledgeDigest:found.fingerprint,knowledge:{intent:found.intent,chunks:found.chunks}}:{}),...(geo?{rankedIds:geo.rankedIds}:{})};
         }
         resolve(sequence?{result,context:job.proof?job.sequenceNext:job.sequenceContext,proof:job.proof}:result);
       };
@@ -270,13 +276,12 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
   function validateItem(item){
       if(cleanupTask)throw failure("Benchmark-Worker nicht bereit");
       if(!item?.fixture||!item?.model)throw Error("Benchmark-Testschritt fehlt");
-      if(item.fixture.context?.phase==="experimental"){
+      if(item.fixture.context?.phase==="experimental"&&item.sequence===undefined){
         if(item.fixture.task!=="operations"||typeof experimentalProvider?.prepare!=="function"||typeof experimentalProvider?.apply!=="function")
           throw Error("Experimenteller Simulationskontext nicht angebunden");
       }else if(["start","operations"].includes(item.fixture.task)&&typeof applySimulationProbe!=="function"&&!standardSimulation(item))
         throw Error("Core-Anwendungsnachweis nicht angebunden");
 
-      if(item.fixture.task==="rag")throw Error("Produktiver Retrieval-Worker nicht angebunden");
       if(item.fixture.task==="scan"&&(typeof loadScan!=="function"||typeof loadTaskConfig!=="function"))
         throw Error("Produktiver OCR-Worker nicht angebunden");
       const modelTimeout=item.model.timeoutMs??700000;
@@ -286,8 +291,8 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
   async function executeSequenceStep(item,{lease,signal,previousContext,referenceContext=null}){
     if(sequenceBusy||inFlight||cleanupTask||finished)throw failure("Benchmark-Worker nicht bereit");
     const sequence=item?.sequence;
-    if(item?.fixture?.task!=="operations"||item.fixture.context?.phase==="experimental"||
-      !Number.isSafeInteger(sequence?.step)||sequence.step<0||!Number.isSafeInteger(sequence.total)||sequence.total<100||
+    if(item?.fixture?.task!=="operations"||item.fixture.context?.phase==="experimental"&&!isPackCourse(item)||
+      !Number.isSafeInteger(sequence?.step)||sequence.step<0||!Number.isSafeInteger(sequence.total)||sequence.total<sequenceMinimum(item)||
       sequence.step>=sequence.total||!Number.isSafeInteger(sequence.startIndex)||sequence.startIndex<0||
       item.index!==sequence.startIndex+sequence.step||(sequence.step===0?previousContext!==null:previousContext===null)||
       ((sequence.step===0&&sequence.startIndex>0)!==(referenceContext!==null)))
@@ -313,6 +318,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       return command("execute",{item,lease,signal,timeout:validateItem(item)});
     },
     ...(sequenceAvailable?{executeSequenceStep}:{}),
+    ...(typeof verifyCompleted==="function"?{verifyCompleted}:{}),
     async cleanup({lease}){
       if(finished)return;
       if(cleanupTask)return cleanupTask;

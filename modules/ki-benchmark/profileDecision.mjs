@@ -1,6 +1,6 @@
 // Derive a single change from the stored plan. No model options from HTTP.
 import {compareRun} from "./runComparison.mjs";
-import {validateTextPlan,templateDigest} from "./textProvider.mjs";
+import {validateTextPlan,templateDigest,isFullTextMode} from "./textProvider.mjs";
 import {resolvePlannedProfile,taskConfigurationFingerprint,profileFingerprint} from "./profiles.mjs";
 import {applyTaskUpdates,normalizeTaskConfig,selectTaskConfig,optionsForThinking} from "../../server/utils/llmTaskConfig.mjs";
 import {buildModelRequestOptions} from "../../chatbot/server/model_request.js";
@@ -13,7 +13,7 @@ const keys={temperature:"temperature",num_ctx:"numCtx",num_predict:"maxTokens",n
 const tag=name=>name.lastIndexOf(":")>name.lastIndexOf("/")?name:name+":latest";
 const hash=value=>profileFingerprint("adoption",value);
 export function selectWinner(run,rows,index){
-  if(run?.status!=="completed"||run.catalog_version!==CATALOG_VERSION||run.plan?.[0]?.textMode!=="full"||
+  if(run?.status!=="completed"||run.catalog_version!==CATALOG_VERSION||!isFullTextMode(run.plan?.[0]?.textMode)||
      run.plan.some(item=>item.retryOf!==undefined))throw conflict("Aktueller vollständiger Standardlauf erforderlich");
   validateTextPlan(run.plan);
   const groups=compareRun(run,rows),group=groups[index];

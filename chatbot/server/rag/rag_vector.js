@@ -7,6 +7,7 @@
 import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
+import { createHash } from "crypto";
 import { fileURLToPath } from "url";
 import { CONFIG } from "../config.js";
 import { embedText } from "./embedding.js";
@@ -326,12 +327,46 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
   return { context: context.trim(), sources };
 }
 
+let indexDescription = null; // zuletzt berechnete Beschreibung samt zugehörigem Indexstand
+
+/**
+ * Stand des geladenen Wissensindex für einen Fingerabdruck. Der Digest umfasst alles, was die Suche beeinflusst: je
+ * Abschnitt Kennung, Quelldatei, verwendeten Text, Metadaten (Filter) und Vektor (Reihung) sowie den Namensindex. Kein Text verlässt diese Funktion.
+ * @returns {Promise<{usable:boolean, embedModel:string, configuredModel:string, documents:number, chunks:number, digest:string|null}>}
+ */
+export async function describeKnowledgeIndex() {
+  await ensureLoaded();
+  await ensureEntityIndexLoaded();
+  const embedModel = indexEmbedModel(meta);
+  const usable = !indexInconsistent && meta.chunks.length > 0 && meta.chunks.length === vectors.length &&
+    indexFitsModel(meta, CONFIG.llmEmbedModel);
+  if (indexDescription?.meta !== meta || indexDescription.vectors !== vectors || indexDescription.entityIndex !== entityIndex || indexDescription.length !== meta.chunks.length) {
+    const hash = createHash("sha256");
+    for (const [i, chunk] of meta.chunks.entries()) {
+      const text = createHash("sha256").update(currentKnowledgeChunkText(chunk)).digest("hex");
+      hash.update(JSON.stringify([String(chunk.id), chunk.fileName || "", text, chunk.meta ?? null]) + "\n");
+      if (Array.isArray(vectors[i])) hash.update(new Uint8Array(Float64Array.from(vectors[i]).buffer));
+    }
+    hash.update(JSON.stringify(entityIndex));
+    indexDescription = { meta, vectors, entityIndex, length: meta.chunks.length, digest: hash.digest("hex"),
+      documents: new Set(meta.chunks.map((chunk) => chunk.fileName || "")).size };
+  }
+  return { usable, embedModel, configuredModel: CONFIG.llmEmbedModel, documents: indexDescription.documents,
+    chunks: meta.chunks.length, digest: usable ? indexDescription.digest : null };
+}
+
 /**
  * Liefert einen String mit Knowledge-Kontext (Top-K Chunks).
+ * Zusätzliche Optionen für den KI-Modellbenchmark (gleiche Suche, nur nachvollziehbar):
+ *   onChunks   erhält die tatsächlich in den Kontext übernommenen Abschnitte
+ *   strict     Fehler beim Index oder Embedding abbrechen lassen, statt ohne Treffer weiterzumachen
+ *   embedding  Optionen für embedText (bestätigter Server, Zeitlimit)
  */
 export async function getKnowledgeContextVector(query, options = {}) {
   await ensureLoaded();
   await ensureEntityIndexLoaded();
+  if (options.strict && (indexInconsistent || !meta?.chunks?.length || !vectors?.length || !indexFitsModel(meta, CONFIG.llmEmbedModel)))
+    throw new Error("Wissensindex fehlt, ist inkonsistent oder passt nicht zum Embedding-Modell");
   if (!meta || !vectors || !meta.chunks.length || !vectors.length) return "";
 
   let qEmb;
@@ -351,9 +386,10 @@ export async function getKnowledgeContextVector(query, options = {}) {
   let sims = [];
   if (structured.matches.length < k && indexFitsModel(meta, CONFIG.llmEmbedModel)) {
     try {
-      qEmb = await embedText(query);
+      qEmb = await embedText(query, options.embedding);
     } catch (error) {
       logError("Embedding für Query fehlgeschlagen", { error: String(error) });
+      if (options.strict) throw error;
       return "";
     }
     const qArr = Array.from(qEmb);
@@ -387,6 +423,9 @@ export async function getKnowledgeContextVector(query, options = {}) {
     .map((hit) => ({ idx: hit.index, s: hit.score ?? 1, structured: true, reason: hit.reason }));
 
   const parts = [];
+  const used = [];
+  const record = (ch, hit, text) => used.push({ id: String(ch.id), fileName: ch.fileName || "unbekannt", text,
+    score: hit.s, structured: Boolean(hit.structured), reason: hit.reason || null });
   let remaining = maxChars;
   const combined = [...structuredSorted, ...sims].slice(0, k);
 
@@ -406,15 +445,18 @@ export async function getKnowledgeContextVector(query, options = {}) {
       if (remaining <= header.length + 10) break;
       const cut = text.slice(0, remaining - header.length - 2);
       parts.push(header + cut);
+      record(ch, combined[i], cut);
       break;
     }
     
     parts.push(header + text);
+    record(ch, combined[i], text);
     remaining -= need;
     if (remaining <= 0) break;
   }
 
   const ctx = parts.join("\n\n");
+  options.onChunks?.(used);
 
   logDebug("Vector-Knowledge-Kontext erzeugt", {
     length: ctx.length,

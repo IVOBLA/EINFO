@@ -17,8 +17,9 @@ test('catalog coverage reports missing requirements explicitly',()=>{
 });
 
 test('synthetic geo corpora explicitly require the exact result set',()=>{
-  const cases=standardCases.filter(c=>c.task==='rag'&&c.fixture?.corpus);
-  assert.equal(cases.length,48);
+  const cases=standardCases.filter(c=>c.task==='rag');
+  assert.equal(cases.length,50);
+  assert.ok(cases.every(c=>c.fixture.corpus.length>0));
   assert.ok(cases.every(c=>c.requireExactRetrieval===true&&Array.isArray(c.expectedIds)));
 });
 
@@ -26,7 +27,7 @@ test('all synthetic geo cases exercise production intent, scope and isolated Geo
   const [{detectIntent,hasGeoContext,IntentTypes},{detectExplicitScope,shouldApplyGeoFence},{GeoIndex}]=await Promise.all([
     import('../../../chatbot/server/rag/query_router.js'),import('../../../chatbot/server/rag/geo_scope.js'),import('../../../chatbot/server/rag/geo_search.js')
   ]);
-  const cases=standardCases.filter(c=>c.task==='rag'&&c.fixture?.corpus);
+  const cases=standardCases.filter(c=>c.task==='rag'&&c.fixture?.bbox);
   const errors=[];
   for(const c of cases){
     const intent=detectIntent(c.prompt),scope=detectExplicitScope(c.prompt);

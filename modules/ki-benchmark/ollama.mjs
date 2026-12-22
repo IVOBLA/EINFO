@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 export const isRemoteOllamaModel=(name,metadata={})=>Boolean(metadata?.remote_model||metadata?.remote_host||
   /(?:^|[:\/-])cloud(?:$|:latest$)/i.test(String(name??"")));
 export function assertBenchmarkModelCapabilities(task,details,think){
-  const wanted=task==="rag"?["embedding"]:task==="scan"?["completion","vision"]:["completion"];
+  const wanted=task==="scan"?["completion","vision"]:["completion"];
   if(!Array.isArray(details?.capabilities)||wanted.some(capability=>!details.capabilities.includes(capability)))
     throw Error("Modellfähigkeit für "+task+" nicht bestätigt");
   // Like ESAS, send false even to completion-only models. Some versions
@@ -80,8 +80,15 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
   return {
     baseUrl:root.origin,
     serverFingerprint:createHash("sha256").update(root.origin).digest("hex"),
-    async assertExclusiveModel(model,digest,signal,{unloaded=false}={}){
-      const models=await residentModels(signal);
+    // companion: the configured embedding model of a run with knowledge base.
+    // It may stay resident next to the tested model, only with exactly the
+    // name and digest of the run's fingerprint. Everything else is foreign.
+    async assertExclusiveModel(model,digest,signal,{unloaded=false,companion}={}){
+      const resident=await residentModels(signal);
+      const allowed=item=>companion!==undefined&&(item.name||item.model)===companion.name&&item.digest===companion.digest;
+      const models=resident.filter(item=>!allowed(item));
+      if(resident.length-models.length>1)
+        throw Object.assign(Error("Mehrdeutiger Speicherstatus des Embedding-Modells"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
       if(models.some(item=>(item.name||item.model)!==model||item.digest!==digest)||models.length>1)
         throw Object.assign(Error("Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
       if(unloaded&&models.length!==0)
@@ -133,6 +140,8 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
         ttftMs,cpu:null,gpu:null,ram:null,vram:null};
     },
     async unload(model,signal){await request("/api/chat",{model,messages:[],stream:false,keep_alive:0},signal);},
+    // Works for embedding models too; the caller confirms by residency.
+    async unloadModel(model,signal){await request("/api/generate",{model,keep_alive:0,stream:false},signal,30000);},
     // Before the first request of a run on this server: unload every resident
     // model (for example the production chatbot models with keep_alive -1).
     // /api/generate with keep_alive 0 and no prompt also unloads embedding

@@ -4,6 +4,8 @@ import { performance } from "node:perf_hooks";
 import {verifyReviewedOcrReference} from "./ocrFixtures.mjs";
 import {validatePlannedProfile} from "./profiles.mjs";
 
+// Hochwasserübung: at least 100 steps. ScenarioPack course: fixed 36 ticks.
+export const sequenceMinimum=item=>item?.fixture?.context?.course===true?36:100;
 export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
   if(!["quick","full","long"].includes(mode)||!Number.isSafeInteger(repetitions)||repetitions<1||repetitions>100)
     throw new Error("Ungültige Benchmarkparameter");
@@ -14,7 +16,8 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
   const selected=mode==="quick"?cases.filter(item=>{
     const count=counts.get(item.task)??0;counts.set(item.task,count+1);return count<10;
   }):cases;
-  if(mode==="long"&&(selected.length<100||selected.some(c=>c.task!=="operations")))throw new Error("Langzeittest benötigt mindestens 100 Simulationsschritte");
+  const minimum=sequenceMinimum({fixture:selected[0]});
+  if(mode==="long"&&(selected.length<minimum||selected.some(c=>c.task!=="operations")))throw new Error(`Langzeittest benötigt mindestens ${minimum} Simulationsschritte`);
   const plan=[],modelIdentities=new Set(),modelProfileModes=new Map(),profileBaselines=new Map(),implicitTasks=new Set();
   for(const model of models){
     if(!model||!["digest","serverId","name"].every(key=>typeof model[key]==="string"&&model[key].trim()))
@@ -47,7 +50,7 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
     if(modelIdentities.has(identity))throw Error("Doppelte Modellidentität im Testplan");
     modelIdentities.add(identity);
     const compatible=selected.filter(fixture=>!model.tasks||model.tasks.includes(fixture.task));
-    if(mode==="long"&&compatible.length<100)throw Error("Modell unterstützt keine vollständige Langtestsequenz");
+    if(mode==="long"&&compatible.length<minimum)throw Error("Modell unterstützt keine vollständige Langtestsequenz");
     if(plan.length+compatible.length*repetitions>10000)throw Error("Benchmarklauf überschreitet 10000 Testschritte");
     for(let repetition=0;repetition<repetitions;repetition++){
       const startIndex=plan.length;
@@ -74,7 +77,7 @@ function validateSequencePlan(plan,adapter,repository){
     throw Error("Langzeittest benötigt einen persistenten Simulationskontext-Adapter");
   for(let startIndex=0;startIndex<plan.length;){
     const first=plan[startIndex],total=first.sequence?.total;
-    if(!Number.isSafeInteger(total)||total<100||startIndex+total>plan.length)
+    if(!Number.isSafeInteger(total)||total<sequenceMinimum(first)||startIndex+total>plan.length)
       throw Error("Inkonsistente Langzeittest-Sequenz");
     for(let step=0;step<total;step++){
       const item=plan[startIndex+step],sequence=item.sequence;
@@ -171,6 +174,12 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       progress(index+1,null);
     }
     if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+    // Conditions that must hold for the complete run, e.g. an unchanged
+    // knowledge index. Every case checked them before; this closes the end.
+    if(nextIndex===run.plan.length&&typeof adapter.verifyCompleted==="function"){
+      await lease.assertExclusive();
+      await adapter.verifyCompleted({plan:run.plan,signal});
+    }
     await adapter.cleanup({lease});
     clean=true;
     if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");

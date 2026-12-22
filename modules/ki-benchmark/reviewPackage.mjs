@@ -1,17 +1,21 @@
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {validateCustomTextPlan} from "./textProvider.mjs";
+import {validKnowledgeFingerprint} from "./knowledgeProvider.mjs";
 import {standardCases} from "./catalog.mjs";
 import {loadExerciseCases} from "./longExercise.mjs";
+import {loadPackCourse} from "./packCourse.mjs";
 import {validBaseProof} from "./fictionalBase.mjs";
 import {isStandardSimulationCase} from "./standardSimulation.mjs";
 
+export const KNOWLEDGE_NOTE="Vertraulich – enthält Auszüge der Wissensbasis";
 const hash=value=>createHash("sha256").update(typeof value==="string"?value:JSON.stringify(value)).digest("hex");
 const reject=message=>{throw Object.assign(Error(message),{status:409});};
 const standard=new Map(standardCases.map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
 const exercise=new Map(loadExerciseCases().map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
+const course=new Map(loadPackCourse().map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
 const noBase="Fiktiver Ausgangszustand nicht nachgewiesen. Kein Prüfpaket für diesen Lauf.";
-function exerciseEvidence(runId,sequence,result){
+function exerciseEvidence(runId,sequence,result,isCourse){
   const {modelContextSha256,sequenceCheckpoint,evaluation}=result;
   if(typeof modelContextSha256!=="string"||!(/^[a-f0-9]{64}$/).test(modelContextSha256))
     reject("Prüfsumme des Übungskontexts fehlt");
@@ -25,29 +29,38 @@ function exerciseEvidence(runId,sequence,result){
   }
   let operations;
   try{operations=JSON.parse(last.raw).operations;}catch{}
-  if(!operations?.board||!operations?.protokoll)reject("Ungültige Übungsoperationen");
-  return {modelContextSha256,appliedOperations:{board:operations.board,protokoll:operations.protokoll}};
+  if(!isCourse&&!operations?.board||!operations?.protokoll)reject("Ungültige Übungsoperationen");
+  return {modelContextSha256,appliedOperations:{...(isCourse?{}:{board:operations.board}),protokoll:operations.protokoll}};
 }
 export function reviewPackage(run,rows){
   if(run?.status!=="completed"||!run.nextIndex||run.nextIndex!==run.plan.length||rows.length!==run.nextIndex)
     reject("Vollständig abgeschlossener Lauf erforderlich");
+  // Real Meldezettel never leave ESAS as a package; errors are measured.
+  if(run.plan.some(item=>item?.fixture?.task==="scan"))
+    reject("Kein Prüfpaket für Meldezettel-Scans. Zeichen- und Wortfehler werden automatisch gemessen.");
   // Only a homogeneous, revision-bound text plan without external context.
   const custom=run.plan.some(item=>item?.textMode==="custom"||item?.fixture?.version?.startsWith?.("custom-"));
   if(custom)validateCustomTextPlan(run.plan);
+  // Real knowledge base (decision 22.12.2026): bind and mark as confidential.
+  const fingerprint=run.plan[0].knowledge;
+  if(fingerprint!==undefined&&!validKnowledgeFingerprint(fingerprint)||
+    run.plan.some(item=>item.knowledge?.digest!==fingerprint?.digest))reject("Fingerabdruck der Wissensbasis fehlt oder ist uneinheitlich");
   const bases=new Set();
   const cases=run.plan.map(({fixture:f,model:m,index,repetition,templateDigest,sequence},i)=>{
     const {case_index,result:r}=rows[i];
     if(index!==i||case_index!==i||r.caseId!==f.id||r.task!==f.task||r.catalogVersion!==f.version||
       r.modelDigest!==m.digest||r.modelName!==m.name||r.profileId!==m.profile.id||r.serverId!==m.serverId||
       r.repetition!==repetition||typeof r.raw!=="string"||!r.evaluation)reject("Ergebnis passt nicht zum Laufplan");
+    if((r.knowledgeDigest??undefined)!==fingerprint?.digest||fingerprint&&!Array.isArray(r.knowledge?.chunks))
+      reject("Fundstellen passen nicht zum Fingerabdruck der Wissensbasis");
     // Text cases carry their complete fictional context in the catalog.
     // Hochwasserübung and ScenarioPack need the Core proof of the fixed,
     // empty starting state (3.3); all cases of a run share one base.
-    const text=custom||["chat","summarization","situation-question","analysis"].includes(f.task)&&isDeepStrictEqual(standard.get(f.id),f);
+    const text=custom||["chat","summarization","situation-question","analysis","rag"].includes(f.task)&&isDeepStrictEqual(standard.get(f.id),f);
     // Standard start/step cases (3.5) add catalog-defined fictional rows,
     // so each case has its own proven base digest.
     const single=!sequence&&isStandardSimulationCase(f)&&r.simulationPhase===(f.task==="start"?"start":"operations");
-    const simulated=single||f.task==="operations"&&(sequence?isDeepStrictEqual(exercise.get(f.id),f)&&r.simulationPhase==="operations":
+    const simulated=single||f.task==="operations"&&(sequence?isDeepStrictEqual(exercise.get(f.id),f)&&r.simulationPhase==="operations"||isDeepStrictEqual(course.get(f.id),f)&&r.simulationPhase==="experimental":
       f.context?.phase==="experimental"&&isDeepStrictEqual(standard.get(f.id),f)&&r.simulationPhase==="experimental");
     if(!text&&!simulated)reject(noBase);
     const proof=simulated?{version:r.baseVersion,digest:r.baseDigest}:null;
@@ -59,13 +72,15 @@ export function reviewPackage(run,rows){
     const {completed,firstSchemaValid,finalSchemaValid,applicationVerified,applicationRejected,rollbackVerified}=r.evaluation;
     return {index,task:f.task,caseId:f.id,repetition,version:f.version,templateVersion:templateDigest??r.promptVersion,
       model:m.name,modelDigest:m.digest,profileId:m.profile.id,serverId:m.serverId,
-      input:f.prompt,criterion:f.criterion,expectedFacts:f.expectedFacts??[],reference:f.reference??null,
+      input:f.prompt,criterion:f.criterion,expectedFacts:f.expectedFacts??[],reference:f.reference??null,...(f.source?{source:f.source}:{}),
       answer:r.raw,answerSha256:hash(r.raw),...(proof?{base:proof}:{}),
-      ...(sequence?exerciseEvidence(run.id,sequence,r):{}),
+      ...(f.task==="rag"?{geo:{corpus:f.fixture.corpus,bbox:f.fixture.bbox??null,expectedIds:f.expectedIds,rankedIds:r.rankedIds??null,exactSet:r.evaluation.retrieval?.exactSet??null}}:{}),
+      ...(fingerprint?{knowledge:{intent:r.knowledge.intent,chunks:r.knowledge.chunks}}:{}),
+      ...(sequence?exerciseEvidence(run.id,sequence,r,course.has(f.id)):{}),
       technical:{completed,firstSchemaValid,finalSchemaValid,applicationVerified,applicationRejected,rollbackVerified}};
   });
   const shared=[...bases][0];
-  const data={schemaVersion:1,runId:run.id,planDigest:hash(run.plan),catalogVersion:run.catalog_version,
+  const data={schemaVersion:fingerprint?2:1,...(fingerprint?{confidential:true,confidentialityNote:KNOWLEDGE_NOTE,knowledge:fingerprint}:{}),runId:run.id,planDigest:hash(run.plan),catalogVersion:run.catalog_version,
     ...(shared&&shared!=="case"?{base:JSON.parse(shared)}:{}),cases};
   return {...data,packageSha256:hash(data)};
 }

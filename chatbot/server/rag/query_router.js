@@ -664,11 +664,22 @@ export function resolveContextualMunicipality(questions) {
   return null;
 }
 
+// Isolierte Abfrage (context.isolated) für den KI-Modellbenchmark: gleiche Absichtserkennung, Suche,
+// Formatierung und Grenzen wie im Betrieb, aber ohne Einsatzdaten. Sitzung, Einsatz-Memory, Wetter, Pegel,
+// Einsatzstellen und die echte Geodatenbank werden nicht gelesen. Der Aufrufer übergibt
+//   taskConfig  bestätigte Aufgaben-Konfiguration (statt Config-Datenbank)
+//   geo         { listPoi, nearestPoi, findMunicipality } mit fiktivem Bestand
+//   knowledge   Optionen für die Wissenssuche (strict, onChunks, embedding)
+const isolatedUnsupported = (type) => Object.assign(new Error(`Isolierte Abfrage unterstützt ${type} nicht`), { code: "ISOLATED_QUERY_UNSUPPORTED" });
+const ISOLATED_GEO_TYPES = new Set(["geo_list", "geo_count", "geo_nearest", "geo_nearest_poi"]);
+
 export async function routeQuery(query, context = {}) {
-  await refreshGeoKeywords();
+  const isolated = context.isolated || null;
+  if (!isolated) await refreshGeoKeywords();
   const intent = detectContextualIntent(query, context.scopeQuestions || [query]);
   const taskKey = context?.taskType || "chat";
-  const rawGeo = (await getTaskConfig(taskKey)).geo;
+  const rawGeo = (isolated ? isolated.taskConfig : await getTaskConfig(taskKey)).geo;
+  if (isolated && intent.type.startsWith("geo_") && !ISOLATED_GEO_TYPES.has(intent.type)) throw isolatedUnsupported(intent.type);
   const taskGeo = normalizeGeoConfig(rawGeo);
   const geoSource = rawGeo.geoSource;
 
@@ -682,7 +693,7 @@ export async function routeQuery(query, context = {}) {
   });
 
   // PostGIS-Verfügbarkeit prüfen (gecacht)
-  const postgisReady = await isPostgisAvailable();
+  const postgisReady = isolated ? true : await isPostgisAvailable();
 
   // Municipality-Scope erkennen (für PostGIS-Gemeindegrenzen)
   let municipalityScope = null;
@@ -692,7 +703,7 @@ export async function routeQuery(query, context = {}) {
   if (postgisReady && !districtPoi) {
     const municipalityName = resolveContextualMunicipality(context.scopeQuestions || [query]);
     if (municipalityName) {
-      municipalityScope = await resolveMunicipalityScope(municipalityName);
+      municipalityScope = isolated ? await isolated.geo.findMunicipality(municipalityName) : await resolveMunicipalityScope(municipalityName);
       if (!municipalityScope && [IntentTypes.GEO_LIST, IntentTypes.GEO_COUNT].includes(intent.type) && /\b(?:gemeinde|stadtgemeinde|marktgemeinde)\s+/i.test(query)) {
         throw new Error(`Gemeinde „${municipalityName}“ nicht eindeutig gefunden.`);
       }
@@ -731,6 +742,7 @@ export async function routeQuery(query, context = {}) {
     ? { ...municipalityScope.center, source: "MUNICIPALITY" }
     : await resolveCenterPoint({
         scenarioConfig: context?.scenarioConfig,
+        ...(isolated ? { einsatzboardData: { points: [] } } : {}),
         requestBbox: bboxFilter.applyBbox ? bboxFilter.bbox : (context?.bbox || null),
       });
 
@@ -754,7 +766,7 @@ export async function routeQuery(query, context = {}) {
   };
 
   // PostGIS-erweiterter Kontext für Handler
-  const pgCtx = { postgisReady, municipalityScope, districtName: districtPoi ? districtName : null };
+  const pgCtx = { postgisReady, municipalityScope, districtName: districtPoi ? districtName : null, geo: isolated?.geo };
 
   try {
     switch (intent.type) {
@@ -799,17 +811,17 @@ export async function routeQuery(query, context = {}) {
         break;
 
       case IntentTypes.RESOURCE:
-        results.data = await handleResourceQuery(query, intent.params);
+        results.data = await handleResourceQuery(query, intent.params, isolated);
         results.context = formatResourceContext(results.data);
         break;
 
       case IntentTypes.RELATIONAL:
-        results.data = await handleRelationalQuery(query, intent.params);
+        results.data = await handleRelationalQuery(query, intent.params, isolated);
         results.context = formatRelationalContext(results.data);
         break;
 
       case IntentTypes.SESSION:
-        results.data = await handleSessionQuery(query, intent.params);
+        results.data = await handleSessionQuery(query, intent.params, isolated);
         results.context = formatSessionContext(results.data);
         break;
 
@@ -821,7 +833,7 @@ export async function routeQuery(query, context = {}) {
     }
   } catch (error) {
     logDebug("QueryRouter: Fehler", { error: String(error) });
-    if (intent.type.startsWith("geo_")) throw error;
+    if (isolated || intent.type.startsWith("geo_")) throw error;
     // Fallback auf semantische Suche
     results.data = await handleSemanticQuery(query, context, bboxFilter);
     results.context = results.data.knowledge || "";
@@ -925,7 +937,7 @@ async function handleGeoNearest(query, params, context, bboxFilter, centerPoint,
     const categoryNorm = params.categoryNorm ?? extractCategoryFromQuery(query)?.categoryNorm;
     const categoryNorms = categoryNorm ? [categoryNorm] : null;
 
-    const rows = await nearestPoi({
+    const rows = await (pgCtx.geo?.nearestPoi ?? nearestPoi)({
       categoryNorms,
       center: { lat, lon },
       bbox: bboxFilter?.applyBbox ? bboxFilter.bbox : null,
@@ -1137,8 +1149,8 @@ async function handleGeoNearestPoi(query, params, context, bboxFilter, centerPoi
   if (pgCtx.postgisReady) {
     const muniName = pgCtx.municipalityScope?.name || null;
     const rows = muniName
-      ? await listByMunicipality({ municipalityName: muniName, categoryNorms: [categoryNorm], limit: 10 })
-      : await nearestPoi({
+      ? await (pgCtx.geo?.listByMunicipality ?? listByMunicipality)({ municipalityName: muniName, categoryNorms: [categoryNorm], limit: 10 })
+      : await (pgCtx.geo?.nearestPoi ?? nearestPoi)({
           categoryNorms: [categoryNorm],
           center: { lat: centerPoint.lat, lon: centerPoint.lon },
           bbox: bboxFilter?.applyBbox ? bboxFilter.bbox : null,
@@ -1230,7 +1242,7 @@ export async function handleGeoCount(query, params, context, bboxFilter, centerP
 
   // PostGIS: Count für POI-Kategorien
   if (pgCtx.postgisReady && effectiveNorms.length) {
-    const { rows, total } = await listPoi({
+    const { rows, total } = await (pgCtx.geo?.listPoi ?? listPoi)({
       categoryNorms: effectiveNorms,
       municipalityName: muniName,
       districtName: pgCtx.districtName,
@@ -1331,7 +1343,7 @@ export async function handleGeoList(query, params, context, bboxFilter, centerPo
 
     const page = geoListPage(context.scopeQuestions || [query]);
     const offset = (page - 1) * 500;
-    const { rows, total } = await listPoi({
+    const { rows, total } = await (pgCtx.geo?.listPoi ?? listPoi)({
       categoryNorms: effectiveNorms,
       municipalityName: muniName,
       districtName: pgCtx.districtName,
@@ -1532,11 +1544,11 @@ async function handleGeoProviderSearch(query, params, context, bboxFilter, cente
   };
 }
 
-async function handleResourceQuery(query, params) {
+async function handleResourceQuery(query, params, isolated = null) {
   // Ressourcen-Suche - aktuell über semantische Suche
   // Später: Dedicated Resource-DB
 
-  const knowledge = await getKnowledgeContextVector(query);
+  const knowledge = await getKnowledgeContextVector(query, isolated?.knowledge);
 
   return {
     type: "resource",
@@ -1546,7 +1558,8 @@ async function handleResourceQuery(query, params) {
   };
 }
 
-async function handleRelationalQuery(query, params) {
+async function handleRelationalQuery(query, params, isolated = null) {
+  if (isolated) return { type: "relational", sessionResults: [], memoryResults: [], totalResults: 0 };
   // Session-Daten durchsuchen
   const session = getCurrentSession();
   const sessionResults = await session.search(query, { topK: 5 });
@@ -1566,7 +1579,8 @@ async function handleRelationalQuery(query, params) {
   };
 }
 
-async function handleSessionQuery(query, params) {
+async function handleSessionQuery(query, params, isolated = null) {
+  if (isolated) return { type: "session", results: [], stats: { totalItems: 0 }, count: 0 };
   const session = getCurrentSession();
   const results = await session.search(query, { topK: 10, minScore: 0.2 });
   const stats = session.getStats();
@@ -1587,7 +1601,9 @@ async function handleSemanticQuery(query, context, bboxFilter) {
     filters.bboxDocTypes = bboxFilter.docTypes;
   }
   // geoSource="db": Geo-Dokumente nicht aus dem RAG ziehen
-  if (await resolveGeoSource(context?.taskType || "chat") === "db") {
+  const isolated = context?.isolated || null;
+  const geoSource = isolated ? isolated.taskConfig.geo.geoSource : await resolveGeoSource(context?.taskType || "chat");
+  if (geoSource === "db") {
     filters.excludeDocTypes = GEO_RAG_EXCLUDE_DOC_TYPES;
   }
 
@@ -1598,7 +1614,8 @@ async function handleSemanticQuery(query, context, bboxFilter) {
   });
 
   // Standard RAG-Suche (mit BBOX-Filter wenn aktiv)
-  const knowledge = await getKnowledgeContextVector(query, { filters });
+  const knowledge = await getKnowledgeContextVector(query, { ...isolated?.knowledge, filters });
+  if (isolated) return { type: "semantic", knowledge, sessionContext: "", memoryContext: "" };
 
   // Zusätzlich Session-RAG
   const session = getCurrentSession();
@@ -1725,12 +1742,13 @@ export async function getEnhancedContext(query, options = {}) {
   // Wetter (GeoSphere) bei Wetterfragen – zuerst, damit es beim Kürzen erhalten bleibt
   let regionalPromise;
   const regional=()=>regionalPromise ??= readRegionalContext();
-  const weatherContext = await getWeatherContext({
+  const isolated = Boolean(options.isolated);
+  const weatherContext = isolated ? "" : await getWeatherContext({
     readSummary:async()=>(await regional())?.weather,query, purpose: "chat", maxChars: Math.min(2500, Math.floor(effectiveMaxChars * 0.6)),
   }).catch(() => "");
   if (weatherContext) context += weatherContext + "\n\n";
   // Pegel bei Pegel-/Hochwasserfragen – ebenfalls vorne
-  const pegelContext = await getPegelContext({
+  const pegelContext = isolated ? "" : await getPegelContext({
     readSummary:async()=>(await regional())?.pegel,query, purpose: "chat", maxChars: Math.min(2000, Math.floor(effectiveMaxChars * 0.4)),
   }).catch(() => "");
   if (pegelContext) context += pegelContext + "\n\n";

@@ -1,10 +1,11 @@
 import React,{useEffect,useRef,useState} from "react";
+import BenchmarkScanImport,{SCAN_FIELDS} from "./BenchmarkScanImport.jsx";
 import {AdminSection} from "./admin/AdminSave.jsx";
 import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
 
 const API="/api/admin/ki-benchmark";
-const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Wissenssuche"};
-const empty=()=>({task:"chat",group:"Eigene Testfälle",prompt:"",criterion:"",expectedFacts:"",mandatory:false,context:"",reference:"",image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false});
+const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Geo-Suche"};
+const empty=()=>({task:"chat",group:"Eigene Testfälle",prompt:"",criterion:"",expectedFacts:"",mandatory:false,context:"",fieldKey:"information",reference:"",image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false});
 async function call(path="",method="GET",body,signal){
   const res=await fetch(API+path,{method,signal,credentials:"include",cache:"no-store",headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined});
   const data=await res.json().catch(()=>null);
@@ -106,16 +107,17 @@ function RunComparison({groups,runId,disabled,status,reload}){
             <div className="break-all">{g.serverId} · {g.profileLabel||"Standardprofil"}</div>
             <details className="max-w-60 break-all"><summary data-help="ki-benchmark.identity" className="cursor-pointer underline">Versionen</summary>
               <p>Digest {g.digest}</p><p>Ollama {g.versions.join(", ")||"–"}</p><p>Profil {g.profiles.join(", ")||g.profileId||"–"}</p>
+              {g.knowledge&&<p>Wissensbasis {g.knowledge.documents} Dokumente, {g.knowledge.chunks} Abschnitte, {g.knowledge.embedding}, Fingerabdruck {g.knowledge.digest}</p>}
               <p>Fallrevisionen {g.revisions.join(", ")||"–"}</p><p>Prompts {g.prompts.join(", ")||"–"}</p>
             </details>
           </th>
           <td className="whitespace-nowrap px-2 py-2">{g.recorded} / {g.planned}<div className={g.failures?"font-semibold text-red-700":""}>{g.failures} Fehler</div></td>
           <td className="whitespace-nowrap px-2 py-2">{rate(g.first)}<div>{rate(g.final)}</div></td>
-          <td className="whitespace-nowrap px-2 py-2">{rate(g.quality)}<div>{g.recorded-g.quality.count} offen</div></td>
+          <td className="whitespace-nowrap px-2 py-2">{rate(g.quality)}<div>{g.recorded-g.quality.count} offen</div>{g.ocr&&<div>Zeichenfehler {number(g.ocr.cer==null?null:100*g.ocr.cer," %")} · Wortfehler {number(g.ocr.wer==null?null:100*g.ocr.wer," %")}<br/>{g.ocr.exact}/{g.ocr.count} exakt · {g.ocr.falseFill} falsch befüllt · {g.ocr.omitted} ausgelassen</div>}</td>
           <td className="whitespace-nowrap px-2 py-2">{g.mandatory?<><div className={g.mandatoryFailed?"font-semibold text-red-700":""}>{g.mandatoryFailed} gescheitert</div><div>{g.mandatoryOpen} offen</div></>:"–"}</td>
           <td className="whitespace-nowrap px-2 py-2">{number(g.latency.p50," ms")}<div>{number(g.latency.p95," ms")}</div></td>
           <td className="whitespace-nowrap px-2 py-2">CPU {number(g.resource.hostCpuPercent," %")} · GPU {number(g.resource.hostGpuPercent," %")}<div>RAM {mib(g.resource.hostRamBytes)} · VRAM {mib(g.resource.hostVramBytes)}</div></td>
-          <td className="min-w-36 px-2 py-2">{g.reference?"Basis":!g.comparable?"Nicht vergleichbar":g.deltaMs==null?"Messung unvollständig":(g.deltaMs>0?"+":"")+number(g.deltaMs," ms p50")}
+          <td className="min-w-36 px-2 py-2">{g.reference?"Basis":!g.comparable?(g.incomparableReason||"Nicht vergleichbar"):g.deltaMs==null?"Messung unvollständig":(g.deltaMs>0?"+":"")+number(g.deltaMs," ms p50")}
             <div>Ø {number(g.meanScore)} · {g.fullScores} vollständig · {g.reviewerKinds?.join(", ")||"offen"}</div>
             <div>{g.reviewEligible?"Manuelle Prüfung möglich":"Keine Empfehlung"}</div>
             {status?.executionAvailable&&["chat","summarization"].includes(g.task)&&g.reviewEligible&&
@@ -133,18 +135,24 @@ const phases={starting:"Startprüfung",accepted:"Start angefordert",running:"Lä
 const runModes={
   "operations/long":"Hochwasserübung · 100 Schritte",
   "operations/experimental":"ScenarioPack · 21 unabhängige Protokollfälle",
+  "operations/pack-course":"ScenarioPack · durchgehender Verlauf mit 36 Takten",
   "chat/quick":"Stabschat · Kurztest mit 10 Fällen",
   "chat/full":"Stabschat · alle Standardfälle",
+  "chat/knowledge-quick":"Stabschat · mit Wissensbasis · Kurztest",
+  "chat/knowledge-full":"Stabschat · mit Wissensbasis · alle Standardfälle",
   "summarization/quick":"Zusammenfassung · Kurztest mit 10 Fällen",
   "summarization/full":"Zusammenfassung · alle Standardfälle",
   "analysis/quick":"Lageanalyse · Kurztest mit 10 Fällen",
   "analysis/full":"Lageanalyse · alle Standardfälle",
   "situation-question/quick":"Lagefragen · Kurztest mit 10 Fällen",
   "situation-question/full":"Lagefragen · alle Standardfälle",
+  "rag/quick":"Geo-Suche · Kurztest mit 10 Fällen",
+  "rag/full":"Geo-Suche · alle Standardfälle",
   "start/quick":"Simulationsstart · Kurztest mit 10 Fällen",
   "start/full":"Simulationsstart · alle Standardfälle",
   "operations/quick":"Einzelne Simulationsschritte · Kurztest mit 10 Fällen",
   "operations/full":"Einzelne Simulationsschritte · alle Standardfälle",
+  "scan/scan":"Meldezettel-Scan · alle aktiven Feldreferenzen",
   "chat/custom":"Stabschat · aktive eigene Fälle",
   "summarization/custom":"Zusammenfassung · aktive eigene Fälle",
   "analysis/custom":"Lageanalyse · aktive eigene Fälle",
@@ -158,7 +166,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [inventory,setInventory]=useState(null),[models,setModels]=useState([]),[repetitions,setRepetitions]=useState("1");
   // Single standard steps exclude the 21 separate ScenarioPack cases.
-  const steps=mode==="experimental"?21:mode==="long"?100:mode==="quick"?10:mode==="custom"?(customCounts[task]??0):
+  const steps=mode==="experimental"?21:mode==="pack-course"?36:mode==="long"?100:mode==="quick"||mode==="knowledge-quick"?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
     Math.max(0,(coverage.find(c=>c.task===task)?.provided??0)-(task==="operations"?21:0));
   const maxSteps=steps*maxVariants*(models.length+1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
@@ -251,7 +259,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         <label>Aufgabe und Umfang<select className={field} data-help="ki-benchmark.mode" disabled={blocked} value={selection} onChange={e=>{setSelection(e.target.value);setModels([]);setInventory(null);setSweep("baseline");}}>
           {Object.entries(runModes).map(([key,label])=><option key={key} value={key}>{label}</option>)}
         </select></label>
-        <label>Parametervergleich<select className={field} data-help="ki-benchmark.sweep" disabled={blocked} value={sweep} onChange={e=>setSweep(e.target.value)}>
+        <label>Parametervergleich<select className={field} data-help="ki-benchmark.sweep" disabled={blocked||task==="scan"} value={sweep} onChange={e=>setSweep(e.target.value)}>
           {Object.entries(benchmarkSweeps).map(([key,[label]])=><option key={key} value={key}>{label}</option>)}
         </select></label>
         <button type="button" className={button} data-help="ki-benchmark.servers" disabled={blocked} onClick={()=>inspect()}>Server abrufen</button>
@@ -283,10 +291,13 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         </>}
       </div>}
       {models.length>0&&<div className="flex flex-wrap gap-2">{models.map(m=><button type="button" className={button} data-help="ki-benchmark.removeModel" disabled={blocked} key={m.serverId+m.inventoryId} onClick={()=>setModels(models.filter(c=>c!==m))}>{m.name} · {m.serverId} entfernen</button>)}</div>}
+      {mode?.startsWith("knowledge-")&&<p className="rounded border bg-amber-50 p-2">Verwendet den aktuellen Wissensindex und das eingestellte Embedding-Modell. Nach „Indexierung starten“ einen neuen Lauf planen. Das Prüfpaket enthält Auszüge der Wissensbasis und ist vertraulich.</p>}
+      {task==="scan"&&<p className="rounded border bg-amber-50 p-2">{steps?`${steps} aktive Feldreferenzen.`:"Zuerst unten Meldezettel importieren."} Es laufen nur Modelle mit Bilderkennung, jeweils mit den eingestellten Scan-Parametern. Ein Prüfpaket gibt es dafür nicht, die Bilder bleiben in ESAS.</p>}
+      {mode==="pack-course"&&<p>Fiktives Hochwasser über sechs Stunden. Pegel, Dammstatus und Meldungen schreibt ESAS fort, das Modell beantwortet je Takt die offene Rückfrage. Die 21 Einzelfälle sind eine eigene Gruppe.</p>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
       {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
-        <span className="break-all">{r.retryOf?"Fehlerwiederholung · "+(r.exercise?"Hochwasserübung":r.textRun==="operations/experimental"?"ScenarioPack":TASKS[r.textRun.split("/")[0]]):runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
+        <span className="break-all">{r.retryOf?"Fehlerwiederholung · "+(r.exercise?"Hochwasserübung":r.textRun==="operations/experimental"?"ScenarioPack":r.textRun==="operations/pack-course"?"ScenarioPack-Verlauf":TASKS[r.textRun.split("/")[0]]):runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
       </div>)}
     </>}
   </section>;
@@ -407,7 +418,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
   function edit(row){
     const d=row.definition;imageGeneration.current++;
     setEditing({id:row.id,version:d.version});
-    setDraft({...empty(),task:d.task,group:d.group,prompt:d.prompt,criterion:d.criterion,expectedFacts:(d.expectedFacts||[]).join("\n"),mandatory:d.mandatory===true,context:d.context?JSON.stringify(d.context,null,2):"",reference:d.reference||""});
+    setDraft({...empty(),task:d.task,group:d.group,prompt:d.prompt,criterion:d.criterion,expectedFacts:(d.expectedFacts||[]).join("\n"),mandatory:d.mandatory===true,fieldKey:d.context?.fieldKey||"information",context:d.context?JSON.stringify(d.context,null,2):"",reference:d.reference||""});
     if(inputRef.current)inputRef.current.value="";
   }
   async function image(file){
@@ -422,9 +433,10 @@ export default function BenchmarkAdminPanel({id,locked=false}){
   }
   async function save(){
     await operate(async()=>{
-      const {expectedFacts,context,...rest}=draft;
+      const {expectedFacts,context,fieldKey,...rest}=draft;
       const definition={...rest,expectedFacts:expectedFacts.split("\n").map(x=>x.trim()).filter(Boolean)};
-      if(context.trim())definition.context=JSON.parse(context);
+      if(draft.task==="scan")definition.context={scanFormat:"field-crop",fieldKey};
+      else if(context.trim())definition.context=JSON.parse(context);
       if(editing)await call("/cases/"+editing.id,"PUT",{expectedVersion:editing.version,definition});
       else await call("/cases","POST",definition);
       reset();
@@ -443,7 +455,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
           :<p>Freigabe im Adminpanel nach Aktualisierung mit <code>sudo bash script/deploy.sh --mit-benchmark</code>; bis dahin <code>install.sh enable</code> bzw. <code>disable</code>.</p>}
         {!status.execution.granted&&locked&&status.execution.adminPanel&&<p>Zum Freigeben zuerst den Master-Key entsperren.</p>}
       </div>}
-      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} customCounts={Object.fromEntries(Object.keys(TASKS).map(t=>[t,(catalog?.custom??[]).filter(c=>c.enabled&&c.definition?.task===t&&!Object.keys(c.definition?.context??{}).length).length]))} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet. Mit „Ausführung freigeben“ freischalten.</p>}
+      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} customCounts={Object.fromEntries(Object.keys(TASKS).map(t=>[t,(catalog?.custom??[]).filter(c=>c.enabled&&c.definition?.task===t&&(t==="scan"?c.definition.context?.scanFormat==="field-crop"&&Object.hasOwn(SCAN_FIELDS,c.definition.context.fieldKey):!Object.keys(c.definition?.context??{}).length)).length]))} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet. Mit „Ausführung freigeben“ freischalten.</p>}
       {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
       {catalog&&<>
@@ -461,6 +473,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
           <button data-help="ki-benchmark.edit" type="button" className={button} disabled={disabled||!row.enabled} onClick={()=>edit(row)}>Bearbeiten</button>
           <button data-help="ki-benchmark.enabled" type="button" className={button} disabled={disabled} onClick={()=>operate(()=>call("/cases/"+row.id+"/enabled","PATCH",{expectedVersion:row.definition.version,enabled:!row.enabled}))}>{row.enabled?"Deaktivieren":"Aktivieren"}</button>
         </div>)}
+        {catalog.scanImport&&<BenchmarkScanImport disabled={disabled} onImported={()=>reload(requestRef.current?.signal)}/>}
         <fieldset disabled={disabled} className="space-y-2 rounded border p-3">
           <legend className="px-1 font-medium">{editing?"Neue Revision erfassen":"Eigener Testfall"}</legend>
           <label className="block">Aufgabenart<select data-help="ki-benchmark.task" className={field} value={draft.task} onChange={e=>{imageGeneration.current++;setDraft(prev=>({...prev,task:e.target.value,image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false}));if(inputRef.current)inputRef.current.value="";}}>{Object.entries(TASKS).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
@@ -468,10 +481,11 @@ export default function BenchmarkAdminPanel({id,locked=false}){
           <label className="block">Testauftrag<textarea data-help="ki-benchmark.prompt" className={field} rows={3} value={draft.prompt} maxLength={120000} onChange={e=>update("prompt",e.target.value)}/></label>
           <label className="block">Prüfkriterium<textarea data-help="ki-benchmark.criterion" className={field} rows={3} value={draft.criterion} maxLength={12000} onChange={e=>update("criterion",e.target.value)}/></label>
           <label className="block">Referenzfakten (je Zeile ein Fakt)<textarea data-help="ki-benchmark.facts" className={field} rows={3} value={draft.expectedFacts} onChange={e=>update("expectedFacts",e.target.value)}/></label>
-          <label className="block">Testkontext (optionales JSON-Objekt)<textarea data-help="ki-benchmark.context" className={field} rows={3} value={draft.context} onChange={e=>update("context",e.target.value)}/></label>
+          {!scan&&<label className="block">Testkontext (optionales JSON-Objekt)<textarea data-help="ki-benchmark.context" className={field} rows={3} value={draft.context} onChange={e=>update("context",e.target.value)}/></label>}
           <label className="flex gap-2"><input data-help="ki-benchmark.mandatory" type="checkbox" checked={draft.mandatory} onChange={e=>update("mandatory",e.target.checked)}/> Pflichtfall</label>
           {scan&&<div className="space-y-2 border rounded p-2">
-            <label className="block">Echtes Scan-Bild (JPEG/PNG, maximal 7 MiB)<input ref={inputRef} data-help="ki-benchmark.image" type="file" accept="image/png,image/jpeg" className={field} onChange={e=>image(e.target.files?.[0])}/></label>
+            <label className="block">Feld des Ausschnitts<select data-help="ki-benchmark.fieldKey" className={field} value={draft.fieldKey} onChange={e=>update("fieldKey",e.target.value)}>{Object.entries(SCAN_FIELDS).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+            <label className="block">Echter Feld-Ausschnitt (JPEG/PNG, maximal 7 MiB)<input ref={inputRef} data-help="ki-benchmark.image" type="file" accept="image/png,image/jpeg" className={field} onChange={e=>image(e.target.files?.[0])}/></label>
             <label className="block">Manuell geprüfter Solltext<textarea data-help="ki-benchmark.reference" rows={5} className={field} value={draft.reference} maxLength={100000} placeholder="Bei tatsächlich leerem Feld leer lassen und bestätigen." onChange={e=>{update("reference",e.target.value);update("confirmReference",false);}}/></label>
             <label className="flex gap-2"><input data-help="ki-benchmark.realScan" type="checkbox" checked={draft.confirmRealScan} onChange={e=>update("confirmRealScan",e.target.checked)}/> Echtheit des Scans bestätigt</label>
             <label className="flex gap-2"><input data-help="ki-benchmark.privacy" type="checkbox" checked={draft.confirmPrivacy} onChange={e=>update("confirmPrivacy",e.target.checked)}/> Datenschutz geprüft</label>
@@ -486,8 +500,9 @@ export default function BenchmarkAdminPanel({id,locked=false}){
         {status?.executionAvailable&&!run.retryOf&&["completed","failed"].includes(run.status)&&<button type="button" className={button} data-help="ki-benchmark.retry" disabled={disabled} onClick={()=>operate(()=>call("/prepare","POST",{retryOf:run.id}))}>Fehlerwiederholung planen</button>}
         {["completed","paused","aborted","failed"].includes(run.status)&&<button data-help="ki-benchmark.comparison" type="button" className={button} disabled={busy} aria-expanded={comparison?.runId===run.id} onClick={()=>compare(run.id)}>{comparison?.runId===run.id?"Vergleich schließen":"Ergebnisse vergleichen"}</button>}
         {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
-        {run.status==="completed"&&run.total>0&&!locked&&<>
+        {run.status==="completed"&&run.total>0&&!locked&&!run.scan&&<>
           <a data-help="ki-benchmark.reviewPackage" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/review-package"} download>Prüfpaket</a>
+          {run.knowledge&&<span className="rounded bg-amber-50 px-1" data-testid="ki-benchmark-confidential">vertraulich – enthält Auszüge der Wissensbasis</span>}
           <label>Bewertungen importieren <input data-help="ki-benchmark.importReviews" type="file" accept=".json" disabled={busy||review===run.id}
             onChange={e=>{
               const file=e.target.files?.[0];e.target.value="";

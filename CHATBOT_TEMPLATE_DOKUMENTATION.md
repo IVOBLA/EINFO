@@ -296,7 +296,7 @@ const userPrompt = buildUserPromptChat(question, knowledgeContext, ...);
 **Trigger:** Gleicher wie 3.1
 
 **Anweisungen für die Antwort:**
-1. **Wissen ausführlich nutzen:** Zitieren, erklären, Quellen nennen
+1. **Wissen nutzen, nur belegte Quellen nennen:** Quellen, Zitate, Paragraphen und Seitenzahlen nur, wenn sie im Abschnitt „WISSEN AUS DER KNOWLEDGE-BASE“ wörtlich vorkommen; ohne Fundstelle stattdessen „keine Fundstelle in der Wissensbasis“
 2. **Kontext berücksichtigen:** Katastrophen-Kontext und gelernte Antworten einbeziehen
 3. **Strukturiert antworten:** Klar beginnen, Details ergänzen, Aufzählungen nutzen
 4. **Qualität vor Kürze:** Ausführliche Antworten bevorzugen

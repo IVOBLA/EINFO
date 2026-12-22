@@ -4,6 +4,8 @@
 import {compareRun} from "./runComparison.mjs";
 import {createCustomCaseService} from "./customCases.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
+import {countApprovedScanReferences} from "./ocrFixtures.mjs";
+import {buildScanCases} from "./scanImport.mjs";
 import {exportCsv,exportJson,exportPdf} from "./export.mjs";
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -25,7 +27,7 @@ export function benchmarkDiscovery(repository){
   };
 }
 
-export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocked,runtime}){
+export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocked,runtime,uploadParser,prepareSheet}){
   if(typeof hasAdmin!=="function"||typeof isUnlocked!=="function")throw TypeError("Adminprüfung fehlt");
   // No request body or route parameter can substitute for the session actor.
   function actor(req){
@@ -78,10 +80,30 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     const result=await repository.setModuleDisabled({disabled:req.body.disabled,actor:id});
     res.json({...result,executionAvailable:false});
   },{management:true,write:true}));
-  router.get("/catalog",handle(async({res,id,cases})=>res.json({
-    version:CATALOG_VERSION,standard:standardCases,coverage:catalogCoverage(),
-    custom:await cases.list(id)
-  })));
+  router.get("/catalog",handle(async({res,id,cases})=>{
+    const custom=await cases.list(id);
+    res.json({version:CATALOG_VERSION,standard:standardCases,custom,scanImport:!!uploadParser&&!!prepareSheet,
+      coverage:catalogCoverage({approvedScans:countApprovedScanReferences(custom)})});
+  }));
+  if(typeof uploadParser==="function"&&typeof prepareSheet==="function"){
+    // All checks run before the body is read; the master key is checked again
+    // after the upload and preparation, directly before anything is stored.
+    router.post("/scan-import",handle(async({req,res,id,cases})=>{
+      if(req.query?.confirmed!=="real-scan,privacy,reference")throw reject(400,"Echtheit, Datenschutz und Solltexte bestätigen");
+      await new Promise((resolve,rejectBody)=>uploadParser(req,res,error=>error?
+        rejectBody(reject(error.status===413?413:400,error.status===413?"ZIP-Datei überschreitet 200 MB":"ZIP-Datei nicht lesbar")):resolve()));
+      if(!Buffer.isBuffer(req.body)||!req.body.length)throw reject(400,"ZIP-Datei fehlt");
+      try{
+        const {cases:scans,sheets}=await buildScanCases({archive:req.body,prepareSheet});
+        if(isUnlocked()!==true)throw reject(423,"Master-Lock aktiv");
+        res.status(201).json({...await cases.importScans({actor:id,cases:scans,confirmed:true}),sheets});
+      }catch(error){
+        // Line-by-line messages without reference text, for the panel only.
+        if(!Array.isArray(error?.details))throw error;
+        res.status(400).json({error:error.message,details:error.details});
+      }
+    },{write:true}));
+  }
   router.post("/cases",handle(async({req,res,id,cases})=>{
     res.status(201).json(await cases.add({actor:id,input:req.body}));
   },{write:true}));

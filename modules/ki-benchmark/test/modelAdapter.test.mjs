@@ -50,7 +50,6 @@ test('a failed generation is also cleaned up under the lease',async()=>{
 test('no fabricated OCR, RAG, or prompt fallback',async()=>{
   const f=fixture({prepare:async()=>({messages:[],options:{},profileId:'baseline',promptVersion:'p1'})});
   await assert.rejects(f.adapter.execute({...f.item,fixture:{...f.item.fixture,task:'scan'}},{lease:f.lease}),/Bildreferenz/);
-  await assert.rejects(f.adapter.execute({...f.item,fixture:{...f.item.fixture,task:'rag'}},{lease:f.lease}),/Retrieval-Adapter/);
   await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),/Testinput/);
   assert.deepEqual(f.events,[]);
 });
