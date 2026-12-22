@@ -9,14 +9,18 @@ import {createProductionPromptPreparer} from "./promptAdapter.mjs";
 import {buildSummarizationPromptData} from "../../chatbot/server/disaster_context.js";
 import * as promptBuilders from "../../chatbot/server/prompts.js";
 import {CONFIG} from "../../chatbot/server/config.js";
+import {retrieveGeo} from "./geoProvider.mjs";
 import {validKnowledgeFingerprint} from "./knowledgeProvider.mjs";
 
 export const textTasks=Object.freeze(["chat","summarization","situation-question","analysis"]);
+// Geo-Suche runs with the chat model and the chat template, as in production.
+// It is no text task: own cases need a corpus, so there is no custom mode.
+export const standardTextTasks=Object.freeze([...textTasks,"rag"]);
 // Stabschat with knowledge base: separate groups, so runs without it stay
 // comparable. The suffix names the same quick/full scope.
 export const knowledgeModes=Object.freeze(["knowledge-quick","knowledge-full"]);
 export const isFullTextMode=mode=>mode==="full"||mode==="knowledge-full";
-const cases=new Map(textTasks.map(task=>[task,JSON.parse(JSON.stringify(standardCases.filter(c=>c.task===task)))]));
+const cases=new Map(standardTextTasks.map(task=>[task,JSON.parse(JSON.stringify(standardCases.filter(c=>c.task===task)))]));
 const reject=()=>{throw Object.assign(Error("Unvollständiger oder veränderter Standard-Textlauf"),{status:409});};
 const sha=/^[a-f0-9]{64}$/;
 export function templateDigest(templates){
@@ -68,7 +72,8 @@ export function isCustomTextCase(fixture){
 }
 function resolveContext(retrieved,{fixture}){
   if(!cases.get(fixture.task)?.some(c=>c.id===fixture.id&&isDeepStrictEqual(c,fixture))&&!isCustomTextCase(fixture))reject();
-  if(fixture.task==="chat")return {question:fixture.prompt,knowledgeContext:retrieved?.context??"",disasterContext:"",learnedResponses:"",history:[]};
+  if(fixture.task==="rag"&&!retrieved)reject();
+  if(fixture.task==="chat"||fixture.task==="rag")return {question:fixture.prompt,knowledgeContext:retrieved?.context??"",disasterContext:"",learnedResponses:"",history:[]};
   // 3.5: isolated fictional context. No workspace lookup, weather, gauges,
   // knowledge index, chat history or learned answers: only the catalog text.
   if(fixture.task==="situation-question")return {route:"generative",role:"LTSTB",question:fixture.prompt,
@@ -92,13 +97,19 @@ export function createTextProvider({loadTaskConfig,loadTemplates,loadSummaryOver
         taskConfig:await loadTaskConfig("chat"),signal:args.signal});
       retrieved.set(args.fixture,retrieval);
     }
+    if(args.fixture?.task==="rag"){
+      if(args.knowledge!==undefined)reject();
+      retrieval=await retrieveGeo({fixture:args.fixture,taskConfig:await loadTaskConfig("chat")});
+      retrieved.set(args.fixture,retrieval);
+    }
     const result=await prepare(args);
     if(result.promptVersion!==args.templateDigest||
       !result.messages.some(m=>m.role==="user"&&m.content.includes(args.fixture.prompt)))reject();
     if(!retrieval)return result;
     // An edited template without {{knowledgeContext}} would measure nothing.
     if(retrieval.context.trim()&&!result.messages.some(m=>m.role==="user"&&m.content.includes(retrieval.context.trim())))
-      throw Object.assign(Error("Chat-Vorlage übernimmt den Kontext der Wissensbasis nicht"),{status:409});
+      throw Object.assign(Error("Chat-Vorlage übernimmt den Suchkontext nicht"),{status:409});
+    if(retrieval.geo)return {...result,geo:retrieval.geo};
     const {context,...evidence}=retrieval;
     return {...result,knowledge:evidence};
   };

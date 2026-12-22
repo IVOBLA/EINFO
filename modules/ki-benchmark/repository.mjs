@@ -131,7 +131,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='experimental'
         AND plan #>> '{0,fixture,context,phase}'='experimental' THEN 'operations/experimental'
         WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full','custom')
-        AND plan #>> '{0,fixture,task}' IN ('chat','summarization','situation-question','analysis','start','operations')
+        AND plan #>> '{0,fixture,task}' IN ('chat','summarization','situation-question','analysis','start','operations','rag')
         OR status IN ('queued','paused') AND plan #>> '{0,fixture,task}'='chat'
         AND plan #>> '{0,textMode}' IN ('knowledge-quick','knowledge-full')
         THEN (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}') END AS "textRun"

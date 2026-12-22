@@ -3,7 +3,7 @@ import {AdminSection} from "./admin/AdminSave.jsx";
 import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
 
 const API="/api/admin/ki-benchmark";
-const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Wissenssuche"};
+const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Geo-Suche"};
 const empty=()=>({task:"chat",group:"Eigene Testfälle",prompt:"",criterion:"",expectedFacts:"",mandatory:false,context:"",reference:"",image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false});
 async function call(path="",method="GET",body,signal){
   const res=await fetch(API+path,{method,signal,credentials:"include",cache:"no-store",headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined});
@@ -144,6 +144,8 @@ const runModes={
   "analysis/full":"Lageanalyse · alle Standardfälle",
   "situation-question/quick":"Lagefragen · Kurztest mit 10 Fällen",
   "situation-question/full":"Lagefragen · alle Standardfälle",
+  "rag/quick":"Geo-Suche · Kurztest mit 10 Fällen",
+  "rag/full":"Geo-Suche · alle Standardfälle",
   "start/quick":"Simulationsstart · Kurztest mit 10 Fällen",
   "start/full":"Simulationsstart · alle Standardfälle",
   "operations/quick":"Einzelne Simulationsschritte · Kurztest mit 10 Fällen",

@@ -5,7 +5,7 @@ import {createHash} from "node:crypto";
 export const isRemoteOllamaModel=(name,metadata={})=>Boolean(metadata?.remote_model||metadata?.remote_host||
   /(?:^|[:\/-])cloud(?:$|:latest$)/i.test(String(name??"")));
 export function assertBenchmarkModelCapabilities(task,details,think){
-  const wanted=task==="rag"?["embedding"]:task==="scan"?["completion","vision"]:["completion"];
+  const wanted=task==="scan"?["completion","vision"]:["completion"];
   if(!Array.isArray(details?.capabilities)||wanted.some(capability=>!details.capabilities.includes(capability)))
     throw Error("Modellfähigkeit für "+task+" nicht bestätigt");
   // Like ESAS, send false even to completion-only models. Some versions

@@ -9,9 +9,9 @@ und Sperre erfolgen im Adminpanel; jede Freigabe und Sperre wird mit Zeitpunkt u
 Konsolenbefehle `install.sh enable|disable|preflight` bleiben als Alternative. Keine SQL-Einstellungen von Hand ändern,
 keine Lasttests auf dem Stabsserver.
 
-Ausführbar sind Stabschat, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte,
-die Hochwasserübung (100 Schritte), die 21 ScenarioPack-Fälle sowie die aktiven eigenen Textfälle. Wissenssuche und
-Meldezettel-Scan folgen mit einem eigenen PR.
+Ausführbar sind Stabschat (ohne und mit Wissensbasis), Geo-Suche, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte,
+die Hochwasserübung (100 Schritte), die 21 ScenarioPack-Fälle sowie die aktiven eigenen Textfälle. Der
+Meldezettel-Scan benötigt eigene Referenzen.
 
 **Während eines Laufs:**
 

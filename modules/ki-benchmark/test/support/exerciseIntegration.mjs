@@ -118,13 +118,13 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
   try{
     await new Promise((resolve,reject)=>{server.once("error",reject);server.listen(0,"127.0.0.1",resolve);});
     const before=await state();
-    for(textTask of ["chat","summarization"]){
+    for(textTask of ["chat","summarization","rag"]){
       runtime=create();
       const inventory=await control("models",{task:textTask,serverId:"local"});
       assert.equal(inventory.models.length,1);
       assert.equal(inventory.models[0].digest,digest);
       assert.equal(inventory.baseline.name,name);
-      assert.equal(inventory.baseline.timeoutMs,textTask==="chat"?60000:10000);
+      assert.equal(inventory.baseline.timeoutMs,textTask==="summarization"?10000:60000);
       assert.equal(loaded,false);
       ({runId}=await control("prepare"));
       const queued=(await repository.listRuns()).find(r=>r.id===runId);
@@ -251,7 +251,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     assert.deepEqual(await state(),before);
     assert.equal(await markers.read(),null);
     textTask=null;
-    assert.equal(unloads,7);
+    assert.equal(unloads,9);
     runtime=create();
     ({runId}=await control("prepare"));
     const resumable=async()=> (await repository.listRuns()).find(row=>row.id===runId)?.exercise;
@@ -270,7 +270,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(gate.active,false);
       assert.deepEqual(await state(),before);
     }
-    assert.equal(unloads,9);
+    assert.equal(unloads,11);
     const rows=await repository.comparisonRows(runId);
     assert.equal(rows.length,100);
     const exercisePacket=await repository.exportReviews(runId);

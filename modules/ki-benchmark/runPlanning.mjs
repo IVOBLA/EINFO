@@ -8,7 +8,7 @@ import {normalizeTaskConfig,selectTaskConfig,resolveLlmServerUrl} from "../../se
 import {buildModelRequestOptions} from "../../chatbot/server/model_request.js";
 import {isScanBenchmarkField} from "../../server/services/scan/scanAi.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
-import {candidateProfiles,taskConfigurationFingerprint} from "./profiles.mjs";
+import {candidateProfiles,taskConfigurationFingerprint,configTask} from "./profiles.mjs";
 import {verifyReviewedOcrFixture,verifyReviewedOcrReference} from "./ocrFixtures.mjs";
 import {buildExecutionPlan} from "./runner.mjs";
 import {createOllamaAdapter,isRemoteOllamaModel,assertBenchmarkModelCapabilities} from "./ollama.mjs";
@@ -27,7 +27,7 @@ const requiredByTask=Object.fromEntries(catalogCoverage().map(row=>[row.task,row
 const MAX_PLAN_BYTES=32*1024*1024;
 
 export function createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
-  executionTasks,experimentalOnly=false,standardSimulationOnly=false,loadSummaryOverrides,loadEmbeddingConfig,loadStandardScans,loadLongCases=loadExerciseCases,
+  executionTasks,experimentalOnly=false,standardSimulationOnly=false,loadSummaryOverrides,loadStandardScans,loadLongCases=loadExerciseCases,
   createClient=baseUrl=>createOllamaAdapter({baseUrl}),seed=12345,numBatch=512}){
   if(typeof repository?.create!=="function"||typeof repository?.settings!=="function"||
     typeof repository?.listCustomCases!=="function"||typeof authorize!=="function"||
@@ -60,7 +60,7 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
       customCaseIds.length||!includeStandard||typeof loadLongCases!=="function"))
       throw conflict("Langzeittest benötigt eine bereitgestellte zusammenhängende Simulationsfolge");
     if(profileChoices!==undefined&&(!plain(profileChoices)||Object.keys(profileChoices).some(key=>!dimensions.has(key))||
-      selectedTasks.length!==1||["scan","rag"].includes(selectedTasks[0])))
+      selectedTasks.length!==1||selectedTasks[0]==="scan"))
       throw bad("Parameteroptimierung benötigt genau eine generative Aufgabenart");
     for(const entry of candidates){
       if(!plain(entry)||Object.keys(entry).some(key=>!["task","serverId","name","inventoryId"].includes(key))||
@@ -145,7 +145,7 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
     }
     for(const task of selectedTasks){
       signal?.throwIfAborted();
-      const taskConfig=selectTaskConfig(config,task);
+      const taskConfig=selectTaskConfig(config,configTask(task));
       let baselineName=taskConfig.model,baselineServer=taskConfig.server,timeout=taskConfig.timeout;
       let overrides={},configOverrides=null;
       if(task==="summarization"){
@@ -158,11 +158,6 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
         overrides={temperature:summary.temperature,maxTokens:summary.maxTokens};
         configOverrides={model:summary.model,temperature:summary.temperature,maxTokens:summary.maxTokens,timeout:summary.timeout};
         baselineName=summary.model||baselineName;timeout=summary.timeout??timeout;
-      }else if(task==="rag"){
-        if(typeof loadEmbeddingConfig!=="function")throw conflict("Produktive Embedding-Konfiguration fehlt");
-        const embedding=await loadEmbeddingConfig();
-        baselineName=embedding?.model;baselineServer=config.embedding.server;timeout=embedding?.timeout??timeout;
-        configOverrides=embedding;
       }
       if(!text(baselineName)||!text(baselineServer)||!Number.isSafeInteger(timeout)||timeout<1||timeout>3600000||
         !Number.isSafeInteger(taskConfig.numCtx)||taskConfig.numCtx<1||!Number.isSafeInteger(taskConfig.maxTokens)||taskConfig.maxTokens<1)
@@ -191,8 +186,8 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
         const model={name:installed.name,serverId:selection.serverId,digest:installed.digest,serverFingerprint:client.serverFingerprint,
           ollamaVersion:inv.version,timeoutMs:timeout,tasks:[task],baseline:selection===selections[0],
           taskConfigId:taskConfigurationFingerprint(task,taskConfig,configOverrides)};
-        if(["scan","rag"].includes(task)){
-          // Scan/retrieval have independent options; no false chat profile.
+        if(task==="scan"){
+          // Scan has independent options; no false chat profile.
           variants.push(model);
         }else{
           // Match applyThink in the production chatbot. A client cannot

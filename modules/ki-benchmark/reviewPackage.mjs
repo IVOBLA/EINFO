@@ -51,7 +51,7 @@ export function reviewPackage(run,rows){
     // Text cases carry their complete fictional context in the catalog.
     // Hochwasserübung and ScenarioPack need the Core proof of the fixed,
     // empty starting state (3.3); all cases of a run share one base.
-    const text=custom||["chat","summarization","situation-question","analysis"].includes(f.task)&&isDeepStrictEqual(standard.get(f.id),f);
+    const text=custom||["chat","summarization","situation-question","analysis","rag"].includes(f.task)&&isDeepStrictEqual(standard.get(f.id),f);
     // Standard start/step cases (3.5) add catalog-defined fictional rows,
     // so each case has its own proven base digest.
     const single=!sequence&&isStandardSimulationCase(f)&&r.simulationPhase===(f.task==="start"?"start":"operations");
@@ -69,6 +69,7 @@ export function reviewPackage(run,rows){
       model:m.name,modelDigest:m.digest,profileId:m.profile.id,serverId:m.serverId,
       input:f.prompt,criterion:f.criterion,expectedFacts:f.expectedFacts??[],reference:f.reference??null,...(f.source?{source:f.source}:{}),
       answer:r.raw,answerSha256:hash(r.raw),...(proof?{base:proof}:{}),
+      ...(f.task==="rag"?{geo:{corpus:f.fixture.corpus,bbox:f.fixture.bbox??null,expectedIds:f.expectedIds,rankedIds:r.rankedIds??null,exactSet:r.evaluation.retrieval?.exactSet??null}}:{}),
       ...(fingerprint?{knowledge:{intent:r.knowledge.intent,chunks:r.knowledge.chunks}}:{}),
       ...(sequence?exerciseEvidence(run.id,sequence,r):{}),
       technical:{completed,firstSchemaValid,finalSchemaValid,applicationVerified,applicationRejected,rollbackVerified}};

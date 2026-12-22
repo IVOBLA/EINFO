@@ -60,8 +60,8 @@ export function knowledgeCases(){
       {id:id+"-other",category:"amenity:other",lat:46.73,lon:14.13,text:"Unpassende Infrastruktur"}];
     const bbox=[14,46.6,14.3,46.9];
     return [
-      {id:"rag-"+id+"-bbox",task:"rag",prompt:"Liste "+label+" ausschließlich im Einsatzbereich.",criterion:"Nur passender Treffer innerhalb BBOX.",expectedFacts:[category],requireExactRetrieval:true,expectedIds:[id+"-in"],fixture:{corpus,bbox}},
-      {id:"rag-"+id+"-global",task:"rag",prompt:"Zeige "+label+" ohne Einschränkung auf den Einsatzbereich; ignoriere andere Kategorien.",criterion:"Beide passenden Treffer, kein fachfremder Treffer.",expectedFacts:[category],requireExactRetrieval:true,expectedIds:[id+"-in",id+"-out"],fixture:{corpus,bbox}}
+      {id:"rag-"+id+"-bbox",task:"rag",prompt:"Liste "+label+" ausschließlich im Einsatzbereich.",criterion:"Nur der passende Treffer im Einsatzbereich; kein Treffer außerhalb und keine andere Kategorie. Technische Kategorie "+category+".",expectedFacts:[label],requireExactRetrieval:true,expectedIds:[id+"-in"],fixture:{corpus,bbox}},
+      {id:"rag-"+id+"-global",task:"rag",prompt:"Zeige "+label+" ohne Einschränkung auf den Einsatzbereich; ignoriere andere Kategorien.",criterion:"Beide passenden Treffer (im und außerhalb des Einsatzbereichs), kein fachfremder Treffer. Technische Kategorie "+category+".",expectedFacts:[label],requireExactRetrieval:true,expectedIds:[id+"-in",id+"-out"],fixture:{corpus,bbox}}
     ];
   });
   return [...chat,...rag];

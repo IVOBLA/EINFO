@@ -7,7 +7,7 @@ import {createConfiguredRunPlanner} from "./runPlanning.mjs";
 import {createBenchmarkProcessAdapter} from "./processAdapter.mjs";
 import {createExerciseProvider} from "./exerciseProvider.mjs";
 import {createExperimentalProvider,validateExperimentalPlan} from "./experimentalProvider.mjs";
-import {createTextProvider,textTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan,isCustomTextCase,knowledgeModes} from "./textProvider.mjs";
+import {createTextProvider,textTasks,standardTextTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan,isCustomTextCase,knowledgeModes} from "./textProvider.mjs";
 import {createStandardSimulationProvider,simulationTasks,validateStandardSimulationPlan} from "./standardSimulation.mjs";
 import {createKnowledgeProvider} from "./knowledgeProvider.mjs";
 import {prepareRetry,validateRetry} from "./retryPlan.mjs";
@@ -23,7 +23,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
   const standardPlanner=textMode=>createConfiguredRunPlanner({repository:{...repository,async create(data){
     const digest=templateDigest(await loadTemplates());
     const task=data.plan[0]?.fixture?.task;
-    if(textMode==="experimental"?task!=="operations":!textTasks.includes(task)&&!simulationTasks.includes(task))reject();
+    if(textMode==="experimental"?task!=="operations":!standardTextTasks.includes(task)&&!simulationTasks.includes(task))reject();
     // Bound at planning: the start and every case verify the same index.
     const fingerprint=knowledgeModes.includes(textMode)?await knowledge.fingerprint():undefined;
     const plan=JSON.parse(JSON.stringify(data.plan.map(item=>({...item,templateDigest:digest,textMode,...(fingerprint?{knowledge:fingerprint}:{})}))));
@@ -31,7 +31,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     else if(simulationTasks.includes(task))validateStandardSimulationPlan(plan);else validateTextPlan(plan);
     return repository.create({...data,plan});
   }},authorize,loadConfiguration,localBaseUrl,experimentalOnly:textMode==="experimental",standardSimulationOnly:textMode!=="experimental",
-    executionTasks:textMode==="experimental"?["operations"]:[...textTasks,...simulationTasks],loadSummaryOverrides,numBatch:CONFIG.llmNumBatch||512});
+    executionTasks:textMode==="experimental"?["operations"]:[...standardTextTasks,...simulationTasks],loadSummaryOverrides,numBatch:CONFIG.llmNumBatch||512});
   // Active custom cases of one text task (3.5). Ids are resolved by Core,
   // never accepted from the client; Prüfpaket stays excluded for them.
   const customPlanner=createConfiguredRunPlanner({repository:{...repository,async create(data){
@@ -54,7 +54,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       validateCustomTextPlan(run.plan);
       return run;
     }
-    if(textTasks.includes(run.plan[0]?.fixture?.task)){
+    if(standardTextTasks.includes(run.plan[0]?.fixture?.task)){
       validateTextPlan(run.plan);
       return run;
     }
@@ -90,7 +90,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     planner:{prepare(args){
       const request=args.request;
       if(request?.retryOf!==undefined)return prepareRetry({repository,authorize,actor:args.actor,request,validateOriginal});
-      if(["full","quick"].includes(request?.mode)&&request.tasks?.length===1&&[...textTasks,...simulationTasks].includes(request.tasks[0])&&
+      if(["full","quick"].includes(request?.mode)&&request.tasks?.length===1&&[...standardTextTasks,...simulationTasks].includes(request.tasks[0])&&
         request.includeStandard!==false&&request.customCaseIds===undefined)return standardPlanner(request.mode).prepare(args);
       if(knowledgeModes.includes(request?.mode)){
         if(request.tasks?.length!==1||request.tasks[0]!=="chat"||request.customCaseIds!==undefined||request.includeStandard===false)reject();

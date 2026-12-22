@@ -76,7 +76,6 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       requiredText(model?.digest,"Modell-Digest");
       requiredText(model?.serverId,"Ollama-Server-ID");
       if(model.profile!==undefined)validatePlannedProfile(fixture.task,model.profile);
-      if(fixture.task==="rag")throw Error("RAG benötigt den produktiven Retrieval-Adapter");
       if(fixture.task==="scan"&&(fixture.fixtureType!=="image"||typeof fixture.reference!=="string"))
         throw Error("Scan benötigt eine freigegebene Bildreferenz");
       const scan=fixture.task==="scan";

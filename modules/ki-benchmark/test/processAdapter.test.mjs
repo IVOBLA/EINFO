@@ -139,7 +139,7 @@ test("unwired paths and invalid model timeout are rejected without spawning",asy
   let spawned=0;
   const adapter=createBenchmarkProcessAdapter({prepareCase:async()=>{},resolveServerUrl:async()=>{},spawnWorker:()=>{spawned++;throw Error("unexpected");}});
   const lease={assertExclusive:async()=>{}};
-  for(const task of ["rag","operations","scan"]){
+  for(const task of ["operations","scan"]){
     await assert.rejects(adapter.execute({fixture:{task},model:{}},{lease}),/nicht angebunden/);
   }
   await assert.rejects(adapter.execute({fixture:{task:"chat"},model:{timeoutMs:Infinity}},{lease}),/Zeitlimit/);

@@ -6,7 +6,7 @@ import {snapshotSequenceContext} from "./runner.mjs";
 import {sequenceValidationContext} from "./evaluate.mjs";
 import {buildModelRequestOptions,buildSimulationRequest} from "../../chatbot/server/model_request.js";
 import {buildChatMessages} from "../../chatbot/server/chat_history.js";
-import {resolvePlannedProfile,taskConfigurationFingerprint} from "./profiles.mjs";
+import {resolvePlannedProfile,taskConfigurationFingerprint,configTask} from "./profiles.mjs";
 
 const required=(value,label)=>{if(typeof value!=="string"||!value.trim())throw Error(label+" fehlt");return value;};
 export function createProductionPromptPreparer({promptBuilders,loadTemplates,loadTaskConfig,resolveContext,buildSummaryData,loadSummaryOverrides,seed=12345,numBatch=512}){
@@ -27,10 +27,10 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
   }
   return async function prepareCase({fixture,model,lease,signal,coreSnapshot}){
     signal?.throwIfAborted();await lease.assertExclusive();
-    if(!["start","operations","chat","summarization","situation-question","analysis"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
+    if(!["start","operations","chat","summarization","situation-question","analysis","rag"].includes(fixture?.task))throw Error("Produktiver Promptpfad für Aufgabenart fehlt");
     const context=await resolveContext({fixture,model,lease,signal,...(coreSnapshot===undefined?{}:{coreSnapshot})});
     if(!context||typeof context!=="object")throw Error("Produktiver Fallkontext fehlt");
-    const task=await loadTaskConfig(fixture.task);
+    const task=await loadTaskConfig(configTask(fixture.task));
     if(!task||!Number.isSafeInteger(task.numCtx)||task.numCtx<1||!Number.isSafeInteger(task.maxTokens)||task.maxTokens<1)
       throw Error("Produktive Task-Konfiguration fehlt");
     let options=buildModelRequestOptions(task,{seed},numBatch),summaryConfig=null;

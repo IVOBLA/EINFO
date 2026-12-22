@@ -91,7 +91,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
             ...(item.knowledge!==undefined?{knowledge:item.knowledge}:{})});
           // Scope, persistent context and transaction/probe metadata stay in
           // Core. The child needs only a presence indication for the probe.
-          const {applicationContext,sequenceContext,validationContext,fictionalBase,knowledge,...prompt}=command.prepared;
+          const {applicationContext,sequenceContext,validationContext,fictionalBase,knowledge,geo,...prompt}=command.prepared;
           value={...prompt,...(command.sequence||item.fixture.context?.phase==="experimental"||standardSimulation(item)?{validationContext:sequenceValidationContext(validationContext)}:{}),
             ...(applicationContext?.scope&&applicationContext?.context?{applicationContext:{scope:{},context:{}}}:{})};break;
         case "applyProbe":{
@@ -249,12 +249,14 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
         let result=value;
         if(result&&typeof result==="object"&&!Array.isArray(result)){
           const {baseVersion,baseDigest,modelContextSha256,knowledge:_claimed,knowledgeDigest:_digest,...rest}=result,base=job.prepared?.fictionalBase;
-          const found=job.prepared?.knowledge;
+          const found=job.prepared?.knowledge,geo=job.prepared?.geo;
+          // Hits are proven by Core; the worker only delivers the answer.
+          if(geo&&rest.evaluation)rest.evaluation={...rest.evaluation,retrievalExactRequired:item.fixture.requireExactRetrieval===true,retrieval:geo.retrieval};
           // Hash the actual messages in Core, never a worker-supplied digest.
           if(sequence&&Array.isArray(job.prepared?.messages))
             rest.modelContextSha256=createHash("sha256").update(JSON.stringify(job.prepared.messages)).digest("hex");
           result={...rest,...(base?{baseVersion:base.version,baseDigest:base.digest}:{}),
-            ...(found?{knowledgeDigest:found.fingerprint,knowledge:{intent:found.intent,chunks:found.chunks}}:{})};
+            ...(found?{knowledgeDigest:found.fingerprint,knowledge:{intent:found.intent,chunks:found.chunks}}:{}),...(geo?{rankedIds:geo.rankedIds}:{})};
         }
         resolve(sequence?{result,context:job.proof?job.sequenceNext:job.sequenceContext,proof:job.proof}:result);
       };
@@ -279,7 +281,6 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       }else if(["start","operations"].includes(item.fixture.task)&&typeof applySimulationProbe!=="function"&&!standardSimulation(item))
         throw Error("Core-Anwendungsnachweis nicht angebunden");
 
-      if(item.fixture.task==="rag")throw Error("Produktiver Retrieval-Worker nicht angebunden");
       if(item.fixture.task==="scan"&&(typeof loadScan!=="function"||typeof loadTaskConfig!=="function"))
         throw Error("Produktiver OCR-Worker nicht angebunden");
       const modelTimeout=item.model.timeoutMs??700000;

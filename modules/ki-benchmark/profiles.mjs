@@ -61,9 +61,11 @@ export function candidateProfiles(task,baseline,choices={}){
 }
 
 // Only generative production prompt tasks currently consume these profiles.
-// Scan and retrieval have different execution contracts; don't pretend that
+// Scan has a different execution contract; don't pretend that
 // options intended for /api/chat are applied to them.
-const profileTasks=new Set(["start","operations","chat","analysis","summarization","situation-question"]);
+const profileTasks=new Set(["start","operations","chat","analysis","summarization","situation-question","rag"]);
+// Geo-Suche answers with the production chat configuration.
+export const configTask=task=>task==="rag"?"chat":task;
 const digest=/^[a-f0-9]{64}$/;
 export function validatePlannedProfile(task,profile){
   if(!profileTasks.has(task)||!profile||profile.task!==task||
