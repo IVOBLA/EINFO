@@ -427,7 +427,7 @@ const C = {
   "llm.testDebug": { title: "Debug-Info", text: "Technische Details der Testanfrage." },
   "llm.rawRequest": { title: "RAW Request", text: "Unveränderte Anfrage an die Ollama-API." },
   "llm.rawResponse": { title: "RAW Response", text: "Unveränderte Antwort der Ollama-API." },
-  "llm.templatesLoad": { title: "Templates laden", text: "Lädt die Prompt-Templates des Chatbots." },
+  "llm.templatesLoad": { title: "Templates laden", text: "Lädt die Prompt-Templates des Chatbots. Fehlt einer angepassten Chat-Vorlage die Regel, Quellen nur bei Fundstellen zu nennen, erscheint darüber ein Hinweis mit dem Text zum Ergänzen." },
   "llm.templateSelect": { title: "Template auswählen", text: "Template zum Ansehen und Bearbeiten." },
   "llm.templateContent": { title: "Template-Inhalt", text: "Inhalt des Prompt-Templates.", warn: "Änderungen wirken auf alle künftigen KI-Anfragen dieser Aufgabe." },
   "llm.reload": { title: "Neu laden", text: "Lädt Modelle und Aufgabenkonfiguration neu." },

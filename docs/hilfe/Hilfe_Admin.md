@@ -1473,7 +1473,7 @@ Bedienelemente:
 | Debug-Info | Technische Details der Testanfrage. | – |
 | RAW Request | Unveränderte Anfrage an die Ollama-API. | – |
 | RAW Response | Unveränderte Antwort der Ollama-API. | – |
-| Templates laden | Lädt die Prompt-Templates des Chatbots. | – |
+| Templates laden | Lädt die Prompt-Templates des Chatbots. Fehlt einer angepassten Chat-Vorlage die Regel, Quellen nur bei Fundstellen zu nennen, erscheint darüber ein Hinweis mit dem Text zum Ergänzen. | – |
 | Template auswählen | Template zum Ansehen und Bearbeiten. | – |
 | Template-Inhalt | Inhalt des Prompt-Templates. | **Achtung:** Änderungen wirken auf alle künftigen KI-Anfragen dieser Aufgabe |
 | Neu laden | Lädt Modelle und Aufgabenkonfiguration neu. | – |

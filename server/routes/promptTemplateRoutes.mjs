@@ -9,13 +9,21 @@ export function updatePromptTemplate(templates,name,content){
     throw invalid("invalid_content");
   return {...templates,[name]:content};
 }
+// Rule of the delivered chat template since Config revision 46. The migration
+// never touches an edited template, so the admin panel points to the gap.
+export const SOURCE_RULE="Nenne Quellen, Zitate, Paragraphen und Seitenzahlen nur, wenn sie im Abschnitt „WISSEN AUS DER KNOWLEDGE-BASE“ wörtlich vorkommen. Steht dort keine Fundstelle zur Frage, nenne keine Quellen, keine Zitate, keine Paragraphen und keine Seitenzahlen. Schreibe stattdessen kurz: „keine Fundstelle in der Wissensbasis“";
+export function promptTemplateHints(templates){
+  const name="chat_user_prompt.txt",text=templates?.[name];
+  if(typeof text!=="string"||/keine\s+Fundstelle\s+in\s+der\s+Wissensbasis/i.test(text))return [];
+  return [{name,message:"Die Chat-Vorlage wurde angepasst und deshalb beim Update nicht geändert. Ihr fehlt die Regel, dass Quellen nur bei Fundstellen in der Wissensbasis genannt werden. Ohne diese Regel kann der Chat Quellen erfinden.",rule:SOURCE_RULE}];
+}
 export function createPromptTemplateRoutes({requireAdmin,store=createConfigModuleStore("promptTemplates")}){
   const router=express.Router();
   const fail=(res,err)=>res.status(err.status||503).json({ok:false,error:err.message});
   router.get("/",async(_req,res)=>{
     try{
       const templates=await store.get();
-      res.json({ok:true,templates:Object.keys(templates).sort().map(name=>({name,displayName:name.replace(/\.txt$/,"").replace(/_/g," ")}))});
+      res.json({ok:true,templates:Object.keys(templates).sort().map(name=>({name,displayName:name.replace(/\.txt$/,"").replace(/_/g," ")})),hints:promptTemplateHints(templates)});
     }catch(err){fail(res,err);}
   });
   router.get("/:name",async(req,res)=>{

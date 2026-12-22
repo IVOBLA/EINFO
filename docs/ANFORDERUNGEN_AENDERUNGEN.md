@@ -964,3 +964,11 @@ Entscheidungen des Anwenders vom 22.12.2026:
 Daraus folgt: Vergleiche gelten nur bei gleichem Stand der Wissensbasis (Fingerabdruck). Nach einer Indexierung ist ein
 neuer Lauf nötig. Bewertungsgrundlage der 40 Stabschat-Fragen sind die Unterlagen in `chatbot/knowledge`; zu sieben
 Fragen gibt es dort keine Fundstelle, sie werden nach allgemeiner Stabspraxis beurteilt.
+
+## 22.12.2026 – Chat: keine Quellen ohne Fundstellen
+
+Anlass: Im ersten Kurztest ohne Wissensbasis nannten 7 von 10 Antworten erfundene Quellen, weil die Vorlage Zitate und
+Quellen auch dann verlangte, wenn die Suche nichts fand. Vorgabe: Quellen, Zitate, Paragraphen und Seitenzahlen nur,
+wenn sie in den Fundstellen wörtlich vorkommen, sonst „keine Fundstelle in der Wissensbasis“. Das Update ändert nur die
+unveränderte Standardvorlage; vom Anwender angepasste Vorlagen bleiben bestehen und das Adminpanel zeigt einen Hinweis.
+Messvergleiche zwischen Vorlagenversionen sind reine Information, keine Grundlage einer Übernahme.

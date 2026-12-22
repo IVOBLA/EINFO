@@ -296,6 +296,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
 
   // Prompt-Template-Editor
   const [promptTemplates, setPromptTemplates] = useState([]);
+  const [templateHints, setTemplateHints] = useState([]);
   const [selectedTemplate, setSelectedTemplate] = useState(null);
   const [templateContent, setTemplateContent] = useState("");
   const [templateLoading, setTemplateLoading] = useState(false);
@@ -336,8 +337,11 @@ export default function LLMModelManager({ chatbotReady = true }) {
   useAdminSave("llm-template", {
     label: `Prompt-Template${selectedTemplate ? ` ${selectedTemplate}` : ""}`, value: templateContent, setValue: setTemplateContent,
     baseKey: `${selectedTemplate}|${templateLoadedAt}`, enabled: !!selectedTemplate,
-    save: async () => { await postChatbot(`/api/llm/prompt-templates/${encodeURIComponent(selectedTemplate)}`, { content: templateContent }, "PUT"); },
+    save: async () => { await postChatbot(`/api/llm/prompt-templates/${encodeURIComponent(selectedTemplate)}`, { content: templateContent }, "PUT"); await loadPromptTemplates(); },
   });
+
+  // Hinweis auf eine angepasste Chat-Vorlage ohne Quellenregel sofort zeigen
+  useEffect(() => { loadPromptTemplates(); }, []);
 
   // Daten laden mit Auto-Retry bei Netzwerkfehlern
   useEffect(() => {
@@ -613,6 +617,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
       const data = await res.json();
       if (data.ok) {
         setPromptTemplates(data.templates || []);
+        setTemplateHints(data.hints || []);
       }
     } catch (ex) {
       console.error("Fehler beim Laden der Prompt-Templates:", ex);
@@ -2187,6 +2192,13 @@ export default function LLMModelManager({ chatbotReady = true }) {
           Hier können Sie die Prompt-Templates für verschiedene Task-Typen direkt bearbeiten.
           Änderungen werden sofort wirksam. Ein Backup wird automatisch erstellt.
         </div>
+
+        {templateHints.map((hint) => (
+          <div key={hint.name} role="status" data-testid="prompt-template-hint" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 p-3 rounded mb-4 space-y-1">
+            <p><strong>{hint.name}:</strong> {hint.message}</p>
+            <p>Regel zum Ergänzen: <span className="select-all">{hint.rule}</span></p>
+          </div>
+        ))}
 
         {promptTemplates.length === 0 ? (
           <div className="text-sm text-gray-500 py-4 text-center">

@@ -65,7 +65,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,45);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,46);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
@@ -81,6 +81,39 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations});
         assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,DATABASE_SCHEMA_VERSIONS.config);
         assert.equal((await owner.query("SELECT title FROM public.checklist_items WHERE incident_type='Türöffnung'")).rows[0].title,"Bestand");
+        // Chat template (Config 46): only texts equal to the former seed change,
+        // separately for the default and for stored settings.
+        {
+          const sql=await fs.readFile(new URL("../db/migrations/config-046.sql",import.meta.url),"utf8");
+          const seed=JSON.parse(await fs.readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+          const name="chat_user_prompt.txt",[,a1,,b1,,a2,,b2]=sql.split("$t$");
+          const former={...seed,[name]:seed[name].replace(b1,a1).replace(b2,a2)};
+          assert.match(former[name],/Verweise auf Quellen wenn möglich/);
+          const read=async()=>[(await owner.query("SELECT settings FROM public.module_defaults WHERE module='promptTemplates'")).rows[0].settings,
+            (await owner.query("SELECT settings,revision::int,changed_by FROM public.module_settings WHERE module='promptTemplates'")).rows[0]];
+          const install=async(defaults,settings)=>{
+            await owner.query("UPDATE public.module_defaults SET settings=$1::jsonb WHERE module='promptTemplates'",[JSON.stringify(defaults)]);
+            await owner.query("DELETE FROM public.module_settings WHERE module='promptTemplates'");
+            if(settings)await owner.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('promptTemplates',3,$1::jsonb,'42')",[JSON.stringify(settings)]);
+            await owner.query(sql);
+          };
+          await install(former);
+          assert.deepEqual((await read())[0],seed);
+          // Another template was edited in the panel, the chat text was not.
+          await install(former,{...former,"chat_system_prompt.txt":"Eigene Fassung"});
+          let [defaults,stored]=await read();
+          assert.deepEqual(defaults,seed);
+          assert.deepEqual(stored,{settings:{...seed,"chat_system_prompt.txt":"Eigene Fassung"},revision:4,changed_by:"system:migration-046"});
+          // Edited chat text: unchanged, including its revision.
+          const own={...former,[name]:former[name]+"\nEigene Regel"};
+          await install(former,own);
+          [defaults,stored]=await read();
+          assert.deepEqual(defaults,seed);
+          assert.deepEqual(stored,{settings:own,revision:3,changed_by:"42"});
+          // Repeating the statement or a fresh installation changes nothing.
+          await install(seed);
+          assert.deepEqual((await read())[0],seed);
+        }
         assert.deepEqual((await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows,before);
         const cats=(await owner.query("SELECT name FROM public.disaster_categories")).rows.map(r=>r.name);
         assert.ok(cats.includes("Hochwasser"));assert.ok(!cats.includes("Türöffnung"));

@@ -25,7 +25,7 @@ Meldezettel-Scan folgen mit einem eigenen PR.
 ### 1. Vollsicherung
 
 Vor dem Update eine Vollsicherung erstellen und die letzte geprüfte Wiederherstellung kontrollieren. Das Update hebt
-die Datenbanken auf Core 33, Config 45 und Geo 6. Ein älterer ESAS-Stand startet danach nicht mehr. Zurück geht es nur
+die Datenbanken auf Core 33, Config 46 und Geo 6. Ein älterer ESAS-Stand startet danach nicht mehr. Zurück geht es nur
 mit dieser Sicherung über die Notfallwiederherstellung (`docs/notfallwiederherstellung.md`).
 
 ### 2. Reguläres Update
@@ -102,6 +102,25 @@ Bestätigung im Adminpanel.
 
 Bei unklarer Sperrlage oder Störungen kontrolliert abbrechen. Bei zurückgebliebener Sperre gilt
 [Wiederanlauf](RECOVERY.md). Keine Sperre von Hand entfernen.
+
+#### Messnachweis zur Chat-Vorlage (Information)
+
+Das Update ändert die Chat-Vorlage `chat_user_prompt.txt`: Quellen nur bei Fundstellen. Der Vergleich alt/neu entsteht
+aus vier Kurztests mit demselben Modell: „Stabschat“ und „Stabschat · mit Wissensbasis“, jeweils mit neuer und mit
+bisheriger Vorlage. Alles erfolgt im Adminpanel:
+
+1. Beide Kurztests mit der neuen Vorlage planen und ausführen.
+2. Unter KI-Modell-Verwaltung → „Prompt-Templates bearbeiten“ `chat_user_prompt.txt` laden, den Text außerhalb von ESAS
+   aufbewahren und die folgenden Stellen für die Messung zurücksetzen:
+   - Punkt 1 vollständig ersetzen durch „1. NUTZE DAS WISSEN AUSFÜHRLICH:“ mit den Zeilen „- Zitiere relevante Passagen
+     aus der Knowledge-Base“, „- Erkläre die Inhalte im Kontext der Frage“ und „- Verweise auf Quellen wenn möglich“.
+   - In Punkt 5 „- Nenne keine Quellen aus dem Gedächtnis“ ersetzen durch „- Verweise auf weitere Informationsquellen
+     wenn sinnvoll“.
+3. Beide Kurztests neu planen und ausführen. Die Vorlagenversion ist Teil des Laufs.
+4. Den aufbewahrten Text wieder einfügen und speichern. Der Hinweis zur fehlenden Quellenregel muss verschwinden.
+
+Gezählt werden je Lauf der Mittelwert (0–3) und die Antworten mit erfundenen Quellen. Läufe mit verschiedenen
+Vorlagenversionen dienen nur der Information und nie als Grundlage einer Profilübernahme.
 
 ### 6. Messfenster beenden (Adminpanel)
 

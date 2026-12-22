@@ -157,7 +157,7 @@ test("Geo admission and release change exactly the designated importer's connect
 test("maintenance integrity checks the complete fixed table inventory and never exposes a hash function",async()=>{
   for(const [role,count] of [["core",44],["config",26],["geo",3]]){
     let sql;
-    await migrationsForRole(role).at(-1).up({query:async text=>{sql=text;}});
+    await migrationsForRole(role).find(m=>m.description==="Verified operational maintenance rollback").up({query:async text=>{sql=text;}});
     const names=sql.match(/FOREACH target IN ARRAY ARRAY\[(.*?)\]/)[1].split(",");
     assert.equal(new Set(names).size,count);
     assert.doesNotMatch(sql,/__PROTECTED_TABLES__|ki_benchmark_/);
