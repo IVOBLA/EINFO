@@ -26,7 +26,12 @@ export function fictionalGeoSource(data){
       distance_m:center?Math.round(haversineDistance(center.lat,center.lon,row.lat,row.lon)*1000):null}))
     .filter(row=>!radiusM||row.distance_m<=radiusM)
     .sort((a,b)=>(a.distance_m??0)-(b.distance_m??0)||a.osm_id.localeCompare(b.osm_id));
+  const names=key=>[...new Set(data.corpus.map(row=>row[key]).filter(Boolean))];
   return Object.freeze({
+    // Eigener Bezirk nur aus dem Testfall, nie aus den Einstellungen des Betriebs.
+    ownDistrict:data.ownDistrict||"",
+    async listDistricts(){return names("district");},
+    async listMunicipalities(){return names("municipality");},
     async listPoi({limit=50,offset=0,includeTotal=false,...filter}={}){
       const all=select(filter),rows=all.slice(offset,offset+limit);
       return includeTotal?{rows,total:all.length}:rows;

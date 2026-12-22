@@ -682,4 +682,11 @@ for (const [key, label, def, min, max] of chatbotBehaviorFields) {
   };
 }
 
+C["chatbot-behavior.ownDistrict"] = {
+  title: "Eigener Bezirk",
+  text: `Gilt im Lage-Chat, wenn eine Frage „im Bezirk“ ohne Namen enthält, z. B. „Liste die Krankenhäuser im Bezirk auf“. Name ohne das Wort „Bezirk“ eintragen. Leer: ESAS fragt nach dem Bezirk. ${SAVE}`,
+  default: "leer",
+  runtime: "Gilt ab der nächsten Frage.",
+};
+
 export const CONTROL_HELP = Object.freeze(C);

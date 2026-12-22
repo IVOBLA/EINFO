@@ -429,8 +429,8 @@ const P = {
   },
   "chatbot-behavior": {
     title: "KI-Kontextparameter",
-    zweck: "Begrenzt, wie viel Kontext (Wissensbasis, Gedächtnis, Board, Aufgaben, Meldungen) der Chatbot bei Chat und Lageanalyse berücksichtigt.",
-    funktion: "Die Werte werden in der Config-Datenbank gespeichert und beim nächsten KI-Aufruf gelesen. Aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang; technische Index- und Hardwareparameter bleiben in der Installation.",
+    zweck: "Begrenzt, wie viel Kontext (Wissensbasis, Gedächtnis, Board, Aufgaben, Meldungen) der Chatbot bei Chat und Lageanalyse berücksichtigt, und legt den eigenen Bezirk für Ortsfragen fest.",
+    funktion: "Die Werte werden in der Config-Datenbank gespeichert und beim nächsten KI-Aufruf gelesen. Aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang; technische Index- und Hardwareparameter bleiben in der Installation. „Eigener Bezirk“ gilt im Lage-Chat für Fragen mit „im Bezirk“ ohne Namen. Die Antwort nennt den verwendeten Bezirk. Ist das Feld leer, fragt ESAS nach dem Bezirk.",
     voraussetzungen: ADMIN_ONLY,
     einrichtung: SAVE_FLOW,
     auswirkungen: "Mehr Kontext = vollständigere, aber langsamere Antworten und mehr VRAM-Bedarf.",

@@ -246,6 +246,7 @@ Object.defineProperties(CONFIG,{
   rag:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{...staticRag,topK:p.ragTopK,maxContextChars:p.ragMaxContextChars,scoreThreshold:p.ragScoreThreshold}:staticRag;}},
   memoryRag:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{longScenarioMinItems:p.memoryLongScenarioMinItems,maxAgeMinutes:p.memoryMaxAgeMinutes,recencyHalfLifeMinutes:p.memoryRecencyHalfLifeMinutes,longScenarioTopK:p.memoryLongScenarioTopK}:staticMemory;}},
   prompt:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{maxBoardItems:p.promptMaxBoardItems,maxAufgabenItems:p.promptMaxTasks,maxProtokollItems:p.promptMaxProtocol}:staticPrompt;}},
+  ownDistrict:{enumerable:true,get(){return currentChatbotBehavior()?.ownDistrict??"";}},
   defaultSeed:{enumerable:true,get(){return currentChatbotBehavior()?.defaultSeed??staticSeed;}},
 });
 

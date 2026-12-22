@@ -1,6 +1,6 @@
 import React,{useEffect,useState} from "react";
 import {AdminSection,useAdminSave} from "./admin/AdminSave.jsx";
-import {chatbotBehaviorFields} from "../../../server/utils/chatbotBehaviorConfig.mjs";
+import {chatbotBehaviorFields,ownDistrictField} from "../../../server/utils/chatbotBehaviorConfig.mjs";
 
 const url="/api/admin/chatbot-behavior";
 async function request(method,body){
@@ -17,6 +17,11 @@ export default function ChatbotBehaviorAdminPanel({locked=false}){
     save:async()=>{setError("");apply(await request("PUT",config));}});
   return <AdminSection helpId="chatbot-behavior" title="KI-Kontextparameter" description="Stellt Grenzen und Schwellen dafür ein, welchen Kontext der Chatbot bei der Bearbeitung von Meldungen berücksichtigt.">
     {config&&<div className="grid gap-3 text-sm">
+      <label className="flex flex-wrap items-center gap-2">
+        <span>{ownDistrictField.label}</span>
+        <input data-help="chatbot-behavior.ownDistrict" aria-label={ownDistrictField.label} type="text" maxLength={ownDistrictField.maxLength} placeholder="nicht festgelegt" className="w-64 rounded border px-2 py-1"
+          value={config.ownDistrict??""} disabled={locked} onChange={e=>setConfig(c=>({...c,ownDistrict:e.target.value}))}/>
+      </label>
       {chatbotBehaviorFields.map(([key,label,,min,max,step])=><label className="flex flex-wrap items-center gap-2" key={key}>
         <span>{label}</span>
         <input data-help={`chatbot-behavior.${key}`} aria-label={label} type="number" min={min} max={max} step={step} className="w-28 rounded border px-2 py-1"

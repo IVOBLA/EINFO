@@ -23,7 +23,8 @@ import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector
 import { getCurrentSession } from "./rag/session_rag.js";
 import { filterSuggestionsForRole, initSuggestionFilter, getExcludeContextForPrompt, feedbackLearningContext } from "./suggestion_filter.js";
 import { detectContextualScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
-import { hasGeoContext, getEnhancedContext, detectContextualIntent, IntentTypes, resolveContextualDistrict } from "./rag/query_router.js";
+import { geoErrorMessage, isKnownGeoError } from "./geo/geo_errors.js";
+import { hasGeoContext, getEnhancedContext, detectContextualIntent, IntentTypes } from "./rag/query_router.js";
 
 // PostGIS-Integration für Live-Geo-Kontext
 import { isPostgisAvailable } from "./geo/postgis_geo.js";
@@ -947,9 +948,8 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
         });
       }
     } catch (geoErr) {
-      logError("answerQuestion: PostGIS Geo-Kontext Fehler", { error: String(geoErr) });
-      if (geoContext) return { error: String(geoErr?.message || "").startsWith("Bezirksgrenzen fehlen.") ? geoErr.message : "Geo-Datenbankabfrage fehlgeschlagen", details: String(geoErr) };
-      // Weiter ohne Geo-Kontext
+      // geoContext ist hier immer gesetzt: keine Antwort ohne verifizierte Geo-Daten.
+      return { error: geoErrorMessage(geoErr, question), ...(isKnownGeoError(geoErr) ? { code: geoErr.code } : {}) };
     }
   }
 

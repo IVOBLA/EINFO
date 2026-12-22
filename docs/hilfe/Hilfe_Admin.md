@@ -1502,12 +1502,13 @@ Bedienelemente:
 | Kontext: maximale Aufgaben | Kontext: maximale Aufgaben. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 50; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
 | Kontext: maximale Meldungen | Kontext: maximale Meldungen. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 30; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
 | LLM: Zufallsstartwert | LLM: Zufallsstartwert. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–2147483647; Standard: 42; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Eigener Bezirk | Gilt im Lage-Chat, wenn eine Frage „im Bezirk“ ohne Namen enthält, z. B. „Liste die Krankenhäuser im Bezirk auf“. Name ohne das Wort „Bezirk“ eintragen. Leer: ESAS fragt nach dem Bezirk. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: leer; Im Betrieb: Gilt ab der nächsten Frage |
 
 ### KI-Kontextparameter
 
-**Zweck:** Begrenzt, wie viel Kontext (Wissensbasis, Gedächtnis, Board, Aufgaben, Meldungen) der Chatbot bei Chat und Lageanalyse berücksichtigt.
+**Zweck:** Begrenzt, wie viel Kontext (Wissensbasis, Gedächtnis, Board, Aufgaben, Meldungen) der Chatbot bei Chat und Lageanalyse berücksichtigt, und legt den eigenen Bezirk für Ortsfragen fest.
 
-**Funktionsweise:** Die Werte werden in der Config-Datenbank gespeichert und beim nächsten KI-Aufruf gelesen. Aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang; technische Index- und Hardwareparameter bleiben in der Installation.
+**Funktionsweise:** Die Werte werden in der Config-Datenbank gespeichert und beim nächsten KI-Aufruf gelesen. Aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang; technische Index- und Hardwareparameter bleiben in der Installation. „Eigener Bezirk“ gilt im Lage-Chat für Fragen mit „im Bezirk“ ohne Namen. Die Antwort nennt den verwendeten Bezirk. Ist das Feld leer, fragt ESAS nach dem Bezirk.
 
 **Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
@@ -1538,6 +1539,7 @@ Bedienelemente:
 | Kontext: maximale Aufgaben | Kontext: maximale Aufgaben. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 50; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
 | Kontext: maximale Meldungen | Kontext: maximale Meldungen. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 1–5000; Standard: 30; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
 | LLM: Zufallsstartwert | LLM: Zufallsstartwert. Begrenzt den Kontext, den der Chatbot bei Chat und Lageanalyse berücksichtigt. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Bereich: 0–2147483647; Standard: 42; Im Betrieb: Gilt ab der nächsten KI-Anfrage bzw. dem nächsten Analysezyklus; aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang |
+| Eigener Bezirk | Gilt im Lage-Chat, wenn eine Frage „im Bezirk“ ohne Namen enthält, z. B. „Liste die Krankenhäuser im Bezirk auf“. Name ohne das Wort „Bezirk“ eintragen. Leer: ESAS fragt nach dem Bezirk. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Standard: leer; Im Betrieb: Gilt ab der nächsten Frage |
 
 ### Szenariovorlagen
 
