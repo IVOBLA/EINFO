@@ -44,6 +44,19 @@ export const emptyGeo=Object.freeze({
   async listByMunicipality(){return [];},
   async findMunicipality(){return null;}
 });
+// The router cuts the assembled context to the chat task limit after the
+// search. Record only what the model received; the last chunk may be partial.
+export function chunksInContext(chunks,context){
+  const marker="\n... (gekürzt)",cut=context.endsWith(marker);
+  const body=cut?context.slice(0,-marker.length):context,kept=[];
+  for(const chunk of chunks){
+    if(body.includes(chunk.text)){kept.push(chunk);continue;}
+    let length=cut?Math.min(chunk.text.length,body.length):0;
+    while(length>0&&!body.endsWith(chunk.text.slice(0,length)))length--;
+    if(length>=20)kept.push({...chunk,text:chunk.text.slice(0,length)});
+  }
+  return kept;
+}
 export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBehavior,
   createClient=baseUrl=>createOllamaAdapter({baseUrl}),describeIndex=describeKnowledgeIndex}){
   if(typeof loadConfiguration!=="function"||typeof readBehavior!=="function"||typeof localBaseUrl!=="string")
@@ -82,6 +95,27 @@ export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBeha
   return Object.freeze({
     async fingerprint({signal}={}){return (await current(signal)).fingerprint;},
     verify:async({expected,signal})=>{await verify(expected,signal);},
+    // End of a run: also free the embedding model when it runs on another
+    // server than the last tested model. An unreachable server cannot hold up
+    // the release of the maintenance (Ollama unloads idle models itself); a
+    // model that stays resident although unloading was confirmed does.
+    async release({expected}){
+      const config=normalizeTaskConfig(await loadConfiguration()),{name,digest,serverId,serverFingerprint}=expected.embedding;
+      const baseUrl=serverId==="local"?localBaseUrl:resolveLlmServerUrl(config,serverId);
+      const client=baseUrl&&createClient(baseUrl);
+      if(!client||client.serverFingerprint!==serverFingerprint)return false;
+      try{
+        if(!(await client.modelResidency(name,digest)).loaded)return true;
+        await client.unloadModel(name);
+      }catch{return false;}
+      for(let attempt=0;attempt<20;attempt++){
+        let state;
+        try{state=await client.modelResidency(name,digest);}catch{return false;}
+        if(!state.loaded)return true;
+        await new Promise(resolve=>setTimeout(resolve,500));
+      }
+      throw Object.assign(Error("Embedding-Modell konnte nicht entladen werden"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+    },
     async retrieve({question,expected,taskConfig,signal}){
       const {baseUrl}=await verify(expected,signal);
       let chunks=[];
@@ -93,7 +127,7 @@ export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBeha
       }),readBehavior);
       signal?.throwIfAborted();
       return {context,intent:intent.type,fingerprint:expected.digest,
-        chunks:chunks.map(({id,fileName,text,score,structured,reason})=>({id,fileName,text,
+        chunks:chunksInContext(chunks,context).map(({id,fileName,text,score,structured,reason})=>({id,fileName,text,
           score:Number.isFinite(score)?Math.round(score*10000)/10000:null,structured,reason}))};
     }
   });

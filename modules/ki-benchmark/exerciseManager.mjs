@@ -148,7 +148,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       const standardSimulationProvider=typeof probe.capture==="function"?createStandardSimulationProvider({probe,resolveScope,loadTemplates,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)}):undefined;
       const loadScan=typeof repository.loadCustomCase==="function"?createReviewedScanLoader({repository}):undefined;
-      return createBenchmarkProcessAdapter({...provider,loadScan,loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task),experimentalProvider,standardSimulationProvider,prepareCase,
+      const adapter=createBenchmarkProcessAdapter({...provider,loadScan,loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task),experimentalProvider,standardSimulationProvider,prepareCase,
         async verifyCompleted({plan,signal}){
           const expected=plan[0]?.knowledge;
           if(expected!==undefined)await knowledge.verify({expected,signal});
@@ -158,6 +158,15 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
         if(!url)throw Error("Konfigurierter Modellserver fehlt");
         return url;
       }});
+      let embedding=null; // fingerprint of a run with knowledge base
+      return {...adapter,
+        execute(item,options){embedding=item?.knowledge??embedding;return adapter.execute(item,options);},
+        async cleanup(options){
+          await adapter.cleanup(options);
+          if(!embedding)return;
+          await options.lease.assertExclusive();
+          await knowledge.release({expected:embedding});
+        }};
     }
   });
 }

@@ -140,6 +140,8 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
         ttftMs,cpu:null,gpu:null,ram:null,vram:null};
     },
     async unload(model,signal){await request("/api/chat",{model,messages:[],stream:false,keep_alive:0},signal);},
+    // Works for embedding models too; the caller confirms by residency.
+    async unloadModel(model,signal){await request("/api/generate",{model,keep_alive:0,stream:false},signal,30000);},
     // Before the first request of a run on this server: unload every resident
     // model (for example the production chatbot models with keep_alive -1).
     // /api/generate with keep_alive 0 and no prompt also unloads embedding

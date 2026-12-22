@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
 import {createExerciseManager} from "../exerciseManager.mjs";
-import {createKnowledgeProvider,validKnowledgeFingerprint,KNOWLEDGE_CHANGED,KNOWLEDGE_OUTDATED} from "../knowledgeProvider.mjs";
+import {chunksInContext,createKnowledgeProvider,validKnowledgeFingerprint,KNOWLEDGE_CHANGED,KNOWLEDGE_OUTDATED} from "../knowledgeProvider.mjs";
 import {compareRun} from "../runComparison.mjs";
 import {reviewPackage,KNOWLEDGE_NOTE} from "../reviewPackage.mjs";
 import {validateTextPlan} from "../textProvider.mjs";
@@ -191,4 +191,34 @@ test("Referenzfakten: jeder Stabschat-Fall nennt die maßgebliche Quelldatei ode
     else assert.ok(existsSync(new URL("../../../chatbot/knowledge/"+c.source.file,import.meta.url)),c.source.file);
   }
   assert.ok(standardCases.filter(c=>c.task!=="chat").every(c=>c.source===undefined));
+});
+
+test("Fundstellen entsprechen dem gekürzten Kontext, den das Modell erhält",async t=>{
+  const chunks=[{id:1,text:"A".repeat(30)},{id:2,text:"Dieser Abschnitt wird mitten im Text abgeschnitten."},{id:3,text:"Dieser Abschnitt fehlt vollständig im Kontext."}];
+  const full=chunks.map(c=>"[datei|0.90]\n"+c.text).join("\n\n");
+  assert.deepEqual(chunksInContext(chunks,full),chunks);
+  const context=full.slice(0,85)+"\n... (gekürzt)",kept=chunksInContext(chunks,context);
+  assert.deepEqual(kept.map(c=>c.id),[1,2]);
+  assert.ok(chunks[1].text.startsWith(kept[1].text)&&kept[1].text.length<chunks[1].text.length&&context.includes(kept[1].text));
+  const f=await setup(t);
+  const provider=createKnowledgeProvider({loadConfiguration:async()=>f.configuration,localBaseUrl:f.ollama.baseUrl,readBehavior});
+  const limited=await provider.retrieve({question:"Wer führt die Liste der Kräfte?",expected:await provider.fingerprint(),taskConfig:{rag:{totalMaxChars:120},geo:{geoSource:"db"}}});
+  assert.match(limited.context,/gekürzt/);
+  assert.ok(limited.chunks.length<3&&limited.chunks.every(c=>limited.context.includes(c.text)));
+});
+
+test("Embedding-Modell auf eigenem Server wird am Laufende entladen; nicht erreichbar blockiert nicht",async t=>{
+  const f=await setup(t),other=await ollamaDouble(t);
+  f.configuration.servers=[{id:"embed",label:"Embedding",baseUrl:other.baseUrl}];
+  f.configuration.embedding={...f.configuration.embedding,server:"embed"};
+  const {runId}=await f.prepare("knowledge-quick");
+  assert.equal(f.run().plan[0].knowledge.embedding.serverId,"embed");
+  assert.equal((await f.execute(runId)).phase,"completed");
+  assert.ok(other.requests.some(r=>r.path==="/api/generate"&&r.body.keep_alive===0));
+  assert.equal(other.resident.size,0);assert.equal(f.ollama.resident.size,0);
+  const provider=createKnowledgeProvider({loadConfiguration:async()=>f.configuration,localBaseUrl:f.ollama.baseUrl,readBehavior});
+  const expected=await provider.fingerprint();
+  assert.equal(await provider.release({expected}),true);
+  await other.close();
+  assert.equal(await provider.release({expected}),false);
 });
