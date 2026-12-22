@@ -1,6 +1,7 @@
 // test/rag_vector.test.js
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { getKnowledgeContextVector, getKnowledgeContextWithSources } from '../server/rag/rag_vector.js';
+import { CONFIG } from '../server/config.js';
 
 describe('RAG Vector System', () => {
   describe('getKnowledgeContextVector', () => {
@@ -28,7 +29,9 @@ describe('RAG Vector System', () => {
     });
 
     it('sollte Ergebnisse innerhalb der maxContextChars Grenze liefern', async () => {
-      const maxChars = 2500; // CONFIG.rag.maxContextChars default
+      // Aktuelle Einstellung (Standard RAG_MAX_CTX=4000), nicht ein fester Wert:
+      // mit mitgeliefertem Index liefert die Suche echte Treffer bis zur Grenze.
+      const maxChars = CONFIG.rag.maxContextChars;
       const result = await getKnowledgeContextVector('Katastrophenschutz Stabsarbeit');
 
       expect(result.length).toBeLessThanOrEqual(maxChars + 500); // +500 für Header etc.
