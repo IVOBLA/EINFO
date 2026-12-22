@@ -1,6 +1,7 @@
 // Fixed standard cases use the ESAS chat, summarization, situation question
 // and analysis builders. Reference
 // facts and scoring criteria never enter the prompt or the live chat history.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {standardCases} from "./catalog.mjs";
@@ -21,7 +22,7 @@ export const standardTextTasks=Object.freeze([...textTasks,"rag"]);
 export const knowledgeModes=Object.freeze(["knowledge-quick","knowledge-full"]);
 export const isFullTextMode=mode=>mode==="full"||mode==="knowledge-full";
 const cases=new Map(standardTextTasks.map(task=>[task,JSON.parse(JSON.stringify(standardCases.filter(c=>c.task===task)))]));
-const reject=()=>{throw Object.assign(Error("Unvollständiger oder veränderter Standard-Textlauf"),{status:409});};
+const reject=()=>{throw new BenchmarkFailure("PLAN_INVALID","Unvollständiger oder veränderter Standard-Textlauf",{status:409});};
 const sha=/^[a-f0-9]{64}$/;
 export function templateDigest(templates){
   if(!templates||typeof templates!=="object"||Array.isArray(templates)||!Object.keys(templates).length||
@@ -103,12 +104,14 @@ export function createTextProvider({loadTaskConfig,loadTemplates,loadSummaryOver
       retrieved.set(args.fixture,retrieval);
     }
     const result=await prepare(args);
-    if(result.promptVersion!==args.templateDigest||
-      !result.messages.some(m=>m.role==="user"&&m.content.includes(args.fixture.prompt)))reject();
+    if(result.promptVersion!==args.templateDigest)
+      throw new BenchmarkFailure("TEMPLATES_CHANGED","Vorlagen wurden seit der Planung geändert",{status:409});
+    if(!result.messages.some(m=>m.role==="user"&&m.content.includes(args.fixture.prompt)))
+      throw new BenchmarkFailure("TEMPLATE_INVALID","Vorlage enthält den Testauftrag nicht",{status:409});
     if(!retrieval)return result;
     // An edited template without {{knowledgeContext}} would measure nothing.
     if(retrieval.context.trim()&&!result.messages.some(m=>m.role==="user"&&m.content.includes(retrieval.context.trim())))
-      throw Object.assign(Error("Chat-Vorlage übernimmt den Suchkontext nicht"),{status:409});
+      throw new BenchmarkFailure("TEMPLATE_INVALID","Chat-Vorlage übernimmt den Suchkontext nicht",{status:409});
     if(retrieval.geo)return {...result,geo:retrieval.geo};
     const {context,...evidence}=retrieval;
     return {...result,knowledge:evidence};
@@ -134,6 +137,6 @@ export async function verifyCustomTextPlan(plan,repository){
     const row=await repository.loadCustomCase(id);
     const {image,...stored}=row?.definition??{};
     if(!row||plan.some(item=>item.fixture.id===id&&!isDeepStrictEqual(item.fixture,stored)))
-      throw Object.assign(Error("Eigener Testfall wurde geändert oder entfernt"),{status:409});
+      throw new BenchmarkFailure("CUSTOM_CASE_CHANGED","Eigener Testfall wurde geändert oder entfernt",{status:409});
   }
 }

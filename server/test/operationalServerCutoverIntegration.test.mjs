@@ -143,6 +143,7 @@ async function checkOfflineRecovery({core,config,geo,connect}){
     assert.deepEqual(await inspectRecovery(args),{marker:null});
     await assert.rejects(recoverBenchmark(args),/generation/);
     assert.equal((await core.query("SELECT status FROM public.ki_benchmark_runs WHERE id=$1",[runId])).rows[0].status,"aborted");
+    assert.equal((await core.query("SELECT failure_code FROM public.ki_benchmark_runs WHERE id=$1",[runId])).rows[0].failure_code,"INTERRUPTED");
     for(const db of [core,config,geo]){
       const {rows}=await db.query("SELECT verified_lease::text AS verified,lease_id,baseline FROM einfo_meta.maintenance_gate WHERE singleton");
       assert.deepEqual(rows,[{verified:leaseId,lease_id:null,baseline:null}]);
@@ -341,7 +342,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.equal((await lifecycleCore.query("SELECT version FROM ki_benchmark_core_version")).rows[0].version,2);
       for(let attempt=0;attempt<2;attempt++){
         const installed=await changeBenchmarkInstallation({...deps,action:"install"});
-        assert.equal((await lifecycleCore.query("SELECT version FROM ki_benchmark_core_version")).rows[0].version,4);
+        assert.equal((await lifecycleCore.query("SELECT version FROM ki_benchmark_core_version")).rows[0].version,5);
         assert.deepEqual(installed.current,{installed:true,partial:false});
       }
       // Offline execution grant (install.sh enable/disable): stop-checked

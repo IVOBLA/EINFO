@@ -33,7 +33,7 @@ test('manager uses Core admission; active staff prevents even the first case',as
   await f.manager.start({runId:id,actor:'admin'});
   const status=await f.manager.settle();
   assert.equal(status.phase,'failed');
-  assert.match(status.error,/Stabsbetrieb/);
+  assert.equal(status.errorCode,'STAFF_ACTIVE');
   assert.deepEqual(f.events,[]);
   assert.equal(f.gate.active,false);
 });

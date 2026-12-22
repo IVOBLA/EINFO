@@ -1,6 +1,7 @@
 // Identity checks for manually reviewed real scans. This module does not
 // manufacture reference data or certify authenticity of caller-supplied images.
 // The future admin importer must establish the reviewer's identity and consent.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isScanBenchmarkField} from "../../server/services/scan/scanAi.mjs";
 const sha256=value=>createHash("sha256").update(value).digest("hex");
@@ -33,7 +34,7 @@ export function verifyReviewedOcrReference(fixture){
 }
 export function verifyReviewedOcrFixture(fixture,encoded){
   const checked=verifyReviewedOcrReference(fixture);
-  if(sha256(imageBytes(encoded))!==checked.imageSha256)throw Error("Scan-Bild stimmt nicht mit Freigabe überein");
+  if(sha256(imageBytes(encoded))!==checked.imageSha256)throw new BenchmarkFailure("CUSTOM_CASE_CHANGED","Scan-Bild stimmt nicht mit Freigabe überein");
   return checked;
 }
 export function countReviewedOcrFixtures(entries){
@@ -61,7 +62,7 @@ export function validateScanPlan(plan){
       !Number.isSafeInteger(item.repetition)||item.repetition<0||m?.profile!==undefined||
       m?.tasks?.length!==1||m.tasks[0]!=="scan"||!sha.test(m.serverFingerprint??"")||!sha.test(m.taskConfigId??"")||
       !sha.test(m.digest??"")||!m.ollamaVersion||!m.name||!m.serverId)
-      throw Object.assign(Error("Ungültiger Laufplan für Meldezettel-Scans"),{status:409});
+      throw new BenchmarkFailure("PLAN_INVALID","Ungültiger Laufplan für Meldezettel-Scans",{status:409});
   }
 }
 
@@ -86,7 +87,7 @@ export function createReviewedScanLoader({repository,loadStandardScan}){
     if(fixture.version.startsWith("custom-")){
       if(!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(fixture.id))throw Error("Ungültige Scan-Revisions-ID");
       const row=await repository.loadCustomCase(fixture.id);
-      if(!row||row.id!==fixture.id)throw Error("Scan-Revision nicht vorhanden");
+      if(!row||row.id!==fixture.id)throw new BenchmarkFailure("CUSTOM_CASE_CHANGED","Scan-Revision nicht vorhanden");
       stored=row.definition;
     }else{
       if(typeof loadStandardScan!=="function")throw Error("Freigegebener Standard-Scanbestand nicht verfügbar");
@@ -94,7 +95,7 @@ export function createReviewedScanLoader({repository,loadStandardScan}){
     }
     if(!stored||stored.id!==fixture.id||stored.version!==fixture.version||stored.reference!==fixture.reference||
       stored.review?.imageSha256!==fixture.review?.imageSha256||stored.review?.referenceSha256!==fixture.review?.referenceSha256)
-      throw Error("Scan-Revision stimmt nicht mit Testplan überein");
+      throw new BenchmarkFailure("CUSTOM_CASE_CHANGED","Scan-Revision stimmt nicht mit Testplan überein");
     verifyReviewedOcrFixture(stored,stored.image);
     verifyReviewedOcrFixture(fixture,stored.image);
     return stored.image;

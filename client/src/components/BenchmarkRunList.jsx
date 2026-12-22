@@ -1,5 +1,5 @@
 import React,{useState} from "react";
-import {deleteQuestion,runActions,runStatus,runSubtitle,runTitle,visibleRuns} from "./benchmarkRunView.js";
+import {deleteQuestion,runActions,runFailure,runStatus,runSubtitle,runTitle,visibleRuns} from "./benchmarkRunView.js";
 
 const button="rounded border bg-white px-2 py-1 disabled:opacity-50";
 // Laufliste: eine Zeile je Lauf, häufige Aktionen sichtbar, der Rest unter „Mehr“.
@@ -14,14 +14,15 @@ export default function BenchmarkRunList({runs,deletable,locked,busy,disabled,ex
       Ältere Läufe anzeigen ({view.older})</label>}
     {!view.rows.length&&<p className="text-gray-500">Keine Läufe mit dem aktuellen Katalog.</p>}
     {view.rows.length>0&&<table className="w-full text-left text-sm" data-testid="ki-benchmark-runs">
-      <thead className="border-y bg-gray-50"><tr><th scope="col" className="px-2 py-1">Lauf</th><th scope="col" className="px-2 py-1">Status</th><th scope="col" className="px-2 py-1">Aktionen</th></tr></thead>
+      <thead className="border-y bg-gray-50"><tr><th scope="col" className="w-2/5 px-2 py-1">Lauf</th><th scope="col" className="px-2 py-1">Status</th><th scope="col" className="px-2 py-1">Aktionen</th></tr></thead>
       {view.rows.map(run=>{
         const can=runActions(run,{locked,executionAvailable,deletable}),open=more===run.id,details=renderDetails(run);
         return <tbody key={run.id} className="border-b">
           <tr className="align-top">
             <th scope="row" className="px-2 py-2 font-normal"><b>{runTitle(run)}</b><div className="break-words text-xs text-gray-600">{runSubtitle(run)}</div>
-              {run.knowledge&&<div className="text-xs" data-testid="ki-benchmark-confidential">Prüfpaket vertraulich – enthält Auszüge der Wissensbasis</div>}</th>
-            <td className={"px-2 py-2"+(run.outdated?" text-gray-600":"")}>{runStatus(run)}</td>
+              {run.knowledge&&run.status==="completed"&&<div className="text-xs" data-testid="ki-benchmark-confidential">Prüfpaket vertraulich – enthält Auszüge der Wissensbasis</div>}</th>
+            <td className={"px-2 py-2"+(run.outdated?" text-gray-600":"")}>{runStatus(run)}
+              {runFailure(run).map(line=><div key={line} className="text-xs text-gray-700">{line}</div>)}</td>
             <td className="px-2 py-2"><div className="flex flex-wrap gap-2">
               {can.results&&<button type="button" className={button} data-help="ki-benchmark.comparison" disabled={busy} aria-expanded={comparisonId===run.id} onClick={()=>onCompare(run.id)}>{comparisonId===run.id?"Ergebnisse schließen":"Ergebnisse"}</button>}
               {can.review&&<button type="button" className={button} data-help="ki-benchmark.review" disabled={busy} aria-expanded={reviewId===run.id} onClick={()=>onReview(run.id)}>{reviewId===run.id?"Fachprüfung schließen":"Fachprüfung"}</button>}

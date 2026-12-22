@@ -1,16 +1,17 @@
 // Optional benchmark orchestration. The Core owns the exclusive lease, and its
 // admission checks remain authoritative. No production service is started here.
+import {BenchmarkFailure,runFailureCode,failureMessage,failureView} from "./failureCatalog.mjs";
 import {executeBenchmark} from "./runner.mjs";
-const conflict=message=>Object.assign(Error(message),{status:409});
+const conflict=(message,code="PLAN_INVALID")=>new BenchmarkFailure(code,message,{status:409});
 const rejected=()=>Object.assign(Error("Administratorrechte erforderlich"),{status:403});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function createBenchmarkManager({repository,maintenance,createAdapter,authorize,planner}){
+export function createBenchmarkManager({repository,maintenance,createAdapter,authorize,planner,report=()=>{}}){
   if(typeof authorize!=="function"||typeof createAdapter!=="function"||typeof maintenance?.acquire!=="function"||typeof maintenance?.status!=="function")
     throw TypeError("Benchmark-Manager nicht vollständig konfiguriert");
   let active=null,last=null,preparing=false;
   const requireAdmin=async actor=>{if(await authorize(actor)!==true)throw rejected();};
-  const publicStatus=job=>job?{runId:job.runId,phase:job.phase,nextIndex:job.nextIndex,error:job.error??null,errorPublic:job.errorPublic===true,errorKind:job.errorKind??null,
+  const publicStatus=job=>job?{runId:job.runId,phase:job.phase,nextIndex:job.nextIndex,...failureView(job.failure?.code),failedAt:job.failure?.at??null,
     total:job.total??null,currentCaseId:job.currentCaseId??null,currentTask:job.currentTask??null,
     currentModel:job.currentModel??null,currentServerId:job.currentServerId??null,
     estimatedRemainingMs:job.estimatedRemainingMs??null,timingSamples:job.timingSamples??0}:null;
@@ -18,7 +19,7 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
     async acquire(runId){
       const lease=await maintenance.acquire({id:runId,purpose:"ki-benchmark",actor:job.actor});
       try{
-        if((await repository.settings())?.enabled!==true)throw conflict("Benchmark-Modul nicht aktiviert");
+        if((await repository.settings())?.enabled!==true)throw conflict("Benchmark-Modul nicht aktiviert","EXECUTION_DISABLED");
         await lease.assertExclusive();
         return lease;
       }catch(error){
@@ -40,9 +41,9 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
   async function start({runId,actor}){
     await requireAdmin(actor);
     if(typeof runId!=="string"||!uuid.test(runId))throw TypeError("Ungültige Benchmarklauf-ID");
-    if((await repository.settings())?.enabled!==true)throw conflict("Benchmark-Modul nicht aktiviert");
+    if((await repository.settings())?.enabled!==true)throw conflict("Benchmark-Modul nicht aktiviert","EXECUTION_DISABLED");
     if(active||preparing)throw conflict("Benchmarklauf oder Laufplanung bereits aktiv");
-    const job={runId,actor,phase:"starting",nextIndex:null,controller:new AbortController(),pause:false,error:null};
+    const job={runId,actor,phase:"starting",nextIndex:null,controller:new AbortController(),pause:false,failure:null};
     active=job;
     // Do not await execution in the HTTP request. The job remains owned until
     // the runner has completed cleanup, persisted state and released its lease.
@@ -51,6 +52,7 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
         const adapter=await createAdapter({runId});
         const result=await executeBenchmark({
           runId,repository,guard:guardFor(job),adapter,signal:job.controller.signal,
+          onFailure:failure=>{job.failure=failure;},
           onProgress:progress=>{
             Object.assign(job,progress);
             if(progress.nextIndex===progress.total&&!job.controller.signal.aborted)job.phase="cleaning";
@@ -67,11 +69,13 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
         // A failed release/uncertain persistence is not an ordinary abort.
         const held=maintenance.status();
         job.phase=held?.id===runId?"recovery":job.controller.signal.aborted?"aborted":"failed";
-        job.error=String(error?.message??"Benchmarklauf fehlgeschlagen");
-        // Only deliberate refusals carry a status; anything else may contain
-        // model output or connection details and stays internal.
-        job.errorPublic=[403,409,423].includes(error?.status);
-        job.errorKind=String(error?.code??error?.name??"Error").slice(0,80);
+        // Only the catalog code leaves this process part. The message may hold
+        // model output or connection details and goes to the server log only.
+        job.failure={code:runFailureCode(error,{aborted:job.controller.signal.aborted}),error,...job.failure,at:new Date().toISOString()};
+        report({runId,code:job.failure.code,phase:job.phase,caseIndex:job.nextIndex,caseId:job.currentCaseId,task:job.currentTask,
+          model:job.currentModel,serverId:job.currentServerId,message:failureMessage(job.failure.error)});
+        // A run refused before its start stays planned; keep the reason with it.
+        if(job.phase==="failed")await repository.recordRefusal?.(runId,job.failure.code)?.catch?.(()=>{});
       }finally{
         job.currentCaseId=job.currentModel=job.currentServerId=job.currentTask=null;
         if(!["completed","paused"].includes(job.phase))job.estimatedRemainingMs=null;

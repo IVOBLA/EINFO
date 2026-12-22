@@ -99,23 +99,23 @@ test("geänderter Index, Embedding-Fehler und fremde Modelle brechen ab",async t
   let {runId}=await f.prepare("knowledge-quick");
   await f.index.write([...fictionalChunks,["fiktiv_neu.txt","FIKTIV-D"]]);
   let result=await f.execute(runId);
-  assert.equal(result.phase,"failed");assert.equal(result.error,KNOWLEDGE_OUTDATED);assert.equal(f.rows().length,0);
+  assert.equal(result.phase,"failed");assert.equal(result.errorCode,"KNOWLEDGE_CHANGED");assert.equal(f.rows().length,0);
   // Same number of chunks, only the text differs.
   await f.index.write();({runId}=await f.prepare("knowledge-quick"));
   await f.index.write(fictionalChunks.map(([file,text],i)=>[file,i?text:text+" geändert"]));
-  assert.equal((await f.execute(runId)).error,KNOWLEDGE_OUTDATED);
+  assert.equal((await f.execute(runId)).errorCode,"KNOWLEDGE_CHANGED");
   // Same texts, but different vectors or metadata rank and filter differently.
   await f.index.write();({runId}=await f.prepare("knowledge-quick"));
   await f.index.write(fictionalChunks,undefined,{shift:1});
-  assert.equal((await f.execute(runId)).error,KNOWLEDGE_OUTDATED);
+  assert.equal((await f.execute(runId)).errorCode,"KNOWLEDGE_CHANGED");
   await f.index.write();({runId}=await f.prepare("knowledge-quick"));
   await f.index.write(fictionalChunks,undefined,{meta:{doc_type:"address"}});
-  assert.equal((await f.execute(runId)).error,KNOWLEDGE_OUTDATED);
+  assert.equal((await f.execute(runId)).errorCode,"KNOWLEDGE_CHANGED");
   await f.index.write();
   // Search limits are part of the fingerprint.
   ({runId}=await f.prepare("knowledge-quick"));
   f.setBehavior(async()=>({rows:[{settings:{...defaultChatbotBehavior,ragScoreThreshold:0,ragTopK:2}}]}));
-  assert.equal((await f.execute(runId)).error,KNOWLEDGE_OUTDATED);
+  assert.equal((await f.execute(runId)).errorCode,"KNOWLEDGE_CHANGED");
   // Foreign model next to the allowed embedding model.
   ({runId}=await f.prepare("knowledge-quick"));
   f.ollama.state.foreign={name:"fremd:latest",digest:"f".repeat(64)};

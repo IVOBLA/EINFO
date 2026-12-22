@@ -2,6 +2,7 @@
 // (work order 3.5). Each case starts in the fixed fictional base inside the
 // rolled-back Core probe, plus the fictional additions named by the case
 // (online roles, incident i1, open query no. 17). No workspace data.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {flattenBoard} from "../../chatbot/server/einfo_io.js";
@@ -16,7 +17,7 @@ const CASE_TIME="2026-06-01T06:00:00.000Z";
 const cases=new Map(standardCases.filter(f=>f.task==="start"||f.task==="operations"&&f.context?.phase==="operations")
   .map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
 export const simulationTasks=Object.freeze(["start","operations"]);
-const reject=()=>{throw Object.assign(Error("Unvollständiger oder veränderter Simulations-Standardlauf"),{status:409});};
+const reject=()=>{throw new BenchmarkFailure("PLAN_INVALID","Unvollständiger oder veränderter Simulations-Standardlauf",{status:409});};
 export function isStandardSimulationCase(fixture){
   return isDeepStrictEqual(cases.get(fixture?.id),fixture);
 }
@@ -66,11 +67,11 @@ export function createStandardSimulationProvider({probe,resolveScope,loadTemplat
        !/^[a-f0-9]{64}$/.test(base?.digest??""))
       throw Error("Simulations-Ausgangszustand nicht bestätigt");
     if(item.templateDigest!==undefined&&item.templateDigest!==templateDigest(await loadTemplates()))
-      throw Error("Simulationsvorlagen geändert");
+      throw new BenchmarkFailure("TEMPLATES_CHANGED","Simulationsvorlagen geändert");
     const prompt=await preparePrompt({fixture,model:item.model,lease,signal,coreSnapshot:structuredClone(snapshot)});
-    if(item.templateDigest!==undefined&&prompt.promptVersion!==item.templateDigest)throw Error("Simulationsvorlagen geändert");
+    if(item.templateDigest!==undefined&&prompt.promptVersion!==item.templateDigest)throw new BenchmarkFailure("TEMPLATES_CHANGED","Simulationsvorlagen geändert");
     if(!prompt.messages.some(m=>m.role==="user"&&m.content.includes(fixture.prompt)))
-      throw Error("Simulationsvorlage enthält den Testauftrag nicht");
+      throw new BenchmarkFailure("TEMPLATE_INVALID","Simulationsvorlage enthält den Testauftrag nicht");
     const fictionalBase={version:base.version,digest:base.digest};
     const promptVersion=createHash("sha256").update(JSON.stringify([prompt.promptVersion,fixture.task,base.version,base.digest])).digest("hex");
     const phase=fixture.task==="start"?"start":"operations";

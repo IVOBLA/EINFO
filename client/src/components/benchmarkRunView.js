@@ -20,8 +20,18 @@ export const runLabel=run=>[runTitle(run),runSubtitle(run)].filter(Boolean).join
 export function runStatus(run){
   const state=states[run.status]??run.status;
   if(run.outdated&&startable(run))return "veraltet, bitte neu planen";
+  if(startable(run)&&run.failure?.code)return "Start gescheitert, "+run.nextIndex+"/"+run.total;
   return state+", "+run.nextIndex+"/"+run.total+(run.outdated?", älterer Katalog":"");
 }
+// Fester Text aus dem Fehlerkatalog, auch nach einem Neustart. Bei unbekannten
+// Fehlern hilft der Zeitpunkt beim Suchen im Serverlog.
+export function failureLines({code,text,hint,at}={}){
+  if(!text)return [];
+  const time=new Date(at??NaN),stamp=code==="UNKNOWN"&&!Number.isNaN(time.getTime())?time.toLocaleString("de-AT"):null;
+  return [text+(code?" (Code "+code+")":"")+(stamp?" · "+stamp:""),hint].filter(Boolean);
+}
+export const runFailure=run=>run?.failure?failureLines({...run.failure,at:run.updated_at}):[];
+export const jobFailure=job=>failureLines({code:job?.errorCode,text:job?.error,hint:job?.errorHint,at:job?.failedAt});
 // Laufende und wiederherzustellende Läufe sind immer sichtbar.
 export function visibleRuns(runs,showOlder){
   const older=runs.filter(run=>run.outdated&&!active(run));

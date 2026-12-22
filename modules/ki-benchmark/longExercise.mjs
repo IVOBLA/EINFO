@@ -1,5 +1,6 @@
 // Fictional exercise, separate from the independent standard test cases.
 // The clock belongs to the case, never to the model, worker or resume time.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {isDeepStrictEqual} from "node:util";
 const start=Date.parse("2026-06-01T06:00:00Z");
 const interval=5;
@@ -33,7 +34,7 @@ export function exerciseTime({fixture,item}){
   const seq=item?.sequence;
   if(seq?.total!==steps.length||!Number.isSafeInteger(seq.step)||!steps[seq.step]||
      !isDeepStrictEqual(steps[seq.step],fixture)||!isDeepStrictEqual(item.fixture,fixture))
-    throw Error("Übungsschritt oder Katalogrevision stimmt nicht mit der Hochwasserübung überein");
+    throw new BenchmarkFailure("PLAN_INVALID","Übungsschritt oder Katalogrevision stimmt nicht mit der Hochwasserübung überein");
   return start+seq.step*interval*60000;
 }
 export function exerciseScenario(fixture){

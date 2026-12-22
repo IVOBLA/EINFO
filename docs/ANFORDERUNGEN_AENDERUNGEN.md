@@ -1000,3 +1000,9 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - Rollendateien der Wissensbasis und Chat-Systemvorlage verwenden einheitlich „LtStb“; die Rollendateien schreiben die Funktion bei der ersten Nennung aus.
 - Bei PRs laufen nur die Playwright-Suiten, die von den geänderten Dateien betroffen sind; bei reinen Chatbot-,
   Wissensbasis- oder Dokumentationsänderungen keine. Ein neuer Push bricht ältere Läufe desselben PR ab. Nächtliche und manuelle Läufe bleiben vollständig.
+
+## 22.12.2026 – KI-Modellbenchmark: Fehlergrund und Lesbarkeit
+
+- **Vorgabe:** Fehlgeschlagene Läufe nennen im Adminpanel den echten Grund samt Handlungshinweis, auch nach einem Neustart und ohne Konsole. Das Benchmark-Panel soll lesbar sein.
+- **Grund:** Das Panel zeigte nur „Übung nicht abgeschlossen“, der Grund wurde weder gespeichert noch protokolliert. Am Testsystem scheiterten mehrere Läufe schon beim Start und blieben ohne Hinweis auf „geplant“.
+- **Umsetzung:** Fester Fehlerkatalog mit Code, Text und Hinweis. Unbekannte Fehler erscheinen nur als „Unbekannter Fehler“ mit Zeitpunkt, weil Fehlertexte Modellantworten enthalten können. Auch ein abgelehnter Start wird beim geplanten Lauf vermerkt. Das Panel zeigt die Modellauswahl als Tabelle und die Läufe vor dem Testkatalog; Katalog, Import und eigener Testfall sind aufklappbar.

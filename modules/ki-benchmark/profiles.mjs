@@ -1,4 +1,5 @@
 // Profiles are test candidates only; never write production task settings.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {optionsForThinking} from "../../server/utils/llmTaskConfig.mjs";
 import {createHash} from "node:crypto";
 function canonical(value){
@@ -74,13 +75,13 @@ export function validatePlannedProfile(task,profile){
     (profile.baselineThink!==undefined&&typeof profile.baselineThink!=="boolean")||
     (profile.think!==undefined&&typeof profile.think!=="boolean")||
     profile.id!==profileFingerprint(task,profile.options,profile.think))
-    throw Error("Ungültiges oder nicht unterstütztes Benchmark-Parameterprofil");
+    throw new BenchmarkFailure("PROFILE_INVALID","Ungültiges oder nicht unterstütztes Benchmark-Parameterprofil");
   return profile;
 }
 export function resolvePlannedProfile(task,baseline,profile){
   validatePlannedProfile(task,profile);
   if(profileFingerprint(task,optionsForThinking(baseline,profile.baselineThink),profile.baselineThink)!==profile.baselineId)
-    throw Error("Produktives Basisprofil wurde seit der Planung geändert");
+    throw new BenchmarkFailure("BASE_PROFILE_CHANGED","Produktives Basisprofil wurde seit der Planung geändert");
   // Only an explicitly supported one-factor change is allowed. Seed, stop
   // sequences, batch size and any future production parameters stay fixed.
   // Removing the production stop word is a consequence of the mode.
@@ -91,17 +92,17 @@ export function resolvePlannedProfile(task,baseline,profile){
   const changed=[...keys].filter(k=>JSON.stringify(source[k])!==JSON.stringify(target[k]));
   const thinkChanged=profile.think!==profile.baselineThink;
   if(changed.length+Number(thinkChanged)>1)
-    throw Error("Parameterprofil verändert mehr als eine Dimension");
+    throw new BenchmarkFailure("PROFILE_INVALID","Parameterprofil verändert mehr als eine Dimension");
   for(const key of changed){
     const rule=Object.values(dimensions).find(value=>value.key===key);
     const value=target[key];
     if(key==="num_gpu"&&!Object.hasOwn(target,key)&&Number.isSafeInteger(source[key]))continue;
     if(!rule||!Number.isFinite(value)||value<rule.min||value>rule.max||
       rule.integer&&!Number.isSafeInteger(value))
-      throw Error("Unzulässige Änderung im Benchmark-Parameterprofil");
+      throw new BenchmarkFailure("PROFILE_INVALID","Unzulässige Änderung im Benchmark-Parameterprofil");
   }
   if(thinkChanged&&typeof profile.think!=="boolean")
-    throw Error("Ungültige Thinking-Variante");
+    throw new BenchmarkFailure("PROFILE_INVALID","Ungültige Thinking-Variante");
   return {options:structuredClone(profile.options),think:profile.think,label:profile.label};
 }
 

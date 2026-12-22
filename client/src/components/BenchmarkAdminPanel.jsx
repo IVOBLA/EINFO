@@ -1,10 +1,11 @@
 import React,{useEffect,useRef,useState} from "react";
 import BenchmarkRunList from "./BenchmarkRunList.jsx";
-import {TASKS,runLabel} from "./benchmarkRunView.js";
+import {TASKS,jobFailure,runFailure,runLabel} from "./benchmarkRunView.js";
 import BenchmarkScanImport,{SCAN_FIELDS} from "./BenchmarkScanImport.jsx";
 import {AdminSection} from "./admin/AdminSave.jsx";
 import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
 
+const section="rounded border p-3",heading="cursor-pointer font-medium";
 const API="/api/admin/ki-benchmark";
 const empty=()=>({task:"chat",group:"Eigene Testfälle",prompt:"",criterion:"",expectedFacts:"",mandatory:false,context:"",fieldKey:"information",reference:"",image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false});
 const SESSION_ENDED="Sitzung abgelaufen oder beendet. Seite neu laden und neu anmelden. Ein gestarteter Lauf läuft am Server weiter.";
@@ -67,6 +68,7 @@ const field="w-full rounded border px-2 py-1";
 const button="rounded border bg-white px-2 py-1 disabled:opacity-50";
 const number=(n,unit="")=>Number.isFinite(n)?n.toLocaleString("de-AT",{maximumFractionDigits:2})+unit:"–";
 const rate=metric=>metric.count?number(100*metric.valid/metric.count," %")+" ("+metric.valid+"/"+metric.count+")":"–";
+const gib=value=>Number.isFinite(value)?(value/1073741824).toLocaleString("de-AT",{minimumFractionDigits:1,maximumFractionDigits:1})+" GiB":"–";
 const mib=value=>Number.isFinite(value)?number(value/1048576," MiB"):"–";
 const profileLabels={model:"Modell",server:"Server",think:"Thinking",temperature:"Temperatur",numCtx:"Kontext",numGpu:"GPU-Layer",maxTokens:"Max. Tokens",topP:"Top P",topK:"Top K",repeatPenalty:"Repeat Penalty"};
 const showSetting=value=>value==null?"Auto":typeof value==="boolean"?(value?"Ein":"Aus"):String(value);
@@ -215,6 +217,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   },[revision,runs]);
   const active=live?.active,job=active||live?.last;
   const nameOf=id=>{const run=runs.find(r=>r.id===id);return run?runLabel(run):id;};
+  const planned=runs.filter(r=>!r.outdated&&(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status));
   const blocked=locked||busy||pending||!live||!!active||!!live.maintenance;
   async function inspect(serverId,offset=0){
     if(sending.current||blocked)return;
@@ -248,15 +251,15 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   }
   return <section className="space-y-2 rounded border p-3">
     <h3 className="font-semibold">Modellläufe planen und steuern</h3>
-    <p>Nur ohne aktiven Stab (Normalbetrieb oder beendeter Stab) und ohne Demomodus. Fetcher, Chatbot und Worker werden beim Start automatisch gestoppt und nach dem Lauf wieder gestartet; geladene Modelle auf dem Modellserver werden entladen. Scan und Sicherung müssen abgeschlossen sein.</p>
+    <details><summary data-help="ki-benchmark.conditions" className="cursor-pointer">Voraussetzungen für den Start</summary><p>Nur ohne aktiven Stab (Normalbetrieb oder beendeter Stab) und ohne Demomodus. Fetcher, Chatbot und Worker werden beim Start automatisch gestoppt und nach dem Lauf wieder gestartet; geladene Modelle auf dem Modellserver werden entladen. Scan und Sicherung müssen abgeschlossen sein. Datenbankprogramme wie psql oder pgAdmin schließen.</p></details>
     {error&&<p role="alert" className="text-red-700">{error}</p>}
     {!live&&<p role="status">Laufstatus wird geprüft. Bei Verbindungsfehlern den Status erneut abrufen.</p>}
-    {job&&<div role="status" className="break-all">
+    {job&&<div role="status" className="break-words">
       <strong>{phases[job.phase]||job.phase}</strong> · {nameOf(job.runId)}
       {!!job.total&&<div><progress max={job.total} value={job.nextIndex??0}/> {job.nextIndex??0} / {job.total}
         {job.currentModel&&<span> · {job.currentModel} auf {job.currentServerId} · {job.currentCaseId}</span>}
         {active&&Number.isFinite(job.estimatedRemainingMs)&&<span> · ca. {Math.ceil(job.estimatedRemainingMs/60000)} min verbleibend</span>}</div>}
-      {job.error&&<p>{job.error}</p>}
+      {jobFailure(job).map(line=><p key={line}>{line}</p>)}
     </div>}
     {live?.maintenance?.recoveryRequired&&<p role="alert">Sperre bleibt bestehen. Systemadministration muss die Wiederherstellung prüfen.</p>}
     <div className="flex flex-wrap gap-2">
@@ -291,26 +294,31 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         {inventory.serverId&&<>
           <p>Ollama {inventory.version} · {inventory.excluded} ausgeschlossen oder nicht prüfbar · {models.length} ausgewählt</p>
           {!inventory.models.length&&<p>Keine geeigneten Vergleichsmodelle auf dieser Seite.</p>}
-          {inventory.models.map(m=>{
+          {inventory.models.length>0&&<table className="w-full text-left text-sm" data-testid="ki-benchmark-models">
+            <thead className="border-b bg-gray-50"><tr><th scope="col" className="px-2 py-1">Modell</th><th scope="col" className="px-2 py-1">Größe</th><th scope="col" className="px-2 py-1">Quantisierung</th><th scope="col" className="px-2 py-1">Denkmodus</th></tr></thead>
+            <tbody>{inventory.models.map(m=>{
             const checked=models.some(c=>c.serverId===inventory.serverId&&c.name===m.name);
             const base=inventory.serverId===inventory.baseline.serverId&&[inventory.baseline.name,inventory.baseline.name+":latest"].includes(m.name);
-            return <label key={m.inventoryId} className="flex items-start gap-2">
-              <input type="checkbox" className="mt-1" data-help="ki-benchmark.model" checked={checked||base} disabled={blocked||base||!checked&&models.length>=32}
+            return <tr key={m.inventoryId} className={"border-b"+(checked||base?" bg-blue-50":"")}>
+              <th scope="row" className="px-2 py-1 font-normal"><label className="flex items-center gap-2"><input type="checkbox" data-help="ki-benchmark.model" checked={checked||base} disabled={blocked||base||!checked&&models.length>=32}
                 onChange={e=>setModels(e.target.checked?[...models,{task,serverId:inventory.serverId,name:m.name,inventoryId:m.inventoryId}]:models.filter(c=>c.serverId!==inventory.serverId||c.name!==m.name))}/>
-              <span className="break-all">{m.name}{base?" (Basis)":""} · {m.quantization||"–"} · {mib(m.size)} · {m.thinking?"Thinking möglich":"Thinking nicht bestätigt"} · {m.digest.slice(0,12)}</span>
-            </label>;
-          })}
+                <span className="break-all" title={"Kennung "+m.digest.slice(0,12)}><b>{m.name}</b>{base?" (Basis, immer geprüft)":""}</span></label></th>
+              <td className="whitespace-nowrap px-2 py-1">{gib(m.size)}</td><td className="px-2 py-1">{m.quantization||"–"}</td><td className="px-2 py-1">{m.thinking?"möglich":"–"}</td>
+            </tr>;
+            })}</tbody></table>}
           {inventory.nextOffset!=null&&<button type="button" className={button} data-help="ki-benchmark.nextModels" disabled={blocked} onClick={()=>inspect(inventory.serverId,inventory.nextOffset)}>Weitere Modelle prüfen</button>}
         </>}
       </div>}
-      {models.length>0&&<div className="flex flex-wrap gap-2">{models.map(m=><button type="button" className={button} data-help="ki-benchmark.removeModel" disabled={blocked} key={m.serverId+m.inventoryId} onClick={()=>setModels(models.filter(c=>c!==m))}>{m.name} · {m.serverId} entfernen</button>)}</div>}
+      {models.length>0&&<div className="flex flex-wrap items-center gap-2"><span>Zum Vergleich ausgewählt:</span>{models.map(m=><button type="button" className={button} data-help="ki-benchmark.removeModel" disabled={blocked} key={m.serverId+m.inventoryId} onClick={()=>setModels(models.filter(c=>c!==m))}>{m.name} · {m.serverId} entfernen</button>)}</div>}
       {mode?.startsWith("knowledge-")&&<p className="rounded border bg-amber-50 p-2">Verwendet den aktuellen Wissensindex und das eingestellte Embedding-Modell. Nach „Indexierung starten“ einen neuen Lauf planen. Das Prüfpaket enthält Auszüge der Wissensbasis und ist vertraulich.</p>}
       {task==="scan"&&<p className="rounded border bg-amber-50 p-2">{steps?`${steps} aktive Feldreferenzen.`:"Zuerst unten Meldezettel importieren."} Es laufen nur Modelle mit Bilderkennung, jeweils mit den eingestellten Scan-Parametern. Ein Prüfpaket gibt es dafür nicht, die Bilder bleiben in ESAS.</p>}
       {mode==="pack-course"&&<p>Fiktives Hochwasser über sechs Stunden. Pegel, Dammstatus und Meldungen schreibt ESAS fort, das Modell beantwortet je Takt die offene Rückfrage. Die 21 Einzelfälle sind eine eigene Gruppe.</p>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
-      {runs.filter(r=>!r.outdated&&(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
+      {planned.length>0&&<h4 className="font-medium">Geplante und pausierte Läufe</h4>}
+      {planned.map(r=><div key={r.id} className="flex items-start gap-2 border-t pt-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
-        <span className="break-words">{runLabel(r)} · {r.nextIndex}/{r.total}</span>
+        <div className="min-w-0 break-words">{runLabel(r)} · {r.nextIndex} von {r.total} Fällen
+          {runFailure(r).map(line=><div key={line} className="text-xs text-red-700">{line}</div>)}</div>
       </div>)}
     </>}
   </section>;
@@ -396,6 +404,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
   const [comparison,setComparison]=useState(null);
   const [catalog,setCatalog]=useState(null),[runs,setRuns]=useState([]),[deletable,setDeletable]=useState(false),[status,setStatus]=useState(null);
   const [draft,setDraft]=useState(empty),[editing,setEditing]=useState(null),[filter,setFilter]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
+  const caseRef=useRef(null); // opened when a stored case is edited
   const inputRef=useRef(null),requestRef=useRef(null),busyRef=useRef(false),imageGeneration=useRef(0);
   const update=(key,value)=>setDraft(prev=>({...prev,[key]:value}));
   async function reload(signal){
@@ -438,6 +447,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
   function edit(row){
     const d=row.definition;imageGeneration.current++;
     setEditing({id:row.id,version:d.version});
+    if(caseRef.current){caseRef.current.open=true;caseRef.current.scrollIntoView({block:"nearest"});}
     setDraft({...empty(),task:d.task,group:d.group,prompt:d.prompt,criterion:d.criterion,expectedFacts:(d.expectedFacts||[]).join("\n"),mandatory:d.mandatory===true,fieldKey:d.context?.fieldKey||"information",context:d.context?JSON.stringify(d.context,null,2):"",reference:d.reference||""});
     if(inputRef.current)inputRef.current.value="";
   }
@@ -478,43 +488,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} customCounts={Object.fromEntries(Object.keys(TASKS).map(t=>[t,(catalog?.custom??[]).filter(c=>c.enabled&&c.definition?.task===t&&(t==="scan"?c.definition.context?.scanFormat==="field-crop"&&Object.hasOwn(SCAN_FIELDS,c.definition.context.fieldKey):!Object.keys(c.definition?.context??{}).length)).length]))} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet. Mit „Ausführung freigeben“ freischalten.</p>}
       {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
-      {catalog&&<>
-        <h3 className="font-medium">Standardkatalog • {catalog.version}</h3>
-        <div className="grid gap-1 sm:grid-cols-2">{catalog.coverage.map(c=><div key={c.task} className="rounded border p-2"><b>{TASKS[c.task]||c.task}</b> {c.provided}/{c.required} {c.provided<c.required?"– unvollständig":""}</div>)}</div>
-        <label className="block">Aufgabenart filtern
-          <select data-help="ki-benchmark.filter" className={field} value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Alle</option>{Object.entries(TASKS).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select>
-        </label>
-        <details><summary data-help="ki-benchmark.standard" className="cursor-pointer">Standardfälle anzeigen</summary>
-          <div className="max-h-80 overflow-auto">{catalog.standard.filter(c=>!filter||c.task===filter).map(c=><article key={c.id} className="border-b p-2"><b>{c.id}</b><p>{c.prompt}</p><p className="text-gray-600">{c.criterion}</p></article>)}</div>
-        </details>
-        <h3 className="font-medium">Eigene Fälle / Revisionen</h3>
-        {catalog.custom.filter(c=>!filter||c.definition.task===filter).map(row=><div key={row.id} className="flex flex-wrap items-center gap-2 rounded border p-2">
-          <div className="min-w-0 flex-1"><b>{TASKS[row.definition.task]}</b> – {row.definition.group} {row.enabled?"(aktiv)":"(deaktiviert)"}<p className="truncate">{row.definition.prompt}</p></div>
-          <button data-help="ki-benchmark.edit" type="button" className={button} disabled={disabled||!row.enabled} onClick={()=>edit(row)}>Bearbeiten</button>
-          <button data-help="ki-benchmark.enabled" type="button" className={button} disabled={disabled} onClick={()=>operate(()=>call("/cases/"+row.id+"/enabled","PATCH",{expectedVersion:row.definition.version,enabled:!row.enabled}))}>{row.enabled?"Deaktivieren":"Aktivieren"}</button>
-        </div>)}
-        {catalog.scanImport&&<BenchmarkScanImport disabled={disabled} onImported={()=>reload(requestRef.current?.signal)}/>}
-        <fieldset disabled={disabled} className="space-y-2 rounded border p-3">
-          <legend className="px-1 font-medium">{editing?"Neue Revision erfassen":"Eigener Testfall"}</legend>
-          <label className="block">Aufgabenart<select data-help="ki-benchmark.task" className={field} value={draft.task} onChange={e=>{imageGeneration.current++;setDraft(prev=>({...prev,task:e.target.value,image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false}));if(inputRef.current)inputRef.current.value="";}}>{Object.entries(TASKS).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
-          <label className="block">Testgruppe<input data-help="ki-benchmark.group" className={field} value={draft.group} maxLength={200} onChange={e=>update("group",e.target.value)}/></label>
-          <label className="block">Testauftrag<textarea data-help="ki-benchmark.prompt" className={field} rows={3} value={draft.prompt} maxLength={120000} onChange={e=>update("prompt",e.target.value)}/></label>
-          <label className="block">Prüfkriterium<textarea data-help="ki-benchmark.criterion" className={field} rows={3} value={draft.criterion} maxLength={12000} onChange={e=>update("criterion",e.target.value)}/></label>
-          <label className="block">Referenzfakten (je Zeile ein Fakt)<textarea data-help="ki-benchmark.facts" className={field} rows={3} value={draft.expectedFacts} onChange={e=>update("expectedFacts",e.target.value)}/></label>
-          {!scan&&<label className="block">Testkontext (optionales JSON-Objekt)<textarea data-help="ki-benchmark.context" className={field} rows={3} value={draft.context} onChange={e=>update("context",e.target.value)}/></label>}
-          <label className="flex gap-2"><input data-help="ki-benchmark.mandatory" type="checkbox" checked={draft.mandatory} onChange={e=>update("mandatory",e.target.checked)}/> Pflichtfall</label>
-          {scan&&<div className="space-y-2 border rounded p-2">
-            <label className="block">Feld des Ausschnitts<select data-help="ki-benchmark.fieldKey" className={field} value={draft.fieldKey} onChange={e=>update("fieldKey",e.target.value)}>{Object.entries(SCAN_FIELDS).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
-            <label className="block">Echter Feld-Ausschnitt (JPEG/PNG, maximal 7 MiB)<input ref={inputRef} data-help="ki-benchmark.image" type="file" accept="image/png,image/jpeg" className={field} onChange={e=>image(e.target.files?.[0])}/></label>
-            <label className="block">Manuell geprüfter Solltext<textarea data-help="ki-benchmark.reference" rows={5} className={field} value={draft.reference} maxLength={100000} placeholder="Bei tatsächlich leerem Feld leer lassen und bestätigen." onChange={e=>{update("reference",e.target.value);update("confirmReference",false);}}/></label>
-            <label className="flex gap-2"><input data-help="ki-benchmark.realScan" type="checkbox" checked={draft.confirmRealScan} onChange={e=>update("confirmRealScan",e.target.checked)}/> Echtheit des Scans bestätigt</label>
-            <label className="flex gap-2"><input data-help="ki-benchmark.privacy" type="checkbox" checked={draft.confirmPrivacy} onChange={e=>update("confirmPrivacy",e.target.checked)}/> Datenschutz geprüft</label>
-            <label className="flex gap-2"><input data-help="ki-benchmark.confirmReference" type="checkbox" checked={draft.confirmReference} onChange={e=>update("confirmReference",e.target.checked)}/> Solltext mit Original verglichen</label>
-          </div>}
-          <div className="flex gap-2"><button data-help="ki-benchmark.save" type="button" className={button} disabled={!canSave} onClick={save}>{editing?"Revision speichern":"Testfall anlegen"}</button><button data-help="ki-benchmark.cancel" type="button" className={button} onClick={reset}>Entwurf verwerfen</button></div>
-        </fieldset>
-      </>}
-      <h3 className="font-medium">Läufe und Ergebnisexport</h3>
+      <h3 className="font-medium">Läufe und Ergebnisse</h3>
       <BenchmarkRunList runs={runs} deletable={deletable} locked={locked} busy={busy} disabled={disabled} executionAvailable={status?.executionAvailable===true}
         reviewId={review} comparisonId={comparison?.runId} onCompare={compare} onReview={runId=>setReview(review===runId?null:runId)}
         onRetry={run=>operate(()=>call("/prepare","POST",{retryOf:run.id}))}
@@ -536,6 +510,44 @@ export default function BenchmarkAdminPanel({id,locked=false}){
             {comparing&&<RunComparison groups={comparison.groups} runId={run.id} status={status} disabled={disabled} reload={reload}/>}
           </div>:null;
         }}/>
+      {catalog&&<>
+        <details className={section}><summary data-help="ki-benchmark.catalog" className={heading}>Testkatalog und eigene Fälle ({catalog.version})</summary><div className="mt-2 space-y-2">
+        <div className="grid gap-1 sm:grid-cols-2">{catalog.coverage.map(c=><div key={c.task} className="rounded border p-2"><b>{TASKS[c.task]||c.task}</b> {c.provided}/{c.required} {c.provided<c.required?"– unvollständig":""}</div>)}</div>
+        <label className="block">Aufgabenart filtern
+          <select data-help="ki-benchmark.filter" className={field} value={filter} onChange={e=>setFilter(e.target.value)}><option value="">Alle</option>{Object.entries(TASKS).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select>
+        </label>
+        <details><summary data-help="ki-benchmark.standard" className="cursor-pointer">Standardfälle anzeigen</summary>
+          <div className="max-h-80 overflow-auto">{catalog.standard.filter(c=>!filter||c.task===filter).map(c=><article key={c.id} className="border-b p-2"><b>{c.id}</b><p>{c.prompt}</p><p className="text-gray-600">{c.criterion}</p></article>)}</div>
+        </details>
+        <h3 className="font-medium">Eigene Fälle / Revisionen</h3>
+        {catalog.custom.filter(c=>!filter||c.definition.task===filter).map(row=><div key={row.id} className="flex flex-wrap items-center gap-2 rounded border p-2">
+          <div className="min-w-0 flex-1"><b>{TASKS[row.definition.task]}</b> – {row.definition.group} {row.enabled?"(aktiv)":"(deaktiviert)"}<p className="truncate">{row.definition.prompt}</p></div>
+          <button data-help="ki-benchmark.edit" type="button" className={button} disabled={disabled||!row.enabled} onClick={()=>edit(row)}>Bearbeiten</button>
+          <button data-help="ki-benchmark.enabled" type="button" className={button} disabled={disabled} onClick={()=>operate(()=>call("/cases/"+row.id+"/enabled","PATCH",{expectedVersion:row.definition.version,enabled:!row.enabled}))}>{row.enabled?"Deaktivieren":"Aktivieren"}</button>
+        </div>)}
+        </div></details>
+        {catalog.scanImport&&<details className={section}><summary data-help="ki-benchmark.importSection" className={heading}>Meldezettel importieren</summary><div className="mt-2"><BenchmarkScanImport disabled={disabled} onImported={()=>reload(requestRef.current?.signal)}/></div></details>}
+        <details ref={caseRef} className={section}><summary data-help="ki-benchmark.caseSection" className={heading}>{editing?"Eigenen Testfall bearbeiten":"Eigenen Testfall anlegen"}</summary><div className="mt-2">
+        <fieldset disabled={disabled} className="space-y-2 rounded border p-3">
+          <legend className="px-1 font-medium">{editing?"Neue Revision erfassen":"Eigener Testfall"}</legend>
+          <label className="block">Aufgabenart<select data-help="ki-benchmark.task" className={field} value={draft.task} onChange={e=>{imageGeneration.current++;setDraft(prev=>({...prev,task:e.target.value,image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false}));if(inputRef.current)inputRef.current.value="";}}>{Object.entries(TASKS).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+          <label className="block">Testgruppe<input data-help="ki-benchmark.group" className={field} value={draft.group} maxLength={200} onChange={e=>update("group",e.target.value)}/></label>
+          <label className="block">Testauftrag<textarea data-help="ki-benchmark.prompt" className={field} rows={3} value={draft.prompt} maxLength={120000} onChange={e=>update("prompt",e.target.value)}/></label>
+          <label className="block">Prüfkriterium<textarea data-help="ki-benchmark.criterion" className={field} rows={3} value={draft.criterion} maxLength={12000} onChange={e=>update("criterion",e.target.value)}/></label>
+          <label className="block">Referenzfakten (je Zeile ein Fakt)<textarea data-help="ki-benchmark.facts" className={field} rows={3} value={draft.expectedFacts} onChange={e=>update("expectedFacts",e.target.value)}/></label>
+          {!scan&&<label className="block">Testkontext (optionales JSON-Objekt)<textarea data-help="ki-benchmark.context" className={field} rows={3} value={draft.context} onChange={e=>update("context",e.target.value)}/></label>}
+          <label className="flex gap-2"><input data-help="ki-benchmark.mandatory" type="checkbox" checked={draft.mandatory} onChange={e=>update("mandatory",e.target.checked)}/> Pflichtfall</label>
+          {scan&&<div className="space-y-2 border rounded p-2">
+            <label className="block">Feld des Ausschnitts<select data-help="ki-benchmark.fieldKey" className={field} value={draft.fieldKey} onChange={e=>update("fieldKey",e.target.value)}>{Object.entries(SCAN_FIELDS).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label>
+            <label className="block">Echter Feld-Ausschnitt (JPEG/PNG, maximal 7 MiB)<input ref={inputRef} data-help="ki-benchmark.image" type="file" accept="image/png,image/jpeg" className={field} onChange={e=>image(e.target.files?.[0])}/></label>
+            <label className="block">Manuell geprüfter Solltext<textarea data-help="ki-benchmark.reference" rows={5} className={field} value={draft.reference} maxLength={100000} placeholder="Bei tatsächlich leerem Feld leer lassen und bestätigen." onChange={e=>{update("reference",e.target.value);update("confirmReference",false);}}/></label>
+            <label className="flex gap-2"><input data-help="ki-benchmark.realScan" type="checkbox" checked={draft.confirmRealScan} onChange={e=>update("confirmRealScan",e.target.checked)}/> Echtheit des Scans bestätigt</label>
+            <label className="flex gap-2"><input data-help="ki-benchmark.privacy" type="checkbox" checked={draft.confirmPrivacy} onChange={e=>update("confirmPrivacy",e.target.checked)}/> Datenschutz geprüft</label>
+            <label className="flex gap-2"><input data-help="ki-benchmark.confirmReference" type="checkbox" checked={draft.confirmReference} onChange={e=>update("confirmReference",e.target.checked)}/> Solltext mit Original verglichen</label>
+          </div>}
+          <div className="flex gap-2"><button data-help="ki-benchmark.save" type="button" className={button} disabled={!canSave} onClick={save}>{editing?"Revision speichern":"Testfall anlegen"}</button><button data-help="ki-benchmark.cancel" type="button" className={button} onClick={reset}>Entwurf verwerfen</button></div>
+        </fieldset></div></details>
+      </>}
       {error&&<p aria-hidden="true" className="text-red-700">{error}</p>}
       </>}
     </div>

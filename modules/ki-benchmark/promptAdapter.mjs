@@ -1,6 +1,7 @@
 // Reuse production request construction and the stored template snapshot.
 // Context is supplied by the authoritative case/context provider; no generic
 // substitute for a missing production path, no audit writes, no model call.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {snapshotSequenceContext} from "./runner.mjs";
 import {sequenceValidationContext} from "./evaluate.mjs";
@@ -19,7 +20,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
     if(!templates){
       const loaded=await loadTemplates();
       if(!loaded||typeof loaded!=="object"||Array.isArray(loaded)||Object.values(loaded).some(value=>typeof value!=="string"))
-        throw Error("Produktive Promptvorlagen fehlen");
+        throw new BenchmarkFailure("TEMPLATE_INVALID","Produktive Promptvorlagen fehlen");
       templates=Object.freeze({...loaded});
       version=createHash("sha256").update(JSON.stringify(Object.entries(templates).sort(([a],[b])=>a.localeCompare(b)))).digest("hex");
     }
@@ -32,23 +33,23 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
     if(!context||typeof context!=="object")throw Error("Produktiver Fallkontext fehlt");
     const task=await loadTaskConfig(configTask(fixture.task));
     if(!task||!Number.isSafeInteger(task.numCtx)||task.numCtx<1||!Number.isSafeInteger(task.maxTokens)||task.maxTokens<1)
-      throw Error("Produktive Task-Konfiguration fehlt");
+      throw new BenchmarkFailure("TASK_CONFIG_CHANGED","Produktive Task-Konfiguration fehlt");
     let options=buildModelRequestOptions(task,{seed},numBatch),summaryConfig=null;
     if(fixture.task==="summarization"){
       if(typeof buildSummaryData!=="function"||typeof loadSummaryOverrides!=="function"||typeof promptBuilders.buildSummarizationPrompts!=="function")
         throw Error("Produktiver Zusammenfassungspfad nicht angebunden");
       const overrides=await loadSummaryOverrides();
-      if(!overrides||typeof overrides!=="object")throw Error("Produktive Zusammenfassungsparameter fehlen");
+      if(!overrides||typeof overrides!=="object")throw new BenchmarkFailure("TASK_CONFIG_CHANGED","Produktive Zusammenfassungsparameter fehlen");
       if(overrides.temperature!=null&&(!Number.isFinite(overrides.temperature)||overrides.temperature<0)||
          overrides.maxTokens!=null&&(!Number.isSafeInteger(overrides.maxTokens)||overrides.maxTokens<1))
-        throw Error("Ungültige produktive Zusammenfassungsparameter");
+        throw new BenchmarkFailure("TASK_CONFIG_CHANGED","Ungültige produktive Zusammenfassungsparameter");
       // The selected benchmark model is independent of the production
       // override model; effective generation parameters are otherwise shared.
       options=buildModelRequestOptions(task,{temperature:overrides.temperature,maxTokens:overrides.maxTokens,seed},numBatch);
       summaryConfig={model:overrides.model,temperature:overrides.temperature,maxTokens:overrides.maxTokens,timeout:overrides.timeout};
     }
     if(model?.taskConfigId!==undefined&&taskConfigurationFingerprint(fixture.task,task,summaryConfig)!==model.taskConfigId)
-      throw Error("Produktive Aufgaben-Konfiguration wurde seit der Planung geändert");
+      throw new BenchmarkFailure("TASK_CONFIG_CHANGED","Produktive Aufgaben-Konfiguration wurde seit der Planung geändert");
     const profile=model?.profile===undefined?null:resolvePlannedProfile(fixture.task,options,model.profile);
     if(profile)options=profile.options;
     const phase=fixture.context?.phase??(fixture.task==="start"?"start":"operations");
@@ -147,7 +148,7 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
     throw TypeError("Core-Langzeitprovider nicht vollständig konfiguriert");
   const hash=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
   const scopeEqual=(a,b)=>a?.id===b?.id&&a?.generation===b?.generation;
-  const invalid=message=>Object.assign(Error(message),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
+  const invalid=(message,code="APPLICATION_UNCONFIRMED")=>new BenchmarkFailure(code,message,{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
   const stepId=(runId,item)=>`benchmark:${runId}:${item.sequence.startIndex}:${item.sequence.step}`;
   function binding(lease,item){
     const runId=lease?.operationId,seq=item?.sequence;
@@ -168,12 +169,12 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
       prior.startIndex!==item.sequence.startIndex||prior.lastPreparedStep!==item.sequence.step-1||
       !scopeEqual(prior.scope,scope)||!hash(prior.baselineDigest)||!hash(prior.stateDigest)||
       !Array.isArray(prior.history)||prior.history.length>item.sequence.step*(worldStep?2:1)))
-      throw invalid("Gespeicherter Simulationsverlauf passt nicht zum Lauf");
+      throw invalid("Gespeicherter Simulationsverlauf passt nicht zum Lauf","SEQUENCE_INCONSISTENT");
     const reference=referenceContext===null?null:snapshotSequenceContext(referenceContext);
     const needsReference=item.sequence.step===0&&item.sequence.startIndex>0;
     if(needsReference?(!reference||reference.version!==1||reference.runId!==runId||reference.startIndex!==0||
       reference.lastPreparedStep!==0||!scopeEqual(reference.scope,scope)||!hash(reference.baselineDigest)):reference!==null)
-      throw invalid("Ursprüngliche Simulationsvergleichsbasis fehlt oder ist inkonsistent");
+      throw invalid("Ursprüngliche Simulationsvergleichsbasis fehlt oder ist inkonsistent","SEQUENCE_INCONSISTENT");
     let history=prior?.history??[];
     const expectedBaseline=prior?.baselineDigest??reference?.baselineDigest;
     const captured=await probe.captureSequence({scope,history,baselineDigest:expectedBaseline,lease});

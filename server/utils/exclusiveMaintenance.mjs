@@ -1,7 +1,7 @@
 // Generic exclusive maintenance coordination; no optional-module imports.
 // Persistence and authentication belong to the caller's Core service.
 import {randomUUID} from "node:crypto";
-const conflict=message=>Object.assign(Error(message),{status:409});
+const conflict=message=>Object.assign(Error(message),{status:409,code:"EINFO_MAINTENANCE_CONFLICT"});
 // The operation ID is resumable. A new durable generation is required even
 // when another process acquires the same operation ID.
 const sameMarker=(a,b)=>typeof a?.leaseId==="string"&&a.leaseId.length>0&&a.id===b?.id&&a.leaseId===b?.leaseId;

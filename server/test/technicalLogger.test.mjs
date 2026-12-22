@@ -21,6 +21,15 @@ test("structured diagnostics never write arbitrary fields, message, SQL, stack o
   assert.equal(row.status,500);
   if(process.platform!=="win32") assert.equal(fs.statSync(file("POSTGRES_RESTORE.log")).mode&0o777,0o600);
 });
+test("benchmark failure keeps only plan identifiers, code and bounded message",t=>{
+  const {log,file}=fixture(t),runId="11111111-2222-4333-8444-000000000001";
+  log.record("server","benchmark-run-failed",{runId,code:"TIMEOUT",phase:"failed",caseIndex:3,task:"chat",model:"qwen3.5:9b",serverId:"srv-1",message:"x\ny"+"z".repeat(900),prompt:"secret",answer:"secret",stack:"secret"});
+  log.record("server","benchmark-run-failed",{runId:"../secret",code:"secret",model:"secret prompt",message:7});
+  const [row,bad]=fs.readFileSync(file("server.log"),"utf8").trim().split("\n").map(line=>JSON.parse(line));
+  assert.deepEqual([row.runId,row.failureCode,row.phase,row.caseIndex,row.task,row.model,row.serverId],[runId,"TIMEOUT","failed",3,"chat","qwen3.5:9b","srv-1"]);
+  assert.equal(row.message.length,500);assert.match(row.message,/^x yz/);
+  assert.doesNotMatch(JSON.stringify([row,bad]),/secret/);
+});
 test("bounded log rotation survives a new logger instance",t=>{
   const {dir,log,file}=fixture(t,{maxBytes:240,generations:2});
   for(let i=0;i<30;i++)log.record("server","http-error",{status:503,durationMs:i});

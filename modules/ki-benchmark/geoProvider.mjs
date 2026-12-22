@@ -1,11 +1,12 @@
 // Geo-Suche (catalog task "rag"): production query router and formatting, but
 // the Geo database is replaced by the fictional corpus of the case. Neither
 // PostGIS nor the knowledge index is read; no real addresses are involved.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {detectContextualIntent,getEnhancedContext} from "../../chatbot/server/rag/query_router.js";
 import {haversineDistance} from "../../chatbot/server/rag/geo_search.js";
 import {retrievalMetrics} from "./metrics.mjs";
 
-const invalid=message=>Object.assign(Error(message),{status:409});
+const invalid=message=>new BenchmarkFailure("PLAN_INVALID",message,{status:409});
 const same=(a,b)=>String(a??"").toLocaleLowerCase("de-AT")===String(b??"").toLocaleLowerCase("de-AT");
 function corpusOf(fixture){
   const data=fixture?.fixture;

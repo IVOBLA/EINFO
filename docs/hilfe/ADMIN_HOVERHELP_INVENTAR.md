@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 623 |
-| davon mit Hoverhelp | 623 (100 %) |
-| Hilfetexte (Controls) | 628 |
+| Bedienelemente im Adminpanel | 627 |
+| davon mit Hoverhelp | 627 (100 %) |
+| Hilfetexte (Controls) | 632 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 59 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 63 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -322,6 +322,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.previewProfile` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.confirmProfile` |
 | components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.identity` |
+| components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.conditions` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.poll` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.pause` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.abort` |
@@ -345,10 +346,13 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.saveReview` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.grant` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.refresh` |
+| components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.catalog` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.filter` |
 | components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.standard` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.edit` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.enabled` |
+| components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.importSection` |
+| components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.caseSection` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.task` |
 | components/BenchmarkAdminPanel.jsx | input | `ki-benchmark.group` |
 | components/BenchmarkAdminPanel.jsx | textarea | `ki-benchmark.prompt` |

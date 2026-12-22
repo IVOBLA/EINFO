@@ -1283,14 +1283,14 @@ sudo bash modules/ki-benchmark/install.sh preflight
 
 ### Update- und Wiederherstellungsmatrix
 
-Geprüfter Stand: Core 33, Config 47, Geo 6; Modulrevision Core 4 und Config 3. Core-Modulrevision 4 ermöglicht das Löschen einzelner Läufe im Adminpanel. Nach dem ESAS-Update einmal `--mit-benchmark` ausführen; bis dahin bleibt das Modul mit Revision 3 nutzbar, nur das Löschen fehlt. Die Fälle prüft die CI mit echter PostgreSQL-Datenbank, echten Sicherungen und dem Datenbanktausch der Rücksicherung (`server/test/benchmarkMatrixIntegration.test.mjs`, `script/test/freshUbuntuFullsetup.sh`).
+Geprüfter Stand: Core 33, Config 47, Geo 6; Modulrevision Core 5 und Config 3. Core-Modulrevision 4 ermöglicht das Löschen einzelner Läufe im Adminpanel, Revision 5 speichert den Grund fehlgeschlagener und abgelehnter Läufe. Nach dem ESAS-Update einmal `--mit-benchmark` ausführen; bis dahin bleibt das Modul mit Revision 3 nutzbar, nur Löschen und gespeicherte Fehlergründe fehlen. Die Fälle prüft die CI mit echter PostgreSQL-Datenbank, echten Sicherungen und dem Datenbanktausch der Rücksicherung (`server/test/benchmarkMatrixIntegration.test.mjs`, `script/test/freshUbuntuFullsetup.sh`).
 
 | Ausgangslage | Vorgang | Ergebnis |
 |---|---|---|
 | ESAS ohne Modul | reguläres Update | Kein Modul-Objekt entsteht, der Abschnitt bleibt ausgeblendet. |
 | ESAS mit Modul | reguläres Update | Läufe, Ergebnisse, Bewertungen und eigene Fälle bleiben unverändert. |
-| Modulrevision 1 bis 3, auch in Core und Config verschieden | `--mit-benchmark` | Core auf Revision 4, Config auf Revision 3, alle Daten erhalten. Die Adminpanel-Freigabe steht danach zur Verfügung. |
-| Aktueller Stand (Core 4, Config 3) | `--mit-benchmark` erneut | Reparatur fehlender Rechte, keine Datenänderung. |
+| Modulrevision 1 bis 4, auch in Core und Config verschieden | `--mit-benchmark` | Core auf Revision 5, Config auf Revision 3, alle Daten erhalten. Die Adminpanel-Freigabe steht danach zur Verfügung. |
+| Aktueller Stand (Core 5, Config 3) | `--mit-benchmark` erneut | Reparatur fehlender Rechte, keine Datenänderung. |
 | Abbruch während Installation oder Aktualisierung | `--mit-benchmark` wiederholen | Jede Datenbank steht auf dem alten oder dem neuen Stand, nie dazwischen. Die Wiederholung schließt ab. |
 | Abbruch während der Entfernung | `--ohne-benchmark` wiederholen | wie oben, danach vollständig entfernt |
 | Nur eine der beiden Datenbanken mit Modul | `--mit-benchmark` | Der fehlende Teil wird ergänzt, der vorhandene bleibt. |

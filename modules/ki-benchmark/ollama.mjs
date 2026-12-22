@@ -1,4 +1,5 @@
 // Local/configured Ollama adapter; never downloads models or changes task configuration.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {longWaitDispatcher} from "../../server/utils/longWaitDispatcher.mjs";
 import {performance} from "node:perf_hooks";
 import {createHash} from "node:crypto";
@@ -7,13 +8,13 @@ export const isRemoteOllamaModel=(name,metadata={})=>Boolean(metadata?.remote_mo
 export function assertBenchmarkModelCapabilities(task,details,think){
   const wanted=task==="scan"?["completion","vision"]:["completion"];
   if(!Array.isArray(details?.capabilities)||wanted.some(capability=>!details.capabilities.includes(capability)))
-    throw Error("Modellfähigkeit für "+task+" nicht bestätigt");
+    throw new BenchmarkFailure("MODEL_UNSUPPORTED","Modellfähigkeit für "+task+" nicht bestätigt");
   // Like ESAS, send false even to completion-only models. Some versions
   // advertise thinking without a list of supported values.
   if(think!==undefined&&(typeof think!=="boolean"||
     (think===true&&!details.capabilities.includes("thinking"))||
     (details.capabilities.includes("thinking")&&Array.isArray(details.thinkingValues)&&!details.thinkingValues.includes(think))))
-    throw Error("Gewählter Thinking-Modus nicht bestätigt");
+    throw new BenchmarkFailure("MODEL_UNSUPPORTED","Gewählter Thinking-Modus nicht bestätigt");
 }
 // Measure from dispatch until the first visible content event. A single
 // buffered final response cannot establish time to first token. Never
@@ -23,7 +24,7 @@ async function readGeneration(response,start){
   if(!["application/x-ndjson","application/ndjson"].includes(media))
     return {answer:await response.json(),ttftMs:null};
   const decoder=new TextDecoder("utf-8",{fatal:true});
-  const invalid=()=>Error("Ungültiger oder unvollständiger Ollama-Datenstrom");
+  const invalid=(code="OLLAMA_RESPONSE_INVALID")=>new BenchmarkFailure(code,"Ungültiger oder unvollständiger Ollama-Datenstrom");
   let pending="",bytes=0,ttftMs=null,terminal=null,thinking=false;
   const fragments=[];
   function consume(line){
@@ -31,7 +32,9 @@ async function readGeneration(response,start){
     if(terminal)throw invalid();
     let part;
     try{part=JSON.parse(line);}catch{throw invalid();}
-    if(typeof part?.done!=="boolean"||part.error||(!part.done&&!part.message))throw invalid();
+    // The server reports a failed load or run inside the stream. Its text is not kept.
+    if(part?.error)throw invalid("MODEL_LOAD_FAILED");
+    if(typeof part?.done!=="boolean"||(!part.done&&!part.message))throw invalid();
     const message=part.message;
     if(message!==undefined&&(!message||typeof message!=="object"||Array.isArray(message)||
        message.content!==undefined&&typeof message.content!=="string"||
@@ -66,15 +69,23 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
   const url=path=>new URL(path,root);
   async function request(path,body,signal,limit=timeoutMs,start){
     const timeout=AbortSignal.timeout(limit);
-    const response=await fetchImpl(url(path),{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:undefined,
-      body:body?JSON.stringify(body):undefined,redirect:"error",dispatcher:longWaitDispatcher(),signal:signal?AbortSignal.any([signal,timeout]):timeout});
-    if(!response.ok)throw Error("Ollama HTTP "+response.status);
-    return body?.stream===true?readGeneration(response,start):response.json();
+    // Fixed reasons only; the caller's abort keeps its own error.
+    const failed=(error,code)=>signal?.aborted||error instanceof BenchmarkFailure?error:
+      timeout.aborted?new BenchmarkFailure("TIMEOUT","Zeitlimit der Ollama-Anfrage überschritten",{cause:error}):
+      new BenchmarkFailure(code,undefined,{cause:error});
+    let response;
+    try{response=await fetchImpl(url(path),{method:body?"POST":"GET",headers:body?{"Content-Type":"application/json"}:undefined,
+      body:body?JSON.stringify(body):undefined,redirect:"error",dispatcher:longWaitDispatcher(),signal:signal?AbortSignal.any([signal,timeout]):timeout});}
+    catch(error){throw failed(error,"OLLAMA_UNREACHABLE");}
+    if(!response.ok)throw new BenchmarkFailure(body?.stream!==true?"OLLAMA_RESPONSE_INVALID":response.status===404?"MODEL_MISSING":
+      response.status>=500?"MODEL_LOAD_FAILED":"OLLAMA_RESPONSE_INVALID","Ollama HTTP "+response.status);
+    try{return await (body?.stream===true?readGeneration(response,start):response.json());}
+    catch(error){throw failed(error,error instanceof SyntaxError?"OLLAMA_RESPONSE_INVALID":"OLLAMA_UNREACHABLE");}
   }
   async function residentModels(signal){
     const response=await request("/api/ps",null,signal,Math.min(timeoutMs,5000));
     if(!Array.isArray(response.models)||response.models.some(item=>!item||typeof(item.name||item.model)!=="string"||!(item.name||item.model).trim()||typeof item.digest!=="string"||!item.digest.trim()))
-      throw Error("Ollama-Speicherstatus nicht verfügbar");
+      throw new BenchmarkFailure("OLLAMA_RESPONSE_INVALID","Ollama-Speicherstatus nicht verfügbar");
     return response.models;
   }
   return {
@@ -88,25 +99,25 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
       const allowed=item=>companion!==undefined&&(item.name||item.model)===companion.name&&item.digest===companion.digest;
       const models=resident.filter(item=>!allowed(item));
       if(resident.length-models.length>1)
-        throw Object.assign(Error("Mehrdeutiger Speicherstatus des Embedding-Modells"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+        throw new BenchmarkFailure("FOREIGN_MODEL","Mehrdeutiger Speicherstatus des Embedding-Modells",{code:"BENCHMARK_MODEL_UNCONFIRMED"});
       if(models.some(item=>(item.name||item.model)!==model||item.digest!==digest)||models.length>1)
-        throw Object.assign(Error("Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+        throw new BenchmarkFailure("FOREIGN_MODEL","Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen",{code:"BENCHMARK_MODEL_UNCONFIRMED"});
       if(unloaded&&models.length!==0)
-        throw Object.assign(Error("Modell wurde nicht vollständig entladen"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+        throw new BenchmarkFailure("MODEL_NOT_UNLOADED","Modell wurde nicht vollständig entladen",{code:"BENCHMARK_MODEL_UNCONFIRMED"});
       return models.length===1;
     },
     async inventory(signal){
       const [version,tags]=await Promise.all([request("/api/version",null,signal,10000),request("/api/tags",null,signal,10000)]);
       if(typeof version?.version!=="string"||!version.version.trim()||!Array.isArray(tags?.models))
-        throw Error("Ollama-Modellinventar nicht verfügbar");
+        throw new BenchmarkFailure("OLLAMA_RESPONSE_INVALID","Ollama-Modellinventar nicht verfügbar");
       return {version:version.version,models:tags.models.filter(model=>!isRemoteOllamaModel(model.name,model)).map(model=>({name:model.name,digest:model.digest,size:model.size,quantization:model.details?.quantization_level??null}))};
     },
     async describeModel(model,signal){
-      if(isRemoteOllamaModel(model))throw Error("Remote-Ollama-Modell nicht zugelassen");
+      if(isRemoteOllamaModel(model))throw new BenchmarkFailure("MODEL_UNSUPPORTED","Remote-Ollama-Modell nicht zugelassen");
       const data=await request("/api/show",{model},signal,10000);
-      if(isRemoteOllamaModel(model,data))throw Error("Remote-Ollama-Modell nicht zugelassen");
+      if(isRemoteOllamaModel(model,data))throw new BenchmarkFailure("MODEL_UNSUPPORTED","Remote-Ollama-Modell nicht zugelassen");
       if(!Array.isArray(data?.capabilities)||data.capabilities.some(value=>typeof value!=="string"))
-        throw Error("Modellfähigkeiten nicht bestätigt");
+        throw new BenchmarkFailure("MODEL_UNSUPPORTED","Modellfähigkeiten nicht bestätigt");
       const thinkingValues=Array.isArray(data.thinking?.values)?data.thinking.values.filter(value=>typeof value==="boolean"||typeof value==="string"):null;
       return {capabilities:[...new Set(data.capabilities)],thinkingValues};
     },
@@ -121,15 +132,15 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
         residentContextLength:item?bytes(item.context_length):null};
     },
     async generate({model,messages,format,options={},think,signal,timeout=timeoutMs}){
-      if(isRemoteOllamaModel(model))throw Error("Remote-Ollama-Modell nicht zugelassen");
+      if(isRemoteOllamaModel(model))throw new BenchmarkFailure("MODEL_UNSUPPORTED","Remote-Ollama-Modell nicht zugelassen");
       if(!Number.isSafeInteger(timeout)||timeout<1||timeout>3600000)throw Error("Ungültiges Modell-Zeitlimit");
       const body={model,messages,stream:true,options,keep_alive:"5m"};
       if(format!==undefined)body.format=format;
       if(think!==undefined)body.think=think;
       const start=performance.now(),{answer:response,ttftMs}=await request("/api/chat",body,signal,timeout,start);
-      if(response.error||typeof response.message?.content!=="string")throw Error("Ungültige Ollama-Antwort");
+      if(response.error||typeof response.message?.content!=="string")throw new BenchmarkFailure("OLLAMA_RESPONSE_INVALID","Ungültige Ollama-Antwort");
       if(response.message.thinking&&!response.message.content.trim())
-        throw Error("Modell hat im Denkmodus keine Antwort geliefert");
+        throw new BenchmarkFailure("MODEL_NO_ANSWER","Modell hat im Denkmodus keine Antwort geliefert");
       const ms=n=>Number.isFinite(n)&&n>=0?n/1e6:null;
       const count=n=>Number.isSafeInteger(n)&&n>=0?n:null;
       const generationMs=ms(response.eval_duration),outputTokens=count(response.eval_count);
@@ -153,7 +164,7 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
         if(!(await residentModels(signal)).length)return models.length;
         await new Promise(resolve=>setTimeout(resolve,500));
       }
-      throw Object.assign(Error("Geladene Modelle konnten nicht entladen werden"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+      throw new BenchmarkFailure("MODEL_NOT_UNLOADED","Geladene Modelle konnten nicht entladen werden",{code:"BENCHMARK_MODEL_UNCONFIRMED"});
     }
   };
 }

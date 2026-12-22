@@ -2,6 +2,7 @@
 // authoritative lease, prompt/data providers and SQL rollback probe.
 // No database configuration, credentials or arbitrary request data are
 // passed to the child environment. The child has no SQL client interface.
+import {BenchmarkFailure,failureCode,errorData,errorFrom} from "./failureCatalog.mjs";
 import {fork} from "node:child_process";
 import {fileURLToPath} from "node:url";
 import {createHash,randomUUID} from "node:crypto";
@@ -9,22 +10,13 @@ import {snapshotSequenceContext,sequenceMinimum} from "./runner.mjs";
 import {isPackCourse} from "./packCourse.mjs";
 import {sequenceValidationContext} from "./evaluate.mjs";
 
-const failure=message=>Object.assign(Error(message),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+const failure=(message,code="WORKER_FAILED")=>new BenchmarkFailure(code,message,{code:"BENCHMARK_MODEL_UNCONFIRMED"});
 function defaultWorker(){
   const env=Object.fromEntries(["PATH","LANG","LC_ALL","TZ","SYSTEMROOT"].filter(key=>process.env[key]!==undefined).map(key=>[key,process.env[key]]));
   return fork(fileURLToPath(new URL("./workerProcess.mjs",import.meta.url)),[],{
     env,execArgv:[],stdio:["ignore","ignore","ignore","ipc"],serialization:"advanced"
   });
 }
-const toError=value=>{
-  const error=Error(typeof value?.message==="string"?value.message:"Benchmark-Worker fehlgeschlagen");
-  if(typeof value?.code==="string")error.code=value.code;
-  if(Number.isSafeInteger(value?.status))error.status=value.status;
-  return error;
-};
-const errorData=error=>({message:String(error?.message??"Benchmark-Worker fehlgeschlagen").slice(0,2000),
-  ...(typeof error?.code==="string"?{code:error.code}:{}),...(Number.isSafeInteger(error?.status)?{status:error.status}:{})});
-
 export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,applySimulationProbe,loadScan,loadTaskConfig,
   prepareSequenceCase,advanceSequenceContext,experimentalProvider,standardSimulationProvider,verifyCompleted,
   spawnWorker=defaultWorker,startupTimeoutMs=10000,cancelTimeoutMs=10000,shutdownTimeoutMs=5000,cleanupTimeoutMs=60000}){
@@ -42,8 +34,8 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     ["start","operations"].includes(item?.fixture?.task)&&item.fixture.context?.phase!=="experimental";
   let child=null,current=null,dead=null,stopping=false,finished=false,shutdownWait=null,used=false;
   let ready=false,readyWait=null,exited=false,exitWait=null,inFlight=false,cleanupTask=null;
-  const failChild=message=>{
-    dead??=used?failure(message):Error(message);
+  const failChild=(message,code="WORKER_FAILED")=>{
+    dead??=used?failure(message,code):new BenchmarkFailure(code,message);
     readyWait?.reject(dead);
     if(current)current.settle(dead);
     shutdownWait?.reject(dead);
@@ -52,8 +44,8 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     if(!child?.connected)throw failure("Benchmark-Worker nicht verbunden");
     child.send(message,error=>{if(error)failChild("Benchmark-Worker-Kommunikation unterbrochen");});
   }
-  function stopUnconfirmed(message){
-    failChild(message);
+  function stopUnconfirmed(message,code){
+    failChild(message,code);
     try{child?.kill("SIGKILL");}catch{/* persistent marker remains */ }
   }
   async function serveRpc(command,message){
@@ -154,7 +146,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     if(dead)throw dead;
     if(ready)return;
     try{child=spawnWorker();}
-    catch(error){throw Error("Benchmark-Worker konnte nicht gestartet werden",{cause:error});}
+    catch(error){throw new BenchmarkFailure("WORKER_FAILED","Benchmark-Worker konnte nicht gestartet werden",{cause:error});}
     child.on("message",message=>{
       if(message?.type==="ready"&&!ready&&!used){ready=true;readyWait?.resolve();return;}
       const command=current;
@@ -170,7 +162,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
           stopUnconfirmed("Benchmark-Worker meldet Abschluss bei offener Core-Anfrage");
           return;
         }
-        if(message.error)command.settle(toError(message.error));
+        if(message.error)command.settle(errorFrom(message.error));
         else command.settle(null,message.value);
       }else stopUnconfirmed("Ungültige Benchmark-Worker-Antwort");
     });
@@ -208,7 +200,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     try{
       if(dead)throw dead;
       const result=await command("cleanup",{lease,timeout:cleanupTimeoutMs});
-      if(result?.clean!==true)throw failure("Modellbereinigung nicht bestätigt");
+      if(result?.clean!==true)throw failure("Modellbereinigung nicht bestätigt","MODEL_NOT_UNLOADED");
       stopping=true;
       await new Promise((resolve,reject)=>{
         const timer=setTimeout(()=>reject(failure("Beendigung des Benchmark-Workers nicht bestätigt")),shutdownTimeoutMs);
@@ -217,7 +209,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       });
       finished=true;
     }catch(error){
-      dead??=failure("Modellbereinigung nicht bestätigt – "+String(error?.message??"Workerfehler").slice(0,2000));
+      dead??=failure("Modellbereinigung nicht bestätigt – "+String(error?.message??"Workerfehler").slice(0,2000),failureCode(error)==="UNKNOWN"?"MODEL_NOT_UNLOADED":failureCode(error));
       await forceExit();
       throw dead;
     }finally{shutdownWait=null;}
@@ -232,7 +224,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     return await new Promise((resolve,reject)=>{
       const job={id:randomUUID(),item,lease,signal,sequence,previousContext,referenceContext,rpcIds:new Set(),rpcPending:0,prepared:null,prepareUsed:false,probeUsed:false,proof:null,sequenceContext:null,sequenceNext:null};
       let cancelTimer,cancelled=false;
-      const timer=setTimeout(()=>stopUnconfirmed("Zeitlimit des Benchmark-Workers überschritten"),timeout);
+      const timer=setTimeout(()=>stopUnconfirmed("Zeitlimit des Benchmark-Workers überschritten",kind==="cleanup"?"MODEL_NOT_UNLOADED":"TIMEOUT"),timeout);
       const cancel=()=>{
         if(current!==job||cancelled)return;
         cancelled=true;
@@ -285,7 +277,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       if(item.fixture.task==="scan"&&(typeof loadScan!=="function"||typeof loadTaskConfig!=="function"))
         throw Error("Produktiver OCR-Worker nicht angebunden");
       const modelTimeout=item.model.timeoutMs??700000;
-      if(!Number.isSafeInteger(modelTimeout)||modelTimeout<1||modelTimeout>3600000)throw Error("Ungültiges Modell-Zeitlimit");
+      if(!Number.isSafeInteger(modelTimeout)||modelTimeout<1||modelTimeout>3600000)throw new BenchmarkFailure("TASK_CONFIG_CHANGED","Ungültiges Modell-Zeitlimit");
       return 3*modelTimeout+60000;
   }
   async function executeSequenceStep(item,{lease,signal,previousContext,referenceContext=null}){

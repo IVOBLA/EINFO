@@ -1,4 +1,5 @@
 import {test} from "node:test";
+import {BenchmarkFailure,FAILURES} from "../failureCatalog.mjs";
 import assert from "node:assert/strict";
 import {createRestoreGate} from "../../../server/utils/restoreGate.mjs";
 import {User_authMiddleware} from "../../../server/User_auth.mjs";
@@ -23,7 +24,7 @@ function setup(extra={}){
     processes:()=>state.processes,scanStats:()=>state.scan,backupIdle:()=>state.idle,
     externalWritersStopped:extra.externalWritersStopped??(async()=>state.external),rollbackTransaction:assert.fail,dataDir:".",getOnlineRoles:assert.fail,
     loadConfiguration:assert.fail,loadTemplates:assert.fail,readBehavior:assert.fail,localBaseUrl:"http://localhost:11434",
-    services:extra.services,systemIdentity:()=>({systemUser:"bfkdo",host:"nuc"})});
+    services:extra.services,logFailure:extra.logFailure,systemIdentity:()=>({systemUser:"bfkdo",host:"nuc"})});
   const call=(action,extra={},runId=id)=>{
     const req={sessionId:"valid",user:{id:5},...extra};
     const res={set(k,v){assert.equal(v,"no-store");},status(code){this.code=code;return this;},json(data){return {code:this.code,data};}};
@@ -119,20 +120,20 @@ test("Dienste werden wiederhergestellt, wenn der Start abgelehnt wird; ein laufe
   assert.deepEqual(refused,{code:409,data:{error:"Einmaliger Import läuft"}});
 });
 
-test("Laufstatus nennt fachliche Gründe, unerwartete Fehler bleiben allgemein",async()=>{
-  for(const [error,expected] of [[Object.assign(Error("Lauf bitte neu planen"),{status:409}),/^Lauf bitte neu planen$/],
-    [Error("PRIVATE Modellantwort"),/^Lauf nicht abgeschlossen\. Fehlerart im Serverprotokoll\.$/],
-    [Error("Modell-Digest stimmt nicht mit dem Testplan überein"),/^Modell-Digest/]]){
-    const warnings=[],warn=console.warn;console.warn=(...args)=>warnings.push(args.join(" "));
+test("Laufstatus und Log nennen den Code, unerwartete Fehler bleiben allgemein",async()=>{
+  for(const [error,code] of [[Object.assign(Error("PRIVATE Ablehnung"),{status:409}),"UNKNOWN"],[SyntaxError("PRIVATE Modellantwort"),"UNKNOWN"],
+    [new BenchmarkFailure("MODEL_CHANGED"),"MODEL_CHANGED"]]){
+    const warnings=[],entries=[],warn=console.warn;console.warn=(...args)=>warnings.push(args.join(" "));
     try{
-      const {call,runtime}=setup({repository:{load:async()=>{throw error;}}});
+      const {call,runtime}=setup({repository:{load:async()=>{throw error;}},logFailure:entry=>{entries.push(entry);throw Error("Log voll");}});
       assert.equal((await call("start")).code,202);
       await runtime.settle();
       const {last}=(await call("status")).data;
-      assert.match(last.error,expected);
-      assert.equal("errorKind" in last||"errorPublic" in last,false);
+      assert.deepEqual([last.phase,last.errorCode,last.error,last.errorHint],["failed",code,FAILURES[code].text,FAILURES[code].hint]);
+      assert.doesNotMatch(JSON.stringify(last),/PRIVATE/);
       assert.equal(warnings.length,1);
-      assert.doesNotMatch(warnings[0],/PRIVATE/);
+      assert.equal(entries[0].code,code);
+      assert.doesNotMatch(warnings[0],/Modellantwort/);
     }finally{console.warn=warn;}
   }
 });

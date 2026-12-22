@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {deleteQuestion,runActions,runLabel,runStatus,runTitle,visibleRuns} from "../src/components/benchmarkRunView.js";
+import {deleteQuestion,jobFailure,runFailure,runActions,runLabel,runStatus,runTitle,visibleRuns} from "../src/components/benchmarkRunView.js";
 
 const base={id:"1",kind:"chat/quick",model:"llama3.1:8b",created_at:"2026-12-22T09:12:00Z",status:"completed",nextIndex:10,total:10,retryable:true};
 test("Laufzeile nennt Aufgabe, Modell und deutschen Status statt Kennung", () => {
@@ -12,6 +12,14 @@ test("Laufzeile nennt Aufgabe, Modell und deutschen Status statt Kennung", () =>
   assert.equal(runStatus(base),"abgeschlossen, 10/10");
   assert.equal(runStatus({...base,outdated:true}),"abgeschlossen, 10/10, älterer Katalog");
   assert.equal(runStatus({...base,status:"queued",outdated:true}),"veraltet, bitte neu planen");
+});
+test("Fehlergrund mit Code und Hinweis, Zeitpunkt nur bei unbekannten Fehlern", () => {
+  const failure={code:"TIMEOUT",text:"Zeitlimit überschritten",hint:"Timeout erhöhen."},at="2026-12-22T09:12:00Z";
+  assert.deepEqual(runFailure({...base,status:"failed",failure,updated_at:at}),["Zeitlimit überschritten (Code TIMEOUT)","Timeout erhöhen."]);
+  assert.match(jobFailure({errorCode:"UNKNOWN",error:"Unbekannter Fehler",errorHint:"Details im Serverlog.",failedAt:at})[0],/^Unbekannter Fehler \(Code UNKNOWN\) · 22\.12\.2026/);
+  assert.deepEqual(runFailure({status:"failed",failure:{code:null,text:"Grund nicht erfasst",hint:null}}),["Grund nicht erfasst"]);
+  assert.deepEqual([runFailure(base),jobFailure({error:null})],[[],[]]);
+  assert.equal(runStatus({...base,status:"queued",nextIndex:0,failure}),"Start gescheitert, 0/10");
 });
 test("ältere Läufe sind ausgeblendet, laufende nie", () => {
   const runs=[base,{...base,id:"2",outdated:true},{...base,id:"3",outdated:true,status:"running"}];

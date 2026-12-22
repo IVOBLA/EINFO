@@ -1,5 +1,6 @@
 // Offline administrative recovery only. No HTTP entry point, no model changes,
 // no global reset. Caller holds the installation locks and verifies service stop.
+import {FAILURES} from "./failureCatalog.mjs";
 import {createExclusiveMaintenanceRepository} from "../../server/services/exclusiveMaintenanceRepository.mjs";
 import {createOllamaAdapter} from "./ollama.mjs";
 import {verifyNoDatabaseSessions,verifyReleasedDatabases} from "./installerGate.mjs";
@@ -96,7 +97,13 @@ export async function recoverBenchmark({core,config,geo,runId,leaseId,approved=[
     if(interrupted)await confirmIdleModels(marker.servers,approved);
     await idle();
     if(interrupted){
-      const changed=await core.query("UPDATE public.ki_benchmark_runs SET status='aborted',updated_at=clock_timestamp() WHERE id=$1 AND status=$2",[runId,marker.status]);
+      // A reason stored before the interruption stays; a run without one was
+      // ended by a crash or restart. Older module revisions have no column.
+      const {rows}=await core.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton");
+      const reason=rows[0]?.version>=5;
+      const changed=await core.query("UPDATE public.ki_benchmark_runs SET status='aborted',updated_at=clock_timestamp()"+
+        (reason?",failure_code=COALESCE(failure_code,'INTERRUPTED'),failure_hint=COALESCE(failure_hint,$3)":"")+
+        " WHERE id=$1 AND status=$2",[runId,marker.status,...(reason?[FAILURES.INTERRUPTED.hint]:[])]);
       if(changed.rowCount!==1)refuse("Laufstatus geändert");
     }
     // The marker DELETE, status transition and evidence checks share the

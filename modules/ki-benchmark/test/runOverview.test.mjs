@@ -40,7 +40,7 @@ test("Start und Prüfpaket nennen den älteren Katalog als Grund",async()=>{
   const result=await manager.settle();
   assert.equal(result.phase,"failed");
   assert.equal(result.error,CATALOG_OUTDATED);
-  assert.equal(result.errorPublic,true);
+  assert.equal(result.errorCode,"CATALOG_OUTDATED");
   assert.throws(()=>reviewPackage({...old,status:"completed",nextIndex:1},[{}]),{status:409,message:/älteren Katalog/});
 });
 test("Löschen: ältere Modulrevision, Schutz und Audit vor dem Core-Abschluss",async()=>{

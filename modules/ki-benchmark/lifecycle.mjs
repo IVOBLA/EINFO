@@ -25,7 +25,7 @@ const runtimeGrants=Object.freeze({
   ]
 });
 // Newest module revision per database.
-export const MODULE_REVISIONS=Object.freeze({core:4,config:3});
+export const MODULE_REVISIONS=Object.freeze({core:5,config:3});
 const conflict=message=>Object.assign(Error(message),{status:409});
 async function existing(client,role){
   const {rows}=await client.query("SELECT relname FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND relname=ANY($1::text[]) AND c.relkind='r'",[owned[role]]);

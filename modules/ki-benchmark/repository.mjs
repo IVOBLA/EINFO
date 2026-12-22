@@ -4,6 +4,7 @@ import {createHash,randomUUID} from "node:crypto";
 import {readExecutionGrant} from "./executionGrant.mjs";
 import {describeRun} from "./runOverview.mjs";
 import {MODULE_REVISIONS} from "./lifecycle.mjs";
+import {FAILURES,isFailureCode,BenchmarkFailure} from "./failureCatalog.mjs";
 const lockReviews=(client,id)=>client.query("SELECT pg_advisory_xact_lock(71364,hashtext($1))",[id]);
 const fail=message=>Object.assign(Error(message),{status:409});
 export function createBenchmarkRepository({coreTransaction,configTransaction}){
@@ -24,12 +25,13 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   // a resumable run ID. Lock the marker inside each mutation's transaction.
   const fenced=(id,lease,work)=>{
     if(lease?.operationId!==id||typeof lease?.withTransactionFence!=="function")
-      throw fail("Passende Wartungsverriegelung für Benchmarklauf erforderlich");
+      throw new BenchmarkFailure("MAINTENANCE_LOCK","Passende Wartungsverriegelung für Benchmarklauf erforderlich",{status:409});
     return lease.withTransactionFence(coreTransaction,work);
   };
   const start=async (id,lease)=>{
     const applied=await fenced(id,lease,async client=>{
-      const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status='running',updated_at=clock_timestamp() WHERE id=$1::uuid AND status IN ('queued','paused')",[id]);
+      const reset=await coreRevision(client)>=5?",failure_code=NULL,failure_hint=NULL":"";
+      const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status='running',updated_at=clock_timestamp()"+reset+" WHERE id=$1::uuid AND status IN ('queued','paused')",[id]);
       return rowCount===1;
     });
     // Report a confirmed no-op only after the transaction has returned.
@@ -37,13 +39,25 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   };
   const checkpoint=(id,index,result,lease)=>fenced(id,lease,async client=>{
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET next_index=next_index+1,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='running' AND next_index=$2 AND next_index<jsonb_array_length(plan)",[id,index]);
-    if(rowCount!==1)throw fail("Benchmark-Checkpoint stimmt nicht überein");
+    if(rowCount!==1)throw new BenchmarkFailure("STORAGE_FAILED","Benchmark-Checkpoint stimmt nicht überein",{status:409});
     await client.query("INSERT INTO public.ki_benchmark_results(run_id,case_index,result) VALUES($1::uuid,$2,$3::jsonb)",[id,index,JSON.stringify(result)]);
   });
-  const finish=(id,status,lease)=>fenced(id,lease,async client=>{
+  // Core revision 5 also stores the catalog code and hint of an unfinished run.
+  const finish=(id,status,lease,failureCode=null)=>fenced(id,lease,async client=>{
     if(!["completed","paused","aborted","failed","recovery"].includes(status))throw Error("Ungültiger Laufstatus");
-    const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status=$2,updated_at=clock_timestamp() WHERE id=$1::uuid AND status='running' AND ($2<>'completed' OR next_index=jsonb_array_length(plan))",[id,status]);
-    if(rowCount!==1)throw fail("Benchmarklauf nicht abschließbar");
+    const code=["failed","aborted","recovery"].includes(status)?isFailureCode(failureCode)?failureCode:"UNKNOWN":null;
+    const stored=code!==null&&await coreRevision(client)>=5;
+    const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET status=$2,updated_at=clock_timestamp()"+(stored?",failure_code=$3,failure_hint=$4":"")+
+      " WHERE id=$1::uuid AND status='running' AND ($2<>'completed' OR next_index=jsonb_array_length(plan))",[id,status,...(stored?[code,FAILURES[code].hint]:[])]);
+    if(rowCount!==1)throw new BenchmarkFailure("STORAGE_FAILED","Benchmarklauf nicht abschließbar",{status:409});
+  });
+  // Reason why a planned or paused run was refused before its start. The run
+  // state itself stays unchanged and needs no lease; the next start clears it.
+  const recordRefusal=(id,failureCode)=>coreTransaction(async client=>{
+    if(!isFailureCode(failureCode)||!(await coreRevision(client)>=5))return false;
+    const {rowCount}=await client.query("UPDATE public.ki_benchmark_runs SET failure_code=$2,failure_hint=$3,updated_at=clock_timestamp() WHERE id=$1::uuid AND status IN ('queued','paused')",
+      [id,failureCode,FAILURES[failureCode].hint]);
+    return rowCount===1;
   });
   const checkpointAt=(id,index)=>coreTransaction(async client=>{
     const {rows}=await client.query("SELECT result FROM public.ki_benchmark_results WHERE run_id=$1::uuid AND case_index=$2",[id,index]);
@@ -51,7 +65,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   });
   const results=id=>coreTransaction(async client=>(await client.query("SELECT case_index,result,recorded_at FROM public.ki_benchmark_results WHERE run_id=$1::uuid ORDER BY case_index",[id])).rows);
   // Omit raw answers and large context checkpoints before transfer.
-  const coreRevision=async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows[0]?.version;
+  const coreRevision=async client=>(await client.query("SELECT version FROM public.ki_benchmark_core_version WHERE singleton")).rows?.[0]?.version;
   const reviewAvailable=async client=>await coreRevision(client)>=3;
   const comparisonRows=id=>coreTransaction(client=>readRows(client,id));
   const readRows=async(client,id)=>{
@@ -135,7 +149,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   // First and last plan entry are enough to name the models of a run.
   const listRuns=()=>coreTransaction(async client=>(await client.query(
-    `SELECT ${runFields},plan #>> '{0,fixture,task}' AS task,plan #>> '{0,textMode}' AS "textMode",
+    `SELECT ${runFields},${await coreRevision(client)>=5?'failure_code AS "failureCode",failure_hint AS "failureHint",':""}plan #>> '{0,fixture,task}' AS task,plan #>> '{0,textMode}' AS "textMode",
       plan #> '{0,sequence}' IS NOT NULL AS sequence,plan #>> '{0,fixture,version}' AS "fixtureVersion",
       plan #>> '{0,model,name}' AS model,plan #>> '{-1,model,name}' IS DISTINCT FROM plan #>> '{0,model,name}' AS "moreModels",plan #>> '{0,retryOf}' AS "retryOf",plan #>> '{0,knowledge,digest}' IS NOT NULL AS knowledge,
       COALESCE(plan #>> '{0,fixture,task}'='scan',false) AS scan,
@@ -296,6 +310,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       return {saved:true,task};
     });
   });
-  return Object.freeze({importReviews,exportReviews,profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,canDeleteRuns,deleteRun,runSummary,listCustomCases,loadCustomCase,insertCustomCase,importCustomCases,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,executionStatus,setExecutionGrant,setModuleDisabled});
+  return Object.freeze({importReviews,exportReviews,profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,canDeleteRuns,deleteRun,runSummary,listCustomCases,loadCustomCase,insertCustomCase,importCustomCases,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,recordRefusal,markRecovery:(id,failureCode,lease)=>finish(id,"recovery",lease,failureCode),results,checkpointAt,settings,executionStatus,setExecutionGrant,setModuleDisabled});
 }
 

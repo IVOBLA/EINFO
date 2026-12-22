@@ -1,6 +1,7 @@
 // Optional model execution. The caller supplies an authoritative configured
 // server resolver and a production-path fixture preparer. No generic prompt
 // fallback, model download, or production setting mutation is permitted.
+import {BenchmarkFailure,failureCode} from "./failureCatalog.mjs";
 import {evaluateCase,sequenceValidationContext} from "./evaluate.mjs";
 import {profileFingerprint,validatePlannedProfile} from "./profiles.mjs";
 import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
@@ -22,17 +23,18 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
   async function verify({model,client},signal,lease){
     await lease.assertExclusive();
     if(model.serverFingerprint!==undefined&&client.serverFingerprint!==model.serverFingerprint)
-      throw Error("Konfigurierter Ollama-Server wurde seit der Planung geändert");
+      throw new BenchmarkFailure("SERVER_CHANGED","Konfigurierter Ollama-Server wurde seit der Planung geändert");
     const inventory=await client.inventory(signal);
     if(model.ollamaVersion!==undefined&&inventory.version!==model.ollamaVersion)
-      throw Error("Ollama-Version stimmt nicht mit dem Testplan überein");
+      throw new BenchmarkFailure("OLLAMA_VERSION_CHANGED","Ollama-Version stimmt nicht mit dem Testplan überein");
     const matches=inventory.models?.filter(item=>item.name===model.name)??[];
-    if(matches.length!==1||matches[0].digest!==model.digest)throw Error("Modell-Digest stimmt nicht mit dem Testplan überein");
-    if(isRemoteOllamaModel(model.name,matches[0]))throw Error("Remote-Ollama-Modell nicht zugelassen");
+    if(!matches.length)throw new BenchmarkFailure("MODEL_MISSING");
+    if(matches.length!==1||matches[0].digest!==model.digest)throw new BenchmarkFailure("MODEL_CHANGED","Modell-Digest stimmt nicht mit dem Testplan überein");
+    if(isRemoteOllamaModel(model.name,matches[0]))throw new BenchmarkFailure("MODEL_UNSUPPORTED","Remote-Ollama-Modell nicht zugelassen");
     // Previously validated metadata cannot authorise a newly remote alias.
     // The production adapter supports /api/show; require it for planned runs.
     if(model.serverFingerprint!==undefined){
-      if(typeof client.describeModel!=="function")throw Error("Modellfähigkeiten nicht bestätigt");
+      if(typeof client.describeModel!=="function")throw new BenchmarkFailure("MODEL_UNSUPPORTED","Modellfähigkeiten nicht bestätigt");
       assertBenchmarkModelCapabilities(model.task,await client.describeModel(model.name,signal),model.think);
     }
     return {version:requiredText(inventory.version,"Ollama-Version"),model:matches[0]};
@@ -87,7 +89,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
         requiredText(prepared.promptVersion,"Promptversion");
         requiredText(prepared.profileId,"Parameterprofil");
         if(model.profile&&profileFingerprint(fixture.task,prepared.options,prepared.think)!==model.profile.id)
-          throw Error("Ausgeführtes Parameterprofil stimmt nicht mit dem Testplan überein");
+          throw new BenchmarkFailure("PROFILE_INVALID","Ausgeführtes Parameterprofil stimmt nicht mit dem Testplan überein");
       }
       let format=prepared?.format;
       const simulation=fixture.task==="start"||fixture.task==="operations";
@@ -107,7 +109,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       // Resolve from the current authoritative configuration for every
       // case, rather than silently using an obsolete cached server address.
       const client=await resolveServer(model.serverId);
-      if(!client||!["inventory","generate","unload","assertExclusiveModel"].every(key=>typeof client[key]==="function"))throw Error("Konfigurierter Ollama-Server nicht verfügbar");
+      if(!client||!["inventory","generate","unload","assertExclusiveModel"].every(key=>typeof client[key]==="function"))throw new BenchmarkFailure("SERVER_CHANGED","Konfigurierter Ollama-Server nicht verfügbar");
       if(loaded&&!sameModel(loaded.model,model))await unload(lease,signal);
       const target={model:{name:model.name,digest:model.digest,serverId:model.serverId,profileId:model.profile?.id??null,
         serverFingerprint:model.serverFingerprint,ollamaVersion:model.ollamaVersion,task:fixture.task,think:model.profile?.think},client};
@@ -135,7 +137,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
         // No generation has been dispatched for this target. A foreign
         // pre-existing model is a confirmed rejection, not an uncertain write.
         if(!loaded&&error?.code==="BENCHMARK_MODEL_UNCONFIRMED")
-          throw Object.assign(Error(error.message,{cause:error}),{code:"BENCHMARK_MODEL_NOT_EXCLUSIVE"});
+          throw new BenchmarkFailure(failureCode(error),error.message,{cause:error,code:"BENCHMARK_MODEL_NOT_EXCLUSIVE"});
         throw error;
       }
       if(scan)requiredText(client.baseUrl,"Autoritative OCR-Serveradresse");
@@ -153,7 +155,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       const profileLabel=requiredText(scan?response?.profileLabel:prepared.profileId,"Parameterprofil");
       const profileId=scan?requiredText(response?.profileId,"Parameterprofil-Digest"):profileFingerprint(fixture.task,prepared.options,prepared.think);
       const after=await verify(target,signal,lease);
-      if(after.version!==identity.version)throw Error("Ollama-Version während Test geändert");
+      if(after.version!==identity.version)throw new BenchmarkFailure("OLLAMA_VERSION_CHANGED","Ollama-Version während Test geändert");
       await lease.assertExclusive();
       await client.assertExclusiveModel(model.name,model.digest,signal,exclusive);
       const afterResidency=await residency(target,signal,lease);

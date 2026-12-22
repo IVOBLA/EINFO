@@ -1,6 +1,7 @@
 // Fixed exercise without external weather, knowledge, learned answers or
 // task writes. Only the current dispatch and the fenced projections enter
 // the prompt. Never expose the reference answer or future dispatches.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {flattenBoard} from "../../chatbot/server/einfo_io.js";
@@ -34,7 +35,7 @@ export function createExerciseProvider({probe,resolveScope,loadTemplates=promptB
   return Object.freeze({...core,prepareSequenceCase:args=>runWithChatbotBehavior(async()=>{
     const result=await core.prepareSequenceCase(args);
     if(!result.messages.some(m=>m.role==="user"&&m.content.includes(args.fixture.prompt)))
-      throw Error("Operationsvorlage enthält die aktuelle Übungsmeldung nicht");
+      throw new BenchmarkFailure("TEMPLATE_INVALID","Operationsvorlage enthält die aktuelle Übungsmeldung nicht");
     const {maxBoardItems,maxProtokollItems,maxAufgabenItems}=CONFIG.prompt;
     const exerciseDigest=createHash("sha256").update(JSON.stringify([
       args.fixture.version,result.promptVersion,result.validationContext.activeRoles,maxBoardItems,maxProtokollItems,maxAufgabenItems,
@@ -42,7 +43,7 @@ export function createExerciseProvider({probe,resolveScope,loadTemplates=promptB
     ])).digest("hex");
     const previous=args.previousContext??args.referenceContext;
     if(previous&&previous.exerciseDigest!==exerciseDigest)
-      throw Error("Vorlagen, Rollen oder Kontextgrenzen der Hochwasserübung wurden geändert");
+      throw new BenchmarkFailure("TEMPLATES_CHANGED","Vorlagen, Rollen oder Kontextgrenzen der Hochwasserübung wurden geändert");
     result.sequenceContext={...result.sequenceContext,exerciseDigest};
     result.promptVersion=exerciseDigest;
     return result;

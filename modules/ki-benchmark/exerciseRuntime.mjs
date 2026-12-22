@@ -9,20 +9,9 @@ import os from "node:os";
 import {createOperationalMaintenance} from "../../server/services/operationalMaintenance.mjs";
 import {createOperationalSimulationProbe} from "../../server/services/operationalSimulationProbe.mjs";
 import {createExerciseManager} from "./exerciseManager.mjs";
-import {KNOWLEDGE_OUTDATED} from "./knowledgeProvider.mjs";
 import {FICTIONAL_BASE} from "./fictionalBase.mjs";
 
-// Fixed texts without model output or addresses that explain a failed run.
-const EXPLAINED=new Set([KNOWLEDGE_OUTDATED,"Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen",
-  "Ollama-Speicherstatus nicht verfügbar","Ollama-Modellinventar nicht verfügbar","Modell wurde nicht vollständig entladen",
-  "Geladene Modelle konnten nicht entladen werden","Konfigurierter Ollama-Server wurde seit der Planung geändert",
-  "Ollama-Version stimmt nicht mit dem Testplan überein","Ollama-Version während Test geändert",
-  "Modell-Digest stimmt nicht mit dem Testplan überein","Benchmarklauf nicht startbar","Benchmarklauf fehlt oder ist inkonsistent"]);
-// Reason of a failed run for panel and server log.
-const explained=job=>job.errorPublic||EXPLAINED.has(job.error);
-const publicReason=job=>!job?.error?null:job.phase==="recovery"?"Wiederherstellung erforderlich":
-  job.phase==="aborted"?"Auf Anforderung abgebrochen":explained(job)?job.error:"Lauf nicht abgeschlossen. Fehlerart im Serverprotokoll.";
-const deny=(status,message)=>Object.assign(Error(message),{status});
+const deny=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code:"EINFO_MAINTENANCE_"+code}:{})});
 const stopped=p=>p?.running===false&&p.starting===false&&p.stopping===false;
 const idPattern="[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 const control=new RegExp("^/api/admin/ki-benchmark/runs/("+idPattern+")/(pause|abort)$");
@@ -39,7 +28,8 @@ function defaultIdentity(){
 }
 export function createExerciseRuntime({repository,gate,markers,readSession,hasAdmin,isUnlocked,readWorkspace,
   processes,scanStats,backupIdle,externalWritersStopped,rollbackTransaction,dataDir,getOnlineRoles,
-  loadConfiguration,localBaseUrl,loadTemplates,readBehavior,loadSummaryOverrides,services,systemIdentity=defaultIdentity}){
+  loadConfiguration,localBaseUrl,loadTemplates,readBehavior,loadSummaryOverrides,services,systemIdentity=defaultIdentity,
+  logFailure=()=>{}}){
   if(typeof markers?.checkPeers!=="function"||![readSession,hasAdmin,isUnlocked,readWorkspace,processes,
     scanStats,backupIdle,externalWritersStopped,loadTemplates,readBehavior].every(fn=>typeof fn==="function"))
     throw TypeError("Übungsdienst nicht vollständig konfiguriert");
@@ -62,7 +52,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     // 3.3). It only requires that no Stab runs: a prepared normal workspace
     // ("planned") or the workspace of an ended Stab ("ended") both qualify.
     if(!state?.scenario_id||state.active!==false||!["planned","ended"].includes(state.status)||state.demo_started_at!=null)
-      throw deny(409,"Für die Übung darf kein Stab aktiv und kein Demomodus eingeschaltet sein");
+      throw deny(409,"Für die Übung darf kein Stab aktiv und kein Demomodus eingeschaltet sein","STAFF_ACTIVE");
     return {id:state.scenario_id,generation:state.generation??null};
   }
   let ownsGate=false;
@@ -70,9 +60,14 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     repository:markers,authorize:({actor})=>authorize(actor),
     gate:{
       async enter(){
-        if(gate.active)throw deny(409,"Andere Wartung aktiv");
+        if(gate.active)throw deny(409,"Andere Wartung aktiv","CONFLICT");
         ownsGate=true;
-        try{await gate.enter();}catch(error){ownsGate=false;throw error;}
+        try{await gate.enter();}catch(error){
+          ownsGate=false;
+          // Drain refused: another write process is still active.
+          if(error?.status===409&&error.code===undefined)error.code="EINFO_MAINTENANCE_OPEN_REQUESTS";
+          throw error;
+        }
       },
       leave(){ownsGate=false;gate.leave();}
     },
@@ -96,8 +91,16 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
   // fictional base defines them. The actual workspace must still be inactive.
   const probe=createOperationalSimulationProbe({rollbackTransaction,dataDir,base:FICTIONAL_BASE});
   const resolveScope=async()=>{await workspace();return {...FICTIONAL_BASE.scope};};
+  // One entry per failed run: journal and technical server log. A failing log
+  // must never change the outcome of the run.
+  function report(entry){
+    try{
+      console.warn("[ki-benchmark] Lauf nicht abgeschlossen: "+JSON.stringify(entry));
+      logFailure(entry);
+    }catch{/* diagnostics only */}
+  }
   const manager=createExerciseManager({repository,maintenance,authorize,loadConfiguration,localBaseUrl,
-    resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides});
+    resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides,report});
   // During drain, the start request itself can still be counted. Only
   // status/pause/abort may use the live, non-touching session reader.
   function maintenanceControl(method,path){
@@ -131,8 +134,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       }
       if(action==="status"){
         const {active,last}=await manager.status(actor);
-        const clean=job=>{if(!job)return null;const {errorPublic,errorKind,...rest}=job;return {...rest,error:publicReason(job)};};
-        return {active:clean(active),last:clean(last),maintenance:admission.status()};
+        return {active,last,maintenance:admission.status()};
       }
       if(action==="models"){
         if(gate.active)throw deny(409,"Wartung aktiv");
@@ -169,9 +171,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
         throw error;
       }
       handedOff=true;
-      restoring=manager.settle().catch(()=>null).then(async result=>{
-        // Never the raw message of an unexpected error: it could hold model output.
-        if(result?.error)console.warn("[ki-benchmark] Lauf "+runId+" "+result.phase+": "+publicReason(result)+(explained(result)?"":" ("+result.errorKind+")"));
+      restoring=manager.settle().catch(()=>null).then(async()=>{
         if(writersConfirmedFor===runId)writersConfirmedFor=null;
         if(snapshot)await restore(snapshot);
       });
@@ -220,5 +220,5 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     const [,id,action]=control.exec(req.path);
     return handle(req,res,action,id);
   }
-  return Object.freeze({maintenanceControl,dispatchControl,handle,async settle(){const result=await manager.settle();await restoring;return result;}});
+  return Object.freeze({exclusive:()=>ownsGate&&gate.active===true,maintenanceControl,dispatchControl,handle,async settle(){const result=await manager.settle();await restoring;return result;}});
 }

@@ -1,5 +1,6 @@
 // Internal composition only. No listener or startup side effects. Admission,
 // actor, scope and SQL probe are supplied by Core, never by HTTP parameters.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {isDeepStrictEqual} from "node:util";
 import {validatePlannedProfile} from "./profiles.mjs";
 import {createBenchmarkManager} from "./manager.mjs";
@@ -19,7 +20,7 @@ import {normalizeTaskConfig,selectTaskConfig,resolveLlmServerUrl} from "../../se
 import {CONFIG} from "../../chatbot/server/config.js";
 
 export function createExerciseManager({repository,maintenance,authorize,loadConfiguration,localBaseUrl,
-  resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides,
+  resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides,report,
   knowledge=createKnowledgeProvider({loadConfiguration,localBaseUrl,readBehavior})}){
   const planner=createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
     executionTasks:["operations"],numBatch:CONFIG.llmNumBatch||512});
@@ -58,7 +59,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     validateSequence(plan,PACK_COURSE_STEPS,packCourseTime);
     return repository.create({...data,plan});
   }},authorize,loadConfiguration,localBaseUrl,executionTasks:["operations"],loadLongCases:loadPackCourse,numBatch:CONFIG.llmNumBatch||512});
-  const reject=()=>{throw Object.assign(Error("Nur vollständige Hochwasserübungen, ScenarioPack und unterstützte Standardläufe sind zulässig"),{status:409});};
+  const reject=()=>{throw new BenchmarkFailure("PLAN_INVALID","Nur vollständige Hochwasserübungen, ScenarioPack und unterstützte Standardläufe sind zulässig",{status:409});};
   // Validate the actual plan under the runner's lease, including resume.
   // Never start or change the status of an unrelated queued job.
   function validateSequence(plan,total,timeOf){
@@ -105,7 +106,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
   }
   const guardedRepository={...repository,async load(id){
     const run=await repository.load(id);
-    if(isOutdatedRun(run))throw Object.assign(Error(CATALOG_OUTDATED),{status:409});
+    if(isOutdatedRun(run))throw new BenchmarkFailure("CATALOG_OUTDATED",CATALOG_OUTDATED,{status:409});
     if(run?.plan?.[0]?.retryOf!==undefined){
       await validateRetry(repository,run.plan,validateOriginal);
       await verifyCustomTextPlan(run.plan,repository);
@@ -115,7 +116,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     await verifyCustomTextPlan(run.plan,repository);
     return run;
   }};
-  return createBenchmarkManager({repository:guardedRepository,maintenance,authorize,
+  return createBenchmarkManager({repository:guardedRepository,maintenance,authorize,report,
     planner:{prepare(args){
       const request=args.request;
       if(request?.retryOf!==undefined)return prepareRetry({repository,authorize,actor:args.actor,request,validateOriginal});
@@ -178,7 +179,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
         },resolveServerUrl:async serverId=>{
         if(serverId==="local")return localBaseUrl;
         const url=resolveLlmServerUrl(await snapshot(),serverId);
-        if(!url)throw Error("Konfigurierter Modellserver fehlt");
+        if(!url)throw new BenchmarkFailure("SERVER_CHANGED","Konfigurierter Modellserver fehlt");
         return url;
       }});
       let embedding=null; // fingerprint of a run with knowledge base
