@@ -11,7 +11,7 @@
   ],
   "entries": [
     { "id": "meldeformular", "triggers": ["meldung", "meldungen", "meldezettel", "meldezettels", "meldezetteln"], "terms": ["Meldeaufnahmeformular", "Meldeaufnahmeformulars"] },
-    { "id": "sachgebiet", "triggers": ["sachgebiet", "stelle", "stabsstelle"], "heading": "Aufgaben des Sachgebietes {N}" },
+    { "id": "sachgebiet", "triggers": ["sachgebiet", "sachgebietes", "sachgebiets", "stelle", "stabsstelle"], "heading": "Aufgaben des Sachgebietes {N}" },
     { "id": "stabsleiter", "triggers": ["leiter des stabes", "leiters des stabes", "ltstb", "ldstb"], "terms": ["Leiter der Stabsarbeit", "Leiters der Stabsarbeit"] }
   ]
 }

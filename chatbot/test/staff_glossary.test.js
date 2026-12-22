@@ -41,6 +41,13 @@ describe("Glossar der Stabsbegriffe (fiktive Texte)", () => {
     // Je zur Hälfte aus zwei Kapiteln: Kein einzelnes Kapitel deckt mehr als ein Viertel der Frage ab.
     expect(find("Welche Stelle zählt Vögel, malt Bilder und repariert?", texts)).toEqual([]);
   });
+  it("wählt bei ausdrücklich genanntem Sachgebiet nur dessen Kapitel", () => {
+    const texts = [chapter(1, "zählt Boote."), chapter(4, "liefert Decken.")];
+    expect(find("Welche Aufgaben hat das Sachgebiet S4?", texts)).toEqual([1]);
+    expect(find("Was sind die Aufgaben des Sachgebietes 4?", texts)).toEqual([1]);
+    expect(find("Welche Aufgaben hat das Sachgebiet S6?", texts)).toEqual([]);
+    expect(find("Welche Aufgaben hat eine Stelle?", texts)).toEqual([]);
+  });
   it("übergeht Inhaltsverzeichnisse und Fragen ohne Tätigkeit", () => {
     expect(find("Welche Stelle betreut Versorgung?", ["4.5.5. Aufgaben des Sachgebietes 4 – Versorgung (S4) Seite 44 4.5.6. Weiteres Seite 45"])).toEqual([]);
     expect(expandStaffQuery("Welche Stelle ist das?")).toEqual([]);
@@ -139,6 +146,16 @@ describe("ausgelieferter Index", () => {
     }
     expect(checked).toBeGreaterThan(25);
   }, 60000);
+  it("liefert zu jedem genannten Sachgebiet dessen Kapitel", () => {
+    const all = chunks.map((_, i) => i);
+    // Kapitel 3 steht angeschnitten in 1395 und vollständig in 1396.
+    expect(staffGlossaryMatches("Welche Aufgaben hat S3 als Sachgebiet?", chunks, all)).toEqual([1396]);
+    for (let n = 1; n <= 6; n++) {
+      const [index] = staffGlossaryMatches(`Welche Aufgaben hat das Sachgebiet S${n}?`, chunks, all);
+      expect(chunks[index]?.fileName, "S" + n).toContain("Richtlinie_fuer_das_Fuehren");
+      expect(chunks[index].text, "S" + n).toContain(`Das Sachgebiet ${n} `);
+    }
+  });
   it("lässt die 50 Geo-Suchfälle unberührt", () => {
     const geo = standardCases.filter((item) => item.task === "rag");
     expect(geo).toHaveLength(50);
