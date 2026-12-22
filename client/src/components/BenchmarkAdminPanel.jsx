@@ -135,6 +135,7 @@ const phases={starting:"Startprüfung",accepted:"Start angefordert",running:"Lä
 const runModes={
   "operations/long":"Hochwasserübung · 100 Schritte",
   "operations/experimental":"ScenarioPack · 21 unabhängige Protokollfälle",
+  "operations/pack-course":"ScenarioPack · durchgehender Verlauf mit 36 Takten",
   "chat/quick":"Stabschat · Kurztest mit 10 Fällen",
   "chat/full":"Stabschat · alle Standardfälle",
   "chat/knowledge-quick":"Stabschat · mit Wissensbasis · Kurztest",
@@ -165,7 +166,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [inventory,setInventory]=useState(null),[models,setModels]=useState([]),[repetitions,setRepetitions]=useState("1");
   // Single standard steps exclude the 21 separate ScenarioPack cases.
-  const steps=mode==="experimental"?21:mode==="long"?100:mode==="quick"||mode==="knowledge-quick"?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
+  const steps=mode==="experimental"?21:mode==="pack-course"?36:mode==="long"?100:mode==="quick"||mode==="knowledge-quick"?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
     Math.max(0,(coverage.find(c=>c.task===task)?.provided??0)-(task==="operations"?21:0));
   const maxSteps=steps*maxVariants*(models.length+1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
@@ -292,10 +293,11 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
       {models.length>0&&<div className="flex flex-wrap gap-2">{models.map(m=><button type="button" className={button} data-help="ki-benchmark.removeModel" disabled={blocked} key={m.serverId+m.inventoryId} onClick={()=>setModels(models.filter(c=>c!==m))}>{m.name} · {m.serverId} entfernen</button>)}</div>}
       {mode?.startsWith("knowledge-")&&<p className="rounded border bg-amber-50 p-2">Verwendet den aktuellen Wissensindex und das eingestellte Embedding-Modell. Nach „Indexierung starten“ einen neuen Lauf planen. Das Prüfpaket enthält Auszüge der Wissensbasis und ist vertraulich.</p>}
       {task==="scan"&&<p className="rounded border bg-amber-50 p-2">{steps?`${steps} aktive Feldreferenzen.`:"Zuerst unten Meldezettel importieren."} Es laufen nur Modelle mit Bilderkennung, jeweils mit den eingestellten Scan-Parametern. Ein Prüfpaket gibt es dafür nicht, die Bilder bleiben in ESAS.</p>}
+      {mode==="pack-course"&&<p>Fiktives Hochwasser über sechs Stunden. Pegel, Dammstatus und Meldungen schreibt ESAS fort, das Modell beantwortet je Takt die offene Rückfrage. Die 21 Einzelfälle sind eine eigene Gruppe.</p>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
       {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
-        <span className="break-all">{r.retryOf?"Fehlerwiederholung · "+(r.exercise?"Hochwasserübung":r.textRun==="operations/experimental"?"ScenarioPack":TASKS[r.textRun.split("/")[0]]):runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
+        <span className="break-all">{r.retryOf?"Fehlerwiederholung · "+(r.exercise?"Hochwasserübung":r.textRun==="operations/experimental"?"ScenarioPack":r.textRun==="operations/pack-course"?"ScenarioPack-Verlauf":TASKS[r.textRun.split("/")[0]]):runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
       </div>)}
     </>}
   </section>;

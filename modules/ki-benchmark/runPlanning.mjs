@@ -10,7 +10,7 @@ import {isScanBenchmarkField} from "../../server/services/scan/scanAi.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
 import {candidateProfiles,taskConfigurationFingerprint,configTask} from "./profiles.mjs";
 import {verifyReviewedOcrFixture,verifyReviewedOcrReference} from "./ocrFixtures.mjs";
-import {buildExecutionPlan} from "./runner.mjs";
+import {buildExecutionPlan,sequenceMinimum} from "./runner.mjs";
 import {createOllamaAdapter,isRemoteOllamaModel,assertBenchmarkModelCapabilities} from "./ollama.mjs";
 
 const tasks=["start","operations","chat","situation-question","analysis","summarization","scan","rag"];
@@ -73,7 +73,7 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
     let cases=[];
     if(mode==="long"){
       cases=await loadLongCases({signal});
-      if(!Array.isArray(cases)||cases.length<100||cases.some(f=>f?.task!=="operations"||!text(f.version)))
+      if(!Array.isArray(cases)||cases.length<sequenceMinimum({fixture:cases[0]})||cases.some(f=>f?.task!=="operations"||!text(f.version)))
         throw conflict("Keine vollständige versionierte Langzeittestfolge verfügbar");
     }else if(includeStandard){
       cases=standardCases.filter(f=>selectedTasks.includes(f.task));

@@ -4,6 +4,7 @@ import {validateCustomTextPlan} from "./textProvider.mjs";
 import {validKnowledgeFingerprint} from "./knowledgeProvider.mjs";
 import {standardCases} from "./catalog.mjs";
 import {loadExerciseCases} from "./longExercise.mjs";
+import {loadPackCourse} from "./packCourse.mjs";
 import {validBaseProof} from "./fictionalBase.mjs";
 import {isStandardSimulationCase} from "./standardSimulation.mjs";
 
@@ -12,8 +13,9 @@ const hash=value=>createHash("sha256").update(typeof value==="string"?value:JSON
 const reject=message=>{throw Object.assign(Error(message),{status:409});};
 const standard=new Map(standardCases.map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
 const exercise=new Map(loadExerciseCases().map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
+const course=new Map(loadPackCourse().map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
 const noBase="Fiktiver Ausgangszustand nicht nachgewiesen. Kein Prüfpaket für diesen Lauf.";
-function exerciseEvidence(runId,sequence,result){
+function exerciseEvidence(runId,sequence,result,isCourse){
   const {modelContextSha256,sequenceCheckpoint,evaluation}=result;
   if(typeof modelContextSha256!=="string"||!(/^[a-f0-9]{64}$/).test(modelContextSha256))
     reject("Prüfsumme des Übungskontexts fehlt");
@@ -27,8 +29,8 @@ function exerciseEvidence(runId,sequence,result){
   }
   let operations;
   try{operations=JSON.parse(last.raw).operations;}catch{}
-  if(!operations?.board||!operations?.protokoll)reject("Ungültige Übungsoperationen");
-  return {modelContextSha256,appliedOperations:{board:operations.board,protokoll:operations.protokoll}};
+  if(!isCourse&&!operations?.board||!operations?.protokoll)reject("Ungültige Übungsoperationen");
+  return {modelContextSha256,appliedOperations:{...(isCourse?{}:{board:operations.board}),protokoll:operations.protokoll}};
 }
 export function reviewPackage(run,rows){
   if(run?.status!=="completed"||!run.nextIndex||run.nextIndex!==run.plan.length||rows.length!==run.nextIndex)
@@ -58,7 +60,7 @@ export function reviewPackage(run,rows){
     // Standard start/step cases (3.5) add catalog-defined fictional rows,
     // so each case has its own proven base digest.
     const single=!sequence&&isStandardSimulationCase(f)&&r.simulationPhase===(f.task==="start"?"start":"operations");
-    const simulated=single||f.task==="operations"&&(sequence?isDeepStrictEqual(exercise.get(f.id),f)&&r.simulationPhase==="operations":
+    const simulated=single||f.task==="operations"&&(sequence?isDeepStrictEqual(exercise.get(f.id),f)&&r.simulationPhase==="operations"||isDeepStrictEqual(course.get(f.id),f)&&r.simulationPhase==="experimental":
       f.context?.phase==="experimental"&&isDeepStrictEqual(standard.get(f.id),f)&&r.simulationPhase==="experimental");
     if(!text&&!simulated)reject(noBase);
     const proof=simulated?{version:r.baseVersion,digest:r.baseDigest}:null;
@@ -74,7 +76,7 @@ export function reviewPackage(run,rows){
       answer:r.raw,answerSha256:hash(r.raw),...(proof?{base:proof}:{}),
       ...(f.task==="rag"?{geo:{corpus:f.fixture.corpus,bbox:f.fixture.bbox??null,expectedIds:f.expectedIds,rankedIds:r.rankedIds??null,exactSet:r.evaluation.retrieval?.exactSet??null}}:{}),
       ...(fingerprint?{knowledge:{intent:r.knowledge.intent,chunks:r.knowledge.chunks}}:{}),
-      ...(sequence?exerciseEvidence(run.id,sequence,r):{}),
+      ...(sequence?exerciseEvidence(run.id,sequence,r,course.has(f.id)):{}),
       technical:{completed,firstSchemaValid,finalSchemaValid,applicationVerified,applicationRejected,rollbackVerified}};
   });
   const shared=[...bases][0];

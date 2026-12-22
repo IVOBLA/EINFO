@@ -92,13 +92,16 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
           activeRoles:active,incidentIds:new Set(byId.keys()),protocolNumbers:new Set(entries.map(row=>row.nr))
         });
         if(!validation.valid)throw fail("Ungültige KI-Antwort: "+validation.error);
-        // These isolated ScenarioPack cases have no task deltas or open
-        // questions. Never drop effects, truncate or partially apply replies.
+        // Independent ScenarioPack cases have no task deltas or open questions;
+        // the continuous course names its open questions explicitly. Answers
+        // to them do not count against the limit of free messages. Never drop
+        // effects, truncate or partially apply replies.
         if(strict.phase==="experimental"){
-          const entries=validation.parsed.operations.protokoll.create;
+          const all=validation.parsed.operations.protokoll.create,open=context.openProtocolNumbers??[];
+          const entries=all.filter(row=>row.bezugNr===undefined),answered=all.filter(row=>row.bezugNr!==undefined).map(row=>row.bezugNr);
           if(!Number.isSafeInteger(context.protocolMin)||context.protocolMin<0||entries.length<context.protocolMin||
             !Number.isSafeInteger(context.protocolLimit)||context.protocolLimit<0||context.protocolLimit>500||
-            entries.length>context.protocolLimit||entries.some(row=>row.bezugNr!==undefined)||
+            entries.length>context.protocolLimit||!Array.isArray(open)||answered.some(nr=>!open.includes(nr))||new Set(answered).size!==answered.length||
             !Array.isArray(context.activeRoles)||JSON.stringify(active)!==JSON.stringify(context.activeRoles))
             throw fail("Experimenteller Meldungsrahmen oder Rollenstand ungültig",409);
         }

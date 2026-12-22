@@ -131,6 +131,8 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       CASE WHEN status IN ('queued','paused') THEN COALESCE(plan #>> '{0,fixture,id}'='hochwasser-001' AND plan #>> '{0,sequence,total}'='100',false) ELSE false END AS exercise,
       CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='experimental'
         AND plan #>> '{0,fixture,context,phase}'='experimental' THEN 'operations/experimental'
+        WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='pack-course'
+        AND plan #>> '{0,fixture,id}'='pack-verlauf-001' THEN 'operations/pack-course'
         WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full','custom')
         AND plan #>> '{0,fixture,task}' IN ('chat','summarization','situation-question','analysis','start','operations','rag')
         OR status IN ('queued','paused') AND plan #>> '{0,fixture,task}'='scan' AND plan #>> '{0,textMode}'='scan'

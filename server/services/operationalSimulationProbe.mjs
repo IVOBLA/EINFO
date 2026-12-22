@@ -23,10 +23,14 @@ function fingerprint(snapshot,{replayed=false}={}){
   const protocol=data.protocol.map(({id,...entry})=>entry);
   return digest({...data,board,protocol});
 }
-const contextFor=(snapshot,step)=>({scope:snapshot.scope,stepId:step.stepId,capturedAt:step.capturedAt,...snapshot.revisions});
+// Steps of the ScenarioPack course (phase "experimental") carry their message
+// frame. During replay the already confirmed answers are bound by the digest.
+const contextFor=(snapshot,step,experimental)=>({scope:snapshot.scope,stepId:step.stepId,capturedAt:step.capturedAt,...snapshot.revisions,
+  ...(step.phase==="experimental"?{activeRoles:snapshot.roles.active,...(experimental??{protocolMin:0,protocolLimit:500,
+    openProtocolNumbers:snapshot.protocol.map(row=>row.nr)})}:{})});
 function checkStep(step){
   if(typeof step?.stepId!=="string"||!stepPattern.test(step.stepId)||typeof step.capturedAt!=="string"||
-     !Number.isFinite(Date.parse(step.capturedAt)))throw mismatch("Ungültige bestätigte Simulationsschrittkennung");
+     !Number.isFinite(Date.parse(step.capturedAt))||step.phase!==undefined&&step.phase!=="experimental")throw mismatch("Ungültige bestätigte Simulationsschrittkennung");
 }
 function checkHistory(history,baselineDigest){
   if(!Array.isArray(history)||history.length>10000||Buffer.byteLength(JSON.stringify(history))>1024*1024||
@@ -192,7 +196,7 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ba
         // never from the current model response. Recheck all operations.
         const historical=createChatbot(async()=>entry.activeRoles);
         const result=await historical.applyValidated({scope,context:contextFor(snapshot,entry),raw:entry.raw,
-          phase:"operations",lease:held,includeSnapshot:true});
+          phase:entry.phase??"operations",lease:held,includeSnapshot:true});
         snapshot=result.snapshot;
         if(JSON.stringify(snapshot.roles.active)!==JSON.stringify(entry.activeRoles)||
            fingerprint(snapshot,{replayed:true})!==entry.stateDigest)
@@ -211,18 +215,19 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ba
     const value=await fenced(lease,(chatbot,held,createChatbot)=>restoreSequence({scope,history,baselineDigest},chatbot,held,createChatbot));
     return {rollbackVerified:true,...value};
   }
-  async function applySequence({scope,history=[],baselineDigest,expectedStateDigest,expectedActiveRoles,stepId,capturedAt,raw,lease}){
-    const step={stepId,capturedAt};
+  async function applySequence({scope,history=[],baselineDigest,expectedStateDigest,expectedActiveRoles,stepId,capturedAt,raw,lease,phase,experimental}){
+    const step={stepId,capturedAt,...(phase===undefined?{}:{phase})};
     checkStep(step);
     const ids=checkHistory(history,baselineDigest);
     if(ids.has(stepId)||!hashPattern.test(baselineDigest)||!hashPattern.test(expectedStateDigest)||!Array.isArray(expectedActiveRoles))
       throw mismatch("Simulationsschritt passt nicht zum bestätigten Verlauf");
+    if((phase==="experimental")!==(experimental!==undefined))throw mismatch("Meldungsrahmen des Simulationsschritts fehlt");
     const result=await fenced(lease,async(chatbot,held,createChatbot)=>{
       const before=await restoreSequence({scope,history,baselineDigest},chatbot,held,createChatbot);
       if(before.stateDigest!==expectedStateDigest||JSON.stringify(before.snapshot.roles.active)!==JSON.stringify(expectedActiveRoles))
         throw mismatch("Simulationskontext vor Anwendung verändert");
-      const {snapshot,...applied}=await chatbot.applyValidated({scope,context:contextFor(before.snapshot,step),
-        raw,phase:"operations",lease:held,includeSnapshot:true});
+      const {snapshot,...applied}=await chatbot.applyValidated({scope,context:contextFor(before.snapshot,step,experimental),
+        raw,phase:phase??"operations",lease:held,includeSnapshot:true});
       if(JSON.stringify(snapshot.roles.active)!==JSON.stringify(expectedActiveRoles))
         throw mismatch("Simulationsrollen während der Anwendung verändert");
       const stateDigest=fingerprint(snapshot,{replayed:true});
@@ -230,7 +235,7 @@ export function createOperationalSimulationProbe({rollbackTransaction,dataDir,ba
       // not a raw, rejected model response. Their actual IDs/number state is
       // bound by the digest, and revision maps are reconstructed on replay.
       const acceptedStep={...step,activeRoles:snapshot.roles.active,stateDigest,
-        raw:JSON.stringify({operations:{board:applied.board.appliedOps,protokoll:applied.protokoll.appliedOps}})};
+        raw:JSON.stringify({operations:{...(phase==="experimental"?{}:{board:applied.board.appliedOps}),protokoll:applied.protokoll.appliedOps}})};
       return {snapshot,applied,baselineDigest,stateDigest,acceptedStep,base:before.base};
     });
     return {applicationVerified:true,rollbackVerified:true,...result};

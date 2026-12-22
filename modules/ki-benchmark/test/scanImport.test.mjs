@@ -159,7 +159,7 @@ test("fiktives Leerformular: produktive Blattaufbereitung, Import, Laufgruppe Me
   assert.equal(byField.datum.exact,true);// The production path reads large fields line by line; the double repeats itself.
   assert.match(rows.find(({result:r})=>r.scanField==="information").result.raw,/^Fiktiver Keller überflutet/);assert.equal(byField.kanal.falseFill,true);
   const [group]=compareRun(run,rows);
-  assert.equal(group.ocr.count,3);assert.equal(group.ocr.exact,1);assert.equal(group.ocr.falseFill,1);assert.ok(group.ocr.cer>0);
+  assert.equal(group.ocr.count,3);assert.equal(group.ocr.exact,Object.values(byField).filter(o=>o.exact).length);assert.equal(group.ocr.falseFill,1);assert.ok(group.ocr.cer>0);
   assert.throws(()=>reviewPackage(run,rows),{status:409});
   const failed=structuredClone(rows);failed[1].result.evaluation.completed=false;
   assert.equal((await buildRetryPlan({...repository,comparisonRows:async()=>failed},runId,()=>{})).length,1);

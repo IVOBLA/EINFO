@@ -12,6 +12,7 @@ import {createStandardSimulationProvider,simulationTasks,validateStandardSimulat
 import {createKnowledgeProvider} from "./knowledgeProvider.mjs";
 import {prepareRetry,validateRetry} from "./retryPlan.mjs";
 import {createReviewedScanLoader,isRunnableScanCase,validateScanPlan} from "./ocrFixtures.mjs";
+import {createPackCourseProvider,isPackCourse,loadPackCourse,packCourseTime,PACK_COURSE_STEPS} from "./packCourse.mjs";
 import {exerciseTime} from "./longExercise.mjs";
 import {normalizeTaskConfig,selectTaskConfig,resolveLlmServerUrl} from "../../server/utils/llmTaskConfig.mjs";
 import {CONFIG} from "../../chatbot/server/config.js";
@@ -50,9 +51,28 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     await verifyCustomTextPlan(plan,repository);
     return repository.create({...data,plan});
   }},authorize,loadConfiguration,localBaseUrl,executionTasks:["scan"],numBatch:CONFIG.llmNumBatch||512});
+  // ScenarioPack as one continuous course; separate from the 21 cases.
+  const coursePlanner=createConfiguredRunPlanner({repository:{...repository,create(data){
+    const plan=JSON.parse(JSON.stringify(data.plan.map(item=>({...item,textMode:"pack-course"}))));
+    validateSequence(plan,PACK_COURSE_STEPS,packCourseTime);
+    return repository.create({...data,plan});
+  }},authorize,loadConfiguration,localBaseUrl,executionTasks:["operations"],loadLongCases:loadPackCourse,numBatch:CONFIG.llmNumBatch||512});
   const reject=()=>{throw Object.assign(Error("Nur vollständige Hochwasserübungen, ScenarioPack und unterstützte Standardläufe sind zulässig"),{status:409});};
   // Validate the actual plan under the runner's lease, including resume.
   // Never start or change the status of an unrelated queued job.
+  function validateSequence(plan,total,timeOf){
+    if(!plan.length||plan.length%total)reject();
+    for(const [index,item] of plan.entries()){
+      if(!item?.sequence||!item.model?.profile?.id||!item.model.taskConfigId||item.index!==index||item.textMode!==plan[0].textMode||
+        item.sequence.startIndex!==index-index%total||item.sequence.step!==index%total)reject();
+      if(index%total===0){
+        if(!/^[a-f0-9]{64}$/i.test(item.model.serverFingerprint??"")||!item.model.ollamaVersion||
+           !/^[a-f0-9]{64}$/i.test(item.model.taskConfigId))reject();
+        validatePlannedProfile("operations",item.model.profile);
+      }else if(!isDeepStrictEqual(item.model,plan[index-index%total].model))reject();
+      timeOf({item,fixture:item.fixture});
+    }
+  }
   function validateOriginal(run){
     if(!Array.isArray(run?.plan)||!run.plan.length||run.plan.length>10000)reject();
     if(run.plan[0]?.textMode==="experimental"){
@@ -75,17 +95,11 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       validateStandardSimulationPlan(run.plan);
       return run;
     }
-    if(run.plan.length%100)reject();
-    for(const [index,item] of run.plan.entries()){
-      if(!item?.sequence||!item.model?.profile?.id||!item.model.taskConfigId||item.index!==index||
-        item.sequence.startIndex!==index-index%100||item.sequence.step!==index%100)reject();
-      if(index%100===0){
-        if(!/^[a-f0-9]{64}$/i.test(item.model.serverFingerprint??"")||!item.model.ollamaVersion||
-           !/^[a-f0-9]{64}$/i.test(item.model.taskConfigId))reject();
-        validatePlannedProfile("operations",item.model.profile);
-      }else if(!isDeepStrictEqual(item.model,run.plan[index-index%100].model))reject();
-      exerciseTime({item,fixture:item.fixture});
+    if(run.plan[0]?.textMode==="pack-course"){
+      validateSequence(run.plan,PACK_COURSE_STEPS,packCourseTime);
+      return run;
     }
+    validateSequence(run.plan,100,exerciseTime);
     return run;
   }
   const guardedRepository={...repository,async load(id){
@@ -109,6 +123,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
         if(request.tasks?.length!==1||request.tasks[0]!=="chat"||request.customCaseIds!==undefined||request.includeStandard===false)reject();
         return standardPlanner(request.mode).prepare({...args,request:{...request,mode:request.mode.slice("knowledge-".length)}});
       }
+      if(request?.mode==="pack-course")return coursePlanner.prepare({...args,request:{...request,mode:"long"}});
       if(request?.mode==="experimental")return standardPlanner("experimental").prepare({...args,request:{...request,mode:"full"}});
       if(request?.mode==="scan"){
         const {mode,...rest}=request;
@@ -140,6 +155,12 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       const snapshot=async()=>normalizeTaskConfig(await loadConfiguration());
       const provider=createExerciseProvider({probe,resolveScope,loadTemplates,readBehavior,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
+      const course=createPackCourseProvider({probe,resolveScope,loadTemplates,readBehavior,
+        loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
+      const sequences={
+        prepareSequenceCase:args=>(isPackCourse(args.item)?course:provider).prepareSequenceCase(args),
+        advanceSequenceContext:args=>(isPackCourse(args.item)?course:provider).advanceSequenceContext(args),
+        applySimulationProbe:args=>(args.phase==="experimental"?course:provider).applySimulationProbe(args)};
       const prepareCase=createTextProvider({loadTemplates,loadSummaryOverrides,knowledge,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
       // Fixed independent protocol exercises, never the active scenario pack.
@@ -148,7 +169,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       const standardSimulationProvider=typeof probe.capture==="function"?createStandardSimulationProvider({probe,resolveScope,loadTemplates,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)}):undefined;
       const loadScan=typeof repository.loadCustomCase==="function"?createReviewedScanLoader({repository}):undefined;
-      const adapter=createBenchmarkProcessAdapter({...provider,loadScan,loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task),experimentalProvider,standardSimulationProvider,prepareCase,
+      const adapter=createBenchmarkProcessAdapter({...sequences,loadScan,loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task),experimentalProvider,standardSimulationProvider,prepareCase,
         async verifyCompleted({plan,signal}){
           const expected=plan[0]?.knowledge;
           if(expected!==undefined)await knowledge.verify({expected,signal});
