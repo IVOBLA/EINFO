@@ -119,14 +119,15 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       same(await inventory(core),clean.core);
       same(await inventory(config),clean.config);
       assert.equal((await config.query("SELECT to_regprocedure('public.ki_benchmark_set_execution(boolean,text,text,text)') AS f")).rows[0].f,null);
+      assert.equal((await core.query("SELECT to_regprocedure('public.ki_benchmark_delete_run(uuid)') AS f")).rows[0].f,null);
     };
 
-    await t.test("Modulrevision: jeder Core-/Config-Stand 0 bis 3 wird verlustfrei auf 3/3 gehoben und rückstandsfrei entfernt",async()=>{
-      for(let c=0;c<=3;c++)for(let k=0;k<=3;k++){
+    await t.test("Modulrevision: jeder Core-/Config-Stand (Core 0 bis 4, Config 0 bis 3) wird verlustfrei auf 4/3 gehoben und rückstandsfrei entfernt",async()=>{
+      for(let c=0;c<=4;c++)for(let k=0;k<=3;k++){
         await seed(c,k);
         assert.deepEqual(await versions(),[c,k]);
         assert.deepEqual((await change("install")).current,{installed:true,partial:false},c+"/"+k);
-        assert.deepEqual(await versions(),[3,3]);
+        assert.deepEqual(await versions(),[4,3]);
         assertData(await data(),c,k);
         // Repeating the installation is a repair without data loss.
         const before=await data();
@@ -148,12 +149,12 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
         try{await changeBenchmarkInstallation({core:wrap(core),config:wrap(config),action,verifyStopped:deps().verifyStopped});return false;}
         catch(error){if(error.message!=="CI-Abbruch")throw error;return true;}
       };
-      for(const revision of [0,1,2]){
+      for(const revision of [0,1,2,3]){
         let points=0;
         for(let n=1;;n++){
           await seed(revision,revision);
           const stopped=await interrupted("install",n);
-          for(const version of await versions())assert.ok([revision,3].includes(version),"gemischter Stand "+version);
+          for(const [i,version] of (await versions()).entries())assert.ok([revision,[4,3][i]].includes(version),"gemischter Stand "+version);
           if(stopped){points++;assert.deepEqual((await change("install")).current,{installed:true,partial:false});}
           assertData(await data(),revision,revision);
           await change("remove");
@@ -166,7 +167,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       for(let n=1;;n++){
         await seed(3,3);await change("install");
         const stopped=await interrupted("remove",n);
-        for(const version of await versions())assert.ok([0,3].includes(version));
+        for(const [i,version] of (await versions()).entries())assert.ok([0,[4,3][i]].includes(version));
         if(stopped){points++;await change("remove");}
         await assertClean();
         if(!stopped)break;
@@ -230,7 +231,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       await restoreBoth(older);
       assert.deepEqual(await versions(),[2,2]);
       await change("install");
-      assert.deepEqual(await versions(),[3,3]);
+      assert.deepEqual(await versions(),[4,3]);
       assertData(await data(),2,2);
       await usable();
 
@@ -248,7 +249,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       await change("install");
       await core.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1,'recovery','[]','ci','ci')",[RUN]);
       await assert.rejects(change("remove"),{status:409});
-      assert.deepEqual(await versions(),[3,3]);
+      assert.deepEqual(await versions(),[4,3]);
       await core.query("DELETE FROM public.ki_benchmark_runs");
       await change("remove");
       await assertClean();

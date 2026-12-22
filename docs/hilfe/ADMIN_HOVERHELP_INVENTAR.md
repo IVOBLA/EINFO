@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 620 |
-| davon mit Hoverhelp | 620 (100 %) |
-| Hilfetexte (Controls) | 625 |
+| Bedienelemente im Adminpanel | 623 |
+| davon mit Hoverhelp | 623 (100 %) |
+| Hilfetexte (Controls) | 628 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 56 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 59 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -364,14 +364,17 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | input:checkbox | `ki-benchmark.confirmReference` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.save` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.cancel` |
-| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.retry` |
-| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.comparison` |
-| components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.csv` |
-| components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.json` |
-| components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.pdf` |
-| components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.reviewPackage` |
-| components/BenchmarkAdminPanel.jsx | input:file | `ki-benchmark.importReviews` |
-| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.review` |
+| components/BenchmarkRunList.jsx | input:checkbox | `ki-benchmark.showOlder` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.comparison` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.review` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.more` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.csv` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.json` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.pdf` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.reviewPackage` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.retry` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.deleteRun` |
+| components/BenchmarkRunList.jsx | input:file | `ki-benchmark.importReviews` |
 | components/BenchmarkScanImport.jsx | a | `ki-benchmark.scanTemplate` |
 | components/BenchmarkScanImport.jsx | input:file | `ki-benchmark.scanArchive` |
 | components/BenchmarkScanImport.jsx | input:checkbox | `ki-benchmark.realScan` |

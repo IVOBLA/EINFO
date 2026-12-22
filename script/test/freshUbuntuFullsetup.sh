@@ -331,7 +331,7 @@ if [[ "$optional" == 0 ]]; then
   # (needs stopped services); its execution must stay locked.
   sudo systemctl stop kanban-wms kanban-server
   sudo bash script/deploy.sh --fullsetup "${install_args[@]}" --mit-benchmark
-  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c 'SELECT version FROM public.ki_benchmark_core_version')" == 3 ]]
+  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c 'SELECT version FROM public.ki_benchmark_core_version')" == 4 ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_config -c 'SELECT version FROM public.ki_benchmark_config_version')" == 3 ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_config -c 'SELECT enabled FROM public.ki_benchmark_settings')" == f ]]
   sudo test -f /etc/systemd/system/kanban-server.service.d/50-einfo-ki-benchmark.conf
@@ -407,6 +407,9 @@ SQL
   [[ "$(curl -sS -b "$tmp/cookies" -o /dev/null -w '%{http_code}' -H 'Content-Type: application/json' -d "$review_body" "$review_url")" == 409 ]]
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs/$review_id/export/json" |
     jq -e '.results[0].reviewerKind=="mensch" and .results[0].score==1 and .results[0].qualityPassed==false and (tostring|contains("PRIVATE_CI_")|not)'
+  # Delete one stored run through the real proxy, session and runtime role.
+  curl -fsS -b "$tmp/cookies" -X DELETE "$base/api/admin/ki-benchmark/runs/$review_id" | jq -e '.deleted==true'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs" | jq -e '.runs==[] and .deletable==true'
   # The regular worker config response advertises the module, so clients need
   # no optional endpoint probe. Toggling it must retain cases and deny execution.
   module_header(){

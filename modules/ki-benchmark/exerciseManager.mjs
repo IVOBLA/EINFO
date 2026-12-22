@@ -10,6 +10,7 @@ import {createExperimentalProvider,validateExperimentalPlan} from "./experimenta
 import {createTextProvider,textTasks,standardTextTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan,isCustomTextCase,knowledgeModes} from "./textProvider.mjs";
 import {createStandardSimulationProvider,simulationTasks,validateStandardSimulationPlan} from "./standardSimulation.mjs";
 import {createKnowledgeProvider} from "./knowledgeProvider.mjs";
+import {isOutdatedRun,CATALOG_OUTDATED} from "./runOverview.mjs";
 import {prepareRetry,validateRetry} from "./retryPlan.mjs";
 import {createReviewedScanLoader,isRunnableScanCase,validateScanPlan} from "./ocrFixtures.mjs";
 import {createPackCourseProvider,isPackCourse,loadPackCourse,packCourseTime,PACK_COURSE_STEPS} from "./packCourse.mjs";
@@ -104,6 +105,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
   }
   const guardedRepository={...repository,async load(id){
     const run=await repository.load(id);
+    if(isOutdatedRun(run))throw Object.assign(Error(CATALOG_OUTDATED),{status:409});
     if(run?.plan?.[0]?.retryOf!==undefined){
       await validateRetry(repository,run.plan,validateOriginal);
       await verifyCustomTextPlan(run.plan,repository);

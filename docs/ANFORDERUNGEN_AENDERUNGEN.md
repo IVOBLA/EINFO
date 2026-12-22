@@ -979,3 +979,12 @@ Das Lesen von Handschrift wird mit echten, vom Anwender gelieferten Meldezetteln
 Blätter im Adminpanel ohne Konsolenschritt, mindestens 50 geprüfte Feldreferenzen, leere Felder zählen mit. Echte Scans
 kommen nie ins Repository, in Tests oder CI-Artefakte und verlassen ESAS auch nicht als Prüfpaket; die Tests verwenden
 ausschließlich fiktive Blätter.
+
+## 22.12.2026 – KI-Modellbenchmark: Laufliste und Löschen
+
+Anforderung des Anwenders: Die Laufliste war unübersichtlich (nur Kennungen, englische Status, alle Aktionen in einer
+Zeile), und alte Läufe sollen gelöscht werden können. Das ersetzt die frühere Vorgabe, kein Löschen anzubieten.
+Vorgaben: Aufgabe, Modell, Zeitpunkt und deutscher Status je Zeile, seltene Aktionen unter „Mehr“, Läufe aus älteren
+Katalogen ausgeblendet. Gelöscht wird einzeln, nach Rückfrage, nur durch Administratoren mit entsperrtem Master-Key und
+mit Protokolleintrag. Laufende Läufe sind geschützt. Die Anwendung erhält weiterhin kein allgemeines Löschrecht auf die
+Modultabellen. Gründe für fehlgeschlagene Läufe und abgelehnte Downloads stehen lesbar im Adminpanel.

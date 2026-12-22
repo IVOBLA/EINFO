@@ -10,7 +10,7 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
     throw TypeError("Benchmark-Manager nicht vollständig konfiguriert");
   let active=null,last=null,preparing=false;
   const requireAdmin=async actor=>{if(await authorize(actor)!==true)throw rejected();};
-  const publicStatus=job=>job?{runId:job.runId,phase:job.phase,nextIndex:job.nextIndex,error:job.error??null,
+  const publicStatus=job=>job?{runId:job.runId,phase:job.phase,nextIndex:job.nextIndex,error:job.error??null,errorPublic:job.errorPublic===true,errorKind:job.errorKind??null,
     total:job.total??null,currentCaseId:job.currentCaseId??null,currentTask:job.currentTask??null,
     currentModel:job.currentModel??null,currentServerId:job.currentServerId??null,
     estimatedRemainingMs:job.estimatedRemainingMs??null,timingSamples:job.timingSamples??0}:null;
@@ -68,6 +68,10 @@ export function createBenchmarkManager({repository,maintenance,createAdapter,aut
         const held=maintenance.status();
         job.phase=held?.id===runId?"recovery":job.controller.signal.aborted?"aborted":"failed";
         job.error=String(error?.message??"Benchmarklauf fehlgeschlagen");
+        // Only deliberate refusals carry a status; anything else may contain
+        // model output or connection details and stays internal.
+        job.errorPublic=[403,409,423].includes(error?.status);
+        job.errorKind=String(error?.code??error?.name??"Error").slice(0,80);
       }finally{
         job.currentCaseId=job.currentModel=job.currentServerId=job.currentTask=null;
         if(!["completed","paused"].includes(job.phase))job.estimatedRemainingMs=null;

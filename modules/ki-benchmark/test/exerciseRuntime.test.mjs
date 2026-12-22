@@ -118,3 +118,21 @@ test("Dienste werden wiederhergestellt, wenn der Start abgelehnt wird; ein laufe
   const refused=await blocked.call("start");
   assert.deepEqual(refused,{code:409,data:{error:"Einmaliger Import läuft"}});
 });
+
+test("Laufstatus nennt fachliche Gründe, unerwartete Fehler bleiben allgemein",async()=>{
+  for(const [error,expected] of [[Object.assign(Error("Lauf bitte neu planen"),{status:409}),/^Lauf bitte neu planen$/],
+    [Error("PRIVATE Modellantwort"),/^Lauf nicht abgeschlossen\. Fehlerart im Serverprotokoll\.$/],
+    [Error("Modell-Digest stimmt nicht mit dem Testplan überein"),/^Modell-Digest/]]){
+    const warnings=[],warn=console.warn;console.warn=(...args)=>warnings.push(args.join(" "));
+    try{
+      const {call,runtime}=setup({repository:{load:async()=>{throw error;}}});
+      assert.equal((await call("start")).code,202);
+      await runtime.settle();
+      const {last}=(await call("status")).data;
+      assert.match(last.error,expected);
+      assert.equal("errorKind" in last||"errorPublic" in last,false);
+      assert.equal(warnings.length,1);
+      assert.doesNotMatch(warnings[0],/PRIVATE/);
+    }finally{console.warn=warn;}
+  }
+});

@@ -114,7 +114,12 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     await cases.setEnabled({actor:id,id:req.params.id,expectedVersion:req.body?.expectedVersion,enabled:req.body?.enabled});
     res.json({ok:true});
   },{write:true}));
-  router.get("/runs",handle(async({res})=>res.json({runs:await repository.listRuns()})));
+  router.get("/runs",handle(async({res})=>res.json({runs:await repository.listRuns(),
+    deletable:typeof repository.canDeleteRuns==="function"&&await repository.canDeleteRuns()===true})));
+  router.delete("/runs/:id",handle(async({req,res,id:actor})=>{
+    if(!uuid.test(req.params.id))throw reject(400,"Ungültige Lauf-ID");
+    res.json(await repository.deleteRun({id:req.params.id.toLowerCase(),actor}));
+  },{write:true}));
   router.get("/runs/:id/review-package",handle(async({req,res})=>{
     if(!uuid.test(req.params.id))throw reject(400,"Ungültige Lauf-ID");
     if(isUnlocked()!==true)throw reject(423,"Master-Lock aktiv");

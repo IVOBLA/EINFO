@@ -95,7 +95,7 @@ test("wiederholter Import korrigiert Solltexte als Revision; Abdeckung zählt nu
   assert.equal(countApprovedScanReferences(await repository.listCustomCases()),2);
 });
 test("Import-Route prüft Rechte, Master-Key und Bestätigung vor dem Upload",async()=>{
-  const handlers=new Map(),router=Object.fromEntries(["get","post","put","patch"].map(m=>[m,(p,fn)=>handlers.set(m+p,fn)]));
+  const handlers=new Map(),router=Object.fromEntries(["get","post","put","patch","delete"].map(m=>[m,(p,fn)=>handlers.set(m+p,fn)]));
   let uploads=0,unlocked=true;
   createBenchmarkAdminRoutes({router,repository:{...memory(),isInstalled:async()=>true,settings:async()=>({})},hasAdmin:u=>u.role==="Admin",isUnlocked:()=>unlocked,
     uploadParser:(req,_res,next)=>{uploads++;req.body=zip({"scans/a.png":"a","solltext.csv":"datei;feld;solltext\na.png;"+(req.bad?"nein":"datum")+";01.06.2026"});next();},

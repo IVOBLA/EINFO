@@ -1,10 +1,11 @@
 import React,{useEffect,useRef,useState} from "react";
+import BenchmarkRunList from "./BenchmarkRunList.jsx";
+import {TASKS,runLabel} from "./benchmarkRunView.js";
 import BenchmarkScanImport,{SCAN_FIELDS} from "./BenchmarkScanImport.jsx";
 import {AdminSection} from "./admin/AdminSave.jsx";
 import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
 
 const API="/api/admin/ki-benchmark";
-const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Geo-Suche"};
 const empty=()=>({task:"chat",group:"Eigene Testfälle",prompt:"",criterion:"",expectedFacts:"",mandatory:false,context:"",fieldKey:"information",reference:"",image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false});
 async function call(path="",method="GET",body,signal){
   const res=await fetch(API+path,{method,signal,credentials:"include",cache:"no-store",headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined});
@@ -12,9 +13,17 @@ async function call(path="",method="GET",body,signal){
   if(!res.ok||!data)throw Error(data?.error||`Benchmark nicht verfügbar (HTTP ${res.status})`);
   return data;
 }
+// Download with a readable reason in the panel instead of a browser error page.
+async function download(path,filename){
+  const res=await fetch(API+path,{credentials:"include",cache:"no-store"});
+  if(!res.ok)throw Error((await res.json().catch(()=>null))?.error||`Download nicht möglich (HTTP ${res.status})`);
+  const url=URL.createObjectURL(await res.blob()),link=document.createElement("a");
+  link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+}
 // Texts of the confirmation dialogs (exported for tests).
-export function benchmarkStartQuestion(id){
-  return "Lauf "+id+" starten oder fortsetzen?\n\nWährend des Laufs ist der Stabsbetrieb gesperrt. Fetcher, Chatbot und Worker werden gestoppt und danach wieder gestartet; geladene Modelle auf dem Modellserver werden entladen.\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
+export function benchmarkStartQuestion(label){
+  return "Lauf „"+label+"“ starten oder fortsetzen?\n\nWährend des Laufs ist der Stabsbetrieb gesperrt. Fetcher, Chatbot und Worker werden gestoppt und danach wieder gestartet; geladene Modelle auf dem Modellserver werden entladen.\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
 }
 export function benchmarkGrantQuestion(enabled){
   return enabled?"Benchmark-Ausführung freigeben?\n\nDanach können Administratoren Modellläufe starten. Während eines Laufs ist ESAS für den Stabsbetrieb gesperrt. Nach dem Messfenster wieder sperren.":
@@ -111,7 +120,7 @@ function RunComparison({groups,runId,disabled,status,reload}){
               <p>Fallrevisionen {g.revisions.join(", ")||"–"}</p><p>Prompts {g.prompts.join(", ")||"–"}</p>
             </details>
           </th>
-          <td className="whitespace-nowrap px-2 py-2">{g.recorded} / {g.planned}<div className={g.failures?"font-semibold text-red-700":""}>{g.failures} Fehler</div></td>
+          <td className="whitespace-nowrap px-2 py-2">{g.recorded} / {g.planned}<div className={g.failures?"font-semibold text-red-700":""}>{g.failures} nicht bestanden</div></td>
           <td className="whitespace-nowrap px-2 py-2">{rate(g.first)}<div>{rate(g.final)}</div></td>
           <td className="whitespace-nowrap px-2 py-2">{rate(g.quality)}<div>{g.recorded-g.quality.count} offen</div>{g.ocr&&<div>Zeichenfehler {number(g.ocr.cer==null?null:100*g.ocr.cer," %")} · Wortfehler {number(g.ocr.wer==null?null:100*g.ocr.wer," %")}<br/>{g.ocr.exact}/{g.ocr.count} exakt · {g.ocr.falseFill} falsch befüllt · {g.ocr.omitted} ausgelassen</div>}</td>
           <td className="whitespace-nowrap px-2 py-2">{g.mandatory?<><div className={g.mandatoryFailed?"font-semibold text-red-700":""}>{g.mandatoryFailed} gescheitert</div><div>{g.mandatoryOpen} offen</div></>:"–"}</td>
@@ -202,6 +211,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
     return ()=>{poll.abort();clearTimeout(timer);};
   },[revision,runs]);
   const active=live?.active,job=active||live?.last;
+  const nameOf=id=>{const run=runs.find(r=>r.id===id);return run?runLabel(run):id;};
   const blocked=locked||busy||pending||!live||!!active||!!live.maintenance;
   async function inspect(serverId,offset=0){
     if(sending.current||blocked)return;
@@ -215,7 +225,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   }
   async function send(action,id){
     if(sending.current||!controller.current||controller.current.signal.aborted)return;
-    if(action==="start"&&!window.confirm(benchmarkStartQuestion(id)))return;
+    if(action==="start"&&!window.confirm(benchmarkStartQuestion(nameOf(id))))return;
     if(action==="abort"&&!window.confirm("Lauf kontrolliert abbrechen? Ein abgebrochener Lauf kann nicht fortgesetzt werden."))return;
     const signal=controller.current.signal;
     sending.current=true;setPending(true);setError("");
@@ -239,7 +249,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
     {error&&<p role="alert" className="text-red-700">{error}</p>}
     {!live&&<p role="status">Laufstatus wird geprüft. Bei Verbindungsfehlern den Status erneut abrufen.</p>}
     {job&&<div role="status" className="break-all">
-      <strong>{phases[job.phase]||job.phase}</strong> · {job.runId}
+      <strong>{phases[job.phase]||job.phase}</strong> · {nameOf(job.runId)}
       {!!job.total&&<div><progress max={job.total} value={job.nextIndex??0}/> {job.nextIndex??0} / {job.total}
         {job.currentModel&&<span> · {job.currentModel} auf {job.currentServerId} · {job.currentCaseId}</span>}
         {active&&Number.isFinite(job.estimatedRemainingMs)&&<span> · ca. {Math.ceil(job.estimatedRemainingMs/60000)} min verbleibend</span>}</div>}
@@ -295,9 +305,9 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
       {task==="scan"&&<p className="rounded border bg-amber-50 p-2">{steps?`${steps} aktive Feldreferenzen.`:"Zuerst unten Meldezettel importieren."} Es laufen nur Modelle mit Bilderkennung, jeweils mit den eingestellten Scan-Parametern. Ein Prüfpaket gibt es dafür nicht, die Bilder bleiben in ESAS.</p>}
       {mode==="pack-course"&&<p>Fiktives Hochwasser über sechs Stunden. Pegel, Dammstatus und Meldungen schreibt ESAS fort, das Modell beantwortet je Takt die offene Rückfrage. Die 21 Einzelfälle sind eine eigene Gruppe.</p>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
-      {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
+      {runs.filter(r=>!r.outdated&&(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
-        <span className="break-all">{r.retryOf?"Fehlerwiederholung · "+(r.exercise?"Hochwasserübung":r.textRun==="operations/experimental"?"ScenarioPack":r.textRun==="operations/pack-course"?"ScenarioPack-Verlauf":TASKS[r.textRun.split("/")[0]]):runModes[r.exercise?"operations/long":r.textRun]} · {r.id} · {r.nextIndex}/{r.total}</span>
+        <span className="break-words">{runLabel(r)} · {r.nextIndex}/{r.total}</span>
       </div>)}
     </>}
   </section>;
@@ -381,14 +391,14 @@ export default function BenchmarkAdminPanel({id,locked=false}){
   const [running,setRunning]=useState(false);
   const [review,setReview]=useState(null);
   const [comparison,setComparison]=useState(null);
-  const [catalog,setCatalog]=useState(null),[runs,setRuns]=useState([]),[status,setStatus]=useState(null);
+  const [catalog,setCatalog]=useState(null),[runs,setRuns]=useState([]),[deletable,setDeletable]=useState(false),[status,setStatus]=useState(null);
   const [draft,setDraft]=useState(empty),[editing,setEditing]=useState(null),[filter,setFilter]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
   const inputRef=useRef(null),requestRef=useRef(null),busyRef=useRef(false),imageGeneration=useRef(0);
   const update=(key,value)=>setDraft(prev=>({...prev,[key]:value}));
   async function reload(signal){
     const [a,b,c]=await Promise.all([call("","GET",undefined,signal),call("/catalog","GET",undefined,signal),call("/runs","GET",undefined,signal)]);
     if(signal?.aborted)return;
-    setStatus(a);setCatalog(b);setRuns(c.runs);setComparison(null);
+    setStatus(a);setCatalog(b);setRuns(c.runs);setDeletable(c.deletable===true);setComparison(null);
   }
   useEffect(()=>{
     const controller=new AbortController();requestRef.current=controller;
@@ -398,6 +408,13 @@ export default function BenchmarkAdminPanel({id,locked=false}){
   async function operate(fn){
     if(busyRef.current)return;busyRef.current=true;setBusy(true);setError("");
     try{await fn();await reload(requestRef.current?.signal);}
+    catch(e){setError(e.message);}
+    finally{busyRef.current=false;setBusy(false);}
+  }
+  // Downloads change nothing: no reload, open review drafts stay.
+  async function fetchFile(fn){
+    if(busyRef.current)return;busyRef.current=true;setBusy(true);setError("");
+    try{await fn();}
     catch(e){setError(e.message);}
     finally{busyRef.current=false;setBusy(false);}
   }
@@ -495,27 +512,28 @@ export default function BenchmarkAdminPanel({id,locked=false}){
         </fieldset>
       </>}
       <h3 className="font-medium">Läufe und Ergebnisexport</h3>
-      {!runs.length&&<p className="text-gray-500">Keine gespeicherten Läufe.</p>}
-      {runs.map(run=><div key={run.id} className="flex min-w-0 flex-wrap gap-2 items-center rounded border p-2"><span className="flex-1 break-all">{run.id} – {run.status} ({run.nextIndex}/{run.total}){run.retryOf&&<span className="block text-xs">Fehlerwiederholung zu {run.retryOf}</span>}</span>
-        {status?.executionAvailable&&!run.retryOf&&["completed","failed"].includes(run.status)&&<button type="button" className={button} data-help="ki-benchmark.retry" disabled={disabled} onClick={()=>operate(()=>call("/prepare","POST",{retryOf:run.id}))}>Fehlerwiederholung planen</button>}
-        {["completed","paused","aborted","failed"].includes(run.status)&&<button data-help="ki-benchmark.comparison" type="button" className={button} disabled={busy} aria-expanded={comparison?.runId===run.id} onClick={()=>compare(run.id)}>{comparison?.runId===run.id?"Vergleich schließen":"Ergebnisse vergleichen"}</button>}
-        {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
-        {run.status==="completed"&&run.total>0&&!locked&&!run.scan&&<>
-          <a data-help="ki-benchmark.reviewPackage" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/review-package"} download>Prüfpaket</a>
-          {run.knowledge&&<span className="rounded bg-amber-50 px-1" data-testid="ki-benchmark-confidential">vertraulich – enthält Auszüge der Wissensbasis</span>}
-          <label>Bewertungen importieren <input data-help="ki-benchmark.importReviews" type="file" accept=".json" disabled={busy||review===run.id}
-            onChange={e=>{
-              const file=e.target.files?.[0];e.target.value="";
-              if(file)operate(async()=>{
-                const result=await call("/runs/"+encodeURIComponent(run.id)+"/review-package","POST",JSON.parse(await file.text()));
-                window.alert(result.imported+" Bewertungen als neue Revisionen gespeichert.");
-              });
-            }}/></label>
-        </>}
-        {run.status==="completed"&&run.total>0&&!locked&&<button type="button" data-help="ki-benchmark.review" className={button} disabled={busy} aria-expanded={review===run.id} onClick={()=>setReview(review===run.id?null:run.id)}>{review===run.id?"Fachprüfung schließen":"Fachprüfung"}</button>}
-        {review===run.id&&!locked&&run.status==="completed"&&<CaseReview run={run} locked={locked} onSaved={()=>setComparison(null)}/>}
-        {comparison?.runId===run.id&&<RunComparison groups={comparison.groups} runId={run.id} status={status} disabled={disabled} reload={reload}/>}
-      </div>)}
+      <BenchmarkRunList runs={runs} deletable={deletable} locked={locked} busy={busy} disabled={disabled} executionAvailable={status?.executionAvailable===true}
+        reviewId={review} comparisonId={comparison?.runId} onCompare={compare} onReview={runId=>setReview(review===runId?null:runId)}
+        onRetry={run=>operate(()=>call("/prepare","POST",{retryOf:run.id}))}
+        onDownload={(run,kind)=>fetchFile(()=>kind==="package"?download("/runs/"+encodeURIComponent(run.id)+"/review-package","Fachpruefung-"+run.id+".json"):
+          download("/runs/"+encodeURIComponent(run.id)+"/export/"+kind,"ki-benchmark-"+run.id+"."+kind))}
+        onImport={(run,file)=>operate(async()=>{
+          const result=await call("/runs/"+encodeURIComponent(run.id)+"/review-package","POST",JSON.parse(await file.text()));
+          window.alert(result.imported+" Bewertungen als neue Revisionen gespeichert.");
+        })}
+        onDelete={run=>operate(async()=>{
+          const result=await call("/runs/"+encodeURIComponent(run.id),"DELETE");
+          if(result.deleted!==true)throw Error("Löschen nicht bestätigt. Liste neu laden.");
+          if(review===run.id)setReview(null);
+        })}
+        renderDetails={run=>{
+          const reviewing=review===run.id&&!locked&&run.status==="completed",comparing=comparison?.runId===run.id;
+          return reviewing||comparing?<div className="min-w-0 space-y-3">
+            {reviewing&&<CaseReview run={run} locked={locked} onSaved={()=>setComparison(null)}/>}
+            {comparing&&<RunComparison groups={comparison.groups} runId={run.id} status={status} disabled={disabled} reload={reload}/>}
+          </div>:null;
+        }}/>
+      {error&&<p aria-hidden="true" className="text-red-700">{error}</p>}
       </>}
     </div>
   </AdminSection>;

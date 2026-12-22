@@ -12,6 +12,16 @@ import {createExerciseManager} from "./exerciseManager.mjs";
 import {KNOWLEDGE_OUTDATED} from "./knowledgeProvider.mjs";
 import {FICTIONAL_BASE} from "./fictionalBase.mjs";
 
+// Fixed texts without model output or addresses that explain a failed run.
+const EXPLAINED=new Set([KNOWLEDGE_OUTDATED,"Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen",
+  "Ollama-Speicherstatus nicht verfügbar","Ollama-Modellinventar nicht verfügbar","Modell wurde nicht vollständig entladen",
+  "Geladene Modelle konnten nicht entladen werden","Konfigurierter Ollama-Server wurde seit der Planung geändert",
+  "Ollama-Version stimmt nicht mit dem Testplan überein","Ollama-Version während Test geändert",
+  "Modell-Digest stimmt nicht mit dem Testplan überein","Benchmarklauf nicht startbar","Benchmarklauf fehlt oder ist inkonsistent"]);
+// Reason of a failed run for panel and server log.
+const explained=job=>job.errorPublic||EXPLAINED.has(job.error);
+const publicReason=job=>!job?.error?null:job.phase==="recovery"?"Wiederherstellung erforderlich":
+  job.phase==="aborted"?"Auf Anforderung abgebrochen":explained(job)?job.error:"Lauf nicht abgeschlossen. Fehlerart im Serverprotokoll.";
 const deny=(status,message)=>Object.assign(Error(message),{status});
 const stopped=p=>p?.running===false&&p.starting===false&&p.stopping===false;
 const idPattern="[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
@@ -121,9 +131,8 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       }
       if(action==="status"){
         const {active,last}=await manager.status(actor);
-        if(last?.error)last.error=last.phase==="recovery"?"Wiederherstellung erforderlich":
-          last.error===KNOWLEDGE_OUTDATED?KNOWLEDGE_OUTDATED:"Übung nicht abgeschlossen";
-        return {active,last,maintenance:admission.status()};
+        const clean=job=>{if(!job)return null;const {errorPublic,errorKind,...rest}=job;return {...rest,error:publicReason(job)};};
+        return {active:clean(active),last:clean(last),maintenance:admission.status()};
       }
       if(action==="models"){
         if(gate.active)throw deny(409,"Wartung aktiv");
@@ -160,7 +169,9 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
         throw error;
       }
       handedOff=true;
-      restoring=manager.settle().catch(()=>null).then(async()=>{
+      restoring=manager.settle().catch(()=>null).then(async result=>{
+        // Never the raw message of an unexpected error: it could hold model output.
+        if(result?.error)console.warn("[ki-benchmark] Lauf "+runId+" "+result.phase+": "+publicReason(result)+(explained(result)?"":" ("+result.errorKind+")"));
         if(writersConfirmedFor===runId)writersConfirmedFor=null;
         if(snapshot)await restore(snapshot);
       });
