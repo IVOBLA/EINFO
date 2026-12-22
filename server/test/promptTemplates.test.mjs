@@ -19,6 +19,7 @@ test("Chat-Vorlage nennt Quellen nur bei Fundstellen; Hinweis nur bei angepasste
   assert.match(text,/Zitate, Paragraphen und Seitenzahlen nur, wenn sie in diesem Abschnitt wörtlich vorkommen, sonst keine/);
   assert.doesNotMatch(text,/Zitiere relevante Passagen|Verweise auf/);
   assert.deepEqual(promptTemplateHints(seed),[]);
+  assert.doesNotMatch(JSON.stringify(seed),/LdStb/);
   const [hint]=promptTemplateHints({...seed,"chat_user_prompt.txt":"Eigene Vorlage {{question}}"});
   assert.equal(hint.name,"chat_user_prompt.txt");
   // Edited template of the previous version: the model must no longer decide.

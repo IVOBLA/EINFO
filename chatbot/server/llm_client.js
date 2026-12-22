@@ -189,7 +189,7 @@ export async function callLLMForOps({
   } else {
     // Knowledge Context aus RAG
     const knowledgeContext = await getKnowledgeContextVector(
-      "Stabsarbeit Kat-E Einsatzleiter LdStb Meldestelle S1 S2 S3 S4 S5 S6"
+      "Stabsarbeit Kat-E Einsatzleiter LtStb Meldestelle S1 S2 S3 S4 S5 S6"
     );
 
     // Disaster Context abrufen (mit Filterregeln + Admin-Status Update + Debug-Infos)

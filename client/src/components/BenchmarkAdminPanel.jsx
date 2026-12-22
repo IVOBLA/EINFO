@@ -7,8 +7,10 @@ import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep}
 
 const API="/api/admin/ki-benchmark";
 const empty=()=>({task:"chat",group:"Eigene Testfälle",prompt:"",criterion:"",expectedFacts:"",mandatory:false,context:"",fieldKey:"information",reference:"",image:"",confirmRealScan:false,confirmPrivacy:false,confirmReference:false});
+const SESSION_ENDED="Sitzung abgelaufen oder beendet. Seite neu laden und neu anmelden. Ein gestarteter Lauf läuft am Server weiter.";
 async function call(path="",method="GET",body,signal){
   const res=await fetch(API+path,{method,signal,credentials:"include",cache:"no-store",headers:body?{"Content-Type":"application/json"}:undefined,body:body?JSON.stringify(body):undefined});
+  if(res.status===401)throw Error(SESSION_ENDED);
   const data=await res.json().catch(()=>null);
   if(!res.ok||!data)throw Error(data?.error||`Benchmark nicht verfügbar (HTTP ${res.status})`);
   return data;
@@ -16,6 +18,7 @@ async function call(path="",method="GET",body,signal){
 // Download with a readable reason in the panel instead of a browser error page.
 async function download(path,filename){
   const res=await fetch(API+path,{credentials:"include",cache:"no-store"});
+  if(res.status===401)throw Error(SESSION_ENDED);
   if(!res.ok)throw Error((await res.json().catch(()=>null))?.error||`Download nicht möglich (HTTP ${res.status})`);
   const url=URL.createObjectURL(await res.blob()),link=document.createElement("a");
   link.href=url;link.download=filename;document.body.append(link);link.click();link.remove();

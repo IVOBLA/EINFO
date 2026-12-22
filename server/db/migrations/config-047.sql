@@ -34,3 +34,21 @@ $t$);
     WHERE module='promptTemplates' AND encode(sha256(convert_to(settings->>name,'UTF8')),'hex')=bisher;
 END
 $migration$;
+-- Chat-Systemvorlage: einheitlich „LtStb“ statt „LdStb“, wie in ESAS und den
+-- Rollendateien der Wissensbasis. Geändert werden nur die drei bisher
+-- ausgelieferten Fassungen (SHA-256), angepasste Texte bleiben unverändert.
+DO $migration$
+DECLARE
+  ausgeliefert CONSTANT text[] := ARRAY[
+    'd6746a18ef8d42120fcd51bf315dba72ebdd3f1ce81247d98a1eb3a2a9cd8fbb',
+    '3e976d655d50af51289ec7aae8cf16893ea90dc514b9fefc395365d61b06f22a',
+    'c6e42c54c1558ff57bacb886868502ee3eaf3e49671a1fcc2017e84fa73ad418'];
+  name CONSTANT text := 'chat_system_prompt.txt';
+BEGIN
+  UPDATE public.module_defaults SET settings=jsonb_set(settings,ARRAY[name],to_jsonb(replace(settings->>name,'LdStb','LtStb')))
+    WHERE module='promptTemplates' AND encode(sha256(convert_to(settings->>name,'UTF8')),'hex')=ANY(ausgeliefert);
+  UPDATE public.module_settings SET settings=jsonb_set(settings,ARRAY[name],to_jsonb(replace(settings->>name,'LdStb','LtStb'))),
+      revision=revision+1,changed_by='system:migration-047',changed_at=clock_timestamp()
+    WHERE module='promptTemplates' AND encode(sha256(convert_to(settings->>name,'UTF8')),'hex')=ANY(ausgeliefert);
+END
+$migration$;

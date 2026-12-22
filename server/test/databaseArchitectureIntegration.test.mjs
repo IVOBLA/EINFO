@@ -87,8 +87,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           const [sql46,sql47]=await Promise.all(["046","047"].map(v=>fs.readFile(new URL("../db/migrations/config-"+v+".sql",import.meta.url),"utf8")));
           const seed=JSON.parse(await fs.readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
           const name="chat_user_prompt.txt",[,a1,,b1,,a2,,b2]=sql46.split("$t$"),[,a3,,b3]=sql47.split("$t$");
-          const state46={...seed,[name]:seed[name].replace(b3,a3)};
-          const former={...seed,[name]:state46[name].replace(b1,a1).replace(b2,a2)};
+          const system="chat_system_prompt.txt",oldSystem=seed[system].replaceAll("LtStb","LdStb");
+          assert.notEqual(oldSystem,seed[system]);
+          const state46={...seed,[name]:seed[name].replace(b3,a3),[system]:oldSystem};
+          const former={...state46,[name]:state46[name].replace(b1,a1).replace(b2,a2)};
           assert.match(state46[name],/keine Fundstelle in der Wissensbasis/);
           assert.match(former[name],/Verweise auf Quellen wenn möglich/);
           const read=async()=>[(await owner.query("SELECT settings FROM public.module_defaults WHERE module='promptTemplates'")).rows[0].settings,
@@ -112,7 +114,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           await install(former,own);
           [defaults,stored]=await read();
           assert.deepEqual(defaults,seed);
-          assert.deepEqual(stored,{settings:own,revision:3,changed_by:"42"});
+          assert.deepEqual(stored,{settings:{...own,[system]:seed[system]},revision:4,changed_by:"system:migration-047"});
           // From Config 46: the same rules, one revision.
           statements=[sql47];
           await install(state46,{...state46,"chat_system_prompt.txt":"Eigene Fassung"});
@@ -121,7 +123,14 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           assert.deepEqual(stored,{settings:{...seed,"chat_system_prompt.txt":"Eigene Fassung"},revision:4,changed_by:"system:migration-047"});
           const own46={...state46,[name]:state46[name]+"\nEigene Regel"};
           await install(state46,own46);
-          assert.deepEqual((await read())[1],{settings:own46,revision:3,changed_by:"42"});
+          assert.deepEqual((await read())[1],{settings:{...own46,[system]:seed[system]},revision:4,changed_by:"system:migration-047"});
+          // Both edited: untouched. An older delivered system text is known too.
+          const both={...own46,[system]:oldSystem+"\nEigene Regel"};
+          await install(state46,both);
+          assert.deepEqual((await read())[1],{settings:both,revision:3,changed_by:"42"});
+          const older=oldSystem.replace("- S1: Personal (SKKM S. 41)","- S1: Personal und Innerer Dienst").replace(/^- S3: .*$/m,"- S3: Einsatz und Einsatzplanung");
+          await install({...state46,[system]:older});
+          assert.equal((await read())[0][system],older.replaceAll("LdStb","LtStb"));
           // Repeating the statement or a fresh installation changes nothing.
           await install(seed);
           assert.deepEqual((await read())[0],seed);

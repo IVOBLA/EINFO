@@ -1436,7 +1436,7 @@ ${ragResult.context}`;
       const compressedProtokoll = compressProtokoll(protokoll);
 
       const knowledgeContext = await getKnowledgeContextVector(
-        "Stabsarbeit Kat-E Einsatzleiter LdStb Meldestelle S1 S2 S3 S4 S5 S6"
+        "Stabsarbeit Kat-E Einsatzleiter LtStb Meldestelle S1 S2 S3 S4 S5 S6"
       );
       const { summary: disasterContext } = await getFilteredDisasterContextSummary({ maxLength: 1500 });
       const contextQuery = `${compressedBoard.substring(0, 200)} Katastrophenmanagement Einsatzleitung`;

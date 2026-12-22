@@ -262,7 +262,7 @@ const userPrompt = buildUserPromptChat(question, knowledgeContext, ...);
 
 **Aufgaben:**
 - Fragen zu Katastropheneinsätzen beantworten
-- Stabsarbeit (S1-S6, Einsatzleiter, LdStb) erklären
+- Stabsarbeit (S1-S6, Einsatzleiter, LtStb) erklären
 - Lokale Richtlinien und Verfahren erläutern
 - Wissen aus der Knowledge-Base nutzen
 
