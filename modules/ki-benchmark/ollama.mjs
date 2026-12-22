@@ -80,8 +80,15 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
   return {
     baseUrl:root.origin,
     serverFingerprint:createHash("sha256").update(root.origin).digest("hex"),
-    async assertExclusiveModel(model,digest,signal,{unloaded=false}={}){
-      const models=await residentModels(signal);
+    // companion: the configured embedding model of a run with knowledge base.
+    // It may stay resident next to the tested model, only with exactly the
+    // name and digest of the run's fingerprint. Everything else is foreign.
+    async assertExclusiveModel(model,digest,signal,{unloaded=false,companion}={}){
+      const resident=await residentModels(signal);
+      const allowed=item=>companion!==undefined&&(item.name||item.model)===companion.name&&item.digest===companion.digest;
+      const models=resident.filter(item=>!allowed(item));
+      if(resident.length-models.length>1)
+        throw Object.assign(Error("Mehrdeutiger Speicherstatus des Embedding-Modells"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
       if(models.some(item=>(item.name||item.model)!==model||item.digest!==digest)||models.length>1)
         throw Object.assign(Error("Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
       if(unloaded&&models.length!==0)

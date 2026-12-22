@@ -7,22 +7,26 @@ import {createConfiguredRunPlanner} from "./runPlanning.mjs";
 import {createBenchmarkProcessAdapter} from "./processAdapter.mjs";
 import {createExerciseProvider} from "./exerciseProvider.mjs";
 import {createExperimentalProvider,validateExperimentalPlan} from "./experimentalProvider.mjs";
-import {createTextProvider,textTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan,isCustomTextCase} from "./textProvider.mjs";
+import {createTextProvider,textTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan,isCustomTextCase,knowledgeModes} from "./textProvider.mjs";
 import {createStandardSimulationProvider,simulationTasks,validateStandardSimulationPlan} from "./standardSimulation.mjs";
+import {createKnowledgeProvider} from "./knowledgeProvider.mjs";
 import {prepareRetry,validateRetry} from "./retryPlan.mjs";
 import {exerciseTime} from "./longExercise.mjs";
 import {normalizeTaskConfig,selectTaskConfig,resolveLlmServerUrl} from "../../server/utils/llmTaskConfig.mjs";
 import {CONFIG} from "../../chatbot/server/config.js";
 
 export function createExerciseManager({repository,maintenance,authorize,loadConfiguration,localBaseUrl,
-  resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides}){
+  resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides,
+  knowledge=createKnowledgeProvider({loadConfiguration,localBaseUrl,readBehavior})}){
   const planner=createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
     executionTasks:["operations"],numBatch:CONFIG.llmNumBatch||512});
   const standardPlanner=textMode=>createConfiguredRunPlanner({repository:{...repository,async create(data){
     const digest=templateDigest(await loadTemplates());
     const task=data.plan[0]?.fixture?.task;
     if(textMode==="experimental"?task!=="operations":!textTasks.includes(task)&&!simulationTasks.includes(task))reject();
-    const plan=JSON.parse(JSON.stringify(data.plan.map(item=>({...item,templateDigest:digest,textMode}))));
+    // Bound at planning: the start and every case verify the same index.
+    const fingerprint=knowledgeModes.includes(textMode)?await knowledge.fingerprint():undefined;
+    const plan=JSON.parse(JSON.stringify(data.plan.map(item=>({...item,templateDigest:digest,textMode,...(fingerprint?{knowledge:fingerprint}:{})}))));
     if(textMode==="experimental")validateExperimentalPlan(plan);
     else if(simulationTasks.includes(task))validateStandardSimulationPlan(plan);else validateTextPlan(plan);
     return repository.create({...data,plan});
@@ -88,6 +92,10 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       if(request?.retryOf!==undefined)return prepareRetry({repository,authorize,actor:args.actor,request,validateOriginal});
       if(["full","quick"].includes(request?.mode)&&request.tasks?.length===1&&[...textTasks,...simulationTasks].includes(request.tasks[0])&&
         request.includeStandard!==false&&request.customCaseIds===undefined)return standardPlanner(request.mode).prepare(args);
+      if(knowledgeModes.includes(request?.mode)){
+        if(request.tasks?.length!==1||request.tasks[0]!=="chat"||request.customCaseIds!==undefined||request.includeStandard===false)reject();
+        return standardPlanner(request.mode).prepare({...args,request:{...request,mode:request.mode.slice("knowledge-".length)}});
+      }
       if(request?.mode==="experimental")return standardPlanner("experimental").prepare({...args,request:{...request,mode:"full"}});
       if(request?.mode==="custom"){
         const {mode,...rest}=request;
@@ -109,14 +117,18 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       const snapshot=async()=>normalizeTaskConfig(await loadConfiguration());
       const provider=createExerciseProvider({probe,resolveScope,loadTemplates,readBehavior,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
-      const prepareCase=createTextProvider({loadTemplates,loadSummaryOverrides,
+      const prepareCase=createTextProvider({loadTemplates,loadSummaryOverrides,knowledge,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
       // Fixed independent protocol exercises, never the active scenario pack.
       const experimentalProvider=typeof probe.capture==="function"&&createExperimentalProvider({probe,resolveScope,loadTemplates,
         loadLimits:async()=>({min:1,max:1}),loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
       const standardSimulationProvider=typeof probe.capture==="function"?createStandardSimulationProvider({probe,resolveScope,loadTemplates,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)}):undefined;
-      return createBenchmarkProcessAdapter({...provider,experimentalProvider,standardSimulationProvider,prepareCase,resolveServerUrl:async serverId=>{
+      return createBenchmarkProcessAdapter({...provider,experimentalProvider,standardSimulationProvider,prepareCase,
+        async verifyCompleted({plan,signal}){
+          const expected=plan[0]?.knowledge;
+          if(expected!==undefined)await knowledge.verify({expected,signal});
+        },resolveServerUrl:async serverId=>{
         if(serverId==="local")return localBaseUrl;
         const url=resolveLlmServerUrl(await snapshot(),serverId);
         if(!url)throw Error("Konfigurierter Modellserver fehlt");

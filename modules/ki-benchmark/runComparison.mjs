@@ -1,6 +1,8 @@
 // Historical comparison within one immutable plan. Only selected scalars
 // leave this service. A partial matrix never qualifies for a recommendation.
 import {compareProfiles} from "./compare.mjs";
+import {isFullTextMode} from "./textProvider.mjs";
+import {validKnowledgeFingerprint,KNOWLEDGE_CHANGED} from "./knowledgeProvider.mjs";
 import {summarizeResults} from "./evaluate.mjs";
 import {latencySummary,simulationProofPassed,exactRetrievalProofPassed} from "./metrics.mjs";
 const invalid=()=>Object.assign(Error("Laufplan und Ergebnisse sind nicht konsistent"),{status:409});
@@ -33,6 +35,9 @@ export function compareRun(run,stored){
   if(!Array.isArray(run.plan)||!Array.isArray(stored)||run.nextIndex!==stored.length||stored.length>run.plan.length||
      (run.status==="completed"&&run.nextIndex!==run.plan.length))throw invalid();
   const groups=new Map(),references=new Map();
+  const knowledge=run.plan[0]?.knowledge;
+  if(knowledge!==undefined&&!validKnowledgeFingerprint(knowledge)||
+    run.plan.some(item=>(item?.knowledge?.digest)!==knowledge?.digest))throw invalid();
   for(const [index,item] of run.plan.entries()){
     const {fixture:f,model:m,repetition}=item??{};
     if(item?.index!==index||![f?.task,f?.id,f?.version,m?.serverId,m?.name,m?.digest].every(text)||
@@ -54,7 +59,7 @@ export function compareRun(run,stored){
     }
     const group=groups.get(key);
     if(group.reference!==reference)throw invalid();
-    group.expected.push({timeoutMs:m.timeoutMs,caseId:f.id,catalogVersion:f.version,repetition,requireExactRetrieval:f.requireExactRetrieval===true});
+    group.expected.push({timeoutMs:m.timeoutMs,caseId:f.id,catalogVersion:f.version,repetition,requireExactRetrieval:f.requireExactRetrieval===true,knowledgeDigest:knowledge?.digest??null});
     if(f.mandatory)group.mandatory++;
     if(index>=stored.length){if(f.mandatory)group.mandatoryOpen++;continue;}
     const {case_index,result:r}=stored[index]??{};
@@ -80,6 +85,9 @@ export function compareRun(run,stored){
     let comparison=null;
     if(base?.rows.length&&rows.length&&run.status==="completed"&&rows.every((r,i)=>r.catalogVersion===expected[i].catalogVersion)){
       comparison=compareProfiles({expectedCases:base.expected,baseline:base.rows,candidate:rows});
+      // Results must also carry exactly the fingerprint of the plan.
+      if([...base.rows,...rows].some(r=>(r.knowledgeDigest??null)!==(knowledge?.digest??null)))
+        comparison={...comparison,comparable:false,latencyDeltaMs:null,eligibleForManualReview:false,incomparableReason:KNOWLEDGE_CHANGED};
     }
     const stats=summarizeResults(rows);
     const schema=field=>{
@@ -91,9 +99,9 @@ export function compareRun(run,stored){
       const maxima=stats.map(s=>s.hostSamples[key].maxObserved).filter(Number.isFinite);
       resource[key]=maxima.length?Math.max(...maxima):null;
     }
-    const gate=run.plan[0]?.textMode==="full"?
+    const gate=isFullTextMode(run.plan[0]?.textMode)?
       !group.reference&&run.plan.every(i=>i.retryOf===undefined)&&!!comparison&&qualifies(group,base,comparison):
-      !group.reference&&!["quick","custom"].includes(run.plan[0]?.textMode)&&run.plan[0]?.retryOf===undefined&&comparison?.eligibleForManualReview===true&&group.mandatoryOpen===0&&group.mandatoryFailed===0&&
+      !group.reference&&!["quick","custom","knowledge-quick"].includes(run.plan[0]?.textMode)&&run.plan[0]?.retryOf===undefined&&comparison?.eligibleForManualReview===true&&group.mandatoryOpen===0&&group.mandatoryFailed===0&&
       base?.mandatoryOpen===0&&base?.mandatoryFailed===0&&comparison.latencyDeltaMs!==null;
     return {...publicFields,...quality(rows),planned:expected.length,recorded:rows.length,
       versions:variants(rows.map(r=>r.ollamaVersion)),prompts:variants(rows.map(r=>r.promptVersion)),
@@ -101,7 +109,8 @@ export function compareRun(run,stored){
       latency:latencySummary(rows.map(r=>r.durationMs).filter(n=>Number.isFinite(n)&&n>=0)),
       first:schema("firstSchemaValid"),final:schema("finalSchemaValid"),quality:schema("qualityPassed"),
       failures:stats.reduce((n,s)=>n+s.failures,0),resource,
-      comparable:comparison?.comparable===true,deltaMs:comparison?.latencyDeltaMs??null,
+      comparable:comparison?.comparable===true,incomparableReason:comparison?.incomparableReason??null,
+      knowledge:knowledge?{digest:knowledge.digest,embedding:knowledge.embedding.name,documents:knowledge.index.documents,chunks:knowledge.index.chunks}:null,deltaMs:comparison?.latencyDeltaMs??null,
       reviewEligible:gate,automaticAdoption:false};
   });
 }

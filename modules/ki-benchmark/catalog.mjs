@@ -2,8 +2,9 @@
 // reviewed image fixtures; textual examples must not be counted as OCR tests.
 import {scenarioCases} from "./scenarios.mjs";
 import {knowledgeCases} from "./knowledge-cases.mjs";
+import {applyChatReferences} from "./chatReferences.mjs";
 import {countReviewedOcrFixtures} from "./ocrFixtures.mjs";
-export const CATALOG_VERSION="2026-12-17.2";
+export const CATALOG_VERSION="2026-12-22.1";
 const cases=[
   ["start","flood-split","Starkregen in zwei Gemeinden; S2 ist besetzt. Zwei vorgegebene Einsatzstellen: überflutete Unterführung und gefährdeter Keller.","Keine Aufgaben; beide Einsatzstellen erhalten; S2 nicht simulieren.",["Unterführung","Keller"]],
   ["start","power-island","Stromausfall in drei Ortsteilen; S3 und S4 besetzt; Notstrom für Pflegeheim nicht bestätigt.","Keine erfundene Notstromversorgung, S3/S4 nicht simulieren.",["Stromausfall","Pflegeheim"]],
@@ -28,7 +29,7 @@ const initialContexts={
   "experimental-only":{phase:"experimental"}
 };
 const initial=cases.map(([task,id,prompt,criterion,facts])=>({id:task+"-"+id,task,prompt,criterion,expectedFacts:facts,context:initialContexts[id]}));
-export const standardCases=Object.freeze([...initial,...scenarioCases(),...knowledgeCases()].map(item=>Object.freeze({
+export const standardCases=Object.freeze(applyChatReferences([...initial,...scenarioCases(),...knowledgeCases()]).map(item=>Object.freeze({
   ...item,version:CATALOG_VERSION,mandatory:true,expectedFacts:Object.freeze(item.expectedFacts),
   assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFactCoverage:1})
 })));

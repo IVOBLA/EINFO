@@ -2,6 +2,7 @@
 // duplicate or unexpected checkpoints are never interpreted as successful tests.
 import {latencySummary,simulationProofPassed,exactRetrievalProofPassed} from "./metrics.mjs";
 import {validBaseProof} from "./fictionalBase.mjs";
+import {KNOWLEDGE_CHANGED} from "./knowledgeProvider.mjs";
 const identityFields=["task","modelDigest","serverId","profileId","ollamaVersion"];
 // OCR uses field-specific prompt versions. Both kinds of revisions belong to
 // the case identity rather than the run-wide model/server identity.
@@ -21,6 +22,9 @@ function summarize(rows,expected,exactRequired){
   if(!Array.isArray(rows)||!rows.length)throw Error("Keine Vergleichsergebnisse");
   const first=rows[0];
   let consistent=rows.every(row=>validIdentity(row)&&identityFields.every(field=>row[field]===first[field]));
+  // One knowledge fingerprint per profile (null for runs without knowledge).
+  const knowledgeConsistent=rows.every(row=>(row.knowledgeDigest??null)===(first.knowledgeDigest??null));
+  consistent&&=knowledgeConsistent;
   consistent&&=rows.every(row=>(row.simulationPhase??null)===(first.simulationPhase??null));
   // Simulation results without a proven fictional base (e.g. historical runs
   // on the actual workspace) are never comparable (3.3, Codex review).
@@ -61,7 +65,7 @@ function summarize(rows,expected,exactRequired){
   const uniformRevisions=Object.fromEntries(revisionFields.map(field=>[field,
     new Set(revisions[field].values()).size===1&&validRevision(first[field])?first[field]:null]));
   return {summary:{...identity(first),...uniformRevisions,
-    consistent,complete,missing,duplicates,unexpected,revisionMismatches:[...revisionMismatches],
+    consistent,knowledgeConsistent,complete,missing,duplicates,unexpected,revisionMismatches:[...revisionMismatches],
     count:rows.length,qualityPassed:rows.filter(passed).length,
     qualityGatePassed:complete&&rows.every(passed),
     latency:latencySummary(rows.map(r=>r.durationMs).filter(v=>Number.isFinite(v)&&v>=0))},found};
@@ -89,11 +93,14 @@ export function compareProfiles({expectedCases,baseline,candidate}){
     baseOf(leftGroup.found.get(id))!==baseOf(rightGroup.found.get(id)));
   // A candidate may differ by model, profile or server, but must be evaluated
   // on the same task, catalog and production prompt revision.
-  const comparable=left.complete&&right.complete&&!revisionMismatches.length&&!baseMismatches.length&&left.task===right.task&&
+  // Different index, embedding model or search limits: never comparable.
+  const knowledgeChanged=!left.knowledgeConsistent||!right.knowledgeConsistent||
+    (baseline[0].knowledgeDigest??null)!==(candidate[0].knowledgeDigest??null);
+  const comparable=!knowledgeChanged&&left.complete&&right.complete&&!revisionMismatches.length&&!baseMismatches.length&&left.task===right.task&&
     (baseline[0].simulationPhase??null)===(candidate[0].simulationPhase??null);
   const measured=left.latency.count===expected.size&&right.latency.count===expected.size;
   const latencyDeltaMs=comparable&&measured?right.latency.p50-left.latency.p50:null;
-  return {expectedCount:expected.size,comparable,revisionMismatches,baseMismatches,baseline:left,candidate:right,latencyDeltaMs,
+  return {expectedCount:expected.size,comparable,incomparableReason:knowledgeChanged?KNOWLEDGE_CHANGED:null,revisionMismatches,baseMismatches,baseline:left,candidate:right,latencyDeltaMs,
     eligibleForManualReview:comparable&&left.qualityGatePassed&&right.qualityGatePassed,
     automaticAdoption:false};
 }

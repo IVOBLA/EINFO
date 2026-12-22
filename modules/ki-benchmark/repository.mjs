@@ -54,7 +54,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     ) latest USING(case_index)`:"";
     const {rows}=await client.query(`SELECT case_index,
       ${reviews?"latest.revision,latest.facts_valid,latest.context_valid,latest.score,latest.reviewer_kind,":""}
-      (result - ARRAY['raw','sequenceCheckpoint','prompt','messages','reference','image','rankedIds','evaluation']::text[]) ||
+      (result - ARRAY['raw','knowledge','sequenceCheckpoint','prompt','messages','reference','image','rankedIds','evaluation']::text[]) ||
       jsonb_build_object('evaluation', CASE WHEN jsonb_typeof(result->'evaluation')='object' THEN (result->'evaluation') - ARRAY['factMatches','validationError','applicationError']::text[] END) AS result
       FROM public.ki_benchmark_results ${join} WHERE run_id=$1::uuid ORDER BY case_index LIMIT 10001`,[id]);
     return rows.map(({case_index,result,revision,facts_valid,context_valid,score,reviewer_kind})=>{
@@ -126,12 +126,14 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   });
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   const listRuns=()=>coreTransaction(async client=>(await client.query(
-    `SELECT ${runFields},plan #>> '{0,retryOf}' AS "retryOf",
+    `SELECT ${runFields},plan #>> '{0,retryOf}' AS "retryOf",plan #>> '{0,knowledge,digest}' IS NOT NULL AS knowledge,
       CASE WHEN status IN ('queued','paused') THEN COALESCE(plan #>> '{0,fixture,id}'='hochwasser-001' AND plan #>> '{0,sequence,total}'='100',false) ELSE false END AS exercise,
       CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='experimental'
         AND plan #>> '{0,fixture,context,phase}'='experimental' THEN 'operations/experimental'
         WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full','custom')
         AND plan #>> '{0,fixture,task}' IN ('chat','summarization','situation-question','analysis','start','operations')
+        OR status IN ('queued','paused') AND plan #>> '{0,fixture,task}'='chat'
+        AND plan #>> '{0,textMode}' IN ('knowledge-quick','knowledge-full')
         THEN (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}') END AS "textRun"
       FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100`)).rows);
   const runSummary=id=>coreTransaction(async client=>(await client.query(

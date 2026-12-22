@@ -949,3 +949,18 @@ Benchmark nichts mehr in der Konsole nötig sein. Entscheidungen (21.12.2026):
 - **Externe Schreiber**: Bestätigung im Startdialog statt `EINFO_EXTERNAL_WRITERS=0`.
 - Die Vorprüfung bleibt ein optionaler Konsolenbefehl (nicht ins Adminpanel übernommen).
 
+
+## 22.12.2026 – KI-Modellbenchmark: Messung mit echter Wissensbasis
+
+Entscheidungen des Anwenders vom 22.12.2026:
+
+- **Echtdaten der Wissensbasis dürfen verwendet werden.** Der Stabschat wird zusätzlich mit dem Wissensindex des Geräts
+  gemessen. Gefundene Textstellen dürfen in Modellkontext, Rohantwort, Prüfpaket und in die Fachprüfung durch Claude.
+  Die Freigabe gilt nur für die Wissensbasis. Übung, ScenarioPack und Simulation bleiben im fiktiven Ausgangszustand;
+  Einsatzdaten, echte Meldezettel und Wissensbasis-Auszüge kommen nicht in Repository, Tests, CI-Artefakte oder Logs.
+- **Adressdaten sind aus der Wissensbasis entfernt** (`chatbot/knowledge` enthält nur noch 33 Fachdateien). Adressen
+  kommen ausschließlich aus der Geodatenbank. Die Dateien werden nicht wiederhergestellt.
+
+Daraus folgt: Vergleiche gelten nur bei gleichem Stand der Wissensbasis (Fingerabdruck). Nach einer Indexierung ist ein
+neuer Lauf nötig. Bewertungsgrundlage der 40 Stabschat-Fragen sind die Unterlagen in `chatbot/knowledge`; zu sieben
+Fragen gibt es dort keine Fundstelle, sie werden nach allgemeiner Stabspraxis beurteilt.

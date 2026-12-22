@@ -517,4 +517,6 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Zusätzlich lassen sich Lageanalyse, Lagefragen, Simulationsstart und einzelne Simulationsschritte als Kurztest oder mit allen Standardfällen sowie die aktiven eigenen Fälle einer Textaufgabe ausführen.
 * Der Benchmark lässt sich auch nach einem beendeten Stab ausführen, ohne Initialsetup. Ein aktiver Stab oder ein eingeschalteter Demomodus verhindert den Start weiterhin.
 * Beim Start eines Benchmarklaufs stoppt ESAS Fetcher, Chatbot und Worker selbst und startet sie nach dem Lauf wieder; geladene Modelle auf dem Modellserver werden vorher entladen.
+* Der Stabschat lässt sich zusätzlich mit der eigenen Wissensbasis messen („Stabschat · mit Wissensbasis“). Das Modell erhält dabei dieselben Fundstellen wie im Betrieb. Das Prüfpaket zeigt je Frage die gefundenen Abschnitte und ist als vertraulich gekennzeichnet. Hat sich die Wissensbasis geändert, zeigt der Vergleich „nicht vergleichbar – Wissensbasis geändert“.
+* Die Referenzantworten der 40 Stabschat-Fragen sind anhand der hinterlegten Fachunterlagen geprüft und nennen die maßgebliche Quelle.
 * Offen: echte Messung am Zielrechner und fachliche Gesamtabnahme. Das Zusatzmodul ist keine Voraussetzung für ESAS.

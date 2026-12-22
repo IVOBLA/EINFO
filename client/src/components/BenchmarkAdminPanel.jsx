@@ -106,6 +106,7 @@ function RunComparison({groups,runId,disabled,status,reload}){
             <div className="break-all">{g.serverId} · {g.profileLabel||"Standardprofil"}</div>
             <details className="max-w-60 break-all"><summary data-help="ki-benchmark.identity" className="cursor-pointer underline">Versionen</summary>
               <p>Digest {g.digest}</p><p>Ollama {g.versions.join(", ")||"–"}</p><p>Profil {g.profiles.join(", ")||g.profileId||"–"}</p>
+              {g.knowledge&&<p>Wissensbasis {g.knowledge.documents} Dokumente, {g.knowledge.chunks} Abschnitte, {g.knowledge.embedding}, Fingerabdruck {g.knowledge.digest}</p>}
               <p>Fallrevisionen {g.revisions.join(", ")||"–"}</p><p>Prompts {g.prompts.join(", ")||"–"}</p>
             </details>
           </th>
@@ -115,7 +116,7 @@ function RunComparison({groups,runId,disabled,status,reload}){
           <td className="whitespace-nowrap px-2 py-2">{g.mandatory?<><div className={g.mandatoryFailed?"font-semibold text-red-700":""}>{g.mandatoryFailed} gescheitert</div><div>{g.mandatoryOpen} offen</div></>:"–"}</td>
           <td className="whitespace-nowrap px-2 py-2">{number(g.latency.p50," ms")}<div>{number(g.latency.p95," ms")}</div></td>
           <td className="whitespace-nowrap px-2 py-2">CPU {number(g.resource.hostCpuPercent," %")} · GPU {number(g.resource.hostGpuPercent," %")}<div>RAM {mib(g.resource.hostRamBytes)} · VRAM {mib(g.resource.hostVramBytes)}</div></td>
-          <td className="min-w-36 px-2 py-2">{g.reference?"Basis":!g.comparable?"Nicht vergleichbar":g.deltaMs==null?"Messung unvollständig":(g.deltaMs>0?"+":"")+number(g.deltaMs," ms p50")}
+          <td className="min-w-36 px-2 py-2">{g.reference?"Basis":!g.comparable?(g.incomparableReason||"Nicht vergleichbar"):g.deltaMs==null?"Messung unvollständig":(g.deltaMs>0?"+":"")+number(g.deltaMs," ms p50")}
             <div>Ø {number(g.meanScore)} · {g.fullScores} vollständig · {g.reviewerKinds?.join(", ")||"offen"}</div>
             <div>{g.reviewEligible?"Manuelle Prüfung möglich":"Keine Empfehlung"}</div>
             {status?.executionAvailable&&["chat","summarization"].includes(g.task)&&g.reviewEligible&&
@@ -135,6 +136,8 @@ const runModes={
   "operations/experimental":"ScenarioPack · 21 unabhängige Protokollfälle",
   "chat/quick":"Stabschat · Kurztest mit 10 Fällen",
   "chat/full":"Stabschat · alle Standardfälle",
+  "chat/knowledge-quick":"Stabschat · mit Wissensbasis · Kurztest",
+  "chat/knowledge-full":"Stabschat · mit Wissensbasis · alle Standardfälle",
   "summarization/quick":"Zusammenfassung · Kurztest mit 10 Fällen",
   "summarization/full":"Zusammenfassung · alle Standardfälle",
   "analysis/quick":"Lageanalyse · Kurztest mit 10 Fällen",
@@ -158,7 +161,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [inventory,setInventory]=useState(null),[models,setModels]=useState([]),[repetitions,setRepetitions]=useState("1");
   // Single standard steps exclude the 21 separate ScenarioPack cases.
-  const steps=mode==="experimental"?21:mode==="long"?100:mode==="quick"?10:mode==="custom"?(customCounts[task]??0):
+  const steps=mode==="experimental"?21:mode==="long"?100:mode==="quick"||mode==="knowledge-quick"?10:mode==="custom"?(customCounts[task]??0):
     Math.max(0,(coverage.find(c=>c.task===task)?.provided??0)-(task==="operations"?21:0));
   const maxSteps=steps*maxVariants*(models.length+1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
@@ -283,6 +286,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         </>}
       </div>}
       {models.length>0&&<div className="flex flex-wrap gap-2">{models.map(m=><button type="button" className={button} data-help="ki-benchmark.removeModel" disabled={blocked} key={m.serverId+m.inventoryId} onClick={()=>setModels(models.filter(c=>c!==m))}>{m.name} · {m.serverId} entfernen</button>)}</div>}
+      {mode?.startsWith("knowledge-")&&<p className="rounded border bg-amber-50 p-2">Verwendet den aktuellen Wissensindex und das eingestellte Embedding-Modell. Nach „Indexierung starten“ einen neuen Lauf planen. Das Prüfpaket enthält Auszüge der Wissensbasis und ist vertraulich.</p>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
       {runs.filter(r=>(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status)).map(r=><div key={r.id} className="flex flex-wrap items-center gap-2">
         <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
@@ -488,6 +492,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
         {run.status!=="running"&&<><a data-help="ki-benchmark.csv" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/csv"} download>CSV</a><a data-help="ki-benchmark.json" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/json"} download>JSON</a><a data-help="ki-benchmark.pdf" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/export/pdf"} download>PDF</a></>}
         {run.status==="completed"&&run.total>0&&!locked&&<>
           <a data-help="ki-benchmark.reviewPackage" className="underline" href={API+"/runs/"+encodeURIComponent(run.id)+"/review-package"} download>Prüfpaket</a>
+          {run.knowledge&&<span className="rounded bg-amber-50 px-1" data-testid="ki-benchmark-confidential">vertraulich – enthält Auszüge der Wissensbasis</span>}
           <label>Bewertungen importieren <input data-help="ki-benchmark.importReviews" type="file" accept=".json" disabled={busy||review===run.id}
             onChange={e=>{
               const file=e.target.files?.[0];e.target.value="";

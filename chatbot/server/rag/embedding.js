@@ -28,7 +28,7 @@ function fetchWithTimeout(url, options, timeoutMs) {
 }
 
 /** Eine Anfrage an den Embedding-Server. null = kein brauchbarer Vektor für diesen Text */
-async function requestEmbedding(text, { numGpu, timeoutMs }) {
+async function requestEmbedding(text, { numGpu, timeoutMs, baseUrl: fixedBaseUrl }) {
   const body = {
     model: CONFIG.llmEmbedModel,
     input: text,
@@ -38,7 +38,7 @@ async function requestEmbedding(text, { numGpu, timeoutMs }) {
   // Embedding-Server laut Adminpanel (Standard: lokaler Ollama). Index und Anfragen müssen dasselbe
   // Embedding-Modell verwenden – der Server darf wechseln, das Modell (LLM_EMBED_MODEL) nur mit neuem Index.
   // /api/embed kürzt Texte über der Modellgrenze (mxbai: 512 Tokens); das ältere /api/embeddings lehnt sie ab.
-  const baseUrl = await getEmbeddingBaseUrl();
+  const baseUrl = fixedBaseUrl || await getEmbeddingBaseUrl();
   let resp;
   try {
     resp = await fetchWithTimeout(
@@ -111,9 +111,10 @@ async function embedInParts(text, options, splits = 0) {
 
 /**
  * @param {string} text
- * @param {object} [options] - Abweichungen für den Index-Aufbau: numGpu (Schichten auf der GPU), timeoutMs
+ * @param {object} [options] - Abweichungen: numGpu (Schichten auf der GPU) und timeoutMs für den Index-Aufbau,
+ *   baseUrl (bereits bestätigter Embedding-Server) für den KI-Modellbenchmark
  */
-export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs } = {}) {
+export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs, baseUrl } = {}) {
   // Limitiere Text-Länge um Timeouts zu vermeiden
   const normalized = text.trim().slice(0, 2000);
 
@@ -123,7 +124,7 @@ export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutM
     return cached;
   }
 
-  const vector = await embedInParts(normalized, { numGpu, timeoutMs });
+  const vector = await embedInParts(normalized, { numGpu, timeoutMs, baseUrl });
   if (!vector) throw new Error(`Embedding-Modell ${CONFIG.llmEmbedModel} liefert für diesen Text keinen gültigen Vektor`);
   rememberEmbedding(normalized, vector);
   logDebug("Embedding erzeugt", { dim: vector.length });

@@ -1,11 +1,13 @@
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {validateCustomTextPlan} from "./textProvider.mjs";
+import {validKnowledgeFingerprint} from "./knowledgeProvider.mjs";
 import {standardCases} from "./catalog.mjs";
 import {loadExerciseCases} from "./longExercise.mjs";
 import {validBaseProof} from "./fictionalBase.mjs";
 import {isStandardSimulationCase} from "./standardSimulation.mjs";
 
+export const KNOWLEDGE_NOTE="Vertraulich – enthält Auszüge der Wissensbasis";
 const hash=value=>createHash("sha256").update(typeof value==="string"?value:JSON.stringify(value)).digest("hex");
 const reject=message=>{throw Object.assign(Error(message),{status:409});};
 const standard=new Map(standardCases.map(f=>[f.id,JSON.parse(JSON.stringify(f))]));
@@ -34,12 +36,18 @@ export function reviewPackage(run,rows){
   // Only a homogeneous, revision-bound text plan without external context.
   const custom=run.plan.some(item=>item?.textMode==="custom"||item?.fixture?.version?.startsWith?.("custom-"));
   if(custom)validateCustomTextPlan(run.plan);
+  // Real knowledge base (decision 22.12.2026): bind and mark as confidential.
+  const fingerprint=run.plan[0].knowledge;
+  if(fingerprint!==undefined&&!validKnowledgeFingerprint(fingerprint)||
+    run.plan.some(item=>item.knowledge?.digest!==fingerprint?.digest))reject("Fingerabdruck der Wissensbasis fehlt oder ist uneinheitlich");
   const bases=new Set();
   const cases=run.plan.map(({fixture:f,model:m,index,repetition,templateDigest,sequence},i)=>{
     const {case_index,result:r}=rows[i];
     if(index!==i||case_index!==i||r.caseId!==f.id||r.task!==f.task||r.catalogVersion!==f.version||
       r.modelDigest!==m.digest||r.modelName!==m.name||r.profileId!==m.profile.id||r.serverId!==m.serverId||
       r.repetition!==repetition||typeof r.raw!=="string"||!r.evaluation)reject("Ergebnis passt nicht zum Laufplan");
+    if((r.knowledgeDigest??undefined)!==fingerprint?.digest||fingerprint&&!Array.isArray(r.knowledge?.chunks))
+      reject("Fundstellen passen nicht zum Fingerabdruck der Wissensbasis");
     // Text cases carry their complete fictional context in the catalog.
     // Hochwasserübung and ScenarioPack need the Core proof of the fixed,
     // empty starting state (3.3); all cases of a run share one base.
@@ -59,13 +67,14 @@ export function reviewPackage(run,rows){
     const {completed,firstSchemaValid,finalSchemaValid,applicationVerified,applicationRejected,rollbackVerified}=r.evaluation;
     return {index,task:f.task,caseId:f.id,repetition,version:f.version,templateVersion:templateDigest??r.promptVersion,
       model:m.name,modelDigest:m.digest,profileId:m.profile.id,serverId:m.serverId,
-      input:f.prompt,criterion:f.criterion,expectedFacts:f.expectedFacts??[],reference:f.reference??null,
+      input:f.prompt,criterion:f.criterion,expectedFacts:f.expectedFacts??[],reference:f.reference??null,...(f.source?{source:f.source}:{}),
       answer:r.raw,answerSha256:hash(r.raw),...(proof?{base:proof}:{}),
+      ...(fingerprint?{knowledge:{intent:r.knowledge.intent,chunks:r.knowledge.chunks}}:{}),
       ...(sequence?exerciseEvidence(run.id,sequence,r):{}),
       technical:{completed,firstSchemaValid,finalSchemaValid,applicationVerified,applicationRejected,rollbackVerified}};
   });
   const shared=[...bases][0];
-  const data={schemaVersion:1,runId:run.id,planDigest:hash(run.plan),catalogVersion:run.catalog_version,
+  const data={schemaVersion:fingerprint?2:1,...(fingerprint?{confidential:true,confidentialityNote:KNOWLEDGE_NOTE,knowledge:fingerprint}:{}),runId:run.id,planDigest:hash(run.plan),catalogVersion:run.catalog_version,
     ...(shared&&shared!=="case"?{base:JSON.parse(shared)}:{}),cases};
   return {...data,packageSha256:hash(data)};
 }

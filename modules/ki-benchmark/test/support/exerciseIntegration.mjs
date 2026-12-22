@@ -10,6 +10,7 @@ import {createRestoreGate} from "../../../../server/utils/restoreGate.mjs";
 import {createOperationalScenarios} from "../../../../server/services/operationalScenarios.mjs";
 import {defaultChatbotBehavior} from "../../../../server/utils/chatbotBehaviorConfig.mjs";
 import {FICTIONAL_BASE} from "../../fictionalBase.mjs";
+import {knowledgeIndex,ollamaDouble,model as doubleModel} from "./knowledgeFixture.mjs";
 
 export async function checkExercise({core,registry,repository,markers,dataDir}){
   const gate=createRestoreGate();
@@ -92,15 +93,15 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       res.end(JSON.stringify({message:{content:raw.slice(4)},done:true,eval_count:10})+"\n");
     }catch(error){failure??=error;res.statusCode=500;res.end();}
   });
-  const create=()=>createExerciseRuntime({
+  const create=({baseUrl="http://127.0.0.1:"+server.address().port,model=name}={})=>createExerciseRuntime({
     repository,gate,markers,dataDir,readSession:async token=>token==="ci"?{user:{id:5}}:null,
     hasAdmin:user=>user.id===5,isUnlocked:()=>true,
     readWorkspace:createOperationalScenarios({transaction:registry.coreTransaction}).read,
     processes:()=>({children:idle,fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
     backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,
-    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["start","operations","chat","summarization"].map(task=>[task,{model:name,server:"local",timeout:60000}]))}),
+    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["start","operations","chat","summarization"].map(task=>[task,{model,server:"local",timeout:60000}]))}),
     loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:10000}),
-    localBaseUrl:"http://127.0.0.1:"+server.address().port,loadTemplates:async()=>templates,
+    localBaseUrl:baseUrl,loadTemplates:async()=>templates,
     readBehavior:async()=>({rows:[{settings:defaultChatbotBehavior}]})
   });
   assert.equal((await core.query("SELECT scenario_id FROM public.scenario_state WHERE singleton")).rows[0].scenario_id,null);
@@ -223,6 +224,29 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.ok(standardPacket.cases.every(c=>c.base.version===FICTIONAL_BASE.version));
       assert.deepEqual(await state(),before);
       assert.equal(await markers.read(),null);
+    }
+    // Stabschat with a fictional knowledge index and embedding endpoint:
+    // fingerprint in the plan, evidence only in result row and Prüfpaket.
+    {
+      const index=await knowledgeIndex(),double=await ollamaDouble();
+      try{
+        runtime=create({baseUrl:double.baseUrl,model:doubleModel.name});
+        ({runId}=await control("prepare",{mode:"knowledge-quick",tasks:["chat"]}));
+        const queued=(await repository.listRuns()).find(r=>r.id===runId);
+        assert.equal(queued.textRun,"chat/knowledge-quick");assert.equal(queued.knowledge,true);
+        await control("start");
+        const done=await runtime.settle();
+        assert.equal(done.phase,"completed",done.error??"");
+        const saved=await repository.comparisonRows(runId);
+        assert.equal(saved.length,10);
+        assert.doesNotMatch(JSON.stringify(saved),/FIKTIV-/);
+        assert.ok(saved.every(({result:r})=>/^[a-f0-9]{64}$/.test(r.knowledgeDigest)));
+        const packet=await repository.exportReviews(runId);
+        assert.equal(packet.confidential,true);
+        assert.match(JSON.stringify(packet),/FIKTIV-A/);
+        assert.doesNotMatch(JSON.stringify(packet)+JSON.stringify(double.requests),/ECHTDATEN/);
+        assert.equal(double.resident.size,0);
+      }finally{await index.restore();await double.close();}
     }
     assert.deepEqual(await state(),before);
     assert.equal(await markers.read(),null);

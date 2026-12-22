@@ -1,0 +1,99 @@
+// Stabschat with the real knowledge base (decision 22.12.2026). Retrieval runs
+// in Core through the production query router in its isolated mode: same
+// intent detection, vector search, formatting and limits as /api/chat, but no
+// session, memory, weather, gauge, board or live Geo data. Only documents of
+// the knowledge index enter prompt, result and Prüfpaket.
+import {createHash} from "node:crypto";
+import {isDeepStrictEqual} from "node:util";
+import {CONFIG} from "../../chatbot/server/config.js";
+import {runWithChatbotBehavior} from "../../chatbot/server/chatbot_behavior_db.js";
+import {getEnhancedContext} from "../../chatbot/server/rag/query_router.js";
+import {describeKnowledgeIndex} from "../../chatbot/server/rag/rag_vector.js";
+import {normalizeTaskConfig,resolveLlmServerUrl} from "../../server/utils/llmTaskConfig.mjs";
+import {createOllamaAdapter} from "./ollama.mjs";
+import {modelKey} from "./modelInventory.mjs";
+
+const conflict=(message,code)=>Object.assign(Error(message),{status:409,...(code?{code}:{})});
+const sha=/^[a-f0-9]{64}$/;
+const count=value=>Number.isSafeInteger(value)&&value>0;
+const text=value=>typeof value==="string"&&value.trim()!==""&&value.length<=300;
+export const KNOWLEDGE_CHANGED="nicht vergleichbar – Wissensbasis geändert";
+export const KNOWLEDGE_OUTDATED="Wissensbasis, Embedding-Modell oder Suchgrenzen wurden seit der Planung geändert. Lauf neu planen.";
+// A model switch may need to evict and reload the embedding model on 8 GB VRAM.
+const EMBEDDING_TIMEOUT_MS=120000;
+
+// Canonical key order: the plan is stored as jsonb, which reorders keys.
+const canonical=value=>value&&typeof value==="object"?Object.fromEntries(Object.keys(value).sort().map(key=>[key,canonical(value[key])])):value;
+const seal=value=>({...value,digest:createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex")});
+const plain=(value,keys)=>!!value&&typeof value==="object"&&!Array.isArray(value)&&
+  isDeepStrictEqual(Object.keys(value).sort(),[...keys].sort());
+// Structure and self-consistency of a stored fingerprint, not its currency.
+export function validKnowledgeFingerprint(value){
+  if(!plain(value,["embedding","index","limits","digest"]))return false;
+  const {embedding:e,index:i,limits:l,digest}=value;
+  return plain(e,["name","digest","serverId","serverFingerprint"])&&[e.name,e.digest,e.serverId].every(text)&&sha.test(e.serverFingerprint)&&
+    plain(i,["documents","chunks","digest"])&&count(i.documents)&&count(i.chunks)&&sha.test(i.digest)&&
+    plain(l,["topK","maxContextChars","scoreThreshold"])&&Object.values(l).every(Number.isFinite)&&
+    seal({embedding:e,index:i,limits:l}).digest===digest;
+}
+// Empty fictional Geo source: a question that production routes to the Geo
+// database never reads real addresses here.
+export const emptyGeo=Object.freeze({
+  async listPoi({includeTotal}={}){return includeTotal?{rows:[],total:0}:[];},
+  async nearestPoi(){return [];},
+  async listByMunicipality(){return [];},
+  async findMunicipality(){return null;}
+});
+export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBehavior,
+  createClient=baseUrl=>createOllamaAdapter({baseUrl}),describeIndex=describeKnowledgeIndex}){
+  if(typeof loadConfiguration!=="function"||typeof readBehavior!=="function"||typeof localBaseUrl!=="string")
+    throw TypeError("Wissensbasis-Anbindung nicht vollständig konfiguriert");
+  async function current(signal){
+    signal?.throwIfAborted();
+    const config=normalizeTaskConfig(await loadConfiguration());
+    const serverId=config.embedding?.server||"local";
+    const baseUrl=serverId==="local"?localBaseUrl:resolveLlmServerUrl(config,serverId);
+    if(!baseUrl)throw conflict("Konfigurierter Embedding-Server nicht verfügbar");
+    const index=await describeIndex();
+    if(index?.usable!==true||!sha.test(index.digest??""))
+      throw conflict("Wissensindex fehlt oder passt nicht zum Embedding-Modell. Im Adminpanel „Indexierung starten“ ausführen.");
+    const client=createClient(baseUrl);
+    const inventory=await client.inventory(signal);
+    const found=inventory.models.filter(model=>modelKey(model.name)===modelKey(index.configuredModel));
+    if(found.length!==1||!text(found[0].digest))throw conflict("Embedding-Modell nicht eindeutig installiert: "+index.configuredModel);
+    // Effective limits of the production search (chatbot behaviour settings).
+    const limits=await runWithChatbotBehavior(async()=>{
+      const {topK,maxContextChars,scoreThreshold}=CONFIG.rag;
+      return {topK,maxContextChars,scoreThreshold};
+    },readBehavior);
+    const fingerprint=seal({
+      embedding:{name:found[0].name,digest:found[0].digest,serverId,serverFingerprint:client.serverFingerprint},
+      index:{documents:index.documents,chunks:index.chunks,digest:index.digest},limits});
+    if(!validKnowledgeFingerprint(fingerprint))throw conflict("Fingerabdruck der Wissensbasis unvollständig");
+    return {fingerprint,baseUrl};
+  }
+  async function verify(expected,signal){
+    if(!validKnowledgeFingerprint(expected))throw conflict("Fingerabdruck der Wissensbasis fehlt im Laufplan");
+    const actual=await current(signal);
+    if(!isDeepStrictEqual(actual.fingerprint,JSON.parse(JSON.stringify(expected))))
+      throw conflict(KNOWLEDGE_OUTDATED,"BENCHMARK_KNOWLEDGE_CHANGED");
+    return actual;
+  }
+  return Object.freeze({
+    async fingerprint({signal}={}){return (await current(signal)).fingerprint;},
+    verify:async({expected,signal})=>{await verify(expected,signal);},
+    async retrieve({question,expected,taskConfig,signal}){
+      const {baseUrl}=await verify(expected,signal);
+      let chunks=[];
+      const {context,intent}=await runWithChatbotBehavior(()=>getEnhancedContext(question,{
+        scopeQuestions:[question],taskType:"chat",maxChars:taskConfig.rag?.totalMaxChars??3000,rag:taskConfig.rag,
+        isolated:{taskConfig,geo:emptyGeo,knowledge:{strict:true,onChunks:used=>{chunks=used;},
+          embedding:{baseUrl,timeoutMs:EMBEDDING_TIMEOUT_MS}}}
+      }),readBehavior);
+      signal?.throwIfAborted();
+      return {context,intent:intent.type,fingerprint:expected.digest,
+        chunks:chunks.map(({id,fileName,text,score,structured,reason})=>({id,fileName,text,
+          score:Number.isFinite(score)?Math.round(score*10000)/10000:null,structured,reason}))};
+    }
+  });
+}

@@ -9,6 +9,7 @@ import os from "node:os";
 import {createOperationalMaintenance} from "../../server/services/operationalMaintenance.mjs";
 import {createOperationalSimulationProbe} from "../../server/services/operationalSimulationProbe.mjs";
 import {createExerciseManager} from "./exerciseManager.mjs";
+import {KNOWLEDGE_OUTDATED} from "./knowledgeProvider.mjs";
 import {FICTIONAL_BASE} from "./fictionalBase.mjs";
 
 const deny=(status,message)=>Object.assign(Error(message),{status});
@@ -120,7 +121,8 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       }
       if(action==="status"){
         const {active,last}=await manager.status(actor);
-        if(last?.error)last.error=last.phase==="recovery"?"Wiederherstellung erforderlich":"Übung nicht abgeschlossen";
+        if(last?.error)last.error=last.phase==="recovery"?"Wiederherstellung erforderlich":
+          last.error===KNOWLEDGE_OUTDATED?KNOWLEDGE_OUTDATED:"Übung nicht abgeschlossen";
         return {active,last,maintenance:admission.status()};
       }
       if(action==="models"){

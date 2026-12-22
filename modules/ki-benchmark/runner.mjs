@@ -171,6 +171,12 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       progress(index+1,null);
     }
     if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
+    // Conditions that must hold for the complete run, e.g. an unchanged
+    // knowledge index. Every case checked them before; this closes the end.
+    if(nextIndex===run.plan.length&&typeof adapter.verifyCompleted==="function"){
+      await lease.assertExclusive();
+      await adapter.verifyCompleted({plan:run.plan,signal});
+    }
     await adapter.cleanup({lease});
     clean=true;
     if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
