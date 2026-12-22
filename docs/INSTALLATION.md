@@ -247,9 +247,13 @@ Der Installer setzt die ausdrücklich gewählten Betriebsoptionen in `server/.en
 
 ### Verzeichnisse und Dateien
 
+Neue Installationen liegen in `/home/bfkdo/ESAS`. **Der Stabsserver (NUC) und das Testsystem wurden früher installiert und
+verwenden `/home/bfkdo/kanban`.** Dort in allen Befehlen dieses Handbuchs `/home/bfkdo/kanban` statt `/home/bfkdo/ESAS`
+einsetzen. Ein Umbenennen ist nicht nötig, Installer und Update erkennen den vorhandenen Pfad.
+
 | Pfad | Inhalt |
 |---|---|
-| `/home/bfkdo/ESAS` | Programm (Git-Checkout) |
+| `/home/bfkdo/ESAS` (NUC und Testsystem: `/home/bfkdo/kanban`) | Programm (Git-Checkout) |
 | `/home/bfkdo/ESAS/server/.env` | Server-Konfiguration (Vorlage `script/dot.env.linux`) |
 | `/home/bfkdo/ESAS/server/data/` | Referenzierte Datei-Payloads, Archive, Sicherungen, technische Daten und statische Ressourcen; keine operative JSON-Autorität |
 | `/home/bfkdo/ESAS/chatbot/data/knowledge_index/` | Am Gerät aufgebauter RAG-Index (nur mit KI) |
@@ -1221,17 +1225,18 @@ Diese Variable **installiert keine Datenbankobjekte**. Zusätzlich ist der privi
 
 Im Adminpanel unter **KI-Modell-Verwaltung** lässt sich der Zugriff auf den KI-Modellbenchmark mit **Benchmark deaktivieren** für alle Administratoren sperren und mit **Benchmark aktivieren** wieder öffnen. Dafür muss der Master-Key entsperrt sein. Vorher ungespeicherte Eingaben sichern. Der Schalter erhält Katalog und Ergebnisse und gibt keine Modellläufe frei. Deaktivierte Module bleiben nach einem Update oder einer erneuten Installation deaktiviert. Ohne installiertes Modul gibt es keinen Schalter.
 
-Bei einem älteren Prüfstand ohne Schaltberechtigung die unten beschriebene Installation mit `--mit-benchmark` bei gestoppten Diensten erneut durchführen. Die Config-Laufzeitrolle erhält ausschließlich für die Spalte `settings` der Modultabelle ein zusätzliches Änderungsrecht. Das getrennte Ausführungsrecht `enabled` bleibt schreibgeschützt. Für eine endgültige Entfernung vorab benötigte Ergebnisse exportieren und `--ohne-benchmark` verwenden.
+Bei einem älteren Prüfstand ohne Schaltberechtigung die unten beschriebene Installation mit `--mit-benchmark` erneut durchführen. Die Config-Laufzeitrolle erhält ausschließlich für die Spalte `settings` der Modultabelle ein zusätzliches Änderungsrecht. Das getrennte Ausführungsrecht `enabled` bleibt schreibgeschützt. Für eine endgültige Entfernung vorab benötigte Ergebnisse exportieren und `--ohne-benchmark` verwenden.
 
-Das Modul bietet Katalog, eigene Testfälle und Revisionen, Scan-Freigaben, Laufsteuerung (Hochwasserübung, ScenarioPack, Stabschat, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte und aktive eigene Textfälle), Fachprüfung mit Punkten 0–3, Prüfpaket mit Bewertungsimport, Vergleich, Profilübernahme für Stabschat und Zusammenfassung sowie Ergebnisexporte. Administratorrechte sind obligatorisch, für Änderungen muss der Master-Key entsperrt sein. Die normale ESAS-Wartungssperre gilt auch für das Modul. Simulationen beginnen in einem festen fiktiven Ausgangszustand in einer zurückgerollten Transaktion; echte Einsätze, Meldungen und Aufgaben gelangen nicht in das Modell. Wissenssuche und Meldezettel-Scan sind noch nicht ausführbar.
+Das Modul bietet Katalog, eigene Testfälle und Revisionen, Scan-Freigaben, Laufsteuerung (Hochwasserübung, ScenarioPack einzeln und als Verlauf, Stabschat ohne und mit Wissensbasis, Geo-Suche, Meldezettel-Scan, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte und aktive eigene Textfälle), Fachprüfung mit Punkten 0–3, Prüfpaket mit Bewertungsimport, Vergleich, Import ganzer Meldezettel, Profilübernahme für Stabschat und Zusammenfassung sowie Ergebnisexporte. Administratorrechte sind obligatorisch, für Änderungen muss der Master-Key entsperrt sein. Die normale ESAS-Wartungssperre gilt auch für das Modul. Simulationen beginnen in einem festen fiktiven Ausgangszustand in einer zurückgerollten Transaktion; echte Einsätze, Meldungen und Aufgaben gelangen nicht in das Modell. Nur der Stabschat mit Wissensbasis verwendet echte Inhalte, nämlich den Wissensindex des Geräts; sein Prüfpaket ist vertraulich. Das Lieferformat für Meldezettel beschreibt `modules/ki-benchmark/MELDEZETTEL.md`.
 
 **Auf dem produktiven Stabsserver nur im angekündigten Wartungsfenster ausführen:** Während eines Laufs ist ESAS für alle Benutzer gesperrt (HTTP 503) und der Fetcher übernimmt keine Einsätze. Die Ausführung bleibt außerhalb des Fensters gesperrt (Adminpanel „Ausführung sperren“ oder `install.sh disable`). Nach der Installation mit `--mit-benchmark` ist keine Konsole mehr nötig: Freigabe, Start (Fetcher, Chatbot und Worker werden dabei automatisch gestoppt und danach wieder gestartet, geladene Modelle entladen) und Sperre erfolgen im Adminpanel. Ablauf, Vorbedingungen und die optionale Vorprüfung (`sudo bash modules/ki-benchmark/install.sh preflight`) beschreibt `modules/ki-benchmark/NUC.md`. Benötigte reale OCR-Testbilder sind unabhängig fachlich und datenschutzrechtlich zu prüfen und gehören nie in das Repository.
 
 ### Separate Deploy-Optionen und Fullsetup im Prüfstand
 
-Für die nachträgliche Installation oder Entfernung ohne ESAS-Neuinstallation dienen ausschließlich bei inaktivem Stab und gestoppten ESAS-Diensten die eigenständigen Aufrufe:
+Für die nachträgliche Installation oder Entfernung ohne ESAS-Neuinstallation dienen ausschließlich bei inaktivem Stab die eigenständigen Aufrufe (Installationsverzeichnis am NUC und Testsystem: `/home/bfkdo/kanban`):
 
 ```bash
+cd /home/bfkdo/kanban
 sudo bash script/deploy.sh --mit-benchmark
 # Achtung: löscht Modul-Tabellen samt eigenen Fällen und Messergebnissen:
 sudo bash script/deploy.sh --ohne-benchmark
@@ -1239,11 +1244,11 @@ sudo bash script/deploy.sh --ohne-benchmark
 bash script/deploy.sh --mit-benchmark --dry-run
 ```
 
-Diese Aufrufe sind absichtlich keine Git-Updates und nicht mit anderen Update-Optionen kombinierbar (ausgenommen `--dry-run`). Sie erwerben ihre eigenen Deployment-/DB-Sperren und starten oder stoppen keine Dienste. Für eine vollständige Neuinstallation auf einem isolierten Prüfstand kann `script/deploy.sh --fullsetup --mit-benchmark` (bzw. `--ohne-benchmark`, jeweils mit den sonst erforderlichen Fullsetup-Optionen) verwendet werden: Die ausdrückliche Modulaktion wird vor dem normalen Dienststart durchgeführt. Aktive bzw. unklare Dienste, aktive Stabszustände bei vorhandener Installation, widersprüchliche Moduloptionen und Kombinationen mit Nachrüst-/Recovery-Modi werden abgelehnt. Keine dieser Optionen gibt die Benchmark-Ausführung frei. Eine Entfernung löscht sämtliche modul-eigenen Daten; zuvor benötigte Ergebnisse exportieren. Keine Änderung der drei bestehenden Datenbanken außer den modul-eigenen Tabellen und Rechten.
+Diese Aufrufe sind absichtlich keine Git-Updates und nicht mit anderen Update-Optionen kombinierbar (ausgenommen `--dry-run`). Sie erwerben ihre eigenen Deployment-/DB-Sperren, stoppen laufende ESAS-Dienste selbst und starten genau diese nach Erfolg wieder. Für eine vollständige Neuinstallation auf einem isolierten Prüfstand kann `script/deploy.sh --fullsetup --mit-benchmark` (bzw. `--ohne-benchmark`, jeweils mit den sonst erforderlichen Fullsetup-Optionen) verwendet werden: Die ausdrückliche Modulaktion wird vor dem normalen Dienststart durchgeführt. Aktive bzw. unklare Dienste, aktive Stabszustände bei vorhandener Installation, widersprüchliche Moduloptionen und Kombinationen mit Nachrüst-/Recovery-Modi werden abgelehnt. Keine dieser Optionen gibt die Benchmark-Ausführung frei. Eine Entfernung löscht sämtliche modul-eigenen Daten; zuvor benötigte Ergebnisse exportieren. Keine Änderung der drei bestehenden Datenbanken außer den modul-eigenen Tabellen und Rechten.
 
 ### Separater Prüfstands-Installer
 
-Unter einem leeren Testsystem mit vollständig provisioniertem ESAS, lokalem PostgreSQL, inaktivem Stab und nachweislich gestoppten verwalteten Diensten wird aus dem installierten Git-Arbeitsverzeichnis aufgerufen:
+Unter einem leeren Testsystem mit vollständig provisioniertem ESAS, lokalem PostgreSQL und inaktivem Stab wird aus dem installierten Git-Arbeitsverzeichnis aufgerufen:
 
 ```bash
 sudo bash modules/ki-benchmark/install.sh install
@@ -1251,7 +1256,7 @@ sudo bash modules/ki-benchmark/install.sh install
 sudo bash modules/ki-benchmark/install.sh remove
 ```
 
-Der separate Installer erwirbt die vorhandene Deployment- und Datenbanksetup-Sperre, prüft die tatsächliche ESAS-Installationsidentität, den inaktiven Stab und den Stillstand der Standarddienste `kanban-server`, `kanban-wms` und `chatbot`. Weitere Sitzungen oder vorbereitete Transaktionen in Core, Config oder Geo verhindern die Moduländerung. Die Datenbankaktion läuft über PostgreSQL-Peer-Authentifizierung, ohne Passwörter in der Kommandozeile. Nach bestätigter SQL-Aktion wird ausschließlich der modul-eigene Dropin `50-einfo-ki-benchmark.conf` angelegt bzw. entfernt. Dienste werden vom Skript weder gestoppt noch gestartet; es erfolgt kein Modelllauf. Ein bestehender Wartungs-/Recovery-Marker verhindert die Änderung. Auch nach einer Teilinstallation wird nichts automatisch an regulären ESAS-Tabellen verändert. Bei einem Fehler bleiben die Dienste gestoppt; Ursache beheben und den Modul-Lifecycle erneut prüfen.
+Der separate Installer erwirbt die vorhandene Deployment- und Datenbanksetup-Sperre, prüft die tatsächliche ESAS-Installationsidentität, den inaktiven Stab und den Stillstand der Standarddienste `kanban-server`, `kanban-wms` und `chatbot`. Weitere Sitzungen oder vorbereitete Transaktionen in Core, Config oder Geo verhindern die Moduländerung. Die Datenbankaktion läuft über PostgreSQL-Peer-Authentifizierung, ohne Passwörter in der Kommandozeile. Nach bestätigter SQL-Aktion wird ausschließlich der modul-eigene Dropin `50-einfo-ki-benchmark.conf` angelegt bzw. entfernt. Laufende ESAS-Dienste stoppt das Skript selbst und startet genau diese nach Erfolg wieder; es erfolgt kein Modelllauf. Ein bestehender Wartungs-/Recovery-Marker verhindert die Änderung. Auch nach einer Teilinstallation wird nichts automatisch an regulären ESAS-Tabellen verändert. Bei einem Fehler bleiben die Dienste gestoppt; Ursache beheben und den Modul-Lifecycle erneut prüfen.
 
 ### Ausführungsfreigabe (Adminpanel oder enable/disable)
 

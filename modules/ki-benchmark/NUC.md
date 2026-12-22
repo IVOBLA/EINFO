@@ -3,15 +3,16 @@
 ## Geltungsbereich
 
 Diese Anleitung beschreibt den Ablauf nach dem Merge des Benchmarks auf dem Stabsserver (NUC, Installationsverzeichnis
-`/home/bfkdo/ESAS`). Die Installation lässt die Ausführung gesperrt. Ausgeführt wird nur in einem angekündigten
+`/home/bfkdo/kanban`). Die Installation lässt die Ausführung gesperrt. Ausgeführt wird nur in einem angekündigten
 Wartungsfenster mit freigegebener Ausführung. Nach der Installation ist **keine Konsole mehr nötig**: Freigabe, Läufe
 und Sperre erfolgen im Adminpanel; jede Freigabe und Sperre wird mit Zeitpunkt und ESAS-Benutzer protokolliert. Die
 Konsolenbefehle `install.sh enable|disable|preflight` bleiben als Alternative. Keine SQL-Einstellungen von Hand ändern,
 keine Lasttests auf dem Stabsserver.
 
-Ausführbar sind Stabschat (ohne und mit Wissensbasis), Geo-Suche, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte,
-die Hochwasserübung (100 Schritte), die 21 ScenarioPack-Fälle, der ScenarioPack-Verlauf (36 Takte) sowie die aktiven eigenen Textfälle. Der
-Meldezettel-Scan liest importierte Feldreferenzen; Format und Import beschreibt `MELDEZETTEL.md`.
+Ausführbar sind Stabschat (ohne und mit Wissensbasis), Geo-Suche, Zusammenfassung, Lageanalyse, Lagefragen,
+Simulationsstart, einzelne Simulationsschritte, die Hochwasserübung (100 Schritte), die 21 ScenarioPack-Fälle, der
+ScenarioPack-Verlauf (36 Takte) sowie die aktiven eigenen Textfälle. Der Meldezettel-Scan liest importierte
+Feldreferenzen; Format und Import beschreibt `MELDEZETTEL.md`.
 
 **Während eines Laufs:**
 
@@ -31,7 +32,7 @@ mit dieser Sicherung über die Notfallwiederherstellung (`docs/notfallwiederhers
 ### 2. Reguläres Update
 
 ```bash
-cd /home/bfkdo/ESAS
+cd /home/bfkdo/kanban
 bash script/deploy.sh
 ```
 
@@ -77,14 +78,42 @@ Hinweis.
 
 ### 5. Läufe gemäß Messplan
 
-Reihenfolge und Hochrechnung der Dauer stehen im Abschnitt „Messplan NUC“ der PR-Beschreibung (#1007):
+**Referenz** ist der tatsächliche Stand des NUC (22.12.2026): `qwen2.5:14b`, `qwen2.5:7b`, `einfo-analysis`,
+`einfo-balanced`, `llama3.1:8b`, `qwen3-vl:8b` (Meldezettel-Scan) und `mxbai-embed-large` (Wissenssuche). Basis eines
+Laufs ist immer das Modell, das in der KI-Modell-Verwaltung bei der Aufgabe eingetragen ist. Die Umstellung aus #1042
+ist am NUC nicht durchgeführt und daher nicht die Vergleichsbasis.
 
-1. Stabschat-Kurztest (Laufdauer messen und hochrechnen).
-2. Stabschat und Zusammenfassung vollständig.
-3. Lageanalyse, Lagefragen.
-4. Simulationsstart und einzelne Simulationsschritte.
-5. Hochwasserübung.
-6. ScenarioPack.
+**Kandidaten** (vorher am NUC installieren, nur diese Ollama-Namen verwenden):
+
+| Modell | Hinweis zu 8 GB VRAM |
+|---|---|
+| `qwen3:8b`, `qwen3.5:9b` | passen weitgehend in den Grafikspeicher |
+| `gemma4:e4b` | knapp, abhängig von Kontextgröße und Ladeoptionen |
+| `gpt-oss:20b`, `mistral-small3.2:24b`, `qwen3:30b` | deutlich größer als der Grafikspeicher, langsamer |
+
+`gemma4:12b` und `granite4.2:8b` gibt es in der offiziellen Ollama-Bibliothek nicht. Modelle über ca. 7 GB lagert Ollama
+teilweise auf die CPU aus; sie laufen, aber langsamer. Die gemessene Belegung steht im Ergebnisvergleich (VRAM und RAM).
+
+| # | Lauf | Fälle je Modell |
+|---|---|---|
+| 1 | Stabschat · Kurztest (Dauer je Fall messen) | 10 |
+| 2 | Stabschat · mit Wissensbasis · Kurztest | 10 |
+| 3 | Stabschat · mit Wissensbasis · alle Standardfälle | 40 |
+| 4 | Zusammenfassung · alle Standardfälle | 21 |
+| 5 | Geo-Suche · alle Standardfälle | 50 |
+| 6 | Lageanalyse · alle Standardfälle | 62 |
+| 7 | Lagefragen · alle Standardfälle | 42 |
+| 8 | Simulationsstart · alle Standardfälle | 22 |
+| 9 | Einzelne Simulationsschritte · alle Standardfälle | 82 |
+| 10 | Hochwasserübung | 100 |
+| 11 | ScenarioPack · 21 Protokollfälle | 21 |
+| 12 | ScenarioPack · durchgehender Verlauf | 36 |
+| 13 | Meldezettel-Scan (nach Import, nur Modelle mit Bilderkennung) | je Import |
+
+**Dauer hochrechnen:** `Kurztestdauer / 10 × Fälle × (1 + Kandidaten) × Wiederholungen`, dazu das Laden je Modell.
+Für den ersten Durchgang genügt eine Wiederholung ohne Parametervergleich, für eine Übernahme drei. Vor Lauf 2 im
+Adminpanel „Indexierung starten“ ausführen: Der ausgelieferte Index enthält noch Abschnitte gelöschter Adressdateien.
+Danach die Wissensbasis bis zum letzten Vergleichslauf nicht mehr ändern, sonst sind die Läufe nicht vergleichbar.
 
 Im Adminpanel unter KI-Modell-Verwaltung → Modellbenchmark mit entsperrtem Master-Key: „Aufgabe und Umfang“ wählen,
 „Server abrufen“, Kandidaten unter „Modellserver“ markieren, „Lauf planen“ und „Starten“. Die Ansicht bis zum Abschluss
@@ -93,6 +122,8 @@ geöffnet lassen. „Pausieren“ hält an der nächsten Fallgrenze; dieselbe La
 Bei der Hochwasserübung enthält das Prüfpaket je Schritt die von Core bestätigten Operationen
 (`appliedOperations`, ohne Bestätigung `null`). Vom vollständigen Nachrichtenverlauf wird nur die SHA-256-Prüfsumme
 (`modelContextSha256`) ausgegeben. Fehlt diese bei einem älteren Übungslauf, ist kein Prüfpaket möglich.
+Läufe mit Wissensbasis liefern ein vertrauliches Prüfpaket: Es enthält gefundene Textstellen und, falls im Index
+vorhanden, auch bestätigte Antworten und Korrekturen aus dem Betrieb. Nicht öffentlich ablegen.
 Auch eigene Textfälle müssen vollständig fiktiv sein. Eingabe, Sollfakten und Modellantwort werden exportiert.
 
 Nach jedem Lauf PDF, CSV, JSON und das Prüfpaket sichern.
