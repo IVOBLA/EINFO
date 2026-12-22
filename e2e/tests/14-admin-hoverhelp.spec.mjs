@@ -15,11 +15,14 @@ test("Hoverhelp erklärt Controls per Maus und F1, Panel-Hilfe zeigt alle Pflich
     const page=admin.page;
     await openArea(page);
     const field=page.getByRole("spinbutton",{name:"Standard-Aufgabenfrist (Minuten)"});
-    await field.scrollIntoViewIfNeeded();
-    await page.mouse.move(2,2);
-    await field.hover();
     const tip=page.getByRole("tooltip");
-    await expect(tip).toContainText("Standard-Aufgabenfrist");
+    // Nachladende Bereiche können das Feld unter dem Mauszeiger verschieben und
+    // die Hilfe schließen. Dann wie ein Anwender erneut darüberfahren.
+    await expect(async()=>{
+      await page.mouse.move(2,2);
+      await field.hover();
+      await expect(tip).toContainText("Standard-Aufgabenfrist",{timeout:2000});
+    }).toPass({timeout:20000});
     await expect(tip).toContainText("0–10080 Minuten");
     // Tooltip blockiert nichts: das Feld bleibt bedienbar
     await field.fill("31");
