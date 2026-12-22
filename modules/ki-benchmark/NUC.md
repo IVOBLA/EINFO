@@ -112,7 +112,7 @@ teilweise auf die CPU aus; sie laufen, aber langsamer. Die gemessene Belegung st
 
 **Dauer hochrechnen:** `Kurztestdauer / 10 × Fälle × (1 + Kandidaten) × Wiederholungen`, dazu das Laden je Modell.
 Für den ersten Durchgang genügt eine Wiederholung ohne Parametervergleich, für eine Übernahme drei. Vor Lauf 2 im
-Adminpanel „Indexierung starten“ ausführen: Der ausgelieferte Index enthält noch Abschnitte gelöschter Adressdateien.
+Adminpanel „Indexierung starten“ ausführen, damit der Index des Geräts den aktuellen Unterlagen entspricht.
 Danach die Wissensbasis bis zum letzten Vergleichslauf nicht mehr ändern, sonst sind die Läufe nicht vergleichbar.
 
 Im Adminpanel unter KI-Modell-Verwaltung → Modellbenchmark mit entsperrtem Master-Key: „Aufgabe und Umfang“ wählen,
