@@ -1,6 +1,7 @@
 // Execute a reviewed field crop through the actual ESAS OCR path (including
 // contrast recovery, retries, line extraction and response cleanup). A full
 // scanned sheet is a separate fixture type and must use the sheet processor.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {performance} from "node:perf_hooks";
 import {createScanAi,isScanBenchmarkField,scanPromptVersion} from "../../server/services/scan/scanAi.mjs";
 import {verifyReviewedOcrFixture} from "./ocrFixtures.mjs";
@@ -17,14 +18,14 @@ export function createProductionScanBenchmark({loadScan,loadTaskConfig,resolveSe
     verifyReviewedOcrFixture(fixture,image);
     const base=new URL(await resolveServerUrl(model.serverId));
     if(!["http:","https:"].includes(base.protocol)||base.username||base.password||base.search||base.hash||base.pathname!=="/")
-      throw Error("Konfigurierter OCR-Server ungültig");
+      throw new BenchmarkFailure("SERVER_CHANGED","Konfigurierter OCR-Server ungültig");
     const baseUrl=base.origin;
-    if(serverUrl!==undefined&&serverUrl!==baseUrl)throw Error("OCR-Server stimmt nicht mit Modelladapter überein");
+    if(serverUrl!==undefined&&serverUrl!==baseUrl)throw new BenchmarkFailure("SERVER_CHANGED","OCR-Server stimmt nicht mit Modelladapter überein");
     const config=await loadTaskConfig("scan");
     if(model.taskConfigId!==undefined&&taskConfigurationFingerprint("scan",config)!==model.taskConfigId)
-      throw Error("Produktive OCR-Konfiguration wurde seit der Planung geändert");
+      throw new BenchmarkFailure("TASK_CONFIG_CHANGED","Produktive OCR-Konfiguration wurde seit der Planung geändert");
     const task={...config,model:model.name,server:model.serverId,baseUrl};
-    if(!Number.isFinite(task.timeout)||task.timeout<=0)throw Error("Produktive OCR-Konfiguration fehlt");
+    if(!Number.isFinite(task.timeout)||task.timeout<=0)throw new BenchmarkFailure("TASK_CONFIG_CHANGED","Produktive OCR-Konfiguration fehlt");
     const samples=[];
     let profile=null;
     const started=performance.now();
@@ -41,22 +42,22 @@ export function createProductionScanBenchmark({loadScan,loadTaskConfig,resolveSe
       if(target.pathname==="/api/chat"){
         const current={options:body.options,think:body.think};
         const fingerprint=profileFingerprint("scan",current.options,current.think);
-        if(profile&&profile.id!==fingerprint)throw Error("OCR-Parameter während des Falls geändert");
+        if(profile&&profile.id!==fingerprint)throw new BenchmarkFailure("TASK_CONFIG_CHANGED","OCR-Parameter während des Falls geändert");
         profile={id:fingerprint,options:current.options,think:current.think};
       }
       const merged=signal&&options.signal?AbortSignal.any([signal,options.signal]):signal||options.signal;
       const response=await fetchImpl(target.href,{...options,signal:merged,redirect:"error"});
       signal?.throwIfAborted();await lease.assertExclusive();
       if(target.pathname==="/api/tags"){
-        if(!response.ok)throw Error("OCR-Modellinventar nicht verfügbar");
+        if(!response.ok)throw new BenchmarkFailure("OLLAMA_RESPONSE_INVALID","OCR-Modellinventar nicht verfügbar");
         const inventory=await response.clone().json();
         const matches=Array.isArray(inventory.models)?inventory.models.filter(item=>item.name===model.name):[];
-        if(matches.length!==1||matches[0].digest!==model.digest)throw Error("OCR-Modell-Digest stimmt nicht mit dem Testplan überein");
+        if(matches.length!==1||matches[0].digest!==model.digest)throw new BenchmarkFailure("MODEL_CHANGED","OCR-Modell-Digest stimmt nicht mit dem Testplan überein");
       }
       if(target.pathname==="/api/ps"&&response.ok){
         const inventory=await response.clone().json();
         if(!Array.isArray(inventory.models)||inventory.models.some(item=>(item.name===model.name||item.model===model.name)&&item.digest!==model.digest))
-          throw Error("Geladenes OCR-Modell stimmt nicht mit Modell-Digest überein");
+          throw new BenchmarkFailure("MODEL_CHANGED","Geladenes OCR-Modell stimmt nicht mit Modell-Digest überein");
       }
       if(target.pathname==="/api/chat"){
         const payload=response.ok?await response.clone().json().catch(()=>({})):{};

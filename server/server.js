@@ -947,7 +947,9 @@ app.use((req, res, next) => {
   if (readOnly) return next();
   const finish = restoreGate.begin();
   if (!finish) {
-    return res.status(503).json({ ok: false, error: "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
+    return res.status(503).json({ ok: false, error: exerciseRuntime?.exclusive()
+      ? "KI-Benchmark läuft. Anmeldung und Eingaben sind bis zum Ende des Laufs gesperrt."
+      : "Rücksicherung läuft – bitte in wenigen Sekunden erneut versuchen." });
   }
   trackRestoreResponse(res,finish);
   next();
@@ -977,9 +979,17 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
         // database sessions are checked in every case.
         externalWritersStopped:async({confirmed}={})=>{
           const declared=process.env.EINFO_EXTERNAL_WRITERS;
-          return (declared==="0"||confirmed===true&&declared!=="1")&&await databaseRegistry.noForeignSessions();
+          if(!(declared==="0"||confirmed===true&&declared!=="1"))return false;
+          // Sessions of the chatbot and worker stopped for this run may need a
+          // moment to disappear from PostgreSQL. A lasting session still blocks.
+          for(let attempt=0;attempt<20;attempt++){
+            if(await databaseRegistry.noForeignSessions())return true;
+            await new Promise(resolve=>setTimeout(resolve,250));
+          }
+          return false;
         },
         services:benchmarkServices,
+        logFailure:entry=>technicalLog("server","benchmark-run-failed",entry),
         rollbackTransaction:coreRollbackTransaction,dataDir:DATA_DIR,getOnlineRoles:User_onlineRoleIds,
         loadConfiguration:()=>llmTaskStore.get(),loadTemplates:()=>templates.get(),
         loadSummaryOverrides:async()=>(await aiAnalysisConfigStore.get()).llmSummarization,

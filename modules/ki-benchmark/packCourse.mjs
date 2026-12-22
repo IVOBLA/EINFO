@@ -4,6 +4,7 @@
 // Messages of the world and accepted answers of the model accumulate in the
 // isolated Core sequence; nothing is read from the active ScenarioPack,
 // Config, memory, weather or gauges.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {flattenBoard} from "../../chatbot/server/einfo_io.js";
@@ -120,7 +121,7 @@ export const packCourseTick=step=>ticks[step];
 export function packCourseTime({fixture,item}){
   const seq=item?.sequence;
   if(seq?.total!==PACK_COURSE_STEPS||!cases[seq.step]||!isDeepStrictEqual(cases[seq.step],fixture)||!isDeepStrictEqual(item.fixture,fixture))
-    throw Error("Takt oder Katalogrevision stimmt nicht mit dem ScenarioPack-Verlauf überein");
+    throw new BenchmarkFailure("PLAN_INVALID","Takt oder Katalogrevision stimmt nicht mit dem ScenarioPack-Verlauf überein");
   return Date.parse(getZeitstempel(pack,seq.step));
 }
 // Questions of the world that Core still shows without an answer.
@@ -153,13 +154,13 @@ export function createPackCourseProvider({probe,resolveScope,loadTemplates=promp
     const result=await core.prepareSequenceCase(args);
     const {world,question}=ticks[args.fixture.context.step];
     if(!result.messages.some(m=>m.role==="user"&&m.content.includes(JSON.stringify(world.now))&&m.content.includes(question.information)))
-      throw Error("Experimentelle Vorlage enthält Weltstand oder Rückfrage nicht");
+      throw new BenchmarkFailure("TEMPLATE_INVALID","Experimentelle Vorlage enthält Weltstand oder Rückfrage nicht");
     const {maxBoardItems,maxProtokollItems}=CONFIG.prompt;
     const exerciseDigest=createHash("sha256").update(JSON.stringify([args.fixture.version,result.promptVersion,result.validationContext.activeRoles,
       maxBoardItems,maxProtokollItems,result.fictionalBase.version,result.fictionalBase.digest])).digest("hex");
     const previous=args.previousContext??args.referenceContext;
     if(previous&&previous.exerciseDigest!==exerciseDigest)
-      throw Error("Vorlagen, Rollen oder Kontextgrenzen des ScenarioPack-Verlaufs wurden geändert");
+      throw new BenchmarkFailure("TEMPLATES_CHANGED","Vorlagen, Rollen oder Kontextgrenzen des ScenarioPack-Verlaufs wurden geändert");
     result.sequenceContext={...result.sequenceContext,exerciseDigest};
     result.promptVersion=exerciseDigest;
     return result;

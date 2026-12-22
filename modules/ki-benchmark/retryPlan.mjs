@@ -1,8 +1,9 @@
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {randomUUID} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {CATALOG_VERSION} from "./catalog.mjs";
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const reject=message=>{throw Object.assign(Error(message),{status:409});};
+const reject=message=>{throw new BenchmarkFailure("PLAN_INVALID",message,{status:409});};
 export async function buildRetryPlan(repository,sourceId,validateOriginal){
   if(typeof sourceId!=="string"||!uuid.test(sourceId))reject("Ursprungslauf fehlt");
   const source=await repository.load(sourceId);

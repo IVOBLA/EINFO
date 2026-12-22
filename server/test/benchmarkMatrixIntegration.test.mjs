@@ -17,6 +17,7 @@ import {databaseEnv,run,restoreSql} from "../services/postgresRestoreTools.mjs";
 import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {verifyNoDatabaseSessions} from "../../modules/ki-benchmark/installerGate.mjs";
 import {changeExecutionGrant} from "../../modules/ki-benchmark/executionGrant.mjs";
+import {FAILURES} from "../../modules/ki-benchmark/failureCatalog.mjs";
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
 
 const RUN="11111111-2222-4333-8444-000000000001",CASE="11111111-2222-4333-8444-000000000002";
@@ -119,14 +120,15 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       same(await inventory(core),clean.core);
       same(await inventory(config),clean.config);
       assert.equal((await config.query("SELECT to_regprocedure('public.ki_benchmark_set_execution(boolean,text,text,text)') AS f")).rows[0].f,null);
+      assert.equal((await core.query("SELECT to_regprocedure('public.ki_benchmark_delete_run(uuid)') AS f")).rows[0].f,null);
     };
 
-    await t.test("Modulrevision: jeder Core-/Config-Stand 0 bis 3 wird verlustfrei auf 3/3 gehoben und rückstandsfrei entfernt",async()=>{
-      for(let c=0;c<=3;c++)for(let k=0;k<=3;k++){
+    await t.test("Modulrevision: jeder Core-/Config-Stand (Core 0 bis 5, Config 0 bis 3) wird verlustfrei auf 5/3 gehoben und rückstandsfrei entfernt",async()=>{
+      for(let c=0;c<=5;c++)for(let k=0;k<=3;k++){
         await seed(c,k);
         assert.deepEqual(await versions(),[c,k]);
         assert.deepEqual((await change("install")).current,{installed:true,partial:false},c+"/"+k);
-        assert.deepEqual(await versions(),[3,3]);
+        assert.deepEqual(await versions(),[5,3]);
         assertData(await data(),c,k);
         // Repeating the installation is a repair without data loss.
         const before=await data();
@@ -148,14 +150,14 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
         try{await changeBenchmarkInstallation({core:wrap(core),config:wrap(config),action,verifyStopped:deps().verifyStopped});return false;}
         catch(error){if(error.message!=="CI-Abbruch")throw error;return true;}
       };
-      for(const revision of [0,1,2]){
+      for(const revision of [0,1,2,3,4]){
         let points=0;
         for(let n=1;;n++){
-          await seed(revision,revision);
+          await seed(revision,Math.min(revision,3));
           const stopped=await interrupted("install",n);
-          for(const version of await versions())assert.ok([revision,3].includes(version),"gemischter Stand "+version);
+          for(const [i,version] of (await versions()).entries())assert.ok([[revision,Math.min(revision,3)][i],[5,3][i]].includes(version),"gemischter Stand "+version);
           if(stopped){points++;assert.deepEqual((await change("install")).current,{installed:true,partial:false});}
-          assertData(await data(),revision,revision);
+          assertData(await data(),revision,Math.min(revision,3));
           await change("remove");
           await assertClean();
           if(!stopped)break;
@@ -166,7 +168,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       for(let n=1;;n++){
         await seed(3,3);await change("install");
         const stopped=await interrupted("remove",n);
-        for(const version of await versions())assert.ok([0,3].includes(version));
+        for(const [i,version] of (await versions()).entries())assert.ok([0,[5,3][i]].includes(version));
         if(stopped){points++;await change("remove");}
         await assertClean();
         if(!stopped)break;
@@ -174,7 +176,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       assert.ok(points>10);
     });
     await t.test("ESAS-Update von Config 45 auf den neuen Stand mit und ohne Modul",async()=>{
-      assert.equal(DATABASE_SCHEMA_VERSIONS.config,46);
+      assert.equal(DATABASE_SCHEMA_VERSIONS.config,47);
       const migrations=migrationsForRole("config");
       for(const withModule of [false,true]){
         // Migrations accept only the real name; the provisioned database waits.
@@ -189,7 +191,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
           if(withModule){await seed(0,3);before=(await config.query("SELECT * FROM public.ki_benchmark_custom_cases")).rows;}
           const objects=moduleObjects(await inventory(config));
           await applyDatabaseMigrations(config,{role:"config",installationId,migrations});
-          assert.equal((await config.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,46);
+          assert.equal((await config.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,47);
           assert.deepEqual(moduleObjects(await inventory(config)),objects);
           assert.equal(objects.length>0,withModule);
           if(withModule)assert.deepEqual((await config.query("SELECT * FROM public.ki_benchmark_custom_cases")).rows,before);
@@ -230,7 +232,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       await restoreBoth(older);
       assert.deepEqual(await versions(),[2,2]);
       await change("install");
-      assert.deepEqual(await versions(),[3,3]);
+      assert.deepEqual(await versions(),[5,3]);
       assertData(await data(),2,2);
       await usable();
 
@@ -244,11 +246,40 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       await restoreBoth(withoutModule);
       await assertClean();
     });
+    await t.test("Fehlergrund bleibt über einen Neustart, nur Katalogwerte, Rückkehr zu Revision 4",async()=>{
+      await seed(4,3);
+      await core.query("UPDATE public.ki_benchmark_runs SET status='failed'");
+      await change("install");
+      const id="11111111-2222-4333-8444-000000000009";
+      await core.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1,'queued','[{\"index\":0}]','ci','ci')",[id]);
+      // A new registry each time stands for a restarted ESAS server.
+      const server=async work=>{
+        const registry=createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>readDatabaseBootstrap(env)});
+        try{return await work(createBenchmarkRepository(registry));}finally{await registry.pauseAndDrain();}
+      };
+      const failure=()=>server(async r=>(await r.listRuns()).find(run=>run.id===id).failure);
+      const lease={operationId:id,withTransactionFence:(transaction,work)=>transaction(work)};
+      assert.equal(await server(async r=>(await r.listRuns()).find(run=>run.id===RUN).failure.text),"Grund nicht erfasst");
+      assert.equal(await server(r=>r.recordRefusal(id,"EXTERNAL_ACCESS")),true);
+      assert.deepEqual(await failure(),{code:"EXTERNAL_ACCESS",...FAILURES.EXTERNAL_ACCESS});
+      await server(r=>r.start(id,lease));
+      assert.equal(await failure(),undefined);
+      assert.equal(await server(r=>r.recordRefusal(id,"TIMEOUT")),false);
+      await server(r=>r.finish(id,"failed",lease,"TIMEOUT"));
+      assert.deepEqual(await failure(),{code:"TIMEOUT",...FAILURES.TIMEOUT});
+      for(const set of ["failure_code='Freitext'","failure_hint=NULL","failure_hint=repeat('x',301)","status='running'"])
+        await assert.rejects(core.query("UPDATE public.ki_benchmark_runs SET "+set+" WHERE id=$1",[id]),{code:"23514"},set);
+      await core.query(await migration("core-remove-005"));
+      assert.deepEqual(await versions(),[4,3]);
+      assert.equal(await failure().then(f=>f.text),"Grund nicht erfasst");
+      await change("install");assert.deepEqual(await versions(),[5,3]);
+      await change("remove");await assertClean();
+    });
     await t.test("offene Wartung oder laufender Benchmark sperrt Entfernen und Installation",async()=>{
       await change("install");
       await core.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1,'recovery','[]','ci','ci')",[RUN]);
       await assert.rejects(change("remove"),{status:409});
-      assert.deepEqual(await versions(),[3,3]);
+      assert.deepEqual(await versions(),[5,3]);
       await core.query("DELETE FROM public.ki_benchmark_runs");
       await change("remove");
       await assertClean();

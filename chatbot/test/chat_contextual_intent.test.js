@@ -282,3 +282,18 @@ describe("Explizit unbegrenzte geografische Bestandsabfrage", () => {
     }
   });
 });
+
+describe("„nächste …“ nur mit Ortsbezug als Ortssuche", () => {
+  it.each(["nächstes Krankenhaus", "Wo ist die nächste Feuerwehr?", "Was liegt in der Nähe von Feldkirchen?", "Wo ist der nächste Sammelplatz?",
+    "Nächster Hydrant bei Hauptstraße 12", "Entfernung zum nächsten Hydranten", "Welche Apotheke ist am nächsten zum Standort?", "naechste Tankstelle"])("Geo: %s", question => {
+    expect(detectIntent(question).type).toMatch(/^geo_/);
+    expect(hasGeoContext(question)).toBe(true);
+  });
+  it.each(["Was gehört in eine Übergabe an die nächste Schicht?", "Was ist der nächste Schritt im Führungsverfahren?", "Welche sind die nächsten Maßnahmen?",
+    "Was gehört in den nächsten Lagevortrag?", "nächster Lagevortrag", "Nächste Maßnahmen bei Hochwasser", "Wie geht es im nächsten Takt weiter?"])("keine Geo-Suche: %s", question => {
+    expect(detectIntent(question).type).toBe(IntentTypes.SEMANTIC);
+  });
+  it("„nächste“ allein aktiviert keinen Geo-Kontext", () => {
+    expect(hasGeoContext("Übergabe an die nächste Schicht")).toBe(false);
+  });
+});

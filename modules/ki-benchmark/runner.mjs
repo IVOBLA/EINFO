@@ -1,5 +1,6 @@
 // The runner never owns ESAS data. Its injected repository and guarded adapter
 // must provide durable exclusive execution and atomic result checkpoints.
+import {BenchmarkFailure,runFailureCode} from "./failureCatalog.mjs";
 import { performance } from "node:perf_hooks";
 import {verifyReviewedOcrReference} from "./ocrFixtures.mjs";
 import {validatePlannedProfile} from "./profiles.mjs";
@@ -78,23 +79,23 @@ function validateSequencePlan(plan,adapter,repository){
   for(let startIndex=0;startIndex<plan.length;){
     const first=plan[startIndex],total=first.sequence?.total;
     if(!Number.isSafeInteger(total)||total<sequenceMinimum(first)||startIndex+total>plan.length)
-      throw Error("Inkonsistente Langzeittest-Sequenz");
+      throw new BenchmarkFailure("PLAN_INVALID","Inkonsistente Langzeittest-Sequenz");
     for(let step=0;step<total;step++){
       const item=plan[startIndex+step],sequence=item.sequence;
       if(item.index!==startIndex+step||item.fixture?.task!=="operations"||
         sequence?.startIndex!==startIndex||sequence.step!==step||sequence.total!==total||
         item.repetition!==first.repetition||["name","digest","serverId"].some(k=>item.model?.[k]!==first.model?.[k])||
         item.model?.profile?.id!==first.model?.profile?.id)
-        throw Error("Inkonsistente Langzeittest-Sequenz");
+        throw new BenchmarkFailure("PLAN_INVALID","Inkonsistente Langzeittest-Sequenz");
     }
     startIndex+=total;
   }
 }
 export function snapshotSequenceContext(value){
   if(!value||typeof value!=="object"||Array.isArray(value))
-    throw Error("Persistenter Simulationskontext fehlt");
+    throw new BenchmarkFailure("SEQUENCE_INCONSISTENT","Persistenter Simulationskontext fehlt");
   const encoded=JSON.stringify(value);
-  if(Buffer.byteLength(encoded)>1024*1024)throw Error("Simulationskontext überschreitet 1 MiB");
+  if(Buffer.byteLength(encoded)>1024*1024)throw new BenchmarkFailure("SEQUENCE_INCONSISTENT","Simulationskontext überschreitet 1 MiB");
   return JSON.parse(encoded);
 }
 async function executeSequenceStep(item,{adapter,repository,runId,signal,lease,firstSequenceTotal}){
@@ -105,14 +106,14 @@ async function executeSequenceStep(item,{adapter,repository,runId,signal,lease,f
     // original baseline, even if a pause allowed intervening ESAS changes.
     const first=(await repository.checkpointAt(runId,0))?.sequenceCheckpoint;
     if(!first||first.startIndex!==0||first.step!==0||first.total!==firstSequenceTotal)
-      throw Error("Ursprünglicher Simulationsvergleichskontext fehlt oder ist inkonsistent");
+      throw new BenchmarkFailure("SEQUENCE_INCONSISTENT","Ursprünglicher Simulationsvergleichskontext fehlt oder ist inkonsistent");
     referenceContext=snapshotSequenceContext(first.context);
   }
   if(sequence.step>0){
     const previous=await repository.checkpointAt(runId,item.index-1);
     const checkpoint=previous?.sequenceCheckpoint;
     if(!checkpoint||checkpoint.startIndex!==sequence.startIndex||checkpoint.step!==sequence.step-1||checkpoint.total!==sequence.total)
-      throw Error("Vorheriger Simulationskontext fehlt oder ist inkonsistent");
+      throw new BenchmarkFailure("SEQUENCE_INCONSISTENT","Vorheriger Simulationskontext fehlt oder ist inkonsistent");
     previousContext=snapshotSequenceContext(checkpoint.context);
   }
   signal?.throwIfAborted();
@@ -124,14 +125,14 @@ async function executeSequenceStep(item,{adapter,repository,runId,signal,lease,f
   return {...next.result,sequenceCheckpoint:{...sequence,context}};
 }
 
-export async function executeBenchmark({runId,repository,guard,adapter,signal,pauseRequested=()=>false,onProgress=()=>{}}){
+export async function executeBenchmark({runId,repository,guard,adapter,signal,pauseRequested=()=>false,onProgress=()=>{},onFailure=()=>{}}){
   if(signal?.aborted)throw signal.reason??new Error("Abgebrochen");
   const lease=await guard.acquire(runId);
   let clean=false, startedRun=false, finalStatusSaved=false, startAttempted=false, startRejected=false;
   try{
     const run=await repository.load(runId);
-    if(!run||!Array.isArray(run.plan)||!Number.isSafeInteger(run.nextIndex)||run.nextIndex<0||run.nextIndex>run.plan.length)throw new Error("Benchmarklauf fehlt oder ist inkonsistent");
-    if(!["queued","paused"].includes(run.status))throw new Error("Benchmarklauf nicht startbar");
+    if(!run||!Array.isArray(run.plan)||!Number.isSafeInteger(run.nextIndex)||run.nextIndex<0||run.nextIndex>run.plan.length)throw new BenchmarkFailure("RUN_NOT_STARTABLE","Benchmarklauf fehlt oder ist inkonsistent");
+    if(!["queued","paused"].includes(run.status))throw new BenchmarkFailure("RUN_NOT_STARTABLE","Benchmarklauf nicht startbar");
     validateSequencePlan(run.plan,adapter,repository);
     startAttempted=true;
     try{
@@ -195,25 +196,27 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       finalStatusSaved=clean;
       throw error;
     }
-    let recoveryReason=error;
+    let cleanupError;
+    const reason=()=>runFailureCode(error,{aborted:signal?.aborted===true,cleanupError});
     try{
       if(!clean)await adapter.cleanup({lease});
       clean=true;
       // Model cleanup is not proof of Core rollback/application. An
       // uncertain result must keep the durable maintenance marker.
       if(!["EINFO_ROLLBACK_UNCONFIRMED","BENCHMARK_APPLICATION_UNCONFIRMED","BENCHMARK_MODEL_UNCONFIRMED"].includes(error?.code)){
-        await repository.finish(runId,signal?.aborted?"aborted":"failed",lease);
+        await repository.finish(runId,signal?.aborted?"aborted":"failed",lease,reason());
         finalStatusSaved=true;
       }
-    }catch(cleanupError){
+    }catch(failed){
       clean=false;
-      recoveryReason=cleanupError;
+      cleanupError=failed;
     }
+    onFailure({code:reason(),error:cleanupError??error});
     if(!finalStatusSaved){
       // A stale or recovery-required lease must never mutate a replacement
       // run. If this fenced update fails, the marker (not a status string)
       // remains authoritative and recovery is still required.
-      try{await repository.markRecovery(runId,String(recoveryReason),lease);}
+      try{await repository.markRecovery(runId,reason(),lease);}
       catch{/* Preserve the original failure; finally retains the gate. */}
     }
     throw error;

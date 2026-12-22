@@ -1,4 +1,4 @@
-const conflict=message=>Object.assign(Error(message),{status:409});
+const conflict=message=>Object.assign(Error(message),{status:409,code:"EINFO_MAINTENANCE_CONFLICT"});
 const uuid=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const requireLeaseId=leaseId=>{if(typeof leaseId!=="string"||!uuid.test(leaseId))throw conflict("Wartungsverriegelungskennung fehlt oder ist ungültig");};
 // Peer transactions are only for installations coordinating all three DBs.

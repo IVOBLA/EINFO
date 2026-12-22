@@ -63,6 +63,19 @@ Verhalten gegen Fremdsysteme:
 
 `npm run test:functional --prefix e2e` führt die reguläre lokale funktionale Suite ohne @perf und @realistic aus. Der separate Übungs-Replay (03b/03c) behält seine eigene Konfiguration und ist nicht Bestandteil dieses Jobs. Der Workflow `einfo-playwright.yml` läuft bei PRs, manuell und täglich um 01:00 UTC (02:00 MEZ / 03:00 MESZ), mit frischem Testserver und eigener PostGIS-Service-Datenbank. HTML-, JSON- und Fehlerberichte, Screenshots und Traces werden auch bei Testfehlern als Artefakte bereitgestellt. Zielsystem-Lasttests werden manuell gestartet.
 
+**Auslösebedingungen:** Bei PRs ermittelt der Job `changes` aus den geänderten Dateien, welche der sechs Suiten nötig sind (Regeln in `support/playwright-relevance.mjs`):
+
+| Geändert | Suiten |
+|---|---|
+| nur Chatbot, Wissensbasis, Dokumentation, Unit-Tests | keine |
+| Adminpanel, `modules/`, Datenbankmigrationen, KI-Vorlagen, dieser Workflow | `functional` |
+| Arbeitsplatz-Konfiguration | `functional`, S1, S3, S6 |
+| Checklisten | `functional`, `functional-checklists` |
+| einzelne Testdatei einer Suite | diese Suite |
+| gemeinsamer Server-/Client-Code, Pakete, alles Übrige | alle |
+
+Nicht nötige Jobs überspringen alle Schritte und melden sich unter unverändertem Namen erfolgreich. Ist die Dateiliste nicht lesbar, laufen alle Suiten. Ein neuer Push bricht ältere Läufe desselben PR ab. Nächtlicher Lauf und manueller Start führen immer alle Suiten aus.
+
 
 ### Journal-Verträge – verpflichtend bei neuen Journalen
 

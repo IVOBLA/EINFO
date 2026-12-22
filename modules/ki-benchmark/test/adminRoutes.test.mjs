@@ -4,7 +4,7 @@ import {createBenchmarkAdminRoutes} from "../adminRoutes.mjs";
 
 function setup({unlocked=true,installed=true,repositoryOverrides={}}={}){
   const handlers=new Map(),calls=[];
-  const router=Object.fromEntries(["get","post","put","patch"].map(method=>[method,(path,fn)=>handlers.set(method+":"+path,fn)]));
+  const router=Object.fromEntries(["get","post","put","patch","delete"].map(method=>[method,(path,fn)=>handlers.set(method+":"+path,fn)]));
   const repository={
     isInstalled:async()=>installed,
     settings:async()=>{calls.push("settings");return installed?{enabled:false}:null;},

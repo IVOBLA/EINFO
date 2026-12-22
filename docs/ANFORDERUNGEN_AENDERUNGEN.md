@@ -979,3 +979,30 @@ Das Lesen von Handschrift wird mit echten, vom Anwender gelieferten Meldezetteln
 Blätter im Adminpanel ohne Konsolenschritt, mindestens 50 geprüfte Feldreferenzen, leere Felder zählen mit. Echte Scans
 kommen nie ins Repository, in Tests oder CI-Artefakte und verlassen ESAS auch nicht als Prüfpaket; die Tests verwenden
 ausschließlich fiktive Blätter.
+
+## 22.12.2026 – KI-Modellbenchmark: Laufliste und Löschen
+
+Anforderung des Anwenders: Die Laufliste war unübersichtlich (nur Kennungen, englische Status, alle Aktionen in einer
+Zeile), und alte Läufe sollen gelöscht werden können. Das ersetzt die frühere Vorgabe, kein Löschen anzubieten.
+Vorgaben: Aufgabe, Modell, Zeitpunkt und deutscher Status je Zeile, seltene Aktionen unter „Mehr“, Läufe aus älteren
+Katalogen ausgeblendet. Gelöscht wird einzeln, nach Rückfrage, nur durch Administratoren mit entsperrtem Master-Key und
+mit Protokolleintrag. Laufende Läufe sind geschützt. Die Anwendung erhält weiterhin kein allgemeines Löschrecht auf die
+Modultabellen. Gründe für fehlgeschlagene Läufe und abgelehnte Downloads stehen lesbar im Adminpanel.
+
+## 22.12.2026 – Stabschat: Befunde aus der Messung mit Wissensbasis
+
+Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensbasis 0,3). Vorgaben:
+
+- „Nächste/r/s …“ ist nur mit Ortsbezug eine Ortssuche (Einrichtung, Gemeinde, Adresse oder ausdrückliches Ortswort).
+  Alle übrigen Fragen durchsuchen die Wissensbasis.
+- Ob Fundstellen vorliegen, entscheidet ESAS und nicht das Modell. Das ersetzt die Vorgabe vom selben Tag, wonach das
+  Modell „keine Fundstelle in der Wissensbasis“ schreibt. Angepasste Vorlagen bleiben unverändert.
+- Rollendateien der Wissensbasis und Chat-Systemvorlage verwenden einheitlich „LtStb“; die Rollendateien schreiben die Funktion bei der ersten Nennung aus.
+- Bei PRs laufen nur die Playwright-Suiten, die von den geänderten Dateien betroffen sind; bei reinen Chatbot-,
+  Wissensbasis- oder Dokumentationsänderungen keine. Ein neuer Push bricht ältere Läufe desselben PR ab. Nächtliche und manuelle Läufe bleiben vollständig.
+
+## 22.12.2026 – KI-Modellbenchmark: Fehlergrund und Lesbarkeit
+
+- **Vorgabe:** Fehlgeschlagene Läufe nennen im Adminpanel den echten Grund samt Handlungshinweis, auch nach einem Neustart und ohne Konsole. Das Benchmark-Panel soll lesbar sein.
+- **Grund:** Das Panel zeigte nur „Übung nicht abgeschlossen“, der Grund wurde weder gespeichert noch protokolliert. Am Testsystem scheiterten mehrere Läufe schon beim Start und blieben ohne Hinweis auf „geplant“.
+- **Umsetzung:** Fester Fehlerkatalog mit Code, Text und Hinweis. Unbekannte Fehler erscheinen nur als „Unbekannter Fehler“ mit Zeitpunkt, weil Fehlertexte Modellantworten enthalten können. Auch ein abgelehnter Start wird beim geplanten Lauf vermerkt. Das Panel zeigt die Modellauswahl als Tabelle und die Läufe vor dem Testkatalog; Katalog, Import und eigener Testfall sind aufklappbar.

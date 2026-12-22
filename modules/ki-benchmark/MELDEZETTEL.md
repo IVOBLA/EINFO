@@ -75,7 +75,7 @@ Feldern. Etwa jedes fünfte Feld leer.
 3. Die Abdeckung im Standardkatalog zeigt „Meldezettel-Scan“ mit der Zahl der aktiven Referenzen.
 4. *Aufgabe und Umfang → Meldezettel-Scan* wählen, bei Bedarf Vergleichsmodelle mit Bilderkennung hinzufügen, planen
    und starten.
-5. „Ergebnisse vergleichen“ zeigt Zeichen- und Wortfehler, exakt gelesene, falsch befüllte und ausgelassene Felder.
+5. „Ergebnisse“ zeigt Zeichen- und Wortfehler, exakt gelesene, falsch befüllte und ausgelassene Felder.
 
 **Korrektur:** Solltext in der CSV ändern und dieselben Scan-Dateien erneut importieren. Unveränderte Ausschnitte bleiben,
 geänderte erhalten eine neue Revision. Nicht mehr benötigte Referenzen unter „Eigene Fälle“ deaktivieren.

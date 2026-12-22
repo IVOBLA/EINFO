@@ -11,6 +11,8 @@ const codes = new Set(["EACCES","EPERM","ENOENT","ENOSPC","EDQUOT","EIO","ECONNR
 const restoreReasons=new Set(["foreign-session","prepared-transaction","autovacuum","lock-held","database-unavailable","restore-rights","database-acl","database-properties","unsupported-db-properties","staging-session",
   // Sicherung: feste, nicht-geheime Ursachen für die Betriebsdiagnose (kein Freitext).
   "bootstrap-missing","package-storage","backup-credentials","staff-active","resource-pressure","busy","maintenance","journal-export","manifest-mismatch","worker-failed"]);
+const benchmarkFields={runId:/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i,phase:/^(aborted|failed|recovery)$/,task:/^[a-z-]{1,40}$/,
+  caseId:/^[a-z0-9-]{1,80}$/i,model:/^[a-z0-9._:/-]{1,200}$/i,serverId:/^[a-z0-9._-]{1,80}$/i};
 export function technicalErrorFields(error) {
   const code = error?.code;
   return {
@@ -33,7 +35,7 @@ export function createTechnicalLogger({ directory = getLogDirCandidates()[0], ma
     } catch (e) { if (e.code === "ENOENT") return 0; throw e; }
   }
   function record(source, event, fields = {}) {
-    if (!Object.hasOwn(names,source) || !phases.has(event) && !["console","http-error","startup","shutdown","scan-ai"].includes(event)) return;
+    if (!Object.hasOwn(names,source) || !phases.has(event) && !["console","http-error","startup","shutdown","scan-ai","benchmark-run-failed"].includes(event)) return;
     const row = { at:new Date().toISOString(), source, event };
     for (const key of ["bytes","durationMs","status","exitCode","count"])
       if (Number.isSafeInteger(fields[key]) && fields[key] >= 0) row[key] = fields[key];
@@ -43,6 +45,15 @@ export function createTechnicalLogger({ directory = getLogDirCandidates()[0], ma
       if (typeof fields.field === "string" && /^(datum|zeit|nr|zu|anvon|kanal|information|informationAddition|rueckmeldung1|ergehtAnText|m[0-4]\.(massnahme|verantwortlich))$/.test(fields.field)) row.field=fields.field;
       if (["normal","sensitive","line"].includes(fields.strategy)) row.strategy=fields.strategy;
       if (["read","unreadable","truncated","error"].includes(fields.outcome)) row.outcome=fields.outcome;
+    }
+    // Fehlgeschlagener Benchmarklauf: Kennungen des Laufplans und die vom Modul
+    // bereinigte Fehlermeldung (ohne Prompt, Antwort oder Wissensbasis-Text).
+    if (event === "benchmark-run-failed" && source === "server") {
+      for (const [key,pattern] of Object.entries(benchmarkFields))
+        if (typeof fields[key] === "string" && pattern.test(fields[key])) row[key]=fields[key];
+      if (Number.isSafeInteger(fields.caseIndex) && fields.caseIndex >= 0) row.caseIndex=fields.caseIndex;
+      if (typeof fields.code === "string" && /^[A-Z_]{1,40}$/.test(fields.code)) row.failureCode=fields.code;
+      if (typeof fields.message === "string") row.message=fields.message.replace(/[\u0000-\u001f\u007f]/g," ").slice(0,500);
     }
     if (phases.has(fields.phase)) row.phase=fields.phase;
     if (["core","config","geo","system"].includes(fields.role)) row.role=fields.role;

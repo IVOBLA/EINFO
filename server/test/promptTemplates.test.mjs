@@ -14,12 +14,17 @@ test("seed includes all prompts; experimental selection and live edit retain sem
 });
 test("Chat-Vorlage nennt Quellen nur bei Fundstellen; Hinweis nur bei angepasster Vorlage ohne diese Regel",()=>{
   const text=seed["chat_user_prompt.txt"];
-  assert.match(text,/keine Fundstelle in der Wissensbasis/);
-  assert.match(text,/nur, wenn sie in diesem Abschnitt wörtlich vorkommen/);
+  assert.doesNotMatch(text,/keine\s+Fundstelle/i);
+  assert.match(text,/Nenne als Quelle nur Dateinamen, die in diesem Abschnitt wörtlich vorkommen/);
+  assert.match(text,/Zitate, Paragraphen und Seitenzahlen nur, wenn sie in diesem Abschnitt wörtlich vorkommen, sonst keine/);
   assert.doesNotMatch(text,/Zitiere relevante Passagen|Verweise auf/);
   assert.deepEqual(promptTemplateHints(seed),[]);
+  assert.doesNotMatch(JSON.stringify(seed),/LdStb/);
   const [hint]=promptTemplateHints({...seed,"chat_user_prompt.txt":"Eigene Vorlage {{question}}"});
   assert.equal(hint.name,"chat_user_prompt.txt");
+  // Edited template of the previous version: the model must no longer decide.
+  const [previous]=promptTemplateHints({...seed,"chat_user_prompt.txt":"Quellen nur, wenn sie wörtlich vorkommen. Sonst: „keine Fundstelle in der Wissensbasis“ {{question}}"});
+  assert.match(previous.message,/ESAS ergänzt den Hinweis jetzt selbst/);
   assert.deepEqual(promptTemplateHints({...seed,"chat_user_prompt.txt":"Eigene Vorlage\n"+hint.rule}),[]);
 });
 test("template writes reject invalid names, paths, content and unknown templates",()=>{

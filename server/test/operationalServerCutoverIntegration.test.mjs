@@ -143,6 +143,7 @@ async function checkOfflineRecovery({core,config,geo,connect}){
     assert.deepEqual(await inspectRecovery(args),{marker:null});
     await assert.rejects(recoverBenchmark(args),/generation/);
     assert.equal((await core.query("SELECT status FROM public.ki_benchmark_runs WHERE id=$1",[runId])).rows[0].status,"aborted");
+    assert.equal((await core.query("SELECT failure_code FROM public.ki_benchmark_runs WHERE id=$1",[runId])).rows[0].failure_code,"INTERRUPTED");
     for(const db of [core,config,geo]){
       const {rows}=await db.query("SELECT verified_lease::text AS verified,lease_id,baseline FROM einfo_meta.maintenance_gate WHERE singleton");
       assert.deepEqual(rows,[{verified:leaseId,lease_id:null,baseline:null}]);
@@ -341,7 +342,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.equal((await lifecycleCore.query("SELECT version FROM ki_benchmark_core_version")).rows[0].version,2);
       for(let attempt=0;attempt<2;attempt++){
         const installed=await changeBenchmarkInstallation({...deps,action:"install"});
-        assert.equal((await lifecycleCore.query("SELECT version FROM ki_benchmark_core_version")).rows[0].version,3);
+        assert.equal((await lifecycleCore.query("SELECT version FROM ki_benchmark_core_version")).rows[0].version,5);
         assert.deepEqual(installed.current,{installed:true,partial:false});
       }
       // Offline execution grant (install.sh enable/disable): stop-checked
@@ -403,6 +404,44 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         const privileges=await benchmarkRegistry.withCoreDbClient(async client=>(await client.query(
           "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_runs','DELETE') AS may_delete,has_table_privilege(current_user,'public.ki_benchmark_runs','TRUNCATE') AS may_truncate")).rows[0]);
         assert.deepEqual(privileges,{actor:"einfo_core_runtime",may_delete:false,may_truncate:false});
+        // Core revision 4: single runs are deleted only through the function.
+        const [doneId,retryId]=[randomUUID(),randomUUID()];
+        await repo.create({id:doneId,plan:[{index:0,fixture:{id:"f",task:"chat",version:"alt"},textMode:"quick",model:{name:"m"}}],catalogVersion:"alt",actor:"ci"});
+        await repo.create({id:retryId,plan:[{index:0,retryOf:doneId}],catalogVersion:"alt",actor:"ci"});
+        await lifecycleCore.query("UPDATE public.ki_benchmark_runs SET status='completed',next_index=1 WHERE id=$1",[doneId]);
+        await lifecycleCore.query("INSERT INTO public.ki_benchmark_results(run_id,case_index,result) VALUES($1,0,'{}')",[doneId]);
+        await lifecycleCore.query("INSERT INTO public.ki_benchmark_reviews(run_id,case_index,revision,actor_id,facts_valid,context_valid,note) VALUES($1,0,1,'ci',true,true,'fiktiv')",[doneId]);
+        assert.deepEqual((({kind,outdated,model,moreModels})=>({kind,outdated,model,moreModels}))((await repo.listRuns()).find(r=>r.id===doneId)),
+          {kind:"chat/quick",outdated:true,model:"m",moreModels:false});
+        assert.equal(await repo.canDeleteRuns(),true);
+        await assert.rejects(repo.deleteRun({id:doneId,actor:"ci-admin"}),/Fehlerwiederholung benötigt/);
+        await repo.deleteRun({id:retryId,actor:"ci-admin"});
+        assert.deepEqual(await repo.deleteRun({id:doneId,actor:"ci-admin"}),{deleted:true,id:doneId});
+        await assert.rejects(repo.deleteRun({id:doneId,actor:"ci-admin"}),{status:404});
+        await assert.rejects(repo.create({id:randomUUID(),plan:[{index:0,retryOf:doneId}],catalogVersion:"alt",actor:"ci"}),/inzwischen gelöscht/);
+        // Deletion waits for a retry that is just being stored, then refuses.
+        const sourceId=randomUUID(),pendingId=randomUUID();
+        await repo.create({id:sourceId,plan:[{index:0}],catalogVersion:"alt",actor:"ci"});
+        let inserted,commit;
+        const ready=new Promise(resolve=>{inserted=resolve;}),hold=new Promise(resolve=>{commit=resolve;});
+        const slow=createBenchmarkRepository({coreTransaction:work=>benchmarkRegistry.coreTransaction(async client=>{const r=await work(client);inserted();await hold;return r;})});
+        const creating=slow.create({id:pendingId,plan:[{index:0,retryOf:sourceId}],catalogVersion:"alt",actor:"ci"});
+        await Promise.race([ready,creating]);
+        const deleting=assert.rejects(repo.deleteRun({id:sourceId,actor:"ci-admin"}),/Fehlerwiederholung benötigt/);
+        await new Promise(resolve=>setTimeout(resolve,200));
+        commit();await creating;await deleting;
+        await repo.deleteRun({id:pendingId,actor:"ci-admin"});
+        await repo.deleteRun({id:sourceId,actor:"ci-admin"});
+        for(const table of ["results","reviews"])
+          assert.equal((await lifecycleCore.query("SELECT count(*)::int AS n FROM public.ki_benchmark_"+table+" WHERE run_id=$1",[doneId])).rows[0].n,0);
+        assert.deepEqual((await lifecycleConfig.query("SELECT actor_id,metadata->>'runId' AS run FROM public.system_audit WHERE action='kiBenchmark.deleteRun' ORDER BY recorded_at")).rows,
+          [retryId,doneId,pendingId,sourceId].map(run=>({actor_id:"ci-admin",run})));
+        for(const status of ["running","recovery"]){
+          await lifecycleCore.query("UPDATE public.ki_benchmark_runs SET status=$2 WHERE id=$1",[runId,status]);
+          await assert.rejects(repo.deleteRun({id:runId,actor:"ci-admin"}),/Laufender/);
+        }
+        await lifecycleCore.query("UPDATE public.ki_benchmark_runs SET status='paused' WHERE id=$1",[runId]);
+        assert.equal((await lifecycleCore.query("SELECT has_function_privilege('public','public.ki_benchmark_delete_run(uuid)','EXECUTE') AS p")).rows[0].p,false);
         const configPrivileges=await benchmarkRegistry.withConfigDbClient(async client=>(await client.query(
           "SELECT current_user AS actor,has_table_privilege(current_user,'public.ki_benchmark_settings','UPDATE') AS may_enable,has_table_privilege(current_user,'public.ki_benchmark_custom_cases','DELETE') AS may_delete")).rows[0]);
         assert.deepEqual(configPrivileges,{actor:"einfo_config_runtime",may_enable:false,may_delete:false});

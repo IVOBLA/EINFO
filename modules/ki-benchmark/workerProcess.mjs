@@ -2,6 +2,7 @@
 // adapter operates on one immutable command at a time; the authenticated
 // parent supplies context, SQL proof and lease assertions over inherited IPC.
 import {measureLocalRequest} from "./hostSamples.mjs";
+import {errorData,errorFrom} from "./failureCatalog.mjs";
 import {randomUUID} from "node:crypto";
 import {createConfiguredModelAdapter} from "./modelAdapter.mjs";
 import {createOllamaAdapter} from "./ollama.mjs";
@@ -10,8 +11,6 @@ import {createProductionScanBenchmark} from "./scanAdapter.mjs";
 if(typeof process.send!=="function")throw Error("Benchmark-Worker benötigt eine Core-IPC-Verbindung");
 let active=null,adapter=null;
 const pending=new Map();
-const errorData=error=>({message:String(error?.message??"Benchmark-Worker fehlgeschlagen").slice(0,2000),
-  ...(typeof error?.code==="string"?{code:error.code}:{}),...(Number.isSafeInteger(error?.status)?{status:error.status}:{})});
 function rpc(method,fields={}){
   if(!active)return Promise.reject(Error("Benchmark-Worker-Auftrag fehlt"));
   const id=active.id,rpcId=randomUUID();
@@ -56,7 +55,7 @@ process.on("message",message=>{
     const call=pending.get(message.rpcId);
     if(!call||call.id!==message.id||active?.id!==message.id)return;
     pending.delete(message.rpcId);
-    if(message.error)call.reject(Object.assign(Error(message.error.message),{code:message.error.code,status:message.error.status}));
+    if(message.error)call.reject(errorFrom(message.error));
     else call.resolve(message.value);
   }else if(message?.type==="shutdown"&&!active&&pending.size===0)process.exit(0);
 });

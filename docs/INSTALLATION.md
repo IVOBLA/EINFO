@@ -1283,20 +1283,20 @@ sudo bash modules/ki-benchmark/install.sh preflight
 
 ### Update- und Wiederherstellungsmatrix
 
-Geprüfter Stand: Core 33, Config 46, Geo 6; Modulrevision Core 3 und Config 3. Der Folge-PR ändert das Config-Schema (45 → 46), aber keine Modulrevision. Die Fälle prüft die CI mit echter PostgreSQL-Datenbank, echten Sicherungen und dem Datenbanktausch der Rücksicherung (`server/test/benchmarkMatrixIntegration.test.mjs`, `script/test/freshUbuntuFullsetup.sh`).
+Geprüfter Stand: Core 33, Config 47, Geo 6; Modulrevision Core 5 und Config 3. Core-Modulrevision 4 ermöglicht das Löschen einzelner Läufe im Adminpanel, Revision 5 speichert den Grund fehlgeschlagener und abgelehnter Läufe. Nach dem ESAS-Update einmal `--mit-benchmark` ausführen; bis dahin bleibt das Modul mit Revision 3 nutzbar, nur Löschen und gespeicherte Fehlergründe fehlen. Die Fälle prüft die CI mit echter PostgreSQL-Datenbank, echten Sicherungen und dem Datenbanktausch der Rücksicherung (`server/test/benchmarkMatrixIntegration.test.mjs`, `script/test/freshUbuntuFullsetup.sh`).
 
 | Ausgangslage | Vorgang | Ergebnis |
 |---|---|---|
 | ESAS ohne Modul | reguläres Update | Kein Modul-Objekt entsteht, der Abschnitt bleibt ausgeblendet. |
 | ESAS mit Modul | reguläres Update | Läufe, Ergebnisse, Bewertungen und eigene Fälle bleiben unverändert. |
-| Modulrevision 1 oder 2, auch in Core und Config verschieden | `--mit-benchmark` | Beide Seiten auf Revision 3, alle Daten erhalten. Die Adminpanel-Freigabe steht danach zur Verfügung. |
-| Modulrevision 3 | `--mit-benchmark` erneut | Reparatur fehlender Rechte, keine Datenänderung. |
+| Modulrevision 1 bis 4, auch in Core und Config verschieden | `--mit-benchmark` | Core auf Revision 5, Config auf Revision 3, alle Daten erhalten. Die Adminpanel-Freigabe steht danach zur Verfügung. |
+| Aktueller Stand (Core 5, Config 3) | `--mit-benchmark` erneut | Reparatur fehlender Rechte, keine Datenänderung. |
 | Abbruch während Installation oder Aktualisierung | `--mit-benchmark` wiederholen | Jede Datenbank steht auf dem alten oder dem neuen Stand, nie dazwischen. Die Wiederholung schließt ab. |
 | Abbruch während der Entfernung | `--ohne-benchmark` wiederholen | wie oben, danach vollständig entfernt |
 | Nur eine der beiden Datenbanken mit Modul | `--mit-benchmark` | Der fehlende Teil wird ergänzt, der vorhandene bleibt. |
 | Modul installiert | Rücksicherung ohne Modultabellen | ESAS läuft. Die KI-Modell-Verwaltung meldet „KI-Modellbenchmark derzeit nicht verfügbar“, bis `--mit-benchmark` (neu anlegen) oder `--ohne-benchmark` (Dienstschalter entfernen) ausgeführt wird. |
 | Modul installiert oder entfernt | Rücksicherung mit Modultabellen | Daten und Rechte wie in der Sicherung. **Auch die Ausführungsfreigabe kommt aus der Sicherung**, danach prüfen und bei Bedarf sperren. War das Modul entfernt, zeigt erst `--mit-benchmark` den Abschnitt wieder an. |
-| beliebig | Rücksicherung einer Sicherung mit Modulrevision 1 oder 2 | Danach `--mit-benchmark` ausführen, die Daten bleiben erhalten. |
+| beliebig | Rücksicherung einer Sicherung mit älterer Modulrevision | Danach `--mit-benchmark` ausführen, die Daten bleiben erhalten. |
 | Update fehlgeschlagen oder unerwünscht | Vorher-Sicherung über die Notfallwiederherstellung | Stand vor dem Update. Ein älterer ESAS-Stand startet nicht mit neueren Datenbanken, daher Programmstand und Sicherung immer gemeinsam zurücksetzen. |
 | Absturz während eines Modelllaufs | `inspect` und `recover` nach `RECOVERY.md` | Lauf wird als abgebrochen markiert, Ergebnisse bleiben. Bis dahin sind Entfernen und Modul-Update gesperrt. |
 | Neuinstallation | `--fullsetup … --mit-benchmark` | Modul vor dem ersten Dienststart installiert, Ausführung gesperrt. |

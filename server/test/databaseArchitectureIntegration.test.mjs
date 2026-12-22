@@ -65,7 +65,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,46);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,47);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
@@ -81,21 +81,26 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations});
         assert.equal((await owner.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,DATABASE_SCHEMA_VERSIONS.config);
         assert.equal((await owner.query("SELECT title FROM public.checklist_items WHERE incident_type='Türöffnung'")).rows[0].title,"Bestand");
-        // Chat template (Config 46): only texts equal to the former seed change,
+        // Chat template (Config 46 and 47): only texts equal to the former seed change,
         // separately for the default and for stored settings.
         {
-          const sql=await fs.readFile(new URL("../db/migrations/config-046.sql",import.meta.url),"utf8");
+          const [sql46,sql47]=await Promise.all(["046","047"].map(v=>fs.readFile(new URL("../db/migrations/config-"+v+".sql",import.meta.url),"utf8")));
           const seed=JSON.parse(await fs.readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
-          const name="chat_user_prompt.txt",[,a1,,b1,,a2,,b2]=sql.split("$t$");
-          const former={...seed,[name]:seed[name].replace(b1,a1).replace(b2,a2)};
+          const name="chat_user_prompt.txt",[,a1,,b1,,a2,,b2]=sql46.split("$t$"),[,a3,,b3]=sql47.split("$t$");
+          const system="chat_system_prompt.txt",oldSystem=seed[system].replaceAll("LtStb","LdStb");
+          assert.notEqual(oldSystem,seed[system]);
+          const state46={...seed,[name]:seed[name].replace(b3,a3),[system]:oldSystem};
+          const former={...state46,[name]:state46[name].replace(b1,a1).replace(b2,a2)};
+          assert.match(state46[name],/keine Fundstelle in der Wissensbasis/);
           assert.match(former[name],/Verweise auf Quellen wenn möglich/);
           const read=async()=>[(await owner.query("SELECT settings FROM public.module_defaults WHERE module='promptTemplates'")).rows[0].settings,
             (await owner.query("SELECT settings,revision::int,changed_by FROM public.module_settings WHERE module='promptTemplates'")).rows[0]];
+          let statements=[sql46,sql47];
           const install=async(defaults,settings)=>{
             await owner.query("UPDATE public.module_defaults SET settings=$1::jsonb WHERE module='promptTemplates'",[JSON.stringify(defaults)]);
             await owner.query("DELETE FROM public.module_settings WHERE module='promptTemplates'");
             if(settings)await owner.query("INSERT INTO public.module_settings(module,revision,settings,changed_by) VALUES('promptTemplates',3,$1::jsonb,'42')",[JSON.stringify(settings)]);
-            await owner.query(sql);
+            for(const sql of statements)await owner.query(sql);
           };
           await install(former);
           assert.deepEqual((await read())[0],seed);
@@ -103,13 +108,29 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           await install(former,{...former,"chat_system_prompt.txt":"Eigene Fassung"});
           let [defaults,stored]=await read();
           assert.deepEqual(defaults,seed);
-          assert.deepEqual(stored,{settings:{...seed,"chat_system_prompt.txt":"Eigene Fassung"},revision:4,changed_by:"system:migration-046"});
+          assert.deepEqual(stored,{settings:{...seed,"chat_system_prompt.txt":"Eigene Fassung"},revision:5,changed_by:"system:migration-047"});
           // Edited chat text: unchanged, including its revision.
           const own={...former,[name]:former[name]+"\nEigene Regel"};
           await install(former,own);
           [defaults,stored]=await read();
           assert.deepEqual(defaults,seed);
-          assert.deepEqual(stored,{settings:own,revision:3,changed_by:"42"});
+          assert.deepEqual(stored,{settings:{...own,[system]:seed[system]},revision:4,changed_by:"system:migration-047"});
+          // From Config 46: the same rules, one revision.
+          statements=[sql47];
+          await install(state46,{...state46,"chat_system_prompt.txt":"Eigene Fassung"});
+          [defaults,stored]=await read();
+          assert.deepEqual(defaults,seed);
+          assert.deepEqual(stored,{settings:{...seed,"chat_system_prompt.txt":"Eigene Fassung"},revision:4,changed_by:"system:migration-047"});
+          const own46={...state46,[name]:state46[name]+"\nEigene Regel"};
+          await install(state46,own46);
+          assert.deepEqual((await read())[1],{settings:{...own46,[system]:seed[system]},revision:4,changed_by:"system:migration-047"});
+          // Both edited: untouched. An older delivered system text is known too.
+          const both={...own46,[system]:oldSystem+"\nEigene Regel"};
+          await install(state46,both);
+          assert.deepEqual((await read())[1],{settings:both,revision:3,changed_by:"42"});
+          const older=oldSystem.replace("- S1: Personal (SKKM S. 41)","- S1: Personal und Innerer Dienst").replace(/^- S3: .*$/m,"- S3: Einsatz und Einsatzplanung");
+          await install({...state46,[system]:older});
+          assert.equal((await read())[0][system],older.replaceAll("LdStb","LtStb"));
           // Repeating the statement or a fresh installation changes nothing.
           await install(seed);
           assert.deepEqual((await read())[0],seed);

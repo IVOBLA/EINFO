@@ -3,6 +3,7 @@
 // intent detection, vector search, formatting and limits as /api/chat, but no
 // session, memory, weather, gauge, board or live Geo data. Only documents of
 // the knowledge index enter prompt, result and Prüfpaket.
+import {BenchmarkFailure,failureCode} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {CONFIG} from "../../chatbot/server/config.js";
@@ -13,7 +14,7 @@ import {normalizeTaskConfig,resolveLlmServerUrl} from "../../server/utils/llmTas
 import {createOllamaAdapter} from "./ollama.mjs";
 import {modelKey} from "./modelInventory.mjs";
 
-const conflict=(message,code)=>Object.assign(Error(message),{status:409,...(code?{code}:{})});
+const conflict=(message,code)=>new BenchmarkFailure(code?"KNOWLEDGE_CHANGED":"KNOWLEDGE_UNAVAILABLE",message,{status:409,...(code?{code}:{})});
 const sha=/^[a-f0-9]{64}$/;
 const count=value=>Number.isSafeInteger(value)&&value>0;
 const text=value=>typeof value==="string"&&value.trim()!==""&&value.length<=300;
@@ -114,18 +115,23 @@ export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBeha
         if(!state.loaded)return true;
         await new Promise(resolve=>setTimeout(resolve,500));
       }
-      throw Object.assign(Error("Embedding-Modell konnte nicht entladen werden"),{code:"BENCHMARK_MODEL_UNCONFIRMED"});
+      throw new BenchmarkFailure("MODEL_NOT_UNLOADED","Embedding-Modell konnte nicht entladen werden",{code:"BENCHMARK_MODEL_UNCONFIRMED"});
     },
     async retrieve({question,expected,taskConfig,signal}){
       const {baseUrl}=await verify(expected,signal);
       let chunks=[];
+      const failed=error=>{
+        // The caller's abort and known reasons stay; everything else is a failed search.
+        if(signal?.aborted||failureCode(error)!=="UNKNOWN"||error?.code==="ISOLATED_QUERY_UNSUPPORTED")throw error;
+        throw new BenchmarkFailure("KNOWLEDGE_UNAVAILABLE",error?.message,{cause:error});
+      };
       const {context,intent}=await runWithChatbotBehavior(()=>getEnhancedContext(question,{
         scopeQuestions:[question],taskType:"chat",maxChars:taskConfig.rag?.totalMaxChars??3000,rag:taskConfig.rag,
         isolated:{taskConfig,geo:emptyGeo,knowledge:{strict:true,onChunks:used=>{chunks=used;},
           // No embedding cache: every case of every profile embeds its question
           // like a new question in production, so measured times stay fair.
           embedding:{baseUrl,timeoutMs:EMBEDDING_TIMEOUT_MS,signal,cache:false}}}
-      }),readBehavior);
+      }),readBehavior).catch(failed);
       signal?.throwIfAborted();
       return {context,intent:intent.type,fingerprint:expected.digest,
         chunks:chunksInContext(chunks,context).map(({id,fileName,text,score,structured,reason})=>({id,fileName,text,

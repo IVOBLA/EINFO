@@ -9,10 +9,9 @@ import os from "node:os";
 import {createOperationalMaintenance} from "../../server/services/operationalMaintenance.mjs";
 import {createOperationalSimulationProbe} from "../../server/services/operationalSimulationProbe.mjs";
 import {createExerciseManager} from "./exerciseManager.mjs";
-import {KNOWLEDGE_OUTDATED} from "./knowledgeProvider.mjs";
 import {FICTIONAL_BASE} from "./fictionalBase.mjs";
 
-const deny=(status,message)=>Object.assign(Error(message),{status});
+const deny=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code:"EINFO_MAINTENANCE_"+code}:{})});
 const stopped=p=>p?.running===false&&p.starting===false&&p.stopping===false;
 const idPattern="[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 const control=new RegExp("^/api/admin/ki-benchmark/runs/("+idPattern+")/(pause|abort)$");
@@ -29,7 +28,8 @@ function defaultIdentity(){
 }
 export function createExerciseRuntime({repository,gate,markers,readSession,hasAdmin,isUnlocked,readWorkspace,
   processes,scanStats,backupIdle,externalWritersStopped,rollbackTransaction,dataDir,getOnlineRoles,
-  loadConfiguration,localBaseUrl,loadTemplates,readBehavior,loadSummaryOverrides,services,systemIdentity=defaultIdentity}){
+  loadConfiguration,localBaseUrl,loadTemplates,readBehavior,loadSummaryOverrides,services,systemIdentity=defaultIdentity,
+  logFailure=()=>{}}){
   if(typeof markers?.checkPeers!=="function"||![readSession,hasAdmin,isUnlocked,readWorkspace,processes,
     scanStats,backupIdle,externalWritersStopped,loadTemplates,readBehavior].every(fn=>typeof fn==="function"))
     throw TypeError("Übungsdienst nicht vollständig konfiguriert");
@@ -52,7 +52,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     // 3.3). It only requires that no Stab runs: a prepared normal workspace
     // ("planned") or the workspace of an ended Stab ("ended") both qualify.
     if(!state?.scenario_id||state.active!==false||!["planned","ended"].includes(state.status)||state.demo_started_at!=null)
-      throw deny(409,"Für die Übung darf kein Stab aktiv und kein Demomodus eingeschaltet sein");
+      throw deny(409,"Für die Übung darf kein Stab aktiv und kein Demomodus eingeschaltet sein","STAFF_ACTIVE");
     return {id:state.scenario_id,generation:state.generation??null};
   }
   let ownsGate=false;
@@ -60,9 +60,14 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     repository:markers,authorize:({actor})=>authorize(actor),
     gate:{
       async enter(){
-        if(gate.active)throw deny(409,"Andere Wartung aktiv");
+        if(gate.active)throw deny(409,"Andere Wartung aktiv","CONFLICT");
         ownsGate=true;
-        try{await gate.enter();}catch(error){ownsGate=false;throw error;}
+        try{await gate.enter();}catch(error){
+          ownsGate=false;
+          // Drain refused: another write process is still active.
+          if(error?.status===409&&error.code===undefined)error.code="EINFO_MAINTENANCE_OPEN_REQUESTS";
+          throw error;
+        }
       },
       leave(){ownsGate=false;gate.leave();}
     },
@@ -86,8 +91,16 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
   // fictional base defines them. The actual workspace must still be inactive.
   const probe=createOperationalSimulationProbe({rollbackTransaction,dataDir,base:FICTIONAL_BASE});
   const resolveScope=async()=>{await workspace();return {...FICTIONAL_BASE.scope};};
+  // One entry per failed run: journal and technical server log. A failing log
+  // must never change the outcome of the run.
+  function report(entry){
+    try{
+      console.warn("[ki-benchmark] Lauf nicht abgeschlossen: "+JSON.stringify(entry));
+      logFailure(entry);
+    }catch{/* diagnostics only */}
+  }
   const manager=createExerciseManager({repository,maintenance,authorize,loadConfiguration,localBaseUrl,
-    resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides});
+    resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides,report});
   // During drain, the start request itself can still be counted. Only
   // status/pause/abort may use the live, non-touching session reader.
   function maintenanceControl(method,path){
@@ -121,8 +134,6 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       }
       if(action==="status"){
         const {active,last}=await manager.status(actor);
-        if(last?.error)last.error=last.phase==="recovery"?"Wiederherstellung erforderlich":
-          last.error===KNOWLEDGE_OUTDATED?KNOWLEDGE_OUTDATED:"Übung nicht abgeschlossen";
         return {active,last,maintenance:admission.status()};
       }
       if(action==="models"){
@@ -209,5 +220,5 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     const [,id,action]=control.exec(req.path);
     return handle(req,res,action,id);
   }
-  return Object.freeze({maintenanceControl,dispatchControl,handle,async settle(){const result=await manager.settle();await restoring;return result;}});
+  return Object.freeze({exclusive:()=>ownsGate&&gate.active===true,maintenanceControl,dispatchControl,handle,async settle(){const result=await manager.settle();await restoring;return result;}});
 }

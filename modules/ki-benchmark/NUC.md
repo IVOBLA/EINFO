@@ -136,7 +136,8 @@ Bei unklarer Sperrlage oder Störungen kontrolliert abbrechen. Bei zurückgeblie
 
 #### Messnachweis zur Chat-Vorlage (Information)
 
-Das Update ändert die Chat-Vorlage `chat_user_prompt.txt`: Quellen nur bei Fundstellen. Der Vergleich alt/neu entsteht
+Die Updates auf Config 46 und 47 ändern die Chat-Vorlage `chat_user_prompt.txt`: Quellen nur bei Fundstellen, „keine
+Fundstelle“ vermerkt ESAS statt des Modells. Im Benchmark zählt nur die Modellantwort, der ESAS-Hinweis ist nicht enthalten. Der Vergleich alt/neu entsteht
 aus vier Kurztests mit demselben Modell: „Stabschat“ und „Stabschat · mit Wissensbasis“, jeweils mit neuer und mit
 bisheriger Vorlage. Alles erfolgt im Adminpanel:
 
@@ -152,6 +153,55 @@ bisheriger Vorlage. Alles erfolgt im Adminpanel:
 
 Gezählt werden je Lauf der Mittelwert (0–3) und die Antworten mit erfundenen Quellen. Läufe mit verschiedenen
 Vorlagenversionen dienen nur der Information und nie als Grundlage einer Profilübernahme.
+
+### Fehlercodes
+
+Scheitert ein Lauf oder lehnt ESAS den Start ab, stehen Text, Code und Hinweis in der Laufsteuerung und in der Laufliste,
+auch nach einem Neustart. Ein abgelehnter Lauf bleibt geplant und lässt sich nach Behebung erneut starten. Einzelheiten
+(Fall, Modell, Server, Fehlermeldung) stehen im technischen Serverlog `server.log`, Eintrag `benchmark-run-failed`, ohne
+Prompt, Antwort und Wissensbasis-Text. Das Log ist im Protokolldownload des Adminpanels enthalten. Läufe vor
+Core-Modulrevision 5 zeigen „Grund nicht erfasst“.
+
+| Code | Bedeutung | Was tun |
+|---|---|---|
+| `ABORTED` | Auf Anforderung abgebrochen | Bei Bedarf einen neuen Lauf planen. |
+| `INTERRUPTED` | Lauf durch Prozessende unterbrochen und nach Prüfung freigegeben | Lauf neu planen. |
+| `TASK_CONFIG_CHANGED` | Aufgaben-Konfiguration wurde seit der Planung geändert | Lauf neu planen. Bis zum Abschluss die KI-Einstellungen dieser Aufgabe nicht ändern. |
+| `BASE_PROFILE_CHANGED` | Produktives Basisprofil wurde seit der Planung geändert | Lauf neu planen. |
+| `PROFILE_INVALID` | Parameterprofil des Laufs ist ungültig oder weicht vom Plan ab | Lauf neu planen. |
+| `TEMPLATES_CHANGED` | Vorlagen, Rollen oder Kontextgrenzen wurden seit der Planung geändert | Lauf neu planen. |
+| `TEMPLATE_INVALID` | Vorlage enthält den Testauftrag oder den nötigen Kontext nicht | Vorlage im Adminpanel prüfen oder auf den Standard zurücksetzen, dann den Lauf neu planen. |
+| `CATALOG_OUTDATED` | Lauf stammt aus einem älteren Katalog. Bitte neu planen. | Neuen Lauf planen, den alten bei Bedarf löschen. |
+| `PLAN_INVALID` | Laufplan ist unvollständig oder passt nicht mehr zum Testbestand | Lauf neu planen. |
+| `CUSTOM_CASE_CHANGED` | Eigener Testfall oder Scan-Referenz wurde geändert oder entfernt | Lauf neu planen. |
+| `RUN_NOT_STARTABLE` | Lauf fehlt oder kann in diesem Zustand nicht gestartet werden | Laufliste neu laden und bei Bedarf einen neuen Lauf planen. |
+| `SEQUENCE_INCONSISTENT` | Gespeicherter Übungsverlauf ist unvollständig oder passt nicht zum Lauf | Lauf neu planen. |
+| `SERVER_CHANGED` | Konfigurierter Ollama-Server wurde seit der Planung geändert oder fehlt | Servereinstellung in der KI-Modell-Verwaltung prüfen und den Lauf neu planen. |
+| `OLLAMA_VERSION_CHANGED` | Ollama-Version wurde seit der Planung oder während des Laufs geändert | Lauf neu planen. Ollama während eines Laufs nicht aktualisieren. |
+| `OLLAMA_UNREACHABLE` | Ollama-Server nicht erreichbar | Ollama-Dienst, Serveradresse und Netzwerk prüfen, dann den Lauf neu planen. |
+| `OLLAMA_RESPONSE_INVALID` | Ollama hat eine ungültige oder unvollständige Antwort geliefert | Ollama-Dienst prüfen und den Lauf neu planen. |
+| `MODEL_MISSING` | Modell ist auf dem Server nicht installiert | Modell in der KI-Modell-Verwaltung am Server laden und den Lauf neu planen. |
+| `MODEL_CHANGED` | Installiertes Modell weicht vom geplanten Stand ab | Lauf neu planen. Modelle während eines Laufs nicht aktualisieren. |
+| `MODEL_LOAD_FAILED` | Modell konnte vom Server nicht geladen oder ausgeführt werden | Grafik- und Arbeitsspeicher prüfen, kleineres Modell oder kleineren Kontext wählen und den Lauf neu planen. |
+| `MODEL_UNSUPPORTED` | Modell unterstützt die Aufgabe oder den gewählten Denkmodus nicht | Anderes Modell oder anderen Denkmodus wählen und den Lauf neu planen. |
+| `MODEL_NO_ANSWER` | Modell hat im Denkmodus keine Antwort geliefert | Max. Tokens der Aufgabe erhöhen oder den Denkmodus ausschalten und den Lauf neu planen. |
+| `FOREIGN_MODEL` | Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen | Andere Programme beenden, die den Ollama-Server nutzen, und den Lauf neu planen. |
+| `MODEL_NOT_UNLOADED` | Modell konnte nicht vollständig entladen werden | Ollama-Dienst prüfen. Bei bestehender Sperre muss die Systemadministration die Wiederherstellung prüfen. |
+| `TIMEOUT` | Zeitlimit überschritten | Timeout der Aufgabe erhöhen oder ein schnelleres Modell wählen und den Lauf neu planen. |
+| `KNOWLEDGE_CHANGED` | Wissensbasis, Embedding-Modell oder Suchgrenzen wurden seit der Planung geändert | Lauf neu planen. Während des Laufs nicht indexieren. |
+| `KNOWLEDGE_UNAVAILABLE` | Wissensbasis oder Embedding-Modell nicht verfügbar | Im Adminpanel „Indexierung starten“ ausführen, Embedding-Modell und Server prüfen, dann den Lauf neu planen. |
+| `APPLICATION_UNCONFIRMED` | Anwendung oder Rücknahme eines Simulationsschritts nicht bestätigt | Systemadministration muss die Wiederherstellung prüfen. |
+| `WORKER_FAILED` | Benchmark-Prozess unerwartet beendet oder nicht erreichbar | Freien Arbeitsspeicher prüfen und den Lauf neu planen. Einzelheiten stehen im Serverlog. |
+| `EXECUTION_DISABLED` | Benchmark-Modul oder Ausführung nicht freigegeben | Im Benchmark „Ausführung freigeben“ wählen und den Lauf erneut starten. |
+| `NOT_AUTHORIZED` | Administratorrechte nicht mehr bestätigt | Neu anmelden und den Lauf erneut starten. |
+| `STAFF_ACTIVE` | Stab oder Demomodus aktiv | Stab beenden oder Demomodus ausschalten und den Lauf erneut starten. |
+| `MASTER_LOCKED` | Master-Lock aktiv | Master-Key entsperren und den Lauf erneut starten. |
+| `OTHER_OPERATION` | Anderer Vorgang läuft: Simulation, Meldezettel-Scan oder Sicherung | Vorgang abwarten oder beenden und den Lauf erneut starten. |
+| `EXTERNAL_ACCESS` | Fremder Datenbankzugriff oder Import aktiv | Offene Datenbankprogramme (psql, pgAdmin) und andere Programme mit Datenbankzugriff schließen, laufenden Import abwarten und den Lauf erneut starten. |
+| `OPEN_REQUESTS` | Offene Anfragen oder Hintergrundvorgänge wurden nicht rechtzeitig beendet | Andere ESAS-Fenster schließen und den Lauf erneut starten. Wiederholt sich der Fehler, den ESAS-Dienst neu starten. |
+| `MAINTENANCE_LOCK` | Exklusive Wartungssperre nicht erhalten oder verloren | Andere Wartung abwarten und den Lauf erneut starten. Bleibt die Sperre bestehen, muss die Systemadministration die Wiederherstellung prüfen. |
+| `STORAGE_FAILED` | Laufdaten konnten nicht gespeichert oder gelesen werden | Datenbankdienst und freien Speicherplatz prüfen und den Lauf neu planen. |
+| `UNKNOWN` | Unbekannter Fehler | Details im Serverlog. |
 
 ### 6. Messfenster beenden (Adminpanel)
 

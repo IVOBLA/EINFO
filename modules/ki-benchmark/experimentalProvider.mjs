@@ -1,5 +1,6 @@
 // Independent ScenarioPack catalog cases. No task delta, world tick, open
 // question, external context or write to the live ScenarioPack engine.
+import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
 import {validateStandardBlocks,templateDigest} from "./textProvider.mjs";
@@ -40,14 +41,14 @@ export function createExperimentalProvider({probe,resolveScope,loadLimits,loadTe
     const scenarioControl=buildScenarioControl({worldNow:{lage:fixture.prompt},worldDelta:{},forecast:[],
       activeEffects:[],taskDeltaSummary:[],budgets:{},llmProtokollMin:min,llmProtokollMax:max});
     if(item.templateDigest!==undefined&&item.templateDigest!==templateDigest(await loadTemplates()))
-      throw Error("ScenarioPack-Vorlagen geändert");
+      throw new BenchmarkFailure("TEMPLATES_CHANGED","ScenarioPack-Vorlagen geändert");
     const prompt=await preparePrompt({fixture,model:item.model,lease,signal,coreSnapshot:{
       llmInput:{roles:{active:activeRoles},firstStep:false,elapsedMinutes:0,scenarioControl,
         llmProtokollMin:min,llmProtokollMax:max},compressedBoard:"[]",compressedAufgaben:"[]",compressedProtokoll:"[]",
       memorySnippets:[],knowledgeContext:"",disasterContext:"",learnedResponses:""}});
-    if(item.templateDigest!==undefined&&prompt.promptVersion!==item.templateDigest)throw Error("ScenarioPack-Vorlagen geändert");
+    if(item.templateDigest!==undefined&&prompt.promptVersion!==item.templateDigest)throw new BenchmarkFailure("TEMPLATES_CHANGED","ScenarioPack-Vorlagen geändert");
     if(!prompt.messages.some(m=>m.role==="user"&&m.content.includes(scenarioControl)))
-      throw Error("Experimentelle Vorlage enthält keine vollständige Szenario-Steuerung");
+      throw new BenchmarkFailure("TEMPLATE_INVALID","Experimentelle Vorlage enthält keine vollständige Szenario-Steuerung");
     const promptVersion=createHash("sha256").update(JSON.stringify([prompt.promptVersion,"experimental",activeRoles,min,max,
       base.version,base.digest])).digest("hex");
     const fictionalBase={version:base.version,digest:base.digest};

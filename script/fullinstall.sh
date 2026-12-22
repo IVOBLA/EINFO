@@ -1087,7 +1087,7 @@ verify_https_domain() {
   # nginx reload is asynchronous; allow a brief listener/upstream startup.
   # curl still verifies the CA and hostname and never retries invalid certificates.
   local attempt curl_status
-  for attempt in 1 2; do
+  for attempt in 1 2 3; do
     if curl -fsS --noproxy '*' --max-time 15 --retry 4 --retry-delay 1 --retry-max-time 15 --retry-connrefused --resolve "$domain:443:127.0.0.1" "https://$domain/api/user/master/state" |
         jq -e '.hasMaster | type == "boolean"' >/dev/null; then
       return 0
@@ -1096,9 +1096,18 @@ verify_https_domain() {
     fi
     # Only the fresh deployment path can retry a refused TCP connection.
     # A reload signal does not guarantee that the new worker is listening.
-    [[ "${2:-}" == after-deploy && "$attempt" == 1 && "$curl_status" == 7 ]] || return 1
-    warn "HTTPS-Port nach Deployment nicht erreichbar. Prüfe nginx und lade die Konfiguration einmal neu."
-    nginx -t && systemctl is-active --quiet nginx && systemctl reload nginx || return 1
+    [[ "${2:-}" == after-deploy && "$attempt" != 3 && "$curl_status" == 7 ]] || return 1
+    nginx -t && systemctl is-active --quiet nginx || return 1
+    if [[ "$attempt" == 1 ]]; then
+      warn "HTTPS-Port nach Deployment nicht erreichbar. Prüfe nginx und lade die Konfiguration einmal neu."
+      systemctl reload nginx || return 1
+    else
+      # A running master can keep its old configuration although the reload was
+      # accepted. The port is closed, so a restart interrupts no HTTPS service.
+      warn "HTTPS-Port auch nach dem Neuladen geschlossen. Starte nginx einmal neu. Letzte Meldungen:"
+      tail -n 10 /var/log/nginx/error.log >&2 2>/dev/null || true
+      systemctl restart nginx || return 1
+    fi
   done
   return 1
 }

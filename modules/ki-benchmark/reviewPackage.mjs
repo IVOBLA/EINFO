@@ -7,6 +7,7 @@ import {loadExerciseCases} from "./longExercise.mjs";
 import {loadPackCourse} from "./packCourse.mjs";
 import {validBaseProof} from "./fictionalBase.mjs";
 import {isStandardSimulationCase} from "./standardSimulation.mjs";
+import {isOutdatedRun} from "./runOverview.mjs";
 
 export const KNOWLEDGE_NOTE="Vertraulich – enthält Auszüge der Wissensbasis";
 const hash=value=>createHash("sha256").update(typeof value==="string"?value:JSON.stringify(value)).digest("hex");
@@ -38,6 +39,8 @@ export function reviewPackage(run,rows){
   // Real Meldezettel never leave ESAS as a package; errors are measured.
   if(run.plan.some(item=>item?.fixture?.task==="scan"))
     reject("Kein Prüfpaket für Meldezettel-Scans. Zeichen- und Wortfehler werden automatisch gemessen.");
+  // Older cases can no longer be compared with the installed catalog.
+  if(isOutdatedRun(run))reject("Lauf stammt aus einem älteren Katalog. Prüfpaket und Bewertungsimport sind nur für aktuelle Testfälle möglich. Bitte neu planen.");
   // Only a homogeneous, revision-bound text plan without external context.
   const custom=run.plan.some(item=>item?.textMode==="custom"||item?.fixture?.version?.startsWith?.("custom-"));
   if(custom)validateCustomTextPlan(run.plan);

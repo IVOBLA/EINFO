@@ -262,7 +262,7 @@ const userPrompt = buildUserPromptChat(question, knowledgeContext, ...);
 
 **Aufgaben:**
 - Fragen zu Katastropheneinsätzen beantworten
-- Stabsarbeit (S1-S6, Einsatzleiter, LdStb) erklären
+- Stabsarbeit (S1-S6, Einsatzleiter, LtStb) erklären
 - Lokale Richtlinien und Verfahren erläutern
 - Wissen aus der Knowledge-Base nutzen
 
@@ -296,7 +296,7 @@ const userPrompt = buildUserPromptChat(question, knowledgeContext, ...);
 **Trigger:** Gleicher wie 3.1
 
 **Anweisungen für die Antwort:**
-1. **Wissen nutzen, nur belegte Quellen nennen:** Quellen, Zitate, Paragraphen und Seitenzahlen nur, wenn sie im Abschnitt „WISSEN AUS DER KNOWLEDGE-BASE“ wörtlich vorkommen; ohne Fundstelle stattdessen „keine Fundstelle in der Wissensbasis“
+1. **Wissen nutzen, nur belegte Quellen nennen:** Dateinamen, Zitate, Paragraphen und Seitenzahlen nur, wenn sie im Abschnitt „WISSEN AUS DER KNOWLEDGE-BASE“ wörtlich vorkommen. Ob Fundstellen vorliegen, entscheidet ESAS: Ohne Fundstellen steht dort „Keine Fundstelle in der Wissensbasis.“ und ESAS ergänzt den Hinweis unter der Antwort
 2. **Kontext berücksichtigen:** Katastrophen-Kontext und gelernte Antworten einbeziehen
 3. **Strukturiert antworten:** Klar beginnen, Details ergänzen, Aufzählungen nutzen
 4. **Qualität vor Kürze:** Ausführliche Antworten bevorzugen
