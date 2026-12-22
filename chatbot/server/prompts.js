@@ -395,7 +395,6 @@ export async function buildSystemPromptChat(snapshot) {
 
 // ESAS weiß selbst, ob die Suche Fundstellen geliefert hat. Das Modell entscheidet das nicht.
 export const NO_KNOWLEDGE_HIT = "Keine Fundstelle in der Wissensbasis.";
-export const hasKnowledgeHit = knowledgeContext => typeof knowledgeContext === "string" && knowledgeContext.trim() !== "";
 
 /**
  * User-Prompt für den QA-Chat.
@@ -407,7 +406,7 @@ export const hasKnowledgeHit = knowledgeContext => typeof knowledgeContext === "
 export async function buildUserPromptChat(question, knowledgeContext, disasterContext = "", learnedResponses = "", snapshot) {
   return fillTemplate(await loadPromptTemplate("chat_user_prompt.txt",snapshot), {
     question,
-    knowledgeContext: hasKnowledgeHit(knowledgeContext) ? knowledgeContext : NO_KNOWLEDGE_HIT,
+    knowledgeContext: knowledgeContext?.trim() ? knowledgeContext : NO_KNOWLEDGE_HIT,
     disasterContext: disasterContext || "(kein Katastrophen-Kontext verfügbar)",
     learnedResponses: learnedResponses || "(keine gelernten Antworten verfügbar)"
   });

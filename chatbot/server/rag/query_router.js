@@ -1787,8 +1787,13 @@ export async function getEnhancedContext(query, options = {}) {
     context = context.slice(0, effectiveMaxChars) + "\n... (gekürzt)";
   }
 
+  // true/false nur, wenn die Wissensbasis durchsucht wurde; null z. B. bei Orts- und Lagefragen.
+  // Wetter, Pegel, Sitzung und Memory im Kontext sind keine Fundstellen.
+  const knowledge = routed.data?.knowledge;
+
   return {
     context,
+    knowledgeHit: typeof knowledge === "string" ? knowledge.trim() !== "" : null,
     intent: routed.intent,
     bboxFilter: routed.bboxFilter,
     data: routed.data,

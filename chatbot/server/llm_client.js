@@ -11,7 +11,6 @@ import {
   buildSystemPromptChat,
   buildUserPromptChat,
   NO_KNOWLEDGE_HIT,
-  hasKnowledgeHit,
   loadPromptTemplate
 } from "./prompts.js";
 
@@ -429,7 +428,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
   // Enhanced Context via Query-Router (inkl. Geo, Session, Memory, BBox-Enforcement)
   const chatTaskConfig = (await getModelForTask(taskType));
   const chatRag = chatTaskConfig?.rag;
-  const { context: enhancedContext, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(retrievalQuery, {
+  const { context: enhancedContext, knowledgeHit, intent, bboxFilter: resolvedBboxFilter, stats } = await getEnhancedContext(retrievalQuery, {
     scopeQuestions,
     maxChars: chatRag?.totalMaxChars ?? 3000,
     rag: chatRag,
@@ -447,7 +446,10 @@ export async function callLLMForChat(arg1, arg2, arg3) {
   // enhancedContext enthält bereits BBOX-gefilterten Knowledge-Kontext vom Query-Router.
   // Zuvor wurde für semantische Intents ein redundanter getKnowledgeContextVector()-Aufruf
   // ohne BBOX-Filter gemacht, was die Geo-Fence umging.
-  const knowledgeContext = enhancedContext;
+  // Ohne Fundstelle steht der feste Text vor den übrigen Kontexten (Wetter, Pegel, Sitzung, Memory).
+  const knowledgeContext = knowledgeHit === false && enhancedContext.trim()
+    ? `${NO_KNOWLEDGE_HIT}\n\n${enhancedContext}`
+    : enhancedContext;
 
   // Disaster Context abrufen (mit Filterregeln + Admin-Status Update)
   const { summary: disasterContext } = await getFilteredDisasterContextSummary({ maxLength: 1000 });
@@ -487,7 +489,7 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     onExchangeId,
     baseUrl: llmBaseUrlFor(taskConfig)
   });
-  if (hasKnowledgeHit(knowledgeContext)) return answer;
+  if (knowledgeHit !== false) return answer;
   // Hinweis kommt von ESAS, nicht vom Modell (beim Streaming als letzter Abschnitt)
   const note = `\n\nHinweis: ${NO_KNOWLEDGE_HIT}`;
   if (stream) onToken?.(note);
