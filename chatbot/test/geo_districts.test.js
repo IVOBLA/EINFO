@@ -39,6 +39,14 @@ describe("Bezirksname in der Frage", () => {
       expect(districtInText(question, DISTRICTS), question).toEqual({ name: "Villach" });
     expect(districtInText("im Bezirk Sankt Veit an der Glan auf", DISTRICTS)).toEqual({ name: "Sankt Veit an der Glan" });
   });
+  it("erkennt jeden Bezirk der Liste vor beliebigem Folgetext", () => {
+    for (const name of DISTRICTS) {
+      const label = name.replace(/^Bezirk /, "");
+      for (const spelling of [label, label.toLowerCase(), label.replaceAll("-", " "), label.replace("Sankt", "St."), label.replace("ö", "oe")])
+        for (const suffix of ["", " auf", "?", ", bitte", " Krankenhäuser", " und Umgebung", " - bitte"])
+          expect(districtInText(`Liste die Krankenhäuser im Bezirk ${spelling}${suffix}`, DISTRICTS), spelling + suffix).toEqual({ name });
+    }
+  });
   it("setzt für einen unbekannten kleingeschriebenen Namen nie den eigenen Bezirk ein", () => {
     expect(districtInText("Liste die Krankenhäuser im bezirk graz auf", DISTRICTS)).toEqual({ unknown: "graz" });
     expect(districtInText("Liste die Krankenhäuser im bezirk graz auf", null)).toEqual({ unnamed: "other" });

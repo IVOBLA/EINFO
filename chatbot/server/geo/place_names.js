@@ -71,8 +71,10 @@ function exactDistrict(text, names) {
   for (let count = own.split(" ").length + 1; count <= words.length && !FUNCTION_WORDS.has(words[count - 1]); count++) {
     if (similarPlaceNames(words.slice(0, count).join(" "), longer).length) return null;
   }
-  const token = String(text).split(/\s+/).slice(0, own.split(" ").length).find((word, i, list) => foldPlaceName(list.slice(0, i + 1).join(" ")).length > own.length);
-  return token ? null : best.name;
+  // Ende des Namens in der Schreibweise der Frage; „Villach-Land“ und „Villach Land“ gelten gleich.
+  let end = 1;
+  while (end < text.length && foldPlaceName(text.slice(0, end)) !== own) end++;
+  return /^-\p{L}/u.test(text.slice(end)) ? null : best.name;
 }
 
 /**
