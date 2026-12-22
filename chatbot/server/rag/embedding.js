@@ -113,24 +113,23 @@ async function embedInParts(text, options, splits = 0) {
 /**
  * @param {string} text
  * @param {object} [options] - Abweichungen: numGpu (Schichten auf der GPU) und timeoutMs für den Index-Aufbau,
- *   für den KI-Modellbenchmark baseUrl (bereits bestätigter Embedding-Server), cacheScope (Server- und Modellidentität,
- *   damit nie ein Vektor eines früheren Modellstands wiederverwendet wird) und signal (Abbruch des Laufs)
+ *   für den KI-Modellbenchmark baseUrl (bereits bestätigter Embedding-Server), cache:false (jeder Fall
+ *   bettet neu ein: nie ein Vektor eines früheren Modellstands, gleiche Messzeiten) und signal (Abbruch des Laufs)
  */
-export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs, baseUrl, cacheScope = "", signal } = {}) {
+export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs, baseUrl, cache = true, signal } = {}) {
   signal?.throwIfAborted();
   // Limitiere Text-Länge um Timeouts zu vermeiden
   const normalized = text.trim().slice(0, 2000);
-  const cacheKey = cacheScope ? `${cacheScope}\u0000${normalized}` : normalized;
 
-  if (CONFIG.embeddingCacheSize > 0 && embeddingCache.has(cacheKey)) {
-    const cached = embeddingCache.get(cacheKey);
+  if (cache && CONFIG.embeddingCacheSize > 0 && embeddingCache.has(normalized)) {
+    const cached = embeddingCache.get(normalized);
     logDebug("Embedding aus Cache", { dim: cached.length });
     return cached;
   }
 
   const vector = await embedInParts(normalized, { numGpu, timeoutMs, baseUrl, signal });
   if (!vector) throw new Error(`Embedding-Modell ${CONFIG.llmEmbedModel} liefert für diesen Text keinen gültigen Vektor`);
-  rememberEmbedding(cacheKey, vector);
+  if (cache) rememberEmbedding(normalized, vector);
   logDebug("Embedding erzeugt", { dim: vector.length });
   return vector;
 }

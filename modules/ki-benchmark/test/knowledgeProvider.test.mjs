@@ -130,17 +130,17 @@ test("Embedding-Ausfall liefert keinen stillen Lauf ohne Fundstellen",async t=>{
   await assert.rejects(knowledge.retrieve({question:"Adresse von Haus Nord",expected,taskConfig}),{code:"ISOLATED_QUERY_UNSUPPORTED"});
 });
 
-test("Embedding-Zwischenspeicher gilt nur je Modellidentität; Abbruch beendet die laufende Einbettung",async t=>{
+test("jeder Fall bettet seine Frage neu ein, für alle Profile gleich; Abbruch beendet die laufende Einbettung",async t=>{
   const f=await setup(t);
   const provider=createKnowledgeProvider({loadConfiguration:async()=>f.configuration,localBaseUrl:f.ollama.baseUrl,readBehavior});
   const taskConfig={rag:{totalMaxChars:5000},geo:{geoSource:"db"}},question="Fiktive Frage zur Modellidentität?";
   const embeds=()=>f.ollama.requests.filter(r=>r.path==="/api/embed").length;
   await provider.retrieve({question,expected:await provider.fingerprint(),taskConfig});
   await provider.retrieve({question,expected:await provider.fingerprint(),taskConfig});
-  assert.equal(embeds(),1);
+  assert.equal(embeds(),2);
   f.ollama.state.embedTag="9".repeat(64); // replaced model under the same name
   await provider.retrieve({question,expected:await provider.fingerprint(),taskConfig});
-  assert.equal(embeds(),2);
+  assert.equal(embeds(),3);
   const controller=new AbortController(),hanging=new Promise(resolve=>{f.ollama.state.embedHang=resolve;});
   const task=provider.retrieve({question:"Fiktive hängende Frage?",expected:await provider.fingerprint(),taskConfig,signal:controller.signal});
   const rejected=assert.rejects(task,/Abbruch/);
