@@ -8,6 +8,8 @@ const MAX_SUGGESTIONS = 3;
 const FUNCTION_WORDS = new Set(("auf an aus ein hin her mit vor zu ab durch nach um bitte gibt gesamt ganzen gesamte alle insgesamt " +
   "am bei bis das dem den der des die es fuer hat haben im in ist sind und oder ohne ueber unter von wie wo was welche " +
   "aktuell anzeigen auflisten auch bereits danke derzeit doch dort existieren finden hier jetzt liegen liegt mal nahe nennen " +
+  "anzuzeigen aufzulisten aufzaehlen ausgeben befinden befindet betroffen betroffene betroffenen erfasst erfasste gelegen gelegene gelegenen " +
+  "oeffentliche oeffentlichen registriert registrierte verfuegbar verfuegbare verfuegbaren " +
   "noch nur stehen suchen vorhanden vorhandene vorhandenen wird werden zeigen zur zum").split(" "));
 // „jeder Bezirk“, „im Nachbarbezirk“ usw. meinen nicht den eigenen Bezirk.
 const OTHER_DISTRICT_RE = /(?<!\p{L})(?:welch|jed|ander|benachbart|angrenzend|mehrer|kein|pro|je)\p{L}*\s+$/iu;
@@ -61,7 +63,16 @@ function exactDistrict(text, names) {
     const own = foldPlaceName(withoutPrefix(name));
     if (own && folded.startsWith(own + " ") && own.length > (best?.length ?? 0)) best = { name, length: own.length };
   }
-  return best?.name ?? null;
+  if (!best) return null;
+  // „Villach-Lnad“ darf nicht als „Villach“ gelten: Folgt mit Bindestrich ein weiterer Namensteil oder ähnelt die
+  // längere Wortfolge einem längeren Bezirksnamen, ist der kurze Name nicht gemeint.
+  const own = foldPlaceName(withoutPrefix(best.name)), words = folded.trim().split(" ");
+  const longer = names.filter((name) => foldPlaceName(withoutPrefix(name)).startsWith(own + " "));
+  for (let count = own.split(" ").length + 1; count <= words.length && !FUNCTION_WORDS.has(words[count - 1]); count++) {
+    if (similarPlaceNames(words.slice(0, count).join(" "), longer).length) return null;
+  }
+  const token = String(text).split(/\s+/).slice(0, own.split(" ").length).find((word, i, list) => foldPlaceName(list.slice(0, i + 1).join(" ")).length > own.length);
+  return token ? null : best.name;
 }
 
 /**
@@ -86,17 +97,17 @@ export function districtInText(text, names, isCategory = () => false) {
     if (!first || FUNCTION_WORDS.has(foldPlaceName(first)) || isCategory(first)) { result ??= unnamed; continue; }
     if (!names?.length) {
       if (/^\p{Lu}/u.test(first)) return { name: phrase };
-      result ??= unnamed;
+      // Ein kleingeschriebenes Wort kann ein Name sein. Ohne Liste nachfragen, nie den eigenen Bezirk annehmen.
+      result ??= { unnamed: "other" };
       continue;
     }
     // Längste ähnliche Wortfolge, sonst nur das erste Wort nennen.
-    const parts = phrase.split(/\s+/);
+    const parts = words.slice(0, 6);
     let unknown = null;
     for (let count = parts.length; count > 0 && !unknown; count--) {
       const part = parts.slice(0, count).join(" ");
       if (similarPlaceNames(part, names).length) unknown = part;
     }
-    if (!unknown && !/^\p{Lu}/u.test(first)) { result ??= unnamed; continue; }
     if (!result?.unknown) result = { unknown: unknown || first };
   }
   return result;

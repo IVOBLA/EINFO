@@ -29,6 +29,20 @@ describe("Bezirksname in der Frage", () => {
       expect(districtInText(question, DISTRICTS).unknown.toLowerCase()).toBe("fekdkirchen");
     expect(districtInText("im Bezirk Musterland", DISTRICTS)).toEqual({ unknown: "Musterland" });
   });
+  it("verwechselt einen falsch geschriebenen längeren Namen nicht mit dem kürzeren", () => {
+    for (const name of ["Villach-Lnad", "Villach Lnad", "villach-lnad", "villach lnad"]) {
+      const { unknown } = districtInText(`Liste die Krankenhäuser im Bezirk ${name} auf`, DISTRICTS);
+      expect(similarPlaceNames(unknown, DISTRICTS), name).toContain("Villach-Land");
+    }
+    expect(districtInText("im Bezirk Villach-Xyzdorf", DISTRICTS)).toEqual({ unknown: "Villach-Xyzdorf" });
+    for (const question of ["im Bezirk Villach Krankenhäuser", "im Bezirk Villach an", "im Bezirk Villach und Umgebung"])
+      expect(districtInText(question, DISTRICTS), question).toEqual({ name: "Villach" });
+    expect(districtInText("im Bezirk Sankt Veit an der Glan auf", DISTRICTS)).toEqual({ name: "Sankt Veit an der Glan" });
+  });
+  it("setzt für einen unbekannten kleingeschriebenen Namen nie den eigenen Bezirk ein", () => {
+    expect(districtInText("Liste die Krankenhäuser im bezirk graz auf", DISTRICTS)).toEqual({ unknown: "graz" });
+    expect(districtInText("Liste die Krankenhäuser im bezirk graz auf", null)).toEqual({ unnamed: "other" });
+  });
   it("bezieht „jeder“ und „anderer Bezirk“ nicht auf den eigenen", () => {
     expect(districtInText("Krankenhäuser in jedem Bezirk", DISTRICTS)).toEqual({ unnamed: "other" });
     expect(districtInText("Krankenhäuser im benachbarten Bezirk", DISTRICTS)).toEqual({ unnamed: "other" });
