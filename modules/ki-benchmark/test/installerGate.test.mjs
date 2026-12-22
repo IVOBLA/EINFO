@@ -27,3 +27,24 @@ test("offline guard includes Geo, prepared transactions and a fresh session snap
   assert.equal(await verifyNoDatabaseSessions({core,config,geo:{processID:14}}),false);
   assert.equal(await verifyNoDatabaseSessions({core,config,geo:null}),false);
 });
+
+test("bereitgestellter Modulinstaller enthält jede importierte Datei",async()=>{
+  const {execFileSync}=await import("node:child_process");
+  const fs=await import("node:fs"),os=await import("node:os"),path=await import("node:path"),{fileURLToPath}=await import("node:url");
+  const stage=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-stage-"));
+  try{
+    execFileSync(process.execPath,[fileURLToPath(new URL("../../../server/scripts/stageDatabaseInstaller.mjs",import.meta.url)),stage,"--ki-benchmark"]);
+    const open=[path.join(stage,"server/scripts/kiBenchmarkLifecycle.mjs")],seen=new Set();
+    while(open.length){
+      const file=open.pop();
+      if(seen.has(file))continue;
+      seen.add(file);
+      for(const [,name] of fs.readFileSync(file,"utf8").matchAll(/(?:from\s*|import\s*\(?\s*)["'](\.{1,2}\/[^"']+\.m?js)["']/g)){
+        const target=path.resolve(path.dirname(file),name);
+        assert.ok(fs.existsSync(target),path.relative(stage,file)+" importiert "+name);
+        open.push(target);
+      }
+    }
+    assert.ok([...seen].some(file=>file.endsWith("failureCatalog.mjs")));
+  }finally{fs.rmSync(stage,{recursive:true,force:true});}
+});

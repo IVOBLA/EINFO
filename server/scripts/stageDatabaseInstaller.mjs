@@ -16,7 +16,7 @@ for(const name of ["server/db","server/scripts/provisionDatabases.mjs","server/u
   "server/utils/protocolCsv.mjs","server/utils/directCommunication.mjs","server/utils/atomicFile.mjs","server/utils/fileMutex.mjs"])await stage(name);
 if(process.argv[3]==="--ki-benchmark"){
   for(const name of ["server/scripts/kiBenchmarkLifecycle.mjs","modules/ki-benchmark/lifecycle.mjs","modules/ki-benchmark/executionGrant.mjs","modules/ki-benchmark/installerGate.mjs","modules/ki-benchmark/migrations",
-    "modules/ki-benchmark/recovery.mjs","modules/ki-benchmark/ollama.mjs","modules/ki-benchmark/preflight.mjs","server/utils/longWaitDispatcher.mjs","server/services/exclusiveMaintenanceRepository.mjs"])await stage(name);
+    "modules/ki-benchmark/recovery.mjs","modules/ki-benchmark/failureCatalog.mjs","modules/ki-benchmark/ollama.mjs","modules/ki-benchmark/preflight.mjs","server/utils/longWaitDispatcher.mjs","server/services/exclusiveMaintenanceRepository.mjs"])await stage(name);
 }
 if(process.argv[3]==="--restore-worker"){
   for(const name of ["server/package.json","server/scripts/restoreWorker.mjs",
