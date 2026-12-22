@@ -5,7 +5,7 @@ import {readRegionalContext} from "../regional_context.js";
 
 import { getKnowledgeContextVector } from "./rag_vector.js";
 import { getCurrentSession } from "./session_rag.js";
-import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityInQuery, getMunicipalityIndex, getGeoIndex, haversineDistance, formatDistance } from "./geo_search.js";
+import { searchInRadius, geocodeAddress, findNearestLocations, findMunicipalityInQuery, loadedMunicipalityInQuery, getMunicipalityIndex, getGeoIndex, haversineDistance, formatDistance } from "./geo_search.js";
 import { searchMemory } from "../memory_manager.js";
 import { logDebug } from "../logger.js";
 import { CONFIG, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
@@ -173,6 +173,15 @@ const DEFAULT_GEO_KEYWORDS = [
   "schwerpunkt", "hotspot",
 ];
 
+// "nächste Schicht", "nächster Schritt" oder "nächste Maßnahmen" sind Fachfragen. "nächste/r/s" zählt nur mit
+// Ortsbezug als Ortssuche: POI-Kategorie, Adresse, Gemeinde oder ausdrückliches Ortswort.
+const NEXT_RE = /(?<!\p{L})n(?:ä|ae)chste[rnsm]?(?!\p{L})/iu;
+const PLACE_WORD_RE = /(?<!\p{L})(?:wo\s+(?:ist|sind|liegt|liegen|befindet|befinden)|n(?:ä|ae)he|nahe(?:gelegene[rnsm]?)?|umkreis|entfern\p{L}*|km|kilometer|adressen?|standorte?|koordinaten|gemeinde|ortschaft|bezirk)(?!\p{L})/iu;
+const STREET_RE = /(?<!\p{L})\p{L}*(?:straße|strasse|gasse|weg|platz)\s+\d+/iu;
+function hasPlaceReference(query) {
+  return PLACE_WORD_RE.test(query) || STREET_RE.test(query) || Boolean(extractCategoryFromQuery(query) || loadedMunicipalityInQuery(query));
+}
+
 /**
  * Prüft ob eine Anfrage Geo-Kontext hat.
  * Keywords werden aus der Config-Datenbank geladen (Admin-wartbar) mit Fallback auf Defaults.
@@ -199,7 +208,9 @@ export function hasGeoContext(query) {
   const configKeywords = getGeoKeywords();
   const keywords = configKeywords || DEFAULT_GEO_KEYWORDS;
 
-  return keywords.some(kw => lower.includes(kw));
+  // "nächste" allein ist kein Ortsbezug (siehe hasPlaceReference)
+  const ignoreNext = !hasPlaceReference(current);
+  return keywords.some(kw => !(ignoreNext && /^n(?:ä|ae)chst/i.test(kw)) && lower.includes(kw));
 }
 
 function bboxCenter(bbox) {
@@ -358,10 +369,9 @@ export function detectIntent(query) {
   // Geo-Intent: Nächste Location (mit Kategorie -> GEO_NEAREST_POI)
   // ============================================================
   const nearestPatterns = [
-    /nächste[rns]?\s+(.+)/i,
-    /wo ist (?:der |die |das )?nächste[rns]?\s+(.+)/i,
-    /in der nähe von\s+(.+)/i,
-    /nahe(?:gelegene?)?\s+(.+)/i
+    ...(hasPlaceReference(query) ? [/(?<!\p{L})n(?:ä|ae)chste[rnsm]?\s+(.+)/iu] : []),
+    /in der n(?:ä|ae)he von\s+(.+)/i,
+    /(?<!\p{L})nahe(?:gelegene[rnsm]?)?\s+(.+)/iu
   ];
 
   for (const pattern of nearestPatterns) {
@@ -676,6 +686,8 @@ const ISOLATED_GEO_TYPES = new Set(["geo_list", "geo_count", "geo_nearest", "geo
 export async function routeQuery(query, context = {}) {
   const isolated = context.isolated || null;
   if (!isolated) await refreshGeoKeywords();
+  // Gemeindenamen für "nächste ..." bereitstellen (einmaliges Laden, danach gecacht)
+  if (!isolated && NEXT_RE.test(query)) await getMunicipalityIndex().catch(() => []);
   const intent = detectContextualIntent(query, context.scopeQuestions || [query]);
   const taskKey = context?.taskType || "chat";
   const rawGeo = (isolated ? isolated.taskConfig : await getTaskConfig(taskKey)).geo;
@@ -1686,6 +1698,8 @@ function formatGeoCountContext(data) {
 }
 
 function formatResourceContext(data) {
+  // Ohne Fundstelle bleibt der Kontext leer; den Hinweis dazu setzt ESAS (prompts.js).
+  if (!data.knowledge) return "";
   if (data.note) {
     return `### RESSOURCEN ###\n${data.note}\n\n${data.knowledge || ""}`;
   }

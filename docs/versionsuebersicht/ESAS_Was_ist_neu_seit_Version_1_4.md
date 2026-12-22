@@ -404,7 +404,8 @@ praktischer Auswirkung.
   mehr (bei den Handlungsvorschlägen bleiben sie). Die runden Schaltflächen am rechten Rand verdecken das Panel nicht
   mehr.
 
-* *Geändert:* Der Chat nennt Quellen, Paragraphen und Seitenzahlen nur noch, wenn sie in der Wissensbasis gefunden wurden. Andernfalls schreibt er „keine Fundstelle in der Wissensbasis“. Selbst angepasste Chat-Vorlagen bleiben unverändert; das Adminpanel weist auf die fehlende Regel hin.
+* *Geändert:* Der Chat nennt Quellen, Paragraphen und Seitenzahlen nur noch, wenn sie in der Wissensbasis gefunden wurden. Findet die Suche nichts, ergänzt ESAS unter der Antwort „Hinweis: Keine Fundstelle in der Wissensbasis.“ Selbst angepasste Chat-Vorlagen bleiben unverändert; das Adminpanel weist auf die aktuelle Regel hin.
+* *Behoben:* Fachfragen mit „nächste …“ (z. B. „Übergabe an die nächste Schicht“) werden nicht mehr als Ortssuche behandelt. „Nächstes Krankenhaus“ sucht weiterhin nach Orten.
 * *Neu:* Besseres Sprachmodell für den Chat, optionale Websuche mit vorrangigen Quellen (nur Chat, nicht
   Simulation); hilfreiche Webinhalte können in die Wissensbasis übernommen werden.
 * *Geändert:* Adressen kommen ausschließlich aus der lokalen Geodatenbank (nicht aus der Wissensbasis).

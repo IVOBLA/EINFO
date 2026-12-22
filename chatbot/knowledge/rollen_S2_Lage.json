@@ -13,7 +13,7 @@
     "Gesamtlage erfassen und laufend aktualisieren",
     "Lagekarte und Einsatzstellenübersicht gemeinsam mit S1, S3 und S4 führen (SKKM S. 42)",
     "Gefahren erkennen und bewerten (z. B. Hochwasser, Sturm, Blackout)",
-    "Lageentwicklungen und Prognosen für den Einsatzleiter und LdStb aufbereiten",
+    "Lageentwicklungen und Prognosen für den Einsatzleiter und Leiter der Stabsarbeit (LtStb) aufbereiten",
     "Lageberichte für Besprechungen erstellen"
   ],
   "informationNeeds": [
@@ -26,7 +26,7 @@
     "focus": "Wenn es um Übersicht, Gefahrenbewertung und Lageprognosen geht, schlägt das LLM Maßnahmen und Protokolle im Namen von S2 vor.",
     "typicalTasks": [
       "Neue Einsatzstellen anlegen oder priorisieren",
-      "Lagebericht für LdStb vorbereiten",
+      "Lagebericht für LtStb vorbereiten",
       "Protokolleinträge zu Lageänderungen erstellen"
     ]
   }

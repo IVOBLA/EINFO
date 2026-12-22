@@ -1283,7 +1283,7 @@ sudo bash modules/ki-benchmark/install.sh preflight
 
 ### Update- und Wiederherstellungsmatrix
 
-Geprüfter Stand: Core 33, Config 46, Geo 6; Modulrevision Core 4 und Config 3. Core-Modulrevision 4 ermöglicht das Löschen einzelner Läufe im Adminpanel. Nach dem ESAS-Update einmal `--mit-benchmark` ausführen; bis dahin bleibt das Modul mit Revision 3 nutzbar, nur das Löschen fehlt. Die Fälle prüft die CI mit echter PostgreSQL-Datenbank, echten Sicherungen und dem Datenbanktausch der Rücksicherung (`server/test/benchmarkMatrixIntegration.test.mjs`, `script/test/freshUbuntuFullsetup.sh`).
+Geprüfter Stand: Core 33, Config 47, Geo 6; Modulrevision Core 4 und Config 3. Core-Modulrevision 4 ermöglicht das Löschen einzelner Läufe im Adminpanel. Nach dem ESAS-Update einmal `--mit-benchmark` ausführen; bis dahin bleibt das Modul mit Revision 3 nutzbar, nur das Löschen fehlt. Die Fälle prüft die CI mit echter PostgreSQL-Datenbank, echten Sicherungen und dem Datenbanktausch der Rücksicherung (`server/test/benchmarkMatrixIntegration.test.mjs`, `script/test/freshUbuntuFullsetup.sh`).
 
 | Ausgangslage | Vorgang | Ergebnis |
 |---|---|---|

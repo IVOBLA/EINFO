@@ -136,7 +136,8 @@ Bei unklarer Sperrlage oder Störungen kontrolliert abbrechen. Bei zurückgeblie
 
 #### Messnachweis zur Chat-Vorlage (Information)
 
-Das Update ändert die Chat-Vorlage `chat_user_prompt.txt`: Quellen nur bei Fundstellen. Der Vergleich alt/neu entsteht
+Die Updates auf Config 46 und 47 ändern die Chat-Vorlage `chat_user_prompt.txt`: Quellen nur bei Fundstellen, „keine
+Fundstelle“ vermerkt ESAS statt des Modells. Im Benchmark zählt nur die Modellantwort, der ESAS-Hinweis ist nicht enthalten. Der Vergleich alt/neu entsteht
 aus vier Kurztests mit demselben Modell: „Stabschat“ und „Stabschat · mit Wissensbasis“, jeweils mit neuer und mit
 bisheriger Vorlage. Alles erfolgt im Adminpanel:
 

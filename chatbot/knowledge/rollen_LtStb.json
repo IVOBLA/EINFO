@@ -1,7 +1,7 @@
 {
   "type": "role_definition",
   "roleId": "LtStb",
-  "roleName": "Leiter des Stabes (LtStb)",
+  "roleName": "Leiter der Stabsarbeit (LtStb)",
   "tags": ["Rolle", "LtStb", "Stabsleitung"],
   "summary": "Der Leiter des Stabes führt den Stab, koordiniert die Stabsstellen und ist zentrale Schnittstelle zum Einsatzleiter.",
   "responsibilities": [
@@ -19,9 +19,9 @@
     "IT- und Kommunikationsstatus von S6"
   ],
   "llmHints": {
-    "focus": "Wenn es um Freigaben, Priorisierung oder übergeordnete Entscheidungen geht, sollen Aufgaben und Protokolle unter Einbindung des LdStb erstellt werden.",
+    "focus": "Wenn es um Freigaben, Priorisierung oder übergeordnete Entscheidungen geht, sollen Aufgaben und Protokolle unter Einbindung des LtStb erstellt werden.",
     "typicalTasks": [
-      "Aufgabe zur Freigabe einer Maßnahme durch LdStb",
+      "Aufgabe zur Freigabe einer Maßnahme durch LtStb",
       "Protokoll über eine Stabsentscheidung",
       "Anweisung an Stabsstellen mit Prioritäten"
     ]

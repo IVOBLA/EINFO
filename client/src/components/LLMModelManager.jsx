@@ -2196,7 +2196,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
         {templateHints.map((hint) => (
           <div key={hint.name} role="status" data-testid="prompt-template-hint" className="text-sm text-amber-800 bg-amber-50 border border-amber-200 p-3 rounded mb-4 space-y-1">
             <p><strong>{hint.name}:</strong> {hint.message}</p>
-            <p>Regel zum Ergänzen: <span className="select-all">{hint.rule}</span></p>
+            <p>Aktuelle Regel: <span className="select-all">{hint.rule}</span></p>
           </div>
         ))}
 

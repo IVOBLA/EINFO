@@ -9,13 +9,15 @@ export function updatePromptTemplate(templates,name,content){
     throw invalid("invalid_content");
   return {...templates,[name]:content};
 }
-// Rule of the delivered chat template since Config revision 46. The migration
+// Rule of the delivered chat template since Config revision 47. The migration
 // never touches an edited template, so the admin panel points to the gap.
-export const SOURCE_RULE="Nenne Quellen, Zitate, Paragraphen und Seitenzahlen nur, wenn sie im Abschnitt „WISSEN AUS DER KNOWLEDGE-BASE“ wörtlich vorkommen. Steht dort keine Fundstelle zur Frage, nenne keine Quellen, keine Zitate, keine Paragraphen und keine Seitenzahlen. Schreibe stattdessen kurz: „keine Fundstelle in der Wissensbasis“";
+export const SOURCE_RULE="Nenne als Quelle nur Dateinamen, die im Abschnitt „WISSEN AUS DER KNOWLEDGE-BASE“ wörtlich vorkommen. Nenne Zitate, Paragraphen und Seitenzahlen nur, wenn sie in diesem Abschnitt wörtlich vorkommen, sonst keine. Ob die Wissensbasis Treffer liefert, vermerkt ESAS selbst. Schreibe dazu nichts.";
 export function promptTemplateHints(templates){
   const name="chat_user_prompt.txt",text=templates?.[name];
-  if(typeof text!=="string"||/keine\s+Fundstelle\s+in\s+der\s+Wissensbasis/i.test(text))return [];
-  return [{name,message:"Die Chat-Vorlage wurde angepasst und deshalb beim Update nicht geändert. Ihr fehlt die Regel, dass Quellen nur bei Fundstellen in der Wissensbasis genannt werden. Ohne diese Regel kann der Chat Quellen erfinden.",rule:SOURCE_RULE}];
+  if(typeof text!=="string")return [];
+  if(/keine\s+Fundstelle/i.test(text))return [{name,rule:SOURCE_RULE,message:"Die Chat-Vorlage wurde angepasst und deshalb beim Update nicht geändert. Sie lässt das Modell selbst „keine Fundstelle in der Wissensbasis“ schreiben. Kleine Modelle schreiben das auch bei vorhandenen Fundstellen. ESAS ergänzt den Hinweis jetzt selbst. Den Satz aus der Vorlage entfernen und die folgende Regel verwenden."}];
+  if(/wörtlich\s+vorkommen/i.test(text))return [];
+  return [{name,rule:SOURCE_RULE,message:"Die Chat-Vorlage wurde angepasst und deshalb beim Update nicht geändert. Ihr fehlt die Regel, dass Quellen nur bei Fundstellen in der Wissensbasis genannt werden. Ohne diese Regel kann der Chat Quellen erfinden."}];
 }
 export function createPromptTemplateRoutes({requireAdmin,store=createConfigModuleStore("promptTemplates")}){
   const router=express.Router();

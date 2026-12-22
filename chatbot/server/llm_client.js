@@ -10,6 +10,8 @@ import {
   buildStartPrompts,
   buildSystemPromptChat,
   buildUserPromptChat,
+  NO_KNOWLEDGE_HIT,
+  hasKnowledgeHit,
   loadPromptTemplate
 } from "./prompts.js";
 
@@ -485,7 +487,11 @@ export async function callLLMForChat(arg1, arg2, arg3) {
     onExchangeId,
     baseUrl: llmBaseUrlFor(taskConfig)
   });
-  return answer;
+  if (hasKnowledgeHit(knowledgeContext)) return answer;
+  // Hinweis kommt von ESAS, nicht vom Modell (beim Streaming als letzter Abschnitt)
+  const note = `\n\nHinweis: ${NO_KNOWLEDGE_HIT}`;
+  if (stream) onToken?.(note);
+  return `${answer ?? ""}${note}`;
 }
 
 

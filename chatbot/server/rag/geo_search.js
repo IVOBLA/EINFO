@@ -713,6 +713,15 @@ export async function findMunicipalityInQuery(query) {
   return bestMatch;
 }
 
+// Gemeinde als ganzes Wort in der Frage, nur aus dem bereits geladenen Index (synchron für die Absichtserkennung).
+export function loadedMunicipalityInQuery(query) {
+  const text = ` ${query.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ")} `;
+  return (municipalityIndexCache || []).find(({ municipality }) => {
+    const name = municipality?.toLowerCase().normalize("NFC").replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    return name && text.includes(` ${name} `);
+  }) || null;
+}
+
 /**
  * Shortcut für Radius-Suche
  */

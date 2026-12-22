@@ -541,10 +541,10 @@ const P = {
   knowledge: {
     title: "Wissensbasis (RAG)",
     zweck: "Verwaltet Dokumente, die der Chatbot für Antworten heranzieht.",
-    funktion: "Hochgeladene Dateien werden nach „Indexierung starten“ in Abschnitte zerlegt und als Vektoren gespeichert. Adressen kommen ausschließlich aus der lokalen Geodatenbank, nicht aus der Wissensbasis.",
+    funktion: "Hochgeladene Dateien werden nach „Indexierung starten“ in Abschnitte zerlegt und als Vektoren gespeichert. Adressen kommen ausschließlich aus der lokalen Geodatenbank, nicht aus der Wissensbasis. „Nächste/r/s“ gilt im Chat nur mit Ortsbezug (Einrichtung, Gemeinde, Adresse oder Wörter wie „wo ist“, „in der Nähe“, „Entfernung“) als Ortssuche, sonst durchsucht der Chat die Wissensbasis. Findet er dort nichts, ergänzt ESAS unter der Antwort „Hinweis: Keine Fundstelle in der Wissensbasis.“ Das Modell entscheidet das nicht.",
     voraussetzungen: "Chatbot installiert. " + ADMIN_ONLY,
     einrichtung: "1. Dateien hochladen (optional Unterordner). 2. Indexierung starten.",
-    auswirkungen: "Neue Inhalte sind nach der Indexierung im Chat auffindbar.",
+    auswirkungen: "Neue Inhalte sind nach der Indexierung im Chat auffindbar. Auch nach einem ESAS-Update mit geänderten Wissensdateien die Indexierung einmal starten.",
     betrieb: STAB_INDEPENDENT + " Indexierung nicht während laufender Stabsarbeit starten (GPU-Last).",
     empfehlungen: "Nur geprüfte Dokumente (SOPs, Richtlinien, Einsatzpläne).",
     fehler: "Datei nicht gefunden: Indexierung erneut starten. Hinweis „Der Index wurde mit … aufgebaut“: Das Embedding-Modell wurde gewechselt; bis zum Neuaufbau mit „Ingest starten“ findet der Chatbot Wissen nur über Stichworte. „Embedding-Modell … antwortet nicht“: Modell am Embedding-Server installieren (ollama pull).",

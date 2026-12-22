@@ -988,3 +988,15 @@ Vorgaben: Aufgabe, Modell, Zeitpunkt und deutscher Status je Zeile, seltene Akti
 Katalogen ausgeblendet. Gelöscht wird einzeln, nach Rückfrage, nur durch Administratoren mit entsperrtem Master-Key und
 mit Protokolleintrag. Laufende Läufe sind geschützt. Die Anwendung erhält weiterhin kein allgemeines Löschrecht auf die
 Modultabellen. Gründe für fehlgeschlagene Läufe und abgelehnte Downloads stehen lesbar im Adminpanel.
+
+## 22.12.2026 – Stabschat: Befunde aus der Messung mit Wissensbasis
+
+Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensbasis 0,3). Vorgaben:
+
+- „Nächste/r/s …“ ist nur mit Ortsbezug eine Ortssuche (Einrichtung, Gemeinde, Adresse oder ausdrückliches Ortswort).
+  Alle übrigen Fragen durchsuchen die Wissensbasis.
+- Ob Fundstellen vorliegen, entscheidet ESAS und nicht das Modell. Das ersetzt die Vorgabe vom selben Tag, wonach das
+  Modell „keine Fundstelle in der Wissensbasis“ schreibt. Angepasste Vorlagen bleiben unverändert.
+- Die Rollendateien der Wissensbasis verwenden einheitlich „LtStb“ und schreiben die Funktion bei der ersten Nennung aus.
+- Die Playwright-Funktionstests laufen bei PRs nur, wenn mehr als Chatbot, Wissensbasis oder Dokumentation geändert
+  wurde. Ein neuer Push bricht ältere Läufe desselben PR ab. Nächtliche und manuelle Läufe bleiben vollständig.

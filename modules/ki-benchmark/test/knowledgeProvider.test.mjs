@@ -53,7 +53,7 @@ test("Stabschat mit Wissensbasis: produktive Suche, Fingerabdruck, Embedding-Aus
   assert.equal(chats.length,10);
   // The formatted context of the production router (file name and score).
   assert.ok(chats.every(({body})=>/\[fiktiv_\w+\.txt\|/.test(body.messages.at(-1).content)));
-  assert.ok(chats.every(({body})=>!JSON.stringify(body).includes("kein KnowledgeContext")));
+  assert.ok(chats.every(({body})=>!JSON.stringify(body).includes("Keine Fundstelle")));
   assert.equal(f.ollama.resident.size,0,"Server nach dem Lauf leer, auch Embedding-Modell entladen");
   for(const {result:r} of f.rows()){
     assert.equal(r.knowledgeDigest,fingerprint.digest);
@@ -68,6 +68,16 @@ test("Stabschat mit Wissensbasis: produktive Suche, Fingerabdruck, Embedding-Aus
   assert.throws(()=>reviewPackage(f.run(),broken),/Fundstellen/);
   // Exports never contain document text.
   assert.doesNotMatch(exportJson(f.rows().map(r=>r.result)),/FIKTIV-/);
+});
+
+test("Übergabe an die nächste Schicht sucht in der Wissensbasis statt nach Orten",async t=>{
+  const f=await setup(t);
+  const {runId}=await f.prepare("knowledge-full");
+  const result=await f.execute(runId);
+  assert.equal(result.phase,"completed",result.error??"");
+  const {knowledge}=f.rows().map(r=>r.result).find(r=>r.caseId==="chat-fachfrage-18");
+  assert.equal(knowledge.intent,"semantic");
+  assert.ok(knowledge.chunks.length>0);
 });
 
 test("Gruppen ohne Wissensbasis bleiben unverändert und ohne Suche",async t=>{
@@ -122,8 +132,8 @@ test("Embedding-Ausfall liefert keinen stillen Lauf ohne Fundstellen",async t=>{
   const taskConfig={rag:{totalMaxChars:5000},geo:{geoSource:"db"}};
   await assert.rejects(knowledge.retrieve({question:"Fiktive Frage ohne Zwischenspeicher?",expected,taskConfig}),/Embedding error/);
   f.ollama.state.embedStatus=200;
-  // Production routing stays intact: „nächste …“ goes to the (empty) Geo source, live data is never read.
-  const geo=await knowledge.retrieve({question:"Was gehört in eine Übergabe an die nächste Schicht?",expected,taskConfig});
+  // Production routing stays intact: „nächste …“ with a place goes to the (empty) Geo source, live data is never read.
+  const geo=await knowledge.retrieve({question:"Wo ist der nächste Sammelplatz?",expected,taskConfig});
   assert.equal(geo.intent,"geo_nearest");assert.deepEqual(geo.chunks,[]);assert.match(geo.context,/0 gefunden/);
   const session=await knowledge.retrieve({question:"Welche Straßen sind gesperrt?",expected,taskConfig});
   assert.equal(session.intent,"session");assert.match(session.context,/Keine relevanten/);

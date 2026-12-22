@@ -1480,7 +1480,7 @@ Bedienelemente:
 | Debug-Info | Technische Details der Testanfrage. | – |
 | RAW Request | Unveränderte Anfrage an die Ollama-API. | – |
 | RAW Response | Unveränderte Antwort der Ollama-API. | – |
-| Templates laden | Lädt die Prompt-Templates des Chatbots. Fehlt einer angepassten Chat-Vorlage die Regel, Quellen nur bei Fundstellen zu nennen, erscheint darüber ein Hinweis mit dem Text zum Ergänzen. | – |
+| Templates laden | Lädt die Prompt-Templates des Chatbots. Fehlt einer angepassten Chat-Vorlage die Regel, Quellen nur bei Fundstellen zu nennen, oder lässt sie das Modell selbst „keine Fundstelle“ schreiben, erscheint darüber ein Hinweis mit der aktuellen Regel. | – |
 | Template auswählen | Template zum Ansehen und Bearbeiten. | – |
 | Template-Inhalt | Inhalt des Prompt-Templates. | **Achtung:** Änderungen wirken auf alle künftigen KI-Anfragen dieser Aufgabe |
 | Neu laden | Lädt Modelle und Aufgabenkonfiguration neu. | – |
@@ -1567,13 +1567,13 @@ Bedienelemente:
 
 **Zweck:** Verwaltet Dokumente, die der Chatbot für Antworten heranzieht.
 
-**Funktionsweise:** Hochgeladene Dateien werden nach „Indexierung starten“ in Abschnitte zerlegt und als Vektoren gespeichert. Adressen kommen ausschließlich aus der lokalen Geodatenbank, nicht aus der Wissensbasis.
+**Funktionsweise:** Hochgeladene Dateien werden nach „Indexierung starten“ in Abschnitte zerlegt und als Vektoren gespeichert. Adressen kommen ausschließlich aus der lokalen Geodatenbank, nicht aus der Wissensbasis. „Nächste/r/s“ gilt im Chat nur mit Ortsbezug (Einrichtung, Gemeinde, Adresse oder Wörter wie „wo ist“, „in der Nähe“, „Entfernung“) als Ortssuche, sonst durchsucht der Chat die Wissensbasis. Findet er dort nichts, ergänzt ESAS unter der Antwort „Hinweis: Keine Fundstelle in der Wissensbasis.“ Das Modell entscheidet das nicht.
 
 **Voraussetzungen:** Chatbot installiert. Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt.
 
 **Einrichtung:** 1. Dateien hochladen (optional Unterordner). 2. Indexierung starten.
 
-**Auswirkungen:** Neue Inhalte sind nach der Indexierung im Chat auffindbar.
+**Auswirkungen:** Neue Inhalte sind nach der Indexierung im Chat auffindbar. Auch nach einem ESAS-Update mit geänderten Wissensdateien die Indexierung einmal starten.
 
 **Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Indexierung nicht während laufender Stabsarbeit starten (GPU-Last).
 

@@ -3,7 +3,7 @@
 "roleId": "Einsatzleiter",
 "roleName": "Einsatzleiter",
 "tags": ["Rolle", "Einsatzleiter", "Führung", "Vor Ort"],
-"summary": "Der Einsatzleiter führt den Einsatz unmittelbar vor Ort, trägt die Gesamtverantwortung für die Bewältigung des Schadensereignisses und entscheidet über die wesentlichen taktischen Maßnahmen. Er ist nicht Teil des Stabes, nutzt aber Lage- und Entscheidungsvorbereitungen von LdStb und Stabsfunktionen.",
+"summary": "Der Einsatzleiter führt den Einsatz unmittelbar vor Ort, trägt die Gesamtverantwortung für die Bewältigung des Schadensereignisses und entscheidet über die wesentlichen taktischen Maßnahmen. Er ist nicht Teil des Stabes, nutzt aber Lage- und Entscheidungsvorbereitungen vom Leiter der Stabsarbeit (LtStb) und Stabsfunktionen.",
 "responsibilities": [
 "Lage vor Ort aufnehmen, bewerten und den Einsatzzweck festlegen",
 "Einsatzgrundsatz und Einsatzstrategie für den konkreten Einsatz festlegen",
@@ -12,7 +12,7 @@
 "Zusammenarbeit mit Leitstelle, Behörden, Objektverantwortlichen und Stab koordinieren",
 "Rückmeldungen und Vorschläge des LtStb und der Stabsfunktionen bewerten und freigeben oder anpassen",
 "Verantwortung für die Sicherheit der eingesetzten Kräfte und der betroffenen Bevölkerung vor Ort tragen",
-"Entscheidungen und maßgebliche Lageänderungen an LdStb und Stab rückmelden"
+"Entscheidungen und maßgebliche Lageänderungen an LtStb und Stab rückmelden"
 ],
 "informationNeeds": [
 "Aktuelles und prognostisches Lagebild von S2 (Schadensausmaß, Entwicklung, Gefahren)",
