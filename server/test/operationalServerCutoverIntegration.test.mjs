@@ -371,7 +371,17 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         assert.equal((await repo.listCustomCases())[0].id,caseId);
         await repo.setCustomCaseEnabled({id:caseId,expectedVersion:"ci",enabled:false});
         assert.equal((await repo.loadCustomCase(caseId)).enabled,false);
-        await repo.create({id:runId,plan:[{index:0},{index:1}],catalogVersion:"ci",actor:"ci"});
+        // Meldezettel import (Folge-PR 3.4): atomic revisions with runtime rights.
+        const scanCase=(id,imageSha256,version)=>({id,definition:{version,task:"scan",review:{imageSha256}}});
+        const [scanA,scanB,scanC]=[randomUUID(),randomUUID(),randomUUID()];
+        await repo.importCustomCases({insert:[scanCase(scanA,"a","v1")],replace:[]});
+        await assert.rejects(repo.importCustomCases({insert:[scanCase(scanB,"b","v1"),scanCase(scanC,"a","v2")],replace:[]}),/gleichzeitig geändert/);
+        assert.equal(await repo.loadCustomCase(scanB),null);
+        await assert.rejects(repo.importCustomCases({insert:[scanCase(scanC,"a","v2")],replace:[{id:scanA,expectedVersion:"falsch"}]}),/geändert oder deaktiviert/);
+        await repo.importCustomCases({insert:[scanCase(scanC,"a","v2")],replace:[{id:scanA,expectedVersion:"v1"}]});
+        assert.equal((await repo.loadCustomCase(scanA)).enabled,false);
+        await repo.setCustomCaseEnabled({id:scanC,expectedVersion:"v2",enabled:false});
+        await repo.create({id:runId,plan:[{index:0,textMode:"scan",fixture:{task:"scan"}},{index:1}],catalogVersion:"ci",actor:"ci"});
         const runGuardRepo=createExclusiveMaintenanceRepository({transaction:benchmarkRegistry.coreTransaction});
         const runGuard=createExclusiveMaintenance({gate:createRestoreGate(),repository:runGuardRepo,
           checkPreconditions:async()=>{},verifyRecovery:async()=>assert.fail("unexpected recovery")});
@@ -382,6 +392,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         await repo.checkpoint(runId,0,{caseId:"ci",evaluation:{qualityPassed:false}},oldRunLease);
         await repo.finish(runId,"paused",oldRunLease);
         assert.equal((await repo.listRuns())[0].id,runId);
+        assert.deepEqual((({scan,textRun})=>({scan,textRun}))((await repo.listRuns())[0]),{scan:true,textRun:"scan/scan"});
         assert.equal((await repo.runSummary(runId)).status,"paused");
         assert.equal((await repo.results(runId))[0].result.caseId,"ci");
         await oldRunLease.assertExclusive();

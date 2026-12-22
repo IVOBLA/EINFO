@@ -972,3 +972,10 @@ Quellen auch dann verlangte, wenn die Suche nichts fand. Vorgabe: Quellen, Zitat
 wenn sie in den Fundstellen wörtlich vorkommen, sonst „keine Fundstelle in der Wissensbasis“. Das Update ändert nur die
 unveränderte Standardvorlage; vom Anwender angepasste Vorlagen bleiben bestehen und das Adminpanel zeigt einen Hinweis.
 Messvergleiche zwischen Vorlagenversionen sind reine Information, keine Grundlage einer Übernahme.
+
+## 22.12.2026 – KI-Modellbenchmark: echte Meldezettel
+
+Das Lesen von Handschrift wird mit echten, vom Anwender gelieferten Meldezetteln gemessen. Vorgaben: Import ganzer
+Blätter im Adminpanel ohne Konsolenschritt, mindestens 50 geprüfte Feldreferenzen, leere Felder zählen mit. Echte Scans
+kommen nie ins Repository, in Tests oder CI-Artefakte und verlassen ESAS auch nicht als Prüfpaket; die Tests verwenden
+ausschließlich fiktive Blätter.

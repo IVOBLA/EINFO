@@ -33,7 +33,7 @@ export async function knowledgeIndex(t){
 }
 export const model={name:"local:test",digest:"a".repeat(64)};
 export const embedding={name:"mxbai-embed-large:latest",digest:"e".repeat(64)};
-export async function ollamaDouble(t,{reply="Fiktive Antwort"}={}){
+export async function ollamaDouble(t,{reply="Fiktive Antwort",capabilities=["completion"]}={}){
   const resident=new Map(),requests=[],state={foreign:null,embedStatus:200};
   const server=createServer(async(req,res)=>{
     const parts=[];for await(const part of req)parts.push(part);
@@ -42,7 +42,7 @@ export async function ollamaDouble(t,{reply="Fiktive Antwort"}={}){
     requests.push({path:req.url,body});
     if(req.url==="/api/version")return send({version:"test"});
     if(req.url==="/api/tags")return send({models:[model,{...embedding,digest:state.embedTag??embedding.digest}]});
-    if(req.url==="/api/show")return send({capabilities:body.model===embedding.name?["embedding"]:["completion"]});
+    if(req.url==="/api/show")return send({capabilities:body.model===embedding.name?["embedding"]:capabilities});
     if(req.url==="/api/ps")return send({models:[...resident.values()].map(m=>({...m,size:10,size_vram:5,context_length:4096}))});
     if(req.url==="/api/embed"){
       if(state.embedHang){state.embedHang();return;}

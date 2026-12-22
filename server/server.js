@@ -990,7 +990,9 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
     app.get("/api/user/admin/worker/config",User_requireAdmin,benchmarkDiscovery(repository));
     app.use("/api/admin/ki-benchmark",User_requireAdmin,createBenchmarkAdminRoutes({
       router:express.Router(),repository,runtime:exerciseRuntime,
-      hasAdmin:user=>User_hasRole(user,"Admin"),isUnlocked:User_isUnlocked
+      hasAdmin:user=>User_hasRole(user,"Admin"),isUnlocked:User_isUnlocked,
+      // Meldezettel import: production sheet preparation (scanService is created below).
+      uploadParser:express.raw({type:()=>true,limit:"200mb"}),prepareSheet:buffer=>scanService.prepareSheet(buffer)
     }));
   }catch(error){
     console.warn("[ki-benchmark] Optionales Administrationsmodul nicht verfügbar:",error?.code||error?.name);

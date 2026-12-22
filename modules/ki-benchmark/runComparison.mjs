@@ -19,6 +19,14 @@ function quality(rows){
 // unverified Core application (3.5, Codex review).
 const technical=e=>e?.completed===true&&e.firstSchemaValid===true&&e.finalSchemaValid===true&&e.rolesValid===true&&
   e.applicationRejected!==true&&e.applicationVerified===true&&e.rollbackVerified===true&&e.invalidApplied===0;
+// Corpus-level character and word errors of the scan group.
+function ocrSummary(rows){
+  const known=rows.map(r=>r.evaluation?.ocr).filter(o=>o&&[o.charErrors,o.referenceCharacters,o.wordErrors,o.referenceWords].every(n=>Number.isSafeInteger(n)&&n>=0));
+  if(!known.length)return null;
+  const sum=key=>known.reduce((n,o)=>n+o[key],0),share=(a,b)=>b?a/b:null;
+  return {count:known.length,cer:share(sum("charErrors"),sum("referenceCharacters")),wer:share(sum("wordErrors"),sum("referenceWords")),
+    exact:known.filter(o=>o.exact===true).length,falseFill:known.filter(o=>o.falseFill===true).length,omitted:known.filter(o=>o.omitted===true).length};
+}
 function qualifies(group,base,comparison){
   if(["start","operations"].includes(group.task)&&
     ![...group.rows,...base.rows].every(r=>technical(r.evaluation)))return false;
@@ -107,7 +115,7 @@ export function compareRun(run,stored){
       versions:variants(rows.map(r=>r.ollamaVersion)),prompts:variants(rows.map(r=>r.promptVersion)),
       revisions:variants(rows.map(r=>r.catalogVersion)),profiles:variants(rows.map(r=>r.profileId)),
       latency:latencySummary(rows.map(r=>r.durationMs).filter(n=>Number.isFinite(n)&&n>=0)),
-      first:schema("firstSchemaValid"),final:schema("finalSchemaValid"),quality:schema("qualityPassed"),
+      ocr:group.task==="scan"?ocrSummary(rows):null,first:schema("firstSchemaValid"),final:schema("finalSchemaValid"),quality:schema("qualityPassed"),
       failures:stats.reduce((n,s)=>n+s.failures,0),resource,
       comparable:comparison?.comparable===true,incomparableReason:comparison?.incomparableReason??null,
       knowledge:knowledge?{digest:knowledge.digest,embedding:knowledge.embedding.name,documents:knowledge.index.documents,chunks:knowledge.index.chunks}:null,deltaMs:comparison?.latencyDeltaMs??null,

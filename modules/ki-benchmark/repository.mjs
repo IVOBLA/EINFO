@@ -127,11 +127,13 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   const listRuns=()=>coreTransaction(async client=>(await client.query(
     `SELECT ${runFields},plan #>> '{0,retryOf}' AS "retryOf",plan #>> '{0,knowledge,digest}' IS NOT NULL AS knowledge,
+      COALESCE(plan #>> '{0,fixture,task}'='scan',false) AS scan,
       CASE WHEN status IN ('queued','paused') THEN COALESCE(plan #>> '{0,fixture,id}'='hochwasser-001' AND plan #>> '{0,sequence,total}'='100',false) ELSE false END AS exercise,
       CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='experimental'
         AND plan #>> '{0,fixture,context,phase}'='experimental' THEN 'operations/experimental'
         WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full','custom')
         AND plan #>> '{0,fixture,task}' IN ('chat','summarization','situation-question','analysis','start','operations','rag')
+        OR status IN ('queued','paused') AND plan #>> '{0,fixture,task}'='scan' AND plan #>> '{0,textMode}'='scan'
         OR status IN ('queued','paused') AND plan #>> '{0,fixture,task}'='chat'
         AND plan #>> '{0,textMode}' IN ('knowledge-quick','knowledge-full')
         THEN (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}') END AS "textRun"
@@ -198,6 +200,20 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   const insertCustomCase=({id,definition})=>catalogWrite(async client=>{
     await client.query("INSERT INTO public.ki_benchmark_custom_cases(id,definition) VALUES($1::uuid,$2::jsonb)",[id,JSON.stringify(definition)]);
   });
+  // Meldezettel import: all revisions or none. A parallel import of the same
+  // crop is detected under the lock and rejects the whole transaction.
+  const importCustomCases=({insert,replace})=>catalogWrite(async client=>{
+    await client.query("SELECT pg_advisory_xact_lock(71364,hashtext('ki_benchmark_scan_import'))");
+    for(const {id,expectedVersion} of replace){
+      const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=false,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2 AND enabled",[id,expectedVersion]);
+      if(rowCount!==1)throw fail("Testfall wurde geändert oder deaktiviert");
+    }
+    const {rows}=await client.query(`SELECT count(*)::int AS n FROM public.ki_benchmark_custom_cases
+      WHERE enabled AND definition->>'task'='scan' AND definition#>>'{review,imageSha256}'=ANY($1::text[])`,[insert.map(row=>row.definition.review.imageSha256)]);
+    if(rows[0].n)throw fail("Referenzen wurden gleichzeitig geändert. Import erneut starten.");
+    for(const {id,definition} of insert)
+      await client.query("INSERT INTO public.ki_benchmark_custom_cases(id,definition) VALUES($1::uuid,$2::jsonb)",[id,JSON.stringify(definition)]);
+  });
   const replaceCustomCase=({id,expectedVersion,nextId,definition})=>catalogWrite(async client=>{
     const {rowCount}=await client.query("UPDATE public.ki_benchmark_custom_cases SET enabled=false,updated_at=clock_timestamp() WHERE id=$1::uuid AND definition->>'version'=$2 AND enabled",[id,expectedVersion]);
     if(rowCount!==1)throw fail("Testfall wurde geändert oder deaktiviert");
@@ -248,6 +264,6 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       return {saved:true,task};
     });
   });
-  return Object.freeze({importReviews,exportReviews,profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,executionStatus,setExecutionGrant,setModuleDisabled});
+  return Object.freeze({importReviews,exportReviews,profileTransaction,isInstalled,reviewDetail,recordReview,comparisonRows,listRuns,runSummary,listCustomCases,loadCustomCase,insertCustomCase,importCustomCases,replaceCustomCase,setCustomCaseEnabled,load,create,start,checkpoint,finish,markRecovery:(id,_reason,lease)=>finish(id,"recovery",lease),results,checkpointAt,settings,executionStatus,setExecutionGrant,setModuleDisabled});
 }
 

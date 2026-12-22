@@ -226,7 +226,7 @@ test("configured inventory exposes only suitable installed models and binds sele
   assert.equal(servers.baseline.name,"summary");assert.equal(servers.baseline.timeoutMs,45000);
   assert.doesNotMatch(JSON.stringify(servers),/http/);
   const request={task:"chat",serverId:"remote"};
-  for(const extra of [{url:local},{serverId:"missing"},{task:"scan"},{offset:-1},{offset:1}])
+  for(const extra of [{url:local},{serverId:"missing"},{task:"unknown"},{offset:-1},{offset:1}])
     await assert.rejects(inspectModels({...data,request:{...request,...extra}}),{status:400});
   const inventory=await inspectModels({...data,request});
   assert.deepEqual(seen,["candidate:latest","embedding","unknown"]);

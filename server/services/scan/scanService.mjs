@@ -179,6 +179,22 @@ export function createScanService({
     }
   }
 
+  /**
+   * Blatt nur aufbereiten (Seiten → Feld-Ausschnitte wie im Betrieb), ohne Scan-Eingang und ohne KI.
+   * Für geprüfte Referenzen des optionalen KI-Benchmarks. Je Seite ein Ergebnis oder ein Fehlerobjekt.
+   */
+  async function prepareSheet(_track, buffer) {
+    const results = [];
+    for (const page of isPdf(buffer) ? await pdfPages(buffer) : [buffer]) {
+      try { results.push(await recognize(page, { loadLayout })); }
+      catch (err) {
+        if (!(err?.status < 500)) throw err;
+        results.push(err);
+      }
+    }
+    return results;
+  }
+
   async function config() {
     return configStore.load();
   }
@@ -332,7 +348,7 @@ export function createScanService({
   }
 
   return Object.freeze({
-    config, startScan: admitted(startScan), upload: admitted(upload), processPage: admitted(processPage),
+    config, startScan: admitted(startScan), upload: admitted(upload), processPage: admitted(processPage), prepareSheet: admitted(prepareSheet),
     list, get, entryForEdit, image, discard, complete, testScanner, retryAi: admitted(retryAi), inbox,
   });
 }

@@ -2,6 +2,7 @@
 // manufacture reference data or certify authenticity of caller-supplied images.
 // The future admin importer must establish the reviewer's identity and consent.
 import {createHash} from "node:crypto";
+import {isScanBenchmarkField} from "../../server/services/scan/scanAi.mjs";
 const sha256=value=>createHash("sha256").update(value).digest("hex");
 const digest=/^[a-f0-9]{64}$/;
 const maxBytes=20*1024*1024;
@@ -44,6 +45,34 @@ export function countReviewedOcrFixtures(entries){
     images.add(checked.imageSha256);ids.add(checked.caseId);
   }
   return ids.size;
+}
+
+// Executable own scan case: approved field crop with a known field.
+export function isRunnableScanCase(fixture){
+  if(fixture?.task!=="scan"||typeof fixture.version!=="string"||!fixture.version.startsWith("custom-")||
+    fixture.context?.scanFormat!=="field-crop"||!isScanBenchmarkField(fixture.context.fieldKey))return false;
+  try{verifyReviewedOcrReference(fixture);return true;}catch{return false;}
+}
+const sha=/^[a-f0-9]{64}$/i;
+export function validateScanPlan(plan){
+  for(const [index,item] of plan.entries()){
+    const m=item?.model;
+    if(item?.index!==index||item.textMode!=="scan"||item.sequence!==undefined||!isRunnableScanCase(item.fixture)||
+      !Number.isSafeInteger(item.repetition)||item.repetition<0||m?.profile!==undefined||
+      m?.tasks?.length!==1||m.tasks[0]!=="scan"||!sha.test(m.serverFingerprint??"")||!sha.test(m.taskConfigId??"")||
+      !sha.test(m.digest??"")||!m.ollamaVersion||!m.name||!m.serverId)
+      throw Object.assign(Error("Ungültiger Laufplan für Meldezettel-Scans"),{status:409});
+  }
+}
+
+// Coverage of approved own references (imported or entered in the panel).
+// Uses the signed review data, never the image bytes; duplicates count once.
+export function countApprovedScanReferences(rows){
+  const images=new Set();
+  for(const row of rows??[]){
+    if(row?.enabled===true&&isRunnableScanCase(row.definition))images.add(row.definition.review.imageSha256);
+  }
+  return images.size;
 }
 
 // Resolve the exact immutable revision, not the latest enabled version.

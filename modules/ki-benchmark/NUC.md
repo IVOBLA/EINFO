@@ -11,7 +11,7 @@ keine Lasttests auf dem Stabsserver.
 
 Ausführbar sind Stabschat (ohne und mit Wissensbasis), Geo-Suche, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte,
 die Hochwasserübung (100 Schritte), die 21 ScenarioPack-Fälle sowie die aktiven eigenen Textfälle. Der
-Meldezettel-Scan benötigt eigene Referenzen.
+Meldezettel-Scan liest importierte Feldreferenzen; Format und Import beschreibt `MELDEZETTEL.md`.
 
 **Während eines Laufs:**
 

@@ -46,7 +46,7 @@ export const standardCases=Object.freeze(applyChatReferences([...initial,...scen
   ...item,version:CATALOG_VERSION,mandatory:true,expectedFacts:Object.freeze(item.expectedFacts),
   assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFactCoverage:1})
 })));
-export function catalogCoverage({reviewedScans=[]}={}){
+export function catalogCoverage({reviewedScans=[],approvedScans=0}={}){
   const target={start:20,operations:100,chat:40,"situation-question":40,analysis:50,summarization:20,scan:50,rag:50};
-  return Object.entries(target).map(([task,required])=>({task,required,provided:task==="scan"?countReviewedOcrFixtures(reviewedScans):standardCases.filter(c=>c.task===task).length}));
+  return Object.entries(target).map(([task,required])=>({task,required,provided:task==="scan"?countReviewedOcrFixtures(reviewedScans)+approvedScans:standardCases.filter(c=>c.task===task).length}));
 }

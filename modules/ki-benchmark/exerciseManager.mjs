@@ -11,6 +11,7 @@ import {createTextProvider,textTasks,standardTextTasks,templateDigest,validateTe
 import {createStandardSimulationProvider,simulationTasks,validateStandardSimulationPlan} from "./standardSimulation.mjs";
 import {createKnowledgeProvider} from "./knowledgeProvider.mjs";
 import {prepareRetry,validateRetry} from "./retryPlan.mjs";
+import {createReviewedScanLoader,isRunnableScanCase,validateScanPlan} from "./ocrFixtures.mjs";
 import {exerciseTime} from "./longExercise.mjs";
 import {normalizeTaskConfig,selectTaskConfig,resolveLlmServerUrl} from "../../server/utils/llmTaskConfig.mjs";
 import {CONFIG} from "../../chatbot/server/config.js";
@@ -41,6 +42,14 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     await verifyCustomTextPlan(plan,repository);
     return repository.create({...data,plan});
   }},authorize,loadConfiguration,localBaseUrl,executionTasks:textTasks,loadSummaryOverrides,numBatch:CONFIG.llmNumBatch||512});
+  // Meldezettel-Scan: all active approved field crops (import or panel).
+  // The real images stay in Config; the plan only binds their checksums.
+  const scanPlanner=createConfiguredRunPlanner({repository:{...repository,async create(data){
+    const plan=JSON.parse(JSON.stringify(data.plan.map(item=>({...item,textMode:"scan"}))));
+    validateScanPlan(plan);
+    await verifyCustomTextPlan(plan,repository);
+    return repository.create({...data,plan});
+  }},authorize,loadConfiguration,localBaseUrl,executionTasks:["scan"],numBatch:CONFIG.llmNumBatch||512});
   const reject=()=>{throw Object.assign(Error("Nur vollständige Hochwasserübungen, ScenarioPack und unterstützte Standardläufe sind zulässig"),{status:409});};
   // Validate the actual plan under the runner's lease, including resume.
   // Never start or change the status of an unrelated queued job.
@@ -48,6 +57,10 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     if(!Array.isArray(run?.plan)||!run.plan.length||run.plan.length>10000)reject();
     if(run.plan[0]?.textMode==="experimental"){
       validateExperimentalPlan(run.plan);
+      return run;
+    }
+    if(run.plan[0]?.textMode==="scan"){
+      validateScanPlan(run.plan);
       return run;
     }
     if(run.plan[0]?.textMode==="custom"){
@@ -97,6 +110,16 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
         return standardPlanner(request.mode).prepare({...args,request:{...request,mode:request.mode.slice("knowledge-".length)}});
       }
       if(request?.mode==="experimental")return standardPlanner("experimental").prepare({...args,request:{...request,mode:"full"}});
+      if(request?.mode==="scan"){
+        const {mode,...rest}=request;
+        if(rest.tasks?.length!==1||rest.tasks[0]!=="scan"||rest.customCaseIds!==undefined||rest.includeStandard!==undefined)reject();
+        return (async()=>{
+          const ids=(await repository.listCustomCases()).filter(row=>row.enabled===true&&isRunnableScanCase(row.definition)).map(row=>row.id);
+          if(!ids.length)throw Object.assign(Error("Keine aktiven Meldezettel-Referenzen. Zuerst Meldezettel importieren."),{status:409});
+          if(ids.length>500)throw Object.assign(Error("Höchstens 500 aktive Meldezettel-Referenzen je Lauf. Nicht benötigte deaktivieren."),{status:409});
+          return scanPlanner.prepare({...args,request:{...rest,mode:"full",includeStandard:false,customCaseIds:ids}});
+        })();
+      }
       if(request?.mode==="custom"){
         const {mode,...rest}=request;
         if(rest.tasks?.length!==1||!textTasks.includes(rest.tasks[0])||rest.customCaseIds!==undefined||rest.includeStandard!==undefined)reject();
@@ -124,7 +147,8 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
         loadLimits:async()=>({min:1,max:1}),loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)});
       const standardSimulationProvider=typeof probe.capture==="function"?createStandardSimulationProvider({probe,resolveScope,loadTemplates,
         loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task)}):undefined;
-      return createBenchmarkProcessAdapter({...provider,experimentalProvider,standardSimulationProvider,prepareCase,
+      const loadScan=typeof repository.loadCustomCase==="function"?createReviewedScanLoader({repository}):undefined;
+      return createBenchmarkProcessAdapter({...provider,loadScan,loadTaskConfig:async task=>selectTaskConfig(await snapshot(),task),experimentalProvider,standardSimulationProvider,prepareCase,
         async verifyCompleted({plan,signal}){
           const expected=plan[0]?.knowledge;
           if(expected!==undefined)await knowledge.verify({expected,signal});

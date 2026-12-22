@@ -33,6 +33,9 @@ function exerciseEvidence(runId,sequence,result){
 export function reviewPackage(run,rows){
   if(run?.status!=="completed"||!run.nextIndex||run.nextIndex!==run.plan.length||rows.length!==run.nextIndex)
     reject("Vollständig abgeschlossener Lauf erforderlich");
+  // Real Meldezettel never leave ESAS as a package; errors are measured.
+  if(run.plan.some(item=>item?.fixture?.task==="scan"))
+    reject("Kein Prüfpaket für Meldezettel-Scans. Zeichen- und Wortfehler werden automatisch gemessen.");
   // Only a homogeneous, revision-bound text plan without external context.
   const custom=run.plan.some(item=>item?.textMode==="custom"||item?.fixture?.version?.startsWith?.("custom-"));
   if(custom)validateCustomTextPlan(run.plan);

@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 613 |
-| davon mit Hoverhelp | 613 (100 %) |
-| Hilfetexte (Controls) | 621 |
+| Bedienelemente im Adminpanel | 620 |
+| davon mit Hoverhelp | 620 (100 %) |
+| Hilfetexte (Controls) | 625 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 52 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 56 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -356,6 +356,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | textarea | `ki-benchmark.facts` |
 | components/BenchmarkAdminPanel.jsx | textarea | `ki-benchmark.context` |
 | components/BenchmarkAdminPanel.jsx | input:checkbox | `ki-benchmark.mandatory` |
+| components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.fieldKey` |
 | components/BenchmarkAdminPanel.jsx | input:file | `ki-benchmark.image` |
 | components/BenchmarkAdminPanel.jsx | textarea | `ki-benchmark.reference` |
 | components/BenchmarkAdminPanel.jsx | input:checkbox | `ki-benchmark.realScan` |
@@ -371,6 +372,12 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | a | `ki-benchmark.reviewPackage` |
 | components/BenchmarkAdminPanel.jsx | input:file | `ki-benchmark.importReviews` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.review` |
+| components/BenchmarkScanImport.jsx | a | `ki-benchmark.scanTemplate` |
+| components/BenchmarkScanImport.jsx | input:file | `ki-benchmark.scanArchive` |
+| components/BenchmarkScanImport.jsx | input:checkbox | `ki-benchmark.realScan` |
+| components/BenchmarkScanImport.jsx | input:checkbox | `ki-benchmark.privacy` |
+| components/BenchmarkScanImport.jsx | input:checkbox | `ki-benchmark.confirmReference` |
+| components/BenchmarkScanImport.jsx | button:button | `ki-benchmark.scanImport` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.enabled` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.role` |
 | components/AiActionsAdminPanel.jsx | button:button | `ai-actions.history` |
