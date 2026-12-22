@@ -5,7 +5,7 @@ const questions=[
 ["Welche Stelle bearbeitet Öffentlichkeitsarbeit?","S5"],
 ["Welche Stelle betreut Verbindungsmittel und Kommunikation?","S6"],
 ["Was ist der Zweck einer Lagefeststellung?","Entscheidungsgrundlage"],
-["Welche Angaben benötigt eine belastbare Meldung?","Quelle, Zeitpunkt, Ort, Sachverhalt"],
+["Welche Angaben gehören auf eine Meldung bzw. ein Meldeaufnahmeformular?","Absender, Uhrzeit, Übertragung, Inhalt"],
 ["Was folgt im Führungsverfahren auf die Lagefeststellung?","Beurteilung"],
 ["Was ist bei einer neuen bestätigten Gefahrenlage zu tun?","Lage aktualisieren"],
 ["Was unterscheidet einen Auftrag von einer bloßen Information?","Handlungsverpflichtung"],

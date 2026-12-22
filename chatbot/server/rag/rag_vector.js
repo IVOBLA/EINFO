@@ -14,6 +14,7 @@ import { embedText } from "./embedding.js";
 import { activeIndexPaths, indexEmbedModel, indexFitsModel, writeIndexFiles } from "../../../server/utils/knowledgeIndex.mjs";
 import { logDebug, logError } from "../logger.js";
 import { normalizeStreet } from "./jsonl_utils.js";
+import { glossaryDigest, staffGlossaryMatches } from "./staff_glossary.js";
 import { findMunicipalityInQuery, getMunicipalityIndex } from "./geo_search.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -331,7 +332,8 @@ let indexDescription = null; // zuletzt berechnete Beschreibung samt zugehörige
 
 /**
  * Stand des geladenen Wissensindex für einen Fingerabdruck. Der Digest umfasst alles, was die Suche beeinflusst: je
- * Abschnitt Kennung, Quelldatei, verwendeten Text, Metadaten (Filter) und Vektor (Reihung) sowie den Namensindex. Kein Text verlässt diese Funktion.
+ * Abschnitt Kennung, Quelldatei, verwendeten Text, Metadaten (Filter) und Vektor (Reihung) sowie den Namensindex und das Glossar der
+ * Stabsbegriffe. Kein Text verlässt diese Funktion.
  * @returns {Promise<{usable:boolean, embedModel:string, configuredModel:string, documents:number, chunks:number, digest:string|null}>}
  */
 export async function describeKnowledgeIndex() {
@@ -348,6 +350,7 @@ export async function describeKnowledgeIndex() {
       if (Array.isArray(vectors[i])) hash.update(new Uint8Array(Float64Array.from(vectors[i]).buffer));
     }
     hash.update(JSON.stringify(entityIndex));
+    hash.update(glossaryDigest());
     indexDescription = { meta, vectors, entityIndex, length: meta.chunks.length, digest: hash.digest("hex"),
       documents: new Set(meta.chunks.map((chunk) => chunk.fileName || "")).size };
   }
@@ -357,6 +360,7 @@ export async function describeKnowledgeIndex() {
 
 /**
  * Liefert einen String mit Knowledge-Kontext (Top-K Chunks).
+ *   glossary   true: Stichwortsuche zusätzlich mit den Fachbegriffen aus staff_glossary.json (nur Stabschat)
  * Zusätzliche Optionen für den KI-Modellbenchmark (gleiche Suche, nur nachvollziehbar):
  *   onChunks   erhält die tatsächlich in den Kontext übernommenen Abschnitte
  *   strict     Fehler beim Index oder Embedding abbrechen lassen, statt ohne Treffer weiterzumachen
@@ -741,6 +745,13 @@ async function getStructuredMatches(query, options, baseFilters, chunks) {
           reason: existing?.reason || "keyword"
         });
       }
+    }
+  }
+
+  // Fachbegriffe der Stabsarbeit: wenige zusätzliche Stichworttreffer, wörtliche Treffer bleiben davor.
+  if (options.glossary) {
+    for (const idx of staffGlossaryMatches(query, chunks, candidateIndices, { textOf: currentKnowledgeChunkText })) {
+      if (!matches.has(idx)) matches.set(idx, { index: idx, score: 1.3, reason: "keyword" });
     }
   }
 
