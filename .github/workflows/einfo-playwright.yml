@@ -11,13 +11,13 @@ concurrency:
   group: playwright-${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
-  # Die sechs Suiten starten immer und melden ihren Namen. Bei run=false überspringen sie alle Schritte.
+  # Die sechs Suiten starten immer und melden ihren Namen. Nicht nötige Suiten (skip) überspringen alle Schritte.
   changes:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     continue-on-error: true
     outputs:
-      run: ${{ steps.check.outputs.run }}
+      skip: ${{ steps.check.outputs.skip }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -26,11 +26,9 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
         run: |
-          # Merge-Commit des PR: erster Elternteil ist die Basis. Im Zweifel laufen die Tests.
+          # Merge-Commit des PR: erster Elternteil ist die Basis. Ohne Ergebnis (leeres skip) laufen alle Suiten.
           if [[ "$EVENT" == pull_request ]] && files=$(git diff --name-only --no-renames HEAD^1 HEAD); then
-            node e2e/support/playwright-relevance.mjs <<<"$files" >> "$GITHUB_OUTPUT" || echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            node e2e/support/playwright-relevance.mjs <<<"$files" >> "$GITHUB_OUTPUT"
           fi
   functional:
     needs: changes
@@ -43,7 +41,7 @@ jobs:
     timeout-minutes: 90
     services:
       postgres:
-        image: ${{ needs.changes.outputs.run != 'false' && 'postgis/postgis:16-3.4' || '' }}
+        image: ${{ !contains(needs.changes.outputs.skip, matrix.suite) && 'postgis/postgis:16-3.4' || '' }}
         env:
           POSTGRES_USER: einfo_ci
           POSTGRES_PASSWORD: einfo_ci_only
@@ -66,53 +64,53 @@ jobs:
       PUPPETEER_SKIP_DOWNLOAD: "true"
     steps:
       - uses: actions/checkout@v4
-        if: needs.changes.outputs.run != 'false'
+        if: ${{ !contains(needs.changes.outputs.skip, matrix.suite) }}
       - uses: actions/setup-node@v4
-        if: needs.changes.outputs.run != 'false'
+        if: ${{ !contains(needs.changes.outputs.skip, matrix.suite) }}
         with:
           node-version: "22"
           cache: npm
       - run: npm ci --no-audit --no-fund
-        if: needs.changes.outputs.run != 'false'
+        if: ${{ !contains(needs.changes.outputs.skip, matrix.suite) }}
       - run: npm ci --prefix e2e --no-audit --no-fund
-        if: needs.changes.outputs.run != 'false'
+        if: ${{ !contains(needs.changes.outputs.skip, matrix.suite) }}
       - run: cd e2e && npx playwright install --with-deps chrome
-        if: needs.changes.outputs.run != 'false'
+        if: ${{ !contains(needs.changes.outputs.skip, matrix.suite) }}
       - name: Configure Chrome for PDF printing
-        if: needs.changes.outputs.run != 'false'
+        if: ${{ !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: |
           chrome=$(command -v google-chrome || command -v google-chrome-stable)
           test -x "$chrome"
           echo "PUPPETEER_EXECUTABLE_PATH=$chrome" >> "$GITHUB_ENV"
       - name: Install matching PostgreSQL client (real pg_dump in 13-fachliche-abnahme)
-        if: needs.changes.outputs.run != 'false'
+        if: ${{ !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: |
           sudo apt-get update -q
           sudo apt-get install -y postgresql-client-16
           echo "EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin" >> "$GITHUB_ENV"
       - name: Verify isolated data directory safety
-        if: needs.changes.outputs.run != 'false'
+        if: ${{ !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: node --test e2e/support/start-server-safety.test.mjs
       - name: SQL Core browser tests (normal server, no load)
-        if: matrix.suite == 'regression' && needs.changes.outputs.run != 'false'
+        if: ${{ matrix.suite == 'regression' && !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: cd e2e && npx playwright test tests/00-rauchtest.spec.mjs tests/01-protokolle-alle-stellen.spec.mjs tests/02-parallel-asynchron.spec.mjs tests/03-simulation-verkuerzt.spec.mjs tests/04-uebersichten.spec.mjs tests/04b-abschnitt-summen.spec.mjs tests/06-regression-uebungslauf.spec.mjs tests/07-protokoll-integritaet.spec.mjs tests/09-journal-downloads.spec.mjs tests/10b-sql-journal-integrity.spec.mjs tests/11-admin-config.spec.mjs tests/12-core-cutover.spec.mjs tests/13-fachliche-abnahme.spec.mjs tests/14-admin-hoverhelp.spec.mjs tests/15-lagekarte-verknuepfung.spec.mjs
       - name: S1 workplace browser tests (isolated normal server, no load)
-        if: matrix.suite == 'workplace-s1' && needs.changes.outputs.run != 'false'
+        if: ${{ matrix.suite == 'workplace-s1' && !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: cd e2e && npx playwright test tests/16-s1-workplace.spec.mjs
       - name: S3 workplace browser tests (isolated normal server, no load)
-        if: matrix.suite == 'workplace-s3' && needs.changes.outputs.run != 'false'
+        if: ${{ matrix.suite == 'workplace-s3' && !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: cd e2e && npx playwright test tests/17-s3-workplace.spec.mjs
       - name: S6 workplace browser tests (isolated normal server, no load)
-        if: matrix.suite == 'workplace-s6' && needs.changes.outputs.run != 'false'
+        if: ${{ matrix.suite == 'workplace-s6' && !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: cd e2e && npx playwright test tests/19-s6-workplace.spec.mjs
       - name: Checklist browser tests (isolated normal server, no load)
-        if: matrix.suite == 'checklists' && needs.changes.outputs.run != 'false'
+        if: ${{ matrix.suite == 'checklists' && !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: cd e2e && npx playwright test tests/21-checklisten-einsatzart.spec.mjs
       - name: Functional exercise replay 03b/03c (isolated normal server, realistic timing)
-        if: matrix.suite == 'exercise-replay' && needs.changes.outputs.run != 'false'
+        if: ${{ matrix.suite == 'exercise-replay' && !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: cd e2e && npm run test:testlauf
       - uses: actions/upload-artifact@v4
-        if: always() && needs.changes.outputs.run != 'false'
+        if: ${{ always() && !contains(needs.changes.outputs.skip, matrix.suite) }}
         with:
           name: ${{ matrix.suite == 'regression' && 'playwright-functional-core' || matrix.suite == 'workplace-s1' && 'playwright-functional-s1' || matrix.suite == 'workplace-s3' && 'playwright-functional-s3' || matrix.suite == 'workplace-s6' && 'playwright-functional-s6' || matrix.suite == 'checklists' && 'playwright-functional-checklists' || 'playwright-functional-exercise-replay' }}
           path: |

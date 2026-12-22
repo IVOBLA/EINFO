@@ -998,5 +998,5 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - Ob Fundstellen vorliegen, entscheidet ESAS und nicht das Modell. Das ersetzt die Vorgabe vom selben Tag, wonach das
   Modell „keine Fundstelle in der Wissensbasis“ schreibt. Angepasste Vorlagen bleiben unverändert.
 - Die Rollendateien der Wissensbasis verwenden einheitlich „LtStb“ und schreiben die Funktion bei der ersten Nennung aus.
-- Die Playwright-Funktionstests laufen bei PRs nur, wenn mehr als Chatbot, Wissensbasis oder Dokumentation geändert
-  wurde. Ein neuer Push bricht ältere Läufe desselben PR ab. Nächtliche und manuelle Läufe bleiben vollständig.
+- Bei PRs laufen nur die Playwright-Suiten, die von den geänderten Dateien betroffen sind; bei reinen Chatbot-,
+  Wissensbasis- oder Dokumentationsänderungen keine. Ein neuer Push bricht ältere Läufe desselben PR ab. Nächtliche und manuelle Läufe bleiben vollständig.
