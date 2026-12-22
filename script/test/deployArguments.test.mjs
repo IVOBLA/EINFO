@@ -320,16 +320,18 @@ test('fullsetup accepts explicit module choices but refuses conflicting, recover
   }
 });
 
-test('fresh deployment retries only a refused HTTPS listener, once, with a checked nginx reload', {skip:!canRun||spawnSync('jq',['--version']).status!==0},()=>{
+test('fresh deployment retries only a refused HTTPS listener, with one checked reload and one restart', {skip:!canRun||spawnSync('jq',['--version']).status!==0},()=>{
   const source=fs.readFileSync(path.join(path.dirname(deploy),'fullinstall.sh'),'utf8');
   assert.match(source,/verify_https_domain "\$DOMAIN" after-deploy \|\| die/);
   const fn=source.match(/^verify_https_domain\(\) \{\n[\s\S]*?^\}/m)[0];
-  const check=(first,second='ok',mode='after-deploy',syntax=0)=>spawnSync('bash',['-c',`set -euo pipefail
+  const check=(first,second='ok',mode='after-deploy',syntax=0,third=second)=>spawnSync('bash',['-c',`set -euo pipefail
 ${fn}
 warn(){ :; }
+tail(){ :; }
 nginx(){ [[ "$*" == '-t' ]] && return "$SYNTAX"; return 1; }
 systemctl(){
   if [[ "$*" == "is-active --quiet nginx" ]]; then return 0; fi
+  if [[ "$*" == "restart nginx" ]]; then echo restart >&2; FIRST="$THIRD"; return 0; fi
   [[ "$*" == "reload nginx" ]] || return 1
   echo reload >&2
   FIRST="$SECOND"
@@ -344,11 +346,17 @@ curl(){
   esac
 }
 verify_https_domain einfo.example.invalid "$MODE"
-`],{env:{...process.env,FIRST:first,SECOND:second,MODE:mode,SYNTAX:String(syntax)},encoding:'utf8'});
+`],{env:{...process.env,FIRST:first,SECOND:second,MODE:mode,SYNTAX:String(syntax),THIRD:third},encoding:'utf8'});
   const retry=check('7');
   assert.equal(retry.status,0,retry.stderr);
   assert.equal(retry.stderr,'check\nreload\ncheck\n');
-  for(const reason of ['60','22','malformed','7']){
+  const restarted=check('7','7','after-deploy',0,'ok');
+  assert.equal(restarted.status,0,restarted.stderr);
+  assert.equal(restarted.stderr,'check\nreload\ncheck\nrestart\ncheck\n');
+  const closed=check('7','7');
+  assert.notEqual(closed.status,0);
+  assert.equal(closed.stderr,'check\nreload\ncheck\nrestart\ncheck\n');
+  for(const reason of ['60','22','malformed']){
     const failed=check('7',reason);
     assert.notEqual(failed.status,0);
     assert.equal(failed.stderr,'check\nreload\ncheck\n');
