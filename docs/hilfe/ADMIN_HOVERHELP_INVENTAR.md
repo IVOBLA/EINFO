@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 612 |
-| davon mit Hoverhelp | 612 (100 %) |
-| Hilfetexte (Controls) | 620 |
+| Bedienelemente im Adminpanel | 613 |
+| davon mit Hoverhelp | 613 (100 %) |
+| Hilfetexte (Controls) | 621 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 51 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 52 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -343,6 +343,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.reviewContext` |
 | components/BenchmarkAdminPanel.jsx | textarea | `ki-benchmark.reviewNote` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.saveReview` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.grant` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.refresh` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.filter` |
 | components/BenchmarkAdminPanel.jsx | summary | `ki-benchmark.standard` |

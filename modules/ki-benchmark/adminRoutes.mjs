@@ -57,16 +57,19 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     router.post("/models",(req,res)=>runtime.handle(req,res,"models"));
     router.post("/profile",(req,res)=>runtime.handle(req,res,"profile"));
     router.get("/execution",(req,res)=>runtime.handle(req,res,"status"));
+    // Execution grant in the admin panel: Administrator, enable only with
+    // unlocked master key; logged with ESAS user (Config revision 3).
+    router.put("/execution-grant",(req,res)=>runtime.handle(req,res,"grant"));
     router.post("/prepare",(req,res)=>runtime.handle(req,res,"prepare"));
     for(const action of ["start","pause","abort"])
       router.post("/runs/:id/"+action,(req,res)=>runtime.handle(req,res,action,req.params.id));
   }
   router.get("/",handle(async({res,settings})=>{
-    // Display only. The grant is set exclusively by install.sh enable/disable.
+    // Grant status with its last change (install.sh or admin panel).
     const grant=typeof repository.executionStatus==="function"?await repository.executionStatus():null;
     res.json({
       installed:true,rollbackTasks:runtime?["chat","summarization"].filter(t=>settings.settings?.profileBackups?.[t]):[],disabled:settings.disabled===true,enabled:settings.enabled===true,executionAvailable:!!runtime&&settings.enabled===true,catalogVersion:CATALOG_VERSION,
-      execution:{granted:grant?.enabled===true,lastChange:grant?.lastChange??null}
+      execution:{granted:grant?.enabled===true,lastChange:grant?.lastChange??null,adminPanel:!!runtime&&grant?.adminPanel===true}
     });
   },{management:true}));
   router.put("/disabled",handle(async({req,res,id})=>{

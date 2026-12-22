@@ -918,3 +918,34 @@ Ausgangszustands bleibt es gesperrt.
   eigene Fälle“ ausführbar. Der Lauf ist an die gespeicherten unveränderlichen Revisionen gebunden. Eigene Fälle können
   Echtdaten enthalten: kein Prüfpaket, keine Profilübernahme, Bewertung nur in der Fachprüfung. Eigene Fälle mit
   Testkontext sowie eigene Simulations-, Scan- und Wissensfälle bleiben nicht ausführbar.
+
+## 21.12.2026 – KI-Modellbenchmark: auch nach beendetem Stab ausführbar
+
+Der Benchmark verlangte bisher einen vorbereiteten Normalbetrieb (`planned`). Nach einem beendeten Stab bleibt der
+Arbeitsbereich aber im Zustand `ended`, bis ein Initialsetup ausgeführt wird. Damit war der Benchmark auf jedem
+System, auf dem schon ein Stab lief, nicht startbar (aufgefallen am Testsystem). Weil Simulationen seit 3.3 nur den
+fiktiven Ausgangszustand verwenden, genügt jetzt: kein Stab aktiv und Demomodus aus. Normalbetrieb und Arbeitsbereich
+eines beendeten Stabs sind beide zulässig (Ausführung, Profilübernahme und Vorprüfung). Die Vorprüfung meldet den
+Whisper-Prozess der Spracherkennung nur noch als Hinweis, nicht als blockierenden Serverprozess.
+
+## 21.12.2026 – Installation ohne manuelle Dienststeuerung und ohne halb aktualisierten Stand
+
+`install.sh install|remove|enable` (bzw. `deploy.sh --mit-benchmark|--ohne-benchmark`) stoppen laufende ESAS-Dienste
+selbst und starten sie nach Erfolg wieder; ein aktiver Stab blockiert weiterhin. `deploy.sh` bricht ein Code-Update als
+root oder bei fremd besessenen Dateien vor jeder Änderung mit Anleitung ab (Anlass: Testsystem, abgebrochenes Update
+nach früherem Aufruf mit `sudo`).
+
+## 21.12.2026 – KI-Modellbenchmark: Bedienung nach der Installation ohne Konsole
+
+Anforderung des Anwenders: Nach der Installation (`deploy.sh`, `sudo deploy.sh --mit-benchmark`) darf für den
+Benchmark nichts mehr in der Konsole nötig sein. Entscheidungen (21.12.2026):
+
+- **Ausführungsfreigabe im Adminpanel** („Ausführung freigeben“/„Ausführung sperren“). Absicherung: nur
+  Administratoren, Freigeben zusätzlich nur mit entsperrtem Master-Key und Bestätigung; Sperren immer. Protokoll mit
+  ESAS-Benutzer und Zeit. Die bisherige Vorgabe „Freigabe nur offline, kein HTTP-Weg“ entfällt; die Laufzeitrolle
+  erhält dennoch kein direktes Schreibrecht, sondern nur eine protokollierende Datenbankfunktion.
+- **Fetcher, Chatbot und Worker** stoppt der Laufstart selbst und startet sie danach wieder.
+- **Geladene Ollama-Modelle** werden vor dem Lauf einmal je Server entladen, statt mit „Fremdes Modell“ abzubrechen.
+- **Externe Schreiber**: Bestätigung im Startdialog statt `EINFO_EXTERNAL_WRITERS=0`.
+- Die Vorprüfung bleibt ein optionaler Konsolenbefehl (nicht ins Adminpanel übernommen).
+

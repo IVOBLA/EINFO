@@ -4,9 +4,10 @@
 
 Diese Anleitung beschreibt den Ablauf nach dem Merge des Benchmarks auf dem Stabsserver (NUC, Installationsverzeichnis
 `/home/bfkdo/ESAS`). Die Installation lässt die Ausführung gesperrt. Ausgeführt wird nur in einem angekündigten
-Wartungsfenster mit freigegebener Ausführung (`sudo bash modules/ki-benchmark/install.sh enable`). Danach wird sie mit
-`sudo bash modules/ki-benchmark/install.sh disable` wieder gesperrt. Beide Befehle protokollieren Zeitpunkt,
-Systembenutzer und Rechner. Keine SQL-Einstellungen von Hand ändern, keine Lasttests auf dem Stabsserver.
+Wartungsfenster mit freigegebener Ausführung. Nach der Installation ist **keine Konsole mehr nötig**: Freigabe, Läufe
+und Sperre erfolgen im Adminpanel; jede Freigabe und Sperre wird mit Zeitpunkt und ESAS-Benutzer protokolliert. Die
+Konsolenbefehle `install.sh enable|disable|preflight` bleiben als Alternative. Keine SQL-Einstellungen von Hand ändern,
+keine Lasttests auf dem Stabsserver.
 
 Ausführbar sind Stabschat, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte,
 die Hochwasserübung (100 Schritte), die 21 ScenarioPack-Fälle sowie die aktiven eigenen Textfälle. Wissenssuche und
@@ -37,61 +38,42 @@ bash script/deploy.sh
 Ohne `sudo`. Das Update kann auch vor dem Messfenster erfolgen. Ohne installiertes Modul ändert sich für den Betrieb
 nichts Sichtbares.
 
-### 3. Modul installieren (im Wartungsfenster)
+### 3. Modul installieren (einmalig, letzter Konsolenschritt)
 
 ```bash
 sudo bash script/deploy.sh --mit-benchmark
 ```
 
-Die Installation lässt die Ausführung gesperrt. Die Freigabe folgt in Schritt 4, weil sie gestoppte Dienste verlangt.
+Nur ohne aktiven Stab. Die Installation lässt die Ausführung gesperrt. Laufende Dienste (`kanban-server`,
+`kanban-wms`, `chatbot`) stoppt sie selbst und startet sie nach Erfolg wieder; bei einem Fehler bleiben sie gestoppt.
+Ein bereits installiertes Modul wird dabei auf den aktuellen Stand gebracht (Adminpanel-Freigabe ab
+Config-Modulrevision 3).
 
-### 4. Messfenster vorbereiten
+### 4. Messfenster vorbereiten (Adminpanel)
 
-1. Stab und Demomodus beenden. Der Arbeitsbereich muss vorbereitet (Normalbetrieb) bleiben.
-2. Im Adminpanel Fetcher (einschließlich Einzelabrufen), Chatbot und Worker stoppen. Sicherung, Scan, Druck und
-   Indexaufbau müssen abgeschlossen sein. Den Whisper-Worker stoppen, er belegt sonst GPU-Speicher.
-3. `EINFO_EXTERNAL_WRITERS=0` für den Server setzen. Ohne diesen Wert verweigert ESAS den Start. Steht die Variable
-   bereits in `server/.env`, dort für das Fenster auf `0` setzen (Werte aus `EnvironmentFile=` haben Vorrang vor
-   einem Dropin). Sonst:
-
-   ```bash
-   sudo mkdir -p /etc/systemd/system/kanban-server.service.d
-   printf '[Service]\nEnvironment=EINFO_EXTERNAL_WRITERS=0\n' |
-     sudo tee /etc/systemd/system/kanban-server.service.d/60-messfenster.conf >/dev/null
-   ```
-
-4. Ausführung freigeben. Die Freigabe verlangt gestoppte Dienste, daher in dieser Reihenfolge:
-
-   ```bash
-   sudo systemctl stop kanban-wms kanban-server
-   sudo bash modules/ki-benchmark/install.sh enable
-   sudo systemctl daemon-reload
-   sudo systemctl start kanban-server kanban-wms
-   ```
-
-5. Geladene Modelle entladen. Seit `OLLAMA_KEEP_ALIVE=-1` bleiben Modelle dauerhaft geladen; der Benchmark bricht
-   sonst mit „Fremdes oder abweichendes Modell“ ab. Die Vorprüfung nennt je geladenem Modell den Befehl, zum Beispiel:
-
-   ```bash
-   curl -s http://127.0.0.1:11434/api/generate -d '{"model":"gemma4:26b","keep_alive":0}'
-   ```
-
-6. Sitzungsdauer: Status und Steuerung verlängern die Sitzung nicht (Standard 15 Minuten). Im Adminpanel unter
+1. Stab beenden (oder keiner aktiv) und den Demomodus des Fetchers ausschalten. Normalbetrieb und der Arbeitsbereich
+   eines beendeten Stabs sind beide zulässig; der Benchmark verwendet ohnehin nur den fiktiven Ausgangszustand.
+2. Sicherung, Scan, Druck und Indexaufbau abschließen. Den Whisper-Worker stoppen, er belegt sonst GPU-Speicher.
+3. Unter KI-Modell-Verwaltung → Modellbenchmark mit entsperrtem Master-Key **Ausführung freigeben**.
+4. Sitzungsdauer: Status und Steuerung verlängern die Sitzung nicht (Standard 15 Minuten). Unter
    „Sitzungseinstellungen“ die „Automatische Abmeldung nach Inaktivität (Minuten)“ für das Fenster erhöhen oder Pausen
    einplanen.
-7. Vorprüfung ausführen. Sie liest nur und ändert nichts:
 
-   ```bash
-   sudo bash modules/ki-benchmark/install.sh preflight
-   ```
+Nicht mehr nötig (erledigt der Laufstart selbst):
 
-   Rückgabewert 0 = bereit, 2 = nicht bereit (Punkte mit Status `fehler` oder `unbekannt` beheben), 1 = Prüfung nicht
-   möglich. Geprüft werden: ESAS-Server läuft, `chatbot`-Dienst gestoppt, keine Kindprozesse des Servers (Fetcher,
-   Chatbot, Worker, Sicherung, Index), kein verwaister Benchmark-Worker, Modulschalter und
-   `EINFO_EXTERNAL_WRITERS=0` im laufenden Server, Modul installiert und freigegeben, Stab inaktiv, Arbeitsbereich
-   vorbereitet, kein Demomodus, keine offene Wartung oder Datenbanksperre, keine fremden Datenbanksitzungen, Ollama
-   erreichbar, keine Modelle geladen. Als Hinweis: `kanban-wms`, Whisper, installierte Modelle mit Digest,
-   `nvidia-smi`, freier Speicher und Sitzungsdauer.
+- Fetcher, Chatbot und Worker stoppen: „Starten“ stoppt laufende Prozesse und startet genau diese nach dem Lauf wieder
+  (auch nach Pause, Abbruch oder Fehler). Ein laufender Einmal-Import wird abgewartet.
+- Modelle entladen: Vor dem ersten Modellaufruf werden alle auf dem gewählten Modellserver geladenen Modelle einmal
+  entladen (auch das Embedding-Modell). Lädt während des Laufs jemand anderer ein Modell, bricht der Lauf mit
+  „Fremdes oder abweichendes Modell“ ab. Am NUC daher während des Fensters keinen fremden Zugriff auf Ollama zulassen
+  (z. B. ein Testsystem, das den NUC als Modellserver nutzt).
+- `EINFO_EXTERNAL_WRITERS=0` setzen: Mit OK im Startdialog bestätigen Sie, dass außer ESAS kein Programm in die
+  Datenbanken schreibt. Fremde Datenbanksitzungen prüft ESAS zusätzlich selbst. Ein ausdrücklich gesetztes
+  `EINFO_EXTERNAL_WRITERS=1` sperrt den Start weiterhin.
+
+Optional lässt sich der Zustand lesend prüfen (`sudo bash modules/ki-benchmark/install.sh preflight`, Rückgabewert
+0 = bereit, 2 = nicht bereit, 1 = Prüfung nicht möglich). Prozesse und geladene Modelle erscheinen dort nur noch als
+Hinweis.
 
 ### 5. Läufe gemäß Messplan
 
@@ -121,16 +103,11 @@ Bestätigung im Adminpanel.
 Bei unklarer Sperrlage oder Störungen kontrolliert abbrechen. Bei zurückgebliebener Sperre gilt
 [Wiederanlauf](RECOVERY.md). Keine Sperre von Hand entfernen.
 
-### 6. Messfenster beenden
+### 6. Messfenster beenden (Adminpanel)
 
-```bash
-sudo bash modules/ki-benchmark/install.sh disable
-sudo rm -f /etc/systemd/system/kanban-server.service.d/60-messfenster.conf   # bzw. server/.env zurücksetzen
-sudo systemctl daemon-reload
-sudo systemctl restart kanban-server
-```
-
-Danach die Sitzungsdauer zurücksetzen und Fetcher, Chatbot, Worker und Whisper wieder starten. Das Modul kann gesperrt
+**Ausführung sperren** wählen und die Sitzungsdauer zurücksetzen. Fetcher, Chatbot und Worker laufen nach dem letzten
+Lauf bereits wieder, sofern sie vorher liefen; Whisper bei Bedarf wieder starten. Geladene Produktivmodelle lädt Ollama
+bei der nächsten Anfrage selbst nach. Das Modul kann gesperrt
 installiert bleiben oder mit `sudo bash script/deploy.sh --ohne-benchmark` entfernt werden (Ergebnisse vorher
 exportieren, die Entfernung löscht Läufe und eigene Fälle).
 

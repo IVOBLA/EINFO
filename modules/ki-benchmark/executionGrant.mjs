@@ -1,6 +1,8 @@
-// Execution grant of the optional benchmark. Changed only by the privileged
-// offline installer (install.sh enable|disable), never over HTTP. Every change
-// is appended to the module-owned Config log with time, system user and host.
+// Execution grant of the optional benchmark. Changed by the privileged offline
+// installer (install.sh enable|disable) or, from Config revision 3, in the admin
+// panel through a logging SECURITY DEFINER function (Administrator with unlocked
+// master key). Every change is appended to the module-owned Config log with
+// time, system user, host, tool and, for the admin panel, the ESAS user.
 import {inspectBenchmarkInstallation} from "./lifecycle.mjs";
 
 const conflict=message=>Object.assign(Error(message),{status:409});
@@ -19,11 +21,14 @@ export async function readExecutionGrant(config){
   const enabled=(await config.query("SELECT enabled FROM public.ki_benchmark_settings WHERE singleton")).rows[0]?.enabled===true;
   let lastChange=null;
   if(await exists(config,"ki_benchmark_execution_log")){
-    const row=(await config.query(`SELECT enabled,changed_at AS "changedAt",system_user_name AS "user",host_name AS host
-      FROM public.ki_benchmark_execution_log ORDER BY id DESC LIMIT 1`)).rows[0];
-    if(row)lastChange={enabled:row.enabled,changedAt:new Date(row.changedAt).toISOString(),user:row.user,host:row.host};
+    // to_jsonb reads revision 2 (without tool user) and revision 3 alike.
+    const row=(await config.query(`SELECT to_jsonb(l) AS entry FROM public.ki_benchmark_execution_log l ORDER BY id DESC LIMIT 1`)).rows[0]?.entry;
+    if(row)lastChange={enabled:row.enabled===true,changedAt:new Date(row.changed_at).toISOString(),user:row.system_user_name,host:row.host_name,
+      tool:row.tool==="adminpanel"?"adminpanel":"install.sh",esasUser:typeof row.esas_user==="string"?row.esas_user:null};
   }
-  return {installed:true,enabled,lastChange};
+  // Config revision 3: the grant can also be changed in the admin panel.
+  const adminPanel=(await config.query("SELECT to_regprocedure('public.ki_benchmark_set_execution(boolean,text,text,text)') IS NOT NULL AS present")).rows[0]?.present===true;
+  return {installed:true,enabled,lastChange,adminPanel};
 }
 
 // enable: same preconditions as install (stopped services, inactive staff,

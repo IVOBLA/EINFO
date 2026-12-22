@@ -49,7 +49,7 @@ if [[ "${1:-}" == --mit-benchmark || "${1:-}" == --ohne-benchmark ||
     module_dir="$(cd "$(dirname "$0")/../modules/ki-benchmark" && pwd -P)"
     [[ -f "$module_dir/install.sh" ]] || { echo "Benchmark-Installer fehlt." >&2; exit 1; }
     if $benchmark_dry_run; then
-        printf 'DRY-RUN: KI-Benchmark %s; Stab und Dienste müssen gestoppt sein. Keine Änderungen.\n' "$benchmark_action"
+        printf 'DRY-RUN: KI-Benchmark %s; Stab muss beendet sein, laufende Dienste werden gestoppt und danach wieder gestartet. Keine Änderungen.\n' "$benchmark_action"
         exit 0
     fi
     exec bash "$module_dir/install.sh" "$benchmark_action"
@@ -316,6 +316,25 @@ backup_data() {
         log_success "Backup erstellt: $BACKUP_DIR"
     else
         log_warn "Kein data-Verzeichnis gefunden, überspringe Backup"
+    fi
+}
+
+# Ein Code-Update als root hinterlässt root-eigene Dateien in .git und im
+# Code; jedes spätere reguläre Update bricht dann mitten im Checkout ab.
+# Daher vor Sicherung, Dienststopp und erstem Git-Schreibzugriff prüfen.
+check_repo_writable() {
+    [[ "$SKIP_GIT" == true ]] && return 0
+    if [[ $EUID -eq 0 ]]; then
+        log_error "Code-Update nicht als root ausführen: bash script/deploy.sh (ohne sudo) als $(stat -c '%U' "$PROJECT_DIR")."
+        exit 1
+    fi
+    local foreign
+    foreign="$(find "$PROJECT_DIR" -name node_modules -prune -o -path "$PROJECT_DIR/server/data" -prune -o \
+        ! -uid "$(id -u)" -print -quit 2>/dev/null || true)"
+    if [[ -n "$foreign" ]]; then
+        log_error "Nicht $(id -un) gehörende Datei im Installationsverzeichnis: ${foreign#"$PROJECT_DIR"/}"
+        log_error "Vermutlich früher mit sudo ausgeführt. Beheben: sudo chown -R $(id -un):$(id -gn) \"$PROJECT_DIR\""
+        exit 1
     fi
 }
 
@@ -961,6 +980,7 @@ fi
 # Deployment
 ensure_git_repo
 check_prerequisites
+check_repo_writable
 if ! sudo test -s /etc/einfo/database/bootstrap.json; then
     log_error "Keine Drei-Datenbank-Installation. Neue Architektur benötigt Neuinstallation; kein automatischer Altimport."
     exit 1

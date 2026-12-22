@@ -11,6 +11,17 @@ async function call(path="",method="GET",body,signal){
   if(!res.ok||!data)throw Error(data?.error||`Benchmark nicht verfügbar (HTTP ${res.status})`);
   return data;
 }
+// Texts of the confirmation dialogs (exported for tests).
+export function benchmarkStartQuestion(id){
+  return "Lauf "+id+" starten oder fortsetzen?\n\nWährend des Laufs ist der Stabsbetrieb gesperrt. Fetcher, Chatbot und Worker werden gestoppt und danach wieder gestartet; geladene Modelle auf dem Modellserver werden entladen.\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
+}
+export function benchmarkGrantQuestion(enabled){
+  return enabled?"Benchmark-Ausführung freigeben?\n\nDanach können Administratoren Modellläufe starten. Während eines Laufs ist ESAS für den Stabsbetrieb gesperrt. Nach dem Messfenster wieder sperren.":
+    "Benchmark-Ausführung sperren? Geplante und pausierte Läufe bleiben erhalten.";
+}
+export function grantActor(change){
+  return change?.tool==="adminpanel"?(change.esasUser||"unbekannt")+" im Adminpanel":(change?.user||"unbekannt")+" auf "+(change?.host||"unbekannt")+" (install.sh)";
+}
 export function BenchmarkModuleSwitch({state,locked,onChange}){
   const [saving,setSaving]=useState(false),[error,setError]=useState("");
   const {visible,configurable,unavailable,legacy}=benchmarkAdminState(state);
@@ -196,7 +207,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   }
   async function send(action,id){
     if(sending.current||!controller.current||controller.current.signal.aborted)return;
-    if(action==="start"&&!window.confirm("Lauf "+id+" starten oder fortsetzen? Während des Laufs ist der Stabsbetrieb gesperrt."))return;
+    if(action==="start"&&!window.confirm(benchmarkStartQuestion(id)))return;
     if(action==="abort"&&!window.confirm("Lauf kontrolliert abbrechen? Ein abgebrochener Lauf kann nicht fortgesetzt werden."))return;
     const signal=controller.current.signal;
     sending.current=true;setPending(true);setError("");
@@ -206,7 +217,9 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         await call("/prepare","POST",{mode,tasks:[task],repetitions:Number(repetitions),candidates,...benchmarkSweep(sweep)},signal);
         await reload(signal);
       }else{
-        await call("/runs/"+encodeURIComponent(id)+"/"+action,"POST",undefined,signal);
+        // OK in the start dialog also confirms that no program outside ESAS
+        // writes to the databases (replaces EINFO_EXTERNAL_WRITERS=0).
+        await call("/runs/"+encodeURIComponent(id)+"/"+action,"POST",action==="start"?{externalWritersConfirmed:true}:undefined,signal);
         previous.current=true;onActive(true);setLive(null);
       }
     }catch(e){if(!signal.aborted)setError(e.message);}
@@ -214,7 +227,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   }
   return <section className="space-y-2 rounded border p-3">
     <h3 className="font-semibold">Modellläufe planen und steuern</h3>
-    <p>Nur bei heruntergefahrenem Stab ohne Demo. Vor dem Start externe Schreiber, Fetcher, Chatbot und Worker stoppen. Scan und Sicherung müssen abgeschlossen sein.</p>
+    <p>Nur ohne aktiven Stab (Normalbetrieb oder beendeter Stab) und ohne Demomodus. Fetcher, Chatbot und Worker werden beim Start automatisch gestoppt und nach dem Lauf wieder gestartet; geladene Modelle auf dem Modellserver werden entladen. Scan und Sicherung müssen abgeschlossen sein.</p>
     {error&&<p role="alert" className="text-red-700">{error}</p>}
     {!live&&<p role="status">Laufstatus wird geprüft. Bei Verbindungsfehlern den Status erneut abrufen.</p>}
     {job&&<div role="status" className="break-all">
@@ -422,8 +435,15 @@ export default function BenchmarkAdminPanel({id,locked=false}){
     <div className="space-y-4 text-sm">
       {error&&<p role="alert" className="text-red-700">{error}</p>}
       {status?.rollbackTasks?.map(task=><ProfileControl key={task} selection={{task,rollback:true}} disabled={disabled} reload={reload}/>)}
-      {status?.execution&&<p className="rounded border p-2" data-testid="ki-benchmark-grant">Ausführungsfreigabe: <b>{status.execution.granted?"freigegeben":"gesperrt"}</b>{status.execution.lastChange?<> – letzte Änderung {new Date(status.execution.lastChange.changedAt).toLocaleString("de-AT")} durch {status.execution.lastChange.user} auf {status.execution.lastChange.host} ({status.execution.lastChange.enabled?"freigegeben":"gesperrt"})</>:" – noch keine protokollierte Änderung"}. Änderung nur am Server mit <code>install.sh enable</code> bzw. <code>disable</code>.</p>}
-      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} customCounts={Object.fromEntries(Object.keys(TASKS).map(t=>[t,(catalog?.custom??[]).filter(c=>c.enabled&&c.definition?.task===t&&!Object.keys(c.definition?.context??{}).length).length]))} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet.</p>}
+      {status?.execution&&<div className="space-y-2 rounded border p-2" data-testid="ki-benchmark-grant">
+        <p>Ausführungsfreigabe: <b>{status.execution.granted?"freigegeben":"gesperrt"}</b>{status.execution.lastChange?<> – letzte Änderung {new Date(status.execution.lastChange.changedAt).toLocaleString("de-AT")} durch {grantActor(status.execution.lastChange)} ({status.execution.lastChange.enabled?"freigegeben":"gesperrt"})</>:" – noch keine protokollierte Änderung"}.</p>
+        {status.execution.adminPanel?<button type="button" className={button} data-help="ki-benchmark.grant" disabled={busy||running||(!status.execution.granted&&locked)}
+          onClick={()=>{const enabled=!status.execution.granted;if(window.confirm(benchmarkGrantQuestion(enabled)))operate(()=>call("/execution-grant","PUT",{enabled}));}}>
+          {status.execution.granted?"Ausführung sperren":"Ausführung freigeben"}</button>
+          :<p>Freigabe im Adminpanel nach Aktualisierung mit <code>sudo bash script/deploy.sh --mit-benchmark</code>; bis dahin <code>install.sh enable</code> bzw. <code>disable</code>.</p>}
+        {!status.execution.granted&&locked&&status.execution.adminPanel&&<p>Zum Freigeben zuerst den Master-Key entsperren.</p>}
+      </div>}
+      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} customCounts={Object.fromEntries(Object.keys(TASKS).map(t=>[t,(catalog?.custom??[]).filter(c=>c.enabled&&c.definition?.task===t&&!Object.keys(c.definition?.context??{}).length).length]))} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet. Mit „Ausführung freigeben“ freischalten.</p>}
       {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
       {catalog&&<>

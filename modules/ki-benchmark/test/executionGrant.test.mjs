@@ -8,13 +8,15 @@ function fakes({enabled=false,missing=[],marker=false,installed=true}={}){
   const present=name=>!missing.includes(name);
   const config={async query(sql,params=[]){
     state.statements.push(sql);
+    if(sql.includes("to_regprocedure"))return {rows:[{present:false}]};
     if(sql.includes("to_regclass"))return {rows:[{present:present(params[0].replace("public.",""))}]};
     if(sql.includes("pg_class"))return {rows:installed?params[0].filter(present).map(relname=>({relname})):[]};
     if(sql.includes("ki_benchmark_config_version"))return {rows:[{version:present("ki_benchmark_execution_log")?2:1}]};
     if(sql.startsWith("SELECT enabled FROM public.ki_benchmark_settings"))return {rows:[{enabled:state.enabled}]};
     if(sql.startsWith("UPDATE public.ki_benchmark_settings")){state.pending=params[0];return {rowCount:1};}
     if(sql.includes("INSERT INTO public.ki_benchmark_execution_log")){state.pendingLog={enabled:params[0],previous:params[1],user:params[2],host:params[3]};return {rowCount:1};}
-    if(sql.includes("FROM public.ki_benchmark_execution_log"))return {rows:state.log.slice(-1).map(e=>({...e,changedAt:"2026-12-21T08:00:00.000Z"}))};
+    if(sql.includes("FROM public.ki_benchmark_execution_log"))return {rows:state.log.slice(-1).map(e=>({entry:{enabled:e.enabled,previous:e.previous,
+      system_user_name:e.user,host_name:e.host,tool:"install.sh",changed_at:"2026-12-21T08:00:00.000Z"}}))};
     if(sql==="COMMIT"){state.enabled=state.pending??state.enabled;if(state.pendingLog)state.log.push(state.pendingLog);state.committed=true;}
     if(sql==="ROLLBACK"){state.rolledBack=true;state.pending=undefined;state.pendingLog=undefined;}
     return {rows:[]};
@@ -38,7 +40,7 @@ test("enable requires stopped services, no maintenance and a current installatio
   assert.deepEqual(result,{installed:true,enabled:true,previous:false,changed:true,logged:true});
   assert.deepEqual(state.log,[{enabled:true,previous:false,user:"bfkdo",host:"nuc"}]);
   const status=await readExecutionGrant(config);
-  assert.deepEqual(status,{installed:true,enabled:true,lastChange:{enabled:true,changedAt:"2026-12-21T08:00:00.000Z",user:"bfkdo",host:"nuc"}});
+  assert.deepEqual(status,{installed:true,enabled:true,lastChange:{enabled:true,changedAt:"2026-12-21T08:00:00.000Z",user:"bfkdo",host:"nuc",tool:"install.sh",esasUser:null},adminPanel:false});
 });
 
 test("enable is refused during open maintenance or on revision 1 without log table",async()=>{

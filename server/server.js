@@ -117,7 +117,7 @@ import { User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_has
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
-import { configureChatbotOperationalCore, syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled } from "./chatbotRunner.js";
+import { configureChatbotOperationalCore, syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled, chatbotServerStart, workerStart, stopAll } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
 
@@ -885,6 +885,45 @@ app.get("/api/internal/backup-status",handleCoreBackupStatus);
 // A running exercise can be stopped without opening other endpoints or
 // touching Config sessions. This branch is never used for restore.
 let exerciseRuntime=null;
+// KI benchmark: stop fetcher, chatbot and worker before a run and start exactly
+// the stopped ones again afterwards. A one-time import is waited for, never
+// interrupted. While a maintenance lock remains (recovery), nothing is started.
+const benchmarkServices=Object.freeze({
+  async stop(){
+    const busy=p=>!!(p?.running||p?.starting||p?.stopping);
+    const before=operationalProcesses();
+    if(before.fetcher?.onceRunning)throw Object.assign(new Error("Einmaliger Import läuft – Ende abwarten und erneut starten"),{status:409});
+    const snapshot={fetcher:busy(before.fetcher),chatbot:busy(before.chatbot),worker:busy(before.worker)};
+    if(snapshot.fetcher)await ffStop();
+    if(snapshot.chatbot||snapshot.worker)await stopAll();
+    for(let waited=0;;waited+=250){
+      const p=operationalProcesses();
+      if(!busy(p.fetcher)&&!p.fetcher?.onceRunning&&!busy(p.chatbot)&&!busy(p.worker)&&!busy(p.children))break;
+      if(waited>=30000){
+        await benchmarkServices.restore(snapshot).catch(()=>{});
+        throw Object.assign(new Error("Fetcher, Chatbot oder Worker konnten nicht gestoppt werden"),{status:409});
+      }
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    if(snapshot.fetcher||snapshot.chatbot||snapshot.worker)
+      console.log("[ki-benchmark] Für den Lauf gestoppt:",Object.keys(snapshot).filter(k=>snapshot[k]).join(", "));
+    return snapshot;
+  },
+  async restore(snapshot){
+    if(!snapshot?.fetcher&&!snapshot?.chatbot&&!snapshot?.worker)return;
+    if(restoreGate.active){
+      console.warn("[ki-benchmark] Wartungssperre besteht weiter; Dienste werden nicht gestartet.");
+      return;
+    }
+    const failed=[];
+    if(snapshot.chatbot)try{await chatbotServerStart();}catch{failed.push("Chatbot");}
+    if(snapshot.worker)try{await workerStart();}catch{failed.push("Worker");}
+    if(snapshot.chatbot||snapshot.worker)await syncAiAnalysisLoop().catch(()=>{});
+    if(snapshot.fetcher)try{await startConfiguredFetcher();}catch{failed.push("Fetcher");}
+    if(failed.length)throw new Error(failed.join(", ")+" nicht gestartet");
+    console.log("[ki-benchmark] Dienste nach dem Lauf wieder gestartet.");
+  }
+});
 const readOnlyExerciseSession=User_authMiddleware({readOnlySession:true});
 app.use((req,res,next)=>{
   if(!exerciseRuntime?.maintenanceControl(req.method,req.path))return next();
@@ -933,7 +972,14 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
         hasAdmin:user=>User_hasRole(user,"Admin"),readSession:User_readSession,isUnlocked:User_isUnlocked,
         readWorkspace:()=>operationalDomain.lifecycle.read(),processes:operationalProcesses,
         scanStats:()=>scanAi.stats(),backupIdle:()=>backupService.idleForMaintenance(),
-        externalWritersStopped:()=>process.env.EINFO_EXTERNAL_WRITERS==="0"&&databaseRegistry.noForeignSessions(),
+        // EINFO_EXTERNAL_WRITERS=0 (server setting) or the confirmation in the
+        // start dialog; "1" (external writers declared) always blocks. Foreign
+        // database sessions are checked in every case.
+        externalWritersStopped:async({confirmed}={})=>{
+          const declared=process.env.EINFO_EXTERNAL_WRITERS;
+          return (declared==="0"||confirmed===true&&declared!=="1")&&await databaseRegistry.noForeignSessions();
+        },
+        services:benchmarkServices,
         rollbackTransaction:coreRollbackTransaction,dataDir:DATA_DIR,getOnlineRoles:User_onlineRoleIds,
         loadConfiguration:()=>llmTaskStore.get(),loadTemplates:()=>templates.get(),
         loadSummaryOverrides:async()=>(await aiAnalysisConfigStore.get()).llmSummarization,
@@ -2774,30 +2820,33 @@ app.post("/api/ff/creds",User_requireAdmin,async (req,res)=>{
 app.get("/api/ff/status/details", (_req,res)=>{ res.json(ffStatus()); });
 
 // Fetcher starten – nutzt die in req.user hinterlegten Zugangsdaten
+// Shared by the admin route and the KI benchmark, which restarts a fetcher it
+// stopped for a run. Preconditions are unchanged (auto import, no demo mode).
+async function startConfiguredFetcher(){
+  const cfg = await readAutoCfg();
+  if (!cfg.enabled) throw Object.assign(new Error("Auto-Import ist deaktiviert"),{httpStatus:403});
+  if (cfg.demoMode) throw Object.assign(new Error("Demomodus aktiv – Fetcher darf nicht gestartet werden"),{httpStatus:403});
+  const it = await User_getGlobalFetcher();
+  if (!it?.creds?.username || !it?.creds?.password)
+    throw Object.assign(new Error("Keine globalen Fetcher-Zugangsdaten hinterlegt"),{httpStatus:400});
+  const st = await ffStart({
+    username: it.creds.username,
+    password: it.creds.password,
+    pollIntervalMs: resolveAutoIntervalMs(cfg.intervalSec),coreFetcher:true
+  });
+  markActivity("ff/start");
+  importLastLoadedAt = null;
+  importLastFile     = AUTO_DEFAULT_FILENAME;
+  autoNextAt         = null;
+  return st;
+}
+
 app.post("/api/ff/start", async (_req,res)=>{
   try{
-    const cfg = await readAutoCfg();
-    if (!cfg.enabled) return res.status(403).json({ ok:false, error:"Auto-Import ist deaktiviert" });
-    if (cfg.demoMode) {
-      return res.status(403).json({ ok:false, error:"Demomodus aktiv – Fetcher darf nicht gestartet werden" });
-    }
-
-    const it = await User_getGlobalFetcher();
-    if (!it?.creds?.username || !it?.creds?.password) {
-      return res.status(400).json({ ok:false, error:"Keine globalen Fetcher-Zugangsdaten hinterlegt" });
-    }
-
-    const st = await ffStart({
-      username: it.creds.username,
-      password: it.creds.password,
-      pollIntervalMs: resolveAutoIntervalMs(cfg.intervalSec),coreFetcher:true
-    });
-    markActivity("ff/start");
-    importLastLoadedAt = null;
-    importLastFile     = AUTO_DEFAULT_FILENAME;
-    autoNextAt         = null;
+    const st = await startConfiguredFetcher();
     res.json({ ok:true, status:st });
   } catch (e) {
+    if (e?.httpStatus) return res.status(e.httpStatus).json({ ok:false, error:e.message });
     await appendError("ff/start", e);
     if(e?.code==="EINFO_DATABASE_UNAVAILABLE")return res.status(503).json({ok:false,error:"auto_import_config_unavailable"});
     res.status(500).json({ ok:false, error:String(e?.message || "Fehler beim Starten") });

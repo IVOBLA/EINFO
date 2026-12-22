@@ -354,19 +354,31 @@ if [[ "$optional" == 0 ]]; then
   restore_login
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.installed == true and .enabled == false and .executionAvailable == false'
   # Read-only preflight (3.7): reports while the server runs and changes
-  # nothing; not ready without grant and without EINFO_EXTERNAL_WRITERS=0.
+  # nothing; not ready without grant. EINFO_EXTERNAL_WRITERS is no longer
+  # required (confirmation in the start dialog), only "1" would block.
   preflight_rc=0
   sudo bash "$benchmark" preflight >"$tmp/preflight.json" || preflight_rc=$?
   [[ $preflight_rc == 2 ]]
   jq -e '.ready == false and ([.checks[]|select(.id=="kanban-server")][0].status=="ok") and
     ([.checks[]|select(.id=="execution-grant")][0].status=="fehler") and
-    ([.checks[]|select(.id=="external-writers")][0].status=="fehler") and
+    ([.checks[]|select(.id=="external-writers")][0].status=="ok") and
     ([.checks[]|select(.id=="staff-inactive")][0].status=="ok")' "$tmp/preflight.json"
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.installed == true and .enabled == false'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.execution.granted == false and .execution.lastChange.enabled == false and (.execution.lastChange.user|length) > 0'
-  if sudo bash "$benchmark" enable; then echo "Execution grant accepted while server active" >&2; exit 1; fi
+  # enable stops the running services itself and starts them again (#1044).
+  sudo bash "$benchmark" enable | grep -F '"enabled":true'
+  systemctl is-active --quiet kanban-server && systemctl is-active --quiet kanban-wms
+  for _ in {1..60}; do curl -fsS "$base/api/user/master/state" >/dev/null 2>&1 && break; sleep 1; done
+  curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
+  restore_login
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.execution.granted == true'
   sudo bash "$benchmark" disable | grep -F '"enabled":false'
   curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"password":"CI-fullsetup-master-123"}' "$base/api/user/master/unlock" | jq -e '.ok == true'
+  # Admin panel grant (Config revision 3): logged with tool adminpanel and ESAS user.
+  curl -fsS -b "$tmp/cookies" -X PUT -H 'Content-Type: application/json' -d '{"enabled":true}' "$base/api/admin/ki-benchmark/execution-grant" | jq -e '.enabled == true and .execution.lastChange.tool == "adminpanel" and (.execution.lastChange.esasUser|length) > 0'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark" | jq -e '.execution.granted == true and .execution.adminPanel == true and .executionAvailable == true'
+  curl -fsS -b "$tmp/cookies" -X PUT -H 'Content-Type: application/json' -d '{"enabled":false}' "$base/api/admin/ki-benchmark/execution-grant" | jq -e '.enabled == false'
+  [[ "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT count(*) FROM public.ki_benchmark_execution_log WHERE tool='adminpanel'")" == 2 ]]
   curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"task":"chat","prompt":"CI Modulprüfung","criterion":"CI Antwort"}' "$base/api/admin/ki-benchmark/cases" | jq -e '.id and .version'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.standard|length)==340 and (.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs" | jq -e '.runs == []'
@@ -402,7 +414,6 @@ SQL
   module_header available
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
 
-  if sudo bash /home/bfkdo/ESAS/script/deploy.sh --ohne-benchmark; then echo "Removal accepted while server active" >&2; exit 1; fi
   sudo systemctl stop kanban-wms kanban-server
   # Crash between reserving the databases and starting the first worker.
   # The queue stays intact, no Ollama endpoint or operational edit is needed.

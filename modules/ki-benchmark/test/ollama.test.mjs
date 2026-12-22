@@ -186,3 +186,19 @@ test("GPU-Automatik lässt die Layerzahl aus und bleibt genau eine Profiländeru
   other.id=profileFingerprint("operations",other.options,other.think);
   assert.throws(()=>resolvePlannedProfile("operations",base,other),/mehr als eine Dimension/);
 });
+
+test("unloadAll entlädt jedes geladene Modell (auch Embedding) mit keep_alive 0 und bestätigt den leeren Speicher",async()=>{
+  let models=[{name:"gemma4:26b",digest:"a"},{name:"bge-m3",digest:"b"}];
+  const unloaded=[];
+  const adapter=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async(url,opts)=>{
+    if(url.pathname==="/api/ps")return {ok:true,json:async()=>({models})};
+    assert.equal(url.pathname,"/api/generate");
+    const body=JSON.parse(opts.body);
+    assert.equal(body.keep_alive,0);assert.equal(body.prompt,undefined);
+    unloaded.push(body.model);models=models.filter(m=>m.name!==body.model);
+    return {ok:true,json:async()=>({done:true,done_reason:"unload"})};
+  }});
+  assert.equal(await adapter.unloadAll(),2);
+  assert.deepEqual(unloaded,["gemma4:26b","bge-m3"]);
+  assert.equal(await adapter.unloadAll(),0);
+});

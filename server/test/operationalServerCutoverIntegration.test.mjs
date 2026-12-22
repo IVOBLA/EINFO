@@ -356,7 +356,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
       assert.deepEqual(await changeExecutionGrant({...deps,enabled:true,operator}),{installed:true,enabled:true,previous:false,changed:true,logged:true});
       const granted=await readExecutionGrant(lifecycleConfig);
       assert.equal(granted.enabled,true);
-      assert.deepEqual({...granted.lastChange,changedAt:undefined},{enabled:true,changedAt:undefined,user:"ci-admin",host:"ci-host"});
+      assert.deepEqual({...granted.lastChange,changedAt:undefined},{enabled:true,changedAt:undefined,user:"ci-admin",host:"ci-host",tool:"install.sh",esasUser:null});
       await changeExecutionGrant({...deps,enabled:false,operator});
       assert.deepEqual((await lifecycleConfig.query("SELECT enabled,previous,system_user_name FROM public.ki_benchmark_execution_log ORDER BY id")).rows,
         [{enabled:false,previous:false,system_user_name:"ci-admin"},{enabled:true,previous:false,system_user_name:"ci-admin"},{enabled:false,previous:true,system_user_name:"ci-admin"}]);
@@ -409,6 +409,28 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         await assert.rejects(repo.insertCustomCase({id:randomUUID(),definition:{}}),/deaktiviert/);
         await assert.rejects(repo.setModuleDisabled({actor:"ci-admin",disabled:true}),/bereits geändert/);
         await repo.setModuleDisabled({actor:"ci-admin",disabled:false});
+        // Config revision 3: the admin panel changes the grant only through the
+        // logging function. Tool and ESAS user are set by the function itself.
+        assert.equal((await lifecycleConfig.query("SELECT version FROM public.ki_benchmark_config_version")).rows[0].version,3);
+        assert.equal((await repo.executionStatus()).adminPanel,true);
+        assert.deepEqual(await repo.setExecutionGrant({enabled:true,esasUser:"Einsatzleiter Müller",systemUser:"bfkdo",host:"nuc"}),
+          {enabled:true,previous:false,changed:true});
+        assert.equal((await repo.settings()).enabled,true);
+        assert.deepEqual({...(await repo.executionStatus()).lastChange,changedAt:undefined},
+          {enabled:true,changedAt:undefined,user:"bfkdo",host:"nuc",tool:"adminpanel",esasUser:"Einsatzleiter Müller"});
+        await repo.setExecutionGrant({enabled:false,esasUser:"Einsatzleiter Müller",systemUser:"bfkdo",host:"nuc"});
+        assert.equal((await repo.settings()).enabled,false);
+        await assert.rejects(repo.setExecutionGrant({enabled:true,esasUser:"x\u0007",systemUser:"bfkdo",host:"nuc"}),/Ungültige/);
+        await assert.rejects(benchmarkRegistry.configTransaction(c=>c.query(
+          "SELECT * FROM public.ki_benchmark_set_execution(true,'x','in valid','nuc')")),{code:"23514"});
+        assert.equal((await repo.settings()).enabled,false);
+        assert.deepEqual((await lifecycleConfig.query(`SELECT tool,esas_user FROM public.ki_benchmark_execution_log ORDER BY id DESC LIMIT 2`)).rows,
+          [{tool:"adminpanel",esas_user:"Einsatzleiter Müller"},{tool:"adminpanel",esas_user:"Einsatzleiter Müller"}]);
+        // Still no direct write right, and no execute right for other roles.
+        await assert.rejects(benchmarkRegistry.configTransaction(c=>c.query(
+          "UPDATE public.ki_benchmark_settings SET enabled=true WHERE singleton")),{code:"42501"});
+        assert.equal((await lifecycleConfig.query(
+          "SELECT has_function_privilege('public','public.ki_benchmark_set_execution(boolean,text,text,text)','EXECUTE') AS public_execute")).rows[0].public_execute,false);
         assert.equal((await repo.settings()).enabled,false);
         assert.equal((await repo.settings()).settings.moduleChangedBy,"ci-admin");
         // Distinct verified runtime pools share the durable maintenance row.
