@@ -22,6 +22,7 @@ export const ADMIN_FILES = [
   "src/components/ChatbotBehaviorAdminPanel.jsx",
   "src/components/BenchmarkAdminPanel.jsx",
   "src/components/BenchmarkRunList.jsx",
+  "src/components/BenchmarkRunSelection.jsx",
   "src/components/BenchmarkScanImport.jsx",
   "src/components/AiActionsAdminPanel.jsx",
   "src/components/AiMemoryAdminPanel.jsx",

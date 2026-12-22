@@ -1,7 +1,7 @@
 // Texte und Auswahl der Laufliste im KI-Modellbenchmark (ohne React, getestet).
 export const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Geo-Suche"};
 const special={"operations/long":"Hochwasserübung","operations/experimental":"ScenarioPack","operations/pack-course":"ScenarioPack-Verlauf","scan/scan":"Meldezettel-Scan"};
-const modes={quick:"Kurztest",full:"alle Standardfälle","knowledge-quick":"mit Wissensbasis · Kurztest","knowledge-full":"mit Wissensbasis · alle Standardfälle",custom:"eigene Fälle"};
+const modes={quick:"Kurztest",full:"alle Fälle","knowledge-quick":"mit Wissensbasis · Kurztest","knowledge-full":"mit Wissensbasis · alle Fälle",custom:"eigene Fälle"};
 const states={queued:"geplant",running:"läuft",paused:"pausiert",completed:"abgeschlossen",aborted:"abgebrochen",failed:"fehlgeschlagen",recovery:"Wiederherstellung erforderlich"};
 const active=run=>["running","recovery"].includes(run.status);
 const startable=run=>["queued","paused"].includes(run.status);
@@ -11,11 +11,12 @@ export function runTitle(run){
   const title=special[run?.kind]??[TASKS[task],modes[mode]].filter(Boolean).join(" · ");
   return (run?.retryOf?"Fehlerwiederholung · ":"")+(title||"Lauf");
 }
-export function runSubtitle(run){
+export const runModel=run=>run?.model?run.model+(run.moreModels?" + weitere":""):"";
+export function runTime(run){
   const date=new Date(run?.created_at);
-  return [run?.model?run.model+(run.moreModels?" und weitere":""):null,
-    Number.isNaN(date.getTime())?null:date.toLocaleString("de-AT",{day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"})].filter(Boolean).join(" · ");
+  return Number.isNaN(date.getTime())?"":date.toLocaleString("de-AT",{day:"2-digit",month:"2-digit",year:"2-digit",hour:"2-digit",minute:"2-digit"});
 }
+export const runSubtitle=run=>[runModel(run),runTime(run)].filter(Boolean).join(" · ");
 export const runLabel=run=>[runTitle(run),runSubtitle(run)].filter(Boolean).join(" · ");
 export function runStatus(run){
   const state=states[run.status]??run.status;
@@ -51,4 +52,31 @@ export function runActions(run,{locked=false,executionAvailable=false,deletable=
 export function deleteQuestion(run){
   return "Lauf endgültig löschen?\n\n"+runTitle(run)+"\n"+runSubtitle(run)+"\n"+runStatus(run)+
     "\n\nMesswerte, Modellantworten und Fachbewertungen dieses Laufs werden gelöscht. Das lässt sich nicht rückgängig machen. Bei Bedarf vorher CSV, JSON oder PDF herunterladen.";
+}
+// Mehrfachauswahl: nur löschbare Läufe aus der gerade sichtbaren Liste zählen,
+// ausgeblendete Läufe werden nie mitgelöscht.
+export const removableRuns=(runs,deletable)=>runs.filter(run=>runActions(run,{deletable}).remove);
+export function deleteManyQuestion(runs){
+  if(runs.length===1)return deleteQuestion(runs[0]);
+  const stored=runs.filter(run=>run.nextIndex>0).length,shown=runs.slice(0,10);
+  return runs.length+" Läufe endgültig löschen?\n\n"+shown.map(run=>"• "+runLabel(run)+" ("+runStatus(run)+")").join("\n")+
+    (runs.length>shown.length?"\n… und "+(runs.length-shown.length)+" weitere":"")+"\n\n"+
+    (stored?stored+" davon "+(stored===1?"enthält":"enthalten")+" Messwerte, Modellantworten oder Fachbewertungen. Bei Bedarf vorher CSV, JSON oder PDF herunterladen.":"Keiner davon enthält Ergebnisse.")+
+    " Das lässt sich nicht rückgängig machen.";
+}
+// Einzeln löschen, damit jede Löschung geprüft und protokolliert wird. Eine
+// Fehlerwiederholung geht vor ihrem Ursprungslauf, sonst bliebe dieser gesperrt.
+export async function deleteRuns(runs,remove){
+  const failed=[];let deleted=0;
+  for(const run of [...runs].sort((a,b)=>Number(!!b.retryOf)-Number(!!a.retryOf))){
+    try{await remove(run);deleted++;}
+    catch(error){failed.push({run,message:error.message});}
+  }
+  return {deleted,failed};
+}
+export function deleteSummary({deleted,failed}){
+  if(!failed.length)return "";
+  const shown=failed.slice(0,5);
+  return deleted+" gelöscht, "+failed.length+" nicht gelöscht: "+shown.map(({run,message})=>runLabel(run)+" – "+message).join(" | ")+
+    (failed.length>shown.length?" | und "+(failed.length-shown.length)+" weitere":"");
 }
