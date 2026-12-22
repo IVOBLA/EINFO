@@ -1013,3 +1013,9 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Grund:** Nach fehlgeschlagenen Starts bleiben mehrere geplante Läufe übrig; einzeln über „Mehr“ ist das umständlich.
 - **Ergänzung:** Nur eine Zeile pro Lauf. Geplante Läufe standen bisher doppelt, in der Steuerung und in der Laufliste.
 - **Umsetzung:** Auswahlkästchen, „Alle auswählen“ und „Auswahl löschen“ in der Laufliste. „Starten“ und „Fortsetzen“ stehen dort in der Zeile des Laufs, die eigene Liste geplanter Läufe entfällt. Der vollständige Fehlergrund steht unter „Mehr“. Schutzregeln und Protokollierung gelten je Lauf unverändert. Ausgeblendete Läufe werden nie mitgelöscht.
+
+## 22.12.2026 – KI-Modellbenchmark: Testfall zu S3 umformuliert
+
+- **Vorgabe:** Der Stabschat-Fall `chat-fachfrage-3` lautet jetzt „Welches Sachgebiet plant den Einsatz und arbeitet die Aufträge aus?“ statt „Welche Stelle koordiniert Einsatzkräfte und taktische Maßnahmen?“.
+- **Grund:** Die alte Frage war mehrdeutig, fachlich passte auch der Einsatzleiter. Kein Modell nannte S3.
+- **Umsetzung:** Wortlaut nach der Richtlinie „Führen im Katastropheneinsatz“, S. 43. Referenz S3 und Bewertungskriterium bleiben. Neue Katalogversion `2026-12-22.2`: Läufe mit dem früheren Katalog bleiben lesbar, sind aber nicht mit neuen vergleichbar und müssen neu geplant werden.
