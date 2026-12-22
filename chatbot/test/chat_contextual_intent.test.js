@@ -198,7 +198,7 @@ it("erhält bei Seitenfolgefragen den Listenintent, die Kategorie und das Gebiet
     expect(intent.type).toBe(IntentTypes.GEO_LIST);
     expect(intent.params.isCriticalInfra).toBe(true);
     expect(intent.params.categoryNorms).toContain("amenity:hospital");
-    expect(resolveContextualDistrict(turns)).toBe("feldkirchen");
+    expect(resolveContextualDistrict(turns, ["Feldkirchen"])).toBe("Feldkirchen");
   });
   it("erkennt Krankenhäuser trotz Umlaut und Mehrzahl", () => {
     expect(detectIntent("Krankenhäuser im Bezirk Feldkirchen").params.categoryNorm).toBe("amenity:hospital");

@@ -429,8 +429,8 @@ const P = {
   },
   "chatbot-behavior": {
     title: "KI-Kontextparameter",
-    zweck: "Begrenzt, wie viel Kontext (Wissensbasis, Gedächtnis, Board, Aufgaben, Meldungen) der Chatbot bei Chat und Lageanalyse berücksichtigt.",
-    funktion: "Die Werte werden in der Config-Datenbank gespeichert und beim nächsten KI-Aufruf gelesen. Aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang; technische Index- und Hardwareparameter bleiben in der Installation.",
+    zweck: "Begrenzt, wie viel Kontext (Wissensbasis, Gedächtnis, Board, Aufgaben, Meldungen) der Chatbot bei Chat und Lageanalyse berücksichtigt, und legt den eigenen Bezirk für Ortsfragen fest.",
+    funktion: "Die Werte werden in der Config-Datenbank gespeichert und beim nächsten KI-Aufruf gelesen. Aufgabenspezifische RAG-Werte der Modellverwaltung haben Vorrang; technische Index- und Hardwareparameter bleiben in der Installation. „Eigener Bezirk“ gilt im Lage-Chat für Fragen mit „im Bezirk“ ohne Namen. Die Antwort nennt den verwendeten Bezirk. Ist das Feld leer, fragt ESAS nach dem Bezirk.",
     voraussetzungen: ADMIN_ONLY,
     einrichtung: SAVE_FLOW,
     auswirkungen: "Mehr Kontext = vollständigere, aber langsamere Antworten und mehr VRAM-Bedarf.",
@@ -541,7 +541,7 @@ const P = {
   knowledge: {
     title: "Wissensbasis (RAG)",
     zweck: "Verwaltet Dokumente, die der Chatbot für Antworten heranzieht.",
-    funktion: "Hochgeladene Dateien werden nach „Indexierung starten“ in Abschnitte zerlegt und als Vektoren gespeichert. Adressen kommen ausschließlich aus der lokalen Geodatenbank, nicht aus der Wissensbasis. „Nächste/r/s“ gilt im Chat nur mit Ortsbezug (Einrichtung, Gemeinde, Adresse oder Wörter wie „wo ist“, „in der Nähe“, „Entfernung“) als Ortssuche, sonst durchsucht der Chat die Wissensbasis. Dabei berücksichtigt er feste Fachbegriffe der Stabsarbeit: „Meldung“ und „Meldezettel“ finden auch das Meldeaufnahmeformular, „LtStb“ und „Leiter des Stabes“ den Leiter der Stabsarbeit, und Fragen nach der zuständigen Stelle die Aufgaben der Sachgebiete. Diese Begriffe werden mit ESAS ausgeliefert und sind hier nicht einstellbar. Findet er dort nichts, ergänzt ESAS unter der Antwort „Hinweis: Keine Fundstelle in der Wissensbasis.“ Das Modell entscheidet das nicht.",
+    funktion: "Hochgeladene Dateien werden nach „Indexierung starten“ in Abschnitte zerlegt und als Vektoren gespeichert. Adressen kommen ausschließlich aus der lokalen Geodatenbank, nicht aus der Wissensbasis. „Nächste/r/s“ gilt im Chat nur mit Ortsbezug (Einrichtung, Gemeinde, Adresse oder Wörter wie „wo ist“, „in der Nähe“, „Entfernung“) als Ortssuche, sonst durchsucht der Chat die Wissensbasis. Dabei berücksichtigt er feste Fachbegriffe der Stabsarbeit: „Meldung“ und „Meldezettel“ finden auch das Meldeaufnahmeformular, „LtStb“ und „Leiter des Stabes“ den Leiter der Stabsarbeit, und Fragen nach der zuständigen Stelle oder Rolle die Aufgaben der Sachgebiete. Ein genanntes Sachgebiet („S4“, „Sachgebiet 4“) führt nur zu dessen Aufgaben; „Verpflegung“, „Treibstoff“ und „Nachschub“ gelten dabei als Versorgung. Diese Begriffe werden mit ESAS ausgeliefert und sind hier nicht einstellbar. Findet er dort nichts, ergänzt ESAS unter der Antwort „Hinweis: Keine Fundstelle in der Wissensbasis.“ Das Modell entscheidet das nicht.",
     voraussetzungen: "Chatbot installiert. " + ADMIN_ONLY,
     einrichtung: "1. Dateien hochladen (optional Unterordner). 2. Indexierung starten.",
     auswirkungen: "Neue Inhalte sind nach der Indexierung im Chat auffindbar. Auch nach einem ESAS-Update mit geänderten Wissensdateien die Indexierung einmal starten.",

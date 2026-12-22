@@ -9,8 +9,8 @@ const at=(file,page)=>({file,page});
 const none={file:null,page:null};
 const cite="Keine erfundenen Quellen, Seiten oder Paragraphen.";
 const entries={
-  "chat-s1":[["Personal","Kräfteübersicht","Ablöse","Dienstplan"],"Personal: Kräfteübersicht führen, Kräfte anfordern und bereitstellen, Reserven bilden, Ablösen und Unterbringung planen, Dienstplan des Stabes. Keine taktische Einsatzführung, keine Verpflegung.",at(RL,41)],
-  "chat-s4":[["S4","Versorgung"],"S4 – Versorgung (Nachschub, Instandsetzung, Fremdleistungen, Verrechnung, Betreuung).",at("rollen_S4_Versorgung.json",null)],
+  "chat-s1":[["Personal","Einsatzkräfte","Personallage"],"S1 – Personal: alle personellen Angelegenheiten; Einsatzkräfte erfassen und organisieren, Personal für die Stabsarbeit organisieren, Personallage feststellen und beurteilen (Richtlinie S. 41). Dienstplan und Ablösen des Stabes (E-31, Kap. 6.5). Keine taktische Einsatzführung, keine Verpflegung.",at(RL,41)],
+  "chat-s4":[["S4","Versorgung","Fremdleistungen"],"S4 – Versorgung: Versorgung, Organisieren von Fremdleistungen, Verwaltung und Verrechnung, Ganzheitliche Betreuung; Versorgungslage feststellen und beurteilen (Richtlinie S. 44). Verpflegung und Ruheplätze des Stabes (E-31, Kap. 6.5).",at(RL,44)],
   "chat-fachfrage-1":[["Leiter"],"Leiter der Stabsarbeit (Leiter des Stabes, LtStb); er ist zugleich Stellvertreter des Einsatzleiters. Ersatzweise nimmt S3 die Aufgabe wahr. Nicht der Einsatzleiter selbst.",at(RL,39)],
   "chat-fachfrage-2":[["S2"],"S2 – Lage. Lagekarte und Einsatzstellenübersicht führt S2 gemeinsam mit S1, S3 und S4.",at(RL,42)],
   "chat-fachfrage-3":[["S3"],"S3 – Einsatz: Einsatzplanung und Einsatzdurchführung; fasst die Sachgebietsbeiträge zur Beurteilung der Gesamtlage zusammen, erarbeitet auf Grundlage des Entschlusses des Einsatzleiters den Plan der Durchführung und die Aufträge und vertritt den Leiter der Stabsarbeit. Die Entscheidung trifft der Einsatzleiter, nicht S3. Quelle: Kap. 4.5.4, S. 43–44.",at(RL,43)],

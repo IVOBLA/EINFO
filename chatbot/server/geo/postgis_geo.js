@@ -2,6 +2,7 @@
 // PostGIS-Client für Live-Geo-Abfragen aus OSM-Daten
 // Verwendet die Views aus feldkirchen-adressen/postgis_pipeline/06_create_views.sql
 
+import { GEO_ERROR_CODES, geoError } from "./geo_errors.js";
 import fs from "fs";
 import fsPromises from "fs/promises";
 import path from "path";
@@ -614,7 +615,7 @@ export async function nearestPoi({ categoryNorms, center, bbox, limit = 10 }) {
  */
 export async function listPoi({ categoryNorms, center, bbox, radiusM, municipalityName, districtName, limit = 50, offset = 0, includeTotal = false, strict = false }) {
   const p = getPool();
-  if (!p && strict) throw new Error("Geo-Datenbank nicht verfügbar");
+  if (!p && strict) throw geoError(GEO_ERROR_CODES.DATABASE_UNAVAILABLE, "Geo-Datenbank nicht verfügbar");
   if (!p) return includeTotal ? { rows: [], total: 0 } : [];
 
   const params = [];
@@ -632,9 +633,9 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
 
   if (districtName) {
     const available = await queryWithLogging(p, "SELECT to_regclass('einfo.districts') IS NOT NULL AS available", []);
-    if (!available.rows[0]?.available) throw new Error("Bezirksgrenzen fehlen. Ein Geo-Datenbankupdate ist erforderlich.");
+    if (!available.rows[0]?.available) throw geoError(GEO_ERROR_CODES.DISTRICTS_MISSING, "Bezirksgrenzen fehlen. Ein Geo-Datenbankupdate ist erforderlich.");
     const district = await queryWithLogging(p, "SELECT count(*)::int AS count FROM einfo.districts WHERE lower(name)=lower($1) OR lower(name)=lower('Bezirk ' || $1)", [districtName]);
-    if (district.rows[0]?.count !== 1) throw new Error("Bezirksgrenze nicht eindeutig verfügbar: " + districtName);
+    if (district.rows[0]?.count !== 1) throw geoError(GEO_ERROR_CODES.DISTRICT_UNKNOWN, `Bezirk „${districtName}“ nicht eindeutig gefunden.`);
     params.push(districtName);
     conditions.push(`EXISTS (SELECT 1 FROM einfo.districts d WHERE (lower(d.name)=lower($${params.length}) OR lower(d.name)=lower('Bezirk ' || $${params.length})) AND ST_Covers(d.geom, ST_Transform(poi_rows.geom,4326)))`);
   }
@@ -1081,6 +1082,32 @@ export async function listMunicipalities() {
     return [];
   }
 }
+
+// Namenslisten für die Bezirks- und Gemeindeerkennung: höchstens eine Abfrage je Liste und Zeitraum. Fehler und
+// leere Listen werden nicht gespeichert, damit ein nachgeholter Import ohne Neustart wirkt.
+const PLACE_NAMES_TTL_MS = 10 * 60 * 1000;
+const placeNames = new Map();
+async function cachedPlaceNames(table) {
+  const known = placeNames.get(table);
+  if (known && Date.now() - known.loadedAt < PLACE_NAMES_TTL_MS) return known.names;
+  const p = getPool();
+  if (!p) return null;
+  try {
+    const available = await queryWithLogging(p, "SELECT to_regclass($1) IS NOT NULL AS available", [table]);
+    if (!available.rows[0]?.available) return null;
+    const names = (await queryWithLogging(p, `SELECT name FROM ${table} WHERE name IS NOT NULL ORDER BY name`, [])).rows.map((row) => row.name);
+    if (!names.length) return null;
+    placeNames.set(table, { names, loadedAt: Date.now() });
+    return names;
+  } catch (err) {
+    logError("PostGIS Namensliste nicht lesbar", { table, error: String(err) });
+    return null;
+  }
+}
+/** Bezirksnamen aus einfo.districts, null wenn nicht verfügbar. */
+export const getDistrictNames = () => cachedPlaceNames("einfo.districts");
+/** Gemeindenamen aus einfo.municipalities, null wenn nicht verfügbar. */
+export const getMunicipalityNames = () => cachedPlaceNames("einfo.municipalities");
 
 /**
  * Sucht Gemeinde nach Name (ILIKE) und gibt Polygon-BBox zurück.

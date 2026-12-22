@@ -4,6 +4,7 @@ import "../../server/utils/deployRuntimeGuard.mjs";
 
 import express from "express";
 import {createAiActionPlanHandler} from "./routes/aiActionPlan.js";
+import {geoErrorMessage,isKnownGeoError} from "./geo/geo_errors.js";
 import {chatbotBehaviorMiddleware} from "./chatbot_behavior_db.js";
 import cors from "cors";
 import path from "path";
@@ -715,9 +716,11 @@ app.post("/api/chat", rateLimit(RateLimitProfiles.GENEROUS), async (req, res) =>
   try {
     await streamAnswer({ res, question, history });
   } catch (err) {
-    logError("Fehler im Chat-Endpoint", { error: String(err) });
+    const geo = isKnownGeoError(err) || err?.geoQuery;
+    if (!geo) logError("Fehler im Chat-Endpoint", { error: String(err) });
+    const message = geo ? geoErrorMessage(err, question) : String(err);
     if (!res.headersSent) {
-      res.status(500).json({ ok: false, error: String(err) });
+      res.status(500).json({ ok: false, error: message });
     } else {
       // A broken stream must not look like a completed conversational answer.
       res.destroy();

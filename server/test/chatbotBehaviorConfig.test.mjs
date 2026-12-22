@@ -20,3 +20,11 @@ test("admin store validates before writing and fails on corrupted SQL policy",as
   assert.throws(()=>store.update({...stored,ragTopK:999},42),{status:400});
   stored={};await assert.rejects(store.get(),{status:503});
 });
+test("own district is optional for stored settings and normalized",()=>{
+  const {ownDistrict,...stored}=defaultChatbotBehavior;
+  assert.equal(ownDistrict,"");
+  assert.equal(validateChatbotBehavior(stored).ownDistrict,"");
+  assert.equal(validateChatbotBehavior({...stored,ownDistrict:"  Bezirk Musterbezirk an der Au "}).ownDistrict,"Musterbezirk an der Au");
+  for(const ownDistrict of [5,null,"<b>","x".repeat(81),"A\nB"].filter(value=>value!==null))
+    assert.throws(()=>validateChatbotBehavior({...stored,ownDistrict}),{status:400});
+});

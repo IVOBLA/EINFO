@@ -41,6 +41,32 @@ describe("Glossar der Stabsbegriffe (fiktive Texte)", () => {
     // Je zur Hälfte aus zwei Kapiteln: Kein einzelnes Kapitel deckt mehr als ein Viertel der Frage ab.
     expect(find("Welche Stelle zählt Vögel, malt Bilder und repariert?", texts)).toEqual([]);
   });
+  it("wählt bei ausdrücklich genanntem Sachgebiet nur dessen Kapitel", () => {
+    const texts = [chapter(1, "zählt Boote."), chapter(4, "liefert Decken.")];
+    expect(find("Welche Aufgaben hat das Sachgebiet S4?", texts)).toEqual([1]);
+    expect(find("Was sind die Aufgaben des Sachgebietes 4?", texts)).toEqual([1]);
+    expect(find("Welche Aufgaben hat das Sachgebiet S6?", texts)).toEqual([]);
+    expect(find("Welche Aufgaben hat eine Stelle?", texts)).toEqual([]);
+  });
+  it("löst mit S1–S6, „SG“, Rolle und Stabsfunktion die Kapitelsuche aus", () => {
+    const texts = [chapter(1, "zählt Boote."), chapter(4, "liefert Decken.")];
+    expect(find("Welche Aufgaben übernimmt S1 im Stab?", texts)).toEqual([0]);
+    expect(find("Was macht SG 4?", texts)).toEqual([1]);
+    expect(find("Welche Rolle zählt Boote?", texts)).toEqual([0]);
+    expect(find("Welche Stabsfunktion liefert Decken?", texts)).toEqual([1]);
+  });
+  it("erzwingt bei S1–S6 in anderem Zusammenhang kein Kapitel", () => {
+    const texts = [chapter(2, "malt Tafeln."), chapter(3, "plant Beete.")];
+    expect(find("Was meldet S2 an S3?", texts)).toEqual([]);
+    expect(find("Plant S2 oder S3 die Beete?", texts)).toEqual([1]);
+    expect(find("Was machen S2 und S3?", texts)).toHaveLength(1);
+  });
+  it("wertet Verpflegung, Treibstoff und Nachschub nur beim Vergleich als Versorgung", () => {
+    const texts = [chapter(1, "zählt Boote."), chapter(4, "regelt die Versorgung.")];
+    expect(find("Welche Rolle organisiert Verpflegung, Treibstoff und Materialnachschub?", texts)).toEqual([1]);
+    expect(find("Welche Stelle liefert Kraftstoff?", [texts[0]])).toEqual([]);
+    expect(find("Welche Angaben zum Treibstoff gehören in die Meldung?", ["Das Meldeaufnahmeformular regelt die Versorgung."])).toEqual([]);
+  });
   it("übergeht Inhaltsverzeichnisse und Fragen ohne Tätigkeit", () => {
     expect(find("Welche Stelle betreut Versorgung?", ["4.5.5. Aufgaben des Sachgebietes 4 – Versorgung (S4) Seite 44 4.5.6. Weiteres Seite 45"])).toEqual([]);
     expect(expandStaffQuery("Welche Stelle ist das?")).toEqual([]);
@@ -114,11 +140,22 @@ describe("ausgelieferter Index", () => {
       expect(context).toContain(used[0].text);
     }
   });
-  it("ergänzt bei den übrigen 38 Fällen nur Abschnitte der maßgeblichen Seite", () => {
+  it("liefert für chat-s1 Kapitel 4.5.2 und für chat-s4 Kapitel 4.5.5", async () => {
+    for (const [id, start, text] of [["chat-s1", "Aufgaben des Sachgebietes 1 – Personal (S1) Abbildung", "allen personellen"],
+      ["chat-s4", "Aufgaben des Sachgebietes 4 – Versorgung (S4) Abbildung", "Organisieren von Fremdleistungen"]]) {
+      const used = await search(prompt(id), unrelated());
+      const hit = used.find((item) => item.fileName.startsWith("Richtlinie_fuer") && item.text.includes(start));
+      expect(hit, id).toMatchObject({ structured: true, reason: "keyword" });
+      expect(hit.text, id).toContain(text);
+    }
+    expect(staffGlossaryMatches("Was meldet S2 an S3?", chunks, chunks.map((_, i) => i))).toEqual([]);
+  });
+  it("ergänzt bei den übrigen Fällen nur Abschnitte der maßgeblichen Seite", () => {
     const all = chunks.map((_, i) => i);
     const hits = Object.fromEntries(chat.map((item) => [item.id, staffGlossaryMatches(item.prompt, chunks, all)]).filter(([, list]) => list.length));
     expect(chat).toHaveLength(40);
-    expect(hits).toEqual({ "chat-fachfrage-2": [1395], "chat-fachfrage-3": [1396], "chat-fachfrage-4": [1397], "chat-fachfrage-7": [1410] });
+    const chapterOf = (n) => chunks.findIndex((chunk) => chunk.fileName.startsWith("Richtlinie_fuer") && chunk.text.includes(`Abbildung: Aufgaben des Sachgebietes ${n} (S${n}) Das Sachgebiet ${n} `));
+    expect(hits).toEqual({ "chat-s1": [chapterOf(1)], "chat-s4": [chapterOf(4)], "chat-fachfrage-2": [1395], "chat-fachfrage-3": [1396], "chat-fachfrage-4": [1397], "chat-fachfrage-7": [1410] });
     for (const [id, [index]] of Object.entries(hits)) {
       const { file, page } = chat.find((item) => item.id === id).source;
       expect(chunks[index].fileName).toBe(file);
@@ -139,6 +176,16 @@ describe("ausgelieferter Index", () => {
     }
     expect(checked).toBeGreaterThan(25);
   }, 60000);
+  it("liefert zu jedem genannten Sachgebiet dessen Kapitel", () => {
+    const all = chunks.map((_, i) => i);
+    // Kapitel 3 steht angeschnitten in 1395 und vollständig in 1396.
+    expect(staffGlossaryMatches("Welche Aufgaben hat S3 als Sachgebiet?", chunks, all)).toEqual([1396]);
+    for (let n = 1; n <= 6; n++) {
+      const [index] = staffGlossaryMatches(`Welche Aufgaben hat das Sachgebiet S${n}?`, chunks, all);
+      expect(chunks[index]?.fileName, "S" + n).toContain("Richtlinie_fuer_das_Fuehren");
+      expect(chunks[index].text, "S" + n).toContain(`Das Sachgebiet ${n} `);
+    }
+  });
   it("lässt die 50 Geo-Suchfälle unberührt", () => {
     const geo = standardCases.filter((item) => item.task === "rag");
     expect(geo).toHaveLength(50);

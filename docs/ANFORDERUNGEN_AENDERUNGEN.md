@@ -1026,3 +1026,16 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Grund:** In den Vergleichsläufen fehlten bei den Fällen 3 und 7 die maßgeblichen Abschnitte der Richtlinie. Die Modelle konnten nicht richtig antworten.
 - **Umsetzung:** Versioniertes Glossar, das nur im Stabschat und nur auf die Stichwortsuche wirkt. Es liefert höchstens einen zusätzlichen Abschnitt je Begriff und nur dann, wenn dieser auch zum übrigen Inhalt der Frage passt. Ein Test gegen den ausgelieferten Index prüft alle 40 Stabschat- und 50 Geo-Suchfälle.
 - **Testfälle:** `chat-fachfrage-7` lautet „Welche Angaben gehören auf eine Meldung bzw. ein Meldeaufnahmeformular?“. Die Sollwerte der Fälle 3 und 7 folgen der Richtlinie „Führen im Katastropheneinsatz“, S. 43–44 und S. 56–57; „Ort des Sachverhalts“ entfällt. Neue Katalogversion `2026-12-22.3`; frühere Ergebnisse bleiben unverändert lesbar, sind aber nicht mit neuen vergleichbar.
+
+## 22.12.2026 – Stabschat: Fragen zu S1–S6 und zur Versorgung (Nachtrag)
+
+- **Vorgabe:** Die Wissenssuche erkennt auch die Abkürzungen S1–S6, „Rolle“ und „Stabsfunktion“. Verpflegung, Treibstoff und Nachschub gelten beim Vergleich als Versorgung. Ein genanntes Sachgebiet führt nur zu dessen Kapitel.
+- **Grund:** Bei `chat-s1` und `chat-s4` fehlten die maßgeblichen Kapitel 4.5.2 und 4.5.5. Beide Sollwerte enthielten Angaben, die nicht in den Unterlagen stehen.
+- **Umsetzung:** Glossar und Trefferregel erweitert; Fragen wie „Was meldet S2 an S3?“ lösen keine Kapitelzuordnung aus. Sollwerte nach Richtlinie S. 41 und S. 44 sowie E-31 Kap. 6.5, neue Katalogversion `2026-12-22.4`. Frühere Läufe sind nicht mit neuen vergleichbar.
+
+## 22.12.2026 – Geo-Chat: eigener Bezirk, Tippfehler, verständliche Fehler
+
+- **Vorgabe:** „Im Bezirk“ ohne Namen meint den eigenen Bezirk. Bei Tippfehlern in Bezirks- und Gemeindenamen fragt ESAS nach, statt eine Liste auszugeben. Bekannte Geo-Fehler werden im Wortlaut angezeigt.
+- **Grund:** „Liste die gesamte kritische Infrastruktur im Bezirk auf“ suchte den Bezirk „auf“. Tippfehler und fehlende Grenzen erschienen nur als „Geo-Datenbankabfrage fehlgeschlagen“. Eine Liste für den falschen Bezirk wäre im Stab eine falsche Lageinformation.
+- **Umsetzung:** Bezirksnamen gelten nur, wenn sie in der Geo-Datenbank stehen. Neue Einstellung „Eigener Bezirk“ im Adminpanel unter „KI-Kontextparameter“, Standard leer; die Antwort nennt den eigenen Bezirk ausdrücklich. Bis zu drei Namensvorschläge. „In jedem Bezirk“ oder „im benachbarten Bezirk“ gelten nicht als eigener Bezirk, ESAS fragt nach.
+- **Offen:** Gruppierung und Bezeichnungen der Geo-Liste, Umfang der Kategorie Wasserversorgung, Erkennung von Infrastrukturfragen ohne Ortsangabe.

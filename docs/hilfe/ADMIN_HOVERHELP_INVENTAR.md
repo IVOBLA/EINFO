@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 630 |
-| davon mit Hoverhelp | 630 (100 %) |
-| Hilfetexte (Controls) | 635 |
+| Bedienelemente im Adminpanel | 631 |
+| davon mit Hoverhelp | 631 (100 %) |
+| Hilfetexte (Controls) | 636 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
@@ -46,14 +46,14 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `textinput` | Texteingabe (Wortvorschläge / Rechtschreibung) | 3 |
 | `thesaurus` | Textbausteine (Thesaurus) | 4 |
 | `chatbot` | Chatbot & Worker | 5 |
-| `chatbot-behavior` | KI-Kontextparameter | 11 |
+| `chatbot-behavior` | KI-Kontextparameter | 12 |
 | `worker` | Worker-Intervall | 1 |
 | `ai-geo-memory` | Geografisches KI-Gedächtnis | 14 |
 | `ai-feedback` | Lernen aus Rückmeldungen | 5 |
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
-| `llm` | KI-Modell-Verwaltung | 65 |
+| `llm` | KI-Modell-Verwaltung | 66 |
 | `scenario-templates` | Szenariovorlagen | 6 |
 | `knowledge` | Wissensbasis (RAG) | 5 |
 | `filter` | Hybrid-Filter | 31 |
@@ -317,6 +317,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BackupPanel.jsx | button:button | `backup-restore.recheck` |
 | components/BackupPanel.jsx | input:file | `backup-restore.pcFile` |
 | components/BackupPanel.jsx | button:button | `backup-restore.pcUpload` |
+| components/ChatbotBehaviorAdminPanel.jsx | input:text | `chatbot-behavior.ownDistrict` |
 | components/ChatbotBehaviorAdminPanel.jsx | input:number | dynamisch: ``chatbot-behavior.${key}`` |
 | components/BenchmarkAdminPanel.jsx | button:button | `llm.benchmarkSwitch` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.previewProfile` |
