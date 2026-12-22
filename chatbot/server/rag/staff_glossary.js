@@ -9,7 +9,7 @@ import fs from "fs";
 import { createHash } from "crypto";
 
 // Bei jeder Änderung der Trefferregel erhöhen: Der Wert fließt in den Fingerabdruck der Wissensbasis ein.
-const RULES_VERSION = 1;
+const RULES_VERSION = 2;
 const MIN_COVERAGE = 0.5;
 const MIN_CHAPTER_CHARS = 120; // kürzer: Eintrag im Inhaltsverzeichnis
 const raw = fs.readFileSync(new URL("./staff_glossary.json", import.meta.url), "utf8");
@@ -48,6 +48,9 @@ function prepare(glossary) {
       stopwords: new Set(words(glossary.stopwords)),
       sources: glossary.preferredSources || [],
       entries: glossary.entries.map((entry) => ({ id: entry.id, triggers: words(entry.triggers), terms: words(entry.terms),
+        ignore: new Set(words(entry.ignore)),
+        // Alltagswort → Fachwort des Kapitels, nur für den Vergleich („Treibstoff“ zählt als „Versorgung“).
+        synonyms: new Map((entry.synonyms || []).flatMap(({ term, words: list }) => words(list).map((word) => [stem(word), stem(normalizeForGlossary(term))]))),
         title: normalizeForGlossary(entry.heading?.replace("{N}", "")),
         heading: entry.heading ? new RegExp("\\b" + normalizeForGlossary(entry.heading.replace("{N}", "")) + " (\\d)\\b", "g") : null }))
     });
@@ -56,22 +59,23 @@ function prepare(glossary) {
 }
 const has = (text, phrase) => (" " + text + " ").includes(" " + phrase + " ");
 
-/** Ausgelöste Glossareinträge mit den übrigen inhaltlichen Wortstämmen der Frage. */
+/**
+ * Ausgelöste Glossareinträge mit den übrigen inhaltlichen Wortstämmen der Frage. Die Kapitelsuche lösen auch die
+ * Abkürzungen S1–S6 („S4“, „SG 4“, „Sachgebiet 4“) aus; dann kommt nur das Kapitel mit dieser Nummer in Frage.
+ */
 export function expandStaffQuery(query, glossary = staffGlossary) {
   const { stopwords, entries } = prepare(glossary);
   const question = normalizeForGlossary(query);
-  return entries.filter((entry) => entry.triggers.some((trigger) => has(question, trigger))).map((entry) => {
+  const named = [...question.matchAll(/\b(?:s|sg |sachgebiet(?:e?s)? )([1-6])\b/g)].map((match) => match[1]);
+  return entries.filter((entry) => (entry.heading && named.length) || entry.triggers.some((trigger) => has(question, trigger))).map((entry) => {
     let rest = " " + question + " ";
     for (const phrase of [...entry.triggers, ...entry.terms]) rest = rest.replaceAll(" " + phrase + " ", " ");
-    const words = rest.trim().split(" ").filter((word) => word.length > 2 && !stopwords.has(word));
-    let stems = [...new Set(words.map(stem))];
-    if (!entry.heading) return { ...entry, stems };
+    const words = rest.trim().split(" ").filter((word) => word.length > 2 && !stopwords.has(word) && !entry.ignore.has(word));
+    let stems = words.map(stem).map((item) => entry.synonyms.get(item) || item);
     // Wörter der Überschrift („Aufgaben“) stehen in jedem Kapitel und unterscheiden nichts.
-    stems = stems.filter((item) => !entry.title.includes(item));
-    // Ausdrücklich genanntes Sachgebiet („S4“, „Sachgebiet 4“): Nur dieses Kapitel kommt in Frage.
-    const numbers = [...question.matchAll(/\b(?:s|sachgebiet(?:e?s)? )(\d)\b/g)].map((match) => match[1]);
-    return { ...entry, stems, numbers };
-  }).filter((entry) => entry.stems.length > 0 || entry.numbers?.length > 0);
+    if (entry.heading) stems = stems.filter((item) => !entry.title.includes(item));
+    return { ...entry, stems: [...new Set(stems)], numbers: entry.heading ? named : [] };
+  }).filter((entry) => entry.stems.length > 0 || entry.numbers.length > 0);
 }
 
 // Vergleichstext je Abschnitt nur einmal bilden: Der Index hat rund 2000 Abschnitte, die Suche läuft bei jeder Frage.
