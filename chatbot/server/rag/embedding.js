@@ -17,10 +17,10 @@ function rememberEmbedding(key, value) {
   }
 }
 
-function fetchWithTimeout(url, options, timeoutMs) {
+function fetchWithTimeout(url, options, timeoutMs, signal) {
   const controller = new AbortController();
   const id = setTimeout(() => controller.abort(), timeoutMs);
-  const finalOptions = { ...options, signal: controller.signal };
+  const finalOptions = { ...options, signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal };
 
   return fetch(url, finalOptions).finally(() => {
     clearTimeout(id);
@@ -28,7 +28,7 @@ function fetchWithTimeout(url, options, timeoutMs) {
 }
 
 /** Eine Anfrage an den Embedding-Server. null = kein brauchbarer Vektor für diesen Text */
-async function requestEmbedding(text, { numGpu, timeoutMs, baseUrl: fixedBaseUrl }) {
+async function requestEmbedding(text, { numGpu, timeoutMs, baseUrl: fixedBaseUrl, signal }) {
   const body = {
     model: CONFIG.llmEmbedModel,
     input: text,
@@ -48,7 +48,8 @@ async function requestEmbedding(text, { numGpu, timeoutMs, baseUrl: fixedBaseUrl
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body)
       },
-      timeoutMs || CONFIG.llmRequestTimeoutMs
+      timeoutMs || CONFIG.llmRequestTimeoutMs,
+      signal
     );
   } catch (error) {
     logError("Embedding-HTTP-Fehler", { error: String(error), baseUrl });
@@ -112,21 +113,24 @@ async function embedInParts(text, options, splits = 0) {
 /**
  * @param {string} text
  * @param {object} [options] - Abweichungen: numGpu (Schichten auf der GPU) und timeoutMs für den Index-Aufbau,
- *   baseUrl (bereits bestätigter Embedding-Server) für den KI-Modellbenchmark
+ *   für den KI-Modellbenchmark baseUrl (bereits bestätigter Embedding-Server), cacheScope (Server- und Modellidentität,
+ *   damit nie ein Vektor eines früheren Modellstands wiederverwendet wird) und signal (Abbruch des Laufs)
  */
-export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs, baseUrl } = {}) {
+export async function embedText(text, { numGpu = CONFIG.llmEmbedNumGpu, timeoutMs = CONFIG.llmEmbedTimeoutMs, baseUrl, cacheScope = "", signal } = {}) {
+  signal?.throwIfAborted();
   // Limitiere Text-Länge um Timeouts zu vermeiden
   const normalized = text.trim().slice(0, 2000);
+  const cacheKey = cacheScope ? `${cacheScope}\u0000${normalized}` : normalized;
 
-  if (CONFIG.embeddingCacheSize > 0 && embeddingCache.has(normalized)) {
-    const cached = embeddingCache.get(normalized);
+  if (CONFIG.embeddingCacheSize > 0 && embeddingCache.has(cacheKey)) {
+    const cached = embeddingCache.get(cacheKey);
     logDebug("Embedding aus Cache", { dim: cached.length });
     return cached;
   }
 
-  const vector = await embedInParts(normalized, { numGpu, timeoutMs, baseUrl });
+  const vector = await embedInParts(normalized, { numGpu, timeoutMs, baseUrl, signal });
   if (!vector) throw new Error(`Embedding-Modell ${CONFIG.llmEmbedModel} liefert für diesen Text keinen gültigen Vektor`);
-  rememberEmbedding(normalized, vector);
+  rememberEmbedding(cacheKey, vector);
   logDebug("Embedding erzeugt", { dim: vector.length });
   return vector;
 }

@@ -88,7 +88,8 @@ export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBeha
       const {context,intent}=await runWithChatbotBehavior(()=>getEnhancedContext(question,{
         scopeQuestions:[question],taskType:"chat",maxChars:taskConfig.rag?.totalMaxChars??3000,rag:taskConfig.rag,
         isolated:{taskConfig,geo:emptyGeo,knowledge:{strict:true,onChunks:used=>{chunks=used;},
-          embedding:{baseUrl,timeoutMs:EMBEDDING_TIMEOUT_MS}}}
+          embedding:{baseUrl,timeoutMs:EMBEDDING_TIMEOUT_MS,signal,
+            cacheScope:expected.embedding.serverFingerprint+":"+expected.embedding.digest}}}
       }),readBehavior);
       signal?.throwIfAborted();
       return {context,intent:intent.type,fingerprint:expected.digest,

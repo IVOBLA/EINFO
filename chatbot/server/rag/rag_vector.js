@@ -330,8 +330,8 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
 let indexDescription = null; // zuletzt berechnete Beschreibung samt zugehörigem Indexstand
 
 /**
- * Stand des geladenen Wissensindex für einen Fingerabdruck. Der Digest umfasst je Abschnitt Kennung, Quelldatei und
- * den bei der Suche tatsächlich verwendeten Text. Kein Text verlässt diese Funktion.
+ * Stand des geladenen Wissensindex für einen Fingerabdruck. Der Digest umfasst alles, was die Suche beeinflusst: je
+ * Abschnitt Kennung, Quelldatei, verwendeten Text, Metadaten (Filter) und Vektor (Reihung) sowie den Namensindex. Kein Text verlässt diese Funktion.
  * @returns {Promise<{usable:boolean, embedModel:string, configuredModel:string, documents:number, chunks:number, digest:string|null}>}
  */
 export async function describeKnowledgeIndex() {
@@ -340,14 +340,15 @@ export async function describeKnowledgeIndex() {
   const embedModel = indexEmbedModel(meta);
   const usable = !indexInconsistent && meta.chunks.length > 0 && meta.chunks.length === vectors.length &&
     indexFitsModel(meta, CONFIG.llmEmbedModel);
-  if (indexDescription?.meta !== meta || indexDescription.entityIndex !== entityIndex || indexDescription.length !== meta.chunks.length) {
+  if (indexDescription?.meta !== meta || indexDescription.vectors !== vectors || indexDescription.entityIndex !== entityIndex || indexDescription.length !== meta.chunks.length) {
     const hash = createHash("sha256");
-    for (const chunk of meta.chunks) {
+    for (const [i, chunk] of meta.chunks.entries()) {
       const text = createHash("sha256").update(currentKnowledgeChunkText(chunk)).digest("hex");
-      hash.update(JSON.stringify([String(chunk.id), chunk.fileName || "", text]) + "\n");
+      hash.update(JSON.stringify([String(chunk.id), chunk.fileName || "", text, chunk.meta ?? null]) + "\n");
+      if (Array.isArray(vectors[i])) hash.update(new Uint8Array(Float64Array.from(vectors[i]).buffer));
     }
     hash.update(JSON.stringify(entityIndex));
-    indexDescription = { meta, entityIndex, length: meta.chunks.length, digest: hash.digest("hex"),
+    indexDescription = { meta, vectors, entityIndex, length: meta.chunks.length, digest: hash.digest("hex"),
       documents: new Set(meta.chunks.map((chunk) => chunk.fileName || "")).size };
   }
   return { usable, embedModel, configuredModel: CONFIG.llmEmbedModel, documents: indexDescription.documents,

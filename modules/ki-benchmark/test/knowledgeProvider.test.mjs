@@ -94,6 +94,14 @@ test("geänderter Index, Embedding-Fehler und fremde Modelle brechen ab",async t
   await f.index.write();({runId}=await f.prepare("knowledge-quick"));
   await f.index.write(fictionalChunks.map(([file,text],i)=>[file,i?text:text+" geändert"]));
   assert.equal((await f.execute(runId)).error,KNOWLEDGE_OUTDATED);
+  // Same texts, but different vectors or metadata rank and filter differently.
+  await f.index.write();({runId}=await f.prepare("knowledge-quick"));
+  await f.index.write(fictionalChunks,undefined,{shift:1});
+  assert.equal((await f.execute(runId)).error,KNOWLEDGE_OUTDATED);
+  await f.index.write();({runId}=await f.prepare("knowledge-quick"));
+  await f.index.write(fictionalChunks,undefined,{meta:{doc_type:"address"}});
+  assert.equal((await f.execute(runId)).error,KNOWLEDGE_OUTDATED);
+  await f.index.write();
   // Search limits are part of the fingerprint.
   ({runId}=await f.prepare("knowledge-quick"));
   f.setBehavior(async()=>({rows:[{settings:{...defaultChatbotBehavior,ragScoreThreshold:0,ragTopK:2}}]}));
@@ -120,6 +128,24 @@ test("Embedding-Ausfall liefert keinen stillen Lauf ohne Fundstellen",async t=>{
   const session=await knowledge.retrieve({question:"Welche Straßen sind gesperrt?",expected,taskConfig});
   assert.equal(session.intent,"session");assert.match(session.context,/Keine relevanten/);
   await assert.rejects(knowledge.retrieve({question:"Adresse von Haus Nord",expected,taskConfig}),{code:"ISOLATED_QUERY_UNSUPPORTED"});
+});
+
+test("Embedding-Zwischenspeicher gilt nur je Modellidentität; Abbruch beendet die laufende Einbettung",async t=>{
+  const f=await setup(t);
+  const provider=createKnowledgeProvider({loadConfiguration:async()=>f.configuration,localBaseUrl:f.ollama.baseUrl,readBehavior});
+  const taskConfig={rag:{totalMaxChars:5000},geo:{geoSource:"db"}},question="Fiktive Frage zur Modellidentität?";
+  const embeds=()=>f.ollama.requests.filter(r=>r.path==="/api/embed").length;
+  await provider.retrieve({question,expected:await provider.fingerprint(),taskConfig});
+  await provider.retrieve({question,expected:await provider.fingerprint(),taskConfig});
+  assert.equal(embeds(),1);
+  f.ollama.state.embedTag="9".repeat(64); // replaced model under the same name
+  await provider.retrieve({question,expected:await provider.fingerprint(),taskConfig});
+  assert.equal(embeds(),2);
+  const controller=new AbortController(),hanging=new Promise(resolve=>{f.ollama.state.embedHang=resolve;});
+  const task=provider.retrieve({question:"Fiktive hängende Frage?",expected:await provider.fingerprint(),taskConfig,signal:controller.signal});
+  const rejected=assert.rejects(task,/Abbruch/);
+  await hanging;controller.abort(Error("Abbruch"));
+  await rejected;
 });
 
 test("abweichender Digest des Embedding-Modells ist nicht ausgenommen",async t=>{
