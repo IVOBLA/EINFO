@@ -327,7 +327,14 @@ if [[ "$optional" == 0 ]]; then
   # Repeat the basic fullsetup. Optional profiles also exercise a real update
   # below but do not redundantly download/import all external data.
   # Omit --domain deliberately to test verified preservation of HTTPS.
-  sudo bash script/deploy.sh --fullsetup "${install_args[@]}"
+  # The repeat also installs the optional benchmark before the service start
+  # (needs stopped services); its execution must stay locked.
+  sudo systemctl stop kanban-wms kanban-server
+  sudo bash script/deploy.sh --fullsetup "${install_args[@]}" --mit-benchmark
+  [[ "$(sudo -u postgres psql -X -Atd einfo_core -c 'SELECT version FROM public.ki_benchmark_core_version')" == 3 ]]
+  [[ "$(sudo -u postgres psql -X -Atd einfo_config -c 'SELECT version FROM public.ki_benchmark_config_version')" == 3 ]]
+  [[ "$(sudo -u postgres psql -X -Atd einfo_config -c 'SELECT enabled FROM public.ki_benchmark_settings')" == f ]]
+  sudo test -f /etc/systemd/system/kanban-server.service.d/50-einfo-ki-benchmark.conf
   [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
   curl -fsS "$base/api/user/master/state" | jq -e '.hasMaster == true'
   [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
@@ -439,6 +446,7 @@ SQL
   sudo test ! -e /etc/systemd/system/kanban-server.service.d/50-einfo-ki-benchmark.conf
   for db in einfo_core einfo_config; do
     [[ "$(sudo -u postgres psql -X -Atd "$db" -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid=c.relnamespace WHERE n.nspname='public' AND relname LIKE 'ki_benchmark_%'")" == 0 ]]
+    [[ "$(sudo -u postgres psql -X -Atd "$db" -c "SELECT count(*) FROM pg_proc WHERE proname LIKE 'ki_benchmark_%'")" == 0 ]]
   done
   [[ "$(sudo sha256sum /etc/einfo/database/bootstrap.json)" == "$before" ]]
   [[ "$(sudo -u postgres psql -X -Atd einfo_core -c "SELECT count(*) FROM public.incidents WHERE title='CI Ubuntu SQL smoke'")" == 1 ]]
