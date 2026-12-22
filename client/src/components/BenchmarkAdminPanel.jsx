@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import BenchmarkRunList from "./BenchmarkRunList.jsx";
-import {TASKS,jobFailure,runFailure,runLabel} from "./benchmarkRunView.js";
+import {TASKS,deleteRuns,deleteSummary,jobFailure,runLabel} from "./benchmarkRunView.js";
 import BenchmarkScanImport,{SCAN_FIELDS} from "./BenchmarkScanImport.jsx";
 import {AdminSection} from "./admin/AdminSave.jsx";
 import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
@@ -172,7 +172,7 @@ const runModes={
   "analysis/custom":"Lageanalyse · aktive eigene Fälle",
   "situation-question/custom":"Lagefragen · aktive eigene Fälle"
 };
-export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],customCounts={}}){
+export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],customCounts={},control}){
   const [live,setLive]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState("");
   const [selection,setSelection]=useState("operations/long");
   const [task,mode]=selection.split("/");
@@ -217,8 +217,12 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   },[revision,runs]);
   const active=live?.active,job=active||live?.last;
   const nameOf=id=>{const run=runs.find(r=>r.id===id);return run?runLabel(run):id;};
-  const planned=runs.filter(r=>!r.outdated&&(r.exercise===true||Object.hasOwn(runModes,r.textRun))&&["paused","queued"].includes(r.status));
   const blocked=locked||busy||pending||!live||!!active||!!live.maintenance;
+  // The run list outside this section offers "Starten" for planned runs.
+  const latestSend=useRef(null);
+  useEffect(()=>{latestSend.current=send;});
+  useEffect(()=>{control({blocked,start:id=>latestSend.current?.("start",id)});},[blocked]);
+  useEffect(()=>()=>control(null),[]);
   async function inspect(serverId,offset=0){
     if(sending.current||blocked)return;
     const signal=controller.current.signal;
@@ -314,12 +318,6 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
       {task==="scan"&&<p className="rounded border bg-amber-50 p-2">{steps?`${steps} aktive Feldreferenzen.`:"Zuerst unten Meldezettel importieren."} Es laufen nur Modelle mit Bilderkennung, jeweils mit den eingestellten Scan-Parametern. Ein Prüfpaket gibt es dafür nicht, die Bilder bleiben in ESAS.</p>}
       {mode==="pack-course"&&<p>Fiktives Hochwasser über sechs Stunden. Pegel, Dammstatus und Meldungen schreibt ESAS fort, das Modell beantwortet je Takt die offene Rückfrage. Die 21 Einzelfälle sind eine eigene Gruppe.</p>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
-      {planned.length>0&&<h4 className="font-medium">Geplante und pausierte Läufe</h4>}
-      {planned.map(r=><div key={r.id} className="flex items-start gap-2 border-t pt-2">
-        <button type="button" className={button} data-help="ki-benchmark.start" disabled={blocked} onClick={()=>send("start",r.id)}>{r.status==="paused"?"Fortsetzen":"Starten"}</button>
-        <div className="min-w-0 break-words">{runLabel(r)} · {r.nextIndex} von {r.total} Fällen
-          {runFailure(r).map(line=><div key={line} className="text-xs text-red-700">{line}</div>)}</div>
-      </div>)}
     </>}
   </section>;
 }
@@ -400,7 +398,7 @@ export function CaseReview({run,locked,onSaved}){
 
 export default function BenchmarkAdminPanel({id,locked=false}){
   const [running,setRunning]=useState(false);
-  const [review,setReview]=useState(null);
+  const [review,setReview]=useState(null),[selected,setSelected]=useState(()=>new Set()),[control,setControl]=useState(null);
   const [comparison,setComparison]=useState(null);
   const [catalog,setCatalog]=useState(null),[runs,setRuns]=useState([]),[deletable,setDeletable]=useState(false),[status,setStatus]=useState(null);
   const [draft,setDraft]=useState(empty),[editing,setEditing]=useState(null),[filter,setFilter]=useState(""),[busy,setBusy]=useState(false),[error,setError]=useState("");
@@ -472,7 +470,16 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       reset();
     });
   }
+  async function removeRun(run){
+    const result=await call("/runs/"+encodeURIComponent(run.id),"DELETE");
+    if(result.deleted!==true)throw Error("Löschen nicht bestätigt. Liste neu laden.");
+    if(review===run.id)setReview(null);
+  }
   const disabled=locked||busy||running,scan=draft.task==="scan",canSave=benchmarkCaseCanSave(draft,{disabled});
+  const selection={ids:selected,deletable,disabled,
+    set:(rows,on)=>setSelected(prev=>{const next=new Set(prev);for(const run of rows)on?next.add(run.id):next.delete(run.id);return next;}),
+    // Failed runs stay selected; the message survives the following reload.
+    remove:rows=>operate(async()=>{setError(deleteSummary(await deleteRuns(rows,removeRun)));})};
   return <AdminSection helpId="ki-benchmark" id={id} title="KI-Modellbenchmark (Zusatzmodul)" description="Katalog und geprüfte Referenzen pflegen, Laufhistorie einsehen und Messwerte exportieren. Eine Profilübernahme erfordert eine gesonderte Bestätigung.">
     <div className="space-y-4 text-sm">
       {error&&<p role="alert" className="text-red-700">{error}</p>}
@@ -485,7 +492,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
           :<p>Freigabe im Adminpanel nach Aktualisierung mit <code>sudo bash script/deploy.sh --mit-benchmark</code>; bis dahin <code>install.sh enable</code> bzw. <code>disable</code>.</p>}
         {!status.execution.granted&&locked&&status.execution.adminPanel&&<p>Zum Freigeben zuerst den Master-Key entsperren.</p>}
       </div>}
-      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} customCounts={Object.fromEntries(Object.keys(TASKS).map(t=>[t,(catalog?.custom??[]).filter(c=>c.enabled&&c.definition?.task===t&&(t==="scan"?c.definition.context?.scanFormat==="field-crop"&&Object.hasOwn(SCAN_FIELDS,c.definition.context.fieldKey):!Object.keys(c.definition?.context??{}).length)).length]))} runs={runs} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet. Mit „Ausführung freigeben“ freischalten.</p>}
+      {status?.executionAvailable?<ExerciseControls coverage={catalog?.coverage} customCounts={Object.fromEntries(Object.keys(TASKS).map(t=>[t,(catalog?.custom??[]).filter(c=>c.enabled&&c.definition?.task===t&&(t==="scan"?c.definition.context?.scanFormat==="field-crop"&&Object.hasOwn(SCAN_FIELDS,c.definition.context.fieldKey):!Object.keys(c.definition?.context??{}).length)).length]))} runs={runs} control={setControl} locked={locked} busy={busy} reload={reload} onActive={setRunning}/>:<p className="rounded border bg-amber-50 p-2">Die Benchmark-Ausführung ist nicht freigegeben. Es werden hier keine Modelle gestartet. Mit „Ausführung freigeben“ freischalten.</p>}
       {!running&&<>
       <button data-help="ki-benchmark.refresh" type="button" className={button} disabled={busy} onClick={()=>operate(async()=>{})}>Aktualisieren</button>
       <h3 className="font-medium">Läufe und Ergebnisse</h3>
@@ -498,11 +505,8 @@ export default function BenchmarkAdminPanel({id,locked=false}){
           const result=await call("/runs/"+encodeURIComponent(run.id)+"/review-package","POST",JSON.parse(await file.text()));
           window.alert(result.imported+" Bewertungen als neue Revisionen gespeichert.");
         })}
-        onDelete={run=>operate(async()=>{
-          const result=await call("/runs/"+encodeURIComponent(run.id),"DELETE");
-          if(result.deleted!==true)throw Error("Löschen nicht bestätigt. Liste neu laden.");
-          if(review===run.id)setReview(null);
-        })}
+        canStart={run=>!run.outdated&&(run.exercise===true||Object.hasOwn(runModes,run.textRun))} control={status?.executionAvailable?control:null}
+        onDelete={run=>operate(()=>removeRun(run))} selection={selection}
         renderDetails={run=>{
           const reviewing=review===run.id&&!locked&&run.status==="completed",comparing=comparison?.runId===run.id;
           return reviewing||comparing?<div className="min-w-0 space-y-3">

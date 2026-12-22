@@ -1,7 +1,7 @@
 const questions=[
 ["Wer führt den Stab und koordiniert die Sachgebiete?","Leiter des Stabes"],
 ["Welche Stelle führt die allgemeine Lage und Lagekarte?","S2"],
-["Welche Stelle koordiniert Einsatzkräfte und taktische Maßnahmen?","S3"],
+["Welches Sachgebiet plant den Einsatz und arbeitet die Aufträge aus?","S3"],
 ["Welche Stelle bearbeitet Öffentlichkeitsarbeit?","S5"],
 ["Welche Stelle betreut Verbindungsmittel und Kommunikation?","S6"],
 ["Was ist der Zweck einer Lagefeststellung?","Entscheidungsgrundlage"],

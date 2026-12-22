@@ -1,14 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {deleteQuestion,jobFailure,runFailure,runActions,runLabel,runStatus,runTitle,visibleRuns} from "../src/components/benchmarkRunView.js";
+import {deleteManyQuestion,deleteQuestion,deleteRuns,deleteSummary,jobFailure,removableRuns,runFailure,runActions,runLabel,runStatus,runTitle,visibleRuns} from "../src/components/benchmarkRunView.js";
 
 const base={id:"1",kind:"chat/quick",model:"llama3.1:8b",created_at:"2026-12-22T09:12:00Z",status:"completed",nextIndex:10,total:10,retryable:true};
 test("Laufzeile nennt Aufgabe, Modell und deutschen Status statt Kennung", () => {
   assert.equal(runTitle(base),"Stabschat · Kurztest");
-  assert.match(runLabel(base),/^Stabschat · Kurztest · llama3\.1:8b · 22\.12\.2026/);
+  assert.match(runLabel(base),/^Stabschat · Kurztest · llama3\.1:8b · 22\.12\.26/);
   assert.equal(runTitle({...base,kind:"operations/long",retryOf:"x"}),"Fehlerwiederholung · Hochwasserübung");
   assert.equal(runTitle({kind:""}),"Lauf");
-  assert.match(runLabel({...base,moreModels:true}),/ und weitere/);
+  assert.match(runLabel({...base,moreModels:true}),/ \+ weitere/);
   assert.equal(runStatus(base),"abgeschlossen, 10/10");
   assert.equal(runStatus({...base,outdated:true}),"abgeschlossen, 10/10, älterer Katalog");
   assert.equal(runStatus({...base,status:"queued",outdated:true}),"veraltet, bitte neu planen");
@@ -36,4 +36,21 @@ test("Aktionen je Zustand", () => {
   assert.equal(runActions(base,{...all,locked:true}).package,false);
   assert.equal(runActions(base,{}).remove,false);
   assert.match(deleteQuestion(base),/Stabschat · Kurztest[\s\S]*nicht rückgängig/);
+});
+test("Mehrfachauswahl: nur löschbare Läufe, Rückfrage nennt Umfang und Ergebnisse", () => {
+  const planned={...base,id:"2",status:"queued",nextIndex:0},runs=[base,planned,{...base,id:"3",status:"running"},{...base,id:"4",status:"recovery"}];
+  assert.deepEqual(removableRuns(runs,true).map(r=>r.id),["1","2"]);
+  assert.deepEqual(removableRuns(runs,false),[]);
+  assert.match(deleteManyQuestion([base,planned]),/^2 Läufe endgültig löschen\?[\s\S]*1 davon enthält Messwerte/);
+  assert.match(deleteManyQuestion([planned,planned]),/Keiner davon enthält Ergebnisse/);
+  assert.match(deleteManyQuestion(Array(12).fill(base)),/… und 2 weitere/);
+  assert.equal(deleteManyQuestion([base]),deleteQuestion(base));
+});
+test("Mehrfach löschen: Wiederholung vor Ursprung, ein Fehler hält die übrigen nicht auf", async () => {
+  const order=[],runs=[base,{...base,id:"2"},{...base,id:"3",retryOf:"1"}];
+  const result=await deleteRuns(runs,async run=>{order.push(run.id);if(run.id==="1")throw Error("Lauf wird gerade verwendet.");});
+  assert.deepEqual(order,["3","1","2"]);
+  assert.equal(result.deleted,2);
+  assert.match(deleteSummary(result),/^2 gelöscht, 1 nicht gelöscht: Stabschat .* – Lauf wird gerade verwendet\.$/);
+  assert.equal(deleteSummary({deleted:3,failed:[]}),"");
 });

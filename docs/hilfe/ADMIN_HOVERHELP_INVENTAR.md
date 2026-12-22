@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 627 |
-| davon mit Hoverhelp | 627 (100 %) |
-| Hilfetexte (Controls) | 632 |
+| Bedienelemente im Adminpanel | 630 |
+| davon mit Hoverhelp | 630 (100 %) |
+| Hilfetexte (Controls) | 635 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 63 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 66 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -336,7 +336,6 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | input:checkbox | `ki-benchmark.model` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.nextModels` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.removeModel` |
-| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.start` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.prevReview` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.nextReview` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.reviewScore` |
@@ -369,6 +368,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.save` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.cancel` |
 | components/BenchmarkRunList.jsx | input:checkbox | `ki-benchmark.showOlder` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.start` |
 | components/BenchmarkRunList.jsx | button:button | `ki-benchmark.comparison` |
 | components/BenchmarkRunList.jsx | button:button | `ki-benchmark.review` |
 | components/BenchmarkRunList.jsx | button:button | `ki-benchmark.more` |
@@ -379,6 +379,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkRunList.jsx | button:button | `ki-benchmark.retry` |
 | components/BenchmarkRunList.jsx | button:button | `ki-benchmark.deleteRun` |
 | components/BenchmarkRunList.jsx | input:file | `ki-benchmark.importReviews` |
+| components/BenchmarkRunSelection.jsx | input:checkbox | `ki-benchmark.selectRun` |
+| components/BenchmarkRunSelection.jsx | input:checkbox | `ki-benchmark.selectAll` |
+| components/BenchmarkRunSelection.jsx | button:button | `ki-benchmark.deleteSelected` |
 | components/BenchmarkScanImport.jsx | a | `ki-benchmark.scanTemplate` |
 | components/BenchmarkScanImport.jsx | input:file | `ki-benchmark.scanArchive` |
 | components/BenchmarkScanImport.jsx | input:checkbox | `ki-benchmark.realScan` |
