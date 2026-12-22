@@ -1560,7 +1560,7 @@ async function handleResourceQuery(query, params, isolated = null) {
   // Ressourcen-Suche - aktuell über semantische Suche
   // Später: Dedicated Resource-DB
 
-  const knowledge = await getKnowledgeContextVector(query, isolated?.knowledge);
+  const knowledge = await getKnowledgeContextVector(query, { ...isolated?.knowledge, glossary: true });
 
   return {
     type: "resource",
@@ -1626,7 +1626,7 @@ async function handleSemanticQuery(query, context, bboxFilter) {
   });
 
   // Standard RAG-Suche (mit BBOX-Filter wenn aktiv)
-  const knowledge = await getKnowledgeContextVector(query, { ...isolated?.knowledge, filters });
+  const knowledge = await getKnowledgeContextVector(query, { ...isolated?.knowledge, filters, glossary: true });
   if (isolated) return { type: "semantic", knowledge, sessionContext: "", memoryContext: "" };
 
   // Zusätzlich Session-RAG

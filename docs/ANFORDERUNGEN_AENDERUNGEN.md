@@ -1019,3 +1019,10 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Vorgabe:** Der Stabschat-Fall `chat-fachfrage-3` lautet jetzt „Welches Sachgebiet plant den Einsatz und arbeitet die Aufträge aus?“ statt „Welche Stelle koordiniert Einsatzkräfte und taktische Maßnahmen?“.
 - **Grund:** Die alte Frage war mehrdeutig, fachlich passte auch der Einsatzleiter. Kein Modell nannte S3.
 - **Umsetzung:** Wortlaut nach der Richtlinie „Führen im Katastropheneinsatz“, S. 43. Referenz S3 und Bewertungskriterium bleiben. Neue Katalogversion `2026-12-22.2`: Läufe mit dem früheren Katalog bleiben lesbar, sind aber nicht mit neuen vergleichbar und müssen neu geplant werden.
+
+## 22.12.2026 – Stabschat: Fachbegriffe in der Wissenssuche, zwei Testfälle
+
+- **Vorgabe:** Die Wissenssuche verbindet Alltagsbegriffe fest mit den Fachbegriffen der Unterlagen: Meldung und Meldezettel mit Meldeaufnahmeformular, Leiter des Stabes und LtStb mit Leiter der Stabsarbeit, Fragen nach Sachgebiet oder Stelle samt Tätigkeit mit „Aufgaben des Sachgebietes N“. Keine Umformulierung durch ein Sprachmodell, Pflege nur im Repository. Embedding-Modell, Trefferzahl, Schwelle und Zeichenlimit bleiben.
+- **Grund:** In den Vergleichsläufen fehlten bei den Fällen 3 und 7 die maßgeblichen Abschnitte der Richtlinie. Die Modelle konnten nicht richtig antworten.
+- **Umsetzung:** Versioniertes Glossar, das nur im Stabschat und nur auf die Stichwortsuche wirkt. Es liefert höchstens einen zusätzlichen Abschnitt je Begriff und nur dann, wenn dieser auch zum übrigen Inhalt der Frage passt. Ein Test gegen den ausgelieferten Index prüft alle 40 Stabschat- und 50 Geo-Suchfälle.
+- **Testfälle:** `chat-fachfrage-7` lautet „Welche Angaben gehören auf eine Meldung bzw. ein Meldeaufnahmeformular?“. Die Sollwerte der Fälle 3 und 7 folgen der Richtlinie „Führen im Katastropheneinsatz“, S. 43–44 und S. 56–57; „Ort des Sachverhalts“ entfällt. Neue Katalogversion `2026-12-22.3`; frühere Ergebnisse bleiben unverändert lesbar, sind aber nicht mit neuen vergleichbar.
