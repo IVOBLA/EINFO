@@ -13,6 +13,11 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
     return rows[0]??null;
   };
   const create=({id,plan,catalogVersion,actor})=>coreTransaction(async client=>{
+    // A retry needs its source until it has finished. The row lock makes a
+    // concurrent deletion wait and then see this retry, or fails here.
+    const source=plan[0]?.retryOf;
+    if(source!==undefined&&(await client.query("SELECT 1 FROM public.ki_benchmark_runs WHERE id=$1::uuid FOR SHARE",[source])).rows.length!==1)
+      throw fail("Ursprungslauf wurde inzwischen gelöscht");
     await client.query("INSERT INTO public.ki_benchmark_runs(id,status,plan,catalog_version,created_by) VALUES($1::uuid,'queued',$2::jsonb,$3,$4)",[id,JSON.stringify(plan),catalogVersion,actor]);
   });
   // Execution state belongs to the exact durable lease generation, not just

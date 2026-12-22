@@ -417,10 +417,24 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         await repo.deleteRun({id:retryId,actor:"ci-admin"});
         assert.deepEqual(await repo.deleteRun({id:doneId,actor:"ci-admin"}),{deleted:true,id:doneId});
         await assert.rejects(repo.deleteRun({id:doneId,actor:"ci-admin"}),{status:404});
+        await assert.rejects(repo.create({id:randomUUID(),plan:[{index:0,retryOf:doneId}],catalogVersion:"alt",actor:"ci"}),/inzwischen gelöscht/);
+        // Deletion waits for a retry that is just being stored, then refuses.
+        const sourceId=randomUUID(),pendingId=randomUUID();
+        await repo.create({id:sourceId,plan:[{index:0}],catalogVersion:"alt",actor:"ci"});
+        let inserted,commit;
+        const ready=new Promise(resolve=>{inserted=resolve;}),hold=new Promise(resolve=>{commit=resolve;});
+        const slow=createBenchmarkRepository({coreTransaction:work=>benchmarkRegistry.coreTransaction(async client=>{const r=await work(client);inserted();await hold;return r;})});
+        const creating=slow.create({id:pendingId,plan:[{index:0,retryOf:sourceId}],catalogVersion:"alt",actor:"ci"});
+        await Promise.race([ready,creating]);
+        const deleting=assert.rejects(repo.deleteRun({id:sourceId,actor:"ci-admin"}),/Fehlerwiederholung benötigt/);
+        await new Promise(resolve=>setTimeout(resolve,200));
+        commit();await creating;await deleting;
+        await repo.deleteRun({id:pendingId,actor:"ci-admin"});
+        await repo.deleteRun({id:sourceId,actor:"ci-admin"});
         for(const table of ["results","reviews"])
           assert.equal((await lifecycleCore.query("SELECT count(*)::int AS n FROM public.ki_benchmark_"+table+" WHERE run_id=$1",[doneId])).rows[0].n,0);
         assert.deepEqual((await lifecycleConfig.query("SELECT actor_id,metadata->>'runId' AS run FROM public.system_audit WHERE action='kiBenchmark.deleteRun' ORDER BY recorded_at")).rows,
-          [{actor_id:"ci-admin",run:retryId},{actor_id:"ci-admin",run:doneId}]);
+          [retryId,doneId,pendingId,sourceId].map(run=>({actor_id:"ci-admin",run})));
         for(const status of ["running","recovery"]){
           await lifecycleCore.query("UPDATE public.ki_benchmark_runs SET status=$2 WHERE id=$1",[runId,status]);
           await assert.rejects(repo.deleteRun({id:runId,actor:"ci-admin"}),/Laufender/);
