@@ -190,8 +190,13 @@ export function directOperationalOrder(parsed, { places = [], areas = [] } = {})
     order.object = "message";
   }
   if (take(new RegExp(` (?:${RECEIVED}) `))) order.received = true;
+  // „von mir“ nennt den Absender. Den filtert ESAS nicht.
+  if (/ von (?:mir|uns) /.test(rest)) return null;
+  // „an mich eingegangen“ nennt den Empfänger, „Aufgaben für mich“ die eigene Stelle. Nie als Füllwort übergehen.
+  const toMe = / (?:an|fur) mich /.test(rest);
+  if (toMe && !/ aufgaben? /.test(rest)) order.received = true;
   // „Zeig mir …“ meint nicht die eigenen Einträge, „an mich gegangen“ schon.
-  order.self = (order.received ? / (?:ich|mich|mir|meine|meiner|meinen) / : / (?:ich|meine|meiner|meinen) /).test(rest);
+  order.self = toMe || (order.received ? / (?:ich|mich|mir|meine|meiner|meinen) / : / (?:ich|meine|meiner|meinen) /).test(rest);
   if (take(/ eingegangen(?:en|e)? /) || take(/ reingekommen /)) order.incoming = true;
   else if (take(/ ausgegangen(?:en|e)? /)) order.incoming = false;
   if (take(/ ruckfragen? /)) { order.object = "message"; order.query = true; }

@@ -60,6 +60,18 @@ test("Kräfte kommen aus Core, Abschnitte zählen nicht als Einsatzstelle, erled
   assert.match(ask(source,"Wie viele Einsätze sind offen?").text,/2 Einsatzstellen offen\.$/);
 });
 
+test("Empfänger und eigene Stelle sind nie Füllwörter",()=>{
+  const source=data({messages:[message(1,"2026-06-01","10:00"),message(2,"2026-06-01","10:05",{ergehtAn:["S3"]}),message(3,"2026-06-01","10:10",{uebermittlungsart:{aus:true}})],
+    taskBoards:{S2:{items:[{id:"1",title:"Eigene",status:"Neu"}]},S4:{items:[{id:"2",title:"Fremde",status:"Neu"}]}}});
+  const count=ask(source,"Wie viele Meldungen sind an mich eingegangen?");
+  assert.deepEqual([count.kind,/ 1 Meldung eingegangen an S2\.$/.test(count.text)],["direct",true],count.text);
+  const list=ask(source,"Welche Meldungen sind an mich eingegangen?").text;
+  assert.match(list,/Text 1/);assert.doesNotMatch(list,/Text [23]/);
+  const own=ask(source,"Welche Aufgaben für mich sind offen?").text;
+  assert.match(own,/Eigene/);assert.doesNotMatch(own,/Fremde/);
+  assert.equal(ask(source,"Wie viele Meldungen sind von mir ausgegangen?").kind,"context");
+});
+
 test("Folgefragen gehen ans Modell und behalten Ort und Objekt der Frage davor",()=>{
   const source=exerciseData(makeSnapshot("M"),"S3");
   const result=ask(source,["Und welche Einheiten sind dort?","Was ist beim Pflegeheim in Testkirchen los?"],{role:"S3"});
