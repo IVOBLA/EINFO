@@ -14,6 +14,7 @@ import {
 } from "../services/postgisConfigStore.js";
 import {
   getKeywordsFromDb,
+  normalizeKeywords,
   saveKeywordsToDb,
 } from "../services/postgisKeywordsStore.js";
 import {
@@ -87,20 +88,7 @@ export default function createAdminPostgisRoutes({ dataDir, serverRoot }) {
       const saved = await saveConfig(jsonUpdate,req.user?.id);
 
       // Keywords go to PostGIS DB table
-      const dbUpdate = {};
-      if (body.geoKeywords !== undefined) {
-        const kw = Array.isArray(body.geoKeywords) ? body.geoKeywords : [];
-        dbUpdate.geoKeywords = kw
-          .map(k => (typeof k === "string" ? k.trim().toLowerCase() : ""))
-          .filter(Boolean);
-      }
-      if (body.criticalInfraCategoryNorms !== undefined) {
-        const norms = Array.isArray(body.criticalInfraCategoryNorms) ? body.criticalInfraCategoryNorms : [];
-        dbUpdate.criticalInfraCategoryNorms = [
-          ...new Set(norms.map(k => (typeof k === "string" ? k.trim() : "")).filter(Boolean)),
-        ];
-      }
-
+      const dbUpdate = normalizeKeywords(body);
       if (Object.keys(dbUpdate).length > 0) {
         await saveKeywordsToDb(dbUpdate);
       }

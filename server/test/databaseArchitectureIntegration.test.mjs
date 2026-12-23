@@ -712,6 +712,53 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await contactRegistry.withConfigDbClient(async c=>{
         assert.equal(Number((await c.query("SELECT count(*) FROM public.system_audit WHERE action LIKE 'scenario-template.%'")).rows[0].count),3);
       });
+      // KI-Einstellungen: Export, Prüfung und atomarer Import (Adminpanel → KI & Chatbot).
+      {
+        const {createAiSettingsTransfer}=await import("../services/aiSettingsTransfer.mjs");
+        const {applyTaskUpdates:setTask}=await import("../utils/llmTaskConfig.mjs");
+        const transfer=createAiSettingsTransfer(),llm=createConfigModuleStore("llmTasks"),worker=createConfigModuleStore("worker");
+        const revisions=async()=>contactRegistry.withConfigDbClient(async c=>Object.fromEntries((await c.query("SELECT module,revision::int FROM public.module_settings")).rows.map(r=>[r.module,r.revision])));
+        const file=JSON.parse(JSON.stringify(await transfer.exportSettings()));
+        const same=await transfer.preview(file);
+        assert.deepEqual(same.sections.map(s=>[s.id,s.changeCount,s.error]),Object.keys(file.sections).map(id=>[id,0,null]));
+        // Unveränderte Datei: keine neuen Revisionen.
+        const start=await revisions();
+        assert.deepEqual((await transfer.importSettings({file,sections:Object.keys(file.sections),token:same.token},42)).modules,[]);
+        assert.deepEqual(await revisions(),start);
+        // Zwei Abschnitte und eine neue Vorlage; nur geänderte Module erhalten eine Revision.
+        file.sections.llm.tasks.chat.temperature=0.77;
+        file.sections.worker.intervalMs=77000;
+        file.sections.scenarioTemplates.ci_import={id:"ci_import",title:"CI Import",mode:"free"};
+        const {getKeywordsFromDb,saveKeywordsToDb}=await import("../services/postgisKeywordsStore.js"),keywords=await getKeywordsFromDb();
+        file.sections.geoKeywords.geoKeywords=[...keywords.geoKeywords,"hydrant"];
+        const sections=["llm","worker","geoKeywords","scenarioTemplates"],checked=await transfer.preview(file);
+        assert.deepEqual(checked.sections.filter(s=>s.changeCount).map(s=>s.id),sections);
+        const done=await transfer.importSettings({file,sections,token:checked.token},42);
+        assert.deepEqual([done.modules,done.templates],[["llmTasks","worker"],["ci_import"]]);
+        assert.equal((await llm.get()).tasks.chat.temperature,0.77);
+        assert.equal((await worker.get()).intervalMs,77000);
+        assert.deepEqual(await getKeywordsFromDb(),{...keywords,geoKeywords:[...keywords.geoKeywords,"hydrant"]});
+        const after=await revisions();
+        assert.deepEqual(Object.keys(after).filter(m=>after[m]!==start[m]).sort(),["llmTasks","worker"]);
+        await assert.rejects(transfer.importSettings({file,sections,token:checked.token},42),{status:409});
+        // Fehler im letzten Schritt (fehlendes Szenariopaket) rollt auch die bereits geschriebenen Module zurück.
+        file.sections.worker.intervalMs=99000;
+        file.sections.geoKeywords.geoKeywords=["falsch"];
+        file.sections.scenarioTemplates.ci_import.experimental_szenariopack={packFile:"szenariopakete/fehlt.json"};
+        const broken=await transfer.preview(file);
+        assert.match(broken.sections.find(s=>s.id==="scenarioTemplates").warnings.join(),/fehlt\.json/);
+        await assert.rejects(transfer.importSettings({file,sections,token:broken.token},42),{status:400,message:/ci_import.*Szenariopack nicht gefunden/});
+        assert.equal((await worker.get()).intervalMs,77000);
+        assert.equal((await getKeywordsFromDb()).geoKeywords.at(-1),"hydrant");
+        assert.deepEqual(await revisions(),after);
+        await saveKeywordsToDb(keywords);
+        await llm.update(raw=>setTask(raw,"chat",{temperature:0.5}),42);
+        await templates.remove("ci_import",1,42);
+        await contactRegistry.withConfigDbClient(async c=>{
+          const rows=(await c.query("SELECT metadata FROM public.system_audit WHERE action='aiSettings.import' ORDER BY recorded_at")).rows;
+          assert.deepEqual(rows.map(r=>r.metadata.modules),[[],["llmTasks","worker"]]);
+        });
+      }
       const themeStore=createUiThemeStore();
       const theme=await themeStore.get();
       assert.equal(theme.colors.col_new,"#e11d00");

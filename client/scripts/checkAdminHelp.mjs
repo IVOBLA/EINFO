@@ -37,7 +37,7 @@ export const REQUIRED_PANELS = {
   "Zeitgesteuerter Mailversand": ["mailsched"],
   "Zeitgesteuerte API-Calls": ["apisched"],
   "Spracheingabe": ["speech"],
-  "KI und Chatbot": ["chatbot", "chatbot-behavior", "worker", "analysis", "llm", "knowledge", "filter", "websearch"],
+  "KI und Chatbot": ["chatbot", "chatbot-behavior", "worker", "analysis", "llm", "knowledge", "filter", "websearch", "ki-transfer"],
   "Wetter- und Pegelkonfiguration": ["weatherarea", "weathersettings", "pegelsource", "pegelsettings"],
   "Karte und Geodaten": ["assetproxy", "postgis", "lagekartestart"],
   "Automatische Sicherungen": ["backup-schedules", "backup-intervals"],

@@ -35,7 +35,7 @@ Datenbanken Core, Config und Geo).
 | 🖨️ Protokoll & Druck | Druckanzahl, Auto-Druck, ETB-Regelwerk |
 | ✉️ E-Mail | Postfächer je Stabsstelle, Automatische Mail-Auswertung, Auswerteregeln, SMTP (Systemmails), Zeitgesteuerter Versand |
 | 🎙️ Eingabe & Sprache | Spracheingabe, Texteingabe (inkl. Textbausteine) |
-| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche |
+| 🤖 KI & Chatbot | Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung (inkl. KI-Kontextparameter), Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche, Export und Import |
 | 🗺️ Karte & Geodaten | Asset-Proxy & Lagekarte, PostGIS, Lagekarte-Startansicht, Wetter-Gebiet, Wetter-Einstellungen, Pegel-Quelle, Pegel-Einstellungen, DJI Live |
 | 🎨 Darstellung | Farben & Wasserzeichen, Arbeitsansichten |
 | 🛠️ Sicherung & Wartung | Sicherung, Wartung / Initialsetup, Board-Reset |
@@ -1100,7 +1100,7 @@ Bedienelemente:
 
 ## KI & Chatbot
 
-Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche.
+Abschnitte: KI-Modellbenchmark, Chatbot & Worker, Worker-Intervall, KI-Analyse, KI-Aktionen, KI-Gedächtnis, Geografisches KI-Gedächtnis, Lernen aus Rückmeldungen, Modellverwaltung, Szenariovorlagen, Wissensbasis (RAG), Hybrid-Filter, Websuche, Export und Import.
 
 ### KI-Modellbenchmark (optionales Zusatzmodul)
 
@@ -1687,6 +1687,36 @@ Bedienelemente:
 | Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
 |---|---|---|
 | Websuche-Konfiguration (JSON) | Anbieter, vorrangige Quellen und Grenzen der Websuche im KI-Chat. Wirkt erst nach „Speichern“ in der Kopfleiste des Bereichs; „Abbrechen“ verwirft die Änderung. | Im Betrieb: Gilt nur für den Chat, nicht für die Simulation; **Achtung:** Ungültiges JSON wird beim Speichern abgelehnt |
+
+### KI-Einstellungen exportieren und importieren
+
+**Zweck:** Sichert alle Einstellungen des Bereichs „KI & Chatbot“ in einer Datei und überträgt sie bei Bedarf auf eine andere ESAS-Anlage, zum Beispiel vom Testsystem auf den Stabsserver.
+
+**Funktionsweise:** Die Datei enthält Ollama-Server und Zuordnung, KI-Modelle und Parameter, KI-Kontextparameter, Prompt-Vorlagen, Worker-Intervall, KI-Analyse, KI-Aktionen, den Schalter für das Lernen aus Rückmeldungen, Hybrid-Filter, Websuche, Geo-Schlüsselwörter und Kategorien kritischer Infrastruktur, experimentelle Szenarioeinstellungen, Szenariopakete und Szenariovorlagen. Nicht enthalten sind API-Schlüssel, Wissensbasis und Index, KI-Gedächtnis, Rückmeldungen, gelernte Filtergewichte und Benchmarkdaten.
+
+**Voraussetzungen:** Nur Benutzer mit der Rolle Admin. Nach einem Server-Neustart muss zuerst der Master-Key entsperrt werden, sonst sind Eingaben gesperrt. Für den Import muss der Master-Key entsperrt sein. Chatbot und Worker müssen nicht laufen.
+
+**Einrichtung:** Export: „Alle Einstellungen exportieren“. Import: zuerst den aktuellen Stand exportieren, dann die Datei wählen, Unterschiede prüfen, Abschnitte auswählen und „Ausgewählte Einstellungen übernehmen“.
+
+**Auswirkungen:** Die gewählten Abschnitte werden gemeinsam überschrieben oder bei einem Fehler gar nicht. Szenariopakete und Szenariovorlagen werden ergänzt; gleichnamige werden ersetzt, keine wird gelöscht. Prompt-Vorlagen, Aufgaben, Rollen und KI-Aktionen, die es auf dieser Anlage nicht gibt, werden ausgelassen und gemeldet.
+
+**Betriebsabhängigkeiten:** Gilt unverändert im Normalbetrieb, bei aktivem Stab und nach Stabsende. Änderungen wirken sofort nach dem Speichern auch während laufender Stabsarbeit. Die Werte gelten ab der nächsten KI-Anfrage. Bei laufender Stabsarbeit oder Übung nicht importieren, weil sich das Verhalten der KI sofort ändert.
+
+**Empfehlungen:** Vor größeren Änderungen und vor jedem Import exportieren. „Ollama-Server und Zuordnung je Aufgabe“ nur übernehmen, wenn die Adressen auch von dieser Anlage aus erreichbar sind. „KI-Aktionen“ nur bei gleicher Rechtevergabe übernehmen. Beide sind deshalb nicht vorausgewählt.
+
+**Fehlerbehebung:** „Seit der Prüfung geändert“: Ein anderer Administrator hat inzwischen gespeichert, Datei neu wählen. „Nicht übernehmbar“: Der genannte Wert ist ungültig, die übrigen Abschnitte bleiben auswählbar. „Neuere ESAS-Version“: zuerst dieses System aktualisieren. Antwortet die KI nach dem Import nicht, prüfen, ob die Modelle auf dem zugeordneten Ollama-Server installiert sind. Nach einem Wechsel des Embedding-Modells die Indexierung starten.
+
+**Sicherheit:** Die Datei enthält keine Zugangsdaten, aber interne Serveradressen, Prompts und Rollenfreigaben. Nur geschützt ablegen und nur Dateien aus vertrauenswürdiger Quelle importieren. Jeder Import wird mit Benutzer und Zeit protokolliert.
+
+Bedienelemente:
+
+| Element | Beschreibung | Einheit/Bereich, Standard, Hinweise |
+|---|---|---|
+| Alle Einstellungen exportieren | Lädt die gespeicherten Einstellungen des Bereichs „KI & Chatbot“ als JSON-Datei herunter. Ändert nichts. | Deaktiviert, wenn Änderungen noch nicht gespeichert sind oder ein Vorgang läuft |
+| Datei importieren | Liest eine exportierte Datei ein und zeigt je Abschnitt die Unterschiede zum aktuellen Stand. Dabei wird noch nichts gespeichert. | Bereich: JSON, maximal 8 MB; Deaktiviert, wenn der Master-Lock aktiv ist, Änderungen noch nicht gespeichert sind oder ein Vorgang läuft |
+| Abschnitt übernehmen | Wählt, welche Abschnitte der Datei übernommen werden. Ollama-Server und KI-Aktionen sind nicht vorausgewählt, weil sie von der Anlage und den Rollen abhängen. | Deaktiviert, wenn der Abschnitt unverändert oder fehlerhaft ist oder ein Vorgang läuft |
+| Unterschiede anzeigen | Zeigt je Einstellung den bisherigen und den neuen Wert. Lange Texte sind gekürzt. | – |
+| Ausgewählte Einstellungen übernehmen | Speichert nach Rückfrage alle ausgewählten Abschnitte in einem Schritt und lädt die Seite neu. Tritt ein Fehler auf, bleibt alles unverändert. | Im Betrieb: Gilt ab der nächsten KI-Anfrage; Deaktiviert, wenn nichts ausgewählt ist, der Master-Lock aktiv ist, Änderungen noch nicht gespeichert sind oder ein Vorgang läuft; **Achtung:** Überschreibt die bisherigen Werte. Vorher den aktuellen Stand exportieren |
 
 ## Karte & Geodaten
 

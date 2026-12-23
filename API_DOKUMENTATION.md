@@ -2987,6 +2987,12 @@ GET /api/demo-videos/:group/:name.mp4 bzw. .vtt (angemeldet): liefert die Datei 
 - `GET /api/admin/ai-memory?kind=role&q=...`, `POST /api/admin/ai-memory`, `PUT /api/admin/ai-memory/:id`, `GET /api/admin/ai-memory/:id/history`: Administrator und entsperrter Master; Änderungen revisionsgesichert.
 - Private Wissenseinträge werden nur vom Hauptserver anhand der authentifizierten Identität zusammengestellt; der interne Worker-Endpunkt stellt ausschließlich gemeinsame Einträge für die Lageanalyse bereit.
 
+### KI-Einstellungen exportieren und importieren
+Nur für Administratoren. Der Import verlangt zusätzlich einen entsperrten Master-Key (sonst 423).
+- `GET /api/admin/ai-settings/export`: liefert `{file}` mit `format: "esas-ki-einstellungen"`, `formatVersion: 1`, `exportedAt`, `source` (Hostname der Anfrage) und `sections`. Zugangsdaten, Wissensbasis, KI-Gedächtnis, Rückmeldungen, gelernte Filtergewichte und Benchmarkdaten sind nicht enthalten.
+- `POST /api/admin/ai-settings/preview`: `{file}`; vergleicht mit dem aktuellen Stand, ohne zu speichern. Antwort `sections` (je Abschnitt `id`, `label`, `manual`, `note`, `changeCount`, höchstens 50 `changes`, `warnings`, `error`), `missing`, `unknown` und `token`.
+- `POST /api/admin/ai-settings/import`: `{file,sections:[id,…],token}`; übernimmt die gewählten Abschnitte in einer Transaktion. 409, wenn die Einstellungen seit der Prüfung geändert wurden, 400 bei ungültigen Werten. In beiden Fällen bleibt alles unverändert. Audit `aiSettings.import`.
+
 ### Arbeitsansichten (AP1)
 - GET /api/workplaces: authentifiziert; liefert nur aktivierte, implementierte Ansichten der zugewiesenen Rollen mit Leserecht für mindestens ein ausgewähltes Modul.
 - PUT /api/workplaces/:id/layout: authentifiziert, ausschließlich eigene freigegebene Arbeitsansicht; Body `{"layout":{"split":60,"items":[{"id":"board","position":"full"}]}}` (alle freigegebenen Module genau einmal; Position left/right/full, Spaltenanteil 30–75). `{"layout":null}` stellt den Standard wieder her. GET /api/workplaces enthält bei gespeicherter persönlicher Anordnung das Feld layout je Ansicht. Keine Änderung von Einsatzdaten, Modul- oder Rollenrechten.

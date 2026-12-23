@@ -19,6 +19,7 @@ import KnowledgeIndexAdminPanel from "../components/KnowledgeIndexAdminPanel.jsx
 import ChatbotBehaviorAdminPanel from "../components/ChatbotBehaviorAdminPanel.jsx";
 import BenchmarkAdminPanel, {BenchmarkModuleSwitch} from "../components/BenchmarkAdminPanel.jsx";
 import {benchmarkAdminState} from "../components/benchmarkCaseDraft.js";
+import AiSettingsTransferPanel from "../components/AiSettingsTransferPanel.jsx";
 import WebSearchAdminPanel from "../components/WebSearchAdminPanel.jsx";
 import FilteringRulesPanel from "../components/FilteringRulesPanel.jsx";
 import BackupPanel from "../components/BackupPanel.jsx";
@@ -58,7 +59,7 @@ const ADMIN_AREAS = [
   { id: "eingabe", icon: "🎙️", label: "Eingabe & Sprache", sections: [["speech", "Spracheingabe"], ["textinput", "Texteingabe"], ["scanner", "Meldezettel-Scan"]] },
   { id: "ki", icon: "🤖", label: "KI & Chatbot", sections: [
     ["ki-benchmark", "KI-Modellbenchmark"], ["chatbot", "Chatbot & Worker"], ["worker", "Worker-Intervall"], ["analysis", "KI-Analyse"], ["ai-actions","KI-Aktionen"], ["ai-memory","KI-Gedächtnis"], ["ai-geo-memory","Geografisches KI-Gedächtnis"], ["ai-feedback","Lernen aus Rückmeldungen"], ["llm", "Modellverwaltung"], ["scenario-templates","Szenariovorlagen"],
-    ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"]] },
+    ["knowledge", "Wissensbasis (RAG)"], ["filter", "Hybrid-Filter"], ["websearch","Websuche"], ["ki-transfer","Export und Import"]] },
   { id: "karte", icon: "🗺️", label: "Karte & Geodaten", sections: [["assetproxy", "Asset-Proxy & Lagekarte"], ["postgis", "PostGIS"], ["lagekartestart", "Lagekarte-Startansicht"] /* Lagekarte */, ["weatherarea", "Wetter-Gebiet"], ["weathersettings", "Wetter-Einstellungen"] /* Wetter */, ["pegelsource", "Pegel-Quelle"], ["pegelsettings","Pegel-Einstellungen"] /* Pegel */, ["dji", "DJI Live"]] },
   { id: "darstellung", icon: "🎨", label: "Darstellung", sections: [["theme", "Farben & Wasserzeichen"], ["workplaces","Arbeitsansichten"]] },
   { id: "wartung", icon: "🛠️", label: "Sicherung & Wartung", sections: [["backup", "Sicherung"], ["maintenance", "Wartung / Initialsetup"], ["reset", "Board-Reset"]] },
@@ -3218,6 +3219,7 @@ export default function User_AdminPanel() {
               <AdminSection helpId="websearch" id={sectionDomId("websearch")} description="Wählt den Websuchdienst und seine Einstellungen für Funktionen, die externe Suchergebnisse abrufen." title="Websuche">
                 <WebSearchAdminPanel locked={locked} />
               </AdminSection>
+              <AiSettingsTransferPanel id={sectionDomId("ki-transfer")} locked={locked} />
             </>
           )}
 

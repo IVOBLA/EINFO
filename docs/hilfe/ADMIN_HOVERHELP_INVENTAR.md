@@ -5,10 +5,10 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 635 |
-| davon mit Hoverhelp | 635 (100 %) |
-| Hilfetexte (Controls) | 640 |
-| Panels mit ausführlicher Hilfe | 69 |
+| Bedienelemente im Adminpanel | 640 |
+| davon mit Hoverhelp | 640 (100 %) |
+| Hilfetexte (Controls) | 645 |
+| Panels mit ausführlicher Hilfe | 70 |
 
 ## Panels
 
@@ -58,6 +58,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `knowledge` | Wissensbasis (RAG) | 6 |
 | `filter` | Hybrid-Filter | 31 |
 | `websearch` | Websuche | 1 |
+| `ki-transfer` | KI-Einstellungen exportieren und importieren | 5 |
 | `assetproxy` | Asset-Proxy & Lagekarte | 7 |
 | `postgis` | PostGIS (Geo-Datenbank) | 30 |
 | `lagekartestart` | Lagekarte – Startansicht | 4 |
@@ -393,6 +394,11 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.enabled` |
 | components/AiActionsAdminPanel.jsx | input:checkbox | `ai-actions.role` |
 | components/AiActionsAdminPanel.jsx | button:button | `ai-actions.history` |
+| components/AiSettingsTransferPanel.jsx | button:button | `ki-transfer.export` |
+| components/AiSettingsTransferPanel.jsx | input:file | `ki-transfer.file` |
+| components/AiSettingsTransferPanel.jsx | input:checkbox | `ki-transfer.section` |
+| components/AiSettingsTransferPanel.jsx | summary | `ki-transfer.details` |
+| components/AiSettingsTransferPanel.jsx | button:button | `ki-transfer.import` |
 | components/AiMemoryAdminPanel.jsx | input | `ai-memory.query` |
 | components/AiMemoryAdminPanel.jsx | select | `ai-memory.filter` |
 | components/AiMemoryAdminPanel.jsx | button:button | `ai-memory.search` |

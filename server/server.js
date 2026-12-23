@@ -1075,6 +1075,12 @@ import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs"
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
 import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
 app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
+import {createAiSettingsTransferRoutes} from "./routes/aiSettingsTransferRoutes.mjs";
+// Alle Einstellungen des Bereichs „KI & Chatbot“ als eine Datei exportieren und importieren.
+app.use("/api/admin/ai-settings",User_requireAuth,createAiSettingsTransferRoutes({
+  requireAdmin:User_requireAdmin,isUnlocked:User_isUnlocked,
+  onImported:({modules})=>modules.includes("aiAnalysis")?syncAiAnalysisLoop().catch(()=>{}):undefined,
+}));
 import {createDemoVideoRoutes} from "./routes/demoVideoRoutes.mjs";
 // Schulungsvideos für die Videoauswahl beim Start im Demomodus (nur angemeldet).
 app.use("/api",createDemoVideoRoutes({
