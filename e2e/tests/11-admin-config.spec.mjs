@@ -385,7 +385,9 @@ test("KI-Einstellungen exportieren, prüfen und ausgewählte Abschnitte importie
     await expect(admin.page.getByRole("checkbox",{name:/^KI-Modelle und Parameter je Aufgabe unverändert/})).toBeDisabled();
     await learning.uncheck();
     expect((await (await admin.api.get(url)).json()).config).toEqual(original);
-    admin.page.once("dialog",dialog=>dialog.accept());
+    // asRole lehnt unerwartete Rückfragen ab; hier ist genau diese eine erwartet.
+    admin.page.removeAllListeners("dialog");
+    admin.page.on("dialog",dialog=>/^Diese Einstellungen überschreiben\?\n\n– KI-Kontextparameter\n\n/.test(dialog.message())?dialog.accept():dialog.dismiss());
     await admin.page.getByRole("button",{name:"Ausgewählte Einstellungen übernehmen"}).click();
     // Die Seite lädt neu, der Abschnitt ist offen und die Panels zeigen den importierten Stand.
     await expect(admin.page.getByText("Übernommen: KI-Kontextparameter.")).toBeVisible();
