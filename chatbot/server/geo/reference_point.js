@@ -13,6 +13,8 @@ const MAX_STREET_KM = 0.5; // Straße ohne Hausnummer: nur verwenden, wenn alle 
 const PREPOSITION = "(?:rund\\s+um|um|bei|beim|von|vom|zu|zur|zum|nahe|ab|in|am|an)";
 const LEAD_RE = new RegExp(`^(?:${PREPOSITION}\\s+)?(?:(?:der|die|das|dem|den|des)\\s+)?(?:(?:Einsatzstelle|Einsatz|Adresse|Gemeinde|Marktgemeinde|Stadtgemeinde|Stadt)\\s+)?`, "iu");
 const PHRASE_RE = new RegExp(`(?<!\\p{L})${PREPOSITION}\\s+(?:(?:der|die|das|dem|den|des|einer|eines|einem)\\s+)?(?=[\\p{Lu}\\d])([^?!;]+)`, "gu");
+const LOWER_PHRASE_RE = new RegExp(`(?<!\\p{L})(?:rund\\s+um|um|bei|beim|von|vom|zur|zum|nahe|in|am)\\s+(?:(?:der|die|das|dem|den|des|einer|eines|einem)\\s+)?(?=\\p{Ll})([^?!;]+)`, "gu");
+const FILLER_RE = /^(?:uns|mir|mich|dir|hier|dort|da|denen?|allen?|meine\p{L}*|unsere\p{L}*|eine\p{L}*|bitte|jetzt|aktuell|derzeit|der|die|das|den|dem|des|n(?:ä|ae)he|betrieb|\d+\s*(?:km|m|meter|kilometer))(?!\p{L})/iu;
 const TAIL_RE = /\s*(?:[?!.]+|(?:bitte|danke|aus|entfernt|gelegen|gibt\s+es|liegen|liegt|sind|ist|befinden\s+sich|vorhanden|an|auf)[?!.]*)\s*$/iu;
 const GENERIC_RE = /^(?:Umkreis|Radius|Nähe|Umgebung|Einsatz(?:stellen?|gebiets?|bereichs?|raum(?:es|s)?|ort(?:es|s)?)?|(?:eigenen\s+)?Bezirks?|Gemeinde|Stadt|Ort|Hier|Dort|Uns|Mir)(?:\s+von\b.*)?$/iu;
 const clean = (text) => {
@@ -27,11 +29,17 @@ export function placePhrase(question) {
   if (raw) candidates.push(question.slice(question.indexOf(raw) + raw.length).split(/[?!;]/)[0]);
   const rest = (raw ? question.replace(raw, " ; ") : question).replace(/(?<!\p{L})in\s+der\s+N(?:ä|ae)he(?:\s+von)?(?!\p{L})/giu, "bei");
   for (const match of rest.matchAll(PHRASE_RE)) candidates.push(match[1]);
-  for (const candidate of candidates) {
+  // Kleinschreibung („um probeweg 3“) kommt erst danach, weil dann auch Füllwörter in Frage kommen. Findet ESAS einen so
+  // genannten Ort nicht, fragt es nach. Der Mittelpunkt wäre eine falsche Antwort.
+  const lower = candidates.length;
+  for (const match of rest.matchAll(LOWER_PHRASE_RE)) candidates.push(match[1]);
+  const kinds = new Set((question.match(/[\p{L}-]+/gu) ?? []).map(word => extractCategoryFromQuery(word)?.categoryNorm).filter(Boolean));
+  for (const [index, candidate] of candidates.entries()) {
     const phrase = clean(candidate);
-    if (!/^[\p{Lu}\d]/u.test(phrase) || GENERIC_RE.test(phrase)) continue;
-    // „in der Nähe von Schulen“: Das ist die gesuchte Objektart und kein Ort.
-    if (/^[\p{L}-]+$/u.test(phrase) && extractCategoryFromQuery(phrase)) continue;
+    if (!phrase || GENERIC_RE.test(phrase) || FILLER_RE.test(phrase)) continue;
+    if (index >= lower && !/^[\p{L}\d]/u.test(phrase)) continue;
+    // „in der Nähe von Schulen“: Das ist die gesuchte Objektart und kein Ort. Bei zwei Arten ist die zweite der Bezugspunkt.
+    if (/^[\p{L}-]+$/u.test(phrase) && extractCategoryFromQuery(phrase) && kinds.size < 2) continue;
     return phrase;
   }
   return null;

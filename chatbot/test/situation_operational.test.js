@@ -141,6 +141,17 @@ describe("Bezugspunkt", () => {
     await expect(resolve("Schulen im Umkreis von 2 km um Waldstraße 1")).rejects.toMatchObject({ code: GEO_ERROR_CODES.REFERENCE_WITHOUT_COORDINATES });
     await expect(resolve("Schulen in der Nähe von Keller unter Wasser")).rejects.toMatchObject({ code: GEO_ERROR_CODES.REFERENCE_AMBIGUOUS });
   });
+  it.each([["schulen im umkreis von 2 km um probeweg 3?", "probeweg 3"], ["Schulen 2 km um lindenallee 8", "lindenallee 8"], ["nächstes Krankenhaus bei probeweg 3", "probeweg 3"],
+    ["Schulen in der Nähe von musterdorf", "musterdorf"], ["Schulen in der Nähe des Pflegeheims", "Pflegeheims"], ["nächste Schule zur Hauptstraße 5", "Hauptstraße 5"]])("Ort in %s", (question, phrase) => {
+    expect(placePhrase(question)).toBe(phrase);
+  });
+  it.each(["Schulen in der Nähe", "Welche Schulen sind in unserer Nähe?", "nächste tankstelle", "Hydranten in der Nähe der Einsatzstellen", "Welche Schulen gibt es im Umkreis von 2 km?", "Wo ist der nächste Hydrant von uns?"])("kein Ort in: %s", question => {
+    expect(placePhrase(question)).toBeNull();
+  });
+  it("klein geschriebene Orte: finden oder nachfragen, nie der Mittelpunkt", async () => {
+    expect(await resolve("schulen im umkreis von 2 km um probeweg 3")).toMatchObject({ source: "INCIDENT" });
+    await expect(resolve("schulen im umkreis von 2 km um nirgendsweg 4")).rejects.toMatchObject({ code: GEO_ERROR_CODES.REFERENCE_UNKNOWN });
+  });
   it("Mittelpunkt nur ohne jede Ortsangabe und mit Hinweis", async () => {
     expect(placePhrase("Wo ist der nächste Hydrant?")).toBeNull();
     expect(await resolve("Wo ist der nächste Hydrant?")).toMatchObject({ source: "CENTER", label: expect.stringContaining("kein Ort angegeben") });
