@@ -39,6 +39,7 @@ Keine Migration, keine neuen Einstellungen.
 - Lageanalyse (#1004): `getExcludeContextForPrompt` übernimmt Bewertungen nur in den Prompt genau einer Rolle. Der gemeinsame Prompt mehrerer Rollen enthält keine Bewertungen mehr, weil sie auf Rollenwissen beruhen können. Die Filterung ähnlicher Vorschläge nach der Generierung (`filterSuggestionsForRole`) bleibt je Rolle unverändert.
 - Scan-KI (#989): Bricht der zweite Leseversuch oder eine Zeile ab, bleibt der bereits erkannte Text als Teilvorschlag erhalten. Das Zeitlimit je Feld ist unverändert.
 - KI-Benchmark (#1044): Ein Einzellauf ist ab der Startanforderung bis zu seinem Ende reserviert. Ein zweiter Start und eine Warteschlange erhalten HTTP 409, bevor Dienste gestoppt oder Bestätigungen geändert werden.
+- Lagekarte: Traf der regelmäßige Abgleich (30 s oder Socket-Ereignis) genau auf einen Schnitt, legte `applyLinks` die Fläche aus dem alten ESAS-Stand neu an; Gruppe und Popup gingen verloren. `st.cutting` nimmt die Fläche bis zum Abschluss von `finishCut` vom Abgleich aus. Native Teilflächen werden erst nach dem Schnitt gesucht und dadurch zuverlässig entfernt. Das war die Ursache des sporadisch fehlschlagenden Tests in `15-lagekarte-verknuepfung.spec.mjs`.
 - `chatbot/package-lock.json` (#865) passt wieder zu `package.json`, geprüft durch `chatbot/test/lockfile.test.js`. Die Installation im Workspace verwendet weiterhin die Lockdatei im Hauptordner.
 
 ## Ergänzung 21.12.2026 – Alarmzeit aus dem Einsatz-Feed
