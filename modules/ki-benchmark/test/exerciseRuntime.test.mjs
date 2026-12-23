@@ -194,3 +194,18 @@ test("Abbrechen beendet Lauf und Warteschlange, die übrigen Läufe bleiben gepl
   assert.deepEqual([...new Set(loaded)],[ids[0]]);
   assert.deepEqual((await call("status")).data.lastQueue,{total:3,completed:0,failed:0,open:3,reason:"Auf Anforderung abgebrochen"});
 });
+
+test("Warteschlange lässt sich auch zwischen zwei Startversuchen beenden",async()=>{
+  for(const [action,reason] of [["pause","Auf Anforderung pausiert"],["abort","Auf Anforderung abgebrochen"]]){
+    let waiting,loads=0;const reached=new Promise(resolve=>{waiting=resolve;});
+    const {call,runtime}=setup({wait:()=>{waiting();return new Promise(()=>{});},repository:{load:async()=>{loads++;throw new BenchmarkFailure("OPEN_REQUESTS");}}});
+    await call("queue",{body:{runIds:ids}});await reached;
+    const before=loads,{active,queue}=(await call("status")).data;
+    assert.deepEqual([active,queue.current],[null,ids[0]]);
+    assert.equal((await call(action,{},ids[1])).code,409,"nur mit der Kennung des letzten Laufs");
+    assert.equal((await call(action,{},queue.current)).code,200);
+    await runtime.settle();
+    assert.equal(loads,before,"kein weiterer Start");
+    assert.deepEqual((await call("status")).data.lastQueue,{total:3,completed:0,failed:0,open:3,reason});
+  }
+});

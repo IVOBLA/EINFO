@@ -277,6 +277,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         <button type="button" className={button} data-help="ki-benchmark.pause" disabled={pending||["pausing","aborting","cleaning"].includes(active.phase)} onClick={()=>send("pause",active.runId)}>Pausieren</button>
         <button type="button" className={button} data-help="ki-benchmark.abort" disabled={pending||active.phase==="aborting"} onClick={()=>send("abort",active.runId)}>Abbrechen</button>
       </>}
+      {!active&&live?.queue?.current&&<button type="button" className={button} data-help="ki-benchmark.queueStop" disabled={pending} onClick={()=>send("pause",live.queue.current)}>Warteschlange beenden</button>}
     </div>
     {!active&&!live?.maintenance&&!live?.queue&&<>
       <p>Das konfigurierte Modell der ausgewählten Aufgabe wird immer geprüft. Für weitere Modelle „Server abrufen“ wählen. Bis zu 32 Vergleichsmodelle und 128 Modell- und Parameterkombinationen sind möglich.</p>

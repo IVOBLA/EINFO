@@ -49,7 +49,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
   // Runs started one after the other. In memory only: after a restart of ESAS
   // the remaining runs are still planned and can be started again.
   let queue=null,lastQueue=null;
-  const queueView=()=>queue&&{total:queue.total,position:queue.position,remaining:[...queue.rest],continueOnFailure:queue.continueOnFailure};
+  const queueView=()=>queue&&{total:queue.total,position:queue.position,current:queue.current??null,remaining:[...queue.rest],continueOnFailure:queue.continueOnFailure};
   const sessions=new AsyncLocalStorage();
   async function authorize(actor){
     const session=sessions.getStore();
@@ -159,8 +159,14 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       if(action==="queue")checkQueue(request);
       else if(action!=="prepare"&&(typeof runId!=="string"||!validId.test(runId)))throw deny(400,"Ungültige Lauf-ID");
       if(action==="pause"||action==="abort"){
+        const own=queue,stop=action==="pause"?"Auf Anforderung pausiert":"Auf Anforderung abgebrochen";
+        // Between two runs no run is active, but the queue can still be ended.
+        if(own&&own.current===runId&&!(await manager.status(actor)).active){
+          own.stop=stop;own.wake?.();
+          return {runId,phase:"queue-ending"};
+        }
         const result=await manager[action]({actor,runId});
-        if(queue)queue.stop=action==="pause"?"Auf Anforderung pausiert":"Auf Anforderung abgebrochen";
+        if(own)own.stop=stop;
         return result;
       }
       if(!["prepare","start","queue"].includes(action))throw deny(400,"Unbekannte Übungsaktion");
@@ -245,11 +251,14 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       own.snapshot={...own.snapshot};
       for(const [key,value] of Object.entries(stopped??{}))own.snapshot[key]=own.snapshot[key]||value;
     }
+    if(own.stop)throw deny(409,own.stop);
     const runId=own.rest[0];
     writersConfirmedFor=own.confirmed?runId:null;
     await manager.start({actor:own.actor,runId});
     own.current=own.rest.shift();
     own.position=own.total-own.rest.length;
+    // Ended while this start was being accepted: stop at the first boundary.
+    if(own.stop)await manager.pause({actor:own.actor,runId}).catch(()=>{});
   });
   async function drain(own){
     let reason=null,attempt=1;
@@ -261,7 +270,8 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       else if(own.stop||["paused","aborted"].includes(outcome?.phase))reason=own.stop??"Lauf angehalten";
       else if(outcome?.phase==="failed"&&transient.has(code)&&outcome.nextIndex==null&&attempt<QUEUE_ATTEMPTS){
         attempt++;
-        await wait(10000);
+        await Promise.race([wait(10000),new Promise(resolve=>{own.wake=resolve;})]);
+        own.wake=null;
         if(!own.stop){
           own.rest.unshift(own.current);
           try{await launchNext(own);continue;}
