@@ -19,6 +19,7 @@ import { GEO_ERROR_CODES, geoError } from "../geo/geo_errors.js";
 import { extractCategoryFromQuery, queryWords, hasKeyword, asksForCategory, askedNoun, needsFireWaterNote, FIRE_WATER_NOTE, unknownObjectKind } from "../geo/object_kinds.js";
 import { resolveReference } from "../geo/reference_point.js";
 import { mentionsOperationalObject } from "../../../server/utils/operationalQuestion.mjs";
+import { selectIncidents } from "../geo/incident_filter.js";
 import { districtInText, districtLabel, resolveOwnDistrict, unknownDistrict, unknownMunicipality } from "../geo/place_names.js";
 import { getWeatherContext } from "../weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
 import { getPegelContext } from "../pegel/pegel_context.js"; // Pegel (BMLUK/eHYD) – eigenes Modul
@@ -823,7 +824,7 @@ export async function routeQuery(query, context = {}) {
         break;
 
       case IntentTypes.GEO_INCIDENT_POI:
-        results.data = await handleIncidentPoi(intent.params, context.incidents ?? []);
+        results.data = await handleIncidentPoi(intent.params, context.incidents ?? [], context.areas ?? []);
         results.context = results.data._postgisContext;
         break;
 
@@ -901,9 +902,9 @@ function addNotes(data, reference) {
 
 const metres = value => value < 1000 ? `${Math.round(value)} m` : `${(value / 1000).toFixed(1).replace(".", ",")} km`;
 /** Offene Einsatzstellen im Umkreis einer Einrichtung (Standard 1 km), mit Einrichtung und Entfernung. Eine SQL-Abfrage. */
-async function handleIncidentPoi({ categoryNorm, query }, incidents) {
-  const radiusM = extractRadius(query).radiusM || 1000, open = incidents.filter(i => i.status !== "Erledigt");
-  const located = open.filter(i => i.lat != null && i.lon != null), missing = open.length - located.length;
+export async function handleIncidentPoi({ categoryNorm, query }, incidents, areas = []) {
+  const radiusM = extractRadius(query).radiusM || 1000, { selected, description } = selectIncidents(query, incidents, areas);
+  const located = selected.filter(i => i.lat != null && i.lon != null), missing = selected.length - located.length;
   const rows = located.length ? await poiNearPoints({ points: located, categoryNorms: [categoryNorm], radiusM, limitPerPoint: 1 }) : [];
   const word = extractCategoryFromQuery(query).keyword, label = word[0].toUpperCase() + word.slice(1);
   const lines = rows.sort((a, b) => a.distance_m - b.distance_m).map(row => {
@@ -911,7 +912,7 @@ async function handleIncidentPoi({ categoryNorm, query }, incidents) {
     return `- ${i.nr} ${i.title} (${[...new Set([i.address, i.place])].filter(Boolean).join(", ")}): ${row.name || label + " ohne Namen"}, ${metres(row.distance_m)}`;
   });
   return { type: "geo_incident_poi", categoryNorm, count: rows.length, locations: rows,
-    _postgisContext: `${rows.length} von ${located.length} geprüften offenen Einsatzstellen liegen im Umkreis von ${metres(radiusM)} (Luftlinie) um eine Einrichtung der Art „${label}“${lines.length ? ":\n" + lines.join("\n") : "."}` +
+    _postgisContext: `${rows.length} von ${located.length} geprüften Einsatzstellen (${description}) liegen im Umkreis von ${metres(radiusM)} (Luftlinie) um eine Einrichtung der Art „${label}“${lines.length ? ":\n" + lines.join("\n") : "."}` +
       (missing ? `\n\n${missing} ${missing === 1 ? "Einsatzstelle" : "Einsatzstellen"} ohne Koordinaten nicht geprüft.` : "") };
 }
 

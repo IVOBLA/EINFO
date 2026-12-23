@@ -10,6 +10,7 @@ import { createAnalysisOverview } from "../server/analysis_context.js";
 import { buildSummarizationPromptData } from "../server/disaster_context.js";
 import { GEO_ERROR_CODES } from "../server/geo/geo_errors.js";
 import { extractCategoryFromQuery, unknownObjectKind } from "../server/geo/object_kinds.js";
+import { selectIncidents } from "../server/geo/incident_filter.js";
 import { placePhrase, resolveReference } from "../server/geo/reference_point.js";
 import { createJsonBodyParser } from "../server/middleware/jsonBodyParser.js";
 import { buildSituationAnalysisPrompts, buildSituationQuestionPrompt } from "../server/prompts.js";
@@ -143,6 +144,25 @@ describe("Bezugspunkt", () => {
   it("Mittelpunkt nur ohne jede Ortsangabe und mit Hinweis", async () => {
     expect(placePhrase("Wo ist der nächste Hydrant?")).toBeNull();
     expect(await resolve("Wo ist der nächste Hydrant?")).toMatchObject({ source: "CENTER", label: expect.stringContaining("kein Ort angegeben") });
+  });
+});
+
+describe("Einsatzstellen in der Nähe von Einrichtungen", () => {
+  const incidents = [{ nr: "E-1", place: "Musterdorf", address: "Probeweg 3", status: "Neu", area: "nord" }, { nr: "E-2", place: "Testkirchen", address: "Hauptstraße 1", status: "In Bearbeitung" },
+    { nr: "E-3", place: "Musterdorf", address: "", status: "Erledigt" }, { nr: "E-4", place: "", address: "Dorfplatz 1, Testkirchen", status: "Neu" }];
+  const areas = [{ id: "nord", title: "Abschnitt Nord" }];
+  it.each([["Welche Einsatzstellen liegen in der Nähe eines Krankenhauses?", "E-1 E-2 E-4", "offen"],
+    ["Welche Einsatzstellen in Testkirchen liegen in der Nähe einer Schule?", "E-2 E-4", "offen, in Testkirchen"],
+    ["Wie viele neue Einsatzstellen liegen im Umkreis von 500 m um eine Schule?", "E-1 E-4", "Neu"],
+    ["Welche erledigten Einsatzstellen sind in der Nähe einer Schule?", "E-3", "erledigt"],
+    ["Welche Einsatzstellen im Abschnitt Nord liegen in der Nähe von Tankstellen?", "E-1", "offen, im Abschnitt Nord"]])("%s", (question, expected, description) => {
+    const result = selectIncidents(question, incidents, areas);
+    expect([result.selected.map(i => i.nr).join(" "), result.description]).toEqual([expected, description]);
+  });
+  it.each([["Welche Einsatzstellen in Graz liegen in der Nähe einer Schule?", "Graz"], ["Welche Einsatzstellen liegen nicht in der Nähe einer Schule?", "nicht"],
+    ["Welche Einsatzstellen im Bezirk Testkirchen liegen in der Nähe einer Schule?", "Bezirk"], ["Welche Einsatzstellen liegen in der Nähe einer Schule und einer Tankstelle?", "Schule"],
+    ["Welche Einsatzstellen ohne Einheiten liegen in der Nähe einer Schule?", "ohne"]])("fragt nach: %s", (question, word) => {
+    expect(() => selectIncidents(question, incidents, areas)).toThrow(`„${word}“`);
   });
 });
 

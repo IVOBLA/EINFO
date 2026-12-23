@@ -866,7 +866,8 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
         scenarioConfig: { bbox },
         taskType: taskType,
         operationalChat: true,
-        incidents: operational.status === "ok" ? operational.incidents : []
+        incidents: operational.status === "ok" ? operational.incidents : [],
+        areas: operational.status === "ok" ? operational.areas : []
       });
       const data = geoResult?.data;
       const reply = (answer, preview) => directGeoAnswer({ question, role: normalizedRole, context, onToken, answer, preview });
