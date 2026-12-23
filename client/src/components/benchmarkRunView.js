@@ -11,6 +11,13 @@ export function runTitle(run){
   const title=special[run?.kind]??[TASKS[task],modes[mode]].filter(Boolean).join(" · ");
   return (run?.retryOf?"Fehlerwiederholung · ":"")+(title||"Lauf");
 }
+// Dateiname nennt Test, Zeitpunkt und Kurzkennung, z. B. ESAS-KI_Lagefragen-Kurztest_2026-12-23_0755_1a2b3c4d_Pruefpaket.json
+export function runFileName(run,suffix){
+  const plain=runTitle(run).replace(/[äöüÄÖÜß]/g,c=>({"ä":"ae","ö":"oe","ü":"ue","Ä":"Ae","Ö":"Oe","Ü":"Ue","ß":"ss"})[c]).replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const date=new Date(run.created_at),two=n=>String(n).padStart(2,"0");
+  const time=Number.isNaN(date.getTime())?"":date.getFullYear()+"-"+two(date.getMonth()+1)+"-"+two(date.getDate())+"_"+two(date.getHours())+two(date.getMinutes());
+  return ["ESAS-KI",plain,time,String(run.id).slice(0,8)].filter(Boolean).join("_")+suffix;
+}
 export const runModel=run=>run?.model?run.model+(run.moreModels?" + weitere":""):"";
 export function runTime(run){
   const date=new Date(run?.created_at);
@@ -79,4 +86,22 @@ export function deleteSummary({deleted,failed}){
   const shown=failed.slice(0,5);
   return deleted+" gelöscht, "+failed.length+" nicht gelöscht: "+shown.map(({run,message})=>runLabel(run)+" – "+message).join(" | ")+
     (failed.length>shown.length?" | und "+(failed.length-shown.length)+" weitere":"");
+}
+// Warteschlange: ausgewählte, sonst alle startbaren Läufe in der Reihenfolge ihrer Planung.
+export function queueSelection(runs,selected,canStart){
+  const possible=runs.filter(run=>startable(run)&&canStart(run)).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  const chosen=possible.filter(run=>selected.has(run.id));
+  return {possible,runs:chosen.length?chosen:possible,selected:chosen.length>0};
+}
+export function queueQuestion(runs,continueOnFailure){
+  return runs.length+(runs.length===1?" Lauf":" Läufe")+" nacheinander starten?\n\n"+runs.map((run,i)=>(i+1)+". "+runLabel(run)).join("\n")+
+    "\n\n"+(continueOnFailure?"Schlägt ein Lauf fehl, folgt der nächste.":"Schlägt ein Lauf fehl, bleiben die übrigen geplant.")+
+    " „Pausieren“ oder „Abbrechen“ beendet auch die Warteschlange.\n\nBis zum letzten Lauf ist der Stabsbetrieb gesperrt, Fetcher, Chatbot und Worker bleiben gestoppt. Vor jedem Lauf prüft ESAS die Anmeldung. Die automatische Abmeldung muss daher länger eingestellt sein als der längste Lauf.\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
+}
+export function queueLines(live,nameOf){
+  const {queue,lastQueue}=live??{};
+  if(queue)return ["Warteschlange · Lauf "+queue.position+" von "+queue.total+(queue.remaining.length?" · danach: "+nameOf(queue.remaining[0]):"")];
+  if(!lastQueue)return [];
+  return ["Warteschlange beendet · "+lastQueue.completed+" abgeschlossen, "+lastQueue.failed+" fehlgeschlagen"+(lastQueue.open?", "+lastQueue.open+" offen":""),
+    ...(lastQueue.reason?["Grund: "+lastQueue.reason]:[])];
 }

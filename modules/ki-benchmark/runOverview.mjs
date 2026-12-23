@@ -24,6 +24,10 @@ export function describeRun({task,textMode,sequence,fixtureVersion,failureCode,f
     retryable:!row.retryOf&&row.catalog_version===CATALOG_VERSION,
     ...(["failed","aborted","recovery"].includes(row.status)||isFailureCode(failureCode)?{failure:runFailure(failureCode,failureHint)}:{})};
 }
+export function runKind(run){
+  const item=run?.plan?.[0];
+  return kindOf(item?.fixture?.task,item?.textMode,item?.sequence);
+}
 export function isOutdatedRun(run){
   const item=run?.plan?.[0];
   return !!item?.fixture&&outdated({kind:kindOf(item.fixture.task,item.textMode,item.sequence),

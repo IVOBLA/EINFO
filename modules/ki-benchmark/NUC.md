@@ -119,6 +119,10 @@ Im Adminpanel unter KI-Modell-Verwaltung → Modellbenchmark mit entsperrtem Mas
 „Server abrufen“, Kandidaten unter „Modellserver“ markieren, „Lauf planen“ und „Starten“. Die Ansicht bis zum Abschluss
 geöffnet lassen. „Pausieren“ hält an der nächsten Fallgrenze; dieselbe Lauf-ID später mit „Fortsetzen“ weiterführen.
 
+Mehrere geplante Läufe startet „Alle geplanten nacheinander starten“ automatisch hintereinander, bei angekreuzten Läufen
+nur diese. Vorher alle Einstellungen speichern und die automatische Abmeldung länger einstellen als den längsten Lauf.
+Nach einem Neustart von ESAS bleiben die übrigen Läufe geplant und sind erneut zu starten.
+
 Bei der Hochwasserübung enthält das Prüfpaket je Schritt die von Core bestätigten Operationen
 (`appliedOperations`, ohne Bestätigung `null`). Vom vollständigen Nachrichtenverlauf wird nur die SHA-256-Prüfsumme
 (`modelContextSha256`) ausgegeben. Fehlt diese bei einem älteren Übungslauf, ist kein Prüfpaket möglich.
@@ -126,7 +130,8 @@ Läufe mit Wissensbasis liefern ein vertrauliches Prüfpaket: Es enthält gefund
 vorhanden, auch bestätigte Antworten und Korrekturen aus dem Betrieb. Nicht öffentlich ablegen.
 Auch eigene Textfälle müssen vollständig fiktiv sein. Eingabe, Sollfakten und Modellantwort werden exportiert.
 
-Nach jedem Lauf PDF, CSV, JSON und das Prüfpaket sichern.
+Nach jedem Lauf das Prüfpaket sichern. Es enthält Test, Einstellungen, Antworten und Zeiten. Bei Meldezettel-Scans und
+fehlgeschlagenen Läufen stattdessen den JSON-Export verwenden, PDF und CSV nach Bedarf.
 Das Prüfpaket im Claude-Projekt „EINFO“ hochladen und die
 Bewertungsdatei von Claude unter „Bewertungen importieren“ einlesen. Eine Profilübernahme ist eine gesonderte
 Bestätigung im Adminpanel.

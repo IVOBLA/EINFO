@@ -96,6 +96,10 @@ test("Ollama model descriptions and inventory require actual advertised capabili
     return {ok:true,json:async()=>response};
   }});
   assert.deepEqual(await adapter.describeModel("model"),{capabilities:["completion","vision","thinking"],thinkingValues:[true,false]});
+  const detailed=createOllamaAdapter({baseUrl:"http://localhost:11434",fetchImpl:async()=>({ok:true,json:async()=>({capabilities:["completion"],
+    parameters:'presence_penalty               1.5\nstop                           "<|im_end|>"\nstop                           "ENDE"\ntop_k                          20',details:{family:"qwen35",parameter_size:"9B"}})})});
+  assert.deepEqual(await detailed.describeModel("model"),{capabilities:["completion"],thinkingValues:null,
+    modelDefaults:{presence_penalty:1.5,stop:["<|im_end|>","ENDE"],top_k:20},details:{family:"qwen35",parameterSize:"9B"}});
   assert.equal((await adapter.inventory()).version,"test");
   assert.deepEqual(requests[0],["/api/show","POST",JSON.stringify({model:"model"}),"error"]);
   assert.match(adapter.serverFingerprint,/^[a-f0-9]{64}$/);

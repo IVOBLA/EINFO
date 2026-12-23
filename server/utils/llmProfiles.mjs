@@ -38,6 +38,8 @@ export function applyLlmProfile(raw,{seed,profile,chatModel,simModel,summaryMode
   const cpu=profile.startsWith("cpu")||profile==="minimal";
   const skipped=[];
   let config=normalizeTaskConfig(raw);
+  // Der Installer trägt das Embedding-Modell in server/.env ein und baut damit den Index auf
+  config={...config,embedding:{...config.embedding,model:null}};
   for(const [key,base] of Object.entries(normalizeTaskConfig(seed).tasks)){
     if(config.tasks[key].server!==LOCAL_LLM_SERVER_ID){skipped.push(key);continue;}
     const simulation=!CHAT_TASKS.has(key)&&!["summarization","scan"].includes(key);

@@ -6,6 +6,7 @@ import {createCustomCaseService} from "./customCases.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
 import {countApprovedScanReferences} from "./ocrFixtures.mjs";
 import {buildScanCases} from "./scanImport.mjs";
+import {describeRunFile} from "./runDescription.mjs";
 import {exportCsv,exportJson,exportPdf} from "./export.mjs";
 
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -63,6 +64,7 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     // unlocked master key; logged with ESAS user (Config revision 3).
     router.put("/execution-grant",(req,res)=>runtime.handle(req,res,"grant"));
     router.post("/prepare",(req,res)=>runtime.handle(req,res,"prepare"));
+    router.post("/queue",(req,res)=>runtime.handle(req,res,"queue"));
     for(const action of ["start","pause","abort"])
       router.post("/runs/:id/"+action,(req,res)=>runtime.handle(req,res,action,req.params.id));
   }
@@ -186,7 +188,7 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
     // Generate before setting download headers so validation errors remain
     // normal JSON error responses, not corrupt attachments.
     const data=format==="pdf"?await exportPdf(rows,meta):
-      format==="csv"?exportCsv(rows):exportJson(rows,meta);
+      format==="csv"?exportCsv(rows):exportJson(rows,{...meta,run:describeRunFile(await repository.load(id))});
     res.set("Content-Disposition","attachment; filename=ki-benchmark-"+id+"."+format);
     res.type(format==="pdf"?"application/pdf":format==="csv"?"text/csv":"application/json").send(data);
   }));

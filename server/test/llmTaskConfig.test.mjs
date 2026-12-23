@@ -100,3 +100,15 @@ test("Lesen ist tolerant: ungültige oder verwaiste Einträge fallen auf den lok
   assert.equal(config.tasks.analysis.server,"ki-2");
   assert.equal(resolveLlmServerUrl(config,"kaputt"),null);
 });
+
+test("Embedding-Modell: Auswahl speichern, unverändert lassen und auf die Vorgabe zurücksetzen",()=>{
+  assert.equal(normalizeTaskConfig(seed).embedding.model,null,"Bestand: Vorgabe aus server/.env");
+  const chosen=applyLlmServers(seed,{servers:[KI2],embeddingServer:"ki-2",embeddingModel:" qwen3-embedding:4b "});
+  assert.deepEqual(chosen.embedding,{server:"ki-2",model:"qwen3-embedding:4b"});
+  assert.equal(applyLlmServers(chosen,{servers:[KI2]}).embedding.model,"qwen3-embedding:4b","ohne Angabe unverändert");
+  assert.equal(applyTaskUpdates(chosen,"chat",{temperature:0.2}).embedding.model,"qwen3-embedding:4b");
+  for(const empty of [null,""])assert.equal(applyLlmServers(chosen,{servers:[KI2],embeddingModel:empty}).embedding.model,null);
+  for(const embeddingModel of [5,{},"a\nb","x".repeat(201)])
+    assert.throws(()=>applyLlmServers(chosen,{servers:[KI2],embeddingModel}),{status:400});
+  assert.equal(normalizeTaskConfig({...seed,embedding:{model:7}}).embedding.model,null);
+});

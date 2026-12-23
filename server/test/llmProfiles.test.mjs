@@ -126,3 +126,8 @@ test("Installer: Embedding-Modell und Index-Aufbau gehören zusammen, Einstellun
   const order=['ollama pull "$EMBED_MODEL"','set_env LLM_EMBED_MODEL "$EMBED_MODEL"',"app_db_script buildKnowledgeIndex.mjs"].map(text=>setup.indexOf(text));
   assert.ok(order.every(index=>index>0)&&order[0]<order[1]&&order[1]<order[2],String(order));
 });
+
+test("KI-Profil des Installers setzt die Auswahl des Embedding-Modells auf server/.env zurück",()=>{
+  const chosen={...seed,embedding:{server:"local",model:"qwen3-embedding:4b"}};
+  assert.deepEqual(applyLlmProfile(chosen,gpu).config.embedding,{server:"local",model:null});
+});

@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
+import {applyEmbeddingSettings} from "../../../chatbot/server/config.js";
 import {createExerciseManager} from "../exerciseManager.mjs";
 import {chunksInContext,createKnowledgeProvider,validKnowledgeFingerprint,KNOWLEDGE_CHANGED,KNOWLEDGE_OUTDATED} from "../knowledgeProvider.mjs";
 import {compareRun} from "../runComparison.mjs";
@@ -64,6 +65,12 @@ test("Stabschat mit Wissensbasis: produktive Suche, Fingerabdruck, Embedding-Aus
   assert.equal(packet.confidential,true);assert.equal(packet.confidentialityNote,KNOWLEDGE_NOTE);
   assert.deepEqual(packet.knowledge,fingerprint);
   assert.ok(packet.cases.every(c=>c.knowledge.chunks.every(k=>k.id&&k.fileName&&k.text&&"score" in k)&&"file" in c.source));
+  // One file is enough for the evaluation: test, all settings and times.
+  assert.deepEqual([packet.run.test.kind,packet.run.test.title,packet.run.test.steps],["chat/knowledge-quick","Stabschat · mit Wissensbasis · Kurztest",10]);
+  assert.deepEqual([packet.run.knowledge.embeddingModel,packet.run.knowledge.topK],[embedding.name,fingerprint.limits.topK]);
+  assert.equal(packet.run.settingsComplete,true);
+  assert.equal(packet.measurements.length,10);
+  assert.ok(packet.measurements.every((m,i)=>m.index===i&&m.durationMs>0));
   const broken=structuredClone(f.rows());broken[3].result.knowledgeDigest="0".repeat(64);
   assert.throws(()=>reviewPackage(f.run(),broken),/Fundstellen/);
   // Exports never contain document text.
@@ -231,4 +238,15 @@ test("Embedding-Modell auf eigenem Server wird am Laufende entladen; nicht errei
   assert.equal(await provider.release({expected}),true);
   await other.close();
   assert.equal(await provider.release({expected}),false);
+});
+
+test("Embedding-Modell aus dem Adminpanel gilt ohne Neustart auch für den Benchmark",async t=>{
+  const f=await setup(t);
+  t.after(()=>applyEmbeddingSettings(null));
+  f.configuration.embedding={server:"local",model:"anderes-embedding"};
+  await assert.rejects(f.prepare("knowledge-quick"),/passt nicht zum Embedding-Modell/);
+  f.configuration.embedding.model=embedding.name;
+  const {total}=await f.prepare("knowledge-quick");
+  assert.equal(total,10);
+  assert.equal(f.run().plan[0].knowledge.embedding.name,embedding.name);
 });

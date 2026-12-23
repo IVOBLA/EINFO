@@ -1,15 +1,22 @@
 import React,{useState} from "react";
 import {RunCheckbox,RunSelectionBar} from "./BenchmarkRunSelection.jsx";
-import {deleteQuestion,runActions,runFailure,runModel,runStatus,runTime,runTitle,visibleRuns} from "./benchmarkRunView.js";
+import {deleteQuestion,queueSelection,runActions,runFailure,runModel,runStatus,runTime,runTitle,visibleRuns} from "./benchmarkRunView.js";
 
 const button="rounded border bg-white px-2 py-1 disabled:opacity-50";
 // Laufliste: eine Zeile je Lauf, häufige Aktionen sichtbar, der Rest unter „Mehr“.
 export default function BenchmarkRunList({runs,deletable,locked,busy,disabled,executionAvailable,reviewId,comparisonId,
   onCompare,onReview,onRetry,onDownload,onImport,onDelete,renderDetails,selection,control,canStart}){
-  const [older,setOlder]=useState(false),[more,setMore]=useState(null);
+  const [older,setOlder]=useState(false),[more,setMore]=useState(null),[continueOnFailure,setContinueOnFailure]=useState(true);
   const view=visibleRuns(runs,older);
   if(!runs.length)return <p className="text-gray-500">Keine gespeicherten Läufe.</p>;
+  const queue=queueSelection(view.rows,selection.ids,canStart);
   return <div className="space-y-2">
+    {control&&queue.possible.length>1&&<div className="flex flex-wrap items-center gap-3">
+      <button type="button" className={button} data-help="ki-benchmark.queue" disabled={control.blocked} onClick={()=>control.queue(queue.runs,continueOnFailure)}>
+        {queue.selected?"Auswahl":"Alle geplanten"} nacheinander starten ({queue.runs.length})</button>
+      <label className="flex items-center gap-2"><input type="checkbox" data-help="ki-benchmark.queueContinue" disabled={control.blocked} checked={continueOnFailure} onChange={e=>setContinueOnFailure(e.target.checked)}/>
+        Nach einem Fehler mit dem nächsten Lauf fortfahren</label>
+    </div>}
     {view.older>0&&<label className="flex items-center gap-2">
       <input type="checkbox" data-help="ki-benchmark.showOlder" checked={older} onChange={e=>setOlder(e.target.checked)}/>
       Ältere Läufe anzeigen ({view.older})</label>}

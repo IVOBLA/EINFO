@@ -73,7 +73,8 @@ describe("Vektor-Index", () => {
     // Liefert auch kein Teil einen Vektor, gilt der Text als nicht einbettbar
     fetchMock.mockImplementation(async () => invalid());
     await expect(embedText("Lage an den Stab melden")).rejects.toThrow(/keinen gültigen Vektor/);
-    expect(Array.from((await embedTextBatch(["Lage"]))[0]).every((value) => value === 0)).toBe(true);
+    // Platzhalter in der Vektorlänge des Modells, unabhängig von RAG_DIM
+    expect(Array.from((await embedTextBatch(["Lage"]))[0])).toEqual([0, 0, 0]);
   });
 
   it("legt ohne vorhandenen Index mit der ersten bestätigten Antwort einen an", async () => {

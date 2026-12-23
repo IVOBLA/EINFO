@@ -5,7 +5,7 @@ import {chatbotDatabaseRegistry} from "./database_registry.js";
 import {currentChatbotBehavior} from "./chatbot_behavior_db.js";
 const profileName = process.env.CHATBOT_PROFILE || "default";
 
-import {SHIPPED_INDEX_MODEL} from "../../server/utils/knowledgeIndex.mjs";
+import {SHIPPED_INDEX_MODEL,embeddingSettings} from "../../server/utils/knowledgeIndex.mjs";
 import {normalizeTaskConfig,selectTaskConfig,getDefaultRagForTask,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID} from "../../server/utils/llmTaskConfig.mjs";
 export {normalizeTaskConfig,applyGlobalModelOverride,applyTaskUpdates,applyLlmServers,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID,selectTaskConfig,GEO_RAG_EXCLUDE_DOC_TYPES,
   normalizeGeoConfig,mergeTaskGeoConfig,normalizeRagConfig,mergeTaskRagConfig,getDefaultRagForTask,DEFAULT_RAG_CONFIG,DEFAULT_RAG_BY_TASK} from "../../server/utils/llmTaskConfig.mjs";
@@ -241,8 +241,18 @@ export const CONFIG = {
 
 // Capture base deployment/index settings before installing request-policy getters.
 // Actual AI requests obtain validated Config settings before running.
+// Den Chatbot startet der Hauptserver mit dem im Adminpanel gewählten Embedding-Modell (LLM_EMBED_MODEL). Im
+// Hauptserver selbst (KI-Modellbenchmark) kann die Auswahl wechseln und wird vor jeder Suche übernommen.
+let embeddingChoice=null;
+export function applyEmbeddingSettings(config){
+  const settings=embeddingSettings(config);
+  embeddingChoice=settings.chosen?settings:null;
+}
+const staticEmbedModel=CONFIG.llmEmbedModel,staticEmbedNumGpu=CONFIG.llmEmbedNumGpu;
 const staticRag=CONFIG.rag,staticMemory=CONFIG.memoryRag,staticPrompt=CONFIG.prompt,staticSeed=CONFIG.defaultSeed;
 Object.defineProperties(CONFIG,{
+  llmEmbedModel:{enumerable:true,get(){return embeddingChoice?.model??staticEmbedModel;}},
+  llmEmbedNumGpu:{enumerable:true,get(){return embeddingChoice?embeddingChoice.numGpu:staticEmbedNumGpu;}},
   rag:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{...staticRag,topK:p.ragTopK,maxContextChars:p.ragMaxContextChars,scoreThreshold:p.ragScoreThreshold}:staticRag;}},
   memoryRag:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{longScenarioMinItems:p.memoryLongScenarioMinItems,maxAgeMinutes:p.memoryMaxAgeMinutes,recencyHalfLifeMinutes:p.memoryRecencyHalfLifeMinutes,longScenarioTopK:p.memoryLongScenarioTopK}:staticMemory;}},
   prompt:{enumerable:true,get(){const p=currentChatbotBehavior();return p?{maxBoardItems:p.promptMaxBoardItems,maxAufgabenItems:p.promptMaxTasks,maxProtokollItems:p.promptMaxProtocol}:staticPrompt;}},

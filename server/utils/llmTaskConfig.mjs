@@ -378,12 +378,17 @@ export function normalizeTaskConfig(parsed){
       rag:mergeTaskRagConfig(getDefaultRagForTask(key),task.rag)};
   }
   return {globalModelOverride:parsed.globalModelOverride??null,servers,
-    embedding:{server:pickServer(parsed.embedding?.server)},tasks};
+    embedding:{server:pickServer(parsed.embedding?.server),model:pickEmbeddingModel(parsed.embedding?.model)},tasks};
+}
+// null = Vorgabe aus server/.env (LLM_EMBED_MODEL)
+function pickEmbeddingModel(value){
+  return typeof value==="string"&&value.trim()&&value.length<=200&&!/[\r\n\0]/.test(value)?value.trim():null;
 }
 
 /**
  * Ersetzt die Serverliste und setzt Server für Embeddings und Aufgaben in EINEM Schritt.
- * input = {servers:[{id,label,baseUrl}], embeddingServer?, taskServers?:{<task>:<serverId>}}
+ * input = {servers:[{id,label,baseUrl}], embeddingServer?, embeddingModel?, taskServers?:{<task>:<serverId>}}
+ * embeddingModel: null oder leer = Vorgabe aus server/.env; ohne Angabe unverändert.
  * Ein Server, der nach der Änderung noch von einer Aufgabe oder den Embeddings verwendet wird,
  * kann nicht entfernt werden.
  */
@@ -406,9 +411,14 @@ export function applyLlmServers(raw,input){
   }
   const embeddingServer=input.embeddingServer===undefined?config.embedding.server:input.embeddingServer;
   if(typeof embeddingServer!=="string"||!known.has(embeddingServer))throw bad("Unbekannter Server für Embeddings: "+embeddingServer);
+  let embeddingModel=config.embedding.model;
+  if(input.embeddingModel!==undefined){
+    embeddingModel=pickEmbeddingModel(input.embeddingModel);
+    if(!embeddingModel&&input.embeddingModel!==null&&input.embeddingModel!=="")throw bad("Ungültiges Embedding-Modell");
+  }
   const stillUsed=Object.entries(tasks).filter(([,t])=>!known.has(t.server)).map(([k,t])=>`${k} (${label(t.server)})`);
   if(stillUsed.length)throw bad("Server wird noch verwendet von: "+stillUsed.join(", "));
-  return {...config,servers,embedding:{server:embeddingServer},tasks};
+  return {...config,servers,embedding:{server:embeddingServer,model:embeddingModel},tasks};
 }
 
 /** Adresse eines Servers; null = lokaler Server (LLM_BASE_URL des Chatbots). */

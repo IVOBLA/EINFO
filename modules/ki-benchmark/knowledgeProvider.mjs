@@ -6,7 +6,7 @@
 import {BenchmarkFailure,failureCode} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
-import {CONFIG} from "../../chatbot/server/config.js";
+import {CONFIG,applyEmbeddingSettings} from "../../chatbot/server/config.js";
 import {runWithChatbotBehavior} from "../../chatbot/server/chatbot_behavior_db.js";
 import {getEnhancedContext} from "../../chatbot/server/rag/query_router.js";
 import {describeKnowledgeIndex} from "../../chatbot/server/rag/rag_vector.js";
@@ -68,6 +68,7 @@ export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBeha
     const serverId=config.embedding?.server||"local";
     const baseUrl=serverId==="local"?localBaseUrl:resolveLlmServerUrl(config,serverId);
     if(!baseUrl)throw conflict("Konfigurierter Embedding-Server nicht verfügbar");
+    applyEmbeddingSettings(config);
     const index=await describeIndex();
     if(index?.usable!==true||!sha.test(index.digest??""))
       throw conflict("Wissensindex fehlt oder passt nicht zum Embedding-Modell. Im Adminpanel „Indexierung starten“ ausführen.");

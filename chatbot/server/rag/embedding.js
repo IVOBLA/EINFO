@@ -4,6 +4,8 @@ import { CONFIG, getEmbeddingBaseUrl } from "../config.js";
 import { logDebug, logError, logInfo } from "../logger.js";
 
 const embeddingCache = new Map();
+// Vektorlänge des Modells, z. B. bge-m3 1024, qwen3-embedding:4b 2560. RAG_DIM gilt nur bis zur ersten Antwort.
+let lastDimension = null;
 
 function rememberEmbedding(key, value) {
   if (CONFIG.embeddingCacheSize <= 0) return;
@@ -36,7 +38,7 @@ async function requestEmbedding(text, { numGpu, timeoutMs, baseUrl: fixedBaseUrl
   };
 
   // Embedding-Server laut Adminpanel (Standard: lokaler Ollama). Index und Anfragen müssen dasselbe
-  // Embedding-Modell verwenden – der Server darf wechseln, das Modell (LLM_EMBED_MODEL) nur mit neuem Index.
+  // Embedding-Modell verwenden – der Server darf wechseln, das Modell nur mit neuem Index.
   // /api/embed kürzt Texte über der Modellgrenze (mxbai: 512 Tokens); das ältere /api/embeddings lehnt sie ab.
   const baseUrl = fixedBaseUrl || await getEmbeddingBaseUrl();
   let resp;
@@ -75,14 +77,7 @@ async function requestEmbedding(text, { numGpu, timeoutMs, baseUrl: fixedBaseUrl
     throw new Error("Invalid embedding response");
   }
   
-  // Dimension prüfen
-  if (vec.length !== CONFIG.rag.dim) {
-    logDebug("Embedding-Dimension weicht ab", { 
-      expected: CONFIG.rag.dim, 
-      actual: vec.length 
-    });
-  }
-  
+  lastDimension = vec.length;
   const arr = Float32Array.from(vec);
   return arr.some((value) => value !== 0) && arr.every(Number.isFinite) ? arr : null;
 }
@@ -151,7 +146,7 @@ export async function embedTextBatch(texts, batchSize = 4, options = {}) {
       batch.map(text => 
         embedText(text, options).catch(err => {
           logError("Batch-Embedding-Fehler", { error: String(err) });
-          return new Float32Array(CONFIG.rag.dim);
+          return new Float32Array(lastDimension ?? CONFIG.rag.dim);
         })
       )
     );

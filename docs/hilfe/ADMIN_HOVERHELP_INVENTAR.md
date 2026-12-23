@@ -5,16 +5,16 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 631 |
-| davon mit Hoverhelp | 631 (100 %) |
-| Hilfetexte (Controls) | 636 |
+| Bedienelemente im Adminpanel | 635 |
+| davon mit Hoverhelp | 635 (100 %) |
+| Hilfetexte (Controls) | 640 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
 
 | helpId | Titel | Bedienelemente |
 |---|---|---|
-| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 66 |
+| `ki-benchmark` | KI-Modellbenchmark (optionales Zusatzmodul) | 69 |
 | `workplaces` | Stabsstellenspezifische Arbeitsansichten | 8 |
 | `master-unlock` | Master entsperren | 2 |
 | `master-setup` | Master-Key initial setzen | 4 |
@@ -53,7 +53,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
-| `llm` | KI-Modell-Verwaltung | 66 |
+| `llm` | KI-Modell-Verwaltung | 67 |
 | `scenario-templates` | Szenariovorlagen | 6 |
 | `knowledge` | Wissensbasis (RAG) | 5 |
 | `filter` | Hybrid-Filter | 31 |
@@ -327,6 +327,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.poll` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.pause` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.abort` |
+| components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.queueStop` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.mode` |
 | components/BenchmarkAdminPanel.jsx | select | `ki-benchmark.sweep` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.servers` |
@@ -368,6 +369,8 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/BenchmarkAdminPanel.jsx | input:checkbox | `ki-benchmark.confirmReference` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.save` |
 | components/BenchmarkAdminPanel.jsx | button:button | `ki-benchmark.cancel` |
+| components/BenchmarkRunList.jsx | button:button | `ki-benchmark.queue` |
+| components/BenchmarkRunList.jsx | input:checkbox | `ki-benchmark.queueContinue` |
 | components/BenchmarkRunList.jsx | input:checkbox | `ki-benchmark.showOlder` |
 | components/BenchmarkRunList.jsx | button:button | `ki-benchmark.start` |
 | components/BenchmarkRunList.jsx | button:button | `ki-benchmark.comparison` |
@@ -508,6 +511,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | button:button | `llm.serverRemove` |
 | components/LLMModelManager.jsx | button:button | `llm.serverAdd` |
 | components/LLMModelManager.jsx | select | `llm.embeddingServer` |
+| components/LLMModelManager.jsx | select | `llm.embeddingModel` |
 | components/LLMModelManager.jsx | summary | `llm.task` |
 | components/LLMModelManager.jsx | select | `llm.server` |
 | components/LLMModelManager.jsx | input:text | `llm.model` |

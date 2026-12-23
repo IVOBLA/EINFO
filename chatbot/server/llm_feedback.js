@@ -309,7 +309,7 @@ async function saveLearnedResponses() {
     await fsPromises.writeFile(
       LEARNED_EMBEDDINGS_FILE,
       JSON.stringify({
-        dim: CONFIG.rag.dim,
+        dim: learnedEmbeddings[0]?.length ?? CONFIG.rag.dim,
         embedModel: CONFIG.llmEmbedModel,
         vectors: learnedEmbeddings.map(v => Array.from(v))
       }, null, 2),

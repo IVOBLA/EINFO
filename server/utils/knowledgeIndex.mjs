@@ -57,6 +57,23 @@ export async function writeIndexFiles({ knowledgeIndexLocalDir }, meta, vectors)
 export const SHIPPED_INDEX_MODEL = "mxbai-embed-large";
 const bareName = (name) => String(name || "").replace(/:latest$/, "");
 
+/**
+ * Gültiges Embedding-Modell: Auswahl im Adminpanel vor LLM_EMBED_MODEL (server/.env) vor dem Modell des ausgelieferten
+ * Index. numGpu: LLM_EMBED_NUM_GPU gilt immer. Fehlt der Wert, rechnet ein im Adminpanel gewähltes Modell auf der CPU
+ * (wie bei Einrichtung durch den Installer), damit der Grafikspeicher dem Sprachmodell bleibt.
+ */
+export function embeddingSettings(config, env = process.env) {
+  const chosen = config?.embedding?.model || null;
+  const numGpu = env.LLM_EMBED_NUM_GPU ? Number(env.LLM_EMBED_NUM_GPU) : chosen ? 0 : null;
+  return { chosen, model: chosen || env.LLM_EMBED_MODEL || SHIPPED_INDEX_MODEL, numGpu };
+}
+
+/** Umgebung für Chatbot und Index-Aufbau. Ohne Auswahl im Adminpanel leer, dann gilt server/.env. */
+export function embeddingEnvironment(config, env = process.env) {
+  const { chosen, model, numGpu } = embeddingSettings(config, env);
+  return chosen ? { LLM_EMBED_MODEL: model, LLM_EMBED_NUM_GPU: String(numGpu) } : {};
+}
+
 /** Embedding-Modell, mit dem der Index aufgebaut wurde. */
 export function indexEmbedModel(meta) {
   return meta?.embedModel || SHIPPED_INDEX_MODEL;

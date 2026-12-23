@@ -467,8 +467,12 @@ Hinweise:
 * Anfragen an den KI-Rechner enthalten Einsatzdaten und laufen unverschlüsselt über `http`. Den Rechner daher nur im
   eigenen, geschützten Netz betreiben. Eine Adresse mit `https://` (z. B. über einen Reverse Proxy vor Ollama) wird
   ebenfalls angenommen; Benutzername/Passwort in der Adresse sind nicht erlaubt.
-* Für die Embeddings muss auf dem gewählten Server das Embedding-Modell aus `server/.env` (`LLM_EMBED_MODEL`)
-  installiert sein, sonst passt der vorhandene RAG-Index nicht.
+* Das Embedding-Modell wird unter **Ollama-Server** im Feld **Embedding-Modell** gewählt. „Vorgabe“ bedeutet
+  `LLM_EMBED_MODEL` aus `server/.env`. Das Modell muss auf dem Server aus **Embeddings (RAG) auf** installiert sein.
+  Reihenfolge beim Wechsel: Modell wählen, **Speichern**, dann Knowledge-Basis (RAG) → **Ingest starten**. Ein laufender
+  Chatbot wird danach automatisch neu gestartet, außer es läuft eine Simulation.
+* Den Index baut immer jener ESAS-Server auf, in dessen Admin-Panel **Ingest starten** geklickt wird. Test- und
+  Echtsystem haben eigene Indizes, auch wenn beide denselben KI-Rechner verwenden.
 * Der System-Status (GPU/CPU/RAM) im Admin-Panel zeigt weiterhin nur den Stabsserver.
 
 ## 8. Optionale Funktionen
@@ -719,7 +723,8 @@ cd ~/ESAS && bash script/deploy.sh
   bestehenden Systemen einmalig `sudo bash ~/ESAS/script/install_polkit_rule.sh`) ohne Passwort. Ohne Regel
   startet `deploy.sh` über `sudo` neu (fragt höchstens einmal im Terminal – keine polkit-Abfrage mit Zeitablauf mehr).
 * Nach einem Update mit neuen Wissensdateien den RAG-Index neu bauen: Admin-Panel → **Knowledge-Basis (RAG)** →
-  **Ingest starten**, oder `cd ~/ESAS/chatbot && npm run build-index` (nutzt immer den lokalen Ollama). Nicht während der
+  **Ingest starten**, oder `cd ~/ESAS/chatbot && npm run build-index` (nutzt immer den lokalen Ollama und
+  das Modell aus `server/.env`; bei Auswahl im Admin-Panel daher **Ingest starten** verwenden). Nicht während der
   Stabsarbeit: Das Embedding-Modell belegt einige Minuten die Grafikkarte.
   * Der Index liegt in `chatbot/data/knowledge_index/` und bleibt bei Updates erhalten. Der mit ESAS ausgelieferte Index
     (`chatbot/knowledge_index/`, gebaut mit `mxbai-embed-large`) gilt nur, solange kein eigener aufgebaut wurde.
@@ -932,7 +937,7 @@ SMTP-Host und keine Zugangsdaten. Auch Postfach-/Inbound-Regeln und deren Anmeld
 | `WEB_SEARCH_ENABLED` | leer | `0` schaltet die Websuche des Chats hart ab (Abschnitt 8.1) |
 | `OLLAMA_API_KEY` | leer | geschützter Provider-Schlüssel für die Websuche (nicht in DB-Einstellungen) |
 | `LLM_BASE_URL` | `http://127.0.0.1:11434` | Ollama-Adresse |
-| `LLM_EMBED_MODEL` | `bge-m3` durch den Installer, sonst `mxbai-embed-large` | Modell für Wissenssuche und RAG-Index. Nach einer Änderung den Index neu aufbauen (Abschnitt 9) |
+| `LLM_EMBED_MODEL` | `bge-m3` durch den Installer, sonst `mxbai-embed-large` | Vorgabe für Wissenssuche und RAG-Index; die Auswahl im Admin-Panel (**Embedding-Modell**) geht vor. Nach einer Änderung den Index neu aufbauen (Abschnitt 9) |
 | `LLM_EMBED_NUM_GPU` | `0` durch den Installer, sonst leer | Schichten des Embedding-Modells auf der GPU. `0` = CPU, damit der Grafikspeicher dem Chat-Modell bleibt; der Index-Aufbau nutzt trotzdem die GPU. Leer = Ollama entscheidet |
 | `LLM_CHAT_TIMEOUT_MS`, `LLM_SIM_TIMEOUT_MS` | | Zeitlimits; besser über das KI-Profil bzw. Admin-Panel einstellen |
 | `RAG_TOP_K`, `RAG_SCORE_THRESHOLD` | | Anzahl und Mindestähnlichkeit der RAG-Treffer |
