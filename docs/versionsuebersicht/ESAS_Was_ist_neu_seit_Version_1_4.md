@@ -414,6 +414,8 @@ praktischer Auswirkung.
 * *Neu:* Besseres Sprachmodell für den Chat, optionale Websuche mit vorrangigen Quellen (nur Chat, nicht
   Simulation); hilfreiche Webinhalte können in die Wissensbasis übernommen werden.
 * *Geändert:* Adressen kommen ausschließlich aus der lokalen Geodatenbank (nicht aus der Wissensbasis).
+* *Neu:* Alle Einstellungen des Bereichs „KI & Chatbot“ lassen sich im Adminpanel in eine Datei exportieren und wieder
+  importieren. Vor dem Import zeigt ESAS die Unterschiede, die Abschnitte sind einzeln wählbar.
 * *Neu:* KI-Kontextparameter und Wetter-/Pegeldaten für Chat und Lageanalyse im Adminpanel einstellbar.
 * *Behoben:* Die KI berücksichtigt Wetter- und Pegelwerte ausschließlich im gültigen Einsatzrechteck, ersatzweise im Wetterbereich; ohne gültigen Bereich werden keine Werte übernommen. Die Lagekarte bleibt davon unverändert.
 * *Neu:* Je KI-Aufgabe (Chat, Lageanalyse, Simulation, Zusammenfassung …) und für die Wissensbasis ist im

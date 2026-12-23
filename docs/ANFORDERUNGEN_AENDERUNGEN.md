@@ -1069,3 +1069,10 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Grund:** „Liste die gesamte kritische Infrastruktur im Bezirk auf“ suchte den Bezirk „auf“. Tippfehler und fehlende Grenzen erschienen nur als „Geo-Datenbankabfrage fehlgeschlagen“. Eine Liste für den falschen Bezirk wäre im Stab eine falsche Lageinformation.
 - **Umsetzung:** Bezirksnamen gelten nur, wenn sie in der Geo-Datenbank stehen. Neue Einstellung „Eigener Bezirk“ im Adminpanel unter „KI-Kontextparameter“, Standard leer; die Antwort nennt den eigenen Bezirk ausdrücklich. Bis zu drei Namensvorschläge. „In jedem Bezirk“ oder „im benachbarten Bezirk“ gelten nicht als eigener Bezirk, ESAS fragt nach.
 - **Offen:** Gruppierung und Bezeichnungen der Geo-Liste, Umfang der Kategorie Wasserversorgung, Erkennung von Infrastrukturfragen ohne Ortsangabe.
+
+## 23.12.2026 – KI-Einstellungen exportieren und importieren
+
+- **Vorgabe:** Sämtliche Einstellungen des Bereichs „KI & Chatbot“ müssen im Adminpanel exportiert und importiert werden können.
+- **Grund:** Einstellungen mussten bisher auf jeder Anlage einzeln eingetragen werden. Einen Stand nur der KI-Einstellungen konnte man nicht sichern.
+- **Umsetzung:** Neuer Abschnitt „Export und Import“ mit einer gemeinsamen JSON-Datei. Vor dem Import zeigt ESAS die Unterschiede, übernommen werden nur ausgewählte Abschnitte, alle gemeinsam oder keiner. Ollama-Server und KI-Aktionen sind nicht vorausgewählt, weil sie von Anlage und Rollen abhängen. Szenariopakete und Szenariovorlagen werden ergänzt, nie gelöscht. Enthalten sind auch die Geo-Schlüsselwörter und die Kategorien kritischer Infrastruktur, die bisher nur in der Datenbank standen. Ältere Dateien ohne diesen Bereich bleiben gültig.
+- **Nicht enthalten:** API-Schlüssel, Wissensbasis, KI-Gedächtnis, Rückmeldungen, gelernte Filtergewichte und Benchmarkdaten.

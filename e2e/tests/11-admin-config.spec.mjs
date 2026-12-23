@@ -1,4 +1,5 @@
 import {test,expect} from "@playwright/test";
+import {readFile} from "node:fs/promises";
 import {asRole} from "../support/helpers.mjs";
 
 test("LLM- und Prompt-Konfiguration bleibt bei ausgeschaltetem Chatbot nutzbar",async({browser})=>{
@@ -354,5 +355,45 @@ test("Anzeige-Rollen: unzulässige Kombinationen sind gesperrt, zulässige Rolle
     await expect.poll(async()=> (await (await admin.api.get(url)).json()).roles.some(r=>r.id===name)).toBe(false);
   }finally{
     await admin.close();
+  }
+});
+
+test("KI-Einstellungen exportieren, prüfen und ausgewählte Abschnitte importieren",async({browser})=>{
+  test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Test-Datenbanken");
+  const admin=await asRole(browser,"ADMIN"),s2=await asRole(browser,"S2"),url="/api/admin/chatbot-behavior";
+  const open=async()=>{
+    await admin.page.goto("/user-admin");
+    await admin.page.getByRole("button",{name:"KI & Chatbot"}).click();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+  };
+  let original;
+  try{
+    original=(await (await admin.api.get(url)).json()).config;
+    expect((await s2.api.get("/api/admin/ai-settings/export")).status()).toBe(403);
+    await open();
+    const [download]=await Promise.all([admin.page.waitForEvent("download"),admin.page.getByRole("button",{name:"Alle Einstellungen exportieren"}).click()]);
+    expect(download.suggestedFilename()).toMatch(/^ESAS-KI-Einstellungen_.*\.json$/);
+    const file=JSON.parse(await readFile(await download.path(),"utf8"));
+    const ragTopK=original.ragTopK===7?8:7;
+    file.sections.chatbotBehavior.ragTopK=ragTopK;
+    file.sections.aiMemoryLearning.enabled=!file.sections.aiMemoryLearning.enabled;
+    file.sections.worker.intervalMs=1;
+    await admin.page.getByLabel("Datei importieren").setInputFiles({name:"ki.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(file))});
+    const behavior=admin.page.getByRole("checkbox",{name:/^KI-Kontextparameter 1 Änderung/}),learning=admin.page.getByRole("checkbox",{name:/^Lernen aus Rückmeldungen \(Schalter\) 1 Änderung/});
+    await expect(behavior).toBeChecked();
+    await expect(admin.page.getByRole("checkbox",{name:/^Worker-Intervall nicht übernehmbar/})).toBeDisabled();
+    await expect(admin.page.getByRole("checkbox",{name:/^KI-Modelle und Parameter je Aufgabe unverändert/})).toBeDisabled();
+    await learning.uncheck();
+    expect((await (await admin.api.get(url)).json()).config).toEqual(original);
+    admin.page.once("dialog",dialog=>dialog.accept());
+    await admin.page.getByRole("button",{name:"Ausgewählte Einstellungen übernehmen"}).click();
+    // Die Seite lädt neu, der Abschnitt ist offen und die Panels zeigen den importierten Stand.
+    await expect(admin.page.getByText("Übernommen: KI-Kontextparameter.")).toBeVisible();
+    await admin.page.getByRole("button",{name:"Alle aufklappen"}).click();
+    await expect(admin.page.getByRole("spinbutton",{name:"RAG: maximale Trefferzahl",exact:true})).toHaveValue(String(ragTopK));
+    expect((await (await admin.api.get(url)).json()).config).toEqual({...original,ragTopK});
+  }finally{
+    if(original)expect((await admin.api.put(url,{data:original})).ok()).toBeTruthy();
+    await Promise.all([admin.close(),s2.close()]);
   }
 });

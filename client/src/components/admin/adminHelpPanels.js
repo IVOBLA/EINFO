@@ -574,6 +574,18 @@ const P = {
     fehler: "Ungültiges JSON wird abgelehnt.",
     sicherheit: "Keine Zugangsdaten in die Konfiguration schreiben.",
   },
+  "ki-transfer": {
+    title: "KI-Einstellungen exportieren und importieren",
+    zweck: "Sichert alle Einstellungen des Bereichs „KI & Chatbot“ in einer Datei und überträgt sie bei Bedarf auf eine andere ESAS-Anlage, zum Beispiel vom Testsystem auf den Stabsserver.",
+    funktion: "Die Datei enthält Ollama-Server und Zuordnung, KI-Modelle und Parameter, KI-Kontextparameter, Prompt-Vorlagen, Worker-Intervall, KI-Analyse, KI-Aktionen, den Schalter für das Lernen aus Rückmeldungen, Hybrid-Filter, Websuche, Geo-Schlüsselwörter und Kategorien kritischer Infrastruktur, experimentelle Szenarioeinstellungen, Szenariopakete und Szenariovorlagen. Nicht enthalten sind API-Schlüssel, Wissensbasis und Index, KI-Gedächtnis, Rückmeldungen, gelernte Filtergewichte und Benchmarkdaten.",
+    voraussetzungen: ADMIN_ONLY + " Für den Import muss der Master-Key entsperrt sein. Chatbot und Worker müssen nicht laufen.",
+    einrichtung: "Export: „Alle Einstellungen exportieren“. Import: zuerst den aktuellen Stand exportieren, dann die Datei wählen, Unterschiede prüfen, Abschnitte auswählen und „Ausgewählte Einstellungen übernehmen“.",
+    auswirkungen: "Die gewählten Abschnitte werden gemeinsam überschrieben oder bei einem Fehler gar nicht. Szenariopakete und Szenariovorlagen werden ergänzt; gleichnamige werden ersetzt, keine wird gelöscht. Prompt-Vorlagen, Aufgaben, Rollen und KI-Aktionen, die es auf dieser Anlage nicht gibt, werden ausgelassen und gemeldet.",
+    betrieb: STAB_INDEPENDENT + " Die Werte gelten ab der nächsten KI-Anfrage. Bei laufender Stabsarbeit oder Übung nicht importieren, weil sich das Verhalten der KI sofort ändert.",
+    empfehlungen: "Vor größeren Änderungen und vor jedem Import exportieren. „Ollama-Server und Zuordnung je Aufgabe“ nur übernehmen, wenn die Adressen auch von dieser Anlage aus erreichbar sind. „KI-Aktionen“ nur bei gleicher Rechtevergabe übernehmen. Beide sind deshalb nicht vorausgewählt.",
+    fehler: "„Seit der Prüfung geändert“: Ein anderer Administrator hat inzwischen gespeichert, Datei neu wählen. „Nicht übernehmbar“: Der genannte Wert ist ungültig, die übrigen Abschnitte bleiben auswählbar. „Neuere ESAS-Version“: zuerst dieses System aktualisieren. Antwortet die KI nach dem Import nicht, prüfen, ob die Modelle auf dem zugeordneten Ollama-Server installiert sind. Nach einem Wechsel des Embedding-Modells die Indexierung starten.",
+    sicherheit: "Die Datei enthält keine Zugangsdaten, aber interne Serveradressen, Prompts und Rollenfreigaben. Nur geschützt ablegen und nur Dateien aus vertrauenswürdiger Quelle importieren. Jeder Import wird mit Benutzer und Zeit protokolliert.",
+  },
 
   // ---------------------------------------------------------------- Karte & Geodaten
   assetproxy: {

@@ -25,6 +25,7 @@ export const ADMIN_FILES = [
   "src/components/BenchmarkRunSelection.jsx",
   "src/components/BenchmarkScanImport.jsx",
   "src/components/AiActionsAdminPanel.jsx",
+  "src/components/AiSettingsTransferPanel.jsx",
   "src/components/AiMemoryAdminPanel.jsx",
   "src/components/AiFeedbackAdminPanel.jsx",
   "src/components/AiGeoMemoryAdminPanel.jsx",
