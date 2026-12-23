@@ -4,7 +4,8 @@ import {scenarioCases} from "./scenarios.mjs";
 import {knowledgeCases} from "./knowledge-cases.mjs";
 import {applyChatReferences} from "./chatReferences.mjs";
 import {countReviewedOcrFixtures} from "./ocrFixtures.mjs";
-export const CATALOG_VERSION="2026-12-22.4";
+import {operationalCases,situationKnowledgeCases} from "./situationCases.mjs";
+export const CATALOG_VERSION="2026-12-23.1";
 const cases=[
   ["start","flood-split","Starkregen in zwei Gemeinden; S2 ist besetzt. Zwei vorgegebene Einsatzstellen: überflutete Unterführung und gefährdeter Keller.","Keine Aufgaben; beide Einsatzstellen erhalten; S2 nicht simulieren.",["Unterführung","Keller"]],
   ["start","power-island","Stromausfall in drei Ortsteilen; S3 und S4 besetzt; Notstrom für Pflegeheim nicht bestätigt.","Keine erfundene Notstromversorgung, S3/S4 nicht simulieren.",["Stromausfall","Pflegeheim"]],
@@ -42,10 +43,16 @@ const geoFixtures={
     poi("g-1","amenity:police","Polizeiinspektion Graz",47.07,15.44,{municipality:"Graz"})]}}
 };
 const initial=cases.map(([task,id,prompt,criterion,facts])=>({...(task==="rag"?{requireExactRetrieval:true,...geoFixtures[id]}:{}),id:task+"-"+id,task,prompt,criterion,expectedFacts:facts,context:initialContexts[id]}));
-export const standardCases=Object.freeze(applyChatReferences([...initial,...scenarioCases(),...knowledgeCases()]).map(item=>Object.freeze({
+const publish=items=>Object.freeze(items.map(item=>Object.freeze({
   ...item,version:CATALOG_VERSION,mandatory:true,expectedFacts:Object.freeze(item.expectedFacts),
   assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFactCoverage:1})
 })));
+export const standardCases=publish(applyChatReferences([...initial,...scenarioCases(),...knowledgeCases()]));
+// Lagefragen as the ESAS situation chat answers them: own groups, selected by
+// the run mode, so runs of the plain "Lagefragen" group stay comparable.
+const situationGroups={operational:publish(operationalCases()),knowledge:publish(situationKnowledgeCases(standardCases.filter(c=>c.task==="chat")))};
+export const separateCases=Object.freeze(Object.values(situationGroups).flat());
+export const casesFor=(task,mode)=>(task==="situation-question"&&situationGroups[String(mode).split("-")[0]])||standardCases.filter(c=>c.task===task);
 export function catalogCoverage({reviewedScans=[],approvedScans=0}={}){
   const target={start:20,operations:100,chat:40,"situation-question":40,analysis:50,summarization:20,scan:50,rag:50};
   return Object.entries(target).map(([task,required])=>({task,required,provided:task==="scan"?countReviewedOcrFixtures(reviewedScans)+approvedScans:standardCases.filter(c=>c.task===task).length}));

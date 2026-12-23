@@ -223,7 +223,8 @@ Persönliche Einträge sind nur für den jeweiligen Benutzer abrufbar; rollenbez
 **Hinweis:** KI-Lageanalyse und Handlungsvorschläge sind noch nicht für den operativen Einsatzbetrieb freigegeben.
 
 Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analyse**. Das Panel liefert eine
-Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse fließen Wetter- und Pegeldaten ausschließlich aus der gültigen Einsatz-BBox ein. Ist keine gültige Einsatz-BBox vorhanden, gilt der Wetterbereich des Adminpanels für beide Datenarten. Fehlen beide, werden keine Wetter- oder Pegelwerte verwendet. Fehlende Messwerte sind keine Entwarnung; nach einem Bereichswechsel wird die KI-Analyse neu erstellt.
+Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. Grundlage sind gezählte Zahlen zur ganzen Lage, die offenen
+Einsatzstellen und die wichtigsten Meldungen, bei den wichtigsten Einsatzstellen auch Krankenhäuser, Heime, Schulen und ähnliche Einrichtungen im Umkreis von 500 m. Aufgaben anderer Stellen gehen nur als Anzahl ein. In die Analyse fließen Wetter- und Pegeldaten ausschließlich aus der gültigen Einsatz-BBox ein. Ist keine gültige Einsatz-BBox vorhanden, gilt der Wetterbereich des Adminpanels für beide Datenarten. Fehlen beide, werden keine Wetter- oder Pegelwerte verwendet. Fehlende Messwerte sind keine Entwarnung; nach einem Bereichswechsel wird die KI-Analyse neu erstellt.
 
 ### Rückmeldungen und Lernen
 
@@ -250,8 +251,30 @@ Die Vorschläge sind nach Dringlichkeit geordnet. Je Vorschlag:
 
 ### Fragen stellen
 
-Im Panel können Sie Fragen zur aktuellen Lage stellen (Senden mit Strg+Enter). Die KI antwortet auf Basis der Einsatz-, Protokoll-, Wetter-
-und Pegeldaten.
+Im Panel können Sie Fragen zur aktuellen Lage stellen (Senden mit Strg+Enter). ESAS liest dafür bei jeder Frage den
+aktuellen Stand aus der Datenbank: Einsatzstellen und Abschnitte, Kräfte und Einheiten, Meldungen und Aufgaben. Das
+Einsatztagebuch kommt dazu, wenn Sie ausdrücklich danach fragen. Wetter, Pegel und Wissensbasis werden passend zur Frage
+ergänzt.
+
+**Leserechte:** Der Chat sieht nur, was Ihre Stabsrolle in ESAS selbst lesen darf, also die eigenen Aufgaben. LtStb und
+LtStbStv sehen die Aufgaben aller Stellen, S3 nur, solange keiner von beiden angemeldet ist. Fehlt das Leserecht, sagt der
+Chat das. Kontakte, E-Mails, Dateiablage und Zeichnungen der Lagekarte kennt der Chat nicht.
+
+**Direkte Antworten:** Zählungen und einfache Listen beantwortet ESAS selbst, z. B. „Wie viele Einsätze sind offen?“, „Welche
+Aufgaben habe ich noch offen?“, „Was steht in Meldung 8?“ oder „Welche Fahrzeuge sind frei?“. Darunter steht „Direkt aus der
+ESAS-Datenbank, ohne KI-Modell“. Diese Antworten kommen auch, während die KI-Analyse läuft. Andere Fragen und Anweisungen
+brauchen das KI-Modell. Der Chat bittet dann, sie nach der Analyse noch einmal zu senden.
+
+Bei allen anderen Fragen nennt die KI die Fundstelle, z. B. „laut Meldung 11, 10:20“. Unter „Quellen“ steht, wie viele
+Einsatzstellen und Meldungen sie erhalten hat. Bei großen Lagen passen nicht alle ausführlich hinein. Wichtige Angaben vor
+einer Entscheidung immer im Einsatzboard oder Protokoll prüfen.
+
+| Modus | Verwendet |
+|---|---|
+| Automatisch | Einsatzdaten und Wissensbasis, bei Fragen nach Orten und Einrichtungen die Geo-Datenbank |
+| Lage | Einsatzdaten und Wissensbasis |
+| GEO | nur Geo-Datenbank, Einsatzstellen als Bezugspunkt |
+| Allgemein | nur Wissensbasis, keine Einsatzdaten |
 
 Der Chat ist als Dialog aufgebaut: Ihre Fragen stehen rechts, die Antworten der KI links darunter – in zeitlicher
 Reihenfolge (Frage, Antwort, Frage, Antwort …). Das Eingabefeld für die nächste Frage steht immer unter der letzten
@@ -262,6 +285,8 @@ runden Schaltflächen, sie verdecken keine Bedienelemente mehr.
 Eine ausdrücklich formulierte Regel für Handlungsvorschläge mit dem Zusatz „→ merke dir das“ wird bei entsprechender Freigabe als Rollenwissen zur Bestätigung angeboten. Handlungsvorschläge sind auf konkreten aktuellen, rollenspezifischen Handlungsbedarf beschränkt. Es gibt keine Mindestanzahl; bei fehlendem Bedarf sind keine Vorschläge erforderlich. Routinetätigkeiten, bereits erledigte oder automatisch laufende Tätigkeiten und hypothetische Gefahren ohne aktuellen Bezug sind kein Anlass für zusätzliche Aufgaben. Konkrete Gefahrenhinweise und sicherheitskritische Datenlücken bleiben relevant.
 
 Bei erkannten Geo-Listenfragen (z. B. „Liste kritische Infrastruktur im Einsatzbereich“) werden die Daten direkt aus PostGIS ausgegeben. Die Antwort nennt die tatsächliche Trefferzahl und die Zahl der angezeigten Einträge (maximal 500 je Abfrage); bei einer Begrenzung sind weitere Einträge vorhanden. Mit „Seite 2“ (bzw. der angegebenen nächsten Seite) können diese im selben Chat abgefragt werden. Bei Bezirksfragen werden die importierten Bezirksgrenzen verwendet; fehlen diese, wird die Abfrage nicht als vollständiges Ergebnis ausgegeben. „Im Bezirk“ ohne Namen (z. B. „Liste die kritische Infrastruktur im Bezirk auf“) bezieht sich auf den im Adminpanel festgelegten eigenen Bezirk; die Antwort nennt ihn mit dem Zusatz „(eigener Bezirk)“. Ist keiner festgelegt, fragt ESAS „Welcher Bezirk ist gemeint?“. Bei einem Tippfehler im Bezirks- oder Gemeindenamen gibt ESAS keine Liste aus, sondern schlägt bis zu drei ähnliche Namen vor („Meinten Sie …?“). Stellen Sie die Frage dann mit dem richtigen Namen erneut. Vorhandene Koordinaten, Kategorien und Kontaktinformationen werden angezeigt. Eine fehlgeschlagene Datenbankabfrage ist kein Nachweis dafür, dass keine Objekte vorhanden sind. GEO-Listen können auch ohne Listenbefehl abgefragt werden, etwa „Kritische Infrastruktur im Bezirk Feldkirchen“ oder „Altenwohnheime im Bezirk Feldkirchen“. Ortsnamen sind keine Objektkategorien; eindeutige Gemeindenamen können abgekürzt werden. Mit „Gemeinde Villach“ oder „im Bezirk Feldkirchen“ ändern Sie bei einer Folgefrage das Gebiet, nicht die Objektart. Strukturierte GEO-Abfragen geben ausschließlich aktuelle Datenbankergebnisse aus; bei fehlenden Daten oder Fehlern werden keine Einrichtungen ergänzt. Fragen nach aktuellen Beeinträchtigungen gehören zur Einsatzlage.
+
+**Entfernungen und Umkreis:** Als Bezugspunkt gelten Koordinaten, eine Einsatzstelle (Nummer, Titel oder Adresse), eine Adresse, eine Gemeinde oder ein Bezirk, z. B. „Welche Schulen liegen im Umkreis von 2 km um E-6?“. Die Antwort nennt den Bezugspunkt, alle Entfernungen sind Luftlinie. Ohne Ortsangabe rechnet ESAS vom Mittelpunkt der Einsatzstellen und schreibt das dazu. Ist der Ort unbekannt oder mehrdeutig oder hat die Einsatzstelle keine Koordinaten, fragt ESAS nach. „Welche Einsatzstellen liegen in der Nähe eines Krankenhauses?“ liefert Einsatzstelle, Einrichtung und Entfernung (ohne Angabe im Umkreis von 1 km). Gesucht werden können auch Hydranten, Saugstellen, Löschteiche, Löschwasserbehälter, Hochbehälter, Wassertürme, Pumpwerke, Kläranlagen, Kraftwerke, Defibrillatoren, Sammelplätze und Sirenen, soweit sie in OpenStreetMap eingetragen sind. Bei Löschwasser ist der örtliche Hydrantenplan maßgeblich.
 
 Fragen und Antworten bleiben im geöffneten Chat sichtbar. Folgefragen (z. B. „Und dort?“) beziehen sich auf das bisherige Gespräch. Der KI wird aus technischen Gründen ein begrenzter aktueller Gesprächsausschnitt übergeben; aktuelle Einsatzdaten haben Vorrang. Mit **Neuer Chat** beginnen Sie ohne bisherigen Gesprächskontext. Beim Rollen- oder Benutzerwechsel, beim Wechsel des operativen Arbeitsbereichs (z. B. neuer Stab) oder beim Neuladen beginnt ein neuer Verlauf; der Chatverlauf wird nicht dauerhaft als Einsatzdokument gespeichert. Die bisherigen Zugriffs- und Betriebsregeln der KI gelten unverändert.
 

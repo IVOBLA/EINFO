@@ -5,7 +5,7 @@ import {createOperationalScenarios} from "../services/operationalScenarios.mjs";
 import {createOperationalIncidents} from "../services/operationalIncidents.mjs";
 import {createOperationalProtocol} from "../services/operationalProtocol.mjs";
 import {projectOperationalCard} from "../services/operationalBoardProjection.mjs";
-import {etbFields,findRegionalEtbEntry,syncOperationalEtbInTransaction} from "../services/operationalEtbRepository.mjs";
+import {etbFields,listEtbRows,findRegionalEtbEntry,syncOperationalEtbInTransaction} from "../services/operationalEtbRepository.mjs";
 import { ETB_RULES, validateRules, eventInActiveWindow, etbActorLabel, etbSourceSender } from "./etbAutomation.mjs";
 import { randomUUID } from "node:crypto";
 
@@ -48,7 +48,7 @@ function lifecycleStartBoundary(row) {
   const start = Date.parse(row?.request_payload?.lifecycleStartedAt);
   return Number.isFinite(start) ? start : null;
 }
-function publicEntry(row) {
+export function publicEtbEntry(row) {
   const {request_payload,...entry}=withSender(row);
   return {...entry,notes:etbDisplayNotes(row),
     ...(request_payload?.regional?{regional:request_payload.regional,regionalDescription:regionalDescription(request_payload.regional)}:{})};
@@ -166,9 +166,8 @@ export function createEtbService({withConfigClient,withTransaction}) {
     const state=runtimeScope.getStore()?.state;
     const scope={scope:{id:state.scenario_id,generation:state.generation}};
     if(!context.scenarioId)return {context,entries:[],writable:false,...scope};
-    const entries=await transaction(async db=>(await db.query(
-      `SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr`,[context.scenarioId])).rows);
-    return {context,entries:entries.map(publicEntry),writable:await writableLocked(context),...scope};
+    const entries=await transaction(db=>listEtbRows(db,context.scenarioId));
+    return {context,entries:entries.map(publicEtbEntry),writable:await writableLocked(context),...scope};
   }
   async function withAttachmentEntry(id,scenarioId,fn,{write=false,scope}={}) {
     if(!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)||!scenarioId||typeof scenarioId!=="string")throw fail("Ungültiger ETB-Anhangsbezug");
@@ -263,7 +262,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
         const previous=withSender(row);
         const before={direction:row.direction,sender:previous.sender,address:previous.address,information:row.information,
           notes:etbDisplayNotes(row),event_time:row.event_time?new Date(row.event_time).toISOString():null};
-        if(Object.keys(next).every(key=>next[key]===before[key]))return {entry:publicEntry(row)};
+        if(Object.keys(next).every(key=>next[key]===before[key]))return {entry:publicEtbEntry(row)};
         // Preserve registration, source, request payload and references; save the
         // complete editable before/after snapshots and editor atomically.
         const revision={revision:row.revision+1,at:new Date().toISOString(),actor_id:String(user.id),actor_name:actorName(user),actor_roles:actorRoles(user),before,after:next,original_notes:row.notes};
@@ -272,7 +271,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
               revision=revision+1,revision_history=revision_history || $9::jsonb
           WHERE scenario_id=$1 AND id=$2 RETURNING ${etbFields}`,
           [input.scenarioId,id,next.direction,next.sender,next.address,next.information,next.notes,next.event_time,JSON.stringify([revision])])).rows[0];
-        return {entry:publicEntry(updated)};
+        return {entry:publicEtbEntry(updated)};
       });
     },{scope,write:true});
   }
@@ -361,7 +360,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
         await db.query(`UPDATE public.einfo_etb_candidates SET status=$3,decided_at=clock_timestamp(),decided_by=$4,decision_note=$5,etb_nr=$6,
           payload=CASE WHEN payload ? 'regional' THEN payload-'regional'-'information' ELSE payload END
           WHERE scenario_id=$1 AND source_key=$2`,[expected,key,entry?"accepted":"rejected",String(user.id),note,entry?.nr??null]);
-        return {entry:entry?.request_payload?.regional?publicEntry(entry):entry};
+        return {entry:entry?.request_payload?.regional?publicEtbEntry(entry):entry};
       });
     },{scope,write:true});
   }
@@ -403,7 +402,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
       if(!row)return null;
       if(row.actor_id!==String(user.id)||row.request_payload?.selection!==body.selection||row.notes!==notes)
         throw fail("Übernahmeauftrag bereits vergeben",409);
-      return {entry:publicEntry(row),replay:true};
+      return {entry:publicEtbEntry(row),replay:true};
     };
     const locked=fn=>scoped(async()=>{
       const context=await currentContext();
@@ -416,7 +415,7 @@ export function createEtbService({withConfigClient,withTransaction}) {
       const retried=await replay(db,context);
       if(retried)return retried;
       const entry=await insertSourceEntry(db,context,{...event,key,selection:body.selection},"manual",user,event.information,notes);
-      return {entry:publicEntry(entry)};
+      return {entry:publicEtbEntry(entry)};
     });
   }
   const writable=()=>scoped(async()=>writableLocked(await currentContext()));

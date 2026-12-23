@@ -409,6 +409,19 @@ praktischer Auswirkung.
 
 * *Geändert:* Der Chat nennt Quellen, Paragraphen und Seitenzahlen nur noch, wenn sie in der Wissensbasis gefunden wurden. Findet die Suche nichts, ergänzt ESAS unter der Antwort „Hinweis: Keine Fundstelle in der Wissensbasis.“ Selbst angepasste Chat-Vorlagen bleiben unverändert; das Adminpanel weist auf die aktuelle Regel hin.
 * *Behoben:* Fachfragen mit „nächste …“ (z. B. „Übergabe an die nächste Schicht“) werden nicht mehr als Ortssuche behandelt. „Nächstes Krankenhaus“ sucht weiterhin nach Orten.
+* *Neu:* Der Lage-Chat beantwortet Fragen zu Einsatzstellen, Meldungen, Einheiten und eigenen Aufgaben mit dem aktuellen
+  Stand und nennt die Fundstelle. Er zeigt nur, was die eigene Stabsrolle in ESAS lesen darf.
+* *Neu:* Zählungen und einfache Listen beantwortet ESAS im Lage-Chat selbst, ohne KI-Modell und auch während einer
+  laufenden KI-Analyse.
+* *Geändert:* Im Modus „Allgemein“ antwortet der Lage-Chat ohne Einsatzdaten, nur mit der Wissensbasis.
+* *Neu:* Entfernungen im Lage-Chat haben einen genannten Bezugspunkt, zum Beispiel eine Einsatzstelle oder Adresse. Ist der
+  Ort nicht eindeutig, fragt ESAS nach. Neue Objektarten sind unter anderem Hydranten, Saugstellen, Löschteiche, Pumpwerke
+  und Defibrillatoren.
+* *Neu:* „Welche Einsatzstellen liegen in der Nähe eines Krankenhauses?“ liefert Einsatzstelle, Einrichtung und Entfernung.
+* *Verbessert:* Einrichtungen, die in OpenStreetMap nur als Gebäude eingetragen sind, erscheinen jetzt in Geo-Listen und
+  Zählungen.
+* *Verbessert:* Die Lageanalyse beruht auf richtigen Zahlen zu Einsatzstellen und Kräften, auf allen offenen Einsatzstellen,
+  soweit Platz ist, und auf Einrichtungen in deren Nähe. Aufgaben anderer Stellen gehen nur als Anzahl ein.
 * *Verbessert:* Der Stabschat findet Fachbegriffe der Stabsarbeit zuverlässiger.
 * *Verbessert:* Bezirksfragen ohne Namen nutzen den eigenen Bezirk; bei Tippfehlern schlägt ESAS den richtigen Namen vor.
 * *Neu:* Besseres Sprachmodell für den Chat, optionale Websuche mit vorrangigen Quellen (nur Chat, nicht
@@ -533,6 +546,7 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Beim Start eines Benchmarklaufs stoppt ESAS Fetcher, Chatbot und Worker selbst und startet sie nach dem Lauf wieder; geladene Modelle auf dem Modellserver werden vorher entladen.
 * Der Stabschat lässt sich zusätzlich mit der eigenen Wissensbasis messen („Stabschat · mit Wissensbasis“). Das Modell erhält dabei dieselben Fundstellen wie im Betrieb. Das Prüfpaket zeigt je Frage die gefundenen Abschnitte und ist als vertraulich gekennzeichnet. Hat sich die Wissensbasis geändert, zeigt der Vergleich „nicht vergleichbar – Wissensbasis geändert“.
 * Die Referenzantworten der 40 Stabschat-Fragen sind anhand der hinterlegten Fachunterlagen geprüft und nennen die maßgebliche Quelle.
+* Die Gruppen „Lagefragen · mit Einsatzdaten“ und „Lagefragen · mit Wissensbasis“ messen den Lage-Chat in ESAS mit einer erfundenen Übungslage bzw. mit der eigenen Wissensbasis.
 * Die „Geo-Suche“ (bisher „Wissenssuche“) ist als Kurztest und mit allen 50 Fällen ausführbar. Sie prüft Orts- und Einrichtungsfragen mit einem fiktiven Bestand.
 * Das ScenarioPack lässt sich zusätzlich als durchgehender Verlauf prüfen: Pegel, Dammstatus und Meldungen entwickeln sich über 36 Takte weiter.
 * Ausgefüllte Meldezettel lassen sich als ZIP-Datei im Adminpanel importieren. Der neue Lauf „Meldezettel-Scan“ zeigt je Bildmodell, wie viele Zeichen, Wörter und Felder richtig gelesen wurden.

@@ -91,6 +91,21 @@ export function embeddingEnvironment(config, env = process.env) {
   return chosen ? { LLM_EMBED_MODEL: model, LLM_EMBED_NUM_GPU: String(numGpu) } : {};
 }
 
+/** Kennung (Digest) eines installierten Modells. null: nicht installiert oder Server nicht erreichbar. */
+export async function installedModelDigest(baseUrl, model, { fetchFn = fetch, timeoutMs = 3000 } = {}) {
+  try {
+    const response = await fetchFn(`${baseUrl.replace(/\/+$/, "")}/api/tags`, { signal: AbortSignal.timeout(timeoutMs), redirect: "error" });
+    const { models } = response.ok ? await response.json() : {};
+    return models?.find((entry) => bareName(entry?.name) === bareName(model))?.digest || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Nach „ollama pull“ kann unter gleichem Namen ein anderes Modell liegen. Indizes ohne Kennung gelten weiter. */
+export const EMBEDDING_RELOADED = "Embedding-Modell wurde neu geladen, bitte Ingest starten";
+export const embeddingReloaded = (indexDigest, installedDigest) => Boolean(indexDigest && installedDigest && indexDigest !== installedDigest);
+
 /** Embedding-Modell, mit dem der Index aufgebaut wurde. */
 export function indexEmbedModel(meta) {
   return meta?.embedModel || SHIPPED_INDEX_MODEL;

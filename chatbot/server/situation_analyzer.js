@@ -15,16 +15,22 @@ import { fileURLToPath } from "url";
 import { normalizeGeoConfig, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "./config.js";
 import { logDebug, logError, logInfo } from "./logger.js";
 // isSimulationRunning nicht mehr benötigt - KI-Analyse ist immer verfügbar
-import { getFilteredDisasterContextSummary, getCachedLLMSummary } from "./disaster_context.js";
+import { loadFilteringRules } from "./filtering_engine.js";
 import { callLLMForChat } from "./llm_client.js";
 
-import { ROLE_DESCRIPTIONS, buildSituationQuestionPrompt, buildAnalysisEvidenceSummary, buildSituationAnalysisPrompts } from "./prompts.js";
+import { NO_KNOWLEDGE_HIT, ROLE_DESCRIPTIONS, buildAnalysisEvidenceSummary, buildSituationAnalysisPrompts } from "./prompts.js";
+import { OPERATIONAL_MIN, assembleSituationPrompt, fitSituationPrompt, knowledgeSection } from "./situation_prompt_budget.js";
+import { createAnalysisOverview, readAnalysisData } from "./analysis_context.js";
+import { getLLMSummarizedContext } from "./disaster_context.js";
+import { setAnalysisContentStatus } from "../../server/routes/admin_filtering.js";
+import { OPERATIONAL_EMPTY, OPERATIONAL_UNAVAILABLE, answerOperationalQuestion, formatOwnTasks, topIncidents } from "../../server/utils/operationalContext.mjs";
+import { directOperationalOrder, parseOperationalQuestion, viennaParts } from "../../server/utils/operationalQuestion.mjs";
 import { getKnowledgeContextWithSources, addToVectorRAG } from "./rag/rag_vector.js";
 import { getCurrentSession } from "./rag/session_rag.js";
 import { filterSuggestionsForRole, initSuggestionFilter, getExcludeContextForPrompt, feedbackLearningContext } from "./suggestion_filter.js";
 import { detectContextualScope, shouldApplyGeoFence } from "./rag/geo_scope.js";
 import { geoErrorMessage, isKnownGeoError } from "./geo/geo_errors.js";
-import { hasGeoContext, getEnhancedContext, detectContextualIntent, IntentTypes } from "./rag/query_router.js";
+import { isGeoQuestion, getEnhancedContext, detectChatIntent } from "./rag/query_router.js";
 
 // PostGIS-Integration für Live-Geo-Kontext
 import { isPostgisAvailable } from "./geo/postgis_geo.js";
@@ -334,41 +340,24 @@ export async function analyzeAllRoles(forceRefresh = false) {
     const useLLMSummarization = analysisConfig.contextMode === "llm" ||
                                 analysisConfig.llmSummarization?.enabled === true;
 
-    // Kontext holen (NEU: wahlweise regelbasiert oder LLM-basiert)
-    const { getFilteredDisasterContextSummary, getLLMSummarizedContext } = await import("./disaster_context.js");
-
-    let disasterSummary;
-    let fingerprint = null;
-    let contextMode;
-    let contextDuration = 0;
-
-    // Use analysis task RAG config for limits
+    // Einsatzdaten: Überblick aus der ESAS-Datenbank oder die (nicht empfohlene) LLM-Zusammenfassung davon
+    const operational = await readAnalysisData();
+    const rules = (await loadFilteringRules()).rules;
+    const overview = await createAnalysisOverview(operational, rules);
     const analysisCfg = await getTaskConfig("analysis");
     const analysisRag = analysisCfg.rag || {};
-    const analysisSummaryMaxLength = analysisRag.disasterSummaryMaxLength ?? 2500;
+    const operationalMaxChars = analysisRag.operationalMaxChars ?? 10000;
 
+    let contextMode = "rules", buildOperational = overview.build;
     if (useLLMSummarization) {
-      // LLM-basierte Zusammenfassung verwenden
       logInfo("Verwende LLM-basierte Zusammenfassung (2. LLM-Call)");
-      const llmResult = await getLLMSummarizedContext({ maxLength: analysisSummaryMaxLength });
-      disasterSummary = llmResult.summary;
-      fingerprint = llmResult.fingerprint;
+      const llmResult = await getLLMSummarizedContext({ maxLength: operationalMaxChars });
       contextMode = llmResult.llmUsed ? "llm" : "rules-fallback";
-      contextDuration = llmResult.duration;
-
-      logInfo("LLM-Zusammenfassung erhalten", {
-        mode: contextMode,
-        duration: contextDuration,
-        summaryLength: disasterSummary.length
-      });
-    } else {
-      // Regelbasierte Filterung verwenden (Standard)
-      logInfo("Verwende regelbasierte Filterung");
-      const { summary, fingerprint: fp } = await getFilteredDisasterContextSummary({ maxLength: analysisSummaryMaxLength });
-      disasterSummary = summary;
-      fingerprint = fp;
-      contextMode = "rules";
+      logInfo("LLM-Zusammenfassung erhalten", { mode: contextMode, duration: llmResult.duration, summaryLength: llmResult.summary.length });
+      // Schlägt die Zusammenfassung fehl, kommt der Überblick aus der Datenbank.
+      if (llmResult.llmUsed) buildOperational = maxChars => llmResult.summary.slice(0, maxChars);
     }
+    let disasterSummary = buildOperational(operationalMaxChars);
 
     // NEU: RAG-Kontext laden wenn aktiviert
     let ragContext = "";
@@ -376,7 +365,8 @@ export async function analyzeAllRoles(forceRefresh = false) {
       try {
         logInfo("Lade RAG-Kontext für Analyse");
         // Relevante Knowledge-Base-Informationen basierend auf der aktuellen Lage holen
-        const ragQuery = `Einsatzlage: ${disasterSummary.substring(0, 500)}`;
+        // Suchtext aus den wichtigsten Einsatzstellen; die Zahlen im Kopf sagen der Wissenssuche nichts.
+        const ragQuery = `Einsatzlage: ${operational.status === "ok" ? topIncidents(operational, rules).map(i => `${i.type} ${i.title}`.trim()).join("; ").slice(0, 500) : ""}`;
         const ragResult = await getKnowledgeContextWithSources(ragQuery, {
           topK: analysisRag.knowledgeTopK ?? 5,
           maxChars: analysisRag.knowledgeMaxChars ?? 2000
@@ -408,15 +398,25 @@ ${ragResult.context}`;
     const weatherBrief = await getWeatherBrief({ purpose: "situation", readSummary:async()=>regional?.weather }).catch(() => "");
     // Pegel: erhöhte Wasserführung / starker Anstieg an die Lagezusammenfassung anhängen
     const pegelBrief = await getPegelBrief({ purpose: "situation", readSummary:async()=>regional?.pegel }).catch(() => "");
-    disasterSummary = buildAnalysisEvidenceSummary({disasterSummary,weatherBrief,pegelBrief});
+    const evidence = summary => buildAnalysisEvidenceSummary({disasterSummary:summary,weatherBrief,pegelBrief});
+    const curated=await formatCuratedMemory(await readSharedCuratedMemory(evidence(disasterSummary)),evidence(disasterSummary));
 
-    const curated=await formatCuratedMemory(await readSharedCuratedMemory(disasterSummary),disasterSummary);
-    if(curated)ragContext=curated+"\n\n"+ragContext;
+    // Platz im Prompt: Vorlagen, Wetter, Pegel und Ausschlüsse zuerst, dann kürzt ESAS Wissensbasis und Einsatzdaten.
+    const prompts = (summary, rag) => buildSituationAnalysisPrompts({ roles, disasterSummary: evidence(summary), excludeContext, ragContext: rag });
+    const templateChars = Object.values(await prompts("", "")).join("").length;
+    const fitted = fitSituationPrompt({ numCtx: analysisCfg.numCtx, maxTokens: analysisCfg.maxTokens, templateChars, question: "", history: [],
+      knowledge: ragContext, blocks: curated, operationalMaxChars, buildOperational });
+    // Die Vorlage der Lageanalyse ist lang. Bei zu kleiner Context Size bleiben mindestens die Zahlen und die wichtigsten Einträge.
+    disasterSummary = fitted.operational.length < Math.min(OPERATIONAL_MIN, disasterSummary.length) ? buildOperational(OPERATIONAL_MIN) : fitted.operational;
+    ragContext = [fitted.blocks, fitted.knowledge].filter(part => part.trim()).join("\n\n");
+    const promptChars = templateChars + ragContext.length + disasterSummary.length;
+    logInfo("Lageanalyse: Prompt-Aufteilung in Zeichen", fitted.sizes);
+    if (promptChars > fitted.limit) logError("Lageanalyse: Context Size zu klein, das Modell kürzt den Prompt", { benötigt: promptChars, verfügbar: fitted.limit });
+    await setAnalysisContentStatus({ timestamp: Date.now(), contextMode, ...(contextMode === "llm" ? {} : { shown: overview.result()?.shown ?? null, total: overview.result()?.total ?? null }) });
 
     // LLM-Prompts aus Templates generieren
-    const {systemPrompt,userPrompt}=await buildSituationAnalysisPrompts({
-      roles,disasterSummary,excludeContext,ragContext
-    });
+    const {systemPrompt,userPrompt}=await prompts(disasterSummary, ragContext);
+    disasterSummary = evidence(disasterSummary);
 
     let llmResponse;
     try {
@@ -587,7 +587,7 @@ ${ragResult.context}`;
       try{
         const {systemPrompt:isolatedSystem,userPrompt:isolatedUser}=await buildSituationAnalysisPrompts({
           roles:[role],disasterSummary,isolated:true,excludeContext:await getExcludeContextForPrompt([role]),
-          ragContext:[isolated,roleExperience,ragContext].filter(Boolean).join("\n\n")});
+          ragContext:[operational.status==="ok"?formatOwnTasks(operational,role):"",isolated,roleExperience,ragContext].filter(Boolean).join("\n\n")});
         const raw=await callLLMForChat(isolatedSystem,isolatedUser,{taskType:"analysis"});
         const match=String(raw).match(/\{[\s\S]*\}/);
         if(!match)continue;
@@ -733,9 +733,64 @@ export async function analyzeForRole(role, forceRefresh = false) {
   };
 }
 
+// Antworten mit Einsatzdaten dürfen nie dauerhaft in die Wissensbasis. Gespeichert wird nur, was hier ausdrücklich als
+// allgemeine Antwort vermerkt ist; nach einem Neustart unbekannte Fragen gelten als Antwort mit Einsatzdaten.
+const answersWithoutOperationalData = new Set();
+const newQuestionId = () => `q_${Date.now()}_${Math.random().toString(36).slice(2, 11)}`;
+function rememberGeneralAnswer(questionId) {
+  answersWithoutOperationalData.add(questionId);
+  while (answersWithoutOperationalData.size > 500) answersWithoutOperationalData.delete(answersWithoutOperationalData.values().next().value);
+}
+const operationalSource = (data, result) => {
+  const at = viennaParts(data.now).time;
+  return { type: "operational", fileName: "ESAS-Datenbank", relevance: 100, preview: result?.shown
+    ? `Stand ${at}, enthalten: ${result.shown.openIncidents} von ${result.total.openIncidents} offenen Einsatzstellen, ${result.shown.messages} von ${result.total.messages} Meldungen`
+    : `Stand ${at}, direkt aus der Datenbank` };
+};
+
 /**
- * Beantwortet eine direkte Frage zur Lage
- * Nutzt RAG (Vector + Session) für fundierte Antworten mit Quellenangaben
+ * Direkte Antwort aus der ESAS-Datenbank oder null. Braucht kein Modell und kommt deshalb auch während der KI-Analyse.
+ * @param {{operational?:object, mode?:string|null, history?:object[]}} options operational: Daten des Hauptservers mit den Rechten des Fragenden
+ */
+export async function answerFromDatabase(question, role, { operational = null, mode = null, history = [] } = {}) {
+  if (!isAnalysisActive() || mode === "geo" || mode === "allgemein" || contextualChatQuestions(question, normalizeChatHistory(history)).length > 1) return null;
+  let answer = null;
+  if (operational?.status === "ok") {
+    const result = answerOperationalQuestion(operational, question, { role: role.toUpperCase() });
+    if (result.kind === "direct") answer = result.text;
+  } else if (operational && directOperationalOrder(parseOperationalQuestion(question))) {
+    answer = operational.status === "empty" ? OPERATIONAL_EMPTY : OPERATIONAL_UNAVAILABLE;
+  }
+  if (!answer) return null;
+  return { questionId: newQuestionId(), question, answer, direct: true, confidence: null, timestamp: Date.now(), role: role.toUpperCase(), ragUsed: false,
+    sources: operational.status === "ok" ? [operationalSource(operational)] : [] };
+}
+
+const directGeoAnswer = ({ question, role, context, onToken, answer, preview }) => {
+  if (onToken) onToken(answer);
+  return { questionId: newQuestionId(), question, answer, sources: [{ type: "postgis", fileName: "Geo-Datenbank (PostGIS)", relevance: 100, preview }],
+    confidence: null, timestamp: Date.now(), role, context, ragUsed: true };
+};
+function formatGeoList({ locations, totalAvailable, scope, page = 1, offset = 0, note = "" }) {
+  const lines = locations.map((row, i) => {
+    const tags = row.tags_json || {};
+    const phone = tags["contact:phone"] || tags.phone;
+    const website = tags["contact:website"] || tags.website;
+    const coordinates = Number.isFinite(row.lat) && Number.isFinite(row.lon) ? ` | Koordinaten: ${row.lat}, ${row.lon}` : "";
+    return `${offset + i + 1}. ${row.name || "Unbenannt"} [${row.category_norm || "Kategorie unbekannt"}] – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}${note && row.distance_m > 0 ? ` | Entfernung: ${row.distance_m} m` : ""}${coordinates}${phone ? " | Telefon: " + phone : ""}${website ? " | Website: " + website : ""}`;
+  });
+  return `Geo-Datenbank: ${totalAvailable} Treffer (${scope || "Abfragegebiet"}). Seite ${page}, ${locations.length} angezeigt.\n\n` +
+    (lines.join("\n") || (totalAvailable ? "Diese Seite enthält keine Einträge. Bitte eine frühere Seite wählen." : "Keine passenden Einträge gefunden.")) +
+    (offset + locations.length < totalAvailable ? `\n\nWeitere Datensätze vorhanden. Frage: „Seite ${page + 1}“.` : "") + (note ? "\n\n" + note : "");
+}
+
+/**
+ * Beantwortet eine Frage im Lage-Chat. Welche Quellen gelten, hängt vom Modus ab:
+ *   Automatisch (null)  Einsatzdaten, Wissensbasis, bei Ortsbezug die Geo-Datenbank
+ *   lage                Einsatzdaten und Wissensbasis
+ *   geo                 nur Geo-Datenbank, Einsatzstellen nur als Bezugspunkt
+ *   allgemein           nur Wissensbasis, keine Einsatzdaten
+ * options.operational kommt vom Hauptserver. Sitzungsspeicher und Simulationsgedächtnis werden hier nie verwendet.
  */
 export async function answerQuestion(question, role, context = "aufgabenboard", requestBbox = null, options = null) {
   if (!isAnalysisActive()) {
@@ -754,45 +809,17 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
   const scopeQuestions = contextualChatQuestions(question, history);
   const retrievalQuery = scopeQuestions.join("\n");
   const forcedMode = options?.mode || null; // "lage"|"geo"|"allgemein"|null
-  const geoContext = forcedMode === "geo"
-    ? true
-    : (forcedMode === "lage" || forcedMode === "allgemein")
-      ? false
-      : hasGeoContext(retrievalQuery);
+  const withOperational = forcedMode !== "allgemein";
+  const operational = options?.operational ?? { status: "unavailable" };
+  const geoContext = forcedMode === "geo" || (!forcedMode && isGeoQuestion(scopeQuestions));
 
-  // If RAG is disabled, skip retrieval entirely
-  if (rag.enabled === false) {
-    logDebug("answerQuestion: RAG deaktiviert via Config");
+  const direct = await answerFromDatabase(question, normalizedRole, { operational: options?.operational, mode: forcedMode, history });
+  if (direct) {
+    if (onToken) onToken(direct.answer);
+    return { ...direct, context };
   }
 
-  // Konfiguration lesen für Context-Modus (wie bei timergesteuerter Analyse)
-  const analysisConfig = await readAnalysisConfig();
-  const useLLMSummarization = analysisConfig.contextMode === "llm" ||
-                              analysisConfig.llmSummarization?.enabled === true;
-
-  // Kontext holen - entsprechend der Konfiguration
-  let disasterSummary = "";
-  if (rag.enabled !== false) {
-    const summaryMaxLength = rag.disasterSummaryMaxLength ?? 1500;
-    if (useLLMSummarization) {
-      logDebug("Fragebeantwortung: Verwende gecachte LLM-Zusammenfassung");
-      const cachedResult = await getCachedLLMSummary({ maxLength: summaryMaxLength });
-      disasterSummary = cachedResult.summary;
-      if (cachedResult.fromCache) {
-        logDebug("Fragebeantwortung: Cache-Alter", {
-          cacheAge: Date.now() - cachedResult.timestamp
-        });
-      } else {
-        logDebug("Fragebeantwortung: Kein Cache vorhanden, Fallback auf regelbasiert");
-      }
-    } else {
-      logDebug("Fragebeantwortung: Verwende regelbasierte Filterung");
-      const { summary } = await getFilteredDisasterContextSummary({ maxLength: summaryMaxLength });
-      disasterSummary = summary;
-    }
-  }
-
-  // BBOX-Filter für RAG aufbauen — nur wenn shouldApplyGeoFence() true
+  // BBOX-Filter für die Wissensbasis aufbauen — nur wenn shouldApplyGeoFence() true
   const taskGeo = normalizeGeoConfig(taskCfg.geo);
   let ragFilters = {};
   if (taskGeo.bboxFilterEnabled) {
@@ -803,24 +830,9 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
       hasGeoContext: geoContext,
       explicitScope,
     });
-
-    if (geoFenceActive) {
-      const bbox = requestBbox || await readScenarioBbox();
-      if (bbox) {
-        ragFilters = { bbox, bboxDocTypes: taskGeo.bboxFilterDocTypes };
-        logDebug("answerQuestion: BBOX-Filter aktiv", {
-          bbox,
-          docTypes: taskGeo.bboxFilterDocTypes,
-          source: requestBbox ? "request" : "scenario_config",
-          explicitScope: explicitScope.mode,
-        });
-      }
-    } else {
-      logDebug("answerQuestion: BBOX-Filter nicht angewendet (kein Geo-Bezug)", {
-        explicitScope: explicitScope.mode,
-        reason: explicitScope.reason,
-      });
-    }
+    const bbox = geoFenceActive ? requestBbox || await readScenarioBbox() : null;
+    if (bbox) ragFilters = { bbox, bboxDocTypes: taskGeo.bboxFilterDocTypes };
+    logDebug("answerQuestion: BBOX-Filter", { active: Boolean(bbox), explicitScope: explicitScope.mode, reason: explicitScope.reason });
   }
 
   // Geo-Quelle "db": Geo-Dokumente (Adressen/POI/Gebaeude) NICHT aus dem RAG
@@ -829,63 +841,23 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     ragFilters = { ...ragFilters, excludeDocTypes: GEO_RAG_EXCLUDE_DOC_TYPES };
   }
 
-  // RAG-Context holen (parallel für Performance) - use task-specific limits
-  const knowledgeTopK = rag.knowledgeTopK ?? 3;
-  const knowledgeMaxChars = rag.knowledgeMaxChars ?? 1500;
-  const knowledgeScoreThreshold = rag.knowledgeScoreThreshold ?? 0.2;
-  const sessionTopK = rag.sessionTopK ?? 3;
-  const sessionMaxChars = rag.sessionMaxChars ?? 1000;
-
-  let vectorRagResult = { context: "", sources: [] };
-  let sessionContext = "";
-
-  if (rag.enabled !== false) {
-    [vectorRagResult, sessionContext] = await Promise.all([
-      getKnowledgeContextWithSources(retrievalQuery, {
-        topK: knowledgeTopK,
-        maxChars: knowledgeMaxChars,
-        threshold: knowledgeScoreThreshold,
-        filters: ragFilters
-      }),
-      getCurrentSession().getContextForQuery(retrievalQuery, {
-        maxChars: sessionMaxChars,
-        topK: sessionTopK
-      })
-    ]);
-  }
-
-  // RAG-Context zusammenbauen
-  let ragContextSection = "";
   const allSources = [];
+  let blocks = "";
+  const addBlock = (text, source, { first = false } = {}) => {
+    blocks = first ? text + "\n\n" + blocks : blocks + (blocks ? "\n\n" : "") + text;
+    allSources.push(source);
+  };
 
-  if (vectorRagResult.context) {
-    ragContextSection += "FACHLICHES WISSEN (Knowledge-Base):\n" + vectorRagResult.context + "\n\n";
-    allSources.push(...vectorRagResult.sources.map(s => ({
-      type: "knowledge",
-      fileName: s.fileName,
-      relevance: s.score,
-      preview: s.preview
-    })));
-  }
-
-  if (sessionContext) {
-    ragContextSection += sessionContext;
-    allSources.push({
-      type: "session",
-      fileName: "Aktuelle Einsatzdaten",
-      relevance: 100,
-      preview: "Live-Daten aus laufendem Einsatz"
-    });
-  }
-
-  // PostGIS Geo-Context: Wenn Frage einen Geo-Bezug hat, Live-Daten aus PostGIS holen
-  const postgisReady = await isPostgisAvailable();
-  const geoIntent = geoContext ? detectContextualIntent(retrievalQuery, scopeQuestions) : null;
+  // Geo-Datenbank: Strukturierte Ergebnisse werden direkt angezeigt und nie durch ein Sprachmodell geschickt.
+  const postgisReady = geoContext && await isPostgisAvailable();
+  if (forcedMode === "geo" && (!postgisReady || taskGeo.geoSource === "rag")) return {error:"Geo-Datenbank nicht verfügbar oder nicht als Datenquelle aktiviert."};
+  const geoIntent = geoContext ? detectChatIntent(retrievalQuery, scopeQuestions) : null;
   const structuredGeo = geoIntent?.type?.startsWith("geo_");
   if (structuredGeo && (!postgisReady || taskGeo.geoSource === "rag")) {
     return {error:"Geo-Datenbank nicht verfügbar; keine vollständige Abfrage möglich."};
   }
-  if (postgisReady && geoContext && taskGeo.geoSource !== "rag") {
+  if (forcedMode === "geo" && !structuredGeo) return {error:"GEO-Abfrage nicht eindeutig erkannt. Bitte Objektart und Gebiet angeben."};
+  if (structuredGeo) {
     try {
       const bbox = ragFilters?.bbox || requestBbox || await readScenarioBbox();
       const geoResult = await getEnhancedContext(retrievalQuery, {
@@ -893,94 +865,59 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
         bbox,
         scenarioConfig: { bbox },
         taskType: taskType,
+        operationalChat: true,
+        incidents: operational.status === "ok" ? operational.incidents : []
       });
-      // Structured database responses must never be passed through a generative model.
-      if (structuredGeo && !geoResult?.data?._postgisContext) {
+      const data = geoResult?.data;
+      const reply = (answer, preview) => directGeoAnswer({ question, role: normalizedRole, context, onToken, answer, preview });
+      if (!data?._postgisContext) {
         return { error: "Keine verifizierten Geo-Daten verfügbar; keine Datenbankantwort möglich." };
       }
       // Structured database listings must not be reduced by the LLM or RAG character caps.
-      if (geoResult?.data?.type === "geo_count" && geoResult.data.scope && Number.isSafeInteger(geoResult.data.count)) {
-        const {count,scope} = geoResult.data;
-        const answer = `Geo-Datenbank: ${count} Treffer (${scope}).`;
-        if (onToken) onToken(answer);
-        return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
-          sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:`${count} Treffer`}],
-          confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
-      }
-      if (geoResult?.data?.type === "geo_list") {
-        const { locations, totalAvailable, scope, page = 1, offset = 0 } = geoResult.data;
-        const lines = locations.map((row, i) => {
-          const tags = row.tags_json || {};
-          const phone = tags["contact:phone"] || tags.phone;
-          const website = tags["contact:website"] || tags.website;
-          const coordinates = Number.isFinite(row.lat) && Number.isFinite(row.lon) ? ` | Koordinaten: ${row.lat}, ${row.lon}` : "";
-          return `${offset + i + 1}. ${row.name || "Unbenannt"} [${row.category_norm || "Kategorie unbekannt"}] – ${row.address_full || row.address || row.municipality || "Adresse nicht hinterlegt"}${coordinates}${phone ? " | Telefon: " + phone : ""}${website ? " | Website: " + website : ""}`;
-        });
-        const answer = `Geo-Datenbank: ${totalAvailable} Treffer (${scope || "Abfragegebiet"}). Seite ${page}, ${locations.length} angezeigt.\n\n` +
-          (lines.join("\n") || (totalAvailable ? "Diese Seite enthält keine Einträge. Bitte eine frühere Seite wählen." : "Keine passenden Einträge gefunden.")) +
-          (offset + locations.length < totalAvailable ? `\n\nWeitere Datensätze vorhanden. Frage: „Seite ${page + 1}“.` : "");
-        if (onToken) onToken(answer);
-        return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
-          sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:`${totalAvailable} Treffer`}],
-          confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
-      }
-      if (structuredGeo) {
-        const answer = geoResult.data._postgisContext.trim();
-        if (onToken) onToken(answer);
-        return { questionId: `q_${Date.now()}_${Math.random().toString(36).slice(2)}`, question, answer,
-          sources: [{type:"postgis", fileName:"Geo-Datenbank (PostGIS)", relevance:100, preview:"Direktes Abfrageergebnis"}],
-          confidence: null, timestamp: Date.now(), role: normalizedRole, context, ragUsed: true };
-      }
-      if (forcedMode === "geo" && geoIntent?.type === IntentTypes.SEMANTIC) {
-        return {error:"GEO-Abfrage nicht eindeutig erkannt. Bitte Objektart und Gebiet angeben."};
-      }
-      if (geoResult?.context) {
-        ragContextSection += "\n\n" + geoResult.context;
-        allSources.push({
-          type: "postgis",
-          fileName: "OSM/PostGIS Live-Daten",
-          relevance: 95,
-          preview: "Geografische Daten aus OpenStreetMap (PostGIS)"
-        });
-        logDebug("answerQuestion: PostGIS Geo-Kontext hinzugefügt", {
-          contextLength: geoResult.context.length,
-          intentType: geoResult.intent?.type,
-        });
-      }
+      if (data?.type === "geo_count" && data.scope && Number.isSafeInteger(data.count))
+        return reply(`Geo-Datenbank: ${data.count} Treffer (${data.scope}).${data.note ? "\n\n" + data.note : ""}`, `${data.count} Treffer`);
+      if (data?.type === "geo_list") return reply(formatGeoList(data), `${data.totalAvailable} Treffer`);
+      return reply(data._postgisContext.trim(), "Direktes Abfrageergebnis");
     } catch (geoErr) {
-      // geoContext ist hier immer gesetzt: keine Antwort ohne verifizierte Geo-Daten.
+      // Keine Antwort ohne verifizierte Geo-Daten.
       return { error: geoErrorMessage(geoErr, question), ...(isKnownGeoError(geoErr) ? { code: geoErr.code } : {}) };
     }
   }
 
-  if (forcedMode === "geo" && (!postgisReady || taskGeo.geoSource === "rag")) return {error:"Geo-Datenbank nicht verfügbar oder nicht als Datenquelle aktiviert."};
+  // Wissensbasis samt Fachbegriffsliste
+  let knowledge = "", knowledgeMissing = false;
+  if (rag.enabled !== false) {
+    const found = await getKnowledgeContextWithSources(retrievalQuery, {
+      topK: rag.knowledgeTopK ?? 3,
+      maxChars: rag.knowledgeMaxChars ?? 1500,
+      threshold: rag.knowledgeScoreThreshold ?? 0.2,
+      filters: ragFilters,
+      glossary: true
+    });
+    if (found.context) {
+      knowledge = knowledgeSection(found.context);
+      allSources.push(...found.sources.map(s => ({ type: "knowledge", fileName: s.fileName, relevance: s.score, preview: s.preview })));
+    } else {
+      knowledgeMissing = true;
+      knowledge = knowledgeSection("");
+    }
+  }
 
   let regionalPromise;
   const regional=()=>regionalPromise ??= readRegionalContext();
-  // Wetter (GeoSphere) bei Wetterfragen – sofern nicht bereits über den Geo-Kontext enthalten
-  if (!ragContextSection.includes("WETTERLAGE")) {
-    const weatherContext = await getWeatherContext({ query: retrievalQuery, purpose: "chat", readSummary:async()=>(await regional())?.weather }).catch(() => "");
-    if (weatherContext) {
-      ragContextSection = weatherContext + "\n\n" + ragContextSection;
-      allSources.push({ type: "weather", fileName: "GeoSphere Austria (Wetter)", relevance: 95, preview: "Wetterwarnungen, Messwerte, Nowcast, Prognose" });
-    }
-  }
-  // Pegel bei Pegel-/Hochwasserfragen – sofern nicht bereits enthalten
-  if (!ragContextSection.includes("PEGEL (")) {
-    const pegelContext = await getPegelContext({ query: retrievalQuery, purpose: "chat", readSummary:async()=>(await regional())?.pegel }).catch(() => "");
-    if (pegelContext) {
-      ragContextSection = pegelContext + "\n\n" + ragContextSection;
-      allSources.push({ type: "pegel", fileName: "Pegel (ehyd.gv.at)", relevance: 95, preview: "Aktuelle Pegelstände, Trend, Wasserführung" });
-    }
-  }
+  // Wetter (GeoSphere) bei Wetterfragen, Pegel bei Pegel-/Hochwasserfragen
+  const weatherContext = await getWeatherContext({ query: retrievalQuery, purpose: "chat", readSummary:async()=>(await regional())?.weather }).catch(() => "");
+  if (weatherContext) addBlock(weatherContext, { type: "weather", fileName: "GeoSphere Austria (Wetter)", relevance: 95, preview: "Wetterwarnungen, Messwerte, Nowcast, Prognose" }, { first: true });
+  const pegelContext = await getPegelContext({ query: retrievalQuery, purpose: "chat", readSummary:async()=>(await regional())?.pegel }).catch(() => "");
+  if (pegelContext) addBlock(pegelContext, { type: "pegel", fileName: "Pegel (ehyd.gv.at)", relevance: 95, preview: "Aktuelle Pegelstände, Trend, Wasserführung" }, { first: true });
 
-  // Websuche (nur Chat/Situationsfragen - answerQuestion ist bei laufender Simulation gesperrt)
-  // Vorrangige Quellen + optional Tool-Entscheidung des Modells. Fehler/offline -> ohne Web weiter.
+  // Websuche: Vorrangige Quellen + optional Tool-Entscheidung des Modells. Fehler/offline -> ohne Web weiter.
+  // Einsatzdaten gehen nie an die Websuche.
   let webResult = { context: "", sources: [], results: [], used: false };
   try {
-    webResult = await getWebContext(retrievalQuery, { knowledgeHint: ragContextSection });
+    webResult = await getWebContext(retrievalQuery, { knowledgeHint: [knowledge, blocks].filter(Boolean).join("\n\n") });
     if (webResult.used) {
-      ragContextSection = webResult.context + "\n" + ragContextSection;
+      blocks = webResult.context + "\n" + blocks;
       allSources.push(...webResult.sources);
     }
   } catch (webErr) {
@@ -989,33 +926,30 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
   // Private authorised memory goes only to the answer model, not web search.
   const curated=await formatCuratedMemory(options?.curatedMemory,retrievalQuery);
-  if(curated)ragContextSection=curated+"\n\n"+ragContextSection;
+  if(curated)blocks=curated+"\n\n"+blocks;
 
-  // The generative branch shares its prompt and context cap with the benchmark.
-  const systemPrompt = await buildSituationQuestionPrompt({
-    role: normalizedRole, disasterSummary, ragContext: ragContextSection,
-    totalMaxChars: rag.totalMaxChars ?? 12000
-  });
+  // Einsatzdaten mit den Rechten des Fragenden. Fehlen sie, steht das ausdrücklich im Prompt.
+  let selection = null, buildOperational = null;
+  if (withOperational) {
+    const rules = operational.status === "ok" ? (await loadFilteringRules().catch(() => null))?.rules ?? null : null;
+    buildOperational = budget => {
+      if (operational.status === "empty") return OPERATIONAL_EMPTY;
+      if (operational.status !== "ok") return OPERATIONAL_UNAVAILABLE;
+      selection = answerOperationalQuestion(operational, scopeQuestions, { role: normalizedRole, budget, rules, allowDirect: false });
+      return selection.text;
+    };
+  }
 
   try {
+    const prompt = await assembleSituationPrompt({ role: normalizedRole, question, history, task: taskCfg, knowledge, blocks, buildOperational });
+    logInfo("Lage-Chat: Prompt-Aufteilung in Zeichen", prompt.sizes);
+    if (withOperational && operational.status === "ok") allSources.unshift(operationalSource(operational, selection));
+
     let answer;
     try {
-      const llmOptions = {
-        history,
-        taskType // Eigener Task-Typ für Fragen (Text-Output, kein JSON)
-      };
-      // Enable streaming with external token callback if provided
-      if (onToken) {
-        llmOptions.stream = true;
-        llmOptions.onToken = onToken;
-      }
-      answer = await callLLMForChat(systemPrompt, question, llmOptions);
+      answer = await callLLMForChat(prompt.systemPrompt, question, { history: prompt.history, taskType, ...(onToken ? { stream: true, onToken } : {}) });
     } catch (llmErr) {
-      logError("LLM-Aufruf fehlgeschlagen bei Fragebeantwortung", {
-        question,
-        role: normalizedRole,
-        error: String(llmErr)
-      });
+      logError("LLM-Aufruf fehlgeschlagen bei Fragebeantwortung", { role: normalizedRole, error: String(llmErr) });
       return {
         error: "KI-Modell nicht erreichbar oder Anfrage fehlgeschlagen",
         details: String(llmErr)
@@ -1024,43 +958,41 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
 
     // Prüfe ob LLM-Antwort gültig ist
     if (!answer || typeof answer !== "string" || !answer.trim()) {
-      logError("LLM gab leere Antwort bei Fragebeantwortung", {
-        question,
-        role: normalizedRole,
-        responseType: typeof answer,
-        responseLength: answer?.length || 0
-      });
+      logError("LLM gab leere Antwort bei Fragebeantwortung", { role: normalizedRole, responseType: typeof answer, responseLength: answer?.length || 0 });
       return {
         error: "KI-Modell hat keine gültige Antwort geliefert",
         details: "Leere oder ungültige Antwort vom Modell"
       };
     }
+    answer = answer.trim();
+    // Hinweis kommt von ESAS, nicht vom Modell. Bei Fragen, die Einsatzdaten treffen, wäre er ohne Aussage.
+    if (knowledgeMissing && !selection?.matched) {
+      const note = `\n\nHinweis: ${NO_KNOWLEDGE_HIT}`;
+      if (onToken) onToken(note);
+      answer += note;
+    }
 
-    const questionId = `q_${Date.now()}_${Math.random().toString(36).substr(2, 9)}`;
+    const questionId = newQuestionId();
+    if (!withOperational) rememberGeneralAnswer(questionId);
 
     // Web-Ergebnisse bis zum Feedback merken (Übernahme ins RAG/PostGIS erst bei "Hilfreich")
     if (webResult.used) {
       await rememberWebResults(questionId, question, webResult.results);
     }
 
-    // Confidence basierend auf RAG-Quellen berechnen
+    // Confidence basierend auf den Quellen berechnen
     const hasRagSources = allSources.length > 0;
     const avgRelevance = hasRagSources
       ? allSources.reduce((sum, s) => sum + s.relevance, 0) / allSources.length / 100
       : 0.5;
     const confidence = hasRagSources ? Math.min(0.95, 0.6 + avgRelevance * 0.35) : 0.6;
 
-    logInfo("Frage mit RAG beantwortet", {
-      questionId,
-      role: normalizedRole,
-      ragSourcesCount: allSources.length,
-      confidence: confidence.toFixed(2)
-    });
+    logInfo("Frage beantwortet", { questionId, role: normalizedRole, sources: allSources.length, confidence: confidence.toFixed(2) });
 
     return {
       questionId,
       question,
-      answer: answer.trim(),
+      answer,
       sources: allSources,
       confidence,
       timestamp: Date.now(),
@@ -1070,11 +1002,7 @@ export async function answerQuestion(question, role, context = "aufgabenboard", 
     };
 
   } catch (err) {
-    logError("Fehler bei Fragebeantwortung", {
-      question,
-      role: normalizedRole,
-      error: String(err)
-    });
+    logError("Fehler bei Fragebeantwortung", { role: normalizedRole, error: String(err) });
     return {
       error: "Frage konnte nicht beantwortet werden",
       details: String(err)
@@ -1127,6 +1055,7 @@ export async function saveQuestionFeedback({
 
   // Web-Ergebnisse dieser Antwort: bei "Hilfreich" übernehmen, sonst verwerfen
   const pendingWeb = await getPendingWebResults(questionId);
+  const storable = answersWithoutOperationalData.has(questionId);
   const answerIsZeitgebunden = !!pendingWeb?.results?.some((r) => r.zeitgebunden);
   if (pendingWeb) {
     if (helpful) {
@@ -1141,7 +1070,8 @@ export async function saveQuestionFeedback({
 
   // Bei "Hilfreich" -> Frage+Antwort ins Session-RAG + Vector-RAG speichern
   // Ausnahme: Antwort beruht auf zeitgebundenen Webdaten (Wetter, Pegel ...) -> nicht dauerhaft speichern
-  if (helpful && question && answer) {
+  // und jede Antwort mit Einsatzdaten: Sie wäre nach dem Einsatz falsch und bliebe trotzdem in der Wissensbasis.
+  if (helpful && question && answer && storable) {
     const ragEntryId = `qa_${questionId}`;
     const ragText = `Frage: ${question}\nAntwort: ${answer}`;
 
@@ -1180,7 +1110,7 @@ export async function saveQuestionFeedback({
   }
 
   // Bei "Nicht hilfreich" mit Korrektur -> Korrigierte Antwort speichern
-  if (!helpful && correction && question) {
+  if (!helpful && correction && question && storable) {
     const correctionId = `correction_${questionId}`;
     const correctionText = `Frage: ${question}\nKorrigierte Antwort: ${correction}`;
 

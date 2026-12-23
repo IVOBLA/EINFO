@@ -10,7 +10,7 @@ import {buildChatMessages} from "../../chatbot/server/chat_history.js";
 import {resolvePlannedProfile,taskConfigurationFingerprint,configTask} from "./profiles.mjs";
 
 const required=(value,label)=>{if(typeof value!=="string"||!value.trim())throw Error(label+" fehlt");return value;};
-export function createProductionPromptPreparer({promptBuilders,loadTemplates,loadTaskConfig,resolveContext,buildSummaryData,loadSummaryOverrides,seed=12345,numBatch=512}){
+export function createProductionPromptPreparer({promptBuilders,loadTemplates,loadTaskConfig,resolveContext,buildSummaryData,loadSummaryOverrides,assembleSituationPrompt,seed=12345,numBatch=512}){
   if(![loadTemplates,loadTaskConfig,resolveContext].every(fn=>typeof fn==="function")||
      !["buildStartPrompts","buildSystemPrompt","buildUserPrompt","buildSystemPromptChat","buildUserPromptChat"].every(key=>typeof promptBuilders?.[key]==="function")||
      !Number.isSafeInteger(seed)||seed<0||!Number.isSafeInteger(numBatch)||numBatch<1)
@@ -56,7 +56,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
     if(fixture.task==="start"&&phase!=="start"||fixture.task==="operations"&&!["operations","experimental"].includes(phase))
       throw Error("Unzulässige Simulationsphase");
     const snap=await snapshot(fixture.task==="operations"&&phase==="experimental");
-    let messages,format;
+    let messages,format,knowledgeText;
     if(fixture.task==="start"){
       if(!context.scenario||!Array.isArray(context.roles?.active))throw Error("Produktiver Startkontext fehlt");
       const prompts=await promptBuilders.buildStartPrompts({roles:context.roles,scenario:context.scenario,allowScenarioFallback:false,snapshot:snap});
@@ -104,9 +104,18 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       // execution path and must not be reduced to model guesses.
       if(context.route!=="generative"||typeof context.role!=="string"||
         !Object.hasOwn(promptBuilders.ROLE_DESCRIPTIONS??{},context.role.toUpperCase())||
-        !["disasterSummary","ragContext"].every(key=>typeof context[key]==="string"))
+        typeof context.buildOperational!=="function"&&!["disasterSummary","ragContext"].every(key=>typeof context[key]==="string"))
         throw Error("Autorisierter generativer Situationsfragekontext fehlt");
       const question=required(context.question,"Situationsfrage");
+      if(typeof context.buildOperational==="function"){
+        // Same assembly and length limits as the ESAS situation chat, with the
+        // context window of the measured profile.
+        if(typeof assembleSituationPrompt!=="function")throw Error("Produktiver Lage-Chat nicht angebunden");
+        const prompt=await assembleSituationPrompt({role:context.role.toUpperCase(),question,history:context.history,
+          task:{rag:task.rag,numCtx:options.num_ctx,maxTokens:options.num_predict},knowledge:context.knowledge,buildOperational:context.buildOperational},snap);
+        messages=buildChatMessages(required(prompt.systemPrompt,"Systemprompt"),question,prompt.history,options.num_ctx);
+        knowledgeText=prompt.knowledge;
+      }else{
       const totalMaxChars=task.rag?.totalMaxChars??12000;
       if(!Number.isSafeInteger(totalMaxChars)||totalMaxChars<0)
         throw Error("Ungültiges produktives RAG-Kontextlimit");
@@ -114,6 +123,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
         role:context.role,disasterSummary:context.disasterSummary,ragContext:context.ragContext,totalMaxChars
       },snap);
       messages=buildChatMessages(required(system,"Systemprompt"),question,context.history,options.num_ctx);
+      }
     }else{
       const question=required(context.question,"Chatfrage");
       if(!["knowledgeContext","disasterContext","learnedResponses"].every(key=>typeof context[key]==="string"))throw Error("Produktiver Chatkontext fehlt");
@@ -124,6 +134,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
     signal?.throwIfAborted();await lease.assertExclusive();
     return {messages,format,options,profileId:profile?.label??"production-baseline-fixed-seed",promptVersion:version,
       ...(profile?.think!==undefined?{think:profile.think}:{}),
+      ...(knowledgeText!==undefined?{knowledgeText}:{}),
       ...(context.applicationContext?{applicationContext:context.applicationContext}:{})};
   };
 }

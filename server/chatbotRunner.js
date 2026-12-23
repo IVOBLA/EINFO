@@ -11,7 +11,7 @@ import { chatbotDatabaseEnvironment } from "./db/workerEnvironment.mjs";
 import { chatbotIngestEnvironment } from "./utils/chatbotIngestEnvironment.mjs";
 import { normalizeTaskConfig } from "./utils/llmTaskConfig.mjs";
 import { createConfigModuleStore } from "./services/configModuleStore.mjs";
-import { describeIndexFiles, embeddingEnvironment, embeddingSettings, indexEmbedModel, indexFitsModel } from "./utils/knowledgeIndex.mjs";
+import { describeIndexFiles, embeddingEnvironment, embeddingReloaded, embeddingSettings, indexEmbedModel, indexFitsModel, installedModelDigest } from "./utils/knowledgeIndex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -541,8 +541,12 @@ export async function knowledgeIndexStatus() {
       knowledgeIndexDir: path.join(CHATBOT_DIR, "knowledge_index"),
       knowledgeIndexLocalDir: path.join(CHATBOT_DIR, "data", "knowledge_index"),
     });
-    const { model: embedModel } = embeddingSettings(await readLlmConfig().catch(() => null));
-    return { builtWith: indexEmbedModel(meta), embedModel, fits: indexFitsModel(meta, embedModel), ...details };
+    const config = await readLlmConfig().catch(() => null), { model: embedModel } = embeddingSettings(config);
+    const fits = indexFitsModel(meta, embedModel);
+    // Gleicher Name, anderes Modell? Nur abfragen, wenn der Index eine Kennung trägt.
+    const reloaded = fits && Boolean(config && meta.embedDigest) &&
+      embeddingReloaded(meta.embedDigest, await installedModelDigest(chatbotIngestEnvironment(config).EINFO_INGEST_EMBED_BASE_URL, embedModel));
+    return { builtWith: indexEmbedModel(meta), embedModel, fits, reloaded, ...details };
   } catch {
     return null;
   }

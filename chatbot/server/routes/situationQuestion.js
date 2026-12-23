@@ -1,7 +1,11 @@
 import {createOperationalWorkerLink} from "../../../server/utils/operationalFetcherLink.mjs";
 import {isWorkerConfigRequest} from "../../../server/utils/workerConfig.mjs";
 const curatedMemory=req=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)&&Array.isArray(req.body?.curatedMemory)?req.body.curatedMemory:[];
-import { normalizeChatHistory, contextualChatQuery } from "../chat_history.js";
+// Einsatzdaten nur vom Hauptserver annehmen: Er hat die Leserechte des Fragenden bereits angewendet.
+const operationalData=req=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)&&req.body?.operational&&typeof req.body.operational==="object"?req.body.operational:null;
+import { normalizeChatHistory, contextualChatQuestions } from "../chat_history.js";
+
+const ANALYSIS_RUNNING="Die KI-Analyse läuft gerade. Zählungen und Listen beantwortet ESAS auch jetzt, diese Frage braucht das KI-Modell. Bitte nach der Analyse noch einmal senden.";
 
 async function archiveAnswer(req,question,answer){
   const ctx=req.body?.archiveContext;
@@ -13,14 +17,27 @@ async function archiveAnswer(req,question,answer){
   }catch{return "Antwort konnte nicht im Einsatzarchiv gespeichert werden.";}
 }
 
-export function createSituationQuestionHandler({ answerQuestion, logError, isAnalysisInProgress }) {
+// Direkte Antworten brauchen kein Modell und kommen deshalb vor der Prüfung auf eine laufende KI-Analyse.
+async function directAnswer(req, answerFromDatabase) {
+  const { question, history, mode, context } = req.body || {}, role = req.body?.role ?? req.query?.role, operational = operationalData(req);
+  if (!answerFromDatabase || !operational || typeof question !== "string" || !question || typeof role !== "string" || !role) return null;
+  const answer = await answerFromDatabase(question, role, { operational, mode: mode || null, history });
+  return answer && { ...answer, context: context || "aufgabenboard" };
+}
+
+export function createSituationQuestionHandler({ answerQuestion, answerFromDatabase, logError, isAnalysisInProgress }) {
   return async (req, res) => {
     try {
-      // NEU: Prüfe ob KI-Analyse läuft (LLM-Lock)
+      const direct = await directAnswer(req, answerFromDatabase);
+      if (direct) {
+        const archiveWarning = await archiveAnswer(req, direct.question, direct.answer);
+        return res.json({ ok: true, ...direct, ...(archiveWarning ? { archiveWarning } : {}) });
+      }
+      // Prüfe ob KI-Analyse läuft (LLM-Lock)
       if (isAnalysisInProgress && isAnalysisInProgress()) {
         return res.status(503).json({
           ok: false,
-          error: "KI-Analyse läuft gerade - bitte warten",
+          error: ANALYSIS_RUNNING,
           analysisInProgress: true
         });
       }
@@ -61,7 +78,7 @@ export function createSituationQuestionHandler({ answerQuestion, logError, isAna
         : null;
 
       const mode = body.mode || null; // "lage"|"geo"|"allgemein"|null
-      const answer = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, { mode, history: normalizeChatHistory(body.history), curatedMemory:curatedMemory(req) });
+      const answer = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, { mode, history: normalizeChatHistory(body.history), curatedMemory:curatedMemory(req), operational:operationalData(req) });
 
       if (answer.error) {
         return res.status(answer.isActive === false ? 503 : 500).json({
@@ -83,7 +100,7 @@ export function createSituationQuestionHandler({ answerQuestion, logError, isAna
  * SSE-Streaming endpoint for situation questions.
  * Events: meta, token, done, error
  */
-export function createSituationQuestionStreamHandler({ answerQuestion, logError, isAnalysisInProgress }) {
+export function createSituationQuestionStreamHandler({ answerQuestion, answerFromDatabase, logError, isAnalysisInProgress }) {
   return async (req, res) => {
     const body = req.body || {};
     const question = body.question;
@@ -91,10 +108,13 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
     const context = body.context;
 
     // Validate BEFORE setting SSE headers (so errors are normal JSON)
-    if (isAnalysisInProgress && isAnalysisInProgress()) {
+    let direct = null;
+    try { direct = await directAnswer(req, answerFromDatabase); }
+    catch (err) { logError("Direkte Antwort fehlgeschlagen", { error: String(err) }); }
+    if (!direct && isAnalysisInProgress && isAnalysisInProgress()) {
       return res.status(503).json({
         ok: false,
-        error: "KI-Analyse läuft gerade - bitte warten",
+        error: ANALYSIS_RUNNING,
         analysisInProgress: true
       });
     }
@@ -157,10 +177,12 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
     sendSSE("meta", { questionId, role, taskType });
 
     try {
-      const result = await answerQuestion(question, role, context || "aufgabenboard", requestBbox, {
+      if (direct) sendSSE("token", { t: direct.answer });
+      const result = direct ?? await answerQuestion(question, role, context || "aufgabenboard", requestBbox, {
         mode,
         history: normalizeChatHistory(body.history),
         curatedMemory:curatedMemory(req),
+        operational:operationalData(req),
         onToken: (token) => sendSSE("token", { t: token })
       });
 
@@ -177,7 +199,8 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
           confidence: result.confidence,
           timestamp: result.timestamp,
           role: result.role,
-          ragUsed: result.ragUsed
+          ragUsed: result.ragUsed,
+          ...(result.direct ? { direct: true } : {})
         });
       }
     } catch (err) {
@@ -194,7 +217,7 @@ export function createSituationQuestionStreamHandler({ answerQuestion, logError,
  * POST body: { question }
  * Response: { ok: true, hasGeoContext: boolean, suggestedMode: "geo"|"lage" }
  */
-export function createSituationQuestionDetectModeHandler({ hasGeoContextFn }) {
+export function createSituationQuestionDetectModeHandler({ isGeoQuestion }) {
   return async (req, res) => {
     try {
       const body = req.body || {};
@@ -204,7 +227,7 @@ export function createSituationQuestionDetectModeHandler({ hasGeoContextFn }) {
         return res.json({ ok: true, hasGeoContext: false, suggestedMode: "lage" });
       }
 
-      const geo = hasGeoContextFn(contextualChatQuery(question.trim(), body.history));
+      const geo = isGeoQuestion(contextualChatQuestions(question.trim(), body.history));
       return res.json({
         ok: true,
         hasGeoContext: geo,

@@ -102,13 +102,15 @@ export const ROLE_DESCRIPTIONS = Object.freeze({
 
 // Generative situation questions only. Structured Geo-DB queries remain
 // deterministic in answerQuestion and must not be sent to a model.
-export async function buildSituationQuestionPrompt({role,disasterSummary,ragContext,totalMaxChars=12000},snapshot){
+// operationalData: Block aus server/utils/operationalContext.mjs. disasterSummary bleibt als Platzhalter für angepasste
+// Vorlagen gültig und bekommt denselben Text. Ein Durchgang: Platzhalter in Meldungstexten werden nicht ersetzt.
+export const NO_OPERATIONAL_DATA = "Im Modus „Allgemein“ antwortest du ohne Einsatzdaten.";
+export async function buildSituationQuestionPrompt({role,disasterSummary="",operationalData=disasterSummary,ragContext,totalMaxChars=Infinity},snapshot){
   const normalizedRole=role.toUpperCase();
   const bounded=ragContext.length>totalMaxChars?ragContext.slice(0,totalMaxChars)+"\n... (gekürzt)":ragContext;
-  return fillTemplate(await loadPromptTemplate("situation_question_system.txt",snapshot),{
-    role:normalizedRole,roleDescription:ROLE_DESCRIPTIONS[normalizedRole]||"Stabsmitglied",
-    disasterSummary,ragContext:bounded
-  })+"\n\nBei Fragen nach Maßnahmen gilt: "+ACTION_EVIDENCE_RULE;
+  const values={role:normalizedRole,roleDescription:ROLE_DESCRIPTIONS[normalizedRole]||"Stabsmitglied",
+    operationalData,disasterSummary:operationalData,ragContext:bounded};
+  return (await loadPromptTemplate("situation_question_system.txt",snapshot)).replace(/\{\{(\w+)\}\}/g,(match,key)=>values[key]??match)+"\n\nBei Fragen nach Maßnahmen gilt: "+ACTION_EVIDENCE_RULE;
 }
 
 // Keep the evidence augmentation identical before any memory lookup or

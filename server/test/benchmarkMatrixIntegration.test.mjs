@@ -176,7 +176,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
       assert.ok(points>10);
     });
     await t.test("ESAS-Update von Config 45 auf den neuen Stand mit und ohne Modul",async()=>{
-      assert.equal(DATABASE_SCHEMA_VERSIONS.config,47);
+      assert.equal(DATABASE_SCHEMA_VERSIONS.config,48);
       const migrations=migrationsForRole("config");
       for(const withModule of [false,true]){
         // Migrations accept only the real name; the provisioned database waits.
@@ -191,7 +191,7 @@ test("KI-Benchmark: Update- und Wiederherstellungsmatrix",{skip:process.env.EINF
           if(withModule){await seed(0,3);before=(await config.query("SELECT * FROM public.ki_benchmark_custom_cases")).rows;}
           const objects=moduleObjects(await inventory(config));
           await applyDatabaseMigrations(config,{role:"config",installationId,migrations});
-          assert.equal((await config.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,47);
+          assert.equal((await config.query("SELECT schema_version FROM einfo_meta.database_identity")).rows[0].schema_version,48);
           assert.deepEqual(moduleObjects(await inventory(config)),objects);
           assert.equal(objects.length>0,withModule);
           if(withModule)assert.deepEqual((await config.query("SELECT * FROM public.ki_benchmark_custom_cases")).rows,before);

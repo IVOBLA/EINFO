@@ -1,6 +1,7 @@
 import {createConfigModuleStore} from "../services/configModuleStore.mjs";
 import {aiGeoKnowledge,geoMemoryContext} from "../services/aiGeoKnowledge.mjs";
 import {readAiMemoryContext} from "../services/aiMemoryContext.mjs";
+import {readAnalysisOperationalData} from "../services/aiOperationalContext.mjs";
 import {readAiRegionalContext} from "../services/aiRegionalContext.mjs";
 import express from "express";
 import {createOperationalChatbot} from "../services/operationalChatbot.mjs";
@@ -50,6 +51,8 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     const scope=expectedScope(req);
     res.json(await domain.atomic({scope},(tx,state)=>tx.aiFeedback.store({eventType:state.event_type,input:req.body})));
   });
+  // Einsatzdaten der Lageanalyse, gleiche Aufbereitung wie im Lage-Chat.
+  router.get("/internal/chatbot-operational",worker,operationalRead(domain,(read,state)=>read?readAnalysisOperationalData(read,state):{status:"empty"},{allowEmpty:true}));
   router.get("/internal/chatbot-snapshot",worker,operationalRead(domain,chatbot.read));
   router.post("/internal/chatbot-scenario",worker,async(req,res)=>{
     const scope=expectedScope(req);

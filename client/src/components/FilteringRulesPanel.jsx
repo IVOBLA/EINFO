@@ -133,7 +133,7 @@ function ScoringFactorsEditor({
 /**
  * FilteringRulesPanel - Zeigt Informationen über das Hybrid-Filtersystem
  * - Angewendete Regeln und deren Status
- * - Token-Nutzung
+ * - Enthaltene Einsatzstellen und Meldungen der letzten Lageanalyse
  * - Context-Fingerprint Details
  * - Gelernte Gewichte und deren Erfolgsraten
  * - GUI zum Bearbeiten von Regeln
@@ -493,6 +493,7 @@ export default function FilteringRulesPanel({ locked = false }) {
   }
 
   const lastAnalysis = status?.lastAnalysis;
+  const analysisContent = status?.analysisContent;
   const appliedRules = lastAnalysis?.appliedRules;
   const fingerprint = lastAnalysis?.fingerprint;
   const currentRules = editMode ? editedRules : rules;
@@ -509,6 +510,10 @@ export default function FilteringRulesPanel({ locked = false }) {
           {err}
         </div>
       )}
+
+      <div className="p-3 border border-blue-200 bg-blue-50 rounded text-blue-900">
+        Gilt nur für die Lageanalyse. Der Lage-Chat liest die Einsatzdaten bei jeder Frage direkt aus der Datenbank.
+      </div>
 
       {/* NEU: Context-Modus Auswahl (Regelbasiert vs. LLM-Zusammenfassung) */}
       {aiConfigError && <div role="alert" className="p-3 border rounded text-red-700">KI-Konfiguration nicht verfügbar: {aiConfigError} <button data-help="filter.reloadAi" type="button" onClick={loadAiConfig} className="underline">Erneut laden</button></div>}
@@ -556,7 +561,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   disabled={aiConfigSaving || locked}
                   onClick={() => saveAiConfig({ contextMode: "llm" })}
                 >
-                  LLM-Zusammenfassung
+                  LLM-Zusammenfassung (nicht empfohlen)
                 </button>
               </div>
             </div>
@@ -567,8 +572,8 @@ export default function FilteringRulesPanel({ locked = false }) {
                 <div className="text-sm">
                   <div className="font-medium text-purple-800 mb-1">LLM-Zusammenfassung aktiv (2. LLM-Call)</div>
                   <div className="text-gray-700">
-                    Ein schnelles Chat-Modell fasst die aktuelle Lage zusammen, bevor sie an das Analyse-Modell übergeben wird.
-                    Dies kann flexibler sein als regelbasierte Filterung, benötigt aber mehr Rechenzeit.
+                    Nicht empfohlen: Ein zweites Modell fasst die Lage zusammen, bevor das Analyse-Modell sie bekommt. Dabei gehen
+                    Angaben verloren, und die Analyse dauert länger.
                   </div>
                   <div className="mt-2 text-xs text-purple-600">
                     Modell: <strong>{aiConfig.llmSummarization?.model || "llama3.1:8b"}</strong> |
@@ -578,10 +583,10 @@ export default function FilteringRulesPanel({ locked = false }) {
                 </div>
               ) : (
                 <div className="text-sm">
-                  <div className="font-medium text-blue-800 mb-1">Regelbasierte Filterung aktiv</div>
+                  <div className="font-medium text-blue-800 mb-1">Regelbasierte Reihung aktiv</div>
                   <div className="text-gray-700">
-                    Die 5 Filterregeln (R1-R5) werden angewendet, um die relevantesten Daten für die KI-Analyse auszuwählen.
-                    Schneller und vorhersehbarer als LLM-Zusammenfassung.
+                    Die Analyse bekommt gezählte Zahlen zur ganzen Lage und so viele Einsatzstellen und Meldungen, wie Platz haben.
+                    R5 und R2 bestimmen, welche davon zuerst kommen. R3 und R4 liefern Trend und Auslastung als Zahlen.
                   </div>
                 </div>
               )}
@@ -759,7 +764,8 @@ export default function FilteringRulesPanel({ locked = false }) {
                 )}
               </div>
               <div className="text-xs text-gray-600 mt-1">
-                {currentRules.rules.R2_PROTOKOLL_RELEVANZ?.description}
+                Reiht Meldungen: Treffer dieser Muster kommen in der Lageanalyse zuerst. Weggelassen wird nur, was keinen Platz hat.
+                Max Einträge und Min Score gelten für Simulation und Chatbot-Seite.
               </div>
 
               {/* Scoring-Faktoren */}
@@ -907,7 +913,8 @@ export default function FilteringRulesPanel({ locked = false }) {
                 )}
               </div>
               <div className="text-xs text-gray-600 mt-1">
-                {currentRules.rules.R5_STABS_FOKUS?.description}
+                Reiht offene Einsatzstellen: Treffer dieser Muster kommen in der Lageanalyse zuerst, alle anderen danach. Die
+                Höchstzahlen gelten für Simulation und Chatbot-Seite.
               </div>
               {editMode && currentRules.rules.R5_STABS_FOKUS?.enabled && (
                 <ScoringFactorsEditor
@@ -1004,10 +1011,25 @@ export default function FilteringRulesPanel({ locked = false }) {
         )}
       </div>
 
-      {/* Letzte Analyse-Details */}
-      {lastAnalysis ? (
+      {/* Was die letzte Lageanalyse an Einsatzdaten enthalten hat */}
+      <div className="border rounded p-4 bg-gray-50">
+        <div className="font-medium text-base mb-1">Einsatzdaten der letzten Lageanalyse</div>
+        {!analysisContent ? <div className="text-gray-500">Noch keine Analyse durchgeführt.</div>
+          : analysisContent.total ? (
+            <div>
+              enthalten: <strong>{analysisContent.shown.openIncidents} von {analysisContent.total.openIncidents}</strong> offenen Einsatzstellen,{" "}
+              <strong>{analysisContent.shown.messages} von {analysisContent.total.messages}</strong> Meldungen
+            </div>
+          ) : analysisContent.contextMode === "llm"
+            ? <div>LLM-Zusammenfassung verwendet, enthaltene Einträge nicht zählbar.</div>
+            : <div>Kein Einsatz vorhanden.</div>}
+        {analysisContent && <div className="text-xs text-gray-500 mt-1">Stand {new Date(analysisContent.timestamp).toLocaleString("de-AT", { hour12: false })}</div>}
+      </div>
+
+      {/* Gekürzte Zusammenfassung: weiterhin für Simulation und Chatbot-Seite */}
+      {lastAnalysis && (
         <div className="border rounded p-4 bg-gray-50">
-          <div className="font-medium text-base mb-3">Letzte Analyse-Details</div>
+          <div className="font-medium text-base mb-3">Letzte gekürzte Zusammenfassung (Simulation und Chatbot-Seite)</div>
 
           <div className="grid gap-2 text-sm">
             <div>
@@ -1045,26 +1067,14 @@ export default function FilteringRulesPanel({ locked = false }) {
                 </div>
               </>
             )}
-
-            <div className="mt-2 pt-2 border-t">
-              <span className="text-gray-600">Token-Nutzung:</span>{" "}
-              <strong>{lastAnalysis.tokensUsed.toLocaleString("de-AT")}</strong> / {lastAnalysis.tokensLimit.toLocaleString("de-AT")}
-              <span className="text-gray-500 ml-2">
-                ({Math.round((lastAnalysis.tokensUsed / lastAnalysis.tokensLimit) * 100)}% genutzt)
-              </span>
-            </div>
           </div>
-        </div>
-      ) : (
-        <div className="border rounded p-4 bg-gray-50 text-gray-500">
-          Noch keine Analyse durchgeführt.
         </div>
       )}
 
       {/* Angewendete Regeln */}
       {appliedRules && (
         <div className="border rounded p-4">
-          <div className="font-medium text-base mb-3">Angewendete Regeln</div>
+          <div className="font-medium text-base mb-3">Angewendete Regeln (Simulation und Chatbot-Seite)</div>
 
           <div className="space-y-2">
             {/* R1: Abschnitte-Priorität */}
@@ -1263,9 +1273,9 @@ export default function FilteringRulesPanel({ locked = false }) {
               <div>
                 <h3 className="text-lg font-semibold mb-2">Was sind Filterregeln?</h3>
                 <p className="text-sm text-gray-700">
-                  Filterregeln bestimmen, welche Informationen dem KI-Chatbot zur Verfügung gestellt werden.
-                  Sie helfen dabei, die relevantesten Daten auszuwählen und unwichtige Informationen auszublenden.
-                  So erhält der Chatbot genau die Informationen, die er braucht, um hilfreiche Antworten zu geben.
+                  In der Lageanalyse bestimmen R2 und R5, welche Meldungen und Einsatzstellen zuerst in den Prompt kommen. Die
+                  Zahlen im Kopf umfassen immer den ganzen Bestand. Für Simulation und Chatbot-Seite wählen die Regeln weiterhin
+                  eine gekürzte Zusammenfassung aus. Der Lage-Chat verwendet nur die Reihung.
                 </p>
               </div>
 
@@ -1288,8 +1298,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   <div className="border rounded p-3 bg-blue-50">
                     <h4 className="font-medium text-blue-800">R2: Protokoll-Relevanz</h4>
                     <p className="text-sm text-gray-700 mt-1">
-                      Bewertet Protokoll-Einträge nach Relevanz anhand von Schlüsselwörtern.
-                      Einträge mit Fragen, dringenden Meldungen oder Ressourcen-Anfragen werden höher bewertet.
+                      Reiht Meldungen nach Schlüsselwörtern. Fragen, dringende Meldungen und Ressourcen-Anfragen kommen zuerst.
                     </p>
                     <div className="mt-2 text-xs text-gray-600">
                       <strong>Einstellungen:</strong>
@@ -1322,8 +1331,8 @@ export default function FilteringRulesPanel({ locked = false }) {
                   <div className="border rounded p-3 bg-gray-100">
                     <h4 className="font-medium text-gray-800">R5: Stabs-Fokus (Standard: AUS)</h4>
                     <p className="text-sm text-gray-700 mt-1">
-                      Spezialansicht für Stabsarbeit. Aggregiert Daten auf Abschnitts-Ebene und
-                      zeigt nur kritische Einzeleinsätze an. Für strategische Übersicht statt operative Details.
+                      Reiht offene Einsatzstellen nach Gewichten. In der gekürzten Zusammenfassung für Simulation und
+                      Chatbot-Seite zeigt die Regel nur kritische Einzeleinsätze.
                     </p>
                   </div>
                 </div>
@@ -1413,7 +1422,7 @@ export default function FilteringRulesPanel({ locked = false }) {
                   <li>Bei <strong>wenig Einsätzen</strong>: Erhöhen Sie Max-Werte für mehr Details</li>
                   <li>Der <strong>Min Score</strong> bei R2 sollte zwischen 0.5 und 0.7 liegen</li>
                   <li>Aktivieren Sie <strong>R5 Stabs-Fokus</strong> nur für strategische Stabsarbeit</li>
-                  <li>Testen Sie Änderungen im <strong>Chatbot</strong> um die Auswirkungen zu sehen</li>
+                  <li>Prüfen Sie nach einer neuen <strong>Lageanalyse</strong>, wie viele Einträge enthalten waren</li>
                 </ul>
               </div>
             </div>

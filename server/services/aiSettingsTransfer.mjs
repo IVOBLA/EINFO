@@ -87,7 +87,7 @@ const SECTIONS=[
         try{templates=updatePromptTemplate(templates,name,content);}
         catch{throw fail(`Prompt-Vorlage „${name}“ ist ungültig`);}
       }
-      for(const hint of promptTemplateHints(templates))ctx.warn(`${hint.name}: Der Vorlage fehlt die aktuelle Quellenregel. Details stehen nach dem Import in der Modellverwaltung.`);
+      for(const hint of promptTemplateHints(templates))ctx.warn(`${hint.name}: Der Vorlage fehlt eine aktuelle Regel. Details stehen nach dem Import in der Modellverwaltung.`);
       state.modules.promptTemplates=templates;
     }},
   whole("worker","Worker-Intervall","worker",cleanWorkerConfig),

@@ -1,5 +1,5 @@
 import {createAiConversationRepository} from "./aiConversationRepository.mjs";
-import {createEtbService} from "../utils/einsatztagebuch.mjs";
+import {createEtbService,publicEtbEntry} from "../utils/einsatztagebuch.mjs";
 import {createAiFeedbackRepository} from "./aiFeedbackRepository.mjs";
 import {createAiMemoryRepository} from "./aiMemoryRepository.mjs";
 import {createAiActionRepository} from "./aiActionRepository.mjs";
@@ -7,7 +7,7 @@ import {operationalClosed,operationalEtbAllowed} from "./operationalDemo.mjs";
 // Composition boundary for the production cutover. Every command uses the
 // same verified Core transaction and immutable workspace identity, never a
 // file or a different database. HTTP/worker permission checks stay outside.
-import {createOperationalEtbPublisher} from "./operationalEtbRepository.mjs";
+import {createOperationalEtbPublisher,listEtbRows} from "./operationalEtbRepository.mjs";
 import {createOperationalScenarios} from "./operationalScenarios.mjs";
 import {createOperationalIncidents} from "./operationalIncidents.mjs";
 import {createOperationalUnits} from "./operationalUnits.mjs";
@@ -65,6 +65,8 @@ function scopedRead(services,state,ensureOpen,client){
     tasks,
     taskBoards:async({roleIds})=>projectOperationalTaskBoards(await tasks.listByRoles({roleIds}),roleIds,state.scenario_id),
     protocol,
+    // Nur für Leser mit dem Recht „Protokolle“; die Prüfung liegt beim Aufrufer.
+    journalEntries:async()=>{ensureOpen();return (await listEtbRows(client,scenarioId)).map(publicEtbEntry);},
     printCursor:async({mode})=>{
       ensureOpen();
       if(!["auto","line"].includes(mode))throw Error("Drucklauf ungültig");

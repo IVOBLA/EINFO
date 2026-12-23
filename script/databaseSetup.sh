@@ -124,6 +124,21 @@ case "$mode" in
         if [[ "$exists" == t ]] && [[ "$("${PSQL[@]}" -Atc "SELECT EXISTS(SELECT 1 FROM einfo.districts)")" == t ]]; then exit 0; fi
         bash ./12_load_districts_upgrade.sh "${2:-}"
         ;;
+      views)
+        # Geänderte Sichten ohne neuen Import nachziehen. Alles in EINER Transaktion: Schlägt es fehl, bleiben die alten.
+        # Leserechte kommen über die Standardrechte der Importrolle.
+        PSQL=(psql -X -q -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" -v ON_ERROR_STOP=1)
+        imported="$("${PSQL[@]}" -Atc "SELECT to_regclass('planet_osm_point') IS NOT NULL AND to_regclass('planet_osm_polygon') IS NOT NULL AND to_regclass('einfo.municipalities') IS NOT NULL")"
+        [[ "$imported" == t ]] || { echo "EINFO-DB: Kein OSM-Import; Geo-Sichten übersprungen."; exit 0; }
+        sha="$(sha256sum 06_create_views.sql | cut -d' ' -f1)"
+        applied="$("${PSQL[@]}" -Atc "SELECT value FROM einfo.hydro_meta WHERE key='views_sql_sha256'" 2>/dev/null || true)"
+        [[ "$sha" != "$applied" ]] || exit 0
+        "${PSQL[@]}" --single-transaction -f 06_create_views.sql -c "
+          CREATE TABLE IF NOT EXISTS einfo.hydro_meta (key text PRIMARY KEY, value text, updated_at timestamptz DEFAULT now());
+          INSERT INTO einfo.hydro_meta (key,value) VALUES ('views_sql_sha256','$sha')
+          ON CONFLICT (key) DO UPDATE SET value=EXCLUDED.value,updated_at=now();" >/dev/null
+        echo "EINFO-DB: Geo-Sichten aktualisiert."
+        ;;
       osm) shift; bash ./run_all.sh "$@" ;;
       hydro) bash ./09_load_hydro_static.sh
         psql -X -h "$EINFO_DB_HOST" -p "$EINFO_DB_PORT" -U "$EINFO_DB_USER" -d "$EINFO_DB_NAME" \

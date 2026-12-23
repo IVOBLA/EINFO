@@ -131,6 +131,12 @@ export function userRoleFromReq(req) {
   return ""; // Rollen ausschließlich aus der authentifizierten Sitzung
 }
 
+// Fremde Aufgabenboards lesen: LtStb und LtStbStv immer, S3 nur solange keiner von beiden angemeldet ist.
+// Gilt für GET /api/aufgaben und für die Einsatzdaten des Lage-Chats.
+export async function canReadForeignTaskBoards(role, { isAnyRoleOnline = User_isAnyRoleOnline } = {}) {
+  return BOARD_ADMIN_ROLES.has(role) || (role === "S3" && !await isAnyRoleOnline([...BOARD_ADMIN_ROLES]));
+}
+
 export async function targetRoleOrSend(req, res) {
   const userRole = userRoleFromReq(req);
   const qRole = normRole(req.query.role ?? req.body?.role);
@@ -139,11 +145,7 @@ export async function targetRoleOrSend(req, res) {
   if (!userRole) { res.status(401).json({ error: "unauthorized (no role)" }); return null; }
   if (!target) { res.status(400).json({ error: "role missing" }); return null; }
   if (target !== userRole) {
-    const ltStbOnline = await User_isAnyRoleOnline(
-      ["LTSTB", "LTSTBSTV"]
-    );
-    const s3FallbackActive = userRole === "S3" && !ltStbOnline;
-    const canOverride = (BOARD_ADMIN_ROLES.has(userRole) || s3FallbackActive) && req.method === "GET" && !!qRole;
+    const canOverride = req.method === "GET" && !!qRole && await canReadForeignTaskBoards(userRole);
     if (!canOverride) { res.status(403).json({ error: "forbidden (role mismatch)" }); return null; }
   }
 

@@ -78,8 +78,9 @@ test("summarization reuses current production formatting, templates and override
   assert.deepEqual(first.messages,[{role:"system",content:expected.systemPrompt},{role:"user",content:expected.userPrompt}]);
   assert.match(first.messages[1].content,/30 Min/);
   assert.match(first.messages[1].content,/13 Personen evakuiert/);
-  assert.match(first.messages[1].content,/Ablöse koordinieren/);
-  assert.doesNotMatch(first.messages[1].content,/Nicht erneut vorschlagen|Anderer Testort/);
+  // Open tasks only as a number per role: the summary reaches all roles.
+  assert.match(first.messages[1].content,/S1: 1 offen/);
+  assert.doesNotMatch(first.messages[1].content,/Ablöse koordinieren|Nicht erneut vorschlagen|Anderer Testort/);
   assert.equal(first.options.temperature,0);assert.equal(first.options.num_predict,300);assert.equal(first.options.seed,77);
   assert.equal(first.format,undefined);assert.equal(task.maxTokens,100);assert.equal(model.name,"test");
   assert.deepEqual(await prepare(args),first);
@@ -104,7 +105,7 @@ test("generative situation questions share the real role descriptions, evidence 
   const first=await prepare(args);
   const expected=promptBuilders.fillTemplate(
     promptBuilders.resolvePromptTemplate(templates,"situation_question_system.txt",false),{
-      role:"S2",roleDescription:promptBuilders.ROLE_DESCRIPTIONS.S2,disasterSummary:ctx.disasterSummary,
+      role:"S2",roleDescription:promptBuilders.ROLE_DESCRIPTIONS.S2,operationalData:ctx.disasterSummary,
       ragContext:ctx.ragContext.slice(0,34)+"\n... (gekürzt)"
     })+"\n\nBei Fragen nach Maßnahmen gilt: "+promptBuilders.ACTION_EVIDENCE_RULE;
   assert.ok(first.messages[0].content.startsWith(expected));

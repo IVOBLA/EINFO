@@ -1,6 +1,7 @@
 // Bezirks- und Gemeindenamen im Lage-Chat. Bezirksliste: öffentliche Namen; Bestand und Gemeinden sind fiktiv.
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { districtInText, editDistance, foldPlaceName, similarPlaceNames } from "../server/geo/place_names.js";
+import { districtInText, foldPlaceName, similarPlaceNames } from "../server/geo/place_names.js";
+import { editDistance } from "../../server/utils/textMatch.mjs";
 import { GEO_ERROR_CODES, GEO_QUERY_FAILED, geoError, geoErrorMessage } from "../server/geo/geo_errors.js";
 import { getEnhancedContext, resolveContextualDistrict, resolveDistrictReference } from "../server/rag/query_router.js";
 import { fictionalGeoSource } from "../../modules/ki-benchmark/geoProvider.mjs";

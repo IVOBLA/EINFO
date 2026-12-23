@@ -12,10 +12,13 @@ import { CONFIG, getTaskConfig, GEO_RAG_EXCLUDE_DOC_TYPES } from "../config.js";
 import { detectContextualScope, detectExplicitScope, stripUnboundedGeoScope, shouldApplyGeoFence, resolveCenterPoint } from "./geo_scope.js";
 
 // PostGIS-Integration (optional, Fallback auf JSONL wenn nicht verfügbar)
-import { isPostgisAvailable, nearestPoi, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, refreshGeoKeywords, getDistrictNames, getMunicipalityNames, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
+import { isPostgisAvailable, nearestPoi, poiNearPoints, listPoi, countBuildings, searchProviders, listByMunicipality, getGeoKeywords, getCriticalInfraCategoryNorms, refreshGeoKeywords, getDistrictNames, getMunicipalityNames, findAddress, catchmentAtPoint, catchmentOfWater, riverOutletPoint } from "../geo/postgis_geo.js";
 import { detectMunicipalityScope, resolveMunicipalityScope, extractRadius, resolveFullGeoScope } from "../geo/geo_scope.js";
 import { formatPoiContext, formatProviderContext, formatBuildingCountContext, formatGeoError, formatCatchmentContext } from "../geo/geo_context_formatter.js";
 import { GEO_ERROR_CODES, geoError } from "../geo/geo_errors.js";
+import { extractCategoryFromQuery, queryWords, hasKeyword, asksForCategory, askedNoun, needsFireWaterNote, FIRE_WATER_NOTE, unknownObjectKind } from "../geo/object_kinds.js";
+import { resolveReference } from "../geo/reference_point.js";
+import { mentionsOperationalObject } from "../../../server/utils/operationalQuestion.mjs";
 import { districtInText, districtLabel, resolveOwnDistrict, unknownDistrict, unknownMunicipality } from "../geo/place_names.js";
 import { getWeatherContext } from "../weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
 import { getPegelContext } from "../pegel/pegel_context.js"; // Pegel (BMLUK/eHYD) – eigenes Modul
@@ -32,6 +35,7 @@ export const IntentTypes = {
   GEO_LIST: "geo_list",              // Liste Geo-Objekte (deterministisch)
   GEO_ADDRESS: "geo_address",        // Adresse suchen/geocoden
   GEO_PROVIDER_SEARCH: "geo_provider_search", // Provider/Ressourcen geo-Suche
+  GEO_INCIDENT_POI: "geo_incident_poi", // Einsatzstellen in der Nähe von Einrichtungen (nur Lage-Chat)
   GEO_CATCHMENT: "geo_catchment",    // Einzugsgebiet an einem Punkt (deterministisch, INSPIRE)
   RESOURCE: "resource",              // Ressourcen-Suche
   RELATIONAL: "relational",          // Beziehungs-Abfrage
@@ -49,72 +53,6 @@ const DEFAULT_GEO_CONFIG = {
 const GEO_FILTER_MODES = new Set(["request_only", "auto_municipality", "both"]);
 const GEO_FILTER_DOC_TYPES = new Set(["address", "poi", "building"]);
 const GEO_SCOPES = new Set(["BBOX", "GLOBAL"]);
-
-// ============================================================
-// CATEGORY_KEYWORDS: Deutsch -> category_norm Mapping
-// ============================================================
-const CATEGORY_KEYWORDS = {
-  // Kritische Infrastruktur
-  krankenhaus: "amenity:hospital", krankenhäuser: "amenity:hospital", krankenhaeuser: "amenity:hospital", spital: "amenity:hospital", klinik: "amenity:hospital",
-  arzt: "amenity:doctors", ärzte: "amenity:doctors", aerzte: "amenity:doctors", hausarzt: "amenity:doctors", "ärztin": "amenity:doctors",
-  zahnarzt: "amenity:dentist",
-  apotheke: "amenity:pharmacy", pharmacy: "amenity:pharmacy",
-  polizei: "amenity:police", polizeidienststelle: "amenity:police", polizeistation: "amenity:police", polizeiinspektion: "amenity:police",
-  feuerwehr: "amenity:fire_station", feuerwehrhaus: "amenity:fire_station", feuerwehrhäuser: "amenity:fire_station", feuerwehrhaeuser: "amenity:fire_station", feuerwehrstation: "amenity:fire_station", feuerwache: "amenity:fire_station",
-  tankstelle: "amenity:fuel",
-  pflegeheim: "amenity:social_facility", altenheim: "amenity:social_facility",
-  altenwohnheim: "amenity:social_facility", seniorenheim: "amenity:social_facility", seniorenwohnheim: "amenity:social_facility", pflegeeinrichtung: "amenity:social_facility",
-
-  // Unterbringung / Evakuierung
-  hotel: "tourism:hotel", pension: "tourism:guest_house", unterkunft: "tourism:hotel",
-  notunterkunft: "amenity:shelter", notunterkünfte: "amenity:shelter", notunterkuenfte: "amenity:shelter", shelter: "amenity:shelter",
-  gemeindezentrum: "amenity:community_centre", gemeindezentren: "amenity:community_centre", gemeindesaal: "amenity:community_centre",
-  sporthalle: "leisure:sports_hall", turnhalle: "leisure:sports_hall",
-  schule: "amenity:school", volksschule: "amenity:school",
-  kindergarten: "amenity:kindergarten", kindergärten: "amenity:kindergarten", kindergaerten: "amenity:kindergarten", kita: "amenity:kindergarten",
-  camping: "tourism:camp_site", campingplatz: "tourism:camp_site", campingplätze: "tourism:camp_site", campingplaetze: "tourism:camp_site",
-
-  // Verpflegung
-  restaurant: "amenity:restaurant", gasthof: "amenity:restaurant", gasthaus: "amenity:restaurant",
-  supermarkt: "shop:supermarket", supermärkte: "shop:supermarket", supermaerkte: "shop:supermarket", lebensmittel: "shop:supermarket",
-  "bäckerei": "shop:bakery", baeckerei: "shop:bakery", "bäcker": "shop:bakery",
-  metzger: "shop:butcher", metzgerei: "shop:butcher", fleischer: "shop:butcher",
-  kantine: "amenity:canteen", canteen: "amenity:canteen",
-
-  // Sonstiges
-  kirche: "amenity:place_of_worship",
-  bank: "amenity:bank", bankfiliale: "amenity:bank", bankstelle: "amenity:bank",
-  post: "amenity:post_office", postamt: "amenity:post_office", postämter: "amenity:post_office", postaemter: "amenity:post_office",
-  "café": "amenity:cafe", cafe: "amenity:cafe", kaffeehaus: "amenity:cafe",
-  parkplatz: "amenity:parking", parkplätze: "amenity:parking", parkplaetze: "amenity:parking",
-  spielplatz: "leisure:playground",
-  sportplatz: "leisure:pitch",
-  friedhof: "amenity:grave_yard",
-  rathaus: "amenity:townhall", gemeindeamt: "amenity:townhall",
-
-  // Optionale Infrastruktur
-  umspannwerk: "power:substation", trafostation: "power:substation",
-  wasserwerk: "man_made:water_works",
-};
-
-function queryWords(query) {
-  return new Set(query.toLowerCase().normalize("NFC").match(/[\p{L}\p{N}]+/gu) || []);
-}
-
-function hasKeyword(words, keyword) {
-  return ["", "e", "en", "n", "er", "ern", "s", "es", "in", "innen"].some(suffix => words.has(keyword + suffix));
-}
-
-function extractCategoryFromQuery(query) {
-  const words = queryWords(query);
-  for (const [keyword, categoryNorm] of Object.entries(CATEGORY_KEYWORDS)) {
-    // Match complete words and common German inflections, never substrings of place names.
-    if (hasKeyword(words, keyword)) {
-      return { keyword, categoryNorm };
-    }
-  }
-  return null;
-}
 
 // Geo-Quelle aus der Task-Config lesen (Default "db"): "db"=nur PostGIS,
 // "rag"=nur RAG, "both"=beides.
@@ -179,6 +117,7 @@ const DEFAULT_GEO_KEYWORDS = [
 // Ortsbezug als Ortssuche: POI-Kategorie, Adresse, Gemeinde oder ausdrückliches Ortswort.
 const NEXT_RE = /(?<!\p{L})n(?:ä|ae)chste[rnsm]?(?!\p{L})/iu;
 const PLACE_WORD_RE = /(?<!\p{L})(?:wo\s+(?:ist|sind|liegt|liegen|befindet|befinden)|n(?:ä|ae)he|nahe(?:gelegene[rnsm]?)?|umkreis|entfern\p{L}*|km|kilometer|adressen?|standorte?|koordinaten|gemeinde|ortschaft|bezirk)(?!\p{L})/iu;
+const STREET_NAME_RE = /(?<!\p{L})\p{L}*(?:straße|strasse|gasse|weg|platz|allee)(?!\p{L})/iu;
 const STREET_RE = /(?<!\p{L})\p{L}*(?:straße|strasse|gasse|weg|platz)\s+\d+/iu;
 function hasPlaceReference(query) {
   return PLACE_WORD_RE.test(query) || STREET_RE.test(query) || Boolean(extractCategoryFromQuery(query) || loadedMunicipalityInQuery(query));
@@ -197,22 +136,73 @@ export function hasGeoContext(query) {
   const current = query.split("\n")[0];
   if (OPERATIONAL_STATUS_RE.test(stripUnboundedGeoScope(current))) return false;
   if (CRITICAL_INFRA_RE.test(query)) return true;
-  if (detectIntent(current).type.startsWith("geo_")) return true;
+  const intent = detectIntent(current);
+  // „Wie viele …“ und „Anzahl“ allein sind kein Ortsbezug, erst eine Objektart oder ein Gebiet macht daraus eine Geo-Frage.
+  if (intent.type === IntentTypes.GEO_COUNT ? Boolean(intent.params.categoryNorm || explicitCountDocType(current) || extractRadius(current).radiusM) : intent.type.startsWith("geo_")) return true;
   if (/\bbezirk\b/i.test(current)) return true;
 
   // Einzugsgebiete sind immer eine Geo-Frage (PostGIS), unabhängig von der Keyword-Konfiguration
   if (CATCHMENT_RE.test(query)) return true;
-
-  // Prüfe CATEGORY_KEYWORDS
   if (extractCategoryFromQuery(query)) return true;
 
   // Geo-Indikator-Keywords: aus Config oder Fallback
-  const configKeywords = getGeoKeywords();
-  const keywords = configKeywords || DEFAULT_GEO_KEYWORDS;
-
+  const keywords = getGeoKeywords() || DEFAULT_GEO_KEYWORDS;
   // "nächste" allein ist kein Ortsbezug (siehe hasPlaceReference)
   const ignoreNext = !hasPlaceReference(current);
-  return keywords.some(kw => !(ignoreNext && /^n(?:ä|ae)chst/i.test(kw)) && lower.includes(kw));
+  return keywords.some(kw => !(ignoreNext && /^n(?:ä|ae)chst/i.test(kw)) && !WEAK_KEYWORDS.has(kw.trim().toLowerCase()) && matchesKeyword(lower, kw));
+}
+// Wörter der Konfiguration, die auch in Fachfragen stehen („Wie ist die Lage?“). Allein machen sie keine Geo-Frage.
+const WEAK_KEYWORDS = new Set(["anzahl", "wieviele", "wie viele", "gibt es", "lage"]);
+// Nur ganze Wörter mit deutschen Endungen („ort“ steckt sonst in „sofort“), Straßenwörter auch am Wortende („Hauptstraße“).
+const keywordPatterns = new Map();
+function matchesKeyword(text, keyword) {
+  const kw = keyword.trim().toLowerCase();
+  if (!kw) return false;
+  if (!keywordPatterns.has(kw)) {
+    const street = /^(?:straße|strasse|gasse|weg|platz)$/.test(kw);
+    keywordPatterns.set(kw, new RegExp(`${street ? "" : "(?<![\\p{L}\\p{N}])"}${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/\s+/g, "\\s+")}(?:e|en|n|er|ern|em|s|es)?(?![\\p{L}\\p{N}])`, "u"));
+  }
+  return keywordPatterns.get(kw).test(text);
+}
+
+const SPATIAL_RE = /(?<!\p{L})(?:umkreis|radius|n(?:ä|ae)he|nahe\p{L}*|n(?:ä|ae)chstgelegen\p{L}*|entfern\p{L}*|luftlinie|umgebung)(?!\p{L})/iu;
+const COORDINATE_RE = /\d{1,2}\.\d+\s*[,;]\s*\d{1,2}\.\d+/;
+const ADDRESS_QUESTION_RE = /(?<!\p{L})(?:wo\s+(?:ist|liegt|befindet\s+sich)|adresse\s+(?:von|für)|koordinaten\s+(?:von|für)|finden?)\s+/iu;
+/**
+ * Geht die Frage im Lage-Chat an die Geo-Datenbank? Strenger als hasGeoContext, weil Geo-Ergebnisse direkt angezeigt werden
+ * und die Einsatzdaten dann nicht gefragt werden: „Wie viele Bewohner müssen aus dem Pflegeheim?“ sucht keine Pflegeheime.
+ * @param {string|string[]} questions aktuelle Frage zuerst, danach frühere Fragen einer Folgefrage
+ */
+export function isGeoQuestion(questions) {
+  for (const question of [questions].flat()) {
+    if (typeof question !== "string" || !question.trim()) continue;
+    const spatial = SPATIAL_RE.test(question) || COORDINATE_RE.test(question), nearest = NEXT_RE.test(question);
+    const category = extractCategoryFromQuery(question);
+    // Fragen zu Einsatzstellen, Meldungen, Aufgaben und Einheiten beantwortet ESAS, außer sie fragen nach dem Umkreis.
+    if (mentionsOperationalObject(question) && !((spatial || nearest) && (category || extractRadius(question).radiusM))) return false;
+    if (OPERATIONAL_STATUS_RE.test(stripUnboundedGeoScope(question))) return false;
+    if (CRITICAL_INFRA_RE.test(question) || CATCHMENT_RE.test(question) || COORDINATE_RE.test(question)) return true;
+    if (spatial || (nearest && (category || /(?<!\p{L})wo(?!\p{L})/iu.test(question)))) return true;
+    if (category && asksForCategory(question)) return true;
+    if (explicitCountDocType(question) && /(?:wie\s*viele|anzahl)/i.test(question)) return true;
+    if (ADDRESS_QUESTION_RE.test(question) && STREET_NAME_RE.test(question)) return true;
+    if (detectIntent(question).type === IntentTypes.GEO_PROVIDER_SEARCH && /(?<!\p{L})(?:wer\s+hat|wo|welche[rn]?|firmen?|vermiet\p{L}*|verleih\p{L}*)(?!\p{L})/iu.test(question) && !/(?<!\p{L})(?:unser|mein)\p{L}*/iu.test(question)) return true;
+    // Eigene Schlüsselwörter aus dem Adminpanel („Geo-Keywords“) gelten auch hier, die mitgelieferten sind zu allgemein.
+    if ((getGeoKeywords() ?? []).some(kw => !DEFAULT_GEO_KEYWORDS.includes(kw.trim().toLowerCase()) && matchesKeyword(question.toLowerCase(), kw))) return true;
+    // Nur bei Folgefragen ohne eigenen Inhalt („Seite 2“, „und im Bezirk Musterbezirk?“) entscheidet die Frage davor.
+  }
+  return false;
+}
+
+/** Absicht im Lage-Chat: wie detectContextualIntent, zusätzlich „Welche Einsatzstellen liegen in der Nähe eines Krankenhauses?“. */
+export function detectChatIntent(query, questions = [query]) {
+  const current = questions[0] ?? query, noun = askedNoun(current), category = extractCategoryFromQuery(current);
+  if (category && noun && /^eins(?:a|ä)tz(?:e|en|stellen?)?$/iu.test(noun) && (SPATIAL_RE.test(current) || extractRadius(current).radiusM))
+    return { type: IntentTypes.GEO_INCIDENT_POI, params: { categoryNorm: category.categoryNorm, keyword: noun, query: current }, confidence: 0.95, pattern: "geo_incident_poi" };
+  const intent = detectContextualIntent(query, questions);
+  // „Wo sind Sammelplätze?“
+  return intent.type === IntentTypes.SEMANTIC && category && asksForCategory(current)
+    ? { type: IntentTypes.GEO_LIST, params: { categoryNorm: category.categoryNorm, query: query.toLowerCase() }, confidence: 0.85, pattern: "geo_list_wo" } : intent;
 }
 
 function bboxCenter(bbox) {
@@ -696,7 +686,8 @@ export async function routeQuery(query, context = {}) {
   if (!isolated) await refreshGeoKeywords();
   // Gemeindenamen für "nächste ..." bereitstellen (einmaliges Laden, danach gecacht)
   if (!isolated && NEXT_RE.test(query)) await getMunicipalityIndex().catch(() => []);
-  const intent = detectContextualIntent(query, context.scopeQuestions || [query]);
+  const chat = context.operationalChat === true;
+  const intent = (chat ? detectChatIntent : detectContextualIntent)(query, context.scopeQuestions || [query]);
   const taskKey = context?.taskType || "chat";
   const rawGeo = (isolated ? isolated.taskConfig : await getTaskConfig(taskKey)).geo;
   if (isolated && intent.type.startsWith("geo_") && !ISOLATED_GEO_TYPES.has(intent.type)) throw isolatedUnsupported(intent.type);
@@ -767,8 +758,19 @@ export async function routeQuery(query, context = {}) {
     }
   }
 
+  // Lage-Chat: Jede Entfernung hat einen genannten Ausgangspunkt. Ein nicht gefundener Ort führt zur Rückfrage, nie zu
+  // einer Liste vom Mittelpunkt aller Einsatzstellen aus. Gebietsgrenzen schneiden die Suche dann nicht mehr ab.
+  let reference = null;
+  if (chat && postgisReady && needsReference(intent, questions)) {
+    reference = await resolveReference({ questions, incidents: context.incidents, municipality: municipalityScope, findMunicipality: resolveMunicipalityScope,
+      fallback: () => resolveCenterPoint({ scenarioConfig: context?.scenarioConfig, requestBbox: context?.bbox || null,
+        einsatzboardData: { points: (context.incidents ?? []).filter(i => i.lat != null && i.lon != null) } }) });
+    municipalityScope = null;
+    bboxFilter = { applyBbox: false };
+  }
+
   // Center-Point für Distanzberechnung auflösen
-  const centerPoint = municipalityScope?.center
+  const centerPoint = reference ? { lat: reference.lat, lon: reference.lon, source: reference.source } : municipalityScope?.center
     ? { ...municipalityScope.center, source: "MUNICIPALITY" }
     : await resolveCenterPoint({
         scenarioConfig: context?.scenarioConfig,
@@ -796,7 +798,7 @@ export async function routeQuery(query, context = {}) {
   };
 
   // PostGIS-erweiterter Kontext für Handler
-  const pgCtx = { postgisReady, municipalityScope, districtName, ownDistrict, geo: isolated?.geo };
+  const pgCtx = { postgisReady, municipalityScope, districtName, ownDistrict, reference, chat, geo: isolated?.geo };
 
   try {
     switch (intent.type) {
@@ -818,6 +820,11 @@ export async function routeQuery(query, context = {}) {
       case IntentTypes.GEO_COUNT:
         results.data = await handleGeoCount(query, intent.params, context, bboxFilter, centerPoint, pgCtx);
         results.context = results.data._postgisContext || (geoSource === "db" ? "" : formatGeoCountContext(results.data));
+        break;
+
+      case IntentTypes.GEO_INCIDENT_POI:
+        results.data = await handleIncidentPoi(intent.params, context.incidents ?? []);
+        results.context = results.data._postgisContext;
         break;
 
       case IntentTypes.GEO_CATCHMENT:
@@ -861,6 +868,8 @@ export async function routeQuery(query, context = {}) {
         results.context = results.data.knowledge || "";
         break;
     }
+    if (chat && intent.type.startsWith("geo_")) addNotes(results.data, reference);
+    results.context = chat && results.data._postgisContext ? results.data._postgisContext : results.context;
   } catch (error) {
     logDebug("QueryRouter: Fehler", { error: String(error) });
     // Kennzeichnung für den Chat: Unbekannte Ursachen werden dort allgemein gemeldet.
@@ -877,6 +886,34 @@ export async function routeQuery(query, context = {}) {
 // ============================================================
 // Handler für verschiedene Intent-Typen
 // ============================================================
+
+const REFERENCE_INTENTS = new Set([IntentTypes.GEO_RADIUS, IntentTypes.GEO_NEAREST, IntentTypes.GEO_NEAREST_POI, IntentTypes.GEO_PROVIDER_SEARCH]);
+const needsReference = (intent, questions) => REFERENCE_INTENTS.has(intent.type) ||
+  ([IntentTypes.GEO_COUNT, IntentTypes.GEO_LIST].includes(intent.type) && questions.some(question => extractRadius(question).radiusM));
+// Bezugspunkt und Vollständigkeit gehören zu jeder Antwort im Lage-Chat.
+function addNotes(data, reference) {
+  const norms = data.categoryNorms ?? [data.categoryNorm].filter(Boolean);
+  const notes = [reference && `Bezugspunkt: ${reference.label}. Alle Entfernungen sind Luftlinie.`, needsFireWaterNote(norms) && FIRE_WATER_NOTE].filter(Boolean);
+  if (!notes.length) return;
+  data.note = notes.join("\n");
+  if (data._postgisContext) data._postgisContext = data._postgisContext.trimEnd() + "\n\n" + data.note + "\n";
+}
+
+const metres = value => value < 1000 ? `${Math.round(value)} m` : `${(value / 1000).toFixed(1).replace(".", ",")} km`;
+/** Offene Einsatzstellen im Umkreis einer Einrichtung (Standard 1 km), mit Einrichtung und Entfernung. Eine SQL-Abfrage. */
+async function handleIncidentPoi({ categoryNorm, query }, incidents) {
+  const radiusM = extractRadius(query).radiusM || 1000, open = incidents.filter(i => i.status !== "Erledigt");
+  const located = open.filter(i => i.lat != null && i.lon != null), missing = open.length - located.length;
+  const rows = located.length ? await poiNearPoints({ points: located, categoryNorms: [categoryNorm], radiusM, limitPerPoint: 1 }) : [];
+  const word = extractCategoryFromQuery(query).keyword, label = word[0].toUpperCase() + word.slice(1);
+  const lines = rows.sort((a, b) => a.distance_m - b.distance_m).map(row => {
+    const i = located[row.point];
+    return `- ${i.nr} ${i.title} (${[...new Set([i.address, i.place])].filter(Boolean).join(", ")}): ${row.name || label + " ohne Namen"}, ${metres(row.distance_m)}`;
+  });
+  return { type: "geo_incident_poi", categoryNorm, count: rows.length, locations: rows,
+    _postgisContext: `${rows.length} von ${located.length} geprüften offenen Einsatzstellen liegen im Umkreis von ${metres(radiusM)} (Luftlinie) um eine Einrichtung der Art „${label}“${lines.length ? ":\n" + lines.join("\n") : "."}` +
+      (missing ? `\n\n${missing} ${missing === 1 ? "Einsatzstelle" : "Einsatzstellen"} ohne Koordinaten nicht geprüft.` : "") };
+}
 
 // Resolve a location turn by turn: a newly mentioned address or coordinates
 // must never be overridden by coordinates from an older question.
@@ -907,12 +944,13 @@ export async function resolveRadiusCenter(questions, params, centerPoint) {
 
 async function handleGeoRadius(query, params, context, bboxFilter, centerPoint, pgCtx = {}) {
   const { radius } = params;
-  const { lat, lon } = await resolveRadiusCenter(context.scopeQuestions || [query], params, centerPoint);
+  const { lat, lon } = pgCtx.reference ?? await resolveRadiusCenter(context.scopeQuestions || [query], params, centerPoint);
 
   // PostGIS: Radius-Suche
   if (pgCtx.postgisReady) {
     const radiusM = (radius || 5) * 1000; // km -> m
     const categoryNorm = params.categoryNorm ?? extractCategoryFromQuery(query)?.categoryNorm;
+    if (pgCtx.chat && !categoryNorm) throw unknownObjectKind(context.scopeQuestions?.[0] ?? query);
     const categoryNorms = categoryNorm ? [categoryNorm] : null;
 
     const rows = await listPoi({
@@ -923,11 +961,12 @@ async function handleGeoRadius(query, params, context, bboxFilter, centerPoint, 
       limit: 20,
     });
 
-    const scope = `Radius ${radius || 5} km um ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+    const scope = `Radius ${radius || 5} km um ${pgCtx.reference?.label ?? `${lat.toFixed(4)}, ${lon.toFixed(4)}`}`;
     return {
       type: "geo_radius",
       center: { lat, lon },
       radius,
+      categoryNorm,
       locations: rows,
       count: rows.length,
       _postgisContext: formatPoiContext(rows, { type: "geo_radius", categoryNorm, scope }),
@@ -967,6 +1006,7 @@ async function handleGeoNearest(query, params, context, bboxFilter, centerPoint,
   // PostGIS: category_norm Mapping für nearest-Suche
   if (pgCtx.postgisReady) {
     const categoryNorm = params.categoryNorm ?? extractCategoryFromQuery(query)?.categoryNorm;
+    if (pgCtx.chat && !categoryNorm) throw unknownObjectKind(context.scopeQuestions?.[0] ?? query);
     const categoryNorms = categoryNorm ? [categoryNorm] : null;
 
     const rows = await (pgCtx.geo?.nearestPoi ?? nearestPoi)({
@@ -1243,7 +1283,9 @@ export async function handleGeoCount(query, params, context, bboxFilter, centerP
   const { categoryNorm, docTypeFilter, isCriticalInfra } = params;
   const effectiveNorms = [...new Set(params.categoryNorms?.length ? params.categoryNorms : categoryNorm ? [categoryNorm] : [])];
   const radiusM = Object.hasOwn(params, "radiusM") ? params.radiusM : extractRadius(query).radiusM;
-  const center = radiusM ? await resolveRadiusCenter(context.scopeQuestions || [params.radiusQuery || query], params, centerPoint) : null;
+  if (pgCtx.chat && !effectiveNorms.length && docTypeFilter !== "building") throw docTypeFilter === "address"
+    ? geoError(GEO_ERROR_CODES.CATEGORY_UNSUPPORTED, "Adressen kann die Geo-Suche nicht zählen.") : unknownObjectKind(context.scopeQuestions?.[0] ?? query);
+  const center = pgCtx.reference ?? (radiusM ? await resolveRadiusCenter(context.scopeQuestions || [params.radiusQuery || query], params, centerPoint) : null);
   const bbox = bboxFilter?.applyBbox ? bboxFilter.bbox : null;
   const muniName = pgCtx.municipalityScope?.name || null;
 
@@ -1295,7 +1337,7 @@ export async function handleGeoCount(query, params, context, bboxFilter, centerP
       categoryNorm,
       ...(isCriticalInfra ? {isCriticalInfra:true, categoryNorms:effectiveNorms} : {}),
       docTypeFilter: "poi",
-      scope: pgCtx.districtName ? districtScope(pgCtx) : muniName ? `Gemeinde ${muniName}` : radiusM ? `Radius ${radiusM} m` : bbox ? "Einsatzbereich" : "gesamt",
+      scope: pgCtx.districtName ? districtScope(pgCtx) : muniName ? `Gemeinde ${muniName}` : radiusM ? `Radius ${radiusM} m${pgCtx.reference ? ` um ${pgCtx.reference.label}` : ""}` : bbox ? "Einsatzbereich" : "gesamt",
       count: total,
       bboxActive: bboxFilter?.applyBbox || false,
       locations: rows.slice(0, 5),
@@ -1393,7 +1435,7 @@ export async function handleGeoList(query, params, context, bboxFilter, centerPo
     const scope = pgCtx.districtName ? districtScope(pgCtx) : muniName
       ? `Gemeinde ${muniName}`
       : radiusM
-        ? `Radius ${radiusM}m`
+        ? `Radius ${radiusM} m${pgCtx.reference ? ` um ${pgCtx.reference.label}` : ""}`
         : (bboxFilter?.applyBbox ? "Einsatzbereich (BBox)" : "gesamt");
 
     const queryType = isCriticalInfra ? "GEO_LIST/criticalInfra" : "GEO_LIST";
@@ -1650,6 +1692,9 @@ async function handleSemanticQuery(query, context, bboxFilter) {
   // Standard RAG-Suche (mit BBOX-Filter wenn aktiv)
   const knowledge = await getKnowledgeContextVector(query, { ...isolated?.knowledge, filters, glossary: true });
   if (isolated) return { type: "semantic", knowledge, sessionContext: "", memoryContext: "" };
+
+  // Lage-Chat: Einsatzdaten kommen aus der Datenbank, nie aus dem Speicher der Simulation.
+  if (context?.operationalChat) return { type: "semantic", knowledge, sessionContext: "", memoryContext: "" };
 
   // Zusätzlich Session-RAG
   const session = getCurrentSession();

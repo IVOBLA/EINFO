@@ -9,7 +9,7 @@ export const RUN_FORMAT="esas-ki-benchmark-lauf";
 export const RUN_FORMAT_VERSION=1;
 const TASKS={start:"Simulationsstart",operations:"Simulationsschritte",chat:"Stabschat","situation-question":"Lagefragen",analysis:"Lageanalyse",summarization:"Zusammenfassung",scan:"Meldezettel-Scan",rag:"Geo-Suche"};
 const special={"operations/long":"Hochwasserübung","operations/experimental":"ScenarioPack","operations/pack-course":"ScenarioPack-Verlauf","scan/scan":"Meldezettel-Scan"};
-const modes={quick:"Kurztest",full:"alle Fälle","knowledge-quick":"mit Wissensbasis · Kurztest","knowledge-full":"mit Wissensbasis · alle Fälle",custom:"eigene Fälle"};
+const modes={quick:"Kurztest",full:"alle Fälle","knowledge-quick":"mit Wissensbasis · Kurztest","knowledge-full":"mit Wissensbasis · alle Fälle","operational-quick":"mit Einsatzdaten · Kurztest","operational-full":"mit Einsatzdaten · alle Fälle",custom:"eigene Fälle"};
 // Same titles as the run list in the admin panel (checked by a test).
 export function kindTitle(kind){
   const [task,mode]=String(kind??"").split("/");
@@ -67,7 +67,7 @@ export function modelInfo({task,taskConfig,overrides,timeoutMs,serverLabel,insta
     modelDefaults:described.modelDefaults??null,
     settings:{temperature:known(c.temperature),maxTokens:known(c.maxTokens),numCtx:known(c.numCtx),numGpu:known(c.numGpu),topP:known(c.topP),topK:known(c.topK),
       repeatPenalty:known(c.repeatPenalty),think,timeoutMs,
-      ...(["chat","rag"].includes(task)?{rag:c.rag??null}:{}),
+      ...(["chat","rag","situation-question"].includes(task)?{rag:c.rag??null}:{}),
       // Scan has no profile; these are the options of its request.
       ...(task==="scan"?{options:{temperature:c.temperature??0,num_ctx:c.numCtx,num_predict:c.maxTokens,top_p:c.topP,top_k:c.topK,repeat_penalty:c.repeatPenalty,
         ...(Number.isFinite(c.numGpu)?{num_gpu:c.numGpu}:{})}}:{})}};

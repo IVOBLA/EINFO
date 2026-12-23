@@ -698,10 +698,35 @@ export async function listPoi({ categoryNorms, center, bbox, radiusM, municipali
 }
 
 /**
+ * Einrichtungen im Umkreis mehrerer Punkte in EINER Abfrage (Einsatzstellen als Feld, keine Abfrage je Einsatzstelle).
+ * Die passenden POIs werden einmal ermittelt, weil die Sicht sie je Aufruf neu berechnet.
+ * @returns {Promise<Array>} je Punkt höchstens limitPerPoint Zeilen; point = Index in points. Fehler werden weitergegeben.
+ */
+export async function poiNearPoints({ points, categoryNorms, radiusM, limitPerPoint = 1 }) {
+  const p = getPool();
+  if (!p) throw geoError(GEO_ERROR_CODES.DATABASE_UNAVAILABLE, "Geo-Datenbank nicht verfügbar");
+  const res = await queryWithLogging(p, `
+    WITH poi AS MATERIALIZED (
+      SELECT osm_id, osm_type, name, category_norm, address_full, municipality, lat, lon, geom
+      FROM ${await poiSource(p)} WHERE category_norm = ANY($3::text[])
+    ), hits AS (
+      SELECT (pt.n - 1)::int AS point, poi.osm_id, poi.osm_type, poi.name, poi.category_norm, poi.address_full, poi.municipality, poi.lat, poi.lon,
+        ST_Distance(poi.geom::geography, ST_SetSRID(ST_MakePoint(pt.lon, pt.lat), 4326)::geography) AS distance_m
+      FROM unnest($1::float8[], $2::float8[]) WITH ORDINALITY AS pt(lon, lat, n)
+      JOIN poi ON ST_DWithin(poi.geom::geography, ST_SetSRID(ST_MakePoint(pt.lon, pt.lat), 4326)::geography, $4)
+    )
+    SELECT point, osm_id, osm_type, name, category_norm, address_full, municipality, lat, lon, distance_m
+    FROM (SELECT h.*, row_number() OVER (PARTITION BY point ORDER BY distance_m, osm_type, osm_id) AS position FROM hits h) ranked
+    WHERE position <= $5 ORDER BY point, distance_m`,
+    [points.map(pt => pt.lon), points.map(pt => pt.lat), categoryNorms, radiusM, limitPerPoint]);
+  return res.rows.map(row => ({ ...formatPoiRow(row), point: row.point }));
+}
+
+/**
  * Adress-Suche gegen einfo.addr_src (Strasse + optional Hausnummer).
  * Quelle fuer GEO_ADDRESS im db-Modus (ersetzt den JSONL-GeoIndex).
  */
-export async function findAddress({ street, housenumber, municipalityName, bbox, limit = 10 }) {
+export async function findAddress({ street, housenumber, municipalityName, bbox, limit = 10, strict = false }) {
   const p = getPool();
   if (!p) return [];
   if (!street || !String(street).trim()) return [];
@@ -750,6 +775,7 @@ export async function findAddress({ street, housenumber, municipalityName, bbox,
     return res.rows.map(formatPoiRow);
   } catch (err) {
     logError("PostGIS findAddress Fehler", { error: String(err) });
+    if (strict) throw err; // „nicht gefunden“ und „nicht abfragbar“ dürfen nicht gleich aussehen
     return [];
   }
 }
@@ -1142,6 +1168,15 @@ export async function findMunicipality(name) {
     logError("PostGIS findMunicipality Fehler", { error: String(err) });
     return null;
   }
+}
+
+/** Bezirk mit Mittelpunkt, null ohne eindeutigen Treffer. */
+export async function findDistrict(name) {
+  const p = getPool();
+  if (!p || !(await getDistrictNames())?.length) return null;
+  const { rows } = await queryWithLogging(p, `SELECT name, ST_Y(ST_PointOnSurface(geom)) AS lat, ST_X(ST_PointOnSurface(geom)) AS lon
+    FROM einfo.districts WHERE lower(name) = lower($1) OR lower(name) = lower('Bezirk ' || $1) LIMIT 2`, [name]);
+  return rows.length === 1 ? { name: rows[0].name.replace(/^Bezirk\s+/i, ""), lat: Number(rows[0].lat), lon: Number(rows[0].lon) } : null;
 }
 
 // ============================================================

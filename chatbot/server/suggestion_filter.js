@@ -263,8 +263,10 @@ export async function getExcludeContextForPrompt(roles) {
   const ownFeedback = (list) => roles.length === 1 ? list.filter((entry) => entry.targetRole === roles[0]) : [];
 
   // 1. Existierende Tasks pro Rolle (mit Beschreibung für besseres Matching)
+  // Nur im Prompt einer einzelnen Rolle: Im gemeinsamen Prompt sähen sonst alle Rollen fremde Aufgaben.
+  // Doppelte Vorschläge entfernt filterSuggestionsForRole nach der Antwort.
   const allTasks = [];
-  for (const role of roles) {
+  for (const role of roles.length === 1 ? roles : []) {
     const tasks = await loadTasksForRole(role);
     for (const task of tasks) {
       allTasks.push({

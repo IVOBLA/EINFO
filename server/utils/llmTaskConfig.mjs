@@ -27,8 +27,10 @@ const DEFAULT_RAG_CONFIG = {
   sessionTopK: 6,
   sessionMaxChars: 3000,
   disasterSummaryMaxLength: 2000,
+  operationalMaxChars: 10000, // Einsatzdaten im Lage-Chat und in der Lageanalyse
   totalMaxChars: 10000
 };
+export const OPERATIONAL_MAX_CHARS_RANGE = [2500, 30000];
 
 const DEFAULT_RAG_BY_TASK = {
   "situation-question": {
@@ -37,6 +39,7 @@ const DEFAULT_RAG_BY_TASK = {
     sessionTopK: 8,
     sessionMaxChars: 4000,
     disasterSummaryMaxLength: 2500,
+    operationalMaxChars: 12000,
     totalMaxChars: 12000
   },
   "analysis": {
@@ -64,7 +67,7 @@ const DEFAULT_RAG_BY_TASK = {
 
 const RAG_NUMBER_FIELDS = new Set([
   "knowledgeTopK", "knowledgeMaxChars", "knowledgeScoreThreshold",
-  "sessionTopK", "sessionMaxChars", "disasterSummaryMaxLength", "totalMaxChars"
+  "sessionTopK", "sessionMaxChars", "disasterSummaryMaxLength", "operationalMaxChars", "totalMaxChars"
 ]);
 
 /**
@@ -78,6 +81,10 @@ function clampRagValue(key, value) {
   if (key === "knowledgeTopK" || key === "sessionTopK") {
     const v = Math.round(Number(value));
     return Number.isFinite(v) ? Math.max(0, Math.min(100, v)) : DEFAULT_RAG_CONFIG[key];
+  }
+  if (key === "operationalMaxChars") {
+    const v = Math.round(Number(value));
+    return Number.isFinite(v) ? Math.max(OPERATIONAL_MAX_CHARS_RANGE[0], Math.min(OPERATIONAL_MAX_CHARS_RANGE[1], v)) : DEFAULT_RAG_CONFIG[key];
   }
   if (key === "knowledgeMaxChars" || key === "sessionMaxChars" ||
       key === "disasterSummaryMaxLength" || key === "totalMaxChars") {

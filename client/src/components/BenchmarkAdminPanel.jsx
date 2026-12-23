@@ -160,6 +160,10 @@ const runModes={
   "analysis/full":"Lageanalyse · alle Standardfälle",
   "situation-question/quick":"Lagefragen · Kurztest mit 10 Fällen",
   "situation-question/full":"Lagefragen · alle Standardfälle",
+  "situation-question/operational-quick":"Lagefragen · mit Einsatzdaten · Kurztest",
+  "situation-question/operational-full":"Lagefragen · mit Einsatzdaten · alle Standardfälle",
+  "situation-question/knowledge-quick":"Lagefragen · mit Wissensbasis · Kurztest",
+  "situation-question/knowledge-full":"Lagefragen · mit Wissensbasis · alle Standardfälle",
   "rag/quick":"Geo-Suche · Kurztest mit 10 Fällen",
   "rag/full":"Geo-Suche · alle Standardfälle",
   "start/quick":"Simulationsstart · Kurztest mit 10 Fällen",
@@ -180,7 +184,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [inventory,setInventory]=useState(null),[models,setModels]=useState([]),[repetitions,setRepetitions]=useState("1");
   // Single standard steps exclude the 21 separate ScenarioPack cases.
-  const steps=mode==="experimental"?21:mode==="pack-course"?36:mode==="long"?100:mode==="quick"||mode==="knowledge-quick"?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
+  const steps=mode==="experimental"?21:mode==="pack-course"?36:mode==="long"?100:["quick","knowledge-quick","operational-quick"].includes(mode)?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
     Math.max(0,(coverage.find(c=>c.task===task)?.provided??0)-(task==="operations"?21:0));
   const maxSteps=steps*maxVariants*(models.length+1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
@@ -321,6 +325,8 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
       </div>}
       {models.length>0&&<div className="flex flex-wrap items-center gap-2"><span>Zum Vergleich ausgewählt:</span>{models.map(m=><button type="button" className={button} data-help="ki-benchmark.removeModel" disabled={blocked} key={m.serverId+m.inventoryId} onClick={()=>setModels(models.filter(c=>c!==m))}>{m.name} · {m.serverId} entfernen</button>)}</div>}
       {mode?.startsWith("knowledge-")&&<p className="rounded border bg-amber-50 p-2">Verwendet den aktuellen Wissensindex und das eingestellte Embedding-Modell. Nach „Indexierung starten“ einen neuen Lauf planen. Das Prüfpaket enthält Auszüge der Wissensbasis und ist vertraulich.</p>}
+      {["chat","rag"].includes(task)&&<p className="rounded border bg-amber-50 p-2">Misst die Chatbot-Seite (Port 3100), nicht den Lage-Chat in ESAS. Dafür „Lagefragen · mit Einsatzdaten“ und „Lagefragen · mit Wissensbasis“ wählen.</p>}
+      {mode?.startsWith("operational-")&&<p>Erfundene Übungslage mit 17 offenen Einsatzstellen und 60 Meldungen, aufbereitet wie im Lage-Chat. Enthalten sind nur Fragen, die ESAS nicht selbst beantwortet.</p>}
       {task==="scan"&&<p className="rounded border bg-amber-50 p-2">{steps?`${steps} aktive Feldreferenzen.`:"Zuerst unten Meldezettel importieren."} Es laufen nur Modelle mit Bilderkennung, jeweils mit den eingestellten Scan-Parametern. Ein Prüfpaket gibt es dafür nicht, die Bilder bleiben in ESAS.</p>}
       {mode==="pack-course"&&<p>Fiktives Hochwasser über sechs Stunden. Pegel, Dammstatus und Meldungen schreibt ESAS fort, das Modell beantwortet je Takt die offene Rückfrage. Die 21 Einzelfälle sind eine eigene Gruppe.</p>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>

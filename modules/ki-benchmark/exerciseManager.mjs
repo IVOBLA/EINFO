@@ -8,7 +8,8 @@ import {createConfiguredRunPlanner} from "./runPlanning.mjs";
 import {createBenchmarkProcessAdapter} from "./processAdapter.mjs";
 import {createExerciseProvider} from "./exerciseProvider.mjs";
 import {createExperimentalProvider,validateExperimentalPlan} from "./experimentalProvider.mjs";
-import {createTextProvider,textTasks,standardTextTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan,isCustomTextCase,knowledgeModes} from "./textProvider.mjs";
+import {createTextProvider,textTasks,standardTextTasks,templateDigest,validateTextPlan,validateCustomTextPlan,verifyCustomTextPlan,isCustomTextCase,knowledgeModes,operationalModes} from "./textProvider.mjs";
+import {casesFor} from "./catalog.mjs";
 import {createStandardSimulationProvider,simulationTasks,validateStandardSimulationPlan} from "./standardSimulation.mjs";
 import {createKnowledgeProvider} from "./knowledgeProvider.mjs";
 import {isOutdatedRun,CATALOG_OUTDATED} from "./runOverview.mjs";
@@ -34,7 +35,7 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
     if(textMode==="experimental")validateExperimentalPlan(plan);
     else if(simulationTasks.includes(task))validateStandardSimulationPlan(plan);else validateTextPlan(plan);
     return repository.create({...data,plan});
-  }},authorize,loadConfiguration,localBaseUrl,experimentalOnly:textMode==="experimental",standardSimulationOnly:textMode!=="experimental",
+  }},authorize,loadConfiguration,localBaseUrl,casesOf:task=>casesFor(task,textMode),experimentalOnly:textMode==="experimental",standardSimulationOnly:textMode!=="experimental",
     executionTasks:textMode==="experimental"?["operations"]:[...standardTextTasks,...simulationTasks],loadSummaryOverrides,numBatch:CONFIG.llmNumBatch||512});
   // Active custom cases of one text task (3.5). Ids are resolved by Core,
   // never accepted from the client; Prüfpaket stays excluded for them.
@@ -122,9 +123,10 @@ export function createExerciseManager({repository,maintenance,authorize,loadConf
       if(request?.retryOf!==undefined)return prepareRetry({repository,authorize,actor:args.actor,request,validateOriginal});
       if(["full","quick"].includes(request?.mode)&&request.tasks?.length===1&&[...standardTextTasks,...simulationTasks].includes(request.tasks[0])&&
         request.includeStandard!==false&&request.customCaseIds===undefined)return standardPlanner(request.mode).prepare(args);
-      if(knowledgeModes.includes(request?.mode)){
-        if(request.tasks?.length!==1||request.tasks[0]!=="chat"||request.customCaseIds!==undefined||request.includeStandard===false)reject();
-        return standardPlanner(request.mode).prepare({...args,request:{...request,mode:request.mode.slice("knowledge-".length)}});
+      if([...knowledgeModes,...operationalModes].includes(request?.mode)){
+        const allowed=knowledgeModes.includes(request.mode)?["chat","situation-question"]:["situation-question"];
+        if(request.tasks?.length!==1||!allowed.includes(request.tasks[0])||request.customCaseIds!==undefined||request.includeStandard===false)reject();
+        return standardPlanner(request.mode).prepare({...args,request:{...request,mode:request.mode.split("-")[1]}});
       }
       if(request?.mode==="pack-course")return coursePlanner.prepare({...args,request:{...request,mode:"long"}});
       if(request?.mode==="experimental")return standardPlanner("experimental").prepare({...args,request:{...request,mode:"full"}});

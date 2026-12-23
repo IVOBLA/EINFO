@@ -10,7 +10,8 @@ import {reviewPackage,KNOWLEDGE_NOTE} from "../reviewPackage.mjs";
 import {validateTextPlan} from "../textProvider.mjs";
 import {selectWinner} from "../profileDecision.mjs";
 import {exportJson} from "../export.mjs";
-import {standardCases,CATALOG_VERSION} from "../catalog.mjs";
+import {standardCases,casesFor,CATALOG_VERSION} from "../catalog.mjs";
+import {EMBEDDING_RELOADED} from "../../../server/utils/knowledgeIndex.mjs";
 import {defaultChatbotBehavior} from "../../../server/utils/chatbotBehaviorConfig.mjs";
 import {knowledgeIndex,ollamaDouble,fictionalChunks,embedding,model} from "./support/knowledgeFixture.mjs";
 
@@ -26,7 +27,8 @@ async function setup(t){
     markRecovery:assert.fail};
   const maintenance={status:()=>held?{id:run.id}:null,acquire:async({id})=>{held=true;return {operationId:id,
     assertExclusive:async()=>assert.equal(held,true),release:async()=>{held=false;},requireRecovery:()=>{}};}};
-  const configuration={tasks:{chat:{model:model.name,server:"local",timeout:10000}}};
+  const task={model:model.name,server:"local",timeout:10000};
+  const configuration={tasks:{chat:{...task},"situation-question":{...task,numCtx:8192,maxTokens:800}}};
   const manager=createExerciseManager({repository,maintenance,authorize:async()=>true,loadConfiguration:async()=>configuration,
     localBaseUrl:ollama.baseUrl,probe:Object.assign(assert.fail,{captureSequence:assert.fail,applySequence:assert.fail}),
     resolveScope:assert.fail,loadTemplates:async()=>templates,readBehavior:()=>behavior(),loadSummaryOverrides:assert.fail});
@@ -141,7 +143,7 @@ test("Embedding-Ausfall liefert keinen stillen Lauf ohne Fundstellen",async t=>{
   f.ollama.state.embedStatus=200;
   // Production routing stays intact: „nächste …“ with a place goes to the (empty) Geo source, live data is never read.
   const geo=await knowledge.retrieve({question:"Wo ist der nächste Sammelplatz?",expected,taskConfig});
-  assert.equal(geo.intent,"geo_nearest");assert.deepEqual(geo.chunks,[]);assert.match(geo.context,/0 gefunden/);
+  assert.equal(geo.intent,"geo_nearest_poi");assert.deepEqual(geo.chunks,[]);assert.match(geo.context,/0 gefunden/);
   const session=await knowledge.retrieve({question:"Welche Straßen sind gesperrt?",expected,taskConfig});
   assert.equal(session.intent,"session");assert.match(session.context,/Keine relevanten/);
   await assert.rejects(knowledge.retrieve({question:"Adresse von Haus Nord",expected,taskConfig}),{code:"ISOLATED_QUERY_UNSUPPORTED"});
@@ -249,4 +251,41 @@ test("Embedding-Modell aus dem Adminpanel gilt ohne Neustart auch für den Bench
   const {total}=await f.prepare("knowledge-quick");
   assert.equal(total,10);
   assert.equal(f.run().plan[0].knowledge.embedding.name,embedding.name);
+});
+
+test("Lagefragen mit Wissensbasis und mit Einsatzdaten: Vorlage, Suche und Aufbereitung des Lage-Chats",async t=>{
+  const f=await setup(t),tasks=["situation-question"];
+  let {runId,total}=await f.prepare("knowledge-quick",{tasks});
+  assert.equal(total,10);
+  let result=await f.execute(runId);
+  assert.equal(result.phase,"completed",result.error??"");
+  const chats=()=>f.ollama.requests.filter(r=>r.path==="/api/chat"&&r.body.keep_alive!==0).map(r=>r.body.messages);
+  const knowledge=chats();
+  assert.equal(knowledge.length,10);
+  assert.ok(knowledge.every(([system,user],i)=>system.content.includes("FACHLICHES WISSEN (Knowledge-Base):\n")&&fictionalChunks.some(([,text])=>system.content.includes(text))&&
+    system.content.includes("LAGE IN ZAHLEN")&&user.content===casesFor("situation-question","knowledge-quick")[i].prompt));
+  assert.ok(f.rows().every(({result:r})=>r.knowledge.intent==="situation"&&r.knowledge.chunks.length>0));
+  assert.equal(reviewPackage(f.run(),f.rows()).run.test.title,"Lagefragen · mit Wissensbasis · Kurztest");
+  ({runId,total}=await f.prepare("operational-quick",{tasks}));
+  assert.equal(total,10);
+  assert.equal(f.run().plan[0].knowledge,undefined);
+  result=await f.execute(runId);
+  assert.equal(result.phase,"completed",result.error??"");
+  const operational=chats().slice(10);
+  assert.equal(operational.length,10);
+  assert.ok(operational.every(([system])=>/LAGE IN ZAHLEN, Stand 01\.06\.2026, 10:40 Uhr/.test(system.content)&&system.content.includes("Offene Einsatzstellen: 17")&&
+    system.content.length<=(8192-800-500)*3&&!system.content.includes("{{")));
+  const packet=reviewPackage(f.run(),f.rows());
+  assert.equal(packet.confidential,undefined);
+  assert.equal(packet.run.test.title,"Lagefragen · mit Einsatzdaten · Kurztest");
+  await assert.rejects(f.prepare("operational-quick"),{status:409}); // Stabschat hat keine Einsatzdaten
+  await assert.rejects(f.prepare("operational-full",{tasks,customCaseIds:[]}),{status:409});
+});
+
+test("Neu geladenes Embedding-Modell gleichen Namens: Hinweis statt Lauf, Indizes ohne Kennung bleiben verwendbar",async t=>{
+  const f=await setup(t);
+  await f.index.write(undefined,undefined,{embedDigest:"andere-kennung"});
+  await assert.rejects(f.prepare("knowledge-quick"),new RegExp(EMBEDDING_RELOADED));
+  await f.index.write(undefined,undefined,{embedDigest:embedding.digest});
+  assert.equal((await f.prepare("knowledge-quick")).total,10);
 });

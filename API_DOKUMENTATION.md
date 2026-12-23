@@ -1641,6 +1641,14 @@ Antwortformate bleiben gleich). Nur gültige vollständige Frage-/Antwortpaare w
 höchstens acht bzw. 6000 Zeichen; für den Modellaufruf zusätzlich begrenzt durch `numCtx`.
 Der Server führt keinen globalen Gesprächsspeicher. Frühere KI-Antworten sind keine aktuellen Quellen.
 
+**Lage-Chat (`/api/situation/question`, `…/stream`):** `mode` ist `lage`, `geo`, `allgemein` oder fehlt (automatisch).
+Der Hauptserver ergänzt die Einsatzdaten mit den Leserechten der Rolle (`operational`) und verwirft ein gleichnamiges Feld des
+Clients. Antworten, die ESAS ohne Modell gibt, tragen `direct: true` und kommen auch während der KI-Analyse; Fragen an das
+Modell enden dann mit HTTP 503 und `analysisInProgress: true`. `sources` enthält bei Einsatzdaten einen Eintrag mit
+`type: "operational"`.
+
+`GET /api/internal/chatbot-operational` (nur lokal mit Dienst-Token) liefert dem Chatbot die aufbereiteten Einsatzdaten für die Lageanalyse.
+
 #### Meldezettel-Scan `/api/scan` (Meldestelle)
 Nur Benutzer mit der Rolle Meldestelle (außer `GET /config`). Es wird nie ein Protokolleintrag angelegt oder geändert.
 

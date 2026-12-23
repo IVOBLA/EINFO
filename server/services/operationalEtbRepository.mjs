@@ -7,6 +7,10 @@ import {etbSourceSender,validateRules} from "../utils/etbAutomation.mjs";
 
 export const etbFields="id,scenario_id,nr,registered_at,event_time,direction,address,information,notes,gz,gz_id,correction_of,stab,event,actor_id,actor_name,actor_roles,request_id,request_payload,incident_id,incident_label,lifecycle_key,source_key,source_mode,sender,revision,revision_history";
 
+// Lesen in einer bereits offenen Core-Transaktion (Einsatztagebuch, Lage-Chat).
+export async function listEtbRows(db,scenarioId){
+  return (await db.query(`SELECT ${etbFields} FROM public.einfo_etb WHERE scenario_id=$1 ORDER BY nr`,[scenarioId])).rows;
+}
 export async function publishEtbSourceBatch(db,context,events,policy,window,version){
   if(!events.length)return 0;
   const unique=new Map();

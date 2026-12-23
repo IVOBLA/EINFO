@@ -319,6 +319,17 @@ if [[ "$optional" == 1 || "$optional" == geo-hydro || "$optional" == no-ki-full 
   sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo districts
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) FROM einfo.districts')" == "$district_count" ]]
   [[ "$(geo_snapshot)" == "$snapshot" ]]
+  # Geo-Sichten nachrüsten: zweimal hintereinander, danach mit fehlerhafter SQL-Datei (alte Sicht bleibt bestehen).
+  sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo views
+  [[ -z "$(sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo views)" ]]
+  [[ "$(geo_snapshot)" == "$snapshot" ]]
+  views=/home/bfkdo/ESAS/feldkirchen-adressen/postgis_pipeline/06_create_views.sql
+  sudo cp -p "$views" "$tmp/views.sql"
+  echo 'SELECT 1/0;' | sudo tee -a "$views" >/dev/null
+  if sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo views; then exit 1; fi
+  sudo cp -p "$tmp/views.sql" "$views"
+  [[ "$(geo_snapshot)" == "$snapshot" ]]
+  [[ -z "$(sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo views)" ]]
   curl -fsS -b "$tmp/cookies" "$base/api/hydro/status" | jq -e '.ok == true and .data.basins > 0'
   curl -fsS -b "$tmp/cookies" "$base/api/hydro/basins?bbox=$hydro_bbox&limit=10" | jq -e '.type == "FeatureCollection" and (.features | length > 0)'
 fi

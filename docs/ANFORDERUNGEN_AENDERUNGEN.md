@@ -1076,3 +1076,17 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Grund:** Einstellungen mussten bisher auf jeder Anlage einzeln eingetragen werden. Einen Stand nur der KI-Einstellungen konnte man nicht sichern.
 - **Umsetzung:** Neuer Abschnitt „Export und Import“ mit einer gemeinsamen JSON-Datei. Vor dem Import zeigt ESAS die Unterschiede, übernommen werden nur ausgewählte Abschnitte, alle gemeinsam oder keiner. Ollama-Server und KI-Aktionen sind nicht vorausgewählt, weil sie von Anlage und Rollen abhängen. Szenariopakete und Szenariovorlagen werden ergänzt, nie gelöscht. Enthalten sind auch die Geo-Schlüsselwörter und die Kategorien kritischer Infrastruktur, die bisher nur in der Datenbank standen. Ältere Dateien ohne diesen Bereich bleiben gültig.
 - **Nicht enthalten:** API-Schlüssel, Wissensbasis, KI-Gedächtnis, Rückmeldungen, gelernte Filtergewichte und Benchmarkdaten.
+
+## 23.12.2026 – KI mit Einsatzdaten und Geodaten
+
+- **Vorgabe:** Der Lage-Chat soll Fragen zur laufenden Lage richtig beantworten und Geodaten mit Einsatzstellen verbinden. Lageanalyse und Benchmark sollen mit denselben Daten arbeiten.
+- **Grund:** Der Chat bekam höchstens fünf Einsatzstellen, zehn Meldungen und keine Aufgaben. Einige Zahlen waren falsch, und nach einem neuen Einsatz konnten alte Angaben erscheinen. Falsche oder veraltete Angaben sind im Stab gefährlicher als keine.
+- **Festlegungen:**
+  1. Die KI sieht nur, was der Fragende in ESAS selbst lesen darf.
+  2. Kontakte, E-Mails, Dateiablage und Zeichnungen der Lagekarte bleiben draußen.
+  3. Der Lage-Chat verwendet die „LLM-Zusammenfassung“ nicht mehr. In der Lageanalyse bleibt sie wählbar, wird aber nicht empfohlen.
+  4. Der Chat-Modus „Allgemein“ antwortet ohne Einsatzdaten.
+  5. Simulation, ScenarioPack und die Chatbot-Seite auf Port 3100 bekommen weiterhin die bisherige Zusammenfassung. Neue Objektarten und die genauere Erkennung von Ortswörtern gelten auch dort, weil beide dieselbe Geo-Suche verwenden.
+- **Umsetzung:** Was ESAS sicher zählen oder auflisten kann, beantwortet es ohne Modell. Alles andere geht mit gezählten Zahlen und passenden Einträgen an das Modell. Aufgaben anderer Stellen stehen in der gemeinsamen Lageanalyse nur als Anzahl. Entfernungen haben immer einen genannten Bezugspunkt, bei unklarem Ort fragt ESAS nach.
+- **Nicht umgesetzt:** SQL-Abfragen durch das Modell, Werkzeugaufrufe, Embeddings über Einsatzdaten, Fahrzeiten und Straßenentfernungen.
+- **Offen:** Messung am NUC mit den neuen Benchmark-Gruppen und fachliche Abnahme durch den Anwender.

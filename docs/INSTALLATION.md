@@ -1218,6 +1218,10 @@ Das [Lasttest-Handbuch](../e2e/README.md#manuelle-lasttests-auf-dem-ubuntu-zielh
 beschreibt Testkonten, Arbeitsbereiche, Freigabe und Backup-Matrix.
 
 
+### Geo-Sichten bei Bestandsinstallationen
+
+Ändert ein Update die Geo-Sichten (`06_create_views.sql`), zieht das reguläre Deployment sie ohne neuen OSM-Import nach. Eine gespeicherte Prüfsumme verhindert unnötige Wiederholungen. Alles läuft in einer Transaktion: Schlägt sie fehl, bleiben die bisherigen Sichten erhalten, und das nächste Deployment versucht es erneut. Ohne OSM-Import entfällt der Schritt. Seit 23.12.2026 enthalten Listen und Zählungen auch Einrichtungen, die in OpenStreetMap nur als Gebäude eingetragen sind, die Trefferzahlen steigen dadurch.
+
 ### Bezirksgrenzen bei Bestandsinstallationen
 
 Das reguläre Deployment ergänzt fehlende Bezirksgrenzen einer vorhandenen OSM-Installation separat. Vorhandene Gemeinden, POIs und bestätigte Adressen werden dabei nicht neu importiert. Ohne OSM-Installation entfällt der Schritt. Ist keine lokale Importquelle vorhanden, wird für die Bezirksgrenzen der Österreich-Extrakt von Geofabrik verwendet. Ein fehlgeschlagener Import wird protokolliert und beim nächsten Deployment erneut versucht. Ein manueller, identitätsgeprüfter Wiederholungsversuch ist mit `sudo bash script/databaseSetup.sh geo districts` möglich.

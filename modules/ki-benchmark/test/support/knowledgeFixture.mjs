@@ -16,10 +16,10 @@ const vector=text=>{
   for(const [i,char] of [...text].entries())v[i%8]+=char.codePointAt(0)%17;
   return v.map(n=>n+1);
 };
-export async function writeIndex(dir,chunks=fictionalChunks,embedModel="mxbai-embed-large",{shift=0,meta}={}){
+export async function writeIndex(dir,chunks=fictionalChunks,embedModel="mxbai-embed-large",{shift=0,meta,embedDigest}={}){
   const generation=String(Math.random());
   await writeFile(path.join(dir,"embeddings.json"),JSON.stringify({dim:8,generation,vectors:chunks.map(([,text])=>vector(text).map(n=>n+shift))}));
-  await writeFile(path.join(dir,"meta.json"),JSON.stringify({dim:8,generation,embedModel,
+  await writeFile(path.join(dir,"meta.json"),JSON.stringify({dim:8,generation,embedModel,...(embedDigest?{embedDigest}:{}),
     chunks:chunks.map(([fileName,text],id)=>({id,fileName,text,...(meta?{meta}:{})}))}));
 }
 export async function knowledgeIndex(t){
