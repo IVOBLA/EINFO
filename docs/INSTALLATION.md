@@ -467,9 +467,9 @@ Hinweise:
 * Anfragen an den KI-Rechner enthalten Einsatzdaten und laufen unverschlüsselt über `http`. Den Rechner daher nur im
   eigenen, geschützten Netz betreiben. Eine Adresse mit `https://` (z. B. über einen Reverse Proxy vor Ollama) wird
   ebenfalls angenommen; Benutzername/Passwort in der Adresse sind nicht erlaubt.
-* Das Embedding-Modell wird unter **Ollama-Server** im Feld **Embedding-Modell** gewählt. „Vorgabe“ bedeutet
+* Das Embedding-Modell wird unter **Knowledge-Basis (RAG)** im Feld **Embedding-Modell für den Ingest** gewählt. „Vorgabe“ bedeutet
   `LLM_EMBED_MODEL` aus `server/.env`. Das Modell muss auf dem Server aus **Embeddings (RAG) auf** installiert sein.
-  Reihenfolge beim Wechsel: Modell wählen, **Speichern**, dann Knowledge-Basis (RAG) → **Ingest starten**. Ein laufender
+  Beim Wechsel das Modell wählen und **Ingest starten**, die Auswahl wird dabei gespeichert. Ein laufender
   Chatbot wird danach automatisch neu gestartet, außer es läuft eine Simulation.
 * Den Index baut immer jener ESAS-Server auf, in dessen Admin-Panel **Ingest starten** geklickt wird. Test- und
   Echtsystem haben eigene Indizes, auch wenn beide denselben KI-Rechner verwenden.

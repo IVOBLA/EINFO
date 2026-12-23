@@ -1083,7 +1083,7 @@ app.use("/api",createDemoVideoRoutes({
   // Gruppen, Überschriften und Kartentitel des Auswahlfensters (Feld "gruppe" je Video).
   catalogPath:process.env.EINFO_VIDEO_CATALOG||path.join(__dirname,"..","docs","video-hilfe","katalog.json"),
 }));
-import {applyGlobalModelOverride, applyTaskUpdates, applyLlmServers, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
+import {applyGlobalModelOverride, applyTaskUpdates, applyLlmServers, applyEmbeddingModel, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
 import {embeddingSettings} from "./utils/knowledgeIndex.mjs";
 import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";
 app.get("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(_req,res)=>{
@@ -1150,6 +1150,13 @@ app.post("/api/llm/servers",User_requireAuth,User_requireAdmin,async(req,res)=>{
     const config=await llmTaskStore.update(current=>applyLlmServers(current,req.body),req.user?.id);
     res.json({ok:true,servers:config.servers,embedding:config.embedding,
       taskServers:Object.fromEntries(Object.entries(config.tasks).map(([key,task])=>[key,task.server]))});
+  } catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
+});
+// Embedding-Modell der Wissensbasis (Adminpanel → Knowledge-Basis). Wirksam mit dem nächsten Ingest.
+app.post("/api/llm/embedding-model",User_requireAuth,User_requireAdmin,async(req,res)=>{
+  try {
+    const config=await llmTaskStore.update(current=>applyEmbeddingModel(current,req.body),req.user?.id);
+    res.json({ok:true,embedding:config.embedding});
   } catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
 });
 import {createPromptTemplateRoutes} from "./routes/promptTemplateRoutes.mjs";

@@ -416,8 +416,8 @@ praktischer Auswirkung.
 * *Neu:* Je KI-Aufgabe (Chat, Lageanalyse, Simulation, Zusammenfassung …) und für die Wissensbasis ist im
   Adminpanel wählbar, auf welchem Rechner die KI läuft. So kann z. B. die Lageanalyse auf einen zweiten KI-Rechner
   ausweichen, damit der Chat im Einsatz die Grafikkarte des Stabsservers für sich hat.
-* *Neu:* Das **Embedding-Modell** der Wissensbasis ist im Adminpanel unter „Ollama-Server“ wählbar. Nach „Speichern“ den
-  Index mit „Ingest starten“ neu aufbauen; bis dahin sucht der laufende Chatbot mit dem bisherigen Modell weiter.
+* *Neu:* Das **Embedding-Modell** der Wissensbasis ist im Adminpanel unter „Knowledge-Basis (RAG)“ wählbar.
+  „Ingest starten“ speichert die Auswahl und baut den Index damit neu auf; bis dahin sucht der laufende Chatbot mit dem bisherigen Modell weiter.
 * *Neu:* Bei der Wissensbasis zeigt das Adminpanel den Zeitpunkt des letzten Ingests, das verwendete Embedding-Modell und
   den Umfang des Index.
 * *Neu:* **Denkmodus** je KI-Aufgabe im Adminpanel: Ein dafür geeignetes Modell überlegt vor der Antwort. Das dauert

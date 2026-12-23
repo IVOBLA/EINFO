@@ -1674,19 +1674,21 @@ entfernt werden (400).
 {
   "servers": [{ "id": "srv-ki2", "label": "KI-Rechner 2", "baseUrl": "http://192.168.1.20:11434" }],
   "embeddingServer": "local",
-  "embeddingModel": "qwen3-embedding:4b",
   "taskServers": { "analysis": "srv-ki2", "chat": "local" }
 }
 ```
 `id`: `[a-z0-9][a-z0-9-]{0,39}`, nicht `local`; `label`: 1–80 Zeichen; `baseUrl`: `http(s)://host[:port][/pfad]`
-ohne Zugangsdaten, Query oder Anker; höchstens 20 Server. `embeddingServer`, `embeddingModel` und `taskServers` sind optional.
-`embeddingModel`: Modell für Wissenssuche und Index; `null` oder leer = Vorgabe aus `server/.env` (`LLM_EMBED_MODEL`), ohne
-Angabe unverändert. Nach einer Änderung den Index neu aufbauen (`POST /api/user/admin/knowledge/ingest`). Danach wird ein
-laufender Chatbot mit dem neuen Modell neu gestartet, außer der Simulations-Worker läuft; `message` nennt das Ergebnis.
+ohne Zugangsdaten, Query oder Anker; höchstens 20 Server. `embeddingServer` und `taskServers` sind optional.
 
 **Response:** `{ "ok": true, "servers": [...], "embedding": { "server": "local", "model": "qwen3-embedding:4b" }, "taskServers": { "chat": "local", ... } }`
 
 `GET /api/admin/llm-tasks` liefert zusätzlich `servers`, `embedding.server`, `embedding.model`, `defaults.embeddingModel` und je Aufgabe `server` und `think`.
+
+#### POST `/api/llm/embedding-model` (Admin)
+Embedding-Modell der Wissensbasis: `{ "model": "qwen3-embedding:4b" }`, `null` oder leer = Vorgabe aus `server/.env`
+(`LLM_EMBED_MODEL`). Antwort `{ "ok": true, "embedding": { "server": "local", "model": "qwen3-embedding:4b" } }`. Danach den Index
+neu aufbauen (`POST /api/user/admin/knowledge/ingest`). Ein laufender Chatbot wird dann mit dem neuen Modell neu gestartet,
+außer der Simulations-Worker läuft; `message` nennt das Ergebnis.
 
 #### POST `/api/llm/task-config` (Admin)
 Ändert Modell und Einstellungen einer KI-Aufgabe (Config-Modul `llmTasks`). Nur angegebene Felder werden geändert;
