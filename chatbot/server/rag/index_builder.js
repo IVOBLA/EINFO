@@ -324,6 +324,7 @@ async function buildIndex() {
   const meta = {
     dim,
     embedModel: CONFIG.llmEmbedModel,
+    builtAt: null, // Ende des Aufbaus. Später ergänzte bestätigte Antworten ändern den Zeitpunkt nicht
     geo: includeGeo,
     files: [],
     chunks: [] // { id, fileName, text }
@@ -443,6 +444,7 @@ async function buildIndex() {
   }
   if (failed) logWarn("Abschnitte ohne Vektor, nur über Stichworte auffindbar", { failed });
 
+  meta.builtAt = new Date().toISOString();
   const { metaPath, embeddingsPath, entityIndexPath, ingestReportPath } = await writeIndexFiles(CONFIG, meta, vectors);
 
   try {

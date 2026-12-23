@@ -10,6 +10,11 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 23.12.2026 – Wissensbasis: letzter Ingest und Modell sichtbar
+
+- Auswahl des Embedding-Modells aus `LLMModelManager.jsx` nach `KnowledgeIndexAdminPanel.jsx` verschoben, eigene Route `POST /api/llm/embedding-model`. `POST /api/llm/servers` ändert das Modell nicht mehr.
+- `meta.json` enthält `builtAt` (Ende des Aufbaus). Die Dateizeit eignet sich nicht, weil bestätigte Antworten den Index ebenfalls neu schreiben. Bei älteren Indizes gilt die Zeit von `ingest_report.json`. Keine Migration.
+
 ## Ergänzung 23.12.2026 – Embedding-Modell im Adminpanel
 
 Keine Migration; neues Feld `embedding.model` im Config-Modul `llmTasks` (fehlt oder `null` = `LLM_EMBED_MODEL` aus `server/.env`).

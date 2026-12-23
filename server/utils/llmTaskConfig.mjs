@@ -387,8 +387,7 @@ function pickEmbeddingModel(value){
 
 /**
  * Ersetzt die Serverliste und setzt Server für Embeddings und Aufgaben in EINEM Schritt.
- * input = {servers:[{id,label,baseUrl}], embeddingServer?, embeddingModel?, taskServers?:{<task>:<serverId>}}
- * embeddingModel: null oder leer = Vorgabe aus server/.env; ohne Angabe unverändert.
+ * input = {servers:[{id,label,baseUrl}], embeddingServer?, taskServers?:{<task>:<serverId>}}
  * Ein Server, der nach der Änderung noch von einer Aufgabe oder den Embeddings verwendet wird,
  * kann nicht entfernt werden.
  */
@@ -411,14 +410,15 @@ export function applyLlmServers(raw,input){
   }
   const embeddingServer=input.embeddingServer===undefined?config.embedding.server:input.embeddingServer;
   if(typeof embeddingServer!=="string"||!known.has(embeddingServer))throw bad("Unbekannter Server für Embeddings: "+embeddingServer);
-  let embeddingModel=config.embedding.model;
-  if(input.embeddingModel!==undefined){
-    embeddingModel=pickEmbeddingModel(input.embeddingModel);
-    if(!embeddingModel&&input.embeddingModel!==null&&input.embeddingModel!=="")throw bad("Ungültiges Embedding-Modell");
-  }
   const stillUsed=Object.entries(tasks).filter(([,t])=>!known.has(t.server)).map(([k,t])=>`${k} (${label(t.server)})`);
   if(stillUsed.length)throw bad("Server wird noch verwendet von: "+stillUsed.join(", "));
-  return {...config,servers,embedding:{server:embeddingServer,model:embeddingModel},tasks};
+  return {...config,servers,embedding:{...config.embedding,server:embeddingServer},tasks};
+}
+/** Embedding-Modell der Wissensbasis (Adminpanel → Knowledge-Basis). null oder leer = Vorgabe aus server/.env. */
+export function applyEmbeddingModel(raw,input){
+  const config=normalizeTaskConfig(raw),model=pickEmbeddingModel(input?.model);
+  if(!model&&input?.model!==null&&input?.model!=="")throw bad("Ungültiges Embedding-Modell");
+  return {...config,embedding:{...config.embedding,model}};
 }
 
 /** Adresse eines Servers; null = lokaler Server (LLM_BASE_URL des Chatbots). */

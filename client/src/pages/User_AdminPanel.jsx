@@ -15,6 +15,7 @@ import { resetBoard, fetchBoard } from "../api.js";
 import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
 import ExperimentalScenarioAdminPanel from "../components/ExperimentalScenarioAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
+import KnowledgeIndexAdminPanel from "../components/KnowledgeIndexAdminPanel.jsx";
 import ChatbotBehaviorAdminPanel from "../components/ChatbotBehaviorAdminPanel.jsx";
 import BenchmarkAdminPanel, {BenchmarkModuleSwitch} from "../components/BenchmarkAdminPanel.jsx";
 import {benchmarkAdminState} from "../components/benchmarkCaseDraft.js";
@@ -455,6 +456,7 @@ export default function User_AdminPanel() {
   // Knowledge State
   const [knowledgeFiles, setKnowledgeFiles] = useState([]);
   const [knowledgeLoading, setKnowledgeLoading] = useState(false);
+  const [llmServersKey, setLlmServersKey] = useState(0); // Ollama-Server gespeichert
   const [knowledgeIndex, setKnowledgeIndex] = useState(null);
   const [ingestRunning, setIngestRunning] = useState(false);
   const [uploadingFiles, setUploadingFiles] = useState(false);
@@ -3060,7 +3062,7 @@ export default function User_AdminPanel() {
               <AdminSection helpId="llm" id={sectionDomId("llm")} description="Ordnet KI-Aufgaben Modelle und Vorlagen zu und bestimmt damit, welche Konfiguration der Chatbot für die jeweilige Aufgabe verwendet." title="KI-Modell-Verwaltung">
                 <div className="mt-3">
                   <BenchmarkModuleSwitch state={benchmarkState} locked={locked||loading||demoMasterLocked!==false} onChange={setBenchmarkState} />
-                  <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} />
+                  <LLMModelManager chatbotReady={!!chatbotStatus.chatbot?.ready} onServersSaved={() => setLlmServersKey((n) => n + 1)} />
                   <ChatbotBehaviorAdminPanel locked={locked} />
                 </div>
               </AdminSection>
@@ -3128,55 +3130,17 @@ export default function User_AdminPanel() {
                     </div>
                   </div>
 
-                  {/* Index passt nicht zum eingestellten Embedding-Modell */}
-                  {knowledgeIndex?.fits === false && (
-                    <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
-                      Der Index wurde mit „{knowledgeIndex.builtWith}“ aufgebaut, eingestellt ist „{knowledgeIndex.embedModel}“.
-                      Bis zum Neuaufbau mit „Ingest starten“ findet der Chatbot Wissen nur über Stichworte.
-                    </div>
-                  )}
-
-                  {/* Ingest starten */}
-                  <div className="flex items-center gap-2">
-                    <button data-help="knowledge.ingest"
-                      type="button"
-                      className="px-4 py-2 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-60"
-                      disabled={ingestRunning || locked}
-                      onClick={async () => {
-                        setErr(""); setMsg(""); setIngestRunning(true);
-                        try {
-                          const res = await fetch("/api/user/admin/knowledge/ingest", { method: "POST", credentials: "include" });
-                          const js = await res.json();
-                          if (!res.ok || js.error) throw new Error(js.error || "Ingest fehlgeschlagen");
-                          setMsg(js.message || "Knowledge-Index erfolgreich aktualisiert.");
-                          setKnowledgeIndex(null);
-                        } catch (ex) {
-                          setErr(ex.message || "Ingest fehlgeschlagen");
-                        } finally {
-                          setIngestRunning(false);
-                        }
-                      }}
-                    >
-                      {ingestRunning ? "Indexierung läuft…" : "Ingest starten"}
-                    </button>
-                    <button data-help="knowledge.refresh"
-                      type="button"
-                      className="px-3 py-2 border rounded"
-                      disabled={knowledgeLoading}
-                      onClick={async () => {
-                        setKnowledgeLoading(true);
-                        try {
-                          const res = await fetch("/api/user/admin/knowledge/files", { credentials: "include" });
-                          const js = await res.json();
-                          if (js.ok !== false) setKnowledgeFiles(js.files || []);
-                          setKnowledgeIndex(js.index || null);
-                        } catch {}
-                        setKnowledgeLoading(false);
-                      }}
-                    >
-                      Liste aktualisieren
-                    </button>
-                  </div>
+                  <KnowledgeIndexAdminPanel index={knowledgeIndex} locked={locked} loading={knowledgeLoading} running={ingestRunning}
+                    setRunning={setIngestRunning} onMessage={setMsg} onError={setErr} serversKey={llmServersKey}
+                    onReload={async () => {
+                      setKnowledgeLoading(true);
+                      try {
+                        const res = await fetch("/api/user/admin/knowledge/files", { credentials: "include", cache: "no-store" });
+                        const js = await res.json();
+                        if (res.ok && js.ok !== false) { setKnowledgeFiles(js.files || []); setKnowledgeIndex(js.index || null); }
+                      } catch {}
+                      setKnowledgeLoading(false);
+                    }} />
 
                   {/* Dateiliste */}
                   <div>

@@ -31,7 +31,7 @@ test("LLM task validation rejects invalid inputs and direct chatbot writes",asyn
 });
 
 // ---------------------------------------------------------------- Ollama-Server je Aufgabe
-import {applyLlmServers,normalizeLlmServerUrl,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID} from "../utils/llmTaskConfig.mjs";
+import {applyEmbeddingModel,applyLlmServers,normalizeLlmServerUrl,resolveLlmServerUrl,LOCAL_LLM_SERVER_ID} from "../utils/llmTaskConfig.mjs";
 const KI2={id:"ki-2",label:"KI-Rechner 2",baseUrl:"http://192.168.10.20:11434/"};
 
 test("Ohne zusätzliche Server laufen alle Aufgaben und Embeddings lokal (Bestand unverändert)",()=>{
@@ -103,12 +103,13 @@ test("Lesen ist tolerant: ungültige oder verwaiste Einträge fallen auf den lok
 
 test("Embedding-Modell: Auswahl speichern, unverändert lassen und auf die Vorgabe zurücksetzen",()=>{
   assert.equal(normalizeTaskConfig(seed).embedding.model,null,"Bestand: Vorgabe aus server/.env");
-  const chosen=applyLlmServers(seed,{servers:[KI2],embeddingServer:"ki-2",embeddingModel:" qwen3-embedding:4b "});
+  const remote=applyLlmServers(seed,{servers:[KI2],embeddingServer:"ki-2"});
+  const chosen=applyEmbeddingModel(remote,{model:" qwen3-embedding:4b "});
   assert.deepEqual(chosen.embedding,{server:"ki-2",model:"qwen3-embedding:4b"});
-  assert.equal(applyLlmServers(chosen,{servers:[KI2]}).embedding.model,"qwen3-embedding:4b","ohne Angabe unverändert");
+  assert.equal(applyLlmServers(chosen,{servers:[KI2],embeddingServer:"local"}).embedding.model,"qwen3-embedding:4b","Serverwechsel lässt das Modell unverändert");
   assert.equal(applyTaskUpdates(chosen,"chat",{temperature:0.2}).embedding.model,"qwen3-embedding:4b");
-  for(const empty of [null,""])assert.equal(applyLlmServers(chosen,{servers:[KI2],embeddingModel:empty}).embedding.model,null);
-  for(const embeddingModel of [5,{},"a\nb","x".repeat(201)])
-    assert.throws(()=>applyLlmServers(chosen,{servers:[KI2],embeddingModel}),{status:400});
+  for(const model of [null,""])assert.deepEqual(applyEmbeddingModel(chosen,{model}).embedding,{server:"ki-2",model:null});
+  for(const input of [undefined,{},{model:5},{model:{}},{model:"a\nb"},{model:"x".repeat(201)}])
+    assert.throws(()=>applyEmbeddingModel(chosen,input),{status:400});
   assert.equal(normalizeTaskConfig({...seed,embedding:{model:7}}).embedding.model,null);
 });

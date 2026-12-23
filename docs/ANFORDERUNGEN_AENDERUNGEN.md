@@ -9,6 +9,18 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 23.12.2026 – Embedding-Modell bei der Wissensbasis einstellen
+
+- **Vorgabe:** Die Einstellung des Modells für den Ingest gehört in den Bereich „Knowledge-Basis (RAG)“.
+- **Grund:** Auswahl, Neuaufbau und Anzeige des Index gehören zusammen. Bisher waren zwei Bereiche und getrenntes Speichern nötig.
+- **Umsetzung:** Auswahlfeld dort statt unter „Ollama-Server“. „Ingest starten“ speichert eine geänderte Auswahl mit. Der Server für Embeddings bleibt unter „Ollama-Server“. Ändert den Ort aus dem Eintrag „Embedding-Modell im Adminpanel wählen“.
+
+## 23.12.2026 – Wissensbasis: letzten Ingest und verwendetes Modell anzeigen
+
+- **Vorgabe:** Im Adminpanel muss sichtbar sein, mit welchem Modell und wann der letzte Ingest erstellt wurde.
+- **Grund:** Beim Vergleich mehrerer Embedding-Modelle war nicht erkennbar, welcher Index gerade gilt.
+- **Umsetzung:** Anzeige unter „Knowledge-Basis (RAG)“ mit Zeitpunkt, Embedding-Modell, Dateien und Abschnitten. Sie gilt auch für bereits aufgebaute Indizes.
+
 ## 23.12.2026 – Embedding-Modell im Adminpanel wählen
 
 - **Vorgabe:** Das Embedding-Modell muss im Adminpanel wählbar sein, ohne `server/.env` in der Konsole zu ändern.

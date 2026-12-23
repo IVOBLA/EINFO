@@ -35,6 +35,7 @@ export const ADMIN_FILES = [
   "src/components/FilteringRulesPanel.jsx",
   "src/components/LagekarteStartAdminPanel.jsx",
   "src/components/LLMModelManager.jsx",
+  "src/components/KnowledgeIndexAdminPanel.jsx",
   "src/components/MailboxAdminPanel.jsx",
   "src/components/MailInboxAdminPanel.jsx",
   "src/components/MailRulesAdminPanel.jsx",

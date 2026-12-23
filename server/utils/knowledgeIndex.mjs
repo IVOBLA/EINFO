@@ -27,6 +27,23 @@ export function activeIndexPaths({ knowledgeIndexDir, knowledgeIndexLocalDir }) 
   return fs.existsSync(local.metaPath) && fs.existsSync(local.embeddingsPath) ? local : indexPaths(knowledgeIndexDir);
 }
 
+/**
+ * Angaben zum gültigen Index für das Adminpanel. builtAt: Ende des letzten Ingests an diesem Gerät. Ältere Indizes tragen
+ * keinen Zeitpunkt, dort gilt die Zeit des Berichts, den nur der Aufbau schreibt. null = mit ESAS ausgelieferter Index.
+ */
+export async function describeIndexFiles({ knowledgeIndexDir, knowledgeIndexLocalDir }) {
+  const paths = activeIndexPaths({ knowledgeIndexDir, knowledgeIndexLocalDir });
+  const meta = JSON.parse(await fsPromises.readFile(paths.metaPath, "utf8"));
+  const local = paths.metaPath === indexPaths(knowledgeIndexLocalDir).metaPath;
+  let builtAt = null;
+  if (local) {
+    builtAt = meta.builtAt || await fsPromises.stat(paths.ingestReportPath).then((stat) => stat.mtime.toISOString(), () => null);
+  }
+  const files = new Set(meta.chunks.map((chunk) => chunk.fileName || "")
+    .filter((name) => name && !name.startsWith("generated:") && !["verified_answers", "user_corrections"].includes(name)));
+  return { meta, builtAt, files: files.size, chunks: meta.chunks.length };
+}
+
 /** Vektor für die JSON-Ablage. Sechs Nachkommastellen genügen für normierte Vektoren und halbieren die Datei. */
 export function toIndexVector(embedding) {
   return Array.from(embedding, (value) => Math.round(value * 1e6) / 1e6);

@@ -11,7 +11,7 @@ import { chatbotDatabaseEnvironment } from "./db/workerEnvironment.mjs";
 import { chatbotIngestEnvironment } from "./utils/chatbotIngestEnvironment.mjs";
 import { normalizeTaskConfig } from "./utils/llmTaskConfig.mjs";
 import { createConfigModuleStore } from "./services/configModuleStore.mjs";
-import { activeIndexPaths, embeddingEnvironment, embeddingSettings, indexEmbedModel, indexFitsModel } from "./utils/knowledgeIndex.mjs";
+import { describeIndexFiles, embeddingEnvironment, embeddingSettings, indexEmbedModel, indexFitsModel } from "./utils/knowledgeIndex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -536,14 +536,13 @@ async function runIngestPrepared() {
 
 /** Passt der Index zum eingestellten Embedding-Modell? Sonst ist die Vektorsuche aus. null = kein lesbarer Index */
 export async function knowledgeIndexStatus() {
-  const { metaPath } = activeIndexPaths({
-    knowledgeIndexDir: path.join(CHATBOT_DIR, "knowledge_index"),
-    knowledgeIndexLocalDir: path.join(CHATBOT_DIR, "data", "knowledge_index"),
-  });
   try {
-    const meta = JSON.parse(await fsp.readFile(metaPath, "utf8"));
+    const { meta, ...details } = await describeIndexFiles({
+      knowledgeIndexDir: path.join(CHATBOT_DIR, "knowledge_index"),
+      knowledgeIndexLocalDir: path.join(CHATBOT_DIR, "data", "knowledge_index"),
+    });
     const { model: embedModel } = embeddingSettings(await readLlmConfig().catch(() => null));
-    return { builtWith: indexEmbedModel(meta), embedModel, fits: indexFitsModel(meta, embedModel) };
+    return { builtWith: indexEmbedModel(meta), embedModel, fits: indexFitsModel(meta, embedModel), ...details };
   } catch {
     return null;
   }

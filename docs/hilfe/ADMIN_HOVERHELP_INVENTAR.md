@@ -53,9 +53,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
-| `llm` | KI-Modell-Verwaltung | 67 |
+| `llm` | KI-Modell-Verwaltung | 66 |
 | `scenario-templates` | Szenariovorlagen | 6 |
-| `knowledge` | Wissensbasis (RAG) | 5 |
+| `knowledge` | Wissensbasis (RAG) | 6 |
 | `filter` | Hybrid-Filter | 31 |
 | `websearch` | Websuche | 1 |
 | `assetproxy` | Asset-Proxy & Lagekarte | 7 |
@@ -182,8 +182,6 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | pages/User_AdminPanel.jsx | input:number | `analysis.interval` |
 | pages/User_AdminPanel.jsx | input:file | `knowledge.upload` |
 | pages/User_AdminPanel.jsx | input:text | `knowledge.subfolder` |
-| pages/User_AdminPanel.jsx | button:button | `knowledge.ingest` |
-| pages/User_AdminPanel.jsx | button:button | `knowledge.refresh` |
 | pages/User_AdminPanel.jsx | button:button | `knowledge.delete` |
 | pages/User_AdminPanel.jsx | input:radio | `assetproxy.mode` |
 | pages/User_AdminPanel.jsx | select | `assetproxy.overrideMode` |
@@ -511,7 +509,6 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | button:button | `llm.serverRemove` |
 | components/LLMModelManager.jsx | button:button | `llm.serverAdd` |
 | components/LLMModelManager.jsx | select | `llm.embeddingServer` |
-| components/LLMModelManager.jsx | select | `llm.embeddingModel` |
 | components/LLMModelManager.jsx | summary | `llm.task` |
 | components/LLMModelManager.jsx | select | `llm.server` |
 | components/LLMModelManager.jsx | input:text | `llm.model` |
@@ -554,6 +551,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | select | `llm.templateSelect` |
 | components/LLMModelManager.jsx | textarea | `llm.templateContent` |
 | components/LLMModelManager.jsx | button:button | `llm.reload` |
+| components/KnowledgeIndexAdminPanel.jsx | select | `knowledge.embeddingModel` |
+| components/KnowledgeIndexAdminPanel.jsx | button:button | `knowledge.ingest` |
+| components/KnowledgeIndexAdminPanel.jsx | button:button | `knowledge.refresh` |
 | components/MailboxAdminPanel.jsx | button:button | `mailboxes.templateToggle` |
 | components/MailboxAdminPanel.jsx | button:button | `mailboxes.templateRemove` |
 | components/MailboxAdminPanel.jsx | input | `mailboxes.templateTo` |
