@@ -97,7 +97,8 @@ Ohne PostGIS/Hydro-Tabellen fehlen nur Einzugsgebiet und Niederschlag oberhalb.
   Wassertemperatur, Messzeit, Einzugsgebiet, Niederschlag oberhalb und Verlauf. Ältere Messungen (> 3 h) werden blass dargestellt.
 - **KI** (`chatbot/server/pegel/pegel_context.js`, liest Messdaten aus `server/data/pegel/pegel_ai.json`; die aktuelle Freigabe aus der eingeschränkten Config-View):
   - Chat: bei Pegel-/Hochwasserfragen; gefragte Pegel/Gewässer/Seen werden mit Kennwerten hervorgehoben.
-  - Lageanalyse: Hinweise (erhöhte Wasserführung, Anstieg ≥ 10 cm im Fenster).
+  - Lageanalyse: Hinweise (erhöhte Wasserführung, starker Anstieg des Abflusses, sonst Anstieg ≥ 10 cm im Fenster).
+    Ab HQ1 steht der starke Abflussanstieg im selben Hinweis wie die Wasserführung.
   - Simulation: nur mit `ai.includeInSimulation: true`.
 
 ## Konfiguration (allgemein)

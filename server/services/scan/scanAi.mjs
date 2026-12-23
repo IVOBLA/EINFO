@@ -307,7 +307,14 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
     const alternative = second();
     const alternativeBands = longText ? informationLineBands(alternative) : { lines: [] };
     const bands = alternativeBands.lines.length >= primaryBands.lines.length ? alternativeBands : primaryBands;
-    const retry = await ask(alternative, "sensitive");
+    let retry;
+    try {
+      retry = await ask(alternative, "sensitive");
+    } catch (err) {
+      // Bereits erkannten Text als Teilvorschlag behalten (z. B. Zeitüberschreitung im zweiten Versuch).
+      if (first.outcome === "read") err.partial = first.text;
+      throw err;
+    }
     if (complete(retry, bands.lines)) return retry.text;
     const best = [first, retry].filter(r => r.outcome === "read")
       .sort((a, b) => b.text.length - a.text.length)[0]?.text;
@@ -316,7 +323,17 @@ export function createScanAi({ loadTaskConfig, localBaseUrl, fetchFn = fetch, lo
       if (lineImages.length) {
         const results = [];
         for (const png of lineImages) {
-          const line = await ask(png, "line");
+          let line;
+          try {
+            line = await ask(png, "line");
+          } catch (err) {
+            // Gelesene Zeilen behalten, fehlende kenntlich machen; ist der Gesamttext länger, gilt dieser.
+            const read = results.filter(t => t !== "[?]").join("\n");
+            const lines = [...results, ...Array(lineImages.length - results.length).fill("[?]")].join("\n").slice(0, MAX_TEXT);
+            const partial = read.length > (best?.length ?? 0) ? lines : best;
+            if (partial) err.partial = partial;
+            throw err;
+          }
           results.push(line.outcome === "read" ? line.text : "[?]");
         }
         // Unleserliche Zeilen keinesfalls stillschweigend weglassen.

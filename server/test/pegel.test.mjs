@@ -196,6 +196,9 @@ test("Zusammenfassung: Hinweise, Kennwerte, Gebietsniederschlag, Quellenhinweis"
   // Hinweis bei starkem Abfluss-Anstieg (≥ risingFlowPct), vor dem cm-Hinweis
   const rising = buildPegelSummary({ ...st, history: { "ktn-abfluss:2": [["2026-12-02T07:45:00Z", 90, 4], ["2026-12-02T08:45:00Z", 90, 8]] } }, cfg, null, new Date("2026-12-02T09:00:00Z"));
   assert.ok(rising.hints.some((h) => h === "Pegel Feldkirchen (Tiebel): Abfluss steigt um 4 m³/s (+100 %) in 60 min auf 8 m³/s"), rising.hints.join(" | "));
+  // Ab HQ1 bleibt der starke Anstieg im Hinweis enthalten (Codex #885)
+  const high = buildPegelSummary({ ...st, history: { "ktn-abfluss:1": [["2026-12-02T07:45:00Z", 150, 6], ["2026-12-02T08:45:00Z", 180, 12]] } }, cfg, null, new Date("2026-12-02T09:00:00Z"));
+  assert.ok(high.hints.some((h) => h === "Pegel Himmelberg (Tiebel): Wasserführung HQ5–HQ10, steigend; Abfluss steigt um 6 m³/s (+100 %) in 60 min auf 12 m³/s"), high.hints.join(" | "));
   assert.match(s.text, /KEINE Abflussprognose/);
   assert.match(s.text, /Hydrographischer Dienst Kärnten \(hydrographie\.ktn\.gv\.at\)/);
   const bb = pegelBbox(cfg, [14, 46.7, 14.1, 46.8]);

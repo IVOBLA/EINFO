@@ -247,6 +247,10 @@ export async function filterSuggestionsForRole(suggestions, role) {
  *
  * NEU: Detaillierter mit Beschreibungen für besseres Matching
  *
+ * Bewertungen können auf Vorschlägen aus dem Wissen einer einzelnen Rolle beruhen. Sie stehen daher
+ * nur im Prompt genau dieser Rolle, nie im gemeinsamen Prompt mehrerer Rollen. Dort greift weiterhin
+ * filterSuggestionsForRole() nach der Generierung, getrennt je Rolle.
+ *
  * @param {Array} roles - Die Rollen für die Zusammenfassung erstellt werden soll
  * @returns {string} - Zusammenfassung für den Prompt
  */
@@ -256,6 +260,7 @@ export async function getExcludeContextForPrompt(roles) {
   }
 
   const lines = [];
+  const ownFeedback = (list) => roles.length === 1 ? list.filter((entry) => entry.targetRole === roles[0]) : [];
 
   // 1. Existierende Tasks pro Rolle (mit Beschreibung für besseres Matching)
   const allTasks = [];
@@ -291,7 +296,7 @@ export async function getExcludeContextForPrompt(roles) {
   }
 
   // 2. Abgelehnte Vorschläge (mit Details)
-  const recentDismissed = [...dismissedSuggestions]
+  const recentDismissed = ownFeedback(dismissedSuggestions)
     .sort((a, b) => (b.dismissedAt || 0) - (a.dismissedAt || 0))
     .slice(0, 10);
 
@@ -306,7 +311,7 @@ export async function getExcludeContextForPrompt(roles) {
   }
 
   // 3. NEU: Akzeptierte Vorschläge (die bereits in Tasks konvertiert wurden)
-  const recentAccepted = [...acceptedSuggestions]
+  const recentAccepted = ownFeedback(acceptedSuggestions)
     .sort((a, b) => (b.acceptedAt || 0) - (a.acceptedAt || 0))
     .slice(0, 10);
 

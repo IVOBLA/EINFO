@@ -57,6 +57,7 @@
     tracked: new WeakSet(),      // Layer, die dieser Adapter kennt (keine Fremd-/Importkopien)
     groupMembers: new Set(),     // verknüpfte Objekte auch in ausgeblendeten Benutzergruppen
     cutNative: new WeakMap(),    // native Daten vor dem Entfernen durch Geoman
+    cutting: {},                 // lid -> true, solange das Original während eines Schnitts fehlt
     pending: readPending(),      // lid -> {geometry, style, baseRev, seq} (nur das wird gespeichert)
     inflight: {},                // lid -> seq der gerade gesendeten Fassung (nie gespeichert)
     timers: {}, requests: {}, conflicts: {}, removed: {}, notices: [],
@@ -405,6 +406,11 @@
         popupContent: popup ? popup.getContent() : saved.popupContent, popupOptions: popup ? popup.options : saved.popupOptions,
         infoData: layer.infoData || saved.infoData, groups: (saved.groups || layer.options.grouplayers || []).slice() };
       layer.__esasRemoving = true;
+      // Bis finishCut() abgeschlossen ist, darf ein zeitgleicher Abgleich die Fläche nicht als fehlend
+      // behandeln und aus dem alten ESAS-Stand neu anlegen.
+      var lid = lidOf(layer);
+      st.cutting[lid] = true;
+      setTimeout(function () { if (layer.__esasCut) delete st.cutting[lid]; }, 0); // Schnitt ohne Kartenereignis
     });
     layer.on("remove", function () { setTimeout(function () { onLayerGone(layer); }, 0); });
     layer.on("add", function () { layer.__esasGroup = groupOf(layer) || layer.__esasGroup; });
@@ -539,14 +545,14 @@
     // entfernen, dann die vollständige Ergebnisgeometrie in das bisherige native
     // Objekt übernehmen. So bleiben auch Löcher, Mehrfachflächen, Gruppen, Popup,
     // Beschriftung und Sperre erhalten. Es gibt genau ein Objekt pro Verknüpfung.
-    var pieces = allLayers().filter(function (l) {
-      return l !== original && !cut.before.has(l) && shapeOf(l) === "area" && lidOf(l) === lid;
-    });
     // Geoman entfernt das alte Objekt teilweise erst nach dem Map-Ereignis. Erst
     // nach Abschluss des gesamten Schnittvorgangs wieder einhängen; bis dahin
     // bleibt die Entfernt-Erkennung unterdrückt.
     setTimeout(function () {
-      pieces.forEach(function (l) {
+      // Erst jetzt suchen: Der native Handler legt die Teilflächen je nach Reihenfolge nach diesem an.
+      allLayers().filter(function (l) {
+        return l !== original && !cut.before.has(l) && shapeOf(l) === "area" && lidOf(l) === lid;
+      }).forEach(function (l) {
         // Optionsobjekte können vom Geoman-Ergebnis gemeinsam übernommen worden sein.
         l.options = Object.assign({}, l.options);
         delete l.options.esasLink;
@@ -562,6 +568,7 @@
       adopt(original, null);
       restoreGroupMembership(original, cut.groups);
       delete st.removed[lid];
+      delete st.cutting[lid];
       scheduleSend(original);
       if (window.savePoint) window.savePoint();
     }, 0);
@@ -587,7 +594,7 @@
     // 1) Vorhandene verknüpfte Zeichnungen prüfen
     layers.forEach(function (layer) {
       var lid = lidOf(layer);
-      if (!lid || st.materializing[lid]) return;
+      if (!lid || st.materializing[lid] || st.cutting[lid]) return;
       var link = byLid.get(lid);
       var isTracked = st.tracked.has(layer) || firstSync;
       if (!isTracked) {
@@ -626,7 +633,7 @@
     });
     // 2) Verknüpfungen ohne Zeichnung in dieser Karte nativ anlegen (alle geöffneten Lagekarten)
     byLid.forEach(function (link) {
-      if (st.removed[link.lid] || st.materializing[link.lid]) return;
+      if (st.removed[link.lid] || st.materializing[link.lid] || st.cutting[link.lid]) return;
       if (!layersByLid(link.lid).length) materialize(link, null);
     });
     firstSync = false;
@@ -723,7 +730,8 @@
       renderStatus();
     });
   }
-  function flushPending() { Object.keys(st.pending).forEach(sendPending); }
+  // Während eines Schnitts meldet Geoman noch die alte Grenze; gesendet wird erst die fertige.
+  function flushPending() { Object.keys(st.pending).filter(function (lid) { return !st.cutting[lid]; }).forEach(sendPending); }
   function resolveConflict(lid, keepMine) {
     var link = st.links.get(lid), layer = layersByLid(lid)[0];
     delete st.conflicts[lid];

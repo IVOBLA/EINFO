@@ -238,6 +238,7 @@ praktischer Auswirkung.
   Grenzänderungen in der Karte gehen an ESAS, verknüpfte Flächen erscheinen in allen geöffneten Lagekarten.
   Gleichzeitige Änderungen werden als Konflikt angezeigt, bei ESAS-Ausfall bleiben Änderungen ausstehend.
   Schnitte an verknüpften Flächen werden abgeglichen; Popup, Benutzergruppen und Sperre bleiben bei ESAS-Änderungen erhalten.
+  Nach einem Schnitt bleiben keine überzähligen Teilflächen mehr auf der Karte.
   Nur Stabsstellen mit Bearbeitungsrecht sehen die schreibenden ESAS-Kontextmenüeinträge.
 * *Neu (in Prüfung):* Exportierte Lagekarte-Dateien enthalten verknüpfte Flächen als normale Zeichnungen und sind
   ohne ESAS weiter verwendbar; optional mit einer Momentaufnahme von Einsatzstellen, Abschnitten und Fahrzeugen,
@@ -255,6 +256,8 @@ praktischer Auswirkung.
   „St. Urban“ (GeoSphere) werden richtig zugeordnet – sie erscheinen in der Karte und erhalten ihre Warnungen.
 * *Neu:* **Pegel** an Flüssen und Seen mit Abfluss in m³/s, Trend und Wasserführung (HQ1–HQ100) in Lagekarte und
   KI.
+* *Behoben:* Die KI-Lageanalyse erhält den Hinweis auf einen stark steigenden Abfluss auch dann, wenn der Pegel
+  bereits HQ1 oder mehr erreicht hat.
 * *Neu:* Datenquellen für Wetter und Pegel sind umschaltbar (anderes Bundesland, anderer Dienst); Standard ist
   Kärnten. Ein Ausfall des Nowcasts wird erkannt und für 3 h aus der Prognose ersetzt.
 * *Neu:* ETB-Vorschläge einzeln oder gesammelt auswählen und nach Bestätigung gemeinsam verwerfen.

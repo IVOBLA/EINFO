@@ -468,6 +468,26 @@ function assertNativeGroups(snapshot) {
     expect(match[0].properties.popup.content).toBe("Gruppeninfo");
   }
 }
+// Hält die Antwort des nächsten Abgleichs zurück, bis die Seite window.__releaseSync() aufruft. Danach läuft die
+// Verarbeitung nur über Microtasks, also vor jedem bereits geplanten setTimeout.
+async function holdNextSync(page) {
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async function (url, options) {
+      const response = await original.call(this, url, options);
+      if (String(url) !== "/api/lagekarte/links" || (options?.method || "GET") !== "GET" || window.__releaseSync) return response;
+      const body = await response.json();
+      return new Promise((resolve) => {
+        window.__releaseSync = () => {
+          window.fetch = original;
+          resolve({ ok: response.ok, status: response.status, headers: response.headers, json: () => Promise.resolve(body) });
+        };
+      });
+    };
+    window.dispatchEvent(new Event("online"));
+  });
+  await page.waitForFunction(() => window.__releaseSync, null, { timeout: 40000 });
+}
 async function addToNativeGroup(page, lid, group) {
   await page.evaluate(({ lid, group }) => {
     const l = window.zeichnungen.getLayers().find(l => l.options.esasLink?.lid === lid);
@@ -591,9 +611,14 @@ test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup be
     await page.waitForTimeout(300);
     const px = await page.evaluate(() => [[46.763,14.258],[46.767,14.258],[46.767,14.262],[46.763,14.262]].map(x => window.map.latLngToContainerPoint(x)));
     const box = await page.locator("#map").boundingBox();
+    const polygonCount = () => page.evaluate(() => window.zeichnungen.getLayers().filter(l => l instanceof L.Polygon).length);
+    const countBefore = await polygonCount();
+    // Ungünstigster Zeitpunkt: Die Antwort eines laufenden Abgleichs mit dem alten Stand trifft genau dann ein,
+    // wenn Geoman das Original entfernt hat und finishCut() noch aussteht.
+    await holdNextSync(page);
     await page.evaluate(() => window.map.pm.enableDraw("Cut"));
     for (const pt of px) { await page.mouse.click(box.x + pt.x, box.y + pt.y); await page.waitForTimeout(120); }
-    await page.evaluate(() => window.map.pm.Draw.Cut._finishShape());
+    await page.evaluate(() => { window.map.pm.Draw.Cut._finishShape(); window.__releaseSync(); });
     const geometry = async () => (await (await a.api.get("/api/lagekarte/links")).json()).links.find(l => l.lid === lid).geometry;
     await expect.poll(async () => (await geometry()).coordinates.length, { timeout: 20000 }).toBe(2);
     const localGeometry = p => p.evaluate(id => window.zeichnungen.getLayers().filter(l => l.options.esasLink?.lid === id).map(l => l.toGeoJSON().geometry), lid);
@@ -607,6 +632,7 @@ test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup be
     assertNativeGroups(snapshot);
     expect(snapshot.features.flatMap(c => c.features).find(f => f.properties.options.esasLink?.lid === lid).properties.options.g).toContain("eg_0");
     await expect(page.locator("#groupModal")).not.toBeVisible();
+    expect(await polygonCount(), "nach dem Schnitt keine überzähligen Teilflächen").toBe(countBefore);
     // Zweiter Schnitt durch beide Ränder: Geoman erzeugt mehrere Teilflächen.
     const stripe = await page.evaluate(() => [[46.759,14.2595],[46.771,14.2595],[46.771,14.2605],[46.759,14.2605]].map(x => window.map.latLngToContainerPoint(x)));
     await page.evaluate(() => window.map.pm.enableDraw("Cut"));
@@ -618,6 +644,7 @@ test("Schneiden einer verknüpften Fläche: Innenring und native Sperre/Popup be
     expect(await localGeometry(b.page)).toHaveLength(1);
     expect((await geometry()).coordinates).toHaveLength(2);
     expect(await page.evaluate(() => window.__esasLinkState().removed)).not.toContain(lid);
+    expect(await polygonCount(), "nach dem zweiten Schnitt keine überzähligen Teilflächen").toBe(countBefore);
     const split = await nativeSnapshot(page);
     expect(split.features.flatMap(c => c.features).find(f => f.properties.options.esasLink?.lid === lid).properties.options.g).toContain("eg_0");
   } finally { await a.close(); await b.close(); }

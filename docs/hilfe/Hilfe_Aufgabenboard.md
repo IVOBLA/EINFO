@@ -229,6 +229,8 @@ Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. In die Analyse 
 
 „Hilfreich“ und „Nicht hilfreich“ speichern Ihre Bewertung dauerhaft. Eine Begründung und fachlich korrigierte Inhalte helfen bei der späteren Auswahl von Vorschlägen. Erst wenn die Aufgabe tatsächlich erstellt wurde, wird die Übernahme positiv bewertet. Fehlschläge werden angezeigt. Ist automatisches Lernen aktiviert, werden vergleichbare Erfahrungen aus vergangenen Einsätzen berücksichtigt; die aktuelle Lage und fachliche Sicherheitsregeln haben immer Vorrang.
 
+Bewertungen gelten nur für die eigene Rolle; andere Rollen und ihre Vorschläge beeinflussen sie nicht. Bereits bewertete, ähnliche Vorschläge blendet ESAS bei der nächsten Analyse aus. Vorschläge mit hoher oder kritischer Priorität bleiben davon ausgenommen und können erneut erscheinen.
+
 ### Lageübersicht
 
 | Schweregrad | Bedeutung |

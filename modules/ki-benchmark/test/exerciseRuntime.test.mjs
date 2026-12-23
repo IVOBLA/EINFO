@@ -120,6 +120,30 @@ test("Dienste werden wiederhergestellt, wenn der Start abgelehnt wird; ein laufe
   assert.deepEqual(refused,{code:409,data:{error:"Einmaliger Import läuft"}});
 });
 
+test("Zwei gleichzeitige Starts: der zweite wird abgelehnt, ohne Dienste oder Bestätigung des ersten zu ändern",async()=>{
+  const other="abcdefff-0000-4000-8000-000000000002",log=[],confirmations=[];
+  let release;const held=new Promise(resolve=>{release=resolve;});
+  const services={stop:async()=>{log.push("stop");await held;return {chatbot:true};},restore:async()=>{log.push("restore");}};
+  const {call,runtime}=setup({services,externalWritersStopped:async input=>{confirmations.push(input?.confirmed);return true;},
+    repository:{load:async()=>{throw new BenchmarkFailure("MODEL_CHANGED");}}});
+  const refused={code:409,data:{error:"Ein anderer Lauf wird bereits gestartet oder ausgeführt"}};
+  const first=call("start",{body:{externalWritersConfirmed:true}});
+  const second=call("start",{body:{externalWritersConfirmed:false}},other);
+  assert.deepEqual(await second,refused);
+  assert.deepEqual(await call("queue",{body:{runIds:[other]}}),refused);
+  release();
+  assert.equal((await first).code,202);
+  // Accepted, but the maintenance may not be entered yet: still refused.
+  assert.equal((await call("start",{},other)).code,409);
+  await runtime.settle();
+  assert.deepEqual(log,["stop","restore"]);
+  assert.ok(confirmations.length>0&&confirmations.every(value=>value===true),JSON.stringify(confirmations));
+  // After its end the next start is possible again.
+  assert.equal((await call("start",{},other)).code,202);
+  await runtime.settle();
+  assert.deepEqual(log,["stop","restore","stop","restore"]);
+});
+
 test("Laufstatus und Log nennen den Code, unerwartete Fehler bleiben allgemein",async()=>{
   for(const [error,code] of [[Object.assign(Error("PRIVATE Ablehnung"),{status:409}),"UNKNOWN"],[SyntaxError("PRIVATE Modellantwort"),"UNKNOWN"],
     [new BenchmarkFailure("MODEL_CHANGED"),"MODEL_CHANGED"]]){

@@ -182,10 +182,14 @@ export function buildPegelSummary(st, cfg, grid = null, now = new Date()) {
   const hints = [];
   for (const g of gauges) {
     const w = where(g);
-    if (g.cls.level >= 1) hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: Wasserführung ${g.cls.label}${g.trend ? `, ${g.trend.direction}` : ""}`);
-    // Anstieg: Abfluss (m³/s, relativ) bzw. Wasserstand (cm)
-    else if (g.flowTrend?.direction === "steigend" && g.flowTrend.deltaPct !== null && g.flowTrend.deltaPct >= cfg.trend.risingFlowPct) {
-      hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: Abfluss steigt um ${fmtFlow(g.flowTrend.deltaFlow)} m³/s (+${Math.round(g.flowTrend.deltaPct)} %) in ${g.flowTrend.minutes} min auf ${fmtFlow(g.flow)} m³/s`);
+    // Starker Anstieg des Abflusses (m³/s, relativ) – auch bei bereits erhöhter Wasserführung melden
+    const flowRise = g.flowTrend?.direction === "steigend" && g.flowTrend.deltaPct !== null && g.flowTrend.deltaPct >= cfg.trend.risingFlowPct
+      ? `Abfluss steigt um ${fmtFlow(g.flowTrend.deltaFlow)} m³/s (+${Math.round(g.flowTrend.deltaPct)} %) in ${g.flowTrend.minutes} min auf ${fmtFlow(g.flow)} m³/s`
+      : "";
+    if (g.cls.level >= 1) {
+      hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: Wasserführung ${g.cls.label}${g.trend ? `, ${g.trend.direction}` : ""}${flowRise ? `; ${flowRise}` : ""}`);
+    } else if (flowRise) {
+      hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: ${flowRise}`);
     } else if (g.trend?.direction === "steigend" && g.trend.deltaCm >= 10) hints.push(`Pegel ${g.name}${w ? ` (${w})` : ""}: steigt um ${g.trend.deltaCm} cm in ${g.trend.minutes} min`);
   }
 
