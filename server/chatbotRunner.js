@@ -34,6 +34,7 @@ let workerStopping = false;
 let lastChatbotStart = null;
 let lastWorkerStart = null;
 let chatbotEmbedModel = null; // Embedding-Modell, mit dem der laufende Chatbot gestartet wurde
+let chatbotEmbedEnv = {};
 let operationalCore=false;
 // Select once in the parent runtime before launching either subprocess.
 export function configureChatbotOperationalCore(enabled){
@@ -158,6 +159,14 @@ async function readLlmConfig() {
   return normalizeTaskConfig(await createConfigModuleStore("llmTasks").get());
 }
 
+// Eine Wartungssperre prüft operationalChildren.start() vor dem Start erneut
+async function readEmbeddingConfig() {
+  return operationalChildren.prepare(readLlmConfig).catch((err) => {
+    console.warn("[CHATBOT] KI-Konfiguration nicht lesbar, Embedding-Modell laut server/.env:", err?.message || err);
+    return null;
+  });
+}
+
 export async function chatbotServerStart() {
   assertAiEnabled();
   if (chatbotStarting) throw new Error("Chatbot-Start läuft bereits…");
@@ -166,14 +175,11 @@ export async function chatbotServerStart() {
 
   chatbotStarting = true;
   try {
-    // Eine Wartungssperre prüft operationalChildren.start() vor dem Start erneut
-    const llmConfig = await operationalChildren.prepare(readLlmConfig).catch((err) => {
-      console.warn("[CHATBOT] KI-Konfiguration nicht lesbar, Embedding-Modell laut server/.env:", err?.message || err);
-      return null;
-    });
+    const llmConfig = await readEmbeddingConfig();
+    const embedEnv = embeddingEnvironment(llmConfig);
     const childEnv = {
       ...chatbotDatabaseEnvironment(),
-      ...embeddingEnvironment(llmConfig),
+      ...embedEnv,
       EINFO_CORE_CHATBOT: operationalCore ? "1" : "0",
       OLLAMA_NUM_GPU: process.env.OLLAMA_NUM_GPU || "99",
       CUDA_VISIBLE_DEVICES: process.env.CUDA_VISIBLE_DEVICES || "0",
@@ -204,6 +210,7 @@ export async function chatbotServerStart() {
 
     lastChatbotStart = new Date().toISOString();
     chatbotEmbedModel = embeddingSettings(llmConfig).model;
+    chatbotEmbedEnv = embedEnv;
 
     chatbotProcess.once("exit", (code, signal) => {
       chatbotProcess = null;
@@ -284,7 +291,10 @@ export async function workerStart() {
 
   workerStarting = true;
   try {
-    const childEnv = chatbotDatabaseEnvironment(process.env, { geoAccess: false });
+    // Der Worker schreibt und sucht Erinnerungen der Simulation. Seine Vektoren müssen zum laufenden Chatbot passen,
+    // auch wenn im Adminpanel schon ein anderes Modell gespeichert, der Index aber noch nicht neu aufgebaut ist.
+    const embedEnv = processIsAlive(chatbotProcess) ? chatbotEmbedEnv : embeddingEnvironment(await readEmbeddingConfig());
+    const childEnv = { ...chatbotDatabaseEnvironment(process.env, { geoAccess: false }), ...embedEnv };
     childEnv.EINFO_CORE_CHATBOT=operationalCore?"1":"0";
 
     workerProcess = operationalChildren.start(process.execPath, [WORKER_SCRIPT], {

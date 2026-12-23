@@ -14,7 +14,7 @@ sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
 Keine Migration; neues Feld `embedding.model` im Config-Modul `llmTasks` (fehlt oder `null` = `LLM_EMBED_MODEL` aus `server/.env`).
 
-- Auflösung an einer Stelle: `embeddingSettings` in `server/utils/knowledgeIndex.mjs`. Der Server übergibt die Auswahl beim Start an den Chatbot und beim Aufbau an den Index-Prozess. Der KI-Modellbenchmark übernimmt sie vor jeder Suche.
+- Auflösung an einer Stelle: `embeddingSettings` in `server/utils/knowledgeIndex.mjs`. Der Server übergibt die Auswahl beim Start an den Chatbot, an den Simulations-Worker (immer das Modell des laufenden Chatbots) und beim Aufbau an den Index-Prozess. Der KI-Modellbenchmark übernimmt sie vor jeder Suche.
 - Fehlt `LLM_EMBED_NUM_GPU`, rechnet ein im Adminpanel gewähltes Modell bei Abfragen auf der CPU. Den Index baut es wie bisher auf der Grafikkarte auf.
 - Nach erfolgreichem „Ingest starten“ startet ein laufender Chatbot neu, wenn sich sein Embedding-Modell geändert hat. Bei laufendem Simulations-Worker unterbleibt das, die Meldung weist darauf hin.
 - Die Vektorlänge ergibt sich aus der Antwort des Modells; `RAG_DIM` ist dafür nicht anzupassen.
