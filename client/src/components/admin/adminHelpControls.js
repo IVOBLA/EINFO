@@ -458,7 +458,7 @@ const C = {
   "knowledge.upload": { title: "Dateien hochladen", text: "Lädt Dokumente (PDF, DOCX, TXT, MD …) in die Wissensbasis des Chatbots." },
   "knowledge.subfolder": { title: "Unterordner", text: "Optionaler Zielordner innerhalb der Wissensbasis, z. B. s2/hochwasser." },
   "knowledge.ingest": { title: "Indexierung starten", text: "Erstellt den Suchindex (Embeddings) neu. Erst danach sind neue Dokumente im Chat auffindbar. Im Index gespeicherte bestätigte Antworten bleiben erhalten.", runtime: "Dauert einige Minuten. Das Embedding-Modell nutzt dabei die Grafikkarte; Chat und Lageanalyse können so lange warten. Schlägt der Aufbau fehl, bleibt der bisherige Index in Verwendung." },
-  "knowledge.refresh": { title: "Liste aktualisieren", text: "Lädt die Dateiliste neu." },
+  "knowledge.refresh": { title: "Liste aktualisieren", text: "Lädt die Dateiliste und die Angaben zum Index (letzter Ingest, Embedding-Modell, Umfang) neu." },
   "knowledge.delete": { title: "Datei löschen", text: "Entfernt die Datei aus der Wissensbasis nach Rückfrage. Danach neu indexieren.", warn: "Nicht rückgängig zu machen." },
   "filter.factorWeight": { title: "Gewicht", text: "Einfluss des Faktors auf die Relevanzbewertung.", range: "−1 bis 2" },
   "filter.factorRemove": { title: "Faktor entfernen", text: "Entfernt den eigenen Faktor." },

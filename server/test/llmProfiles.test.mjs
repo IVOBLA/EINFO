@@ -113,7 +113,8 @@ test("Adminpanel erkennt einen Index, der nicht zum eingestellten Embedding-Mode
   try{
     process.env.LLM_EMBED_MODEL="anderes-modell";
     const {builtWith,...status}=await knowledgeIndexStatus();
-    assert.deepEqual(status,{embedModel:"anderes-modell",fits:false});
+    assert.deepEqual([status.embedModel,status.fits],["anderes-modell",false]);
+    assert.ok(status.files>0&&status.chunks>=status.files);
     process.env.LLM_EMBED_MODEL=builtWith+":latest";
     assert.equal((await knowledgeIndexStatus()).fits,true);
   }finally{

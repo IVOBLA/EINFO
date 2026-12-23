@@ -418,6 +418,8 @@ praktischer Auswirkung.
   ausweichen, damit der Chat im Einsatz die Grafikkarte des Stabsservers für sich hat.
 * *Neu:* Das **Embedding-Modell** der Wissensbasis ist im Adminpanel unter „Ollama-Server“ wählbar. Nach „Speichern“ den
   Index mit „Ingest starten“ neu aufbauen; bis dahin sucht der laufende Chatbot mit dem bisherigen Modell weiter.
+* *Neu:* Bei der Wissensbasis zeigt das Adminpanel den Zeitpunkt des letzten Ingests, das verwendete Embedding-Modell und
+  den Umfang des Index.
 * *Neu:* **Denkmodus** je KI-Aufgabe im Adminpanel: Ein dafür geeignetes Modell überlegt vor der Antwort. Das dauert
   länger und ist standardmäßig aus.
 * *Behoben:* Die Wissensbasis lässt sich wieder vollständig neu aufbauen. Danach findet der Chatbot auch später

@@ -3128,6 +3128,17 @@ export default function User_AdminPanel() {
                     </div>
                   </div>
 
+                  {/* Verwendeter Index: Modell und Zeitpunkt des letzten Ingests */}
+                  {knowledgeIndex && (
+                    <div className="text-sm border rounded p-2 bg-gray-50" data-testid="knowledge-index-status">
+                      <div>Letzter Ingest: <b>{knowledgeIndex.builtAt
+                        ? new Date(knowledgeIndex.builtAt).toLocaleString("de-AT", { dateStyle: "medium", timeStyle: "short" })
+                        : "auf diesem Gerät noch keiner, verwendet wird der mit ESAS ausgelieferte Index"}</b></div>
+                      <div>Embedding-Modell des Index: <b>{knowledgeIndex.builtWith}</b></div>
+                      <div className="text-xs text-gray-600">{knowledgeIndex.files} Dateien, {knowledgeIndex.chunks} Abschnitte im Index</div>
+                    </div>
+                  )}
+
                   {/* Index passt nicht zum eingestellten Embedding-Modell */}
                   {knowledgeIndex?.fits === false && (
                     <div className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
@@ -3149,7 +3160,9 @@ export default function User_AdminPanel() {
                           const js = await res.json();
                           if (!res.ok || js.error) throw new Error(js.error || "Ingest fehlgeschlagen");
                           setMsg(js.message || "Knowledge-Index erfolgreich aktualisiert.");
-                          setKnowledgeIndex(null);
+                          const listRes = await fetch("/api/user/admin/knowledge/files", { credentials: "include", cache: "no-store" }).catch(() => null);
+                          const listJs = await listRes?.json().catch(() => null);
+                          setKnowledgeIndex(listJs?.index || null);
                         } catch (ex) {
                           setErr(ex.message || "Ingest fehlgeschlagen");
                         } finally {

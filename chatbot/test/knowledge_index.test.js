@@ -100,6 +100,7 @@ describe("Vektor-Index", () => {
     await buildIndex();
     const meta = read(dirs.knowledgeIndexLocalDir, "meta.json"), embeddings = read(dirs.knowledgeIndexLocalDir, "embeddings.json");
     expect(meta.embedModel).toBe("bge-m3");
+    expect(Date.now() - new Date(meta.builtAt).getTime()).toBeLessThan(60000);
     expect(meta.generation).toBe(embeddings.generation);
     expect(embeddings.vectors).toHaveLength(meta.chunks.length);
     expect(meta.chunks.map((entry) => entry.text).sort()).toEqual(["Frage: A\nAntwort: B", "Korrektur", "Stabsarbeit nach SKKM"]);

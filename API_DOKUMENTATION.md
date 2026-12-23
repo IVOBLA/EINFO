@@ -2683,7 +2683,8 @@ Speicherort: `/home/user/EINFO/chatbot/knowledge/`
   der Index neu aufgebaut ist
 
 `GET /api/user/admin/knowledge/files` (Admin) liefert neben `files` auch
-`index: { builtWith, embedModel, fits }` (`null` ohne lesbaren Index).
+`index: { builtWith, embedModel, fits, builtAt, files, chunks }` (`null` ohne lesbaren Index). `builtWith` ist das Modell des Index,
+`embedModel` das eingestellte. `builtAt`: Ende des letzten Ingests, `null` beim ausgelieferten Index.
 
 ---
 
