@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import BenchmarkRunList from "./BenchmarkRunList.jsx";
-import {TASKS,deleteRuns,deleteSummary,jobFailure,runLabel} from "./benchmarkRunView.js";
+import {TASKS,deleteRuns,deleteSummary,jobFailure,queueLines,queueQuestion,runLabel} from "./benchmarkRunView.js";
 import BenchmarkScanImport,{SCAN_FIELDS} from "./BenchmarkScanImport.jsx";
 import {AdminSection} from "./admin/AdminSave.jsx";
 import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
@@ -200,7 +200,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         if(poll.signal.aborted)return;
         setLive(data);
         if(previous.current)setError("");
-        const running=!!(data.active||data.maintenance);
+        const running=!!(data.active||data.maintenance||data.queue);
         onActive(running);
         const refresh=previous.current&&!running;
         previous.current=running;
@@ -217,11 +217,11 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   },[revision,runs]);
   const active=live?.active,job=active||live?.last;
   const nameOf=id=>{const run=runs.find(r=>r.id===id);return run?runLabel(run):id;};
-  const blocked=locked||busy||pending||!live||!!active||!!live.maintenance;
+  const blocked=locked||busy||pending||!live||!!active||!!live.maintenance||!!live.queue;
   // The run list outside this section offers "Starten" for planned runs.
   const latestSend=useRef(null);
   useEffect(()=>{latestSend.current=send;});
-  useEffect(()=>{control({blocked,start:id=>latestSend.current?.("start",id)});},[blocked]);
+  useEffect(()=>{control({blocked,start:id=>latestSend.current?.("start",id),queue:(rows,continueOnFailure)=>latestSend.current?.("queue",{rows,continueOnFailure})});},[blocked]);
   useEffect(()=>()=>control(null),[]);
   async function inspect(serverId,offset=0){
     if(sending.current||blocked)return;
@@ -236,6 +236,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
   async function send(action,id){
     if(sending.current||!controller.current||controller.current.signal.aborted)return;
     if(action==="start"&&!window.confirm(benchmarkStartQuestion(nameOf(id))))return;
+    if(action==="queue"&&!window.confirm(queueQuestion(id.rows,id.continueOnFailure)))return;
     if(action==="abort"&&!window.confirm("Lauf kontrolliert abbrechen? Ein abgebrochener Lauf kann nicht fortgesetzt werden."))return;
     const signal=controller.current.signal;
     sending.current=true;setPending(true);setError("");
@@ -244,6 +245,9 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         const candidates=models;
         await call("/prepare","POST",{mode,tasks:[task],repetitions:Number(repetitions),candidates,...benchmarkSweep(sweep)},signal);
         await reload(signal);
+      }else if(action==="queue"){
+        await call("/queue","POST",{runIds:id.rows.map(run=>run.id),continueOnFailure:id.continueOnFailure,externalWritersConfirmed:true},signal);
+        previous.current=true;onActive(true);setLive(null);
       }else{
         // OK in the start dialog also confirms that no program outside ESAS
         // writes to the databases (replaces EINFO_EXTERNAL_WRITERS=0).
@@ -265,6 +269,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         {active&&Number.isFinite(job.estimatedRemainingMs)&&<span> · ca. {Math.ceil(job.estimatedRemainingMs/60000)} min verbleibend</span>}</div>}
       {jobFailure(job).map(line=><p key={line}>{line}</p>)}
     </div>}
+    {queueLines(live,nameOf).map(line=><p key={line} role="status" data-testid="ki-benchmark-queue">{line}</p>)}
     {live?.maintenance?.recoveryRequired&&<p role="alert">Sperre bleibt bestehen. Systemadministration muss die Wiederherstellung prüfen.</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" className={button} data-help="ki-benchmark.poll" disabled={pending} onClick={()=>{setError("");setRevision(n=>n+1);}}>Laufstatus abrufen</button>
@@ -273,7 +278,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         <button type="button" className={button} data-help="ki-benchmark.abort" disabled={pending||active.phase==="aborting"} onClick={()=>send("abort",active.runId)}>Abbrechen</button>
       </>}
     </div>
-    {!active&&!live?.maintenance&&<>
+    {!active&&!live?.maintenance&&!live?.queue&&<>
       <p>Das konfigurierte Modell der ausgewählten Aufgabe wird immer geprüft. Für weitere Modelle „Server abrufen“ wählen. Bis zu 32 Vergleichsmodelle und 128 Modell- und Parameterkombinationen sind möglich.</p>
       <div className="flex flex-wrap items-end gap-2">
         <label>Aufgabe und Umfang<select className={field} data-help="ki-benchmark.mode" disabled={blocked} value={selection} onChange={e=>{setSelection(e.target.value);setModels([]);setInventory(null);setSweep("baseline");}}>

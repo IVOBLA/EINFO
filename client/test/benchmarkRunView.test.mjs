@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {deleteManyQuestion,deleteQuestion,deleteRuns,deleteSummary,jobFailure,removableRuns,runFailure,runActions,runLabel,runStatus,runTitle,visibleRuns} from "../src/components/benchmarkRunView.js";
+import {deleteManyQuestion,deleteQuestion,deleteRuns,deleteSummary,jobFailure,queueLines,queueQuestion,queueSelection,removableRuns,runFailure,runActions,runLabel,runStatus,runTitle,visibleRuns} from "../src/components/benchmarkRunView.js";
 
 const base={id:"1",kind:"chat/quick",model:"llama3.1:8b",created_at:"2026-12-22T09:12:00Z",status:"completed",nextIndex:10,total:10,retryable:true};
 test("Laufzeile nennt Aufgabe, Modell und deutschen Status statt Kennung", () => {
@@ -53,4 +53,18 @@ test("Mehrfach löschen: Wiederholung vor Ursprung, ein Fehler hält die übrige
   assert.equal(result.deleted,2);
   assert.match(deleteSummary(result),/^2 gelöscht, 1 nicht gelöscht: Stabschat .* – Lauf wird gerade verwendet\.$/);
   assert.equal(deleteSummary({deleted:3,failed:[]}),"");
+});
+
+test("Warteschlange: Auswahl vor allen, in Planungsreihenfolge, nur startbare Läufe", () => {
+  const plan=(id,time,extra={})=>({...base,id,status:"queued",nextIndex:0,created_at:"2026-12-23T0"+time+":00:00Z",...extra});
+  const runs=[plan("c",9),plan("b",8,{status:"paused"}),plan("a",7),plan("alt",6,{outdated:true}),base],can=run=>!run.outdated;
+  assert.deepEqual(queueSelection(runs,new Set(),can).runs.map(r=>r.id),["a","b","c"]);
+  const chosen=queueSelection(runs,new Set(["c","a","1","alt"]),can);
+  assert.deepEqual([chosen.runs.map(r=>r.id),chosen.selected,chosen.possible.length],[["a","c"],true,3]);
+  assert.match(queueQuestion(chosen.runs,true),/^2 Läufe nacheinander starten\?[\s\S]*1\. Stabschat[\s\S]*folgt der nächste/);
+  assert.match(queueQuestion(chosen.runs,false),/bleiben die übrigen geplant/);
+  assert.deepEqual(queueLines(null,String),[]);
+  assert.deepEqual(queueLines({queue:{total:3,position:1,remaining:["b","c"]}},id=>"Lauf "+id),["Warteschlange · Lauf 1 von 3 · danach: Lauf b"]);
+  assert.deepEqual(queueLines({lastQueue:{total:3,completed:1,failed:1,open:1,reason:"Master-Lock aktiv"}},String),
+    ["Warteschlange beendet · 1 abgeschlossen, 1 fehlgeschlagen, 1 offen","Grund: Master-Lock aktiv"]);
 });

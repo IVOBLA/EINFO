@@ -20,6 +20,11 @@ Keine Migration; neues Feld `embedding.model` im Config-Modul `llmTasks` (fehlt 
 - Die Vektorlänge ergibt sich aus der Antwort des Modells; `RAG_DIM` ist dafür nicht anzupassen.
 - Das KI-Profil des Installers setzt die Auswahl auf die Vorgabe zurück, weil er sein Modell in `server/.env` einträgt.
 
+## Ergänzung 23.12.2026 – KI-Modellbenchmark: Läufe nacheinander
+
+- `POST /api/admin/ki-benchmark/queue` führt geplante Läufe hintereinander aus (`modules/ki-benchmark/exerciseRuntime.mjs`). Keine Migration, die Warteschlange liegt im Arbeitsspeicher.
+- Jeder Lauf behält seine eigene Wartungssperre mit allen Prüfungen. Dienste werden erst am Ende wieder gestartet. Offene Anfragen oder Fremdzugriffe beim Wechsel werden bis zu dreimal im Abstand von 10 s erneut geprüft.
+
 ## Ergänzung 21.12.2026 – Alarmzeit aus dem Einsatz-Feed
 
 - *Behoben:* Die Alarmzeit importierter Einsätze war um 1 h (Sommerzeit 2 h) zu spät. Der Feed liefert Ortszeit ohne Zonenangabe; `parseAT` (`server/utils/fetcherInput.mjs`) las sie in der Zeitzone des Server-Prozesses, auf dem NUC also als UTC. Die Zeit gilt jetzt unabhängig von `TZ` immer als Europe/Vienna, auch an den Umstellungstagen; das betrifft ebenso das Feld `updated`. Einsatz-Info und Kartenpopup zeigen die Alarmzeit fest in Europe/Vienna an. Bereits gespeicherte Einsätze werden nicht nachträglich korrigiert.

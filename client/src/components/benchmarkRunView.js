@@ -80,3 +80,21 @@ export function deleteSummary({deleted,failed}){
   return deleted+" gelöscht, "+failed.length+" nicht gelöscht: "+shown.map(({run,message})=>runLabel(run)+" – "+message).join(" | ")+
     (failed.length>shown.length?" | und "+(failed.length-shown.length)+" weitere":"");
 }
+// Warteschlange: ausgewählte, sonst alle startbaren Läufe in der Reihenfolge ihrer Planung.
+export function queueSelection(runs,selected,canStart){
+  const possible=runs.filter(run=>startable(run)&&canStart(run)).sort((a,b)=>new Date(a.created_at)-new Date(b.created_at));
+  const chosen=possible.filter(run=>selected.has(run.id));
+  return {possible,runs:chosen.length?chosen:possible,selected:chosen.length>0};
+}
+export function queueQuestion(runs,continueOnFailure){
+  return runs.length+(runs.length===1?" Lauf":" Läufe")+" nacheinander starten?\n\n"+runs.map((run,i)=>(i+1)+". "+runLabel(run)).join("\n")+
+    "\n\n"+(continueOnFailure?"Schlägt ein Lauf fehl, folgt der nächste.":"Schlägt ein Lauf fehl, bleiben die übrigen geplant.")+
+    " „Pausieren“ oder „Abbrechen“ beendet auch die Warteschlange.\n\nBis zum letzten Lauf ist der Stabsbetrieb gesperrt, Fetcher, Chatbot und Worker bleiben gestoppt. Vor jedem Lauf prüft ESAS die Anmeldung. Die automatische Abmeldung muss daher länger eingestellt sein als der längste Lauf.\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
+}
+export function queueLines(live,nameOf){
+  const {queue,lastQueue}=live??{};
+  if(queue)return ["Warteschlange · Lauf "+queue.position+" von "+queue.total+(queue.remaining.length?" · danach: "+nameOf(queue.remaining[0]):"")];
+  if(!lastQueue)return [];
+  return ["Warteschlange beendet · "+lastQueue.completed+" abgeschlossen, "+lastQueue.failed+" fehlgeschlagen"+(lastQueue.open?", "+lastQueue.open+" offen":""),
+    ...(lastQueue.reason?["Grund: "+lastQueue.reason]:[])];
+}

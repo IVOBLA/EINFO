@@ -119,6 +119,10 @@ Im Adminpanel unter KI-Modell-Verwaltung → Modellbenchmark mit entsperrtem Mas
 „Server abrufen“, Kandidaten unter „Modellserver“ markieren, „Lauf planen“ und „Starten“. Die Ansicht bis zum Abschluss
 geöffnet lassen. „Pausieren“ hält an der nächsten Fallgrenze; dieselbe Lauf-ID später mit „Fortsetzen“ weiterführen.
 
+Mehrere geplante Läufe startet „Alle geplanten nacheinander starten“ automatisch hintereinander, bei angekreuzten Läufen
+nur diese. Vorher alle Einstellungen speichern und die automatische Abmeldung länger einstellen als den längsten Lauf.
+Nach einem Neustart von ESAS bleiben die übrigen Läufe geplant und sind erneut zu starten.
+
 Bei der Hochwasserübung enthält das Prüfpaket je Schritt die von Core bestätigten Operationen
 (`appliedOperations`, ohne Bestätigung `null`). Vom vollständigen Nachrichtenverlauf wird nur die SHA-256-Prüfsumme
 (`modelContextSha256`) ausgegeben. Fehlt diese bei einem älteren Übungslauf, ist kein Prüfpaket möglich.

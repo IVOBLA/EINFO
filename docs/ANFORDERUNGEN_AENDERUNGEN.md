@@ -15,6 +15,12 @@ Datenmodell).
 - **Grund:** Beim Vergleich mehrerer Embedding-Modelle war jeder Wechsel nur über die Konsole möglich.
 - **Umsetzung:** Auswahlfeld „Embedding-Modell“ unter „Ollama-Server“ mit den Suchmodellen des gewählten Servers. Ohne Auswahl gilt weiter `server/.env`. Das neue Modell gilt erst mit neu aufgebautem Index; danach startet ein laufender Chatbot neu, nicht jedoch während einer Simulation. Kein automatischer Index-Aufbau beim Speichern.
 
+## 23.12.2026 – KI-Modellbenchmark: geplante Läufe nacheinander ausführen
+
+- **Vorgabe:** Geplante Läufe müssen automatisch nacheinander laufen, ohne jeden einzeln zu starten.
+- **Grund:** Die Messreihe umfasst viele lange Läufe. Bisher musste jemand auf das Ende jedes Laufs warten.
+- **Umsetzung:** „Alle geplanten nacheinander starten“ in der Laufliste, bei angekreuzten Läufen nur diese, in der Reihenfolge der Planung. Nach einem Fehler folgt wahlweise der nächste Lauf. Pause und Abbruch beenden die Warteschlange. Anmeldung, Freigabe, Master-Key und inaktiver Stab werden vor jedem Lauf neu geprüft.
+
 ## 21.12.2026 – Installierte Vergleichsmodelle auswählen
 
 Das Adminpanel fragt verfügbare Modellserver und die wirksame Basiskonfiguration der gewählten Aufgabe ab. Es prüft je Seite bis zu 20 installierte Namen auf Identität und Fähigkeiten. Bis zu 32 Vergleichsmodelle können über mehrere Server vorgemerkt werden. Ein Wechsel der Modellversion, der Serveradresse oder des Ollama-Stands zwischen Auswahl und Planung verwirft die betroffene Auswahl mit Hinweis. Keine Modellinstallation oder Inferenz durch die Abfrage.
