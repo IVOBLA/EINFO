@@ -38,6 +38,7 @@ import {operationalEtbAllowed,operationalClosed,recordDemoTechnicalAudit} from "
 import {configRoles} from "./services/configRoles.mjs";
 import {roleApps} from "./utils/roleApps.mjs";
 import {readAiMemoryContext} from "./services/aiMemoryContext.mjs";
+import {readAiOperationalData} from "./services/aiOperationalContext.mjs";
 import {expectedScope,scopeOf,actorOf} from "./routes/operationalHttp.mjs";
 import {createOperationalDomain} from "./services/operationalDomain.mjs";
 import {projectOperationalBoard} from "./services/operationalBoardProjection.mjs";
@@ -691,6 +692,7 @@ async function proxyChatbotRequest(req, res) {
       // Never trust a client-supplied memory context or service token.
       delete bodyData.curatedMemory;
       delete bodyData.archiveContext;
+      delete bodyData.operational;
       if(["/api/situation/question","/api/situation/question/stream"].includes(req.path)){
         try {
           const role=String(bodyData.role??"").toUpperCase(),actor=actorOf(req);
@@ -698,6 +700,12 @@ async function proxyChatbotRequest(req, res) {
           if(!actor.roles.includes(role)||!["view","edit"].includes(roleApps(roleConfig||{}).aufgabenboard))
             return res.status(403).json({error:"FORBIDDEN"});
           if(process.env.EINFO_INTERNAL_SERVICE_TOKEN){
+            fetchOptions.headers["X-EINFO-Service-Token"]=process.env.EINFO_INTERNAL_SERVICE_TOKEN;
+            // „Allgemein“ antwortet ohne Einsatzdaten. Bei einem Fehler nie auf einen älteren Stand ausweichen.
+            if(bodyData.mode!=="allgemein"){
+              try{bodyData.operational=await readAiOperationalData({domain:operationalDomain,role,question:bodyData.question,history:bodyData.history,loadRoles:async()=>configuredRoles});}
+              catch(error){console.warn("[AI operational]",error.message);bodyData.operational={status:"unavailable"};}
+            }
             const state=await operationalDomain.lifecycle.read();
             bodyData.curatedMemory=await readAiMemoryContext({state,actor,role,query:bodyData.question,includeGeo:true,loadRoles:async()=>configuredRoles});
             if(bodyData.conversationId&&bodyData.turnId){
@@ -705,7 +713,6 @@ async function proxyChatbotRequest(req, res) {
               if(scope.id!==state.scenario_id||scope.generation!==state.generation)return res.status(409).json({error:"Arbeitsbereich gewechselt"});
               bodyData.archiveContext={scope,actorId:actor.id,actorLabel:actor.label,role,conversationId:bodyData.conversationId,turnId:bodyData.turnId};
             }
-            fetchOptions.headers["X-EINFO-Service-Token"]=process.env.EINFO_INTERNAL_SERVICE_TOKEN;
           }
         } catch(error) {if(error.status)return res.status(error.status).json({error:error.message});console.warn("[AI knowledge]",error.message);}
       }

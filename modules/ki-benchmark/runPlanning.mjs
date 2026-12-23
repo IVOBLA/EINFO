@@ -28,7 +28,7 @@ const requiredByTask=Object.fromEntries(catalogCoverage().map(row=>[row.task,row
 const MAX_PLAN_BYTES=32*1024*1024;
 
 export function createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
-  executionTasks,experimentalOnly=false,standardSimulationOnly=false,loadSummaryOverrides,loadStandardScans,loadLongCases=loadExerciseCases,
+  executionTasks,experimentalOnly=false,standardSimulationOnly=false,loadSummaryOverrides,loadStandardScans,loadLongCases=loadExerciseCases,casesOf=task=>standardCases.filter(f=>f.task===task),
   createClient=baseUrl=>createOllamaAdapter({baseUrl}),seed=12345,numBatch=512}){
   if(typeof repository?.create!=="function"||typeof repository?.settings!=="function"||
     typeof repository?.listCustomCases!=="function"||typeof authorize!=="function"||
@@ -77,7 +77,7 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
       if(!Array.isArray(cases)||cases.length<sequenceMinimum({fixture:cases[0]})||cases.some(f=>f?.task!=="operations"||!text(f.version)))
         throw conflict("Keine vollständige versionierte Langzeittestfolge verfügbar");
     }else if(includeStandard){
-      cases=standardCases.filter(f=>selectedTasks.includes(f.task));
+      cases=selectedTasks.flatMap(casesOf);
       if(selectedTasks.includes("scan")){
         if(typeof loadStandardScans!=="function")throw conflict("Freigegebener Standard-Scanbestand fehlt");
         const scans=await loadStandardScans({signal});

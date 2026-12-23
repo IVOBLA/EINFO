@@ -12,6 +12,7 @@ export function isJsonContentType(contentType) {
 
 export function createJsonBodyParser() {
   return express.json({
+    limit: "10mb", // wie im Hauptserver; die Einsatzdaten einer großen Lage liegen über dem Standard von 100 kB
     type: (req) => isJsonContentType(req.headers?.["content-type"]),
   });
 }

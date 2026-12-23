@@ -67,7 +67,7 @@ jobs:
           /usr/lib/postgresql/16/bin/pg_dump --version
           /usr/lib/postgresql/16/bin/pg_restore --version
           echo 'EINFO_PG_BIN_DIR=/usr/lib/postgresql/16/bin' >> "$GITHUB_ENV"
-      - run: node --test server/test/typedRestoreTargets.test.mjs server/test/databaseArchitectureIntegration.test.mjs
+      - run: node --test server/test/typedRestoreTargets.test.mjs server/test/databaseArchitectureIntegration.test.mjs server/test/geoViewsIntegration.test.mjs
       # Own step: the disposable databases carry the fixed production names.
       - name: KI-Benchmark update and restore matrix
         run: node --test server/test/benchmarkMatrixIntegration.test.mjs

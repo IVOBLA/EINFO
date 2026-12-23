@@ -319,6 +319,17 @@ if [[ "$optional" == 1 || "$optional" == geo-hydro || "$optional" == no-ki-full 
   sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo districts
   [[ "$(sudo -u postgres psql -X -Atd einfo_geo -c 'SELECT count(*) FROM einfo.districts')" == "$district_count" ]]
   [[ "$(geo_snapshot)" == "$snapshot" ]]
+  # Geo-Sichten nachrüsten: zweimal hintereinander, danach mit fehlerhafter SQL-Datei (alte Sicht bleibt bestehen).
+  sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo views
+  [[ -z "$(sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo views)" ]]
+  [[ "$(geo_snapshot)" == "$snapshot" ]]
+  views=/home/bfkdo/ESAS/feldkirchen-adressen/postgis_pipeline/06_create_views.sql
+  sudo cp -p "$views" "$tmp/views.sql"
+  echo 'SELECT 1/0;' | sudo tee -a "$views" >/dev/null
+  if sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo views; then exit 1; fi
+  sudo cp -p "$tmp/views.sql" "$views"
+  [[ "$(geo_snapshot)" == "$snapshot" ]]
+  [[ -z "$(sudo bash /home/bfkdo/ESAS/script/databaseSetup.sh geo views)" ]]
   curl -fsS -b "$tmp/cookies" "$base/api/hydro/status" | jq -e '.ok == true and .data.basins > 0'
   curl -fsS -b "$tmp/cookies" "$base/api/hydro/basins?bbox=$hydro_bbox&limit=10" | jq -e '.type == "FeatureCollection" and (.features | length > 0)'
 fi
@@ -387,7 +398,7 @@ if [[ "$optional" == 0 ]]; then
   curl -fsS -b "$tmp/cookies" -X PUT -H 'Content-Type: application/json' -d '{"enabled":false}' "$base/api/admin/ki-benchmark/execution-grant" | jq -e '.enabled == false'
   [[ "$(sudo -u postgres psql -X -Atd einfo_config -c "SELECT count(*) FROM public.ki_benchmark_execution_log WHERE tool='adminpanel'")" == 2 ]]
   curl -fsS -b "$tmp/cookies" -H 'Content-Type: application/json' -d '{"task":"chat","prompt":"CI Modulprüfung","criterion":"CI Antwort"}' "$base/api/admin/ki-benchmark/cases" | jq -e '.id and .version'
-  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.standard|length)==340 and (.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
+  curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/catalog" | jq -e '(.standard|length)==420 and (.custom|length)==1 and .custom[0].definition.prompt=="CI Modulprüfung"'
   curl -fsS -b "$tmp/cookies" "$base/api/admin/ki-benchmark/runs" | jq -e '.runs == []'
   # An installed module may expose completed synthetic results, but never
   # grant itself model execution. Verify the actual reverse proxy and session.

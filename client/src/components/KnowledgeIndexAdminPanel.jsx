@@ -93,6 +93,11 @@ export default function KnowledgeIndexAdminPanel({ index, locked, loading, runni
           Bis zum Neuaufbau mit „Ingest starten“ findet der Chatbot Wissen nur über Stichworte, sobald er neu gestartet wurde.
         </div>
       )}
+      {index?.reloaded && !running && (
+        <div role="alert" className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded p-2">
+          Embedding-Modell wurde neu geladen, bitte Ingest starten. Bis dahin passen Fragen und Index nicht genau zusammen.
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <label className="flex items-center gap-2">
           Embedding-Modell für den Ingest

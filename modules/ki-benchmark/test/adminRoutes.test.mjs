@@ -51,7 +51,7 @@ test("catalog and status are available without enabling runtime execution",async
   assert.equal(status.data.executionAvailable,false);assert.equal(status.data.enabled,false);
   assert.equal(status.headers["Cache-Control"],"no-store");
   const catalog=await invoke("get","/catalog");
-  assert.equal(catalog.data.standard.length,340);
+  assert.equal(catalog.data.standard.length,420);
   assert.equal(catalog.data.coverage.find(item=>item.task==="scan").provided,0);
   assert.equal(handlers.has("post:/runs/:id/start"),false);
 });
@@ -169,7 +169,7 @@ test("Modulwechsel ist nur mit Admin-Sitzung und offenem Master-Key möglich",as
     assert.equal((await invoke(method,path)).status,409);
   }
   assert.deepEqual((await invoke("put","/disabled",{body:{disabled:false}})).data,{disabled:false,executionAvailable:false});
-  assert.equal((await invoke("get","/catalog")).data.standard.length,340);
+  assert.equal((await invoke("get","/catalog")).data.standard.length,420);
 });
 
 test("Modulerkennung lässt die reguläre Admin-Antwort bei Ausfällen weiterlaufen",async()=>{

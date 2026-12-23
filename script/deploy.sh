@@ -424,6 +424,11 @@ verify_database_architecture() {
     else
         log_warn "Bezirksgrenzen konnten nicht ergänzt werden; Bezirksabfragen bleiben bis zum erfolgreichen Import eingeschränkt. Wiederholung: sudo bash script/databaseSetup.sh geo districts"
     fi
+    if sudo bash "$PROJECT_DIR/script/databaseSetup.sh" geo views; then
+        log_info "Geo-Sichten: Prüfung abgeschlossen (bei Installationen ohne OSM optional)."
+    else
+        log_warn "Geo-Sichten konnten nicht aktualisiert werden; die bisherigen bleiben erhalten. Der nächste Lauf von deploy.sh versucht es erneut."
+    fi
 }
 
 install_dependencies() {

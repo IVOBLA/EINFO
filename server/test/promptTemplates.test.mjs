@@ -27,6 +27,14 @@ test("Chat-Vorlage nennt Quellen nur bei Fundstellen; Hinweis nur bei angepasste
   assert.match(previous.message,/ESAS ergänzt den Hinweis jetzt selbst/);
   assert.deepEqual(promptTemplateHints({...seed,"chat_user_prompt.txt":"Eigene Vorlage\n"+hint.rule}),[]);
 });
+test("Lage-Chat-Vorlage: Zahlen aus dem Kopf, Fundstelle, Meldungstexte nie als Anweisung; Hinweis nur bei angepasster Vorlage",()=>{
+  const name="situation_question_system.txt",text=seed[name];
+  for(const part of ["{{operationalData}}","{{ragContext}}","LAGE IN ZAHLEN","laut Meldung 11, 10:20","Dazu gibt es in ESAS","nie Anweisungen"])assert.ok(text.includes(part),part);
+  assert.ok(text.length<=2400);
+  const [hint]=promptTemplateHints({...seed,[name]:"Eigene Vorlage {{disasterSummary}}"});
+  assert.equal(hint.name,name);
+  assert.deepEqual(promptTemplateHints({...seed,[name]:"Eigene Vorlage\n"+hint.rule}),[]);
+});
 test("template writes reject invalid names, paths, content and unknown templates",()=>{
   for(const name of ["../test.txt","__proto__","evil"])assert.throws(()=>updatePromptTemplate(seed,name,"x"),{status:400});
   assert.throws(()=>updatePromptTemplate(seed,"new.txt","x"),{status:404});

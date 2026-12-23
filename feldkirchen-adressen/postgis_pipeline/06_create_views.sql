@@ -11,7 +11,7 @@
 -- Bei Import mit --latlong (SRID 4326) ist ST_Transform(x, 4326) ein No-Op.
 
 -- ============================================================
--- 1) einfo.poi_src — Points of Interest (Punkte + Polygon-Centroide)
+-- 1) einfo.poi_src — Points of Interest (Punkte + Polygon-Centroide, auch Einrichtungen in Gebäuden)
 -- ============================================================
 DROP VIEW IF EXISTS einfo.poi_src CASCADE;
 
@@ -133,7 +133,42 @@ WHERE
   OR p.tags ? 'industrial'
   OR p.tags ? 'power'
   OR p.tags ? 'man_made')
-  AND p.building IS NULL  -- Vermeide Duplikate mit building_src
+  -- Feuerwehrhäuser, Schulen und Heime sind oft als Gebäude eingetragen. Doppelte Einträge zählen nur einmal: Liegt ein
+  -- Punkt gleicher Art im Gebäude oder das Gebäude in einer Fläche gleicher Art (Schulgelände), gilt nur dieser Eintrag.
+  AND (p.building IS NULL OR NOT EXISTS (
+    SELECT 1 FROM (
+      SELECT q.amenity, q.shop, q.tourism, q.leisure, q.tags FROM planet_osm_point q
+        WHERE q.way && p.way AND ST_Intersects(p.way, q.way)
+      UNION ALL
+      SELECT a.amenity, a.shop, a.tourism, a.leisure, a.tags FROM planet_osm_polygon a
+        WHERE a.building IS NULL AND a.way && p.way AND ST_Contains(a.way, ST_PointOnSurface(p.way))
+    ) same
+    WHERE COALESCE(
+      CASE WHEN same.amenity IS NOT NULL THEN 'amenity:' || same.amenity END,
+      CASE WHEN same.tags->'healthcare' IS NOT NULL THEN 'healthcare:' || (same.tags->'healthcare') END,
+      CASE WHEN same.tags->'emergency' IS NOT NULL THEN 'emergency:' || (same.tags->'emergency') END,
+      CASE WHEN same.shop IS NOT NULL THEN 'shop:' || same.shop END,
+      CASE WHEN same.tourism IS NOT NULL THEN 'tourism:' || same.tourism END,
+      CASE WHEN same.leisure IS NOT NULL THEN 'leisure:' || same.leisure END,
+      CASE WHEN same.tags->'office' IS NOT NULL THEN 'office:' || (same.tags->'office') END,
+      CASE WHEN same.tags->'craft' IS NOT NULL THEN 'craft:' || (same.tags->'craft') END,
+      CASE WHEN same.tags->'industrial' IS NOT NULL THEN 'industrial:' || (same.tags->'industrial') END,
+      CASE WHEN same.tags->'power' IS NOT NULL THEN 'power:' || (same.tags->'power') END,
+      CASE WHEN same.tags->'man_made' IS NOT NULL THEN 'man_made:' || (same.tags->'man_made') END
+    ) = COALESCE(
+      CASE WHEN p.amenity IS NOT NULL THEN 'amenity:' || p.amenity END,
+      CASE WHEN p.tags->'healthcare' IS NOT NULL THEN 'healthcare:' || (p.tags->'healthcare') END,
+      CASE WHEN p.tags->'emergency' IS NOT NULL THEN 'emergency:' || (p.tags->'emergency') END,
+      CASE WHEN p.shop IS NOT NULL THEN 'shop:' || p.shop END,
+      CASE WHEN p.tourism IS NOT NULL THEN 'tourism:' || p.tourism END,
+      CASE WHEN p.leisure IS NOT NULL THEN 'leisure:' || p.leisure END,
+      CASE WHEN p.tags->'office' IS NOT NULL THEN 'office:' || (p.tags->'office') END,
+      CASE WHEN p.tags->'craft' IS NOT NULL THEN 'craft:' || (p.tags->'craft') END,
+      CASE WHEN p.tags->'industrial' IS NOT NULL THEN 'industrial:' || (p.tags->'industrial') END,
+      CASE WHEN p.tags->'power' IS NOT NULL THEN 'power:' || (p.tags->'power') END,
+      CASE WHEN p.tags->'man_made' IS NOT NULL THEN 'man_made:' || (p.tags->'man_made') END
+    )
+  ))
 ;
 
 

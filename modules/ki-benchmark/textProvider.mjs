@@ -4,14 +4,18 @@
 import {BenchmarkFailure} from "./failureCatalog.mjs";
 import {createHash} from "node:crypto";
 import {isDeepStrictEqual} from "node:util";
-import {standardCases} from "./catalog.mjs";
+import {standardCases,separateCases,casesFor} from "./catalog.mjs";
 import {validatePlannedProfile} from "./profiles.mjs";
 import {createProductionPromptPreparer} from "./promptAdapter.mjs";
 import {buildSummarizationPromptData} from "../../chatbot/server/disaster_context.js";
 import * as promptBuilders from "../../chatbot/server/prompts.js";
 import {CONFIG} from "../../chatbot/server/config.js";
 import {retrieveGeo} from "./geoProvider.mjs";
-import {validKnowledgeFingerprint} from "./knowledgeProvider.mjs";
+import {validKnowledgeFingerprint,evidenceOf} from "./knowledgeProvider.mjs";
+import {assembleSituationPrompt,knowledgeSection} from "../../chatbot/server/situation_prompt_budget.js";
+import {OPERATIONAL_EMPTY,answerOperationalQuestion} from "../../server/utils/operationalContext.mjs";
+import {exerciseData,makeSnapshot} from "./operationalExercise.mjs";
+import {readFileSync} from "node:fs";
 
 export const textTasks=Object.freeze(["chat","summarization","situation-question","analysis"]);
 // Geo-Suche runs with the chat model and the chat template, as in production.
@@ -20,8 +24,12 @@ export const standardTextTasks=Object.freeze([...textTasks,"rag"]);
 // Stabschat with knowledge base: separate groups, so runs without it stay
 // comparable. The suffix names the same quick/full scope.
 export const knowledgeModes=Object.freeze(["knowledge-quick","knowledge-full"]);
-export const isFullTextMode=mode=>mode==="full"||mode==="knowledge-full";
-const cases=new Map(standardTextTasks.map(task=>[task,JSON.parse(JSON.stringify(standardCases.filter(c=>c.task===task)))]));
+// Lagefragen with the fictional exercise data, prepared as in the ESAS chat.
+export const operationalModes=Object.freeze(["operational-quick","operational-full"]);
+export const isFullTextMode=mode=>["full","knowledge-full","operational-full"].includes(mode);
+const isQuickTextMode=mode=>["quick","knowledge-quick","operational-quick"].includes(mode);
+const plain=value=>JSON.parse(JSON.stringify(value));
+const cases=new Map(standardTextTasks.map(task=>[task,plain([...standardCases,...separateCases].filter(c=>c.task===task))]));
 const reject=()=>{throw new BenchmarkFailure("PLAN_INVALID","Unvollständiger oder veränderter Standard-Textlauf",{status:409});};
 const sha=/^[a-f0-9]{64}$/;
 export function templateDigest(templates){
@@ -32,9 +40,11 @@ export function templateDigest(templates){
 // Reconstruct whole blocks, not just the first row. No mixed tasks, partial
 // sets or custom requests can be substituted on resume.
 export function validateTextPlan(plan){
-  const task=plan[0]?.fixture?.task,standard=cases.get(task),mode=plan[0]?.textMode;
-  const knowledge=knowledgeModes.includes(mode);
-  if(!standard||!knowledge&&!["quick","full"].includes(mode)||knowledge&&task!=="chat")reject();
+  const task=plan[0]?.fixture?.task,mode=plan[0]?.textMode;
+  const knowledge=knowledgeModes.includes(mode),operational=operationalModes.includes(mode);
+  if(!cases.has(task)||!knowledge&&!operational&&!["quick","full"].includes(mode)||knowledge&&!["chat","situation-question"].includes(task)||
+    operational&&task!=="situation-question")reject();
+  const standard=plain(casesFor(task,mode));
   // One fingerprint for the whole plan; never on groups without knowledge.
   if(knowledge?!validKnowledgeFingerprint(plan[0].knowledge)||plan.some(item=>!isDeepStrictEqual(item.knowledge,plan[0].knowledge)):
     plan.some(item=>item.knowledge!==undefined))reject();
@@ -42,7 +52,7 @@ export function validateTextPlan(plan){
 }
 export function validateStandardBlocks(plan,task,mode,standard){
   if(!sha.test(plan[0]?.templateDigest))reject();
-  const expected=mode==="quick"||mode==="knowledge-quick"?standard.slice(0,10):standard;
+  const expected=isQuickTextMode(mode)?standard.slice(0,10):standard;
   if(!expected.length||plan.length%expected.length)reject();
   let model,repetition;
   const seen=new Set();
@@ -64,6 +74,8 @@ export function validateStandardBlocks(plan,task,mode,standard){
     if(repetition>=100||item.repetition!==repetition||!isDeepStrictEqual(model,item.model))reject();
   }
 }
+// Delivered ranking weights (R5, R2), so runs of different systems compare.
+const RANKING_RULES=JSON.parse(readFileSync(new URL("../../server/db/seeds/filtering_rules.json",import.meta.url),"utf8")).rules;
 const FICTIONAL_SITUATION="Fiktive Übungslage, Stand 01.06.2026 06:00. Keine weiteren Lagedaten verfügbar.";
 // Custom text cases (3.5): immutable admin revisions, verified against the
 // Config catalog when a run is loaded. Only the case text enters the prompt.
@@ -77,8 +89,16 @@ function resolveContext(retrieved,{fixture}){
   if(fixture.task==="chat"||fixture.task==="rag")return {question:fixture.prompt,knowledgeContext:retrieved?.context??"",disasterContext:"",learnedResponses:"",history:[]};
   // 3.5: isolated fictional context. No workspace lookup, weather, gauges,
   // knowledge index, chat history or learned answers: only the catalog text.
+  if(fixture.task==="situation-question"&&fixture.context?.role){
+    const {role,exercise}=fixture.context,data=exercise&&exerciseData(makeSnapshot(exercise),role);
+    if(!exercise&&!retrieved)reject();
+    return {route:"generative",role,question:fixture.prompt,history:[],knowledge:exercise?"":knowledgeSection(retrieved.context),
+      buildOperational:budget=>data?answerOperationalQuestion(data,[fixture.prompt],{role,budget,rules:RANKING_RULES,allowDirect:false}).text:OPERATIONAL_EMPTY};
+  }
+  // The template accepts statements only from the operational data block, so
+  // the fictional facts of the case stand there as well.
   if(fixture.task==="situation-question")return {route:"generative",role:"LTSTB",question:fixture.prompt,
-    disasterSummary:FICTIONAL_SITUATION,ragContext:"",history:[]};
+    disasterSummary:FICTIONAL_SITUATION+"\n"+fixture.prompt,ragContext:"",history:[]};
   if(fixture.task==="analysis")return {analysisScope:"shared",roles:Object.keys(promptBuilders.ROLE_DESCRIPTIONS),
     disasterSummary:FICTIONAL_SITUATION+"\n"+fixture.prompt,weatherBrief:"",pegelBrief:"",excludeContext:"",ragContext:""};
   return {asOfMs:Date.UTC(2026,5,1,6),summaryInput:{board:[],aufgaben:[],protokoll:[
@@ -89,13 +109,14 @@ export function createTextProvider({loadTaskConfig,loadTemplates,loadSummaryOver
   const retrieved=new WeakMap(); // by fixture object of the current request
   const prepare=createProductionPromptPreparer({promptBuilders,loadTemplates,loadTaskConfig,
     resolveContext:args=>resolveContext(retrieved.get(args.fixture),args),
-    buildSummaryData:buildSummarizationPromptData,loadSummaryOverrides,numBatch:CONFIG.llmNumBatch||512});
+    buildSummaryData:buildSummarizationPromptData,loadSummaryOverrides,assembleSituationPrompt,numBatch:CONFIG.llmNumBatch||512});
   return async args=>{
     let retrieval=null;
     if(args.knowledge!==undefined){
-      if(args.fixture?.task!=="chat"||typeof knowledge?.retrieve!=="function")reject();
-      retrieval=await knowledge.retrieve({question:args.fixture.prompt,expected:args.knowledge,
-        taskConfig:await loadTaskConfig("chat"),signal:args.signal});
+      const task=args.fixture?.task;
+      if(!["chat","situation-question"].includes(task)||typeof knowledge?.retrieve!=="function")reject();
+      retrieval=await knowledge.retrieve({question:args.fixture.prompt,expected:args.knowledge,task,
+        taskConfig:await loadTaskConfig(task),signal:args.signal});
       retrieved.set(args.fixture,retrieval);
     }
     if(args.fixture?.task==="rag"){
@@ -103,12 +124,20 @@ export function createTextProvider({loadTaskConfig,loadTemplates,loadSummaryOver
       retrieval=await retrieveGeo({fixture:args.fixture,taskConfig:await loadTaskConfig("chat")});
       retrieved.set(args.fixture,retrieval);
     }
-    const result=await prepare(args);
+    const {knowledgeText,...result}=await prepare(args);
     if(result.promptVersion!==args.templateDigest)
       throw new BenchmarkFailure("TEMPLATES_CHANGED","Vorlagen wurden seit der Planung geändert",{status:409});
     if(!result.messages.some(m=>m.role==="user"&&m.content.includes(args.fixture.prompt)))
       throw new BenchmarkFailure("TEMPLATE_INVALID","Vorlage enthält den Testauftrag nicht",{status:409});
     if(!retrieval)return result;
+    // Situation chat: the prompt may hold less than the search found. Record
+    // only what the model received.
+    if(knowledgeText!==undefined){
+      if(!result.messages.some(m=>m.role==="system"&&m.content.includes(knowledgeText.trim())))
+        throw new BenchmarkFailure("TEMPLATE_INVALID","Vorlage des Lage-Chats übernimmt den Suchkontext nicht",{status:409});
+      const {context,chunks,...evidence}=retrieval;
+      return {...result,knowledge:{...evidence,chunks:evidenceOf(chunks,knowledgeText)}};
+    }
     // An edited template without {{knowledgeContext}} would measure nothing.
     if(retrieval.context.trim()&&!result.messages.some(m=>m.role==="user"&&m.content.includes(retrieval.context.trim())))
       throw new BenchmarkFailure("TEMPLATE_INVALID","Chat-Vorlage übernimmt den Suchkontext nicht",{status:409});

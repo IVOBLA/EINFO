@@ -268,8 +268,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
     return history;
   }, [conversation]);
 
-  // Deaktiviere Button wenn Analyse läuft
-  const isDisabled = loading || analysisInProgress || actionBusy || !!proposal;
+  // Während der KI-Analyse bleibt die Eingabe offen: Zählungen und Listen beantwortet ESAS ohne Modell.
+  const isDisabled = loading || actionBusy || !!proposal;
 
   // Debounced detect-mode: auto-switch between lage/geo while typing
   useEffect(() => {
@@ -371,9 +371,10 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
   };
 
   const handleAsk = async () => {
-    if (!question.trim() || conversationRef.current || loading || analysisInProgress || actionGuard.current || proposal) return;
+    if (!question.trim() || conversationRef.current || loading || actionGuard.current || proposal) return;
     conversationRef.current = true;
-    if(actionEnabled){
+    // Anweisungen brauchen das Modell und warten deshalb auf das Ende der KI-Analyse.
+    if(actionEnabled&&!analysisInProgress){
       const handled=await prepareAction(question.trim());
       if(handled){conversationRef.current=false;return;}
     }
@@ -465,7 +466,8 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
             {src.type === "web" && src.url
               ? <a href={src.url} target="_blank" rel="noopener noreferrer" className="font-medium text-blue-700 underline">🌐 {src.fileName}</a>
               : <span className="font-medium">{src.fileName}</span>}
-            {src.relevance && <span className="text-gray-400"> ({src.relevance}%)</span>}
+            {src.type === "operational" && src.preview && <span className="text-gray-500"> – {src.preview}</span>}
+            {src.relevance && src.type !== "operational" && <span className="text-gray-400"> ({src.relevance}%)</span>}
             {src.zeitgebunden && <span className="text-orange-600"> – zeitgebunden, wird nicht gespeichert</span>}
           </li>
         ))}
@@ -514,6 +516,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
               {questionBubble(turn.question)}
               {answerBubble(<>
                 <p className="whitespace-pre-wrap">{turn.answer.answer}</p>
+                {turn.answer.direct&&<p className="mt-1 text-xs text-green-700">Direkt aus der ESAS-Datenbank, ohne KI-Modell</p>}
                 {turn.answer.archiveWarning&&<p className="text-xs text-amber-700">{turn.answer.archiveWarning}</p>}
                 {renderSources(turn.answer.sources, turn.answer.confidence)}
               </>)}
@@ -571,7 +574,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
         <textarea
           value={question}
           onChange={(e) => setQuestion(e.target.value)}
-          placeholder={analysisInProgress ? "Bitte warten - Analyse läuft..." : conversation.length ? "Weitere Frage …" : "Was muss ich als nächstes tun?"}
+          placeholder={conversation.length ? "Weitere Frage …" : "Was muss ich als nächstes tun?"}
           className="flex-1 text-sm px-3 py-2 rounded border resize-y min-h-[38px]"
           rows={2}
           onKeyDown={handleKeyDown}
@@ -582,9 +585,9 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
             onClick={handleAsk}
             disabled={isDisabled || !question.trim()}
             className="px-4 py-2 text-sm bg-blue-500 text-white rounded hover:bg-blue-600 disabled:opacity-50"
-            title={analysisInProgress ? "KI-Analyse läuft - bitte warten" : "Frage oder Anweisung senden (Ctrl+Enter)"}
+            title="Frage oder Anweisung senden (Ctrl+Enter)"
           >
-            {loading ? "..." : analysisInProgress ? "..." : actionBusy ? "..." : "Senden"}
+            {loading ? "..." : actionBusy ? "..." : "Senden"}
           </button>
           {/* Mode Radioboxen */}
           <div className="flex flex-col gap-0.5">
@@ -596,10 +599,10 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
                 }`}
                 title={
                   value === "auto" ? "Antwortmodus automatisch erkennen" : value === "allgemein"
-                    ? "Kein Geo-/Lage-Kontext, nur allgemeines Wissen"
+                    ? "Nur Wissensbasis, ohne Einsatzdaten und Geo-Datenbank"
                     : value === "geo"
-                      ? "GEO-Daten (PostGIS/OSM) einbeziehen"
-                      : "Lagebezogene Antwort ohne GEO-Daten"
+                      ? "Nur Geo-Datenbank, Einsatzstellen als Bezugspunkt"
+                      : "Einsatzdaten und Wissensbasis, ohne Geo-Datenbank"
                 }
               >
                 <input
@@ -622,7 +625,7 @@ function QuestionSection({ role, onQuestionAsked, analysisInProgress, conversati
       <p className="text-[10px] text-gray-400 mt-1">Ctrl+Enter zum Senden</p>
       {analysisInProgress && (
         <p className="text-xs text-yellow-600 mt-1">
-          KI-Analyse läuft gerade - Fragen werden nach Abschluss beantwortet
+          KI-Analyse läuft. Zählungen und Listen beantwortet ESAS sofort, andere Fragen und Anweisungen erst danach.
         </p>
       )}
       <div ref={dialogEndRef} />

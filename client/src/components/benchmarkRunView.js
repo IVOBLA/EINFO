@@ -1,7 +1,7 @@
 // Texte und Auswahl der Laufliste im KI-Modellbenchmark (ohne React, getestet).
 export const TASKS={"start":"Simulationsstart","operations":"Simulationsschritte","chat":"Stabschat","situation-question":"Lagefragen","analysis":"Lageanalyse","summarization":"Zusammenfassung","scan":"Meldezettel-Scan","rag":"Geo-Suche"};
 const special={"operations/long":"Hochwasserübung","operations/experimental":"ScenarioPack","operations/pack-course":"ScenarioPack-Verlauf","scan/scan":"Meldezettel-Scan"};
-const modes={quick:"Kurztest",full:"alle Fälle","knowledge-quick":"mit Wissensbasis · Kurztest","knowledge-full":"mit Wissensbasis · alle Fälle",custom:"eigene Fälle"};
+const modes={quick:"Kurztest",full:"alle Fälle","knowledge-quick":"mit Wissensbasis · Kurztest","knowledge-full":"mit Wissensbasis · alle Fälle","operational-quick":"mit Einsatzdaten · Kurztest","operational-full":"mit Einsatzdaten · alle Fälle",custom:"eigene Fälle"};
 const states={queued:"geplant",running:"läuft",paused:"pausiert",completed:"abgeschlossen",aborted:"abgebrochen",failed:"fehlgeschlagen",recovery:"Wiederherstellung erforderlich"};
 const active=run=>["running","recovery"].includes(run.status);
 const startable=run=>["queued","paused"].includes(run.status);

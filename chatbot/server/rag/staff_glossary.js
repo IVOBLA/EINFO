@@ -7,6 +7,7 @@
 // die den Begriff nur nebenbei nennen (z. B. „Wie wird eine unbestätigte Meldung behandelt?“).
 import fs from "fs";
 import { createHash } from "crypto";
+import { stem } from "../../../server/utils/textMatch.mjs";
 
 // Bei jeder Änderung der Trefferregel erhöhen: Der Wert fließt in den Fingerabdruck der Wissensbasis ein.
 const RULES_VERSION = 2;
@@ -29,17 +30,6 @@ export function normalizeForGlossary(value) {
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 }
-// Grober Wortstamm für den Vergleich gebeugter Formen: „Aufträge“ → „auftrag“, „arbeitet“ → „arbeit“.
-export function stem(word) {
-  let result = word;
-  for (let i = 0; i < 2; i++) {
-    const next = result.replace(/(?:ungen|ung|ern|en|er|em|es|et|e|n|s|t)$/, "");
-    if (next.length < 4 || next === result) break;
-    result = next;
-  }
-  return result;
-}
-
 const prepared = new WeakMap();
 function prepare(glossary) {
   if (!prepared.has(glossary)) {

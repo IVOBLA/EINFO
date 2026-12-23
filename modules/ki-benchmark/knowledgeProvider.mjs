@@ -9,8 +9,9 @@ import {isDeepStrictEqual} from "node:util";
 import {CONFIG,applyEmbeddingSettings} from "../../chatbot/server/config.js";
 import {runWithChatbotBehavior} from "../../chatbot/server/chatbot_behavior_db.js";
 import {getEnhancedContext} from "../../chatbot/server/rag/query_router.js";
-import {describeKnowledgeIndex} from "../../chatbot/server/rag/rag_vector.js";
-import {normalizeTaskConfig,resolveLlmServerUrl} from "../../server/utils/llmTaskConfig.mjs";
+import {describeKnowledgeIndex,getKnowledgeContextWithSources} from "../../chatbot/server/rag/rag_vector.js";
+import {normalizeTaskConfig,resolveLlmServerUrl,normalizeGeoConfig,GEO_RAG_EXCLUDE_DOC_TYPES} from "../../server/utils/llmTaskConfig.mjs";
+import {EMBEDDING_RELOADED,embeddingReloaded} from "../../server/utils/knowledgeIndex.mjs";
 import {createOllamaAdapter} from "./ollama.mjs";
 import {modelKey} from "./modelInventory.mjs";
 
@@ -58,6 +59,8 @@ export function chunksInContext(chunks,context){
   }
   return kept;
 }
+export const evidenceOf=(chunks,context)=>chunksInContext(chunks,context).map(({id,fileName,text,score,structured,reason})=>({id,fileName,text,
+  score:Number.isFinite(score)?Math.round(score*10000)/10000:null,structured,reason}));
 export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBehavior,
   createClient=baseUrl=>createOllamaAdapter({baseUrl}),describeIndex=describeKnowledgeIndex}){
   if(typeof loadConfiguration!=="function"||typeof readBehavior!=="function"||typeof localBaseUrl!=="string")
@@ -76,6 +79,7 @@ export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBeha
     const inventory=await client.inventory(signal);
     const found=inventory.models.filter(model=>modelKey(model.name)===modelKey(index.configuredModel));
     if(found.length!==1||!text(found[0].digest))throw conflict("Embedding-Modell nicht eindeutig installiert: "+index.configuredModel);
+    if(embeddingReloaded(index.embedDigest,found[0].digest))throw conflict(EMBEDDING_RELOADED);
     // Effective limits of the production search (chatbot behaviour settings).
     const limits=await runWithChatbotBehavior(async()=>{
       const {topK,maxContextChars,scoreThreshold}=CONFIG.rag;
@@ -118,7 +122,7 @@ export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBeha
       }
       throw new BenchmarkFailure("MODEL_NOT_UNLOADED","Embedding-Modell konnte nicht entladen werden",{code:"BENCHMARK_MODEL_UNCONFIRMED"});
     },
-    async retrieve({question,expected,taskConfig,signal}){
+    async retrieve({question,expected,taskConfig,signal,task="chat"}){
       const {baseUrl}=await verify(expected,signal);
       let chunks=[];
       const failed=error=>{
@@ -126,17 +130,26 @@ export function createKnowledgeProvider({loadConfiguration,localBaseUrl,readBeha
         if(signal?.aborted||failureCode(error)!=="UNKNOWN"||error?.code==="ISOLATED_QUERY_UNSUPPORTED")throw error;
         throw new BenchmarkFailure("KNOWLEDGE_UNAVAILABLE",error?.message,{cause:error});
       };
+      const search={strict:true,onChunks:used=>{chunks=used;},
+        // No embedding cache: every case of every profile embeds its question
+        // like a new question in production, so measured times stay fair.
+        embedding:{baseUrl,timeoutMs:EMBEDDING_TIMEOUT_MS,signal,cache:false}};
+      // The situation chat of ESAS calls the vector search directly, with the
+      // limits of its own task (answerQuestion in situation_analyzer.js).
+      if(task==="situation-question"){
+        const rag=taskConfig.rag??{},geoDb=normalizeGeoConfig(taskConfig.geo).geoSource==="db";
+        const {context}=rag.enabled===false?{context:""}:await runWithChatbotBehavior(()=>getKnowledgeContextWithSources(question,{topK:rag.knowledgeTopK??3,
+          maxChars:rag.knowledgeMaxChars??1500,threshold:rag.knowledgeScoreThreshold??0.2,filters:geoDb?{excludeDocTypes:GEO_RAG_EXCLUDE_DOC_TYPES}:{},glossary:true,...search}),readBehavior).catch(failed);
+        signal?.throwIfAborted();
+        return {context,intent:"situation",fingerprint:expected.digest,chunks};
+      }
       const {context,intent}=await runWithChatbotBehavior(()=>getEnhancedContext(question,{
         scopeQuestions:[question],taskType:"chat",maxChars:taskConfig.rag?.totalMaxChars??3000,rag:taskConfig.rag,
-        isolated:{taskConfig,geo:emptyGeo,knowledge:{strict:true,onChunks:used=>{chunks=used;},
-          // No embedding cache: every case of every profile embeds its question
-          // like a new question in production, so measured times stay fair.
-          embedding:{baseUrl,timeoutMs:EMBEDDING_TIMEOUT_MS,signal,cache:false}}}
+        isolated:{taskConfig,geo:emptyGeo,knowledge:search}
       }),readBehavior).catch(failed);
       signal?.throwIfAborted();
       return {context,intent:intent.type,fingerprint:expected.digest,
-        chunks:chunksInContext(chunks,context).map(({id,fileName,text,score,structured,reason})=>({id,fileName,text,
-          score:Number.isFinite(score)?Math.round(score*10000)/10000:null,structured,reason}))};
+        chunks:evidenceOf(chunks,context)};
     }
   });
 }

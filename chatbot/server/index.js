@@ -49,13 +49,17 @@ import {
 "./config.js";
 import { logInfo, logError, logDebug } from "./logger.js";
 import { initMemoryStore, searchMemory, clearMemory } from "./memory_manager.js";
-import { loadPromptTemplates, loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat } from "./prompts.js";
+import { loadPromptTemplates, loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat, buildSituationAnalysisPrompts, buildSituationQuestionPrompt, ROLE_DESCRIPTIONS } from "./prompts.js";
+import { knowledgeSection } from "./situation_prompt_budget.js";
+import { createAnalysisOverview, readAnalysisData } from "./analysis_context.js";
+import { loadFilteringRules } from "./filtering_engine.js";
+import { OPERATIONAL_EMPTY, answerOperationalQuestion } from "../../server/utils/operationalContext.mjs";
 import { getExcludeContextForPrompt } from "./suggestion_filter.js";
 import { getGpuStatus } from "./gpu_status.js";
 import { getSystemStatus, getCpuTimesSnapshot, collectSystemMetrics } from "./system_status.js";
 import { getGeoIndex } from "./rag/geo_search.js";
 import { getKnowledgeContextVector, getKnowledgeContextWithSources } from "./rag/rag_vector.js";
-import { getCurrentSession } from "./rag/session_rag.js";
+import { resetForWorkspace } from "./simulation_scope.js";
 import { createJsonBodyParser } from "./middleware/jsonBodyParser.js";
 import { readEinfoInputs, readCoreInputs } from "./einfo_io.js";
 
@@ -89,7 +93,7 @@ import {
 
 import { rateLimit, RateLimitProfiles, getRateLimitStats } from "./middleware/rate-limit.js";
 import { createSituationQuestionHandler, createSituationQuestionStreamHandler, createSituationQuestionDetectModeHandler } from "./routes/situationQuestion.js";
-import { hasGeoContext } from "./rag/query_router.js";
+import { isGeoQuestion } from "./rag/query_router.js";
 import { buildScenarioControlSummary } from "./scenario_controls.js";
 
 // ============================================================
@@ -105,6 +109,7 @@ import {
   getAnalysisTimerStatus,
   setOnAnalysisComplete,
   answerQuestion,
+  answerFromDatabase,
   saveSuggestionFeedback,
   saveQuestionFeedback,
   syncAnalysisLoop,
@@ -416,6 +421,7 @@ app.post("/api/sim/start", async (req, res) => {
     if (resumeRequested && (!coreSimulationScope || coreSimulationScope.id !== snapshot.scope.id || coreSimulationScope.generation !== snapshot.scope.generation))
     return res.status(409).json({ ok: false, error: "Core-Arbeitsbereich der Simulation wurde gewechselt" });
     if (!resumeRequested) coreSimulationScope = snapshot.scope;
+    await resetForWorkspace(coreSimulationScope);
 
     // Szenario laden wenn angegeben
     if (scenarioId) {
@@ -1272,43 +1278,17 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
       userPrompt = editedPrompts.userPrompt;
       logDebug("Verwende bearbeitete Prompts für Test", { taskType, edited: true });
     } else if (taskType === "analysis") {
-      // Analysis: Verwende echte Situationsanalyse-Prompts
-      const situationAnalysisSystemTemplate = await loadPromptTemplate("situation_analysis_system.txt");
-      const situationAnalysisUserTemplate = await loadPromptTemplate("situation_analysis_user.txt");
-
-      // Rollen-Beschreibungen
-      const ROLE_DESCRIPTIONS = {
-        "LTSTB": "Leiter Technischer Einsatzleitung - Gesamtverantwortung und strategische Führung",
-        "S1": "Stabsstelle 1 - Personal (SKKM S. 41)",
-        "S2": "Stabsstelle 2 - Lage und Dokumentation",
-        "S3": "Stabsstelle 3 - Einsatz und Taktik",
-        "S4": "Stabsstelle 4 - Versorgung und Logistik",
-        "S5": "Stabsstelle 5 - Presse und Öffentlichkeitsarbeit",
-        "S6": "Stabsstelle 6 - Kommunikation und IT"
-      };
+      // Analysis: gleiche Aufbereitung wie im Betrieb (analyzeAllRoles)
       const roles = Object.keys(ROLE_DESCRIPTIONS);
-      const rolesDescription = roles.map(r => `- ${r}: ${ROLE_DESCRIPTIONS[r]}`).join("\n");
-
-      // Prüfe ob LLM-Summarization aktiviert ist
       const analysisConfig = await getAnalysisConfig();
-      const useLLMSummarization = analysisConfig.contextMode === "llm" ||
-                                  analysisConfig.llmSummarization?.enabled === true;
-
-      // Disaster Context holen - entsprechend der Konfiguration
-      let disasterSummary;
-      let contextMode;
-      if (useLLMSummarization) {
-        logDebug("Modelltest Analysis: Verwende LLM-Summarization für Kontext");
-        const llmResult = await getLLMSummarizedContext({ maxLength: 2500 });
-        disasterSummary = llmResult.summary;
-        contextMode = llmResult.llmUsed ? "llm" : "rules-fallback";
-      } else {
-        logDebug("Modelltest Analysis: Verwende regelbasierte Filterung für Kontext");
-        const { summary } = await getFilteredDisasterContextSummary({ maxLength: 2500 });
-        disasterSummary = summary;
-        contextMode = "rules";
-      }
-      logDebug("Modelltest Analysis: Context-Modus", { contextMode, useLLMSummarization });
+      const analysisRag = (await getTaskConfig("analysis")).rag || {};
+      const maxChars = analysisRag.operationalMaxChars ?? 10000;
+      const operational = await readAnalysisData();
+      const overview = await createAnalysisOverview(operational, (await loadFilteringRules()).rules);
+      const useLLMSummarization = analysisConfig.contextMode === "llm" || analysisConfig.llmSummarization?.enabled === true;
+      const llmResult = useLLMSummarization ? await getLLMSummarizedContext({ maxLength: maxChars }) : null;
+      const disasterSummary = llmResult?.llmUsed ? llmResult.summary : overview.build(maxChars);
+      logDebug("Modelltest Analysis: Context-Modus", { useLLMSummarization, llmUsed: llmResult?.llmUsed === true });
 
       const excludeContext = await getExcludeContextForPrompt(roles);
 
@@ -1319,8 +1299,8 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
           logDebug("Lade RAG-Kontext für Modelltest Analysis");
           const ragQuery = `Einsatzlage: ${disasterSummary?.substring(0, 500) || ""}`;
           const ragResult = await getKnowledgeContextWithSources(ragQuery, {
-            topK: 5,
-            maxChars: 2000
+            topK: analysisRag.knowledgeTopK ?? 5,
+            maxChars: analysisRag.knowledgeMaxChars ?? 2000
           });
           if (ragResult && ragResult.context) {
             ragContext = `---
@@ -1338,12 +1318,7 @@ ${ragResult.context}`;
         }
       }
 
-      systemPrompt = fillTemplate(situationAnalysisSystemTemplate, { rolesDescription });
-      userPrompt = fillTemplate(situationAnalysisUserTemplate, {
-        disasterSummary: disasterSummary || "(Keine aktuellen Lagedaten verfügbar - Testmodus)",
-        excludeContext: excludeContext || "",
-        ragContext: ragContext || "" // RAG Knowledge-Base Kontext (wenn aktiviert)
-      });
+      ({ systemPrompt, userPrompt } = await buildSituationAnalysisPrompts({ roles, disasterSummary, excludeContext, ragContext }));
     } else if (taskType === "summarization") {
       // Summarization: Verwende Kontext-Zusammenfassungs-Prompts
       const summarizationSystemTemplate = await loadPromptTemplate("summarization_system.txt");
@@ -1376,56 +1351,18 @@ ${ragResult.context}`;
       systemPrompt = await buildSystemPromptChat();
       userPrompt = await buildUserPromptChat(question, "(Knowledge-Kontext wird bei echtem Chat-Aufruf hinzugefügt)", "", "");
     } else if (taskType === "situation-question") {
-      // Situation-Question: Verwende Frage-Prompts (Text-Output, kein JSON)
-      // Verwendet ECHTE Daten wie in der Produktionsumgebung
-      const situationQuestionSystemTemplate = await loadPromptTemplate("situation_question_system.txt");
-
-      // Rollen-Beschreibung für Test (S2 als Default)
+      // Situation-Question: gleiche Aufbereitung wie im Lage-Chat, als S2 und nur mit deren Aufgaben
       const testRole = "S2";
-      const roleDescription = "Stabsstelle 2 - Lage (SKKM S. 42). KERNAUFGABEN: Lagekarte mit allen Einsatzstellen führen, Pegelstände/Messwerte dokumentieren, Lagemeldungen zu festen Zeiten erstellen, Wetterdaten abfragen.";
-
-      // Prüfe ob LLM-Summarization aktiviert ist (wie bei Analysis)
-      const analysisConfig = await getAnalysisConfig();
-      const useLLMSummarization = analysisConfig.contextMode === "llm" ||
-                                  analysisConfig.llmSummarization?.enabled === true;
-
-      // Disaster Context holen - entsprechend der Konfiguration
-      let disasterSummary;
-      let contextMode;
-      if (useLLMSummarization) {
-        logDebug("Modelltest Situation-Question: Verwende LLM-Summarization für Kontext");
-        const llmResult = await getLLMSummarizedContext({ maxLength: 1500 });
-        disasterSummary = llmResult.summary;
-        contextMode = llmResult.llmUsed ? "llm" : "rules-fallback";
-      } else {
-        logDebug("Modelltest Situation-Question: Verwende regelbasierte Filterung für Kontext");
-        const { summary } = await getFilteredDisasterContextSummary({ maxLength: 1500 });
-        disasterSummary = summary;
-        contextMode = "rules";
-      }
-      logDebug("Modelltest Situation-Question: Context-Modus", { contextMode, useLLMSummarization });
-
-      // RAG-Context holen (ECHT - wie in answerQuestion)
-      const [vectorRagResult, sessionContext] = await Promise.all([
-        getKnowledgeContextWithSources(question, { topK: 3, maxChars: 1500 }),
-        getCurrentSession().getContextForQuery(question, { maxChars: 1000, topK: 3 })
-      ]);
-
-      // RAG-Context zusammenbauen
-      let ragContextSection = "";
-      if (vectorRagResult.context) {
-        ragContextSection += "FACHLICHES WISSEN (Knowledge-Base):\n" + vectorRagResult.context + "\n\n";
-      }
-      if (sessionContext) {
-        ragContextSection += sessionContext;
-      }
-
-      systemPrompt = fillTemplate(situationQuestionSystemTemplate, {
-        role: testRole,
-        roleDescription: roleDescription,
-        disasterSummary: disasterSummary || "(Keine aktuellen Lagedaten verfügbar)",
-        ragContext: ragContextSection || "(Kein relevanter RAG-Kontext gefunden)"
-      });
+      const rag = (await getTaskConfig("situation-question")).rag || {};
+      const operational = await readAnalysisData();
+      const rules = (await loadFilteringRules()).rules;
+      const visible = operational.status === "ok" ? { ...operational, tasks: operational.tasks.filter(t => t.role === testRole),
+        taskRoles: operational.taskRoles.filter(r => r === testRole), hiddenTaskRoles: operational.taskRoles.filter(r => r !== testRole) } : null;
+      const operationalData = visible
+        ? answerOperationalQuestion(visible, [question], { role: testRole, budget: rag.operationalMaxChars ?? 12000, rules, allowDirect: false }).text
+        : OPERATIONAL_EMPTY;
+      const { context } = await getKnowledgeContextWithSources(question, { topK: rag.knowledgeTopK ?? 3, maxChars: rag.knowledgeMaxChars ?? 1500, glossary: true });
+      systemPrompt = await buildSituationQuestionPrompt({ role: testRole, operationalData, ragContext: knowledgeSection(context) });
       userPrompt = question;
     } else if (taskType === "operations" || taskType === "start") {
       // Operations/Start: Verwende echte Simulationsdaten wie im laufenden Betrieb
@@ -2521,21 +2458,21 @@ app.post("/api/internal/ai-action-plan",rateLimit(RateLimitProfiles.GENEROUS),cr
 app.post(
   "/api/situation/question",
   rateLimit(RateLimitProfiles.GENEROUS),
-  createSituationQuestionHandler({ answerQuestion, logError, isAnalysisInProgress })
+  createSituationQuestionHandler({ answerQuestion, answerFromDatabase, logError, isAnalysisInProgress })
 );
 
 // Frage an KI stellen - SSE Streaming
 app.post(
   "/api/situation/question/stream",
   rateLimit(RateLimitProfiles.GENEROUS),
-  createSituationQuestionStreamHandler({ answerQuestion, logError, isAnalysisInProgress })
+  createSituationQuestionStreamHandler({ answerQuestion, answerFromDatabase, logError, isAnalysisInProgress })
 );
 
 // Detect-Mode: prüft ob Frage Geo-Kontext hat (für Auto-Radio im UI)
 app.post(
   "/api/situation/question/detect-mode",
   rateLimit(RateLimitProfiles.GENEROUS),
-  createSituationQuestionDetectModeHandler({ hasGeoContextFn: hasGeoContext })
+  createSituationQuestionDetectModeHandler({ isGeoQuestion })
 );
 
 // Feedback zu Vorschlag speichern (binäres System)

@@ -20,6 +20,9 @@ const DEFAULT_RAG_CONFIG = {
   totalMaxChars: 10000
 };
 
+// Lage-Chat und Lageanalyse lesen die Einsatzdaten aus der Datenbank, die übrigen Aufgaben die gekürzte Zusammenfassung.
+const OPERATIONAL_MAX_CHARS = { "situation-question": 12000, analysis: 10000 };
+
 function ensureGeoDefaults(taskConfig) {
   const geo = taskConfig?.geo || {};
   const docTypes = Array.isArray(geo.bboxFilterDocTypes) && geo.bboxFilterDocTypes.length
@@ -1582,16 +1585,29 @@ export default function LLMModelManager({ chatbotReady = true, onServersSaved })
                           />
                         </div>
                         <div>
-                          <label className="block text-sm font-medium mb-1">Disaster Summary MaxLength</label>
-                          <input data-help="llm.ragDisasterMax"
-                            type="number"
-                            min="0"
-                            max="50000"
-                            step="500"
-                            className="w-full border rounded px-3 py-2"
-                            value={draft.rag?.disasterSummaryMaxLength ?? 2000}
-                            onChange={(e) => updateRagDraft(task.key, "disasterSummaryMaxLength", Number(e.target.value))}
-                          />
+                          {OPERATIONAL_MAX_CHARS[task.key] ? (<>
+                            <label className="block text-sm font-medium mb-1">Einsatzdaten: maximale Zeichen</label>
+                            <input data-help="llm.ragOperationalMax"
+                              type="number"
+                              min="2500"
+                              max="30000"
+                              step="500"
+                              className="w-full border rounded px-3 py-2"
+                              value={draft.rag?.operationalMaxChars ?? OPERATIONAL_MAX_CHARS[task.key]}
+                              onChange={(e) => updateRagDraft(task.key, "operationalMaxChars", Number(e.target.value))}
+                            />
+                          </>) : (<>
+                            <label className="block text-sm font-medium mb-1">Disaster Summary MaxLength</label>
+                            <input data-help="llm.ragDisasterMax"
+                              type="number"
+                              min="0"
+                              max="50000"
+                              step="500"
+                              className="w-full border rounded px-3 py-2"
+                              value={draft.rag?.disasterSummaryMaxLength ?? 2000}
+                              onChange={(e) => updateRagDraft(task.key, "disasterSummaryMaxLength", Number(e.target.value))}
+                            />
+                          </>)}
                         </div>
                         <div className="col-span-2">
                           <label className="block text-sm font-medium mb-1">Total MaxChars (Sicherheitsdeckel)</label>
@@ -1746,8 +1762,7 @@ export default function LLMModelManager({ chatbotReady = true, onServersSaved })
                 )}
                 {testTaskType === "situation-question" && (
                   <div className="text-xs text-blue-600 mt-2 bg-blue-50 p-2 rounded">
-                    Hinweis: Im Live-Betrieb verwendet die Fragebeantwortung den Cache der letzten timergesteuerten Analyse (kein zusätzlicher LLM-Aufruf).
-                    Im Test hier wird ein neuer Summarization-Aufruf gemacht, um aktuelle Daten zu verwenden.
+                    Hinweis: Der Test verwendet die aktuellen Einsatzdaten mit den Leserechten von S2, wie der Lage-Chat im Betrieb.
                   </div>
                 )}
               </div>

@@ -3,7 +3,7 @@
 // while its own exclusive lease is active.
 import {compareRun} from "./runComparison.mjs";
 import {createCustomCaseService} from "./customCases.mjs";
-import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
+import {CATALOG_VERSION,standardCases,separateCases,catalogCoverage} from "./catalog.mjs";
 import {countApprovedScanReferences} from "./ocrFixtures.mjs";
 import {buildScanCases} from "./scanImport.mjs";
 import {describeRunFile} from "./runDescription.mjs";
@@ -84,7 +84,7 @@ export function createBenchmarkAdminRoutes({router,repository,hasAdmin,isUnlocke
   },{management:true,write:true}));
   router.get("/catalog",handle(async({res,id,cases})=>{
     const custom=await cases.list(id);
-    res.json({version:CATALOG_VERSION,standard:standardCases,custom,scanImport:!!uploadParser&&!!prepareSheet,
+    res.json({version:CATALOG_VERSION,standard:[...standardCases,...separateCases],custom,scanImport:!!uploadParser&&!!prepareSheet,
       coverage:catalogCoverage({approvedScans:countApprovedScanReferences(custom)})});
   }));
   if(typeof uploadParser==="function"&&typeof prepareSheet==="function"){

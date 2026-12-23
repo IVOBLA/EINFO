@@ -13,6 +13,7 @@ import { fileURLToPath } from "url";
 import { logDebug, logError, logInfo } from "./logger.js";
 
 import { buildSummarizationPrompts } from "./prompts.js";
+import { readAnalysisData } from "./analysis_context.js";
 import { normalizeRole, isStabsstelle, isMeldestelle } from "./field_mapper.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -98,13 +99,6 @@ const STAFF_ROLES = ["LTSTB", "S1", "S2", "S3", "S4", "S5", "S6"];
 
 // In-Memory-Cache für aktuellen Disaster Context
 let currentDisasterContext = null;
-
-// Cache für letzte LLM-Zusammenfassung (wird von timergesteuerter Analyse aktualisiert)
-// Kein maxAge - der Cache wird bei jeder timergesteuerten Analyse aktualisiert
-let lastLLMSummaryCache = {
-  summary: null,
-  timestamp: null
-};
 
 export async function readSummarizationOverrides(){
   const {llmSummarization:{model,temperature,maxTokens,timeout}}=await readAiAnalysisConfig();
@@ -1133,7 +1127,10 @@ export function getLastContextFingerprint() {
 // ============================================
 
 export async function getSummarizationPromptData() {
-  return buildSummarizationPromptData(await loadCurrentEinfoData());
+  const [einfoData, operational] = await Promise.all([loadCurrentEinfoData(), readAnalysisData()]);
+  // Kräfte je Kachel wie in der Oberfläche (Core), nicht aus der Alarmierungsliste geschätzt
+  const personnel = new Map([...(operational.incidents ?? []), ...(operational.areas ?? [])].map(card => [card.id, card.personnel]));
+  return buildSummarizationPromptData({ ...einfoData, board: einfoData.board.map(item => ({ ...item, personnel: personnel.get(item.id) ?? null })) });
 }
 
 // Accept an explicit snapshot and clock without reading or changing the
@@ -1143,20 +1140,18 @@ export function buildSummarizationPromptData(einfoData,now=Date.now()) {
   const protocolData = formatProtocolForPrompt(einfoData.protokoll);
   const tasksData = formatTasksForPrompt(einfoData.aufgaben);
 
-  const activeIncidents = einfoData.board.filter(item => {
-    const status = String(item?.column || "").toLowerCase();
-    return status !== "erledigt";
-  }).length;
+  // Abschnitte und Bereiche sind keine Einsatzstellen, ihre Kräfte zählen aber mit.
+  const active = einfoData.board.filter(item => String(item?.column || "").toLowerCase() !== "erledigt");
+  const activeIncidents = active.filter(item => !item.isArea).length;
 
-  const criticalIncidents = einfoData.board.filter(item => {
+  const criticalIncidents = active.filter(item => {
+    if (item.isArea) return false;
     const content = String(item?.content || "").toLowerCase();
     return content.includes("verletzt") || content.includes("eingeschlossen") ||
            content.includes("evakuierung") || content.includes("kritisch");
   }).length;
 
-  const totalPersonnel = einfoData.board.reduce((sum, item) => {
-    return sum + (item.personnel || item.alerted?.split(",").length || 0);
-  }, 0);
+  const totalPersonnel = active.reduce((sum, item) => sum + (Number.isFinite(item.personnel) ? item.personnel : 0), 0);
 
   const openTasks = einfoData.aufgaben.filter(task => {
     const status = String(task?.status || "").toLowerCase();
@@ -1226,10 +1221,6 @@ export async function getLLMSummarizedContext({ maxLength = 2000 } = {}) {
       }
     });
 
-    // Cache aktualisieren (für Live-Fragen)
-    lastLLMSummaryCache.summary = summary;
-    lastLLMSummaryCache.timestamp = Date.now();
-
     return {
       summary,
       llmUsed: true,
@@ -1256,49 +1247,6 @@ export async function getLLMSummarizedContext({ maxLength = 2000 } = {}) {
       fallbackReason: String(err)
     };
   }
-}
-
-/**
- * Gibt die gecachte LLM-Zusammenfassung zurück (für Live-Fragen).
- * Wenn kein Cache vorhanden ist, wird auf regelbasierte Filterung zurückgefallen.
- *
- * WICHTIG: Diese Funktion ruft NICHT den LLM auf!
- * Der Cache wird nur durch timergesteuerte Analysen (getLLMSummarizedContext) aktualisiert.
- *
- * @param {Object} options - Optionen
- * @param {number} options.maxLength - Maximale Länge der Zusammenfassung
- * @returns {Object} - { summary, fromCache, timestamp }
- */
-export async function getCachedLLMSummary({ maxLength = 1500 } = {}) {
-  // Wenn Cache vorhanden, verwende ihn
-  if (lastLLMSummaryCache.summary) {
-    let summary = lastLLMSummaryCache.summary;
-
-    // Kürze falls nötig
-    if (summary.length > maxLength) {
-      summary = summary.substring(0, maxLength) + "\n... (gekürzt)";
-    }
-
-    logDebug("Verwende gecachte LLM-Zusammenfassung", {
-      cacheAge: Date.now() - lastLLMSummaryCache.timestamp,
-      summaryLength: summary.length
-    });
-
-    return {
-      summary,
-      fromCache: true,
-      timestamp: lastLLMSummaryCache.timestamp
-    };
-  }
-
-  // Kein Cache vorhanden - Fallback auf regelbasierte Filterung
-  logDebug("Kein LLM-Summary-Cache vorhanden, Fallback auf regelbasierte Filterung");
-  const { summary } = await getFilteredDisasterContextSummary({ maxLength });
-  return {
-    summary,
-    fromCache: false,
-    timestamp: null
-  };
 }
 
 /**
@@ -1498,16 +1446,8 @@ function formatTasksForPrompt(aufgaben) {
     byRole[role].push(task);
   }
 
-  for (const [role, tasks] of Object.entries(byRole)) {
-    lines.push(`**${role}:**`);
-    for (const task of tasks.slice(0, 5)) {
-      const title = (task.title || task.desc || task.description || "Unbenannt").substring(0, 60);
-      lines.push(`  - ${title}`);
-    }
-    if (tasks.length > 5) {
-      lines.push(`  ... und ${tasks.length - 5} weitere`);
-    }
-  }
+  // Nur die Anzahl: Die Zusammenfassung geht an alle Rollen, auch an solche ohne Leserecht für diese Aufgaben.
+  for (const [role, tasks] of Object.entries(byRole)) lines.push(`${role}: ${tasks.length} offen`);
 
   return lines.join("\n");
 }

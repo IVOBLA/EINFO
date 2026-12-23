@@ -218,6 +218,23 @@ export async function setLastAnalysisStatus(status) {
 }
 
 /**
+ * Was die letzte Lageanalyse an Einsatzdaten enthalten hat. Eigene Datei, weil Simulation und Chatbot-Seite den
+ * Status oben bei jedem Aufruf überschreiben.
+ */
+const ANALYSIS_CONTENT_FILE = path.resolve(__dirname, "../data/last_analysis_content.json");
+export async function setAnalysisContentStatus(content) {
+  try {
+    await ensureDir(ANALYSIS_CONTENT_FILE);
+    await fsPromises.writeFile(ANALYSIS_CONTENT_FILE, JSON.stringify(content), "utf8");
+  } catch (err) {
+    console.error("Fehler beim Speichern des Analyse-Inhalts:", err);
+  }
+}
+async function loadAnalysisContent() {
+  try { return JSON.parse(await fsPromises.readFile(ANALYSIS_CONTENT_FILE, "utf8")); } catch { return null; }
+}
+
+/**
  * Lädt den letzten Analyse-Status aus der Datei
  */
 async function loadLastAnalysisStatus() {
@@ -272,7 +289,8 @@ router.get("/status", User_requireAdmin, async (req, res) => {
         }))
       } : null,
 
-      lastAnalysis: (await loadLastAnalysisStatus())?.lastAnalysis || null
+      lastAnalysis: (await loadLastAnalysisStatus())?.lastAnalysis || null,
+      analysisContent: await loadAnalysisContent()
     };
 
     res.json(status);

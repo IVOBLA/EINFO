@@ -97,9 +97,12 @@ describe("Vektor-Index", () => {
     knowledge();
     write(dirs.knowledgeIndexDir, { dim: 3, chunks: [chunk(0, "Alt"), { ...chunk("qa_1", "Frage: A\nAntwort: B", "verified_answers"), addedAt: 5 }, chunk("correction_1", "Korrektur", "user_corrections")] }, [[1, 0, 0], [1, 0, 0], [1, 0, 0]]);
     const { buildIndex } = await import("../server/rag/index_builder.js");
+    fetchMock.mockImplementation(async (url) => new Response(JSON.stringify(String(url).endsWith("/api/tags")
+      ? { models: [{ name: "anderes:latest", digest: "x" }, { name: "bge-m3:latest", digest: "abc" }] } : { embeddings: [[1, 0, 0]] })));
     await buildIndex();
     const meta = read(dirs.knowledgeIndexLocalDir, "meta.json"), embeddings = read(dirs.knowledgeIndexLocalDir, "embeddings.json");
     expect(meta.embedModel).toBe("bge-m3");
+    expect(meta.embedDigest).toBe("abc"); // erkennt ein später neu geladenes Modell gleichen Namens
     expect(Date.now() - new Date(meta.builtAt).getTime()).toBeLessThan(60000);
     expect(meta.generation).toBe(embeddings.generation);
     expect(embeddings.vectors).toHaveLength(meta.chunks.length);
@@ -154,7 +157,8 @@ describe("Vektor-Index", () => {
     await expect(buildIndex()).rejects.toThrow(/bge-m3 antwortet nicht.*bleibt unverändert/);
     let calls = 0; // erste Anfrage klappt, danach fällt Ollama aus
     vi.resetModules();
-    fetchMock.mockImplementation(async () => calls++ ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ embeddings: [[1, 0, 0]] })));
+    const tags = new Set();
+    fetchMock.mockImplementation(async (url) => String(url).endsWith("/api/tags") ? (tags.add(url), new Response("{}", { status: 500 })) : calls++ ? new Response("{}", { status: 500 }) : new Response(JSON.stringify({ embeddings: [[1, 0, 0]] })));
     await expect((await import("../server/rag/index_builder.js")).buildIndex()).rejects.toThrow(/1 von 1 Abschnitten ohne Vektor/);
     // Bei vielen Abschnitten nicht erst am Ende abbrechen
     fs.writeFileSync(path.join(dirs.knowledgeDir, "a.md"), Array.from({ length: 4000 }, (_, i) => `Satz ${i}.`).join(" "));
@@ -162,6 +166,7 @@ describe("Vektor-Index", () => {
     vi.resetModules();
     await expect((await import("../server/rag/index_builder.js")).buildIndex()).rejects.toThrow(/antwortet nicht mehr \(24 Abschnitte in Folge\)/);
     expect(calls).toBe(25);
+    expect(tags.size).toBe(1);
     expect(read(dirs.knowledgeIndexLocalDir, "meta.json").chunks).toEqual([chunk(0, "Bisher")]);
   });
 });

@@ -234,6 +234,7 @@ function heapReplaceRoot(heap, item) {
  * @param {object} options - Optionen
  * @returns {Promise<{context: string, sources: Array}>}
  */
+/** Wie getKnowledgeContextVector mit Quellenangaben. Zusatzoptionen des KI-Benchmarks (onChunks, strict, embedding) siehe dort. */
 export async function getKnowledgeContextWithSources(query, options = {}) {
   const topK = options.topK || CONFIG.rag.topK || 5;
   const maxChars = options.maxChars || CONFIG.rag.maxContextChars || 2500;
@@ -243,6 +244,7 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
   await ensureLoaded();
   await ensureEntityIndexLoaded();
 
+  if (options.strict) assertUsableIndex();
   if (!meta || !vectors || !meta.chunks?.length || !vectors.length) {
     logDebug("RAG nicht geladen - kein Kontext", null);
     return { context: "", sources: [] };
@@ -259,8 +261,9 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
   let queryEmbedding = null;
   if (structured.matches.length < topK && indexFitsModel(meta, CONFIG.llmEmbedModel)) {
     try {
-      queryEmbedding = await embedText(query);
+      queryEmbedding = await embedText(query, options.embedding);
     } catch (error) {
+      if (options.strict) throw error;
       logError("RAG: Embedding für Query fehlgeschlagen – nur strukturierte Treffer", { error: String(error) });
     }
   }
@@ -301,13 +304,14 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
   // Context aufbauen
   let context = "";
   let charCount = 0;
-  const sources = [];
+  const sources = [], used = [];
 
   for (const r of mergedResults) {
     if (charCount + r.text.length > maxChars) break;
     
     context += r.text + "\n\n";
     charCount += r.text.length;
+    used.push({ id: String(meta.chunks[r.index].id), fileName: r.fileName, text: r.text, score: r.score ?? 1, structured: Boolean(r.structured), reason: r.reason || null });
     
     sources.push({
       fileName: r.fileName,
@@ -325,7 +329,13 @@ export async function getKnowledgeContextWithSources(query, options = {}) {
     structuredHits: structured.matches.length
   });
 
+  options.onChunks?.(used);
   return { context: context.trim(), sources };
+}
+
+function assertUsableIndex() {
+  if (indexInconsistent || !meta?.chunks?.length || !vectors?.length || !indexFitsModel(meta, CONFIG.llmEmbedModel))
+    throw new Error("Wissensindex fehlt, ist inkonsistent oder passt nicht zum Embedding-Modell");
 }
 
 let indexDescription = null; // zuletzt berechnete Beschreibung samt zugehörigem Indexstand
@@ -334,7 +344,7 @@ let indexDescription = null; // zuletzt berechnete Beschreibung samt zugehörige
  * Stand des geladenen Wissensindex für einen Fingerabdruck. Der Digest umfasst alles, was die Suche beeinflusst: je
  * Abschnitt Kennung, Quelldatei, verwendeten Text, Metadaten (Filter) und Vektor (Reihung) sowie den Namensindex und das Glossar der
  * Stabsbegriffe. Kein Text verlässt diese Funktion.
- * @returns {Promise<{usable:boolean, embedModel:string, configuredModel:string, documents:number, chunks:number, digest:string|null}>}
+ * @returns {Promise<{usable:boolean, embedModel:string, embedDigest:string|null, configuredModel:string, documents:number, chunks:number, digest:string|null}>}
  */
 export async function describeKnowledgeIndex() {
   await ensureLoaded();
@@ -354,7 +364,7 @@ export async function describeKnowledgeIndex() {
     indexDescription = { meta, vectors, entityIndex, length: meta.chunks.length, digest: hash.digest("hex"),
       documents: new Set(meta.chunks.map((chunk) => chunk.fileName || "")).size };
   }
-  return { usable, embedModel, configuredModel: CONFIG.llmEmbedModel, documents: indexDescription.documents,
+  return { usable, embedModel, embedDigest: meta.embedDigest || null, configuredModel: CONFIG.llmEmbedModel, documents: indexDescription.documents,
     chunks: meta.chunks.length, digest: usable ? indexDescription.digest : null };
 }
 
@@ -369,8 +379,7 @@ export async function describeKnowledgeIndex() {
 export async function getKnowledgeContextVector(query, options = {}) {
   await ensureLoaded();
   await ensureEntityIndexLoaded();
-  if (options.strict && (indexInconsistent || !meta?.chunks?.length || !vectors?.length || !indexFitsModel(meta, CONFIG.llmEmbedModel)))
-    throw new Error("Wissensindex fehlt, ist inkonsistent oder passt nicht zum Embedding-Modell");
+  if (options.strict) assertUsableIndex();
   if (!meta || !vectors || !meta.chunks.length || !vectors.length) return "";
 
   let qEmb;

@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 640 |
-| davon mit Hoverhelp | 640 (100 %) |
-| Hilfetexte (Controls) | 645 |
+| Bedienelemente im Adminpanel | 641 |
+| davon mit Hoverhelp | 641 (100 %) |
+| Hilfetexte (Controls) | 646 |
 | Panels mit ausführlicher Hilfe | 70 |
 
 ## Panels
@@ -53,7 +53,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
-| `llm` | KI-Modell-Verwaltung | 66 |
+| `llm` | KI-Modell-Verwaltung | 67 |
 | `scenario-templates` | Szenariovorlagen | 6 |
 | `knowledge` | Wissensbasis (RAG) | 6 |
 | `filter` | Hybrid-Filter | 31 |
@@ -537,6 +537,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | input:number | `llm.ragScore` |
 | components/LLMModelManager.jsx | input:number | `llm.ragSessionTopK` |
 | components/LLMModelManager.jsx | input:number | `llm.ragSessionMaxChars` |
+| components/LLMModelManager.jsx | input:number | `llm.ragOperationalMax` |
 | components/LLMModelManager.jsx | input:number | `llm.ragDisasterMax` |
 | components/LLMModelManager.jsx | input:number | `llm.ragTotalMax` |
 | components/LLMModelManager.jsx | button:button | `llm.testDraft` |

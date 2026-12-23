@@ -65,7 +65,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,47);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,48);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
@@ -131,6 +131,25 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           const older=oldSystem.replace("- S1: Personal (SKKM S. 41)","- S1: Personal und Innerer Dienst").replace(/^- S3: .*$/m,"- S3: Einsatz und Einsatzplanung");
           await install({...state46,[system]:older});
           assert.equal((await read())[0][system],older.replaceAll("LdStb","LtStb"));
+          // Config 48: templates of the situation chat and analysis. Delivered texts change, edited ones stay.
+          {
+            const sql48=await fs.readFile(new URL("../db/migrations/config-048.sql",import.meta.url),"utf8"),hash=text=>createHash("sha256").update(text).digest("hex");
+            const [question,analysis,analysisUser]=["situation_question_system.txt","situation_analysis_system.txt","situation_analysis_user.txt"];
+            const parts=sql48.split("$t$"),undo=(text,from,pairs)=>{for(let i=0;i<pairs;i++)text=text.replace(parts[from+i*4+2],parts[from+i*4]);return text;};
+            // Parts 1 and 3: new question template (default and settings); then pairs old/new, again for both statements.
+            assert.equal(parts[1],seed[question]);assert.equal(parts[3],seed[question]);
+            const former48={...seed,[analysis]:undo(seed[analysis],5,2),[analysisUser]:undo(seed[analysisUser],21,1)};
+            assert.ok(sql48.includes(hash(former48[analysis])));assert.ok(sql48.includes(hash(former48[analysisUser])));
+            statements=[sql48];
+            await install(former48,{...former48,[analysisUser]:"Eigene Fassung {{disasterSummary}}"});
+            let [standard,saved]=await read();
+            assert.deepEqual(standard,seed);
+            assert.deepEqual(saved,{settings:{...seed,[analysisUser]:"Eigene Fassung {{disasterSummary}}"},revision:4,changed_by:"system:migration-048"});
+            await install(seed,{...seed,[question]:"Eigene Frage {{disasterSummary}}"});
+            [standard,saved]=await read();
+            assert.deepEqual([standard,saved.settings[question],saved.revision],[seed,"Eigene Frage {{disasterSummary}}",3]);
+            statements=[sql47];
+          }
           // Repeating the statement or a fresh installation changes nothing.
           await install(seed);
           assert.deepEqual((await read())[0],seed);
@@ -1737,6 +1756,38 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         await Promise.all([read.board(),read.protocolEntries(),read.resourceView(),read.taskBoards({roleIds:["S3"]})]);
       });
       const runtimeScope={id:nextStart.id,generation:nextStart.generation};
+      // Lage-Chat: the number of SQL statements per question must not depend on
+      // the number of messages. All rows are rolled back afterwards.
+      {
+        const {readAiOperationalData}=await import("../services/aiOperationalContext.mjs");
+        const aiRoles=["S2","S3","S4"].map(id=>({id,apps:{einsatzboard:"edit",aufgabenboard:"edit",protokoll:"edit"}}));
+        const rolledBack=Error("CI: Meldungen des Zähltests verwerfen");
+        await assert.rejects(registry.coreTransaction(async client=>{
+          let statements=0;
+          const counting=new Proxy(client,{get:(target,key)=>key==="query"?(...args)=>{
+            // The isolation level is fixed by the surrounding test transaction.
+            if(/^SET TRANSACTION/.test(args[0]))return {rows:[]};
+            statements++;return target.query(...args);
+          }:Reflect.get(target,key)});
+          const aiDomain=createOperationalDomain({transaction:fn=>fn(counting),dataDir:payloadDir});
+          const measure=async()=>{
+            statements=0;
+            const data=await readAiOperationalData({domain:aiDomain,role:"S3",question:"Überblick",loadRoles:async()=>aiRoles,isAnyRoleOnline:async()=>true});
+            assert.equal(data.status,"ok");
+            return {statements,messages:data.messages.length};
+          };
+          const add=async count=>{
+            for(let i=0;i<count;i++)await aiDomain.atomic({scope:runtimeScope},tx=>tx.protocol.create({actor,requestKey:randomUUID(),
+              input:{eventAt:"2026-12-04T11:00:00Z",sender:"POL",messageType:"Info",direction:"ein",channel:"Funk",content:"CI Zähltest "+i,details:{},recipients:[{id:"S3",label:"S3"}],actions:[],status:"open"}}));
+          };
+          await add(10);const small=await measure();
+          await add(240);const large=await measure();
+          assert.equal(large.messages-small.messages,240);
+          assert.equal(large.statements,small.statements);
+          assert.ok(large.statements<=15,"SQL-Anweisungen je Frage: "+large.statements);
+          throw rolledBack;
+        }),error=>error===rolledBack||assert.ifError(error));
+      }
       let finishChecklistChecks;
       {
       // Checklist templates use only the disposable Config database. Test the

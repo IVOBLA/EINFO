@@ -29,6 +29,7 @@ describe("normalizeRagConfig", () => {
       sessionTopK: 10,
       sessionMaxChars: 2000,
       disasterSummaryMaxLength: 3000,
+      operationalMaxChars: 9000,
       totalMaxChars: 15000
     };
     const result = normalizeRagConfig(input);
@@ -50,6 +51,14 @@ describe("normalizeRagConfig", () => {
     expect(normalizeRagConfig({ knowledgeScoreThreshold: -0.5 }).knowledgeScoreThreshold).toBe(0);
     expect(normalizeRagConfig({ knowledgeScoreThreshold: 2.0 }).knowledgeScoreThreshold).toBe(1);
     expect(normalizeRagConfig({ knowledgeScoreThreshold: 0.75 }).knowledgeScoreThreshold).toBe(0.75);
+  });
+
+  it("operationalMaxChars: 2.500 bis 30.000, je Aufgabe eigener Standard", () => {
+    expect(normalizeRagConfig({ operationalMaxChars: 100 }).operationalMaxChars).toBe(2500);
+    expect(normalizeRagConfig({ operationalMaxChars: 90000 }).operationalMaxChars).toBe(30000);
+    expect(getDefaultRagForTask("situation-question").operationalMaxChars).toBe(12000);
+    expect(mergeTaskRagConfig(getDefaultRagForTask("situation-question"), { knowledgeTopK: 5 }).operationalMaxChars).toBe(12000);
+    expect(getDefaultRagForTask("analysis").operationalMaxChars).toBe(10000);
   });
 
   it("clamps maxChars fields to 0..50000", () => {
