@@ -3148,7 +3148,7 @@ export default function User_AdminPanel() {
                           const res = await fetch("/api/user/admin/knowledge/ingest", { method: "POST", credentials: "include" });
                           const js = await res.json();
                           if (!res.ok || js.error) throw new Error(js.error || "Ingest fehlgeschlagen");
-                          setMsg("Knowledge-Index erfolgreich aktualisiert.");
+                          setMsg(js.message || "Knowledge-Index erfolgreich aktualisiert.");
                           setKnowledgeIndex(null);
                         } catch (ex) {
                           setErr(ex.message || "Ingest fehlgeschlagen");

@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 23.12.2026 – Embedding-Modell im Adminpanel wählen
+
+- **Vorgabe:** Das Embedding-Modell muss im Adminpanel wählbar sein, ohne `server/.env` in der Konsole zu ändern.
+- **Grund:** Beim Vergleich mehrerer Embedding-Modelle war jeder Wechsel nur über die Konsole möglich.
+- **Umsetzung:** Auswahlfeld „Embedding-Modell“ unter „Ollama-Server“ mit den Suchmodellen des gewählten Servers. Ohne Auswahl gilt weiter `server/.env`. Das neue Modell gilt erst mit neu aufgebautem Index; danach startet ein laufender Chatbot neu, nicht jedoch während einer Simulation. Kein automatischer Index-Aufbau beim Speichern.
+
 ## 21.12.2026 – Installierte Vergleichsmodelle auswählen
 
 Das Adminpanel fragt verfügbare Modellserver und die wirksame Basiskonfiguration der gewählten Aufgabe ab. Es prüft je Seite bis zu 20 installierte Namen auf Identität und Fähigkeiten. Bis zu 32 Vergleichsmodelle können über mehrere Server vorgemerkt werden. Ein Wechsel der Modellversion, der Serveradresse oder des Ollama-Stands zwischen Auswahl und Planung verwirft die betroffene Auswahl mit Hinweis. Keine Modellinstallation oder Inferenz durch die Abfrage.

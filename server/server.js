@@ -1084,6 +1084,7 @@ app.use("/api",createDemoVideoRoutes({
   catalogPath:process.env.EINFO_VIDEO_CATALOG||path.join(__dirname,"..","docs","video-hilfe","katalog.json"),
 }));
 import {applyGlobalModelOverride, applyTaskUpdates, applyLlmServers, selectTaskConfig, normalizeTaskConfig, getDefaultRagForTask} from "./utils/llmTaskConfig.mjs";
+import {embeddingSettings} from "./utils/knowledgeIndex.mjs";
 import {chatbotBehavior} from "./services/configChatbotBehavior.mjs";
 app.get("/api/admin/chatbot-behavior",User_requireAuth,User_requireAdmin,async(_req,res)=>{
   try{res.json({ok:true,config:await chatbotBehavior.get()});}
@@ -1127,7 +1128,7 @@ app.get("/api/admin/llm-tasks",User_requireAuth,User_requireAdmin,async(_req,res
   try{
     const config=normalizeTaskConfig(await llmTaskStore.get());
     const tasks=Object.fromEntries(Object.keys(config.tasks).map(key=>[key,{rag:getDefaultRagForTask(key)}]));
-    res.json({ok:true,...config,defaults:{tasks}});
+    res.json({ok:true,...config,defaults:{tasks,embeddingModel:embeddingSettings(null).model}});
   }catch(err){res.status(err.status||503).json({ok:false,error:err.message});}
 });
 app.post("/api/llm/global-model",User_requireAuth,User_requireAdmin,async(req,res)=>{

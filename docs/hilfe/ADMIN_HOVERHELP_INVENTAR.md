@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 631 |
-| davon mit Hoverhelp | 631 (100 %) |
-| Hilfetexte (Controls) | 636 |
+| Bedienelemente im Adminpanel | 632 |
+| davon mit Hoverhelp | 632 (100 %) |
+| Hilfetexte (Controls) | 637 |
 | Panels mit ausführlicher Hilfe | 69 |
 
 ## Panels
@@ -53,7 +53,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `ai-memory` | KI-Gedächtnis | 14 |
 | `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
-| `llm` | KI-Modell-Verwaltung | 66 |
+| `llm` | KI-Modell-Verwaltung | 67 |
 | `scenario-templates` | Szenariovorlagen | 6 |
 | `knowledge` | Wissensbasis (RAG) | 5 |
 | `filter` | Hybrid-Filter | 31 |
@@ -508,6 +508,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/LLMModelManager.jsx | button:button | `llm.serverRemove` |
 | components/LLMModelManager.jsx | button:button | `llm.serverAdd` |
 | components/LLMModelManager.jsx | select | `llm.embeddingServer` |
+| components/LLMModelManager.jsx | select | `llm.embeddingModel` |
 | components/LLMModelManager.jsx | summary | `llm.task` |
 | components/LLMModelManager.jsx | select | `llm.server` |
 | components/LLMModelManager.jsx | input:text | `llm.model` |

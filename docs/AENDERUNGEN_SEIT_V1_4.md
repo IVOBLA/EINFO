@@ -10,6 +10,16 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 23.12.2026 – Embedding-Modell im Adminpanel
+
+Keine Migration; neues Feld `embedding.model` im Config-Modul `llmTasks` (fehlt oder `null` = `LLM_EMBED_MODEL` aus `server/.env`).
+
+- Auflösung an einer Stelle: `embeddingSettings` in `server/utils/knowledgeIndex.mjs`. Der Server übergibt die Auswahl beim Start an den Chatbot und beim Aufbau an den Index-Prozess. Der KI-Modellbenchmark übernimmt sie vor jeder Suche.
+- Fehlt `LLM_EMBED_NUM_GPU`, rechnet ein im Adminpanel gewähltes Modell bei Abfragen auf der CPU. Den Index baut es wie bisher auf der Grafikkarte auf.
+- Nach erfolgreichem „Ingest starten“ startet ein laufender Chatbot neu, wenn sich sein Embedding-Modell geändert hat. Bei laufendem Simulations-Worker unterbleibt das, die Meldung weist darauf hin.
+- Die Vektorlänge ergibt sich aus der Antwort des Modells; `RAG_DIM` ist dafür nicht anzupassen.
+- Das KI-Profil des Installers setzt die Auswahl auf die Vorgabe zurück, weil er sein Modell in `server/.env` einträgt.
+
 ## Ergänzung 21.12.2026 – Alarmzeit aus dem Einsatz-Feed
 
 - *Behoben:* Die Alarmzeit importierter Einsätze war um 1 h (Sommerzeit 2 h) zu spät. Der Feed liefert Ortszeit ohne Zonenangabe; `parseAT` (`server/utils/fetcherInput.mjs`) las sie in der Zeitzone des Server-Prozesses, auf dem NUC also als UTC. Die Zeit gilt jetzt unabhängig von `TZ` immer als Europe/Vienna, auch an den Umstellungstagen; das betrifft ebenso das Feld `updated`. Einsatz-Info und Kartenpopup zeigen die Alarmzeit fest in Europe/Vienna an. Bereits gespeicherte Einsätze werden nicht nachträglich korrigiert.

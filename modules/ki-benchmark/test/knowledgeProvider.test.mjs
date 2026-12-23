@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile} from "node:fs/promises";
 import {existsSync} from "node:fs";
+import {applyEmbeddingSettings} from "../../../chatbot/server/config.js";
 import {createExerciseManager} from "../exerciseManager.mjs";
 import {chunksInContext,createKnowledgeProvider,validKnowledgeFingerprint,KNOWLEDGE_CHANGED,KNOWLEDGE_OUTDATED} from "../knowledgeProvider.mjs";
 import {compareRun} from "../runComparison.mjs";
@@ -231,4 +232,15 @@ test("Embedding-Modell auf eigenem Server wird am Laufende entladen; nicht errei
   assert.equal(await provider.release({expected}),true);
   await other.close();
   assert.equal(await provider.release({expected}),false);
+});
+
+test("Embedding-Modell aus dem Adminpanel gilt ohne Neustart auch für den Benchmark",async t=>{
+  const f=await setup(t);
+  t.after(()=>applyEmbeddingSettings(null));
+  f.configuration.embedding={server:"local",model:"anderes-embedding"};
+  await assert.rejects(f.prepare("knowledge-quick"),/passt nicht zum Embedding-Modell/);
+  f.configuration.embedding.model=embedding.name;
+  const {total}=await f.prepare("knowledge-quick");
+  assert.equal(total,10);
+  assert.equal(f.run().plan[0].knowledge.embedding.name,embedding.name);
 });

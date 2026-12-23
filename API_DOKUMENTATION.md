@@ -1674,15 +1674,19 @@ entfernt werden (400).
 {
   "servers": [{ "id": "srv-ki2", "label": "KI-Rechner 2", "baseUrl": "http://192.168.1.20:11434" }],
   "embeddingServer": "local",
+  "embeddingModel": "qwen3-embedding:4b",
   "taskServers": { "analysis": "srv-ki2", "chat": "local" }
 }
 ```
 `id`: `[a-z0-9][a-z0-9-]{0,39}`, nicht `local`; `label`: 1–80 Zeichen; `baseUrl`: `http(s)://host[:port][/pfad]`
-ohne Zugangsdaten, Query oder Anker; höchstens 20 Server. `embeddingServer` und `taskServers` sind optional.
+ohne Zugangsdaten, Query oder Anker; höchstens 20 Server. `embeddingServer`, `embeddingModel` und `taskServers` sind optional.
+`embeddingModel`: Modell für Wissenssuche und Index; `null` oder leer = Vorgabe aus `server/.env` (`LLM_EMBED_MODEL`), ohne
+Angabe unverändert. Nach einer Änderung den Index neu aufbauen (`POST /api/user/admin/knowledge/ingest`). Danach wird ein
+laufender Chatbot mit dem neuen Modell neu gestartet, außer der Simulations-Worker läuft; `message` nennt das Ergebnis.
 
-**Response:** `{ "ok": true, "servers": [...], "embedding": { "server": "local" }, "taskServers": { "chat": "local", ... } }`
+**Response:** `{ "ok": true, "servers": [...], "embedding": { "server": "local", "model": "qwen3-embedding:4b" }, "taskServers": { "chat": "local", ... } }`
 
-`GET /api/admin/llm-tasks` liefert zusätzlich `servers`, `embedding.server` und je Aufgabe `server` und `think`.
+`GET /api/admin/llm-tasks` liefert zusätzlich `servers`, `embedding.server`, `embedding.model`, `defaults.embeddingModel` und je Aufgabe `server` und `think`.
 
 #### POST `/api/llm/task-config` (Admin)
 Ändert Modell und Einstellungen einer KI-Aufgabe (Config-Modul `llmTasks`). Nur angegebene Felder werden geändert;
@@ -2533,7 +2537,7 @@ LLM_BASE_URL=http://127.0.0.1:11434
 
 # Modell-Namen
 LLM_CHAT_MODEL=llama3.1:8b
-LLM_EMBED_MODEL=mxbai-embed-large   # der Installer trägt bge-m3 ein; nach einer Änderung Index neu aufbauen
+LLM_EMBED_MODEL=mxbai-embed-large   # der Installer trägt bge-m3 ein; Auswahl im Adminpanel geht vor; nach einer Änderung Index neu aufbauen
 LLM_EMBED_NUM_GPU=                  # 0 = Embeddings auf der CPU, leer = Ollama entscheidet
 LLM_MODEL_FAST=llama3.1:8b
 LLM_MODEL_BALANCED=einfo-balanced
@@ -2675,7 +2679,7 @@ Speicherort: `/home/user/EINFO/chatbot/knowledge/`
 - **rag_*_hazards.json**: Gefahrenspezifische RAG-Daten (Hochwasser, Sturm, Muren, Schnee, Unfälle)
 - **knowledge_index/**: Ausgelieferter Index (gebaut mit `mxbai-embed-large`)
 - **data/knowledge_index/**: Am Gerät aufgebauter Index; hat Vorrang und bleibt bei Updates erhalten. `meta.json` nennt
-  in `embedModel` das verwendete Modell. Passt es nicht zu `LLM_EMBED_MODEL`, sucht der Chatbot nur über Stichworte, bis
+  in `embedModel` das verwendete Modell. Passt es nicht zum eingestellten Embedding-Modell (Adminpanel, sonst `LLM_EMBED_MODEL`), sucht der Chatbot nur über Stichworte, bis
   der Index neu aufgebaut ist
 
 `GET /api/user/admin/knowledge/files` (Admin) liefert neben `files` auch

@@ -9,8 +9,9 @@ import fsp from "fs/promises";
 import { fileURLToPath } from "url";
 import { chatbotDatabaseEnvironment } from "./db/workerEnvironment.mjs";
 import { chatbotIngestEnvironment } from "./utils/chatbotIngestEnvironment.mjs";
+import { normalizeTaskConfig } from "./utils/llmTaskConfig.mjs";
 import { createConfigModuleStore } from "./services/configModuleStore.mjs";
-import { SHIPPED_INDEX_MODEL, activeIndexPaths, indexEmbedModel, indexFitsModel } from "./utils/knowledgeIndex.mjs";
+import { activeIndexPaths, embeddingEnvironment, embeddingSettings, indexEmbedModel, indexFitsModel } from "./utils/knowledgeIndex.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -32,6 +33,7 @@ let chatbotStopping = false;
 let workerStopping = false;
 let lastChatbotStart = null;
 let lastWorkerStart = null;
+let chatbotEmbedModel = null; // Embedding-Modell, mit dem der laufende Chatbot gestartet wurde
 let operationalCore=false;
 // Select once in the parent runtime before launching either subprocess.
 export function configureChatbotOperationalCore(enabled){
@@ -152,6 +154,10 @@ function assertAiEnabled() {
 
 // ===================== CHATBOT SERVER =====================
 
+async function readLlmConfig() {
+  return normalizeTaskConfig(await createConfigModuleStore("llmTasks").get());
+}
+
 export async function chatbotServerStart() {
   assertAiEnabled();
   if (chatbotStarting) throw new Error("Chatbot-Start läuft bereits…");
@@ -160,8 +166,14 @@ export async function chatbotServerStart() {
 
   chatbotStarting = true;
   try {
+    // Eine Wartungssperre prüft operationalChildren.start() vor dem Start erneut
+    const llmConfig = await operationalChildren.prepare(readLlmConfig).catch((err) => {
+      console.warn("[CHATBOT] KI-Konfiguration nicht lesbar, Embedding-Modell laut server/.env:", err?.message || err);
+      return null;
+    });
     const childEnv = {
       ...chatbotDatabaseEnvironment(),
+      ...embeddingEnvironment(llmConfig),
       EINFO_CORE_CHATBOT: operationalCore ? "1" : "0",
       OLLAMA_NUM_GPU: process.env.OLLAMA_NUM_GPU || "99",
       CUDA_VISIBLE_DEVICES: process.env.CUDA_VISIBLE_DEVICES || "0",
@@ -191,6 +203,7 @@ export async function chatbotServerStart() {
     });
 
     lastChatbotStart = new Date().toISOString();
+    chatbotEmbedModel = embeddingSettings(llmConfig).model;
 
     chatbotProcess.once("exit", (code, signal) => {
       chatbotProcess = null;
@@ -428,12 +441,40 @@ export async function stopAll() {
 // Adminpanel gewählten Embedding-Server daher hier auflösen und übergeben – sonst würde der Index still mit dem
 // lokalen Ollama gebaut (fehlt dort das Embedding-Modell, entstünden Null-Vektoren im Index).
 export async function runIngest() {
-  return operationalChildren.prepare(()=>runIngestPrepared());
+  const result = await operationalChildren.prepare(()=>runIngestPrepared());
+  return { ...result, ...await switchChatbotEmbedding(result.embedModel) };
 }
-async function runIngestPrepared() {
-  let ingestEnv;
+
+/** Neustart nach einem Modellwechsel nötig? Ein laufender Worker (Simulation) wird nie unterbrochen. */
+export function embeddingSwitch({ running, workerRunning, current, next }) {
+  if (!running || !next || indexFitsModel({ embedModel: current }, next)) return "none";
+  return workerRunning ? "manual" : "restart";
+}
+
+// Der Chatbot übernimmt das Embedding-Modell beim Start. Bis zum fertigen Index sucht er mit altem Modell und altem
+// Index weiter, erst danach wird umgeschaltet.
+async function switchChatbotEmbedding(next) {
+  const action = embeddingSwitch({ running: processIsAlive(chatbotProcess), workerRunning: processIsAlive(workerProcess),
+    current: chatbotEmbedModel, next });
+  if (action === "none") return {};
+  const manual = "Knowledge-Index erfolgreich aktualisiert. Bitte den Chatbot neu starten, damit er das neue Embedding-Modell verwendet.";
+  if (action === "manual") return { message: manual };
   try {
-    ingestEnv = chatbotIngestEnvironment(await createConfigModuleStore("llmTasks").get());
+    await chatbotServerStop();
+    await chatbotServerStart();
+    return { message: "Knowledge-Index erfolgreich aktualisiert. Der Chatbot wurde mit dem neuen Embedding-Modell neu gestartet." };
+  } catch (err) {
+    console.error("[INGEST] Chatbot-Neustart nach Modellwechsel fehlgeschlagen:", err?.message || err);
+    return { message: manual };
+  }
+}
+
+async function runIngestPrepared() {
+  let ingestEnv, embedModel;
+  try {
+    const llmConfig = await readLlmConfig();
+    ingestEnv = chatbotIngestEnvironment(llmConfig);
+    embedModel = embeddingSettings(llmConfig).model;
   } catch (err) {
     throw new Error(`Indexierung abgebrochen: Embedding-Server nicht ermittelbar (${err.message || err})`);
   }
@@ -467,6 +508,7 @@ async function runIngestPrepared() {
         resolve({
           ok: true,
           code,
+          embedModel,
           stdout: stdout.trim(),
           stderr: stderr.trim(),
         });
@@ -490,7 +532,7 @@ export async function knowledgeIndexStatus() {
   });
   try {
     const meta = JSON.parse(await fsp.readFile(metaPath, "utf8"));
-    const embedModel = process.env.LLM_EMBED_MODEL || SHIPPED_INDEX_MODEL;
+    const { model: embedModel } = embeddingSettings(await readLlmConfig().catch(() => null));
     return { builtWith: indexEmbedModel(meta), embedModel, fits: indexFitsModel(meta, embedModel) };
   } catch {
     return null;

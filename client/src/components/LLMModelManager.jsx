@@ -53,8 +53,15 @@ function serverDraftFromConfig(configData) {
   return {
     servers: (configData.servers || []).map((srv) => ({ id: srv.id, label: srv.label, baseUrl: srv.baseUrl })),
     embeddingServer: configData.embedding?.server || LOCAL_SERVER_ID,
+    embeddingModel: configData.embedding?.model || null,
     taskServers: Object.fromEntries(Object.entries(configData.tasks || {}).map(([key, task]) => [key, task.server || LOCAL_SERVER_ID]))
   };
+}
+// Ollama meldet Suchmodelle mit der Fähigkeit „embedding“; ältere Versionen melden keine Fähigkeiten, dann alle anbieten
+function embeddingModelNames(models) {
+  const list = (models || []).filter((model) => model?.name);
+  const known = list.some((model) => Array.isArray(model.capabilities));
+  return list.filter((model) => !known || model.capabilities?.includes("embedding")).map((model) => model.name).sort();
 }
 function newServerId(existing) {
   let id;
@@ -249,8 +256,10 @@ export default function LLMModelManager({ chatbotReady = true }) {
   const [modelsError, setModelsError] = useState("");
 
   // Ollama-Server (gespeicherter Stand + Entwurf) und Ergebnis von „Verbindung testen“
-  const [savedServers, setSavedServers] = useState({ servers: [], embeddingServer: LOCAL_SERVER_ID, taskServers: {} });
-  const [serverDraft, setServerDraft] = useState({ servers: [], embeddingServer: LOCAL_SERVER_ID, taskServers: {} });
+  const [savedServers, setSavedServers] = useState({ servers: [], embeddingServer: LOCAL_SERVER_ID, embeddingModel: null, taskServers: {} });
+  const [serverDraft, setServerDraft] = useState({ servers: [], embeddingServer: LOCAL_SERVER_ID, embeddingModel: null, taskServers: {} });
+  const [embeddingDefault, setEmbeddingDefault] = useState("");
+  const [embeddingModels, setEmbeddingModels] = useState({ names: [], error: "" }); // Suchmodelle des Embedding-Servers
   const [serverStatus, setServerStatus] = useState({}); // id -> { state: "testing"|"ok"|"error", text }
   const [modelsServer, setModelsServer] = useState(LOCAL_SERVER_ID);
   const modelsServerRef = useRef(null);
@@ -378,6 +387,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
       const loadedServers = serverDraftFromConfig(configData);
       setSavedServers(loadedServers);
       setServerDraft(loadedServers);
+      setEmbeddingDefault(configData.defaults?.embeddingModel || "");
       setServerStatus({});
       const tasksWithGeo = ensureGeoDefaultsForTasks(stripServer(configData.tasks || {}));
       setTasks(tasksWithGeo);
@@ -447,6 +457,20 @@ export default function LLMModelManager({ chatbotReady = true }) {
     }
   }
 
+  // Auswahlliste „Embedding-Modell“: Modelle des gewählten Embedding-Servers (nur gespeicherte Server sind abfragbar)
+  const embeddingServerSaved = serverDraft.embeddingServer === LOCAL_SERVER_ID ||
+    savedServers.servers.some((srv) => srv.id === serverDraft.embeddingServer);
+  useEffect(() => {
+    if (!configLoadedAt) return undefined;
+    let active = true;
+    setEmbeddingModels({ names: [], error: "" });
+    if (!embeddingServerSaved) return undefined;
+    fetchServerModels(serverDraft.embeddingServer)
+      .then((data) => { if (active) setEmbeddingModels({ names: embeddingModelNames(data.models), error: "" }); })
+      .catch((ex) => { if (active) setEmbeddingModels({ names: [], error: ex.message || "Ollama nicht erreichbar" }); });
+    return () => { active = false; };
+  }, [serverDraft.embeddingServer, embeddingServerSaved, configLoadedAt]);
+
   async function testServer(serverId) {
     setServerStatus((prev) => ({ ...prev, [serverId]: { state: "testing", text: "Prüfe Verbindung…" } }));
     try {
@@ -479,6 +503,7 @@ export default function LLMModelManager({ chatbotReady = true }) {
       const taskServers = Object.fromEntries(Object.entries(prev.taskServers)
         .map(([key, srv]) => [key, srv === removed ? LOCAL_SERVER_ID : srv]));
       return {
+        ...prev,
         servers: prev.servers.filter((_, i) => i !== index),
         embeddingServer: prev.embeddingServer === removed ? LOCAL_SERVER_ID : prev.embeddingServer,
         taskServers
@@ -1216,7 +1241,29 @@ export default function LLMModelManager({ chatbotReady = true }) {
                 {serverOptions.map((opt) => <option key={opt.id} value={opt.id}>{opt.label}</option>)}
               </select>
             </label>
+            <label className="text-sm flex items-center gap-2">
+              Embedding-Modell
+              <select data-help="llm.embeddingModel"
+                className="border rounded px-2 py-1"
+                value={serverDraft.embeddingModel || ""}
+                onChange={(e) => setServerDraft((prev) => ({ ...prev, embeddingModel: e.target.value || null }))}
+              >
+                <option value="">Vorgabe{embeddingDefault ? ` (${embeddingDefault})` : ""}</option>
+                {serverDraft.embeddingModel && !embeddingModels.names.includes(serverDraft.embeddingModel) && (
+                  <option value={serverDraft.embeddingModel}>{serverDraft.embeddingModel}</option>
+                )}
+                {embeddingModels.names.map((name) => <option key={name} value={name}>{name}</option>)}
+              </select>
+            </label>
           </div>
+          {embeddingModels.error && (
+            <div className="text-xs text-rose-700">Embedding-Modelle nicht abrufbar: {embeddingModels.error}</div>
+          )}
+          {serverDraft.embeddingModel !== savedServers.embeddingModel && (
+            <div className="text-xs text-amber-700">
+              Nach dem Speichern unter „Knowledge-Basis (RAG)“ auf „Ingest starten“ klicken. Das neue Modell gilt erst mit neu aufgebautem Index.
+            </div>
+          )}
         </div>
       </div>
 
