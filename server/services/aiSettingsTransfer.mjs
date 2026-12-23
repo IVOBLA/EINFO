@@ -65,7 +65,10 @@ const SECTIONS=[
       const embeddingBefore=config.embedding.model;
       for(const [key,task] of Object.entries(need(value.tasks,this.label))){
         if(!Object.hasOwn(config.tasks,key)){ctx.warn(`Unbekannte KI-Aufgabe „${key}“ wird ausgelassen.`);continue;}
-        try{config=applyTaskUpdates(config,key,task);}
+        // Nur Felder dieses Abschnitts: Eine Serverzuordnung darf nicht ungeprüft über die Modelle mitkommen.
+        const ignored=Object.keys(need(task,key)).filter(field=>!TASK_FIELDS.includes(field));
+        if(ignored.length)ctx.warn(`${key}: Diese Felder gehören nicht zu diesem Abschnitt und werden ausgelassen: ${ignored.join(", ")}`);
+        try{config=applyTaskUpdates(config,key,pick(task,TASK_FIELDS));}
         catch(err){throw Object.assign(fail(`${key}: ${err.message}`),{cause:err});}
       }
       config=applyGlobalModelOverride(config,value.globalModelOverride??null);

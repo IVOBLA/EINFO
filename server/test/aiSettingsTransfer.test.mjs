@@ -69,6 +69,20 @@ test("Modelle ohne Serverzuordnung übernehmen lässt die Server dieser Anlage u
   assert.equal((await target.service.preview(file)).sections.every(s=>s.changeCount===0),true);
 });
 
+test("Eine Serverzuordnung im Abschnitt der Modelle wird gemeldet und nicht übernommen",async()=>{
+  const {service,db}=fixture();
+  db.modules.llmTasks=applyLlmServers(db.modules.llmTasks,{servers:[{id:"ki2",label:"KI 2",baseUrl:"http://10.0.0.2:11434"}]});
+  const file=copy(await service.exportSettings());
+  Object.assign(file.sections.llm.tasks.chat,{model:"qwen3:8b",server:"ki2"});
+  const preview=await service.preview(file);
+  assert.deepEqual(section(preview,"llm").changes.map(c=>c.path),["tasks › chat › model"]);
+  assert.match(section(preview,"llm").warnings.join(),/chat: .*server/);
+  await service.importSettings({file,sections:["llm"],token:preview.token},42);
+  assert.deepEqual([db.modules.llmTasks.tasks.chat.model,db.modules.llmTasks.tasks.chat.server],["qwen3:8b","local"]);
+  file.sections.llm.tasks.chat=null;
+  assert.ok(section(await service.preview(file),"llm").error);
+});
+
 test("Unbekannte Rollen, Aktionen, Aufgaben und Vorlagen werden gemeldet und ausgelassen",async()=>{
   const {service,db}=fixture(),file=copy(await service.exportSettings());
   file.sections.aiActions={enabled:true,roles:{S2:["board.create","gibt.es.nicht"],S9:["board.create"]}};
