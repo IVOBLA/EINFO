@@ -130,7 +130,8 @@ Läufe mit Wissensbasis liefern ein vertrauliches Prüfpaket: Es enthält gefund
 vorhanden, auch bestätigte Antworten und Korrekturen aus dem Betrieb. Nicht öffentlich ablegen.
 Auch eigene Textfälle müssen vollständig fiktiv sein. Eingabe, Sollfakten und Modellantwort werden exportiert.
 
-Nach jedem Lauf PDF, CSV, JSON und das Prüfpaket sichern.
+Nach jedem Lauf das Prüfpaket sichern. Es enthält Test, Einstellungen, Antworten und Zeiten. Bei Meldezettel-Scans und
+fehlgeschlagenen Läufen stattdessen den JSON-Export verwenden, PDF und CSV nach Bedarf.
 Das Prüfpaket im Claude-Projekt „EINFO“ hochladen und die
 Bewertungsdatei von Claude unter „Bewertungen importieren“ einlesen. Eine Profilübernahme ist eine gesonderte
 Bestätigung im Adminpanel.

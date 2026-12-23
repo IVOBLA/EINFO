@@ -11,6 +11,13 @@ export function runTitle(run){
   const title=special[run?.kind]??[TASKS[task],modes[mode]].filter(Boolean).join(" · ");
   return (run?.retryOf?"Fehlerwiederholung · ":"")+(title||"Lauf");
 }
+// Dateiname nennt Test, Zeitpunkt und Kurzkennung, z. B. ESAS-KI_Lagefragen-Kurztest_2026-12-23_0755_1a2b3c4d_Pruefpaket.json
+export function runFileName(run,suffix){
+  const plain=runTitle(run).replace(/[äöüÄÖÜß]/g,c=>({"ä":"ae","ö":"oe","ü":"ue","Ä":"Ae","Ö":"Oe","Ü":"Ue","ß":"ss"})[c]).replace(/[^A-Za-z0-9]+/g,"-").replace(/^-|-$/g,"");
+  const date=new Date(run.created_at),two=n=>String(n).padStart(2,"0");
+  const time=Number.isNaN(date.getTime())?"":date.getFullYear()+"-"+two(date.getMonth()+1)+"-"+two(date.getDate())+"_"+two(date.getHours())+two(date.getMinutes());
+  return ["ESAS-KI",plain,time,String(run.id).slice(0,8)].filter(Boolean).join("_")+suffix;
+}
 export const runModel=run=>run?.model?run.model+(run.moreModels?" + weitere":""):"";
 export function runTime(run){
   const date=new Date(run?.created_at);

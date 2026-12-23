@@ -65,6 +65,12 @@ test("Stabschat mit Wissensbasis: produktive Suche, Fingerabdruck, Embedding-Aus
   assert.equal(packet.confidential,true);assert.equal(packet.confidentialityNote,KNOWLEDGE_NOTE);
   assert.deepEqual(packet.knowledge,fingerprint);
   assert.ok(packet.cases.every(c=>c.knowledge.chunks.every(k=>k.id&&k.fileName&&k.text&&"score" in k)&&"file" in c.source));
+  // One file is enough for the evaluation: test, all settings and times.
+  assert.deepEqual([packet.run.test.kind,packet.run.test.title,packet.run.test.steps],["chat/knowledge-quick","Stabschat · mit Wissensbasis · Kurztest",10]);
+  assert.deepEqual([packet.run.knowledge.embeddingModel,packet.run.knowledge.topK],[embedding.name,fingerprint.limits.topK]);
+  assert.equal(packet.run.settingsComplete,true);
+  assert.equal(packet.measurements.length,10);
+  assert.ok(packet.measurements.every((m,i)=>m.index===i&&m.durationMs>0));
   const broken=structuredClone(f.rows());broken[3].result.knowledgeDigest="0".repeat(64);
   assert.throws(()=>reviewPackage(f.run(),broken),/Fundstellen/);
   // Exports never contain document text.

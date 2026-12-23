@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import BenchmarkRunList from "./BenchmarkRunList.jsx";
-import {TASKS,deleteRuns,deleteSummary,jobFailure,queueLines,queueQuestion,runLabel} from "./benchmarkRunView.js";
+import {TASKS,deleteRuns,deleteSummary,jobFailure,queueLines,queueQuestion,runFileName,runLabel} from "./benchmarkRunView.js";
 import BenchmarkScanImport,{SCAN_FIELDS} from "./BenchmarkScanImport.jsx";
 import {AdminSection} from "./admin/AdminSave.jsx";
 import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
@@ -505,8 +505,8 @@ export default function BenchmarkAdminPanel({id,locked=false}){
       <BenchmarkRunList runs={runs} deletable={deletable} locked={locked} busy={busy} disabled={disabled} executionAvailable={status?.executionAvailable===true}
         reviewId={review} comparisonId={comparison?.runId} onCompare={compare} onReview={runId=>setReview(review===runId?null:runId)}
         onRetry={run=>operate(()=>call("/prepare","POST",{retryOf:run.id}))}
-        onDownload={(run,kind)=>fetchFile(()=>kind==="package"?download("/runs/"+encodeURIComponent(run.id)+"/review-package","Fachpruefung-"+run.id+".json"):
-          download("/runs/"+encodeURIComponent(run.id)+"/export/"+kind,"ki-benchmark-"+run.id+"."+kind))}
+        onDownload={(run,kind)=>fetchFile(()=>kind==="package"?download("/runs/"+encodeURIComponent(run.id)+"/review-package",runFileName(run,"_Pruefpaket.json")):
+          download("/runs/"+encodeURIComponent(run.id)+"/export/"+kind,runFileName(run,(kind==="json"?"_Messwerte":"")+"."+kind)))}
         onImport={(run,file)=>operate(async()=>{
           const result=await call("/runs/"+encodeURIComponent(run.id)+"/review-package","POST",JSON.parse(await file.text()));
           window.alert(result.imported+" Bewertungen als neue Revisionen gespeichert.");

@@ -7,6 +7,7 @@ import {loadExerciseCases} from "./longExercise.mjs";
 import {loadPackCourse} from "./packCourse.mjs";
 import {validBaseProof} from "./fictionalBase.mjs";
 import {isStandardSimulationCase} from "./standardSimulation.mjs";
+import {describeMeasurements,describeRunFile,descriptionDigest} from "./runDescription.mjs";
 import {isOutdatedRun} from "./runOverview.mjs";
 
 export const KNOWLEDGE_NOTE="Vertraulich – enthält Auszüge der Wissensbasis";
@@ -85,7 +86,10 @@ export function reviewPackage(run,rows){
   const shared=[...bases][0];
   const data={schemaVersion:fingerprint?2:1,...(fingerprint?{confidential:true,confidentialityNote:KNOWLEDGE_NOTE,knowledge:fingerprint}:{}),runId:run.id,planDigest:hash(run.plan),catalogVersion:run.catalog_version,
     ...(shared&&shared!=="case"?{base:JSON.parse(shared)}:{}),cases};
-  return {...data,packageSha256:hash(data)};
+  // Test, settings and measured times. Outside packageSha256, so ratings for
+  // packages downloaded before this addition can still be imported.
+  const description={run:describeRunFile(run),measurements:describeMeasurements(rows)};
+  return {...data,packageSha256:hash(data),...description,descriptionSha256:descriptionDigest(description)};
 }
 export function validateReviews(packet,body){
   if(body?.runId!==packet.runId||body.packageSha256!==packet.packageSha256||!Array.isArray(body.cases)||

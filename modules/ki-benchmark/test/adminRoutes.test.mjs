@@ -68,10 +68,13 @@ test("custom case revision and author come from the server session",async()=>{
   assert.equal(toggled.status,200);assert.equal(calls[5].enabled,false);
 });
 test("run exports omit raw output and neutralize spreadsheet formulas",async()=>{
-  const {invoke}=setup();
+  const plan=[{index:0,repetition:0,textMode:"quick",fixture:{id:"c",task:"analysis",version:"v",prompt:"SENSITIVE RAW"},model:{name:"m",serverId:"local",digest:"d",profile:{id:"p",baselineId:"p"}}}];
+  const {invoke}=setup({repositoryOverrides:{load:async()=>({id,plan,status:"failed",failureCode:"TIMEOUT",nextIndex:0})}});
   const json=await invoke("get","/runs/:id/export/:format",{params:{id,format:"json"}});
   assert.equal(json.status,200);assert.doesNotMatch(json.data,/SENSITIVE RAW/);
   assert.equal(JSON.parse(json.data).results[0].qualityPassed,false);
+  const {run}=JSON.parse(json.data);
+  assert.deepEqual([run.runId,run.test.title,run.failure.code,run.settingsComplete],[id,"Lageanalyse · Kurztest","TIMEOUT",false]);
   const csv=await invoke("get","/runs/:id/export/:format",{params:{id,format:"csv"}});
   assert.match(csv.data,/'=formula/);assert.doesNotMatch(csv.data,/SENSITIVE RAW/);
   assert.equal((await invoke("get","/runs/:id/export/:format",{params:{id,format:"html"}})).status,400);

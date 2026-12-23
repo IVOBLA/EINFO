@@ -24,6 +24,7 @@ Keine Migration; neues Feld `embedding.model` im Config-Modul `llmTasks` (fehlt 
 
 - `POST /api/admin/ki-benchmark/queue` führt geplante Läufe hintereinander aus (`modules/ki-benchmark/exerciseRuntime.mjs`). Keine Migration, die Warteschlange liegt im Arbeitsspeicher.
 - Jeder Lauf behält seine eigene Wartungssperre mit allen Prüfungen. Dienste werden erst am Ende wieder gestartet. Offene Anfragen oder Fremdzugriffe beim Wechsel werden bis zu dreimal im Abstand von 10 s erneut geprüft.
+- Prüfpaket und JSON-Export beschreiben den Lauf selbst (`modules/ki-benchmark/runDescription.mjs`, Block `run`): Test, Modelle, gesendete Parameter, Vorgaben des Modellpakets, Wissensbasis. Die Angaben stammen aus dem gespeicherten Plan. `packageSha256` ist unverändert, frühere Bewertungen bleiben importierbar.
 
 ## Ergänzung 21.12.2026 – Alarmzeit aus dem Einsatz-Feed
 

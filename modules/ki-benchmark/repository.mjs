@@ -10,7 +10,8 @@ const fail=message=>Object.assign(Error(message),{status:409});
 export function createBenchmarkRepository({coreTransaction,configTransaction}){
   const load=id=>coreTransaction(client=>readRun(client,id));
   const readRun=async(client,id)=>{
-    const {rows}=await client.query("SELECT id,status,plan,next_index AS \"nextIndex\",catalog_version FROM public.ki_benchmark_runs WHERE id=$1::uuid",[id]);
+    const failure=await coreRevision(client)>=5?'failure_code AS "failureCode",':"";
+    const {rows}=await client.query("SELECT id,status,plan,next_index AS \"nextIndex\",catalog_version,"+failure+"created_at,updated_at FROM public.ki_benchmark_runs WHERE id=$1::uuid",[id]);
     return rows[0]??null;
   };
   const create=({id,plan,catalogVersion,actor})=>coreTransaction(async client=>{

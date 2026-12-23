@@ -20,6 +20,7 @@ const conflict=message=>Object.assign(Error(message),{status:409});
 const digest=/^[a-f0-9]{64}$/i;
 const uuid=/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const text=value=>typeof value==="string"&&value.trim().length>0;
+import {modelInfo} from "./runDescription.mjs";
 import {modelKey,inventoryId} from "./modelInventory.mjs";
 const plain=value=>value!==null&&typeof value==="object"&&!Array.isArray(value);
 const requireUnique=(values,message)=>{if(new Set(values).size!==values.length)throw bad(message);};
@@ -185,7 +186,9 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
         catch(error){throw conflict(error.message+": "+installed.name);}
         const model={name:installed.name,serverId:selection.serverId,digest:installed.digest,serverFingerprint:client.serverFingerprint,
           ollamaVersion:inv.version,timeoutMs:timeout,tasks:[task],baseline:selection===selections[0],
-          taskConfigId:taskConfigurationFingerprint(task,taskConfig,configOverrides)};
+          taskConfigId:taskConfigurationFingerprint(task,taskConfig,configOverrides),
+          info:modelInfo({task,taskConfig,overrides,timeoutMs:timeout,installed,described:details,
+            serverLabel:config.servers.find(server=>server.id===selection.serverId)?.label??"Lokal"})};
         if(task==="scan"){
           // Scan has independent options; no false chat profile.
           variants.push(model);

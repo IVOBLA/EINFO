@@ -530,4 +530,5 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Das ScenarioPack lässt sich zusätzlich als durchgehender Verlauf prüfen: Pegel, Dammstatus und Meldungen entwickeln sich über 36 Takte weiter.
 * Ausgefüllte Meldezettel lassen sich als ZIP-Datei im Adminpanel importieren. Der neue Lauf „Meldezettel-Scan“ zeigt je Bildmodell, wie viele Zeichen, Wörter und Felder richtig gelesen wurden.
 * Mehrere geplante Läufe lassen sich mit „Alle geplanten nacheinander starten“ automatisch hintereinander ausführen. Nach einem Fehler folgt wahlweise der nächste Lauf.
+* Prüfpaket und JSON-Export nennen den Test und alle KI-Einstellungen des Laufs, das Prüfpaket auch die gemessenen Zeiten. Der Dateiname enthält Test und Zeitpunkt.
 * Offen: echte Messung am Zielrechner und fachliche Gesamtabnahme. Das Zusatzmodul ist keine Voraussetzung für ESAS.

@@ -15,6 +15,12 @@ Datenmodell).
 - **Grund:** Beim Vergleich mehrerer Embedding-Modelle war jeder Wechsel nur über die Konsole möglich.
 - **Umsetzung:** Auswahlfeld „Embedding-Modell“ unter „Ollama-Server“ mit den Suchmodellen des gewählten Servers. Ohne Auswahl gilt weiter `server/.env`. Das neue Modell gilt erst mit neu aufgebautem Index; danach startet ein laufender Chatbot neu, nicht jedoch während einer Simulation. Kein automatischer Index-Aufbau beim Speichern.
 
+## 23.12.2026 – KI-Modellbenchmark: Datei beschreibt den Lauf vollständig
+
+- **Vorgabe:** Aus der Datei eines Laufs muss erkennbar sein, um welchen Test es sich handelt. Alle KI-relevanten Parameter müssen enthalten sein, damit ein Skill sie auswerten kann.
+- **Grund:** Bei automatisch nacheinander ausgeführten Läufen kann niemand die Dateien von Hand zuordnen.
+- **Umsetzung:** Das Prüfpaket enthält zusätzlich Test, Modelle, Einstellungen und Zeiten und genügt allein zur Auswertung. Für Meldezettel-Scans und fehlgeschlagene Läufe gilt der JSON-Export mit denselben Angaben, ohne Antworten. Test und Zeitpunkt stehen im Dateinamen. Nicht erfasst: Umgebungseinstellungen des Ollama-Dienstes, weil Ollama sie nicht meldet.
+
 ## 23.12.2026 – KI-Modellbenchmark: geplante Läufe nacheinander ausführen
 
 - **Vorgabe:** Geplante Läufe müssen automatisch nacheinander laufen, ohne jeden einzeln zu starten.

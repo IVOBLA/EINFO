@@ -61,6 +61,19 @@ async function readGeneration(response,start){
   if(!terminal||!fragments.length&&!thinking)throw invalid();
   return {ttftMs,answer:{...terminal,message:{content:fragments.join(""),thinking}}};
 }
+// Parameters of the model package ("top_k   64" per line, "stop" may repeat).
+function modelDefaults(value){
+  if(typeof value!=="string")return null;
+  const result={};
+  for(const line of value.split("\n").slice(0,60)){
+    const match=/^\s*([a-z][a-z0-9_]{0,40})\s+(.{1,200}?)\s*$/.exec(line);
+    if(!match)continue;
+    const [,key,raw]=match,plainText=raw.replace(/^"(.*)"$/,"$1"),number=Number(raw);
+    const entry=raw==="true"||raw==="false"?raw==="true":Number.isFinite(number)?number:plainText;
+    if(key==="stop")(result.stop??=[]).push(String(entry));else result[key]=entry;
+  }
+  return result;
+}
 export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
   const root=new URL(baseUrl);
   if(!["http:","https:"].includes(root.protocol)||root.username||root.password||root.search||root.hash||root.pathname!=="/")throw Error("Ungültige Ollama-Adresse");
@@ -119,7 +132,9 @@ export function createOllamaAdapter({baseUrl,fetchImpl=fetch,timeoutMs=700000}){
       if(!Array.isArray(data?.capabilities)||data.capabilities.some(value=>typeof value!=="string"))
         throw new BenchmarkFailure("MODEL_UNSUPPORTED","Modellfähigkeiten nicht bestätigt");
       const thinkingValues=Array.isArray(data.thinking?.values)?data.thinking.values.filter(value=>typeof value==="boolean"||typeof value==="string"):null;
-      return {capabilities:[...new Set(data.capabilities)],thinkingValues};
+      const defaults=modelDefaults(data.parameters),info=data.details;
+      return {capabilities:[...new Set(data.capabilities)],thinkingValues,...(defaults?{modelDefaults:defaults}:{}),
+        ...(info?{details:{family:typeof info.family==="string"?info.family:null,parameterSize:typeof info.parameter_size==="string"?info.parameter_size:null}}:{})};
     },
     async modelResidency(model,digest,signal){
       const models=await residentModels(signal);

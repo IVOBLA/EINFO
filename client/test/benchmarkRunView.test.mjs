@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {deleteManyQuestion,deleteQuestion,deleteRuns,deleteSummary,jobFailure,queueLines,queueQuestion,queueSelection,removableRuns,runFailure,runActions,runLabel,runStatus,runTitle,visibleRuns} from "../src/components/benchmarkRunView.js";
+import {deleteManyQuestion,deleteQuestion,deleteRuns,deleteSummary,jobFailure,queueLines,queueQuestion,queueSelection,removableRuns,runFailure,runFileName,runActions,runLabel,runStatus,runTitle,visibleRuns} from "../src/components/benchmarkRunView.js";
 
 const base={id:"1",kind:"chat/quick",model:"llama3.1:8b",created_at:"2026-12-22T09:12:00Z",status:"completed",nextIndex:10,total:10,retryable:true};
 test("Laufzeile nennt Aufgabe, Modell und deutschen Status statt Kennung", () => {
@@ -67,4 +67,10 @@ test("Warteschlange: Auswahl vor allen, in Planungsreihenfolge, nur startbare L�
   assert.deepEqual(queueLines({queue:{total:3,position:1,remaining:["b","c"]}},id=>"Lauf "+id),["Warteschlange · Lauf 1 von 3 · danach: Lauf b"]);
   assert.deepEqual(queueLines({lastQueue:{total:3,completed:1,failed:1,open:1,reason:"Master-Lock aktiv"}},String),
     ["Warteschlange beendet · 1 abgeschlossen, 1 fehlgeschlagen, 1 offen","Grund: Master-Lock aktiv"]);
+});
+
+test("Dateiname nennt Test, Zeitpunkt und Kurzkennung", () => {
+  const run={...base,id:"1a2b3c4d-0000-4000-8000-000000000001",kind:"chat/knowledge-quick"};
+  assert.match(runFileName(run,"_Pruefpaket.json"),/^ESAS-KI_Stabschat-mit-Wissensbasis-Kurztest_2026-12-22_\d{4}_1a2b3c4d_Pruefpaket\.json$/);
+  assert.match(runFileName({...run,kind:"operations/long"},".csv"),/^ESAS-KI_Hochwasseruebung_/);
 });
