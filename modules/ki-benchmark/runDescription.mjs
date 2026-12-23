@@ -18,8 +18,9 @@ export function kindTitle(kind){
 const known=value=>value===undefined?null:value;
 const iso=value=>{const date=new Date(value??NaN);return Number.isNaN(date.getTime())?null:date.toISOString();};
 export function describeRunFile(run){
+  // A stored plan of an older version may lack parts. The export still works.
   const first=run.plan[0],kind=runKind(run),groups=new Map(),cases=new Set(),repetitions=new Set();
-  for(const {model:m,fixture,repetition} of run.plan){
+  for(const {model:m={},fixture,repetition=0} of run.plan){
     cases.add(fixture.id);repetitions.add(repetition);
     const key=JSON.stringify([m.serverId,m.name,m.digest,m.profile?.id??null]);
     if(!groups.has(key))groups.set(key,{...describeModelVariant(m),steps:0});
@@ -40,7 +41,7 @@ export function describeRunFile(run){
 }
 function describeModelVariant(m){
   const info=m.info??null;
-  return {name:m.name,digest:m.digest,serverId:m.serverId,serverLabel:info?.serverLabel??null,baseline:m.baseline===true,
+  return {name:known(m.name),digest:known(m.digest),serverId:known(m.serverId),serverLabel:info?.serverLabel??null,baseline:m.baseline===true,
     profileId:m.profile?.id??null,baseProfileId:m.profile?.baselineId??null,profileLabel:m.profile?.label??null,
     ollamaVersion:known(m.ollamaVersion),timeoutMs:known(m.timeoutMs),taskConfigId:known(m.taskConfigId),
     // Sent with every request. A missing num_gpu means: chosen by Ollama.

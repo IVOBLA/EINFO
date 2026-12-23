@@ -34,6 +34,10 @@ test("Prüfpaket nennt je Modellvariante alle gesendeten Parameter, die Prüfsum
   assert.equal(older.settingsComplete,false);
   assert.equal(older.models[0].options.temperature,info.models[0].options.temperature);
 });
+test("Unvollständiger alter Plan verhindert den Export nicht",()=>{
+  const run=describeRunFile({id:"x",status:"completed",nextIndex:1,catalog_version:"alt",plan:[{fixture:{id:"f",task:"chat",version:"alt"}}]});
+  assert.deepEqual([run.test.title,run.settingsComplete,run.models[0].name,run.models[0].options],["Stabschat",false,null,null]);
+});
 test("Scan-Läufe nennen die Parameter der Handschrifterkennung, Vorgaben des Modellpakets sind getrennt",()=>{
   const info=modelInfo({task:"scan",taskConfig:{temperature:0.1,numCtx:4096,maxTokens:1024,topP:0.9,topK:40,repeatPenalty:1,think:true},timeoutMs:600000,serverLabel:"Server1",
     installed:{size:5,quantization:"Q4_K_M"},described:{capabilities:["completion","vision"],modelDefaults:{presence_penalty:0}}});
