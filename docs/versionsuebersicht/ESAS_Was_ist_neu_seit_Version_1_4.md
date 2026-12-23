@@ -255,6 +255,8 @@ praktischer Auswirkung.
   „St. Urban“ (GeoSphere) werden richtig zugeordnet – sie erscheinen in der Karte und erhalten ihre Warnungen.
 * *Neu:* **Pegel** an Flüssen und Seen mit Abfluss in m³/s, Trend und Wasserführung (HQ1–HQ100) in Lagekarte und
   KI.
+* *Behoben:* Die KI-Lageanalyse erhält den Hinweis auf einen stark steigenden Abfluss auch dann, wenn der Pegel
+  bereits HQ1 oder mehr erreicht hat.
 * *Neu:* Datenquellen für Wetter und Pegel sind umschaltbar (anderes Bundesland, anderer Dienst); Standard ist
   Kärnten. Ein Ausfall des Nowcasts wird erkannt und für 3 h aus der Prognose ersetzt.
 * *Neu:* ETB-Vorschläge einzeln oder gesammelt auswählen und nach Bestätigung gemeinsam verwerfen.

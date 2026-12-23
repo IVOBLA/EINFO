@@ -49,6 +49,11 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
   // Runs started one after the other. In memory only: after a restart of ESAS
   // the remaining runs are still planned and can be started again.
   let queue=null,lastQueue=null;
+  // A single run from its start request until it has ended. Reserved before
+  // the first wait, so a second start can neither stop services nor replace
+  // the confirmation of the accepted run.
+  let single=false;
+  const refuseSecondStart=()=>{if(single)throw deny(409,"Ein anderer Lauf wird bereits gestartet oder ausgeführt");};
   const queueView=()=>queue&&{total:queue.total,position:queue.position,current:queue.current??null,remaining:[...queue.rest],continueOnFailure:queue.continueOnFailure};
   const sessions=new AsyncLocalStorage();
   async function authorize(actor){
@@ -178,6 +183,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       }
       if(action==="queue"){
         await workspace();
+        refuseSecondStart();
         const result=await startQueue({actor,token,request});
         handedOff=true;
         return result;
@@ -188,21 +194,26 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       await workspace();
       // Fetcher, chatbot and worker are stopped here and started again after
       // the run (also after pause, abort or failure), so no manual stop is needed.
-      await restoring; // a restart after the previous run must finish first
       if(queue)throw deny(409,"Warteschlange läuft. Zuerst pausieren oder das Ende abwarten.");
-      const snapshot=services?await services.stop():null;
-      let result;
+      refuseSecondStart();
+      single=true;
+      let snapshot=null,result;
       try{
+        await restoring; // a restart after the previous run must finish first
+        snapshot=services?await services.stop():null;
         writersConfirmedFor=request?.externalWritersConfirmed===true?runId:null;
         result=await manager.start({actor,runId});
       }catch(error){
         writersConfirmedFor=null;
-        if(snapshot)await (restoring=restore(snapshot));
+        if(snapshot)restoring=restore(snapshot);
+        single=false;
+        await restoring;
         throw error;
       }
       handedOff=true;
       restoring=manager.settle().catch(()=>null).then(async()=>{
         if(writersConfirmedFor===runId)writersConfirmedFor=null;
+        single=false;
         if(snapshot)await restore(snapshot);
       });
       return result;

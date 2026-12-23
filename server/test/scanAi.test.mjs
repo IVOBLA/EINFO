@@ -356,3 +356,38 @@ test("erneuter Scan-KI-Lauf liest fehlende und fehlerhafte Felder ohne erfolgrei
     assert.deepEqual(stored.ai.suggestions, { datum: { text: "09.12.2026" }, information: { text: "Meldung" }, kanal: { text: "Telefon" } });
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
+
+test("Zeitüberschreitung im zweiten Versuch oder bei einer Zeile: erkannter Text bleibt als Teilvorschlag erhalten", async () => {
+  const { encodePng } = await import("../services/scan/imageOps.mjs");
+  const w = 1000, h = 620, data = new Uint8Array(w * h).fill(249);
+  for (let x = 0; x < w; x++) data[x] = data[(h - 1) * w + x] = 60;
+  for (let y = 0; y < h; y++) data[y * w] = data[y * w + w - 1] = 60;
+  for (let i = 0; i < 4; i++) for (let y = 40 + i * 95; y < 70 + i * 95; y++)
+    for (let x = 40; x < 820 - i * 110; x += 13) data[y * w + x] = 207;
+  const png = encodePng({ w, h, data });
+  let answers = [], n = 0;
+  const ai = createScanAi({
+    loadTaskConfig: async () => ({ model: "vision:test", timeout: 5000 }),
+    localBaseUrl: "http://ki", logger: { info() {}, warn() {} },
+    fetchFn: async (url) => {
+      if (url.endsWith("/api/tags")) return { ok: true, json: async () => ({ models: [{ name: "vision:test" }] }) };
+      if (url.endsWith("/api/show")) return { ok: true, json: async () => ({ capabilities: ["vision"] }) };
+      if (url.endsWith("/api/ps")) return { ok: true, json: async () => ({ models: [] }) };
+      const content = answers[n++];
+      if (content === undefined) throw Object.assign(new Error("aborted"), { name: "AbortError" });
+      return { ok: true, json: async () => ({ message: { content }, done_reason: "stop" }) };
+    },
+  });
+  const read = async (...list) => {
+    answers = list; n = 0;
+    const r = await ai.transcribe({ keys: ["information", "kanal"], readCrop: async () => png });
+    assert.equal(r.failed, 1);
+    assert.match(r.suggestions.information.error, /Zeitüberschreitung/);
+    assert.equal(r.suggestions.kanal, undefined, "nach einer Zeitüberschreitung kein weiteres Feld");
+    return r.suggestions.information.text;
+  };
+  assert.equal(await read(), "", "ohne erkannten Text kein Vorschlag");
+  assert.equal(await read("Keller [?] überflutet"), "Keller [?] überflutet");
+  assert.equal(await read("Kurz", "Kurz", "Erste Zeile", "Zweite Zeile"), "Erste Zeile\nZweite Zeile\n[?]\n[?]");
+  assert.equal(await read("Erste Zeile und noch mehr Text", "Kurz", "Erste"), "Erste Zeile und noch mehr Text");
+});
