@@ -11,13 +11,13 @@ function fixture(){
   const calls=[],notifications=[];
   const replays=new Map();
   let current=scope;
-  let visibility=["42","10:10:"];
+  let version=["42","10:10:"],loadEntries=async()=>[];
   const state=()=>({scenario_id:current.id,generation:current.generation,active:current.generation!==null});
   const read={board:async()=>({columns:{neu:{items:[]}}}),resourceView:async()=>({vehicles:[],availability:{},alerted:{}}),
     resources:{list:async()=>[{unit_id:"a",unit_label:"TLF",organization_label:"FF",position_channel:"gps",latitude:46.6,longitude:14.2},
       {unit_id:"b",position_channel:"override",latitude:46.6,longitude:14.2}]},
-    protocolVisibility:async()=>visibility,
-    protocolEntries:async()=>{calls.push("protocolEntries");return [];},
+    protocolVersion:async()=>version,
+    protocolEntries:async()=>{calls.push("protocolEntries");return loadEntries();},
     tasks:{listByRoles:async({roleIds,taskId})=>roleIds.includes("S2")&&taskId===cardId?[{id:cardId}]:[]},
     payloads:{list:async()=>[{id:cardId,original_name:"plan.pdf",byte_count:5,version:1,created_at:new Date(0)}]},
     taskBoards:async({roleIds})=>Object.fromEntries(roleIds.map(id=>[id,{items:[]}]))};
@@ -58,7 +58,7 @@ function fixture(){
     canEditTaskBoard:async()=>true,canManageStab:async req=>req.user.role==="LTSTB"},getDefaultDueMinutes:async()=>30,
     loadTemplates:async()=>[],loadEtbPolicy:async()=>({}),defaultStab:"BFKDO",onCommitted}).router);
   app.use((error,req,res,next)=>res.status(error.status??500).json({error:error.message}));
-  return {app,calls,notifications,changeScope:next=>{current=next;},changeVisibility:next=>{visibility=next;}};
+  return {app,calls,notifications,changeScope:next=>{current=next;},changeVersion:next=>{version=next;},changeEntries:next=>{loadEntries=next;}};
 }
 async function withServer(fn){
   const f=fixture(),server=f.app.listen(0,"127.0.0.1");await once(server,"listening");
@@ -156,7 +156,7 @@ test("board reset requires administrator and captured operational scope",()=>wit
 }));
 
 
-test("conditional protocol reads skip projection only for the same authorized snapshot",()=>withServer(async({request,calls,changeScope,changeVisibility})=>{
+test("conditional protocol reads skip projection only for the same authorized snapshot",()=>withServer(async({request,calls,changeScope,changeVersion})=>{
   const first=await request("/protocol");
   const tag=first.headers.get("etag");
   assert.ok(tag);
@@ -168,14 +168,14 @@ test("conditional protocol reads skip projection only for the same authorized sn
   assert.equal((await request("/protocol",{...conditional,role:null})).status,401);
   assert.deepEqual(calls,["protocolEntries"]);
 
-  changeVisibility(["42","11:11:"]);
+  changeVersion(["42","11:11:"]);
   const changed=await request("/protocol",conditional);
   assert.equal(changed.status,200);
   assert.notEqual(changed.headers.get("etag"),tag);
-  changeVisibility(["43","10:10:"]);
+  changeVersion(["43","10:10:"]);
   assert.equal((await request("/protocol",conditional)).status,200);
 
-  changeVisibility(["42","10:10:"]);
+  changeVersion(["42","10:10:"]);
   changeScope(active);
   const started=await request("/protocol",conditional);
   assert.equal(started.status,200);
@@ -217,4 +217,37 @@ test("Checklist repeat stop is limited to role-board editors and the Stabsleitun
     assert.deepEqual(JSON.parse(res.headers.get(scopeHeader)),scope);
   }
   assert.equal(notifications.length,3);
+}));
+
+test("simultaneous readers share one projection per version and never an older one",()=>withServer(async({request,calls,changeVersion,changeEntries})=>{
+  let release;
+  changeEntries(()=>new Promise(resolve=>{release=()=>resolve([{nr:1}]);}));
+  const readers=["S2","S3","MS"].map(role=>request("/protocol",{role}));
+  while(!release)await new Promise(resolve=>setTimeout(resolve,5));
+  await new Promise(resolve=>setTimeout(resolve,50));
+  release();
+  for(const res of await Promise.all(readers)){
+    assert.match(res.headers.get("content-type"),/^application\/json/);
+    assert.deepEqual(await res.json(),{ok:true,items:[{nr:1}]});
+  }
+  assert.deepEqual(calls,["protocolEntries"]);
+  changeEntries(async()=>[{nr:1},{nr:2}]);
+  changeVersion(["42","11:11:"]);
+  assert.equal((await (await request("/protocol")).json()).items.length,2);
+  assert.equal(calls.length,2);
+}));
+test("a failed projection is not shared or kept",()=>withServer(async({request,calls,changeEntries})=>{
+  let n=0,fail;
+  changeEntries(()=>++n===1?new Promise((_,reject)=>{fail=()=>reject(Error("Verbindung getrennt"));}):Promise.resolve([{nr:1}]));
+  const first=request("/protocol");
+  while(!fail)await new Promise(resolve=>setTimeout(resolve,5));
+  const second=request("/protocol");
+  await new Promise(resolve=>setTimeout(resolve,50));
+  fail();
+  assert.equal((await first).status,500);
+  const res=await second;
+  assert.equal(res.status,200);
+  assert.deepEqual((await res.json()).items,[{nr:1}]);
+  assert.equal((await request("/protocol")).status,200);
+  assert.equal(calls.length,2);
 }));
