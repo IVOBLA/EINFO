@@ -42,6 +42,7 @@ import {readAiOperationalData} from "./services/aiOperationalContext.mjs";
 import {expectedScope,scopeOf,actorOf} from "./routes/operationalHttp.mjs";
 import {createOperationalDomain} from "./services/operationalDomain.mjs";
 import {projectOperationalBoard} from "./services/operationalBoardProjection.mjs";
+import {coreChangeEvents,isLockOnly} from "./utils/operationalChangeEvents.mjs";
 import {readOperationalWmsSnapshot} from "./services/operationalWmsSnapshot.mjs";
 import {projectStabStatus} from "./services/operationalScenarioProjection.mjs";
 import {getDefaultDueOffsetMinutes} from "./utils/defaultDueOffset.mjs";
@@ -1269,13 +1270,9 @@ app.use((req,res,next)=>{
 async function onCoreCommitted({result,kind,req,actor,scope}){
   markActivity("core:commit");
   const url=req?.originalUrl?.split("?")[0]??"";
-  const lockOnly=/^\/api\/protocol\/\d+\/lock$/.test(url);
-  if(!lockOnly)triggerEtbSync();
+  if(!isLockOnly(url))triggerEtbSync();
   if(["/api/protocol/stab/hochfahren","/api/admin/demo-mode"].includes(url))triggerRegionalEtb();
-  const ts=Date.now();
-  const events=[["protocol:changed",{nr:result?.nr??null,ts}]];
-  if(!lockOnly)events.push(["operational:changed",{ts}]);
-  emitPrivateSocketEvents(events,()=>true);
+  emitPrivateSocketEvents(coreChangeEvents({url,nr:result?.nr??null}),()=>true);
   if(url==="/api/admin/demo-mode"&&result?.changed){
     await recordDemoTechnicalAudit(withConfigDbClient,{actor,enabled:result.demoMode,scope,correlationId:crypto.randomUUID()});
   }

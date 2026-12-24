@@ -10,6 +10,12 @@ Die Versionsübersicht für Anwender steht in
 rein technische Bereiche (Datenbankarchitektur, Installation/Deployment, Stabilität/Sicherheit/Performance, Tests)
 sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
+## Ergänzung 24.12.2026 – Weniger Board-Abrufe, Korrekturen an Tests
+
+- Socket-Hinweis `operational:changed` (`server/utils/operationalChangeEvents.mjs`): Meldungen (anlegen, bearbeiten, abschließen) und Aufgaben tragen `board:false`. Das Einsatzboard (`App.jsx`, Filter `changesBoard`) lädt danach nicht mehr Board, Fahrzeuge und beide Gruppenlisten neu. Aufgabenboard, Meldungsübersicht und Lagekarte reagieren wie bisher, ebenso das Board auf alle übrigen und unbekannten Änderungen. Die regelmäßige Abfrage (8 bzw. 15 s) bleibt.
+- Lasttest: `json_agg` lieferte beim technischen Audit nur die Spalte `result`, Zeitwerte des ETB kamen als Text an, ein schon offener WebSocket von S2 wurde nicht gezählt. Läufe mit aktivem Stab konnten dadurch nie bestehen.
+- `18-workplace-layout.spec.mjs` an die Oberfläche angepasst und in die Playwright-Suite S3 aufgenommen. Die Scan-Tests mit Browser laufen im CI (`SCAN_TEST_CHROME`), bisher wurden sie übersprungen.
+
 ## Ergänzung 23.12.2026 – Wissensbasis: letzter Ingest und Modell sichtbar
 
 - Auswahl des Embedding-Modells aus `LLMModelManager.jsx` nach `KnowledgeIndexAdminPanel.jsx` verschoben, eigene Route `POST /api/llm/embedding-model`. `POST /api/llm/servers` ändert das Modell nicht mehr.

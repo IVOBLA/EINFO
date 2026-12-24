@@ -97,9 +97,9 @@ jobs:
       - name: S1 workplace browser tests (isolated normal server, no load)
         if: ${{ matrix.suite == 'workplace-s1' && !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: cd e2e && npx playwright test tests/16-s1-workplace.spec.mjs
-      - name: S3 workplace browser tests (isolated normal server, no load)
+      - name: S3 workplace and S1/S3 layout browser tests (isolated normal server, no load)
         if: ${{ matrix.suite == 'workplace-s3' && !contains(needs.changes.outputs.skip, matrix.suite) }}
-        run: cd e2e && npx playwright test tests/17-s3-workplace.spec.mjs
+        run: cd e2e && npx playwright test tests/17-s3-workplace.spec.mjs tests/18-workplace-layout.spec.mjs
       - name: S6 workplace browser tests (isolated normal server, no load)
         if: ${{ matrix.suite == 'workplace-s6' && !contains(needs.changes.outputs.skip, matrix.suite) }}
         run: cd e2e && npx playwright test tests/19-s6-workplace.spec.mjs
