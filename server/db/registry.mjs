@@ -162,7 +162,9 @@ export function createDatabaseRegistry({ Pool, loadTargets, roles = DATABASE_ROL
       max: target.max, idleTimeoutMillis: 30000, connectionTimeoutMillis: 5000,
       statement_timeout: target.statementTimeoutMs, application_name: `einfo-${role}`,
       // Never inherit a user-controlled PostgreSQL search_path.
-      options: "-c search_path=pg_catalog,public",
+      // Kurze Abfragen: Die JIT-Übersetzung der Board-Abfrage dauerte 4,3 s statt 0,06 s und lief unter Last
+      // in das SQL-Zeitlimit. Nur lange Geodaten-Abfragen dürfen sie weiterhin nutzen.
+      options: "-c search_path=pg_catalog,public"+(role==="geo"?"":" -c jit=off"),
     });
     // pg emits errors on idle clients; avoid leaking secrets or crashing the worker.
     pool.on("error", () => {if(role==="config"&&onConfigCacheInvalidation)onConfigCacheInvalidation?.();});

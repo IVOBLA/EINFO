@@ -808,6 +808,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     }
     const targets = readDatabaseBootstrap(env);
     registry = createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>targets});
+    assert.equal((await registry.withCoreDbClient(c=>c.query("SHOW jit"))).rows[0].jit,"off","Board-Abfrage: JIT-Übersetzung dauert länger als das SQL-Zeitlimit");
     const {createWeatherAlertRepository}=await import("../services/weather/weatherAlertRepository.mjs");
     const weatherReceipts=createWeatherAlertRepository({read:registry.withCoreDbClient,transaction:registry.coreTransaction});
     const warning={revision:"a".repeat(64),end:new Date(Date.now()+3600e3).toISOString()};
