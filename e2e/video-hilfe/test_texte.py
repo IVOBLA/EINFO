@@ -54,7 +54,7 @@ class Texte(unittest.TestCase):
 
     def test_no_duplicate_catalog_descriptions(self):
         eintraege = KATALOG["themen"] + KATALOG["meldewege"]
-        self.assertEqual(len(eintraege), 22)
+        self.assertEqual(len(eintraege), 23)
         for feld in ("titel", "zustaendig", "lernziel", "zustaendigkeit_quelle"):
             werte = [e[feld] for e in eintraege]
             self.assertEqual(len(werte), len(set(werte)), feld)

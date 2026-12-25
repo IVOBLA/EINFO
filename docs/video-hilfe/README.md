@@ -1,6 +1,6 @@
 # ESAS/EINFO – Videohilfe für Stabspersonal
 
-Arbeitsstand: 25.12.2026 · Fassung aller 22 Videos aus Produktion `b34e678`.
+Arbeitsstand: 25.12.2026 · Fassung aller 23 Videos.
 
 ## Ziel und Abgrenzung
 
@@ -8,7 +8,7 @@ Die eigenständigen Filme ergänzen die bestehenden PDF-Anleitungen; sie werden 
 
 ## Videos, Prüfberichte und Änderungen
 
-**Alle 15 Themenvideos und 7 Meldewegvideos sind neu produziert sowie fachlich und technisch geprüft. Das Anhören durch den Anwender steht aus.**
+**Alle 16 Themenvideos und 7 Meldewegvideos sind neu produziert sowie fachlich und technisch geprüft. Das Anhören durch den Anwender steht aus.**
 
 * [Übersicht mit Titel, Zuständigkeit, Lernziel, Laufzeit und Downloads](videos/README.md)
 * [Prüfbericht je Video](pruefberichte/)

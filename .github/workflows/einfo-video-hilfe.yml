@@ -63,7 +63,7 @@ jobs:
             2) pattern='0[456] –' ;;
             3) pattern='0[789] –' ;;
             4) pattern='1[012] –' ;;
-            5) pattern='1[345] –' ;;
+            5) pattern='1[3456] –' ;;
           esac
           npx playwright test -c playwright.video-hilfe.config.mjs --grep "$pattern"
       - uses: actions/upload-artifact@v4

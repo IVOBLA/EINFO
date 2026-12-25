@@ -26,7 +26,7 @@ class Responsibility(unittest.TestCase):
     """SKKM-Zuständigkeit am Videoanfang, mit Quelle im Katalog."""
 
     def test_every_film_has_responsibility_with_source(self):
-        self.assertEqual(len(THEMES), 15)
+        self.assertEqual(len(THEMES), 16)
         for name, e in {**THEMES, **ROUTES_CAT}.items():
             self.assertTrue(e.get("zustaendig"), name)
             self.assertTrue(e.get("zustaendigkeit_quelle"), name)

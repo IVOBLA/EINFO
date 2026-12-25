@@ -122,8 +122,9 @@ def tonspur(mp4, rate=22050):
 def rauschstoesse(audio, enden, rate=22050):
     """Satzenden, an denen nach dem letzten Wort noch ein lautes Rauschen kommt.
 
-    Ein Stoß ist 0,05–0,4 s lang, höchstens 12 dB leiser als die Sprache, breitbandig (viele Nulldurchgänge) und
-    durch mindestens 30 ms Stille vom letzten Wort getrennt. Ein auslautendes t, s oder ch ist leiser oder hängt am Wort."""
+    Ein Stoß ist 0,05–0,2 s lang, höchstens 12 dB leiser als die Sprache, bis zum Ende breitbandig (viele Nulldurchgänge) und
+    durch mindestens 30 ms Stille vom letzten Wort getrennt. Ein auslautendes t, s oder ch ist leiser oder hängt am Wort,
+    eine letzte Silbe wie in „Kommunikation“ endet stimmhaft."""
     n = rate // 100
     k = len(audio) // n
     if not k:
@@ -142,7 +143,8 @@ def rauschstoesse(audio, enden, rate=22050):
         j = i
         while j > grenze and laut[j - 1]:
             j -= 1
-        if 5 <= i - j <= 40 and j >= 3 and not laut[j - 3:j].any() and pegel[j:i].mean() > sprache - 12 and nulldurchgang[j:i].mean() > 0.15:
+        if (5 <= i - j <= 20 and j >= 3 and not laut[j - 3:j].any() and pegel[j:i].mean() > sprache - 12
+                and nulldurchgang[j:i].mean() > 0.15 and nulldurchgang[(i + j) // 2:i].mean() > 0.1):
             funde.append(round(j * n / rate, 2))
     return funde
 

@@ -506,6 +506,105 @@
     }
    }
   },
+  "16-stabsuebung-ohne-computer": {
+   "titel": "Stabsarbeit, Leiter ohne Computer",
+   "symbol": "paper",
+   "intro": [
+    {
+     "zeigt": [
+      "Alle"
+     ],
+     "text": "Auch wenn der Leiter ohne Computer arbeitet, ziehen alle Stabsfunktionen an einem Strang."
+    },
+    {
+     "zeigt": [
+      "LtStb"
+     ],
+     "text": "Der Leiter des Stabes liest, entscheidet und unterschreibt auf Papier."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Seine Vermerke trägt die Meldestelle in ESAS nach."
+    }
+   ],
+   "szenen": {
+    "erfassen": "Die Gemeinde Musterort ruft an: Umgestürzte Bäume versperren die Zufahrt zum Pflegeheim, außerdem fehlt dort der Strom. Die Meldestelle schreibt das Telefonat mit und kreuzt den Leiter sowie S2 und S3 an. Bewertet wird hier noch nichts, es zählt nur, was gesagt wurde.",
+    "ausdruck": "Der gespeicherte Eintrag wird noch einmal geöffnet und als einzelnes Blatt gedruckt. So bekommt der Leiter etwas in die Hand, bevor irgendwer mit der Arbeit beginnt.",
+    "nachtragen": "Seine Entscheidung steht bisher nur am Blatt. Die Meldestelle kreuzt daher S4 an und trägt die Maßnahme ein, daneben S4 als verantwortliche Stelle. Mit dem Speichern entsteht der Auftrag für S4 von allein, ganz ohne Zutun des Leiters.",
+    "abschliessen": "Passt der Wortlaut zur Vorlage, beendet die Meldestelle die Bearbeitung mit Erledigt. Das startet den Ausdruck für die Sachgebiete.",
+    "lage": "Für S2 ist die versperrte Zufahrt eine neue Einsatzstelle. Auf dem Board sehen nun alle, wo die Bäume liegen und dass ein Rüstlöschfahrzeug eingeteilt ist.",
+    "aufgabe": "S4 findet auf dem Aufgabenboard genau das, was der Leiter mit der Hand geschrieben hat. Während S4 das Aggregat organisiert, wandert die Karte in die mittlere Spalte.",
+    "etb_oeffnen": "S3 schreibt das Einsatztagebuch wie gewohnt am Bildschirm.",
+    "etb_eintrag": "Eingetragen wird, was der Leiter veranlasst hat. Der Grund steht daneben: Das Pflegeheim braucht Strom, bis die Leitung repariert ist.",
+    "etb_speichern": "Papier und ESAS sind nun auf demselben Stand. Kommt vom Pflegeheim eine Rückmeldung, geht auch sie zuerst als Blatt an den Leiter."
+   },
+   "animationen": {
+    "handoff": {
+     "titel": "Vorlage wird übergeben",
+     "rollen": [
+      "Meldestelle",
+      "LtStb"
+     ],
+     "phasen": [
+      {
+       "bild": "Einzelblatt holen",
+       "text": "Für diesen Weg braucht es kein Netzwerk, nur ein paar Schritte."
+      },
+      {
+       "bild": "Vorlage übergeben",
+       "text": "Am Tisch des Leiters wechselt das Blatt den Besitzer, dazu genügt ein kurzer Hinweis zur Dringlichkeit."
+      },
+      {
+       "bild": "Leiter entscheidet",
+       "text": "Er überlegt, was sofort geschehen muss und welches Sachgebiet das übernehmen kann."
+      }
+     ]
+    },
+    "return": {
+     "titel": "Entscheidung per Hand",
+     "rollen": [
+      "LtStb",
+      "Meldestelle"
+     ],
+     "phasen": [
+      {
+       "bild": "Leiter schreibt und unterschreibt",
+       "text": "Der Leiter ergänzt S4 und notiert darunter die Maßnahme: Notstromaggregat zum Pflegeheim. Seine Unterschrift macht den Vermerk gültig."
+      },
+      {
+       "bild": "Vorlage geht zurück",
+       "text": "Nun wandert die Vorlage zurück, damit auch ESAS davon erfährt."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Auftrag erreicht die Sachgebiete",
+     "rollen": [
+      "Meldestelle",
+      "LtStb",
+      "S2",
+      "S3",
+      "S4"
+     ],
+     "phasen": [
+      {
+       "bild": "Blätter abholen",
+       "text": "Die Meldestelle zählt nach, ob für jeden Empfänger etwas dabei ist."
+      },
+      {
+       "bild": "Blätter austeilen",
+       "text": "So wissen der Leiter, S2, S3 und S4 gleichzeitig, was beschlossen wurde."
+      },
+      {
+       "bild": "Unterschriebene Vorlage ablegen",
+       "text": "Die unterschriebene Vorlage kommt in den Ordner."
+      }
+     ]
+    }
+   }
+  },
   "Meldestelle-Eingang-LtStb-ohne-computer": {
    "titel": "Meldestelle – Eingang ohne Computer",
    "symbol": "paper",

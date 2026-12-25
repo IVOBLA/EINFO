@@ -245,7 +245,6 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 
 ### In der Aufnahme aufgefallen, an ESAS nicht geändert
 
-- Die Kopfzeile der Seite Protokolle ist schwarz mit dunkler Schrift und kaum lesbar (Filme 11 und 15).
 - S1 darf mit Personalrecht laut Server und Hilfe die Stärke auf der Einsatzkachel ändern, die Oberfläche bietet es S1 dort nicht an.
   Film 04 zeigt deshalb den Weg über die Arbeitsansicht S1.
 
@@ -262,3 +261,15 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
   `pacing_report.py` lässt höchstens 0,12 s Abstand zu.
 - **Freigabe:** Alle 22 Filme neu aus Produktion `b34e678`, Läufe 51823389925 (Themen) und 51823389894 (Meldewege); sie ersetzen die Fassung oben.
   Tempo-Prüfung 22/22 ohne Abweichung. 172 Szenenübergänge und 456 Sprechpausen gemessen, alle ohne Restgeräusch.
+
+### 25.12.2026: Neuer Film 16, Stabsübung mit Leiter ohne Computer
+
+- **Vorgabe des Anwenders:** Die Stabsübung soll es auch für den Fall geben, dass der Leiter des Stabes keinen Computer hat.
+- **Neu:** `16-stabsuebung-ohne-computer`, im Demomodus direkt nach der Stabsübung. Eigenes Beispiel (Sturm, versperrte Zufahrt, Stromausfall)
+  mit eigenen Texten. Ablauf: erfassen, Einzelausdruck, Entscheidung und Unterschrift am Blatt, Übertragung durch die Meldestelle, Abschluss,
+  Verteilung, Lage (S2), Aufgabe (S4), Einsatztagebuch (S3).
+- **Festlegung aus ESAS:** Speichert die Meldestelle eine Maßnahme mit verantwortlicher Stelle, legt der Server die Aufgabe automatisch an. Der
+  Leiter muss dafür nicht angemeldet sein.
+- **Aufnahme berichtigt:** In den Filmen 11 und 15 war die Kopfzeile der Seite Protokolle schwarz. Das lag am Aufnahmebrowser ohne Grafikkarte,
+  nicht an ESAS. Die Aufnahme schaltet den Weichzeichner jetzt ab.
+- **Rauschprüfung:** Eine stimmhaft endende letzte Silbe („Kommunikation“) gilt nicht mehr als Rauschstoß.

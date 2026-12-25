@@ -1101,3 +1101,9 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
   4. Der direkte E-Mail-Versand durch eine Stabsstelle wird nur unter der Voraussetzung gezeigt, dass der Leiter des Stabes ihn so festgelegt hat.
 - **Umsetzung:** 22 Filme neu getextet, aufgenommen und vertont; Einzelheiten in `docs/video-hilfe/AENDERUNGEN.md`.
 - **Nicht umgesetzt:** keine Änderung an ESAS selbst.
+
+## 25.12.2026 – Hilfevideos: Stabsübung auch mit Leiter ohne Computer, Ton ohne Rauschen
+
+- **Vorgabe:** Zwischen den Szenen darf kein Rauschen zu hören sein. Die Stabsübung soll auch zeigen, wie es läuft, wenn der Leiter des Stabes keinen Computer hat.
+- **Umsetzung:** Alle Filme neu vertont, die Produktion prüft Rauschen und den Abstand von Ton und Untertiteln. Neuer Film `16-stabsuebung-ohne-computer`, auswählbar im Demomodus unter „Einführung“.
+- **Nicht umgesetzt:** keine Änderung an Meldungen, Aufgaben oder Rechten.

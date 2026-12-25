@@ -75,6 +75,11 @@ class NoiseTests(unittest.TestCase):
         a = np.concatenate([self.ton(1, "wort"), self.ton(.1, "stille"), self.ton(.15, "rauschen"), self.ton(.5, "stille")])
         self.assertAlmostEqual(rauschstoesse(a, [1.25])[0], 1.1, delta=0.02)
 
+    def test_last_syllable_ending_voiced_is_no_burst(self):
+        # „Kommunika-tion“: Verschlusspause, Zischlaut, dann stimmhafter Auslaut.
+        a = np.concatenate([self.ton(1, "wort"), self.ton(.06, "stille"), self.ton(.08, "rauschen"), self.ton(.1, "wort"), self.ton(.5, "stille")])
+        self.assertEqual(rauschstoesse(a, [1.24]), [])
+
     def test_position_stays_exact_in_long_films(self):
         a = np.concatenate([self.ton(150, "stille"), self.ton(1, "wort"), self.ton(.1, "stille"), self.ton(.15, "rauschen"), self.ton(.5, "stille")])
         self.assertAlmostEqual(rauschstoesse(a, [151.25])[0], 151.1, delta=0.02)

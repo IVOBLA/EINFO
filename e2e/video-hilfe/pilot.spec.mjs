@@ -57,6 +57,10 @@ async function record(browser, testInfo, id, action) {
       const label = document.createElement("div"); label.textContent = "ESAS · ÜBUNG – fiktive Daten · " + chapter + " · " + version;
       Object.assign(label.style, { position:"fixed", bottom:"8px", left:"8px", zIndex:"2147483646", background:"#10243a", color:"#fff", padding:"6px 12px", borderRadius:"5px", font:"bold 16px sans-serif", pointerEvents:"none" });
       document.body.append(label);
+      // Der Aufnahmebrowser hat keine Grafikkarte und zeichnet den Weichzeichner halbtransparenter Kopfzeilen schwarz.
+      // Nur für die Aufnahme abschalten; am Arbeitsplatz erscheint die Kopfzeile hell.
+      const stil = document.createElement("style"); stil.textContent = "*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}";
+      document.head.append(stil);
     });
     // A non-interactive cursor marker for the recorded browser page only.
     window.addEventListener("pointermove", e => {
@@ -981,5 +985,86 @@ test("15 – Durchgängige Stabsarbeit",async({browser},ti)=>{
     await etbEntry(page, step,
       "Auftrag an S4: 200 Sandsäcke und Tauchpumpe zur Bachgasse.",
       "Keller überflutet, Wasserstand steigend; Meldung Nr. "+nr+".");
+  });
+});
+
+// Dieselbe Kette, wenn der Leiter des Stabes keinen Computer hat: Er entscheidet am Ausdruck, bestätigt also nichts in
+// ESAS. Die Meldestelle trägt Maßnahme und Verantwortlichen ein; beim Speichern legt der Server die Aufgabe für S4 an.
+test("16 – Durchgängige Stabsarbeit, Leiter ohne Computer",async({browser},ti)=>{
+  await record(browser,ti,"16-stabsuebung-ohne-computer",async(page,api,step,after)=>{
+    page.on("dialog",d=>d.accept().catch(()=>{}));
+    const text="Umgestürzte Bäume versperren die Zufahrt zum Pflegeheim. Stromausfall, Notstromaggregat benötigt.";
+    const auftrag="Notstromaggregat zum Pflegeheim";
+    const knopf=name=>page.getByRole("button",{name,exact:true});
+    const oeffnen=async nr=>{
+      await page.goto("/#/protokoll"); await expect(knopf("+ Eintrag anlegen")).toBeVisible();
+      await page.goto("/#/protokoll/edit/"+nr); await expect(page.getByText("Protokoll – Bearbeiten",{exact:false})).toBeVisible();
+    };
+    const speichern=async methode=>{
+      const antwort=page.waitForResponse(r=>/\/api\/protocol(\/\d+)?$/.test(r.url())&&r.request().method()===methode);
+      await click(knopf("Speichern")); const r=await antwort; expect(r.ok(),await r.text()).toBe(true); return r.json();
+    };
+    await loginAs(api,"MS");
+    await formStart(page);
+    await step("erfassen",async()=>{
+      await check(page.locator('input[name="infoTyp"][value="Information"]'));
+      await fill(page.locator('input[name="anvonName"]'),"Gemeinde Musterort");
+      await fill(page.locator('input[name="kanalNr"]'),"Telefon");
+      await check(page.locator('input[name="richtung"][value="ein"]'));
+      await fill(infoField(page),text);
+      for(const role of ["LtStb","S2","S3"])await check(page.locator('input[name="ergehtAn"][value="'+role+'"]'));
+    });
+    let nr;
+    await step("ausdruck",async()=>{
+      nr=(await speichern("POST")).nr;
+      await expectInOverview(page,text);
+      if(!nr) nr=(await listProtocols(api)).find(x=>x.information===text)?.nr;
+      expect(nr).toBeTruthy();
+      await oeffnen(nr);
+      const druck=page.waitForResponse(r=>r.url().endsWith("/print-single")&&r.request().method()==="POST");
+      await click(knopf("Drucken (1 Kopie)")); const r=await druck; expect(r.ok(),await r.text()).toBe(true);
+    });
+    after("handoff"); after("return");
+    await oeffnen(nr);
+    await step("nachtragen",async()=>{
+      await check(page.locator('input[name="ergehtAn"][value="S4"]'));
+      await fill(page.locator('input[name="m_massnahme_0"]'),auftrag);
+      await fill(page.locator('input[name="m_verantwortlich_0"]'),"S4");
+      await wait(1200);
+      await speichern("PUT");
+      const x=await protocolEntry(api,nr);
+      expect(x.ergehtAn).toContain("S4"); expect(x.otherRecipientConfirmation?.confirmed||false).toBe(false);
+    });
+    await oeffnen(nr);
+    await step("abschliessen",async()=>{
+      await infoField(page).hover(); await wait(3500);
+      await click(knopf("Erledigt"));
+      await expect.poll(async()=>(await protocolEntry(api,nr)).DuMeBest,{timeout:30000}).toBe(true);
+      await expect(page).toHaveURL(/#\/protokoll\/?$/,{timeout:30000});
+    });
+    after("distribute");
+    await logoutRecorded(api); await loginAs(api,"S2");
+    const stelle="Zufahrt Pflegeheim versperrt";
+    const card=await createCard(api,stelle,"incident",{typ:"Sturmschaden",ort:"Pflegeheim, Musterort",lat:46.7236,lng:14.0937});
+    await assignVehicle(api,card,"RLF Feldkirchen",7);
+    await step("lage",async()=>{
+      await board(page); await bawz(page);
+      await expect(page.getByText(stelle,{exact:true})).toBeVisible();
+      await tile(page,stelle).hover();
+    });
+    await logoutRecorded(api); await loginAs(api,"S4");
+    await step("aufgabe",async()=>{
+      await page.goto("/aufgaben"); await page.reload();
+      await expect(page.getByLabel("Rolle auswaehlen")).toHaveValue("S4");
+      // Vom Server aus der Maßnahme angelegt, Titel „Von: Gemeinde Musterort <Auftrag>“; genau eine Karte.
+      await expect(aufgabenKarte(page,auftrag)).toHaveCount(1);
+      await aufgabenKarte(page,auftrag).hover(); await wait(2500);
+      const k=aufgabenKarte(page,auftrag); await k.hover(); await click(k.getByTitle("Status weiter"));
+      await expect(page.locator('section[id="In Bearbeitung"]').getByText(auftrag).first()).toBeVisible();
+    });
+    await logoutRecorded(api); await loginAs(api,"S3");
+    await etbEntry(page, step,
+      "Auftrag an S4: Notstromaggregat zum Pflegeheim.",
+      "Stromausfall im Pflegeheim, Zufahrt durch Bäume versperrt; Meldung Nr. "+nr+".");
   });
 });

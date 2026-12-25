@@ -235,7 +235,10 @@ def intro_frame(stem,phase,t):
         # gemeinsamer Stabstisch vor den Personen
         rect(d,(40,792,1880,822),'#b68b65',r=8);d.rectangle((60,822,1860,930),fill='#c9a27c')
         for i,(x,r) in enumerate(zip(xs,leute)):
-            rect(d,(x-46,742,x+46,794),'#456779',r=6);rect(d,(x-8,762,x+8,774),'#badce6',r=4)
+            if ohne_computer(stem,r):  # Ausdruck statt Bildschirm
+                d.polygon([(x-40,800),(x-24,768),(x+48,768),(x+32,800)],fill='#fffdf5',outline='#82969f')
+                for k in range(3):d.line((x-16-k*4,776+k*7,x+36-k*4,776+k*7),fill='#90a7ad',width=2)
+            else:rect(d,(x-46,742,x+46,794),'#456779',r=6);rect(d,(x-8,762,x+8,774),'#badce6',r=4)
             schild(d,x,508 if r not in('LtStb',) else 508,{'LtStb':'Leiter','Meldestelle':'Meldestelle'}.get(r,r),aktiv(r),26)
         obj(d,960,330,film['symbol'],1)
     fusszeile(d,'Zuständig: '+namen(genannt) if phase==0 else namen(genannt) if genannt else 'Administrator')
