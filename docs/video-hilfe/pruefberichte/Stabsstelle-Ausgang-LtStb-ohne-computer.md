@@ -1,13 +1,13 @@
 # Prüfbericht – Stabsstelle – Ausgang ohne Computer
 
 * Datei: `videos/meldewege/Stabsstelle-Ausgang-LtStb-ohne-computer.mp4` (Untertitel `Stabsstelle-Ausgang-LtStb-ohne-computer.vtt`)
-* SHA256: `b337ca00e59588981ce71504fc7a153644e67acf8d99ffb0f46ed1774c1f4680`
-* Produktion: Commit `346af8d`, Lauf [51775723668](https://github.com/IVOBLA/EINFO/actions/runs/51775723668)
-* Laufzeit: 2:23 · Lautheit -20.3 LUFS · 141 Wörter/min · 43 Untertitelzeilen
+* SHA256: `e7e47d0fbc5fefb4b2a86ccc4db693124f43f8e577b2079ae8660e19184a5521`
+* Produktion: Commit `b34e678`, Lauf [51823389894](https://github.com/IVOBLA/EINFO/actions/runs/51823389894)
+* Laufzeit: 2:30 · Lautheit -19.9 LUFS · 135 Wörter/min · 43 Untertitelzeilen
 * Zuständigkeit: S2 – Lage erstellt; der Leiter des Stabes genehmigt am Ausdruck; die Meldestelle vervollständigt, übermittelt und verteilt
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.2.1 (S. 14): Schriftform durch das zuständige Sachgebiet, Genehmigung, Abfertigung durch die Meldesammelstelle; Teil C Nr. 2 (S. 33).
 * Lernziel: Einen Ausgang schreiben, am Ausdruck genehmigen lassen und bis zur Verteilung begleiten.
-* Vorschaubild: `Stabsstelle-Ausgang-LtStb-ohne-computer.jpg` bei 64.69 s
+* Vorschaubild: `Stabsstelle-Ausgang-LtStb-ohne-computer.jpg` bei 67.56 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ S2 stellt eine Frage zur Lage (gesperrte Straßen) statt eines Materialtransport
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 5,06 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s. 15 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 92 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,67 Silben/s, größte Abweichung eines Satzes 8 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 15 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 96 % der Wörter gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

@@ -1,13 +1,13 @@
 # Prüfbericht – Einsatzstellenübersicht
 
 * Datei: `videos/02-einsatzstellen.mp4` (Untertitel `02-einsatzstellen.vtt`)
-* SHA256: `0d6eae4d8a5c69415a687159e66738b1321029bbdcf48c8098c149a55a183b9d`
-* Produktion: Commit `5167047`, Lauf [51786703555](https://github.com/IVOBLA/EINFO/actions/runs/51786703555)
-* Laufzeit: 1:13 · Lautheit -20.0 LUFS · 135 Wörter/min · 20 Untertitelzeilen
+* SHA256: `abbc7d5d08aec48dfe34ef0d4d66e6200e9e20d89a862c74be9fa624f981218c`
+* Produktion: Commit `b34e678`, Lauf [51823389925](https://github.com/IVOBLA/EINFO/actions/runs/51823389925)
+* Laufzeit: 1:19 · Lautheit -19.5 LUFS · 127 Wörter/min · 20 Untertitelzeilen
 * Zuständigkeit: S2 – Lage: führt die Einsatzstellenübersicht, legt die Bezeichnungen fest und hält die Schadenslage aktuell; S3 – Einsatz: stellt die laufenden Einsätze dar und plant die Kräfte ein. Bedienung im Video: S2.
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 3.3.3 (S. 11), 5.2 (S. 17), Teil C Nr. 5 (S. 35–36); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.5.3 (S. 31) und 4.5.4 (S. 32).
 * Lernziel: Spalten, Zähler, Ansichten und Suche des Einsatzboards lesen und wissen, wer die Einsatzstellenübersicht führt.
-* Vorschaubild: `02-einsatzstellen.jpg` bei 37.27 s
+* Vorschaubild: `02-einsatzstellen.jpg` bei 38.53 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ S2 führt die Einsatzstellenübersicht (E-31 3.3.3, Teil C Nr. 5), S3 plant die 
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 5,17 Silben/s, größte Abweichung eines Satzes 8 %, keine Stille ab 2,5 s. 6 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 90 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,70 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 89 % der Wörter gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

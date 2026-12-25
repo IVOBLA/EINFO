@@ -1,13 +1,13 @@
 # Prüfbericht – Anmeldung und Navigation
 
 * Datei: `videos/01-anmeldung.mp4` (Untertitel `01-anmeldung.vtt`)
-* SHA256: `f54c7890537f0fadfb885696527da18e92786c89756fd9e0d55f82bee535377f`
-* Produktion: Commit `346af8d`, Lauf [51775723697](https://github.com/IVOBLA/EINFO/actions/runs/51775723697)
-* Laufzeit: 1:01 · Lautheit -19.9 LUFS · 130 Wörter/min · 18 Untertitelzeilen
+* SHA256: `dc09d0d285ecc72affbe2d6ab7a75bce2156c00bc55ae48b3bf4c075fa9f66f7`
+* Produktion: Commit `b34e678`, Lauf [51823389925](https://github.com/IVOBLA/EINFO/actions/runs/51823389925)
+* Laufzeit: 1:04 · Lautheit -20.1 LUFS · 124 Wörter/min · 18 Untertitelzeilen
 * Zuständigkeit: Alle Stabsfunktionen (Bedienfunktion von ESAS)
 * Quelle der Zuständigkeit: nicht SKKM-geregelt: Anmeldung und Rollen sind eine ESAS-Funktion für alle Stabsfunktionen; SKKM/E-31 enthalten dazu keine Zuständigkeit.
 * Lernziel: Persönlich anmelden, die angezeigte Rolle prüfen, zwischen den Bereichen wechseln und sich bei der Ablöse abmelden.
-* Vorschaubild: `01-anmeldung.jpg` bei 37.05 s
+* Vorschaubild: `01-anmeldung.jpg` bei 38.92 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Anmeldung und Rollen sind eine ESAS-Funktion und in SKKM nicht geregelt; das ist
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 5,18 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s. 6 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 94 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,76 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 92 % der Wörter gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

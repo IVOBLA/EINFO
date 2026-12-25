@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – Ausgang mit Computer
 
 * Datei: `videos/meldewege/Meldestelle-Ausgang-LtStb-mit-computer.mp4` (Untertitel `Meldestelle-Ausgang-LtStb-mit-computer.vtt`)
-* SHA256: `6730d4de3429e33fc358d8f47490779c9f078e279817354e52ca28de892b9436`
-* Produktion: Commit `346af8d`, Lauf [51775723668](https://github.com/IVOBLA/EINFO/actions/runs/51775723668)
-* Laufzeit: 1:10 · Lautheit -20.1 LUFS · 143 Wörter/min · 21 Untertitelzeilen
+* SHA256: `ed7d11ef9bb5f805975ef81e9a4c21bb3307d75625a363dc008860d2cb908173`
+* Produktion: Commit `b34e678`, Lauf [51823389894](https://github.com/IVOBLA/EINFO/actions/runs/51823389894)
+* Laufzeit: 1:14 · Lautheit -19.8 LUFS · 137 Wörter/min · 21 Untertitelzeilen
 * Zuständigkeit: Meldestelle: Kanal, Übermittlung, Abschluss und Verteilung eines in ESAS genehmigten Ausgangs
 * Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.9 (S. 40): Versand über die Meldesammelstelle mit Belegexemplar und Protokollierung.
 * Lernziel: Einen elektronisch genehmigten Ausgang prüfen, den Kanal ergänzen, übermitteln und belegen.
-* Vorschaubild: `Meldestelle-Ausgang-LtStb-mit-computer.jpg` bei 53.02 s
+* Vorschaubild: `Meldestelle-Ausgang-LtStb-mit-computer.jpg` bei 55.55 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Nach der Genehmigung ergänzt die Meldestelle nur noch den Kanal. Versand mit Be
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 5,14 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s. 8 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 96 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,80 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 8 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 94 % der Wörter gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

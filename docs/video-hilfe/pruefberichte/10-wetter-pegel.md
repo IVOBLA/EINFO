@@ -1,13 +1,13 @@
 # Prüfbericht – Wetterinformationen und Pegel
 
 * Datei: `videos/10-wetter-pegel.mp4` (Untertitel `10-wetter-pegel.vtt`)
-* SHA256: `0ec85134e77aebc975fdd47050e1c5c4652a3ded67b0277f9e85eb3a26767345`
-* Produktion: Commit `346af8d`, Lauf [51775723697](https://github.com/IVOBLA/EINFO/actions/runs/51775723697)
-* Laufzeit: 1:20 · Lautheit -19.7 LUFS · 132 Wörter/min · 24 Untertitelzeilen
+* SHA256: `0fe3c380daf9d10fff1e203dd0ae4d724e437815166b1a478226c50041bff603`
+* Produktion: Commit `b34e678`, Lauf [51823389925](https://github.com/IVOBLA/EINFO/actions/runs/51823389925)
+* Laufzeit: 1:26 · Lautheit -19.5 LUFS · 123 Wörter/min · 24 Untertitelzeilen
 * Zuständigkeit: S2 – Lage: beschafft und beurteilt Wetterwarnungen, Pegelstände und Prognosen als Teil der allgemeinen Lage; S3 – Einsatz führt das Einsatztagebuch.
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Teil C Nr. 6 (S. 36): Wetterwarnungen, Pegelstände und Wasserstandsprognosen in der Übersicht über die allgemeine Lage, Aufgabe von S2; BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 3.4.4 (S. 19) und 4.5.3 (S. 31); Aufgabenbild S2 in der Auflage 2006 (S. 42): Einholen von Wetterdaten, Pegelständen und Prognosen.
 * Lernziel: Warnungen und Pegel lesen und die Beurteilung von S2 im Einsatztagebuch festhalten.
-* Vorschaubild: `10-wetter-pegel.jpg` bei 26.43 s
+* Vorschaubild: `10-wetter-pegel.jpg` bei 27.17 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Pegelstände sind mit E-31 Teil C Nr. 6 (S. 36) S2 zugeordnet; die frühere Auss
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 5,14 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s. 8 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 87 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,75 Silben/s, größte Abweichung eines Satzes 5 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 8 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 90 % der Wörter gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

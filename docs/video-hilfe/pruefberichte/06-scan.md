@@ -1,13 +1,13 @@
 # Prüfbericht – Meldezettel scannen
 
 * Datei: `videos/06-scan.mp4` (Untertitel `06-scan.vtt`)
-* SHA256: `d7681ea1f555986adeb90330b231804f169973cd32c5b5d46eaa243368d1214e`
-* Produktion: Commit `346af8d`, Lauf [51775723697](https://github.com/IVOBLA/EINFO/actions/runs/51775723697)
-* Laufzeit: 1:37 · Lautheit -20.2 LUFS · 135 Wörter/min · 30 Untertitelzeilen
+* SHA256: `5001ab70565c934c58f2de3849075f7487f178075142edd6094f6f1ff5164992`
+* Produktion: Commit `b34e678`, Lauf [51823389925](https://github.com/IVOBLA/EINFO/actions/runs/51823389925)
+* Laufzeit: 1:43 · Lautheit -19.7 LUFS · 127 Wörter/min · 30 Untertitelzeilen
 * Zuständigkeit: Meldestelle: übernimmt handschriftliche Meldezettel und vergleicht sie mit dem Original.
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1 (Meldeaufnahmeformular) und 4.1.2 (S. 12–13); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.10.1 a (S. 42–43).
 * Lernziel: Meldezettel mit Passmarken einlesen, neue Meldung und Ergänzung unterscheiden, Vorschläge prüfen und speichern.
-* Vorschaubild: `06-scan.jpg` bei 58.57 s
+* Vorschaubild: `06-scan.jpg` bei 62.32 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Verschriftlichung und Kontrolle liegen bei der Meldestelle (E-31 4.1). Passmarke
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 5,09 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s. 9 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 90 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,69 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 9 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 89 % der Wörter gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

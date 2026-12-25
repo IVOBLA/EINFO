@@ -260,3 +260,5 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - **Zusätzlich behoben:** Ton und Untertitel liefen bis zum Filmende um 0,15 bis 0,5 s auseinander, auch schon in den Fassungen davor. Jede Szene
   hatte eine eigene komprimierte Tonspur, an jeder Naht kamen Füllproben dazu. Der Ton wird jetzt erst am Schluss in einem Durchgang komprimiert.
   `pacing_report.py` lässt höchstens 0,12 s Abstand zu.
+- **Freigabe:** Alle 22 Filme neu aus Produktion `b34e678`, Läufe 51823389925 (Themen) und 51823389894 (Meldewege); sie ersetzen die Fassung oben.
+  Tempo-Prüfung 22/22 ohne Abweichung. 172 Szenenübergänge und 456 Sprechpausen gemessen, alle ohne Restgeräusch.
