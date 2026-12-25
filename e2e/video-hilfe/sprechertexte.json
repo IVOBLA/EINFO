@@ -805,8 +805,8 @@
     "drucken": "Für die Genehmigung druckt S2 den Entwurf einmal aus.",
     "einarbeiten": "Die Meldestelle ruft den Ausgang auf und trägt nach, was am Blatt steht: S4 als Empfänger und die Frist im Text. Als Kanal wählt sie Telefon.",
     "druck_gesperrt": "Verteilen kann sie ihn vorerst nicht. In ESAS ist noch keine Genehmigung vermerkt, daher bleibt die Schaltfläche Drucken grau.",
-    "abbrechen": "Beim Abschluss will ESAS wissen, ob der Leiter das Original wirklich abgezeichnet hat. Fehlt sein Kürzel, brechen Sie hier ab und holen es ein.",
-    "erledigt": "Liegt das abgezeichnete Blatt vor, bestätigen Sie mit Ok. ESAS vermerkt, wer das getan hat.",
+    "abbrechen": "Ohne Kürzel des Leiters geht nichts hinaus, deshalb fragt ESAS bei Erledigt danach. Fehlt es am Blatt, wählen Sie Abbrechen, und S2 holt die Genehmigung nach. Der Bauhof wird bis dahin nicht verständigt.",
+    "erledigt": "Nach dem Gespräch wird der Ausgang abgeschlossen. Die Rückfrage beantworten Sie nun mit Ok, und ESAS vermerkt, wer das getan hat.",
     "liste": "Der grüne Haken zeigt allen, dass die Anfrage abgefertigt ist. Die Antwort des Bauhofs wird später als eigener Eingang erfasst."
    },
    "animationen": {
@@ -861,7 +861,7 @@
      "phasen": [
       {
        "bild": "Bauhof Musterort anrufen",
-       "text": "Nun ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage samt Frist weiter."
+       "text": "Hier hat der Leiter abgezeichnet. Erst jetzt ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage samt Frist weiter."
       }
      ]
     },
@@ -956,9 +956,9 @@
     }
    ],
    "szenen": {
-    "sehen": "Die Meldestelle sieht den Ausgang schon in ihrer Übersicht, denn S2 hat ihn in ESAS geschrieben. Die graue Schrift bedeutet, dass im System noch keine Genehmigung vermerkt ist.",
+    "sehen": "Die Meldestelle sieht den Ausgang schon in ihrer Übersicht, denn S2 hat ihn in ESAS geschrieben. Die graue Schrift bedeutet, dass im System noch keine Genehmigung vermerkt ist. Weiterleiten darf sie ihn so nicht.",
     "einarbeiten": "Am Blatt stehen zwei Ergänzungen: S4 soll mitlesen, und der Bauhof muss bis vierzehn Uhr antworten. Die Meldestelle übernimmt beides und trägt Telefon als Kanal ein.",
-    "kontrolle": "Ein letzter Blick auf den Empfänger, dann greift sie zum Hörer.",
+    "kontrolle": "Vor dem Weiterleiten sucht sie am Blatt das Kürzel des Leiters. Nur wenn es da ist, greift sie zum Hörer.",
     "erledigt": "Beim Klick auf Erledigt fragt ESAS nach der Abzeichnung. Die Meldestelle hat das Original vor sich liegen und antwortet mit Ok.",
     "liste": "Für eine spätere Nachfrage wechseln Sie von Offen zu Alle. Auch die Suche nach der Nummer oder nach einem Stichwort führt zum Ziel."
    },
@@ -1040,7 +1040,7 @@
    ],
    "szenen": {
     "sehen": "Die Anfrage stammt von S2, bestätigt hat sie der Leiter des Stabes. Die gelbe Zeile macht die Meldestelle darauf aufmerksam. Wer genehmigt hat, steht in der Kurzinfo zur Nummer.",
-    "kontrolle": "Vor dem Anruf prüft sie Empfänger und Wortlaut.",
+    "kontrolle": "Vor dem Anruf prüft sie Empfänger und Wortlaut. Wäre der Ausgang unbestätigt, müsste er liegen bleiben.",
     "kanal": "Offen ist nur noch der Kanal, hier Telefon. An allen übrigen Feldern kann die Meldestelle nichts mehr ändern, denn der genehmigte Wortlaut steht fest.",
     "erledigt": "Nach dem Gespräch schließt sie den Ausgang ab. Eine Frage nach dem Kürzel gibt es diesmal nicht, weil die Genehmigung schon gespeichert ist.",
     "liste": "Brauchen Sie den Ausgang noch einmal, schalten Sie die Übersicht auf Alle. Dort steht er mit Uhrzeit, Kanal und grünem Haken."
@@ -1097,7 +1097,7 @@
      "zeigt": [
       "Meldestelle"
      ],
-     "text": "Damit das im Geschäftsbuch steht, muss die Meldestelle davon erfahren."
+     "text": "Nur bei dieser direkten Kommunikation entfällt die Bestätigung vorab. Damit sie im Geschäftsbuch steht, muss die Meldestelle davon erfahren."
     }
    ],
    "szenen": {
@@ -1145,7 +1145,7 @@
       },
       {
        "bild": "Leiter ist informiert",
-       "text": "So weiß er, was ohne seine Genehmigung hinausgegangen ist."
+       "text": "So weiß er, welche Auskunft das Sachgebiet selbst erteilt hat."
       }
      ]
     }

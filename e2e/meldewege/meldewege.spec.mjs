@@ -193,7 +193,7 @@ async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{re
  }else if(label==='Stabsstelle-Ausgang-LtStb-ohne-computer'){
   // Der Leiter des Stabes genehmigt am Ausdruck; S2 bringt den Zettel zur Meldestelle.
   await as('S2',async a=>{n=await create(a,true,'03');await single(a,n);after('handoff');after('deliver')});
-  await as('MS',async m=>{await incorporate(m,n,'S4','Telefon');await printLocked(m,n);after('transmit');await cancelDone(m);await done(m,n,true);after('distribute');await overviewDone(m,n)});
+  await as('MS',async m=>{await incorporate(m,n,'S4','Telefon');await printLocked(m,n);await cancelDone(m);after('transmit');await done(m,n,true);after('distribute');await overviewDone(m,n)});
  }else if(label==='Stabsstelle-Ausgang-LtStb-mit-computer'){
   await as('S2',async a=>{n=await create(a,true,'04');after('digital')});
   await as('LTSTB',async l=>{await digital(l,n,'S4',PRUEFEN,'S2')});

@@ -273,3 +273,11 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - **Aufnahme berichtigt:** In den Filmen 11 und 15 war die Kopfzeile der Seite Protokolle schwarz. Das lag am Aufnahmebrowser ohne Grafikkarte,
   nicht an ESAS. Die Aufnahme schaltet den Weichzeichner jetzt ab.
 - **Rauschprüfung:** Eine stimmhaft endende letzte Silbe („Kommunikation“) gilt nicht mehr als Rauschstoß.
+
+### 25.12.2026: Ausgänge erst nach Bestätigung durch den Leiter
+
+- **Vorgabe des Anwenders:** Der Leiter des Stabes bestätigt jeden Ausgang, bevor die Meldestelle ihn weiterleitet. Ausgenommen ist nur die
+  direkte Kommunikation durch ein Sachgebiet selbst.
+- **Berichtigt:** Im Film „Stabsstelle – Ausgang ohne Computer“ kam die Prüfung des Kürzels erst nach dem Anruf beim Bauhof. Sie steht jetzt davor.
+- **Ergänzt:** Beide Filme „Meldestelle – Ausgang“ sagen ausdrücklich, dass ein unbestätigter Ausgang liegen bleibt. Der Film zur direkten E-Mail
+  nennt diese als einzige Ausnahme. Ein Test hält die Reihenfolge fest.

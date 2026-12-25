@@ -1107,3 +1107,9 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Vorgabe:** Zwischen den Szenen darf kein Rauschen zu hören sein. Die Stabsübung soll auch zeigen, wie es läuft, wenn der Leiter des Stabes keinen Computer hat.
 - **Umsetzung:** Alle Filme neu vertont, die Produktion prüft Rauschen und den Abstand von Ton und Untertiteln. Neuer Film `16-stabsuebung-ohne-computer`, auswählbar im Demomodus unter „Einführung“.
 - **Nicht umgesetzt:** keine Änderung an Meldungen, Aufgaben oder Rechten.
+
+## 25.12.2026 – Meldungsausgänge: Bestätigung durch den Leiter vor der Weiterleitung
+
+- **Vorgabe:** Bei Meldungsausgängen bestätigt der Leiter des Stabes immer, bevor die Meldestelle weiterleitet. Ausnahme ist nur die direkte Kommunikation durch ein Sachgebiet selbst.
+- **Umsetzung in den Hilfevideos:** Reihenfolge und Texte der Ausgangsfilme berichtigt, Test ergänzt.
+- **Stand in ESAS (nicht geändert):** Druck und „Erledigt“ sind ohne Bestätigung gesperrt; arbeitet der Leiter ohne Computer, bestätigt die Meldestelle beim Abschluss, dass das Original abgezeichnet ist.

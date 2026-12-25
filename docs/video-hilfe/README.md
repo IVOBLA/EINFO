@@ -30,7 +30,9 @@ Diese Regeln gehen älteren Abschnitten dieser Datei vor.
    die Animation hebt die Rolle hervor, von der gerade gesprochen wird, und richtet ihre Dauer nach dem Text.
 4. **Kein Text doppelt.** `test_texte.py` vergleicht alle Sätze, Animationstitel und Katalogbeschreibungen miteinander und bricht bei gleichen oder
    fast gleichen Texten ab. Gleiche Bedienschritte in mehreren Meldewegen werden jeweils aus Sicht des einzelnen Weges beschrieben.
-5. **Aussprache.** Fachwörter und Abkürzungen haben in `aussprache.json` eine Lautschrift. Neue Fachwörter dort ergänzen, nicht den Untertitel verbiegen.
+5. **Ausgänge.** Der Leiter des Stabes bestätigt jeden Ausgang, bevor die Meldestelle ihn weiterleitet. Einzige Ausnahme ist die direkte
+   Kommunikation durch ein Sachgebiet selbst (Vorgabe des Anwenders vom 25.12.2026).
+6. **Aussprache.** Fachwörter und Abkürzungen haben in `aussprache.json` eine Lautschrift. Neue Fachwörter dort ergänzen, nicht den Untertitel verbiegen.
 
 ## Produktionsvorgaben
 
