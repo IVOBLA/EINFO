@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – Ausgang mit Computer
 
 * Datei: `videos/meldewege/Meldestelle-Ausgang-LtStb-mit-computer.mp4` (Untertitel `Meldestelle-Ausgang-LtStb-mit-computer.vtt`)
-* SHA256: `9fcd797495a4d925da0b5d94ff1419e284a2429f108cbb0fc2ae97daa8c7c799`
-* Produktion: Commit `bb54ad8`, Lauf [49376890682](https://github.com/IVOBLA/EINFO/actions/runs/49376890682)
-* Laufzeit: 2:15 · Lautheit -16.0 LUFS · 112 Wörter/min · 37 Untertitelzeilen
-* Zuständigkeit: Meldestelle (Kanal ergänzen, Übermittlung, Abschluss, Austeilen)
-* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
-* Lernziel: Digital bestätigten Ausgang erkennen, den Kanal ergänzen, übermitteln, erledigen und die Ausdrucke austeilen.
-* Vorschaubild: `Meldestelle-Ausgang-LtStb-mit-computer.jpg` bei 101.58 s
+* SHA256: `6730d4de3429e33fc358d8f47490779c9f078e279817354e52ca28de892b9436`
+* Produktion: Commit `346af8d`, Lauf [51775723668](https://github.com/IVOBLA/EINFO/actions/runs/51775723668)
+* Laufzeit: 1:10 · Lautheit -20.1 LUFS · 143 Wörter/min · 21 Untertitelzeilen
+* Zuständigkeit: Meldestelle: Kanal, Übermittlung, Abschluss und Verteilung eines in ESAS genehmigten Ausgangs
+* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.9 (S. 40): Versand über die Meldesammelstelle mit Belegexemplar und Protokollierung.
+* Lernziel: Einen elektronisch genehmigten Ausgang prüfen, den Kanal ergänzen, übermitteln und belegen.
+* Vorschaubild: `Meldestelle-Ausgang-LtStb-mit-computer.jpg` bei 53.02 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: Meldestelle
-* Personenanimationen: Zuständig: Meldestelle; Meldestelle → externer Empfänger; Meldestelle → Leiter des Stabes · S4
-* Szenen: 13
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: Meldestelle
+* Personenanimationen: ; ; 
+* Szenen: 8
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle (Kanal ergänzen, Übermittlung, Abschluss, Austeilen)). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+Nach der Genehmigung ergänzt die Meldestelle nur noch den Kanal. Versand mit Beleg und Protokollierung nach SKKM 4.9.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,43 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,02 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 5,14 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s. 8 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 96 % der Wörter gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

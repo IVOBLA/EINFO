@@ -1,13 +1,13 @@
 # Prüfbericht – Wetterinformationen und Pegel
 
 * Datei: `videos/10-wetter-pegel.mp4` (Untertitel `10-wetter-pegel.vtt`)
-* SHA256: `d71e14249d0f19d68460d5fdb8f1e800a00ea54f3c3fbb147c332c6f95ba7925`
-* Produktion: Commit `fe4c297`, Lauf [49023757004](https://github.com/IVOBLA/EINFO/actions/runs/49023757004)
-* Laufzeit: 1:45 · Lautheit -15.9 LUFS · 109 Wörter/min · 29 Untertitelzeilen
-* Zuständigkeit: S2 – Lage: Wetterlage als Teil der allgemeinen Lage. Pegelstände: in SKKM-Richtlinie und E-31 nicht ausdrücklich geregelt.
-* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 3.4.4 (S. 19) und 4.5.3 (S. 31). Pegel: nicht eindeutig geregelt – im Video keine eigene Rolle für Pegel behauptet.
-* Lernziel: Warnungen und Pegel in Kopfbereich und Lagekarte lesen und die Beurteilung durch S3 im ETB dokumentieren.
-* Vorschaubild: `10-wetter-pegel.jpg` bei 32.2 s
+* SHA256: `0ec85134e77aebc975fdd47050e1c5c4652a3ded67b0277f9e85eb3a26767345`
+* Produktion: Commit `346af8d`, Lauf [51775723697](https://github.com/IVOBLA/EINFO/actions/runs/51775723697)
+* Laufzeit: 1:20 · Lautheit -19.7 LUFS · 132 Wörter/min · 24 Untertitelzeilen
+* Zuständigkeit: S2 – Lage: beschafft und beurteilt Wetterwarnungen, Pegelstände und Prognosen als Teil der allgemeinen Lage; S3 – Einsatz führt das Einsatztagebuch.
+* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Teil C Nr. 6 (S. 36): Wetterwarnungen, Pegelstände und Wasserstandsprognosen in der Übersicht über die allgemeine Lage, Aufgabe von S2; BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 3.4.4 (S. 19) und 4.5.3 (S. 31); Aufgabenbild S2 in der Auflage 2006 (S. 42): Einholen von Wetterdaten, Pegelständen und Prognosen.
+* Lernziel: Warnungen und Pegel lesen und die Beurteilung von S2 im Einsatztagebuch festhalten.
+* Vorschaubild: `10-wetter-pegel.jpg` bei 26.43 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: S2 – Lage → S3 – Einsatz
-* Personenanimationen: Zuständig: S2 – Lage
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: S2 – Lage → Stabsfunktion: S3 – Einsatz
+* Personenanimationen: 
 * Szenen: 8
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (S2 – Lage: Wetterlage als Teil der allgemeinen Lage. Pegelstände: in SKKM-Richtlinie und E-31 nicht ausdrücklich geregelt.). Quelle: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 3.4.4 (S. 19) und 4.5.3 (S. 31). Pegel: nicht eindeutig geregelt – im Video keine eigene Rolle für Pegel behauptet.. Nach „Lagekarte“ ist das bereitgestellte Lagekartenbild zu sehen. Für Pegel nennt der Sprechertext ausdrücklich, dass die Richtlinie die Zuständigkeit nicht regelt; es wird keine Rolle behauptet. Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+Pegelstände sind mit E-31 Teil C Nr. 6 (S. 36) S2 zugeordnet; die frühere Aussage „nicht eindeutig“ war falsch. Die Beurteilung kommt von S2, den Eintrag schreibt S3. Warnstufe Gelb stimmt in Meldung und Karte überein.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,34 Silben/s, größte Abweichung eines Satzes 4 %, Bildstreckung 1,00–1,00, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 5,14 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s. 8 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 87 % der Wörter gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

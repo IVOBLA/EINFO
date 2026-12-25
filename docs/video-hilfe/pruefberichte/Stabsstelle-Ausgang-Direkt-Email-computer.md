@@ -1,13 +1,13 @@
 # Prüfbericht – Stabsstelle – Ausgang per E-Mail (direkt kommuniziert)
 
 * Datei: `videos/meldewege/Stabsstelle-Ausgang-Direkt-Email-computer.mp4` (Untertitel `Stabsstelle-Ausgang-Direkt-Email-computer.vtt`)
-* SHA256: `2294a61c768ff7ee312fea5bdff2ea9c6f58bc68f2d431cae787eac7b1880e37`
-* Produktion: Commit `b567721`, Lauf [49380332163](https://github.com/IVOBLA/EINFO/actions/runs/49380332163)
-* Laufzeit: 3:36 · Lautheit -15.7 LUFS · 111 Wörter/min · 61 Untertitelzeilen
-* Zuständigkeit: Versendende Stabsstelle (Beispiel S6); Meldestelle bearbeitet fertig, druckt und teilt aus
-* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
-* Lernziel: Direkten Versand aus dem Stabspostfach mit automatisch vorbelegtem Leiter des Stabes und Kanal E-Mail fertig bearbeiten, erledigen und austeilen.
-* Vorschaubild: `Stabsstelle-Ausgang-Direkt-Email-computer.jpg` bei 162.73 s
+* SHA256: `9b17f7178a935083bb41b496359c9d655e49f74e8dda42097476d2bec31481bd`
+* Produktion: Commit `346af8d`, Lauf [51775723668](https://github.com/IVOBLA/EINFO/actions/runs/51775723668)
+* Laufzeit: 1:38 · Lautheit -20.2 LUFS · 138 Wörter/min · 29 Untertitelzeilen
+* Zuständigkeit: Versendende Stabsstelle (Beispiel S6 – Kommunikation); die Meldestelle kontrolliert, erledigt und verteilt
+* Quelle der Zuständigkeit: In der 2. Auflage der SKKM-Richtlinie (Fassung 20.08.2026) nicht vorgesehen: Nach Abschn. 4.9 (S. 40) werden Unterlagen über die Meldesammelstelle versendet; wie der Leiter der Stabsarbeit eingebunden wird, legt die Geschäftsordnung oder er selbst fest. Die Auflage 2006 kannte den kurzen Weg über ein Sachgebiet (S. 53). Der direkte Versand ist eine ESAS-Regelung (Vorgabe des Anwenders); das Video nennt deshalb die Festlegung durch den Leiter als Voraussetzung.
+* Lernziel: Eine Auskunft direkt per E-Mail geben und dafür sorgen, dass sie im Geschäftsbuch steht.
+* Vorschaubild: `Stabsstelle-Ausgang-Direkt-Email-computer.jpg` bei 44.17 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: S6 – Kommunikation → Meldestelle
-* Personenanimationen: Zuständig: S6 – Kommunikation; S6 – Kommunikation → externer Empfänger; Meldestelle → Leiter des Stabes
-* Szenen: 16
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: S6 – Kommunikation → Stabsfunktion: Meldestelle
+* Personenanimationen: ; ; 
+* Szenen: 11
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Versendende Stabsstelle (Beispiel S6); Meldestelle bearbeitet fertig, druckt und teilt aus). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+In der 2. Auflage der SKKM-Richtlinie nicht vorgesehen. Der Film nennt deshalb die Festlegung durch den Leiter als Voraussetzung und zeigt mit S6 eine Auskunft zur Erreichbarkeit aus dem eigenen Aufgabengebiet.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,37 Silben/s, größte Abweichung eines Satzes 6 %, Bildstreckung 1,00–1,04 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 5,12 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s. 11 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 93 % der Wörter gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – Ausgang ohne Computer
 
 * Datei: `videos/meldewege/Meldestelle-Ausgang-LtStb-ohne-computer.mp4` (Untertitel `Meldestelle-Ausgang-LtStb-ohne-computer.vtt`)
-* SHA256: `ec7cc2d5edbef1f0141dc29d198ca28dccba603f44dcab4bd159069e09ebd408`
-* Produktion: Commit `bb54ad8`, Lauf [49376890682](https://github.com/IVOBLA/EINFO/actions/runs/49376890682)
-* Laufzeit: 2:37 · Lautheit -16.1 LUFS · 113 Wörter/min · 41 Untertitelzeilen
-* Zuständigkeit: Meldestelle (Übermittlung und Abschluss)
-* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
-* Lernziel: Abgezeichneten Ausgang einer Stabsstelle übernehmen, Vermerke einarbeiten, übermitteln und mit Abzeichnungsbestätigung erledigen.
-* Vorschaubild: `Meldestelle-Ausgang-LtStb-ohne-computer.jpg` bei 31.0 s
+* SHA256: `15d9e94f0df87341d18496bb7a57e96f21f0d96bbd62ef349d660255d009fb2f`
+* Produktion: Commit `346af8d`, Lauf [51775723668](https://github.com/IVOBLA/EINFO/actions/runs/51775723668)
+* Laufzeit: 1:30 · Lautheit -20.0 LUFS · 146 Wörter/min · 26 Untertitelzeilen
+* Zuständigkeit: Meldestelle: Abfertigung eines am Ausdruck genehmigten Ausgangs
+* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.2.1 (S. 14): Eintrag als Ausgang mit Adressat und Uhrzeit, Belegexemplar; Musterformular Teil C Nr. 2 (S. 30–33).
+* Lernziel: Einen abgezeichneten Ausgang übernehmen, Vermerke übertragen, telefonisch durchgeben und mit Abzeichnungsbestätigung erledigen.
+* Vorschaubild: `Meldestelle-Ausgang-LtStb-ohne-computer.jpg` bei 23.7 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: Meldestelle
-* Personenanimationen: Zuständig: Meldestelle; Leiter des Stabes → S2 – Lage → Meldestelle; Meldestelle → externer Empfänger; Meldestelle → Leiter des Stabes · S3
-* Szenen: 13
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: Meldestelle
+* Personenanimationen: ; ; ; 
+* Szenen: 9
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle (Übermittlung und Abschluss)). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+Die Meldestelle fertigt einen am Papier genehmigten Ausgang ab. S4 ist durchgehend das ergänzte Sachgebiet; früher zeigte die Verteilung S3.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,38 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,05 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 5,15 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s. 9 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 95 % der Wörter gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

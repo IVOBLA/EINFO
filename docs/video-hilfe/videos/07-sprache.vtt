@@ -1,53 +1,53 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:04.631
-Für diktierte Meldungen ist die Meldestelle zuständig, weil sie
+00:00:00.450 --> 00:00:04.213
+Mündliche und telefonische Meldungen muss die Meldestelle schriftlich
 
-00:00:04.631 --> 00:00:07.352
-eingehende Informationen verschriftlicht.
+00:00:04.213 --> 00:00:04.813
+festhalten.
 
-00:00:07.702 --> 00:00:10.270
-Sie prüft den erkannten Text vor dem Speichern.
+00:00:05.263 --> 00:00:07.294
+Beim Mitschreiben hilft die Spracheingabe.
 
-00:00:11.383 --> 00:00:14.286
-In dieser Sequenz arbeitet die Meldestelle.
+00:00:07.744 --> 00:00:10.415
+Verantwortlich für den Text bleibt, wer ihn speichert.
 
-00:00:14.636 --> 00:00:19.350
-Die Spracheingabe steht bei freigeschalteter Funktion im Meldetext und
+00:00:11.517 --> 00:00:14.500
+Neben dem Feld Information steht die Schaltfläche Sprechen.
 
-00:00:19.350 --> 00:00:21.572
-im Einsatztagebuch zur Verfügung.
+00:00:14.950 --> 00:00:18.883
+Sehen Sie dort nichts, hat der Administrator die Spracheingabe für Ihre
 
-00:00:21.922 --> 00:00:24.710
-Die Schaltfläche Sprechen steht neben dem Textfeld.
+00:00:18.883 --> 00:00:20.213
+Rolle nicht freigegeben.
 
-00:00:25.850 --> 00:00:30.169
-Setzen Sie den Cursor an die gewünschte Stelle und wählen Sie Sprechen.
+00:00:21.317 --> 00:00:24.905
+Klicken Sie dorthin, wo der Text stehen soll, und dann auf Sprechen.
 
-00:00:30.519 --> 00:00:33.859
-Der Browser benötigt dafür die Mikrofonfreigabe.
+00:00:25.355 --> 00:00:29.195
+Beim ersten Mal fragt der Browser, ob er das Mikrofon benützen darf.
 
-00:00:34.209 --> 00:00:36.789
-Sprechen Sie deutlich und in ganzen Sätzen.
+00:00:29.645 --> 00:00:31.817
+Sprechen Sie ruhig und in kurzen Sätzen.
 
-00:00:37.917 --> 00:00:40.182
-Kontrollieren Sie den erkannten Text.
+00:00:32.917 --> 00:00:34.461
+Stopp beendet die Aufnahme.
 
-00:00:40.532 --> 00:00:44.476
-Ortsnamen, Zahlen und Uhrzeiten vergleichen Sie besonders genau.
+00:00:34.911 --> 00:00:38.702
+Kontrollieren Sie vor allem Ortsnamen, Hausnummern und Zeiten und
 
-00:00:44.826 --> 00:00:49.087
-Mit Stopp beenden Sie die Aufnahme und korrigieren Fehler direkt im
+00:00:38.702 --> 00:00:40.101
+ergänzen Sie, was fehlt.
 
-00:00:49.087 --> 00:00:49.659
-Textfeld.
+00:00:41.250 --> 00:00:44.839
+Auch ein Funkmitschnitt lässt sich in Text umwandeln, sofern das bei
 
-00:00:50.784 --> 00:00:54.453
-Je nach Freigabe lassen sich auch Audiodateien umschreiben.
+00:00:44.839 --> 00:00:46.052
+Ihnen eingerichtet ist.
 
-00:00:54.803 --> 00:00:59.308
-Das Ergebnis prüfen Sie und übernehmen oder verwerfen es bewusst.
+00:00:46.502 --> 00:00:49.106
+Ziehen Sie die Audiodatei auf das Textfeld.
 
-00:00:59.658 --> 00:01:01.905
-Gespeichert wird wie bei jeder Meldung.
+00:00:49.556 --> 00:00:53.022
+In die Meldung kommt nur, was Sie geprüft und übernommen haben.
 

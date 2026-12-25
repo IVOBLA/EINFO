@@ -234,3 +234,15 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - Jede Animation besteht aus Abschnitten, die mit dem gesprochenen Text wechseln. Die Rolle, von der gesprochen wird, ist hervorgehoben;
   „alle Stabsfunktionen“ zeigt auch wirklich alle.
 
+### Freigabe
+
+- Produktion `346af8d`, Läufe 51775723697 (Themen) und 51775723668 (Meldewege). Tempo-Prüfung 22/22 ohne Abweichung.
+- Maschinelle Hörprüfung mit Spracherkennung: In den neuen Filmen werden 93 % der Wörter richtig erkannt. In vier alten Filmen (03, 05, 11, 12)
+  waren es 86 %. „Kürzel“ und „Einsatztagebuch“ fielen in der ersten Produktion auf und sind in dieser Fassung berichtigt.
+- Je Szene zwei Standbilder gesichtet. Das weiße Startbild (rund 0,4 s) am Beginn der Bedienung ist entfernt.
+
+### In der Aufnahme aufgefallen, an ESAS nicht geändert
+
+- Die Kopfzeile der Seite Protokolle ist schwarz mit dunkler Schrift und kaum lesbar (Filme 11 und 15).
+- S1 darf mit Personalrecht laut Server und Hilfe die Stärke auf der Einsatzkachel ändern, die Oberfläche bietet es S1 dort nicht an.
+  Film 04 zeigt deshalb den Weg über die Arbeitsansicht S1.

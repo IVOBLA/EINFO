@@ -1,71 +1,59 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:03.710
-Für die Lagekarte ist S2 – Lage zuständig.
+00:00:00.450 --> 00:00:02.528
+Die Lagekarte führt S2 – Lage.
 
-00:00:04.060 --> 00:00:09.322
-Laut SKKM-Richtlinie führt S2 die Lagekarte, in der Gefahren und Schäden
+00:00:02.978 --> 00:00:06.984
+Sie zeigt, wo Gefahren und Schäden liegen, und sie ist die Grundlage für
 
-00:00:09.322 --> 00:00:12.100
-verortet werden, und hält sie aktuell.
+00:00:06.984 --> 00:00:07.985
+jeden Lagevortrag.
 
-00:00:13.250 --> 00:00:16.057
-In dieser Sequenz arbeitet S2 – Lage.
+00:00:09.117 --> 00:00:12.418
+S2 prüft zuerst, ob der Einsatz richtig verortet ist.
 
-00:00:16.407 --> 00:00:20.476
-In der Ansicht BAWZ zeigt die Einsatzstellenübersicht jede
+00:00:12.867 --> 00:00:15.840
+Das Ortssymbol auf der Kachel öffnet die Karte dazu.
 
-00:00:20.476 --> 00:00:21.458
-Einsatzstelle.
+00:00:16.290 --> 00:00:20.607
+Der rote Pin markiert die Einsatzstelle, daneben stehen die zugeteilten
 
-00:00:21.808 --> 00:00:24.617
-Jede Einsatzkachel hat einen Einsatzort.
+00:00:20.607 --> 00:00:21.216
+Fahrzeuge.
 
-00:00:24.967 --> 00:00:29.688
-Über Ort in Karte öffnen sehen Sie die Position des Einsatzes, die
+00:00:22.317 --> 00:00:25.571
+Liegt der Pin falsch, ziehen Sie ihn an die richtige Stelle.
 
-00:00:29.688 --> 00:00:33.336
-zugeordneten Fahrzeuge und weitere aktive Einsätze.
+00:00:26.021 --> 00:00:29.915
+ESAS speichert die neue Position, und auf der Lagekarte stimmt der Punkt
 
-00:00:34.450 --> 00:00:38.431
-Vergleichen Sie die Markierung mit der bekannten Einsatzadresse.
+00:00:29.915 --> 00:00:30.726
+dann ebenfalls.
 
-00:00:38.781 --> 00:00:42.830
-Wer bearbeiten darf, zieht die Markierung an die genaue Stelle; die
+00:00:31.850 --> 00:00:33.228
+Schließen Sie das Fenster.
 
-00:00:42.830 --> 00:00:44.401
-Position wird gespeichert.
+00:00:33.678 --> 00:00:37.410
+Die große Lagekarte öffnen Sie über die Schaltfläche im Kopfbereich.
 
-00:00:44.751 --> 00:00:47.951
-Eine falsche Position führt zu falschen Zuordnungen.
+00:00:38.517 --> 00:00:40.934
+Sie umfasst das gesamte Einsatzgebiet.
 
-00:00:49.117 --> 00:00:51.090
-Schließen führt zurück zur Übersicht.
+00:00:41.384 --> 00:00:44.554
+Einsätze und Fahrzeuge kommen laufend vom Einsatzboard.
 
-00:00:51.440 --> 00:00:54.779
-Das Lagebild selbst führt S2 in der Lagekarte.
+00:00:45.004 --> 00:00:49.358
+Im Bedienfeld ESAS schalten Sie diese und weitere Ebenen ein oder aus.
 
-00:00:55.129 --> 00:00:59.268
-Sie öffnet sich über die Schaltfläche Lagekarte im Kopfbereich.
+00:00:50.517 --> 00:00:53.969
+Mit den Werkzeugen am linken Rand zeichnet S2 Absperrungen,
 
-00:01:00.384 --> 00:01:03.463
-Die Lagekarte zeigt den gesamten Einsatzraum.
+00:00:53.969 --> 00:00:56.543
+Abschnittsgrenzen und taktische Zeichen ein.
 
-00:01:03.813 --> 00:01:08.540
-Im ESAS-Bedienfeld blenden Sie Einsätze, Fahrzeuge, Wetterwarnungen,
+00:00:56.993 --> 00:01:00.528
+Eine Fläche lässt sich mit der rechten Maustaste als Einsatzabschnitt
 
-00:01:08.540 --> 00:01:11.112
-Messstationen und Pegel ein oder aus.
-
-00:01:11.462 --> 00:01:15.514
-Die Einsätze kommen direkt aus der Einsatzstellenübersicht.
-
-00:01:16.651 --> 00:01:20.534
-Mit den Zeichenwerkzeugen der Lagekarte ergänzt S2 Sperren,
-
-00:01:20.534 --> 00:01:23.167
-Abschnittsgrenzen und taktische Zeichen.
-
-00:01:23.517 --> 00:01:27.166
-So entsteht das gemeinsame Lagebild für den ganzen Stab.
+00:01:00.528 --> 00:01:01.604
+ins Board übernehmen.
 
