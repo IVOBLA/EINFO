@@ -65,7 +65,7 @@
     "spalten": "S2 öffnet das Einsatzboard mit seinen drei Spalten. Unter Neu stehen Einsatzstellen, an denen noch niemand arbeitet, daneben die laufenden und ganz rechts die erledigten.",
     "zaehler": "Über jeder Spalte stehen Zähler für Einsätze, Abschnitte, freie Bereiche, Einheiten und Personen. So sehen Sie auf einen Blick, wo viele Kräfte gebunden sind.",
     "ansicht": "Die Ansicht Stab beschränkt sich auf Abschnitte und freie Bereiche. Schalten Sie auf BAWZ um, kommen die einzelnen Einsatzstellen dazu.",
-    "suche": "Geben Sie in der Suche einen Ort oder ein Stichwort ein, hier Bachgasse. Unpassende Kacheln werden nur ausgeblendet. Am Einsatz selbst ändert sich nichts.",
+    "suche": "Geben Sie in der Suche einen Ort oder ein Stichwort ein, hier Bachgasse. Unpassende Kacheln werden nur ausgeblendet. An den Einsätzen ändert die Suche nichts.",
     "zurueck": "Leeren Sie das Suchfeld danach wieder, sonst übersehen Sie womöglich etwas. Für den Überblick im Stab schalten Sie BAWZ wieder aus."
    }
   },
