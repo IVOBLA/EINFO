@@ -19,8 +19,6 @@ async function role(r){
  const page=await context.newPage();await page.addInitScript(role=>{
  document.addEventListener('DOMContentLoaded',()=>{
  const label=document.createElement('div');label.textContent='ESAS · ÜBUNG – fiktive Daten · '+role;Object.assign(label.style,{position:'fixed',bottom:'8px',left:'8px',zIndex:'2147483646',background:'#10243a',color:'white',padding:'8px 12px',borderRadius:'4px',font:'bold 18px sans-serif',pointerEvents:'none'});document.body.append(label);
- // Weichzeichner nur in der Aufnahme aus: Ohne Grafikkarte würde er schwarz gezeichnet.
- const stil=document.createElement('style');stil.textContent='*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}';document.head.append(stil)
  });window.addEventListener('pointermove',e=>{let m=document.querySelector('#video-help-pointer');if(!m){m=document.createElement('div');m.id='video-help-pointer';Object.assign(m.style,{position:'fixed',zIndex:'2147483647',width:'30px',height:'30px',border:'3px solid #d73535',borderRadius:'50%',pointerEvents:'none',transform:'translate(-50%,-50%)'});document.documentElement.append(m)}m.style.left=e.clientX+'px';m.style.top=e.clientY+'px'},true)
  },r);
  page.on('dialog',d=>d.accept().catch(()=>{})); // native browser print confirmation on isolated fixture only

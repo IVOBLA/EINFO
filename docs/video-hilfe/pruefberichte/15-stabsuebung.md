@@ -1,13 +1,13 @@
 # Prüfbericht – Durchgängige Stabsarbeit
 
 * Datei: `videos/15-stabsuebung.mp4` (Untertitel `15-stabsuebung.vtt`)
-* SHA256: `345fbbda22a36ad23727e2d72c13fd133947a22eecf1c5969a53e644d80eb83e`
-* Produktion: Commit `b34e678`, Lauf [51823389925](https://github.com/IVOBLA/EINFO/actions/runs/51823389925)
-* Laufzeit: 2:24 · Lautheit -19.8 LUFS · 132 Wörter/min · 41 Untertitelzeilen
+* SHA256: `15d466e1affc89f3e2d09cee2168733a109ced31a40637bbe34066d00ffa05b9`
+* Produktion: Commit `621e237`, Lauf [51834086054](https://github.com/IVOBLA/EINFO/actions/runs/51834086054)
+* Laufzeit: 2:23 · Lautheit -20.0 LUFS · 132 Wörter/min · 41 Untertitelzeilen
 * Zuständigkeit: Alle Stabsfunktionen; der Leiter des Stabes leitet die Stabsarbeit.
 * Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 3.1 (S. 13, Regelkreis der Führung), 4.4 (S. 28) und 4.9 (S. 39–41); ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (S. 12–14).
 * Lernziel: Eine Meldung von der Erfassung über Auszeichnung, Auftrag und Lage bis zum Einsatztagebuch verfolgen.
-* Vorschaubild: `15-stabsuebung.jpg` bei 22.37 s
+* Vorschaubild: `15-stabsuebung.jpg` bei 86.0 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Ablauf Erfassen, Auszeichnen, Auftrag, Lage, Einsatztagebuch folgt SKKM 4.9 und 
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 4,71 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 13 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 94 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,71 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 13 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 96 % der Wörter gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

@@ -57,10 +57,6 @@ async function record(browser, testInfo, id, action) {
       const label = document.createElement("div"); label.textContent = "ESAS · ÜBUNG – fiktive Daten · " + chapter + " · " + version;
       Object.assign(label.style, { position:"fixed", bottom:"8px", left:"8px", zIndex:"2147483646", background:"#10243a", color:"#fff", padding:"6px 12px", borderRadius:"5px", font:"bold 16px sans-serif", pointerEvents:"none" });
       document.body.append(label);
-      // Der Aufnahmebrowser hat keine Grafikkarte und zeichnet den Weichzeichner halbtransparenter Kopfzeilen schwarz.
-      // Nur für die Aufnahme abschalten; am Arbeitsplatz erscheint die Kopfzeile hell.
-      const stil = document.createElement("style"); stil.textContent = "*{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}";
-      document.head.append(stil);
     });
     // A non-interactive cursor marker for the recorded browser page only.
     window.addEventListener("pointermove", e => {

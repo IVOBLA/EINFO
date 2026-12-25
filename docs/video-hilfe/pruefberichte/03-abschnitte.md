@@ -1,13 +1,13 @@
 # Prüfbericht – Einsatzstellen und Abschnitte
 
 * Datei: `videos/03-abschnitte.mp4` (Untertitel `03-abschnitte.vtt`)
-* SHA256: `5b8e1b38fa28daaeb9cdc77764ba9fcb18c756583d4e6372be8052b123b65276`
-* Produktion: Commit `b34e678`, Lauf [51823389925](https://github.com/IVOBLA/EINFO/actions/runs/51823389925)
-* Laufzeit: 1:13 · Lautheit -20.0 LUFS · 138 Wörter/min · 22 Untertitelzeilen
+* SHA256: `c7826aca3111443ea6b5a8bff0bc0996d10daa35e10f9e9907fb92f9d5c4bd90`
+* Produktion: Commit `621e237`, Lauf [51834086054](https://github.com/IVOBLA/EINFO/actions/runs/51834086054)
+* Laufzeit: 1:14 · Lautheit -20.0 LUFS · 135 Wörter/min · 22 Untertitelzeilen
 * Zuständigkeit: S3 – Einsatz: plant die Durchführung und die räumliche Ordnung; S2 – Lage: legt die Bezeichnung fest und nimmt den Abschnitt in die Lagedarstellung auf. Bedienung im Video: S2.
 * Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 3.5 (S. 21) und 4.5.4 (S. 32); ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 5.2 (S. 17): Bezeichnung von Abschnitten beginnt bei S2. Anlage von Bereitstellungsräumen durch S2: Vorgabe des Anwenders vom 13.12.2026.
 * Lernziel: Einen Abschnitt und einen Bereitstellungsraum anlegen, zuordnen und den Status weiterschalten.
-* Vorschaubild: `03-abschnitte.jpg` bei 30.67 s
+* Vorschaubild: `03-abschnitte.jpg` bei 30.87 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ S3 plant die räumliche Ordnung (SKKM 4.5.4), S2 benennt den Abschnitt und stell
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 4,77 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, je zwei Standbilder gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 89 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,66 Silben/s, größte Abweichung eines Satzes 8 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 90 % der Wörter gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)
