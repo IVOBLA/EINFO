@@ -1,6 +1,6 @@
 # ESAS-Hilfevideos – 15 Themen und 7 Meldewege
 
-Geprüfte Fassung (Produktionen `346af8d`; Commit und Lauf je Video im Prüfbericht und in `../release.json`). Full HD, H.264/AAC, separate VTT-Untertitel, Prüfsummen in `SHA256SUMS`. Nur fiktive Übungsdaten.
+Geprüfte Fassung (Produktionen `346af8d`, `5167047`; Commit und Lauf je Video im Prüfbericht und in `../release.json`). Full HD, H.264/AAC, separate VTT-Untertitel, Prüfsummen in `SHA256SUMS`. Nur fiktive Übungsdaten.
 
 ## Themenvideos
 

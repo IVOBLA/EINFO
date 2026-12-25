@@ -237,7 +237,7 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 
 ### Freigabe
 
-- Produktion `346af8d`, Läufe 51775723697 (Themen) und 51775723668 (Meldewege). Tempo-Prüfung 22/22 ohne Abweichung.
+- Produktion `346af8d`, Läufe 51775723697 (Themen) und 51775723668 (Meldewege); Film 02 aus `5167047`, Lauf 51786703555. Tempo-Prüfung 22/22 ohne Abweichung.
   Sie bewertet Sätze ab 8 Silben (bisher ab 6), weil sich bei kürzeren Sätzen die Rate nicht verlässlich messen lässt.
 - Maschinelle Hörprüfung mit Spracherkennung: In den neuen Filmen werden 93 % der Wörter richtig erkannt. In vier alten Filmen (03, 05, 11, 12)
   waren es 86 %. „Kürzel“ und „Einsatztagebuch“ fielen in der ersten Produktion auf und sind in dieser Fassung berichtigt.

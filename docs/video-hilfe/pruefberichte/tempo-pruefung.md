@@ -5,7 +5,7 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 | Video | Dauer | Wörter/s | Silben/s | max. Abw. | Stille ≥ 2,5 s | Standbild ≥ 2,5 s | still & stumm | Streckfaktor min–max | Befund |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
 | 01-anmeldung | 61.8 s | 2.66 | 5.18 | 7% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
-| 02-einsatzstellen | 73.4 s | 2.72 | 5.12 | 10% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
+| 02-einsatzstellen | 74.0 s | 2.69 | 5.17 | 8% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
 | 03-abschnitte | 70.2 s | 2.84 | 5.08 | 6% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
 | 04-kraefte | 79.2 s | 2.61 | 5.03 | 6% | 0 | 11 | 0.0 s | 1.00–1.00 | OK |
 | 05-meldestelle | 76.2 s | 2.83 | 5.05 | 6% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
@@ -62,30 +62,30 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 22.5 | 21.876 | 0.97 | 0.21 | 1.0 |
-| 2 | original | 22.5 | 11.4 | 10.697 | 0.94 | 0.25 | 1.0 |
-| 3 | original | 33.9 | 10.9 | 10.195 | 0.94 | 0.22 | 1.0 |
-| 4 | original | 44.8 | 9.5 | 8.803 | 0.93 | 0.21 | 1.0 |
-| 5 | original | 54.3 | 10.1 | 9.426 | 0.93 | 0.26 | 1.0 |
-| 6 | original | 64.4 | 9.0 | 8.34 | 0.93 | 0.21 | 1.0 |
+| 1 | animation | 0.0 | 22.3 | 21.584 | 0.97 | 0.23 | 1.0 |
+| 2 | original | 22.3 | 11.4 | 10.724 | 0.94 | 0.23 | 1.0 |
+| 3 | original | 33.7 | 10.7 | 10.075 | 0.94 | 0.21 | 1.0 |
+| 4 | original | 44.4 | 9.7 | 8.954 | 0.93 | 0.26 | 1.0 |
+| 5 | original | 54.1 | 10.9 | 10.177 | 0.94 | 0.24 | 1.0 |
+| 6 | original | 64.9 | 9.0 | 8.316 | 0.92 | 0.23 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.35 | 4.74 | -7% | Mit der Einsatzstellenübersicht arbeiten vor allem S2 – Lage und S3 – Einsatz. |
-| 6.4 | 2.45 | 5.24 | +2% | S2 führt sie: Dort bekommt jede Einsatzstelle ihre Bezeichnung, und dort wird die Schadens |
-| 14.2 | 3.04 | 5.11 | -0% | S3 stellt die laufenden Einsätze dar und plant die Kräfte dafür ein. |
-| 18.6 | 2.76 | 4.89 | -4% | Die Bezeichnung einer Einsatzstelle gilt für den ganzen Stab. |
-| 23.0 | 2.78 | 4.86 | -5% | S2 öffnet das Einsatzboard mit seinen drei Spalten. |
-| 26.3 | 2.46 | 5.30 | +4% | Unter Neu stehen Einsatzstellen, an denen noch niemand arbeitet, daneben die laufenden und |
-| 34.4 | 2.32 | 5.18 | +1% | Über jeder Spalte stehen Zähler für Einsätze, Abschnitte, freie Bereiche, Einheiten und Pe |
-| 40.4 | 2.97 | 5.00 | -2% | So sehen Sie auf einen Blick, wo viele Kräfte gebunden sind. |
-| 45.2 | 2.78 | 5.04 | -2% | Die Ansicht Stab beschränkt sich auf Abschnitte und freie Bereiche. |
-| 49.3 | 2.32 | 5.36 | +5% | Schalten Sie auf BAWZ um, kommen die einzelnen Einsatzstellen dazu. |
-| 54.7 | 3.34 | 5.41 | +6% | Geben Sie in der Suche einen Ort oder ein Stichwort ein, hier Bachgasse. |
-| 59.1 | 2.04 | 5.31 | +4% | Unpassende Kacheln werden nur ausgeblendet. |
-| 62.0 | 3.47 | 4.62 | -10% | Am Einsatz selbst ändert sich nichts. |
-| 64.8 | 2.64 | 5.33 | +4% | Leeren Sie das Suchfeld danach wieder, sonst übersehen Sie womöglich etwas. |
-| 69.5 | 3.06 | 5.40 | +6% | Für den Überblick im Stab schalten Sie BAWZ wieder aus. |
+| 0.5 | 2.47 | 4.93 | -5% | Mit der Einsatzstellenübersicht arbeiten vor allem S2 – Lage und S3 – Einsatz. |
+| 6.2 | 2.48 | 5.39 | +4% | S2 führt sie: Dort bekommt jede Einsatzstelle ihre Bezeichnung, und dort wird die Schadens |
+| 13.9 | 3.05 | 5.26 | +2% | S3 stellt die laufenden Einsätze dar und plant die Kräfte dafür ein. |
+| 18.3 | 2.71 | 4.82 | -7% | Die Bezeichnung einer Einsatzstelle gilt für den ganzen Stab. |
+| 22.7 | 2.71 | 4.75 | -8% | S2 öffnet das Einsatzboard mit seinen drei Spalten. |
+| 26.1 | 2.47 | 5.31 | +3% | Unter Neu stehen Einsatzstellen, an denen noch niemand arbeitet, daneben die laufenden und |
+| 34.1 | 2.32 | 5.17 | +0% | Über jeder Spalte stehen Zähler für Einsätze, Abschnitte, freie Bereiche, Einheiten und Pe |
+| 40.2 | 3.08 | 5.31 | +3% | So sehen Sie auf einen Blick, wo viele Kräfte gebunden sind. |
+| 44.9 | 2.72 | 4.90 | -5% | Die Ansicht Stab beschränkt sich auf Abschnitte und freie Bereiche. |
+| 49.0 | 2.29 | 5.26 | +2% | Schalten Sie auf BAWZ um, kommen die einzelnen Einsatzstellen dazu. |
+| 54.5 | 3.09 | 5.25 | +2% | Geben Sie in der Suche einen Ort oder ein Stichwort ein, hier Bachgasse. |
+| 59.2 | 2.01 | 5.24 | +1% | Unpassende Kacheln werden nur ausgeblendet. |
+| 62.1 | 3.28 | 5.14 | -0% | An den Einsätzen ändert die Suche nichts. |
+| 65.4 | 2.66 | 5.36 | +4% | Leeren Sie das Suchfeld danach wieder, sonst übersehen Sie womöglich etwas. |
+| 70.0 | 3.05 | 5.43 | +5% | Für den Überblick im Stab schalten Sie BAWZ wieder aus. |
 
 Befunde: keine
 

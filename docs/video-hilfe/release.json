@@ -5,9 +5,9 @@
   "sha256": "f54c7890537f0fadfb885696527da18e92786c89756fd9e0d55f82bee535377f"
  },
  "02-einsatzstellen": {
-  "commit": "346af8d",
-  "run": "51775723697",
-  "sha256": "22b049740f6ae7aa0a4d4c113256c9f0b70ffb122235aa543b78d0c924658fd9"
+  "commit": "5167047",
+  "run": "51786703555",
+  "sha256": "0d6eae4d8a5c69415a687159e66738b1321029bbdcf48c8098c149a55a183b9d"
  },
  "03-abschnitte": {
   "commit": "346af8d",
