@@ -230,13 +230,15 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - Alle Sprechertexte sind neu formuliert und stehen in `e2e/video-hilfe/sprechertexte.json`. Kein Satz, kein Animationstitel und keine
   Beschreibung im Katalog kommt zweimal vor; `test_texte.py` prüft das bei jeder Produktion.
 - Stimme „Thorsten“ jetzt in der Qualitätsstufe high, mit Lautschrift für rund 100 Fachwörter und Abkürzungen (z. B. Einsatztagebuch,
-  Stabsstelle, E-Mail, SKKM) und etwas ruhigerem Tempo.
+  Stabsstelle, E-Mail, SKKM). Das Sprechtempo ist rund 10 bis 15 % höher als bisher (4,9 bis 5,2 statt 4,3 bis 4,5 Silben je Sekunde),
+  Pausen zwischen Sätzen sind 0,45 s lang.
 - Jede Animation besteht aus Abschnitten, die mit dem gesprochenen Text wechseln. Die Rolle, von der gesprochen wird, ist hervorgehoben;
   „alle Stabsfunktionen“ zeigt auch wirklich alle.
 
 ### Freigabe
 
 - Produktion `346af8d`, Läufe 51775723697 (Themen) und 51775723668 (Meldewege). Tempo-Prüfung 22/22 ohne Abweichung.
+  Sie bewertet Sätze ab 8 Silben (bisher ab 6), weil sich bei kürzeren Sätzen die Rate nicht verlässlich messen lässt.
 - Maschinelle Hörprüfung mit Spracherkennung: In den neuen Filmen werden 93 % der Wörter richtig erkannt. In vier alten Filmen (03, 05, 11, 12)
   waren es 86 %. „Kürzel“ und „Einsatztagebuch“ fielen in der ersten Produktion auf und sind in dieser Fassung berichtigt.
 - Je Szene zwei Standbilder gesichtet. Das weiße Startbild (rund 0,4 s) am Beginn der Bedienung ist entfernt.

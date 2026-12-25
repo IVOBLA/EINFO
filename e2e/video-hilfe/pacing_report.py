@@ -15,7 +15,7 @@ Misst je Video:
 
 Grenzwerte (Abnahmekriterien):
   * Streckfaktor 0,90 … 1,10
-  * Sprechrate je Satz höchstens ±10 % vom Videomittel (Sätze ab 6 Silben)
+  * Sprechrate je Satz höchstens ±10 % vom Videomittel (Sätze ab 8 Silben)
   * keine Stille ≥ 2,5 s
 
 Aufruf:

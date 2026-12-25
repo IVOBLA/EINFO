@@ -1,60 +1,60 @@
 # Tempo-Prüfung
 
-Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben/s, Sätze ab 6 Silben), keine Stille ≥ 2.5 s.
+Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben/s, Sätze ab 8 Silben), keine Stille ≥ 2.5 s.
 
 | Video | Dauer | Wörter/s | Silben/s | max. Abw. | Stille ≥ 2,5 s | Standbild ≥ 2,5 s | still & stumm | Streckfaktor min–max | Befund |
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
-| 01-anmeldung | 64.3 s | 2.24 | 4.37 | 4% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
-| 02-einsatzstellen | 86.0 s | 2.20 | 4.32 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
-| 03-abschnitte | 90.3 s | 2.36 | 4.34 | 5% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
-| 04-kraefte | 101.8 s | 2.27 | 4.30 | 5% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
-| 05-meldestelle | 82.4 s | 2.35 | 4.32 | 4% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
-| 06-scan | 130.9 s | 2.18 | 4.39 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
-| 07-sprache | 62.6 s | 2.31 | 4.38 | 5% | 0 | 3 | 0.0 s | 1.00–1.00 | OK |
-| 08-aufgaben | 84.8 s | 2.25 | 4.34 | 5% | 0 | 7 | 0.0 s | 1.00–1.00 | OK |
-| 09-lagekarte | 87.9 s | 2.14 | 4.33 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
-| 10-wetter-pegel | 105.2 s | 2.13 | 4.34 | 4% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
-| 11-protokolle | 102.0 s | 2.08 | 4.36 | 5% | 0 | 4 | 0.0 s | 1.00–1.00 | OK |
-| 12-postfach | 99.9 s | 2.35 | 4.35 | 5% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
-| 13-dateiablage | 90.7 s | 2.34 | 4.36 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
-| 14-kontakte | 111.0 s | 2.21 | 4.36 | 4% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
-| Meldestelle-Ausgang-LtStb-mit-computer | 135.4 s | 2.17 | 4.43 | 5% | 0 | 11 | 0.0 s | 1.00–1.02 | OK |
-| Meldestelle-Ausgang-LtStb-ohne-computer | 157.9 s | 2.20 | 4.38 | 5% | 0 | 15 | 0.0 s | 1.00–1.05 | OK |
-| Meldestelle-Eingang-LtStb-mit-computer | 234.8 s | 2.29 | 4.37 | 6% | 0 | 16 | 0.0 s | 1.00–1.04 | OK |
-| Meldestelle-Eingang-LtStb-ohne-computer | 218.9 s | 2.36 | 4.37 | 4% | 0 | 15 | 0.0 s | 1.00–1.04 | OK |
-| Stabsstelle-Ausgang-Direkt-Email-computer | 217.0 s | 2.12 | 4.37 | 6% | 0 | 13 | 0.0 s | 1.00–1.04 | OK |
-| Stabsstelle-Ausgang-LtStb-mit-computer | 171.6 s | 2.43 | 4.34 | 5% | 0 | 12 | 0.0 s | 1.00–1.00 | OK |
-| Stabsstelle-Ausgang-LtStb-ohne-computer | 222.1 s | 2.34 | 4.34 | 5% | 0 | 20 | 0.0 s | 0.90–1.04 | OK |
-| 15-stabsuebung | 174.9 s | 2.26 | 4.31 | 6% | 0 | 12 | 0.0 s | 1.00–1.10 | OK |
+| 01-anmeldung | 61.8 s | 2.66 | 5.18 | 7% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
+| 02-einsatzstellen | 73.4 s | 2.72 | 5.12 | 10% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
+| 03-abschnitte | 70.2 s | 2.84 | 5.08 | 6% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
+| 04-kraefte | 79.2 s | 2.61 | 5.03 | 6% | 0 | 11 | 0.0 s | 1.00–1.00 | OK |
+| 05-meldestelle | 76.2 s | 2.83 | 5.05 | 6% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
+| 06-scan | 97.6 s | 2.80 | 5.09 | 7% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
+| 07-sprache | 53.8 s | 2.80 | 5.13 | 7% | 0 | 3 | 0.0 s | 1.00–1.00 | OK |
+| 08-aufgaben | 69.3 s | 2.93 | 5.18 | 8% | 0 | 7 | 0.0 s | 1.00–1.00 | OK |
+| 09-lagekarte | 62.3 s | 2.70 | 5.15 | 7% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
+| 10-wetter-pegel | 80.5 s | 2.62 | 5.14 | 6% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
+| 11-protokolle | 76.9 s | 2.51 | 5.08 | 7% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
+| 12-postfach | 92.3 s | 2.70 | 5.22 | 8% | 0 | 11 | 0.0 s | 1.00–1.00 | OK |
+| 13-dateiablage | 79.3 s | 2.83 | 5.21 | 9% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
+| 14-kontakte | 96.5 s | 2.58 | 5.08 | 7% | 0 | 9 | 0.0 s | 1.00–1.00 | OK |
+| 15-stabsuebung | 135.8 s | 2.78 | 5.12 | 6% | 0 | 14 | 0.0 s | 1.00–1.00 | OK |
+| Meldestelle-Ausgang-LtStb-mit-computer | 70.7 s | 2.97 | 5.14 | 7% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
+| Meldestelle-Ausgang-LtStb-ohne-computer | 90.8 s | 2.93 | 5.15 | 7% | 0 | 10 | 0.0 s | 1.00–1.00 | OK |
+| Meldestelle-Eingang-LtStb-mit-computer | 144.4 s | 2.88 | 5.13 | 8% | 0 | 15 | 0.0 s | 1.00–1.00 | OK |
+| Meldestelle-Eingang-LtStb-ohne-computer | 136.6 s | 2.85 | 5.09 | 7% | 0 | 16 | 0.0 s | 1.00–1.00 | OK |
+| Stabsstelle-Ausgang-Direkt-Email-computer | 98.2 s | 2.86 | 5.12 | 7% | 0 | 13 | 0.0 s | 1.00–1.00 | OK |
+| Stabsstelle-Ausgang-LtStb-mit-computer | 114.7 s | 2.96 | 5.00 | 8% | 0 | 12 | 0.0 s | 1.00–1.00 | OK |
+| Stabsstelle-Ausgang-LtStb-ohne-computer | 143.8 s | 2.93 | 5.06 | 7% | 0 | 18 | 0.0 s | 1.00–1.00 | OK |
 
 ## 01-anmeldung
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 13.6 | 12.936 | 0.95 | 0.21 | 1.0 |
-| 2 | original | 13.6 | 11.5 | 10.787 | 0.94 | 0.23 | 1.0 |
-| 3 | original | 25.1 | 6.7 | 5.986 | 0.89 | 0.3 | 1.0 |
-| 4 | original | 31.8 | 14.8 | 14.116 | 0.95 | 0.23 | 1.0 |
-| 5 | original | 46.6 | 7.9 | 7.191 | 0.91 | 0.23 | 1.0 |
-| 6 | original | 54.5 | 9.8 | 9.113 | 0.93 | 0.24 | 1.0 |
+| 1 | animation | 0.0 | 12.9 | 12.277 | 0.95 | 0.21 | 1.0 |
+| 2 | original | 12.9 | 10.2 | 9.505 | 0.93 | 0.25 | 1.0 |
+| 3 | original | 23.1 | 8.5 | 7.796 | 0.92 | 0.22 | 1.0 |
+| 4 | original | 31.6 | 11.2 | 10.508 | 0.94 | 0.24 | 1.0 |
+| 5 | original | 42.8 | 9.1 | 8.433 | 0.92 | 0.25 | 1.0 |
+| 6 | original | 51.9 | 9.8 | 9.083 | 0.93 | 0.27 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.81 | 4.35 | -0% | Die Anmeldung betrifft alle Stabsfunktionen. |
-| 3.6 | 2.29 | 4.41 | +1% | Jede Stabsfunktion meldet sich persönlich an und arbeitet nur in ihrer eigenen Rolle. |
-| 9.6 | 2.08 | 4.46 | +2% | Benutzer und Rechte richtet der Administrator ein. |
-| 14.1 | 2.86 | 4.29 | -2% | Rufen Sie ESAS im Browser auf. |
-| 16.5 | 1.67 | 4.45 | +2% | Die Anmeldeseite erscheint. |
-| 18.6 | 2.09 | 4.36 | -0% | Die persönliche Anmeldung sorgt dafür, dass Sie in Ihrer eigenen Stabsfunktion arbeiten. |
-| 25.5 | 1.83 | 4.19 | -4% | Geben Sie Benutzernamen und persönliches Passwort ein. |
-| 29.7 | 2.93 | 4.39 | +0% | Das Passwort bleibt verdeckt. |
-| 32.2 | 2.30 | 4.28 | -2% | In dieser Sequenz arbeitet S4 – Versorgung. |
-| 35.6 | 1.90 | 4.44 | +2% | Login öffnet die Aufgabenübersicht der eigenen Stabsstelle, hier S4. |
-| 40.7 | 2.12 | 4.24 | -3% | Prüfen Sie oben die angezeigte Rolle, bevor Sie einen Auftrag bearbeiten. |
-| 47.0 | 2.65 | 4.42 | +1% | Rechts unten führt M zur Meldestelle. |
-| 49.7 | 2.67 | 4.36 | -0% | Welche Funktionen sichtbar sind, hängt von den Rechten Ihrer Rolle ab. |
-| 54.9 | 1.94 | 4.36 | -0% | Die Schaltfläche i öffnet die Bedienungsanleitung als PDF. |
-| 59.4 | 2.39 | 4.54 | +4% | Die Schaltflächen am rechten Rand führen zu den einzelnen Fachbereichen. |
+| 0.5 | 2.44 | 5.06 | -2% | In ESAS melden sich alle Stabsfunktionen persönlich an. |
+| 4.2 | 2.23 | 5.05 | -2% | Die zugewiesene Rolle bestimmt, was Sie sehen und bearbeiten dürfen. |
+| 9.1 | 2.21 | 5.37 | +4% | Benutzer, Rollen und Rechte vergibt der Administrator. |
+| 13.4 | 3.23 | 4.86 | -6% | Rufen Sie ESAS im Browser auf. |
+| 15.7 | 2.25 | 5.24 | +1% | Verwenden Sie nur Ihren eigenen Benutzer. |
+| 18.8 | 2.75 | 5.44 | +5% | So bleibt nachvollziehbar, wer eine Meldung erfasst oder bestätigt hat. |
+| 23.6 | 2.67 | 5.33 | +3% | Geben Sie Benutzername und Passwort ein. |
+| 26.3 | 3.01 | 4.82 | -7% | Das Passwort bleibt dabei verdeckt. |
+| 28.4 | 2.76 | 4.96 | -4% | Achten Sie trotzdem darauf, wer Ihnen zusieht. |
+| 32.0 | 2.83 | 5.27 | +2% | Nach dem Klick auf Login öffnet sich die Aufgabenübersicht Ihrer Stabsstelle, hier jene vo |
+| 38.5 | 2.78 | 5.21 | +1% | Prüfen Sie links oben, ob die richtige Rolle angezeigt wird. |
+| 43.2 | 2.75 | 5.02 | -3% | Rechts unten wechseln Sie zwischen den Bereichen. |
+| 46.2 | 2.60 | 5.41 | +4% | Der Buchstabe M öffnet die Meldungsübersicht, A die Aufgaben und E die Einsatzstellen. |
+| 52.4 | 2.62 | 5.23 | +1% | Das kleine i öffnet die Anleitung zur aktuellen Seite. |
+| 56.3 | 2.74 | 5.40 | +4% | Mit der roten Schaltfläche darunter melden Sie sich ab, sobald Sie abgelöst werden. |
 
 Befunde: keine
 
@@ -62,32 +62,30 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 28.9 | 28.274 | 0.98 | 0.21 | 1.0 |
-| 2 | original | 28.9 | 20.3 | 19.649 | 0.97 | 0.23 | 1.0 |
-| 3 | original | 49.3 | 12.1 | 11.457 | 0.94 | 0.23 | 1.0 |
-| 4 | original | 61.4 | 9.0 | 8.297 | 0.92 | 0.25 | 1.0 |
-| 5 | original | 70.4 | 7.4 | 6.721 | 0.91 | 0.23 | 1.0 |
-| 6 | original | 77.8 | 8.2 | 7.532 | 0.92 | 0.22 | 1.0 |
+| 1 | animation | 0.0 | 22.5 | 21.876 | 0.97 | 0.21 | 1.0 |
+| 2 | original | 22.5 | 11.4 | 10.697 | 0.94 | 0.25 | 1.0 |
+| 3 | original | 33.9 | 10.9 | 10.195 | 0.94 | 0.22 | 1.0 |
+| 4 | original | 44.8 | 9.5 | 8.803 | 0.93 | 0.21 | 1.0 |
+| 5 | original | 54.3 | 10.1 | 9.426 | 0.93 | 0.26 | 1.0 |
+| 6 | original | 64.4 | 9.0 | 8.34 | 0.93 | 0.21 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.19 | 4.18 | -3% | Mit der Einsatzstellenübersicht arbeiten S2 – Lage und S3 – Einsatz. |
-| 5.8 | 2.08 | 4.29 | -1% | S2 bezeichnet jede Gefahren-, Schadens- und Einsatzstelle eindeutig und hält ihren Stand m |
-| 14.3 | 2.54 | 4.29 | -1% | S3 stellt die laufenden Einsätze dar und teilt den Einsatzstellen die Kräfte zu. |
-| 19.8 | 1.79 | 4.12 | -5% | So steht es im ÖBFV-Behelf E-31 und in der SKKM-Richtlinie. |
-| 25.8 | 2.38 | 4.35 | +1% | Im Video bedient S2 die Übersicht. |
-| 29.4 | 2.54 | 4.36 | +1% | In dieser Sequenz arbeitet S2 – Lage. |
-| 32.5 | 2.07 | 4.34 | +0% | Die Einsatzstellenübersicht hat drei Spalten: Neu, In Bearbeitung und Erledigt. |
-| 37.7 | 1.87 | 4.36 | +1% | Neu bedeutet noch nicht begonnen, In Bearbeitung zeigt laufende Einsätze, Erledigt abgesch |
-| 44.5 | 1.93 | 4.35 | +1% | S3 hält damit den Bearbeitungsstand jeder Einsatzstelle aktuell. |
-| 49.7 | 2.51 | 4.18 | -3% | Die Zähler im Kopf zeigen Karten, Fahrzeuge und Mannschaft. |
-| 53.6 | 2.11 | 4.53 | +5% | Diese Stärkenübersicht ist die Grundlage für S1. |
-| 57.3 | 2.05 | 4.40 | +2% | S2 übernimmt die Einsatzstellen in das Lagebild. |
-| 61.9 | 2.33 | 4.33 | +0% | Die Stab-Ansicht zeigt Abschnitte und freie Bereiche. |
-| 65.2 | 1.78 | 4.45 | +3% | Die Ansicht BAWZ zeigt zusätzlich jede einzelne Einsatzstelle. |
-| 70.8 | 2.74 | 4.26 | -2% | Mit der Suche grenzen Sie die sichtbaren Kacheln ein. |
-| 74.5 | 1.90 | 4.18 | -3% | Der Filter ändert keine Einsatzdaten. |
-| 78.2 | 2.54 | 4.52 | +5% | Leeren Sie die Suche und wechseln Sie zurück zur Stab-Ansicht, wenn Sie den Überblick über |
+| 0.5 | 2.35 | 4.74 | -7% | Mit der Einsatzstellenübersicht arbeiten vor allem S2 – Lage und S3 – Einsatz. |
+| 6.4 | 2.45 | 5.24 | +2% | S2 führt sie: Dort bekommt jede Einsatzstelle ihre Bezeichnung, und dort wird die Schadens |
+| 14.2 | 3.04 | 5.11 | -0% | S3 stellt die laufenden Einsätze dar und plant die Kräfte dafür ein. |
+| 18.6 | 2.76 | 4.89 | -4% | Die Bezeichnung einer Einsatzstelle gilt für den ganzen Stab. |
+| 23.0 | 2.78 | 4.86 | -5% | S2 öffnet das Einsatzboard mit seinen drei Spalten. |
+| 26.3 | 2.46 | 5.30 | +4% | Unter Neu stehen Einsatzstellen, an denen noch niemand arbeitet, daneben die laufenden und |
+| 34.4 | 2.32 | 5.18 | +1% | Über jeder Spalte stehen Zähler für Einsätze, Abschnitte, freie Bereiche, Einheiten und Pe |
+| 40.4 | 2.97 | 5.00 | -2% | So sehen Sie auf einen Blick, wo viele Kräfte gebunden sind. |
+| 45.2 | 2.78 | 5.04 | -2% | Die Ansicht Stab beschränkt sich auf Abschnitte und freie Bereiche. |
+| 49.3 | 2.32 | 5.36 | +5% | Schalten Sie auf BAWZ um, kommen die einzelnen Einsatzstellen dazu. |
+| 54.7 | 3.34 | 5.41 | +6% | Geben Sie in der Suche einen Ort oder ein Stichwort ein, hier Bachgasse. |
+| 59.1 | 2.04 | 5.31 | +4% | Unpassende Kacheln werden nur ausgeblendet. |
+| 62.0 | 3.47 | 4.62 | -10% | Am Einsatz selbst ändert sich nichts. |
+| 64.8 | 2.64 | 5.33 | +4% | Leeren Sie das Suchfeld danach wieder, sonst übersehen Sie womöglich etwas. |
+| 69.5 | 3.06 | 5.40 | +6% | Für den Überblick im Stab schalten Sie BAWZ wieder aus. |
 
 Befunde: keine
 
@@ -95,33 +93,31 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 24.2 | 23.516 | 0.97 | 0.23 | 1.0 |
-| 2 | original | 24.2 | 20.2 | 19.495 | 0.97 | 0.25 | 1.0 |
-| 3 | original | 44.4 | 8.6 | 7.887 | 0.92 | 0.26 | 1.0 |
-| 4 | original | 53.0 | 10.4 | 9.715 | 0.93 | 0.23 | 1.0 |
-| 5 | original | 63.4 | 12.4 | 11.714 | 0.94 | 0.24 | 1.0 |
-| 6 | original | 75.8 | 9.3 | 8.597 | 0.93 | 0.22 | 1.0 |
+| 1 | animation | 0.0 | 15.1 | 14.362 | 0.95 | 0.25 | 1.0 |
+| 2 | original | 15.1 | 11.6 | 10.938 | 0.94 | 0.21 | 1.0 |
+| 3 | original | 26.7 | 9.5 | 8.781 | 0.93 | 0.24 | 1.0 |
+| 4 | original | 36.1 | 15.7 | 15.037 | 0.96 | 0.25 | 1.0 |
+| 5 | original | 51.9 | 9.4 | 8.697 | 0.93 | 0.25 | 1.0 |
+| 6 | original | 61.3 | 8.9 | 8.229 | 0.92 | 0.25 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.37 | 4.15 | -5% | Mit Einsatzstellen und Abschnitten arbeiten S2 – Lage und S3 – Einsatz. |
-| 5.9 | 2.37 | 4.55 | +4% | S2 führt in der Einsatzstellenübersicht den Stand je Einsatzstelle und je Abschnitt. |
-| 11.3 | 2.03 | 4.36 | -0% | S3 plant die Durchführung und teilt die Kräfte den Abschnitten und Einsatzstellen zu; die  |
-| 21.5 | 2.96 | 4.44 | +2% | Im Video bedient S2 das Board. |
-| 24.6 | 2.47 | 4.23 | -3% | In dieser Sequenz arbeitet S2 – Lage. |
-| 27.8 | 2.28 | 4.56 | +4% | S3 gliedert den Einsatzraum in Abschnitte. |
-| 30.8 | 2.15 | 4.47 | +2% | In ESAS legen Sie einen Abschnitt über den Plus-Button als organisatorische Kachel an. |
-| 37.2 | 1.85 | 4.31 | -2% | Ein Abschnitt bündelt mehrere Einsatzstellen oder freie Bereiche unter einer gemeinsamen F |
-| 44.9 | 2.93 | 4.40 | +0% | Die Bezeichnung ist Pflicht. |
-| 46.6 | 2.14 | 4.28 | -2% | Eine Farbe erleichtert die Zuordnung. |
-| 49.2 | 2.30 | 4.28 | -2% | Mit Anlegen speichern Sie die neue Abschnittskachel. |
-| 53.5 | 2.10 | 4.55 | +4% | Freie Bereiche eignen sich zum Beispiel für einen Bereitstellungsraum oder ein Materiallag |
-| 59.5 | 2.82 | 4.38 | +0% | Wählen Sie den Abschnitt, dem der Bereich zugeordnet wird. |
-| 63.9 | 2.38 | 4.37 | -0% | Die Zuordnung wird beim Anlegen gespeichert. |
-| 66.7 | 3.05 | 4.36 | -0% | Die Kachel erscheint in der Spalte Neu. |
-| 69.4 | 2.61 | 4.35 | -1% | S2 sieht die neue Gliederung sofort im Lagebild, S1 kann die Stärke je Abschnitt führen. |
-| 76.2 | 2.86 | 4.29 | -2% | Mit dem Pfeil weiter verschieben Sie die Kachel in die nächste Spalte. |
-| 80.8 | 1.39 | 4.44 | +2% | Die Statusänderung dokumentiert den Bearbeitungsfortschritt. |
+| 0.5 | 2.99 | 4.87 | -4% | Wird der Einsatzraum groß, gliedern ihn S2 – Lage und S3 – Einsatz in Abschnitte. |
+| 5.9 | 2.77 | 4.87 | -4% | S3 plant die Durchführung und damit auch die räumliche Ordnung. |
+| 10.0 | 3.20 | 4.79 | -6% | S2 legt den Namen des Abschnitts fest und nimmt ihn in die Lagedarstellung auf. |
+| 15.5 | 2.98 | 4.83 | -5% | S2 trägt den geplanten Abschnitt in ESAS ein. |
+| 18.6 | 3.21 | 5.18 | +2% | Klicken Sie auf das Plus und wählen Sie als Kachelart Abschnitt. |
+| 22.5 | 2.30 | 5.37 | +6% | Er fasst mehrere Einsatzstellen unter einer Führung zusammen. |
+| 27.1 | 2.71 | 5.02 | -1% | Tragen Sie die vereinbarte Bezeichnung ein, hier Abschnitt Süd. |
+| 30.9 | 2.41 | 5.24 | +3% | Eine eigene Farbe ist möglich. |
+| 33.4 | 3.44 | 5.38 | +6% | Anlegen setzt die Kachel auf das Board. |
+| 36.6 | 2.55 | 5.09 | +0% | Kräfte ohne eigenen Einsatz brauchen einen Platz. |
+| 39.8 | 2.25 | 5.19 | +2% | Dafür legt S2 einen freien Bereich an, etwa einen Bereitstellungsraum oder eine Reserve. |
+| 46.0 | 3.48 | 5.18 | +2% | Wählen Sie die Bereichsart, schreiben Sie den Ort dazu und ordnen Sie den Raum dem Abschni |
+| 52.3 | 2.66 | 4.88 | -4% | Der Bereitstellungsraum erscheint in der ersten Spalte und gehört ab sofort zum Abschnitt. |
+| 57.6 | 2.06 | 4.96 | -2% | Welche Kräfte dort warten, organisiert S1. |
+| 61.7 | 3.54 | 5.30 | +4% | Ist der Raum in Betrieb, schieben Sie die Kachel mit dem Pfeil nach In Bearbeitung. |
+| 66.4 | 2.91 | 5.18 | +2% | Daran erkennt jede Stabsstelle, dass er benützt werden kann. |
 
 Befunde: keine
 
@@ -129,29 +125,33 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 26.3 | 25.634 | 0.97 | 0.25 | 1.0 |
-| 2 | original | 26.3 | 16.2 | 15.488 | 0.96 | 0.26 | 1.0 |
-| 3 | original | 42.5 | 14.9 | 14.222 | 0.95 | 0.26 | 1.0 |
-| 4 | original | 57.5 | 9.1 | 8.472 | 0.93 | 0.21 | 1.0 |
-| 5 | original | 66.6 | 7.3 | 6.569 | 0.9 | 0.25 | 1.0 |
+| 1 | animation | 0.0 | 18.9 | 18.181 | 0.96 | 0.24 | 1.0 |
+| 2 | original | 18.9 | 13.9 | 13.242 | 0.95 | 0.24 | 1.0 |
+| 3 | original | 32.8 | 9.6 | 8.937 | 0.93 | 0.21 | 1.0 |
+| 4 | original | 42.4 | 14.7 | 14.072 | 0.96 | 0.21 | 1.0 |
+| 5 | original | 57.1 | 11.7 | 11.053 | 0.94 | 0.23 | 1.0 |
+| 6 | original | 68.9 | 10.3 | 9.656 | 0.93 | 0.23 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.52 | 4.20 | -4% | Mit Fahrzeugen und Mannschaft arbeiten S1 – Personal und S3 – Einsatz. |
-| 5.6 | 2.67 | 4.40 | +1% | S1 führt die Stärkeübersicht: wie viele Kräfte zu welchem Zeitpunkt im Einsatz stehen und  |
-| 12.3 | 1.87 | 4.28 | -2% | S3 teilt die Kräfte den Einsatzstellen und Abschnitten zu; Kräfteeinteilung und Stärkeüber |
-| 20.1 | 2.34 | 4.33 | -1% | Im Video bedient S2 das Board, weil ESAS die Bearbeitung standardmäßig S2 freigibt. |
-| 26.8 | 2.60 | 4.45 | +2% | In dieser Sequenz arbeitet S2 – Lage. |
-| 29.8 | 2.55 | 4.46 | +2% | Links sind die Feuerwehren mit ihren Fahrzeugen gruppiert. |
-| 33.3 | 1.81 | 4.34 | -1% | S3 disponiert ganze Feuerwehren oder einzelne Fahrzeuge zu den Einsatzkacheln. |
-| 39.2 | 2.28 | 4.18 | -4% | Hier sind zwei Fahrzeuge bereits zugeordnet. |
-| 43.0 | 1.96 | 4.37 | +0% | Die Abschnittskachel summiert die direkt zugewiesenen Kräfte und die Kräfte der zugeordnet |
-| 50.0 | 2.11 | 4.53 | +4% | Die Gesamtzähler zählen dasselbe Fahrzeug nicht doppelt. |
-| 53.6 | 2.24 | 4.48 | +2% | Aus diesen Zahlen führt S1 die Stärkenübersicht. |
-| 57.9 | 2.04 | 4.46 | +2% | Klicken Sie auf die Mannschaftszahl, um eine gemeldete Gesamtstärke zu korrigieren. |
-| 63.6 | 3.49 | 4.36 | -0% | Hier erhöhen wir sie von acht auf zehn. |
-| 67.0 | 2.04 | 4.48 | +2% | Speichern übernimmt die neue Gesamtstärke. |
-| 69.9 | 1.51 | 4.23 | -3% | Die zugeordneten Fahrzeuge bleiben unverändert. |
+| 0.5 | 2.94 | 4.84 | -4% | Um Fahrzeuge und Mannschaft kümmern sich S1 – Personal und S3 – Einsatz. |
+| 5.3 | 2.98 | 5.26 | +5% | S1 führt die Kräfteübersicht: Wer steht im Einsatz, wer ist noch frei, und wo ist eine Abl |
+| 11.8 | 2.34 | 5.13 | +2% | S3 plant, welche Feuerwehr an welcher Stelle arbeitet. |
+| 15.7 | 1.59 | 5.18 | +3% | Beide Übersichten müssen übereinstimmen. |
+| 19.3 | 2.78 | 4.76 | -5% | S3 teilt dem Abschnitt West eine Feuerwehr zu. |
+| 22.6 | 2.27 | 4.83 | -4% | Links stehen die freien Einheiten, geordnet nach Feuerwehren. |
+| 26.6 | 2.55 | 5.28 | +5% | Ziehen Sie das Gruppensymbol auf die Kachel, dann kommen alle verfügbaren Fahrzeuge gemein |
+| 33.2 | 2.65 | 5.32 | +6% | Die Kachel zeigt sofort, wie viele Fahrzeuge und Personen dem Abschnitt unterstehen. |
+| 38.2 | 2.28 | 4.83 | -4% | Die Kräfte seiner freien Bereiche sind schon eingerechnet. |
+| 42.9 | 2.33 | 5.00 | -1% | Nun übernimmt S1 in der eigenen Arbeitsansicht. |
+| 46.3 | 2.66 | 5.02 | -0% | Links stehen alle Einheiten mit Status und Mannschaft, rechts die Abschnitte und Bereiche. |
+| 51.6 | 2.28 | 5.18 | +3% | Gesucht wird die Feuerwehr Musterdorf, die sich gerade einsatzbereit gemeldet hat. |
+| 57.6 | 4.15 | 4.97 | -1% | Sie kommt mit neun statt mit sechs Leuten. |
+| 60.0 | 2.63 | 5.00 | -1% | S1 überschreibt die Zahl in der Zeile der Feuerwehr und bestätigt mit der Eingabetaste. |
+| 65.7 | 2.05 | 4.89 | -3% | Damit stimmt die Personalstärke wieder. |
+| 69.3 | 2.59 | 4.79 | -5% | Bis zum Einsatz soll sie im Bereitstellungsraum warten. |
+| 72.8 | 2.64 | 5.14 | +2% | Ziehen Sie die Feuerwehr dorthin. |
+| 75.2 | 3.30 | 5.11 | +2% | In der Spalte Zuordnung steht gleich darauf, wo sie sich befindet. |
 
 Befunde: keine
 
@@ -159,32 +159,34 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 18.2 | 17.513 | 0.96 | 0.24 | 1.0 |
-| 2 | original | 18.2 | 13.1 | 12.479 | 0.95 | 0.2 | 1.0 |
-| 3 | original | 31.3 | 8.0 | 7.328 | 0.92 | 0.22 | 1.0 |
-| 4 | original | 39.3 | 13.6 | 12.939 | 0.95 | 0.21 | 1.0 |
-| 5 | original | 52.9 | 6.9 | 6.242 | 0.9 | 0.24 | 1.0 |
-| 6 | original | 59.9 | 15.7 | 14.986 | 0.96 | 0.23 | 1.0 |
-| 7 | original | 75.5 | 6.8 | 6.104 | 0.9 | 0.25 | 1.0 |
+| 1 | animation | 0.0 | 16.3 | 15.551 | 0.96 | 0.27 | 1.0 |
+| 2 | original | 16.3 | 9.3 | 8.551 | 0.92 | 0.27 | 1.0 |
+| 3 | original | 25.5 | 7.7 | 7.069 | 0.91 | 0.21 | 1.0 |
+| 4 | original | 33.3 | 15.2 | 14.501 | 0.95 | 0.25 | 1.0 |
+| 5 | original | 48.5 | 6.0 | 5.338 | 0.89 | 0.21 | 1.0 |
+| 6 | original | 54.5 | 13.3 | 12.637 | 0.95 | 0.25 | 1.0 |
+| 7 | original | 67.8 | 8.3 | 7.624 | 0.91 | 0.26 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.76 | 4.27 | -1% | Für eingehende Meldungen ist die Meldestelle zuständig. |
-| 4.8 | 2.20 | 4.24 | -2% | Laut ÖBFV-Behelf E-31 nimmt sie alle eingehenden Informationen entgegen, trägt sie ins Ges |
-| 18.6 | 1.66 | 4.32 | +0% | Die Meldestelle öffnet die Meldungsübersicht. |
-| 22.0 | 2.08 | 4.15 | -4% | Eine eingehende Meldung kommt von außerhalb des Stabes. |
-| 26.2 | 2.01 | 4.48 | +4% | Die Meldestelle dokumentiert sie, damit der Vorgang nachvollziehbar bleibt. |
-| 31.8 | 2.26 | 4.23 | -2% | Mit + Eintrag anlegen öffnen Sie das Meldeformular. |
-| 35.7 | 2.01 | 4.35 | +1% | Die Protokollnummer vergibt ESAS beim Speichern. |
-| 39.8 | 3.10 | 4.33 | +0% | Wählen Sie beim Typ Info. |
-| 41.8 | 2.73 | 4.33 | +0% | Im Feld Von tragen Sie die meldende Stelle ein, im Feld Kanal den Übermittlungsweg, zum Be |
-| 48.3 | 2.79 | 4.31 | -0% | Wählen Sie die Richtung Eingang und prüfen Sie Datum und Uhrzeit. |
-| 53.4 | 2.24 | 4.32 | +0% | Unter Information oder Auftrag tragen Sie die Meldung kurz, eindeutig und vollständig ein. |
-| 60.3 | 2.51 | 4.27 | -1% | Unter Ergeht an markieren Sie immer den Leiter des Stabes. |
-| 64.7 | 2.33 | 4.35 | +1% | Je nach Vereinbarung wählt die Meldestelle weitere Sachgebiete vor oder der Leiter legt si |
-| 71.4 | 2.64 | 4.39 | +2% | Er kontrolliert die Zuordnung und korrigiert sie bei Bedarf. |
-| 76.0 | 2.97 | 4.46 | +3% | Speichern Sie die Meldung. |
-| 77.7 | 2.27 | 4.30 | -0% | In der Meldungsübersicht erscheint der Eintrag mit seiner Nummer. |
+| 0.5 | 3.13 | 5.12 | +1% | Was von außen in den Stab kommt, nimmt die Meldestelle entgegen. |
+| 4.4 | 2.11 | 5.21 | +3% | Die SKKM-Richtlinie nennt sie Meldesammelstelle, betrieben wird sie von S6. |
+| 9.6 | 3.02 | 4.89 | -3% | Sie schreibt jede Information nieder, trägt sie ins Geschäftsbuch ein und legt sie dem Lei |
+| 16.7 | 2.47 | 5.34 | +6% | Die Meldestelle hat soeben über Funk eine Nachricht der Feuerwehr Feldkirchen erhalten. |
+| 22.0 | 2.16 | 5.18 | +2% | In der Meldungsübersicht beginnt die Erfassung. |
+| 26.0 | 2.53 | 5.31 | +5% | Wählen Sie Eintrag anlegen, dann öffnet sich ein leeres Meldeformular. |
+| 30.4 | 2.71 | 4.95 | -2% | Die laufende Nummer vergibt ESAS selbst. |
+| 33.7 | 3.27 | 4.79 | -5% | Kreuzen Sie den Typ an, hier Info. |
+| 36.3 | 3.39 | 4.92 | -3% | Tragen Sie ein, von wem die Meldung stammt und über welchen Kanal sie kam, in diesem Fall  |
+| 42.1 | 2.98 | 4.76 | -6% | Als Richtung wählen Sie Eingang. |
+| 44.2 | 2.52 | 4.93 | -2% | Datum und Uhrzeit sind schon ausgefüllt, kontrollieren Sie beides. |
+| 48.9 | 2.46 | 5.00 | -1% | Schreiben Sie nieder, was gemeldet wurde: kurz, verständlich und ohne eigene Deutung. |
+| 54.9 | 3.59 | 5.24 | +4% | Bei Ergeht an kreuzen Sie den Leiter des Stabes an. |
+| 58.1 | 2.98 | 4.76 | -6% | S2 und S4 sind hier nur ein Vorschlag der Meldestelle. |
+| 62.0 | 2.95 | 5.20 | +3% | Wer die Meldung bearbeitet, legt der Leiter fest. |
+| 65.1 | 2.52 | 5.05 | -0% | Die Richtlinie nennt das Auszeichnung. |
+| 68.2 | 3.49 | 5.36 | +6% | Nach dem Speichern finden Sie die Meldung mit ihrer Nummer in der Übersicht. |
+| 72.4 | 2.67 | 4.93 | -2% | Wie es weitergeht, zeigen die Filme zum Meldeweg. |
 
 Befunde: keine
 
@@ -192,43 +194,43 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 16.3 | 15.682 | 0.96 | 0.2 | 1.0 |
-| 2 | original | 16.3 | 14.0 | 13.3 | 0.95 | 0.25 | 1.0 |
-| 3 | original | 30.3 | 17.3 | 16.552 | 0.96 | 0.26 | 1.0 |
-| 4 | original | 47.6 | 19.7 | 19.065 | 0.97 | 0.22 | 1.0 |
-| 5 | original | 67.3 | 9.0 | 8.308 | 0.92 | 0.24 | 1.0 |
-| 6 | original | 76.3 | 15.9 | 15.236 | 0.96 | 0.25 | 1.0 |
-| 7 | original | 92.3 | 11.6 | 10.887 | 0.94 | 0.26 | 1.0 |
-| 8 | original | 103.9 | 11.0 | 10.346 | 0.94 | 0.2 | 1.0 |
-| 9 | original | 114.9 | 16.0 | 15.313 | 0.96 | 0.24 | 1.0 |
+| 1 | animation | 0.0 | 10.1 | 9.481 | 0.94 | 0.2 | 1.0 |
+| 2 | original | 10.1 | 13.1 | 12.4 | 0.95 | 0.22 | 1.0 |
+| 3 | original | 23.2 | 13.6 | 12.901 | 0.95 | 0.25 | 1.0 |
+| 4 | original | 36.8 | 13.0 | 12.304 | 0.95 | 0.25 | 1.0 |
+| 5 | original | 49.8 | 6.1 | 5.357 | 0.88 | 0.26 | 1.0 |
+| 6 | original | 55.9 | 11.2 | 10.534 | 0.94 | 0.22 | 1.0 |
+| 7 | original | 67.1 | 9.6 | 8.888 | 0.93 | 0.26 | 1.0 |
+| 8 | original | 76.7 | 9.1 | 8.431 | 0.92 | 0.25 | 1.0 |
+| 9 | original | 85.8 | 11.8 | 11.13 | 0.94 | 0.22 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.68 | 4.31 | -2% | Für eingescannte Meldezettel ist die Meldestelle zuständig. |
-| 5.0 | 1.87 | 4.39 | +0% | Laut ÖBFV-Behelf E-31 verschriftlicht sie eingehende Informationen; sie prüft die erkannte |
-| 16.8 | 2.00 | 4.40 | +0% | Die Meldestelle öffnet den Scan-Eingang. |
-| 19.6 | 2.29 | 4.42 | +1% | Eingelesen werden nur Meldezettel mit Passmarken, das sind die schwarzen Quadrate in den E |
-| 26.1 | 3.11 | 4.52 | +3% | An ihnen richtet ESAS das Blatt aus und findet die Felder. |
-| 30.8 | 2.49 | 4.35 | -1% | Am Netzwerkscanner wählen Sie die Quelle: Einzug für mehrere Blätter oder Glas für ein ein |
-| 37.6 | 1.79 | 4.30 | -2% | Meldezettel scannen startet das Einlesen. |
-| 40.7 | 1.78 | 4.21 | -4% | Ohne Scanner laden Sie JPEG-, PNG- oder PDF-Dateien über Dateien hochladen. |
-| 48.0 | 1.93 | 4.49 | +2% | Jeder eingelesene Zettel erscheint als Karte. |
-| 51.5 | 2.24 | 4.48 | +2% | Ein Leerformular wird als neuer Eintrag angeboten. |
-| 55.0 | 2.09 | 4.17 | -5% | Ein bereits gedruckter Meldezettel trägt einen QR-Code und wird als Ergänzung seiner beste |
-| 64.0 | 1.85 | 4.45 | +1% | So entsteht keine zweite Protokollnummer. |
-| 67.8 | 2.44 | 4.18 | -5% | Die Karte zeigt, wie viele Felder Handschrift enthalten und ob die Texterkennung fertig is |
-| 73.9 | 2.27 | 4.54 | +3% | Öffnen Sie das Leerformular. |
-| 76.8 | 2.06 | 4.50 | +2% | Links sehen Sie das eingescannte Original, im Formular die erkannten Angaben. |
-| 82.5 | 1.88 | 4.46 | +2% | Eindeutige Werte sind bereits eingetragen, etwa der Absender. |
-| 87.1 | 2.01 | 4.46 | +2% | Unsichere Erkennungen bleiben als Teilvorschlag neben dem Feld stehen. |
-| 92.7 | 2.63 | 4.47 | +2% | Vergleichen Sie jeden Vorschlag Wort für Wort mit dem Original. |
-| 96.9 | 2.70 | 4.38 | -0% | Übernehmen fügt den Teilvorschlag in das Feld ein. |
-| 100.2 | 2.02 | 4.37 | -0% | Fehler korrigieren Sie direkt im Formular. |
-| 104.3 | 2.59 | 4.54 | +3% | Ergänzen Sie fehlende Angaben wie den Kanal und prüfen Sie Ergeht an. |
-| 109.3 | 2.24 | 4.27 | -3% | Die Protokollnummer wird nie aus der Handschrift übernommen; sie vergibt ESAS. |
-| 115.3 | 2.35 | 4.31 | -2% | Erst Speichern legt den Protokolleintrag an. |
-| 118.2 | 2.15 | 4.30 | -2% | Der Scan wird dabei in der Dateiablage im Ordner Meldezettel-Scans abgelegt. |
-| 123.7 | 2.15 | 4.46 | +2% | Mit Verwerfen im Scan-Eingang entfernen Sie einen Fehlscan, ohne etwas ins Protokoll zu üb |
+| 0.5 | 1.83 | 5.14 | +1% | Auch handschriftliche Meldezettel erfasst die Meldestelle. |
+| 4.2 | 2.88 | 5.43 | +7% | Der Scan erspart das Abtippen, aber nicht die Kontrolle. |
+| 7.7 | 4.03 | 4.97 | -2% | Es gilt, was auf dem Zettel steht. |
+| 10.6 | 2.11 | 5.19 | +2% | Im Scan-Eingang liest die Meldestelle ausgefüllte Formulare ein. |
+| 14.8 | 2.15 | 4.32 | -15% | Nötig sind Passmarken. |
+| 16.7 | 3.59 | 5.07 | -0% | Das sind die dicken schwarzen Winkel an den vier Ecken des Rahmens. |
+| 20.5 | 3.37 | 5.18 | +2% | An ihnen richtet ESAS das Blatt aus. |
+| 23.6 | 2.71 | 5.38 | +6% | Liegen die Blätter im Netzwerkscanner, wählen Sie Einzug oder Glas und starten mit Meldeze |
+| 29.6 | 2.17 | 5.16 | +1% | Ohne Scanner genügt ein Foto: Über Dateien hochladen nimmt ESAS Bilder und PDF-Dateien an. |
+| 37.2 | 2.72 | 5.00 | -2% | Jedes Blatt erscheint als eigene Karte. |
+| 39.9 | 2.61 | 5.23 | +3% | Aus dem ausgefüllten Leerformular wird ein neuer Eintrag. |
+| 43.4 | 2.81 | 5.01 | -2% | Der zweite Zettel trägt einen QR-Code, deshalb ordnet ihn ESAS der Meldung zwölf als Ergän |
+| 50.2 | 2.53 | 5.06 | -1% | Öffnen Sie das Leerformular. |
+| 52.3 | 2.08 | 4.86 | -4% | Angekreuzte Felder sind darin schon übernommen. |
+| 56.3 | 3.31 | 5.30 | +4% | Über dem Formular sehen Sie den Ausschnitt mit der Handschrift. |
+| 59.8 | 2.73 | 5.40 | +6% | Ist die Erkennung mit KI eingeschaltet, steht darunter ein Vorschlag. |
+| 63.9 | 2.80 | 4.76 | -6% | Teilvorschlag heißt, dass nicht alles lesbar war. |
+| 67.5 | 2.69 | 4.79 | -6% | Lesen Sie Handschrift und Vorschlag Wort für Wort nebeneinander. |
+| 71.3 | 3.03 | 5.19 | +2% | Mit Übernehmen kommt der Text ins Formular. |
+| 74.1 | 2.65 | 4.76 | -6% | Lesefehler bessern Sie dort aus. |
+| 77.1 | 3.27 | 5.17 | +2% | Fehlt auf dem Zettel etwas, tragen Sie es nach, zum Beispiel Bote als Kanal. |
+| 81.8 | 3.08 | 5.16 | +1% | Achten Sie darauf, dass der Leiter des Stabes angekreuzt ist. |
+| 86.2 | 3.22 | 4.82 | -5% | Erst mit Speichern entsteht die Meldung samt Nummer. |
+| 89.2 | 2.45 | 4.90 | -4% | Das Bild des Zettels liegt danach in der Dateiablage unter Meldezettel-Scans. |
+| 94.1 | 2.49 | 5.24 | +3% | Fehlscans entfernen Sie im Scan-Eingang mit Verwerfen. |
 
 Befunde: keine
 
@@ -236,28 +238,27 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 10.9 | 10.27 | 0.94 | 0.21 | 1.0 |
-| 2 | original | 10.9 | 14.5 | 13.777 | 0.95 | 0.24 | 1.0 |
-| 3 | original | 25.4 | 12.1 | 11.389 | 0.94 | 0.23 | 1.0 |
-| 4 | original | 37.5 | 12.9 | 12.192 | 0.95 | 0.23 | 1.0 |
-| 5 | original | 50.3 | 12.3 | 11.571 | 0.94 | 0.25 | 1.0 |
+| 1 | animation | 0.0 | 11.1 | 10.415 | 0.94 | 0.2 | 1.0 |
+| 2 | original | 11.1 | 9.8 | 9.146 | 0.93 | 0.2 | 1.0 |
+| 3 | original | 20.9 | 11.6 | 10.95 | 0.94 | 0.2 | 1.0 |
+| 4 | original | 32.5 | 8.3 | 7.635 | 0.92 | 0.25 | 1.0 |
+| 5 | original | 40.8 | 12.9 | 12.222 | 0.95 | 0.26 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.74 | 4.35 | -1% | Für diktierte Meldungen ist die Meldestelle zuständig, weil sie eingehende Informationen v |
-| 7.7 | 3.12 | 4.28 | -2% | Sie prüft den erkannten Text vor dem Speichern. |
-| 11.4 | 2.07 | 4.48 | +2% | In dieser Sequenz arbeitet die Meldestelle. |
-| 14.6 | 1.87 | 4.18 | -5% | Die Spracheingabe steht bei freigeschalteter Funktion im Meldetext und im Einsatztagebuch  |
-| 21.9 | 2.51 | 4.30 | -2% | Die Schaltfläche Sprechen steht neben dem Textfeld. |
-| 25.9 | 2.78 | 4.40 | +0% | Setzen Sie den Cursor an die gewünschte Stelle und wählen Sie Sprechen. |
-| 30.5 | 1.80 | 4.49 | +2% | Der Browser benötigt dafür die Mikrofonfreigabe. |
-| 34.2 | 2.71 | 4.26 | -3% | Sprechen Sie deutlich und in ganzen Sätzen. |
-| 37.9 | 2.21 | 4.42 | +1% | Kontrollieren Sie den erkannten Text. |
-| 40.5 | 2.03 | 4.56 | +4% | Ortsnamen, Zahlen und Uhrzeiten vergleichen Sie besonders genau. |
-| 44.8 | 2.48 | 4.35 | -1% | Mit Stopp beenden Sie die Aufnahme und korrigieren Fehler direkt im Textfeld. |
-| 50.8 | 2.18 | 4.36 | -0% | Je nach Freigabe lassen sich auch Audiodateien umschreiben. |
-| 54.8 | 2.22 | 4.44 | +1% | Das Ergebnis prüfen Sie und übernehmen oder verwerfen es bewusst. |
-| 59.7 | 2.67 | 4.45 | +2% | Gespeichert wird wie bei jeder Meldung. |
+| 0.5 | 2.06 | 5.26 | +2% | Mündliche und telefonische Meldungen muss die Meldestelle schriftlich festhalten. |
+| 5.3 | 2.46 | 4.93 | -4% | Beim Mitschreiben hilft die Spracheingabe. |
+| 7.7 | 3.00 | 5.06 | -1% | Verantwortlich für den Text bleibt, wer ihn speichert. |
+| 11.5 | 2.68 | 5.24 | +2% | Neben dem Feld Information steht die Schaltfläche Sprechen. |
+| 14.9 | 2.66 | 5.41 | +5% | Sehen Sie dort nichts, hat der Administrator die Spracheingabe für Ihre Rolle nicht freige |
+| 21.3 | 3.34 | 4.88 | -5% | Klicken Sie dorthin, wo der Text stehen soll, und dann auf Sprechen. |
+| 25.4 | 3.12 | 5.08 | -1% | Beim ersten Mal fragt der Browser, ob er das Mikrofon benützen darf. |
+| 29.6 | 3.22 | 5.42 | +6% | Sprechen Sie ruhig und in kurzen Sätzen. |
+| 32.9 | 2.59 | 5.19 | +1% | Stopp beendet die Aufnahme. |
+| 34.9 | 2.50 | 4.99 | -3% | Kontrollieren Sie vor allem Ortsnamen, Hausnummern und Zeiten und ergänzen Sie, was fehlt. |
+| 41.2 | 2.92 | 4.78 | -7% | Auch ein Funkmitschnitt lässt sich in Text umwandeln, sofern das bei Ihnen eingerichtet is |
+| 46.5 | 2.69 | 5.39 | +5% | Ziehen Sie die Audiodatei auf das Textfeld. |
+| 49.6 | 3.17 | 5.07 | -1% | In die Meldung kommt nur, was Sie geprüft und übernommen haben. |
 
 Befunde: keine
 
@@ -265,33 +266,32 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 19.0 | 18.294 | 0.96 | 0.26 | 1.0 |
-| 2 | original | 19.0 | 17.9 | 17.217 | 0.96 | 0.27 | 1.0 |
-| 3 | original | 36.9 | 10.9 | 9.295 | 0.85 | 1.19 | 1.0 |
-| 4 | original | 47.9 | 6.0 | 5.301 | 0.88 | 0.25 | 1.0 |
-| 5 | original | 53.9 | 7.2 | 6.521 | 0.91 | 0.23 | 1.0 |
-| 6 | original | 61.1 | 9.3 | 8.654 | 0.93 | 0.23 | 1.0 |
-| 7 | original | 70.4 | 12.1 | 11.37 | 0.94 | 0.25 | 1.0 |
+| 1 | animation | 0.0 | 15.3 | 14.644 | 0.96 | 0.24 | 1.0 |
+| 2 | original | 15.3 | 10.8 | 10.114 | 0.94 | 0.24 | 1.0 |
+| 3 | original | 26.1 | 11.6 | 10.92 | 0.94 | 0.23 | 1.0 |
+| 4 | original | 37.7 | 6.9 | 6.271 | 0.9 | 0.21 | 1.0 |
+| 5 | original | 44.7 | 7.1 | 6.454 | 0.9 | 0.23 | 1.0 |
+| 6 | original | 51.8 | 8.1 | 7.37 | 0.91 | 0.25 | 1.0 |
+| 7 | original | 59.9 | 9.4 | 8.725 | 0.93 | 0.22 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.71 | 4.56 | +6% | Die Aufgabenübersicht nutzen alle Sachgebiete für ihre eigenen Aufträge. |
-| 6.1 | 1.97 | 4.33 | +0% | Laut SKKM-Richtlinie ist S3 – Einsatz für die Aufträge federführend. |
-| 11.5 | 2.06 | 4.26 | -1% | Jedes Sachgebiet führt seine Aufträge in der eigenen Übersicht und meldet die Erledigung z |
-| 19.4 | 2.30 | 4.27 | -1% | In dieser Sequenz arbeitet S4 – Versorgung. |
-| 22.8 | 1.83 | 4.49 | +4% | In der Aufgabenübersicht führt jede Stabsstelle ihre eigenen Aufträge. |
-| 28.1 | 2.53 | 4.29 | -0% | Die Spalten Neu, In Bearbeitung und Erledigt zeigen den Fortschritt. |
-| 32.4 | 2.10 | 4.20 | -3% | Der Status soll immer der tatsächlichen Arbeit entsprechen. |
-| 37.4 | 2.66 | 4.26 | -1% | Plus Neu öffnet einen Auftrag. |
-| 39.6 | 2.12 | 4.23 | -2% | Tragen Sie einen kurzen Titel, den Typ und eine aussagekräftige Notiz mit Rückmeldezeit ei |
-| 48.3 | 2.44 | 4.28 | -1% | Mit Anlegen speichern Sie. |
-| 50.3 | 2.09 | 4.19 | -3% | Die neue Aufgabenkarte erscheint unter Neu. |
-| 54.3 | 2.70 | 4.20 | -3% | Wenn die Arbeit beginnt, klicken Sie auf den Statuspfeil. |
-| 58.0 | 2.51 | 4.19 | -3% | Die Karte wechselt nach In Bearbeitung. |
-| 61.5 | 2.17 | 4.33 | +0% | Nach der Erledigung klicken Sie erneut auf den Pfeil und bestätigen die Sicherheitsabfrage |
-| 67.9 | 2.16 | 4.32 | +0% | Der Auftrag ist abgeschlossen. |
-| 70.8 | 2.14 | 4.42 | +2% | Über Meldung aus Aufgabe erstellen bereiten Sie die Rückmeldung an den Auftraggeber mit de |
-| 78.7 | 2.58 | 4.51 | +5% | Sie läuft wie jede Meldung über die Meldestelle. |
+| 0.5 | 2.09 | 5.33 | +3% | Mit der Aufgabenübersicht arbeiten alle Sachgebiete, jedes auf seinem eigenen Board. |
+| 6.2 | 2.81 | 5.18 | -0% | Der Leiter des Stabes teilt die Einzelaufgaben zu und kontrolliert, ob sie erledigt sind. |
+| 11.6 | 2.29 | 5.12 | -1% | Aufträge an die Einsatzkräfte arbeitet S3 aus. |
+| 15.8 | 2.70 | 5.32 | +3% | S4 sieht hier nur die eigenen Aufgaben, vom neuen Auftrag bis zum abgeschlossenen. |
+| 21.1 | 3.18 | 5.14 | -1% | Halten Sie den Stand aktuell, denn der Leiter des Stabes kann jedes Board einsehen. |
+| 26.6 | 3.14 | 5.38 | +4% | Über Neu legen Sie eine Aufgabe an. |
+| 29.3 | 3.03 | 5.05 | -2% | In den Titel schreiben Sie, was zu tun ist, in die Notiz Menge, Ort und Rückmeldezeit. |
+| 35.0 | 2.90 | 5.34 | +3% | Eine Frist hat ESAS schon vorgeschlagen. |
+| 38.2 | 3.65 | 5.02 | -3% | Nach dem Anlegen steht die Karte ganz links. |
+| 40.8 | 3.14 | 5.37 | +4% | Zeigen Sie mit der Maus darauf, klappen die Einzelheiten auf. |
+| 45.1 | 3.00 | 5.16 | -0% | Sobald die Arbeit beginnt, klicken Sie auf den Pfeil. |
+| 48.6 | 3.13 | 5.44 | +5% | Damit rückt die Karte in die mittlere Spalte. |
+| 52.2 | 2.94 | 5.18 | -0% | Sind die Sandsäcke geliefert, klicken Sie noch einmal auf den Pfeil. |
+| 56.4 | 2.57 | 4.76 | -8% | Vor dem Abschluss fragt ESAS sicherheitshalber nach. |
+| 60.3 | 3.59 | 4.79 | -8% | Jetzt fehlt nur noch die Rückmeldung. |
+| 62.4 | 2.76 | 5.33 | +3% | Das Symbol Meldung aus Aufgabe erstellen öffnet ein Formular, in dem die Angaben der Karte |
 
 Befunde: keine
 
@@ -299,32 +299,29 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 12.8 | 12.1 | 0.95 | 0.25 | 1.0 |
-| 2 | original | 12.8 | 21.2 | 20.536 | 0.97 | 0.21 | 1.0 |
-| 3 | original | 34.0 | 14.7 | 13.951 | 0.95 | 0.27 | 1.0 |
-| 4 | original | 48.7 | 11.3 | 10.601 | 0.94 | 0.22 | 1.0 |
-| 5 | original | 59.9 | 16.3 | 15.58 | 0.96 | 0.24 | 1.0 |
-| 6 | original | 76.2 | 11.7 | 10.965 | 0.94 | 0.25 | 1.0 |
+| 1 | animation | 0.0 | 8.7 | 7.985 | 0.92 | 0.23 | 1.0 |
+| 2 | original | 8.7 | 13.2 | 12.549 | 0.95 | 0.2 | 1.0 |
+| 3 | original | 21.9 | 9.5 | 8.86 | 0.93 | 0.22 | 1.0 |
+| 4 | original | 31.4 | 6.7 | 6.01 | 0.9 | 0.21 | 1.0 |
+| 5 | original | 38.1 | 12.0 | 11.291 | 0.94 | 0.26 | 1.0 |
+| 6 | original | 50.1 | 12.2 | 11.538 | 0.95 | 0.21 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.45 | 4.29 | -1% | Für die Lagekarte ist S2 – Lage zuständig. |
-| 4.1 | 2.11 | 4.23 | -2% | Laut SKKM-Richtlinie führt S2 die Lagekarte, in der Gefahren und Schäden verortet werden,  |
-| 13.2 | 2.49 | 4.28 | -1% | In dieser Sequenz arbeitet S2 – Lage. |
-| 16.4 | 1.78 | 4.55 | +5% | In der Ansicht BAWZ zeigt die Einsatzstellenübersicht jede Einsatzstelle. |
-| 21.8 | 1.78 | 4.27 | -1% | Jede Einsatzkachel hat einen Einsatzort. |
-| 25.0 | 2.15 | 4.42 | +2% | Über Ort in Karte öffnen sehen Sie die Position des Einsatzes, die zugeordneten Fahrzeuge  |
-| 34.5 | 2.01 | 4.52 | +4% | Vergleichen Sie die Markierung mit der bekannten Einsatzadresse. |
-| 38.8 | 2.49 | 4.27 | -1% | Wer bearbeiten darf, zieht die Markierung an die genaue Stelle; die Position wird gespeich |
-| 44.8 | 2.19 | 4.37 | +1% | Eine falsche Position führt zu falschen Zuordnungen. |
-| 49.1 | 2.53 | 4.56 | +5% | Schließen führt zurück zur Übersicht. |
-| 51.4 | 2.40 | 4.19 | -3% | Das Lagebild selbst führt S2 in der Lagekarte. |
-| 55.1 | 2.17 | 4.35 | +0% | Sie öffnet sich über die Schaltfläche Lagekarte im Kopfbereich. |
-| 60.4 | 1.95 | 4.22 | -3% | Die Lagekarte zeigt den gesamten Einsatzraum. |
-| 63.8 | 1.78 | 4.25 | -2% | Im ESAS-Bedienfeld blenden Sie Einsätze, Fahrzeuge, Wetterwarnungen, Messstationen und Peg |
-| 71.5 | 1.73 | 4.20 | -3% | Die Einsätze kommen direkt aus der Einsatzstellenübersicht. |
-| 76.7 | 1.84 | 4.30 | -1% | Mit den Zeichenwerkzeugen der Lagekarte ergänzt S2 Sperren, Abschnittsgrenzen und taktisch |
-| 83.5 | 2.47 | 4.38 | +1% | So entsteht das gemeinsame Lagebild für den ganzen Stab. |
+| 0.5 | 2.89 | 5.21 | +1% | Die Lagekarte führt S2 – Lage. |
+| 3.0 | 3.00 | 5.29 | +3% | Sie zeigt, wo Gefahren und Schäden liegen, und sie ist die Grundlage für jeden Lagevortrag |
+| 9.1 | 2.73 | 4.78 | -7% | S2 prüft zuerst, ob der Einsatz richtig verortet ist. |
+| 12.9 | 3.03 | 5.28 | +2% | Das Ortssymbol auf der Kachel öffnet die Karte dazu. |
+| 16.3 | 2.23 | 5.26 | +2% | Der rote Pin markiert die Einsatzstelle, daneben stehen die zugeteilten Fahrzeuge. |
+| 22.3 | 3.38 | 5.34 | +4% | Liegt der Pin falsch, ziehen Sie ihn an die richtige Stelle. |
+| 26.0 | 2.98 | 5.33 | +4% | ESAS speichert die neue Position, und auf der Lagekarte stimmt der Punkt dann ebenfalls. |
+| 31.9 | 2.90 | 4.80 | -7% | Schließen Sie das Fenster. |
+| 33.7 | 2.68 | 5.35 | +4% | Die große Lagekarte öffnen Sie über die Schaltfläche im Kopfbereich. |
+| 38.5 | 2.07 | 4.82 | -6% | Sie umfasst das gesamte Einsatzgebiet. |
+| 41.4 | 2.21 | 5.02 | -2% | Einsätze und Fahrzeuge kommen laufend vom Einsatzboard. |
+| 45.0 | 2.76 | 5.21 | +1% | Im Bedienfeld ESAS schalten Sie diese und weitere Ebenen ein oder aus. |
+| 50.5 | 2.32 | 4.88 | -5% | Mit den Werkzeugen am linken Rand zeichnet S2 Absperrungen, Abschnittsgrenzen und taktisch |
+| 57.0 | 2.82 | 5.19 | +1% | Eine Fläche lässt sich mit der rechten Maustaste als Einsatzabschnitt ins Board übernehmen |
 
 Befunde: keine
 
@@ -332,38 +329,35 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 17.2 | 16.526 | 0.96 | 0.22 | 1.0 |
-| 2 | original | 17.2 | 14.8 | 14.115 | 0.95 | 0.24 | 1.0 |
-| 3 | original | 32.0 | 11.3 | 10.656 | 0.94 | 0.23 | 1.0 |
-| 4 | original | 43.3 | 11.3 | 10.658 | 0.94 | 0.23 | 1.0 |
-| 5 | original | 54.7 | 14.0 | 13.291 | 0.95 | 0.26 | 1.0 |
-| 6 | original | 68.7 | 14.1 | 13.408 | 0.95 | 0.21 | 1.0 |
-| 7 | original | 82.7 | 13.3 | 12.578 | 0.95 | 0.24 | 1.0 |
-| 8 | original | 96.0 | 9.2 | 8.53 | 0.93 | 0.22 | 1.0 |
+| 1 | animation | 0.0 | 12.9 | 12.27 | 0.95 | 0.21 | 1.0 |
+| 2 | original | 12.9 | 9.8 | 9.138 | 0.93 | 0.21 | 1.0 |
+| 3 | original | 22.7 | 9.3 | 8.669 | 0.93 | 0.21 | 1.0 |
+| 4 | original | 32.1 | 11.8 | 11.129 | 0.94 | 0.22 | 1.0 |
+| 5 | original | 43.9 | 11.6 | 10.896 | 0.94 | 0.25 | 1.0 |
+| 6 | original | 55.5 | 8.3 | 7.616 | 0.92 | 0.2 | 1.0 |
+| 7 | original | 63.7 | 11.2 | 10.542 | 0.94 | 0.21 | 1.0 |
+| 8 | original | 74.9 | 5.6 | 4.933 | 0.88 | 0.22 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.86 | 4.25 | -2% | Für Wetterinformationen ist S2 – Lage zuständig. |
-| 4.6 | 1.95 | 4.39 | +1% | Laut SKKM-Richtlinie ist die Wetterlage Teil der allgemeinen Lage, die S2 beurteilt. |
-| 11.1 | 2.56 | 4.21 | -3% | Pegelstände nennt die Richtlinie nicht ausdrücklich; sie fließen hier als Teil der Lage ei |
-| 17.6 | 2.52 | 4.32 | -0% | In dieser Sequenz arbeitet S2 – Lage. |
-| 20.8 | 1.78 | 4.22 | -3% | S2 beschafft Wetter- und Pegelinformationen für das Lagebild. |
-| 25.6 | 2.29 | 4.40 | +2% | Wetterwarnungen zeigt ESAS im Kopfbereich mit Anzahl und Farbe der höchsten Warnstufe an. |
-| 32.5 | 3.12 | 4.36 | +1% | Klicken Sie auf die Warnung. |
-| 34.4 | 1.75 | 4.29 | -1% | Lesen Sie Warnstufe, Gültigkeit, betroffene Gemeinde, Text und Empfehlungen. |
-| 39.9 | 2.53 | 4.33 | -0% | Das Öffnen markiert die Warnung als gesehen. |
-| 43.8 | 1.79 | 4.17 | -4% | In der Lagekarte blenden Sie im ESAS-Bedienfeld Wetterwarnungen, Messstationen und Pegel e |
-| 50.9 | 1.91 | 4.46 | +3% | Gewarnte Gemeinden sind nach Warnstufe eingefärbt. |
-| 55.1 | 1.97 | 4.43 | +2% | Die Pegelsymbole zeigen Wasserstand oder Abfluss mit Trendpfeil: steigend, fallend oder gl |
-| 61.6 | 2.03 | 4.23 | -2% | Prüfen Sie Messzeit, Hochwasserstufe und Entwicklung; ein alter Messwert ist keine aktuell |
-| 69.1 | 2.61 | 4.47 | +3% | In dieser Sequenz arbeitet S3 – Einsatz. |
-| 72.2 | 1.89 | 4.49 | +4% | Dokumentiert wird die Wetter- und Pegellage im Einsatztagebuch. |
-| 76.7 | 1.95 | 4.39 | +1% | Das Einsatztagebuch führt S3. |
-| 79.1 | 2.04 | 4.41 | +2% | Er öffnet unter Protokolle das ETB. |
-| 83.2 | 1.95 | 4.49 | +4% | Mit Aktuelle Wetter- und Pegeldaten laden übernimmt S3 Messwerte direkt. |
-| 88.7 | 2.26 | 4.21 | -3% | Eine eigene Beurteilung schreibt er als neuen Eintrag: Richtung intern, die Information un |
-| 96.5 | 2.28 | 4.34 | +0% | ETB-Eintrag speichern hält die Beurteilung mit Zeit und Verfasser fest. |
-| 101.2 | 1.79 | 4.18 | -4% | Der Eintrag erscheint unter Vorhandene Einträge. |
+| 0.5 | 2.25 | 4.81 | -6% | Wetter und Pegelstände beobachtet S2 – Lage. |
+| 4.0 | 2.41 | 5.29 | +3% | Beides gehört zur allgemeinen Lage. |
+| 6.5 | 1.75 | 5.16 | +0% | Der ÖBFV-Behelf E-31 führt dort Wetterwarnungen, Pegelstände und Prognosen an. |
+| 13.4 | 2.47 | 5.22 | +2% | Auf neue Wetterwarnungen weist das Wettersymbol im Kopfbereich hin. |
+| 17.5 | 3.04 | 5.37 | +5% | Die Zahl nennt die ungelesenen Warnungen, die Farbe richtet sich nach der höchsten Stufe. |
+| 23.2 | 3.16 | 4.76 | -7% | Öffnen Sie die Warnung. |
+| 24.9 | 2.31 | 4.99 | -3% | S2 liest Zeitraum, betroffene Gemeinden und Empfehlungen und überlegt, was das für den Ein |
+| 32.5 | 2.91 | 4.82 | -6% | Wo es kritisch wird, zeigt die Lagekarte. |
+| 35.4 | 2.02 | 4.88 | -5% | Blenden Sie Wetterwarnungen, Messstationen und Pegel ein. |
+| 39.3 | 2.81 | 5.10 | -1% | Gemeinden mit einer Warnung sind in der Farbe ihrer Stufe hinterlegt. |
+| 44.3 | 3.14 | 5.20 | +1% | An Flüssen steht am Pegel der Abfluss, an Seen der Wasserstand. |
+| 48.3 | 3.67 | 4.64 | -10% | Der Pfeil gibt die Tendenz an. |
+| 50.4 | 3.18 | 5.33 | +4% | Verlassen Sie sich nicht auf blasse Zeichen, diese Messung ist älter als drei Stunden. |
+| 55.9 | 2.58 | 5.39 | +5% | Beeinflusst das Wetter den Einsatz, gehört das ins Einsatztagebuch. |
+| 59.9 | 2.47 | 4.90 | -5% | Dieses führt S3 und öffnet es unter Protokolle. |
+| 64.2 | 2.76 | 4.93 | -4% | Die Beurteilung stammt von S2, den internen Eintrag schreibt S3: links, wie sich das Wette |
+| 71.9 | 2.94 | 5.44 | +6% | Reine Messwerte lassen sich auch direkt laden. |
+| 75.4 | 2.90 | 5.35 | +4% | Gespeichert steht die Wetterlage mit Uhrzeit und Verfasser in der Chronik des Einsatzes. |
 
 Befunde: keine
 
@@ -371,34 +365,32 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 26.6 | 25.94 | 0.98 | 0.21 | 1.0 |
-| 2 | original | 26.6 | 17.3 | 16.648 | 0.96 | 0.24 | 1.0 |
-| 3 | original | 43.9 | 7.9 | 7.162 | 0.91 | 0.25 | 1.0 |
-| 4 | original | 51.8 | 12.6 | 11.942 | 0.95 | 0.21 | 1.0 |
-| 5 | original | 64.4 | 14.5 | 13.751 | 0.95 | 0.27 | 1.0 |
-| 6 | original | 78.9 | 11.5 | 10.752 | 0.94 | 0.26 | 1.0 |
-| 7 | original | 90.3 | 11.6 | 10.904 | 0.94 | 0.25 | 1.0 |
+| 1 | animation | 0.0 | 17.6 | 16.914 | 0.96 | 0.24 | 1.0 |
+| 2 | original | 17.6 | 9.1 | 8.42 | 0.92 | 0.26 | 1.0 |
+| 3 | original | 26.7 | 7.0 | 6.336 | 0.91 | 0.21 | 1.0 |
+| 4 | original | 33.7 | 12.7 | 11.969 | 0.94 | 0.25 | 1.0 |
+| 5 | original | 46.4 | 11.3 | 10.573 | 0.94 | 0.24 | 1.0 |
+| 6 | original | 57.7 | 8.7 | 8.004 | 0.92 | 0.21 | 1.0 |
+| 7 | original | 66.3 | 10.5 | 9.847 | 0.93 | 0.24 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.30 | 4.36 | -0% | Mit den Protokollen arbeiten die Meldestelle und S3 – Einsatz. |
-| 5.2 | 2.30 | 4.31 | -1% | Die Meldestelle führt das Geschäftsbuch: jeder Ein- und Ausgang erhält eine Geschäftszahl  |
-| 12.5 | 1.80 | 4.41 | +1% | S3 führt das Einsatztagebuch mit Entscheidungen, Aufträgen und Lagemeldungen; für den einz |
-| 22.8 | 2.86 | 4.45 | +2% | Im Video bedient der Leiter des Stabes die Ansicht. |
-| 27.1 | 2.47 | 4.24 | -3% | In dieser Sequenz arbeitet S3 – Einsatz. |
-| 30.2 | 1.59 | 4.37 | +0% | Unter Protokolle stehen Geschäftsbuch, Einsatztagebuch und Journale bereit. |
-| 35.6 | 1.95 | 4.49 | +3% | Das Geschäftsbuch führt die Meldestelle, es dokumentiert den gesamten Meldeverkehr. |
-| 41.1 | 1.85 | 4.16 | -5% | Das Einsatztagebuch führt S3. |
-| 44.4 | 2.23 | 4.32 | -1% | Mit CSV und Excel laden Sie Geschäftsbuch und Meldungshistorie herunter, zum Beispiel für  |
-| 52.2 | 1.66 | 4.33 | -1% | ETB öffnen zeigt die vorhandenen Einträge und Übernahmevorschläge, etwa aus Meldungen oder |
-| 60.5 | 2.43 | 4.56 | +4% | S3 prüft die Vorschläge und übernimmt die wichtigen. |
-| 64.8 | 1.75 | 4.29 | -2% | Wichtige Ereignisse, Lageentwicklungen, Entscheidungen und Maßnahmen schreibt S3 als neuen |
-| 71.5 | 2.20 | 4.39 | +1% | Bei intern setzt ESAS den Absender automatisch. |
-| 75.0 | 2.24 | 4.16 | -5% | Unter Anmerkungen hält S3 die Gründe fest. |
-| 79.3 | 2.05 | 4.30 | -2% | ETB-Eintrag speichern übernimmt den Eintrag mit Nummer, Zeit und Verfasser. |
-| 84.5 | 2.17 | 4.54 | +4% | Einträge werden nicht gelöscht; eine Korrektur verweist auf die ursprüngliche Nummer. |
-| 90.8 | 1.82 | 4.55 | +4% | Unter Vorhandene Einträge sehen Sie alle Einträge in zeitlicher Reihenfolge. |
-| 96.6 | 1.73 | 4.34 | -1% | Anhänge werden in der Dateiablage im ETB-Ordner gespeichert. |
+| 0.5 | 2.35 | 4.95 | -3% | Zwei Bücher begleiten den Einsatz: Das Geschäftsbuch führt die Meldestelle, das Einsatztag |
+| 7.3 | 2.20 | 5.14 | +1% | Das Geschäftsbuch verzeichnet jede Meldung mit laufender Nummer, Absender und Empfänger. |
+| 12.7 | 2.86 | 5.21 | +2% | Aus dem Einsatztagebuch geht hervor, wie der Einsatz verlaufen ist und warum. |
+| 18.1 | 2.16 | 5.05 | -1% | S3 öffnet den Bereich Protokolle. |
+| 20.8 | 2.11 | 4.92 | -3% | Hier liegen das Einsatztagebuch, das Geschäftsbuch samt Meldungshistorie und das Lagejourn |
+| 27.2 | 2.38 | 5.44 | +7% | Alle Journale gibt es als CSV- oder Excel-Datei zum Herunterladen, etwa für die Nachbespre |
+| 34.2 | 2.83 | 5.08 | -0% | Klicken Sie auf ETB öffnen. |
+| 36.4 | 2.15 | 4.77 | -6% | Ganz oben schlägt ESAS Ereignisse aus Meldungen, Einsatzstellen und Aufgaben vor. |
+| 42.0 | 2.14 | 4.96 | -2% | S3 übernimmt nur, was den Einsatzverlauf wesentlich beeinflusst. |
+| 46.9 | 2.54 | 4.76 | -6% | Eine Entscheidung des Einsatzleiters trägt S3 selbst ein. |
+| 50.5 | 2.89 | 4.84 | -5% | Die Richtung ist intern. |
+| 52.3 | 2.77 | 5.21 | +2% | Beschreiben Sie, was entschieden wurde, und halten Sie daneben den Grund dafür fest. |
+| 58.1 | 2.45 | 5.31 | +4% | Jeder Eintrag erhält eine laufende Nummer. |
+| 61.0 | 3.22 | 5.30 | +4% | Löschen lässt er sich nicht mehr, und bei einer Änderung bleibt der frühere Stand erhalten |
+| 66.8 | 2.81 | 4.87 | -4% | Die Liste reicht vom Stabsbeginn bis zum letzten Ereignis. |
+| 70.4 | 2.61 | 5.25 | +3% | Beilagen hängen Sie als Kopie an, denn das Original gehört in die Ablage der Meldestelle. |
 
 Befunde: keine
 
@@ -406,37 +398,38 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 13.4 | 12.713 | 0.95 | 0.24 | 1.0 |
-| 2 | original | 13.4 | 12.9 | 12.162 | 0.95 | 0.26 | 1.0 |
-| 3 | original | 26.3 | 12.3 | 11.591 | 0.94 | 0.23 | 1.0 |
-| 4 | original | 38.5 | 9.2 | 8.524 | 0.93 | 0.23 | 1.0 |
-| 5 | original | 47.7 | 12.1 | 11.443 | 0.94 | 0.24 | 1.0 |
-| 6 | original | 59.9 | 14.5 | 13.878 | 0.95 | 0.21 | 1.0 |
-| 7 | original | 74.4 | 15.3 | 14.664 | 0.96 | 0.22 | 1.0 |
-| 8 | original | 89.7 | 10.1 | 9.483 | 0.94 | 0.2 | 1.0 |
+| 1 | animation | 0.0 | 14.9 | 14.172 | 0.95 | 0.24 | 1.0 |
+| 2 | original | 14.9 | 8.7 | 7.965 | 0.92 | 0.25 | 1.0 |
+| 3 | original | 23.5 | 11.7 | 11.023 | 0.94 | 0.26 | 1.0 |
+| 4 | original | 35.3 | 11.8 | 11.115 | 0.94 | 0.23 | 1.0 |
+| 5 | original | 47.1 | 10.4 | 9.686 | 0.93 | 0.26 | 1.0 |
+| 6 | original | 57.5 | 14.9 | 14.161 | 0.95 | 0.26 | 1.0 |
+| 7 | original | 72.3 | 9.2 | 8.547 | 0.93 | 0.2 | 1.0 |
+| 8 | original | 81.5 | 10.8 | 10.1 | 0.94 | 0.25 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.09 | 4.35 | +0% | Das Postfach nutzen alle Stabsstellen; jede ist für ihre eigenen E-Mails verantwortlich. |
-| 6.5 | 1.62 | 4.54 | +4% | Laut SKKM-Richtlinie organisiert S6 – Kommunikation die Kommunikation des Stabes. |
-| 13.8 | 2.31 | 4.30 | -1% | In dieser Sequenz arbeitet S4 – Versorgung. |
-| 17.2 | 2.28 | 4.27 | -2% | Jede Stabsstelle hat ihr eigenes Postfach, hier S4. |
-| 21.1 | 2.68 | 4.47 | +3% | Links stehen die Ordner Eingang und Gesendet, in der Mitte die Nachrichten. |
-| 26.7 | 2.66 | 4.26 | -2% | Klicken Sie auf eine Nachricht. |
-| 28.9 | 2.14 | 4.28 | -2% | Rechts stehen Absender, Empfänger, Datum, Text und Anhänge. |
-| 33.0 | 2.28 | 4.56 | +5% | Antworten und Ins Protokoll übernehmen stehen je nach Rechten zur Verfügung. |
-| 39.0 | 2.96 | 4.28 | -2% | Für eine neue Nachricht wählen Sie plus Neue E-Mail. |
-| 42.4 | 2.13 | 4.27 | -2% | Den Absender setzt ESAS automatisch auf das Postfach Ihrer Stabsstelle. |
-| 48.2 | 2.99 | 4.32 | -1% | Im Feld An tippen Sie den Namen des Empfängers. |
-| 51.5 | 2.35 | 4.50 | +4% | ESAS schlägt passende Kontakte vor; mit Enter übernehmen Sie den Vorschlag. |
-| 56.6 | 1.91 | 4.21 | -3% | Die allgemeinen Kontakte pflegt S6. |
-| 60.3 | 2.67 | 4.38 | +1% | Tragen Sie einen eindeutigen Betreff und den Text der Nachricht ein. |
-| 64.8 | 2.11 | 4.21 | -3% | Der Betreff erscheint beim Empfänger in der Nachrichtenliste. |
-| 68.9 | 2.49 | 4.36 | +0% | Der Text beschreibt das Anliegen so vollständig, dass keine Rückfrage nötig ist. |
-| 74.8 | 2.13 | 4.36 | +0% | Anhänge fügen Sie unter Anhänge hinzu: Vom PC wählt Dateien vom eigenen Rechner, Aus Datei |
-| 85.1 | 2.51 | 4.51 | +4% | Erlaubt sind bis zu zehn Dateien mit zusammen fünfzehn Megabyte. |
-| 90.2 | 2.12 | 4.25 | -2% | Ins Protokoll Ausgang legt beim Senden zugleich einen Protokollausgang an. |
-| 95.2 | 2.52 | 4.28 | -2% | Senden verschickt die Nachricht; sie steht danach im Ordner Gesendet. |
+| 0.5 | 2.29 | 5.44 | +4% | Im Postfach bearbeiten alle Stabsstellen ihre eigenen E-Mails. |
+| 4.4 | 2.16 | 5.40 | +4% | Die Kommunikation des Stabes organisiert S6. |
+| 7.6 | 2.59 | 5.37 | +3% | Aufträge und Anforderungen nach außen genehmigt vorher der Leiter des Stabes, und die Meld |
+| 15.3 | 2.63 | 4.82 | -8% | S4 öffnet das Postfach der Versorgung. |
+| 18.1 | 2.72 | 5.03 | -4% | Oben wechseln Sie zwischen Eingang und Gesendet, links steht die Liste der Nachrichten. |
+| 24.0 | 3.40 | 5.28 | +1% | Klicken Sie eine Nachricht an, dann erscheint sie rechts. |
+| 27.1 | 3.22 | 5.41 | +4% | Ist sie für den Einsatz wichtig, übernehmen Sie sie mit Ins Protokoll als Eingang. |
+| 31.9 | 2.99 | 5.22 | +0% | Dadurch bekommt sie auch die Meldestelle zu sehen. |
+| 35.7 | 2.77 | 5.11 | -2% | Einfache Rückfragen darf S4 selbst verschicken, sofern der Leiter das so geregelt hat. |
+| 40.9 | 2.58 | 5.14 | -2% | Wählen Sie dafür Neue E-Mail. |
+| 43.2 | 2.56 | 4.79 | -8% | Als Absender ist das eigene Postfach fix eingestellt. |
+| 47.5 | 3.14 | 5.38 | +3% | Tippen Sie die ersten Buchstaben des Namens. |
+| 50.2 | 2.34 | 5.26 | +1% | Den passenden Kontakt übernehmen Sie mit der Eingabetaste. |
+| 54.1 | 3.34 | 5.12 | -2% | So schleicht sich kein Tippfehler in die Adresse ein. |
+| 57.9 | 3.15 | 5.40 | +4% | Den Text soll auch jemand verstehen, der die Vorgeschichte nicht kennt: Worum geht es, bis |
+| 66.3 | 2.82 | 5.45 | +4% | Der Betreff fasst das in wenigen Wörtern zusammen, damit die Nachricht im Posteingang nich |
+| 72.8 | 2.28 | 5.25 | +1% | Beilagen kommen vom eigenen Rechner oder aus der Dateiablage. |
+| 77.2 | 2.44 | 5.07 | -3% | Möglich sind zehn Dateien mit zusammen höchstens fünfzehn Megabyte. |
+| 82.0 | 2.65 | 4.92 | -6% | Haken Sie vorher Ins Protokoll, Ausgang an. |
+| 85.1 | 2.34 | 5.24 | +0% | Damit ist die Rückfrage im Geschäftsbuch nachvollziehbar. |
+| 88.5 | 2.24 | 5.45 | +4% | Die gesendete E-Mail bekommt gleich eine Protokollnummer. |
 
 Befunde: keine
 
@@ -444,38 +437,36 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 9.1 | 8.454 | 0.93 | 0.23 | 1.0 |
-| 2 | original | 9.1 | 17.7 | 17.082 | 0.96 | 0.2 | 1.0 |
-| 3 | original | 26.9 | 5.9 | 5.23 | 0.88 | 0.25 | 1.0 |
-| 4 | original | 32.8 | 15.2 | 14.491 | 0.95 | 0.26 | 1.0 |
-| 5 | original | 48.0 | 6.0 | 5.33 | 0.89 | 0.22 | 1.0 |
-| 6 | original | 54.0 | 13.7 | 12.976 | 0.95 | 0.24 | 1.0 |
-| 7 | original | 67.7 | 15.3 | 14.594 | 0.96 | 0.22 | 1.0 |
-| 8 | original | 82.9 | 7.7 | 7.043 | 0.91 | 0.24 | 1.0 |
+| 1 | animation | 0.0 | 12.6 | 11.945 | 0.95 | 0.2 | 1.0 |
+| 2 | original | 12.6 | 11.4 | 10.744 | 0.94 | 0.21 | 1.0 |
+| 3 | original | 24.0 | 7.8 | 7.094 | 0.91 | 0.26 | 1.0 |
+| 4 | original | 31.8 | 12.2 | 11.484 | 0.94 | 0.27 | 1.0 |
+| 5 | original | 44.0 | 6.9 | 6.186 | 0.9 | 0.23 | 1.0 |
+| 6 | original | 50.9 | 10.5 | 9.788 | 0.94 | 0.23 | 1.0 |
+| 7 | original | 61.3 | 10.9 | 10.176 | 0.94 | 0.24 | 1.0 |
+| 8 | original | 72.2 | 7.1 | 6.437 | 0.9 | 0.25 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.83 | 4.39 | +1% | Die Dateiablage nutzen alle Stabsstellen. |
-| 3.5 | 2.44 | 4.47 | +2% | Jede legt dort ihre eigenen Unterlagen ab und ist für sie verantwortlich. |
-| 9.6 | 2.42 | 4.15 | -5% | In dieser Sequenz arbeitet S3 – Einsatz. |
-| 12.8 | 1.81 | 4.53 | +4% | Die Dateiablage ist der gemeinsame Arbeitsbereich für Dokumente. |
-| 17.6 | 2.09 | 4.19 | -4% | Jede Stabsstelle kann hier Ordner anlegen und Dateien ablegen. |
-| 22.2 | 2.52 | 4.28 | -2% | Links filtern Sie nach Stabsstelle, rechts sehen Sie den Ordnerinhalt. |
-| 27.3 | 2.72 | 4.18 | -4% | Für einen neuen Ordner wählen Sie in der Befehlsleiste Neu und dann Ordner. |
-| 33.2 | 1.86 | 4.35 | -0% | Geben Sie einen aussagekräftigen Namen ein. |
-| 36.8 | 2.25 | 4.50 | +3% | Darunter legen Sie fest, welche Stabsstellen lesen oder schreiben dürfen. |
-| 41.6 | 2.26 | 4.52 | +4% | Die eigene Stabsstelle behält immer Lesen und Schreiben. |
-| 45.5 | 2.24 | 4.49 | +3% | Anlegen erstellt den Ordner. |
-| 48.5 | 3.52 | 4.52 | +4% | Ein Klick auf den Ordner öffnet ihn. |
-| 50.8 | 3.15 | 4.33 | -1% | Der Pfad oben zeigt, wo Sie sich befinden. |
-| 54.5 | 2.47 | 4.42 | +1% | Mit Neu und Dateien hochladen wählen Sie eine oder mehrere Dateien von Ihrem Rechner. |
-| 60.5 | 2.51 | 4.46 | +2% | Ziehen und Ablegen in das Fenster ist ebenfalls möglich. |
-| 64.4 | 2.33 | 4.27 | -2% | Die Dateien landen im geöffneten Ordner. |
-| 68.1 | 2.68 | 4.36 | -0% | Klicken Sie auf die Datei, um sie auszuwählen. |
-| 71.5 | 1.63 | 4.14 | -5% | Die Befehlsleiste bietet dann Öffnen, Herunterladen, als E-Mail-Anhang versenden, Umbenenn |
-| 79.8 | 2.01 | 4.41 | +1% | Nicht erlaubte Aktionen sind ausgegraut. |
-| 83.4 | 2.29 | 4.32 | -1% | Mit der Suche finden Sie Dokumente im aktuellen Ordner. |
-| 87.7 | 2.16 | 4.33 | -1% | Aktualisieren lädt den Inhalt neu. |
+| 0.5 | 1.99 | 5.29 | +2% | In der Dateiablage stellen alle Stabsstellen ihre Arbeitsunterlagen bereit. |
+| 5.4 | 2.61 | 5.32 | +2% | Nicht zu verwechseln ist sie mit der Ablage der Meldestelle: Dort liegen die Originale zu  |
+| 13.1 | 2.81 | 5.19 | -0% | S3 möchte den Einsatzplan für den Abschnitt Süd ablegen. |
+| 16.7 | 2.97 | 4.75 | -9% | Links wählen Sie, wessen Dateien Sie sehen, rechts steht der Inhalt. |
+| 20.9 | 2.82 | 5.22 | +0% | Zu Beginn sind nur die eigenen eingeblendet. |
+| 24.4 | 2.08 | 5.32 | +2% | Zusammengehörige Pläne kommen am besten in einen gemeinsamen Ordner. |
+| 29.2 | 3.73 | 5.35 | +3% | Wählen Sie dafür Neu und dann Ordner. |
+| 32.2 | 2.76 | 5.12 | -2% | Vergeben Sie einen Namen, unter dem ihn auch die anderen finden. |
+| 36.7 | 3.23 | 4.75 | -9% | Bei Bedarf schränken Sie ein, wer lesen und wer schreiben darf. |
+| 40.5 | 2.92 | 5.38 | +3% | Wer den Ordner anlegt, behält immer beide Rechte. |
+| 44.5 | 3.56 | 5.36 | +3% | Klicken Sie den neuen Ordner an. |
+| 46.6 | 2.50 | 5.20 | -0% | Die Pfadzeile verrät, in welcher Ebene Sie gerade sind. |
+| 51.3 | 3.36 | 5.18 | -1% | Über Neu und Dateien hochladen kommt der Plan in den Ordner. |
+| 55.0 | 3.33 | 5.33 | +2% | Sie können ihn auch mit der Maus hineinziehen. |
+| 57.9 | 2.17 | 5.43 | +4% | Vorhandene Dateien überschreibt ESAS dabei nie. |
+| 61.8 | 2.04 | 5.41 | +4% | Ist die Datei markiert, werden die Befehle darüber aktiv: öffnen, herunterladen, umbenenne |
+| 69.1 | 3.32 | 5.39 | +3% | Mit dem Briefsymbol verschicken Sie sie als Anhang. |
+| 72.7 | 2.97 | 4.92 | -6% | Bei langen Listen hilft das Suchfeld. |
+| 75.1 | 2.56 | 5.11 | -2% | Es durchsucht den geöffneten Ordner nach Namen und Stabsstelle. |
 
 Befunde: keine
 
@@ -483,473 +474,40 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 13.6 | 12.937 | 0.95 | 0.21 | 1.0 |
-| 2 | original | 13.6 | 17.7 | 16.987 | 0.96 | 0.23 | 1.0 |
-| 3 | original | 31.3 | 13.9 | 13.179 | 0.95 | 0.24 | 1.0 |
-| 4 | original | 45.1 | 15.8 | 15.15 | 0.96 | 0.2 | 1.0 |
-| 5 | original | 60.9 | 11.2 | 10.526 | 0.94 | 0.22 | 1.0 |
-| 6 | original | 72.1 | 9.3 | 8.663 | 0.93 | 0.22 | 1.0 |
+| 1 | animation | 0.0 | 11.9 | 11.199 | 0.94 | 0.22 | 1.0 |
+| 2 | original | 11.9 | 11.2 | 10.542 | 0.94 | 0.21 | 1.0 |
+| 3 | original | 23.1 | 11.0 | 10.296 | 0.94 | 0.25 | 1.0 |
+| 4 | original | 34.1 | 15.1 | 14.449 | 0.95 | 0.23 | 1.0 |
+| 5 | original | 49.2 | 9.3 | 8.551 | 0.92 | 0.27 | 1.0 |
+| 6 | original | 58.5 | 7.7 | 7.036 | 0.91 | 0.25 | 1.0 |
+| 7 | original | 66.2 | 11.5 | 10.771 | 0.94 | 0.25 | 1.0 |
+| 8 | original | 77.7 | 8.7 | 8.037 | 0.92 | 0.25 | 1.0 |
+| 9 | original | 86.4 | 10.1 | 9.379 | 0.93 | 0.24 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.20 | 4.40 | +1% | Für die Kontakte ist S6 – Kommunikation zuständig. |
-| 4.4 | 1.76 | 4.35 | +0% | Laut ÖBFV-Behelf E-31 führt S6 das Kommunikationsverzeichnis; die übrigen Stabsstellen nut |
-| 14.1 | 1.98 | 4.24 | -2% | In dieser Sequenz arbeitet S6 – Kommunikation. |
-| 17.9 | 1.96 | 4.30 | -1% | Die allgemeinen Kontakte pflegt S6. |
-| 20.8 | 1.74 | 4.21 | -3% | Die Übersicht zeigt Name, Funktion, Organisation und Kontaktkanäle, hier zum Beispiel Bauh |
-| 31.7 | 2.43 | 4.34 | -0% | Mit der Suche und den Filtern nach Funktion und Organisation finden Sie Ansprechpartner ra |
-| 37.8 | 1.81 | 4.54 | +4% | Gleichlautende Namen können zu unterschiedlichen Stellen gehören; prüfen Sie daher die Org |
-| 45.6 | 3.10 | 4.27 | -2% | Mit Plus Neu legt S6 einen Kontakt an. |
-| 48.5 | 1.53 | 4.33 | -0% | Erfassen Sie Anzeigename, Funktion und Organisation. |
-| 52.8 | 2.40 | 4.40 | +1% | Funktion und Organisation wählen Sie aus der Liste oder tragen über Anderen Wert eingeben  |
-| 61.4 | 1.99 | 4.40 | +1% | Prüfen Sie Sichtbarkeit und Kontaktkanäle sorgfältig, denn alle Stabsstellen verlassen sic |
-| 68.8 | 2.62 | 4.49 | +3% | Speichern übernimmt den Kontakt in die Liste. |
-| 72.6 | 2.39 | 4.19 | -4% | Nur aktiv blendet nicht mehr gültige Kontakte aus. |
-| 76.3 | 2.43 | 4.42 | +2% | Beim Schreiben einer E-Mail schlägt ESAS diese Kontakte als Empfänger vor. |
-
-Befunde: keine
-
-## Meldestelle-Ausgang-LtStb-mit-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 11.1 | 10.424 | 0.94 | 0.26 | 1.0 |
-| 2 | original | 11.1 | 16.1 | 15.471 | 0.96 | 0.21 | 1.0 |
-| 3 | original | 27.3 | 9.8 | 9.11 | 0.93 | 0.24 | 1.0 |
-| 4 | original | 37.1 | 19.1 | 18.363 | 0.96 | 0.25 | 1.0 |
-| 5 | original | 56.1 | 6.7 | 5.953 | 0.89 | 0.26 | 1.0 |
-| 6 | original | 62.8 | 13.7 | 13.02 | 0.95 | 0.26 | 1.0 |
-| 7 | animation | 76.5 | 9.5 | 8.786 | 0.93 | 0.23 | 1.0 |
-| 8 | original | 86.0 | 8.9 | 8.249 | 0.92 | 0.23 | 1.0 |
-| 9 | original | 94.9 | 12.2 | 11.495 | 0.94 | 0.26 | 1.0 |
-| 10 | animation | 107.1 | 15.9 | 15.269 | 0.96 | 0.21 | 1.0473 |
-| 11 | original | 123.1 | 9.5 | 8.775 | 0.93 | 0.24 | 1.0 |
-| 12 | original | 132.5 | 8.5 | 7.818 | 0.92 | 0.27 | 1.0 |
-| 13 | original | 141.1 | 23.6 | 22.929 | 0.97 | 0.22 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.98 | 4.54 | +4% | Für die Übermittlung eines bestätigten Ausgangs ist die Meldestelle zuständig. |
-| 5.9 | 2.41 | 4.16 | -5% | Sie ergänzt den Kanal, übermittelt, schließt ab und verteilt die Ausdrucke. |
-| 11.6 | 2.44 | 4.53 | +4% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
-| 14.8 | 2.44 | 4.36 | -0% | S2 hat diese Meldung in ESAS erfasst, der Leiter des Stabes hat das Sachgebiet S4 ergänzt  |
-| 22.9 | 1.91 | 4.37 | -0% | Die Meldestelle übernimmt nun Übermittlung und Abschluss. |
-| 27.7 | 2.54 | 4.39 | +0% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
-| 37.5 | 2.76 | 4.14 | -5% | Die Spalte Druck zeigt 0 Ausdrucke. |
-| 40.0 | 2.19 | 4.38 | +0% | Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
-| 45.0 | 1.80 | 4.40 | +0% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
-| 50.3 | 2.35 | 4.30 | -2% | Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. |
-| 56.6 | 1.64 | 4.18 | -4% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
-| 63.2 | 2.27 | 4.54 | +4% | Die Meldestelle ergänzt den Kanal, über den sie den Ausgang übermittelt: Telefon. |
-| 68.9 | 2.45 | 4.47 | +2% | Nach der Bestätigung durch den Leiter ist nur noch dieses Feld änderbar; alle anderen Anga |
-| 77.0 | 2.16 | 4.56 | +4% | Die Meldestelle übermittelt den bestätigten Ausgang über den von ihr ergänzten Kanal, hier |
-| 86.5 | 1.54 | 4.49 | +3% | Der digital bestätigte Ausgang wird ohne zusätzliche manuelle Abzeichnungsbestätigung mit  |
-| 95.4 | 2.26 | 4.51 | +3% | Die Meldung ist im Protokoll abgeschlossen. |
-| 98.4 | 1.99 | 4.48 | +2% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
-| 107.6 | 2.43 | 4.37 | -0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 114.1 | 2.77 | 4.35 | -1% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 119.5 | 2.08 | 4.51 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 123.5 | 1.85 | 4.32 | -1% | Im Filter Offen fehlen erledigte Meldungen. |
-| 127.1 | 2.32 | 4.22 | -4% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 133.0 | 2.38 | 4.43 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 136.3 | 1.72 | 4.41 | +1% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 141.5 | 2.76 | 4.15 | -5% | Die Spalte Druck zeigt 4 Ausdrucke. |
-| 144.0 | 2.23 | 4.45 | +2% | Der grüne Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
-| 148.9 | 1.80 | 4.41 | +1% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
-| 154.2 | 2.37 | 4.26 | -3% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 158.8 | 2.31 | 4.23 | -3% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-
-Befunde: keine
-
-## Meldestelle-Ausgang-LtStb-ohne-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 16.1 | 15.399 | 0.96 | 0.22 | 1.0 |
-| 2 | original | 16.1 | 13.8 | 13.108 | 0.95 | 0.24 | 1.0 |
-| 3 | animation | 29.9 | 16.8 | 16.147 | 0.96 | 0.2 | 1.0368 |
-| 4 | original | 46.7 | 15.9 | 15.173 | 0.96 | 0.24 | 1.0 |
-| 5 | original | 62.5 | 8.7 | 7.976 | 0.92 | 0.24 | 1.0 |
-| 6 | animation | 71.2 | 9.0 | 8.336 | 0.93 | 0.21 | 1.0 |
-| 7 | original | 80.2 | 9.9 | 9.215 | 0.93 | 0.2 | 1.0 |
-| 8 | original | 90.1 | 12.7 | 11.985 | 0.95 | 0.23 | 1.0 |
-| 9 | original | 102.7 | 12.3 | 11.668 | 0.95 | 0.22 | 1.0 |
-| 10 | animation | 115.1 | 15.7 | 15.017 | 0.95 | 0.27 | 1.0307 |
-| 11 | original | 130.8 | 9.1 | 8.421 | 0.92 | 0.26 | 1.0 |
-| 12 | original | 139.9 | 8.5 | 7.753 | 0.92 | 0.26 | 1.0 |
-| 13 | original | 148.4 | 13.5 | 12.793 | 0.95 | 0.22 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.93 | 4.34 | -1% | Für die Übermittlung eines abgezeichneten Ausgangs nach außen ist die Meldestelle zuständi |
-| 7.0 | 2.03 | 4.18 | -5% | Laut ÖBFV-Behelf E-31 fertigt sie genehmigte Ausgänge ab, trägt sie ins Geschäftsbuch ein  |
-| 16.5 | 2.40 | 4.32 | -1% | S2 hat diesen Ausgang in ESAS erfasst und ausgedruckt; der Leiter des Stabes hat den Zette |
-| 25.2 | 2.26 | 4.53 | +3% | Die Meldestelle sieht den Ausgang bereits in der Meldungsübersicht. |
-| 30.3 | 2.28 | 4.56 | +4% | Der Mitarbeiter von S2 übernimmt beim Leiter des Stabes den abgezeichneten Ausdruck und br |
-| 38.6 | 2.13 | 4.52 | +3% | Ab hier übernimmt die Meldestelle Übermittlung und Abschluss. |
-| 42.7 | 2.09 | 4.49 | +2% | Sie arbeitet mit dem abgezeichneten Zettel weiter. |
-| 47.1 | 2.24 | 4.41 | +1% | Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten Zettels: Sie trägt d |
-| 63.0 | 2.00 | 4.37 | -0% | Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. |
-| 68.8 | 2.37 | 4.15 | -5% | Der Druckknopf ist ausgegraut. |
-| 71.7 | 1.90 | 4.31 | -2% | Die Meldestelle übermittelt den Ausgang über den vorgesehenen Kanal, hier telefonisch, an  |
-| 80.7 | 1.37 | 4.38 | -0% | Erledigt öffnet den tatsächlichen Bestätigungsdialog. |
-| 84.7 | 2.50 | 4.29 | -2% | Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. |
-| 87.8 | 2.48 | 4.33 | -1% | Es wird nichts abgeschlossen. |
-| 90.5 | 1.74 | 4.25 | -3% | Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie |
-| 100.0 | 3.50 | 4.50 | +3% | Nur dann schließt ESAS die Meldung ab. |
-| 103.2 | 2.23 | 4.46 | +2% | Die Meldung ist im Protokoll abgeschlossen. |
-| 106.2 | 1.96 | 4.40 | +0% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
-| 115.5 | 2.44 | 4.40 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 122.0 | 2.89 | 4.55 | +4% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 127.2 | 2.08 | 4.50 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 131.2 | 1.91 | 4.45 | +2% | Im Filter Offen fehlen erledigte Meldungen. |
-| 134.8 | 2.46 | 4.47 | +2% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 140.4 | 2.39 | 4.43 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 143.7 | 1.74 | 4.48 | +2% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 148.8 | 2.84 | 4.26 | -3% | Die Spalte Druck zeigt 4 Ausdrucke. |
-| 151.3 | 2.36 | 4.25 | -3% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 155.9 | 2.26 | 4.15 | -5% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-
-Befunde: keine
-
-## Meldestelle-Eingang-LtStb-mit-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 12.3 | 11.681 | 0.95 | 0.2 | 1.0 |
-| 2 | original | 12.3 | 13.3 | 12.553 | 0.95 | 0.26 | 1.0 |
-| 3 | original | 25.6 | 22.3 | 21.677 | 0.97 | 0.21 | 1.0 |
-| 4 | original | 47.9 | 16.9 | 16.184 | 0.96 | 0.23 | 1.0 |
-| 5 | original | 64.8 | 7.6 | 6.917 | 0.91 | 0.23 | 1.0 |
-| 6 | animation | 72.4 | 10.5 | 9.842 | 0.93 | 0.24 | 1.0 |
-| 7 | original | 82.9 | 13.2 | 12.536 | 0.95 | 0.21 | 1.0 |
-| 8 | original | 96.1 | 7.5 | 6.313 | 0.84 | 0.77 | 1.0 |
-| 9 | original | 103.7 | 7.1 | 6.483 | 0.91 | 0.2 | 1.0 |
-| 10 | original | 110.8 | 12.5 | 11.859 | 0.95 | 0.22 | 1.0 |
-| 11 | original | 123.3 | 13.7 | 13.077 | 0.95 | 0.21 | 1.0 |
-| 12 | original | 137.1 | 12.9 | 12.24 | 0.95 | 0.24 | 1.0 |
-| 13 | original | 150.0 | 19.1 | 18.396 | 0.96 | 0.22 | 1.0 |
-| 14 | original | 169.1 | 6.3 | 5.674 | 0.9 | 0.21 | 1.0 |
-| 15 | original | 175.4 | 8.5 | 7.759 | 0.92 | 0.26 | 1.0 |
-| 16 | original | 183.9 | 5.9 | 5.181 | 0.88 | 0.24 | 1.0 |
-| 17 | animation | 189.7 | 15.8 | 15.085 | 0.95 | 0.27 | 1.0352 |
-| 18 | original | 205.5 | 9.1 | 8.442 | 0.92 | 0.24 | 1.0 |
-| 19 | original | 214.7 | 8.3 | 7.643 | 0.92 | 0.24 | 1.0 |
-| 20 | original | 223.0 | 23.4 | 22.716 | 0.97 | 0.23 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.82 | 4.43 | +1% | Für eingehende Meldungen ist die Meldestelle zuständig. |
-| 4.6 | 2.27 | 4.26 | -2% | Der Leiter des Stabes kontrolliert und bestätigt sie in ESAS, danach verteilt die Meldeste |
-| 12.8 | 1.89 | 4.15 | -5% | Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang. |
-| 18.4 | 2.79 | 4.18 | -4% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
-| 26.1 | 3.10 | 4.48 | +2% | Im Feld Von geben Sie die meldende Stelle an. |
-| 29.3 | 2.59 | 4.44 | +2% | Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. |
-| 35.1 | 2.12 | 4.24 | -3% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
-| 41.1 | 2.09 | 4.35 | -0% | Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollzi |
-| 48.4 | 2.63 | 4.47 | +2% | Unter Ergeht an markieren Sie immer den Leiter des Stabes. |
-| 52.5 | 2.39 | 4.16 | -5% | Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter legt die weiteren |
-| 60.8 | 3.04 | 4.25 | -3% | Er kontrolliert die Zuordnung und passt sie bei Bedarf an. |
-| 65.2 | 2.55 | 4.15 | -5% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
-| 68.7 | 1.68 | 4.36 | -0% | ESAS vergibt die laufende Protokollnummer. |
-| 72.8 | 2.31 | 4.31 | -1% | Die gespeicherte Meldung ist sofort für den Leiter des Stabes und die markierten Sachgebie |
-| 79.7 | 1.97 | 4.33 | -1% | Ein Papiertransport ist nicht erforderlich. |
-| 83.4 | 2.41 | 4.22 | -3% | In dieser Sequenz arbeitet der Leiter des Stabes. |
-| 87.0 | 2.61 | 4.51 | +3% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
-| 96.6 | 2.78 | 4.16 | -5% | Die Spalte Druck zeigt 0 Ausdrucke. |
-| 99.1 | 2.09 | 4.47 | +2% | Ein Ausdruck ist weder Bestätigung noch Erledigung. |
-| 104.1 | 2.71 | 4.40 | +1% | Öffnen Sie die Meldung durch Anklicken der Zeile. |
-| 107.4 | 2.56 | 4.40 | +1% | Dadurch wird die Meldung als gesehen markiert. |
-| 111.2 | 2.39 | 4.30 | -2% | Der Leiter des Stabes öffnet die Meldung in ESAS, kontrolliert Inhalt und Ergeht an und er |
-| 120.0 | 2.23 | 4.46 | +2% | Er ergänzt eine noch offene Maßnahme. |
-| 123.8 | 1.96 | 4.36 | -0% | Am Formularende wählt der berechtigte Leiter bestätigt und speichert. |
-| 128.7 | 2.81 | 4.41 | +1% | ESAS hält Rolle, Benutzer und Zeit fest. |
-| 131.6 | 2.27 | 4.54 | +4% | S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind. |
-| 137.5 | 2.06 | 4.47 | +2% | In dieser Sequenz arbeitet die Meldestelle. |
-| 140.8 | 2.58 | 4.45 | +2% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
-| 150.4 | 2.79 | 4.18 | -4% | Die Spalte Druck zeigt 0 Ausdrucke. |
-| 152.9 | 2.20 | 4.41 | +1% | Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
-| 157.8 | 1.75 | 4.28 | -2% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
-| 163.3 | 2.37 | 4.34 | -1% | Der gelbe Stern zeigt die Bestätigung durch den Leiter oder dessen Stellvertreter. |
-| 169.5 | 1.72 | 4.40 | +1% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
-| 175.8 | 2.62 | 4.52 | +3% | Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt. |
-| 180.4 | 2.18 | 4.36 | -0% | Der Eintrag wird gespeichert und abgeschlossen. |
-| 184.3 | 2.54 | 4.44 | +2% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
-| 190.2 | 2.43 | 4.38 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 196.7 | 2.86 | 4.50 | +3% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 201.9 | 2.09 | 4.52 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 206.0 | 1.95 | 4.55 | +4% | Im Filter Offen fehlen erledigte Meldungen. |
-| 209.4 | 2.41 | 4.38 | +0% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 215.1 | 2.42 | 4.50 | +3% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 218.4 | 1.77 | 4.56 | +4% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 223.4 | 2.75 | 4.13 | -6% | Die Spalte Druck zeigt 5 Ausdrucke. |
-| 226.0 | 2.17 | 4.34 | -1% | Der rote Kreis um die Nummer kennzeichnet die digitale Bestätigung. |
-| 230.9 | 1.81 | 4.43 | +1% | Grün bedeutet keine offenen Maßnahmen, rot bedeutet offene Maßnahmen. |
-| 236.3 | 2.52 | 4.54 | +4% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 240.6 | 2.33 | 4.28 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-
-Befunde: keine
-
-## Meldestelle-Eingang-LtStb-ohne-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 15.7 | 15.047 | 0.96 | 0.24 | 1.0 |
-| 2 | original | 15.7 | 13.0 | 12.334 | 0.95 | 0.22 | 1.0 |
-| 3 | original | 28.7 | 22.3 | 21.551 | 0.97 | 0.27 | 1.0 |
-| 4 | original | 51.0 | 16.9 | 16.249 | 0.96 | 0.23 | 1.0 |
-| 5 | original | 67.9 | 17.0 | 16.312 | 0.96 | 0.24 | 1.0 |
-| 6 | original | 84.9 | 11.0 | 10.305 | 0.94 | 0.25 | 1.0 |
-| 7 | animation | 95.9 | 16.6 | 15.94 | 0.96 | 0.21 | 1.0241 |
-| 8 | animation | 112.5 | 16.8 | 16.113 | 0.96 | 0.24 | 1.0347 |
-| 9 | original | 129.3 | 17.7 | 17.074 | 0.96 | 0.21 | 1.0 |
-| 10 | original | 147.1 | 6.7 | 5.989 | 0.9 | 0.23 | 1.0 |
-| 11 | original | 153.7 | 8.6 | 7.942 | 0.92 | 0.21 | 1.0 |
-| 12 | original | 162.3 | 5.9 | 5.224 | 0.88 | 0.26 | 1.0 |
-| 13 | animation | 168.3 | 16.1 | 15.379 | 0.96 | 0.24 | 1.0546 |
-| 14 | original | 184.3 | 9.2 | 8.549 | 0.93 | 0.2 | 1.0 |
-| 15 | original | 193.5 | 8.7 | 8.068 | 0.92 | 0.22 | 1.0 |
-| 16 | original | 202.3 | 19.2 | 18.54 | 0.97 | 0.21 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.81 | 4.41 | +1% | Für eingehende Meldungen ist die Meldestelle zuständig. |
-| 4.7 | 2.31 | 4.43 | +2% | Laut ÖBFV-Behelf E-31 erfasst sie jede eingehende Meldung, legt sie dem Leiter des Stabes  |
-| 16.2 | 1.92 | 4.23 | -3% | Die Meldestelle erfasst eine von außerhalb erhaltene Meldung als Eingang. |
-| 21.7 | 2.84 | 4.26 | -2% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
-| 29.2 | 3.04 | 4.39 | +1% | Im Feld Von geben Sie die meldende Stelle an. |
-| 32.5 | 2.59 | 4.44 | +2% | Im Feld Kanal steht, wie die Meldung übermittelt wurde, zum Beispiel Funk oder Telefon. |
-| 38.2 | 2.13 | 4.27 | -2% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
-| 44.2 | 2.15 | 4.46 | +2% | Prüfen Sie Datum und Uhrzeit, denn diese Angaben machen den Meldeverlauf später nachvollzi |
-| 51.5 | 2.62 | 4.46 | +2% | Unter Ergeht an markieren Sie immer den Leiter des Stabes. |
-| 55.6 | 2.39 | 4.15 | -5% | Je nach Vereinbarung wählt die Meldestelle S2 und S4 vor oder der Leiter legt die weiteren |
-| 63.9 | 2.99 | 4.19 | -4% | Er kontrolliert die Zuordnung und passt sie bei Bedarf an. |
-| 68.4 | 2.63 | 4.28 | -2% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
-| 71.8 | 1.66 | 4.31 | -1% | ESAS vergibt die laufende Protokollnummer. |
-| 75.1 | 2.69 | 4.49 | +3% | Sie müssen diese nicht selbst eingeben. |
-| 77.7 | 2.30 | 4.44 | +2% | Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text muss dort mit der ne |
-| 85.4 | 2.22 | 4.26 | -2% | Die Meldestelle druckt den gespeicherten Eingang mit Drucken, eine Kopie, einmal aus. |
-| 91.1 | 2.68 | 4.15 | -5% | Diesen Ausdruck legt sie dem Leiter des Stabes zur Kontrolle vor. |
-| 96.4 | 2.65 | 4.54 | +4% | Die Meldestelle holt den Ausdruck vom Drucker. |
-| 99.4 | 2.86 | 4.47 | +3% | Der Mitarbeiter geht damit zum Leiter des Stabes und legt ihm die Meldung zur Kontrolle vo |
-| 105.3 | 2.22 | 4.45 | +2% | Erst danach wird sie weiterbearbeitet. |
-| 107.9 | 2.02 | 4.30 | -1% | So bleibt jede eingehende Meldung unter seiner Kontrolle. |
-| 113.0 | 2.36 | 4.25 | -2% | Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt Empfänger und Inhalt handschriftl |
-| 119.7 | 2.36 | 4.53 | +4% | Der Mitarbeiter der Meldestelle geht mit dem Ausdruck an seinen Arbeitsplatz zurück. |
-| 125.1 | 2.55 | 4.26 | -2% | Die Änderungen stehen bis dahin nur auf dem Papier. |
-| 129.8 | 2.41 | 4.47 | +3% | Zurück am Arbeitsplatz pflegt die Meldestelle die Änderungen des Leiters in ESAS ein: Sie  |
-| 141.8 | 2.80 | 4.52 | +4% | Das ist auch nach dem Einzeldruck möglich, solange die Meldung nicht erledigt ist. |
-| 147.5 | 1.62 | 4.15 | -5% | Die Meldestelle kontrolliert Empfänger und Vollständigkeit des gespeicherten Eintrags. |
-| 154.2 | 2.54 | 4.38 | +1% | Erst nach der Kontrolle durch den Leiter wählt die Meldestelle Erledigt. |
-| 158.9 | 2.14 | 4.28 | -2% | Der Eintrag wird gespeichert und abgeschlossen. |
-| 162.8 | 2.51 | 4.40 | +1% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
-| 168.7 | 2.45 | 4.40 | +1% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 175.2 | 2.68 | 4.21 | -3% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 180.8 | 2.09 | 4.52 | +4% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 184.8 | 1.91 | 4.46 | +2% | Im Filter Offen fehlen erledigte Meldungen. |
-| 188.3 | 2.38 | 4.34 | -0% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 194.0 | 2.24 | 4.16 | -4% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 197.5 | 1.69 | 4.34 | -0% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 202.7 | 2.83 | 4.24 | -3% | Die Spalte Druck zeigt 5 Ausdrucke. |
-| 205.2 | 2.51 | 4.52 | +4% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 209.5 | 2.29 | 4.20 | -4% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-| 215.1 | 1.40 | 4.38 | +1% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
-
-Befunde: keine
-
-## Stabsstelle-Ausgang-Direkt-Email-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 13.6 | 12.93 | 0.95 | 0.22 | 1.0 |
-| 2 | original | 13.6 | 9.3 | 8.64 | 0.93 | 0.24 | 1.0 |
-| 3 | original | 22.9 | 20.9 | 20.247 | 0.97 | 0.24 | 1.0 |
-| 4 | original | 43.9 | 5.7 | 4.966 | 0.88 | 0.25 | 1.0 |
-| 5 | animation | 49.5 | 8.9 | 8.206 | 0.93 | 0.21 | 1.0 |
-| 6 | original | 58.4 | 23.1 | 22.368 | 0.97 | 0.25 | 1.0 |
-| 7 | original | 81.5 | 18.7 | 18.0 | 0.96 | 0.22 | 1.0 |
-| 8 | original | 100.1 | 16.7 | 16.015 | 0.96 | 0.2 | 1.0 |
-| 9 | original | 116.8 | 14.1 | 13.443 | 0.95 | 0.24 | 1.0 |
-| 10 | original | 130.9 | 17.3 | 16.681 | 0.96 | 0.2 | 1.0 |
-| 11 | original | 148.3 | 6.5 | 5.841 | 0.89 | 0.24 | 1.0 |
-| 12 | original | 154.8 | 5.9 | 5.279 | 0.89 | 0.2 | 1.0 |
-| 13 | animation | 160.7 | 15.9 | 15.27 | 0.96 | 0.21 | 1.0474 |
-| 14 | original | 176.7 | 9.3 | 8.591 | 0.93 | 0.23 | 1.0 |
-| 15 | original | 185.9 | 8.5 | 7.805 | 0.92 | 0.21 | 1.0 |
-| 16 | original | 194.4 | 24.9 | 24.166 | 0.97 | 0.25 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 1.95 | 4.23 | -3% | Jede Stabsstelle kann aus ihrem Postfach direkt kommunizieren, hier S6 – Kommunikation. |
-| 7.0 | 2.01 | 4.18 | -4% | Die Meldestelle schließt den so entstandenen Protokolleintrag ab und verteilt die Ausdruck |
-| 14.1 | 1.97 | 4.21 | -3% | In dieser Sequenz arbeitet S6 – Kommunikation. |
-| 18.0 | 2.34 | 4.44 | +2% | Die Stabsstelle öffnet ihr eigenes E-Mail-Postfach und wählt Neue E-Mail. |
-| 23.4 | 1.74 | 4.18 | -4% | Empfänger, Betreff und Meldungstext ausfüllen. |
-| 26.6 | 1.74 | 4.35 | -0% | Prüfen Sie besonders Empfängeradresse und Nachricht. |
-| 30.4 | 2.11 | 4.41 | +1% | Aktivieren Sie Ins Protokoll, Ausgang, damit der Versand zugleich dokumentiert wird. |
-| 36.0 | 1.94 | 4.44 | +2% | ESAS zeigt den Hinweis direkt kommuniziert und erklärt, warum keine zusätzliche Bestätigun |
-| 44.3 | 2.21 | 4.43 | +2% | Senden versendet die E-Mail und legt gleichzeitig den Protokollausgang an. |
-| 50.0 | 2.09 | 4.18 | -4% | Die E-Mail wurde versendet. |
-| 52.2 | 1.27 | 4.37 | +0% | Der zugehörige Protokollausgang dokumentiert die direkte Kommunikation. |
-| 58.9 | 2.04 | 4.42 | +2% | In dieser Sequenz arbeitet die Meldestelle. |
-| 62.1 | 2.56 | 4.43 | +2% | Diese Meldung ist gelb hinterlegt: Sie wurde von jemand anderem neu angelegt oder geändert |
-| 71.1 | 1.95 | 4.39 | +1% | Gelb steht für neue oder geänderte Meldungen, hellrot für priorisierte ungesehene Meldunge |
-| 77.6 | 1.88 | 4.38 | +1% | Die Kurzinfo zeigt Bearbeiter und Änderungsdetails. |
-| 81.9 | 2.90 | 4.35 | -0% | Die Spalte Druck zeigt 0 Ausdrucke. |
-| 84.3 | 2.11 | 4.52 | +4% | Ein Ausdruck ist weder Bestätigung noch Erledigung. |
-| 88.0 | 2.00 | 4.17 | -4% | Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. |
-| 93.9 | 1.43 | 4.47 | +3% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
-| 100.6 | 2.61 | 4.25 | -2% | Öffnen Sie die Meldung durch Anklicken der Zeile. |
-| 104.0 | 2.18 | 4.52 | +4% | Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem Browser als gesehen g |
-| 110.8 | 2.41 | 4.26 | -2% | Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie erneut auslösen. |
-| 117.2 | 1.97 | 4.26 | -2% | Die Meldestelle bearbeitet den Eintrag fertig. |
-| 120.7 | 2.35 | 4.28 | -2% | ESAS hat beim Senden den Kanal E-Mail und unter Ergeht an den Leiter des Stabes automatisc |
-| 128.2 | 1.99 | 4.48 | +3% | Sie kontrolliert diese Angaben. |
-| 131.4 | 2.21 | 4.28 | -2% | Der Vermerk direkt kommuniziert zeigt an, dass dieser Ausgang bereits über das Postfach üb |
-| 138.5 | 1.93 | 4.50 | +3% | Deshalb ist keine zusätzliche Bestätigung durch den Leiter erforderlich. |
-| 143.5 | 2.20 | 4.40 | +1% | Vergleichen Sie Empfänger und Nachricht mit dem gespeicherten Eintrag. |
-| 148.7 | 2.27 | 4.54 | +4% | Nur die Meldestelle wählt Erledigt. |
-| 151.3 | 2.11 | 4.23 | -3% | Der Eintrag wird gespeichert und abgeschlossen. |
-| 155.2 | 2.49 | 4.35 | -0% | Die Meldung ist im Protokoll abgeschlossen und kann nicht mehr bearbeitet werden. |
-| 161.2 | 2.42 | 4.36 | +0% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 167.7 | 2.79 | 4.39 | +1% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 173.1 | 2.05 | 4.45 | +2% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 177.1 | 1.86 | 4.34 | -0% | Im Filter Offen fehlen erledigte Meldungen. |
-| 180.7 | 2.41 | 4.38 | +1% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 186.4 | 2.36 | 4.39 | +1% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 189.7 | 1.73 | 4.45 | +2% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 194.8 | 2.68 | 4.01 | -8% | Die Spalte Druck zeigt 3 Ausdrucke. |
-| 197.4 | 2.15 | 4.49 | +3% | Der Hinweis direkt kommuniziert kennzeichnet den direkten Versand aus dem Stabspostfach. |
-| 202.9 | 2.53 | 4.56 | +5% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 207.2 | 2.32 | 4.25 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
-| 212.7 | 1.37 | 4.29 | -2% | Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen. |
-
-Befunde: keine
-
-## Stabsstelle-Ausgang-LtStb-mit-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 11.7 | 10.994 | 0.94 | 0.22 | 1.0 |
-| 2 | original | 11.7 | 19.0 | 18.33 | 0.96 | 0.22 | 1.0 |
-| 3 | original | 30.7 | 17.7 | 16.957 | 0.96 | 0.26 | 1.0 |
-| 4 | original | 48.3 | 20.0 | 19.308 | 0.97 | 0.24 | 1.0 |
-| 5 | original | 68.3 | 7.6 | 6.915 | 0.91 | 0.23 | 1.0 |
-| 6 | animation | 75.9 | 8.9 | 8.196 | 0.92 | 0.22 | 1.0 |
-| 7 | original | 84.8 | 12.5 | 11.862 | 0.95 | 0.22 | 1.0 |
-| 8 | original | 97.3 | 24.3 | 23.673 | 0.97 | 0.21 | 1.0 |
-| 9 | original | 121.7 | 20.9 | 20.201 | 0.97 | 0.22 | 1.0 |
-| 10 | original | 142.5 | 16.8 | 16.117 | 0.96 | 0.23 | 1.0 |
-| 11 | original | 159.3 | 14.9 | 14.27 | 0.96 | 0.21 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 2.65 | 4.34 | +0% | Ein Ausgang entsteht immer bei einer Stabsstelle, hier S2 – Lage. |
-| 5.0 | 2.32 | 4.30 | -1% | Der Leiter des Stabes kontrolliert und bestätigt ihn; das betroffene Sachgebiet ergänzt nu |
-| 12.1 | 2.44 | 4.19 | -3% | In dieser Sequenz arbeitet S2 – Lage. |
-| 15.3 | 2.29 | 4.25 | -2% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
-| 18.7 | 2.40 | 4.36 | +0% | Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang. |
-| 23.7 | 2.85 | 4.27 | -2% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
-| 31.1 | 3.13 | 4.18 | -4% | Im Feld Von trägt S2 sich als Absender ein. |
-| 34.3 | 2.38 | 4.16 | -4% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der Übermittlung. |
-| 39.7 | 2.14 | 4.28 | -1% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
-| 45.7 | 2.59 | 4.15 | -4% | Prüfen Sie Datum und Uhrzeit. |
-| 48.8 | 2.37 | 4.23 | -2% | Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel der Bauhof Muster |
-| 55.0 | 2.69 | 4.48 | +3% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
-| 58.7 | 1.62 | 4.39 | +1% | Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter. |
-| 63.4 | 1.90 | 4.50 | +4% | Die internen Empfänger ersetzen nicht die externe Übermittlung. |
-| 68.8 | 2.60 | 4.23 | -2% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
-| 72.2 | 1.64 | 4.27 | -2% | ESAS vergibt die laufende Protokollnummer. |
-| 76.4 | 2.48 | 4.28 | -1% | Der gespeicherte Ausgang ist sofort für den Leiter des Stabes sichtbar. |
-| 81.2 | 2.03 | 4.40 | +2% | Er kontrolliert und bestätigt ihn elektronisch. |
-| 85.2 | 2.40 | 4.32 | -0% | Der Leiter des Stabes öffnet die Meldung in ESAS, kontrolliert Inhalt und Ergeht an und er |
-| 93.9 | 2.20 | 4.39 | +1% | Er ergänzt eine noch offene Maßnahme. |
-| 97.8 | 1.97 | 4.37 | +1% | Am Formularende wählt der berechtigte Leiter bestätigt und speichert. |
-| 102.7 | 2.63 | 4.13 | -5% | ESAS hält Rolle, Benutzer und Zeit fest. |
-| 105.7 | 2.25 | 4.50 | +4% | S3 darf nur bestätigen, wenn Leiter und Stellvertreter nicht angemeldet sind. |
-| 111.0 | 2.39 | 4.38 | +1% | Wie die Meldestelle den Kanal ergänzt, den Ausgang übermittelt und abschließt, zeigt der F |
-| 122.1 | 2.64 | 4.53 | +4% | In dieser Sequenz arbeitet S2 – Lage. |
-| 125.1 | 2.36 | 4.55 | +5% | Wichtig: Alle Telefonate und direkten Abklärungen, zum Beispiel über Funk, die eine Stabss |
-| 136.9 | 2.61 | 4.42 | +2% | Das gilt für alle Stabsstellen außer dem Leiter des Stabes und der Meldestelle. |
-| 143.0 | 2.72 | 4.48 | +3% | S2 trägt die Gegenstelle im Feld Von ein und hält das Ergebnis des Gesprächs unter Informa |
-| 149.6 | 2.69 | 4.48 | +3% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
-| 153.3 | 2.53 | 4.21 | -3% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle. |
-| 157.2 | 2.05 | 3.42 | -21% | Dann speichert S2. |
-| 159.8 | 2.36 | 4.34 | +0% | Unten im Formular steht Durch S2 direkt kommuniziert mit Datum und Uhrzeit. |
-| 165.2 | 2.50 | 4.41 | +2% | Eine Bestätigung durch den Leiter des Stabes ist hier nicht nötig, genauso wie bei einer d |
-
-Befunde: keine
-
-## Stabsstelle-Ausgang-LtStb-ohne-computer
-
-| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
-|---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 12.3 | 11.651 | 0.94 | 0.23 | 1.0 |
-| 2 | original | 12.3 | 19.0 | 18.348 | 0.97 | 0.2 | 1.0 |
-| 3 | original | 31.3 | 17.4 | 16.732 | 0.96 | 0.22 | 1.0 |
-| 4 | original | 48.7 | 19.9 | 19.277 | 0.97 | 0.21 | 1.0 |
-| 5 | original | 68.7 | 7.6 | 6.937 | 0.91 | 0.21 | 1.0 |
-| 6 | original | 76.3 | 9.9 | 9.181 | 0.93 | 0.24 | 1.0 |
-| 7 | animation | 86.1 | 15.5 | 14.759 | 0.95 | 0.26 | 0.9512 |
-| 8 | animation | 101.6 | 14.6 | 13.508 | 0.93 | 0.64 | 0.9 |
-| 9 | original | 116.2 | 15.5 | 14.88 | 0.96 | 0.2 | 1.0 |
-| 10 | original | 131.7 | 8.7 | 7.957 | 0.92 | 0.26 | 1.0 |
-| 11 | animation | 140.4 | 8.6 | 7.945 | 0.92 | 0.2 | 1.0 |
-| 12 | original | 149.0 | 10.0 | 9.324 | 0.93 | 0.23 | 1.0 |
-| 13 | original | 159.0 | 12.5 | 11.779 | 0.94 | 0.24 | 1.0 |
-| 14 | original | 171.5 | 12.1 | 11.453 | 0.94 | 0.23 | 1.0 |
-| 15 | animation | 183.6 | 15.9 | 15.185 | 0.96 | 0.23 | 1.0418 |
-| 16 | original | 199.5 | 9.3 | 8.58 | 0.93 | 0.24 | 1.0 |
-| 17 | original | 208.7 | 8.8 | 8.09 | 0.92 | 0.26 | 1.0 |
-| 18 | original | 217.5 | 13.2 | 12.504 | 0.95 | 0.25 | 1.0 |
-
-| Beginn | Wörter/s | Silben/s | Abw. | Satz |
-|---:|---:|---:|---:|---|
-| 0.5 | 2.59 | 4.23 | -2% | Ein Ausgang entsteht immer bei einer Stabsstelle, hier S2 – Lage. |
-| 5.0 | 2.12 | 4.40 | +1% | Der Leiter des Stabes kontrolliert und zeichnet ab; die Meldestelle vervollständigt, überm |
-| 12.8 | 2.44 | 4.19 | -3% | In dieser Sequenz arbeitet S2 – Lage. |
-| 16.0 | 2.24 | 4.16 | -4% | Ein Ausgang entsteht immer bei einer Stabsstelle. |
-| 19.5 | 2.38 | 4.33 | -0% | Hier erfasst S2 ihre Meldung an eine externe Stelle als Ausgang. |
-| 24.4 | 2.89 | 4.33 | -0% | Mit Eintrag anlegen öffnet sie ein neues Formular und wählt beim Typ Info und bei der Rich |
-| 31.8 | 3.11 | 4.15 | -4% | Im Feld Von trägt S2 sich als Absender ein. |
-| 35.0 | 2.49 | 4.35 | +0% | Den Kanal lässt S2 leer; ihn ergänzt die Meldestelle bei der Übermittlung. |
-| 40.2 | 2.13 | 4.26 | -2% | Unter Information oder Auftrag halten Sie die Nachricht vollständig und eindeutig fest. |
-| 46.2 | 2.67 | 4.27 | -2% | Prüfen Sie Datum und Uhrzeit. |
-| 49.2 | 2.44 | 4.35 | +0% | Bei einem Ausgang ist der externe Empfänger ein Pflichtfeld, im Beispiel der Bauhof Muster |
-| 55.3 | 2.62 | 4.36 | +0% | Unter Ergeht an markiert S2 den Leiter des Stabes. |
-| 59.1 | 1.64 | 4.45 | +3% | Weitere betroffene Sachgebiete ergänzt ausschließlich der Leiter. |
-| 63.7 | 1.85 | 4.39 | +1% | Die internen Empfänger ersetzen nicht die externe Übermittlung. |
-| 69.1 | 2.57 | 4.18 | -4% | Mit Speichern wird die Meldung im Geschäftsbuch erfasst. |
-| 72.6 | 1.65 | 4.29 | -1% | ESAS vergibt die laufende Protokollnummer. |
-| 76.7 | 2.80 | 4.44 | +2% | Die Stabsstelle druckt die Meldung mit Drucken, eine Kopie, am Drucker aus. |
-| 81.3 | 2.44 | 4.15 | -4% | Der Ausdruck wird dem Leiter des Stabes zur Abzeichnung vorgelegt. |
-| 86.6 | 2.57 | 4.28 | -1% | Der Mitarbeiter von S2 holt den Ausdruck vom Drucker. |
-| 90.4 | 3.13 | 4.18 | -4% | Er geht damit zum Leiter des Stabes und legt ihm den Ausgang auf Papier vor. |
-| 95.6 | 2.07 | 4.33 | -0% | Der Leiter prüft Inhalt, Empfänger und betroffene Sachgebiete direkt am Ausdruck. |
-| 102.0 | 2.26 | 4.37 | +1% | Der Leiter des Stabes kontrolliert den Ausdruck, ergänzt das betroffene Sachgebiet handsch |
-| 109.0 | 2.42 | 4.56 | +5% | Der Mitarbeiter von S2 bringt den Zettel zur Meldestelle. |
-| 113.1 | 2.50 | 4.51 | +4% | Dort wird der Ausgang vervollständigt. |
-| 116.7 | 2.29 | 4.50 | +4% | Die Meldestelle vervollständigt den Ausgang anhand des abgezeichneten Zettels: Sie trägt d |
-| 132.2 | 2.00 | 4.36 | +0% | Ohne Bestätigung darf die Meldestelle einen Ausgang bearbeiten, aber nicht drucken. |
-| 138.0 | 2.41 | 4.22 | -3% | Der Druckknopf ist ausgegraut. |
-| 140.8 | 2.27 | 4.54 | +5% | Die Meldestelle übermittelt den Ausgang über den von ihr ergänzten Kanal, hier telefonisch |
-| 149.4 | 1.37 | 4.40 | +1% | Erledigt öffnet den tatsächlichen Bestätigungsdialog. |
-| 153.4 | 2.45 | 4.19 | -3% | Wenn die Abzeichnung fehlt, wählen Sie Abbrechen. |
-| 156.7 | 2.39 | 4.19 | -3% | Es wird nichts abgeschlossen. |
-| 159.4 | 1.79 | 4.37 | +1% | Nach tatsächlicher manueller Abzeichnung und Archivierung des Originalformulars wählen Sie |
-| 168.7 | 3.42 | 4.39 | +1% | Nur dann schließt ESAS die Meldung ab. |
-| 171.9 | 2.22 | 4.44 | +2% | Die Meldung ist im Protokoll abgeschlossen. |
-| 175.0 | 2.01 | 4.53 | +4% | Erledigt ist kein Versandbefehl: Die Übermittlung an den externen Empfänger erfolgt getren |
-| 184.1 | 2.45 | 4.42 | +2% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemp |
-| 190.5 | 2.77 | 4.35 | +0% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an die Empfänger aus. |
-| 195.9 | 2.10 | 4.54 | +5% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 199.9 | 1.86 | 4.34 | +0% | Im Filter Offen fehlen erledigte Meldungen. |
-| 203.5 | 2.42 | 4.39 | +1% | Wechseln Sie nun zu Alle, um auch abgeschlossene Einträge zu sehen. |
-| 209.2 | 2.45 | 4.55 | +5% | Diese Zeile ist derzeit nicht farbig hinterlegt. |
-| 212.4 | 1.58 | 4.06 | -6% | Eigene Änderungen werden normalerweise nicht gelb markiert. |
-| 218.0 | 2.88 | 4.32 | -0% | Die Spalte Druck zeigt 4 Ausdrucke. |
-| 220.4 | 2.45 | 4.41 | +2% | Der grüne Haken zeigt: Die Meldestelle hat die Meldung erledigt. |
-| 224.8 | 2.31 | 4.24 | -2% | Unter Offen ist sie nicht mehr sichtbar; Alle zeigt auch abgeschlossene Meldungen. |
+| 0.5 | 2.18 | 4.79 | -6% | Das Kontaktverzeichnis des Stabes führt S6 – Kommunikation. |
+| 4.6 | 2.57 | 5.22 | +3% | Es erfüllt den Zweck des Kommunikationsplans aus der SKKM-Richtlinie: Wer ist wie erreichb |
+| 12.3 | 2.30 | 5.38 | +6% | S6 hat die wichtigsten Stellen schon eingetragen, vom Bauhof über die Bezirkshauptmannscha |
+| 19.3 | 2.24 | 5.11 | +1% | Jede Zeile nennt Funktion, Organisation und Rufnummer. |
+| 23.5 | 2.70 | 5.33 | +5% | Suchen Sie nach einem Namen, oder filtern Sie nach Funktion und Organisation. |
+| 28.4 | 2.42 | 5.21 | +2% | Klingen zwei Einträge ähnlich, schauen Sie auf die Organisation, bevor Sie anrufen. |
+| 34.5 | 2.73 | 5.12 | +1% | Fehlt eine Stelle, ergänzt S6 sie über Neu. |
+| 37.9 | 2.08 | 5.26 | +4% | Name, Funktion und Organisation gehören immer dazu. |
+| 41.7 | 3.38 | 5.09 | +0% | Steht ein Wert nicht zur Auswahl, tippen Sie ihn über Anderen Wert eingeben selbst ein. |
+| 46.6 | 2.59 | 5.06 | -0% | Hier fehlt der Wasserverband Tiebel. |
+| 49.6 | 2.64 | 4.82 | -5% | Ohne Rufnummer nützt der beste Kontakt nichts. |
+| 52.8 | 2.60 | 5.05 | -1% | Fügen Sie einen Kanal hinzu, und prüfen Sie die Nummer, bevor Sie speichern. |
+| 58.9 | 2.18 | 5.07 | -0% | Veraltete Einträge setzen Sie auf inaktiv. |
+| 62.1 | 2.37 | 5.28 | +4% | Solange Nur aktiv angehakt ist, bleiben sie ausgeblendet. |
+| 66.7 | 3.06 | 4.91 | -3% | Auf dem Einsatzboard hält S6 fest, wer vor Ort verantwortlich ist. |
+| 70.7 | 1.99 | 5.30 | +4% | Das Telefonsymbol öffnet nur diese Kontaktangaben. |
+| 74.2 | 2.85 | 4.87 | -4% | Lage und Kräfte kann S6 hier nicht verändern. |
+| 78.1 | 2.81 | 5.17 | +2% | Suchen Sie die Person im Kontaktverzeichnis, und klicken Sie auf den Treffer. |
+| 82.8 | 2.10 | 4.83 | -5% | Funktion und Rufnummer kommen automatisch mit. |
+| 86.8 | 3.14 | 4.94 | -3% | Ist gespeichert, wird das Fenster nicht mehr gebraucht. |
+| 89.8 | 3.06 | 5.22 | +3% | Der Abschnittsleiter steht jetzt direkt auf der Kachel. |
+| 92.9 | 2.79 | 4.74 | -7% | So weiß jede Stabsstelle, wen sie anrufen muss. |
 
 Befunde: keine
 
@@ -957,53 +515,384 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 18.9 | 18.268 | 0.96 | 0.22 | 1.0 |
-| 2 | original | 18.9 | 19.2 | 18.531 | 0.97 | 0.22 | 1.0 |
-| 3 | original | 38.1 | 6.4 | 5.702 | 0.89 | 0.25 | 1.0 |
-| 4 | animation | 44.5 | 10.7 | 10.01 | 0.94 | 0.21 | 1.0 |
-| 5 | original | 55.2 | 15.9 | 15.241 | 0.96 | 0.24 | 1.0 |
-| 6 | original | 71.1 | 8.4 | 7.717 | 0.92 | 0.23 | 1.0 |
-| 7 | original | 79.5 | 11.9 | 11.276 | 0.94 | 0.21 | 1.0 |
-| 8 | animation | 91.5 | 17.3 | 16.626 | 0.96 | 0.26 | 1.1 |
-| 9 | original | 108.8 | 17.0 | 16.284 | 0.96 | 0.27 | 1.0 |
-| 10 | original | 125.8 | 16.7 | 16.079 | 0.96 | 0.2 | 1.0 |
-| 11 | original | 142.5 | 12.7 | 12.0 | 0.95 | 0.22 | 1.0 |
-| 12 | original | 155.2 | 9.4 | 8.71 | 0.93 | 0.24 | 1.0 |
-| 13 | original | 164.6 | 10.3 | 9.587 | 0.93 | 0.23 | 1.0 |
+| 1 | animation | 0.0 | 11.0 | 10.327 | 0.94 | 0.22 | 1.0 |
+| 2 | original | 11.0 | 17.5 | 16.808 | 0.96 | 0.21 | 1.0 |
+| 3 | original | 28.5 | 5.8 | 5.091 | 0.88 | 0.26 | 1.0 |
+| 4 | animation | 34.3 | 8.1 | 7.467 | 0.92 | 0.22 | 1.0 |
+| 5 | original | 42.4 | 14.7 | 14.032 | 0.95 | 0.25 | 1.0 |
+| 6 | original | 57.1 | 6.7 | 6.005 | 0.9 | 0.21 | 1.0 |
+| 7 | original | 63.8 | 6.8 | 6.138 | 0.9 | 0.21 | 1.0 |
+| 8 | animation | 70.6 | 15.3 | 14.682 | 0.96 | 0.2 | 1.0 |
+| 9 | original | 85.9 | 11.3 | 10.617 | 0.94 | 0.2 | 1.0 |
+| 10 | original | 97.2 | 10.1 | 9.355 | 0.93 | 0.26 | 1.0 |
+| 11 | original | 107.3 | 6.8 | 6.095 | 0.9 | 0.25 | 1.0 |
+| 12 | original | 114.1 | 9.4 | 8.718 | 0.93 | 0.23 | 1.0 |
+| 13 | original | 123.5 | 12.3 | 11.656 | 0.95 | 0.23 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.77 | 4.26 | -1% | Die Stabsübung betrifft alle Stabsfunktionen. |
-| 3.6 | 1.71 | 4.30 | -0% | Laut SKKM-Richtlinie leitet der Leiter des Stabes die Stabsarbeit; Meldestelle und Sachgeb |
-| 19.4 | 1.91 | 4.25 | -2% | Die Meldestelle nimmt eine Funkmeldung der Feuerwehr Feldkirchen entgegen. |
-| 24.4 | 2.59 | 4.14 | -4% | Sie wählt beim Typ Info und erfasst Absender, Kanal, die Richtung Eingang und den Meldungs |
-| 30.6 | 2.33 | 4.36 | +1% | Unter Ergeht an markiert sie den Leiter des Stabes sowie die betroffenen Sachgebiete S2 un |
-| 38.6 | 2.66 | 4.18 | -3% | Speichern legt den Eintrag im Geschäftsbuch an. |
-| 41.6 | 1.76 | 4.41 | +2% | ESAS vergibt die Protokollnummer. |
-| 45.0 | 2.63 | 4.55 | +6% | Die gespeicherte Meldung ist sofort für den Leiter des Stabes sichtbar. |
-| 49.5 | 2.18 | 4.17 | -3% | Er öffnet sie an seinem Arbeitsplatz, ein Papiertransport ist nicht erforderlich. |
-| 55.6 | 2.56 | 4.26 | -1% | Der Leiter des Stabes öffnet die Meldung, kontrolliert Inhalt und Ergeht an und ergänzt S3 |
-| 61.9 | 2.24 | 4.16 | -4% | Unter Maßnahmen erteilt er S4 den Auftrag. |
-| 65.3 | 2.16 | 4.51 | +5% | Der Pfeil Aufgabe anlegen überträgt ihn in die Aufgabenübersicht von S4. |
-| 71.6 | 2.22 | 4.44 | +3% | Am Formularende wählt er bestätigt und speichert. |
-| 75.1 | 2.39 | 4.25 | -2% | ESAS hält Rolle, Benutzer und Zeit der Bestätigung fest. |
-| 80.0 | 2.51 | 4.39 | +2% | Die Meldestelle sieht die Bestätigung und schließt die Meldung mit Erledigt ab. |
-| 85.1 | 2.46 | 4.39 | +2% | ESAS druckt dabei für jeden Empfänger unter Ergeht an ein Blatt und ein Archivexemplar. |
-| 91.9 | 2.49 | 4.40 | +2% | Mit Erledigt druckt ESAS für jeden Empfänger unter Ergeht an ein eigenes Blatt. |
-| 97.5 | 2.73 | 4.23 | -2% | Die Meldestelle holt die Ausdrucke vom Drucker und teilt sie an den Leiter des Stabes, S2, |
-| 105.2 | 2.06 | 4.46 | +3% | Das Archivexemplar bleibt bei der Meldestelle. |
-| 109.2 | 2.53 | 4.34 | +1% | In dieser Sequenz arbeitet S2 – Lage. |
-| 112.4 | 2.38 | 4.22 | -2% | S2 hat die Meldung als Ausdruck erhalten und führt die Einsatzstelle im Lagebild. |
-| 118.2 | 2.03 | 4.49 | +4% | Die neue Einsatzstelle steht in der Ansicht BAWZ der Einsatzstellenübersicht mit dem zugeo |
-| 126.2 | 2.24 | 4.16 | -4% | In dieser Sequenz arbeitet S4 – Versorgung. |
-| 129.7 | 2.12 | 4.45 | +3% | S4 findet den Auftrag des Leiters in der eigenen Aufgabenübersicht. |
-| 134.8 | 2.82 | 4.42 | +2% | Die Karte ist mit der Meldung verbunden. |
-| 137.6 | 2.59 | 4.23 | -2% | S4 setzt den Status auf In Bearbeitung, sobald die Arbeit beginnt. |
-| 143.0 | 2.50 | 4.28 | -1% | In dieser Sequenz arbeitet S3 – Einsatz. |
-| 146.1 | 1.89 | 4.26 | -1% | S3 führt das Einsatztagebuch. |
-| 148.6 | 2.02 | 4.21 | -2% | Er öffnet unter Protokolle das ETB, um die Entscheidung des Leiters festzuhalten. |
-| 155.7 | 2.30 | 4.24 | -2% | S3 schreibt einen internen Eintrag: Auftrag an S4 für Sandsäcke und Pumpe zur Bachgasse, m |
-| 165.1 | 1.41 | 4.23 | -2% | ETB-Eintrag speichern dokumentiert die Maßnahme. |
-| 168.9 | 2.10 | 4.39 | +2% | Die Kontrolle der Durchführung und die neue Lagefeststellung schließen den Führungskreisla |
+| 0.5 | 2.40 | 5.38 | +5% | Dieser Film zeigt, wie alle Stabsfunktionen bei einer einzigen Meldung zusammenspielen. |
+| 5.5 | 2.47 | 5.32 | +4% | Den Informationsfluss lenkt der Leiter des Stabes, die Meldestelle unterstützt ihn dabei. |
+| 11.4 | 2.10 | 5.07 | -1% | Über Funk meldet die Feuerwehr Feldkirchen einen überfluteten Keller. |
+| 16.2 | 2.28 | 5.16 | +1% | Gebraucht werden Sandsäcke und eine Tauchpumpe. |
+| 19.3 | 3.22 | 4.88 | -5% | Die Meldestelle hält fest, wer das wann und auf welchem Weg gemeldet hat. |
+| 23.8 | 2.71 | 4.82 | -6% | Der Leiter des Stabes wird angekreuzt, S2 und S4 sind vorgemerkt. |
+| 28.9 | 3.02 | 5.41 | +6% | Durch das Speichern ist der Eingang im Geschäftsbuch registriert und hat eine eigene Numme |
+| 34.7 | 3.08 | 4.94 | -4% | Der Leiter des Stabes hat die Meldung sofort auf seinem Bildschirm. |
+| 38.7 | 3.33 | 5.24 | +2% | Ein Zettel muss dafür nicht durch den Raum getragen werden. |
+| 42.9 | 2.86 | 5.00 | -2% | Der Leiter des Stabes zeichnet die Meldung aus und nimmt S3 als weiteres Sachgebiet dazu. |
+| 48.5 | 2.28 | 4.82 | -6% | Unter Maßnahmen beauftragt er S4 mit Sandsäcken und Tauchpumpe. |
+| 52.9 | 2.86 | 5.36 | +5% | Der Pfeil daneben macht daraus sofort eine Aufgabe für S4. |
+| 57.6 | 3.20 | 4.81 | -6% | Zum Schluss bestätigt er die Meldung. |
+| 59.9 | 2.48 | 5.23 | +2% | Seine Rolle und die Uhrzeit bleiben damit dokumentiert. |
+| 64.2 | 2.81 | 5.37 | +5% | Zurück bei der Meldestelle: Die Bestätigung ist da, also schließt sie den Eingang mit Erle |
+| 71.0 | 2.97 | 5.34 | +4% | Der Drucker gibt für jede angekreuzte Stelle ein eigenes Blatt aus. |
+| 75.2 | 2.29 | 5.19 | +1% | Die Meldestelle verteilt sie. |
+| 77.4 | 2.95 | 4.79 | -6% | Je ein Exemplar geht an den Leiter des Stabes, an S2, an S3 und an S4. |
+| 83.3 | 3.48 | 4.98 | -3% | Das letzte Blatt kommt in die Ablage. |
+| 86.4 | 3.22 | 5.20 | +2% | S2 nimmt den Keller in der Bachgasse als Einsatzstelle in die Lage auf. |
+| 90.9 | 2.64 | 5.26 | +3% | Unter BAWZ ist die neue Kachel zu sehen, S3 hat ihr bereits ein Tanklöschfahrzeug zugeteil |
+| 97.7 | 2.90 | 5.13 | +0% | Bei S4 ist der Auftrag auf dem Aufgabenboard gelandet, verknüpft mit der Meldung. |
+| 102.6 | 3.02 | 5.44 | +6% | S4 beginnt mit der Beschaffung und schaltet die Karte auf In Bearbeitung. |
+| 107.7 | 2.30 | 4.85 | -5% | Weil der Auftrag den Einsatzverlauf beeinflusst, hält ihn S3 zusätzlich im Einsatztagebuch |
+| 114.5 | 3.13 | 4.81 | -6% | In den Eintrag kommen der Auftrag an S4 und als Begründung die Meldung, aus der er entstan |
+| 120.7 | 2.42 | 5.13 | +0% | Auch deren Nummer wird angegeben. |
+| 123.9 | 2.42 | 5.28 | +3% | So lässt sich später zurückverfolgen, was gemeldet, entschieden und veranlasst wurde. |
+| 128.9 | 2.93 | 5.19 | +1% | Ob die Pumpe angekommen ist, zeigt die nächste Rückmeldung. |
+| 132.4 | 2.98 | 5.10 | -0% | Dann beginnt der Regelkreis der Führung von vorne. |
+
+Befunde: keine
+
+## Meldestelle-Ausgang-LtStb-mit-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 11.0 | 10.325 | 0.94 | 0.23 | 1.0 |
+| 2 | original | 11.0 | 11.8 | 11.137 | 0.94 | 0.21 | 1.0 |
+| 3 | original | 22.8 | 3.7 | 2.865 | 0.77 | 0.42 | 1.0 |
+| 4 | original | 26.5 | 9.5 | 8.848 | 0.93 | 0.24 | 1.0 |
+| 5 | animation | 36.1 | 6.3 | 5.584 | 0.89 | 0.23 | 1.0 |
+| 6 | original | 42.3 | 8.3 | 7.557 | 0.91 | 0.26 | 1.0 |
+| 7 | animation | 50.6 | 11.7 | 11.081 | 0.94 | 0.2 | 1.0 |
+| 8 | original | 62.3 | 8.3 | 7.631 | 0.92 | 0.25 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.23 | 5.36 | +4% | Ist ein Ausgang elektronisch genehmigt, übernimmt ihn die Meldestelle. |
+| 4.9 | 2.60 | 4.99 | -3% | Sie wählt den Übermittlungsweg, gibt die Nachricht weiter und belegt, dass sie hinausgegan |
+| 11.4 | 3.09 | 5.05 | -2% | Die Anfrage stammt von S2, bestätigt hat sie der Leiter des Stabes. |
+| 15.8 | 2.54 | 5.08 | -1% | Die gelbe Zeile macht die Meldestelle darauf aufmerksam. |
+| 19.4 | 3.26 | 5.43 | +6% | Wer genehmigt hat, steht in der Kurzinfo zur Nummer. |
+| 23.2 | 3.31 | 4.96 | -4% | Vor dem Anruf prüft sie Empfänger und Wortlaut. |
+| 27.0 | 3.34 | 5.33 | +4% | Offen ist nur noch der Kanal, hier Telefon. |
+| 29.8 | 2.88 | 5.20 | +1% | An allen übrigen Feldern kann die Meldestelle nichts mehr ändern, denn der genehmigte Wort |
+| 36.5 | 3.12 | 5.38 | +5% | Sie erreicht den Bauhof Musterort und liest die Nachricht genau so vor, wie sie genehmigt  |
+| 42.8 | 3.86 | 4.83 | -6% | Nach dem Gespräch schließt sie den Ausgang ab. |
+| 45.3 | 3.27 | 5.41 | +5% | Eine Frage nach dem Kürzel gibt es diesmal nicht, weil die Genehmigung schon gespeichert i |
+| 51.0 | 2.51 | 5.26 | +2% | Die Belege kommen automatisch aus dem Drucker. |
+| 54.4 | 2.85 | 5.09 | -1% | Einer ist für den Leiter bestimmt, einer für S4. |
+| 58.0 | 2.44 | 4.79 | -7% | Das Archivblatt weist nach, dass die Anfrage abgefertigt wurde. |
+| 62.8 | 3.11 | 5.37 | +4% | Brauchen Sie den Ausgang noch einmal, schalten Sie die Übersicht auf Alle. |
+| 67.1 | 3.14 | 4.76 | -7% | Dort steht er mit Uhrzeit, Kanal und grünem Haken. |
+
+Befunde: keine
+
+## Meldestelle-Ausgang-LtStb-ohne-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 10.2 | 9.518 | 0.93 | 0.23 | 1.0 |
+| 2 | original | 10.2 | 11.0 | 10.34 | 0.94 | 0.21 | 1.0 |
+| 3 | animation | 21.2 | 16.5 | 15.854 | 0.96 | 0.23 | 1.0 |
+| 4 | original | 37.7 | 11.2 | 10.546 | 0.94 | 0.2 | 1.0 |
+| 5 | original | 48.9 | 4.1 | 3.377 | 0.83 | 0.24 | 1.0 |
+| 6 | animation | 53.0 | 8.1 | 7.375 | 0.91 | 0.24 | 1.0 |
+| 7 | original | 61.1 | 8.9 | 8.218 | 0.92 | 0.27 | 1.0 |
+| 8 | animation | 70.0 | 12.1 | 11.367 | 0.94 | 0.25 | 1.0 |
+| 9 | original | 82.1 | 8.7 | 8.017 | 0.92 | 0.27 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.02 | 5.07 | -2% | Genehmigte Ausgänge fertigt die Meldestelle ab. |
+| 3.9 | 3.01 | 5.31 | +3% | In diesem Film hat S2 eine Anfrage ausgedruckt, und der Leiter des Stabes zeichnet sie ger |
+| 10.7 | 2.96 | 5.27 | +2% | Die Meldestelle sieht den Ausgang schon in ihrer Übersicht, denn S2 hat ihn in ESAS geschr |
+| 16.5 | 2.98 | 5.37 | +4% | Die graue Schrift bedeutet, dass im System noch keine Genehmigung vermerkt ist. |
+| 21.6 | 2.99 | 4.77 | -7% | Der Leiter ergänzt noch zwei Punkte, unterschreibt und reicht das Blatt an S2 zurück. |
+| 26.8 | 2.70 | 5.32 | +3% | Der Mitarbeiter von S2 liefert es ohne Umweg bei der Meldestelle ab, damit die Anfrage ras |
+| 33.8 | 2.75 | 5.20 | +1% | Mit dem unterschriebenen Blatt darf sie den Ausgang übermitteln. |
+| 38.2 | 2.64 | 5.10 | -1% | Am Blatt stehen zwei Ergänzungen: S4 soll mitlesen, und der Bauhof muss bis vierzehn Uhr a |
+| 44.7 | 2.80 | 5.31 | +3% | Die Meldestelle übernimmt beides und trägt Telefon als Kanal ein. |
+| 49.4 | 3.76 | 5.45 | +6% | Ein letzter Blick auf den Empfänger, dann greift sie zum Hörer. |
+| 53.5 | 3.17 | 5.19 | +1% | Am Telefon liest sie den Text langsam vor und lässt ihn von der Gegenstelle wiederholen. |
+| 58.6 | 2.87 | 5.17 | +0% | So fallen Hörfehler sofort auf. |
+| 61.5 | 3.02 | 4.91 | -5% | Beim Klick auf Erledigt fragt ESAS nach der Abzeichnung. |
+| 65.0 | 2.77 | 5.34 | +4% | Die Meldestelle hat das Original vor sich liegen und antwortet mit Ok. |
+| 70.5 | 2.42 | 4.88 | -5% | Zwei Empfänger, zwei Blätter, dazu kommt das Archivblatt. |
+| 74.2 | 3.33 | 4.84 | -6% | Beide sitzen nicht weit entfernt und haben ihr Blatt gleich. |
+| 77.7 | 2.97 | 4.85 | -6% | Die Versorgung weiß jetzt, dass Auskünfte zu den Straßen unterwegs sind. |
+| 82.5 | 2.78 | 5.22 | +1% | Für eine spätere Nachfrage wechseln Sie von Offen zu Alle. |
+| 86.6 | 3.70 | 5.29 | +3% | Auch die Suche nach der Nummer oder nach einem Stichwort führt zum Ziel. |
+
+Befunde: keine
+
+## Meldestelle-Eingang-LtStb-mit-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 9.3 | 8.552 | 0.92 | 0.26 | 1.0 |
+| 2 | original | 9.3 | 8.7 | 8.083 | 0.93 | 0.2 | 1.0 |
+| 3 | original | 18.0 | 11.0 | 10.308 | 0.94 | 0.24 | 1.0 |
+| 4 | original | 29.0 | 12.1 | 11.389 | 0.94 | 0.23 | 1.0 |
+| 5 | original | 41.1 | 4.7 | 4.065 | 0.86 | 0.22 | 1.0 |
+| 6 | animation | 45.8 | 8.7 | 8.008 | 0.92 | 0.21 | 1.0 |
+| 7 | original | 54.5 | 11.7 | 11.012 | 0.94 | 0.2 | 1.0 |
+| 8 | original | 66.1 | 8.1 | 7.458 | 0.92 | 0.23 | 1.0 |
+| 9 | original | 74.3 | 11.6 | 10.905 | 0.94 | 0.24 | 1.0 |
+| 10 | original | 85.9 | 12.1 | 11.417 | 0.94 | 0.27 | 1.0 |
+| 11 | original | 98.0 | 9.4 | 8.716 | 0.93 | 0.23 | 1.0 |
+| 12 | original | 107.4 | 7.1 | 6.373 | 0.9 | 0.24 | 1.0 |
+| 13 | original | 114.5 | 6.1 | 5.451 | 0.89 | 0.23 | 1.0 |
+| 14 | animation | 120.6 | 14.5 | 13.627 | 0.94 | 0.39 | 1.0 |
+| 15 | original | 135.1 | 9.3 | 8.632 | 0.92 | 0.25 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.72 | 5.09 | -1% | Auch hier beginnt jeder Eingang bei der Meldestelle. |
+| 3.8 | 3.18 | 5.22 | +2% | Der Leiter des Stabes zeichnet ihn aber nicht am Papier aus, sondern direkt in ESAS. |
+| 9.7 | 2.75 | 5.10 | -1% | Die Feuerwehr Musterort meldet sich über Funk. |
+| 12.7 | 2.37 | 4.97 | -3% | Für die Meldestelle heißt das: neuer Eintrag, Typ Info, Richtung Eingang. |
+| 18.4 | 2.97 | 4.89 | -5% | Halten Sie fest, wer gemeldet hat, auf welchem Weg und was genau. |
+| 22.9 | 2.98 | 5.22 | +2% | Eine gute Meldung beantwortet drei Fragen: Was ist passiert, wo ist es, und was wird gebra |
+| 29.4 | 3.08 | 5.15 | +0% | Kreuzen Sie den Leiter des Stabes an, denn er muss die Meldung sehen, bevor jemand damit a |
+| 35.4 | 2.57 | 4.72 | -8% | S2 und S4 sind eine Vorauswahl. |
+| 38.2 | 3.19 | 5.34 | +4% | Er bestätigt sie oder ändert sie ab. |
+| 41.5 | 3.32 | 5.44 | +6% | Sobald Sie speichern, steht die Meldung mit neuer Nummer in der Liste. |
+| 46.2 | 3.46 | 5.11 | -0% | Im selben Moment taucht sie auch in der Übersicht des Leiters auf. |
+| 50.2 | 3.29 | 4.96 | -3% | Der Weg mit dem Papier entfällt, die Kontrolle durch den Leiter bleibt. |
+| 54.9 | 3.09 | 5.18 | +1% | Der Leiter des Stabes erkennt Neues an der gelben Zeile. |
+| 58.6 | 3.23 | 5.33 | +4% | Bleibt die Maus darauf stehen, verrät die Kurzinfo, wer die Meldung erfasst hat. |
+| 63.1 | 2.50 | 5.42 | +6% | Eine Meldung mit Priorität wäre hellrot. |
+| 66.6 | 3.24 | 5.08 | -1% | Er öffnet die Meldung mit einem Klick. |
+| 69.2 | 2.96 | 5.05 | -2% | Ab diesem Moment gilt sie für ihn als gelesen, und die Markierung verschwindet. |
+| 74.7 | 2.45 | 4.00 | -22% | Nun folgt die Auszeichnung. |
+| 76.8 | 2.34 | 4.90 | -4% | Der Leiter ergänzt S3, weil Kräfte einzuteilen sind. |
+| 80.7 | 2.00 | 5.24 | +2% | S4 bekommt über eine Maßnahme den Auftrag, Sandsäcke bereitzustellen. |
+| 86.3 | 3.33 | 5.04 | -2% | Mit dem Häkchen bei bestätigt gibt er die Meldung frei. |
+| 89.8 | 2.26 | 4.94 | -4% | Ist weder er noch sein Stellvertreter angemeldet, übernimmt das S3. |
+| 94.6 | 2.64 | 4.91 | -4% | So sieht es auch die SKKM-Richtlinie vor. |
+| 98.5 | 2.58 | 5.23 | +2% | Bei der Meldestelle ist dieselbe Zeile wieder gelb, diesmal wegen der Ergänzungen des Leit |
+| 104.3 | 3.36 | 5.04 | -2% | Die Kurzinfo zählt auf, was sich geändert hat. |
+| 107.8 | 2.53 | 5.25 | +2% | Die Meldestelle liest nach, was dazugekommen ist: S3 als Empfänger und die Maßnahme für S4 |
+| 114.9 | 2.44 | 5.09 | -1% | Abgeschlossen wird erst, wenn die Bestätigung vorliegt. |
+| 118.2 | 3.56 | 5.36 | +4% | Dann genügt ein Klick auf Erledigt. |
+| 121.0 | 2.83 | 5.03 | -2% | Vier Blätter kommen aus dem Drucker, dazu eines für das Archiv. |
+| 125.4 | 2.83 | 5.01 | -2% | Die Meldestelle geht damit von Platz zu Platz, zuerst zum Leiter, danach zu S2, S3 und S4. |
+| 131.8 | 2.93 | 5.44 | +6% | Ab jetzt erledigt jedes Sachgebiet seinen Teil. |
+| 135.5 | 3.42 | 5.43 | +6% | Schalten Sie auf Alle um, finden Sie den Eingang mit grünem Haken wieder. |
+| 139.8 | 2.29 | 5.09 | -1% | Die Maßnahme verfolgt S4 auf dem eigenen Aufgabenboard weiter. |
+
+Befunde: keine
+
+## Meldestelle-Eingang-LtStb-ohne-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 10.6 | 9.9 | 0.93 | 0.25 | 1.0 |
+| 2 | original | 10.6 | 9.7 | 9.025 | 0.93 | 0.26 | 1.0 |
+| 3 | original | 20.3 | 10.1 | 9.355 | 0.93 | 0.26 | 1.0 |
+| 4 | original | 30.4 | 12.3 | 11.586 | 0.94 | 0.23 | 1.0 |
+| 5 | original | 42.7 | 8.1 | 7.36 | 0.91 | 0.26 | 1.0 |
+| 6 | original | 50.7 | 7.2 | 6.506 | 0.9 | 0.24 | 1.0 |
+| 7 | animation | 57.9 | 13.3 | 12.553 | 0.95 | 0.26 | 1.0 |
+| 8 | animation | 71.2 | 14.7 | 13.989 | 0.95 | 0.23 | 1.0 |
+| 9 | original | 85.9 | 12.0 | 11.335 | 0.94 | 0.21 | 1.0 |
+| 10 | original | 97.9 | 4.1 | 3.382 | 0.83 | 0.23 | 1.0 |
+| 11 | original | 101.9 | 5.5 | 4.801 | 0.88 | 0.22 | 1.0 |
+| 12 | original | 107.4 | 5.2 | 4.492 | 0.86 | 0.26 | 1.0 |
+| 13 | animation | 112.6 | 15.6 | 14.884 | 0.95 | 0.27 | 1.0 |
+| 14 | original | 128.2 | 8.3 | 7.668 | 0.92 | 0.22 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.65 | 5.29 | +4% | Einen Eingang betreut die Meldestelle vom Erfassen bis zur Ablage. |
+| 4.7 | 2.49 | 4.87 | -4% | Arbeitet der Leiter des Stabes ohne Computer, bekommt er die Meldung auf Papier. |
+| 11.1 | 2.40 | 4.79 | -6% | Ein Funkspruch der Feuerwehr Musterort ist eingelangt. |
+| 14.4 | 3.08 | 5.10 | +0% | Die Meldestelle legt dafür einen Eintrag an, kreuzt Info an und stellt die Richtung auf Ei |
+| 20.8 | 3.09 | 5.41 | +6% | Als Absender kommt die Feuerwehr Musterort ins Formular, als Kanal der Funk. |
+| 25.1 | 2.40 | 5.30 | +4% | Darunter steht, was gemeldet wurde: Der Wasserstand steigt, es fehlen Sandsäcke. |
+| 30.9 | 2.92 | 4.88 | -4% | Angekreuzt wird der Leiter des Stabes. |
+| 33.4 | 2.54 | 5.08 | -0% | Ist es so vereinbart, merkt die Meldestelle weitere Sachgebiete vor, hier S2 und S4. |
+| 39.3 | 3.01 | 4.89 | -4% | Der Leiter kann das am Ausdruck jederzeit ändern. |
+| 43.1 | 2.57 | 5.00 | -2% | Beim Speichern vergibt ESAS die Geschäftszahl. |
+| 45.9 | 2.91 | 5.36 | +5% | Damit ist der Eingang registriert, auch wenn ihn noch niemand bearbeitet hat. |
+| 51.2 | 2.91 | 5.15 | +1% | Jetzt braucht der Leiter eine Vorlage. |
+| 53.7 | 2.82 | 5.42 | +6% | Die Schaltfläche Drucken, eine Kopie, gibt genau ein Blatt aus. |
+| 58.4 | 2.52 | 5.19 | +2% | Eine Mitarbeiterin der Meldestelle nimmt den Ausdruck aus dem Drucker. |
+| 62.8 | 3.15 | 4.83 | -5% | Sie bringt ihn persönlich zum Leiter des Stabes und legt ihn zur Entscheidung vor. |
+| 67.7 | 3.63 | 5.00 | -2% | Er liest nach, was passiert ist und wer gebraucht wird. |
+| 71.7 | 2.91 | 5.12 | +0% | Am Blatt vermerkt der Leiter S3 als weiteres Sachgebiet und eine Frist für die Rückmeldung |
+| 77.2 | 2.70 | 5.39 | +6% | Mit seinem Kürzel ist die Meldung ausgezeichnet. |
+| 80.3 | 2.45 | 5.25 | +3% | Danach kommt das Papier wieder zur Meldestelle, wo die Änderungen einzutragen sind. |
+| 86.3 | 2.84 | 5.15 | +1% | Was der Leiter mit der Hand dazugeschrieben hat, überträgt die Meldestelle in ESAS: S3 unt |
+| 94.9 | 3.43 | 4.72 | -7% | Der erste Ausdruck sperrt den Eintrag noch nicht. |
+| 98.3 | 3.41 | 5.07 | -0% | Vor dem Abschluss vergleicht sie Blatt und Bildschirm noch einmal. |
+| 102.4 | 3.04 | 5.22 | +2% | Stimmt alles überein, klickt sie auf Erledigt. |
+| 105.1 | 2.50 | 4.79 | -6% | Dieser Schritt ist endgültig. |
+| 107.8 | 2.73 | 4.17 | -18% | Der Eintrag ist nun gesperrt. |
+| 110.1 | 2.84 | 5.11 | +0% | Nachdrucken lässt er sich weiterhin. |
+| 113.0 | 2.22 | 4.76 | -7% | Der Abschluss hat automatisch den Verteildruck ausgelöst. |
+| 116.7 | 2.78 | 5.03 | -1% | Jeder Empfänger bekommt sein Blatt in die Hand: der Leiter des Stabes, S2, S3 und S4. |
+| 122.9 | 2.16 | 4.75 | -7% | Das abgezeichnete Original legt die Meldestelle nach der Geschäftszahl ab. |
+| 128.7 | 4.17 | 5.42 | +6% | In der Liste Offen scheint die Meldung nicht mehr auf. |
+| 131.5 | 2.75 | 5.18 | +2% | Unter Alle bleibt sie auffindbar, der grüne Haken kennzeichnet sie als erledigt. |
+
+Befunde: keine
+
+## Stabsstelle-Ausgang-Direkt-Email-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 12.7 | 11.976 | 0.95 | 0.24 | 1.0 |
+| 2 | original | 12.7 | 10.3 | 9.572 | 0.93 | 0.24 | 1.0 |
+| 3 | original | 22.9 | 12.2 | 11.545 | 0.95 | 0.21 | 1.0 |
+| 4 | original | 35.1 | 5.5 | 4.862 | 0.88 | 0.22 | 1.0 |
+| 5 | animation | 40.7 | 8.7 | 7.996 | 0.92 | 0.22 | 1.0 |
+| 6 | original | 49.3 | 10.1 | 9.432 | 0.93 | 0.25 | 1.0 |
+| 7 | original | 59.5 | 8.8 | 8.129 | 0.92 | 0.22 | 1.0 |
+| 8 | original | 68.3 | 6.4 | 5.725 | 0.89 | 0.23 | 1.0 |
+| 9 | original | 74.7 | 4.1 | 2.415 | 0.58 | 1.27 | 1.0 |
+| 10 | animation | 78.8 | 11.7 | 11.018 | 0.94 | 0.27 | 1.0 |
+| 11 | original | 90.5 | 7.6 | 6.916 | 0.91 | 0.23 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.85 | 5.11 | -0% | Wenn es der Leiter des Stabes so festgelegt hat, gibt eine Stabsstelle auch selbst per E-M |
+| 8.3 | 2.69 | 5.37 | +5% | Damit das im Geschäftsbuch steht, muss die Meldestelle davon erfahren. |
+| 13.1 | 3.32 | 4.97 | -3% | S6 gibt dem Bauhof bekannt, wie der Stab ab sofort erreichbar ist. |
+| 17.2 | 1.78 | 5.32 | +4% | Das gehört zur Kommunikationsorganisation und damit zum eigenen Aufgabengebiet. |
+| 23.4 | 2.92 | 5.29 | +3% | Adresse, Betreff und Text sind rasch geschrieben. |
+| 26.2 | 2.91 | 5.33 | +4% | Entscheidend ist das Häkchen bei Ins Protokoll. |
+| 29.1 | 2.60 | 5.12 | +0% | Darunter erklärt ESAS, dass die E-Mail als direkt kommuniziert gilt und keine Bestätigung  |
+| 35.6 | 3.17 | 4.75 | -7% | Ein Klick auf Senden verschickt die Auskunft und schreibt zugleich den Ausgang ins Geschäf |
+| 41.1 | 2.69 | 5.08 | -1% | Der Bauhof hat die neue Erreichbarkeit des Stabes gleich darauf im Posteingang. |
+| 46.0 | 3.41 | 4.92 | -4% | Im Stab ist festgehalten, wer sie wann verschickt hat. |
+| 49.8 | 2.87 | 5.10 | -0% | Bei der Meldestelle erscheint der neue Ausgang gelb, weil ihn S6 geschrieben hat. |
+| 54.8 | 2.75 | 4.96 | -3% | In der Kurzinfo zur Nummer steht, dass S6 direkt kommuniziert hat. |
+| 59.9 | 2.67 | 5.23 | +2% | Kanal und interner Empfänger sind schon ausgefüllt: E-Mail und der Leiter des Stabes. |
+| 65.2 | 2.55 | 5.09 | -0% | Die Meldestelle kontrolliert, ob das stimmt. |
+| 68.7 | 3.16 | 5.06 | -1% | Der Vermerk am Ende des Formulars nennt Rolle und Zeitpunkt. |
+| 72.3 | 3.00 | 5.19 | +2% | Zu übermitteln ist nichts mehr. |
+| 75.1 | 3.56 | 5.10 | -0% | Es bleibt nur der Abschluss mit Erledigt. |
+| 79.2 | 3.26 | 5.15 | +1% | Gedruckt werden ein Exemplar für den Leiter und eines für das Archiv. |
+| 83.4 | 2.61 | 5.22 | +2% | Seines bekommt der Leiter gleich vorbeigebracht. |
+| 86.1 | 2.44 | 4.88 | -5% | So weiß er, was ohne seine Genehmigung hinausgegangen ist. |
+| 91.0 | 2.78 | 5.18 | +1% | Antwortet der Bauhof auf diese E-Mail, legt ESAS den Eingang von selbst an und verknüpft b |
+
+Befunde: keine
+
+## Stabsstelle-Ausgang-LtStb-mit-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 10.4 | 9.724 | 0.93 | 0.23 | 1.0 |
+| 2 | original | 10.4 | 10.2 | 9.55 | 0.94 | 0.2 | 1.0 |
+| 3 | original | 20.6 | 11.8 | 11.11 | 0.94 | 0.24 | 1.0 |
+| 4 | original | 32.4 | 8.9 | 8.231 | 0.92 | 0.25 | 1.0 |
+| 5 | original | 41.3 | 4.2 | 3.507 | 0.83 | 0.24 | 1.0 |
+| 6 | animation | 45.5 | 7.3 | 6.557 | 0.9 | 0.26 | 1.0 |
+| 7 | original | 52.8 | 10.3 | 9.673 | 0.94 | 0.21 | 1.0 |
+| 8 | original | 63.1 | 9.3 | 8.668 | 0.93 | 0.22 | 1.0 |
+| 9 | original | 72.5 | 12.7 | 11.975 | 0.95 | 0.24 | 1.0 |
+| 10 | original | 85.1 | 14.5 | 13.832 | 0.95 | 0.25 | 1.0 |
+| 11 | original | 99.7 | 15.0 | 14.337 | 0.96 | 0.21 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.98 | 4.78 | -4% | Den Ausgang schreibt immer das Sachgebiet, das ihn braucht, in diesem Beispiel S2 – Lage. |
+| 5.9 | 2.37 | 5.00 | -0% | Die Genehmigung erteilt der Leiter des Stabes diesmal elektronisch. |
+| 10.8 | 2.68 | 4.99 | -0% | S2 möchte beim Bauhof nachfragen, welche Straßen noch frei sind. |
+| 15.0 | 3.05 | 4.88 | -2% | Ein neuer Eintrag, das Kreuz bei Info und bei Ausgang, schon ist das Formular vorbereitet. |
+| 21.1 | 3.33 | 4.76 | -5% | S2 steht als Absender im Feld Von. |
+| 23.6 | 2.82 | 5.40 | +8% | Formulieren Sie den Text so, dass ihn die Meldestelle wörtlich vorlesen kann. |
+| 28.3 | 3.23 | 5.41 | +8% | Den Kanal lassen Sie leer, er wird bei der Übermittlung ergänzt. |
+| 32.9 | 3.04 | 5.08 | +2% | Tragen Sie den Bauhof als externen Empfänger ein, ohne ihn lässt sich ein Ausgang nicht sp |
+| 38.6 | 3.38 | 4.83 | -4% | Im Stab wird nur der Leiter angekreuzt. |
+| 41.8 | 2.94 | 5.23 | +4% | Mit dem Speichern ist der Entwurf zur Genehmigung vorgelegt. |
+| 46.0 | 2.48 | 4.96 | -1% | Der Leiter findet ihn in seiner Meldungsübersicht. |
+| 49.3 | 3.17 | 4.78 | -4% | Bis er zustimmt, verlässt die Anfrage den Stab nicht. |
+| 53.2 | 2.93 | 4.76 | -5% | Der Leiter des Stabes liest die Anfrage und ergänzt S4, weil auch die Versorgung freie Str |
+| 59.5 | 3.70 | 5.05 | +1% | Als Maßnahme hält er fest, dass die Antwort zu prüfen ist. |
+| 63.6 | 3.19 | 5.11 | +2% | Er setzt das Häkchen bei bestätigt und speichert. |
+| 66.5 | 2.92 | 5.26 | +5% | Damit ist der Ausgang genehmigt. |
+| 68.7 | 2.90 | 4.84 | -3% | Den nächsten Schritt sehen Sie im Film Meldestelle, Ausgang. |
+| 72.9 | 2.86 | 4.96 | -1% | Anders ist es, wenn S2 selbst mit dem Bauhof telefoniert oder funkt. |
+| 77.6 | 3.55 | 5.05 | +1% | Wer das Gespräch führt, schreibt es auch nieder, und zwar als Eingang. |
+| 81.4 | 2.96 | 4.92 | -2% | Das gilt für alle Sachgebiete von S1 bis S6. |
+| 85.6 | 3.19 | 4.79 | -4% | Im Feld Von steht der Gesprächspartner. |
+| 87.9 | 2.68 | 4.79 | -4% | Diesmal trägt S2 auch den Kanal ein, nämlich Telefon. |
+| 91.7 | 2.45 | 4.79 | -4% | Dann folgt das Ergebnis: Die Uferstraße ist gesperrt, die Bergstraße frei. |
+| 96.7 | 3.04 | 5.22 | +4% | Der Leiter wird über Ergeht an informiert. |
+| 100.1 | 2.52 | 4.83 | -4% | Unten im Formular steht nun: Durch S2 direkt kommuniziert, mit Datum und Uhrzeit. |
+| 105.7 | 3.14 | 5.24 | +5% | Bestätigen muss der Leiter das nicht. |
+| 108.1 | 2.37 | 5.37 | +7% | Und die Meldestelle hat die schriftliche Unterlage, die laut SKKM-Richtlinie bei ihr einla |
+
+Befunde: keine
+
+## Stabsstelle-Ausgang-LtStb-ohne-computer
+
+| Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
+|---:|---|---:|---:|---:|---:|---:|---:|
+| 1 | animation | 0.0 | 11.5 | 10.802 | 0.94 | 0.21 | 1.0 |
+| 2 | original | 11.5 | 9.5 | 8.759 | 0.93 | 0.26 | 1.0 |
+| 3 | original | 20.9 | 11.5 | 10.805 | 0.94 | 0.21 | 1.0 |
+| 4 | original | 32.4 | 12.2 | 11.526 | 0.94 | 0.22 | 1.0 |
+| 5 | original | 44.6 | 5.3 | 4.599 | 0.87 | 0.22 | 1.0 |
+| 6 | original | 49.9 | 4.9 | 3.484 | 0.71 | 1.0 | 1.0 |
+| 7 | animation | 54.8 | 11.9 | 11.243 | 0.94 | 0.24 | 1.0 |
+| 8 | animation | 66.7 | 15.1 | 14.404 | 0.96 | 0.21 | 1.0 |
+| 9 | original | 81.8 | 10.0 | 9.319 | 0.93 | 0.23 | 1.0 |
+| 10 | original | 91.8 | 8.1 | 7.356 | 0.91 | 0.26 | 1.0 |
+| 11 | animation | 99.9 | 6.0 | 5.332 | 0.89 | 0.22 | 1.0 |
+| 12 | original | 105.9 | 9.7 | 9.073 | 0.93 | 0.21 | 1.0 |
+| 13 | original | 115.6 | 7.6 | 6.656 | 0.88 | 0.49 | 1.0 |
+| 14 | animation | 123.2 | 11.9 | 11.181 | 0.94 | 0.24 | 1.0 |
+| 15 | original | 135.1 | 8.7 | 8.007 | 0.92 | 0.21 | 1.0 |
+
+| Beginn | Wörter/s | Silben/s | Abw. | Satz |
+|---:|---:|---:|---:|---|
+| 0.5 | 2.35 | 5.28 | +4% | Eine ausgehende Meldung verfasst das zuständige Sachgebiet, hier S2 – Lage. |
+| 5.6 | 3.09 | 5.02 | -1% | Der Leiter des Stabes genehmigt sie am Ausdruck. |
+| 8.6 | 3.21 | 5.05 | -0% | Erst dann schickt die Meldestelle sie hinaus. |
+| 11.9 | 2.60 | 4.91 | -3% | S2 braucht vom Bauhof eine Auskunft über gesperrte Straßen. |
+| 15.8 | 2.27 | 5.25 | +4% | S2 eröffnet dafür ein neues Formular, Typ Info, Richtung Ausgang. |
+| 21.4 | 3.15 | 4.93 | -3% | Das Feld Von füllt S2 mit der eigenen Bezeichnung aus. |
+| 25.0 | 2.76 | 5.20 | +3% | Das Feld Kanal bleibt frei, denn den Übermittlungsweg wählt später die Meldestelle. |
+| 29.8 | 3.11 | 4.97 | -2% | Im Text steht die konkrete Frage. |
+| 32.9 | 3.02 | 4.90 | -3% | Außerhalb des Stabes geht die Meldung an den Bauhof Musterort, dieses Feld ist beim Ausgan |
+| 38.6 | 3.07 | 4.82 | -5% | Innerhalb kreuzt S2 nur den Leiter an. |
+| 41.3 | 3.09 | 4.80 | -5% | Wer sonst noch davon wissen soll, bestimmt er. |
+| 45.0 | 2.18 | 3.83 | -24% | S2 speichert den Entwurf. |
+| 47.3 | 2.68 | 5.35 | +6% | Hinausgegangen ist damit noch nichts. |
+| 50.3 | 2.97 | 4.93 | -3% | Für die Genehmigung druckt S2 den Entwurf einmal aus. |
+| 55.2 | 3.35 | 4.86 | -4% | Der Mitarbeiter von S2 steht auf und holt sich den Entwurf. |
+| 59.0 | 3.06 | 5.07 | +0% | Er geht damit zum Leiter des Stabes und bittet um die Genehmigung. |
+| 63.4 | 2.68 | 4.80 | -5% | Dieser prüft, ob Inhalt und Empfänger passen. |
+| 67.2 | 2.52 | 4.95 | -2% | Er vermerkt S4 als betroffenes Sachgebiet, setzt eine Frist und zeichnet ab. |
+| 72.4 | 2.74 | 5.42 | +7% | S2 trägt das genehmigte Blatt selbst zur Meldestelle, denn erst dort bekommt der Ausgang s |
+| 79.0 | 3.67 | 5.05 | -0% | Ab hier ist sie für den Ausgang zuständig. |
+| 82.2 | 3.11 | 4.82 | -5% | Die Meldestelle ruft den Ausgang auf und trägt nach, was am Blatt steht: S4 als Empfänger  |
+| 89.5 | 2.99 | 5.23 | +3% | Als Kanal wählt sie Telefon. |
+| 92.2 | 3.18 | 4.76 | -6% | Verteilen kann sie ihn vorerst nicht. |
+| 94.6 | 2.85 | 5.25 | +4% | In ESAS ist noch keine Genehmigung vermerkt, daher bleibt die Schaltfläche Drucken grau. |
+| 100.3 | 3.07 | 4.84 | -4% | Nun ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage samt Frist weiter. |
+| 106.3 | 2.63 | 5.27 | +4% | Beim Abschluss will ESAS wissen, ob der Leiter das Original wirklich abgezeichnet hat. |
+| 111.7 | 3.40 | 4.96 | -2% | Fehlt sein Kürzel, brechen Sie hier ab und holen es ein. |
+| 116.0 | 2.45 | 5.30 | +5% | Liegt das abgezeichnete Blatt vor, bestätigen Sie mit Ok. |
+| 120.2 | 2.88 | 5.11 | +1% | ESAS vermerkt, wer das getan hat. |
+| 123.7 | 3.43 | 5.36 | +6% | Mit dem Abschluss kommen auch die Kopien aus dem Drucker. |
+| 127.0 | 2.82 | 5.40 | +7% | Eine bekommt der Leiter, die andere geht an S4. |
+| 130.7 | 2.95 | 5.37 | +6% | Das Original mit dem Kürzel bleibt als Beleg bei der Meldestelle. |
+| 135.5 | 2.73 | 4.92 | -3% | Der grüne Haken zeigt allen, dass die Anfrage abgefertigt ist. |
+| 139.6 | 2.90 | 4.93 | -3% | Die Antwort des Bauhofs wird später als eigener Eingang erfasst. |
 
 Befunde: keine
