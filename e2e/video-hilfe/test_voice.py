@@ -8,7 +8,7 @@ import numpy as np
 
 import final_candidate as render
 import stimme
-from pacing_report import rauschstoesse
+from pacing_report import rauschstoesse, tonversatz
 from speech import sentences, spoken_text
 
 
@@ -82,6 +82,14 @@ class NoiseTests(unittest.TestCase):
     def test_clean_sentence_end_is_accepted(self):
         a = np.concatenate([self.ton(1, "wort"), self.ton(.6, "stille"), self.ton(1, "wort"), self.ton(.6, "stille")])
         self.assertEqual(rauschstoesse(a, [1.1, 2.7]), [])
+
+    def test_audio_drift_is_measured(self):
+        teile, saetze = [self.ton(.5, "stille")], []
+        for i in range(8):
+            saetze.append(.5 + i * 1.5)
+            teile += [self.ton(1, "wort") + .001, self.ton(.5 + .05, "stille")]  # Ton läuft je Satz 0,05 s nach
+        self.assertAlmostEqual(tonversatz(np.concatenate(teile), saetze), .3, delta=.02)
+        self.assertAlmostEqual(tonversatz(np.concatenate(teile), [.5 + i * 1.55 for i in range(8)]), 0, delta=.02)
 
     def test_sentence_is_one_sequence_without_empty_block(self):
         # Ein [[…]]-Block erzeugt in Piper einen leeren Satz, der als lautes Rauschen zu hören ist.

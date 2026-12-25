@@ -257,3 +257,6 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - **Behebung:** Die Lautfolge geht jetzt direkt an das Stimmmodell. Es entsteht kein leerer Satz mehr.
 - **Nebenwirkung des Fehlers:** Der Rauschstoß zählte bei der Tempomessung mit, die Sätze wurden dadurch zu schnell gesprochen. Das Tempo ist neu eingestellt.
 - **Neue Prüfung:** `pacing_report.py` meldet Rauschstöße am Satzende und bricht die Produktion ab.
+- **Zusätzlich behoben:** Ton und Untertitel liefen bis zum Filmende um 0,15 bis 0,5 s auseinander, auch schon in den Fassungen davor. Jede Szene
+  hatte eine eigene komprimierte Tonspur, an jeder Naht kamen Füllproben dazu. Der Ton wird jetzt erst am Schluss in einem Durchgang komprimiert.
+  `pacing_report.py` lässt höchstens 0,12 s Abstand zu.

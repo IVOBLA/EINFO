@@ -17,6 +17,7 @@ Grenzwerte (Abnahmekriterien):
   * Streckfaktor 0,90 … 1,10
   * Sprechrate je Satz höchstens ±10 % vom Videomittel (Sätze ab 8 Silben)
   * keine Stille ≥ 2,5 s
+  * Ton und Untertitel höchstens 0,12 s auseinander
   * kein Rauschstoß am Satzende (lautes, breitbandiges Geräusch, vom letzten Wort durch Stille getrennt)
 
 Aufruf:
@@ -39,6 +40,7 @@ from speech import spoken_syllables  # noqa: E402  gleiche Silbenzählung wie di
 MAX_STRETCH = 0.10
 MAX_RATE_DEVIATION = 0.10
 MAX_SILENCE = 2.5
+MAX_TONVERSATZ = 0.12
 MIN_SYLLABLES_FOR_RATE = 8
 STAMP = re.compile(r"(\d\d):(\d\d):(\d\d)\.(\d{3}) --> (\d\d):(\d\d):(\d\d)\.(\d{3})")
 
@@ -145,6 +147,17 @@ def rauschstoesse(audio, enden, rate=22050):
     return funde
 
 
+def tonversatz(audio, saetze, rate=22050):
+    """Größter Abstand (s) zwischen Untertitelbeginn und Toneinsatz, Median über je drei Sätze am Anfang und am Ende."""
+    still = np.abs(audio) < 1e-4
+    kanten = np.flatnonzero(np.diff(np.concatenate([[0], still.astype(np.int8), [0]])))
+    einsatz = np.array([b / rate for a, b in zip(kanten[::2], kanten[1::2]) if b - a > 0.3 * rate])
+    if not len(einsatz) or not saetze:
+        return 0.0
+    ab = [float(einsatz[np.abs(einsatz - s).argmin()] - s) for s in saetze]
+    return round(max((float(np.median(x)) for x in (ab[:3], ab[-3:])), key=abs), 3)
+
+
 def overlap(a, b):
     total = 0.0
     for s1, e1 in a:
@@ -198,7 +211,11 @@ def analyse(mp4):
             violations.append(f"Sprechrate {r['deviation']:+.0%} bei {r['start']:.1f} s: „{r['text'][:60]}“")
     for a, b in sil:
         violations.append(f"Stille {b - a:.1f} s bei {a:.1f}–{b:.1f} s")
-    stoesse = rauschstoesse(tonspur(mp4), [r["end"] for r in rows])
+    ton = tonspur(mp4)
+    versatz = tonversatz(ton, [r["start"] for r in rows])
+    if abs(versatz) > MAX_TONVERSATZ:
+        violations.append(f"Ton und Untertitel laufen auseinander: {versatz:+.2f} s")
+    stoesse = rauschstoesse(ton, [r["end"] for r in rows])
     for t in stoesse:
         violations.append(f"Rauschstoß am Satzende bei {t:.1f} s")
     for s in scenes:
@@ -210,7 +227,7 @@ def analyse(mp4):
     return {"video": mp4.stem, "duration": round(dur, 2), "sentences": rows, "meanSps": round(mean_sps, 2),
             "meanWps": round(mean_wps, 2),
             "maxDeviation": round(max((abs(r["deviation"]) for r in measured), default=0), 3),
-            "silences": sil, "noiseBursts": stoesse, "freezes": frz, "frozenSilent": overlap(sil, frz), "scenes": scenes,
+            "silences": sil, "noiseBursts": stoesse, "audioOffset": versatz, "freezes": frz, "frozenSilent": overlap(sil, frz), "scenes": scenes,
             "violations": violations}
 
 

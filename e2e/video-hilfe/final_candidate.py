@@ -241,10 +241,11 @@ def encode(scene,stem,stimme,folder):
         geo='scale=1728:972,pad=1920:1080:96:0:color=0x10243a,'
     subs=folder/'captions.ass';ass_file(subs,caps,roles);frozen=max(0.0,total-length)
     vf=f'trim=duration={length},setpts=PTS-STARTPTS,{geo}setsar=1,fps={FPS},tpad=stop_mode=clone:stop_duration={frozen+1},ass={subs}'
-    out=folder/'part.mp4'
-    run('ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),'-i',str(audio),'-map','0:v:0','-map','1:a:0','-sn','-vf',vf,'-af',TON,'-t',str(total),'-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-threads','2','-filter_threads','1','-c:a','aac','-b:a','112k','-ar','48000','-ac','1',str(out))
+    out=folder/'part.mov'  # Ton unkomprimiert: AAC je Szene fügt an jeder Naht Füllproben ein (Versatz, Knacken)
+    run('ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),'-i',str(audio),'-map','0:v:0','-map','1:a:0','-sn','-vf',vf,'-af',TON,'-t',str(total),'-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-threads','2','-filter_threads','1','-c:a','pcm_s16le','-ar','48000','-ac','1',str(out))
     # visualSpeed bleibt 1: weder Bedienung noch Animation wird gestreckt oder gestaucht.
-    return out,duration(out),caps,roles,{'spoken':round(spoken,3),'lead':LEAD_SILENCE,'visualSpeed':1.0,'frozenSpeech':round(frozen,3),'sentences':rates}
+    assert abs(duration(out)-total)<0.01,(stem,duration(out),total)
+    return out,total,caps,roles,{'spoken':round(spoken,3),'lead':LEAD_SILENCE,'visualSpeed':1.0,'frozenSpeech':round(frozen,3),'sentences':rates}
 
 def intro_scene(stem):
     film=FILME[stem]
@@ -296,7 +297,7 @@ def candidate(source,dest,stimme):
                           'speech':scene['text'] if aufnahme else ' '.join(scene['phasen']),'sourceStart':scene.get('start',0),'sourceDuration':scene.get('laenge'),'sourceMetadata':scene.get('meta'),'roleSpans':roles,**pacing})
             offset+=seconds
         concat=root/'parts.txt';concat.write_text(''.join(f"file '{p}'\n" for p in parts))
-        run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',str(concat),'-c','copy','-movflags','+faststart',str(result))
+        run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',str(concat),'-c:v','copy','-c:a','aac','-b:a','112k','-movflags','+faststart',str(result))
     result.with_suffix('.vtt').write_text('\n'.join(vtt)+'\n')
     result.with_suffix('.scenes.json').write_text(json.dumps(audit,ensure_ascii=False,indent=2))
     run('ffmpeg','-v','error','-xerror','-i',str(result),'-map','0:v','-map','0:a','-f','null','-')
