@@ -230,7 +230,7 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - Alle Sprechertexte sind neu formuliert und stehen in `e2e/video-hilfe/sprechertexte.json`. Kein Satz, kein Animationstitel und keine
   Beschreibung im Katalog kommt zweimal vor; `test_texte.py` prüft das bei jeder Produktion.
 - Stimme „Thorsten“ jetzt in der Qualitätsstufe high, mit Lautschrift für rund 100 Fachwörter und Abkürzungen (z. B. Einsatztagebuch,
-  Stabsstelle, E-Mail, SKKM). Das Sprechtempo ist rund 10 bis 15 % höher als bisher (4,9 bis 5,2 statt 4,3 bis 4,5 Silben je Sekunde),
+  Stabsstelle, E-Mail, SKKM). Das Sprechtempo liegt bei rund 4,7 Silben je Sekunde.
   Pausen zwischen Sätzen sind 0,45 s lang.
 - Jede Animation besteht aus Abschnitten, die mit dem gesprochenen Text wechseln. Die Rolle, von der gesprochen wird, ist hervorgehoben;
   „alle Stabsfunktionen“ zeigt auch wirklich alle.
@@ -248,3 +248,12 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - Die Kopfzeile der Seite Protokolle ist schwarz mit dunkler Schrift und kaum lesbar (Filme 11 und 15).
 - S1 darf mit Personalrecht laut Server und Hilfe die Stärke auf der Einsatzkachel ändern, die Oberfläche bietet es S1 dort nicht an.
   Film 04 zeigt deshalb den Weg über die Arbeitsansicht S1.
+
+### 25.12.2026, Nachtrag: Rauschen am Satzende behoben
+
+- **Meldung des Anwenders:** Rauschen, vor allem zwischen den Szenen.
+- **Ursache:** Die Lautschrift wurde als Block an die Sprachausgabe Piper übergeben. Piper hängt an einen solchen Block einen leeren Satz an und
+  verstärkt dessen Grundrauschen auf volle Lautstärke. So folgte auf fast jeden Satz ein kurzer Rauschstoß, in allen 22 Filmen.
+- **Behebung:** Die Lautfolge geht jetzt direkt an das Stimmmodell. Es entsteht kein leerer Satz mehr.
+- **Nebenwirkung des Fehlers:** Der Rauschstoß zählte bei der Tempomessung mit, die Sätze wurden dadurch zu schnell gesprochen. Das Tempo ist neu eingestellt.
+- **Neue Prüfung:** `pacing_report.py` meldet Rauschstöße am Satzende und bricht die Produktion ab.

@@ -17,6 +17,7 @@ Grenzwerte (Abnahmekriterien):
   * Streckfaktor 0,90 … 1,10
   * Sprechrate je Satz höchstens ±10 % vom Videomittel (Sätze ab 8 Silben)
   * keine Stille ≥ 2,5 s
+  * kein Rauschstoß am Satzende (lautes, breitbandiges Geräusch, vom letzten Wort durch Stille getrennt)
 
 Aufruf:
   python3 pacing_report.py <ordner-oder-mp4> … [--markdown bericht.md] [--json bericht.json] [--strict]
@@ -29,6 +30,8 @@ import statistics
 import subprocess
 import sys
 from pathlib import Path
+
+import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from speech import spoken_syllables  # noqa: E402  gleiche Silbenzählung wie die Produktion
@@ -108,6 +111,40 @@ def freezes(mp4, duration):
     return spans
 
 
+def tonspur(mp4, rate=22050):
+    roh = subprocess.run(["ffmpeg", "-v", "error", "-i", str(mp4), "-vn", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(roh, np.float32)
+
+
+def rauschstoesse(audio, enden, rate=22050):
+    """Satzenden, an denen nach dem letzten Wort noch ein lautes Rauschen kommt.
+
+    Ein Stoß ist 0,05–0,4 s lang, höchstens 12 dB leiser als die Sprache, breitbandig (viele Nulldurchgänge) und
+    durch mindestens 30 ms Stille vom letzten Wort getrennt. Ein auslautendes t, s oder ch ist leiser oder hängt am Wort."""
+    n = rate // 100
+    k = len(audio) // n
+    if not k:
+        return []
+    rahmen = audio[:k * n].reshape(k, n)
+    pegel = 20 * np.log10(np.sqrt((rahmen ** 2).mean(1)) + 1e-9)
+    nulldurchgang = (np.diff(np.signbit(rahmen), axis=1) != 0).mean(1)
+    sprache = np.percentile(pegel[pegel > -60], 90) if (pegel > -60).any() else 0
+    laut = pegel > sprache - 25
+    funde = []
+    for ende in enden:
+        i = min(k, int(ende * rate / n) + 12)
+        grenze = max(0, i - 60)
+        while i > grenze and not laut[i - 1]:
+            i -= 1
+        j = i
+        while j > grenze and laut[j - 1]:
+            j -= 1
+        if 5 <= i - j <= 40 and j >= 3 and not laut[j - 3:j].any() and pegel[j:i].mean() > sprache - 12 and nulldurchgang[j:i].mean() > 0.15:
+            funde.append(round(j * n / rate, 2))
+    return funde
+
+
 def overlap(a, b):
     total = 0.0
     for s1, e1 in a:
@@ -161,6 +198,9 @@ def analyse(mp4):
             violations.append(f"Sprechrate {r['deviation']:+.0%} bei {r['start']:.1f} s: „{r['text'][:60]}“")
     for a, b in sil:
         violations.append(f"Stille {b - a:.1f} s bei {a:.1f}–{b:.1f} s")
+    stoesse = rauschstoesse(tonspur(mp4), [r["end"] for r in rows])
+    for t in stoesse:
+        violations.append(f"Rauschstoß am Satzende bei {t:.1f} s")
     for s in scenes:
         v = s["visualSpeed"]
         if v is None:
@@ -170,14 +210,14 @@ def analyse(mp4):
     return {"video": mp4.stem, "duration": round(dur, 2), "sentences": rows, "meanSps": round(mean_sps, 2),
             "meanWps": round(mean_wps, 2),
             "maxDeviation": round(max((abs(r["deviation"]) for r in measured), default=0), 3),
-            "silences": sil, "freezes": frz, "frozenSilent": overlap(sil, frz), "scenes": scenes,
+            "silences": sil, "noiseBursts": stoesse, "freezes": frz, "frozenSilent": overlap(sil, frz), "scenes": scenes,
             "violations": violations}
 
 
 def markdown(results):
     out = ["# Tempo-Prüfung", "",
            f"Grenzwerte: Streckfaktor ±{MAX_STRETCH:.0%}, Sprechrate je Satz ±{MAX_RATE_DEVIATION:.0%} vom Videomittel "
-           f"(Silben/s, Sätze ab {MIN_SYLLABLES_FOR_RATE} Silben), keine Stille ≥ {MAX_SILENCE} s.", "",
+           f"(Silben/s, Sätze ab {MIN_SYLLABLES_FOR_RATE} Silben), keine Stille ≥ {MAX_SILENCE} s, kein Rauschstoß am Satzende.", "",
            "| Video | Dauer | Wörter/s | Silben/s | max. Abw. | Stille ≥ 2,5 s | Standbild ≥ 2,5 s | still & stumm | Streckfaktor min–max | Befund |",
            "|---|---:|---:|---:|---:|---:|---:|---:|---|---|"]
     for r in results:

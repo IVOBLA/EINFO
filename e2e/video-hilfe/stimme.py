@@ -3,7 +3,7 @@
 espeak-ng liefert für viele zusammengesetzte Fachwörter eine falsche Lautschrift („Einsatz-tag-EH-buch“,
 „Aufgabenboard“ englisch, „Stabsstelle“ mit kurzem a). Deshalb wird der ganze Satz zuerst von espeak-ng
 in Lautschrift umgesetzt, danach werden die Wörter aus aussprache.json (lautschrift) ersetzt. Piper erhält
-den vollständigen Satz als einen Lautschriftblock; so bleibt die Satzmelodie erhalten.
+die Lautfolge des vollständigen Satzes; so bleibt die Satzmelodie erhalten.
 """
 import json
 import re
@@ -69,11 +69,15 @@ class Stimme:
     def sprechen(self, satz, scale):
         """Satz -> int16-Samples (mono, self.rate) ohne Stille am Anfang und Ende."""
         from piper import SynthesisConfig
+        # Lautschrift direkt an das Modell geben, nicht als [[…]]-Block über synthesize(): Piper 1.3 hängt hinter
+        # einen Block einen leeren Satz an und verstärkt dessen Grundrauschen auf volle Lautstärke (Rauschstoß).
         # NFD wie bei Piper selbst: „ç“ (ich, nichts) besteht für das Modell aus c und Cedille.
-        block = "[[" + unicodedata.normalize("NFD", self.lautschrift(satz)) + "]]"
+        laute = list(unicodedata.normalize("NFD", self.lautschrift(satz)).strip())
         config = SynthesisConfig(length_scale=scale, noise_scale=0.6, noise_w_scale=0.35)
-        audio = np.concatenate([np.frombuffer(c.audio_int16_bytes, np.int16) for c in self.voice.synthesize(block, config)])
-        laut = np.nonzero(np.abs(audio.astype(np.int32)) > 260)[0]
-        if not len(laut):
+        ton = np.asarray(self.voice.phoneme_ids_to_audio(self.voice.phonemes_to_ids(laute), config), np.float32).reshape(-1)
+        spitze = float(np.abs(ton).max()) if len(ton) else 0.0
+        if spitze < 1e-3:
             raise ValueError("Sprachausgabe ohne Ton: " + satz)
+        audio = np.clip(ton / spitze * 32767, -32767, 32767).astype(np.int16)
+        laut = np.nonzero(np.abs(audio.astype(np.int32)) > 260)[0]
         return audio[max(0, laut[0] - int(0.05 * self.rate)):laut[-1] + int(0.10 * self.rate)]

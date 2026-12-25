@@ -35,9 +35,9 @@ def probe(path):
 
 # Einheitliche Sprechrate, gemessen an der Lautschrift ohne Sprechpausen im Satz. Ein Satz wird nur dann mit
 # angepasster length-scale neu gesprochen, wenn er um mehr als RATE_TOLERANCE abweicht (kein atempo).
-LENGTH_SCALE=1.15
-LENGTH_SCALE_RANGE=(0.85,1.5)
-TARGET_RATE=5.1
+LENGTH_SCALE=1.3
+LENGTH_SCALE_RANGE=(1.0,1.7)
+TARGET_RATE=4.7
 RATE_TOLERANCE=0.07
 MIN_SYLLABLES_FOR_RATE=8
 SENTENCE_PAUSE=0.45

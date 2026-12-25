@@ -8,6 +8,7 @@ import numpy as np
 
 import final_candidate as render
 import stimme
+from pacing_report import rauschstoesse
 from speech import sentences, spoken_text
 
 
@@ -57,6 +58,52 @@ class VoiceTests(unittest.TestCase):
         rate = 22050
         ton = np.full(rate, 4000, np.int16)
         self.assertAlmostEqual(render.sprechzeit(np.concatenate([ton, np.zeros(rate // 2, np.int16), ton]), rate), 2.0, delta=0.05)
+
+
+class NoiseTests(unittest.TestCase):
+    rate = 22050
+
+    def ton(self, sekunden, art):
+        n = round(sekunden * self.rate)
+        if art == "wort":
+            return (0.3 * np.sin(2 * np.pi * 140 * np.arange(n) / self.rate)).astype(np.float32)
+        if art == "rauschen":
+            return (0.2 * np.random.default_rng(1).uniform(-1, 1, n)).astype(np.float32)
+        return np.zeros(n, np.float32)
+
+    def test_noise_burst_after_last_word_is_found(self):
+        a = np.concatenate([self.ton(1, "wort"), self.ton(.1, "stille"), self.ton(.15, "rauschen"), self.ton(.5, "stille")])
+        self.assertAlmostEqual(rauschstoesse(a, [1.25])[0], 1.1, delta=0.02)
+
+    def test_position_stays_exact_in_long_films(self):
+        a = np.concatenate([self.ton(150, "stille"), self.ton(1, "wort"), self.ton(.1, "stille"), self.ton(.15, "rauschen"), self.ton(.5, "stille")])
+        self.assertAlmostEqual(rauschstoesse(a, [151.25])[0], 151.1, delta=0.02)
+
+    def test_clean_sentence_end_is_accepted(self):
+        a = np.concatenate([self.ton(1, "wort"), self.ton(.6, "stille"), self.ton(1, "wort"), self.ton(.6, "stille")])
+        self.assertEqual(rauschstoesse(a, [1.1, 2.7]), [])
+
+    def test_sentence_is_one_sequence_without_empty_block(self):
+        # Ein [[…]]-Block erzeugt in Piper einen leeren Satz, der als lautes Rauschen zu hören ist.
+        class Modell:
+            aufrufe = []
+            def phonemes_to_ids(self, laute):
+                self.aufrufe.append(laute)
+                return [1] * len(laute)
+            def phoneme_ids_to_audio(self, ids, _config):
+                return np.concatenate([np.zeros(4000), np.full(8000, .2), np.zeros(4000)])
+            def synthesize(self, *_a):
+                raise AssertionError("synthesize() darf nicht verwendet werden")
+        s = stimme.Stimme.__new__(stimme.Stimme)
+        s.voice, s.rate, s._cache = Modell(), self.rate, {}
+        s.lautschrift = lambda t: "vˈɔɾt."
+        class Config:
+            def __init__(self, **_k): pass
+        with patch.dict("sys.modules", {"piper": type("P", (), {"SynthesisConfig": Config})}):
+            audio = s.sprechen("Wort.", 1.3)
+        self.assertEqual(Modell.aufrufe, [list("vˈɔɾt.")])
+        self.assertEqual(audio.max(), 32767)
+        self.assertLess(len(audio), 12000)
 
 
 class PronunciationTests(unittest.TestCase):
