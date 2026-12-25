@@ -15,11 +15,14 @@ import re
 import subprocess
 import tempfile
 import wave
-from person_scenes import SCENES, ROUTES, INTRO, ROLE_LABEL, RENDER_SECONDS, DURATION as ANIMATION_DURATION, render as animation, render_route, render_intro, intro_roles_label
-from speech import sentences, spoken_text, spoken_syllables, TARGET_SPS
+
+import numpy as np
+
+from person_scenes import FILME, ROLE_LABEL, phasendauer, intro_frame, render_phasen, route_frame
+from speech import sentences
+from stimme import Stimme, silben
 
 FPS=15
-RATE=24000
 
 def run(*args, **kwargs):
     subprocess.run(args,check=True,**kwargs)
@@ -30,23 +33,19 @@ def duration(path):
 def probe(path):
     return json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(path)]))['streams']
 
-# Einheitliche Sprechrate: Piper spricht kurze Sätze und Abkürzungen trotz fester
-# length-scale merklich langsamer (Messung 11.12.2026: ±20–30 % je Satz). Jeder Satz
-# wird daher nach der Synthese gemessen und bei Abweichung über RATE_TOLERANCE mit
-# angepasster length-scale neu synthetisiert (Piper-eigene Dauersteuerung, kein atempo).
-LENGTH_SCALE = 1.40
-LENGTH_SCALE_RANGE = (1.0, 2.0)
-RATE_TOLERANCE = 0.05
-MIN_SYLLABLES_FOR_RATE = 6
-SENTENCE_PAUSE = 0.35
-# Stummer Nachlauf nach dem letzten Wort einer Szene.
-TAIL = 0.65
-# Bildstreckung höchstens ±10 % (Auftrag 2.2).
-MAX_STRETCH = 0.10
-# Natürliche Bewegungsdauer der Personenanimationen (Sekunden auf der Animationsuhr).
-# Animationen ohne Eintrag sind Daueranimationen (Arbeiten am Computer) und laufen in Originalgeschwindigkeit.
-MOTION_SECONDS = {'to_leader': 16.2, 'back_to_desk': 16.2, 'deliver_ms': 16.2, 'distribute': 15.2}
-MIN_SECONDS = {'intro': 6.0, 'digital': 8.5, 'mail': 8.5, 'phone': 8.5}
+# Einheitliche Sprechrate, gemessen an der Lautschrift ohne Sprechpausen im Satz. Ein Satz wird nur dann mit
+# angepasster length-scale neu gesprochen, wenn er um mehr als RATE_TOLERANCE abweicht (kein atempo).
+LENGTH_SCALE=1.15
+LENGTH_SCALE_RANGE=(0.85,1.5)
+TARGET_RATE=5.1
+RATE_TOLERANCE=0.07
+MIN_SYLLABLES_FOR_RATE=8
+SENTENCE_PAUSE=0.45
+# Stummer Vorlauf (Player und AAC-Grenzen schneiden sonst die ersten Silben ab) und Nachlauf je Szene.
+LEAD_SILENCE=0.45
+TAIL=0.65
+# Trittschall weg, gleichbleibende Lautheit; der Ton wird nicht beschleunigt oder gebremst.
+TON='highpass=f=70,volume=-3dB,alimiter=limit=0.9:level=false,apad'
 
 def chunks(text):
     result=[]
@@ -58,53 +57,52 @@ def chunks(text):
     if part: result.append(part)
     return result
 
-LEAD_SILENCE=0.45
+def sprechzeit(audio,rate):
+    """Sekunden, in denen tatsächlich gesprochen wird (Pausen im Satz ab 0,12 s zählen nicht)."""
+    n=max(1,rate//100);fenster=np.abs(audio[:len(audio)//n*n].astype(np.int32)).reshape(-1,n).max(axis=1)>260
+    pause=0;lauf=0
+    for laut in list(fenster)+[True]:
+        if laut:
+            if lauf>=12:pause+=lauf
+            lauf=0
+        else:lauf+=1
+    return max(0.1,(len(fenster)-pause)/100)
 
-def synthesize(sentence,model,raw,normalized,scale):
-    run('piper','--model',str(model),'--length-scale',str(scale),'--output-file',str(raw),input=(spoken_text(sentence)+'\n').encode())
-    run('ffmpeg','-v','error','-y','-i',str(raw),'-af','silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB:start_silence=0.08,areverse,silenceremove=start_periods=1:start_duration=0.05:start_threshold=-48dB:start_silence=0.12,areverse','-ar',str(RATE),'-ac','1',str(normalized))
-    with wave.open(str(normalized),'rb') as clip:
-        return clip.getnframes()/RATE
+def satz_sprechen(stimme,satz):
+    n=silben(stimme.lautschrift(satz));scale=LENGTH_SCALE;beste=None
+    for _ in range(6):
+        audio=stimme.sprechen(satz,scale);rate=n/sprechzeit(audio,stimme.rate)
+        if beste is None or abs(rate-TARGET_RATE)<abs(beste[1]-TARGET_RATE):beste=(audio,rate,scale)
+        if n<MIN_SYLLABLES_FOR_RATE or abs(rate/TARGET_RATE-1)<=RATE_TOLERANCE:break
+        scale=round(min(LENGTH_SCALE_RANGE[1],max(LENGTH_SCALE_RANGE[0],scale*rate/TARGET_RATE)),3)
+    audio,rate,scale=beste
+    return audio,{'satz':satz,'silben':n,'sekunden':round(len(audio)/stimme.rate,3),'lengthScale':scale,'silbenProSekunde':round(rate,2)}
 
-def calibrated_scale(scale,seconds,syllables):
-    """length-scale, mit der der Satz die Zielrate TARGET_SPS erreicht (Dauer ~ length-scale)."""
-    rate=syllables/max(seconds,1e-3)
-    lo,hi=LENGTH_SCALE_RANGE
-    return round(min(hi,max(lo,scale*rate/TARGET_SPS)),3)
+def voice(phasen,stimme,dest,mindest=()):
+    """Vertont die Textabschnitte nacheinander.
 
-def voice(text,model,folder):
-    captions=[]; dest=folder/'spoken.wav';count=0;rates=[]
-    phrases=sentences(text)
-    with wave.open(str(dest),'wb') as audio:
-        audio.setparams((1,2,RATE,0,'NONE','not compressed'))
-        # Stiller Vorlauf: Player und AAC-Grenzen schneiden sonst die ersten Silben ab.
-        lead=round(LEAD_SILENCE*RATE);audio.writeframes(b'\0\0'*lead);count+=lead
-        for i,sentence in enumerate(phrases):
-            raw=folder/f'raw-{i}.wav'; normalized=folder/f'normalized-{i}.wav'
-            syl=spoken_syllables(sentence);scale=LENGTH_SCALE
-            seconds=synthesize(sentence,model,raw,normalized,scale)
-            # Höchstens zwei Korrekturen; sehr kurze Sätze sind zu ungenau messbar.
-            for _ in range(2):
-                if syl<MIN_SYLLABLES_FOR_RATE or abs(syl/seconds/TARGET_SPS-1)<=RATE_TOLERANCE:break
-                new=calibrated_scale(scale,seconds,syl)
-                if new==scale:break
-                scale=new;seconds=synthesize(sentence,model,raw,normalized,scale)
-            rates.append({'satz':sentence,'silben':syl,'sekunden':round(seconds,3),'lengthScale':scale,'silbenProSekunde':round(syl/max(seconds,1e-3),2)})
-            with wave.open(str(normalized),'rb') as clip:
-                start=count/RATE;n=clip.getnframes();audio.writeframes(clip.readframes(n));count+=n
-            # Caption subdivision is display-only, after sentence synthesis.
-            # Intra-sentence cue boundaries are estimates based on text length.
-            parts=chunks(sentence);weights=[len(part) for part in parts];total=sum(weights);elapsed=0
-            for part,weight in zip(parts,weights):
-                a=start+(n/RATE)*elapsed/total;elapsed+=weight
-                b=start+(n/RATE)*elapsed/total
-                captions.append((a,b,part))
-            if i+1<len(phrases):
-                pause=round(SENTENCE_PAUSE*RATE)
-                audio.writeframes(b'\0\0'*pause);count+=pause
-        if not captions:raise ValueError('Kein Sprechertext')
-    voice.rates=rates
-    return dest,captions,count/RATE
+    mindest: natürliche Bewegungsdauer je Phase; ist der Text kürzer, folgt eine Pause, damit die Bewegung
+    vor dem nächsten Abschnitt fertig ist. Rückgabe: Untertitel, Dauer, Phasenbeginn, Messwerte je Satz."""
+    rate=stimme.rate;teile=[np.zeros(round(LEAD_SILENCE*rate),np.int16)];n=len(teile[0]);captions=[];starts=[];raten=[]
+    for k,text in enumerate(phasen):
+        starts.append(0.0 if k==0 else n/rate);beginn=n
+        for i,satz in enumerate(sentences(text)):
+            if i:
+                teile.append(np.zeros(round(SENTENCE_PAUSE*rate),np.int16));n+=len(teile[-1])
+            audio,messwert=satz_sprechen(stimme,satz);raten.append(messwert)
+            start=n/rate;dauer=len(audio)/rate;teile.append(audio);n+=len(audio)
+            # Untertitelzeilen innerhalb eines Satzes: Grenzen nach Textlänge geschätzt.
+            zeilen=chunks(satz);summe=sum(map(len,zeilen));bisher=0
+            for zeile in zeilen:
+                a=start+dauer*bisher/summe;bisher+=len(zeile);captions.append((a,start+dauer*bisher/summe,zeile))
+        if k+1<len(phasen):
+            ende=max(n+round(SENTENCE_PAUSE*rate),(beginn if k else 0)+round((mindest[k] if k<len(mindest) else 0)*rate))
+            teile.append(np.zeros(ende-n,np.int16));n=ende
+    if not captions:raise ValueError('Kein Sprechertext')
+    with wave.open(str(dest),'wb') as out:
+        out.setparams((1,2,rate,0,'NONE','not compressed'));out.writeframes(np.concatenate(teile).tobytes())
+    letzte=(starts[-1] if len(starts)>1 else 0)+(mindest[len(phasen)-1] if len(mindest)>=len(phasen) else 0)
+    return captions,n/rate,starts,raten,letzte
 
 def stamp(sec):
     ms=round(sec*1000);return f'{ms//3600000:02}:{ms//60000%60:02}:{ms//1000%60:02}.{ms%1000:03}'
@@ -114,10 +112,8 @@ def ass_stamp(sec):
 
 ROLE_NAMES = {"MS":"Meldestelle","LTSTB":"Leiter des Stabes","S1":"S1 – Personal","S2":"S2 – Lage","S3":"S3 – Einsatz","S4":"S4 – Versorgung","S5":"S5 – Öffentlichkeitsarbeit","S6":"S6 – Kommunikation","EL":"Einsatzleiter","NICHT_ANGEMELDET":"Anmeldung / Rollenwechsel"}
 
-ARTICLES={'Meldestelle':'die Meldestelle','Leiter des Stabes':'der Leiter des Stabes','Einsatzleiter':'der Einsatzleiter'}
-
-def with_article(name):
-    return ARTICLES.get(name,name)
+# So muss der Sprechertext eine Rolle beim Rollenwechsel nennen.
+KURZNAMEN={'Meldestelle':'Meldestelle','Leiter des Stabes':'Leiter'}
 
 def role_name(role):
     return ROLE_NAMES.get(str(role).upper(), str(role))
@@ -130,11 +126,11 @@ def role_spans(meta,start,total):
     spans=[]; cursor=0
     for event in meta.get("roleEvents") or []:
         at=max(0,min(total,event["ms"]/1000-start))
-        if at>cursor: spans.append((cursor,at,role_name(role)))
+        if at>cursor: spans.append((cursor,at,'Stabsfunktion: '+role_name(role)))
         role=event["role"];cursor=at
     if meta.get("endRole") and role != meta["endRole"]:
         raise ValueError("Rollenzeitnachweis stimmt nicht mit Endrolle überein")
-    if cursor<total: spans.append((cursor,total,role_name(role)))
+    if cursor<total: spans.append((cursor,total,'Stabsfunktion: '+role_name(role)))
     return spans
 
 def ass_file(path,captions,roles=()):
@@ -154,7 +150,7 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         txt=txt.replace('\\','').replace('{','(').replace('}',')')
         lines.append(f'Dialogue: 0,{ass_stamp(a)},{ass_stamp(b)},Caption,,0,0,0,,{txt}')
     for a,b,role in roles:
-        lines.append(f'Dialogue: 1,{ass_stamp(a)},{ass_stamp(b)},Role,,0,0,0,,Stabsfunktion: {role}')
+        lines.append(f'Dialogue: 1,{ass_stamp(a)},{ass_stamp(b)},Role,,0,0,0,,{role}')
     path.write_text(header+'\n'.join(lines)+'\n')
 
 def first_visible_ui(source):
@@ -184,11 +180,12 @@ def scene_list(source):
         actor=c.get('role') or c.get('endRole') or c.get('startRole')
         if actor and actor != 'NICHT_ANGEMELDET':
             name=role_name(actor)
-            if actor != previous_actor and name.casefold() not in text.casefold():
-                text=f'In dieser Sequenz arbeitet {with_article(name)}. '+text
+            kurz=KURZNAMEN.get(name,name.split(' ')[0])
+            if previous_actor and actor != previous_actor and kurz not in text:
+                raise ValueError(f'{source.stem}: Text nennt beim Rollenwechsel {name} nicht: {text[:60]}')
         previous_actor=actor
         if not text or not 0<=start<end<=total:raise ValueError(f'Ungültige Szene {source}: {c}')
-        scenes.append((source,start,end-start,text,c,'original'))
+        scenes.append({'art':'aufnahme','quelle':source,'start':start,'laenge':end-start,'text':text,'meta':c})
     return scenes
 
 
@@ -206,6 +203,14 @@ def stable_tail_start(source,start,length):
             frozen=None
     return frozen
 
+def leerer_anfang(source,start,laenge,hoechstens=2.0):
+    """Dauer des leeren weißen Bildes am Szenenanfang: Die Aufnahme läuft schon, während der Browser die erste Seite lädt."""
+    r=subprocess.run(['ffmpeg','-v','error','-ss',str(start),'-i',str(source),'-t',str(min(hoechstens,laenge)),
+        '-vf',f'fps={FPS},crop=1728:880:96:0,scale=96:54','-pix_fmt','gray','-f','rawvideo','-'],capture_output=True,check=True)
+    bilder=np.frombuffer(r.stdout,np.uint8).reshape(-1,54*96)
+    leer=next((i for i,b in enumerate(bilder) if b.std()>1.5),0)
+    return leer/FPS
+
 def visual_limit(source,start,length,spoken,meta):
     # CDP captures have exact frame timing; other recordings are shortened
     # only if the final image remains frozen. Never remove role changes.
@@ -221,112 +226,74 @@ def visual_limit(source,start,length,spoken,meta):
         safe=freeze
     return min(length,max(2.5,spoken+0.65,safe+0.9,last_event+0.9))
 
-# Meldewege nach dem ersten Papierfilm (Meldestelle-Eingang-LtStb-ohne-computer): Wiederholungen kürzen.
-SHORTENED_ROUTES=('Meldestelle-Eingang-LtStb-mit-computer','Stabsstelle-Ausgang-LtStb-ohne-computer',
-    'Stabsstelle-Ausgang-LtStb-mit-computer','Meldestelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-mit-computer')
-
-def shorten_repetition(stem,text):
-    if stem not in SHORTENED_ROUTES:
-        return text
-    # The first paper film teaches the full list and status conventions.
-    # Other examples retain the changed condition and actual UI evidence.
-    text=text.replace(' Gelb steht für neue oder geänderte Meldungen, hellrot für priorisierte ungesehene Meldungen. Die Kurzinfo zeigt Bearbeiter und Änderungsdetails.','')
-    text=text.replace(' Damit wird der aktuelle Änderungsstand für diesen Benutzer in diesem Browser als gesehen gespeichert. Nach der Rückkehr entfällt die Markierung; eine neue Änderung kann sie erneut auslösen.',' Dadurch wird die Meldung als gesehen markiert.')
-    text=text.replace(' Über der Protokollnummer können Sie zusätzliche Statusinformationen abrufen.','')
-    text=text.replace(' Sie müssen diese nicht selbst eingeben. Kontrollieren Sie danach die Meldungsübersicht: Der gespeicherte Text muss dort mit der neuen Nummer erscheinen.','')
-    return text
-
-def animation_plan(spoken,meta):
-    """Länge und Streckfaktor einer Personenanimation.
-
-    Rückgabe (Quellsekunden, Streckfaktor, Bildlänge). Streckfaktor 1 = Originaltempo;
-    >1 langsamer, <1 schneller; immer innerhalb ±MAX_STRETCH. Ist der Sprechertext
-    länger als die Bewegung, läuft die Animation in ihrer Ruhephase weiter (Personen
-    arbeiten am Computer) statt eines eingefrorenen Bildes; ist er kürzer, endet das Bild
-    mit der Bewegung (statische Prüfung: Text deckt die Bewegung ab, test_pacing)."""
-    mode=meta.get('animationMode') or meta.get('animationKind')
-    target=spoken+TAIL
-    natural=MOTION_SECONDS.get(mode)
-    if natural:
-        speed=min(1+MAX_STRETCH,max(1-MAX_STRETCH,target/natural))
-        visual=max(target,natural*speed)
+def encode(scene,stem,stimme,folder):
+    folder.mkdir();audio=folder/'sprache.wav'
+    if scene['art']=='aufnahme':
+        caps,spoken,_s,rates,_l=voice([scene['text']],stimme,audio);source,start,length,meta=scene['quelle'],scene['start'],scene['laenge'],scene['meta']
+        length=visual_limit(source,start,length,spoken,meta);total=math.ceil(max(length,spoken+TAIL)*FPS)/FPS
+        roles=role_spans(meta,start,total);geo=''
     else:
-        speed=1.0
-        visual=max(target,MIN_SECONDS.get(mode,6.0))
-    source=visual/speed
-    if source>RENDER_SECONDS:
-        raise ValueError(f'Sprechertext zu lang für die Animation ({spoken:.1f} s): {mode}')
-    return round(source,3),round(speed,4),round(visual,3)
-
-def animation_length(length,spoken,text,meta):
-    """Bildlänge einer Animation (Kompatibilität; siehe animation_plan)."""
-    return animation_plan(spoken,meta)[2]
-
-def encode(source,start,length,text,kind,model,folder,meta=None):
-    folder.mkdir(); audio,caps,spoken=voice(text,model,folder);rates=getattr(voice,'rates',[])
-    if kind=='animation':
-        length,speed,visual_length=animation_plan(spoken,meta or {})
-    else:
-        length=visual_limit(source,start,length,spoken,meta or {});speed=1.0;visual_length=length
-    total=math.ceil(max(visual_length,spoken+TAIL)*FPS)/FPS
-    frozen=max(0.0,total-visual_length)
-    roles=role_spans(meta or {},start,total) if kind=='original' else [(0,total,meta['animationRoles'])] if meta and meta.get('animationRoles') else []
-    subs=folder/'captions.ass';ass_file(subs,caps,roles)
-    # The workprint is already 1920x1080 with a fixed 1728x972 UI area.
-    # The animation is separately reduced to exactly the same area, leaving
-    # the identical 108 px caption strip. The UI is never scaled or accelerated;
-    # animations at most ±10 % (animation_plan).
-    geo='scale=1728:972,pad=1920:1080:96:0:color=0x10243a,' if kind=='animation' else ''
-    vf=f'trim=duration={length},setpts=(PTS-STARTPTS)*{speed},{geo}setsar=1,fps={FPS},tpad=stop_mode=clone:stop_duration={frozen+1},ass={subs}'
+        caps,spoken,starts,rates,letzte=voice(scene['phasen'],stimme,audio,scene['mindest'])
+        total=length=math.ceil(max(spoken+TAIL,letzte)*FPS)/FPS;start=0
+        source=render_phasen(folder/'bild.mp4',scene['zeichne'],starts,total)
+        roles=[(0,total,scene['rollen'])] if scene['rollen'] else []
+        # Animationen auf dieselbe Bildfläche wie die Bedienung (1728 × 972), darunter bleibt die Untertitelzone.
+        geo='scale=1728:972,pad=1920:1080:96:0:color=0x10243a,'
+    subs=folder/'captions.ass';ass_file(subs,caps,roles);frozen=max(0.0,total-length)
+    vf=f'trim=duration={length},setpts=PTS-STARTPTS,{geo}setsar=1,fps={FPS},tpad=stop_mode=clone:stop_duration={frozen+1},ass={subs}'
     out=folder/'part.mp4'
-    run('ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),'-i',str(audio),'-map','0:v:0','-map','1:a:0','-sn','-vf',vf,'-af','apad','-t',str(total),'-c:v','libx264','-preset','veryfast','-crf','24','-pix_fmt','yuv420p','-threads','2','-filter_threads','1','-c:a','aac','-ar',str(RATE),'-ac','1',str(out))
-    actual=duration(out)
-    pacing={'spoken':round(spoken,3),'lead':LEAD_SILENCE,'visualSpeed':speed,'frozenSpeech':round(frozen,3),'sentences':rates}
-    return out,actual,caps,roles,pacing
+    run('ffmpeg','-v','error','-y','-ss',str(start),'-i',str(source),'-i',str(audio),'-map','0:v:0','-map','1:a:0','-sn','-vf',vf,'-af',TON,'-t',str(total),'-c:v','libx264','-preset','veryfast','-crf','23','-pix_fmt','yuv420p','-threads','2','-filter_threads','1','-c:a','aac','-b:a','112k','-ar','48000','-ac','1',str(out))
+    # visualSpeed bleibt 1: weder Bedienung noch Animation wird gestreckt oder gestaucht.
+    return out,duration(out),caps,roles,{'spoken':round(spoken,3),'lead':LEAD_SILENCE,'visualSpeed':1.0,'frozenSpeech':round(frozen,3),'sentences':rates}
 
-def route_scenes(stem,originals,make):
-    """Meldewegfilm: Bedienszenen in Aufnahmereihenfolge; nach jeder mit after markierten
-    Szene folgt genau die benannte Personenanimation. Keine Animation ohne Marker, keine doppelt."""
-    routes=ROUTES[stem];used=[];out=[]
+def intro_scene(stem):
+    film=FILME[stem]
+    return {'art':'animation','name':'intro','phasen':[p['text'] for p in film['intro']],'mindest':(),
+            'zeichne':lambda phase,m,t:intro_frame(stem,phase,t),'rollen':''}  # Zuständigkeit steht schon im Bild
+
+def route_scene(stem,name):
+    anim=FILME[stem]['animationen'][name]
+    return {'art':'animation','name':name,'phasen':[p['text'] for p in anim['phasen']],'mindest':phasendauer(stem,name),
+            'zeichne':lambda phase,m,t:route_frame(stem,name,phase,m,t),'rollen':' → '.join(ROLE_LABEL.get(r,r) for r in anim['rollen'][:1])+' → '+' · '.join(ROLE_LABEL.get(r,r) for r in anim['rollen'][1:]) if len(anim['rollen'])>1 else ROLE_LABEL[anim['rollen'][0]]+' → externer Empfänger'}
+
+def film_scenes(stem,originals):
+    """Anfangsanimation, dann die Bedienung in Aufnahmereihenfolge; nach jeder mit after markierten Szene
+    folgt genau die benannte Animation. Keine Animation ohne Marker, keine doppelt."""
+    vorhanden=FILME[stem].get('animationen',{});used=[];out=[intro_scene(stem)]
     for scene in originals:
         out.append(scene)
-        names=(scene[4] or {}).get('after') or []
+        names=(scene['meta'] or {}).get('after') or []
         for name in ([names] if isinstance(names,str) else names):
-            if name not in routes:raise ValueError(f'Unbekannte Animation {name} in {stem}')
+            if name not in vorhanden:raise ValueError(f'Unbekannte Animation {name} in {stem}')
             if name in used:raise ValueError(f'Animation {name} doppelt in {stem}')
-            used.append(name)
-            mode,carrier,_title,speech,roles=routes[name]
-            kind='paper' if mode in ('to_leader','back_to_desk','deliver_ms') else mode
-            out.append((make(name),0,ANIMATION_DURATION,speech,{'animationKind':kind,'animationMode':mode,'animationRoles':roles},'animation'))
-    missing=[n for n in routes if n not in used]
+            used.append(name);out.append(route_scene(stem,name))
+    missing=[n for n in vorhanden if n not in used]
     if missing:raise ValueError(f'Animation ohne Bedienbezug in {stem}: {missing}')
     return out
 
-def intro_scene(stem,make):
-    roles,kind,title,speech=INTRO[stem]
-    return (make(),0,ANIMATION_DURATION,speech,{'animationKind':kind,'animationMode':'intro','animationRoles':'Zuständig: '+intro_roles_label(roles)},'animation')
+def pruefe_texte(stem,originals):
+    """Jeder Text aus sprechertexte.json kommt genau einmal vor, und nichts anderes wird gesprochen."""
+    soll=list(FILME[stem]['szenen'].values());ist=[s['text'] for s in originals]
+    if soll!=ist:
+        raise ValueError(f'{stem}: Aufnahme und sprechertexte.json stimmen nicht überein (fehlend: {[t[:50] for t in soll if t not in ist]}, zusätzlich: {[t[:50] for t in ist if t not in soll]})')
 
-def ordered_scenes(stem,spec,originals,intro,closing=None):
-    """Themenfilm: Anfangsanimation mit der laut SKKM zuständigen Stelle, danach die Bedienung (keine Schlussanimation)."""
-    return [intro]+list(originals)
-
-def candidate(source,dest,model):
-    stem=source.stem; spec=SCENES[stem]
+def candidate(source,dest,stimme):
+    stem=source.stem
     video=next(s for s in probe(source) if s['codec_type']=='video')
     if (video['width'],video['height'])!=(1920,1080):raise ValueError(f'Keine Full-HD-Aufnahme: {source}')
+    originals=scene_list(source);pruefe_texte(stem,originals)
+    for s in originals:
+        if s['meta'].get('startUrl')=='about:blank':
+            leer=leerer_anfang(s['quelle'],s['start'],s['laenge']);s['start']+=leer;s['laenge']-=leer
     result=dest/(stem+'.mp4');vtt=['WEBVTT',''];audit=[];offset=0
     with tempfile.TemporaryDirectory() as temp:
         root=Path(temp);parts=[]
-        intro=intro_scene(stem,lambda:render_intro(root,stem))
-        if stem in ROUTES:
-            scenes=[intro]+route_scenes(stem,scene_list(source),lambda name:render_route(root,stem,name))
-        else:
-            scenes=ordered_scenes(stem,spec,scene_list(source),intro)
-        for i,(src,start,length,text,meta,kind) in enumerate(scenes):
-            if kind=='original':text=shorten_repetition(stem,text)
-            part,seconds,caps,roles,pacing=encode(src,start,length,text,kind,model,root/str(i),meta);parts.append(part)
+        for i,scene in enumerate(film_scenes(stem,originals)):
+            part,seconds,caps,roles,pacing=encode(scene,stem,stimme,root/str(i));parts.append(part)
             for a,b,txt in caps:vtt += [f'{stamp(offset+a)} --> {stamp(offset+b)}',txt,'']
-            audit.append({'kind':kind,'start':offset,'end':offset+seconds,'speech':text,'sourceStart':start,'sourceDuration':length,'sourceMetadata':meta,'roleSpans':roles,**pacing})
+            aufnahme=scene['art']=='aufnahme'
+            audit.append({'kind':'original' if aufnahme else 'animation','name':None if aufnahme else scene['name'],'start':offset,'end':offset+seconds,
+                          'speech':scene['text'] if aufnahme else ' '.join(scene['phasen']),'sourceStart':scene.get('start',0),'sourceDuration':scene.get('laenge'),'sourceMetadata':scene.get('meta'),'roleSpans':roles,**pacing})
             offset+=seconds
         concat=root/'parts.txt';concat.write_text(''.join(f"file '{p}'\n" for p in parts))
         run('ffmpeg','-v','error','-y','-f','concat','-safe','0','-i',str(concat),'-c','copy','-movflags','+faststart',str(result))
@@ -339,11 +306,11 @@ def candidate(source,dest,model):
 
 def main():
     p=argparse.ArgumentParser();p.add_argument('source',type=Path);p.add_argument('dest',type=Path);p.add_argument('--model',type=Path,required=True);a=p.parse_args();a.dest.mkdir(parents=True,exist_ok=True)
-    files=sorted(f for f in a.source.rglob('*.mp4') if f.stem in SCENES)
+    files=sorted(f for f in a.source.rglob('*.mp4') if f.stem in FILME)
     if not files:raise SystemExit('Keine Originalaufnahmen vorhanden')
-    reports=[]
+    stimme=Stimme(a.model);reports=[]
     for source in files:
-        report=candidate(source,a.dest,a.model);reports.append(report);print(json.dumps(report,ensure_ascii=False),flush=True)
+        report=candidate(source,a.dest,stimme);reports.append(report);print(json.dumps(report,ensure_ascii=False),flush=True)
     (a.dest/'candidate-report.json').write_text(json.dumps(reports,ensure_ascii=False,indent=2))
     (a.dest/'SHA256SUMS').write_text(''.join(f"{r['sha256']}  {r['name']}\n" for r in reports))
 if __name__=='__main__':main()

@@ -36,7 +36,7 @@ from speech import spoken_syllables  # noqa: E402  gleiche Silbenzählung wie di
 MAX_STRETCH = 0.10
 MAX_RATE_DEVIATION = 0.10
 MAX_SILENCE = 2.5
-MIN_SYLLABLES_FOR_RATE = 6
+MIN_SYLLABLES_FOR_RATE = 8
 STAMP = re.compile(r"(\d\d):(\d\d):(\d\d)\.(\d{3}) --> (\d\d):(\d\d):(\d\d)\.(\d{3})")
 
 
@@ -131,13 +131,19 @@ def analyse(mp4):
         words, syl, length = len(txt.split()), spoken_syllables(txt), max(b - a, 1e-3)
         rows.append({"start": round(a, 2), "end": round(b, 2), "text": txt, "words": words,
                      "wps": round(words / length, 2), "sps": round(syl / length, 2), "syllables": syl})
+    # Mit Szenenprotokoll zählt die an der Lautschrift gemessene Rate (ohne Sprechpausen im Satz).
+    scenes_file = mp4.with_suffix(".scenes.json")
+    if scenes_file.exists():
+        gemessen = [x for s in json.loads(scenes_file.read_text(encoding="utf-8")) for x in s.get("sentences", [])]
+        if len(gemessen) == len(rows):
+            for row, x in zip(rows, gemessen):
+                row["sps"], row["syllables"] = x["silbenProSekunde"], x["silben"]
     measured = [r for r in rows if r["syllables"] >= MIN_SYLLABLES_FOR_RATE]
     mean_sps = statistics.fmean(r["sps"] for r in measured) if measured else 0
     mean_wps = statistics.fmean(r["wps"] for r in measured) if measured else 0
     for r in rows:
         r["deviation"] = round(r["sps"] / mean_sps - 1, 3) if mean_sps else 0
     sil, frz = silences(mp4, dur), freezes(mp4, dur)
-    scenes_file = mp4.with_suffix(".scenes.json")
     scenes = []
     if scenes_file.exists():
         for i, s in enumerate(json.loads(scenes_file.read_text(encoding="utf-8"))):

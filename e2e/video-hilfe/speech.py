@@ -1,12 +1,9 @@
 """Aussprache und Sprechrate der Hilfevideos (gemeinsam für Produktion und Prüfung).
 
-* spoken_text(): Untertiteltext -> Text für die Sprachsynthese. Abkürzungen, die
-  buchstabiert werden (SKKM, BAWZ, ÖBFV …), und englische Ausdrücke (E-Mail)
-  werden so umgeschrieben, dass das deutsche Piper-Modell sie richtig spricht.
-  Die Untertitel behalten die Schreibweise.
-* syllables(): Silbenzahl des gesprochenen Textes; Grundlage für die
-  einheitliche Sprechrate (TARGET_SPS) in final_candidate.voice() und für die
-  Tempo-Prüfung (pacing_report.py).
+* spoken_text(): Untertiteltext -> Text für die Sprachausgabe (Abkürzungen ausgeschrieben).
+  Die richtige Lautschrift schwieriger Wörter setzt danach stimme.py ein.
+* syllables(): geschätzte Silbenzahl des Textes, nur für die Haltezeit bei der Aufnahme und
+  für statische Prüfungen. Die Sprechrate der fertigen Filme misst final_candidate an der Lautschrift.
 Die Tabelle liegt in aussprache.json, damit auch pacing.mjs (Aufnahme) dieselbe
 Sprechdauer schätzt wie die Produktion.
 """
@@ -48,7 +45,7 @@ def sentences(text):
     return [s.replace('\uE000', '.').strip() for s in re.split(r'(?<=[.!?])\s+', protected.strip()) if s.strip()]
 
 
-def estimated_seconds(text, pause=0.35, lead=0.45):
+def estimated_seconds(text, pause=0.45, lead=0.45):
     """Erwartete Sprechdauer bei der Zielrate (für Haltezeiten und statische Prüfungen)."""
     parts = sentences(text)
     return lead + sum(spoken_syllables(s) / TARGET_SPS for s in parts) + pause * max(0, len(parts) - 1)

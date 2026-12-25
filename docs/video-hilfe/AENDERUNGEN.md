@@ -205,3 +205,32 @@ Neu freigegeben aus Lauf 49376890682: alle 7 Meldewegfilme. Zusätzlich ergänzt
 - 2026-12-14: 08-aufgaben: Szene „Plus Neu“ um einen Satz verlängert (keine Stille ≥ 2,5 s); Film neu freigegeben.
 
 - 2026-12-15: Aufgaben aus den Arbeitsbereichen in die Themenfilme aufgenommen (keine eigenen Arbeitsbereich-Filme): 03-abschnitte (S2 legt Bereitstellungsraum an), 04-kraefte (S1 weist die Einheit dem Bereitstellungsraum zu, S4 meldet das Eintreffen im Sprechtext), 14-kontakte (S6 pflegt Verantwortlicher/Kontakt auf der Kachel). Neu freigegeben.
+
+## 25.12.2026: Alle 22 Filme fachlich geprüft, neu getextet und neu vertont
+
+Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Sprachausgabe, kein Text doppelt, Animation nach dem Text.
+
+### Fachliche Korrekturen
+
+| Film | Bisher | Jetzt | Grundlage |
+|---|---|---|---|
+| 02 Einsatzstellen | S3 hält den Bearbeitungsstand aktuell | S2 führt die Einsatzstellenübersicht, S3 plant die Kräfte ein | E-31 Abschn. 3.3.3, Teil C Nr. 5 |
+| 04 Kräfte | S2 teilte Kräfte zu; „S4 meldet das Eintreffen“ | S3 teilt zu, S1 führt Kräfteübersicht und Stärke und stellt bereit; Satz zu S4 entfernt | E-31 Teil C Nr. 8 und 9; SKKM 4.5.2 |
+| 06 Meldezettel | Passmarken als Quadrate, Original links | Winkel an den Ecken, Original über dem Formular | Oberfläche und Vordruck |
+| 08 Aufgaben | S3 teilt Aufgaben zu | Leiter des Stabes teilt zu und kontrolliert, S3 arbeitet Aufträge aus | SKKM 4.4 und 4.5.4 |
+| 10 Wetter und Pegel | Zuständigkeit für Pegel „nicht eindeutig“ | S2 beobachtet Pegelstände | E-31 Teil C Nr. 6 (S. 36) |
+| 11 Protokolle | „Leiter des Stabes bedient“, Einträge bearbeitbar | S3 führt das Einsatztagebuch; Entscheidungen trifft der Einsatzleiter; Einträge sind nicht löschbar | SKKM 4.10.1; E-31 Teil C Nr. 4 |
+| 12 Postfach | Bestellung per E-Mail ohne Genehmigung und Protokoll | Rückfrage mit Eintrag ins Geschäftsbuch; Aufträge genehmigt der Leiter | E-31 Abschn. 4.2.1; SKKM 4.9 |
+| 14 Kontakte | Bauhof als Verantwortlicher eines Abschnitts | Abschnittsleiter der Feuerwehr | SKKM 3.5 |
+| Meldewege Ausgang | S2 bestellt Materialtransport (Aufgabe von S4); Verteilung zeigte S3 statt S4 | S2 fragt nach gesperrten Straßen; S4 ist durchgehend das ergänzte Sachgebiet | SKKM 4.5.3 und 4.5.5 |
+| Meldeweg direkte E-Mail | als üblicher Weg dargestellt | nur, wenn der Leiter es so festgelegt hat; SKKM sieht den Versand über die Meldesammelstelle vor | SKKM 4.9 (S. 40) |
+
+### Texte, Stimme, Animation
+
+- Alle Sprechertexte sind neu formuliert und stehen in `e2e/video-hilfe/sprechertexte.json`. Kein Satz, kein Animationstitel und keine
+  Beschreibung im Katalog kommt zweimal vor; `test_texte.py` prüft das bei jeder Produktion.
+- Stimme „Thorsten“ jetzt in der Qualitätsstufe high, mit Lautschrift für rund 100 Fachwörter und Abkürzungen (z. B. Einsatztagebuch,
+  Stabsstelle, E-Mail, SKKM) und etwas ruhigerem Tempo.
+- Jede Animation besteht aus Abschnitten, die mit dem gesprochenen Text wechseln. Die Rolle, von der gesprochen wird, ist hervorgehoben;
+  „alle Stabsfunktionen“ zeigt auch wirklich alle.
+

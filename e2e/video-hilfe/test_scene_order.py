@@ -1,64 +1,77 @@
 import unittest
-from final_candidate import ordered_scenes, route_scenes
-from person_scenes import SCENES, ROUTES, INTRO
+from final_candidate import film_scenes, pruefe_texte
+from person_scenes import FILME, ART, bewegung, route_frame, intro_frame, intro_personen, ohne_computer, STAB
+
 
 def original(text, after=None):
-    return ('source',0,1,text,({'after':after} if after else {}),'original')
+    return {'art': 'aufnahme', 'quelle': 'source', 'start': 0, 'laenge': 1, 'text': text, 'meta': {'after': after} if after else {}}
 
-def make(name):
-    return 'anim-'+name
+
+def folge(stem, *szenen):
+    return [s.get('name') or 'bild' for s in film_scenes(stem, list(szenen))]
+
 
 class RouteOrder(unittest.TestCase):
+    def test_every_film_starts_with_responsibility(self):
+        for stem in FILME:
+            if not FILME[stem].get('animationen'):
+                self.assertEqual(folge(stem, original('Bedienung')), ['intro', 'bild'])
+
     def test_paper_incoming_ms_carries_and_returns(self):
         # Der Leiter arbeitet nur am Ausdruck: Hin- und Rückweg folgen direkt auf den Druck.
-        r=route_scenes('Meldestelle-Eingang-LtStb-ohne-computer',[original('Erfassen'),original('Drucken',['handoff','return']),original('MS pflegt ein'),original('Erledigt','distribute'),original('Übersicht')],make)
-        self.assertEqual([x[0] for x in r],['source','source','anim-handoff','anim-return','source','source','anim-distribute','source'])
-        self.assertEqual(r[2][4]['animationRoles'],'Meldestelle → Leiter des Stabes')
-        self.assertEqual(ROUTES['Meldestelle-Eingang-LtStb-ohne-computer']['handoff'][1],'Meldestelle')
-
-    def test_staff_outgoing_paper_delivers_to_ms(self):
-        # Der Leiter arbeitet am Zettel; S2 bringt ihn zur Meldestelle, die vervollständigt, übermittelt und austeilt.
-        r=route_scenes('Stabsstelle-Ausgang-LtStb-ohne-computer',[original('Erfassen'),original('Drucken',['handoff','deliver']),original('MS vervollständigt'),original('Druck gesperrt','transmit'),original('Erledigt','distribute')],make)
-        self.assertEqual([x[0] for x in r],['source','source','anim-handoff','anim-deliver','source','source','anim-transmit','source','anim-distribute'])
-        self.assertIn('Meldestelle',r[3][4]['animationRoles'])
-
-    def test_ms_outgoing_paper_transmits_before_done(self):
-        r=route_scenes('Meldestelle-Ausgang-LtStb-ohne-computer',[original('Übersicht','deliver'),original('Einarbeiten'),original('Druck gesperrt','transmit'),original('Erledigt','distribute')],make)
-        self.assertEqual([x[0] for x in r],['source','anim-deliver','source','source','anim-transmit','source','anim-distribute'])
-
-    def test_no_print_by_ms_for_outgoing(self):
-        # Ein Ausgang entsteht immer bei einer Stabsstelle: keine Meldestellen-Druckanimation in 05/06.
-        for stem in ('Meldestelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-mit-computer'):
-            self.assertFalse(any(v[0]=='to_leader' for v in ROUTES[stem].values()))
+        self.assertEqual(folge('Meldestelle-Eingang-LtStb-ohne-computer', original('Erfassen'), original('Drucken', ['handoff', 'return']), original('Einarbeiten'), original('Gesperrt', 'distribute'), original('Liste')),
+                         ['intro', 'bild', 'bild', 'handoff', 'return', 'bild', 'bild', 'distribute', 'bild'])
 
     def test_missing_or_duplicate_marker_fails(self):
         with self.assertRaises(ValueError):
-            route_scenes('Stabsstelle-Ausgang-LtStb-ohne-computer',[original('Drucken','handoff')],make)
+            folge('Stabsstelle-Ausgang-LtStb-ohne-computer', original('Drucken', 'handoff'))
         with self.assertRaises(ValueError):
-            route_scenes('Meldestelle-Eingang-LtStb-mit-computer',[original('A','digital'),original('B','digital')],make)
+            folge('Meldestelle-Eingang-LtStb-mit-computer', original('A', 'digital'), original('B', 'digital'))
         with self.assertRaises(ValueError):
-            route_scenes('Meldestelle-Eingang-LtStb-mit-computer',[original('A','unbekannt')],make)
+            folge('Meldestelle-Eingang-LtStb-mit-computer', original('A', 'unbekannt'))
 
-    def test_themes_start_with_intro_and_have_no_closing_animation(self):
-        for stem in SCENES:
-            if stem in ROUTES:continue
-            r=ordered_scenes(stem,SCENES[stem],[original('Bedienung'),original('Weiter')],'intro')
-            self.assertEqual(r,['intro',original('Bedienung'),original('Weiter')])
+    def test_recording_must_match_script(self):
+        stem = '07-sprache'
+        texte = list(FILME[stem]['szenen'].values())
+        pruefe_texte(stem, [original(t) for t in texte])
+        with self.assertRaises(ValueError):
+            pruefe_texte(stem, [original(t) for t in texte[:-1]])
+        with self.assertRaises(ValueError):
+            pruefe_texte(stem, [original(t) for t in reversed(texte)])
 
-class Distribution(unittest.TestCase):
-    def test_distribution_after_done(self):
-        for stem in ('Meldestelle-Eingang-LtStb-ohne-computer','Meldestelle-Eingang-LtStb-mit-computer','Stabsstelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-ohne-computer','Meldestelle-Ausgang-LtStb-mit-computer','Stabsstelle-Ausgang-Direkt-Email-computer'):
-            self.assertEqual(ROUTES[stem]['distribute'][0],'distribute',stem)
-        self.assertNotIn('distribute',ROUTES['Stabsstelle-Ausgang-LtStb-mit-computer'])
+    def test_no_print_by_ms_for_outgoing(self):
+        # Ein Ausgang entsteht immer bei einer Stabsstelle: keine Vorlage durch die Meldestelle.
+        for stem in ('Meldestelle-Ausgang-LtStb-ohne-computer', 'Meldestelle-Ausgang-LtStb-mit-computer'):
+            self.assertNotIn('handoff', FILME[stem]['animationen'])
 
-    def test_stabsuebung_shows_handover_and_distribution(self):
-        self.assertEqual(set(ROUTES['15-stabsuebung']),{'digital','distribute'})
-        self.assertEqual(ROUTES['15-stabsuebung']['distribute'][1][1],('Leiter des Stabes','S2','S3','S4'))
 
-class Intro(unittest.TestCase):
-    def test_every_video_has_intro_with_responsibility(self):
-        self.assertEqual(len(INTRO),22)
-        for stem,(role,kind,title,speech) in INTRO.items():
-            self.assertTrue(speech and title and role,stem)
-            for word in ('simul','fiktiv','Übung:','Test'):
-                self.assertNotIn(word,speech,stem)
+class Animation(unittest.TestCase):
+    def test_every_animation_has_movement_and_text_per_phase(self):
+        for stem, f in FILME.items():
+            for name, a in f.get('animationen', {}).items():
+                self.assertIn(name, ART, stem)
+                self.assertGreaterEqual(len(bewegung(name, len(a['rollen']) - 1)), len(a['phasen']), (stem, name))
+                for i in range(len(a['phasen'])):
+                    self.assertEqual(route_frame(stem, name, i, 2.0, 2.0).size, (1920, 1080))
+
+    def test_intro_shows_named_staff_functions(self):
+        for stem in FILME:
+            leute = intro_personen(stem)
+            self.assertTrue(leute, stem)
+            if 'Alle' in FILME[stem]['intro'][0]['zeigt']:
+                self.assertEqual(tuple(leute), STAB, stem)  # „alle Stabsfunktionen“ heißt auch S4, S5, Leiter und Meldestelle
+            self.assertEqual(intro_frame(stem, 0, 1.0).size, (1920, 1080))
+
+    def test_leader_without_computer_has_no_screen(self):
+        # Der Sprecher sagt „ohne Computer“, also darf dort keiner stehen.
+        for stem in FILME:
+            self.assertEqual(ohne_computer(stem, 'LtStb'), 'ohne-computer' in stem, stem)
+            self.assertFalse(ohne_computer(stem, 'Meldestelle'))
+
+    def test_highlight_follows_text(self):
+        # Zwei Phasen mit verschiedenen Rollen ergeben verschiedene Bilder.
+        self.assertNotEqual(intro_frame('04-kraefte', 1, 1.0).tobytes(), intro_frame('04-kraefte', 2, 1.0).tobytes())
+
+
+if __name__ == '__main__':
+    unittest.main()

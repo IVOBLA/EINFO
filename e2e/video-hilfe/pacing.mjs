@@ -19,7 +19,7 @@ export const TARGET_SPS = Number(PRONUNCIATION.zielSilbenProSekunde);
 const W = "[\\p{L}\\p{N}_]";
 const WORD_BOUNDARY = `(?:(?<!${W})(?=${W})|(?<=${W})(?!${W}))`;
 const RULES = PRONUNCIATION.regeln.map(r => [new RegExp(r.muster.replaceAll("\\b", WORD_BOUNDARY), "gu" + (r.ignoreCase ? "i" : "")), r.ersatz.replace(/\\(\d)/g, "$$$1")]);
-const LEAD_MS = 450, PAUSE_MS = 350;
+const LEAD_MS = 450, PAUSE_MS = 450;
 
 export function spokenText(text) {
   let out = text;

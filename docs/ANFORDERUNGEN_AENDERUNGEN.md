@@ -1090,3 +1090,14 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Umsetzung:** Was ESAS sicher zählen oder auflisten kann, beantwortet es ohne Modell. Alles andere geht mit gezählten Zahlen und passenden Einträgen an das Modell. Aufgaben anderer Stellen stehen in der gemeinsamen Lageanalyse nur als Anzahl. Entfernungen haben immer einen genannten Bezugspunkt, bei unklarem Ort fragt ESAS nach.
 - **Nicht umgesetzt:** SQL-Abfragen durch das Modell, Werkzeugaufrufe, Embeddings über Einsatzdaten, Fahrzeiten und Straßenentfernungen.
 - **Offen:** Messung am NUC mit den neuen Benchmark-Gruppen und fachliche Abnahme durch den Anwender.
+
+## 25.12.2026 – Hilfevideos: SKKM als Grundregel, keine doppelten Texte, bessere Sprache
+
+- **Vorgabe:** Alle Hilfevideos fachlich prüfen, sprachlich verbessern und keine Beschreibung doppelt verwenden. SKKM ist die Grundregel. In ESAS führt jede Rolle ihre eigenen Tätigkeiten aus. Die Animation richtet sich nach dem korrigierten Text, nicht umgekehrt.
+- **Festlegungen:**
+  1. Maßgeblich ist die SKKM-Richtlinie in der 2. Auflage (Fassung 20.08.2026), ergänzend die ÖBFV Info E-31. Reine ESAS-Festlegungen sind im Katalog als solche bezeichnet.
+  2. Im Film bedient die Rolle, die laut SKKM zuständig ist und in ESAS das Recht dazu hat.
+  3. Alle Sprechertexte stehen in `e2e/video-hilfe/sprechertexte.json`. Ein Test verhindert gleiche und fast gleiche Sätze, Animationstitel und Katalogbeschreibungen.
+  4. Der direkte E-Mail-Versand durch eine Stabsstelle wird nur unter der Voraussetzung gezeigt, dass der Leiter des Stabes ihn so festgelegt hat.
+- **Umsetzung:** 22 Filme neu getextet, aufgenommen und vertont; Einzelheiten in `docs/video-hilfe/AENDERUNGEN.md`.
+- **Nicht umgesetzt:** keine Änderung an ESAS selbst.

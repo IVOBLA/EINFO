@@ -19,6 +19,19 @@ Neuerstellung: Workflows `einfo-video-hilfe.yml` (Themen) und `einfo-meldewege-a
 Prüfkandidaten; `e2e/video-hilfe/publish_release.py` übernimmt freigegebene Kandidaten mit Prüfsummen, Übersicht,
 Prüfberichten und ZIP-Paketen.
 
+## Verbindlich seit 25.12.2026: Texte, Zuständigkeit, Aussprache
+
+Diese Regeln gehen älteren Abschnitten dieser Datei vor.
+
+1. **SKKM ist die Grundregel.** Maßgeblich sind die SKKM-Richtlinie (2. Auflage, Fassung 20.08.2026) und ergänzend die ÖBFV Info E-31. Jeder Film
+   nennt im Katalog seine Fundstelle. Was nur eine Festlegung von ESAS oder des Anwenders ist, steht dort als solche.
+2. **Die gezeigte Rolle ist die zuständige Rolle.** Wer im Film bedient, muss die Tätigkeit laut SKKM und laut Rechten in ESAS ausüben.
+3. **Der Text führt.** Alle Sprechertexte stehen an einer Stelle: `e2e/video-hilfe/sprechertexte.json`. Aufnahme und Animation lesen daraus;
+   die Animation hebt die Rolle hervor, von der gerade gesprochen wird, und richtet ihre Dauer nach dem Text.
+4. **Kein Text doppelt.** `test_texte.py` vergleicht alle Sätze, Animationstitel und Katalogbeschreibungen miteinander und bricht bei gleichen oder
+   fast gleichen Texten ab. Gleiche Bedienschritte in mehreren Meldewegen werden jeweils aus Sicht des einzelnen Weges beschrieben.
+5. **Aussprache.** Fachwörter und Abkürzungen haben in `aussprache.json` eine Lautschrift. Neue Fachwörter dort ergänzen, nicht den Untertitel verbiegen.
+
 ## Produktionsvorgaben
 
 - Je Kapitel ein lokales MP4 (H.264, 1920 × 1080), deutsche Sprecherstimme (vorzugsweise österreichisches Deutsch), synchronisierte deutsche WebVTT-Untertitel, hervorgehobene Klicks/Bedienelemente, gleichbleibender, unbeschnittener Bildausschnitt ohne Zoom.
@@ -41,8 +54,8 @@ Prüfberichten und ZIP-Paketen.
 
 `EINFO Videohilfe – Produktion` verwendet fünf voneinander unabhängige isolierte PostgreSQL/PostGIS-Testinstanzen
 und zeichnet die 15 Kapitel mit der echten Clientoberfläche auf. Die fiktiven Antworten für Scan, Sprache, Mail und
-Wetter werden ausdrücklich als Simulation bezeichnet; es werden keine externen Dienste kontaktiert. Deutsche
-Sprachausgabe (eSpeak NG) und zeitlich zugeordnete WebVTT-Texte werden mit dem Video gemischt. Der Renderer prüft
+Wetter werden ausdrücklich als Simulation bezeichnet; es werden keine externen Dienste kontaktiert. Die
+Arbeitskopie trägt eine einfache Zeitstimme (eSpeak NG); die fertigen Filme spricht die lokale Stimme „Thorsten“ (Piper, Qualität high). Der Renderer prüft
 Full-HD, Tonspur und Untertitel. Das MP4 enthält die Untertitelspur und zusätzlich wird eine VTT-Datei ausgeliefert.
 Das Artefakt `videohilfe-gesamt` enthält alle erfolgreich erstellten Kapitel; bei Fehlern ist die CI rot.
 Die endgültige Bereitstellung der eigenständigen Videos erfolgt erst nach Abnahme.
@@ -69,7 +82,7 @@ Die 22 neuen MP4/VTT wurden als technisch geprüfte Prüfkandidaten übernommen.
 
 Alle 22 Vorversionen müssen ersetzt werden. Die Aufnahme erfolgt mit 105 Wörtern pro Minute, 2,5 Sekunden vor und 3,5 Sekunden nach Bedienaktionen sowie mindestens zwölf Sekunden pro Schritt und vier Sekunden Lesepause. Keine Zeitraffung. Jede Originalaufnahme wird in derselben unverzerrten Fläche von 1728 × 972 Pixeln innerhalb des Full-HD-Endbildes gezeigt; keine wechselnden Zoomstufen. Untertitel ausschließlich außerhalb der Bedienfläche in einer separat gestalteten Untertitelzone oder als optionaler externer VTT-Track; kein eingebrannter Text über Feldern.
 
-Fachgrundlagen: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Stand 15.12.2006, Kapitel 3 und 4.5); ÖBFV Info E-31 (Geschäftsbuch, Einsatztagebuch und Meldeverkehr). Die Filme erklären jeweils Zweck, Zuständigkeit, Bedienung, Ergebnis und fachliche Kontrolle; ESAS unterstützt, ersetzt aber nicht das Führungsverfahren.
+Fachgrundlagen damals: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Stand 15.12.2006, Kapitel 3 und 4.5); ÖBFV Info E-31 (Geschäftsbuch, Einsatztagebuch und Meldeverkehr). Die Filme erklären jeweils Zweck, Zuständigkeit, Bedienung, Ergebnis und fachliche Kontrolle; ESAS unterstützt, ersetzt aber nicht das Führungsverfahren.
 
 **Schnittfreigabe je Film:** Für jede Sequenz müssen Start-/Endzeit, Sprechertext, sichtbare Rolle, sichtbarer Bildschirm bzw. animierte Handlung und fachlicher Zweck dokumentiert werden. Keine generischen oder themenfremden Personenszenen, keine irreführenden Aufnahmen aus einem anderen Kapitel. Aktionen, Bestätigung und Ergebnis müssen zeitlich zusammenpassen; wenn eine Funktion nur erläutert wird, ausdrücklich als solche kennzeichnen. Keine längeren schwarzen oder leeren Bilder. Szenenwechsel erst nach vollständiger Erklärung und Lesepause. Natürliche deutsche Stimme und passende Personenszenen erhalten. Jede finale Datei vollständig ansehen und gegen die Drehbuchliste prüfen; erst danach MP4/VTT, Dauer, Prüfsummen und Downloadübersicht aktualisieren. Arbeitsfassungen sind keine freigegebenen Videos.
 
