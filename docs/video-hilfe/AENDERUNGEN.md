@@ -302,3 +302,6 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
   berichtigt S1 die Stärke und ordnet zu. Für die Reserve gilt derselbe Ablauf.
 - **Filme 03 und 14:** Zuständigkeit von S1 und S6 ausdrücklich genannt.
 - **Stand in ESAS (nicht geändert):** Ein Merkmal „eingetroffen“ gibt es nicht, ESAS prüft das Eintreffen also nicht selbst. Nachweis ist die Meldung.
+
+- **Freigabe:** Die sechs geänderten Filme (03, 04, 14 und drei Ausgangsfilme) stammen aus Produktion `8a43a44`, Läufe 51920892036 (Themen) und
+  51920892073 (Meldewege). Die übrigen 17 bleiben aus `621e237`. Tempo-Prüfung 23/23 ohne Abweichung.

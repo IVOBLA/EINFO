@@ -13,14 +13,14 @@
  },
  "03-abschnitte": {
   "status": "freigegeben",
-  "fachlich": "S3 plant die räumliche Ordnung (SKKM 4.5.4), S2 benennt den Abschnitt und stellt ihn dar (E-31 5.2). Die Anlage des Bereitstellungsraums durch S2 ist eine Vorgabe des Anwenders.",
-  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,66 Silben/s, größte Abweichung eines Satzes 8 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 90 % der Wörter gleich erkannt.",
+  "fachlich": "S3 plant die räumliche Ordnung (SKKM 4.5.4), S2 benennt den Abschnitt und stellt ihn dar (E-31 5.2). Die Anlage des Bereitstellungsraums durch S2 ist eine Vorgabe des Anwenders, ebenso Zuordnung durch S1 nach dem Eintreffen und Kontaktdaten durch S6.",
+  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,69 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 92 % der Wörter gleich erkannt.",
   "pruefer": "KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus"
  },
  "04-kraefte": {
   "status": "freigegeben",
-  "fachlich": "Die Zuteilung bedient S3 (Kräfteeinteilung), die Berichtigung der Stärke und das Bereitstellen S1 (SKKM 4.5.2, E-31 Teil C Nr. 8 und 9). Vorher bediente S2. Summe 16 und Stärke 9 sind in der Aufnahme geprüft.",
-  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,69 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 89 % der Wörter gleich erkannt.",
+  "fachlich": "Die Zuteilung bedient S3 (Kräfteeinteilung), die Berichtigung der Stärke und das Bereitstellen S1 (SKKM 4.5.2, E-31 Teil C Nr. 8 und 9). Vorher bediente S2. S1 ordnet erst nach der Eintreffmeldung zu (Vorgabe des Anwenders vom 26.12.2026). Summe 16 und Stärke 9 sind in der Aufnahme geprüft.",
+  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,63 Silben/s, größte Abweichung eines Satzes 8 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 7 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 88 % der Wörter gleich erkannt.",
   "pruefer": "KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus"
  },
  "05-meldestelle": {
@@ -79,8 +79,8 @@
  },
  "14-kontakte": {
   "status": "freigegeben",
-  "fachlich": "Verzeichnis der Erreichbarkeiten bei S6 (E-31 3.3.3, SKKM 4.10.1 d). Verantwortlicher des Abschnitts ist ein Abschnittsleiter der Feuerwehr statt des Bauhofs.",
-  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,73 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 9 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 90 % der Wörter gleich erkannt.",
+  "fachlich": "Verzeichnis der Erreichbarkeiten bei S6 (E-31 3.3.3, SKKM 4.10.1 d). Verantwortlicher des Abschnitts ist ein Abschnittsleiter der Feuerwehr statt des Bauhofs. Die Kontaktdaten in den Kacheln trägt S6 ein (Vorgabe des Anwenders).",
+  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,70 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 9 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 92 % der Wörter gleich erkannt.",
   "pruefer": "KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus"
  },
  "15-stabsuebung": {
@@ -109,8 +109,8 @@
  },
  "Stabsstelle-Ausgang-LtStb-ohne-computer": {
   "status": "freigegeben",
-  "fachlich": "S2 stellt eine Frage zur Lage (gesperrte Straßen) statt eines Materialtransports, der zu S4 gehört. Genehmigung am Ausdruck und Abfertigung durch die Meldestelle nach E-31 4.2.1. Das Kürzel wird vor dem Anruf geprüft.",
-  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,72 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 15 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 90 % der Wörter gleich erkannt.",
+  "fachlich": "S2 stellt eine Frage zur Lage (gesperrte Straßen) statt eines Materialtransports, der zu S4 gehört. Genehmigung am Ausdruck und Abfertigung durch die Meldestelle nach E-31 4.2.1. Kürzel und Rückfrage von ESAS werden vor dem Anruf erledigt.",
+  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,65 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 15 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 91 % der Wörter gleich erkannt.",
   "pruefer": "KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus"
  },
  "Stabsstelle-Ausgang-LtStb-mit-computer": {
@@ -121,14 +121,14 @@
  },
  "Meldestelle-Ausgang-LtStb-ohne-computer": {
   "status": "freigegeben",
-  "fachlich": "Die Meldestelle fertigt einen am Papier genehmigten Ausgang ab. S4 ist durchgehend das ergänzte Sachgebiet; früher zeigte die Verteilung S3. Ohne Kürzel des Leiters bleibt der Ausgang liegen.",
-  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,74 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 9 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 94 % der Wörter gleich erkannt.",
+  "fachlich": "Die Meldestelle fertigt einen am Papier genehmigten Ausgang ab. S4 ist durchgehend das ergänzte Sachgebiet; früher zeigte die Verteilung S3. Kürzel und Rückfrage von ESAS werden vor dem Anruf erledigt.",
+  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,70 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 9 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 95 % der Wörter gleich erkannt.",
   "pruefer": "KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus"
  },
  "Meldestelle-Ausgang-LtStb-mit-computer": {
   "status": "freigegeben",
-  "fachlich": "Nach der Genehmigung ergänzt die Meldestelle nur noch den Kanal. Unbestätigte Ausgänge bleiben liegen. Versand mit Beleg und Protokollierung nach SKKM 4.9.",
-  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,73 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 8 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 97 % der Wörter gleich erkannt.",
+  "fachlich": "Nach der Genehmigung ergänzt die Meldestelle nur noch den Kanal. Die Bestätigung wird im Bild zuerst geprüft. Versand mit Beleg und Protokollierung nach SKKM 4.9.",
+  "audiovisuell": "Tempo-Prüfung bestanden: im Mittel 4,70 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 8 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 96 % der Wörter gleich erkannt.",
   "pruefer": "KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus"
  },
  "Stabsstelle-Ausgang-Direkt-Email-computer": {

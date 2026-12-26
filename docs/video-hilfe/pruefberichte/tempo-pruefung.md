@@ -6,8 +6,8 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 |---|---:|---:|---:|---:|---:|---:|---:|---|---|
 | 01-anmeldung | 65.3 s | 2.50 | 4.72 | 5% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
 | 02-einsatzstellen | 79.2 s | 2.50 | 4.72 | 6% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
-| 03-abschnitte | 74.6 s | 2.65 | 4.66 | 8% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
-| 04-kraefte | 83.3 s | 2.50 | 4.69 | 6% | 0 | 11 | 0.0 s | 1.00–1.00 | OK |
+| 03-abschnitte | 78.0 s | 2.71 | 4.69 | 7% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
+| 04-kraefte | 107.5 s | 2.36 | 4.63 | 8% | 0 | 11 | 0.0 s | 1.00–1.00 | OK |
 | 05-meldestelle | 81.1 s | 2.64 | 4.69 | 7% | 0 | 8 | 0.0 s | 1.00–1.00 | OK |
 | 06-scan | 103.7 s | 2.60 | 4.67 | 6% | 0 | 5 | 0.0 s | 1.00–1.00 | OK |
 | 07-sprache | 56.9 s | 2.63 | 4.74 | 6% | 0 | 3 | 0.0 s | 1.00–1.00 | OK |
@@ -17,16 +17,16 @@ Grenzwerte: Streckfaktor ±10%, Sprechrate je Satz ±10% vom Videomittel (Silben
 | 11-protokolle | 81.1 s | 2.36 | 4.75 | 6% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
 | 12-postfach | 98.5 s | 2.51 | 4.76 | 7% | 0 | 11 | 0.0 s | 1.00–1.00 | OK |
 | 13-dateiablage | 86.1 s | 2.58 | 4.69 | 7% | 0 | 6 | 0.0 s | 1.00–1.00 | OK |
-| 14-kontakte | 101.3 s | 2.45 | 4.73 | 7% | 0 | 9 | 0.0 s | 1.00–1.00 | OK |
+| 14-kontakte | 102.2 s | 2.42 | 4.70 | 6% | 0 | 10 | 0.0 s | 1.00–1.00 | OK |
 | 15-stabsuebung | 143.3 s | 2.63 | 4.71 | 7% | 0 | 14 | 0.0 s | 1.00–1.00 | OK |
 | 16-stabsuebung-ohne-computer | 160.9 s | 2.61 | 4.68 | 6% | 0 | 18 | 0.0 s | 1.00–1.00 | OK |
-| Meldestelle-Ausgang-LtStb-mit-computer | 78.9 s | 2.74 | 4.73 | 6% | 0 | 7 | 0.0 s | 1.00–1.00 | OK |
-| Meldestelle-Ausgang-LtStb-ohne-computer | 101.3 s | 2.81 | 4.74 | 6% | 0 | 11 | 0.0 s | 1.00–1.00 | OK |
+| Meldestelle-Ausgang-LtStb-mit-computer | 84.1 s | 2.70 | 4.70 | 6% | 0 | 9 | 0.0 s | 1.00–1.00 | OK |
+| Meldestelle-Ausgang-LtStb-ohne-computer | 104.2 s | 2.80 | 4.70 | 7% | 0 | 11 | 0.0 s | 1.00–1.00 | OK |
 | Meldestelle-Eingang-LtStb-mit-computer | 152.1 s | 2.72 | 4.71 | 7% | 0 | 15 | 0.0 s | 1.00–1.00 | OK |
 | Meldestelle-Eingang-LtStb-ohne-computer | 143.9 s | 2.67 | 4.72 | 7% | 0 | 16 | 0.0 s | 1.00–1.00 | OK |
 | Stabsstelle-Ausgang-Direkt-Email-computer | 109.6 s | 2.65 | 4.69 | 7% | 0 | 13 | 0.0 s | 1.00–1.00 | OK |
 | Stabsstelle-Ausgang-LtStb-mit-computer | 122.1 s | 2.73 | 4.60 | 6% | 0 | 13 | 0.0 s | 1.00–1.00 | OK |
-| Stabsstelle-Ausgang-LtStb-ohne-computer | 157.9 s | 2.80 | 4.72 | 7% | 0 | 20 | 0.0 s | 1.00–1.00 | OK |
+| Stabsstelle-Ausgang-LtStb-ohne-computer | 157.8 s | 2.73 | 4.65 | 7% | 0 | 20 | 0.0 s | 1.00–1.00 | OK |
 
 ## 01-anmeldung
 
@@ -94,31 +94,32 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 15.9 | 15.188 | 0.96 | 0.23 | 1.0 |
-| 2 | original | 15.9 | 12.5 | 11.775 | 0.94 | 0.24 | 1.0 |
-| 3 | original | 28.3 | 9.9 | 9.28 | 0.93 | 0.2 | 1.0 |
-| 4 | original | 38.3 | 16.9 | 16.23 | 0.96 | 0.25 | 1.0 |
-| 5 | original | 55.2 | 9.8 | 9.112 | 0.93 | 0.24 | 1.0 |
-| 6 | original | 65.0 | 9.6 | 8.946 | 0.93 | 0.2 | 1.0 |
+| 1 | animation | 0.0 | 16.0 | 15.29 | 0.96 | 0.26 | 1.0 |
+| 2 | original | 16.0 | 12.6 | 11.888 | 0.94 | 0.26 | 1.0 |
+| 3 | original | 28.6 | 9.7 | 9.022 | 0.93 | 0.26 | 1.0 |
+| 4 | original | 38.3 | 16.7 | 15.957 | 0.96 | 0.26 | 1.0 |
+| 5 | original | 55.0 | 13.6 | 12.923 | 0.95 | 0.23 | 1.0 |
+| 6 | original | 68.6 | 9.4 | 8.725 | 0.93 | 0.23 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.72 | 4.62 | -1% | Wird der Einsatzraum groß, gliedern ihn S2 – Lage und S3 – Einsatz in Abschnitte. |
-| 6.4 | 2.70 | 4.76 | +2% | S3 plant die Durchführung und damit auch die räumliche Ordnung. |
-| 10.6 | 3.03 | 4.67 | +0% | S2 legt den Namen des Abschnitts fest und nimmt ihn in die Lagedarstellung auf. |
-| 16.3 | 2.81 | 4.56 | -2% | S2 trägt den geplanten Abschnitt in ESAS ein. |
-| 19.6 | 2.99 | 4.58 | -2% | Klicken Sie auf das Plus und wählen Sie als Kachelart Abschnitt. |
-| 23.8 | 2.06 | 4.62 | -1% | Er fasst mehrere Einsatzstellen unter einer Führung zusammen. |
-| 28.8 | 2.44 | 4.51 | -3% | Tragen Sie die vereinbarte Bezeichnung ein, hier Abschnitt Süd. |
-| 32.9 | 2.28 | 4.81 | +3% | Eine eigene Farbe ist möglich. |
-| 35.6 | 3.41 | 4.88 | +5% | Anlegen setzt die Kachel auf das Board. |
-| 38.7 | 2.27 | 4.53 | -3% | Kräfte ohne eigenen Einsatz brauchen einen Platz. |
-| 42.3 | 2.00 | 4.55 | -2% | Dafür legt S2 einen freien Bereich an, etwa einen Bereitstellungsraum oder eine Reserve. |
-| 49.2 | 3.41 | 5.01 | +8% | Wählen Sie die Bereichsart, schreiben Sie den Ort dazu und ordnen Sie den Raum dem Abschni |
-| 55.6 | 2.57 | 4.54 | -2% | Der Bereitstellungsraum erscheint in der ersten Spalte und gehört ab sofort zum Abschnitt. |
-| 61.2 | 1.90 | 4.42 | -5% | Welche Kräfte dort warten, organisiert S1. |
-| 65.5 | 3.33 | 4.96 | +6% | Ist der Raum in Betrieb, schieben Sie die Kachel mit dem Pfeil nach In Bearbeitung. |
-| 70.4 | 2.54 | 4.51 | -3% | Daran erkennt jede Stabsstelle, dass er benützt werden kann. |
+| 0.5 | 2.76 | 4.58 | -2% | Wird der Einsatzraum groß, gliedern ihn S2 – Lage und S3 – Einsatz in Abschnitte. |
+| 6.3 | 2.61 | 4.66 | -1% | S3 plant die Durchführung und damit auch die räumliche Ordnung. |
+| 10.6 | 3.00 | 4.61 | -2% | S2 legt den Namen des Abschnitts fest und nimmt ihn in die Lagedarstellung auf. |
+| 16.4 | 2.74 | 4.45 | -5% | S2 trägt den geplanten Abschnitt in ESAS ein. |
+| 19.8 | 2.94 | 4.53 | -3% | Klicken Sie auf das Plus und wählen Sie als Kachelart Abschnitt. |
+| 24.0 | 2.06 | 4.79 | +2% | Er fasst mehrere Einsatzstellen unter einer Führung zusammen. |
+| 29.1 | 2.55 | 4.53 | -3% | Tragen Sie die vereinbarte Bezeichnung ein, hier Abschnitt Süd. |
+| 33.0 | 2.38 | 4.76 | +2% | Eine eigene Farbe ist möglich. |
+| 35.6 | 3.43 | 4.90 | +4% | Anlegen setzt die Kachel auf das Board. |
+| 38.8 | 2.21 | 4.42 | -6% | Kräfte ohne eigenen Einsatz brauchen einen Platz. |
+| 42.4 | 2.13 | 4.84 | +3% | Dafür legt S2 einen freien Bereich an, etwa einen Bereitstellungsraum oder eine Reserve. |
+| 49.0 | 3.38 | 4.98 | +6% | Wählen Sie die Bereichsart, schreiben Sie den Ort dazu und ordnen Sie den Raum dem Abschni |
+| 55.5 | 2.65 | 4.67 | -0% | Der Bereitstellungsraum erscheint in der ersten Spalte und gehört ab sofort zum Abschnitt. |
+| 60.8 | 2.79 | 4.53 | -3% | Die Kontaktdaten auf der Kachel trägt S6 ein. |
+| 64.1 | 2.37 | 4.51 | -4% | Kräfte ordnet hier S1 zu, sobald sie eingetroffen sind. |
+| 69.0 | 3.32 | 4.96 | +6% | Ist der Raum in Betrieb, schieben Sie die Kachel mit dem Pfeil nach In Bearbeitung. |
+| 74.0 | 2.72 | 5.02 | +7% | Daran erkennt jede Stabsstelle, dass er benützt werden kann. |
 
 Befunde: keine
 
@@ -126,33 +127,38 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 20.2 | 19.507 | 0.97 | 0.24 | 1.0 |
-| 2 | original | 20.2 | 14.7 | 13.959 | 0.95 | 0.26 | 1.0 |
-| 3 | original | 34.9 | 10.1 | 9.476 | 0.94 | 0.21 | 1.0 |
-| 4 | original | 45.0 | 15.7 | 15.027 | 0.96 | 0.26 | 1.0 |
-| 5 | original | 60.7 | 11.9 | 11.239 | 0.94 | 0.24 | 1.0 |
-| 6 | original | 72.7 | 10.6 | 9.921 | 0.94 | 0.23 | 1.0 |
+| 1 | animation | 0.0 | 23.3 | 22.558 | 0.97 | 0.26 | 1.0 |
+| 2 | original | 23.3 | 14.7 | 14.015 | 0.96 | 0.2 | 1.0 |
+| 3 | original | 37.9 | 10.5 | 9.849 | 0.94 | 0.23 | 1.0 |
+| 4 | original | 48.5 | 15.5 | 14.882 | 0.96 | 0.2 | 1.0 |
+| 5 | original | 64.0 | 15.7 | 15.051 | 0.96 | 0.23 | 1.0 |
+| 6 | original | 79.7 | 13.5 | 12.758 | 0.95 | 0.26 | 1.0 |
+| 7 | original | 93.2 | 14.3 | 13.565 | 0.95 | 0.25 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.59 | 4.43 | -6% | Um Fahrzeuge und Mannschaft kümmern sich S1 – Personal und S3 – Einsatz. |
-| 5.9 | 2.76 | 4.79 | +2% | S1 führt die Kräfteübersicht: Wer steht im Einsatz, wer ist noch frei, und wo ist eine Abl |
-| 12.9 | 2.31 | 4.78 | +2% | S3 plant, welche Feuerwehr an welcher Stelle arbeitet. |
-| 16.8 | 1.48 | 4.81 | +3% | Beide Übersichten müssen übereinstimmen. |
-| 20.6 | 2.85 | 4.63 | -1% | S3 teilt dem Abschnitt West eine Feuerwehr zu. |
-| 23.9 | 2.16 | 4.59 | -2% | Links stehen die freien Einheiten, geordnet nach Feuerwehren. |
-| 28.1 | 2.29 | 4.79 | +2% | Ziehen Sie das Gruppensymbol auf die Kachel, dann kommen alle verfügbaren Fahrzeuge gemein |
-| 35.3 | 2.34 | 4.72 | +1% | Die Kachel zeigt sofort, wie viele Fahrzeuge und Personen dem Abschnitt unterstehen. |
-| 40.9 | 2.32 | 4.64 | -1% | Die Kräfte seiner freien Bereiche sind schon eingerechnet. |
-| 45.5 | 2.21 | 4.73 | +1% | Nun übernimmt S1 in der eigenen Arbeitsansicht. |
-| 49.1 | 2.37 | 4.41 | -6% | Links stehen alle Einheiten mit Status und Mannschaft, rechts die Abschnitte und Bereiche. |
-| 55.0 | 2.18 | 4.75 | +1% | Gesucht wird die Feuerwehr Musterdorf, die sich gerade einsatzbereit gemeldet hat. |
-| 61.2 | 4.18 | 4.69 | +0% | Sie kommt mit neun statt mit sechs Leuten. |
-| 63.5 | 2.48 | 4.60 | -2% | S1 überschreibt die Zahl in der Zeile der Feuerwehr und bestätigt mit der Eingabetaste. |
-| 69.6 | 2.14 | 4.72 | +1% | Damit stimmt die Personalstärke wieder. |
-| 73.1 | 2.48 | 4.58 | -2% | Bis zum Einsatz soll sie im Bereitstellungsraum warten. |
-| 76.8 | 2.70 | 4.86 | +4% | Ziehen Sie die Feuerwehr dorthin. |
-| 79.1 | 3.15 | 4.87 | +4% | In der Spalte Zuordnung steht gleich darauf, wo sie sich befindet. |
+| 0.5 | 2.73 | 4.47 | -3% | Um Fahrzeuge und Mannschaft kümmern sich S1 – Personal und S3 – Einsatz. |
+| 5.7 | 2.92 | 4.98 | +8% | S1 führt die Kräfteübersicht: Wer steht im Einsatz, wer ist noch frei, und wo ist eine Abl |
+| 12.3 | 1.89 | 4.59 | -1% | Auch Bereitstellungsraum und Reserve besetzt S1. |
+| 15.9 | 2.33 | 4.83 | +4% | S3 plant, welche Feuerwehr an welcher Stelle arbeitet. |
+| 19.8 | 1.44 | 4.68 | +1% | Beide Übersichten müssen übereinstimmen. |
+| 23.7 | 2.83 | 4.59 | -1% | S3 teilt dem Abschnitt West eine Feuerwehr zu. |
+| 27.0 | 2.18 | 4.63 | +0% | Links stehen die freien Einheiten, geordnet nach Feuerwehren. |
+| 31.1 | 2.27 | 4.67 | +1% | Ziehen Sie das Gruppensymbol auf die Kachel, dann kommen alle verfügbaren Fahrzeuge gemein |
+| 38.4 | 2.23 | 4.55 | -2% | Die Kachel zeigt sofort, wie viele Fahrzeuge und Personen dem Abschnitt unterstehen. |
+| 44.2 | 2.24 | 4.48 | -3% | Die Kräfte seiner freien Bereiche sind schon eingerechnet. |
+| 48.9 | 2.21 | 4.73 | +2% | Nun übernimmt S1 in der eigenen Arbeitsansicht. |
+| 52.5 | 2.37 | 4.48 | -3% | Links stehen alle Einheiten mit Status und Mannschaft, rechts die Abschnitte und Bereiche. |
+| 58.5 | 2.25 | 4.68 | +1% | Gesucht wird die Feuerwehr Musterdorf, die vorerst im Bereitstellungsraum warten soll. |
+| 64.5 | 2.48 | 4.49 | -3% | Bevor S1 sie dort zuordnet, muss feststehen, dass sie angekommen ist. |
+| 69.3 | 2.05 | 4.59 | -1% | Den Nachweis liefert diese Meldung: Musterdorf ist mit neun Personen im Bereitstellungsrau |
+| 76.2 | 3.10 | 4.44 | -4% | Fehlt so eine Meldung, fragt S1 vor Ort nach. |
+| 80.2 | 2.05 | 4.40 | -5% | Gemeldet sind neun Personen, eingetragen nur sechs. |
+| 84.0 | 2.47 | 4.72 | +2% | S1 überschreibt die Zahl in der Zeile der Feuerwehr und bestätigt mit der Eingabetaste. |
+| 90.2 | 2.16 | 4.74 | +2% | Damit stimmt die Personalstärke wieder. |
+| 93.7 | 2.56 | 4.55 | -2% | Erst jetzt zieht S1 die Feuerwehr auf den Bereitstellungsraum. |
+| 97.6 | 3.07 | 4.74 | +2% | In der Spalte Zuordnung steht gleich darauf, wo sie sich befindet. |
+| 101.7 | 2.15 | 4.78 | +3% | Bei der Reserve gehen Sie genauso vor: Eintreffen sicherstellen, dann zuordnen. |
 
 Befunde: keine
 
@@ -475,40 +481,40 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 12.5 | 11.775 | 0.94 | 0.24 | 1.0 |
-| 2 | original | 12.5 | 12.3 | 11.552 | 0.94 | 0.26 | 1.0 |
-| 3 | original | 24.7 | 11.9 | 11.182 | 0.94 | 0.23 | 1.0 |
-| 4 | original | 36.6 | 15.6 | 14.941 | 0.96 | 0.21 | 1.0 |
-| 5 | original | 52.2 | 9.1 | 8.481 | 0.93 | 0.2 | 1.0 |
-| 6 | original | 61.3 | 8.1 | 7.469 | 0.92 | 0.21 | 1.0 |
-| 7 | original | 69.5 | 12.3 | 11.619 | 0.94 | 0.26 | 1.0 |
-| 8 | original | 81.8 | 9.2 | 8.515 | 0.93 | 0.24 | 1.0 |
-| 9 | original | 91.0 | 10.3 | 9.58 | 0.93 | 0.24 | 1.0 |
+| 1 | animation | 0.0 | 12.3 | 11.672 | 0.95 | 0.21 | 1.0 |
+| 2 | original | 12.3 | 12.4 | 11.73 | 0.95 | 0.22 | 1.0 |
+| 3 | original | 24.7 | 11.9 | 11.179 | 0.94 | 0.24 | 1.0 |
+| 4 | original | 36.6 | 16.1 | 15.39 | 0.96 | 0.23 | 1.0 |
+| 5 | original | 52.7 | 9.2 | 8.529 | 0.93 | 0.22 | 1.0 |
+| 6 | original | 61.9 | 8.1 | 7.407 | 0.92 | 0.21 | 1.0 |
+| 7 | original | 69.9 | 12.6 | 11.917 | 0.95 | 0.23 | 1.0 |
+| 8 | original | 82.5 | 9.0 | 8.316 | 0.92 | 0.23 | 1.0 |
+| 9 | original | 91.5 | 10.7 | 9.953 | 0.93 | 0.26 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.12 | 4.70 | -1% | Das Kontaktverzeichnis des Stabes führt S6 – Kommunikation. |
-| 4.7 | 2.39 | 4.76 | +1% | Es erfüllt den Zweck des Kommunikationsplans aus der SKKM-Richtlinie: Wer ist wie erreichb |
-| 12.9 | 2.05 | 4.68 | -1% | S6 hat die wichtigsten Stellen schon eingetragen, vom Bauhof über die Bezirkshauptmannscha |
-| 20.7 | 2.10 | 4.79 | +1% | Jede Zeile nennt Funktion, Organisation und Rufnummer. |
-| 25.2 | 2.45 | 4.67 | -1% | Suchen Sie nach einem Namen, oder filtern Sie nach Funktion und Organisation. |
-| 30.5 | 2.23 | 4.86 | +3% | Klingen zwei Einträge ähnlich, schauen Sie auf die Organisation, bevor Sie anrufen. |
-| 37.0 | 2.69 | 4.83 | +2% | Fehlt eine Stelle, ergänzt S6 sie über Neu. |
-| 40.5 | 2.04 | 4.94 | +4% | Name, Funktion und Organisation gehören immer dazu. |
-| 44.4 | 3.15 | 4.61 | -2% | Steht ein Wert nicht zur Auswahl, tippen Sie ihn über Anderen Wert eingeben selbst ein. |
-| 49.6 | 2.55 | 4.59 | -3% | Hier fehlt der Wasserverband Tiebel. |
-| 52.6 | 2.70 | 4.98 | +5% | Ohne Rufnummer nützt der beste Kontakt nichts. |
-| 55.7 | 2.61 | 4.76 | +1% | Fügen Sie einen Kanal hinzu, und prüfen Sie die Nummer, bevor Sie speichern. |
-| 61.8 | 2.04 | 4.75 | +0% | Veraltete Einträge setzen Sie auf inaktiv. |
-| 65.2 | 2.21 | 4.99 | +6% | Solange Nur aktiv angehakt ist, bleiben sie ausgeblendet. |
-| 69.9 | 2.68 | 4.39 | -7% | Auf dem Einsatzboard hält S6 fest, wer vor Ort verantwortlich ist. |
-| 74.5 | 1.86 | 4.94 | +4% | Das Telefonsymbol öffnet nur diese Kontaktangaben. |
-| 78.2 | 2.73 | 4.66 | -1% | Lage und Kräfte kann S6 hier nicht verändern. |
-| 82.2 | 2.52 | 4.48 | -5% | Suchen Sie die Person im Kontaktverzeichnis, und klicken Sie auf den Treffer. |
-| 87.5 | 2.10 | 4.55 | -4% | Funktion und Rufnummer kommen automatisch mit. |
-| 91.5 | 2.93 | 4.60 | -3% | Ist gespeichert, wird das Fenster nicht mehr gebraucht. |
-| 94.6 | 2.95 | 4.80 | +2% | Der Abschnittsleiter steht jetzt direkt auf der Kachel. |
-| 97.8 | 2.87 | 4.66 | -1% | So weiß jede Stabsstelle, wen sie anrufen muss. |
+| 0.5 | 2.16 | 4.76 | +1% | Das Kontaktverzeichnis des Stabes führt S6 – Kommunikation. |
+| 4.6 | 2.41 | 4.90 | +4% | Es erfüllt den Zweck des Kommunikationsplans aus der SKKM-Richtlinie: Wer ist wie erreichb |
+| 12.8 | 2.03 | 4.68 | -0% | S6 hat die wichtigsten Stellen schon eingetragen, vom Bauhof über die Bezirkshauptmannscha |
+| 20.6 | 2.04 | 4.86 | +3% | Jede Zeile nennt Funktion, Organisation und Rufnummer. |
+| 25.2 | 2.54 | 4.87 | +4% | Suchen Sie nach einem Namen, oder filtern Sie nach Funktion und Organisation. |
+| 30.4 | 2.16 | 4.64 | -1% | Klingen zwei Einträge ähnlich, schauen Sie auf die Organisation, bevor Sie anrufen. |
+| 37.0 | 2.64 | 4.78 | +2% | Fehlt eine Stelle, ergänzt S6 sie über Neu. |
+| 40.5 | 1.80 | 4.53 | -4% | Name, Funktion und Organisation gehören immer dazu. |
+| 44.9 | 3.15 | 4.62 | -2% | Steht ein Wert nicht zur Auswahl, tippen Sie ihn über Anderen Wert eingeben selbst ein. |
+| 50.1 | 2.62 | 4.71 | +0% | Hier fehlt der Wasserverband Tiebel. |
+| 53.1 | 2.60 | 4.80 | +2% | Ohne Rufnummer nützt der beste Kontakt nichts. |
+| 56.3 | 2.63 | 4.83 | +3% | Fügen Sie einen Kanal hinzu, und prüfen Sie die Nummer, bevor Sie speichern. |
+| 62.3 | 2.08 | 4.84 | +3% | Veraltete Einträge setzen Sie auf inaktiv. |
+| 65.7 | 2.21 | 4.90 | +4% | Solange Nur aktiv angehakt ist, bleiben sie ausgeblendet. |
+| 70.4 | 2.37 | 4.42 | -6% | Auch die Kontaktdaten in den Kacheln des Einsatzboards muss S6 eintragen. |
+| 75.5 | 2.06 | 4.79 | +2% | Das Telefonsymbol öffnet nur diese Angaben. |
+| 78.8 | 2.65 | 4.53 | -4% | Lage und Kräfte kann S6 hier nicht verändern. |
+| 83.0 | 2.59 | 4.58 | -3% | Suchen Sie die Person im Kontaktverzeichnis, und klicken Sie auf den Treffer. |
+| 88.1 | 2.15 | 4.66 | -1% | Funktion und Rufnummer kommen automatisch mit. |
+| 92.0 | 2.85 | 4.46 | -5% | Ist gespeichert, wird das Fenster nicht mehr gebraucht. |
+| 95.2 | 2.90 | 4.71 | +0% | Der Abschnittsleiter steht jetzt direkt auf der Kachel. |
+| 98.5 | 2.63 | 4.53 | -4% | So weiß jede Stabsstelle, wen sie anrufen muss. |
 
 Befunde: keine
 
@@ -622,34 +628,35 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 11.7 | 11.046 | 0.94 | 0.24 | 1.0 |
-| 2 | original | 11.7 | 13.0 | 12.311 | 0.95 | 0.24 | 1.0 |
-| 3 | original | 24.7 | 7.7 | 7.061 | 0.91 | 0.22 | 1.0 |
-| 4 | original | 32.5 | 10.3 | 9.629 | 0.93 | 0.25 | 1.0 |
-| 5 | animation | 42.8 | 6.5 | 5.84 | 0.89 | 0.24 | 1.0 |
-| 6 | original | 49.3 | 9.1 | 8.403 | 0.93 | 0.21 | 1.0 |
-| 7 | animation | 58.4 | 11.9 | 11.271 | 0.94 | 0.21 | 1.0 |
-| 8 | original | 70.3 | 8.6 | 7.925 | 0.92 | 0.22 | 1.0 |
+| 1 | animation | 0.0 | 11.7 | 11.019 | 0.94 | 0.26 | 1.0 |
+| 2 | original | 11.7 | 12.9 | 12.213 | 0.95 | 0.2 | 1.0 |
+| 3 | original | 24.6 | 12.9 | 12.213 | 0.95 | 0.2 | 1.0 |
+| 4 | original | 37.5 | 10.1 | 9.43 | 0.93 | 0.25 | 1.0 |
+| 5 | animation | 47.6 | 6.7 | 6.061 | 0.9 | 0.22 | 1.0 |
+| 6 | original | 54.3 | 8.9 | 8.218 | 0.92 | 0.27 | 1.0 |
+| 7 | animation | 63.3 | 12.1 | 11.451 | 0.94 | 0.23 | 1.0 |
+| 8 | original | 75.4 | 8.7 | 7.956 | 0.92 | 0.26 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.06 | 4.75 | +0% | Ist ein Ausgang elektronisch genehmigt, übernimmt ihn die Meldestelle. |
-| 5.3 | 2.42 | 4.80 | +1% | Sie wählt den Übermittlungsweg, gibt die Nachricht weiter und belegt, dass sie hinausgegan |
-| 12.2 | 2.72 | 4.44 | -6% | Die Anfrage stammt von S2, bestätigt hat sie der Leiter des Stabes. |
-| 17.1 | 2.37 | 4.73 | -0% | Die gelbe Zeile macht die Meldestelle darauf aufmerksam. |
-| 20.9 | 2.84 | 4.79 | +1% | Wer genehmigt hat, steht in der Kurzinfo zur Nummer. |
-| 25.2 | 3.04 | 4.56 | -4% | Vor dem Anruf prüft sie Empfänger und Wortlaut. |
-| 28.3 | 2.27 | 4.88 | +3% | Wäre der Ausgang unbestätigt, müsste er liegen bleiben. |
-| 32.9 | 3.06 | 4.86 | +3% | Offen ist nur noch der Kanal, hier Telefon. |
-| 36.0 | 2.62 | 4.72 | -0% | An allen übrigen Feldern kann die Meldestelle nichts mehr ändern, denn der genehmigte Wort |
-| 43.2 | 2.97 | 4.97 | +5% | Sie erreicht den Bauhof Musterort und liest die Nachricht genau so vor, wie sie genehmigt  |
-| 49.8 | 3.63 | 4.55 | -4% | Nach dem Gespräch schließt sie den Ausgang ab. |
-| 52.4 | 2.83 | 4.68 | -1% | Eine Frage nach dem Kürzel gibt es diesmal nicht, weil die Genehmigung schon gespeichert i |
-| 58.9 | 2.32 | 4.65 | -2% | Die Belege kommen automatisch aus dem Drucker. |
-| 62.3 | 2.97 | 4.95 | +5% | Einer ist für den Leiter bestimmt, einer für S4. |
-| 65.8 | 2.32 | 4.53 | -4% | Das Archivblatt weist nach, dass die Anfrage abgefertigt wurde. |
-| 70.8 | 2.84 | 4.73 | -0% | Brauchen Sie den Ausgang noch einmal, schalten Sie die Übersicht auf Alle. |
-| 75.5 | 3.22 | 4.89 | +3% | Dort steht er mit Uhrzeit, Kanal und grünem Haken. |
+| 0.5 | 2.07 | 4.78 | +2% | Ist ein Ausgang elektronisch genehmigt, übernimmt ihn die Meldestelle. |
+| 5.2 | 2.43 | 4.69 | -0% | Sie wählt den Übermittlungsweg, gibt die Nachricht weiter und belegt, dass sie hinausgegan |
+| 12.2 | 2.74 | 4.49 | -4% | Die Anfrage stammt von S2, bestätigt hat sie der Leiter des Stabes. |
+| 17.0 | 2.43 | 4.85 | +3% | Die gelbe Zeile macht die Meldestelle darauf aufmerksam. |
+| 20.8 | 2.82 | 4.68 | -0% | Wer genehmigt hat, steht in der Kurzinfo zur Nummer. |
+| 25.1 | 3.17 | 4.74 | +1% | Vor dem Anruf prüft sie im gelben Hinweis oben, ob der Leiter bestätigt hat. |
+| 29.9 | 2.14 | 4.55 | -3% | Wäre der Ausgang unbestätigt, müsste er liegen bleiben. |
+| 34.1 | 2.22 | 4.44 | -6% | Danach kontrolliert sie Empfänger und Wortlaut. |
+| 37.9 | 3.00 | 4.78 | +2% | Offen ist nur noch der Kanal, hier Telefon. |
+| 41.0 | 2.73 | 4.92 | +5% | An allen übrigen Feldern kann die Meldestelle nichts mehr ändern, denn der genehmigte Wort |
+| 48.0 | 2.85 | 4.81 | +2% | Sie erreicht den Bauhof Musterort und liest die Nachricht genau so vor, wie sie genehmigt  |
+| 54.8 | 3.71 | 4.63 | -2% | Nach dem Gespräch schließt sie den Ausgang ab. |
+| 57.4 | 2.91 | 4.88 | +4% | Eine Frage nach dem Kürzel gibt es diesmal nicht, weil die Genehmigung schon gespeichert i |
+| 63.7 | 2.37 | 4.75 | +1% | Die Belege kommen automatisch aus dem Drucker. |
+| 67.1 | 2.72 | 4.58 | -2% | Einer ist für den Leiter bestimmt, einer für S4. |
+| 70.9 | 2.34 | 4.59 | -2% | Das Archivblatt weist nach, dass die Anfrage abgefertigt wurde. |
+| 75.8 | 2.99 | 4.96 | +6% | Brauchen Sie den Ausgang noch einmal, schalten Sie die Übersicht auf Alle. |
+| 80.3 | 2.96 | 4.47 | -5% | Dort steht er mit Uhrzeit, Kanal und grünem Haken. |
 
 Befunde: keine
 
@@ -657,39 +664,40 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 10.8 | 10.084 | 0.93 | 0.27 | 1.0 |
-| 2 | original | 10.8 | 14.5 | 13.799 | 0.95 | 0.22 | 1.0 |
-| 3 | animation | 25.3 | 17.3 | 16.564 | 0.96 | 0.25 | 1.0 |
-| 4 | original | 42.5 | 11.9 | 11.183 | 0.94 | 0.23 | 1.0 |
-| 5 | original | 54.4 | 7.2 | 6.547 | 0.91 | 0.2 | 1.0 |
-| 6 | animation | 61.6 | 8.7 | 7.979 | 0.92 | 0.24 | 1.0 |
-| 7 | original | 70.3 | 9.3 | 8.597 | 0.93 | 0.22 | 1.0 |
-| 8 | animation | 79.5 | 12.7 | 11.979 | 0.95 | 0.24 | 1.0 |
-| 9 | original | 92.2 | 9.1 | 8.383 | 0.92 | 0.23 | 1.0 |
+| 1 | animation | 0.0 | 11.1 | 10.409 | 0.94 | 0.21 | 1.0 |
+| 2 | original | 11.1 | 14.2 | 13.515 | 0.95 | 0.23 | 1.0 |
+| 3 | animation | 25.3 | 17.1 | 16.368 | 0.96 | 0.25 | 1.0 |
+| 4 | original | 42.3 | 12.1 | 11.387 | 0.94 | 0.23 | 1.0 |
+| 5 | original | 54.4 | 7.5 | 6.77 | 0.91 | 0.25 | 1.0 |
+| 6 | original | 61.9 | 11.7 | 11.002 | 0.94 | 0.21 | 1.0 |
+| 7 | animation | 73.5 | 8.7 | 8.022 | 0.92 | 0.26 | 1.0 |
+| 8 | animation | 82.3 | 12.8 | 12.092 | 0.94 | 0.26 | 1.0 |
+| 9 | original | 95.1 | 9.1 | 8.465 | 0.93 | 0.22 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 1.90 | 4.76 | +0% | Genehmigte Ausgänge fertigt die Meldestelle ab. |
-| 4.0 | 2.82 | 4.97 | +5% | In diesem Film hat S2 eine Anfrage ausgedruckt, und der Leiter des Stabes zeichnet sie ger |
-| 11.2 | 2.70 | 4.70 | -1% | Die Meldestelle sieht den Ausgang schon in ihrer Übersicht, denn S2 hat ihn in ESAS geschr |
-| 17.6 | 2.56 | 4.65 | -2% | Die graue Schrift bedeutet, dass im System noch keine Genehmigung vermerkt ist. |
-| 22.8 | 3.29 | 4.95 | +4% | Weiterleiten darf sie ihn so nicht. |
-| 25.7 | 2.99 | 4.66 | -2% | Der Leiter ergänzt noch zwei Punkte, unterschreibt und reicht das Blatt an S2 zurück. |
-| 30.8 | 2.51 | 4.89 | +3% | Der Mitarbeiter von S2 liefert es ohne Umweg bei der Meldestelle ab, damit die Anfrage ras |
-| 38.1 | 2.39 | 4.52 | -5% | Mit dem unterschriebenen Blatt darf sie den Ausgang übermitteln. |
-| 43.0 | 2.53 | 4.79 | +1% | Am Blatt stehen zwei Ergänzungen: S4 soll mitlesen, und der Bauhof muss bis vierzehn Uhr a |
-| 49.8 | 2.53 | 4.80 | +1% | Die Meldestelle übernimmt beides und trägt Telefon als Kanal ein. |
-| 54.9 | 3.20 | 4.65 | -2% | Vor dem Weiterleiten sucht sie am Blatt das Kürzel des Leiters. |
-| 58.7 | 4.07 | 4.52 | -5% | Nur wenn es da ist, greift sie zum Hörer. |
-| 62.0 | 2.89 | 4.76 | +0% | Am Telefon liest sie den Text langsam vor und lässt ihn von der Gegenstelle wiederholen. |
-| 67.7 | 2.64 | 4.74 | +0% | So fallen Hörfehler sofort auf. |
-| 70.7 | 2.88 | 4.47 | -6% | Beim Klick auf Erledigt fragt ESAS nach der Abzeichnung. |
-| 74.3 | 2.63 | 4.95 | +4% | Die Meldestelle hat das Original vor sich liegen und antwortet mit Ok. |
-| 80.0 | 2.24 | 4.64 | -2% | Zwei Empfänger, zwei Blätter, dazu kommt das Archivblatt. |
-| 84.0 | 3.27 | 4.76 | +0% | Beide sitzen nicht weit entfernt und haben ihr Blatt gleich. |
-| 87.5 | 2.75 | 4.50 | -5% | Die Versorgung weiß jetzt, dass Auskünfte zu den Straßen unterwegs sind. |
-| 92.7 | 2.67 | 4.81 | +2% | Für eine spätere Nachfrage wechseln Sie von Offen zu Alle. |
-| 96.8 | 3.47 | 4.99 | +5% | Auch die Suche nach der Nummer oder nach einem Stichwort führt zum Ziel. |
+| 0.5 | 1.94 | 4.85 | +3% | Genehmigte Ausgänge fertigt die Meldestelle ab. |
+| 4.0 | 2.65 | 4.63 | -2% | In diesem Film hat S2 eine Anfrage ausgedruckt, und der Leiter des Stabes zeichnet sie ger |
+| 11.5 | 2.74 | 4.79 | +2% | Die Meldestelle sieht den Ausgang schon in ihrer Übersicht, denn S2 hat ihn in ESAS geschr |
+| 17.8 | 2.69 | 4.87 | +4% | Die graue Schrift bedeutet, dass im System noch keine Genehmigung vermerkt ist. |
+| 22.7 | 3.21 | 4.81 | +2% | Weiterleiten darf sie ihn so nicht. |
+| 25.7 | 2.99 | 4.65 | -1% | Der Leiter ergänzt noch zwei Punkte, unterschreibt und reicht das Blatt an S2 zurück. |
+| 30.9 | 2.54 | 4.93 | +5% | Der Mitarbeiter von S2 liefert es ohne Umweg bei der Meldestelle ab, damit die Anfrage ras |
+| 38.0 | 2.46 | 4.66 | -1% | Mit dem unterschriebenen Blatt darf sie den Ausgang übermitteln. |
+| 42.8 | 2.49 | 4.73 | +1% | Am Blatt stehen zwei Ergänzungen: S4 soll mitlesen, und der Bauhof muss bis vierzehn Uhr a |
+| 49.6 | 2.45 | 4.82 | +3% | Die Meldestelle übernimmt beides und trägt Telefon als Kanal ein. |
+| 54.9 | 3.15 | 4.57 | -3% | Vor dem Weiterleiten sucht sie am Blatt das Kürzel des Leiters. |
+| 58.8 | 3.37 | 4.42 | -6% | Fehlt es, geht das Blatt an S2 zurück. |
+| 62.3 | 3.09 | 4.63 | -2% | Auch ESAS fragt beim Klick auf Erledigt nach der Abzeichnung. |
+| 66.0 | 2.54 | 4.65 | -1% | Die Meldestelle hat das Original vor sich liegen und antwortet mit Ok. |
+| 71.2 | 3.53 | 4.71 | +0% | Nun darf sie zum Hörer greifen. |
+| 74.0 | 2.91 | 4.83 | +3% | Am Telefon liest sie den Text langsam vor und lässt ihn von der Gegenstelle wiederholen. |
+| 79.6 | 2.55 | 4.59 | -2% | So fallen Hörfehler sofort auf. |
+| 82.7 | 2.12 | 4.38 | -7% | Zwei Empfänger, zwei Blätter, dazu kommt das Archivblatt. |
+| 86.9 | 3.20 | 4.47 | -5% | Beide sitzen nicht weit entfernt und haben ihr Blatt gleich. |
+| 90.5 | 2.85 | 4.66 | -1% | Die Versorgung weiß jetzt, dass Auskünfte zu den Straßen unterwegs sind. |
+| 95.5 | 2.64 | 4.75 | +1% | Für eine spätere Nachfrage wechseln Sie von Offen zu Alle. |
+| 99.8 | 3.44 | 4.99 | +6% | Auch die Suche nach der Nummer oder nach einem Stichwort führt zum Ziel. |
 
 Befunde: keine
 
@@ -901,59 +909,59 @@ Befunde: keine
 
 | Szene | Art | Beginn | Länge | Sprechdauer | Sprechen/Szene | Stille danach | Streckfaktor |
 |---:|---|---:|---:|---:|---:|---:|---:|
-| 1 | animation | 0.0 | 12.1 | 11.396 | 0.94 | 0.22 | 1.0 |
-| 2 | original | 12.1 | 9.7 | 9.023 | 0.93 | 0.26 | 1.0 |
-| 3 | original | 21.8 | 11.9 | 11.208 | 0.94 | 0.21 | 1.0 |
-| 4 | original | 33.7 | 12.7 | 12.064 | 0.95 | 0.22 | 1.0 |
-| 5 | original | 46.4 | 5.5 | 4.78 | 0.87 | 0.24 | 1.0 |
-| 6 | original | 51.9 | 4.9 | 3.658 | 0.74 | 0.83 | 1.0 |
-| 7 | animation | 56.8 | 12.4 | 11.742 | 0.95 | 0.21 | 1.0 |
-| 8 | animation | 69.2 | 16.0 | 15.293 | 0.96 | 0.26 | 1.0 |
-| 9 | original | 85.2 | 10.6 | 9.94 | 0.94 | 0.21 | 1.0 |
-| 10 | original | 95.8 | 8.5 | 7.769 | 0.92 | 0.25 | 1.0 |
-| 11 | original | 104.3 | 14.0 | 13.323 | 0.95 | 0.23 | 1.0 |
-| 12 | animation | 118.3 | 8.5 | 7.849 | 0.92 | 0.23 | 1.0 |
-| 13 | original | 126.8 | 9.5 | 8.782 | 0.93 | 0.23 | 1.0 |
-| 14 | animation | 136.3 | 12.6 | 11.903 | 0.94 | 0.25 | 1.0 |
-| 15 | original | 148.9 | 9.1 | 8.383 | 0.92 | 0.23 | 1.0 |
+| 1 | animation | 0.0 | 12.5 | 11.783 | 0.95 | 0.23 | 1.0 |
+| 2 | original | 12.5 | 10.2 | 9.531 | 0.93 | 0.22 | 1.0 |
+| 3 | original | 22.7 | 11.9 | 11.275 | 0.94 | 0.21 | 1.0 |
+| 4 | original | 34.6 | 12.7 | 12.004 | 0.95 | 0.21 | 1.0 |
+| 5 | original | 47.3 | 5.5 | 4.839 | 0.87 | 0.24 | 1.0 |
+| 6 | original | 52.8 | 4.7 | 3.856 | 0.81 | 0.43 | 1.0 |
+| 7 | animation | 57.5 | 12.5 | 11.83 | 0.94 | 0.25 | 1.0 |
+| 8 | animation | 70.1 | 16.0 | 15.335 | 0.96 | 0.21 | 1.0 |
+| 9 | original | 86.1 | 10.6 | 9.909 | 0.93 | 0.24 | 1.0 |
+| 10 | original | 96.7 | 8.4 | 7.735 | 0.92 | 0.22 | 1.0 |
+| 11 | original | 105.1 | 13.9 | 13.166 | 0.95 | 0.25 | 1.0 |
+| 12 | original | 118.9 | 9.7 | 9.013 | 0.93 | 0.2 | 1.0 |
+| 13 | animation | 128.6 | 7.6 | 6.93 | 0.91 | 0.22 | 1.0 |
+| 14 | animation | 136.2 | 12.4 | 11.724 | 0.95 | 0.23 | 1.0 |
+| 15 | original | 148.6 | 9.2 | 8.489 | 0.92 | 0.26 | 1.0 |
 
 | Beginn | Wörter/s | Silben/s | Abw. | Satz |
 |---:|---:|---:|---:|---|
-| 0.5 | 2.13 | 4.76 | +1% | Eine ausgehende Meldung verfasst das zuständige Sachgebiet, hier S2 – Lage. |
-| 6.1 | 3.04 | 4.94 | +5% | Der Leiter des Stabes genehmigt sie am Ausdruck. |
-| 9.1 | 3.10 | 4.87 | +3% | Erst dann schickt die Meldestelle sie hinaus. |
-| 12.5 | 2.43 | 4.58 | -3% | S2 braucht vom Bauhof eine Auskunft über gesperrte Straßen. |
-| 16.7 | 2.26 | 5.03 | +7% | S2 eröffnet dafür ein neues Formular, Typ Info, Richtung Ausgang. |
-| 22.2 | 3.12 | 4.67 | -1% | Das Feld Von füllt S2 mit der eigenen Bezeichnung aus. |
-| 25.9 | 2.56 | 4.70 | -0% | Das Feld Kanal bleibt frei, denn den Übermittlungsweg wählt später die Meldestelle. |
-| 31.0 | 3.05 | 4.57 | -3% | Im Text steht die konkrete Frage. |
-| 34.1 | 2.77 | 4.55 | -4% | Außerhalb des Stabes geht die Meldung an den Bauhof Musterort, dieses Feld ist beim Ausgan |
-| 40.4 | 2.98 | 4.68 | -1% | Innerhalb kreuzt S2 nur den Leiter an. |
-| 43.1 | 3.10 | 4.56 | -3% | Wer sonst noch davon wissen soll, bestimmt er. |
-| 46.9 | 2.24 | 3.93 | -17% | S2 speichert den Entwurf. |
-| 49.1 | 2.39 | 4.76 | +1% | Hinausgegangen ist damit noch nichts. |
-| 52.3 | 2.81 | 4.67 | -1% | Für die Genehmigung druckt S2 den Entwurf einmal aus. |
-| 57.2 | 3.17 | 4.61 | -2% | Der Mitarbeiter von S2 steht auf und holt sich den Entwurf. |
-| 61.2 | 2.80 | 4.61 | -2% | Er geht damit zum Leiter des Stabes und bittet um die Genehmigung. |
-| 65.9 | 2.66 | 4.78 | +1% | Dieser prüft, ob Inhalt und Empfänger passen. |
-| 69.7 | 2.32 | 4.42 | -6% | Er vermerkt S4 als betroffenes Sachgebiet, setzt eine Frist und zeichnet ab. |
-| 75.3 | 2.44 | 4.75 | +1% | S2 trägt das genehmigte Blatt selbst zur Meldestelle, denn erst dort bekommt der Ausgang s |
-| 82.3 | 3.61 | 4.95 | +5% | Ab hier ist sie für den Ausgang zuständig. |
-| 85.7 | 2.82 | 4.38 | -7% | Die Meldestelle ruft den Ausgang auf und trägt nach, was am Blatt steht: S4 als Empfänger  |
-| 93.5 | 3.13 | 5.00 | +6% | Als Kanal wählt sie Telefon. |
-| 96.2 | 3.07 | 4.62 | -2% | Verteilen kann sie ihn vorerst nicht. |
-| 98.7 | 2.64 | 4.87 | +3% | In ESAS ist noch keine Genehmigung vermerkt, daher bleibt die Schaltfläche Drucken grau. |
-| 104.7 | 2.62 | 4.62 | -2% | Ohne Kürzel des Leiters geht nichts hinaus, deshalb fragt ESAS bei Erledigt danach. |
-| 110.1 | 2.79 | 4.80 | +2% | Fehlt es am Blatt, wählen Sie Abbrechen, und S2 holt die Genehmigung nach. |
-| 115.2 | 2.99 | 4.70 | -0% | Der Bauhof wird bis dahin nicht verständigt. |
-| 118.7 | 2.74 | 4.92 | +4% | Hier hat der Leiter abgezeichnet. |
-| 121.0 | 3.12 | 4.68 | -1% | Erst jetzt ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage samt Frist wei |
-| 127.2 | 2.78 | 4.76 | +1% | Nach dem Gespräch wird der Ausgang abgeschlossen. |
-| 130.2 | 2.61 | 4.49 | -5% | Die Rückfrage beantworten Sie nun mit Ok, und ESAS vermerkt, wer das getan hat. |
-| 136.7 | 3.14 | 4.72 | +0% | Mit dem Abschluss kommen auch die Kopien aus dem Drucker. |
-| 140.3 | 2.72 | 4.93 | +4% | Eine bekommt der Leiter, die andere geht an S4. |
-| 144.1 | 2.71 | 4.67 | -1% | Das Original mit dem Kürzel bleibt als Beleg bei der Meldestelle. |
-| 149.3 | 2.55 | 4.74 | +0% | Der grüne Haken zeigt allen, dass die Anfrage abgefertigt ist. |
-| 153.7 | 2.81 | 4.76 | +1% | Die Antwort des Bauhofs wird später als eigener Eingang erfasst. |
+| 0.5 | 2.08 | 4.67 | +0% | Eine ausgehende Meldung verfasst das zuständige Sachgebiet, hier S2 – Lage. |
+| 6.2 | 2.78 | 4.51 | -3% | Der Leiter des Stabes genehmigt sie am Ausdruck. |
+| 9.5 | 3.10 | 4.87 | +5% | Erst dann schickt die Meldestelle sie hinaus. |
+| 12.9 | 2.40 | 4.53 | -2% | S2 braucht vom Bauhof eine Auskunft über gesperrte Straßen. |
+| 17.1 | 2.05 | 4.66 | +0% | S2 eröffnet dafür ein neues Formular, Typ Info, Richtung Ausgang. |
+| 23.1 | 3.11 | 4.66 | +0% | Das Feld Von füllt S2 mit der eigenen Bezeichnung aus. |
+| 26.8 | 2.53 | 4.68 | +1% | Das Feld Kanal bleibt frei, denn den Übermittlungsweg wählt später die Meldestelle. |
+| 32.0 | 3.06 | 4.59 | -1% | Im Text steht die konkrete Frage. |
+| 35.0 | 2.77 | 4.48 | -4% | Außerhalb des Stabes geht die Meldung an den Bauhof Musterort, dieses Feld ist beim Ausgan |
+| 41.3 | 2.94 | 4.62 | -1% | Innerhalb kreuzt S2 nur den Leiter an. |
+| 44.1 | 3.20 | 4.68 | +1% | Wer sonst noch davon wissen soll, bestimmt er. |
+| 47.7 | 2.17 | 3.80 | -18% | S2 speichert den Entwurf. |
+| 50.0 | 2.38 | 4.76 | +2% | Hinausgegangen ist damit noch nichts. |
+| 53.2 | 2.64 | 4.40 | -5% | Für die Genehmigung druckt S2 den Entwurf einmal aus. |
+| 58.0 | 3.24 | 4.72 | +2% | Der Mitarbeiter von S2 steht auf und holt sich den Entwurf. |
+| 61.8 | 2.79 | 4.62 | -1% | Er geht damit zum Leiter des Stabes und bittet um die Genehmigung. |
+| 66.6 | 2.51 | 4.53 | -2% | Dieser prüft, ob Inhalt und Empfänger passen. |
+| 70.5 | 2.40 | 4.60 | -1% | Er vermerkt S4 als betroffenes Sachgebiet, setzt eine Frist und zeichnet ab. |
+| 76.0 | 2.42 | 4.68 | +1% | S2 trägt das genehmigte Blatt selbst zur Meldestelle, denn erst dort bekommt der Ausgang s |
+| 83.0 | 3.38 | 4.64 | -0% | Ab hier ist sie für den Ausgang zuständig. |
+| 86.5 | 2.88 | 4.50 | -3% | Die Meldestelle ruft den Ausgang auf und trägt nach, was am Blatt steht: S4 als Empfänger  |
+| 94.2 | 2.90 | 4.62 | -1% | Als Kanal wählt sie Telefon. |
+| 97.1 | 3.09 | 4.64 | -0% | Verteilen kann sie ihn vorerst nicht. |
+| 99.5 | 2.66 | 4.90 | +5% | In ESAS ist noch keine Genehmigung vermerkt, daher bleibt die Schaltfläche Drucken grau. |
+| 105.5 | 2.64 | 4.66 | +0% | Ohne Kürzel des Leiters geht nichts hinaus, deshalb fragt ESAS bei Erledigt danach. |
+| 110.9 | 2.90 | 4.98 | +7% | Fehlt es am Blatt, wählen Sie Abbrechen, und S2 holt die Genehmigung nach. |
+| 115.8 | 2.92 | 4.58 | -1% | Der Bauhof wird bis dahin nicht verständigt. |
+| 119.4 | 2.69 | 4.86 | +5% | Hier hat der Leiter abgezeichnet. |
+| 121.7 | 2.29 | 4.58 | -1% | Beantworten Sie die Rückfrage daher mit Ok. |
+| 125.2 | 2.54 | 4.65 | +0% | ESAS vermerkt, wer die Abzeichnung geprüft hat. |
+| 129.1 | 2.78 | 4.40 | -5% | Erst nach dieser Prüfung ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage  |
+| 136.7 | 2.56 | 4.49 | -3% | Die Kopien hat ESAS beim Abschluss gleich mitgedruckt. |
+| 140.2 | 2.69 | 4.79 | +3% | Eine bekommt der Leiter, die andere geht an S4. |
+| 144.0 | 2.82 | 4.86 | +5% | Das Original mit dem Kürzel bleibt als Beleg bei der Meldestelle. |
+| 149.1 | 2.49 | 4.48 | -4% | Der grüne Haken zeigt allen, dass die Anfrage abgefertigt ist. |
+| 153.5 | 2.80 | 4.75 | +2% | Die Antwort des Bauhofs wird später als eigener Eingang erfasst. |
 
 Befunde: keine

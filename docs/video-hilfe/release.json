@@ -10,14 +10,14 @@
   "sha256": "da7f5280859aad57cd843d2a2c5d30e47350027a1b33c25ad18a2fbddefa91f2"
  },
  "03-abschnitte": {
-  "commit": "621e237",
-  "run": "51834086054",
-  "sha256": "c7826aca3111443ea6b5a8bff0bc0996d10daa35e10f9e9907fb92f9d5c4bd90"
+  "commit": "8a43a44",
+  "run": "51920892036",
+  "sha256": "4a52e3056af59b00d5c13b3b380c46bb385f597d1edba2f4613dd31b937a78d2"
  },
  "04-kraefte": {
-  "commit": "621e237",
-  "run": "51834086054",
-  "sha256": "ef5e5d8501052f17397639553af1d24f0c60d4048ceaa926e9c2d33245fe5bee"
+  "commit": "8a43a44",
+  "run": "51920892036",
+  "sha256": "37892a1e68dff17df519d3847b2fe1acfe17d1dc173d4d9ea62cf7518362541a"
  },
  "05-meldestelle": {
   "commit": "621e237",
@@ -65,9 +65,9 @@
   "sha256": "4760ab09bcd9b9ab7ae0e5704c17f549dbca04fb0521821deaadce8c397ee4e2"
  },
  "14-kontakte": {
-  "commit": "621e237",
-  "run": "51834086054",
-  "sha256": "a7c85badaa022f800c3d0b7b37ccfd88d7825b3533f21b5179dddf1f0b7a1aba"
+  "commit": "8a43a44",
+  "run": "51920892036",
+  "sha256": "18f685eaa3f3cfd47648a24af91ec42c41e33eb82cb8afe4813a2957214beb15"
  },
  "15-stabsuebung": {
   "commit": "621e237",
@@ -80,14 +80,14 @@
   "sha256": "c3fa988b691c39535ce83c44878e96341b1e1a6818b49d926943762b96c77c18"
  },
  "Meldestelle-Ausgang-LtStb-mit-computer": {
-  "commit": "621e237",
-  "run": "51834086065",
-  "sha256": "2bb8ac234f0ded62c7172f1a8b547277336ea9389e8027c52a0aa7f134959af3"
+  "commit": "8a43a44",
+  "run": "51920892073",
+  "sha256": "2790d7f5bcddd91990844e4e59ced00342cfc0530f5bef17d45f36edd570858a"
  },
  "Meldestelle-Ausgang-LtStb-ohne-computer": {
-  "commit": "621e237",
-  "run": "51834086065",
-  "sha256": "fa032cf0098913874b6f0f390d9c4d2969c9abe0e7a67de3659059731f2fc18f"
+  "commit": "8a43a44",
+  "run": "51920892073",
+  "sha256": "8832485844ef93c4d1e0669ce8f5a65ac9d8f1d321ad6a6311f23d5adb3407b2"
  },
  "Meldestelle-Eingang-LtStb-mit-computer": {
   "commit": "621e237",
@@ -110,8 +110,8 @@
   "sha256": "c147eebcd004f4e022ca96709890d3e7f04cca7220149e3c67055f360984b62e"
  },
  "Stabsstelle-Ausgang-LtStb-ohne-computer": {
-  "commit": "621e237",
-  "run": "51834086065",
-  "sha256": "ead4ce5cf052dce33f2473705cc08155ce8aa0512e0664388951efb97a67a47d"
+  "commit": "8a43a44",
+  "run": "51920892073",
+  "sha256": "f7d531d709c92baa575ae5bb2ea862689dbb3c5598ddb7113befca9f6b6dc919"
  }
 }
