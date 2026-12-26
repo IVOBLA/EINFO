@@ -629,7 +629,7 @@
     "ergeht": "Angekreuzt wird der Leiter des Stabes. Ist es so vereinbart, merkt die Meldestelle weitere Sachgebiete vor, hier S2 und S4. Der Leiter kann das am Ausdruck jederzeit ändern.",
     "speichern": "Beim Speichern vergibt ESAS die Geschäftszahl. Damit ist der Eingang registriert, auch wenn ihn noch niemand bearbeitet hat.",
     "drucken": "Jetzt braucht der Leiter eine Vorlage. Die Schaltfläche Drucken, eine Kopie, gibt genau ein Blatt aus.",
-    "einarbeiten": "Was der Leiter mit der Hand dazugeschrieben hat, überträgt die Meldestelle in ESAS: S3 unter Ergeht an und die Rückmeldefrist in den Text. Der erste Ausdruck sperrt den Eintrag noch nicht.",
+    "einarbeiten": "Was der Leiter mit der Hand dazugeschrieben hat, überträgt die Meldestelle in ESAS: S3 unter Ergeht an und die Frist in den Text. Der erste Ausdruck sperrt den Eintrag noch nicht.",
     "kontrolle": "Vor dem Abschluss vergleicht sie Blatt und Bildschirm noch einmal.",
     "erledigt": "Stimmt alles überein, klickt sie auf Erledigt. Dieser Schritt ist endgültig.",
     "gesperrt": "Der Eintrag ist nun gesperrt. Nachdrucken lässt er sich weiterhin.",

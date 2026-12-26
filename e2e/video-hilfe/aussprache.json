@@ -53,7 +53,7 @@
   },
   {
    "muster": "\\bÖBFV\\b",
-   "ersatz": "Öh Beh Eff Vau"
+   "ersatz": "Ö Bee Eff Fau"
   },
   {
    "muster": "\\bS1\\b",
@@ -86,6 +86,58 @@
   {
    "muster": "Häkchen",
    "ersatz": "Hähkchen"
+  },
+  {
+   "muster": "\\bE-31\\b",
+   "ersatz": "E einunddreißig"
+  },
+  {
+   "muster": "Dateiablage",
+   "ersatz": "Datei-Ablage"
+  },
+  {
+   "muster": "Notstromaggregat",
+   "ersatz": "Nohtstrom-Aggregat"
+  },
+  {
+   "muster": "Musterort",
+   "ersatz": "Muster-Ort"
+  },
+  {
+   "muster": "Rüstlöschfahrzeug",
+   "ersatz": "Rüst-Lösch-Fahrzeug"
+  },
+  {
+   "muster": "Beurteilung",
+   "ersatz": "Be-urteilung"
+  },
+  {
+   "muster": "Kurzinfo",
+   "ersatz": "Kurz-Info"
+  },
+  {
+   "muster": "Verteildruck",
+   "ersatz": "Verteil-Druck"
+  },
+  {
+   "muster": "Chronik",
+   "ersatz": "Kronik"
+  },
+  {
+   "muster": "Pfadzeile",
+   "ersatz": "Pfad-Zeile"
+  },
+  {
+   "muster": "Kachelart",
+   "ersatz": "Kachel-Art"
+  },
+  {
+   "muster": "Bereichsart",
+   "ersatz": "Bereichs-Art"
+  },
+  {
+   "muster": "Sandsäcke",
+   "ersatz": "Sandsähcke"
   }
  ]
 }
