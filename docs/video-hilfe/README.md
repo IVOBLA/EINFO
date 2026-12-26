@@ -1,6 +1,6 @@
 # ESAS/EINFO – Videohilfe für Stabspersonal
 
-Arbeitsstand: 25.12.2026 · Fassung aller 23 Videos (Produktion `ace8e5c`).
+Arbeitsstand: 25.12.2026 · Fassung aller 23 Videos (Produktion `749f5d2`).
 
 ## Ziel und Abgrenzung
 

@@ -1,13 +1,13 @@
 # Prüfbericht – Durchgängige Stabsarbeit
 
 * Datei: `videos/15-stabsuebung.mp4` (Untertitel `15-stabsuebung.vtt`)
-* SHA256: `57a3c153f4f33f729f288d423c4d5ccb71d2e79fd22a9360a8802df8acd7a86b`
-* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
-* Laufzeit: 2:21 · Lautheit -23.8 LUFS · 134 Wörter/min · 41 Untertitelzeilen
+* SHA256: `f0bc3a8c822c8ac6e2c18b56b66d45f714bc169e4d71adfd0a0df74ce50739c2`
+* Produktion: Commit `749f5d2`, Lauf [52010368261](https://github.com/IVOBLA/EINFO/actions/runs/52010368261)
+* Laufzeit: 3:06 · Lautheit -23.8 LUFS · 102 Wörter/min · 41 Untertitelzeilen
 * Zuständigkeit: Alle Stabsfunktionen; der Leiter des Stabes leitet die Stabsarbeit.
 * Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 3.1 (S. 13, Regelkreis der Führung), 4.4 (S. 28) und 4.9 (S. 39–41); ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (S. 12–14).
 * Lernziel: Eine Meldung von der Erfassung über Auszeichnung, Auftrag und Lage bis zum Einsatztagebuch verfolgen.
-* Vorschaubild: `15-stabsuebung.jpg` bei 84.6 s
+* Vorschaubild: `15-stabsuebung.jpg` bei 111.68 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Ablauf Erfassen, Auszeichnen, Auftrag, Lage, Einsatztagebuch folgt SKKM 4.9 und 
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 4,79 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 13 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 3,91 Silben/s, größte Abweichung eines Satzes 4 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 13 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

@@ -1,13 +1,13 @@
 # Prüfbericht – Kontakte
 
 * Datei: `videos/14-kontakte.mp4` (Untertitel `14-kontakte.vtt`)
-* SHA256: `5b9af7709238112d5102f1d4ec0889db2120669db91750e5d8c7624c6f843686`
-* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
-* Laufzeit: 1:38 · Lautheit -23.8 LUFS · 126 Wörter/min · 30 Untertitelzeilen
+* SHA256: `e74b5196ba770be392b944dcd98914883d8ccd72d0d4980151fed8e7b2aba0d3`
+* Produktion: Commit `749f5d2`, Lauf [52010368261](https://github.com/IVOBLA/EINFO/actions/runs/52010368261)
+* Laufzeit: 2:08 · Lautheit -23.4 LUFS · 97 Wörter/min · 30 Untertitelzeilen
 * Zuständigkeit: S6 – Kommunikation: führt das Verzeichnis der Erreichbarkeiten (Kommunikationsplan) für den ganzen Stab und trägt die Kontaktdaten in den Kacheln ein.
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 3.3.3 (S. 11): Kommunikationsverzeichnis beim Sachgebiet 6; BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.5.7 (S. 35) und 4.10.1 d (S. 44–45).
 * Lernziel: Kontakte finden und anlegen und als S6 die Kontaktdaten in einer Kachel eintragen.
-* Vorschaubild: `14-kontakte.jpg` bei 25.5 s
+* Vorschaubild: `14-kontakte.jpg` bei 27.2 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Verzeichnis der Erreichbarkeiten bei S6 (E-31 3.3.3, SKKM 4.10.1 d). Verantwortl
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 4,79 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 9 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99 % der Buchstaben gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 3,90 Silben/s, größte Abweichung eines Satzes 0 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 9 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

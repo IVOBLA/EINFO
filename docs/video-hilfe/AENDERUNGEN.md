@@ -330,3 +330,6 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - **Bild:** Zuerst erklären, dann zeigen: Die erste Handlung einer Szene beginnt erst, wenn der Sprecher angefangen hat. Klicks haben mehr Abstand,
   der Mauszeiger gleitet, statt zu springen, und getippt wird langsamer. Personen bewegen sich so lange, wie die Erklärung dauert.
 - **Neue Prüfung:** Eine Pause über 1,0 s innerhalb eines Satzes gilt als Fehler, auch vor dem ersten Wort. Die Produktion verwirft solche Versuche.
+- **Freigabe:** Alle 23 Filme aus Produktion `749f5d2`, Läufe 52010368261 (Themen) und 52010368277 (Meldewege); sie ersetzen alle früheren
+  Fassungen. Gesamtdauer 50 statt 38 Minuten. Tempo-Prüfung 23/23 ohne Abweichung, 185 Szenenübergänge und 500 Sprechpausen ohne Restgeräusch.
+  Alle 500 Sätze einzeln gegengehört, keine Wiederholung und kein Stocken gefunden.

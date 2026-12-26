@@ -1,13 +1,13 @@
 # Prüfbericht – Anmeldung und Navigation
 
 * Datei: `videos/01-anmeldung.mp4` (Untertitel `01-anmeldung.vtt`)
-* SHA256: `3e52d50afbdb342b22397c00ec5b4a228f6eeebe6c3394eeefcc27215536f1de`
-* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
-* Laufzeit: 1:03 · Lautheit -23.6 LUFS · 126 Wörter/min · 18 Untertitelzeilen
+* SHA256: `bc5a3045a4649eaf429cccd0cd38f2f6681b2697ad257ec107d115ff19500eef`
+* Produktion: Commit `749f5d2`, Lauf [52010368261](https://github.com/IVOBLA/EINFO/actions/runs/52010368261)
+* Laufzeit: 1:24 · Lautheit -23.5 LUFS · 95 Wörter/min · 18 Untertitelzeilen
 * Zuständigkeit: Alle Stabsfunktionen (Bedienfunktion von ESAS)
 * Quelle der Zuständigkeit: nicht SKKM-geregelt: Anmeldung und Rollen sind eine ESAS-Funktion für alle Stabsfunktionen; SKKM/E-31 enthalten dazu keine Zuständigkeit.
 * Lernziel: Persönlich anmelden, die angezeigte Rolle prüfen, zwischen den Bereichen wechseln und sich bei der Ablöse abmelden.
-* Vorschaubild: `01-anmeldung.jpg` bei 38.28 s
+* Vorschaubild: `01-anmeldung.jpg` bei 50.88 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Anmeldung und Rollen sind eine ESAS-Funktion und in SKKM nicht geregelt; das ist
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 4,77 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 3,90 Silben/s, größte Abweichung eines Satzes 0 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)
