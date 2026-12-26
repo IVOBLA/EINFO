@@ -1120,3 +1120,8 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Vorgabe:** Kräfte ordnet dem Bereitstellungsraum oder der Reserve S1 zu. Vorher muss S1 sicherstellen, dass sie dort eingetroffen sind. Die Kontaktdaten in den Kacheln trägt S6 ein.
 - **Umsetzung in den Hilfevideos:** Filme 03, 04 und 14 berichtigt, Test ergänzt. Film 04 zeigt die Eintreffmeldung an S1 vor der Zuordnung.
 - **Stand in ESAS (nicht geändert):** S1 und S6 haben die nötigen Rechte. Rollen mit Schreibrecht am Einsatzboard können beides ebenfalls; ein Merkmal „eingetroffen“ gibt es nicht.
+
+## 26.12.2026 – Hilfevideos: neue Sprecherstimme
+
+- **Vorgabe:** Besserer Sprecher mit richtiger Betonung. Der Anwender hat aus fünf Hörproben Probe B gewählt.
+- **Umsetzung:** Alle 23 Hilfevideos mit Supertonic 3, Sprecher 5 neu vertont (lokal, ohne Internetdienst, nur in der Videoproduktion). Auf dem Einsatzrechner läuft dafür nichts zusätzlich.

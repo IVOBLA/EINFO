@@ -59,7 +59,7 @@ async function step(s,key,action){
  await page.screenshot({path:path.join(dir,String(i++).padStart(5,'0')+'.jpg'),type:'jpeg',quality:95});
  // CDP emits changed frames, not a constant frame rate. Preserve wall-clock
  // timing and the final still, so no renderer may speed up clicks or remove pauses.
- // Gleiche Sprechdauer wie die Piper-Stimme im fertigen Film (speech.py/aussprache.json).
+ // Gleiche Sprechdauer wie die Stimme im fertigen Film (speech.py/aussprache.json).
  const speechMs=estimatedSpeechMs(speech);
  const durationMs=Math.max(MIN_STEP_MS,frameTimes.at(-1)+AFTER_EXPLANATION_MS,speechMs+AFTER_EXPLANATION_MS);
  cues.push({speech,dir:path.relative(ROOT,dir),frames:i,frameTimes,durationMs,viewport:VIEWPORT,role:s.role,startUrl,endUrl:page.url()});

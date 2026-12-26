@@ -7,7 +7,7 @@ export const AFTER_ACTION_MS = 900;
 export const AFTER_EXPLANATION_MS = 650;
 export const MIN_STEP_MS = 2500;
 // Nur noch für die espeak-Arbeitskopie (Ton der Rohaufnahme). Die Haltezeit richtet sich
-// nach estimatedSpeechMs, also nach derselben Rate wie die Piper-Stimme im fertigen Film.
+// nach estimatedSpeechMs, also nach derselben Rate wie die Stimme im fertigen Film.
 export const SPEECH_WPM = 105;
 // Einheitliches, gut lesbares Tipptempo (ms je Zeichen) für alle sichtbaren Eingaben.
 export const TYPE_DELAY_MS = 70;
@@ -30,7 +30,7 @@ export function syllables(text) {
   let n = 0;
   for (const word of text.match(/[\p{L}\p{N}_]+/gu) || []) {
     if (/^\d+$/.test(word)) { n += Math.max(1, word.length); continue; }
-    n += (word.toLowerCase().match(/[aeiouyäöü]+/g) || []).length || 1;
+    n += (word.toLowerCase().replaceAll("tion", "tjon").replaceAll("qu", "qw").match(/äu|eu|ei|ai|au|ie|ee|aa|oo|[aeiouyäöü]/g) || []).length || 1;
   }
   return n;
 }

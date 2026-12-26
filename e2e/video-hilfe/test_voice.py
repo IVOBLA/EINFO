@@ -2,30 +2,26 @@ import tempfile
 import unittest
 import wave
 from pathlib import Path
-from unittest.mock import patch
 
 import numpy as np
 
 import final_candidate as render
 import stimme
 from pacing_report import rauschstoesse, tonversatz
-from speech import sentences, spoken_text
+from speech import sentences, spoken_syllables, spoken_text, syllables
 
 
 class FakeStimme:
-    """Ersatz für Piper: Dauer proportional zu length-scale und Silben."""
+    """Ersatz für das Stimmmodell: Dauer nach Silben und Tempo."""
     rate = 22050
 
     def __init__(self, langsam=1.0):
         self.aufrufe = []
         self.langsam = langsam
 
-    def lautschrift(self, satz):
-        return satz
-
-    def sprechen(self, satz, scale):
-        self.aufrufe.append((satz, scale))
-        sekunden = stimme.silben(satz) / render.TARGET_RATE * scale / render.LENGTH_SCALE * self.langsam
+    def sprechen(self, satz, tempo):
+        self.aufrufe.append((satz, tempo))
+        sekunden = spoken_syllables(satz) / render.TARGET_RATE / tempo * self.langsam
         return np.full(max(1, round(sekunden * self.rate)), 4000, np.int16)
 
 
@@ -51,7 +47,7 @@ class VoiceTests(unittest.TestCase):
         s = FakeStimme(langsam=1.25)
         audio, wert = render.satz_sprechen(s, "Der Leiter des Stabes bestätigt den Eingang.")
         self.assertGreater(len(s.aufrufe), 1)
-        self.assertLess(wert["lengthScale"], render.LENGTH_SCALE)
+        self.assertGreater(wert["tempo"], render.TEMPO)
         self.assertLessEqual(abs(wert["silbenProSekunde"] / render.TARGET_RATE - 1), render.RATE_TOLERANCE + 1e-6)
 
     def test_pauses_inside_a_sentence_do_not_count(self):
@@ -96,50 +92,40 @@ class NoiseTests(unittest.TestCase):
         self.assertAlmostEqual(tonversatz(np.concatenate(teile), saetze), .3, delta=.02)
         self.assertAlmostEqual(tonversatz(np.concatenate(teile), [.5 + i * 1.55 for i in range(8)]), 0, delta=.02)
 
-    def test_sentence_is_one_sequence_without_empty_block(self):
-        # Ein [[…]]-Block erzeugt in Piper einen leeren Satz, der als lautes Rauschen zu hören ist.
-        class Modell:
-            aufrufe = []
-            def phonemes_to_ids(self, laute):
-                self.aufrufe.append(laute)
-                return [1] * len(laute)
-            def phoneme_ids_to_audio(self, ids, _config):
-                return np.concatenate([np.zeros(4000), np.full(8000, .2), np.zeros(4000)])
-            def synthesize(self, *_a):
-                raise AssertionError("synthesize() darf nicht verwendet werden")
+    def sprecher(self, ton):
         s = stimme.Stimme.__new__(stimme.Stimme)
-        s.voice, s.rate, s._cache = Modell(), self.rate, {}
-        s.lautschrift = lambda t: "vˈɔɾt."
-        class Config:
-            def __init__(self, **_k): pass
-        with patch.dict("sys.modules", {"piper": type("P", (), {"SynthesisConfig": Config})}):
-            audio = s.sprechen("Wort.", 1.3)
-        self.assertEqual(Modell.aufrufe, [list("vˈɔɾt.")])
-        self.assertEqual(audio.max(), 32767)
-        self.assertLess(len(audio), 12000)
+        s.rate, s.gesprochen = self.rate, []
+        s._erzeugen = lambda text, tempo: (s.gesprochen.append((text, tempo)), ton)[1]
+        return s
+
+    def test_silence_around_the_sentence_is_cut_and_edges_are_faded(self):
+        s = self.sprecher(np.concatenate([np.zeros(9000), np.full(8000, .2), np.zeros(9000)]).astype(np.float32))
+        audio = s.sprechen("LtStb liest.", 1.1)
+        self.assertEqual(s.gesprochen, [("Leiter des Stabes liest.", 1.1)])
+        self.assertLess(len(audio), 8000 + round(.16 * self.rate))
+        self.assertEqual((audio[0], audio[-1]), (0, 0))
+
+    def test_loudness_is_not_adjusted_per_sentence(self):
+        # Sonst wäre ein Satz mit einer lauten Spitze insgesamt leiser als seine Nachbarn.
+        leise, laut = (self.sprecher(np.full(8000, x, np.float32)).sprechen("Wort.", 1.0).max() for x in (.1, .2))
+        self.assertAlmostEqual(laut / leise, 2, delta=.01)
+
+    def test_empty_output_is_an_error(self):
+        with self.assertRaises(ValueError):
+            self.sprecher(np.zeros(8000, np.float32)).sprechen("Wort.", 1.0)
 
 
 class PronunciationTests(unittest.TestCase):
-    def fake(self):
-        s = stimme.Stimme.__new__(stimme.Stimme)
-        s._cache = {}
-        laute = {"Einsatztagebuch": "ˈaɪnzˌatstaɡˌeːbʊx", "Das Einsatztagebuch führt S3.": "das ˈaɪnzˌatstaɡˌeːbʊx fˈyːɾt ˈɛs drˈaɪ."}
-        s._espeak = lambda t: laute[t]
-        return s
-
-    def test_wrong_transcription_is_replaced_inside_the_sentence(self):
-        self.assertEqual(self.fake().lautschrift("Das Einsatztagebuch führt S3."), "das " + stimme.LAUTSCHRIFT["Einsatztagebuch"] + " fˈyːɾt ˈɛs drˈaɪ.")
-
-    def test_technical_terms_have_a_transcription(self):
-        for wort in ("SKKM", "ÖBFV", "BAWZ", "ETB", "E-Mail", "Scanner", "Einsatzboard", "Aufgabenboard", "Meldestelle", "Stabsstelle", "Geschäftsbuch"):
-            self.assertIn(wort, stimme.LAUTSCHRIFT)
-
     def test_abbreviations_are_written_out(self):
-        self.assertEqual(spoken_text("LtStb, z. B. S2 – Lage"), "Leiter des Stabes, zum Beispiel S2, Lage")
+        self.assertEqual(spoken_text("LtStb, z. B. S2 – Lage"), "Leiter des Stabes, zum Beispiel Ess zwei, Lage")
+
+    def test_misread_words_get_a_spoken_form(self):
+        # Ohne Sprechschreibweise klingt „Stab“ nach „Stubb“, „Häkchen“ nach „Heckchen“ und „S1“ im Satz nach „es ein“.
+        self.assertEqual(spoken_text("Im Stab hakt S1 das Häkchen an, danach die Stabsstelle."), "Im Staab hakt Ess eins das Hähkchen an, danach die Staabsstelle.")
 
     def test_syllables(self):
-        self.assertEqual(stimme.silben("ʃtˈɑːpsʃtˌɛlə"), 3)
-        self.assertEqual(stimme.silben("ˈaʊfɡɑːbən"), 3)
+        for wort, n in (("Stabsstelle", 3), ("Aufgaben", 3), ("Feuerwehr", 3), ("Dateiablage", 5), ("Information", 4), ("Quelle", 2)):
+            self.assertEqual(syllables(wort), n, wort)
 
 
 if __name__ == "__main__":

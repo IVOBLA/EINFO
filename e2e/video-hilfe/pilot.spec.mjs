@@ -90,7 +90,7 @@ async function record(browser, testInfo, id, action) {
     const text = szenen[key];
     const wav = path.join(dir, "cue-" + cues.length + ".wav");
     // espeak-Arbeitskopie (nur Ton der Rohaufnahme, render.py). Die Szene hält nach der Dauer der
-    // fertigen Piper-Stimme (estimatedSpeechMs); ist espeak langsamer, wird die Arbeitskopie schneller
+    // fertigen Stimme (estimatedSpeechMs); ist espeak langsamer, wird die Arbeitskopie schneller
     // neu gesprochen, damit sie nicht in die nächste Szene ragt („Überlappende Sprecherabschnitte“).
     const speechMs = estimatedSpeechMs(text);
     const espeak = wpm => {
@@ -120,7 +120,7 @@ async function record(browser, testInfo, id, action) {
       await fn();
     }
     const actionEnd = performance.now() - started;
-    // Haltezeit nach der Dauer der fertigen Piper-Stimme (nicht der espeak-Arbeitskopie):
+    // Haltezeit nach der Dauer der fertigen Stimme (nicht der espeak-Arbeitskopie):
     // sonst stehen Bild und Ton im Film unterschiedlich lang (Auftrag 2.2).
     // Sicherheitshalber nie kürzer als die Arbeitskopie.
     await wait(stepHold(Math.max(speechMs, seconds * 1000), performance.now() - started - start, hold));

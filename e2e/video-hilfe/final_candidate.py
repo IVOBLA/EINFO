@@ -1,7 +1,7 @@
 """Create final-review candidates from successful, timing-audited ESAS workprints.
 
 These are candidates, never automatically approved or copied to published media.
-Piper uses an explicitly supplied local German neural voice model; no remote speech
+The narration uses an explicitly supplied local neural voice model (stimme.py); no remote speech
 service receives the exercise content. All source video timestamps are preserved.
 """
 import argparse
@@ -19,8 +19,8 @@ import wave
 import numpy as np
 
 from person_scenes import FILME, ROLE_LABEL, phasendauer, intro_frame, render_phasen, route_frame
-from speech import sentences
-from stimme import Stimme, silben
+from speech import TARGET_SPS, sentences, spoken_syllables
+from stimme import Stimme
 
 FPS=15
 
@@ -33,11 +33,11 @@ def duration(path):
 def probe(path):
     return json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(path)]))['streams']
 
-# Einheitliche Sprechrate, gemessen an der Lautschrift ohne Sprechpausen im Satz. Ein Satz wird nur dann mit
-# angepasster length-scale neu gesprochen, wenn er um mehr als RATE_TOLERANCE abweicht (kein atempo).
-LENGTH_SCALE=1.3
-LENGTH_SCALE_RANGE=(1.0,1.7)
-TARGET_RATE=4.7
+# Einheitliche Sprechrate in Silben je Sekunde ohne Sprechpausen im Satz. Ein Satz wird nur dann mit
+# angepasstem Tempo neu gesprochen, wenn er um mehr als RATE_TOLERANCE abweicht (kein atempo).
+TEMPO=1.0
+TEMPO_RANGE=(0.75,1.4)
+TARGET_RATE=TARGET_SPS
 RATE_TOLERANCE=0.07
 MIN_SYLLABLES_FOR_RATE=8
 SENTENCE_PAUSE=0.45
@@ -69,14 +69,14 @@ def sprechzeit(audio,rate):
     return max(0.1,(len(fenster)-pause)/100)
 
 def satz_sprechen(stimme,satz):
-    n=silben(stimme.lautschrift(satz));scale=LENGTH_SCALE;beste=None
+    n=spoken_syllables(satz);tempo=TEMPO;beste=None
     for _ in range(6):
-        audio=stimme.sprechen(satz,scale);rate=n/sprechzeit(audio,stimme.rate)
-        if beste is None or abs(rate-TARGET_RATE)<abs(beste[1]-TARGET_RATE):beste=(audio,rate,scale)
+        audio=stimme.sprechen(satz,tempo);rate=n/sprechzeit(audio,stimme.rate)
+        if beste is None or abs(rate-TARGET_RATE)<abs(beste[1]-TARGET_RATE):beste=(audio,rate,tempo)
         if n<MIN_SYLLABLES_FOR_RATE or abs(rate/TARGET_RATE-1)<=RATE_TOLERANCE:break
-        scale=round(min(LENGTH_SCALE_RANGE[1],max(LENGTH_SCALE_RANGE[0],scale*rate/TARGET_RATE)),3)
-    audio,rate,scale=beste
-    return audio,{'satz':satz,'silben':n,'sekunden':round(len(audio)/stimme.rate,3),'lengthScale':scale,'silbenProSekunde':round(rate,2)}
+        tempo=round(min(TEMPO_RANGE[1],max(TEMPO_RANGE[0],tempo*TARGET_RATE/rate)),3)
+    audio,rate,tempo=beste
+    return audio,{'satz':satz,'silben':n,'sekunden':round(len(audio)/stimme.rate,3),'tempo':tempo,'silbenProSekunde':round(rate,2)}
 
 def voice(phasen,stimme,dest,mindest=()):
     """Vertont die Textabschnitte nacheinander.

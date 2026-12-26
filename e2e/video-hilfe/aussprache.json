@@ -1,6 +1,6 @@
 {
- "beschreibung": "Aussprachetabelle für die Sprachausgabe der Hilfevideos (Piper, de_DE-thorsten-high). regeln: Abkürzungen ausschreiben. lautschrift: Wörter, die espeak-ng falsch ausspricht (z. B. „Einsatztagebuch“ mit betontem e, „Aufgabenboard“ englisch), mit der richtigen Lautschrift (IPA wie bei espeak-ng). Untertitel behalten die Schreibweise.",
- "zielSilbenProSekunde": 4.7,
+ "beschreibung": "Sprechschreibweise für die Sprachausgabe der Hilfevideos (stimme.py). regeln: Abkürzungen ausschreiben und Wörter, die das Stimmmodell falsch liest, so schreiben, wie sie klingen sollen. Untertitel behalten die normale Schreibweise.",
+ "zielSilbenProSekunde": 4.8,
  "regeln": [
   {
    "muster": "\\bz\\.\\s*B\\.",
@@ -42,118 +42,50 @@
   {
    "muster": "\\b(S[1-6])\\s+–\\s+",
    "ersatz": "\\1, "
+  },
+  {
+   "muster": "\\bBAWZ\\b",
+   "ersatz": "Beh Ah Weh Zett"
+  },
+  {
+   "muster": "\\bETB\\b",
+   "ersatz": "Eh Teh Beh"
+  },
+  {
+   "muster": "\\bÖBFV\\b",
+   "ersatz": "Öh Beh Eff Vau"
+  },
+  {
+   "muster": "\\bS1\\b",
+   "ersatz": "Ess eins"
+  },
+  {
+   "muster": "\\bS2\\b",
+   "ersatz": "Ess zwei"
+  },
+  {
+   "muster": "\\bS3\\b",
+   "ersatz": "Ess drei"
+  },
+  {
+   "muster": "\\bS4\\b",
+   "ersatz": "Ess vier"
+  },
+  {
+   "muster": "\\bS5\\b",
+   "ersatz": "Ess fünf"
+  },
+  {
+   "muster": "\\bS6\\b",
+   "ersatz": "Ess sechs"
+  },
+  {
+   "muster": "\\bStab(s[a-zäöüß]*)?\\b",
+   "ersatz": "Staab\\1"
+  },
+  {
+   "muster": "Häkchen",
+   "ersatz": "Hähkchen"
   }
- ],
- "lautschrift": {
-  "E-Mail": "ˈiːmeɪl",
-  "E-Mails": "ˈiːmeɪls",
-  "ESAS": "ˈeːzɑːs",
-  "SKKM-Richtlinie": "ˌɛskˌɑːkˌɑːˈɛm rˈɪçtlˌiːnjə",
-  "SKKM": "ˌɛskˌɑːkˌɑːˈɛm",
-  "ÖBFV-Behelf": "ˌøːbˌeːˌɛffˈaʊ bəhˈɛlf",
-  "ÖBFV": "ˌøːbˌeːˌɛffˈaʊ",
-  "BAWZ": "bˌeːˌɑːvˌeːtsˈɛt",
-  "ETB": "ˌeːtˌeːbˈeː",
-  "ETB-Eintrag": "ˌeːtˌeːbˈeː ˈaɪntrˌɑːk",
-  "KI": "kɑːˈiː",
-  "Login": "lˈɔɡɪn",
-  "Browser": "brˈaʊzɜ",
-  "Board": "bˈɔːɾt",
-  "Einsatzboard": "ˈaɪnzatsbˌɔːɾt",
-  "Aufgabenboard": "ˈaʊfɡɑːbənbˌɔːɾt",
-  "Pin": "pˈɪn",
-  "Megabyte": "mˈeːɡabˌaɪt",
-  "Scan": "skˈɛn",
-  "Scan-Eingang": "skˈɛnˌaɪnɡaŋ",
-  "scannen": "skˈɛnən",
-  "Scanner": "skˈɛnɜ",
-  "Netzwerkscanner": "nˈɛtsvɛɾkskˌɛnɜ",
-  "Fehlscans": "fˈeːlskˌɛns",
-  "Meldezettel-Scans": "mˈɛldətsɛtəlskˌɛns",
-  "Stab": "ʃtˈɑːp",
-  "Stabsstelle": "ʃtˈɑːpsʃtˌɛlə",
-  "Stabsstellen": "ʃtˈɑːpsʃtˌɛlən",
-  "Stabsfunktionen": "ʃtˈɑːpsfʊŋktsjˌoːnən",
-  "Stabsbeginn": "ʃtˈɑːpsbəɡˌɪn",
-  "Leiters": "lˈaɪtɜs",
-  "Meldestelle": "mˈɛldəʃtˌɛlə",
-  "Meldesammelstelle": "mˈɛldəzˌaməlʃtɛlə",
-  "Meldeformular": "mˈɛldəfɔɾmuːlˌɑːɾ",
-  "Meldeweg": "mˈɛldəvˌeːk",
-  "Meldezettel": "mˈɛldətsˌɛtəl",
-  "Meldungshistorie": "mˈɛldʊŋshɪstˌoːrjə",
-  "Rückmeldefrist": "rˈʏkmɛldəfrˌɪst",
-  "Rückmeldezeit": "rˈʏkmɛldətsˌaɪt",
-  "Einsatztagebuch": "ˈaɪnzats tˈɑːɡəbˌuːx",
-  "Geschäftsbuch": "ɡəʃˈɛftsbˌuːx",
-  "Einsatzstellenübersicht": "ˈaɪnzatsʃtɛlənˌyːbɜzɪçt",
-  "Kräfteübersicht": "krˈɛftəˌyːbɜzɪçt",
-  "Aufgabenübersicht": "ˈaʊfɡɑːbənˌyːbɜzɪçt",
-  "Meldungsübersicht": "mˈɛldʊŋsˌyːbɜzɪçt",
-  "Übersicht": "ˈyːbɜzˌɪçt",
-  "Übersichten": "ˈyːbɜzˌɪçtən",
-  "Überblick": "ˈyːbɜblˌɪk",
-  "Aufgabengebiet": "ˈaʊfɡɑːbənɡəbˌiːt",
-  "Einsatzgebiet": "ˈaɪnzatsɡəbˌiːt",
-  "Sachgebiet": "zˈaxɡəbˌiːt",
-  "Sachgebiete": "zˈaxɡəbˌiːtə",
-  "Lagedarstellung": "lˈɑːɡədˌɑːɾʃtɛlʊŋ",
-  "Lagekarte": "lˈɑːɡəkˌaɾtə",
-  "Lagejournal": "lˈɑːɡəʒʊɾnˌɑːl",
-  "Journale": "ʒʊɾnˈɑːlə",
-  "Lagevortrag": "lˈɑːɡəfˌoːɾtrɑːk",
-  "Schadenslage": "ʃˈɑːdənslˌɑːɡə",
-  "Dateiablage": "datˈaɪˌaplɑːɡə",
-  "Arbeitsansicht": "ˈaɾbaɪtsˌanzɪçt",
-  "Arbeitsunterlagen": "ˈaɾbaɪtsˌʊntɜlɑːɡən",
-  "Bereichsart": "bərˈaɪçsˌɑːɾt",
-  "Kachelart": "kˈaxəlˌɑːɾt",
-  "Reserve": "reːzˈɛɾvə",
-  "Rufnummer": "rˈuːfnˌʊmɜ",
-  "Rufnummern": "rˈuːfnˌʊmɜn",
-  "ruft": "rˈuːft",
-  "plant": "plˈɑːnt",
-  "geplanten": "ɡəplˈɑːntən",
-  "Posteingang": "pˈɔstˌaɪnɡaŋ",
-  "Spracheingabe": "ʃprˈɑːxˌaɪnɡɑːbə",
-  "Kontaktangaben": "kɔntˈaktˌanɡɑːbən",
-  "Nachfrage": "nˈɑːxfrˌɑːɡə",
-  "nachfragen": "nˈɑːxfrˌɑːɡən",
-  "Nachdrucken": "nˈɑːxdrˌʊkən",
-  "nachvollziehbar": "nˈɑːxfɔltsˌiːbɑːɾ",
-  "Nachbesprechung": "nˈɑːxbəʃprˌɛçʊŋ",
-  "Nachricht": "nˈɑːxrɪçt",
-  "Nachrichten": "nˈɑːxrɪçtən",
-  "zugeteilt": "tsˈuːɡətˌaɪlt",
-  "zugeteilten": "tsˈuːɡətˌaɪltən",
-  "zugewiesene": "tsˈuːɡəvˌiːzənə",
-  "freigegeben": "frˈaɪɡəɡˌeːbən",
-  "Pfadzeile": "pfˈɑːttsˌaɪlə",
-  "Bergstraße": "bˈɛɾkʃtrˌɑːsə",
-  "Uferstraße": "ˈuːfɜʃtrˌɑːsə",
-  "Musterdorf": "mˈʊstɜdˌɔɾf",
-  "Musterort": "mˈʊstɜˌɔɾt",
-  "Feldkirchen": "fˈɛltkˌɪɾçən",
-  "womöglich": "voːmˈøːklɪç",
-  "unterwegs": "ˌʊntɜvˈeːks",
-  "inaktiv": "ˈɪnaktˌiːf",
-  "Tippfehler": "tˈɪpfˌeːlɜ",
-  "Hörfehler": "hˈøːɾfˌeːlɜ",
-  "Kürzel": "kˈyːɾtsəl",
-  "Kurzinfo": "kˈʊɾtsˌɪnfoː",
-  "Worum": "voːrˈʊm",
-  "Pflegeheim": "pflˈeːɡəhˌaɪm",
-  "Pflegeheims": "pflˈeːɡəhˌaɪms",
-  "Notstromaggregat": "nˈoːtʃtroːmaɡreɡˌɑːt",
-  "Tanklöschfahrzeug": "tˈaŋklœʃfˌɑːɾtsɔøk",
-  "Auskunft": "ˈaʊskˌʊnft",
-  "E-31": "ˈeː ˌaɪnʊntdrˈaɪsɪç",
-  "PDF-Dateien": "peːdeːˈɛfdatˌaɪən",
-  "CSV": "tseːɛsfˈaʊ",
-  "Einsatzleiters": "ˈaɪnzatslˌaɪtɜs",
-  "Vorauswahl": "fˈoːɾaʊsvˌɑːl",
-  "Verteildruck": "fɛɾtˈaɪldrˌʊk",
-  "Funkmitschnitt": "fˈʊŋkmˌɪtʃnɪt",
-  "Hausnummern": "hˈaʊsnˌʊmɜn"
- }
+ ]
 }

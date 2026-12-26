@@ -35,7 +35,7 @@ Diese Regeln gehen älteren Abschnitten dieser Datei vor.
    Auch die Rückfrage von ESAS nach der Abzeichnung wird vor dem Anruf beantwortet, nicht erst danach.
    **Bereitstellungsraum, Reserve, Kontaktdaten.** S1 ordnet Kräfte dem Bereitstellungsraum oder der Reserve zu, aber erst, wenn ihr Eintreffen
    dort sichergestellt ist. Die Kontaktdaten in den Kacheln trägt S6 ein (Vorgaben des Anwenders vom 26.12.2026).
-6. **Aussprache.** Fachwörter und Abkürzungen haben in `aussprache.json` eine Lautschrift. Neue Fachwörter dort ergänzen, nicht den Untertitel verbiegen.
+6. **Aussprache.** Abkürzungen und falsch gelesene Wörter stehen in `aussprache.json` in Sprechschreibweise. Neue Einträge dort ergänzen, nicht den Untertitel verbiegen.
 
 ## Produktionsvorgaben
 
@@ -60,7 +60,7 @@ Diese Regeln gehen älteren Abschnitten dieser Datei vor.
 `EINFO Videohilfe – Produktion` verwendet fünf voneinander unabhängige isolierte PostgreSQL/PostGIS-Testinstanzen
 und zeichnet die 15 Kapitel mit der echten Clientoberfläche auf. Die fiktiven Antworten für Scan, Sprache, Mail und
 Wetter werden ausdrücklich als Simulation bezeichnet; es werden keine externen Dienste kontaktiert. Die
-Arbeitskopie trägt eine einfache Zeitstimme (eSpeak NG); die fertigen Filme spricht die lokale Stimme „Thorsten“ (Piper, Qualität high). Der Renderer prüft
+Arbeitskopie trägt eine einfache Zeitstimme (eSpeak NG); die fertigen Filme spricht eine lokale Stimme (Supertonic 3, Sprecher 5, vom Anwender am 26.12.2026 aus fünf Hörproben gewählt). Der Renderer prüft
 Full-HD, Tonspur und Untertitel. Das MP4 enthält die Untertitelspur und zusätzlich wird eine VTT-Datei ausgeliefert.
 Das Artefakt `videohilfe-gesamt` enthält alle erfolgreich erstellten Kapitel; bei Fehlern ist die CI rot.
 Die endgültige Bereitstellung der eigenständigen Videos erfolgt erst nach Abnahme.

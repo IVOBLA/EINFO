@@ -183,7 +183,7 @@ def analyse(mp4):
         words, syl, length = len(txt.split()), spoken_syllables(txt), max(b - a, 1e-3)
         rows.append({"start": round(a, 2), "end": round(b, 2), "text": txt, "words": words,
                      "wps": round(words / length, 2), "sps": round(syl / length, 2), "syllables": syl})
-    # Mit Szenenprotokoll zählt die an der Lautschrift gemessene Rate (ohne Sprechpausen im Satz).
+    # Mit Szenenprotokoll zählt die in der Produktion gemessene Rate (ohne Sprechpausen im Satz).
     scenes_file = mp4.with_suffix(".scenes.json")
     if scenes_file.exists():
         gemessen = [x for s in json.loads(scenes_file.read_text(encoding="utf-8")) for x in s.get("sentences", [])]

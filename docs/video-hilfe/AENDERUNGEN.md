@@ -305,3 +305,13 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 
 - **Freigabe:** Die sechs geänderten Filme (03, 04, 14 und drei Ausgangsfilme) stammen aus Produktion `8a43a44`, Läufe 51920892036 (Themen) und
   51920892073 (Meldewege). Die übrigen 17 bleiben aus `621e237`. Tempo-Prüfung 23/23 ohne Abweichung.
+
+### 26.12.2026: Neue Sprecherstimme
+
+- **Beanstandung des Anwenders:** Die Betonung war immer noch nicht ganz richtig. Aus fünf Hörproben hat er Probe B gewählt.
+- **Neu:** Alle 23 Filme spricht jetzt Supertonic 3, Sprecher 5 (männlich, mittlere Tonlage), weiterhin lokal und ohne Internetdienst. Das Modell
+  liest den ganzen Satz als Text. Die bisherige Stimme bekam eine Lautschrift, deren Betonungen oft nicht zum Satz passten.
+- **Aussprache:** Statt rund 100 Lautschriften genügen wenige Sprechschreibweisen in `aussprache.json`, z. B. für „S1“, „Stab“, „Häkchen“ und
+  „BAWZ“. Gefunden wurden sie, indem eine Spracherkennung alle 500 Sätze gegengehört hat; ohne diese Einträge stimmten 99,4 % der Zeichen.
+- **Tempo:** Zielrate 4,8 Silben je Sekunde, das entspricht dem natürlichen Tempo der Stimme. Die Silbenzählung ist genauer („Feuerwehr“ zählt drei).
+- **Lautstärke:** Feste Verstärkung statt Aussteuern je Satz. Fester Startwert, dadurch klingt derselbe Satz in jeder Produktion gleich.
