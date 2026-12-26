@@ -1,13 +1,13 @@
 # Prüfbericht – Aufgabenübersicht
 
 * Datei: `videos/08-aufgaben.mp4` (Untertitel `08-aufgaben.vtt`)
-* SHA256: `74197bf2d79db411d5b23def2c452cfdbdde590af723848158ba1672ac259dff`
-* Produktion: Commit `8a6f5f3`, Lauf [49397129983](https://github.com/IVOBLA/EINFO/actions/runs/49397129983)
-* Laufzeit: 1:24 · Lautheit -16.0 LUFS · 113 Wörter/min · 22 Untertitelzeilen
-* Zuständigkeit: Alle Sachgebiete für ihre eigenen Aufträge; S3 – Einsatz federführend für die Aufträge.
-* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.4 (S. 32).
-* Lernziel: Aufträge anlegen, Status fortschreiben, abschließen und eine Rückmeldung vorbereiten.
-* Vorschaubild: `08-aufgaben.jpg` bei 34.0 s
+* SHA256: `b8412eaf1c3b6d8b881945381e4374871fafeb8b5fcf1902c974a55c1ddc86b5`
+* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
+* Laufzeit: 1:11 · Lautheit -23.8 LUFS · 137 Wörter/min · 22 Untertitelzeilen
+* Zuständigkeit: Alle Sachgebiete für ihre eigenen Aufgaben; der Leiter des Stabes teilt zu und kontrolliert die Erledigung; S3 – Einsatz arbeitet die Aufträge an die Einsatzkräfte aus. Bedienung im Video: S4.
+* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.4 (S. 28), 4.5.4 (S. 32) und 4.9 (S. 40); Aufgabenbild des Leiters der Stabsarbeit in der Auflage 2006 (S. 39): Zuteilen der Einzelaufgaben, Erledigungskontrolle.
+* Lernziel: Eine Aufgabe anlegen, den Stand weiterschalten, abschließen und die Rückmeldung vorbereiten.
+* Vorschaubild: `08-aufgaben.jpg` bei 26.7 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: S4 – Versorgung
-* Personenanimationen: Zuständig: alle Stabsfunktionen
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: S4 – Versorgung
+* Personenanimationen: 
 * Szenen: 7
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Alle Sachgebiete für ihre eigenen Aufträge; S3 – Einsatz federführend für die Aufträge.). Quelle: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.4 (S. 32)..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+Zuteilung und Erledigungskontrolle beim Leiter des Stabes (SKKM 4.4), Ausarbeitung der Aufträge an Einsatzkräfte bei S3 (4.5.4). S4 bedient nur das eigene Board.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,34 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,00 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 4,81 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 7 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

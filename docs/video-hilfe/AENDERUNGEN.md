@@ -205,3 +205,116 @@ Neu freigegeben aus Lauf 49376890682: alle 7 Meldewegfilme. Zusätzlich ergänzt
 - 2026-12-14: 08-aufgaben: Szene „Plus Neu“ um einen Satz verlängert (keine Stille ≥ 2,5 s); Film neu freigegeben.
 
 - 2026-12-15: Aufgaben aus den Arbeitsbereichen in die Themenfilme aufgenommen (keine eigenen Arbeitsbereich-Filme): 03-abschnitte (S2 legt Bereitstellungsraum an), 04-kraefte (S1 weist die Einheit dem Bereitstellungsraum zu, S4 meldet das Eintreffen im Sprechtext), 14-kontakte (S6 pflegt Verantwortlicher/Kontakt auf der Kachel). Neu freigegeben.
+
+## 25.12.2026: Alle 22 Filme fachlich geprüft, neu getextet und neu vertont
+
+Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Sprachausgabe, kein Text doppelt, Animation nach dem Text.
+
+### Fachliche Korrekturen
+
+| Film | Bisher | Jetzt | Grundlage |
+|---|---|---|---|
+| 02 Einsatzstellen | S3 hält den Bearbeitungsstand aktuell | S2 führt die Einsatzstellenübersicht, S3 plant die Kräfte ein | E-31 Abschn. 3.3.3, Teil C Nr. 5 |
+| 04 Kräfte | S2 teilte Kräfte zu; „S4 meldet das Eintreffen“ | S3 teilt zu, S1 führt Kräfteübersicht und Stärke und stellt bereit; Satz zu S4 entfernt | E-31 Teil C Nr. 8 und 9; SKKM 4.5.2 |
+| 06 Meldezettel | Passmarken als Quadrate, Original links | Winkel an den Ecken, Original über dem Formular | Oberfläche und Vordruck |
+| 08 Aufgaben | S3 teilt Aufgaben zu | Leiter des Stabes teilt zu und kontrolliert, S3 arbeitet Aufträge aus | SKKM 4.4 und 4.5.4 |
+| 10 Wetter und Pegel | Zuständigkeit für Pegel „nicht eindeutig“ | S2 beobachtet Pegelstände | E-31 Teil C Nr. 6 (S. 36) |
+| 11 Protokolle | „Leiter des Stabes bedient“, Einträge bearbeitbar | S3 führt das Einsatztagebuch; Entscheidungen trifft der Einsatzleiter; Einträge sind nicht löschbar | SKKM 4.10.1; E-31 Teil C Nr. 4 |
+| 12 Postfach | Bestellung per E-Mail ohne Genehmigung und Protokoll | Rückfrage mit Eintrag ins Geschäftsbuch; Aufträge genehmigt der Leiter | E-31 Abschn. 4.2.1; SKKM 4.9 |
+| 14 Kontakte | Bauhof als Verantwortlicher eines Abschnitts | Abschnittsleiter der Feuerwehr | SKKM 3.5 |
+| Meldewege Ausgang | S2 bestellt Materialtransport (Aufgabe von S4); Verteilung zeigte S3 statt S4 | S2 fragt nach gesperrten Straßen; S4 ist durchgehend das ergänzte Sachgebiet | SKKM 4.5.3 und 4.5.5 |
+| Meldeweg direkte E-Mail | als üblicher Weg dargestellt | nur, wenn der Leiter es so festgelegt hat; SKKM sieht den Versand über die Meldesammelstelle vor | SKKM 4.9 (S. 40) |
+
+### Texte, Stimme, Animation
+
+- Alle Sprechertexte sind neu formuliert und stehen in `e2e/video-hilfe/sprechertexte.json`. Kein Satz, kein Animationstitel und keine
+  Beschreibung im Katalog kommt zweimal vor; `test_texte.py` prüft das bei jeder Produktion.
+- Stimme „Thorsten“ jetzt in der Qualitätsstufe high, mit Lautschrift für rund 100 Fachwörter und Abkürzungen (z. B. Einsatztagebuch,
+  Stabsstelle, E-Mail, SKKM). Das Sprechtempo liegt bei rund 4,7 Silben je Sekunde.
+  Pausen zwischen Sätzen sind 0,45 s lang.
+- Jede Animation besteht aus Abschnitten, die mit dem gesprochenen Text wechseln. Die Rolle, von der gesprochen wird, ist hervorgehoben;
+  „alle Stabsfunktionen“ zeigt auch wirklich alle.
+
+### Freigabe
+
+- Produktion `346af8d`, Läufe 51775723697 (Themen) und 51775723668 (Meldewege); Film 02 aus `5167047`, Lauf 51786703555. Tempo-Prüfung 22/22 ohne Abweichung.
+  Sie bewertet Sätze ab 8 Silben (bisher ab 6), weil sich bei kürzeren Sätzen die Rate nicht verlässlich messen lässt.
+- Maschinelle Hörprüfung mit Spracherkennung: In den neuen Filmen werden 93 % der Wörter richtig erkannt. In vier alten Filmen (03, 05, 11, 12)
+  waren es 86 %. „Kürzel“ und „Einsatztagebuch“ fielen in der ersten Produktion auf und sind in dieser Fassung berichtigt.
+- Je Szene zwei Standbilder gesichtet. Das weiße Startbild (rund 0,4 s) am Beginn der Bedienung ist entfernt.
+
+### In der Aufnahme aufgefallen, an ESAS nicht geändert
+
+- S1 darf mit Personalrecht laut Server und Hilfe die Stärke auf der Einsatzkachel ändern, die Oberfläche bietet es S1 dort nicht an.
+  Film 04 zeigt deshalb den Weg über die Arbeitsansicht S1.
+
+### 25.12.2026, Nachtrag: Rauschen am Satzende behoben
+
+- **Meldung des Anwenders:** Rauschen, vor allem zwischen den Szenen.
+- **Ursache:** Die Lautschrift wurde als Block an die Sprachausgabe Piper übergeben. Piper hängt an einen solchen Block einen leeren Satz an und
+  verstärkt dessen Grundrauschen auf volle Lautstärke. So folgte auf fast jeden Satz ein kurzer Rauschstoß, in allen 22 Filmen.
+- **Behebung:** Die Lautfolge geht jetzt direkt an das Stimmmodell. Es entsteht kein leerer Satz mehr.
+- **Nebenwirkung des Fehlers:** Der Rauschstoß zählte bei der Tempomessung mit, die Sätze wurden dadurch zu schnell gesprochen. Das Tempo ist neu eingestellt.
+- **Neue Prüfung:** `pacing_report.py` meldet Rauschstöße am Satzende und bricht die Produktion ab.
+- **Zusätzlich behoben:** Ton und Untertitel liefen bis zum Filmende um 0,15 bis 0,5 s auseinander, auch schon in den Fassungen davor. Jede Szene
+  hatte eine eigene komprimierte Tonspur, an jeder Naht kamen Füllproben dazu. Der Ton wird jetzt erst am Schluss in einem Durchgang komprimiert.
+  `pacing_report.py` lässt höchstens 0,12 s Abstand zu.
+- **Freigabe:** Alle 22 Filme neu aus Produktion `b34e678`, Läufe 51823389925 (Themen) und 51823389894 (Meldewege); sie ersetzen die Fassung oben.
+  Tempo-Prüfung 22/22 ohne Abweichung. 172 Szenenübergänge und 456 Sprechpausen gemessen, alle ohne Restgeräusch.
+
+### 25.12.2026: Neuer Film 16, Stabsübung mit Leiter ohne Computer
+
+- **Vorgabe des Anwenders:** Die Stabsübung soll es auch für den Fall geben, dass der Leiter des Stabes keinen Computer hat.
+- **Neu:** `16-stabsuebung-ohne-computer`, im Demomodus direkt nach der Stabsübung. Eigenes Beispiel (Sturm, versperrte Zufahrt, Stromausfall)
+  mit eigenen Texten. Ablauf: erfassen, Einzelausdruck, Entscheidung und Unterschrift am Blatt, Übertragung durch die Meldestelle, Abschluss,
+  Verteilung, Lage (S2), Aufgabe (S4), Einsatztagebuch (S3).
+- **Festlegung aus ESAS:** Speichert die Meldestelle eine Maßnahme mit verantwortlicher Stelle, legt der Server die Aufgabe automatisch an. Der
+  Leiter muss dafür nicht angemeldet sein.
+- **Offener Befund in ESAS:** Auf der Seite Protokolle steht dunkle Schrift auf fast schwarzer Kopfzeile. Ursache ist die Grundeinstellung
+  `col_surface: "#04000f"` in `server/db/seeds/ui_theme.json`. Sichtbar ist das nur dort, weil andere Seiten eine eigene Hintergrundfarbe setzen.
+  Die Filme 10, 11, 15 und 16 zeigen die Kopfzeile unverändert. Die Farbe wurde nicht geändert, die Entscheidung liegt beim Anwender.
+- **Rauschprüfung:** Eine stimmhaft endende letzte Silbe („Kommunikation“) gilt nicht mehr als Rauschstoß.
+
+### 25.12.2026: Ausgänge erst nach Bestätigung durch den Leiter
+
+- **Vorgabe des Anwenders:** Der Leiter des Stabes bestätigt jeden Ausgang, bevor die Meldestelle ihn weiterleitet. Ausgenommen ist nur die
+  direkte Kommunikation durch ein Sachgebiet selbst.
+- **Berichtigt:** Im Film „Stabsstelle – Ausgang ohne Computer“ kam die Prüfung des Kürzels erst nach dem Anruf beim Bauhof. Sie steht jetzt davor.
+- **Ergänzt:** Beide Filme „Meldestelle – Ausgang“ sagen ausdrücklich, dass ein unbestätigter Ausgang liegen bleibt. Der Film zur direkten E-Mail
+  nennt diese als einzige Ausnahme. Ein Test hält die Reihenfolge fest.
+- **Freigabe:** Alle 23 Filme neu aus Produktion `621e237`, Läufe 51834086054 (Themen) und 51834086065 (Meldewege); sie ersetzen die Fassungen
+  oben. Tempo-Prüfung 23/23 ohne Abweichung. 184 Szenenübergänge und 493 Sprechpausen gemessen, alle ohne Restgeräusch.
+
+### 26.12.2026: Auch die Rückfrage von ESAS kommt vor dem Anruf
+
+- **Beanstandung des Anwenders:** Beim Meldungsausgang wurde weiterhin telefoniert, bevor die Bestätigung des Leiters geprüft war.
+- **Ursache:** In den Filmen „Stabsstelle – Ausgang ohne Computer“ und „Meldestelle – Ausgang ohne Computer“ wurde das Kürzel zwar vorher
+  angesehen, die Rückfrage von ESAS nach der Abzeichnung aber erst nach dem Anruf beantwortet.
+- **Berichtigt:** Prüfen, „Erledigt“, Rückfrage mit „Ok“, erst dann der Anruf. Im Film „Meldestelle – Ausgang mit Computer“ zeigt die Aufnahme jetzt
+  zuerst den Hinweis „Bestätigt durch“, bevor die Meldestelle weiterarbeitet.
+- **Test:** `test_scene_order.py` verlangt jetzt die beantwortete Rückfrage vor dem Anruf.
+
+### 26.12.2026: S1 ordnet erst nach dem Eintreffen zu, S6 trägt die Kontaktdaten ein
+
+- **Vorgabe des Anwenders:** Bereitstellungsraum und Reserve besetzt S1, aber erst, wenn das Eintreffen der Kräfte sichergestellt ist. Die
+  Kontaktdaten in den Kacheln trägt S6 ein.
+- **Film 04:** Neue Szene vor der Zuordnung: S1 liest in der eigenen Arbeitsansicht die Meldung, dass die Feuerwehr eingetroffen ist. Erst danach
+  berichtigt S1 die Stärke und ordnet zu. Für die Reserve gilt derselbe Ablauf.
+- **Filme 03 und 14:** Zuständigkeit von S1 und S6 ausdrücklich genannt.
+- **Stand in ESAS (nicht geändert):** Ein Merkmal „eingetroffen“ gibt es nicht, ESAS prüft das Eintreffen also nicht selbst. Nachweis ist die Meldung.
+
+- **Freigabe:** Die sechs geänderten Filme (03, 04, 14 und drei Ausgangsfilme) stammen aus Produktion `8a43a44`, Läufe 51920892036 (Themen) und
+  51920892073 (Meldewege). Die übrigen 17 bleiben aus `621e237`. Tempo-Prüfung 23/23 ohne Abweichung.
+
+### 26.12.2026: Neue Sprecherstimme
+
+- **Beanstandung des Anwenders:** Die Betonung war immer noch nicht ganz richtig. Aus fünf Hörproben hat er Probe B gewählt.
+- **Neu:** Alle 23 Filme spricht jetzt Supertonic 3, Sprecher 5 (männlich, mittlere Tonlage), weiterhin lokal und ohne Internetdienst. Das Modell
+  liest den ganzen Satz als Text. Die bisherige Stimme bekam eine Lautschrift, deren Betonungen oft nicht zum Satz passten.
+- **Aussprache:** Statt rund 100 Lautschriften genügen gut 20 Sprechschreibweisen in `aussprache.json`, z. B. für „S1“, „Stab“, „Häkchen“,
+  „BAWZ“ und „Dateiablage“. Gefunden wurden sie, indem eine Spracherkennung alle 500 Sätze gegengehört hat. In den fertigen Filmen versteht sie
+  99,5 % der Buchstaben. Ob die Betonung stimmt, kann sie nicht beurteilen; das hört der Anwender.
+- **Tempo:** Zielrate 4,8 Silben je Sekunde, das entspricht dem natürlichen Tempo der Stimme. Die Silbenzählung ist genauer („Feuerwehr“ zählt drei).
+- **Lautstärke:** Feste Verstärkung statt Aussteuern je Satz. Fester Startwert, dadurch klingt derselbe Satz in jeder Produktion gleich.
+- **Freigabe:** Alle 23 Filme aus Produktion `ace8e5c`, Läufe 51933865183 (Themen) und 51933865154 (Meldewege); sie ersetzen alle früheren
+  Fassungen. Tempo-Prüfung 23/23 ohne Abweichung, 185 Szenenübergänge und 500 Sprechpausen ohne Restgeräusch.

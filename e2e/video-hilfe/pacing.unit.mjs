@@ -31,11 +31,11 @@ test("captions are consecutive, short and retain all text", () => {
 });
 test("speech estimate matches the production voice (same table and target rate as speech.py)", async () => {
   const {spokenText, syllables, estimatedSpeechMs, sentences, TARGET_SPS, TYPE_DELAY_MS} = await import("./pacing.mjs");
-  assert.equal(spokenText("BAWZ und ÖBFV per E-Mail"), "B A W Z und Ö B F V per Ihmäil");
-  assert.equal(spokenText("S2 – Lage, LtStb"), "Es 2 – Lage, Leiter des Stabes");
+  assert.equal(spokenText("z. B. S2 – Lage, LtStb"), "zum Beispiel Ess zwei, Lage, Leiter des Stabes");
+  assert.equal(spokenText("Im Stab hakt S1 das Häkchen an, danach die Stabsstelle."), "Im Staab hakt Ess eins das Hähkchen an, danach die Staabsstelle.");
   assert.deepEqual(sentences("Die Meldung enthält z. B. einen Auftrag. Anschließend speichern."), ["Die Meldung enthält z. B. einen Auftrag.", "Anschließend speichern."]);
   assert.equal(syllables("Anschließend speichern"), 5);
   const ms = estimatedSpeechMs("Anschließend speichern. Anschließend speichern.");
-  assert.equal(ms, Math.round(450 + 2 * 5 / TARGET_SPS * 1000 + 350));
+  assert.equal(ms, Math.round(450 + 2 * 5 / TARGET_SPS * 1000 + 450));
   assert.ok(TYPE_DELAY_MS >= 50 && TYPE_DELAY_MS <= 90);
 });

@@ -3,7 +3,7 @@ import {MODULE_CATALOG,preferredWorkplaceModule} from "../../server/utils/workpl
 import {preferredWorkplace,loginTarget,WORKPLACE_MEDIA_QUERY} from "./utils/workplaceLogin.mjs";
 import S6ContactOverview from "./components/S6ContactOverview.jsx";
 import EinsatztagebuchPanel from "./pages/EinsatztagebuchPanel.jsx";
-import {createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
+import {changesBoard,createLiveRefresh,subscribeOperationalRefresh} from "./utils/liveSocket.js";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   DndContext,
@@ -740,7 +740,7 @@ useEffect(() => {
       setBoard(nb);
       updatePulseForNewBoard({oldIds,oldBoard,newBoard:nb,pulseMs:8000});
     },{defer:()=>Math.max(0,5000-(Date.now()-dragTimestampRef.current))});
-    const unsubscribe=subscribeOperationalRefresh(()=>refresh.request());
+    const unsubscribe=subscribeOperationalRefresh(()=>refresh.request(),{relevant:changesBoard});
     const timer=setInterval(()=>refresh.request(),period*1000);
     return()=>{cancelled=true;refresh.close();unsubscribe();clearInterval(timer);};
   }, [unlocked, autoEnabled]);

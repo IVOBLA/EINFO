@@ -1,86 +1,86 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:05.207
-Das Postfach nutzen alle Stabsstellen; jede ist für ihre eigenen E-Mails
+00:00:00.450 --> 00:00:04.356
+Im Postfach bearbeiten alle Stabsstellen ihre eigenen E-Mails.
 
-00:00:05.207 --> 00:00:06.198
-verantwortlich.
+00:00:04.806 --> 00:00:07.763
+Die Kommunikation des Stabes organisiert S6.
 
-00:00:06.548 --> 00:00:11.866
-Laut SKKM-Richtlinie organisiert S6 – Kommunikation die Kommunikation
+00:00:08.213 --> 00:00:12.436
+Aufträge und Anforderungen nach außen genehmigt vorher der Leiter des
 
-00:00:11.866 --> 00:00:12.713
-des Stabes.
+00:00:12.436 --> 00:00:15.068
+Stabes, und die Meldestelle fertigt sie ab.
 
-00:00:13.850 --> 00:00:16.875
-In dieser Sequenz arbeitet S4 – Versorgung.
+00:00:16.183 --> 00:00:18.391
+S4 öffnet das Postfach der Versorgung.
 
-00:00:17.225 --> 00:00:20.739
-Jede Stabsstelle hat ihr eigenes Postfach, hier S4.
+00:00:18.841 --> 00:00:22.677
+Oben wechseln Sie zwischen Eingang und Gesendet, links steht die Liste
 
-00:00:21.089 --> 00:00:24.837
-Links stehen die Ordner Eingang und Gesendet, in der Mitte die
+00:00:22.677 --> 00:00:23.554
+der Nachrichten.
 
-00:00:24.837 --> 00:00:25.562
-Nachrichten.
+00:00:24.717 --> 00:00:27.452
+Klicken Sie eine Nachricht an, dann erscheint sie rechts.
 
-00:00:26.717 --> 00:00:28.595
-Klicken Sie auf eine Nachricht.
+00:00:27.902 --> 00:00:32.032
+Ist sie für den Einsatz wichtig, übernehmen Sie sie mit Ins Protokoll
 
-00:00:28.945 --> 00:00:32.686
-Rechts stehen Absender, Empfänger, Datum, Text und Anhänge.
+00:00:32.032 --> 00:00:32.750
+als Eingang.
 
-00:00:33.036 --> 00:00:37.215
-Antworten und Ins Protokoll übernehmen stehen je nach Rechten zur
+00:00:33.200 --> 00:00:35.954
+Dadurch bekommt sie auch die Meldestelle zu sehen.
 
-00:00:37.215 --> 00:00:37.858
-Verfügung.
+00:00:37.117 --> 00:00:41.794
+Einfache Rückfragen darf S4 selbst verschicken, sofern der Leiter das so
 
-00:00:38.984 --> 00:00:42.020
-Für eine neue Nachricht wählen Sie plus Neue E-Mail.
+00:00:41.794 --> 00:00:42.638
+geregelt hat.
 
-00:00:42.370 --> 00:00:47.058
-Den Absender setzt ESAS automatisch auf das Postfach Ihrer Stabsstelle.
+00:00:43.088 --> 00:00:44.934
+Wählen Sie dafür Neue E-Mail.
 
-00:00:48.184 --> 00:00:51.195
-Im Feld An tippen Sie den Namen des Empfängers.
+00:00:45.384 --> 00:00:48.368
+Als Absender ist das eigene Postfach fix eingestellt.
 
-00:00:51.545 --> 00:00:55.585
-ESAS schlägt passende Kontakte vor; mit Enter übernehmen Sie den
+00:00:49.517 --> 00:00:52.094
+Tippen Sie die ersten Buchstaben des Namens.
 
-00:00:55.585 --> 00:00:56.216
-Vorschlag.
+00:00:52.544 --> 00:00:56.439
+Den passenden Kontakt übernehmen Sie mit der Eingabetaste.
 
-00:00:56.566 --> 00:00:59.177
-Die allgemeinen Kontakte pflegt S6.
+00:00:56.889 --> 00:00:59.684
+So schleicht sich kein Tippfehler in die Adresse ein.
 
-00:01:00.317 --> 00:01:04.431
-Tragen Sie einen eindeutigen Betreff und den Text der Nachricht ein.
+00:01:00.850 --> 00:01:04.826
+Den Text soll auch jemand verstehen, der die Vorgeschichte nicht kennt:
 
-00:01:04.781 --> 00:01:08.578
-Der Betreff erscheint beim Empfänger in der Nachrichtenliste.
+00:01:04.826 --> 00:01:08.747
+Worum geht es, bis wann wird eine Antwort gebraucht, und wer ist dafür
 
-00:01:08.928 --> 00:01:13.135
-Der Text beschreibt das Anliegen so vollständig, dass keine Rückfrage
+00:01:08.747 --> 00:01:09.307
+zuständig?
 
-00:01:13.135 --> 00:01:13.745
-nötig ist.
+00:01:09.757 --> 00:01:13.856
+Der Betreff fasst das in wenigen Wörtern zusammen, damit die Nachricht
 
-00:01:14.851 --> 00:01:19.893
-Anhänge fügen Sie unter Anhänge hinzu: Vom PC wählt Dateien vom eigenen
+00:01:13.856 --> 00:01:15.672
+im Posteingang nicht untergeht.
 
-00:01:19.893 --> 00:01:24.722
-Rechner, Aus Dateiablage nimmt Dokumente aus der gemeinsamen Ablage.
+00:01:16.783 --> 00:01:21.044
+Beilagen kommen vom eigenen Rechner oder aus der Dateiablage.
 
-00:01:25.072 --> 00:01:29.064
-Erlaubt sind bis zu zehn Dateien mit zusammen fünfzehn Megabyte.
+00:01:21.494 --> 00:01:25.592
+Möglich sind zehn Dateien mit zusammen höchstens fünfzehn Megabyte.
 
-00:01:30.184 --> 00:01:34.698
-Ins Protokoll Ausgang legt beim Senden zugleich einen Protokollausgang
+00:01:26.717 --> 00:01:29.370
+Haken Sie vorher Ins Protokoll, Ausgang an.
 
-00:01:34.698 --> 00:01:34.891
-an.
+00:01:29.820 --> 00:01:32.989
+Damit ist die Rückfrage im Geschäftsbuch nachvollziehbar.
 
-00:01:35.241 --> 00:01:39.217
-Senden verschickt die Nachricht; sie steht danach im Ordner Gesendet.
+00:01:33.439 --> 00:01:36.870
+Die gesendete E-Mail bekommt gleich eine Protokollnummer.
 

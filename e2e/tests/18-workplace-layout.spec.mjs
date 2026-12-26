@@ -11,8 +11,10 @@ async function login(browser,key){
  await expect(page).not.toHaveURL(/user-login/);
  return {context,page};
 }
+// Nur die Fenster selbst, nicht darin verschachtelte Bereiche (z. B. „Kräfteübersicht“ in der Kräfteverwaltung).
+const PANELS="section[aria-label]:not(section[aria-label] section):visible";
 async function nonOverlapping(page){
- const boxes=await page.locator("section[aria-label]:visible").evaluateAll(nodes=>nodes.map(el=>{
+ const boxes=await page.locator(PANELS).evaluateAll(nodes=>nodes.map(el=>{
    const r=el.getBoundingClientRect();return {name:el.getAttribute("aria-label"),x:r.x,y:r.y,w:r.width,h:r.height};
  }));
  expect(boxes.length).toBeGreaterThan(1);
@@ -48,7 +50,7 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     await admin.page.getByRole("toolbar",{name:"Speichern"}).getByRole("button",{name:"Speichern",exact:true}).click();
     expect((await saved).ok()).toBe(true);
    };
-   await selected.uncheck();
+   await selected.click(); // Der Eintrag wechselt sofort in die Auswahlliste; uncheck() fände ihn nicht mehr.
    await save();
    const session=await login(browser,role);
    try{
@@ -58,7 +60,7 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
     await expect(session.page.getByRole("region",{name:role+"-Aufgaben",exact:true})).toBeVisible();
    }finally{
     await session.context.close();
-    await group.getByRole("checkbox",{name:mainTitle+" hinzufügen",exact:true}).check();
+    await group.getByRole("checkbox",{name:mainTitle+" hinzufügen",exact:true}).click();
     await save();
    }
   }
@@ -123,7 +125,7 @@ test("Arbeitsplatz-Raster S1/S3: Auflösungen und Zoom-äquivalente CSS-Viewport
      await session.page.setViewportSize({width:Math.round(w/zoom),height:Math.round(h/zoom)});
      const boxes=await nonOverlapping(session.page);
      await info.attach(role+"-"+w+"-"+zoom+"-boxes",{body:JSON.stringify(boxes),contentType:"application/json"});
-     const panels=session.page.locator("section[aria-label]:visible");
+     const panels=session.page.locator(PANELS);
      for(const panel of await panels.all()){
       const handle=panel.getByRole("separator",{name:/Höhe ändern$/});
       if(await handle.count()){const old=(await panel.boundingBox()).height;await handle.press("ArrowDown");await expect.poll(async()=> (await panel.boundingBox()).height).toBe(Math.round(Math.min(Math.max(1200,old),old+50)));await nonOverlapping(session.page);}

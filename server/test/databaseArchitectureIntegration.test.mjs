@@ -808,6 +808,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
     }
     const targets = readDatabaseBootstrap(env);
     registry = createDatabaseRegistry({Pool:pg.Pool,loadTargets:()=>targets});
+    assert.equal((await registry.withCoreDbClient(c=>c.query("SHOW jit"))).rows[0].jit,"off","Board-Abfrage: JIT-Übersetzung dauert länger als das SQL-Zeitlimit");
     const {createWeatherAlertRepository}=await import("../services/weather/weatherAlertRepository.mjs");
     const weatherReceipts=createWeatherAlertRepository({read:registry.withCoreDbClient,transaction:registry.coreTransaction});
     const warning={revision:"a".repeat(64),end:new Date(Date.now()+3600e3).toISOString()};
@@ -1453,6 +1454,24 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(projectedProtocol.history.filter(h=>h.action==="print_single_non_ms").length,1);
       assert.equal(projectedProtocol.history.find(h=>h.action==="print").after.revision,0);
 
+      // Die Versionskennung der Meldungsliste ändert sich genau dann, wenn sich die Liste ändert.
+      const protocolState=()=>domain.snapshot(async(_state,read)=>({version:JSON.stringify(await read.protocolVersion()),items:JSON.stringify(await read.protocolEntries())}));
+      let listState=await protocolState();
+      const listStep=async(label,changes,work)=>{
+        const result=await work(),next=await protocolState();
+        assert.equal(next.items!==listState.items,changes,label+": Inhalt");
+        assert.equal(next.version!==listState.version,changes,label+": Kennung");
+        listState=next;return result;
+      };
+      await listStep("unverändert",false,async()=>{});
+      await listStep("Drucklaufposition",false,()=>domain.atomic({scope:active},tx=>tx.protocol.advancePrintCursor({mode:"line",lastNr:1,lastRunAt:43,actor})));
+      const versionInput={eventAt:"2026-12-04T10:00:00Z",direction:"ein",channel:"Funk",messageType:"Info",sender:"CI",content:"Kennung "+randomUUID(),
+        status:"open",details:{},actions:[{action:"Prüfen",responsibility:"S5",status:null}],recipients:[]};
+      const {entry:versionEntry}=await listStep("Anlage",true,()=>protocol.create({scope:active,actor,requestKey:randomUUID(),input:versionInput}));
+      await listStep("Bearbeitung",true,()=>protocol.revise({scope:active,id:versionEntry.id,expectedRevision:0,actor,input:{...versionInput,content:"geändert"}}));
+      await listStep("Maßnahme erledigt",true,()=>protocol.completeActions({scope:active,numbers:[Number(versionEntry.gz)],roleId:"S5",actor}));
+      await listStep("Druck",true,()=>protocol.recordPrint({scope:active,id:versionEntry.id,revision:2,attemptId:randomUUID(),actor,printer:"test",success:true,pageCount:1,recipients:["S5"]}));
+
       const fixedTask=await tasks.linkFromProtocol({scope:active,roleId:"S4",taskId:ordering[1],protocolId:reorderMessage.id,actor});
       assert.deepEqual(fixedTask.details.meta.fixedProtocolNrs,[String(reorderMessage.gz)]);
       assert.equal((await tasks.linkFromProtocol({scope:active,roleId:"S4",taskId:ordering[1],protocolId:reorderMessage.id,actor})).revision,fixedTask.revision);
@@ -2050,7 +2069,17 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await endedTasks.changeStatus({scope:runtimeScope,roleId:"S2",taskId:endedTask.item.id,toStatus:"Erledigt",actor:endedActor});
       // Board-Reset wie Neuinstallation: Einsatzdaten weg, Geschäftsbuch bleibt.
       const gzBefore=await transaction(owner=>count(owner,"public.protocol_entries"));
+      // „Board zurücksetzen“ löst Einsatzbezüge ohne neue Revision; die Kennung der Meldungsliste muss das erfassen.
+      await transaction(owner=>owner.query(`UPDATE public.protocol_entries SET incident_id=(SELECT id FROM public.incidents WHERE scenario_id=$1 LIMIT 1)
+        WHERE id=(SELECT id FROM public.protocol_entries WHERE scenario_id=$1 ORDER BY gz LIMIT 1)`,[runtimeScope.id]));
+      const listVersion=()=>runtimeDomain.snapshot(async(_state,read)=>({version:JSON.stringify(await read.protocolVersion()),
+        related:(await read.protocolEntries()).filter(item=>item.relatedIncidentId).length}));
+      const beforePurge=await listVersion();
+      assert.ok(beforePurge.related>0);
       const purged=await runtimeDomain.atomic({scope:runtimeScope,board:true},tx=>tx.incidents.purge({}));
+      const afterPurge=await listVersion();
+      assert.equal(afterPurge.related,0);
+      assert.notEqual(afterPurge.version,beforePurge.version);
       assert.ok(Number(purged.counts.incidents)>0);
       for(const table of ["incidents","incident_sections","incident_assignments","unit_assignments","vehicle_positions","group_status","unit_status"])
         assert.equal(await transaction(owner=>owner.query(`SELECT count(*)::int AS n FROM public.${table} WHERE scenario_id=$1`,[runtimeScope.id]).then(r=>r.rows[0].n)),0,table);
@@ -2123,8 +2152,8 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(receipt.replayed,false);
       assert.equal(receipt.row_counts.attachment_references,2);
       assert.ok(receipt.row_counts.protocol_history>0);
-      // inkl. Mehrkopien-Druck, der nach einem Einzeldruck die Inhaltsfelder der MS sperrt
-      assert.equal(receipt.row_counts.protocol_print_history,6);
+      // inkl. Mehrkopien-Druck, der nach einem Einzeldruck die Inhaltsfelder der MS sperrt, und Druck aus der Kennungsprüfung
+      assert.equal(receipt.row_counts.protocol_print_history,7);
       const zipPath=path.join(payloadDir,"archive","operational-core",receipt.archive_name);
       const manifestData=JSON.parse(execFileSync("unzip",["-p",zipPath,"manifest.json"],{encoding:"utf8"}));
       assert.equal(manifestData.format,"einfo-core-archive-v2");
@@ -2137,7 +2166,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(Object.keys(manifestData.files).length,Object.keys(manifestData.rowCounts).length+2);
       assert.equal(manifestData.rowCounts.attachment_references,2);
       const archivedPrints=execFileSync("unzip",["-p",zipPath,"tables/protocol_print_history.jsonl"],{encoding:"utf8"}).trim().split("\n").map(line=>JSON.parse(line));
-      assert.equal(archivedPrints.length,6);
+      assert.equal(archivedPrints.length,7);
       assert.equal(archivedPrints.filter(row=>row.print_mode==="line").length,1);
       assert.ok(archivedPrints.filter(row=>Number(row.printed_revision)===0&&row.print_mode!=="line").length===3);
       assert.equal(archivedPrints.find(row=>row.id===attempt.attemptId).page_count,3);

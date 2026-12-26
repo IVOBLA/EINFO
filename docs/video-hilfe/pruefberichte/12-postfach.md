@@ -1,13 +1,13 @@
 # Prüfbericht – E-Mail-Postfach
 
 * Datei: `videos/12-postfach.mp4` (Untertitel `12-postfach.vtt`)
-* SHA256: `d541d26eb77e23c857c5bade01f3be40d8342b053d9af7d5d3d2b69eea1eb98f`
-* Produktion: Commit `fe4c297`, Lauf [49023757004](https://github.com/IVOBLA/EINFO/actions/runs/49023757004)
-* Laufzeit: 1:39 · Lautheit -16.2 LUFS · 120 Wörter/min · 28 Untertitelzeilen
-* Zuständigkeit: Alle Stabsstellen für ihre eigenen E-Mails; S6 – Kommunikation organisiert die Kommunikation.
-* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.7 (S. 35).
-* Lernziel: Nachrichten lesen, eine E-Mail mit Kontaktvorschlag und Anhang erstellen und senden.
-* Vorschaubild: `12-postfach.jpg` bei 74.93 s
+* SHA256: `e60139a3c4f4ffccccec5a55f842a21d419265218e5706b3a0acbadbe73832fa`
+* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
+* Laufzeit: 1:37 · Lautheit -23.6 LUFS · 129 Wörter/min · 28 Untertitelzeilen
+* Zuständigkeit: Alle Stabsstellen für ihre eigenen E-Mails; S6 – Kommunikation organisiert die Kommunikation; Aufträge und Anforderungen nach außen genehmigt der Leiter des Stabes. Bedienung im Video: S4.
+* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.5.7 (S. 35) und 4.9 (S. 40): direkt eingegangene Informationen erhält die Meldesammelstelle schriftlich; ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.2.1 (S. 14): Genehmigung ausgehender Aufträge und Anforderungen.
+* Lernziel: Nachrichten lesen und übernehmen, eine Rückfrage mit Kontakt und Beilage schreiben und im Geschäftsbuch nachweisen.
+* Vorschaubild: `12-postfach.jpg` bei 73.15 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: S4 – Versorgung
-* Personenanimationen: Zuständig: alle Stabsfunktionen
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: S4 – Versorgung
+* Personenanimationen: 
 * Szenen: 8
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Alle Stabsstellen für ihre eigenen E-Mails; S6 – Kommunikation organisiert die Kommunikation.). Quelle: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.5.7 (S. 35)..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+Aufträge und Anforderungen genehmigt der Leiter (E-31 4.2.1). Gezeigt wird nur eine Rückfrage mit Eintrag ins Geschäftsbuch statt der früheren Bestellung ohne Genehmigung.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,35 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 1,00–1,00, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 4,79 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 8 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99 % der Buchstaben gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

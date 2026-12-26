@@ -1,12 +1,7 @@
 """Aussprache und Sprechrate der Hilfevideos (gemeinsam für Produktion und Prüfung).
 
-* spoken_text(): Untertiteltext -> Text für die Sprachsynthese. Abkürzungen, die
-  buchstabiert werden (SKKM, BAWZ, ÖBFV …), und englische Ausdrücke (E-Mail)
-  werden so umgeschrieben, dass das deutsche Piper-Modell sie richtig spricht.
-  Die Untertitel behalten die Schreibweise.
-* syllables(): Silbenzahl des gesprochenen Textes; Grundlage für die
-  einheitliche Sprechrate (TARGET_SPS) in final_candidate.voice() und für die
-  Tempo-Prüfung (pacing_report.py).
+* spoken_text(): Untertiteltext -> Text für die Sprachausgabe (Abkürzungen ausgeschrieben).
+* syllables(): Silbenzahl des Textes, für die Haltezeit bei der Aufnahme und die Sprechrate der fertigen Filme.
 Die Tabelle liegt in aussprache.json, damit auch pacing.mjs (Aufnahme) dieselbe
 Sprechdauer schätzt wie die Produktion.
 """
@@ -18,6 +13,8 @@ _TABLE = json.loads((Path(__file__).with_name("aussprache.json")).read_text(enco
 TARGET_SPS = float(_TABLE["zielSilbenProSekunde"])
 _RULES = [(re.compile(r["muster"], re.I if r.get("ignoreCase") else 0), r["ersatz"]) for r in _TABLE["regeln"]]
 
+_KERN = re.compile(r"äu|eu|ei|ai|au|ie|ee|aa|oo|[aeiouyäöü]")
+
 
 def spoken_text(text):
     out = text
@@ -27,13 +24,13 @@ def spoken_text(text):
 
 
 def syllables(text):
-    """Silben über Vokalgruppen; Wörter ohne Vokal (einzelne Buchstaben, Ziffern) zählen als eine Silbe."""
+    """Silben über Vokale und Doppellaute; Wörter ohne Vokal zählen eine."""
     count = 0
     for word in re.findall(r"[\wÄÖÜäöüß]+", text):
         if word.isdigit():
             count += max(1, len(word))  # „15“ ≈ „fünf-zehn“; grob, aber stabil
             continue
-        count += len(re.findall(r"[aeiouyäöü]+", word.lower())) or 1
+        count += len(_KERN.findall(word.lower().replace("tion", "tjon").replace("qu", "qw"))) or 1
     return count
 
 
@@ -48,7 +45,7 @@ def sentences(text):
     return [s.replace('\uE000', '.').strip() for s in re.split(r'(?<=[.!?])\s+', protected.strip()) if s.strip()]
 
 
-def estimated_seconds(text, pause=0.35, lead=0.45):
+def estimated_seconds(text, pause=0.45, lead=0.45):
     """Erwartete Sprechdauer bei der Zielrate (für Haltezeiten und statische Prüfungen)."""
     parts = sentences(text)
     return lead + sum(spoken_syllables(s) / TARGET_SPS for s in parts) + pause * max(0, len(parts) - 1)

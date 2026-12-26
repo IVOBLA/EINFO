@@ -522,6 +522,8 @@ test("Installierte EINFO-Instanz " + MODE + " @realistic", async () => {
           }
         });
       });
+      // Seite verlassen: Sonst bleibt ein schon vor der Zählung geöffneter WebSocket bestehen und wird nicht erfasst.
+      await viewer.page.goto("about:blank");
       await viewer.page.goto("/#/protokoll", { timeout: 60000 });
       await expect(viewer.page.locator("table").first()).toBeVisible({ timeout: 60000 });
     }

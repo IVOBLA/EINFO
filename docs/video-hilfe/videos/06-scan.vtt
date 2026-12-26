@@ -1,110 +1,92 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:04.627
-Für eingescannte Meldezettel ist die Meldestelle zuständig.
+00:00:00.450 --> 00:00:03.868
+Auch handschriftliche Meldezettel erfasst die Meldestelle.
 
-00:00:04.977 --> 00:00:10.044
-Laut ÖBFV-Behelf E-31 verschriftlicht sie eingehende Informationen; sie
+00:00:04.318 --> 00:00:07.824
+Der Scan erspart das Abtippen, aber nicht die Kontrolle.
 
-00:00:10.044 --> 00:00:14.683
-prüft die erkannten Angaben gegen das Original und erfasst sie im
+00:00:08.274 --> 00:00:10.118
+Es gilt, was auf dem Zettel steht.
 
-00:00:14.683 --> 00:00:15.682
-Geschäftsbuch.
+00:00:11.250 --> 00:00:15.294
+Im Scan-Eingang liest die Meldestelle ausgefüllte Formulare ein.
 
-00:00:16.783 --> 00:00:19.283
-Die Meldestelle öffnet den Scan-Eingang.
+00:00:15.744 --> 00:00:17.025
+Nötig sind Passmarken.
 
-00:00:19.633 --> 00:00:24.314
-Eingelesen werden nur Meldezettel mit Passmarken, das sind die schwarzen
+00:00:17.475 --> 00:00:21.231
+Das sind die dicken schwarzen Winkel an den vier Ecken des Rahmens.
 
-00:00:24.314 --> 00:00:25.744
-Quadrate in den Ecken.
+00:00:21.681 --> 00:00:23.801
+An ihnen richtet ESAS das Blatt aus.
 
-00:00:26.094 --> 00:00:29.633
-An ihnen richtet ESAS das Blatt aus und findet die Felder.
+00:00:24.917 --> 00:00:29.283
+Liegen die Blätter im Netzwerkscanner, wählen Sie Einzug oder Glas und
 
-00:00:30.783 --> 00:00:35.071
-Am Netzwerkscanner wählen Sie die Quelle: Einzug für mehrere Blätter
+00:00:29.283 --> 00:00:31.279
+starten mit Meldezettel scannen.
 
-00:00:35.071 --> 00:00:37.215
-oder Glas für ein einzelnes Blatt.
+00:00:31.729 --> 00:00:36.865
+Ohne Scanner genügt ein Foto: Über Dateien hochladen nimmt ESAS Bilder
 
-00:00:37.565 --> 00:00:40.357
-Meldezettel scannen startet das Einlesen.
+00:00:36.865 --> 00:00:38.259
+und PDF-Dateien an.
 
-00:00:40.707 --> 00:00:46.051
-Ohne Scanner laden Sie JPEG-, PNG- oder PDF-Dateien über Dateien
+00:00:39.383 --> 00:00:41.647
+Jedes Blatt erscheint als eigene Karte.
 
-00:00:46.051 --> 00:00:46.886
-hochladen.
+00:00:42.097 --> 00:00:45.325
+Aus dem ausgefüllten Leerformular wird ein neuer Eintrag.
 
-00:00:48.050 --> 00:00:51.166
-Jeder eingelesene Zettel erscheint als Karte.
+00:00:45.775 --> 00:00:49.692
+Der zweite Zettel trägt einen QR-Code, deshalb ordnet ihn ESAS der
 
-00:00:51.516 --> 00:00:54.643
-Ein Leerformular wird als neuer Eintrag angeboten.
+00:00:49.692 --> 00:00:51.531
+Meldung zwölf als Ergänzung zu.
 
-00:00:54.993 --> 00:00:59.371
-Ein bereits gedruckter Meldezettel trägt einen QR-Code und wird als
-
-00:00:59.371 --> 00:01:03.618
-Ergänzung seiner bestehenden Meldung erkannt, hier Meldung zwölf.
-
-00:01:03.968 --> 00:01:06.665
-So entsteht keine zweite Protokollnummer.
-
-00:01:07.784 --> 00:01:11.950
-Die Karte zeigt, wie viele Felder Handschrift enthalten und ob die
-
-00:01:11.950 --> 00:01:13.528
-Texterkennung fertig ist.
-
-00:01:13.878 --> 00:01:15.641
+00:00:52.650 --> 00:00:54.461
 Öffnen Sie das Leerformular.
 
-00:01:16.784 --> 00:01:21.561
-Links sehen Sie das eingescannte Original, im Formular die erkannten
+00:00:54.911 --> 00:00:57.927
+Angekreuzte Felder sind darin schon übernommen.
 
-00:01:21.561 --> 00:01:22.123
-Angaben.
+00:00:59.050 --> 00:01:02.451
+Über dem Formular sehen Sie den Ausschnitt mit der Handschrift.
 
-00:01:22.473 --> 00:01:26.732
-Eindeutige Werte sind bereits eingetragen, etwa der Absender.
+00:01:02.901 --> 00:01:06.976
+Ist die Erkennung mit KI eingeschaltet, steht darunter ein Vorschlag.
 
-00:01:27.082 --> 00:01:31.569
-Unsichere Erkennungen bleiben als Teilvorschlag neben dem Feld stehen.
+00:01:07.426 --> 00:01:09.760
+Teilvorschlag heißt, dass nicht alles lesbar war.
 
-00:01:32.717 --> 00:01:36.516
-Vergleichen Sie jeden Vorschlag Wort für Wort mit dem Original.
+00:01:10.917 --> 00:01:14.400
+Lesen Sie Handschrift und Vorschlag Wort für Wort nebeneinander.
 
-00:01:36.866 --> 00:01:39.831
-Übernehmen fügt den Teilvorschlag in das Feld ein.
+00:01:14.850 --> 00:01:17.327
+Mit Übernehmen kommt der Text ins Formular.
 
-00:01:40.181 --> 00:01:43.154
-Fehler korrigieren Sie direkt im Formular.
+00:01:17.777 --> 00:01:19.595
+Lesefehler bessern Sie dort aus.
 
-00:01:44.317 --> 00:01:48.944
-Ergänzen Sie fehlende Angaben wie den Kanal und prüfen Sie Ergeht an.
+00:01:20.717 --> 00:01:24.978
+Fehlt auf dem Zettel etwas, tragen Sie es nach, zum Beispiel Bote als
 
-00:01:49.294 --> 00:01:53.893
-Die Protokollnummer wird nie aus der Handschrift übernommen; sie vergibt
+00:01:24.978 --> 00:01:25.349
+Kanal.
 
-00:01:53.893 --> 00:01:54.213
-ESAS.
+00:01:25.799 --> 00:01:29.300
+Achten Sie darauf, dass der Leiter des Stabes angekreuzt ist.
 
-00:01:55.317 --> 00:01:57.867
-Erst Speichern legt den Protokolleintrag an.
+00:01:30.450 --> 00:01:33.010
+Erst mit Speichern entsteht die Meldung samt Nummer.
 
-00:01:58.217 --> 00:02:02.715
-Der Scan wird dabei in der Dateiablage im Ordner Meldezettel-Scans
+00:01:33.460 --> 00:01:36.947
+Das Bild des Zettels liegt danach in der Dateiablage unter
 
-00:02:02.715 --> 00:02:03.328
-abgelegt.
+00:01:36.947 --> 00:01:38.030
+Meldezettel-Scans.
 
-00:02:03.678 --> 00:02:08.322
-Mit Verwerfen im Scan-Eingang entfernen Sie einen Fehlscan, ohne etwas
-
-00:02:08.322 --> 00:02:10.180
-ins Protokoll zu übernehmen.
+00:01:38.480 --> 00:01:41.497
+Fehlscans entfernen Sie im Scan-Eingang mit Verwerfen.
 

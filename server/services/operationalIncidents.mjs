@@ -265,8 +265,9 @@ export function createOperationalIncidents({scenarios,transaction}){
     if(typeof includeArchived!=="boolean")throw fail("Archivfilter ungültig");
     text(scenarioId,"Ereignis-ID",{max:200});
     // Current and closed projections are distinct. Completed sections sum each
-    // card's frozen manpower and deduplicate historical vehicle IDs.
-    return transaction(async client=>(await prepared(client,"core-board-read-v20",`WITH selected AS (
+    // card's frozen manpower and deduplicate historical vehicle IDs. Beide Summen werden je Abschnitt
+    // einmal gebildet, nicht je Karte über das ganze Board (sonst wächst der Aufwand quadratisch).
+    return transaction(async client=>(await prepared(client,"core-board-read-v21",`WITH selected AS (
       SELECT ${columns(incidentColumns,"i")} FROM public.incidents i
       WHERE i.scenario_id=$1 AND ($2::boolean OR i.archived_at IS NULL)
         AND ($3::uuid IS NULL OR i.id=$3 OR i.area_card_id=$3)
@@ -299,18 +300,24 @@ export function createOperationalIncidents({scenarios,transaction}){
     ), children AS (
       SELECT area_card_id,sum(active_direct_units) AS units,sum(active_direct_personnel) AS persons
       FROM direct WHERE area_card_id IS NOT NULL AND column_id<>'erledigt' GROUP BY area_card_id
+    ), closed_members AS (
+      SELECT id AS section_id,closed_personnel,closed_direct_unit_ids FROM direct
+        WHERE column_id='erledigt' AND card_kind='section'
+      UNION ALL
+      SELECT area_card_id,closed_personnel,closed_direct_unit_ids FROM direct
+        WHERE column_id='erledigt' AND area_card_id IS NOT NULL
+    ), closed_persons AS (
+      SELECT section_id,sum(closed_personnel) AS persons FROM closed_members GROUP BY section_id
+    ), closed_units AS (
+      SELECT m.section_id,count(DISTINCT ids.unit_id) AS units
+      FROM closed_members m CROSS JOIN LATERAL unnest(m.closed_direct_unit_ids) AS ids(unit_id) GROUP BY m.section_id
     )
     SELECT ${columns(incidentColumns,"i")},i.creator_label,i.area_color,i.assigned_unit_ids,i.active_direct_units,i.active_direct_personnel,i.ever_unit_ids,i.ever_unit_labels,i.closed_direct_unit_ids,i.closed_direct_units,CASE WHEN i.card_kind='section' AND i.column_id<>'erledigt' THEN i.active_direct_units+COALESCE(ch.units,0) END AS active_section_units,
       CASE WHEN i.card_kind='section' AND i.column_id<>'erledigt' THEN i.active_direct_personnel+COALESCE(ch.persons,0) END AS active_section_personnel,
-      CASE WHEN i.card_kind='section' AND i.column_id='erledigt' THEN hist.units END AS closed_section_units,
-      CASE WHEN i.card_kind='section' AND i.column_id='erledigt' THEN hist.persons END AS closed_section_personnel
+      CASE WHEN i.card_kind='section' AND i.column_id='erledigt' THEN COALESCE(cu.units,0) END AS closed_section_units,
+      CASE WHEN i.card_kind='section' AND i.column_id='erledigt' THEN cp.persons END AS closed_section_personnel
     FROM direct i JOIN public.board_columns c ON c.id=i.column_id LEFT JOIN children ch ON ch.area_card_id=i.id
-    LEFT JOIN LATERAL (
-      SELECT (SELECT count(DISTINCT unit_id) FROM direct d CROSS JOIN LATERAL unnest(d.closed_direct_unit_ids) AS ids(unit_id)
-        WHERE d.column_id='erledigt' AND (d.id=i.id OR d.area_card_id=i.id)) AS units,
-        sum(d.closed_personnel) AS persons
-      FROM direct d WHERE d.column_id='erledigt' AND (d.id=i.id OR d.area_card_id=i.id)
-    ) hist ON i.card_kind='section' AND i.column_id='erledigt'
+    LEFT JOIN closed_persons cp ON cp.section_id=i.id LEFT JOIN closed_units cu ON cu.section_id=i.id
     WHERE ($3::uuid IS NULL OR i.id=$3)
     ORDER BY c.sort_order,i.sort_order,i.human_id`,[scenarioId,includeArchived,incidentId])).rows.map(row=>{
       const result=rowValue(row);

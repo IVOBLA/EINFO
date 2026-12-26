@@ -1,13 +1,13 @@
 # Prüfbericht – Stabsstelle – Ausgang ohne Computer
 
 * Datei: `videos/meldewege/Stabsstelle-Ausgang-LtStb-ohne-computer.mp4` (Untertitel `Stabsstelle-Ausgang-LtStb-ohne-computer.vtt`)
-* SHA256: `5f078c9496857f95b29e51cc3ead6bc8542dde8504e118182b5b73508daaaa77`
-* Produktion: Commit `a5628c7`, Lauf [49386105479](https://github.com/IVOBLA/EINFO/actions/runs/49386105479)
-* Laufzeit: 3:42 · Lautheit -16.0 LUFS · 119 Wörter/min · 62 Untertitelzeilen
-* Zuständigkeit: S2 erstellt; Leiter des Stabes kontrolliert am Ausdruck; Meldestelle vervollständigt und übermittelt
-* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
-* Lernziel: Ausgang ohne Kanal erfassen, am Ausdruck abzeichnen lassen, an die Meldestelle übergeben; Meldestelle vervollständigt, übermittelt, erledigt und teilt aus.
-* Vorschaubild: `Stabsstelle-Ausgang-LtStb-ohne-computer.jpg` bei 99.95 s
+* SHA256: `a136c22831618c005226d7f3a057b20810ea995ebdf188e925077375e11710cb`
+* Produktion: Commit `ace8e5c`, Lauf [51933865154](https://github.com/IVOBLA/EINFO/actions/runs/51933865154)
+* Laufzeit: 2:29 · Lautheit -23.7 LUFS · 141 Wörter/min · 46 Untertitelzeilen
+* Zuständigkeit: S2 – Lage erstellt; der Leiter des Stabes genehmigt am Ausdruck; die Meldestelle vervollständigt, übermittelt und verteilt
+* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.2.1 (S. 14): Schriftform durch das zuständige Sachgebiet, Genehmigung, Abfertigung durch die Meldesammelstelle; Teil C Nr. 2 (S. 33).
+* Lernziel: Einen Ausgang schreiben, am Ausdruck genehmigen lassen und bis zur Verteilung begleiten.
+* Vorschaubild: `Stabsstelle-Ausgang-LtStb-ohne-computer.jpg` bei 67.44 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: S2 – Lage → Meldestelle
-* Personenanimationen: Zuständig: S2 – Lage; S2 – Lage → Leiter des Stabes; Leiter des Stabes → S2 – Lage → Meldestelle; Meldestelle → externer Empfänger; Meldestelle → Leiter des Stabes · S4
-* Szenen: 18
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: S2 – Lage → Stabsfunktion: Meldestelle
+* Personenanimationen: ; ; ; ; 
+* Szenen: 15
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (S2 erstellt; Leiter des Stabes kontrolliert am Ausdruck; Meldestelle vervollständigt und übermittelt). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+S2 stellt eine Frage zur Lage (gesperrte Straßen) statt eines Materialtransports, der zu S4 gehört. Genehmigung am Ausdruck und Abfertigung durch die Meldestelle nach E-31 4.2.1. Kürzel und Rückfrage von ESAS werden vor dem Anruf erledigt.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,34 Silben/s, größte Abweichung eines Satzes 5 %, Bildstreckung 0,90–1,04 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 4,81 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 15 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99 % der Buchstaben gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

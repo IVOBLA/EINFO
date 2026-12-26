@@ -94,13 +94,22 @@ function scopedRead(services,state,ensureOpen,client){
         FROM public.operational_audit WHERE scenario_id=$1 AND entity_type IN('unit','group','attachment')
       ) SELECT family,entity_id,revision,recorded_at,action,actor_label,snapshot,previous FROM histories ORDER BY recorded_at,family,entity_id,revision`,[scenarioId])).rows;
     },
-    protocolVisibility:async()=>{
+    // Kennung genau der Daten, aus denen protocolEntries() entsteht. Einsätze, Aufgaben, Sperren oder
+    // GPS-Positionen ändern sie nicht, sonst lädt jeder Browser die ganze Liste umsonst neu.
+    // - Jede Bearbeitung erhöht die Revision und schreibt genau eine Historienzeile (Primärschlüssel).
+    // - „Board zurücksetzen“ (core-019) löst nur incident_id, ohne neue Revision: daher eigens enthalten.
+    // - Drucknachweise werden nur angefügt. Titel und Stab fließen in Altbestände ohne businessContext ein.
+    // - Die Datenbank-OID, weil eine Rücksicherung Core durch eine andere Datenbank ersetzt.
+    // Neue Quellen in projectOperationalProtocol müssen hier ergänzt werden.
+    protocolVersion:async()=>{
       ensureOpen();
-      // The repeatable-read snapshot covers entries, their history, prints and scenario metadata.
-      // Include the DB OID because a managed restore can replace Core with a different database.
-      const {rows:[row]}=await client.query(`SELECT oid::text AS database_oid,pg_current_snapshot()::text AS visibility
-        FROM pg_catalog.pg_database WHERE datname=current_database()`);
-      return [row.database_oid,row.visibility];
+      const {rows:[row]}=await client.query(`SELECT
+        (SELECT oid::text FROM pg_catalog.pg_database WHERE datname=current_database()) AS database_oid,
+        (SELECT md5(string_agg(e.id::text||':'||e.revision||':'||coalesce(e.incident_id::text,'-'),',' ORDER BY e.gz))
+          FROM public.protocol_entries e WHERE e.scenario_id=$1) AS entries,
+        (SELECT md5(string_agg(p.id::text,',' ORDER BY p.id)) FROM public.protocol_print_history p
+          JOIN public.protocol_entries e ON e.id=p.entry_id WHERE e.scenario_id=$1) AS prints`,[scenarioId]);
+      return [row.database_oid,row.entries,row.prints,state.title??null,state.stab??null];
     },
     protocolEntries:async()=>projectOperationalProtocol(await protocol.list(),await protocol.journal(),await protocol.printJournal(),state),
     protocolEntry:async({nr})=>{

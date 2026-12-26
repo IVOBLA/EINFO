@@ -1090,3 +1090,38 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Umsetzung:** Was ESAS sicher zählen oder auflisten kann, beantwortet es ohne Modell. Alles andere geht mit gezählten Zahlen und passenden Einträgen an das Modell. Aufgaben anderer Stellen stehen in der gemeinsamen Lageanalyse nur als Anzahl. Entfernungen haben immer einen genannten Bezugspunkt, bei unklarem Ort fragt ESAS nach.
 - **Nicht umgesetzt:** SQL-Abfragen durch das Modell, Werkzeugaufrufe, Embeddings über Einsatzdaten, Fahrzeiten und Straßenentfernungen.
 - **Offen:** Messung am NUC mit den neuen Benchmark-Gruppen und fachliche Abnahme durch den Anwender.
+
+## 25.12.2026 – Hilfevideos: SKKM als Grundregel, keine doppelten Texte, bessere Sprache
+
+- **Vorgabe:** Alle Hilfevideos fachlich prüfen, sprachlich verbessern und keine Beschreibung doppelt verwenden. SKKM ist die Grundregel. In ESAS führt jede Rolle ihre eigenen Tätigkeiten aus. Die Animation richtet sich nach dem korrigierten Text, nicht umgekehrt.
+- **Festlegungen:**
+  1. Maßgeblich ist die SKKM-Richtlinie in der 2. Auflage (Fassung 20.08.2026), ergänzend die ÖBFV Info E-31. Reine ESAS-Festlegungen sind im Katalog als solche bezeichnet.
+  2. Im Film bedient die Rolle, die laut SKKM zuständig ist und in ESAS das Recht dazu hat.
+  3. Alle Sprechertexte stehen in `e2e/video-hilfe/sprechertexte.json`. Ein Test verhindert gleiche und fast gleiche Sätze, Animationstitel und Katalogbeschreibungen.
+  4. Der direkte E-Mail-Versand durch eine Stabsstelle wird nur unter der Voraussetzung gezeigt, dass der Leiter des Stabes ihn so festgelegt hat.
+- **Umsetzung:** 22 Filme neu getextet, aufgenommen und vertont; Einzelheiten in `docs/video-hilfe/AENDERUNGEN.md`.
+- **Nicht umgesetzt:** keine Änderung an ESAS selbst.
+
+## 25.12.2026 – Hilfevideos: Stabsübung auch mit Leiter ohne Computer, Ton ohne Rauschen
+
+- **Vorgabe:** Zwischen den Szenen darf kein Rauschen zu hören sein. Die Stabsübung soll auch zeigen, wie es läuft, wenn der Leiter des Stabes keinen Computer hat.
+- **Umsetzung:** Alle Filme neu vertont, die Produktion prüft Rauschen und den Abstand von Ton und Untertiteln. Neuer Film `16-stabsuebung-ohne-computer`, auswählbar im Demomodus unter „Einführung“.
+- **Nicht umgesetzt:** keine Änderung an Meldungen, Aufgaben oder Rechten.
+
+## 25.12.2026 – Meldungsausgänge: Bestätigung durch den Leiter vor der Weiterleitung
+
+- **Vorgabe:** Bei Meldungsausgängen bestätigt der Leiter des Stabes immer, bevor die Meldestelle weiterleitet. Ausnahme ist nur die direkte Kommunikation durch ein Sachgebiet selbst.
+- **Umsetzung in den Hilfevideos:** Reihenfolge und Texte der Ausgangsfilme berichtigt, Test ergänzt.
+- **Stand in ESAS (nicht geändert):** Druck und „Erledigt“ sind ohne Bestätigung gesperrt; arbeitet der Leiter ohne Computer, bestätigt die Meldestelle beim Abschluss, dass das Original abgezeichnet ist.
+- **Nachtrag 26.12.2026:** Der Anwender hat beanstandet, dass im Film weiterhin vor der Prüfung telefoniert wird. In den beiden Filmen „Ausgang ohne Computer“ kam die Rückfrage von ESAS („bereits durch LtStb manuell abgezeichnet“) erst nach dem Anruf. Jetzt klickt die Meldestelle zuerst auf „Erledigt“, bestätigt die Abzeichnung und telefoniert danach. ESAS bietet diese Bestätigung nur zusammen mit „Erledigt“ an, die Meldung gilt dort also schon vor dem Anruf als erledigt.
+
+## 26.12.2026 – S1 besetzt Bereitstellungsraum und Reserve, S6 trägt die Kontaktdaten ein
+
+- **Vorgabe:** Kräfte ordnet dem Bereitstellungsraum oder der Reserve S1 zu. Vorher muss S1 sicherstellen, dass sie dort eingetroffen sind. Die Kontaktdaten in den Kacheln trägt S6 ein.
+- **Umsetzung in den Hilfevideos:** Filme 03, 04 und 14 berichtigt, Test ergänzt. Film 04 zeigt die Eintreffmeldung an S1 vor der Zuordnung.
+- **Stand in ESAS (nicht geändert):** S1 und S6 haben die nötigen Rechte. Rollen mit Schreibrecht am Einsatzboard können beides ebenfalls; ein Merkmal „eingetroffen“ gibt es nicht.
+
+## 26.12.2026 – Hilfevideos: neue Sprecherstimme
+
+- **Vorgabe:** Besserer Sprecher mit richtiger Betonung. Der Anwender hat aus fünf Hörproben Probe B gewählt.
+- **Umsetzung:** Alle 23 Hilfevideos mit Supertonic 3, Sprecher 5 neu vertont (lokal, ohne Internetdienst, nur in der Videoproduktion). Auf dem Einsatzrechner läuft dafür nichts zusätzlich.

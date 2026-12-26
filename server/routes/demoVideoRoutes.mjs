@@ -29,6 +29,7 @@ export const DEFAULT_CATALOG={
     ["07-sprache","Spracheingabe"],["08-aufgaben","Aufgaben"],["09-lagekarte","Lagekarte"],
     ["10-wetter-pegel","Wetter und Pegel"],["11-protokolle","Protokolle"],["12-postfach","Postfach"],
     ["13-dateiablage","Dateiablage"],["14-kontakte","Kontakte"],["15-stabsuebung","Stabsübung"],
+    ["16-stabsuebung-ohne-computer","Stabsübung (Leiter ohne Computer)"],
   ].map(([datei,kartentitel])=>({datei,kartentitel,gruppe:"einfuehrung"})),
   meldewege:[
     ["Meldestelle-Eingang-LtStb-mit-computer","Meldestelle: Eingang","meldeweg-mit-computer"],

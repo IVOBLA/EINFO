@@ -1,86 +1,92 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:05.167
-Mit Fahrzeugen und Mannschaft arbeiten S1 – Personal und S3 – Einsatz.
+00:00:00.450 --> 00:00:04.930
+Um Fahrzeuge und Mannschaft kümmern sich S1 – Personal und S3 – Einsatz.
 
-00:00:05.517 --> 00:00:09.731
-S1 führt die Stärkeübersicht: wie viele Kräfte zu welchem Zeitpunkt im
+00:00:05.380 --> 00:00:09.558
+S1 führt die Kräfteübersicht: Wer steht im Einsatz, wer ist noch frei,
 
-00:00:09.731 --> 00:00:11.898
-Einsatz stehen und welche frei sind.
+00:00:09.558 --> 00:00:11.290
+und wo ist eine Ablöse nötig?
 
-00:00:12.248 --> 00:00:15.952
-S3 teilt die Kräfte den Einsatzstellen und Abschnitten zu;
+00:00:11.740 --> 00:00:14.876
+Auch Bereitstellungsraum und Reserve besetzt S1.
 
-00:00:15.952 --> 00:00:19.719
-Kräfteeinteilung und Stärkeübersicht müssen übereinstimmen.
+00:00:15.326 --> 00:00:18.641
+S3 plant, welche Feuerwehr an welcher Stelle arbeitet.
 
-00:00:20.069 --> 00:00:24.904
-Im Video bedient S2 das Board, weil ESAS die Bearbeitung standardmäßig
+00:00:19.091 --> 00:00:22.063
+Beide Übersichten müssen übereinstimmen.
 
-00:00:24.904 --> 00:00:25.733
-S2 freigibt.
+00:00:23.183 --> 00:00:26.002
+S3 teilt dem Abschnitt West eine Feuerwehr zu.
 
-00:00:26.850 --> 00:00:29.710
-In dieser Sequenz arbeitet S2 – Lage.
+00:00:26.452 --> 00:00:30.055
+Links stehen die freien Einheiten, geordnet nach Feuerwehren.
 
-00:00:30.060 --> 00:00:33.343
-Links sind die Feuerwehren mit ihren Fahrzeugen gruppiert.
+00:00:30.505 --> 00:00:34.214
+Ziehen Sie das Gruppensymbol auf die Kachel, dann kommen alle
 
-00:00:33.693 --> 00:00:38.124
-S3 disponiert ganze Feuerwehren oder einzelne Fahrzeuge zu den
+00:00:34.214 --> 00:00:36.403
+verfügbaren Fahrzeuge gemeinsam mit.
 
-00:00:38.124 --> 00:00:39.196
-Einsatzkacheln.
+00:00:37.517 --> 00:00:41.604
+Die Kachel zeigt sofort, wie viele Fahrzeuge und Personen dem Abschnitt
 
-00:00:39.546 --> 00:00:42.027
-Hier sind zwei Fahrzeuge bereits zugeordnet.
+00:00:41.604 --> 00:00:42.295
+unterstehen.
 
-00:00:43.183 --> 00:00:47.563
-Die Abschnittskachel summiert die direkt zugewiesenen Kräfte und die
+00:00:42.745 --> 00:00:46.168
+Die Kräfte seiner freien Bereiche sind schon eingerechnet.
 
-00:00:47.563 --> 00:00:49.689
-Kräfte der zugeordneten Bereiche.
+00:00:47.317 --> 00:00:50.317
+Nun übernimmt S1 in der eigenen Arbeitsansicht.
 
-00:00:50.039 --> 00:00:53.459
-Die Gesamtzähler zählen dasselbe Fahrzeug nicht doppelt.
+00:00:50.767 --> 00:00:54.414
+Links stehen alle Einheiten mit Status und Mannschaft, rechts die
 
-00:00:53.809 --> 00:00:57.124
-Aus diesen Zahlen führt S1 die Stärkenübersicht.
+00:00:54.414 --> 00:00:55.761
+Abschnitte und Bereiche.
 
-00:00:58.250 --> 00:01:02.771
-Klicken Sie auf die Mannschaftszahl, um eine gemeldete Gesamtstärke zu
+00:00:56.211 --> 00:00:59.432
+Gesucht wird die Feuerwehr Musterdorf, die vorerst im
 
-00:01:02.771 --> 00:01:03.546
-korrigieren.
+00:00:59.432 --> 00:01:01.376
+Bereitstellungsraum warten soll.
 
-00:01:03.896 --> 00:01:06.158
-Hier erhöhen wir sie von acht auf zehn.
+00:01:02.517 --> 00:01:06.817
+Bevor S1 sie dort zuordnet, muss feststehen, dass sie angekommen ist.
 
-00:01:07.317 --> 00:01:09.883
-Speichern übernimmt die neue Gesamtstärke.
+00:01:07.267 --> 00:01:11.321
+Den Nachweis liefert diese Meldung: Musterdorf ist mit neun Personen im
 
-00:01:10.233 --> 00:01:13.445
-Die zugeordneten Fahrzeuge bleiben unverändert.
+00:01:11.321 --> 00:01:13.206
+Bereitstellungsraum eingetroffen.
 
-00:01:14.584 --> 00:01:17.643
-In dieser Sequenz arbeitet S1 – Personal.
+00:01:13.656 --> 00:01:16.025
+Fehlt so eine Meldung, fragt S1 vor Ort nach.
 
-00:01:17.993 --> 00:01:22.604
-Zum Bereitstellen von Kräften arbeitet S1 in seiner Arbeitsansicht.
+00:01:17.183 --> 00:01:20.058
+Gemeldet sind neun Personen, eingetragen nur sechs.
 
-00:01:22.954 --> 00:01:27.033
-Links stehen die Feuerwehren mit ihren Einheiten, rechts die Räume.
+00:01:20.508 --> 00:01:25.031
+S1 überschreibt die Zahl in der Zeile der Feuerwehr und bestätigt mit
 
-00:01:27.383 --> 00:01:32.071
-Meldet S4, dass eine Einheit im Bereitstellungsraum eingetroffen ist,
+00:01:25.031 --> 00:01:26.145
+der Eingabetaste.
 
-00:01:32.071 --> 00:01:33.838
-verschiebt S1 sie dorthin.
+00:01:26.595 --> 00:01:28.861
+Damit stimmt die Personalstärke wieder.
 
-00:01:34.984 --> 00:01:38.048
-Ziehen Sie die Einheit auf den Bereitstellungsraum.
+00:01:29.983 --> 00:01:33.140
+Erst jetzt zieht S1 die Feuerwehr auf den Bereitstellungsraum.
 
-00:01:38.398 --> 00:01:41.092
-Die Zuordnung der Einheit zeigt danach den Raum.
+00:01:33.590 --> 00:01:37.325
+In der Spalte Zuordnung steht gleich darauf, wo sie sich befindet.
+
+00:01:37.775 --> 00:01:42.380
+Bei der Reserve gehen Sie genauso vor: Eintreffen sicherstellen, dann
+
+00:01:42.380 --> 00:01:42.981
+zuordnen.
 

@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – eingehende Meldung
 
 * Datei: `videos/05-meldestelle.mp4` (Untertitel `05-meldestelle.vtt`)
-* SHA256: `e72cf014995bf46dfc222ab6061ab415bc405c78ad871abc854ea0c45f79589f`
-* Produktion: Commit `fe4c297`, Lauf [49023757004](https://github.com/IVOBLA/EINFO/actions/runs/49023757004)
-* Laufzeit: 1:22 · Lautheit -15.5 LUFS · 119 Wörter/min · 22 Untertitelzeilen
-* Zuständigkeit: Meldestelle (Meldesammelstelle): nimmt eingehende Informationen entgegen, trägt sie ins Geschäftsbuch ein, legt sie dem Leiter des Stabes vor und verteilt sie.
-* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1–4.1.3 (S. 12–13); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44).
-* Lernziel: Eine eingehende Meldung vollständig erfassen, den Leiter des Stabes unter Ergeht an markieren und speichern.
-* Vorschaubild: `05-meldestelle.jpg` bei 61.78 s
+* SHA256: `5759ac0c82c4cfa9cbc2a78edf9f5e1151a91f86d9a7eb4b08b19df7d88fa204`
+* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
+* Laufzeit: 1:17 · Lautheit -23.7 LUFS · 137 Wörter/min · 24 Untertitelzeilen
+* Zuständigkeit: Meldestelle (in der SKKM-Richtlinie Meldesammelstelle, betrieben von S6): erfasst Eingänge, trägt sie ins Geschäftsbuch ein und legt sie dem Leiter des Stabes zur Auszeichnung vor.
+* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.5.7 (S. 35) und 4.9 (S. 39–40); ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1–4.1.3 (S. 12–13).
+* Lernziel: Einen Eingang vollständig erfassen, dem Leiter des Stabes zuweisen und verstehen, dass er die Bearbeiter festlegt.
+* Vorschaubild: `05-meldestelle.jpg` bei 58.45 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: Meldestelle
-* Personenanimationen: Zuständig: Meldestelle
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: Meldestelle
+* Personenanimationen: 
 * Szenen: 7
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle (Meldesammelstelle): nimmt eingehende Informationen entgegen, trägt sie ins Geschäftsbuch ein, legt sie dem Leiter des Stabes vor und verteilt sie.). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.1–4.1.3 (S. 12–13); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44)..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+Meldestelle als Meldesammelstelle nach SKKM 4.5.7 und 4.9. Die Meldestelle schlägt Empfänger nur vor, die Auszeichnung bleibt beim Leiter des Stabes.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,32 Silben/s, größte Abweichung eines Satzes 4 %, Bildstreckung 1,00–1,00, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 4,73 Silben/s, größte Abweichung eines Satzes 8 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 7 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

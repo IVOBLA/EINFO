@@ -15,8 +15,10 @@ Misst je Video:
 
 Grenzwerte (Abnahmekriterien):
   * Streckfaktor 0,90 … 1,10
-  * Sprechrate je Satz höchstens ±10 % vom Videomittel (Sätze ab 6 Silben)
+  * Sprechrate je Satz höchstens ±10 % vom Videomittel (Sätze ab 8 Silben)
   * keine Stille ≥ 2,5 s
+  * Ton und Untertitel höchstens 0,12 s auseinander
+  * kein Rauschstoß am Satzende (lautes, breitbandiges Geräusch, vom letzten Wort durch Stille getrennt)
 
 Aufruf:
   python3 pacing_report.py <ordner-oder-mp4> … [--markdown bericht.md] [--json bericht.json] [--strict]
@@ -30,13 +32,16 @@ import subprocess
 import sys
 from pathlib import Path
 
+import numpy as np
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from speech import spoken_syllables  # noqa: E402  gleiche Silbenzählung wie die Produktion
 
 MAX_STRETCH = 0.10
 MAX_RATE_DEVIATION = 0.10
 MAX_SILENCE = 2.5
-MIN_SYLLABLES_FOR_RATE = 6
+MAX_TONVERSATZ = 0.12
+MIN_SYLLABLES_FOR_RATE = 8
 STAMP = re.compile(r"(\d\d):(\d\d):(\d\d)\.(\d{3}) --> (\d\d):(\d\d):(\d\d)\.(\d{3})")
 
 
@@ -108,6 +113,53 @@ def freezes(mp4, duration):
     return spans
 
 
+def tonspur(mp4, rate=22050):
+    roh = subprocess.run(["ffmpeg", "-v", "error", "-i", str(mp4), "-vn", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"],
+                         capture_output=True, check=True).stdout
+    return np.frombuffer(roh, np.float32)
+
+
+def rauschstoesse(audio, enden, rate=22050):
+    """Satzenden, an denen nach dem letzten Wort noch ein lautes Rauschen kommt.
+
+    Ein Stoß ist 0,05–0,2 s lang, höchstens 12 dB leiser als die Sprache, bis zum Ende breitbandig (viele Nulldurchgänge) und
+    durch mindestens 30 ms Stille vom letzten Wort getrennt. Ein auslautendes t, s oder ch ist leiser oder hängt am Wort,
+    eine letzte Silbe wie in „Kommunikation“ endet stimmhaft."""
+    n = rate // 100
+    k = len(audio) // n
+    if not k:
+        return []
+    rahmen = audio[:k * n].reshape(k, n)
+    pegel = 20 * np.log10(np.sqrt((rahmen ** 2).mean(1)) + 1e-9)
+    nulldurchgang = (np.diff(np.signbit(rahmen), axis=1) != 0).mean(1)
+    sprache = np.percentile(pegel[pegel > -60], 90) if (pegel > -60).any() else 0
+    laut = pegel > sprache - 25
+    funde = []
+    for ende in enden:
+        i = min(k, int(ende * rate / n) + 12)
+        grenze = max(0, i - 60)
+        while i > grenze and not laut[i - 1]:
+            i -= 1
+        j = i
+        while j > grenze and laut[j - 1]:
+            j -= 1
+        if (5 <= i - j <= 20 and j >= 3 and not laut[j - 3:j].any() and pegel[j:i].mean() > sprache - 12
+                and nulldurchgang[j:i].mean() > 0.15 and nulldurchgang[(i + j) // 2:i].mean() > 0.1):
+            funde.append(round(j * n / rate, 2))
+    return funde
+
+
+def tonversatz(audio, saetze, rate=22050):
+    """Größter Abstand (s) zwischen Untertitelbeginn und Toneinsatz, Median über je drei Sätze am Anfang und am Ende."""
+    still = np.abs(audio) < 1e-4
+    kanten = np.flatnonzero(np.diff(np.concatenate([[0], still.astype(np.int8), [0]])))
+    einsatz = np.array([b / rate for a, b in zip(kanten[::2], kanten[1::2]) if b - a > 0.3 * rate])
+    if not len(einsatz) or not saetze:
+        return 0.0
+    ab = [float(einsatz[np.abs(einsatz - s).argmin()] - s) for s in saetze]
+    return round(max((float(np.median(x)) for x in (ab[:3], ab[-3:])), key=abs), 3)
+
+
 def overlap(a, b):
     total = 0.0
     for s1, e1 in a:
@@ -131,13 +183,19 @@ def analyse(mp4):
         words, syl, length = len(txt.split()), spoken_syllables(txt), max(b - a, 1e-3)
         rows.append({"start": round(a, 2), "end": round(b, 2), "text": txt, "words": words,
                      "wps": round(words / length, 2), "sps": round(syl / length, 2), "syllables": syl})
+    # Mit Szenenprotokoll zählt die in der Produktion gemessene Rate (ohne Sprechpausen im Satz).
+    scenes_file = mp4.with_suffix(".scenes.json")
+    if scenes_file.exists():
+        gemessen = [x for s in json.loads(scenes_file.read_text(encoding="utf-8")) for x in s.get("sentences", [])]
+        if len(gemessen) == len(rows):
+            for row, x in zip(rows, gemessen):
+                row["sps"], row["syllables"] = x["silbenProSekunde"], x["silben"]
     measured = [r for r in rows if r["syllables"] >= MIN_SYLLABLES_FOR_RATE]
     mean_sps = statistics.fmean(r["sps"] for r in measured) if measured else 0
     mean_wps = statistics.fmean(r["wps"] for r in measured) if measured else 0
     for r in rows:
         r["deviation"] = round(r["sps"] / mean_sps - 1, 3) if mean_sps else 0
     sil, frz = silences(mp4, dur), freezes(mp4, dur)
-    scenes_file = mp4.with_suffix(".scenes.json")
     scenes = []
     if scenes_file.exists():
         for i, s in enumerate(json.loads(scenes_file.read_text(encoding="utf-8"))):
@@ -155,6 +213,13 @@ def analyse(mp4):
             violations.append(f"Sprechrate {r['deviation']:+.0%} bei {r['start']:.1f} s: „{r['text'][:60]}“")
     for a, b in sil:
         violations.append(f"Stille {b - a:.1f} s bei {a:.1f}–{b:.1f} s")
+    ton = tonspur(mp4)
+    versatz = tonversatz(ton, [r["start"] for r in rows])
+    if abs(versatz) > MAX_TONVERSATZ:
+        violations.append(f"Ton und Untertitel laufen auseinander: {versatz:+.2f} s")
+    stoesse = rauschstoesse(ton, [r["end"] for r in rows])
+    for t in stoesse:
+        violations.append(f"Rauschstoß am Satzende bei {t:.1f} s")
     for s in scenes:
         v = s["visualSpeed"]
         if v is None:
@@ -164,14 +229,14 @@ def analyse(mp4):
     return {"video": mp4.stem, "duration": round(dur, 2), "sentences": rows, "meanSps": round(mean_sps, 2),
             "meanWps": round(mean_wps, 2),
             "maxDeviation": round(max((abs(r["deviation"]) for r in measured), default=0), 3),
-            "silences": sil, "freezes": frz, "frozenSilent": overlap(sil, frz), "scenes": scenes,
+            "silences": sil, "noiseBursts": stoesse, "audioOffset": versatz, "freezes": frz, "frozenSilent": overlap(sil, frz), "scenes": scenes,
             "violations": violations}
 
 
 def markdown(results):
     out = ["# Tempo-Prüfung", "",
            f"Grenzwerte: Streckfaktor ±{MAX_STRETCH:.0%}, Sprechrate je Satz ±{MAX_RATE_DEVIATION:.0%} vom Videomittel "
-           f"(Silben/s, Sätze ab {MIN_SYLLABLES_FOR_RATE} Silben), keine Stille ≥ {MAX_SILENCE} s.", "",
+           f"(Silben/s, Sätze ab {MIN_SYLLABLES_FOR_RATE} Silben), keine Stille ≥ {MAX_SILENCE} s, kein Rauschstoß am Satzende.", "",
            "| Video | Dauer | Wörter/s | Silben/s | max. Abw. | Stille ≥ 2,5 s | Standbild ≥ 2,5 s | still & stumm | Streckfaktor min–max | Befund |",
            "|---|---:|---:|---:|---:|---:|---:|---:|---|---|"]
     for r in results:

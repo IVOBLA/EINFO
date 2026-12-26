@@ -1,13 +1,13 @@
 # Prüfbericht – Durchgängige Stabsarbeit
 
 * Datei: `videos/15-stabsuebung.mp4` (Untertitel `15-stabsuebung.vtt`)
-* SHA256: `c14778b92e2eb1b7dd8430f8bf22b0888e93c986cd47ab391aea0e6c839a388b`
-* Produktion: Commit `c4519c2`, Lauf [49026866911](https://github.com/IVOBLA/EINFO/actions/runs/49026866911)
-* Laufzeit: 2:54 · Lautheit -16.3 LUFS · 118 Wörter/min · 48 Untertitelzeilen
+* SHA256: `57a3c153f4f33f729f288d423c4d5ccb71d2e79fd22a9360a8802df8acd7a86b`
+* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
+* Laufzeit: 2:21 · Lautheit -23.8 LUFS · 134 Wörter/min · 41 Untertitelzeilen
 * Zuständigkeit: Alle Stabsfunktionen; der Leiter des Stabes leitet die Stabsarbeit.
-* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.4 (S. 28) und 4.9 (S. 39–41).
-* Lernziel: Den Weg einer Meldung von der Erfassung über Bestätigung, Auftrag, Verteilung der Ausdrucke, Lagebild und Aufgabenübersicht bis zum ETB-Eintrag durch S3 nachvollziehen.
-* Vorschaubild: `15-stabsuebung.jpg` bei 29.43 s
+* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 3.1 (S. 13, Regelkreis der Führung), 4.4 (S. 28) und 4.9 (S. 39–41); ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (S. 12–14).
+* Lernziel: Eine Meldung von der Erfassung über Auszeichnung, Auftrag und Lage bis zum Einsatztagebuch verfolgen.
+* Vorschaubild: `15-stabsuebung.jpg` bei 84.6 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: Meldestelle → Leiter des Stabes → Meldestelle → S2 – Lage → S4 – Versorgung → S3 – Einsatz
-* Personenanimationen: Zuständig: alle Stabsfunktionen; Meldestelle → Leiter des Stabes; Meldestelle → Leiter des Stabes · S2 · S3 · S4
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: Meldestelle → Stabsfunktion: Leiter des Stabes → Stabsfunktion: Meldestelle → Stabsfunktion: S2 – Lage → Stabsfunktion: S4 – Versorgung → Stabsfunktion: S3 – Einsatz
+* Personenanimationen: ; ; 
 * Szenen: 13
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Alle Stabsfunktionen; der Leiter des Stabes leitet die Stabsarbeit.). Quelle: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.4 (S. 28) und 4.9 (S. 39–41)..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+Ablauf Erfassen, Auszeichnen, Auftrag, Lage, Einsatztagebuch folgt SKKM 4.9 und dem Regelkreis der Führung (3.1). Jede Tätigkeit bedient die zuständige Rolle.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,31 Silben/s, größte Abweichung eines Satzes 6 %, Bildstreckung 1,00–1,10, keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 4,79 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 13 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

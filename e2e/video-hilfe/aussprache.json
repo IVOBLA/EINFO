@@ -1,33 +1,143 @@
 {
- "beschreibung": "Aussprachetabelle für die Sprachsynthese der Hilfevideos (Piper, de_DE-thorsten-medium). Die Untertitel behalten die Originalschreibweise; nur der gesprochene Text wird umgeschrieben. Reihenfolge = Anwendungsreihenfolge. Buchstabierte Abkürzungen werden mit Leerzeichen getrennt, englische Ausdrücke lautschriftnah umgeschrieben.",
- "zielSilbenProSekunde": 4.35,
+ "beschreibung": "Sprechschreibweise für die Sprachausgabe der Hilfevideos (stimme.py). regeln: Abkürzungen ausschreiben und Wörter, die das Stimmmodell falsch liest, so schreiben, wie sie klingen sollen. Untertitel behalten die normale Schreibweise.",
+ "zielSilbenProSekunde": 4.8,
  "regeln": [
-  {"muster": "\\bz\\.\\s*B\\.", "ersatz": "zum Beispiel"},
-  {"muster": "\\bd\\.\\s*h\\.", "ersatz": "das heißt"},
-  {"muster": "\\bu\\.\\s*a\\.", "ersatz": "unter anderem"},
-  {"muster": "\\bbzw\\.", "ersatz": "beziehungsweise"},
-  {"muster": "\\bca\\.", "ersatz": "zirka"},
-  {"muster": "\\busw\\.", "ersatz": "und so weiter"},
-  {"muster": "\\bNr\\.", "ersatz": "Nummer"},
-  {"muster": "\\bLtStb\\b", "ersatz": "Leiter des Stabes", "ignoreCase": true},
-  {"muster": "\\bSKKM\\b", "ersatz": "S K K M"},
-  {"muster": "\\bBAWZ\\b", "ersatz": "B A W Z"},
-  {"muster": "\\bÖBFV\\b", "ersatz": "Ö B F V"},
-  {"muster": "\\bETB\\b", "ersatz": "E T B"},
-  {"muster": "\\bPDF\\b", "ersatz": "P D F"},
-  {"muster": "\\bPNG\\b", "ersatz": "P N G"},
-  {"muster": "\\bJPEG\\b", "ersatz": "Dschäipeg"},
-  {"muster": "\\bMS\\b", "ersatz": "Meldestelle"},
-  {"muster": "\\bS([1-6])\\b", "ersatz": "Es \\1"},
-  {"muster": "\\be-?mail(s?)\\b", "ersatz": "Ihmäil\\1", "ignoreCase": true},
-  {"muster": "\\bLogin\\b", "ersatz": "Loggin", "ignoreCase": true},
-  {"muster": "\\bBoard\\b", "ersatz": "Bord"},
-  {"muster": "\\bScan\\b", "ersatz": "Skän"},
-  {"muster": "\\bscannen\\b", "ersatz": "skännen"},
-  {"muster": "\\beingescannte", "ersatz": "eingeskännte"},
-  {"muster": "\\bScanner\\b", "ersatz": "Skänner"},
-  {"muster": "\\bBrowser\\b", "ersatz": "Brauser"},
-  {"muster": "\\bTooltip\\b", "ersatz": "Tuhltipp"},
-  {"muster": "\\bOK\\b", "ersatz": "Okay"}
+  {
+   "muster": "\\bz\\.\\s*B\\.",
+   "ersatz": "zum Beispiel"
+  },
+  {
+   "muster": "\\bd\\.\\s*h\\.",
+   "ersatz": "das heißt"
+  },
+  {
+   "muster": "\\bu\\.\\s*a\\.",
+   "ersatz": "unter anderem"
+  },
+  {
+   "muster": "\\bbzw\\.",
+   "ersatz": "beziehungsweise"
+  },
+  {
+   "muster": "\\bca\\.",
+   "ersatz": "zirka"
+  },
+  {
+   "muster": "\\busw\\.",
+   "ersatz": "und so weiter"
+  },
+  {
+   "muster": "\\bNr\\.",
+   "ersatz": "Nummer"
+  },
+  {
+   "muster": "\\bLtStb\\b",
+   "ersatz": "Leiter des Stabes",
+   "ignoreCase": true
+  },
+  {
+   "muster": "\\bMS\\b",
+   "ersatz": "Meldestelle"
+  },
+  {
+   "muster": "\\b(S[1-6])\\s+–\\s+",
+   "ersatz": "\\1, "
+  },
+  {
+   "muster": "\\bBAWZ\\b",
+   "ersatz": "Beh Ah Weh Zett"
+  },
+  {
+   "muster": "\\bETB\\b",
+   "ersatz": "Eh Teh Beh"
+  },
+  {
+   "muster": "\\bÖBFV\\b",
+   "ersatz": "Ö Bee Eff Fau"
+  },
+  {
+   "muster": "\\bS1\\b",
+   "ersatz": "Ess eins"
+  },
+  {
+   "muster": "\\bS2\\b",
+   "ersatz": "Ess zwei"
+  },
+  {
+   "muster": "\\bS3\\b",
+   "ersatz": "Ess drei"
+  },
+  {
+   "muster": "\\bS4\\b",
+   "ersatz": "Ess vier"
+  },
+  {
+   "muster": "\\bS5\\b",
+   "ersatz": "Ess fünf"
+  },
+  {
+   "muster": "\\bS6\\b",
+   "ersatz": "Ess sechs"
+  },
+  {
+   "muster": "\\bStab(s[a-zäöüß]*)?\\b",
+   "ersatz": "Staab\\1"
+  },
+  {
+   "muster": "Häkchen",
+   "ersatz": "Hähkchen"
+  },
+  {
+   "muster": "\\bE-31\\b",
+   "ersatz": "E einunddreißig"
+  },
+  {
+   "muster": "Dateiablage",
+   "ersatz": "Datei-Ablage"
+  },
+  {
+   "muster": "Notstromaggregat",
+   "ersatz": "Nohtstrom-Aggregat"
+  },
+  {
+   "muster": "Musterort",
+   "ersatz": "Muster-Ort"
+  },
+  {
+   "muster": "Rüstlöschfahrzeug",
+   "ersatz": "Rüst-Lösch-Fahrzeug"
+  },
+  {
+   "muster": "Beurteilung",
+   "ersatz": "Be-urteilung"
+  },
+  {
+   "muster": "Kurzinfo",
+   "ersatz": "Kurz-Info"
+  },
+  {
+   "muster": "Verteildruck",
+   "ersatz": "Verteil-Druck"
+  },
+  {
+   "muster": "Chronik",
+   "ersatz": "Kronik"
+  },
+  {
+   "muster": "Pfadzeile",
+   "ersatz": "Pfad-Zeile"
+  },
+  {
+   "muster": "Kachelart",
+   "ersatz": "Kachel-Art"
+  },
+  {
+   "muster": "Bereichsart",
+   "ersatz": "Bereichs-Art"
+  },
+  {
+   "muster": "Sandsäcke",
+   "ersatz": "Sandsähcke"
+  }
  ]
 }

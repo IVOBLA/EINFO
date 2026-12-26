@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – Eingang mit Computer
 
 * Datei: `videos/meldewege/Meldestelle-Eingang-LtStb-mit-computer.mp4` (Untertitel `Meldestelle-Eingang-LtStb-mit-computer.vtt`)
-* SHA256: `70072bbf586e15478c82ae18916fee8f9fe10aa9114ee8e07aeb99bff22197b9`
-* Produktion: Commit `b567721`, Lauf [49380332163](https://github.com/IVOBLA/EINFO/actions/runs/49380332163)
-* Laufzeit: 3:54 · Lautheit -15.8 LUFS · 119 Wörter/min · 64 Untertitelzeilen
-* Zuständigkeit: Meldestelle; Kontrolle, Ergänzung und Bestätigung durch den Leiter des Stabes in ESAS
-* Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“.
-* Lernziel: Eingang erfassen, die Bearbeitung durch den Leiter in seiner Übersicht verfolgen, Kennzeichnungen (gelb, Stern) erkennen, erledigen und austeilen.
-* Vorschaubild: `Meldestelle-Eingang-LtStb-mit-computer.jpg` bei 176.08 s
+* SHA256: `3bf481032ce3a4cb2901d0eaf3537bbfabb0edb7f48764c9031da7463aee738a`
+* Produktion: Commit `ace8e5c`, Lauf [51933865154](https://github.com/IVOBLA/EINFO/actions/runs/51933865154)
+* Laufzeit: 2:26 · Lautheit -23.8 LUFS · 139 Wörter/min · 43 Untertitelzeilen
+* Zuständigkeit: Meldestelle; Auszeichnung und Bestätigung durch den Leiter des Stabes in ESAS
+* Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.9 (S. 39–40): Auszeichnung durch den Leiter der Stabsarbeit; Abschn. 4.4 (S. 28): Vertretung durch Sachgebiet 3.
+* Lernziel: Einen Eingang erfassen, die Auszeichnung des Leiters in ESAS nachvollziehen, abschließen und verteilen.
+* Vorschaubild: `Meldestelle-Eingang-LtStb-mit-computer.jpg` bei 110.1 s
 
 ## Technische Prüfung (automatisch)
 
@@ -20,16 +20,16 @@
 
 ## Rollen und Animationen (Szenenprotokoll)
 
-* Angemeldete Rollen in Reihenfolge: Meldestelle → Leiter des Stabes → Meldestelle
-* Personenanimationen: Zuständig: Meldestelle; Meldestelle → Leiter des Stabes; Meldestelle → Leiter des Stabes · S2 · S3 · S4
-* Szenen: 20
+* Angemeldete Rollen in Reihenfolge: Stabsfunktion: Meldestelle → Stabsfunktion: Leiter des Stabes → Stabsfunktion: Meldestelle
+* Personenanimationen: ; ; 
+* Szenen: 15
 
 ## Fachliche Prüfung
 
-Anfangsanimation und erster Satz nennen die Zuständigkeit laut Katalog (Meldestelle; Kontrolle, Ergänzung und Bestätigung durch den Leiter des Stabes in ESAS). Quelle: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1 (Eingänge, S. 12–14) und 4.2.1 (Ausgänge, S. 14); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (Fassung 20.08.2026), Abschn. 4.9 und 4.10.1 (S. 39–44). Hinweis: Beide Quellen nennen die Stelle „Meldesammelstelle“ (bei S6) und den „Leiter der Stabsarbeit“; ESAS verwendet „Meldestelle“ und „Leiter des Stabes“..  Bezeichnungen wie in der Oberfläche; keine erfundenen Funktionen.
+Auszeichnung in ESAS durch den Leiter, Vertretung durch S3 (SKKM 4.4). Verteilt wird an die Stellen, die in der Aufnahme angekreuzt sind.
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: Sprechrate im Mittel 4,37 Silben/s, größte Abweichung eines Satzes 6 %, Bildstreckung 1,00–1,04 keine Stille ≥ 2,5 s, kein stilles und zugleich stummes Bild. Full HD 1920×1080, H.264/AAC, Untertitel und Rollenanzeige im unteren Band; Kontaktbogen 6×5 vollständig gesichtet, keine verdeckten Eingabefelder.
+Tempo-Prüfung bestanden: im Mittel 4,75 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 15 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
-**Status: freigegeben** (Sichtprüfung anhand Kontaktbogen 6×5 und Standbildern, Szenenprotokoll und automatischer Tempo-Prüfung (pacing_report.py); die Hörprüfung der Stimme und der Aussprache-Umschreibungen erfolgt durch den Anwender)
+**Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)
