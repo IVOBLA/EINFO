@@ -1,6 +1,13 @@
 {
  "beschreibung": "Sprechschreibweise für die Sprachausgabe der Hilfevideos (stimme.py). regeln: Abkürzungen ausschreiben und Wörter, die das Stimmmodell falsch liest, so schreiben, wie sie klingen sollen. Untertitel behalten die normale Schreibweise.",
- "zielSilbenProSekunde": 4.8,
+ "zielSilbenProSekunde": 3.9,
+ "pausen": {
+  "beschreibung": "Sekunden: zwischen Sätzen, nach einer Frage, vor dem ersten und nach dem letzten Satz einer Szene",
+  "satz": 0.8,
+  "frage": 1.1,
+  "vorlauf": 0.7,
+  "nachlauf": 1.1
+ },
  "regeln": [
   {
    "muster": "\\bz\\.\\s*B\\.",

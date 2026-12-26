@@ -11,6 +11,8 @@ from pathlib import Path
 
 _TABLE = json.loads((Path(__file__).with_name("aussprache.json")).read_text(encoding="utf-8"))
 TARGET_SPS = float(_TABLE["zielSilbenProSekunde"])
+# Pausen wie im Unterricht: Nach jedem Satz Zeit zum Mitdenken, nach einer Frage etwas mehr.
+PAUSEN = {k: float(v) for k, v in _TABLE["pausen"].items() if k != "beschreibung"}
 _RULES = [(re.compile(r["muster"], re.I if r.get("ignoreCase") else 0), r["ersatz"]) for r in _TABLE["regeln"]]
 
 _KERN = re.compile(r"äu|eu|ei|ai|au|ie|ee|aa|oo|[aeiouyäöü]")
@@ -45,7 +47,11 @@ def sentences(text):
     return [s.replace('\uE000', '.').strip() for s in re.split(r'(?<=[.!?])\s+', protected.strip()) if s.strip()]
 
 
-def estimated_seconds(text, pause=0.45, lead=0.45):
+def pause_nach(satz):
+    return PAUSEN["frage"] if satz.rstrip().endswith("?") else PAUSEN["satz"]
+
+
+def estimated_seconds(text, lead=PAUSEN["vorlauf"]):
     """Erwartete Sprechdauer bei der Zielrate (für Haltezeiten und statische Prüfungen)."""
     parts = sentences(text)
-    return lead + sum(spoken_syllables(s) / TARGET_SPS for s in parts) + pause * max(0, len(parts) - 1)
+    return lead + sum(spoken_syllables(s) / TARGET_SPS for s in parts) + sum(map(pause_nach, parts[:-1]))

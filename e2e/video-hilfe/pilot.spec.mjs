@@ -9,7 +9,7 @@ import { user } from "../support/credentials.mjs";
 import { BASE_URL, createProtocolApi, expectInOverview, listProtocols } from "../support/helpers.mjs";
 // Alle Sprechertexte stehen in sprechertexte.json. step() erhält nur den Schlüssel der Szene.
 const TEXTE = JSON.parse(await fs.readFile(new URL("./sprechertexte.json", import.meta.url), "utf8")).filme;
-import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, TYPE_DELAY_MS, wait, stepHold, captionCues, estimatedSpeechMs } from "./pacing.mjs";
+import { VIEWPORT as SIZE, DEVICE_SCALE, SPEECH_WPM, TYPE_DELAY_MS, wait, szeneBeginnt, erklaerungVorab, vorAktion, nachAktion, stepHold, captionCues, estimatedSpeechMs } from "./pacing.mjs";
 
 // Start the fictitious workspace before recording (no administrator or lifecycle setup
 // in the footage). This uses the same regular lifecycle entry point as functional acceptance.
@@ -68,6 +68,7 @@ async function record(browser, testInfo, id, action) {
           position: "fixed", zIndex: "2147483647", pointerEvents: "none", width: "28px",
           height: "28px", border: "3px solid #d73535", borderRadius: "50%",
           background: "#ffffff66", transform: "translate(-50%, -50%)",
+          transition: "left .45s ease-in-out, top .45s ease-in-out",
         });
         document.documentElement.append(marker);
       }
@@ -116,7 +117,8 @@ async function record(browser, testInfo, id, action) {
     try { if (first) await fn(); } finally { page.off("domcontentloaded", visibleStart); }
     const start = performance.now() - started;
     if (!first) {
-      await wait(BEFORE_ACTION_MS);
+      szeneBeginnt(speechMs);
+      await wait(erklaerungVorab(speechMs));
       await fn();
     }
     const actionEnd = performance.now() - started;
@@ -163,28 +165,28 @@ async function loginAs(api, role) {
 async function click(locator) {
   await locator.scrollIntoViewIfNeeded();
   await locator.hover();
-  await wait(BEFORE_ACTION_MS);
+  await vorAktion();
   await locator.click();
-  await wait(AFTER_ACTION_MS);
+  await nachAktion();
 }
 async function check(locator) {
   await locator.scrollIntoViewIfNeeded();
   await locator.hover();
-  await wait(BEFORE_ACTION_MS);
+  await vorAktion();
   await locator.check();
-  await wait(AFTER_ACTION_MS);
+  await nachAktion();
 }
 async function select(locator, value) {
   await locator.scrollIntoViewIfNeeded();
   await locator.hover();
-  await wait(BEFORE_ACTION_MS);
+  await vorAktion();
   await locator.selectOption(value);
-  await wait(AFTER_ACTION_MS);
+  await nachAktion();
 }
 async function fill(locator, value) {
   await click(locator);
   await locator.fill(value);
-  await wait(AFTER_ACTION_MS);
+  await nachAktion();
 }
 
 
@@ -231,14 +233,14 @@ async function grantRoleApps(browser, role, apps) {
 }
 async function dragTo(page, source, target) {
   await source.scrollIntoViewIfNeeded(); await target.scrollIntoViewIfNeeded();
-  await source.hover(); await wait(BEFORE_ACTION_MS);
+  await source.hover(); await vorAktion();
   const a = await source.boundingBox(), b = await target.boundingBox();
   await page.mouse.move(a.x+a.width/2, a.y+a.height/2); await page.mouse.down();
   await page.mouse.move(a.x+a.width/2+12, a.y+a.height/2, {steps:4});
   await page.mouse.move(b.x+b.width/2, b.y+b.height/2, {steps:25});
   // Kacheln klappen beim Ziehen auf und verschieben das Ziel: Position nachführen, bis sie ruhig ist.
   for (let i=0;i<4;i++) { await wait(250); const c = await target.boundingBox(); await page.mouse.move(c.x+c.width/2, c.y+c.height/2, {steps:4}); }
-  await page.mouse.up(); await wait(AFTER_ACTION_MS);
+  await page.mouse.up(); await nachAktion();
 }
 const tile = (page, title) => page.locator("li").filter({has:page.getByText(title,{exact:true})});
 const board = async (page) => {
@@ -295,7 +297,7 @@ async function openLagekarte(page) {
       'img{display:block;width:100%;height:100%;object-fit:contain;object-position:top left}</style></head><body><img id="lagekarte-bild" alt="Lagekarte" src="'+src+'"></body></html>',
   }));
   await page.getByRole("button",{name:"Lagekarte",exact:true}).hover();
-  await wait(BEFORE_ACTION_MS);
+  await vorAktion();
   await page.goto(LAGEKARTE_URL);
   await expect(page.locator("#lagekarte-bild")).toBeVisible({timeout:15000});
   await wait(2500);
@@ -522,7 +524,7 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
     });
     const crew = forces.getByRole("spinbutton",{name:"Mannschaft FF Musterdorf",exact:true});
     await step("staerke",async()=>{
-      await fill(crew,"9"); await crew.press("Enter"); await wait(AFTER_ACTION_MS);
+      await fill(crew,"9"); await crew.press("Enter"); await nachAktion();
       await expect.poll(async()=>{const r=await (await api.get("/api/vehicles")).json();return (Array.isArray(r)?r:r.vehicles).filter(v=>v.ort==="FF Musterdorf").reduce((n,v)=>n+(v.mannschaft||0),0);}).toBe(9);
     });
     await step("ziehen",async()=>{

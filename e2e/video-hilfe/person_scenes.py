@@ -10,7 +10,7 @@ import math
 from functools import lru_cache
 from pathlib import Path
 import subprocess
-from speech import estimated_seconds
+from speech import PAUSEN, estimated_seconds
 from PIL import Image, ImageDraw, ImageFont
 
 W,H=1920,1080
@@ -159,14 +159,15 @@ def bewegung(name,empfaenger=0):
     return {'vorlegen':(4.9,5.6,0.5),'zurueck':(2.0,6.4),'uebergeben':(2.0,8.2,0.5),'verteilen':(4.3,0.6+1.75*empfaenger,3.4),
             'elektronisch':(2.6,1.0),'email':(2.6,1.0),'telefon':(3.0,)}[ART[name]]
 
-MAX_ZUEGIG=1.35  # schneller soll niemand durch das Büro gehen
+MAX_ZUEGIG=1.15  # schneller soll niemand durch das Büro gehen
+MAX_GEMAECHLICH=1.35  # Schulungsfilm: Bei längerem Text dürfen sich die Personen mehr Zeit lassen
 @lru_cache(maxsize=None)
 def phasendauer(stem,name):
-    """Mindestdauer je Phase, an den Text angepasst: Ist er kürzer als die Bewegung, geht die Person zügiger."""
+    """Mindestdauer je Phase, an den Text angepasst: Die Bewegung dauert so lange wie die Erklärung, in natürlichen Grenzen."""
     anim=FILME[stem]['animationen'][name];dauer=[]
     for i,(b,p) in enumerate(zip(bewegung(name,len(anim['rollen'])-1),anim['phasen'])):
-        text_s=estimated_seconds(p['text'],lead=0.4 if i==0 else 0)
-        dauer.append(min(b,max(b/MAX_ZUEGIG,text_s+0.4)))
+        text_s=estimated_seconds(p['text'],lead=PAUSEN['vorlauf'] if i==0 else 0)
+        dauer.append(min(b*MAX_GEMAECHLICH,max(b/MAX_ZUEGIG,text_s)))
     return tuple(dauer)
 
 def schild(d,x,y,label,aktiv=True,size=26):

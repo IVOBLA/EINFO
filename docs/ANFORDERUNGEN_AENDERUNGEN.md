@@ -1125,3 +1125,9 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 
 - **Vorgabe:** Besserer Sprecher mit richtiger Betonung. Der Anwender hat aus fünf Hörproben Probe B gewählt.
 - **Umsetzung:** Alle 23 Hilfevideos mit Supertonic 3, Sprecher 5 neu vertont (lokal, ohne Internetdienst, nur in der Videoproduktion). Auf dem Einsatzrechner läuft dafür nichts zusätzlich.
+
+## 26.12.2026 – Hilfevideos: ruhiger Unterrichtstakt
+
+- **Vorgabe:** Bild und Sprache langsamer, der Sprecher spricht wie ein Lehrer.
+- **Umsetzung:** Sprechtempo rund ein Fünftel langsamer, längere Pausen zwischen Sätzen und Szenen, Handlungen erst nach Beginn der Erklärung. Alle 23 Filme neu aufgenommen, sie werden dadurch gut ein Drittel länger.
+- **Anleitung:** `docs/hilfe/Hilfe.md` nennt jetzt 16 Themen in der Gruppe Einführung, darunter die Stabsübung ohne Computer beim Leiter des Stabes.

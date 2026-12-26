@@ -5,7 +5,7 @@ import {test,expect} from '@playwright/test';
 import net from 'node:net';
 import {BASE_URL} from '../support/helpers.mjs';
 import {user} from '../support/credentials.mjs';
-import {VIEWPORT, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, AFTER_EXPLANATION_MS, MIN_STEP_MS, TYPE_DELAY_MS, wait, estimatedSpeechMs} from '../video-hilfe/pacing.mjs';
+import {VIEWPORT, DEVICE_SCALE, AFTER_EXPLANATION_MS, MIN_STEP_MS, TYPE_DELAY_MS, wait, szeneBeginnt, erklaerungVorab, vorAktion, nachAktion, estimatedSpeechMs} from '../video-hilfe/pacing.mjs';
 import {performance} from 'node:perf_hooks';
 const ROOT=path.resolve('test-results/meldewege'), base=BASE_URL;
 // Alle Sprechertexte stehen in sprechertexte.json; step() erhält nur den Schlüssel der Szene.
@@ -19,15 +19,15 @@ async function role(r){
  const page=await context.newPage();await page.addInitScript(role=>{
  document.addEventListener('DOMContentLoaded',()=>{
  const label=document.createElement('div');label.textContent='ESAS · ÜBUNG – fiktive Daten · '+role;Object.assign(label.style,{position:'fixed',bottom:'8px',left:'8px',zIndex:'2147483646',background:'#10243a',color:'white',padding:'8px 12px',borderRadius:'4px',font:'bold 18px sans-serif',pointerEvents:'none'});document.body.append(label);
- });window.addEventListener('pointermove',e=>{let m=document.querySelector('#video-help-pointer');if(!m){m=document.createElement('div');m.id='video-help-pointer';Object.assign(m.style,{position:'fixed',zIndex:'2147483647',width:'30px',height:'30px',border:'3px solid #d73535',borderRadius:'50%',pointerEvents:'none',transform:'translate(-50%,-50%)'});document.documentElement.append(m)}m.style.left=e.clientX+'px';m.style.top=e.clientY+'px'},true)
+ });window.addEventListener('pointermove',e=>{let m=document.querySelector('#video-help-pointer');if(!m){m=document.createElement('div');m.id='video-help-pointer';Object.assign(m.style,{position:'fixed',zIndex:'2147483647',width:'30px',height:'30px',border:'3px solid #d73535',borderRadius:'50%',pointerEvents:'none',transform:'translate(-50%,-50%)',transition:'left .45s ease-in-out, top .45s ease-in-out'});document.documentElement.append(m)}m.style.left=e.clientX+'px';m.style.top=e.clientY+'px'},true)
  },r);
  page.on('dialog',d=>d.accept().catch(()=>{})); // native browser print confirmation on isolated fixture only
  contexts.push(context);return {context,page,api:context.request,role:r};
 }
 async function close(s){await s.page.goto('/#/protokoll').catch(()=>{});await s.api.post('/api/user/logout').catch(()=>{});await s.context.close().catch(()=>{})}
-async function click(l){await l.scrollIntoViewIfNeeded();await l.hover();await wait(BEFORE_ACTION_MS);await l.click();await wait(AFTER_ACTION_MS)}
-async function fill(l,v){await l.scrollIntoViewIfNeeded();await l.hover();await wait(BEFORE_ACTION_MS);await l.fill(v);await wait(AFTER_ACTION_MS)}
-async function check(l){await l.scrollIntoViewIfNeeded();await l.hover();await wait(BEFORE_ACTION_MS);await l.check();await wait(AFTER_ACTION_MS)}
+async function click(l){await l.scrollIntoViewIfNeeded();await l.hover();await vorAktion();await l.click();await nachAktion()}
+async function fill(l,v){await l.scrollIntoViewIfNeeded();await l.hover();await vorAktion();await l.fill(v);await nachAktion()}
+async function check(l){await l.scrollIntoViewIfNeeded();await l.hover();await vorAktion();await l.check();await nachAktion()}
 const byText=(p,s)=>p.getByRole('button',{name:s,exact:true});
 async function open(s,n){await s.page.goto('/#/protokoll');await expect(s.page.getByRole('button',{name:'+ Eintrag anlegen'})).toBeVisible({timeout:15000});await s.page.goto('/#/protokoll/edit/'+n);await expect(s.page.getByText('Protokoll – Bearbeiten',{exact:false})).toBeVisible();await wait(650)}
 async function list(s){const r=await s.api.get('/api/protocol');if(!r.ok())throw Error('list '+r.status());const d=await r.json();return Array.isArray(d)?d:d.items||d.entries||[]}
@@ -53,7 +53,7 @@ async function step(s,key,action){
   cdp.send('Page.screencastFrameAck',{sessionId:e.sessionId}).catch(()=>{})
  });
  await cdp.send('Page.startScreencast',{format:'jpeg',quality:92,maxWidth:VIEWPORT.width,maxHeight:VIEWPORT.height,everyNthFrame:1});
- try{await wait(BEFORE_ACTION_MS);await action();await wait(AFTER_ACTION_MS)}
+ try{szeneBeginnt(estimatedSpeechMs(speech));await wait(erklaerungVorab(estimatedSpeechMs(speech)));await action();await nachAktion()}
  finally{await cdp.send('Page.stopScreencast').catch(()=>{});await Promise.all(pending);await cdp.detach().catch(()=>{})}
  frameTimes.push(Math.round(performance.now()-start));
  await page.screenshot({path:path.join(dir,String(i++).padStart(5,'0')+'.jpg'),type:'jpeg',quality:95});

@@ -19,7 +19,7 @@ import wave
 import numpy as np
 
 from person_scenes import FILME, ROLE_LABEL, phasendauer, intro_frame, render_phasen, route_frame
-from speech import TARGET_SPS, sentences, spoken_syllables
+from speech import PAUSEN, TARGET_SPS, pause_nach, sentences, spoken_syllables
 from stimme import Stimme
 
 FPS=15
@@ -35,15 +35,15 @@ def probe(path):
 
 # Einheitliche Sprechrate in Silben je Sekunde ohne Sprechpausen im Satz. Ein Satz wird nur dann mit
 # angepasstem Tempo neu gesprochen, wenn er um mehr als RATE_TOLERANCE abweicht (kein atempo).
-TEMPO=1.0
-TEMPO_RANGE=(0.75,1.4)
+# Schulungsfilme: Die Zielrate liegt rund ein Fünftel unter dem natürlichen Tempo der Stimme (Vorgabe des Anwenders).
+TEMPO=0.8
+TEMPO_RANGE=(0.65,1.15)
 TARGET_RATE=TARGET_SPS
-RATE_TOLERANCE=0.07
+RATE_TOLERANCE=0.06
 MIN_SYLLABLES_FOR_RATE=8
-SENTENCE_PAUSE=0.45
 # Stummer Vorlauf (Player und AAC-Grenzen schneiden sonst die ersten Silben ab) und Nachlauf je Szene.
-LEAD_SILENCE=0.45
-TAIL=0.65
+LEAD_SILENCE=PAUSEN['vorlauf']
+TAIL=PAUSEN['nachlauf']
 # Trittschall weg, gleichbleibende Lautheit; der Ton wird nicht beschleunigt oder gebremst.
 TON='highpass=f=70,volume=-3dB,alimiter=limit=0.9:level=false,apad'
 
@@ -69,12 +69,20 @@ def sprechzeit(audio,rate):
     return max(0.1,(len(fenster)-pause)/100)
 
 def satz_sprechen(stimme,satz):
-    n=spoken_syllables(satz);tempo=TEMPO;beste=None
-    for _ in range(6):
-        audio=stimme.sprechen(satz,tempo);rate=n/sprechzeit(audio,stimme.rate)
+    """Spricht den Satz so, dass er höchstens um RATE_TOLERANCE von der Zielrate abweicht.
+
+    Die Rate folgt dem Tempo nicht genau: Beim langsamen Sprechen werden kurze Pausen im Satz länger und zählen dann nicht mehr
+    zur Sprechzeit. Bringt das Nachstellen nichts, werden deshalb die Tempi rund um den besten Versuch probiert."""
+    n=spoken_syllables(satz);tempo=TEMPO;beste=None;versucht=set()
+    grenzen=lambda t:round(min(TEMPO_RANGE[1],max(TEMPO_RANGE[0],t)),3)
+    for versuch in range(12):
+        versucht.add(tempo);audio=stimme.sprechen(satz,tempo);rate=n/sprechzeit(audio,stimme.rate)
         if beste is None or abs(rate-TARGET_RATE)<abs(beste[1]-TARGET_RATE):beste=(audio,rate,tempo)
         if n<MIN_SYLLABLES_FOR_RATE or abs(rate/TARGET_RATE-1)<=RATE_TOLERANCE:break
-        tempo=round(min(TEMPO_RANGE[1],max(TEMPO_RANGE[0],tempo*TARGET_RATE/rate)),3)
+        tempo=grenzen(tempo*TARGET_RATE/rate)
+        if versuch>=4 or tempo in versucht:
+            tempo=next((t for d in (.02,.04,.06,.08,.1) for t in (grenzen(beste[2]-d),grenzen(beste[2]+d)) if t not in versucht),None)
+            if tempo is None:break
     audio,rate,tempo=beste
     return audio,{'satz':satz,'silben':n,'sekunden':round(len(audio)/stimme.rate,3),'tempo':tempo,'silbenProSekunde':round(rate,2)}
 
@@ -86,9 +94,10 @@ def voice(phasen,stimme,dest,mindest=()):
     rate=stimme.rate;teile=[np.zeros(round(LEAD_SILENCE*rate),np.int16)];n=len(teile[0]);captions=[];starts=[];raten=[]
     for k,text in enumerate(phasen):
         starts.append(0.0 if k==0 else n/rate);beginn=n
-        for i,satz in enumerate(sentences(text)):
+        saetze=sentences(text)
+        for i,satz in enumerate(saetze):
             if i:
-                teile.append(np.zeros(round(SENTENCE_PAUSE*rate),np.int16));n+=len(teile[-1])
+                teile.append(np.zeros(round(pause_nach(saetze[i-1])*rate),np.int16));n+=len(teile[-1])
             audio,messwert=satz_sprechen(stimme,satz);raten.append(messwert)
             start=n/rate;dauer=len(audio)/rate;teile.append(audio);n+=len(audio)
             # Untertitelzeilen innerhalb eines Satzes: Grenzen nach Textlänge geschätzt.
@@ -96,7 +105,7 @@ def voice(phasen,stimme,dest,mindest=()):
             for zeile in zeilen:
                 a=start+dauer*bisher/summe;bisher+=len(zeile);captions.append((a,start+dauer*bisher/summe,zeile))
         if k+1<len(phasen):
-            ende=max(n+round(SENTENCE_PAUSE*rate),(beginn if k else 0)+round((mindest[k] if k<len(mindest) else 0)*rate))
+            ende=max(n+round(pause_nach(saetze[-1])*rate),(beginn if k else 0)+round((mindest[k] if k<len(mindest) else 0)*rate))
             teile.append(np.zeros(ende-n,np.int16));n=ende
     if not captions:raise ValueError('Kein Sprechertext')
     with wave.open(str(dest),'wb') as out:
@@ -224,7 +233,7 @@ def visual_limit(source,start,length,spoken,meta):
         freeze=stable_tail_start(source,start,length)
         if freeze is None:return length
         safe=freeze
-    return min(length,max(2.5,spoken+0.65,safe+0.9,last_event+0.9))
+    return min(length,max(2.5,spoken+TAIL,safe+0.9,last_event+0.9))
 
 def encode(scene,stem,stimme,folder):
     folder.mkdir();audio=folder/'sprache.wav'

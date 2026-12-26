@@ -21,7 +21,7 @@ class FakeStimme:
 
     def sprechen(self, satz, tempo):
         self.aufrufe.append((satz, tempo))
-        sekunden = spoken_syllables(satz) / render.TARGET_RATE / tempo * self.langsam
+        sekunden = spoken_syllables(satz) / render.TARGET_RATE * render.TEMPO / tempo * self.langsam
         return np.full(max(1, round(sekunden * self.rate)), 4000, np.int16)
 
 

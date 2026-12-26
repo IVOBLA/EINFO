@@ -36,6 +36,15 @@ test("speech estimate matches the production voice (same table and target rate a
   assert.deepEqual(sentences("Die Meldung enthält z. B. einen Auftrag. Anschließend speichern."), ["Die Meldung enthält z. B. einen Auftrag.", "Anschließend speichern."]);
   assert.equal(syllables("Anschließend speichern"), 5);
   const ms = estimatedSpeechMs("Anschließend speichern. Anschließend speichern.");
-  assert.equal(ms, Math.round(450 + 2 * 5 / TARGET_SPS * 1000 + 450));
-  assert.ok(TYPE_DELAY_MS >= 50 && TYPE_DELAY_MS <= 90);
+  assert.equal(ms, Math.round(1000 * (0.7 + 2 * 5 / TARGET_SPS + 0.8)));
+  assert.ok(TYPE_DELAY_MS >= 80 && TYPE_DELAY_MS <= 120);
+});
+
+test("Unterrichtstakt: erst erklären, dann zeigen, am Ende nicht nachlaufen", async () => {
+  const {erklaerungVorab, ruhig, RUHIG_VOR_MS, RUHIG_NACH_MS} = await import("./pacing.mjs");
+  assert.ok(RUHIG_VOR_MS > BEFORE_ACTION_MS && RUHIG_NACH_MS > AFTER_ACTION_MS);
+  assert.equal(erklaerungVorab(2000), 1000);
+  assert.equal(erklaerungVorab(10000), 1800);
+  assert.equal(erklaerungVorab(30000), 2800);
+  assert.ok(ruhig(4000, 10000) && !ruhig(6000, 10000) && !ruhig(1, 0));
 });

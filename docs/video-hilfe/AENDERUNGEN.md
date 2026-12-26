@@ -318,3 +318,15 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - **Lautstärke:** Feste Verstärkung statt Aussteuern je Satz. Fester Startwert, dadurch klingt derselbe Satz in jeder Produktion gleich.
 - **Freigabe:** Alle 23 Filme aus Produktion `ace8e5c`, Läufe 51933865183 (Themen) und 51933865154 (Meldewege); sie ersetzen alle früheren
   Fassungen. Tempo-Prüfung 23/23 ohne Abweichung, 185 Szenenübergänge und 500 Sprechpausen ohne Restgeräusch.
+
+### 26.12.2026: Ruhiger Unterrichtstakt
+
+- **Vorgabe des Anwenders:** Bild und Sprache waren etwas zu schnell. Es sind Schulungsvideos, der Sprecher soll wie ein Lehrer sprechen.
+- **Sprache:** 3,9 statt 4,8 Silben je Sekunde. Bei diesem Tempo verstand die Spracherkennung die Stimme am besten, noch langsamer (3,6) begann
+  sie zu stocken.
+- **Pausen:** 0,8 s zwischen Sätzen (vorher 0,45 s), 1,1 s nach einer Frage, rund 1,8 s zwischen zwei Szenen. Die Werte stehen in
+  `aussprache.json` unter `pausen` und gelten für Aufnahme und Vertonung.
+- **Bild:** Zuerst erklären, dann zeigen: Die erste Handlung einer Szene beginnt erst, wenn der Sprecher angefangen hat. Klicks haben mehr Abstand,
+  der Mauszeiger gleitet, statt zu springen, und getippt wird langsamer. Personen bewegen sich so lange, wie die Erklärung dauert.
+- **Tempo-Suche:** Sätze mit kurzen Pausen trafen die Zielrate beim langsamen Sprechen nicht immer; jetzt werden die Tempi rund um den besten
+  Versuch probiert.

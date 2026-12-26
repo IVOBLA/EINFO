@@ -4,9 +4,9 @@ import wave
 from pathlib import Path
 from unittest.mock import patch
 import numpy as np
-from final_candidate import LEAD_SILENCE, SENTENCE_PAUSE, leerer_anfang, visual_limit, voice
-from person_scenes import FILME, MAX_ZUEGIG, bewegung, phasendauer
-from speech import estimated_seconds
+from final_candidate import LEAD_SILENCE, TAIL, leerer_anfang, visual_limit, voice
+from person_scenes import FILME, MAX_GEMAECHLICH, MAX_ZUEGIG, bewegung, phasendauer
+from speech import PAUSEN, estimated_seconds, pause_nach, sentences, spoken_syllables
 from test_voice import FakeStimme
 
 
@@ -22,7 +22,7 @@ class PacingTest(unittest.TestCase):
         text = 'Dieser Abschnitt ist deutlich länger als die Bewegung, die dazu im Bild zu sehen ist, und braucht daher mehr Zeit.'
         with tempfile.TemporaryDirectory() as tmp:
             caps, _s, starts, _r, _l = voice([text, 'Weiter.'], FakeStimme(), Path(tmp) / 'a.wav', (1.0, 1.0))
-        self.assertAlmostEqual(starts[1], caps[-2][1] + SENTENCE_PAUSE, places=2)
+        self.assertAlmostEqual(starts[1], caps[-2][1] + PAUSEN['satz'], places=2)
 
     def test_animation_speech_covers_motion(self):
         # Keine Stille ab 2,5 s: Der Text jeder Phase füllt die Bewegung.
@@ -36,8 +36,18 @@ class PacingTest(unittest.TestCase):
         for stem, f in FILME.items():
             for name, a in f.get('animationen', {}).items():
                 for natuerlich, dauer in zip(bewegung(name, len(a['rollen']) - 1), phasendauer(stem, name)):
-                    self.assertLessEqual(dauer, natuerlich)
+                    self.assertLessEqual(dauer, natuerlich * MAX_GEMAECHLICH + 1e-9)
                     self.assertGreaterEqual(dauer * MAX_ZUEGIG + 1e-9, natuerlich)
+
+    def test_teaching_pace(self):
+        # Vorgabe des Anwenders vom 26.12.2026: Schulungsfilme, der Sprecher spricht wie ein Lehrer.
+        self.assertEqual((pause_nach('Wer fehlt?'), pause_nach('Alle sind da.')), (PAUSEN['frage'], PAUSEN['satz']))
+        self.assertGreater(PAUSEN['frage'], PAUSEN['satz'])
+        # Mit allen Pausen höchstens 3,8 Silben je Sekunde, in keiner Szene mehr.
+        for stem, f in FILME.items():
+            for name, text in f['szenen'].items():
+                silben = sum(spoken_syllables(s) for s in sentences(text))
+                self.assertLess(silben / (estimated_seconds(text) + TAIL), 3.8, (stem, name))
 
     @patch('final_candidate.subprocess.run')
     def test_blank_page_before_first_scene_is_cut(self, run):
@@ -50,7 +60,7 @@ class PacingTest(unittest.TestCase):
     def test_exact_capture_end(self):
         self.assertAlmostEqual(visual_limit('source',20,30,10,{'captureActionEndMs':15000}),15.9)
     def test_speech_must_finish(self):
-        self.assertAlmostEqual(visual_limit('source',20,30,15,{'captureActionEndMs':2000}),15.65)
+        self.assertAlmostEqual(visual_limit('source',20,30,15,{'captureActionEndMs':2000}),15+TAIL)
     def test_actual_role_change_preserved(self):
         self.assertAlmostEqual(visual_limit('source',20,30,6,{'actionEnd':25000,'roleEvents':[{'ms':40000}]}),20.9)
     @patch('final_candidate.stable_tail_start',return_value=None)
