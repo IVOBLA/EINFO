@@ -33,6 +33,8 @@ Diese Regeln gehen älteren Abschnitten dieser Datei vor.
 5. **Ausgänge.** Der Leiter des Stabes bestätigt jeden Ausgang, bevor die Meldestelle ihn weiterleitet. Einzige Ausnahme ist die direkte
    Kommunikation durch ein Sachgebiet selbst (Vorgabe des Anwenders vom 25.12.2026).
    Auch die Rückfrage von ESAS nach der Abzeichnung wird vor dem Anruf beantwortet, nicht erst danach.
+   **Bereitstellungsraum, Reserve, Kontaktdaten.** S1 ordnet Kräfte dem Bereitstellungsraum oder der Reserve zu, aber erst, wenn ihr Eintreffen
+   dort sichergestellt ist. Die Kontaktdaten in den Kacheln trägt S6 ein (Vorgaben des Anwenders vom 26.12.2026).
 6. **Aussprache.** Fachwörter und Abkürzungen haben in `aussprache.json` eine Lautschrift. Neue Fachwörter dort ergänzen, nicht den Untertitel verbiegen.
 
 ## Produktionsvorgaben

@@ -97,7 +97,7 @@
     "anlegen": "S2 trägt den geplanten Abschnitt in ESAS ein. Klicken Sie auf das Plus und wählen Sie als Kachelart Abschnitt. Er fasst mehrere Einsatzstellen unter einer Führung zusammen.",
     "benennen": "Tragen Sie die vereinbarte Bezeichnung ein, hier Abschnitt Süd. Eine eigene Farbe ist möglich. Anlegen setzt die Kachel auf das Board.",
     "bereich": "Kräfte ohne eigenen Einsatz brauchen einen Platz. Dafür legt S2 einen freien Bereich an, etwa einen Bereitstellungsraum oder eine Reserve. Wählen Sie die Bereichsart, schreiben Sie den Ort dazu und ordnen Sie den Raum dem Abschnitt Süd zu.",
-    "ergebnis": "Der Bereitstellungsraum erscheint in der ersten Spalte und gehört ab sofort zum Abschnitt. Welche Kräfte dort warten, organisiert S1.",
+    "ergebnis": "Der Bereitstellungsraum erscheint in der ersten Spalte und gehört ab sofort zum Abschnitt. Die Kontaktdaten auf der Kachel trägt S6 ein. Kräfte ordnet hier S1 zu, sobald sie eingetroffen sind.",
     "status": "Ist der Raum in Betrieb, schieben Sie die Kachel mit dem Pfeil nach In Bearbeitung. Daran erkennt jede Stabsstelle, dass er benützt werden kann."
    }
   },
@@ -116,7 +116,7 @@
      "zeigt": [
       "S1"
      ],
-     "text": "S1 führt die Kräfteübersicht: Wer steht im Einsatz, wer ist noch frei, und wo ist eine Ablöse nötig?"
+     "text": "S1 führt die Kräfteübersicht: Wer steht im Einsatz, wer ist noch frei, und wo ist eine Ablöse nötig? Auch Bereitstellungsraum und Reserve besetzt S1."
     },
     {
      "zeigt": [
@@ -135,9 +135,10 @@
    "szenen": {
     "zuteilen": "S3 teilt dem Abschnitt West eine Feuerwehr zu. Links stehen die freien Einheiten, geordnet nach Feuerwehren. Ziehen Sie das Gruppensymbol auf die Kachel, dann kommen alle verfügbaren Fahrzeuge gemeinsam mit.",
     "summe": "Die Kachel zeigt sofort, wie viele Fahrzeuge und Personen dem Abschnitt unterstehen. Die Kräfte seiner freien Bereiche sind schon eingerechnet.",
-    "arbeitsansicht": "Nun übernimmt S1 in der eigenen Arbeitsansicht. Links stehen alle Einheiten mit Status und Mannschaft, rechts die Abschnitte und Bereiche. Gesucht wird die Feuerwehr Musterdorf, die sich gerade einsatzbereit gemeldet hat.",
-    "staerke": "Sie kommt mit neun statt mit sechs Leuten. S1 überschreibt die Zahl in der Zeile der Feuerwehr und bestätigt mit der Eingabetaste. Damit stimmt die Personalstärke wieder.",
-    "ziehen": "Bis zum Einsatz soll sie im Bereitstellungsraum warten. Ziehen Sie die Feuerwehr dorthin. In der Spalte Zuordnung steht gleich darauf, wo sie sich befindet."
+    "arbeitsansicht": "Nun übernimmt S1 in der eigenen Arbeitsansicht. Links stehen alle Einheiten mit Status und Mannschaft, rechts die Abschnitte und Bereiche. Gesucht wird die Feuerwehr Musterdorf, die vorerst im Bereitstellungsraum warten soll.",
+    "eingetroffen": "Bevor S1 sie dort zuordnet, muss feststehen, dass sie angekommen ist. Den Nachweis liefert diese Meldung: Musterdorf ist mit neun Personen im Bereitstellungsraum eingetroffen. Fehlt so eine Meldung, fragt S1 vor Ort nach.",
+    "staerke": "Gemeldet sind neun Personen, eingetragen nur sechs. S1 überschreibt die Zahl in der Zeile der Feuerwehr und bestätigt mit der Eingabetaste. Damit stimmt die Personalstärke wieder.",
+    "ziehen": "Erst jetzt zieht S1 die Feuerwehr auf den Bereitstellungsraum. In der Spalte Zuordnung steht gleich darauf, wo sie sich befindet. Bei der Reserve gehen Sie genauso vor: Eintreffen sicherstellen, dann zuordnen."
    }
   },
   "05-meldestelle": {
@@ -427,7 +428,7 @@
     "anlegen": "Fehlt eine Stelle, ergänzt S6 sie über Neu. Name, Funktion und Organisation gehören immer dazu. Steht ein Wert nicht zur Auswahl, tippen Sie ihn über Anderen Wert eingeben selbst ein. Hier fehlt der Wasserverband Tiebel.",
     "kanal": "Ohne Rufnummer nützt der beste Kontakt nichts. Fügen Sie einen Kanal hinzu, und prüfen Sie die Nummer, bevor Sie speichern.",
     "inaktiv": "Veraltete Einträge setzen Sie auf inaktiv. Solange Nur aktiv angehakt ist, bleiben sie ausgeblendet.",
-    "kachel": "Auf dem Einsatzboard hält S6 fest, wer vor Ort verantwortlich ist. Das Telefonsymbol öffnet nur diese Kontaktangaben. Lage und Kräfte kann S6 hier nicht verändern.",
+    "kachel": "Auch die Kontaktdaten in den Kacheln des Einsatzboards muss S6 eintragen. Das Telefonsymbol öffnet nur diese Angaben. Lage und Kräfte kann S6 hier nicht verändern.",
     "auswahl": "Suchen Sie die Person im Kontaktverzeichnis, und klicken Sie auf den Treffer. Funktion und Rufnummer kommen automatisch mit.",
     "ergebnis": "Ist gespeichert, wird das Fenster nicht mehr gebraucht. Der Abschnittsleiter steht jetzt direkt auf der Kachel. So weiß jede Stabsstelle, wen sie anrufen muss."
    }

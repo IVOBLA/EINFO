@@ -57,6 +57,14 @@ class RouteOrder(unittest.TestCase):
             self.assertRegex(FILME[stem]['szenen'][szene], 'Abzeichnung|unbestätigt', stem)
         self.assertIn('Nur bei dieser direkten Kommunikation', FILME['Stabsstelle-Ausgang-Direkt-Email-computer']['intro'][1]['text'])
 
+    def test_s1_assigns_staging_only_after_arrival(self):
+        # Vorgabe des Anwenders vom 26.12.2026: S1 besetzt Bereitstellungsraum und Reserve, aber erst nach dem Eintreffen.
+        schritte = list(FILME['04-kraefte']['szenen'])
+        self.assertLess(schritte.index('eingetroffen'), schritte.index('ziehen'))
+        self.assertIn('S1', FILME['04-kraefte']['szenen']['ziehen'])
+        self.assertIn('Kontaktdaten', FILME['14-kontakte']['szenen']['kachel'])
+        self.assertIn('S6', FILME['03-abschnitte']['szenen']['ergebnis'])
+
     def test_no_print_by_ms_for_outgoing(self):
         # Ein Ausgang entsteht immer bei einer Stabsstelle: keine Vorlage durch die Meldestelle.
         for stem in ('Meldestelle-Ausgang-LtStb-ohne-computer', 'Meldestelle-Ausgang-LtStb-mit-computer'):

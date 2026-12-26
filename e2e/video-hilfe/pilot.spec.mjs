@@ -6,7 +6,7 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import { asRole, operationalOptions, cardOptions, listAufgaben, aufgabenKarte } from "../support/helpers.mjs";
 import { user } from "../support/credentials.mjs";
-import { BASE_URL, expectInOverview, listProtocols } from "../support/helpers.mjs";
+import { BASE_URL, createProtocolApi, expectInOverview, listProtocols } from "../support/helpers.mjs";
 // Alle Sprechertexte stehen in sprechertexte.json. step() erhält nur den Schlüssel der Szene.
 const TEXTE = JSON.parse(await fs.readFile(new URL("./sprechertexte.json", import.meta.url), "utf8")).filme;
 import { VIEWPORT as SIZE, DEVICE_SCALE, BEFORE_ACTION_MS, AFTER_ACTION_MS, SPEECH_WPM, TYPE_DELAY_MS, wait, stepHold, captionCues, estimatedSpeechMs } from "./pacing.mjs";
@@ -479,6 +479,13 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
       expect(unit.ok(), await unit.text()).toBe(true);
     }
   } finally { await s2.close(); }
+  // Eintreffmeldung aus dem Bereitstellungsraum: S1 ordnet erst zu, wenn die Kräfte dort sind (Vorgabe des Anwenders).
+  const ms = await asRole(browser,"MS");
+  try {
+    const m=await createProtocolApi(ms.api,{anvon:"Bereitstellungsraum Bauhof",kanalNr:"Funk",ergehtAn:["LtStb","S1"],
+      information:"FF Musterdorf mit 9 Personen im Bereitstellungsraum Bauhof eingetroffen."});
+    expect(m.status,JSON.stringify(m)).toBeLessThan(300);
+  } finally { await ms.close(); }
   await record(browser,ti,"04-kraefte",async(page,api,step)=>{
     await loginAs(api,"S3");
     const k=tile(page,"Abschnitt West");
@@ -500,10 +507,18 @@ test("04 – Fahrzeuge und Mannschaft",async({browser},ti)=>{
       // S1 kommt über die Navigation in die eigene Arbeitsansicht, sofern sie nicht schon die Startseite ist.
       const weg=page.getByRole("link",{name:/Zum Arbeitsplatz S1/});
       await expect(weg.or(forces).first()).toBeVisible();
+      // Die automatische Weiterleitung kann den Navigationslink gleich wieder ausblenden, daher kurz abwarten.
+      await wait(1500);
       if(!await forces.isVisible()) await click(weg);
       await expect(forces).toBeVisible(); await expect(details).toBeVisible();
       await wait(2500);
       await fill(forces.getByRole("searchbox",{name:"Kräfte suchen"}),"Musterdorf");
+    });
+    await step("eingetroffen",async()=>{
+      const meldungen=page.getByRole("region",{name:"Meldungen an S1"});
+      await meldungen.scrollIntoViewIfNeeded();
+      const zeile=meldungen.getByText(/FF Musterdorf mit 9 Personen im Bereitstellungsraum Bauhof eingetroffen/).first();
+      await expect(zeile).toBeVisible({timeout:15000}); await zeile.hover(); await wait(2500);
     });
     const crew = forces.getByRole("spinbutton",{name:"Mannschaft FF Musterdorf",exact:true});
     await step("staerke",async()=>{

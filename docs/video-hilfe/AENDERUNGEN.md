@@ -293,3 +293,12 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - **Berichtigt:** Prüfen, „Erledigt“, Rückfrage mit „Ok“, erst dann der Anruf. Im Film „Meldestelle – Ausgang mit Computer“ zeigt die Aufnahme jetzt
   zuerst den Hinweis „Bestätigt durch“, bevor die Meldestelle weiterarbeitet.
 - **Test:** `test_scene_order.py` verlangt jetzt die beantwortete Rückfrage vor dem Anruf.
+
+### 26.12.2026: S1 ordnet erst nach dem Eintreffen zu, S6 trägt die Kontaktdaten ein
+
+- **Vorgabe des Anwenders:** Bereitstellungsraum und Reserve besetzt S1, aber erst, wenn das Eintreffen der Kräfte sichergestellt ist. Die
+  Kontaktdaten in den Kacheln trägt S6 ein.
+- **Film 04:** Neue Szene vor der Zuordnung: S1 liest in der eigenen Arbeitsansicht die Meldung, dass die Feuerwehr eingetroffen ist. Erst danach
+  berichtigt S1 die Stärke und ordnet zu. Für die Reserve gilt derselbe Ablauf.
+- **Filme 03 und 14:** Zuständigkeit von S1 und S6 ausdrücklich genannt.
+- **Stand in ESAS (nicht geändert):** Ein Merkmal „eingetroffen“ gibt es nicht, ESAS prüft das Eintreffen also nicht selbst. Nachweis ist die Meldung.

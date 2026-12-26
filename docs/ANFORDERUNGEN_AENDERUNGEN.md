@@ -1114,3 +1114,9 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Umsetzung in den Hilfevideos:** Reihenfolge und Texte der Ausgangsfilme berichtigt, Test ergänzt.
 - **Stand in ESAS (nicht geändert):** Druck und „Erledigt“ sind ohne Bestätigung gesperrt; arbeitet der Leiter ohne Computer, bestätigt die Meldestelle beim Abschluss, dass das Original abgezeichnet ist.
 - **Nachtrag 26.12.2026:** Der Anwender hat beanstandet, dass im Film weiterhin vor der Prüfung telefoniert wird. In den beiden Filmen „Ausgang ohne Computer“ kam die Rückfrage von ESAS („bereits durch LtStb manuell abgezeichnet“) erst nach dem Anruf. Jetzt klickt die Meldestelle zuerst auf „Erledigt“, bestätigt die Abzeichnung und telefoniert danach. ESAS bietet diese Bestätigung nur zusammen mit „Erledigt“ an, die Meldung gilt dort also schon vor dem Anruf als erledigt.
+
+## 26.12.2026 – S1 besetzt Bereitstellungsraum und Reserve, S6 trägt die Kontaktdaten ein
+
+- **Vorgabe:** Kräfte ordnet dem Bereitstellungsraum oder der Reserve S1 zu. Vorher muss S1 sicherstellen, dass sie dort eingetroffen sind. Die Kontaktdaten in den Kacheln trägt S6 ein.
+- **Umsetzung in den Hilfevideos:** Filme 03, 04 und 14 berichtigt, Test ergänzt. Film 04 zeigt die Eintreffmeldung an S1 vor der Zuordnung.
+- **Stand in ESAS (nicht geändert):** S1 und S6 haben die nötigen Rechte. Rollen mit Schreibrecht am Einsatzboard können beides ebenfalls; ein Merkmal „eingetroffen“ gibt es nicht.
