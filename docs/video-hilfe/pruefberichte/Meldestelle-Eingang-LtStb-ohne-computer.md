@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – Eingang ohne Computer
 
 * Datei: `videos/meldewege/Meldestelle-Eingang-LtStb-ohne-computer.mp4` (Untertitel `Meldestelle-Eingang-LtStb-ohne-computer.vtt`)
-* SHA256: `1865060f4d968d26f74b0b36a4192a02008b8a4637fed1626354cb7b4b801ff4`
-* Produktion: Commit `621e237`, Lauf [51834086065](https://github.com/IVOBLA/EINFO/actions/runs/51834086065)
-* Laufzeit: 2:23 · Lautheit -19.7 LUFS · 132 Wörter/min · 45 Untertitelzeilen
+* SHA256: `4b7b77a4886ffb02f36a1321897bc31a1333cdfd7f5e97d6f7da98750d4a7f27`
+* Produktion: Commit `ace8e5c`, Lauf [51933865154](https://github.com/IVOBLA/EINFO/actions/runs/51933865154)
+* Laufzeit: 2:17 · Lautheit -23.8 LUFS · 138 Wörter/min · 44 Untertitelzeilen
 * Zuständigkeit: Meldestelle; Auszeichnung durch den Leiter des Stabes am Ausdruck
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.1.2 und 4.1.3 (S. 13): Vorlage zur Auszeichnung, Verteilung in Kopie, Original nach Geschäftszahl abgelegt.
 * Lernziel: Einen Eingang erfassen, ausdrucken und vorlegen, die Vermerke des Leiters übertragen und das Original ablegen.
-* Vorschaubild: `Meldestelle-Eingang-LtStb-ohne-computer.jpg` bei 86.32 s
+* Vorschaubild: `Meldestelle-Eingang-LtStb-ohne-computer.jpg` bei 82.72 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Vorlage, Auszeichnung am Ausdruck, Übertragung durch die Meldestelle und Ablage
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 4,72 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 14 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 94 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,84 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 14 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

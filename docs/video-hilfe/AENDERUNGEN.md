@@ -311,7 +311,10 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - **Beanstandung des Anwenders:** Die Betonung war immer noch nicht ganz richtig. Aus fünf Hörproben hat er Probe B gewählt.
 - **Neu:** Alle 23 Filme spricht jetzt Supertonic 3, Sprecher 5 (männlich, mittlere Tonlage), weiterhin lokal und ohne Internetdienst. Das Modell
   liest den ganzen Satz als Text. Die bisherige Stimme bekam eine Lautschrift, deren Betonungen oft nicht zum Satz passten.
-- **Aussprache:** Statt rund 100 Lautschriften genügen wenige Sprechschreibweisen in `aussprache.json`, z. B. für „S1“, „Stab“, „Häkchen“ und
-  „BAWZ“. Gefunden wurden sie, indem eine Spracherkennung alle 500 Sätze gegengehört hat; ohne diese Einträge stimmten 99,4 % der Zeichen.
+- **Aussprache:** Statt rund 100 Lautschriften genügen gut 20 Sprechschreibweisen in `aussprache.json`, z. B. für „S1“, „Stab“, „Häkchen“,
+  „BAWZ“ und „Dateiablage“. Gefunden wurden sie, indem eine Spracherkennung alle 500 Sätze gegengehört hat. In den fertigen Filmen versteht sie
+  99,5 % der Buchstaben. Ob die Betonung stimmt, kann sie nicht beurteilen; das hört der Anwender.
 - **Tempo:** Zielrate 4,8 Silben je Sekunde, das entspricht dem natürlichen Tempo der Stimme. Die Silbenzählung ist genauer („Feuerwehr“ zählt drei).
 - **Lautstärke:** Feste Verstärkung statt Aussteuern je Satz. Fester Startwert, dadurch klingt derselbe Satz in jeder Produktion gleich.
+- **Freigabe:** Alle 23 Filme aus Produktion `ace8e5c`, Läufe 51933865183 (Themen) und 51933865154 (Meldewege); sie ersetzen alle früheren
+  Fassungen. Tempo-Prüfung 23/23 ohne Abweichung, 185 Szenenübergänge und 500 Sprechpausen ohne Restgeräusch.

@@ -1,13 +1,13 @@
 # Prüfbericht – Einsatzstellenübersicht
 
 * Datei: `videos/02-einsatzstellen.mp4` (Untertitel `02-einsatzstellen.vtt`)
-* SHA256: `da7f5280859aad57cd843d2a2c5d30e47350027a1b33c25ad18a2fbddefa91f2`
-* Produktion: Commit `621e237`, Lauf [51834086054](https://github.com/IVOBLA/EINFO/actions/runs/51834086054)
-* Laufzeit: 1:19 · Lautheit -19.4 LUFS · 127 Wörter/min · 20 Untertitelzeilen
+* SHA256: `5ffa17f6fd6bc6746aab6e7de950f63693f36d005c7c2b02fde26ce8ec709430`
+* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
+* Laufzeit: 1:16 · Lautheit -23.8 LUFS · 130 Wörter/min · 20 Untertitelzeilen
 * Zuständigkeit: S2 – Lage: führt die Einsatzstellenübersicht, legt die Bezeichnungen fest und hält die Schadenslage aktuell; S3 – Einsatz: stellt die laufenden Einsätze dar und plant die Kräfte ein. Bedienung im Video: S2.
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 3.3.3 (S. 11), 5.2 (S. 17), Teil C Nr. 5 (S. 35–36); BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.5.3 (S. 31) und 4.5.4 (S. 32).
 * Lernziel: Spalten, Zähler, Ansichten und Suche des Einsatzboards lesen und wissen, wer die Einsatzstellenübersicht führt.
-* Vorschaubild: `02-einsatzstellen.jpg` bei 37.77 s
+* Vorschaubild: `02-einsatzstellen.jpg` bei 36.77 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ S2 führt die Einsatzstellenübersicht (E-31 3.3.3, Teil C Nr. 5), S3 plant die 
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 4,72 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 88 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,79 Silben/s, größte Abweichung eines Satzes 6 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99 % der Buchstaben gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

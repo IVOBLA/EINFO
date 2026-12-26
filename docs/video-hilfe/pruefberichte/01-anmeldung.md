@@ -1,13 +1,13 @@
 # Prüfbericht – Anmeldung und Navigation
 
 * Datei: `videos/01-anmeldung.mp4` (Untertitel `01-anmeldung.vtt`)
-* SHA256: `376b15c9aa4ec8064f2272fe65f354e4ed133b5ccb5c5588119509eb987deb43`
-* Produktion: Commit `621e237`, Lauf [51834086054](https://github.com/IVOBLA/EINFO/actions/runs/51834086054)
-* Laufzeit: 1:05 · Lautheit -19.6 LUFS · 123 Wörter/min · 18 Untertitelzeilen
+* SHA256: `3e52d50afbdb342b22397c00ec5b4a228f6eeebe6c3394eeefcc27215536f1de`
+* Produktion: Commit `ace8e5c`, Lauf [51933865183](https://github.com/IVOBLA/EINFO/actions/runs/51933865183)
+* Laufzeit: 1:03 · Lautheit -23.6 LUFS · 126 Wörter/min · 18 Untertitelzeilen
 * Zuständigkeit: Alle Stabsfunktionen (Bedienfunktion von ESAS)
 * Quelle der Zuständigkeit: nicht SKKM-geregelt: Anmeldung und Rollen sind eine ESAS-Funktion für alle Stabsfunktionen; SKKM/E-31 enthalten dazu keine Zuständigkeit.
 * Lernziel: Persönlich anmelden, die angezeigte Rolle prüfen, zwischen den Bereichen wechseln und sich bei der Ablöse abmelden.
-* Vorschaubild: `01-anmeldung.jpg` bei 39.2 s
+* Vorschaubild: `01-anmeldung.jpg` bei 38.28 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Anmeldung und Rollen sind eine ESAS-Funktion und in SKKM nicht geregelt; das ist
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 4,72 Silben/s, größte Abweichung eines Satzes 5 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 92 % der Wörter gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,77 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)
