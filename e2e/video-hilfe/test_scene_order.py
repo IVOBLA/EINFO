@@ -46,14 +46,15 @@ class RouteOrder(unittest.TestCase):
     def test_outgoing_is_forwarded_only_after_approval(self):
         # Vorgabe des Anwenders: Der Leiter bestätigt jeden Ausgang, bevor die Meldestelle ihn weiterleitet.
         # Einzige Ausnahme ist die direkte Kommunikation durch ein Sachgebiet selbst.
-        freigabe = {'Stabsstelle-Ausgang-LtStb-ohne-computer': ('cancelDone(', 'abbrechen'),
-                    'Meldestelle-Ausgang-LtStb-ohne-computer': ("'kontrolle'", 'kontrolle'),
-                    'Meldestelle-Ausgang-LtStb-mit-computer': ("'kontrolle'", 'kontrolle')}
+        # Ohne Computer zählt dazu auch die Rückfrage von ESAS: „Ok“ kommt vor dem Anruf.
+        freigabe = {'Stabsstelle-Ausgang-LtStb-ohne-computer': ('done(m,n,true)', 'erledigt'),
+                    'Meldestelle-Ausgang-LtStb-ohne-computer': ('done(m,n,true)', 'erledigt'),
+                    'Meldestelle-Ausgang-LtStb-mit-computer': ("review(m,n,'kontrolle',false,true)", 'kontrolle')}
         self.assertEqual(set(freigabe), {stem for stem, f in FILME.items() if 'transmit' in f.get('animationen', {})})
         for stem, (aufruf, szene) in freigabe.items():
             ablauf = MELDEWEGE.split(f"label==='{stem}'")[1].split('else', 1)[0]
             self.assertIn(aufruf, ablauf.split("after('transmit')")[0], stem)
-            self.assertRegex(FILME[stem]['szenen'][szene], 'Kürzel|unbestätigt', stem)
+            self.assertRegex(FILME[stem]['szenen'][szene], 'Abzeichnung|unbestätigt', stem)
         self.assertIn('Nur bei dieser direkten Kommunikation', FILME['Stabsstelle-Ausgang-Direkt-Email-computer']['intro'][1]['text'])
 
     def test_no_print_by_ms_for_outgoing(self):

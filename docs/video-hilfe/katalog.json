@@ -265,7 +265,7 @@
    "datei": "Meldestelle-Ausgang-LtStb-ohne-computer",
    "titel": "Meldestelle – Ausgang ohne Computer",
    "zustaendig": "Meldestelle: Abfertigung eines am Ausdruck genehmigten Ausgangs",
-   "lernziel": "Einen abgezeichneten Ausgang übernehmen, Vermerke übertragen, telefonisch durchgeben und mit Abzeichnungsbestätigung erledigen.",
+   "lernziel": "Einen abgezeichneten Ausgang übernehmen, Vermerke übertragen, die Abzeichnung in ESAS bestätigen und erst dann telefonisch durchgeben.",
    "gruppe": "meldeweg-ohne-computer",
    "kartentitel": "Meldestelle: Ausgang",
    "zustaendigkeit_quelle": "ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.2.1 (S. 14): Eintrag als Ausgang mit Adressat und Uhrzeit, Belegexemplar; Musterformular Teil C Nr. 2 (S. 30–33)."

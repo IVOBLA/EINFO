@@ -806,7 +806,7 @@
     "einarbeiten": "Die Meldestelle ruft den Ausgang auf und trägt nach, was am Blatt steht: S4 als Empfänger und die Frist im Text. Als Kanal wählt sie Telefon.",
     "druck_gesperrt": "Verteilen kann sie ihn vorerst nicht. In ESAS ist noch keine Genehmigung vermerkt, daher bleibt die Schaltfläche Drucken grau.",
     "abbrechen": "Ohne Kürzel des Leiters geht nichts hinaus, deshalb fragt ESAS bei Erledigt danach. Fehlt es am Blatt, wählen Sie Abbrechen, und S2 holt die Genehmigung nach. Der Bauhof wird bis dahin nicht verständigt.",
-    "erledigt": "Nach dem Gespräch wird der Ausgang abgeschlossen. Die Rückfrage beantworten Sie nun mit Ok, und ESAS vermerkt, wer das getan hat.",
+    "erledigt": "Hier hat der Leiter abgezeichnet. Beantworten Sie die Rückfrage daher mit Ok. ESAS vermerkt, wer die Abzeichnung geprüft hat.",
     "liste": "Der grüne Haken zeigt allen, dass die Anfrage abgefertigt ist. Die Antwort des Bauhofs wird später als eigener Eingang erfasst."
    },
    "animationen": {
@@ -861,7 +861,7 @@
      "phasen": [
       {
        "bild": "Bauhof Musterort anrufen",
-       "text": "Hier hat der Leiter abgezeichnet. Erst jetzt ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage samt Frist weiter."
+       "text": "Erst nach dieser Prüfung ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage samt Frist weiter."
       }
      ]
     },
@@ -875,7 +875,7 @@
      "phasen": [
       {
        "bild": "Kopien abholen",
-       "text": "Mit dem Abschluss kommen auch die Kopien aus dem Drucker."
+       "text": "Die Kopien hat ESAS beim Abschluss gleich mitgedruckt."
       },
       {
        "bild": "An den Leiter und S4 übergeben",
@@ -958,8 +958,8 @@
    "szenen": {
     "sehen": "Die Meldestelle sieht den Ausgang schon in ihrer Übersicht, denn S2 hat ihn in ESAS geschrieben. Die graue Schrift bedeutet, dass im System noch keine Genehmigung vermerkt ist. Weiterleiten darf sie ihn so nicht.",
     "einarbeiten": "Am Blatt stehen zwei Ergänzungen: S4 soll mitlesen, und der Bauhof muss bis vierzehn Uhr antworten. Die Meldestelle übernimmt beides und trägt Telefon als Kanal ein.",
-    "kontrolle": "Vor dem Weiterleiten sucht sie am Blatt das Kürzel des Leiters. Nur wenn es da ist, greift sie zum Hörer.",
-    "erledigt": "Beim Klick auf Erledigt fragt ESAS nach der Abzeichnung. Die Meldestelle hat das Original vor sich liegen und antwortet mit Ok.",
+    "kontrolle": "Vor dem Weiterleiten sucht sie am Blatt das Kürzel des Leiters. Fehlt es, geht das Blatt an S2 zurück.",
+    "erledigt": "Auch ESAS fragt beim Klick auf Erledigt nach der Abzeichnung. Die Meldestelle hat das Original vor sich liegen und antwortet mit Ok. Nun darf sie zum Hörer greifen.",
     "liste": "Für eine spätere Nachfrage wechseln Sie von Offen zu Alle. Auch die Suche nach der Nummer oder nach einem Stichwort führt zum Ziel."
    },
    "animationen": {
@@ -1040,7 +1040,7 @@
    ],
    "szenen": {
     "sehen": "Die Anfrage stammt von S2, bestätigt hat sie der Leiter des Stabes. Die gelbe Zeile macht die Meldestelle darauf aufmerksam. Wer genehmigt hat, steht in der Kurzinfo zur Nummer.",
-    "kontrolle": "Vor dem Anruf prüft sie Empfänger und Wortlaut. Wäre der Ausgang unbestätigt, müsste er liegen bleiben.",
+    "kontrolle": "Vor dem Anruf prüft sie im gelben Hinweis oben, ob der Leiter bestätigt hat. Wäre der Ausgang unbestätigt, müsste er liegen bleiben. Danach kontrolliert sie Empfänger und Wortlaut.",
     "kanal": "Offen ist nur noch der Kanal, hier Telefon. An allen übrigen Feldern kann die Meldestelle nichts mehr ändern, denn der genehmigte Wortlaut steht fest.",
     "erledigt": "Nach dem Gespräch schließt sie den Ausgang ab. Eine Frage nach dem Kürzel gibt es diesmal nicht, weil die Genehmigung schon gespeichert ist.",
     "liste": "Brauchen Sie den Ausgang noch einmal, schalten Sie die Übersicht auf Alle. Dort steht er mit Uhrzeit, Kanal und grünem Haken."

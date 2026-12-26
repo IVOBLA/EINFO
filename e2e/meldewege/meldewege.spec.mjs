@@ -162,9 +162,10 @@ async function overviewDone(s,n){const p=s.page;await p.goto('/#/protokoll');awa
  await click(byText(p,'Offen'));await expect(overviewRow(p,n)).toHaveCount(0);
  await step(s,'liste',async()=>{await byText(p,'Offen').hover();await wait(1500);await click(byText(p,'Alle'));const row=overviewRow(p,n);await expect(row).toBeVisible();const done=row.getByTitle('Durch Meldestelle erledigt',{exact:true});await expect(done).toBeVisible();await done.hover()});
 }
-async function review(s,n,key,direct=false){await open(s,n);const p=s.page;
+async function review(s,n,key,direct=false,bestaetigung=false){await open(s,n);const p=s.page;
  await step(s,key,async()=>{
   if(direct){const t=p.getByText(/Durch .* direkt kommuniziert/i).first();await t.scrollIntoViewIfNeeded();await expect(t).toBeVisible();await t.hover();return}
+  if(bestaetigung){const b=p.getByText(/Bestätigt durch/i).first();await b.scrollIntoViewIfNeeded();await expect(b).toBeVisible();await b.hover();await wait(5200)}
   const text=p.locator('textarea[name="information"]');if(await text.count())await text.hover();await wait(1100);
   const e=p.locator('input[name="ergehtAn"][value="S2"]');await e.scrollIntoViewIfNeeded();await e.hover()});
 }
@@ -191,7 +192,7 @@ async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{re
  }else if(label==='Stabsstelle-Ausgang-LtStb-ohne-computer'){
   // Der Leiter des Stabes genehmigt am Ausdruck; S2 bringt den Zettel zur Meldestelle.
   await as('S2',async a=>{n=await create(a,true,'03');await single(a,n);after('handoff');after('deliver')});
-  await as('MS',async m=>{await incorporate(m,n,'S4','Telefon');await printLocked(m,n);await cancelDone(m);after('transmit');await done(m,n,true);after('distribute');await overviewDone(m,n)});
+  await as('MS',async m=>{await incorporate(m,n,'S4','Telefon');await printLocked(m,n);await cancelDone(m);await done(m,n,true);after('transmit');after('distribute');await overviewDone(m,n)});
  }else if(label==='Stabsstelle-Ausgang-LtStb-mit-computer'){
   await as('S2',async a=>{n=await create(a,true,'04');after('digital')});
   await as('LTSTB',async l=>{await digital(l,n,'S4',PRUEFEN,'S2')});
@@ -199,11 +200,11 @@ async function run(label){folder=path.join(ROOT,label);await fs.mkdir(folder,{re
  }else if(label==='Meldestelle-Ausgang-LtStb-ohne-computer'){
   await unrecorded(async()=>{await as('S2',async a=>{n=await create(a,true,'05');await single(a,n)})});
   await as('MS',async m=>{await overviewLine(m,n,'sehen',{grau:true,info:'nummer',erwartet:/Bestätigung ausstehend/});after('deliver');
-   await incorporate(m,n,'S4','Telefon');await review(m,n,'kontrolle');after('transmit');await done(m,n,true);after('distribute');await overviewDone(m,n)});
+   await incorporate(m,n,'S4','Telefon');await review(m,n,'kontrolle');await done(m,n,true);after('transmit');after('distribute');await overviewDone(m,n)});
  }else if(label==='Meldestelle-Ausgang-LtStb-mit-computer'){
   await unrecorded(async()=>{await as('S2',async a=>{n=await create(a,true,'06')});await as('LTSTB',async l=>{await digital(l,n,'S4',PRUEFEN,'S2')})});
   await as('MS',async m=>{await overviewLine(m,n,'sehen',{gelb:true,info:'nummer',erwartet:/Bestätigt durch/});
-   await review(m,n,'kontrolle');await completeChannel(m,n);after('transmit');await open(m,n);await done(m,n);after('distribute');await overviewDone(m,n)});
+   await review(m,n,'kontrolle',false,true);await completeChannel(m,n);after('transmit');await open(m,n);await done(m,n);after('distribute');await overviewDone(m,n)});
  }else throw Error('Unbekannter Meldeweg '+label);
  await finish(label);
 }

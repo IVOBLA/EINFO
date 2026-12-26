@@ -272,7 +272,7 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
   Leiter muss dafür nicht angemeldet sein.
 - **Offener Befund in ESAS:** Auf der Seite Protokolle steht dunkle Schrift auf fast schwarzer Kopfzeile. Ursache ist die Grundeinstellung
   `col_surface: "#04000f"` in `server/db/seeds/ui_theme.json`. Sichtbar ist das nur dort, weil andere Seiten eine eigene Hintergrundfarbe setzen.
-  Die Filme 11, 15 und 16 zeigen die Kopfzeile unverändert. Die Farbe wurde nicht geändert, die Entscheidung liegt beim Anwender.
+  Die Filme 10, 11, 15 und 16 zeigen die Kopfzeile unverändert. Die Farbe wurde nicht geändert, die Entscheidung liegt beim Anwender.
 - **Rauschprüfung:** Eine stimmhaft endende letzte Silbe („Kommunikation“) gilt nicht mehr als Rauschstoß.
 
 ### 25.12.2026: Ausgänge erst nach Bestätigung durch den Leiter
@@ -284,3 +284,12 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
   nennt diese als einzige Ausnahme. Ein Test hält die Reihenfolge fest.
 - **Freigabe:** Alle 23 Filme neu aus Produktion `621e237`, Läufe 51834086054 (Themen) und 51834086065 (Meldewege); sie ersetzen die Fassungen
   oben. Tempo-Prüfung 23/23 ohne Abweichung. 184 Szenenübergänge und 493 Sprechpausen gemessen, alle ohne Restgeräusch.
+
+### 26.12.2026: Auch die Rückfrage von ESAS kommt vor dem Anruf
+
+- **Beanstandung des Anwenders:** Beim Meldungsausgang wurde weiterhin telefoniert, bevor die Bestätigung des Leiters geprüft war.
+- **Ursache:** In den Filmen „Stabsstelle – Ausgang ohne Computer“ und „Meldestelle – Ausgang ohne Computer“ wurde das Kürzel zwar vorher
+  angesehen, die Rückfrage von ESAS nach der Abzeichnung aber erst nach dem Anruf beantwortet.
+- **Berichtigt:** Prüfen, „Erledigt“, Rückfrage mit „Ok“, erst dann der Anruf. Im Film „Meldestelle – Ausgang mit Computer“ zeigt die Aufnahme jetzt
+  zuerst den Hinweis „Bestätigt durch“, bevor die Meldestelle weiterarbeitet.
+- **Test:** `test_scene_order.py` verlangt jetzt die beantwortete Rückfrage vor dem Anruf.
