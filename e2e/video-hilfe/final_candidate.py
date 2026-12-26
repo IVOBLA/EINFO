@@ -20,7 +20,7 @@ import numpy as np
 
 from person_scenes import FILME, ROLE_LABEL, phasendauer, intro_frame, render_phasen, route_frame
 from speech import PAUSEN, TARGET_SPS, pause_nach, sentences, spoken_syllables
-from stimme import Stimme
+from stimme import STARTWERTE, Stimme
 
 FPS=15
 
@@ -33,14 +33,22 @@ def duration(path):
 def probe(path):
     return json.loads(subprocess.check_output(['ffprobe','-v','error','-show_streams','-of','json',str(path)]))['streams']
 
-# Einheitliche Sprechrate in Silben je Sekunde ohne Sprechpausen im Satz. Ein Satz wird nur dann mit
-# angepasstem Tempo neu gesprochen, wenn er um mehr als RATE_TOLERANCE abweicht (kein atempo).
-# Schulungsfilme: Die Zielrate liegt rund ein Fünftel unter dem natürlichen Tempo der Stimme (Vorgabe des Anwenders).
-TEMPO=0.8
-TEMPO_RANGE=(0.65,1.15)
+# Einheitliche Sprechrate in Silben je Sekunde ohne Sprechpausen im Satz (Schulungsfilme: rund ein Fünftel langsamer als das
+# natürliche Tempo der Stimme, Vorgabe des Anwenders). Das Stimmmodell selbst wird nur leicht gebremst: Unter Tempo 0,85
+# wiederholt es vereinzelt Wörter oder schweigt mitten im Satz. Den Rest übernimmt dehnen() bei gleicher Tonhöhe.
 TARGET_RATE=TARGET_SPS
+MODELL_RATE=4.5
+TEMPO=0.92
+TEMPO_RANGE=(0.88,1.15)
+DEHNUNG_RANGE=(1.0,1.4)
 RATE_TOLERANCE=0.06
 MIN_SYLLABLES_FOR_RATE=8
+# Pausen im Satz: Ein Komma darf nachklingen, länger soll der Sprecher mitten im Satz nicht schweigen.
+MAX_SATZPAUSE=0.6
+LEISE_DB=-42
+# Satzteile: Pausen ab AB_PAUSE (kürzere sind Verschlusslaute) werden auf SATZTEIL_PAUSE verlängert.
+AB_PAUSE=0.2
+SATZTEIL_PAUSE=0.45
 # Stummer Vorlauf (Player und AAC-Grenzen schneiden sonst die ersten Silben ab) und Nachlauf je Szene.
 LEAD_SILENCE=PAUSEN['vorlauf']
 TAIL=PAUSEN['nachlauf']
@@ -68,23 +76,58 @@ def sprechzeit(audio,rate):
         else:lauf+=1
     return max(0.1,(len(fenster)-pause)/100)
 
-def satz_sprechen(stimme,satz):
-    """Spricht den Satz so, dass er höchstens um RATE_TOLERANCE von der Zielrate abweicht.
+def laengste_pause(audio,rate):
+    """Längste leise Stelle im Satz in Sekunden, auch vor dem ersten Wort (Pegel unter LEISE_DB)."""
+    n=max(1,rate//100);r=np.sqrt((audio[:len(audio)//n*n].astype(np.float32).reshape(-1,n)**2).mean(axis=1))/32767
+    laengste=lauf=0
+    for leise in 20*np.log10(r+1e-9)<LEISE_DB:
+        lauf=lauf+1 if leise else 0
+        laengste=max(laengste,lauf)
+    return laengste/100
 
-    Die Rate folgt dem Tempo nicht genau: Beim langsamen Sprechen werden kurze Pausen im Satz länger und zählen dann nicht mehr
-    zur Sprechzeit. Bringt das Nachstellen nichts, werden deshalb die Tempi rund um den besten Versuch probiert."""
-    n=spoken_syllables(satz);tempo=TEMPO;beste=None;versucht=set()
-    grenzen=lambda t:round(min(TEMPO_RANGE[1],max(TEMPO_RANGE[0],t)),3)
-    for versuch in range(12):
-        versucht.add(tempo);audio=stimme.sprechen(satz,tempo);rate=n/sprechzeit(audio,stimme.rate)
-        if beste is None or abs(rate-TARGET_RATE)<abs(beste[1]-TARGET_RATE):beste=(audio,rate,tempo)
-        if n<MIN_SYLLABLES_FOR_RATE or abs(rate/TARGET_RATE-1)<=RATE_TOLERANCE:break
-        tempo=grenzen(tempo*TARGET_RATE/rate)
-        if versuch>=4 or tempo in versucht:
-            tempo=next((t for d in (.02,.04,.06,.08,.1) for t in (grenzen(beste[2]-d),grenzen(beste[2]+d)) if t not in versucht),None)
-            if tempo is None:break
-    audio,rate,tempo=beste
-    return audio,{'satz':satz,'silben':n,'sekunden':round(len(audio)/stimme.rate,3),'tempo':tempo,'silbenProSekunde':round(rate,2)}
+def dehnen(audio,rate,faktor):
+    """Verlängert die Sprache um den Faktor, Tonhöhe und Klang bleiben (WSOLA, ffmpeg atempo)."""
+    if faktor<=1.005:return audio
+    r=subprocess.run(['ffmpeg','-v','error','-f','s16le','-ar',str(rate),'-ac','1','-i','-','-af',f'atempo={1/faktor:.5f}','-f','s16le','-'],
+        input=audio.astype('<i2').tobytes(),capture_output=True,check=True)
+    return np.frombuffer(r.stdout,'<i2').astype(np.int16)
+
+def pausen_verlaengern(audio,rate):
+    """Sprechpausen an Komma und Doppelpunkt auf SATZTEIL_PAUSE verlängern, damit die Gliederung des Satzes hörbar wird."""
+    n=max(1,rate//100);k=len(audio)//n
+    leise=20*np.log10(np.sqrt((audio[:k*n].astype(np.float32).reshape(k,n)**2).mean(axis=1))/32767+1e-9)<LEISE_DB
+    teile=[];ab=0;i=0
+    while i<k:
+        j=i
+        while j<k and leise[j]:j+=1
+        if i>0 and j<k and AB_PAUSE<=(j-i)/100<SATZTEIL_PAUSE:
+            mitte=(i+j)//2*n;teile+=[audio[ab:mitte],np.zeros(round((SATZTEIL_PAUSE-(j-i)/100)*rate),np.int16)];ab=mitte
+        i=max(j,i+1)
+    return np.concatenate(teile+[audio[ab:]])
+
+def satz_sprechen(stimme,satz):
+    """Spricht den Satz und bringt ihn auf die Zielrate.
+
+    Verworfen werden Versuche, die stark von MODELL_RATE abweichen oder mitten im Satz schweigen; dann folgt ein anderes Tempo,
+    danach der nächste Startwert."""
+    n=spoken_syllables(satz);lang=n>=MIN_SYLLABLES_FOR_RATE;beste=None
+    for startwert in STARTWERTE:
+        tempo=TEMPO
+        for _ in range(4):
+            audio=stimme.sprechen(satz,tempo,startwert);rate=n/sprechzeit(audio,stimme.rate);pause=laengste_pause(audio,stimme.rate)
+            # Zu schnell ist kein Fehler, solange dehnen() den Rest schafft; zu langsam lässt sich nicht ausgleichen.
+            dehnung=min(DEHNUNG_RANGE[1],max(DEHNUNG_RANGE[0],rate/TARGET_RATE)) if lang else MODELL_RATE/TARGET_RATE
+            abweichung=abs(rate/dehnung/TARGET_RATE-1) if lang else 0.0
+            note=(pause>MAX_SATZPAUSE,abweichung>RATE_TOLERANCE,abs(rate/MODELL_RATE-1) if lang else 0.0)
+            if beste is None or note<beste[0]:beste=(note,audio,rate,tempo,startwert,pause,dehnung)
+            if note[:2]==(False,False) and (note[2]<=0.08 or tempo in TEMPO_RANGE):break
+            neu=round(min(TEMPO_RANGE[1],max(TEMPO_RANGE[0],tempo*MODELL_RATE/rate)),3) if lang else tempo
+            tempo=round(tempo+.03,3) if neu==tempo else neu
+        if beste[0][:2]==(False,False):break
+    _note,audio,rate,tempo,startwert,pause,dehnung=beste
+    audio=pausen_verlaengern(dehnen(audio,stimme.rate,dehnung),stimme.rate)
+    # Sprechrate: im natürlichen Tempo gemessen und um die Dehnung verringert.
+    return audio,{'satz':satz,'silben':n,'sekunden':round(len(audio)/stimme.rate,3),'tempo':tempo,'startwert':startwert,'dehnung':round(dehnung,3),'pause':round(pause,2),'silbenProSekunde':round(rate/dehnung,2)}
 
 def voice(phasen,stimme,dest,mindest=()):
     """Vertont die Textabschnitte nacheinander.

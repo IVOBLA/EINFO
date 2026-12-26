@@ -36,6 +36,8 @@ Diese Regeln gehen älteren Abschnitten dieser Datei vor.
    **Bereitstellungsraum, Reserve, Kontaktdaten.** S1 ordnet Kräfte dem Bereitstellungsraum oder der Reserve zu, aber erst, wenn ihr Eintreffen
    dort sichergestellt ist. Die Kontaktdaten in den Kacheln trägt S6 ein (Vorgaben des Anwenders vom 26.12.2026).
 6. **Aussprache.** Abkürzungen und falsch gelesene Wörter stehen in `aussprache.json` in Sprechschreibweise. Neue Einträge dort ergänzen, nicht den Untertitel verbiegen.
+7. **Unterrichtstakt.** Der Sprecher spricht wie ein Lehrer (Vorgabe des Anwenders vom 26.12.2026): 3,9 Silben je Sekunde, 0,8 s Pause nach einem
+   Satz, 1,1 s nach einer Frage. Zuerst wird erklärt, dann geklickt. Werte in `aussprache.json` und `pacing.mjs`; ältere Zeitangaben weiter unten sind überholt.
 
 ## Produktionsvorgaben
 

@@ -13,7 +13,8 @@ from speech import spoken_text
 SPRECHER = 5
 SCHRITTE = 12
 # Fester Startwert: Derselbe Satz klingt in jeder Produktion gleich, eine Freigabe gilt also auch nach einer Neuproduktion.
-STARTWERT = 7
+# Weitere Startwerte nur für Sätze, die mit dem ersten nicht gelingen (final_candidate.satz_sprechen).
+STARTWERTE = (7, 11, 23, 42)
 # Feste Verstärkung statt Aussteuern je Satz: Das Modell spricht gleichmäßig laut, einzelne Spitzen sollen das nicht verschieben.
 VERSTAERKUNG = 1.6
 
@@ -31,16 +32,16 @@ class Stimme:
             model=sherpa_onnx.OfflineTtsModelConfig(supertonic=modell, num_threads=2), max_num_sentences=1))
         self.rate = self.tts.sample_rate
 
-    def _erzeugen(self, text, tempo):
+    def _erzeugen(self, text, tempo, startwert):
         import sherpa_onnx
         g = sherpa_onnx.GenerationConfig()
         g.sid, g.speed, g.num_steps = SPRECHER, tempo, SCHRITTE
-        g.extra = {"lang": "de", "seed": str(STARTWERT)}
+        g.extra = {"lang": "de", "seed": str(startwert)}
         return np.asarray(self.tts.generate(text, g).samples, np.float32)
 
-    def sprechen(self, satz, tempo):
+    def sprechen(self, satz, tempo, startwert=STARTWERTE[0]):
         """Satz -> int16-Samples (mono, self.rate) ohne Stille am Anfang und Ende."""
-        ton = self._erzeugen(spoken_text(satz), tempo)
+        ton = self._erzeugen(spoken_text(satz), tempo, startwert)
         if not len(ton) or float(np.abs(ton).max()) < 1e-3:
             raise ValueError("Sprachausgabe ohne Ton: " + satz)
         audio = np.clip(ton * VERSTAERKUNG * 32767, -32767, 32767).astype(np.int16)

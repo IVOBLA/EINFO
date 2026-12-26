@@ -18,6 +18,7 @@ Grenzwerte (Abnahmekriterien):
   * Sprechrate je Satz höchstens ±10 % vom Videomittel (Sätze ab 8 Silben)
   * keine Stille ≥ 2,5 s
   * Ton und Untertitel höchstens 0,12 s auseinander
+  * keine Pause über 1,0 s innerhalb eines Satzes, auch nicht vor dem ersten Wort
   * kein Rauschstoß am Satzende (lautes, breitbandiges Geräusch, vom letzten Wort durch Stille getrennt)
 
 Aufruf:
@@ -41,6 +42,7 @@ MAX_STRETCH = 0.10
 MAX_RATE_DEVIATION = 0.10
 MAX_SILENCE = 2.5
 MAX_TONVERSATZ = 0.12
+MAX_PAUSE_IM_SATZ = 1.0
 MIN_SYLLABLES_FOR_RATE = 8
 STAMP = re.compile(r"(\d\d):(\d\d):(\d\d)\.(\d{3}) --> (\d\d):(\d\d):(\d\d)\.(\d{3})")
 
@@ -160,6 +162,22 @@ def tonversatz(audio, saetze, rate=22050):
     return round(max((float(np.median(x)) for x in (ab[:3], ab[-3:])), key=abs), 3)
 
 
+def pausen_im_satz(audio, saetze, rate=22050):
+    """Sätze (Beginn, Ende), in denen der Sprecher länger als MAX_PAUSE_IM_SATZ schweigt: Liste aus (Beginn, Pause)."""
+    n = rate // 100
+    k = len(audio) // n
+    leise = 20 * np.log10(np.sqrt((audio[:k * n].reshape(k, n) ** 2).mean(1)) + 1e-9) < -42
+    funde = []
+    for a, b in saetze:
+        laengste = lauf = 0
+        for x in leise[int(a * 100):int(b * 100)]:
+            lauf = lauf + 1 if x else 0
+            laengste = max(laengste, lauf)
+        if laengste / 100 > MAX_PAUSE_IM_SATZ:
+            funde.append((a, laengste / 100))
+    return funde
+
+
 def overlap(a, b):
     total = 0.0
     for s1, e1 in a:
@@ -220,6 +238,8 @@ def analyse(mp4):
     stoesse = rauschstoesse(ton, [r["end"] for r in rows])
     for t in stoesse:
         violations.append(f"Rauschstoß am Satzende bei {t:.1f} s")
+    for a, pause in pausen_im_satz(ton, [(r["start"], r["end"]) for r in rows]):
+        violations.append(f"Pause von {pause:.1f} s im Satz bei {a:.1f} s")
     for s in scenes:
         v = s["visualSpeed"]
         if v is None:

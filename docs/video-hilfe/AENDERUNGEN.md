@@ -322,11 +322,11 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 ### 26.12.2026: Ruhiger Unterrichtstakt
 
 - **Vorgabe des Anwenders:** Bild und Sprache waren etwas zu schnell. Es sind Schulungsvideos, der Sprecher soll wie ein Lehrer sprechen.
-- **Sprache:** 3,9 statt 4,8 Silben je Sekunde. Bei diesem Tempo verstand die Spracherkennung die Stimme am besten, noch langsamer (3,6) begann
-  sie zu stocken.
+- **Sprache:** 3,9 statt 4,8 Silben je Sekunde. Die Stimme spricht dafür nur wenig langsamer als natürlich, danach wird die fertige Sprache bei
+  gleicher Tonhöhe um rund 15 bis 20 % gedehnt. Das Modell allein so stark zu bremsen ging nicht: Es wiederholte in etwa 2 von 100 Sätzen Wörter
+  oder schwieg bis zu 2,5 s. Pausen an Komma und Doppelpunkt dauern mindestens 0,45 s.
 - **Pausen:** 0,8 s zwischen Sätzen (vorher 0,45 s), 1,1 s nach einer Frage, rund 1,8 s zwischen zwei Szenen. Die Werte stehen in
   `aussprache.json` unter `pausen` und gelten für Aufnahme und Vertonung.
 - **Bild:** Zuerst erklären, dann zeigen: Die erste Handlung einer Szene beginnt erst, wenn der Sprecher angefangen hat. Klicks haben mehr Abstand,
   der Mauszeiger gleitet, statt zu springen, und getippt wird langsamer. Personen bewegen sich so lange, wie die Erklärung dauert.
-- **Tempo-Suche:** Sätze mit kurzen Pausen trafen die Zielrate beim langsamen Sprechen nicht immer; jetzt werden die Tempi rund um den besten
-  Versuch probiert.
+- **Neue Prüfung:** Eine Pause über 1,0 s innerhalb eines Satzes gilt als Fehler, auch vor dem ersten Wort. Die Produktion verwirft solche Versuche.

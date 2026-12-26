@@ -7,7 +7,7 @@ import numpy as np
 
 import final_candidate as render
 import stimme
-from pacing_report import rauschstoesse, tonversatz
+from pacing_report import pausen_im_satz, rauschstoesse, tonversatz
 from speech import sentences, spoken_syllables, spoken_text, syllables
 
 
@@ -19,9 +19,9 @@ class FakeStimme:
         self.aufrufe = []
         self.langsam = langsam
 
-    def sprechen(self, satz, tempo):
+    def sprechen(self, satz, tempo, startwert=0):
         self.aufrufe.append((satz, tempo))
-        sekunden = spoken_syllables(satz) / render.TARGET_RATE * render.TEMPO / tempo * self.langsam
+        sekunden = spoken_syllables(satz) / render.MODELL_RATE * render.TEMPO / tempo * self.langsam
         return np.full(max(1, round(sekunden * self.rate)), 4000, np.int16)
 
 
@@ -43,12 +43,47 @@ class VoiceTests(unittest.TestCase):
         self.assertTrue(all(a[1] <= b[0] + 1e-8 for a, b in zip(caps, caps[1:])))
         self.assertEqual(len(raten), 2)
 
-    def test_deviating_sentence_is_spoken_again_without_atempo(self):
-        s = FakeStimme(langsam=1.25)
-        audio, wert = render.satz_sprechen(s, "Der Leiter des Stabes bestätigt den Eingang.")
-        self.assertGreater(len(s.aufrufe), 1)
-        self.assertGreater(wert["tempo"], render.TEMPO)
-        self.assertLessEqual(abs(wert["silbenProSekunde"] / render.TARGET_RATE - 1), render.RATE_TOLERANCE + 1e-6)
+    def test_sentence_is_stretched_to_the_teaching_rate(self):
+        # Das Modell spricht nahezu natürlich schnell, die Zielrate entsteht durch Dehnen.
+        satz = "Der Leiter des Stabes bestätigt den Eingang."
+        s = FakeStimme()
+        audio, wert = render.satz_sprechen(s, satz)
+        self.assertAlmostEqual(wert["silbenProSekunde"], render.TARGET_RATE, delta=.05)
+        self.assertGreater(wert["dehnung"], 1.1)
+        self.assertAlmostEqual(len(audio) / s.rate, spoken_syllables(satz) / render.TARGET_RATE, delta=.12)
+
+    def test_model_is_never_slowed_into_stuttering(self):
+        for langsam in (.6, .8, 1.0, 1.3):
+            s = FakeStimme(langsam=langsam)
+            render.satz_sprechen(s, "Der Leiter des Stabes bestätigt den Eingang.")
+            self.assertGreaterEqual(min(t for _, t in s.aufrufe), .85)
+
+    def test_stretching_keeps_the_pitch(self):
+        rate = 22050
+        ton = (8000 * np.sin(2 * np.pi * 150 * np.arange(rate) / rate)).astype(np.int16)
+        lang = render.dehnen(ton, rate, 1.2)
+        self.assertAlmostEqual(len(lang) / len(ton), 1.2, delta=.03)
+        spektrum = np.abs(np.fft.rfft(lang[2000:20000].astype(float)))
+        self.assertAlmostEqual(np.argmax(spektrum) * rate / 18000, 150, delta=2)
+
+    def test_clause_pauses_are_lengthened_but_stops_are_not(self):
+        rate = 22050
+        ton = lambda sek: np.full(round(sek * rate), 4000, np.int16)
+        still = lambda sek: np.zeros(round(sek * rate), np.int16)
+        komma = render.pausen_verlaengern(np.concatenate([ton(1), still(.25), ton(1)]), rate)
+        self.assertAlmostEqual(len(komma) / rate, 2 + render.SATZTEIL_PAUSE, delta=.03)
+        verschluss = np.concatenate([ton(1), still(.1), ton(1)])
+        self.assertEqual(len(render.pausen_verlaengern(verschluss, rate)), len(verschluss))
+
+    def test_attempt_with_long_pause_is_discarded(self):
+        # Das Stimmmodell schwieg beim langsamen Sprechen bis zu 2,5 s, meist vor dem ersten Wort.
+        class Stockend(FakeStimme):
+            def sprechen(self, satz, tempo, startwert=0):
+                ton = super().sprechen(satz, tempo)
+                return ton if startwert == stimme.STARTWERTE[1] else np.concatenate([ton[:500], np.zeros(self.rate * 2, np.int16), ton[500:]])
+        audio, wert = render.satz_sprechen(Stockend(), "Der Leiter des Stabes bestätigt den Eingang.")
+        self.assertEqual(wert["startwert"], stimme.STARTWERTE[1])
+        self.assertLess(render.laengste_pause(audio, FakeStimme.rate), render.MAX_SATZPAUSE)
 
     def test_pauses_inside_a_sentence_do_not_count(self):
         rate = 22050
@@ -66,6 +101,11 @@ class NoiseTests(unittest.TestCase):
         if art == "rauschen":
             return (0.2 * np.random.default_rng(1).uniform(-1, 1, n)).astype(np.float32)
         return np.zeros(n, np.float32)
+
+    def test_long_pause_inside_sentence_is_reported(self):
+        a = np.concatenate([self.ton(.2, "wort"), self.ton(1.6, "stille"), self.ton(1, "wort"), self.ton(2, "stille")])
+        self.assertAlmostEqual(pausen_im_satz(a, [(0, 2.8)])[0][1], 1.6, delta=.03)
+        self.assertEqual(pausen_im_satz(a, [(1.7, 2.9)]), [])
 
     def test_noise_burst_after_last_word_is_found(self):
         a = np.concatenate([self.ton(1, "wort"), self.ton(.1, "stille"), self.ton(.15, "rauschen"), self.ton(.5, "stille")])
@@ -95,7 +135,7 @@ class NoiseTests(unittest.TestCase):
     def sprecher(self, ton):
         s = stimme.Stimme.__new__(stimme.Stimme)
         s.rate, s.gesprochen = self.rate, []
-        s._erzeugen = lambda text, tempo: (s.gesprochen.append((text, tempo)), ton)[1]
+        s._erzeugen = lambda text, tempo, startwert: (s.gesprochen.append((text, tempo)), ton)[1]
         return s
 
     def test_silence_around_the_sentence_is_cut_and_edges_are_faded(self):
