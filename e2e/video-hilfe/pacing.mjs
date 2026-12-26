@@ -52,8 +52,10 @@ export const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 export const RUHIG_VOR_MS = 1100;
 export const RUHIG_NACH_MS = 1600;
 let szene = {beginn: 0, sprechMs: 0};
-export const erklaerungVorab = speechMs => Math.round(Math.min(2800, Math.max(1000, speechMs * 0.18)));
-export const ruhig = (elapsedMs, speechMs) => elapsedMs < speechMs * 0.55;
+export const erklaerungVorab = speechMs => Math.round(Math.min(2800, Math.max(700, speechMs * 0.18)));
+// Bei sehr kurzem Text gilt durchgehend der kurze Takt, sonst liefe die Handlung länger als die Erklärung.
+export const KURZER_TEXT_MS = 5000;
+export const ruhig = (elapsedMs, speechMs) => speechMs >= KURZER_TEXT_MS && elapsedMs < speechMs * 0.55;
 export function szeneBeginnt(speechMs) { szene = {beginn: performance.now(), sprechMs: speechMs}; }
 const istRuhig = () => ruhig(performance.now() - szene.beginn, szene.sprechMs);
 export const vorAktion = () => wait(istRuhig() ? RUHIG_VOR_MS : BEFORE_ACTION_MS);

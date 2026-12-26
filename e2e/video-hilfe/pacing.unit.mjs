@@ -43,8 +43,8 @@ test("speech estimate matches the production voice (same table and target rate a
 test("Unterrichtstakt: erst erklären, dann zeigen, am Ende nicht nachlaufen", async () => {
   const {erklaerungVorab, ruhig, RUHIG_VOR_MS, RUHIG_NACH_MS} = await import("./pacing.mjs");
   assert.ok(RUHIG_VOR_MS > BEFORE_ACTION_MS && RUHIG_NACH_MS > AFTER_ACTION_MS);
-  assert.equal(erklaerungVorab(2000), 1000);
+  assert.equal(erklaerungVorab(2000), 700);
   assert.equal(erklaerungVorab(10000), 1800);
   assert.equal(erklaerungVorab(30000), 2800);
-  assert.ok(ruhig(4000, 10000) && !ruhig(6000, 10000) && !ruhig(1, 0));
+  assert.ok(ruhig(4000, 10000) && !ruhig(6000, 10000) && !ruhig(1, 0) && !ruhig(500, 4000));
 });

@@ -145,6 +145,10 @@
   {
    "muster": "Sandsäcke",
    "ersatz": "Sandsähcke"
+  },
+  {
+   "muster": "Leerformular",
+   "ersatz": "Leer-Formular"
   }
  ]
 }
