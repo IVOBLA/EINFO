@@ -353,10 +353,7 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
   test.skip(process.env.E2E_CI_CONTACTS_DB!=="1"||process.env.E2E_NO_SERVER==="1","Nur isolierte Testdatenbanken");
   test.setTimeout(180_000);
   const admin=await login(browser,"ADMIN"),s1=await login(browser,"S1"),lt=await login(browser,"LTSTB");
-  const closeDemo=async page=>{
-    const picker=page.getByRole("dialog",{name:"Demomodus – Schulungsvideo auswählen"});
-    if(await picker.isVisible())await picker.getByRole("button",{name:"Schließen",exact:true}).click();
-  };
+  const demoPicker=page=>page.getByRole("dialog",{name:"Demomodus – Schulungsvideo auswählen"});
   try{
     await configure(admin,true);
     await s1.page.goto("/#/arbeitsplatz/S1");
@@ -385,8 +382,9 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
     await admin.page.getByRole("button",{name:"Demomodus aktivieren",exact:true}).click();
     await expect(s1.page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
     await expect(s1.page.getByText("Stab inaktiv",{exact:true})).toBeVisible();
-    await closeDemo(s1.page);
-    await closeDemo(admin.page);
+    // Nachträgliches Aktivieren öffnet die Auswahl nicht mitten in der Arbeit.
+    await expect(demoPicker(s1.page)).toHaveCount(0);
+    await expect(demoPicker(admin.page)).toHaveCount(0);
     // LtStb und S2 ohne sofort feststehenden Arbeitsplatz wechseln von
     // #/start zum endgültigen Ziel. Bei aktivem Demo-Status während dieses
     // Zwischenzustands darf die Auswahl nicht verloren gehen.
@@ -403,9 +401,9 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
         await page.getByRole("button",{name:"Login",exact:true}).click();
         await expect(page).toHaveURL(new RegExp("#/start$"));
         await expect(page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
-        const picker=page.getByRole("dialog",{name:"Demomodus – Schulungsvideo auswählen"});
+        const picker=demoPicker(page);
         await expect(picker).toHaveCount(0);
-        expect(await page.evaluate(()=>sessionStorage.getItem("einfo.demoVideos.offered"))).toBeNull();
+        expect(await page.evaluate(()=>sessionStorage.getItem("einfo.demoVideos.offer"))).toBe("1");
         release();
         await expect(page).not.toHaveURL(new RegExp("#/start$"));
         await expect(picker).toBeVisible({timeout:20_000});
@@ -417,6 +415,11 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
         await page.reload({waitUntil:"domcontentloaded"});
         await expect(page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
         await expect(picker).toHaveCount(0);
+        // Weitere Tabs derselben Anmeldung zeigen die Auswahl ebenfalls nicht mehr.
+        const second=await ctx.newPage();
+        await second.goto("/#/protokoll");
+        await expect(second.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
+        await expect(demoPicker(second)).toHaveCount(0);
       }finally{release();await ctx.close();}
     }
     await expect(forces).toBeVisible();
@@ -429,7 +432,6 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
     await expect(s1.page.getByText("DEMOMODUS AKTIV",{exact:true})).toHaveCount(0,{timeout:20_000});
     await expect(forces).toBeVisible();
   }finally{
-    await closeDemo(admin.page).catch(()=>{});
     const off=admin.page.getByRole("button",{name:"Demomodus deaktivieren",exact:true});
     if(await off.isVisible().catch(()=>false))await off.click().catch(()=>{});
     await configure(admin,false).catch(()=>{});

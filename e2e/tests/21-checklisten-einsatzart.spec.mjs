@@ -27,6 +27,8 @@ async function login(browser,key,{sound=false}={}){
   await page.locator('input[autocomplete="current-password"]').fill(u.password);
   await page.getByRole("button",{name:"Login",exact:true}).click();
   await expect(page).not.toHaveURL(/user-login/);
+  // Automatischen Wechsel von #/start zur Zielseite abwarten, sonst kollidiert er mit page.goto().
+  await expect(page).not.toHaveURL(/#\/start$/);
   page.on("dialog",d=>{
     if(d.type()==="confirm"&&/Sind sie sicher|Einsatz wirklich beenden/i.test(d.message()))return d.accept();
     return d.dismiss();

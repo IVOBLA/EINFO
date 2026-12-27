@@ -3,6 +3,7 @@ import CornerHelpLogout from "../components/CornerHelpLogout.jsx";
 import { useUserAuth } from "../components/User_AuthProvider.jsx";
 import { User_masterState } from "../utils/User_auth.js";
 import { loginEntry, WORKPLACE_MEDIA_QUERY } from "../utils/workplaceLogin.mjs";
+import { keepDemoVideoOfferForNextPage } from "../utils/demoVideoOffer.mjs";
 import { buildAppUrl, resolveAppBaseUrl } from "../utils/http.js";
 
 const buildTargetUrl = (baseUrl, path) => {
@@ -33,6 +34,7 @@ export default function User_LoginPage(){
       const payload = await login(u,p);
       const path = loginEntry(payload,window.matchMedia(WORKPLACE_MEDIA_QUERY).matches);
       const url = baseUrl ? buildTargetUrl(baseUrl, path) : path;
+      if (new URL(url, window.location.href).pathname !== window.location.pathname) keepDemoVideoOfferForNextPage();
       window.location.href = url;
     }
     catch(err){
