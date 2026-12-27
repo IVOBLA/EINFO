@@ -9,6 +9,7 @@ import {canonicalRoleId,ensureS2InNextFreeRow} from "../utils/protocolTaskRules.
 import {msCanEditCoreFields,isProtocolCoreFieldPath,msCanCompleteChannel,isChannelOnlyChange} from "../utils/protocolCoreEdit.mjs";
 import {sanitizeProtocolConfirmation,normalizeConfirmation,needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
 import {authorizeDiscard,isDiscarded} from "../utils/protocolDiscard.mjs";
+import {PROTOCOL_BUSY,withProtocolClaim} from "../utils/protocolClaims.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const own=(obj,key)=>Object.hasOwn(obj,key);
 const fields=["datum","zeit","uebermittlungsart","anvon","infoTyp","information","betreff","zu","anmerkungen","rueckmeldung1","ergehtAnText","prioritaet","lagebericht","verantwortliche","ergehtAn","massnahmen","relatedIncidentId"];
@@ -151,7 +152,8 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
   // Verwerfen löscht nichts: Inhalt, Geschäftszahl und Verlauf bleiben. Danach lehnt jeder Schreibweg ab.
   async function discard({scope,nr,actor,reason,paperDecision,expectedRevision}){
     const discarded=await authorizeDiscard({roles:actorRoles(actor),actor,reason,paperDecision,isPrimaryOnline,now:clock()});
-    return domain.atomic({scope},async tx=>{
+    // Kein Verwerfen, während die wartende E-Mail zu dieser Meldung gerade hinausgeht (und umgekehrt).
+    const result=await withProtocolClaim({scopeId:scope.id,nr},()=>domain.atomic({scope},async tx=>{
       await tx.protocolLocks.acquire({nr,actor});
       const row=await tx.protocol.getLocked({nr});
       validateRevision(row,expectedRevision);finalized(row);
@@ -162,7 +164,9 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
         input:{...input,status:"discarded",details:{...input.details,discarded}}});
       await tx.protocolLocks.release({nr,actor});
       return {ok:true,nr,item:await tx.protocol.item({nr})};
-    });
+    }));
+    if(result===PROTOCOL_BUSY)throw fail("MAIL_SENDING",409);
+    return result;
   }
   async function acquire({scope,nr,actor}){return domain.atomic({scope},tx=>tx.protocolLocks.acquire({nr,actor}));}
   async function release({scope,nr,actor}){return domain.atomic({scope},tx=>tx.protocolLocks.release({nr,actor}));}

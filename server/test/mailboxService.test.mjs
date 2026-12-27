@@ -1,4 +1,5 @@
 import test from "node:test";
+import { PROTOCOL_BUSY, withProtocolClaim } from "../utils/protocolClaims.mjs";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import {randomUUID} from "node:crypto";
@@ -344,6 +345,35 @@ test("Verworfener Protokolleintrag: wartende Mail wird nie versendet, auch wenn 
     const mail = (await svc.list("MS", { folder: "sent" })).items[0];
     assert.equal(mail.status, "error");
     assert.match(mail.sendError, /verworfen/);
+  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+});
+
+test("Verwerfen und Versand schließen sich aus: Entscheidung während der vorigen Mail zählt noch", async () => {
+  const scope = { id: "event-B", generation: null };
+  const ids = ["fa0a3db9-9226-4900-8fb0-2e45ddc3de51", "fa0a3db9-9226-4900-8fb0-2e45ddc3de52"];
+  const details = ids.map(() => ({ otherRecipientConfirmation: { confirmed: true, by: "Chef" } }));
+  const domain = { snapshot: async (fn) => fn({ scenario_id: scope.id, generation: null }, { protocol: {
+    listByGz: async ({ numbers }) => numbers.map((gz) => ({ id: ids[gz - 1], gz, details: structuredClone(details[gz - 1]) })) } }) };
+  let nr = 0;
+  const { svc, sent, dataDir } = setup({ domain, fetchFn: async () => { nr += 1; return { ok: true, status: 200,
+    headers: new Headers({ "X-EINFO-Operational-Scope": JSON.stringify(scope) }), json: ((n) => async () => ({ ok: true, nr: n, id: ids[n - 1] }))(nr) }; } });
+  try {
+    await svc.saveConfig({ mailboxes: { MS: { ...S2, address: "ms@stab.at", confirmBeforeSend: true } } });
+    for (const subject of ["eins", "zwei"]) await svc.send("MS", { to: "a@b.at", subject, text: subject, protocol: { infoTyp: "Information" } }, { scope });
+    // Während die erste Mail hinausgeht: diese Meldung ist reserviert, die andere wird verworfen.
+    const push = sent.push.bind(sent);
+    let busy;
+    sent.push = (mail) => {
+      const current = mail.subject === "eins" ? 1 : 2;
+      busy = withProtocolClaim({ scopeId: scope.id, nr: current }, async () => "frei");
+      details[2 - current].discarded = { by: "Chef" };
+      return push(mail);
+    };
+    await svc.deliverConfirmed();
+    assert.equal(await busy, PROTOCOL_BUSY);
+    assert.equal(sent.length, 1);
+    const states = (await svc.list("MS", { folder: "sent" })).items.map((m) => m.status).sort();
+    assert.deepEqual(states, ["error", "sent"]);
   } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
 });
 

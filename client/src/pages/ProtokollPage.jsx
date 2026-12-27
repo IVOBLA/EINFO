@@ -1579,6 +1579,7 @@ const toastPrintStarted = (how, text) => {
           FINALIZED: "Meldung ist bereits erledigt und kann nicht mehr verworfen werden.",
           DISCARDED: "Meldung ist bereits verworfen.",
           CONFIRM_LOCKED: "Der Leiter des Stabes hat diese Meldung in ESAS bestätigt. Verwerfen kann sie nur er selbst.",
+          MAIL_SENDING: "Die E-Mail zu dieser Meldung wird gerade versendet. Bitte in einigen Sekunden erneut versuchen.",
           DISCARD_NOT_ALLOWED: "Keine Berechtigung zum Verwerfen.",
           LOCKED: `Gerade in Bearbeitung durch ${data?.lockedBy || "Unbekannt"}.`,
         };

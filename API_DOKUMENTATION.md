@@ -896,7 +896,8 @@ Meldung verwerfen (nicht löschen). Body: `{ "revision", "reason"?, "paperDecisi
 Meldestelle nur mit `paperDecision: true` (Entscheidung am Ausdruck), jeweils mit Protokoll-Bearbeitungsrecht.
 Antwort: `{ ok, nr, item }` mit `item.discarded = { by, byRole, at, paper, reason, text }`; Historienaktion `discard`.
 Fehler: `403 DISCARD_NOT_ALLOWED`, `403 CONFIRM_LOCKED` (Papierentscheidung trotz Bestätigung in ESAS),
-`409 PAPER_DECISION_REQUIRED`, `409 FINALIZED`, `409 DISCARDED`, `423 LOCKED`. Danach lehnen Bearbeiten, Abschließen
+`409 PAPER_DECISION_REQUIRED`, `409 FINALIZED`, `409 DISCARDED`, `409 MAIL_SENDING` (wartende E-Mail geht gerade
+hinaus), `423 LOCKED`. Danach lehnen Bearbeiten, Abschließen
 und Mehrkopien-Druck mit `409 DISCARDED` ab; `print-single` bleibt möglich.
 
 #### POST `/api/protocol/:nr/lock`

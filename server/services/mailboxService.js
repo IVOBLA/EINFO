@@ -20,6 +20,7 @@ import sanitizeHtml from "sanitize-html";
 import {splitMailboxHtml,outboundMailboxHtml} from "../utils/mailboxHtmlPayload.mjs";
 import { convert as htmlToText } from "html-to-text";
 import {isDiscarded} from "../utils/protocolDiscard.mjs";
+import {withProtocolClaim} from "../utils/protocolClaims.mjs";
 import {createConfigMailboxStore} from "./configMailboxStore.mjs";
 
 export const ROLE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
@@ -734,6 +735,8 @@ export function createMailboxService({
   // ---- Versand nach Bestätigung (Meldestelle) -------------------------------------------------
   const isConfirmed = (e) => !!(e?.otherRecipientConfirmation?.confirmed || e?.msManualLtStbConfirmation?.confirmed);
 
+  const markDiscarded=m=>{m.status="error";m.sendError="Vom Leiter des Stabes verworfen – nicht versendet";};
+
   /** Wartende Mails versenden, sobald ihr Protokolleintrag bestätigt ist (läuft alle 15 s) */
   async function deliverConfirmed() {
     for (const roleId of mailboxIds()) {
@@ -757,25 +760,34 @@ export function createMailboxService({
             const row=byNr.get(String(m.protocolNr));
             const pe=row?.id===m.protocolId?row.details:null;
             // Verworfen: nie versenden, auch wenn der Eintrag vorher bestätigt war.
-            if(isDiscarded(pe)){m.status="error";m.sendError="Vom Leiter des Stabes verworfen – nicht versendet";changed=true;continue;}
-            if(isConfirmed(pe))ready.push({m,pe});
+            if(isDiscarded(pe)){markDiscarded(m);changed=true;continue;}
+            if(isConfirmed(pe))ready.push(m);
           }
-          const bodies=await store.readBodies(roleId,ready.map(({m})=>m.id));
-          for(const {m,pe} of ready){
+          const bodies=await store.readBodies(roleId,ready.map(m=>m.id));
+          for(const m of ready){
             const body=bodies.get(m.id);
             if(body.hasInlineImages&&!body.inlineAvailable){m.status="error";m.sendError="Eingebetteter Anhang nicht verfügbar";changed=true;continue;}
             if (!body.out) { m.status = "error"; m.sendError = "Versanddaten fehlen"; changed = true; continue; }
-            m.status="sending";
-            await writeIndex(roleId,idx);
-            try {
-              await deliver(roleId, m, body.out);
-              m.confirmedBy = pe?.otherRecipientConfirmation?.by || pe?.msManualLtStbConfirmation?.by || "";
-            } catch (e) {
-              m.status=e.status===410?"error":"pending";
-              m.sendError = e.message;   // next retry only after the state is durably committed
-            }
-            await writeIndex(roleId,idx);
-            changed = true;
+            // Unmittelbar vor dem Versand frisch lesen: Während der vorigen Mails kann der Leiter des Stabes die Meldung
+            // verworfen oder die Bestätigung zurückgenommen haben. Bis zum Ergebnis ist Verwerfen gesperrt.
+            await withProtocolClaim({scopeId:scope.id,nr:m.protocolNr},async()=>{
+              const [row]=await domain.snapshot(async(now,fresh)=>fresh&&now.scenario_id===scope.id&&now.generation===scope.generation?
+                fresh.protocol.listByGz({numbers:[Number(m.protocolNr)]}):[],{readOnly:true});
+              const pe=row?.id===m.protocolId?row.details:null;
+              if(isDiscarded(pe)){markDiscarded(m);changed=true;return;}
+              if(!isConfirmed(pe))return;
+              m.status="sending";
+              await writeIndex(roleId,idx);
+              try {
+                await deliver(roleId, m, body.out);
+                m.confirmedBy = pe?.otherRecipientConfirmation?.by || pe?.msManualLtStbConfirmation?.by || "";
+              } catch (e) {
+                m.status=e.status===410?"error":"pending";
+                m.sendError = e.message;   // next retry only after the state is durably committed
+              }
+              await writeIndex(roleId,idx);
+              changed = true;
+            });
           }
           if (changed) { await writeIndex(roleId, idx); emit("mailbox:changed", { role: roleId }); }
         };

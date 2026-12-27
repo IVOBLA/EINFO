@@ -15,6 +15,8 @@ import {formatProtocolLines} from "../utils/linePrinter.mjs";
 import {sheetHtml} from "../utils/protocolSheetHtml.mjs";
 import {coreChangeEvents} from "../utils/operationalChangeEvents.mjs";
 
+import {withProtocolClaim} from "../utils/protocolClaims.mjs";
+
 const now=Date.parse("2026-12-27T08:15:00Z");
 const scope={id:"workspace",generation:null},state={scenario_id:scope.id,generation:null,title:"CI",stab:"CI"};
 const chief={id:7,label:"Huber",roles:["LTSTB"]},ms={id:1,label:"Moser",roles:["MS"]},s3={id:3,label:"Steiner",roles:["S3"]};
@@ -123,4 +125,10 @@ test("Simulation beantwortet verworfene Meldungen nicht, KI-Lage kennzeichnet si
 test("Verwerfen lädt das Einsatzboard nicht neu",()=>{
   assert.equal(coreChangeEvents({url:"/api/protocol/3/discard",nr:3})[1][1].board,false);
   assert.equal(discardText(null),"");
+});
+test("Verwerfen wird abgelehnt, solange die E-Mail zur Meldung gerade hinausgeht",async()=>{
+  const {service,calls}=fixture();
+  await withProtocolClaim({scopeId:scope.id,nr:"3"},()=>assert.rejects(service.discard({scope,nr:3,actor:chief}),{status:409,message:"MAIL_SENDING"}));
+  assert.equal(calls.length,0);
+  await service.discard({scope,nr:3,actor:chief}); // danach wieder möglich
 });
