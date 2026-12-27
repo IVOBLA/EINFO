@@ -151,8 +151,9 @@ test("Meldung verwerfen: LtStb selbst, Meldestelle nach Papierentscheidung, dana
   test.setTimeout(180_000);
   const ms = await asRole(browser, "MS"), lt = await asRole(browser, "LTSTB"), s2 = await asRole(browser, "S2");
   const meldung = async (nr) => (await listProtocols(ms.api)).find((x) => x.nr === nr);
-  const verwirf = async (page, nr, grund) => {
+  const verwirf = async (page, nr, grund, { ungespeichert = "" } = {}) => {
     await page.goto(`/#/protokoll/edit/${nr}`);
+    if (ungespeichert) await page.locator('input[name="m_massnahme_1"]').fill(ungespeichert);
     await page.getByRole("button", { name: "Verwerfen", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByLabel("Grund (optional)").fill(grund);
@@ -180,9 +181,10 @@ test("Meldung verwerfen: LtStb selbst, Meldestelle nach Papierentscheidung, dana
     await s2.page.goto("/#/protokoll");
 
     // LtStb verwirft selbst
-    expect(await verwirf(lt.page, nrLt, "doppelt erfasst")).not.toContain("am Ausdruck");
+    expect(await verwirf(lt.page, nrLt, "doppelt erfasst", { ungespeichert: "nicht gespeichert" })).not.toContain("am Ausdruck");
     await expect(lt.page.getByRole("button", { name: "Speichern", exact: true })).toBeDisabled();
-    await expect(lt.page.locator('input[name="m_massnahme_0"]')).toBeDisabled();
+    await expect(lt.page.locator('input[name="m_massnahme_1"]')).toBeDisabled();
+    await expect(lt.page.locator('input[name="m_massnahme_1"]')).toHaveValue(""); // zeigt den gespeicherten Stand
     await lt.page.screenshot({ path: testInfo.outputPath("verworfen.png") });
     expect((await meldung(nrLt)).discarded).toMatchObject({ byRole: "LTSTB", paper: false, reason: "doppelt erfasst" });
 

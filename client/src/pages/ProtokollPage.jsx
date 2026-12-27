@@ -1586,6 +1586,13 @@ const toastPrintStarted = (how, text) => {
         throw new Error(texts[data?.error] || data?.error || "Verwerfen fehlgeschlagen");
       }
       if (Number.isSafeInteger(data.item?.revision)) editRevisionRef.current = data.item.revision;
+      // Offenen Scan-Entwurf lösen, sonst bliebe er statt des gespeicherten Inhalts stehen. Der Scan bleibt im Scan-Eingang.
+      scanIdRef.current = null;
+      scanAppliedRef.current = false;
+      setScanItem(null);
+      setScanApplied(false);
+      setScanAiFilled([]);
+      setScanAccepted(new Set());
       setServerItem(data.item);
       setReloadCount((n) => n + 1); // nicht gespeicherte Eingaben nicht als verworfenen Inhalt stehen lassen
       setDiscardDialog(null);
