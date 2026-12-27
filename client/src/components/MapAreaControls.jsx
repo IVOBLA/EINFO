@@ -107,12 +107,18 @@ export default function MapAreaControls({ map, card, cardRef, canEdit, onCardSav
     map.addControl(draw);
     map.getContainer().classList.add(DRAWING_CLASS);
     const dirty = () => onDirtyChange?.(true);
+    // Schon der erste Eckpunkt zählt als ungespeichert, draw.create kommt erst mit dem Abschluss.
+    const clicked = () => { if (draw.getMode() === "draw_polygon") dirty(); };
     // Nach dem Abschluss (Doppelklick) sind die Eckpunkte sofort verschiebbar
     const created = (e) => { dirty(); const id = e.features[0].id; setTimeout(() => { if (drawRef.current === draw) draw.changeMode("direct_select", { featureId: id }); }, 0); };
     // Esc oder Entf ohne verbleibende Fläche: neu zeichnen statt eines leeren Werkzeugs
     const restart = () => setTimeout(() => {
-      if (drawRef.current === draw && draw.getMode() !== "draw_polygon" && !draw.getAll().features.length) draw.changeMode("draw_polygon");
+      if (drawRef.current === draw && draw.getMode() !== "draw_polygon" && !draw.getAll().features.length) {
+        draw.changeMode("draw_polygon");
+        onDirtyChange?.(mode === "edit"); // neue Zeichnung verworfen: nichts mehr zu verlieren
+      }
     }, 0);
+    map.on("click", clicked);
     map.on("draw.create", created);
     map.on("draw.update", dirty);
     map.on("draw.modechange", restart);
@@ -122,6 +128,7 @@ export default function MapAreaControls({ map, card, cardRef, canEdit, onCardSav
       draw.changeMode("direct_select", { featureId: id });
     } else draw.changeMode("draw_polygon");
     return () => {
+      map.off("click", clicked);
       map.off("draw.create", created);
       map.off("draw.update", dirty);
       map.off("draw.modechange", restart);

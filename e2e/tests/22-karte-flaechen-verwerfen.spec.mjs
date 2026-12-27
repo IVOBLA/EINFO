@@ -69,6 +69,14 @@ for (const [kind, name] of [["section", "Abschnitt"], ["area", "Freier Bereich"]
       await leiste.getByRole("button", { name: "Fläche zeichnen" }).click();
       await leiste.getByRole("button", { name: "Fläche speichern" }).click();
       await expect(leiste.getByRole("status")).toContainText("Noch keine fertige Fläche");
+      // Angefangene Zeichnung: Schließen fragt nach, die Karte bleibt offen (der Test lehnt ab)
+      const karte = await page.locator(".maplibregl-canvas").boundingBox();
+      await page.mouse.click(karte.x + karte.width * 0.4, karte.y + karte.height * 0.4);
+      await page.getByRole("button", { name: "Schließen", exact: true }).click();
+      expect(s2.problems.filter((p) => /noch nicht gespeichert/.test(p))).toHaveLength(1);
+      s2.problems.length = 0;
+      await leiste.getByRole("button", { name: "Abbrechen" }).click();
+      await leiste.getByRole("button", { name: "Fläche zeichnen" }).click();
       await klicke(page, [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]);
       await leiste.getByRole("button", { name: "Fläche speichern" }).click();
       await expect(leiste.getByRole("status")).toContainText("Fläche gespeichert");
