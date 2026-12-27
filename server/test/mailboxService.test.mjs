@@ -352,8 +352,14 @@ test("Verwerfen und Versand schließen sich aus: Entscheidung während der vorig
   const scope = { id: "event-B", generation: null };
   const ids = ["fa0a3db9-9226-4900-8fb0-2e45ddc3de51", "fa0a3db9-9226-4900-8fb0-2e45ddc3de52"];
   const details = ids.map(() => ({ otherRecipientConfirmation: { confirmed: true, by: "Chef" } }));
-  const domain = { snapshot: async (fn) => fn({ scenario_id: scope.id, generation: null }, { protocol: {
-    listByGz: async ({ numbers }) => numbers.map((gz) => ({ id: ids[gz - 1], gz, details: structuredClone(details[gz - 1]) })) } }) };
+  let open = 0;
+  const domain = { snapshot: async (fn) => {
+    assert.equal(++open, 1, "nie zwei Core-Verbindungen gleichzeitig (Poolgröße 1)");
+    try {
+      return await fn({ scenario_id: scope.id, generation: null }, { protocol: {
+        listByGz: async ({ numbers }) => numbers.map((gz) => ({ id: ids[gz - 1], gz, details: structuredClone(details[gz - 1]) })) } });
+    } finally { open -= 1; }
+  } };
   let nr = 0;
   const { svc, sent, dataDir } = setup({ domain, fetchFn: async () => { nr += 1; return { ok: true, status: 200,
     headers: new Headers({ "X-EINFO-Operational-Scope": JSON.stringify(scope) }), json: ((n) => async () => ({ ok: true, nr: n, id: ids[n - 1] }))(nr) }; } });
