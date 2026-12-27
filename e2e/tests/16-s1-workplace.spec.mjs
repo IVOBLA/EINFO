@@ -432,7 +432,6 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
     await expect(s1.page.getByText("DEMOMODUS AKTIV",{exact:true})).toHaveCount(0,{timeout:20_000});
     await expect(forces).toBeVisible();
   }finally{
-    await closeDemo(admin.page).catch(()=>{});
     const off=admin.page.getByRole("button",{name:"Demomodus deaktivieren",exact:true});
     if(await off.isVisible().catch(()=>false))await off.click().catch(()=>{});
     await configure(admin,false).catch(()=>{});
