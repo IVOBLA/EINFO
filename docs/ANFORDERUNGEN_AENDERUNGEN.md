@@ -1156,5 +1156,5 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 ## 27.12.2026 – Demomodus: Videoauswahl nur einmal nach der Anmeldung
 
 - **Vorgabe:** Die Videos dürfen nur einmal nach dem Login angezeigt werden. Ersetzt die Regel „einmal je Anmeldung und Browser-Tab“ vom 10.12.2026.
-- **Umsetzung:** Ein Angebot je Anmeldung für alle Tabs und Fenster des Browsers. Neuladen und weitere Tabs zeigen die Auswahl nicht mehr. Die Statusseite zeigt sie jetzt auch im produktiven Einstieg nicht.
+- **Umsetzung:** Die Auswahl erscheint einmal in dem Tab, in dem die Anmeldung erfolgt ist. Neuladen und andere Tabs oder Fenster zeigen sie nicht mehr. Die Statusseite zeigt sie jetzt auch im produktiven Einstieg nicht.
 - **Festlegung:** Wird der Demomodus erst nach der Anmeldung aktiviert, erscheint die Auswahl bei der nächsten Anmeldung, nicht mitten in der Arbeit.

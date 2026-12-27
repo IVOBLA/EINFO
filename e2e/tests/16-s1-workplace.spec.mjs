@@ -403,7 +403,7 @@ test("S1 Desktop: Stab und stabsunabhängiger Demomodus @prio1",async({browser})
         await expect(page.getByText("DEMOMODUS AKTIV",{exact:true})).toBeVisible({timeout:20_000});
         const picker=demoPicker(page);
         await expect(picker).toHaveCount(0);
-        expect(await page.evaluate(()=>localStorage.getItem("einfo.demoVideos.offer"))).toBe("1");
+        expect(await page.evaluate(()=>sessionStorage.getItem("einfo.demoVideos.offer"))).toBe("1");
         release();
         await expect(page).not.toHaveURL(new RegExp("#/start$"));
         await expect(picker).toBeVisible({timeout:20_000});

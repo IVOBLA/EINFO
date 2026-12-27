@@ -40,7 +40,7 @@ export default function DemoModeProvider({children,offerVideos=false}){
     const timer=setInterval(refresh,5000);
     return ()=>{stopped=true;clearInterval(timer);};
   },[]);
-  // Videoauswahl nur einmal je Anmeldung (alle Tabs). Der erste bestätigte Status nach
+  // Videoauswahl nur einmal je Anmeldung, im Tab der Anmeldung. Der erste bestätigte Status nach
   // der Anmeldung löst das Angebot ein, auch bei ausgeschaltetem Demomodus: Wird dieser
   // erst später aktiviert, öffnet sich das Fenster nicht mitten in der Arbeit. Die
   // Zwischenroute #/start entscheidet erst über Arbeitsansicht oder /aufgaben

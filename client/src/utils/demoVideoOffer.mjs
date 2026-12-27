@@ -1,10 +1,10 @@
 // Videoauswahl im Demomodus: genau ein Angebot je Anmeldung.
-// Die Anmeldung legt das Angebot an, die erste Seite danach löst es ein. localStorage
-// gilt wie das Sitzungs-Cookie für alle Tabs und Fenster des Browsers; sessionStorage
-// wäre in jedem neuen Tab leer und würde die Auswahl dort erneut öffnen.
+// Die Anmeldung legt das Angebot an, die erste Seite danach löst es ein. sessionStorage
+// gehört nur dem Tab der Anmeldung: Neue Tabs haben kein Angebot, und ein bereits offener
+// Tab kann es nicht vorher einlösen.
 export const DEMO_VIDEO_OFFER_KEY="einfo.demoVideos.offer";
 
-const browserStorage=()=>globalThis.localStorage;
+const browserStorage=()=>globalThis.sessionStorage;
 
 export function armDemoVideoOffer(getStorage=browserStorage){
   try{getStorage().setItem(DEMO_VIDEO_OFFER_KEY,"1");}catch{/* Ohne Speicher kein Angebot. */}
