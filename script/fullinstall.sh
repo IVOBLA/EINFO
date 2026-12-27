@@ -1106,6 +1106,9 @@ verify_https_domain() {
       # accepted. The port is closed, so a restart interrupts no HTTPS service.
       warn "HTTPS-Port auch nach dem Neuladen geschlossen. Starte nginx einmal neu. Letzte Meldungen:"
       tail -n 10 /var/log/nginx/error.log >&2 2>/dev/null || true
+      # „Address already in use“ ohne lauschenden Prozess: Auch eine ausgehende Verbindung kann den Port belegen.
+      warn "Belegung von Port 443 (Zustand, Gegenstelle, Prozess):"
+      ss -tanp 'sport = :443' >&2 2>/dev/null || true
       systemctl restart nginx || return 1
     fi
   done

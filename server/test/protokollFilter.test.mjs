@@ -17,6 +17,12 @@ test("ohne Rollenfilter: Offen blendet erledigte aus, Alle zeigt alles", () => {
   assert.deepEqual(nrs(filterProtocols(list, { showFilter: "all" })), [1, 2, 3, 4, 5]);
 });
 
+test("Verworfene Protokolle: nur unter Alle", () => {
+  const discarded = [...list, { nr: 6, ergehtAn: ["S2"], discarded: { text: "Verworfen" } }];
+  assert.deepEqual(nrs(filterProtocols(discarded, { showFilter: "open" })), [1, 3, 5]);
+  assert.equal(filterProtocols(discarded, { showFilter: "all" }).length, 6);
+});
+
 test("Rollenfilter + Offen: erledigte Protokolle bleiben ausgeblendet (Fehlerbehebung)", () => {
   assert.deepEqual(nrs(filterProtocols(list, { showFilter: "open", roleFilter: role("S2") })), [1, 3]);
 });

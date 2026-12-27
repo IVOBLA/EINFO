@@ -6,6 +6,7 @@
 import { editDistance, stem } from "./textMatch.mjs";
 import { canonicalRoleId } from "./protocolTaskRules.mjs";
 import { needsProtocolConfirmation } from "./protocolConfirmation.mjs";
+import { isDiscarded } from "./protocolDiscard.mjs";
 import { directOperationalOrder, normalizeText, parseOperationalQuestion, viennaParts, viennaTime } from "./operationalQuestion.mjs";
 
 export const OPERATIONAL_UNAVAILABLE = "Einsatzdaten derzeit nicht verfügbar.";
@@ -35,7 +36,7 @@ export function createOperationalData({ now = Date.now(), scenario = null, cards
       incoming: m.uebermittlungsart?.ein === true, outgoing: m.uebermittlungsart?.aus === true, partner: flat(m.anvon), type: flat(m.infoTyp),
       text: flat(m.information).slice(0, FULL_TEXT), notes: flat(m.anmerkungen).slice(0, 1000), to: (m.ergehtAn ?? []).map(flat).filter(Boolean),
       done: m.DuMeBest === true, incident: m.relatedIncidentId ?? null,
-      unconfirmed: needsProtocolConfirmation(m) && !m.otherRecipientConfirmation?.confirmed && !m.msManualLtStbConfirmation?.confirmed })),
+      discarded: isDiscarded(m), unconfirmed: !isDiscarded(m) && needsProtocolConfirmation(m) && !m.otherRecipientConfirmation?.confirmed && !m.msManualLtStbConfirmation?.confirmed })),
     tasks: Object.entries(taskBoards).flatMap(([role, board]) => board.items.map(t => ({ id: t.id, role, status: t.status, title: flat(t.title),
       text: flat(t.desc).slice(0, 2000), due: time(t.dueAt), message: t.originProtocolNr ?? null,
       messages: [...new Set([t.originProtocolNr, ...(t.linkedProtocolNrs ?? [])].filter(v => v != null).map(Number))], incident: t.relatedIncidentId ?? null }))),
@@ -62,7 +63,7 @@ function formatter(data) {
       [...new Set([i.address, i.place])].filter(Boolean).join(", "), areas.get(i.area)?.title, i.units.length && "Einheiten: " + unitNames(i.units),
       i.personnel != null && (i.personnel > 0 || i.units.length) && "Kräfte: " + i.personnel, i.lead && "Verantwortlich: " + i.lead, cut(i.text, max),
       i.notes && "Notiz: " + cut(i.notes, max / 2)]),
-    message: (m, max) => line([`Meldung ${m.nr}`, clock(m.at) + (m.incoming && m.outgoing ? " ein/aus" : m.incoming ? " ein" : m.outgoing ? " aus" : " intern"),
+    message: (m, max) => line([`Meldung ${m.nr}`, m.discarded && "VERWORFEN, gilt nicht", clock(m.at) + (m.incoming && m.outgoing ? " ein/aus" : m.incoming ? " ein" : m.outgoing ? " aus" : " intern"),
       m.partner + (m.to.length ? " → " + m.to.join(", ") : ""), m.type, m.unconfirmed && "Bestätigung offen", cut(m.text, max), m.notes && "Anmerkung: " + cut(m.notes, max / 2)]),
     task: (t, max) => line([t.role, t.status, t.title, t.due && "fällig " + clock(t.due), t.message && "zu Meldung " + t.message, cut(t.text, Math.max(200, max * 2 / 3))]),
     unit: u => line([u.label, placed.has(u.id) ? `zugeteilt: ${placed.get(u.id).nr} ${placed.get(u.id).title}` + (u.since ? " seit " + clock(u.since) : "")
@@ -71,7 +72,7 @@ function formatter(data) {
   };
   const short = {
     incident: i => `- ${i.nr} ${i.status}: ${i.title}, ${i.place}${i.personnel > 0 ? ", Kräfte: " + i.personnel : ""}, ${cut(i.text, 70)}`,
-    message: m => `- ${m.nr} ${clock(m.at)} ${m.partner}: ${cut(m.text, 70)}`,
+    message: m => `- ${m.nr} ${clock(m.at)}${m.discarded ? " VERWORFEN" : ""} ${m.partner}: ${cut(m.text, 70)}`,
     task: t => `- ${t.role} ${t.status}: ${cut(t.title, 60)}${t.due ? " (fällig " + clock(t.due) + ")" : ""}`,
     unit: full.unit, journal: e => `- ETB ${e.nr} ${clock(e.at)}: ${cut(e.text, 70)}`
   };
@@ -97,7 +98,7 @@ function headLines(data, format, { taskRoles = data.taskRoles, extra = [] } = {}
       const own = open.filter(i => i.area === a.id);
       return `${a.title}: ${own.length} offene Einsatzstellen, ${personnelOf([a, ...own])} Kräfte${a.lead ? ", Verantwortlich: " + a.lead : ""}${a.text ? " | " + cut(a.text, 120) : ""}`;
     }),
-    `Meldungen: ${messages.length} (eingegangen ${count(messages, m => m.incoming)}, ausgegangen ${count(messages, m => m.outgoing)}, unbestätigt ${count(messages, m => m.unconfirmed)})`,
+    `Meldungen: ${messages.length} (eingegangen ${count(messages, m => m.incoming)}, ausgegangen ${count(messages, m => m.outgoing)}, unbestätigt ${count(messages, m => m.unconfirmed)}${messages.some(m => m.discarded) ? `, davon verworfen ${count(messages, m => m.discarded)}` : ""})`,
     ...taskRoles.map(role => `Aufgaben ${role}: offen ${count(tasks, t => t.role === role && isOpen(t))}, erledigt ${count(tasks, t => t.role === role && !isOpen(t))}`),
     data.hiddenTaskRoles.length > 0 && `Kein Leserecht für die Aufgaben von: ${data.hiddenTaskRoles.join(", ")}`,
     data.journalHidden && "Kein Leserecht für das Einsatztagebuch",
@@ -353,7 +354,7 @@ function relate(rows, max) {
 
 /** Überblick ohne Frage für die Lageanalyse. Aufgaben stehen nur als Anzahl je Stelle im Text. */
 export function buildOperationalOverview(data, { budget = 10000, rules = null, extra = [] } = {}) {
-  const format = formatter(data), counted = { ...data, tasks: [] };
+  const format = formatter(data), counted = { ...data, tasks: [], messages: data.messages.filter(m => !m.discarded) }; // Verworfenes fließt nicht in die Lageanalyse ein
   const rows = searchRows(counted, format, rules).filter(r => r.kind !== "incident" || isOpen(r.x));
   for (const r of rows) if (r.kind === "incident") r.score = 10 + r.importance;
   const head = headLines(data, format, { extra }).join("\n");

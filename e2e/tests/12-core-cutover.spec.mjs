@@ -72,6 +72,31 @@ test("SQL Board: sichtbare Änderung über zweite Sitzung und Revisionskonflikt 
     expect(second.problems).toEqual([]);
   }finally{await Promise.all([s.close(),second.close()]);}
 });
+test("SQL Board: Meldungen laden das Einsatzboard nicht neu, neue Einsätze sofort @prio1",async({browser})=>{
+  const viewer=await asRole(browser,"S2"),ms=await asRole(browser,"MS");
+  try{
+    const first=viewer.page.waitForResponse(r=>new URL(r.url()).pathname==="/api/board"&&r.ok());
+    await viewer.page.goto("/");
+    await first;
+    const mode=viewer.page.getByRole("switch",{name:"Ansicht Stab / BAWZ"});
+    if(await mode.getAttribute("aria-checked")!=="true")await mode.click();
+    await expect(mode).toHaveAttribute("aria-checked","true");
+    let boards=0;
+    viewer.page.on("request",r=>{if(new URL(r.url()).pathname==="/api/board")boards++;});
+    for(let i=0;i<8;i++){
+      const created=await createProtocolApi(ms.api,{information:uniq("Meldung ohne Board-Bezug")});
+      expect(created.ok,JSON.stringify(created)).toBe(true);
+      await viewer.page.waitForTimeout(500); // länger als die Bündelung (200 ms)
+    }
+    // Erlaubt bleiben die regelmäßige Abfrage (8 bzw. 15 s) und eine Erstverbindung; je Meldung wären es acht.
+    expect(boards).toBeLessThanOrEqual(3);
+    const title=uniq("Einsatz-sofort");
+    await ok(await viewer.api.post("/api/cards",{headers:scoped(await context(viewer.api)),data:{title,columnId:"in-bearbeitung"}}));
+    // Kürzer als jede regelmäßige Abfrage: Der Socket-Hinweis muss wirken.
+    await expect(viewer.page.locator("li").filter({has:viewer.page.getByText(title,{exact:true})})).toBeVisible({timeout:5000});
+    expect(viewer.problems).toEqual([]);
+  }finally{await Promise.all([viewer.close(),ms.close()]);}
+});
 test("SQL Lifecycle: Start/Ende, ETB-Grenze und Altaufträge @prio1",async({browser})=>{
   const lt=await asRole(browser,"LTSTB");
   try{

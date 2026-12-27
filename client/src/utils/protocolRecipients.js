@@ -73,7 +73,13 @@ export function directCommunicationText(item) {
   return `Durch ${dc.role} direkt kommuniziert${when}`;
 }
 
+/** Vom Leiter des Stabes verworfen: bleibt erhalten, ist aber vollständig gesperrt. */
+export const isDiscarded = (item) => !!item?.discarded;
+/** Vermerk vom Server, z. B. „Verworfen durch Huber (Leiter Stab) 27.12.2026, 09:15 – Grund: …“ */
+export const discardedText = (item) => (isDiscarded(item) ? String(item.discarded.text || "Verworfen") : "");
+
 export function requiresOtherRecipientConfirmation(item) {
+  if (isDiscarded(item)) return false;
   if (!isOutgoingProtocolEntry(item)) return false;
   if (directCommunicationText(item)) return false; // direkt durch Stabsstelle kommuniziert
   return hasExternalRecipients(item);

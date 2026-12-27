@@ -8,6 +8,7 @@ import { spawn } from "child_process";
 import fs from "fs/promises";
 import os from "os";
 import path from "path";
+import { discardText } from "./protocolDiscard.mjs";
 import { sanitizePrinterName } from "./printerUtils.mjs";
 
 const LINE_PRINT_COMMAND = process.env.KANBAN_PRINT_COMMAND || "lp";
@@ -97,7 +98,7 @@ export function formatProtocolLines(item, { channel = "", direction = "", nrLabe
     : `${head} ${typLabel}`.trim().slice(0, width);
 
   const info = item?.information ?? item?.beschreibung ?? "";
-  const body = wrap(info, width - indent.length).map((l) => indent + l);
+  const body = wrap([item?.discarded && "*** VERWORFEN *** " + discardText(item.discarded) + ".", info].filter(Boolean).join(" "), width - indent.length).map((l) => indent + l);
   return [headLine, ...body].join("\n") + "\n";
 }
 

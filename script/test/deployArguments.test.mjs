@@ -328,6 +328,7 @@ test('fresh deployment retries only a refused HTTPS listener, with one checked r
 ${fn}
 warn(){ :; }
 tail(){ :; }
+ss(){ [[ "$*" == "-tanp sport = :443" ]] && echo ports; }
 nginx(){ [[ "$*" == '-t' ]] && return "$SYNTAX"; return 1; }
 systemctl(){
   if [[ "$*" == "is-active --quiet nginx" ]]; then return 0; fi
@@ -352,10 +353,10 @@ verify_https_domain einfo.example.invalid "$MODE"
   assert.equal(retry.stderr,'check\nreload\ncheck\n');
   const restarted=check('7','7','after-deploy',0,'ok');
   assert.equal(restarted.status,0,restarted.stderr);
-  assert.equal(restarted.stderr,'check\nreload\ncheck\nrestart\ncheck\n');
+  assert.equal(restarted.stderr,'check\nreload\ncheck\nports\nrestart\ncheck\n');
   const closed=check('7','7');
   assert.notEqual(closed.status,0);
-  assert.equal(closed.stderr,'check\nreload\ncheck\nrestart\ncheck\n');
+  assert.equal(closed.stderr,'check\nreload\ncheck\nports\nrestart\ncheck\n');
   for(const reason of ['60','22','malformed']){
     const failed=check('7',reason);
     assert.notEqual(failed.status,0);

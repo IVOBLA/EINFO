@@ -6,6 +6,7 @@ import {businessCsv} from "../utils/geschaeftsbuch.mjs";
 import {protocolHistoryCsv} from "../utils/protocolCsv.mjs";
 import {projectLifecycleJournal} from "./operationalScenarioProjection.mjs";
 import {needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
+import {isDiscarded} from "../utils/protocolDiscard.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 function verify(state,scope){
   if(!state||state.scenario_id!==scope.id||state.generation!==scope.generation)throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
@@ -21,6 +22,8 @@ export function createOperationalProtocolDocuments({domain,renderBundlePdf}){
       return read.protocolEntry({nr});
     });
     if(expectedRevision!==undefined&&item.revision!==expectedRevision)throw fail("Meldung wurde bereits geändert",409);
+    // Verworfene Meldungen werden nicht verteilt. Eine einzelne Kopie für die Ablage trägt den Vermerk „VERWORFEN“.
+    if(mode==="bundle"&&isDiscarded(item))throw fail("DISCARDED",409);
     if(mode==="bundle"&&!internalAutoPrint){
       if(!item.DuMeBest)throw fail("NOT_FINALIZED",409);
       if(needsProtocolConfirmation(item)&&!item.otherRecipientConfirmation?.confirmed&&!item.msManualLtStbConfirmation?.confirmed)

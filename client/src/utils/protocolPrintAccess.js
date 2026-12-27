@@ -6,6 +6,7 @@
 //    („Drucken (1 Kopie)“), damit sie die erfasste Meldung dem Leiter des Stabes zur
 //    Kontrolle vorlegen kann. Für Ausgänge bleibt der Druck bis „Erledigt“ gesperrt:
 //    Ausgänge entstehen bei einer Stabsstelle, die selbst druckt.
+//  - Eine verworfene Meldung wird nicht verteilt; eine Kopie mit dem Vermerk „VERWORFEN“ ist für die Ablage möglich.
 
 /** Liefert true, wenn der gespeicherte Eintrag ein Eingang ist. */
 export function isSavedIncoming(serverItem) {
@@ -24,6 +25,7 @@ export function isSavedIncoming(serverItem) {
  */
 export function meldestellePrintMode({ serverItem, isEditMode }) {
   if (!isEditMode || !serverItem) return "none";
+  if (serverItem.discarded) return "single";
   if (serverItem.DuMeBest === true) return "bundle";
   if (isSavedIncoming(serverItem)) return "single";
   return "none";
@@ -36,5 +38,5 @@ export function meldestellePrintMode({ serverItem, isEditMode }) {
  */
 export function msMayCompleteChannel({ isEditMode, isMeldestelle, serverItem, directCommunication }) {
   const savedChannel = String(serverItem?.uebermittlungsart?.kanalNr ?? "").trim();
-  return !!(isEditMode && isMeldestelle && serverItem && serverItem.DuMeBest !== true && !directCommunication && !savedChannel);
+  return !!(isEditMode && isMeldestelle && serverItem && !serverItem.discarded && serverItem.DuMeBest !== true && !directCommunication && !savedChannel);
 }

@@ -1,112 +1,117 @@
 {
  "01-anmeldung": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "bd52f8c1107354d331e1a86f48eb595fa0d3d80393697fd1fc7aaef3389d5560"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "bc5a3045a4649eaf429cccd0cd38f2f6681b2697ad257ec107d115ff19500eef"
  },
  "02-einsatzstellen": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "89e125127ab37a505279b9158fcfee36fc46a0d701438fd578bb0d9254dd4ad8"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "74b063ae6ce4c82318c47c14b09234314b7c87c64ec1c61146137ec46714c397"
  },
  "03-abschnitte": {
-  "commit": "7bb66f9",
-  "run": "49490702496",
-  "sha256": "1bfe3e3a9d6e9db7d40051cfb35c30d4b27c5a939c14a756fdf564763ddaca1e"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "5564d23a47a9366bb794057931a3077ac5c0c5c665a02fdedea6faa28feedbaf"
  },
  "04-kraefte": {
-  "commit": "7bb66f9",
-  "run": "49490702496",
-  "sha256": "16470fba3504d5af9e5fd6905ab7e6b5817afd68dd1bacf58c985d31a2838ada"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "51f4233fc6d9a0b4f12cddbe68e64dd1cc7ee4c2d837b786f04d35e9fd65b7e8"
  },
  "05-meldestelle": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "e72cf014995bf46dfc222ab6061ab415bc405c78ad871abc854ea0c45f79589f"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "be732475a4e89ccb8dcac293947162149a6227607df8965745c962a9fd9a7135"
  },
  "06-scan": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "399aaf326a74f9f8daff461db18dad8cd6c9b98523ff0f10ccbb0f089b7d26e8"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "8222c61b0bda3d63a632d79f778d54db5905322641fbef8a9f656f9c7b6791ee"
  },
  "07-sprache": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "b9036737a8d604cc61d422cca9bfd4eddc1ba8ba26d7a269becfddfbfab96d41"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "4721d34310f0873f1ccbba7015b1d000ded7800e1f616da703a62acd00a43a13"
  },
  "08-aufgaben": {
-  "commit": "8a6f5f3",
-  "run": "49397129983",
-  "sha256": "74197bf2d79db411d5b23def2c452cfdbdde590af723848158ba1672ac259dff"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "2bed9896d8e00fdde5b9007dca70c9b736ab15e76ccde2eca7740711783d68d5"
  },
  "09-lagekarte": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "c111e413f32e7abed422dcec28c7b4b63002c1e74416991d910cf7d83d62bdd3"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "4c5a3de5bda6125e7b74cc6e484b53c311385b15d154d369f8d0fd077c2cbad6"
  },
  "10-wetter-pegel": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "d71e14249d0f19d68460d5fdb8f1e800a00ea54f3c3fbb147c332c6f95ba7925"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "99aa87a806ecafa43fdfad9fdd2cf6d1a8599c7a86abc9c6502e3b37c85ae5c2"
  },
  "11-protokolle": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "a342f7dab77836f8a5743f0bfedfafa43282c6adfbd2753734f718534df12969"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "a350b52a059d8fc1881911dce41833d7ccc4119a20fcb9a77be48d407e882e13"
  },
  "12-postfach": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "d541d26eb77e23c857c5bade01f3be40d8342b053d9af7d5d3d2b69eea1eb98f"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "2e2590e8a1d6e79b5d148cdf5f72aa7ba3f04003d568011809ed063508f673c1"
  },
  "13-dateiablage": {
-  "commit": "fe4c297",
-  "run": "49023757004",
-  "sha256": "670887b1a023fda954401e5360d9195f8823abf02dd8725d1d77acea566dee40"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "ad4e90fa7d1791408c173a3688fe5e86df0b58bbea5bae3d602355266c8dc233"
  },
  "14-kontakte": {
-  "commit": "7bb66f9",
-  "run": "49490702496",
-  "sha256": "a8ccc519d5f2cc72074ecc375db8f9c3383ec9db4314c966ab6e386885f9252e"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "e74b5196ba770be392b944dcd98914883d8ccd72d0d4980151fed8e7b2aba0d3"
  },
  "15-stabsuebung": {
-  "commit": "c4519c2",
-  "run": "49026866911",
-  "sha256": "c14778b92e2eb1b7dd8430f8bf22b0888e93c986cd47ab391aea0e6c839a388b"
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "f0bc3a8c822c8ac6e2c18b56b66d45f714bc169e4d71adfd0a0df74ce50739c2"
+ },
+ "16-stabsuebung-ohne-computer": {
+  "commit": "749f5d2",
+  "run": "52010368261",
+  "sha256": "8b53360bfef2899c1f19d59ff23998f8512696dc033ab757d942b0544a6f4355"
  },
  "Meldestelle-Ausgang-LtStb-mit-computer": {
-  "commit": "bb54ad8",
-  "run": "49376890682",
-  "sha256": "9fcd797495a4d925da0b5d94ff1419e284a2429f108cbb0fc2ae97daa8c7c799"
+  "commit": "749f5d2",
+  "run": "52010368277",
+  "sha256": "966b35d2f3db99e3364c1b5770c3342cb1cbd8f7f2d63e80a27301b6c3b4a336"
  },
  "Meldestelle-Ausgang-LtStb-ohne-computer": {
-  "commit": "bb54ad8",
-  "run": "49376890682",
-  "sha256": "ec7cc2d5edbef1f0141dc29d198ca28dccba603f44dcab4bd159069e09ebd408"
+  "commit": "749f5d2",
+  "run": "52010368277",
+  "sha256": "f4e0acb681e6c80476d93cf653cbb3845db2c550120a3bfa5fa3d73c6ff8c568"
  },
  "Meldestelle-Eingang-LtStb-mit-computer": {
-  "commit": "b567721",
-  "run": "49380332163",
-  "sha256": "70072bbf586e15478c82ae18916fee8f9fe10aa9114ee8e07aeb99bff22197b9"
+  "commit": "749f5d2",
+  "run": "52010368277",
+  "sha256": "227f1c36bdee4512a16807bb5623cb60b2c56899594d54651ac1417f18788b9c"
  },
  "Meldestelle-Eingang-LtStb-ohne-computer": {
-  "commit": "bb54ad8",
-  "run": "49376890682",
-  "sha256": "17b399f9f5fef20ca956d0b3412d333664c16a13219100c1cfe7510aa44576fe"
+  "commit": "749f5d2",
+  "run": "52010368277",
+  "sha256": "254269c0ec5861d254855b383560457151cba4d56d49682b8d14907f6b258197"
  },
  "Stabsstelle-Ausgang-Direkt-Email-computer": {
-  "commit": "b567721",
-  "run": "49380332163",
-  "sha256": "2294a61c768ff7ee312fea5bdff2ea9c6f58bc68f2d431cae787eac7b1880e37"
+  "commit": "749f5d2",
+  "run": "52010368277",
+  "sha256": "de3d5efea0ed4de8aa98bf4afb7a706e2910ef6f5e4156a39169246dbe0d8db3"
  },
  "Stabsstelle-Ausgang-LtStb-mit-computer": {
-  "commit": "a5628c7",
-  "run": "49386105479",
-  "sha256": "b120c9496cb0da3d54a2191f8b106a659a6cc3ca12f7bf2e26174188a92dca48"
+  "commit": "749f5d2",
+  "run": "52010368277",
+  "sha256": "2d1b7d054314ef19eecdf90eb3dd2f7a132a73e8b7ea5fb04d3f9e7d6dba64e2"
  },
  "Stabsstelle-Ausgang-LtStb-ohne-computer": {
-  "commit": "a5628c7",
-  "run": "49386105479",
-  "sha256": "5f078c9496857f95b29e51cc3ead6bc8542dde8504e118182b5b73508daaaa77"
+  "commit": "749f5d2",
+  "run": "52010368277",
+  "sha256": "822ee2de2a693645ae3a628788cab32ed892ff11c4edd1adb76224ef7ea09acc"
  }
 }

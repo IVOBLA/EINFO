@@ -128,3 +128,15 @@ test("rollback-only Core transactions never commit and return only after confirm
   assert.equal(instances[0].clients[2].released,true);
   assert.equal(instances[0].clients[3].released,true);
 });
+test("JIT ist nur für lange Geodaten-Abfragen erlaubt", async () => {
+  const { registry, instances } = setup();
+  for (const role of DATABASE_ROLES) {
+    const name = "with" + role[0].toUpperCase() + role.slice(1) + "DbClient";
+    if (typeof registry[name] === "function") await registry[name](client => client.query("SELECT 1"));
+  }
+  assert.ok(instances.length >= 2);
+  for (const { config } of instances) {
+    assert.match(config.options, /^-c search_path=pg_catalog,public/);
+    assert.equal(config.options.includes("-c jit=off"), config.database !== "einfo_geo", config.database);
+  }
+});

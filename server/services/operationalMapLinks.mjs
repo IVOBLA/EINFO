@@ -30,6 +30,9 @@ export function readMapLink(details){
   if(!m||typeof m!=="object"||typeof m.lid!=="string"||!m.geometry||!Number.isSafeInteger(m.rev))return null;
   return m;
 }
+// In ESAS entfernte Flächen: Lagekarten, die erst später öffnen, nehmen die alte Zeichnung ebenfalls heraus.
+const MAX_REMOVED=20;
+const removedMapLinks=details=>Array.isArray(details?.removedMapLinks)?details.removedMapLinks.filter(lid=>typeof lid==="string"):[];
 /** Eindeutigkeitsverletzung des Verknüpfungsindex verständlich melden. */
 export function mapLinkConflict(error){
   if(error?.code==="23505"&&(error.constraint===LINK_INDEX||String(error.message).includes(LINK_INDEX)))
@@ -88,13 +91,16 @@ export function createOperationalMapLinks({domain}){
     }));
   }
   // Verknüpfung aufheben: Kachel, Kräfte und Zeichnung bleiben unverändert bestehen.
-  async function unlink({scope,actor,lid}){
+  // removeDrawing („Fläche entfernen“ in der ESAS-Karte): Die Fläche verschwindet auch aus den Lagekarten.
+  async function unlink({scope,actor,lid,removeDrawing=false}){
+    if(typeof removeDrawing!=="boolean")throw fail("Angabe zum Entfernen ungültig");
     const linkId=normalizeLinkId(lid);
     return domain.atomic({scope,board:true},async tx=>{
       const row=await tx.incidents.findByMapLink({lid:linkId});
       if(!row)return {ok:true,unlinked:false};
       const input=incidentInputFromRow(row);
       const {mapLink:_removed,...details}=input.details;
+      if(removeDrawing)details.removedMapLinks=[...removedMapLinks(row.details),linkId].slice(-MAX_REMOVED);
       input.details=details;
       await tx.incidents.revise({id:row.id,actor,expectedRevision:row.revision,input,historyAction:"map-unlink"});
       return {ok:true,unlinked:true,card:await tx.incidents.item({id:row.id})};

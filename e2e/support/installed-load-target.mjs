@@ -82,6 +82,9 @@ export async function discoverTarget() {
   return {...info, url: "https://" + domain, pid, installationId: runtime.EINFO_DB_INSTALLATION_ID};
 }
 
+// Der Alias darf keiner Spalte gleichen: json_agg(result) lieferte bei system_audit nur die Spalte „result“.
+export const aggregateRows = query => `SELECT coalesce(json_agg(einfo_row),'[]') FROM (${query}) einfo_row`;
+
 export function readDatabase(target, role) {
   requireTarget(["core", "config", "geo"].includes(role), "Ungültige Datenbankrolle");
   return {
@@ -92,11 +95,10 @@ export function readDatabase(target, role) {
         if (typeof text !== "string" || !/^[\w{},-]+$/.test(text)) throw Error("Ungültiger SQL-Parameter");
         return "'" + text + "'";
       });
-      const wrapped = `SELECT coalesce(json_agg(result),'[]') FROM (${query}) result`;
       const rows = JSON.parse(command("runuser", ["-u", "postgres", "--", "env", "-i", "PATH=/usr/bin:/bin",
         "PGOPTIONS=-c default_transaction_read_only=on -c statement_timeout=10000",
         "psql", "-XAtw", "-v", "ON_ERROR_STOP=1", "-h", "/var/run/postgresql", "-p", String(target.pgPort),
-        "-d", "einfo_" + role, "-c", wrapped]));
+        "-d", "einfo_" + role, "-c", aggregateRows(query)]));
       return {rows};
     }
   };

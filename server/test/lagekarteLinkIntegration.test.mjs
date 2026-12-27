@@ -163,6 +163,24 @@ test("Lagekarte-Verknüpfung und Verantwortliche über die Core-HTTP-Schnittstel
     assert.equal((await request(`/api/lagekarte/links/${lid2}`,{method:"DELETE",scope})).result.unlinked,false,"wiederholtes Aufheben ist harmlos");
     assert.equal((await request("/api/lagekarte/links")).result.links.length,1);
 
+    // „Fläche entfernen“ in der ESAS-Karte: Kachel bleibt, die Kennung meldet den Lagekarten das Entfernen.
+    const areaLid=randomUUID();
+    const freeArea=(await request("/api/cards",{method:"POST",scope,body:{title:"Bereitstellungsraum",cardKind:"area"}})).result.card;
+    await request("/api/lagekarte/links",{method:"POST",scope,body:{incidentId:freeArea.id,revision:freeArea.revision,lid:areaLid,
+      geometry:{type:"Polygon",coordinates:[square]},style:{color:"#2563eb",fillColor:"#2563eb",weight:3,fillOpacity:0.2}}});
+    assert.deepEqual((await request("/api/lagekarte/links")).result.removed,[]);
+    const removedArea=(await request(`/api/lagekarte/links/${areaLid}`,{method:"DELETE",scope,body:{removeDrawing:true}})).result;
+    assert.equal(removedArea.card.mapLink,null);
+    const afterRemoval=(await request("/api/lagekarte/links")).result;
+    assert.deepEqual(afterRemoval.removed,[areaLid]);
+    assert.equal(afterRemoval.links.some(l=>l.lid===areaLid),false);
+    assert.equal(await count(),3);
+    // Der Vermerk bleibt nach dem Leeren der Spalte Erledigt für später geöffnete Lagekarten erhalten.
+    await request(`/api/cards/${freeArea.id}/move`,{method:"POST",scope,body:{revision:removedArea.card.revision,from:"neu",to:"erledigt",toIndex:0}});
+    await request("/api/cards/erledigt",{method:"DELETE",scope});
+    assert.equal(await count(),2);
+    assert.deepEqual((await request("/api/lagekarte/links")).result.removed,[areaLid]);
+
     // A19/A20: Verantwortlicher – manuell, aus der Kontaktdatenbank, Wechsel, Entfernen.
     let card=(await request("/api/board")).result.columns["in-bearbeitung"].items.find(c=>c.id===existing.id);
     card=(await request(`/api/cards/${existing.id}`,{method:"PATCH",scope,body:{revision:card.revision,responsible:{name:"Max Muster",function:"Abschnittsleiter",channel:{type:"phone",value:"0664 1"}}}})).result.card;

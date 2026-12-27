@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import {spawnSync} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {approvedScope, nginxDomain, pinnedScope} from "../../e2e/support/installed-load-target.mjs";
+import {aggregateRows, approvedScope, nginxDomain, pinnedScope} from "../../e2e/support/installed-load-target.mjs";
 
 const script = fileURLToPath(new URL("../loadtest.sh", import.meta.url));
 const reporter = fileURLToPath(new URL("../loadtest-report.py", import.meta.url));
@@ -73,4 +73,14 @@ test("an interrupted runner produces a ZIP with only diagnostic artifacts", () =
   } finally {
     fs.rmSync(root, {recursive: true, force: true});
   }
+});
+
+test("load database reads return whole rows and usable ETB timestamps", async () => {
+  // system_audit besitzt eine Spalte „result“: Ein gleichnamiger Alias aggregierte nur diese Spalte.
+  assert.doesNotMatch(aggregateRows("SELECT id,result FROM public.system_audit"), /json_agg\(result\)/);
+  const {etbRows} = await import("../../e2e/support/journal-integrity.mjs");
+  const row = {nr: 1, sender: "S3", information: "Test", registered_at: "2026-12-24T08:55:35.000Z", event_time: "2026-12-24T08:50:00.000Z"};
+  const fromPg = {...row, registered_at: new Date(row.registered_at), event_time: new Date(row.event_time)};
+  assert.deepEqual(etbRows([row]), etbRows([fromPg]));
+  assert.ok(JSON.stringify(etbRows([row])).includes("24.12.2026"));
 });

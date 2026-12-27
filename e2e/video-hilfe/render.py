@@ -9,7 +9,7 @@ CHAPTERS = (
     "01-anmeldung", "02-einsatzstellen", "03-abschnitte", "04-kraefte",
     "05-meldestelle", "06-scan", "07-sprache", "08-aufgaben", "09-lagekarte",
     "10-wetter-pegel", "11-protokolle", "12-postfach", "13-dateiablage",
-    "14-kontakte", "15-stabsuebung",
+    "14-kontakte", "15-stabsuebung", "16-stabsuebung-ohne-computer",
 )
 
 def run(*args):

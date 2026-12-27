@@ -146,6 +146,14 @@ export async function linkLagekarteObject({ incidentId, revision, lid, geometry,
 export async function unlinkLagekarteObject(lid, context){
   return j("DELETE", `/api/lagekarte/links/${encodeURIComponent(lid)}`, undefined, undefined, context);
 }
+// Flächen von Abschnitten und freien Bereichen in der ESAS-Karte (gleiche Daten wie in der Lagekarte).
+export async function fetchMapAreas(){ return j("GET", "/api/lagekarte/links"); }
+export async function updateMapArea(lid, { mapRevision, geometry }, context){
+  return j("PATCH", `/api/lagekarte/links/${encodeURIComponent(lid)}`, { mapRevision, geometry }, undefined, context);
+}
+export async function removeMapArea(lid, context){
+  return j("DELETE", `/api/lagekarte/links/${encodeURIComponent(lid)}`, { removeDrawing: true }, undefined, context);
+}
 
 export async function updateCard(cardId, updates, context){
   return j("PATCH", `/api/cards/${encodeURIComponent(cardId)}`, withOperationalRevision(updates, context), undefined, context);

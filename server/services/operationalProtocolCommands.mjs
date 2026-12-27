@@ -8,6 +8,8 @@ import {projectOperationalProtocolRow} from "./operationalProtocolProjection.mjs
 import {canonicalRoleId,ensureS2InNextFreeRow} from "../utils/protocolTaskRules.mjs";
 import {msCanEditCoreFields,isProtocolCoreFieldPath,msCanCompleteChannel,isChannelOnlyChange} from "../utils/protocolCoreEdit.mjs";
 import {sanitizeProtocolConfirmation,normalizeConfirmation,needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
+import {authorizeDiscard,isDiscarded} from "../utils/protocolDiscard.mjs";
+import {PROTOCOL_BUSY,withProtocolClaim} from "../utils/protocolClaims.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const own=(obj,key)=>Object.hasOwn(obj,key);
 const fields=["datum","zeit","uebermittlungsart","anvon","infoTyp","information","betreff","zu","anmerkungen","rueckmeldung1","ergehtAnText","prioritaet","lagebericht","verantwortliche","ergehtAn","massnahmen","relatedIncidentId"];
@@ -29,7 +31,11 @@ function candidate(row,state,payload){
 function validateRevision(row,revision){
   if(revision!=null&&row.revision!==revision)throw fail("Meldung wurde bereits geändert",409);
 }
-function finalized(row){if(row.completed_at!=null)throw fail("FINALIZED",409);}
+// Erledigte und verworfene Meldungen sind für jede Änderung gesperrt.
+function finalized(row){
+  if(isDiscarded(row))throw fail("DISCARDED",409);
+  if(row.completed_at!=null)throw fail("FINALIZED",409);
+}
 function verifyScope(state,scope){
   if(!state||state.scenario_id!==scope.id||state.generation!==scope.generation)throw fail("Arbeitsbereich oder Startgeneration veraltet",409);
 }
@@ -143,6 +149,25 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
       return {ok:true,nr,item:await tx.protocol.item({nr})};
     });
   }
+  // Verwerfen löscht nichts: Inhalt, Geschäftszahl und Verlauf bleiben. Danach lehnt jeder Schreibweg ab.
+  async function discard({scope,nr,actor,reason,paperDecision,expectedRevision}){
+    const discarded=await authorizeDiscard({roles:actorRoles(actor),actor,reason,paperDecision,isPrimaryOnline,now:clock()});
+    // Kein Verwerfen, während die wartende E-Mail zu dieser Meldung gerade hinausgeht (und umgekehrt).
+    const result=await withProtocolClaim({scopeId:scope.id,nr},()=>domain.atomic({scope},async tx=>{
+      await tx.protocolLocks.acquire({nr,actor});
+      const row=await tx.protocol.getLocked({nr});
+      validateRevision(row,expectedRevision);finalized(row);
+      // Hat der Leiter des Stabes in ESAS bestätigt, kann eine Papierentscheidung das nicht übergehen.
+      if(discarded.paper&&normalizeConfirmation(row.details?.otherRecipientConfirmation).confirmed)throw fail("CONFIRM_LOCKED",403);
+      const input=protocolInputFromRow(row);
+      await tx.protocol.revise({id:row.id,expectedRevision:row.revision,actor,action:"discard",
+        input:{...input,status:"discarded",details:{...input.details,discarded}}});
+      await tx.protocolLocks.release({nr,actor});
+      return {ok:true,nr,item:await tx.protocol.item({nr})};
+    }));
+    if(result===PROTOCOL_BUSY)throw fail("MAIL_SENDING",409);
+    return result;
+  }
   async function acquire({scope,nr,actor}){return domain.atomic({scope},tx=>tx.protocolLocks.acquire({nr,actor}));}
   async function release({scope,nr,actor}){return domain.atomic({scope},tx=>tx.protocolLocks.release({nr,actor}));}
   async function releaseForActor({scope,actor}){return domain.atomic({scope},tx=>tx.protocolLocks.releaseForActor({actor}));}
@@ -150,5 +175,5 @@ export function createOperationalProtocolCommands({domain,getDefaultDueMinutes,i
     return domain.atomic({scope},tx=>tx.protocol.completeActions({numbers,roleId:canonicalRoleId(roleId),actor}));
   }
   async function recordPrint({scope,...command}){return domain.atomic({scope},tx=>tx.protocol.recordPrint(command));}
-  return Object.freeze({edit,finalize,acquire,release,releaseForActor,completeActions,recordPrint});
+  return Object.freeze({edit,finalize,discard,acquire,release,releaseForActor,completeActions,recordPrint});
 }

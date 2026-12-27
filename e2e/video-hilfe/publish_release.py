@@ -174,7 +174,7 @@ def main():
         return out
     release_path.write_text(json.dumps(release, ensure_ascii=False, indent=1, sort_keys=True) + "\n", encoding="utf-8")
     commits = sorted({v["commit"] for v in release.values()})
-    readme = ["# ESAS-Hilfevideos – 15 Themen und 7 Meldewege", "",
+    readme = ["# ESAS-Hilfevideos – 16 Themen und 7 Meldewege", "",
               f"Geprüfte Fassung (Produktionen {', '.join('`'+c+'`' for c in commits)}; Commit und Lauf je Video im Prüfbericht "
               "und in `../release.json`). Full HD, H.264/AAC, separate VTT-Untertitel, Prüfsummen in `SHA256SUMS`. Nur fiktive Übungsdaten.", "",
               "## Themenvideos", ""] + table("themen") + ["", "## Meldewegvideos", ""] + table("meldewege") + [

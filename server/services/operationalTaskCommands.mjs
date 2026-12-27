@@ -2,6 +2,7 @@
 // selected role, edit permission and lifecycle scope before invoking it.
 import {randomUUID} from "node:crypto";
 import {canonicalRoleId} from "../utils/protocolTaskRules.mjs";
+import {isDiscarded} from "../utils/protocolDiscard.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const text=value=>typeof value==="string"?value.trim():"";
 const has=(o,k)=>Object.hasOwn(o,k);
@@ -70,6 +71,7 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes,check
     if(!Number.isFinite(minutes)||minutes<0)throw fail("Aufgabenfrist ungültig",503);
     return domain.atomic({scope,roleIds:[roleId]},async tx=>{
       const [originProtocolId]=await resolve(tx,numbers);
+      if(isDiscarded(await tx.protocol.getLocked({nr:numbers[0]})))throw fail("Meldung ist verworfen – keine Aufgabe möglich",409);
       const result=await tx.tasks.ensureFromProtocol({roleId,taskId:randomUUID(),actor,input:{
         roleLabel,title:text(payload.text)||"Aufgabe",description:"",status:"Neu",responsibleId:roleId,responsibleLabel:roleLabel,
         dueAt:new Date(Date.now()+minutes*60000).toISOString(),originProtocolId,protocolIds:[],

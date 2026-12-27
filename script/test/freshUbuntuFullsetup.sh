@@ -62,6 +62,24 @@ if [[ "$optional" == 0 ]]; then
   openssl genpkey -genparam -algorithm DH -pkeyopt group:ffdhe2048 -out "$tmp/dh.pem"
   sudo install -m 644 "$tmp/dh.pem" /etc/letsencrypt/ssl-dhparams.pem
   printf '127.0.0.1 %s\n' "$ci_domain" | sudo tee -a /etc/hosts >/dev/null
+  # Manche GitHub-Runner belegen 127.0.0.2:443 mit einem eigenen Dienst (outbound-proxy). nginx kann
+  # dann nicht auf allen Adressen lauschen. Der fremde Dienst bleibt unangetastet; nur hier bindet nginx
+  # statt „listen 443“ allein 127.0.0.1:443. Installer, Vorlage und installierter Commit sind unverändert.
+  port_owner="$(sudo ss -Htlnp 'sport = :443')"
+  if [[ -n "$port_owner" ]]; then
+    [[ "$port_owner" != *"127.0.0.1:443"* && "$port_owner" != *"0.0.0.0:443"* && "$port_owner" != *"*:443"* ]] ||
+      { echo "Port 443 ist auf dem Runner belegt: $port_owner" >&2; exit 1; }
+    echo "::warning::Port 443 auf dem Runner fremd belegt, nginx bindet nur 127.0.0.1:443: $port_owner"
+    sudo install -d /etc/systemd/system/nginx.service.d
+    sudo tee /etc/systemd/system/nginx.service.d/einfo-ci-port.conf >/dev/null <<'UNIT'
+[Service]
+ExecStartPre=-/bin/sh -c "sed -i --follow-symlinks 's/listen 443 ssl/listen 127.0.0.1:443 ssl/' /etc/nginx/sites-enabled/*"
+ExecReload=
+ExecReload=-/bin/sh -c "sed -i --follow-symlinks 's/listen 443 ssl/listen 127.0.0.1:443 ssl/' /etc/nginx/sites-enabled/*"
+ExecReload=/usr/sbin/nginx -s reload
+UNIT
+    sudo systemctl daemon-reload
+  fi
   domain_args=(--domain "$ci_domain")
   base="https://$ci_domain"
 fi

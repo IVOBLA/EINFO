@@ -4,6 +4,7 @@ import path from "node:path";
 import { fileMutex } from "./fileMutex.mjs";
 const withCsvLock = (file,fn) => fileMutex.withLock(`protocol-csv:${path.resolve(file)}`,fn);
 import { directCommunicationText } from "./directCommunication.mjs";
+import { discardText } from "./protocolDiscard.mjs";
 
 const CSV_BOM = "\uFEFF";
 
@@ -82,7 +83,7 @@ export function toCsvRow(item, meta = {}) {
     M(4).massnahme ?? "", M(4).verantwortlich ?? "", M(4).done ? "x" : "",
 	confirmedBy || "",         // ← NEU: nur befüllt, wenn eine Bestätigung geändert wurde
     item.id || "",
-    item.betreff ?? "", item.anmerkungen ?? "",
+    item.betreff ?? "", [discardText(item.discarded), item.anmerkungen].filter(Boolean).join("; "),
   ];
   return joinCsvRow(cols);
 }

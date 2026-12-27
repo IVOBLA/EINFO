@@ -41,8 +41,8 @@ export function isDefaultSort(sort) {
 /** Erledigt = "Durch Meldestelle erledigt" (Häkchen in der Übersicht). */
 export const isDone = (item) => item?.DuMeBest === true;
 
-/** Priorisiert und noch nicht erledigt -> bleibt ganz oben. */
-export const isPinnedPriority = (item) => item?.prioritaet === true && !isDone(item);
+/** Priorisiert, noch nicht erledigt und nicht verworfen -> bleibt ganz oben. */
+export const isPinnedPriority = (item) => item?.prioritaet === true && !isDone(item) && !item?.discarded;
 
 // ---- Schlüssel-Extraktion ---------------------------------------------------
 
@@ -96,8 +96,9 @@ const directionOf = (item) => {
   return parts.length ? parts.join(" / ") : null;
 };
 
-// Häkchen-Spalte: erledigt (2) > durch LtStb bestätigt (1) > nichts (0)
+// Häkchen-Spalte: verworfen (3) > erledigt (2) > durch LtStb bestätigt (1) > nichts (0)
 const statusRank = (item) => {
+  if (item?.discarded) return 3;
   if (isDone(item)) return 2;
   const c = item?.otherRecipientConfirmation || {};
   const role = String(c.byRole || "").toUpperCase();

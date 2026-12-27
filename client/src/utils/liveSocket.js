@@ -71,12 +71,14 @@ export function createLiveRefresh(refresh,{delay=200,defer=()=>0}={}){
     close(){closed=true;pending=false;clearTimeout(timer);timer=null;},
   };
 }
-export function subscribeOperationalRefresh(request){
+// relevant: Filter auf den Inhalt des Hinweises (z. B. board:false bei reinen Meldungs- und Aufgabenänderungen).
+export const changesBoard=event=>event?.board!==false;
+export function subscribeOperationalRefresh(request,{relevant=()=>true,acquire=acquireLiveSocket}={}){
   let closed=false,socket=null;
-  acquireLiveSocket().then(lease=>{
+  acquire().then(lease=>{
     if(closed){lease.disconnect();return;}
     socket=lease;
-    socket.on("operational:changed",request);
+    socket.on("operational:changed",event=>{if(relevant(event))request();});
     socket.on("connect",request);
     socket.connect();
   }).catch(()=>{});

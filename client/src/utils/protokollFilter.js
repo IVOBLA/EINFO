@@ -1,7 +1,7 @@
 // client/src/utils/protokollFilter.js
 // Filter der Protokollübersicht (reine Funktionen, ohne React – testbar).
 //
-// 1. Offen/Alle:  "open" blendet erledigte Protokolle (DuMeBest === true) aus.
+// 1. Offen/Alle:  "open" blendet erledigte (DuMeBest === true) und verworfene Protokolle aus.
 // 2. Rollenfilter: nur Protokolle, die an die Rolle gehen oder von ihr erstellt wurden.
 // Beide Filter gelten GLEICHZEITIG (der Rollenfilter filtert die bereits nach
 // Offen/Alle gefilterte Liste).
@@ -26,7 +26,7 @@ export function matchesRole(item, roleId) {
  */
 export function filterProtocols(items, { showFilter = "open", roleFilter = null } = {}) {
   let list = Array.isArray(items) ? items : [];
-  if (showFilter === "open") list = list.filter((item) => !item?.DuMeBest);
+  if (showFilter === "open") list = list.filter((item) => !item?.DuMeBest && !item?.discarded);
   if (roleFilter?.scope === "role" && roleFilter.roleId) {
     list = list.filter((item) => matchesRole(item, roleFilter.roleId));
   }

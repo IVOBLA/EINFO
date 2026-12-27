@@ -12,7 +12,7 @@ const rules=[
   [/^(?:chatbot|docs|claude)\/|^(?:server|client|script)\/test\/|^modules\/[^/]+\/test\/|\.(?:md|docx|pdf)$|^\.github\/workflows\/einfo-ci\.yml$/i,[]],
   // Einzelne Suiten
   [/^e2e\/tests\/16-/,["workplace-s1"]],
-  [/^e2e\/tests\/17-/,["workplace-s3"]],
+  [/^e2e\/tests\/1[78]-/,["workplace-s3"]],
   [/^e2e\/tests\/19-|^client\/src\/.*s6ContactOverview/i,["workplace-s6"]],
   [/^e2e\/tests\/21-/,["checklists"]],
   [/^e2e\/(?:tests\/03[bc]-|fixtures\/testlauf|playwright\.testlauf\.config|support\/(?:testlauf|laufzeit|ergebnis-reporter))/,["exercise-replay"]],

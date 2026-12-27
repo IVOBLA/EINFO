@@ -530,7 +530,9 @@ Einsatzstatus und ETB werden durch Zeichenvorgänge nicht verändert.
 
 #### DELETE `/api/lagekarte/links/:lid`
 Verknüpfung aufheben. Kachel, Kräfte und Zeichnung bleiben bestehen. Ohne Verknüpfung:
-`{ ok: true, unlinked: false }` (wiederholbar).
+`{ ok: true, unlinked: false }` (wiederholbar). Mit Body `{ "removeDrawing": true }` („Fläche entfernen“ in der
+ESAS-Karte) steht die `lid` danach im Feld `removed` von `GET /api/lagekarte/links`; geöffnete und später geöffnete
+Lagekarten nehmen die Zeichnung dann heraus (je Kachel die letzten 20).
 
 #### GET `/api/lagekarte/start` – Zusatzfeld `linkMetadata`
 `true` (Standard): Verknüpfungs-IDs (`options.esasLink`) werden in Lagekarte-Dateien mitgespeichert.
@@ -887,6 +889,16 @@ Aktualisiert einen Protokolleintrag (mit Versionierung).
   }
 }
 ```
+
+#### POST `/api/protocol/:nr/discard`
+Meldung verwerfen (nicht löschen). Body: `{ "revision", "reason"?, "paperDecision"? }`; `revision` ist Pflicht (`428`),
+`reason` höchstens 500 Zeichen. Erlaubt für LtStb/LtStbStv, für S3 nur ohne angemeldeten LtStb/LtStbStv, für die
+Meldestelle nur mit `paperDecision: true` (Entscheidung am Ausdruck), jeweils mit Protokoll-Bearbeitungsrecht.
+Antwort: `{ ok, nr, item }` mit `item.discarded = { by, byRole, at, paper, reason, text }`; Historienaktion `discard`.
+Fehler: `403 DISCARD_NOT_ALLOWED`, `403 CONFIRM_LOCKED` (Papierentscheidung trotz Bestätigung in ESAS),
+`409 PAPER_DECISION_REQUIRED`, `409 FINALIZED`, `409 DISCARDED`, `409 MAIL_SENDING` (wartende E-Mail geht gerade
+hinaus), `423 LOCKED`. Danach lehnen Bearbeiten, Abschließen
+und Mehrkopien-Druck mit `409 DISCARDED` ab; `print-single` bleibt möglich.
 
 #### POST `/api/protocol/:nr/lock`
 Sperrt einen Protokolleintrag für die Bearbeitung.

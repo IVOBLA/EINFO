@@ -137,6 +137,12 @@ export function createOperationalBoardCommands({domain}){
       else if(has(payload,"areaCardId"))input.areaCardId=text(payload.areaCardId)||null;
       if(input.cardKind==="incident")input.areaColor=null;
       else if(has(payload,"areaColor")||input.cardKind!==old.cardKind)input.areaColor=color(payload.areaColor??old.areaColor);
+      // Verknüpfte Fläche in der Kachelfarbe (z. B. in ESAS gezeichnet) folgt einer neuen Kachelfarbe. Eine in der
+      // Lagekarte eigens gewählte Farbe bleibt. Neue Geometrierevision, damit offene Karten den Stil übernehmen.
+      const link=input.details.mapLink;
+      if(link?.style?.color&&input.areaColor&&input.areaColor!==old.areaColor&&link.style.color===old.areaColor)
+        input.details.mapLink={...link,rev:link.rev+1,style:{...link.style,color:input.areaColor,
+          ...(link.style.fillColor===old.areaColor?{fillColor:input.areaColor}:{})}};
       if(has(payload,"manualPersonnel"))input.manualPersonnel=personnel(payload.manualPersonnel);
       if(has(payload,"responsible")){
         const responsible=normalizeResponsibleInput(payload.responsible);

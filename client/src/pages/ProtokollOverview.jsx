@@ -9,7 +9,7 @@ import {
   resolveSeenStorageKey,
   updateSeenEntry,
 } from "../utils/protokollSeen.js";
-import { requiresOtherRecipientConfirmation, directCommunicationText } from "../utils/protocolRecipients.js";
+import { requiresOtherRecipientConfirmation, directCommunicationText, isDiscarded, discardedText } from "../utils/protocolRecipients.js";
 import { DEFAULT_SORT, normalizeSort, nextSort, isDefaultSort, sortProtocols } from "../utils/protokollSort.js";
 import { filterProtocols } from "../utils/protokollFilter.js";
 import { useProtocolLive } from "../utils/useProtocolLive.js";
@@ -668,7 +668,9 @@ const hoverTitle = changeDetails
    
               // --- Anzeige-Logik Druckanzeige ---
               const showPrintCircle = !!confirmation?.confirmed; // Kreis nur bei bestätigten Einträgen
+              const discarded = isDiscarded(r);
               const printTitleParts = [`${printCount}× gedruckt`];
+              if (discarded) printTitleParts.push(discardedText(r));
 
               if (openTasks) {
                 printTitleParts.push("Offene Aufgaben vorhanden");
@@ -707,7 +709,7 @@ const hoverTitle = changeDetails
                   : isHighlighted
                     ? "bg-yellow-50 hover:bg-yellow-100"
                     : "hover:bg-gray-50",
-                awaitingConfirmation ? "text-gray-400 [&>td]:text-gray-400" : "",
+                awaitingConfirmation || discarded ? "text-gray-400 [&>td]:text-gray-400" : "",
               ].join(" ");
               return (
                 <tr
@@ -718,7 +720,11 @@ const hoverTitle = changeDetails
                   aria-label={hoverTitle}
                 >
                   <td className="align-middle text-center">
-  {r.DuMeBest === true ? (
+  {discarded ? (
+    <span className="inline-flex items-center justify-center text-red-600 text-lg font-bold" title={discardedText(r)} aria-label={discardedText(r)}>
+      ✕
+    </span>
+  ) : r.DuMeBest === true ? (
     <span
       className="inline-flex items-center justify-center text-emerald-600 text-lg font-semibold"
       title="Durch Meldestelle erledigt"
@@ -765,7 +771,10 @@ const hoverTitle = changeDetails
  <td className="whitespace-nowrap" title={kanal}>{kanal}</td>
  <td className="whitespace-nowrap" title={richtung}>{richtung}</td>
  <td className="whitespace-nowrap">{r.anvon}</td>
- <td className="whitespace-pre-wrap">{short200NoBreak(r.information)}</td>
+ <td className="whitespace-pre-wrap">
+   {discarded && <span className="mr-2 inline-block rounded border border-red-600 px-1.5 text-[11px] font-bold tracking-wide text-red-600" title={discardedText(r)}>VERWORFEN</span>}
+   <span className={discarded ? "line-through" : undefined}>{short200NoBreak(r.information)}</span>
+ </td>
  <td className="whitespace-nowrap">{r.infoTyp || "—"}</td>
                 </tr>
               );
@@ -778,7 +787,7 @@ export default function ProtokollOverview({ searchTerm = "", protocolCanEdit = f
   const canInteract = protocolCanEdit && !protocolS3Blocked;
 
 
-  // Filter: "open" = nur nicht erledigte (DuMeBest!=true), "all" = alle
+  // Filter: "open" = weder erledigt (DuMeBest) noch verworfen, "all" = alle
   const [showFilter, setShowFilter] = useState(() => {
     try { return localStorage.getItem(OVERVIEW_FILTER_LS_KEY) ?? "open"; } catch { return "open"; }
   });
@@ -901,7 +910,7 @@ return (
         type="button"
         onClick={() => setShowFilter("open")}
         className={`px-3 py-1 rounded text-sm font-medium border transition-colors ${showFilter === "open" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
-        title="Nur nicht erledigte Meldungen anzeigen"
+        title="Nur offene Meldungen anzeigen (ohne erledigte und verworfene)"
       >
         Offen
       </button>
@@ -909,7 +918,7 @@ return (
         type="button"
         onClick={() => setShowFilter("all")}
         className={`px-3 py-1 rounded text-sm font-medium border transition-colors ${showFilter === "all" ? "bg-blue-600 text-white border-blue-600" : "bg-white text-gray-700 border-gray-300 hover:bg-gray-50"}`}
-        title="Alle Meldungen anzeigen (inkl. erledigte)"
+        title="Alle Meldungen anzeigen (inkl. erledigte und verworfene)"
       >
         Alle
       </button>
@@ -944,7 +953,7 @@ return (
         <table className="min-w-[1100px] w-full text-sm">
           <thead className="bg-gray-50 sticky top-0 z-10">
             <tr className="[&>th]:px-2 [&>th]:py-2 [&>th]:text-left [&>th]:font-semibold border-b">
-              <SortHeader label="✓" sortKey="done" sort={sort} onSort={toggleSort} className="text-center whitespace-nowrap w-1" title="Nach Status sortieren (erledigt / bestätigt)" />
+              <SortHeader label="✓" sortKey="done" sort={sort} onSort={toggleSort} className="text-center whitespace-nowrap w-1" title="Nach Status sortieren (verworfen / erledigt / bestätigt)" />
               <SortHeader label="NR." sortKey="nr" sort={sort} onSort={toggleSort} className="text-center whitespace-nowrap w-1" title="Nach Protokollnummer sortieren" />
               <SortHeader label="Druck" sortKey="druck" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" />
               <SortHeader label="Datum" sortKey="datum" sort={sort} onSort={toggleSort} className="whitespace-nowrap w-1" title="Nach Datum und Uhrzeit sortieren" />

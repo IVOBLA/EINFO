@@ -248,6 +248,26 @@ Die Einsatz-Info zeigt eine Karte (OpenStreetMap) mit dem Einsatzort:
   Bereich) an den tatsächlichen Standort ziehen. Die Position wird gespeichert und protokolliert; schlägt das
   Speichern fehl, springt die Markierung zurück. Fahrzeuge mit GPS oder manueller Position bleiben unverändert.
 
+### Abschnitte und freie Bereiche als Fläche
+
+Die ESAS-Karte (Schaltfläche **Karte** auf der Kachel) zeigt alle Flächen von Kacheln in **Neu** und **In
+Bearbeitung** in der Kachelfarbe und mit Bezeichnung. Es sind dieselben Flächen wie in der Lagekarte: Was Sie hier
+zeichnen, erscheint dort, und umgekehrt.
+
+Mit Bearbeitungsrecht am Einsatzboard stehen in der Karte eines Abschnitts oder freien Bereichs bereit:
+
+| Schaltfläche | Wirkung |
+|---|---|
+| Fläche zeichnen | Eckpunkte anklicken, mit Doppelklick abschließen. Danach lassen sich die Punkte noch verschieben. |
+| Fläche bearbeiten | Punkte ziehen. Die kleinen Punkte dazwischen fügen Eckpunkte ein, **Entf** löscht den gewählten Punkt. |
+| Fläche speichern / Abbrechen | Übernimmt bzw. verwirft die Zeichnung. Erst nach dem Speichern sehen sie andere. |
+| Fläche entfernen | Löscht die Fläche nach einer Sicherheitsabfrage aus ESAS und aus den Lagekarten. Kachel und Kräfte bleiben. |
+
+Hat die Kachel weder Position noch Adresse, übernimmt sie die Position aus der Fläche. Ändern Sie die Farbe der Kachel,
+ändert sich eine in dieser Farbe gezeichnete Fläche mit. Hat inzwischen jemand anderer die Fläche geändert, meldet
+ESAS das und überschreibt nichts von selbst. Ist die Kachel in der Lagekarte mit einem Symbol verknüpft, heben Sie
+zuerst in der Einsatz-Info die Verknüpfung auf. Flächen lassen sich auch nach „Einsatz beenden“ bearbeiten.
+
 Die Kartenkacheln werden am Server zwischengespeichert; bereits angezeigte Gebiete funktionieren daher auch ohne
 Internet.
 
@@ -325,7 +345,8 @@ freigegeben – die Kontaktmöglichkeit.
 * **Zeichnung entfernt** – Sie haben eine verknüpfte Zeichnung gelöscht. Die ESAS-Kachel und ihre Kräfte bleiben;
   wählen Sie **Verknüpfung aufheben** oder **Zeichnung wiederherstellen**.
 * Wird eine verknüpfte Kachel archiviert, gelöscht oder im Einsatzboard von der Lagekarte gelöst, bleibt die
-  Zeichnung als gewöhnliche Zeichnung erhalten.
+  Zeichnung als gewöhnliche Zeichnung erhalten. Nur **Fläche entfernen** in der ESAS-Karte nimmt sie auch aus den
+  Lagekarten.
 * **Anzeige wartet, bis der Dialog der Lagekarte geschlossen ist** – ESAS fügt Flächen nie ein, während ein Dialog
   der Lagekarte offen ist oder gerade gezeichnet bzw. bearbeitet wird.
 
@@ -448,7 +469,7 @@ Mehrere Zusätze werden mit `&` verbunden, z. B. `/status?font=1.5&abschnitt=Nor
 Bei sichtbarem Hinweis **DEMOMODUS AKTIV** sind die arbeitsbezogenen Stabstatus-Sperren aufgehoben.
 Der Admin aktiviert oder deaktiviert diesen Modus unter Import-Einstellungen auch ohne eingerichteten Arbeitsbereich. Master-Lock und laufende Änderungen sperren den Wechsel. Alle Änderungen werden im aktuellen Datenbestand gespeichert. Die Rollenrechte und der echte Stabstatus bleiben unverändert.
 
-Ist der Demomodus aktiv, öffnet sich nach dem Anmelden das Fenster **Demomodus – Schulungsvideo auswählen**. Es zeigt alle vorhandenen Schulungsvideos mit einem Vorschaubild aus der ersten Bedienszene, in dieser Reihenfolge gegliedert: **Meldeweg, wenn der Leiter des Stabes mit Computer arbeitet** (Meldestelle: Eingang · Stabsstelle: Ausgang · Meldestelle: Ausgang), **Meldeweg, wenn der Leiter des Stabes ohne Computer arbeitet** (dieselben drei Filme), **Direkte Kommunikation durch Stabsstelle** (Stabsstelle: Ausgang per E-Mail) und danach **Einführung** (15 Themen). Beim Darüberfahren läuft die Vorschau ohne Ton an; ein Klick spielt das Video mit Ton und Untertiteln ab. **Zurück zur Auswahl** führt zur Übersicht zurück. Wer kein Video sehen möchte, schließt das Fenster mit **✕**, der Taste Esc oder einem Klick neben das Fenster. Das Fenster erscheint je Anmeldung und Browser-Tab nur einmal, also nicht erneut beim Neuladen der Seite, und nicht auf der Statusseite (passive Anzeige).
+Ist der Demomodus aktiv, öffnet sich nach dem Anmelden das Fenster **Demomodus – Schulungsvideo auswählen**. Es zeigt alle vorhandenen Schulungsvideos mit einem Vorschaubild aus der ersten Bedienszene, in dieser Reihenfolge gegliedert: **Meldeweg, wenn der Leiter des Stabes mit Computer arbeitet** (Meldestelle: Eingang · Stabsstelle: Ausgang · Meldestelle: Ausgang), **Meldeweg, wenn der Leiter des Stabes ohne Computer arbeitet** (dieselben drei Filme), **Direkte Kommunikation durch Stabsstelle** (Stabsstelle: Ausgang per E-Mail) und danach **Einführung** (16 Themen, darunter die Stabsübung einmal mit und einmal ohne Computer beim Leiter des Stabes). Beim Darüberfahren läuft die Vorschau ohne Ton an; ein Klick spielt das Video mit Ton und Untertiteln ab. **Zurück zur Auswahl** führt zur Übersicht zurück. Wer kein Video sehen möchte, schließt das Fenster mit **✕**, der Taste Esc oder einem Klick neben das Fenster. Das Fenster erscheint je Anmeldung und Browser-Tab nur einmal, also nicht erneut beim Neuladen der Seite, und nicht auf der Statusseite (passive Anzeige).
 
 ## Persönliche Panelanordnung
 

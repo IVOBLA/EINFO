@@ -62,7 +62,7 @@ test("Katalog: jede Datei hat eine Gruppe; Kartentitel ohne Papier/digital; Schr
     assert.doesNotMatch(e.kartentitel,/Papier|digital|Stabspostfach/i,e.datei);
     assert.doesNotMatch(e.titel,/Papier/,e.datei);
   }
-  assert.deepEqual(counts,{"meldeweg-mit-computer":3,"meldeweg-ohne-computer":3,"direkt":1,"einfuehrung":15});
+  assert.deepEqual(counts,{"meldeweg-mit-computer":3,"meldeweg-ohne-computer":3,"direkt":1,"einfuehrung":16});
   // Rückfall-Katalog der Route entspricht dem versionierten Katalog.
   for(const key of ["themen","meldewege"])
     assert.deepEqual(catalog[key].map(e=>[e.datei,e.kartentitel,e.gruppe]),DEFAULT_CATALOG[key].map(e=>[e.datei,e.kartentitel,e.gruppe]));

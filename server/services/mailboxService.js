@@ -19,6 +19,8 @@ import crypto from "crypto";
 import sanitizeHtml from "sanitize-html";
 import {splitMailboxHtml,outboundMailboxHtml} from "../utils/mailboxHtmlPayload.mjs";
 import { convert as htmlToText } from "html-to-text";
+import {isDiscarded} from "../utils/protocolDiscard.mjs";
+import {withProtocolClaim} from "../utils/protocolClaims.mjs";
 import {createConfigMailboxStore} from "./configMailboxStore.mjs";
 
 export const ROLE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
@@ -733,35 +735,45 @@ export function createMailboxService({
   // ---- Versand nach Bestätigung (Meldestelle) -------------------------------------------------
   const isConfirmed = (e) => !!(e?.otherRecipientConfirmation?.confirmed || e?.msManualLtStbConfirmation?.confirmed);
 
+  const markDiscarded=m=>{m.status="error";m.sendError="Vom Leiter des Stabes verworfen – nicht versendet";};
+
   /** Wartende Mails versenden, sobald ihr Protokolleintrag bestätigt ist (läuft alle 15 s) */
   async function deliverConfirmed() {
     for (const roleId of mailboxIds()) {
       await withLock(roleId, async () => {
         const idx = await readIndex(roleId);
         let changed = false;
-        const deliverReady=async(state,read)=>{
-          const scope={id:state.scenario_id,generation:state.generation};
-          const pending=idx.messages.filter(m=>m.folder==="sent"&&m.status==="pending"&&linked(m,scope));
-          const byNr=new Map();
-          if(pending.length&&read){
-            const numbers=[...new Set(pending.map(m=>Number(m.protocolNr)))];
-            for(let offset=0;offset<numbers.length;offset+=500){
-              const rows=await read.protocol.listByGz({numbers:numbers.slice(offset,offset+500)});
-              for(const row of rows)byNr.set(String(row.gz),row);
-            }
-          }
-          const ready=[];
-          for (const m of pending) {
-            if (m.folder !== "sent" || m.status !== "pending" || !m.protocolNr) continue;
-            const row=byNr.get(String(m.protocolNr));
-            const pe=row?.id===m.protocolId?row.details:null;
-            if(isConfirmed(pe))ready.push({m,pe});
-          }
-          const bodies=await store.readBodies(roleId,ready.map(({m})=>m.id));
-          for(const {m,pe} of ready){
-            const body=bodies.get(m.id);
-            if(body.hasInlineImages&&!body.inlineAvailable){m.status="error";m.sendError="Eingebetteter Anhang nicht verfügbar";changed=true;continue;}
-            if (!body.out) { m.status = "error"; m.sendError = "Versanddaten fehlen"; changed = true; continue; }
+        const scopeFrom=state=>({id:state.scenario_id,generation:state.generation});
+        const waiting=scope=>idx.messages.filter(m=>m.folder==="sent"&&m.status==="pending"&&linked(m,scope));
+        const entryOf=(m,rows)=>{const row=rows.find(r=>String(r.gz)===String(m.protocolNr));return row?.id===m.protocolId?row.details:null;};
+        // 1) Kurz lesen, was ansteht. Danach ist keine Core-Verbindung offen (Poolgröße 1 genügt).
+        const ready=await domain.snapshot(async(state,read)=>{
+          const pending=waiting(scopeFrom(state));
+          if(!pending.length||!read)return [];
+          const numbers=[...new Set(pending.map(m=>Number(m.protocolNr)))],rows=[];
+          for(let offset=0;offset<numbers.length;offset+=500)
+            rows.push(...await read.protocol.listByGz({numbers:numbers.slice(offset,offset+500)}));
+          return pending.filter(m=>{
+            const pe=entryOf(m,rows);
+            // Verworfen: nie versenden, auch wenn der Eintrag vorher bestätigt war.
+            if(isDiscarded(pe)){markDiscarded(m);changed=true;return false;}
+            return isConfirmed(pe);
+          });
+        });
+        const bodies=await store.readBodies(roleId,ready.map(m=>m.id));
+        // 2) Je Mail reservieren, frisch lesen, senden: Während der vorigen Mails kann der Leiter des Stabes die Meldung
+        //    verworfen oder die Bestätigung zurückgenommen haben. Bis zum Ergebnis ist Verwerfen gesperrt.
+        for(const m of ready){
+          const body=bodies.get(m.id);
+          if(body.hasInlineImages&&!body.inlineAvailable){m.status="error";m.sendError="Eingebetteter Anhang nicht verfügbar";changed=true;continue;}
+          if (!body.out) { m.status = "error"; m.sendError = "Versanddaten fehlen"; changed = true; continue; }
+          // Keep the lifecycle read lock until SMTP and its durable Core
+          // outcome are recorded; an archive/start cannot race the send.
+          await withProtocolClaim({scopeId:m.protocolScope.id,nr:m.protocolNr},()=>domain.snapshot(async(state,read)=>{
+            if(!read||!linked(m,scopeFrom(state)))return;
+            const pe=entryOf(m,await read.protocol.listByGz({numbers:[Number(m.protocolNr)]}));
+            if(isDiscarded(pe)){markDiscarded(m);changed=true;return;}
+            if(!isConfirmed(pe))return;
             m.status="sending";
             await writeIndex(roleId,idx);
             try {
@@ -773,12 +785,9 @@ export function createMailboxService({
             }
             await writeIndex(roleId,idx);
             changed = true;
-          }
-          if (changed) { await writeIndex(roleId, idx); emit("mailbox:changed", { role: roleId }); }
-        };
-        // Keep the lifecycle read lock until SMTP and its durable Core
-        // outcome are recorded; an archive/start cannot race the send.
-        await domain.snapshot(deliverReady);
+          }));
+        }
+        if (changed) { await writeIndex(roleId, idx); emit("mailbox:changed", { role: roleId }); }
       }).catch((e) => logger.warn?.(`[mailbox] ${roleId}: Versand nach Bestätigung: ${e.message}`));
     }
   }

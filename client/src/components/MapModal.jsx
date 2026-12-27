@@ -1,7 +1,8 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import maplibregl from "../utils/maplibre.js"; // MapLibre 6 inkl. Worker-Pfad
 import "maplibre-gl/dist/maplibre-gl.css";
 import { setVehiclePosition, updateCard, fetchBoard, fetchVehicles } from "../api";
+import MapAreaControls from "./MapAreaControls.jsx";
 import { sameOperationalScope } from "../utils/operationalScope.js";
 import { saveCardMarkerPosition } from "../utils/cardMarkerPosition.js";
 
@@ -209,6 +210,23 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [positionMessage, setPositionMessage] = useState("");
+  const [areaMap, setAreaMap] = useState(null); // geladene Karte für die Flächen
+  const areaDirtyRef = useRef(false);
+  // Aktueller Stand der geöffneten Kachel (Revision), gemeinsam für Markierung und Fläche
+  const latestCardRef = useRef(context?.card);
+  const movePinRef = useRef(null);
+  const onAreaCardSaved = useCallback((card) => {
+    if (!card) return;
+    latestCardRef.current = { ...latestCardRef.current, ...card };
+    // Ohne eigene Position oder Adresse folgt die Markierung der Fläche
+    if (Number.isFinite(card.latitude) && Number.isFinite(card.longitude)) movePinRef.current?.({ lat: card.latitude, lng: card.longitude });
+    onCardPositionSavedRef.current?.(card);
+  }, []);
+  const onAreaDirty = useCallback((dirty) => { areaDirtyRef.current = dirty; }, []);
+  const requestClose = () => {
+    if (areaDirtyRef.current && !window.confirm("Die gezeichnete Fläche ist noch nicht gespeichert. Karte trotzdem schließen?")) return;
+    onClose?.();
+  };
 
   const centerFromCard = useMemo(() => {
     const c = context?.card;
@@ -231,7 +249,8 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
 
     const contextCardId = context?.card?.id != null ? String(context.card.id) : null;
     let boardSnapshot = context?.board;
-    let originalCard = context.card;
+    latestCardRef.current = context.card;
+    areaDirtyRef.current = false;
 
     const persistGeocodeResult = async (coords, formattedAddress) => {
       if (!canEdit || context.card.isEditable === false || !contextCardId || persistedGeocodeRef.current) return;
@@ -241,8 +260,8 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
         if (formattedAddress && !context?.card?.location) {
           payload.location = formattedAddress;
         }
-        const result = await updateCard(contextCardId, payload, originalCard);
-        originalCard = result?.card || originalCard;
+        const result = await updateCard(contextCardId, payload, latestCardRef.current);
+        latestCardRef.current = result?.card || latestCardRef.current;
         if (!cancelled) onCardPositionSavedRef.current?.(result?.card);
         persistedGeocodeRef.current = true;
       } catch (e) {
@@ -295,6 +314,8 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
           else map.on("load", resolve);
         });
         if (cancelled) { map.remove(); return; }
+        map.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+        setAreaMap(map);
 
         // 3) Marker für alle Kachelarten. Positionsänderungen nur mit Board-Bearbeitungsrecht.
         const incidentPositions = new Map();
@@ -312,11 +333,20 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
             .setLngLat([pos.lng, pos.lat])
             .addTo(map);
           let previousPosition = { ...pos };
-          let currentCard = String(card.id) === contextCardId ? originalCard : card;
+          const isContextCard = String(card.id) === contextCardId;
+          let otherCard = card;
+          const getCard = () => (isContextCard ? latestCardRef.current : otherCard);
+          const setCard = (next) => { if (isContextCard) latestCardRef.current = next; else otherCard = next; };
+          if (isContextCard) movePinRef.current = (position) => {
+            previousPosition = { ...position };
+            incidentPositions.set(contextCardId, position);
+            marker.setLngLat([position.lng, position.lat]);
+            setError("");
+          };
           let popup;
           if (hover) {
             popup = new maplibregl.Popup({ closeButton: false, closeOnClick: false, offset: 15 });
-            el.addEventListener("mouseenter", () => popup.setHTML(buildIncidentHtml(currentCard)).setLngLat(marker.getLngLat()).addTo(map));
+            el.addEventListener("mouseenter", () => popup.setHTML(buildIncidentHtml(getCard())).setLngLat(marker.getLngLat()).addTo(map));
             el.addEventListener("mouseleave", () => popup.remove());
           }
           if (editable) {
@@ -327,10 +357,10 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
               setPositionMessage("Position wird gespeichert …");
               try {
                 const { result, position } = await saveCardMarkerPosition({
-                  cardId: card.id, marker, previousPosition, updateCard: (id, payload) => updateCard(id, payload, currentCard),
+                  cardId: card.id, marker, previousPosition, updateCard: (id, payload) => updateCard(id, payload, getCard()),
                 });
                 previousPosition = position;
-                currentCard = { ...currentCard, ...result.card };
+                setCard({ ...getCard(), ...result.card });
                 incidentPositions.set(String(card.id), position);
                 if (!cancelled) {
                   onCardPositionSavedRef.current?.(result.card);
@@ -528,11 +558,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
           vehicleMarkers.set(vid, marker);
         }
 
-        // 10) Initial fokussieren
-        map.setCenter([center.lng, center.lat]);
-        map.setZoom(18);
-
-        // 11) Live-Update: alle 5 s GPS + Zuweisungen
+        // 10) Live-Update: alle 5 s GPS + Zuweisungen
         gpsPollTimer = setInterval(async () => {
           const list = await loadGpsList();
           const merged = await loadMergedVehicles();
@@ -705,6 +731,8 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
 
     return () => {
       cancelled = true;
+      setAreaMap(null);
+      movePinRef.current = null;
       if (gpsPollTimer) clearInterval(gpsPollTimer);
       for (const m of vehicleMarkers.values()) m?.remove?.();
       vehicleMarkers.clear();
@@ -718,7 +746,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
   return (
     <div
       className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4"
-      onClick={onClose}
+      onClick={requestClose}
     >
       <div
         className="bg-white rounded-xl shadow-2xl w-full max-w-5xl h-[75vh] p-2 flex flex-col relative"
@@ -731,7 +759,7 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
           <div className="flex items-center gap-2">
             <button
               className="px-2 py-1 rounded-md bg-gray-200 hover:bg-gray-300 text-sm"
-              onClick={onClose}
+              onClick={requestClose}
             >
               Schließen
             </button>
@@ -740,6 +768,8 @@ export function MapModal({ context, address, onClose, canEdit = false, onCardPos
         {canEdit && <div className="text-xs text-gray-700 mb-1" role="status">
           Kartenmarkierung an die genaue Position ziehen. {positionMessage || "Änderungen werden automatisch gespeichert."}
         </div>}
+        <MapAreaControls map={areaMap} card={context.card} cardRef={latestCardRef} canEdit={canEdit}
+          onCardSaved={onAreaCardSaved} onDirtyChange={onAreaDirty} />
         <div ref={mapRef} className="flex-1 min-h-0 rounded-lg border" />
         {busy && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none">

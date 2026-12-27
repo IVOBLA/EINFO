@@ -37,3 +37,11 @@ test("Meldestelle vervollständigt den Kanal bis Erledigt, nicht bei direkter Ko
   assert.equal(msMayCompleteChannel({ ...base, isMeldestelle: false, serverItem: {} }), false);
   assert.equal(msMayCompleteChannel({ ...base, serverItem: { uebermittlungsart: { kanalNr: "Funk" } } }), false);
 });
+
+test("Verworfen: nur eine Kopie für die Ablage, Kanal gesperrt", () => {
+  for (const u of [{ ein: true }, { aus: true }]) {
+    const serverItem = { discarded: { by: "Huber" }, uebermittlungsart: u };
+    assert.equal(meldestellePrintMode({ serverItem, isEditMode: true }), "single");
+    assert.equal(msMayCompleteChannel({ isEditMode: true, isMeldestelle: true, directCommunication: false, serverItem }), false);
+  }
+});

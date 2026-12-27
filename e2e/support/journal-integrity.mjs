@@ -129,7 +129,8 @@ export function businessRows(items) {
 export function etbRows(stored) {
   const date=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",day:"2-digit",month:"2-digit",year:"numeric"});
   const time=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",hour:"2-digit",minute:"2-digit",second:"2-digit",hourCycle:"h23"});
-  return stored.map(e=>[
+  // Der Lasttest liest über psql/JSON: Zeitwerte kommen dort als Text statt als Date.
+  return stored.map(e=>({...e,registered_at:new Date(e.registered_at),event_time:e.event_time?new Date(e.event_time):null})).map(e=>[
     String(e.nr),date.format(e.registered_at),time.format(e.registered_at),
     e.direction==="ein"?"x":"",e.direction==="aus"?"x":"",
     e.direction==="aus"?e.sender+" → "+e.address:e.sender,e.information,

@@ -31,11 +31,20 @@ test("captions are consecutive, short and retain all text", () => {
 });
 test("speech estimate matches the production voice (same table and target rate as speech.py)", async () => {
   const {spokenText, syllables, estimatedSpeechMs, sentences, TARGET_SPS, TYPE_DELAY_MS} = await import("./pacing.mjs");
-  assert.equal(spokenText("BAWZ und ÖBFV per E-Mail"), "B A W Z und Ö B F V per Ihmäil");
-  assert.equal(spokenText("S2 – Lage, LtStb"), "Es 2 – Lage, Leiter des Stabes");
+  assert.equal(spokenText("z. B. S2 – Lage, LtStb"), "zum Beispiel Ess zwei, Lage, Leiter des Stabes");
+  assert.equal(spokenText("Im Stab hakt S1 das Häkchen an, danach die Stabsstelle."), "Im Staab hakt Ess eins das Hähkchen an, danach die Staabsstelle.");
   assert.deepEqual(sentences("Die Meldung enthält z. B. einen Auftrag. Anschließend speichern."), ["Die Meldung enthält z. B. einen Auftrag.", "Anschließend speichern."]);
   assert.equal(syllables("Anschließend speichern"), 5);
   const ms = estimatedSpeechMs("Anschließend speichern. Anschließend speichern.");
-  assert.equal(ms, Math.round(450 + 2 * 5 / TARGET_SPS * 1000 + 350));
-  assert.ok(TYPE_DELAY_MS >= 50 && TYPE_DELAY_MS <= 90);
+  assert.equal(ms, Math.round(1000 * (0.7 + 2 * 5 / TARGET_SPS + 0.8)));
+  assert.ok(TYPE_DELAY_MS >= 80 && TYPE_DELAY_MS <= 120);
+});
+
+test("Unterrichtstakt: erst erklären, dann zeigen, am Ende nicht nachlaufen", async () => {
+  const {erklaerungVorab, ruhig, RUHIG_VOR_MS, RUHIG_NACH_MS} = await import("./pacing.mjs");
+  assert.ok(RUHIG_VOR_MS > BEFORE_ACTION_MS && RUHIG_NACH_MS > AFTER_ACTION_MS);
+  assert.equal(erklaerungVorab(2000), 700);
+  assert.equal(erklaerungVorab(10000), 1800);
+  assert.equal(erklaerungVorab(30000), 2800);
+  assert.ok(ruhig(4000, 10000) && !ruhig(6000, 10000) && !ruhig(1, 0) && !ruhig(500, 4000));
 });

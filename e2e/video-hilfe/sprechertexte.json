@@ -1,0 +1,1156 @@
+{
+ "beschreibung": "Einzige Quelle aller Sprechertexte der Hilfevideos. Die Aufnahme (pilot.spec.mjs, meldewege.spec.mjs) und die Animationen (person_scenes.py) lesen die Texte von hier; Bild und Bewegung richten sich nach dem Text, nicht umgekehrt. intro: je Satzgruppe die hervorgehobenen Stellen. animationen: je Phase Bildzeile und Text. test_texte.py verbietet gleichlautende und nahezu gleiche Sätze in allen Filmen.",
+ "filme": {
+  "01-anmeldung": {
+   "titel": "Anmeldung und Navigation",
+   "symbol": "login",
+   "intro": [
+    {
+     "zeigt": [
+      "Alle"
+     ],
+     "text": "In ESAS melden sich alle Stabsfunktionen persönlich an."
+    },
+    {
+     "zeigt": [
+      "Alle"
+     ],
+     "text": "Die zugewiesene Rolle bestimmt, was Sie sehen und bearbeiten dürfen."
+    },
+    {
+     "zeigt": [],
+     "text": "Benutzer, Rollen und Rechte vergibt der Administrator."
+    }
+   ],
+   "szenen": {
+    "aufruf": "Rufen Sie ESAS im Browser auf. Verwenden Sie nur Ihren eigenen Benutzer. So bleibt nachvollziehbar, wer eine Meldung erfasst oder bestätigt hat.",
+    "eingabe": "Geben Sie Benutzername und Passwort ein. Das Passwort bleibt dabei verdeckt. Achten Sie trotzdem darauf, wer Ihnen zusieht.",
+    "login": "Nach dem Klick auf Login öffnet sich die Aufgabenübersicht Ihrer Stabsstelle, hier jene von S4 – Versorgung. Prüfen Sie links oben, ob die richtige Rolle angezeigt wird.",
+    "bereiche": "Rechts unten wechseln Sie zwischen den Bereichen. Der Buchstabe M öffnet die Meldungsübersicht, A die Aufgaben und E die Einsatzstellen.",
+    "hilfe": "Das kleine i öffnet die Anleitung zur aktuellen Seite. Mit der roten Schaltfläche darunter melden Sie sich ab, sobald Sie abgelöst werden."
+   }
+  },
+  "02-einsatzstellen": {
+   "titel": "Einsatzstellenübersicht",
+   "symbol": "map",
+   "intro": [
+    {
+     "zeigt": [
+      "S2",
+      "S3"
+     ],
+     "text": "Mit der Einsatzstellenübersicht arbeiten vor allem S2 – Lage und S3 – Einsatz."
+    },
+    {
+     "zeigt": [
+      "S2"
+     ],
+     "text": "S2 führt sie: Dort bekommt jede Einsatzstelle ihre Bezeichnung, und dort wird die Schadenslage mit Uhrzeit aktuell gehalten."
+    },
+    {
+     "zeigt": [
+      "S3"
+     ],
+     "text": "S3 stellt die laufenden Einsätze dar und plant die Kräfte dafür ein."
+    },
+    {
+     "zeigt": [
+      "S2",
+      "S3"
+     ],
+     "text": "Die Bezeichnung einer Einsatzstelle gilt für den ganzen Stab."
+    }
+   ],
+   "szenen": {
+    "spalten": "S2 öffnet das Einsatzboard mit seinen drei Spalten. Unter Neu stehen Einsatzstellen, an denen noch niemand arbeitet, daneben die laufenden und ganz rechts die erledigten.",
+    "zaehler": "Über jeder Spalte stehen Zähler für Einsätze, Abschnitte, freie Bereiche, Einheiten und Personen. So sehen Sie auf einen Blick, wo viele Kräfte gebunden sind.",
+    "ansicht": "Die Ansicht Stab beschränkt sich auf Abschnitte und freie Bereiche. Schalten Sie auf BAWZ um, kommen die einzelnen Einsatzstellen dazu.",
+    "suche": "Geben Sie in der Suche einen Ort oder ein Stichwort ein, hier Bachgasse. Unpassende Kacheln werden nur ausgeblendet. An den Einsätzen ändert die Suche nichts.",
+    "zurueck": "Leeren Sie das Suchfeld danach wieder, sonst übersehen Sie womöglich etwas. Für den Überblick im Stab schalten Sie BAWZ wieder aus."
+   }
+  },
+  "03-abschnitte": {
+   "titel": "Einsatzstellen und Abschnitte",
+   "symbol": "map",
+   "intro": [
+    {
+     "zeigt": [
+      "S2",
+      "S3"
+     ],
+     "text": "Wird der Einsatzraum groß, gliedern ihn S2 – Lage und S3 – Einsatz in Abschnitte."
+    },
+    {
+     "zeigt": [
+      "S3"
+     ],
+     "text": "S3 plant die Durchführung und damit auch die räumliche Ordnung."
+    },
+    {
+     "zeigt": [
+      "S2"
+     ],
+     "text": "S2 legt den Namen des Abschnitts fest und nimmt ihn in die Lagedarstellung auf."
+    }
+   ],
+   "szenen": {
+    "anlegen": "S2 trägt den geplanten Abschnitt in ESAS ein. Klicken Sie auf das Plus und wählen Sie als Kachelart Abschnitt. Er fasst mehrere Einsatzstellen unter einer Führung zusammen.",
+    "benennen": "Tragen Sie die vereinbarte Bezeichnung ein, hier Abschnitt Süd. Eine eigene Farbe ist möglich. Anlegen setzt die Kachel auf das Board.",
+    "bereich": "Kräfte ohne eigenen Einsatz brauchen einen Platz. Dafür legt S2 einen freien Bereich an, etwa einen Bereitstellungsraum oder eine Reserve. Wählen Sie die Bereichsart, schreiben Sie den Ort dazu und ordnen Sie den Raum dem Abschnitt Süd zu.",
+    "ergebnis": "Der Bereitstellungsraum erscheint in der ersten Spalte und gehört ab sofort zum Abschnitt. Die Kontaktdaten auf der Kachel trägt S6 ein. Kräfte ordnet hier S1 zu, sobald sie eingetroffen sind.",
+    "status": "Ist der Raum in Betrieb, schieben Sie die Kachel mit dem Pfeil nach In Bearbeitung. Daran erkennt jede Stabsstelle, dass er benützt werden kann."
+   }
+  },
+  "04-kraefte": {
+   "titel": "Fahrzeuge und Mannschaft",
+   "symbol": "truck",
+   "intro": [
+    {
+     "zeigt": [
+      "S1",
+      "S3"
+     ],
+     "text": "Um Fahrzeuge und Mannschaft kümmern sich S1 – Personal und S3 – Einsatz."
+    },
+    {
+     "zeigt": [
+      "S1"
+     ],
+     "text": "S1 führt die Kräfteübersicht: Wer steht im Einsatz, wer ist noch frei, und wo ist eine Ablöse nötig? Auch Bereitstellungsraum und Reserve besetzt S1."
+    },
+    {
+     "zeigt": [
+      "S3"
+     ],
+     "text": "S3 plant, welche Feuerwehr an welcher Stelle arbeitet."
+    },
+    {
+     "zeigt": [
+      "S1",
+      "S3"
+     ],
+     "text": "Beide Übersichten müssen übereinstimmen."
+    }
+   ],
+   "szenen": {
+    "zuteilen": "S3 teilt dem Abschnitt West eine Feuerwehr zu. Links stehen die freien Einheiten, geordnet nach Feuerwehren. Ziehen Sie das Gruppensymbol auf die Kachel, dann kommen alle verfügbaren Fahrzeuge gemeinsam mit.",
+    "summe": "Die Kachel zeigt sofort, wie viele Fahrzeuge und Personen dem Abschnitt unterstehen. Die Kräfte seiner freien Bereiche sind schon eingerechnet.",
+    "arbeitsansicht": "Nun übernimmt S1 in der eigenen Arbeitsansicht. Links stehen alle Einheiten mit Status und Mannschaft, rechts die Abschnitte und Bereiche. Gesucht wird die Feuerwehr Musterdorf, die vorerst im Bereitstellungsraum warten soll.",
+    "eingetroffen": "Bevor S1 sie dort zuordnet, muss feststehen, dass sie angekommen ist. Den Nachweis liefert diese Meldung: Musterdorf ist mit neun Personen im Bereitstellungsraum eingetroffen. Fehlt so eine Meldung, fragt S1 vor Ort nach.",
+    "staerke": "Gemeldet sind neun Personen, eingetragen nur sechs. S1 überschreibt die Zahl in der Zeile der Feuerwehr und bestätigt mit der Eingabetaste. Damit stimmt die Personalstärke wieder.",
+    "ziehen": "Erst jetzt zieht S1 die Feuerwehr auf den Bereitstellungsraum. In der Spalte Zuordnung steht gleich darauf, wo sie sich befindet. Bei der Reserve gehen Sie genauso vor: Eintreffen sicherstellen, dann zuordnen."
+   }
+  },
+  "05-meldestelle": {
+   "titel": "Meldestelle – eingehende Meldung",
+   "symbol": "digital",
+   "intro": [
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Was von außen in den Stab kommt, nimmt die Meldestelle entgegen."
+    },
+    {
+     "zeigt": [
+      "Meldestelle",
+      "S6"
+     ],
+     "text": "Die SKKM-Richtlinie nennt sie Meldesammelstelle, betrieben wird sie von S6."
+    },
+    {
+     "zeigt": [
+      "Meldestelle",
+      "LtStb"
+     ],
+     "text": "Sie schreibt jede Information nieder, trägt sie ins Geschäftsbuch ein und legt sie dem Leiter des Stabes vor."
+    }
+   ],
+   "szenen": {
+    "uebersicht": "Die Meldestelle hat soeben über Funk eine Nachricht der Feuerwehr Feldkirchen erhalten. In der Meldungsübersicht beginnt die Erfassung.",
+    "neu": "Wählen Sie Eintrag anlegen, dann öffnet sich ein leeres Meldeformular. Die laufende Nummer vergibt ESAS selbst.",
+    "kopf": "Kreuzen Sie den Typ an, hier Info. Tragen Sie ein, von wem die Meldung stammt und über welchen Kanal sie kam, in diesem Fall Funk. Als Richtung wählen Sie Eingang. Datum und Uhrzeit sind schon ausgefüllt, kontrollieren Sie beides.",
+    "text": "Schreiben Sie nieder, was gemeldet wurde: kurz, verständlich und ohne eigene Deutung.",
+    "ergeht": "Bei Ergeht an kreuzen Sie den Leiter des Stabes an. S2 und S4 sind hier nur ein Vorschlag der Meldestelle. Wer die Meldung bearbeitet, legt der Leiter fest. Die Richtlinie nennt das Auszeichnung.",
+    "speichern": "Nach dem Speichern finden Sie die Meldung mit ihrer Nummer in der Übersicht. Wie es weitergeht, zeigen die Filme zum Meldeweg."
+   }
+  },
+  "06-scan": {
+   "titel": "Meldezettel scannen",
+   "symbol": "scan",
+   "intro": [
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Auch handschriftliche Meldezettel erfasst die Meldestelle."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Der Scan erspart das Abtippen, aber nicht die Kontrolle. Es gilt, was auf dem Zettel steht."
+    }
+   ],
+   "szenen": {
+    "eingang": "Im Scan-Eingang liest die Meldestelle ausgefüllte Formulare ein. Nötig sind Passmarken. Das sind die dicken schwarzen Winkel an den vier Ecken des Rahmens. An ihnen richtet ESAS das Blatt aus.",
+    "einlesen": "Liegen die Blätter im Netzwerkscanner, wählen Sie Einzug oder Glas und starten mit Meldezettel scannen. Ohne Scanner genügt ein Foto: Über Dateien hochladen nimmt ESAS Bilder und PDF-Dateien an.",
+    "karten": "Jedes Blatt erscheint als eigene Karte. Aus dem ausgefüllten Leerformular wird ein neuer Eintrag. Der zweite Zettel trägt einen QR-Code, deshalb ordnet ihn ESAS der Meldung zwölf als Ergänzung zu.",
+    "oeffnen": "Öffnen Sie das Leerformular. Angekreuzte Felder sind darin schon übernommen.",
+    "pruefen": "Über dem Formular sehen Sie den Ausschnitt mit der Handschrift. Ist die Erkennung mit KI eingeschaltet, steht darunter ein Vorschlag. Teilvorschlag heißt, dass nicht alles lesbar war.",
+    "uebernehmen": "Lesen Sie Handschrift und Vorschlag Wort für Wort nebeneinander. Mit Übernehmen kommt der Text ins Formular. Lesefehler bessern Sie dort aus.",
+    "ergaenzen": "Fehlt auf dem Zettel etwas, tragen Sie es nach, zum Beispiel Bote als Kanal. Achten Sie darauf, dass der Leiter des Stabes angekreuzt ist.",
+    "speichern": "Erst mit Speichern entsteht die Meldung samt Nummer. Das Bild des Zettels liegt danach in der Dateiablage unter Meldezettel-Scans. Fehlscans entfernen Sie im Scan-Eingang mit Verwerfen."
+   }
+  },
+  "07-sprache": {
+   "titel": "Spracheingabe",
+   "symbol": "mic",
+   "intro": [
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Mündliche und telefonische Meldungen muss die Meldestelle schriftlich festhalten."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Beim Mitschreiben hilft die Spracheingabe. Verantwortlich für den Text bleibt, wer ihn speichert."
+    }
+   ],
+   "szenen": {
+    "ort": "Neben dem Feld Information steht die Schaltfläche Sprechen. Sehen Sie dort nichts, hat der Administrator die Spracheingabe für Ihre Rolle nicht freigegeben.",
+    "start": "Klicken Sie dorthin, wo der Text stehen soll, und dann auf Sprechen. Beim ersten Mal fragt der Browser, ob er das Mikrofon benützen darf. Sprechen Sie ruhig und in kurzen Sätzen.",
+    "stopp": "Stopp beendet die Aufnahme. Kontrollieren Sie vor allem Ortsnamen, Hausnummern und Zeiten und ergänzen Sie, was fehlt.",
+    "audio": "Auch ein Funkmitschnitt lässt sich in Text umwandeln, sofern das bei Ihnen eingerichtet ist. Ziehen Sie die Audiodatei auf das Textfeld. In die Meldung kommt nur, was Sie geprüft und übernommen haben."
+   }
+  },
+  "08-aufgaben": {
+   "titel": "Aufgabenübersicht",
+   "symbol": "checklist",
+   "intro": [
+    {
+     "zeigt": [
+      "Alle"
+     ],
+     "text": "Mit der Aufgabenübersicht arbeiten alle Sachgebiete, jedes auf seinem eigenen Board."
+    },
+    {
+     "zeigt": [
+      "LtStb"
+     ],
+     "text": "Der Leiter des Stabes teilt die Einzelaufgaben zu und kontrolliert, ob sie erledigt sind."
+    },
+    {
+     "zeigt": [
+      "S3"
+     ],
+     "text": "Aufträge an die Einsatzkräfte arbeitet S3 aus."
+    }
+   ],
+   "szenen": {
+    "board": "S4 sieht hier nur die eigenen Aufgaben, vom neuen Auftrag bis zum abgeschlossenen. Halten Sie den Stand aktuell, denn der Leiter des Stabes kann jedes Board einsehen.",
+    "neu": "Über Neu legen Sie eine Aufgabe an. In den Titel schreiben Sie, was zu tun ist, in die Notiz Menge, Ort und Rückmeldezeit. Eine Frist hat ESAS schon vorgeschlagen.",
+    "anlegen": "Nach dem Anlegen steht die Karte ganz links. Zeigen Sie mit der Maus darauf, klappen die Einzelheiten auf.",
+    "beginnen": "Sobald die Arbeit beginnt, klicken Sie auf den Pfeil. Damit rückt die Karte in die mittlere Spalte.",
+    "erledigen": "Sind die Sandsäcke geliefert, klicken Sie noch einmal auf den Pfeil. Vor dem Abschluss fragt ESAS sicherheitshalber nach.",
+    "rueckmeldung": "Jetzt fehlt nur noch die Rückmeldung. Das Symbol Meldung aus Aufgabe erstellen öffnet ein Formular, in dem die Angaben der Karte bereits stehen."
+   }
+  },
+  "09-lagekarte": {
+   "titel": "Einsatzposition und Lagekarte",
+   "symbol": "map",
+   "intro": [
+    {
+     "zeigt": [
+      "S2"
+     ],
+     "text": "Die Lagekarte führt S2 – Lage."
+    },
+    {
+     "zeigt": [
+      "S2"
+     ],
+     "text": "Sie zeigt, wo Gefahren und Schäden liegen, und sie ist die Grundlage für jeden Lagevortrag."
+    }
+   ],
+   "szenen": {
+    "ort": "S2 prüft zuerst, ob der Einsatz richtig verortet ist. Das Ortssymbol auf der Kachel öffnet die Karte dazu. Der rote Pin markiert die Einsatzstelle, daneben stehen die zugeteilten Fahrzeuge.",
+    "pin": "Liegt der Pin falsch, ziehen Sie ihn an die richtige Stelle. ESAS speichert die neue Position, und auf der Lagekarte stimmt der Punkt dann ebenfalls.",
+    "wechsel": "Schließen Sie das Fenster. Die große Lagekarte öffnen Sie über die Schaltfläche im Kopfbereich.",
+    "ebenen": "Sie umfasst das gesamte Einsatzgebiet. Einsätze und Fahrzeuge kommen laufend vom Einsatzboard. Im Bedienfeld ESAS schalten Sie diese und weitere Ebenen ein oder aus.",
+    "zeichnen": "Mit den Werkzeugen am linken Rand zeichnet S2 Absperrungen, Abschnittsgrenzen und taktische Zeichen ein. Eine Fläche lässt sich mit der rechten Maustaste als Einsatzabschnitt ins Board übernehmen."
+   }
+  },
+  "10-wetter-pegel": {
+   "titel": "Wetterinformationen und Pegel",
+   "symbol": "water",
+   "intro": [
+    {
+     "zeigt": [
+      "S2"
+     ],
+     "text": "Wetter und Pegelstände beobachtet S2 – Lage."
+    },
+    {
+     "zeigt": [
+      "S2"
+     ],
+     "text": "Beides gehört zur allgemeinen Lage. Der ÖBFV-Behelf E-31 führt dort Wetterwarnungen, Pegelstände und Prognosen an."
+    }
+   ],
+   "szenen": {
+    "symbol": "Auf neue Wetterwarnungen weist das Wettersymbol im Kopfbereich hin. Die Zahl nennt die ungelesenen Warnungen, die Farbe richtet sich nach der höchsten Stufe.",
+    "lesen": "Öffnen Sie die Warnung. S2 liest Zeitraum, betroffene Gemeinden und Empfehlungen und überlegt, was das für den Einsatz bedeutet.",
+    "karte": "Wo es kritisch wird, zeigt die Lagekarte. Blenden Sie Wetterwarnungen, Messstationen und Pegel ein. Gemeinden mit einer Warnung sind in der Farbe ihrer Stufe hinterlegt.",
+    "pegel": "An Flüssen steht am Pegel der Abfluss, an Seen der Wasserstand. Der Pfeil gibt die Tendenz an. Verlassen Sie sich nicht auf blasse Zeichen, diese Messung ist älter als drei Stunden.",
+    "etb_oeffnen": "Beeinflusst das Wetter den Einsatz, gehört das ins Einsatztagebuch. Dieses führt S3 und öffnet es unter Protokolle.",
+    "etb_eintrag": "Die Beurteilung stammt von S2, den internen Eintrag schreibt S3: links, wie sich das Wetter auswirkt, rechts die Folgerung daraus. Reine Messwerte lassen sich auch direkt laden.",
+    "etb_speichern": "Gespeichert steht die Wetterlage mit Uhrzeit und Verfasser in der Chronik des Einsatzes."
+   }
+  },
+  "11-protokolle": {
+   "titel": "Geschäftsbuch und Einsatztagebuch",
+   "symbol": "books",
+   "intro": [
+    {
+     "zeigt": [
+      "Meldestelle",
+      "S3"
+     ],
+     "text": "Zwei Bücher begleiten den Einsatz: Das Geschäftsbuch führt die Meldestelle, das Einsatztagebuch S3 – Einsatz."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Das Geschäftsbuch verzeichnet jede Meldung mit laufender Nummer, Absender und Empfänger."
+    },
+    {
+     "zeigt": [
+      "S3"
+     ],
+     "text": "Aus dem Einsatztagebuch geht hervor, wie der Einsatz verlaufen ist und warum."
+    }
+   ],
+   "szenen": {
+    "journale": "S3 öffnet den Bereich Protokolle. Hier liegen das Einsatztagebuch, das Geschäftsbuch samt Meldungshistorie und das Lagejournal.",
+    "download": "Alle Journale gibt es als CSV- oder Excel-Datei zum Herunterladen, etwa für die Nachbesprechung.",
+    "etb_oeffnen": "Klicken Sie auf ETB öffnen. Ganz oben schlägt ESAS Ereignisse aus Meldungen, Einsatzstellen und Aufgaben vor. S3 übernimmt nur, was den Einsatzverlauf wesentlich beeinflusst.",
+    "etb_eintrag": "Eine Entscheidung des Einsatzleiters trägt S3 selbst ein. Die Richtung ist intern. Beschreiben Sie, was entschieden wurde, und halten Sie daneben den Grund dafür fest.",
+    "etb_speichern": "Jeder Eintrag erhält eine laufende Nummer. Löschen lässt er sich nicht mehr, und bei einer Änderung bleibt der frühere Stand erhalten.",
+    "liste": "Die Liste reicht vom Stabsbeginn bis zum letzten Ereignis. Beilagen hängen Sie als Kopie an, denn das Original gehört in die Ablage der Meldestelle."
+   }
+  },
+  "12-postfach": {
+   "titel": "E-Mail-Postfach",
+   "symbol": "mail",
+   "intro": [
+    {
+     "zeigt": [
+      "Alle"
+     ],
+     "text": "Im Postfach bearbeiten alle Stabsstellen ihre eigenen E-Mails."
+    },
+    {
+     "zeigt": [
+      "S6"
+     ],
+     "text": "Die Kommunikation des Stabes organisiert S6."
+    },
+    {
+     "zeigt": [
+      "LtStb",
+      "Meldestelle"
+     ],
+     "text": "Aufträge und Anforderungen nach außen genehmigt vorher der Leiter des Stabes, und die Meldestelle fertigt sie ab."
+    }
+   ],
+   "szenen": {
+    "aufbau": "S4 öffnet das Postfach der Versorgung. Oben wechseln Sie zwischen Eingang und Gesendet, links steht die Liste der Nachrichten.",
+    "lesen": "Klicken Sie eine Nachricht an, dann erscheint sie rechts. Ist sie für den Einsatz wichtig, übernehmen Sie sie mit Ins Protokoll als Eingang. Dadurch bekommt sie auch die Meldestelle zu sehen.",
+    "neu": "Einfache Rückfragen darf S4 selbst verschicken, sofern der Leiter das so geregelt hat. Wählen Sie dafür Neue E-Mail. Als Absender ist das eigene Postfach fix eingestellt.",
+    "empfaenger": "Tippen Sie die ersten Buchstaben des Namens. Den passenden Kontakt übernehmen Sie mit der Eingabetaste. So schleicht sich kein Tippfehler in die Adresse ein.",
+    "inhalt": "Den Text soll auch jemand verstehen, der die Vorgeschichte nicht kennt: Worum geht es, bis wann wird eine Antwort gebraucht, und wer ist dafür zuständig? Der Betreff fasst das in wenigen Wörtern zusammen, damit die Nachricht im Posteingang nicht untergeht.",
+    "anhang": "Beilagen kommen vom eigenen Rechner oder aus der Dateiablage. Möglich sind zehn Dateien mit zusammen höchstens fünfzehn Megabyte.",
+    "senden": "Haken Sie vorher Ins Protokoll, Ausgang an. Damit ist die Rückfrage im Geschäftsbuch nachvollziehbar. Die gesendete E-Mail bekommt gleich eine Protokollnummer."
+   }
+  },
+  "13-dateiablage": {
+   "titel": "Dateiablage",
+   "symbol": "folder",
+   "intro": [
+    {
+     "zeigt": [
+      "Alle"
+     ],
+     "text": "In der Dateiablage stellen alle Stabsstellen ihre Arbeitsunterlagen bereit."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Nicht zu verwechseln ist sie mit der Ablage der Meldestelle: Dort liegen die Originale zu den Meldungen."
+    }
+   ],
+   "szenen": {
+    "ueberblick": "S3 möchte den Einsatzplan für den Abschnitt Süd ablegen. Links wählen Sie, wessen Dateien Sie sehen, rechts steht der Inhalt. Zu Beginn sind nur die eigenen eingeblendet.",
+    "neuer_ordner": "Zusammengehörige Pläne kommen am besten in einen gemeinsamen Ordner. Wählen Sie dafür Neu und dann Ordner.",
+    "freigabe": "Vergeben Sie einen Namen, unter dem ihn auch die anderen finden. Bei Bedarf schränken Sie ein, wer lesen und wer schreiben darf. Wer den Ordner anlegt, behält immer beide Rechte.",
+    "oeffnen": "Klicken Sie den neuen Ordner an. Die Pfadzeile verrät, in welcher Ebene Sie gerade sind.",
+    "hochladen": "Über Neu und Dateien hochladen kommt der Plan in den Ordner. Sie können ihn auch mit der Maus hineinziehen. Vorhandene Dateien überschreibt ESAS dabei nie.",
+    "befehle": "Ist die Datei markiert, werden die Befehle darüber aktiv: öffnen, herunterladen, umbenennen oder löschen. Mit dem Briefsymbol verschicken Sie sie als Anhang.",
+    "suchen": "Bei langen Listen hilft das Suchfeld. Es durchsucht den geöffneten Ordner nach Namen und Stabsstelle."
+   }
+  },
+  "14-kontakte": {
+   "titel": "Kontakte",
+   "symbol": "phone",
+   "intro": [
+    {
+     "zeigt": [
+      "S6"
+     ],
+     "text": "Das Kontaktverzeichnis des Stabes führt S6 – Kommunikation."
+    },
+    {
+     "zeigt": [
+      "S6"
+     ],
+     "text": "Es erfüllt den Zweck des Kommunikationsplans aus der SKKM-Richtlinie: Wer ist wie erreichbar, im Stab und außerhalb?"
+    }
+   ],
+   "szenen": {
+    "liste": "S6 hat die wichtigsten Stellen schon eingetragen, vom Bauhof über die Bezirkshauptmannschaft bis zur Landeswarnzentrale. Jede Zeile nennt Funktion, Organisation und Rufnummer.",
+    "suchen": "Suchen Sie nach einem Namen, oder filtern Sie nach Funktion und Organisation. Klingen zwei Einträge ähnlich, schauen Sie auf die Organisation, bevor Sie anrufen.",
+    "anlegen": "Fehlt eine Stelle, ergänzt S6 sie über Neu. Name, Funktion und Organisation gehören immer dazu. Steht ein Wert nicht zur Auswahl, tippen Sie ihn über Anderen Wert eingeben selbst ein. Hier fehlt der Wasserverband Tiebel.",
+    "kanal": "Ohne Rufnummer nützt der beste Kontakt nichts. Fügen Sie einen Kanal hinzu, und prüfen Sie die Nummer, bevor Sie speichern.",
+    "inaktiv": "Veraltete Einträge setzen Sie auf inaktiv. Solange Nur aktiv angehakt ist, bleiben sie ausgeblendet.",
+    "kachel": "Auch die Kontaktdaten in den Kacheln des Einsatzboards muss S6 eintragen. Das Telefonsymbol öffnet nur diese Angaben. Lage und Kräfte kann S6 hier nicht verändern.",
+    "auswahl": "Suchen Sie die Person im Kontaktverzeichnis, und klicken Sie auf den Treffer. Funktion und Rufnummer kommen automatisch mit.",
+    "ergebnis": "Ist gespeichert, wird das Fenster nicht mehr gebraucht. Der Abschnittsleiter steht jetzt direkt auf der Kachel. So weiß jede Stabsstelle, wen sie anrufen muss."
+   }
+  },
+  "15-stabsuebung": {
+   "titel": "Durchgängige Stabsarbeit",
+   "symbol": "checklist",
+   "intro": [
+    {
+     "zeigt": [
+      "Alle"
+     ],
+     "text": "Dieser Film zeigt, wie alle Stabsfunktionen bei einer einzigen Meldung zusammenspielen."
+    },
+    {
+     "zeigt": [
+      "LtStb",
+      "Meldestelle"
+     ],
+     "text": "Den Informationsfluss lenkt der Leiter des Stabes, die Meldestelle unterstützt ihn dabei."
+    }
+   ],
+   "szenen": {
+    "erfassen": "Über Funk meldet die Feuerwehr Feldkirchen einen überfluteten Keller. Gebraucht werden Sandsäcke und eine Tauchpumpe. Die Meldestelle hält fest, wer das wann und auf welchem Weg gemeldet hat. Der Leiter des Stabes wird angekreuzt, S2 und S4 sind vorgemerkt.",
+    "speichern": "Durch das Speichern ist der Eingang im Geschäftsbuch registriert und hat eine eigene Nummer.",
+    "auszeichnen": "Der Leiter des Stabes zeichnet die Meldung aus und nimmt S3 als weiteres Sachgebiet dazu. Unter Maßnahmen beauftragt er S4 mit Sandsäcken und Tauchpumpe. Der Pfeil daneben macht daraus sofort eine Aufgabe für S4.",
+    "bestaetigen": "Zum Schluss bestätigt er die Meldung. Seine Rolle und die Uhrzeit bleiben damit dokumentiert.",
+    "erledigt": "Zurück bei der Meldestelle: Die Bestätigung ist da, also schließt sie den Eingang mit Erledigt ab.",
+    "lage": "S2 nimmt den Keller in der Bachgasse als Einsatzstelle in die Lage auf. Unter BAWZ ist die neue Kachel zu sehen, S3 hat ihr bereits ein Tanklöschfahrzeug zugeteilt.",
+    "aufgabe": "Bei S4 ist der Auftrag auf dem Aufgabenboard gelandet, verknüpft mit der Meldung. S4 beginnt mit der Beschaffung und schaltet die Karte auf In Bearbeitung.",
+    "etb_oeffnen": "Weil der Auftrag den Einsatzverlauf beeinflusst, hält ihn S3 zusätzlich im Einsatztagebuch fest.",
+    "etb_eintrag": "In den Eintrag kommen der Auftrag an S4 und als Begründung die Meldung, aus der er entstanden ist. Auch deren Nummer wird angegeben.",
+    "etb_speichern": "So lässt sich später zurückverfolgen, was gemeldet, entschieden und veranlasst wurde. Ob die Pumpe angekommen ist, zeigt die nächste Rückmeldung. Dann beginnt der Regelkreis der Führung von vorne."
+   },
+   "animationen": {
+    "digital": {
+     "titel": "Eingang liegt elektronisch vor",
+     "rollen": [
+      "Meldestelle",
+      "LtStb"
+     ],
+     "phasen": [
+      {
+       "bild": "Meldung gespeichert",
+       "text": "Der Leiter des Stabes hat die Meldung sofort auf seinem Bildschirm."
+      },
+      {
+       "bild": "Leiter öffnet die Meldung",
+       "text": "Ein Zettel muss dafür nicht durch den Raum getragen werden."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Ausdrucke verteilen",
+     "rollen": [
+      "Meldestelle",
+      "LtStb",
+      "S2",
+      "S3",
+      "S4"
+     ],
+     "phasen": [
+      {
+       "bild": "Ausdrucke vom Drucker holen",
+       "text": "Der Drucker gibt für jede angekreuzte Stelle ein eigenes Blatt aus."
+      },
+      {
+       "bild": "Exemplare austeilen",
+       "text": "Die Meldestelle verteilt sie. Je ein Exemplar geht an den Leiter des Stabes, an S2, an S3 und an S4."
+      },
+      {
+       "bild": "Archivblatt ablegen",
+       "text": "Das letzte Blatt kommt in die Ablage."
+      }
+     ]
+    }
+   }
+  },
+  "16-stabsuebung-ohne-computer": {
+   "titel": "Stabsarbeit, Leiter ohne Computer",
+   "symbol": "paper",
+   "intro": [
+    {
+     "zeigt": [
+      "Alle"
+     ],
+     "text": "Auch wenn der Leiter ohne Computer arbeitet, ziehen alle Stabsfunktionen an einem Strang."
+    },
+    {
+     "zeigt": [
+      "LtStb"
+     ],
+     "text": "Der Leiter des Stabes liest, entscheidet und unterschreibt auf Papier."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Seine Vermerke trägt die Meldestelle in ESAS nach."
+    }
+   ],
+   "szenen": {
+    "erfassen": "Die Gemeinde Musterort ruft an: Umgestürzte Bäume versperren die Zufahrt zum Pflegeheim, außerdem fehlt dort der Strom. Die Meldestelle schreibt das Telefonat mit und kreuzt den Leiter sowie S2 und S3 an. Bewertet wird hier noch nichts, es zählt nur, was gesagt wurde.",
+    "ausdruck": "Der gespeicherte Eintrag wird noch einmal geöffnet und als einzelnes Blatt gedruckt. So bekommt der Leiter etwas in die Hand, bevor irgendwer mit der Arbeit beginnt.",
+    "nachtragen": "Seine Entscheidung steht bisher nur am Blatt. Die Meldestelle kreuzt daher S4 an und trägt die Maßnahme ein, daneben S4 als verantwortliche Stelle. Mit dem Speichern entsteht der Auftrag für S4 von allein, ganz ohne Zutun des Leiters.",
+    "abschliessen": "Passt der Wortlaut zur Vorlage, beendet die Meldestelle die Bearbeitung mit Erledigt. Das startet den Ausdruck für die Sachgebiete.",
+    "lage": "Für S2 ist die versperrte Zufahrt eine neue Einsatzstelle. Auf dem Board sehen nun alle, wo die Bäume liegen und dass ein Rüstlöschfahrzeug eingeteilt ist.",
+    "aufgabe": "S4 findet auf dem Aufgabenboard genau das, was der Leiter mit der Hand geschrieben hat. Während S4 das Aggregat organisiert, wandert die Karte in die mittlere Spalte.",
+    "etb_oeffnen": "S3 schreibt das Einsatztagebuch wie gewohnt am Bildschirm.",
+    "etb_eintrag": "Eingetragen wird, was der Leiter veranlasst hat. Der Grund steht daneben: Das Pflegeheim braucht Strom, bis die Leitung repariert ist.",
+    "etb_speichern": "Papier und ESAS sind nun auf demselben Stand. Kommt vom Pflegeheim eine Rückmeldung, geht auch sie zuerst als Blatt an den Leiter."
+   },
+   "animationen": {
+    "handoff": {
+     "titel": "Vorlage wird übergeben",
+     "rollen": [
+      "Meldestelle",
+      "LtStb"
+     ],
+     "phasen": [
+      {
+       "bild": "Einzelblatt holen",
+       "text": "Für diesen Weg braucht es kein Netzwerk, nur ein paar Schritte."
+      },
+      {
+       "bild": "Vorlage übergeben",
+       "text": "Am Tisch des Leiters wechselt das Blatt den Besitzer, dazu genügt ein kurzer Hinweis zur Dringlichkeit."
+      },
+      {
+       "bild": "Leiter entscheidet",
+       "text": "Er überlegt, was sofort geschehen muss und welches Sachgebiet das übernehmen kann."
+      }
+     ]
+    },
+    "return": {
+     "titel": "Entscheidung per Hand",
+     "rollen": [
+      "LtStb",
+      "Meldestelle"
+     ],
+     "phasen": [
+      {
+       "bild": "Leiter schreibt und unterschreibt",
+       "text": "Der Leiter ergänzt S4 und notiert darunter die Maßnahme: Notstromaggregat zum Pflegeheim. Seine Unterschrift macht den Vermerk gültig."
+      },
+      {
+       "bild": "Vorlage geht zurück",
+       "text": "Nun wandert die Vorlage zurück, damit auch ESAS davon erfährt."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Auftrag erreicht die Sachgebiete",
+     "rollen": [
+      "Meldestelle",
+      "LtStb",
+      "S2",
+      "S3",
+      "S4"
+     ],
+     "phasen": [
+      {
+       "bild": "Blätter abholen",
+       "text": "Die Meldestelle zählt nach, ob für jeden Empfänger etwas dabei ist."
+      },
+      {
+       "bild": "Blätter austeilen",
+       "text": "So wissen der Leiter, S2, S3 und S4 gleichzeitig, was beschlossen wurde."
+      },
+      {
+       "bild": "Unterschriebene Vorlage ablegen",
+       "text": "Die unterschriebene Vorlage kommt in den Ordner."
+      }
+     ]
+    }
+   }
+  },
+  "Meldestelle-Eingang-LtStb-ohne-computer": {
+   "titel": "Meldestelle – Eingang ohne Computer",
+   "symbol": "paper",
+   "intro": [
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Einen Eingang betreut die Meldestelle vom Erfassen bis zur Ablage."
+    },
+    {
+     "zeigt": [
+      "LtStb"
+     ],
+     "text": "Arbeitet der Leiter des Stabes ohne Computer, bekommt er die Meldung auf Papier."
+    }
+   ],
+   "szenen": {
+    "neu": "Ein Funkspruch der Feuerwehr Musterort ist eingelangt. Die Meldestelle legt dafür einen Eintrag an, kreuzt Info an und stellt die Richtung auf Eingang.",
+    "kopf": "Als Absender kommt die Feuerwehr Musterort ins Formular, als Kanal der Funk. Darunter steht, was gemeldet wurde: Der Wasserstand steigt, es fehlen Sandsäcke.",
+    "ergeht": "Angekreuzt wird der Leiter des Stabes. Ist es so vereinbart, merkt die Meldestelle weitere Sachgebiete vor, hier S2 und S4. Der Leiter kann das am Ausdruck jederzeit ändern.",
+    "speichern": "Beim Speichern vergibt ESAS die Geschäftszahl. Damit ist der Eingang registriert, auch wenn ihn noch niemand bearbeitet hat.",
+    "drucken": "Jetzt braucht der Leiter eine Vorlage. Die Schaltfläche Drucken, eine Kopie, gibt genau ein Blatt aus.",
+    "einarbeiten": "Was der Leiter mit der Hand dazugeschrieben hat, überträgt die Meldestelle in ESAS: S3 unter Ergeht an und die Frist in den Text. Der erste Ausdruck sperrt den Eintrag noch nicht.",
+    "kontrolle": "Vor dem Abschluss vergleicht sie Blatt und Bildschirm noch einmal.",
+    "erledigt": "Stimmt alles überein, klickt sie auf Erledigt. Dieser Schritt ist endgültig.",
+    "gesperrt": "Der Eintrag ist nun gesperrt. Nachdrucken lässt er sich weiterhin.",
+    "liste": "In der Liste Offen scheint die Meldung nicht mehr auf. Unter Alle bleibt sie auffindbar, der grüne Haken kennzeichnet sie als erledigt."
+   },
+   "animationen": {
+    "handoff": {
+     "titel": "Eingang dem Leiter vorlegen",
+     "rollen": [
+      "Meldestelle",
+      "LtStb"
+     ],
+     "phasen": [
+      {
+       "bild": "Ausdruck vom Drucker holen",
+       "text": "Eine Mitarbeiterin der Meldestelle nimmt den Ausdruck aus dem Drucker."
+      },
+      {
+       "bild": "Dem Leiter des Stabes vorlegen",
+       "text": "Sie bringt ihn persönlich zum Leiter des Stabes und legt ihn zur Entscheidung vor."
+      },
+      {
+       "bild": "Leiter liest die Meldung",
+       "text": "Er liest nach, was passiert ist und wer gebraucht wird."
+      }
+     ]
+    },
+    "return": {
+     "titel": "Auszeichnung am Ausdruck",
+     "rollen": [
+      "LtStb",
+      "Meldestelle"
+     ],
+     "phasen": [
+      {
+       "bild": "Leiter ergänzt und zeichnet ab",
+       "text": "Am Blatt vermerkt der Leiter S3 als weiteres Sachgebiet und eine Frist für die Rückmeldung. Mit seinem Kürzel ist die Meldung ausgezeichnet."
+      },
+      {
+       "bild": "Zurück zur Meldestelle",
+       "text": "Danach kommt das Papier wieder zur Meldestelle, wo die Änderungen einzutragen sind."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Ausdrucke für die Sachgebiete",
+     "rollen": [
+      "Meldestelle",
+      "LtStb",
+      "S2",
+      "S3",
+      "S4"
+     ],
+     "phasen": [
+      {
+       "bild": "Verteildruck abholen",
+       "text": "Der Abschluss hat automatisch den Verteildruck ausgelöst."
+      },
+      {
+       "bild": "Blätter an die Empfänger austeilen",
+       "text": "Jeder Empfänger bekommt sein Blatt in die Hand: der Leiter des Stabes, S2, S3 und S4."
+      },
+      {
+       "bild": "Original ablegen",
+       "text": "Das abgezeichnete Original legt die Meldestelle nach der Geschäftszahl ab."
+      }
+     ]
+    }
+   }
+  },
+  "Meldestelle-Eingang-LtStb-mit-computer": {
+   "titel": "Meldestelle – Eingang mit Computer",
+   "symbol": "digital",
+   "intro": [
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Auch hier beginnt jeder Eingang bei der Meldestelle."
+    },
+    {
+     "zeigt": [
+      "LtStb"
+     ],
+     "text": "Der Leiter des Stabes zeichnet ihn aber nicht am Papier aus, sondern direkt in ESAS."
+    }
+   ],
+   "szenen": {
+    "neu": "Die Feuerwehr Musterort meldet sich über Funk. Für die Meldestelle heißt das: neuer Eintrag, Typ Info, Richtung Eingang.",
+    "kopf": "Halten Sie fest, wer gemeldet hat, auf welchem Weg und was genau. Eine gute Meldung beantwortet drei Fragen: Was ist passiert, wo ist es, und was wird gebraucht?",
+    "ergeht": "Kreuzen Sie den Leiter des Stabes an, denn er muss die Meldung sehen, bevor jemand damit arbeitet. S2 und S4 sind eine Vorauswahl. Er bestätigt sie oder ändert sie ab.",
+    "speichern": "Sobald Sie speichern, steht die Meldung mit neuer Nummer in der Liste.",
+    "uebersicht": "Der Leiter des Stabes erkennt Neues an der gelben Zeile. Bleibt die Maus darauf stehen, verrät die Kurzinfo, wer die Meldung erfasst hat. Eine Meldung mit Priorität wäre hellrot.",
+    "oeffnen": "Er öffnet die Meldung mit einem Klick. Ab diesem Moment gilt sie für ihn als gelesen, und die Markierung verschwindet.",
+    "auszeichnen": "Nun folgt die Auszeichnung. Der Leiter ergänzt S3, weil Kräfte einzuteilen sind. S4 bekommt über eine Maßnahme den Auftrag, Sandsäcke bereitzustellen.",
+    "bestaetigen": "Mit dem Häkchen bei bestätigt gibt er die Meldung frei. Ist weder er noch sein Stellvertreter angemeldet, übernimmt das S3. So sieht es auch die SKKM-Richtlinie vor.",
+    "zurueck": "Bei der Meldestelle ist dieselbe Zeile wieder gelb, diesmal wegen der Ergänzungen des Leiters. Die Kurzinfo zählt auf, was sich geändert hat.",
+    "kontrolle": "Die Meldestelle liest nach, was dazugekommen ist: S3 als Empfänger und die Maßnahme für S4.",
+    "erledigt": "Abgeschlossen wird erst, wenn die Bestätigung vorliegt. Dann genügt ein Klick auf Erledigt.",
+    "liste": "Schalten Sie auf Alle um, finden Sie den Eingang mit grünem Haken wieder. Die Maßnahme verfolgt S4 auf dem eigenen Aufgabenboard weiter."
+   },
+   "animationen": {
+    "digital": {
+     "titel": "Eingang erscheint beim Leiter",
+     "rollen": [
+      "Meldestelle",
+      "LtStb"
+     ],
+     "phasen": [
+      {
+       "bild": "Neue Meldung in der Übersicht",
+       "text": "Im selben Moment taucht sie auch in der Übersicht des Leiters auf."
+      },
+      {
+       "bild": "Leiter kontrolliert in ESAS",
+       "text": "Der Weg mit dem Papier entfällt, die Kontrolle durch den Leiter bleibt."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Kopien laut Auszeichnung",
+     "rollen": [
+      "Meldestelle",
+      "LtStb",
+      "S2",
+      "S3",
+      "S4"
+     ],
+     "phasen": [
+      {
+       "bild": "Kopien abholen",
+       "text": "Vier Blätter kommen aus dem Drucker, dazu eines für das Archiv."
+      },
+      {
+       "bild": "Kopien laut Auszeichnung austeilen",
+       "text": "Die Meldestelle geht damit von Platz zu Platz, zuerst zum Leiter, danach zu S2, S3 und S4."
+      },
+      {
+       "bild": "Sachgebiete arbeiten weiter",
+       "text": "Ab jetzt erledigt jedes Sachgebiet seinen Teil."
+      }
+     ]
+    }
+   }
+  },
+  "Stabsstelle-Ausgang-LtStb-ohne-computer": {
+   "titel": "Stabsstelle – Ausgang ohne Computer",
+   "symbol": "paper",
+   "intro": [
+    {
+     "zeigt": [
+      "S2"
+     ],
+     "text": "Eine ausgehende Meldung verfasst das zuständige Sachgebiet, hier S2 – Lage."
+    },
+    {
+     "zeigt": [
+      "LtStb"
+     ],
+     "text": "Der Leiter des Stabes genehmigt sie am Ausdruck."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Erst dann schickt die Meldestelle sie hinaus."
+    }
+   ],
+   "szenen": {
+    "neu": "S2 braucht vom Bauhof eine Auskunft über gesperrte Straßen. S2 eröffnet dafür ein neues Formular, Typ Info, Richtung Ausgang.",
+    "kopf": "Das Feld Von füllt S2 mit der eigenen Bezeichnung aus. Das Feld Kanal bleibt frei, denn den Übermittlungsweg wählt später die Meldestelle. Im Text steht die konkrete Frage.",
+    "ergeht": "Außerhalb des Stabes geht die Meldung an den Bauhof Musterort, dieses Feld ist beim Ausgang Pflicht. Innerhalb kreuzt S2 nur den Leiter an. Wer sonst noch davon wissen soll, bestimmt er.",
+    "speichern": "S2 speichert den Entwurf. Hinausgegangen ist damit noch nichts.",
+    "drucken": "Für die Genehmigung druckt S2 den Entwurf einmal aus.",
+    "einarbeiten": "Die Meldestelle ruft den Ausgang auf und trägt nach, was am Blatt steht: S4 als Empfänger und die Frist im Text. Als Kanal wählt sie Telefon.",
+    "druck_gesperrt": "Verteilen kann sie ihn vorerst nicht. In ESAS ist noch keine Genehmigung vermerkt, daher bleibt die Schaltfläche Drucken grau.",
+    "abbrechen": "Ohne Kürzel des Leiters geht nichts hinaus, deshalb fragt ESAS bei Erledigt danach. Fehlt es am Blatt, wählen Sie Abbrechen, und S2 holt die Genehmigung nach. Der Bauhof wird bis dahin nicht verständigt.",
+    "erledigt": "Hier hat der Leiter abgezeichnet. Beantworten Sie die Rückfrage daher mit Ok. ESAS vermerkt, wer die Abzeichnung geprüft hat.",
+    "liste": "Der grüne Haken zeigt allen, dass die Anfrage abgefertigt ist. Die Antwort des Bauhofs wird später als eigener Eingang erfasst."
+   },
+   "animationen": {
+    "handoff": {
+     "titel": "Ausgang zur Genehmigung vorlegen",
+     "rollen": [
+      "S2",
+      "LtStb"
+     ],
+     "phasen": [
+      {
+       "bild": "Entwurf vom Drucker holen",
+       "text": "Der Mitarbeiter von S2 steht auf und holt sich den Entwurf."
+      },
+      {
+       "bild": "Entwurf vorlegen",
+       "text": "Er geht damit zum Leiter des Stabes und bittet um die Genehmigung."
+      },
+      {
+       "bild": "Leiter prüft den Ausgang",
+       "text": "Dieser prüft, ob Inhalt und Empfänger passen."
+      }
+     ]
+    },
+    "deliver": {
+     "titel": "Genehmigung und Übergabe",
+     "rollen": [
+      "LtStb",
+      "S2",
+      "Meldestelle"
+     ],
+     "phasen": [
+      {
+       "bild": "Leiter genehmigt am Ausdruck",
+       "text": "Er vermerkt S4 als betroffenes Sachgebiet, setzt eine Frist und zeichnet ab."
+      },
+      {
+       "bild": "Genehmigtes Blatt zur Meldestelle bringen",
+       "text": "S2 trägt das genehmigte Blatt selbst zur Meldestelle, denn erst dort bekommt der Ausgang seinen Übermittlungsweg."
+      },
+      {
+       "bild": "Meldestelle übernimmt",
+       "text": "Ab hier ist sie für den Ausgang zuständig."
+      }
+     ]
+    },
+    "transmit": {
+     "titel": "Anfrage telefonisch übermitteln",
+     "rollen": [
+      "Meldestelle"
+     ],
+     "phasen": [
+      {
+       "bild": "Bauhof Musterort anrufen",
+       "text": "Erst nach dieser Prüfung ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage samt Frist weiter."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Kopien des Ausgangs verteilen",
+     "rollen": [
+      "Meldestelle",
+      "LtStb",
+      "S4"
+     ],
+     "phasen": [
+      {
+       "bild": "Kopien abholen",
+       "text": "Die Kopien hat ESAS beim Abschluss gleich mitgedruckt."
+      },
+      {
+       "bild": "An den Leiter und S4 übergeben",
+       "text": "Eine bekommt der Leiter, die andere geht an S4."
+      },
+      {
+       "bild": "Beleg ablegen",
+       "text": "Das Original mit dem Kürzel bleibt als Beleg bei der Meldestelle."
+      }
+     ]
+    }
+   }
+  },
+  "Stabsstelle-Ausgang-LtStb-mit-computer": {
+   "titel": "Stabsstelle – Ausgang mit Computer",
+   "symbol": "digital",
+   "intro": [
+    {
+     "zeigt": [
+      "S2"
+     ],
+     "text": "Den Ausgang schreibt immer das Sachgebiet, das ihn braucht, in diesem Beispiel S2 – Lage."
+    },
+    {
+     "zeigt": [
+      "LtStb"
+     ],
+     "text": "Die Genehmigung erteilt der Leiter des Stabes diesmal elektronisch."
+    }
+   ],
+   "szenen": {
+    "neu": "S2 möchte beim Bauhof nachfragen, welche Straßen noch frei sind. Ein neuer Eintrag, das Kreuz bei Info und bei Ausgang, schon ist das Formular vorbereitet.",
+    "kopf": "S2 steht als Absender im Feld Von. Formulieren Sie den Text so, dass ihn die Meldestelle wörtlich vorlesen kann. Den Kanal lassen Sie leer, er wird bei der Übermittlung ergänzt.",
+    "ergeht": "Tragen Sie den Bauhof als externen Empfänger ein, ohne ihn lässt sich ein Ausgang nicht speichern. Im Stab wird nur der Leiter angekreuzt.",
+    "speichern": "Mit dem Speichern ist der Entwurf zur Genehmigung vorgelegt.",
+    "auszeichnen": "Der Leiter des Stabes liest die Anfrage und ergänzt S4, weil auch die Versorgung freie Straßen braucht. Als Maßnahme hält er fest, dass die Antwort zu prüfen ist.",
+    "bestaetigen": "Er setzt das Häkchen bei bestätigt und speichert. Damit ist der Ausgang genehmigt. Den nächsten Schritt sehen Sie im Film Meldestelle, Ausgang.",
+    "telefonat": "Anders ist es, wenn S2 selbst mit dem Bauhof telefoniert oder funkt. Wer das Gespräch führt, schreibt es auch nieder, und zwar als Eingang. Das gilt für alle Sachgebiete von S1 bis S6.",
+    "gespraech": "Im Feld Von steht der Gesprächspartner. Diesmal trägt S2 auch den Kanal ein, nämlich Telefon. Dann folgt das Ergebnis: Die Uferstraße ist gesperrt, die Bergstraße frei. Der Leiter wird über Ergeht an informiert.",
+    "vermerk": "Unten im Formular steht nun: Durch S2 direkt kommuniziert, mit Datum und Uhrzeit. Bestätigen muss der Leiter das nicht. Und die Meldestelle hat die schriftliche Unterlage, die laut SKKM-Richtlinie bei ihr einlangen muss."
+   },
+   "animationen": {
+    "digital": {
+     "titel": "Entwurf wartet auf Genehmigung",
+     "rollen": [
+      "S2",
+      "LtStb"
+     ],
+     "phasen": [
+      {
+       "bild": "Entwurf in der Übersicht des Leiters",
+       "text": "Der Leiter findet ihn in seiner Meldungsübersicht."
+      },
+      {
+       "bild": "Leiter prüft den Entwurf",
+       "text": "Bis er zustimmt, verlässt die Anfrage den Stab nicht."
+      }
+     ]
+    }
+   }
+  },
+  "Meldestelle-Ausgang-LtStb-ohne-computer": {
+   "titel": "Meldestelle – Ausgang ohne Computer",
+   "symbol": "paper",
+   "intro": [
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Genehmigte Ausgänge fertigt die Meldestelle ab."
+    },
+    {
+     "zeigt": [
+      "LtStb",
+      "S2"
+     ],
+     "text": "In diesem Film hat S2 eine Anfrage ausgedruckt, und der Leiter des Stabes zeichnet sie gerade ab."
+    }
+   ],
+   "szenen": {
+    "sehen": "Die Meldestelle sieht den Ausgang schon in ihrer Übersicht, denn S2 hat ihn in ESAS geschrieben. Die graue Schrift bedeutet, dass im System noch keine Genehmigung vermerkt ist. Weiterleiten darf sie ihn so nicht.",
+    "einarbeiten": "Am Blatt stehen zwei Ergänzungen: S4 soll mitlesen, und der Bauhof muss bis vierzehn Uhr antworten. Die Meldestelle übernimmt beides und trägt Telefon als Kanal ein.",
+    "kontrolle": "Vor dem Weiterleiten sucht sie am Blatt das Kürzel des Leiters. Fehlt es, geht das Blatt an S2 zurück.",
+    "erledigt": "Auch ESAS fragt beim Klick auf Erledigt nach der Abzeichnung. Die Meldestelle hat das Original vor sich liegen und antwortet mit Ok. Nun darf sie zum Hörer greifen.",
+    "liste": "Für eine spätere Nachfrage wechseln Sie von Offen zu Alle. Auch die Suche nach der Nummer oder nach einem Stichwort führt zum Ziel."
+   },
+   "animationen": {
+    "deliver": {
+     "titel": "Abgezeichneten Ausgang übergeben",
+     "rollen": [
+      "LtStb",
+      "S2",
+      "Meldestelle"
+     ],
+     "phasen": [
+      {
+       "bild": "Leiter zeichnet den Ausgang ab",
+       "text": "Der Leiter ergänzt noch zwei Punkte, unterschreibt und reicht das Blatt an S2 zurück."
+      },
+      {
+       "bild": "Weg zur Meldestelle",
+       "text": "Der Mitarbeiter von S2 liefert es ohne Umweg bei der Meldestelle ab, damit die Anfrage rasch hinausgeht."
+      },
+      {
+       "bild": "Abfertigung beginnt",
+       "text": "Mit dem unterschriebenen Blatt darf sie den Ausgang übermitteln."
+      }
+     ]
+    },
+    "transmit": {
+     "titel": "Ausgang am Telefon durchgeben",
+     "rollen": [
+      "Meldestelle"
+     ],
+     "phasen": [
+      {
+       "bild": "Text durchgeben und wiederholen lassen",
+       "text": "Am Telefon liest sie den Text langsam vor und lässt ihn von der Gegenstelle wiederholen. So fallen Hörfehler sofort auf."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Leiter und Versorgung informieren",
+     "rollen": [
+      "Meldestelle",
+      "LtStb",
+      "S4"
+     ],
+     "phasen": [
+      {
+       "bild": "Ausdrucke abholen",
+       "text": "Zwei Empfänger, zwei Blätter, dazu kommt das Archivblatt."
+      },
+      {
+       "bild": "Leiter und S4 bekommen ihr Blatt",
+       "text": "Beide sitzen nicht weit entfernt und haben ihr Blatt gleich."
+      },
+      {
+       "bild": "S4 ist informiert",
+       "text": "Die Versorgung weiß jetzt, dass Auskünfte zu den Straßen unterwegs sind."
+      }
+     ]
+    }
+   }
+  },
+  "Meldestelle-Ausgang-LtStb-mit-computer": {
+   "titel": "Meldestelle – Ausgang mit Computer",
+   "symbol": "digital",
+   "intro": [
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Ist ein Ausgang elektronisch genehmigt, übernimmt ihn die Meldestelle."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Sie wählt den Übermittlungsweg, gibt die Nachricht weiter und belegt, dass sie hinausgegangen ist."
+    }
+   ],
+   "szenen": {
+    "sehen": "Die Anfrage stammt von S2, bestätigt hat sie der Leiter des Stabes. Die gelbe Zeile macht die Meldestelle darauf aufmerksam. Wer genehmigt hat, steht in der Kurzinfo zur Nummer.",
+    "kontrolle": "Vor dem Anruf prüft sie im gelben Hinweis oben, ob der Leiter bestätigt hat. Wäre der Ausgang unbestätigt, müsste er liegen bleiben. Danach kontrolliert sie Empfänger und Wortlaut.",
+    "kanal": "Offen ist nur noch der Kanal, hier Telefon. An allen übrigen Feldern kann die Meldestelle nichts mehr ändern, denn der genehmigte Wortlaut steht fest.",
+    "erledigt": "Nach dem Gespräch schließt sie den Ausgang ab. Eine Frage nach dem Kürzel gibt es diesmal nicht, weil die Genehmigung schon gespeichert ist.",
+    "liste": "Brauchen Sie den Ausgang noch einmal, schalten Sie die Übersicht auf Alle. Dort steht er mit Uhrzeit, Kanal und grünem Haken."
+   },
+   "animationen": {
+    "transmit": {
+     "titel": "Genehmigten Text übermitteln",
+     "rollen": [
+      "Meldestelle"
+     ],
+     "phasen": [
+      {
+       "bild": "Bauhof Musterort anrufen",
+       "text": "Sie erreicht den Bauhof Musterort und liest die Nachricht genau so vor, wie sie genehmigt wurde."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Belege verteilen",
+     "rollen": [
+      "Meldestelle",
+      "LtStb",
+      "S4"
+     ],
+     "phasen": [
+      {
+       "bild": "Belege abholen",
+       "text": "Die Belege kommen automatisch aus dem Drucker."
+      },
+      {
+       "bild": "Belege übergeben",
+       "text": "Einer ist für den Leiter bestimmt, einer für S4."
+      },
+      {
+       "bild": "Nachweis im Archiv",
+       "text": "Das Archivblatt weist nach, dass die Anfrage abgefertigt wurde."
+      }
+     ]
+    }
+   }
+  },
+  "Stabsstelle-Ausgang-Direkt-Email-computer": {
+   "titel": "Stabsstelle – Ausgang per E-Mail",
+   "symbol": "mail",
+   "intro": [
+    {
+     "zeigt": [
+      "S6",
+      "LtStb"
+     ],
+     "text": "Wenn es der Leiter des Stabes so festgelegt hat, gibt eine Stabsstelle auch selbst per E-Mail Auskunft, hier S6 – Kommunikation."
+    },
+    {
+     "zeigt": [
+      "Meldestelle"
+     ],
+     "text": "Nur bei dieser direkten Kommunikation entfällt die Bestätigung vorab. Damit sie im Geschäftsbuch steht, muss die Meldestelle davon erfahren."
+    }
+   ],
+   "szenen": {
+    "neu": "S6 gibt dem Bauhof bekannt, wie der Stab ab sofort erreichbar ist. Das gehört zur Kommunikationsorganisation und damit zum eigenen Aufgabengebiet.",
+    "ausfuellen": "Adresse, Betreff und Text sind rasch geschrieben. Entscheidend ist das Häkchen bei Ins Protokoll. Darunter erklärt ESAS, dass die E-Mail als direkt kommuniziert gilt und keine Bestätigung braucht.",
+    "senden": "Ein Klick auf Senden verschickt die Auskunft und schreibt zugleich den Ausgang ins Geschäftsbuch.",
+    "uebersicht": "Bei der Meldestelle erscheint der neue Ausgang gelb, weil ihn S6 geschrieben hat. In der Kurzinfo zur Nummer steht, dass S6 direkt kommuniziert hat.",
+    "pruefen": "Kanal und interner Empfänger sind schon ausgefüllt: E-Mail und der Leiter des Stabes. Die Meldestelle kontrolliert, ob das stimmt.",
+    "vermerk": "Der Vermerk am Ende des Formulars nennt Rolle und Zeitpunkt. Zu übermitteln ist nichts mehr.",
+    "erledigt": "Es bleibt nur der Abschluss mit Erledigt.",
+    "liste": "Antwortet der Bauhof auf diese E-Mail, legt ESAS den Eingang von selbst an und verknüpft beide Einträge miteinander."
+   },
+   "animationen": {
+    "mail": {
+     "titel": "Auskunft per E-Mail",
+     "rollen": [
+      "S6",
+      "Bauhof"
+     ],
+     "phasen": [
+      {
+       "bild": "E-Mail wird zugestellt",
+       "text": "Der Bauhof hat die neue Erreichbarkeit des Stabes gleich darauf im Posteingang."
+      },
+      {
+       "bild": "Erreichbarkeit ist bekannt",
+       "text": "Im Stab ist festgehalten, wer sie wann verschickt hat."
+      }
+     ]
+    },
+    "distribute": {
+     "titel": "Leiter des Stabes informieren",
+     "rollen": [
+      "Meldestelle",
+      "LtStb"
+     ],
+     "phasen": [
+      {
+       "bild": "Ausdruck abholen",
+       "text": "Gedruckt werden ein Exemplar für den Leiter und eines für das Archiv."
+      },
+      {
+       "bild": "Dem Leiter übergeben",
+       "text": "Seines bekommt der Leiter gleich vorbeigebracht."
+      },
+      {
+       "bild": "Leiter ist informiert",
+       "text": "So weiß er, welche Auskunft das Sachgebiet selbst erteilt hat."
+      }
+     ]
+    }
+   }
+  }
+ }
+}

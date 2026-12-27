@@ -18,6 +18,13 @@ export const normalizeConfirmation = (value) => {
   }
   return { confirmed: true, by, byRole, at };
 };
+/** Rollen des Benutzers, die bestätigen oder verwerfen dürfen: S3 nur, solange kein LtStb/LtStbStv angemeldet ist. */
+export const availableConfirmRoles = async (actorRoles, isPrimaryOnline) => {
+  const ltStbAvailable = await isPrimaryOnline([...PRIMARY_CONFIRM_ROLES]);
+  return [...actorRoles]
+    .filter((roleId) => CONFIRM_ROLES.has(roleId))
+    .filter((roleId) => roleId !== BACKUP_CONFIRM_ROLE || !ltStbAvailable);
+};
 export const sanitizeProtocolConfirmation = async (input, { existing, identity, actorRoles, isPrimaryOnline }) => {
   const existingNorm = normalizeConfirmation(existing);
   const existingRole = existingNorm.confirmed ? canonicalRoleId(existingNorm.byRole) || existingNorm.byRole || null : null;
@@ -25,10 +32,7 @@ export const sanitizeProtocolConfirmation = async (input, { existing, identity, 
     ? actorRoles.has(existingRole) ||
       (existingRole === BACKUP_CONFIRM_ROLE && [...actorRoles].some((roleId) => PRIMARY_CONFIRM_ROLES.has(roleId)))
     : false;
-  const ltStbAvailable = await isPrimaryOnline([...PRIMARY_CONFIRM_ROLES]);
-  const actorConfirmRoles = [...actorRoles]
-    .filter((roleId) => CONFIRM_ROLES.has(roleId))
-    .filter((roleId) => roleId !== BACKUP_CONFIRM_ROLE || !ltStbAvailable);
+  const actorConfirmRoles = await availableConfirmRoles(actorRoles, isPrimaryOnline);
   const hasConfirmPermission = actorConfirmRoles.length > 0;
 
   if (!input || typeof input !== "object") {

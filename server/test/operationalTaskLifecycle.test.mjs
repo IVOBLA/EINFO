@@ -18,7 +18,7 @@ function fixture(status){
     if(sql.includes("SELECT id FROM public.tasks"))return result([]);
     if(sql.includes("SELECT scenario_id,role_id FROM public.tasks"))return result([]);
     if(sql.includes("FROM public.tasks t WHERE scenario_id="))return result([row]);
-    if(sql.includes("SELECT id,revision FROM public.protocol_entries"))return result([{id:protocolId,revision:0}]);
+    if(sql.includes("SELECT id,revision,details"))return result([{id:protocolId,revision:0}]);
     // No action actually changed; reaching the UPDATE is sufficient to detect
     // forbidden protocol access and to prove the active path is still enabled.
     if(sql.includes("UPDATE public.protocol_actions"))return result([]);

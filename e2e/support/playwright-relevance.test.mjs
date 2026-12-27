@@ -13,7 +13,7 @@ test("nur die betroffenen Suiten",()=>{
     ["client/src/components/BenchmarkAdminPanel.jsx",["regression"]],["client/src/components/admin/adminHelpPanels.js",["regression"]],
     ["modules/ki-benchmark/repository.mjs",["regression"]],["server/db/migrations/config-047.sql",["regression"]],
     [".github/workflows/einfo-playwright.yml",["regression"]],["e2e/tests/11-admin-config.spec.mjs",["regression"]],
-    ["e2e/tests/16-s1-workplace.spec.mjs",["workplace-s1"]],["e2e/fixtures/testlauf-v14.json",["exercise-replay"]],
+    ["e2e/tests/16-s1-workplace.spec.mjs",["workplace-s1"]],["e2e/tests/18-workplace-layout.spec.mjs",["workplace-s3"]],["e2e/fixtures/testlauf-v14.json",["exercise-replay"]],
     ["server/services/configWorkplaces.mjs",["regression","workplace-s1","workplace-s3","workplace-s6"]],
     ["server/routes/checklistRoutes.mjs",["regression","checklists"]]])
     assert.deepEqual(neededSuites([...chatbotOnly,file]),expected,file);

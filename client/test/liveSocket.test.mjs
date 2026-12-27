@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createLiveSocketPool} from "../src/utils/liveSocket.js";
+import {changesBoard,createLiveSocketPool,subscribeOperationalRefresh} from "../src/utils/liveSocket.js";
 test("Leases share physical socket, cleanup is per consumer and auth reset disconnects",async()=>{
   const listeners=new Map();let creates=0,disconnects=0;
   const socket={connected:false,on(e,fn){if(!listeners.has(e))listeners.set(e,new Set());listeners.get(e).add(fn);},off(e,fn){listeners.get(e)?.delete(fn);},connect(){this.connected=true;},disconnect(){disconnects++;this.connected=false;}};
@@ -31,4 +31,17 @@ test("Core refresh coalesces bursts and queues one trailing refresh during an in
     assert.equal(calls,2);
     scheduler.close();finish();scheduler.request();await sleep(10);assert.equal(calls,2);
   }finally{scheduler.close();finish?.();}
+});
+
+test("Einsatzboard lädt bei board:false nicht neu, sonst immer",async()=>{
+  const handlers=new Map();let board=0,all=0;
+  const acquire=async()=>({on:(name,fn)=>handlers.set(name,[...(handlers.get(name)??[]),fn]),connect(){},disconnect(){}});
+  subscribeOperationalRefresh(()=>board++,{relevant:changesBoard,acquire});
+  subscribeOperationalRefresh(()=>all++,{acquire});
+  await new Promise(resolve=>setTimeout(resolve,0));
+  const emit=(name,event)=>{for(const fn of handlers.get(name))fn(event);};
+  emit("operational:changed",{ts:1,board:false});assert.deepEqual([board,all],[0,1]);
+  emit("operational:changed",{ts:2});assert.deepEqual([board,all],[1,2]);
+  emit("operational:changed",undefined);assert.deepEqual([board,all],[2,3]);
+  emit("connect");assert.deepEqual([board,all],[3,4]);
 });

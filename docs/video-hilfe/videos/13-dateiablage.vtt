@@ -1,80 +1,68 @@
 WEBVTT
 
-00:00:00.450 --> 00:00:03.186
-Die Dateiablage nutzen alle Stabsstellen.
+00:00:00.700 --> 00:00:06.268
+In der Dateiablage stellen alle Stabsstellen ihre Arbeitsunterlagen
 
-00:00:03.536 --> 00:00:07.430
-Jede legt dort ihre eigenen Unterlagen ab und ist für sie
+00:00:06.268 --> 00:00:06.850
+bereit.
 
-00:00:07.430 --> 00:00:08.454
-verantwortlich.
+00:00:07.650 --> 00:00:13.747
+Nicht zu verwechseln ist sie mit der Ablage der Meldestelle: Dort liegen
 
-00:00:09.583 --> 00:00:12.477
-In dieser Sequenz arbeitet S3 – Einsatz.
+00:00:13.747 --> 00:00:16.372
+die Originale zu den Meldungen.
 
-00:00:12.827 --> 00:00:17.244
-Die Dateiablage ist der gemeinsame Arbeitsbereich für Dokumente.
+00:00:18.233 --> 00:00:22.334
+S3 möchte den Einsatzplan für den Abschnitt Süd ablegen.
 
-00:00:17.594 --> 00:00:21.894
-Jede Stabsstelle kann hier Ordner anlegen und Dateien ablegen.
+00:00:23.134 --> 00:00:27.470
+Links wählen Sie, wessen Dateien Sie sehen, rechts steht der Inhalt.
 
-00:00:22.244 --> 00:00:26.215
-Links filtern Sie nach Stabsstelle, rechts sehen Sie den Ordnerinhalt.
+00:00:28.270 --> 00:00:31.597
+Zu Beginn sind nur die eigenen eingeblendet.
 
-00:00:27.317 --> 00:00:31.645
-Für einen neuen Ordner wählen Sie in der Befehlsleiste Neu und dann
+00:00:33.433 --> 00:00:39.323
+Zusammengehörige Pläne kommen am besten in einen gemeinsamen Ordner.
 
-00:00:31.645 --> 00:00:32.097
-Ordner.
+00:00:40.123 --> 00:00:42.685
+Wählen Sie dafür Neu und dann Ordner.
 
-00:00:33.250 --> 00:00:36.472
-Geben Sie einen aussagekräftigen Namen ein.
+00:00:44.500 --> 00:00:49.923
+Vergeben Sie einen Namen, unter dem ihn auch die anderen finden.
 
-00:00:36.822 --> 00:00:40.834
-Darunter legen Sie fest, welche Stabsstellen lesen oder schreiben
+00:00:50.723 --> 00:00:54.564
+Bei Bedarf schränken Sie ein, wer lesen und wer schreiben darf.
 
-00:00:40.834 --> 00:00:41.266
-dürfen.
+00:00:55.364 --> 00:00:58.932
+Wer den Ordner anlegt, behält immer beide Rechte.
 
-00:00:41.616 --> 00:00:45.158
-Die eigene Stabsstelle behält immer Lesen und Schreiben.
+00:01:00.767 --> 00:01:03.074
+Klicken Sie den neuen Ordner an.
 
-00:00:45.508 --> 00:00:47.291
-Anlegen erstellt den Ordner.
+00:01:03.874 --> 00:01:08.334
+Die Pfadzeile verrät, in welcher Ebene Sie gerade sind.
 
-00:00:48.450 --> 00:00:50.441
-Ein Klick auf den Ordner öffnet ihn.
+00:01:10.167 --> 00:01:14.521
+Über Neu und Dateien hochladen kommt der Plan in den Ordner.
 
-00:00:50.791 --> 00:00:53.330
-Der Pfad oben zeigt, wo Sie sich befinden.
+00:01:15.321 --> 00:01:18.383
+Sie können ihn auch mit der Maus hineinziehen.
 
-00:00:54.450 --> 00:00:59.166
-Mit Neu und Dateien hochladen wählen Sie eine oder mehrere Dateien von
+00:01:19.183 --> 00:01:23.029
+Vorhandene Dateien überschreibt ESAS dabei nie.
 
-00:00:59.166 --> 00:01:00.110
-Ihrem Rechner.
+00:01:24.833 --> 00:01:30.687
+Ist die Datei markiert, werden die Befehle darüber aktiv: öffnen,
 
-00:01:00.460 --> 00:01:04.048
-Ziehen und Ablegen in das Fenster ist ebenfalls möglich.
+00:01:30.687 --> 00:01:34.199
+herunterladen, umbenennen oder löschen.
 
-00:01:04.398 --> 00:01:06.976
-Die Dateien landen im geöffneten Ordner.
+00:01:34.999 --> 00:01:38.328
+Mit dem Briefsymbol verschicken Sie sie als Anhang.
 
-00:01:08.117 --> 00:01:11.097
-Klicken Sie auf die Datei, um sie auszuwählen.
+00:01:40.167 --> 00:01:42.463
+Bei langen Listen hilft das Suchfeld.
 
-00:01:11.447 --> 00:01:16.342
-Die Befehlsleiste bietet dann Öffnen, Herunterladen, als E-Mail-Anhang
-
-00:01:16.342 --> 00:01:19.419
-versenden, Umbenennen, Freigabe und Löschen.
-
-00:01:19.769 --> 00:01:22.261
-Nicht erlaubte Aktionen sind ausgegraut.
-
-00:01:23.384 --> 00:01:27.317
-Mit der Suche finden Sie Dokumente im aktuellen Ordner.
-
-00:01:27.667 --> 00:01:29.977
-Aktualisieren lädt den Inhalt neu.
+00:01:43.263 --> 00:01:47.616
+Es durchsucht den geöffneten Ordner nach Namen und Stabsstelle.
 

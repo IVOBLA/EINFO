@@ -43,7 +43,7 @@ import {
   resolveSeenStorageKey,
   updateSeenEntry,
 } from "../utils/protokollSeen.js";
-import { requiresOtherRecipientConfirmation, directCommunicationText } from "../utils/protocolRecipients.js";
+import { requiresOtherRecipientConfirmation, directCommunicationText, discardedText } from "../utils/protocolRecipients.js";
 import { meldestellePrintMode, msMayCompleteChannel } from "../utils/protocolPrintAccess.js";
 
 const ERGEHT_OPTIONS = ["EL", "LtStb", "S1", "S2", "S3", "S4", "S5", "S6"];
@@ -402,6 +402,8 @@ export default function ProtokollPage({
   const scopedRevision = body => withOperationalRevision(body,{revision:editRevisionRef.current});
   const [id, setId] = useState(null);
   const [serverItem, setServerItem] = useState(null);
+  const [discardDialog, setDiscardDialog] = useState(null); // null | {reason, busy, error}
+  const [reloadCount, setReloadCount] = useState(0); // Formular neu aus dem gespeicherten Stand füllen
   const [erledigtModalOpen, setErledigtModalOpen] = useState(false);
   const [erledigtLoading, setErledigtLoading] = useState(false);
   const [errors, setErrors] = useState({});
@@ -831,7 +833,8 @@ export default function ProtokollPage({
   // z. B. Telefonat/Funk mit einer Stelle außerhalb des Stabes): ersetzt die LtStb-Bestätigung
   const directCommText = directCommunicationText(serverItem);
   const effectiveConfirmed = entryConfirmed || msManualConfirmed || !!directCommText;
-  const awaitingOtherRecipientConfirmation = requiresConfirmationForForm && !effectiveConfirmed;
+  const discardNote = discardedText(serverItem); // verworfen: vollständig gesperrt
+  const awaitingOtherRecipientConfirmation = !discardNote && requiresConfirmationForForm && !effectiveConfirmed;
   const lockedByOtherRole = entryConfirmed && !confirmRoleSet.has(confirmationRoleUpper);
   const lockedByOtherUser = isEditMode && lockStatus === "blocked";
   const isS3 = hasRole("S3", user);
@@ -846,6 +849,7 @@ export default function ProtokollPage({
   const msCoreEditable =
     isEditMode &&
     isMeldestelle &&
+    !discardNote &&
     !serverItem?.DuMeBest &&
     (Number(serverItem?.printCount) || 0) === 0 &&
     !(Array.isArray(serverItem?.history) && serverItem.history.some((h) => String(h?.action || "") === "print")) &&
@@ -857,6 +861,7 @@ export default function ProtokollPage({
     hasEditLock &&
     !lockedByOtherRole &&
     !s3BlockedByLtStb &&
+    !discardNote &&
     !serverItem?.DuMeBest;
   const canEditOriginal = key => canEditScannedField(key, {
     item:scanItem, scanId:scanIdRef.current, applied:scanApplied, serverItem, canModify,
@@ -909,7 +914,13 @@ export default function ProtokollPage({
     !ltStbOnline &&
     (confirmationRoleUpper === "LTSTB" || confirmationRoleUpper === "LTSTBSTV");
   const showConfirmationControl = confirmRoleSet.size > 0;
+  // Verwerfen: LtStb (Vertretung wie bei der Bestätigung) selbst, Meldestelle nur für eine Entscheidung am Ausdruck.
+  const discardOnPaper = confirmRoleSet.size === 0;
+  const canDiscard = isEditMode && canEdit && !!serverItem && !serverItem.DuMeBest && !discardNote && (confirmRoleSet.size > 0 || isMeldestelle);
+  const discardBlockedReason = lockedByOtherUser ? lockBlockedInfoText
+    : discardOnPaper && entryConfirmed ? "Der Leiter des Stabes hat diese Meldung in ESAS bestätigt. Verwerfen kann sie nur er selbst." : null;
   const showModificationDenied = () => {
+    if (discardNote) { showToast?.("error", "Meldung ist verworfen und vollständig gesperrt."); return; }
     if (lockBlockedInfoText) {
       showToast?.("error", `${lockBlockedInfoText} – Änderungen sind derzeit gesperrt.`);
     } else if (lockInfoText) {
@@ -1181,7 +1192,7 @@ export default function ProtokollPage({
       }
     })();
     return () => { cancelled=true; controller.abort(); };
-  }, [isEditMode, nr, lockStatus, canEdit, seenStorageKey]);
+  }, [isEditMode, nr, lockStatus, canEdit, seenStorageKey, reloadCount]);
 
   useEffect(() => {
     if (!isEditMode) return;
@@ -1553,6 +1564,45 @@ const toastPrintStarted = (how, text) => {
     }
   };
 
+  const handleDiscard = async () => {
+    setDiscardDialog((d) => ({ ...d, busy: true, error: "" }));
+    try {
+      const res = await fetch(`/api/protocol/${nr}/discard`, {
+        method: "POST",
+        headers: scopedHeaders(),
+        credentials: "include",
+        body: JSON.stringify(scopedRevision({ reason: discardDialog.reason, paperDecision: discardOnPaper })),
+      });
+      const data = await readScopedProtocol(res);
+      if (!data?.ok) {
+        const texts = {
+          FINALIZED: "Meldung ist bereits erledigt und kann nicht mehr verworfen werden.",
+          DISCARDED: "Meldung ist bereits verworfen.",
+          CONFIRM_LOCKED: "Der Leiter des Stabes hat diese Meldung in ESAS bestätigt. Verwerfen kann sie nur er selbst.",
+          MAIL_SENDING: "Die E-Mail zu dieser Meldung wird gerade versendet. Bitte in einigen Sekunden erneut versuchen.",
+          DISCARD_NOT_ALLOWED: "Keine Berechtigung zum Verwerfen.",
+          LOCKED: `Gerade in Bearbeitung durch ${data?.lockedBy || "Unbekannt"}.`,
+        };
+        throw new Error(texts[data?.error] || data?.error || "Verwerfen fehlgeschlagen");
+      }
+      if (Number.isSafeInteger(data.item?.revision)) editRevisionRef.current = data.item.revision;
+      // Offenen Scan-Entwurf lösen, sonst bliebe er statt des gespeicherten Inhalts stehen. Der Scan bleibt im Scan-Eingang.
+      scanIdRef.current = null;
+      scanAppliedRef.current = false;
+      setScanItem(null);
+      setScanApplied(false);
+      setScanAiFilled([]);
+      setScanAccepted(new Set());
+      setServerItem(data.item);
+      setReloadCount((n) => n + 1); // nicht gespeicherte Eingaben nicht als verworfenen Inhalt stehen lassen
+      setDiscardDialog(null);
+      showToast("success", `Meldung NR ${nr} verworfen.`);
+      emitSaved(nr);
+    } catch (e) {
+      setDiscardDialog((d) => d && { ...d, busy: false, error: e.message || String(e) });
+    }
+  };
+
   const navigateToOverview = () => {
     if (typeof onRequestClose === "function") {
       onRequestClose();
@@ -1779,13 +1829,13 @@ const toastPrintStarted = (how, text) => {
         body: JSON.stringify(scopedRevision(payload)),
       }).then(readScopedProtocol);
       if (!r?.ok) {
-        if (r?.error === "FINALIZED") {
+        if (r?.error === "FINALIZED" || r?.error === "DISCARDED") {
           // Refetch to update serverItem so UI turns read-only
           try {
             const rRefetch = await fetch(`/api/protocol/${nr}`, { credentials: "include" }).then(readScopedProtocol);
             if (rRefetch?.ok && rRefetch.item) setServerItem(rRefetch.item);
           } catch {}
-          throw new Error("Meldung ist erledigt und kann nicht mehr bearbeitet werden.");
+          throw new Error(`Meldung ist ${r.error === "DISCARDED" ? "verworfen" : "erledigt"} und kann nicht mehr bearbeitet werden.`);
         }
         if (r?.error === "CORE_LOCKED") {
           // Inzwischen gedruckt/bestätigt -> Felder sperren (serverItem neu laden)
@@ -2036,7 +2086,18 @@ const toastPrintStarted = (how, text) => {
                 ? "Drucken…"
                 : isMeldestelle && msPrintMode !== "single" ? "Drucken" : "Drucken (1 Kopie)"}
             </button>}
-            {serverItem?.id && serverItem?.nr > 0 && <EtbTransferButton className="header-btn" reference={{gz:serverItem.nr,gzId:serverItem.id,label:"GZ "+serverItem.nr,prefill:protocolEtbPrefill(form)}} />}
+            {canDiscard && (
+              <button
+                type="button"
+                onClick={() => setDiscardDialog({ reason: "", busy: false, error: "" })}
+                disabled={!!discardBlockedReason || saving || printing || erledigtLoading}
+                className="header-btn !bg-gradient-to-br !from-red-600 !to-red-700 disabled:opacity-60"
+                title={discardBlockedReason || "Meldung verwerfen: Sie bleibt erhalten, wird aber vollständig gesperrt"}
+              >
+                Verwerfen
+              </button>
+            )}
+            {serverItem?.id && serverItem?.nr > 0 && !discardNote && <EtbTransferButton className="header-btn" reference={{gz:serverItem.nr,gzId:serverItem.id,label:"GZ "+serverItem.nr,prefill:protocolEtbPrefill(form)}} />}
             {isAdmin && (
               <button
                 type="button"
@@ -2055,11 +2116,12 @@ const toastPrintStarted = (how, text) => {
                 disabled={
                   printing ||
                   erledigtLoading ||
+                  !!discardNote ||
                   serverItem?.DuMeBest === true
                 }
                 className="header-btn !bg-gradient-to-br !from-emerald-600 !to-emerald-700 disabled:opacity-60"
                 title={
-                  serverItem?.DuMeBest === true
+                  discardNote ? "Verworfene Meldung" : serverItem?.DuMeBest === true
                     ? "Bereits erledigt"
                     : "Als Meldestelle erledigt markieren (druckt automatisch)"
                 }
@@ -2089,9 +2151,16 @@ const toastPrintStarted = (how, text) => {
         </div>
       )}
 
-      {lockedByOtherRole && lockInfoText && !serverItem?.DuMeBest && (
+      {lockedByOtherRole && lockInfoText && !discardNote && !serverItem?.DuMeBest && (
         <div className="mx-2 md:mx-0 mt-3 px-3 py-2 rounded border border-amber-300 bg-amber-50 text-amber-900 text-sm">
           {lockInfoText} – Änderungen nur durch diese Rolle möglich.
+        </div>
+      )}
+
+      {discardNote && (
+        <div role="status" data-testid="discarded-banner" className="mx-2 md:mx-0 mt-3 px-3 py-2 rounded border-2 border-red-600 bg-red-50 text-red-900 text-sm">
+          <strong className="tracking-wide">VERWORFEN</strong> – {discardNote}
+          <div>Die Meldung bleibt erhalten, ist aber vollständig gesperrt.</div>
         </div>
       )}
 
@@ -2129,7 +2198,8 @@ const toastPrintStarted = (how, text) => {
         accepted={scanAccepted} isSuggestionMatched={isScanSuggestionMatched} onUseSuggestion={canModify && scanApplied ? applyScanSuggestion : null} onRetryAi={retryScanAiNow} />}
 
       {/* Formular */}
-      <form ref={formRef} onKeyDown={onFormKeyDown} onSubmit={onSubmit} className="bg-white border-2 rounded-b-xl overflow-hidden shadow">
+      <form ref={formRef} onKeyDown={onFormKeyDown} onSubmit={onSubmit} className={`relative bg-white border-2 rounded-b-xl overflow-hidden shadow ${discardNote ? "border-red-600" : ""}`}>
+        {discardNote && <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-1/3 z-10 -rotate-12 text-center text-7xl font-black tracking-widest text-red-600/30">VERWORFEN</div>}
         <fieldset disabled={!canSave} className="contents">
           <div className="grid grid-cols-12">
           {/* Kopf */}
@@ -2573,6 +2643,28 @@ const toastPrintStarted = (how, text) => {
           <button type="submit" className="hidden">submit</button>
         </fieldset>
       </form>
+
+      {discardDialog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40" role="dialog" aria-modal="true" aria-labelledby="discard-title">
+          <div className="bg-white rounded-xl shadow-xl max-w-md w-full p-6 flex flex-col gap-3 text-sm text-gray-800">
+            <h3 id="discard-title" className="text-lg font-semibold">Meldung NR {nr} verwerfen?</h3>
+            {discardOnPaper && <p>Die Meldestelle bestätigt, dass der Leiter des Stabes diese Meldung am Ausdruck verworfen hat und das originale Meldungsformular dem Archiv beiliegt.</p>}
+            <p>Die Meldung wird nicht gelöscht. Sie wird als „VERWORFEN“ gekennzeichnet und vollständig gesperrt. Das lässt sich nicht rückgängig machen. Nicht gespeicherte Änderungen gehen verloren, bereits angelegte Aufgaben bleiben bestehen.</p>
+            <label className="flex flex-col gap-1">
+              Grund (optional)
+              <textarea className="border rounded px-2 py-1" rows={2} maxLength={500} value={discardDialog.reason} disabled={discardDialog.busy}
+                onChange={(e) => setDiscardDialog((d) => ({ ...d, reason: e.target.value }))} />
+            </label>
+            {discardDialog.error && <p role="alert" className="text-red-700">{discardDialog.error}</p>}
+            <div className="flex justify-end gap-3">
+              <button type="button" className="px-4 py-2 rounded border hover:bg-gray-50" onClick={() => setDiscardDialog(null)} disabled={discardDialog.busy}>Abbrechen</button>
+              <button type="button" className="px-4 py-2 rounded bg-red-600 text-white hover:bg-red-700 disabled:opacity-50" onClick={handleDiscard} disabled={discardDialog.busy}>
+                {discardDialog.busy ? "Bitte warten…" : "Meldung verwerfen"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Erledigt-Bestätigungsmodal (Ausgehende Meldung ohne LtStb-Bestätigung via otherRecipientConfirmation) */}
       {erledigtModalOpen && (
