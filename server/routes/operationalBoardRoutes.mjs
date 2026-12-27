@@ -5,7 +5,7 @@ import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
 import {createOperationalBoardCommands} from "../services/operationalBoardCommands.mjs";
 import {createOperationalResourceCommands} from "../services/operationalResourceCommands.mjs";
 import {operationalRead,operationalWrite,actorOf} from "./operationalHttp.mjs";
-import {createOperationalMapLinks,projectMapLinks,projectRemovedMapLinks} from "../services/operationalMapLinks.mjs";
+import {createOperationalMapLinks,projectMapLinks} from "../services/operationalMapLinks.mjs";
 import {normalizeResponsibleInput,mergeContact,projectResponsible,readResponsible} from "../utils/tileResponsible.mjs";
 import {getContactById,contactVisibilityByIds} from "../services/contactsDb.js";
 
@@ -60,7 +60,7 @@ export function createOperationalBoardRoutes({domain,requireAuth,requireBoardEdi
   router.get("/lagekarte/links",...read(async(r,_state,req)=>{
     const rows=await r.incidents.list();
     const visibility=await visibilityFor(rows.map(row=>readResponsible(row.details)),req);
-    return {links:projectMapLinks(rows,{contactVisibility:visibility}),removed:projectRemovedMapLinks(rows),canEdit:await hasBoardEditPermission(req.user).catch(()=>false)};
+    return {links:projectMapLinks(rows,{contactVisibility:visibility}),removed:await r.incidents.removedMapLinks(),canEdit:await hasBoardEditPermission(req.user).catch(()=>false)};
   }));
   router.post("/lagekarte/links",...write(requireBoardEdit,cardCommand(c=>links.link({...c,id:c.payload.incidentId})),true));
   router.patch("/lagekarte/links/:lid",...write(requireBoardEdit,cardCommand((c,req)=>links.updateGeometry({...c,lid:req.params.lid}))));

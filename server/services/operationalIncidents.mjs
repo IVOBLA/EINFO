@@ -260,6 +260,14 @@ export function createOperationalIncidents({scenarios,transaction}){
       return rowValue(row);
     });
   }
+  // In ESAS entfernte Flächen (Kennungen), auch von archivierten Kacheln: Eine erst später geöffnete Lagekarte
+  // muss die alte Zeichnung noch herausnehmen können.
+  async function removedMapLinks({scenarioId}){
+    text(scenarioId,"Ereignis-ID",{max:200});
+    return transaction(async client=>(await prepared(client,"core-removed-map-links-v1",`SELECT DISTINCT r.lid
+      FROM public.incidents i CROSS JOIN LATERAL jsonb_array_elements_text(i.details->'removedMapLinks') AS r(lid)
+      WHERE i.scenario_id=$1 AND jsonb_typeof(i.details->'removedMapLinks')='array' ORDER BY r.lid`,[scenarioId])).rows.map(row=>row.lid));
+  }
   async function list({scenarioId,includeArchived=false,incidentId=null}){
     if(incidentId!==null)checkId(incidentId);
     if(typeof includeArchived!=="boolean")throw fail("Archivfilter ungültig");
@@ -338,5 +346,5 @@ export function createOperationalIncidents({scenarios,transaction}){
       return r.rows.map(row=>({...row,revision:Number(row.revision)}));
     });
   }
-  return Object.freeze({create,get,revise,findByMapLink,move,list,history,archive,purge});
+  return Object.freeze({create,get,revise,findByMapLink,move,list,removedMapLinks,history,archive,purge});
 }

@@ -175,6 +175,11 @@ test("Lagekarte-Verknüpfung und Verantwortliche über die Core-HTTP-Schnittstel
     assert.deepEqual(afterRemoval.removed,[areaLid]);
     assert.equal(afterRemoval.links.some(l=>l.lid===areaLid),false);
     assert.equal(await count(),3);
+    // Der Vermerk bleibt nach dem Leeren der Spalte Erledigt für später geöffnete Lagekarten erhalten.
+    await request(`/api/cards/${freeArea.id}/move`,{method:"POST",scope,body:{revision:removedArea.card.revision,from:"neu",to:"erledigt",toIndex:0}});
+    await request("/api/cards/erledigt",{method:"DELETE",scope});
+    assert.equal(await count(),2);
+    assert.deepEqual((await request("/api/lagekarte/links")).result.removed,[areaLid]);
 
     // A19/A20: Verantwortlicher – manuell, aus der Kontaktdatenbank, Wechsel, Entfernen.
     let card=(await request("/api/board")).result.columns["in-bearbeitung"].items.find(c=>c.id===existing.id);

@@ -49,7 +49,7 @@ function scopedRead(services,state,ensureOpen,client){
     return cache.get(key).then(value=>structuredClone(value));
   }
   const readers=(name,service,methods)=>Object.freeze(Object.fromEntries(methods.map(method=>[method,args=>read(name,service,method,args)])));
-  const incidents=readers("incidents",services.incidents,["list","history"]);
+  const incidents=readers("incidents",services.incidents,["list","history","removedMapLinks"]);
   const tasks=readers("tasks",services.tasks,["list","listByRoles","history"]);
   const resources=readers("resources",services.resources,["list","groups","positionHistory"]);
   const protocol=readers("protocol",services.protocol,["list","listByGz","history","journal","printHistory","printJournal"]);

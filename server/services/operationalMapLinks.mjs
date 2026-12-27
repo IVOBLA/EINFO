@@ -33,7 +33,6 @@ export function readMapLink(details){
 // In ESAS entfernte Flächen: Lagekarten, die erst später öffnen, nehmen die alte Zeichnung ebenfalls heraus.
 const MAX_REMOVED=20;
 const removedMapLinks=details=>Array.isArray(details?.removedMapLinks)?details.removedMapLinks.filter(lid=>typeof lid==="string"):[];
-export const projectRemovedMapLinks=rows=>rows.flatMap(row=>removedMapLinks(row.details));
 /** Eindeutigkeitsverletzung des Verknüpfungsindex verständlich melden. */
 export function mapLinkConflict(error){
   if(error?.code==="23505"&&(error.constraint===LINK_INDEX||String(error.message).includes(LINK_INDEX)))
