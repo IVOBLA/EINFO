@@ -1561,6 +1561,27 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.ok(finalized.item.history.some(h=>h.action==="ms_manual_ltstb_confirm"));
       assert.ok(finalized.item.history.some(h=>h.action==="ms_done"));
       await assert.rejects(protocolCommands.edit({...editCommand,expectedRevision:4,payload:{anmerkungen:"Final"}}),{status:409,message:"FINALIZED"});
+
+      // Verwerfen: nichts wird gelöscht, danach lehnt auch die Datenbankschicht jede Änderung ab.
+      const toDiscard=await intake.create({scope:active,actor:msActor,actorRole:"MS",requestKey:randomUUID(),
+        payload:{...intakePayload,information:"Zu verwerfen "+randomUUID(),massnahmen:[{massnahme:"Prüfen",verantwortlich:"S3"}]}});
+      const discardCommand={scope:active,nr:toDiscard.nr,actor:{id:77,label:"Huber",roles:["LTSTB"]},expectedRevision:0,reason:"doppelt"};
+      const discardedItem=(await protocolCommands.discard(discardCommand)).item;
+      assert.equal(discardedItem.discarded.byRole,"LTSTB");
+      assert.equal(discardedItem.DuMeBest,false);
+      assert.equal(discardedItem.history.at(-1).action,"discard");
+      assert.match(discardedItem.information,/^Zu verwerfen/);
+      await assert.rejects(protocolCommands.discard({...discardCommand,expectedRevision:1}),{status:409,message:"DISCARDED"});
+      const [discardedRow]=await domain.snapshot((_state,read)=>read.protocol.listByGz({numbers:[toDiscard.nr]}));
+      assert.equal(discardedRow.status,"discarded");
+      const {protocolInputFromRow}=await import("../services/operationalProtocolCommands.mjs");
+      await assert.rejects(domain.atomic({scope:active},tx=>tx.protocol.revise({id:discardedRow.id,expectedRevision:1,actor,input:protocolInputFromRow(discardedRow)})),
+        {status:409,message:"DISCARDED"});
+      // Eine schon vorhandene Aufgabe lässt sich erledigen, ohne die gesperrte Meldung zu ändern.
+      const orphan=(await tasks.list({scenarioId:active.id,roleId:"S3"})).find(task=>task.protocol_id===toDiscard.id);
+      assert.ok(orphan);
+      await taskCommands.changeStatus({scope:active,roleId:"S3",actor,taskId:orphan.id,expectedRevision:orphan.revision,toStatus:"Erledigt"});
+      assert.deepEqual(await domain.snapshot((_state,read)=>read.protocolEntry({nr:toDiscard.nr})),discardedItem);
       const oneEntry=await domain.snapshot((_state,read)=>read.protocolEntry({nr:outgoing.nr}));
       assert.deepEqual(oneEntry,finalized.item);
 

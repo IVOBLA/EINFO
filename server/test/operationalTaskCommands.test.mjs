@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {createOperationalTaskCommands} from "../services/operationalTaskCommands.mjs";
 const scope={id:"workspace",generation:null},actor={id:1,label:"CI"};
 const roleId="S3",taskId=randomUUID(),protocolId=randomUUID();
-function fixture({existing=null,status="Neu"}={}){
+function fixture({existing=null,status="Neu",message={details:{}}}={}){
   const calls=[],row={id:taskId,role_label:"S3",title:"Old",description:"Description",status,revision:2,details:{meta:{safe:true}},protocol_ids:[protocolId]};
   const tx={tasks:{
     findByClientId:async cmd=>{calls.push(["find",cmd]);return existing;},
@@ -14,7 +14,7 @@ function fixture({existing=null,status="Neu"}={}){
     remove:async cmd=>calls.push(["remove",cmd]),
     get:async()=>row,
     ensureFromProtocol:async cmd=>{calls.push(["ensure",cmd]);return {task:{id:taskId},replayed:!!existing};},
-  },protocol:{resolveGz:async cmd=>{calls.push(["resolve",cmd]);return cmd.numbers.filter(n=>n!==999).map(gz=>({id:protocolId,gz}));}}};
+  },protocol:{getLocked:async()=>message,resolveGz:async cmd=>{calls.push(["resolve",cmd]);return cmd.numbers.filter(n=>n!==999).map(gz=>({id:protocolId,gz}));}}};
   const domain={atomic:async(options,fn)=>{calls.push(["atomic",options]);return fn(tx);}};
   return {calls,commands:createOperationalTaskCommands({domain,getDefaultDueMinutes:async()=>60})};
 }
@@ -51,6 +51,10 @@ test("ensure returns null on replay and uses the resolved origin on the initial 
   assert.equal(calls.at(-1)[1].input.originProtocolId,protocolId);
   const replay=fixture({existing:taskId});
   assert.deepEqual(await replay.commands.ensure(command),{ok:true,created:false,item:null});
+  // Aus einer verworfenen Meldung entsteht keine Aufgabe
+  const discarded=fixture({message:{details:{discarded:{by:"Huber"}}}});
+  await assert.rejects(discarded.commands.ensure(command),{status:409});
+  assert.ok(!discarded.calls.some(c=>c[0]==="ensure"));
 });
 
 test("task deletion requires current revision and Neu status",async()=>{

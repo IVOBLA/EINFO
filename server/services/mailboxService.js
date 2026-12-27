@@ -19,6 +19,7 @@ import crypto from "crypto";
 import sanitizeHtml from "sanitize-html";
 import {splitMailboxHtml,outboundMailboxHtml} from "../utils/mailboxHtmlPayload.mjs";
 import { convert as htmlToText } from "html-to-text";
+import {isDiscarded} from "../utils/protocolDiscard.mjs";
 import {createConfigMailboxStore} from "./configMailboxStore.mjs";
 
 export const ROLE_KEY_RE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,39}$/;
@@ -755,6 +756,8 @@ export function createMailboxService({
             if (m.folder !== "sent" || m.status !== "pending" || !m.protocolNr) continue;
             const row=byNr.get(String(m.protocolNr));
             const pe=row?.id===m.protocolId?row.details:null;
+            // Verworfen: nie versenden, auch wenn der Eintrag vorher bestätigt war.
+            if(isDiscarded(pe)){m.status="error";m.sendError="Vom Leiter des Stabes verworfen – nicht versendet";changed=true;continue;}
             if(isConfirmed(pe))ready.push({m,pe});
           }
           const bodies=await store.readBodies(roleId,ready.map(({m})=>m.id));

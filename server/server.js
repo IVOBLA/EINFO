@@ -107,6 +107,7 @@ import {operationalChildren} from "./utils/operationalChildren.mjs";
 import { assertRestoreProcessesStopped } from "./utils/restoreProcessGuard.mjs";
 import { openRequestDataCache, invalidateRequestData } from "./utils/requestDataCache.mjs";
 import { trackRestoreResponse,createRestoreGate, isRestoreReadOnlyStream, isRestoreDiagnostic } from "./utils/restoreGate.mjs";
+import { discardText } from "./utils/protocolDiscard.mjs";
 import { createProtocolSessionLockCleanup } from "./services/protocolSessionLockCleanup.mjs";
 import {createExclusiveMaintenanceRepository,assertNoPersistedMaintenance} from "./services/exclusiveMaintenanceRepository.mjs";
 import { writeRestoreJournal } from "./services/postgresRestoreJournal.js";
@@ -2266,7 +2267,7 @@ function buildAutoPrintTableHtml(entries, { since, until, scope }){
   const generatedLabel = formatAutoPrintDate(until);
   const rowsHtml = entries.map((item) => {
     const createdAt = getProtocolCreatedAt(item);
-    const info = formatAutoPrintInformation(item?.information ?? item?.beschreibung ?? "");
+    const info = formatAutoPrintInformation([discardText(item?.discarded), item?.information ?? item?.beschreibung ?? ""].filter(Boolean).join("\n"));
     const kanal = escapeHtml(normalizeProtocolChannel(item));
     const richtung = escapeHtml(normalizeProtocolDirection(item));
     const anvon = escapeHtml(String(item?.anvon ?? ""));

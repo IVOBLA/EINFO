@@ -86,3 +86,15 @@ test("contact-only updates all active card kinds, including completed, without t
  await assert.rejects(service.edit({scope,actor,id,contactOnly:true,expectedRevision:3,payload:{responsible:null}}),{status:403});
  assert.ok(!calls.some(c=>c[0]==="revise"));
 });
+
+test("in ESAS gezeichnete Fläche folgt der Kachelfarbe, eine eigene Farbe aus der Lagekarte bleibt",async()=>{
+  const geometry={type:"Polygon",coordinates:[]};
+  const section=style=>({...row,card_kind:"section",incident_type:null,section_color:"#2563eb",details:{mapLink:{lid:"x",rev:4,geometry,style}}});
+  const own=fixture({card:section({color:"#2563eb",fillColor:"#2563eb",weight:3})});
+  await own.service.edit({scope,actor,id,payload:{areaColor:"#c62828"}});
+  const link=own.calls.at(-1)[1].input.details.mapLink;
+  assert.deepEqual(link,{lid:"x",rev:5,geometry,style:{color:"#c62828",fillColor:"#c62828",weight:3}});
+  const custom=fixture({card:section({color:"#00ff00"})});
+  await custom.service.edit({scope,actor,id,payload:{areaColor:"#c62828"}});
+  assert.deepEqual(custom.calls.at(-1)[1].input.details.mapLink,{lid:"x",rev:4,geometry,style:{color:"#00ff00"}});
+});

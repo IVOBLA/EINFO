@@ -585,8 +585,8 @@
   }
 
   var firstSync = true;
-  function applyLinks(list) {
-    var byLid = new Map();
+  function applyLinks(list, removedLids) {
+    var byLid = new Map(), deleted = new Set(removedLids || []);
     list.forEach(function (l) { byLid.set(l.lid, l); });
     var previous = st.links;
     st.links = byLid;
@@ -605,6 +605,16 @@
         if (normGeom(geometryOf(layer)) !== normGeom(link.geometry))
           return stripLink(layer, "Importierte Fläche weicht vom ESAS-Stand ab – als normale Zeichnung übernommen (" + link.title + ").");
         adopt(layer, link);
+        return;
+      }
+      if (!link && deleted.has(lid)) {
+        // In der ESAS-Karte mit „Fläche entfernen“ gelöscht: auch hier herausnehmen.
+        var title = labelOf(layer);
+        delete st.pending[lid]; savePending();
+        st.known.delete(lid); st.tracked.delete(layer); st.groupMembers.delete(layer);
+        removeLayer(layer);
+        if (window.savePoint) window.savePoint();
+        notice("„" + title + "“: Fläche wurde in ESAS entfernt.");
         return;
       }
       if (!link) {
@@ -647,7 +657,7 @@
     syncRunning = true;
     api("GET", API).then(function (d) {
       st.online = true; st.ready = true; st.canEdit = d.canEdit === true;
-      applyLinks(Array.isArray(d.links) ? d.links : []);
+      applyLinks(Array.isArray(d.links) ? d.links : [], Array.isArray(d.removed) ? d.removed : []);
       flushPending();
       if (snapshotSettings().on) refreshSnapshotData();
     }).catch(function (e) {

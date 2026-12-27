@@ -33,8 +33,8 @@ Die Plus-Schaltfläche und **+ Eintrag anlegen** erscheinen nur mit wirksamem Me
 
 * **MS – Meldestelle** – führt das Protokoll: erfasst alle ein- und ausgehenden Meldungen, leitet sie an die
   zuständigen Rollen weiter, überwacht die Erledigung und schließt Einträge mit **Erledigt** ab.
-* **LtStb / LtStbStv** – bestätigen Einträge, geben Aufträge frei, setzen die Priorität und legen Aufgaben aus
-  Maßnahmen an.
+* **LtStb / LtStbStv** – bestätigen Einträge, geben Aufträge frei, verwerfen Meldungen, setzen die Priorität und legen
+  Aufgaben aus Maßnahmen an.
 * **S3 – Einsatz** – übernimmt diese Aufgaben, wenn LtStb und LtStbStv nicht angemeldet sind.
 * **S2 – Lage** – empfängt Lagemeldungen; eingehende Lagemeldungen werden S2 automatisch als Maßnahme zugewiesen.
 * **S1, S4, S5, S6** – empfangen Meldungen über das Empfängerfeld „ergeht an“.
@@ -58,8 +58,8 @@ Die Protokolleinträge als Datei (Geschäftsbuch, Meldungshistorie, jeweils CSV 
 
 ### Filter „Offen“ / „Alle“
 
-* **Offen** (Standard) – nur Einträge, die noch nicht erledigt sind.
-* **Alle** – alle Einträge einschließlich erledigter.
+* **Offen** (Standard) – nur Einträge, die weder erledigt noch verworfen sind.
+* **Alle** – alle Einträge einschließlich erledigter und verworfener.
 
 Daneben steht die Anzahl der angezeigten Einträge. Öffnen Sie die Meldestelle über die Glocke (neue Meldungen) am
 Einsatz- oder Aufgabenboard, ist zusätzlich auf Ihre Rolle gefiltert; „Offen“ und „Alle“ gelten dabei weiter.
@@ -116,6 +116,7 @@ Ist **DEMOMODUS AKTIV** sichtbar, entfällt diese stabsabhängige Sperre. Alle g
 
 | Symbol | Farbe | Bedeutung |
 |---|---|---|
+| ✕ | Rot | Verworfen – vollständig gesperrt. Der Meldetext ist durchgestrichen und trägt den Vermerk **VERWORFEN**. |
 | ✓ | Grün | Von der Meldestelle erledigt – endgültig, nicht mehr änderbar. |
 | ★ | Amber | Von LtStb oder LtStbStv bestätigt, von der Meldestelle noch nicht erledigt. |
 | (leer) | – | Weder bestätigt noch erledigt. |
@@ -343,6 +344,7 @@ Solange die Bestätigung fehlt, kann die Meldestelle den Eintrag **bearbeiten, a
 | Amber – Rollensperre | Der Eintrag wurde von einer anderen Rolle bestätigt; nur diese Rolle kann ihn ändern. |
 | Amber – Bestätigung | Bestätigungspflichtige ausgehende Meldung ohne Bestätigung: Druck für die MS gesperrt, Bearbeiten möglich. |
 | Grün – Erledigt | Von der Meldestelle erledigt; keine Änderungen mehr möglich. |
+| Rot – VERWORFEN | Vom Leiter des Stabes verworfen, mit Name, Zeit und Grund; keine Änderungen mehr möglich. |
 
 ## Was nach dem Speichern noch geändert werden kann
 
@@ -386,12 +388,40 @@ Meldungsformular dem Archiv beiliegt!“
 * **OK** – Abschluss; im Ausdruck steht „Der Benutzer \[Name\] bestätigt, dass der LtStb manuell abgezeichnet hat!“.
 * **Abbrechen** – zurück zum Formular, um zuerst die digitale Bestätigung einzuholen.
 
+## Verwerfen – Entscheidung des Leiters des Stabes
+
+Mit **Verwerfen** wird eine gespeicherte Meldung ungültig, die noch nicht erledigt ist. Sie wird **nicht gelöscht**:
+Protokollnummer, Inhalt und Verlauf bleiben erhalten.
+
+| Rolle | Darf verwerfen |
+|---|---|
+| LtStb, LtStbStv | jederzeit bis „Erledigt“ |
+| S3 | nur, wenn weder LtStb noch LtStbStv angemeldet ist (wie bei der Bestätigung) |
+| MS | nur, wenn der Leiter des Stabes die Meldung **am Ausdruck** verworfen hat. Die Meldestelle bestätigt das im Dialog. Nicht möglich, wenn der Leiter des Stabes die Meldung schon in ESAS bestätigt hat. |
+
+1. Meldung öffnen und **Verwerfen** wählen.
+2. Auf Wunsch einen **Grund** eintragen und mit **Meldung verwerfen** bestätigen.
+
+Danach gilt:
+
+* Die Meldung ist **vollständig gesperrt**, auch für den Leiter des Stabes und die Meldestelle. Das lässt sich nicht
+  rückgängig machen. Ist der Inhalt doch nötig, legen Sie eine neue Meldung an.
+* Formular, Übersicht (Filter **Alle**), Ausdruck, Geschäftsbuch und Meldungshistorie zeigen **VERWORFEN** mit Name,
+  Zeit und Grund.
+* Sie wird nicht mehr verteilt: **Erledigt** und der Mehrkopien-Druck sind gesperrt. **Drucken (1 Kopie)** liefert ein
+  Blatt mit dem Vermerk **VERWORFEN** für die Ablage.
+* Eine E-Mail der Meldestelle, die auf die Bestätigung wartet, wird nicht versendet.
+* Bereits angelegte Aufgaben bleiben bestehen. Neue Aufgaben entstehen daraus nicht.
+
+Nach „Einsatz beenden“ ist kein Verwerfen mehr möglich, weil das Geschäftsbuch dann abgeschlossen ist.
+
 ## Drucken
 
 | Rolle | Druckverhalten |
 |---|---|
 | MS – Eingang vor „Erledigt“ | **Drucken (1 Kopie)** – eine einzelne Kopie des gespeicherten Eingangs, um die Meldung dem Leiter des Stabes zur Kontrolle vorzulegen. Handschriftliche Änderungen des Leiters des Stabes am Ausdruck kann die Meldestelle danach noch einarbeiten. |
 | MS – Ausgang vor „Erledigt“ | kein Druck; Ausgänge werden von der erstellenden Stabsstelle gedruckt. |
+| MS – verworfene Meldung | **Drucken (1 Kopie)** – ein Blatt mit dem Vermerk **VERWORFEN** für die Ablage; kein Mehrkopien-Druck. |
 | MS – nach „Erledigt“ | **Drucken** – Mehrkopien-Druck gemäß Empfängerliste (erneut druckbar). |
 | alle anderen | **Drucken (1 Kopie)** – eine einzelne Kopie, auch vor dem Abschluss (mit Sicherheitsabfrage). |
 | Admin | zusätzlich **Leer drucken** – leeres Meldungsformular zum handschriftlichen Ausfüllen (mit Passmarken, wenn im Adminpanel eingestellt). |

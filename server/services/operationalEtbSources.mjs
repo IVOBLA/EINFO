@@ -2,6 +2,7 @@
 // history from the mutable current board, and never use a CSV/JSON fallback.
 import {createHash} from "node:crypto";
 import {etbActorLabel,etbIncidentRulePrefix} from "../utils/etbAutomation.mjs";
+import {discardText} from "../utils/protocolDiscard.mjs";
 import {prepared} from "./operationalRepository.mjs";
 
 const text=value=>String(value??"").trim();
@@ -38,12 +39,13 @@ export function projectCoreEtbEvents(rows,{id,generation}){
       const isCreate=row.action==="create";
       const isChanged=p&&(!equal([p.sender,p.content,p.direction,p.message_type],[s.sender,s.content,s.direction,s.message_type])||
         direction==="aus"&&!equal(unique([...(p.recipients||[]).map(r=>r.label),p.details?.ergehtAnText]),recipients));
-      if(!isCreate&&!isChanged)continue;
+      const isDiscard=row.action==="discard";
+      if(!isCreate&&!isChanged&&!isDiscard)continue;
       const gz=Number(s.gz);
       if(!Number.isSafeInteger(gz)||gz<1||gz>2147483647)continue;
       result.push({...base,key:keyFor(row),direction,address,sender:direction==="ein"?address:etbActorLabel(label(row),isCreate?[s.details?.meta?.createdByRole]:[]),
         rule:isCreate?(direction==="ein"?"message.in":"message.out"):"message.changed",
-        information:bounded((isCreate?(direction==="ein"?"Eingang erfasst: ":"Ausgang erfasst: "):"Meldungsinhalt geändert: ")+bounded(s.content,9500)),
+        information:isDiscard?bounded(discardText(s.details?.discarded)+": "+bounded(s.content,9000)):bounded((isCreate?(direction==="ein"?"Eingang erfasst: ":"Ausgang erfasst: "):"Meldungsinhalt geändert: ")+bounded(s.content,9500)),
         gz,gzId:row.entity_id});
     }else if(row.family==="incident"){
       const incident={incidentId:row.entity_id,incidentLabel:incidentLabel(s),cardKind:s.card_kind??"incident"};

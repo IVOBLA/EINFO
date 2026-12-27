@@ -60,6 +60,11 @@ praktischer Auswirkung.
 
 * *Geändert:* Beim Deaktivieren einer Gruppe oder Einheit ist ein Grund verpflichtend anzugeben (maximal 500 Zeichen). Die Dauer bleibt optional. Der Grund wird im Einsatzboard und in der S1-Kräfteverwaltung angezeigt, solange die Nicht-Verfügbarkeit besteht.
 
+### Abschnitte und freie Bereiche als Fläche
+
+* *Neu:* In der ESAS-Karte lassen sich Abschnitte und freie Bereiche als Fläche zeichnen, ändern und entfernen. Es sind
+  dieselben Flächen wie in der Lagekarte, jede Änderung erscheint auf beiden Karten.
+
 ### Verantwortlicher je Kachel
 
 * *Neu (in Prüfung):* Für Einsatzstellen, Abschnitte und freie Bereiche kann der aktuell Verantwortliche mit
@@ -141,6 +146,9 @@ praktischer Auswirkung.
   Meldung nicht im Mehrkopien-Druck gedruckt, nicht erledigt und nicht vom LtStb bestätigt ist; ein Einzeldruck
   (1 Kopie) zur Vorlage beim LtStb sperrt nicht, damit dessen handschriftliche Änderungen eingearbeitet werden können. Wartet eine Meldung auf die Bestätigung,
   ist nur der Druck gesperrt. Die Priorität bleibt LtStb bzw. S3 vorbehalten.
+* *Neu:* Der Leiter des Stabes kann Meldungen **verwerfen**. Entscheidet er am Ausdruck, trägt es die Meldestelle nach.
+  Die Meldung bleibt erhalten, ist vollständig gesperrt und in Übersicht, Ausdruck und Geschäftsbuch als
+  **VERWORFEN** gekennzeichnet.
 * *Neu:* Richtung **intern** für stabsinterne Meldungen; **Betreff** wird für das Geschäftsbuch erfasst.
   **Anmerkungen** werden automatisch aus Empfängern und Bearbeitungsverantwortlichen übernommen; die doppelte
   Eingabe entfällt, vorhandene Anmerkungen bleiben erhalten.

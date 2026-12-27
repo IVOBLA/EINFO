@@ -4,7 +4,7 @@
 import {isDeepStrictEqual} from "node:util";
 import {subjectFromInformation} from "../utils/geschaeftsbuch.mjs";
 const format=new Intl.DateTimeFormat("de-AT",{timeZone:"Europe/Vienna",year:"numeric",month:"2-digit",day:"2-digit",hour:"2-digit",minute:"2-digit",hourCycle:"h23"});
-const fields=["zu","anmerkungen","rueckmeldung1","ergehtAnText","prioritaet","lagebericht","verantwortliche","otherRecipientConfirmation","msManualLtStbConfirmation","directCommunication","meta"];
+const fields=["zu","anmerkungen","rueckmeldung1","ergehtAnText","prioritaet","lagebericht","verantwortliche","otherRecipientConfirmation","msManualLtStbConfirmation","directCommunication","discarded","meta"];
 export function protocolWallTime(value){
   const d=new Date(value);
   if(!Number.isFinite(d.getTime()))throw Error("Ungültige Meldungszeit in Core");
@@ -41,7 +41,7 @@ export function projectOperationalProtocol(entries,history,prints,context){
     if(!row)continue;
     const after=projectOperationalProtocolRow(entry.snapshot,context);
     const before=row.history.at(-1)?.after;
-    const action=entry.action==="create"?"create":entry.action==="ms_done"?"ms_done":entry.action==="finalize"?"finalize":entry.action==="ms_manual_ltstb_confirm"?"ms_manual_ltstb_confirm":"update";
+    const action=entry.action==="create"?"create":entry.action==="ms_done"?"ms_done":entry.action==="finalize"?"finalize":entry.action==="ms_manual_ltstb_confirm"?"ms_manual_ltstb_confirm":entry.action==="discard"?"discard":"update";
     const event={ts:new Date(entry.recorded_at).getTime(),action,by:entry.actor_label,after,
       ...(before?{changes:diff(before,after)}:{})};
     row.history.push(event);row.versions.set(Number(entry.revision),after);

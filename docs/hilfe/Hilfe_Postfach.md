@@ -173,6 +173,8 @@ gilt beim Schreiben:
 * In der Liste steht „⏳ wartet auf Bestätigung LtStb“.
 * Sobald der LtStb den Protokolleintrag bestätigt hat, versendet ESAS die E-Mail automatisch (innerhalb
   weniger Sekunden) und zeigt „bestätigt von …“ an.
+* Hat der LtStb den Protokolleintrag verworfen, wird die E-Mail nicht versendet. Bei der Nachricht steht der Grund
+  „Vom Leiter des Stabes verworfen – nicht versendet“.
 * Mit **Zurückziehen** wird eine noch wartende E-Mail verworfen. Der Protokolleintrag bleibt bestehen.
 
 ## E-Mails löschen

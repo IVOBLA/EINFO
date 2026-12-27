@@ -79,6 +79,7 @@ export function createOperationalProtocolRoutes({domain,requireAuth,requireJourn
     const requestKey=clientRequestId===undefined?randomUUID():sanitizeClientRequestId(clientRequestId);
     if(!requestKey)throw fail("Meldungsanfrage-ID ungültig");
     delete payload.directCommunication;
+    delete payload.discarded;
     if(req.einfoMailAttested===true){
       const dc=sanitizeDirectCommunication(c.payload.directCommunication);
       if(dc)payload.directCommunication=dc;
@@ -99,6 +100,9 @@ export function createOperationalProtocolRoutes({domain,requireAuth,requireJourn
   const finalize=(c,req)=>commands.finalize({...c,nr:nrOf(req),manualLtStbConfirm:c.payload.manualLtStbConfirm??false});
   router.post("/:nr(\\d+)/finalize",...write(finalize,null,true));
   router.post("/:nr(\\d+)/ms-done",...write(finalize,null,true));
+  // Verwerfen: LtStb (Vertretung wie bei der Bestätigung) oder Meldestelle mit Papierentscheidung des LtStb.
+  router.post("/:nr(\\d+)/discard",...write((c,req)=>commands.discard({...c,nr:nrOf(req),
+    reason:c.payload.reason??"",paperDecision:c.payload.paperDecision??false}),edit,true));
   router.use((err,_req,res,next)=>{
     if(err.message==="DUPLICATE_SUSPECT"){
       const wall=protocolWallTime(err.existingEventAt);

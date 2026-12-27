@@ -1,6 +1,7 @@
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { readVersionedJson } from "./versionedJson.mjs";
+import { discardText } from "./protocolDiscard.mjs";
 import { readJsonArrayStrict, withProtocolLock, writeJsonWithBackup } from "./atomicFile.mjs";
 
 // Info E-31, Abschnitt C/3 und Formular S6: ausschließlich fachliche Geschäftsbuchfelder.
@@ -39,7 +40,7 @@ export function businessCsv(items) {
     const forwarded = Array.isArray(item.ergehtAn) ? item.ergehtAn.filter(Boolean).join(", ") : "";
     const responsible = [...new Set((Array.isArray(item.massnahmen) ? item.massnahmen : [])
       .map(m => String(m?.verantwortlich ?? "").trim()).filter(Boolean))].join(", ");
-    const notes = [forwarded && "Weiterleitung: " + forwarded,
+    const notes = [item.discarded && "VERWORFEN – " + discardText(item.discarded), forwarded && "Weiterleitung: " + forwarded,
       responsible && "Bearbeitung: " + responsible, item.anmerkungen].filter(Boolean).join("; ");
     return [item.nr, registered ? date.format(registered) : "",
       registered ? time.format(registered) : "", incoming ? "x" : "", outgoing ? "x" : "",

@@ -10,7 +10,7 @@ Der Schirm **Protokolle** (Button **P** rechts unten, Adresse `/#/protokolle`) b
 |---|---|---|
 | Einsatztagebuch (ETB) | Eigenständige Chronologie wesentlicher Ereignisse, Entscheidungen und Maßnahmen (S3). | Einsatztagebuch.csv / .xlsx |
 | Geschäftsbuch – Übersicht | Eine Zeile je Geschäftszahl (GZ) mit aktuellem Bearbeitungsstand. | Geschaeftsbuch.csv / .xlsx |
-| Geschäftsbuch – Meldungshistorie | Fortlaufendes Meldungsjournal: eine Zeile je Anlage, Änderung, Druck oder Erledigung. | protocol.csv / .xlsx |
+| Geschäftsbuch – Meldungshistorie | Fortlaufendes Meldungsjournal: eine Zeile je Anlage, Änderung, Druck, Erledigung oder Verwerfen. | protocol.csv / .xlsx |
 | Lagejournal | Änderungen an Lage und Einsatzstellen. | Lage_log.csv / .xlsx |
 
 Jede Karte nennt Dateiname und den **tatsächlichen Zeitraum** der enthaltenen Einträge (oder einen Hinweis, wenn

@@ -329,6 +329,24 @@ test("Meldestelle: Versand erst nach Bestätigung durch LtStb", async () => {
   assert.equal(sent.length, 1);                                    // nicht doppelt
 });
 
+test("Verworfener Protokolleintrag: wartende Mail wird nie versendet, auch wenn er vorher bestätigt war", async () => {
+  const id = "fa0a3db9-9226-4900-8fb0-2e45ddc3de5f", scope = { id: "event-A", generation: null };
+  const details = { otherRecipientConfirmation: { confirmed: true, by: "Chef" }, discarded: { by: "Chef" } };
+  const domain = { snapshot: async (fn) => fn({ scenario_id: scope.id, generation: null }, { protocol: { listByGz: async () => [{ id, gz: 1, details }] } }) };
+  const { svc, sent, dataDir } = setup({ domain, fetchFn: async () => ({ ok: true, status: 200,
+    headers: new Headers({ "X-EINFO-Operational-Scope": JSON.stringify(scope) }), json: async () => ({ ok: true, nr: 1, id }) }) });
+  try {
+    await svc.saveConfig({ mailboxes: { MS: { ...S2, address: "ms@stab.at", confirmBeforeSend: true } } });
+    await svc.send("MS", { to: "a@b.at", subject: "test", text: "x", protocol: { infoTyp: "Information" } }, { scope });
+    await svc.deliverConfirmed();
+    await svc.deliverConfirmed();
+    assert.equal(sent.length, 0);
+    const mail = (await svc.list("MS", { folder: "sent" })).items[0];
+    assert.equal(mail.status, "error");
+    assert.match(mail.sendError, /verworfen/);
+  } finally { fs.rmSync(dataDir, { recursive: true, force: true }); }
+});
+
 test("Löschen: Eingang am Mailserver in den Papierkorb, Gesendet nur lokal", async () => {
   const { imap, svc } = setup();
   await svc.saveConfig({ mailboxes: { S2 } });

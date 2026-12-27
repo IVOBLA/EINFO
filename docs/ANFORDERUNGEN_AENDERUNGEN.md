@@ -1131,3 +1131,24 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Vorgabe:** Bild und Sprache langsamer, der Sprecher spricht wie ein Lehrer.
 - **Umsetzung:** Sprechtempo rund ein Fünftel langsamer, längere Pausen zwischen Sätzen und Szenen, Handlungen erst nach Beginn der Erklärung. Alle 23 Filme neu aufgenommen, sie werden dadurch gut ein Drittel länger.
 - **Anleitung:** `docs/hilfe/Hilfe.md` nennt jetzt 16 Themen in der Gruppe Einführung, darunter die Stabsübung ohne Computer beim Leiter des Stabes.
+
+## 27.12.2026 – Abschnitte und freie Bereiche als Fläche in der ESAS-Karte
+
+- **Vorgabe:** Freie Bereiche und Abschnitte lassen sich in der Lagekarte als Flächen darstellen. Erstellen und Anzeigen muss auch in ESAS möglich sein.
+- **Umsetzung:** Die ESAS-Karte zeigt alle Flächen offener Kacheln. Bei Abschnitten und freien Bereichen lassen sie sich zeichnen, bearbeiten und entfernen. Gespeichert wird dieselbe Verknüpfung wie bei der Lagekarte, es gibt keine zweite Datenhaltung.
+- **Festlegungen:**
+  1. „Fläche entfernen“ in ESAS nimmt die Fläche auch aus den Lagekarten. „Verknüpfung aufheben“ lässt die Zeichnung dort wie bisher stehen.
+  2. Eine Fläche in Kachelfarbe folgt einer Farbänderung der Kachel. Eine in der Lagekarte eigens gewählte Farbe bleibt.
+  3. Rechte wie bisher: Bearbeiten mit Einsatzboard-Schreibrecht, Anzeigen für alle mit Leserecht. Auch nach „Einsatz beenden“ möglich.
+- **Nicht umgesetzt:** Zeichnen schon im Dialog „Einsatzkachel anlegen“ (zuerst Kachel anlegen, dann zeichnen) und Neuzeichnen von Flächen für Einsatzstellen. Deren Flächen aus der Lagekarte werden angezeigt und lassen sich bearbeiten.
+
+## 27.12.2026 – Meldungen verwerfen
+
+- **Vorgabe:** LtStb und Meldestelle (wenn der LtStb auf Papier entscheidet) dürfen Meldungen verwerfen. Sie werden nicht gelöscht, sondern vollständig gesperrt und besonders gekennzeichnet.
+- **Umsetzung:** Schaltfläche „Verwerfen“ im Meldungsformular mit optionalem Grund. Die Meldestelle bestätigt dabei die Entscheidung am Ausdruck. Danach lehnt der Server jede Änderung ab.
+- **Festlegungen:**
+  1. S3 verwirft wie bei der Bestätigung nur, wenn weder LtStb noch LtStbStv angemeldet ist.
+  2. Verwerfen geht bis „Erledigt“ und ist endgültig.
+  3. Hat der LtStb in ESAS bestätigt, kann die Meldestelle nicht mit einer Papierentscheidung verwerfen.
+  4. Wartende E-Mails zu einer verworfenen Meldung werden nicht versendet. Die Simulation beantwortet sie nicht, die Lageanalyse lässt sie aus.
+  5. Bestehende Aufgaben bleiben, weil sie schon begonnen sein können. Für Aufträge und Lagemeldungen entsteht „Verworfen durch …“ als Quelle fürs Einsatztagebuch, behandelt nach der Regel für geänderte Meldungen.

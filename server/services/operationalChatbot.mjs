@@ -9,6 +9,7 @@ import {projectOperationalBoard} from "./operationalBoardProjection.mjs";
 import {projectOperationalProtocolRow} from "./operationalProtocolProjection.mjs";
 import {projectScenarioSettings} from "./operationalScenarioProjection.mjs";
 import {subjectFromInformation} from "../utils/geschaeftsbuch.mjs";
+import {isDiscarded} from "../utils/protocolDiscard.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
 const text=v=>typeof v==="string"?v.trim():"";
 const roles=v=>[...new Set((Array.isArray(v)?v:typeof v==="string"?v.split(/[,;]/):[]).map(normalizeRole).filter(Boolean))];
@@ -18,6 +19,8 @@ function uuid(seed){
   const h=createHash("sha256").update(seed).digest("hex");
   return h.slice(0,8)+"-"+h.slice(8,12)+"-4"+h.slice(13,16)+"-8"+h.slice(17,20)+"-"+h.slice(20,32);
 }
+// Verworfene Meldungen sieht die Simulation nicht: Sie beantwortet sie nicht und leitet nichts daraus ab.
+const openMessages=async(tx,state)=>(await tx.protocol.list()).filter(row=>!isDiscarded(row)).map(row=>projectOperationalProtocolRow(row,state));
 function responseTarget(entries,op){
   if(Number.isFinite(op.bezugNr))return entries.find(p=>p.nr===op.bezugNr);
   if(!/rueckmeldung|rückmeldung/i.test(op.infoTyp||""))return;
@@ -32,7 +35,7 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
     if(typeof getOnlineRoles!=="function")throw fail("Simulationsrollen nicht verfügbar",503);
     const roleState=calculateRoles(await getOnlineRoles());
     const [board,taskBoards,protocol]=await Promise.all([read.board(),read.taskBoards({roleIds:[...roleState.active,...roleState.missing]}),read.protocolEntries()]);
-    return {roles:roleState,board,taskBoards,protocol,scenario:projectScenarioSettings(state),scope:{id:state.scenario_id,generation:state.generation}};
+    return {roles:roleState,board,taskBoards,protocol:protocol.filter(entry=>!isDiscarded(entry)),scenario:projectScenarioSettings(state),scope:{id:state.scenario_id,generation:state.generation}};
   }
   // The benchmark needs the actual state in the fenced transaction, not
   // identities guessed from a model response. This uses the same Core read
@@ -40,7 +43,7 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
   async function captureWithin(tx,state,roleState,lease){
     await lease.assertExclusive();
     const rows=await tx.incidents.list();
-    const protocol=(await tx.protocol.list()).map(row=>projectOperationalProtocolRow(row,state));
+    const protocol=await openMessages(tx,state);
     const board=projectOperationalBoard(rows);
     const revisions={
       incidents:Object.fromEntries(rows.map(row=>[row.id,row.revision])),
@@ -87,7 +90,7 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
       let entries;
       if(strict){
         await strict.lease.assertExclusive();
-        entries=(await tx.protocol.list()).map(row=>projectOperationalProtocolRow(row,state));
+        entries=await openMessages(tx,state);
         const validation=validateSimulationResponse(strict.raw,strict.phase,{
           activeRoles:active,incidentIds:new Set(byId.keys()),protocolNumbers:new Set(entries.map(row=>row.nr))
         });
@@ -164,7 +167,7 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
           await tx.incidents.move({id:row.id,actor,expectedRevision:revised.revision,fromColumnId:row.column_id,toColumnId:target,toIndex:2147483647});
         updated.push(op);
       }
-      entries??=(await tx.protocol.list()).map(row=>projectOperationalProtocolRow(row,state));
+      entries??=await openMessages(tx,state);
       for(const [index,op] of messages.entries()){
         if(!isAllowedOperation(op,active,{allowedRoles,allowExternal:true,operationType:"protokoll.create"})||!text(op.information)){if(strict)throw fail("KI-Meldung nicht zulässig",409);continue;}
         const recipients=roles(op.ergehtAn);

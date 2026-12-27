@@ -2,6 +2,7 @@
 // HTML eines Protokoll-/Meldungsblatts (Druck als PDF über Puppeteer). Gemeinsame Quelle für den Druck
 // (printRoutes.js) und das Einlesen gescannter Meldezettel (Feldpositionen werden aus diesem HTML gemessen).
 import { directCommunicationText } from "./directCommunication.mjs";
+import { discardText } from "./protocolDiscard.mjs";
 
 const CONFIRM_ROLE_INFO = {
   LTSTB: { label: "LtStb", description: "Leiter Stab" },
@@ -120,10 +121,14 @@ export function sheetHtml(item, recipient, nr, scan = null) {
     // E-Mail direkt aus dem Postfach einer Stabsstelle: "Durch S2 direkt kommuniziert 30.11.2026 13:05"
     confirmText = directText;
   }
+  // Verworfene Meldung: roter Vermerk quer über dem Blatt und in der Bestätigungszeile (ersetzt die Bestätigung)
+  const discarded = discardText(item?.discarded);
+  if (discarded) confirmText = discarded.length > 240 ? `${discarded.slice(0, 239)}…` : discarded; // Blatt bleibt einseitig
+  const discardedStamp = discarded ? `<div class="discarded-stamp">VERWORFEN</div>` : "";
   // Noch nicht bestätigt (auch Leerformular): nur Beschriftung und Linie zum händischen Abzeichnen –
   // kein vorgedruckter Name/keine Rolle
   const confirmHtml = confirmText ?
-  `<div class="ea-confirm${confirmActive ? " ea-confirm--active" : ""}"><span class="ea-confirm-text">${esc(confirmText)}</span></div>` :
+  `<div class="ea-confirm${confirmActive || discarded ? " ea-confirm--active" : ""}"><span class="ea-confirm-text">${esc(confirmText)}</span></div>` :
   `<div class="ea-confirm"><span class="ea-confirm-text">Bestätigt durch: <span class="ea-sign"></span></span></div>`;
   // Mit Passmarken: QR-Code (nur gedruckte Meldungen) rechts in der Bestätigungszeile, neben dem Winkel rechts unten
   const confirmSection = scan
@@ -187,6 +192,9 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   .ea-confirm-text { display:block; }
   .ea-sign { display:inline-block; width:70mm; height:1em; vertical-align:baseline; border-bottom:1px solid #6b7280; }
   .ea-confirm--active { color:#dc2626; }
+  .discarded-page { position:relative; }
+  .discarded-stamp { position:absolute; left:0; right:0; top:95mm; text-align:center; transform:rotate(-18deg); z-index:5;
+                     color:#dc2626; opacity:.45; font-size:74px; font-weight:900; letter-spacing:8px; }
 
   /* Meldezettel-Scan: Passmarken = dicke Winkel (L) auf den vier Ecken des Formularrahmens – sie liegen auf dem
      Rahmen und kosten keinen Platz. Gemessen wird die äußere Spitze jedes Winkels. QR-Code (nur Meldungen, 9 mm)
@@ -208,6 +216,7 @@ export function sheetHtml(item, recipient, nr, scan = null) {
   .sbox--on::after { content:"✕"; position:absolute; inset:0; font-size:3mm; line-height:3mm; text-align:center; font-weight:700; }
 </style></head><body>
 ${scan ? `<div class="scan-page" data-sheet-id="${esc(scan.sheetId)}">` : ""}
+${discardedStamp ? `<div class="discarded-page">${discardedStamp}` : ""}
 <div class="sheet">
   <div class="header">
     ${scan ? `<div class="scan-head">
@@ -310,6 +319,7 @@ ${scan ? `<div class="scan-page" data-sheet-id="${esc(scan.sheetId)}">` : ""}
   ${confirmSection}
   ${scan ? ["tl", "tr", "bl", "br"].map((k) => `<span class="scan-mark scan-mark--${k}" data-scan-mark="${k}"></span>`).join("") : ""}
 </div>
+${discardedStamp ? "</div>" : ""}
 ${scan ? `</div>` : ""}
 </body></html>`;
 }

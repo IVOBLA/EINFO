@@ -813,3 +813,25 @@ header .toolbar .interval-capsule input:focus {
 .prose-mail h3 { font-size: 1.05em; font-weight: 700; margin: .4em 0; }
 .prose-mail a { color: #1d4ed8; text-decoration: underline; }
 .prose-mail hr { border: 0; border-top: 1px solid #cbd5e1; margin: .8em 0; }
+
+/* Flächen in der ESAS-Karte (MapAreaControls.jsx) */
+.esas-area-label {
+  max-width: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 1px 6px;
+  border: 1px solid;
+  border-left-width: 4px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.9);
+  color: #0f172a;
+  font-size: 12px;
+  font-weight: 600;
+  pointer-events: none;
+}
+/* Beim Zeichnen dürfen Markierungen keine Klicks abfangen */
+.esas-area-drawing .maplibregl-marker {
+  pointer-events: none;
+  opacity: 0.55;
+}

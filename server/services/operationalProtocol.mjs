@@ -104,12 +104,15 @@ export async function completeProtocolActionsInTransaction(client,{scenarioId,pr
   const ids=[...new Set(protocolIds)].sort();
   // Lock all referenced parents in a deterministic order before touching
   // their actions, so overlapping task completions cannot invert lock order.
-  const found=await client.query(`SELECT id,revision FROM public.protocol_entries
+  const found=await client.query(`SELECT id,revision,details ? 'discarded' AS discarded FROM public.protocol_entries
     WHERE scenario_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR NO KEY UPDATE`,[scenarioId,ids]);
   if(found.rowCount!==ids.length)throw fail("Verknüpfte Meldung nicht gefunden",409);
+  // Verworfene Meldungen sind vollständig gesperrt: Die Aufgabe wird erledigt, die Meldung bleibt unverändert.
+  const open=found.rows.filter(row=>!row.discarded).map(row=>row.id);
+  if(!open.length)return;
   const changed=await client.query(`UPDATE public.protocol_actions SET status='done'
     WHERE entry_id=ANY($1::uuid[]) AND responsibility=$2 AND status IS DISTINCT FROM 'done'
-    RETURNING entry_id`,[ids,responsibility]);
+    RETURNING entry_id`,[open,responsibility]);
   const changedIds=[...new Set(changed.rows.map(row=>row.entry_id))];
   if(!changedIds.length)return;
   const changedSet=new Set(changedIds);
@@ -194,6 +197,8 @@ export function createOperationalProtocol({scenarios,transaction}){
       const r=await client.query("SELECT revision,details FROM public.protocol_entries WHERE scenario_id=$1 AND id=$2 FOR NO KEY UPDATE",[scope.id,id]);
       if(!r.rowCount)throw fail("Meldung nicht gefunden",404);
       if(Number(r.rows[0].revision)!==expectedRevision)throw fail("Meldung wurde bereits geändert",409);
+      // Letzte Sperre für alle Schreibwege (Bearbeiten, Erledigt, Scan, Simulation).
+      if(r.rows[0].details?.discarded)throw fail("DISCARDED",409);
       delete d.details.businessContext;
       if(r.rows[0].details?.businessContext)d.details.businessContext=r.rows[0].details.businessContext;
       await client.query(`UPDATE public.protocol_entries SET event_at=$3,direction=$4,channel=$5,message_type=$6,sender=$7,content=$8,
