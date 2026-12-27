@@ -24,9 +24,13 @@ export default function MapAreaControls({ map, card, cardRef, canEdit, onCardSav
   const [message, setMessage] = useState(null); // {error, text}
   const drawRef = useRef(null);
   const fittedRef = useRef(false);
+  // Stand der Fläche, auf dem die offene Zeichnung beruht. Der Abgleich im Hintergrund ändert ihn nicht, damit der
+  // Server eine zwischenzeitliche Änderung durch andere erkennt (409) statt sie still zu überschreiben.
+  const baseRef = useRef(null);
   const lidRef = useRef(null); // gleiche Kennung bei erneutem Speichern derselben Zeichnung
 
-  const link = useMemo(() => data?.links?.find((l) => String(l.incidentId) === String(card.id)) ?? null, [data, card.id]);
+  const linkIn = useCallback((d) => d?.links?.find((l) => String(l.incidentId) === String(card.id)) ?? null, [card.id]);
+  const link = useMemo(() => linkIn(data), [linkIn, data]);
   const hasArea = isAreaGeometry(link?.geometry);
   const editable = canEdit && card.isEditable !== false && data?.canEdit !== false;
   const kind = KIND_LABEL[card.cardKind] || (card.isArea ? "Abschnitt" : "Einsatz");
@@ -127,13 +131,16 @@ export default function MapAreaControls({ map, card, cardRef, canEdit, onCardSav
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, mode]);
 
-  const start = (next) => { setMessage(null); lidRef.current = null; setMode(next); };
+  const areaBase = (l) => (isAreaGeometry(l?.geometry) ? { lid: l.lid, mapRevision: l.mapRevision } : null);
+  const start = (next) => { setMessage(null); lidRef.current = null; baseRef.current = areaBase(link); setMode(next); };
 
   // Nach einem Konflikt den aktuellen Stand holen; die Zeichnung bleibt offen und kann erneut gespeichert werden.
   const refreshAfterConflict = async () => {
-    const [, board] = await Promise.all([load(), fetchBoard()]);
+    const [areas, board] = await Promise.all([load(), fetchBoard()]);
     const current = Object.values(board?.columns || {}).flatMap((c) => c.items || []).find((c) => String(c.id) === String(card.id));
     if (current) onCardSaved?.(current);
+    baseRef.current = areaBase(linkIn(areas)); // ab jetzt ersetzt „Fläche speichern“ bewusst diesen Stand
+    lidRef.current = null;
   };
 
   const save = async () => {
@@ -145,7 +152,8 @@ export default function MapAreaControls({ map, card, cardRef, canEdit, onCardSav
     setMessage(null);
     try {
       let result;
-      if (hasArea) result = await updateMapArea(link.lid, { mapRevision: link.mapRevision, geometry }, cardRef.current);
+      const base = baseRef.current;
+      if (base) result = await updateMapArea(base.lid, { mapRevision: base.mapRevision, geometry }, cardRef.current);
       else {
         lidRef.current ??= newLinkId();
         result = await linkLagekarteObject({ incidentId: card.id, revision: cardRef.current.revision, lid: lidRef.current,
@@ -157,8 +165,9 @@ export default function MapAreaControls({ map, card, cardRef, canEdit, onCardSav
       setMessage({ text: "Fläche gespeichert. Sie erscheint auch in der Lagekarte." });
     } catch (e) {
       const { status, message: text } = parseApiError(e);
-      if (status === 409) await refreshAfterConflict().catch(() => {});
-      setMessage({ error: true, text: status === 409
+      // 409: geändert, 404: Fläche inzwischen entfernt
+      const reloaded = (status === 409 || status === 404) && await refreshAfterConflict().then(() => true, () => false);
+      setMessage({ error: true, text: reloaded
         ? `${text}. Der aktuelle Stand ist geladen: „Fläche speichern“ übernimmt Ihre Zeichnung, „Abbrechen“ verwirft sie.`
         : "Fläche konnte nicht gespeichert werden: " + text });
     } finally { setBusy(false); }

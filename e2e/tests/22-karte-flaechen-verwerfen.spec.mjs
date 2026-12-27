@@ -46,6 +46,14 @@ async function klicke(page, punkte) {
     await page.waitForTimeout(350); // sonst zählen zwei Klicks als Doppelklick
   }
 }
+async function ziehe(page, von, nach) {
+  const box = await page.locator(".maplibregl-canvas").boundingBox();
+  await page.waitForTimeout(500);
+  await page.mouse.move(box.x + box.width * von[0], box.y + box.height * von[1]);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * nach[0], box.y + box.height * nach[1], { steps: 8 });
+  await page.mouse.up();
+}
 const flaechen = (page, lid) => page.evaluate((id) => window.zeichnungen.getLayers().filter((l) => l.options?.esasLink?.lid === id)
   .map((l) => ({ label: l.infoData?.label, color: l.options.color, ring: l.toGeoJSON().geometry.coordinates[0] })), lid);
 
@@ -80,12 +88,7 @@ for (const [kind, name] of [["section", "Abschnitt"], ["area", "Freier Bereich"]
 
       // Eckpunkt ziehen
       await leiste.getByRole("button", { name: "Fläche bearbeiten" }).click();
-      const box = await page.locator(".maplibregl-canvas").boundingBox();
-      await page.waitForTimeout(500);
-      await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.7);
-      await page.mouse.down();
-      await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.8, { steps: 8 });
-      await page.mouse.up();
+      await ziehe(page, [0.7, 0.7], [0.8, 0.8]);
       await leiste.getByRole("button", { name: "Fläche speichern" }).click();
       await expect(leiste.getByRole("button", { name: "Fläche bearbeiten" })).toBeVisible();
       const vorher = JSON.stringify(link.geometry);
@@ -107,6 +110,42 @@ for (const [kind, name] of [["section", "Abschnitt"], ["area", "Freier Bereich"]
     } finally { await Promise.allSettled([s2.close(), lage.close()]); }
   });
 }
+
+test("Zwei Arbeitsplätze ändern dieselbe Fläche: Konflikt statt stillem Überschreiben @prio1", async ({ browser }) => {
+  test.setTimeout(120_000);
+  const a = await asRole(browser, "S2"), b = await asRole(browser, "S2");
+  try {
+    const title = uniq("Konflikt"), leiste = (s) => s.page.getByTestId("map-area-controls");
+    const knopf = (s, name) => leiste(s).getByRole("button", { name }).click();
+    const stand = async () => (await links(a.api)).links.find((l) => l.title === title);
+    await neueKachel(a.page, title, "section");
+    await oeffneKarte(a.page, title);
+    await knopf(a, "Fläche zeichnen");
+    await klicke(a.page, [[0.3, 0.3], [0.7, 0.3], [0.7, 0.7], [0.3, 0.7]]);
+    await knopf(a, "Fläche speichern");
+    await expect(leiste(a).getByRole("status")).toContainText("Fläche gespeichert");
+
+    // A beginnt zu bearbeiten, B ändert und speichert zuerst
+    await knopf(a, "Fläche bearbeiten");
+    await b.page.goto("/");
+    await oeffneKarte(b.page, title);
+    await knopf(b, "Fläche bearbeiten");
+    await ziehe(b.page, [0.7, 0.7], [0.65, 0.65]); // gleiche Ansicht: höchste Zoomstufe, Fläche mittig
+    await knopf(b, "Fläche speichern");
+    await expect(leiste(b).getByRole("status")).toContainText("Fläche gespeichert");
+    const vonB = await stand();
+    expect(vonB.mapRevision).toBe(2);
+    await a.page.waitForTimeout(2500); // Abgleich im Hintergrund bei A abwarten
+
+    await ziehe(a.page, [0.7, 0.7], [0.8, 0.8]);
+    await knopf(a, "Fläche speichern");
+    await expect(leiste(a).getByRole("status")).toContainText("Der aktuelle Stand ist geladen");
+    expect(await stand()).toEqual(vonB); // nichts überschrieben
+    await knopf(a, "Fläche speichern"); // ausdrücklich übernehmen
+    await expect(leiste(a).getByRole("status")).toContainText("Fläche gespeichert");
+    expect((await stand()).mapRevision).toBe(3);
+  } finally { await Promise.allSettled([a.close(), b.close()]); }
+});
 
 test("Meldung verwerfen: LtStb selbst, Meldestelle nach Papierentscheidung, danach gesperrt @prio1", async ({ browser }, testInfo) => {
   test.setTimeout(180_000);
