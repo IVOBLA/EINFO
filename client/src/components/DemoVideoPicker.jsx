@@ -1,18 +1,7 @@
 import React,{useEffect,useRef,useState} from "react";
 
-// Videoauswahl beim Start im Demomodus. Wird einmal je Anmeldung und Browser-Tab
-// angeboten; Schließen (✕, Esc, Klick daneben) beendet die Auswahl ohne Video.
-export const DEMO_VIDEO_OFFERED_KEY="einfo.demoVideos.offered";
-
-export function demoVideoOfferPending(){
-  try{return sessionStorage.getItem(DEMO_VIDEO_OFFERED_KEY)!=="1";}catch{return true;}
-}
-export function markDemoVideoOffered(){
-  try{sessionStorage.setItem(DEMO_VIDEO_OFFERED_KEY,"1");}catch{}
-}
-export function resetDemoVideoOffer(){
-  try{sessionStorage.removeItem(DEMO_VIDEO_OFFERED_KEY);}catch{}
-}
+// Videoauswahl beim Start im Demomodus; wann sie erscheint, regelt utils/demoVideoOffer.mjs.
+// Schließen (✕, Esc, Klick daneben) beendet die Auswahl ohne Video.
 
 // Ohne Vorschaubild (ältere Installationen): Standbild aus dem Video nach der Anfangsanimation.
 const FALLBACK_PREVIEW_S=20;

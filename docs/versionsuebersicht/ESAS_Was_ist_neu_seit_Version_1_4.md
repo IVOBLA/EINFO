@@ -15,7 +15,7 @@ praktischer Auswirkung.
 
 ## 1. Auf einen Blick
 
-* **Demomodus (behoben):** Die Filmauswahl bleibt nach der Anmeldung von LtStb und S2 sichtbar; sie erscheint erst nach dem automatischen Wechsel zur endgültigen Arbeitsansicht.
+* **Demomodus (behoben):** Die Filmauswahl bleibt nach der Anmeldung von LtStb und S2 sichtbar; sie erscheint erst nach dem automatischen Wechsel zur endgültigen Arbeitsansicht. Sie öffnet sich nur einmal je Anmeldung, auch wenn weitere Tabs oder Fenster geöffnet werden.
 
 * **Checklisten-Import/-Export:** CSV (Excel) oder JSON pro Rolle; Probelauf mit Zeilenergebnissen und ausdrücklich bestätigtem Ersetzen.
 

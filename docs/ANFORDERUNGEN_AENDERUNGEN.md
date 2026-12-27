@@ -1152,3 +1152,9 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
   3. Hat der LtStb in ESAS bestätigt, kann die Meldestelle nicht mit einer Papierentscheidung verwerfen.
   4. Wartende E-Mails zu einer verworfenen Meldung werden nicht versendet. Die Simulation beantwortet sie nicht, die Lageanalyse lässt sie aus.
   5. Bestehende Aufgaben bleiben, weil sie schon begonnen sein können. Für Aufträge und Lagemeldungen entsteht „Verworfen durch …“ als Quelle fürs Einsatztagebuch, behandelt nach der Regel für geänderte Meldungen.
+
+## 27.12.2026 – Demomodus: Videoauswahl nur einmal nach der Anmeldung
+
+- **Vorgabe:** Die Videos dürfen nur einmal nach dem Login angezeigt werden. Ersetzt die Regel „einmal je Anmeldung und Browser-Tab“ vom 10.12.2026.
+- **Umsetzung:** Ein Angebot je Anmeldung für alle Tabs und Fenster des Browsers. Neuladen und weitere Tabs zeigen die Auswahl nicht mehr. Die Statusseite zeigt sie jetzt auch im produktiven Einstieg nicht.
+- **Festlegung:** Wird der Demomodus erst nach der Anmeldung aktiviert, erscheint die Auswahl bei der nächsten Anmeldung, nicht mitten in der Arbeit.

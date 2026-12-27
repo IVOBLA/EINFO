@@ -1,5 +1,6 @@
 import React,{createContext,useCallback,useContext,useEffect,useRef,useState} from "react";
-import DemoVideoPicker,{demoVideoOfferPending,markDemoVideoOffered} from "./DemoVideoPicker.jsx";
+import DemoVideoPicker from "./DemoVideoPicker.jsx";
+import {takeDemoVideoOffer} from "../utils/demoVideoOffer.mjs";
 
 const DemoContext=createContext({state:null,statusError:"",applyStatus:()=>{}});
 export function useDemoMode(){return useContext(DemoContext);}
@@ -39,17 +40,15 @@ export default function DemoModeProvider({children,offerVideos=false}){
     const timer=setInterval(refresh,5000);
     return ()=>{stopped=true;clearInterval(timer);};
   },[]);
-  // Videoauswahl einmal nach der Anmeldung anbieten, sobald der Demomodus
-  // bestätigt aktiv ist. Als angeboten markiert wird sofort beim Öffnen, damit
-  // ein Neuladen der Seite das Fenster nicht erneut öffnet. Die Zwischenroute
-  // #/start entscheidet erst über Arbeitsansicht oder /aufgaben (Seitenwechsel).
-  // Dort noch nicht anzeigen oder als angeboten markieren.
+  // Videoauswahl nur einmal je Anmeldung (alle Tabs). Der erste bestätigte Status nach
+  // der Anmeldung löst das Angebot ein, auch bei ausgeschaltetem Demomodus: Wird dieser
+  // erst später aktiviert, öffnet sich das Fenster nicht mitten in der Arbeit. Die
+  // Zwischenroute #/start entscheidet erst über Arbeitsansicht oder /aufgaben
+  // (Seitenwechsel), dort das Angebot noch nicht einlösen.
   useEffect(()=>{
-    if(offerVideos&&hash!=="#/start"&&window.location.hash!=="#/start"&&state?.demoMode&&!videoPicker&&demoVideoOfferPending()){
-      markDemoVideoOffered();
-      setVideoPicker(true);
-    }
-  },[offerVideos,hash,state?.demoMode,videoPicker]);
+    if(!offerVideos||!state||hash==="#/start"||window.location.hash==="#/start")return;
+    if(takeDemoVideoOffer()&&state.demoMode)setVideoPicker(true);
+  },[offerVideos,hash,state]);
   const closeVideoPicker=useCallback(()=>setVideoPicker(false),[]);
   return <DemoContext.Provider value={{state,statusError,applyStatus}}>
     {state?.demoMode&&<div role="status" className="fixed top-0 left-1/2 -translate-x-1/2 z-[100] pointer-events-none bg-amber-500 text-black text-xs font-bold px-4 py-1 rounded-b shadow-md">DEMOMODUS AKTIV</div>}

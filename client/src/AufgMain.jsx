@@ -15,9 +15,10 @@ async function mount() {
   const root = createRoot(el);
   const path = window.location.pathname.replace(/\/+$/, "");
 
+  // Keine Videoauswahl auf der Statusseite (passive Anzeige).
   const withAuth = (node) => (
     <User_AuthProvider>
-      <User_SessionGate fallback={<User_LoginPage/>}><DemoModeProvider offerVideos>{node}</DemoModeProvider></User_SessionGate>
+      <User_SessionGate fallback={<User_LoginPage/>}><DemoModeProvider offerVideos={path!=="/status"}>{node}</DemoModeProvider></User_SessionGate>
     </User_AuthProvider>
   );
 
