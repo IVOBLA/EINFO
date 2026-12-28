@@ -5,7 +5,7 @@ import {AUFGABENSTATUS,initialState,scenarioStep} from "../utils/scenarioEngine.
 import {scriptErrors} from "../utils/scenarioScript.mjs";
 import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
 import {validateSimulationResponse} from "../utils/simulationContract.mjs";
-import {calculateRoles,STABSSTELLEN} from "../utils/simulationRolePolicy.mjs";
+import {calculateRoles,normalizeRole,STABSSTELLEN} from "../utils/simulationRolePolicy.mjs";
 import {needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
 import {isDiscarded} from "../utils/protocolDiscard.mjs";
 import {subjectFromInformation} from "../utils/geschaeftsbuch.mjs";
@@ -19,12 +19,20 @@ const actor={id:"system:simulation",label:"Simulation"};
 const KANAL="CHATBOT",LEITUNG=["LTSTB","LTSTBSTV"];
 const uuid=seed=>{const h=createHash("sha256").update(seed).digest("hex");return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-8${h.slice(17,20)}-${h.slice(20,32)}`;};
 
+/** Geht die Meldung nur an besetzte Stabsstellen? Dann entscheidet dort ein Mensch, sie veranlasst außen noch nichts. */
+function nurAnBesetzte(row,rolle,active){
+  const an=[...(row.recipients??[]).map(r=>[r.id,r.label].map(normalizeRole).find(x=>STABSSTELLEN.has(x))),
+    ...(row.details?.ergehtAnText?.trim()?[undefined]:[])];
+  const gegenstelle=normalizeRole(String(row.sender??"").replace(/^(an|von):\s*/i,""));
+  if(gegenstelle&&gegenstelle!==rolle)an.push(gegenstelle);
+  return an.length>0&&an.every(x=>active.has(x));
+}
 /** Ausgänge des Stabes, die bei der Gegenstelle angekommen sind. LtStb bestätigt vor der Weiterleitung (Vorgabe 26.12.2026). */
 export function releasedMessages(rows,state,{online,done,abNr=0}){
   const active=new Set(online),leitung=LEITUNG.some(r=>active.has(r)),result=[];
   for(const row of rows){
     const nr=Number(row.gz),rolle=row.details?.meta?.createdByRole;
-    if(row.channel===KANAL||!["aus","both"].includes(row.direction)||isDiscarded(row)||!STABSSTELLEN.has(rolle)||done.has(nr)||nr<=abNr)continue;
+    if(row.channel===KANAL||!["aus","both"].includes(row.direction)||isDiscarded(row)||!STABSSTELLEN.has(rolle)||done.has(nr)||nr<=abNr||nurAnBesetzte(row,rolle,active))continue;
     const entry=projectOperationalProtocolRow(row,state);
     const offen=needsProtocolConfirmation(entry)&&!entry.otherRecipientConfirmation?.confirmed&&!entry.msManualLtStbConfirmation?.confirmed;
     if(offen&&leitung)continue;
@@ -74,16 +82,18 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
   }
   const judge=(script,offen,m)=>recognize(script,m.text,{offen:offen.filter(o=>o.rolle===m.rolle)});
   const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr}).filter(m=>!m.wartet);
+  // In einer HTTP-Route ist die Sicht {state,read} schon offen. Eine zweite würde auf eine weitere Core-Verbindung warten.
+  const lesen=(sicht,fn)=>sicht?fn(sicht.state,sicht.read):domain.snapshot(fn,{readOnly:true});
   /** Meldungen, zu denen kein Stichwort passt: Nur sie gehen an das Sprachmodell. Schreibt nichts. */
-  async function unclear(){
+  async function unclear(sicht=null){
     const online=[...await getOnlineRoles()];
     if(!calculateRoles(online).active.length)return [];
-    return domain.snapshot(async(state,read)=>{
+    return lesen(sicht,async(state,read)=>{
       const run=await read?.simulationRun();
       if(!run||run.state.beendet||run.state.angehalten)return [];
       return (await pending(state,read,run,online)).filter(m=>judge(run.script,run.state.offen,m).unklar).slice(0,5)
         .map(m=>({nr:m.nr,revision:m.revision,...recognitionPrompt(run.script,{text:m.text,offen:run.state.offen.filter(o=>o.rolle===m.rolle)})}));
-    },{readOnly:true});
+    });
   }
   // Doppelte Auslösung darf die Übungszeit nicht zweimal vorrücken. Zwischen Prozessen schützt zusätzlich der Schrittzähler.
   let laeuft=false;
@@ -184,10 +194,10 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
         meldungen:result.meldungen.length,aktionen,verworfen};
     });
   }
-  const read=()=>domain.snapshot(async(_state,r)=>r?.simulationRun()??null,{readOnly:true});
+  const read=(sicht=null)=>lesen(sicht,async(_state,r)=>r?.simulationRun()??null);
   /** Kurzfassung für Anzeige und Takt, ohne Drehbuch. */
-  async function status(){
-    const [run,{active,missing}]=await Promise.all([read(),rollen()]);
+  async function status(sicht=null){
+    const [run,{active,missing}]=await Promise.all([read(sicht),rollen()]);
     if(!run)return {vorhanden:false,active,missing};
     const {state}=run;
     return {vorhanden:true,id:run.id,szenario:run.template,begonnenUm:run.begonnen_um,schritt:run.step,minute:state.minute,dauer:run.dauer??null,taktMinuten:run.taktMinuten??null,

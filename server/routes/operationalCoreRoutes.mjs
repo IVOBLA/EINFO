@@ -63,8 +63,8 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     res.json({ok:true});
   });
   // Übungssimulation nach Drehbuch. Der Chatbot steuert Takt und Sprachmodell, geschrieben wird nur hier.
-  router.get("/internal/simulation-status",worker,operationalRead(domain,async(_read,state)=>({scope:scopeOf(state),...await simulation.status()}),{allowEmpty:true}));
-  router.get("/internal/simulation-unclear",worker,operationalRead(domain,async(_read,state)=>({scope:scopeOf(state),fragen:await simulation.unclear()}),{allowEmpty:true}));
+  router.get("/internal/simulation-status",worker,operationalRead(domain,async(read,state)=>({scope:scopeOf(state),...await simulation.status({state,read})}),{allowEmpty:true}));
+  router.get("/internal/simulation-unclear",worker,operationalRead(domain,async(read,state)=>({scope:scopeOf(state),fragen:await simulation.unclear({state,read})}),{allowEmpty:true}));
   router.post("/internal/simulation-start",worker,async(req,res)=>{
     const scope=expectedScope(req),template=await loadExerciseTemplate(req.body?.templateId);
     if(!template)return res.status(404).json({ok:false,error:"Szenario nicht gefunden"});

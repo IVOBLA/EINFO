@@ -126,6 +126,20 @@ pruefe("neue Übung im selben Arbeitsbereich: Meldungen der vorigen wirken nicht
   assert.notEqual((await protokoll()).find(e=>e.nr===spaet).otherRecipientConfirmation?.confirmed,true);
   const nr=await sende("S4","Bitte 200 Sandsäcke zur Tiebelbrücke liefern.");await step();assert.deepEqual((await stand()).state.verarbeitet,[nr]);
 });
+pruefe("Meldung an eine besetzte Stabsstelle veranlasst außen nichts, an eine unbesetzte schon (Codex)",async()=>{
+  await neu(voll);await bis(5);
+  const intern=await sende("S2",damm,{an:"S4",bestaetigt:false});await step();
+  assert.deepEqual((await stand()).state.verarbeitet,[]);assert.equal((await protokoll()).some(e=>e.meta?.bezugNr===intern),false);
+  await sende("S4",damm);await step();assert.equal((await stand()).state.verarbeitet.length,1);
+  await neu(["LTSTB","S2","S3"]);await bis(5);const nr=await sende("S2",damm,{an:"S4",bestaetigt:false});await step();
+  assert.deepEqual((await stand()).state.verarbeitet,[nr]);
+});
+pruefe("Status und unklare Meldungen kommen mit der einen offenen Core-Verbindung aus (Codex)",async()=>{
+  await neu(voll);await bis(5);await sende("S4","Wie geht es dem Weltfrieden?");
+  const lauf2=createOperationalScenarioRun({domain:{snapshot:()=>assert.fail("zweite Verbindung")},getOnlineRoles:async()=>online});
+  const [status,unklar]=await domain.snapshot(async(state,read)=>[await lauf2.status({state,read}),await lauf2.unclear({state,read})],{readOnly:true});
+  assert.equal(status.minute,5);assert.equal(unklar.length,1);
+});
 pruefe("gleichzeitige Schritte: je Prozess genau einer, über Prozesse nie derselbe doppelt",async()=>{
   await neu(voll);await bis(5);let r=await Promise.allSettled([1,2,3].map(()=>lauf.step({scope})));
   assert.equal(r.filter(x=>x.status==="fulfilled").length,1);assert.equal((await stand()).state.minute,10);
