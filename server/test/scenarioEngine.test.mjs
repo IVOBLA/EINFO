@@ -223,6 +223,22 @@ test("mehrere Maßnahmen mit gleichem Material am gleichen Ort: Lieferung wird a
     const m=z.gefahren[g.id].massnahmen;return [m[eins.id],m[zwei.id]].map(x=>[x?.menge??0,x?.wirksam_min!=null]);};
   assert.deepEqual(lauf([200]),[[100,true],[100,true]]);assert.deepEqual(lauf([150]),[[50,false],[100,true]]);assert.deepEqual(lauf([150,50]),[[100,true],[100,true]]);assert.deepEqual(lauf([250]),[[150,true],[100,true]]);
 });
+test("mehrere Orte in einer Meldung: jede Menge an ihren Ort, sonst Rückfrage und keine Lieferung (Codex)",()=>{
+  const k=(text,offen=[])=>recognize(script,text,{offen}).erkannt.map(e=>`${e.ziel.slice(2)}@${e.ort||"?"}:${e.menge}`).join(" "),beide="sandsaecke@tiebelbruecke:100 sandsaecke@hauptplatz:50",frage="sandsaecke@?:0";
+  for(const [text,soll] of [["Bitte insgesamt 150 Sandsäcke liefern, davon 100 zur Tiebelbrücke und 50 zum Hauptplatz.",beide],["100 Sandsäcke zur Tiebelbrücke und 50 zum Hauptplatz.",beide],["100 Sandsäcke zur Tiebelbrücke, 50 zum Hauptplatz",beide],
+    ["Sind 150 Sandsäcke verfügbar? Dann bitte 100 zur Tiebelbrücke liefern und 50 zum Hauptplatz.",beide],["Je 100 Sandsäcke zur Tiebelbrücke und zum Hauptplatz","sandsaecke@tiebelbruecke:100 sandsaecke@hauptplatz:100"],
+    ["Bitte 200 Sandsäcke, davon 150 zur Tiebelbrücke und 100 zum Hauptplatz.",frage],["200 Sandsäcke zur Tiebelbrücke, davon 50 zum Hauptplatz",frage],["Sandsäcke zur Tiebelbrücke, 100 zum Hauptplatz",frage],
+    ["100 Sandsäcke zur Tiebelbrücke und zum Hauptplatz","sandsaecke@?:100"],["200 Sandsäcke liefern, davon 100 zur Tiebelbrücke und der Rest zum Hauptplatz","sandsaecke@?:200"],
+    ["200 Sandsäcke vom Hauptplatz zur Tiebelbrücke bringen",`sandsaecke@tiebelbruecke:200`],["200 Sandsäcke zur Tiebelbrücke, davon 100 sofort","sandsaecke@tiebelbruecke:200"],["Bitte Sandsäcke zur Tiebelbrücke. 200 Stück.","sandsaecke@tiebelbruecke:200"],
+    ["2 Pumpen zum Hauptplatz und 3 zum Altenheim","pumpen@hauptplatz:2 pumpen@altenheim:3"]])assert.equal(k(text),soll,text);
+  const offen=menge=>[{rolle:"S4",ziel:"r:sandsaecke",ort:"",menge,fehlt:menge?["ort"]:["ort","menge"]}];
+  assert.equal(k("100 zur Tiebelbrücke und 50 zum Hauptplatz",offen(0)),beide);assert.equal(k("100 zur Tiebelbrücke und 50 zum Hauptplatz",offen(150)),beide);
+  assert.equal(k("100 zur Tiebelbrücke und 50 zum Hauptplatz",offen(200)),frage);assert.equal(k("Zur Tiebelbrücke und zum Hauptplatz",offen(200)),frage);
+  let z=scenarioStep(script,initialState(script),{angemeldet:ALLE}).state;const vorrat=z.bestand.sandsaecke;
+  const erkannt=recognize(script,"Bitte insgesamt 200 Sandsäcke liefern, davon 100 zur Tiebelbrücke und 100 zum Hauptplatz.").erkannt;z=scenarioStep(script,z,{angemeldet:ALLE,meldungen:[{nr:1,rolle:"S4",erkannt}]}).state;
+  assert.equal(z.bestand.sandsaecke,vorrat-200);assert.deepEqual(z.lieferungen.map(l=>[l.ort,l.menge]),[["tiebelbruecke",100],["hauptplatz",100]]);
+  assert.equal(Object.values(z.gefahren).map(g=>g.massnahmen["damm-sichern"]).find(Boolean).wirksam_min,null,"100 von 200 sichern den Damm nicht");
+});
 test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];
   for(const [text,soll] of [
