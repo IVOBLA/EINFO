@@ -89,7 +89,7 @@ pruefe("nichts getan: Einsatzstellen aus dem Drehbuch kommen auf das Board",asyn
 pruefe("unbestätigt wirkt nicht, nach der Bestätigung schon; mit Meldestelle erst nach „Erledigt“; verworfen nie",async()=>{
   const bestand=async()=>(await stand()).state.bestand.sandsaecke;
   await neu(voll);await bis(5);let nr=await sende("S4",damm,{bestaetigt:false});await bis(15);assert.equal(await bestand(),500);
-  await commands.edit({scope,nr,actor:who("LTSTB"),payload:{otherRecipientConfirmation:{confirmed:true}}});await bis(20);assert.equal(await bestand(),300);
+  await commands.edit({scope,nr,actor:who("LTSTB"),payload:{otherRecipientConfirmation:{confirmed:true}}});await commands.release({scope,nr,actor:who("LTSTB")});await bis(20);assert.equal(await bestand(),300);
   await neu([...voll,"MS"]);await bis(5);nr=await sende("S4",damm);await bis(10);assert.equal(await bestand(),500);
   await commands.finalize({scope,nr,actor:who("MS")});await bis(15);assert.equal(await bestand(),300);
   await neu(voll);await bis(5);nr=await sende("S4",damm,{bestaetigt:false});
@@ -101,6 +101,10 @@ pruefe("LtStb nicht angemeldet: Simulation bestätigt, aber nie eine gerade geö
   await bis(10);assert.equal((await stand()).state.bestand.sandsaecke,500);
   await commands.release({scope,nr,actor:who("S4")});await bis(15);
   assert.deepEqual([(await protokoll()).find(e=>e.nr===nr).otherRecipientConfirmation.by,(await stand()).state.bestand.sandsaecke],["Simulation",300]);
+  // Auch eine schon bestätigte Meldung wirkt nicht, solange jemand sie bearbeitet (Codex).
+  online=voll;const zweite=await sende("S4","Bitte 100 Sandsäcke zur Tiebelbrücke liefern.");await commands.acquire({scope,nr:zweite,actor:who("S4")});
+  await step();assert.equal((await stand()).state.bestand.sandsaecke,300);
+  await commands.release({scope,nr:zweite,actor:who("S4")});await step();assert.equal((await stand()).state.bestand.sandsaecke,200);
 });
 pruefe("keine Stabsstelle angemeldet: kein Schritt, nichts wird geschrieben, danach geht es weiter",async()=>{
   await neu(voll);await bis(10);const vorher=await stand(),p=(await protokoll()).length;

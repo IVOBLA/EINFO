@@ -97,3 +97,11 @@ export function scriptErrors(script,{durationMinutes=null}={}){
   script.einsatzstellen.forEach((e,i)=>{if(!used.has(e.id))add(`einsatzstellen[${i}]`,`„${e.id}“ wird nirgends angelegt`);});
   return errors;
 }
+/** Prüft Dauer, Schrittweite, Takt und Drehbuch einer Vorlage. Eine Schrittweite als Text würde die Übungszeit verfälschen, 0 sie anhalten. */
+export function exerciseErrors(template){
+  const errors=[],{duration_minutes:dauer,simulation}=template,takt=simulation?.llm_interval_minutes,schritt=simulation?.minutes_per_step;
+  if(!Number.isInteger(dauer)||dauer<1||dauer>10080)errors.push("duration_minutes: ganze Zahl von 1 bis 10080 erforderlich");
+  if(schritt!=null&&(!Number.isInteger(schritt)||schritt<1||schritt>60))errors.push("simulation.minutes_per_step: ganze Zahl von 1 bis 60 erforderlich");
+  if(takt!=null&&(typeof takt!=="number"||!(takt>=0.1&&takt<=60)))errors.push("simulation.llm_interval_minutes: Zahl von 0,1 bis 60 erforderlich");
+  return errors.length?errors:scriptErrors(template.drehbuch,{durationMinutes:dauer});
+}

@@ -480,8 +480,8 @@
           <div class="stat-label">Einsatzstellen</div>
         </div>
         <div class="stat-item">
-          <div class="stat-value" id="stat-duration">0:00</div>
-          <div class="stat-label">Dauer</div>
+          <div class="stat-value" id="stat-duration">0 min</div>
+          <div class="stat-label">Übungszeit</div>
         </div>
         <div class="stat-item" id="stat-remaining-container" style="display: none;">
           <div class="stat-value" id="stat-remaining">--:--</div>
@@ -532,7 +532,7 @@
 
     <!-- Operations Output -->
     <section class="card tall">
-      <h2>Operations (LLM-Ausgabe)</h2>
+      <h2>Aktionen des letzten Schritts</h2>
       <div class="scrollable">
         <div id="ops-output" class="ops-output"></div>
       </div>
@@ -628,8 +628,6 @@
     let exerciseId = null;
     let statistics = { simSteps: 0, llmCalls: 0, protocolsCreated: 0, tasksCreated: 0, incidentsCreated: 0 };
     let eventSource = null;
-    let startTime = null;
-    let durationInterval = null;
     let selectedScenarioId = null;
     let activeScenario = null;
     let llmRequestEvents = [];
@@ -673,7 +671,6 @@
     let timeRemaining = null; // Restzeit in Minuten (aus Szenario)
     let durationMinutes = null; // Gesamtdauer des Szenarios
     let waitingForRoles = false; // Ob Simulation auf Rollen wartet
-    let totalPausedMs = 0; // Gesamte pausierte Zeit in ms (vom Server)
 
     // Chat
     const chatInput = document.getElementById("chat-input");
@@ -757,17 +754,9 @@
       eventSource.addEventListener("roles_status_changed", (e) => {
         const data = JSON.parse(e.data);
         waitingForRoles = !!data.waitingForRoles;
-        totalPausedMs = data.totalPausedMs || 0;
 
-        if (waitingForRoles) {
-          addEventToLog("simulation", "Wartet auf aktive Rollen – Zeit pausiert");
-          stopDurationTimer();
-        } else {
-          addEventToLog("simulation", "Rollen wieder aktiv – Simulation fortgesetzt");
-          startDurationTimer();
-        }
-
-        updateStats();
+        addEventToLog("simulation", waitingForRoles ? "Keine Stabsstelle angemeldet – die Übungszeit steht" : "Stabsstelle angemeldet – die Übung läuft weiter");
+        hydrateSimulationStatus({ events: false });
       });
 
       eventSource.onmessage = (e) => {
@@ -857,22 +846,12 @@
           if (!resumeRequested) resetChatConversation();
           simulationRunning = true;
           simulationPaused = false;
-          // Verwende startTime vom Server, falls vorhanden
-          if (data.startTime) {
-            startTime = data.startTime;
-          } else if (!resumeRequested || !startTime) {
-            startTime = Date.now();
-          }
-          startDurationTimer();
-
           if (data.scenario) {
             activeScenario = data.scenario;
             scenarioBadge.textContent = data.scenario.title;
             scenarioBadge.style.display = "inline";
-            controlInfo.innerHTML = `<p><strong>${data.scenario.title}</strong></p>`;
-          } else {
-            hydrateSimulationStatus();
           }
+          hydrateSimulationStatus({ events: false });
 
           appendSimLog(resumeRequested ? "Simulation fortgesetzt." : "Simulation gestartet.");
           addEventToLog(
@@ -958,7 +937,7 @@
         resetChatConversation();
         simulationRunning = false;
         simulationPaused = false;
-        stopDurationTimer();
+        statDuration.textContent = "0 min";
         activeScenario = null;
         scenarioBadge.style.display = "none";
         controlInfo.innerHTML = '<p style="color: #64748b;">Starten Sie eine Simulation mit Szenario-Auswahl</p>';
@@ -1065,13 +1044,6 @@
       while (eventLog.children.length > 100) {
         eventLog.removeChild(eventLog.lastChild);
       }
-    }
-
-    function formatDuration(ms) {
-      const totalSeconds = Math.floor(ms / 1000);
-      const minutes = Math.floor(totalSeconds / 60);
-      const seconds = totalSeconds % 60;
-      return `${minutes}:${seconds.toString().padStart(2, "0")}`;
     }
 
     function formatEventMessage(event) {
@@ -1322,24 +1294,6 @@
       eventLog.innerHTML = items.join("");
     }
 
-    function startDurationTimer() {
-      stopDurationTimer();
-      durationInterval = setInterval(() => {
-        if (startTime && !waitingForRoles) {
-          // Berechne effektive Laufzeit: Gesamtzeit minus pausierte Zeit
-          const effectiveUptime = Date.now() - startTime - totalPausedMs;
-          statDuration.textContent = formatDuration(Math.max(0, effectiveUptime));
-        }
-      }, 1000);
-    }
-
-    function stopDurationTimer() {
-      if (durationInterval) {
-        clearInterval(durationInterval);
-        durationInterval = null;
-      }
-    }
-
     function setBusy(busy) {
       btnStep.disabled = busy || (!simulationRunning && !simulationPaused);
       btnStart.disabled = busy || simulationRunning || simulationPaused;
@@ -1373,7 +1327,7 @@
       controlInfo.innerHTML = '<p style="color: #64748b;">Starten Sie eine Simulation mit Szenario-Auswahl</p>';
     }
 
-    async function hydrateSimulationStatus() {
+    async function hydrateSimulationStatus({ events = true } = {}) {
       try {
         const res = await fetch("/api/sim/status");
         const data = await res.json().catch(() => null);
@@ -1387,41 +1341,19 @@
         timeRemaining = simStatus.timeRemaining;
         durationMinutes = simStatus.durationMinutes;
         waitingForRoles = !!simStatus.waitingForRoles;
-        totalPausedMs = simStatus.totalPausedMs || 0;
-
-        if (simStatus.startTime) {
-          startTime = simStatus.startTime;
-          // Wenn Simulation gestoppt wurde, zeige die finale Dauer (stoppedAt - startTime)
-          if (simStatus.stoppedAt && !simStatus.running && !simStatus.paused) {
-            statDuration.textContent = formatDuration(simStatus.stoppedAt - startTime);
-            stopDurationTimer();
-          } else if (waitingForRoles) {
-            // Wenn auf Rollen gewartet wird, zeige die pausierte Zeit (uptime vom Server)
-            statDuration.textContent = formatDuration(simStatus.uptime || 0);
-            stopDurationTimer(); // Timer stoppen, Zeit ist pausiert
-          } else {
-            // Simulation läuft oder ist pausiert - Timer weiterlaufen lassen
-            // Verwende uptime vom Server (berücksichtigt bereits pausierte Zeit)
-            statDuration.textContent = formatDuration(simStatus.uptime || 0);
-            startDurationTimer();
-          }
-        } else {
-          startTime = null;
-          stopDurationTimer();
-          statDuration.textContent = "0:00";
-        }
+        statDuration.textContent = `${simStatus.scenarioActive ? simStatus.elapsedMinutes : 0} min`;
 
         if (data.audit?.statistics) {
           statistics = { ...statistics, ...data.audit.statistics };
-        } else if (typeof simStatus.stepCount === "number") {
-          statistics.simSteps = simStatus.stepCount;
         }
+        if (typeof simStatus.stepCount === "number") statistics.simSteps = simStatus.stepCount;
 
         updateStats();
         applyScenarioDisplay(data.scenario || {
           id: simStatus.scenarioId,
           title: simStatus.scenarioActive ? simStatus.scenarioTitle : null
         }, simStatus);
+        if (!events) return updateUI();
         renderEventHistory(data.events || []);
         llmRequestEvents = (data.events || []).filter(event => event.category === "llm");
         renderLlmRequestHistory(llmRequestEvents);
@@ -2083,6 +2015,8 @@
 
     // Rollen alle 15 Sekunden aktualisieren
     setInterval(loadRoles, 15000);
+    // Den Takt gibt der Worker vor: Übungsminute, Gefahren und Verlauf regelmäßig nachladen.
+    setInterval(() => hydrateSimulationStatus({ events: false }), 10000);
 
     // LLM-Aktionen alle 30 Sekunden aktualisieren
     setInterval(loadLlmActions, 30000);

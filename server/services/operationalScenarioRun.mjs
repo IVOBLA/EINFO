@@ -2,7 +2,7 @@
 // Stand, Einsatzstellen, Einheiten, Aufgaben und Meldungen in EINER Transaktion. Bricht etwas ab, bleibt der bisherige Stand.
 import {createHash,randomUUID} from "node:crypto";
 import {AUFGABENSTATUS,initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
-import {scriptErrors} from "../utils/scenarioScript.mjs";
+import {exerciseErrors} from "../utils/scenarioScript.mjs";
 import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
 import {validateSimulationResponse} from "../utils/simulationContract.mjs";
 import {calculateRoles,normalizeRole,STABSSTELLEN} from "../utils/simulationRolePolicy.mjs";
@@ -56,8 +56,8 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
   const rollen=async()=>calculateRoles(await getOnlineRoles());
   async function start({scope,template}){
     if(!template?.drehbuch)throw fail("Dieses Szenario hat kein Drehbuch und kann nicht gestartet werden",400);
-    const errors=scriptErrors(template.drehbuch,{durationMinutes:template.duration_minutes});
-    if(errors.length)throw fail("Drehbuch ungültig: "+errors.join("; "),400);
+    const errors=exerciseErrors(template);
+    if(errors.length)throw fail("Szenario ungültig: "+errors.join("; "),400);
     const id=randomUUID();
     await domain.atomic({scope,board:true},async tx=>{
       const run=await tx.simulation.load();
@@ -114,8 +114,9 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
       if(run.state.beendet)return {beendet:true};
       if(run.state.angehalten)return {angehalten:true};
       const rows=await tx.protocol.list(),cards=new Map((await tx.incidents.list()).map(c=>[c.id,c])),at=clock(),verworfen=[];
+      // Was gerade jemand bearbeitet, kommt nach dem Schließen dran: Der Text kann sich noch ändern.
       const geoeffnet=new Set(await tx.protocolLocks.lockedNumbers());
-      const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr}).filter(m=>!(m.bestaetigen&&geoeffnet.has(m.nr)));
+      const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr}).filter(m=>!geoeffnet.has(m.nr));
       const erkennung=[];
       for(const m of released.filter(m=>!m.wartet)){
         const {erkannt,unklar}=judge(run.script,run.state.offen,m);

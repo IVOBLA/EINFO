@@ -12,8 +12,8 @@ Die Übung rechnet der Hauptserver nach dem Drehbuch (`server/utils/scenarioEngi
 | `difficulty` | nein | `easy`, `medium` oder `hard`, nur Anzeige |
 | `duration_minutes` | ja | Dauer in Übungsminuten, danach endet die Übung |
 | `mode` | ja | `free` oder `guided`, nur Anzeige |
-| `simulation.minutes_per_step` | nein | Übungsminuten je Schritt, Standard 5 |
-| `simulation.llm_interval_minutes` | nein | Takt in echten Minuten. Ohne Angabe gilt das Worker-Intervall aus dem Adminpanel |
+| `simulation.minutes_per_step` | nein | Übungsminuten je Schritt, ganze Zahl von 1 bis 60, Standard 5 |
+| `simulation.llm_interval_minutes` | nein | Takt in echten Minuten, 0,1 bis 60. Ohne Angabe gilt das Worker-Intervall aus dem Adminpanel |
 | `scenario_context` | nein | Ausgangslage für Kopfzeile, Lage-Chat und Lageanalyse |
 | `hints` | nein | Hinweise für die Übungsleitung |
 | `drehbuch` | zum Starten | Ablauf der Übung, siehe unten |

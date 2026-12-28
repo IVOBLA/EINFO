@@ -56,6 +56,10 @@ describe("Stand der Übung", () => {
     expect(link).toHaveBeenCalledTimes(1);
     expect(s).toMatchObject({ running: true, paused: false, waitingForRoles: true, elapsedMinutes: 10, timeRemaining: 80, scenarioTitle: "Hochwasser" });
   });
+  it("ist nach dem Beenden weder laufend noch angehalten, damit eine neue Übung starten kann", async () => {
+    core({ "simulation-status": { ...stand, laeuft: false, angehalten: true, beendet: true } });
+    expect(await simulationStatus({ maxAgeMs: 0 })).toMatchObject({ running: false, paused: false, scenarioActive: false, stoppedReason: "finished" });
+  });
   it("startet mit der Vorlage, auch wenn die Lageangaben nicht übernommen werden, und hält im selben Arbeitsbereich an", async () => {
     core({ "simulation-status": stand, "simulation-start": { ok: true }, "simulation-halt": { ok: true }, "chatbot-scenario": () => { throw new Error("nein"); } });
     await startSimulation({ id: "h", title: "Hochwasser", scenario_context: { region: "Bezirk" } });

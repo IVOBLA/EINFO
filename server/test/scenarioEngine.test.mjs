@@ -1,7 +1,8 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {readFile,readdir} from "node:fs/promises";
-import {scriptErrors} from "../utils/scenarioScript.mjs";
+import {scriptErrors,exerciseErrors} from "../utils/scenarioScript.mjs";
+import {validateScenarioTemplate} from "../services/scenarioTemplateStore.mjs";
 import {initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
 import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
 import {validateSimulationResponse} from "../utils/simulationContract.mjs";
@@ -164,6 +165,15 @@ test("Fragen bestellen nichts und bekommen immer eine Antwort, auch mit einem we
   assert.deepEqual(frage(1,"Sind 200 Sandsäcke zur Tiebelbrücke verfügbar? Danke."),[["GEM",`Sandsäcke: Bestand ${vorrat}, Lieferzeit 10 Minuten.`]]);
   assert.equal(z.bestand.sandsaecke,vorrat);assert.equal(z.lieferungen.length,0);
   assert.match(frage(2,"Ist das Altenheim schon evakuiert?")[0][1],/bisher nicht beauftragt\.$/);
+});
+test("Dauer, Schrittweite und Takt müssen brauchbare Zahlen sein, beim Speichern und beim Start (Codex)",()=>{
+  assert.deepEqual(exerciseErrors(template),[]);assert.deepEqual(exerciseErrors({...template,simulation:undefined}),[]);
+  for(const [feld,wert] of [["minutes_per_step","5"],["minutes_per_step",0],["minutes_per_step",-5],["minutes_per_step",2.5],["llm_interval_minutes","5"],["llm_interval_minutes",0]]){
+    const kaputt={...template,simulation:{...template.simulation,[feld]:wert}};
+    assert.match(exerciseErrors(kaputt).join(),new RegExp(feld),`${feld}=${JSON.stringify(wert)}`);
+    assert.throws(()=>validateScenarioTemplate(kaputt),{status:400});
+  }
+  for(const wert of [undefined,"90",0,1.5])assert.match(exerciseErrors({...template,duration_minutes:wert}).join(),/duration_minutes/);
 });
 test("ausgelieferte Szenarien: gültig, lösbar und bei Untätigkeit mit Eskalation; der eigene Auftragstext wird erkannt",async()=>{
   const names=(await readdir(new URL("../db/seeds/scenarios/",import.meta.url))).filter(n=>n.endsWith(".json"));assert.equal(names.length,4);

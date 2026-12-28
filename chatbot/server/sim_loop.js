@@ -17,7 +17,7 @@ let cached = { at: 0, value: null }, stepInProgress = false;
 function present(s) {
   const startTime = s.vorhanden ? Date.parse(s.begonnenUm) : null;
   return {
-    scope: s.scope, running: s.laeuft === true, paused: s.angehalten === true, stepInProgress, waitingForRoles: s.wartetAufRollen === true,
+    scope: s.scope, running: s.laeuft === true, paused: s.angehalten === true && !s.beendet, stepInProgress, waitingForRoles: s.wartetAufRollen === true,
     elapsedMinutes: s.minute ?? 0, stepCount: s.schritt ?? 0, durationMinutes: s.dauer ?? null,
     timeRemaining: s.dauer != null ? Math.max(0, s.dauer - s.minute) : null, intervalMinutes: s.taktMinuten ?? null,
     scenarioActive: s.vorhanden === true && !s.beendet, scenarioId: s.szenario?.id ?? null, scenarioTitle: s.szenario?.title ?? null,
@@ -27,7 +27,7 @@ function present(s) {
 }
 /** @param maxAgeMs so alt darf der zwischengespeicherte Stand sein: Alle offenen Seiten fragen ihn regelmäßig ab. */
 export async function simulationStatus({ maxAgeMs = 3000 } = {}) {
-  if (!cached.value || Date.now() - cached.at > maxAgeMs) cached = { value: present(await link("simulation-status")), at: Date.now() };
+  if (!cached.value || Date.now() - cached.at >= maxAgeMs) cached = { value: present(await link("simulation-status")), at: Date.now() };
   return { ...cached.value, stepInProgress };
 }
 const fresh = () => simulationStatus({ maxAgeMs: 0 });
