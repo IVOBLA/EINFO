@@ -216,6 +216,13 @@ test("Bitte um Bestätigung oder Auskunft, Ankündigung und Bericht bestellen ni
   for(const text of [`Können Sie ${t} liefern und mitteilen, wann sie eintreffen?`,`Können Sie veranlassen, dass ${t} geliefert werden?`,`${t}, bitte bestätigen.`,`Bitte ${t} liefern und Eintreffen melden.`,
     `Der Bauhof soll ${t} liefern.`,`Wir werden ${t} brauchen.`,"Können Sie das Altenheim evakuieren?"])assert.equal(bestellt(text),true,text);
 });
+test("mehrere Maßnahmen mit gleichem Material am gleichen Ort: Lieferung wird aufgeteilt, früheste Frist zuerst (Codex)",()=>{
+  const s=structuredClone(script),g=s.gefahren.find(x=>x.massnahmen.some(m=>m.ressource==="sandsaecke")),eins=g.massnahmen.find(m=>m.ressource==="sandsaecke");
+  eins.menge_min=100;const zwei={...structuredClone(eins),id:"zweite-reihe",frist_min:eins.frist_min-1};g.massnahmen.push(zwei);assert.deepEqual(scriptErrors(s),[]);
+  const lauf=mengen=>{let z=scenarioStep(s,initialState(s),{angemeldet:ALLE}).state;mengen.forEach((n,i)=>{z=scenarioStep(s,z,{angemeldet:ALLE,meldungen:[{nr:i+1,rolle:"S4",erkannt:[damm(undefined,n)]}]}).state;});
+    const m=z.gefahren[g.id].massnahmen;return [m[eins.id],m[zwei.id]].map(x=>[x?.menge??0,x?.wirksam_min!=null]);};
+  assert.deepEqual(lauf([200]),[[100,true],[100,true]]);assert.deepEqual(lauf([150]),[[50,false],[100,true]]);assert.deepEqual(lauf([150,50]),[[100,true],[100,true]]);assert.deepEqual(lauf([250]),[[150,true],[100,true]]);
+});
 test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];
   for(const [text,soll] of [

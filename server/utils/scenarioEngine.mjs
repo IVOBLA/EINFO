@@ -104,8 +104,15 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
         note(`Meldung ${msg.nr}: ${geliefert} von ${menge} ${r.bezeichnung} nach ${place(ort)}`);
         if(!geliefert)continue;
         deliver(r,geliefert,ort,msg.rolle);
-        const hit=measures.find(x=>x.m.ressource===r.id&&x.m.ort===ort&&state.gefahren[x.g.id].massnahmen[x.m.id]?.wirksam_min==null);
-        if(hit)record(hit,{durch:msg.rolle,nr:msg.nr,ort,menge:geliefert,dauerMin:r.eintreffen_min});
+        // Brauchen mehrere Maßnahmen dasselbe Material am selben Ort, wird aufgeteilt: früheste Frist zuerst, der Überschuss zur letzten.
+        const bisher=({g,m})=>state.gefahren[g.id].massnahmen[m.id],frist=({g,m})=>g.start_min+m.frist_min;
+        const passend=measures.filter(x=>x.m.ressource===r.id&&x.m.ort===ort&&bisher(x)?.wirksam_min==null).sort((a,b)=>frist(a)-frist(b));
+        let rest=geliefert;
+        for(const x of passend){
+          const teil=x===passend.at(-1)?rest:Math.min(rest,x.m.menge_min-(bisher(x)?.menge??0));
+          if(teil)record(x,{durch:msg.rolle,nr:msg.nr,ort,menge:teil,dauerMin:r.eintreffen_min});
+          rest-=teil;
+        }
       }
     }
   }
