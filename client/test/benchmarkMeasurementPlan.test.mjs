@@ -21,7 +21,7 @@ function server({embedding="suche-b",runs=[],names=["basis:1b","gross:9b"],task=
     if(path.endsWith("/files")&&state.offline-->0)throw Object.assign(Error("weg"),{status:503});
     if(path.endsWith("/files"))return {index:{...state.index}};
     if(path.endsWith("/embedding-model")){state.embedding=body.model;return {ok:true};}
-    if(path.endsWith("/ingest")){if(ingest)await ingest(state);else state.index={builtWith:state.embedding,builtAt:"neu",fits:true};return {ok:true};}
+    if(path.endsWith("/ingest")){if(ingest)await ingest(state);else state.index={builtWith:state.embedding,builtAt:"neu",fits:true};return {ok:true,message:"Chatbot bitte neu starten"};}
     if(path.endsWith("/prepare")){calls.push(body);return {total:total??(body.candidates.length+1)*10};}
     throw Error("unerwartet: "+path);
   };
@@ -46,7 +46,7 @@ test("Etappe: Embedding-Modell, Index und Läufe in der Reihenfolge der Datei, o
   const s=server(),plan=parsed(),checked=await checkStage(plan,plan.etappen[0],s.request);
   assert.deepEqual(s.writes(),[],"die Prüfung ändert nichts");
   assert.match(stageQuestion(checked),/suche-a \(wird umgestellt\)[^]*Gestartet wird noch nichts/);
-  assert.deepEqual(await executeStage(checked,{request:s.request}),{planned:["A","B"],skipped:[]});
+  assert.deepEqual(await executeStage(checked,{request:s.request}),{planned:["A","B"],skipped:[],notice:"Chatbot bitte neu starten"});
   assert.deepEqual(s.writes().map(c=>c.split("/").at(-1)),["embedding-model","ingest","prepare","prepare"]);
   const bodies=s.calls.filter(c=>typeof c==="object");
   assert.deepEqual(bodies[0],{mode:"knowledge-quick",tasks:["chat"],repetitions:1,candidates:[{task:"chat",serverId:"s1",name:"gross:9b",inventoryId:"id-gross:9b"}]});
@@ -93,7 +93,7 @@ test("geplante Läufe: gleiche werden übersprungen, die Wissensbasis bleibt ges
   plan.etappen[0].indexNeu=true;
   const s=server({embedding:"suche-a",runs:[open]}),checked=await checkStage(plan,plan.etappen[0],s.request);
   assert.equal(checked.rebuild,false,"der Index des offenen Laufs bleibt");
-  assert.deepEqual(await executeStage(checked,{request:s.request}),{planned:["B"],skipped:["A"]});
+  assert.deepEqual(await executeStage(checked,{request:s.request}),{planned:["B"],skipped:["A"],notice:""});
   const old=server({runs:[{...open,outdated:true}]});
   assert.equal((await checkStage(plan,plan.etappen[0],old.request)).runs[0].planned,false);
 });
@@ -106,7 +106,9 @@ test("Indexaufbau: Zeitlimit des Proxys abwarten, echte Fehler und falscher Inde
   }
   let state;
   const late=await go(async current=>{state=current;throw fail(504);},async()=>{state.index={builtWith:"suche-a",builtAt:"neu",fits:true};});
-  assert.deepEqual((await late.result).planned,["A","B"]);
+  const lateResult=await late.result;
+  assert.deepEqual(lateResult.planned,["A","B"]);
+  assert.match(lateResult.notice,/Rückmeldung dazu ging verloren/);
   // Nach dem Abbruch ist auch der Stand zweimal nicht abrufbar, der Aufbau läuft aber weiter.
   let waits=0;
   const shaky=await go(async current=>{state=current;state.offline=2;throw fail(504);},async()=>{if(++waits===4)state.index={builtWith:"suche-a",builtAt:"neu",fits:true};});
@@ -122,4 +124,6 @@ test("Indexaufbau: Zeitlimit des Proxys abwarten, echte Fehler und falscher Inde
 test("falsche Schrittzahl hält an und nennt die schon geplanten Läufe",async()=>{
   const plan=parsed(),s=server({total:11}),checked=await checkStage(plan,plan.etappen[1],s.request);
   await assert.rejects(executeStage(checked,{request:s.request}),/C hat 11 statt 10 Schritte[^]*Bereits geplant: C/);
+  const other=server({total:11}),both=await checkStage(plan,plan.etappen[0],other.request);
+  await assert.rejects(executeStage(both,{request:other.request}),/Bereits geplant: A\. Chatbot bitte neu starten/,"der Hinweis bleibt auch bei einem Fehler sichtbar");
 });

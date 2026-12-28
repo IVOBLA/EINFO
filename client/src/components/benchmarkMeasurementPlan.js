@@ -117,8 +117,8 @@ export function stageQuestion({stage,runs,switchModel,rebuild}){
 }
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 async function rebuildIndex({stage,builtAt},request,pause){
-  let cut=false;
-  try{await request("/api/user/admin/knowledge/ingest","POST");}
+  let cut=false,message="";
+  try{message=(await request("/api/user/admin/knowledge/ingest","POST")).message||"";}
   catch(error){
     // Zeitlimit des Reverse Proxys oder Verbindungsabbruch: Der Aufbau läuft am Server weiter.
     if(error.status!==undefined&&![502,504].includes(error.status))throw Error("Wissensindex nicht aufgebaut: "+error.message);
@@ -131,16 +131,19 @@ async function rebuildIndex({stage,builtAt},request,pause){
   if(index===undefined)throw Error("Der Stand des Wissensindex ist nicht abrufbar. Unter „Wissensbasis“ prüfen, dann die Etappe erneut planen.");
   if((index?.builtAt??null)===builtAt||!indexFits(index,stage.suchmodell))
     throw Error("Der Wissensindex passt nicht zum Embedding-Modell "+stage.suchmodell+". Unter „Wissensbasis“ prüfen.");
+  // Die Antwort sagt, ob der Chatbot von Hand neu zu starten ist. Nach einem Abbruch fehlt sie.
+  return cut?"Wissensindex aufgebaut, die Rückmeldung dazu ging verloren. Läuft der Chatbot, ihn neu starten, damit er das Embedding-Modell übernimmt.":message;
 }
 // Reihenfolge der Datei = Reihenfolge der Warteschlange (nach Planungszeit).
 export async function executeStage(checked,{request=planRequest,progress=()=>{},pause=wait}={}){
   const planned=[],skipped=[];
+  let notice="";
   try{
     if(checked.switchModel){
       progress("Embedding-Modell wird umgestellt …");
       await request("/api/llm/embedding-model","POST",{model:checked.stage.suchmodell});
     }
-    if(checked.rebuild){progress("Wissensindex wird aufgebaut, Seite offen lassen …");await rebuildIndex(checked,request,pause);}
+    if(checked.rebuild){progress("Wissensindex wird aufgebaut, Seite offen lassen …");notice=await rebuildIndex(checked,request,pause);}
     for(const item of checked.runs){
       if(item.planned){skipped.push(item.run.nr);continue;}
       progress(item.run.nr+" wird geplant …");
@@ -148,8 +151,9 @@ export async function executeStage(checked,{request=planRequest,progress=()=>{},
       planned.push(item.run.nr);
       if(result.total!==item.run.schritte)throw Error(item.run.nr+" hat "+result.total+" statt "+item.run.schritte+" Schritte. Diesen Lauf löschen und den Messplan prüfen.");
     }
-    return {planned,skipped};
+    return {planned,skipped,notice};
   }catch(error){
-    throw planned.length?Object.assign(Error(error.message+" Bereits geplant: "+planned.join(", ")+"."),{status:error.status,details:error.details}):error;
+    const done=[...(planned.length?["Bereits geplant: "+planned.join(", ")+"."]:[]),...(notice?[notice]:[])];
+    throw done.length?Object.assign(Error([error.message,...done].join(" ")),{status:error.status,details:error.details}):error;
   }
 }
