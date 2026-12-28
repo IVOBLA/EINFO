@@ -149,6 +149,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
   });
   const runFields='id,status,next_index AS "nextIndex",jsonb_array_length(plan) AS total,catalog_version,created_at,updated_at';
   // First and last plan entry are enough to name the models of a run.
+  // The latest 100 runs and every open one, however old: planning and index changes depend on them.
   const listRuns=()=>coreTransaction(async client=>(await client.query(
     `SELECT ${runFields},${await coreRevision(client)>=5?'failure_code AS "failureCode",failure_hint AS "failureHint",':""}plan #>> '{0,fixture,task}' AS task,plan #>> '{0,textMode}' AS "textMode",
       plan #> '{0,sequence}' IS NOT NULL AS sequence,plan #>> '{0,fixture,version}' AS "fixtureVersion",
@@ -156,7 +157,9 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       COALESCE(plan #>> '{0,fixture,task}'='scan',false) AS scan,
       CASE WHEN status IN ('queued','paused') AND (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}')=ANY($1::text[])
         THEN (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}') END AS "textRun"
-      FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100`,[STARTABLE_TEXT_RUNS])).rows.map(describeRun));
+      FROM public.ki_benchmark_runs WHERE status IN ('queued','running','paused','recovery')
+        OR id IN (SELECT id FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100)
+      ORDER BY created_at DESC,id`,[STARTABLE_TEXT_RUNS])).rows.map(describeRun));
   const canDeleteRuns=()=>coreTransaction(async client=>await coreRevision(client)>=4);
   // Core revision 4: only the SECURITY DEFINER function deletes. The audit
   // entry is committed before Core, so no deletion remains unlogged.

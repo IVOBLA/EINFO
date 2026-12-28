@@ -12,9 +12,10 @@ sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 
 ## Ergänzung 28.12.2026 – KI-Modellbenchmark: Messplan importieren
 
-- Import nur im Client (`benchmarkMeasurementPlan.js`, `BenchmarkPlanImport.jsx`). Er verwendet die vorhandenen Schnittstellen zum Planen, für das Embedding-Modell und für die Indexierung. Keine Migration, kein Modulupdate mit `--mit-benchmark`.
+- Import im Client (`benchmarkMeasurementPlan.js`, `BenchmarkPlanImport.jsx`). Er verwendet die vorhandenen Schnittstellen zum Planen, für das Embedding-Modell und für die Indexierung. Keine Migration, kein Modulupdate mit `--mit-benchmark`.
 - Dateiformat `esas-ki-benchmark-messplan`, Version 1, beschrieben in `modules/ki-benchmark/NUC.md`. Unbekannte Felder werden abgelehnt.
 - Reißt die Verbindung beim Indexaufbau ab (Zeitlimit des Reverse Proxys), wartet der Client bis zu 30 Minuten auf den neuen Index.
+- Die Laufliste (`listRuns`) liefert neben den letzten 100 Läufen jetzt alle offenen. Sonst könnte der Import einen älteren geplanten Lauf mit Wissensbasis übersehen und dessen Index ersetzen.
 
 ## Ergänzung 24.12.2026 – Weniger Board-Abrufe, Korrekturen an Tests
 

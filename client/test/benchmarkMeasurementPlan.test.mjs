@@ -18,6 +18,7 @@ function server({embedding="suche-b",runs=[],names=["basis:1b","gross:9b"],task=
       {models:[names[body.offset/20]].filter(Boolean).map(name=>({name,inventoryId:"id-"+name})),nextOffset:body.offset/20+1<names.length?body.offset+20:null};
     if(path.startsWith("/api/admin/llm-models"))return {models:[{name:"suche-a:latest"},{name:"suche-b:latest"}]};
     if(path.endsWith("/runs"))return {runs};
+    if(path.endsWith("/files")&&state.offline-->0)throw Object.assign(Error("weg"),{status:503});
     if(path.endsWith("/files"))return {index:{...state.index}};
     if(path.endsWith("/embedding-model")){state.embedding=body.model;return {ok:true};}
     if(path.endsWith("/ingest")){if(ingest)await ingest(state);else state.index={builtWith:state.embedding,builtAt:"neu",fits:true};return {ok:true};}
@@ -106,6 +107,11 @@ test("Indexaufbau: Zeitlimit des Proxys abwarten, echte Fehler und falscher Inde
   let state;
   const late=await go(async current=>{state=current;throw fail(504);},async()=>{state.index={builtWith:"suche-a",builtAt:"neu",fits:true};});
   assert.deepEqual((await late.result).planned,["A","B"]);
+  // Nach dem Abbruch ist auch der Stand zweimal nicht abrufbar, der Aufbau läuft aber weiter.
+  let waits=0;
+  const shaky=await go(async current=>{state=current;state.offline=2;throw fail(504);},async()=>{if(++waits===4)state.index={builtWith:"suche-a",builtAt:"neu",fits:true};});
+  assert.deepEqual((await shaky.result).planned,["A","B"]);
+  assert.equal(waits,4);
   for(const ingest of [async()=>{throw fail(500);},async current=>{current.index={builtWith:"suche-b",builtAt:"neu",fits:false};}]){
     const {s,result}=await go(ingest);
     await assert.rejects(result,/Wissensindex/);

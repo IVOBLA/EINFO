@@ -124,8 +124,11 @@ async function rebuildIndex({stage,builtAt},request,pause){
     if(error.status!==undefined&&![502,504].includes(error.status))throw Error("Wissensindex nicht aufgebaut: "+error.message);
     cut=true;
   }
-  let index=await indexStatus(request).catch(()=>null);
-  for(let i=0;cut&&(index?.builtAt??null)===builtAt&&i<180;i++){await pause(10000);index=await indexStatus(request).catch(()=>null);}
+  // undefined: Stand gerade nicht abrufbar, weiter warten. Nur ein nachweislich neuer Index beendet das Warten.
+  const read=()=>indexStatus(request).catch(()=>undefined);
+  let index=await read();
+  for(let i=0;(index===undefined||cut&&(index?.builtAt??null)===builtAt)&&i<180;i++){await pause(10000);index=await read();}
+  if(index===undefined)throw Error("Der Stand des Wissensindex ist nicht abrufbar. Unter „Wissensbasis“ prüfen, dann die Etappe erneut planen.");
   if((index?.builtAt??null)===builtAt||!indexFits(index,stage.suchmodell))
     throw Error("Der Wissensindex passt nicht zum Embedding-Modell "+stage.suchmodell+". Unter „Wissensbasis“ prüfen.");
 }
