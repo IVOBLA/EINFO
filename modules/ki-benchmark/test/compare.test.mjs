@@ -100,7 +100,7 @@ test("exact retrieval requirement is shared by both profiles and independently s
   assert.equal(compareProfiles({expectedCases:expectedCases.map(item=>({...item,requireExactRetrieval:true})),baseline:unknown,candidate:unknown}).eligibleForManualReview,false);
 });
 
-test("normale Operationsfälle und ScenarioPack dürfen keine gemeinsame Freigabe erhalten",async()=>{
+test("normale Operationsfälle und frühere ScenarioPack-Läufe dürfen keine gemeinsame Freigabe erhalten",async()=>{
   const {compareRun}=await import("../runComparison.mjs");
   const ordinary=rows({task:"operations",simulationPhase:"operations"});
   const experimental=rows({task:"operations",simulationPhase:"experimental"});

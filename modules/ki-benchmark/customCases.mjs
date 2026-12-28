@@ -3,7 +3,7 @@
 // never silently changes its reference image or expected answer.
 import {createHash,randomUUID} from "node:crypto";
 import {verifyReviewedOcrFixture} from "./ocrFixtures.mjs";
-const tasks=new Set(["start","operations","chat","situation-question","analysis","summarization","scan","rag"]);
+const tasks=new Set(["chat","situation-question","analysis","summarization","scan","rag"]);
 const fail=message=>Object.assign(Error(message),{status:400});
 const text=(value,label,max)=>{
   if(typeof value!=="string"||!value.trim()||value.length>max)throw fail(label+" ungültig");

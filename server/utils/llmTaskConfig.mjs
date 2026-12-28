@@ -216,18 +216,6 @@ function mergeTaskGeoConfig(baseGeo, overrideGeo) {
 const DEFAULT_TASK_CONFIG = {
   globalModelOverride: null,
   tasks: {
-    start: {
-      model: "einfo-balanced",
-      temperature: 0.1,
-      maxTokens: 4000,
-      timeout: 220000,
-      numGpu: 20,
-      numCtx: 4096,
-      topP: 0.92,
-      topK: 50,
-      repeatPenalty: 1.15,
-      geo: { ...DEFAULT_GEO_CONFIG }
-    },
     operations: {
       model: "einfo-balanced",
       temperature: 0.05,

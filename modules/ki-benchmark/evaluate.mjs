@@ -1,22 +1,5 @@
 import {ocrMetrics,retrievalMetrics,latencySummary,simulationProofPassed} from "./metrics.mjs";
-import {validateSimulationResponse} from "../../chatbot/server/simulation_contract.js";
 const normalize=text=>String(text).normalize("NFC").toLocaleLowerCase("de-AT");
-// Only the primitive fields consumed by the shared contract cross IPC.
-// Revision maps, scope, prompt/DB metadata and full snapshots stay in Core.
-export function sequenceValidationContext(value){
-  const validText=v=>typeof v==="string"&&v.length>0&&v.length<=128&&v.trim()===v;
-  const checks={activeRoles:validText,incidentIds:validText,protocolNumbers:v=>Number.isSafeInteger(v)&&v>0,taskIds:validText};
-  if(!value||typeof value!=="object"||Array.isArray(value))throw Error("Langzeit-Validierungskontext fehlt");
-  const result={};
-  for(const [key,valid] of Object.entries(checks)){
-    const entries=value[key];
-    if(!Array.isArray(entries)||!Array.from(entries).every(valid))
-      throw Error("Ungültiger Langzeit-Validierungskontext: "+key);
-    result[key]=[...new Set(entries)];
-  }
-  if(Buffer.byteLength(JSON.stringify(result))>1024*1024)throw Error("Langzeit-Validierungskontext überschreitet 1 MiB");
-  return result;
-}
 export function evaluateCase(fixture,response){
   const raw=typeof response.raw==="string"?response.raw:"";
   const expected=fixture.expectedFacts||[];
@@ -25,20 +8,6 @@ export function evaluateCase(fixture,response){
   const output={completed:response.done===true&&response.doneReason!=="length",factMatches:hits,
     lexicalFactCoverage:hits.length?hits.filter(x=>x.matched).length/hits.length:null,
     manualReviewRequired:true,qualityPassed:null};
-  if(fixture.task==="start"||fixture.task==="operations"){
-    const context=fixture.context||{};
-    const validation=validateSimulationResponse(raw,context.phase??(fixture.task==="start"?"start":"operations"),{
-      activeRoles:context.activeRoles||[],incidentIds:new Set(context.incidentIds||[]),
-      protocolNumbers:new Set(context.protocolNumbers||[]),taskIds:new Set(context.taskIds||[])
-    });
-    // A parseable prefix is not a valid complete model response when Ollama
-    // reports truncation or does not confirm completion.
-    const valid=output.completed&&validation.valid;
-    output.firstSchemaValid=valid;output.finalSchemaValid=valid;
-    output.validationError=!output.completed?"Antwort nicht vollständig abgeschlossen":validation.valid?null:validation.error;
-    output.invalidApplied=0; // this evaluator never applies operations
-    output.applicationVerified=false; // no proof of production atomic application
-  }
   if(fixture.task==="scan"&&typeof fixture.reference==="string")output.ocr=ocrMetrics(fixture.reference,raw);
   if(fixture.task==="rag"){
     output.retrievalExactRequired=fixture.requireExactRetrieval===true;

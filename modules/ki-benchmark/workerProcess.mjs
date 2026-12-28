@@ -27,7 +27,6 @@ function makeAdapter(features){
     measureRequest:measureLocalRequest,
     resolveServer:async serverId=>createOllamaAdapter({baseUrl:await resolveServerUrl(serverId)}),
     prepareCase:()=>rpc("prepareCase"),
-    ...(features.probe?{applySimulationProbe:({phase,raw})=>rpc("applyProbe",{phase,raw})}:{}),
     ...(features.scan?{executeScan:createProductionScanBenchmark({
       resolveServerUrl,loadScan:()=>rpc("loadScan"),loadTaskConfig:()=>rpc("scanConfig")
     })}:{})

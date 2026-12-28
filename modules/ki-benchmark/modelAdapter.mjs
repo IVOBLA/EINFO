@@ -3,9 +3,8 @@
 // fallback, model download, or production setting mutation is permitted.
 import {performance} from "node:perf_hooks";
 import {BenchmarkFailure,failureCode} from "./failureCatalog.mjs";
-import {evaluateCase,sequenceValidationContext} from "./evaluate.mjs";
+import {evaluateCase} from "./evaluate.mjs";
 import {profileFingerprint,validatePlannedProfile} from "./profiles.mjs";
-import {simulationFormat} from "../../chatbot/server/simulation_contract.js";
 import {isRemoteOllamaModel,assertBenchmarkModelCapabilities} from "./ollama.mjs";
 
 const requiredText=(value,label)=>{
@@ -21,7 +20,7 @@ const pause=(ms,signal)=>new Promise((resolve,reject)=>{
   const timer=setTimeout(()=>{signal?.removeEventListener("abort",stop);resolve();},ms);
   signal?.addEventListener("abort",stop,{once:true});
 });
-export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan,measureRequest=(_target,request)=>request(),
+export function createConfiguredModelAdapter({resolveServer,prepareCase,executeScan,measureRequest=(_target,request)=>request(),
   retryWaitMs=5000,retryLimitMs=90000}){
   if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
   let loaded=null;
@@ -122,21 +121,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
         if(model.profile&&profileFingerprint(fixture.task,prepared.options,prepared.think)!==model.profile.id)
           throw new BenchmarkFailure("PROFILE_INVALID","Ausgeführtes Parameterprofil stimmt nicht mit dem Testplan überein");
       }
-      let format=prepared?.format;
-      const simulation=fixture.task==="start"||fixture.task==="operations";
-      const phase=simulation?(fixture.context?.phase??(fixture.task==="start"?"start":"operations")):null;
-      if(simulation)format=prepared.format??simulationFormat(phase,{activeRoles:prepared.validationContext?.activeRoles??fixture.context?.activeRoles});
-      // The persisted fixture remains immutable. For a sequence, replace
-      // static reference lists with the current authoritative Core snapshot.
-      // Standard start/step cases in the fictional base (3.5) are also
-      // evaluated against the authoritative Core identities (e.g. incident i1).
-      const coreContext=item.sequence||phase==="experimental"||(simulation&&prepared?.validationContext!==undefined);
-      const evaluationFixture=coreContext?{...fixture,context:{phase,...sequenceValidationContext(prepared?.validationContext)}}:fixture;
-      // A production application probe has its own authoritative scope and
-      // revision context. A generic model call may still measure schema only,
-      // but never reports confirmed application without the actual probe.
-      if(simulation&&applySimulationProbe&&(!prepared.applicationContext?.scope||!prepared.applicationContext?.context))
-        throw Error("Core-Anwendungskontext für Simulationsprüfung fehlt");
+      const format=prepared?.format;
       // Resolve from the current authoritative configuration for every
       // case, rather than silently using an obsolete cached server address.
       const client=await resolveServer(model.serverId);
@@ -205,29 +190,8 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       await lease.assertExclusive();
       await client.assertExclusiveModel(model.name,model.digest,signal,exclusive);
       const afterResidency=await residency(target,signal,lease);
-      const evaluation=evaluateCase(evaluationFixture,response);
-      if(simulation&&typeof applySimulationProbe==="function"&&evaluation.finalSchemaValid===true){
-        signal?.throwIfAborted();
-        await lease.assertExclusive();
-        try{
-          const proof=await applySimulationProbe({...prepared.applicationContext,phase,raw:response.raw,lease});
-          if(proof?.applicationVerified!==true||proof?.rollbackVerified!==true)
-            throw Object.assign(Error("Core-Anwendung oder Rollback nicht bestätigt"),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
-          evaluation.applicationVerified=true;
-          evaluation.rollbackVerified=true;
-          evaluation.rolesValid=true;
-          evaluation.appliedCounts={board:proof.applied?.board?.appliedCount??null,protocol:proof.applied?.protokoll?.appliedCount??null};
-        }catch(error){
-          // A known domain conflict rejected transactionally is a per-case
-          // failure; any uncertain persistence or transport failure aborts.
-          if(error?.code==="EINFO_ROLLBACK_UNCONFIRMED"||error?.code==="BENCHMARK_APPLICATION_UNCONFIRMED")throw error;
-          if(![400,409].includes(error?.status))throw Object.assign(Error("Core-Anwendungsnachweis nicht bestätigt",{cause:error}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
-          await lease.assertExclusive();
-          evaluation.applicationError=String(error.message);
-          evaluation.applicationRejected=true;
-        }
-      }
-      return {...response,...(loadRetryMs!==null?{loadRetryMs}:{}),...(simulation?{simulationPhase:phase}:{}),warmModel:beforeResidency?.loaded??null,residentModelBytes:afterResidency?.residentModelBytes??null,
+      const evaluation=evaluateCase(fixture,response);
+      return {...response,...(loadRetryMs!==null?{loadRetryMs}:{}),warmModel:beforeResidency?.loaded??null,residentModelBytes:afterResidency?.residentModelBytes??null,
         residentVramBytes:afterResidency?.residentVramBytes??null,residentContextLength:afterResidency?.residentContextLength??null,caseId:fixture.id,task:fixture.task,modelName:model.name,modelDigest:model.digest,serverId:model.serverId,
         profileId,profileLabel,catalogVersion:fixture.version,promptVersion,ollamaVersion:identity.version,
         quantization:identity.model.quantization??null,repetition:item.repetition??0,

@@ -103,14 +103,8 @@ test("Geschäftsbuch, Meldungsverlauf, Zeilendruck und ETB kennzeichnen die verw
   assert.equal(event.rule,"message.changed");
   assert.match(event.information,/^Verworfen durch Huber .*: Straße sperren$/);
 });
-test("Simulation beantwortet verworfene Meldungen nicht, KI-Lage kennzeichnet sie",async()=>{
-  const question={...row,message_type:"Rückfrage",details:{discarded}};
-  const domain={atomic:async(_o,fn)=>fn({incidents:{list:async()=>[]},protocol:{list:async()=>[question],create:async()=>({replayed:false}),
-    getLocked:()=>assert.fail("verworfene Meldung angefasst")}},{scenario_id:scope.id})};
-  const service=createOperationalChatbot({domain,getOnlineRoles:async()=>[]});
-  const context={scope,stepId:"s1",capturedAt:"2026-12-27T08:20:00Z",incidents:{},protocol:{[id]:2}};
-  const applied=await service.apply({scope,context,operations:{protokoll:{create:[{anvon:"S2",bezugNr:3,infoTyp:"Rückmeldung",information:"Antwort",ergehtAn:["S3"]}]}}});
-  assert.equal(applied.protokoll.appliedCount,1);
+test("Lesesicht der Simulation ohne verworfene Meldungen, KI-Lage kennzeichnet sie",async()=>{
+  const service=createOperationalChatbot({getOnlineRoles:async()=>[]});
   const read=await service.read({board:async()=>({}),taskBoards:async()=>({}),protocolEntries:async()=>[{nr:3,discarded},{nr:4}]},state);
   assert.deepEqual(read.protocol.map(e=>e.nr),[4]);
 

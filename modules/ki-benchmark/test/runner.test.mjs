@@ -148,38 +148,6 @@ function sequenceFixture(plan=sequencePlan()){
   const guard={acquire:async()=>({assertExclusive:async()=>{},release:async()=>events.push("release")})};
   return {events,results,repository,guard};
 }
-test("long sequence cannot be silently executed as independent prompts",async()=>{
-  const f=sequenceFixture();let calls=0;
-  await assert.rejects(executeBenchmark({runId:"a",...f,adapter:{execute:async()=>{calls++;},cleanup:async()=>{}}}),/persistent.*Simulationskontext/);
-  assert.equal(calls,0);assert.deepEqual(f.events,["release"]);
-});
-test("long sequence resumes from the exact previous durable checkpoint",async()=>{
-  const f=sequenceFixture(),seen=[];
-  const adapter={executeSequenceStep:async(item,{previousContext})=>{
-    seen.push([item.sequence.step,previousContext?.step??null]);
-    return {result:{completed:true},context:{step:item.sequence.step}};
-  },cleanup:async()=>{}};
-  const args={runId:"a",...f,adapter};
-  await executeBenchmark({...args,pauseRequested:({nextIndex})=>nextIndex===2});
-  await executeBenchmark({...args,pauseRequested:({nextIndex})=>nextIndex===3});
-  assert.deepEqual(seen,[[0,null],[1,0],[2,1]]);
-  assert.equal(f.results.get(2).sequenceCheckpoint.context.step,2);
-});
-test("missing or corrupted previous context never invokes next sequence step",async()=>{
-  const f=sequenceFixture(),seen=[];
-  const adapter={executeSequenceStep:async(item)=>{seen.push(item.index);return {result:{},context:{step:0}};},cleanup:async()=>{}};
-  const args={runId:"a",...f,adapter};
-  await executeBenchmark({...args,pauseRequested:({nextIndex})=>nextIndex===1});
-  f.results.delete(0);
-  await assert.rejects(executeBenchmark(args),/Vorheriger Simulationskontext/);
-  assert.deepEqual(seen,[0]);
-});
-test("mixed or reordered long plan is rejected before start",async()=>{
-  const plan=sequencePlan();plan[1].sequence.step=2;
-  const f=sequenceFixture(plan);
-  await assert.rejects(executeBenchmark({runId:"a",...f,adapter:{executeSequenceStep:async()=>assert.fail("unexpected"),cleanup:async()=>{}}}),/Inkonsistente/);
-  assert.deepEqual(f.events,["release"]);
-});
 
 test("unconfirmed Core rollback or model cleanup proof preserves recovery even if cleanup succeeds",async()=>{
   for(const code of ["EINFO_ROLLBACK_UNCONFIRMED","BENCHMARK_APPLICATION_UNCONFIRMED","BENCHMARK_MODEL_UNCONFIRMED"]){
@@ -252,31 +220,4 @@ test("explicit parameter profiles create distinct sequential case matrices for t
   const [scan]=candidateProfiles("scan",{temperature:0},{temperature:[],contexts:[]});
   assert.throws(()=>buildExecutionPlan({cases,models:[{...model,tasks:["scan"],profile:scan}]}),/nicht unterstütztes/);
 });
-test("long simulation parameter profiles each retain their own closed 100-step sequence",()=>{
-  const profiles=candidateProfiles("operations",{temperature:.02,num_ctx:4096},{temperature:[.1],contexts:[]});
-  const plan=buildExecutionPlan({cases:Array.from({length:100},(_,i)=>({id:"ops-"+i,task:"operations"})),
-    models:profiles.map(profile=>({...model,tasks:["operations"],profile})),mode:"long"});
-  assert.equal(plan.length,200);
-  assert.deepEqual(plan[99].sequence,{startIndex:0,step:99,total:100});
-  assert.deepEqual(plan[100].sequence,{startIndex:100,step:0,total:100});
-  assert.equal(plan[99].model.profile.id,profiles[0].id);
-  assert.equal(plan[100].model.profile.id,profiles[1].id);
-});
 
-test("next model sequence obtains the original checkpoint even after pause at sequence boundary",async()=>{
-  const plan=buildExecutionPlan({cases:Array.from({length:100},(_,i)=>({id:"long-"+i,task:"operations"})),
-    models:[{...model,tasks:["operations"]},{...model,name:"another",digest:"other",tasks:["operations"]}],mode:"long"});
-  const f=sequenceFixture(plan),baseline={baselineDigest:"original",runId:"a"};
-  f.repository.load=async()=>({plan,nextIndex:100,status:"paused"});
-  f.results.set(0,{sequenceCheckpoint:{startIndex:0,step:0,total:100,context:baseline}});
-  let calls=0;
-  const adapter={executeSequenceStep:async(item,{previousContext,referenceContext})=>{
-    calls++;assert.equal(item.index,100);assert.equal(previousContext,null);assert.deepEqual(referenceContext,baseline);
-    return {result:{},context:{baselineDigest:referenceContext.baselineDigest}};
-  },cleanup:async()=>{}};
-  await executeBenchmark({runId:"a",...f,adapter,pauseRequested:({nextIndex})=>nextIndex===101});
-  assert.equal(calls,1);
-  f.results.delete(0);
-  await assert.rejects(executeBenchmark({runId:"a",...f,adapter}),/Ursprünglicher Simulationsvergleichskontext/);
-  assert.equal(calls,1);
-});

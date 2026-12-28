@@ -65,50 +65,6 @@ function repairCommonJsonErrors(text) {
 }
 
 /**
- * Validiert die Struktur eines Operations-JSON
- */
-export function validateOperationsJson(parsed) {
-  if (!parsed || typeof parsed !== "object") {
-    return { valid: false, error: "Kein Objekt" };
-  }
-  
-  if (!parsed.operations || typeof parsed.operations !== "object") {
-    return { valid: false, error: "operations fehlt" };
-  }
-  
-  const ops = parsed.operations;
-  
-  // Board prüfen
-  if (ops.board) {
-    if (ops.board.createIncidentSites && !Array.isArray(ops.board.createIncidentSites)) {
-      return { valid: false, error: "createIncidentSites ist kein Array" };
-    }
-    if (ops.board.updateIncidentSites && !Array.isArray(ops.board.updateIncidentSites)) {
-      return { valid: false, error: "updateIncidentSites ist kein Array" };
-    }
-  }
-  
-  // Aufgaben prüfen
-  if (ops.aufgaben) {
-    if (ops.aufgaben.create && !Array.isArray(ops.aufgaben.create)) {
-      return { valid: false, error: "aufgaben.create ist kein Array" };
-    }
-    if (ops.aufgaben.update && !Array.isArray(ops.aufgaben.update)) {
-      return { valid: false, error: "aufgaben.update ist kein Array" };
-    }
-  }
-  
-  // Protokoll prüfen
-  if (ops.protokoll) {
-    if (ops.protokoll.create && !Array.isArray(ops.protokoll.create)) {
-      return { valid: false, error: "protokoll.create ist kein Array" };
-    }
-  }
-  
-  return { valid: true };
-}
-
-/**
  * Extrahiert ein JSON-Objekt aus einem beliebigen Text
  * Multi-Stage Fallback:
  * 1. Direkter Parse

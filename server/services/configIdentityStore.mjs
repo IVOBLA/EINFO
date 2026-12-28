@@ -278,13 +278,16 @@ export function createConfigIdentityStore({read,transaction}){
     if(!safeToken(token))return false;
     return transaction(async c=>!!(await c.query("UPDATE public.user_sessions SET revoked_at=clock_timestamp() WHERE token_digest=$1 AND revoked_at IS NULL",[digest(token)])).rowCount);
   }
-  async function onlineRoles(activeWithinMs){
+  // Reine Anzeige-Rollen (Lagekarte am Beamer) zählen nur, wenn withDisplays gesetzt ist.
+  async function onlineRoles(activeWithinMs,{withDisplays=true}={}){
     return read(async c=>{
       const within=ttl(activeWithinMs??(await policy(c)).idleMinutes*60000);
       return (await c.query(`SELECT DISTINCT r.role_id FROM public.user_sessions s
       JOIN public.users u ON u.id=s.user_id AND u.enabled AND u.revision=s.auth_revision
       JOIN public.user_roles r ON r.user_id=u.id
-      WHERE s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.last_seen_at>clock_timestamp()-$1*interval '1 millisecond' ORDER BY r.role_id`,[within])).rows.map(r=>r.role_id);
+      WHERE s.revoked_at IS NULL AND s.expires_at>clock_timestamp() AND s.last_seen_at>clock_timestamp()-$1*interval '1 millisecond'
+        AND ($2::boolean OR NOT EXISTS(SELECT 1 FROM public.roles d WHERE d.id=r.role_id AND d.passive_display))
+      ORDER BY r.role_id`,[within,withDisplays])).rows.map(r=>r.role_id);
     });
   }
   async function revokeAll(){

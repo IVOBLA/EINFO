@@ -7,48 +7,8 @@
   "mode": "free",
   "simulation": {
     "llm_interval_minutes": 2,
-    "minutes_per_step": 2,
-    "incident_limits": {
-      "max_new_per_step": 5,
-      "max_total": 12
-    },
-    "behavior_phases": [
-      {
-        "duration_minutes": 15,
-        "label": "Verschärfung",
-        "intensity": "steigend",
-        "guidance": "In den ersten Minuten nimmt die Lage zu: mehr neue Schadenslagen, steigende Belastung.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 2, "max": 4 },
-          "meldungen": { "min": 2, "max": 4 },
-          "aufgaben": { "min": 1, "max": 2 }
-        }
-      },
-      {
-        "duration_minutes": 15,
-        "label": "Stabilisierung",
-        "intensity": "gleichbleibend",
-        "guidance": "Die Lage bleibt angespannt, wenige neue Einsätze, Fokus auf Koordination.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 1, "max": 2 },
-          "meldungen": { "min": 1, "max": 3 },
-          "aufgaben": { "min": 1, "max": 2 }
-        }
-      },
-      {
-        "duration_minutes": 15,
-        "label": "Entspannung",
-        "intensity": "abnehmend",
-        "guidance": "Weniger neue Einsätze, Schwerpunkt auf Abarbeitung und Rückführung.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 0, "max": 1 },
-          "meldungen": { "min": 1, "max": 2 },
-          "aufgaben": { "min": 0, "max": 1 }
-        }
-      }
-    ]
+    "minutes_per_step": 2
   },
-  
   "scenario_context": {
     "event_type": "Sturm",
     "region": "Bezirk Feldkirchen",
@@ -66,90 +26,432 @@
       "Schulen im Bezirk geschlossen"
     ]
   },
-  
-  "initial_state": {
-    "board": {
-      "columns": {
-        "neu": {
-          "name": "Neu",
-          "items": [
-            {
-              "id": "st-001",
-              "humanId": "E-1",
-              "content": "Baum auf Fahrbahn L87",
-              "typ": "T1, Verkehrshindernis",
-              "ort": "L87 km 3, Gnesau",
-              "description": "Großer Baum blockiert beide Fahrspuren"
-            },
-            {
-              "id": "st-002",
-              "humanId": "E-2",
-              "content": "Dachschaden Wohnhaus",
-              "typ": "T2, Gebäudesicherung",
-              "ort": "Dorfstraße 12, Sirnitz",
-              "description": "Dachziegel abgedeckt, Regenwasser dringt ein"
-            },
-            {
-              "id": "st-003",
-              "humanId": "E-3",
-              "content": "Stromleitung auf Straße",
-              "typ": "T3, Gefahr durch Strom",
-              "ort": "Albecker Straße, Albeck",
-              "description": "Freileitung liegt auf der Straße, Status unklar"
-            }
-          ]
-        },
-        "in-bearbeitung": {
-          "name": "In Bearbeitung",
-          "items": []
-        },
-        "erledigt": {
-          "name": "Erledigt",
-          "items": []
-        }
-      }
-    }
-  },
-  
-  "triggers": [
-    {
-      "id": "trigger-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 10
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "KELAG",
-          "infoTyp": "Info",
-          "information": "Stromleitung in Albeck wurde abgeschaltet. Bereich ist stromfrei. Bitte Freigabe nach Bergung der Leitung melden."
-        }
-      }
-    },
-    {
-      "id": "trigger-2",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 20
-      },
-      "action": {
-        "type": "add_incident",
-        "data": {
-          "humanId": "E-4",
-          "content": "Person unter Baum eingeklemmt",
-          "typ": "T3, Menschenrettung",
-          "ort": "Waldweg, Steuerberg",
-          "description": "Waldarbeiter wurde von umstürzendem Baum getroffen, bei Bewusstsein",
-          "priority": "high"
-        }
-      }
-    }
-  ],
-  
   "hints": [
     "Bei Stromleitung auf der Straße: Bereich absichern, Abstand halten",
     "KELAG für Freischaltung kontaktieren",
     "Kettensägen-Einsätze nur mit entsprechender Ausbildung"
-  ]
+  ],
+  "drehbuch": {
+    "version": 1,
+    "orte": [
+      {
+        "id": "albeck",
+        "name": "Albecker Straße, Albeck",
+        "auch": [
+          "Albeck",
+          "Albecker Straße"
+        ]
+      },
+      {
+        "id": "gnesau",
+        "name": "L87, Gnesau",
+        "auch": [
+          "Gnesau",
+          "L87",
+          "L 87"
+        ]
+      },
+      {
+        "id": "sirnitz",
+        "name": "Dorfstraße 12, Sirnitz",
+        "auch": [
+          "Sirnitz",
+          "Dorfstraße"
+        ]
+      }
+    ],
+    "einsatzstellen": [
+      {
+        "id": "baum-l87",
+        "titel": "Baum auf Fahrbahn L87",
+        "typ": "Verkehrshindernis",
+        "ort": "L87 km 3, Gnesau",
+        "beschreibung": "Großer Baum blockiert beide Fahrspuren.",
+        "latitude": 46.775,
+        "longitude": 13.966,
+        "erledigt_nach_min": 24
+      },
+      {
+        "id": "dach-sirnitz",
+        "titel": "Dachschaden Wohnhaus",
+        "typ": "Gebäudesicherung",
+        "ort": "Dorfstraße 12, Sirnitz",
+        "beschreibung": "Dachziegel abgedeckt, Regenwasser dringt ein.",
+        "latitude": 46.829,
+        "longitude": 14.064,
+        "erledigt_nach_min": 40
+      },
+      {
+        "id": "leitung-albeck",
+        "titel": "Stromleitung auf Straße",
+        "typ": "Gefahr durch Strom",
+        "ort": "Albecker Straße, Albeck",
+        "beschreibung": "Freileitung liegt auf der Straße, Status unklar.",
+        "latitude": 46.806,
+        "longitude": 14.09,
+        "erledigt_nach_min": 30
+      },
+      {
+        "id": "person-baum",
+        "titel": "Person unter Baum eingeklemmt",
+        "typ": "Menschenrettung",
+        "ort": "Waldweg, Steuerberg",
+        "beschreibung": "Waldarbeiter wurde von umstürzendem Baum getroffen, bei Bewusstsein.",
+        "latitude": 46.787,
+        "longitude": 14.118,
+        "erledigt_nach_min": 20
+      },
+      {
+        "id": "strom-verletzt",
+        "titel": "Person durch Stromleitung verletzt",
+        "typ": "Menschenrettung",
+        "ort": "Albecker Straße, Albeck",
+        "beschreibung": "Ein Autofahrer ist der Freileitung zu nahe gekommen.",
+        "latitude": 46.806,
+        "longitude": 14.09,
+        "erledigt_nach_min": 20
+      },
+      {
+        "id": "rettung-steckt",
+        "titel": "Rettungswagen eingeschlossen",
+        "typ": "Verkehrshindernis",
+        "ort": "L87, Gnesau",
+        "beschreibung": "Rettungswagen steht zwischen umgestürzten Bäumen, Patient an Bord.",
+        "latitude": 46.776,
+        "longitude": 13.964,
+        "erledigt_nach_min": 20
+      }
+    ],
+    "start": {
+      "einsatzstellen": [
+        "baum-l87",
+        "dach-sirnitz",
+        "leitung-albeck"
+      ],
+      "meldungen": [
+        {
+          "von": "LST",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Seit 06:00 Uhr mehren sich die Einsatzmeldungen. Drei Einsatzstellen offen: Baum auf der L87 in Gnesau, Dachschaden in Sirnitz, Stromleitung auf der Straße in Albeck."
+        }
+      ]
+    },
+    "ereignisse": [
+      {
+        "id": "waldarbeiter",
+        "nach_min": 20,
+        "meldung": {
+          "von": "LST",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Steuerberg, Waldweg: Waldarbeiter unter einem Baum eingeklemmt, bei Bewusstsein."
+        },
+        "einsatzstellen": [
+          "person-baum"
+        ]
+      },
+      {
+        "id": "stromausfall",
+        "nach_min": 30,
+        "meldung": {
+          "von": "KELAG",
+          "an": [
+            "S2",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "In Gnesau sind 300 Haushalte ohne Strom. Die Reparatur dauert rund drei Stunden."
+        }
+      },
+      {
+        "id": "wind",
+        "nach_min": 46,
+        "meldung": {
+          "von": "LWZ",
+          "an": [
+            "S2"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Der Sturm lässt nach. Böen nur mehr bis 60 km/h."
+        }
+      }
+    ],
+    "gefahren": [
+      {
+        "id": "freileitung",
+        "titel": "Stromleitung in Albeck",
+        "start_min": 2,
+        "meldung": {
+          "von": "LST",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "In Albeck liegt eine Freileitung auf der Straße. Ob sie Strom führt, ist unklar. Die KELAG schaltet nur auf Anforderung ab."
+        },
+        "massnahmen": [
+          {
+            "id": "leitung-abschalten",
+            "beschreibung": "Abschaltung der Stromleitung in Albeck veranlassen",
+            "zustaendig": "S3",
+            "frist_min": 12,
+            "wirkt_nach_min": 4,
+            "stichwoerter": [
+              [
+                "abschalt",
+                "freischalt",
+                "stromlos",
+                "spannungsfrei"
+              ]
+            ],
+            "stelle": "KELAG",
+            "bestaetigung": "Abschaltung der Leitung in Albeck ist veranlasst. Meldung folgt.",
+            "auftrag": "Bitte Stromleitung in Albeck abschalten und Freischaltung melden."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 16,
+            "meldung": {
+              "von": "RK",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Albeck: Ein Autofahrer wurde an der Stromleitung verletzt."
+            },
+            "einsatzstellen": [
+              "strom-verletzt"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "KELAG",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Die Stromleitung in Albeck ist abgeschaltet. Der Bereich ist stromfrei."
+        }
+      },
+      {
+        "id": "zufahrt-gnesau",
+        "titel": "Zufahrt Gnesau blockiert",
+        "start_min": 10,
+        "meldung": {
+          "von": "GEM",
+          "an": [
+            "S2",
+            "S3",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Die L87 in Gnesau ist durch mehrere Bäume blockiert, die Rettung kommt nicht durch. Nötig ist ein Bagger der Straßenmeisterei."
+        },
+        "massnahmen": [
+          {
+            "id": "l87-raeumen",
+            "beschreibung": "L87 in Gnesau mit Bagger räumen",
+            "zustaendig": "S4",
+            "frist_min": 14,
+            "wirkt_nach_min": 4,
+            "ressource": "bagger",
+            "menge_min": 1,
+            "ort": "gnesau",
+            "auftrag": "Bitte 1 Bagger zur L87 nach Gnesau entsenden."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 20,
+            "meldung": {
+              "von": "RK",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Ein Rettungswagen mit Patient ist auf der L87 in Gnesau zwischen Bäumen eingeschlossen."
+            },
+            "einsatzstellen": [
+              "rettung-steckt"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "STM",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Die L87 in Gnesau ist geräumt und wieder befahrbar."
+        }
+      }
+    ],
+    "ressourcen": [
+      {
+        "id": "bagger",
+        "bezeichnung": "Bagger",
+        "einheit": "Bagger",
+        "stelle": "STM",
+        "menge": 2,
+        "eintreffen_min": 6,
+        "stichwoerter": [
+          [
+            "Bagger",
+            "Räumgerät",
+            "Radlader"
+          ]
+        ],
+        "antworten": {
+          "voll": "Bagger für {{ort}} zugesagt, Menge {{menge}}, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Bagger: Von {{menge}} sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Kein Bagger mehr verfügbar. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "Bagger eingetroffen: {{ort}}, Menge {{menge}}."
+        }
+      },
+      {
+        "id": "planen",
+        "bezeichnung": "Abdeckplanen",
+        "einheit": "Abdeckplanen",
+        "stelle": "GEM",
+        "menge": 20,
+        "eintreffen_min": 6,
+        "stichwoerter": [
+          [
+            "Plane",
+            "Abdeckplane"
+          ]
+        ],
+        "antworten": {
+          "voll": "Abdeckplanen für {{ort}} zugesagt, Menge {{menge}}, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Abdeckplanen: Von {{menge}} sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Keine Abdeckplanen mehr vorhanden. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "Abdeckplanen eingetroffen: {{ort}}, Menge {{menge}}."
+        }
+      },
+      {
+        "id": "aggregate",
+        "bezeichnung": "Notstromaggregate",
+        "einheit": "Notstromaggregate",
+        "stelle": "KELAG",
+        "menge": 2,
+        "eintreffen_min": 10,
+        "stichwoerter": [
+          [
+            "Aggregat",
+            "Notstromaggregat",
+            "Stromerzeuger",
+            "Notstrom"
+          ]
+        ],
+        "antworten": {
+          "voll": "Notstromaggregate für {{ort}} zugesagt, Menge {{menge}}, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Notstromaggregate: Von {{menge}} sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Kein Notstromaggregat mehr verfügbar. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "Notstromaggregate eingetroffen: {{ort}}, Menge {{menge}}."
+        }
+      }
+    ],
+    "auskuenfte": [
+      {
+        "id": "wetter",
+        "beschreibung": "Wetter, Wind und Sturm",
+        "stelle": "LWZ",
+        "stichwoerter": [
+          [
+            "Wetter",
+            "Wind",
+            "Sturm",
+            "Böen"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "ab_min": 46
+            },
+            "text": "Der Sturm lässt nach, Böen bis 60 km/h."
+          },
+          {
+            "text": "Orkanböen bis 120 km/h, Regen. Noch keine Abnahme in Sicht."
+          }
+        ]
+      },
+      {
+        "id": "l87",
+        "beschreibung": "Befahrbarkeit der L87",
+        "stelle": "POL",
+        "stichwoerter": [
+          [
+            "L87",
+            "L 87",
+            "Zufahrt Gnesau"
+          ],
+          [
+            "gesperrt",
+            "Sperre",
+            "befahr",
+            "frei",
+            "offen",
+            "passierbar"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "gefahr": "zufahrt-gnesau",
+              "entspannt": true
+            },
+            "text": "Die L87 ist geräumt und befahrbar."
+          },
+          {
+            "text": "Die L87 ist in Gnesau nicht befahrbar."
+          }
+        ]
+      },
+      {
+        "id": "strom",
+        "beschreibung": "Stromversorgung",
+        "stelle": "KELAG",
+        "stichwoerter": [
+          [
+            "Strom",
+            "Stromversorgung",
+            "Stromausfall"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "ab_min": 30
+            },
+            "text": "In Gnesau sind 300 Haushalte ohne Strom, Reparatur rund drei Stunden."
+          },
+          {
+            "text": "Mehrere Leitungen sind beschädigt. Größere Ausfälle gibt es derzeit nicht."
+          }
+        ]
+      }
+    ],
+    "rueckfragen": {
+      "ort": "{{bezeichnung}}: Wohin soll geliefert werden?",
+      "menge": "{{bezeichnung}}: Welche Menge wird benötigt?"
+    },
+    "unbekannt": {
+      "stelle": "LST",
+      "text": "Das Anliegen ist aufgenommen. Derzeit ist dazu nichts bekannt oder verfügbar."
+    }
+  }
 }

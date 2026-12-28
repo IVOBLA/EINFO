@@ -8,9 +8,7 @@ import {changeProfile} from "./profileDecision.mjs";
 import {AsyncLocalStorage} from "node:async_hooks";
 import os from "node:os";
 import {createOperationalMaintenance} from "../../server/services/operationalMaintenance.mjs";
-import {createOperationalSimulationProbe} from "../../server/services/operationalSimulationProbe.mjs";
 import {createExerciseManager} from "./exerciseManager.mjs";
-import {FICTIONAL_BASE} from "./fictionalBase.mjs";
 
 const deny=(status,message,code)=>Object.assign(Error(message),{status,...(code?{code:"EINFO_MAINTENANCE_"+code}:{})});
 const stopped=p=>p?.running===false&&p.starting===false&&p.stopping===false;
@@ -37,7 +35,7 @@ function defaultIdentity(){
     host:clean(os.hostname().replace(/\.$/,""),/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/,"localhost")};
 }
 export function createExerciseRuntime({repository,gate,markers,readSession,hasAdmin,isUnlocked,readWorkspace,
-  processes,scanStats,backupIdle,externalWritersStopped,rollbackTransaction,dataDir,getOnlineRoles,
+  processes,scanStats,backupIdle,externalWritersStopped,
   loadConfiguration,localBaseUrl,loadTemplates,readBehavior,loadSummaryOverrides,services,systemIdentity=defaultIdentity,readUser,restart=null,
   logFailure=()=>{},wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
   if(typeof markers?.checkPeers!=="function"||![readSession,readUser,hasAdmin,isUnlocked,readWorkspace,processes,
@@ -117,10 +115,6 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     },
     verifyRecovery:async()=>false
   });
-  // Online roles of the actual system never enter the probe; the fixed
-  // fictional base defines them. The actual workspace must still be inactive.
-  const probe=createOperationalSimulationProbe({rollbackTransaction,dataDir,base:FICTIONAL_BASE});
-  const resolveScope=async()=>{await workspace();return {...FICTIONAL_BASE.scope};};
   // One entry per failed run: journal and technical server log. A failing log
   // must never change the outcome of the run.
   function report(entry){
@@ -130,7 +124,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     }catch{/* diagnostics only */}
   }
   const manager=createExerciseManager({repository,maintenance:admission,authorize,loadConfiguration,localBaseUrl,
-    resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides,report});
+    loadTemplates,readBehavior,loadSummaryOverrides,report});
   // During drain, the start request itself can still be counted. Only
   // status/pause/abort may use the live, non-touching session reader.
   function maintenanceControl(method,path){

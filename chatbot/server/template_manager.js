@@ -9,7 +9,7 @@ export async function loadAllTemplates(){
   cachedTemplates=rows.map(({template:t})=>({
     id:t.id,title:t.title,description:t.description||"",difficulty:t.difficulty||"medium",
     duration_minutes:t.duration_minutes||60,mode:t.mode||"free",
-    event_type:t.scenario_context?.event_type||"Unbekannt",_fileName:t.id+".json",file:t.id+".json"
+    event_type:t.scenario_context?.event_type||"Unbekannt",has_script:!!t.drehbuch,_fileName:t.id+".json",file:t.id+".json"
   }));
   return cachedTemplates;
 }
@@ -60,9 +60,6 @@ export async function createExerciseFromTemplate(templateId) {
     exerciseId,
     templateId: template.id,
     templateTitle: template.title,
-    mode: template.mode || "free",
-    initialState: template.initial_state || {},
-    triggers: template.triggers || [],
-    successCriteria: template.success_criteria || {}
+    mode: template.mode || "free"
   };
 }

@@ -9,7 +9,10 @@ export function createOperationalWorkerLink({port=process.env.PORT||4040,token=p
       headers,method:payload?"POST":"GET",...(payload?{body:JSON.stringify(payload)}:{}),
       signal:AbortSignal.timeout(30000),redirect:"error"
     });
-    if(!response.ok)throw Object.assign(Error("Core-Worker: HTTP "+response.status),{status:response.status});
+    if(!response.ok){
+      const reason=(await response.json().catch(()=>null))?.error;
+      throw Object.assign(Error("Core-Worker: HTTP "+response.status),{status:response.status,reason:typeof reason==="string"?reason.slice(0,2000):null});
+    }
     return response.json();
   }
   return request;

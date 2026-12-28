@@ -1,6 +1,6 @@
 // test/json_sanitizer.test.js
 import { describe, it, expect } from 'vitest';
-import { extractJsonObject, validateOperationsJson } from '../server/json_sanitizer.js';
+import { extractJsonObject } from '../server/json_sanitizer.js';
 
 describe('JSON Sanitizer', () => {
   describe('extractJsonObject', () => {
@@ -81,105 +81,6 @@ describe('JSON Sanitizer', () => {
     });
   });
 
-  describe('validateOperationsJson', () => {
-    it('sollte valides Operations-JSON akzeptieren', () => {
-      const validJson = {
-        operations: {
-          board: {
-            createIncidentSites: [],
-            updateIncidentSites: []
-          },
-          aufgaben: {
-            create: [],
-            update: []
-          },
-          protokoll: {
-            create: []
-          }
-        },
-        analysis: 'Test analysis'
-      };
-
-      const result = validateOperationsJson(validJson);
-      expect(result.valid).toBe(true);
-    });
-
-    it('sollte fehlendes operations-Objekt erkennen', () => {
-      const invalidJson = {
-        analysis: 'Test'
-      };
-
-      const result = validateOperationsJson(invalidJson);
-      expect(result.valid).toBe(false);
-      expect(result.error).toMatch(/operations/i);
-    });
-
-    it('sollte ungültiges createIncidentSites erkennen', () => {
-      const invalidJson = {
-        operations: {
-          board: {
-            createIncidentSites: 'not an array'
-          }
-        }
-      };
-
-      const result = validateOperationsJson(invalidJson);
-      expect(result.valid).toBe(false);
-      expect(result.error).toMatch(/createIncidentSites/i);
-    });
-
-    it('sollte ungültiges aufgaben.create erkennen', () => {
-      const invalidJson = {
-        operations: {
-          aufgaben: {
-            create: 'not an array'
-          }
-        }
-      };
-
-      const result = validateOperationsJson(invalidJson);
-      expect(result.valid).toBe(false);
-      expect(result.error).toMatch(/aufgaben\.create/i);
-    });
-
-    it('sollte null zurückweisen', () => {
-      const result = validateOperationsJson(null);
-      expect(result.valid).toBe(false);
-    });
-
-    it('sollte nicht-Objekt zurückweisen', () => {
-      const result = validateOperationsJson('string');
-      expect(result.valid).toBe(false);
-    });
-
-    it('sollte leere operations akzeptieren', () => {
-      const validJson = {
-        operations: {}
-      };
-
-      const result = validateOperationsJson(validJson);
-      expect(result.valid).toBe(true);
-    });
-
-    it('sollte optionale Felder zulassen', () => {
-      const validJson = {
-        operations: {
-          board: {
-            createIncidentSites: [
-              {
-                id: 'test-1',
-                content: 'Test incident'
-              }
-            ]
-          }
-        }
-      };
-
-      const result = validateOperationsJson(validJson);
-      expect(result.valid).toBe(true);
-    });
-  });
-
   describe('Complex JSON Scenarios', () => {
     it('sollte komplexes Operations-JSON mit allen Feldern extrahieren', () => {
       const text = `{
@@ -218,8 +119,6 @@ describe('JSON Sanitizer', () => {
       const result = extractJsonObject(text);
       expect(result).not.toBeNull();
 
-      const validation = validateOperationsJson(result);
-      expect(validation.valid).toBe(true);
 
       expect(result.operations.board.createIncidentSites).toHaveLength(1);
       expect(result.operations.aufgaben.create).toHaveLength(1);

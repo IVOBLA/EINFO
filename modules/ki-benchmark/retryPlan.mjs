@@ -29,16 +29,9 @@ export async function buildRetryPlan(repository,sourceId,validateOriginal){
   // are not failures and must not be reported as retried.
   if(source.status==="failed"&&rows.length<source.plan.length)failed.add(rows.length);
   if(!failed.size)reject("Keine fehlgeschlagenen Fälle vorhanden");
-  const selected=new Set();
-  for(const index of failed){
-    const seq=source.plan[index].sequence;
-    if(!seq)selected.add(index);
-    else for(let step=0;step<seq.total;step++)selected.add(seq.startIndex+step);
-  }
-  return [...selected].map((originalIndex,index)=>{
+  return [...failed].map((originalIndex,index)=>{
     const item=source.plan[originalIndex];
-    return {...item,index,retryOf:sourceId,originalIndex,
-      ...(item.sequence?{sequence:{...item.sequence,startIndex:index-item.sequence.step}}:{})};
+    return {...item,index,retryOf:sourceId,originalIndex};
   });
 }
 export async function prepareRetry({repository,authorize,actor,request,validateOriginal}){

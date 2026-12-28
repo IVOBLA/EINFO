@@ -6,7 +6,7 @@ import {
   isMeldestelle,
   normalizeRole,
   normalizeRoleArray
-} from '../server/field_mapper.js';
+} from '../../server/utils/simulationRolePolicy.mjs';
 
 describe('Simulation Helpers', () => {
   describe('isStabsstelle', () => {

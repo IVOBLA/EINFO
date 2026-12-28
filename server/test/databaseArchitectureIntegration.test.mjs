@@ -65,7 +65,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,49);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,50);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
@@ -154,17 +154,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           {
             const sql49=await fs.readFile(new URL("../db/migrations/config-049.sql",import.meta.url),"utf8"),hash=text=>createHash("sha256").update(text).digest("hex");
             const [task,analysisUser]=["initial_board_section.txt","situation_analysis_user.txt"];
-            const old49={...seed,[task]:seed[task].replace("(content, ort, typ, description).\nDie Kennung am Zeilenanfang (E-…) nicht übernehmen, ESAS vergibt sie selbst.","(id, humanId, content, ort, typ, description)."),
+            // Config 50 removes this simulation text again; take the version delivered with Config 49 from its statement.
+            const seed49={...seed,[task]:sql49.match(/'initial_board_section\.txt',\$t\$([\s\S]*?)\$t\$/)[1]};
+            const old49={...seed49,[task]:seed49[task].replace("(content, ort, typ, description).\nDie Kennung am Zeilenanfang (E-…) nicht übernehmen, ESAS vergibt sie selbst.","(id, humanId, content, ort, typ, description)."),
               [analysisUser]:seed[analysisUser].replace("Erstelle nur bei konkretem aktuellem Handlungsbedarf rollenspezifische Handlungsvorschläge; andernfalls leere Liste","Erstelle für JEDE Stabsrolle konkrete Handlungsvorschläge")};
-            for(const name of [task,analysisUser]){assert.notEqual(old49[name],seed[name]);assert.ok(sql49.includes(hash(old49[name])),name);}
+            for(const name of [task,analysisUser]){assert.notEqual(old49[name],seed49[name]);assert.ok(sql49.includes(hash(old49[name])),name);}
             statements=[sql49];
             await install(old49,{...old49,[analysisUser]:"Eigene Fassung {{disasterSummary}}"});
             const [standard,saved]=await read();
-            assert.deepEqual(standard,seed);
-            assert.deepEqual(saved,{settings:{...seed,[analysisUser]:"Eigene Fassung {{disasterSummary}}"},revision:4,changed_by:"system:migration-049"});
+            assert.deepEqual(standard,seed49);
+            assert.deepEqual(saved,{settings:{...seed49,[analysisUser]:"Eigene Fassung {{disasterSummary}}"},revision:4,changed_by:"system:migration-049"});
             // Current or edited texts: no write, no new revision.
-            await install(seed,{...seed,[task]:"Eigene Aufgaben"});
-            assert.deepEqual((await read())[1],{settings:{...seed,[task]:"Eigene Aufgaben"},revision:3,changed_by:"42"});
+            await install(seed49,{...seed49,[task]:"Eigene Aufgaben"});
+            assert.deepEqual((await read())[1],{settings:{...seed49,[task]:"Eigene Aufgaben"},revision:3,changed_by:"42"});
             statements=[sql47];
           }
           // Repeating the statement or a fresh installation changes nothing.
@@ -609,20 +611,11 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal(web.enabled,false);
       await webStore.update(current=>cleanWebSearchConfig({...current,maxResults:3}),42);
       await assert.rejects(webStore.update(current=>cleanWebSearchConfig({...current,ollamaApiKey:"must-not-be-persisted"}),42),{status:400});
-      const {validateExperimentalConfig,validateScenarioPacks}=await import("../services/experimentalScenarioConfig.mjs");
-      const experimentalStore=createConfigModuleStore("experimentalScenarioConfig"),packStore=createConfigModuleStore("scenarioPacks");
-      const experimental=await experimentalStore.get();
-      assert.equal(experimental.enabled,false);
-      await experimentalStore.update(current=>validateExperimentalConfig({...current,ops:{...current.ops,dedupeWindow:33}}),42);
-      const packs=await packStore.get();
-      assert.equal(Object.keys(packs).length,2);
-      await assert.rejects(packStore.update(current=>validateScenarioPacks({},current),42),{status:400});
-      await packStore.update(current=>validateScenarioPacks({...current,"szenariopakete/ci_pack.json":{...Object.values(current)[0],metadaten:{...Object.values(current)[0].metadaten,id:"ci-pack"}}},current),42);
       const {updatePromptTemplate}=await import("../routes/promptTemplateRoutes.mjs");
       const promptStore=createConfigModuleStore("promptTemplates");
       const prompts=await promptStore.get();
-      assert.equal(Object.keys(prompts).length,20);
-      assert.match(prompts["operations_system_prompt.txt"],/bezugNr/);
+      assert.equal(Object.keys(prompts).length,8);
+      assert.equal(Object.keys(prompts).some(name=>/^(operations|start)_/.test(name)),false);
       await promptStore.update(raw=>updatePromptTemplate(raw,"chat_system_prompt.txt","CI prompt"),42);
       await assert.rejects(promptStore.update(raw=>updatePromptTemplate(raw,"new.txt","not allowed"),42),{status:404});
       const {applyTaskUpdates,applyGlobalModelOverride}=await import("../utils/llmTaskConfig.mjs");
@@ -734,7 +727,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.equal((await getWeatherConfig()).openmeteo.apiKey,"");
       const {createScenarioTemplateStore}=await import("../services/scenarioTemplateStore.mjs");
       const templates=createScenarioTemplateStore();
-      assert.equal((await templates.list()).length,5);
+      assert.equal((await templates.list()).length,4);
       const template={id:"ci_exercise",title:"CI Übung",mode:"free"};
       await assert.rejects(templates.save(template,0,null),{status:401});
       const created=await templates.save(template,0,42);
@@ -777,13 +770,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         const after=await revisions();
         assert.deepEqual(Object.keys(after).filter(m=>after[m]!==start[m]).sort(),["llmTasks","worker"]);
         await assert.rejects(transfer.importSettings({file,sections,token:checked.token},42),{status:409});
-        // Fehler im letzten Schritt (fehlendes Szenariopaket) rollt auch die bereits geschriebenen Module zurück.
+        // Fehler im letzten Schritt (Vorlage inzwischen geändert) rollt auch die bereits geschriebenen Module zurück.
         file.sections.worker.intervalMs=99000;
         file.sections.geoKeywords.geoKeywords=["falsch"];
-        file.sections.scenarioTemplates.ci_import.experimental_szenariopack={packFile:"szenariopakete/fehlt.json"};
+        file.sections.scenarioTemplates.ci_import.title="x".repeat(201);
         const broken=await transfer.preview(file);
-        assert.match(broken.sections.find(s=>s.id==="scenarioTemplates").warnings.join(),/fehlt\.json/);
-        await assert.rejects(transfer.importSettings({file,sections,token:broken.token},42),{status:400,message:/ci_import.*Szenariopack nicht gefunden/});
+        assert.match(broken.sections.find(s=>s.id==="scenarioTemplates").error,/ci_import/);
+        await assert.rejects(transfer.importSettings({file,sections,token:broken.token},42),{status:400,message:/ci_import/});
         assert.equal((await worker.get()).intervalMs,77000);
         assert.equal((await getKeywordsFromDb()).geoKeywords.at(-1),"hydrant");
         assert.deepEqual(await revisions(),after);
@@ -895,13 +888,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       assert.deepEqual((await c.query("SELECT enabled,situation,simulation FROM public.chatbot_weather_policy")).rows[0],
         {enabled:true,situation:true,simulation:true});
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_weather_policy','UPDATE') AS allowed")).rows[0].allowed,false);
-      assert.equal(await count(c,"public.chatbot_scenario_templates"),5);
+      assert.equal(await count(c,"public.chatbot_scenario_templates"),4);
       await assert.rejects(c.query("SELECT * FROM public.scenario_templates"),{code:"42501"});
       await assert.rejects(c.query("DELETE FROM public.chatbot_scenario_templates"),{code:"42501"});
-      const experimentalModules=(await c.query("SELECT module,settings FROM public.chatbot_experimental_scenarios")).rows;
-      assert.equal(experimentalModules.find(m=>m.module==="experimentalScenarioConfig").settings.ops.dedupeWindow,33);
-      assert.ok(experimentalModules.find(m=>m.module==="scenarioPacks").settings["szenariopakete/ci_pack.json"]);
-      assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_experimental_scenarios','UPDATE') AS allowed")).rows[0].allowed,false);
+      await assert.rejects(c.query("SELECT 1 FROM public.chatbot_experimental_scenarios"),{code:"42P01"});
       const templates=(await c.query("SELECT settings FROM public.chatbot_prompt_templates")).rows[0].settings;
       assert.equal(templates["chat_system_prompt.txt"],"CI prompt");
       assert.equal((await c.query("SELECT has_table_privilege(current_user,'public.chatbot_prompt_templates','UPDATE') AS allowed")).rows[0].allowed,false);
@@ -2016,25 +2006,10 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       }),/runtime rollback probe/);
       assert.ok(!(await runtimeDomain.snapshot((_state,r)=>r.incidents.list())).some(row=>row.id===runtimeCard));
       const {createOperationalChatbot}=await import("../services/operationalChatbot.mjs");
-      const chatbot=createOperationalChatbot({domain:runtimeDomain,getOnlineRoles:async()=>["S2"]});
+      const chatbot=createOperationalChatbot({getOnlineRoles:async()=>["S2"]});
       const simSnapshot=await runtimeDomain.snapshot((state,read)=>chatbot.read(read,state));
       assert.deepEqual(simSnapshot.roles.active,["S2"]);
-      const simContext={scope:runtimeScope,stepId:randomUUID(),capturedAt:new Date().toISOString(),incidents:{},protocol:{}};
-      const simOps={board:{createIncidentSites:[{content:"Simulated incident",description:"Hochwasser"}]},protokoll:{create:[{originRole:"S4",anvon:"S4",information:"Simulated report",infoTyp:"Info",ergehtAn:["S2"]}]}};
-      await assert.rejects(chatbot.apply({scope:active,context:simContext,operations:simOps}),{status:400});
-      const appliedSim=await chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps});
-      assert.equal(appliedSim.board.appliedCount,1);
-      assert.equal(appliedSim.protokoll.appliedCount,1);
-      assert.equal((await chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps})).board.appliedCount,0);
-      const afterSimulation=await runtimeDomain.snapshot((state,read)=>chatbot.read(read,state));
-      assert.equal(Object.values(afterSimulation.board.columns).flatMap(c=>c.items).filter(i=>i.content==="Simulated incident").length,1);
-      assert.equal(afterSimulation.protocol.filter(m=>m.information==="Simulated report").length,1);
-      const simCard=afterSimulation.board.columns.neu.items.find(c=>c.content==="Simulated incident");
-      const simUpdate={scope:runtimeScope,context:{...simContext,stepId:randomUUID(),incidents:{[simCard.id]:simCard.revision}},operations:{board:{updateIncidentSites:[{incidentId:simCard.id,changes:{status:"in-bearbeitung"}}]}}};
-      assert.equal((await chatbot.apply(simUpdate)).board.appliedCount,0); // S2 is online
-      const simOffline=createOperationalChatbot({domain:runtimeDomain,getOnlineRoles:async()=>[]});
-      assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,1);
-      assert.equal((await simOffline.apply(simUpdate)).board.appliedCount,0); // stale revision
+      await runtimeDomain.atomic({scope:runtimeScope,board:true},tx=>tx.incidents.create({id:randomUUID(),actor,input:{title:"CI Einsatzstelle",columnId:"neu",sortOrder:0}}));
       const {createAiActionCommands}=await import("../services/aiActionCommands.mjs");
       const aiCommands=createAiActionCommands({domain:runtimeDomain,authorize:async()=>{}});
       const aiActor={id:"ci-ai-user",label:"CI KI",roles:["S3"]};
@@ -2094,7 +2069,6 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       await scenarios.end(nextStart);
       await finishChecklistChecks();
 
-      await assert.rejects(chatbot.apply({scope:runtimeScope,context:simContext,operations:simOps}),{status:409});
       // Vorgabe 06.12.2026: Board nach Stabsende weiter schreibbar, Journale/Aufgaben/Ablage nicht.
       assert.equal(await runtimeDomain.atomic({scope:runtimeScope,board:true},async tx=>(await tx.incidents.list()).length>0),true);
       await assert.rejects(runtimeDomain.atomic({scope:runtimeScope},tx=>tx.protocolLocks.releaseForActor({actor:{id:"x",label:"x"}})),{status:409,code:"EINFO_WORKSPACE_ENDED"});

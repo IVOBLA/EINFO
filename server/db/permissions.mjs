@@ -80,7 +80,7 @@ export async function grantRuntimePrivileges(client, { role, user, chatbot = fal
   }
   if (chatbot && role === "config") {
     await client.query(`REVOKE ALL ON TABLE public.einfo_chatbot_config FROM ${target};
-      GRANT SELECT ON TABLE public.chatbot_geo_keywords, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_experimental_scenarios, public.chatbot_prompt_templates,public.chatbot_llm_tasks, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy, public.chatbot_unit_templates,public.chatbot_behavior_config TO ${target}`);
+      GRANT SELECT ON TABLE public.chatbot_geo_keywords, public.chatbot_postgis_options, public.chatbot_analysis_config, public.chatbot_web_config, public.chatbot_prompt_templates,public.chatbot_llm_tasks, public.chatbot_scenario_templates, public.chatbot_weather_policy, public.chatbot_pegel_policy, public.chatbot_unit_templates,public.chatbot_behavior_config TO ${target}`);
     return;
   }
   if (role==="geo" && chatbot) {

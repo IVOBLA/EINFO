@@ -10,7 +10,6 @@ import {applyLlmServers} from "../utils/llmTaskConfig.mjs";
 const seed=async name=>JSON.parse(await readFile(new URL("../db/seeds/"+name+".json",import.meta.url),"utf8"));
 const seeds={llmTasks:await seed("task-config"),promptTemplates:await seed("prompt-templates"),worker:await seed("worker_config"),
   aiAnalysis:{...await seed("ai-analysis"),contextMode:"rules",llmSummarization:{enabled:false,model:"local",maxTokens:1500,temperature:0.3,timeout:60000}},filteringRules:await seed("filtering_rules"),webSearch:await seed("web-search"),
-  experimentalScenarioConfig:await seed("experimental-config"),scenarioPacks:await seed("scenario-packs"),
   chatbotBehavior:{...defaultChatbotBehavior},aiActions:{enabled:false,roles:{}},aiMemoryLearning:{enabled:false}};
 const roles=[{id:"Admin"},{id:"S2"},{id:"S3"}];
 
@@ -26,7 +25,6 @@ function fixture(){
     if(sql.startsWith("UPDATE public.einfo_chatbot_config")){db.keywords[args[0]]=JSON.parse(args[1]);return {rows:[],rowCount:1};}
     if(sql.startsWith("INSERT INTO public.system_audit")){db.audit.push(args);return {rows:[]};}
     if(sql.startsWith("SELECT template,revision"))return {rows:[...db.templates.values()]};
-    if(sql.includes("AS present"))return {rows:[{present:Object.hasOwn(db.modules.scenarioPacks,args[0])}]};
     if(sql.startsWith("SELECT revision,exercise")){const row=db.templates.get(args[0]);return {rows:row?[{revision:row.revision,exercise:true}]:[]};}
     if(sql.includes(" public.scenario_templates")){const template=JSON.parse(args.at(-1)),row={template,revision:1};db.templates.set(template.id,row);return {rows:[row]};}
     return {rows:[{}]};
@@ -42,7 +40,7 @@ const section=(preview,id)=>preview.sections.find(entry=>entry.id===id);
 
 test("Export enthält alle Abschnitte und ergibt unverändert keine Unterschiede",async()=>{
   const {service,db}=fixture(),file=copy(await service.exportSettings({source:"einsatz.example"}));
-  assert.deepEqual(Object.keys(file.sections),["llmServers","llm","chatbotBehavior","promptTemplates","worker","aiAnalysis","aiActions","aiMemoryLearning","filteringRules","webSearch","geoKeywords","experimentalScenarioConfig","scenarioPacks","scenarioTemplates"]);
+  assert.deepEqual(Object.keys(file.sections),["llmServers","llm","chatbotBehavior","promptTemplates","worker","aiAnalysis","aiActions","aiMemoryLearning","filteringRules","webSearch","geoKeywords","scenarioTemplates"]);
   assert.equal(Object.hasOwn(file.sections.llm.tasks.chat,"server"),false);
   const preview=await service.preview(file);
   assert.equal(preview.source,"einsatz.example");
@@ -113,15 +111,15 @@ test("Ein ungültiger Abschnitt sperrt nur sich selbst; beim Import wird nichts 
   assert.equal(db.audit.length,0);
 });
 
-test("Szenariovorlagen und -pakete werden ergänzt, nicht gelöscht",async()=>{
-  const {service,db}=fixture(),file=copy(await service.exportSettings()),[key,pack]=Object.entries(file.sections.scenarioPacks)[0];
-  file.sections.scenarioPacks={"szenariopakete/neu.json":pack};
-  file.sections.scenarioTemplates={neu:{id:"neu",title:"Neu",experimental_szenariopack:{packFile:"szenariopakete/neu.json"}}};
+test("Szenariovorlagen werden ergänzt, nicht gelöscht; Dateien mit den entfernten Szenariopaketen bleiben importierbar",async()=>{
+  const {service,db}=fixture(),file=copy(await service.exportSettings());
+  file.sections.scenarioPacks={"szenariopakete/alt.json":{}};file.sections.experimentalScenarioConfig={enabled:true};
+  file.sections.scenarioTemplates={neu:{id:"neu",title:"Neu"}};
   const preview=await service.preview(file);
-  assert.match(section(preview,"scenarioTemplates").warnings.join(),/Szenariopakete/);
-  await service.importSettings({file,sections:["scenarioTemplates","scenarioPacks"],token:preview.token},42);
-  assert.ok(db.modules.scenarioPacks[key]&&db.modules.scenarioPacks["szenariopakete/neu.json"]);
+  assert.deepEqual(preview.unknown.sort(),["experimentalScenarioConfig","scenarioPacks"]);
+  await service.importSettings({file,sections:["scenarioTemplates"],token:preview.token},42);
   assert.deepEqual([...db.templates.keys()],["uebung","neu"]);
+  assert.equal(Object.hasOwn(db.modules,"scenarioPacks"),false);
 });
 
 test("Geo-Schlüsselwörter: vereinheitlicht übernommen, bei Fehler zurückgenommen, ältere Dateien ohne den Abschnitt gültig",async()=>{

@@ -1,30 +1,17 @@
 // chatbot/server/prompts.js
-// Zentrale Prompt-Definition für den EINFO-Chatbot (Simulationsmodus / Operations)
-//
-// Ziel:
-// - möglichst robuste, kompakte Prompts
-// - klare JSON-Constraints
-// - erste Initialisierung (firstStep) explizit geregelt
+// Zentrale Prompt-Definition für Chat, Lage-Chat, Lageanalyse und Zusammenfassung. Die Simulation braucht keine Vorlage:
+// ihr Prompt entsteht aus dem Drehbuch (server/utils/scenarioRecognition.mjs).
 
 import {chatbotDatabaseRegistry} from "./database_registry.js";
-import {
-  buildScenarioControlSummary,
-  buildPhaseRequirementsSummary,
-  buildCompactScenarioControl,
-  getScenarioMinutesPerStep
-} from "./scenario_controls.js";
 
 
 
-import {isExperimentalExecution} from "./experimental_szenariopack/config/config_loader.js";
 export async function loadPromptTemplates() {
   const row=(await chatbotDatabaseRegistry.configPool.query("SELECT settings FROM public.chatbot_prompt_templates")).rows[0];
   if(!row?.settings||typeof row.settings!=="object")throw new Error("Prompt-Konfiguration nicht verfügbar");
   return row.settings;
 }
-export function resolvePromptTemplate(templates,fileName,experimental=isExperimentalExecution()) {
-  const alternative=fileName.replace(/\.txt$/,"_experimental.txt");
-  const name=experimental&&Object.hasOwn(templates,alternative)?alternative:fileName;
+export function resolvePromptTemplate(templates,name) {
   if(!Object.hasOwn(templates,name)||typeof templates[name]!=="string")throw new Error("Promptvorlage fehlt: "+name);
   // Correct known legacy role descriptions in existing Config-DB templates, without replacing custom templates.
   const roleCorrections = [
@@ -52,7 +39,7 @@ export function resolvePromptTemplate(templates,fileName,experimental=isExperime
   return roleCorrections.reduce((prompt,[from,to])=>prompt.replaceAll(from,to),templates[name].trim());
 }
 export async function loadPromptTemplate(fileName,snapshot){
-  return resolvePromptTemplate(snapshot?.templates??await loadPromptTemplates(),fileName,snapshot?.experimental);
+  return resolvePromptTemplate(snapshot?.templates??await loadPromptTemplates(),fileName);
 }
 
 export function fillTemplate(template, replacements) {
@@ -144,243 +131,6 @@ export async function buildSummarizationPrompts(data,snapshot){
   return {systemPrompt,userPrompt};
 }
 
-/**
- * System-Prompt:
- * - Rollenlogik (activeRoles)
- * - Meldestelle-Pflicht
- * - Operations-Schema
- * - Kompaktheit / JSON-Disziplin
- */
-export async function buildSystemPrompt(snapshot) {
-  // Erinnerungen werden NUR im User-Prompt gesendet (via {{formattedMemorySnippets}})
-  // um Redundanz zu vermeiden
-  return loadPromptTemplate("operations_system_prompt.txt",snapshot);
-}
-
-/**
- * User-Prompt:
- * - Übergibt Rollen, kompaktes Board/Aufgaben/Protokoll und KnowledgeContext.
- * - Beschreibt ganz knapp die Aufgabe im aktuellen Schritt.
- */
-export async function buildUserPrompt({
-  llmInput,
-  compressedBoard,
-  compressedAufgaben,
-  compressedProtokoll,
-  knowledgeContext,
-  memorySnippets,
-  openQuestions = null,      // NEU: Offene Rückfragen
-  disasterContext = "",      // NEU
-  learnedResponses = "",     // NEU
-  scenario = null,
-  allowPlaceholders = true,
-  snapshot
-}) {
-  const templates=snapshot?.templates??await loadPromptTemplates();
-  const taskSectionFirstStep=resolvePromptTemplate(templates,"task_section_first_step.txt",snapshot?.experimental);
-  const taskSectionOperations=resolvePromptTemplate(templates,"task_section_operations.txt",snapshot?.experimental);
-  const initialBoardSectionTemplate=resolvePromptTemplate(templates,"initial_board_section.txt",snapshot?.experimental);
-  const openQuestionsGuideTemplate=resolvePromptTemplate(templates,"open_questions_guide.txt",snapshot?.experimental);
-  const operationsUserPromptTemplate=resolvePromptTemplate(templates,"operations_user_prompt.txt",snapshot?.experimental);
-  const safeMemorySnippets = Array.isArray(memorySnippets)
-    ? memorySnippets
-    : [];
-  // Dedupliziere Memory-Snippets
-  const uniqueSnippets = [...new Set(safeMemorySnippets)];
-  const formattedMemorySnippets =
-    uniqueSnippets.length > 0
-      ? uniqueSnippets.map((m) => `- ${m}`).join("\n")
-      : "";
-  const rolesPart = JSON.stringify(
-    { active: llmInput.roles?.active || [] },
-    null,
-    2
-  );
-
-  // Phase Requirements für den aktuellen Schritt
-  const phaseRequirements = buildPhaseRequirementsSummary({
-    scenario,
-    elapsedMinutes: llmInput.elapsedMinutes || 0
-  });
-
-  // Task-Section basierend auf Szenario-Zustand wählen und füllen
-  let taskSection;
-  if (llmInput.firstStep) {
-    // Für ersten Schritt: initiale Einsatzstellen extrahieren
-    let initialBoardSection = "";
-    if (scenario) {
-      const allItems = [];
-      const board = scenario.initial_state?.board;
-      if (board?.columns) {
-        for (const column of Object.values(board.columns)) {
-          if (Array.isArray(column.items)) {
-            allItems.push(...column.items);
-          }
-        }
-      } else if (Array.isArray(board)) {
-        for (const column of board) {
-          if (Array.isArray(column?.items)) {
-            allItems.push(...column.items);
-          }
-        }
-      }
-      if (allItems.length > 0) {
-        const initialBoardItems = allItems.map(item =>
-          `  - ${item.humanId || item.id}: ${item.content} (${item.ort || "Ort unbekannt"})
-    Typ: ${item.typ || "Unbekannt"}
-    Beschreibung: ${item.description || ""}`
-        ).join("\n");
-
-        initialBoardSection = fillTemplate(initialBoardSectionTemplate, {
-          initialBoardItems
-        });
-      }
-    }
-    taskSection = fillTemplate(taskSectionFirstStep, { initialBoardSection });
-  } else {
-    // Für normale Operations: phaseRequirements einfügen
-    taskSection = fillTemplate(taskSectionOperations, { phaseRequirements });
-  }
-
-  // Formatiere offene Rückfragen (kompakt)
-  let openQuestionsSection = "";
-  if (openQuestions && openQuestions.length > 0) {
-    openQuestionsSection = "\n\n" + openQuestionsGuideTemplate + "\n\n";
-    for (let i = 0; i < openQuestions.length; i++) {
-      const q = openQuestions[i];
-      const recipients = Array.isArray(q.ergehtAn) ? q.ergehtAn.join(", ") : q.ergehtAn || "";
-      openQuestionsSection += `[FRAGE ${i + 1}] Nr.${q.nr || "?"} ${q.datum || ""} ${q.zeit || ""}\n`;
-      openQuestionsSection += `bezugNr (Pflicht für Rueckmeldung): ${q.nr || "?"}\n`;
-      openQuestionsSection += `Von: ${q.anvon} | An: ${recipients}`;
-      if (q.externalRecipients?.length > 0) {
-        openQuestionsSection += ` | EXTERN: ${q.externalRecipients.join(", ")}`;
-      }
-      openQuestionsSection += `\nTyp: ${q.infoTyp} | "${q.information}"\n`;
-      openQuestionsSection += `Antwort VON: ${recipients} AN: ${q.anvon} (infoTyp: Rueckmeldung)\n\n`;
-    }
-  }
-
-  // OPTIMIERUNG: Kompakte Szenario-Steuerung mit nur aktuellen Informationen
-  // statt vollständigem Szenario-Verlauf (spart signifikant Tokens)
-  const minutesPerStep = getScenarioMinutesPerStep(scenario, 5);
-  const compactControl = buildCompactScenarioControl({
-    scenario,
-    elapsedMinutes: llmInput.elapsedMinutes || 0,
-    minutesPerStep
-  });
-  const scenarioControlText =
-    (snapshot?.experimental??isExperimentalExecution()) && typeof llmInput.scenarioControl === "string" && llmInput.scenarioControl.trim().length > 0
-      ? llmInput.scenarioControl
-      : compactControl;
-  const llmProtokollMin = llmInput.llmProtokollMin ?? "";
-  const llmProtokollMax = llmInput.llmProtokollMax ?? "";
-
-  const includeBoard = typeof compressedBoard === "string" && compressedBoard.trim().length > 0;
-  const template = includeBoard
-    ? operationsUserPromptTemplate
-    : operationsUserPromptTemplate.replace(/\nEINSATZSTELLEN:\n\{\{compressedBoard\}\}\n\n/, "\n");
-
-  return fillTemplate(template, {
-    rolesPart,
-    compressedBoard: includeBoard ? compressedBoard : "",
-    compressedAufgaben,
-    compressedProtokoll,
-    formattedMemorySnippets,
-    knowledgeContext: knowledgeContext || "",
-    taskSection,
-    openQuestionsSection,
-    disasterContext: disasterContext || "",
-    learnedResponses: learnedResponses || "",
-    scenarioControl: scenarioControlText,
-    "scenarioControl.llm_protokoll_min": llmProtokollMin,
-    "scenarioControl.llm_protokoll_max": llmProtokollMax
-  });
-}
-
-// ----------------------------------------------------------
-// Spezieller Start-Prompt für den ALLERERSTEN Simulationsschritt
-// (wird bei llmInput.firstStep über llm_client.js verwendet)
-// ----------------------------------------------------------
-export async function buildStartPrompts({ roles, scenario = null, allowScenarioFallback = true, snapshot } = {}) {
-  const templates=snapshot?.templates??await loadPromptTemplates();
-  const defaultStartSystemPrompt=resolvePromptTemplate(templates,"start_system_prompt.txt",snapshot?.experimental);
-  const scenarioContextTemplate=resolvePromptTemplate(templates,"scenario_context.txt",snapshot?.experimental);
-  const initialBoardSectionTemplate=resolvePromptTemplate(templates,"initial_board_section.txt",snapshot?.experimental);
-  const startUserPromptTemplate=resolvePromptTemplate(templates,"start_user_prompt.txt",snapshot?.experimental);
-  const rolesJson = JSON.stringify({ active: roles?.active || [] }, null, 2);
-  const systemPrompt = defaultStartSystemPrompt.trim();
-
-  // NEU: Wenn ein Szenario vorhanden ist, dieses in den Prompt einbauen
-  let scenarioContext = "";
-  let initialBoardSection = "";
-  let scenarioHints = "";
-  let scenarioControl = "";
-
-  if (scenario) {
-    const ctx = scenario.scenario_context || {};
-    // Szenario-Kontext aus Template generieren
-    scenarioContext = fillTemplate(scenarioContextTemplate, {
-      title: scenario.title || "Unbekannt",
-      eventType: ctx.event_type || "Katastrophe",
-      region: ctx.region || "Bezirk Feldkirchen",
-      weather: ctx.weather || "",
-      initialSituation: ctx.initial_situation || "",
-      affectedAreas: (ctx.affected_areas || []).map(a => `  - ${a}`).join("\n") || "  (keine angegeben)",
-      specialConditions: (ctx.special_conditions || []).map(c => `  - ${c}`).join("\n") || "  (keine angegeben)"
-    });
-
-    // Initiale Einsatzstellen aus dem Szenario extrahieren
-    const allItems = [];
-    const board = scenario.initial_state?.board;
-    if (board?.columns) {
-      for (const column of Object.values(board.columns)) {
-        if (Array.isArray(column.items)) {
-          allItems.push(...column.items);
-        }
-      }
-    } else if (Array.isArray(board)) {
-      for (const column of board) {
-        if (Array.isArray(column?.items)) {
-          allItems.push(...column.items);
-        }
-      }
-    }
-    if (allItems.length > 0) {
-      const initialBoardItems = allItems.map(item =>
-        `  - ${item.humanId || item.id}: ${item.content} (${item.ort || "Ort unbekannt"})
-    Typ: ${item.typ || "Unbekannt"}
-    Beschreibung: ${item.description || ""}`
-      ).join("\n");
-
-      initialBoardSection = fillTemplate(initialBoardSectionTemplate, {
-        initialBoardItems
-      });
-    }
-
-    // Hinweise aus dem Szenario
-    if (scenario.hints && scenario.hints.length > 0) {
-      scenarioHints = `
-HINWEISE für dieses Szenario:
-${scenario.hints.map(h => `  → ${h}`).join("\n")}`;
-    }
-
-    scenarioControl = buildScenarioControlSummary({
-      scenario,
-      elapsedMinutes: 0
-    });
-  }
-
-  // Template mit Szenario-Kontext füllen
-  const userPrompt = fillTemplate(startUserPromptTemplate, {
-    rolesJson,
-    scenarioContext: scenarioContext || (allowScenarioFallback ? "(Kein Szenario vorgegeben - erstelle ein realistisches Katastrophenszenario)" : ""),
-    initialBoardSection: initialBoardSection || "",
-    scenarioHints: scenarioHints || "",
-    scenarioControl: scenarioControl || (allowScenarioFallback ? "(keine Szenario-Steuerung definiert)" : "")
-  });
-
-  return { systemPrompt, userPrompt };
-}
 // --------------------------------------------------------
 // Chat-Modus: System- und User-Prompts
 // --------------------------------------------------------

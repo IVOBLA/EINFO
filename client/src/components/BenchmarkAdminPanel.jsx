@@ -109,7 +109,7 @@ export function ProfileControl({selection,disabled,reload}){
 }
 function RunComparison({groups,runId,disabled,status,reload}){
   if(!groups.length)return <p>Keine Testfälle im Laufplan.</p>;
-  const taskLabel=g=>g.simulationPhase==="experimental"?"ScenarioPack (experimentell)":g.task;
+  const taskLabel=g=>g.simulationPhase==="experimental"?"ScenarioPack (frühere Läufe)":g.task;
   const tasks=[...new Set(groups.map(taskLabel))];
   return <div className="w-full min-w-0 space-y-3">
     {tasks.map(task=><div key={task} className="overflow-x-auto">
@@ -147,9 +147,6 @@ function RunComparison({groups,runId,disabled,status,reload}){
 const phases={starting:"Startprüfung",accepted:"Start angefordert",running:"Läuft",pausing:"Pause angefordert",paused:"Pausiert",
   aborting:"Abbruch angefordert",aborted:"Abgebrochen",cleaning:"Bereinigung",completed:"Abgeschlossen",failed:"Fehlgeschlagen",recovery:"Wiederherstellung erforderlich"};
 const runModes={
-  "operations/long":"Hochwasserübung · 100 Schritte",
-  "operations/experimental":"ScenarioPack · 21 unabhängige Protokollfälle",
-  "operations/pack-course":"ScenarioPack · durchgehender Verlauf mit 36 Takten",
   "chat/quick":"Stabschat · Kurztest mit 10 Fällen",
   "chat/full":"Stabschat · alle Standardfälle",
   "chat/knowledge-quick":"Stabschat · mit Wissensbasis · Kurztest",
@@ -166,10 +163,6 @@ const runModes={
   "situation-question/knowledge-full":"Lagefragen · mit Wissensbasis · alle Standardfälle",
   "rag/quick":"Geo-Suche · Kurztest mit 10 Fällen",
   "rag/full":"Geo-Suche · alle Standardfälle",
-  "start/quick":"Simulationsstart · Kurztest mit 10 Fällen",
-  "start/full":"Simulationsstart · alle Standardfälle",
-  "operations/quick":"Einzelne Simulationsschritte · Kurztest mit 10 Fällen",
-  "operations/full":"Einzelne Simulationsschritte · alle Standardfälle",
   "scan/scan":"Meldezettel-Scan · alle aktiven Feldreferenzen",
   "chat/custom":"Stabschat · aktive eigene Fälle",
   "summarization/custom":"Zusammenfassung · aktive eigene Fälle",
@@ -178,14 +171,13 @@ const runModes={
 };
 export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],customCounts={},control}){
   const [live,setLive]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState("");
-  const [selection,setSelection]=useState("operations/long");
+  const [selection,setSelection]=useState("situation-question/operational-quick");
   const [task,mode]=selection.split("/");
   const [sweep,setSweep]=useState("baseline");
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [inventory,setInventory]=useState(null),[models,setModels]=useState([]),[repetitions,setRepetitions]=useState("1");
-  // Single standard steps exclude the 21 separate ScenarioPack cases.
-  const steps=mode==="experimental"?21:mode==="pack-course"?36:mode==="long"?100:["quick","knowledge-quick","operational-quick"].includes(mode)?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
-    Math.max(0,(coverage.find(c=>c.task===task)?.provided??0)-(task==="operations"?21:0));
+  const steps=["quick","knowledge-quick","operational-quick"].includes(mode)?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
+    coverage.find(c=>c.task===task)?.provided??0;
   const maxSteps=steps*maxVariants*(models.length+1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
   const [revision,setRevision]=useState(0);
@@ -328,7 +320,6 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
       {["chat","rag"].includes(task)&&<p className="rounded border bg-amber-50 p-2">Misst die Chatbot-Seite (Port 3100), nicht den Lage-Chat in ESAS. Dafür „Lagefragen · mit Einsatzdaten“ und „Lagefragen · mit Wissensbasis“ wählen.</p>}
       {mode?.startsWith("operational-")&&<p>Erfundene Übungslage mit 17 offenen Einsatzstellen und 60 Meldungen, aufbereitet wie im Lage-Chat. Enthalten sind nur Fragen, die ESAS nicht selbst beantwortet.</p>}
       {task==="scan"&&<p className="rounded border bg-amber-50 p-2">{steps?`${steps} aktive Feldreferenzen.`:"Zuerst unten Meldezettel importieren."} Es laufen nur Modelle mit Bilderkennung, jeweils mit den eingestellten Scan-Parametern. Ein Prüfpaket gibt es dafür nicht, die Bilder bleiben in ESAS.</p>}
-      {mode==="pack-course"&&<p>Fiktives Hochwasser über sechs Stunden. Pegel, Dammstatus und Meldungen schreibt ESAS fort, das Modell beantwortet je Takt die offene Rückfrage. Die 21 Einzelfälle sind eine eigene Gruppe.</p>}
       <p className="text-xs">Bis zu {maxSteps} Schritte je Wiederholung. Maximal {maxRepetitions} Wiederholungen. Identische Profile werden nur einmal eingeplant. Die genaue Schrittzahl erscheint nach der Planung.</p>
     </>}
   </section>;
@@ -517,7 +508,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
           const result=await call("/runs/"+encodeURIComponent(run.id)+"/review-package","POST",JSON.parse(await file.text()));
           window.alert(result.imported+" Bewertungen als neue Revisionen gespeichert.");
         })}
-        canStart={run=>!run.outdated&&(run.exercise===true||Object.hasOwn(runModes,run.textRun))} control={status?.executionAvailable?control:null}
+        canStart={run=>!run.outdated&&Object.hasOwn(runModes,run.textRun)} control={status?.executionAvailable?control:null}
         onDelete={run=>operate(()=>removeRun(run))} selection={selection}
         renderDetails={run=>{
           const reviewing=review===run.id&&!locked&&run.status==="completed",comparing=comparison?.runId===run.id;

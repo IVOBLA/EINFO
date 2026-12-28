@@ -433,11 +433,7 @@ Vorlagen über `chatbot_prompt_templates` zur Verwendung liest. Änderungen
 über die vorhandene Admin-Oberfläche sind auch bei gestopptem Chatbot möglich.
 Keine Runtime-TXT-Dateien oder lokalen Backup-Kopien.
 
-Config-Schema 20 bindet experimentelle ScenarioPack-Einstellungen und die zwei
-mitgelieferten Pack-Inhalte an Config an. Aktivierung, NLU, NPC-Regeln,
-Simulationsbudgets und Pack-Vorlagen sind im Adminpanel editierbar. Die
-Szenariovorlage referenziert einen stabilen logischen Pack-Schlüssel; der
-Chatbot hat ausschließlich lesenden Zugriff auf die SQL-Sicht.
+Config-Schema 20 enthielt die experimentellen ScenarioPacks. Schema 49 entfernt sie wieder.
 
 ### Config v21 – Postfächer
 - Postfachkonfiguration und Abrufintervall sind in Config gespeichert. IMAP-/SMTP-Passwörter werden getrennt verschlüsselt; das bestehende Adminpanel nutzt einen revisionspflichtigen Schreibpfad und einen Audit-Eintrag.

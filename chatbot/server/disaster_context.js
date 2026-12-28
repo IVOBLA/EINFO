@@ -14,7 +14,7 @@ import { logDebug, logError, logInfo } from "./logger.js";
 
 import { buildSummarizationPrompts } from "./prompts.js";
 import { readAnalysisData } from "./analysis_context.js";
-import { normalizeRole, isStabsstelle, isMeldestelle } from "./field_mapper.js";
+import { normalizeRole, isStabsstelle, isMeldestelle } from "../../server/utils/simulationRolePolicy.mjs";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);

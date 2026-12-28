@@ -1,36 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {evaluateCase,summarizeResults,sequenceValidationContext} from '../evaluate.mjs';
+import {evaluateCase,summarizeResults} from '../evaluate.mjs';
 test('matching words is not evidence of full professional correctness',()=>{
   const result=evaluateCase({task:'chat',expectedFacts:['S3']},{raw:'S3',done:true});
   assert.equal(result.lexicalFactCoverage,1);
   assert.equal(result.qualityPassed,null);
   assert.equal(result.manualReviewRequired,true);
 });
-test('truncated JSON cannot pass simulation',()=>{
-  const result=evaluateCase({task:'operations'},{raw:'{}',done:true,doneReason:'length'});
-  assert.equal(result.completed,false);assert.equal(result.finalSchemaValid,false);assert.equal(result.invalidApplied,0);
-});
 test('summary separates model digest and task',()=>{
   const rows=summarizeResults([{task:'chat',modelDigest:'a',durationMs:10,evaluation:{completed:true,manualReviewRequired:true}},{task:'scan',modelDigest:'a',durationMs:20,evaluation:{completed:true}}]);
   assert.equal(rows.length,2);assert.equal(rows[0].pendingReview,1);
 });
-test('initial reference fixtures supply phase, roles and protocol references',async()=>{
-  const {standardCases}=await import('../catalog.mjs');
-  const get=id=>standardCases.find(c=>c.id===id);
-  const response={operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[{information:'B94 ab km 12 gesperrt',infoTyp:'Rueckmeldung',anvon:'POL',richtung:'ein',ergehtAn:['S3'],bezugNr:17}]}}};
-  assert.equal(evaluateCase(get('operations-request-police'),{raw:JSON.stringify(response),done:true}).finalSchemaValid,true);
-  assert.deepEqual(get('start-power-island').context.activeRoles,['S3','S4']);
-  assert.deepEqual(get('operations-active-s2').context.incidentIds,['i1']);
-  assert.equal(get('operations-experimental-only').context.phase,'experimental');
-});
 
-test('even complete JSON marked truncated is invalid for simulation',()=>{
-  const raw=JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[]}}});
-  const result=evaluateCase({task:'operations'},{raw,done:true,doneReason:'length'});
-  assert.equal(result.firstSchemaValid,false);assert.equal(result.finalSchemaValid,false);
-  assert.equal(result.applicationVerified,false);
-});
 test('summary does not mix server, profile, catalog or prompt identities',()=>{
   const base={task:'operations',modelDigest:'sha',serverId:'nuc',profileId:'base',catalogVersion:'v1',promptVersion:'p1',ollamaVersion:'0.15',durationMs:10,evaluation:{completed:true,firstSchemaValid:true,finalSchemaValid:true,qualityPassed:null}};
   const variants=['serverId','profileId','catalogVersion','promptVersion','ollamaVersion'].map(key=>({...base,[key]:'different'}));
@@ -117,13 +98,3 @@ test('exact retrieval criteria reject false positives even outside K, without de
   assert.equal(summarizeResults(rows)[0].failures,1);
 });
 
-test("Langzeit-Validierungssnapshot is an isolated minimal projection",()=>{
-  const input={activeRoles:["S1"],incidentIds:["new","new"],protocolNumbers:[17],taskIds:[],privateMarker:"CORE_ONLY"};
-  const snapshot=sequenceValidationContext(input);
-  assert.deepEqual(snapshot,{activeRoles:["S1"],incidentIds:["new"],protocolNumbers:[17],taskIds:[]});
-  input.incidentIds.push("later");
-  assert.deepEqual(snapshot.incidentIds,["new"]);
-  assert.throws(()=>sequenceValidationContext({...input,activeRoles:[null]}),/activeRoles/);
-  assert.throws(()=>sequenceValidationContext({...input,incidentIds:new Array(1)}),/incidentIds/);
-  assert.throws(()=>sequenceValidationContext({...input,protocolNumbers:[0]}),/protocolNumbers/);
-});

@@ -11,7 +11,7 @@ const local="http://127.0.0.1:11434",remote="http://ollama.example:11434";
 function setup(options={}){
   const configuration={tasks:{
     chat:{model:"base",server:"local",timeout:12000},analysis:{model:"base",server:"local"},
-    operations:{model:"base",server:"local"},scan:{model:"vision",server:"local"},
+    scan:{model:"vision",server:"local"},
     summarization:{model:"base",server:"local"}
   },servers:[{id:"remote",label:"Remote",baseUrl:remote}]};
   const calls=[],created=[];
@@ -34,7 +34,7 @@ function setup(options={}){
     }};
   };
   const planner=createConfiguredRunPlanner({repository,authorize,loadConfiguration:async()=>configuration,
-    localBaseUrl:local,executionTasks:["chat","analysis","operations","scan","summarization"],
+    localBaseUrl:local,executionTasks:["chat","analysis","scan","summarization"],
     loadSummaryOverrides:async()=>({model:"base",temperature:0,maxTokens:400,timeout:5000}),
     createClient,...options.dependencies});
   return {planner,repository,authorize,configuration,calls,created,catalog,setEnabled:v=>enabled=v,setAdmin:v=>admin=v};
@@ -66,7 +66,6 @@ test("permissions, disabled module, unsupported paths and caller-supplied identi
   await assert.rejects(prepare(f,{...quick,candidates:[{...quick.candidates[0],digest:"fake"}]}),/Modellauswahl/);
   await assert.rejects(prepare(f,{...quick,candidates:[{...quick.candidates[0],baseUrl:"http://untrusted"}]}),/Modellauswahl/);
   await assert.rejects(prepare(f,{tasks:["scan"],mode:"quick"}),/Standard-Scanbestand fehlt/);
-  await assert.rejects(prepare(setup({dependencies:{loadLongCases:null}}),{tasks:["operations"],mode:"long"}),/zusammenhängende/);
   assert.deepEqual(f.calls,[]);assert.deepEqual(f.created,[]);
 });
 test("missing baseline, unknown configured server, duplicate model tag and capability rejection never persist a run",async()=>{
@@ -97,11 +96,11 @@ test("same model across tasks is planned separately, and parameter variants are 
   assert.equal(new Set(f.created[0].plan.map(p=>p.model.profile.id)).size,2);
   assert.equal(f.calls.filter(c=>c[0]==="describe").length,1);
   const g=setup();
-  const profiled=await prepare(g,{tasks:["operations"],mode:"quick",profileChoices:{temperature:[.02],contexts:[],baselineThink:false,thinking:[true]}});
+  const profiled=await prepare(g,{tasks:["chat"],mode:"quick",profileChoices:{temperature:[.02],contexts:[],baselineThink:false,thinking:[true]}});
   assert.equal(profiled.total,30);
   assert.equal(new Set(g.created[0].plan.map(p=>p.model.profile.id)).size,3);
   const old=setup({descriptions:{"base:latest":{capabilities:["completion","thinking"],thinkingValues:null}}});
-  await assert.rejects(prepare(old,{tasks:["operations"],profileChoices:{temperature:[],contexts:[],baselineThink:true}}),/Thinking-Modus/);
+  await assert.rejects(prepare(old,{tasks:["chat"],profileChoices:{temperature:[],contexts:[],baselineThink:true}}),/Thinking-Modus/);
   assert.equal(old.created.length,0);
 });
 test("custom cases use enabled immutable revision and batch metadata, without pretending to be standard coverage",async()=>{
@@ -177,36 +176,6 @@ test("the configured thinking mode and stop words follow each actual model, incl
   assert.equal(unsupported.created.length,0);
 });
 
-test("Hochwasserübung plant dieselben 100 Schritte je Modell und Wiederholung",async()=>{
-  const f=setup();
-  const result=await prepare(f,{tasks:["operations"],mode:"long",repetitions:2,
-    candidates:[{task:"operations",serverId:"remote",name:"candidate"}]});
-  assert.equal(result.total,400);
-  const {plan}=f.created[0];
-  const cases=plan.slice(0,100).map(row=>row.fixture);
-  assert.equal(new Set(cases.map(row=>row.prompt)).size,100);
-  for(const [index,row] of plan.entries()){
-    assert.deepEqual(row.sequence,{step:index%100,startIndex:index-index%100,total:100});
-    assert.deepEqual(row.fixture,cases[index%100]);
-  }
-});
-test("experimental group rejects mixed tasks, partial blocks, altered limits or reassigned fixtures",async()=>{
-  const {validateExperimentalPlan}=await import("../experimentalProvider.mjs");
-  const f=setup({dependencies:{experimentalOnly:true}});
-  const request={mode:"full",tasks:["operations"],repetitions:2};
-  for(const partial of [{mode:"quick"},{tasks:["chat"]},{tasks:["operations","chat"]},{includeStandard:false},{max:2}])
-    await assert.rejects(prepare(f,{...request,...partial}));
-  assert.equal((await prepare(f,request)).total,42);
-  const plan=JSON.parse(JSON.stringify(f.created[0].plan)).map(item=>({...item,textMode:"experimental",templateDigest:hash("templates")}));
-  validateExperimentalPlan(plan);
-  assert.throws(()=>validateExperimentalPlan(plan.slice(1)));
-  for(const mutate of [i=>i.fixture.context.phase="operations",i=>i.fixture.context.max=2,i=>i.textMode="full",
-    i=>i.fixture.prompt="replacement",i=>i.templateDigest=hash("changed"),i=>i.repetition=0]){
-    const copy=structuredClone(plan);
-    mutate(copy.at(-1));
-    assert.throws(()=>validateExperimentalPlan(copy));
-  }
-});
 test("configured inventory exposes only suitable installed models and binds selection to the observed version",async()=>{
   const {inspectModels}=await import("../modelInventory.mjs");
   const f=setup(),seen=[];
@@ -241,7 +210,7 @@ test("configured inventory exposes only suitable installed models and binds sele
 test("inventory checks only the requested page, without reading inference data",async()=>{
   const {inspectModels}=await import("../modelInventory.mjs");
   const f=setup(),seen=[];
-  const page=await inspectModels({request:{task:"operations",serverId:"local",offset:20},
+  const page=await inspectModels({request:{task:"chat",serverId:"local",offset:20},
     loadConfiguration:async()=>f.configuration,localBaseUrl:local,createClient:()=>({
       serverFingerprint:hash(local),inventory:async()=>({version:"v",models:Array.from({length:42},(_,i)=>({name:"m"+i,digest:hash(""+i)}))}),
       describeModel:async name=>{seen.push(name);return {capabilities:["completion"]};}})});

@@ -7,48 +7,8 @@
   "mode": "guided",
   "simulation": {
     "llm_interval_minutes": 6,
-    "minutes_per_step": 6,
-    "incident_limits": {
-      "max_new_per_step": 2,
-      "max_total": 10
-    },
-    "behavior_phases": [
-      {
-        "duration_minutes": 15,
-        "label": "Verschärfung",
-        "intensity": "steigend",
-        "guidance": "Einfache Lage, aber Zunahme der Meldungen in kurzer Zeit.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 1, "max": 2 },
-          "meldungen": { "min": 1, "max": 3 },
-          "aufgaben": { "min": 1, "max": 2 }
-        }
-      },
-      {
-        "duration_minutes": 15,
-        "label": "Stabilisierung",
-        "intensity": "gleichbleibend",
-        "guidance": "Lage bleibt überschaubar, Fokus auf Abarbeitung.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 0, "max": 1 },
-          "meldungen": { "min": 1, "max": 2 },
-          "aufgaben": { "min": 0, "max": 1 }
-        }
-      },
-      {
-        "duration_minutes": 15,
-        "label": "Entspannung",
-        "intensity": "abnehmend",
-        "guidance": "Weniger neue Einsätze, Abschlussphase.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 0, "max": 1 },
-          "meldungen": { "min": 0, "max": 1 },
-          "aufgaben": { "min": 0, "max": 1 }
-        }
-      }
-    ]
+    "minutes_per_step": 6
   },
-
   "scenario_context": {
     "event_type": "Hochwasser",
     "region": "Musterstadt",
@@ -62,68 +22,256 @@
       "Sandsäcke am Bauhof verfügbar"
     ]
   },
-
-  "initial_state": {
-    "board": {
-      "columns": {
-        "neu": {
-          "name": "Neu",
-          "items": [
-            {
-              "id": "inc_001",
-              "humanId": "E-1",
-              "content": "Hochwasser Hauptstraße 45 - Keller unter Wasser",
-              "typ": "T3, Wasserschaden",
-              "ort": "Hauptstraße 45, 3100 Musterstadt",
-              "description": "Keller steht unter Wasser, Heizungsanlage bedroht"
-            }
-          ]
-        },
-        "in-bearbeitung": {
-          "name": "In Bearbeitung",
-          "items": []
-        },
-        "erledigt": {
-          "name": "Erledigt",
-          "items": []
-        }
-      }
-    }
-  },
-  
-  "triggers": [
-    {
-      "id": "trigger_001",
-      "delay_minutes": 10,
-      "condition": { "type": "time_elapsed" },
-      "action": {
-        "type": "create_protocol",
-        "data": {
-          "information": "Wetterwarnung: Starkregen erwartet in den nächsten 2 Stunden",
-          "infoTyp": "Warnung",
-          "ergehtAn": ["S2", "S3"],
-          "anvon": "ZAMG"
-        }
-      }
-    },
-    {
-      "id": "trigger_002",
-      "delay_minutes": 20,
-      "condition": { "type": "time_elapsed" },
-      "action": {
-        "type": "create_incident",
-        "data": {
-          "content": "Keller vollgelaufen - Person eingeschlossen",
-          "ort": "Bachstraße 12",
-          "typ": "Menschenrettung"
-        }
-      }
-    }
-  ],
-  
   "hints": [
     "Priorität hat die Menschenrettung",
     "Sandsäcke können am Bauhof angefordert werden",
     "Regelmäßige Lagemeldungen an die Einsatzleitung"
-  ]
+  ],
+  "drehbuch": {
+    "version": 1,
+    "orte": [
+      {
+        "id": "bachstrasse",
+        "name": "Bachstraße, Bachviertel",
+        "auch": [
+          "Bachstraße",
+          "Bachviertel",
+          "Bachufer"
+        ]
+      },
+      {
+        "id": "hauptstrasse",
+        "name": "Hauptstraße 45",
+        "auch": [
+          "Hauptstraße",
+          "Innenstadt"
+        ]
+      }
+    ],
+    "einsatzstellen": [
+      {
+        "id": "keller-hauptstrasse",
+        "titel": "Hochwasser Hauptstraße 45 - Keller unter Wasser",
+        "typ": "Wasserschaden",
+        "ort": "Hauptstraße 45, Musterstadt",
+        "beschreibung": "Keller steht unter Wasser, Heizungsanlage bedroht.",
+        "latitude": 46.7229,
+        "longitude": 14.0946,
+        "erledigt_nach_min": 42
+      },
+      {
+        "id": "keller-person",
+        "titel": "Keller vollgelaufen - Person eingeschlossen",
+        "typ": "Menschenrettung",
+        "ort": "Bachstraße 12, Musterstadt",
+        "beschreibung": "Wasser über dem Ufer, eine Person ist im Keller eingeschlossen.",
+        "latitude": 46.7262,
+        "longitude": 14.0935,
+        "erledigt_nach_min": 18
+      }
+    ],
+    "start": {
+      "einsatzstellen": [
+        "keller-hauptstrasse"
+      ],
+      "meldungen": [
+        {
+          "von": "LST",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Erste Überflutungen im Bachviertel gemeldet. In der Hauptstraße 45 steht ein Keller unter Wasser, die Heizungsanlage ist bedroht. Der Pegel der Muster steigt weiter."
+        }
+      ]
+    },
+    "ereignisse": [
+      {
+        "id": "warnung",
+        "nach_min": 12,
+        "meldung": {
+          "von": "LWZ",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Wetterwarnung: Starkregen in den nächsten zwei Stunden erwartet."
+        }
+      },
+      {
+        "id": "entspannung",
+        "nach_min": 48,
+        "meldung": {
+          "von": "LWZ",
+          "an": [
+            "S2"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Der Regen lässt nach. Der Pegel der Muster sinkt."
+        }
+      }
+    ],
+    "gefahren": [
+      {
+        "id": "bachviertel",
+        "titel": "Bachviertel bedroht",
+        "start_min": 6,
+        "meldung": {
+          "von": "GEM",
+          "an": [
+            "S2",
+            "S3",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Die Muster tritt in der Bachstraße bald über das Ufer. Nötig sind mindestens 100 Sandsäcke, sie liegen am Bauhof."
+        },
+        "massnahmen": [
+          {
+            "id": "bach-sichern",
+            "beschreibung": "Bachstraße mit Sandsäcken sichern",
+            "zustaendig": "S4",
+            "frist_min": 18,
+            "wirkt_nach_min": 0,
+            "ressource": "sandsaecke",
+            "menge_min": 100,
+            "ort": "bachstrasse",
+            "auftrag": "Bitte 100 Sandsäcke in die Bachstraße liefern."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 24,
+            "meldung": {
+              "von": "LST",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Die Muster ist in der Bachstraße über das Ufer getreten. Bachstraße 12: Keller vollgelaufen, eine Person eingeschlossen."
+            },
+            "einsatzstellen": [
+              "keller-person"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "GEM",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Die Bachstraße ist mit Sandsäcken gesichert. Das Wasser bleibt im Bachbett."
+        }
+      }
+    ],
+    "ressourcen": [
+      {
+        "id": "sandsaecke",
+        "bezeichnung": "Sandsäcke",
+        "einheit": "Sandsäcke",
+        "stelle": "GEM",
+        "menge": 300,
+        "eintreffen_min": 6,
+        "stichwoerter": [
+          [
+            "Sandsack",
+            "Sandsäcke"
+          ]
+        ],
+        "antworten": {
+          "voll": "Sandsäcke für {{ort}} zugesagt, Menge {{menge}}, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Sandsäcke: Von {{menge}} sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Keine Sandsäcke mehr vorhanden. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "Sandsäcke eingetroffen: {{ort}}, Menge {{menge}}."
+        }
+      },
+      {
+        "id": "pumpen",
+        "bezeichnung": "Tauchpumpen",
+        "einheit": "Tauchpumpen",
+        "stelle": "GEM",
+        "menge": 3,
+        "eintreffen_min": 6,
+        "stichwoerter": [
+          [
+            "Pumpe",
+            "Tauchpumpe",
+            "Schmutzwasserpumpe"
+          ]
+        ],
+        "antworten": {
+          "voll": "Tauchpumpen für {{ort}} zugesagt, Menge {{menge}}, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Tauchpumpen: Von {{menge}} sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Keine Tauchpumpen mehr vorhanden. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "Tauchpumpen eingetroffen: {{ort}}, Menge {{menge}}."
+        }
+      }
+    ],
+    "auskuenfte": [
+      {
+        "id": "pegel",
+        "beschreibung": "Pegel oder Wasserstand der Muster",
+        "stelle": "LWZ",
+        "stichwoerter": [
+          [
+            "Pegel",
+            "Wasserstand"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "ab_min": 48
+            },
+            "text": "Pegel der Muster 190 cm, fallend."
+          },
+          {
+            "wenn": {
+              "ab_min": 24
+            },
+            "text": "Pegel der Muster 210 cm, langsam steigend."
+          },
+          {
+            "text": "Pegel der Muster 180 cm, steigend mit 30 cm pro Stunde."
+          }
+        ]
+      },
+      {
+        "id": "wetter",
+        "beschreibung": "Wetter und Regen",
+        "stelle": "LWZ",
+        "stichwoerter": [
+          [
+            "Wetter",
+            "Regen",
+            "Niederschlag"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "ab_min": 48
+            },
+            "text": "Der Regen lässt nach."
+          },
+          {
+            "text": "Starkregen, noch rund zwei Stunden anhaltend."
+          }
+        ]
+      }
+    ],
+    "rueckfragen": {
+      "ort": "{{bezeichnung}}: Wohin soll geliefert werden?",
+      "menge": "{{bezeichnung}}: Welche Menge wird benötigt?"
+    },
+    "unbekannt": {
+      "stelle": "LST",
+      "text": "Das Anliegen ist aufgenommen. Derzeit ist dazu nichts bekannt oder verfügbar."
+    }
+  }
 }

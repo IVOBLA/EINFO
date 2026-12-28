@@ -8,7 +8,6 @@ import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 import {loadConfigModules,lockConfigModule,writeConfigModule,invalidateConfigModules} from "./configModuleStore.mjs";
 import {readKeywords,lockKeywords,writeKeywords,validateKeywords} from "./postgisKeywordsStore.js";
 import {listScenarioTemplates,saveScenarioTemplate,validateScenarioTemplate} from "./scenarioTemplateStore.mjs";
-import {validateExperimentalConfig,validateScenarioPacks} from "./experimentalScenarioConfig.mjs";
 import {configRoles} from "./configRoles.mjs";
 import {AI_ACTIONS} from "./aiActionCommands.mjs";
 import {validateAiActionPolicy} from "../routes/aiActionRoutes.mjs";
@@ -35,7 +34,7 @@ const whole=(id,label,module,clean,extra={})=>({id,label,modules:[module],
   read:state=>state.modules[module],
   apply(state,value){state.modules[module]=clean(value);},...extra});
 
-// Reihenfolge = Reihenfolge der Anwendung: Server vor den Aufgaben, Szenariopakete vor den Vorlagen, die sie verwenden.
+// Reihenfolge = Reihenfolge der Anwendung: Server vor den Aufgaben.
 // manual: wird im Adminpanel nicht vorausgewählt (abhängig von der Installation bzw. Rechtevergabe).
 const SECTIONS=[
   {id:"llmServers",label:"Ollama-Server und Zuordnung je Aufgabe",modules:["llmTasks"],manual:true,
@@ -116,14 +115,6 @@ const SECTIONS=[
     note:"Steuert, welche Fragen als Geo-Frage gelten und welche Einrichtungen als kritische Infrastruktur zählen.",
     read:state=>state.keywords,
     apply(state,value){state.keywords=validateKeywords(need(value,this.label));}},
-  whole("experimentalScenarioConfig","Experimentelle Szenarioeinstellungen","experimentalScenarioConfig",validateExperimentalConfig),
-  {id:"scenarioPacks",label:"Szenariopakete",modules:["scenarioPacks"],
-    note:"Gleichnamige Pakete werden ersetzt, alle anderen bleiben erhalten.",
-    read:state=>state.modules.scenarioPacks,
-    apply(state,value){
-      const current=state.modules.scenarioPacks;
-      state.modules.scenarioPacks=validateScenarioPacks({...current,...need(value,this.label)},current);
-    }},
   {id:"scenarioTemplates",label:"Szenariovorlagen",modules:[],
     note:"Gleichnamige Vorlagen werden ersetzt, alle anderen bleiben erhalten.",
     read:state=>state.templates,
@@ -133,8 +124,6 @@ const SECTIONS=[
         try{validateScenarioTemplate(template);}
         catch{throw fail(`Szenariovorlage „${id}“ ist ungültig`);}
         if(template.id!==id)throw fail(`Szenariovorlage „${id}“: Kennung stimmt nicht überein`);
-        const pack=template.experimental_szenariopack?.packFile;
-        if(pack&&!Object.hasOwn(state.modules.scenarioPacks,pack))ctx.warn(`Vorlage „${id}“ braucht das Szenariopaket ${pack}. Den Abschnitt „Szenariopakete“ mit übernehmen.`);
         templates[id]=template;
       }
       state.templates=templates;

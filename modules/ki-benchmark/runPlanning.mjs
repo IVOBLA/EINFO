@@ -1,4 +1,3 @@
-import {loadExerciseCases} from "./longExercise.mjs";
 // Build and persist an administrator-selected run from authoritative ESAS
 // configuration and installed Ollama models. Planning is read-only except
 // for the optional Core queue entry; it does not acquire a lease or load a
@@ -10,10 +9,10 @@ import {isScanBenchmarkField} from "../../server/services/scan/scanAi.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
 import {candidateProfiles,taskConfigurationFingerprint,configTask} from "./profiles.mjs";
 import {verifyReviewedOcrFixture,verifyReviewedOcrReference} from "./ocrFixtures.mjs";
-import {buildExecutionPlan,sequenceMinimum} from "./runner.mjs";
+import {buildExecutionPlan} from "./runner.mjs";
 import {createOllamaAdapter,isRemoteOllamaModel,assertBenchmarkModelCapabilities} from "./ollama.mjs";
 
-const tasks=["start","operations","chat","situation-question","analysis","summarization","scan","rag"];
+const tasks=["chat","situation-question","analysis","summarization","scan","rag"];
 const dimensions=new Set(["temperature","contexts","gpuLayers","maxTokens","topP","topK","repeatPenalty","thinking","baselineThink"]);
 const bad=message=>Object.assign(Error(message),{status:400});
 const conflict=message=>Object.assign(Error(message),{status:409});
@@ -28,7 +27,7 @@ const requiredByTask=Object.fromEntries(catalogCoverage().map(row=>[row.task,row
 const MAX_PLAN_BYTES=32*1024*1024;
 
 export function createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
-  executionTasks,experimentalOnly=false,standardSimulationOnly=false,loadSummaryOverrides,loadStandardScans,loadLongCases=loadExerciseCases,casesOf=task=>standardCases.filter(f=>f.task===task),
+  executionTasks,loadSummaryOverrides,loadStandardScans,casesOf=task=>standardCases.filter(f=>f.task===task),
   createClient=baseUrl=>createOllamaAdapter({baseUrl}),seed=12345,numBatch=512}){
   if(typeof repository?.create!=="function"||typeof repository?.settings!=="function"||
     typeof repository?.listCustomCases!=="function"||typeof authorize!=="function"||
@@ -48,18 +47,13 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
       throw bad("Ungültige Benchmark-Laufanfrage");
     const {tasks:selectedTasks,mode="full",repetitions=1,candidates=[],customCaseIds=[],includeStandard=true,profileChoices}=request;
     if(!Array.isArray(selectedTasks)||!selectedTasks.length||selectedTasks.some(task=>!tasks.includes(task))||
-      !["quick","full","long"].includes(mode)||!Number.isSafeInteger(repetitions)||repetitions<1||repetitions>100||
+      !["quick","full"].includes(mode)||!Number.isSafeInteger(repetitions)||repetitions<1||repetitions>100||
       typeof includeStandard!=="boolean"||!Array.isArray(candidates)||candidates.length>32||
       !Array.isArray(customCaseIds)||customCaseIds.length>500||customCaseIds.some(id=>typeof id!=="string"||!uuid.test(id)))
       throw bad("Ungültige Auswahl für Benchmarklauf");
     requireUnique(selectedTasks,"Doppelte Aufgabenart");
     requireUnique(customCaseIds,"Doppelte eigene Testfall-ID");
     if(selectedTasks.some(task=>!executable.has(task)))throw conflict("Produktiver Ausführungspfad für ausgewählte Aufgabenart fehlt");
-    if(experimentalOnly&&(mode!=="full"||selectedTasks.length!==1||selectedTasks[0]!=="operations"||!includeStandard||customCaseIds.length))
-      throw conflict("ScenarioPack benötigt die vollständige getrennte Prüfgruppe");
-    if(mode==="long"&&(selectedTasks.length!==1||selectedTasks[0]!=="operations"||
-      customCaseIds.length||!includeStandard||typeof loadLongCases!=="function"))
-      throw conflict("Langzeittest benötigt eine bereitgestellte zusammenhängende Simulationsfolge");
     if(profileChoices!==undefined&&(!plain(profileChoices)||Object.keys(profileChoices).some(key=>!dimensions.has(key))||
       selectedTasks.length!==1||selectedTasks[0]==="scan"))
       throw bad("Parameteroptimierung benötigt genau eine generative Aufgabenart");
@@ -72,11 +66,7 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
     // Standard cases remain immutable; custom cases are selected by enabled
     // immutable revision. Never silently replace a missing mandatory corpus.
     let cases=[];
-    if(mode==="long"){
-      cases=await loadLongCases({signal});
-      if(!Array.isArray(cases)||cases.length<sequenceMinimum({fixture:cases[0]})||cases.some(f=>f?.task!=="operations"||!text(f.version)))
-        throw conflict("Keine vollständige versionierte Langzeittestfolge verfügbar");
-    }else if(includeStandard){
+    if(includeStandard){
       cases=selectedTasks.flatMap(casesOf);
       if(selectedTasks.includes("scan")){
         if(typeof loadStandardScans!=="function")throw conflict("Freigegebener Standard-Scanbestand fehlt");
@@ -93,12 +83,6 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
           throw conflict("Standardtestkatalog für "+task+" unvollständig");
       }
     }
-    if(experimentalOnly){
-      cases=cases.filter(f=>f.context?.phase==="experimental");
-      if(cases.length<21)throw conflict("ScenarioPack unvollständig");
-    }
-    // Single standard start/step cases exclude the separate ScenarioPack group.
-    if(standardSimulationOnly)cases=cases.filter(f=>f.context?.phase!=="experimental");
     if(customCaseIds.length){
       const rows=await repository.listCustomCases();
       const indexed=new Map(rows.map(row=>[row.id,row]));

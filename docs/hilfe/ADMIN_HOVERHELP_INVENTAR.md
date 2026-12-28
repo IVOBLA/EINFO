@@ -5,9 +5,9 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 
 | Kennzahl | Wert |
 |---|---|
-| Bedienelemente im Adminpanel | 641 |
-| davon mit Hoverhelp | 641 (100 %) |
-| Hilfetexte (Controls) | 646 |
+| Bedienelemente im Adminpanel | 639 |
+| davon mit Hoverhelp | 639 (100 %) |
+| Hilfetexte (Controls) | 644 |
 | Panels mit ausführlicher Hilfe | 70 |
 
 ## Panels
@@ -54,7 +54,7 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | `ai-actions` | KI-Aktionen | 3 |
 | `analysis` | KI-Analyse | 3 |
 | `llm` | KI-Modell-Verwaltung | 67 |
-| `scenario-templates` | Szenariovorlagen | 6 |
+| `scenario-templates` | Szenariovorlagen | 4 |
 | `knowledge` | Wissensbasis (RAG) | 6 |
 | `filter` | Hybrid-Filter | 31 |
 | `websearch` | Websuche | 1 |
@@ -460,8 +460,6 @@ Texte stehen in `client/src/components/admin/adminHelpControls.js` und `adminHel
 | components/EtbRulesAdminPanel.jsx | select | `etb-rules.mode` |
 | components/EtbRulesAdminPanel.jsx | button:button | `etb-rules.save` |
 | components/EtbRulesAdminPanel.jsx | button:button | `etb-rules.reload` |
-| components/ExperimentalScenarioAdminPanel.jsx | textarea | `scenario-templates.experimentalText` |
-| components/ExperimentalScenarioAdminPanel.jsx | summary | `scenario-templates.experimental` |
 | components/FilteringRulesPanel.jsx | input:number | `filter.factorWeight` |
 | components/FilteringRulesPanel.jsx | button:button | `filter.factorRemove` |
 | components/FilteringRulesPanel.jsx | input:text | `filter.factorName` |
