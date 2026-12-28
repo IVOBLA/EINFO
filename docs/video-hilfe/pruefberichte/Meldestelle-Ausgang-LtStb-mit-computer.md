@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – Ausgang mit Computer
 
 * Datei: `videos/meldewege/Meldestelle-Ausgang-LtStb-mit-computer.mp4` (Untertitel `Meldestelle-Ausgang-LtStb-mit-computer.vtt`)
-* SHA256: `966b35d2f3db99e3364c1b5770c3342cb1cbd8f7f2d63e80a27301b6c3b4a336`
-* Produktion: Commit `749f5d2`, Lauf [52010368277](https://github.com/IVOBLA/EINFO/actions/runs/52010368277)
-* Laufzeit: 1:47 · Lautheit -23.7 LUFS · 105 Wörter/min · 24 Untertitelzeilen
+* SHA256: `6894af0fd851a2e86218aaf3f53040a451df55e676ebb1eb15b5fb5983e8de92`
+* Produktion: Commit `c42b809`, Lauf [52323829389](https://github.com/IVOBLA/EINFO/actions/runs/52323829389)
+* Laufzeit: 1:32 · Lautheit -24.3 LUFS · 123 Wörter/min · 24 Untertitelzeilen
 * Zuständigkeit: Meldestelle: Kanal, Übermittlung, Abschluss und Verteilung eines in ESAS genehmigten Ausgangs
 * Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.9 (S. 40): Versand über die Meldesammelstelle mit Belegexemplar und Protokollierung.
 * Lernziel: Einen elektronisch genehmigten Ausgang prüfen, den Kanal ergänzen, übermitteln und belegen.
-* Vorschaubild: `Meldestelle-Ausgang-LtStb-mit-computer.jpg` bei 64.52 s
+* Vorschaubild: `Meldestelle-Ausgang-LtStb-mit-computer.jpg` bei 55.52 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Nach der Genehmigung ergänzt die Meldestelle nur noch den Kanal. Die Bestätigu
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 3,90 Silben/s, größte Abweichung eines Satzes 0 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 8 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,69 Silben/s, größte Abweichung eines Satzes 3 %, keine Stille ab 2,5 s, kein Geräusch am Satzende, Ton und Untertitel höchstens 0,02 s auseinander. 8 Szenen, aus jeder ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt. Atemgeräusche in den Sprechpausen entfernt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

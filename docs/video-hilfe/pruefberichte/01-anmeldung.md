@@ -1,13 +1,13 @@
 # Prüfbericht – Anmeldung und Navigation
 
 * Datei: `videos/01-anmeldung.mp4` (Untertitel `01-anmeldung.vtt`)
-* SHA256: `bc5a3045a4649eaf429cccd0cd38f2f6681b2697ad257ec107d115ff19500eef`
-* Produktion: Commit `749f5d2`, Lauf [52010368261](https://github.com/IVOBLA/EINFO/actions/runs/52010368261)
-* Laufzeit: 1:24 · Lautheit -23.5 LUFS · 95 Wörter/min · 18 Untertitelzeilen
+* SHA256: `5b28665d8752781fb9f2b54cd3d99e8dd88394f95cc59da3a6051e92d8ea8d56`
+* Produktion: Commit `c42b809`, Lauf [52323829427](https://github.com/IVOBLA/EINFO/actions/runs/52323829427)
+* Laufzeit: 1:12 · Lautheit -24.3 LUFS · 111 Wörter/min · 18 Untertitelzeilen
 * Zuständigkeit: Alle Stabsfunktionen (Bedienfunktion von ESAS)
 * Quelle der Zuständigkeit: nicht SKKM-geregelt: Anmeldung und Rollen sind eine ESAS-Funktion für alle Stabsfunktionen; SKKM/E-31 enthalten dazu keine Zuständigkeit.
 * Lernziel: Persönlich anmelden, die angezeigte Rolle prüfen, zwischen den Bereichen wechseln und sich bei der Ablöse abmelden.
-* Vorschaubild: `01-anmeldung.jpg` bei 50.88 s
+* Vorschaubild: `01-anmeldung.jpg` bei 43.6 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Anmeldung und Rollen sind eine ESAS-Funktion und in SKKM nicht geregelt; das ist
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 3,90 Silben/s, größte Abweichung eines Satzes 0 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 6 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 100 % der Buchstaben gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,70 Silben/s, größte Abweichung eines Satzes 0 %, keine Stille ab 2,5 s, kein Geräusch am Satzende, Ton und Untertitel höchstens 0,03 s auseinander. 6 Szenen, aus jeder ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99,9 % der Buchstaben gleich erkannt. Atemgeräusche in den Sprechpausen entfernt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

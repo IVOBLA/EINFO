@@ -344,3 +344,6 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
   bisherigen Werte mit dieser Stimme schleppend klangen. Das Tempo der fertigen Sprache wird nur noch wenig verändert.
 - **Produktion:** Die geprüfte Sprache liegt je Film in `e2e/video-hilfe/sprache/`. Die CI lädt kein Sprachmodell mehr, und jede Neuproduktion klingt
   genau wie die freigegebene. Neue oder geänderte Texte spricht `sprache_erzeugen.py`, `test_voice.py` meldet fehlende Sätze.
+- **Freigabe:** Alle 23 Filme aus Produktion `c42b809`, Läufe 52323829427 (Themen) und 52323829389 (Meldewege); sie ersetzen alle früheren
+  Fassungen. Gesamtdauer 43 statt 50 Minuten. Tempo-Prüfung 23/23 ohne Abweichung. Die Spracherkennung erkannte 99,9 % der Buchstaben wie in den
+  Untertiteln, je Film mindestens 99,5 %. Aus jeder der 208 Szenen wurde ein Standbild gesichtet. Das Anhören durch den Anwender steht aus.
