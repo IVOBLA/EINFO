@@ -1,3 +1,4 @@
+import json
 import tempfile
 import unittest
 import wave
@@ -6,22 +7,23 @@ from pathlib import Path
 import numpy as np
 
 import final_candidate as render
-import stimme
+import sprache_erzeugen as erzeugen
 from pacing_report import pausen_im_satz, rauschstoesse, tonversatz
 from speech import sentences, spoken_syllables, spoken_text, syllables
+from stimme import ORDNER, Stimme
 
 
 class FakeStimme:
-    """Ersatz für das Stimmmodell: Dauer nach Silben und Tempo."""
-    rate = 22050
+    """Ersatz für die Sprachdateien: Dauer nach Silben, schneller oder langsamer als die Zielrate."""
+    rate = 24000
 
-    def __init__(self, langsam=1.0):
+    def __init__(self, tempo=1.0):
         self.aufrufe = []
-        self.langsam = langsam
+        self.tempo = tempo
 
-    def sprechen(self, satz, tempo, startwert=0):
-        self.aufrufe.append((satz, tempo))
-        sekunden = spoken_syllables(satz) / render.MODELL_RATE * render.TEMPO / tempo * self.langsam
+    def sprechen(self, satz):
+        self.aufrufe.append(satz)
+        sekunden = spoken_syllables(satz) / (render.TARGET_RATE * self.tempo)
         return np.full(max(1, round(sekunden * self.rate)), 4000, np.int16)
 
 
@@ -37,58 +39,101 @@ class VoiceTests(unittest.TestCase):
             caps, dauer, _st, raten, _l = render.voice([text], s, Path(tmp) / "a.wav")
             with wave.open(str(Path(tmp) / "a.wav")) as w:
                 self.assertAlmostEqual(w.getnframes() / w.getframerate(), dauer, places=3)
-        self.assertEqual([a[0] for a in s.aufrufe], sentences(text))
+        self.assertEqual(s.aufrufe, sentences(text))
         self.assertEqual(" ".join(c[2] for c in caps), text)
         self.assertTrue(all(a < b for a, b, _ in caps))
         self.assertTrue(all(a[1] <= b[0] + 1e-8 for a, b in zip(caps, caps[1:])))
         self.assertEqual(len(raten), 2)
 
-    def test_sentence_is_stretched_to_the_teaching_rate(self):
-        # Das Modell spricht nahezu natürlich schnell, die Zielrate entsteht durch Dehnen.
+    def test_sentence_is_brought_to_the_target_rate(self):
         satz = "Der Leiter des Stabes bestätigt den Eingang."
-        s = FakeStimme()
-        audio, wert = render.satz_sprechen(s, satz)
-        self.assertAlmostEqual(wert["silbenProSekunde"], render.TARGET_RATE, delta=.05)
-        self.assertGreater(wert["dehnung"], 1.1)
-        self.assertAlmostEqual(len(audio) / s.rate, spoken_syllables(satz) / render.TARGET_RATE, delta=.12)
+        for tempo in (.9, 1.0, 1.15):
+            s = FakeStimme(tempo)
+            audio, wert = render.satz_sprechen(s, satz)
+            self.assertAlmostEqual(wert["silbenProSekunde"], render.TARGET_RATE, delta=.06)
+            self.assertAlmostEqual(len(audio) / s.rate, spoken_syllables(satz) / render.TARGET_RATE, delta=.12)
 
-    def test_model_is_never_slowed_into_stuttering(self):
-        for langsam in (.6, .8, 1.0, 1.3):
-            s = FakeStimme(langsam=langsam)
-            render.satz_sprechen(s, "Der Leiter des Stabes bestätigt den Eingang.")
-            self.assertGreaterEqual(min(t for _, t in s.aufrufe), .85)
+    def test_tempo_change_is_limited(self):
+        # Stärkere Eingriffe schaden der Betonung (Anwender, 28.12.2026).
+        for tempo, faktor in ((.5, render.FAKTOR_RANGE[0]), (2, render.FAKTOR_RANGE[1])):
+            self.assertEqual(render.satz_sprechen(FakeStimme(tempo), "Der Leiter des Stabes bestätigt den Eingang.")[1]["faktor"], faktor)
 
-    def test_stretching_keeps_the_pitch(self):
-        rate = 22050
-        ton = (8000 * np.sin(2 * np.pi * 150 * np.arange(rate) / rate)).astype(np.int16)
-        lang = render.dehnen(ton, rate, 1.2)
-        self.assertAlmostEqual(len(lang) / len(ton), 1.2, delta=.03)
-        spektrum = np.abs(np.fft.rfft(lang[2000:20000].astype(float)))
-        self.assertAlmostEqual(np.argmax(spektrum) * rate / 18000, 150, delta=2)
-
-    def test_clause_pauses_are_lengthened_but_stops_are_not(self):
-        rate = 22050
-        ton = lambda sek: np.full(round(sek * rate), 4000, np.int16)
-        still = lambda sek: np.zeros(round(sek * rate), np.int16)
-        komma = render.pausen_verlaengern(np.concatenate([ton(1), still(.25), ton(1)]), rate)
-        self.assertAlmostEqual(len(komma) / rate, 2 + render.SATZTEIL_PAUSE, delta=.03)
-        verschluss = np.concatenate([ton(1), still(.1), ton(1)])
-        self.assertEqual(len(render.pausen_verlaengern(verschluss, rate)), len(verschluss))
-
-    def test_attempt_with_long_pause_is_discarded(self):
-        # Das Stimmmodell schwieg beim langsamen Sprechen bis zu 2,5 s, meist vor dem ersten Wort.
-        class Stockend(FakeStimme):
-            def sprechen(self, satz, tempo, startwert=0):
-                ton = super().sprechen(satz, tempo)
-                return ton if startwert == stimme.STARTWERTE[1] else np.concatenate([ton[:500], np.zeros(self.rate * 2, np.int16), ton[500:]])
-        audio, wert = render.satz_sprechen(Stockend(), "Der Leiter des Stabes bestätigt den Eingang.")
-        self.assertEqual(wert["startwert"], stimme.STARTWERTE[1])
-        self.assertLess(render.laengste_pause(audio, FakeStimme.rate), render.MAX_SATZPAUSE)
+    def test_tempo_change_keeps_the_pitch(self):
+        rate = 24000
+        ton = (8000 * np.sin(2 * np.pi * 150 * np.arange(2 * rate) / rate)).astype(np.int16)
+        for faktor in (.87, 1.2):
+            neu = render.tempo_anpassen(ton, rate, faktor)
+            self.assertAlmostEqual(len(neu) / len(ton), faktor, delta=.03)
+            stueck = neu[4000:28000].astype(float)
+            self.assertAlmostEqual(np.argmax(np.abs(np.fft.rfft(stueck))) * rate / len(stueck), 150, delta=2)
 
     def test_pauses_inside_a_sentence_do_not_count(self):
         rate = 22050
         ton = np.full(rate, 4000, np.int16)
         self.assertAlmostEqual(render.sprechzeit(np.concatenate([ton, np.zeros(rate // 2, np.int16), ton]), rate), 2.0, delta=0.05)
+
+
+class RecordedSpeechTests(unittest.TestCase):
+    """sprache/: jeder Satz ist gesprochen, vollständig und in sinnvollem Tempo."""
+
+    def test_every_sentence_is_recorded(self):
+        index = json.loads((ORDNER / "index.json").read_text(encoding="utf-8"))["saetze"]
+        soll = {s: film for film, f in erzeugen.filme().items() for a in erzeugen.absaetze(f) for s in sentences(a)}
+        self.assertEqual({s: e["film"] for s, e in index.items()}, soll, "Texte geändert: sprache_erzeugen.py ausführen")
+
+    def test_recordings_match_length_and_loudness(self):
+        stimme, pegel = Stimme(), {}
+        for satz, e in stimme.saetze.items():
+            audio = stimme.sprechen(satz)
+            n = spoken_syllables(satz)
+            if n >= render.MIN_SYLLABLES_FOR_RATE:
+                self.assertTrue(3.2 <= n / render.sprechzeit(audio, stimme.rate) <= 6.8, (satz, n / render.sprechzeit(audio, stimme.rate)))
+            self.assertEqual((audio[0], audio[-1]), (0, 0))
+            self.assertLess(np.abs(audio.astype(np.int32)).max(), 32700, satz)
+            pegel.setdefault(e["film"], []).append(audio)
+        for film, teile in pegel.items():
+            x = np.concatenate(teile) / 32768
+            self.assertAlmostEqual(np.sqrt((x[np.abs(x) > .01] ** 2).mean()), erzeugen.SPRECHPEGEL, delta=.012, msg=film)
+
+    def test_missing_sentence_is_an_error(self):
+        with self.assertRaisesRegex(ValueError, "sprache_erzeugen.py"):
+            Stimme().sprechen("Diesen Satz gibt es nicht.")
+
+
+class SpeechToolTests(unittest.TestCase):
+    rate = 24000
+
+    def test_comparison_ignores_spelling_of_numbers_and_abbreviations(self):
+        self.assertEqual(erzeugen.verstanden("S4 – Versorgung liest die SKKM-Richtlinie.", "S vier Versorgung liest die S K K M Richtlinie"), 1)
+        self.assertLess(erzeugen.verstanden("Die Bestätigung fehlt noch.", "Die Bestätigung fehlt."), .95)
+
+    def test_sentence_starts_follow_the_recognised_words(self):
+        worte = [["Erster", 0.1], ["Satz.", 0.6], ["Zweiter", 1.9], ["Satz", 2.4], ["hier.", 2.8]]
+        self.assertEqual(erzeugen.zuordnen(["Erster Satz.", "Zweiter Satz hier."], worte), [1.9])
+
+    def test_absatz_is_split_in_the_silence(self):
+        ton, still = np.full(self.rate, .2), np.zeros(self.rate // 2)
+        teile = erzeugen.teilen(np.concatenate([ton, still, ton]), self.rate, [["Eins.", 0], ["Zwei.", 1.5]], ["Eins.", "Zwei."])
+        self.assertEqual(len(teile), 2)
+        for t in teile:
+            self.assertAlmostEqual(np.count_nonzero(t), self.rate, delta=10)
+
+    def test_breath_in_the_pause_is_muted_but_words_stay(self):
+        from unittest.mock import patch
+        r = self.rate
+        wort = .2 * np.sin(2 * np.pi * 140 * np.arange(r) / r)
+        atem = .02 * np.random.default_rng(1).uniform(-1, 1, r // 2)
+        still = np.zeros(r // 10)
+        x = np.concatenate([still, wort, still, atem, still, wort, still])
+        laut = [(10, 110), (180, 280)]
+        db = np.where([any(a <= i < b for a, b in laut) for i in range(len(x) * 100 // r)], -17.0, -39.0)
+        for a, b in ((0, 10), (110, 120), (170, 180), (280, 290)):
+            db[a:b] = -140
+        with patch.object(erzeugen, "stimmspur", return_value=(db, db > -20)):
+            y = erzeugen.ohne_atem(x, r, [["Immer.", 0.1], ["Alle.", 1.8]], "Immer. Alle.")
+        self.assertEqual(np.abs(y[int(1.25 * r):int(1.68 * r)]).max(), 0)
+        for a, b in ((.12, 1.08), (1.82, 2.78)):
+            np.testing.assert_array_equal(y[int(a * r):int(b * r)], x[int(a * r):int(b * r)])
 
 
 class NoiseTests(unittest.TestCase):
@@ -132,36 +177,32 @@ class NoiseTests(unittest.TestCase):
         self.assertAlmostEqual(tonversatz(np.concatenate(teile), saetze), .3, delta=.02)
         self.assertAlmostEqual(tonversatz(np.concatenate(teile), [.5 + i * 1.55 for i in range(8)]), 0, delta=.02)
 
-    def sprecher(self, ton):
-        s = stimme.Stimme.__new__(stimme.Stimme)
-        s.rate, s.gesprochen = self.rate, []
-        s._erzeugen = lambda text, tempo, startwert: (s.gesprochen.append((text, tempo)), ton)[1]
-        return s
 
-    def test_silence_around_the_sentence_is_cut_and_edges_are_faded(self):
-        s = self.sprecher(np.concatenate([np.zeros(9000), np.full(8000, .2), np.zeros(9000)]).astype(np.float32))
-        audio = s.sprechen("LtStb liest.", 1.1)
-        self.assertEqual(s.gesprochen, [("Leiter des Stabes liest.", 1.1)])
-        self.assertLess(len(audio), 8000 + round(.16 * self.rate))
-        self.assertEqual((audio[0], audio[-1]), (0, 0))
-
-    def test_loudness_is_not_adjusted_per_sentence(self):
-        # Sonst wäre ein Satz mit einer lauten Spitze insgesamt leiser als seine Nachbarn.
-        leise, laut = (self.sprecher(np.full(8000, x, np.float32)).sprechen("Wort.", 1.0).max() for x in (.1, .2))
-        self.assertAlmostEqual(laut / leise, 2, delta=.01)
-
-    def test_empty_output_is_an_error(self):
-        with self.assertRaises(ValueError):
-            self.sprecher(np.zeros(8000, np.float32)).sprechen("Wort.", 1.0)
+class BreathLimitTests(unittest.TestCase):
+    def test_sounds_with_a_closure_are_not_cut(self):
+        # „im Text. Sprechen“: In „xt“ und „Sp“ liegt eine kurze Lücke. Dahinter kommt ein lauter Zischlaut, der zum Wort gehört.
+        from unittest.mock import patch
+        r = 24000
+        x = np.full(int(2.6 * r), .1)
+        db = np.full(260, -80.0)
+        db[10:80] = -17                      # Text, stimmhaft
+        db[80:84], db[88:98] = -35, -22      # Verschluss, dann „st“
+        db[115:140] = -38                    # Atemzug
+        db[160:172], db[172:178] = -22, -60  # „Sch“, Verschluss von „p“
+        db[178:250] = -17
+        v = np.zeros(260, bool)
+        v[10:80] = v[178:250] = True
+        with patch.object(erzeugen, "stimmspur", return_value=(db, v)):
+            y = erzeugen.ohne_atem(x, r, [["Text.", 0.1], ["Sprechen.", 1.6]], "Text. Sprechen.")
+        np.testing.assert_array_equal(y[int(.12 * r):int(.97 * r)], x[int(.12 * r):int(.97 * r)])
+        self.assertEqual(np.abs(y[int(1.15 * r):int(1.4 * r)]).max(), 0)
+        np.testing.assert_array_equal(y[int(1.61 * r):int(2.45 * r)], x[int(1.61 * r):int(2.45 * r)])
 
 
 class PronunciationTests(unittest.TestCase):
     def test_abbreviations_are_written_out(self):
-        self.assertEqual(spoken_text("LtStb, z. B. S2 – Lage"), "Leiter des Stabes, zum Beispiel Ess zwei, Lage")
-
-    def test_misread_words_get_a_spoken_form(self):
-        # Ohne Sprechschreibweise klingt „Stab“ nach „Stubb“, „Häkchen“ nach „Heckchen“ und „S1“ im Satz nach „es ein“.
-        self.assertEqual(spoken_text("Im Stab hakt S1 das Häkchen an, danach die Stabsstelle."), "Im Staab hakt Ess eins das Hähkchen an, danach die Staabsstelle.")
+        self.assertEqual(spoken_text("LtStb, z. B. S2 – Lage"), "Leiter des Stabes, zum Beispiel S zwei, Lage")
+        self.assertEqual(spoken_text("ÖBFV-Behelf E-31, BAWZ"), "Ö B F V-Behelf E 31, B A W Z")
 
     def test_syllables(self):
         for wort, n in (("Stabsstelle", 3), ("Aufgaben", 3), ("Feuerwehr", 3), ("Dateiablage", 5), ("Information", 4), ("Quelle", 2)):

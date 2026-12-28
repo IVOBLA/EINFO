@@ -35,9 +35,14 @@ Diese Regeln gehen älteren Abschnitten dieser Datei vor.
    Auch die Rückfrage von ESAS nach der Abzeichnung wird vor dem Anruf beantwortet, nicht erst danach.
    **Bereitstellungsraum, Reserve, Kontaktdaten.** S1 ordnet Kräfte dem Bereitstellungsraum oder der Reserve zu, aber erst, wenn ihr Eintreffen
    dort sichergestellt ist. Die Kontaktdaten in den Kacheln trägt S6 ein (Vorgaben des Anwenders vom 26.12.2026).
-6. **Aussprache.** Abkürzungen und falsch gelesene Wörter stehen in `aussprache.json` in Sprechschreibweise. Neue Einträge dort ergänzen, nicht den Untertitel verbiegen.
-7. **Unterrichtstakt.** Der Sprecher spricht wie ein Lehrer (Vorgabe des Anwenders vom 26.12.2026): 3,9 Silben je Sekunde, 0,8 s Pause nach einem
-   Satz, 1,1 s nach einer Frage. Zuerst wird erklärt, dann geklickt. Werte in `aussprache.json` und `pacing.mjs`; ältere Zeitangaben weiter unten sind überholt.
+6. **Aussprache.** Abkürzungen stehen in `aussprache.json` in Sprechschreibweise. Neue Einträge dort ergänzen, nicht den Untertitel verbiegen.
+7. **Tempo.** Der Sprecher spricht ruhig wie ein Lehrer, aber nicht schleppend: 4,7 Silben je Sekunde, 0,65 s Pause nach einem Satz, 0,9 s nach
+   einer Frage (Probefilm A, vom Anwender am 28.12.2026 gewählt). Zuerst wird erklärt, dann geklickt. Werte in `aussprache.json` und `pacing.mjs`;
+   ältere Zeitangaben weiter unten sind überholt.
+8. **Stimme.** Qwen3-TTS, Mann, vom Anwender am 28.12.2026 aus sechs Hörproben gewählt. Die Stimme ist künstlich erzeugt und gehört keiner echten
+   Person. Sie spricht jede Szene als ganzen Absatz, damit die Betonung zusammenhängt. Atemgeräusche werden entfernt.
+   Die geprüfte Sprache liegt je Film in `e2e/video-hilfe/sprache/`. Wer einen Sprechertext ändert, muss danach `sprache_erzeugen.py` ausführen
+   (Anleitung in der Datei); sonst bricht `test_voice.py` ab.
 
 ## Produktionsvorgaben
 
@@ -62,7 +67,7 @@ Diese Regeln gehen älteren Abschnitten dieser Datei vor.
 `EINFO Videohilfe – Produktion` verwendet fünf voneinander unabhängige isolierte PostgreSQL/PostGIS-Testinstanzen
 und zeichnet die 15 Kapitel mit der echten Clientoberfläche auf. Die fiktiven Antworten für Scan, Sprache, Mail und
 Wetter werden ausdrücklich als Simulation bezeichnet; es werden keine externen Dienste kontaktiert. Die
-Arbeitskopie trägt eine einfache Zeitstimme (eSpeak NG); die fertigen Filme spricht eine lokale Stimme (Supertonic 3, Sprecher 5, vom Anwender am 26.12.2026 aus fünf Hörproben gewählt). Der Renderer prüft
+Arbeitskopie trägt eine einfache Zeitstimme (eSpeak NG); die fertigen Filme bekommen die geprüften Sprachaufnahmen aus `e2e/video-hilfe/sprache/`. Der Renderer prüft
 Full-HD, Tonspur und Untertitel. Das MP4 enthält die Untertitelspur und zusätzlich wird eine VTT-Datei ausgeliefert.
 Das Artefakt `videohilfe-gesamt` enthält alle erfolgreich erstellten Kapitel; bei Fehlern ist die CI rot.
 Die endgültige Bereitstellung der eigenständigen Videos erfolgt erst nach Abnahme.

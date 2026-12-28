@@ -40,14 +40,14 @@ class PacingTest(unittest.TestCase):
                     self.assertGreaterEqual(dauer * MAX_ZUEGIG + 1e-9, natuerlich)
 
     def test_teaching_pace(self):
-        # Vorgabe des Anwenders vom 26.12.2026: Schulungsfilme, der Sprecher spricht wie ein Lehrer.
+        # Schulungsfilme: Der Sprecher spricht wie ein Lehrer (26.12.2026), aber nicht schleppend (Probefilm A vom 28.12.2026).
         self.assertEqual((pause_nach('Wer fehlt?'), pause_nach('Alle sind da.')), (PAUSEN['frage'], PAUSEN['satz']))
         self.assertGreater(PAUSEN['frage'], PAUSEN['satz'])
-        # Mit allen Pausen höchstens 3,8 Silben je Sekunde, in keiner Szene mehr.
+        # Mit allen Pausen höchstens 4,2 Silben je Sekunde, in keiner Szene mehr.
         for stem, f in FILME.items():
             for name, text in f['szenen'].items():
                 silben = sum(spoken_syllables(s) for s in sentences(text))
-                self.assertLess(silben / (estimated_seconds(text) + TAIL), 3.8, (stem, name))
+                self.assertLess(silben / (estimated_seconds(text) + TAIL), 4.2, (stem, name))
 
     @patch('final_candidate.subprocess.run')
     def test_blank_page_before_first_scene_is_cut(self, run):

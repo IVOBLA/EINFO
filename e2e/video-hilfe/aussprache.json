@@ -1,10 +1,10 @@
 {
- "beschreibung": "Sprechschreibweise für die Sprachausgabe der Hilfevideos (stimme.py). regeln: Abkürzungen ausschreiben und Wörter, die das Stimmmodell falsch liest, so schreiben, wie sie klingen sollen. Untertitel behalten die normale Schreibweise.",
- "zielSilbenProSekunde": 3.9,
+ "beschreibung": "Sprechschreibweise für die Sprachausgabe der Hilfevideos (sprache_erzeugen.py) sowie Tempo und Pausen. regeln: Abkürzungen ausschreiben. Untertitel behalten die normale Schreibweise.",
+ "zielSilbenProSekunde": 4.7,
  "pausen": {
   "beschreibung": "Sekunden: zwischen Sätzen, nach einer Frage, vor dem ersten und nach dem letzten Satz einer Szene",
-  "satz": 0.8,
-  "frage": 1.1,
+  "satz": 0.65,
+  "frage": 0.9,
   "vorlauf": 0.7,
   "nachlauf": 1.1
  },
@@ -52,103 +52,51 @@
   },
   {
    "muster": "\\bBAWZ\\b",
-   "ersatz": "Beh Ah Weh Zett"
+   "ersatz": "B A W Z"
   },
   {
    "muster": "\\bETB\\b",
-   "ersatz": "Eh Teh Beh"
+   "ersatz": "E T B"
   },
   {
    "muster": "\\bÖBFV\\b",
-   "ersatz": "Ö Bee Eff Fau"
+   "ersatz": "Ö B F V"
   },
   {
-   "muster": "\\bS1\\b",
-   "ersatz": "Ess eins"
-  },
-  {
-   "muster": "\\bS2\\b",
-   "ersatz": "Ess zwei"
-  },
-  {
-   "muster": "\\bS3\\b",
-   "ersatz": "Ess drei"
-  },
-  {
-   "muster": "\\bS4\\b",
-   "ersatz": "Ess vier"
-  },
-  {
-   "muster": "\\bS5\\b",
-   "ersatz": "Ess fünf"
-  },
-  {
-   "muster": "\\bS6\\b",
-   "ersatz": "Ess sechs"
-  },
-  {
-   "muster": "\\bStab(s[a-zäöüß]*)?\\b",
-   "ersatz": "Staab\\1"
-  },
-  {
-   "muster": "Häkchen",
-   "ersatz": "Hähkchen"
+   "muster": "\\bSKKM\\b",
+   "ersatz": "S K K M"
   },
   {
    "muster": "\\bE-31\\b",
-   "ersatz": "E einunddreißig"
+   "ersatz": "E 31"
   },
   {
-   "muster": "Dateiablage",
-   "ersatz": "Datei-Ablage"
+   "muster": "\\bS1\\b",
+   "ersatz": "S eins"
   },
   {
-   "muster": "Notstromaggregat",
-   "ersatz": "Nohtstrom-Aggregat"
+   "muster": "\\bS2\\b",
+   "ersatz": "S zwei"
   },
   {
-   "muster": "Musterort",
-   "ersatz": "Muster-Ort"
+   "muster": "\\bS3\\b",
+   "ersatz": "S drei"
   },
   {
-   "muster": "Rüstlöschfahrzeug",
-   "ersatz": "Rüst-Lösch-Fahrzeug"
+   "muster": "\\bS4\\b",
+   "ersatz": "S vier"
   },
   {
-   "muster": "Beurteilung",
-   "ersatz": "Be-urteilung"
+   "muster": "\\bS5\\b",
+   "ersatz": "S fünf"
   },
   {
-   "muster": "Kurzinfo",
-   "ersatz": "Kurz-Info"
+   "muster": "\\bS6\\b",
+   "ersatz": "S sechs"
   },
   {
-   "muster": "Verteildruck",
-   "ersatz": "Verteil-Druck"
-  },
-  {
-   "muster": "Chronik",
-   "ersatz": "Kronik"
-  },
-  {
-   "muster": "Pfadzeile",
-   "ersatz": "Pfad-Zeile"
-  },
-  {
-   "muster": "Kachelart",
-   "ersatz": "Kachel-Art"
-  },
-  {
-   "muster": "Bereichsart",
-   "ersatz": "Bereichs-Art"
-  },
-  {
-   "muster": "Sandsäcke",
-   "ersatz": "Sandsähcke"
-  },
-  {
-   "muster": "Leerformular",
-   "ersatz": "Leer-Formular"
+   "muster": "\\s+–\\s+",
+   "ersatz": ", "
   }
  ]
 }
