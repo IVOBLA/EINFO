@@ -1203,3 +1203,13 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 
 - **Vorgabe:** Bessere Betonung (gewählt: Hörprobe 3, Qwen3-TTS, Mann), keine Einatemgeräusche, weniger langsam (gewählt: Fassung A).
 - **Umsetzung:** Alle 23 Hilfevideos neu vertont. Sprechtempo 4,7 Silben je Sekunde, 0,65 s Pause nach einem Satz. Ersetzt Stimme und Tempo vom 26.12.2026. Auf dem Einsatzrechner läuft dafür nichts zusätzlich.
+
+## 28.12.2026 – KI-Modellbenchmark: Messplan importieren
+
+- **Vorgabe:** Ein fertiges Testset muss sich im Adminpanel importieren und danach ausführen lassen.
+- **Umsetzung:** Neuer Bereich „Messplan importieren“ im Modellbenchmark. Eine JSON-Datei enthält Etappen mit Läufen, Vergleichsmodellen und den erwarteten Einstellungen.
+- **Festlegungen:**
+  1. Der Import plant nur. Gestartet wird wie bisher in der Laufliste.
+  2. Weichen Einstellungen ab oder fehlen Modelle, wird nichts geplant und nichts geändert. Modellwerte passt der Import nie an.
+  3. Embedding-Modell und Wissensindex stellt der Import nach Rückfrage um. Das gilt auch für die Wissenssuche im Betrieb.
+  4. Solange ein Lauf mit Wissensbasis geplant oder pausiert ist, wird kein neuer Index aufgebaut.
