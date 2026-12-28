@@ -52,19 +52,22 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
   for(const e of script.ereignisse)if(now>=e.nach_min&&!state.ereignisse.includes(e.id)){state.ereignisse.push(e.id);create(e.einsatzstellen??[]);if(e.meldung)send(e.meldung);}
   for(const g of script.gefahren)if(state.gefahren[g.id].status==="wartet"&&now>=g.start_min){state.gefahren[g.id].status="offen";send(g.meldung);note(g.titel+": Gefahr gemeldet");}
 
+  // Fragen zur Lage beantwortet erst der Stand am Ende des Schritts, sonst widerspräche die Antwort der gleichzeitigen Lagemeldung.
+  const antworten=[];
   for(const msg of [...meldungen].sort((a,b)=>a.nr-b.nr)){
     if(state.verarbeitet.includes(msg.nr))continue;
     state.verarbeitet.push(msg.nr);
     for(const e of msg.erkannt){
       const [art,id]=[e.ziel[0],e.ziel.slice(2)];
-      if(e.ziel==="unbekannt"){answer(msg.nr,msg.rolle,script.unbekannt.stelle,script.unbekannt.text);note(`Meldung ${msg.nr}: nicht im Drehbuch`);}
+      if(e.ziel==="unbekannt"){antworten.push(()=>answer(msg.nr,msg.rolle,script.unbekannt.stelle,script.unbekannt.text));note(`Meldung ${msg.nr}: nicht im Drehbuch`);}
       else if(art==="a"){
         const a=script.auskuenfte.find(x=>x.id===id);
         const fits=w=>!w||(w.ab_min===undefined||now>=w.ab_min)&&(w.stufe_ab===undefined||state.gefahren[w.gefahr].stufe>=w.stufe_ab)&&(w.entspannt===undefined||(state.gefahren[w.gefahr].status==="entspannt")===w.entspannt);
-        answer(msg.nr,msg.rolle,a.stelle,a.antworten.find(x=>fits(x.wenn)).text);
+        antworten.push(()=>answer(msg.nr,msg.rolle,a.stelle,a.antworten.find(x=>fits(x.wenn)).text));
       }else if(art==="f"){
         const {g,m}=measures.find(x=>x.m.id===id),alt=state.gefahren[g.id].massnahmen[id];
         // Einheiten: Der Auftrag allein genügt nicht, wirksam ist erst die Zuteilung.
+        if(state.auftraege[id])state.auftraege[id].frei=true;
         if(alt?.wirksam_min!=null||m.einheiten)continue;
         const r=m.ressource&&script.ressourcen.find(x=>x.id===m.ressource),menge=r?Math.min(state.bestand[r.id],m.menge_min-(alt?.menge??0)):0;
         if(r&&!menge)continue;
@@ -77,8 +80,8 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
         const r=script.ressourcen.find(x=>x.id===id),da=state.bestand[r.id];
         answer(msg.nr,msg.rolle,r.stelle,da?`${r.bezeichnung}: Bestand ${da}, Lieferzeit ${r.eintreffen_min} Minuten.`:`${r.bezeichnung}: derzeit kein Bestand.`);
       }else if(art==="s"){
-        const {g,m}=measures.find(x=>x.m.id===id),s=state.gefahren[g.id].massnahmen[m.id];
-        answer(msg.nr,msg.rolle,m.stelle,`${m.beschreibung}: ${reached(s,now)?"erledigt":s?.wirksam_min!=null?"läuft, noch nicht abgeschlossen":"bisher nicht beauftragt"}.`);
+        const {g,m}=measures.find(x=>x.m.id===id);
+        antworten.push(()=>{const s=state.gefahren[g.id].massnahmen[m.id];answer(msg.nr,msg.rolle,m.stelle,`${m.beschreibung}: ${reached(s,now)?"erledigt":s?.wirksam_min!=null?"läuft, noch nicht abgeschlossen":"bisher nicht beauftragt"}.`);});
       }else if(art==="m"){
         const hit=measures.find(x=>x.m.id===id);
         record(hit,{durch:msg.rolle,nr:msg.nr,ort:e.ort});answer(msg.nr,msg.rolle,hit.m.stelle,hit.m.bestaetigung);
@@ -110,7 +113,7 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
       const r=m.ressource&&script.ressourcen.find(x=>x.id===m.ressource),rest=r?m.menge_min-(s.massnahmen[m.id]?.menge??0):0;
       if(r&&state.bestand[r.id]<rest)continue;
       messages.push({information:m.auftrag,infoTyp:"Auftrag",anvon:m.zustaendig,richtung:"aus",ergehtAn:[r?r.stelle:m.stelle??"LST"]});
-      state.auftraege[m.id]=now;orders.push({index:messages.length-1,massnahme:m.id});note(`${m.beschreibung}: ${m.zustaendig} (simuliert) erteilt den Auftrag`);
+      state.auftraege[m.id]={min:now,frei:false};orders.push({index:messages.length-1,massnahme:m.id});note(`${m.beschreibung}: ${m.zustaendig} (simuliert) erteilt den Auftrag`);
     }
   }
   state.lieferungen=state.lieferungen.filter(l=>{
@@ -133,12 +136,13 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
     }
     if(all.every(m=>reached(m,now))){s.status="entspannt";send(g.entspannung);note(`${g.titel}: entspannt auf Stufe ${s.stufe}`);}
   }
+  for(const antwort of antworten)antwort();
   // Aufgaben unbesetzter Stellen: aus der Maßnahme des Drehbuchs, je Schritt höchstens ein Statuswechsel. Was ein Mensch schon
   // erledigt hat, bekommt keine Aufgabe; meldet sich die Stelle an, übernimmt sie ihre Aufgaben ab dann selbst.
   for(const {g,m} of measures){
     const hazard=state.gefahren[g.id],s=hazard.massnahmen[m.id],old=state.aufgaben[m.id];
     if(hazard.status==="wartet"||active.has(m.zustaendig))continue;
-    const ziel=reached(s,now)?2:s?.wirksam_min!=null||state.auftraege[m.id]!==undefined?1:0;
+    const ziel=reached(s,now)?2:s?.wirksam_min!=null||state.auftraege[m.id]?1:0;
     if(!old){
       if(s?.wirksam_min!=null&&!s.durch.endsWith("(simuliert)"))continue;
       state.aufgaben[m.id]={rolle:m.zustaendig,stand:0};
@@ -153,8 +157,8 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
     const spalte=spalten[key],nach=script.einsatzstellen.find(e=>e.id===key).erledigt_nach_min;
     if(min===now||!["neu","in-bearbeitung"].includes(spalte))continue;
     if(!active.has("S3")){
-      // Mindestens eine Einheit, für eine beauftragte Maßnahme so viele, wie das Drehbuch verlangt.
-      const soll=Math.max(1,...measures.filter(({g,m})=>m.einheiten?.einsatzstelle===key&&state.auftraege[m.id]!==undefined&&state.gefahren[g.id].status==="offen").map(({m})=>m.einheiten.anzahl));
+      // Mindestens eine Einheit, für eine freigegebene Maßnahme so viele, wie das Drehbuch verlangt.
+      const soll=Math.max(1,...measures.filter(({g,m})=>m.einheiten?.einsatzstelle===key&&state.auftraege[m.id]?.frei&&state.gefahren[g.id].status==="offen").map(({m})=>m.einheiten.anzahl));
       for(let n=einheiten[key]??0;n<soll;n++)assign.push(key);
     }
     if(active.has("S2"))continue;

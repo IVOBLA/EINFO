@@ -78,6 +78,9 @@ test("Entscheidung A: Unbesetzte Stellen handeln rechtzeitig, nur besetzte könn
   assert.deepEqual(s4.sites,[...START,"damm-sickert","keller-oktober","personen-tiefgarage","abwasser-rueckstau"]);
 });
 test("Auftrag einer unbesetzten Stelle wirkt erst nach der Freigabe und wird nur einmal erteilt (Codex)",()=>{
+  const sofort=structuredClone(script);Object.assign(sofort.gefahren[0],{start_min:0});sofort.gefahren[0].massnahmen[0].frist_min=1;
+  let z=initialState(sofort),n=0;for(let i=0;i<4;i++){const x=scenarioStep(sofort,z,{angemeldet:["LTSTB"]});z=x.state;n+=x.auftraege.filter(a=>a.massnahme==="damm-sichern").length;}
+  assert.equal(n,1,"auch wenn der Auftrag schon in Minute 0 fällig ist");
   const r=play({wer:()=>["LTSTB"],freigeben:false}),auftraege=r.messages.filter(m=>m.richtung==="aus");
   assert.equal(auftraege.length,3);assert.equal(r.state.bestand.sandsaecke,initialState(script).bestand.sandsaecke);assert.deepEqual(r.state.lieferungen,[]);
   assert.ok(r.sites.includes("damm-sickert"),"ohne Bestätigung durch den LtStb eskaliert die Lage");
@@ -133,6 +136,12 @@ test("Auskünfte folgen Zeit und Lage, Unbekanntes wird nie erfunden",()=>{
   const r=play({aktionen:{5:[frage("a:damm"),frage("a:pegel")],30:[frage("a:damm")],45:[frage("a:damm"),frage("a:pegel")],75:[frage("a:pegel"),frage("unbekannt")]}});
   assert.deepEqual(r.messages.filter(m=>m.bezugNr).map(m=>m.information),["Der Tiebeldamm hält noch, ist aber ohne Sandsäcke gefährdet.","Pegel Tiebel 230 cm, steigend mit 20 cm pro Stunde.",
     "Am Tiebeldamm tritt Sickerwasser aus.","Der Tiebeldamm ist überströmt.","Pegel Tiebel 245 cm, steigend mit 5 cm pro Stunde.","Pegel Tiebel 248 cm, gleichbleibend.","Das Anliegen ist aufgenommen. Derzeit ist dazu nichts bekannt oder verfügbar."]);
+});
+test("die Antwort passt zur Lagemeldung desselben Schritts (Codex)",()=>{
+  let z=initialState(script);for(let m=-5;m<35;m+=5)z=scenarioStep(script,z,{angemeldet:ALLE}).state;
+  const r=scenarioStep(script,z,{angemeldet:ALLE,meldungen:[{nr:1,rolle:"S2",erkannt:recognize(script,"Hält der Damm noch?").erkannt}]});
+  assert.deepEqual([r.state.minute,r.state.gefahren[script.gefahren[0].id].stufe],[40,2]);
+  assert.equal(r.meldungen.find(m=>m.bezugNr===1).information,"Der Tiebeldamm ist überströmt.");
 });
 test("dieselbe Meldung wirkt nur einmal",()=>{
   const eins=scenarioStep(script,initialState(script),{angemeldet:ALLE}).state,m={nr:7,rolle:"S4",erkannt:[damm()]};
