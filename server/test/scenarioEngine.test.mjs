@@ -107,6 +107,14 @@ test("Maßnahme mit Einheiten: Auftrag allein wirkt nicht, der unbesetzte S3 tei
   };
   assert.equal(lauf(1).status,"offen");const voll=lauf(5);assert.equal(voll.status,"entspannt");assert.equal(voll.verlangt.reduce((a,b)=>a+b),2);
 });
+test("kurze Angabe bei mehreren offenen Anforderungen: Rückfrage statt doppelter Lieferung (Codex)",()=>{
+  let z=scenarioStep(script,initialState(script),{angemeldet:ALLE}).state,nr=0;
+  const sende=text=>{const r=scenarioStep(script,z,{angemeldet:ALLE,meldungen:[{nr:++nr,rolle:"S4",erkannt:recognize(script,text,{offen:z.offen}).erkannt}]});z=r.state;return r.meldungen.filter(m=>m.bezugNr===nr);};
+  const vorrat=structuredClone(z.bestand);sende("Bitte Sandsäcke zur Tiebelbrücke liefern.");sende("Bitte Pumpen zum Hauptplatz schicken.");assert.equal(z.offen.length,2);
+  const [frage]=sende("200 Stück");assert.equal(frage.infoTyp,"Rueckfrage");assert.match(frage.information,/Sandsäcke, Tauchpumpen/);assert.deepEqual(z.bestand,vorrat);assert.equal(z.offen.length,2);
+  sende("200 Sandsäcke");assert.equal(z.bestand.sandsaecke,vorrat.sandsaecke-200);assert.equal(z.bestand.pumpen,vorrat.pumpen);assert.equal(z.offen.length,1);
+  sende("3 Stück");assert.equal(z.bestand.pumpen,vorrat.pumpen-3);
+});
 test("Vorrat: voll, teilweise, leer, nie negativ",()=>{
   const r=play({aktionen:{5:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],10:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],15:[["S4",[damm("r:pumpen",1,"hauptplatz")]]]}});
   assert.deepEqual(r.messages.filter(m=>m.anvon==="LST"&&m.bezugNr).map(m=>m.information),[
@@ -181,6 +189,10 @@ test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
     ["Ist die B94 gesperrt?",a("a:b94")],["Bitte um Meldung des Wasserstandes.",a("a:pegel")],["Hält der Damm noch?",a("a:damm")],["Wie ist der Pegel? Außerdem 200 Sandsäcke zur Tiebelbrücke.",[...a("a:pegel"),damm()]],
     // Laufende Tätigkeiten sind Berichte (Codex), dieselben Wörter als Auftrag bleiben Aufträge.
     ["200 Sandsäcke werden gerade zur Tiebelbrücke geliefert.",[]],["Wir bringen 200 Sandsäcke zur Tiebelbrücke.",[]],["Die FF Feldkirchen liefert 200 Sandsäcke zur Tiebelbrücke.",[]],["Das Altenheim wird soeben evakuiert.",[]],["Das Rote Kreuz evakuiert das Altenheim Sonnenschein.",[]],
+    ["200 Sandsäcke wurden zur Tiebelbrücke gebracht.",[]],["Wir haben noch 100 Sandsäcke auf Lager.",[]],["Am Damm liegen bereits 200 Sandsäcke.",[]],["Die Evakuierung des Altenheims läuft.",[]],["Die Sandsäcke reichen aus.",[]],
+    ["Altenheim Sonnenschein: Evakuierung abgeschlossen",[]],["Der Damm ist mit 200 Sandsäcken gesichert.",[]],["S4 hat 200 Sandsäcke zur Tiebelbrücke bestellt.",[]],["200 Sandsäcke an der Tiebelbrücke übernommen",[]],["Die FF Sirnitz füllt gerade Sandsäcke.",[]],
+    ["Schickt uns 200 Sandsäcke zur Tiebelbrücke, der Damm hält nicht mehr lange.",[damm()]],["Hiermit werden 200 Sandsäcke für die Tiebelbrücke angefordert.",[damm()]],["Die Evakuierung des Altenheims wird angeordnet.",evak],["Wir haben die Lage beurteilt und brauchen 200 Sandsäcke an der Tiebelbrücke.",[damm()]],
+    ["Bitte um Lieferung von 200 Sandsäcken zur Tiebelbrücke, Rückmeldung wann sie eintreffen.",[damm()]],["Wir haben Bedarf an 200 Sandsäcken bei der Tiebelbrücke.",[damm()]],
     ["200 Sandsäcke müssen zur Tiebelbrücke geliefert werden.",[damm()]],["Liefert 200 Sandsäcke zur Tiebelbrücke!",[damm()]],["200 Sandsäcke werden bei der Tiebelbrücke benötigt.",[damm()]],["Wir benötigen 200 Sandsäcke bei der Tiebelbrücke.",[damm()]],["200 Sandsäcke sind zur Tiebelbrücke zu liefern.",[damm()]],["Das Altenheim muss evakuiert werden.",evak],
     ["Bitte 3 Hubschrauber entsenden",a("unbekannt")]])assert.deepEqual(k(text),soll,text);
   assert.deepEqual(k("200 Stück",[{ziel:"r:sandsaecke",fehlt:["menge"]}]),[damm(undefined,200,"")]);

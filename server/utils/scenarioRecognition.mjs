@@ -64,17 +64,24 @@ const parts=source=>source.replace(/\b(stk|ca|str|bzw|inkl|usw|tel|nr)\./g,"$1 "
 const ABSAGE=/\bkeine?n?\b(?! zeit)|\bnicht\b(?! nur)|\babgesagt\b|\bstorn|\bverschoben\b|\bentf(ae|a)ll|\b(zu|ab)gewartet\b|\babgesehen\b|\bzurueckgezogen\b|\bzurueckgestellt\b/;
 const BITTE=/\b(koennen|koennt|koennten|koenntet|wuerden|wuerdet) (sie|ihr|wir)\b/;
 const BERICHT=/\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschlossen) (wurden?|sind|ist)\b|\b(sind|ist|wurden?|haben|hat)\b.*\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschlossen|erhalten|uebernommen|evakuiert|geraeumt|in betrieb|unterwegs)\b|^\s*(danke|vielen dank|zur information|zur kenntnis|info)\b/;
-// Laufende Tätigkeiten: „Sandsäcke werden gerade geliefert“, „Wir bringen …“, „Das Rote Kreuz evakuiert …“. Ein Auftrag stellt das
-// Verb anders: „sind zu liefern“, „müssen geliefert werden“, „Liefert …“.
-const TAETIG="geliefert|gebracht|transportiert|verladen|zugestellt|angeliefert|verbaut|verlegt|abgeholt|evakuiert|geraeumt|gefuellt|aufgebaut";
-const LAUFEND=new RegExp(`\\b(wird|werden)\\b.*\\b(${TAETIG})\\b|\\bwir (liefern|bringen|transportieren|verlegen|verbauen|fuellen|evakuieren|raeumen|holen)\\b|\\S \\S*.*\\b(liefert|bringt|transportiert|verlegt|verbaut|evakuiert|raeumt|holt)\\b|\\b(auf dem weg|in zustellung)\\b`);
-const KEIN_BERICHT=/\b(bitte|ersuchen?|wann|wo|wie|ob|welche[rmsn]?|muss|muessen|soll|sollen|sollten|zu (liefern|bringen|evakuieren|raeumen))\b/;
+// Berichte stehen im Perfekt oder Passiv: Hilfsverb und danach ein Partizip („wurden gebracht“, „hat bestellt“, „wird evakuiert“) oder
+// ein Partizip am Satzende („Evakuierung abgeschlossen“). Ein Auftrag stellt um („müssen geliefert werden“) oder nennt den Bedarf
+// („werden benötigt“). Dazu Tätigkeiten im Präsens („Wir bringen …“, „Die FF X füllt …“) und Bestände („liegen bereits …“).
+const PARTIZIP="(?!(?:benoetigt|gebraucht|gefordert|angefordert|beantragt|angeordnet|genuegt|erbeten|gebeten|gewuenscht|bereit|bericht|gesamt|gebiet|gewicht|gemeinden|gebaeuden|gebieten|geraeten)\\b)(?:[a-z]{0,6}ge[a-z]{2,}(?:t|en)|[a-z]{2,}iert|(?:be|ver|er|ent|ueber|unter|zer)[a-z]{2,}t|uebernommen|uebergeben|erhalten|bekommen|vergeben|verladen|verlassen|begonnen)\\b";
+const LAUFEND=new RegExp(`\\b(?:ist|sind|war|waren|hat|haben|habe|wird|werden|wurden?)\\b.*\\b${PARTIZIP}|\\b${PARTIZIP}[ .]*$`+
+  "|\\bwir (?:liefern|bringen|transportieren|verlegen|verbauen|fuellen|evakuieren|raeumen|holen|schicken|verteilen)\\b|\\S \\S*.*\\b(?:liefert|bringt|transportiert|verlegt|verbaut|evakuiert|raeumt|holt|fuellt|verteilt|schickt)\\b"+
+  "|\\b(?:auf dem weg|in zustellung|auf lager|im gange?|laeuft|liegen|liegt|lagern|lagert|reich(?:en|t) aus)\\b|\\bwir haben\\b(?!.*\\bbedarf\\b)");
+const KEIN_BERICHT=/\b(bitte|ersuchen?|brauch(e|en|t)|benoetig(e|en|t)|wann|wo|wie|ob|welche[rmsn]?|muss|muessen|soll|sollen|sollten|zu (liefern|bringen|evakuieren|raeumen))\b/;
+// „Schickt uns 200 Sandsäcke, der Damm hält nicht mehr lange“: Die Verneinung im Nachsatz sagt nichts ab.
+const IMPERATIV=/^\s*(?:[^:,]{1,40}: )?(?:schickt|bringt|liefert|sendet|entsendet|stellt|evakuiert|raeumt)\b/;
+const BESTELLT=/\b(bitte|ersuchen?) um (dringende |rasche |sofortige )?(lieferung|zusendung|zustellung|bereitstellung|beistellung|entsendung|evakuierung|raeumung)/;
 const laeuft=source=>LAUFEND.test(source)&&!KEIN_BERICHT.test(source);
 const FRAGE=/\?|\b(wie (steht|hoch|viele?|ist|lange|weit|steht)|welche[rmsn]?|wann|wo|ob)\b|\bbitte um (meldung|auskunft|bekanntgabe|mitteilung|lagebericht|rueckmeldung)|\bersuche um (meldung|auskunft|bekanntgabe|mitteilung|lagebericht|rueckmeldung)/;
 export function ruleIntent(text){
   const source=norm(text);
   if(/\?/.test(text)&&!ABSAGE.test(source.split("?")[0]))return BITTE.test(source)?"auftrag":"frage";
-  return ABSAGE.test(source)?"absage":BERICHT.test(source)||laeuft(source)?"bericht":FRAGE.test(source)?"frage":"auftrag";
+  if(IMPERATIV.test(source)&&!ABSAGE.test(source.split(",")[0]))return "auftrag";
+  return ABSAGE.test(source)?"absage":BESTELLT.test(source)?"auftrag":BERICHT.test(source)||laeuft(source)?"bericht":FRAGE.test(source)?"frage":"auftrag";
 }
 
 /** Prüft die Modellantwort auf exaktes JSON mit genau den erlaubten Werten. null = unbrauchbar. */
@@ -85,7 +92,8 @@ export function verifyRecognition(script,raw){
 }
 
 const LIEFERN=/\b(ge)?(liefer|schick|bring|send|stell|benoetig|brauch)/;
-/** Ziele: r: Anforderung, m: Auftrag, a: Auskunft des Drehbuchs, v: Frage nach dem Vorrat, s: Frage nach dem Stand einer Maßnahme.
+/** Ziele: r: Anforderung, m: Auftrag, a: Auskunft des Drehbuchs, v: Frage nach dem Vorrat, s: Frage nach dem Stand einer Maßnahme,
+ * k: Angabe ohne eindeutige Anforderung.
  * @returns {{erkannt:{ziel,ort,menge}[],unklar:boolean}} unklar = kein Stichwort passt, das Sprachmodell darf urteilen */
 export function recognize(script,text,{offen=[]}={}){
   const erkannt=[],targets=recognitionTargets(script),segments=parts(norm(text)),question=text.includes("?"),gefragt=[],ohneZiel=[];
@@ -120,7 +128,10 @@ export function recognize(script,text,{offen=[]}={}){
   const source=norm(text),intent=ruleIntent(text);
   if(!erkannt.length&&offen.length&&intent==="auftrag"){
     const menge=quantities(script,source)[0]?.value??0,ort=script.orte.find(o=>positions(source,[o.name,...o.auch]).length)?.id??"";
-    for(const o of offen)if(o.fehlt.includes("menge")&&menge||o.fehlt.includes("ort")&&ort)add({ziel:o.ziel,ort:o.fehlt.includes("ort")?ort:"",menge:o.fehlt.includes("menge")?menge:0});
+    const passend=offen.filter(o=>o.fehlt.includes("menge")&&menge||o.fehlt.includes("ort")&&ort);
+    // Passt die kurze Antwort zu mehreren offenen Anforderungen, wird nachgefragt statt geliefert.
+    if(passend.length>1)add({ziel:"k:offen",ort:"",menge:0});
+    else for(const o of passend)add({ziel:o.ziel,ort:o.fehlt.includes("ort")?ort:"",menge:o.fehlt.includes("menge")?menge:0});
   }
   if(erkannt.length||keyword||["bericht","absage"].includes(intent))return {erkannt,unklar:false};
   const bitte=FRAGE.test(source)||question||/\bbitte\b|\bersuch|\banforder|\bbenoetig|\bbrauch|\bschick|\bentsend|\bsofort\b/.test(source);

@@ -70,6 +70,9 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
         if(r&&!menge)continue;
         if(r)deliver(r,menge,m.ort,msg.rolle);
         record({g,m},{durch:msg.rolle+" (simuliert)",nr:msg.nr,ort:m.ort??"",menge,dauerMin:r?r.eintreffen_min:0});
+      }else if(art==="k"){
+        const offen=state.offen.filter(o=>o.rolle===msg.rolle).map(o=>script.ressourcen.find(r=>"r:"+r.id===o.ziel));
+        if(offen.length)answer(msg.nr,msg.rolle,offen.at(-1).stelle,`Mehrere Anforderungen sind offen: ${offen.map(r=>r.bezeichnung).join(", ")}. Bitte die Angabe mit der Bezeichnung wiederholen.`,"Rueckfrage");
       }else if(art==="v"){
         const r=script.ressourcen.find(x=>x.id===id),da=state.bestand[r.id];
         answer(msg.nr,msg.rolle,r.stelle,da?`${r.bezeichnung}: Bestand ${da}, Lieferzeit ${r.eintreffen_min} Minuten.`:`${r.bezeichnung}: derzeit kein Bestand.`);
