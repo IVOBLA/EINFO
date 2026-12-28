@@ -62,7 +62,7 @@ Eine Maßnahme gilt auf genau eine von drei Arten als erfüllt:
 
 `stichwoerter` ist eine Liste von Gruppen. Aus jeder Gruppe muss mindestens ein Wort vorkommen.
 
-`auftrag` ist der Text, den ESAS als Meldung schreibt, wenn die zuständige Stelle nicht angemeldet ist. In diesem Fall erledigt ESAS die Maßnahme zur halben Frist und führt dazu eine Aufgabe auf dem Board der Stelle. Nur besetzte Stellen können etwas versäumen.
+`auftrag` ist der Text, den ESAS als Meldung schreibt, wenn die zuständige Stelle nicht angemeldet ist. In diesem Fall erteilt ESAS den Auftrag zur halben Frist und führt dazu eine Aufgabe auf dem Board der Stelle. Der Auftrag wirkt wie jeder andere erst nach Bestätigung durch den LtStb und bei angemeldeter Meldestelle nach „Erledigt“. Ist kein LtStb angemeldet, bestätigt ESAS selbst. Versäumen können also nur besetzte Stellen etwas, auch der LtStb die Bestätigung.
 
 ### Vorräte und Auskünfte
 

@@ -112,7 +112,7 @@ export function recognize(script,text,{offen=[]}={}){
     add({ziel:t.ziel,ort:erster(x=>script.orte.find(o=>positions(x,[o.name,...o.auch]).length)?.id)??"",menge:erster(x=>quantities(script,x)[0]?.value)??0});
   }
   const source=norm(text),intent=ruleIntent(text);
-  if(!erkannt.length&&offen.length&&!["bericht","absage"].includes(intent)){
+  if(!erkannt.length&&offen.length&&intent==="auftrag"){
     const menge=quantities(script,source)[0]?.value??0,ort=script.orte.find(o=>positions(source,[o.name,...o.auch]).length)?.id??"";
     for(const o of offen)if(o.fehlt.includes("menge")&&menge||o.fehlt.includes("ort")&&ort)add({ziel:o.ziel,ort:o.fehlt.includes("ort")?ort:"",menge:o.fehlt.includes("menge")?menge:0});
   }

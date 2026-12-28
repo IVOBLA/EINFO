@@ -28,15 +28,17 @@ function nurAnBesetzte(row,rolle,active){
   return an.length>0&&an.every(x=>active.has(x));
 }
 /** Ausgänge des Stabes, die bei der Gegenstelle angekommen sind. LtStb bestätigt vor der Weiterleitung (Vorgabe 26.12.2026). */
-export function releasedMessages(rows,state,{online,done,abNr=0}){
+export function releasedMessages(rows,state,{online,done,abNr=0,lauf=null}){
   const active=new Set(online),leitung=LEITUNG.some(r=>active.has(r)),result=[];
   for(const row of rows){
     const nr=Number(row.gz),rolle=row.details?.meta?.createdByRole;
-    if(row.channel===KANAL||!["aus","both"].includes(row.direction)||isDiscarded(row)||!STABSSTELLEN.has(rolle)||done.has(nr)||nr<=abNr||nurAnBesetzte(row,rolle,active))continue;
+    // Von der Simulation geschriebene Aufträge gehen denselben Weg, aber nur die dieser Übung.
+    const sim=row.details?.meta?.simulation,massnahme=lauf&&sim?.lauf===lauf?sim.massnahme:null;
+    if(row.channel===KANAL&&!massnahme||!["aus","both"].includes(row.direction)||isDiscarded(row)||!STABSSTELLEN.has(rolle)||done.has(nr)||nr<=abNr||nurAnBesetzte(row,rolle,active))continue;
     const entry=projectOperationalProtocolRow(row,state);
     const offen=needsProtocolConfirmation(entry)&&!entry.otherRecipientConfirmation?.confirmed&&!entry.msManualLtStbConfirmation?.confirmed;
     if(offen&&leitung)continue;
-    result.push({nr,rolle,text:row.content,revision:row.revision,bestaetigen:offen,wartet:active.has("MS")&&row.completed_at==null&&!entry.directCommunication});
+    result.push({nr,rolle,massnahme,text:row.content,revision:row.revision,bestaetigen:offen,wartet:active.has("MS")&&row.completed_at==null&&!entry.directCommunication});
   }
   return result;
 }
@@ -81,7 +83,7 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
     });
   }
   const judge=(script,offen,m)=>recognize(script,m.text,{offen:offen.filter(o=>o.rolle===m.rolle)});
-  const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr}).filter(m=>!m.wartet);
+  const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr,lauf:run.id}).filter(m=>!m.wartet&&!m.massnahme);
   // In einer HTTP-Route ist die Sicht {state,read} schon offen. Eine zweite würde auf eine weitere Core-Verbindung warten.
   const lesen=(sicht,fn)=>sicht?fn(sicht.state,sicht.read):domain.snapshot(fn,{readOnly:true});
   /** Meldungen, zu denen kein Stichwort passt: Nur sie gehen an das Sprachmodell. Schreibt nichts. */
@@ -116,9 +118,10 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
       const rows=await tx.protocol.list(),cards=new Map((await tx.incidents.list()).map(c=>[c.id,c])),at=clock(),verworfen=[];
       // Was gerade jemand bearbeitet, kommt nach dem Schließen dran: Der Text kann sich noch ändern.
       const geoeffnet=new Set(await tx.protocolLocks.lockedNumbers());
-      const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr}).filter(m=>!geoeffnet.has(m.nr));
+      const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr,lauf:run.id}).filter(m=>!geoeffnet.has(m.nr));
       const erkennung=[];
       for(const m of released.filter(m=>!m.wartet)){
+        if(m.massnahme){erkennung.push({nr:m.nr,rolle:m.rolle,quelle:"Simulation",urteil:null,erkannt:[{ziel:"f:"+m.massnahme,ort:"",menge:0}]});continue;}
         const {erkannt,unklar}=judge(run.script,run.state.offen,m);
         if(!unklar){erkennung.push({nr:m.nr,rolle:m.rolle,quelle:"Regeln",urteil:null,erkannt});continue;}
         const answer=answers.get(m.nr);
@@ -178,11 +181,12 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
         aktionen.push({type:run.state.aufgaben[a.massnahme]?"update":"create",category:"aufgabe",relatedId:taskId,
           data:run.state.aufgaben[a.massnahme]?{taskId,changes:{status:a.status}}:{title:a.titel,type:"Auftrag",responsible:a.rolle,desc:a.beschreibung}});
       }
+      const auftrag=new Map(result.auftraege.map(a=>[a.index,a.massnahme]));
       for(const [i,m] of result.meldungen.entries()){
         await tx.protocol.create({actor,requestKey:"sim:"+createHash("sha256").update(key+":m:"+i).digest("hex"),input:{eventAt:at.toISOString(),direction:m.richtung,channel:KANAL,
           messageType:m.infoTyp,sender:m.richtung==="aus"?m.ergehtAn[0]:m.anvon,content:m.information,status:"open",recipients:m.ergehtAn.map(r=>({id:r,label:r})),
           actions:Array.from({length:5},(_,k)=>({action:"",responsibility:k===0&&m.richtung==="ein"?m.ergehtAn[0]:null,status:"open"})),
-          details:{betreff:subjectFromInformation(m.information),ergehtAnText:"",rueckmeldung1:"",meta:{createdByRole:m.richtung==="aus"?m.anvon:"LTSTB",...(m.bezugNr?{bezugNr:m.bezugNr}:{})},
+          details:{betreff:subjectFromInformation(m.information),ergehtAnText:"",rueckmeldung1:"",meta:{createdByRole:m.richtung==="aus"?m.anvon:"LTSTB",...(m.bezugNr?{bezugNr:m.bezugNr}:{}),...(auftrag.has(i)?{simulation:{lauf:run.id,massnahme:auftrag.get(i)}}:{})},
             ...(m.richtung==="aus"?{otherRecipientConfirmation:LEITUNG.some(r=>aktiv.includes(r))?{confirmed:false,by:null,byRole:null,at:null}:{confirmed:true,by:"Simulation",byRole:"LTSTB",at:at.getTime()}}:{})}}});
         aktionen.push({type:"create",category:"protokoll",relatedId:null,data:{information:m.information,infoTyp:m.infoTyp,anvon:m.anvon,ergehtAn:m.ergehtAn}});
       }

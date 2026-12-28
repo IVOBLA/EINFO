@@ -8,7 +8,7 @@ export function initialState(script){
   return {version:STATE_VERSION,minute:0,begonnen:false,beendet:false,angehalten:false,
     gefahren:Object.fromEntries(script.gefahren.map(g=>[g.id,{status:"wartet",stufe:0,massnahmen:{}}])),
     bestand:Object.fromEntries(script.ressourcen.map(r=>[r.id,r.menge])),
-    lieferungen:[],offen:[],ereignisse:[],verarbeitet:[],einsatzstellen:{},angelegt:{},aufgaben:{},verlauf:[]};
+    lieferungen:[],offen:[],ereignisse:[],verarbeitet:[],einsatzstellen:{},angelegt:{},aufgaben:{},auftraege:{},verlauf:[]};
 }
 const reached=(m,minute)=>m!==undefined&&m.wirksam_min!==null&&m.wirksam_min<=minute;
 
@@ -17,12 +17,14 @@ const reached=(m,minute)=>m!==undefined&&m.wirksam_min!==null&&m.wirksam_min<=mi
  * @param meldungen  [{nr,rolle,erkannt:[{ziel,ort,menge}]}] freigegebene, noch nicht verarbeitete Ausgänge
  * @param einheiten  {einsatzstelle: Anzahl zugeteilter Einheiten}
  * @param spalten    {einsatzstelle: "neu"|"in-bearbeitung"|"erledigt"}, fehlt sie auf dem Board, fehlt sie auch hier
- * @returns {{state,pausiert,einsatzstellen,meldungen,aufgaben,statuswechsel,zuteilen}} zuteilen = Einsatzstellen ohne Einheit
+ * @returns {{state,pausiert,einsatzstellen,meldungen,auftraege,aufgaben,statuswechsel,zuteilen}} zuteilen = Einsatzstellen ohne Einheit;
+ *   auftraege = {index,massnahme}: meldungen[index] ist der Auftrag einer unbesetzten Stelle. Er wirkt erst, wenn er als
+ *   freigegebene Meldung mit dem Ziel „f:<massnahme>“ zurückkommt, also nach Bestätigung und Weiterleitung wie jeder andere.
  */
 export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheiten={},spalten={},minuten=5,dauer=null}={}){
   if(previous.version!==STATE_VERSION)throw Error("Übungsstand hat eine unbekannte Version");
-  const state=structuredClone(previous),active=new Set(angemeldet),sites=[],messages=[],tasks=[],moves=[],assign=[];
-  const result=pausiert=>({state,pausiert,einsatzstellen:sites,meldungen:messages,aufgaben:tasks,statuswechsel:moves,zuteilen:assign});
+  const state=structuredClone(previous),active=new Set(angemeldet),sites=[],messages=[],orders=[],tasks=[],moves=[],assign=[];
+  const result=pausiert=>({state,pausiert,einsatzstellen:sites,meldungen:messages,auftraege:orders,aufgaben:tasks,statuswechsel:moves,zuteilen:assign});
   if(state.beendet||state.angehalten||!active.size)return result(!state.beendet);
   const before=state.minute,first=!state.begonnen;
   if(!first)state.minute+=minuten;
@@ -60,6 +62,13 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
         const a=script.auskuenfte.find(x=>x.id===id);
         const fits=w=>!w||(w.ab_min===undefined||now>=w.ab_min)&&(w.stufe_ab===undefined||state.gefahren[w.gefahr].stufe>=w.stufe_ab)&&(w.entspannt===undefined||(state.gefahren[w.gefahr].status==="entspannt")===w.entspannt);
         answer(msg.nr,msg.rolle,a.stelle,a.antworten.find(x=>fits(x.wenn)).text);
+      }else if(art==="f"){
+        const {g,m}=measures.find(x=>x.m.id===id),alt=state.gefahren[g.id].massnahmen[id];
+        if(alt?.wirksam_min!=null)continue;
+        const r=m.ressource&&script.ressourcen.find(x=>x.id===m.ressource),menge=r?Math.min(state.bestand[r.id],m.menge_min-(alt?.menge??0)):0;
+        if(r&&!menge)continue;
+        if(r)deliver(r,menge,m.ort,msg.rolle);
+        record({g,m},{durch:msg.rolle+" (simuliert)",nr:msg.nr,ort:m.ort??"",menge,dauerMin:r?r.eintreffen_min:0});
       }else if(art==="v"){
         const r=script.ressourcen.find(x=>x.id===id),da=state.bestand[r.id];
         answer(msg.nr,msg.rolle,r.stelle,da?`${r.bezeichnung}: Bestand ${da}, Lieferzeit ${r.eintreffen_min} Minuten.`:`${r.bezeichnung}: derzeit kein Bestand.`);
@@ -92,13 +101,12 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
     const s=state.gefahren[g.id];
     if(s.status!=="offen"||s.massnahmen[m.id]?.wirksam_min!=null)continue;
     if(m.einheiten&&(einheiten[m.einheiten.einsatzstelle]??0)>=m.einheiten.anzahl){record({g,m},{durch:"Einheiten zugeteilt"});continue;}
-    // Entscheidung A: Eine unbesetzte Stelle erledigt ihre Maßnahme selbst zur halben Frist.
-    if(!active.has(m.zustaendig)&&now>=g.start_min+Math.floor(m.frist_min/2)){
+    // Entscheidung A: Eine unbesetzte Stelle erteilt den Auftrag zu ihrer Maßnahme selbst, zur halben Frist und nur einmal.
+    if(!active.has(m.zustaendig)&&!state.auftraege[m.id]&&now>=g.start_min+Math.floor(m.frist_min/2)){
       const r=m.ressource&&script.ressourcen.find(x=>x.id===m.ressource),rest=r?m.menge_min-(s.massnahmen[m.id]?.menge??0):0;
       if(r&&state.bestand[r.id]<rest)continue;
       messages.push({information:m.auftrag,infoTyp:"Auftrag",anvon:m.zustaendig,richtung:"aus",ergehtAn:[r?r.stelle:m.stelle??"LST"]});
-      if(r)deliver(r,rest,m.ort,m.zustaendig);
-      record({g,m},{durch:m.zustaendig+" (simuliert)",ort:m.ort??"",menge:rest,dauerMin:r?r.eintreffen_min:0});
+      state.auftraege[m.id]=now;orders.push({index:messages.length-1,massnahme:m.id});note(`${m.beschreibung}: ${m.zustaendig} (simuliert) erteilt den Auftrag`);
     }
   }
   state.lieferungen=state.lieferungen.filter(l=>{
@@ -124,7 +132,7 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
   for(const {g,m} of measures){
     const hazard=state.gefahren[g.id],s=hazard.massnahmen[m.id],old=state.aufgaben[m.id];
     if(hazard.status==="wartet"||active.has(m.zustaendig))continue;
-    const ziel=reached(s,now)?2:s?.wirksam_min!=null?1:0;
+    const ziel=reached(s,now)?2:s?.wirksam_min!=null||state.auftraege[m.id]!==undefined?1:0;
     if(!old){
       if(s?.wirksam_min!=null&&!s.durch.endsWith("(simuliert)"))continue;
       state.aufgaben[m.id]={rolle:m.zustaendig,stand:0};

@@ -68,6 +68,10 @@ const karten=async()=>Object.entries((await lies(r=>r.board())).columns).flatMap
 const aufgaben=async rolle=>(await lies(r=>r.taskBoards({roleIds:[rolle]})))[rolle].items.map(a=>[a.title,a.status]);
 const voll=["LTSTB","S2","S3","S4"],damm="Bitte 200 Sandsäcke zur Tiebelbrücke liefern.";
 const vorrat=t=>Object.fromEntries(t.drehbuch.ressourcen.map(r=>[r.id,r.menge]));
+const simuliert=async()=>(await protokoll()).filter(e=>e.uebermittlungsart.aus&&e.uebermittlungsart.kanalNr==="CHATBOT");
+// Der angemeldete LtStb gibt die Aufträge der unbesetzten Stellen frei.
+const genehmige=async()=>{for(const e of await simuliert())if(!e.otherRecipientConfirmation?.confirmed&&!e.discarded){
+  await commands.edit({scope,nr:e.nr,actor:who("LTSTB"),payload:{otherRecipientConfirmation:{confirmed:true}}});await commands.release({scope,nr:e.nr,actor:who("LTSTB")});}};
 const pruefe=(name,fn)=>test(name,{skip},fn);
 
 pruefe("rechtzeitig gehandelt: ganze Übung, Antworten mit Bezug und Zahlen aus dem Vorrat",async()=>{
@@ -158,7 +162,7 @@ pruefe("Abbruch mitten im Schritt: alles wird zurückgerollt",async()=>{
 });
 pruefe("unbesetzte Stellen: Aufgabe mit Statuswechseln nacheinander, nächstgelegene Einheit, Status der Einsatzstellen",async()=>{
   await neu(["LTSTB"]);const verlauf=[];let r;
-  do{r=await step();verlauf.push((await aufgaben("S4")).find(a=>a[0].startsWith("Damm"))?.[1]);
+  do{r=await step();await genehmige();verlauf.push((await aufgaben("S4")).find(a=>a[0].startsWith("Damm"))?.[1]);
     const k=await karten();if(r.minute>=5&&!r.beendet)assert.ok(k.some(x=>x.spalte==="in-bearbeitung"),"Minute "+r.minute);
   }while(!r.beendet);
   assert.deepEqual([...new Set(verlauf)],["Neu","In Bearbeitung","Erledigt"]);
@@ -168,6 +172,15 @@ pruefe("unbesetzte Stellen: Aufgabe mit Statuswechseln nacheinander, nächstgele
   // Erste Zuteilung am Hauptplatz: eine Einheit der FF Feldkirchen, nicht aus Sirnitz.
   const erste=await lies(x=>x.operationalJournalRows()),zu=erste.filter(x=>x.family==="unit"&&x.action==="transfer"&&x.snapshot.to);
   assert.ok(zu.length>=2);assert.equal(zu.every(x=>!x.entity_id.includes("Sirnitz")),true);
+});
+pruefe("Auftrag einer unbesetzten Stelle: wirkt erst mit Freigabe des LtStb, verworfen nie, ohne LtStb von selbst (Codex)",async()=>{
+  const bestand=async()=>(await stand()).state.bestand.sandsaecke;
+  await neu(["LTSTB"]);await bis(20);let auftraege=await simuliert();assert.equal(auftraege.length,1);assert.equal(await bestand(),500);
+  await genehmige();await step();assert.equal(await bestand(),300);await step();assert.equal(await bestand(),300,"nur einmal");
+  await neu(["LTSTB"]);await bis(15);[{nr:auftraege}]=await simuliert();await commands.discard({scope,nr:auftraege,actor:who("LTSTB"),reason:"Nicht nötig"});
+  await bis(60);assert.equal(await bestand(),500);assert.ok((await titel()).some(t=>t.startsWith("Damm")||t.includes("Tiebeldamm")));
+  await neu(["S2"]);await bis(20);assert.equal(await bestand(),300);assert.equal((await simuliert())[0].otherRecipientConfirmation.by,"Simulation");
+  await bis(999);assert.equal((await titel()).length,2);
 });
 pruefe("besetzte Stellen: Aufgaben, Einheiten und Status bleiben beim Menschen",async()=>{
   await neu(voll);await bis(30);

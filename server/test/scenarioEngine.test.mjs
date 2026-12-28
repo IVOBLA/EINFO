@@ -10,11 +10,13 @@ const template=JSON.parse(await readFile(new URL("../db/seeds/scenarios/hochwass
 const script=template.drehbuch,ALLE=["LTSTB","S1","S2","S3","S4","S5","S6"];
 const damm=(ziel="r:sandsaecke",menge=200,ort="tiebelbruecke")=>({ziel,ort,menge});
 /** Spielt die Übung; aktionen: {Schrittminute: [[rolle, erkannt[]]]}, wer: Funktion Minute → angemeldete Rollen */
-function play({aktionen={},wer=()=>ALLE,einheiten={},takt=5,dauer=90}={}){
-  let state=initialState(script),nr=0;const sites=[],messages=[],pausen=[];
+function play({aktionen={},wer=()=>ALLE,einheiten={},takt=5,dauer=90,freigeben=true}={}){
+  let state=initialState(script),nr=0,auftraege=[];const sites=[],messages=[],pausen=[];
   for(let n=0;n<2000&&!state.beendet;n++){
     const naechste=state.begonnen?state.minute+takt:0,rollen=wer(naechste,n);
     const meldungen=rollen.length?(aktionen[naechste]??[]).map(([rolle,erkannt])=>({nr:++nr,rolle,erkannt})):[];
+    // Aufträge unbesetzter Stellen kommen nach der Freigabe im nächsten Schritt zurück.
+    if(rollen.length&&freigeben)meldungen.push(...auftraege.splice(0).map(a=>({nr:++nr,rolle:"S4",erkannt:[{ziel:"f:"+a.massnahme,ort:"",menge:0}]})));
     const r=scenarioStep(script,state,{angemeldet:rollen,meldungen,einheiten,minuten:takt,dauer});
     // Jede Ausgabe muss den produktiven Vertrag exakt erfüllen.
     const raw=JSON.stringify({operations:{board:{createIncidentSites:r.einsatzstellen.map(e=>({content:e.titel,status:"open",ort:e.ort,typ:e.typ,description:e.beschreibung})),updateIncidentSites:[]},protokoll:{create:r.meldungen}}});
@@ -22,6 +24,7 @@ function play({aktionen={},wer=()=>ALLE,einheiten={},takt=5,dauer=90}={}){
     assert.equal(check.valid,true,check.error);
     assert.doesNotMatch(raw,/\{\{|undefined|NaN/);
     assert.deepEqual(JSON.parse(JSON.stringify(r.state)),r.state,"Stand muss verlustfrei speicherbar sein");
+    auftraege.push(...r.auftraege);
     if(r.pausiert)pausen.push(state.minute);
     sites.push(...r.einsatzstellen.map(e=>[r.state.minute,e.key]));messages.push(...r.meldungen.map(m=>({minute:r.state.minute,...m})));state=r.state;
   }
@@ -73,6 +76,16 @@ test("Entscheidung A: Unbesetzte Stellen handeln rechtzeitig, nur besetzte könn
     [10,"S4","Bitte 200 Sandsäcke zur Tiebelbrücke liefern."],[25,"S3","Altenheim Sonnenschein evakuieren, Bewohner in das Notquartier Sporthalle bringen."],[45,"S4","Bitte 1 Notstromaggregat zum Pumpwerk Feldkirchen bringen."]]);
   const s4=play({wer:()=>["S4"]});
   assert.deepEqual(s4.sites,[...START,"damm-sickert","keller-oktober","personen-tiefgarage","abwasser-rueckstau"]);
+});
+test("Auftrag einer unbesetzten Stelle wirkt erst nach der Freigabe und wird nur einmal erteilt (Codex)",()=>{
+  const r=play({wer:()=>["LTSTB"],freigeben:false}),auftraege=r.messages.filter(m=>m.richtung==="aus");
+  assert.equal(auftraege.length,3);assert.equal(r.state.bestand.sandsaecke,initialState(script).bestand.sandsaecke);assert.deepEqual(r.state.lieferungen,[]);
+  assert.ok(r.sites.includes("damm-sickert"),"ohne Bestätigung durch den LtStb eskaliert die Lage");
+});
+test("eine Frage vervollständigt keine offene Anforderung (Codex)",()=>{
+  const offen=[{rolle:"S4",ziel:"r:sandsaecke",ort:"tiebelbruecke",menge:0,fehlt:["menge"]}];
+  assert.equal(recognize(script,"Sind 200 Stück ausreichend?",{offen}).erkannt.some(e=>e.ziel[0]==="r"),false);
+  assert.deepEqual(recognize(script,"200 Stück",{offen}).erkannt,[{ziel:"r:sandsaecke",ort:"",menge:200}]);
 });
 test("Vorrat: voll, teilweise, leer, nie negativ",()=>{
   const r=play({aktionen:{5:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],10:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],15:[["S4",[damm("r:pumpen",1,"hauptplatz")]]]}});
@@ -182,11 +195,12 @@ test("ausgelieferte Szenarien: gültig, lösbar und bei Untätigkeit mit Eskalat
     assert.deepEqual(scriptErrors(s,{durationMinutes:t.duration_minutes}),[],name);
     assert.ok(s.einsatzstellen.every(e=>Number.isFinite(e.latitude)),name+": Koordinaten für die Zuteilung");
     const play=(rollen,handeln)=>{
-      let z=initialState(s),nr=0;const offen=s.gefahren.flatMap(g=>g.massnahmen.map(m=>({ab:g.start_min,m})));
+      let z=initialState(s),nr=0,frei=[];const offen=s.gefahren.flatMap(g=>g.massnahmen.map(m=>({ab:g.start_min,m})));
       do{
         const faellig=handeln&&z.begonnen?offen.filter(o=>z.minute>=o.ab):[];faellig.forEach(o=>offen.splice(offen.indexOf(o),1));
         const meldungen=faellig.map(({m})=>{const {erkannt}=recognize(s,m.auftrag);assert.equal(erkannt[0]?.ziel,m.ressource?"r:"+m.ressource:"m:"+m.id,m.auftrag);return {nr:++nr,rolle:m.zustaendig,erkannt};});
-        z=scenarioStep(s,z,{angemeldet:rollen,meldungen,minuten:t.simulation.minutes_per_step,dauer:t.duration_minutes}).state;
+        meldungen.push(...frei.map(a=>({nr:++nr,rolle:"S4",erkannt:[{ziel:"f:"+a.massnahme,ort:"",menge:0}]})));
+        const r=scenarioStep(s,z,{angemeldet:rollen,meldungen,minuten:t.simulation.minutes_per_step,dauer:t.duration_minutes});z=r.state;frei=r.auftraege;
       }while(!z.beendet);
       return z;
     };
