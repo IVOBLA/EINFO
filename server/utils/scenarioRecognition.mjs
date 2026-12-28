@@ -66,17 +66,22 @@ const wert=n=>NUMBERS.includes(n)?NUMBERS.indexOf(n):Number(n.replace(/\./g,""))
 const ausrechnen=source=>source.replace(new RegExp(`(?<![a-z0-9.])(${ANZAHL}) ?(?:x|mal|[a-z]+ (?:zu|mit) (?:je|jeweils)) ?(\\d[\\d.]*\\d|\\d)(?![\\d.])`,"g"),(_,a,b)=>String(wert(a)*wert(b)));
 // „weitere 100“ kommen zu den schon genannten dazu.
 const MEHR=/\b(?:weitere[nrsm]?|zusaetzlich\w*|nochmals?|extra|darueber hinaus|noch (?:einmal|mehr|\d+))\b/;
+/** „entweder eine Pumpe oder ein Aggregat“, „100 oder 200 Sandsäcke“: Der Stab hat sich nicht festgelegt, also keine Menge annehmen. */
+function wahl(script,satz){
+  const material=x=>script.ressourcen.filter(r=>r.stichwoerter.every(w=>positions(x,w).length)).map(r=>r.id);
+  return /\bentweder\b/.test(satz)||new RegExp(`${ANZAHL} ?(?:stueck |stk )?oder ${ANZAHL}(?![a-z])`).test(satz)
+    ||[...satz.matchAll(/\boder\b/g)].some(m=>{const davor=material(satz.slice(0,m.index));return davor.length>0&&material(satz.slice(m.index)).some(id=>!davor.includes(id));});
+}
 /** Satzteile: Punkt, Strichpunkt, Fragezeichen und „außerdem“; „und“, „sowie“ und „davon“ nur vor einer neuen Menge, der Beistrich nur vor
- * einer Menge mit Material oder Ort. Eine Frage bleibt in allen ihren Teilen eine Frage. */
+ * einer Zahl mit einem Wort danach. Eine Frage bleibt in allen ihren Teilen eine Frage. */
 function parts(script,source){
   const saetze=ausrechnen(source).replace(/\b(stk|ca|str|bzw|inkl|usw|tel|nr)\./g,"$1 ").replace(/\?+/g,"?;").split(/[;!]|\.(?=\s|$)|(?=\bausserdem\b|\bweiters\b)/);
-  const worte=NUMBERS.slice(2).join("|"),zahl=`(?:(?:je|jeweils|weitere|zusaetzlich|nochmals|noch) )*(?:\\d[\\d. ]*|${worte})`,liste=w=>w.map(esc).join("|");
-  const material=liste(script.ressourcen.flatMap(r=>r.stichwoerter.flat())),orte=liste(script.orte.flatMap(o=>[o.name,...o.auch]));
-  const teilung=new RegExp(`,(?= (?:sowie|und) )|,(?= ?(?:weitere|zusaetzlich|nochmals|noch) ${zahl})|,(?= ?${zahl} ?(?:(?:stueck|stk) )?(?:${material}|${orte}|(?:zu[rm]?|nach|an|am|fuer|auf|beim?|ins?) ))`+
+  const worte=NUMBERS.slice(2).join("|"),zahl=`(?:(?:je|jeweils|weitere|zusaetzlich|nochmals|noch) )*(?:\\d[\\d. ]*|${worte})`;
+  const teilung=new RegExp(`,(?= (?:sowie|und) )|,(?= ?(?:weitere|zusaetzlich|nochmals|noch) ${zahl})|,(?= ?${zahl} ?(?!stueck|stk|minuten|stunden|mann\\b)[a-z])`+
     `|,? ?\\bdavon(?= ${zahl})|\\b(?:und|sowie)(?= (?:${zahl}|ein ))`);
   return saetze.flatMap(satz=>satz.split(teilung).filter(t=>t.trim()).map(t=>{
     const text=t.replace(/^\s*(?:ausserdem|weiters)\b/,"");
-    return {source:text,intent:ruleIntent(satz.includes("?")?satz:text),mehr:text!==t||MEHR.test(text),satzort:zielorte(script,satz)};
+    return {source:text,intent:ruleIntent(satz.includes("?")?satz:text),mehr:text!==t||MEHR.test(text),satzort:zielorte(script,satz),offen:wahl(script,satz)};
   }));
 }
 const ABSAGE=/\bkeine?n?\b(?! zeit)|\bnicht\b(?! nur)|\babgesagt\b|\bstorn|\bverschoben\b|\bentf(ae|a)ll|\b(zu|ab)gewartet\b|\babgesehen\b|\bzurueckgezogen\b|\bzurueckgestellt\b/;
@@ -129,7 +134,7 @@ const FUELLWORT=new RegExp("^(?:"+["bitte|danke|hallo|also|dann|noch|nun|jetzt|s
   "nach|zu[rm]?|an|am|bei|beim|in|im|ins|auf|fuer|vor|von|vom|davon|dort|dorthin|hin|direkt|ca|circa|etwa|rund|ungefaehr|mindestens|maximal|genau|insgesamt|gesamt",
   "stueck|stk|stueckzahl|menge|anzahl|ort|lieferort|zielort|einsatzort|einsatzstelle|ziel|adresse|strasse|nr|nummer|km|angabe|nachtrag|ergaenzung|antwort|rueckfrage|meldung|anforderung|bestellung|lieferung",
   "ist|sind|waeren?|wird|werden|soll|sollen|muss|muessen|brauchen?|benoetigen?|benoetigt|gebraucht|erforderlich|notwendig|noetig|geliefert|(?:an)?liefern|bringen|(?:ent)?senden|schicken|zustellen",
-  "sofort|dringend|rasch|schnell|umgehend|moeglichst?"].join("|")+")$");
+  "gut|genuegt|genuegen|reichen|sofort|dringend|rasch|schnell|umgehend|moeglichst?"].join("|")+")$");
 const woerter=text=>norm(text).match(/[a-z]+/g)??[];
 /** Besteht der Text nur aus Menge, Ort und Füllwörtern, ist er eine Antwort auf die Rückfrage zu dieser Anforderung. */
 function nurErgaenzung(script,source,ziel){
@@ -144,8 +149,8 @@ function mengeZu(script,source,hits,ziel){
     :[source.slice(n.to).match(/^ ?([a-z]+)/)?.[1]].every(w=>!w||FUELLWORT.test(w));
   // Jede Zahl gehört nur zu dem Material, das ihr am nächsten steht.
   const andere=script.ressourcen.filter(r=>"r:"+r.id!==ziel).flatMap(r=>r.stichwoerter.flatMap(w=>positions(source,w)));
-  if(andere.length&&/\boder\b/.test(source))return 0;
-  return quantities(script,source).flatMap(n=>hits.filter(h=>passt(n,h)&&!andere.some(a=>distance(n,a)<distance(n,h))).map(h=>({menge:n.value,d:distance(n,h)}))).sort((a,b)=>a.d-b.d)[0]?.menge??0;
+  return quantities(script,source).flatMap(n=>hits.filter(h=>passt(n,h)&&!andere.some(a=>distance(n,a)<distance(n,h))).map(h=>({menge:n.value,d:distance(n,h)}))).sort((a,b)=>a.d-b.d)[0]?.menge
+    ??(hits.some(h=>/(?<![a-z])eine?[nmrs]? $/.test(source.slice(Math.max(0,h.from-7),h.from)))?1:0);
 }
 /** Orte, an die geliefert werden soll. „vom Hauptplatz“ ist die Herkunft, kein Ziel. */
 const zielorte=(script,source)=>[...new Set(script.orte.flatMap(o=>positions(source,[o.name,...o.auch]).map(p=>({...p,id:o.id})))
@@ -167,12 +172,12 @@ function aufteilen({ort,menge},alleTeile,davon){
     }
     return summe.every(t=>t.ort&&t.menge)?summe:frage;
   }
-  const teile=alleTeile.filter(t=>!(t.wieder&&t.ort===ort&&t.menge===menge)).map(({ort,menge})=>({ort,menge})),[erster]=teile;
+  const teile=alleTeile.filter(t=>!(t.wieder&&t.ort===ort&&t.menge===menge)),[erster]=teile;
   if(!teile.length)return [{ort,menge}];
   if(teile.length===1&&(!erster.ort||!erster.menge))
-    return ort&&menge?[{ort,menge}]:ort&&erster.ort&&ort!==erster.ort||menge&&erster.menge?frage:[{ort:ort||erster.ort,menge:menge||erster.menge}];
+    return ort&&menge?(davon||!erster.menge&&(!erster.ort||erster.ort===ort)&&!erster.unklar?[{ort,menge}]:frage):erster.unklar||ort&&erster.ort&&ort!==erster.ort||menge&&erster.menge?frage:[{ort:ort||erster.ort,menge:menge||erster.menge}];
   if(teile.some(t=>!t.ort||!t.menge))return frage;
-  const alle=ort&&menge&&!davon?[{ort,menge},...teile]:teile,summe=teile.reduce((n,t)=>n+t.menge,0);
+  const alle=(ort&&menge&&!davon?[{ort,menge},...teile]:teile).map(({ort,menge})=>({ort,menge})),summe=teile.reduce((n,t)=>n+t.menge,0);
   if(new Set(alle.map(t=>t.ort)).size<alle.length)return frage;
   if(ort&&(davon||!menge)&&!(teile.length===1&&ort===erster.ort&&!menge))return frage;
   return !ort&&menge&&menge!==summe?frage:alle;
@@ -184,9 +189,15 @@ const LIEFERN=/\b(ge)?(liefer|schick|bring|send|stell|benoetig|brauch)/;
 export function recognize(script,text,{offen=[]}={}){
   const erkannt=[],targets=recognitionTargets(script),segments=parts(script,norm(text)),question=text.includes("?"),gefragt=[],ohneZiel=[],angaben=new Map();
   const add=e=>{if(!erkannt.some(r=>r.ziel===e.ziel&&r.ort===e.ort))erkannt.push(e);};
-  const angabe=x=>{const mengen=quantities(script,x);return posten(x,zielorte(script,x),mengen.length===1?mengen[0].value:0);};
+  // Menge und Ort eines Satzteils ohne Material. „9560 Feldkirchen“ ist keine Menge, mehrere Mengen sind unklar.
+  const angabe=x=>{
+    const orte=positions(x,script.orte.flatMap(o=>[o.name,...o.auch]));
+    const mengen=quantities(script,x).filter(n=>{const wort=x.slice(n.to).match(/^ ?([a-z]+)/)?.[1];return !wort||FUELLWORT.test(wort)||orte.some(o=>o.from-n.to<=1&&o.from>=n.to);});
+    return posten(x,zielorte(script,x),mengen.length===1?mengen[0].value:0).map(p=>({...p,unklar:mengen.length>1}));
+  };
   let keyword=false,letzte=null;
-  for(const {source,intent,mehr,satzort} of segments){
+  for(const {source,intent,mehr,satzort,offen:unentschieden} of segments){
+    const menge=(hits,ziel)=>unentschieden?0:mengeZu(script,source,hits,ziel);
     let getroffen=false,auskunft=false;
     const places=script.orte.flatMap(o=>positions(source,[o.name,...o.auch]).map(p=>({...p,id:o.id})));
     // Auskünfte zuerst: Beantwortet das Drehbuch die Frage selbst, braucht es keine Angabe zu Vorrat oder Stand.
@@ -196,14 +207,13 @@ export function recognize(script,text,{offen=[]}={}){
       keyword=getroffen=true;
       if(["bericht","absage"].includes(intent))continue;
       if(kind==="a"){if(intent==="frage"||question){add({ziel:t.ziel,ort:"",menge:0});auskunft=true;}continue;}
-      if(intent==="frage"){if(!auskunft)gefragt.push({t,source,menge:kind==="r"?mengeZu(script,source,hits[0],t.ziel):0});continue;}
+      if(intent==="frage"){if(!auskunft)gefragt.push({t,source,menge:kind==="r"?menge(hits[0],t.ziel):0});continue;}
       if(kind==="m"){
         const nah=places.map(x=>({x,d:Math.min(...hits[0].map(h=>distance(x,h)))})).sort((a,b)=>a.d-b.d)[0]?.x;
         add({ziel:t.ziel,ort:nah?.id??"",menge:0});continue;
       }
-      const one=hits[0].some(h=>/(?<![a-z])eine?[nmrs]? $/.test(source.slice(Math.max(0,h.from-7),h.from)));
       // Der Ort gilt für die ganze Aufzählung: „200 Sandsäcke, 3 Pumpen und 1 Aggregat zum Pumpwerk“.
-      const [erster,...weitere]=posten(source,[zielorte(script,source),satzort.length===1?satzort:[]].find(o=>o.length)??[],mengeZu(script,source,hits[0],t.ziel)||(one?1:0));
+      const [erster,...weitere]=posten(source,[zielorte(script,source),satzort.length===1?satzort:[]].find(o=>o.length)??[],menge(hits[0],t.ziel));
       letzte=[...angaben.keys()].find(e=>e.ziel===t.ziel);
       // Dasselbe Material noch einmal: gehört zur selben Anforderung, als Zuschlag, weiterer Ort, fehlende Angabe oder Wiederholung.
       if(letzte)angaben.get(letzte).teile.push(...[erster,...weitere].map(x=>({...x,mehr,wieder:true})));
@@ -212,8 +222,10 @@ export function recognize(script,text,{offen=[]}={}){
     // Weitere Angaben zur letzten Anforderung: „… und 100 zum Hauptplatz“.
     if(!getroffen&&letzte&&intent==="auftrag"&&nurErgaenzung(script,source,letzte.ziel)){
       const a=angaben.get(letzte),neu=angabe(source);
-      if(neu.some(x=>x.ort||x.menge)){a.teile.push(...neu.map(x=>({...x,mehr})));a.davon||=/\bdavon\b/.test(norm(text));}
+      if(neu.some(x=>x.ort||x.menge||x.unklar)){a.teile.push(...neu.map(x=>({...x,mehr})));a.davon||=/\bdavon\b/.test(norm(text));}
     }
+    // Eine Menge von etwas anderem („47 Decken“): Was danach ohne Bezeichnung kommt, gehört nicht mehr zum Material davor.
+    else if(!getroffen&&letzte&&quantities(script,source).length)letzte=null;
     if(!getroffen&&intent==="auftrag"&&(LIEFERN.test(source)||ohneZiel.length&&gefragt.some(g=>nurErgaenzung(script,source,g.t.ziel))))ohneZiel.push(source);
   }
   for(const [e,{teile,davon}] of angaben)erkannt.splice(erkannt.indexOf(e),1,...aufteilen(e,teile,davon).map(t=>({ziel:e.ziel,...t})));

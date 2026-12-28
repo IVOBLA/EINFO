@@ -248,6 +248,30 @@ test("weitere Mengen werden addiert, Wiederholungen nicht; jede Zahl gehört nur
     [`Bitte 2 x 100 ${t}.`,z(200)],["Zwei Paletten zu je 100 Sandsäcken zur Tiebelbrücke.",z(200)],["200 Sandsäcke/Pumpen zur Tiebelbrücke",z(200)+" pumpen@tiebelbruecke:0"],["Sandsäcke 200, Pumpen 3, alles zum Hauptplatz","sandsaecke@hauptplatz:200 pumpen@hauptplatz:3"]
   ])assert.deepEqual(k(text).split(" ").sort(),soll.split(" ").sort(),text);
 });
+test("Wahl zwischen Materialien, Mengen oder Orten: Rückfrage, keine Lieferung (Codex)",()=>{
+  const start=scenarioStep(script,initialState(script),{angemeldet:ALLE}).state;
+  for(const text of ["Bitte entweder eine Pumpe oder ein Aggregat zum Pumpwerk liefern.","Bitte eine Pumpe oder ein Aggregat zum Pumpwerk liefern.","Bitte 200 Sandsäcke, 3 Pumpen oder ein Aggregat zum Pumpwerk.","Bitte 100 oder 200 Sandsäcke zur Tiebelbrücke.","Bitte 200 Sandsäcke zur Tiebelbrücke oder zum Hauptplatz.","Können Sie eine Pumpe oder ein Aggregat zum Pumpwerk liefern?"]){
+    const r=scenarioStep(script,start,{angemeldet:ALLE,meldungen:[{nr:1,rolle:"S4",erkannt:recognize(script,text).erkannt}]});
+    assert.deepEqual([r.state.bestand,r.state.lieferungen],[start.bestand,[]],text);assert.ok(r.meldungen.some(m=>m.bezugNr===1&&m.infoTyp==="Rueckfrage"),text);
+  }
+  assert.equal(recognize(script,"Bitte 200 Sandsäcke zur Tiebelbrücke, Rückmeldung an S3 oder S4.").erkannt[0].menge,200);
+});
+test("3000 zusammengesetzte Aufträge: nie eine Lieferung, die so nicht verlangt war",()=>{
+  let x=11;const w=liste=>liste[Math.floor((x=x*48271%2147483647)/2147483647*liste.length)];
+  const material=[["Sandsäcke","r:sandsaecke"],["Pumpen","r:pumpen"],["Aggregate","r:aggregate"],["Zelte",""],["Decken",""]],orte=[["zur Tiebelbrücke","tiebelbruecke"],["zum Hauptplatz","hauptplatz"],["zum Altenheim","altenheim"],["",""]];
+  for(let i=0;i<3000;i++){
+    const verlangt=[],anfang=w(["Bitte ","Wir benötigen ","Können Sie "]);let text=anfang,ziel=null;
+    for(let k=0,n=w([1,2,3]);k<n;k++){
+      const weg=k&&w([true,false,false]),[m,z]=weg?["",ziel]:w(material),[o,ort]=w(orte),menge=11+w([...Array(80).keys()]);
+      text+=(k?w([" und ",", "," sowie "]):"")+[menge,m,o].filter(Boolean).join(" ");verlangt.push([z,ort,menge]);ziel=z;
+    }
+    text+=anfang.startsWith("Können")?" liefern?":" liefern.";
+    for(const e of recognize(script,text).erkannt)if(e.ziel[0]==="r"&&e.ort&&e.menge)
+      assert.ok(verlangt.some(([z,ort,menge])=>z===e.ziel&&menge===e.menge&&(!ort||ort===e.ort)),`${text} → ${JSON.stringify(e)}`);
+  }
+  // Nach fremdem Material gehört eine Menge ohne Bezeichnung nicht mehr zum Material davor.
+  assert.deepEqual(recognize(script,"Bitte 13 Aggregate zur Tiebelbrücke, 47 Decken zur Tiebelbrücke sowie 28 zum Altenheim!").erkannt,[{ziel:"r:aggregate",ort:"tiebelbruecke",menge:13}]);
+});
 test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];
   for(const [text,soll] of [
