@@ -5,6 +5,7 @@ const obj = (properties, required = Object.keys(properties)) => ({type:"object",
 const str = (maxLength = 4000) => ({type:"string", minLength:1, maxLength});
 const arr = (items, maxItems = 100) => ({type:"array", items, maxItems});
 const en = (...values) => ({type:"string", enum:values});
+export const MAX_EINSATZSTELLEN = 200, MAX_TEXT = 4000;
 const incident = {
   id:str(128), humanId:str(128), content:str(), status:en("open","active","closed"),
   ort:str(), typ:str(128), description:{type:"string",maxLength:4000},
@@ -17,10 +18,11 @@ const protocol = obj({
   bezugNr:{type:"integer",minimum:1}
 },["information","infoTyp","anvon","richtung"]);
 const board = obj({
-  createIncidentSites:arr(obj(incident,["content","status","ort","typ"])),
+  createIncidentSites:arr(obj(incident,["content","status","ort","typ"]),MAX_EINSATZSTELLEN),
   updateIncidentSites:arr(obj({incidentId:str(128),changes:obj({...Object.fromEntries(Object.entries(incident).filter(([k])=>!["id","humanId"].includes(k))),status:en("neu","in-bearbeitung","erledigt")},[])}))
 });
-const protokoll = obj({create:arr(protocol)});
+// Auf jede Meldung des Stabes kann in einem Schritt eine Antwort folgen.
+const protokoll = obj({create:arr(protocol,10000)});
 export function simulationSchema(phase) {
   if (phase==="operations") return obj({operations:obj({board,protokoll})});
   throw new Error("Unbekannte Simulationsphase");

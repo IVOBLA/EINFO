@@ -1,6 +1,6 @@
 // Drehbuch eines Übungsszenarios (Vorgabe 28.12.2026): Einsatzstellen, Gefahren, Fristen, Vorräte und Auskünfte stehen
 // vollständig im Szenario. Reine Prüfung ohne Datenbank; Adminpanel, Import und Simulation verwenden dieselbe.
-import {checkSchema} from "./simulationContract.mjs";
+import {checkSchema,MAX_EINSATZSTELLEN} from "./simulationContract.mjs";
 import {isExterneStelle,STABSSTELLEN} from "./simulationRolePolicy.mjs";
 
 const obj=(properties,required=Object.keys(properties))=>({type:"object",properties,required,additionalProperties:false});
@@ -15,7 +15,7 @@ export const SCRIPT_SCHEMA=obj({
   version:{type:"integer",minimum:1,maximum:1},
   orte:arr(obj({id,name:str(200),auch:arr(str(100),20)})),
   einsatzstellen:arr(obj({id,titel:str(200),typ:str(100),ort:str(200),beschreibung:str(),latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},erledigt_nach_min:int(1)},
-    ["id","titel","typ","ort","beschreibung"]),200),
+    ["id","titel","typ","ort","beschreibung"]),MAX_EINSATZSTELLEN),
   start:obj({einsatzstellen:arr(id),meldungen:arr(meldung)}),
   ereignisse:arr(obj({id,nach_min:int(0),meldung,einsatzstellen:arr(id)},["id","nach_min"])),
   gefahren:arr(obj({

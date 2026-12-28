@@ -1,6 +1,7 @@
 // Regelwerk der Übungssimulation. Rein und deterministisch: gleicher Stand + gleiche Eingaben = gleiches Ergebnis.
 // Keine Texte vom Sprachmodell. Jede Meldung stammt wörtlich aus dem Drehbuch, Zahlen kommen aus dem Vorrat.
-const fill=(text,values)=>text.replace(/\{\{(\w+)\}\}/g,(_,k)=>String(values[k]));
+import {MAX_TEXT} from "./simulationContract.mjs";
+const fill=(text,values)=>text.replace(/\{\{(\w+)\}\}/g,(_,k)=>String(values[k])).slice(0,MAX_TEXT);
 const STATE_VERSION=1;
 export const AUFGABENSTATUS=["Neu","In Bearbeitung","Erledigt"];
 
@@ -34,7 +35,7 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
   const send=(m,extra={})=>messages.push({information:m.text,infoTyp:m.typ,anvon:m.von,richtung:"ein",ergehtAn:m.an,...extra});
   const answer=(nr,rolle,stelle,text,typ="Rueckmeldung")=>{
     const same=messages.find(x=>x.bezugNr===nr&&x.anvon===stelle&&x.infoTyp===typ);
-    if(same)same.information+=" "+text;else messages.push({information:text,infoTyp:typ,anvon:stelle,richtung:"ein",ergehtAn:[rolle],bezugNr:nr});
+    if(same&&same.information.length+text.length<MAX_TEXT)same.information+=" "+text;else messages.push({information:text.slice(0,MAX_TEXT),infoTyp:typ,anvon:stelle,richtung:"ein",ergehtAn:[rolle],bezugNr:nr});
   };
   const create=ids=>ids.forEach(id=>{if(!Object.hasOwn(state.einsatzstellen,id)){state.einsatzstellen[id]=null;state.angelegt[id]=state.minute;sites.push({key:id,...script.einsatzstellen.find(e=>e.id===id)});}});
   const measures=script.gefahren.flatMap(g=>g.massnahmen.map(m=>({g,m})));

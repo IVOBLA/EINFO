@@ -380,8 +380,10 @@ app.post("/api/sim/start", async (req, res) => {
   }
 });
 
+// Immer ein frischer Worker: Einer aus der vorigen Übung würde gerade enden oder noch deren Takt abwarten.
 async function ensureWorker(attempts = 3) {
   let result = { ok: false };
+  await stopWorker();
   for (let attempt = 0; attempt < attempts && !result.ok; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000));
     result = await startWorker();
@@ -423,13 +425,12 @@ app.post("/api/sim/step", async (req, res) => {
   if (before !== undefined && before !== waiting) broadcastSSE("roles_status_changed", { waitingForRoles: waiting });
   if (result.finished) {
     broadcastSSE("simulation_timeout", { message: `Übung beendet (${result.elapsedMinutes} Minuten)`, elapsedMinutes: result.elapsedMinutes });
-    await stopWorkerLater();
+    // Im Takt beendet sich der Worker nach dem letzten Schritt selbst, von Hand ausgelöst weiß er davon noch nichts.
+    if (req.body?.source !== "worker") await stopWorker();
   }
   // Warten, angehalten und beendet sind normale Zustände, kein Fehler.
   res.status(result.ok || result.reason !== "error" ? 200 : 500).json(result);
 });
-// Der Worker löst den letzten Schritt selbst aus. Er bekommt zuerst seine Antwort und beendet sich dann.
-async function stopWorkerLater() { setTimeout(() => void stopWorker(), 5000).unref?.(); }
 
 // ============================================================
 // Metriken

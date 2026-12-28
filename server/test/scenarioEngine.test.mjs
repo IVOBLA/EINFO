@@ -232,6 +232,18 @@ test("Dauer, Schrittweite und Takt müssen brauchbare Zahlen sein, beim Speicher
   }
   for(const wert of [undefined,"90",0,1.5])assert.match(exerciseErrors({...template,duration_minutes:wert}).join(),/duration_minutes/);
 });
+test("jedes gültige Drehbuch hält den Vertrag ein, auch im größten Schritt (Codex)",()=>{
+  const d=structuredClone(script),lang="x".repeat(1990);
+  for(let i=d.einsatzstellen.length;i<200;i++){d.einsatzstellen.push({id:"e"+i,titel:"Stelle "+i,typ:"T",ort:"O",beschreibung:"B"});(i<150?d.start.einsatzstellen:(d.ereignisse[0].einsatzstellen??=[])).push("e"+i);}
+  d.start.einsatzstellen=d.start.einsatzstellen.slice(0,100);const angelegt=new Set([...d.start.einsatzstellen,...d.ereignisse.flatMap(e=>e.einsatzstellen??[]),...d.gefahren.flatMap(g=>g.eskalation.flatMap(e=>e.einsatzstellen))]);
+  d.ereignisse.push({id:"rest",nach_min:0,einsatzstellen:d.einsatzstellen.map(e=>e.id).filter(id=>!angelegt.has(id))});d.ereignisse[0].nach_min=0;
+  for(const a of d.auskuenfte)a.antworten.forEach(x=>{x.text=lang;});
+  assert.deepEqual(scriptErrors(d,{durationMinutes:90}),[]);
+  const alle=d.auskuenfte.map(a=>({ziel:"a:"+a.id,ort:"",menge:0})),r=scenarioStep(d,initialState(d),{angemeldet:ALLE,meldungen:Array.from({length:150},(_,i)=>({nr:i+1,rolle:"S2",erkannt:alle}))});
+  assert.ok(r.einsatzstellen.length>100&&r.meldungen.length>150);
+  const raw=JSON.stringify({operations:{board:{createIncidentSites:r.einsatzstellen.map(e=>({content:e.titel,status:"open",ort:e.ort,typ:e.typ,description:e.beschreibung})),updateIncidentSites:[]},protokoll:{create:r.meldungen}}});
+  assert.equal(validateSimulationResponse(raw,"operations",{activeRoles:ALLE}).error,undefined);
+});
 test("ausgelieferte Szenarien: gültig, lösbar und bei Untätigkeit mit Eskalation; der eigene Auftragstext wird erkannt",async()=>{
   const names=(await readdir(new URL("../db/seeds/scenarios/",import.meta.url))).filter(n=>n.endsWith(".json"));assert.equal(names.length,4);
   for(const name of names){
