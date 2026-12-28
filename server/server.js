@@ -121,7 +121,7 @@ import { User_getById, User_isUnlocked, User_setGlobalFetcher, User_getGlobalFet
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
 import {haversineKm} from "./utils/geoDistance.mjs";
-import { configureChatbotOperationalCore, syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled, chatbotServerStart, workerStart, stopAll } from "./chatbotRunner.js";
+import { configureChatbotOperationalCore, syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled, chatbotServerStart, workerStart, workerStop, stopAll } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
 
@@ -1309,7 +1309,7 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
     },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),loadDisasterCategories:()=>configCatalogs.disasterCategories(),
     checklist,
     loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getSimulationRoles:User_simulationRoleIds,
-    loadExerciseTemplate:async id=>(await exerciseTemplates.get(id))?.template,loadGroupLocations:()=>configCatalogs.groupLocations(),getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
+    loadExerciseTemplate:async id=>(await exerciseTemplates.get(id))?.template,loadGroupLocations:()=>configCatalogs.groupLocations(),controlSimulationWorker:aktiv=>aktiv?workerStart():workerStop(),getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
   });
   app.put("/api/admin/demo-mode",User_requireAuth,User_requireAdmin,(_req,res,next)=>{
     if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});

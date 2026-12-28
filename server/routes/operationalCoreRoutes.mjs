@@ -20,12 +20,12 @@ import {createOperationalLifecycleRoutes} from "./operationalLifecycleRoutes.mjs
 // all Core HTTP routes. Keep this router unmounted until the remaining Core
 // consumers (Meldestelle, lifecycle, ETB, workers) are switched together;
 // mounting a subset over the old JSON writers would split authority.
-export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,loadDisasterCategories,checklist,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,getSimulationRoles=getOnlineRoles,loadExerciseTemplate,loadGroupLocations,getEditScan,onChatbotCommitted=onCommitted}){
+export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,loadDisasterCategories,checklist,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,getSimulationRoles=getOnlineRoles,loadExerciseTemplate,loadGroupLocations,controlSimulationWorker,getEditScan,onChatbotCommitted=onCommitted}){
   const router=protectAsyncHandlers(express.Router());
   const fetcher=createOperationalFetcher({domain});
   const worker=(req,res,next)=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)?
     next():res.status(401).json({ok:false,error:"UNAUTHORIZED"});
-  const chatbot=createOperationalChatbot({domain,getOnlineRoles});
+  const chatbot=createOperationalChatbot({getOnlineRoles});
   const simulation=createOperationalScenarioRun({domain,getOnlineRoles:getSimulationRoles,loadGroupLocations});
   router.get("/internal/chatbot-regional-context",worker,operationalRead(domain,async(read,state,req)=>{
     const context=await readAiRegionalContext(state,{scopeOnly:req.query.scopeOnly==="true"});
@@ -78,6 +78,8 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     if(result.schritt)try{await onChatbotCommitted?.({scope,result,kind:"simulation",req});}catch(e){console.warn("[core simulation notification]",e.message);}
     res.json(result);
   });
+  // Der Taktgeber gehört dem Hauptserver. Der Chatbot hat keine Admin-Sitzung und fordert ihn hier an.
+  router.post("/internal/simulation-worker",worker,async(req,res)=>res.json({ok:true,...await controlSimulationWorker(req.body?.aktiv===true)}));
   router.get("/internal/fetcher-scope",worker,operationalRead(domain,(_read,state)=>({scope:scopeOf(state),recordedAt:new Date().toISOString()})));
   for(const kind of ["incidents","gps"])router.post("/internal/fetcher-"+kind,worker,async(req,res)=>{
     const scope=expectedScope(req);

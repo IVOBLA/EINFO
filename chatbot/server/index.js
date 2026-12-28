@@ -100,6 +100,7 @@ import {
   getAnalysisConfig } from
 "./situation_analyzer.js";
 
+import { createOperationalWorkerLink } from "../../server/utils/operationalFetcherLink.mjs";
 import fs from "fs/promises";
 
 // ============================================================
@@ -113,62 +114,21 @@ import fs from "fs/promises";
 // Chatbot-Kindprozess vererbt; der Chatbot selbst lauscht auf CHATBOT_PORT.
 const MAIN_SERVER_URL = process.env.MAIN_SERVER_URL || `http://127.0.0.1:${process.env.PORT || 4040}`;
 
-async function startWorker() {
+// Den Worker startet und stoppt der Hauptserver, angefordert über den internen Dienstzugang.
+async function controlWorker(aktiv) {
   try {
-    const res = await fetch(`${MAIN_SERVER_URL}/api/user/admin/chatbot/worker/start`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" }
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      logError("Worker-Start fehlgeschlagen", { status: res.status, body: text });
-      return { ok: false, error: text || `HTTP ${res.status}` };
-    }
-    const data = await res.json().catch(() => ({}));
-    logInfo("Worker gestartet", data);
-    return { ok: true, ...data };
+    const result = await createOperationalWorkerLink()("simulation-worker", { aktiv });
+    logInfo(aktiv ? "Worker gestartet" : "Worker gestoppt", result);
+    return result;
   } catch (err) {
-    // Bessere Fehlermeldung bei Verbindungsproblemen
-    const errorMsg = String(err);
-    const isFetchFailed = errorMsg.includes("fetch failed") || errorMsg.includes("ECONNREFUSED");
-    if (isFetchFailed) {
-      return {
-        ok: false,
-        error: `Haupt-Server nicht erreichbar (${MAIN_SERVER_URL})`,
-        cause: "connection_failed"
-      };
-    }
-    return { ok: false, error: errorMsg };
+    return { ok: false, error: err.reason || String(err) };
   }
 }
-
+const startWorker = () => controlWorker(true);
 async function stopWorker() {
-  try {
-    const res = await fetch(`${MAIN_SERVER_URL}/api/user/admin/chatbot/worker/stop`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" }
-    });
-    if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      logError("Worker-Stop fehlgeschlagen", { status: res.status, body: text });
-      return { ok: false, error: text || `HTTP ${res.status}` };
-    }
-    const data = await res.json().catch(() => ({}));
-    logInfo("Worker gestoppt", data);
-    return { ok: true, ...data };
-  } catch (err) {
-    // Bessere Fehlermeldung bei Verbindungsproblemen
-    const errorMsg = String(err);
-    const isFetchFailed = errorMsg.includes("fetch failed") || errorMsg.includes("ECONNREFUSED");
-    if (isFetchFailed) {
-      return {
-        ok: false,
-        error: `Haupt-Server nicht erreichbar (${MAIN_SERVER_URL})`,
-        cause: "connection_failed"
-      };
-    }
-    return { ok: false, error: errorMsg };
-  }
+  const result = await controlWorker(false);
+  if (!result.ok) logError("Worker-Stop fehlgeschlagen", { error: result.error });
+  return result;
 }
 
 function logLlmRequest({ source, model, durationMs, hasResponse, error, exchangeId }) {
@@ -425,7 +385,6 @@ async function ensureWorker(attempts = 3) {
   for (let attempt = 0; attempt < attempts && !result.ok; attempt++) {
     if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000));
     result = await startWorker();
-    if (!result.ok && /läuft bereits/.test(result.error || "")) result = { ok: true };
   }
   if (!result.ok) logError("Worker-Start fehlgeschlagen", { error: result.error });
   return result;

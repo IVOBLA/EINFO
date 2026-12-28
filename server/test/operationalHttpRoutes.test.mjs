@@ -56,7 +56,8 @@ function fixture(){
     requireAufgabenEdit:async(req,res)=>req.user.role==="S2"?true:(res.sendStatus(403),false),userRoleFromReq:req=>req.user.role,isPrimaryOnline:async()=>false,
     requireAdmin:requireBoardEdit,requireJournalPermission:requireAuth,canEditProtocol:async req=>req.user.role==="MS",
     canEditTaskBoard:async()=>true,canManageStab:async req=>req.user.role==="LTSTB"},getDefaultDueMinutes:async()=>30,
-    loadTemplates:async()=>[],loadEtbPolicy:async()=>({}),defaultStab:"BFKDO",onCommitted}).router);
+    loadTemplates:async()=>[],loadEtbPolicy:async()=>({}),defaultStab:"BFKDO",onCommitted,
+    controlSimulationWorker:async aktiv=>{calls.push({worker:aktiv});return {note:aktiv?"gestartet":"gestoppt"};}}).router);
   app.use((error,req,res,next)=>res.status(error.status??500).json({error:error.message}));
   return {app,calls,notifications,changeScope:next=>{current=next;},changeVersion:next=>{version=next;},changeEntries:next=>{loadEntries=next;}};
 }
@@ -250,4 +251,15 @@ test("a failed projection is not shared or kept",()=>withServer(async({request,c
   assert.deepEqual((await res.json()).items,[{nr:1}]);
   assert.equal((await request("/protocol")).status,200);
   assert.equal(calls.length,2);
+}));
+test("Der Chatbot fordert den Taktgeber der Übung nur mit dem internen Dienstzugang an",()=>withServer(async({request,calls})=>{
+  const vorher=process.env.EINFO_INTERNAL_SERVICE_TOKEN;process.env.EINFO_INTERNAL_SERVICE_TOKEN="nur-intern";
+  try{
+    const send=(token,aktiv)=>request("/internal/simulation-worker",{method:"POST",body:{aktiv},extraHeaders:token?{"x-einfo-service-token":token}:{}});
+    assert.equal((await send(null,true)).status,401);assert.equal((await send("falsch-xxx",true)).status,401);
+    assert.deepEqual(calls,[]);
+    assert.deepEqual(await (await send("nur-intern",true)).json(),{ok:true,note:"gestartet"});
+    assert.deepEqual(await (await send("nur-intern",false)).json(),{ok:true,note:"gestoppt"});
+    assert.deepEqual(calls,[{worker:true},{worker:false}]);
+  }finally{if(vorher===undefined)delete process.env.EINFO_INTERNAL_SERVICE_TOKEN;else process.env.EINFO_INTERNAL_SERVICE_TOKEN=vorher;}
 }));

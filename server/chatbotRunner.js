@@ -34,7 +34,6 @@ let workerStopping = false;
 let lastChatbotStart = null;
 let lastWorkerStart = null;
 let chatbotEmbedModel = null; // Embedding-Modell, mit dem der laufende Chatbot gestartet wurde
-let chatbotEmbedEnv = {};
 let operationalCore=false;
 // Select once in the parent runtime before launching either subprocess.
 export function configureChatbotOperationalCore(enabled){
@@ -210,7 +209,6 @@ export async function chatbotServerStart() {
 
     lastChatbotStart = new Date().toISOString();
     chatbotEmbedModel = embeddingSettings(llmConfig).model;
-    chatbotEmbedEnv = embedEnv;
 
     chatbotProcess.once("exit", (code, signal) => {
       chatbotProcess = null;
@@ -287,14 +285,12 @@ export async function workerStart() {
   assertAiEnabled();
   if (workerStarting) throw new Error("Worker-Start läuft bereits…");
   if (workerStopping) throw new Error("Worker-Stop läuft noch – bitte kurz warten.");
-  if (processIsAlive(workerProcess)) throw new Error("Worker läuft bereits.");
+  if (processIsAlive(workerProcess)) return { ok: true, note: "Worker läuft bereits." };
 
   workerStarting = true;
   try {
-    // Der Worker schreibt und sucht Erinnerungen der Simulation. Seine Vektoren müssen zum laufenden Chatbot passen,
-    // auch wenn im Adminpanel schon ein anderes Modell gespeichert, der Index aber noch nicht neu aufgebaut ist.
-    const embedEnv = processIsAlive(chatbotProcess) ? chatbotEmbedEnv : embeddingEnvironment(await readEmbeddingConfig());
-    const childEnv = { ...chatbotDatabaseEnvironment(process.env, { geoAccess: false }), ...embedEnv };
+    // Der Worker gibt nur den Takt der Übung vor. Suchmodell und Wissensbasis braucht er nicht.
+    const childEnv = chatbotDatabaseEnvironment(process.env, { geoAccess: false });
     childEnv.EINFO_CORE_CHATBOT=operationalCore?"1":"0";
 
     workerProcess = operationalChildren.start(process.execPath, [WORKER_SCRIPT], {

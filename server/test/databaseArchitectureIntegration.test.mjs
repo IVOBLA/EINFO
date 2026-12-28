@@ -2006,7 +2006,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       }),/runtime rollback probe/);
       assert.ok(!(await runtimeDomain.snapshot((_state,r)=>r.incidents.list())).some(row=>row.id===runtimeCard));
       const {createOperationalChatbot}=await import("../services/operationalChatbot.mjs");
-      const chatbot=createOperationalChatbot({domain:runtimeDomain,getOnlineRoles:async()=>["S2"]});
+      const chatbot=createOperationalChatbot({getOnlineRoles:async()=>["S2"]});
       const simSnapshot=await runtimeDomain.snapshot((state,read)=>chatbot.read(read,state));
       assert.deepEqual(simSnapshot.roles.active,["S2"]);
       await runtimeDomain.atomic({scope:runtimeScope,board:true},tx=>tx.incidents.create({id:randomUUID(),actor,input:{title:"CI Einsatzstelle",columnId:"neu",sortOrder:0}}));

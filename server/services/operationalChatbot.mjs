@@ -4,7 +4,7 @@ import {calculateRoles} from "../utils/simulationRolePolicy.mjs";
 import {projectScenarioSettings} from "./operationalScenarioProjection.mjs";
 import {isDiscarded} from "../utils/protocolDiscard.mjs";
 const fail=(message,status=400)=>Object.assign(Error(message),{status});
-export function createOperationalChatbot({domain,getOnlineRoles}){
+export function createOperationalChatbot({getOnlineRoles}){
   async function read(read,state){
     if(typeof getOnlineRoles!=="function")throw fail("Simulationsrollen nicht verfügbar",503);
     const roleState=calculateRoles(await getOnlineRoles());
