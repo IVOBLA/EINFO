@@ -1,553 +1,97 @@
-# Szenario-Templates Dokumentation
+# Szenariovorlagen mit Drehbuch
 
-Diese Dokumentation beschreibt alle Parameter der Szenario-Templates für das EINFO Stabstraining-System.
+Szenariovorlagen werden im Adminpanel unter KI & Chatbot → Szenariovorlagen verwaltet und in PostgreSQL Config gespeichert. Die Dateien unter `server/db/seeds/scenarios/` dienen nur der Installation.
 
-## Inhaltsverzeichnis
+Die Übung rechnet der Hauptserver nach dem Drehbuch (`server/utils/scenarioEngine.mjs`). Das Sprachmodell erfindet weder Einsatzstellen noch Meldungen. Es beurteilt nur Meldungen, deren Text zu keinem Stichwort passt.
 
-1. [Dateistruktur](#dateistruktur)
-2. [Grundlegende Parameter](#grundlegende-parameter)
-3. [Simulation](#simulation)
-4. [Szenario-Kontext](#szenario-kontext)
-5. [Initial State (Anfangszustand)](#initial-state)
-6. [Triggers (Auslöser)](#triggers)
-7. [Hints (Hinweise)](#hints)
-8. [Vollständiges Beispiel](#vollständiges-beispiel)
+## Aufbau einer Vorlage
 
----
+| Feld | Pflicht | Bedeutung |
+|---|---|---|
+| `id`, `title`, `description` | ja | Kennung, Titel und Kurzbeschreibung für die Auswahl |
+| `difficulty` | nein | `easy`, `medium` oder `hard`, nur Anzeige |
+| `duration_minutes` | ja | Dauer in Übungsminuten, danach endet die Übung |
+| `mode` | ja | `free` oder `guided`, nur Anzeige |
+| `simulation.minutes_per_step` | nein | Übungsminuten je Schritt, Standard 5 |
+| `simulation.llm_interval_minutes` | nein | Takt in echten Minuten. Ohne Angabe gilt das Worker-Intervall aus dem Adminpanel |
+| `scenario_context` | nein | Ausgangslage für Kopfzeile, Lage-Chat und Lageanalyse |
+| `hints` | nein | Hinweise für die Übungsleitung |
+| `drehbuch` | zum Starten | Ablauf der Übung, siehe unten |
 
-## Dateistruktur
+Sind Takt und Schrittweite gleich lang, vergeht die Übungszeit so schnell wie die Uhr. Eine Vorlage ohne `drehbuch` lässt sich speichern, aber nicht starten.
 
-Szenario-Templates werden im EINFO-Adminpanel unter KI & Chatbot → Szenariovorlagen verwaltet. PostgreSQL Config ist die einzige Laufzeitquelle. Die JSON-Dateien unter `server/db/seeds/scenarios/` dienen ausschließlich der Installation. Jede Vorlage definiert ein vollständiges Übungsszenario.
+## Drehbuch
 
-```
-scenarios/
-├── hochwasser_basic.json      # Einfache Hochwasser-Übung
-├── hochwasser_feldkirchen.json # Mittelschweres Hochwasser-Szenario
-├── sturm_bezirk.json          # Sturm-Szenario
-└── README.md                  # Diese Dokumentation
-```
+Alle Zeiten sind Übungsminuten. ESAS prüft das Drehbuch beim Speichern und beim Import und nennt jede fehlerhafte Stelle mit ihrem Pfad. Unbekannte Felder werden abgelehnt.
 
----
+| Abschnitt | Inhalt |
+|---|---|
+| `version` | immer `1` |
+| `orte` | `id`, `name` und weitere Schreibweisen in `auch`. Daran erkennt ESAS, wohin geliefert werden soll |
+| `einsatzstellen` | `id`, `titel`, `typ`, `ort`, `beschreibung`, wahlweise `latitude`/`longitude` (nur gemeinsam) und `erledigt_nach_min` |
+| `start` | Kennungen der Einsatzstellen zu Beginn und die ersten Meldungen |
+| `ereignisse` | Meldung oder Einsatzstellen zu einem festen Zeitpunkt (`nach_min`), unabhängig vom Handeln des Stabes |
+| `gefahren` | drohende Lagen mit Maßnahmen, Eskalation und Entspannung |
+| `ressourcen` | Vorräte mit Menge, Lieferzeit und Antworttexten |
+| `auskuenfte` | Antworten auf Fragen, je nach Zeit oder Stand einer Gefahr |
+| `rueckfragen` | Texte, wenn in einer Anforderung Ort oder Menge fehlt |
+| `unbekannt` | Antwort auf Fragen, zu denen das Drehbuch nichts enthält |
 
-## Grundlegende Parameter
+Eine **Meldung** hat immer die Felder `von` (Kürzel einer externen Stelle, z. B. `LST`, `GEM`, `RK`), `an` (Stabsstellen), `typ` (`Lagemeldung`, `Info` oder `Auftrag`) und `text`.
 
-Diese Parameter identifizieren und beschreiben das Szenario.
-
-| Parameter | Typ | Pflicht | Beschreibung |
-|-----------|-----|---------|--------------|
-| `id` | string | Ja | Eindeutige Kennung des Szenarios (z.B. `"hochwasser_basic"`) |
-| `title` | string | Ja | Angezeigter Titel (z.B. `"Hochwasser - Grundübung"`) |
-| `description` | string | Ja | Kurze Beschreibung für die Szenario-Auswahl |
-| `difficulty` | enum | Ja | Schwierigkeitsgrad: `"easy"`, `"medium"`, `"hard"` |
-| `duration_minutes` | number | Ja | Geplante Übungsdauer in Minuten |
-| `mode` | enum | Ja | Übungsmodus: `"free"` oder `"guided"` |
-
-### Beispiel
+### Gefahren
 
 ```json
-{
-  "id": "sturm_bezirk",
-  "title": "Sturmschäden Bezirk Feldkirchen",
-  "description": "Ein schwerer Herbststurm mit umgestürzten Bäumen und Stromausfällen.",
-  "difficulty": "easy",
-  "duration_minutes": 60,
-  "mode": "free"
-}
+{"id":"bachviertel","titel":"Bachviertel bedroht","start_min":6,
+ "meldung":{"von":"GEM","an":["S2","S4"],"typ":"Lagemeldung","text":"Die Muster tritt bald über das Ufer. Nötig sind 100 Sandsäcke."},
+ "massnahmen":[{"id":"bach-sichern","beschreibung":"Bachstraße mit Sandsäcken sichern","zustaendig":"S4","frist_min":18,"wirkt_nach_min":0,
+   "ressource":"sandsaecke","menge_min":100,"ort":"bachstrasse","auftrag":"Bitte 100 Sandsäcke in die Bachstraße liefern."}],
+ "eskalation":[{"nach_min":24,"meldung":{"von":"LST","an":["S2","S3"],"typ":"Lagemeldung","text":"Bachstraße 12: Keller vollgelaufen."},"einsatzstellen":["keller-person"]}],
+ "entspannung":{"von":"GEM","an":["S2","S3"],"typ":"Lagemeldung","text":"Die Bachstraße ist gesichert."}}
 ```
 
-### Schwierigkeitsgrade erklärt
+`frist_min` und `nach_min` zählen ab der Gefahrenmeldung. Sind alle Maßnahmen rechtzeitig wirksam, folgt die `entspannung`. Sonst folgt bei `nach_min` die nächste Stufe der `eskalation` mit ihren Einsatzstellen. Spätes Handeln verhindert nur die Stufen, die noch ausstehen.
 
-- **easy**: Wenige gleichzeitige Einsätze, klare Prioritäten, für Einsteiger
-- **medium**: Mehr Komplexität, parallele Ereignisse, erfordert Koordination
-- **hard**: Hohe Belastung, schwierige Entscheidungen, für erfahrene Teilnehmer
+Eine Maßnahme gilt auf genau eine von drei Arten als erfüllt:
 
-### Modi erklärt
+| Art | Felder | Erfüllt, wenn |
+|---|---|---|
+| Lieferung | `ressource`, `menge_min`, `ort` | die Menge am Ort eingetroffen ist. Teillieferungen zählen zusammen |
+| Auftrag | `stichwoerter`, `stelle`, `bestaetigung` | eine Meldung mit passenden Stichwörtern hinausgegangen ist |
+| Einheiten | `einheiten: {einsatzstelle, anzahl}` | der Einsatzstelle so viele Einheiten zugeteilt sind |
 
-- **free**: Freie Übung ohne vorgegebene Schritte, realistische Simulation
-- **guided**: Geführte Übung mit Hinweisen und Anleitungen (für Schulungen)
+`stichwoerter` ist eine Liste von Gruppen. Aus jeder Gruppe muss mindestens ein Wort vorkommen.
 
----
+`auftrag` ist der Text, den ESAS als Meldung schreibt, wenn die zuständige Stelle nicht angemeldet ist. In diesem Fall erledigt ESAS die Maßnahme zur halben Frist und führt dazu eine Aufgabe auf dem Board der Stelle. Nur besetzte Stellen können etwas versäumen.
 
-## Simulation
+### Vorräte und Auskünfte
 
-Der `simulation`-Block steuert das Zeitverhalten und die Lageentwicklung.
+Erlaubte Platzhalter in `ressourcen[].antworten`:
 
-### Parameter
+| Antwort | Platzhalter |
+|---|---|
+| `voll` | `{{menge}}`, `{{einheit}}`, `{{ort}}`, `{{minuten}}` |
+| `teil` | zusätzlich `{{verfuegbar}}` |
+| `leer`, `eingetroffen` | `{{menge}}`, `{{einheit}}`, `{{ort}}` |
 
-| Parameter | Typ | Beschreibung |
-|-----------|-----|--------------|
-| `llm_interval_minutes` | number | Intervall in Minuten, in dem die KI neue Ereignisse generiert |
-| `minutes_per_step` | number | Simulierte Minuten pro Simulationsschritt |
-| `incident_limits.max_new_per_step` | number | Maximale Anzahl neuer Einsätze pro Schritt |
-| `incident_limits.max_total` | number | Maximale Gesamtanzahl aller Einsätze im Szenario |
-| `behavior_phases` | array | Definiert die drei Lagephasen |
+In `rueckfragen` ist nur `{{bezeichnung}}` erlaubt. Der Vorrat muss für alle Gefahren zusammen reichen, sonst wäre die Übung nicht lösbar.
 
-### Behavior Phases (Lagephasen)
+Bei `auskuenfte` gilt die erste Antwort, deren Bedingung `wenn` zutrifft (`ab_min`, `gefahr` mit `stufe_ab` oder `entspannt`). Die letzte Antwort hat keine Bedingung.
 
-Jedes Szenario durchläuft drei Phasen:
+## Was ESAS bei unbesetzten Stellen übernimmt
 
-| Phase | Beschreibung |
-|-------|--------------|
-| **Verschärfung** | Lage entwickelt sich, neue Einsätze nehmen zu |
-| **Stabilisierung** | Lage bleibt auf hohem Niveau, Fokus auf Koordination |
-| **Entspannung** | Weniger neue Einsätze, Fokus auf Abschluss |
+| Unbesetzt | ESAS übernimmt |
+|---|---|
+| zuständige Stelle einer Maßnahme | Auftrag zur halben Frist, dazu eine Aufgabe mit den Status Neu, In Bearbeitung und Erledigt |
+| LtStb und LtStbStv | Bestätigung ausgehender Meldungen |
+| S2 | Statuswechsel der Einsatzstellen. `erledigt_nach_min` legt fest, wann eine Stelle erledigt ist. Eine bleibt bis zum Schluss „In Bearbeitung“ |
+| S3 | nächstgelegene freie Einheit je Einsatzstelle. Dafür braucht die Einsatzstelle Koordinaten |
 
-**Parameter pro Phase:**
+## Neue Vorlage anlegen
 
-| Parameter | Typ | Beschreibung |
-|-----------|-----|--------------|
-| `duration_minutes` | number | Dauer der Phase in Minuten |
-| `label` | string | Name der Phase (für Anzeige) |
-| `intensity` | string | Intensitätsentwicklung: `"steigend"`, `"gleichbleibend"`, `"abnehmend"` |
-| `guidance` | string | Hinweis für die KI zur Ereignisgenerierung |
-
-### Beispiel
-
-```json
-{
-  "simulation": {
-    "llm_interval_minutes": 5,
-    "minutes_per_step": 5,
-    "incident_limits": {
-      "max_new_per_step": 3,
-      "max_total": 18
-    },
-    "behavior_phases": [
-      {
-        "duration_minutes": 20,
-        "label": "Verschärfung",
-        "intensity": "steigend",
-        "guidance": "Steigende Pegelstände, mehrere neue Einsatzstellen."
-      },
-      {
-        "duration_minutes": 20,
-        "label": "Stabilisierung",
-        "intensity": "gleichbleibend",
-        "guidance": "Lage bleibt kritisch, Fokus auf Koordination."
-      },
-      {
-        "duration_minutes": 20,
-        "label": "Entspannung",
-        "intensity": "abnehmend",
-        "guidance": "Weniger neue Meldungen, Übergang zu Aufräumarbeiten."
-      }
-    ]
-  }
-}
-```
-
----
-
-## Szenario-Kontext
-
-Der `scenario_context`-Block beschreibt die Ausgangslage und wird der KI und den Teilnehmern angezeigt.
-
-### Parameter
-
-| Parameter | Typ | Beschreibung |
-|-----------|-----|--------------|
-| `event_type` | string | Art des Ereignisses (z.B. `"Hochwasser"`, `"Sturm"`) |
-| `region` | string | Betroffenes Gebiet (z.B. `"Bezirk Feldkirchen"`) |
-| `affected_areas` | array | Liste der betroffenen Orte/Gebiete |
-| `weather` | string | Aktuelle Wetterlage |
-| `initial_situation` | string | Beschreibung der Ausgangslage |
-| `special_conditions` | array | Besondere Umstände (z.B. Stromausfälle, Sperren) |
-
-### Beispiel
-
-```json
-{
-  "scenario_context": {
-    "event_type": "Sturm",
-    "region": "Bezirk Feldkirchen",
-    "affected_areas": [
-      "Gnesau",
-      "Sirnitz",
-      "Albeck",
-      "Steuerberg"
-    ],
-    "weather": "Orkanböen bis 120 km/h, Regen",
-    "initial_situation": "Seit 06:00 Uhr mehren sich die Einsatzmeldungen. Die Landesstraßen sind teilweise blockiert.",
-    "special_conditions": [
-      "Mehrere Stromleitungen beschädigt",
-      "Mobilfunknetz in Gnesau gestört",
-      "Schulen im Bezirk geschlossen"
-    ]
-  }
-}
-```
-
----
-
-## Initial State
-
-Der `initial_state`-Block definiert den Anfangszustand des Einsatzboards beim Szenariostart.
-
-### Board-Struktur
-
-Das Board besteht aus Spalten (columns), die jeweils Einsätze (items) enthalten:
-
-```json
-{
-  "initial_state": {
-    "board": {
-      "columns": {
-        "neu": { "name": "Neu", "items": [...] },
-        "in-bearbeitung": { "name": "In Bearbeitung", "items": [] },
-        "erledigt": { "name": "Erledigt", "items": [] }
-      }
-    }
-  }
-}
-```
-
-### Einsatz-Parameter (Items)
-
-| Parameter | Typ | Pflicht | Beschreibung |
-|-----------|-----|---------|--------------|
-| `id` | string | Ja | Eindeutige technische ID (z.B. `"hw-001"`) |
-| `humanId` | string | Ja | Lesbare Einsatznummer (z.B. `"E-1"`) |
-| `content` | string | Ja | Kurzbeschreibung des Einsatzes |
-| `typ` | string | Ja | Einsatzart mit Stufe (z.B. `"T3, Wasserschaden"`) |
-| `ort` | string | Ja | Adresse/Standort des Einsatzes |
-| `description` | string | Ja | Detaillierte Beschreibung der Lage |
-
-### Einsatztypen (Empfohlen)
-
-| Typ | Beschreibung |
-|-----|--------------|
-| `T1, Verkehrshindernis` | Einfache technische Hilfeleistung |
-| `T2, Gebäudesicherung` | Mittlere technische Hilfeleistung |
-| `T3, Wasserschaden` | Pumparbeiten, Kellerüberflutung |
-| `T3, Gefahr durch Strom` | Stromleitung, Elektrizitätsgefahr |
-| `T3, Menschenrettung` | Personen in Gefahr |
-| `T4, Menschenrettung` | Größere Rettungsaktion |
-
-### Beispiel
-
-```json
-{
-  "initial_state": {
-    "board": {
-      "columns": {
-        "neu": {
-          "name": "Neu",
-          "items": [
-            {
-              "id": "st-001",
-              "humanId": "E-1",
-              "content": "Baum auf Fahrbahn L87",
-              "typ": "T1, Verkehrshindernis",
-              "ort": "L87 km 3, Gnesau",
-              "description": "Großer Baum blockiert beide Fahrspuren"
-            },
-            {
-              "id": "st-002",
-              "humanId": "E-2",
-              "content": "Dachschaden Wohnhaus",
-              "typ": "T2, Gebäudesicherung",
-              "ort": "Dorfstraße 12, Sirnitz",
-              "description": "Dachziegel abgedeckt, Regenwasser dringt ein"
-            }
-          ]
-        },
-        "in-bearbeitung": { "name": "In Bearbeitung", "items": [] },
-        "erledigt": { "name": "Erledigt", "items": [] }
-      }
-    }
-  }
-}
-```
-
----
-
-## Triggers
-
-Triggers sind automatische Ereignisse, die zu bestimmten Zeitpunkten oder bei bestimmten Bedingungen ausgelöst werden.
-
-### Trigger-Struktur
-
-```json
-{
-  "triggers": [
-    {
-      "id": "trigger-1",
-      "condition": { ... },
-      "action": { ... }
-    }
-  ]
-}
-```
-
-### Condition-Typen (Auslösebedingungen)
-
-#### 1. Zeit-basiert (`time_elapsed`)
-
-Wird nach einer bestimmten Zeit seit Szenariostart ausgelöst.
-
-```json
-{
-  "condition": {
-    "type": "time_elapsed",
-    "minutes": 15
-  }
-}
-```
-
-#### 2. Einsatzanzahl-basiert (`incident_count`)
-
-Wird ausgelöst, wenn eine bestimmte Anzahl von Einsätzen in einer Spalte erreicht wird.
-
-```json
-{
-  "condition": {
-    "type": "incident_count",
-    "column": "in-bearbeitung",
-    "operator": ">=",
-    "value": 2
-  }
-}
-```
-
-**Verfügbare Operatoren:** `>=`, `<=`, `==`, `>`
-
-### Action-Typen (Aktionen)
-
-#### 1. Einsatz hinzufügen (`add_incident`)
-
-Fügt einen neuen Einsatz zum Board hinzu.
-
-```json
-{
-  "action": {
-    "type": "add_incident",
-    "data": {
-      "humanId": "E-4",
-      "content": "Person unter Baum eingeklemmt",
-      "typ": "T3, Menschenrettung",
-      "ort": "Waldweg, Steuerberg",
-      "description": "Waldarbeiter wurde von umstürzendem Baum getroffen",
-      "priority": "high"
-    }
-  }
-}
-```
-
-#### 2. Externe Nachricht (`external_message`)
-
-Simuliert eine Nachricht von einer externen Stelle.
-
-```json
-{
-  "action": {
-    "type": "external_message",
-    "data": {
-      "from": "KELAG",
-      "infoTyp": "Info",
-      "information": "Stromleitung wurde abgeschaltet. Bereich ist stromfrei."
-    }
-  }
-}
-```
-
-#### 3. Protokolleintrag (`create_protocol`)
-
-Erstellt automatisch einen Protokolleintrag.
-
-```json
-{
-  "action": {
-    "type": "create_protocol",
-    "data": {
-      "information": "Wetterwarnung: Starkregen erwartet in den nächsten 2 Stunden",
-      "infoTyp": "Warnung",
-      "ergehtAn": ["S2", "S3"],
-      "anvon": "ZAMG"
-    }
-  }
-}
-```
-
-### Vollständiges Trigger-Beispiel
-
-```json
-{
-  "triggers": [
-    {
-      "id": "trigger-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 10
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "KELAG",
-          "infoTyp": "Info",
-          "information": "Stromleitung in Albeck wurde abgeschaltet."
-        }
-      }
-    },
-    {
-      "id": "trigger-2",
-      "condition": {
-        "type": "incident_count",
-        "column": "in-bearbeitung",
-        "operator": ">=",
-        "value": 2
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "BH",
-          "infoTyp": "Info",
-          "information": "Die BH hat Katastrophenhilfe des Bundesheeres angefordert."
-        }
-      }
-    }
-  ]
-}
-```
-
----
-
-## Hints
-
-Der `hints`-Block enthält Tipps für die Übungsteilnehmer.
-
-```json
-{
-  "hints": [
-    "Bei Stromleitung auf der Straße: Bereich absichern, Abstand halten",
-    "KELAG für Freischaltung kontaktieren",
-    "Kettensägen-Einsätze nur mit entsprechender Ausbildung"
-  ]
-}
-```
-
-Diese Hinweise werden den Teilnehmern angezeigt und helfen bei der korrekten Bearbeitung der Lage.
-
----
-
-## Vollständiges Beispiel
-
-Hier ein minimales, aber vollständiges Szenario-Template:
-
-```json
-{
-  "id": "beispiel_szenario",
-  "title": "Beispiel-Szenario",
-  "description": "Ein einfaches Beispiel für ein Szenario-Template",
-  "difficulty": "easy",
-  "duration_minutes": 45,
-  "mode": "guided",
-
-  "simulation": {
-    "llm_interval_minutes": 5,
-    "minutes_per_step": 5,
-    "incident_limits": {
-      "max_new_per_step": 2,
-      "max_total": 8
-    },
-    "behavior_phases": [
-      {
-        "duration_minutes": 15,
-        "label": "Verschärfung",
-        "intensity": "steigend",
-        "guidance": "Neue Einsätze kommen herein, Lage entwickelt sich."
-      },
-      {
-        "duration_minutes": 15,
-        "label": "Stabilisierung",
-        "intensity": "gleichbleibend",
-        "guidance": "Lage bleibt konstant, Fokus auf Abarbeitung."
-      },
-      {
-        "duration_minutes": 15,
-        "label": "Entspannung",
-        "intensity": "abnehmend",
-        "guidance": "Weniger neue Einsätze, Abschlussphase."
-      }
-    ]
-  },
-
-  "scenario_context": {
-    "event_type": "Technischer Einsatz",
-    "region": "Musterort",
-    "affected_areas": ["Zentrum", "Industriegebiet"],
-    "weather": "Bewölkt, 15°C",
-    "initial_situation": "Mehrere technische Einsätze wurden gemeldet.",
-    "special_conditions": ["Keine besonderen Umstände"]
-  },
-
-  "initial_state": {
-    "board": {
-      "columns": {
-        "neu": {
-          "name": "Neu",
-          "items": [
-            {
-              "id": "ex-001",
-              "humanId": "E-1",
-              "content": "Wasserschaden im Keller",
-              "typ": "T2, Wasserschaden",
-              "ort": "Hauptstraße 10, Musterort",
-              "description": "Keller eines Einfamilienhauses steht unter Wasser"
-            }
-          ]
-        },
-        "in-bearbeitung": { "name": "In Bearbeitung", "items": [] },
-        "erledigt": { "name": "Erledigt", "items": [] }
-      }
-    }
-  },
-
-  "triggers": [
-    {
-      "id": "trigger-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 10
-      },
-      "action": {
-        "type": "add_incident",
-        "data": {
-          "humanId": "E-2",
-          "content": "Baum auf Straße",
-          "typ": "T1, Verkehrshindernis",
-          "ort": "Bundesstraße 1, km 5",
-          "description": "Umgestürzter Baum blockiert eine Fahrspur"
-        }
-      }
-    }
-  ],
-
-  "hints": [
-    "Priorität hat immer die Menschenrettung",
-    "Dokumentation im Protokoll nicht vergessen"
-  ]
-}
-```
-
----
-
-## Zusammenfassung der Parameter
-
-| Bereich | Pflicht-Parameter | Optional |
-|---------|-------------------|----------|
-| **Grundlegend** | id, title, description, difficulty, duration_minutes, mode | - |
-| **Simulation** | llm_interval_minutes, minutes_per_step, incident_limits, behavior_phases | - |
-| **Szenario-Kontext** | event_type, region, affected_areas, weather, initial_situation | special_conditions |
-| **Initial State** | board.columns mit mindestens einem Item | - |
-| **Triggers** | condition, action | id |
-| **Hints** | - | hints (empfohlen) |
-
----
-
-## Tipps für neue Szenarien
-
-1. **Realistische Zeitabstände**: Verwende `llm_interval_minutes` von 2-6 Minuten für ein angemessenes Tempo
-2. **Ausgewogene Phasen**: Die drei Phasen sollten zusammen etwa der `duration_minutes` entsprechen
-3. **Klare Einsatzbeschreibungen**: `content` sollte knapp sein, `description` detailliert
-4. **Sinnvolle Triggers**: Nutze Triggers für wichtige Ereignisse, nicht für jeden kleinen Einsatz
-5. **Hilfreiche Hints**: Gib den Teilnehmern praxisrelevante Tipps
+1. `hochwasser_basic` kopieren, `id` und `title` ändern.
+2. Zuerst Orte und Einsatzstellen festlegen, dann Gefahren mit Fristen.
+3. Fristen mindestens zwei Schritte lang wählen, damit der Stab reagieren kann.
+4. Stichwörter so wählen, wie der Stab tatsächlich schreibt, mit Mehrzahl und üblichen Abkürzungen.
+5. Speichern. Jede Einsatzstelle muss genau einmal vorkommen, sonst lehnt ESAS die Vorlage ab.
+6. Einmal ohne Handeln und einmal mit rechtzeitigem Handeln durchspielen.

@@ -32,14 +32,12 @@ chatbot/
 ├── server/                    # Backend-Logik
 │   ├── config.js              # ⚙️ HAUPT-KONFIGURATION
 │   ├── index.js               # Express-Server, API-Endpunkte
-│   ├── sim_loop.js            # Simulationsschleife
+│   ├── sim_loop.js            # Übung: Start, Pause und Schritt (gerechnet wird im Hauptserver)
 │   ├── llm_client.js          # LLM-Kommunikation (Ollama)
 │   ├── prompts.js             # Prompt-Management
 │   ├── logger.js              # Logging-System
 │   ├── memory_manager.js      # Langzeit-Memory (RAG)
 │   ├── einfo_io.js            # Daten von/zu EINFO-Server
-│   ├── field_mapper.js        # Token-Optimierung (kurze Feldnamen)
-│   ├── simulation_helpers.js  # Rollen-Logik, Validierung
 │   ├── json_sanitizer.js      # LLM-Output Cleanup
 │   │
 │   ├── rag/                   # 📚 Knowledge-System (RAG)
@@ -48,16 +46,7 @@ chatbot/
 │   │   ├── embedding.js       # Ollama Embedding-API
 │   │   └── chunk.js           # Text-Chunking
 │   │
-│   ├── prompt_templates/      # 📝 Prompt-Templates (TXT)
-│   │   ├── start_system_prompt.txt
-│   │   ├── operations_system_prompt.txt
-│   │   ├── operations_user_prompt.txt
-│   │   └── chat_system_prompt.txt
-│   │
-│   └── scenarios/             # 🎭 Übungs-Szenarien
-│       ├── hochwasser_basic.json
-│       ├── hochwasser_feldkirchen.json
-│       └── sturm_bezirk.json
+│   └── scenarios/README.md    # 🎭 Aufbau der Szenariovorlagen (Drehbuch)
 │
 ├── knowledge/                 # 📚 KNOWLEDGE-DATEIEN (22 Dateien)
 │   ├── e31.pdf               # Stabsarbeit-Richtlinie (948 KB)
@@ -339,15 +328,12 @@ export async function readEinfoInputs() {
 
 ## 📝 PROMPT-TEMPLATES
 
-**Verzeichnis:** `chatbot/server/prompt_templates/`
+**Speicherort:** PostgreSQL Config, Seed `server/db/seeds/prompt-templates.json`. Vollständige Liste in `CHATBOT_TEMPLATE_DOKUMENTATION.md`.
 
 ### Template-Dateien
 
 | Datei | Verwendung |
 |-------|------------|
-| `start_system_prompt.txt` | Erster Simulationsschritt (Szenario-Initialisierung) |
-| `operations_system_prompt.txt` | Normale Simulation (Rollen-Logik, JSON-Schema) |
-| `operations_user_prompt.txt` | User-Prompt für Operations (mit Platzhaltern) |
 | `chat_system_prompt.txt` | QA-Chat (User-Fragen) |
 | `chat_user_prompt.txt` | User-Prompt für Chat |
 
@@ -424,28 +410,15 @@ ls -lh data/knowledge_index/
 # - embeddings.json (~25 MB, Vektoren)
 ```
 
-### Chatbot Worker (Simulation)
+### Chatbot Worker (Takt der Übung)
 
-**Separate Prozess** (wird im Hintergrund gestartet):
+Eigener Prozess, startet und endet mit der Übung. Er enthält keine Regeln.
 
-```bash
-cd /home/user/EINFO/server
+1. Der Worker ruft im eingestellten Takt `/api/sim/step` beim Chatbot auf.
+2. Der Chatbot holt unklare Meldungen vom Hauptserver und lässt sie vom Sprachmodell beurteilen.
+3. Der Hauptserver rechnet den Schritt (`server/utils/scenarioEngine.mjs`) und schreibt ihn in einer Transaktion (`server/services/operationalScenarioRun.mjs`).
 
-# Startet Worker, der alle 30 Sek einen Schritt macht
-node chatbot_worker.js
-```
-
-**Was macht der Worker?**
-1. Prüft `server/data/roles.json` auf fehlende Rollen
-2. Wenn Rollen fehlen → Ruft `/api/sim/step` auf
-3. LLM generiert Operations (board, aufgaben, protokoll)
-4. Worker schreibt Changes zurück in `server/data/`
-
-**Konfiguration** (`server/chatbot_worker.js`):
-```javascript
-const CHATBOT_STEP_URL = "http://127.0.0.1:3100/api/sim/step";
-const WORKER_INTERVAL_MS = 30000;  // 30 Sekunden
-```
+Ist keine Stabsstelle angemeldet, geschieht nichts. Der Worker sieht dann alle 15 Sekunden nach.
 
 ---
 

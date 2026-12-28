@@ -53,8 +53,8 @@ viel RAM. Mit KI wählt das Installationsskript ein **KI-Profil** passend zur Ha
   nicht gleichzeitig in 8 GB VRAM und 32 GB RAM; Ollama müsste sie bei jedem Aufgabenwechsel neu laden.
 * Für die Wissenssuche laden alle Profile zusätzlich `bge-m3` (1,2 GB, mehrsprachig).
 * Ohne GPU läuft die KI auf der CPU. Antworten dauern dann eher Minuten als Sekunden. Das Skript verlängert die
-  Zeitlimits automatisch (×3, 10–30 min). Die **Simulation** ist auf der CPU nur eingeschränkt übungstauglich, der
-  **Chat** funktioniert.
+  Zeitlimits automatisch (×3, 10–30 min). **Übungen** laufen auch auf der CPU: ESAS
+  rechnet sie nach dem Drehbuch und fragt das Modell nur bei unklaren Meldungen.
 * Referenzsystem: ASUS NUC 14 ROG (Core Ultra 9 185H, RTX 4070 8 GB, 32 GB RAM), Profil `gpu`.
 
 ### Software und Netz
@@ -994,8 +994,8 @@ nicht als Ersatz für die Datenbank bearbeiten.
 | `/status` | Systemstatus |
 
 **Rollen** legt der Admin unter `/user-admin` an, z. B. `Admin`, `LtStb`, `S1`–`S6` und `MS` (Meldestelle).
-Jeder Benutzer meldet sich mit einer Rolle an. In der Simulation übernimmt die KI alle
-Stabsstellen, die gerade nicht angemeldet sind. Die Meldestelle wird nicht simuliert.
+Jeder Benutzer meldet sich mit einer Rolle an. In einer Übung übernimmt ESAS die
+Stabsstellen, die gerade nicht angemeldet sind. Mindestens eine muss angemeldet sein, sonst steht die Übung. Die Meldestelle wird nicht simuliert.
 
 **Lagekarte:** Einsätze und Fahrzeuge kommen vom WMS (`kanban-wms`). Der Layer „Einzugsgebiete“ ist im
 ESAS-Bedienfeld schaltbar (braucht `--mit-geo`). Die Wetter-Layer (Warnungen, Raster) ebenfalls, siehe [WETTER.md](WETTER.md).
@@ -1236,7 +1236,7 @@ Im Adminpanel unter **KI-Modell-Verwaltung** lässt sich der Zugriff auf den KI-
 
 Bei einem älteren Prüfstand ohne Schaltberechtigung die unten beschriebene Installation mit `--mit-benchmark` erneut durchführen. Die Config-Laufzeitrolle erhält ausschließlich für die Spalte `settings` der Modultabelle ein zusätzliches Änderungsrecht. Das getrennte Ausführungsrecht `enabled` bleibt schreibgeschützt. Für eine endgültige Entfernung vorab benötigte Ergebnisse exportieren und `--ohne-benchmark` verwenden.
 
-Das Modul bietet Katalog, eigene Testfälle und Revisionen, Scan-Freigaben, Laufsteuerung (Hochwasserübung, Stabschat ohne und mit Wissensbasis, Geo-Suche, Meldezettel-Scan, Zusammenfassung, Lageanalyse, Lagefragen, Simulationsstart, einzelne Simulationsschritte und aktive eigene Textfälle), Fachprüfung mit Punkten 0–3, Prüfpaket mit Bewertungsimport, Vergleich, Import ganzer Meldezettel, Profilübernahme für Stabschat und Zusammenfassung sowie Ergebnisexporte. Administratorrechte sind obligatorisch, für Änderungen muss der Master-Key entsperrt sein. Die normale ESAS-Wartungssperre gilt auch für das Modul. Simulationen beginnen in einem festen fiktiven Ausgangszustand in einer zurückgerollten Transaktion; echte Einsätze, Meldungen und Aufgaben gelangen nicht in das Modell. Nur der Stabschat mit Wissensbasis verwendet echte Inhalte, nämlich den Wissensindex des Geräts; sein Prüfpaket ist vertraulich. Das Lieferformat für Meldezettel beschreibt `modules/ki-benchmark/MELDEZETTEL.md`.
+Das Modul bietet Katalog, eigene Testfälle und Revisionen, Scan-Freigaben, Laufsteuerung (Stabschat ohne und mit Wissensbasis, Geo-Suche, Meldezettel-Scan, Zusammenfassung, Lageanalyse, Lagefragen und aktive eigene Textfälle), Fachprüfung mit Punkten 0–3, Prüfpaket mit Bewertungsimport, Vergleich, Import ganzer Meldezettel, Profilübernahme für Stabschat und Zusammenfassung sowie Ergebnisexporte. Administratorrechte sind obligatorisch, für Änderungen muss der Master-Key entsperrt sein. Die normale ESAS-Wartungssperre gilt auch für das Modul. Echte Einsätze, Meldungen und Aufgaben gelangen nicht in das Modell. Nur der Stabschat mit Wissensbasis verwendet echte Inhalte, nämlich den Wissensindex des Geräts; sein Prüfpaket ist vertraulich. Das Lieferformat für Meldezettel beschreibt `modules/ki-benchmark/MELDEZETTEL.md`.
 
 **Auf dem produktiven Stabsserver nur im angekündigten Wartungsfenster ausführen:** Während eines Laufs ist ESAS für alle Benutzer gesperrt (HTTP 503) und der Fetcher übernimmt keine Einsätze. Die Ausführung bleibt außerhalb des Fensters gesperrt (Adminpanel „Ausführung sperren“ oder `install.sh disable`). Nach der Installation mit `--mit-benchmark` ist keine Konsole mehr nötig: Freigabe, Start (Fetcher, Chatbot und Worker werden dabei automatisch gestoppt und danach wieder gestartet, geladene Modelle entladen) und Sperre erfolgen im Adminpanel. Ablauf, Vorbedingungen und die optionale Vorprüfung (`sudo bash modules/ki-benchmark/install.sh preflight`) beschreibt `modules/ki-benchmark/NUC.md`. Benötigte reale OCR-Testbilder sind unabhängig fachlich und datenschutzrechtlich zu prüfen und gehören nie in das Repository.
 

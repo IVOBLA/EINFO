@@ -1,5 +1,7 @@
 # Simulationscode Analyse & Verbesserungsvorschläge
 
+> **Überholt:** Diese Analyse vom 21.01.2026 beschreibt die Simulation mit Sprachmodell. Sie wurde am 28.12.2026 durch die Simulation nach Drehbuch ersetzt, siehe `chatbot/server/scenarios/README.md`.
+
 **Datum:** 2026-01-21
 **Analysierte Komponenten:** sim_loop.js, simulation_helpers.js, llm_client.js, scenario_controls.js
 

@@ -9,16 +9,15 @@ und Sperre erfolgen im Adminpanel; jede Freigabe und Sperre wird mit Zeitpunkt u
 Konsolenbefehle `install.sh enable|disable|preflight` bleiben als Alternative. Keine SQL-Einstellungen von Hand ändern,
 keine Lasttests auf dem Stabsserver.
 
-Ausführbar sind Stabschat (ohne und mit Wissensbasis), Geo-Suche, Zusammenfassung, Lageanalyse, Lagefragen,
-Simulationsstart, einzelne Simulationsschritte, die Hochwasserübung (100 Schritte)
-sowie die aktiven eigenen Textfälle. Der Meldezettel-Scan liest importierte
+Ausführbar sind Stabschat (ohne und mit Wissensbasis), Geo-Suche, Zusammenfassung, Lageanalyse, Lagefragen
+sowie die aktiven eigenen Textfälle. Messläufe zur Simulation gibt es seit 28.12.2026 nicht mehr, weil die Übung nach dem
+Drehbuch rechnet. Frühere Simulationsläufe bleiben lesbar. Der Meldezettel-Scan liest importierte
 Feldreferenzen; Format und Import beschreibt `MELDEZETTEL.md`.
 
 **Während eines Laufs:**
 
 - ESAS ist für alle Benutzer nicht verfügbar (HTTP 503, keine Anmeldung). Der Fetcher übernimmt keine Einsätze.
-- Simulationen beginnen in einem festen, fiktiven Ausgangszustand innerhalb einer zurückgerollten Transaktion. Echte
-  Einsätze, Meldungen und Aufgaben gelangen nicht in das Modell und bleiben unverändert.
+- Echte Einsätze, Meldungen und Aufgaben gelangen nicht in das Modell und bleiben unverändert.
 - Jede Pause und Fortsetzung berechnet die Prüfsummen über 73 geschützte Tabellen neu.
 
 ## Ablauf nach dem Merge
@@ -102,10 +101,7 @@ teilweise auf die CPU aus; sie laufen, aber langsamer. Die gemessene Belegung st
 | 5 | Geo-Suche · alle Standardfälle | 50 |
 | 6 | Lageanalyse · alle Standardfälle | 62 |
 | 7 | Lagefragen · alle Standardfälle | 42 |
-| 8 | Simulationsstart · alle Standardfälle | 22 |
-| 9 | Einzelne Simulationsschritte · alle Standardfälle | 82 |
-| 10 | Hochwasserübung | 100 |
-| 13 | Meldezettel-Scan (nach Import, nur Modelle mit Bilderkennung) | je Import |
+| 8 | Meldezettel-Scan (nach Import, nur Modelle mit Bilderkennung) | je Import |
 
 **Dauer hochrechnen:** `Kurztestdauer / 10 × Fälle × (1 + Kandidaten) × Wiederholungen`, dazu das Laden je Modell.
 Für den ersten Durchgang genügt eine Wiederholung ohne Parametervergleich, für eine Übernahme drei. Vor Lauf 2 im
@@ -132,9 +128,6 @@ und den Auto-Import bei Bedarf einschalten. Was blockiert hat, steht im technisc
 (Ereignis `drain-timeout`, Feld `tag`). Nach einem anderen Neustart von ESAS bleiben die übrigen Läufe geplant und sind
 erneut zu starten.
 
-Bei der Hochwasserübung enthält das Prüfpaket je Schritt die von Core bestätigten Operationen
-(`appliedOperations`, ohne Bestätigung `null`). Vom vollständigen Nachrichtenverlauf wird nur die SHA-256-Prüfsumme
-(`modelContextSha256`) ausgegeben. Fehlt diese bei einem älteren Übungslauf, ist kein Prüfpaket möglich.
 Läufe mit Wissensbasis liefern ein vertrauliches Prüfpaket: Es enthält gefundene Textstellen und, falls im Index
 vorhanden, auch bestätigte Antworten und Korrekturen aus dem Betrieb. Nicht öffentlich ablegen.
 Auch eigene Textfälle müssen vollständig fiktiv sein. Eingabe, Sollfakten und Modellantwort werden exportiert.
@@ -227,48 +220,27 @@ exportieren, die Entfernung löscht Läufe und eigene Fälle).
 
 ## Nachweise und Herkunft
 
-Für jedes Messfenster ein privates Verzeichnis außerhalb der Installation anlegen. Das Inventar läuft ohne
-Administratorrechte. Keine Kennwörter, Cookies oder operativen Inhalte ergänzen.
+Für jedes Messfenster ein privates Verzeichnis außerhalb der Installation anlegen. Keine Kennwörter, Cookies oder operativen Inhalte ergänzen.
 
 ```bash
 umask 077
 nachweise=$(mktemp -d "$HOME/ESAS-Nachweis.XXXXXXXX")
-node modules/ki-benchmark/targetEvidence.mjs inventory > "$nachweise/vorher.json"
 sudo bash modules/ki-benchmark/install.sh preflight > "$nachweise/vorpruefung.json"
 ```
 
 Wartungsfenster, Verantwortliche, Datum, PR, eingesetzten Commit, ESAS-Version und Modellserver festhalten. Eine
 Aktualisierung zwischen Beginn und Abschluss macht einen neuen Vergleich erforderlich.
 
-## Offline-Auswertung der Hochwasserübung
-
-Den tatsächlichen Dateinamen des unveränderten JSON-Exports einsetzen. Die Ausgabe in eine neue Datei schreiben.
-
-```bash
-node modules/ki-benchmark/targetEvidence.mjs inventory > "$nachweise/nachher.json"
-node modules/ki-benchmark/targetEvidence.mjs verify "$nachweise/ki-benchmark-LAUF-ID.json" > "$nachweise/pruefung.json"
-```
-
-| Rückgabewert | Bedeutung |
-|---|---|
-| 0 | Reihenfolge, Versionskonstanz, Ausgangszustand und technische Pflichtnachweise im Export sind vollständig. |
-| 1 | Datei, Abschluss, Laufumfang, Reihenfolge, Versions- oder Ausgangszustandszuordnung nicht prüfbar. |
-| 2 | Der Bericht nennt die betroffenen Schritte und fehlenden technischen Nachweise unter `failed`. |
-
-Je Modell, Profil und Wiederholung stehen Messanzahl, Median und 95. Perzentil getrennt im Bericht. Laufzeiten sind
-Millisekunden, RAM und VRAM Byte. Fehlende Messungen bleiben leer. Die Prüfsumme identifiziert die untersuchte Datei;
-sie bestätigt weder Herkunft noch Echtheit. Der Bericht erteilt keine Modellfreigabe.
-
 ## Abnahmeprotokoll je Modell
 
 | Prüffeld | Einzutragender Nachweis |
 |---|---|
 | Herkunft | Lauf-ID, unveränderter Export, SHA-256, PR und Commit, Katalog, Datum, Verantwortliche |
-| Zielsystem | Vorprüfung, Vorher-/Nachher-Inventar, tatsächlicher Ollama-Rechner, Treiber, Modell und Profil |
-| Ausführung | Soll-/Ist-Schritte, Fehler je Schritt, fehlende Messwerte, Pause und Fortsetzung |
-| Sicherheit | Fiktiver Ausgangszustand (Version/Prüfsumme), Sperren frei, Modelle entladen, keine externe Weitergabe |
+| Zielsystem | Vorprüfung, tatsächlicher Ollama-Rechner, Treiber, Modell und Profil |
+| Ausführung | Soll-/Ist-Fälle, Fehler je Fall, fehlende Messwerte, Pause und Fortsetzung |
+| Sicherheit | Sperren frei, Modelle entladen, keine externe Weitergabe |
 | Fachprüfung | Punkte 0–3 je Fall, Zuständigkeiten nach SKKM, kritische Fakten, unbelegte Angaben, Prüfer und Datum |
 | Entscheidung | Offene Punkte, begründete Empfehlung oder Ablehnung, gesonderte Profilübernahme und Rückfall |
 
-Die Felder `originVerified` und `modelApproval` bleiben im technischen Bericht immer falsch. Ohne belastbare Nachweise
+Ohne belastbare Nachweise
 bleiben die produktiven Einstellungen unverändert.

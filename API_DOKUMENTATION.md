@@ -1558,75 +1558,35 @@ Lädt ein spezifisches Szenario.
 
 ### Simulations-Steuerung
 
+Der Stand der Übung liegt in PostgreSQL Core und übersteht Neustarts. Aufbau der Szenarien: `chatbot/server/scenarios/README.md`.
+
 #### POST `/api/sim/start`
-Startet eine Simulation mit einem Szenario.
+Startet eine Übung nach dem Drehbuch oder setzt eine angehaltene fort. Den ersten Schritt macht der Worker, sobald eine Stabsstelle angemeldet ist.
 
-**Request Body:**
-```json
-{
-  "scenarioId": "hochwasser_feldkirchen",
-  "options": {
-    "autoStep": true,
-    "stepIntervalMs": 120000
-  }
-}
-```
+**Request Body:** `{"scenarioId":"hochwasser_feldkirchen"}` oder `{"resume":true}`
 
-**Response:**
-```json
-{
-  "ok": true,
-  "simulationId": "string",
-  "scenario": "hochwasser_feldkirchen",
-  "startTime": "ISO-8601 timestamp"
-}
-```
+**Response:** `{"ok":true,"scenario":{"id","title","description"},"simulation":{…},"startTime":1798465712344,"workerStarted":true,"workerError":null}`
+
+Fehler: 400 ohne Drehbuch oder bei ungültigem Drehbuch, 404 unbekanntes Szenario, 409 bei bereits laufender Übung.
+
+#### GET `/api/sim/status`
+Stand der Übung unter `simulation`: `running`, `paused`, `waitingForRoles`, `elapsedMinutes`, `stepCount`, `durationMinutes`, `timeRemaining`, `intervalMinutes`, `activeRoles`, `missingRoles`, `gefahren` (`titel`, `status`: `offen` oder `entspannt`, `stufe` = erreichte Eskalationsstufe) und `verlauf`.
 
 #### GET `/api/sim/scenario`
-Gibt das aktive Simulationsszenario zurück.
-
-**Response:**
-```json
-{
-  "ok": true,
-  "simulationId": "string",
-  "scenario": {
-    "id": "string",
-    "name": "string",
-    "currentPhase": "string",
-    "elapsedTime": 1800
-  }
-}
-```
+Szenario der laufenden Übung, sonst `null`.
 
 #### POST `/api/sim/pause`
-Pausiert die laufende Simulation.
-
-**Response:**
-```json
-{
-  "ok": true,
-  "paused": true
-}
-```
+Hält die Übung an und stoppt den Worker. Mit `{"end":true}` endet sie endgültig.
 
 #### POST `/api/sim/step`
-Führt einen einzelnen Simulationsschritt aus.
+Rückt die Übung um einen Schritt vor.
 
-**Response:**
-```json
-{
-  "ok": true,
-  "step": 5,
-  "events": [
-    {
-      "type": "string",
-      "description": "string",
-      "timestamp": "ISO-8601 timestamp"
-    }
-  ]
-}
-```
+**Response:** `{"ok":true,"finished":false,"step":5,"elapsedMinutes":20,"actions":[…],"rejected":[…]}`
+
+Kein Schritt: `{"ok":false,"reason":"waiting_for_roles"}`, `paused`, `finished`, `not_running` oder `step_in_progress`. Das sind normale Zustände mit HTTP 200.
+
+#### Interne Routen des Hauptservers
+Nur vom eigenen Rechner und mit `X-EINFO-Service-Token`: `GET /api/internal/simulation-status`, `GET /api/internal/simulation-unclear`, `POST /api/internal/simulation-start`, `-halt`, `-step` und `-worker` (`{"aktiv":true|false}` startet oder stoppt den Worker). `POST /api/internal/chatbot-step` gibt es nicht mehr.
 
 ---
 
@@ -2067,7 +2027,7 @@ Admin-only. Liefert die Vorlagen samt jeweiliger Revision aus Config.
 #### PUT `/api/admin/scenario-templates/:id`
 Admin-only. Body: `{"template":{"id":"...","title":"..."},"revision":0}`.
 Revision 0 legt neu an; bestehende Vorlagen benötigen die aktuelle Revision.
-Ein Konflikt liefert HTTP 409. Die Vorlagen-ID ist unveränderlich.
+Ein Konflikt liefert HTTP 409. Die Vorlagen-ID ist unveränderlich. Ein fehlerhaftes `drehbuch` liefert HTTP 400 mit allen Fehlern samt Pfad.
 
 #### DELETE `/api/admin/scenario-templates/:id`
 Admin-only. Body: `{"revision":1}`; löscht ausschließlich die aktuelle Revision.
@@ -2629,15 +2589,6 @@ MEM_RAG_LONG_TOP_K=12
 ### Simulation
 
 ```bash
-# Simulation Worker-Intervall (ms)
-SIM_WORKER_INTERVAL_MS=60000
-
-# Max. Wiederholungsversuche
-SIM_MAX_RETRIES=3
-
-# Wiederholungsverzögerung (ms)
-SIM_RETRY_DELAY_MS=5000
-
 # Haupt-Server-URL
 MAIN_SERVER_URL=http://localhost:4040
 
@@ -2689,7 +2640,7 @@ Speicherort: `/home/user/EINFO/server/data/conf/`
 
 Speicherort: PostgreSQL Config; Installationsseeds: `server/db/seeds/scenarios/`
 
-- **hochwasser_feldkirchen.json**: Hochwasser-Szenario
+- **hochwasser_feldkirchen.json**: Hochwasser im Bezirk Feldkirchen
 - **sturm_bezirk.json**: Sturm-Szenario
 - **hochwasser_basic.json**: Basis-Hochwasser-Szenario
 
@@ -2840,13 +2791,7 @@ curl -X POST http://localhost:3001/api/chat \
 ```bash
 curl -X POST http://localhost:3001/api/sim/start \
   -H "Content-Type: application/json" \
-  -d '{
-    "scenarioId": "hochwasser_feldkirchen",
-    "options": {
-      "autoStep": true,
-      "stepIntervalMs": 120000
-    }
-  }'
+  -d '{"scenarioId": "hochwasser_feldkirchen"}'
 ```
 
 ### Beispiel 7: Fahrzeuge in der Nähe finden
@@ -3049,11 +2994,11 @@ Kontaktänderung für nicht archivierte Kacheln aller Arten und Status. Authenti
 
 Basis: `/api/admin/ki-benchmark`. Die Routen werden nur bei `EINFO_KI_BENCHMARK=1` eingebunden. Die optionale SQL-Installation in Core und Config ist separat nötig; siehe `docs/INSTALLATION.md`. Alle Anfragen erfordern eine gültige Sitzung mit Admin-Rolle, Schreibzugriffe zusätzlich einen entsperrten Master-Key. Der Server übernimmt die Benutzer-ID ausschließlich aus der Sitzung. Die normale Wartungssperre bleibt wirksam; Antworten sind nicht cachebar. Fehlende Modul-Tabellen ergeben HTTP 503. Der Schalter steuert allein die Verfügbarkeit des Moduls. Die Installation lässt die separate Ausführungsberechtigung ausgeschaltet. Ab Config-Modulrevision 3 setzen Administratoren sie mit `PUT /execution-grant` (Freigeben nur mit entsperrtem Master-Key); die Anwendung ruft dafür ausschließlich die protokollierende Datenbankfunktion `ki_benchmark_set_execution` auf und hat kein direktes Schreibrecht. Alternativ offline mit `sudo bash modules/ki-benchmark/install.sh enable` bzw. `disable`. Jede Änderung wird mit Zeitpunkt, Werkzeug, Systembenutzer, Rechner und bei `adminpanel` dem ESAS-Benutzer in Config protokolliert.
 
-`POST /models` liest für `{task}` die konfigurierten Serverkennungen und Bezeichnungen, das Basismodell und das wirksame Zeitlimit. Mit zusätzlicher `serverId` sowie optionalem `offset` (0, 20, …) prüft der Dienst bis zu 20 installierte Modelle. Unterstützt sind `start`, `operations`, `chat`, `summarization`, `situation-question`, `analysis` `rag` (Geo-Suche mit der Chat-Konfiguration) und `scan` (nur Modelle mit Bilderkennung). Antwort mit `models`, `excluded`, `version` und `nextOffset`. Der Wert `inventoryId` kann im jeweiligen Kandidaten an `POST /prepare` übergeben werden. Abweichungen bei Server, Modell-Digest oder Ollama-Version verhindern die Planung. Die Angabe ersetzt keine serverseitige Prüfung.
+`POST /models` liest für `{task}` die konfigurierten Serverkennungen und Bezeichnungen, das Basismodell und das wirksame Zeitlimit. Mit zusätzlicher `serverId` sowie optionalem `offset` (0, 20, …) prüft der Dienst bis zu 20 installierte Modelle. Unterstützt sind `chat`, `summarization`, `situation-question`, `analysis`, `rag` (Geo-Suche mit der Chat-Konfiguration) und `scan` (nur Modelle mit Bilderkennung). Antwort mit `models`, `excluded`, `version` und `nextOffset`. Der Wert `inventoryId` kann im jeweiligen Kandidaten an `POST /prepare` übergeben werden. Abweichungen bei Server, Modell-Digest oder Ollama-Version verhindern die Planung. Die Angabe ersetzt keine serverseitige Prüfung.
 
 `POST /profile` nimmt für einen vollständigen Textvergleich `{task,runId,index,rollback:false}` mit nullbasiertem Gruppenindex oder zum Rückfall `{task,rollback:true}` entgegen. Unterstützt sind `chat` und `summarization`. Die erste Antwort liefert nur die Vorschau. Erst dieselbe Anfrage mit `confirmed:true` und der zurückgegebenen `confirmation` speichert nach erneuter Prüfung. Keine freien Parameter oder URLs. Der Rückfall ist auch bei entzogener Ausführungsfreigabe möglich, solange das installierte Modul zugänglich ist. Der Modulstatus nennt die verfügbaren Aufgaben in `rollbackTasks`.
 
-Der optionale Übungsdienst unterstützt die lange Hochwasserübung, Standardläufe für Stabschat, Zusammenfassung, Lagefragen, Lageanalyse, Simulationsstart und einzelne Simulationsschritte sowie Läufe mit den aktiven eigenen Fällen einer Textaufgabe. Bei fehlender Freigabe bleiben die Steuerbefehle gesperrt. Vor der Aufnahme prüft der Dienst den inaktiven Arbeitsbereich (geplant oder beendet) ohne Demo. Nach dem Warten auf laufende Anfragen und nach dem Setzen der Datenbanksperren prüft er die Sitzung, den Master-Lock, den Arbeitsbereich, Fetcher, Chatbot, Worker, Scan-Warteschlange und Sicherungen erneut. Externe Schreiber müssen nachweislich gestoppt sein. Eine fehlende explizite Bestätigung (Startdialog bzw. `externalWritersConfirmed:true` oder `EINFO_EXTERNAL_WRITERS=0`) sperrt die Aufnahme, ebenso `EINFO_EXTERNAL_WRITERS=1`. Die Bestätigung allein beweist keinen Prozessstillstand. Der Dienst prüft zusätzlich in Core, Config und Geo auf fremde Verbindungen. Auch ein zweiter Client mit gleichem Anwendungsnamen sperrt die Aufnahme. Der Dienst beendet keine fremden Sitzungen.
+Der optionale Übungsdienst unterstützt Standardläufe für Stabschat, Zusammenfassung, Lagefragen, Lageanalyse, Geo-Suche und Meldezettel-Scan sowie Läufe mit den aktiven eigenen Fällen einer Textaufgabe. Bei fehlender Freigabe bleiben die Steuerbefehle gesperrt. Vor der Aufnahme prüft der Dienst den inaktiven Arbeitsbereich (geplant oder beendet) ohne Demo. Nach dem Warten auf laufende Anfragen und nach dem Setzen der Datenbanksperren prüft er die Sitzung, den Master-Lock, den Arbeitsbereich, Fetcher, Chatbot, Worker, Scan-Warteschlange und Sicherungen erneut. Externe Schreiber müssen nachweislich gestoppt sein. Eine fehlende explizite Bestätigung (Startdialog bzw. `externalWritersConfirmed:true` oder `EINFO_EXTERNAL_WRITERS=0`) sperrt die Aufnahme, ebenso `EINFO_EXTERNAL_WRITERS=1`. Die Bestätigung allein beweist keinen Prozessstillstand. Der Dienst prüft zusätzlich in Core, Config und Geo auf fremde Verbindungen. Auch ein zweiter Client mit gleichem Anwendungsnamen sperrt die Aufnahme. Der Dienst beendet keine fremden Sitzungen.
 
 Während der eigenen Wartung sind nur die exakten Steuerpfade für Status, Pause und Abbruch über eine gültige Admin-Sitzung erreichbar. Diese Zugriffe verlängern die Sitzung nicht. Eine Rücksicherung öffnet keine dieser Ausnahmen. Bei unklarer Rücknahme bleibt die Wartung gesperrt.
 
@@ -3064,7 +3009,7 @@ Bei der bestehenden Admin-Anfrage `GET /api/user/admin/worker/config` zeigt der 
 | GET | `/` | Installationsstatus, `disabled`, wirksames `enabled`, `executionAvailable` (Dienst geladen und SQL-Freigabe wirksam), Katalogversion sowie `execution` mit `granted` (gespeicherte Ausführungsfreigabe) und `lastChange` (`enabled`, `changedAt`, `user`, `host`, `tool` = `install.sh` oder `adminpanel`, `esasUser` bei `adminpanel` sonst `null`; ohne Änderung `null`) sowie `adminPanel` (Freigabe über das Adminpanel möglich, ab Config-Modulrevision 3). |
 | PUT | `/execution-grant` | Nur `{"enabled":true}` oder `{"enabled":false}`. Admin-Rolle; Freigeben zusätzlich mit entsperrtem Master-Key (sonst 423), ohne aktiven Stab und Demomodus, ohne Wartungsmarker und bei aktiviertem Modul (sonst 409). Sperren ist immer möglich, außer während einer Wartung. Antwort `enabled`, `previous`, `changed` und der neue `execution`-Status. Ältere Modulrevision: 409 mit Hinweis auf `--mit-benchmark`. |
 | GET | `/execution` | Aktueller und letzter Lauf des Prozesses, Wartungsstatus. `last.error` nennt fachliche Ablehnungsgründe im Klartext, bei unerwarteten Fehlern nur einen allgemeinen Hinweis; die Fehlerart steht im Serverprotokoll. |
-| POST | `/prepare` | Mit `{"mode":"long","tasks":["operations"]}` die Hochwasserübung planen. Für Standardläufe genau eine Aufgabe (`chat`, `summarization`, `situation-question`, `analysis`, `rag` = Geo-Suche, `start` oder `operations`) mit `mode` gleich `quick` oder `full` wählen; `operations` umfasst dabei die 82 Einzelschritte. `knowledge-quick` und `knowledge-full` (nur `chat`) messen den Stabschat mit dem aktuellen Wissensindex; der Plan enthält den Fingerabdruck `knowledge` (`embedding`, `index`, `limits`, `digest`). Fehlt ein passender Index oder das Embedding-Modell: 409. Mit `{"mode":"scan","tasks":["scan"]}` werden alle aktiven Feldreferenzen der Meldezettel geplant (höchstens 500, ohne `profileChoices`). Mit `mode` gleich `custom` und genau einer Textaufgabe werden alle aktiven eigenen Fälle dieser Aufgabe geplant (keine `customCaseIds` vom Client, ausschließlich fiktive Textfälle ohne zusätzlichen Kontext). Die Antwort enthält die Lauf-ID. Für einen reinen GPU-Vergleich kann `profileChoices` den Wert `{"temperature":[],"contexts":[],"gpuLayers":[null,10,20,30]}` enthalten. Dabei steht `null` für die automatische Auswahl durch Ollama. |
+| POST | `/prepare` | Für Standardläufe genau eine Aufgabe (`chat`, `summarization`, `situation-question`, `analysis`, `rag` = Geo-Suche) mit `mode` gleich `quick` oder `full` wählen. `knowledge-quick` und `knowledge-full` (nur `chat`) messen den Stabschat mit dem aktuellen Wissensindex; der Plan enthält den Fingerabdruck `knowledge` (`embedding`, `index`, `limits`, `digest`). Fehlt ein passender Index oder das Embedding-Modell: 409. Mit `{"mode":"scan","tasks":["scan"]}` werden alle aktiven Feldreferenzen der Meldezettel geplant (höchstens 500, ohne `profileChoices`). Mit `mode` gleich `custom` und genau einer Textaufgabe werden alle aktiven eigenen Fälle dieser Aufgabe geplant (keine `customCaseIds` vom Client, ausschließlich fiktive Textfälle ohne zusätzlichen Kontext). Die Antwort enthält die Lauf-ID. Für einen reinen GPU-Vergleich kann `profileChoices` den Wert `{"temperature":[],"contexts":[],"gpuLayers":[null,10,20,30]}` enthalten. Dabei steht `null` für die automatische Auswahl durch Ollama. |
 | POST | `/prepare` | Alternativ ausschließlich `{"retryOf":"UUID-des-Ursprungslaufs"}` für die Fehlerwiederholung übergeben. Neue Lauf-ID, separater Start. Die JSON- und CSV-Ergebnisse enthalten `retryOf` und `originalIndex` (ab 0). |
 | POST | `/runs/:id/start` | Geplanten oder pausierten Lauf anfordern. Optionaler Body nur `{"externalWritersConfirmed":true}`: bestätigt für diesen Lauf, dass außer ESAS kein Programm in die Datenbanken schreibt (ersetzt `EINFO_EXTERNAL_WRITERS=0`; fremde Datenbanksitzungen werden weiterhin geprüft, `EINFO_EXTERNAL_WRITERS=1` sperrt). Vor der Annahme stoppt der Server laufende Fetcher-, Chatbot- und Workerprozesse (laufender Einmal-Import: 409) und startet genau diese nach Ende des Laufs (auch Pause, Abbruch, Fehler) wieder, außer eine Wartungssperre besteht fort. Vor dem ersten Modellaufruf je Server werden einmal alle geladenen Modelle entladen. HTTP 202 bestätigt nur die Annahme. Der Status zeigt den Ausgang der Sperrprüfung. |
 | POST | `/queue` | Mehrere geplante oder pausierte Läufe nacheinander ausführen: `{"runIds":["UUID",…],"continueOnFailure":true,"externalWritersConfirmed":true}`, 1 bis 50 Läufe in Ausführungsreihenfolge. 202 mit der ersten `runId` und `queued` (Zahl der folgenden). Vor jedem Lauf gelten dieselben Prüfungen wie bei `start`. Solange die Warteschlange läuft, lehnen `/models`, `/prepare`, `/profile`, `start` und `/queue` mit 409 ab. Pause und Abbruch beenden sie, zwischen zwei Läufen mit der ID aus `queue.current`. `GET /execution` liefert `queue` (`total`, `position`, `current`, `remaining`, `continueOnFailure`) und danach `lastQueue` (`total`, `completed`, `failed`, `open`, `reason`). Die Warteschlange liegt nur im Arbeitsspeicher. |
@@ -3076,9 +3021,9 @@ Bei der bestehenden Admin-Anfrage `GET /api/user/admin/worker/config` zeigt der 
 | POST | `/scan-import?confirmed=real-scan,privacy,reference` | Meldezettel als ZIP-Datei (`application/zip`, höchstens 200 MB, Format in `modules/ki-benchmark/MELDEZETTEL.md`). Ganze Blätter werden wie im Meldezettel-Scan in Feld-Ausschnitte zerlegt. 201 mit `{imported, revised, unchanged, sheets}`. Bei Fehlern 400 mit `error` und `details` (Zeile und Ursache), es wird nichts gespeichert. 423 bei gesperrtem Master-Key, 503 bei Wartung oder ausgelasteter Scan-Auswertung |
 | PUT | `/cases/:id` | Neue Revision, Body `{expectedVersion, definition}`; bisherige aktive Revision wird deaktiviert |
 | PATCH | `/cases/:id/enabled` | Aktivierung eines eigenen Falls über `{expectedVersion, enabled}` |
-| GET | `/runs` | Antwort `{runs, deletable}`. Bis zu 100 letzte Läufe mit Status und Fortschritt, ohne Rohantworten. `kind` nennt Aufgabe und Umfang (z. B. `chat/quick`, `operations/long`), `model` das erste Modell, `moreModels` weitere. `outdated` kennzeichnet Läufe, deren Testfälle nicht mehr dem aktuellen Katalog entsprechen (nicht startbar, kein Prüfpaket), `retryable` die Eignung für eine Fehlerwiederholung. `deletable` ist ab Core-Modulrevision 4 wahr. `knowledge` kennzeichnet Läufe mit Wissensbasis (vertrauliches Prüfpaket). Bei geplanten oder pausierten Läufen kennzeichnet `exercise` eine Hochwasserübung und `textRun` den Textmodus, etwa `chat/quick` |
+| GET | `/runs` | Antwort `{runs, deletable}`. Bis zu 100 letzte Läufe mit Status und Fortschritt, ohne Rohantworten. `kind` nennt Aufgabe und Umfang (z. B. `chat/quick`), `model` das erste Modell, `moreModels` weitere. `outdated` kennzeichnet Läufe, deren Testfälle nicht mehr dem aktuellen Katalog entsprechen (nicht startbar, kein Prüfpaket), `retryable` die Eignung für eine Fehlerwiederholung. `deletable` ist ab Core-Modulrevision 4 wahr. `knowledge` kennzeichnet Läufe mit Wissensbasis (vertrauliches Prüfpaket). Bei geplanten oder pausierten Läufen nennt `textRun` den Textmodus, etwa `chat/quick` |
 | DELETE | `/runs/:id` | Genau einen Lauf mit Ergebnissen und Fachbewertungen löschen. Admin-Rolle und entsperrter Master-Key (sonst 423). Antwort `{deleted:true, id}`. 404 bei unbekanntem Lauf, 409 bei laufendem oder wiederherzustellendem Lauf, bei offener Wartung für diesen Lauf, bei einer geplanten oder pausierten Fehlerwiederholung dieses Laufs und vor Core-Modulrevision 4. Audit `kiBenchmark.deleteRun` in `system_audit`. |
-| GET | `/runs/:id/review-package` | Nicht für Meldezettel-Scans und Läufe aus einem älteren Katalog (409 mit Grund). Prüfpaket mit Rohantworten für abgeschlossene fiktive Läufe (Standardläufe, eigene Textfälle, Hochwasserübung). Die Hochwasserübung liefert je Schritt `modelContextSha256` über das JSON der Modellnachrichten und `appliedOperations` aus dem Core-Nachweis (ohne bestätigte Anwendung `null`). Nur bei entsperrtem Master-Key. Läufe mit Wissensbasis: Schemaversion 2, `confidential: true`, `confidentialityNote`, `knowledge` (Fingerabdruck) und je Fall `knowledge.intent` sowie `knowledge.chunks` (`id`, `fileName`, `text`, `score`, `structured`, `reason`). Geo-Suche: je Fall `geo` mit fiktivem Bestand, erwarteten und gelieferten Kennungen und `exactSet`. Stabschat-Fälle nennen in `source` die maßgebliche Quelldatei und Seite (`null`: keine Fundstelle in den Unterlagen). Sonst Schemaversion 1, `runId`, `planDigest`, `catalogVersion`, bei Hochwasserübung und ScenarioPack `base` (`version`, `digest` des fiktiven Ausgangszustands), `cases` und `packageSha256` (SHA-256 des kompakten JSON vor Anfügen der Prüfsumme). Danach folgen `run`, `measurements` und `descriptionSha256` (Prüfsumme über diese beiden), nicht Teil von `packageSha256`. `run` (`format: "esas-ki-benchmark-lauf"`, `formatVersion: 1`): `test` (`kind`, `title`, `cases`, `repetitions`, `steps`, `parameterComparison`, `retryOf`), `status`, `failure`, Zeitpunkte, `catalogVersion`, `templateDigest`, je Modellvariante in `models` Name, Digest, Server, `baseline`, `options` (gesendete Parameter; fehlt `num_gpu`, entscheidet Ollama), `think`, `timeoutMs`, `ollamaVersion`, `modelDefaults` (Vorgaben des Modellpakets, z. B. `presence_penalty`), `details` und `settings` (Aufgabenwerte, bei Chat samt `rag`) sowie `knowledge` (Embedding-Modell, Index, Suchgrenzen). `settingsComplete: false`: Lauf vor dieser Erweiterung geplant, `modelDefaults`, `details` und `settings` fehlen. `measurements`: je Fall `index` und Zeiten, Token und Speicher. |
+| GET | `/runs/:id/review-package` | Nicht für Meldezettel-Scans und Läufe aus einem älteren Katalog (409 mit Grund). Prüfpaket mit Rohantworten für abgeschlossene fiktive Läufe (Standardläufe, eigene Textfälle). Frühere Simulationsläufe (`start`, `operations`) bleiben lesbar, sind aber nicht startbar und liefern kein Prüfpaket. Nur bei entsperrtem Master-Key. Läufe mit Wissensbasis: Schemaversion 2, `confidential: true`, `confidentialityNote`, `knowledge` (Fingerabdruck) und je Fall `knowledge.intent` sowie `knowledge.chunks` (`id`, `fileName`, `text`, `score`, `structured`, `reason`). Geo-Suche: je Fall `geo` mit fiktivem Bestand, erwarteten und gelieferten Kennungen und `exactSet`. Stabschat-Fälle nennen in `source` die maßgebliche Quelldatei und Seite (`null`: keine Fundstelle in den Unterlagen). Sonst Schemaversion 1, `runId`, `planDigest`, `catalogVersion`, `cases` und `packageSha256` (SHA-256 des kompakten JSON vor Anfügen der Prüfsumme). Danach folgen `run`, `measurements` und `descriptionSha256` (Prüfsumme über diese beiden), nicht Teil von `packageSha256`. `run` (`format: "esas-ki-benchmark-lauf"`, `formatVersion: 1`): `test` (`kind`, `title`, `cases`, `repetitions`, `steps`, `parameterComparison`, `retryOf`), `status`, `failure`, Zeitpunkte, `catalogVersion`, `templateDigest`, je Modellvariante in `models` Name, Digest, Server, `baseline`, `options` (gesendete Parameter; fehlt `num_gpu`, entscheidet Ollama), `think`, `timeoutMs`, `ollamaVersion`, `modelDefaults` (Vorgaben des Modellpakets, z. B. `presence_penalty`), `details` und `settings` (Aufgabenwerte, bei Chat samt `rag`) sowie `knowledge` (Embedding-Modell, Index, Suchgrenzen). `settingsComplete: false`: Lauf vor dieser Erweiterung geplant, `modelDefaults`, `details` und `settings` fehlen. `measurements`: je Fall `index` und Zeiten, Token und Speicher. |
 | POST | `/runs/:id/review-package` | Claude-Bewertung als JSON mit unveränderter `runId`, `packageSha256` und vollständigem Array `cases`. Je Fall `index`, `answerSha256` (UTF-8 der Rohantwort), `factsValid`, `contextValid`, `score` (0–3), `note` (1–1.000 Zeichen). Atomare neue Revisionen mit Prüferart ki und importierendem Administrator. Bei Abweichung HTTP 409. |
 | GET | `/runs/:id/reviews/:index` | Nur mit entsperrtem Master-Key und Modul-Core ab Version 3. Genau ein Fall eines abgeschlossenen Laufs mit vertraulicher Rohantwort und letzter Fachprüfung. Index ab 0. |
 | POST | `/runs/:id/reviews/:index` | Neue menschliche Revision mit `score` (0–3) und `revision` (zuletzt gelesener Stand, initial 0), `factsValid` und `contextValid` als Wahrheitswerten sowie `note` mit 1 bis 1.000 Zeichen. HTTP 201 mit neuer Revision, 409 bei Konflikt. |
