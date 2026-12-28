@@ -64,11 +64,17 @@ const parts=source=>source.replace(/\b(stk|ca|str|bzw|inkl|usw|tel|nr)\./g,"$1 "
 const ABSAGE=/\bkeine?n?\b(?! zeit)|\bnicht\b(?! nur)|\babgesagt\b|\bstorn|\bverschoben\b|\bentf(ae|a)ll|\b(zu|ab)gewartet\b|\babgesehen\b|\bzurueckgezogen\b|\bzurueckgestellt\b/;
 const BITTE=/\b(koennen|koennt|koennten|koenntet|wuerden|wuerdet) (sie|ihr|wir)\b/;
 const BERICHT=/\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschlossen) (wurden?|sind|ist)\b|\b(sind|ist|wurden?|haben|hat)\b.*\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschlossen|erhalten|uebernommen|evakuiert|geraeumt|in betrieb|unterwegs)\b|^\s*(danke|vielen dank|zur information|zur kenntnis|info)\b/;
+// Laufende Tätigkeiten: „Sandsäcke werden gerade geliefert“, „Wir bringen …“, „Das Rote Kreuz evakuiert …“. Ein Auftrag stellt das
+// Verb anders: „sind zu liefern“, „müssen geliefert werden“, „Liefert …“.
+const TAETIG="geliefert|gebracht|transportiert|verladen|zugestellt|angeliefert|verbaut|verlegt|abgeholt|evakuiert|geraeumt|gefuellt|aufgebaut";
+const LAUFEND=new RegExp(`\\b(wird|werden)\\b.*\\b(${TAETIG})\\b|\\bwir (liefern|bringen|transportieren|verlegen|verbauen|fuellen|evakuieren|raeumen|holen)\\b|\\S \\S*.*\\b(liefert|bringt|transportiert|verlegt|verbaut|evakuiert|raeumt|holt)\\b|\\b(auf dem weg|in zustellung)\\b`);
+const KEIN_BERICHT=/\b(bitte|ersuchen?|wann|wo|wie|ob|welche[rmsn]?|muss|muessen|soll|sollen|sollten|zu (liefern|bringen|evakuieren|raeumen))\b/;
+const laeuft=source=>LAUFEND.test(source)&&!KEIN_BERICHT.test(source);
 const FRAGE=/\?|\b(wie (steht|hoch|viele?|ist|lange|weit|steht)|welche[rmsn]?|wann|wo|ob)\b|\bbitte um (meldung|auskunft|bekanntgabe|mitteilung|lagebericht|rueckmeldung)|\bersuche um (meldung|auskunft|bekanntgabe|mitteilung|lagebericht|rueckmeldung)/;
 export function ruleIntent(text){
   const source=norm(text);
   if(/\?/.test(text)&&!ABSAGE.test(source.split("?")[0]))return BITTE.test(source)?"auftrag":"frage";
-  return ABSAGE.test(source)?"absage":BERICHT.test(source)?"bericht":FRAGE.test(source)?"frage":"auftrag";
+  return ABSAGE.test(source)?"absage":BERICHT.test(source)||laeuft(source)?"bericht":FRAGE.test(source)?"frage":"auftrag";
 }
 
 /** Prüft die Modellantwort auf exaktes JSON mit genau den erlaubten Werten. null = unbrauchbar. */

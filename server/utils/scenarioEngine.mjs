@@ -64,7 +64,8 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
         answer(msg.nr,msg.rolle,a.stelle,a.antworten.find(x=>fits(x.wenn)).text);
       }else if(art==="f"){
         const {g,m}=measures.find(x=>x.m.id===id),alt=state.gefahren[g.id].massnahmen[id];
-        if(alt?.wirksam_min!=null)continue;
+        // Einheiten: Der Auftrag allein genügt nicht, wirksam ist erst die Zuteilung.
+        if(alt?.wirksam_min!=null||m.einheiten)continue;
         const r=m.ressource&&script.ressourcen.find(x=>x.id===m.ressource),menge=r?Math.min(state.bestand[r.id],m.menge_min-(alt?.menge??0)):0;
         if(r&&!menge)continue;
         if(r)deliver(r,menge,m.ort,msg.rolle);
@@ -142,13 +143,17 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
     else continue;
     tasks.push({massnahme:m.id,rolle:m.zustaendig,titel:m.beschreibung,beschreibung:m.auftrag,status:AUFGABENSTATUS[state.aufgaben[m.id].stand]});
   }
-  // Unbesetzter S3 teilt jeder Einsatzstelle ohne Einheit eine zu, unbesetzter S2 führt den Status. Bis zum Schluss bleibt
+  // Unbesetzter S3 teilt jeder Einsatzstelle Einheiten zu, unbesetzter S2 führt den Status. Bis zum Schluss bleibt
   // mindestens eine Einsatzstelle „In Bearbeitung“.
   let laufend=Object.values(spalten).filter(s=>s==="in-bearbeitung").length;
   for(const [key,min] of Object.entries(state.angelegt)){
     const spalte=spalten[key],nach=script.einsatzstellen.find(e=>e.id===key).erledigt_nach_min;
     if(min===now||!["neu","in-bearbeitung"].includes(spalte))continue;
-    if(!active.has("S3")&&!(einheiten[key]>0))assign.push(key);
+    if(!active.has("S3")){
+      // Mindestens eine Einheit, für eine beauftragte Maßnahme so viele, wie das Drehbuch verlangt.
+      const soll=Math.max(1,...measures.filter(({g,m})=>m.einheiten?.einsatzstelle===key&&state.auftraege[m.id]!==undefined&&state.gefahren[g.id].status==="offen").map(({m})=>m.einheiten.anzahl));
+      for(let n=einheiten[key]??0;n<soll;n++)assign.push(key);
+    }
     if(active.has("S2"))continue;
     if(spalte==="neu"){moves.push({key,nach:"in-bearbeitung"});laufend++;}
     else if(nach!==undefined&&now>=min+nach&&laufend>1){moves.push({key,nach:"erledigt"});laufend--;note(`Einsatzstelle erledigt: ${script.einsatzstellen.find(e=>e.id===key).titel}`);}

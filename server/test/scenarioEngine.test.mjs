@@ -94,6 +94,19 @@ test("die Schrittweite ändert die Folgen nicht: fällige Stufen kommen vor der 
     assert.equal(r.state.gefahren[g.id].stufe,g.eskalation.filter(e=>g.start_min+e.nach_min<wirksam).length,`Schrittweite ${takt}`);
   }
 });
+test("Maßnahme mit Einheiten: Auftrag allein wirkt nicht, der unbesetzte S3 teilt so viele zu wie verlangt (Codex)",()=>{
+  const d=structuredClone(script),g=d.gefahren[0],stelle=START[0];g.massnahmen=[{id:"abstuetzen",beschreibung:"Decke abstützen",zustaendig:"S3",frist_min:20,wirkt_nach_min:0,einheiten:{einsatzstelle:stelle,anzahl:2},auftrag:"Bitte zwei Fahrzeuge zum Hauptplatz entsenden."}];
+  assert.deepEqual(scriptErrors(d,{durationMinutes:90}),[]);
+  const lauf=wieViele=>{
+    let z=initialState(d),nr=0,frei=[],da=0;const verlangt=[];
+    while(z.minute<30){
+      const r=scenarioStep(d,z,{angemeldet:["LTSTB","S4"],einheiten:{[stelle]:da},spalten:{[stelle]:"in-bearbeitung"},meldungen:frei.map(a=>({nr:++nr,rolle:"S3",erkannt:[{ziel:"f:"+a.massnahme,ort:"",menge:0}]}))});
+      z=r.state;frei=r.auftraege;const neu=r.zuteilen.filter(k=>k===stelle).length;verlangt.push(neu);da=Math.min(wieViele,da+neu);
+    }
+    return {status:z.gefahren[g.id].status,verlangt};
+  };
+  assert.equal(lauf(1).status,"offen");const voll=lauf(5);assert.equal(voll.status,"entspannt");assert.equal(voll.verlangt.reduce((a,b)=>a+b),2);
+});
 test("Vorrat: voll, teilweise, leer, nie negativ",()=>{
   const r=play({aktionen:{5:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],10:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],15:[["S4",[damm("r:pumpen",1,"hauptplatz")]]]}});
   assert.deepEqual(r.messages.filter(m=>m.anvon==="LST"&&m.bezugNr).map(m=>m.information),[
@@ -166,6 +179,9 @@ test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
     ["Die 200 Sandsäcke sind bei der Tiebelbrücke eingetroffen.",[]],["Es werden keine Sandsäcke mehr benötigt.",[]],["Altenheim wird vorerst nicht evakuiert.",[]],["Evakuierung des Altenheims abgesagt.",[]],["Lagebesprechung um 10:30 Uhr im Stabsraum.",[]],
     ["Danke für die Lieferung der Sandsäcke.",[]],["Mit der Evakuierung des Altenheims wird noch zugewartet.",[]],["Lieferung von 200 Stk. Sandsäcken zum Damm veranlassen.",[damm()]],
     ["Ist die B94 gesperrt?",a("a:b94")],["Bitte um Meldung des Wasserstandes.",a("a:pegel")],["Hält der Damm noch?",a("a:damm")],["Wie ist der Pegel? Außerdem 200 Sandsäcke zur Tiebelbrücke.",[...a("a:pegel"),damm()]],
+    // Laufende Tätigkeiten sind Berichte (Codex), dieselben Wörter als Auftrag bleiben Aufträge.
+    ["200 Sandsäcke werden gerade zur Tiebelbrücke geliefert.",[]],["Wir bringen 200 Sandsäcke zur Tiebelbrücke.",[]],["Die FF Feldkirchen liefert 200 Sandsäcke zur Tiebelbrücke.",[]],["Das Altenheim wird soeben evakuiert.",[]],["Das Rote Kreuz evakuiert das Altenheim Sonnenschein.",[]],
+    ["200 Sandsäcke müssen zur Tiebelbrücke geliefert werden.",[damm()]],["Liefert 200 Sandsäcke zur Tiebelbrücke!",[damm()]],["200 Sandsäcke werden bei der Tiebelbrücke benötigt.",[damm()]],["Wir benötigen 200 Sandsäcke bei der Tiebelbrücke.",[damm()]],["200 Sandsäcke sind zur Tiebelbrücke zu liefern.",[damm()]],["Das Altenheim muss evakuiert werden.",evak],
     ["Bitte 3 Hubschrauber entsenden",a("unbekannt")]])assert.deepEqual(k(text),soll,text);
   assert.deepEqual(k("200 Stück",[{ziel:"r:sandsaecke",fehlt:["menge"]}]),[damm(undefined,200,"")]);
   assert.deepEqual(k("Zur Tiebelbrücke!",[{ziel:"r:sandsaecke",fehlt:["ort"]}]),[damm(undefined,0)]);
