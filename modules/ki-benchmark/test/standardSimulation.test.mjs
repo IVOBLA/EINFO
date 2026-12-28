@@ -15,7 +15,6 @@ test("Fallvorgabe enthält nur die im Katalogtext genannten fiktiven Zusätze",(
     protocol:[{nr:17,sender:"S3",recipient:"POL",content:"Rückfrage Nr. 17: Bitte bestätigte Lage melden."}]});
   const revision=standardCases.find(f=>f.id==="operations-flood-bridge-revision");
   assert.deepEqual(seedFor(revision).incidents,[{key:"i1",title:"Einsatzstelle i1"}]);
-  assert.equal(isStandardSimulationCase(standardCases.find(f=>f.context?.phase==="experimental")),false);
   assert.equal(isStandardSimulationCase({...external,prompt:"verändert"}),false);
 });
 

@@ -155,11 +155,7 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
       plan #>> '{0,model,name}' AS model,plan #>> '{-1,model,name}' IS DISTINCT FROM plan #>> '{0,model,name}' AS "moreModels",plan #>> '{0,retryOf}' AS "retryOf",plan #>> '{0,knowledge,digest}' IS NOT NULL AS knowledge,
       COALESCE(plan #>> '{0,fixture,task}'='scan',false) AS scan,
       CASE WHEN status IN ('queued','paused') THEN COALESCE(plan #>> '{0,fixture,id}'='hochwasser-001' AND plan #>> '{0,sequence,total}'='100',false) ELSE false END AS exercise,
-      CASE WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='experimental'
-        AND plan #>> '{0,fixture,context,phase}'='experimental' THEN 'operations/experimental'
-        WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='pack-course'
-        AND plan #>> '{0,fixture,id}'='pack-verlauf-001' THEN 'operations/pack-course'
-        WHEN status IN ('queued','paused') AND (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}')=ANY($1::text[])
+      CASE WHEN status IN ('queued','paused') AND (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}')=ANY($1::text[])
         THEN (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}') END AS "textRun"
       FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100`,[STARTABLE_TEXT_RUNS])).rows.map(describeRun));
   const canDeleteRuns=()=>coreTransaction(async client=>await coreRevision(client)>=4);

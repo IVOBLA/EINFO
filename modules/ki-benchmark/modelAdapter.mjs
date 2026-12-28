@@ -130,7 +130,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       // static reference lists with the current authoritative Core snapshot.
       // Standard start/step cases in the fictional base (3.5) are also
       // evaluated against the authoritative Core identities (e.g. incident i1).
-      const coreContext=item.sequence||phase==="experimental"||(simulation&&prepared?.validationContext!==undefined);
+      const coreContext=item.sequence||(simulation&&prepared?.validationContext!==undefined);
       const evaluationFixture=coreContext?{...fixture,context:{phase,...sequenceValidationContext(prepared?.validationContext)}}:fixture;
       // A production application probe has its own authoritative scope and
       // revision context. A generic model call may still measure schema only,

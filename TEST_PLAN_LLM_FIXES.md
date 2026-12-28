@@ -399,7 +399,6 @@ cat /home/user/EINFO/server/data/scenario_config.json
 
 1. **LLM-Abhängigkeit:** Fixes funktionieren nur wenn LLM überhaupt antwortet
 2. **Ollama muss laufen:** Ohne Ollama keine LLM-Calls möglich
-3. **Experimenteller Modus:** Fixes betreffen nur normale Simulation, nicht `experimental_szenariopack`
 4. **Netzwerk-Timeouts:** Bei langsamen LLM-Responses können Timeouts auftreten
 
 ---

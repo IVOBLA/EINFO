@@ -1,4 +1,4 @@
-// Fixed starting state for Hochwasserübung and ScenarioPack (work order 3.3).
+// Fixed starting state for the Hochwasserübung (work order 3.3).
 // It is created only inside each rolled-back probe transaction: no incidents,
 // no protocol, no tasks, no online roles (every Stabsstelle is simulated).
 // Change the version whenever this definition or its meaning changes; runs

@@ -22,7 +22,6 @@ test('initial reference fixtures supply phase, roles and protocol references',as
   assert.equal(evaluateCase(get('operations-request-police'),{raw:JSON.stringify(response),done:true}).finalSchemaValid,true);
   assert.deepEqual(get('start-power-island').context.activeRoles,['S3','S4']);
   assert.deepEqual(get('operations-active-s2').context.incidentIds,['i1']);
-  assert.equal(get('operations-experimental-only').context.phase,'experimental');
 });
 
 test('even complete JSON marked truncated is invalid for simulation',()=>{

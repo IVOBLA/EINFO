@@ -10,8 +10,8 @@ Konsolenbefehle `install.sh enable|disable|preflight` bleiben als Alternative. K
 keine Lasttests auf dem Stabsserver.
 
 Ausführbar sind Stabschat (ohne und mit Wissensbasis), Geo-Suche, Zusammenfassung, Lageanalyse, Lagefragen,
-Simulationsstart, einzelne Simulationsschritte, die Hochwasserübung (100 Schritte), die 21 ScenarioPack-Fälle, der
-ScenarioPack-Verlauf (36 Takte) sowie die aktiven eigenen Textfälle. Der Meldezettel-Scan liest importierte
+Simulationsstart, einzelne Simulationsschritte, die Hochwasserübung (100 Schritte)
+sowie die aktiven eigenen Textfälle. Der Meldezettel-Scan liest importierte
 Feldreferenzen; Format und Import beschreibt `MELDEZETTEL.md`.
 
 **Während eines Laufs:**
@@ -105,8 +105,6 @@ teilweise auf die CPU aus; sie laufen, aber langsamer. Die gemessene Belegung st
 | 8 | Simulationsstart · alle Standardfälle | 22 |
 | 9 | Einzelne Simulationsschritte · alle Standardfälle | 82 |
 | 10 | Hochwasserübung | 100 |
-| 11 | ScenarioPack · 21 Protokollfälle | 21 |
-| 12 | ScenarioPack · durchgehender Verlauf | 36 |
 | 13 | Meldezettel-Scan (nach Import, nur Modelle mit Bilderkennung) | je Import |
 
 **Dauer hochrechnen:** `Kurztestdauer / 10 × Fälle × (1 + Kandidaten) × Wiederholungen`, dazu das Laden je Modell.

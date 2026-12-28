@@ -10,7 +10,7 @@ import {isScanBenchmarkField} from "../../server/services/scan/scanAi.mjs";
 import {CATALOG_VERSION,standardCases,catalogCoverage} from "./catalog.mjs";
 import {candidateProfiles,taskConfigurationFingerprint,configTask} from "./profiles.mjs";
 import {verifyReviewedOcrFixture,verifyReviewedOcrReference} from "./ocrFixtures.mjs";
-import {buildExecutionPlan,sequenceMinimum} from "./runner.mjs";
+import {buildExecutionPlan,SEQUENCE_MINIMUM} from "./runner.mjs";
 import {createOllamaAdapter,isRemoteOllamaModel,assertBenchmarkModelCapabilities} from "./ollama.mjs";
 
 const tasks=["start","operations","chat","situation-question","analysis","summarization","scan","rag"];
@@ -28,7 +28,7 @@ const requiredByTask=Object.fromEntries(catalogCoverage().map(row=>[row.task,row
 const MAX_PLAN_BYTES=32*1024*1024;
 
 export function createConfiguredRunPlanner({repository,authorize,loadConfiguration,localBaseUrl,
-  executionTasks,experimentalOnly=false,standardSimulationOnly=false,loadSummaryOverrides,loadStandardScans,loadLongCases=loadExerciseCases,casesOf=task=>standardCases.filter(f=>f.task===task),
+  executionTasks,loadSummaryOverrides,loadStandardScans,loadLongCases=loadExerciseCases,casesOf=task=>standardCases.filter(f=>f.task===task),
   createClient=baseUrl=>createOllamaAdapter({baseUrl}),seed=12345,numBatch=512}){
   if(typeof repository?.create!=="function"||typeof repository?.settings!=="function"||
     typeof repository?.listCustomCases!=="function"||typeof authorize!=="function"||
@@ -55,8 +55,6 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
     requireUnique(selectedTasks,"Doppelte Aufgabenart");
     requireUnique(customCaseIds,"Doppelte eigene Testfall-ID");
     if(selectedTasks.some(task=>!executable.has(task)))throw conflict("Produktiver Ausführungspfad für ausgewählte Aufgabenart fehlt");
-    if(experimentalOnly&&(mode!=="full"||selectedTasks.length!==1||selectedTasks[0]!=="operations"||!includeStandard||customCaseIds.length))
-      throw conflict("ScenarioPack benötigt die vollständige getrennte Prüfgruppe");
     if(mode==="long"&&(selectedTasks.length!==1||selectedTasks[0]!=="operations"||
       customCaseIds.length||!includeStandard||typeof loadLongCases!=="function"))
       throw conflict("Langzeittest benötigt eine bereitgestellte zusammenhängende Simulationsfolge");
@@ -74,7 +72,7 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
     let cases=[];
     if(mode==="long"){
       cases=await loadLongCases({signal});
-      if(!Array.isArray(cases)||cases.length<sequenceMinimum({fixture:cases[0]})||cases.some(f=>f?.task!=="operations"||!text(f.version)))
+      if(!Array.isArray(cases)||cases.length<SEQUENCE_MINIMUM||cases.some(f=>f?.task!=="operations"||!text(f.version)))
         throw conflict("Keine vollständige versionierte Langzeittestfolge verfügbar");
     }else if(includeStandard){
       cases=selectedTasks.flatMap(casesOf);
@@ -93,12 +91,6 @@ export function createConfiguredRunPlanner({repository,authorize,loadConfigurati
           throw conflict("Standardtestkatalog für "+task+" unvollständig");
       }
     }
-    if(experimentalOnly){
-      cases=cases.filter(f=>f.context?.phase==="experimental");
-      if(cases.length<21)throw conflict("ScenarioPack unvollständig");
-    }
-    // Single standard start/step cases exclude the separate ScenarioPack group.
-    if(standardSimulationOnly)cases=cases.filter(f=>f.context?.phase!=="experimental");
     if(customCaseIds.length){
       const rows=await repository.listCustomCases();
       const indexed=new Map(rows.map(row=>[row.id,row]));

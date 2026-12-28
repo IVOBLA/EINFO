@@ -22,11 +22,6 @@ const board = obj({
 });
 const protokoll = obj({create:arr(protocol)});
 export function simulationSchema(phase) {
-  if (phase==="experimental") return obj({operations:obj({protokoll}),user_effects:arr({oneOf:[
-    obj({typ:en("resource_reservation"),ressource:en("pumpen","bagger","sandsack_fueller"),deltaReserviert:{type:"number",minimum:-5,maximum:5},dauerTicks:{type:"integer",minimum:1,maximum:24},begruendung:str(120),sourceTaskId:str(128)}),
-    obj({typ:en("risk_modifier"),domain:str(128),delta:{type:"number",minimum:-0.1,maximum:0.1},dauerTicks:{type:"integer",minimum:1,maximum:24},begruendung:str(120),sourceTaskId:str(128)}),
-    obj({typ:en("info_gain"),thema:str(80),reliability:en("low","med","high"),dauerTicks:{type:"integer",minimum:1,maximum:24},begruendung:str(120),sourceTaskId:str(128)})
-  ]},20)},["operations"]);
   if (phase==="start") return obj({
     operations:obj({board:obj({createIncidentSites:board.properties.createIncidentSites},["createIncidentSites"]),protokoll}),
     analysis:{type:"string",maxLength:400},meta:obj({historySummary:{type:"string"},historyState:{type:"object"}},[])
@@ -50,7 +45,6 @@ export function simulationFormat(phase,{activeRoles=[]}={}){
   return format;
 }
 function check(schema,value,path) {
-  if(schema.oneOf)return schema.oneOf.filter(item=>!check(item,value,path)).length===1?null:`${path}: Unzulässige Variante`;
   const fail=reason=>`${path}: ${reason}`;
   if(schema.type==="object"){
     if(!value||typeof value!=="object"||Array.isArray(value))return fail("Objekt erforderlich");
@@ -69,7 +63,7 @@ function check(schema,value,path) {
   }
   return null;
 }
-export function validateSimulationResponse(raw,phase,{activeRoles=[],incidentIds,protocolNumbers,taskIds}={}){
+export function validateSimulationResponse(raw,phase,{activeRoles=[],incidentIds,protocolNumbers}={}){
   let parsed;
   try { parsed=JSON.parse(raw); } catch { return {valid:false,error:"Antwort ist kein vollständiges JSON"}; }
   const error=check(simulationSchema(phase),parsed,"$");
@@ -83,9 +77,6 @@ export function validateSimulationResponse(raw,phase,{activeRoles=[],incidentIds
   }
   for(const update of parsed.operations.board?.updateIncidentSites||[]){
     if(active.has("S2")||!Object.keys(update.changes).length||incidentIds&&!incidentIds.has(update.incidentId))return {valid:false,error:"Unzulässige Einsatzstellenänderung"};
-  }
-  for(const effect of parsed.user_effects||[]){
-    if(!taskIds?.has(effect.sourceTaskId))return {valid:false,error:"Effekt ohne zulässigen Aufgabenbezug"};
   }
   return {valid:true,parsed};
 }

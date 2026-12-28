@@ -20,7 +20,7 @@ import { resetForWorkspace } from "../server/simulation_scope.js";
 import { assembleSituationPrompt, knowledgeSection, promptCharLimit } from "../server/situation_prompt_budget.js";
 
 const read = file => JSON.parse(fs.readFileSync(new URL(`../../server/db/seeds/${file}`, import.meta.url), "utf8"));
-const snapshot = { templates: read("prompt-templates.json"), experimental: false }, { rules } = read("filtering_rules.json");
+const snapshot = { templates: read("prompt-templates.json") }, { rules } = read("filtering_rules.json");
 
 describe("Route des Lage-Chats", () => {
   const TOKEN = "nur-fuer-den-test";
@@ -90,7 +90,7 @@ describe("Prompt des Lage-Chats", () => {
     const prompt = await buildSituationQuestionPrompt({ role: "S3", operationalData, ragContext: "WISSEN" }, snapshot);
     expect(prompt).toContain(operationalData);
     expect(prompt.split("WISSEN").length).toBe(3); // Regel „FACHLICHES WISSEN“ und der Kontext, nie im Meldungstext
-    const own = { templates: { ...snapshot.templates, "situation_question_system.txt": "Lage: {{disasterSummary}}" }, experimental: false };
+    const own = { templates: { ...snapshot.templates, "situation_question_system.txt": "Lage: {{disasterSummary}}" } };
     expect(await buildSituationQuestionPrompt({ role: "S3", operationalData: "Zahlen", ragContext: "" }, own)).toMatch(/^Lage: Zahlen/);
   });
 });

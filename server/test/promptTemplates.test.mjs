@@ -5,10 +5,9 @@ import assert from "node:assert/strict";
 import {updatePromptTemplate,promptTemplateHints} from "../routes/promptTemplateRoutes.mjs";
 import {resolvePromptTemplate,fillTemplate} from "../../chatbot/server/prompts.js";
 const seed=JSON.parse(await readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
-test("seed includes all prompts; experimental selection and live edit retain semantics",()=>{
-  assert.equal(Object.keys(seed).length,20);
-  assert.equal(resolvePromptTemplate(seed,"operations_system_prompt.txt",true),seed["operations_system_prompt_experimental.txt"].trim());
-  assert.equal(resolvePromptTemplate(seed,"chat_system_prompt.txt",true),seed["chat_system_prompt.txt"].trim());
+test("seed includes all prompts; live edit retains semantics",()=>{
+  assert.equal(Object.keys(seed).length,18);
+  assert.equal(resolvePromptTemplate(seed,"chat_system_prompt.txt"),seed["chat_system_prompt.txt"].trim());
   const changed=updatePromptTemplate(seed,"chat_user_prompt.txt"," Neue Frage: {{question}} ");
   assert.equal(fillTemplate(resolvePromptTemplate(changed,"chat_user_prompt.txt"),{question:"Test"}),"Neue Frage: Test");
   assert.equal(changed["operations_system_prompt.txt"],seed["operations_system_prompt.txt"]);
@@ -51,9 +50,7 @@ const delivered={
   "json_repair_system.txt":"dfd03244e9baf046",
   "open_questions_guide.txt":"e5ff67b3737e6a09",
   "operations_system_prompt.txt":"f42e9c82ab1feadf",
-  "operations_system_prompt_experimental.txt":"bffc5f3d1a0d731f",
   "operations_user_prompt.txt":"a23bd1cba2b2f8ce",
-  "operations_user_prompt_experimental.txt":"10a5c8ad536bf722",
   "response_guide.txt":"1bc890994453c0dc",
   "scenario_context.txt":"dbbfde4ae92cc4ad",
   "situation_analysis_system.txt":"3e6b3a965d5f8ea7",
@@ -75,13 +72,14 @@ test("geänderte Vorlage im Seed: eigene Config-Migration nötig, die alle bishe
   const texts=Object.fromEntries([...sql.matchAll(/'([a-z_]+\.txt)',\$t\$([\s\S]*?)\$t\$/g)].map(([,name,text])=>[name,text]));
   assert.deepEqual(Object.keys(texts).sort(),Object.keys(former).sort());
   for(const [name,text] of Object.entries(texts)){
+    if(!Object.hasOwn(seed,name))continue; // removed by config-050
     assert.equal(text,seed[name],name);
     assert.ok(former[name].length>0&&former[name].every(value=>/^[a-f0-9]{64}$/.test(value)&&value!==hash(text)),name);
   }
 });
 test("Simulationsvorlagen nennen nur, was ESAS annimmt",async()=>{
   const {isExterneStelle,isStabsstelle}=await import("../utils/simulationRolePolicy.mjs");
-  for(const name of ["start_system_prompt.txt","operations_system_prompt.txt","operations_system_prompt_experimental.txt"]){
+  for(const name of ["start_system_prompt.txt","operations_system_prompt.txt"]){
     const text=seed[name],list=label=>text.match(new RegExp("- "+label+": (.+)"))[1].split(", ");
     assert.ok(list("Externe Stellen").every(isExterneStelle),name);
     assert.ok(list("Stabsstellen").every(isStabsstelle),name);

@@ -13,7 +13,6 @@ import { FORBIDDEN_MESSAGE, notifyForbidden } from "../../forbidden.js";
 import {attachOperationalScope,operationalHeaders,newLifecycleRequestId} from "../utils/operationalScope.js";
 import { resetBoard, fetchBoard } from "../api.js";
 import ScenarioTemplateAdminPanel from "../components/ScenarioTemplateAdminPanel.jsx";
-import ExperimentalScenarioAdminPanel from "../components/ExperimentalScenarioAdminPanel.jsx";
 import LLMModelManager from "../components/LLMModelManager.jsx";
 import KnowledgeIndexAdminPanel from "../components/KnowledgeIndexAdminPanel.jsx";
 import ChatbotBehaviorAdminPanel from "../components/ChatbotBehaviorAdminPanel.jsx";
@@ -3069,7 +3068,6 @@ export default function User_AdminPanel() {
               </AdminSection>
               <AdminSection helpId="scenario-templates" id={sectionDomId("scenario-templates")} description="Verwaltet Szenariovorlagen, die bei der Anlage eines neuen Arbeitsbereichs als Ausgangsdaten angeboten werden." title="Szenariovorlagen">
                 <ScenarioTemplateAdminPanel locked={locked} />
-                <ExperimentalScenarioAdminPanel locked={locked} />
               </AdminSection>
               <AdminSection helpId="knowledge" id={sectionDomId("knowledge")} description="Verwaltet Wissensquellen für die Chatbot-Suche und bestimmt durch Bereitstellung oder Entfernung, welche Inhalte abrufbar sind." title="Knowledge-Basis (RAG)">
                 <div className="mt-3 space-y-4 text-sm">

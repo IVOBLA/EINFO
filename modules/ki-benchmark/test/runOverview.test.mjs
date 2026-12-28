@@ -2,8 +2,6 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {CATALOG_VERSION,standardCases} from "../catalog.mjs";
 import {loadExerciseCases} from "../longExercise.mjs";
-import {loadPackCourse} from "../packCourse.mjs";
-import {readFile} from "node:fs/promises";
 import {CATALOG_OUTDATED,STARTABLE_TEXT_RUNS,describeRun,isOutdatedRun} from "../runOverview.mjs";
 import {createExerciseManager} from "../exerciseManager.mjs";
 import {reviewPackage} from "../reviewPackage.mjs";
@@ -17,7 +15,9 @@ test("veraltet ist ein Lauf nur, wenn seine eigene Fallversion überholt ist",()
   assert.equal(isOutdatedRun(run(chat,{textMode:"quick"},CATALOG_VERSION)),false);
   // Own versions: a new standard catalog does not invalidate these runs.
   assert.equal(isOutdatedRun(run(loadExerciseCases()[0],{sequence:{step:0}})),false);
-  assert.equal(isOutdatedRun(run(loadPackCourse()[0],{textMode:"pack-course",sequence:{step:0}})),false);
+  // Removed on 28.12.2026: stored ScenarioPack runs are readable, never startable.
+  for(const textMode of ["experimental","pack-course"])
+    assert.equal(isOutdatedRun(run({task:"operations",version:CATALOG_VERSION},{textMode},CATALOG_VERSION)),true);
   assert.equal(isOutdatedRun(run({...loadExerciseCases()[0],version:"alt"},{sequence:{step:0}})),true);
   assert.equal(isOutdatedRun(run({task:"chat",version:"custom-1"},{textMode:"custom"})),false);
   assert.equal(isOutdatedRun(run({task:"scan",version:"custom-1"},{textMode:"scan"})),false);

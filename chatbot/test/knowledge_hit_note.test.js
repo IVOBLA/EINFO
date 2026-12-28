@@ -17,7 +17,7 @@ vi.mock("../server/database_registry.js", async () => {
 });
 
 const seed = JSON.parse(fs.readFileSync(new URL("../../server/db/seeds/prompt-templates.json", import.meta.url), "utf8"));
-const prompt = context => buildUserPromptChat("Frage?", context, "", "", { templates: seed, experimental: false });
+const prompt = context => buildUserPromptChat("Frage?", context, "", "", { templates: seed });
 
 describe("Chat-Prompt mit und ohne Fundstellen", () => {
   it("enthält bei vorhandenen Fundstellen keinen Satz „keine Fundstelle“", async () => {

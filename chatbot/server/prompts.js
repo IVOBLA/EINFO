@@ -16,15 +16,12 @@ import {
 
 
 
-import {isExperimentalExecution} from "./experimental_szenariopack/config/config_loader.js";
 export async function loadPromptTemplates() {
   const row=(await chatbotDatabaseRegistry.configPool.query("SELECT settings FROM public.chatbot_prompt_templates")).rows[0];
   if(!row?.settings||typeof row.settings!=="object")throw new Error("Prompt-Konfiguration nicht verfügbar");
   return row.settings;
 }
-export function resolvePromptTemplate(templates,fileName,experimental=isExperimentalExecution()) {
-  const alternative=fileName.replace(/\.txt$/,"_experimental.txt");
-  const name=experimental&&Object.hasOwn(templates,alternative)?alternative:fileName;
+export function resolvePromptTemplate(templates,name) {
   if(!Object.hasOwn(templates,name)||typeof templates[name]!=="string")throw new Error("Promptvorlage fehlt: "+name);
   // Correct known legacy role descriptions in existing Config-DB templates, without replacing custom templates.
   const roleCorrections = [
@@ -52,7 +49,7 @@ export function resolvePromptTemplate(templates,fileName,experimental=isExperime
   return roleCorrections.reduce((prompt,[from,to])=>prompt.replaceAll(from,to),templates[name].trim());
 }
 export async function loadPromptTemplate(fileName,snapshot){
-  return resolvePromptTemplate(snapshot?.templates??await loadPromptTemplates(),fileName,snapshot?.experimental);
+  return resolvePromptTemplate(snapshot?.templates??await loadPromptTemplates(),fileName);
 }
 
 export function fillTemplate(template, replacements) {
@@ -177,11 +174,11 @@ export async function buildUserPrompt({
   snapshot
 }) {
   const templates=snapshot?.templates??await loadPromptTemplates();
-  const taskSectionFirstStep=resolvePromptTemplate(templates,"task_section_first_step.txt",snapshot?.experimental);
-  const taskSectionOperations=resolvePromptTemplate(templates,"task_section_operations.txt",snapshot?.experimental);
-  const initialBoardSectionTemplate=resolvePromptTemplate(templates,"initial_board_section.txt",snapshot?.experimental);
-  const openQuestionsGuideTemplate=resolvePromptTemplate(templates,"open_questions_guide.txt",snapshot?.experimental);
-  const operationsUserPromptTemplate=resolvePromptTemplate(templates,"operations_user_prompt.txt",snapshot?.experimental);
+  const taskSectionFirstStep=resolvePromptTemplate(templates,"task_section_first_step.txt");
+  const taskSectionOperations=resolvePromptTemplate(templates,"task_section_operations.txt");
+  const initialBoardSectionTemplate=resolvePromptTemplate(templates,"initial_board_section.txt");
+  const openQuestionsGuideTemplate=resolvePromptTemplate(templates,"open_questions_guide.txt");
+  const operationsUserPromptTemplate=resolvePromptTemplate(templates,"operations_user_prompt.txt");
   const safeMemorySnippets = Array.isArray(memorySnippets)
     ? memorySnippets
     : [];
@@ -268,12 +265,6 @@ export async function buildUserPrompt({
     elapsedMinutes: llmInput.elapsedMinutes || 0,
     minutesPerStep
   });
-  const scenarioControlText =
-    (snapshot?.experimental??isExperimentalExecution()) && typeof llmInput.scenarioControl === "string" && llmInput.scenarioControl.trim().length > 0
-      ? llmInput.scenarioControl
-      : compactControl;
-  const llmProtokollMin = llmInput.llmProtokollMin ?? "";
-  const llmProtokollMax = llmInput.llmProtokollMax ?? "";
 
   const includeBoard = typeof compressedBoard === "string" && compressedBoard.trim().length > 0;
   const template = includeBoard
@@ -291,9 +282,7 @@ export async function buildUserPrompt({
     openQuestionsSection,
     disasterContext: disasterContext || "",
     learnedResponses: learnedResponses || "",
-    scenarioControl: scenarioControlText,
-    "scenarioControl.llm_protokoll_min": llmProtokollMin,
-    "scenarioControl.llm_protokoll_max": llmProtokollMax
+    scenarioControl: compactControl
   });
 }
 
@@ -303,10 +292,10 @@ export async function buildUserPrompt({
 // ----------------------------------------------------------
 export async function buildStartPrompts({ roles, scenario = null, allowScenarioFallback = true, snapshot } = {}) {
   const templates=snapshot?.templates??await loadPromptTemplates();
-  const defaultStartSystemPrompt=resolvePromptTemplate(templates,"start_system_prompt.txt",snapshot?.experimental);
-  const scenarioContextTemplate=resolvePromptTemplate(templates,"scenario_context.txt",snapshot?.experimental);
-  const initialBoardSectionTemplate=resolvePromptTemplate(templates,"initial_board_section.txt",snapshot?.experimental);
-  const startUserPromptTemplate=resolvePromptTemplate(templates,"start_user_prompt.txt",snapshot?.experimental);
+  const defaultStartSystemPrompt=resolvePromptTemplate(templates,"start_system_prompt.txt");
+  const scenarioContextTemplate=resolvePromptTemplate(templates,"scenario_context.txt");
+  const initialBoardSectionTemplate=resolvePromptTemplate(templates,"initial_board_section.txt");
+  const startUserPromptTemplate=resolvePromptTemplate(templates,"start_user_prompt.txt");
   const rolesJson = JSON.stringify({ active: roles?.active || [] }, null, 2);
   const systemPrompt = defaultStartSystemPrompt.trim();
 

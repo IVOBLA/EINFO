@@ -29,18 +29,16 @@ test("start uses existing prompt builder, shared exact contract and deterministi
   assert.deepEqual(result.options,buildModelRequestOptions(f.task,{seed:77},256));
   assert.equal(f.task.seed,undefined);assert.equal(f.events[0].args[0].allowScenarioFallback,false);
   assert.equal(f.events[0].args[0].scenario,context.scenario);
-  assert.equal(f.events[0].args[0].snapshot.experimental,false);
   f.replaceTemplates({start:"modified"});
   const repeat=await f.prepare({fixture,model,lease});
   assert.equal(f.loads,1);assert.equal(repeat.promptVersion,result.promptVersion);
   assert.equal(f.events[1].args[0].snapshot.templates.start,"v1");
 });
-test("operations uses the real shared contract, case context and explicit experimental template choice",async()=>{
+test("operations uses the real shared contract, and case context",async()=>{
   const ctx={llmInput:{firstStep:false,roles:{active:["S3"]}},compressedBoard:null,compressedAufgaben:"A",compressedProtokoll:"P",knowledgeContext:"K",disasterContext:"D",learnedResponses:"L",memorySnippets:[],applicationContext:{scope:{id:"scope"},context:{stepId:"step"}}};
   const f=setup({context:ctx});
-  const result=await f.prepare({fixture:{task:"operations",context:{phase:"experimental"}},model,lease});
-  assert.deepEqual(result.format,simulationFormat("experimental",{activeRoles:["S3"]}));
-  assert.equal(f.events[0].args[0].experimental,true);
+  const result=await f.prepare({fixture:{task:"operations",context:{phase:"operations"}},model,lease});
+  assert.deepEqual(result.format,simulationFormat("operations",{activeRoles:["S3"]}));
   assert.equal(f.events[1].args[0].compressedBoard,null);
   assert.deepEqual(result.applicationContext,ctx.applicationContext);
 });
@@ -74,7 +72,7 @@ test("summarization reuses current production formatting, templates and override
   const args={fixture:{task:"summarization"},model,lease};
   const first=await prepare(args);
   const data=buildSummarizationPromptData(summaryInput,asOfMs);
-  const expected=await promptBuilders.buildSummarizationPrompts(data,{templates,experimental:false});
+  const expected=await promptBuilders.buildSummarizationPrompts(data,{templates});
   assert.deepEqual(first.messages,[{role:"system",content:expected.systemPrompt},{role:"user",content:expected.userPrompt}]);
   assert.match(first.messages[1].content,/30 Min/);
   assert.match(first.messages[1].content,/13 Personen evakuiert/);

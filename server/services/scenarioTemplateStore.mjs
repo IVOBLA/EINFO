@@ -1,4 +1,3 @@
-import {validPackKey} from "./experimentalScenarioConfig.mjs";
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
 const fail=(message,status)=>Object.assign(Error(message),{status});
@@ -9,7 +8,6 @@ export function validateScenarioTemplate(template){
     typeof template.title!=="string"||!template.title.trim()||template.title.length>200||
     (template.difficulty!==undefined&&!["easy","medium","hard"].includes(template.difficulty))||
     (template.mode!==undefined&&!["free","guided","realtime"].includes(template.mode))||
-    (template.experimental_szenariopack?.packFile!==undefined&&!validPackKey(template.experimental_szenariopack.packFile))||
     Buffer.byteLength(JSON.stringify(template))>524288)throw fail("Ungültige Szenariovorlage",400);
   return template;
 }
@@ -25,11 +23,6 @@ export async function saveScenarioTemplate(c,template,revision,actor){
   if(!validActor(actor))throw fail("Benutzer-ID fehlt",401);
   if(!Number.isSafeInteger(revision)||revision<0)throw fail("Revision fehlt",400);
   await c.query("SELECT pg_advisory_xact_lock(71363,hashtext($1))",["scenario-template:"+template.id]);
-  const packKey=template.experimental_szenariopack?.packFile;
-  if(packKey){
-    const exists=(await c.query("SELECT COALESCE(s.settings,d.settings) ? $1 AS present FROM public.module_defaults d LEFT JOIN public.module_settings s USING(module) WHERE d.module='scenarioPacks'",[packKey])).rows[0]?.present;
-    if(!exists)throw fail("Szenariopack nicht gefunden",400);
-  }
   const current=(await c.query("SELECT revision,exercise FROM public.scenario_templates WHERE template_key=$1 FOR UPDATE",[template.id])).rows[0];
   if((current&&!current.exercise)||Number(current?.revision||0)!==revision)throw fail("Vorlage wurde zwischenzeitlich geändert",409);
   const row=current

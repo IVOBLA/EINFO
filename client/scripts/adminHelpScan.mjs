@@ -32,7 +32,6 @@ export const ADMIN_FILES = [
   "src/components/ConfigCatalogAdminPanel.jsx",
   "src/components/ChecklistAdminPanel.jsx",
   "src/components/EtbRulesAdminPanel.jsx",
-  "src/components/ExperimentalScenarioAdminPanel.jsx",
   "src/components/FilteringRulesPanel.jsx",
   "src/components/LagekarteStartAdminPanel.jsx",
   "src/components/LLMModelManager.jsx",

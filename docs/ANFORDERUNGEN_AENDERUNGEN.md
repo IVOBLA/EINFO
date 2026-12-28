@@ -9,6 +9,12 @@ Technische Details stehen in [INSTALLATION.md](INSTALLATION.md) (Betrieb,
 Sicherung) und [ap4-operational-core.md](ap4-operational-core.md) (Lebenszyklus,
 Datenmodell).
 
+## 28.12.2026 – Experimentelle Simulation entfernen
+
+- **Vorgabe:** Alle Dateien der experimentellen Simulation (ScenarioPack) sind zu entfernen.
+- **Grund:** Der Modus lief nicht: Der Worker fragte den Status der normalen Simulation ab und führte keinen Schritt aus.
+- **Umsetzung:** Programm, Adminpanel, Prompt-Vorlagen, Benchmark-Gruppen „ScenarioPack“ und die Vorlage `winter_experimental` entfallen. Config-Schema 50 räumt bestehende Anlagen auf. Bisherige Benchmark-Läufe bleiben lesbar, ScenarioPack-Läufe sind nicht mehr startbar. Exportdateien der KI-Einstellungen mit diesen Abschnitten bleiben importierbar.
+
 ## 23.12.2026 – Embedding-Modell bei der Wissensbasis einstellen
 
 - **Vorgabe:** Die Einstellung des Modells für den Ingest gehört in den Bereich „Knowledge-Basis (RAG)“.

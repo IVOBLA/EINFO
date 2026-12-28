@@ -22,7 +22,7 @@ import {
   identifyOpenFollowUps,
   buildMemoryQueryFromState } from
 
-"./experimental_szenariopack/api/sim_loop_adapter.js";
+"./sim_loop.js";
 import { metrics } from "./simulation_metrics.js";
 import { cache } from "./cache_manager.js";
 import { simulationState } from "./simulation_state.js";
@@ -452,7 +452,7 @@ app.post("/api/sim/start", async (req, res) => {
     }
 
     // NEU: Szenario wird jetzt an startSimulation übergeben und in sim_loop.js verwaltet
-    await startSimulation(scenario, { resume: resumeRequested, operationalScope: coreSimulationScope });
+    await startSimulation(scenario, { operationalScope: coreSimulationScope });
 
     // Erster Schritt sofort ausführen (nur bei neuem Start, nicht bei Resume)
     // WICHTIG: Muss VOR Worker-Start erfolgen, damit der initiale Schritt

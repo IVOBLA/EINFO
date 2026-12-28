@@ -1,10 +1,9 @@
 // Which stored runs still match the installed test cases? Standard cases carry
-// the catalog version, Hochwasserübung and ScenarioPack course their own one.
+// the catalog version, the Hochwasserübung its own one.
 // Custom cases and scan references are verified against their own revision.
 import {FAILURES,isFailureCode} from "./failureCatalog.mjs";
 import {CATALOG_VERSION} from "./catalog.mjs";
 import {loadExerciseCases} from "./longExercise.mjs";
-import {PACK_COURSE_VERSION} from "./packCourse.mjs";
 
 export const CATALOG_OUTDATED="Lauf stammt aus einem älteren Katalog. Bitte neu planen.";
 // Text and scan runs that the run list may start or continue. Every kind that
@@ -20,7 +19,9 @@ const kindOf=(task,textMode,sequence)=>task?task+"/"+(textMode??(sequence?"long"
 function outdated({kind,fixtureVersion,retryOf,catalogVersion}){
   if(retryOf&&catalogVersion!==CATALOG_VERSION)return true;
   if(!kind||kind.endsWith("/custom")||kind==="scan/scan")return false;
-  return fixtureVersion!==(kind==="operations/long"?EXERCISE_VERSION:kind==="operations/pack-course"?PACK_COURSE_VERSION:CATALOG_VERSION);
+  // ScenarioPack was removed on 28.12.2026; stored runs stay readable.
+  if(["operations/experimental","operations/pack-course"].includes(kind))return true;
+  return fixtureVersion!==(kind==="operations/long"?EXERCISE_VERSION:CATALOG_VERSION);
 }
 // Runs from before Core revision 5 have no recorded reason.
 const runFailure=(code,hint)=>isFailureCode(code)?{code,text:FAILURES[code].text,hint:hint??FAILURES[code].hint}:

@@ -1084,8 +1084,6 @@ import {createOperationalChecklistCommands} from "./services/operationalChecklis
 app.use("/api/admin/checklists",User_requireAuth,createChecklistRoutes({requireAdmin:User_requireAdmin}));
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
 app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
-import {createExperimentalScenarioRoutes} from "./routes/experimentalScenarioRoutes.mjs";
-app.use("/api/admin/experimental-scenarios",User_requireAuth,createExperimentalScenarioRoutes({requireAdmin:User_requireAdmin}));
 import {createAiSettingsTransferRoutes} from "./routes/aiSettingsTransferRoutes.mjs";
 // Alle Einstellungen des Bereichs „KI & Chatbot“ als eine Datei exportieren und importieren.
 app.use("/api/admin/ai-settings",User_requireAuth,createAiSettingsTransferRoutes({

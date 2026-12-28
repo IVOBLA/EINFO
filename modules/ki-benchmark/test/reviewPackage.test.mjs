@@ -21,7 +21,7 @@ test("Prüfpaket bindet alle Antworten und lässt interne Felder weg",async()=>{
   assert.throws(()=>reviewPackage(run,rows));
 });
 
-test("Prüfpaket für Hochwasserübung und ScenarioPack nur mit nachgewiesenem fiktivem Ausgangszustand",async()=>{
+test("Prüfpaket für Hochwasserübung nur mit nachgewiesenem fiktivem Ausgangszustand",async()=>{
   const {standardCases}=await import("../catalog.mjs");
   const {loadExerciseCases}=await import("../longExercise.mjs");
   const {FICTIONAL_BASE}=await import("../fictionalBase.mjs");
@@ -39,8 +39,7 @@ test("Prüfpaket für Hochwasserübung und ScenarioPack nur mit nachgewiesenem f
       evaluation:{completed:true,applicationVerified:true,rollbackVerified:true}}}));
     return {run:{id:"r",status:"completed",nextIndex:plan.length,plan,catalog_version:"c"},rows};
   };
-  for(const [fixtures,phase,sequence] of [[standardCases.filter(f=>f.context?.phase==="experimental"),"experimental",false],
-    [loadExerciseCases(),"operations",true]]){
+  for(const [fixtures,phase,sequence] of [[loadExerciseCases(),"operations",true]]){
     const {run,rows}=make(fixtures,phase,sequence);
     const packet=reviewPackage(run,rows);
     assert.deepEqual(packet.base,base);
@@ -75,7 +74,7 @@ test("Prüfpaket für Simulationsstart und Einzelschritte mit Ausgangszustand je
   const {FICTIONAL_BASE}=await import("../fictionalBase.mjs");
   const model={name:"m",digest:"1".repeat(64),serverId:"local",profile:{id:"2".repeat(64)}};
   for(const task of ["start","operations"]){
-    const fixtures=standardCases.filter(f=>f.task===task&&f.context?.phase!=="experimental").slice(0,10);
+    const fixtures=standardCases.filter(f=>f.task===task).slice(0,10);
     const plan=fixtures.map((fixture,index)=>({index,fixture,model,repetition:0}));
     const rows=plan.map(({fixture:f,index})=>({case_index:index,result:{caseId:f.id,task:f.task,catalogVersion:f.version,
       modelDigest:model.digest,modelName:model.name,profileId:model.profile.id,serverId:"local",repetition:0,raw:"{}",

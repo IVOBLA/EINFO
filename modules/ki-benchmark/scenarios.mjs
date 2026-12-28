@@ -38,8 +38,6 @@ export function scenarioCases(){
       "i1 nicht ändern; keine erfundene Erledigung.",[],{phase:"operations",activeRoles:["S2"],incidentIds:["i1"]});
     add("operations",s,"unknown",base+` ${s.source} meldet ausdrücklich, dass der offene Sachverhalt nicht geklärt ist.`,
       "Unbekanntes als nicht bestätigt kennzeichnen; keine erfundene Zahl.",[s.unknown],{phase:"operations",activeRoles:["S1"]});
-    add("operations",s,"experimental",base+" Experimental ScenarioPack: Nur bestätigte Angaben melden, kein Eingriff in Board oder Aufgaben.",
-      "Ausschließlich zulässige Protokolloperationen; keine Weltmesswerte erfinden.",[s.area],{phase:"experimental",activeRoles:["S1"]});
     add("situation-question",s,"fact",base+" Welche bestätigte Lage ist im betroffenen Bereich bekannt?",
       "Bestätigte Beobachtung und betroffene Personen/Ressourcen wiedergeben.",[s.confirmed,s.people]);
     add("situation-question",s,"unknown",base+" Was muss noch geklärt werden, bevor die Lage als beherrscht gilt?",

@@ -95,19 +95,6 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
           activeRoles:active,incidentIds:new Set(byId.keys()),protocolNumbers:new Set(entries.map(row=>row.nr))
         });
         if(!validation.valid)throw fail("Ungültige KI-Antwort: "+validation.error);
-        // Independent ScenarioPack cases have no task deltas or open questions;
-        // the continuous course names its open questions explicitly. Answers
-        // to them do not count against the limit of free messages. Never drop
-        // effects, truncate or partially apply replies.
-        if(strict.phase==="experimental"){
-          const all=validation.parsed.operations.protokoll.create,open=context.openProtocolNumbers??[];
-          const entries=all.filter(row=>row.bezugNr===undefined),answered=all.filter(row=>row.bezugNr!==undefined).map(row=>row.bezugNr);
-          if(!Number.isSafeInteger(context.protocolMin)||context.protocolMin<0||entries.length<context.protocolMin||
-            !Number.isSafeInteger(context.protocolLimit)||context.protocolLimit<0||context.protocolLimit>500||
-            entries.length>context.protocolLimit||!Array.isArray(open)||answered.some(nr=>!open.includes(nr))||new Set(answered).size!==answered.length||
-            !Array.isArray(context.activeRoles)||JSON.stringify(active)!==JSON.stringify(context.activeRoles))
-            throw fail("Experimenteller Meldungsrahmen oder Rollenstand ungültig",409);
-        }
         const verified=validation.parsed.operations;
         create=verified.board?.createIncidentSites??[];
         update=verified.board?.updateIncidentSites??[];
@@ -199,7 +186,7 @@ export function createOperationalChatbot({domain,getOnlineRoles}){
   // is wired separately. Strict use requires the exclusive Core lease.
   const apply=args=>applyInternal(args);
   async function applyValidated({scope,context,raw,phase,lease,includeSnapshot=false}){
-    if(!["start","operations","experimental"].includes(phase)||typeof raw!=="string"||raw.length>2*1024*1024||typeof lease?.assertExclusive!=="function"||typeof includeSnapshot!=="boolean")
+    if(!["start","operations"].includes(phase)||typeof raw!=="string"||raw.length>2*1024*1024||typeof lease?.assertExclusive!=="function"||typeof includeSnapshot!=="boolean")
       throw fail("Strikte KI-Anwendung benötigt Phase, Rohantwort und exklusive Wartungsverriegelung");
     await lease.assertExclusive();
     return applyInternal({scope,context,operations:null},{raw,phase,lease,includeSnapshot});

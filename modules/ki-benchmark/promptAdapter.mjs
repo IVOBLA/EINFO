@@ -16,7 +16,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
      !Number.isSafeInteger(seed)||seed<0||!Number.isSafeInteger(numBatch)||numBatch<1)
     throw TypeError("Produktive Prompt-Anbindung nicht vollständig konfiguriert");
   let templates,version;
-  async function snapshot(experimental){
+  async function snapshot(){
     if(!templates){
       const loaded=await loadTemplates();
       if(!loaded||typeof loaded!=="object"||Array.isArray(loaded)||Object.values(loaded).some(value=>typeof value!=="string"))
@@ -24,7 +24,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
       templates=Object.freeze({...loaded});
       version=createHash("sha256").update(JSON.stringify(Object.entries(templates).sort(([a],[b])=>a.localeCompare(b)))).digest("hex");
     }
-    return {templates,experimental};
+    return {templates};
   }
   return async function prepareCase({fixture,model,lease,signal,coreSnapshot}){
     signal?.throwIfAborted();await lease.assertExclusive();
@@ -53,9 +53,9 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
     const profile=model?.profile===undefined?null:resolvePlannedProfile(fixture.task,options,model.profile);
     if(profile)options=profile.options;
     const phase=fixture.context?.phase??(fixture.task==="start"?"start":"operations");
-    if(fixture.task==="start"&&phase!=="start"||fixture.task==="operations"&&!["operations","experimental"].includes(phase))
+    if(fixture.task==="start"&&phase!=="start"||fixture.task==="operations"&&phase!=="operations")
       throw Error("Unzulässige Simulationsphase");
-    const snap=await snapshot(fixture.task==="operations"&&phase==="experimental");
+    const snap=await snapshot();
     let messages,format,knowledgeText;
     if(fixture.task==="start"){
       if(!context.scenario||!Array.isArray(context.roles?.active))throw Error("Produktiver Startkontext fehlt");
@@ -150,12 +150,9 @@ export async function createConfiguredProductionPromptPreparer({resolveContext,s
 // Adapter composition for the real fenced Core replay service. A caller
 // must provide the authorized scope, immutable test time and production
 // prompt/context resolver. No model or SQL access is granted to the worker.
-// phase "experimental" (ScenarioPack course) adds the deterministic world
-// messages of each step as an own confirmed Core step before the model runs.
-export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,resolveStepTime,phase="operations",worldStep,limits}){
+export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,resolveStepTime}){
   if(typeof probe!=="function"||typeof probe.captureSequence!=="function"||typeof probe.applySequence!=="function"||
-     ![preparePrompt,resolveScope,resolveStepTime].every(fn=>typeof fn==="function")||
-     (phase==="experimental"?![worldStep,limits].every(fn=>typeof fn==="function"):phase!=="operations"))
+     ![preparePrompt,resolveScope,resolveStepTime].every(fn=>typeof fn==="function"))
     throw TypeError("Core-Langzeitprovider nicht vollständig konfiguriert");
   const hash=v=>typeof v==="string"&&/^[a-f0-9]{64}$/.test(v);
   const scopeEqual=(a,b)=>a?.id===b?.id&&a?.generation===b?.generation;
@@ -164,7 +161,7 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
   function binding(lease,item){
     const runId=lease?.operationId,seq=item?.sequence;
     if(typeof runId!=="string"||!/^[-\w]{1,60}$/.test(runId)||item?.fixture?.task!=="operations"||
-       (item.fixture.context?.phase==="experimental")!==(phase==="experimental")||!Number.isSafeInteger(seq?.step)||seq.step<0||
+       !Number.isSafeInteger(seq?.step)||seq.step<0||
        !Number.isSafeInteger(seq.startIndex)||seq.startIndex<0||item.index!==seq.startIndex+seq.step)
       throw invalid("Langzeitschritt ist nicht an den bestätigten Lauf gebunden");
     return runId;
@@ -179,14 +176,14 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
     if(item.sequence.step===0?prior!==null:(!prior||prior.version!==1||prior.runId!==runId||
       prior.startIndex!==item.sequence.startIndex||prior.lastPreparedStep!==item.sequence.step-1||
       !scopeEqual(prior.scope,scope)||!hash(prior.baselineDigest)||!hash(prior.stateDigest)||
-      !Array.isArray(prior.history)||prior.history.length>item.sequence.step*(worldStep?2:1)))
+      !Array.isArray(prior.history)||prior.history.length>item.sequence.step))
       throw invalid("Gespeicherter Simulationsverlauf passt nicht zum Lauf","SEQUENCE_INCONSISTENT");
     const reference=referenceContext===null?null:snapshotSequenceContext(referenceContext);
     const needsReference=item.sequence.step===0&&item.sequence.startIndex>0;
     if(needsReference?(!reference||reference.version!==1||reference.runId!==runId||reference.startIndex!==0||
       reference.lastPreparedStep!==0||!scopeEqual(reference.scope,scope)||!hash(reference.baselineDigest)):reference!==null)
       throw invalid("Ursprüngliche Simulationsvergleichsbasis fehlt oder ist inkonsistent","SEQUENCE_INCONSISTENT");
-    let history=prior?.history??[];
+    const history=prior?.history??[];
     const expectedBaseline=prior?.baselineDigest??reference?.baselineDigest;
     const captured=await probe.captureSequence({scope,history,baselineDigest:expectedBaseline,lease});
     const base=captured?.base,expectedBase=prior?.base??reference?.base;
@@ -201,18 +198,7 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
     if(!Number.isSafeInteger(time)||time<0)throw invalid("Unveränderlicher Fallzeitpunkt fehlt");
     const capturedAt=new Date(time).toISOString();
     const id=stepId(runId,item);
-    let current=captured,experimental;
-    if(worldStep){
-      const {rollbackVerified,applicationVerified,acceptedStep,snapshot,stateDigest,base:worldBase}=await probe.applySequence({scope,history,
-        baselineDigest:captured.baselineDigest,expectedStateDigest:captured.stateDigest,expectedActiveRoles:captured.snapshot.roles.active,
-        stepId:id+":world",capturedAt,raw:await worldStep({fixture,item}),lease});
-      if(rollbackVerified!==true||applicationVerified!==true||acceptedStep?.stepId!==id+":world"||!hash(stateDigest)||
-        acceptedStep.stateDigest!==stateDigest||!scopeEqual(snapshot?.scope,scope)||worldBase?.version!==base.version||worldBase?.digest!==base.digest)
-        throw invalid("Weltfortschreibung nicht bestätigt");
-      history=[...history,acceptedStep];
-      current={stateDigest,snapshot:{...snapshot,readOnlyTasks:captured.snapshot.readOnlyTasks}};
-      experimental=await limits({fixture,item,snapshot});
-    }
+    const current=captured;
     const validationContext=sequenceValidationContext(current.snapshot.validationContext);
     const state=snapshotSequenceContext({version:1,runId,startIndex:item.sequence.startIndex,lastPreparedStep:item.sequence.step,
       scope,baselineDigest:captured.baselineDigest,stateDigest:current.stateDigest,history,
@@ -223,11 +209,11 @@ export function createCoreSequenceProvider({probe,preparePrompt,resolveScope,res
     signal?.throwIfAborted();await lease.assertExclusive();
     return {...prompt,sequenceContext:state,validationContext,fictionalBase:state.base,applicationContext:{scope,context:{scope,stepId:id,capturedAt},
       sequence:{history,baselineDigest:state.baselineDigest,expectedStateDigest:state.stateDigest,
-        expectedActiveRoles:validationContext.activeRoles,stepId:id,capturedAt,...(experimental?{phase,experimental}:{})}}};
+        expectedActiveRoles:validationContext.activeRoles,stepId:id,capturedAt}}};
   }
   async function applySimulationProbe({scope,context,sequence,phase:requested,raw,lease}){
     if(sequence===undefined)return probe({scope,context,phase:requested,raw,lease});
-    if(requested!==phase||sequence.stepId!==context?.stepId||sequence.capturedAt!==context?.capturedAt||
+    if(requested!=="operations"||sequence.stepId!==context?.stepId||sequence.capturedAt!==context?.capturedAt||
        !scopeEqual(scope,context.scope))
       throw invalid("Unzulässige Langzeitanwendung");
     return probe.applySequence({...sequence,scope,raw,lease});

@@ -251,7 +251,7 @@ export function migrationsForRole(role) {
     version:17, description:"Exercise scenario templates and chatbot read projection",
     async up(client){
       await client.query(await readFile(new URL("./migrations/config-017.sql",import.meta.url),"utf8"));
-      for(const name of ["hochwasser_basic","hochwasser_feldkirchen","sturm_bezirk","winter_experimental","winter_extremschneefall"]){
+      for(const name of ["hochwasser_basic","hochwasser_feldkirchen","sturm_bezirk","winter_extremschneefall"]){
         const seed=JSON.parse(await readFile(new URL("./seeds/scenarios/"+name+".json",import.meta.url),"utf8"));
         if(seed.id!==name||typeof seed.title!=="string"||!seed.title)throw Error("Invalid scenario seed");
         await client.query("INSERT INTO public.scenario_templates(title,exercise,template) VALUES($1,true,$2::jsonb)",[seed.title,JSON.stringify(seed)]);
@@ -281,14 +281,8 @@ export function migrationsForRole(role) {
     },
   });
   if(role==="config") migrations.push({
-    version:20, description:"Experimental scenario pack data and simulation parameters",
+    version:20, description:"Experimental scenario pack data and simulation parameters", // seit Version 49 entfernt, Vorgaben daher ohne Seed
     async up(client){
-      for(const [module,file] of [["experimentalScenarioConfig","experimental-config.json"],["scenarioPacks","scenario-packs.json"]]){
-        const seed=JSON.parse(await readFile(new URL("./seeds/"+file,import.meta.url),"utf8"));
-        await client.query("INSERT INTO public.module_defaults(module,settings) VALUES($1,$2::jsonb)",[module,JSON.stringify(seed)]);
-        await client.query("INSERT INTO einfo_meta.seed_manifest(source,target,seed_version,row_count,sha256) VALUES($1,'module_defaults',1,1,$2)",
-          ["server/db/seeds/"+file,createHash("sha256").update(JSON.stringify([seed])).digest("hex")]);
-      }
       await client.query(await readFile(new URL("./migrations/config-020.sql",import.meta.url),"utf8"));
     },
   });
@@ -416,6 +410,8 @@ export function migrationsForRole(role) {
     async up(client){await client.query(await readFile(new URL("./migrations/config-048.sql",import.meta.url),"utf8"));}});
   if(role==="config") migrations.push({version:49,description:"Delivered prompt templates of December 2026 reach existing installations",
     async up(client){await client.query(await readFile(new URL("./migrations/config-049.sql",import.meta.url),"utf8"));}});
+  if(role==="config") migrations.push({version:50,description:"Removal of the experimental scenario packs",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-050.sql",import.meta.url),"utf8"));}});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }
