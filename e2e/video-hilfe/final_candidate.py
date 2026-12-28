@@ -81,18 +81,18 @@ def satz_sprechen(stimme,satz):
     audio=tempo_anpassen(audio,stimme.rate,faktor)
     return audio,{'satz':satz,'silben':n,'sekunden':round(len(audio)/stimme.rate,3),'faktor':round(faktor,3),'silbenProSekunde':round(rate/faktor,2)}
 
-def voice(phasen,stimme,dest,mindest=()):
+def voice(phasen,stimme,dest,mindest=(),zusatz=0.0):
     """Vertont die Textabschnitte nacheinander.
 
     mindest: natürliche Bewegungsdauer je Phase; ist der Text kürzer, folgt eine Pause, damit die Bewegung
-    vor dem nächsten Abschnitt fertig ist. Rückgabe: Untertitel, Dauer, Phasenbeginn, Messwerte je Satz."""
+    vor dem nächsten Abschnitt fertig ist. zusatz: Sekunden, um die jede Satzpause länger wird. Rückgabe: Untertitel, Dauer, Phasenbeginn, Messwerte je Satz."""
     rate=stimme.rate;teile=[np.zeros(round(LEAD_SILENCE*rate),np.int16)];n=len(teile[0]);captions=[];starts=[];raten=[]
     for k,text in enumerate(phasen):
         starts.append(0.0 if k==0 else n/rate);beginn=n
         saetze=sentences(text)
         for i,satz in enumerate(saetze):
             if i:
-                teile.append(np.zeros(round(pause_nach(saetze[i-1])*rate),np.int16));n+=len(teile[-1])
+                teile.append(np.zeros(round((pause_nach(saetze[i-1])+zusatz)*rate),np.int16));n+=len(teile[-1])
             audio,messwert=satz_sprechen(stimme,satz);raten.append(messwert)
             start=n/rate;dauer=len(audio)/rate;teile.append(audio);n+=len(audio)
             # Untertitelzeilen innerhalb eines Satzes: Grenzen nach Textlänge geschätzt.
@@ -230,11 +230,19 @@ def visual_limit(source,start,length,spoken,meta):
         safe=freeze
     return min(length,max(2.5,spoken+TAIL,safe+0.9,last_event+0.9))
 
+MAX_PAUSENZUSATZ=1.0
+def pausenzusatz(text,rest):
+    """Dauert die Bedienung länger als der Text, verteilt sich der Rest auf die Satzpausen statt als Stille am Szenenende."""
+    pausen=len(sentences(text))-1
+    return min(MAX_PAUSENZUSATZ,rest/pausen) if pausen and rest>0.4 else 0.0
+
 def encode(scene,stem,stimme,folder):
     folder.mkdir();audio=folder/'sprache.wav'
     if scene['art']=='aufnahme':
         caps,spoken,_s,rates,_l=voice([scene['text']],stimme,audio);source,start,length,meta=scene['quelle'],scene['start'],scene['laenge'],scene['meta']
-        length=visual_limit(source,start,length,spoken,meta);total=math.ceil(max(length,spoken+TAIL)*FPS)/FPS
+        length=visual_limit(source,start,length,spoken,meta);zusatz=pausenzusatz(scene['text'],length-spoken-TAIL)
+        if zusatz:caps,spoken,_s,rates,_l=voice([scene['text']],stimme,audio,zusatz=zusatz)
+        total=math.ceil(max(length,spoken+TAIL)*FPS)/FPS
         roles=role_spans(meta,start,total);geo=''
     else:
         caps,spoken,starts,rates,letzte=voice(scene['phasen'],stimme,audio,scene['mindest'])

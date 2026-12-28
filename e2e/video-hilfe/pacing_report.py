@@ -19,7 +19,7 @@ Grenzwerte (Abnahmekriterien):
   * keine Stille ≥ 2,5 s
   * Ton und Untertitel höchstens 0,12 s auseinander
   * keine Pause über 1,0 s innerhalb eines Satzes, auch nicht vor dem ersten Wort
-  * kein Rauschstoß am Satzende (lautes, breitbandiges Geräusch, vom letzten Wort durch Stille getrennt)
+  * kein Rauschstoß am Satzende außer nach Verschluss- und Zischlaut wie in „Platz“ (lautes, breitbandiges Geräusch, vom letzten Wort durch Stille getrennt)
 
 Aufruf:
   python3 pacing_report.py <ordner-oder-mp4> … [--markdown bericht.md] [--json bericht.json] [--strict]
@@ -36,7 +36,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from speech import spoken_syllables  # noqa: E402  gleiche Silbenzählung wie die Produktion
+from speech import spoken_syllables, spoken_text  # noqa: E402  gleiche Silbenzählung wie die Produktion
 
 MAX_STRETCH = 0.10
 MAX_RATE_DEVIATION = 0.10
@@ -119,6 +119,11 @@ def tonspur(mp4, rate=22050):
     roh = subprocess.run(["ffmpeg", "-v", "error", "-i", str(mp4), "-vn", "-ac", "1", "-ar", str(rate), "-f", "f32le", "-"],
                          capture_output=True, check=True).stdout
     return np.frombuffer(roh, np.float32)
+
+
+def zischt_am_ende(satz):
+    """Endet der Satz auf Verschluss- und Zischlaut („Platz“, „sechs“, „nichts“), klingt das wie ein Rauschstoß, gehört aber zum Wort."""
+    return bool(re.search(r"(z|x|[ckpt]s|chs|[cs]?ch?t|st)\W*$", spoken_text(satz).lower()))
 
 
 def rauschstoesse(audio, enden, rate=22050):
@@ -235,7 +240,7 @@ def analyse(mp4):
     versatz = tonversatz(ton, [r["start"] for r in rows])
     if abs(versatz) > MAX_TONVERSATZ:
         violations.append(f"Ton und Untertitel laufen auseinander: {versatz:+.2f} s")
-    stoesse = rauschstoesse(ton, [r["end"] for r in rows])
+    stoesse = rauschstoesse(ton, [r["end"] for r in rows if not zischt_am_ende(r["text"])])
     for t in stoesse:
         violations.append(f"Rauschstoß am Satzende bei {t:.1f} s")
     for a, pause in pausen_im_satz(ton, [(r["start"], r["end"]) for r in rows]):

@@ -8,7 +8,7 @@ import numpy as np
 
 import final_candidate as render
 import sprache_erzeugen as erzeugen
-from pacing_report import pausen_im_satz, rauschstoesse, tonversatz
+from pacing_report import pausen_im_satz, rauschstoesse, tonversatz, zischt_am_ende
 from speech import sentences, spoken_syllables, spoken_text, syllables
 from stimme import ORDNER, Stimme
 
@@ -160,6 +160,12 @@ class NoiseTests(unittest.TestCase):
         # „Kommunika-tion“: Verschlusspause, Zischlaut, dann stimmhafter Auslaut.
         a = np.concatenate([self.ton(1, "wort"), self.ton(.06, "stille"), self.ton(.08, "rauschen"), self.ton(.1, "wort"), self.ton(.5, "stille")])
         self.assertEqual(rauschstoesse(a, [1.24]), [])
+
+    def test_word_ends_like_platz_are_no_burst(self):
+        for satz in ("Kräfte brauchen einen Platz.", "Eingetragen sind nur sechs.", "Dann erscheint sie rechts.", "Betrieben wird sie von S6.", "Damit ist noch nichts."):
+            self.assertTrue(zischt_am_ende(satz), satz)
+        for satz in ("Der Eintrag ist gesperrt nun.", "Das ist die Kommunikation.", "Er prüft den Eingang.", "Sie öffnet das Formular."):
+            self.assertFalse(zischt_am_ende(satz), satz)
 
     def test_position_stays_exact_in_long_films(self):
         a = np.concatenate([self.ton(150, "stille"), self.ton(1, "wort"), self.ton(.1, "stille"), self.ton(.15, "rauschen"), self.ton(.5, "stille")])
