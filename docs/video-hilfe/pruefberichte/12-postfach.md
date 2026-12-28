@@ -1,13 +1,13 @@
 # Prüfbericht – E-Mail-Postfach
 
 * Datei: `videos/12-postfach.mp4` (Untertitel `12-postfach.vtt`)
-* SHA256: `2e2590e8a1d6e79b5d148cdf5f72aa7ba3f04003d568011809ed063508f673c1`
-* Produktion: Commit `749f5d2`, Lauf [52010368261](https://github.com/IVOBLA/EINFO/actions/runs/52010368261)
-* Laufzeit: 2:07 · Lautheit -23.5 LUFS · 98 Wörter/min · 28 Untertitelzeilen
+* SHA256: `cf774c1550590925b33f87cb91d36210032a719839cbdfcebd5ed468aa81a4b7`
+* Produktion: Commit `c42b809`, Lauf [52323829427](https://github.com/IVOBLA/EINFO/actions/runs/52323829427)
+* Laufzeit: 1:49 · Lautheit -24.2 LUFS · 115 Wörter/min · 28 Untertitelzeilen
 * Zuständigkeit: Alle Stabsstellen für ihre eigenen E-Mails; S6 – Kommunikation organisiert die Kommunikation; Aufträge und Anforderungen nach außen genehmigt der Leiter des Stabes. Bedienung im Video: S4.
 * Quelle der Zuständigkeit: BMI, SKKM-Richtlinie für das Führen im Katastropheneinsatz (2. Auflage, Fassung 20.08.2026), Abschn. 4.5.7 (S. 35) und 4.9 (S. 40): direkt eingegangene Informationen erhält die Meldesammelstelle schriftlich; ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.2.1 (S. 14): Genehmigung ausgehender Aufträge und Anforderungen.
 * Lernziel: Nachrichten lesen und übernehmen, eine Rückfrage mit Kontakt und Beilage schreiben und im Geschäftsbuch nachweisen.
-* Vorschaubild: `12-postfach.jpg` bei 95.95 s
+* Vorschaubild: `12-postfach.jpg` bei 82.15 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Aufträge und Anforderungen genehmigt der Leiter (E-31 4.2.1). Gezeigt wird nur 
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 3,90 Silben/s, größte Abweichung eines Satzes 0 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 8 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99 % der Buchstaben gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,70 Silben/s, größte Abweichung eines Satzes 1 %, keine Stille ab 2,5 s, kein Geräusch am Satzende, Ton und Untertitel höchstens 0,04 s auseinander. 8 Szenen, aus jeder ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99,9 % der Buchstaben gleich erkannt. Atemgeräusche in den Sprechpausen entfernt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

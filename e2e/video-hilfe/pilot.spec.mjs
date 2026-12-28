@@ -815,7 +815,7 @@ test("12 – E-Mail-Postfach",async({browser},ti)=>{
     await step("inhalt",async()=>{
       await fill(page.getByLabel("Betreff"),"Rückfrage: Abholung der Pumpen");
       const editor=page.locator('[contenteditable="true"]').last();
-      await click(editor); await editor.pressSequentially("Wann können die Pumpen laut Lieferschein heute abgeholt werden? Bitte um Antwort bis 15 Uhr an S4, Versorgung.",{delay:TYPE_DELAY_MS});
+      await click(editor); await editor.pressSequentially("Wann können wir die Pumpen heute abholen? Bitte um Antwort bis 15 Uhr.",{delay:TYPE_DELAY_MS});
     });
     await step("anhang",async()=>{
       const chooser=page.waitForEvent("filechooser");

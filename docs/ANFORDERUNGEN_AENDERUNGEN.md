@@ -1177,3 +1177,8 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
   1. Je Lauf höchstens ein automatischer Neustart, nie während einer Sicherung, eines Scans oder bei aktivem Stab.
   2. Der Master-Key musste beim Start entsperrt sein. Nur für die dadurch fortgesetzten Läufe ist das nach dem Neustart nicht erneut nötig, sonst bleibt er gesperrt.
   3. Eine automatische Abmeldung beendet gestartete Läufe nicht mehr. Entzogene Administratorrechte, ein gesperrter Benutzer, eine aufgehobene Ausführungsfreigabe oder ein aktiver Stab beenden sie vor dem nächsten Lauf.
+
+## 28.12.2026 – Hilfevideos: Stimme mit besserer Betonung, ohne Einatmen
+
+- **Vorgabe:** Bessere Betonung (gewählt: Hörprobe 3, Qwen3-TTS, Mann), keine Einatemgeräusche, weniger langsam (gewählt: Fassung A).
+- **Umsetzung:** Alle 23 Hilfevideos neu vertont. Sprechtempo 4,7 Silben je Sekunde, 0,65 s Pause nach einem Satz. Ersetzt Stimme und Tempo vom 26.12.2026. Auf dem Einsatzrechner läuft dafür nichts zusätzlich.
