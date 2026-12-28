@@ -1,0 +1,152 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFile} from "node:fs/promises";
+import {scriptErrors} from "../utils/scenarioScript.mjs";
+import {initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
+import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
+import {validateSimulationResponse} from "../utils/simulationContract.mjs";
+const template=JSON.parse(await readFile(new URL("../db/seeds/scenarios/hochwasser_feldkirchen.json",import.meta.url),"utf8"));
+const script=template.drehbuch,ALLE=["LTSTB","S1","S2","S3","S4","S5","S6"];
+const damm=(ziel="r:sandsaecke",menge=200,ort="tiebelbruecke")=>({ziel,ort,menge});
+/** Spielt die Übung; aktionen: {Schrittminute: [[rolle, erkannt[]]]}, wer: Funktion Minute → angemeldete Rollen */
+function play({aktionen={},wer=()=>ALLE,einheiten={},takt=5,dauer=90}={}){
+  let state=initialState(script),nr=0;const sites=[],messages=[],pausen=[];
+  for(let n=0;n<2000&&!state.beendet;n++){
+    const naechste=state.begonnen?state.minute+takt:0,rollen=wer(naechste,n);
+    const meldungen=rollen.length?(aktionen[naechste]??[]).map(([rolle,erkannt])=>({nr:++nr,rolle,erkannt})):[];
+    const r=scenarioStep(script,state,{angemeldet:rollen,meldungen,einheiten,minuten:takt,dauer});
+    // Jede Ausgabe muss den produktiven Vertrag exakt erfüllen.
+    const raw=JSON.stringify({operations:{board:{createIncidentSites:r.einsatzstellen.map(e=>({content:e.titel,status:"open",ort:e.ort,typ:e.typ,description:e.beschreibung})),updateIncidentSites:[]},protokoll:{create:r.meldungen}}});
+    const check=validateSimulationResponse(raw,"operations",{activeRoles:rollen,protocolNumbers:new Set(Array.from({length:nr},(_,i)=>i+1))});
+    assert.equal(check.valid,true,check.error);
+    assert.doesNotMatch(raw,/\{\{|undefined|NaN/);
+    assert.deepEqual(JSON.parse(JSON.stringify(r.state)),r.state,"Stand muss verlustfrei speicherbar sein");
+    if(r.pausiert)pausen.push(state.minute);
+    sites.push(...r.einsatzstellen.map(e=>[r.state.minute,e.key]));messages.push(...r.meldungen.map(m=>({minute:r.state.minute,...m})));state=r.state;
+  }
+  return {state,sites:sites.map(s=>s[1]),zeiten:sites,messages,pausen};
+}
+const GUT={10:[["S4",[damm()]]],25:[["S3",[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}]]],45:[["S4",[damm("r:aggregate",1,"pumpwerk")]]]};
+const START=["keller-hauptplatz","b94-ueberflutet"];
+
+test("alle Szenarien mit Drehbuch sind gültig",()=>assert.deepEqual(scriptErrors(script,{durationMinutes:template.duration_minutes}),[]));
+test("rechtzeitig gehandelt: alles entspannt, keine zusätzliche Einsatzstelle",()=>{
+  const r=play({aktionen:GUT});
+  assert.deepEqual(r.sites,START);
+  assert.deepEqual(Object.values(r.state.gefahren).map(g=>[g.status,g.stufe]),[["entspannt",0],["entspannt",0],["entspannt",0]]);
+  assert.ok(r.messages.some(m=>m.bezugNr===1&&m.information==="200 Sandsäcke für Tiebelbrücke, 10.-Oktober-Straße bestätigt, Eintreffen in 10 Minuten."));
+});
+test("nicht gehandelt: jede Gefahr eskaliert vollständig",()=>{
+  const r=play();
+  assert.deepEqual(r.zeiten.slice(2),[[25,"damm-sickert"],[40,"keller-oktober"],[40,"personen-tiefgarage"],[40,"altenheim-wasser"],[55,"altenheim-rettung"],[60,"abwasser-rueckstau"]]);
+  assert.deepEqual(Object.values(r.state.gefahren).map(g=>g.status),["offen","offen","offen"]);
+});
+test("zu spät gehandelt: Eskalation stoppt auf der erreichten Stufe, danach Entspannung",()=>{
+  const r=play({aktionen:{...GUT,10:[],30:[["S4",[damm()]]]}});
+  assert.deepEqual(r.sites,[...START,"damm-sickert"]);
+  assert.deepEqual([r.state.gefahren.tiebeldamm.status,r.state.gefahren.tiebeldamm.stufe],["entspannt",1]);
+});
+test("die Frist gilt ab dem Schreiben: Der Takt kostet niemanden die Frist",()=>{
+  // Meldung zwischen Minute 20 und 25 geschrieben, Frist 20: zählt ab 20.
+  assert.deepEqual(play({aktionen:{...GUT,10:[],25:[["S4",[damm()]],...GUT[25]]}}).sites,START);
+});
+test("zu wenig geliefert reicht nicht, die zweite Lieferung zählt dazu",()=>{
+  assert.ok(play({aktionen:{...GUT,10:[["S4",[damm(undefined,100)]]]}}).sites.includes("damm-sickert"));
+  assert.deepEqual(play({aktionen:{...GUT,10:[["S4",[damm(undefined,100)]]],15:[["S4",[damm(undefined,100)]]]}}).sites,START);
+});
+test("falscher Ort wird beliefert, sichert den Damm aber nicht",()=>{
+  const r=play({aktionen:{...GUT,10:[["S4",[damm(undefined,200,"hauptplatz")]]]}});
+  assert.ok(r.sites.includes("damm-sickert"));
+  assert.ok(r.messages.some(m=>m.information==="200 Sandsäcke eingetroffen: Hauptplatz, Feldkirchen."));
+});
+test("ohne angemeldete Stabsstelle steht die Übung samt Fristen, auch vor dem Start",()=>{
+  const aktiv=play({aktionen:GUT}),pause=play({aktionen:GUT,wer:(m,n)=>n<4||(n>7&&n<20)?[]:ALLE});
+  assert.equal(pause.pausen.length,16);assert.equal(pause.pausen[0],0);
+  assert.deepEqual(pause.zeiten,aktiv.zeiten);assert.deepEqual(pause.messages,aktiv.messages);
+  assert.deepEqual(pause.state,aktiv.state);
+});
+test("Entscheidung A: Unbesetzte Stellen handeln rechtzeitig, nur besetzte können etwas versäumen",()=>{
+  const nurS2=play({wer:()=>["S2"]});
+  assert.deepEqual(nurS2.sites,START);
+  assert.deepEqual(nurS2.messages.filter(m=>m.richtung==="aus").map(m=>[m.minute,m.anvon,m.information]),[
+    [10,"S4","Bitte 200 Sandsäcke zur Tiebelbrücke liefern."],[25,"S3","Altenheim Sonnenschein evakuieren, Bewohner in das Notquartier Sporthalle bringen."],[45,"S4","Bitte 1 Notstromaggregat zum Pumpwerk Feldkirchen bringen."]]);
+  const s4=play({wer:()=>["S4"]});
+  assert.deepEqual(s4.sites,[...START,"damm-sickert","keller-oktober","personen-tiefgarage","abwasser-rueckstau"]);
+});
+test("Vorrat: voll, teilweise, leer, nie negativ",()=>{
+  const r=play({aktionen:{5:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],10:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],15:[["S4",[damm("r:pumpen",1,"hauptplatz")]]]}});
+  assert.deepEqual(r.messages.filter(m=>m.anvon==="LST"&&m.bezugNr).map(m=>m.information),[
+    "4 Tauchpumpen für Hauptplatz, Feldkirchen zugesagt, Eintreffen in 15 Minuten.",
+    "Nur 2 statt 4 Tauchpumpen verfügbar. Sie gehen an Hauptplatz, Feldkirchen, Eintreffen in 15 Minuten.",
+    "Alle Tauchpumpen sind im Einsatz. Die Anforderung für Hauptplatz, Feldkirchen kann nicht erfüllt werden."]);
+  assert.equal(r.state.bestand.pumpen,0);
+});
+test("fehlende Angaben: Rückfrage, die Nachreichung vervollständigt die Anforderung",()=>{
+  const r=play({aktionen:{...GUT,5:[["S4",[damm(undefined,0,"")]]],10:[["S4",[damm(undefined,200,"")]]],15:[["S4",[damm(undefined,0,"tiebelbruecke")]]]}});
+  assert.deepEqual(r.messages.filter(m=>m.infoTyp==="Rueckfrage").map(m=>[m.minute,m.information]),[[5,"Sandsäcke: Wohin soll geliefert werden? Sandsäcke: Welche Menge wird benötigt?"],[10,"Sandsäcke: Wohin soll geliefert werden?"]]);
+  assert.deepEqual(r.sites,START);
+});
+test("Auskünfte folgen Zeit und Lage, Unbekanntes wird nie erfunden",()=>{
+  const frage=z=>["S2",[{ziel:z,ort:"",menge:0}]];
+  const r=play({aktionen:{5:[frage("a:damm"),frage("a:pegel")],30:[frage("a:damm")],45:[frage("a:damm"),frage("a:pegel")],75:[frage("a:pegel"),frage("unbekannt")]}});
+  assert.deepEqual(r.messages.filter(m=>m.bezugNr).map(m=>m.information),["Der Tiebeldamm hält noch, ist aber ohne Sandsäcke gefährdet.","Pegel Tiebel 230 cm, steigend mit 20 cm pro Stunde.",
+    "Am Tiebeldamm tritt Sickerwasser aus.","Der Tiebeldamm ist überströmt.","Pegel Tiebel 245 cm, steigend mit 5 cm pro Stunde.","Pegel Tiebel 248 cm, gleichbleibend.","Das Anliegen ist aufgenommen. Derzeit ist dazu nichts bekannt oder verfügbar."]);
+});
+test("dieselbe Meldung wirkt nur einmal",()=>{
+  const eins=scenarioStep(script,initialState(script),{angemeldet:ALLE}).state,m={nr:7,rolle:"S4",erkannt:[damm()]};
+  const zwei=scenarioStep(script,eins,{angemeldet:ALLE,meldungen:[m]}).state,drei=scenarioStep(script,zwei,{angemeldet:ALLE,meldungen:[m]});
+  assert.equal(drei.state.bestand.sandsaecke,300);assert.equal(drei.meldungen.some(x=>x.bezugNr===7),false);
+});
+test("2000 Zufallsläufe: Vertrag, Vorrat und Einmaligkeit halten immer",()=>{
+  let a=7;const rnd=n=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return ((t^t>>>14)>>>0)%n;};
+  const ziele=["r:sandsaecke","r:pumpen","r:aggregate","m:altenheim-evakuieren","a:pegel","a:damm","a:b94","unbekannt"],orte=["",...script.orte.map(o=>o.id),"anderer"];
+  for(let i=0;i<2000;i++){
+    const takt=[1,2,5,7,10][rnd(5)],aktionen={};
+    for(let k=0;k<rnd(12);k++)(aktionen[Math.floor(rnd(90)/takt)*takt]??=[]).push([ALLE[rnd(7)],[{ziel:ziele[rnd(8)],ort:orte[rnd(orte.length)],menge:rnd(400)}]]);
+    const r=play({aktionen,takt,wer:()=>rnd(4)?ALLE.filter(()=>rnd(3)):[]});
+    assert.ok(Object.values(r.state.bestand).every(v=>v>=0));
+    assert.equal(new Set(r.sites).size,r.sites.length);
+    assert.equal(r.state.beendet,true);
+  }
+});
+test("exaktes JSON: jede Abweichung im Drehbuch wird mit Pfad abgelehnt",()=>{
+  const bad=(f,re)=>{const s=structuredClone(script);f(s);assert.match(scriptErrors(s,{durationMinutes:90}).join("\n"),re);};
+  bad(s=>{s.gefahren[0].frist=3;},/gefahren\[0\]: Unzulässiges Feld frist/);
+  bad(s=>{delete s.unbekannt;},/Pflichtfeld unbekannt fehlt/);
+  bad(s=>{s.gefahren[0].start_min="0";},/start_min: Ungültige Zahl/);
+  bad(s=>{s.gefahren[0].massnahmen[0].frist_min=25;},/vor der ersten Eskalation/);
+  bad(s=>{s.gefahren[0].massnahmen[0].ressource="sand";},/Ressource „sand“ gibt es nicht/);
+  bad(s=>{s.gefahren[0].eskalation[0].einsatzstellen=["x"];},/Einsatzstelle „x“ gibt es nicht/);
+  bad(s=>{s.gefahren[0].meldung.von="Bauhof";},/„Bauhof“ ist keine bekannte externe Stelle/);
+  bad(s=>{s.ressourcen[0].antworten.voll="{{anzahl}}";},/unbekannter Platzhalter \{\{anzahl\}\}/);
+  bad(s=>{s.ressourcen[0].menge=100;},/Vorrat hat nur 100/);
+  bad(s=>{s.auskuenfte[0].antworten.pop();},/letzte Antwort muss ohne/);
+  bad(s=>{s.einsatzstellen.push({...s.einsatzstellen[0]});},/doppelt/);
+  bad(s=>{s.gefahren[2].eskalation[0].nach_min=60;},/nach dem Ende der Übung/);
+});
+test("Modellantwort: nur exaktes JSON mit erlaubten Werten, nie eine Maßnahme oder Lieferung",()=>{
+  const v=raw=>verifyRecognition(script,typeof raw==="string"?raw:JSON.stringify(raw)),leer=[{ziel:"unbekannt",ort:"",menge:0}];
+  assert.deepEqual(v({absicht:"frage",ziel:"a:pegel"}),{absicht:"frage",ziel:"a:pegel"});
+  for(const raw of [{absicht:"frage"},{absicht:"wunsch",ziel:"keine"},{absicht:"frage",ziel:"a:wetter"},{absicht:"frage",ziel:"keine",mehr:1},'{"absicht":"frage"','```json\n{}\n```',"[]","null"])assert.equal(v(raw),null);
+  assert.deepEqual(refine(leer,{absicht:"frage",ziel:"a:pegel"}),[{ziel:"a:pegel",ort:"",menge:0}]);
+  assert.deepEqual(refine(leer,{absicht:"auftrag",ziel:"m:altenheim-evakuieren"}),leer);
+  assert.deepEqual(refine([],{absicht:"auftrag",ziel:"r:sandsaecke"}),leer);
+  assert.deepEqual(refine([],{absicht:"bericht",ziel:"keine"}),[]);assert.deepEqual(refine(leer,null),leer);
+  assert.match(recognitionPrompt(script,{text:"200 Stück",offen:[{}]}).user,/fehlenden Angabe/);
+});
+test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
+  const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];
+  for(const [text,soll] of [
+    ["Bitte 200 Sandsäcke zur Tiebelbrücke liefern.",[damm()]],["Können Sie uns 200 Sandsäcke zur Tiebelbrücke bringen?",[damm()]],["1.000 Sandsäcke zur Tiebelbrücke!",[damm(undefined,1000)]],
+    ["Bauhof: sofort 350 Sandsäcke an den Damm, 10.-Oktober-Straße.",[damm(undefined,350)]],["Sandsäcke dringend zur Tiebelbrücke, Anzahl folgt.",[damm(undefined,0)]],["Bitte 150 Sandsäcke schicken.",[damm(undefined,150,"")]],
+    ["Schickt zwei Pumpen zum Hauptplatz",[damm("r:pumpen",2,"hauptplatz")]],["Notstrom für das Pumpwerk organisieren, ein Aggregat genügt.",[damm("r:aggregate",1,"pumpwerk")]],
+    ["Bitte 100 Sandsäcke zur Tiebelbrücke und 2 Tauchpumpen zum Hauptplatz.",[damm(undefined,100),damm("r:pumpen",2,"hauptplatz")]],
+    ["Altenheim Sonnenschein ist sofort zu evakuieren.",evak],["Bewohner des Pflegeheims bitte unverzüglich evakuieren.",evak],
+    ["Die 200 Sandsäcke sind bei der Tiebelbrücke eingetroffen.",[]],["Es werden keine Sandsäcke mehr benötigt.",[]],["Altenheim wird vorerst nicht evakuiert.",[]],["Evakuierung des Altenheims abgesagt.",[]],["Lagebesprechung um 10:30 Uhr im Stabsraum.",[]],
+    ["Danke für die Lieferung der Sandsäcke.",[]],["Mit der Evakuierung des Altenheims wird noch zugewartet.",[]],["Lieferung von 200 Stk. Sandsäcken zum Damm veranlassen.",[damm()]],
+    ["Ist die B94 gesperrt?",a("a:b94")],["Bitte um Meldung des Wasserstandes.",a("a:pegel")],["Hält der Damm noch?",a("a:damm")],["Wie ist der Pegel? Außerdem 200 Sandsäcke zur Tiebelbrücke.",[...a("a:pegel"),damm()]],
+    ["Bitte 3 Hubschrauber entsenden",a("unbekannt")]])assert.deepEqual(k(text),soll,text);
+  assert.deepEqual(k("200 Stück",[{ziel:"r:sandsaecke",fehlt:["menge"]}]),[damm(undefined,200,"")]);
+  assert.deepEqual(k("Zur Tiebelbrücke!",[{ziel:"r:sandsaecke",fehlt:["ort"]}]),[damm(undefined,0)]);
+  assert.equal(recognize(script,"Bitte 200 Sandsäcke zur Tiebelbrücke").unklar,false);assert.equal(recognize(script,"Verpflegung anliefern").unklar,true);
+});

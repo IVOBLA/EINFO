@@ -1183,3 +1183,13 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
   1. Je Lauf höchstens ein automatischer Neustart, nie während einer Sicherung, eines Scans oder bei aktivem Stab.
   2. Der Master-Key musste beim Start entsperrt sein. Nur für die dadurch fortgesetzten Läufe ist das nach dem Neustart nicht erneut nötig, sonst bleibt er gesperrt.
   3. Eine automatische Abmeldung beendet gestartete Läufe nicht mehr. Entzogene Administratorrechte, ein gesperrter Benutzer, eine aufgehobene Ausführungsfreigabe oder ein aktiver Stab beenden sie vor dem nächsten Lauf.
+
+## 28.12.2026 – Simulation nach Drehbuch (Regelwerk, noch nicht angebunden)
+
+- **Bisher:** Das Sprachmodell erfand Einsatzstellen, Meldungen und den Verlauf.
+- **Neu:** Einsatzstellen, Meldungen, Fristen und Vorräte stehen im Drehbuch der Szenariovorlage. Der Server entscheidet anhand der Meldungen des Stabes, ob sich die Lage zuspitzt oder entspannt.
+  1. Die Übung läuft nur, wenn mindestens eine Stabsstelle angemeldet ist. Sonst steht die Übungszeit. Meldestelle und Admin allein genügen nicht.
+  2. Ist keine zuständige Stabsstelle angemeldet, gilt ihre Maßnahme zur halben Frist als erledigt. Nur besetzte Stellen können etwas versäumen.
+  3. Anfragen und Anforderungen beantwortet der Server mit den Angaben des Drehbuchs. Fehlen Ort oder Menge, fragt die Stelle nach.
+  4. Das Sprachmodell formuliert keine Meldungen und entscheidet nicht über die Lage. Es beurteilt nur Texte, zu denen kein Stichwort passt.
+- **Ablösung:** Bis zur Anbindung läuft die bisherige Simulation weiter.

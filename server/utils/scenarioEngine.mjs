@@ -1,0 +1,115 @@
+// Regelwerk der Übungssimulation. Rein und deterministisch: gleicher Stand + gleiche Eingaben = gleiches Ergebnis.
+// Keine Texte vom Sprachmodell. Jede Meldung stammt wörtlich aus dem Drehbuch, Zahlen kommen aus dem Vorrat.
+const fill=(text,values)=>text.replace(/\{\{(\w+)\}\}/g,(_,k)=>String(values[k]));
+const STATE_VERSION=1;
+
+export function initialState(script){
+  return {version:STATE_VERSION,minute:0,begonnen:false,beendet:false,
+    gefahren:Object.fromEntries(script.gefahren.map(g=>[g.id,{status:"wartet",stufe:0,massnahmen:{}}])),
+    bestand:Object.fromEntries(script.ressourcen.map(r=>[r.id,r.menge])),
+    lieferungen:[],offen:[],ereignisse:[],verarbeitet:[],einsatzstellen:{},verlauf:[]};
+}
+const reached=(m,minute)=>m!==undefined&&m.wirksam_min!==null&&m.wirksam_min<=minute;
+
+/**
+ * @param angemeldet Stabsstellen, die gerade angemeldet sind
+ * @param meldungen  [{nr,rolle,erkannt:[{ziel,ort,menge}]}] freigegebene, noch nicht verarbeitete Ausgänge
+ * @param einheiten  {einsatzstelle: Anzahl zugeteilter Einheiten}
+ * @returns {{state,pausiert,einsatzstellen:object[],meldungen:object[]}}
+ */
+export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheiten={},minuten=5,dauer=null}={}){
+  if(previous.version!==STATE_VERSION)throw Error("Übungsstand hat eine unbekannte Version");
+  const state=structuredClone(previous),active=new Set(angemeldet),sites=[],messages=[];
+  if(state.beendet||!active.size)return {state,pausiert:!state.beendet,einsatzstellen:sites,meldungen:messages};
+  const before=state.minute,first=!state.begonnen;
+  if(!first)state.minute+=minuten;
+  state.begonnen=true;
+  const now=state.minute,note=text=>state.verlauf.push({minute:now,text});
+  const place=id=>script.orte.find(o=>o.id===id)?.name??"angegebenen Ort";
+  const send=(m,extra={})=>messages.push({information:m.text,infoTyp:m.typ,anvon:m.von,richtung:"ein",ergehtAn:m.an,...extra});
+  const answer=(nr,rolle,stelle,text,typ="Rueckmeldung")=>{
+    const same=messages.find(x=>x.bezugNr===nr&&x.anvon===stelle&&x.infoTyp===typ);
+    if(same)same.information+=" "+text;else messages.push({information:text,infoTyp:typ,anvon:stelle,richtung:"ein",ergehtAn:[rolle],bezugNr:nr});
+  };
+  const create=ids=>ids.forEach(id=>{if(!Object.hasOwn(state.einsatzstellen,id)){state.einsatzstellen[id]=null;sites.push({key:id,...script.einsatzstellen.find(e=>e.id===id)});}});
+  const measures=script.gefahren.flatMap(g=>g.massnahmen.map(m=>({g,m})));
+  // Eine Meldung zählt ab dem Beginn des Schritts, in dem sie geschrieben wurde: Der Takt darf niemandem die Frist kosten.
+  const record=({g,m},{durch,nr=null,ort="",menge=0,ab=before,dauerMin=0})=>{
+    const s=state.gefahren[g.id].massnahmen,old=s[m.id];
+    if(old?.wirksam_min!=null)return;
+    const summe=(old?.menge??0)+menge,genug=m.menge_min===undefined||summe>=m.menge_min;
+    s[m.id]={menge:summe,durch,nr,ort,erkannt_min:ab,wirksam_min:genug?ab+dauerMin+m.wirkt_nach_min:null,rechtzeitig:genug&&ab<=g.start_min+m.frist_min};
+    note(`${m.beschreibung}: ${genug?(s[m.id].rechtzeitig?"rechtzeitig":"verspätet")+" veranlasst":`${summe} von ${m.menge_min}`} (${durch}${nr?`, Meldung ${nr}`:""})`);
+  };
+  const deliver=(r,menge,ort,an)=>{state.bestand[r.id]-=menge;state.lieferungen.push({ressource:r.id,menge,ort,an,min:before+r.eintreffen_min});};
+
+  if(first){create(script.start.einsatzstellen);script.start.meldungen.forEach(m=>send(m));note("Übung begonnen");}
+  for(const e of script.ereignisse)if(now>=e.nach_min&&!state.ereignisse.includes(e.id)){state.ereignisse.push(e.id);create(e.einsatzstellen??[]);if(e.meldung)send(e.meldung);}
+  for(const g of script.gefahren)if(state.gefahren[g.id].status==="wartet"&&now>=g.start_min){state.gefahren[g.id].status="offen";send(g.meldung);note(g.titel+": Gefahr gemeldet");}
+
+  for(const msg of [...meldungen].sort((a,b)=>a.nr-b.nr)){
+    if(state.verarbeitet.includes(msg.nr))continue;
+    state.verarbeitet.push(msg.nr);
+    for(const e of msg.erkannt){
+      const [art,id]=[e.ziel[0],e.ziel.slice(2)];
+      if(e.ziel==="unbekannt"){answer(msg.nr,msg.rolle,script.unbekannt.stelle,script.unbekannt.text);note(`Meldung ${msg.nr}: nicht im Drehbuch`);}
+      else if(art==="a"){
+        const a=script.auskuenfte.find(x=>x.id===id);
+        const fits=w=>!w||(w.ab_min===undefined||now>=w.ab_min)&&(w.stufe_ab===undefined||state.gefahren[w.gefahr].stufe>=w.stufe_ab)&&(w.entspannt===undefined||(state.gefahren[w.gefahr].status==="entspannt")===w.entspannt);
+        answer(msg.nr,msg.rolle,a.stelle,a.antworten.find(x=>fits(x.wenn)).text);
+      }else if(art==="m"){
+        const hit=measures.find(x=>x.m.id===id);
+        record(hit,{durch:msg.rolle,nr:msg.nr,ort:e.ort});answer(msg.nr,msg.rolle,hit.m.stelle,hit.m.bestaetigung);
+      }else if(art==="r"){
+        const r=script.ressourcen.find(x=>x.id===id),i=state.offen.findIndex(o=>o.rolle===msg.rolle&&o.ziel===e.ziel);
+        const old=i<0?null:state.offen.splice(i,1)[0],ort=e.ort||old?.ort||"",menge=e.menge||old?.menge||0;
+        const fehlt=[...(ort?[]:["ort"]),...(menge?[]:["menge"])];
+        if(fehlt.length){
+          state.offen.push({rolle:msg.rolle,ziel:e.ziel,ort,menge,fehlt});
+          for(const f of fehlt)answer(msg.nr,msg.rolle,r.stelle,fill(script.rueckfragen[f],{bezeichnung:r.bezeichnung}),"Rueckfrage");
+          continue;
+        }
+        const da=state.bestand[r.id],geliefert=Math.min(da,menge),values={menge:geliefert,verfuegbar:da,einheit:r.einheit,ort:place(ort),minuten:r.eintreffen_min};
+        answer(msg.nr,msg.rolle,r.stelle,geliefert===menge?fill(r.antworten.voll,values):geliefert?fill(r.antworten.teil,{...values,menge}):fill(r.antworten.leer,{...values,menge}));
+        note(`Meldung ${msg.nr}: ${geliefert} von ${menge} ${r.bezeichnung} nach ${place(ort)}`);
+        if(!geliefert)continue;
+        deliver(r,geliefert,ort,msg.rolle);
+        const hit=measures.find(x=>x.m.ressource===r.id&&x.m.ort===ort&&state.gefahren[x.g.id].massnahmen[x.m.id]?.wirksam_min==null);
+        if(hit)record(hit,{durch:msg.rolle,nr:msg.nr,ort,menge:geliefert,dauerMin:r.eintreffen_min});
+      }
+    }
+  }
+  for(const {g,m} of measures){
+    const s=state.gefahren[g.id];
+    if(s.status!=="offen"||s.massnahmen[m.id]?.wirksam_min!=null)continue;
+    if(m.einheiten&&(einheiten[m.einheiten.einsatzstelle]??0)>=m.einheiten.anzahl){record({g,m},{durch:"Einheiten zugeteilt"});continue;}
+    // Entscheidung A: Eine unbesetzte Stelle erledigt ihre Maßnahme selbst zur halben Frist.
+    if(!active.has(m.zustaendig)&&now>=g.start_min+Math.floor(m.frist_min/2)){
+      const r=m.ressource&&script.ressourcen.find(x=>x.id===m.ressource),rest=r?m.menge_min-(s.massnahmen[m.id]?.menge??0):0;
+      if(r&&state.bestand[r.id]<rest)continue;
+      messages.push({information:m.auftrag,infoTyp:"Auftrag",anvon:m.zustaendig,richtung:"aus",ergehtAn:[r?r.stelle:m.stelle??"LST"]});
+      if(r)deliver(r,rest,m.ort,m.zustaendig);
+      record({g,m},{durch:m.zustaendig+" (simuliert)",ort:m.ort??"",menge:rest,dauerMin:r?r.eintreffen_min:0});
+    }
+  }
+  state.lieferungen=state.lieferungen.filter(l=>{
+    if(l.min>now)return true;
+    const r=script.ressourcen.find(x=>x.id===l.ressource);
+    messages.push({information:fill(r.antworten.eingetroffen,{menge:l.menge,einheit:r.einheit,ort:place(l.ort)}),infoTyp:"Info",anvon:r.stelle,richtung:"ein",ergehtAn:[l.an]});
+    return false;
+  });
+  for(const g of script.gefahren){
+    const s=state.gefahren[g.id];
+    if(s.status!=="offen")continue;
+    const all=g.massnahmen.map(m=>s.massnahmen[m.id]);
+    if(all.every(m=>reached(m,now))){s.status="entspannt";send(g.entspannung);note(`${g.titel}: entspannt auf Stufe ${s.stufe}`);continue;}
+    if(all.every(m=>m?.rechtzeitig))continue;
+    // Verspätetes Handeln verhindert nur Stufen, die nach dem Wirksamwerden fällig wären.
+    const ende=all.every(m=>m?.wirksam_min!=null)?Math.max(...all.map(m=>m.wirksam_min)):Infinity;
+    while(s.stufe<g.eskalation.length&&now>=g.start_min+g.eskalation[s.stufe].nach_min&&g.start_min+g.eskalation[s.stufe].nach_min<ende){
+      const e=g.eskalation[s.stufe++];create(e.einsatzstellen);send(e.meldung);note(`${g.titel}: Eskalation Stufe ${s.stufe}`);
+    }
+  }
+  if(dauer!==null&&now>=dauer){state.beendet=true;note("Übung beendet");}
+  return {state,pausiert:false,einsatzstellen:sites,meldungen:messages};
+}

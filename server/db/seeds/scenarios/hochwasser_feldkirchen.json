@@ -1,54 +1,14 @@
 {
   "id": "hochwasser_feldkirchen",
   "title": "Hochwasser Bezirk Feldkirchen",
-  "description": "Simuliert ein Hochwasserereignis mit mehreren betroffenen Gemeinden im Bezirk Feldkirchen. Steigender Wasserstand der Gurk und Tiebel führt zu Überflutungen.",
+  "description": "Hochwasser an der Tiebel. Die Lage entwickelt sich je nach Handeln des Stabes: Rechtzeitige Maßnahmen entspannen sie, Versäumnisse führen zu weiteren Einsatzstellen.",
   "difficulty": "medium",
   "duration_minutes": 90,
   "mode": "free",
   "simulation": {
     "llm_interval_minutes": 5,
-    "minutes_per_step": 5,
-    "incident_limits": {
-      "max_new_per_step": 3,
-      "max_total": 18
-    },
-    "behavior_phases": [
-      {
-        "duration_minutes": 20,
-        "label": "Verschärfung",
-        "intensity": "steigend",
-        "guidance": "Steigende Pegelstände, mehrere neue Einsatzstellen in kurzer Folge.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 2, "max": 3 },
-          "meldungen": { "min": 3, "max": 5 },
-          "aufgaben": { "min": 1, "max": 3 }
-        }
-      },
-      {
-        "duration_minutes": 20,
-        "label": "Stabilisierung",
-        "intensity": "gleichbleibend",
-        "guidance": "Lage bleibt kritisch, Fokus auf Koordination und Schutzmaßnahmen.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 1, "max": 2 },
-          "meldungen": { "min": 2, "max": 4 },
-          "aufgaben": { "min": 1, "max": 2 }
-        }
-      },
-      {
-        "duration_minutes": 20,
-        "label": "Entspannung",
-        "intensity": "abnehmend",
-        "guidance": "Weniger neue Meldungen, Übergang zu Aufräum- und Sicherungsphase.",
-        "entity_requirements": {
-          "einsatzstellen": { "min": 0, "max": 1 },
-          "meldungen": { "min": 1, "max": 2 },
-          "aufgaben": { "min": 0, "max": 1 }
-        }
-      }
-    ]
+    "minutes_per_step": 5
   },
-  
   "scenario_context": {
     "event_type": "Hochwasser",
     "region": "Bezirk Feldkirchen",
@@ -66,84 +26,535 @@
       "Evakuierung des Altenheims Feldkirchen läuft"
     ]
   },
-  
-  "initial_state": {
-    "board": {
-      "columns": {
-        "neu": {
-          "name": "Neu",
-          "items": [
-            {
-              "id": "hw-001",
-              "humanId": "E-1",
-              "content": "Kellerüberflutung Hauptplatz 5",
-              "typ": "T3, Wasserschaden",
-              "ort": "Hauptplatz 5, Feldkirchen",
-              "description": "Keller steht 50cm unter Wasser, Heizöltank bedroht"
-            },
-            {
-              "id": "hw-002",
-              "humanId": "E-2",
-              "content": "Straßenüberflutung B94",
-              "typ": "T2, Verkehrshindernis",
-              "ort": "B94 km 12, Himmelberg",
-              "description": "Straße auf 200m überflutet, mehrere PKW eingeschlossen"
-            }
-          ]
-        },
-        "in-bearbeitung": {
-          "name": "In Bearbeitung",
-          "items": []
-        },
-        "erledigt": {
-          "name": "Erledigt",
-          "items": []
-        }
-      }
-    }
-  },
-  
-  "triggers": [
-    {
-      "id": "trigger-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 15
-      },
-      "action": {
-        "type": "add_incident",
-        "data": {
-          "humanId": "E-3",
-          "content": "Evakuierung Altenheim",
-          "typ": "T4, Menschenrettung",
-          "ort": "Altenheim Sonnenschein, Feldkirchen",
-          "description": "50 Bewohner müssen evakuiert werden, Erdgeschoss überflutet",
-          "priority": "high"
-        }
-      }
-    },
-    {
-      "id": "trigger-2",
-      "condition": {
-        "type": "incident_count",
-        "column": "in-bearbeitung",
-        "operator": ">=",
-        "value": 2
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "BH",
-          "infoTyp": "Info",
-          "information": "Die Bezirkshauptmannschaft hat Katastrophenhilfe des Bundesheeres angefordert. Ankunft in ca. 2 Stunden."
-        }
-      }
-    }
-  ],
-  
   "hints": [
     "Bei Hochwasser immer zuerst Menschenleben priorisieren",
     "Stromabschaltung in überfluteten Bereichen koordinieren",
     "Regelmäßige Lagemeldungen an BH und LWZ senden"
-  ]
+  ],
+  "version": 2,
+  "drehbuch": {
+    "version": 1,
+    "orte": [
+      {
+        "id": "tiebelbruecke",
+        "name": "Tiebelbrücke, 10.-Oktober-Straße",
+        "auch": [
+          "Tiebelbrücke",
+          "Tiebel-Brücke",
+          "10.-Oktober-Straße",
+          "Tiebeldamm",
+          "Damm"
+        ]
+      },
+      {
+        "id": "altenheim",
+        "name": "Altenheim Sonnenschein, Feldkirchen",
+        "auch": [
+          "Altenheim",
+          "Altersheim",
+          "Pflegeheim",
+          "Seniorenheim"
+        ]
+      },
+      {
+        "id": "pumpwerk",
+        "name": "Pumpwerk Feldkirchen",
+        "auch": [
+          "Pumpwerk"
+        ]
+      },
+      {
+        "id": "hauptplatz",
+        "name": "Hauptplatz, Feldkirchen",
+        "auch": [
+          "Hauptplatz"
+        ]
+      },
+      {
+        "id": "b94",
+        "name": "B94 km 12, Himmelberg",
+        "auch": [
+          "B94",
+          "B 94"
+        ]
+      }
+    ],
+    "einsatzstellen": [
+      {
+        "id": "keller-hauptplatz",
+        "titel": "Kellerüberflutung Hauptplatz 5",
+        "typ": "Hochwasser",
+        "ort": "Hauptplatz 5, Feldkirchen",
+        "beschreibung": "Keller steht 50 cm unter Wasser, Heizöltank bedroht."
+      },
+      {
+        "id": "b94-ueberflutet",
+        "titel": "Straßenüberflutung B94",
+        "typ": "Verkehr",
+        "ort": "B94 km 12, Himmelberg",
+        "beschreibung": "Straße auf 200 m überflutet, zwei PKW stehen im Wasser."
+      },
+      {
+        "id": "damm-sickert",
+        "titel": "Tiebeldamm sickert",
+        "typ": "Hochwasser",
+        "ort": "Tiebelbrücke, 10.-Oktober-Straße, Feldkirchen",
+        "beschreibung": "Sickerwasser am Dammfuß, Damm muss sofort gesichert werden."
+      },
+      {
+        "id": "keller-oktober",
+        "titel": "Mehrere Keller überflutet",
+        "typ": "Hochwasser",
+        "ort": "10.-Oktober-Straße, Feldkirchen",
+        "beschreibung": "Wasser über dem Damm, 12 Keller überflutet, Öl im Wasser."
+      },
+      {
+        "id": "personen-tiefgarage",
+        "titel": "Personen in Tiefgarage eingeschlossen",
+        "typ": "Menschenrettung",
+        "ort": "10.-Oktober-Straße, Feldkirchen",
+        "beschreibung": "Zwei Personen melden sich aus einer überfluteten Tiefgarage."
+      },
+      {
+        "id": "altenheim-wasser",
+        "titel": "Wassereintritt Altenheim",
+        "typ": "Hochwasser",
+        "ort": "Altenheim Sonnenschein, Feldkirchen",
+        "beschreibung": "Erdgeschoß 20 cm unter Wasser, 50 Bewohner im Haus."
+      },
+      {
+        "id": "altenheim-rettung",
+        "titel": "Menschenrettung Altenheim",
+        "typ": "Menschenrettung",
+        "ort": "Altenheim Sonnenschein, Feldkirchen",
+        "beschreibung": "Strom ausgefallen, 8 bettlägerige Bewohner müssen getragen werden."
+      },
+      {
+        "id": "abwasser-rueckstau",
+        "titel": "Abwasser-Rückstau Siedlungsgebiet",
+        "typ": "Hochwasser",
+        "ort": "Pumpwerk Feldkirchen",
+        "beschreibung": "Pumpwerk steht, Abwasser drückt in 20 Häuser zurück."
+      }
+    ],
+    "start": {
+      "einsatzstellen": [
+        "keller-hauptplatz",
+        "b94-ueberflutet"
+      ],
+      "meldungen": [
+        {
+          "von": "LST",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Starkregen seit 24 Stunden. Zwei Einsatzstellen offen: Hauptplatz 5 und B94 km 12."
+        }
+      ]
+    },
+    "ereignisse": [
+      {
+        "id": "wetter-30",
+        "nach_min": 30,
+        "meldung": {
+          "von": "LWZ",
+          "an": [
+            "S2"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Der Starkregen hält noch rund zwei Stunden an."
+        }
+      },
+      {
+        "id": "wetter-70",
+        "nach_min": 70,
+        "meldung": {
+          "von": "LWZ",
+          "an": [
+            "S2"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Der Regen lässt nach. Der Pegel der Tiebel steigt nicht weiter."
+        }
+      }
+    ],
+    "gefahren": [
+      {
+        "id": "tiebeldamm",
+        "titel": "Tiebeldamm gefährdet",
+        "start_min": 0,
+        "meldung": {
+          "von": "GEM",
+          "an": [
+            "S2",
+            "S3",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Pegel der Tiebel steigt. Der Damm an der Tiebelbrücke hält ohne Verstärkung nicht. Nötig sind mindestens 200 Sandsäcke, der Bauhof hat sie lagernd."
+        },
+        "massnahmen": [
+          {
+            "id": "damm-sichern",
+            "beschreibung": "Damm an der Tiebelbrücke mit Sandsäcken sichern",
+            "zustaendig": "S4",
+            "frist_min": 20,
+            "wirkt_nach_min": 5,
+            "ressource": "sandsaecke",
+            "menge_min": 200,
+            "ort": "tiebelbruecke",
+            "auftrag": "Bitte 200 Sandsäcke zur Tiebelbrücke liefern."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 25,
+            "meldung": {
+              "von": "GEM",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Am Tiebeldamm tritt Sickerwasser aus. Sandsäcke fehlen weiterhin."
+            },
+            "einsatzstellen": [
+              "damm-sickert"
+            ]
+          },
+          {
+            "nach_min": 40,
+            "meldung": {
+              "von": "LST",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Die Tiebel ist über den Damm getreten. 12 Keller überflutet, zwei Personen in einer Tiefgarage eingeschlossen."
+            },
+            "einsatzstellen": [
+              "keller-oktober",
+              "personen-tiefgarage"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "GEM",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Der Tiebeldamm ist mit Sandsäcken gesichert und hält."
+        }
+      },
+      {
+        "id": "altenheim",
+        "titel": "Altenheim bedroht",
+        "start_min": 15,
+        "meldung": {
+          "von": "GEM",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Das Wasser steht 30 m vor dem Altenheim Sonnenschein. 50 Bewohner im Haus. Der Bürgermeister ersucht um eine Entscheidung zur Evakuierung."
+        },
+        "massnahmen": [
+          {
+            "id": "altenheim-evakuieren",
+            "beschreibung": "Altenheim Sonnenschein evakuieren",
+            "zustaendig": "S3",
+            "frist_min": 20,
+            "wirkt_nach_min": 10,
+            "stichwoerter": [
+              [
+                "evakuier",
+                "räum"
+              ],
+              [
+                "Altenheim",
+                "Altersheim",
+                "Pflegeheim",
+                "Seniorenheim"
+              ]
+            ],
+            "stelle": "RK",
+            "bestaetigung": "Evakuierung des Altenheims übernommen. Notquartier Sporthalle wird geöffnet.",
+            "auftrag": "Altenheim Sonnenschein evakuieren, Bewohner in das Notquartier Sporthalle bringen."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 25,
+            "meldung": {
+              "von": "RK",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Wasser dringt in das Altenheim ein, 50 Bewohner noch im Haus."
+            },
+            "einsatzstellen": [
+              "altenheim-wasser"
+            ]
+          },
+          {
+            "nach_min": 40,
+            "meldung": {
+              "von": "RK",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Stromausfall im Altenheim. 8 bettlägerige Bewohner müssen gerettet werden."
+            },
+            "einsatzstellen": [
+              "altenheim-rettung"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "RK",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Altenheim evakuiert. 50 Bewohner im Notquartier Sporthalle, keine Verletzten."
+        }
+      },
+      {
+        "id": "pumpwerk",
+        "titel": "Pumpwerk ohne Strom",
+        "start_min": 35,
+        "meldung": {
+          "von": "KELAG",
+          "an": [
+            "S2",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Netzausfall beim Pumpwerk Feldkirchen. Die Notbatterie reicht für rund 25 Minuten. Nötig ist ein Notstromaggregat."
+        },
+        "massnahmen": [
+          {
+            "id": "pumpwerk-notstrom",
+            "beschreibung": "Pumpwerk mit Notstrom versorgen",
+            "zustaendig": "S4",
+            "frist_min": 20,
+            "wirkt_nach_min": 0,
+            "ressource": "aggregate",
+            "menge_min": 1,
+            "ort": "pumpwerk",
+            "auftrag": "Bitte 1 Notstromaggregat zum Pumpwerk Feldkirchen bringen."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 25,
+            "meldung": {
+              "von": "GEM",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Das Pumpwerk steht. Abwasser drückt in 20 Häuser zurück."
+            },
+            "einsatzstellen": [
+              "abwasser-rueckstau"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "KELAG",
+          "an": [
+            "S2",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Das Pumpwerk läuft mit Notstrom."
+        }
+      }
+    ],
+    "ressourcen": [
+      {
+        "id": "sandsaecke",
+        "bezeichnung": "Sandsäcke",
+        "einheit": "Sandsäcke",
+        "stelle": "GEM",
+        "menge": 500,
+        "eintreffen_min": 10,
+        "stichwoerter": [
+          [
+            "Sandsack",
+            "Sandsäcke"
+          ]
+        ],
+        "antworten": {
+          "voll": "{{menge}} {{einheit}} für {{ort}} bestätigt, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Von {{menge}} angeforderten Sandsäcken sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Keine Sandsäcke mehr vorhanden. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "{{menge}} {{einheit}} eingetroffen: {{ort}}."
+        }
+      },
+      {
+        "id": "pumpen",
+        "bezeichnung": "Tauchpumpen",
+        "einheit": "Tauchpumpen",
+        "stelle": "LST",
+        "menge": 6,
+        "eintreffen_min": 15,
+        "stichwoerter": [
+          [
+            "Pumpe",
+            "Tauchpumpe",
+            "Schmutzwasserpumpe"
+          ]
+        ],
+        "antworten": {
+          "voll": "{{menge}} {{einheit}} für {{ort}} zugesagt, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Nur {{verfuegbar}} statt {{menge}} Tauchpumpen verfügbar. Sie gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Alle Tauchpumpen sind im Einsatz. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "{{menge}} {{einheit}} eingetroffen: {{ort}}."
+        }
+      },
+      {
+        "id": "aggregate",
+        "bezeichnung": "Notstromaggregate",
+        "einheit": "Notstromaggregat(e)",
+        "stelle": "KELAG",
+        "menge": 2,
+        "eintreffen_min": 10,
+        "stichwoerter": [
+          [
+            "Notstrom",
+            "Aggregat",
+            "Stromerzeuger"
+          ]
+        ],
+        "antworten": {
+          "voll": "{{menge}} {{einheit}} für {{ort}} zugesagt, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Nur {{verfuegbar}} statt {{menge}} Notstromaggregate verfügbar. Lieferung an {{ort}} in {{minuten}} Minuten.",
+          "leer": "Kein Notstromaggregat mehr verfügbar. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "{{menge}} {{einheit}} eingetroffen: {{ort}}."
+        }
+      }
+    ],
+    "auskuenfte": [
+      {
+        "id": "pegel",
+        "beschreibung": "Pegel oder Wasserstand der Tiebel",
+        "stelle": "LWZ",
+        "stichwoerter": [
+          [
+            "Pegel",
+            "Wasserstand"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "ab_min": 70
+            },
+            "text": "Pegel Tiebel 248 cm, gleichbleibend."
+          },
+          {
+            "wenn": {
+              "ab_min": 30
+            },
+            "text": "Pegel Tiebel 245 cm, steigend mit 5 cm pro Stunde."
+          },
+          {
+            "text": "Pegel Tiebel 230 cm, steigend mit 20 cm pro Stunde."
+          }
+        ]
+      },
+      {
+        "id": "damm",
+        "beschreibung": "Zustand des Tiebeldamms",
+        "stelle": "GEM",
+        "stichwoerter": [
+          [
+            "Damm",
+            "Tiebeldamm"
+          ],
+          [
+            "Zustand",
+            "Lage",
+            "hält",
+            "halten",
+            "Stand",
+            "stabil",
+            "dicht"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "gefahr": "tiebeldamm",
+              "entspannt": true
+            },
+            "text": "Der Tiebeldamm ist gesichert und hält."
+          },
+          {
+            "wenn": {
+              "gefahr": "tiebeldamm",
+              "stufe_ab": 2
+            },
+            "text": "Der Tiebeldamm ist überströmt."
+          },
+          {
+            "wenn": {
+              "gefahr": "tiebeldamm",
+              "stufe_ab": 1
+            },
+            "text": "Am Tiebeldamm tritt Sickerwasser aus."
+          },
+          {
+            "text": "Der Tiebeldamm hält noch, ist aber ohne Sandsäcke gefährdet."
+          }
+        ]
+      },
+      {
+        "id": "b94",
+        "beschreibung": "Sperre oder Befahrbarkeit der B94",
+        "stelle": "POL",
+        "stichwoerter": [
+          [
+            "B94",
+            "B 94"
+          ],
+          [
+            "gesperrt",
+            "Sperre",
+            "befahr",
+            "frei",
+            "offen",
+            "passierbar"
+          ]
+        ],
+        "antworten": [
+          {
+            "text": "B94 bei km 12 in beiden Richtungen gesperrt. Umleitung über Steuerberg."
+          }
+        ]
+      }
+    ],
+    "rueckfragen": {
+      "ort": "{{bezeichnung}}: Wohin soll geliefert werden?",
+      "menge": "{{bezeichnung}}: Welche Menge wird benötigt?"
+    },
+    "unbekannt": {
+      "stelle": "LST",
+      "text": "Das Anliegen ist aufgenommen. Derzeit ist dazu nichts bekannt oder verfügbar."
+    }
+  }
 }

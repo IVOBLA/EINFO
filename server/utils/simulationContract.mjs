@@ -44,29 +44,29 @@ export function simulationFormat(phase,{activeRoles=[]}={}){
     if(fields)for(const name of withoutEffect)delete fields[name];
   return format;
 }
-function check(schema,value,path) {
+export function checkSchema(schema,value,path) {
   const fail=reason=>`${path}: ${reason}`;
   if(schema.type==="object"){
     if(!value||typeof value!=="object"||Array.isArray(value))return fail("Objekt erforderlich");
     for(const key of schema.required||[])if(!Object.hasOwn(value,key))return fail(`Pflichtfeld ${key} fehlt`);
     for(const [key,item] of Object.entries(value)){
       if(!Object.hasOwn(schema.properties||{},key)){if(schema.additionalProperties===false)return fail(`Unzulässiges Feld ${key}`);continue;}
-      const error=check(schema.properties[key],item,`${path}.${key}`);if(error)return error;
+      const error=checkSchema(schema.properties[key],item,`${path}.${key}`);if(error)return error;
     }
   }else if(schema.type==="array"){
     if(!Array.isArray(value)||value.length>schema.maxItems)return fail("Ungültiges Array");
-    for(let i=0;i<value.length;i++){const error=check(schema.items,value[i],`${path}[${i}]`);if(error)return error;}
+    for(let i=0;i<value.length;i++){const error=checkSchema(schema.items,value[i],`${path}[${i}]`);if(error)return error;}
   }else if(schema.type==="string"){
     if(typeof value!=="string"||value.length<(schema.minLength??0)||value.length>(schema.maxLength??Infinity)||schema.enum&&!schema.enum.includes(value))return fail("Ungültiger Text");
   }else if(schema.type==="number"||schema.type==="integer"){
     if(!Number.isFinite(value)||schema.type==="integer"&&!Number.isSafeInteger(value)||value<(schema.minimum??-Infinity)||value>(schema.maximum??Infinity))return fail("Ungültige Zahl");
-  }
+  }else if(schema.type==="boolean"&&typeof value!=="boolean")return fail("true oder false erforderlich");
   return null;
 }
 export function validateSimulationResponse(raw,phase,{activeRoles=[],incidentIds,protocolNumbers}={}){
   let parsed;
   try { parsed=JSON.parse(raw); } catch { return {valid:false,error:"Antwort ist kein vollständiges JSON"}; }
-  const error=check(simulationSchema(phase),parsed,"$");
+  const error=checkSchema(simulationSchema(phase),parsed,"$");
   if(error)return {valid:false,error};
   const active=new Set(activeRoles.map(normalizeRole));
   for(const entry of parsed.operations.protokoll.create){
