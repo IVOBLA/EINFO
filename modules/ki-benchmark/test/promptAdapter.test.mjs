@@ -1,18 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {createProductionPromptPreparer,createCoreSequenceProvider} from "../promptAdapter.mjs";
-import {buildSimulationRequest,buildModelRequestOptions} from "../../../chatbot/server/model_request.js";
-import {simulationFormat} from "../../../chatbot/server/simulation_contract.js";
+import {createProductionPromptPreparer} from "../promptAdapter.mjs";
+import {buildModelRequestOptions} from "../../../chatbot/server/model_request.js";
 import {candidateProfiles} from "../profiles.mjs";
 
 const lease={assertExclusive:async()=>{}},model={name:"test",digest:"sha",serverId:"local"};
-function setup({context,templates={start:"v1",chat:"v2"}}={}){
+function setup({context,templates={chat:"v2"}}={}){
   const events=[];let loads=0;
   let loaded=templates;
   const calls=(name,result)=>async(...args)=>{events.push({name,args});return result};
   const builders={
-    buildStartPrompts:calls("start",{systemPrompt:"start system",userPrompt:"start user"}),
-    buildSystemPrompt:calls("ops-system","ops system"),buildUserPrompt:calls("ops-user","ops user"),
     buildSystemPromptChat:calls("chat-system","chat system"),buildUserPromptChat:calls("chat-user","chat user")
   };
   const task={temperature:.1,numCtx:4096,maxTokens:100,topP:.9,topK:40,repeatPenalty:1.1};
@@ -20,28 +17,6 @@ function setup({context,templates={start:"v1",chat:"v2"}}={}){
     loadTaskConfig:async()=>task,resolveContext:async()=>context,seed:77,numBatch:256});
   return {prepare,events,task,get loads(){return loads;},replaceTemplates:value=>{loaded=value;}};
 }
-test("start uses existing prompt builder, shared exact contract and deterministic baseline without changing config",async()=>{
-  const context={roles:{active:["S2"]},scenario:{title:"Echte Testlage"}};
-  const f=setup({context}),fixture={task:"start",context:{phase:"start"}};
-  const result=await f.prepare({fixture,model,lease});
-  assert.deepEqual(result.messages,buildSimulationRequest("start system","start user","start",["S2"]).messages);
-  assert.deepEqual(result.format,simulationFormat("start",{activeRoles:["S2"]}));
-  assert.deepEqual(result.options,buildModelRequestOptions(f.task,{seed:77},256));
-  assert.equal(f.task.seed,undefined);assert.equal(f.events[0].args[0].allowScenarioFallback,false);
-  assert.equal(f.events[0].args[0].scenario,context.scenario);
-  f.replaceTemplates({start:"modified"});
-  const repeat=await f.prepare({fixture,model,lease});
-  assert.equal(f.loads,1);assert.equal(repeat.promptVersion,result.promptVersion);
-  assert.equal(f.events[1].args[0].snapshot.templates.start,"v1");
-});
-test("operations uses the real shared contract, and case context",async()=>{
-  const ctx={llmInput:{firstStep:false,roles:{active:["S3"]}},compressedBoard:null,compressedAufgaben:"A",compressedProtokoll:"P",knowledgeContext:"K",disasterContext:"D",learnedResponses:"L",memorySnippets:[],applicationContext:{scope:{id:"scope"},context:{stepId:"step"}}};
-  const f=setup({context:ctx});
-  const result=await f.prepare({fixture:{task:"operations",context:{phase:"operations"}},model,lease});
-  assert.deepEqual(result.format,simulationFormat("operations",{activeRoles:["S3"]}));
-  assert.equal(f.events[1].args[0].compressedBoard,null);
-  assert.deepEqual(result.applicationContext,ctx.applicationContext);
-});
 test("chat reuses real history message composition and refuses unavailable production paths",async()=>{
   const f=setup({context:{question:"Lage?",knowledgeContext:"K",disasterContext:"D",learnedResponses:"L",history:[{question:"Vorher",answer:"Antwort"}]}});
   const result=await f.prepare({fixture:{task:"chat"},model,lease});
@@ -50,7 +25,8 @@ test("chat reuses real history message composition and refuses unavailable produ
   assert.equal(f.events[1].args[0],"Lage?");
   for(const task of ["scan"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
   await assert.rejects(f.prepare({fixture:{task:"summarization"},model,lease}),/Zusammenfassungspfad/);
-  const missing=setup({context:{}});await assert.rejects(missing.prepare({fixture:{task:"operations"},model,lease}),/Operationskontext/);
+  // Seit 28.12.2026 kein Benchmark für Simulationsstart und Simulationsschritte.
+  for(const task of ["start","operations"])await assert.rejects(f.prepare({fixture:{task},model,lease}),/Promptpfad/);
 });
 
 test("summarization reuses current production formatting, templates and overrides on isolated snapshot",async()=>{
@@ -181,63 +157,4 @@ test("selected profile changes only generation options and uses its context budg
   await assert.rejects(prepare(small),/seit der Planung geändert/);
 });
 
-test("Core sequence provider binds persistent state to run, scope, step, and confirmed proof",async()=>{
-  const scope={id:"test-scope",generation:null},runLease={...lease,operationId:"run-1"};
-  const initialDigest="a".repeat(64),state0="b".repeat(64),state1="c".repeat(64);
-  const seen=[];
-  const snap=(history)=>({scope,validationContext:{activeRoles:[],incidentIds:history.length?["created"]:[],protocolNumbers:history.length?[17]:[],taskIds:[]}});
-  const probe=Object.assign(async()=>assert.fail("single path"),{
-    captureSequence:async({history,baselineDigest})=>{
-      seen.push({history,baselineDigest});return {rollbackVerified:true,snapshot:snap(history),baselineDigest:initialDigest,stateDigest:history.length?state1:state0,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};
-    },
-    applySequence:async({scope,expectedStateDigest,stepId,capturedAt})=>{
-      assert.equal(scope.id,"test-scope");assert.equal(expectedStateDigest,state0);
-      const acceptedStep={stepId,capturedAt,activeRoles:[],stateDigest:state1,raw:"{\"operations\":{}}"};
-      return {applicationVerified:true,rollbackVerified:true,acceptedStep,snapshot:snap([acceptedStep]),baselineDigest:initialDigest,stateDigest:state1,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};
-    }
-  });
-  const provider=createCoreSequenceProvider({probe,resolveScope:async()=>scope,
-    resolveStepTime:async({item})=>Date.UTC(2026,11,20,10,item.sequence.step),
-    preparePrompt:async({coreSnapshot})=>({messages:[{role:"system",content:JSON.stringify(coreSnapshot.validationContext)}],options:{temperature:.02},promptVersion:"p",profileId:"p"})
-  });
-  const item=step=>({index:step,sequence:{startIndex:0,step,total:100},fixture:{task:"operations",context:{phase:"operations"}}});
-  const p=await provider.prepareSequenceCase({item:item(0),fixture:item(0).fixture,model,lease:runLease,previousContext:null});
-  const proof=await provider.applySimulationProbe({...p.applicationContext,phase:"operations",raw:"test",lease:runLease});
-  const next=await provider.advanceSequenceContext({item:item(0),context:p.sequenceContext,proof,lease:runLease});
-  const second=await provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:runLease,previousContext:next});
-  assert.deepEqual(second.validationContext.incidentIds,["created"]);
-  assert.deepEqual(second.validationContext.protocolNumbers,[17]);
-  assert.match(second.messages[0].content,/created/);
-  assert.deepEqual(seen[1].history,[proof.acceptedStep]);
-  assert.equal(second.applicationContext.sequence.expectedStateDigest,state1);
-  await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:{...runLease,operationId:"different"},previousContext:next}),/passt nicht/);
-  await assert.rejects(provider.advanceSequenceContext({item:item(0),context:p.sequenceContext,proof:{...proof,rollbackVerified:false},lease:runLease}),/nicht bestätigt/);
-  await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:runLease,previousContext:{...next,stateDigest:"d".repeat(64)}}),/nicht bestätigt/);
-  // The fictional starting state is part of the persistent sequence identity.
-  assert.deepEqual(p.fictionalBase,{version:"leer-2026-12-21.1",digest:"f".repeat(64)});
-  await assert.rejects(provider.advanceSequenceContext({item:item(0),context:p.sequenceContext,proof:{...proof,base:{...proof.base,digest:"e".repeat(64)}},lease:runLease}),/nicht bestätigt/);
-  await assert.rejects(provider.prepareSequenceCase({item:item(1),fixture:item(1).fixture,model,lease:runLease,previousContext:{...next,base:{...next.base,version:"leer-alt"}}}),/Ausgangszustand/);
-});
 
-test("new comparison sequence uses original baseline without replaying another model history",async()=>{
-  const scope={id:"test-scope",generation:null},runLease={...lease,operationId:"run-1"};
-  const expected="a".repeat(64),state="b".repeat(64),calls=[];
-  let baseline=expected;
-  const probe=Object.assign(async()=>assert.fail("single path"),{
-    captureSequence:async args=>{calls.push(args);return {rollbackVerified:true,snapshot:{scope,validationContext:{activeRoles:[],incidentIds:[],protocolNumbers:[],taskIds:[]}},baselineDigest:baseline,stateDigest:state,base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};},
-    applySequence:async()=>assert.fail("no apply")
-  });
-  const provider=createCoreSequenceProvider({probe,resolveScope:async()=>scope,resolveStepTime:async()=>Date.UTC(2026,11,20),
-    preparePrompt:async()=>({messages:[{role:"system",content:"test"}]})});
-  const fixture={task:"operations",context:{phase:"operations"}},item={index:100,sequence:{startIndex:100,step:0,total:100},fixture};
-  const referenceContext={version:1,runId:"run-1",startIndex:0,lastPreparedStep:0,scope,baselineDigest:expected,stateDigest:state,history:[{private:"previous-model"}],base:{version:"leer-2026-12-21.1",digest:"f".repeat(64)}};
-  const args={item,fixture,model,lease:runLease,previousContext:null,referenceContext};
-  const prepared=await provider.prepareSequenceCase(args);
-  assert.deepEqual(calls[0].history,[]);assert.equal(calls[0].baselineDigest,expected);
-  assert.deepEqual(prepared.sequenceContext.history,[]);
-  baseline="c".repeat(64);
-  await assert.rejects(provider.prepareSequenceCase(args),/nicht bestätigt/);
-  await assert.rejects(provider.prepareSequenceCase({...args,referenceContext:null}),/vergleichsbasis/i);
-  baseline=expected;
-  await assert.rejects(provider.prepareSequenceCase({...args,referenceContext:{...referenceContext,base:{version:"leer-alt",digest:"f".repeat(64)}}}),/Ausgangszustand/);
-});

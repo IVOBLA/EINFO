@@ -1,27 +1,25 @@
 // Which stored runs still match the installed test cases? Standard cases carry
-// the catalog version, the Hochwasserübung its own one.
+// the catalog version.
 // Custom cases and scan references are verified against their own revision.
 import {FAILURES,isFailureCode} from "./failureCatalog.mjs";
 import {CATALOG_VERSION} from "./catalog.mjs";
-import {loadExerciseCases} from "./longExercise.mjs";
 
 export const CATALOG_OUTDATED="Lauf stammt aus einem älteren Katalog. Bitte neu planen.";
 // Text and scan runs that the run list may start or continue. Every kind that
 // can be planned must be listed, otherwise its run has no start button.
 const modes=(task,...names)=>names.map(name=>task+"/"+name);
 export const STARTABLE_TEXT_RUNS=Object.freeze([
-  ...["chat","summarization","situation-question","analysis","start","operations","rag"].flatMap(task=>modes(task,"quick","full","custom")),
+  ...["chat","summarization","situation-question","analysis","rag"].flatMap(task=>modes(task,"quick","full","custom")),
   ...["chat","situation-question"].flatMap(task=>modes(task,"knowledge-quick","knowledge-full")),
   ...modes("situation-question","operational-quick","operational-full"),"scan/scan"
 ]);
-const EXERCISE_VERSION=loadExerciseCases()[0].version;
 const kindOf=(task,textMode,sequence)=>task?task+"/"+(textMode??(sequence?"long":"")):"";
 function outdated({kind,fixtureVersion,retryOf,catalogVersion}){
   if(retryOf&&catalogVersion!==CATALOG_VERSION)return true;
+  // The simulation cases were removed on 28.12.2026; stored runs stay readable.
+  if(/^(start|operations)\//.test(kind))return true;
   if(!kind||kind.endsWith("/custom")||kind==="scan/scan")return false;
-  // ScenarioPack was removed on 28.12.2026; stored runs stay readable.
-  if(["operations/experimental","operations/pack-course"].includes(kind))return true;
-  return fixtureVersion!==(kind==="operations/long"?EXERCISE_VERSION:CATALOG_VERSION);
+  return fixtureVersion!==CATALOG_VERSION;
 }
 // Runs from before Core revision 5 have no recorded reason.
 const runFailure=(code,hint)=>isFailureCode(code)?{code,text:FAILURES[code].text,hint:hint??FAILURES[code].hint}:

@@ -50,7 +50,7 @@ import {downloadJournal} from "./utils/journalDownloads.mjs";
 import { subjectFromInformation } from "./utils/geschaeftsbuch.mjs";
 
 import { createEtbService } from "./utils/einsatztagebuch.mjs";
-import { databaseRegistry, withCoreDbClient, withConfigDbClient, coreTransaction, coreRollbackTransaction, configTransaction, geoTransaction, onConfigTableChanged } from "./db/runtime.mjs";
+import { databaseRegistry, withCoreDbClient, withConfigDbClient, coreTransaction, configTransaction, geoTransaction, onConfigTableChanged } from "./db/runtime.mjs";
 import {createRetryInitializer} from "./utils/retryInitializer.mjs";
 import {createConfigModuleStore,getConfigModules} from "./services/configModuleStore.mjs";
 import {operationalPolicy,resolveNearbyRadius,validateOperationalPolicy} from "./services/configOperationalPolicy.mjs";
@@ -988,7 +988,6 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
         },
         services:benchmarkServices,
         logFailure:entry=>technicalLog("server","benchmark-run-failed",entry),
-        rollbackTransaction:coreRollbackTransaction,dataDir:DATA_DIR,getOnlineRoles:User_onlineRoleIds,
         loadConfiguration:()=>llmTaskStore.get(),loadTemplates:()=>templates.get(),
         loadSummaryOverrides:async()=>(await aiAnalysisConfigStore.get()).llmSummarization,
         readBehavior:async()=>({rows:[{settings:await chatbotBehavior.get()}]}),

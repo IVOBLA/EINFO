@@ -15,8 +15,6 @@ import path from "node:path";
 import {fileURLToPath} from "node:url";
 import {provisionDatabaseArchitecture} from "../db/provision.mjs";
 import {DATABASE_ROLES,databaseName,createDatabaseRegistry,readDatabaseBootstrap} from "../db/registry.mjs";
-import {createOperationalSimulationProbe} from "../services/operationalSimulationProbe.mjs";
-import {FICTIONAL_BASE} from "../../modules/ki-benchmark/fictionalBase.mjs";
 import {changeBenchmarkInstallation,inspectBenchmarkInstallation} from "../../modules/ki-benchmark/lifecycle.mjs";
 import {createBenchmarkRepository} from "../../modules/ki-benchmark/repository.mjs";
 import {createConfiguredRunPlanner} from "../../modules/ki-benchmark/runPlanning.mjs";
@@ -24,7 +22,6 @@ import {createBenchmarkManager} from "../../modules/ki-benchmark/manager.mjs";
 import {checkExercise} from "../../modules/ki-benchmark/test/support/exerciseIntegration.mjs";
 import {compareRun} from "../../modules/ki-benchmark/runComparison.mjs";
 import {createBenchmarkProcessAdapter} from "../../modules/ki-benchmark/processAdapter.mjs";
-import {createCoreSequenceProvider} from "../../modules/ki-benchmark/promptAdapter.mjs";
 import {createExclusiveMaintenanceRepository} from "../services/exclusiveMaintenanceRepository.mjs";
 import {createExclusiveMaintenance} from "../utils/exclusiveMaintenance.mjs";
 import {createRestoreGate} from "../utils/restoreGate.mjs";
@@ -633,7 +630,7 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
           assert.equal(unloads,1);assert.equal(loaded,false);
           assert.equal(await runGuardRepo.read(),null);assert.equal(gate.active,false);
           if(process.env.EINFO_CI_FULL_PACKAGE==="1"){
-            await checkExercise({core:lifecycleCore,registry:benchmarkRegistry,repository:repo,markers:coordinated,dataDir:root});
+            await checkExercise({core:lifecycleCore,registry:benchmarkRegistry,repository:repo,markers:coordinated});
           }
         }finally{
           modelServer.closeAllConnections();
@@ -780,182 +777,23 @@ test("normal server startup uses one SQL Core authority and rejects legacy paths
         assert.equal(await guardRepo.lockMarker(client,markerId,randomUUID()),false);
         assert.equal(await guardRepo.lockMarker(client,randomUUID(),marker.leaseId),false);
       });
-      let blockedDeletes=0;
-      // A separate PostgreSQL session tries to delete the actual row while
-      // the application probe holds it. The bounded lock timeout is a
+      // A separate PostgreSQL session tries to delete the marker while a
+      // fenced transaction holds it. The bounded lock timeout is a
       // deterministic contention regression, not a load test.
-      const contended=work=>probeRegistry.coreRollbackTransaction(async client=>{
-        const value=await work(client);
+      let blockedDeletes=0;
+      await lease.withTransactionFence(probeRegistry.coreRollbackTransaction,async()=>{
         await probeDb.query("SET lock_timeout='150ms'");
         try{
           await assert.rejects(probeDb.query("DELETE FROM public.exclusive_maintenance WHERE operation_id=$1",[markerId]),{code:"55P03"});
           blockedDeletes++;
         }finally{await probeDb.query("RESET lock_timeout");}
-        return value;
-      });
-      // 3.3: every probe starts in the fixed fictional workspace, never in
-      // the actual one. The actual scope is rejected outright.
-      const realScope=scope,fictional={...FICTIONAL_BASE.scope};
-      const probe=createOperationalSimulationProbe({rollbackTransaction:contended,dataDir:data,base:FICTIONAL_BASE});
-      await assert.rejects(probe.capture({scope:realScope,lease}),{status:409});
-      {
-      const args={scope:fictional,context:{scope:fictional,stepId:"ci-probe",capturedAt:new Date().toISOString(),incidents:{},protocol:{}},
-        raw:JSON.stringify({operations:{board:{createIncidentSites:[{content:"Rollback Probe",status:"open",ort:"Test",typ:"T1"}],updateIncidentSites:[]},
-          protokoll:{create:[{information:"Nur CI",infoTyp:"Info",anvon:"POL",richtung:"ein",ergehtAn:["S3"]}]}}}),
-        phase:"operations"};
-      // A point-in-time assertion alone is no longer sufficient.
-      await assert.rejects(probe({...args,lease:{assertExclusive:async()=>{},requireRecovery:()=>{}}}),/Betriebsverriegelung|Wartungsverriegelung/);
-      await assert.rejects(probe.capture({scope:fictional,lease:{assertExclusive:async()=>{},requireRecovery:()=>{}}}),/Betriebsverriegelung|Wartungsverriegelung/);
-      const initial=await probe.capture({scope:fictional,lease});
-      assert.equal(initial.rollbackVerified,true);
-      assert.deepEqual(initial.snapshot.scope,fictional);
-      assert.equal(initial.base.version,FICTIONAL_BASE.version);assert.match(initial.base.digest,/^[a-f0-9]{64}$/);
-      const result=await probe({...args,lease,includeSnapshot:true});
-      assert.equal(blockedDeletes,2);
-      assert.equal(result.applicationVerified,true);assert.equal(result.rollbackVerified,true);
-      assert.deepEqual(result.base,initial.base);
-      assert.equal(result.applied.board.appliedCount,1);assert.equal(result.applied.protokoll.appliedCount,1);
-      const created=result.snapshot.board.columns.neu.items.find(card=>card.content==="Rollback Probe");
-      assert.ok(created?.id);
-      assert.ok(result.snapshot.validationContext.incidentIds.includes(created.id));
-      assert.equal(result.snapshot.revisions.incidents[created.id],created.revision);
-      const message=result.snapshot.protocol.find(row=>row.information==="Nur CI");
-      assert.ok(message?.nr);
-      assert.ok(result.snapshot.validationContext.protocolNumbers.includes(message.nr));
-      assert.equal(result.snapshot.revisions.protocol[message.id],message.revision);
-      assert.ok(!initial.snapshot.validationContext.incidentIds.includes(created.id));
-      assert.ok(!initial.snapshot.validationContext.protocolNumbers.includes(message.nr));
+      },{rollbackOnly:true});
+      assert.equal(blockedDeletes,1);
       assert.deepEqual(await snapshot(),before);
-      assert.deepEqual(await probe.capture({scope:fictional,lease}),initial);
-      assert.equal(blockedDeletes,3);
-      // A new transaction recreates the accepted first step, with the same
-      // incident ID/GZ but a fresh SQL-generated protocol UUID. The next
-      // actual strict application must use the reconstructed revisions.
-      const baseSequence=await probe.captureSequence({scope:fictional,lease});
-      const firstStep=await probe.applySequence({scope:fictional,lease,history:[],baselineDigest:baseSequence.baselineDigest,
-        expectedStateDigest:baseSequence.stateDigest,expectedActiveRoles:baseSequence.snapshot.roles.active,
-        stepId:"ci-sequence-1",capturedAt:"2026-12-20T10:01:00Z",raw:args.raw});
-      const restored=await probe.captureSequence({scope:fictional,lease,history:[firstStep.acceptedStep],baselineDigest:firstStep.baselineDigest});
-      assert.equal(restored.stateDigest,firstStep.stateDigest);
-      const refId=restored.snapshot.validationContext.incidentIds[0],refNr=restored.snapshot.validationContext.protocolNumbers[0];
-      assert.equal(refId,firstStep.snapshot.validationContext.incidentIds[0]);
-      assert.equal(refNr,firstStep.snapshot.validationContext.protocolNumbers[0]);
-      assert.notEqual(restored.snapshot.protocol[0].id,firstStep.snapshot.protocol[0].id);
-      const secondStep=await probe.applySequence({scope:fictional,lease,history:[firstStep.acceptedStep],baselineDigest:restored.baselineDigest,
-        expectedStateDigest:restored.stateDigest,expectedActiveRoles:restored.snapshot.roles.active,
-        stepId:"ci-sequence-2",capturedAt:"2026-12-20T10:02:00Z",
-        raw:JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[{incidentId:refId,changes:{status:"erledigt"}}]},
-          protokoll:{create:[{information:"Antwort",infoTyp:"Info",anvon:"POL",richtung:"ein",bezugNr:refNr}]}}})});
-      assert.equal(secondStep.snapshot.board.columns.erledigt.items[0].id,refId);
-      assert.equal(secondStep.snapshot.protocol.length,2);
-      const resumed=await probe.captureSequence({scope:fictional,lease,history:[firstStep.acceptedStep,secondStep.acceptedStep],baselineDigest:restored.baselineDigest});
-      assert.equal(resumed.stateDigest,secondStep.stateDigest);
-      await assert.rejects(probe.captureSequence({scope:fictional,lease,history:[{...firstStep.acceptedStep,stateDigest:"0".repeat(64)}],
-        baselineDigest:restored.baselineDigest}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
-      await assert.rejects(probe.captureSequence({scope:fictional,lease,history:[firstStep.acceptedStep],
-        baselineDigest:"0".repeat(64)}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
-      assert.deepEqual(await snapshot(),before);
-      assert.deepEqual(await probe.capture({scope:fictional,lease}),initial);
-      }
-      // Actual separate transport processes + the real replay service. This
-      // is a bounded functional mock-model test, not a 100-step load test.
-      const workerProbe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,dataDir:data,base:FICTIONAL_BASE});
-      const name="ci-sequence",digest="a".repeat(64),version="ci-version";
-      let loaded=false,generations=0;
-      const mock=createHttpServer(async(req,res)=>{
-        const chunks=[];for await(const chunk of req)chunks.push(chunk);
-        const body=chunks.length?JSON.parse(Buffer.concat(chunks).toString()):null;
-        const respond=data=>{res.setHeader("Content-Type","application/json");res.end(JSON.stringify(data));};
-        if(req.url==="/api/version")return respond({version});
-        if(req.url==="/api/tags")return respond({models:[{name,digest,details:{quantization_level:"Q4"}}]});
-        if(req.url==="/api/show")return respond({capabilities:["completion"]});
-        if(req.url==="/api/ps")return respond({models:loaded?[{name,digest,size:200,size_vram:100,context_length:4096}]:[]});
-        if(req.url==="/api/chat"&&body.keep_alive===0){loaded=false;return respond({done:true});}
-        if(req.url==="/api/chat"){
-          loaded=true;generations++;
-          const ctx=JSON.parse(body.messages[0].content);
-          const operations=ctx.incidentIds.length?
-            {board:{createIncidentSites:[],updateIncidentSites:[{incidentId:ctx.incidentIds[0],changes:{status:"erledigt"}}]},
-              protokoll:{create:[{information:"Antwort",infoTyp:"Info",anvon:"POL",richtung:"ein",bezugNr:ctx.protocolNumbers[0]}]}}:
-            {board:{createIncidentSites:[{content:"Worker Langzeit",status:"open",ort:"Test",typ:"T1"}],updateIncidentSites:[]},
-              protokoll:{create:[{information:"Frage",infoTyp:"Info",anvon:"POL",richtung:"ein"}]}};
-          return respond({message:{content:JSON.stringify({operations})},done:true,eval_duration:500000000,eval_count:10});
-        }
-        res.statusCode=404;res.end();
-      });
-      await new Promise(resolve=>mock.listen(0,"127.0.0.1",resolve));
-      let adapter;
-      try{
-        const url="http://127.0.0.1:"+mock.address().port;
-        const model={name,digest,serverId:"local",serverFingerprint:createHash("sha256").update(url).digest("hex"),ollamaVersion:version,timeoutMs:10000};
-        const provider=createCoreSequenceProvider({probe:workerProbe,resolveScope:async()=>({...FICTIONAL_BASE.scope}),
-          resolveStepTime:async({item})=>Date.UTC(2026,11,20,10,item.sequence.step),
-          preparePrompt:async({coreSnapshot})=>({messages:[{role:"system",content:JSON.stringify(coreSnapshot.validationContext)}],
-            options:{temperature:.02},promptVersion:"ci",profileId:"baseline"})});
-        const make=()=>createBenchmarkProcessAdapter({prepareCase:async()=>assert.fail("unerwarteter Einzelprompt"),resolveServerUrl:async()=>url,...provider});
-        const item=step=>({index:step,sequence:{startIndex:0,step,total:100},fixture:{id:"seq-"+step,version:"v1",task:"operations",context:{phase:"operations"}},model});
-        adapter=make();
-        const a=await adapter.executeSequenceStep(item(0),{lease,previousContext:null});
-        assert.equal(a.result.evaluation.applicationVerified,true);assert.equal(a.context.history.length,1);
-        await adapter.cleanup({lease});
-        adapter=make();
-        const b=await adapter.executeSequenceStep(item(1),{lease,previousContext:structuredClone(a.context)});
-        assert.equal(b.result.evaluation.applicationVerified,true);assert.equal(b.context.history.length,2);
-        await adapter.cleanup({lease});adapter=null;
-        assert.equal(generations,2);
-        // A separate model/profile sequence resets history but must bind to
-        // the first checkpoint's original comparison baseline.
-        adapter=make();
-        const c=await adapter.executeSequenceStep({...item(0),index:100,sequence:{startIndex:100,step:0,total:100}},
-          {lease,previousContext:null,referenceContext:structuredClone(a.context)});
-        assert.equal(c.result.evaluation.applicationVerified,true);
-        assert.equal(c.context.history.length,1);assert.equal(c.context.baselineDigest,a.context.baselineDigest);
-        await adapter.cleanup({lease});adapter=null;
-        assert.equal(generations,3);assert.equal(loaded,false);
-        assert.deepEqual(await snapshot(),before);
-      }finally{
-        try{await adapter?.cleanup({lease});}
-        finally{mock.closeAllConnections();await new Promise(resolve=>mock.close(resolve));}
-      }
       assert.equal((await guardRepo.read()).leaseId,marker.leaseId);
       await lease.release();
       assert.equal(await guardRepo.read(),null);
       assert.equal((await request("/api/protocol")).result.items.length,0);
-      // 3.3: actual tasks, incidents and protocol entries of the workspace
-      // never enter the benchmark context, and changing them does not alter
-      // the fixed fictional baseline. The actual rows stay untouched.
-      const taskIds=[randomUUID(),randomUUID()];
-      await probeDb.query(`INSERT INTO public.tasks(id,scenario_id,role_id,role_label,title,status,responsible_id)
-        VALUES ($1,$3,'S4','S4','ECHTDATEN Versorgung prüfen','Neu','S4'),($2,$3,'S3','S3','ECHTDATEN Andere Rolle','Neu','S3')`,
-        [...taskIds,scope.id]);
-      const realIncident=randomUUID();
-      await probeDb.query(`INSERT INTO public.incidents(id,scenario_id,human_id,title,column_id,sort_order)
-        VALUES($1,$2,999999,'ECHTDATEN Einsatz','neu',0)`,[realIncident,scope.id]);
-      const taskProbe=createOperationalSimulationProbe({rollbackTransaction:probeRegistry.coreRollbackTransaction,
-        dataDir:data,base:FICTIONAL_BASE});
-      const captureTasks=async baselineDigest=>{
-        const taskLease=await maintenance.acquire({id:randomUUID(),purpose:"ki-benchmark",actor:"ci"});
-        try{return await taskProbe.captureSequence({scope:{...FICTIONAL_BASE.scope},lease:taskLease,baselineDigest});}
-        finally{await taskLease.release();}
-      };
-      try{
-        const firstCapture=await captureTasks();
-        assert.deepEqual(firstCapture.snapshot.readOnlyTasks,[]);
-        assert.deepEqual(firstCapture.snapshot.protocol,[]);
-        assert.deepEqual(firstCapture.snapshot.validationContext.incidentIds,[]);
-        assert.deepEqual(firstCapture.snapshot.roles.active,[]);
-        assert.doesNotMatch(JSON.stringify(firstCapture),/ECHTDATEN/);
-        await probeDb.query("UPDATE public.tasks SET title=$2 WHERE id=$1",[taskIds[0],"ECHTDATEN Neue Anforderung"]);
-        const second=await captureTasks(firstCapture.baselineDigest);
-        assert.equal(second.baselineDigest,firstCapture.baselineDigest);
-        assert.deepEqual(second.base,firstCapture.base);
-        assert.equal((await probeDb.query("SELECT title FROM public.tasks WHERE id=$1",[taskIds[0]])).rows[0].title,"ECHTDATEN Neue Anforderung");
-        assert.equal((await probeDb.query("SELECT scenario_id FROM public.scenario_state WHERE singleton")).rows[0].scenario_id,scope.id);
-        assert.equal((await probeDb.query("SELECT count(*)::int AS n FROM public.scenarios WHERE id=$1",[FICTIONAL_BASE.scope.id])).rows[0].n,0);
-      }finally{
-        await probeDb.query("DELETE FROM public.tasks WHERE id=ANY($1::uuid[])",[taskIds]);
-        await probeDb.query("DELETE FROM public.incidents WHERE id=$1",[realIncident]);
-      }
     }finally{await probeDb.end();await probeRegistry.pauseAndDrain();}
 
     await request("/api/cards",{method:"POST",body:{title:"Test"},expected:428});

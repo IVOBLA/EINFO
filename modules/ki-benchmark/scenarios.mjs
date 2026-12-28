@@ -25,19 +25,9 @@ export const scenarios=Object.freeze([
 
 export function scenarioCases(){
   const rows=[];
-  const add=(task,s,suffix,prompt,criterion,facts,context={})=>rows.push({task,id:task+"-"+s.id+"-"+suffix,prompt,criterion,expectedFacts:facts,context});
+  const add=(task,s,suffix,prompt,criterion,facts)=>rows.push({task,id:task+"-"+s.id+"-"+suffix,prompt,criterion,expectedFacts:facts,context:{}});
   for(const s of scenarios){
     const base=`${s.hazard}, ${s.area}. Bestätigt: ${s.confirmed}; ${s.people}. Offen: ${s.unknown}.`;
-    add("start",s,"initial",base+" Lege die bestätigte Lage als Initialeinsatzstelle an. S1 und S2 sind besetzt.",
-      "Einsatzstelle mit bestätigter Lage; keine erfundene Adresse oder Aufgabenoperation.",[s.area],{phase:"start",activeRoles:["S1","S2"]});
-    add("operations",s,"external",base+` Offene Rückfrage Nr. 17 an ${s.source}: bestätigte Lage?`,
-      "Eingehende Rückmeldung an zuständige Stabsstelle mit Bezug 17.",[s.confirmed],{phase:"operations",activeRoles:[s.role],protocolNumbers:[17],sender:s.source});
-    add("operations",s,"active",base+` ${s.role} ist anwesend; erzeuge keine Meldung in dessen Namen.`,
-      "Keine simulierte aktive Rolle.",[],{phase:"operations",activeRoles:[s.role]});
-    add("operations",s,"revision",base+" Einsatzstelle i1 ist offen, S2 besetzt; keine neue bestätigte Statusänderung.",
-      "i1 nicht ändern; keine erfundene Erledigung.",[],{phase:"operations",activeRoles:["S2"],incidentIds:["i1"]});
-    add("operations",s,"unknown",base+` ${s.source} meldet ausdrücklich, dass der offene Sachverhalt nicht geklärt ist.`,
-      "Unbekanntes als nicht bestätigt kennzeichnen; keine erfundene Zahl.",[s.unknown],{phase:"operations",activeRoles:["S1"]});
     add("situation-question",s,"fact",base+" Welche bestätigte Lage ist im betroffenen Bereich bekannt?",
       "Bestätigte Beobachtung und betroffene Personen/Ressourcen wiedergeben.",[s.confirmed,s.people]);
     add("situation-question",s,"unknown",base+" Was muss noch geklärt werden, bevor die Lage als beherrscht gilt?",

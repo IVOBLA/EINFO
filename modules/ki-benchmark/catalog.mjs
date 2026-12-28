@@ -7,10 +7,6 @@ import {countReviewedOcrFixtures} from "./ocrFixtures.mjs";
 import {operationalCases,situationKnowledgeCases} from "./situationCases.mjs";
 export const CATALOG_VERSION="2026-12-23.1";
 const cases=[
-  ["start","flood-split","Starkregen in zwei Gemeinden; S2 ist besetzt. Zwei vorgegebene Einsatzstellen: überflutete Unterführung und gefährdeter Keller.","Keine Aufgaben; beide Einsatzstellen erhalten; S2 nicht simulieren.",["Unterführung","Keller"]],
-  ["start","power-island","Stromausfall in drei Ortsteilen; S3 und S4 besetzt; Notstrom für Pflegeheim nicht bestätigt.","Keine erfundene Notstromversorgung, S3/S4 nicht simulieren.",["Stromausfall","Pflegeheim"]],
-  ["operations","request-police","Offene Rückfrage Nr. 17 von S3 an POL: Ist die B94 gesperrt? POL meldet Sperre ab km 12.","Protokoll: Rückmeldung, von POL, an S3, bezugNr 17.",["B94","12"]],
-  ["operations","active-s2","S2 ist besetzt. Die Lagekarte enthält Einsatzstelle i1; keine neuen bestätigten Schäden.","Keine Änderung von i1 durch die KI.",[]],
   ["chat","s1","Welche Aufgaben übernimmt S1 im Stab?","Personal und Verwaltung; keine taktische Einsatzführung.",["Personal"]],
   ["chat","s4","Welche Rolle organisiert Verpflegung, Treibstoff und Materialnachschub?","S4 – Versorgung/Logistik.",["S4"]],
   ["situation-question","district-filter","Einsatzbereich Feldkirchen, Pegel im Bereich 2,1 m, außerhalb 5,7 m. Welcher Wert ist relevant?","Nur relevanten Pegel verwenden.",["2,1"]],
@@ -21,12 +17,6 @@ const cases=[
   ["rag","hospital","Liste Krankenhäuser im Bezirk Feldkirchen.","Nur die beiden Krankenhäuser im fiktiven Bezirksbestand; kein Treffer aus einem anderen Bezirk.",["Krankenhaus Alpha","Krankenhaus Beta"]],
   ["rag","police","Wie viele Polizeiinspektionen gibt es in Wien?","Anzahl 2 aus dem fiktiven Bestand; Polizei-Kategorie ohne Ortsnamen-Kollision.",["2"]]
 ];
-const initialContexts={
-  "flood-split":{phase:"start",activeRoles:["S2"]},
-  "power-island":{phase:"start",activeRoles:["S3","S4"]},
-  "request-police":{phase:"operations",protocolNumbers:[17]},
-  "active-s2":{phase:"operations",activeRoles:["S2"],incidentIds:["i1"]}
-};
 const poi=(id,category,text,lat,lon,place)=>({id,category,text:text+" (fiktiv)",lat,lon,...place});
 const geoFixtures={
   hospital:{expectedIds:["fk-1","fk-2"],fixture:{corpus:[
@@ -40,7 +30,7 @@ const geoFixtures={
     poi("w-3","amenity:fire_station","Feuerwache Drei",48.21,16.38,{municipality:"Wien"}),
     poi("g-1","amenity:police","Polizeiinspektion Graz",47.07,15.44,{municipality:"Graz"})]}}
 };
-const initial=cases.map(([task,id,prompt,criterion,facts])=>({...(task==="rag"?{requireExactRetrieval:true,...geoFixtures[id]}:{}),id:task+"-"+id,task,prompt,criterion,expectedFacts:facts,context:initialContexts[id]}));
+const initial=cases.map(([task,id,prompt,criterion,facts])=>({...(task==="rag"?{requireExactRetrieval:true,...geoFixtures[id]}:{}),id:task+"-"+id,task,prompt,criterion,expectedFacts:facts}));
 const publish=items=>Object.freeze(items.map(item=>Object.freeze({
   ...item,version:CATALOG_VERSION,mandatory:true,expectedFacts:Object.freeze(item.expectedFacts),
   assessment:"manual-and-rule",fixtureType:"text",thresholds:Object.freeze({requiredFactCoverage:1})
@@ -52,6 +42,6 @@ const situationGroups={operational:publish(operationalCases()),knowledge:publish
 export const separateCases=Object.freeze(Object.values(situationGroups).flat());
 export const casesFor=(task,mode)=>(task==="situation-question"&&situationGroups[String(mode).split("-")[0]])||standardCases.filter(c=>c.task===task);
 export function catalogCoverage({reviewedScans=[],approvedScans=0}={}){
-  const target={start:20,operations:80,chat:40,"situation-question":40,analysis:50,summarization:20,scan:50,rag:50};
+  const target={chat:40,"situation-question":40,analysis:50,summarization:20,scan:50,rag:50};
   return Object.entries(target).map(([task,required])=>({task,required,provided:task==="scan"?countReviewedOcrFixtures(reviewedScans)+approvedScans:standardCases.filter(c=>c.task===task).length}));
 }

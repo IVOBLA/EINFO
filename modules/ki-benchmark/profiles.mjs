@@ -40,7 +40,7 @@ export function candidateProfiles(task,baseline,choices={}){
       ...(think!==undefined?{baselineThink:think}:{}),...(mode!==undefined?{think:mode}:{})});
   };
   add("baseline",base,think);
-  const defaults={temperature:task==="operations"||task==="start"?[0,0.02,0.1,0.2]:[0,0.1,0.2],contexts:[4096,8192,12288,16384]};
+  const defaults={temperature:[0,0.1,0.2],contexts:[4096,8192,12288,16384]};
   for(const [name,rule] of Object.entries(dimensions)){
     const values=choices[name]??defaults[name]??[];
     if(!Array.isArray(values)||values.length>20)throw RangeError("Zu viele oder ungültige Parametervarianten: "+name);
@@ -64,7 +64,7 @@ export function candidateProfiles(task,baseline,choices={}){
 // Only generative production prompt tasks currently consume these profiles.
 // Scan has a different execution contract; don't pretend that
 // options intended for /api/chat are applied to them.
-const profileTasks=new Set(["start","operations","chat","analysis","summarization","situation-question","rag"]);
+const profileTasks=new Set(["chat","analysis","summarization","situation-question","rag"]);
 // Geo-Suche answers with the production chat configuration.
 export const configTask=task=>task==="rag"?"chat":task;
 const digest=/^[a-f0-9]{64}$/;

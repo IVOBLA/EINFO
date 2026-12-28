@@ -23,7 +23,7 @@ function setup(extra={}){
     readUser:async actor=>state.removed?null:{id:Number(actor),admin:state.admin},restart:extra.restart,
     hasAdmin:user=>user.admin,isUnlocked:()=>state.unlocked,readWorkspace:async()=>state.workspace,
     processes:()=>state.processes,scanStats:()=>state.scan,backupIdle:()=>state.idle,
-    externalWritersStopped:extra.externalWritersStopped??(async()=>state.external),rollbackTransaction:assert.fail,dataDir:".",getOnlineRoles:assert.fail,
+    externalWritersStopped:extra.externalWritersStopped??(async()=>state.external),
     loadConfiguration:assert.fail,loadTemplates:assert.fail,readBehavior:assert.fail,localBaseUrl:"http://localhost:11434",
     services:extra.services,logFailure:extra.logFailure,wait:extra.wait??(async()=>{}),systemIdentity:()=>({systemUser:"bfkdo",host:"nuc"})});
   const call=(action,extra={},runId=id)=>{

@@ -5,9 +5,7 @@
 import {BenchmarkFailure,failureCode,errorData,errorFrom} from "./failureCatalog.mjs";
 import {fork} from "node:child_process";
 import {fileURLToPath} from "node:url";
-import {createHash,randomUUID} from "node:crypto";
-import {snapshotSequenceContext,SEQUENCE_MINIMUM} from "./runner.mjs";
-import {sequenceValidationContext} from "./evaluate.mjs";
+import {randomUUID} from "node:crypto";
 
 const failure=(message,code="WORKER_FAILED")=>new BenchmarkFailure(code,message,{code:"BENCHMARK_MODEL_UNCONFIRMED"});
 function defaultWorker(){
@@ -16,21 +14,11 @@ function defaultWorker(){
     env,execArgv:[],stdio:["ignore","ignore","ignore","ipc"],serialization:"advanced"
   });
 }
-export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,applySimulationProbe,loadScan,loadTaskConfig,
-  prepareSequenceCase,advanceSequenceContext,standardSimulationProvider,verifyCompleted,
+export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,loadScan,loadTaskConfig,verifyCompleted,
   spawnWorker=defaultWorker,startupTimeoutMs=10000,cancelTimeoutMs=10000,shutdownTimeoutMs=5000,cleanupTimeoutMs=60000}){
   if(typeof prepareCase!=="function"||typeof resolveServerUrl!=="function"||typeof spawnWorker!=="function"||
     ![startupTimeoutMs,cancelTimeoutMs,shutdownTimeoutMs,cleanupTimeoutMs].every(value=>Number.isSafeInteger(value)&&value>0))
     throw TypeError("Benchmark-Worker nicht vollständig konfiguriert");
-  const sequenceAvailable=typeof prepareSequenceCase==="function"&&typeof advanceSequenceContext==="function"&&typeof applySimulationProbe==="function";
-  if((prepareSequenceCase!==undefined||advanceSequenceContext!==undefined)&&!sequenceAvailable)
-    throw TypeError("Langzeitkontext-Anbindung nicht vollständig konfiguriert");
-  let sequenceBusy=false;
-  if(standardSimulationProvider!==undefined&&!["prepare","apply"].every(key=>typeof standardSimulationProvider?.[key]==="function"))
-    throw TypeError("Simulations-Standardpfad nicht vollständig konfiguriert");
-  // Single standard start/step cases with the fictional seeded base (3.5).
-  const standardSimulation=item=>standardSimulationProvider!==undefined&&item?.sequence===undefined&&
-    ["start","operations"].includes(item?.fixture?.task);
   let child=null,current=null,dead=null,stopping=false,finished=false,shutdownWait=null,used=false;
   let ready=false,readyWait=null,exited=false,exitWait=null,inFlight=false,cleanupTask=null;
   const failChild=(message,code="WORKER_FAILED")=>{
@@ -68,56 +56,11 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
         case "prepareCase":
           if(!item||item.fixture.task==="scan"||command.prepareUsed)throw Error("Ungültiger Benchmark-Promptauftrag");
           command.prepareUsed=true;
-          if(command.sequence){
-            command.prepared=await prepareSequenceCase({item,fixture:item.fixture,model:item.model,lease,signal,
-              previousContext:command.previousContext===null?null:snapshotSequenceContext(command.previousContext),
-              referenceContext:command.referenceContext===null?null:snapshotSequenceContext(command.referenceContext)});
-            command.sequenceContext=snapshotSequenceContext(command.prepared?.sequenceContext);
-            if(!command.prepared?.applicationContext?.scope||!command.prepared?.applicationContext?.context)
-              throw Error("Autoritativer Langzeit-Anwendungskontext fehlt");
-          }else if(standardSimulation(item)){
-            command.prepared=await standardSimulationProvider.prepare({item,lease,signal});
-          }else command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal,templateDigest:item.templateDigest,
+          command.prepared=await prepareCase({fixture:item.fixture,model:item.model,lease,signal,templateDigest:item.templateDigest,
             ...(item.knowledge!==undefined?{knowledge:item.knowledge}:{})});
-          // Scope, persistent context and transaction/probe metadata stay in
-          // Core. The child needs only a presence indication for the probe.
-          const {applicationContext,sequenceContext,validationContext,fictionalBase,knowledge,geo,...prompt}=command.prepared;
-          value={...prompt,...(command.sequence||standardSimulation(item)?{validationContext:sequenceValidationContext(validationContext)}:{}),
-            ...(applicationContext?.scope&&applicationContext?.context?{applicationContext:{scope:{},context:{}}}:{})};break;
-        case "applyProbe":{
-          const phase=item?.fixture?.context?.phase??(item?.fixture?.task==="start"?"start":"operations");
-          const apply=command.sequence?applySimulationProbe:standardSimulation(item)?standardSimulationProvider.apply:applySimulationProbe;
-          if(!item||!["start","operations"].includes(item.fixture.task)||message.phase!==phase||
-            !command.prepared?.applicationContext?.scope||!command.prepared?.applicationContext?.context||command.probeUsed||typeof message.raw!=="string"||
-            Buffer.byteLength(message.raw)>2*1024*1024||typeof apply!=="function")
-            throw Error("Ungültiger Core-Anwendungsauftrag");
-          command.probeUsed=true;
-          value=await apply({...command.prepared.applicationContext,phase,raw:message.raw,lease});
-          if(command.sequence&&value?.applicationVerified===true&&value?.rollbackVerified===true){
-            // Keep canonical applied operations exclusively in Core; the
-            // worker receives counts/verification as before, not authority to
-            // produce the next durable sequence state.
-            command.proof=structuredClone(value);
-            try{
-              // The provider computes a pure, isolated snapshot inside the
-              // bounded command lifetime; it cannot commit operational data.
-              command.sequenceNext=snapshotSequenceContext(await advanceSequenceContext({
-                item,context:snapshotSequenceContext(command.sequenceContext),
-                proof:structuredClone(command.proof),lease,signal
-              }));
-            }catch(cause){
-              throw Object.assign(Error("Langzeit-Fortschreibung nicht bestätigt",{cause}),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
-            }
-          }
-          // Even a single-case provider may return a private snapshot with
-          // canonical DB identities/revisions. Never forward the full proof
-          // to the child, including on an unconfirmed application.
-          value={applicationVerified:value?.applicationVerified===true,rollbackVerified:value?.rollbackVerified===true,applied:{
-            board:{appliedCount:value?.applied?.board?.appliedCount??null},
-            protokoll:{appliedCount:value?.applied?.protokoll?.appliedCount??null}
-          }};
-          break;
-        }
+          // Hits and retrieval evidence stay in Core.
+          const {knowledge,geo,...prompt}=command.prepared;
+          value=prompt;break;
         case "loadScan":
           if(item?.fixture?.task!=="scan"||typeof loadScan!=="function")throw Error("Ungültiger OCR-Bildauftrag");
           value=await loadScan({fixture:item.fixture});break;
@@ -211,7 +154,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
       throw dead;
     }finally{shutdownWait=null;}
   }
-  async function command(kind,{item,lease,signal,timeout,sequence=false,previousContext=null,referenceContext=null}){
+  async function command(kind,{item,lease,signal,timeout}){
     if(inFlight||finished)throw failure("Benchmark-Worker nicht bereit");
     if(typeof lease?.assertExclusive!=="function")throw Error("Exklusive Wartungsverriegelung erforderlich");
     inFlight=true;
@@ -219,7 +162,7 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
     signal?.throwIfAborted();await lease.assertExclusive();signal?.throwIfAborted();
     await ensureWorker();signal?.throwIfAborted();
     return await new Promise((resolve,reject)=>{
-      const job={id:randomUUID(),item,lease,signal,sequence,previousContext,referenceContext,rpcIds:new Set(),rpcPending:0,prepared:null,prepareUsed:false,probeUsed:false,proof:null,sequenceContext:null,sequenceNext:null};
+      const job={id:randomUUID(),item,lease,signal,rpcIds:new Set(),rpcPending:0,prepared:null,prepareUsed:false};
       let cancelTimer,cancelled=false;
       const timer=setTimeout(()=>stopUnconfirmed("Zeitlimit des Benchmark-Workers überschritten",kind==="cleanup"?"MODEL_NOT_UNLOADED":"TIMEOUT"),timeout);
       const cancel=()=>{
@@ -234,28 +177,23 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
         current=null;clearTimeout(timer);clearTimeout(cancelTimer);
         signal?.removeEventListener("abort",cancel);
         if(error)return reject(error);
-        // The worker cannot certify the starting state. Only the Core-side
-        // probe proof of the fictional base is stored with the result.
+        // The worker cannot certify evidence; claims from it are dropped.
         let result=value;
         if(result&&typeof result==="object"&&!Array.isArray(result)){
-          const {baseVersion,baseDigest,modelContextSha256,knowledge:_claimed,knowledgeDigest:_digest,...rest}=result,base=job.prepared?.fictionalBase;
+          const {baseVersion,baseDigest,modelContextSha256,knowledge:_claimed,knowledgeDigest:_digest,...rest}=result;
           const found=job.prepared?.knowledge,geo=job.prepared?.geo;
           // Hits are proven by Core; the worker only delivers the answer.
           if(geo&&rest.evaluation)rest.evaluation={...rest.evaluation,retrievalExactRequired:item.fixture.requireExactRetrieval===true,retrieval:geo.retrieval};
-          // Hash the actual messages in Core, never a worker-supplied digest.
-          if(sequence&&Array.isArray(job.prepared?.messages))
-            rest.modelContextSha256=createHash("sha256").update(JSON.stringify(job.prepared.messages)).digest("hex");
-          result={...rest,...(base?{baseVersion:base.version,baseDigest:base.digest}:{}),
-            ...(found?{knowledgeDigest:found.fingerprint,knowledge:{intent:found.intent,chunks:found.chunks}}:{}),...(geo?{rankedIds:geo.rankedIds}:{})};
+          result={...rest,...(found?{knowledgeDigest:found.fingerprint,knowledge:{intent:found.intent,chunks:found.chunks}}:{}),...(geo?{rankedIds:geo.rankedIds}:{})};
         }
-        resolve(sequence?{result,context:job.proof?job.sequenceNext:job.sequenceContext,proof:job.proof}:result);
+        resolve(result);
       };
       current=job;
       signal?.addEventListener("abort",cancel,{once:true});
       try{
         used=true;
         send({type:"command",id:job.id,kind,item,features:{
-          probe:typeof applySimulationProbe==="function"||typeof standardSimulationProvider?.apply==="function",scan:typeof loadScan==="function"&&typeof loadTaskConfig==="function"
+          scan:typeof loadScan==="function"&&typeof loadTaskConfig==="function"
         }});
         if(signal?.aborted)cancel();
       }catch{stopUnconfirmed("Benchmark-Worker-Auftrag nicht bestätigt");}
@@ -265,50 +203,21 @@ export function createBenchmarkProcessAdapter({prepareCase,resolveServerUrl,appl
   function validateItem(item){
       if(cleanupTask)throw failure("Benchmark-Worker nicht bereit");
       if(!item?.fixture||!item?.model)throw Error("Benchmark-Testschritt fehlt");
-      if(["start","operations"].includes(item.fixture.task)&&typeof applySimulationProbe!=="function"&&!standardSimulation(item))
-        throw Error("Core-Anwendungsnachweis nicht angebunden");
-
       if(item.fixture.task==="scan"&&(typeof loadScan!=="function"||typeof loadTaskConfig!=="function"))
         throw Error("Produktiver OCR-Worker nicht angebunden");
       const modelTimeout=item.model.timeoutMs??700000;
       if(!Number.isSafeInteger(modelTimeout)||modelTimeout<1||modelTimeout>3600000)throw new BenchmarkFailure("TASK_CONFIG_CHANGED","Ungültiges Modell-Zeitlimit");
       return 3*modelTimeout+60000;
   }
-  async function executeSequenceStep(item,{lease,signal,previousContext,referenceContext=null}){
-    if(sequenceBusy||inFlight||cleanupTask||finished)throw failure("Benchmark-Worker nicht bereit");
-    const sequence=item?.sequence;
-    if(item?.fixture?.task!=="operations"||
-      !Number.isSafeInteger(sequence?.step)||sequence.step<0||!Number.isSafeInteger(sequence.total)||sequence.total<SEQUENCE_MINIMUM||
-      sequence.step>=sequence.total||!Number.isSafeInteger(sequence.startIndex)||sequence.startIndex<0||
-      item.index!==sequence.startIndex+sequence.step||(sequence.step===0?previousContext!==null:previousContext===null)||
-      ((sequence.step===0&&sequence.startIndex>0)!==(referenceContext!==null)))
-      throw Error("Ungültiger Langzeit-Simulationsschritt");
-    const previous=previousContext===null?null:snapshotSequenceContext(previousContext);
-    const reference=referenceContext===null?null:snapshotSequenceContext(referenceContext);
-    const timeout=validateItem(item);
-    sequenceBusy=true;
-    try{
-      const {result,context,proof}=await command("execute",{item,lease,signal,timeout,sequence:true,previousContext:previous,referenceContext:reference});
-      signal?.throwIfAborted();await lease.assertExclusive();
-      // A rejected/invalid response stays in the unchanged authoritative
-      // context. Only an acknowledged Core probe may advance model effects.
-      const verified=result?.evaluation?.applicationVerified===true&&result?.evaluation?.rollbackVerified===true;
-      if(verified!==Boolean(proof)||proof&&result?.evaluation?.finalSchemaValid!==true)
-        throw Object.assign(Error("Langzeit-Anwendungsnachweis nicht bestätigt"),{code:"BENCHMARK_APPLICATION_UNCONFIRMED"});
-      return {result,context:snapshotSequenceContext(context)};
-    }finally{sequenceBusy=false;}
-  }
   return Object.freeze({
     async execute(item,{lease,signal}){
-      if(sequenceBusy||item?.sequence!==undefined)throw Error("Langzeitschritte benötigen den persistenten Kontextadapter");
       return command("execute",{item,lease,signal,timeout:validateItem(item)});
     },
-    ...(sequenceAvailable?{executeSequenceStep}:{}),
     ...(typeof verifyCompleted==="function"?{verifyCompleted}:{}),
     async cleanup({lease}){
       if(finished)return;
       if(cleanupTask)return cleanupTask;
-      if(inFlight||sequenceBusy)throw failure("Benchmark-Worker nicht bereit");
+      if(inFlight)throw failure("Benchmark-Worker nicht bereit");
       // Repeated cleanup after a failed unload must never succeed merely
       // because the process is gone. Retry termination if still unconfirmed.
       cleanupTask=cleanupWorker(lease);

@@ -14,7 +14,7 @@ test('Ollama measures returned counters and reports unsupported resources as nul
 });
 test('parameter sweep varies only one dimension without changing baseline',()=>{
   const base={temperature:.02,num_ctx:12288,top_p:.92};
-  const profiles=candidateProfiles('operations',base);
+  const profiles=candidateProfiles('analysis',base);
   assert.equal(profiles[0].options.temperature,.02);
   assert.ok(profiles.slice(1).every(p=>Object.keys(base).filter(k=>base[k]!==p.options[k]).length===1));
   assert.deepEqual(base,{temperature:.02,num_ctx:12288,top_p:.92});
@@ -22,22 +22,22 @@ test('parameter sweep varies only one dimension without changing baseline',()=>{
 
 test('stable profile fingerprints include actual parameters, task and thinking',()=>{
   const base={temperature:.02,num_ctx:12288,top_p:.92};
-  assert.equal(profileFingerprint('operations',base,false),profileFingerprint('operations',{top_p:.92,num_ctx:12288,temperature:.02},false));
-  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('operations',{...base,temperature:.1},false));
-  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('operations',base,true));
-  assert.notEqual(profileFingerprint('operations',base,false),profileFingerprint('chat',base,false));
+  assert.equal(profileFingerprint('analysis',base,false),profileFingerprint('analysis',{top_p:.92,num_ctx:12288,temperature:.02},false));
+  assert.notEqual(profileFingerprint('analysis',base,false),profileFingerprint('analysis',{...base,temperature:.1},false));
+  assert.notEqual(profileFingerprint('analysis',base,false),profileFingerprint('analysis',base,true));
+  assert.notEqual(profileFingerprint('analysis',base,false),profileFingerprint('chat',base,false));
 });
 test('explicit hardware and sampling variants are one-factor and bounded',()=>{
   const baseline={temperature:.02,num_ctx:12288,num_gpu:-1,num_predict:4000,top_p:.92,top_k:50,repeat_penalty:1.15};
-  const profiles=candidateProfiles('operations',baseline,{baselineThink:false,temperature:[],contexts:[],gpuLayers:[-1,10],maxTokens:[2000],topP:[.8],topK:[30],repeatPenalty:[1.1],thinking:[false,true]});
+  const profiles=candidateProfiles('analysis',baseline,{baselineThink:false,temperature:[],contexts:[],gpuLayers:[-1,10],maxTokens:[2000],topP:[.8],topK:[30],repeatPenalty:[1.1],thinking:[false,true]});
   assert.equal(profiles.length,7);
   for(const profile of profiles.slice(1)){
     const changes=Object.keys(baseline).filter(k=>baseline[k]!==profile.options[k]).length+Number(profile.think!==false);
     assert.equal(changes,1);
   }
   assert.equal(new Set(profiles.map(profile=>profile.id)).size,profiles.length);
-  assert.throws(()=>candidateProfiles('operations',baseline,{gpuLayers:[-2]}),/Ungültige/);
-  assert.throws(()=>candidateProfiles('operations',baseline,{topP:[2]}),/Ungültige/);
+  assert.throws(()=>candidateProfiles('analysis',baseline,{gpuLayers:[-2]}),/Ungültige/);
+  assert.throws(()=>candidateProfiles('analysis',baseline,{topP:[2]}),/Ungültige/);
 });
 
 test("Ollama resident allocation is sampled from /api/ps and exact digest, never inferred",async()=>{
@@ -67,24 +67,24 @@ test("exclusive model proof rejects other models, malformed status and incomplet
 
 test("planned profile verifies baseline and one-factor identity without changing fixed options",()=>{
   const base={temperature:.02,num_ctx:12288,num_predict:4000,seed:77,stop:["end"],num_gpu:undefined};
-  const profiles=candidateProfiles("operations",base,{temperature:[.1],contexts:[],baselineThink:false,thinking:[true]});
+  const profiles=candidateProfiles("analysis",base,{temperature:[.1],contexts:[],baselineThink:false,thinking:[true]});
   const [baseline,variant,thinking]=JSON.parse(JSON.stringify(profiles));
-  assert.equal(resolvePlannedProfile("operations",base,variant).options.temperature,.1);
-  assert.equal(resolvePlannedProfile("operations",base,thinking).think,true);
-  assert.equal(resolvePlannedProfile("operations",base,baseline).options.seed,77);
+  assert.equal(resolvePlannedProfile("analysis",base,variant).options.temperature,.1);
+  assert.equal(resolvePlannedProfile("analysis",base,thinking).think,true);
+  assert.equal(resolvePlannedProfile("analysis",base,baseline).options.seed,77);
   assert.equal(base.temperature,.02);
-  assert.throws(()=>resolvePlannedProfile("operations",{...base,num_predict:2000},variant),/seit der Planung geändert/);
+  assert.throws(()=>resolvePlannedProfile("analysis",{...base,num_predict:2000},variant),/seit der Planung geändert/);
   assert.throws(()=>resolvePlannedProfile("chat",base,variant),/Parameterprofil/);
   const tampered={...variant,options:{...variant.options,seed:88}};
-  assert.throws(()=>resolvePlannedProfile("operations",base,tampered),/Parameterprofil/);
-  tampered.id=profileFingerprint("operations",tampered.options,tampered.think);
-  assert.throws(()=>resolvePlannedProfile("operations",base,tampered),/mehr als eine Dimension/);
+  assert.throws(()=>resolvePlannedProfile("analysis",base,tampered),/Parameterprofil/);
+  tampered.id=profileFingerprint("analysis",tampered.options,tampered.think);
+  assert.throws(()=>resolvePlannedProfile("analysis",base,tampered),/mehr als eine Dimension/);
   const other={...baseline,options:{...baseline.options,seed:88}};
-  other.id=profileFingerprint("operations",other.options,other.think);
-  assert.throws(()=>resolvePlannedProfile("operations",base,other),/Unzulässige Änderung/);
+  other.id=profileFingerprint("analysis",other.options,other.think);
+  assert.throws(()=>resolvePlannedProfile("analysis",base,other),/Unzulässige Änderung/);
   const invalid={...baseline,options:{...baseline.options,num_ctx:-1}};
-  invalid.id=profileFingerprint("operations",invalid.options,invalid.think);
-  assert.throws(()=>resolvePlannedProfile("operations",base,invalid),/Unzulässige Änderung/);
+  invalid.id=profileFingerprint("analysis",invalid.options,invalid.think);
+  assert.throws(()=>resolvePlannedProfile("analysis",base,invalid),/Unzulässige Änderung/);
 });
 
 test("Ollama model descriptions and inventory require actual advertised capabilities",async()=>{
@@ -178,17 +178,17 @@ test("no TTFT without an intermediate content event and no completion from parti
 test("GPU-Automatik lässt die Layerzahl aus und bleibt genau eine Profiländerung",()=>{
   const base={num_gpu:20,temperature:.02,num_ctx:12288};
   const choices={temperature:[],contexts:[],gpuLayers:[null,10,20,null],baselineThink:false};
-  const profiles=candidateProfiles("operations",base,choices);
+  const profiles=candidateProfiles("analysis",base,choices);
   assert.equal(profiles.length,3);
   const automatic=JSON.parse(JSON.stringify(profiles[1]));
-  const result=resolvePlannedProfile("operations",base,automatic);
+  const result=resolvePlannedProfile("analysis",base,automatic);
   assert.equal(Object.hasOwn(result.options,"num_gpu"),false);
   assert.equal(base.num_gpu,20);
-  assert.equal(candidateProfiles("operations",result.options,choices).length,3);
-  assert.throws(()=>candidateProfiles("operations",base,{temperature:[null]}));
+  assert.equal(candidateProfiles("analysis",result.options,choices).length,3);
+  assert.throws(()=>candidateProfiles("analysis",base,{temperature:[null]}));
   const other={...automatic,options:{...automatic.options,temperature:0}};
-  other.id=profileFingerprint("operations",other.options,other.think);
-  assert.throws(()=>resolvePlannedProfile("operations",base,other),/mehr als eine Dimension/);
+  other.id=profileFingerprint("analysis",other.options,other.think);
+  assert.throws(()=>resolvePlannedProfile("analysis",base,other),/mehr als eine Dimension/);
 });
 
 test("unloadAll entlädt jedes geladene Modell (auch Embedding) mit keep_alive 0 und bestätigt den leeren Speicher",async()=>{

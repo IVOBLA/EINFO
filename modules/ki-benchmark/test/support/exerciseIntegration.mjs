@@ -3,16 +3,13 @@
 import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {readFile} from "node:fs/promises";
-import {exerciseEvidence} from "../../targetEvidence.mjs";
-import {exportJson} from "../../export.mjs";
 import {createExerciseRuntime} from "../../exerciseRuntime.mjs";
 import {createRestoreGate} from "../../../../server/utils/restoreGate.mjs";
 import {createOperationalScenarios} from "../../../../server/services/operationalScenarios.mjs";
 import {defaultChatbotBehavior} from "../../../../server/utils/chatbotBehaviorConfig.mjs";
-import {FICTIONAL_BASE} from "../../fictionalBase.mjs";
 import {knowledgeIndex,ollamaDouble,model as doubleModel} from "./knowledgeFixture.mjs";
 
-export async function checkExercise({core,registry,repository,markers,dataDir}){
+export async function checkExercise({core,registry,repository,markers}){
   const gate=createRestoreGate();
   const idle={running:false,starting:false,stopping:false,onceRunning:false};
   const name="ci:exercise",digest="b".repeat(64);
@@ -23,7 +20,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     FROM public.scenario_sequences WHERE scenario_id='ci_exercise'`)).rows;
   let runtime,runId,textTask,loaded=false,count=0,unloads=0,failure;
   const control=async (action,body)=>{
-    const req={sessionId:"ci",user:{id:5},body:body??(action==="prepare"?(textTask?{mode:"quick",tasks:[textTask]}:{mode:"long",tasks:["operations"]}):{})};
+    const req={sessionId:"ci",user:{id:5},body:body??(action==="prepare"?{mode:"quick",tasks:[textTask]}:{})};
     const res={set(){},status(code){this.code=code;return this;},json(data){
       assert.equal(this.code,action==="start"?202:200,data.error);return data;
     }};
@@ -50,26 +47,8 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.doesNotMatch(JSON.stringify(body),/ECHTDATEN/);
       assert.equal(body.model,name);
       if(body.keep_alive===0){unloads++;loaded=false;return send({done:true});}
-      if(textTask==="start"){
-        loaded=true;
-        const content=JSON.stringify({operations:{board:{createIncidentSites:[{content:"Fiktive Initialeinsatzstelle",status:"open",ort:"Fiktiv",typ:"T1"}]},protokoll:{create:[]}}});
-        return send({message:{content},done:true,eval_count:10});
-      }
-      if(textTask==="operations"){
-        loaded=true;
-        // A reply to the seeded open query no. 17 only exists in the fictional base.
-        const bezug=body.messages.some(m=>m.role==="user"&&m.content.includes("Rückfrage Nr. 17"));
-        const content=JSON.stringify({operations:{board:{createIncidentSites:[],updateIncidentSites:[]},protokoll:{create:[
-          bezug?{information:"Lage bestätigt",infoTyp:"Rueckmeldung",anvon:"POL",richtung:"ein",bezugNr:17}:
-            {information:"Keine Änderung",infoTyp:"Info",anvon:"POL",richtung:"ein"}]}}});
-        return send({message:{content},done:true,eval_count:10});
-      }
-      if(textTask){
-        loaded=true;
-        return send({message:{content:"Synthetische Antwort"},done:true,eval_count:10});
-      }
-      count++;loaded=true;
-      if(count===25){
+      loaded=true;
+      if(textTask==="analysis"&&++count===4){
         const marker=await markers.read();
         assert.equal(marker.id,runId);
         await markers.checkPeers(marker.leaseId);
@@ -78,23 +57,18 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
         await assert.rejects(registry.geoTransaction(c=>c.query("UPDATE einfo_local.web_places SET name=name WHERE false")),{code:"55P03"});
         assert.equal((await control("pause")).phase,"pausing");
       }
-      if(count>1)assert.ok(body.messages.some(m=>m.role==="user"&&m.content.includes("Probe Nord")));
-      const raw=JSON.stringify({operations:{
-        board:{createIncidentSites:count===1?[{content:"Probe Nord",status:"open",ort:"Test",typ:"T1"}]:[],updateIncidentSites:[]},
-        protokoll:{create:count===1||count===100?[{information:"Probe Nord "+count,infoTyp:"Info",anvon:"POL",richtung:"ein"}]:[]}
-      }});
       res.setHeader("Content-Type","application/x-ndjson");
-      res.write(JSON.stringify({message:{content:raw.slice(0,4)},done:false})+"\n");
-      res.end(JSON.stringify({message:{content:raw.slice(4)},done:true,eval_count:10})+"\n");
+      res.write(JSON.stringify({message:{content:"Synthe"},done:false})+"\n");
+      res.end(JSON.stringify({message:{content:"tische Antwort"},done:true,eval_count:10})+"\n");
     }catch(error){failure??=error;res.statusCode=500;res.end();}
   });
   const create=({baseUrl="http://127.0.0.1:"+server.address().port,model=name}={})=>createExerciseRuntime({
-    repository,gate,markers,dataDir,readSession:async token=>token==="ci"?{user:{id:5}}:null,
+    repository,gate,markers,readSession:async token=>token==="ci"?{user:{id:5}}:null,
     readUser:async actor=>actor==="5"?{id:5}:null,hasAdmin:user=>user.id===5,isUnlocked:()=>true,
     readWorkspace:createOperationalScenarios({transaction:registry.coreTransaction}).read,
     processes:()=>({children:idle,fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
-    backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,
-    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["start","operations","chat","summarization","situation-question"].map(task=>[task,{model,server:"local",timeout:60000}]))}),
+    backupIdle:()=>true,externalWritersStopped:()=>true,
+    loadConfiguration:async()=>({tasks:Object.fromEntries(["chat","summarization","situation-question","analysis"].map(task=>[task,{model,server:"local",timeout:60000}]))}),
     loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:10000}),
     localBaseUrl:baseUrl,loadTemplates:async()=>templates,
     readBehavior:async()=>({rows:[{settings:defaultChatbotBehavior}]})
@@ -123,7 +97,6 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       ({runId}=await control("prepare"));
       const queued=(await repository.listRuns()).find(r=>r.id===runId);
       assert.equal(queued.textRun,textTask+"/quick");
-      assert.equal(queued.exercise,false);
       await control("start");
       const result=await runtime.settle();
       if(failure)throw failure;
@@ -181,27 +154,6 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       await markers.checkPeers(null);
       assert.deepEqual(await state(),before);
     }
-    // 3.5: single standard start/step cases in the seeded fictional base.
-    for(textTask of ["start","operations"]){
-      runtime=create();
-      ({runId}=await control("prepare"));
-      assert.equal((await repository.listRuns()).find(r=>r.id===runId).textRun,textTask+"/quick");
-      await control("start");
-      const standard=await runtime.settle();
-      if(failure)throw failure;
-      assert.equal(standard.phase,"completed",standard.error??"");
-      const saved=await repository.comparisonRows(runId);
-      assert.equal(saved.length,10);
-      assert.ok(saved.every(({result:r})=>r.baseVersion===FICTIONAL_BASE.version&&/^[a-f0-9]{64}$/.test(r.baseDigest)&&
-        r.evaluation.rollbackVerified===true));
-      const answered=saved.filter(({result:r})=>r.evaluation.applicationVerified===true);
-      assert.equal(answered.length,10,JSON.stringify(saved.map(({result:r})=>[r.caseId,r.evaluation.applicationError])));
-      const standardPacket=await repository.exportReviews(runId);
-      assert.equal(standardPacket.cases.length,10);
-      assert.ok(standardPacket.cases.every(c=>c.base.version===FICTIONAL_BASE.version));
-      assert.deepEqual(await state(),before);
-      assert.equal(await markers.read(),null);
-    }
     // Stabschat with a fictional knowledge index and embedding endpoint:
     // fingerprint in the plan, evidence only in result row and Prüfpaket.
     {
@@ -237,11 +189,12 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
     }
     assert.deepEqual(await state(),before);
     assert.equal(await markers.read(),null);
-    textTask=null;
-    assert.equal(unloads,11);
+    // Pause while a case is running, then continue after a restart of the service.
+    textTask="analysis";
+    const vorher=unloads;
     runtime=create();
     ({runId}=await control("prepare"));
-    const resumable=async()=> (await repository.listRuns()).find(row=>row.id===runId)?.exercise;
+    const resumable=async()=>["queued","paused"].includes((await repository.listRuns()).find(row=>row.id===runId)?.status);
     assert.equal(await resumable(),true);
     for(const phase of ["paused","completed"]){
       runtime=create();
@@ -251,27 +204,17 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       if(failure)throw failure;
       assert.equal(result.phase,phase,result.error??"");
       assert.equal(await resumable(),phase==="paused");
-      assert.equal(count,phase==="paused"?25:100);
+      assert.equal(count,phase==="paused"?4:10);
       assert.equal(await markers.read(),null);
       await markers.checkPeers(null);
       assert.equal(gate.active,false);
       assert.deepEqual(await state(),before);
     }
-    assert.equal(unloads,13);
+    assert.equal(unloads-vorher,2);
     const rows=await repository.comparisonRows(runId);
-    assert.equal(rows.length,100);
-    const exercisePacket=await repository.exportReviews(runId);
-    assert.equal(exercisePacket.base.version,FICTIONAL_BASE.version);
-    assert.equal(exercisePacket.cases.length,100);
-    assert.ok(exercisePacket.cases.every(c=>c.appliedOperations?.board&&c.appliedOperations.protokoll&&
-      /^[a-f0-9]{64}$/.test(c.modelContextSha256)));
-    assert.doesNotMatch(JSON.stringify(exercisePacket),/ECHTDATEN/);
-    const summary=await repository.runSummary(runId);
-    const report=exerciseEvidence(JSON.parse(exportJson(rows.map(row=>row.result),
-      {runId,catalogVersion:summary.catalog_version,status:summary.status,total:summary.total,nextIndex:summary.nextIndex})));
-    assert.deepEqual(report.groups[0].failed,[]);
-    assert.equal(report.modelApproval,false);
-    assert.ok(rows.every(({result:r})=>r.evaluation.rollbackVerified&&Number.isFinite(r.ttftMs)&&
+    assert.equal(rows.length,10);
+    assert.doesNotMatch(JSON.stringify(await repository.exportReviews(runId)),/ECHTDATEN/);
+    assert.ok(rows.every(({result:r})=>r.evaluation.completed&&Number.isFinite(r.ttftMs)&&
       !Object.hasOwn(r,"raw")&&!Object.hasOwn(r,"sequenceCheckpoint")));
     await core.query(`BEGIN;
       DELETE FROM public.tasks WHERE scenario_id='ci_exercise';

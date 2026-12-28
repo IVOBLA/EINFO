@@ -115,7 +115,7 @@ pruefe("anhalten übersteht einen Neustart; danach fortsetzen oder neu starten",
   await neuerProzess.halt({scope,angehalten:true});await neuerProzess.start({scope,template});assert.equal((await stand()).state.minute,0);
 });
 pruefe("gleichzeitige Schritte: je Prozess genau einer, über Prozesse nie derselbe doppelt",async()=>{
-  await neu(voll);await bis(5);let r=await Promise.allSettled([step(),step(),step()]);
+  await neu(voll);await bis(5);let r=await Promise.allSettled([1,2,3].map(()=>lauf.step({scope})));
   assert.equal(r.filter(x=>x.status==="fulfilled").length,1);assert.equal((await stand()).state.minute,10);
   const v=await stand();r=await Promise.allSettled([dienst(),dienst(),dienst()].map(d=>d.step({scope})));const n=await stand(),ok=r.filter(x=>x.status==="fulfilled").length;
   assert.deepEqual([n.step-v.step,n.state.minute-v.state.minute],[ok,5*ok]);

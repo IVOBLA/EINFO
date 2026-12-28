@@ -5,10 +5,8 @@ import { performance } from "node:perf_hooks";
 import {verifyReviewedOcrReference} from "./ocrFixtures.mjs";
 import {validatePlannedProfile} from "./profiles.mjs";
 
-// Hochwasserübung: at least 100 steps.
-export const SEQUENCE_MINIMUM=100;
 export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
-  if(!["quick","full","long"].includes(mode)||!Number.isSafeInteger(repetitions)||repetitions<1||repetitions>100)
+  if(!["quick","full"].includes(mode)||!Number.isSafeInteger(repetitions)||repetitions<1||repetitions>100)
     throw new Error("Ungültige Benchmarkparameter");
   if(!Array.isArray(cases)||!cases.length||!Array.isArray(models)||!models.length)throw new Error("Keine Testfälle oder Modelle");
   const distinct=new Set(cases.map(item=>item.id));
@@ -17,7 +15,6 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
   const selected=mode==="quick"?cases.filter(item=>{
     const count=counts.get(item.task)??0;counts.set(item.task,count+1);return count<10;
   }):cases;
-  if(mode==="long"&&(selected.length<SEQUENCE_MINIMUM||selected.some(c=>c.task!=="operations")))throw new Error(`Langzeittest benötigt mindestens ${SEQUENCE_MINIMUM} Simulationsschritte`);
   const plan=[],modelIdentities=new Set(),modelProfileModes=new Map(),profileBaselines=new Map(),implicitTasks=new Set();
   for(const model of models){
     if(!model||!["digest","serverId","name"].every(key=>typeof model[key]==="string"&&model[key].trim()))
@@ -50,78 +47,19 @@ export function buildExecutionPlan({cases,models,mode="full",repetitions=1}){
     if(modelIdentities.has(identity))throw Error("Doppelte Modellidentität im Testplan");
     modelIdentities.add(identity);
     const compatible=selected.filter(fixture=>!model.tasks||model.tasks.includes(fixture.task));
-    if(mode==="long"&&compatible.length<SEQUENCE_MINIMUM)throw Error("Modell unterstützt keine vollständige Langtestsequenz");
     if(plan.length+compatible.length*repetitions>10000)throw Error("Benchmarklauf überschreitet 10000 Testschritte");
     for(let repetition=0;repetition<repetitions;repetition++){
-      const startIndex=plan.length;
-      for(const [step,fixture] of compatible.entries()){
+      for(const fixture of compatible){
         // Scan-image bytes remain in their immutable Config revision or the
         // approved standard corpus; Core stores only the signed reference.
         const {image,...reference}=fixture;
         if(fixture.task==="scan")verifyReviewedOcrReference(fixture);
-        plan.push({model:structuredClone(model),fixture:structuredClone(reference),repetition,index:plan.length,
-          ...(mode==="long"?{sequence:{startIndex,step,total:compatible.length}}:{})});
+        plan.push({model:structuredClone(model),fixture:structuredClone(reference),repetition,index:plan.length});
       }
     }
   }
   if(!plan.length)throw new Error("Keine kompatiblen Modell-/Testkombinationen");
   return plan;
-}
-
-// A long sequence is not 100 unrelated calls. Every step must be bound to
-// the previous durable result, including across pause/restart. Until a real
-// simulation-context adapter is wired, long execution is rejected.
-function validateSequencePlan(plan,adapter,repository){
-  if(!plan.some(item=>item.sequence!==undefined))return;
-  if(typeof adapter.executeSequenceStep!=="function"||typeof repository.checkpointAt!=="function")
-    throw Error("Langzeittest benötigt einen persistenten Simulationskontext-Adapter");
-  for(let startIndex=0;startIndex<plan.length;){
-    const first=plan[startIndex],total=first.sequence?.total;
-    if(!Number.isSafeInteger(total)||total<SEQUENCE_MINIMUM||startIndex+total>plan.length)
-      throw new BenchmarkFailure("PLAN_INVALID","Inkonsistente Langzeittest-Sequenz");
-    for(let step=0;step<total;step++){
-      const item=plan[startIndex+step],sequence=item.sequence;
-      if(item.index!==startIndex+step||item.fixture?.task!=="operations"||
-        sequence?.startIndex!==startIndex||sequence.step!==step||sequence.total!==total||
-        item.repetition!==first.repetition||["name","digest","serverId"].some(k=>item.model?.[k]!==first.model?.[k])||
-        item.model?.profile?.id!==first.model?.profile?.id)
-        throw new BenchmarkFailure("PLAN_INVALID","Inkonsistente Langzeittest-Sequenz");
-    }
-    startIndex+=total;
-  }
-}
-export function snapshotSequenceContext(value){
-  if(!value||typeof value!=="object"||Array.isArray(value))
-    throw new BenchmarkFailure("SEQUENCE_INCONSISTENT","Persistenter Simulationskontext fehlt");
-  const encoded=JSON.stringify(value);
-  if(Buffer.byteLength(encoded)>1024*1024)throw new BenchmarkFailure("SEQUENCE_INCONSISTENT","Simulationskontext überschreitet 1 MiB");
-  return JSON.parse(encoded);
-}
-async function executeSequenceStep(item,{adapter,repository,runId,signal,lease,firstSequenceTotal}){
-  const sequence=item.sequence;
-  let previousContext=null,referenceContext=null;
-  if(sequence.step===0&&sequence.startIndex>0){
-    // All model/profile/repetition sequences in one run must use the
-    // original baseline, even if a pause allowed intervening ESAS changes.
-    const first=(await repository.checkpointAt(runId,0))?.sequenceCheckpoint;
-    if(!first||first.startIndex!==0||first.step!==0||first.total!==firstSequenceTotal)
-      throw new BenchmarkFailure("SEQUENCE_INCONSISTENT","Ursprünglicher Simulationsvergleichskontext fehlt oder ist inkonsistent");
-    referenceContext=snapshotSequenceContext(first.context);
-  }
-  if(sequence.step>0){
-    const previous=await repository.checkpointAt(runId,item.index-1);
-    const checkpoint=previous?.sequenceCheckpoint;
-    if(!checkpoint||checkpoint.startIndex!==sequence.startIndex||checkpoint.step!==sequence.step-1||checkpoint.total!==sequence.total)
-      throw new BenchmarkFailure("SEQUENCE_INCONSISTENT","Vorheriger Simulationskontext fehlt oder ist inkonsistent");
-    previousContext=snapshotSequenceContext(checkpoint.context);
-  }
-  signal?.throwIfAborted();
-  await lease.assertExclusive();
-  const next=await adapter.executeSequenceStep(item,{signal,lease,previousContext,referenceContext});
-  const context=snapshotSequenceContext(next?.context);
-  if(!next.result||typeof next.result!=="object"||Array.isArray(next.result))
-    throw Error("Ungültiges Langzeittest-Ergebnis");
-  return {...next.result,sequenceCheckpoint:{...sequence,context}};
 }
 
 export async function executeBenchmark({runId,repository,guard,adapter,signal,pauseRequested=()=>false,onProgress=()=>{},onFailure=()=>{}}){
@@ -132,7 +70,6 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
     const run=await repository.load(runId);
     if(!run||!Array.isArray(run.plan)||!Number.isSafeInteger(run.nextIndex)||run.nextIndex<0||run.nextIndex>run.plan.length)throw new BenchmarkFailure("RUN_NOT_STARTABLE","Benchmarklauf fehlt oder ist inkonsistent");
     if(!["queued","paused"].includes(run.status))throw new BenchmarkFailure("RUN_NOT_STARTABLE","Benchmarklauf nicht startbar");
-    validateSequencePlan(run.plan,adapter,repository);
     startAttempted=true;
     try{
       await repository.start(runId,lease);
@@ -166,7 +103,7 @@ export async function executeBenchmark({runId,repository,guard,adapter,signal,pa
       await lease.assertExclusive();
       const item=run.plan[index],started=performance.now();
       progress(index,item);
-      const result=item.sequence?await executeSequenceStep(item,{adapter,repository,runId,signal,lease,firstSequenceTotal:run.plan[0].sequence.total}):await adapter.execute(item,{signal,lease});
+      const result=await adapter.execute(item,{signal,lease});
       await lease.assertExclusive();
       await repository.checkpoint(runId,index,{...result,...(item.retryOf?{retryOf:item.retryOf,originalIndex:item.originalIndex}:{}),// The failed attempt and the wait before the repetition are no model time.
         durationMs:performance.now()-started-(result.loadRetryMs??0)},lease);

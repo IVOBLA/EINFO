@@ -147,7 +147,6 @@ function RunComparison({groups,runId,disabled,status,reload}){
 const phases={starting:"Startprüfung",accepted:"Start angefordert",running:"Läuft",pausing:"Pause angefordert",paused:"Pausiert",
   aborting:"Abbruch angefordert",aborted:"Abgebrochen",cleaning:"Bereinigung",completed:"Abgeschlossen",failed:"Fehlgeschlagen",recovery:"Wiederherstellung erforderlich"};
 const runModes={
-  "operations/long":"Hochwasserübung · 100 Schritte",
   "chat/quick":"Stabschat · Kurztest mit 10 Fällen",
   "chat/full":"Stabschat · alle Standardfälle",
   "chat/knowledge-quick":"Stabschat · mit Wissensbasis · Kurztest",
@@ -164,10 +163,6 @@ const runModes={
   "situation-question/knowledge-full":"Lagefragen · mit Wissensbasis · alle Standardfälle",
   "rag/quick":"Geo-Suche · Kurztest mit 10 Fällen",
   "rag/full":"Geo-Suche · alle Standardfälle",
-  "start/quick":"Simulationsstart · Kurztest mit 10 Fällen",
-  "start/full":"Simulationsstart · alle Standardfälle",
-  "operations/quick":"Einzelne Simulationsschritte · Kurztest mit 10 Fällen",
-  "operations/full":"Einzelne Simulationsschritte · alle Standardfälle",
   "scan/scan":"Meldezettel-Scan · alle aktiven Feldreferenzen",
   "chat/custom":"Stabschat · aktive eigene Fälle",
   "summarization/custom":"Zusammenfassung · aktive eigene Fälle",
@@ -176,12 +171,12 @@ const runModes={
 };
 export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],customCounts={},control}){
   const [live,setLive]=useState(null),[pending,setPending]=useState(false),[error,setError]=useState("");
-  const [selection,setSelection]=useState("operations/long");
+  const [selection,setSelection]=useState("situation-question/operational-quick");
   const [task,mode]=selection.split("/");
   const [sweep,setSweep]=useState("baseline");
   const maxVariants=1+(benchmarkSweeps[sweep][1]?.length||0);
   const [inventory,setInventory]=useState(null),[models,setModels]=useState([]),[repetitions,setRepetitions]=useState("1");
-  const steps=mode==="long"?100:["quick","knowledge-quick","operational-quick"].includes(mode)?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
+  const steps=["quick","knowledge-quick","operational-quick"].includes(mode)?10:["custom","scan"].includes(mode)?(customCounts[task]??0):
     coverage.find(c=>c.task===task)?.provided??0;
   const maxSteps=steps*maxVariants*(models.length+1);
   const maxRepetitions=maxSteps>0?Math.min(100,Math.floor(10000/maxSteps)):0;
@@ -513,7 +508,7 @@ export default function BenchmarkAdminPanel({id,locked=false}){
           const result=await call("/runs/"+encodeURIComponent(run.id)+"/review-package","POST",JSON.parse(await file.text()));
           window.alert(result.imported+" Bewertungen als neue Revisionen gespeichert.");
         })}
-        canStart={run=>!run.outdated&&(run.exercise===true||Object.hasOwn(runModes,run.textRun))} control={status?.executionAvailable?control:null}
+        canStart={run=>!run.outdated&&Object.hasOwn(runModes,run.textRun)} control={status?.executionAvailable?control:null}
         onDelete={run=>operate(()=>removeRun(run))} selection={selection}
         renderDetails={run=>{
           const reviewing=review===run.id&&!locked&&run.status==="completed",comparing=comparison?.runId===run.id;
