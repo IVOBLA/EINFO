@@ -32,7 +32,7 @@ async function resolve(tx,numbers){
   if(rows.length!==numbers.length)throw fail("Meldungsbezug nicht gefunden",404);
   return rows.map(row=>row.id);
 }
-function currentInput(row){
+export function taskInputFromRow(row){
   return {roleLabel:row.role_label,title:row.title,description:row.description,status:row.status,
     responsibleId:row.responsible_id,responsibleLabel:row.responsible_label,priority:row.priority,
     dueAt:row.due_at,originProtocolId:row.protocol_id,incidentId:row.incident_id,protocolIds:row.protocol_ids,
@@ -84,7 +84,7 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes,check
     return domain.atomic({scope,roleIds:[roleId]},async tx=>{
       const row=await tx.tasks.get({roleId,taskId});
       checkRevision(row,expectedRevision);
-      const input=currentInput(row);
+      const input=taskInputFromRow(row);
       if(typeof payload.title==="string")input.title=text(payload.title);
       if(typeof payload.desc==="string")input.description=text(payload.desc);
       if(typeof payload.type==="string")input.details={...input.details,type:text(payload.type)};
@@ -111,7 +111,7 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes,check
     return domain.atomic({scope,roleIds:[roleId]},async (tx,state)=>{
       const row=await tx.tasks.get({roleId,taskId});
       checkRevision(row,expectedRevision);
-      const next=status(toStatus),input={...currentInput(row),status:next};
+      const next=status(toStatus),input={...taskInputFromRow(row),status:next};
       // A reopened historical occurrence remains a task, but cannot become a
       // second active repeating occurrence while its successor already exists.
       if(row.status==="Erledigt"&&next!=="Erledigt"&&row.details?.meta?.checklist?.repeatMinutes)
@@ -129,7 +129,7 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes,check
       await tx.tasks.reorder({roleId,taskId,actor,expectedRevision:row.revision,toStatus:next,beforeId});
       if(row.status==="Erledigt"&&next!=="Erledigt"&&row.details?.meta?.checklist?.repeatMinutes){
         const moved=await tx.tasks.get({roleId,taskId});
-        await tx.tasks.revise({roleId,taskId,actor,expectedRevision:moved.revision,input:{...currentInput(moved),details:stopMetadata(moved)}});
+        await tx.tasks.revise({roleId,taskId,actor,expectedRevision:moved.revision,input:{...taskInputFromRow(moved),details:stopMetadata(moved)}});
       }
       await followup(tx,state,scope,roleId,row,next);
       return {ok:true};
@@ -141,7 +141,7 @@ export function createOperationalTaskCommands({domain,getDefaultDueMinutes,check
       checkRevision(row,expectedRevision);
       const c=row.details?.meta?.checklist;
       if(row.status==="Erledigt"||!c?.repeatMinutes)throw fail("Keine laufende Wiederholungsaufgabe",409);
-      if(!c.stopped)await tx.tasks.revise({roleId,taskId,actor,expectedRevision:row.revision,input:{...currentInput(row),details:stopMetadata(row)}});
+      if(!c.stopped)await tx.tasks.revise({roleId,taskId,actor,expectedRevision:row.revision,input:{...taskInputFromRow(row),details:stopMetadata(row)}});
       return {ok:true,item:await tx.tasks.item({roleId,taskId})};
     });
   }

@@ -14,7 +14,7 @@ const woerter=arr(arr(str(60),30),6);
 export const SCRIPT_SCHEMA=obj({
   version:{type:"integer",minimum:1,maximum:1},
   orte:arr(obj({id,name:str(200),auch:arr(str(100),20)})),
-  einsatzstellen:arr(obj({id,titel:str(200),typ:str(100),ort:str(200),beschreibung:str(),latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180}},
+  einsatzstellen:arr(obj({id,titel:str(200),typ:str(100),ort:str(200),beschreibung:str(),latitude:{type:"number",minimum:-90,maximum:90},longitude:{type:"number",minimum:-180,maximum:180},erledigt_nach_min:int(1)},
     ["id","titel","typ","ort","beschreibung"]),200),
   start:obj({einsatzstellen:arr(id),meldungen:arr(meldung)}),
   ereignisse:arr(obj({id,nach_min:int(0),meldung,einsatzstellen:arr(id)},["id","nach_min"])),

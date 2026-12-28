@@ -115,11 +115,12 @@ import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapSch
 
 // 🔐 Neues User-Management
 import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
-import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics, User_configureSessionSweepGate } from "./User_auth.mjs";
+import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_simulationRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics, User_configureSessionSweepGate } from "./User_auth.mjs";
 import { User_getById, User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
+import {haversineKm} from "./utils/geoDistance.mjs";
 import { configureChatbotOperationalCore, syncAiAnalysisLoop, chatbotStatus, chatbotStatusWithHealth, isAiEnabled, chatbotServerStart, workerStart, stopAll } from "./chatbotRunner.js";
 import { createTileProxyRouter } from "./tileProxy.mjs";
 import { createAssetProxyRouter } from "./assetProxy.mjs";
@@ -565,20 +566,6 @@ async function appendError(where, err, extra){
 
 // Für CSV-Log
 
-
-// --- Distanz (Haversine) ---
-function haversineKm(a, b) {
-  const R = 6371;
-  const dLat = ((b.lat - a.lat) * Math.PI) / 180;
-  const dLng = ((b.lng - a.lng) * Math.PI) / 180;
-  const s1 =
-    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-    Math.cos((a.lat * Math.PI) / 180) *
-      Math.cos((b.lat * Math.PI) / 180) *
-      Math.sin(dLng / 2) * Math.sin(dLng / 2);
-  const c = 2 * Math.atan2(Math.sqrt(s1), Math.sqrt(1 - s1));
-  return R * c;
-}
 
 // ----------------- Middlewares -----------------
 
@@ -1083,7 +1070,9 @@ import {checklistRepository} from "./services/checklistRepository.mjs";
 import {createOperationalChecklistCommands} from "./services/operationalChecklistCommands.mjs";
 app.use("/api/admin/checklists",User_requireAuth,createChecklistRoutes({requireAdmin:User_requireAdmin}));
 import {createScenarioTemplateRoutes} from "./routes/scenarioTemplateRoutes.mjs";
-app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin}));
+import {createScenarioTemplateStore} from "./services/scenarioTemplateStore.mjs";
+const exerciseTemplates=createScenarioTemplateStore();
+app.use("/api/admin/scenario-templates",User_requireAuth,createScenarioTemplateRoutes({requireAdmin:User_requireAdmin,store:exerciseTemplates}));
 import {createAiSettingsTransferRoutes} from "./routes/aiSettingsTransferRoutes.mjs";
 // Alle Einstellungen des Bereichs „KI & Chatbot“ als eine Datei exportieren und importieren.
 app.use("/api/admin/ai-settings",User_requireAuth,createAiSettingsTransferRoutes({
@@ -1320,7 +1309,8 @@ async function onCoreCommitted({result,kind,req,actor,scope}){
       canManageStab:async req=>(await stabRoleCheck(req)).ok,
     },getDefaultDueMinutes:getDefaultDueOffsetMinutes,loadTemplates:()=>configCatalogs.unitTemplates(),loadDisasterCategories:()=>configCatalogs.disasterCategories(),
     checklist,
-    loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
+    loadEtbPolicy:()=>etbAutomation.rules(),defaultStab:"BFKDO",getOnlineRoles:User_onlineRoleIds,getSimulationRoles:User_simulationRoleIds,
+    loadExerciseTemplate:async id=>(await exerciseTemplates.get(id))?.template,loadGroupLocations:()=>configCatalogs.groupLocations(),getEditScan:id=>scanService.entryForEdit(id),onCommitted:onCoreCommitted
   });
   app.put("/api/admin/demo-mode",User_requireAuth,User_requireAdmin,(_req,res,next)=>{
     if(!User_isUnlocked())return res.status(423).json({error:"MASTER_LOCKED"});

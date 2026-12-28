@@ -40,6 +40,12 @@ export function createOperationalProtocolLocks({scenarios,transaction}){
       return {ok:true,lock:describe(row)};
     });
   }
+  // Meldungen, die gerade jemand geöffnet hat. Die Simulation lässt sie aus und versucht es im nächsten Schritt erneut.
+  async function lockedNumbers({scope}){
+    return scenarios.withOperational(scope,async({client})=>(await client.query(`SELECT p.gz FROM public.protocol_edit_locks l
+      JOIN public.protocol_entries p ON p.scenario_id=l.scenario_id AND p.id=l.entry_id
+      WHERE l.scenario_id=$1 AND l.expires_at>clock_timestamp()`,[scope.id])).rows.map(row=>Number(row.gz)));
+  }
   async function release({scope,nr,actor}){
     const by=identity(actor);
     return scenarios.withOperational(scope,async({client})=>{
@@ -77,5 +83,5 @@ export function createOperationalProtocolLocks({scenarios,transaction}){
       return {ok:true,released:result.rowCount};
     });
   }
-  return Object.freeze({acquire,release,releaseForActor,releaseForActors,clearForRestore});
+  return Object.freeze({acquire,lockedNumbers,release,releaseForActor,releaseForActors,clearForRestore});
 }

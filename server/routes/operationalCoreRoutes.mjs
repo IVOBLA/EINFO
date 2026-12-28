@@ -5,6 +5,7 @@ import {readAnalysisOperationalData} from "../services/aiOperationalContext.mjs"
 import {readAiRegionalContext} from "../services/aiRegionalContext.mjs";
 import express from "express";
 import {createOperationalChatbot} from "../services/operationalChatbot.mjs";
+import {createOperationalScenarioRun} from "../services/operationalScenarioRun.mjs";
 import {createOperationalFetcher} from "../services/operationalFetcher.mjs";
 import {isWorkerConfigRequest} from "../utils/workerConfig.mjs";
 import {protectAsyncHandlers} from "../utils/asyncRoute.mjs";
@@ -19,12 +20,13 @@ import {createOperationalLifecycleRoutes} from "./operationalLifecycleRoutes.mjs
 // all Core HTTP routes. Keep this router unmounted until the remaining Core
 // consumers (Meldestelle, lifecycle, ETB, workers) are switched together;
 // mounting a subset over the old JSON writers would split authority.
-export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,loadDisasterCategories,checklist,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,getEditScan,onChatbotCommitted=onCommitted}){
+export function createOperationalCoreRoutes({transaction,dataDir,domain=createOperationalDomain({transaction,dataDir}),permissions,getDefaultDueMinutes,onCommitted,loadTemplates,loadEtbPolicy,loadDisasterCategories,checklist,defaultStab,onFetcherCommitted=onCommitted,getOnlineRoles,getSimulationRoles=getOnlineRoles,loadExerciseTemplate,loadGroupLocations,getEditScan,onChatbotCommitted=onCommitted}){
   const router=protectAsyncHandlers(express.Router());
   const fetcher=createOperationalFetcher({domain});
   const worker=(req,res,next)=>isWorkerConfigRequest(req,process.env.EINFO_INTERNAL_SERVICE_TOKEN)?
     next():res.status(401).json({ok:false,error:"UNAUTHORIZED"});
   const chatbot=createOperationalChatbot({domain,getOnlineRoles});
+  const simulation=createOperationalScenarioRun({domain,getOnlineRoles:getSimulationRoles,loadGroupLocations});
   router.get("/internal/chatbot-regional-context",worker,operationalRead(domain,async(read,state,req)=>{
     const context=await readAiRegionalContext(state,{scopeOnly:req.query.scopeOnly==="true"});
     const scope=scopeOf(state);
@@ -60,10 +62,20 @@ export function createOperationalCoreRoutes({transaction,dataDir,domain=createOp
     try{await onChatbotCommitted?.({scope,result,kind:"chatbot-scenario",req});}catch(e){console.warn("[core chatbot notification]",e.message);}
     res.json({ok:true});
   });
-  router.post("/internal/chatbot-step",worker,async(req,res)=>{
-    const scope=expectedScope(req);
-    const result=await chatbot.apply({scope,context:req.body?.context,operations:req.body?.operations});
-    try{await onChatbotCommitted?.({scope,result,kind:"chatbot",req});}catch(e){console.warn("[core chatbot notification]",e.message);}
+  // Übungssimulation nach Drehbuch. Der Chatbot steuert Takt und Sprachmodell, geschrieben wird nur hier.
+  router.get("/internal/simulation-status",worker,operationalRead(domain,async(_read,state)=>({scope:scopeOf(state),...await simulation.status()}),{allowEmpty:true}));
+  router.get("/internal/simulation-unclear",worker,operationalRead(domain,async(_read,state)=>({scope:scopeOf(state),fragen:await simulation.unclear()}),{allowEmpty:true}));
+  router.post("/internal/simulation-start",worker,async(req,res)=>{
+    const scope=expectedScope(req),template=await loadExerciseTemplate(req.body?.templateId);
+    if(!template)return res.status(404).json({ok:false,error:"Szenario nicht gefunden"});
+    res.json({ok:true,...await simulation.start({scope,template})});
+  });
+  router.post("/internal/simulation-halt",worker,async(req,res)=>res.json({ok:true,...await simulation.halt({scope:expectedScope(req),angehalten:req.body?.angehalten===true,beenden:req.body?.beenden===true})}));
+  router.post("/internal/simulation-step",worker,async(req,res)=>{
+    const scope=expectedScope(req),urteile=req.body?.urteile??[];
+    if(!Array.isArray(urteile)||urteile.length>50)return res.status(400).json({ok:false,error:"Urteile ungültig"});
+    const result=await simulation.step({scope,urteile});
+    if(result.schritt)try{await onChatbotCommitted?.({scope,result,kind:"simulation",req});}catch(e){console.warn("[core simulation notification]",e.message);}
     res.json(result);
   });
   router.get("/internal/fetcher-scope",worker,operationalRead(domain,(_read,state)=>({scope:scopeOf(state),recordedAt:new Date().toISOString()})));

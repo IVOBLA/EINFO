@@ -1,26 +1,20 @@
-import {readRegionalContext} from "./regional_context.js";
 import { buildChatMessages, contextualChatQuestions } from "./chat_history.js";
 // chatbot/server/llm_client.js
 // LLM-Client mit Multi-Modell Unterstützung
 
 import { CONFIG, getModelForTask, getActiveModelConfig, llmBaseUrlFor, listLlmServers } from "./config.js";
 import {
-  buildSystemPrompt,
-  buildUserPrompt,
-  buildStartPrompts,
   buildSystemPromptChat,
   buildUserPromptChat,
   NO_KNOWLEDGE_HIT,
   loadPromptTemplate
 } from "./prompts.js";
 
-import { logDebug, logError, logLLMExchange, logPromptComposition } from "./logger.js";
+import { logDebug, logError, logLLMExchange } from "./logger.js";
 import { getKnowledgeContextVector } from "./rag/rag_vector.js";
 import { getEnhancedContext } from "./rag/query_router.js";
-import { validateSimulationResponse } from "./simulation_contract.js";
-import {buildModelRequestOptions,buildSimulationRequest} from "./model_request.js";
-import { extractJsonObject, validateOperationsJson } from "./json_sanitizer.js";
-import { setLLMHistoryMeta } from "./state_store.js";
+import {buildModelRequestOptions} from "./model_request.js";
+import { extractJsonObject } from "./json_sanitizer.js";
 import { storeLlmExchange } from "./audit_trail.js";
 
 // Imports für Disaster Context und Learned Responses
@@ -29,8 +23,6 @@ import { getLearnedResponsesContext } from "./llm_feedback.js";
 import { yieldGpuToScan } from "./scan_gpu_priority.js"; // GPU-Vorrang für den Meldezettel-Scan
 import { applyThink } from "./model_runtime.js"; // Denkmodus je Aufgabe (Adminpanel)
 import { longWaitDispatcher } from "../../server/utils/longWaitDispatcher.mjs"; // Timeout der Aufgabe statt 300 s
-import { getWeatherBrief } from "./weather/weather_context.js"; // Wetter (GeoSphere) – eigenes Modul
-import { getPegelBrief } from "./pegel/pegel_context.js"; // Pegel (BMLUK/eHYD) – eigenes Modul
 
 // ============================================================
 // Retry-Konfiguration
@@ -155,201 +147,18 @@ async function fetchAvailableLlmModels(baseUrl) {
 }
 
 
-/** LLM für OPERATIONS (Simulation) */
-export async function callLLMForOps({
-  llmInput,
-  memorySnippets = [],
-  scenario = null,
-  simulationPhase = llmInput.firstStep ? "start" : "operations"
-}) {
-  const { compressedBoard, compressedAufgaben, compressedProtokoll } = llmInput;
-  let systemPrompt;
-  let userPrompt;
-
-  // Debug-Infos für Prompt-Composition-Log
-  let promptCompositionDebug = null;
-
-  if (llmInput.firstStep) {
-    // NEU: Szenario an Start-Prompt übergeben
-    const start = await buildStartPrompts({ roles: llmInput.roles, scenario });
-    systemPrompt = start.systemPrompt;
-    userPrompt = start.userPrompt;
-
-    // Debug-Info für Start-Phase
-    promptCompositionDebug = {
-      phase: "start",
-      rules: {},
-      filtering: {},
-      components: {
-        systemPrompt: { chars: systemPrompt.length, tokens: Math.ceil(systemPrompt.length / 4) },
-        userPrompt: { chars: userPrompt.length, tokens: Math.ceil(userPrompt.length / 4) },
-        scenarioContext: { chars: scenario ? JSON.stringify(scenario).length : 0, included: !!scenario }
-      }
-    };
-  } else {
-    // Knowledge Context aus RAG
-    const knowledgeContext = await getKnowledgeContextVector(
-      "Stabsarbeit Kat-E Einsatzleiter LtStb Meldestelle S1 S2 S3 S4 S5 S6"
-    );
-
-    // Disaster Context abrufen (mit Filterregeln + Admin-Status Update + Debug-Infos)
-    const {
-      summary: disasterContextBase,
-      filterDebug,
-      appliedRules,
-      tokensUsed: disasterTokens
-    } = await getFilteredDisasterContextSummary({ maxLength: 1500 });
-    // Wetter (GeoSphere) in der Simulation nur, wenn in Config-Modul weather ai.includeInSimulation = true
-    // (Übungsszenarien haben meist ein eigenes, vom echten Wetter abweichendes Wetter)
-    const regional=await readRegionalContext();
-    const weatherSim = await getWeatherBrief({ purpose: "simulation", readSummary:async()=>regional?.weather }).catch(() => "");
-    // Pegel in der Simulation nur, wenn in pegel.json ai.includeInSimulation = true
-    const pegelSim = await getPegelBrief({ purpose: "simulation", readSummary:async()=>regional?.pegel }).catch(() => "");
-    const disasterContext = [disasterContextBase || "", weatherSim, pegelSim].filter(Boolean).join("\n\n") || disasterContextBase;
-    const r5Active = appliedRules?.R5_STABS_FOKUS?.active === true;
-    const effectiveCompressedBoard = r5Active ? null : compressedBoard;
-    const compressedBoardForContext = typeof effectiveCompressedBoard === "string" ? effectiveCompressedBoard : "";
-
-    // Learned Responses abrufen (basierend auf aktuellem Board-Context)
-    const contextQuery = `${compressedBoardForContext.substring(0, 200)} Katastrophenmanagement Einsatzleitung`;
-    const learnedResponses = await getLearnedResponsesContext(contextQuery, { maxLength: 1000 });
-
-    systemPrompt = await buildSystemPrompt();
-    userPrompt = await buildUserPrompt({
-      llmInput,
-      compressedBoard: effectiveCompressedBoard,
-      compressedAufgaben,
-      compressedProtokoll,
-      knowledgeContext,
-      memorySnippets,
-      openQuestions: llmInput.openQuestions || null,  // NEU: Offene Rückfragen
-      disasterContext,
-      learnedResponses,
-      scenario
-    });
-
-    // Debug-Info für Operations-Phase (vollständig)
-    promptCompositionDebug = {
-      phase: "operations",
-      rules: filterDebug?.rules || {},
-      filtering: filterDebug?.filtering || {},
-      appliedRules,
-      components: {
-        systemPrompt: {
-          chars: systemPrompt.length,
-          tokens: Math.ceil(systemPrompt.length / 4),
-          preview: systemPrompt.substring(0, 100)
-        },
-        userPrompt: {
-          chars: userPrompt.length,
-          tokens: Math.ceil(userPrompt.length / 4)
-        },
-        compressedBoard: {
-          chars: compressedBoardForContext.length,
-          tokens: Math.ceil(compressedBoardForContext.length / 4),
-          preview: compressedBoardForContext.substring(0, 80),
-          included: !r5Active
-        },
-        compressedAufgaben: {
-          chars: compressedAufgaben?.length || 0,
-          tokens: Math.ceil((compressedAufgaben?.length || 0) / 4)
-        },
-        compressedProtokoll: {
-          chars: compressedProtokoll?.length || 0,
-          tokens: Math.ceil((compressedProtokoll?.length || 0) / 4)
-        },
-        knowledgeContext: {
-          chars: knowledgeContext?.length || 0,
-          tokens: Math.ceil((knowledgeContext?.length || 0) / 4),
-          included: !!knowledgeContext && knowledgeContext !== "(kein Knowledge-Kontext verfügbar)"
-        },
-        disasterContext: {
-          chars: disasterContext?.length || 0,
-          tokens: disasterTokens || Math.ceil((disasterContext?.length || 0) / 4),
-          preview: disasterContext?.substring(0, 80)
-        },
-        learnedResponses: {
-          chars: learnedResponses?.length || 0,
-          tokens: Math.ceil((learnedResponses?.length || 0) / 4),
-          included: !!learnedResponses && learnedResponses !== "(keine gelernten Antworten verfügbar)"
-        },
-        memorySnippets: {
-          chars: memorySnippets?.join?.("\n")?.length || 0,
-          count: Array.isArray(memorySnippets) ? memorySnippets.length : 0
-        },
-        openQuestions: {
-          count: llmInput.openQuestions?.length || 0,
-          included: (llmInput.openQuestions?.length || 0) > 0
-        }
-      }
-    };
-  }
-
-  const {format:contract,messages}=buildSimulationRequest(systemPrompt,userPrompt,simulationPhase,llmInput.roles?.active);
-  systemPrompt=messages[0].content;
-
-  // Prompt-Composition-Log schreiben
-  if (promptCompositionDebug) {
-    logPromptComposition(promptCompositionDebug);
-  }
-
-  // Token-Schätzung
-  const totalChars = systemPrompt.length + userPrompt.length;
-  const estimatedTokens = Math.ceil(totalChars / 4);
-  
-  logDebug("OPS-Prompt aufgebaut", {
-    systemLen: systemPrompt.length,
-    userLen: userPrompt.length,
-    estimatedTokens,
-    memorySnippets: Array.isArray(memorySnippets) ? memorySnippets.length : 0
-  });
-
-  if (estimatedTokens > 6000) {
-    logDebug("WARNUNG: Prompt sehr groß", { estimatedTokens });
-  }
-
-  // ============================================================
-  // Task-Config holen (alle Parameter aus zentraler Config)
-  // ============================================================
-  const taskType = llmInput.firstStep ? "start" : "operations";
-  const taskConfig = (await getModelForTask(taskType));  // Gibt jetzt Task-Config zurück
-
-  if (!taskConfig || !taskConfig.model) {
-    throw new Error(`Keine gültige Task-Konfiguration für Task-Typ: ${taskType}`);
-  }
-
-  logTaskSelection(taskType, taskConfig);
-
-  const body = {
-    model: taskConfig.model,
-    stream: false,
-    format: contract,
-    options: buildModelOptions(taskConfig),  // Alle Werte aus Task-Config
-    messages
-  };
-  await applyThink(body, taskConfig.think, taskConfig.baseUrl);
-
-  const { parsed, rawText, exchangeId } = await doLLMCallWithRetry(body, "ops", null, {
-    returnFullResponse: true,
-    timeoutMs: taskConfig.timeout,
-    baseUrl: llmBaseUrlFor(taskConfig),
-    simulationValidation: {phase:simulationPhase, activeRoles:llmInput.roles?.active||[], ...llmInput.validationContext}
-  });
-
-  // Validierung
-  if (parsed) {
-    const validation = validateOperationsJson(parsed);
-    if (!validation.valid) {
-      throw new Error("Operations-JSON ungültig: "+validation.error);
-    }
-  }
-
-  setLLMHistoryMeta(parsed?.meta || {});
-
-  return { parsed, rawText, systemPrompt, userMessage: userPrompt, messages, model: taskConfig.model, exchangeId };
+// Ein Simulationsschritt wartet höchstens so lange auf das Modell. Danach gelten die Regeln.
+const SIMULATION_TIMEOUT_MS = 60_000;
+/** Simulation: einen unklaren Meldungstext beurteilen. Liefert den rohen Antworttext; ESAS prüft ihn gegen das exakte Format. */
+export async function callLLMForSimulation({ system, user, format }) {
+  const taskConfig = await getModelForTask("operations");
+  if (!taskConfig?.model) throw new Error("Kein Modell für die Simulation eingestellt");
+  logTaskSelection("operations", taskConfig);
+  const body = { model: taskConfig.model, stream: false, format, options: buildModelOptions(taskConfig, { temperature: 0, maxTokens: 200 }),
+    messages: [{ role: "system", content: system }, { role: "user", content: user }] };
+  await applyThink(body, false, taskConfig.baseUrl);
+  return doLLMCallWithRetry(body, "simulation", null, { timeoutMs: Math.min(taskConfig.timeout || SIMULATION_TIMEOUT_MS, SIMULATION_TIMEOUT_MS), baseUrl: llmBaseUrlFor(taskConfig) }, 1);
 }
-
-
 
 /** LLM für QA-Chat (auch Streaming) */
 export async function callLLMForChat(arg1, arg2, arg3) {
@@ -697,7 +506,6 @@ async function doLLMCallWithRetry(body, phaseLabel, onToken, options = {}, maxRe
 
       // Prüfe ob Retry sinnvoll ist
       const isRetryable =
-        err.code === 'INVALID_SIMULATION_RESPONSE' ||
         errorMsg.includes('timeout') ||
         errorMsg.includes('abort') ||
         errorMsg.includes('AbortError') ||
@@ -724,11 +532,6 @@ async function doLLMCallWithRetry(body, phaseLabel, onToken, options = {}, maxRe
         throw lastError;
       }
 
-      if (err.code === 'INVALID_SIMULATION_RESPONSE') {
-        tracker.validationFailures ??= [];
-        tracker.validationFailures.push({attempt,error:errorMsg});
-        body.messages = [...body.messages, {role:"user",content:"Die vorherige Ausgabe wurde vollständig abgelehnt. Erzeuge eine neue vollständige Antwort exakt nach dem verbindlichen JSON-Schema. Fehler: "+errorMsg}];
-      }
       // Exponential Backoff berechnen
       const delay = Math.min(
         RETRY_CONFIG.baseDelay * Math.pow(2, attempt - 1),
@@ -764,7 +567,7 @@ const THINKING_WITHOUT_ANSWER =
 async function doLLMCall(body, phaseLabel, onToken, options = {}) {
   // JSON-Format nur für Ops/Simulation/Analysis, NICHT für Chat oder Situation-Question
   // Situation-Question erwartet Text-Antworten, nicht JSON
-  const textOnlyPhases = ["chat", "situation-question"];
+  const textOnlyPhases = ["chat", "situation-question", "simulation"];
   if (!textOnlyPhases.includes(phaseLabel)) {
     body.format ??= "json";
   }
@@ -986,22 +789,13 @@ async function doLLMCall(body, phaseLabel, onToken, options = {}) {
       if (textOnlyPhases.includes(phaseLabel)) {
         parsed = content;
       } else {
-        // Für Ops/Simulation: JSON parsen
-        if (options.simulationValidation) {
-          const {phase,...context}=options.simulationValidation;
-          const validation=validateSimulationResponse(content,phase,context);
-          if(!validation.valid){
-            if(tracker)tracker.rawResponse=rawText;
-            throw Object.assign(new Error("Simulationsantwort ungültig: "+validation.error),{code:"INVALID_SIMULATION_RESPONSE"});
-          }
-          parsed=validation.parsed;
-        } else parsed = extractJsonObject(content);
+        // JSON parsen
+parsed = extractJsonObject(content);
       }
     }
   }
 
   // JSON-Reparatur NUR für Nicht-Chat-Modi
-  if (!parsed && options.simulationValidation) throw Object.assign(new Error("Simulationsantwort fehlt"),{code:"INVALID_SIMULATION_RESPONSE"});
   if (!parsed && !textOnlyPhases.includes(phaseLabel) && typeof rawText === "string" && rawText.trim()) {
     const { parsed: repaired } = await requestJsonRepairFromLLM({
       invalidJson: rawText,

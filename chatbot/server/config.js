@@ -106,8 +106,6 @@ export const simulationConfig = {
     mainServerUrl: process.env.MAIN_SERVER_URL || "http://localhost:4000",
     onlineRolesEndpoint: "/api/user/online-roles"
   }
-  // HINWEIS: Feldnamen-Mapping, Rollen und Feuerwehr-Standorte sind in
-  // field_mapper.js und simulation_helpers.js definiert (Single Source of Truth)
 };
 
 // ============================================================

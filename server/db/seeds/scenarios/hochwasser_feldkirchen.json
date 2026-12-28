@@ -85,56 +85,80 @@
         "titel": "Kellerüberflutung Hauptplatz 5",
         "typ": "Hochwasser",
         "ort": "Hauptplatz 5, Feldkirchen",
-        "beschreibung": "Keller steht 50 cm unter Wasser, Heizöltank bedroht."
+        "beschreibung": "Keller steht 50 cm unter Wasser, Heizöltank bedroht.",
+        "latitude": 46.7236,
+        "longitude": 14.0919,
+        "erledigt_nach_min": 40
       },
       {
         "id": "b94-ueberflutet",
         "titel": "Straßenüberflutung B94",
         "typ": "Verkehr",
         "ort": "B94 km 12, Himmelberg",
-        "beschreibung": "Straße auf 200 m überflutet, zwei PKW stehen im Wasser."
+        "beschreibung": "Straße auf 200 m überflutet, zwei PKW stehen im Wasser.",
+        "latitude": 46.7555,
+        "longitude": 14.029,
+        "erledigt_nach_min": 60
       },
       {
         "id": "damm-sickert",
         "titel": "Tiebeldamm sickert",
         "typ": "Hochwasser",
         "ort": "Tiebelbrücke, 10.-Oktober-Straße, Feldkirchen",
-        "beschreibung": "Sickerwasser am Dammfuß, Damm muss sofort gesichert werden."
+        "beschreibung": "Sickerwasser am Dammfuß, Damm muss sofort gesichert werden.",
+        "latitude": 46.7262,
+        "longitude": 14.0935,
+        "erledigt_nach_min": 45
       },
       {
         "id": "keller-oktober",
         "titel": "Mehrere Keller überflutet",
         "typ": "Hochwasser",
         "ort": "10.-Oktober-Straße, Feldkirchen",
-        "beschreibung": "Wasser über dem Damm, 12 Keller überflutet, Öl im Wasser."
+        "beschreibung": "Wasser über dem Damm, 12 Keller überflutet, Öl im Wasser.",
+        "latitude": 46.7258,
+        "longitude": 14.0948,
+        "erledigt_nach_min": 45
       },
       {
         "id": "personen-tiefgarage",
         "titel": "Personen in Tiefgarage eingeschlossen",
         "typ": "Menschenrettung",
         "ort": "10.-Oktober-Straße, Feldkirchen",
-        "beschreibung": "Zwei Personen melden sich aus einer überfluteten Tiefgarage."
+        "beschreibung": "Zwei Personen melden sich aus einer überfluteten Tiefgarage.",
+        "latitude": 46.7256,
+        "longitude": 14.0952,
+        "erledigt_nach_min": 20
       },
       {
         "id": "altenheim-wasser",
         "titel": "Wassereintritt Altenheim",
         "typ": "Hochwasser",
         "ort": "Altenheim Sonnenschein, Feldkirchen",
-        "beschreibung": "Erdgeschoß 20 cm unter Wasser, 50 Bewohner im Haus."
+        "beschreibung": "Erdgeschoß 20 cm unter Wasser, 50 Bewohner im Haus.",
+        "latitude": 46.7211,
+        "longitude": 14.0889,
+        "erledigt_nach_min": 40
       },
       {
         "id": "altenheim-rettung",
         "titel": "Menschenrettung Altenheim",
         "typ": "Menschenrettung",
         "ort": "Altenheim Sonnenschein, Feldkirchen",
-        "beschreibung": "Strom ausgefallen, 8 bettlägerige Bewohner müssen getragen werden."
+        "beschreibung": "Strom ausgefallen, 8 bettlägerige Bewohner müssen getragen werden.",
+        "latitude": 46.7211,
+        "longitude": 14.0889,
+        "erledigt_nach_min": 30
       },
       {
         "id": "abwasser-rueckstau",
         "titel": "Abwasser-Rückstau Siedlungsgebiet",
         "typ": "Hochwasser",
         "ort": "Pumpwerk Feldkirchen",
-        "beschreibung": "Pumpwerk steht, Abwasser drückt in 20 Häuser zurück."
+        "beschreibung": "Pumpwerk steht, Abwasser drückt in 20 Häuser zurück.",
+        "latitude": 46.7165,
+        "longitude": 14.101,
+        "erledigt_nach_min": 45
       }
     ],
     "start": {

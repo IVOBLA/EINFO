@@ -588,14 +588,13 @@
     <div class="modal">
       <h2>Szenario auswaehlen</h2>
       <p style="color: #94a3b8; margin-bottom: 1rem; font-size: 0.9rem;">
-        Waehlen Sie ein Uebungsszenario aus oder starten Sie ohne Szenario (freier Modus).
+        Wählen Sie ein Übungsszenario. Der Verlauf steht im Drehbuch des Szenarios. Er läuft, sobald eine Stabsstelle angemeldet ist.
       </p>
       <div id="scenario-list" class="scenario-list">
         <p style="color: #64748b;">Szenarien werden geladen...</p>
       </div>
       <div class="btn-group" style="margin-top: 1.5rem; justify-content: flex-end;">
-        <button id="btn-start-free" class="btn btn-secondary">Ohne Szenario starten</button>
-        <button id="btn-start-scenario" class="btn btn-success" disabled>Mit Szenario starten</button>
+        <button id="btn-start-scenario" class="btn btn-success" disabled>Szenario starten</button>
         <button id="btn-cancel-modal" class="btn btn-secondary">Abbrechen</button>
       </div>
     </div>
@@ -694,7 +693,6 @@
     // Modal
     const scenarioModal = document.getElementById("scenario-modal");
     const scenarioList = document.getElementById("scenario-list");
-    const btnStartFree = document.getElementById("btn-start-free");
     const btnStartScenario = document.getElementById("btn-start-scenario");
     const btnCancelModal = document.getElementById("btn-cancel-modal");
 
@@ -800,9 +798,9 @@
         }
 
         scenarioList.innerHTML = data.scenarios.map(s => `
-          <div class="scenario-card" data-id="${s.id}">
+          <div class="scenario-card" data-id="${s.id}" ${s.has_script ? "" : 'data-disabled="1" style="opacity:.5;cursor:not-allowed"'}>
             <h3>${s.title}</h3>
-            <p>${s.description}</p>
+            <p>${s.has_script ? s.description : "Dieses Szenario hat noch kein Drehbuch und kann nicht gestartet werden."}</p>
             <div class="scenario-meta">
               <span>${s.event_type}</span>
               <span>${s.difficulty}</span>
@@ -815,6 +813,7 @@
         // Click handler for scenario cards
         scenarioList.querySelectorAll(".scenario-card").forEach(card => {
           card.addEventListener("click", () => {
+            if (card.dataset.disabled) return;
             scenarioList.querySelectorAll(".scenario-card").forEach(c => c.classList.remove("selected"));
             card.classList.add("selected");
             selectedScenarioId = card.dataset.id;
@@ -872,7 +871,7 @@
             scenarioBadge.style.display = "inline";
             controlInfo.innerHTML = `<p><strong>${data.scenario.title}</strong></p>`;
           } else {
-            controlInfo.innerHTML = `<p><strong>Freier Modus</strong></p>`;
+            hydrateSimulationStatus();
           }
 
           appendSimLog(resumeRequested ? "Simulation fortgesetzt." : "Simulation gestartet.");
@@ -906,21 +905,18 @@
         const data = await res.json();
 
         if (data.ok) {
-          appendSimLog("Schritt OK - Operations empfangen.");
-          statistics.simSteps = (statistics.simSteps || 0) + 1;
-          statistics.llmCalls = (statistics.llmCalls || 0) + 1;
-          if (data.operations?.protokoll?.create?.length) {
-            statistics.protocolsCreated = (statistics.protocolsCreated || 0) + data.operations.protokoll.create.length;
-          }
-          if (data.operations?.aufgaben?.create?.length) {
-            statistics.tasksCreated = (statistics.tasksCreated || 0) + data.operations.aufgaben.create.length;
-          }
-          if (data.operations?.board?.createIncidentSites?.length) {
-            statistics.incidentsCreated = (statistics.incidentsCreated || 0) + data.operations.board.createIncidentSites.length;
-          }
+          const created = (category) => data.actions.filter((x) => x.type === "create" && x.category === category).length;
+          appendSimLog(`Schritt ${data.step}: Übungsminute ${data.elapsedMinutes}, ${data.actions.length} Aktionen.`);
+          statistics.simSteps = data.step;
+          statistics.protocolsCreated = (statistics.protocolsCreated || 0) + created("protokoll");
+          statistics.tasksCreated = (statistics.tasksCreated || 0) + created("aufgabe");
+          statistics.incidentsCreated = (statistics.incidentsCreated || 0) + created("einsatz");
           updateStats();
-          opsOutput.textContent = JSON.stringify({ operations: data.operations, analysis: data.analysis }, null, 2);
-          addEventToLog("llm", "Operations generiert");
+          opsOutput.textContent = JSON.stringify(data.actions, null, 2);
+          addEventToLog("simulation", `Schritt ${data.step} ausgeführt`);
+          await hydrateSimulationStatus();
+        } else if (data.reason === "waiting_for_roles") {
+          appendSimLog("Keine Stabsstelle angemeldet. Die Übungszeit steht.");
         } else {
           appendSimLog("Fehler: " + (data.error || data.reason));
         }
@@ -957,7 +953,7 @@
       if (!confirm("Simulation wirklich beenden?")) return;
 
       try {
-        await fetch("/api/sim/pause", { method: "POST" });
+        await fetch("/api/sim/pause", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ end: true }) });
         await fetch("/api/audit/end", { method: "POST" });
         resetChatConversation();
         simulationRunning = false;
@@ -1350,20 +1346,31 @@
       btnPause.disabled = busy || (!simulationRunning && !simulationPaused);
     }
 
-    function applyScenarioDisplay(scenario) {
+    // Texte aus dem Szenario nur als Text einsetzen, nie als HTML.
+    function describeExercise(scenario, sim) {
+      const line = (text, tag = "p") => { const e = document.createElement(tag); e.textContent = text; return e; };
+      const labels = { offen: "offen", entspannt: "entspannt" };
+      const list = document.createElement("ul");
+      list.style.margin = "0.25rem 0 0 1.1rem";
+      for (const g of sim.gefahren || []) list.append(line(`${g.titel}: ${labels[g.status] || g.status}${g.stufe ? `, Eskalationsstufe ${g.stufe}` : ""}`, "li"));
+      const title = line(scenario.title);
+      title.style.fontWeight = "bold";
+      return [title, line(`Übungsminute ${sim.elapsedMinutes} von ${sim.durationMinutes ?? "–"}`),
+        ...(sim.waitingForRoles ? [line("Pausiert – keine Stabsstelle angemeldet")] : []), list,
+        ...(sim.verlauf || []).slice(-5).reverse().map((v) => line(`${v.minute}' ${v.text}`))];
+    }
+    function applyScenarioDisplay(scenario, sim = {}) {
       if (scenario?.title) {
         activeScenario = scenario;
         scenarioBadge.textContent = scenario.title;
         scenarioBadge.style.display = "inline";
-        controlInfo.innerHTML = `<p><strong>${scenario.title}</strong></p>`;
+        controlInfo.replaceChildren(...describeExercise(scenario, sim));
         return;
       }
 
       activeScenario = null;
       scenarioBadge.style.display = "none";
-      controlInfo.innerHTML = (simulationRunning || simulationPaused)
-        ? `<p><strong>Freier Modus</strong></p>`
-        : '<p style="color: #64748b;">Starten Sie eine Simulation mit Szenario-Auswahl</p>';
+      controlInfo.innerHTML = '<p style="color: #64748b;">Starten Sie eine Simulation mit Szenario-Auswahl</p>';
     }
 
     async function hydrateSimulationStatus() {
@@ -1413,8 +1420,8 @@
         updateStats();
         applyScenarioDisplay(data.scenario || {
           id: simStatus.scenarioId,
-          title: simStatus.scenarioTitle
-        });
+          title: simStatus.scenarioActive ? simStatus.scenarioTitle : null
+        }, simStatus);
         renderEventHistory(data.events || []);
         llmRequestEvents = (data.events || []).filter(event => event.category === "llm");
         renderLlmRequestHistory(llmRequestEvents);
@@ -1724,11 +1731,6 @@
     // Event Handlers
     // ============================================================
     btnStart.addEventListener("click", showScenarioModal);
-
-    btnStartFree.addEventListener("click", () => {
-      hideScenarioModal();
-      startSimulation(null);
-    });
 
     btnStartScenario.addEventListener("click", () => {
       hideScenarioModal();

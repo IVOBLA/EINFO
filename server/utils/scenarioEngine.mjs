@@ -2,12 +2,13 @@
 // Keine Texte vom Sprachmodell. Jede Meldung stammt wörtlich aus dem Drehbuch, Zahlen kommen aus dem Vorrat.
 const fill=(text,values)=>text.replace(/\{\{(\w+)\}\}/g,(_,k)=>String(values[k]));
 const STATE_VERSION=1;
+export const AUFGABENSTATUS=["Neu","In Bearbeitung","Erledigt"];
 
 export function initialState(script){
-  return {version:STATE_VERSION,minute:0,begonnen:false,beendet:false,
+  return {version:STATE_VERSION,minute:0,begonnen:false,beendet:false,angehalten:false,
     gefahren:Object.fromEntries(script.gefahren.map(g=>[g.id,{status:"wartet",stufe:0,massnahmen:{}}])),
     bestand:Object.fromEntries(script.ressourcen.map(r=>[r.id,r.menge])),
-    lieferungen:[],offen:[],ereignisse:[],verarbeitet:[],einsatzstellen:{},verlauf:[]};
+    lieferungen:[],offen:[],ereignisse:[],verarbeitet:[],einsatzstellen:{},angelegt:{},aufgaben:{},verlauf:[]};
 }
 const reached=(m,minute)=>m!==undefined&&m.wirksam_min!==null&&m.wirksam_min<=minute;
 
@@ -15,12 +16,14 @@ const reached=(m,minute)=>m!==undefined&&m.wirksam_min!==null&&m.wirksam_min<=mi
  * @param angemeldet Stabsstellen, die gerade angemeldet sind
  * @param meldungen  [{nr,rolle,erkannt:[{ziel,ort,menge}]}] freigegebene, noch nicht verarbeitete Ausgänge
  * @param einheiten  {einsatzstelle: Anzahl zugeteilter Einheiten}
- * @returns {{state,pausiert,einsatzstellen:object[],meldungen:object[]}}
+ * @param spalten    {einsatzstelle: "neu"|"in-bearbeitung"|"erledigt"}, fehlt sie auf dem Board, fehlt sie auch hier
+ * @returns {{state,pausiert,einsatzstellen,meldungen,aufgaben,statuswechsel,zuteilen}} zuteilen = Einsatzstellen ohne Einheit
  */
-export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheiten={},minuten=5,dauer=null}={}){
+export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheiten={},spalten={},minuten=5,dauer=null}={}){
   if(previous.version!==STATE_VERSION)throw Error("Übungsstand hat eine unbekannte Version");
-  const state=structuredClone(previous),active=new Set(angemeldet),sites=[],messages=[];
-  if(state.beendet||!active.size)return {state,pausiert:!state.beendet,einsatzstellen:sites,meldungen:messages};
+  const state=structuredClone(previous),active=new Set(angemeldet),sites=[],messages=[],tasks=[],moves=[],assign=[];
+  const result=pausiert=>({state,pausiert,einsatzstellen:sites,meldungen:messages,aufgaben:tasks,statuswechsel:moves,zuteilen:assign});
+  if(state.beendet||state.angehalten||!active.size)return result(!state.beendet);
   const before=state.minute,first=!state.begonnen;
   if(!first)state.minute+=minuten;
   state.begonnen=true;
@@ -31,7 +34,7 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
     const same=messages.find(x=>x.bezugNr===nr&&x.anvon===stelle&&x.infoTyp===typ);
     if(same)same.information+=" "+text;else messages.push({information:text,infoTyp:typ,anvon:stelle,richtung:"ein",ergehtAn:[rolle],bezugNr:nr});
   };
-  const create=ids=>ids.forEach(id=>{if(!Object.hasOwn(state.einsatzstellen,id)){state.einsatzstellen[id]=null;sites.push({key:id,...script.einsatzstellen.find(e=>e.id===id)});}});
+  const create=ids=>ids.forEach(id=>{if(!Object.hasOwn(state.einsatzstellen,id)){state.einsatzstellen[id]=null;state.angelegt[id]=state.minute;sites.push({key:id,...script.einsatzstellen.find(e=>e.id===id)});}});
   const measures=script.gefahren.flatMap(g=>g.massnahmen.map(m=>({g,m})));
   // Eine Meldung zählt ab dem Beginn des Schritts, in dem sie geschrieben wurde: Der Takt darf niemandem die Frist kosten.
   const record=({g,m},{durch,nr=null,ort="",menge=0,ab=before,dauerMin=0})=>{
@@ -110,6 +113,30 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
       const e=g.eskalation[s.stufe++];create(e.einsatzstellen);send(e.meldung);note(`${g.titel}: Eskalation Stufe ${s.stufe}`);
     }
   }
+  // Aufgaben unbesetzter Stellen: aus der Maßnahme des Drehbuchs, je Schritt höchstens ein Statuswechsel. Was ein Mensch schon
+  // erledigt hat, bekommt keine Aufgabe; meldet sich die Stelle an, übernimmt sie ihre Aufgaben ab dann selbst.
+  for(const {g,m} of measures){
+    const hazard=state.gefahren[g.id],s=hazard.massnahmen[m.id],old=state.aufgaben[m.id];
+    if(hazard.status==="wartet"||active.has(m.zustaendig))continue;
+    const ziel=reached(s,now)?2:s?.wirksam_min!=null?1:0;
+    if(!old){
+      if(s?.wirksam_min!=null&&!s.durch.endsWith("(simuliert)"))continue;
+      state.aufgaben[m.id]={rolle:m.zustaendig,stand:0};
+    }else if(old.stand<ziel)old.stand++;
+    else continue;
+    tasks.push({massnahme:m.id,rolle:m.zustaendig,titel:m.beschreibung,beschreibung:m.auftrag,status:AUFGABENSTATUS[state.aufgaben[m.id].stand]});
+  }
+  // Unbesetzter S3 teilt jeder Einsatzstelle ohne Einheit eine zu, unbesetzter S2 führt den Status. Bis zum Schluss bleibt
+  // mindestens eine Einsatzstelle „In Bearbeitung“.
+  let laufend=Object.values(spalten).filter(s=>s==="in-bearbeitung").length;
+  for(const [key,min] of Object.entries(state.angelegt)){
+    const spalte=spalten[key],nach=script.einsatzstellen.find(e=>e.id===key).erledigt_nach_min;
+    if(min===now||!["neu","in-bearbeitung"].includes(spalte))continue;
+    if(!active.has("S3")&&!(einheiten[key]>0))assign.push(key);
+    if(active.has("S2"))continue;
+    if(spalte==="neu"){moves.push({key,nach:"in-bearbeitung"});laufend++;}
+    else if(nach!==undefined&&now>=min+nach&&laufend>1){moves.push({key,nach:"erledigt"});laufend--;note(`Einsatzstelle erledigt: ${script.einsatzstellen.find(e=>e.id===key).titel}`);}
+  }
   if(dauer!==null&&now>=dauer){state.beendet=true;note("Übung beendet");}
-  return {state,pausiert:false,einsatzstellen:sites,meldungen:messages};
+  return result(false);
 }

@@ -373,6 +373,12 @@ export async function User_onlineRoleIds(options={}){
   const within=Number.isFinite(options.activeWithinMs)&&options.activeWithinMs>0?options.activeWithinMs:undefined;
   return (await identityStore.onlineRoles(within)).map(normalizeRoleId);
 }
+// Vorgabe 28.12.2026: Die Übung pausiert 2 Minuten nach dem Schließen des letzten Browsers. Offene Ansichten melden sich
+// mindestens alle 30 Sekunden, im Hintergrund gedrosselt etwa jede Minute.
+export const SIMULATION_ONLINE_MS=2*60_000;
+export async function User_simulationRoleIds(){
+  return (await identityStore.onlineRoles(SIMULATION_ONLINE_MS,{withDisplays:false})).map(normalizeRoleId);
+}
 export async function User_isAnyRoleOnline(roleIds=[],options={}){
   if(!Array.isArray(roleIds)||!roleIds.length)return false;
   const target=new Set(roleIds.map(normalizeRoleId));

@@ -1,16 +1,18 @@
-// Verbindet das Regelwerk mit Core: liest Aktionen des Stabes, lässt sie erkennen und schreibt Stand, Einsatzstellen und
-// Meldungen in EINER Transaktion. Bricht etwas ab, bleibt der bisherige Stand vollständig bestehen.
+// Übungssimulation nach Drehbuch: verbindet das Regelwerk mit Core. Liest Aktionen des Stabes, lässt sie erkennen und schreibt
+// Stand, Einsatzstellen, Einheiten, Aufgaben und Meldungen in EINER Transaktion. Bricht etwas ab, bleibt der bisherige Stand.
 import {createHash,randomUUID} from "node:crypto";
-import {initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
+import {AUFGABENSTATUS,initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
 import {scriptErrors} from "../utils/scenarioScript.mjs";
-import {recognize as recognizeText,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
+import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
 import {validateSimulationResponse} from "../utils/simulationContract.mjs";
 import {calculateRoles,STABSSTELLEN} from "../utils/simulationRolePolicy.mjs";
 import {needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
 import {isDiscarded} from "../utils/protocolDiscard.mjs";
 import {subjectFromInformation} from "../utils/geschaeftsbuch.mjs";
+import {haversineKm} from "../utils/geoDistance.mjs";
 import {projectOperationalProtocolRow} from "./operationalProtocolProjection.mjs";
 import {protocolInputFromRow} from "./operationalProtocolCommands.mjs";
+import {taskInputFromRow} from "./operationalTaskCommands.mjs";
 
 const fail=(message,status=409)=>Object.assign(Error(message),{status});
 const actor={id:"system:simulation",label:"Simulation"};
@@ -31,29 +33,55 @@ export function releasedMessages(rows,state,{online,done}){
   return result;
 }
 
-export function createOperationalScenarioRun({domain,getOnlineRoles,askModel=null,clock=()=>new Date(),log=()=>{}}){
+/** Nächstgelegene freie Einheit: Position des Fahrzeugs, sonst Standort der Feuerwehr. Gleich weit: größere Mannschaft zuerst. */
+export function nearestUnit(units,locations,site){
+  const punkt=(lat,lng)=>lat!=null&&lng!=null&&Number.isFinite(Number(lat))&&Number.isFinite(Number(lng))?{lat:Number(lat),lng:Number(lng)}:null;
+  const ziel=punkt(site.latitude,site.longitude);
+  if(!ziel)return null;
+  return units.filter(u=>u.effective_available&&u.incident_id==null&&u.origin!=="clone").flatMap(u=>{
+    const g=locations[u.organization_label],p=punkt(u.latitude,u.longitude)??punkt(g?.lat,g?.lon??g?.lng);
+    return p?[{unit:u,km:haversineKm(ziel,p)}]:[];
+  }).sort((a,b)=>a.km-b.km||(b.unit.crew??0)-(a.unit.crew??0)||String(a.unit.unit_id).localeCompare(String(b.unit.unit_id)))[0]?.unit??null;
+}
+
+export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLocations=async()=>({}),clock=()=>new Date()}){
+  const rollen=async()=>calculateRoles(await getOnlineRoles());
   async function start({scope,template}){
-    const errors=scriptErrors(template?.drehbuch,{durationMinutes:template?.duration_minutes});
+    if(!template?.drehbuch)throw fail("Dieses Szenario hat kein Drehbuch und kann nicht gestartet werden",400);
+    const errors=scriptErrors(template.drehbuch,{durationMinutes:template.duration_minutes});
     if(errors.length)throw fail("Drehbuch ungültig: "+errors.join("; "),400);
     const id=randomUUID();
     await domain.atomic({scope,board:true},async tx=>{
       const run=await tx.simulation.load();
-      if(run&&!run.state.beendet)throw fail("In diesem Arbeitsbereich läuft bereits eine Übung");
-      await tx.simulation.start({id,snapshot:{template:{id:template.id,title:template.title},script:template.drehbuch,
-        minuten:template.simulation?.minutes_per_step??5,dauer:template.duration_minutes,state:initialState(template.drehbuch)}});
+      if(run&&!run.state.beendet&&!run.state.angehalten)throw fail("In diesem Arbeitsbereich läuft bereits eine Übung");
+      await tx.simulation.start({id,snapshot:{template:{id:template.id,title:template.title,description:template.description??""},script:template.drehbuch,
+        minuten:template.simulation?.minutes_per_step??5,dauer:template.duration_minutes,taktMinuten:template.simulation?.llm_interval_minutes??null,
+        begonnen_um:clock().toISOString(),state:initialState(template.drehbuch)}});
     });
     return {id};
   }
-  async function recognize(script,message,offen){
-    const own=offen.filter(o=>o.rolle===message.rolle);
-    const {erkannt,unklar}=recognizeText(script,message.text,{offen:own});
-    if(!unklar||!askModel)return {erkannt,quelle:"Regeln",urteil:null};
-    let urteil=null;
-    try{
-      urteil=verifyRecognition(script,await askModel(recognitionPrompt(script,{text:message.text,offen:own})));
-      if(!urteil)log("Modellantwort verworfen",{nr:message.nr});
-    }catch(error){log("Sprachmodell nicht verfügbar",{nr:message.nr,error:error.message});}
-    return {erkannt:refine(erkannt,urteil),quelle:urteil?"KI":"Regeln",urteil};
+  /** Anhalten und Fortsetzen durch den Admin. Der Stand liegt in Core und übersteht Neustarts. */
+  async function halt({scope,angehalten,beenden=false}){
+    return domain.atomic({scope,board:true},async tx=>{
+      const run=await tx.simulation.load();
+      if(!run||run.state.beendet)throw fail("Keine laufende Übung",404);
+      const state=beenden?{...run.state,beendet:true,verlauf:[...run.state.verlauf,{minute:run.state.minute,text:"Übung vom Administrator beendet"}]}:{...run.state,angehalten};
+      if(beenden||run.state.angehalten!==angehalten)await tx.simulation.step({id:run.id,snapshot:{step:run.step,state,rollen:[],erkennung:[]}});
+      return {angehalten:state.angehalten,beendet:state.beendet};
+    });
+  }
+  const judge=(script,offen,m)=>recognize(script,m.text,{offen:offen.filter(o=>o.rolle===m.rolle)});
+  const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet)}).filter(m=>!m.wartet);
+  /** Meldungen, zu denen kein Stichwort passt: Nur sie gehen an das Sprachmodell. Schreibt nichts. */
+  async function unclear(){
+    const online=[...await getOnlineRoles()];
+    if(!calculateRoles(online).active.length)return [];
+    return domain.snapshot(async(state,read)=>{
+      const run=await read?.simulationRun();
+      if(!run||run.state.beendet||run.state.angehalten)return [];
+      return (await pending(state,read,run,online)).filter(m=>judge(run.script,run.state.offen,m).unklar).slice(0,5)
+        .map(m=>({nr:m.nr,revision:m.revision,...recognitionPrompt(run.script,{text:m.text,offen:run.state.offen.filter(o=>o.rolle===m.rolle)})}));
+    },{readOnly:true});
   }
   // Doppelte Auslösung darf die Übungszeit nicht zweimal vorrücken. Zwischen Prozessen schützt zusätzlich der Schrittzähler.
   let laeuft=false;
@@ -62,61 +90,108 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,askModel=nul
     laeuft=true;
     try{return await runStep(options);}finally{laeuft=false;}
   }
-  async function runStep({scope}){
-    const online=[...await getOnlineRoles()],{active}=calculateRoles(online);
-    // Ohne angemeldete Stabsstelle: kein Schritt, kein Modellaufruf, die Übungszeit steht.
-    if(!active.length)return {pausiert:true};
-    const {run,messages}=await domain.snapshot(async(state,read)=>{
-      const run=await read?.simulationRun();
+  /** @param urteile [{nr,revision,antwort}] Rohantworten des Sprachmodells; antwort null = Modell nicht verfügbar, es gelten die Regeln */
+  async function runStep({scope,urteile=[]}){
+    const online=[...await getOnlineRoles()],aktiv=calculateRoles(online).active;
+    // Ohne angemeldete Stabsstelle: kein Schritt, kein Schreibzugriff, die Übungszeit steht.
+    if(!aktiv.length)return {pausiert:true};
+    const standorte=await loadGroupLocations(),answers=new Map(urteile.map(u=>[u.nr,u]));
+    return domain.atomic({scope,board:true,roleIds:[...STABSSTELLEN]},async(tx,state)=>{
+      const run=await tx.simulation.load();
       if(!run)throw fail("Keine Übung gestartet",404);
-      return {run,messages:releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet)}).filter(m=>!m.wartet)};
-    },{readOnly:true});
-    if(run.state.beendet)return {beendet:true};
-    const known=new Map();
-    for(const m of messages)known.set(m.nr,{revision:m.revision,...await recognize(run.script,m,run.state.offen)});
-    // Modellaufrufe dauern. Rollen, Meldungen und Stand werden deshalb in der Transaktion neu gelesen.
-    const jetzt=[...await getOnlineRoles()],rollen=calculateRoles(jetzt).active;
-    if(!rollen.length)return {pausiert:true};
-    return domain.atomic({scope,board:true},async(tx,state)=>{
-      const current=await tx.simulation.load();
-      if(current?.id!==run.id||current.step!==run.step)throw fail("Übungsschritt wurde inzwischen ausgeführt");
-      const rows=await tx.protocol.list(),cards=new Map((await tx.incidents.list()).map(c=>[c.id,c])),at=clock();
-      const released=releasedMessages(rows,state,{online:jetzt,done:new Set(run.state.verarbeitet)});
+      if(run.state.beendet)return {beendet:true};
+      if(run.state.angehalten)return {angehalten:true};
+      const rows=await tx.protocol.list(),cards=new Map((await tx.incidents.list()).map(c=>[c.id,c])),at=clock(),verworfen=[];
+      const geoeffnet=new Set(await tx.protocolLocks.lockedNumbers());
+      const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet)}).filter(m=>!(m.bestaetigen&&geoeffnet.has(m.nr)));
+      const erkennung=[];
+      for(const m of released.filter(m=>!m.wartet)){
+        const {erkannt,unklar}=judge(run.script,run.state.offen,m);
+        if(!unklar){erkennung.push({nr:m.nr,rolle:m.rolle,quelle:"Regeln",urteil:null,erkannt});continue;}
+        const answer=answers.get(m.nr);
+        // Noch nicht oder in einer anderen Fassung beurteilt: im nächsten Schritt.
+        if(!answer||answer.revision!==m.revision)continue;
+        const urteil=answer.antwort==null?null:verifyRecognition(run.script,answer.antwort);
+        if(answer.antwort!=null&&!urteil)verworfen.push({nr:m.nr,antwort:String(answer.antwort).slice(0,500)});
+        erkennung.push({nr:m.nr,rolle:m.rolle,quelle:urteil?"KI":"Regeln",urteil,erkannt:refine(erkannt,urteil)});
+      }
       for(const m of released.filter(m=>m.bestaetigen)){
         const row=await tx.protocol.getLocked({nr:m.nr}),input=protocolInputFromRow(row);
         await tx.protocol.revise({id:row.id,expectedRevision:row.revision,actor,input:{...input,details:{...input.details,otherRecipientConfirmation:{confirmed:true,by:"Simulation",byRole:"LTSTB",at:at.getTime()}}}});
       }
-      const einheiten=Object.fromEntries(Object.entries(run.state.einsatzstellen).map(([key,id])=>[key,cards.get(id)?.assigned_unit_ids?.length??0]));
-      const result=scenarioStep(run.script,run.state,{angemeldet:rollen,minuten:run.minuten,dauer:run.dauer,einheiten,
-        meldungen:released.filter(m=>!m.wartet&&known.get(m.nr)?.revision===m.revision).map(m=>({nr:m.nr,rolle:m.rolle,erkannt:known.get(m.nr).erkannt}))});
+      const site=key=>cards.get(run.state.einsatzstellen[key]),keys=Object.keys(run.state.einsatzstellen).filter(site);
+      const result=scenarioStep(run.script,run.state,{angemeldet:aktiv,minuten:run.minuten,dauer:run.dauer,
+        einheiten:Object.fromEntries(keys.map(key=>[key,site(key).assigned_unit_ids?.length??0])),
+        spalten:Object.fromEntries(keys.map(key=>[key,site(key).column_id])),
+        meldungen:erkennung.map(({nr,rolle,erkannt})=>({nr,rolle,erkannt}))});
       const operations={board:{createIncidentSites:result.einsatzstellen.map(e=>({content:e.titel,status:"open",ort:e.ort,typ:e.typ,description:e.beschreibung,
         ...(e.latitude===undefined?{}:{latitude:e.latitude,longitude:e.longitude})})),updateIncidentSites:[]},protokoll:{create:result.meldungen}};
-      // Derselbe strenge Vertrag wie für Modellantworten: Was ihn verletzt, wird nie geschrieben.
-      const checked=validateSimulationResponse(JSON.stringify({operations}),"operations",{activeRoles:rollen,protocolNumbers:new Set(rows.map(r=>Number(r.gz)))});
+      // Was den strengen Vertrag verletzt, wird nie geschrieben.
+      const checked=validateSimulationResponse(JSON.stringify({operations}),"operations",{activeRoles:aktiv,protocolNumbers:new Set(rows.map(r=>Number(r.gz)))});
       if(!checked.valid)throw fail("Übungsschritt verletzt den Simulationsvertrag: "+checked.error,500);
-      const key=`${run.id}:${run.step+1}`;
+      const key=`${run.id}:${run.step+1}`,aktionen=[];
       for(const e of result.einsatzstellen){
         const id=uuid(key+":"+e.key);
         await tx.incidents.create({id,actor,input:{title:e.titel,columnId:"neu",sortOrder:2147483647,incidentType:e.typ,description:e.beschreibung,
           latitude:e.latitude??null,longitude:e.longitude??null,details:{ort:e.ort,timestamp:at.toISOString(),updated:at.toISOString()}}});
         result.state.einsatzstellen[e.key]=id;
+        aktionen.push({type:"create",category:"einsatz",relatedId:id,data:{content:e.titel,ort:e.ort,description:e.beschreibung}});
+      }
+      // Einheiten vor dem Statuswechsel: Die Zuteilung selbst setzt eine neue Einsatzstelle auf „In Bearbeitung“.
+      for(const siteKey of result.zuteilen){
+        const id=run.state.einsatzstellen[siteKey],einsatz=new Map((await tx.units.list()).map(u=>[u.unit_id,u.incident_id]));
+        const unit=nearestUnit((await tx.resources.list()).map(u=>({...u,incident_id:einsatz.get(u.unit_id)??null})),standorte,cards.get(id));
+        if(!unit){result.state.verlauf.push({minute:result.state.minute,text:`Keine freie Einheit mit bekanntem Standort für ${cards.get(id).title}`});continue;}
+        await tx.units.transfer({actor,unitIds:[unit.unit_id],targetId:id,expectedSources:{[unit.unit_id]:null}});
+        aktionen.push({type:"update",category:"einsatz",relatedId:id,data:{incidentId:id,changes:{einheit:`${unit.unit_label} ${unit.organization_label}`}}});
+      }
+      for(const {key:siteKey,nach} of result.statuswechsel){
+        const id=run.state.einsatzstellen[siteKey],row=await tx.incidents.get({id});
+        if(row.column_id===nach)continue;
+        await tx.incidents.move({id,actor,expectedRevision:row.revision,fromColumnId:row.column_id,toColumnId:nach,toIndex:2147483647});
+        aktionen.push({type:"update",category:"einsatz",relatedId:id,data:{incidentId:id,changes:{status:nach}}});
+      }
+      for(const a of result.aufgaben){
+        const taskId=uuid(run.id+":aufgabe:"+a.massnahme),vorhanden=run.state.aufgaben[a.massnahme]&&await tx.tasks.exists({roleId:a.rolle,taskId});
+        if(!run.state.aufgaben[a.massnahme])await tx.tasks.create({roleId:a.rolle,taskId,actor,input:{roleLabel:a.rolle,title:a.titel,description:a.beschreibung,
+          responsibleId:a.rolle,responsibleLabel:a.rolle,status:a.status,dueAt:null,incidentId:null,protocolIds:[],details:{type:"Auftrag",clientId:null,meta:{simulation:a.massnahme}}}});
+        else{
+          // Vom Stab gelöscht oder schon weiter: nicht zurücksetzen.
+          if(!vorhanden)continue;
+          const row=await tx.tasks.get({roleId:a.rolle,taskId});
+          if(AUFGABENSTATUS.indexOf(row.status)>=AUFGABENSTATUS.indexOf(a.status))continue;
+          await tx.tasks.revise({roleId:a.rolle,taskId,actor,expectedRevision:row.revision,input:{...taskInputFromRow(row),status:a.status}});
+        }
+        aktionen.push({type:run.state.aufgaben[a.massnahme]?"update":"create",category:"aufgabe",relatedId:taskId,
+          data:run.state.aufgaben[a.massnahme]?{taskId,changes:{status:a.status}}:{title:a.titel,type:"Auftrag",responsible:a.rolle,desc:a.beschreibung}});
       }
       for(const [i,m] of result.meldungen.entries()){
         await tx.protocol.create({actor,requestKey:"sim:"+createHash("sha256").update(key+":m:"+i).digest("hex"),input:{eventAt:at.toISOString(),direction:m.richtung,channel:KANAL,
           messageType:m.infoTyp,sender:m.richtung==="aus"?m.ergehtAn[0]:m.anvon,content:m.information,status:"open",recipients:m.ergehtAn.map(r=>({id:r,label:r})),
           actions:Array.from({length:5},(_,k)=>({action:"",responsibility:k===0&&m.richtung==="ein"?m.ergehtAn[0]:null,status:"open"})),
           details:{betreff:subjectFromInformation(m.information),ergehtAnText:"",rueckmeldung1:"",meta:{createdByRole:m.richtung==="aus"?m.anvon:"LTSTB",...(m.bezugNr?{bezugNr:m.bezugNr}:{})},
-            ...(m.richtung==="aus"?{otherRecipientConfirmation:LEITUNG.some(r=>rollen.includes(r))?{confirmed:false,by:null,byRole:null,at:null}:{confirmed:true,by:"Simulation",byRole:"LTSTB",at:at.getTime()}}:{})}}});
+            ...(m.richtung==="aus"?{otherRecipientConfirmation:LEITUNG.some(r=>aktiv.includes(r))?{confirmed:false,by:null,byRole:null,at:null}:{confirmed:true,by:"Simulation",byRole:"LTSTB",at:at.getTime()}}:{})}}});
+        aktionen.push({type:"create",category:"protokoll",relatedId:null,data:{information:m.information,infoTyp:m.infoTyp,anvon:m.anvon,ergehtAn:m.ergehtAn}});
       }
       for(const nr of new Set(result.meldungen.filter(m=>m.bezugNr&&m.infoTyp==="Rueckmeldung").map(m=>m.bezugNr))){
         const row=await tx.protocol.getLocked({nr}),input=protocolInputFromRow(row);
         if(!input.details.rueckmeldung1)await tx.protocol.revise({id:row.id,expectedRevision:row.revision,actor,input:{...input,details:{...input.details,rueckmeldung1:"answered"}}});
       }
-      await tx.simulation.step({id:run.id,snapshot:{step:run.step+1,state:result.state,rollen,
-        erkennung:[...known].map(([nr,k])=>({nr,quelle:k.quelle,urteil:k.urteil,erkannt:k.erkannt}))}});
-      return {pausiert:false,beendet:result.state.beendet,minute:result.state.minute,einsatzstellen:result.einsatzstellen.map(e=>e.key),meldungen:result.meldungen.length};
+      await tx.simulation.step({id:run.id,snapshot:{step:run.step+1,state:result.state,rollen:aktiv,erkennung}});
+      return {beendet:result.state.beendet,schritt:run.step+1,minute:result.state.minute,einsatzstellen:result.einsatzstellen.map(e=>e.key),
+        meldungen:result.meldungen.length,aktionen,verworfen};
     });
   }
   const read=()=>domain.snapshot(async(_state,r)=>r?.simulationRun()??null,{readOnly:true});
-  return Object.freeze({start,step,read});
+  /** Kurzfassung für Anzeige und Takt, ohne Drehbuch. */
+  async function status(){
+    const [run,{active,missing}]=await Promise.all([read(),rollen()]);
+    if(!run)return {vorhanden:false,active,missing};
+    const {state}=run;
+    return {vorhanden:true,id:run.id,szenario:run.template,begonnenUm:run.begonnen_um,schritt:run.step,minute:state.minute,dauer:run.dauer??null,taktMinuten:run.taktMinuten??null,
+      laeuft:!state.beendet&&!state.angehalten,angehalten:state.angehalten,beendet:state.beendet,wartetAufRollen:!state.beendet&&!state.angehalten&&!active.length,active,missing,
+      gefahren:run.script.gefahren.filter(g=>state.gefahren[g.id].status!=="wartet").map(g=>({titel:g.titel,status:state.gefahren[g.id].status,stufe:state.gefahren[g.id].stufe})),
+      verlauf:state.verlauf.slice(-50)};
+  }
+  return Object.freeze({start,halt,unclear,step,read,status});
 }

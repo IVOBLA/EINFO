@@ -9,23 +9,9 @@ import {chatbotBehaviorMiddleware} from "./chatbot_behavior_db.js";
 import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
-import {
-  startSimulation,
-  pauseSimulation,
-  stepSimulation,
-  isSimulationRunning,
-  getActiveScenario,
-
-  compressBoard,
-  compressAufgaben,
-  compressProtokoll,
-  identifyOpenFollowUps,
-  buildMemoryQueryFromState } from
-
-"./sim_loop.js";
+import { startSimulation, haltSimulation, stepSimulation, simulationStatus, isSimulationRunning } from "./sim_loop.js";
 import { metrics } from "./simulation_metrics.js";
 import { cache } from "./cache_manager.js";
-import { simulationState } from "./simulation_state.js";
 import { 
   callLLMForChat, 
   listAvailableLlmModels,
@@ -34,7 +20,6 @@ import {
 } from "./llm_client.js";
 import { applyThink } from "./model_runtime.js";
 import {
-  CONFIG,
   getTaskConfig,
   updateTaskConfig,
   setGlobalModelOverride,
@@ -48,8 +33,8 @@ import {
   getAllModels } from
 "./config.js";
 import { logInfo, logError, logDebug } from "./logger.js";
-import { initMemoryStore, searchMemory, clearMemory } from "./memory_manager.js";
-import { loadPromptTemplates, loadPromptTemplate, fillTemplate, buildSystemPrompt, buildUserPrompt, buildStartPrompts, buildSystemPromptChat, buildUserPromptChat, buildSituationAnalysisPrompts, buildSituationQuestionPrompt, ROLE_DESCRIPTIONS } from "./prompts.js";
+import { initMemoryStore, clearMemory } from "./memory_manager.js";
+import { loadPromptTemplates, loadPromptTemplate, fillTemplate, buildSystemPromptChat, buildUserPromptChat, buildSituationAnalysisPrompts, buildSituationQuestionPrompt, ROLE_DESCRIPTIONS } from "./prompts.js";
 import { knowledgeSection } from "./situation_prompt_budget.js";
 import { createAnalysisOverview, readAnalysisData } from "./analysis_context.js";
 import { loadFilteringRules } from "./filtering_engine.js";
@@ -58,10 +43,10 @@ import { getExcludeContextForPrompt } from "./suggestion_filter.js";
 import { getGpuStatus } from "./gpu_status.js";
 import { getSystemStatus, getCpuTimesSnapshot, collectSystemMetrics } from "./system_status.js";
 import { getGeoIndex } from "./rag/geo_search.js";
-import { getKnowledgeContextVector, getKnowledgeContextWithSources } from "./rag/rag_vector.js";
+import { getKnowledgeContextWithSources } from "./rag/rag_vector.js";
 import { resetForWorkspace } from "./simulation_scope.js";
 import { createJsonBodyParser } from "./middleware/jsonBodyParser.js";
-import { readEinfoInputs, readCoreInputs } from "./einfo_io.js";
+import { readCoreInputs } from "./einfo_io.js";
 
 // ============================================================
 // Imports für Audit-Trail und Templates
@@ -94,7 +79,6 @@ import {
 import { rateLimit, RateLimitProfiles, getRateLimitStats } from "./middleware/rate-limit.js";
 import { createSituationQuestionHandler, createSituationQuestionStreamHandler, createSituationQuestionDetectModeHandler } from "./routes/situationQuestion.js";
 import { isGeoQuestion } from "./rag/query_router.js";
-import { buildScenarioControlSummary } from "./scenario_controls.js";
 
 // ============================================================
 // Imports für Situationsanalyse
@@ -410,180 +394,52 @@ app.get("/api/scenarios/:scenarioId", async (req, res) => {
 // Bestehende Simulations-Routen
 // ============================================================
 
-let coreSimulationScope=null;
+// Der Stand der Übung liegt in Core (operationalScenarioRun.mjs). Diese Routen starten, halten an und lösen Schritte aus.
 app.post("/api/sim/start", async (req, res) => {
   try {
     const { scenarioId, resume } = req.body || {};
-    let scenario = null;
-    const resumeRequested = !scenarioId && (resume === true || simulationState.paused);
-
-    const snapshot = await readCoreInputs();
-    if (resumeRequested && (!coreSimulationScope || coreSimulationScope.id !== snapshot.scope.id || coreSimulationScope.generation !== snapshot.scope.generation))
-    return res.status(409).json({ ok: false, error: "Core-Arbeitsbereich der Simulation wurde gewechselt" });
-    if (!resumeRequested) coreSimulationScope = snapshot.scope;
-    await resetForWorkspace(coreSimulationScope);
-
-    // Szenario laden wenn angegeben
-    if (scenarioId) {
-      scenario = await loadScenario(scenarioId);
-      if (!scenario) {
-        return res.status(404).json({ ok: false, error: "Szenario nicht gefunden" });
-      }
-      logInfo("Szenario geladen", { scenarioId, title: scenario.title });
-      broadcastSSE("scenario_loaded", {
-        scenarioId,
-        title: scenario.title,
-        description: scenario.description
-      });
-    }
-
-    if (resumeRequested) {
-      logInfo("Cleanup beim Simulationsstart übersprungen (Resume)", {
-        paused: simulationState.paused
-      });
-    }
-
-    const auditStatus = getAuditStatus();
-    if (!auditStatus.active) {
-      await startAuditTrail({
-        exerciseName: scenario?.title || "Simulation",
-        mode: scenario?.mode || "free"
-      });
-    }
-
-    // NEU: Szenario wird jetzt an startSimulation übergeben und in sim_loop.js verwaltet
-    await startSimulation(scenario, { operationalScope: coreSimulationScope });
-
-    // Erster Schritt sofort ausführen (nur bei neuem Start, nicht bei Resume)
-    // WICHTIG: Muss VOR Worker-Start erfolgen, damit der initiale Schritt
-    // nicht durch "waitingForRoles" im Worker unterbrochen wird.
-    // Der initiale Schritt muss IMMER durchgeführt werden, auch wenn keine Rollen aktiv sind.
-    let firstStepResult = null;
-    if (!resumeRequested) {
-      logInfo("Führe ersten Simulationsschritt aus...");
-      try {
-        firstStepResult = await stepSimulation({ source: "initial", operationalScope: coreSimulationScope });
-        if (firstStepResult.ok) {
-          logInfo("Erster Simulationsschritt erfolgreich", {
-            stepCount: simulationState.stepCount
-          });
-
-          // BUGFIX: Operationen des ersten Schritts für Worker speichern
-          // Der Worker ist der einzige, der die apply-Funktionen hat.
-          // Wir speichern die Operationen in einer Datei, die der Worker beim Start verarbeitet.
-          if (firstStepResult.operations) {
-            const pendingOpsPath = path.resolve(__dirname, "../../server/data/pending_initial_ops.json");
-            try {
-              const pendingOps = {
-                timestamp: new Date().toISOString(),
-                source: "initial",
-                operations: firstStepResult.operations,
-                operationalContext: firstStepResult.operationalContext
-              };
-              await import("fs/promises").then((fs) =>
-              fs.writeFile(pendingOpsPath, JSON.stringify(pendingOps, null, 2), "utf8")
-              );
-              logInfo("Initiale Operationen für Worker gespeichert", {
-                boardCreate: firstStepResult.operations?.board?.createIncidentSites?.length || 0,
-                taskCreate: firstStepResult.operations?.aufgaben?.create?.length || 0,
-                protoCreate: firstStepResult.operations?.protokoll?.create?.length || 0
-              });
-            } catch (writeErr) {
-              logError("Fehler beim Speichern der initialen Operationen", { error: String(writeErr) });
-            }
-          }
-        } else {
-          logError("Erster Simulationsschritt fehlgeschlagen", {
-            error: firstStepResult.error || firstStepResult.reason
-          });
-        }
-      } catch (err) {
-        logError("Fehler beim ersten Simulationsschritt", { error: String(err) });
-      }
-    }
-
-    // Worker starten (läuft nur während aktiver Simulation)
-    // NACH dem initialen Schritt, um Race-Conditions zu vermeiden
-    let workerResult = { ok: false, error: "not_started" };
-    let workerRetries = 0;
-    const maxWorkerRetries = 3;
-
-    logDebug("Starte Worker...");
-
-    while (!workerResult.ok && workerRetries < maxWorkerRetries) {
-      workerRetries++;
-      try {
-        workerResult = await startWorker();
-        if (!workerResult.ok && workerRetries < maxWorkerRetries) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-        }
-      } catch (err) {
-        workerResult = { ok: false, error: String(err) };
-        if (workerRetries < maxWorkerRetries) {
-          await new Promise((resolve) => setTimeout(resolve, 1000));
-        }
-      }
-    }
-
-    // Einmaliges Log-Statement mit Zusammenfassung
-    if (workerResult.ok) {
-      logInfo("Worker gestartet", {
-        attempts: workerRetries,
-        workerPid: workerResult.worker?.pid || workerResult.status?.worker?.pid
-      });
+    let status;
+    if (!scenarioId) {
+      if (resume !== true) return res.status(400).json({ ok: false, error: "Bitte ein Szenario mit Drehbuch wählen" });
+      status = await haltSimulation({ paused: false });
     } else {
-      // Bei Verbindungsproblemen: Hilfreiche Meldung
-      const isConnectionError = workerResult.cause === "connection_failed";
-      logError("Worker-Start fehlgeschlagen", {
-        error: workerResult.error,
-        attempts: workerRetries,
-        hinweis: isConnectionError ?
-        "Haupt-Server (Port 4040) muss laufen bevor Simulation gestartet wird" :
-        null
-      });
+      const scenario = await loadScenario(scenarioId);
+      if (!scenario) return res.status(404).json({ ok: false, error: "Szenario nicht gefunden" });
+      await resetForWorkspace((await readCoreInputs()).scope);
+      if (!getAuditStatus().active) await startAuditTrail({ exerciseName: scenario.title || "Simulation", mode: scenario.mode || "free" });
+      status = await startSimulation(scenario);
+      broadcastSSE("scenario_loaded", { scenarioId, title: scenario.title, description: scenario.description });
     }
-
-    const activeScenario = getActiveScenario();
-    const simStatus = simulationState.getStatus();
-    res.json({
-      ok: true,
-      scenario: activeScenario ? { id: activeScenario.id, title: activeScenario.title } : null,
-      workerStarted: workerResult.ok,
-      workerError: workerResult.ok ? null : workerResult.error,
-      startTime: simStatus.startTime,
-      firstStep: firstStepResult ? { ok: firstStepResult.ok, error: firstStepResult.error || firstStepResult.reason } : null
-    });
+    // Den ersten Schritt macht der Worker, sobald eine Stabsstelle angemeldet ist.
+    const worker = await ensureWorker();
+    res.json({ ok: true, scenario: status.scenario, simulation: status, startTime: status.startTime,
+      workerStarted: worker.ok, workerError: worker.ok ? null : worker.error });
   } catch (err) {
-    logError("Fehler beim Starten der Simulation", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    if (!(err.status < 500)) logError("Fehler beim Starten der Simulation", { error: err.reason || String(err) });
+    res.status(err.status || 500).json({ ok: false, error: err.reason || String(err) });
   }
 });
 
-// Aktives Szenario abrufen (jetzt aus sim_loop.js)
-app.get("/api/sim/scenario", (_req, res) => {
-  const activeScenario = getActiveScenario();
-  res.json({ ok: true, scenario: activeScenario });
+async function ensureWorker(attempts = 3) {
+  let result = { ok: false };
+  for (let attempt = 0; attempt < attempts && !result.ok; attempt++) {
+    if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000));
+    result = await startWorker();
+    if (!result.ok && /läuft bereits/.test(result.error || "")) result = { ok: true };
+  }
+  if (!result.ok) logError("Worker-Start fehlgeschlagen", { error: result.error });
+  return result;
+}
+
+app.get("/api/sim/scenario", async (_req, res) => {
+  try { res.json({ ok: true, scenario: (await simulationStatus()).scenario }); }
+  catch (err) { res.status(err.status || 500).json({ ok: false, error: err.reason || String(err) }); }
 });
 
-app.get("/api/sim/status", (_req, res) => {
+app.get("/api/sim/status", async (_req, res) => {
   try {
-    const activeScenario = getActiveScenario();
-    const auditStatus = getAuditStatus();
-    const events = getFilteredEvents({ limit: 200 });
-
-    res.json({
-      ok: true,
-      simulation: simulationState.getStatus(),
-      scenario: activeScenario
-        ? {
-            id: activeScenario.id,
-            title: activeScenario.title,
-            description: activeScenario.description || ""
-          }
-        : null,
-      audit: auditStatus,
-      events
-    });
+    const { scope: _scope, scenario, ...simulation } = await simulationStatus();
+    res.json({ ok: true, simulation, scenario, audit: getAuditStatus(), events: getFilteredEvents({ limit: 200 }) });
   } catch (err) {
     logError("Simulation-Status Fehler", { error: String(err) });
     res.status(500).json({ ok: false, error: String(err) });
@@ -591,76 +447,33 @@ app.get("/api/sim/status", (_req, res) => {
 });
 
 app.post("/api/sim/pause", async (req, res) => {
-  pauseSimulation();
-
-  // Worker stoppen (läuft nur während aktiver Simulation)
-  const workerResult = await stopWorker();
-  if (!workerResult.ok && workerResult.cause !== "connection_failed") {
-    // Bei Verbindungsproblemen kein Fehler-Log (Worker läuft dann ohnehin nicht)
-    logError("Worker-Stop fehlgeschlagen", { error: workerResult.error });
-  }
-
-  res.json({ ok: true });
-});
-
-// Endpunkt zum Setzen des waitingForRoles-Status (pausiert Zeit wenn keine Rollen aktiv)
-app.post("/api/sim/waiting-for-roles", (req, res) => {
-  const { waiting } = req.body || {};
-  const wasWaiting = simulationState.waitingForRoles;
-
-  if (typeof waiting === "boolean") {
-    simulationState.setWaitingForRoles(waiting);
-
-    // SSE-Broadcast über Statusänderung
-    if (waiting !== wasWaiting) {
-      broadcastSSE("roles_status_changed", {
-        waitingForRoles: waiting,
-        activeRoles: simulationState.activeRoles,
-        totalPausedMs: simulationState.totalPausedMs
-      });
-    }
-  }
-
-  res.json({
-    ok: true,
-    waitingForRoles: simulationState.waitingForRoles,
-    totalPausedMs: simulationState.totalPausedMs
-  });
-});
-
-app.post("/api/sim/step", async (req, res) => {
-  const options = req.body || {};
   try {
-    const result = await stepSimulation({...options,operationalScope:coreSimulationScope});
-
-    // BUGFIX: Worker stoppen wenn Simulation wegen Timeout beendet wurde
-    // Der Worker darf nicht weiterlaufen wenn die Simulation gestoppt ist
-    if (result.reason === "timeout") {
-      logInfo("Simulation durch Timeout beendet - stoppe Worker", {
-        elapsedMinutes: simulationState.elapsedMinutes,
-        reason: result.reason
-      });
-      const workerResult = await stopWorker();
-      if (!workerResult.ok && workerResult.cause !== "connection_failed") {
-        // Bei Verbindungsproblemen kein Fehler-Log (Worker läuft dann ohnehin nicht)
-        logError("Worker-Stop fehlgeschlagen", { error: workerResult.error });
-      }
-      // Broadcast event for clients
-      broadcastSSE("simulation_timeout", {
-        message: result.message,
-        elapsedMinutes: simulationState.elapsedMinutes
-      });
-    }
-
-    res.status(result.ok ? 200 : 500).json(result);
+    const status = await haltSimulation({ paused: true, end: req.body?.end === true });
+    await stopWorker();
+    res.json({ ok: true, simulation: status });
   } catch (err) {
-    logError("Fehler beim Simulationsschritt-Endpunkt", { error: String(err) });
-    res.status(500).json({ ok: false, error: String(err) });
+    res.status(err.status || 500).json({ ok: false, error: err.reason || String(err) });
   }
 });
+
+// Vom Worker im Takt und von Hand über „Schritt“.
+app.post("/api/sim/step", async (req, res) => {
+  const before = (await simulationStatus().catch(() => null))?.waitingForRoles;
+  const result = await stepSimulation({ source: req.body?.source === "worker" ? "worker" : "manual" });
+  const waiting = result.reason === "waiting_for_roles";
+  if (before !== undefined && before !== waiting) broadcastSSE("roles_status_changed", { waitingForRoles: waiting });
+  if (result.finished) {
+    broadcastSSE("simulation_timeout", { message: `Übung beendet (${result.elapsedMinutes} Minuten)`, elapsedMinutes: result.elapsedMinutes });
+    await stopWorkerLater();
+  }
+  // Warten, angehalten und beendet sind normale Zustände, kein Fehler.
+  res.status(result.ok || result.reason !== "error" ? 200 : 500).json(result);
+});
+// Der Worker löst den letzten Schritt selbst aus. Er bekommt zuerst seine Antwort und beendet sich dann.
+async function stopWorkerLater() { setTimeout(() => void stopWorker(), 5000).unref?.(); }
 
 // ============================================================
-// Metriken-Endpunkte (NEU: Performance-Monitoring)
+// Metriken
 // ============================================================
 
 app.get("/api/metrics", (_req, res) => {
@@ -674,13 +487,13 @@ app.get("/api/metrics", (_req, res) => {
   }
 });
 
-app.get("/api/metrics/stats", (_req, res) => {
+app.get("/api/metrics/stats", async (_req, res) => {
   try {
     const stats = {
       simulation: {
         llmCalls: metrics.getStats('simulation_llm_call_duration_ms'),
         stepDuration: metrics.getStats('simulation_step_duration_ms'),
-        state: simulationState.getStatus()
+        state: await simulationStatus().catch(() => null)
       },
       operations: {
         boardCreate: metrics.getCounterSum('simulation_operations_total', { type: "board_create" }),
@@ -713,7 +526,7 @@ app.post("/api/chat", rateLimit(RateLimitProfiles.GENEROUS), async (req, res) =>
     return res.status(400).json({ ok: false, error: "missing_question" });
   }
 
-  if (isSimulationRunning()) {
+  if (await isSimulationRunning().catch(() => false)) {
     return res
       .status(400)
       .json({ ok: false, error: "simulation_running" });
@@ -1268,6 +1081,7 @@ app.post("/api/llm/test-with-metrics-stream", rateLimit(RateLimitProfiles.STRICT
   // ============================================================
   // Prompts basierend auf Task-Typ zusammenstellen
   // ============================================================
+  let responseFormat = taskType === "analysis" ? "json" : undefined;
   let systemPrompt = "";
   let userPrompt = "";
 
@@ -1364,79 +1178,16 @@ ${ragResult.context}`;
       const { context } = await getKnowledgeContextWithSources(question, { topK: rag.knowledgeTopK ?? 3, maxChars: rag.knowledgeMaxChars ?? 1500, glossary: true });
       systemPrompt = await buildSituationQuestionPrompt({ role: testRole, operationalData, ragContext: knowledgeSection(context) });
       userPrompt = question;
-    } else if (taskType === "operations" || taskType === "start") {
-      // Operations/Start: Verwende echte Simulationsdaten wie im laufenden Betrieb
-      const scenario = getActiveScenario();
-      const { roles, board, aufgaben, protokoll } = await readEinfoInputs();
-
-      await updateDisasterContextFromEinfo({ board, protokoll, aufgaben, roles });
-
-      const compressedBoard = compressBoard(board);
-      const compressedAufgaben = compressAufgaben(aufgaben);
-      const compressedProtokoll = compressProtokoll(protokoll);
-
-      const knowledgeContext = await getKnowledgeContextVector(
-        "Stabsarbeit Kat-E Einsatzleiter LtStb Meldestelle S1 S2 S3 S4 S5 S6"
-      );
-      const { summary: disasterContext } = await getFilteredDisasterContextSummary({ maxLength: 1500 });
-      const contextQuery = `${compressedBoard.substring(0, 200)} Katastrophenmanagement Einsatzleitung`;
-      const learnedResponses = await getLearnedResponsesContext(contextQuery, { maxLength: 1000 });
-
-      const memoryQuery = buildMemoryQueryFromState({
-        boardCount: board.length,
-        aufgabenCount: aufgaben.length,
-        protokollCount: protokoll.length
-      });
-      const memoryHits = await searchMemory({
-        query: memoryQuery,
-        topK: CONFIG.memoryRag.longScenarioTopK,
-        now: new Date(),
-        maxAgeMinutes: CONFIG.memoryRag.maxAgeMinutes,
-        recencyHalfLifeMinutes: CONFIG.memoryRag.recencyHalfLifeMinutes,
-        longScenarioMinItems: CONFIG.memoryRag.longScenarioMinItems
-      });
-      const memorySnippets = memoryHits.map((hit) => hit.text);
-
-      const openQuestions = identifyOpenFollowUps(protokoll, roles);
-
-      if (taskType === "start") {
-        const startPrompts = await buildStartPrompts({
-          roles,
-          scenario,
-          allowScenarioFallback: false
-        });
-        systemPrompt = startPrompts.systemPrompt;
-        userPrompt = startPrompts.userPrompt;
-      } else {
-        const opsContext = {
-          roles: { active: roles.active },
-          compressedBoard,
-          compressedAufgaben,
-          compressedProtokoll,
-          firstStep: false,
-          elapsedMinutes: simulationState.elapsedMinutes,
-          openQuestions: openQuestions.length > 0 ? openQuestions : null,
-          scenarioControl: buildScenarioControlSummary({
-            scenario,
-            elapsedMinutes: simulationState.elapsedMinutes
-          })
-        };
-
-        systemPrompt = await buildSystemPrompt();
-        userPrompt = await buildUserPrompt({
-          llmInput: opsContext,
-          compressedBoard,
-          compressedAufgaben,
-          compressedProtokoll,
-          knowledgeContext,
-          memorySnippets,
-          openQuestions: opsContext.openQuestions,
-          disasterContext,
-          learnedResponses,
-          scenario,
-          allowPlaceholders: false
-        });
-      }
+    } else if (taskType === "operations") {
+      // Simulation: einen Meldungstext wie im laufenden Betrieb beurteilen, mit dem Drehbuch der ersten Vorlage
+      const { recognitionPrompt } = await import("../../server/utils/scenarioRecognition.mjs");
+      let script = null;
+      for (const { id } of await listScenarios()) if (!script) script = (await loadScenario(id))?.drehbuch ?? null;
+      if (!script) throw new Error("Kein Szenario mit Drehbuch vorhanden");
+      const prompt = recognitionPrompt(script, { text: question });
+      systemPrompt = prompt.system;
+      userPrompt = prompt.user;
+      responseFormat = prompt.format;
     } else {
       // Default: Einfacher System-Prompt
       systemPrompt = "Du bist ein hilfreicher Assistent für Katastrophenmanagement.";
@@ -1452,7 +1203,7 @@ ${ragResult.context}`;
   const rawRequest = {
     model: model,
     stream: true,
-    format: taskType === "analysis" ? "json" : undefined,
+    format: responseFormat,
     options: {
       temperature: taskConfig.temperature,
       num_ctx: taskConfig.numCtx,
@@ -2727,6 +2478,12 @@ async function bootstrap() {
   setEventLoggedCallback((event) => {
     broadcastSSE("audit_event", event);
   });
+
+  // Übung lief beim letzten Neustart: Takt wieder aufnehmen, sobald der Hauptserver erreichbar ist.
+  setTimeout(async () => {
+    try { if (await isSimulationRunning()) { await ensureWorker(); logInfo("Laufende Übung wird fortgesetzt"); } }
+    catch (err) { logError("Stand der Übung beim Start nicht lesbar", { error: String(err) }); }
+  }, 5000).unref?.();
 
   const PORT = process.env.CHATBOT_PORT || 3100;
   const HOST = process.env.CHATBOT_HOST || "127.0.0.1";

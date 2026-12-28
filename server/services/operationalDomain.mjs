@@ -255,7 +255,7 @@ export function createOperationalDomain({transaction,dataDir}){
               return projectOperationalTaskBoards(rows,[roleId],expected.id)[roleId].items[0];
             }),
           }),
-          protocolLocks:methods(bound.protocolLocks,["acquire","release","releaseForActor"],adapt,invoke),
+          protocolLocks:methods(bound.protocolLocks,["acquire","lockedNumbers","release","releaseForActor"],adapt,invoke),
           protocol:Object.freeze({
             ...methods(bound.protocol,["create","createIntake","findIntakeReplay","getLocked","revise","completeActions","recordPrint","printCursor","advancePrintCursor"],adapt,invoke),
             ...methods(bound.protocol,["resolveGz","list"],args=>({...args,scenarioId:expected.id}),invoke),
