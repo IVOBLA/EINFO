@@ -126,6 +126,7 @@ ESAS die Läufe in der Reihenfolge der Datei, der Start erfolgt wie oben. Aufbau
 ```
 
 - `basis`: erwartete Werte je Aufgabe in der KI-Modell-Verwaltung (`null` = leer). Bei einer Abweichung wird nichts geplant.
+  Für `summarization` zählen Modell, Temperature, Max Tokens und Timeout der LLM-Zusammenfassung in der Lageanalyse.
 - `test`: Aufgabe und Umfang (`quick`, `full`, `knowledge-…`, `operational-…`). `modelle`: Vergleichsmodelle ohne die Basis.
 - `schritte`: Fälle × Modelle, dient zur Kontrolle. Optional je Etappe: `suchmodell` und `indexNeu` (Index immer neu aufbauen).
 

@@ -70,12 +70,15 @@ export async function checkStage(plan,stage,request=planRequest){
   const config=await request("/api/admin/llm-tasks"),problems=[];
   if(config.globalModelOverride)problems.push("Globale Modellvorgabe ist gesetzt: "+config.globalModelOverride);
   const tasks=[...new Set(stage.laeufe.map(taskOf))];
+  // Bei der Zusammenfassung gelten Modell, Temperature, Max Tokens und Timeout der Lageanalyse, wie in runPlanning.mjs.
+  const summary=tasks.includes("summarization")?(await request("/api/admin/filtering-rules/ai-analysis-config")).llmSummarization:null;
   for(const task of new Set(tasks.map(configTask)))for(const [key,wanted] of Object.entries(plan.basis[task])){
-    const actual=config.tasks?.[task]?.[key]??null;
+    const own=task==="summarization"&&["model","temperature","maxTokens","timeout"].includes(key)?summary?.[key]:null;
+    const actual=(key==="model"?own||null:own)??config.tasks?.[task]?.[key]??null;
     if(key==="model"?!same(actual,wanted):key==="think"?(actual===true)!==wanted:actual!==wanted)
       problems.push(task+" · "+SETTINGS[key]+": eingestellt "+show(actual)+", laut Messplan "+show(wanted));
   }
-  if(problems.length)throw Object.assign(Error("Die Einstellungen in der KI-Modell-Verwaltung weichen vom Messplan ab."),{details:problems});
+  if(problems.length)throw Object.assign(Error("Die KI-Einstellungen weichen vom Messplan ab."),{details:problems});
   const inventory={};
   for(const task of tasks){
     const {baseline}=await request(API+"/models","POST",{task}),models=[];

@@ -7,12 +7,13 @@ const sample=()=>({format:"esas-ki-benchmark-messplan",formatVersion:1,titel:"Fi
   etappen:[{id:"1",titel:"Suche",suchmodell:"suche-a",laeufe:[{nr:"A",test:"chat/knowledge-quick",schritte:20,modelle:["gross:9b"]},{nr:"B",test:"rag/quick",schritte:10,modelle:[]}]},
     {id:"2",titel:"Ohne Suche",laeufe:[{nr:"C",test:"chat/quick",schritte:10,modelle:[]}]}]});
 const parsed=change=>{const plan=sample();change?.(plan);return parsePlan(JSON.stringify(plan));};
-function server({embedding="suche-b",runs=[],names=["basis:1b","gross:9b"],task={},ingest,total}={}){
+function server({embedding="suche-b",runs=[],names=["basis:1b","gross:9b"],task={},tasks={},summary={},ingest,total}={}){
   const calls=[],state={embedding,index:{builtWith:embedding,builtAt:"alt",fits:true}};
   const request=async(path,method="GET",body)=>{
     calls.push(method+" "+path);
     if(path.endsWith("/execution"))return {active:null,maintenance:null,queue:null};
-    if(path==="/api/admin/llm-tasks")return {globalModelOverride:null,embedding:{model:state.embedding,server:"s1"},tasks:{chat:{model:"basis:1b",temperature:0.3,numGpu:null,...task}}};
+    if(path==="/api/admin/llm-tasks")return {globalModelOverride:null,embedding:{model:state.embedding,server:"s1"},tasks:{chat:{model:"basis:1b",temperature:0.3,numGpu:null,...task},...tasks}};
+    if(path.endsWith("/ai-analysis-config"))return {llmSummarization:{enabled:false,...summary}};
     if(path.endsWith("/models"))return body.serverId===undefined?{baseline:{serverId:"s1"}}:
       {models:[names[body.offset/20]].filter(Boolean).map(name=>({name,inventoryId:"id-"+name})),nextOffset:body.offset/20+1<names.length?body.offset+20:null};
     if(path.startsWith("/api/admin/llm-models"))return {models:[{name:"suche-a:latest"},{name:"suche-b:latest"}]};
@@ -68,6 +69,21 @@ test("Abweichung oder fehlendes Modell: alles auf einmal gemeldet, nichts geänd
   s=server({names:["basis:1b"]});
   await assert.rejects(checkStage(plan,plan.etappen[0],s.request),error=>{assert.deepEqual(error.details,["gross:9b"]);return true;});
   assert.deepEqual(s.writes(),[]);
+});
+
+test("Zusammenfassung: verglichen werden die wirksamen Werte der Lageanalyse",async()=>{
+  const plan=parsed(p=>{p.basis.summarization={model:"gross:9b",temperature:0.2,maxTokens:1500,timeout:600000,topK:40};
+    p.etappen[1].laeufe=[{nr:"Z",test:"summarization/quick",schritte:10,modelle:[]}];}),stage=plan.etappen[1];
+  const tasks={summarization:{model:"basis:1b",temperature:0.7,maxTokens:99,timeout:1,topK:40}};
+  const summary={model:"gross:9b",temperature:0.2,maxTokens:1500,timeout:600000};
+  const s=server({tasks,summary});
+  assert.equal((await checkStage(plan,stage,s.request)).runs.length,1);
+  // Stimmen nur die Werte der Aufgabe, würde trotzdem mit anderen gemessen.
+  await assert.rejects(checkStage(plan,stage,server({tasks:{summarization:{...summary,topK:40}},summary:{...summary,model:"basis:1b",temperature:0.7}}).request),error=>{
+    assert.deepEqual(error.details,["summarization · Modell: eingestellt basis:1b, laut Messplan gross:9b","summarization · Temperature: eingestellt 0,7, laut Messplan 0,2"]);return true;});
+  const other=server(),chat=parsed();
+  await checkStage(chat,chat.etappen[1],other.request);
+  assert.ok(!other.calls.some(c=>/ai-analysis/.test(c)),"nur für die Zusammenfassung abgefragt");
 });
 
 test("geplante Läufe: gleiche werden übersprungen, die Wissensbasis bleibt geschützt",async()=>{
