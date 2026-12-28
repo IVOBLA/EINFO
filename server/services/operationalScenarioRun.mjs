@@ -3,7 +3,7 @@
 import {createHash,randomUUID} from "node:crypto";
 import {AUFGABENSTATUS,ergaenzeAnforderung,initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
 import {exerciseErrors} from "../utils/scenarioScript.mjs";
-import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
+import {recognize,refine,sinngleich,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
 import {validateSimulationResponse} from "../utils/simulationContract.mjs";
 import {calculateRoles,normalizeRole,STABSSTELLEN} from "../utils/simulationRolePolicy.mjs";
 import {needsProtocolConfirmation} from "../utils/protocolConfirmation.mjs";
@@ -27,11 +27,19 @@ function nurAnBesetzte(row,rolle,active){
   if(gegenstelle&&gegenstelle!==rolle)an.push(gegenstelle);
   return an.length>0&&an.every(x=>active.has(x));
 }
+/** Von welcher Stabsstelle kommt die Meldung? Erfasst die Meldestelle einen Ausgang vom Papier, steht die Stelle im Absenderfeld.
+ * Fehlt sie dort, gilt der LtStb, der jeden Ausgang bestätigt. */
+function herkunft(row){
+  const erfasst=normalizeRole(row.details?.meta?.createdByRole);
+  if(!["MS","MELDESTELLE"].includes(erfasst))return erfasst;
+  const absender=normalizeRole(String(row.sender??"").replace(/^(an|von):\s*/i,""));
+  return STABSSTELLEN.has(absender)?absender:row.direction==="aus"?"LTSTB":null;
+}
 /** Ausgänge des Stabes, die bei der Gegenstelle angekommen sind. LtStb bestätigt vor der Weiterleitung (Vorgabe 26.12.2026). */
 export function releasedMessages(rows,state,{online,done,abNr=0,lauf=null}){
   const active=new Set(online),leitung=LEITUNG.some(r=>active.has(r)),result=[];
   for(const row of rows){
-    const nr=Number(row.gz),rolle=row.details?.meta?.createdByRole;
+    const nr=Number(row.gz),rolle=herkunft(row);
     // Von der Simulation geschriebene Aufträge gehen denselben Weg, aber nur die dieser Übung.
     const sim=row.details?.meta?.simulation,massnahme=lauf&&sim?.lauf===lauf?sim.massnahme:null;
     if(row.channel===KANAL&&!massnahme||!["aus","both"].includes(row.direction)||isDiscarded(row)||!STABSSTELLEN.has(rolle)||done.has(nr)||nr<=abNr||nurAnBesetzte(row,rolle,active))continue;
@@ -86,12 +94,15 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
   const judge=(run,meldungen)=>{
     let alle=run.state.offen;
     return meldungen.map(m=>{
-      const offen=alle.filter(o=>o.rolle===m.rolle),urteil=m.massnahme?{erkannt:[{ziel:"f:"+m.massnahme,ort:"",menge:0}],unklar:false}:recognize(run.script,m.text,{offen});
+      const offen=alle.filter(o=>o.rolle===m.rolle);
+      // Hat der LtStb den Auftrag einer unbesetzten Stelle geändert, gilt sein Text und nicht mehr die Maßnahme des Drehbuchs.
+      const vorlage=m.massnahme&&run.script.gefahren.flatMap(g=>g.massnahmen).find(x=>x.id===m.massnahme)?.auftrag,simuliert=!!vorlage&&sinngleich(run.script,vorlage,m.text);
+      const urteil=simuliert?{erkannt:[{ziel:"f:"+m.massnahme,ort:"",menge:0}],unklar:false}:recognize(run.script,m.text,{offen});
       for(const e of urteil.erkannt)if(e.ziel.startsWith("r:"))alle=ergaenzeAnforderung(alle,m.rolle,e).offen;
-      return {m,offen,...urteil};
+      return {m,offen,simuliert,...urteil};
     });
   };
-  const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr,lauf:run.id}).filter(m=>!m.wartet&&!m.massnahme);
+  const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr,lauf:run.id}).filter(m=>!m.wartet);
   // In einer HTTP-Route ist die Sicht {state,read} schon offen. Eine zweite würde auf eine weitere Core-Verbindung warten.
   const lesen=(sicht,fn)=>sicht?fn(sicht.state,sicht.read):domain.snapshot(fn,{readOnly:true});
   /** Meldungen, zu denen kein Stichwort passt: Nur sie gehen an das Sprachmodell. Schreibt nichts. */
@@ -128,8 +139,8 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
       const geoeffnet=new Set(await tx.protocolLocks.lockedNumbers());
       const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr,lauf:run.id}).filter(m=>!geoeffnet.has(m.nr));
       const erkennung=[];
-      for(const {m,erkannt,unklar} of judge(run,released.filter(m=>!m.wartet))){
-        if(!unklar){erkennung.push({nr:m.nr,rolle:m.rolle,quelle:m.massnahme?"Simulation":"Regeln",urteil:null,erkannt});continue;}
+      for(const {m,simuliert,erkannt,unklar} of judge(run,released.filter(m=>!m.wartet))){
+        if(!unklar){erkennung.push({nr:m.nr,rolle:m.rolle,quelle:simuliert?"Simulation":"Regeln",urteil:null,erkannt});continue;}
         const answer=answers.get(m.nr);
         // Noch nicht oder in einer anderen Fassung beurteilt: im nächsten Schritt.
         if(!answer||answer.revision!==m.revision)continue;

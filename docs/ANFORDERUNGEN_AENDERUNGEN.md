@@ -1189,12 +1189,12 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Bisher:** Das Sprachmodell erfand Einsatzstellen, Meldungen und den Verlauf.
 - **Neu:** Einsatzstellen, Meldungen, Fristen und Vorräte stehen im Drehbuch der Szenariovorlage. Der Server entscheidet anhand der Meldungen des Stabes, ob sich die Lage zuspitzt oder entspannt.
   1. Die Übung läuft nur, wenn mindestens eine Stabsstelle angemeldet ist. Sonst steht die Übungszeit. Meldestelle und Admin allein genügen nicht.
-  2. Ist keine zuständige Stabsstelle angemeldet, erteilt ESAS den Auftrag zur halben Frist. Er wirkt nach der Bestätigung durch den LtStb und bei angemeldeter Meldestelle nach „Erledigt“. Ohne LtStb bestätigt ESAS selbst. Nur besetzte Stellen können etwas versäumen.
+  2. Ist keine zuständige Stabsstelle angemeldet, erteilt ESAS den Auftrag zur halben Frist. Er wirkt nach der Bestätigung durch den LtStb und bei angemeldeter Meldestelle nach „Erledigt“. Ohne LtStb bestätigt ESAS selbst. Ändert der LtStb den Text, gilt der geänderte Text. Nur besetzte Stellen können etwas versäumen.
   3. Anfragen und Anforderungen beantwortet der Server mit den Angaben des Drehbuchs. Fehlen Ort oder Menge, fragt die Stelle nach. Das gilt auch, wenn eine Zahl keinem Material eindeutig zuzuordnen ist („Sandsäcke für 3 Häuser“).
   4. Das Sprachmodell formuliert keine Meldungen und entscheidet nicht über die Lage. Es beurteilt nur Texte, zu denen kein Stichwort passt.
   5. Nach dem Schließen des letzten Browsers steht die Übung nach zwei Minuten. Reine Anzeige-Rollen zählen nicht als angemeldet.
   6. Unbesetzte Stellen: ESAS führt die Aufgabe zur Maßnahme (Neu, In Bearbeitung, Erledigt), teilt ohne S3 die nächstgelegene freie Einheit zu und wechselt ohne S2 den Status der Einsatzstellen. Eine Einsatzstelle bleibt bis zum Schluss „In Bearbeitung“.
-  7. Den LtStb vertritt ESAS beim Bestätigen ausgehender Meldungen. Meldungen, die gerade jemand bearbeitet, lässt der Schritt aus.
+  7. Den LtStb vertritt ESAS beim Bestätigen ausgehender Meldungen. Meldungen, die gerade jemand bearbeitet, lässt der Schritt aus. Erfasst die Meldestelle einen Ausgang vom Papier, gilt die Stelle im Absenderfeld als Verfasser, sonst der LtStb.
 - **Szenarien:** Fristen, Mengen und Texte von „Hochwasser Bezirk Feldkirchen“ sind freigegeben. Bei Grundübung, Sturm und Winter sowie bei allen Koordinaten und Erledigungszeiten steht die fachliche Prüfung aus.
 - **Ablösung:** Die bisherige Simulation ist entfernt. Vorlagen ohne Drehbuch lassen sich nicht mehr starten. Ersetzt die Festlegung vom 28.12.2026, dass Fahrzeuge neuen Einsatzstellen nicht zugeordnet werden.
 - **Benchmark:** Die Fälle für Simulationsstart, einzelne Simulationsschritte und Hochwasserübung sind gestrichen. Gespeicherte Läufe bleiben lesbar.

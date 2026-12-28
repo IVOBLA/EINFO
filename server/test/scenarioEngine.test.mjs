@@ -4,7 +4,7 @@ import {readFile,readdir} from "node:fs/promises";
 import {scriptErrors,exerciseErrors} from "../utils/scenarioScript.mjs";
 import {validateScenarioTemplate} from "../services/scenarioTemplateStore.mjs";
 import {initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
-import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
+import {recognize,refine,sinngleich,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
 import {validateSimulationResponse} from "../utils/simulationContract.mjs";
 const template=JSON.parse(await readFile(new URL("../db/seeds/scenarios/hochwasser_feldkirchen.json",import.meta.url),"utf8"));
 const script=template.drehbuch,ALLE=["LTSTB","S1","S2","S3","S4","S5","S6"];
@@ -271,6 +271,12 @@ test("3000 zusammengesetzte Aufträge: nie eine Lieferung, die so nicht verlangt
   }
   // Nach fremdem Material gehört eine Menge ohne Bezeichnung nicht mehr zum Material davor.
   assert.deepEqual(recognize(script,"Bitte 13 Aggregate zur Tiebelbrücke, 47 Decken zur Tiebelbrücke sowie 28 zum Altenheim!").erkannt,[{ziel:"r:aggregate",ort:"tiebelbruecke",menge:13}]);
+});
+test("bearbeiteter Auftrag: ein Zusatz ändert nichts, andere Menge, anderer Inhalt oder Absage schon",()=>{
+  for(const a of script.gefahren.flatMap(g=>g.massnahmen).map(m=>m.auftrag)){
+    assert.equal(sinngleich(script,a,a+" Dringend!"),true,a);assert.equal(sinngleich(script,a,"Dringend: "+a),true,a);
+    for(const b of [a.replace(/\.?$/,", 77 Stück."),"Bitte Verpflegung für den Stab.","Auftrag wird zurückgestellt."])assert.equal(sinngleich(script,a,b),false,b);
+  }
 });
 test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];

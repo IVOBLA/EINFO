@@ -149,6 +149,25 @@ pruefe("Anforderung und Ergänzung im selben Schritt: geliefert, ohne Sprachmode
   modell=null;await sende("S3","Bitte 3 Hubschrauber entsenden");await step();z=(await stand()).state;
   assert.deepEqual([z.bestand.pumpen,z.offen.length],[vorrat(template).pumpen,1]);
 });
+pruefe("Ausgang vom Papier, erfasst durch die Meldestelle: wirkt für die Stelle im Absenderfeld, sonst für den LtStb (Codex)",async()=>{
+  const erfasse=async(anvon,ergehtAnText)=>{
+    const {nr}=await intake.create({scope,actor:who("MS"),actorRole:"MS",requestKey:"req-"+randomUUID(),confirmDuplicate:true,payload:{datum:"2026-12-28",zeit:"09:00",infoTyp:"Auftrag",anvon,information:damm,ergehtAn:["LtStb"],ergehtAnText,uebermittlungsart:{aus:true,kanalNr:"Telefon"},massnahmen:[]}});
+    await commands.edit({scope,nr,actor:who("LTSTB"),payload:{otherRecipientConfirmation:{confirmed:true}}});await commands.release({scope,nr,actor:who("LTSTB")});return nr;};
+  for(const [anvon,an,rolle] of [["S4","Bauhof","S4"],["Bauhof","","LTSTB"]]){
+    await neu([...voll,"MS"]);await bis(5);const nr=await erfasse(anvon,an);await step();assert.equal((await stand()).state.bestand.sandsaecke,500);
+    await commands.finalize({scope,nr,actor:who("MS")});await step();assert.equal((await stand()).state.bestand.sandsaecke,300,anvon);
+    assert.deepEqual((await protokoll()).find(e=>e.meta?.bezugNr===nr).ergehtAn,[rolle]);
+  }
+});
+pruefe("LtStb ändert den Auftrag einer unbesetzten Stelle: es gilt sein Text (Codex)",async()=>{
+  const lauf1=async text=>{
+    await neu(["LTSTB"]);let e;do{await step();e=(await simuliert()).find(x=>/Sandsäcke/.test(x.information));}while(!e);
+    await commands.edit({scope,nr:e.nr,actor:who("LTSTB"),payload:{information:text(e.information),otherRecipientConfirmation:{confirmed:true}}});await commands.release({scope,nr:e.nr,actor:who("LTSTB")});await step();
+    const z=(await stand()).state,m=Object.values(z.gefahren).map(g=>g.massnahmen["damm-sichern"]).find(Boolean);return [z.bestand.sandsaecke,z.lieferungen.map(l=>l.ort),m?.wirksam_min!=null];};
+  assert.deepEqual(await lauf1(()=>"Bitte nur 100 Sandsäcke zum Hauptplatz liefern."),[400,["hauptplatz"],false]);
+  assert.deepEqual(await lauf1(t=>t+" Dringend!"),[300,["tiebelbruecke"],true]);
+  assert.deepEqual(await lauf1(()=>"Es werden keine Sandsäcke benötigt."),[500,[],false]);
+});
 pruefe("Status und unklare Meldungen kommen mit der einen offenen Core-Verbindung aus (Codex)",async()=>{
   await neu(voll);await bis(5);await sende("S4","Wie geht es dem Weltfrieden?");
   const lauf2=createOperationalScenarioRun({domain:{snapshot:()=>assert.fail("zweite Verbindung")},getOnlineRoles:async()=>online});

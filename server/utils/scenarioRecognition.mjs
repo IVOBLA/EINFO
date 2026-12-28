@@ -264,3 +264,10 @@ export function refine(erkannt,urteil){
   if(urteil.ziel.startsWith("a:")&&urteil.absicht==="frage")return [{ziel:urteil.ziel,ort:"",menge:0}];
   return erkannt.length||["auftrag","frage"].includes(urteil.absicht)?[{ziel:"unbekannt",ort:"",menge:0}]:[];
 }
+/** Verlangt ein bearbeiteter Text dasselbe wie die Vorlage? Zusätze ja, andere Mengen, Orte oder Mittel nein. */
+export function sinngleich(script,vorlage,text){
+  if(norm(vorlage)===norm(text))return true;
+  const kern=t=>JSON.stringify([ruleIntent(t),recognize(script,t).erkannt,numbers(norm(t)).map(n=>n.value).sort(),zielorte(script,norm(t)).sort()]);
+  const neu=new Set(woerter(text)),alt=woerter(vorlage).filter(w=>!FUELLWORT.test(w));
+  return kern(vorlage)===kern(text)&&alt.filter(w=>neu.has(w)).length*2>=alt.length;
+}
