@@ -20,11 +20,11 @@ const KANAL="CHATBOT",LEITUNG=["LTSTB","LTSTBSTV"];
 const uuid=seed=>{const h=createHash("sha256").update(seed).digest("hex");return `${h.slice(0,8)}-${h.slice(8,12)}-4${h.slice(13,16)}-8${h.slice(17,20)}-${h.slice(20,32)}`;};
 
 /** Ausgänge des Stabes, die bei der Gegenstelle angekommen sind. LtStb bestätigt vor der Weiterleitung (Vorgabe 26.12.2026). */
-export function releasedMessages(rows,state,{online,done}){
+export function releasedMessages(rows,state,{online,done,abNr=0}){
   const active=new Set(online),leitung=LEITUNG.some(r=>active.has(r)),result=[];
   for(const row of rows){
     const nr=Number(row.gz),rolle=row.details?.meta?.createdByRole;
-    if(row.channel===KANAL||!["aus","both"].includes(row.direction)||isDiscarded(row)||!STABSSTELLEN.has(rolle)||done.has(nr))continue;
+    if(row.channel===KANAL||!["aus","both"].includes(row.direction)||isDiscarded(row)||!STABSSTELLEN.has(rolle)||done.has(nr)||nr<=abNr)continue;
     const entry=projectOperationalProtocolRow(row,state);
     const offen=needsProtocolConfirmation(entry)&&!entry.otherRecipientConfirmation?.confirmed&&!entry.msManualLtStbConfirmation?.confirmed;
     if(offen&&leitung)continue;
@@ -54,7 +54,9 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
     await domain.atomic({scope,board:true},async tx=>{
       const run=await tx.simulation.load();
       if(run&&!run.state.beendet&&!run.state.angehalten)throw fail("In diesem Arbeitsbereich läuft bereits eine Übung");
-      await tx.simulation.start({id,snapshot:{template:{id:template.id,title:template.title,description:template.description??""},script:template.drehbuch,
+      // Meldungen von vor dem Start gehören nicht zu dieser Übung, auch nicht die einer früheren im selben Arbeitsbereich.
+      const abNr=(await tx.protocol.list()).reduce((max,row)=>Math.max(max,Number(row.gz)),0);
+      await tx.simulation.start({id,snapshot:{abNr,template:{id:template.id,title:template.title,description:template.description??""},script:template.drehbuch,
         minuten:template.simulation?.minutes_per_step??5,dauer:template.duration_minutes,taktMinuten:template.simulation?.llm_interval_minutes??null,
         begonnen_um:clock().toISOString(),state:initialState(template.drehbuch)}});
     });
@@ -71,7 +73,7 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
     });
   }
   const judge=(script,offen,m)=>recognize(script,m.text,{offen:offen.filter(o=>o.rolle===m.rolle)});
-  const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet)}).filter(m=>!m.wartet);
+  const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr}).filter(m=>!m.wartet);
   /** Meldungen, zu denen kein Stichwort passt: Nur sie gehen an das Sprachmodell. Schreibt nichts. */
   async function unclear(){
     const online=[...await getOnlineRoles()];
@@ -103,7 +105,7 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
       if(run.state.angehalten)return {angehalten:true};
       const rows=await tx.protocol.list(),cards=new Map((await tx.incidents.list()).map(c=>[c.id,c])),at=clock(),verworfen=[];
       const geoeffnet=new Set(await tx.protocolLocks.lockedNumbers());
-      const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet)}).filter(m=>!(m.bestaetigen&&geoeffnet.has(m.nr)));
+      const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr}).filter(m=>!(m.bestaetigen&&geoeffnet.has(m.nr)));
       const erkennung=[];
       for(const m of released.filter(m=>!m.wartet)){
         const {erkannt,unklar}=judge(run.script,run.state.offen,m);

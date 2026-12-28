@@ -76,6 +76,8 @@ Erlaubte Platzhalter in `ressourcen[].antworten`:
 
 In `rueckfragen` ist nur `{{bezeichnung}}` erlaubt. Der Vorrat muss für alle Gefahren zusammen reichen, sonst wäre die Übung nicht lösbar.
 
+Fragt der Stab nur nach einem Vorrat oder dem Stand einer Maßnahme, nennt ESAS Bestand und Lieferzeit bzw. „erledigt“, „läuft“ oder „bisher nicht beauftragt“. Dafür ist im Drehbuch nichts einzutragen. Eine Frage bestellt nichts.
+
 Bei `auskuenfte` gilt die erste Antwort, deren Bedingung `wenn` zutrifft (`ab_min`, `gefahr` mit `stufe_ab` oder `entspannt`). Die letzte Antwort hat keine Bedingung.
 
 ## Was ESAS bei unbesetzten Stellen übernimmt

@@ -59,8 +59,8 @@ function quantities(script,source){
   const places=positions(source,script.orte.flatMap(o=>[o.name,...o.auch]));
   return numbers(source).filter(n=>!places.some(p=>distance(p,n)===0)&&!/(km|b|nr\.?|hausnummer) ?$/.test(source.slice(Math.max(0,n.from-12),n.from)));
 }
-/** Satzteile: Punkt, Strichpunkt, Fragezeichen und „außerdem“; „und“ nur vor einer neuen Menge. */
-const parts=source=>source.replace(/\b(stk|ca|str|bzw|inkl|usw|tel|nr)\./g,"$1 ").split(/[;?!]|\.(?=\s|$)|\bausserdem\b|\bweiters\b|,(?= (?:sowie|und) )|\bund(?= (?:\d|zwei|drei|vier|fuenf|sechs|sieben|acht|neun|zehn|ein ))/).filter(p=>p.trim());
+/** Satzteile: Punkt, Strichpunkt, Fragezeichen und „außerdem“; „und“ nur vor einer neuen Menge. Das Fragezeichen bleibt bei seinem Satz. */
+const parts=source=>source.replace(/\b(stk|ca|str|bzw|inkl|usw|tel|nr)\./g,"$1 ").replace(/\?+/g,"?;").split(/[;!]|\.(?=\s|$)|\bausserdem\b|\bweiters\b|,(?= (?:sowie|und) )|\bund(?= (?:\d|zwei|drei|vier|fuenf|sechs|sieben|acht|neun|zehn|ein ))/).filter(p=>p.trim());
 const ABSAGE=/\bkeine?n?\b(?! zeit)|\bnicht\b(?! nur)|\babgesagt\b|\bstorn|\bverschoben\b|\bentf(ae|a)ll|\b(zu|ab)gewartet\b|\babgesehen\b|\bzurueckgezogen\b|\bzurueckgestellt\b/;
 const BITTE=/\b(koennen|koennt|koennten|koenntet|wuerden|wuerdet) (sie|ihr|wir)\b/;
 const BERICHT=/\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschlossen) (wurden?|sind|ist)\b|\b(sind|ist|wurden?|haben|hat)\b.*\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschlossen|erhalten|uebernommen|evakuiert|geraeumt|in betrieb|unterwegs)\b|^\s*(danke|vielen dank|zur information|zur kenntnis|info)\b/;
@@ -78,25 +78,38 @@ export function verifyRecognition(script,raw){
   return checkSchema(recognitionSchema(script),parsed,"$")?null:parsed;
 }
 
-/** @returns {{erkannt:{ziel,ort,menge}[],unklar:boolean}} unklar = kein Stichwort passt, das Sprachmodell darf urteilen */
+const LIEFERN=/\b(ge)?(liefer|schick|bring|send|stell|benoetig|brauch)/;
+/** Ziele: r: Anforderung, m: Auftrag, a: Auskunft des Drehbuchs, v: Frage nach dem Vorrat, s: Frage nach dem Stand einer Maßnahme.
+ * @returns {{erkannt:{ziel,ort,menge}[],unklar:boolean}} unklar = kein Stichwort passt, das Sprachmodell darf urteilen */
 export function recognize(script,text,{offen=[]}={}){
-  const erkannt=[],targets=recognitionTargets(script),segments=parts(norm(text)),single=segments.length===1,question=text.includes("?");
+  const erkannt=[],targets=recognitionTargets(script),segments=parts(norm(text)),question=text.includes("?"),gefragt=[],ohneZiel=[];
   const add=e=>{if(!erkannt.some(r=>r.ziel===e.ziel&&r.ort===e.ort))erkannt.push(e);};
   let keyword=false;
   for(const source of segments){
-    const intent=ruleIntent(source+(question&&single?"?":""));
+    const intent=ruleIntent(source);
+    let getroffen=false,auskunft=false;
     const places=script.orte.flatMap(o=>positions(source,[o.name,...o.auch]).map(p=>({...p,id:o.id})));
-    for(const t of targets){
+    // Auskünfte zuerst: Beantwortet das Drehbuch die Frage selbst, braucht es keine Angabe zu Vorrat oder Stand.
+    for(const t of [...targets].sort((a,b)=>(b.ziel[0]==="a")-(a.ziel[0]==="a"))){
       const hits=t.stichwoerter.map(g=>positions(source,g)),kind=t.ziel[0];
       if(hits.some(h=>!h.length))continue;
-      keyword=true;
+      keyword=getroffen=true;
       if(["bericht","absage"].includes(intent))continue;
-      if(kind==="a"){if(intent==="frage"||question)add({ziel:t.ziel,ort:"",menge:0});continue;}
-      if(intent==="frage")continue;
+      if(kind==="a"){if(intent==="frage"||question){add({ziel:t.ziel,ort:"",menge:0});auskunft=true;}continue;}
+      if(intent==="frage"){if(!auskunft)gefragt.push({t,source});continue;}
       const near=list=>list.map(x=>({x,d:Math.min(...hits[0].map(h=>distance(x,h)))})).sort((a,b)=>a.d-b.d)[0]?.x;
       const one=hits[0].some(h=>/(?<![a-z])eine?[nmrs]? $/.test(source.slice(Math.max(0,h.from-7),h.from)));
       add({ziel:t.ziel,ort:near(places)?.id??"",menge:kind==="r"?near(quantities(script,source))?.value??(one?1:0):0});
     }
+    if(!getroffen&&intent==="auftrag"&&LIEFERN.test(source))ohneZiel.push(source);
+  }
+  // „Sind 200 Sandsäcke verfügbar? Dann bitte zur Tiebelbrücke liefern.“: Der zweite Satz bestellt, was der erste erfragt.
+  for(const {t,source} of gefragt){
+    if(erkannt.some(e=>e.ziel===t.ziel))continue;
+    const bestellt=t.ziel[0]==="r"&&ohneZiel[0];
+    if(!bestellt){add({ziel:(t.ziel[0]==="r"?"v:":"s:")+t.ziel.slice(2),ort:"",menge:0});continue;}
+    const erster=f=>f(bestellt)??f(source);
+    add({ziel:t.ziel,ort:erster(x=>script.orte.find(o=>positions(x,[o.name,...o.auch]).length)?.id)??"",menge:erster(x=>quantities(script,x)[0]?.value)??0});
   }
   const source=norm(text),intent=ruleIntent(text);
   if(!erkannt.length&&offen.length&&!["bericht","absage"].includes(intent)){

@@ -150,6 +150,21 @@ test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   assert.deepEqual(k("Zur Tiebelbrücke!",[{ziel:"r:sandsaecke",fehlt:["ort"]}]),[damm(undefined,0)]);
   assert.equal(recognize(script,"Bitte 200 Sandsäcke zur Tiebelbrücke").unklar,false);assert.equal(recognize(script,"Verpflegung anliefern").unklar,true);
 });
+test("Fragen bestellen nichts und bekommen immer eine Antwort, auch mit einem weiteren Satz danach (Codex)",()=>{
+  const ziel=text=>recognize(script,text).erkannt;
+  for(const text of ["Sind 200 Sandsäcke zur Tiebelbrücke verfügbar? Danke.","Sind 200 Sandsäcke zur Tiebelbrücke verfügbar?","Wie viele Sandsäcke sind noch da? Bitte um Rückmeldung."])
+    assert.deepEqual(ziel(text),[{ziel:"v:sandsaecke",ort:"",menge:0}],text);
+  // Bestellt wird nur, wenn ein Satz es verlangt; Ort und Menge dürfen auf beide Sätze verteilt sein.
+  for(const text of ["Sind 200 Sandsäcke verfügbar? Dann bitte zur Tiebelbrücke liefern.","Haben Sie noch Sandsäcke? Wir brauchen 200 bei der Tiebelbrücke.","Können Sie 200 Sandsäcke zur Tiebelbrücke liefern? Danke.","Bitte 200 Sandsäcke zur Tiebelbrücke. Geht das?"])
+    assert.deepEqual(ziel(text),[{ziel:"r:sandsaecke",ort:"tiebelbruecke",menge:200}],text);
+  assert.deepEqual(ziel("Ist das Altenheim schon evakuiert?").map(e=>e.ziel),["s:altenheim-evakuieren"]);
+  let z=scenarioStep(script,initialState(script),{angemeldet:["S3","S4"]}).state;
+  const frage=(nr,text)=>{const r=scenarioStep(script,z,{angemeldet:["S3","S4"],meldungen:[{nr,rolle:"S4",erkannt:ziel(text)}]});z=r.state;return r.meldungen.filter(m=>m.bezugNr===nr).map(m=>[m.anvon,m.information]);};
+  const vorrat=z.bestand.sandsaecke;
+  assert.deepEqual(frage(1,"Sind 200 Sandsäcke zur Tiebelbrücke verfügbar? Danke."),[["GEM",`Sandsäcke: Bestand ${vorrat}, Lieferzeit 10 Minuten.`]]);
+  assert.equal(z.bestand.sandsaecke,vorrat);assert.equal(z.lieferungen.length,0);
+  assert.match(frage(2,"Ist das Altenheim schon evakuiert?")[0][1],/bisher nicht beauftragt\.$/);
+});
 test("ausgelieferte Szenarien: gültig, lösbar und bei Untätigkeit mit Eskalation; der eigene Auftragstext wird erkannt",async()=>{
   const names=(await readdir(new URL("../db/seeds/scenarios/",import.meta.url))).filter(n=>n.endsWith(".json"));assert.equal(names.length,4);
   for(const name of names){

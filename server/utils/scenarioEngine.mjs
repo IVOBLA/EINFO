@@ -60,6 +60,12 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
         const a=script.auskuenfte.find(x=>x.id===id);
         const fits=w=>!w||(w.ab_min===undefined||now>=w.ab_min)&&(w.stufe_ab===undefined||state.gefahren[w.gefahr].stufe>=w.stufe_ab)&&(w.entspannt===undefined||(state.gefahren[w.gefahr].status==="entspannt")===w.entspannt);
         answer(msg.nr,msg.rolle,a.stelle,a.antworten.find(x=>fits(x.wenn)).text);
+      }else if(art==="v"){
+        const r=script.ressourcen.find(x=>x.id===id),da=state.bestand[r.id];
+        answer(msg.nr,msg.rolle,r.stelle,da?`${r.bezeichnung}: Bestand ${da}, Lieferzeit ${r.eintreffen_min} Minuten.`:`${r.bezeichnung}: derzeit kein Bestand.`);
+      }else if(art==="s"){
+        const {g,m}=measures.find(x=>x.m.id===id),s=state.gefahren[g.id].massnahmen[m.id];
+        answer(msg.nr,msg.rolle,m.stelle,`${m.beschreibung}: ${reached(s,now)?"erledigt":s?.wirksam_min!=null?"läuft, noch nicht abgeschlossen":"bisher nicht beauftragt"}.`);
       }else if(art==="m"){
         const hit=measures.find(x=>x.m.id===id);
         record(hit,{durch:msg.rolle,nr:msg.nr,ort:e.ort});answer(msg.nr,msg.rolle,hit.m.stelle,hit.m.bestaetigung);

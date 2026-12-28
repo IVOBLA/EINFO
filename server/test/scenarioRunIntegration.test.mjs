@@ -67,6 +67,7 @@ const lies=fn=>domain.snapshot((_s,r)=>fn(r),{readOnly:true}),stand=()=>lauf.rea
 const karten=async()=>Object.entries((await lies(r=>r.board())).columns).flatMap(([spalte,c])=>c.items.map(i=>({...i,spalte}))),titel=async()=>(await karten()).map(k=>k.content);
 const aufgaben=async rolle=>(await lies(r=>r.taskBoards({roleIds:[rolle]})))[rolle].items.map(a=>[a.title,a.status]);
 const voll=["LTSTB","S2","S3","S4"],damm="Bitte 200 Sandsäcke zur Tiebelbrücke liefern.";
+const vorrat=t=>Object.fromEntries(t.drehbuch.ressourcen.map(r=>[r.id,r.menge]));
 const pruefe=(name,fn)=>test(name,{skip},fn);
 
 pruefe("rechtzeitig gehandelt: ganze Übung, Antworten mit Bezug und Zahlen aus dem Vorrat",async()=>{
@@ -115,6 +116,15 @@ pruefe("anhalten übersteht einen Neustart; danach fortsetzen oder neu starten",
   await neuerProzess.halt({scope,angehalten:false});await assert.rejects(neuerProzess.start({scope,template}),/läuft bereits/);
   const r=await neuerProzess.step({scope});assert.deepEqual([r.minute,r.einsatzstellen],[25,["damm-sickert"]]);
   await neuerProzess.halt({scope,angehalten:true});await neuerProzess.start({scope,template});assert.equal((await stand()).state.minute,0);
+});
+pruefe("neue Übung im selben Arbeitsbereich: Meldungen der vorigen wirken nicht (Codex)",async()=>{
+  await neu(voll);await bis(5);await sende("S4","Bitte 250 Sandsäcke zur Tiebelbrücke liefern.");await bis(10);
+  const spaet=await sende("S4","Bitte 100 Sandsäcke zur Tiebelbrücke liefern.",{bestaetigt:false});
+  await lauf.halt({scope,beenden:true});await lauf.start({scope,template});
+  online=["S2","S3","S4"];const r=await bis(10),z=(await stand()).state;
+  assert.equal(r.minute,10);assert.equal(z.bestand.sandsaecke,vorrat(template).sandsaecke);assert.deepEqual([z.lieferungen,z.verarbeitet],[[],[]]);
+  assert.notEqual((await protokoll()).find(e=>e.nr===spaet).otherRecipientConfirmation?.confirmed,true);
+  const nr=await sende("S4","Bitte 200 Sandsäcke zur Tiebelbrücke liefern.");await step();assert.deepEqual((await stand()).state.verarbeitet,[nr]);
 });
 pruefe("gleichzeitige Schritte: je Prozess genau einer, über Prozesse nie derselbe doppelt",async()=>{
   await neu(voll);await bis(5);let r=await Promise.allSettled([1,2,3].map(()=>lauf.step({scope})));
