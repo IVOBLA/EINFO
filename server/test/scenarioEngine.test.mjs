@@ -87,6 +87,13 @@ test("eine Frage vervollständigt keine offene Anforderung (Codex)",()=>{
   assert.equal(recognize(script,"Sind 200 Stück ausreichend?",{offen}).erkannt.some(e=>e.ziel[0]==="r"),false);
   assert.deepEqual(recognize(script,"200 Stück",{offen}).erkannt,[{ziel:"r:sandsaecke",ort:"",menge:200}]);
 });
+test("die Schrittweite ändert die Folgen nicht: fällige Stufen kommen vor der Entspannung (Codex)",()=>{
+  for(const takt of [1,2,3,5,9]){
+    const minute=Math.ceil(36/takt)*takt,r=play({takt,aktionen:{[minute]:[["S4",[damm()]]]}}),g=script.gefahren.find(x=>x.massnahmen.some(m=>m.id==="damm-sichern"));
+    const wirksam=r.state.gefahren[g.id].massnahmen["damm-sichern"].wirksam_min;
+    assert.equal(r.state.gefahren[g.id].stufe,g.eskalation.filter(e=>g.start_min+e.nach_min<wirksam).length,`Schrittweite ${takt}`);
+  }
+});
 test("Vorrat: voll, teilweise, leer, nie negativ",()=>{
   const r=play({aktionen:{5:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],10:[["S4",[damm("r:pumpen",4,"hauptplatz")]]],15:[["S4",[damm("r:pumpen",1,"hauptplatz")]]]}});
   assert.deepEqual(r.messages.filter(m=>m.anvon==="LST"&&m.bezugNr).map(m=>m.information),[

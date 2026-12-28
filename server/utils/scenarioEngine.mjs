@@ -119,13 +119,15 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
     const s=state.gefahren[g.id];
     if(s.status!=="offen")continue;
     const all=g.massnahmen.map(m=>s.massnahmen[m.id]);
-    if(all.every(m=>reached(m,now))){s.status="entspannt";send(g.entspannung);note(`${g.titel}: entspannt auf Stufe ${s.stufe}`);continue;}
-    if(all.every(m=>m?.rechtzeitig))continue;
-    // Verspätetes Handeln verhindert nur Stufen, die nach dem Wirksamwerden fällig wären.
-    const ende=all.every(m=>m?.wirksam_min!=null)?Math.max(...all.map(m=>m.wirksam_min)):Infinity;
-    while(s.stufe<g.eskalation.length&&now>=g.start_min+g.eskalation[s.stufe].nach_min&&g.start_min+g.eskalation[s.stufe].nach_min<ende){
-      const e=g.eskalation[s.stufe++];create(e.einsatzstellen);send(e.meldung);note(`${g.titel}: Eskalation Stufe ${s.stufe}`);
+    // Verspätetes Handeln verhindert nur Stufen, die nach dem Wirksamwerden fällig wären. Stufen davor kommen auch dann noch,
+    // wenn die Wirkung zwischen zwei Schritten eingetreten ist.
+    if(!all.every(m=>m?.rechtzeitig)){
+      const ende=all.every(m=>m?.wirksam_min!=null)?Math.max(...all.map(m=>m.wirksam_min)):Infinity;
+      while(s.stufe<g.eskalation.length&&now>=g.start_min+g.eskalation[s.stufe].nach_min&&g.start_min+g.eskalation[s.stufe].nach_min<ende){
+        const e=g.eskalation[s.stufe++];create(e.einsatzstellen);send(e.meldung);note(`${g.titel}: Eskalation Stufe ${s.stufe}`);
+      }
     }
+    if(all.every(m=>reached(m,now))){s.status="entspannt";send(g.entspannung);note(`${g.titel}: entspannt auf Stufe ${s.stufe}`);}
   }
   // Aufgaben unbesetzter Stellen: aus der Maßnahme des Drehbuchs, je Schritt höchstens ein Statuswechsel. Was ein Mensch schon
   // erledigt hat, bekommt keine Aufgabe; meldet sich die Stelle an, übernimmt sie ihre Aufgaben ab dann selbst.
