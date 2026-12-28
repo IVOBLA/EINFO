@@ -185,6 +185,16 @@ test("Modellantwort: nur exaktes JSON mit erlaubten Werten, nie eine Maßnahme o
   assert.deepEqual(refine([],{absicht:"bericht",ziel:"keine"}),[]);assert.deepEqual(refine(leer,null),leer);
   assert.match(recognitionPrompt(script,{text:"200 Stück",offen:[{}]}).user,/fehlenden Angabe/);
 });
+test("nur eine echte Ergänzung vervollständigt eine offene Anforderung, kein neuer Auftrag (Codex)",()=>{
+  const menge=[{rolle:"S4",ziel:"r:sandsaecke",ort:"tiebelbruecke",menge:0,fehlt:["menge"]}],ort=[{rolle:"S4",ziel:"r:sandsaecke",ort:"",menge:200,fehlt:["ort"]}];
+  for(const text of ["Bitte 3 Hubschrauber entsenden","Bitte 3 große Zelte liefern","20 Mann Verstärkung zur Tiebelbrücke","2 Busse für das Altenheim"])for(const offen of [menge,ort]){
+    const r=recognize(script,text,{offen});assert.deepEqual([r.erkannt.filter(e=>e.ziel!=="unbekannt"),r.unklar],[[],true],text);}
+  for(const text of ["200","200 Stück","Bitte ca. 200 Stk.","Wir brauchen 200 davon.","Menge: 200 Stück, bitte rasch liefern","200 Stück zur Tiebelbrücke, 10.-Oktober-Straße"])
+    assert.deepEqual(recognize(script,text,{offen:menge}).erkannt,[{ziel:"r:sandsaecke",ort:"",menge:200}],text);
+  assert.equal(recognize(script,"Zwölf Stück",{offen:menge}).erkannt[0].menge,12);
+  for(const text of ["Zur Tiebelbrücke!","Ort: Tiebelbrücke, Feldkirchen","An den Damm bitte.","Lieferung zur Tiebelbrücke, 10.-Oktober-Straße"])
+    assert.deepEqual(recognize(script,text,{offen:ort}).erkannt,[{ziel:"r:sandsaecke",ort:"tiebelbruecke",menge:0}],text);
+});
 test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];
   for(const [text,soll] of [

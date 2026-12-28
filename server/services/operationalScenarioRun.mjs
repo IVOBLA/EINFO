@@ -1,7 +1,7 @@
 // Übungssimulation nach Drehbuch: verbindet das Regelwerk mit Core. Liest Aktionen des Stabes, lässt sie erkennen und schreibt
 // Stand, Einsatzstellen, Einheiten, Aufgaben und Meldungen in EINER Transaktion. Bricht etwas ab, bleibt der bisherige Stand.
 import {createHash,randomUUID} from "node:crypto";
-import {AUFGABENSTATUS,initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
+import {AUFGABENSTATUS,ergaenzeAnforderung,initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
 import {exerciseErrors} from "../utils/scenarioScript.mjs";
 import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
 import {validateSimulationResponse} from "../utils/simulationContract.mjs";
@@ -40,7 +40,7 @@ export function releasedMessages(rows,state,{online,done,abNr=0,lauf=null}){
     if(offen&&leitung)continue;
     result.push({nr,rolle,massnahme,text:row.content,revision:row.revision,bestaetigen:offen,wartet:active.has("MS")&&row.completed_at==null&&!entry.directCommunication});
   }
-  return result;
+  return result.sort((a,b)=>a.nr-b.nr);
 }
 
 /** Nächstgelegene freie Einheit: Position des Fahrzeugs, sonst Standort der Feuerwehr. Gleich weit: größere Mannschaft zuerst. */
@@ -82,7 +82,15 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
       return {angehalten:state.angehalten,beendet:state.beendet};
     });
   }
-  const judge=(script,offen,m)=>recognize(script,m.text,{offen:offen.filter(o=>o.rolle===m.rolle)});
+  // Der Reihe nach: Kommen Anforderung und Ergänzung („200 Stück“) im selben Schritt an, kennt die zweite Meldung schon die erste.
+  const judge=(run,meldungen)=>{
+    let alle=run.state.offen;
+    return meldungen.map(m=>{
+      const offen=alle.filter(o=>o.rolle===m.rolle),urteil=m.massnahme?{erkannt:[{ziel:"f:"+m.massnahme,ort:"",menge:0}],unklar:false}:recognize(run.script,m.text,{offen});
+      for(const e of urteil.erkannt)if(e.ziel.startsWith("r:"))alle=ergaenzeAnforderung(alle,m.rolle,e).offen;
+      return {m,offen,...urteil};
+    });
+  };
   const pending=async(state,read,run,online)=>releasedMessages(await read.protocol.list(),state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr,lauf:run.id}).filter(m=>!m.wartet&&!m.massnahme);
   // In einer HTTP-Route ist die Sicht {state,read} schon offen. Eine zweite würde auf eine weitere Core-Verbindung warten.
   const lesen=(sicht,fn)=>sicht?fn(sicht.state,sicht.read):domain.snapshot(fn,{readOnly:true});
@@ -93,8 +101,8 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
     return lesen(sicht,async(state,read)=>{
       const run=await read?.simulationRun();
       if(!run||run.state.beendet||run.state.angehalten)return [];
-      return (await pending(state,read,run,online)).filter(m=>judge(run.script,run.state.offen,m).unklar).slice(0,5)
-        .map(m=>({nr:m.nr,revision:m.revision,...recognitionPrompt(run.script,{text:m.text,offen:run.state.offen.filter(o=>o.rolle===m.rolle)})}));
+      return judge(run,await pending(state,read,run,online)).filter(u=>u.unklar).slice(0,5)
+        .map(({m,offen})=>({nr:m.nr,revision:m.revision,...recognitionPrompt(run.script,{text:m.text,offen})}));
     });
   }
   // Doppelte Auslösung darf die Übungszeit nicht zweimal vorrücken. Zwischen Prozessen schützt zusätzlich der Schrittzähler.
@@ -120,10 +128,8 @@ export function createOperationalScenarioRun({domain,getOnlineRoles,loadGroupLoc
       const geoeffnet=new Set(await tx.protocolLocks.lockedNumbers());
       const released=releasedMessages(rows,state,{online,done:new Set(run.state.verarbeitet),abNr:run.abNr,lauf:run.id}).filter(m=>!geoeffnet.has(m.nr));
       const erkennung=[];
-      for(const m of released.filter(m=>!m.wartet)){
-        if(m.massnahme){erkennung.push({nr:m.nr,rolle:m.rolle,quelle:"Simulation",urteil:null,erkannt:[{ziel:"f:"+m.massnahme,ort:"",menge:0}]});continue;}
-        const {erkannt,unklar}=judge(run.script,run.state.offen,m);
-        if(!unklar){erkennung.push({nr:m.nr,rolle:m.rolle,quelle:"Regeln",urteil:null,erkannt});continue;}
+      for(const {m,erkannt,unklar} of judge(run,released.filter(m=>!m.wartet))){
+        if(!unklar){erkennung.push({nr:m.nr,rolle:m.rolle,quelle:m.massnahme?"Simulation":"Regeln",urteil:null,erkannt});continue;}
         const answer=answers.get(m.nr);
         // Noch nicht oder in einer anderen Fassung beurteilt: im nächsten Schritt.
         if(!answer||answer.revision!==m.revision)continue;

@@ -5,6 +5,12 @@ const fill=(text,values)=>text.replace(/\{\{(\w+)\}\}/g,(_,k)=>String(values[k])
 const STATE_VERSION=1;
 export const AUFGABENSTATUS=["Neu","In Bearbeitung","Erledigt"];
 
+/** Eine erkannte Anforderung mit der offenen derselben Stelle zusammenführen. Fehlt danach noch etwas, bleibt sie offen. */
+export function ergaenzeAnforderung(offen,rolle,{ziel,ort:neuerOrt,menge:neueMenge}){
+  const alt=offen.find(o=>o.rolle===rolle&&o.ziel===ziel),ort=neuerOrt||alt?.ort||"",menge=neueMenge||alt?.menge||0;
+  const fehlt=[...(ort?[]:["ort"]),...(menge?[]:["menge"])],rest=offen.filter(o=>o!==alt);
+  return {ort,menge,fehlt,offen:fehlt.length?[...rest,{rolle,ziel,ort,menge,fehlt}]:rest};
+}
 export function initialState(script){
   return {version:STATE_VERSION,minute:0,begonnen:false,beendet:false,angehalten:false,
     gefahren:Object.fromEntries(script.gefahren.map(g=>[g.id,{status:"wartet",stufe:0,massnahmen:{}}])),
@@ -87,11 +93,9 @@ export function scenarioStep(script,previous,{angemeldet=[],meldungen=[],einheit
         const hit=measures.find(x=>x.m.id===id);
         record(hit,{durch:msg.rolle,nr:msg.nr,ort:e.ort});answer(msg.nr,msg.rolle,hit.m.stelle,hit.m.bestaetigung);
       }else if(art==="r"){
-        const r=script.ressourcen.find(x=>x.id===id),i=state.offen.findIndex(o=>o.rolle===msg.rolle&&o.ziel===e.ziel);
-        const old=i<0?null:state.offen.splice(i,1)[0],ort=e.ort||old?.ort||"",menge=e.menge||old?.menge||0;
-        const fehlt=[...(ort?[]:["ort"]),...(menge?[]:["menge"])];
+        const r=script.ressourcen.find(x=>x.id===id),{ort,menge,fehlt,offen}=ergaenzeAnforderung(state.offen,msg.rolle,e);
+        state.offen=offen;
         if(fehlt.length){
-          state.offen.push({rolle:msg.rolle,ziel:e.ziel,ort,menge,fehlt});
           for(const f of fehlt)answer(msg.nr,msg.rolle,r.stelle,fill(script.rueckfragen[f],{bezeichnung:r.bezeichnung}),"Rueckfrage");
           continue;
         }

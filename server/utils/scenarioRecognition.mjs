@@ -91,6 +91,20 @@ export function verifyRecognition(script,raw){
   return checkSchema(recognitionSchema(script),parsed,"$")?null:parsed;
 }
 
+// Wörter, die in einer Antwort auf eine Rückfrage neben Menge und Ort stehen dürfen. Jedes andere Wort kann etwas Neues benennen
+// („Bitte 3 Hubschrauber entsenden“) und ergänzt deshalb nie eine offene Anforderung.
+const FUELLWORT=new RegExp("^(?:"+["bitte|danke|hallo|also|dann|noch|nun|jetzt|so|und|als|wie|es|wir|uns|ich|sie|ihre?r?|d(?:er|ie|as|en|em|es)|eine?[nmrs]?",
+  "nach|zu[rm]?|an|am|bei|beim|in|im|ins|auf|fuer|vor|von|vom|davon|dort|dorthin|hin|direkt|ca|circa|etwa|rund|ungefaehr|mindestens|maximal|genau|insgesamt|gesamt",
+  "stueck|stk|stueckzahl|menge|anzahl|ort|lieferort|zielort|einsatzort|einsatzstelle|ziel|adresse|strasse|nr|nummer|km|angabe|nachtrag|ergaenzung|antwort|rueckfrage|meldung|anforderung|bestellung|lieferung",
+  "ist|sind|waeren?|wird|werden|soll|sollen|muss|muessen|brauchen?|benoetigen?|benoetigt|gebraucht|erforderlich|notwendig|noetig|geliefert|(?:an)?liefern|bringen|(?:ent)?senden|schicken|zustellen",
+  "sofort|dringend|rasch|schnell|umgehend|moeglichst?"].join("|")+")$");
+const woerter=text=>norm(text).match(/[a-z]+/g)??[];
+/** Besteht der Text nur aus Menge, Ort und Füllwörtern, ist er eine Antwort auf die Rückfrage zu dieser Anforderung. */
+function nurErgaenzung(script,source,ziel){
+  const r=script.ressourcen.find(x=>"r:"+x.id===ziel),bekannt=new Set([...NUMBERS,...woerter(r?.einheit),...woerter(r?.bezeichnung),...script.orte.flatMap(o=>[o.name,...o.auch].flatMap(woerter))]);
+  const rest=script.orte.flatMap(o=>[o.name,...o.auch]).map(norm).sort((a,b)=>b.length-a.length).reduce((t,w)=>t.replace(new RegExp("(?<![a-z0-9])"+esc(w)+"[a-z]*","g")," "),source);
+  return woerter(rest).every(w=>bekannt.has(w)||FUELLWORT.test(w)||NUMBERS.some((n,i)=>i>1&&new RegExp(`^${n}e?n?$`).test(w)));
+}
 const LIEFERN=/\b(ge)?(liefer|schick|bring|send|stell|benoetig|brauch)/;
 /** Ziele: r: Anforderung, m: Auftrag, a: Auskunft des Drehbuchs, v: Frage nach dem Vorrat, s: Frage nach dem Stand einer Maßnahme,
  * k: Angabe ohne eindeutige Anforderung.
@@ -128,7 +142,7 @@ export function recognize(script,text,{offen=[]}={}){
   const source=norm(text),intent=ruleIntent(text);
   if(!erkannt.length&&offen.length&&intent==="auftrag"){
     const menge=quantities(script,source)[0]?.value??0,ort=script.orte.find(o=>positions(source,[o.name,...o.auch]).length)?.id??"";
-    const passend=offen.filter(o=>o.fehlt.includes("menge")&&menge||o.fehlt.includes("ort")&&ort);
+    const passend=offen.filter(o=>(o.fehlt.includes("menge")&&menge||o.fehlt.includes("ort")&&ort)&&nurErgaenzung(script,source,o.ziel));
     // Passt die kurze Antwort zu mehreren offenen Anforderungen, wird nachgefragt statt geliefert.
     if(passend.length>1)add({ziel:"k:offen",ort:"",menge:0});
     else for(const o of passend)add({ziel:o.ziel,ort:o.fehlt.includes("ort")?ort:"",menge:o.fehlt.includes("menge")?menge:0});

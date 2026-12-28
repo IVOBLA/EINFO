@@ -142,6 +142,13 @@ pruefe("Meldung an eine besetzte Stabsstelle veranlasst außen nichts, an eine u
   await neu(["LTSTB","S2","S3"]);await bis(5);const nr=await sende("S2",damm,{an:"S4",bestaetigt:false});await step();
   assert.deepEqual((await stand()).state.verarbeitet,[nr]);
 });
+pruefe("Anforderung und Ergänzung im selben Schritt: geliefert, ohne Sprachmodell; fremder Auftrag ergänzt nichts (Codex)",async()=>{
+  await neu(voll);await bis(5);modell=async()=>assert.fail("Modell gefragt");
+  await sende("S4","Bitte Sandsäcke zur Tiebelbrücke liefern.");await sende("S3","Bitte Pumpen zum Hauptplatz schicken.");await sende("S4","200 Stück");await step();
+  let z=(await stand()).state;assert.equal(z.bestand.sandsaecke,300);assert.deepEqual(z.offen.map(o=>[o.rolle,o.ziel]),[["S3","r:pumpen"]]);assert.equal(z.verarbeitet.length,3);
+  modell=null;await sende("S3","Bitte 3 Hubschrauber entsenden");await step();z=(await stand()).state;
+  assert.deepEqual([z.bestand.pumpen,z.offen.length],[vorrat(template).pumpen,1]);
+});
 pruefe("Status und unklare Meldungen kommen mit der einen offenen Core-Verbindung aus (Codex)",async()=>{
   await neu(voll);await bis(5);await sende("S4","Wie geht es dem Weltfrieden?");
   const lauf2=createOperationalScenarioRun({domain:{snapshot:()=>assert.fail("zweite Verbindung")},getOnlineRoles:async()=>online});
