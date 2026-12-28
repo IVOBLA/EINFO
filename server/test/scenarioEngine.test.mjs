@@ -208,6 +208,14 @@ test("Mengen gehören nur zu dem Material, bei dem sie stehen, sonst Rückfrage;
     ["Bitte 200 bereits gefüllte Sandsäcke zur Tiebelbrücke.",[sand(200)]],["Bitte Sandsäcke zur Tiebelbrücke, 200 Stück.",[sand(200)]],["Sandsäcke zur Tiebelbrücke, wir brauchen 200.",[sand(200)]]
   ])assert.deepEqual(recognize(script,text),{erkannt:soll,unklar:false},text);
 });
+test("Bitte um Bestätigung oder Auskunft, Ankündigung und Bericht bestellen nichts (Codex)",()=>{
+  const bestellt=text=>recognize(script,text).erkannt.some(e=>/^[rm]:/.test(e.ziel)),t="200 Sandsäcke zur Tiebelbrücke";
+  for(const text of [`Können Sie bestätigen, dass ${t} geliefert wurden?`,`Könnten Sie uns sagen, wann Sie ${t} liefern?`,`Können wir davon ausgehen, dass ${t} kommen?`,`Bitte um Bestätigung, dass ${t} geliefert werden.`,
+    "Bitte bestätigen Sie die Lieferung von 200 Sandsäcken zur Tiebelbrücke.","Können Sie bestätigen, dass das Altenheim evakuiert wurde?","Bitte bestätigen, dass das Altenheim evakuiert wird.",
+    `Wir werden ${t} liefern.`,`${t} treffen um 10 Uhr ein.`,`${t} kommen in 10 Minuten.`,`Der Bauhof soll ${t} geliefert haben.`,"Zur Info: 200 Sandsäcke an der Tiebelbrücke."])assert.equal(bestellt(text),false,text);
+  for(const text of [`Können Sie ${t} liefern und mitteilen, wann sie eintreffen?`,`Können Sie veranlassen, dass ${t} geliefert werden?`,`${t}, bitte bestätigen.`,`Bitte ${t} liefern und Eintreffen melden.`,
+    `Der Bauhof soll ${t} liefern.`,`Wir werden ${t} brauchen.`,"Können Sie das Altenheim evakuieren?"])assert.equal(bestellt(text),true,text);
+});
 test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];
   for(const [text,soll] of [

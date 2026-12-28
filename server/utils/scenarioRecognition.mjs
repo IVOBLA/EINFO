@@ -77,18 +77,31 @@ const BERICHT=/\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschloss
 const PARTIZIP="(?!(?:benoetigt|gebraucht|gefordert|angefordert|beantragt|angeordnet|genuegt|erbeten|gebeten|gewuenscht|bereit|bericht|gesamt|gebiet|gewicht|gemeinden|gebaeuden|gebieten|geraeten)\\b)(?:[a-z]{0,6}ge[a-z]{2,}(?:t|en)|[a-z]{2,}iert|(?:be|ver|er|ent|ueber|unter|zer)[a-z]{2,}t|uebernommen|uebergeben|erhalten|bekommen|vergeben|verladen|verlassen|begonnen)\\b";
 const LAUFEND=new RegExp(`\\b(?:ist|sind|war|waren|hat|haben|habe|wird|werden|wurden?)\\b.*\\b${PARTIZIP}|\\b${PARTIZIP}[ .]*$`+
   "|\\bwir (?:liefern|bringen|transportieren|verlegen|verbauen|fuellen|evakuieren|raeumen|holen|schicken|verteilen)\\b|\\S \\S*.*\\b(?:liefert|bringt|transportiert|verlegt|verbaut|evakuiert|raeumt|holt|fuellt|verteilt|schickt)\\b"+
-  "|\\b(?:auf dem weg|in zustellung|auf lager|im gange?|laeuft|liegen|liegt|lagern|lagert|reich(?:en|t) aus)\\b|\\bwir haben\\b(?!.*\\bbedarf\\b)");
+  "|\\b(?:auf dem weg|in zustellung|auf lager|im gange?|laeuft|liegen|liegt|lagern|lagert|reich(?:en|t) aus)\\b|\\bwir haben\\b(?!.*\\bbedarf\\b)"+
+  // Ankündigungen: „Wir werden … liefern“, „treffen um 10 Uhr ein“, „kommen in 10 Minuten“.
+  "|\\b(?:wird|werden?)\\b.*\\b(?:liefern|bringen|schicken|transportieren|verlegen|evakuieren|raeumen)[ .]*$|\\b(?:treffen|trifft)\\b.*\\bein\\b|\\b(?:kommen|kommt)\\b.*\\b(?:an|(?:in|um|gegen) \\d+)|^\\s*(?:zur|als) (?:info|information|kenntnis)\\b");
 const KEIN_BERICHT=/\b(bitte|ersuchen?|brauch(e|en|t)|benoetig(e|en|t)|wann|wo|wie|ob|welche[rmsn]?|muss|muessen|soll|sollen|sollten|zu (liefern|bringen|evakuieren|raeumen))\b/;
 // „Schickt uns 200 Sandsäcke, der Damm hält nicht mehr lange“: Die Verneinung im Nachsatz sagt nichts ab.
 const IMPERATIV=/^\s*(?:[^:,]{1,40}: )?(?:schickt|bringt|liefert|sendet|entsendet|stellt|evakuiert|raeumt)\b/;
 const BESTELLT=/\b(bitte|ersuchen?) um (dringende |rasche |sofortige )?(lieferung|zusendung|zustellung|bereitstellung|beistellung|entsendung|evakuierung|raeumung)/;
 const laeuft=source=>LAUFEND.test(source)&&!KEIN_BERICHT.test(source);
 const FRAGE=/\?|\b(wie (steht|hoch|viele?|ist|lange|weit|steht)|welche[rmsn]?|wann|wo|ob)\b|\bbitte um (meldung|auskunft|bekanntgabe|mitteilung|lagebericht|rueckmeldung)|\bersuche um (meldung|auskunft|bekanntgabe|mitteilung|lagebericht|rueckmeldung)/;
+// Wer um Bestätigung oder Auskunft bittet, bestellt nichts: „Können Sie bestätigen, dass 200 Sandsäcke geliefert wurden?“. Steht die
+// Tätigkeit davor, bleibt es ein Auftrag: „Können Sie 200 Sandsäcke liefern und mitteilen, wann sie eintreffen?“.
+const AUSKUNFT="(?:bestaetig(?:en|ung)|sagen|mitteil(?:en|ung)|(?:rueck)?meld(?:en|ung)|bekannt ?geben|informieren|erklaeren|angeben|nennen|auskunft|information)";
+const NUR_AUSKUNFT=new RegExp(`^\\s*(?:[^:,]{1,40}: )?(?:(?:bitte|wir|ich|ersuchen?|bitten|um|sie|uns|mir|kurze?|rasche?|noch|eine|die) )*${AUSKUNFT}\\b`);
+const NEBENSATZ=new RegExp(`\\b(?:${AUSKUNFT}|dass|ob|wann|wie|wo|warum|welche[rmsn]?)\\b`);
+const TUN=/\b(?:(?:an|aus|zu|ab|be|ent|ver|bereit|zur verfuegung )?(?:liefern|bringen|schicken|senden|stellen|holen|legen|teilen|lassen|sorgen|fuehren|fahren)|evakuieren|raeumen|organisieren|veranlassen|besorgen|beauftragen|transportieren|sperren|sichern|haben|bekommen|erhalten)\b/;
+function bittetUmTat(source){
+  const ab=source.search(NEBENSATZ);
+  return BITTE.test(source)&&(ab<0||TUN.test(source.slice(0,ab)));
+}
 export function ruleIntent(text){
   const source=norm(text);
-  if(/\?/.test(text)&&!ABSAGE.test(source.split("?")[0]))return BITTE.test(source)?"auftrag":"frage";
+  if(/\?/.test(text)&&!ABSAGE.test(source.split("?")[0]))return bittetUmTat(source)?"auftrag":"frage";
+  if(/\b(geliefert|gebracht|geschickt|evakuiert|geraeumt) haben\b/.test(source))return "bericht";
   if(IMPERATIV.test(source)&&!ABSAGE.test(source.split(",")[0]))return "auftrag";
-  return ABSAGE.test(source)?"absage":BESTELLT.test(source)?"auftrag":BERICHT.test(source)||laeuft(source)?"bericht":FRAGE.test(source)?"frage":"auftrag";
+  return ABSAGE.test(source)?"absage":NUR_AUSKUNFT.test(source)?"frage":BESTELLT.test(source)?"auftrag":BERICHT.test(source)||laeuft(source)?"bericht":FRAGE.test(source)?"frage":"auftrag";
 }
 
 /** Prüft die Modellantwort auf exaktes JSON mit genau den erlaubten Werten. null = unbrauchbar. */
