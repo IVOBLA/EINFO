@@ -414,6 +414,8 @@ export function migrationsForRole(role) {
     async up(client){await client.query(await readFile(new URL("./migrations/config-047.sql",import.meta.url),"utf8"));}});
   if(role==="config") migrations.push({version:48,description:"Situation prompts use counted operational data with references",
     async up(client){await client.query(await readFile(new URL("./migrations/config-048.sql",import.meta.url),"utf8"));}});
+  if(role==="config") migrations.push({version:49,description:"Delivered prompt templates of December 2026 reach existing installations",
+    async up(client){await client.query(await readFile(new URL("./migrations/config-049.sql",import.meta.url),"utf8"));}});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

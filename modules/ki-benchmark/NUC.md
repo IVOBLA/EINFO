@@ -56,9 +56,8 @@ Config-Modulrevision 3).
    eines beendeten Stabs sind beide zulässig; der Benchmark verwendet ohnehin nur den fiktiven Ausgangszustand.
 2. Sicherung, Scan, Druck und Indexaufbau abschließen. Den Whisper-Worker stoppen, er belegt sonst GPU-Speicher.
 3. Unter KI-Modell-Verwaltung → Modellbenchmark mit entsperrtem Master-Key **Ausführung freigeben**.
-4. Sitzungsdauer: Status und Steuerung verlängern die Sitzung nicht (Standard 15 Minuten). Unter
-   „Sitzungseinstellungen“ die „Automatische Abmeldung nach Inaktivität (Minuten)“ für das Fenster erhöhen oder Pausen
-   einplanen.
+4. Die Sitzungsdauer muss nicht erhöht werden: Gestartete Läufe gehen nach einer automatischen Abmeldung weiter. Zum
+   Ansehen des Fortschritts neu anmelden, sobald der laufende Lauf beendet ist.
 
 Nicht mehr nötig (erledigt der Laufstart selbst):
 
@@ -120,8 +119,15 @@ Im Adminpanel unter KI-Modell-Verwaltung → Modellbenchmark mit entsperrtem Mas
 geöffnet lassen. „Pausieren“ hält an der nächsten Fallgrenze; dieselbe Lauf-ID später mit „Fortsetzen“ weiterführen.
 
 Mehrere geplante Läufe startet „Alle geplanten nacheinander starten“ automatisch hintereinander, bei angekreuzten Läufen
-nur diese. Vorher alle Einstellungen speichern und die automatische Abmeldung länger einstellen als den längsten Lauf.
-Nach einem Neustart von ESAS bleiben die übrigen Läufe geplant und sind erneut zu starten.
+nur diese. Vorher alle Einstellungen speichern.
+
+**Blockierter Start:** ESAS wartet zwei Minuten auf laufende Anfragen und Hintergrundvorgänge und auf eine Sicherung oder
+einen Scan bis zu 30 Minuten. Hängt ein Vorgang, beendet sich der Dienst `kanban-server` selbst (Exit-Code 75), systemd
+startet ihn neu, und die Läufe gehen nach etwa 20 Sekunden weiter, höchstens einmal je Lauf. Voraussetzung ist
+`Restart=on-failure` oder `always` in der Dienstdatei (Standard der Installation). Danach den Master-Key neu entsperren
+und den Auto-Import bei Bedarf einschalten. Was blockiert hat, steht im technischen Protokoll `POSTGRES_RESTORE.log`
+(Ereignis `drain-timeout`, Feld `tag`). Nach einem anderen Neustart von ESAS bleiben die übrigen Läufe geplant und sind
+erneut zu starten.
 
 Bei der Hochwasserübung enthält das Prüfpaket je Schritt die von Core bestätigten Operationen
 (`appliedOperations`, ohne Bestätigung `null`). Vom vollständigen Nachrichtenverlauf wird nur die SHA-256-Prüfsumme
@@ -203,7 +209,7 @@ Core-Modulrevision 5 zeigen „Grund nicht erfasst“.
 | `MASTER_LOCKED` | Master-Lock aktiv | Master-Key entsperren und den Lauf erneut starten. |
 | `OTHER_OPERATION` | Anderer Vorgang läuft: Simulation, Meldezettel-Scan oder Sicherung | Vorgang abwarten oder beenden und den Lauf erneut starten. |
 | `EXTERNAL_ACCESS` | Fremder Datenbankzugriff oder Import aktiv | Offene Datenbankprogramme (psql, pgAdmin) und andere Programme mit Datenbankzugriff schließen, laufenden Import abwarten und den Lauf erneut starten. |
-| `OPEN_REQUESTS` | Offene Anfragen oder Hintergrundvorgänge wurden nicht rechtzeitig beendet | Andere ESAS-Fenster schließen und den Lauf erneut starten. Wiederholt sich der Fehler, den ESAS-Dienst neu starten. |
+| `OPEN_REQUESTS` | Offene Anfragen oder Hintergrundvorgänge wurden nicht rechtzeitig beendet | ESAS wartet darauf und startet sich bei Bedarf selbst neu. Bleibt der Fehler bestehen, den ESAS-Dienst neu starten und den Lauf erneut starten. |
 | `MAINTENANCE_LOCK` | Exklusive Wartungssperre nicht erhalten oder verloren | Andere Wartung abwarten und den Lauf erneut starten. Bleibt die Sperre bestehen, muss die Systemadministration die Wiederherstellung prüfen. |
 | `STORAGE_FAILED` | Laufdaten konnten nicht gespeichert oder gelesen werden | Datenbankdienst und freien Speicherplatz prüfen und den Lauf neu planen. |
 | `UNKNOWN` | Unbekannter Fehler | Details im Serverlog. |

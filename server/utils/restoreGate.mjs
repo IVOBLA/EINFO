@@ -12,8 +12,13 @@ export function isRestoreReadOnlyStream(method,path) {
 }
 // A closed socket does not finish a handler. Express may still call end()
 // after completing its database work, even though no response can be sent.
+// A file or stream piped into the response is different: Node detaches it from
+// the closed socket and end() never follows. Without the "pipe" case every
+// cancelled download (video preview, PDF, attachment) counted as an open
+// request until the next restart and blocked maintenance.
 export function trackRestoreResponse(res,release){
-  let ended=false;
+  let ended=false,piped=false,closed=false;
+  res.on("pipe",()=>{piped=true;if(closed)release();});
   const end=res.end;
   res.end=function(...args){
     ended=true;
@@ -22,7 +27,8 @@ export function trackRestoreResponse(res,release){
   };
   res.once("finish",release);
   res.once("close",()=>{
-    if(ended||res.writableFinished)release();
+    closed=true;
+    if(ended||piped||res.writableFinished)release();
     else release.markDisconnected();
   });
 }

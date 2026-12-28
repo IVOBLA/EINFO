@@ -39,7 +39,7 @@ export const FAILURES=Object.freeze({
   MASTER_LOCKED:entry("Master-Lock aktiv","Master-Key entsperren und den Lauf erneut starten."),
   OTHER_OPERATION:entry("Anderer Vorgang läuft: Simulation, Meldezettel-Scan oder Sicherung","Vorgang abwarten oder beenden und den Lauf erneut starten."),
   EXTERNAL_ACCESS:entry("Fremder Datenbankzugriff oder Import aktiv","Offene Datenbankprogramme (psql, pgAdmin) und andere Programme mit Datenbankzugriff schließen, laufenden Import abwarten und den Lauf erneut starten."),
-  OPEN_REQUESTS:entry("Offene Anfragen oder Hintergrundvorgänge wurden nicht rechtzeitig beendet","Andere ESAS-Fenster schließen und den Lauf erneut starten. Wiederholt sich der Fehler, den ESAS-Dienst neu starten."),
+  OPEN_REQUESTS:entry("Offene Anfragen oder Hintergrundvorgänge wurden nicht rechtzeitig beendet","ESAS wartet darauf und startet sich bei Bedarf selbst neu. Bleibt der Fehler bestehen, den ESAS-Dienst neu starten und den Lauf erneut starten."),
   MAINTENANCE_LOCK:entry("Exklusive Wartungssperre nicht erhalten oder verloren","Andere Wartung abwarten und den Lauf erneut starten. Bleibt die Sperre bestehen, muss die Systemadministration die Wiederherstellung prüfen."),
   STORAGE_FAILED:entry("Laufdaten konnten nicht gespeichert oder gelesen werden","Datenbankdienst und freien Speicherplatz prüfen und den Lauf neu planen."),
   UNKNOWN:entry("Unbekannter Fehler","Details im Serverlog.")

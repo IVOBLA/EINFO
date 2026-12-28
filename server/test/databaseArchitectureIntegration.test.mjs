@@ -65,7 +65,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
       const owner=await connectOwner("einfo_config");
       try{
         const installationId=randomUUID(),migrations=migrationsForRole("config");
-        assert.equal(DATABASE_SCHEMA_VERSIONS.config,48);
+        assert.equal(DATABASE_SCHEMA_VERSIONS.config,49);
         assert.equal(DATABASE_SCHEMA_VERSIONS.core,33);
         await applyDatabaseMigrations(owner,{role:"config",installationId,migrations:migrations.slice(0,41)});
         const before=(await owner.query("SELECT * FROM public.incident_types ORDER BY sort_order,name")).rows;
@@ -148,6 +148,23 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
             await install(seed,{...seed,[question]:"Eigene Frage {{disasterSummary}}"});
             [standard,saved]=await read();
             assert.deepEqual([standard,saved.settings[question],saved.revision],[seed,"Eigene Frage {{disasterSummary}}",3]);
+            statements=[sql47];
+          }
+          // Config 49: texts delivered earlier reach existing installations, edited ones stay.
+          {
+            const sql49=await fs.readFile(new URL("../db/migrations/config-049.sql",import.meta.url),"utf8"),hash=text=>createHash("sha256").update(text).digest("hex");
+            const [task,analysisUser]=["task_section_first_step.txt","situation_analysis_user.txt"];
+            const old49={...seed,[task]:seed[task].replace("S3: Kräfteeinteilung (ÖBFV E-31 S. 11) und Einsatzplanung auf Grundlage des EL-Entschlusses (SKKM S. 43)","S3: Einsatzmittel-Koordination"),
+              [analysisUser]:seed[analysisUser].replace("Erstelle nur bei konkretem aktuellem Handlungsbedarf rollenspezifische Handlungsvorschläge; andernfalls leere Liste","Erstelle für JEDE Stabsrolle konkrete Handlungsvorschläge")};
+            for(const name of [task,analysisUser]){assert.notEqual(old49[name],seed[name]);assert.ok(sql49.includes(hash(old49[name])),name);}
+            statements=[sql49];
+            await install(old49,{...old49,[analysisUser]:"Eigene Fassung {{disasterSummary}}"});
+            const [standard,saved]=await read();
+            assert.deepEqual(standard,seed);
+            assert.deepEqual(saved,{settings:{...seed,[analysisUser]:"Eigene Fassung {{disasterSummary}}"},revision:4,changed_by:"system:migration-049"});
+            // Current or edited texts: no write, no new revision.
+            await install(seed,{...seed,[task]:"Eigene Aufgaben"});
+            assert.deepEqual((await read())[1],{settings:{...seed,[task]:"Eigene Aufgaben"},revision:3,changed_by:"42"});
             statements=[sql47];
           }
           // Repeating the statement or a fresh installation changes nothing.

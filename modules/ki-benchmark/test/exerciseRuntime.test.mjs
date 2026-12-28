@@ -19,7 +19,8 @@ function setup(extra={}){
       create:assert.fail,listCustomCases:assert.fail,load:async()=>{throw Error("PRIVATE");},...extra.repository},
     markers:{read:async()=>marker,acquire:async request=>{state.locks++;return marker=request;},
       release:async()=>{state.releases++;marker=null;},checkPeers:async()=>{}},
-    readSession:async token=>token==="valid"?{user:{id:5,username:"einsatzleiter\n",admin:state.admin}}:null,
+    readSession:async token=>token==="valid"&&!state.expired?{user:{id:5,username:"einsatzleiter\n",admin:state.admin}}:null,
+    readUser:async actor=>state.removed?null:{id:Number(actor),admin:state.admin},restart:extra.restart,
     hasAdmin:user=>user.admin,isUnlocked:()=>state.unlocked,readWorkspace:async()=>state.workspace,
     processes:()=>state.processes,scanStats:()=>state.scan,backupIdle:()=>state.idle,
     externalWritersStopped:extra.externalWritersStopped??(async()=>state.external),rollbackTransaction:assert.fail,dataDir:".",getOnlineRoles:assert.fail,
@@ -111,8 +112,8 @@ test("Dienste werden wiederhergestellt, wenn der Start abgelehnt wird; ein laufe
   const log=[];
   let reads=0;
   const services={stop:async()=>{log.push("stop");return {fetcher:true};},restore:async()=>{log.push("restore");}};
-  // The runtime reads the grant before stopping; the manager re-reads it and refuses.
-  const {call}=setup({services,repository:{settings:async()=>({enabled:++reads===1})}});
+  // The runtime reads the grant twice before stopping; the manager re-reads it and refuses.
+  const {call}=setup({services,repository:{settings:async()=>({enabled:++reads<=2})}});
   assert.equal((await call("start")).code,409);
   assert.deepEqual(log,["stop","restore"]);
   const blocked=setup({services:{stop:async()=>{throw Object.assign(Error("Einmaliger Import läuft"),{status:409});},restore:assert.fail}});
@@ -184,7 +185,7 @@ test("Warteschlange: alle Läufe nacheinander, Dienste erst am Ende, je Lauf eig
   assert.deepEqual([after.queue,after.lastQueue],[null,{total:3,completed:0,failed:3,open:0,reason:null}]);
   assert.deepEqual([state.locks,state.releases],[3,3],"je Lauf eine eigene Wartungssperre");
 });
-test("Warteschlange endet bei Fehler auf Wunsch, bei gesperrtem Master-Key, abgelaufener Sitzung und aktivem Stab immer",async()=>{
+test("Warteschlange endet bei Fehler auf Wunsch, bei gesperrtem Master-Key, entzogenen Rechten und aktivem Stab immer",async()=>{
   const run=async(change,body={})=>{
     const context=setup({repository:{load:async()=>{change?.(context.state);throw new BenchmarkFailure("MODEL_CHANGED");}}});
     assert.equal((await context.call("queue",{body:{runIds:ids,...body}})).code,202);
@@ -194,7 +195,8 @@ test("Warteschlange endet bei Fehler auf Wunsch, bei gesperrtem Master-Key, abge
   };
   assert.deepEqual(await run(null,{continueOnFailure:false}),{total:3,completed:0,failed:1,open:2,reason:FAILURES.MODEL_CHANGED.text});
   assert.deepEqual(await run(state=>{state.unlocked=false;}),{total:3,completed:0,failed:1,open:2,reason:"Master-Lock aktiv"});
-  assert.match((await run(state=>{state.admin=false;})).reason,/Sitzung abgelaufen/);
+  assert.match((await run(state=>{state.admin=false;})).reason,/Keine Administratorrechte/);
+  assert.match((await run(state=>{state.removed=true;})).reason,/Keine Administratorrechte/);
   assert.match((await run(state=>{state.workspace={...state.workspace,active:true};})).reason,/kein Stab aktiv/);
 });
 test("Warteschlange versucht einen kurz blockierten Start erneut und lässt den Rest sonst geplant",async()=>{
@@ -232,4 +234,102 @@ test("Warteschlange lässt sich auch zwischen zwei Startversuchen beenden",async
     assert.equal(loads,before,"kein weiterer Start");
     assert.deepEqual((await call("status")).data.lastQueue,{total:3,completed:0,failed:0,open:3,reason});
   }
+});
+
+const stuck=()=>{throw new BenchmarkFailure("OPEN_REQUESTS");};
+test("Eine abgelaufene Anmeldung beendet eine gestartete Warteschlange nicht",async()=>{
+  const {call,runtime,state}=setup({repository:{load:async()=>{state.expired=true;throw new BenchmarkFailure("MODEL_CHANGED");}}});
+  assert.equal((await call("queue",{body:{runIds:ids}})).code,202);
+  await runtime.settle();
+  assert.equal((await call("status")).code,403,"die Anmeldung selbst bleibt abgelaufen");
+  state.expired=false;
+  assert.deepEqual((await call("status")).data.lastQueue,{total:3,completed:0,failed:3,open:0,reason:null});
+});
+test("Einzelstart wartet auf eine laufende Sicherung und startet danach selbst",async()=>{
+  let waits=0;const seen=[];
+  const context=setup({wait:async()=>{
+      const {queue,active}=(await context.call("status")).data;seen.push([active,queue.single,queue.current,queue.waiting.code]);
+      if(++waits===20)context.state.idle=true;
+    },repository:{load:async()=>{throw new BenchmarkFailure(context.state.idle?"MODEL_CHANGED":"OTHER_OPERATION");}},
+    restart:{available:assert.fail,request:assert.fail}});
+  context.state.idle=false;
+  assert.deepEqual(await context.call("start"),{code:202,data:{runId:id,phase:"accepted"}});
+  await context.runtime.settle();
+  assert.equal(waits,20);
+  assert.deepEqual(seen[0],[null,true,id,"OTHER_OPERATION"]);
+  const {last,lastQueue}=(await context.call("status")).data;
+  assert.deepEqual([last.errorCode,lastQueue],["MODEL_CHANGED",null]);
+});
+test("Ein laufender Einmal-Import beim ersten Start wird abgewartet statt gemeldet",async()=>{
+  let stops=0;
+  const services={stop:async()=>{if(++stops<3)throw Object.assign(Error("Einmaliger Import läuft"),{status:409,failureCode:"OTHER_OPERATION"});return {};},restore:async()=>{}};
+  const {call,runtime}=setup({services,repository:{load:async()=>{throw new BenchmarkFailure("MODEL_CHANGED");}}});
+  assert.deepEqual(await call("queue",{body:{runIds:ids}}),{code:202,data:{runId:ids[0],phase:"accepted",queued:2}});
+  await runtime.settle();
+  assert.equal(stops,5);
+  assert.deepEqual((await call("status")).data.lastQueue,{total:3,completed:0,failed:3,open:0,reason:null});
+});
+test("Hängende Vorgänge: ESAS startet einmal neu und setzt die Läufe ohne Sitzung und Master-Key fort",async()=>{
+  let note=null,exits=0;const log=[];
+  const restart={available:async()=>true,request:async value=>{exits++;note=structuredClone(value);},take:async()=>{const value=note;note=null;return value;}};
+  const services={stop:async()=>({chatbot:true,fetcher:false,worker:false}),restore:async snapshot=>{log.push(snapshot);}};
+  const before=setup({services,restart,repository:{load:async runId=>{if(runId===ids[1])stuck();throw new BenchmarkFailure("MODEL_CHANGED");}}});
+  await before.call("queue",{body:{runIds:ids,externalWritersConfirmed:true}});await before.runtime.settle();
+  assert.deepEqual([exits,log],[1,[]],"die Dienste startet erst der neue Prozess");
+  assert.deepEqual(note,{actor:"5",runIds:ids.slice(1),total:3,completed:0,failed:1,continueOnFailure:true,confirmed:true,single:false,
+    restartedRun:ids[1],snapshot:{chatbot:true,fetcher:false,worker:false}});
+  // New process: nobody is logged in and the master key is locked.
+  const loaded=[];
+  const after=setup({services:{...services,stop:async()=>({chatbot:false})},restart,repository:{load:async runId=>{loaded.push(runId);throw new BenchmarkFailure("MODEL_CHANGED");}}});
+  after.state.unlocked=false;after.state.expired=true;
+  assert.equal(await after.runtime.resume(),true);
+  await after.runtime.settle();
+  assert.deepEqual(loaded,ids.slice(1));
+  assert.deepEqual(log,[{chatbot:true,fetcher:false,worker:false}]);
+  after.state.expired=false;
+  assert.deepEqual((await after.call("status")).data.lastQueue,{total:3,completed:0,failed:3,open:0,reason:null,restarted:true});
+  // The exception ends with these runs.
+  assert.equal((await after.call("queue",{body:{runIds:ids}})).code,423);
+  assert.equal(await after.runtime.resume(),false);
+});
+test("Beginnt vor dem Neustart eine Sicherung, wird ihr Ende abgewartet",async()=>{
+  let waits=0,notes=0,loads=0;
+  const context=setup({wait:async()=>{context.state.idle=++waits>5;},restart:{available:async()=>true,request:async()=>{notes++;assert.equal(context.state.idle,true);}},
+    repository:{load:async()=>{loads++;stuck();}}});
+  await context.call("start");await context.runtime.settle();
+  assert.deepEqual([notes,loads],[1,1],"kein weiterer Startversuch vor dem Neustart");
+});
+test("Kein zweiter Neustart für denselben Lauf, der Rest bleibt geplant",async()=>{
+  const note={actor:"5",runIds:ids,total:3,completed:0,failed:0,continueOnFailure:true,confirmed:true,single:false,restartedRun:ids[0],snapshot:{}};
+  const {call,runtime}=setup({restart:{available:async()=>true,request:assert.fail,take:async()=>note},repository:{load:async()=>stuck()}});
+  await runtime.resume();await runtime.settle();
+  assert.deepEqual((await call("status")).data.lastQueue,{total:3,completed:0,failed:0,open:3,reason:FAILURES.OPEN_REQUESTS.text,restarted:true});
+});
+test("Kein Neustart bei Sicherung, Scan, Unterprozess, aktivem Stab, ohne systemd oder nach „Beenden“",async()=>{
+  const cases={
+    sicherung:state=>{state.idle=false;},scan:state=>{state.scan={waiting:0,running:1};},
+    unterprozess:state=>{state.processes={...state.processes,children:{...off,running:true}};},
+    stab:state=>{state.workspace={...state.workspace,active:true};}};
+  for(const [name,change] of Object.entries(cases)){
+    const context=setup({restart:{available:async()=>true,request:async()=>assert.fail(name)},repository:{load:async()=>{change(context.state);stuck();}}});
+    await context.call("start");await context.runtime.settle();
+  }
+  const dev=setup({restart:{available:async()=>false,request:assert.fail},repository:{load:async()=>stuck()}});
+  await dev.call("start");await dev.runtime.settle();
+  assert.deepEqual((await dev.call("status")).data.lastQueue,{total:1,completed:0,failed:0,open:1,reason:FAILURES.OPEN_REQUESTS.text,single:true});
+  const ended=setup({wait:async()=>{await ended.call("pause",{},id);},restart:{available:async()=>true,request:assert.fail},repository:{load:async()=>stuck()}});
+  await ended.call("start");await ended.runtime.settle();
+  assert.equal((await ended.call("status")).data.lastQueue.reason,"Auf Anforderung pausiert");
+});
+test("Ein hängender Vorgang wird zwei Minuten abgewartet",async t=>{
+  t.mock.timers.enable({apis:["setTimeout"]});
+  const {call,runtime,gate,state}=setup({repository:{load:async()=>({id,status:"queued",plan:[]})}});
+  const finish=gate.begin("http");
+  assert.equal((await call("start")).code,202);
+  for(let i=0;i<20;i++)await new Promise(resolve=>setImmediate(resolve));
+  t.mock.timers.tick(119000);await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual([gate.active,state.locks],[true,0]);
+  finish();
+  await runtime.settle();
+  assert.equal(gate.active,false);
 });

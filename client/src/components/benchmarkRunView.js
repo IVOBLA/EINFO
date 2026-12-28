@@ -93,15 +93,21 @@ export function queueSelection(runs,selected,canStart){
   const chosen=possible.filter(run=>selected.has(run.id));
   return {possible,runs:chosen.length?chosen:possible,selected:chosen.length>0};
 }
+// Shown in both start dialogs: a blocked start may restart the service.
+export const START_RESTART="Wartet beim Start noch ein Vorgang, versucht ESAS es selbst erneut. Endet er nicht, startet ESAS sich einmal neu und setzt die Läufe fort. Danach muss der Master-Key neu entsperrt werden.";
 export function queueQuestion(runs,continueOnFailure){
   return runs.length+(runs.length===1?" Lauf":" Läufe")+" nacheinander starten?\n\n"+runs.map((run,i)=>(i+1)+". "+runLabel(run)).join("\n")+
     "\n\n"+(continueOnFailure?"Schlägt ein Lauf fehl, folgt der nächste.":"Schlägt ein Lauf fehl, bleiben die übrigen geplant.")+
-    " „Pausieren“ oder „Abbrechen“ beendet auch die Warteschlange.\n\nBis zum letzten Lauf ist der Stabsbetrieb gesperrt, Fetcher, Chatbot und Worker bleiben gestoppt. Vor jedem Lauf prüft ESAS die Anmeldung. Die automatische Abmeldung muss daher länger eingestellt sein als der längste Lauf.\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
+    " „Pausieren“ oder „Abbrechen“ beendet auch die Warteschlange.\n\nBis zum letzten Lauf ist der Stabsbetrieb gesperrt, Fetcher, Chatbot und Worker bleiben gestoppt. Die Läufe gehen auch nach einer automatischen Abmeldung weiter. "+START_RESTART+"\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
 }
 export function queueLines(live,nameOf){
   const {queue,lastQueue}=live??{};
-  if(queue)return ["Warteschlange · Lauf "+queue.position+" von "+queue.total+(queue.remaining.length?" · danach: "+nameOf(queue.remaining[0]):"")];
+  const restarted=source=>source.restarted?["ESAS wurde für den Start einmal neu gestartet. Master-Key neu entsperren, Auto-Import bei Bedarf wieder einschalten."]:[];
+  if(queue)return [...(queue.single?[]:["Warteschlange · Lauf "+queue.position+" von "+queue.total+(queue.remaining.length?" · danach: "+nameOf(queue.remaining[0]):"")]),
+    ...(queue.waiting?["Start wartet · "+nameOf(queue.current)+" · "+queue.waiting.text+". "+
+      (queue.waiting.restarting?"ESAS startet jetzt neu und setzt danach fort.":"ESAS versucht es selbst erneut, bitte nichts tun.")]:[]),...restarted(queue)];
   if(!lastQueue)return [];
+  if(lastQueue.single)return [...(lastQueue.reason?["Lauf nicht gestartet · "+lastQueue.reason]:[]),...restarted(lastQueue)];
   return ["Warteschlange beendet · "+lastQueue.completed+" abgeschlossen, "+lastQueue.failed+" fehlgeschlagen"+(lastQueue.open?", "+lastQueue.open+" offen":""),
-    ...(lastQueue.reason?["Grund: "+lastQueue.reason]:[])];
+    ...(lastQueue.reason?["Grund: "+lastQueue.reason]:[]),...restarted(lastQueue)];
 }

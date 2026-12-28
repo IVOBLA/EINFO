@@ -108,7 +108,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
   });
   const create=({baseUrl="http://127.0.0.1:"+server.address().port,model=name}={})=>createExerciseRuntime({
     repository,gate,markers,dataDir,readSession:async token=>token==="ci"?{user:{id:5}}:null,
-    hasAdmin:user=>user.id===5,isUnlocked:()=>true,
+    readUser:async actor=>actor==="5"?{id:5}:null,hasAdmin:user=>user.id===5,isUnlocked:()=>true,
     readWorkspace:createOperationalScenarios({transaction:registry.coreTransaction}).read,
     processes:()=>({children:idle,fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
     backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,

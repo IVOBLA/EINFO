@@ -37,6 +37,7 @@ server/data/*.bak
 server/data/scenario_config.json
 server/data/conf/stab_status.json
 server/data/conf/postgres-restore-recovery.json
+server/data/conf/ki-benchmark-fortsetzung.json
 server/data/conf/*.tmp-*
 
 # Deployment-local data holds and process identity (never versioned).
