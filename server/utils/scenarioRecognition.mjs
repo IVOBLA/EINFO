@@ -54,13 +54,20 @@ function numbers(source){
   NUMBERS.forEach((w,i)=>{if(i>1)for(const m of source.matchAll(new RegExp(`(?<![a-z])${w}e?n?(?![a-z])`,"g")))list.push({value:i,from:m.index,to:m.index+m[0].length});});
   return list;
 }
-// Zahlen, die zu einem Ort gehören („10.-Oktober-Straße“, „B94“, „km 12“), sind keine Mengen.
+// Zahlen, die zu einem Ort gehören („10.-Oktober-Straße“, „B94“, „km 12“) oder Zeit, Weg und Personen zählen, sind keine Mengen.
 function quantities(script,source){
   const places=positions(source,script.orte.flatMap(o=>[o.name,...o.auch]));
-  return numbers(source).filter(n=>!places.some(p=>distance(p,n)===0)&&!/(km|b|nr\.?|hausnummer) ?$/.test(source.slice(Math.max(0,n.from-12),n.from)));
+  return numbers(source).filter(n=>!places.some(p=>distance(p,n)===0)&&!/(km|b|nr\.?|hausnummer) ?$/.test(source.slice(Math.max(0,n.from-12),n.from))
+    &&!/^ ?(?:minuten?|min|stunden?|std|tagen?|meter|m|km|cm|mann|personen|leuten?|helfern?|kraeften?)\b/.test(source.slice(n.to)));
 }
-/** Satzteile: Punkt, Strichpunkt, Fragezeichen und „außerdem“; „und“ nur vor einer neuen Menge. Das Fragezeichen bleibt bei seinem Satz. */
-const parts=source=>source.replace(/\b(stk|ca|str|bzw|inkl|usw|tel|nr)\./g,"$1 ").replace(/\?+/g,"?;").split(/[;!]|\.(?=\s|$)|\bausserdem\b|\bweiters\b|,(?= (?:sowie|und) )|\bund(?= (?:\d|zwei|drei|vier|fuenf|sechs|sieben|acht|neun|zehn|ein ))/).filter(p=>p.trim());
+/** Satzteile: Punkt, Strichpunkt, Fragezeichen und „außerdem“; „und“ nur vor einer neuen Menge, der Beistrich nur vor einer Menge mit
+ * Material des Drehbuchs. Eine Frage bleibt in allen ihren Teilen eine Frage. */
+function parts(script,source){
+  const saetze=source.replace(/\b(stk|ca|str|bzw|inkl|usw|tel|nr)\./g,"$1 ").replace(/\?+/g,"?;").split(/[;!]|\.(?=\s|$)|\bausserdem\b|\bweiters\b/);
+  const zahl=`(?:\\d[\\d. ]*|${NUMBERS.slice(2).join("|")})`,material=script.ressourcen.flatMap(r=>r.stichwoerter.flat()).map(esc).join("|");
+  const teilung=new RegExp(`,(?= (?:sowie|und) )|,(?= ?${zahl} ?(?:${material}))|\\bund(?= (?:\\d|${NUMBERS.slice(2,11).join("|")}|ein ))`);
+  return saetze.flatMap(satz=>satz.split(teilung).filter(t=>t.trim()).map(t=>({source:t,intent:ruleIntent(satz.includes("?")?satz:t)})));
+}
 const ABSAGE=/\bkeine?n?\b(?! zeit)|\bnicht\b(?! nur)|\babgesagt\b|\bstorn|\bverschoben\b|\bentf(ae|a)ll|\b(zu|ab)gewartet\b|\babgesehen\b|\bzurueckgezogen\b|\bzurueckgestellt\b/;
 const BITTE=/\b(koennen|koennt|koennten|koenntet|wuerden|wuerdet) (sie|ihr|wir)\b/;
 const BERICHT=/\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschlossen) (wurden?|sind|ist)\b|\b(sind|ist|wurden?|haben|hat)\b.*\b(eingetroffen|angekommen|geliefert|verbaut|erledigt|abgeschlossen|erhalten|uebernommen|evakuiert|geraeumt|in betrieb|unterwegs)\b|^\s*(danke|vielen dank|zur information|zur kenntnis|info)\b/;
@@ -94,6 +101,7 @@ export function verifyRecognition(script,raw){
 // Wörter, die in einer Antwort auf eine Rückfrage neben Menge und Ort stehen dürfen. Jedes andere Wort kann etwas Neues benennen
 // („Bitte 3 Hubschrauber entsenden“) und ergänzt deshalb nie eine offene Anforderung.
 const FUELLWORT=new RegExp("^(?:"+["bitte|danke|hallo|also|dann|noch|nun|jetzt|so|und|als|wie|es|wir|uns|ich|sie|ihre?r?|d(?:er|ie|as|en|em|es)|eine?[nmrs]?",
+  "ja|wenn|falls|gerne?|gleich|auch|beide[ns]?|alle|welche|diese|verfuegbar|vorhanden",
   "nach|zu[rm]?|an|am|bei|beim|in|im|ins|auf|fuer|vor|von|vom|davon|dort|dorthin|hin|direkt|ca|circa|etwa|rund|ungefaehr|mindestens|maximal|genau|insgesamt|gesamt",
   "stueck|stk|stueckzahl|menge|anzahl|ort|lieferort|zielort|einsatzort|einsatzstelle|ziel|adresse|strasse|nr|nummer|km|angabe|nachtrag|ergaenzung|antwort|rueckfrage|meldung|anforderung|bestellung|lieferung",
   "ist|sind|waeren?|wird|werden|soll|sollen|muss|muessen|brauchen?|benoetigen?|benoetigt|gebraucht|erforderlich|notwendig|noetig|geliefert|(?:an)?liefern|bringen|(?:ent)?senden|schicken|zustellen",
@@ -105,16 +113,22 @@ function nurErgaenzung(script,source,ziel){
   const rest=script.orte.flatMap(o=>[o.name,...o.auch]).map(norm).sort((a,b)=>b.length-a.length).reduce((t,w)=>t.replace(new RegExp("(?<![a-z0-9])"+esc(w)+"[a-z]*","g")," "),source);
   return woerter(rest).every(w=>bekannt.has(w)||FUELLWORT.test(w)||NUMBERS.some((n,i)=>i>1&&new RegExp(`^${n}e?n?$`).test(w)));
 }
+/** Menge zu einem Material: „200 gefüllte Sandsäcke“ oder „Sandsäcke, 200 Stück“. Zahlen, die etwas anderes zählen („3 Hubschrauber und
+ * Sandsäcke“, „Sandsäcke für 3 Häuser“), gelten nicht. Dann fragt die Stelle nach der Menge. */
+function mengeZu(script,source,hits){
+  const passt=(n,h)=>n.from<h.from?!/[,:]|\b(?:und|oder|fuer|mit|samt|brauch\w*|benoetig\w*)\b/.test(source.slice(n.to,h.from))
+    :[source.slice(n.to).match(/^ ?([a-z]+)/)?.[1]].every(w=>!w||FUELLWORT.test(w));
+  return quantities(script,source).flatMap(n=>hits.filter(h=>passt(n,h)).map(h=>({menge:n.value,d:distance(n,h)}))).sort((a,b)=>a.d-b.d)[0]?.menge??0;
+}
 const LIEFERN=/\b(ge)?(liefer|schick|bring|send|stell|benoetig|brauch)/;
 /** Ziele: r: Anforderung, m: Auftrag, a: Auskunft des Drehbuchs, v: Frage nach dem Vorrat, s: Frage nach dem Stand einer Maßnahme,
  * k: Angabe ohne eindeutige Anforderung.
  * @returns {{erkannt:{ziel,ort,menge}[],unklar:boolean}} unklar = kein Stichwort passt, das Sprachmodell darf urteilen */
 export function recognize(script,text,{offen=[]}={}){
-  const erkannt=[],targets=recognitionTargets(script),segments=parts(norm(text)),question=text.includes("?"),gefragt=[],ohneZiel=[];
+  const erkannt=[],targets=recognitionTargets(script),segments=parts(script,norm(text)),question=text.includes("?"),gefragt=[],ohneZiel=[];
   const add=e=>{if(!erkannt.some(r=>r.ziel===e.ziel&&r.ort===e.ort))erkannt.push(e);};
   let keyword=false;
-  for(const source of segments){
-    const intent=ruleIntent(source);
+  for(const {source,intent} of segments){
     let getroffen=false,auskunft=false;
     const places=script.orte.flatMap(o=>positions(source,[o.name,...o.auch]).map(p=>({...p,id:o.id})));
     // Auskünfte zuerst: Beantwortet das Drehbuch die Frage selbst, braucht es keine Angabe zu Vorrat oder Stand.
@@ -124,20 +138,24 @@ export function recognize(script,text,{offen=[]}={}){
       keyword=getroffen=true;
       if(["bericht","absage"].includes(intent))continue;
       if(kind==="a"){if(intent==="frage"||question){add({ziel:t.ziel,ort:"",menge:0});auskunft=true;}continue;}
-      if(intent==="frage"){if(!auskunft)gefragt.push({t,source});continue;}
+      if(intent==="frage"){if(!auskunft)gefragt.push({t,source,menge:kind==="r"?mengeZu(script,source,hits[0]):0});continue;}
       const near=list=>list.map(x=>({x,d:Math.min(...hits[0].map(h=>distance(x,h)))})).sort((a,b)=>a.d-b.d)[0]?.x;
       const one=hits[0].some(h=>/(?<![a-z])eine?[nmrs]? $/.test(source.slice(Math.max(0,h.from-7),h.from)));
-      add({ziel:t.ziel,ort:near(places)?.id??"",menge:kind==="r"?near(quantities(script,source))?.value??(one?1:0):0});
+      add({ziel:t.ziel,ort:near(places)?.id??"",menge:kind==="r"?mengeZu(script,source,hits[0])||(one?1:0):0});
     }
     if(!getroffen&&intent==="auftrag"&&LIEFERN.test(source))ohneZiel.push(source);
   }
   // „Sind 200 Sandsäcke verfügbar? Dann bitte zur Tiebelbrücke liefern.“: Der zweite Satz bestellt, was der erste erfragt.
-  for(const {t,source} of gefragt){
+  // Nennt er etwas Neues („Bitte 3 Hubschrauber schicken“), bleibt die Frage eine Frage. Wurde nach mehrerem gefragt, ist seine Menge
+  // keinem davon zuzuordnen, dann wird nachgefragt.
+  const material=new Set(gefragt.filter(g=>g.t.ziel[0]==="r").map(g=>g.t.ziel));
+  if(material.size&&ohneZiel.some(x=>![...material].some(z=>nurErgaenzung(script,x,z))))add({ziel:"unbekannt",ort:"",menge:0});
+  for(const {t,source,menge} of gefragt){
     if(erkannt.some(e=>e.ziel===t.ziel))continue;
-    const bestellt=t.ziel[0]==="r"&&ohneZiel[0];
+    const bestellt=t.ziel[0]==="r"&&ohneZiel.find(x=>nurErgaenzung(script,x,t.ziel));
     if(!bestellt){add({ziel:(t.ziel[0]==="r"?"v:":"s:")+t.ziel.slice(2),ort:"",menge:0});continue;}
-    const erster=f=>f(bestellt)??f(source);
-    add({ziel:t.ziel,ort:erster(x=>script.orte.find(o=>positions(x,[o.name,...o.auch]).length)?.id)??"",menge:erster(x=>quantities(script,x)[0]?.value)??0});
+    const ort=x=>script.orte.find(o=>positions(x,[o.name,...o.auch]).length)?.id,neu=quantities(script,bestellt)[0]?.value;
+    add({ziel:t.ziel,ort:ort(bestellt)??ort(source)??"",menge:neu?(material.size>1?0:neu):menge});
   }
   const source=norm(text),intent=ruleIntent(text);
   if(!erkannt.length&&offen.length&&intent==="auftrag"){

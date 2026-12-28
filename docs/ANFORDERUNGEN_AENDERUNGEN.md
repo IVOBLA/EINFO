@@ -1190,7 +1190,7 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Neu:** Einsatzstellen, Meldungen, Fristen und Vorräte stehen im Drehbuch der Szenariovorlage. Der Server entscheidet anhand der Meldungen des Stabes, ob sich die Lage zuspitzt oder entspannt.
   1. Die Übung läuft nur, wenn mindestens eine Stabsstelle angemeldet ist. Sonst steht die Übungszeit. Meldestelle und Admin allein genügen nicht.
   2. Ist keine zuständige Stabsstelle angemeldet, erteilt ESAS den Auftrag zur halben Frist. Er wirkt nach der Bestätigung durch den LtStb und bei angemeldeter Meldestelle nach „Erledigt“. Ohne LtStb bestätigt ESAS selbst. Nur besetzte Stellen können etwas versäumen.
-  3. Anfragen und Anforderungen beantwortet der Server mit den Angaben des Drehbuchs. Fehlen Ort oder Menge, fragt die Stelle nach.
+  3. Anfragen und Anforderungen beantwortet der Server mit den Angaben des Drehbuchs. Fehlen Ort oder Menge, fragt die Stelle nach. Das gilt auch, wenn eine Zahl keinem Material eindeutig zuzuordnen ist („Sandsäcke für 3 Häuser“).
   4. Das Sprachmodell formuliert keine Meldungen und entscheidet nicht über die Lage. Es beurteilt nur Texte, zu denen kein Stichwort passt.
   5. Nach dem Schließen des letzten Browsers steht die Übung nach zwei Minuten. Reine Anzeige-Rollen zählen nicht als angemeldet.
   6. Unbesetzte Stellen: ESAS führt die Aufgabe zur Maßnahme (Neu, In Bearbeitung, Erledigt), teilt ohne S3 die nächstgelegene freie Einheit zu und wechselt ohne S2 den Status der Einsatzstellen. Eine Einsatzstelle bleibt bis zum Schluss „In Bearbeitung“.

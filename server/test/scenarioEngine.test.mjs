@@ -195,6 +195,19 @@ test("nur eine echte Ergänzung vervollständigt eine offene Anforderung, kein n
   for(const text of ["Zur Tiebelbrücke!","Ort: Tiebelbrücke, Feldkirchen","An den Damm bitte.","Lieferung zur Tiebelbrücke, 10.-Oktober-Straße"])
     assert.deepEqual(recognize(script,text,{offen:ort}).erkannt,[{ziel:"r:sandsaecke",ort:"tiebelbruecke",menge:0}],text);
 });
+test("Mengen gehören nur zu dem Material, bei dem sie stehen, sonst Rückfrage; Fragen vererben nichts an fremde Aufträge (Codex)",()=>{
+  const sand=(menge,ort="tiebelbruecke")=>({ziel:"r:sandsaecke",ort,menge}),pumpen=(menge,ort="hauptplatz")=>({ziel:"r:pumpen",ort,menge}),nur=ziel=>({ziel,ort:"",menge:0});
+  for(const [text,soll] of [
+    ["Sind 200 Sandsäcke verfügbar? Bitte 3 Hubschrauber zur Tiebelbrücke schicken.",[nur("unbekannt"),nur("v:sandsaecke")]],
+    ["Sind Sandsäcke da? Sind Pumpen da? Dann bitte 3 zum Hauptplatz liefern.",[sand(0,"hauptplatz"),pumpen(0)]],
+    ["Sind 200 Sandsäcke und 3 Pumpen verfügbar? Dann bitte zum Hauptplatz liefern.",[sand(200,"hauptplatz"),pumpen(3)]],
+    ["Sind 200 Sandsäcke zur Tiebelbrücke und 3 Pumpen verfügbar?",[nur("v:sandsaecke"),nur("v:pumpen")]],
+    ["Sind 200 Sandsäcke verfügbar? Wenn ja, bitte zur Tiebelbrücke liefern.",[sand(200)]],
+    ["Bitte 3 Hubschrauber und Sandsäcke zur Tiebelbrücke.",[sand(0)]],["Sandsäcke für 3 Häuser bei der Tiebelbrücke benötigt.",[sand(0)]],["Bitte mit 20 Mann Sandsäcke zur Tiebelbrücke bringen.",[sand(0)]],
+    ["Bitte binnen 30 Minuten Sandsäcke zur Tiebelbrücke.",[sand(0)]],["Bitte Sandsäcke zum Damm, 3 Pumpen zum Hauptplatz.",[sand(0),pumpen(3)]],["200 Sandsäcke zum Damm, 3 Pumpen zum Hauptplatz liefern.",[sand(200),pumpen(3)]],
+    ["Bitte 200 bereits gefüllte Sandsäcke zur Tiebelbrücke.",[sand(200)]],["Bitte Sandsäcke zur Tiebelbrücke, 200 Stück.",[sand(200)]],["Sandsäcke zur Tiebelbrücke, wir brauchen 200.",[sand(200)]]
+  ])assert.deepEqual(recognize(script,text),{erkannt:soll,unklar:false},text);
+});
 test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];
   for(const [text,soll] of [
