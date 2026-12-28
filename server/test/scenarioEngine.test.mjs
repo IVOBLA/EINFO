@@ -239,6 +239,15 @@ test("mehrere Orte in einer Meldung: jede Menge an ihren Ort, sonst Rückfrage u
   assert.equal(z.bestand.sandsaecke,vorrat-200);assert.deepEqual(z.lieferungen.map(l=>[l.ort,l.menge]),[["tiebelbruecke",100],["hauptplatz",100]]);
   assert.equal(Object.values(z.gefahren).map(g=>g.massnahmen["damm-sichern"]).find(Boolean).wirksam_min,null,"100 von 200 sichern den Damm nicht");
 });
+test("weitere Mengen werden addiert, Wiederholungen nicht; jede Zahl gehört nur zu einem Material (Codex)",()=>{
+  const k=text=>recognize(script,text).erkannt.map(e=>`${e.ziel.slice(2)}@${e.ort||"?"}:${e.menge}`).join(" "),t="Sandsäcke zur Tiebelbrücke",z=n=>"sandsaecke@tiebelbruecke:"+n,frage="sandsaecke@?:0";
+  for(const [text,soll] of [[`Bitte 100 ${t}. Bitte weitere 100 ${t}.`,z(200)],[`100 ${t} und weitere 100.`,z(200)],[`100 ${t}, zusätzlich 50 Stück`,z(150)],[`100 ${t}. Außerdem 100 ${t}.`,z(200)],
+    [`100 ${t} und weitere 50 zum Hauptplatz.`,z(100)+" sandsaecke@hauptplatz:50"],[`100 ${t} und 50 Sandsäcke zum Hauptplatz.`,z(100)+" sandsaecke@hauptplatz:50"],
+    [`Wir benötigen 200 ${t}. Bitte 200 ${t} liefern.`,z(200)],[`Wir brauchen 200 Sandsäcke. Bitte ${t} liefern.`,z(200)],[`100 ${t}. 200 ${t}.`,frage],[`Bitte weitere 100 ${t}.`,z(100)],
+    ["Bitte 200 Sandsäcke sowie Pumpen zur Tiebelbrücke liefern.",z(200)+" pumpen@tiebelbruecke:0"],["Bitte Pumpen sowie 200 Sandsäcke zur Tiebelbrücke liefern.","pumpen@tiebelbruecke:0 "+z(200)],["Bitte 200 Sandsäcke, 3 Pumpen und 1 Aggregat zum Hauptplatz.","sandsaecke@hauptplatz:200 pumpen@hauptplatz:3 aggregate@hauptplatz:1"],["Bitte 200 Sandsäcke oder 3 Pumpen zur Tiebelbrücke.",z(0)+" pumpen@tiebelbruecke:0"],
+    [`Bitte 2 x 100 ${t}.`,z(200)],["Zwei Paletten zu je 100 Sandsäcken zur Tiebelbrücke.",z(200)],["200 Sandsäcke/Pumpen zur Tiebelbrücke",z(200)+" pumpen@tiebelbruecke:0"],["Sandsäcke 200, Pumpen 3, alles zum Hauptplatz","sandsaecke@hauptplatz:200 pumpen@hauptplatz:3"]
+  ])assert.deepEqual(k(text).split(" ").sort(),soll.split(" ").sort(),text);
+});
 test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   const k=(t,offen)=>recognize(script,t,{offen}).erkannt,evak=[{ziel:"m:altenheim-evakuieren",ort:"altenheim",menge:0}],a=z=>[{ziel:z,ort:"",menge:0}];
   for(const [text,soll] of [
