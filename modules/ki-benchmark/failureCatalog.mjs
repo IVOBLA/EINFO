@@ -23,7 +23,7 @@ export const FAILURES=Object.freeze({
   OLLAMA_RESPONSE_INVALID:entry("Ollama hat eine ungültige oder unvollständige Antwort geliefert","Ollama-Dienst prüfen und den Lauf neu planen."),
   MODEL_MISSING:entry("Modell ist auf dem Server nicht installiert","Modell in der KI-Modell-Verwaltung am Server laden und den Lauf neu planen."),
   MODEL_CHANGED:entry("Installiertes Modell weicht vom geplanten Stand ab",REPLAN+" Modelle während eines Laufs nicht aktualisieren."),
-  MODEL_LOAD_FAILED:entry("Modell konnte vom Server nicht geladen oder ausgeführt werden","Grafik- und Arbeitsspeicher prüfen, kleineres Modell oder kleineren Kontext wählen und den Lauf neu planen."),
+  MODEL_LOAD_FAILED:entry("Modell konnte vom Server nicht geladen oder ausgeführt werden","ESAS hat das Modell entladen und den Fall einmal wiederholt. Ollama-Protokoll sowie Grafik- und Arbeitsspeicher prüfen, bei Bedarf ein kleineres Modell oder kleineren Kontext wählen und den Lauf neu planen."),
   MODEL_UNSUPPORTED:entry("Modell unterstützt die Aufgabe oder den gewählten Denkmodus nicht","Anderes Modell oder anderen Denkmodus wählen und den Lauf neu planen."),
   MODEL_NO_ANSWER:entry("Modell hat im Denkmodus keine Antwort geliefert","Max. Tokens der Aufgabe erhöhen oder den Denkmodus ausschalten und den Lauf neu planen."),
   FOREIGN_MODEL:entry("Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen","Andere Programme beenden, die den Ollama-Server nutzen, und den Lauf neu planen."),

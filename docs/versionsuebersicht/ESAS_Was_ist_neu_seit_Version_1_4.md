@@ -454,6 +454,8 @@ praktischer Auswirkung.
   das Adminpanel darauf hin.
 * *Behoben:* Braucht die KI für einen Simulationsschritt länger als fünf Minuten, bricht er nicht mehr vorzeitig ab. Es
   gilt das im Adminpanel eingestellte Timeout.
+* *Behoben:* Die KI-Vorlagen der Simulation nennen nur noch Absender und Angaben, die ESAS annimmt. Besetzte Stabsstellen
+  gibt ESAS der KI nicht mehr als Absender vor.
 
 * *Neu:* Bei expliziter Freigabe im Adminpanel kann der KI-Chat Änderungen am Einsatz- und Aufgabenboard vorbereiten. Sie werden erst nach Prüfung der Vorschau und ausdrücklicher Bestätigung durchgeführt.
 
@@ -551,7 +553,7 @@ S6 kann Meldungen, Aufgaben und das lesbare Einsatzboard in einer persönlichen 
 * Zusätzlich lassen sich Lageanalyse, Lagefragen, Simulationsstart und einzelne Simulationsschritte als Kurztest oder mit allen Standardfällen sowie die aktiven eigenen Fälle einer Textaufgabe ausführen.
 * Die Laufliste nennt je Lauf Aufgabe, Modell, Zeitpunkt und Status. Weitere Aktionen stehen unter „Mehr“. Läufe mit überholten Testfällen sind ausgeblendet und lassen sich mit „Ältere Läufe anzeigen“ einblenden. Administratoren können einzelne oder mehrere ausgewählte Läufe nach Rückfrage löschen. Schlägt ein Lauf fehl oder lehnt ESAS den Start ab, stehen Grund und Handlungshinweis im Adminpanel, auch nach einem Neustart. Die Modellauswahl erscheint als Tabelle, Testkatalog und Eingabeformulare sind aufklappbar.
 * Der Benchmark lässt sich auch nach einem beendeten Stab ausführen, ohne Initialsetup. Ein aktiver Stab oder ein eingeschalteter Demomodus verhindert den Start weiterhin.
-* Beim Start eines Benchmarklaufs stoppt ESAS Fetcher, Chatbot und Worker selbst und startet sie nach dem Lauf wieder; geladene Modelle auf dem Modellserver werden vorher entladen. Läuft beim Start noch ein anderer Vorgang, wartet ESAS und versucht es selbst erneut. Endet er nicht, startet ESAS sich einmal neu und setzt die Läufe fort. Gestartete Läufe gehen auch nach einer automatischen Abmeldung weiter.
+* Beim Start eines Benchmarklaufs stoppt ESAS Fetcher, Chatbot und Worker selbst und startet sie nach dem Lauf wieder; geladene Modelle auf dem Modellserver werden vorher entladen. Läuft beim Start noch ein anderer Vorgang, wartet ESAS und versucht es selbst erneut. Endet er nicht, startet ESAS sich einmal neu und setzt die Läufe fort. Gestartete Läufe gehen auch nach einer automatischen Abmeldung weiter. Fällt ein Modell während des Laufs kurz aus, lädt ESAS es neu und wiederholt den Fall einmal.
 * Der Stabschat lässt sich zusätzlich mit der eigenen Wissensbasis messen („Stabschat · mit Wissensbasis“). Das Modell erhält dabei dieselben Fundstellen wie im Betrieb. Das Prüfpaket zeigt je Frage die gefundenen Abschnitte und ist als vertraulich gekennzeichnet. Hat sich die Wissensbasis geändert, zeigt der Vergleich „nicht vergleichbar – Wissensbasis geändert“.
 * Die Referenzantworten der 40 Stabschat-Fragen sind anhand der hinterlegten Fachunterlagen geprüft und nennen die maßgebliche Quelle.
 * Die Gruppen „Lagefragen · mit Einsatzdaten“ und „Lagefragen · mit Wissensbasis“ messen den Lage-Chat in ESAS mit einer erfundenen Übungslage bzw. mit der eigenen Wissensbasis.

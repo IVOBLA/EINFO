@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createConfiguredModelAdapter} from '../modelAdapter.mjs';
 import {candidateProfiles} from '../profiles.mjs';
-function fixture({digest='sha1',prepare,applySimulationProbe}={}){
+import {BenchmarkFailure} from '../failureCatalog.mjs';
+function fixture({digest='sha1',prepare,applySimulationProbe,...retry}={}){
   const events=[];
   const makeClient=(server,name,hash)=>({
     assertExclusiveModel:async()=>true,
@@ -12,7 +13,7 @@ function fixture({digest='sha1',prepare,applySimulationProbe}={}){
   });
   const a=makeClient('a','model',digest),b=makeClient('b','second','sha2');
   const adapter=createConfiguredModelAdapter({resolveServer:async id=>({a,b})[id],
-    applySimulationProbe,prepareCase:prepare??(async()=>({messages:[{role:'system',content:'ESAS-Test'}],options:{temperature:.02},profileId:'baseline',promptVersion:'p1'}))});
+    ...retry,applySimulationProbe,prepareCase:prepare??(async()=>({messages:[{role:'system',content:'ESAS-Test'}],options:{temperature:.02},profileId:'baseline',promptVersion:'p1'}))});
   const lease={assertExclusive:async()=>{}};
   const item={fixture:{id:'operations-1',task:'operations',version:'v1'},model:{name:'model',digest:'sha1',serverId:'a'},repetition:0};
   return {events,adapter,lease,item,a,b};
@@ -200,4 +201,42 @@ test("ein anfangs leerer Server gilt ebenfalls als geprüft: A→B→A mit fremd
   resident.a=["fremd"];
   await assert.rejects(f.adapter.execute(f.item,{lease:f.lease}),{code:"BENCHMARK_MODEL_NOT_EXCLUSIVE"});
   assert.equal(unloads,0);
+});
+
+test("Ladefehler oder kurzer Ausfall: Modell entladen, auf den Server warten, Fall genau einmal wiederholen",async()=>{
+  for(const code of ["MODEL_LOAD_FAILED","OLLAMA_UNREACHABLE"]){
+    const f=fixture({retryWaitMs:1,retryLimitMs:2000}),answer=f.a.generate,inventory=f.a.inventory;
+    let resident=true,calls=0,down=2;
+    f.a.assertExclusiveModel=async()=>resident;
+    f.a.unload=async name=>{resident=false;f.events.push("unload:"+name);};
+    f.a.generate=async args=>{
+      if(++calls===1){
+        f.a.inventory=async()=>{if(down-->0)throw new BenchmarkFailure("OLLAMA_UNREACHABLE");return inventory();};
+        throw new BenchmarkFailure(code);
+      }
+      resident=true;return answer(args);
+    };
+    const result=await f.adapter.execute(f.item,{lease:f.lease});
+    assert.equal(calls,2);assert.ok(result.loadRetryMs>0);
+    assert.deepEqual(f.events,["unload:model","generate:a:model"]);
+    // The next case has its own attempt and no retry mark.
+    assert.equal((await f.adapter.execute(f.item,{lease:f.lease})).loadRetryMs,undefined);
+  }
+});
+test("Wiederholung endet mit dem ursprünglichen Grund: zweiter Fehler, fremdes Modell, Server bleibt aus, Abbruch",async()=>{
+  const run=async(change,signal)=>{
+    const f=fixture({retryWaitMs:1,retryLimitMs:20});let calls=0;
+    f.a.assertExclusiveModel=async()=>false;
+    f.a.generate=async()=>{calls++;change?.(f);throw new BenchmarkFailure("MODEL_LOAD_FAILED");};
+    let error;try{await f.adapter.execute(f.item,{lease:f.lease,signal});}catch(e){error=e;}
+    return {error,calls};
+  };
+  let r=await run();assert.equal(r.error.failureCode,"MODEL_LOAD_FAILED");assert.equal(r.calls,2);
+  r=await run(f=>{f.a.assertExclusiveModel=async()=>{throw new BenchmarkFailure("FOREIGN_MODEL");};});
+  assert.equal(r.error.failureCode,"MODEL_LOAD_FAILED");assert.equal(r.calls,1);
+  r=await run(f=>{f.a.inventory=async()=>{throw new BenchmarkFailure("OLLAMA_UNREACHABLE");};});
+  assert.equal(r.error.failureCode,"MODEL_LOAD_FAILED");assert.equal(r.calls,1);
+  const stop=new AbortController();
+  r=await run(()=>stop.abort(Error("Stopp")),stop.signal);
+  assert.match(r.error.message,/Stopp/);assert.equal(r.calls,1);
 });

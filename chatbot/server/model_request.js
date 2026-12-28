@@ -1,5 +1,5 @@
 // Shared production model options and simulation envelope.
-import {simulationSchema} from "./simulation_contract.js";
+import {simulationFormat} from "./simulation_contract.js";
 export function buildModelRequestOptions(taskConfig, overrides = {}, numBatch = 512) {
   return {
     temperature: overrides.temperature ?? taskConfig.temperature,
@@ -16,8 +16,8 @@ export function buildModelRequestOptions(taskConfig, overrides = {}, numBatch = 
   };
 }
 
-export function buildSimulationRequest(systemPrompt,userPrompt,phase){
-  const format=simulationSchema(phase);
+export function buildSimulationRequest(systemPrompt,userPrompt,phase,activeRoles=[]){
+  const format=simulationFormat(phase,{activeRoles});
   const content=systemPrompt+"\nVERBINDLICHER AUSGABEVERTRAG (hat Vorrang vor abweichenden Formatbeispielen): "+JSON.stringify(format)
     +"\nAufgaben sind ausschließlich Lesekontext. Keine Aufgabenoperationen. Nur vollständiges JSON.";
   return {format,messages:[{role:"system",content},{role:"user",content:userPrompt}]};

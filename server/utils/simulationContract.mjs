@@ -1,5 +1,5 @@
 // Shared production contract; no dependency on the optional benchmark.
-import { normalizeRole, isExterneStelle, isStabsstelle } from "./simulationRolePolicy.mjs";
+import { normalizeRole, isExterneStelle, isStabsstelle, getAllExterneStellen, getAllStabsstellen } from "./simulationRolePolicy.mjs";
 
 const obj = (properties, required = Object.keys(properties)) => ({type:"object", properties, required, additionalProperties:false});
 const str = (maxLength = 4000) => ({type:"string", minLength:1, maxLength});
@@ -33,6 +33,21 @@ export function simulationSchema(phase) {
   },["operations"]);
   if (phase==="operations") return obj({operations:obj({board,protokoll})});
   throw new Error("Unbekannte Simulationsphase");
+}
+// Output format handed to the model: narrower than the check above, so that it
+// cannot produce what ESAS refuses or ignores. Senders are external bodies and
+// staff roles that are not occupied; incident fields without effect are left out.
+const withoutEffect=["id","humanId","alerted","assignedVehicles"];
+export function simulationFormat(phase,{activeRoles=[]}={}){
+  const format=JSON.parse(JSON.stringify(simulationSchema(phase))),operations=format.properties.operations.properties;
+  const active=new Set(activeRoles.map(normalizeRole)),bodies=[...getAllExterneStellen(),...getAllStabsstellen()];
+  const message=operations.protokoll.properties.create.items.properties;
+  message.anvon={type:"string",enum:bodies.filter(role=>!active.has(role))};
+  message.ergehtAn.items={type:"string",enum:bodies};
+  const board=operations.board?.properties;
+  for(const fields of [board?.createIncidentSites.items.properties,board?.updateIncidentSites?.items.properties.changes.properties])
+    if(fields)for(const name of withoutEffect)delete fields[name];
+  return format;
 }
 function check(schema,value,path) {
   if(schema.oneOf)return schema.oneOf.filter(item=>!check(item,value,path)).length===1?null:`${path}: Unzulässige Variante`;

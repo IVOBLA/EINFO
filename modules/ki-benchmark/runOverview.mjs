@@ -7,6 +7,14 @@ import {loadExerciseCases} from "./longExercise.mjs";
 import {PACK_COURSE_VERSION} from "./packCourse.mjs";
 
 export const CATALOG_OUTDATED="Lauf stammt aus einem älteren Katalog. Bitte neu planen.";
+// Text and scan runs that the run list may start or continue. Every kind that
+// can be planned must be listed, otherwise its run has no start button.
+const modes=(task,...names)=>names.map(name=>task+"/"+name);
+export const STARTABLE_TEXT_RUNS=Object.freeze([
+  ...["chat","summarization","situation-question","analysis","start","operations","rag"].flatMap(task=>modes(task,"quick","full","custom")),
+  ...["chat","situation-question"].flatMap(task=>modes(task,"knowledge-quick","knowledge-full")),
+  ...modes("situation-question","operational-quick","operational-full"),"scan/scan"
+]);
 const EXERCISE_VERSION=loadExerciseCases()[0].version;
 const kindOf=(task,textMode,sequence)=>task?task+"/"+(textMode??(sequence?"long":"")):"";
 function outdated({kind,fixtureVersion,retryOf,catalogVersion}){

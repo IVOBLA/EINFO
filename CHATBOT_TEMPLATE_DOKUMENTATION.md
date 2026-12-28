@@ -22,8 +22,7 @@ Der EINFO Chatbot verwendet ein modulares Template-System mit **20 mitgelieferte
 - Definiert die Rolle als "EINFO-Start-Assistent für den Bezirks-Einsatzstab"
 - Erzwingt striktes JSON-Format ohne Markdown
 - Gibt die Grundregeln für Rollenverwendung vor
-- Zeigt ein vollständiges Beispiel-JSON für das Start-Szenario
-- Definiert Pflichtfelder und Limits (3 Einsatzstellen, max. 5 Aufgaben, max. 3 Protokolleinträge)
+- Definiert Pflichtfelder und Limits (vorgegebene Einsatzstellen, sonst höchstens 3; höchstens 3 Protokolleinträge; keine Aufgaben)
 
 **Trigger:**
 ```javascript
@@ -36,8 +35,8 @@ if (llmInput.firstStep) {
 ```
 
 **Enthaltene Anweisungen:**
-- JSON-Struktur mit `operations.board.createIncidentSites`, `operations.aufgaben.create`, `operations.protokoll.create`
-- Verwendung konkreter Rollennamen (EL, LtStb, S1-S6) statt activeRoles
+- JSON-Struktur mit `operations.board.createIncidentSites` und `operations.protokoll.create`
+- Zulässige Kürzel für `anvon` und `ergehtAn` (externe Stellen, LTSTB, S1-S6), nie eine Rolle aus activeRoles als Absender
 - Deutsche Sprache für alle Inhalte
 - Präzise Feldnamen und Datentypen
 
@@ -60,7 +59,7 @@ if (llmInput.firstStep) {
 **Anforderungen:**
 - Wenn INITIALE EINSATZSTELLEN definiert sind: Diese exakt anlegen
 - Andernfalls: 1-3 passende Einsatzstellen basierend auf Szenario-Kontext erstellen
-- 1-5 Aufgaben und 1-3 Protokolleinträge für den Start
+- 1-3 Protokolleinträge für den Start, keine Aufgaben
 - Keine Verwendung von activeRoles in Rollen-Feldern
 
 ---

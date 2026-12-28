@@ -60,7 +60,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
     if(fixture.task==="start"){
       if(!context.scenario||!Array.isArray(context.roles?.active))throw Error("Produktiver Startkontext fehlt");
       const prompts=await promptBuilders.buildStartPrompts({roles:context.roles,scenario:context.scenario,allowScenarioFallback:false,snapshot:snap});
-      ({messages,format}=buildSimulationRequest(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),phase));
+      ({messages,format}=buildSimulationRequest(required(prompts.systemPrompt,"Systemprompt"),required(prompts.userPrompt,"Benutzerprompt"),phase,context.roles.active));
     }else if(fixture.task==="operations"){
       if(!context.llmInput||context.llmInput.firstStep!==false||!Array.isArray(context.llmInput.roles?.active)||
         !["compressedAufgaben","compressedProtokoll","knowledgeContext","disasterContext","learnedResponses"].every(key=>typeof context[key]==="string")||
@@ -68,7 +68,7 @@ export function createProductionPromptPreparer({promptBuilders,loadTemplates,loa
         throw Error("Produktiver Operationskontext fehlt");
       const system=await promptBuilders.buildSystemPrompt(snap);
       const user=await promptBuilders.buildUserPrompt({...context,snapshot:snap});
-      ({messages,format}=buildSimulationRequest(required(system,"Systemprompt"),required(user,"Benutzerprompt"),phase));
+      ({messages,format}=buildSimulationRequest(required(system,"Systemprompt"),required(user,"Benutzerprompt"),phase,context.llmInput.roles.active));
     }else if(fixture.task==="summarization"){
       const input=context.summaryInput;
       if(!input||!["board","protokoll","aufgaben"].every(key=>Array.isArray(input[key]))||

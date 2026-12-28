@@ -121,6 +121,11 @@ geöffnet lassen. „Pausieren“ hält an der nächsten Fallgrenze; dieselbe La
 Mehrere geplante Läufe startet „Alle geplanten nacheinander starten“ automatisch hintereinander, bei angekreuzten Läufen
 nur diese. Vorher alle Einstellungen speichern.
 
+**Ladefehler während des Laufs:** Meldet Ollama einen Lade- oder Ausführungsfehler oder ist es kurz nicht erreichbar, wartet
+ESAS bis zu 90 Sekunden auf den Server, entlädt das Modell und wiederholt den Fall genau einmal. Fehlversuch und Wartezeit
+zählen nicht zur Antwortzeit. Die Wiederholung steht im Serverlog (`[ki-benchmark] … wird einmal wiederholt`), die Ursache
+am NUC in `journalctl -u ollama`.
+
 **Blockierter Start:** ESAS wartet zwei Minuten auf laufende Anfragen und Hintergrundvorgänge und auf eine Sicherung oder
 einen Scan bis zu 30 Minuten. Hängt ein Vorgang, beendet sich der Dienst `kanban-server` selbst (Exit-Code 75), systemd
 startet ihn neu, und die Läufe gehen nach etwa 20 Sekunden weiter, höchstens einmal je Lauf. Voraussetzung ist
@@ -193,7 +198,7 @@ Core-Modulrevision 5 zeigen „Grund nicht erfasst“.
 | `OLLAMA_RESPONSE_INVALID` | Ollama hat eine ungültige oder unvollständige Antwort geliefert | Ollama-Dienst prüfen und den Lauf neu planen. |
 | `MODEL_MISSING` | Modell ist auf dem Server nicht installiert | Modell in der KI-Modell-Verwaltung am Server laden und den Lauf neu planen. |
 | `MODEL_CHANGED` | Installiertes Modell weicht vom geplanten Stand ab | Lauf neu planen. Modelle während eines Laufs nicht aktualisieren. |
-| `MODEL_LOAD_FAILED` | Modell konnte vom Server nicht geladen oder ausgeführt werden | Grafik- und Arbeitsspeicher prüfen, kleineres Modell oder kleineren Kontext wählen und den Lauf neu planen. |
+| `MODEL_LOAD_FAILED` | Modell konnte vom Server nicht geladen oder ausgeführt werden | ESAS hat das Modell entladen und den Fall einmal wiederholt. Ollama-Protokoll sowie Grafik- und Arbeitsspeicher prüfen, bei Bedarf ein kleineres Modell oder kleineren Kontext wählen und den Lauf neu planen. |
 | `MODEL_UNSUPPORTED` | Modell unterstützt die Aufgabe oder den gewählten Denkmodus nicht | Anderes Modell oder anderen Denkmodus wählen und den Lauf neu planen. |
 | `MODEL_NO_ANSWER` | Modell hat im Denkmodus keine Antwort geliefert | Max. Tokens der Aufgabe erhöhen oder den Denkmodus ausschalten und den Lauf neu planen. |
 | `FOREIGN_MODEL` | Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen | Andere Programme beenden, die den Ollama-Server nutzen, und den Lauf neu planen. |

@@ -1,10 +1,11 @@
 // Optional model execution. The caller supplies an authoritative configured
 // server resolver and a production-path fixture preparer. No generic prompt
 // fallback, model download, or production setting mutation is permitted.
+import {performance} from "node:perf_hooks";
 import {BenchmarkFailure,failureCode} from "./failureCatalog.mjs";
 import {evaluateCase,sequenceValidationContext} from "./evaluate.mjs";
 import {profileFingerprint,validatePlannedProfile} from "./profiles.mjs";
-import {simulationSchema} from "../../chatbot/server/simulation_contract.js";
+import {simulationFormat} from "../../chatbot/server/simulation_contract.js";
 import {isRemoteOllamaModel,assertBenchmarkModelCapabilities} from "./ollama.mjs";
 
 const requiredText=(value,label)=>{
@@ -13,7 +14,15 @@ const requiredText=(value,label)=>{
 };
 const sameModel=(a,b)=>a?.serverId===b.serverId&&a?.name===b.name&&a?.digest===b.digest&&a?.profileId===(b.profile?.id??null);
 
-export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan,measureRequest=(_target,request)=>request()}){
+// A crashed or restarting Ollama gets one more attempt per case.
+const LOAD_ERRORS=["MODEL_LOAD_FAILED","OLLAMA_UNREACHABLE"];
+const pause=(ms,signal)=>new Promise((resolve,reject)=>{
+  const stop=()=>{clearTimeout(timer);reject(signal.reason);};
+  const timer=setTimeout(()=>{signal?.removeEventListener("abort",stop);resolve();},ms);
+  signal?.addEventListener("abort",stop,{once:true});
+});
+export function createConfiguredModelAdapter({resolveServer,prepareCase,applySimulationProbe,executeScan,measureRequest=(_target,request)=>request(),
+  retryWaitMs=5000,retryLimitMs=90000}){
   if(typeof resolveServer!=="function"||typeof prepareCase!=="function")throw TypeError("Benchmark-Adapter nicht vollständig konfiguriert");
   let loaded=null;
   // Servers whose resident models were unloaded at the start of this run. Only
@@ -68,6 +77,28 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       await previous.client.unloadAll(signal);
     }
   }
+  // Waits until the server answers again and frees the memory of the failed
+  // model. A foreign model or a changed server ends the run as before.
+  async function recoverModel(target,signal,lease,exclusive){
+    const {client,model}=target,until=performance.now()+retryLimitMs;
+    let emptied=false;
+    for(;;){
+      await pause(retryWaitMs,signal);
+      try{
+        await verify(target,signal,lease);
+        const resident=await client.assertExclusiveModel(model.name,model.digest,signal,exclusive);
+        if(emptied&&!resident)return;
+        await lease.assertExclusive();
+        await client.unload(model.name,signal);
+        emptied=true;
+        if(await client.assertExclusiveModel(model.name,model.digest,signal,exclusive)===false)return;
+      }catch(error){
+        signal?.throwIfAborted();
+        if(!LOAD_ERRORS.includes(failureCode(error)))throw error;
+      }
+      if(performance.now()>=until)throw new BenchmarkFailure("MODEL_LOAD_FAILED");
+    }
+  }
   return Object.freeze({
     async execute(item,{lease,signal}){
       await lease.assertExclusive();
@@ -94,7 +125,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       let format=prepared?.format;
       const simulation=fixture.task==="start"||fixture.task==="operations";
       const phase=simulation?(fixture.context?.phase??(fixture.task==="start"?"start":"operations")):null;
-      if(simulation)format=simulationSchema(phase);
+      if(simulation)format=prepared.format??simulationFormat(phase,{activeRoles:prepared.validationContext?.activeRoles??fixture.context?.activeRoles});
       // The persisted fixture remains immutable. For a sequence, replace
       // static reference lists with the current authoritative Core snapshot.
       // Standard start/step cases in the fictional base (3.5) are also
@@ -146,11 +177,24 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
       // Record before the request because even a failed generation may load
       // the model; cleanup must then unload it under the same exclusive lease.
       loaded=target;
-      const response=await measureRequest({serverId:model.serverId,baseUrl:client.baseUrl},async()=>{
+      const send=()=>measureRequest({serverId:model.serverId,baseUrl:client.baseUrl},async()=>{
         signal?.throwIfAborted();await lease.assertExclusive();signal?.throwIfAborted();
         return scan?executeScan(item,{lease,signal,serverUrl:client.baseUrl}):
         client.generate({model:model.name,messages:prepared.messages,options:prepared.options,format,think:prepared.think,signal,timeout:model.timeoutMs});
       });
+      let response,loadRetryMs=null;
+      const started=performance.now();
+      try{response=await send();}
+      catch(error){
+        signal?.throwIfAborted();
+        if(!LOAD_ERRORS.includes(failureCode(error)))throw error;
+        console.warn("[ki-benchmark] "+failureCode(error)+" bei "+model.name+", Fall "+fixture.id+": wird einmal wiederholt");
+        // If the server does not recover, the original reason ends the run.
+        try{await recoverModel(target,signal,lease,exclusive);}
+        catch{signal?.throwIfAborted();throw error;}
+        loadRetryMs=performance.now()-started;
+        response=await send();
+      }
       const promptVersion=requiredText(scan?response?.promptVersion:prepared.promptVersion,"Promptversion");
       const profileLabel=requiredText(scan?response?.profileLabel:prepared.profileId,"Parameterprofil");
       const profileId=scan?requiredText(response?.profileId,"Parameterprofil-Digest"):profileFingerprint(fixture.task,prepared.options,prepared.think);
@@ -181,7 +225,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
           evaluation.applicationRejected=true;
         }
       }
-      return {...response,...(simulation?{simulationPhase:phase}:{}),warmModel:beforeResidency?.loaded??null,residentModelBytes:afterResidency?.residentModelBytes??null,
+      return {...response,...(loadRetryMs!==null?{loadRetryMs}:{}),...(simulation?{simulationPhase:phase}:{}),warmModel:beforeResidency?.loaded??null,residentModelBytes:afterResidency?.residentModelBytes??null,
         residentVramBytes:afterResidency?.residentVramBytes??null,residentContextLength:afterResidency?.residentContextLength??null,caseId:fixture.id,task:fixture.task,modelName:model.name,modelDigest:model.digest,serverId:model.serverId,
         profileId,profileLabel,catalogVersion:fixture.version,promptVersion,ollamaVersion:identity.version,
         quantization:identity.model.quantization??null,repetition:item.repetition??0,

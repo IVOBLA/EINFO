@@ -285,7 +285,7 @@ export async function callLLMForOps({
     };
   }
 
-  const {format:contract,messages}=buildSimulationRequest(systemPrompt,userPrompt,simulationPhase);
+  const {format:contract,messages}=buildSimulationRequest(systemPrompt,userPrompt,simulationPhase,llmInput.roles?.active);
   systemPrompt=messages[0].content;
 
   // Prompt-Composition-Log schreiben
