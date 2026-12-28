@@ -1,0 +1,2506 @@
+{
+ "beschreibung": "Sätze der Sprechertexte in den Tondateien (Sekunden). Erzeugt von sprache_erzeugen.py.",
+ "modell": "Qwen/Qwen3-TTS-12Hz-1.7B-Base",
+ "saetze": {
+  "In ESAS melden sich alle Stabsfunktionen persönlich an.": {
+   "film": "01-anmeldung",
+   "von": 0.3,
+   "bis": 4.1146
+  },
+  "Die zugewiesene Rolle bestimmt, was Sie sehen und bearbeiten dürfen.": {
+   "film": "01-anmeldung",
+   "von": 4.4146,
+   "bis": 8.4288
+  },
+  "Benutzer, Rollen und Rechte vergibt der Administrator.": {
+   "film": "01-anmeldung",
+   "von": 8.7288,
+   "bis": 12.1349
+  },
+  "Rufen Sie ESAS im Browser auf.": {
+   "film": "01-anmeldung",
+   "von": 12.4349,
+   "bis": 14.8853
+  },
+  "Verwenden Sie nur Ihren eigenen Benutzer.": {
+   "film": "01-anmeldung",
+   "von": 15.1853,
+   "bis": 17.5851
+  },
+  "So bleibt nachvollziehbar, wer eine Meldung erfasst oder bestätigt hat.": {
+   "film": "01-anmeldung",
+   "von": 17.8851,
+   "bis": 22.1796
+  },
+  "Geben Sie Benutzername und Passwort ein.": {
+   "film": "01-anmeldung",
+   "von": 22.4796,
+   "bis": 25.0999
+  },
+  "Das Passwort bleibt dabei verdeckt.": {
+   "film": "01-anmeldung",
+   "von": 25.3999,
+   "bis": 27.4057
+  },
+  "Achten Sie trotzdem darauf, wer Ihnen zusieht.": {
+   "film": "01-anmeldung",
+   "von": 27.7057,
+   "bis": 30.0376
+  },
+  "Nach dem Klick auf Login öffnet sich die Aufgabenübersicht Ihrer Stabsstelle, hier jene von S4 – Versorgung.": {
+   "film": "01-anmeldung",
+   "von": 30.3376,
+   "bis": 37.2613
+  },
+  "Prüfen Sie links oben, ob die richtige Rolle angezeigt wird.": {
+   "film": "01-anmeldung",
+   "von": 37.5613,
+   "bis": 41.0032
+  },
+  "Rechts unten wechseln Sie zwischen den Bereichen.": {
+   "film": "01-anmeldung",
+   "von": 41.3032,
+   "bis": 44.0676
+  },
+  "Der Buchstabe M öffnet die Meldungsübersicht, A die Aufgaben und E die Einsatzstellen.": {
+   "film": "01-anmeldung",
+   "von": 44.3676,
+   "bis": 50.07
+  },
+  "Das kleine i öffnet die Anleitung zur aktuellen Seite.": {
+   "film": "01-anmeldung",
+   "von": 50.37,
+   "bis": 53.9498
+  },
+  "Mit der roten Schaltfläche darunter melden Sie sich ab, sobald Sie abgelöst werden.": {
+   "film": "01-anmeldung",
+   "von": 54.2498,
+   "bis": 59.2842
+  },
+  "Mit der Einsatzstellenübersicht arbeiten vor allem S2 – Lage und S3 – Einsatz.": {
+   "film": "02-einsatzstellen",
+   "von": 0.3,
+   "bis": 6.1016
+  },
+  "S2 führt sie: Dort bekommt jede Einsatzstelle ihre Bezeichnung, und dort wird die Schadenslage mit Uhrzeit aktuell gehalten.": {
+   "film": "02-einsatzstellen",
+   "von": 6.4016,
+   "bis": 13.8557
+  },
+  "S3 stellt die laufenden Einsätze dar und plant die Kräfte dafür ein.": {
+   "film": "02-einsatzstellen",
+   "von": 14.1557,
+   "bis": 18.471
+  },
+  "Die Bezeichnung einer Einsatzstelle gilt für den ganzen Stab.": {
+   "film": "02-einsatzstellen",
+   "von": 18.771,
+   "bis": 21.909
+  },
+  "S2 öffnet das Einsatzboard mit seinen drei Spalten.": {
+   "film": "02-einsatzstellen",
+   "von": 22.209,
+   "bis": 25.9582
+  },
+  "Unter Neu stehen Einsatzstellen, an denen noch niemand arbeitet, daneben die laufenden und ganz rechts die erledigten.": {
+   "film": "02-einsatzstellen",
+   "von": 26.2582,
+   "bis": 33.501
+  },
+  "Über jeder Spalte stehen Zähler für Einsätze, Abschnitte, freie Bereiche, Einheiten und Personen.": {
+   "film": "02-einsatzstellen",
+   "von": 33.801,
+   "bis": 40.9042
+  },
+  "So sehen Sie auf einen Blick, wo viele Kräfte gebunden sind.": {
+   "film": "02-einsatzstellen",
+   "von": 41.2042,
+   "bis": 45.2268
+  },
+  "Die Ansicht Stab beschränkt sich auf Abschnitte und freie Bereiche.": {
+   "film": "02-einsatzstellen",
+   "von": 45.5268,
+   "bis": 49.313
+  },
+  "Schalten Sie auf BAWZ um, kommen die einzelnen Einsatzstellen dazu.": {
+   "film": "02-einsatzstellen",
+   "von": 49.613,
+   "bis": 54.5287
+  },
+  "Geben Sie in der Suche einen Ort oder ein Stichwort ein, hier Bachgasse.": {
+   "film": "02-einsatzstellen",
+   "von": 54.8287,
+   "bis": 59.4664
+  },
+  "Unpassende Kacheln werden nur ausgeblendet.": {
+   "film": "02-einsatzstellen",
+   "von": 59.7664,
+   "bis": 62.4877
+  },
+  "An den Einsätzen ändert die Suche nichts.": {
+   "film": "02-einsatzstellen",
+   "von": 62.7877,
+   "bis": 65.0809
+  },
+  "Leeren Sie das Suchfeld danach wieder, sonst übersehen Sie womöglich etwas.": {
+   "film": "02-einsatzstellen",
+   "von": 65.3809,
+   "bis": 70.0212
+  },
+  "Für den Überblick im Stab schalten Sie BAWZ wieder aus.": {
+   "film": "02-einsatzstellen",
+   "von": 70.3212,
+   "bis": 74.2257
+  },
+  "Wird der Einsatzraum groß, gliedern ihn S2 – Lage und S3 – Einsatz in Abschnitte.": {
+   "film": "03-abschnitte",
+   "von": 0.3,
+   "bis": 7.0523
+  },
+  "S3 plant die Durchführung und damit auch die räumliche Ordnung.": {
+   "film": "03-abschnitte",
+   "von": 7.3523,
+   "bis": 11.0529
+  },
+  "S2 legt den Namen des Abschnitts fest und nimmt ihn in die Lagedarstellung auf.": {
+   "film": "03-abschnitte",
+   "von": 11.3529,
+   "bis": 15.8203
+  },
+  "S2 trägt den geplanten Abschnitt in ESAS ein.": {
+   "film": "03-abschnitte",
+   "von": 16.1203,
+   "bis": 19.4427
+  },
+  "Klicken Sie auf das Plus und wählen Sie als Kachelart Abschnitt.": {
+   "film": "03-abschnitte",
+   "von": 19.7427,
+   "bis": 22.9771
+  },
+  "Er fasst mehrere Einsatzstellen unter einer Führung zusammen.": {
+   "film": "03-abschnitte",
+   "von": 23.2771,
+   "bis": 26.4467
+  },
+  "Tragen Sie die vereinbarte Bezeichnung ein, hier Abschnitt Süd.": {
+   "film": "03-abschnitte",
+   "von": 26.7467,
+   "bis": 30.6037
+  },
+  "Eine eigene Farbe ist möglich.": {
+   "film": "03-abschnitte",
+   "von": 30.9037,
+   "bis": 32.8787
+  },
+  "Anlegen setzt die Kachel auf das Board.": {
+   "film": "03-abschnitte",
+   "von": 33.1787,
+   "bis": 35.4814
+  },
+  "Kräfte ohne eigenen Einsatz brauchen einen Platz.": {
+   "film": "03-abschnitte",
+   "von": 35.7814,
+   "bis": 39.0819
+  },
+  "Dafür legt S2 einen freien Bereich an, etwa einen Bereitstellungsraum oder eine Reserve.": {
+   "film": "03-abschnitte",
+   "von": 39.3819,
+   "bis": 45.4318
+  },
+  "Wählen Sie die Bereichsart, schreiben Sie den Ort dazu und ordnen Sie den Raum dem Abschnitt Süd zu.": {
+   "film": "03-abschnitte",
+   "von": 45.7317,
+   "bis": 51.4154
+  },
+  "Der Bereitstellungsraum erscheint in der ersten Spalte und gehört ab sofort zum Abschnitt.": {
+   "film": "03-abschnitte",
+   "von": 51.7154,
+   "bis": 56.5902
+  },
+  "Die Kontaktdaten auf der Kachel trägt S6 ein.": {
+   "film": "03-abschnitte",
+   "von": 56.8902,
+   "bis": 59.9423
+  },
+  "Kräfte ordnet hier S1 zu, sobald sie eingetroffen sind.": {
+   "film": "03-abschnitte",
+   "von": 60.2423,
+   "bis": 63.7406
+  },
+  "Ist der Raum in Betrieb, schieben Sie die Kachel mit dem Pfeil nach In Bearbeitung.": {
+   "film": "03-abschnitte",
+   "von": 64.0406,
+   "bis": 68.948
+  },
+  "Daran erkennt jede Stabsstelle, dass er benützt werden kann.": {
+   "film": "03-abschnitte",
+   "von": 69.248,
+   "bis": 72.4977
+  },
+  "Um Fahrzeuge und Mannschaft kümmern sich S1 – Personal und S3 – Einsatz.": {
+   "film": "04-kraefte",
+   "von": 0.3,
+   "bis": 6.0186
+  },
+  "S1 führt die Kräfteübersicht: Wer steht im Einsatz, wer ist noch frei, und wo ist eine Ablöse nötig?": {
+   "film": "04-kraefte",
+   "von": 6.3186,
+   "bis": 13.5715
+  },
+  "Auch Bereitstellungsraum und Reserve besetzt S1.": {
+   "film": "04-kraefte",
+   "von": 13.8715,
+   "bis": 17.1141
+  },
+  "S3 plant, welche Feuerwehr an welcher Stelle arbeitet.": {
+   "film": "04-kraefte",
+   "von": 17.4141,
+   "bis": 21.0648
+  },
+  "Beide Übersichten müssen übereinstimmen.": {
+   "film": "04-kraefte",
+   "von": 21.3648,
+   "bis": 23.6713
+  },
+  "S3 teilt dem Abschnitt West eine Feuerwehr zu.": {
+   "film": "04-kraefte",
+   "von": 23.9713,
+   "bis": 27.4516
+  },
+  "Links stehen die freien Einheiten, geordnet nach Feuerwehren.": {
+   "film": "04-kraefte",
+   "von": 27.7516,
+   "bis": 31.6563
+  },
+  "Ziehen Sie das Gruppensymbol auf die Kachel, dann kommen alle verfügbaren Fahrzeuge gemeinsam mit.": {
+   "film": "04-kraefte",
+   "von": 31.9563,
+   "bis": 37.7617
+  },
+  "Die Kachel zeigt sofort, wie viele Fahrzeuge und Personen dem Abschnitt unterstehen.": {
+   "film": "04-kraefte",
+   "von": 38.0617,
+   "bis": 42.8229
+  },
+  "Die Kräfte seiner freien Bereiche sind schon eingerechnet.": {
+   "film": "04-kraefte",
+   "von": 43.1229,
+   "bis": 46.061
+  },
+  "Nun übernimmt S1 in der eigenen Arbeitsansicht.": {
+   "film": "04-kraefte",
+   "von": 46.361,
+   "bis": 49.5078
+  },
+  "Links stehen alle Einheiten mit Status und Mannschaft, rechts die Abschnitte und Bereiche.": {
+   "film": "04-kraefte",
+   "von": 49.8078,
+   "bis": 54.9991
+  },
+  "Gesucht wird die Feuerwehr Musterdorf, die vorerst im Bereitstellungsraum warten soll.": {
+   "film": "04-kraefte",
+   "von": 55.2991,
+   "bis": 60.1521
+  },
+  "Bevor S1 sie dort zuordnet, muss feststehen, dass sie angekommen ist.": {
+   "film": "04-kraefte",
+   "von": 60.4521,
+   "bis": 64.7812
+  },
+  "Den Nachweis liefert diese Meldung: Musterdorf ist mit neun Personen im Bereitstellungsraum eingetroffen.": {
+   "film": "04-kraefte",
+   "von": 65.0812,
+   "bis": 71.2441
+  },
+  "Fehlt so eine Meldung, fragt S1 vor Ort nach.": {
+   "film": "04-kraefte",
+   "von": 71.5441,
+   "bis": 75.009
+  },
+  "Gemeldet sind neun Personen, eingetragen nur sechs.": {
+   "film": "04-kraefte",
+   "von": 75.309,
+   "bis": 78.802
+  },
+  "S1 überschreibt die Zahl in der Zeile der Feuerwehr und bestätigt mit der Eingabetaste.": {
+   "film": "04-kraefte",
+   "von": 79.102,
+   "bis": 84.6301
+  },
+  "Damit stimmt die Personalstärke wieder.": {
+   "film": "04-kraefte",
+   "von": 84.9301,
+   "bis": 87.0909
+  },
+  "Erst jetzt zieht S1 die Feuerwehr auf den Bereitstellungsraum.": {
+   "film": "04-kraefte",
+   "von": 87.3909,
+   "bis": 91.3087
+  },
+  "In der Spalte Zuordnung steht gleich darauf, wo sie sich befindet.": {
+   "film": "04-kraefte",
+   "von": 91.6087,
+   "bis": 95.5463
+  },
+  "Bei der Reserve gehen Sie genauso vor: Eintreffen sicherstellen, dann zuordnen.": {
+   "film": "04-kraefte",
+   "von": 95.8463,
+   "bis": 100.7802
+  },
+  "Was von außen in den Stab kommt, nimmt die Meldestelle entgegen.": {
+   "film": "05-meldestelle",
+   "von": 0.3,
+   "bis": 4.3851
+  },
+  "Die SKKM-Richtlinie nennt sie Meldesammelstelle, betrieben wird sie von S6.": {
+   "film": "05-meldestelle",
+   "von": 4.6851,
+   "bis": 10.5237
+  },
+  "Sie schreibt jede Information nieder, trägt sie ins Geschäftsbuch ein und legt sie dem Leiter des Stabes vor.": {
+   "film": "05-meldestelle",
+   "von": 10.8238,
+   "bis": 17.2375
+  },
+  "Die Meldestelle hat soeben über Funk eine Nachricht der Feuerwehr Feldkirchen erhalten.": {
+   "film": "05-meldestelle",
+   "von": 17.5375,
+   "bis": 22.3783
+  },
+  "In der Meldungsübersicht beginnt die Erfassung.": {
+   "film": "05-meldestelle",
+   "von": 22.6783,
+   "bis": 25.1699
+  },
+  "Wählen Sie Eintrag anlegen, dann öffnet sich ein leeres Meldeformular.": {
+   "film": "05-meldestelle",
+   "von": 25.4699,
+   "bis": 29.9281
+  },
+  "Die laufende Nummer vergibt ESAS selbst.": {
+   "film": "05-meldestelle",
+   "von": 30.2281,
+   "bis": 32.5835
+  },
+  "Kreuzen Sie den Typ an, hier Info.": {
+   "film": "05-meldestelle",
+   "von": 32.8835,
+   "bis": 35.4307
+  },
+  "Tragen Sie ein, von wem die Meldung stammt und über welchen Kanal sie kam, in diesem Fall Funk.": {
+   "film": "05-meldestelle",
+   "von": 35.7308,
+   "bis": 41.1658
+  },
+  "Als Richtung wählen Sie Eingang.": {
+   "film": "05-meldestelle",
+   "von": 41.4657,
+   "bis": 43.26
+  },
+  "Datum und Uhrzeit sind schon ausgefüllt, kontrollieren Sie beides.": {
+   "film": "05-meldestelle",
+   "von": 43.56,
+   "bis": 47.4868
+  },
+  "Schreiben Sie nieder, was gemeldet wurde: kurz, verständlich und ohne eigene Deutung.": {
+   "film": "05-meldestelle",
+   "von": 47.7868,
+   "bis": 53.918
+  },
+  "Bei Ergeht an kreuzen Sie den Leiter des Stabes an.": {
+   "film": "05-meldestelle",
+   "von": 54.218,
+   "bis": 57.3318
+  },
+  "S2 und S4 sind hier nur ein Vorschlag der Meldestelle.": {
+   "film": "05-meldestelle",
+   "von": 57.6318,
+   "bis": 61.186
+  },
+  "Wer die Meldung bearbeitet, legt der Leiter fest.": {
+   "film": "05-meldestelle",
+   "von": 61.486,
+   "bis": 64.498
+  },
+  "Die Richtlinie nennt das Auszeichnung.": {
+   "film": "05-meldestelle",
+   "von": 64.798,
+   "bis": 66.9886
+  },
+  "Nach dem Speichern finden Sie die Meldung mit ihrer Nummer in der Übersicht.": {
+   "film": "05-meldestelle",
+   "von": 67.2886,
+   "bis": 71.8326
+  },
+  "Wie es weitergeht, zeigen die Filme zum Meldeweg.": {
+   "film": "05-meldestelle",
+   "von": 72.1326,
+   "bis": 75.3658
+  },
+  "Auch handschriftliche Meldezettel erfasst die Meldestelle.": {
+   "film": "06-scan",
+   "von": 0.3,
+   "bis": 3.5503
+  },
+  "Der Scan erspart das Abtippen, aber nicht die Kontrolle.": {
+   "film": "06-scan",
+   "von": 3.8503,
+   "bis": 7.2937
+  },
+  "Es gilt, was auf dem Zettel steht.": {
+   "film": "06-scan",
+   "von": 7.5937,
+   "bis": 9.8398
+  },
+  "Im Scan-Eingang liest die Meldestelle ausgefüllte Formulare ein.": {
+   "film": "06-scan",
+   "von": 10.1398,
+   "bis": 14.5741
+  },
+  "Nötig sind Passmarken.": {
+   "film": "06-scan",
+   "von": 14.8741,
+   "bis": 16.561
+  },
+  "Das sind die dicken schwarzen Winkel an den vier Ecken des Rahmens.": {
+   "film": "06-scan",
+   "von": 16.861,
+   "bis": 20.3929
+  },
+  "An ihnen richtet ESAS das Blatt aus.": {
+   "film": "06-scan",
+   "von": 20.6929,
+   "bis": 23.0922
+  },
+  "Liegen die Blätter im Netzwerkscanner, wählen Sie Einzug oder Glas und starten mit Meldezettel scannen.": {
+   "film": "06-scan",
+   "von": 23.3922,
+   "bis": 30.1525
+  },
+  "Ohne Scanner genügt ein Foto: Über Dateien hochladen nimmt ESAS Bilder und PDF-Dateien an.": {
+   "film": "06-scan",
+   "von": 30.4525,
+   "bis": 37.1002
+  },
+  "Jedes Blatt erscheint als eigene Karte.": {
+   "film": "06-scan",
+   "von": 37.4002,
+   "bis": 39.7117
+  },
+  "Aus dem ausgefüllten Leerformular wird ein neuer Eintrag.": {
+   "film": "06-scan",
+   "von": 40.0117,
+   "bis": 43.7385
+  },
+  "Der zweite Zettel trägt einen QR-Code, deshalb ordnet ihn ESAS der Meldung zwölf als Ergänzung zu.": {
+   "film": "06-scan",
+   "von": 44.0385,
+   "bis": 50.1472
+  },
+  "Öffnen Sie das Leerformular.": {
+   "film": "06-scan",
+   "von": 50.4472,
+   "bis": 52.2093
+  },
+  "Angekreuzte Felder sind darin schon übernommen.": {
+   "film": "06-scan",
+   "von": 52.5093,
+   "bis": 55.08
+  },
+  "Über dem Formular sehen Sie den Ausschnitt mit der Handschrift.": {
+   "film": "06-scan",
+   "von": 55.38,
+   "bis": 58.8227
+  },
+  "Ist die Erkennung mit KI eingeschaltet, steht darunter ein Vorschlag.": {
+   "film": "06-scan",
+   "von": 59.1228,
+   "bis": 63.6321
+  },
+  "Teilvorschlag heißt, dass nicht alles lesbar war.": {
+   "film": "06-scan",
+   "von": 63.9321,
+   "bis": 67.184
+  },
+  "Lesen Sie Handschrift und Vorschlag Wort für Wort nebeneinander.": {
+   "film": "06-scan",
+   "von": 67.484,
+   "bis": 71.2928
+  },
+  "Mit Übernehmen kommt der Text ins Formular.": {
+   "film": "06-scan",
+   "von": 71.5928,
+   "bis": 74.226
+  },
+  "Lesefehler bessern Sie dort aus.": {
+   "film": "06-scan",
+   "von": 74.526,
+   "bis": 76.4621
+  },
+  "Fehlt auf dem Zettel etwas, tragen Sie es nach, zum Beispiel Bote als Kanal.": {
+   "film": "06-scan",
+   "von": 76.7621,
+   "bis": 81.8979
+  },
+  "Achten Sie darauf, dass der Leiter des Stabes angekreuzt ist.": {
+   "film": "06-scan",
+   "von": 82.1979,
+   "bis": 85.5668
+  },
+  "Erst mit Speichern entsteht die Meldung samt Nummer.": {
+   "film": "06-scan",
+   "von": 85.8668,
+   "bis": 89.0002
+  },
+  "Das Bild des Zettels liegt danach in der Dateiablage unter Meldezettel-Scans.": {
+   "film": "06-scan",
+   "von": 89.3003,
+   "bis": 93.9597
+  },
+  "Fehlscans entfernen Sie im Scan-Eingang mit Verwerfen.": {
+   "film": "06-scan",
+   "von": 94.2597,
+   "bis": 97.4584
+  },
+  "Mündliche und telefonische Meldungen muss die Meldestelle schriftlich festhalten.": {
+   "film": "07-sprache",
+   "von": 0.3,
+   "bis": 5.2807
+  },
+  "Beim Mitschreiben hilft die Spracheingabe.": {
+   "film": "07-sprache",
+   "von": 5.5807,
+   "bis": 7.9444
+  },
+  "Verantwortlich für den Text bleibt, wer ihn speichert.": {
+   "film": "07-sprache",
+   "von": 8.2444,
+   "bis": 11.2245
+  },
+  "Neben dem Feld Information steht die Schaltfläche Sprechen.": {
+   "film": "07-sprache",
+   "von": 11.5245,
+   "bis": 15.0085
+  },
+  "Sehen Sie dort nichts, hat der Administrator die Spracheingabe für Ihre Rolle nicht freigegeben.": {
+   "film": "07-sprache",
+   "von": 15.3085,
+   "bis": 20.601
+  },
+  "Klicken Sie dorthin, wo der Text stehen soll, und dann auf Sprechen.": {
+   "film": "07-sprache",
+   "von": 20.901,
+   "bis": 24.9735
+  },
+  "Beim ersten Mal fragt der Browser, ob er das Mikrofon benützen darf.": {
+   "film": "07-sprache",
+   "von": 25.2735,
+   "bis": 28.982
+  },
+  "Sprechen Sie ruhig und in kurzen Sätzen.": {
+   "film": "07-sprache",
+   "von": 29.282,
+   "bis": 31.9382
+  },
+  "Stopp beendet die Aufnahme.": {
+   "film": "07-sprache",
+   "von": 32.2382,
+   "bis": 34.2346
+  },
+  "Kontrollieren Sie vor allem Ortsnamen, Hausnummern und Zeiten und ergänzen Sie, was fehlt.": {
+   "film": "07-sprache",
+   "von": 34.5346,
+   "bis": 40.1087
+  },
+  "Auch ein Funkmitschnitt lässt sich in Text umwandeln, sofern das bei Ihnen eingerichtet ist.": {
+   "film": "07-sprache",
+   "von": 40.4087,
+   "bis": 45.9745
+  },
+  "Ziehen Sie die Audiodatei auf das Textfeld.": {
+   "film": "07-sprache",
+   "von": 46.2745,
+   "bis": 48.9428
+  },
+  "In die Meldung kommt nur, was Sie geprüft und übernommen haben.": {
+   "film": "07-sprache",
+   "von": 49.2428,
+   "bis": 52.9841
+  },
+  "Die Lagekarte führt S2 – Lage.": {
+   "film": "09-lagekarte",
+   "von": 0.3,
+   "bis": 3.2352
+  },
+  "Sie zeigt, wo Gefahren und Schäden liegen, und sie ist die Grundlage für jeden Lagevortrag.": {
+   "film": "09-lagekarte",
+   "von": 3.5352,
+   "bis": 8.9895
+  },
+  "S2 prüft zuerst, ob der Einsatz richtig verortet ist.": {
+   "film": "09-lagekarte",
+   "von": 9.2895,
+   "bis": 13.2335
+  },
+  "Das Ortssymbol auf der Kachel öffnet die Karte dazu.": {
+   "film": "09-lagekarte",
+   "von": 13.5335,
+   "bis": 17.0441
+  },
+  "Der rote Pin markiert die Einsatzstelle, daneben stehen die zugeteilten Fahrzeuge.": {
+   "film": "09-lagekarte",
+   "von": 17.3441,
+   "bis": 22.3222
+  },
+  "Liegt der Pin falsch, ziehen Sie ihn an die richtige Stelle.": {
+   "film": "09-lagekarte",
+   "von": 22.6222,
+   "bis": 25.9809
+  },
+  "ESAS speichert die neue Position, und auf der Lagekarte stimmt der Punkt dann ebenfalls.": {
+   "film": "09-lagekarte",
+   "von": 26.2809,
+   "bis": 31.7624
+  },
+  "Schließen Sie das Fenster.": {
+   "film": "09-lagekarte",
+   "von": 32.0624,
+   "bis": 33.5299
+  },
+  "Die große Lagekarte öffnen Sie über die Schaltfläche im Kopfbereich.": {
+   "film": "09-lagekarte",
+   "von": 33.8299,
+   "bis": 37.6783
+  },
+  "Sie umfasst das gesamte Einsatzgebiet.": {
+   "film": "09-lagekarte",
+   "von": 37.9783,
+   "bis": 40.4741
+  },
+  "Einsätze und Fahrzeuge kommen laufend vom Einsatzboard.": {
+   "film": "09-lagekarte",
+   "von": 40.7741,
+   "bis": 44.3002
+  },
+  "Im Bedienfeld ESAS schalten Sie diese und weitere Ebenen ein oder aus.": {
+   "film": "09-lagekarte",
+   "von": 44.6002,
+   "bis": 49.4191
+  },
+  "Mit den Werkzeugen am linken Rand zeichnet S2 Absperrungen, Abschnittsgrenzen und taktische Zeichen ein.": {
+   "film": "09-lagekarte",
+   "von": 49.7191,
+   "bis": 57.1942
+  },
+  "Eine Fläche lässt sich mit der rechten Maustaste als Einsatzabschnitt ins Board übernehmen.": {
+   "film": "09-lagekarte",
+   "von": 57.4942,
+   "bis": 62.0905
+  },
+  "Zwei Bücher begleiten den Einsatz: Das Geschäftsbuch führt die Meldestelle, das Einsatztagebuch S3 – Einsatz.": {
+   "film": "11-protokolle",
+   "von": 0.3,
+   "bis": 8.4213
+  },
+  "Das Geschäftsbuch verzeichnet jede Meldung mit laufender Nummer, Absender und Empfänger.": {
+   "film": "11-protokolle",
+   "von": 8.7213,
+   "bis": 14.0383
+  },
+  "Aus dem Einsatztagebuch geht hervor, wie der Einsatz verlaufen ist und warum.": {
+   "film": "11-protokolle",
+   "von": 14.3383,
+   "bis": 19.1161
+  },
+  "S3 öffnet den Bereich Protokolle.": {
+   "film": "11-protokolle",
+   "von": 19.4161,
+   "bis": 21.9424
+  },
+  "Hier liegen das Einsatztagebuch, das Geschäftsbuch samt Meldungshistorie und das Lagejournal.": {
+   "film": "11-protokolle",
+   "von": 22.2424,
+   "bis": 28.1125
+  },
+  "Alle Journale gibt es als CSV- oder Excel-Datei zum Herunterladen, etwa für die Nachbesprechung.": {
+   "film": "11-protokolle",
+   "von": 28.4125,
+   "bis": 34.6861
+  },
+  "Klicken Sie auf ETB öffnen.": {
+   "film": "11-protokolle",
+   "von": 34.9861,
+   "bis": 36.9814
+  },
+  "Ganz oben schlägt ESAS Ereignisse aus Meldungen, Einsatzstellen und Aufgaben vor.": {
+   "film": "11-protokolle",
+   "von": 37.2814,
+   "bis": 42.926
+  },
+  "S3 übernimmt nur, was den Einsatzverlauf wesentlich beeinflusst.": {
+   "film": "11-protokolle",
+   "von": 43.226,
+   "bis": 47.0308
+  },
+  "Eine Entscheidung des Einsatzleiters trägt S3 selbst ein.": {
+   "film": "11-protokolle",
+   "von": 47.3308,
+   "bis": 51.087
+  },
+  "Die Richtung ist intern.": {
+   "film": "11-protokolle",
+   "von": 51.387,
+   "bis": 52.879
+  },
+  "Beschreiben Sie, was entschieden wurde, und halten Sie daneben den Grund dafür fest.": {
+   "film": "11-protokolle",
+   "von": 53.179,
+   "bis": 58.0247
+  },
+  "Jeder Eintrag erhält eine laufende Nummer.": {
+   "film": "11-protokolle",
+   "von": 58.3247,
+   "bis": 61.0456
+  },
+  "Löschen lässt er sich nicht mehr, und bei einer Änderung bleibt der frühere Stand erhalten.": {
+   "film": "11-protokolle",
+   "von": 61.3456,
+   "bis": 66.4978
+  },
+  "Die Liste reicht vom Stabsbeginn bis zum letzten Ereignis.": {
+   "film": "11-protokolle",
+   "von": 66.7978,
+   "bis": 70.4295
+  },
+  "Beilagen hängen Sie als Kopie an, denn das Original gehört in die Ablage der Meldestelle.": {
+   "film": "11-protokolle",
+   "von": 70.7295,
+   "bis": 75.6779
+  },
+  "Das Kontaktverzeichnis des Stabes führt S6 – Kommunikation.": {
+   "film": "14-kontakte",
+   "von": 0.3,
+   "bis": 4.6018
+  },
+  "Es erfüllt den Zweck des Kommunikationsplans aus der SKKM-Richtlinie: Wer ist wie erreichbar, im Stab und außerhalb?": {
+   "film": "14-kontakte",
+   "von": 4.9018,
+   "bis": 12.8444
+  },
+  "S6 hat die wichtigsten Stellen schon eingetragen, vom Bauhof über die Bezirkshauptmannschaft bis zur Landeswarnzentrale.": {
+   "film": "14-kontakte",
+   "von": 13.1444,
+   "bis": 21.0337
+  },
+  "Jede Zeile nennt Funktion, Organisation und Rufnummer.": {
+   "film": "14-kontakte",
+   "von": 21.3337,
+   "bis": 25.8056
+  },
+  "Suchen Sie nach einem Namen, oder filtern Sie nach Funktion und Organisation.": {
+   "film": "14-kontakte",
+   "von": 26.1056,
+   "bis": 31.2229
+  },
+  "Klingen zwei Einträge ähnlich, schauen Sie auf die Organisation, bevor Sie anrufen.": {
+   "film": "14-kontakte",
+   "von": 31.5229,
+   "bis": 36.4598
+  },
+  "Fehlt eine Stelle, ergänzt S6 sie über Neu.": {
+   "film": "14-kontakte",
+   "von": 36.7598,
+   "bis": 39.9686
+  },
+  "Name, Funktion und Organisation gehören immer dazu.": {
+   "film": "14-kontakte",
+   "von": 40.2686,
+   "bis": 44.418
+  },
+  "Steht ein Wert nicht zur Auswahl, tippen Sie ihn über Anderen Wert eingeben selbst ein.": {
+   "film": "14-kontakte",
+   "von": 44.718,
+   "bis": 49.913
+  },
+  "Hier fehlt der Wasserverband Tiebel.": {
+   "film": "14-kontakte",
+   "von": 50.213,
+   "bis": 52.3991
+  },
+  "Ohne Rufnummer nützt der beste Kontakt nichts.": {
+   "film": "14-kontakte",
+   "von": 52.6991,
+   "bis": 55.5425
+  },
+  "Fügen Sie einen Kanal hinzu, und prüfen Sie die Nummer, bevor Sie speichern.": {
+   "film": "14-kontakte",
+   "von": 55.8425,
+   "bis": 60.4045
+  },
+  "Veraltete Einträge setzen Sie auf inaktiv.": {
+   "film": "14-kontakte",
+   "von": 60.7045,
+   "bis": 63.4633
+  },
+  "Solange Nur aktiv angehakt ist, bleiben sie ausgeblendet.": {
+   "film": "14-kontakte",
+   "von": 63.7633,
+   "bis": 67.715
+  },
+  "Auch die Kontaktdaten in den Kacheln des Einsatzboards muss S6 eintragen.": {
+   "film": "14-kontakte",
+   "von": 68.015,
+   "bis": 72.6582
+  },
+  "Das Telefonsymbol öffnet nur diese Angaben.": {
+   "film": "14-kontakte",
+   "von": 72.9582,
+   "bis": 75.6939
+  },
+  "Lage und Kräfte kann S6 hier nicht verändern.": {
+   "film": "14-kontakte",
+   "von": 75.9939,
+   "bis": 79.2461
+  },
+  "Suchen Sie die Person im Kontaktverzeichnis, und klicken Sie auf den Treffer.": {
+   "film": "14-kontakte",
+   "von": 79.5461,
+   "bis": 84.1312
+  },
+  "Funktion und Rufnummer kommen automatisch mit.": {
+   "film": "14-kontakte",
+   "von": 84.4312,
+   "bis": 87.2833
+  },
+  "Ist gespeichert, wird das Fenster nicht mehr gebraucht.": {
+   "film": "14-kontakte",
+   "von": 87.5833,
+   "bis": 90.8388
+  },
+  "Der Abschnittsleiter steht jetzt direkt auf der Kachel.": {
+   "film": "14-kontakte",
+   "von": 91.1388,
+   "bis": 93.774
+  },
+  "So weiß jede Stabsstelle, wen sie anrufen muss.": {
+   "film": "14-kontakte",
+   "von": 94.074,
+   "bis": 97.0376
+  },
+  "Dieser Film zeigt, wie alle Stabsfunktionen bei einer einzigen Meldung zusammenspielen.": {
+   "film": "15-stabsuebung",
+   "von": 0.3,
+   "bis": 5.5843
+  },
+  "Den Informationsfluss lenkt der Leiter des Stabes, die Meldestelle unterstützt ihn dabei.": {
+   "film": "15-stabsuebung",
+   "von": 5.8843,
+   "bis": 11.1365
+  },
+  "Über Funk meldet die Feuerwehr Feldkirchen einen überfluteten Keller.": {
+   "film": "15-stabsuebung",
+   "von": 11.4365,
+   "bis": 15.5136
+  },
+  "Gebraucht werden Sandsäcke und eine Tauchpumpe.": {
+   "film": "15-stabsuebung",
+   "von": 15.8136,
+   "bis": 18.4617
+  },
+  "Die Meldestelle hält fest, wer das wann und auf welchem Weg gemeldet hat.": {
+   "film": "15-stabsuebung",
+   "von": 18.7617,
+   "bis": 22.3816
+  },
+  "Der Leiter des Stabes wird angekreuzt, S2 und S4 sind vorgemerkt.": {
+   "film": "15-stabsuebung",
+   "von": 22.6816,
+   "bis": 27.099
+  },
+  "Durch das Speichern ist der Eingang im Geschäftsbuch registriert und hat eine eigene Nummer.": {
+   "film": "15-stabsuebung",
+   "von": 27.399,
+   "bis": 31.879
+  },
+  "Der Leiter des Stabes zeichnet die Meldung aus und nimmt S3 als weiteres Sachgebiet dazu.": {
+   "film": "15-stabsuebung",
+   "von": 32.179,
+   "bis": 38.1012
+  },
+  "Unter Maßnahmen beauftragt er S4 mit Sandsäcken und Tauchpumpe.": {
+   "film": "15-stabsuebung",
+   "von": 38.4012,
+   "bis": 42.508
+  },
+  "Der Pfeil daneben macht daraus sofort eine Aufgabe für S4.": {
+   "film": "15-stabsuebung",
+   "von": 42.808,
+   "bis": 46.5805
+  },
+  "Zum Schluss bestätigt er die Meldung.": {
+   "film": "15-stabsuebung",
+   "von": 46.8805,
+   "bis": 49.17
+  },
+  "Seine Rolle und die Uhrzeit bleiben damit dokumentiert.": {
+   "film": "15-stabsuebung",
+   "von": 49.47,
+   "bis": 52.6464
+  },
+  "Zurück bei der Meldestelle: Die Bestätigung ist da, also schließt sie den Eingang mit Erledigt ab.": {
+   "film": "15-stabsuebung",
+   "von": 52.9464,
+   "bis": 58.7064
+  },
+  "S2 nimmt den Keller in der Bachgasse als Einsatzstelle in die Lage auf.": {
+   "film": "15-stabsuebung",
+   "von": 59.0064,
+   "bis": 63.2325
+  },
+  "Unter BAWZ ist die neue Kachel zu sehen, S3 hat ihr bereits ein Tanklöschfahrzeug zugeteilt.": {
+   "film": "15-stabsuebung",
+   "von": 63.5325,
+   "bis": 70.0027
+  },
+  "Bei S4 ist der Auftrag auf dem Aufgabenboard gelandet, verknüpft mit der Meldung.": {
+   "film": "15-stabsuebung",
+   "von": 70.3028,
+   "bis": 75.594
+  },
+  "S4 beginnt mit der Beschaffung und schaltet die Karte auf In Bearbeitung.": {
+   "film": "15-stabsuebung",
+   "von": 75.894,
+   "bis": 80.441
+  },
+  "Weil der Auftrag den Einsatzverlauf beeinflusst, hält ihn S3 zusätzlich im Einsatztagebuch fest.": {
+   "film": "15-stabsuebung",
+   "von": 80.741,
+   "bis": 87.4284
+  },
+  "In den Eintrag kommen der Auftrag an S4 und als Begründung die Meldung, aus der er entstanden ist.": {
+   "film": "15-stabsuebung",
+   "von": 87.7284,
+   "bis": 93.7731
+  },
+  "Auch deren Nummer wird angegeben.": {
+   "film": "15-stabsuebung",
+   "von": 94.0731,
+   "bis": 96.0394
+  },
+  "So lässt sich später zurückverfolgen, was gemeldet, entschieden und veranlasst wurde.": {
+   "film": "15-stabsuebung",
+   "von": 96.3394,
+   "bis": 100.9709
+  },
+  "Ob die Pumpe angekommen ist, zeigt die nächste Rückmeldung.": {
+   "film": "15-stabsuebung",
+   "von": 101.2709,
+   "bis": 104.4936
+  },
+  "Dann beginnt der Regelkreis der Führung von vorne.": {
+   "film": "15-stabsuebung",
+   "von": 104.7936,
+   "bis": 107.3337
+  },
+  "Der Leiter des Stabes hat die Meldung sofort auf seinem Bildschirm.": {
+   "film": "15-stabsuebung",
+   "von": 107.6337,
+   "bis": 111.3495
+  },
+  "Ein Zettel muss dafür nicht durch den Raum getragen werden.": {
+   "film": "15-stabsuebung",
+   "von": 111.6495,
+   "bis": 114.8103
+  },
+  "Der Drucker gibt für jede angekreuzte Stelle ein eigenes Blatt aus.": {
+   "film": "15-stabsuebung",
+   "von": 115.1103,
+   "bis": 118.9259
+  },
+  "Die Meldestelle verteilt sie.": {
+   "film": "15-stabsuebung",
+   "von": 119.2259,
+   "bis": 120.9134
+  },
+  "Je ein Exemplar geht an den Leiter des Stabes, an S2, an S3 und an S4.": {
+   "film": "15-stabsuebung",
+   "von": 121.2134,
+   "bis": 127.188
+  },
+  "Das letzte Blatt kommt in die Ablage.": {
+   "film": "15-stabsuebung",
+   "von": 127.488,
+   "bis": 129.5298
+  },
+  "Auch wenn der Leiter ohne Computer arbeitet, ziehen alle Stabsfunktionen an einem Strang.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 0.3,
+   "bis": 5.9222
+  },
+  "Der Leiter des Stabes liest, entscheidet und unterschreibt auf Papier.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 6.2222,
+   "bis": 10.5159
+  },
+  "Seine Vermerke trägt die Meldestelle in ESAS nach.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 10.8159,
+   "bis": 14.2322
+  },
+  "Die Gemeinde Musterort ruft an: Umgestürzte Bäume versperren die Zufahrt zum Pflegeheim, außerdem fehlt dort der Strom.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 14.5322,
+   "bis": 22.4985
+  },
+  "Die Meldestelle schreibt das Telefonat mit und kreuzt den Leiter sowie S2 und S3 an.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 22.7985,
+   "bis": 28.582
+  },
+  "Bewertet wird hier noch nichts, es zählt nur, was gesagt wurde.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 28.882,
+   "bis": 32.645
+  },
+  "Der gespeicherte Eintrag wird noch einmal geöffnet und als einzelnes Blatt gedruckt.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 32.945,
+   "bis": 38.2009
+  },
+  "So bekommt der Leiter etwas in die Hand, bevor irgendwer mit der Arbeit beginnt.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 38.5009,
+   "bis": 43.0335
+  },
+  "Seine Entscheidung steht bisher nur am Blatt.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 43.3335,
+   "bis": 45.8845
+  },
+  "Die Meldestelle kreuzt daher S4 an und trägt die Maßnahme ein, daneben S4 als verantwortliche Stelle.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 46.1845,
+   "bis": 53.2715
+  },
+  "Mit dem Speichern entsteht der Auftrag für S4 von allein, ganz ohne Zutun des Leiters.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 53.5715,
+   "bis": 59.2072
+  },
+  "Passt der Wortlaut zur Vorlage, beendet die Meldestelle die Bearbeitung mit Erledigt.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 59.5072,
+   "bis": 64.6303
+  },
+  "Das startet den Ausdruck für die Sachgebiete.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 64.9303,
+   "bis": 67.2405
+  },
+  "Für S2 ist die versperrte Zufahrt eine neue Einsatzstelle.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 67.5405,
+   "bis": 71.6059
+  },
+  "Auf dem Board sehen nun alle, wo die Bäume liegen und dass ein Rüstlöschfahrzeug eingeteilt ist.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 71.9059,
+   "bis": 77.7548
+  },
+  "S4 findet auf dem Aufgabenboard genau das, was der Leiter mit der Hand geschrieben hat.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 78.0548,
+   "bis": 83.5627
+  },
+  "Während S4 das Aggregat organisiert, wandert die Karte in die mittlere Spalte.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 83.8627,
+   "bis": 89.3671
+  },
+  "S3 schreibt das Einsatztagebuch wie gewohnt am Bildschirm.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 89.6671,
+   "bis": 93.8072
+  },
+  "Eingetragen wird, was der Leiter veranlasst hat.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 94.1072,
+   "bis": 97.2287
+  },
+  "Der Grund steht daneben: Das Pflegeheim braucht Strom, bis die Leitung repariert ist.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 97.5287,
+   "bis": 102.6089
+  },
+  "Papier und ESAS sind nun auf demselben Stand.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 102.9089,
+   "bis": 105.9442
+  },
+  "Kommt vom Pflegeheim eine Rückmeldung, geht auch sie zuerst als Blatt an den Leiter.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 106.2442,
+   "bis": 111.1231
+  },
+  "Für diesen Weg braucht es kein Netzwerk, nur ein paar Schritte.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 111.4231,
+   "bis": 115.2223
+  },
+  "Am Tisch des Leiters wechselt das Blatt den Besitzer, dazu genügt ein kurzer Hinweis zur Dringlichkeit.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 115.5223,
+   "bis": 121.159
+  },
+  "Er überlegt, was sofort geschehen muss und welches Sachgebiet das übernehmen kann.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 121.459,
+   "bis": 125.8683
+  },
+  "Der Leiter ergänzt S4 und notiert darunter die Maßnahme: Notstromaggregat zum Pflegeheim.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 126.1683,
+   "bis": 132.7853
+  },
+  "Seine Unterschrift macht den Vermerk gültig.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 133.0853,
+   "bis": 135.4311
+  },
+  "Nun wandert die Vorlage zurück, damit auch ESAS davon erfährt.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 135.7311,
+   "bis": 139.5069
+  },
+  "Die Meldestelle zählt nach, ob für jeden Empfänger etwas dabei ist.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 139.8069,
+   "bis": 144.0811
+  },
+  "So wissen der Leiter, S2, S3 und S4 gleichzeitig, was beschlossen wurde.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 144.3811,
+   "bis": 150.2632
+  },
+  "Die unterschriebene Vorlage kommt in den Ordner.": {
+   "film": "16-stabsuebung-ohne-computer",
+   "von": 150.5632,
+   "bis": 153.3194
+  },
+  "Auch hier beginnt jeder Eingang bei der Meldestelle.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 0.3,
+   "bis": 3.16
+  },
+  "Der Leiter des Stabes zeichnet ihn aber nicht am Papier aus, sondern direkt in ESAS.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 3.46,
+   "bis": 8.5362
+  },
+  "Die Feuerwehr Musterort meldet sich über Funk.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 8.8362,
+   "bis": 11.5072
+  },
+  "Für die Meldestelle heißt das: neuer Eintrag, Typ Info, Richtung Eingang.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 11.8072,
+   "bis": 16.8517
+  },
+  "Halten Sie fest, wer gemeldet hat, auf welchem Weg und was genau.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 17.1517,
+   "bis": 21.4806
+  },
+  "Eine gute Meldung beantwortet drei Fragen: Was ist passiert, wo ist es, und was wird gebraucht?": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 21.7806,
+   "bis": 27.6727
+  },
+  "Kreuzen Sie den Leiter des Stabes an, denn er muss die Meldung sehen, bevor jemand damit arbeitet.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 27.9727,
+   "bis": 33.0746
+  },
+  "S2 und S4 sind eine Vorauswahl.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 33.3746,
+   "bis": 36.2658
+  },
+  "Er bestätigt sie oder ändert sie ab.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 36.5658,
+   "bis": 38.6546
+  },
+  "Sobald Sie speichern, steht die Meldung mit neuer Nummer in der Liste.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 38.9546,
+   "bis": 42.9162
+  },
+  "Der Leiter des Stabes erkennt Neues an der gelben Zeile.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 43.2162,
+   "bis": 46.4931
+  },
+  "Bleibt die Maus darauf stehen, verrät die Kurzinfo, wer die Meldung erfasst hat.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 46.7931,
+   "bis": 51.2584
+  },
+  "Eine Meldung mit Priorität wäre hellrot.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 51.5584,
+   "bis": 54.1576
+  },
+  "Er öffnet die Meldung mit einem Klick.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 54.4576,
+   "bis": 56.4178
+  },
+  "Ab diesem Moment gilt sie für ihn als gelesen, und die Markierung verschwindet.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 56.7178,
+   "bis": 61.1352
+  },
+  "Nun folgt die Auszeichnung.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 61.4352,
+   "bis": 63.3695
+  },
+  "Der Leiter ergänzt S3, weil Kräfte einzuteilen sind.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 63.6695,
+   "bis": 67.4389
+  },
+  "S4 bekommt über eine Maßnahme den Auftrag, Sandsäcke bereitzustellen.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 67.7389,
+   "bis": 72.4824
+  },
+  "Mit dem Häkchen bei bestätigt gibt er die Meldung frei.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 72.7824,
+   "bis": 76.1909
+  },
+  "Ist weder er noch sein Stellvertreter angemeldet, übernimmt das S3.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 76.4909,
+   "bis": 81.1523
+  },
+  "So sieht es auch die SKKM-Richtlinie vor.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 81.4523,
+   "bis": 84.3857
+  },
+  "Bei der Meldestelle ist dieselbe Zeile wieder gelb, diesmal wegen der Ergänzungen des Leiters.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 84.6857,
+   "bis": 90.1172
+  },
+  "Die Kurzinfo zählt auf, was sich geändert hat.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 90.4172,
+   "bis": 93.5635
+  },
+  "Die Meldestelle liest nach, was dazugekommen ist: S3 als Empfänger und die Maßnahme für S4.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 93.8635,
+   "bis": 100.3501
+  },
+  "Abgeschlossen wird erst, wenn die Bestätigung vorliegt.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 100.6501,
+   "bis": 103.5699
+  },
+  "Dann genügt ein Klick auf Erledigt.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 103.8699,
+   "bis": 106.0633
+  },
+  "Schalten Sie auf Alle um, finden Sie den Eingang mit grünem Haken wieder.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 106.3633,
+   "bis": 110.8157
+  },
+  "Die Maßnahme verfolgt S4 auf dem eigenen Aufgabenboard weiter.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 111.1157,
+   "bis": 115.554
+  },
+  "Im selben Moment taucht sie auch in der Übersicht des Leiters auf.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 115.854,
+   "bis": 119.6114
+  },
+  "Der Weg mit dem Papier entfällt, die Kontrolle durch den Leiter bleibt.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 119.9114,
+   "bis": 124.0869
+  },
+  "Vier Blätter kommen aus dem Drucker, dazu eines für das Archiv.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 124.3869,
+   "bis": 128.7432
+  },
+  "Die Meldestelle geht damit von Platz zu Platz, zuerst zum Leiter, danach zu S2, S3 und S4.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 129.0433,
+   "bis": 136.8508
+  },
+  "Ab jetzt erledigt jedes Sachgebiet seinen Teil.": {
+   "film": "Meldestelle-Eingang-LtStb-mit-computer",
+   "von": 137.1508,
+   "bis": 140.1322
+  },
+  "Eine ausgehende Meldung verfasst das zuständige Sachgebiet, hier S2 – Lage.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 0.3,
+   "bis": 5.7973
+  },
+  "Der Leiter des Stabes genehmigt sie am Ausdruck.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 6.0973,
+   "bis": 8.8412
+  },
+  "Erst dann schickt die Meldestelle sie hinaus.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 9.1412,
+   "bis": 11.5377
+  },
+  "S2 braucht vom Bauhof eine Auskunft über gesperrte Straßen.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 11.8377,
+   "bis": 16.1749
+  },
+  "S2 eröffnet dafür ein neues Formular, Typ Info, Richtung Ausgang.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 16.4749,
+   "bis": 21.5855
+  },
+  "Das Feld Von füllt S2 mit der eigenen Bezeichnung aus.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 21.8855,
+   "bis": 25.771
+  },
+  "Das Feld Kanal bleibt frei, denn den Übermittlungsweg wählt später die Meldestelle.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 26.071,
+   "bis": 31.3695
+  },
+  "Im Text steht die konkrete Frage.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 31.6695,
+   "bis": 33.9893
+  },
+  "Außerhalb des Stabes geht die Meldung an den Bauhof Musterort, dieses Feld ist beim Ausgang Pflicht.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 34.2893,
+   "bis": 40.2754
+  },
+  "Innerhalb kreuzt S2 nur den Leiter an.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 40.5754,
+   "bis": 43.5722
+  },
+  "Wer sonst noch davon wissen soll, bestimmt er.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 43.8722,
+   "bis": 46.3756
+  },
+  "S2 speichert den Entwurf.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 46.6756,
+   "bis": 48.8566
+  },
+  "Hinausgegangen ist damit noch nichts.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 49.1566,
+   "bis": 51.368
+  },
+  "Für die Genehmigung druckt S2 den Entwurf einmal aus.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 51.668,
+   "bis": 55.473
+  },
+  "Die Meldestelle ruft den Ausgang auf und trägt nach, was am Blatt steht: S4 als Empfänger und die Frist im Text.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 55.773,
+   "bis": 63.3945
+  },
+  "Als Kanal wählt sie Telefon.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 63.6945,
+   "bis": 65.5728
+  },
+  "Verteilen kann sie ihn vorerst nicht.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 65.8728,
+   "bis": 68.2021
+  },
+  "In ESAS ist noch keine Genehmigung vermerkt, daher bleibt die Schaltfläche Drucken grau.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 68.5021,
+   "bis": 73.7504
+  },
+  "Ohne Kürzel des Leiters geht nichts hinaus, deshalb fragt ESAS bei Erledigt danach.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 74.0504,
+   "bis": 79.5098
+  },
+  "Fehlt es am Blatt, wählen Sie Abbrechen, und S2 holt die Genehmigung nach.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 79.8098,
+   "bis": 84.6891
+  },
+  "Der Bauhof wird bis dahin nicht verständigt.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 84.9891,
+   "bis": 87.3858
+  },
+  "Hier hat der Leiter abgezeichnet.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 87.6858,
+   "bis": 89.6733
+  },
+  "Beantworten Sie die Rückfrage daher mit Ok.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 89.9733,
+   "bis": 92.5809
+  },
+  "ESAS vermerkt, wer die Abzeichnung geprüft hat.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 92.8809,
+   "bis": 96.0863
+  },
+  "Der grüne Haken zeigt allen, dass die Anfrage abgefertigt ist.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 96.3863,
+   "bis": 100.2623
+  },
+  "Die Antwort des Bauhofs wird später als eigener Eingang erfasst.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 100.5623,
+   "bis": 103.9828
+  },
+  "Der Mitarbeiter von S2 steht auf und holt sich den Entwurf.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 104.2828,
+   "bis": 108.6183
+  },
+  "Er geht damit zum Leiter des Stabes und bittet um die Genehmigung.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 108.9183,
+   "bis": 112.7503
+  },
+  "Dieser prüft, ob Inhalt und Empfänger passen.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 113.0503,
+   "bis": 115.9763
+  },
+  "Er vermerkt S4 als betroffenes Sachgebiet, setzt eine Frist und zeichnet ab.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 116.2763,
+   "bis": 121.4622
+  },
+  "S2 trägt das genehmigte Blatt selbst zur Meldestelle, denn erst dort bekommt der Ausgang seinen Übermittlungsweg.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 121.7622,
+   "bis": 128.4984
+  },
+  "Ab hier ist sie für den Ausgang zuständig.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 128.7984,
+   "bis": 131.3087
+  },
+  "Erst nach dieser Prüfung ruft die Meldestelle beim Bauhof Musterort an und gibt die Frage samt Frist weiter.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 131.6087,
+   "bis": 138.1526
+  },
+  "Die Kopien hat ESAS beim Abschluss gleich mitgedruckt.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 138.4526,
+   "bis": 141.8387
+  },
+  "Eine bekommt der Leiter, die andere geht an S4.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 142.1387,
+   "bis": 145.3485
+  },
+  "Das Original mit dem Kürzel bleibt als Beleg bei der Meldestelle.": {
+   "film": "Stabsstelle-Ausgang-LtStb-ohne-computer",
+   "von": 145.6485,
+   "bis": 149.4225
+  },
+  "Den Ausgang schreibt immer das Sachgebiet, das ihn braucht, in diesem Beispiel S2 – Lage.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 0.3,
+   "bis": 5.9344
+  },
+  "Die Genehmigung erteilt der Leiter des Stabes diesmal elektronisch.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 6.2344,
+   "bis": 9.8291
+  },
+  "S2 möchte beim Bauhof nachfragen, welche Straßen noch frei sind.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 10.1291,
+   "bis": 14.6679
+  },
+  "Ein neuer Eintrag, das Kreuz bei Info und bei Ausgang, schon ist das Formular vorbereitet.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 14.9679,
+   "bis": 20.9905
+  },
+  "S2 steht als Absender im Feld Von.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 21.2905,
+   "bis": 24.1852
+  },
+  "Formulieren Sie den Text so, dass ihn die Meldestelle wörtlich vorlesen kann.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 24.4852,
+   "bis": 29.2831
+  },
+  "Den Kanal lassen Sie leer, er wird bei der Übermittlung ergänzt.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 29.5831,
+   "bis": 33.1161
+  },
+  "Tragen Sie den Bauhof als externen Empfänger ein, ohne ihn lässt sich ein Ausgang nicht speichern.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 33.4161,
+   "bis": 39.0966
+  },
+  "Im Stab wird nur der Leiter angekreuzt.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 39.3966,
+   "bis": 41.8147
+  },
+  "Mit dem Speichern ist der Entwurf zur Genehmigung vorgelegt.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 42.1148,
+   "bis": 45.2899
+  },
+  "Der Leiter des Stabes liest die Anfrage und ergänzt S4, weil auch die Versorgung freie Straßen braucht.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 45.5899,
+   "bis": 52.016
+  },
+  "Als Maßnahme hält er fest, dass die Antwort zu prüfen ist.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 52.316,
+   "bis": 55.4566
+  },
+  "Er setzt das Häkchen bei bestätigt und speichert.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 55.7566,
+   "bis": 58.6525
+  },
+  "Damit ist der Ausgang genehmigt.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 58.9525,
+   "bis": 60.8401
+  },
+  "Den nächsten Schritt sehen Sie im Film Meldestelle, Ausgang.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 61.1401,
+   "bis": 64.6663
+  },
+  "Anders ist es, wenn S2 selbst mit dem Bauhof telefoniert oder funkt.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 64.9663,
+   "bis": 69.3184
+  },
+  "Wer das Gespräch führt, schreibt es auch nieder, und zwar als Eingang.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 69.6184,
+   "bis": 74.0482
+  },
+  "Das gilt für alle Sachgebiete von S1 bis S6.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 74.3483,
+   "bis": 77.819
+  },
+  "Im Feld Von steht der Gesprächspartner.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 78.119,
+   "bis": 80.7895
+  },
+  "Diesmal trägt S2 auch den Kanal ein, nämlich Telefon.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 81.0895,
+   "bis": 85.1223
+  },
+  "Dann folgt das Ergebnis: Die Uferstraße ist gesperrt, die Bergstraße frei.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 85.4223,
+   "bis": 90.7356
+  },
+  "Der Leiter wird über Ergeht an informiert.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 91.0356,
+   "bis": 93.5128
+  },
+  "Unten im Formular steht nun: Durch S2 direkt kommuniziert, mit Datum und Uhrzeit.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 93.8128,
+   "bis": 100.4743
+  },
+  "Bestätigen muss der Leiter das nicht.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 100.7743,
+   "bis": 102.7033
+  },
+  "Und die Meldestelle hat die schriftliche Unterlage, die laut SKKM-Richtlinie bei ihr einlangen muss.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 103.0033,
+   "bis": 108.7346
+  },
+  "Der Leiter findet ihn in seiner Meldungsübersicht.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 109.0346,
+   "bis": 111.744
+  },
+  "Bis er zustimmt, verlässt die Anfrage den Stab nicht.": {
+   "film": "Stabsstelle-Ausgang-LtStb-mit-computer",
+   "von": 112.044,
+   "bis": 115.117
+  },
+  "Genehmigte Ausgänge fertigt die Meldestelle ab.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 0.3,
+   "bis": 3.0447
+  },
+  "In diesem Film hat S2 eine Anfrage ausgedruckt, und der Leiter des Stabes zeichnet sie gerade ab.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 3.3447,
+   "bis": 9.5467
+  },
+  "Die Meldestelle sieht den Ausgang schon in ihrer Übersicht, denn S2 hat ihn in ESAS geschrieben.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 9.8467,
+   "bis": 15.3501
+  },
+  "Die graue Schrift bedeutet, dass im System noch keine Genehmigung vermerkt ist.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 15.6501,
+   "bis": 20.1791
+  },
+  "Weiterleiten darf sie ihn so nicht.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 20.4791,
+   "bis": 22.4434
+  },
+  "Am Blatt stehen zwei Ergänzungen: S4 soll mitlesen, und der Bauhof muss bis vierzehn Uhr antworten.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 22.7434,
+   "bis": 29.5147
+  },
+  "Die Meldestelle übernimmt beides und trägt Telefon als Kanal ein.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 29.8147,
+   "bis": 33.5551
+  },
+  "Vor dem Weiterleiten sucht sie am Blatt das Kürzel des Leiters.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 33.8551,
+   "bis": 37.8225
+  },
+  "Fehlt es, geht das Blatt an S2 zurück.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 38.1225,
+   "bis": 41.0163
+  },
+  "Auch ESAS fragt beim Klick auf Erledigt nach der Abzeichnung.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 41.3163,
+   "bis": 44.9662
+  },
+  "Die Meldestelle hat das Original vor sich liegen und antwortet mit Ok.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 45.2662,
+   "bis": 48.8479
+  },
+  "Nun darf sie zum Hörer greifen.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 49.1479,
+   "bis": 50.9812
+  },
+  "Für eine spätere Nachfrage wechseln Sie von Offen zu Alle.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 51.2812,
+   "bis": 54.7578
+  },
+  "Auch die Suche nach der Nummer oder nach einem Stichwort führt zum Ziel.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 55.0578,
+   "bis": 59.1861
+  },
+  "Der Leiter ergänzt noch zwei Punkte, unterschreibt und reicht das Blatt an S2 zurück.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 59.4861,
+   "bis": 64.6485
+  },
+  "Der Mitarbeiter von S2 liefert es ohne Umweg bei der Meldestelle ab, damit die Anfrage rasch hinausgeht.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 64.9485,
+   "bis": 71.5783
+  },
+  "Mit dem unterschriebenen Blatt darf sie den Ausgang übermitteln.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 71.8783,
+   "bis": 75.2494
+  },
+  "Am Telefon liest sie den Text langsam vor und lässt ihn von der Gegenstelle wiederholen.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 75.5494,
+   "bis": 80.5499
+  },
+  "So fallen Hörfehler sofort auf.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 80.8499,
+   "bis": 82.971
+  },
+  "Zwei Empfänger, zwei Blätter, dazu kommt das Archivblatt.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 83.271,
+   "bis": 87.3265
+  },
+  "Beide sitzen nicht weit entfernt und haben ihr Blatt gleich.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 87.6265,
+   "bis": 91.2155
+  },
+  "Die Versorgung weiß jetzt, dass Auskünfte zu den Straßen unterwegs sind.": {
+   "film": "Meldestelle-Ausgang-LtStb-ohne-computer",
+   "von": 91.5155,
+   "bis": 95.8368
+  },
+  "Ist ein Ausgang elektronisch genehmigt, übernimmt ihn die Meldestelle.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 0.3,
+   "bis": 4.6072
+  },
+  "Sie wählt den Übermittlungsweg, gibt die Nachricht weiter und belegt, dass sie hinausgegangen ist.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 4.9072,
+   "bis": 10.4719
+  },
+  "Die Anfrage stammt von S2, bestätigt hat sie der Leiter des Stabes.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 10.7719,
+   "bis": 15.485
+  },
+  "Die gelbe Zeile macht die Meldestelle darauf aufmerksam.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 15.785,
+   "bis": 18.9878
+  },
+  "Wer genehmigt hat, steht in der Kurzinfo zur Nummer.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 19.2878,
+   "bis": 22.2006
+  },
+  "Vor dem Anruf prüft sie im gelben Hinweis oben, ob der Leiter bestätigt hat.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 22.5006,
+   "bis": 27.2706
+  },
+  "Wäre der Ausgang unbestätigt, müsste er liegen bleiben.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 27.5706,
+   "bis": 30.9771
+  },
+  "Danach kontrolliert sie Empfänger und Wortlaut.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 31.2771,
+   "bis": 34.0193
+  },
+  "Offen ist nur noch der Kanal, hier Telefon.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 34.3193,
+   "bis": 37.0342
+  },
+  "An allen übrigen Feldern kann die Meldestelle nichts mehr ändern, denn der genehmigte Wortlaut steht fest.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 37.3342,
+   "bis": 43.7284
+  },
+  "Nach dem Gespräch schließt sie den Ausgang ab.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 44.0284,
+   "bis": 46.786
+  },
+  "Eine Frage nach dem Kürzel gibt es diesmal nicht, weil die Genehmigung schon gespeichert ist.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 47.086,
+   "bis": 52.0498
+  },
+  "Brauchen Sie den Ausgang noch einmal, schalten Sie die Übersicht auf Alle.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 52.3498,
+   "bis": 56.6167
+  },
+  "Dort steht er mit Uhrzeit, Kanal und grünem Haken.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 56.9167,
+   "bis": 59.9394
+  },
+  "Sie erreicht den Bauhof Musterort und liest die Nachricht genau so vor, wie sie genehmigt wurde.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 60.2394,
+   "bis": 65.47
+  },
+  "Die Belege kommen automatisch aus dem Drucker.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 65.77,
+   "bis": 68.3769
+  },
+  "Einer ist für den Leiter bestimmt, einer für S4.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 68.6769,
+   "bis": 71.6283
+  },
+  "Das Archivblatt weist nach, dass die Anfrage abgefertigt wurde.": {
+   "film": "Meldestelle-Ausgang-LtStb-mit-computer",
+   "von": 71.9283,
+   "bis": 75.6128
+  },
+  "Mit der Aufgabenübersicht arbeiten alle Sachgebiete, jedes auf seinem eigenen Board.": {
+   "film": "08-aufgaben",
+   "von": 0.3,
+   "bis": 5.505
+  },
+  "Der Leiter des Stabes teilt die Einzelaufgaben zu und kontrolliert, ob sie erledigt sind.": {
+   "film": "08-aufgaben",
+   "von": 5.805,
+   "bis": 10.9135
+  },
+  "Aufträge an die Einsatzkräfte arbeitet S3 aus.": {
+   "film": "08-aufgaben",
+   "von": 11.2135,
+   "bis": 14.3277
+  },
+  "S4 sieht hier nur die eigenen Aufgaben, vom neuen Auftrag bis zum abgeschlossenen.": {
+   "film": "08-aufgaben",
+   "von": 14.6277,
+   "bis": 19.7324
+  },
+  "Halten Sie den Stand aktuell, denn der Leiter des Stabes kann jedes Board einsehen.": {
+   "film": "08-aufgaben",
+   "von": 20.0324,
+   "bis": 25.1613
+  },
+  "Über Neu legen Sie eine Aufgabe an.": {
+   "film": "08-aufgaben",
+   "von": 25.4613,
+   "bis": 27.7339
+  },
+  "In den Titel schreiben Sie, was zu tun ist, in die Notiz Menge, Ort und Rückmeldezeit.": {
+   "film": "08-aufgaben",
+   "von": 28.0339,
+   "bis": 33.4181
+  },
+  "Eine Frist hat ESAS schon vorgeschlagen.": {
+   "film": "08-aufgaben",
+   "von": 33.7181,
+   "bis": 36.2007
+  },
+  "Nach dem Anlegen steht die Karte ganz links.": {
+   "film": "08-aufgaben",
+   "von": 36.5007,
+   "bis": 39.3093
+  },
+  "Zeigen Sie mit der Maus darauf, klappen die Einzelheiten auf.": {
+   "film": "08-aufgaben",
+   "von": 39.6093,
+   "bis": 42.8974
+  },
+  "Sobald die Arbeit beginnt, klicken Sie auf den Pfeil.": {
+   "film": "08-aufgaben",
+   "von": 43.1974,
+   "bis": 46.4689
+  },
+  "Damit rückt die Karte in die mittlere Spalte.": {
+   "film": "08-aufgaben",
+   "von": 46.7689,
+   "bis": 49.3152
+  },
+  "Sind die Sandsäcke geliefert, klicken Sie noch einmal auf den Pfeil.": {
+   "film": "08-aufgaben",
+   "von": 49.6152,
+   "bis": 53.6604
+  },
+  "Vor dem Abschluss fragt ESAS sicherheitshalber nach.": {
+   "film": "08-aufgaben",
+   "von": 53.9604,
+   "bis": 57.2772
+  },
+  "Jetzt fehlt nur noch die Rückmeldung.": {
+   "film": "08-aufgaben",
+   "von": 57.5772,
+   "bis": 59.7002
+  },
+  "Das Symbol Meldung aus Aufgabe erstellen öffnet ein Formular, in dem die Angaben der Karte bereits stehen.": {
+   "film": "08-aufgaben",
+   "von": 60.0002,
+   "bis": 66.642
+  },
+  "Wetter und Pegelstände beobachtet S2 – Lage.": {
+   "film": "10-wetter-pegel",
+   "von": 0.3,
+   "bis": 4.1155
+  },
+  "Beides gehört zur allgemeinen Lage.": {
+   "film": "10-wetter-pegel",
+   "von": 4.4155,
+   "bis": 6.5542
+  },
+  "Der ÖBFV-Behelf E-31 führt dort Wetterwarnungen, Pegelstände und Prognosen an.": {
+   "film": "10-wetter-pegel",
+   "von": 6.8543,
+   "bis": 13.0319
+  },
+  "Auf neue Wetterwarnungen weist das Wettersymbol im Kopfbereich hin.": {
+   "film": "10-wetter-pegel",
+   "von": 13.3319,
+   "bis": 17.2486
+  },
+  "Die Zahl nennt die ungelesenen Warnungen, die Farbe richtet sich nach der höchsten Stufe.": {
+   "film": "10-wetter-pegel",
+   "von": 17.5486,
+   "bis": 22.4554
+  },
+  "Öffnen Sie die Warnung.": {
+   "film": "10-wetter-pegel",
+   "von": 22.7554,
+   "bis": 24.0974
+  },
+  "S2 liest Zeitraum, betroffene Gemeinden und Empfehlungen und überlegt, was das für den Einsatz bedeutet.": {
+   "film": "10-wetter-pegel",
+   "von": 24.3974,
+   "bis": 30.8446
+  },
+  "Wo es kritisch wird, zeigt die Lagekarte.": {
+   "film": "10-wetter-pegel",
+   "von": 31.1446,
+   "bis": 33.8226
+  },
+  "Blenden Sie Wetterwarnungen, Messstationen und Pegel ein.": {
+   "film": "10-wetter-pegel",
+   "von": 34.1226,
+   "bis": 38.1067
+  },
+  "Gemeinden mit einer Warnung sind in der Farbe ihrer Stufe hinterlegt.": {
+   "film": "10-wetter-pegel",
+   "von": 38.4068,
+   "bis": 42.6301
+  },
+  "An Flüssen steht am Pegel der Abfluss, an Seen der Wasserstand.": {
+   "film": "10-wetter-pegel",
+   "von": 42.9301,
+   "bis": 46.9622
+  },
+  "Der Pfeil gibt die Tendenz an.": {
+   "film": "10-wetter-pegel",
+   "von": 47.2622,
+   "bis": 49.3873
+  },
+  "Verlassen Sie sich nicht auf blasse Zeichen, diese Messung ist älter als drei Stunden.": {
+   "film": "10-wetter-pegel",
+   "von": 49.6873,
+   "bis": 54.3406
+  },
+  "Beeinflusst das Wetter den Einsatz, gehört das ins Einsatztagebuch.": {
+   "film": "10-wetter-pegel",
+   "von": 54.6406,
+   "bis": 59.0599
+  },
+  "Dieses führt S3 und öffnet es unter Protokolle.": {
+   "film": "10-wetter-pegel",
+   "von": 59.3599,
+   "bis": 62.6443
+  },
+  "Die Beurteilung stammt von S2, den internen Eintrag schreibt S3: links, wie sich das Wetter auswirkt, rechts die Folgerung daraus.": {
+   "film": "10-wetter-pegel",
+   "von": 62.9443,
+   "bis": 71.601
+  },
+  "Reine Messwerte lassen sich auch direkt laden.": {
+   "film": "10-wetter-pegel",
+   "von": 71.901,
+   "bis": 74.5906
+  },
+  "Gespeichert steht die Wetterlage mit Uhrzeit und Verfasser in der Chronik des Einsatzes.": {
+   "film": "10-wetter-pegel",
+   "von": 74.8906,
+   "bis": 79.9521
+  },
+  "Im Postfach bearbeiten alle Stabsstellen ihre eigenen E-Mails.": {
+   "film": "12-postfach",
+   "von": 0.3,
+   "bis": 4.1805
+  },
+  "Die Kommunikation des Stabes organisiert S6.": {
+   "film": "12-postfach",
+   "von": 4.4805,
+   "bis": 7.4944
+  },
+  "Aufträge und Anforderungen nach außen genehmigt vorher der Leiter des Stabes, und die Meldestelle fertigt sie ab.": {
+   "film": "12-postfach",
+   "von": 7.7944,
+   "bis": 14.06
+  },
+  "S4 öffnet das Postfach der Versorgung.": {
+   "film": "12-postfach",
+   "von": 14.36,
+   "bis": 17.1279
+  },
+  "Oben wechseln Sie zwischen Eingang und Gesendet, links steht die Liste der Nachrichten.": {
+   "film": "12-postfach",
+   "von": 17.4279,
+   "bis": 22.4569
+  },
+  "Klicken Sie eine Nachricht an, dann erscheint sie rechts.": {
+   "film": "12-postfach",
+   "von": 22.7569,
+   "bis": 26.0467
+  },
+  "Ist sie für den Einsatz wichtig, übernehmen Sie sie mit Ins Protokoll als Eingang.": {
+   "film": "12-postfach",
+   "von": 26.3467,
+   "bis": 31.2904
+  },
+  "Dadurch bekommt sie auch die Meldestelle zu sehen.": {
+   "film": "12-postfach",
+   "von": 31.5904,
+   "bis": 34.3392
+  },
+  "Einfache Rückfragen darf S4 selbst verschicken, sofern der Leiter das so geregelt hat.": {
+   "film": "12-postfach",
+   "von": 34.6392,
+   "bis": 40.2986
+  },
+  "Wählen Sie dafür Neue E-Mail.": {
+   "film": "12-postfach",
+   "von": 40.5986,
+   "bis": 42.725
+  },
+  "Als Absender ist das eigene Postfach fix eingestellt.": {
+   "film": "12-postfach",
+   "von": 43.025,
+   "bis": 46.3897
+  },
+  "Tippen Sie die ersten Buchstaben des Namens.": {
+   "film": "12-postfach",
+   "von": 46.6897,
+   "bis": 49.3999
+  },
+  "Den passenden Kontakt übernehmen Sie mit der Eingabetaste.": {
+   "film": "12-postfach",
+   "von": 49.6999,
+   "bis": 53.1581
+  },
+  "So schleicht sich kein Tippfehler in die Adresse ein.": {
+   "film": "12-postfach",
+   "von": 53.4581,
+   "bis": 56.3318
+  },
+  "Den Text soll auch jemand verstehen, der die Vorgeschichte nicht kennt: Worum geht es, bis wann wird eine Antwort gebraucht, und wer ist dafür zuständig?": {
+   "film": "12-postfach",
+   "von": 56.6318,
+   "bis": 65.4065
+  },
+  "Der Betreff fasst das in wenigen Wörtern zusammen, damit die Nachricht im Posteingang nicht untergeht.": {
+   "film": "12-postfach",
+   "von": 65.7065,
+   "bis": 70.8101
+  },
+  "Beilagen kommen vom eigenen Rechner oder aus der Dateiablage.": {
+   "film": "12-postfach",
+   "von": 71.1101,
+   "bis": 75.4034
+  },
+  "Möglich sind zehn Dateien mit zusammen höchstens fünfzehn Megabyte.": {
+   "film": "12-postfach",
+   "von": 75.7034,
+   "bis": 79.672
+  },
+  "Haken Sie vorher Ins Protokoll, Ausgang an.": {
+   "film": "12-postfach",
+   "von": 79.972,
+   "bis": 83.076
+  },
+  "Damit ist die Rückfrage im Geschäftsbuch nachvollziehbar.": {
+   "film": "12-postfach",
+   "von": 83.376,
+   "bis": 86.778
+  },
+  "Die gesendete E-Mail bekommt gleich eine Protokollnummer.": {
+   "film": "12-postfach",
+   "von": 87.078,
+   "bis": 90.4189
+  },
+  "In der Dateiablage stellen alle Stabsstellen ihre Arbeitsunterlagen bereit.": {
+   "film": "13-dateiablage",
+   "von": 0.3,
+   "bis": 4.9428
+  },
+  "Nicht zu verwechseln ist sie mit der Ablage der Meldestelle: Dort liegen die Originale zu den Meldungen.": {
+   "film": "13-dateiablage",
+   "von": 5.2428,
+   "bis": 10.8581
+  },
+  "S3 möchte den Einsatzplan für den Abschnitt Süd ablegen.": {
+   "film": "13-dateiablage",
+   "von": 11.1581,
+   "bis": 14.9894
+  },
+  "Links wählen Sie, wessen Dateien Sie sehen, rechts steht der Inhalt.": {
+   "film": "13-dateiablage",
+   "von": 15.2894,
+   "bis": 19.4124
+  },
+  "Zu Beginn sind nur die eigenen eingeblendet.": {
+   "film": "13-dateiablage",
+   "von": 19.7124,
+   "bis": 22.0192
+  },
+  "Zusammengehörige Pläne kommen am besten in einen gemeinsamen Ordner.": {
+   "film": "13-dateiablage",
+   "von": 22.3192,
+   "bis": 26.5
+  },
+  "Wählen Sie dafür Neu und dann Ordner.": {
+   "film": "13-dateiablage",
+   "von": 26.8,
+   "bis": 29.6143
+  },
+  "Vergeben Sie einen Namen, unter dem ihn auch die anderen finden.": {
+   "film": "13-dateiablage",
+   "von": 29.9143,
+   "bis": 33.7533
+  },
+  "Bei Bedarf schränken Sie ein, wer lesen und wer schreiben darf.": {
+   "film": "13-dateiablage",
+   "von": 34.0533,
+   "bis": 38.2727
+  },
+  "Wer den Ordner anlegt, behält immer beide Rechte.": {
+   "film": "13-dateiablage",
+   "von": 38.5727,
+   "bis": 41.8191
+  },
+  "Klicken Sie den neuen Ordner an.": {
+   "film": "13-dateiablage",
+   "von": 42.1191,
+   "bis": 44.0573
+  },
+  "Die Pfadzeile verrät, in welcher Ebene Sie gerade sind.": {
+   "film": "13-dateiablage",
+   "von": 44.3573,
+   "bis": 47.7209
+  },
+  "Über Neu und Dateien hochladen kommt der Plan in den Ordner.": {
+   "film": "13-dateiablage",
+   "von": 48.0209,
+   "bis": 51.7948
+  },
+  "Sie können ihn auch mit der Maus hineinziehen.": {
+   "film": "13-dateiablage",
+   "von": 52.0948,
+   "bis": 54.4152
+  },
+  "Vorhandene Dateien überschreibt ESAS dabei nie.": {
+   "film": "13-dateiablage",
+   "von": 54.7152,
+   "bis": 57.9037
+  },
+  "Ist die Datei markiert, werden die Befehle darüber aktiv: öffnen, herunterladen, umbenennen oder löschen.": {
+   "film": "13-dateiablage",
+   "von": 58.2037,
+   "bis": 65.6525
+  },
+  "Mit dem Briefsymbol verschicken Sie sie als Anhang.": {
+   "film": "13-dateiablage",
+   "von": 65.9525,
+   "bis": 68.5494
+  },
+  "Bei langen Listen hilft das Suchfeld.": {
+   "film": "13-dateiablage",
+   "von": 68.8494,
+   "bis": 71.0687
+  },
+  "Es durchsucht den geöffneten Ordner nach Namen und Stabsstelle.": {
+   "film": "13-dateiablage",
+   "von": 71.3687,
+   "bis": 75.261
+  },
+  "Einen Eingang betreut die Meldestelle vom Erfassen bis zur Ablage.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 0.3,
+   "bis": 4.3182
+  },
+  "Arbeitet der Leiter des Stabes ohne Computer, bekommt er die Meldung auf Papier.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 4.6182,
+   "bis": 9.3145
+  },
+  "Ein Funkspruch der Feuerwehr Musterort ist eingelangt.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 9.6145,
+   "bis": 12.8337
+  },
+  "Die Meldestelle legt dafür einen Eintrag an, kreuzt Info an und stellt die Richtung auf Eingang.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 13.1337,
+   "bis": 18.6683
+  },
+  "Als Absender kommt die Feuerwehr Musterort ins Formular, als Kanal der Funk.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 18.9683,
+   "bis": 24.0683
+  },
+  "Darunter steht, was gemeldet wurde: Der Wasserstand steigt, es fehlen Sandsäcke.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 24.3683,
+   "bis": 30.1113
+  },
+  "Angekreuzt wird der Leiter des Stabes.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 30.4113,
+   "bis": 32.9727
+  },
+  "Ist es so vereinbart, merkt die Meldestelle weitere Sachgebiete vor, hier S2 und S4.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 33.2728,
+   "bis": 39.6285
+  },
+  "Der Leiter kann das am Ausdruck jederzeit ändern.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 39.9285,
+   "bis": 42.8342
+  },
+  "Beim Speichern vergibt ESAS die Geschäftszahl.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 43.1343,
+   "bis": 46.1351
+  },
+  "Damit ist der Eingang registriert, auch wenn ihn noch niemand bearbeitet hat.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 46.4351,
+   "bis": 50.713
+  },
+  "Jetzt braucht der Leiter eine Vorlage.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 51.013,
+   "bis": 53.1791
+  },
+  "Die Schaltfläche Drucken, eine Kopie, gibt genau ein Blatt aus.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 53.4791,
+   "bis": 57.629
+  },
+  "Was der Leiter mit der Hand dazugeschrieben hat, überträgt die Meldestelle in ESAS: S3 unter Ergeht an und die Frist in den Text.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 57.929,
+   "bis": 66.8011
+  },
+  "Der erste Ausdruck sperrt den Eintrag noch nicht.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 67.1011,
+   "bis": 69.7411
+  },
+  "Vor dem Abschluss vergleicht sie Blatt und Bildschirm noch einmal.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 70.0411,
+   "bis": 73.4296
+  },
+  "Stimmt alles überein, klickt sie auf Erledigt.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 73.7296,
+   "bis": 76.9248
+  },
+  "Dieser Schritt ist endgültig.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 77.2248,
+   "bis": 78.8937
+  },
+  "Der Eintrag ist nun gesperrt.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 79.1937,
+   "bis": 80.8949
+  },
+  "Nachdrucken lässt er sich weiterhin.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 81.1949,
+   "bis": 83.2401
+  },
+  "In der Liste Offen scheint die Meldung nicht mehr auf.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 83.5401,
+   "bis": 86.498
+  },
+  "Unter Alle bleibt sie auffindbar, der grüne Haken kennzeichnet sie als erledigt.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 86.798,
+   "bis": 91.7009
+  },
+  "Eine Mitarbeiterin der Meldestelle nimmt den Ausdruck aus dem Drucker.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 92.0009,
+   "bis": 95.4569
+  },
+  "Sie bringt ihn persönlich zum Leiter des Stabes und legt ihn zur Entscheidung vor.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 95.7569,
+   "bis": 99.602
+  },
+  "Er liest nach, was passiert ist und wer gebraucht wird.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 99.902,
+   "bis": 102.7474
+  },
+  "Am Blatt vermerkt der Leiter S3 als weiteres Sachgebiet und eine Frist für die Rückmeldung.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 103.0474,
+   "bis": 108.8343
+  },
+  "Mit seinem Kürzel ist die Meldung ausgezeichnet.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 109.1343,
+   "bis": 111.853
+  },
+  "Danach kommt das Papier wieder zur Meldestelle, wo die Änderungen einzutragen sind.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 112.153,
+   "bis": 116.8769
+  },
+  "Der Abschluss hat automatisch den Verteildruck ausgelöst.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 117.1769,
+   "bis": 120.4786
+  },
+  "Jeder Empfänger bekommt sein Blatt in die Hand: der Leiter des Stabes, S2, S3 und S4.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 120.7786,
+   "bis": 126.9597
+  },
+  "Das abgezeichnete Original legt die Meldestelle nach der Geschäftszahl ab.": {
+   "film": "Meldestelle-Eingang-LtStb-ohne-computer",
+   "von": 127.2597,
+   "bis": 131.2533
+  },
+  "Wenn es der Leiter des Stabes so festgelegt hat, gibt eine Stabsstelle auch selbst per E-Mail Auskunft, hier S6 – Kommunikation.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 0.3,
+   "bis": 8.836
+  },
+  "Nur bei dieser direkten Kommunikation entfällt die Bestätigung vorab.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 9.136,
+   "bis": 12.816
+  },
+  "Damit sie im Geschäftsbuch steht, muss die Meldestelle davon erfahren.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 13.116,
+   "bis": 17.1795
+  },
+  "S6 gibt dem Bauhof bekannt, wie der Stab ab sofort erreichbar ist.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 17.4795,
+   "bis": 22.2313
+  },
+  "Das gehört zur Kommunikationsorganisation und damit zum eigenen Aufgabengebiet.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 22.5313,
+   "bis": 27.5032
+  },
+  "Adresse, Betreff und Text sind rasch geschrieben.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 27.8032,
+   "bis": 30.8767
+  },
+  "Entscheidend ist das Häkchen bei Ins Protokoll.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 31.1767,
+   "bis": 33.7855
+  },
+  "Darunter erklärt ESAS, dass die E-Mail als direkt kommuniziert gilt und keine Bestätigung braucht.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 34.0855,
+   "bis": 40.0795
+  },
+  "Ein Klick auf Senden verschickt die Auskunft und schreibt zugleich den Ausgang ins Geschäftsbuch.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 40.3795,
+   "bis": 46.1707
+  },
+  "Bei der Meldestelle erscheint der neue Ausgang gelb, weil ihn S6 geschrieben hat.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 46.4707,
+   "bis": 51.3903
+  },
+  "In der Kurzinfo zur Nummer steht, dass S6 direkt kommuniziert hat.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 51.6902,
+   "bis": 56.1959
+  },
+  "Kanal und interner Empfänger sind schon ausgefüllt: E-Mail und der Leiter des Stabes.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 56.4959,
+   "bis": 61.8477
+  },
+  "Die Meldestelle kontrolliert, ob das stimmt.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 62.1477,
+   "bis": 64.7325
+  },
+  "Der Vermerk am Ende des Formulars nennt Rolle und Zeitpunkt.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 65.0325,
+   "bis": 68.8445
+  },
+  "Zu übermitteln ist nichts mehr.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 69.1445,
+   "bis": 71.1164
+  },
+  "Es bleibt nur der Abschluss mit Erledigt.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 71.4164,
+   "bis": 73.744
+  },
+  "Antwortet der Bauhof auf diese E-Mail, legt ESAS den Eingang von selbst an und verknüpft beide Einträge miteinander.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 74.044,
+   "bis": 81.948
+  },
+  "Der Bauhof hat die neue Erreichbarkeit des Stabes gleich darauf im Posteingang.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 82.248,
+   "bis": 86.8563
+  },
+  "Im Stab ist festgehalten, wer sie wann verschickt hat.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 87.1563,
+   "bis": 90.3673
+  },
+  "Gedruckt werden ein Exemplar für den Leiter und eines für das Archiv.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 90.6673,
+   "bis": 95.083
+  },
+  "Seines bekommt der Leiter gleich vorbeigebracht.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 95.383,
+   "bis": 98.2525
+  },
+  "So weiß er, welche Auskunft das Sachgebiet selbst erteilt hat.": {
+   "film": "Stabsstelle-Ausgang-Direkt-Email-computer",
+   "von": 98.5525,
+   "bis": 102.1035
+  }
+ }
+}

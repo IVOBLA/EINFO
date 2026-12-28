@@ -333,3 +333,17 @@ Auftrag: fachliche Prüfung aller Filme mit SKKM als Grundregel, bessere Spracha
 - **Freigabe:** Alle 23 Filme aus Produktion `749f5d2`, Läufe 52010368261 (Themen) und 52010368277 (Meldewege); sie ersetzen alle früheren
   Fassungen. Gesamtdauer 50 statt 38 Minuten. Tempo-Prüfung 23/23 ohne Abweichung, 185 Szenenübergänge und 500 Sprechpausen ohne Restgeräusch.
   Alle 500 Sätze einzeln gegengehört, keine Wiederholung und kein Stocken gefunden.
+
+### 28.12.2026: Neue Sprecherstimme mit besserer Betonung
+
+- **Beanstandung des Anwenders:** Die Betonung war weiterhin nicht gut. Mehrere Fassungen je Satz mit der bisherigen Stimme zu vergleichen brachte
+  nichts. Aus sechs Hörproben anderer Modelle hat er Probe 3 gewählt: Qwen3-TTS, Mann. Die Stimme ist künstlich erzeugt und gehört keiner echten Person.
+- **Betonung:** Jede Szene wird als ganzer Absatz gesprochen, nicht mehr Satz für Satz. Umschreibungen wie „Staab“ oder „Hähkchen“ sind nicht mehr nötig.
+- **Kein Einatmen:** Atemgeräusche in den Sprechpausen werden stumm geschaltet (Vorgabe des Anwenders).
+- **Tempo:** 4,7 statt 3,9 Silben je Sekunde, 0,65 s Pause nach einem Satz, 0,9 s nach einer Frage. Gewählt aus drei Fassungen von Film 01, weil die
+  bisherigen Werte mit dieser Stimme schleppend klangen. Das Tempo der fertigen Sprache wird nur noch wenig verändert.
+- **Produktion:** Die geprüfte Sprache liegt je Film in `e2e/video-hilfe/sprache/`. Die CI lädt kein Sprachmodell mehr, und jede Neuproduktion klingt
+  genau wie die freigegebene. Neue oder geänderte Texte spricht `sprache_erzeugen.py`, `test_voice.py` meldet fehlende Sätze.
+- **Freigabe:** Alle 23 Filme aus Produktion `c42b809`, Läufe 52323829427 (Themen) und 52323829389 (Meldewege); sie ersetzen alle früheren
+  Fassungen. Gesamtdauer 43 statt 50 Minuten. Tempo-Prüfung 23/23 ohne Abweichung. Die Spracherkennung erkannte 99,9 % der Buchstaben wie in den
+  Untertiteln, je Film mindestens 99,5 %. Aus jeder der 208 Szenen wurde ein Standbild gesichtet. Das Anhören durch den Anwender steht aus.

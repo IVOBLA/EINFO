@@ -1,13 +1,13 @@
 # Prüfbericht – Meldestelle – Ausgang ohne Computer
 
 * Datei: `videos/meldewege/Meldestelle-Ausgang-LtStb-ohne-computer.mp4` (Untertitel `Meldestelle-Ausgang-LtStb-ohne-computer.vtt`)
-* SHA256: `f4e0acb681e6c80476d93cf653cbb3845db2c550120a3bfa5fa3d73c6ff8c568`
-* Produktion: Commit `749f5d2`, Lauf [52010368277](https://github.com/IVOBLA/EINFO/actions/runs/52010368277)
-* Laufzeit: 2:13 · Lautheit -23.8 LUFS · 109 Wörter/min · 29 Untertitelzeilen
+* SHA256: `cc75104650d8c0dd655c8a1261ebf0574d18369f8a3769806f08562de4acb9d9`
+* Produktion: Commit `c42b809`, Lauf [52323829389](https://github.com/IVOBLA/EINFO/actions/runs/52323829389)
+* Laufzeit: 1:54 · Lautheit -24.3 LUFS · 127 Wörter/min · 29 Untertitelzeilen
 * Zuständigkeit: Meldestelle: Abfertigung eines am Ausdruck genehmigten Ausgangs
 * Quelle der Zuständigkeit: ÖBFV, Info E-31 – Behelf für die Stabsarbeit im Feuerwehrdienst (V 1.0, 02.12.2022), Abschn. 4.2.1 (S. 14): Eintrag als Ausgang mit Adressat und Uhrzeit, Belegexemplar; Musterformular Teil C Nr. 2 (S. 30–33).
 * Lernziel: Einen abgezeichneten Ausgang übernehmen, Vermerke übertragen, die Abzeichnung in ESAS bestätigen und erst dann telefonisch durchgeben.
-* Vorschaubild: `Meldestelle-Ausgang-LtStb-ohne-computer.jpg` bei 40.06 s
+* Vorschaubild: `Meldestelle-Ausgang-LtStb-ohne-computer.jpg` bei 34.3 s
 
 ## Technische Prüfung (automatisch)
 
@@ -30,6 +30,6 @@ Die Meldestelle fertigt einen am Papier genehmigten Ausgang ab. S4 ist durchgehe
 
 ## Audiovisuelle Prüfung
 
-Tempo-Prüfung bestanden: im Mittel 3,90 Silben/s, größte Abweichung eines Satzes 0 %, keine Stille ab 2,5 s, kein Rauschen am Satzende, Ton und Untertitel höchstens 0,05 s auseinander. 9 Szenen, aus jeder mindestens ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99 % der Buchstaben gleich erkannt.
+Tempo-Prüfung bestanden: im Mittel 4,72 Silben/s, größte Abweichung eines Satzes 7 %, keine Stille ab 2,5 s, kein Geräusch am Satzende, Ton und Untertitel höchstens 0,03 s auseinander. 9 Szenen, aus jeder ein Standbild gesichtet. Maschinelle Hörprüfung (Spracherkennung gegen Untertitel): 99,9 % der Buchstaben gleich erkannt. Atemgeräusche in den Sprechpausen entfernt.
 
 **Status: freigegeben** (KI-gestützte Prüfung anhand von Standbildern, Szenenprotokoll, Tempo-Prüfung und Spracherkennung; Anhören durch den Anwender steht aus)

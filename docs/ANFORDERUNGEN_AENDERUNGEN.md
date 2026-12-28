@@ -1198,3 +1198,8 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Szenarien:** Fristen, Mengen und Texte von „Hochwasser Bezirk Feldkirchen“ sind freigegeben. Bei Grundübung, Sturm und Winter sowie bei allen Koordinaten und Erledigungszeiten steht die fachliche Prüfung aus.
 - **Ablösung:** Die bisherige Simulation ist entfernt. Vorlagen ohne Drehbuch lassen sich nicht mehr starten. Ersetzt die Festlegung vom 28.12.2026, dass Fahrzeuge neuen Einsatzstellen nicht zugeordnet werden.
 - **Benchmark:** Die Fälle für Simulationsstart, einzelne Simulationsschritte und Hochwasserübung sind gestrichen. Gespeicherte Läufe bleiben lesbar.
+
+## 28.12.2026 – Hilfevideos: Stimme mit besserer Betonung, ohne Einatmen
+
+- **Vorgabe:** Bessere Betonung (gewählt: Hörprobe 3, Qwen3-TTS, Mann), keine Einatemgeräusche, weniger langsam (gewählt: Fassung A).
+- **Umsetzung:** Alle 23 Hilfevideos neu vertont. Sprechtempo 4,7 Silben je Sekunde, 0,65 s Pause nach einem Satz. Ersetzt Stimme und Tempo vom 26.12.2026. Auf dem Einsatzrechner läuft dafür nichts zusätzlich.
