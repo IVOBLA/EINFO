@@ -172,7 +172,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
         throw error;
       }
       if(scan)requiredText(client.baseUrl,"Autoritative OCR-Serveradresse");
-      const beforeResidency=await residency(target,signal,lease);
+      let beforeResidency=await residency(target,signal,lease);
       await lease.assertExclusive();
       // Record before the request because even a failed generation may load
       // the model; cleanup must then unload it under the same exclusive lease.
@@ -192,6 +192,8 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,applySim
         // If the server does not recover, the original reason ends the run.
         try{await recoverModel(target,signal,lease,exclusive);}
         catch{signal?.throwIfAborted();throw error;}
+        // Recovery unloaded the model: the measured retry is a cold request.
+        beforeResidency=await residency(target,signal,lease);
         loadRetryMs=performance.now()-started;
         response=await send();
       }

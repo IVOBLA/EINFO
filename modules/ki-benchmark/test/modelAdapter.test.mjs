@@ -208,6 +208,7 @@ test("Ladefehler oder kurzer Ausfall: Modell entladen, auf den Server warten, Fa
     const f=fixture({retryWaitMs:1,retryLimitMs:2000}),answer=f.a.generate,inventory=f.a.inventory;
     let resident=true,calls=0,down=2;
     f.a.assertExclusiveModel=async()=>resident;
+    f.a.modelResidency=async()=>({loaded:resident});
     f.a.unload=async name=>{resident=false;f.events.push("unload:"+name);};
     f.a.generate=async args=>{
       if(++calls===1){
@@ -218,9 +219,12 @@ test("Ladefehler oder kurzer Ausfall: Modell entladen, auf den Server warten, Fa
     };
     const result=await f.adapter.execute(f.item,{lease:f.lease});
     assert.equal(calls,2);assert.ok(result.loadRetryMs>0);
+    // The model was resident before the failure, the measured retry starts cold.
+    assert.equal(result.warmModel,false);
     assert.deepEqual(f.events,["unload:model","generate:a:model"]);
     // The next case has its own attempt and no retry mark.
-    assert.equal((await f.adapter.execute(f.item,{lease:f.lease})).loadRetryMs,undefined);
+    const next=await f.adapter.execute(f.item,{lease:f.lease});
+    assert.equal(next.loadRetryMs,undefined);assert.equal(next.warmModel,true);
   }
 });
 test("Wiederholung endet mit dem ursprünglichen Grund: zweiter Fehler, fremdes Modell, Server bleibt aus, Abbruch",async()=>{
