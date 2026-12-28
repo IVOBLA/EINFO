@@ -3,6 +3,8 @@
 import test,{after,before} from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
 import {randomUUID} from "node:crypto";
 import pg from "pg";
 import {applyDatabaseMigrations} from "../db/schema.mjs";
@@ -18,7 +20,7 @@ const seed=async name=>JSON.parse(await fs.readFile(new URL("../db/seeds/"+name,
 const template=await seed("scenarios/hochwasser_feldkirchen.json"),standorte=await seed("group_locations.json");
 const vehicles=(await seed("vehicles.json")).filter(v=>["FF Feldkirchen","FF Tschwarzen","FF Sirnitz"].includes(v.ort));
 const admin={id:"1",label:"Admin",roles:["ADMIN"]},who=r=>({id:"user-"+r,label:"Test "+r,username:r.toLowerCase(),roles:[r]});
-let erstellt=false,pool,domain,intake,commands,board,online=[],scope,uhr=Date.parse("2026-12-28T08:00:00Z"),modell=null;
+let erstellt=false,dataDir,pool,domain,intake,commands,board,online=[],scope,uhr=Date.parse("2026-12-28T08:00:00Z"),modell=null;
 const dienst=(options={})=>createOperationalScenarioRun({domain,getOnlineRoles:async()=>online,loadGroupLocations:async()=>standorte,clock:()=>new Date(uhr),...options});
 let lauf;
 const mitAdmin=async work=>{const c=new pg.Client();await c.connect();try{return await work(c);}finally{await c.end();}};
@@ -34,12 +36,12 @@ before(async()=>{
     try{await c.query("BEGIN");const value=await work(c);await c.query("COMMIT");return value;}
     catch(e){await c.query("ROLLBACK").catch(()=>{});throw e;}finally{c.release();}
   };
-  domain=createOperationalDomain({transaction,dataDir:"/nonexistent"});
+  dataDir=await fs.mkdtemp(path.join(os.tmpdir(),"einfo-uebung-"));domain=createOperationalDomain({transaction,dataDir});
   const isPrimaryOnline=async ids=>ids.some(r=>online.includes(r)),getDefaultDueMinutes=async()=>30;
   intake=createOperationalProtocolIntake({domain,getDefaultDueMinutes});commands=createOperationalProtocolCommands({domain,getDefaultDueMinutes,isPrimaryOnline});
   board=createOperationalBoardCommands({domain});lauf=dienst();
 });
-after(async()=>{await pool?.end();if(erstellt)await mitAdmin(c=>c.query(`DROP DATABASE ${DB}`));});
+after(async()=>{await pool?.end();if(dataDir)await fs.rm(dataDir,{recursive:true,force:true});if(erstellt)await mitAdmin(c=>c.query(`DROP DATABASE ${DB}`));});
 
 async function neu(rollen,vorlage=template){
   let state=await domain.lifecycle.read();const id=randomUUID(),sid="scenario_"+id;
