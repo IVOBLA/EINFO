@@ -12,6 +12,13 @@ const descriptions = Object.freeze({
   geo: "PostGIS, hstore and confirmed web places",
 });
 
+// MD5 of the template texts (jsonb) delivered before config schema 50.
+const DELIVERED_SCENARIOS={
+  hochwasser_basic:["13e7296c20a3a5786cc6e1b42b649a11"],
+  hochwasser_feldkirchen:["045e3e54f54a33d58ca5873109f19914"],
+  sturm_bezirk:["ec6ddc1bc2423632e2fa01f992e37996"],
+  winter_extremschneefall:["cdf3f9cc12383865c5f552657b1f31fc"]
+};
 export function migrationsForRole(role) {
   assertDatabaseRole(role);
   const migrations = [{
@@ -410,8 +417,16 @@ export function migrationsForRole(role) {
     async up(client){await client.query(await readFile(new URL("./migrations/config-048.sql",import.meta.url),"utf8"));}});
   if(role==="config") migrations.push({version:49,description:"Delivered prompt templates of December 2026 reach existing installations",
     async up(client){await client.query(await readFile(new URL("./migrations/config-049.sql",import.meta.url),"utf8"));}});
-  if(role==="config") migrations.push({version:50,description:"Removal of the experimental scenario packs",
-    async up(client){await client.query(await readFile(new URL("./migrations/config-050.sql",import.meta.url),"utf8"));}});
+  if(role==="config") migrations.push({version:50,description:"Exercises follow a script; experimental packs and old simulation prompts removed",
+    async up(client){
+      await client.query(await readFile(new URL("./migrations/config-050.sql",import.meta.url),"utf8"));
+      // Delivered templates receive their script. Edited ones stay and are shown as not startable.
+      for(const [name,delivered] of Object.entries(DELIVERED_SCENARIOS)){
+        const seed=JSON.parse(await readFile(new URL("./seeds/scenarios/"+name+".json",import.meta.url),"utf8"));
+        await client.query("UPDATE public.scenario_templates SET title=$2,template=$3::jsonb,revision=revision+1 WHERE exercise AND template_key=$1 AND md5(template::text)=ANY($4::text[])",
+          [name,seed.title,JSON.stringify(seed),delivered]);
+      }
+    }});
   if (migrations.length !== DATABASE_SCHEMA_VERSIONS[role]) throw new Error("Schemaversion und Migrationen stimmen nicht überein");
   return migrations;
 }

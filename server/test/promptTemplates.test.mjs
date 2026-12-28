@@ -6,11 +6,11 @@ import {updatePromptTemplate,promptTemplateHints} from "../routes/promptTemplate
 import {resolvePromptTemplate,fillTemplate} from "../../chatbot/server/prompts.js";
 const seed=JSON.parse(await readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
 test("seed includes all prompts; live edit retains semantics",()=>{
-  assert.equal(Object.keys(seed).length,18);
+  assert.equal(Object.keys(seed).length,8);
   assert.equal(resolvePromptTemplate(seed,"chat_system_prompt.txt"),seed["chat_system_prompt.txt"].trim());
   const changed=updatePromptTemplate(seed,"chat_user_prompt.txt"," Neue Frage: {{question}} ");
   assert.equal(fillTemplate(resolvePromptTemplate(changed,"chat_user_prompt.txt"),{question:"Test"}),"Neue Frage: Test");
-  assert.equal(changed["operations_system_prompt.txt"],seed["operations_system_prompt.txt"]);
+  assert.equal(changed["chat_system_prompt.txt"],seed["chat_system_prompt.txt"]);
 });
 test("Chat-Vorlage nennt Quellen nur bei Fundstellen; Hinweis nur bei angepasster Vorlage ohne diese Regel",()=>{
   const text=seed["chat_user_prompt.txt"];
@@ -46,22 +46,12 @@ test("template writes reject invalid names, paths, content and unknown templates
 const delivered={
   "chat_system_prompt.txt":"a6cb0026741d4c8f",
   "chat_user_prompt.txt":"b41d5bb27dd3cece",
-  "initial_board_section.txt":"69d8076791add7c7",
   "json_repair_system.txt":"dfd03244e9baf046",
-  "open_questions_guide.txt":"e5ff67b3737e6a09",
-  "operations_system_prompt.txt":"f42e9c82ab1feadf",
-  "operations_user_prompt.txt":"a23bd1cba2b2f8ce",
-  "response_guide.txt":"1bc890994453c0dc",
-  "scenario_context.txt":"dbbfde4ae92cc4ad",
   "situation_analysis_system.txt":"3e6b3a965d5f8ea7",
   "situation_analysis_user.txt":"c8f28b820e1d11d3",
   "situation_question_system.txt":"413529ec4c100609",
-  "start_system_prompt.txt":"f17c9c961d4c3d76",
-  "start_user_prompt.txt":"0540d51d42d5fee8",
   "summarization_system.txt":"29f70f954ac6e7af",
-  "summarization_user.txt":"2dc73f57e462909b",
-  "task_section_first_step.txt":"24214dded0f4d54c",
-  "task_section_operations.txt":"3b8948dcf490db15"
+  "summarization_user.txt":"2dc73f57e462909b"
 };
 test("geänderte Vorlage im Seed: eigene Config-Migration nötig, die alle bisherigen Fassungen ersetzt",async()=>{
   const hash=text=>createHash("sha256").update(text).digest("hex");
@@ -76,15 +66,4 @@ test("geänderte Vorlage im Seed: eigene Config-Migration nötig, die alle bishe
     assert.equal(text,seed[name],name);
     assert.ok(former[name].length>0&&former[name].every(value=>/^[a-f0-9]{64}$/.test(value)&&value!==hash(text)),name);
   }
-});
-test("Simulationsvorlagen nennen nur, was ESAS annimmt",async()=>{
-  const {isExterneStelle,isStabsstelle}=await import("../utils/simulationRolePolicy.mjs");
-  for(const name of ["start_system_prompt.txt","operations_system_prompt.txt"]){
-    const text=seed[name],list=label=>text.match(new RegExp("- "+label+": (.+)"))[1].split(", ");
-    assert.ok(list("Externe Stellen").every(isExterneStelle),name);
-    assert.ok(list("Stabsstellen").every(isStabsstelle),name);
-    assert.doesNotMatch(text,/"bezugNr": \d|"anvon": "[A-Z]/,name+": kopierbarer Beispielwert");
-  }
-  for(const [name,text] of Object.entries(seed))if(/^(start|operations|task_section|initial_board)/.test(name))
-    assert.doesNotMatch(text,/assignedVehicles|alerted|aufgaben\.create|"aufgaben"/,name);
 });

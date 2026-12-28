@@ -45,12 +45,12 @@ export default function ScenarioTemplateAdminPanel({locked=false}){
   if(!rows||!draft)return <div className="text-sm">{error||"Lade Szenariovorlagen …"}</div>;
   const dirty=draft.text!==JSON.stringify(selected?.template||fresh,null,2)||draft.remove;
   return <div className="space-y-3 text-sm">
-    <p>Übungsszenarien in der Config-Datenbank. Änderungen gelten für neu gestartete Übungen. Speichern und Abbrechen erfolgen über die Schaltflächen des Admin-Bereichs.</p>
+    <p>Übungsszenarien in der Config-Datenbank. Der Abschnitt „drehbuch“ legt Einsatzstellen, Gefahren, Fristen, Vorräte und Auskünfte fest und wird beim Speichern geprüft. Änderungen gelten für neu gestartete Übungen. Speichern und Abbrechen erfolgen über die Schaltflächen des Admin-Bereichs.</p>
     {error&&<div className="text-red-700">{error}</div>}
     <div className="flex gap-2">
       <select data-help="scenario-templates.select" className="border rounded px-2 py-1" value={selected?.template.id||""} disabled={locked||dirty} onChange={e=>choose(rows.find(r=>r.template.id===e.target.value)||null)}>
         <option value="">Neue Vorlage</option>
-        {rows.map(r=><option key={r.template.id} value={r.template.id}>{r.template.title}</option>)}
+        {rows.map(r=><option key={r.template.id} value={r.template.id}>{r.template.title}{r.template.drehbuch?"":" – ohne Drehbuch, nicht startbar"}</option>)}
       </select>
       <button data-help="scenario-templates.refresh" type="button" disabled={locked||dirty} className="border rounded px-2" onClick={()=>load(selected?.template.id).catch(e=>setError(e.message))}>Aktualisieren</button>
     </div>

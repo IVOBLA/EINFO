@@ -1,17 +1,6 @@
 {
   "globalModelOverride": null,
   "tasks": {
-    "start": {
-      "model": "einfo-balanced:latest",
-      "temperature": 0.02,
-      "maxTokens": 4000,
-      "timeout": 700000,
-      "numGpu": 30,
-      "numCtx": 12288,
-      "topP": 0.92,
-      "topK": 50,
-      "repeatPenalty": 1.15
-    },
     "operations": {
       "model": "einfo-balanced:latest",
       "temperature": 0.02,

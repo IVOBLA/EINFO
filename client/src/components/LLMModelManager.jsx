@@ -772,8 +772,7 @@ export default function LLMModelManager({ chatbotReady = true, onServersSaved })
   }
 
   const taskList = [
-    { key: "start", label: "Start", description: "Erstes Szenario" },
-    { key: "operations", label: "Operations", description: "Laufende Simulation" },
+    { key: "operations", label: "Operations", description: "Simulation: unklare Meldungen einordnen" },
     { key: "chat", label: "Chat", description: "QA-Chat" },
     { key: "situation-question", label: "Situation-Question", description: "Fragen zur Lage" },
     { key: "analysis", label: "Analysis", description: "KI-Situationsanalyse" },
@@ -1747,8 +1746,7 @@ export default function LLMModelManager({ chatbotReady = true, onServersSaved })
                   <option value="situation-question">Situation-Question (Fragen zur Lage)</option>
                   <option value="analysis">Analysis (KI-Situationsanalyse)</option>
                   <option value="summarization">Summarization (Kontext-Zusammenfassung)</option>
-                  <option value="operations">Operations (Simulation)</option>
-                  <option value="start">Start (Szenario-Start)</option>
+                  <option value="operations">Operations (Simulation: Meldung einordnen)</option>
                   <option value="default">Default</option>
                 </select>
                 <div className="text-xs text-gray-500 mt-1">

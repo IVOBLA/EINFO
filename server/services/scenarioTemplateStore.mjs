@@ -1,5 +1,6 @@
 import {randomUUID} from "node:crypto";
 import {withConfigDbClient,configTransaction} from "../db/runtime.mjs";
+import {scriptErrors} from "../utils/scenarioScript.mjs";
 const fail=(message,status)=>Object.assign(Error(message),{status});
 const key=v=>typeof v==="string"&&/^[A-Za-z0-9][A-Za-z0-9_-]{0,99}$/.test(v);
 const validActor=v=>Number.isSafeInteger(Number(v))&&Number(v)>0;
@@ -9,6 +10,11 @@ export function validateScenarioTemplate(template){
     (template.difficulty!==undefined&&!["easy","medium","hard"].includes(template.difficulty))||
     (template.mode!==undefined&&!["free","guided","realtime"].includes(template.mode))||
     Buffer.byteLength(JSON.stringify(template))>524288)throw fail("Ungültige Szenariovorlage",400);
+  if(template.drehbuch!==undefined){
+    if(!Number.isFinite(template.duration_minutes)||template.duration_minutes<=0)throw fail("Drehbuch ungültig: duration_minutes fehlt",400);
+    const errors=scriptErrors(template.drehbuch,{durationMinutes:template.duration_minutes});
+    if(errors.length)throw fail("Drehbuch ungültig: "+errors.slice(0,20).join("; "),400);
+  }
   return template;
 }
 const normalize=row=>({template:row.template,revision:Number(row.revision)});

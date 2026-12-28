@@ -7,73 +7,7 @@
   "mode": "free",
   "simulation": {
     "llm_interval_minutes": 2,
-    "minutes_per_step": 2,
-    "incident_limits": {
-      "max_new_per_step": 7,
-      "max_total": 45
-    },
-    "behavior_phases": [
-      {
-        "duration_minutes": 20,
-        "label": "Schneechaos",
-        "intensity": "steigend",
-        "guidance": "Extremer Schneefall setzt ein – massiv steigende Einsatzzahlen: Verkehrsunfälle, blockierte Straßen, eingeschneite Fahrzeuge, Dachlasten. Es gehen viele faktenbasierte Lagemeldungen und Anforderungen ein (v. a. über Einsatzleitung/Leitstelle). Der Stab arbeitet als Servicestelle: koordiniert Ressourcen, erstellt Entscheidungsvorlagen und gibt Empfehlungen an die Einsatzleitung.",
-        "entity_requirements": {
-          "einsatzstellen": {
-            "min": 5,
-            "max": 7
-          },
-          "meldungen": {
-            "min": 6,
-            "max": 8
-          },
-          "aufgaben": {
-            "min": 3,
-            "max": 5
-          }
-        }
-      },
-      {
-        "duration_minutes": 20,
-        "label": "Kollaps",
-        "intensity": "gleichbleibend",
-        "guidance": "Infrastrukturkollaps: Straßen unpassierbar, Stromausfälle breiten sich aus, Kommunikation erschwert. Es treffen laufend Lagemeldungen und Ressourcenanforderungen ein (ohne Entscheidungsfragen im Meldungstext). Der Stab priorisiert, plant voraus, koordiniert externe Stellen und liefert Entscheidungsvorlagen/Empfehlungen an die Einsatzleitung.",
-        "entity_requirements": {
-          "einsatzstellen": {
-            "min": 5,
-            "max": 6
-          },
-          "meldungen": {
-            "min": 5,
-            "max": 7
-          },
-          "aufgaben": {
-            "min": 2,
-            "max": 4
-          }
-        }
-      },
-      {
-        "duration_minutes": 20,
-        "label": "Kritische Phase",
-        "intensity": "abnehmend",
-        "guidance": "Schneefall lässt langsam nach, aber die Lage bleibt kritisch. Aufräumarbeiten beginnen. Fokus auf Priorisierung und Ressourcenverteilung.",
-        "entity_requirements": {
-          "einsatzstellen": {
-            "min": 3,
-            "max": 5
-          },
-          "meldungen": {
-            "min": 3,
-            "max": 5
-          },
-          "aufgaben": {
-            "min": 1,
-            "max": 3
-          }
-        }
-      }
-    ]
+    "minutes_per_step": 2
   },
   "scenario_context": {
     "event_type": "Winter-Katastrophe",
@@ -103,733 +37,6 @@
       "Lawinenwarnstufe 4 für exponierte Lagen"
     ]
   },
-  "initial_state": {
-    "board": {
-      "columns": {
-        "neu": {
-          "name": "Neu",
-          "items": [
-            {
-              "id": "ws-001",
-              "humanId": "E-1",
-              "content": "Massenkarambolage B317",
-              "typ": "T4, Verkehrsunfall mit Verletzten",
-              "ort": "B317 km 12, Höhe Steuerberg",
-              "description": "7 PKW und 1 LKW in Massenkarambolage verwickelt. Mindestens 4 verletzte Personen, LKW blockiert beide Fahrspuren. Rettungskräfte können aufgrund Schneelage nur schwer vorrücken."
-            },
-            {
-              "id": "ws-002",
-              "humanId": "E-2",
-              "content": "Dachlawine auf Fahrzeuge",
-              "typ": "T3, Menschenrettung",
-              "ort": "Hauptplatz 8, Feldkirchen",
-              "description": "Schneemassen von Geschäftsdach auf 2 geparkte PKW gestürzt. Personen in Fahrzeugen eingeschlossen, unverletzt aber in Panik. Weitere Dachlawinen möglich."
-            },
-            {
-              "id": "ws-003",
-              "humanId": "E-3",
-              "content": "Altenheim ohne Strom",
-              "typ": "T3, Notstromversorgung",
-              "ort": "Seniorenheim Sonnenhof, Himmelberg",
-              "description": "42 Bewohner, davon 8 auf Sauerstoff angewiesen. Notstromaggregat springt nicht an. Heizung fällt aus bei -12°C Außentemperatur."
-            },
-            {
-              "id": "ws-004",
-              "humanId": "E-4",
-              "content": "Linienbus eingeschneit",
-              "typ": "T2, Menschenrettung",
-              "ort": "L95, Abzweigung Gnesau",
-              "description": "Schulbus mit 23 Kindern (8-12 Jahre) steckt in Schneeverwehung fest. Kinder frieren, Bus-Heizung funktioniert noch. Straße nicht mehr befahrbar."
-            },
-            {
-              "id": "ws-005",
-              "humanId": "E-5",
-              "content": "Dacheinsturzgefahr Supermarkt",
-              "typ": "T3, Gebäudeevakuierung",
-              "ort": "Einkaufszentrum Feldkirchen-Süd",
-              "description": "Statiker meldet akute Einsturzgefahr durch Schneelast. Ca. 60 Kunden und 15 Mitarbeiter im Gebäude. Zufahrten verschneit."
-            },
-            {
-              "id": "ws-006",
-              "humanId": "E-6",
-              "content": "Stromleitung gerissen",
-              "typ": "T3, Gefahr durch Strom",
-              "ort": "Glödnitzer Straße, Deutsch-Griffen",
-              "description": "Freileitung unter Schneelast gerissen, liegt quer über Gemeindestraße. Funkenflug beobachtet. Weitere 180 Haushalte ohne Strom."
-            }
-          ]
-        },
-        "in-bearbeitung": {
-          "name": "In Bearbeitung",
-          "items": []
-        },
-        "erledigt": {
-          "name": "Erledigt",
-          "items": []
-        }
-      }
-    }
-  },
-  "triggers": [
-    {
-      "id": "trigger-polizei-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 3
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Polizei Feldkirchen",
-          "infoTyp": "Lagemeldung",
-          "information": "DRINGEND: Verkehrslage B317 verschärft die Situation an der Unfallstelle; Rettungszufahrt ist durch laufenden Verkehr behindert. Polizei benötigt verkehrsrechtliche Anordnung und Koordination für Sperre/Umleitung, um Rettungszufahrt sicherzustellen."
-        }
-      }
-    },
-    {
-      "id": "trigger-polizei-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 3
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Verkehrsmaßnahmen B317 koordinieren (Sperre/Umleitung, Rettungszufahrt)",
-          "responsible": "S3",
-          "priority": "high",
-          "desc": "Eingangsmeldung: Verkehrslage B317 behindert Einsatz. Koordination mit Polizei/Behörde: Sperren/Umleitungen vorbereiten, Rettungszufahrt sicherstellen, Prioritäten für Räumung/Abtransport abstimmen."
-        }
-      }
-    },
-    {
-      "id": "trigger-kelag-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 5
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "KELAG Störungsdienst",
-          "infoTyp": "Lagemeldung",
-          "information": "Stromausfall breitet sich aus. KELAG hat nur 2 Entstörungstrupps verfügbar; parallele Entstörung nicht möglich. Betroffen: Altenheim Sonnenhof (Himmelberg) und Pumpwerk Feldkirchen (Trinkwasserversorgung für ca. 2500 Haushalte)."
-        }
-      }
-    },
-    {
-      "id": "trigger-kelag-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 5
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Priorität Strom-Entstörung + Notmaßnahmen (Altenheim/Pumpwerk)",
-          "responsible": "S4",
-          "priority": "high",
-          "desc": "Eingangsmeldung: Stromausfall weitet sich aus, Entstörungstrupps begrenzt. Maßnahmenpaket: Prioritätenvorschlag (kritische Infrastruktur), Notstromoptionen (Aggregat/Transport/Treibstoff), Rückmeldung an Energieversorger und EL/LTSTB."
-        }
-      }
-    },
-    {
-      "id": "trigger-warnung-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 8
-      },
-      "action": {
-        "type": "create_protocol",
-        "data": {
-          "information": "ZAMG-Warnung: Schneefall verstärkt sich weiter. In den nächsten 2 Stunden weitere 25-30 cm Neuschnee erwartet. Lawinengefahr steigt auf Stufe 4-5 in exponierten Lagen.",
-          "infoTyp": "Warnung",
-          "ergehtAn": [
-            "S1",
-            "S2",
-            "S3"
-          ],
-          "anvon": "ZAMG"
-        }
-      }
-    },
-    {
-      "id": "trigger-oebb-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 10
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "ÖBB Infrastruktur",
-          "infoTyp": "Anforderung",
-          "information": "ÖBB: Baum von Oberleitung entfernt. Zugverkehr kann erst wieder aufgenommen werden, wenn Bahnsteige und Zufahrten geräumt sind. ÖBB hat keine Räumkapazitäten verfügbar; Bedarf an Räumfahrzeugen/Koordination mit Gemeinden."
-        }
-      }
-    },
-    {
-      "id": "trigger-oebb-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 10
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Räumkapazitäten für ÖBB-Zufahrten/Bahnsteige organisieren",
-          "responsible": "S4",
-          "priority": "medium",
-          "desc": "Eingangsmeldung: ÖBB benötigt Räumunterstützung (Bahnsteige/Zufahrten). Verfügbare Räumgeräte/Partner erheben, Prioritäten setzen, Zuteilung/Transport koordinieren, Rückmeldung an ÖBB."
-        }
-      }
-    },
-    {
-      "id": "trigger-bh-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 12
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Bezirkshauptmannschaft",
-          "infoTyp": "Lagemeldung",
-          "information": "Bezirkshauptmannschaft ersucht um Lageeinschätzung zur möglichen Ausrufung des Katastrophenfalls; Hinweis: dadurch schnellere Bundesheer-Unterstützung, aber formale/rechtliche Folgen."
-        }
-      }
-    },
-    {
-      "id": "trigger-bh-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 12
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Lagebewertung Katastrophenfall + Empfehlung an BH vorbereiten",
-          "responsible": "LTSTB",
-          "priority": "high",
-          "desc": "Eingangsmeldung: BH ersucht um Lageeinschätzung zur Ausrufung Katastrophenfall. Kriterien/Argumente sammeln, Lagebild kurz bewerten, Empfehlung/Entscheidungsvorlage dokumentieren, Rückmeldung vorbereiten."
-        }
-      }
-    },
-    {
-      "id": "trigger-incident-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 14
-      },
-      "action": {
-        "type": "add_incident",
-        "data": {
-          "humanId": "E-7",
-          "content": "Dialyse-Patient in Not",
-          "typ": "T4, Medizinischer Notfall",
-          "ort": "Bergstraße 34, Steuerberg",
-          "description": "Patient benötigt dringend Dialyse, Termin in Klinikum Klagenfurt. Straßen unpassierbar. Rettungshubschrauber wegen Wetter nicht einsetzbar. Patient verschlechtert sich.",
-          "priority": "high"
-        }
-      }
-    },
-    {
-      "id": "trigger-gemeinde-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 16
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Gemeinde Gnesau",
-          "infoTyp": "Anforderung",
-          "information": "Gemeinde Gnesau: Bauhof hat kein Streugut mehr; Nachlieferung aus Hauptlager aktuell nicht möglich. Es werden alternative Streumittel (Asche/Sand) in Erwägung gezogen; Bedarf an Empfehlung/Freigabe und Versorgungslösung."
-        }
-      }
-    },
-    {
-      "id": "trigger-gemeinde-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 16
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Streugut-Alternativen prüfen + Versorgung organisieren",
-          "responsible": "S4",
-          "priority": "medium",
-          "desc": "Eingangsmeldung: Streugut leer, Nachlieferung schwierig. Alternative Streumittel fachlich/rechtlich prüfen, Beschaffung/Transport planen, Räum-/Streuprioritäten (Hauptachsen vs Nebenstraßen) vorschlagen."
-        }
-      }
-    },
-    {
-      "id": "trigger-apotheke-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 18
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Apotheke Feldkirchen",
-          "infoTyp": "Notfall",
-          "information": "Apotheke Feldkirchen: Notfallmedikament für krebskrankes Kind muss heute aus Klagenfurt beschafft werden (nicht lagernd). Reguläre Botenfahrt nicht möglich. Bedarf an Transportlösung über Behörden-/Einsatzmittel."
-        }
-      }
-    },
-    {
-      "id": "trigger-apotheke-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 18
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Transport Notfallmedikament organisieren (Klagenfurt → Feldkirchen)",
-          "responsible": "S4",
-          "priority": "critical",
-          "desc": "Eingangsmeldung: Notfallmedikament muss beschafft werden, reguläre Fahrt nicht möglich. Transportoptionen (RK/Polizei/BH/geländegängig) klären, Übergabepunkt/Zeiten festlegen, dokumentieren und Rückmeldung an anfordernde Stelle."
-        }
-      }
-    },
-    {
-      "id": "trigger-rk-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 22
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Rotes Kreuz Feldkirchen",
-          "infoTyp": "Anforderung",
-          "information": "Rotes Kreuz Feldkirchen: Fahrzeuge kommen nicht mehr durch; 3 dringende Einsätze sind offen. Bedarf an geländegängiger Transport-/Rettungsunterstützung und Koordination geeigneter Mittel/Route."
-        }
-      }
-    },
-    {
-      "id": "trigger-rk-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 22
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Unterstützung RK-Dringlichkeitseinsätze koordinieren (geländegängig/Route)",
-          "responsible": "S3",
-          "priority": "high",
-          "desc": "Eingangsmeldung: RK hat offene dringende Einsätze, Fahrzeuge kommen nicht durch. Priorisieren, geeignete Mittel/Routes organisieren (z.B. Kettenfahrzeug), Schnittstelle RK/Polizei/FF abstimmen."
-        }
-      }
-    },
-    {
-      "id": "trigger-warnung-2",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 25
-      },
-      "action": {
-        "type": "create_protocol",
-        "data": {
-          "information": "Lawinenwarndienst: KRITISCH - Lawinengefahr Stufe 5 (sehr groß) für Bergstraßen Richtung Nockberge. Evakuierung gefährdeter Weiler (Karlbad, Zojach) wird empfohlen. Ca. 45 Personen betroffen.",
-          "infoTyp": "Warnung",
-          "ergehtAn": [
-            "S1",
-            "S2"
-          ],
-          "anvon": "Lawinenwarndienst Kärnten"
-        }
-      }
-    },
-    {
-      "id": "trigger-lz-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 28
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "LZ Feldkirchen",
-          "infoTyp": "Lagemeldung",
-          "information": "Landeswarnzentrale: Prüfung einer Warnmaßnahme über Warnkanäle. Es wird eine aktuelle Lageeinschätzung und Kommunikationslinie für die Bevölkerung benötigt."
-        }
-      }
-    },
-    {
-      "id": "trigger-lz-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 28
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Warn-/Kommunikationslinie an Bevölkerung erarbeiten",
-          "responsible": "S5",
-          "priority": "high",
-          "desc": "Eingangsmeldung: Bedarf an Warnmaßnahme/Kommunikationslinie. Verhaltenstipps, Kernbotschaften, Kanäle/Timing, Freigabekette (LTSTB/EL) vorbereiten."
-        }
-      }
-    },
-    {
-      "id": "trigger-bund-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 30
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Bundesheer Kärnten",
-          "infoTyp": "Ressourcenangebot",
-          "information": "Bundesheer: Pionierzug steht bereit (80 Soldaten, 12 Kettenfahrzeuge, 4 Räumgeräte). Einsatz benötigt Schwerpunktpriorisierung (z.B. Verkehrsachsen, Altenheime/Notstrom, Evakuierungsunterstützung)."
-        }
-      }
-    },
-    {
-      "id": "trigger-bund-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 30
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Schwerpunkt Bundesheer-Einsatz festlegen + Auftrag formulieren",
-          "responsible": "S3",
-          "priority": "high",
-          "desc": "Eingangsmeldung: Bundesheer Kräfte/Mittel verfügbar. Schwerpunktpriorität festlegen (z.B. Verkehrsachsen, kritische Infrastruktur, Evakuierungsunterstützung), Auftrag/Route/Bereitstellung definieren, Rückmeldung an Bundesheer."
-        }
-      }
-    },
-    {
-      "id": "trigger-incident-2",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 32
-      },
-      "action": {
-        "type": "add_incident",
-        "data": {
-          "humanId": "E-8",
-          "content": "Pflegeheim Notruf",
-          "typ": "T4, Gebäudeevakuierung",
-          "ort": "Pflegeheim St. Martin, Albeck",
-          "description": "Heizung ausgefallen, Notstromaggregat defekt. 38 pflegebedürftige Bewohner, Innentemperatur sinkt. Verlegung notwendig, aber wohin und wie?",
-          "priority": "high"
-        }
-      }
-    },
-    {
-      "id": "trigger-med-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 35
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "LKH Klagenfurt",
-          "infoTyp": "Lagemeldung",
-          "information": "LKH Klagenfurt: 2 Intensivbetten wären verfügbar. Transport aus dem Bezirk ist derzeit eingeschränkt. Das LKH benötigt eine Einschätzung zur Transportfähigkeit in den nächsten 2 Stunden für die Bettenplanung."
-        }
-      }
-    },
-    {
-      "id": "trigger-med-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 35
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Transportfähigkeit (nächste 2h) einschätzen + Rückmeldung an LKH",
-          "responsible": "S2",
-          "priority": "medium",
-          "desc": "Eingangsmeldung: LKH benötigt Einschätzung zur Transportfähigkeit. Lagebild/Prognose für 2h erstellen (Straßenlage, verfügbare Mittel, Alternativen), belastbare Rückmeldung vorbereiten."
-        }
-      }
-    },
-    {
-      "id": "trigger-media-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 38
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "ORF Kärnten",
-          "infoTyp": "Anforderung",
-          "information": "ORF Kärnten: Live-Schalte in 15 Minuten geplant. Bedarf an Sprecher/O-Ton zur aktuellen Lage sowie Kernbotschaft/Verhaltenstipps für die Bevölkerung."
-        }
-      }
-    },
-    {
-      "id": "trigger-media-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 38
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Presse-Statement vorbereiten + Sprecher festlegen (ORF)",
-          "responsible": "S5",
-          "priority": "high",
-          "desc": "Eingangsmeldung: ORF Live-Schalte kurzfristig. 3 Kernbotschaften + Verhaltenstipps formulieren, Sprecher festlegen, Abstimmung mit LTSTB/EL, ggf. Q&A vorbereiten."
-        }
-      }
-    },
-    {
-      "id": "trigger-incident-3",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 40
-      },
-      "action": {
-        "type": "add_incident",
-        "data": {
-          "humanId": "E-9",
-          "content": "Tankstelle ohne Strom",
-          "typ": "T2, Versorgung",
-          "ort": "Tankstelle Feldkirchen Nord, B317",
-          "description": "Einzige Tankstelle im Bezirk die noch Treibstoff hat, aber wegen Stromausfall keine Zapfsäulen funktionsfähig. Einsatzfahrzeuge brauchen dringend Treibstoff. Notstrom organisieren?",
-          "priority": "high"
-        }
-      }
-    },
-    {
-      "id": "trigger-wirtschaft-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 42
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Wirtschaftskammer Feldkirchen",
-          "infoTyp": "Lagemeldung",
-          "information": "Wirtschaftskammer Feldkirchen: 15 Betriebe melden Dacheinsturzgefahr; Statiker/Prüfer derzeit schwer erreichbar. Versicherungen verlangen Dokumentation; Betriebe sind unsicher bzgl. Absperren/Räumung."
-        }
-      }
-    },
-    {
-      "id": "trigger-wirtschaft-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 42
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Dachlast-/Gebäudesicherheitslage Betriebe koordinieren",
-          "responsible": "S3",
-          "priority": "medium",
-          "desc": "Eingangsmeldung: Dacheinsturzgefahr bei Betrieben, Statiker schwer erreichbar. Vorgehen koordinieren: Absperren/Räumen, Priorisierung gefährdeter Objekte, Fachberatung/Statiker über Bezirk/Land anfordern."
-        }
-      }
-    },
-    {
-      "id": "trigger-tierschutz-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 44
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Tierheim Feldkirchen",
-          "infoTyp": "Notfall",
-          "information": "Tierheim Feldkirchen: Stall-Dach eingestürzt; 12 Hunde, 8 Katzen, Kleintiere ohne Unterkunft bei -12°C. Bedarf an kurzfristiger Notunterbringung und Transport."
-        }
-      }
-    },
-    {
-      "id": "trigger-tierschutz-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 44
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Notunterbringung/Transport Tierheim-Tiere organisieren",
-          "responsible": "S4",
-          "priority": "medium",
-          "desc": "Eingangsmeldung: Tierheim ohne Unterkunft bei Kälte. Notunterkünfte/Partner klären, Transportmittel koordinieren, Versorgung (Decken/Wärme) sicherstellen."
-        }
-      }
-    },
-    {
-      "id": "trigger-buerger-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 46
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Bürgermeister Himmelberg",
-          "infoTyp": "Lagemeldung",
-          "information": "20+ Bürger rufen an: Heizöl geht aus, Zufahrt für Lieferanten nicht frei."
-        }
-      }
-    },
-    {
-      "id": "trigger-buerger-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 46
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Heizöl-/Wärmelage koordinieren (Zufahrten, Versorgung, Bürgerinfo)",
-          "responsible": "S4",
-          "priority": "high",
-          "desc": "Eingangsmeldung: 20+ Bürger melden Heizölmangel, Zufahrten nicht frei. Maßnahmenpaket: Räumprioritäten für Lieferzufahrten, ggf. Wärme-/Notunterkünfte vorbereiten, Versorgungslage abschätzen; Bürgerinfo mit S5 abstimmen."
-        }
-      }
-    },
-    {
-      "id": "trigger-warnung-3",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 48
-      },
-      "action": {
-        "type": "create_protocol",
-        "data": {
-          "information": "ZAMG Update: Schneefront zieht langsam ab. In 90 Minuten Wetterbesserung erwartet. Bis dahin noch 10-15 cm Neuschnee möglich. Temperaturen bleiben bei -12°C.",
-          "infoTyp": "Info",
-          "ergehtAn": [
-            "S1",
-            "S2",
-            "S3"
-          ],
-          "anvon": "ZAMG"
-        }
-      }
-    },
-    {
-      "id": "trigger-asfinag-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 50
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "ASFINAG",
-          "infoTyp": "Lagemeldung",
-          "information": "ASFINAG: A10 bei Friesach gesperrt; Umleitung führt 500+ Fahrzeuge in der nächsten Stunde durch den Bezirk. Risiko zusätzlicher Verkehrsblockaden."
-        }
-      }
-    },
-    {
-      "id": "trigger-asfinag-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 50
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Verkehrsmanagement Umleitungsverkehr (ASFINAG) koordinieren",
-          "responsible": "S3",
-          "priority": "medium",
-          "desc": "Eingangsmeldung: Umleitung bringt erhöhtes Verkehrsaufkommen. Engstellen identifizieren, Maßnahmen mit Polizei/ASFINAG/Gemeinden abstimmen, ggf. Sperren/Leitsystem/Bürgerinfo (S5) vorbereiten."
-        }
-      }
-    },
-    {
-      "id": "trigger-schule-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 52
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Direktor NMS Feldkirchen",
-          "infoTyp": "Lagemeldung",
-          "information": "NMS Feldkirchen: 12 Kinder noch in der Schule; Eltern nicht erreichbar oder kommen nicht durch. Turnhalle/Küche vorhanden; Bedarf an Betreuung/Übernachtungslösung."
-        }
-      }
-    },
-    {
-      "id": "trigger-schule-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 52
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Betreuung/Unterbringung von Kindern in Schule koordinieren",
-          "responsible": "S1",
-          "priority": "high",
-          "desc": "Eingangsmeldung: Kinder verbleiben in Schule, Eltern nicht erreichbar/kommen nicht durch. Betreuung/Unterbringung organisieren, Ressourcen (Decken/Verpflegung) mit S4, Kommunikationslinie/Elterninfo mit S5 abstimmen."
-        }
-      }
-    },
-    {
-      "id": "trigger-incident-4",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 54
-      },
-      "action": {
-        "type": "add_incident",
-        "data": {
-          "humanId": "E-10",
-          "content": "Pensionist vermisst",
-          "typ": "T4, Personensuche",
-          "ort": "Glödnitz, Ortsgebiet",
-          "description": "84-jähriger demenzkranker Mann seit 3 Stunden vermisst. Letztmals in Hauskleidung gesehen. Bei -12°C und Schneefall. Dringend Suchmannschaft erforderlich.",
-          "priority": "high"
-        }
-      }
-    },
-    {
-      "id": "trigger-energie-1",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 56
-      },
-      "action": {
-        "type": "external_message",
-        "data": {
-          "from": "Kärnten Netz",
-          "infoTyp": "Anforderung",
-          "information": "Kärnten Netz: Netzlage kritisch; kontrollierte Abschaltungen (rolling blackouts) möglich. Bedarf an Prioritätenliste schützenswerter Bereiche (kritische Infrastruktur)."
-        }
-      }
-    },
-    {
-      "id": "trigger-energie-1-task",
-      "condition": {
-        "type": "time_elapsed",
-        "minutes": 56
-      },
-      "action": {
-        "type": "create_task",
-        "data": {
-          "title": "Prioritätenliste kritische Infrastruktur für Netzbetrieb erstellen",
-          "responsible": "S2",
-          "priority": "high",
-          "desc": "Eingangsmeldung: mögliche kontrollierte Abschaltungen. Kritische Infrastruktur erfassen/priorisieren (Lagebild), Rückmeldung an Netzbetreiber; Notstromplanung mit S4 abstimmen."
-        }
-      }
-    }
-  ],
   "hints": [
     "Bei Schneekatastrophen: Priorisierung ist ALLES - nicht alle Probleme sind gleichzeitig lösbar",
     "Menschenleben hat absolute Priorität vor Sachschäden und Infrastruktur",
@@ -844,5 +51,616 @@
     "Bei Evakuierungen: Sammelstellen definieren (Feuerwehrhäuser, Gemeindezentren)",
     "Lawinengefahr nicht unterschätzen - exponierte Weiler rechtzeitig evakuieren",
     "Ressourcen der Nachbarbezirke anfragen wenn eigene Kapazitäten erschöpft"
-  ]
+  ],
+  "drehbuch": {
+    "version": 1,
+    "orte": [
+      {
+        "id": "sonnenhof",
+        "name": "Seniorenheim Sonnenhof, Himmelberg",
+        "auch": [
+          "Sonnenhof",
+          "Himmelberg",
+          "Seniorenheim",
+          "Altenheim"
+        ]
+      },
+      {
+        "id": "gnesau",
+        "name": "Bauhof Gnesau",
+        "auch": [
+          "Gnesau"
+        ]
+      },
+      {
+        "id": "zojach",
+        "name": "Karlbad und Zojach",
+        "auch": [
+          "Karlbad",
+          "Zojach",
+          "Weiler"
+        ]
+      },
+      {
+        "id": "bahnhof",
+        "name": "Bahnhof Feldkirchen",
+        "auch": [
+          "Bahnhof",
+          "Bahnsteig"
+        ]
+      },
+      {
+        "id": "b317",
+        "name": "B317 km 12, Höhe Steuerberg",
+        "auch": [
+          "B317",
+          "B 317",
+          "Unfallstelle"
+        ]
+      }
+    ],
+    "einsatzstellen": [
+      {
+        "id": "b317-unfall",
+        "titel": "Massenkarambolage B317",
+        "typ": "Verkehrsunfall",
+        "ort": "B317 km 12, Höhe Steuerberg",
+        "beschreibung": "7 PKW und 1 LKW verwickelt, mindestens 4 Verletzte. Der LKW blockiert beide Fahrspuren.",
+        "latitude": 46.783,
+        "longitude": 14.123
+      },
+      {
+        "id": "dachlawine",
+        "titel": "Dachlawine auf Fahrzeuge",
+        "typ": "Menschenrettung",
+        "ort": "Hauptplatz 8, Feldkirchen",
+        "beschreibung": "Schneemassen auf 2 geparkte PKW gestürzt. Personen eingeschlossen, unverletzt.",
+        "latitude": 46.7237,
+        "longitude": 14.0925,
+        "erledigt_nach_min": 20
+      },
+      {
+        "id": "heim-strom",
+        "titel": "Altenheim ohne Strom",
+        "typ": "Notstromversorgung",
+        "ort": "Seniorenheim Sonnenhof, Himmelberg",
+        "beschreibung": "42 Bewohner, 8 davon auf Sauerstoff angewiesen. Das Notstromaggregat springt nicht an.",
+        "latitude": 46.756,
+        "longitude": 14.032,
+        "erledigt_nach_min": 44
+      },
+      {
+        "id": "schulbus",
+        "titel": "Linienbus eingeschneit",
+        "typ": "Menschenrettung",
+        "ort": "L95, Abzweigung Gnesau",
+        "beschreibung": "Schulbus mit 23 Kindern steckt in einer Schneeverwehung fest. Die Heizung funktioniert noch.",
+        "latitude": 46.774,
+        "longitude": 13.968,
+        "erledigt_nach_min": 30
+      },
+      {
+        "id": "supermarkt",
+        "titel": "Dacheinsturzgefahr Supermarkt",
+        "typ": "Gebäudesicherung",
+        "ort": "Einkaufszentrum Feldkirchen-Süd",
+        "beschreibung": "Akute Einsturzgefahr durch Schneelast. Rund 60 Kunden und 15 Mitarbeiter im Gebäude.",
+        "latitude": 46.7165,
+        "longitude": 14.101,
+        "erledigt_nach_min": 26
+      },
+      {
+        "id": "leitung-griffen",
+        "titel": "Stromleitung gerissen",
+        "typ": "Gefahr durch Strom",
+        "ort": "Glödnitzer Straße, Deutsch-Griffen",
+        "beschreibung": "Freileitung liegt über der Gemeindestraße, Funkenflug. 180 Haushalte ohne Strom.",
+        "latitude": 46.855,
+        "longitude": 14.07,
+        "erledigt_nach_min": 36
+      },
+      {
+        "id": "dialyse",
+        "titel": "Dialyse-Patient in Not",
+        "typ": "Menschenrettung",
+        "ort": "Bergstraße 34, Steuerberg",
+        "beschreibung": "Patient muss zur Dialyse, die Zufahrt ist verschneit.",
+        "latitude": 46.786,
+        "longitude": 14.115,
+        "erledigt_nach_min": 24
+      },
+      {
+        "id": "vermisst",
+        "titel": "Pensionist vermisst",
+        "typ": "Personensuche",
+        "ort": "Glödnitz, Ortsgebiet",
+        "beschreibung": "Ein Pensionist ist nach dem Schneeräumen nicht zurückgekehrt.",
+        "latitude": 46.874,
+        "longitude": 14.12
+      },
+      {
+        "id": "heim-sauerstoff",
+        "titel": "Sauerstoffversorgung ausgefallen",
+        "typ": "Menschenrettung",
+        "ort": "Seniorenheim Sonnenhof, Himmelberg",
+        "beschreibung": "8 Bewohner brauchen sofort Sauerstoffflaschen und einen Transport.",
+        "latitude": 46.756,
+        "longitude": 14.032,
+        "erledigt_nach_min": 16
+      },
+      {
+        "id": "unfaelle-gnesau",
+        "titel": "Mehrere Auffahrunfälle",
+        "typ": "Verkehrsunfall",
+        "ort": "Ortsgebiet Gnesau",
+        "beschreibung": "Spiegelglatte Fahrbahn, fünf Fahrzeuge beteiligt, eine Person verletzt.",
+        "latitude": 46.776,
+        "longitude": 13.962,
+        "erledigt_nach_min": 16
+      },
+      {
+        "id": "lawine-zojach",
+        "titel": "Lawinenabgang",
+        "typ": "Menschenrettung",
+        "ort": "Zojach",
+        "beschreibung": "Lawine hat zwei Häuser erfasst. Mehrere Personen verschüttet.",
+        "latitude": 46.829,
+        "longitude": 13.92
+      }
+    ],
+    "start": {
+      "einsatzstellen": [
+        "b317-unfall",
+        "dachlawine",
+        "heim-strom",
+        "schulbus",
+        "supermarkt",
+        "leitung-griffen"
+      ],
+      "meldungen": [
+        {
+          "von": "LST",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Seit 04:00 Uhr extremer Schneefall im ganzen Bezirk, bereits 35 cm Neuschnee. Sechs Einsatzstellen offen, Schwerpunkt ist die Massenkarambolage auf der B317."
+        }
+      ]
+    },
+    "ereignisse": [
+      {
+        "id": "polizei",
+        "nach_min": 4,
+        "meldung": {
+          "von": "POL",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Die Rettungszufahrt zur Unfallstelle auf der B317 ist durch den laufenden Verkehr behindert. Umleitung über die Gemeindestraße wird eingerichtet."
+        }
+      },
+      {
+        "id": "wetter",
+        "nach_min": 8,
+        "meldung": {
+          "von": "LWZ",
+          "an": [
+            "S1",
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Der Schneefall verstärkt sich. In den nächsten zwei Stunden weitere 25 bis 30 cm Neuschnee."
+        }
+      },
+      {
+        "id": "dialyse",
+        "nach_min": 14,
+        "meldung": {
+          "von": "RK",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Steuerberg, Bergstraße 34: Dialyse-Patient in Not, die Zufahrt ist verschneit."
+        },
+        "einsatzstellen": [
+          "dialyse"
+        ]
+      },
+      {
+        "id": "bh",
+        "nach_min": 18,
+        "meldung": {
+          "von": "BH",
+          "an": [
+            "LTSTB"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Die Bezirkshauptmannschaft ersucht um eine Lageeinschätzung zur möglichen Ausrufung des Katastrophenfalls."
+        }
+      },
+      {
+        "id": "bundesheer",
+        "nach_min": 30,
+        "meldung": {
+          "von": "BH",
+          "an": [
+            "S1",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Ein Pionierzug des Bundesheeres steht bereit: 80 Soldaten und 4 Räumgeräte. Anforderungen gehen über die Bezirkshauptmannschaft."
+        }
+      },
+      {
+        "id": "vermisst",
+        "nach_min": 44,
+        "meldung": {
+          "von": "POL",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Glödnitz: Ein Pensionist ist nach dem Schneeräumen nicht zurückgekehrt."
+        },
+        "einsatzstellen": [
+          "vermisst"
+        ]
+      },
+      {
+        "id": "besserung",
+        "nach_min": 48,
+        "meldung": {
+          "von": "LWZ",
+          "an": [
+            "S2"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Die Schneefront zieht langsam ab. Wetterbesserung in 90 Minuten."
+        }
+      }
+    ],
+    "gefahren": [
+      {
+        "id": "sonnenhof",
+        "titel": "Altenheim ohne Notstrom",
+        "start_min": 2,
+        "meldung": {
+          "von": "KELAG",
+          "an": [
+            "S2",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Der Strom im Seniorenheim Sonnenhof in Himmelberg fällt noch Stunden aus. 8 Bewohner brauchen Sauerstoffgeräte. Nötig ist ein Notstromaggregat."
+        },
+        "massnahmen": [
+          {
+            "id": "sonnenhof-notstrom",
+            "beschreibung": "Seniorenheim Sonnenhof mit Notstrom versorgen",
+            "zustaendig": "S4",
+            "frist_min": 12,
+            "wirkt_nach_min": 2,
+            "ressource": "aggregate",
+            "menge_min": 1,
+            "ort": "sonnenhof",
+            "auftrag": "Bitte 1 Notstromaggregat zum Seniorenheim Sonnenhof nach Himmelberg liefern."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 18,
+            "meldung": {
+              "von": "RK",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Seniorenheim Sonnenhof: Die Akkus der Sauerstoffgeräte sind leer. 8 Bewohner in Lebensgefahr."
+            },
+            "einsatzstellen": [
+              "heim-sauerstoff"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "RK",
+          "an": [
+            "S2",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Das Seniorenheim Sonnenhof läuft mit Notstrom. Alle Sauerstoffgeräte funktionieren."
+        }
+      },
+      {
+        "id": "streugut",
+        "titel": "Kein Streugut in Gnesau",
+        "start_min": 16,
+        "meldung": {
+          "von": "GEM",
+          "an": [
+            "S2",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Der Bauhof Gnesau hat kein Streugut mehr. Nötig sind mindestens 10 Tonnen, die Straßenmeisterei hat Vorrat."
+        },
+        "massnahmen": [
+          {
+            "id": "gnesau-streugut",
+            "beschreibung": "Gnesau mit Streugut versorgen",
+            "zustaendig": "S4",
+            "frist_min": 14,
+            "wirkt_nach_min": 2,
+            "ressource": "streugut",
+            "menge_min": 10,
+            "ort": "gnesau",
+            "auftrag": "Bitte 10 Tonnen Streugut zum Bauhof Gnesau liefern."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 20,
+            "meldung": {
+              "von": "POL",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Gnesau: Mehrere Auffahrunfälle auf spiegelglatter Fahrbahn, eine Person verletzt."
+            },
+            "einsatzstellen": [
+              "unfaelle-gnesau"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "GEM",
+          "an": [
+            "S2",
+            "S4"
+          ],
+          "typ": "Lagemeldung",
+          "text": "In Gnesau wird wieder gestreut. Die Ortsdurchfahrt ist befahrbar."
+        }
+      },
+      {
+        "id": "lawine",
+        "titel": "Lawinengefahr Karlbad und Zojach",
+        "start_min": 24,
+        "meldung": {
+          "von": "LWZ",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Lawinengefahr Stufe 5 Richtung Nockberge. Die Evakuierung der Weiler Karlbad und Zojach wird empfohlen, rund 45 Personen."
+        },
+        "massnahmen": [
+          {
+            "id": "weiler-evakuieren",
+            "beschreibung": "Karlbad und Zojach evakuieren",
+            "zustaendig": "S3",
+            "frist_min": 14,
+            "wirkt_nach_min": 4,
+            "stichwoerter": [
+              [
+                "evakuier",
+                "räum"
+              ],
+              [
+                "Karlbad",
+                "Zojach",
+                "Weiler"
+              ]
+            ],
+            "stelle": "BH",
+            "bestaetigung": "Die Evakuierung von Karlbad und Zojach ist angeordnet und läuft.",
+            "auftrag": "Bitte die Weiler Karlbad und Zojach evakuieren, rund 45 Personen."
+          }
+        ],
+        "eskalation": [
+          {
+            "nach_min": 20,
+            "meldung": {
+              "von": "LST",
+              "an": [
+                "S2",
+                "S3"
+              ],
+              "typ": "Lagemeldung",
+              "text": "Lawinenabgang in Zojach. Zwei Häuser erfasst, mehrere Personen verschüttet."
+            },
+            "einsatzstellen": [
+              "lawine-zojach"
+            ]
+          }
+        ],
+        "entspannung": {
+          "von": "BH",
+          "an": [
+            "S2",
+            "S3"
+          ],
+          "typ": "Lagemeldung",
+          "text": "Karlbad und Zojach sind evakuiert. 45 Personen in Sicherheit."
+        }
+      }
+    ],
+    "ressourcen": [
+      {
+        "id": "aggregate",
+        "bezeichnung": "Notstromaggregate",
+        "einheit": "Notstromaggregate",
+        "stelle": "KELAG",
+        "menge": 3,
+        "eintreffen_min": 6,
+        "stichwoerter": [
+          [
+            "Aggregat",
+            "Notstromaggregat",
+            "Stromerzeuger",
+            "Notstrom"
+          ]
+        ],
+        "antworten": {
+          "voll": "Notstromaggregate für {{ort}} zugesagt, Menge {{menge}}, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Notstromaggregate: Von {{menge}} sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Kein Notstromaggregat mehr verfügbar. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "Notstromaggregate eingetroffen: {{ort}}, Menge {{menge}}."
+        }
+      },
+      {
+        "id": "streugut",
+        "bezeichnung": "Streugut",
+        "einheit": "Tonnen Streugut",
+        "stelle": "STM",
+        "menge": 30,
+        "eintreffen_min": 4,
+        "stichwoerter": [
+          [
+            "Streugut",
+            "Streusalz",
+            "Splitt"
+          ]
+        ],
+        "antworten": {
+          "voll": "Streugut für {{ort}} zugesagt, Menge {{menge}}, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Streugut: Von {{menge}} sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Kein Streugut mehr vorhanden. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "Streugut eingetroffen: {{ort}}, Menge {{menge}}."
+        }
+      },
+      {
+        "id": "raeumgeraete",
+        "bezeichnung": "Räumgeräte",
+        "einheit": "Räumgeräte",
+        "stelle": "BH",
+        "menge": 4,
+        "eintreffen_min": 10,
+        "stichwoerter": [
+          [
+            "Räumgerät",
+            "Räumfahrzeug",
+            "Schneepflug",
+            "Schneefräse"
+          ]
+        ],
+        "antworten": {
+          "voll": "Räumgeräte für {{ort}} zugesagt, Menge {{menge}}, Eintreffen in {{minuten}} Minuten.",
+          "teil": "Räumgeräte: Von {{menge}} sind nur {{verfuegbar}} vorhanden. Diese gehen an {{ort}}, Eintreffen in {{minuten}} Minuten.",
+          "leer": "Kein Räumgerät mehr verfügbar. Die Anforderung für {{ort}} kann nicht erfüllt werden.",
+          "eingetroffen": "Räumgeräte eingetroffen: {{ort}}, Menge {{menge}}."
+        }
+      }
+    ],
+    "auskuenfte": [
+      {
+        "id": "wetter",
+        "beschreibung": "Wetter und Schneefall",
+        "stelle": "LWZ",
+        "stichwoerter": [
+          [
+            "Wetter",
+            "Schneefall",
+            "Neuschnee"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "ab_min": 48
+            },
+            "text": "Die Schneefront zieht ab. Noch 10 bis 15 cm Neuschnee möglich."
+          },
+          {
+            "text": "Starker Schneefall mit 8 bis 12 cm pro Stunde, minus 12 Grad, Böen bis 60 km/h."
+          }
+        ]
+      },
+      {
+        "id": "b317",
+        "beschreibung": "Befahrbarkeit der B317",
+        "stelle": "POL",
+        "stichwoerter": [
+          [
+            "B317",
+            "B 317"
+          ],
+          [
+            "gesperrt",
+            "Sperre",
+            "befahr",
+            "frei",
+            "offen",
+            "passierbar"
+          ]
+        ],
+        "antworten": [
+          {
+            "text": "Die B317 ist bei km 12 in beiden Richtungen blockiert. Die Bergung des LKW dauert an."
+          }
+        ]
+      },
+      {
+        "id": "lawine",
+        "beschreibung": "Lawinengefahr",
+        "stelle": "LWZ",
+        "stichwoerter": [
+          [
+            "Lawine",
+            "Lawinengefahr",
+            "Lawinenwarnstufe"
+          ]
+        ],
+        "antworten": [
+          {
+            "wenn": {
+              "ab_min": 24
+            },
+            "text": "Lawinenwarnstufe 5 Richtung Nockberge."
+          },
+          {
+            "text": "Lawinenwarnstufe 4 in exponierten Lagen."
+          }
+        ]
+      },
+      {
+        "id": "strom",
+        "beschreibung": "Stromversorgung",
+        "stelle": "KELAG",
+        "stichwoerter": [
+          [
+            "Strom",
+            "Stromversorgung",
+            "Stromausfall"
+          ]
+        ],
+        "antworten": [
+          {
+            "text": "Gnesau rund 450, Glödnitz rund 320 und Deutsch-Griffen 180 Haushalte ohne Strom. Zwei Entstörungstrupps im Einsatz."
+          }
+        ]
+      }
+    ],
+    "rueckfragen": {
+      "ort": "{{bezeichnung}}: Wohin soll geliefert werden?",
+      "menge": "{{bezeichnung}}: Welche Menge wird benötigt?"
+    },
+    "unbekannt": {
+      "stelle": "LST",
+      "text": "Das Anliegen ist aufgenommen. Derzeit ist dazu nichts bekannt oder verfügbar."
+    }
+  }
 }

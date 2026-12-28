@@ -8,7 +8,7 @@ import {applyLlmServers,applyTaskUpdates,normalizeTaskConfig} from "../utils/llm
 
 const seed=JSON.parse(await readFile(new URL("../db/seeds/task-config.json",import.meta.url),"utf8"));
 const defaults=normalizeTaskConfig(seed).tasks;
-const TEXT_TASKS=["start","operations","chat","analysis","situation-question","summarization","default"];
+const TEXT_TASKS=["operations","chat","analysis","situation-question","summarization","default"];
 const gpu={seed,profile:"gpu",chatModel:"gemma4:26b",simModel:"gemma4:26b",summaryModel:"gemma4:26b",scanModel:"qwen3-vl:8b"};
 
 test("Profil gpu: ein Modell mit gleichen Ladeoptionen für alle Textaufgaben (kein Neuladen beim Wechsel)",()=>{
@@ -45,7 +45,7 @@ test("Aufgaben auf einem anderen Ollama-Server bleiben unverändert",()=>{
 
 test("Eigenes Simulationsmodell und andere Profile: bisherige Modelle und Werte, auch beim Zurückwechseln von gpu",()=>{
   const separate=applyLlmProfile(seed,{...gpu,simModel:"qwen2.5:14b"}).config.tasks;
-  for(const key of ["start","operations","analysis","default"])
+  for(const key of ["operations","analysis","default"])
     assert.deepEqual(separate[key],defaults[key],key);
   assert.equal(separate.chat.numCtx,16384);
 

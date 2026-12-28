@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {readFile} from "node:fs/promises";
+import {readFile,readdir} from "node:fs/promises";
 import {scriptErrors} from "../utils/scenarioScript.mjs";
 import {initialState,scenarioStep} from "../utils/scenarioEngine.mjs";
 import {recognize,refine,verifyRecognition,recognitionPrompt} from "../utils/scenarioRecognition.mjs";
@@ -149,4 +149,24 @@ test("Sprachregeln: Auftrag, Frage, Bericht, Absage, Ort und Menge",()=>{
   assert.deepEqual(k("200 Stück",[{ziel:"r:sandsaecke",fehlt:["menge"]}]),[damm(undefined,200,"")]);
   assert.deepEqual(k("Zur Tiebelbrücke!",[{ziel:"r:sandsaecke",fehlt:["ort"]}]),[damm(undefined,0)]);
   assert.equal(recognize(script,"Bitte 200 Sandsäcke zur Tiebelbrücke").unklar,false);assert.equal(recognize(script,"Verpflegung anliefern").unklar,true);
+});
+test("ausgelieferte Szenarien: gültig, lösbar und bei Untätigkeit mit Eskalation; der eigene Auftragstext wird erkannt",async()=>{
+  const names=(await readdir(new URL("../db/seeds/scenarios/",import.meta.url))).filter(n=>n.endsWith(".json"));assert.equal(names.length,4);
+  for(const name of names){
+    const t=JSON.parse(await readFile(new URL("../db/seeds/scenarios/"+name,import.meta.url),"utf8")),s=t.drehbuch;
+    assert.deepEqual(scriptErrors(s,{durationMinutes:t.duration_minutes}),[],name);
+    assert.ok(s.einsatzstellen.every(e=>Number.isFinite(e.latitude)),name+": Koordinaten für die Zuteilung");
+    const play=(rollen,handeln)=>{
+      let z=initialState(s),nr=0;const offen=s.gefahren.flatMap(g=>g.massnahmen.map(m=>({ab:g.start_min,m})));
+      do{
+        const faellig=handeln&&z.begonnen?offen.filter(o=>z.minute>=o.ab):[];faellig.forEach(o=>offen.splice(offen.indexOf(o),1));
+        const meldungen=faellig.map(({m})=>{const {erkannt}=recognize(s,m.auftrag);assert.equal(erkannt[0]?.ziel,m.ressource?"r:"+m.ressource:"m:"+m.id,m.auftrag);return {nr:++nr,rolle:m.zustaendig,erkannt};});
+        z=scenarioStep(s,z,{angemeldet:rollen,meldungen,minuten:t.simulation.minutes_per_step,dauer:t.duration_minutes}).state;
+      }while(!z.beendet);
+      return z;
+    };
+    const alle=["LTSTB","S1","S2","S3","S4","S5","S6"],stufen=z=>Object.values(z.gefahren).map(g=>g.stufe);
+    assert.equal(Object.keys(play(alle,false).einsatzstellen).length,s.einsatzstellen.length,name+": alle Einsatzstellen erreichbar");
+    for(const z of [play(alle,true),play(["LTSTB"],false)])assert.ok(stufen(z).every(n=>n===0)&&Object.values(z.gefahren).every(g=>g.status==="entspannt"),name);
+  }
 });

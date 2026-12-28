@@ -154,17 +154,19 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
           {
             const sql49=await fs.readFile(new URL("../db/migrations/config-049.sql",import.meta.url),"utf8"),hash=text=>createHash("sha256").update(text).digest("hex");
             const [task,analysisUser]=["initial_board_section.txt","situation_analysis_user.txt"];
-            const old49={...seed,[task]:seed[task].replace("(content, ort, typ, description).\nDie Kennung am Zeilenanfang (E-…) nicht übernehmen, ESAS vergibt sie selbst.","(id, humanId, content, ort, typ, description)."),
+            // Config 50 removes this simulation text again; take the version delivered with Config 49 from its statement.
+            const seed49={...seed,[task]:sql49.match(/'initial_board_section\.txt',\$t\$([\s\S]*?)\$t\$/)[1]};
+            const old49={...seed49,[task]:seed49[task].replace("(content, ort, typ, description).\nDie Kennung am Zeilenanfang (E-…) nicht übernehmen, ESAS vergibt sie selbst.","(id, humanId, content, ort, typ, description)."),
               [analysisUser]:seed[analysisUser].replace("Erstelle nur bei konkretem aktuellem Handlungsbedarf rollenspezifische Handlungsvorschläge; andernfalls leere Liste","Erstelle für JEDE Stabsrolle konkrete Handlungsvorschläge")};
-            for(const name of [task,analysisUser]){assert.notEqual(old49[name],seed[name]);assert.ok(sql49.includes(hash(old49[name])),name);}
+            for(const name of [task,analysisUser]){assert.notEqual(old49[name],seed49[name]);assert.ok(sql49.includes(hash(old49[name])),name);}
             statements=[sql49];
             await install(old49,{...old49,[analysisUser]:"Eigene Fassung {{disasterSummary}}"});
             const [standard,saved]=await read();
-            assert.deepEqual(standard,seed);
-            assert.deepEqual(saved,{settings:{...seed,[analysisUser]:"Eigene Fassung {{disasterSummary}}"},revision:4,changed_by:"system:migration-049"});
+            assert.deepEqual(standard,seed49);
+            assert.deepEqual(saved,{settings:{...seed49,[analysisUser]:"Eigene Fassung {{disasterSummary}}"},revision:4,changed_by:"system:migration-049"});
             // Current or edited texts: no write, no new revision.
-            await install(seed,{...seed,[task]:"Eigene Aufgaben"});
-            assert.deepEqual((await read())[1],{settings:{...seed,[task]:"Eigene Aufgaben"},revision:3,changed_by:"42"});
+            await install(seed49,{...seed49,[task]:"Eigene Aufgaben"});
+            assert.deepEqual((await read())[1],{settings:{...seed49,[task]:"Eigene Aufgaben"},revision:3,changed_by:"42"});
             statements=[sql47];
           }
           // Repeating the statement or a fresh installation changes nothing.
