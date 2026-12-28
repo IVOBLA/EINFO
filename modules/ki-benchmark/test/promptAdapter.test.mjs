@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {createProductionPromptPreparer,createCoreSequenceProvider} from "../promptAdapter.mjs";
 import {buildSimulationRequest,buildModelRequestOptions} from "../../../chatbot/server/model_request.js";
-import {simulationSchema} from "../../../chatbot/server/simulation_contract.js";
+import {simulationFormat} from "../../../chatbot/server/simulation_contract.js";
 import {candidateProfiles} from "../profiles.mjs";
 
 const lease={assertExclusive:async()=>{}},model={name:"test",digest:"sha",serverId:"local"};
@@ -24,8 +24,8 @@ test("start uses existing prompt builder, shared exact contract and deterministi
   const context={roles:{active:["S2"]},scenario:{title:"Echte Testlage"}};
   const f=setup({context}),fixture={task:"start",context:{phase:"start"}};
   const result=await f.prepare({fixture,model,lease});
-  assert.deepEqual(result.messages,buildSimulationRequest("start system","start user","start").messages);
-  assert.deepEqual(result.format,simulationSchema("start"));
+  assert.deepEqual(result.messages,buildSimulationRequest("start system","start user","start",["S2"]).messages);
+  assert.deepEqual(result.format,simulationFormat("start",{activeRoles:["S2"]}));
   assert.deepEqual(result.options,buildModelRequestOptions(f.task,{seed:77},256));
   assert.equal(f.task.seed,undefined);assert.equal(f.events[0].args[0].allowScenarioFallback,false);
   assert.equal(f.events[0].args[0].scenario,context.scenario);
@@ -39,7 +39,7 @@ test("operations uses the real shared contract, case context and explicit experi
   const ctx={llmInput:{firstStep:false,roles:{active:["S3"]}},compressedBoard:null,compressedAufgaben:"A",compressedProtokoll:"P",knowledgeContext:"K",disasterContext:"D",learnedResponses:"L",memorySnippets:[],applicationContext:{scope:{id:"scope"},context:{stepId:"step"}}};
   const f=setup({context:ctx});
   const result=await f.prepare({fixture:{task:"operations",context:{phase:"experimental"}},model,lease});
-  assert.deepEqual(result.format,simulationSchema("experimental"));
+  assert.deepEqual(result.format,simulationFormat("experimental",{activeRoles:["S3"]}));
   assert.equal(f.events[0].args[0].experimental,true);
   assert.equal(f.events[1].args[0].compressedBoard,null);
   assert.deepEqual(result.applicationContext,ctx.applicationContext);

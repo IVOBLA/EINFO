@@ -116,7 +116,7 @@ import { socketOriginAllowed, emitAuthorizedEvents, isInternalMapRequest, mapSch
 // 🔐 Neues User-Management
 import { publicErrorMessage, errorCode } from "./utils/publicError.mjs";
 import { User_authMiddleware, User_createRouter, User_requireAuth, User_requireAdmin, User_hasRole, User_onSessionDestroyed, User_onSessionsDestroyed, User_readSession, User_onlineRoleIds, User_isAnyRoleOnline, createMaintenanceDiagnostics, User_configureSessionSweepGate } from "./User_auth.mjs";
-import { User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
+import { User_getById, User_isUnlocked, User_setGlobalFetcher, User_getGlobalFetcher, User_hasGlobalFetcher } from "./User_store.mjs";
 
 // Fetcher Runner
 import { ffStart, ffStop, ffStatus, ffRunOnce } from "./ffRunner.js";
@@ -901,7 +901,7 @@ const benchmarkServices=Object.freeze({
   async stop(){
     const busy=p=>!!(p?.running||p?.starting||p?.stopping);
     const before=operationalProcesses();
-    if(before.fetcher?.onceRunning)throw Object.assign(new Error("Einmaliger Import läuft – Ende abwarten und erneut starten"),{status:409});
+    if(before.fetcher?.onceRunning)throw Object.assign(new Error("Einmaliger Import läuft – Ende abwarten und erneut starten"),{status:409,failureCode:"OTHER_OPERATION"});
     const snapshot={fetcher:busy(before.fetcher),chatbot:busy(before.chatbot),worker:busy(before.worker)};
     if(snapshot.fetcher)await ffStop();
     if(snapshot.chatbot||snapshot.worker)await stopAll();
@@ -910,7 +910,7 @@ const benchmarkServices=Object.freeze({
       if(!busy(p.fetcher)&&!p.fetcher?.onceRunning&&!busy(p.chatbot)&&!busy(p.worker)&&!busy(p.children))break;
       if(waited>=30000){
         await benchmarkServices.restore(snapshot).catch(()=>{});
-        throw Object.assign(new Error("Fetcher, Chatbot oder Worker konnten nicht gestoppt werden"),{status:409});
+        throw Object.assign(new Error("Fetcher, Chatbot oder Worker konnten nicht gestoppt werden"),{status:409,failureCode:"OPEN_REQUESTS"});
       }
       await new Promise(resolve=>setTimeout(resolve,250));
     }
@@ -977,10 +977,12 @@ if(process.env.EINFO_KI_BENCHMARK==="1"){
     const repository=createBenchmarkRepository({coreTransaction,configTransaction});
     // A missing execution component must not disable catalog and export.
     try{
-      const {createExerciseRuntime}=await import("../modules/ki-benchmark/exerciseRuntime.mjs");
+      const [{createExerciseRuntime},{createQueueRestart}]=await Promise.all([
+        import("../modules/ki-benchmark/exerciseRuntime.mjs"),import("../modules/ki-benchmark/queueRestart.mjs")]);
       const templates=createConfigModuleStore("promptTemplates");
       exerciseRuntime=createExerciseRuntime({repository,gate:restoreGate,markers:exclusiveMaintenanceRepository,
-        hasAdmin:user=>User_hasRole(user,"Admin"),readSession:User_readSession,isUnlocked:User_isUnlocked,
+        hasAdmin:user=>User_hasRole(user,"Admin"),readSession:User_readSession,readUser:User_getById,isUnlocked:User_isUnlocked,
+        restart:createQueueRestart({file:path.join(DATA_DIR,"conf","ki-benchmark-fortsetzung.json")}),
         readWorkspace:()=>operationalDomain.lifecycle.read(),processes:operationalProcesses,
         scanStats:()=>scanAi.stats(),backupIdle:()=>backupService.idleForMaintenance(),
         // EINFO_EXTERNAL_WRITERS=0 (server setting) or the confirmation in the
@@ -2987,7 +2989,7 @@ app.get("/api/wms", async (req, res) => {
         }
       }
     }
-    const upstream = await fetch(`${WMS_UPSTREAM}/wms${qs}`);
+    const upstream = await fetch(`${WMS_UPSTREAM}/wms${qs}`,{signal:AbortSignal.timeout(30000)});
     res.status(upstream.status);
     const ct = upstream.headers.get("content-type");
     if (ct) res.set("Content-Type", ct);
@@ -3111,6 +3113,8 @@ httpServer.listen(PORT, process.env.EINFO_RECOVERY_LOOPBACK==="1"?"127.0.0.1":un
   await startLinePrintTimer();
   await startMailScheduleTimer({ immediate: true });
   await startApiScheduleTimer({ immediate: true });
+  // Benchmark runs for which ESAS restarted itself continue here.
+  await exerciseRuntime?.resume().catch(error=>console.warn("[ki-benchmark] Fortsetzung nicht möglich:",error?.code||error?.name));
 });
 
 // Routen aus Aufgaben-Board

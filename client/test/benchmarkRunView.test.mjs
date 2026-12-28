@@ -65,6 +65,12 @@ test("Warteschlange: Auswahl vor allen, in Planungsreihenfolge, nur startbare L�
   assert.match(queueQuestion(chosen.runs,false),/bleiben die übrigen geplant/);
   assert.deepEqual(queueLines(null,String),[]);
   assert.deepEqual(queueLines({queue:{total:3,position:1,remaining:["b","c"]}},id=>"Lauf "+id),["Warteschlange · Lauf 1 von 3 · danach: Lauf b"]);
+  const waiting={code:"OPEN_REQUESTS",text:"Offene Anfragen"};
+  assert.deepEqual(queueLines({queue:{total:3,position:1,current:"a",remaining:["b","c"],waiting}},id=>"Lauf "+id),
+    ["Warteschlange · Lauf 1 von 3 · danach: Lauf b","Start wartet · Lauf a · Offene Anfragen. ESAS versucht es selbst erneut, bitte nichts tun."]);
+  assert.match(queueLines({queue:{single:true,total:1,position:1,current:"a",remaining:[],waiting:{...waiting,restarting:true}}},String).join(),/^Start wartet · a · Offene Anfragen\. ESAS startet jetzt neu/);
+  assert.deepEqual(queueLines({lastQueue:{single:true,total:1,completed:0,failed:0,open:1,reason:"Sicherung läuft"}},String),["Lauf nicht gestartet · Sicherung läuft"]);
+  assert.match(queueLines({lastQueue:{total:1,completed:1,failed:0,open:0,reason:null,restarted:true}},String).at(-1),/einmal neu gestartet\. Master-Key neu entsperren/);
   assert.deepEqual(queueLines({lastQueue:{total:3,completed:1,failed:1,open:1,reason:"Master-Lock aktiv"}},String),
     ["Warteschlange beendet · 1 abgeschlossen, 1 fehlgeschlagen, 1 offen","Grund: Master-Lock aktiv"]);
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {validateSimulationResponse} from '../../../chatbot/server/simulation_contract.js';
+import {simulationFormat,simulationSchema,validateSimulationResponse} from '../../../chatbot/server/simulation_contract.js';
 const valid={operations:{protokoll:{create:[{information:"Straße gesperrt",infoTyp:"Info",anvon:"Von: POL",richtung:"ein"}]}}};
 test('experimental: strict JSON and protocol only',()=>{
   assert.equal(validateSimulationResponse(JSON.stringify(valid),'experimental').valid,true);
@@ -33,4 +33,25 @@ test('supported LAWZ replies are accepted without changing sender',()=>{
  const value=structuredClone(valid);value.operations.protokoll.create[0].anvon="Von: LAWZ";
  const result=validateSimulationResponse(JSON.stringify(value),'experimental');
  assert.equal(result.valid,true);assert.equal(result.parsed.operations.protokoll.create[0].anvon,"Von: LAWZ");
+});
+
+test('Ausgabeformat für das Modell: nur zulässige Stellen und nur Felder mit Wirkung, Prüfung unverändert',()=>{
+  for(const phase of ["start","operations"]){
+    const {board,protokoll}=simulationFormat(phase,{activeRoles:["S2","Sachgebiet 3"]}).properties.operations.properties;
+    const {anvon,ergehtAn}=protokoll.properties.create.items.properties;
+    assert.ok(["POL","LST","GEM","S4","LTSTB"].every(role=>anvon.enum.includes(role)));
+    assert.ok(["S2","S3","EL","Einsatzleitung"].every(role=>!anvon.enum.includes(role)));
+    assert.ok(ergehtAn.items.enum.includes("S2"));
+    const incident=board.properties.createIncidentSites.items;
+    assert.deepEqual(Object.keys(incident.properties).sort(),["content","description","latitude","longitude","ort","status","typ"]);
+    assert.ok(incident.required.every(key=>incident.properties[key]));
+    if(phase==="operations")assert.equal(board.properties.updateIncidentSites.items.properties.changes.properties.assignedVehicles,undefined);
+    // Every role offered to the model passes the check.
+    for(const role of anvon.enum){
+      const value={operations:{board:{createIncidentSites:[],...(phase==="operations"?{updateIncidentSites:[]}:{})},protokoll:{create:[{...valid.operations.protokoll.create[0],anvon:role}]}}};
+      assert.equal(validateSimulationResponse(JSON.stringify(value),phase,{activeRoles:["S2","S3"]}).valid,true,role);
+    }
+  }
+  assert.ok(simulationSchema("start").properties.operations.properties.board.properties.createIncidentSites.items.properties.assignedVehicles);
+  assert.equal(simulationFormat("experimental").properties.operations.properties.board,undefined);
 });

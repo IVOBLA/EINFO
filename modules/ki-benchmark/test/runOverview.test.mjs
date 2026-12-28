@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {CATALOG_VERSION,standardCases} from "../catalog.mjs";
 import {loadExerciseCases} from "../longExercise.mjs";
 import {loadPackCourse} from "../packCourse.mjs";
-import {CATALOG_OUTDATED,describeRun,isOutdatedRun} from "../runOverview.mjs";
+import {readFile} from "node:fs/promises";
+import {CATALOG_OUTDATED,STARTABLE_TEXT_RUNS,describeRun,isOutdatedRun} from "../runOverview.mjs";
 import {createExerciseManager} from "../exerciseManager.mjs";
 import {reviewPackage} from "../reviewPackage.mjs";
 import {createBenchmarkRepository} from "../repository.mjs";
@@ -82,4 +83,12 @@ test("Löschroute nur für Administratoren mit entsperrtem Master-Key",async()=>
   assert.deepEqual(await call("delete/runs/:id",{id:5,admin:true}),{deleted:true});
   assert.deepEqual(calls,[{id,actor:"5"}]);
   assert.deepEqual(await call("get/runs",{id:5,admin:true}),{runs:[],deletable:true});
+});
+test("jeder planbare Lauftyp ist in der Laufliste startbar",async()=>{
+  const panel=await readFile(new URL("../../../client/src/components/BenchmarkAdminPanel.jsx",import.meta.url),"utf8");
+  const kinds=[...panel.match(/const runModes=\{([\s\S]*?)\n\};/)[1].matchAll(/"([a-z-]+\/[a-z-]+)":/g)].map(match=>match[1]);
+  assert.ok(kinds.includes("situation-question/operational-quick")&&kinds.length>20);
+  // These three have their own condition in repository.listRuns.
+  const own=["operations/long","operations/experimental","operations/pack-course"];
+  assert.deepEqual(kinds.filter(kind=>!own.includes(kind)&&!STARTABLE_TEXT_RUNS.includes(kind)),[]);
 });

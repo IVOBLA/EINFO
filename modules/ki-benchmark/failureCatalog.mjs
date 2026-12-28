@@ -23,7 +23,7 @@ export const FAILURES=Object.freeze({
   OLLAMA_RESPONSE_INVALID:entry("Ollama hat eine ungültige oder unvollständige Antwort geliefert","Ollama-Dienst prüfen und den Lauf neu planen."),
   MODEL_MISSING:entry("Modell ist auf dem Server nicht installiert","Modell in der KI-Modell-Verwaltung am Server laden und den Lauf neu planen."),
   MODEL_CHANGED:entry("Installiertes Modell weicht vom geplanten Stand ab",REPLAN+" Modelle während eines Laufs nicht aktualisieren."),
-  MODEL_LOAD_FAILED:entry("Modell konnte vom Server nicht geladen oder ausgeführt werden","Grafik- und Arbeitsspeicher prüfen, kleineres Modell oder kleineren Kontext wählen und den Lauf neu planen."),
+  MODEL_LOAD_FAILED:entry("Modell konnte vom Server nicht geladen oder ausgeführt werden","ESAS hat das Modell entladen und den Fall einmal wiederholt. Ollama-Protokoll sowie Grafik- und Arbeitsspeicher prüfen, bei Bedarf ein kleineres Modell oder kleineren Kontext wählen und den Lauf neu planen."),
   MODEL_UNSUPPORTED:entry("Modell unterstützt die Aufgabe oder den gewählten Denkmodus nicht","Anderes Modell oder anderen Denkmodus wählen und den Lauf neu planen."),
   MODEL_NO_ANSWER:entry("Modell hat im Denkmodus keine Antwort geliefert","Max. Tokens der Aufgabe erhöhen oder den Denkmodus ausschalten und den Lauf neu planen."),
   FOREIGN_MODEL:entry("Fremdes oder abweichendes Modell auf dem Benchmark-Server geladen","Andere Programme beenden, die den Ollama-Server nutzen, und den Lauf neu planen."),
@@ -39,7 +39,7 @@ export const FAILURES=Object.freeze({
   MASTER_LOCKED:entry("Master-Lock aktiv","Master-Key entsperren und den Lauf erneut starten."),
   OTHER_OPERATION:entry("Anderer Vorgang läuft: Simulation, Meldezettel-Scan oder Sicherung","Vorgang abwarten oder beenden und den Lauf erneut starten."),
   EXTERNAL_ACCESS:entry("Fremder Datenbankzugriff oder Import aktiv","Offene Datenbankprogramme (psql, pgAdmin) und andere Programme mit Datenbankzugriff schließen, laufenden Import abwarten und den Lauf erneut starten."),
-  OPEN_REQUESTS:entry("Offene Anfragen oder Hintergrundvorgänge wurden nicht rechtzeitig beendet","Andere ESAS-Fenster schließen und den Lauf erneut starten. Wiederholt sich der Fehler, den ESAS-Dienst neu starten."),
+  OPEN_REQUESTS:entry("Offene Anfragen oder Hintergrundvorgänge wurden nicht rechtzeitig beendet","ESAS wartet darauf und startet sich bei Bedarf selbst neu. Bleibt der Fehler bestehen, den ESAS-Dienst neu starten und den Lauf erneut starten."),
   MAINTENANCE_LOCK:entry("Exklusive Wartungssperre nicht erhalten oder verloren","Andere Wartung abwarten und den Lauf erneut starten. Bleibt die Sperre bestehen, muss die Systemadministration die Wiederherstellung prüfen."),
   STORAGE_FAILED:entry("Laufdaten konnten nicht gespeichert oder gelesen werden","Datenbankdienst und freien Speicherplatz prüfen und den Lauf neu planen."),
   UNKNOWN:entry("Unbekannter Fehler","Details im Serverlog.")

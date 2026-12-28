@@ -2,7 +2,7 @@ import {reviewPackage,validateReviews} from "./reviewPackage.mjs";
 // SQL repository for module-owned objects in existing Core and Config DBs.
 import {createHash,randomUUID} from "node:crypto";
 import {readExecutionGrant} from "./executionGrant.mjs";
-import {describeRun} from "./runOverview.mjs";
+import {STARTABLE_TEXT_RUNS,describeRun} from "./runOverview.mjs";
 import {MODULE_REVISIONS} from "./lifecycle.mjs";
 import {FAILURES,isFailureCode,BenchmarkFailure} from "./failureCatalog.mjs";
 const lockReviews=(client,id)=>client.query("SELECT pg_advisory_xact_lock(71364,hashtext($1))",[id]);
@@ -159,13 +159,9 @@ export function createBenchmarkRepository({coreTransaction,configTransaction}){
         AND plan #>> '{0,fixture,context,phase}'='experimental' THEN 'operations/experimental'
         WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}'='pack-course'
         AND plan #>> '{0,fixture,id}'='pack-verlauf-001' THEN 'operations/pack-course'
-        WHEN status IN ('queued','paused') AND plan #>> '{0,textMode}' IN ('quick','full','custom')
-        AND plan #>> '{0,fixture,task}' IN ('chat','summarization','situation-question','analysis','start','operations','rag')
-        OR status IN ('queued','paused') AND plan #>> '{0,fixture,task}'='scan' AND plan #>> '{0,textMode}'='scan'
-        OR status IN ('queued','paused') AND plan #>> '{0,fixture,task}'='chat'
-        AND plan #>> '{0,textMode}' IN ('knowledge-quick','knowledge-full')
+        WHEN status IN ('queued','paused') AND (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}')=ANY($1::text[])
         THEN (plan #>> '{0,fixture,task}') || '/' || (plan #>> '{0,textMode}') END AS "textRun"
-      FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100`)).rows.map(describeRun));
+      FROM public.ki_benchmark_runs ORDER BY created_at DESC,id LIMIT 100`,[STARTABLE_TEXT_RUNS])).rows.map(describeRun));
   const canDeleteRuns=()=>coreTransaction(async client=>await coreRevision(client)>=4);
   // Core revision 4: only the SECURITY DEFINER function deletes. The audit
   // entry is committed before Core, so no deletion remains unlogged.

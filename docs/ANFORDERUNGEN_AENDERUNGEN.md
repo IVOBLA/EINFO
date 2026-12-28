@@ -1158,3 +1158,22 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
 - **Vorgabe:** Die Videos dürfen nur einmal nach dem Login angezeigt werden. Ersetzt die Regel „einmal je Anmeldung und Browser-Tab“ vom 10.12.2026.
 - **Umsetzung:** Die Auswahl erscheint einmal in dem Tab, in dem die Anmeldung erfolgt ist. Neuladen und andere Tabs oder Fenster zeigen sie nicht mehr. Die Statusseite zeigt sie jetzt auch im produktiven Einstieg nicht.
 - **Festlegung:** Wird der Demomodus erst nach der Anmeldung aktiviert, erscheint die Auswahl bei der nächsten Anmeldung, nicht mitten in der Arbeit.
+
+## 28.12.2026 – Simulationsvorlagen, Ladefehler und Start der Lagefragen-Läufe
+
+- **Vorgabe:** Simulationsvorlagen korrigieren und Ladefehler im Benchmark einmal wiederholen. Geplante Läufe müssen sich einzeln starten lassen.
+- **Anlass:** Im Benchmark lehnte ESAS 74 von 80 Simulationsantworten aller Modelle ab. Die Lageanalyse brach nach 2 von 40 Schritten mit `MODEL_LOAD_FAILED` ab. „Lagefragen · mit Einsatzdaten“ und „· mit Wissensbasis“ hatten keinen Start-Knopf.
+- **Umsetzung Simulation:** Die Vorlagen nennen nur zulässige Absender und Felder und enthalten keine kopierbaren Beispielwerte. Zusätzlich gibt das Ausgabeformat dem Modell die zulässigen Kürzel vor. Besetzte Rollen fehlen dort als Absender. Das gilt auch im Übungsbetrieb.
+- **Umsetzung Ladefehler:** Modell entladen, auf den Server warten, Fall genau einmal wiederholen.
+- **Festlegung:** Fahrzeuge ordnet die KI neuen Einsatzstellen weiterhin nicht zu. ESAS hat diese Angabe bisher verworfen, die Vorlage verlangt sie nicht mehr.
+
+## 28.12.2026 – KI-Vorlagen aktuell halten, Benchmark-Start läuft selbst durch
+
+- **Vorgabe:** PR für die geänderten Vorlagen. Der Start des Benchmarks muss selbst dafür sorgen, dass ein Lauf durchläuft, zum Beispiel mit einem Neustart des Dienstes.
+- **Anlass:** Sechs Prompt-Vorlagen standen auf dem Testsystem noch auf dem Stand vom 4.12.2026. Ein Lauf wurde mit `OPEN_REQUESTS` abgelehnt.
+- **Umsetzung Vorlagen:** Das Update ersetzt ausgelieferte alte Fassungen. Selbst angepasste Vorlagen bleiben unverändert.
+- **Umsetzung Start:** ESAS wartet auf laufende Vorgänge und versucht den Start selbst erneut. Hängt ein Vorgang, startet ESAS sich neu und setzt die Läufe fort. Abgebrochene Downloads und Videoübertragungen zählen nicht mehr als offene Anfrage. Das betraf auch die Rücksicherung.
+- **Festlegungen:**
+  1. Je Lauf höchstens ein automatischer Neustart, nie während einer Sicherung, eines Scans oder bei aktivem Stab.
+  2. Der Master-Key musste beim Start entsperrt sein. Nur für die dadurch fortgesetzten Läufe ist das nach dem Neustart nicht erneut nötig, sonst bleibt er gesperrt.
+  3. Eine automatische Abmeldung beendet gestartete Läufe nicht mehr. Entzogene Administratorrechte, ein gesperrter Benutzer, eine aufgehobene Ausführungsfreigabe oder ein aktiver Stab beenden sie vor dem nächsten Lauf.

@@ -1,6 +1,6 @@
 import React,{useEffect,useRef,useState} from "react";
 import BenchmarkRunList from "./BenchmarkRunList.jsx";
-import {TASKS,deleteRuns,deleteSummary,jobFailure,queueLines,queueQuestion,runFileName,runLabel} from "./benchmarkRunView.js";
+import {TASKS,deleteRuns,deleteSummary,jobFailure,queueLines,queueQuestion,START_RESTART,runFileName,runLabel} from "./benchmarkRunView.js";
 import BenchmarkScanImport,{SCAN_FIELDS} from "./BenchmarkScanImport.jsx";
 import {AdminSection} from "./admin/AdminSave.jsx";
 import {benchmarkCaseCanSave,benchmarkAdminState,benchmarkSweeps,benchmarkSweep} from "./benchmarkCaseDraft.js";
@@ -27,7 +27,7 @@ async function download(path,filename){
 }
 // Texts of the confirmation dialogs (exported for tests).
 export function benchmarkStartQuestion(label){
-  return "Lauf „"+label+"“ starten oder fortsetzen?\n\nWährend des Laufs ist der Stabsbetrieb gesperrt. Fetcher, Chatbot und Worker werden gestoppt und danach wieder gestartet; geladene Modelle auf dem Modellserver werden entladen.\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
+  return "Lauf „"+label+"“ starten oder fortsetzen?\n\nWährend des Laufs ist der Stabsbetrieb gesperrt. Fetcher, Chatbot und Worker werden gestoppt und danach wieder gestartet; geladene Modelle auf dem Modellserver werden entladen. "+START_RESTART+"\n\nMit OK bestätigen Sie außerdem, dass außer ESAS kein Programm (z. B. eigene Skripte oder Fremdimporte) in die ESAS-Datenbanken schreibt.";
 }
 export function benchmarkGrantQuestion(enabled){
   return enabled?"Benchmark-Ausführung freigeben?\n\nDanach können Administratoren Modellläufe starten. Während eines Laufs ist ESAS für den Stabsbetrieb gesperrt. Nach dem Messfenster wieder sperren.":
@@ -219,7 +219,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
     read();
     return ()=>{poll.abort();clearTimeout(timer);};
   },[revision,runs]);
-  const active=live?.active,job=active||live?.last;
+  const active=live?.active,job=active||(live?.queue?.waiting?null:live?.last);
   const nameOf=id=>{const run=runs.find(r=>r.id===id);return run?runLabel(run):id;};
   const blocked=locked||busy||pending||!live||!!active||!!live.maintenance||!!live.queue;
   // The run list outside this section offers "Starten" for planned runs.
@@ -281,7 +281,7 @@ export function ExerciseControls({runs,locked,busy,reload,onActive,coverage=[],c
         <button type="button" className={button} data-help="ki-benchmark.pause" disabled={pending||["pausing","aborting","cleaning"].includes(active.phase)} onClick={()=>send("pause",active.runId)}>Pausieren</button>
         <button type="button" className={button} data-help="ki-benchmark.abort" disabled={pending||active.phase==="aborting"} onClick={()=>send("abort",active.runId)}>Abbrechen</button>
       </>}
-      {!active&&live?.queue?.current&&<button type="button" className={button} data-help="ki-benchmark.queueStop" disabled={pending} onClick={()=>send("pause",live.queue.current)}>Warteschlange beenden</button>}
+      {!active&&live?.queue?.current&&<button type="button" className={button} data-help="ki-benchmark.queueStop" disabled={pending} onClick={()=>send("pause",live.queue.current)}>{live.queue.single?"Start abbrechen":"Warteschlange beenden"}</button>}
     </div>
     {!active&&!live?.maintenance&&!live?.queue&&<>
       <p>Das konfigurierte Modell der ausgewählten Aufgabe wird immer geprüft. Für weitere Modelle „Server abrufen“ wählen. Bis zu 32 Vergleichsmodelle und 128 Modell- und Parameterkombinationen sind möglich.</p>

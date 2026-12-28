@@ -2,7 +2,7 @@
 // remains mandatory. It can be changed here only by an Administrator (enable
 // additionally with unlocked master key) through the logging Config function;
 // recovery markers are never cleared here.
-import {FAILURES,isFailureCode} from "./failureCatalog.mjs";
+import {FAILURES,failureCode,isFailureCode} from "./failureCatalog.mjs";
 import {inspectModels} from "./modelInventory.mjs";
 import {changeProfile} from "./profileDecision.mjs";
 import {AsyncLocalStorage} from "node:async_hooks";
@@ -17,12 +17,15 @@ const stopped=p=>p?.running===false&&p.starting===false&&p.stopping===false;
 const idPattern="[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}";
 const control=new RegExp("^/api/admin/ki-benchmark/runs/("+idPattern+")/(pause|abort)$");
 const validId=new RegExp("^"+idPattern+"$");
-// A refusal of these kinds may be over in a moment (reconnecting clients, a
-// finishing background job), so a queue tries the same run again.
-const transient=new Set(["OPEN_REQUESTS","EXTERNAL_ACCESS","OTHER_OPERATION"]);
+const MAX_QUEUE=50;
+// A refusal of these kinds may be over in a moment (a finishing background
+// job), so the same run is tried again, 10 s apart. The start itself waits for
+// work in progress (an unreachable mail server alone takes 90 s). A backup or
+// scan is waited for and never interrupted. Requests that outlast the first
+// wait are stuck: ESAS then restarts itself once per run, see restartFor.
+const DRAIN_MS=120000,RETRY_MS=10000,START_ATTEMPTS={OPEN_REQUESTS:3,EXTERNAL_ACCESS:12,OTHER_OPERATION:180};
 // These block every following run as well; the rest of the queue stays planned.
-const blocking=new Set([...transient,"STAFF_ACTIVE","MASTER_LOCKED","EXECUTION_DISABLED","NOT_AUTHORIZED","MAINTENANCE_LOCK","STORAGE_FAILED"]);
-const QUEUE_ATTEMPTS=3,MAX_QUEUE=50;
+const blocking=new Set([...Object.keys(START_ATTEMPTS),"STAFF_ACTIVE","MASTER_LOCKED","EXECUTION_DISABLED","NOT_AUTHORIZED","MAINTENANCE_LOCK","STORAGE_FAILED"]);
 const execution="/api/admin/ki-benchmark/execution";
 // System user and host of the ESAS server process, logged with a grant change
 // made in the admin panel (same format as install.sh).
@@ -35,9 +38,9 @@ function defaultIdentity(){
 }
 export function createExerciseRuntime({repository,gate,markers,readSession,hasAdmin,isUnlocked,readWorkspace,
   processes,scanStats,backupIdle,externalWritersStopped,rollbackTransaction,dataDir,getOnlineRoles,
-  loadConfiguration,localBaseUrl,loadTemplates,readBehavior,loadSummaryOverrides,services,systemIdentity=defaultIdentity,
+  loadConfiguration,localBaseUrl,loadTemplates,readBehavior,loadSummaryOverrides,services,systemIdentity=defaultIdentity,readUser,restart=null,
   logFailure=()=>{},wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))}){
-  if(typeof markers?.checkPeers!=="function"||![readSession,hasAdmin,isUnlocked,readWorkspace,processes,
+  if(typeof markers?.checkPeers!=="function"||![readSession,readUser,hasAdmin,isUnlocked,readWorkspace,processes,
     scanStats,backupIdle,externalWritersStopped,loadTemplates,readBehavior].every(fn=>typeof fn==="function"))
     throw TypeError("Übungsdienst nicht vollständig konfiguriert");
   if(services!==undefined&&(typeof services?.stop!=="function"||typeof services.restore!=="function"))
@@ -46,20 +49,35 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
   // the databases. Valid only for the run started with it (replaces the former
   // server setting EINFO_EXTERNAL_WRITERS=0; foreign sessions are still checked).
   let writersConfirmedFor=null,restoring=Promise.resolve();
-  // Runs started one after the other. In memory only: after a restart of ESAS
-  // the remaining runs are still planned and can be started again.
+  // Runs started one after the other; a single start is a queue of one. In
+  // memory only: after an ordinary restart of ESAS the remaining runs are
+  // still planned and can be started again. Reserved before the first wait, so
+  // a second start can neither stop services nor replace the confirmation.
   let queue=null,lastQueue=null;
-  // A single run from its start request until it has ended. Reserved before
-  // the first wait, so a second start can neither stop services nor replace
-  // the confirmation of the accepted run.
-  let single=false;
-  const refuseSecondStart=()=>{if(single)throw deny(409,"Ein anderer Lauf wird bereits gestartet oder ausgeführt");};
-  const queueView=()=>queue&&{total:queue.total,position:queue.position,current:queue.current??null,remaining:[...queue.rest],continueOnFailure:queue.continueOnFailure};
+  const refuseSecondStart=()=>{
+    if(queue)throw deny(409,queue.single?"Ein anderer Lauf wird bereits gestartet oder ausgeführt":"Warteschlange läuft. Zuerst pausieren oder das Ende abwarten.");
+  };
+  // Named as current from the start attempt on; until it is accepted the run
+  // still heads the remaining ones.
+  const notStarted=own=>own.current!==null&&own.rest[0]===own.current;
+  const queueView=()=>{
+    const own=queue;
+    if(!own||own.single&&!own.waiting)return null;
+    const open=notStarted(own);
+    return {total:own.total,position:own.total-own.rest.length+(open?1:0),current:own.current,remaining:own.rest.slice(open?1:0),
+      continueOnFailure:own.continueOnFailure,single:own.single,waiting:own.waiting,restarted:own.resumed};
+  };
+  // The master key was unlocked when the runs were started. It is lost with a
+  // restart, which only the runtime itself can request for exactly these runs.
+  const unlocked=()=>isUnlocked()===true||queue?.resumed===true;
   const sessions=new AsyncLocalStorage();
+  // A request needs a valid session. Accepted runs continue without one (the
+  // inactivity logout would otherwise end every long queue), but only as long
+  // as the starting user is an enabled administrator and the grant persists.
   async function authorize(actor){
     const session=sessions.getStore();
-    if(!session?.token||session.actor!==actor)return false;
-    const user=(await readSession(session.token))?.user;
+    if(!session||session.actor!==actor)return false;
+    const user=session.queue?await readUser(actor):session.token?(await readSession(session.token))?.user:null;
     return !!user&&String(user.id)===actor&&hasAdmin(user)===true;
   }
   async function workspace(){
@@ -78,7 +96,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       async enter(){
         if(gate.active)throw deny(409,"Andere Wartung aktiv","CONFLICT");
         ownsGate=true;
-        try{await gate.enter();}catch(error){
+        try{await gate.enter(DRAIN_MS);}catch(error){
           ownsGate=false;
           // Drain refused: another write process is still active.
           if(error?.status===409&&error.code===undefined)error.code="EINFO_MAINTENANCE_OPEN_REQUESTS";
@@ -90,7 +108,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     async readState(){
       await workspace();
       const p=processes(),scan=scanStats();
-      return {staffActive:false,masterUnlocked:isUnlocked()===true,
+      return {staffActive:false,masterUnlocked:unlocked(),
         simulationActive:!stopped(p?.chatbot)||!stopped(p?.worker),
         scanActive:scan?.waiting!==0||scan?.running!==0,
         otherOperationActive:backupIdle()!==true||!stopped(p?.children),
@@ -99,10 +117,6 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     },
     verifyRecovery:async()=>false
   });
-  const maintenance={status:admission.status,async acquire(input){
-    try{return await admission.acquire(input);}
-    finally{const session=sessions.getStore();if(session)session.token=null;}
-  }};
   // Online roles of the actual system never enter the probe; the fixed
   // fictional base defines them. The actual workspace must still be inactive.
   const probe=createOperationalSimulationProbe({rollbackTransaction,dataDir,base:FICTIONAL_BASE});
@@ -115,7 +129,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       logFailure(entry);
     }catch{/* diagnostics only */}
   }
-  const manager=createExerciseManager({repository,maintenance,authorize,loadConfiguration,localBaseUrl,
+  const manager=createExerciseManager({repository,maintenance:admission,authorize,loadConfiguration,localBaseUrl,
     resolveScope,probe,loadTemplates,readBehavior,loadSummaryOverrides,report});
   // During drain, the start request itself can still be counted. Only
   // status/pause/abort may use the live, non-touching session reader.
@@ -125,7 +139,6 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
   async function invoke({action,runId,request,token,actor,signal}){
     if(!token||!actor)throw deny(401,"Nicht angemeldet");
     const credentials={token,actor};
-    let handedOff=false;
     try{return await sessions.run(credentials,async()=>{
       if(!await authorize(actor))throw deny(403,"Administratorrechte erforderlich");
       if(action==="profile"){
@@ -152,7 +165,7 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
         const {active,last}=await manager.status(actor);
         return {active,last,maintenance:admission.status(),queue:queueView(),lastQueue};
       }
-      if(queue&&action!=="pause"&&action!=="abort")throw deny(409,"Warteschlange läuft. Zuerst pausieren oder das Ende abwarten.");
+      if(action!=="pause"&&action!=="abort")refuseSecondStart();
       if(action==="models"){
         if(gate.active)throw deny(409,"Wartung aktiv");
         if(isUnlocked()!==true)throw deny(423,"Master-Lock aktiv");
@@ -183,41 +196,14 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       }
       if(action==="queue"){
         await workspace();
-        refuseSecondStart();
-        const result=await startQueue({actor,token,request});
-        handedOff=true;
-        return result;
+        return startQueue({actor,request});
       }
       const keys=request&&typeof request==="object"&&!Array.isArray(request)?Object.keys(request):[];
       if(request!=null&&(typeof request!=="object"||Array.isArray(request)||keys.some(key=>key!=="externalWritersConfirmed")||
         (keys.length&&typeof request.externalWritersConfirmed!=="boolean")))throw deny(400,"Ungültige Startangaben");
       await workspace();
-      // Fetcher, chatbot and worker are stopped here and started again after
-      // the run (also after pause, abort or failure), so no manual stop is needed.
-      if(queue)throw deny(409,"Warteschlange läuft. Zuerst pausieren oder das Ende abwarten.");
-      refuseSecondStart();
-      single=true;
-      let snapshot=null,result;
-      try{
-        await restoring; // a restart after the previous run must finish first
-        snapshot=services?await services.stop():null;
-        writersConfirmedFor=request?.externalWritersConfirmed===true?runId:null;
-        result=await manager.start({actor,runId});
-      }catch(error){
-        writersConfirmedFor=null;
-        if(snapshot)restoring=restore(snapshot);
-        single=false;
-        await restoring;
-        throw error;
-      }
-      handedOff=true;
-      restoring=manager.settle().catch(()=>null).then(async()=>{
-        if(writersConfirmedFor===runId)writersConfirmedFor=null;
-        single=false;
-        if(snapshot)await restore(snapshot);
-      });
-      return result;
-    });}finally{if(!handedOff)credentials.token=null;}
+      return startQueue({actor,single:true,request:{runIds:[runId],externalWritersConfirmed:request?.externalWritersConfirmed===true}});
+    });}finally{credentials.token=null;}
   }
   function checkQueue(request){
     const {runIds,continueOnFailure=true,externalWritersConfirmed=false}=request??{};
@@ -227,35 +213,72 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       throw deny(400,"Ungültige Warteschlange");
   }
   // Every run keeps its own exclusive maintenance with all checks. Fetcher,
-  // chatbot and worker stay stopped between the runs and return at the end.
-  async function startQueue({actor,token,request}){
-    if(queue)throw deny(409,"Warteschlange läuft bereits");
-    const own=queue={actor,token,rest:[...request.runIds],total:request.runIds.length,position:0,completed:0,failed:0,stop:null,
-      continueOnFailure:request.continueOnFailure??true,confirmed:request.externalWritersConfirmed===true,snapshot:null};
+  // chatbot and worker are stopped here, stay stopped between the runs and
+  // return at the end (also after pause, abort or failure).
+  function reserve({actor,request,single=false,resume=null}){
+    refuseSecondStart();
     lastQueue=null;
+    return queue={actor,single,rest:[...request.runIds],total:resume?.total??request.runIds.length,completed:resume?.completed??0,failed:resume?.failed??0,
+      current:null,waiting:null,stop:null,continueOnFailure:request.continueOnFailure??true,confirmed:request.externalWritersConfirmed===true,
+      snapshot:resume?.snapshot??null,resumed:resume!==null,restartedRun:resume?.restartedRun??null,restarting:false};
+  }
+  async function startQueue(input){
+    const own=reserve(input);
+    let refusal=null;
     try{
-      await restoring;
+      await restoring; // a restart of the services after the previous run must finish first
       await launchNext(own);
     }catch(error){
-      own.token=null;queue=null;
-      if(own.snapshot)await (restoring=restore(own.snapshot));
-      throw error;
+      // Only momentary obstacles are waited for; anything else is answered now.
+      if(!Object.hasOwn(START_ATTEMPTS,failureCode(error))){
+        queue=null;
+        if(own.snapshot)await (restoring=restore(own.snapshot));
+        throw error;
+      }
+      refusal=error;
     }
     const runId=own.current;
-    restoring=drain(own).finally(async()=>{
-      own.token=null;writersConfirmedFor=null;
+    follow(own,()=>drain(own,refusal));
+    return {runId,phase:"accepted",...(own.single?{}:{queued:own.rest.length-(notStarted(own)?1:0)})};
+  }
+  function follow(own,work){
+    restoring=work().finally(async()=>{
+      writersConfirmedFor=null;
+      if(own.restarting)return; // this process ends, the next one continues
       if(queue===own)queue=null;
       if(own.snapshot)await restore(own.snapshot);
     });
-    return {runId,phase:"accepted",queued:own.rest.length};
   }
-  // The session, the administrator role, the grant, the master key and the
-  // inactive Stab are checked again before each run, as for a manual start.
-  const launchNext=own=>sessions.run({token:own.token,actor:own.actor},async()=>{
-    if(!await authorize(own.actor))throw deny(403,"Sitzung abgelaufen oder keine Administratorrechte");
-    if(gate.active)throw deny(409,"Andere Wartung aktiv");
+  // Runs left by a restart that this runtime requested itself.
+  async function resume(){
+    const note=await restart?.take();
+    if(!note||queue||gate.active)return false;
+    const own=reserve({actor:note.actor,single:note.single,resume:note,
+      request:{runIds:note.runIds,continueOnFailure:note.continueOnFailure,externalWritersConfirmed:note.confirmed}});
+    own.current=own.rest[0];
+    own.waiting={code:"OPEN_REQUESTS",text:"ESAS wurde neu gestartet"};
+    console.log("[ki-benchmark] Neustart abgeschlossen, "+own.rest.length+" Lauf/Läufe werden fortgesetzt.");
+    follow(own,async()=>{
+      await pauseFor(own,RETRY_MS); // jobs of the server start come first
+      let refusal=null;
+      try{await launchNext(own);}catch(error){refusal=error;}
+      await drain(own,refusal);
+    });
+    return true;
+  }
+  const pauseFor=async(own,ms)=>{
+    await Promise.race([wait(ms),new Promise(resolve=>{own.wake=resolve;})]);
+    own.wake=null;
+  };
+  // Administrator role, grant, master key and the inactive Stab are checked
+  // again before each run, as for a manual start.
+  const launchNext=own=>sessions.run({actor:own.actor,queue:true},async()=>{
+    own.current=own.rest[0];
+    if(own.stop)throw deny(409,own.stop);
+    if(!await authorize(own.actor))throw deny(403,"Keine Administratorrechte mehr");
+    if(gate.active)throw Object.assign(deny(409,"Andere Wartung aktiv"),{failureCode:"OTHER_OPERATION"});
     if(!await repository.isInstalled()||(await repository.settings())?.enabled!==true)throw deny(409,"Ausführung nicht freigegeben");
-    if(isUnlocked()!==true)throw deny(423,"Master-Lock aktiv");
+    if(!unlocked())throw deny(423,"Master-Lock aktiv");
     await workspace();
     if(services){
       const stopped=await services.stop();
@@ -263,44 +286,84 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
       for(const [key,value] of Object.entries(stopped??{}))own.snapshot[key]=own.snapshot[key]||value;
     }
     if(own.stop)throw deny(409,own.stop);
-    const runId=own.rest[0];
+    const runId=own.current;
     writersConfirmedFor=own.confirmed?runId:null;
     await manager.start({actor:own.actor,runId});
-    own.current=own.rest.shift();
-    own.position=own.total-own.rest.length;
+    own.rest.shift();
+    own.waiting=null;
     // Ended while this start was being accepted: stop at the first boundary.
     if(own.stop)await manager.pause({actor:own.actor,runId}).catch(()=>{});
   });
-  async function drain(own){
-    let reason=null,attempt=1;
+  async function drain(own,refusal){
+    let reason=null,attempt=1,refused=false;
     for(;;){
-      const outcome=await manager.settle().catch(()=>null);
+      const outcome=refusal?null:await manager.settle().catch(()=>null);
       writersConfirmedFor=null;
-      const code=outcome?.errorCode??null,text=isFailureCode(code)?FAILURES[code].text:"Unbekannter Fehler";
+      const code=refusal?failureCode(refusal):outcome?.errorCode??null;
+      const text=refusal?queueReason(refusal):isFailureCode(code)?FAILURES[code].text:"Unbekannter Fehler";
+      refused=!!refusal||outcome?.phase==="failed"&&outcome.nextIndex==null&&blocking.has(code);
+      refusal=null;
       if(outcome?.phase==="completed"){own.completed++;reason=own.stop;}
       else if(own.stop||["paused","aborted"].includes(outcome?.phase))reason=own.stop??"Lauf angehalten";
-      else if(outcome?.phase==="failed"&&transient.has(code)&&outcome.nextIndex==null&&attempt<QUEUE_ATTEMPTS){
-        attempt++;
-        await Promise.race([wait(10000),new Promise(resolve=>{own.wake=resolve;})]);
-        own.wake=null;
-        if(!own.stop){
-          own.rest.unshift(own.current);
-          try{await launchNext(own);continue;}
-          catch(error){reason=queueReason(error);break;}
+      else if(refused&&attempt<=START_ATTEMPTS[code]){
+        if(!notStarted(own))own.rest.unshift(own.current);
+        own.waiting={code,text};
+        if(code==="OPEN_REQUESTS"&&await restartFor(own))return;
+        if(attempt++<START_ATTEMPTS[code]&&!own.stop){
+          await pauseFor(own,RETRY_MS);
+          try{await launchNext(own);}catch(error){refusal=error;}
+          continue;
         }
-        reason=own.stop;
+        reason=own.stop??text;
       }else{
         // Refused before its start for a general reason: the run stays open.
-        if(!(blocking.has(code)&&outcome.nextIndex==null))own.failed++;
-        if(outcome?.phase!=="failed"||blocking.has(code)||!own.continueOnFailure)reason=text;
+        if(!refused)own.failed++;
+        if(refused||outcome?.phase!=="failed"||blocking.has(code)||!own.continueOnFailure)reason=text;
       }
       if(reason||!own.rest.length)break;
       attempt=1;
-      try{await launchNext(own);}
-      catch(error){reason=queueReason(error);break;}
+      try{await launchNext(own);}catch(error){refusal=error;}
     }
-    lastQueue={total:own.total,completed:own.completed,failed:own.failed,open:own.total-own.completed-own.failed,reason:own.completed+own.failed<own.total?reason:null};
+    own.waiting=null;
+    // The row of a single run already shows its own result.
+    if(!own.single||refused||own.resumed)
+      lastQueue={total:own.total,completed:own.completed,failed:own.failed,open:own.total-own.completed-own.failed,
+        reason:own.completed+own.failed<own.total?reason:null,...(own.single?{single:true}:{}),...(own.resumed?{restarted:true}:{})};
     if(reason)console.warn("[ki-benchmark] Warteschlange beendet: "+JSON.stringify(lastQueue));
+  }
+  // Work still pending after the whole wait does not end by itself. ESAS then
+  // restarts once for this run and continues. Never during a backup, a scan or
+  // any other child process: those are finished work, not stuck requests.
+  async function restartFor(own){
+    const idle=()=>{
+      const p=processes(),scan=scanStats();
+      return !own.stop&&!gate.active&&backupIdle()===true&&scan?.waiting===0&&scan?.running===0&&stopped(p?.children)&&stopped(p?.chatbot)&&stopped(p?.worker)&&stopped(p?.fetcher);
+    };
+    // A scheduled backup often begins as soon as the refused start reopens
+    // ESAS. Wait for its end instead of repeating the whole wait.
+    const settled=async()=>{
+      for(let n=1;n<START_ATTEMPTS.OTHER_OPERATION&&!own.stop&&!idle();n++)await pauseFor(own,RETRY_MS);
+      return idle();
+    };
+    if(!restart||own.restartedRun===own.current)return false;
+    try{
+      if(await restart.available()!==true)return false;
+      await workspace();
+      if(!await settled())return false;
+      own.waiting={...own.waiting,restarting:true};
+      await pauseFor(own,5000); // the admin panel shows the reason first
+      if(!await settled()){own.waiting={code:own.waiting.code,text:own.waiting.text};return false;}
+      await workspace(); // a Stab started meanwhile has priority
+      console.warn("[ki-benchmark] Offene Vorgänge enden nicht. ESAS startet neu und setzt "+own.rest.length+" Lauf/Läufe fort.");
+      own.restarting=true;
+      await restart.request({actor:own.actor,runIds:[...own.rest],total:own.total,completed:own.completed,failed:own.failed,
+        continueOnFailure:own.continueOnFailure,confirmed:own.confirmed,single:own.single,restartedRun:own.current,snapshot:own.snapshot});
+      return true;
+    }catch(error){
+      own.restarting=false;own.waiting={code:"OPEN_REQUESTS",text:FAILURES.OPEN_REQUESTS.text};
+      console.warn("[ki-benchmark] Automatischer Neustart nicht möglich:",error?.code||error?.name);
+      return false;
+    }
   }
   // Only the fixed refusals of ESAS reach the admin panel, never a raw error.
   const queueReason=error=>[400,401,403,409,413,423].includes(error?.status)?error.message:"Übungsdienst nicht verfügbar";
@@ -346,5 +409,5 @@ export function createExerciseRuntime({repository,gate,markers,readSession,hasAd
     const [,id,action]=control.exec(req.path);
     return handle(req,res,action,id);
   }
-  return Object.freeze({exclusive:()=>ownsGate&&gate.active===true,maintenanceControl,dispatchControl,handle,async settle(){const result=await manager.settle();await restoring;return result;}});
+  return Object.freeze({exclusive:()=>ownsGate&&gate.active===true,maintenanceControl,dispatchControl,handle,resume,async settle(){const result=await manager.settle();await restoring;return result;}});
 }

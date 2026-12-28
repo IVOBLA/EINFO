@@ -108,11 +108,11 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
   });
   const create=({baseUrl="http://127.0.0.1:"+server.address().port,model=name}={})=>createExerciseRuntime({
     repository,gate,markers,dataDir,readSession:async token=>token==="ci"?{user:{id:5}}:null,
-    hasAdmin:user=>user.id===5,isUnlocked:()=>true,
+    readUser:async actor=>actor==="5"?{id:5}:null,hasAdmin:user=>user.id===5,isUnlocked:()=>true,
     readWorkspace:createOperationalScenarios({transaction:registry.coreTransaction}).read,
     processes:()=>({children:idle,fetcher:idle,worker:idle,chatbot:idle}),scanStats:()=>({running:0,waiting:0}),
     backupIdle:()=>true,externalWritersStopped:()=>true,rollbackTransaction:registry.coreRollbackTransaction,
-    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["start","operations","chat","summarization"].map(task=>[task,{model,server:"local",timeout:60000}]))}),
+    getOnlineRoles:async()=>["S4"],loadConfiguration:async()=>({tasks:Object.fromEntries(["start","operations","chat","summarization","situation-question"].map(task=>[task,{model,server:"local",timeout:60000}]))}),
     loadSummaryOverrides:async()=>({model:name,maxTokens:312,temperature:0,timeout:10000}),
     localBaseUrl:baseUrl,loadTemplates:async()=>templates,
     readBehavior:async()=>({rows:[{settings:defaultChatbotBehavior}]})
@@ -286,10 +286,20 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
         assert.equal(double.resident.size,0);
       }finally{await index.restore();await double.close();}
     }
+    // Lagefragen with the exercise data: planned, startable in the run list, completed.
+    {
+      textTask="situation-question";runtime=create();
+      ({runId}=await control("prepare",{mode:"operational-quick",tasks:["situation-question"]}));
+      assert.equal((await repository.listRuns()).find(r=>r.id===runId).textRun,"situation-question/operational-quick");
+      await control("start");
+      const done=await runtime.settle();
+      if(failure)throw failure;
+      assert.equal(done.phase,"completed",done.error??"");
+    }
     assert.deepEqual(await state(),before);
     assert.equal(await markers.read(),null);
     textTask=null;
-    assert.equal(unloads,10);
+    assert.equal(unloads,11);
     runtime=create();
     ({runId}=await control("prepare"));
     const resumable=async()=> (await repository.listRuns()).find(row=>row.id===runId)?.exercise;
@@ -308,7 +318,7 @@ export async function checkExercise({core,registry,repository,markers,dataDir}){
       assert.equal(gate.active,false);
       assert.deepEqual(await state(),before);
     }
-    assert.equal(unloads,12);
+    assert.equal(unloads,13);
     const rows=await repository.comparisonRows(runId);
     assert.equal(rows.length,100);
     const exercisePacket=await repository.exportReviews(runId);

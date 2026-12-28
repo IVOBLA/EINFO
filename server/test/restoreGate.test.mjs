@@ -148,3 +148,36 @@ test("a disconnected API handler blocks restore only until it actually ends",asy
   await gate.enter();
   gate.leave();
 });
+
+test("abgebrochene Datei- und Datenströme zählen nicht dauerhaft als offene Anfrage",async t=>{
+  const {default:express}=await import("express"),{default:compression}=await import("compression");
+  const {trackRestoreResponse}=await import("../utils/restoreGate.mjs");
+  const [fs,os,path,http]=await Promise.all(["node:fs","node:os","node:path","node:http"].map(name=>import(name)));
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"einfo-gate-")),file=path.join(dir,"video.bin");
+  fs.writeFileSync(file,Buffer.alloc(20e6,1));
+  const g=createRestoreGate(),app=express();
+  let release,reached;const held=new Promise(resolve=>{release=resolve;}),started=new Promise(resolve=>{reached=resolve;});
+  app.use(compression());
+  app.use((_req,res,next)=>{trackRestoreResponse(res,g.begin());next();});
+  app.get("/file",(_req,res)=>res.sendFile(file));
+  app.get("/stream",(_req,res)=>{fs.createReadStream(file).pipe(res);});
+  app.get("/late",async(_req,res)=>{reached();await held;res.sendFile(file);});
+  app.get("/work",async(_req,res)=>{await held;res.json({ok:true});});
+  const server=app.listen(0,"127.0.0.1");await new Promise(resolve=>server.once("listening",resolve));
+  t.after(()=>{server.closeAllConnections?.();server.close();fs.rmSync(dir,{recursive:true,force:true});});
+  const open=(url,onOpen)=>new Promise(resolve=>{
+    const req=http.get({host:"127.0.0.1",port:server.address().port,path:url,agent:false},res=>{res.on("error",()=>{});res.once("data",()=>{req.destroy();resolve();});});
+    req.on("error",()=>{});onOpen?.(req,resolve);
+  });
+  const settled=async n=>{for(let i=0;i<200&&g.inflight!==n;i++)await new Promise(resolve=>setTimeout(resolve,10));return g.inflight;};
+  await open("/file");await open("/stream");
+  assert.equal(await settled(0),0);
+  // Disconnected while the handler still works: counted until its work is done.
+  await open("/late",(req,resolve)=>{started.then(()=>{req.destroy();resolve();});});
+  await open("/work",(req,resolve)=>{setTimeout(()=>{req.destroy();resolve();},50);});
+  for(let i=0;i<200&&g.disconnected!==2;i++)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.deepEqual([g.inflight,g.disconnected],[2,2]);
+  release();
+  assert.equal(await settled(0),0);
+  await g.enter(10);g.leave();
+});
