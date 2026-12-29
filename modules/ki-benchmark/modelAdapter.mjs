@@ -173,7 +173,7 @@ export function createConfiguredModelAdapter({resolveServer,prepareCase,executeS
       catch(error){
         signal?.throwIfAborted();
         if(!LOAD_ERRORS.includes(failureCode(error)))throw error;
-        console.warn("[ki-benchmark] "+failureCode(error)+" bei "+model.name+", Fall "+fixture.id+": wird einmal wiederholt");
+        console.warn("[ki-benchmark] "+failureCode(error)+(error.streamError?" ("+error.streamError+")":"")+" bei "+model.name+", Fall "+fixture.id+": wird einmal wiederholt");
         // If the server does not recover, the original reason ends the run.
         try{await recoverModel(target,signal,lease,exclusive);}
         catch{signal?.throwIfAborted();throw error;}

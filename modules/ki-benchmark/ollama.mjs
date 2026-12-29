@@ -16,6 +16,7 @@ export function assertBenchmarkModelCapabilities(task,details,think){
     (details.capabilities.includes("thinking")&&Array.isArray(details.thinkingValues)&&!details.thinkingValues.includes(think))))
     throw new BenchmarkFailure("MODEL_UNSUPPORTED","Gewählter Thinking-Modus nicht bestätigt");
 }
+const REPEAT_LIMIT="repeat-limit"; // done_reason, counted as incomplete in evaluate.mjs
 // Measure from dispatch until the first visible content event. A single
 // buffered final response cannot establish time to first token. Never
 // retain reasoning or include malformed model data in an exception.
@@ -32,8 +33,14 @@ async function readGeneration(response,start){
     if(terminal)throw invalid();
     let part;
     try{part=JSON.parse(line);}catch{throw invalid();}
-    // The server reports a failed load or run inside the stream. Its text is not kept.
-    if(part?.error)throw invalid("MODEL_LOAD_FAILED");
+    // Ollama itself stops an answer that repeats one token over 100 times. That is a result of the model, not a
+    // fault of the server: keep the partial answer as incomplete, like one cut off at the token limit.
+    if(/token repeat limit reached/i.test(part?.error)&&(fragments.length||thinking)){
+      terminal={done:true,done_reason:REPEAT_LIMIT};return;
+    }
+    // The server reports a failed load or run inside the stream. Its text is not kept, only its kind.
+    if(part?.error)throw Object.assign(invalid("MODEL_LOAD_FAILED"),{streamError:/token repeat/i.test(part.error)?"Wiederholung":
+      /runner|llama-server|terminated|EOF/i.test(part.error)?"Modellprozess":/pars|tool call|unmarshal/i.test(part.error)?"Antwortformat":"sonstiger"});
     if(typeof part?.done!=="boolean"||(!part.done&&!part.message))throw invalid();
     const message=part.message;
     if(message!==undefined&&(!message||typeof message!=="object"||Array.isArray(message)||

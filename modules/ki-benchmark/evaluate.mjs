@@ -5,7 +5,7 @@ export function evaluateCase(fixture,response){
   const expected=fixture.expectedFacts||[];
   const actual=normalize(raw);
   const hits=expected.map(fact=>({fact,matched:actual.includes(normalize(fact))}));
-  const output={completed:response.done===true&&response.doneReason!=="length",factMatches:hits,
+  const output={completed:response.done===true&&!["length","repeat-limit"].includes(response.doneReason),factMatches:hits,
     lexicalFactCoverage:hits.length?hits.filter(x=>x.matched).length/hits.length:null,
     manualReviewRequired:true,qualityPassed:null};
   if(fixture.task==="scan"&&typeof fixture.reference==="string")output.ocr=ocrMetrics(fixture.reference,raw);

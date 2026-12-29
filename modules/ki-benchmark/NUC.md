@@ -133,7 +133,11 @@ ESAS die Läufe in der Reihenfolge der Datei, der Start erfolgt wie oben. Aufbau
 **Ladefehler während des Laufs:** Meldet Ollama einen Lade- oder Ausführungsfehler oder ist es kurz nicht erreichbar, wartet
 ESAS bis zu 90 Sekunden auf den Server, entlädt das Modell und wiederholt den Fall genau einmal. Fehlversuch und Wartezeit
 zählen nicht zur Antwortzeit. Die Wiederholung steht im Serverlog (`[ki-benchmark] … wird einmal wiederholt`), die Ursache
-am NUC in `journalctl -u ollama`.
+am NUC in `journalctl -u ollama`. In Klammern nennt das Serverlog die Art des Fehlers, etwa `Modellprozess`.
+
+**Endlose Wiederholung:** Wiederholt ein Modell dasselbe Zeichen mehr als 100-mal, bricht Ollama die Antwort selbst ab. ESAS
+wertet sie als nicht abgeschlossen, wie eine abgeschnittene Antwort, und setzt den Lauf fort. Ollama protokolliert das nur
+mit `OLLAMA_DEBUG=1`.
 
 **Blockierter Start:** ESAS wartet zwei Minuten auf laufende Anfragen und Hintergrundvorgänge und auf eine Sicherung oder
 einen Scan bis zu 30 Minuten. Hängt ein Vorgang, beendet sich der Dienst `kanban-server` selbst (Exit-Code 75), systemd
