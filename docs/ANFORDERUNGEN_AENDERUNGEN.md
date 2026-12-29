@@ -1227,3 +1227,7 @@ Anlass: Lauf mit 40 Fragen und Wissensbasis, Mittelwert 1,2 von 3 (ohne Wissensb
   2. Fachfragen beantwortet der Lage-Chat auch ohne angelegten Einsatz.
   3. Entfernungen und Suchbereich werden dem Modell beschriftet übergeben, Ähnlichkeitswerte gar nicht.
   4. Der LtStb ist Leiter der Stabsarbeit und Stellvertreter des Einsatzleiters. Entscheidungen über den Einsatz trifft der Einsatzleiter.
+  5. Lageanalyse: Erledigte Maßnahmen als erledigt nennen und nicht erneut vorschlagen. Fehlt das Ergebnis, nur dieses abfragen.
+  6. Lageanalyse: Offenes bleibt offen, Annahmen sind gekennzeichnet, Mengen und Fristen nur aus den Daten.
+  7. Lageanalyse: Vorschläge nur für Stabsstellen mit Bedarf, höchstens 3 je Rolle, jede Maßnahme nur einmal.
+  8. Zusammenfassung: Trend und Ausblick nur, wenn die Daten sie stützen.

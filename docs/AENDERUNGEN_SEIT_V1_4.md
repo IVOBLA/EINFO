@@ -15,6 +15,10 @@ sind nur hier aufgeführt (Vorgabe Anwender 07.12.2026).
 - Config-Schema 51 (`config-051.sql`): `situation_question_system.txt` ohne die Beispiele „Meldung 11, 10:20“ und „Einsatzstelle E-7“. In den Endrunden nannten 44 von 126 Antworten diese Nummern als Fundstelle, obwohl es sie in der Lage nicht gab. „Dazu gibt es in ESAS keinen Eintrag“ gilt nicht mehr für Fachfragen. Ersetzt wird nur die Fassung von `config-048` (SHA-256); angepasste Texte bleiben, `promptTemplateHints` weist auf enthaltene Beispiele hin.
 - `geo_context_formatter.js`, `formatGeoContext`: Entfernung als eigene Zeile „Entfernung vom Bezugspunkt“, „Suchbereich“ statt „Scope“. Bei `GEO_LIST` steht zusätzlich, dass alle folgenden Treffer zur Antwort gehören.
 - `rag_vector.js`: Kopf der Fundstelle nur noch `[Datei]` statt `[Datei|0.48]`. 32 von 120 Chat-Antworten gaben den Ähnlichkeitswert als Quellenangabe aus. In `onChunks` und in den Prüfpaketen bleibt er.
+- `config-051.sql` ersetzt außerdem `situation_analysis_system.txt` (9.282 → 4.219 Zeichen) und `situation_analysis_user.txt`. Anlass ist Test T10: Rund die Hälfte der Antworten zu erledigten Maßnahmen ordnete diese neu an, Offenes wurde als Tatsache dargestellt. Die alte Fassung verlangte Vorschläge „für JEDE Stabsrolle“ und enthielt erfundene Orte und Pegel. JSON-Felder und Platzhalter sind unverändert. Durch die kürzere Vorlage bleibt bei gleicher Context Size mehr Platz für Einsatzdaten.
+- Ebenfalls in `config-051.sql`: `chat_system_prompt.txt` (nur die Zeilen zu Einsatzleiter und LtStb) und `summarization_system.txt` (Trend und Ausblick nur bei belegtem Verlauf, Zahlen nicht selbst zählen).
+- `promptTemplateHints` meldet auch angepasste Vorlagen der Lageanalyse, die noch alte Beispiele enthalten.
+- `ROLE_DESCRIPTIONS`: Muster wie „Pegel bei Y cm“ oder „Pressemeldung um HH:MM“ entfernt, weil Modelle Platzhalter unausgefüllt übernahmen.
 - `ROLE_DESCRIPTIONS.LTSTB`: Leiter der Stabsarbeit und Stellvertreter des Einsatzleiters (SKKM S. 39) statt „Leiter Technischer Einsatzleitung“. Wirkt auf Lage-Chat und Lageanalyse.
 - Läufe des KI-Modellbenchmarks vor und nach dieser Änderung sind nicht direkt vergleichbar.
 

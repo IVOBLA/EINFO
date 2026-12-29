@@ -79,6 +79,28 @@ const userPrompt = buildUserPromptChat(question, knowledgeContext, ...);
 
 ---
 
+## Lageanalyse
+
+### `situation_analysis_system.txt`, `situation_analysis_user.txt`
+
+**Verwendung:** Automatische und manuelle **Lageanalyse** mit Vorschlägen je Stabsstelle
+
+**Dynamische Platzhalter:**
+- `{{rolesDescription}}` - Rollen mit Aufgabenbereich aus `ROLE_DESCRIPTIONS` (`chatbot/server/prompts.js`)
+- `{{disasterSummary}}` - Einsatzdaten, Wetter und Pegel
+- `{{excludeContext}}` - Bestehende Aufgaben und bewertete Vorschläge, nur bei einer einzelnen Rolle
+- `{{ragContext}}` - Wissensbasis und gepflegte Informationen
+
+**Regeln:**
+1. **Tatsachen und Offenes trennen:** Offenes bleibt offen, Annahmen beginnen mit „Annahme:“
+2. **Erledigtes nicht wiederholen:** in `summary` nennen, höchstens das fehlende Ergebnis abfragen
+3. **Nur bei Bedarf vorschlagen:** höchstens 3 Vorschläge je Rolle, sonst leere Liste
+4. **Keine Beispiele mit Orten, Zahlen oder Zeiten:** Modelle übernehmen sie als Tatsachen
+
+**Antwortformat:** JSON mit `situation` und `rolesSuggestions`. Die Schlüssel nicht ändern, ESAS liest sie aus.
+
+---
+
 ## Hilfsvorlage
 
 ### `json_repair_system.txt`

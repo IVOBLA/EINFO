@@ -226,6 +226,8 @@ Ist die KI eingerichtet, gibt es am unteren Bildschirmrand den Reiter **KI-Analy
 Lageübersicht und Handlungsvorschläge für die aktuelle Rolle. Grundlage sind gezählte Zahlen zur ganzen Lage, die offenen
 Einsatzstellen und die wichtigsten Meldungen, bei den wichtigsten Einsatzstellen auch Krankenhäuser, Heime, Schulen und ähnliche Einrichtungen im Umkreis von 500 m. Aufgaben anderer Stellen gehen nur als Anzahl ein. In die Analyse fließen Wetter- und Pegeldaten ausschließlich aus der gültigen Einsatz-BBox ein. Ist keine gültige Einsatz-BBox vorhanden, gilt der Wetterbereich des Adminpanels für beide Datenarten. Fehlen beide, werden keine Wetter- oder Pegelwerte verwendet. Fehlende Messwerte sind keine Entwarnung; nach einem Bereichswechsel wird die KI-Analyse neu erstellt.
 
+Vorschläge erscheinen nur, wenn die KI in den Einsatzdaten einen Anlass dafür findet. Eine leere Liste ist keine Entwarnung.
+
 ### Rückmeldungen und Lernen
 
 „Hilfreich“ und „Nicht hilfreich“ speichern Ihre Bewertung dauerhaft. Eine Begründung und fachlich korrigierte Inhalte helfen bei der späteren Auswahl von Vorschlägen. Erst wenn die Aufgabe tatsächlich erstellt wurde, wird die Übernahme positiv bewertet. Fehlschläge werden angezeigt. Ist automatisches Lernen aktiviert, werden vergleichbare Erfahrungen aus vergangenen Einsätzen berücksichtigt; die aktuelle Lage und fachliche Sicherheitsregeln haben immer Vorrang.

@@ -85,7 +85,13 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
         // separately for the default and for stored settings.
         {
           const [sql46,sql47]=await Promise.all(["046","047"].map(v=>fs.readFile(new URL("../db/migrations/config-"+v+".sql",import.meta.url),"utf8")));
-          const seed=JSON.parse(await fs.readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+          const current=JSON.parse(await fs.readFile(new URL("../db/seeds/prompt-templates.json",import.meta.url),"utf8"));
+          // Config 51 replaces five texts. The blocks up to Config 49 work with the texts delivered before it.
+          const [text48,text49]=await Promise.all(["048","049"].map(v=>fs.readFile(new URL("../db/migrations/config-"+v+".sql",import.meta.url),"utf8")));
+          const seed={...current,"situation_question_system.txt":text48.split("$t$")[1]};
+          for(const key of ["chat_system_prompt.txt","situation_analysis_system.txt","situation_analysis_user.txt"]){
+            seed[key]=text49.split("'"+key+"',$t$")[1].split("$t$")[0];assert.notEqual(seed[key],current[key]);
+          }
           const name="chat_user_prompt.txt",[,a1,,b1,,a2,,b2]=sql46.split("$t$"),[,a3,,b3]=sql47.split("$t$");
           const system="chat_system_prompt.txt",oldSystem=seed[system].replaceAll("LtStb","LdStb");
           assert.notEqual(oldSystem,seed[system]);
@@ -137,7 +143,7 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
             const [question,analysis,analysisUser]=["situation_question_system.txt","situation_analysis_system.txt","situation_analysis_user.txt"];
             const parts=sql48.split("$t$"),undo=(text,from,pairs)=>{for(let i=0;i<pairs;i++)text=text.replace(parts[from+i*4+2],parts[from+i*4]);return text;};
             // Parts 1 and 3: new question template (default and settings); then pairs old/new, again for both statements.
-            assert.equal(parts[1],parts[3]);assert.notEqual(parts[1],seed[question]); // replaced by config-051
+            assert.equal(parts[1],parts[3]);assert.equal(parts[1],seed[question]);
             const former48={...seed,[analysis]:undo(seed[analysis],5,2),[analysisUser]:undo(seed[analysisUser],21,1)};
             assert.ok(sql48.includes(hash(former48[analysis])));assert.ok(sql48.includes(hash(former48[analysisUser])));
             statements=[sql48];
@@ -169,16 +175,25 @@ test("three real PostgreSQL databases: schema/seed repeatability, isolation and 
             assert.deepEqual((await read())[1],{settings:{...seed49,[task]:"Eigene Aufgaben"},revision:3,changed_by:"42"});
             statements=[sql47];
           }
-          // Config 51: situation chat without example references. Only the delivered text of Config 48 changes.
+          // Config 51: only the texts delivered last change, for the default and for stored settings.
           {
-            const name="situation_question_system.txt",sql48=await fs.readFile(new URL("../db/migrations/config-048.sql",import.meta.url),"utf8");
-            const old51={...seed,[name]:sql48.split("$t$")[1]};
-            statements=[await fs.readFile(new URL("../db/migrations/config-051.sql",import.meta.url),"utf8")];
+            const summary="summarization_system.txt",question="situation_question_system.txt",analysis="situation_analysis_system.txt";
+            const sql51=await fs.readFile(new URL("../db/migrations/config-051.sql",import.meta.url),"utf8"),hash=text=>createHash("sha256").update(text).digest("hex");
+            const old51={...seed,[summary]:current[summary].replace("damit der Leiter der Stabsarbeit schnell","damit ein Stabsleiter schnell")
+              .replace(/(nur Fakten aus den Daten)\. Zahlen .*$/m,"$1").replace(/^6\. .*$/m,"6. **TRENDS**: Erkenne und benenne Entwicklungen (eskalierend, stabil, rückläufig)")
+              .replace(" / nicht beurteilbar","").replace(/^- Ausblick nur.*$/m,"- Prognose für nächste 2 Stunden")};
+            for(const key of Object.keys(current))assert.equal(sql51.includes(hash(old51[key])),old51[key]!==current[key],key);
+            statements=[sql51];
             await install(old51,old51);
-            assert.deepEqual(await read(),[seed,{settings:seed,revision:4,changed_by:"system:migration-051"}]);
-            const own51={...old51,[name]:old51[name]+"\nEigene Regel"};
-            await install(old51,own51);
-            assert.deepEqual(await read(),[seed,{settings:own51,revision:3,changed_by:"42"}]);
+            assert.deepEqual(await read(),[current,{settings:current,revision:4,changed_by:"system:migration-051"}]);
+            // An edited text stays, the others are replaced in the same revision.
+            await install(old51,{...old51,[analysis]:old51[analysis]+"\nEigene Regel"});
+            assert.deepEqual(await read(),[current,{settings:{...current,[analysis]:old51[analysis]+"\nEigene Regel"},revision:4,changed_by:"system:migration-051"}]);
+            // Everything edited or already current: no write, no new revision.
+            const own51=Object.fromEntries(Object.entries(old51).map(([key,text])=>[key,text+"\nEigene Regel"]));
+            await install(current,own51);
+            assert.deepEqual(await read(),[current,{settings:own51,revision:3,changed_by:"42"}]);
+            assert.notEqual(old51[question],current[question]);
             statements=[sql47];
           }
           // Repeating the statement or a fresh installation changes nothing.
